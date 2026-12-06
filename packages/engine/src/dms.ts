@@ -516,20 +516,28 @@ export async function dmReads(
   orgId: string,
   channelId: string,
 ): Promise<{ userId: string; lastReadAt: string }[]> {
-  const [member] = await db
-    .select({ kind: channels.kind })
+  // My membership and, in a DM, the others' reads, in one statement: no member row, not mine; a member row with no
+  // read joined, nobody else read it yet (or it isn't a DM).
+  const rows = await db
+    .select({ userId: channelReads.userId, lastReadAt: channelReads.lastReadAt })
     .from(channelMembers)
     .innerJoin(channels, eq(channels.id, channelMembers.channelId))
+    .leftJoin(
+      channelReads,
+      and(
+        eq(channels.kind, "dm"),
+        eq(channelReads.orgId, orgId),
+        eq(channelReads.channelId, channelMembers.channelId),
+        ne(channelReads.userId, actorId),
+      ),
+    )
     .where(
       and(eq(channelMembers.orgId, orgId), eq(channelMembers.channelId, channelId), eq(channelMembers.userId, actorId)),
     );
-  if (!member) throw new NotFoundError("Channel not found");
-  if (member.kind !== "dm") return [];
-  const rows = await db
-    .select({ userId: channelReads.userId, lastReadAt: channelReads.lastReadAt })
-    .from(channelReads)
-    .where(and(eq(channelReads.orgId, orgId), eq(channelReads.channelId, channelId), ne(channelReads.userId, actorId)));
-  return rows.map((r) => ({ userId: r.userId, lastReadAt: r.lastReadAt.toISOString() }));
+  if (rows.length === 0) throw new NotFoundError("Channel not found");
+  return rows.flatMap((r) =>
+    r.userId !== null && r.lastReadAt !== null ? [{ userId: r.userId, lastReadAt: r.lastReadAt.toISOString() }] : [],
+  );
 }
 
 /** The agents of a DM other than the author (who answers without a mention). */
