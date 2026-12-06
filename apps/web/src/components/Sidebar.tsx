@@ -1818,7 +1818,9 @@ function SidebarChannels({
         onClick={() => markOpen(c.id)}
         {...channelMenu(c)}
       >
-        {faces && c.lastMessage ? (
+        {/* Who spoke last stands for a client's room only: any other group is its photo or the "#", never a person's
+            face (`groupFaces`). */}
+        {faces && c.lastMessage && isClientRoom(c) ? (
           <ClientFaces last={c.lastMessage} rightHandId={faces.rightHandId} />
         ) : c.icon ? (
           // Its photo, like a group's picture, where the "#" goes (and on the rail, where its initials go).

@@ -6,6 +6,7 @@
  * a slim rail of pages, the person's face at its foot. Every person gets it by default; Modo Dev keeps the full sidebar
  * (`Sidebar.tsx`). Nothing here reads or changes anything new: it draws the lists the app already loads.
  */
+
 import type { Agent, Channel, DirectMessage, Member, SidebarFolder } from "@dougbot/client";
 import {
   RECENT_PREFETCH,
@@ -21,6 +22,7 @@ import {
 import { canTalk, hiddenAgentIds } from "@dougbot/client/lib/audience";
 import { channelTitle } from "@dougbot/client/lib/channel-name";
 import { formatTime } from "@dougbot/client/lib/format";
+import { GROUP_MARK } from "@dougbot/client/lib/group-faces";
 import {
   addFolder,
   type ConversationKey,
@@ -742,7 +744,7 @@ function FolderFace({ row: r }: { row: Row }) {
   ) : r.channel?.icon ? (
     <ChannelPhoto icon={r.channel.icon} size={24} className="lab-side__group-face" />
   ) : (
-    <Avatar name={r.name} size="sm" className="lab-side__group-face" />
+    <Avatar name={r.name} initials={GROUP_MARK} size="sm" className="lab-side__group-face" />
   );
 }
 
@@ -787,7 +789,7 @@ function DougHero({ row: r, onPrefetch }: { row: Row; onPrefetch: (channelId: st
 type AgentShown = NonNullable<ReturnType<typeof useAgentPresence>>["presence"];
 type PersonShown = NonNullable<ReturnType<typeof usePersonPresence>>["presence"];
 
-/** A row's face: the agent's, the person's (with their presence), or the group's photo or a round face from its name. */
+/** A row's face: the agent's, the person's (with their presence), or the group's photo or a round "#". */
 function rowFace(r: Row, agent: AgentShown | null, person: PersonShown | null): ReactNode {
   return r.agent ? (
     <AgentAvatar agentId={r.agent.id} name={r.name} size="md" presence={agent} />
@@ -796,8 +798,9 @@ function rowFace(r: Row, agent: AgentShown | null, person: PersonShown | null): 
   ) : r.channel?.icon ? (
     <ChannelPhoto icon={r.channel.icon} size={44} className="lab-side__group-face" />
   ) : (
-    // A group with no photo of its own: a round face from its name, never a boxed icon.
-    <Avatar name={r.name} size="md" className="lab-side__group-face" />
+    // A group with no photo of its own: a round "#", never a boxed icon nor its name's first letter, which reads as a
+    // person's (`GROUP_MARK`).
+    <Avatar name={r.name} initials={GROUP_MARK} size="md" className="lab-side__group-face" />
   );
 }
 
