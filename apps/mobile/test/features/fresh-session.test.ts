@@ -86,7 +86,10 @@ describe("the header's line under an agent's name (the mock's `.ctop`)", () => {
     expect(shortRole("Coordenadora de atendimento ao cliente")).toBe("Coordenadora");
     expect(shortRole("")).toBeUndefined();
     expect(src("features/chat/ChatScreen.tsx")).toContain(
-      "subtitle={dmAgentId ? (dmDoing ? agentLine : (sessionWords ?? agentLine)) : (dmLine ?? dmDoing ?? subtitle)}",
+      "subtitle={dmAgentId ? undefined : (dmLine ?? dmDoing ?? subtitle)}",
+    );
+    expect(src("features/chat/ChatScreen.tsx")).toContain(
+      "subtitleDot={Boolean(!dmAgentId && !dmDoing && !sessionWords && unreadTopics)}",
     );
   });
 

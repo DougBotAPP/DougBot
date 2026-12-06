@@ -1,4 +1,5 @@
 import { ApiError, type Approval, useApproval, useChannels, useDecideApproval } from "@dougbot/client";
+import { editableOf } from "@dougbot/client/lib/approval-draft";
 import { aheadPhase } from "@dougbot/client/lib/approval-kind";
 import { aheadEndLine, alwaysRoutineName, approvalWaitsFor } from "@dougbot/client/lib/approval-words";
 import { nextLabel } from "@dougbot/client/lib/format";
@@ -28,6 +29,7 @@ import { genderOf } from "../shared/logic";
 import { successHaptic } from "../shared/parts";
 import { RetryLine } from "../shared/TeamSkyEmpty";
 import { TextArea } from "../shared/TextArea";
+import { ApprovalDraftPreview, useMobileDraftButton } from "./ApprovalDraftSheet";
 import {
   approvalAction,
   approvalRisk,
@@ -80,6 +82,7 @@ export function ApprovalSheet({
   const [reason, setReason] = useState("");
   const [always, setAlways] = useState(false);
   const a = approval.data;
+  const draft = useMobileDraftButton(a ?? { id, tool: "", email: null });
   const when = useWhenAsks(a);
   const agent = a ? dir.agentById.get(a.agentId) : undefined;
   const name = agent?.name ?? "";
@@ -189,7 +192,17 @@ export function ApprovalSheet({
     ) : (
       <>
         {top}
-        {a.email ? <ApprovalEmailLetter email={a.email} full /> : <RequestText approval={a} />}
+        {pending && a.canDecide && editableOf(a) ? (
+          <ApprovalDraftPreview
+            approval={a}
+            read={a.email ? <ApprovalEmailLetter email={a.email} full /> : <RequestText approval={a} />}
+            disabled={decide.isPending}
+          />
+        ) : a.email ? (
+          <ApprovalEmailLetter email={a.email} full />
+        ) : (
+          <RequestText approval={a} />
+        )}
         {pending && a.canDecide && (approveAlwaysOffered(a) || when.shown) ? (
           <View>
             <GroupedHeader>{t("mobile.approval.sheet.nextTime")}</GroupedHeader>
@@ -245,15 +258,22 @@ export function ApprovalSheet({
               <View style={styles.half}>
                 {high ? (
                   <HoldButton
-                    label={t("mobile.approval.hold")}
-                    disabled={decide.isPending}
+                    label={draft.edited ? draft.holdLabel : t("mobile.approval.hold")}
+                    disabled={decide.isPending || draft.blocked}
                     onConfirm={() => done("approve", always)}
                   />
                 ) : (
                   <Button
                     variant="primary"
                     wide
-                    label={approvalAction(a) === "draft" ? t("approval.approve.draft") : t("mobile.approval.approve")}
+                    label={
+                      draft.edited
+                        ? draft.label
+                        : approvalAction(a) === "draft"
+                          ? t("approval.approve.draft")
+                          : t("mobile.approval.approve")
+                    }
+                    disabled={draft.blocked}
                     loading={decide.isPending}
                     onPress={() => done("approve", always)}
                   />

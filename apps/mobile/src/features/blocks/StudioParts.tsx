@@ -1,14 +1,18 @@
 import type { BlockChange, useBlockValues } from "@dougbot/client";
 import type { BlockViewPart, ChecklistStatus, StudioVoter } from "@dougbot/ui/blocks/spec";
+import * as Clipboard from "expo-clipboard";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type LayoutChangeEvent, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { openLink } from "@/lib/open-link";
-import { Button, fieldText, haptics, Icon, Segmented, Text } from "@/ui";
+import { Button, fieldText, haptics, Icon, IconButton, type IconName, Segmented, Sheet, Text, useTheme } from "@/ui";
+import { calmCardSurface } from "../chat/bubble-glass";
+import { MessageText } from "../chat/MessageText";
 import { useColors } from "../shared/hooks";
 import { tapHaptic } from "../shared/parts";
+import { TextArea } from "../shared/TextArea";
 
 export type MobileValues = ReturnType<typeof useBlockValues>;
 
@@ -569,6 +573,14 @@ export function AdPreviewPart({ part: p }: { part: Extract<BlockViewPart, { kind
   );
 }
 
+const DRAFT_ICON: Record<Extract<BlockViewPart, { kind: "channel_draft" }>["channel"], IconName> = {
+  email: "mail",
+  linkedin: "globe",
+  whatsapp: "chat",
+  instagram: "camera",
+  slack: "hash",
+};
+
 /** Editable outbound message preview formatted by channel (`email`, `linkedin`, `whatsapp`, `instagram`, `slack`). */
 export function ChannelDraftPart({
   part: p,
@@ -581,67 +593,93 @@ export function ChannelDraftPart({
 }) {
   const { t } = useTranslation();
   const c = useColors();
+  const { scheme } = useTheme();
+  const surface = calmCardSurface(scheme);
   const [editing, setEditing] = useState(false);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 1600);
+    return () => clearTimeout(timer);
+  }, [copied]);
   const raw = values.state[p.stateKey];
   const stateObj =
     typeof raw === "object" && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   const sendKey = `${p.key}.send`;
   const sent = copy.said.has(sendKey);
   const patch = (next: Record<string, unknown>) => values.set({ [p.stateKey]: { ...stateObj, ...next } });
+  const hasMeta = Boolean(p.from || p.to || p.subject || p.attachment);
 
   return (
-    <View style={[styles.card, { backgroundColor: c.sunken, borderColor: c.line2 }]}>
-      <View style={styles.rowBetween}>
+    <View style={[styles.draftCard, { backgroundColor: surface.cardBg, ...surface.cardRim }]}>
+      <View pointerEvents="none" style={[styles.draftAccent, { backgroundColor: c.greenGlow }]} />
+      <View style={[styles.draftHead, { borderBottomColor: c.line }]}>
         <View style={styles.rowWrap}>
-          <View style={[styles.pillTag, { backgroundColor: c.raised, borderColor: c.line2 }]}>
-            <Text variant="caption" style={styles.bold}>
-              {p.channelLabel}
-            </Text>
+          <View style={[styles.draftIconBox, { backgroundColor: surface.chipBg, borderColor: c.greenGlow }]}>
+            <Icon name={DRAFT_ICON[p.channel]} size={13} color={c.greenText} />
           </View>
-          {p.to ? (
-            <Text variant="caption" tone="faint">
-              {p.to}
-            </Text>
-          ) : null}
-          {p.edited ? (
-            <View style={[styles.pillTag, { backgroundColor: c.chosen, borderColor: c.greenGlow }]}>
-              <Text variant="caption" style={[styles.bold, { color: c.greenText }]}>
-                {p.words.edited}
-              </Text>
-            </View>
-          ) : null}
+          <Text variant="footnote" style={styles.bold}>
+            {p.channelLabel}
+          </Text>
         </View>
-        <View style={styles.rowWrap}>
-          {p.editable && p.edited ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              label={p.words.reset}
-              onPress={() => values.set({ [p.stateKey]: null })}
-            />
-          ) : null}
-          {p.editable ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              label={editing ? p.words.doneEditing : p.words.edit}
-              onPress={() => {
-                tapHaptic();
-                setEditing((v) => !v);
-              }}
-            />
-          ) : null}
+        <View
+          style={[styles.pillTag, { backgroundColor: p.edited ? c.chosen : surface.chipBg, borderColor: c.greenGlow }]}
+        >
+          <Text variant="caption" style={[styles.semi, { color: c.greenText }]}>
+            {p.edited ? p.words.edited : p.words.draftBadge}
+          </Text>
         </View>
       </View>
 
-      {p.attachment ? (
-        <Text variant="caption" tone="faint">
-          {p.words.attachmentPrefix}: {p.attachment}
-        </Text>
+      {hasMeta ? (
+        <View style={[styles.draftMeta, { borderBottomColor: c.line }]}>
+          {p.from ? (
+            <View style={styles.draftMetaRow}>
+              <Text variant="caption" tone="faint" style={styles.draftMetaKey}>
+                {p.words.fromLabel}
+              </Text>
+              <View style={[styles.pillTag, { backgroundColor: surface.chipBg, borderColor: surface.chipBorder }]}>
+                <Text variant="caption" tone="ink" numberOfLines={1}>
+                  {p.from}
+                </Text>
+              </View>
+            </View>
+          ) : null}
+          {p.to ? (
+            <View style={styles.draftMetaRow}>
+              <Text variant="caption" tone="faint" style={styles.draftMetaKey}>
+                {p.words.toLabel}
+              </Text>
+              <View style={[styles.pillTag, { backgroundColor: surface.chipBg, borderColor: surface.chipBorder }]}>
+                <Text variant="caption" tone="ink" numberOfLines={1}>
+                  {p.to}
+                </Text>
+              </View>
+            </View>
+          ) : null}
+          {p.attachment ? (
+            <View style={styles.draftMetaRow}>
+              <Text variant="caption" tone="faint" style={styles.draftMetaKey}>
+                {p.words.attachmentPrefix}
+              </Text>
+              <View style={[styles.pillTag, { backgroundColor: surface.chipBg, borderColor: surface.chipBorder }]}>
+                <Icon name="file" size={11} color={c.muted} />
+                <Text variant="caption" tone="ink2" numberOfLines={1}>
+                  {p.attachment}
+                </Text>
+              </View>
+            </View>
+          ) : null}
+          {p.subject ? (
+            <Text variant="subhead" tone="ink" style={[styles.bold, styles.draftSubject]}>
+              {p.subject}
+            </Text>
+          ) : null}
+        </View>
       ) : null}
 
       {p.tones.length > 0 ? (
-        <View style={styles.rowWrap}>
+        <View style={[styles.rowWrap, styles.draftToneRow]}>
           {p.tones.map((tone, idx) => {
             const on = p.activeTone === idx;
             return (
@@ -659,7 +697,10 @@ export function ChannelDraftPart({
                 }}
                 style={[
                   styles.chip,
-                  { backgroundColor: on ? c.chosen : c.raised, borderColor: on ? c.greenGlow : c.line2 },
+                  {
+                    backgroundColor: on ? c.chosen : surface.chipBg,
+                    borderColor: on ? c.greenGlow : surface.chipBorder,
+                  },
                 ]}
               >
                 <Text variant="caption" style={[styles.semi, { color: on ? c.ink : c.muted }]}>
@@ -671,57 +712,119 @@ export function ChannelDraftPart({
         </View>
       ) : null}
 
-      {editing && p.editable ? (
-        <View style={styles.listGap}>
-          {p.channel === "email" || p.baseSubject ? (
-            <TextInput
-              value={p.subject}
-              maxLength={180}
-              onChangeText={(subject) => patch({ subject })}
-              placeholder={p.words.subjectLabel}
-              placeholderTextColor={c.faint}
-              style={[
-                styles.input,
-                fieldText("subhead"),
-                { color: c.ink, backgroundColor: c.raised, borderColor: c.line2 },
-              ]}
-            />
-          ) : null}
-          <TextInput
-            value={p.text}
-            maxLength={2000}
-            multiline
-            onChangeText={(text) => patch({ text })}
-            style={[
-              styles.input,
-              styles.inputTall,
-              fieldText("body"),
-              { color: c.ink, backgroundColor: c.raised, borderColor: c.line2 },
-            ]}
-          />
-        </View>
-      ) : (
-        <View style={[styles.draftBox, { backgroundColor: c.raised, borderColor: c.line }]}>
-          {p.subject ? (
-            <Text variant="footnote" style={styles.bold}>
-              {p.words.subjectLabel}: {p.subject}
-            </Text>
-          ) : null}
-          <Text variant="subhead" tone="ink2">
-            {p.text}
-          </Text>
-        </View>
-      )}
+      <View style={styles.draftBodyWrap}>
+        <MessageText body={p.text} small selectable={false} />
+      </View>
 
-      <Button
-        variant={sent ? "secondary" : "primary"}
-        size="sm"
-        wide
-        icon={sent ? "check" : undefined}
-        label={sent ? t("blocks.said") : p.approveLabel}
-        disabled={sent || copy.busy || !p.text.trim()}
-        onPress={() => copy.say(sendKey, p.approveSay)}
-      />
+      <View style={styles.draftFoot}>
+        <Button
+          variant={sent ? "secondary" : "primary"}
+          size="md"
+          wide
+          icon={sent ? "check" : undefined}
+          label={sent ? t("blocks.said") : p.approveLabel}
+          disabled={sent || copy.busy || !p.text.trim()}
+          onPress={() => copy.say(sendKey, p.approveSay)}
+        />
+        {p.editable || p.text.trim() ? (
+          <View style={styles.draftSecondaryRow}>
+            {p.editable ? (
+              <View style={styles.flex}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  wide
+                  icon="pen"
+                  label={p.words.edit}
+                  onPress={() => {
+                    tapHaptic();
+                    setEditing(true);
+                  }}
+                />
+              </View>
+            ) : null}
+            {p.text.trim() ? (
+              <View style={styles.flex}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  wide
+                  icon={copied ? "check" : "copy"}
+                  label={copied ? t("common.copied") : t("common.copy")}
+                  onPress={() => {
+                    const full = p.subject ? `${p.subject}\n\n${p.text}` : p.text;
+                    void Clipboard.setStringAsync(full).then(() => {
+                      haptics.success();
+                      setCopied(true);
+                    });
+                  }}
+                />
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+      </View>
+
+      <Sheet open={editing && p.editable} onClose={() => setEditing(false)} solid>
+        <View style={styles.draftSheetHead}>
+          <Text variant="body" style={styles.bold}>
+            {p.words.edit}
+          </Text>
+          <View style={styles.draftSheetClose}>
+            <IconButton icon="x" plate label={t("mobile.common.close")} onPress={() => setEditing(false)} />
+          </View>
+        </View>
+        <View style={styles.draftSheetForm}>
+          {p.channel === "email" || p.baseSubject ? (
+            <View style={styles.draftSheetField}>
+              <Text variant="footnote" tone="muted">
+                {p.words.subjectLabel}
+              </Text>
+              <TextInput
+                value={p.subject}
+                maxLength={180}
+                onChangeText={(subject) => patch({ subject })}
+                placeholder={p.words.subjectLabel}
+                placeholderTextColor={c.faint}
+                keyboardAppearance={scheme}
+                style={[
+                  styles.input,
+                  fieldText("body"),
+                  { color: c.ink, backgroundColor: c.raised, borderColor: c.line2 },
+                ]}
+              />
+            </View>
+          ) : null}
+          <TextArea
+            value={p.text}
+            onChangeText={(text) => patch({ text })}
+            minHeight={132}
+            maxHeight={260}
+            limit={{ max: 2000 }}
+            accessibilityLabel={p.words.edit}
+          />
+          <View style={styles.draftSheetActions}>
+            {p.edited ? (
+              <View style={styles.flex}>
+                <Button
+                  variant="secondary"
+                  size="md"
+                  wide
+                  label={p.words.reset}
+                  onPress={() => {
+                    tapHaptic();
+                    values.set({ [p.stateKey]: null });
+                    setEditing(false);
+                  }}
+                />
+              </View>
+            ) : null}
+            <View style={styles.flex}>
+              <Button variant="primary" size="md" wide label={p.words.doneEditing} onPress={() => setEditing(false)} />
+            </View>
+          </View>
+        </View>
+      </Sheet>
     </View>
   );
 }
@@ -1366,9 +1469,49 @@ const styles = StyleSheet.create({
   adMuted: { color: "rgba(244,246,239,0.68)" },
   metricGrid: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   metricBox: { flexGrow: 1, flexBasis: "30%", padding: 8, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth },
-  draftBox: { gap: 6, padding: 11, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth },
-  input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9 },
-  inputTall: { minHeight: 88, textAlignVertical: "top" },
+  draftCard: {
+    borderRadius: 18,
+    borderWidth: 1,
+    borderCurve: "continuous",
+    overflow: "hidden",
+  },
+  draftAccent: { position: "absolute", top: 0, left: 18, right: 18, height: 1.5, opacity: 0.65 },
+  draftHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  draftIconBox: {
+    width: 24,
+    height: 24,
+    borderRadius: 7,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  draftMeta: {
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    gap: 6,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  draftMetaRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  draftMetaKey: { minWidth: 42 },
+  draftSubject: { marginTop: 2 },
+  draftToneRow: { paddingHorizontal: 14, paddingTop: 10 },
+  draftBodyWrap: { paddingHorizontal: 14, paddingVertical: 12 },
+  draftFoot: { paddingHorizontal: 14, paddingBottom: 14, gap: 8 },
+  draftSecondaryRow: { flexDirection: "row", gap: 8 },
+  draftSheetHead: { height: 44, alignItems: "center", justifyContent: "center", marginTop: -8, marginBottom: 8 },
+  draftSheetClose: { position: "absolute", right: 0, top: 0, bottom: 0, justifyContent: "center" },
+  draftSheetForm: { gap: 14 },
+  draftSheetField: { gap: 6 },
+  draftSheetActions: { flexDirection: "row", gap: 8, marginTop: 4 },
+  input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10 },
   totalRow: {
     flexDirection: "row",
     alignItems: "center",

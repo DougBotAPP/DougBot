@@ -32,9 +32,10 @@ import { useTranslation } from "react-i18next";
 import { Alert, Platform, Pressable, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { useOrg } from "@/providers/org";
-import { Button, Chip, haptics, type IconName, LineIcon, Text, useReducedMotion, useToast } from "@/ui";
+import { Button, Chip, haptics, type IconName, LineIcon, Text, useReducedMotion, useTheme, useToast } from "@/ui";
 import { useInfoHint } from "@/ui/InfoHint";
 import { router } from "@/ui/navigation";
+import { calmCardSurface } from "../chat/bubble-glass";
 import { REVEAL } from "../chat/ClippedMessage";
 import { parseInline } from "../chat/logic";
 import { Spans } from "../chat/MessageSpans";
@@ -373,23 +374,46 @@ export function ApprovalChangePreview({ change }: { change: { kind: ApprovalChan
  */
 export function ApprovalPreview({ approval: a }: { approval: Approval }) {
   const { t } = useTranslation();
+  const c = useColors();
+  const { scheme } = useTheme();
+  const surface = calmCardSurface(scheme);
   const letter = approvalLetter(a);
   if (letter) return <ApprovalLetter letter={letter} />;
   if (!a.email) return null;
+  const sender = a.email.from || a.email.mailbox;
   return (
     <View style={styles.previewMail}>
       <Text variant="subhead" tone="ink" style={styles.medium} numberOfLines={2}>
         {a.email.subject || t("approval.email.noSubject")}
       </Text>
-      {a.email.to.length > 0 ? (
-        <Text variant="footnote" tone="muted" numberOfLines={1}>
-          {a.email.to.join(", ")}
-        </Text>
+      {sender || a.email.to.length > 0 ? (
+        <View style={styles.previewPills}>
+          {sender ? (
+            <View style={[styles.emailChip, { backgroundColor: surface.chipBg, borderColor: surface.chipBorder }]}>
+              <Text variant="caption" tone="faint">
+                {t("approval.email.from")}{" "}
+              </Text>
+              <Text variant="caption" tone="ink" numberOfLines={1}>
+                {sender}
+              </Text>
+            </View>
+          ) : null}
+          {a.email.to.length > 0 ? (
+            <View style={[styles.emailChip, { backgroundColor: surface.chipBg, borderColor: surface.chipBorder }]}>
+              <Text variant="caption" tone="faint">
+                {t("approval.email.to")}{" "}
+              </Text>
+              <Text variant="caption" tone="ink" numberOfLines={1}>
+                {a.email.to.join(", ")}
+              </Text>
+            </View>
+          ) : null}
+        </View>
       ) : null}
       {a.email.body ? (
-        <Text variant="small" tone="ink2" style={[styles.said, styles.previewBody]}>
-          {a.email.body}
-        </Text>
+        <View style={[styles.previewDivider, { borderTopColor: c.line }]}>
+          <MessageText body={a.email.body} small selectable={false} />
+        </View>
       ) : null}
     </View>
   );
@@ -440,6 +464,8 @@ export function ApprovalEmailLetter({
 }) {
   const { t } = useTranslation();
   const c = useColors();
+  const { scheme } = useTheme();
+  const surface = calmCardSurface(scheme);
   const reduced = useReducedMotion();
   const [open, setOpen] = useState(false);
   const long = email.body.length > 180 || email.body.split("\n").length > 4;
@@ -471,13 +497,15 @@ export function ApprovalEmailLetter({
           {email.subject || t("approval.email.noSubject")}
         </Text>
         {rows.map((r) => (
-          <View key={r.label}>
-            <Text variant="footnote" tone="muted">
+          <View key={r.label} style={styles.letterRow}>
+            <Text variant="footnote" tone="muted" style={styles.letterKey}>
               {r.label}
             </Text>
-            <Text variant="small" tone="ink" style={styles.medium}>
-              {r.value}
-            </Text>
+            <View style={[styles.emailChip, { backgroundColor: surface.chipBg, borderColor: surface.chipBorder }]}>
+              <Text variant="caption" tone="ink" numberOfLines={1}>
+                {r.value}
+              </Text>
+            </View>
             {r.note ? (
               <Text variant="footnote" tone="muted">
                 {r.note}
@@ -489,9 +517,13 @@ export function ApprovalEmailLetter({
       {email.body ? (
         <View style={flat ? styles.letterBodyFlat : styles.letterBody}>
           <Animated.View layout={open && !reduced ? REVEAL : undefined} style={styles.clip}>
-            <Text variant="small" tone="ink2" style={styles.said} numberOfLines={full || open ? undefined : 4}>
-              {email.body}
-            </Text>
+            {full || open ? (
+              <MessageText body={email.body} small selectable={false} />
+            ) : (
+              <Text variant="small" tone="ink2" style={styles.said} numberOfLines={4}>
+                {email.body}
+              </Text>
+            )}
           </Animated.View>
           {!full && long && !open ? (
             // An 18-point line: 13 of slop around it gives the 44-point target.
@@ -756,8 +788,21 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
-  previewMail: { gap: 2 },
+  previewMail: { gap: 8 },
+  previewPills: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  previewDivider: { paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth },
   previewBody: { marginTop: 6 },
+  letterRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 },
+  letterKey: { minWidth: 42 },
+  emailChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    maxWidth: "100%",
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
   // The values side by side as they fit, each label above its value.
   answers: {
     flexDirection: "row",

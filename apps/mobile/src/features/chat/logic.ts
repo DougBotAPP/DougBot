@@ -844,7 +844,8 @@ export type Block =
   /** Closed until tapped (the shared `detailsAt`, ADR 0147): `body` is Markdown of its own. */
   | { kind: "details"; summary: Inline[]; body: string }
   /** A line of its own `::card[…]`, `::map[…]` or `::images[…]` (docs/adr/doug-0054-rich-answers.md): what a search found. */
-  | { kind: "answer"; directive: AnswerDirective };
+  | { kind: "answer"; directive: AnswerDirective }
+  | { kind: "divider" };
 
 /**
  * The room above a message's block by what it follows, the web's `.md--message` rhythm: 12 between blocks, a list's
@@ -1207,6 +1208,11 @@ function textBlocks(chunk: string, out: Block[]) {
     const line = (lines[n] ?? "").trimEnd();
     if (!line.trim()) {
       flush();
+      continue;
+    }
+    if (/^(?:[-*_]\s*){3,}$/.test(line.trim())) {
+      flush();
+      out.push({ kind: "divider" });
       continue;
     }
     const heading = /^#{1,6}\s+(.*)$/.exec(line);

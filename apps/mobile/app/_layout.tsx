@@ -9,11 +9,12 @@ import * as ScreenOrientation from "expo-screen-orientation";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type ComponentRef, useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Entering } from "@/features/auth/Entering";
 import { forgetInvite, loadPendingInvite, waitingAsk } from "@/features/auth/invite";
 import { resumesAsk } from "@/features/auth/invite-steps";
+import { setAppBackdropRef } from "@/features/launch/backdrop-ref";
 import { LaunchSplash } from "@/features/launch/LaunchSplash";
 import { launchPhaseOf } from "@/features/launch/launch-words";
 import { markLaunched } from "@/features/launch/launched";
@@ -179,6 +180,11 @@ function Gate() {
 
   const launchPhase = launchPhaseOf({ sessionPending: session.pending, signedIn, orgLoading: org.loading });
   const hasUpdateHero = Boolean(signedIn && me.data?.updateAvailable);
+  const appViewRef = useRef<ComponentRef<typeof View>>(null);
+  useEffect(() => {
+    setAppBackdropRef(appViewRef);
+    return () => setAppBackdropRef(null);
+  }, []);
 
   // The navigator is always mounted (so links and pushes can navigate); the splash covers it until ready.
   return (
@@ -187,6 +193,8 @@ function Gate() {
       <StatusBar style={launching && down === null ? "dark" : scheme === "dark" ? "light" : "dark"} animated />
       {/* Under the suspended screen or the waiting splash the app stays mounted, out of screen readers' reach. */}
       <View
+        ref={appViewRef}
+        collapsable={false}
         style={{ flex: 1 }}
         accessibilityElementsHidden={covered}
         importantForAccessibility={covered ? "no-hide-descendants" : "auto"}
@@ -225,6 +233,7 @@ function Gate() {
           toHeader={signedIn}
           phase={launchPhase}
           hasUpdateHero={hasUpdateHero}
+          backdropRef={appViewRef}
         />
       ) : null}
     </NavigationThemeProvider>

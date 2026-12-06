@@ -22,7 +22,15 @@ import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { type LayoutChangeEvent, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import {
+  type LayoutChangeEvent,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { GestureDetector, useExclusiveGestures, usePanGesture, useTapGesture } from "react-native-gesture-handler";
 import Animated, {
   Easing,
@@ -504,6 +512,9 @@ function Part({ part: p, values, accent }: { part: BlockViewPart; values: Values
     case "more":
       return <More label={p.label} parts={p.parts} values={values} accent={accent} />;
     case "row":
+      if (p.parts.length >= 2 && p.parts.every((child) => child.kind === "card")) {
+        return <RowCarousel parts={p.parts} values={values} accent={accent} />;
+      }
       return (
         <View style={styles.row}>
           {p.parts.map((child) => (
@@ -1172,6 +1183,48 @@ function Timeline({ part: p, values }: { part: Extract<BlockViewPart, { kind: "t
         onClose={() => setOpen(null)}
         onNote={copy.note}
       />
+    </View>
+  );
+}
+
+/** Horizontal snap carousel when a row holds 2+ cards so cards stay readable on phones. */
+function RowCarousel({ parts, values, accent }: { parts: BlockViewPart[]; values: Values; accent: AgentColorName }) {
+  const c = useColors();
+  const copy = useContext(Copy);
+  const { width: winW } = useWindowDimensions();
+  const [at, setAt] = useState(0);
+  const cardW = Math.max(220, Math.min(284, Math.round(winW - 92)));
+  const step = cardW + 10;
+
+  return (
+    <View style={styles.rowCarouselWrap}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        snapToInterval={step}
+        snapToAlignment="start"
+        decelerationRate="fast"
+        style={styles.rowCarouselScroll}
+        contentContainerStyle={styles.rowCarousel}
+        scrollEventThrottle={32}
+        onScroll={(e) => {
+          const next = Math.round(e.nativeEvent.contentOffset.x / step);
+          setAt(Math.max(0, Math.min(parts.length - 1, next)));
+        }}
+      >
+        {parts.map((child) => (
+          <View key={child.key} style={{ width: cardW }}>
+            <Part part={child} values={values} accent={accent} />
+          </View>
+        ))}
+      </ScrollView>
+      {parts.length > 2 ? (
+        <View style={styles.dots}>
+          {parts.map((child, i) => (
+            <View key={child.key} style={[styles.dotSmall, { backgroundColor: i === at ? copy.accent : c.line2 }]} />
+          ))}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -2377,4 +2430,7 @@ const styles = StyleSheet.create({
   tlFlagBtn: { paddingRight: 4 },
   hookRightMeta: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 },
   hookPillInner: { flexDirection: "row", alignItems: "center", gap: 6 },
+  rowCarouselWrap: { gap: 8 },
+  rowCarouselScroll: { marginHorizontal: -14 },
+  rowCarousel: { gap: 10, paddingHorizontal: 14 },
 });

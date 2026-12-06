@@ -114,11 +114,12 @@ export const MessageText = memo(function MessageText({
         // from what it ends and close to what it opens.
         const gap = blockGap(blocks[i - 1]?.kind, b.kind);
         const above = gap > 0 ? { marginTop: gap } : undefined;
+        const cut = ink ? [styles.cut, { backgroundColor: c.bg }] : null;
         switch (b.kind) {
           case "answer":
             return answers ? (
               // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
-              <View key={i} style={[above, ink ? [styles.cut, { backgroundColor: c.bg }] : null]}>
+              <View key={i} style={[above, cut]}>
                 <AnswerBlock directive={b.directive} answers={answers} />
               </View>
             ) : (
@@ -137,7 +138,7 @@ export const MessageText = memo(function MessageText({
           case "table":
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
-              <View key={i} style={[above, ink ? [styles.cut, { backgroundColor: c.bg }] : null]}>
+              <View key={i} style={[above, cut]}>
                 <TableCard header={b.header} rows={b.rows} align={b.align} />
               </View>
             );
@@ -172,7 +173,7 @@ export const MessageText = memo(function MessageText({
           case "details":
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
-              <View key={i} style={[above, ink ? [styles.cut, { backgroundColor: c.bg }] : null]}>
+              <View key={i} style={[above, cut]}>
                 <Details
                   summary={b.summary}
                   body={b.body}
@@ -183,18 +184,25 @@ export const MessageText = memo(function MessageText({
                 />
               </View>
             );
-          case "quote":
-            // A quote reads on a plate a step off what is around it (on my solid bubble, its ink's), never a colored
-            // bar at its left edge.
+          case "divider":
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
-              <View key={i} style={[styles.quote, { backgroundColor: ink ? `${ink}26` : c.plate }, above]}>
+              <View key={i} style={[styles.divider, { backgroundColor: ink ? `${ink}24` : c.line }, above]} />
+            );
+          case "quote": {
+            // A quote reads on a plate a step off what is around it (on my solid bubble, its ink's), never a colored
+            // bar at its left edge.
+            const quoteBg = { backgroundColor: ink ? `${ink}26` : c.plate };
+            return (
+              // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
+              <View key={i} style={[styles.quote, quoteBg, above]}>
                 <Text variant={variant} tone="muted" style={[line, inked]} {...said}>
                   {spans(b.inline)}
                   {tail(i)}
                 </Text>
               </View>
             );
+          }
           default:
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
@@ -295,6 +303,7 @@ const styles = StyleSheet.create({
   /** A list item's words beside its mark: as wide as they are, never zero in a bubble that sizes itself to them. */
   bulletText: { flexShrink: 1 },
   heading: { fontWeight: "600" },
+  divider: { height: StyleSheet.hairlineWidth, alignSelf: "stretch" },
   // A heading a step over the words: 19 on 25 beside the body's 17, 15 on 20 beside a page's footnote.
   headingBody: { fontSize: 19, lineHeight: 25 },
   headingSmall: { fontSize: 15, lineHeight: 20 },

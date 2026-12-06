@@ -1,6 +1,6 @@
 import { useClientLook } from "@dougbot/client";
 import { productName } from "@dougbot/client/lib/client-custom";
-import { Canvas, Fill, Shader } from "@shopify/react-native-skia";
+import { Canvas, Fill, ImageShader, Shader, type SkImage } from "@shopify/react-native-skia";
 import { LinearGradient } from "expo-linear-gradient";
 import { useNetworkState } from "expo-network";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -22,11 +22,12 @@ import { DB_FONTES } from "@/brand/tokens";
 import { TAB_LOGO, TOP_GAP, TOP_ROW, tabHeaderHeight } from "@/features/shell/TabScreen";
 import { Text } from "@/ui";
 import { DougFace } from "@/ui/motion/DougFace";
-import { VIDRO_ORB_SHADER } from "@/ui/motion/vidro-lima";
+import { VIDRO_ORB_REFRACT_SHADER, VIDRO_ORB_SHADER } from "@/ui/motion/vidro-lima";
 import { getVidroEffect } from "@/ui/motion/vidro-skia";
 import { LOGO_SIDE } from "@/ui/stage/stage-logic";
 import { useReducedMotion, useTheme } from "@/ui/theme";
 import { SectionErrorBoundary } from "../shared/SectionErrorBoundary";
+import { type BackdropViewRef, captureBackdropOnce } from "./backdrop-ref";
 import { CURTAIN, curtainFrame, launchOrbFrame } from "./curtain";
 import { type LaunchPhase, launchWords } from "./launch-words";
 import { LAUNCH, waitLine } from "./logic";
@@ -64,6 +65,8 @@ export interface LaunchSplashProps {
   phase?: LaunchPhase;
   /** Whether Conversas opens with an Update Hero card at top (curtain morphs onto its height). */
   hasUpdateHero?: boolean;
+  /** Root mounted app view captured once right before contraction for genuine lens refraction. */
+  backdropRef?: BackdropViewRef;
 }
 
 /**
@@ -81,6 +84,7 @@ export function LaunchSplash({
   toHeader = true,
   phase = "servers",
   hasUpdateHero = false,
+  backdropRef,
 }: LaunchSplashProps) {
   const { t, i18n } = useTranslation();
   const { colors: c, scheme } = useTheme();
@@ -92,6 +96,9 @@ export function LaunchSplash({
   const offline = network.isConnected === false || network.isInternetReachable === false;
   const words = launchWords(i18n.language);
   const orbEffect = getVidroEffect("vidro-orb", VIDRO_ORB_SHADER);
+  const orbRefractEffect = getVidroEffect("vidro-orb-refract", VIDRO_ORB_REFRACT_SHADER);
+  const [bgImage, setBgImage] = useState<SkImage | null>(null);
+  const bgImageRef = useRef<SkImage | null>(null);
 
   const [late, setLate] = useState(false);
   useEffect(() => {
@@ -152,11 +159,32 @@ export function LaunchSplash({
     doneRef.current();
   }, []);
 
+  const backdropRefLatest = useRef(backdropRef);
+  backdropRefLatest.current = backdropRef;
+  const refractEffectRef = useRef(orbRefractEffect);
+  refractEffectRef.current = orbRefractEffect;
+
+  useEffect(() => {
+    const prev = bgImageRef.current;
+    bgImageRef.current = bgImage;
+    if (prev && prev !== bgImage) {
+      try {
+        prev.dispose();
+      } catch {}
+    }
+  }, [bgImage]);
+
   useEffect(
     () => () => {
       cancelAnimation(exitProgress);
       cancelAnimation(up);
       cancelAnimation(lineIn);
+      if (bgImageRef.current) {
+        try {
+          bgImageRef.current.dispose();
+        } catch {}
+        bgImageRef.current = null;
+      }
     },
     [exitProgress, up, lineIn],
   );
@@ -206,17 +234,45 @@ export function LaunchSplash({
     let raf2 = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
+    let snapPromise: Promise<SkImage | null> | null = null;
+
     const startExit = () => {
       if (cancelled || exitStarted.current) return;
       exitStarted.current = true;
+      if (snapPromise) {
+        void snapPromise.then((snap) => {
+          if (cancelled) {
+            if (snap) {
+              try {
+                snap.dispose();
+              } catch {}
+            }
+            return;
+          }
+          if (snap) setBgImage(snap);
+          setLeaving(true);
+        });
+        return;
+      }
       setLeaving(true);
     };
 
-    // Let `(app)` commit two frames behind the opaque curtain before starting the GPU slide.
+    // Let `(app)` commit two frames behind the opaque curtain, capture the backdrop in parallel with `waitMs`,
+    // and start the crystal orb contraction without losing a 3x Retina Metal snapshot to a tight deadline.
     raf1 = requestAnimationFrame(() => {
       if (cancelled) return;
       raf2 = requestAnimationFrame(() => {
         if (cancelled) return;
+        if (orbMorphRef.current && refractEffectRef.current && backdropRefLatest.current?.current) {
+          snapPromise = captureBackdropOnce(backdropRefLatest.current, 350);
+          void snapPromise.then((snap) => {
+            if (cancelled && snap) {
+              try {
+                snap.dispose();
+              } catch {}
+            }
+          });
+        }
         const sinceMount = Date.now() - mountedAtRef.current;
         const sinceReady = Date.now() - readyAt;
         const waitMs = reduced ? 0 : Math.max(0, CURTAIN.minMs - sinceMount, CURTAIN.settleMs - sinceReady);
@@ -243,7 +299,7 @@ export function LaunchSplash({
       exitProgress.value = withTiming(
         1,
         {
-          duration: reduced ? CURTAIN.reducedExitMs : morph ? 760 : CURTAIN.exitMs,
+          duration: reduced ? CURTAIN.reducedExitMs : morph ? 1050 : CURTAIN.exitMs,
           easing: reduced || morph ? Easing.linear : CURTAIN_EASE,
         },
         (finished) => {
@@ -269,6 +325,19 @@ export function LaunchSplash({
     uDark: isDark,
     uOpacity: orbFrame.value.orbOpacity,
     uHandover: gradientIn.value,
+    uTint: [0.612, 0.98, 0.02] as [number, number, number],
+  }));
+  const orbRefractUniforms = useDerivedValue(() => ({
+    uSize: [width, height],
+    uCenter: [orbFrame.value.cx, orbFrame.value.cy],
+    uRadius: orbFrame.value.radius,
+    uCornerRatio: orbFrame.value.cornerRatio,
+    uGlassBody: orbFrame.value.glassBody,
+    uRefraction: 1.0,
+    uChroma: 1.0,
+    uSquash: orbFrame.value.squash,
+    uDark: isDark,
+    uOpacity: orbFrame.value.orbOpacity,
     uTint: [0.612, 0.98, 0.02] as [number, number, number],
   }));
 
@@ -339,7 +408,13 @@ export function LaunchSplash({
         <View style={StyleSheet.absoluteFill} pointerEvents="none">
           <Canvas style={StyleSheet.absoluteFill} pointerEvents="none">
             <Fill>
-              <Shader source={orbEffect} uniforms={orbUniforms} />
+              {bgImage && orbRefractEffect ? (
+                <Shader source={orbRefractEffect} uniforms={orbRefractUniforms}>
+                  <ImageShader image={bgImage} fit="fill" rect={{ x: 0, y: 0, width, height }} />
+                </Shader>
+              ) : (
+                <Shader source={orbEffect} uniforms={orbUniforms} />
+              )}
             </Fill>
           </Canvas>
           <Animated.View

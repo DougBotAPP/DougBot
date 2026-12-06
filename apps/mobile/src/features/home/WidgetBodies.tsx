@@ -472,8 +472,11 @@ function Routines({ lit }: { lit: boolean }) {
 function Agenda({ lit }: { lit: boolean }) {
   const { t, i18n } = useTranslation();
   const dir = useDirectory();
-  const { query, items, today } = useAgenda();
-  const glance = query.data ? todayGlance(items, today, new Date()) : null;
+  const { query, scheduleItems, today } = useAgenda();
+  const glance = useMemo(
+    () => (query.data ? todayGlance(scheduleItems, today, new Date()) : null),
+    [query.data, scheduleItems, today],
+  );
   const next = glance?.next?.item;
   const at = glance?.next?.at;
   const owner = next ? (next.owners?.[0] ?? next.owner) : undefined;
