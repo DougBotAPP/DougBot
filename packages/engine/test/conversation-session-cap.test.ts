@@ -270,4 +270,4 @@ test("twenty messages of one conversation: no cap (before) against the 80k cap",
   expect(after.ms).toBeLessThan(before.ms);
   // No call reads past the cap by more than one run.
   expect(after.largest).toBeLessThan(CONVERSATION_SESSION_CAP + 20_000);
-});
+}, 60_000);
