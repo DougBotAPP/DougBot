@@ -10445,6 +10445,26 @@
       "steps": "Messages à relire",
       "withFile": "Avec un fichier joint"
     },
+    "post": {
+      "row": "Brouillons",
+      "lead": "Rien ne part avant que tu appuies sur le bouton d'une carte.",
+      "message": "Message privé",
+      "to": "À {{to}}",
+      "media": "Avec photos ou vidéo",
+      "copy": "Copier le texte",
+      "copied": "Copié",
+      "discard": "Supprimer",
+      "post": "Publier",
+      "send": "Envoyer",
+      "sent": "Envoyé",
+      "posted": "Publié",
+      "discarded": "Supprimé",
+      "expired": "Expiré",
+      "canceled": "Annulé",
+      "failed": "Pas parti",
+      "approved": "Approuvé",
+      "see": "Voir sur {{network}}"
+    },
     "seeDetails": "Voir les détails",
     "go": {
       "post": "Publier",

@@ -233,7 +233,11 @@ export async function rememberKinds(
   return kinds;
 }
 
-/** Our own tools whose job is asking a person: the agent chose to ask, so one that never asks still does. */
+/**
+ * Our own tools whose job is asking a person: the agent chose to ask, so one that never asks still does. A connected
+ * tool whose every call is a draft a person sends from its card (`drafts`: a post or a direct message on X, Instagram
+ * or LinkedIn, docs/adr/doug-0140-post-draft-cards.md) too.
+ */
 // `run_as_admin` too (docs/adr/doug-0064-admin-commands.md): root on a computer is always one person's yes.
 const ASKING_TOOLS = new Set([
   "request_approval",
@@ -243,8 +247,10 @@ const ASKING_TOOLS = new Set([
   ADMIN_TOOL,
   "meeting_join",
 ]);
-export const asksByChoice = (tool: Pick<ToolDefinition, "name" | "scope" | "connectionId">) =>
-  tool.connectionId ? tool.name === "request_branch_push" && serverGitTool(tool) : ASKING_TOOLS.has(tool.name);
+export const asksByChoice = (tool: Pick<ToolDefinition, "name" | "scope" | "connectionId" | "drafts">) =>
+  tool.connectionId
+    ? tool.drafts === true || (tool.name === "request_branch_push" && serverGitTool(tool))
+    : ASKING_TOOLS.has(tool.name);
 
 /**
  * "Nunca perguntar" (`agents.approvals_level` = `never`, ADR 0173 as amended 2026-11-12): whether a call of this tool

@@ -114,8 +114,10 @@ export function createNativeConnectorToolSource(
             connectorLabel: named,
             service: def.id,
             toolPrefix: prefix,
-            sensitive: mapped.sensitive === true,
-            ...(mapped.sensitive && !mapped.askAlways ? { rememberAs: verb } : {}),
+            // A draft (`drafts`) always asks, and never as "Aprovar sempre" (docs/adr/doug-0140-post-draft-cards.md).
+            sensitive: mapped.sensitive === true || mapped.drafts === true,
+            ...(mapped.sensitive && !mapped.askAlways && !mapped.drafts ? { rememberAs: verb } : {}),
+            ...(mapped.drafts ? { drafts: true as const } : {}),
             ...(tool.asksNobody ? { asksNobody: (input) => tool.asksNobody!(input, nativeConn) } : {}),
             ahead: true,
             ...(tool.external ? { external: true } : {}),

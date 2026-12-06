@@ -9713,6 +9713,26 @@
       "steps": "待审阅的消息",
       "withFile": "附带一个文件"
     },
+    "post": {
+      "row": "草稿",
+      "lead": "在你按下卡片上的按钮之前，什么都不会发出。",
+      "message": "私信",
+      "to": "发给 {{to}}",
+      "media": "附带图片或视频",
+      "copy": "复制文字",
+      "copied": "已复制",
+      "discard": "丢弃",
+      "post": "发布",
+      "send": "发送",
+      "sent": "已发送",
+      "posted": "已发布",
+      "discarded": "已丢弃",
+      "expired": "已过期",
+      "canceled": "已取消",
+      "failed": "没有发出",
+      "approved": "已批准",
+      "see": "在 {{network}} 查看"
+    },
     "seeDetails": "查看详情",
     "go": {
       "post": "可以发布",

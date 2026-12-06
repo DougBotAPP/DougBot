@@ -10834,6 +10834,26 @@
       "steps": "Wiadomości do przejrzenia",
       "withFile": "Z załączonym plikiem"
     },
+    "post": {
+      "row": "Szkice",
+      "lead": "Nic nie wyjdzie, dopóki nie naciśniesz przycisku na karcie.",
+      "message": "Wiadomość prywatna",
+      "to": "Do {{to}}",
+      "media": "Ze zdjęciami lub filmem",
+      "copy": "Kopiuj tekst",
+      "copied": "Skopiowano",
+      "discard": "Odrzuć",
+      "post": "Opublikuj",
+      "send": "Wyślij",
+      "sent": "Wysłano",
+      "posted": "Opublikowano",
+      "discarded": "Odrzucono",
+      "expired": "Wygasło",
+      "canceled": "Anulowano",
+      "failed": "Nie wyszło",
+      "approved": "Zatwierdzono",
+      "see": "Zobacz w {{network}}"
+    },
     "seeDetails": "Zobacz szczegóły",
     "go": {
       "post": "Możesz opublikować",

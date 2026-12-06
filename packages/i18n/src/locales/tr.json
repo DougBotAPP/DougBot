@@ -10034,6 +10034,26 @@
       "steps": "İncelenecek mesajlar",
       "withFile": "Ekli bir dosyayla"
     },
+    "post": {
+      "row": "Taslaklar",
+      "lead": "Bir karttaki düğmeye basana kadar hiçbir şey gitmez.",
+      "message": "Doğrudan mesaj",
+      "to": "Alıcı: {{to}}",
+      "media": "Fotoğraf veya videoyla",
+      "copy": "Metni kopyala",
+      "copied": "Kopyalandı",
+      "discard": "At",
+      "post": "Paylaş",
+      "send": "Gönder",
+      "sent": "Gönderildi",
+      "posted": "Paylaşıldı",
+      "discarded": "Atıldı",
+      "expired": "Süresi doldu",
+      "canceled": "İptal edildi",
+      "failed": "Gitmedi",
+      "approved": "Onaylandı",
+      "see": "{{network}} üzerinde gör"
+    },
     "seeDetails": "Ayrıntıları gör",
     "go": {
       "post": "Paylaşabilirsin",

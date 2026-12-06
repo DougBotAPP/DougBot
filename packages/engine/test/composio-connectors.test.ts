@@ -197,6 +197,7 @@ describe("the entries", () => {
       const names = way.actions.map((a) => composioToolName(way, a));
       expect([p.id, new Set(names).size]).toEqual([p.id, names.length]);
       for (const asked of way.ask ?? []) expect(way.actions).toContain(asked);
+      for (const drafted of way.drafts ?? []) expect(way.actions).toContain(drafted);
       expect(way.version).toMatch(/^\d{8}_\d{2}$/);
     }
     // GitHub never goes through Composio: its actions would bypass the agent's repository list.
@@ -204,7 +205,7 @@ describe("the entries", () => {
     expect(composioToolName({ toolkit: "googledrive" }, "GOOGLEDRIVE_FIND_FILE")).toBe("find_file");
   });
 
-  test("social networks: posts and comments go out on their own, deletes, sends, moderation and board changes ask", () => {
+  test("social networks: comments go out on their own, posts drafted on cards (doug-0140), deletes, sends, moderation and board changes ask", () => {
     const social = ["instagram", "facebook", "linkedin", "youtube", "pinterest", "reddit", "whatsapp"];
     const asking = Object.fromEntries(
       social.map((id) => {
@@ -215,13 +216,19 @@ describe("the entries", () => {
     );
     expect(asking).toEqual({
       instagram: [
+        "INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH",
         "INSTAGRAM_SEND_TEXT_MESSAGE",
         "INSTAGRAM_POST_IG_COMMENT_REPLIES",
         "INSTAGRAM_DELETE_COMMENT",
         "INSTAGRAM_SEND_IMAGE",
       ],
       facebook: ["FACEBOOK_DELETE_POST", "FACEBOOK_DELETE_COMMENT"],
-      linkedin: ["LINKEDIN_DELETE_POST"],
+      linkedin: [
+        "LINKEDIN_CREATE_LINKED_IN_POST",
+        "LINKEDIN_CREATE_ARTICLE_OR_URL_SHARE",
+        "LINKEDIN_CREATE_VIDEO_POST",
+        "LINKEDIN_DELETE_POST",
+      ],
       youtube: [
         "YOUTUBE_CREATE_COMMENT_REPLY",
         "YOUTUBE_SET_COMMENT_MODERATION_STATUS",
@@ -351,7 +358,7 @@ describe("connecting through Composio", () => {
     );
   });
 
-  test("Instagram's publish step is stored as a write an admin can narrow, even when Composio tags it destructive", async () => {
+  test("Instagram's publish step is a draft on a card (doug-0140): it asks, whatever Composio tags it", async () => {
     const w = await world();
     const way = mcpPreset("instagram")?.composio;
     if (!way) throw new Error("no Instagram way");
@@ -375,7 +382,7 @@ describe("connecting through Composio", () => {
       .from(schema.customTools)
       .where(eq(schema.customTools.connectionId, connection.id));
     expect(Object.fromEntries(tools.map((t) => [t.name, [t.access, t.sensitive]]))).toEqual({
-      post_ig_user_media_publish: ["write", false],
+      post_ig_user_media_publish: ["approval", true],
       send_text_message: ["approval", true],
     });
   });

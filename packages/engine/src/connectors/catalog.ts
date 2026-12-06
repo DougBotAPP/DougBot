@@ -35,6 +35,11 @@ export interface ConnectorTool {
   sign?: { field: "body" | "message" | "commit_message"; always?: true };
   /** A sensitive tool of ours that asks every time: no "Aprovar sempre" (it spends money or lets people in). */
   askAlways?: true;
+  /**
+   * Every call is a draft on a card that goes out only when a person presses its button, whatever the agent's
+   * approvals level (docs/adr/doug-0140-post-draft-cards.md): sensitive, never "Aprovar sempre", asked by choice.
+   */
+  drafts?: true;
 }
 
 /** Catalog groups (the app translates them, `connectors.category.*`): development, product, docs, data (analytics), payments, sales, support, marketing, automation, social. */
@@ -282,14 +287,14 @@ export const CONNECTOR_CATALOG: Record<string, ConnectorDefinition> = {
     id: "x",
     category: "social",
     label: "X",
-    description: "Posts on your X account: write, read mentions and search.",
+    description: "Posts and direct messages on your X account: drafts you post with one tap, mentions and search.",
     serverUrl: "https://api.x.com",
     auth: ["oauth"],
     native: true,
     oauth: {
       authorizeUrl: "https://x.com/i/oauth2/authorize",
       tokenUrl: "https://api.x.com/2/oauth2/token",
-      scopes: ["tweet.read", "tweet.write", "users.read", "media.write", "offline.access"],
+      scopes: ["tweet.read", "tweet.write", "users.read", "media.write", "dm.read", "dm.write", "offline.access"],
       scopeSeparator: " ",
       clientAuth: "basic",
     },
@@ -297,7 +302,11 @@ export const CONNECTOR_CATALOG: Record<string, ConnectorDefinition> = {
       "posts.read": s("Read posts", "Read the account's posts and mentions, posts by id and recent posts by search."),
       "posts.write": s(
         "Post",
-        "Post on the account, with pictures or a video from the Drive. Deleting a post asks for approval.",
+        "Draft posts for the account, with pictures or a video from the Drive. Each one is a card that goes up only when a person presses Post. Deleting a post asks for approval.",
+      ),
+      "dm.write": s(
+        "Send direct messages",
+        "Draft a direct message from the account to one person. Each one is a card that goes only when a person presses Send.",
       ),
     },
     tools: {
@@ -306,7 +315,8 @@ export const CONNECTOR_CATALOG: Record<string, ConnectorDefinition> = {
       get_post: { scope: "posts.read", ours: true },
       search_recent: { scope: "posts.read", ours: true },
       get_user: { scope: "posts.read", ours: true },
-      create_post: { scope: "posts.write", ours: true },
+      create_post: { scope: "posts.write", ours: true, drafts: true, title: "Post on X" },
+      send_direct_message: { scope: "dm.write", ours: true, drafts: true, title: "Message @{to} on X" },
       delete_post: { scope: "posts.write", ours: true, sensitive: true, title: "Delete X post {id}" },
     },
   },
