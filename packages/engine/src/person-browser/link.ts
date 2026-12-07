@@ -54,6 +54,8 @@ export type TabCall = { agent: { id: string; name: string } } & (
   | { op: "look" }
   | { op: "act"; action: ScreenAction; settle: boolean }
   | { op: "capture" }
+  /** The tab handed to the person (a sign-in, a code, a captcha) until they tap Continuar (doug-0079, 2026-12-07). */
+  | { op: "handoff"; message: string }
 );
 
 /** A page as the panel reads it: text in the screen layer's form (`button "Save" [ref=e3]`). */
@@ -64,7 +66,14 @@ export interface TabLook {
 }
 
 export type TabReply =
-  | { ok: true; allowed?: boolean; look?: TabLook; image?: { data: string; width: number; height: number } }
+  | {
+      ok: true;
+      allowed?: boolean;
+      look?: TabLook;
+      image?: { data: string; width: number; height: number };
+      /** `handoff`: true when they tapped Continuar, false when they said they can't now. */
+      done?: boolean;
+    }
   | { ok: false; error: string; code?: "stopped" | "refused" | "no_tab" | "busy" | "declined" };
 
 /** The call couldn't reach the panel or wasn't answered in time: the agent reads `message`. */
@@ -283,6 +292,7 @@ export function tabReplyOf(v: unknown): TabReply {
   }
   const out: Extract<TabReply, { ok: true }> = { ok: true };
   if (typeof r.allowed === "boolean") out.allowed = r.allowed;
+  if (typeof r.done === "boolean") out.done = r.done;
   const look = r.look as Record<string, unknown> | undefined;
   if (look && typeof look === "object" && typeof look.snapshot === "string") {
     const url = str(look.url, 2048);

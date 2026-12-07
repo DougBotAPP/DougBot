@@ -68,7 +68,7 @@ import { type Message, unreachedNote } from "./messages";
 import { missionBrief } from "./mission-brief";
 import { handoffGuidance, noticeForOthers, noticeText } from "./notices";
 import { openRequestsBlock, openRequestsOf } from "./open-requests";
-import { pageRefLine } from "./page-ref";
+import { fromBrowserLine, pageRefLine } from "./page-ref";
 import { alongsideHere } from "./parallel-work";
 import { parkedOnBlock } from "./parked-asks";
 import { isQuickAck } from "./quick-ack";
@@ -2351,7 +2351,7 @@ export function attachedLine(m: Pick<Message, "meta">): string {
   const files = list
     ? `\n(attached files: ${list}; open each with read_artifact before you answer about it; if one is unreadable to you, give the reason and way out the tool gave)`
     : "";
-  return `${files}${liveRefLine(m.meta)}${pageRefLine(m.meta)}`;
+  return `${files}${liveRefLine(m.meta)}${pageRefLine(m.meta)}${fromBrowserLine(m.meta)}`;
 }
 
 /**

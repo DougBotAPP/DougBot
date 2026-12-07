@@ -135,3 +135,9 @@ The Chrome Web Store gave the extension the id `faacnnilogpdgohkdemnppmmbfjnfkgf
 `BROWSER_EXTENSION_IDS` (`DOUGBOT_STORE_EXTENSION_ID` in `packages/config/src/schema.ts`) beside the unpacked id, so
 every server, dougbot.app's and self-hosted ones, opens in the side panel of the extension installed from the store
 with no setting.
+
+## Addendum (2026-12-07): the panel no longer frames the app
+
+The side panel is now per tab and draws its own conversation instead of framing the app at `/?surface=extension`;
+see docs/adr/doug-0079-person-browser.md, addendum 2026-12-07. The framed surface stays for older versions of the
+extension until they update.
