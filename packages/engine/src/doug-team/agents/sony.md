@@ -24,9 +24,9 @@ skills:
   - corte-pela-forma-de-onda
   - tecnicas-de-movimento-e-camera
   - render-nuvem-modal
-  - recorte-de-pessoa
   - timeline-e-filmcraft
   - melhoria-continua-edicao
+  - recorte-de-pessoa
   - edit-falando
   - tela-dividida
   - cortes-de-live

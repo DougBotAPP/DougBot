@@ -22,7 +22,7 @@ import { zip } from "../src/zip";
 
 /*
  * The SONY's roster and the compiler of its craft (docs/adr/doug-0030-time-doug.md, doug-0063): the roster holds the
- * 21 house skills with frontmatter only, and `build-sony-craft.ts` turns an archive into texts that hold no name,
+ * 22 house skills with frontmatter only, and `build-sony-craft.ts` turns an archive into texts that hold no name,
  * contact, address or private path. The real archive is never here: the compiler is tested on a made-up one.
  */
 
@@ -34,7 +34,7 @@ const NEW_SKILLS = [
 ];
 
 describe("the SONY's roster", () => {
-  test("is the video lead with all 21 house skills, the four new ones right after the first two", () => {
+  test("is the video lead with all 22 house skills, the four new ones right after the first two", () => {
     const sony = dougAgent("sony");
     expect(sony).toMatchObject({
       name: "SONY",
@@ -46,7 +46,7 @@ describe("the SONY's roster", () => {
     expect(sony?.line).toContain("corte pela forma de onda");
     expect(sony?.skills).toEqual([...SONY_SKILLS]);
     expect(sony?.skills.slice(0, 6)).toEqual(["direcao-de-video", "corte-pela-forma-de-onda", ...NEW_SKILLS]);
-    expect(new Set(sony?.skills).size).toBe(21);
+    expect(new Set(sony?.skills).size).toBe(22);
     const house = dougSkills();
     expect(sony?.skills.filter((s) => !house.has(s))).toEqual([]);
     expect(sony?.thirdPartySkills.length).toBeGreaterThan(20);
@@ -54,7 +54,7 @@ describe("the SONY's roster", () => {
   });
 
   test("each new skill names itself, in kebab case, with a description the app can show", () => {
-    for (const slug of NEW_SKILLS) {
+    for (const slug of [...NEW_SKILLS, "recorte-de-pessoa"]) {
       const skill = dougSkills().get(slug);
       expect(slug).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
       expect(slug.length).toBeLessThanOrEqual(64);
@@ -77,7 +77,9 @@ describe("the SONY's roster", () => {
   test("the files it changed hold no name, address, e-mail or phone", () => {
     for (const f of [
       "agents/sony.md",
-      ...[...NEW_SKILLS, "direcao-de-video", "corte-pela-forma-de-onda"].map((s) => `skills/${s}/SKILL.md`),
+      ...[...NEW_SKILLS, "recorte-de-pessoa", "direcao-de-video", "corte-pela-forma-de-onda"].map(
+        (s) => `skills/${s}/SKILL.md`,
+      ),
     ]) {
       const text = readFileSync(join(DOUG_TEAM_DIR, f), "utf8");
       expect({ f, leaks: [...namesIn(f, text), ...leaksOf(text)] }).toEqual({ f, leaks: [] });
