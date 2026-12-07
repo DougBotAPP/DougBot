@@ -154,8 +154,8 @@ import {
   workKeepsBusy,
 } from "@dougbot/client/lib/long-work";
 import { messageToolOff, supersededBrainNotices } from "@dougbot/client/lib/machine-outages";
-import { hasWideBlock, plainLine } from "@dougbot/client/lib/markdown";
-import { isMediaAfterReply, isMediaAlone, messageMediaOf, quoteText, textOrMedia } from "@dougbot/client/lib/media";
+import { hasWideBlock } from "@dougbot/client/lib/markdown";
+import { isMediaAfterReply, isMediaAlone, messageMediaOf, quoteText } from "@dougbot/client/lib/media";
 import { serverBody } from "@dougbot/client/lib/message-body";
 import { joinDrafts, tooLongToSend } from "@dougbot/client/lib/message-length";
 import {
@@ -376,7 +376,7 @@ import { useInviteDialog } from "@/components/invite/InviteDialog";
 import { useInviteOffer } from "@/components/invite/InviteOffer";
 import { useLeaveChannelWithUndo } from "@/components/LeaveChannelDialog";
 import { useUploadFailed } from "@/components/Limits";
-import { LiveCodeToggle, type SteerNote } from "@/components/LiveCode";
+import { LiveCodeToggle } from "@/components/LiveCode";
 import { LoadingConversation } from "@/components/LoadingPrimitives";
 import { LiveQuoteBar, LiveRefLine } from "@/components/live/TalkBits";
 import { useFileTalk } from "@/components/live/talk";
@@ -5806,29 +5806,13 @@ const TimelineRow = memo(function TimelineRow({
   // Its report in parts (`meta.routineReport`): a card in place of the tag and the text, the text behind it.
   const routineParts = routine ? routineReportOf(m.meta) : null;
   const [reportOpen, setReportOpen] = useState(false);
-  // The other messages it shows a piece of: its routine's report, and the messages its run read (`steerNote`).
-  const shownIds = useMemo(
-    () => [
-      ...(routine?.noticeId ? [routine.noticeId] : []),
-      ...[...(live?.work ?? []), ...(seenLive?.work ?? [])].flatMap((w) => (w.kind === "steer" ? [w.messageId] : [])),
-    ],
-    [routine?.noticeId, live?.work, seenLive?.work],
-  );
+  // The other message it shows a piece of: its routine's report.
+  const shownIds = useMemo(() => (routine?.noticeId ? [routine.noticeId] : []), [routine?.noticeId]);
   const shown = useCachedMessages(org.id, m.channelId, m.threadId, shownIds);
   const report = routine?.noticeId ? routineReportText(shown, routine.noticeId) : null;
   // A short reply it gave while its task kept working (the talker): its message, "enquanto trabalha".
   const talker = m.author.type === "agent" && isTalkerReply(m.meta);
   const wikiLink = useWikiLinkRenderer();
-  /** A message that went into this run's work, as the well inside it shows it. */
-  const steerNote = (messageId: string): SteerNote | undefined => {
-    const found = shown.find((x) => x.id === messageId);
-    if (!found) return undefined;
-    return {
-      author: dir.authorName(found.author, found.meta),
-      mine: found.author.type === "person" && found.author.id === me.user.id,
-      text: plainLine(textOrMedia(t, found.body, found.meta)),
-    };
-  };
   // A stopped run's message (`meta.canceled`): the text so far, and "Interrompido por Walter" as a note.
   // A text the server wrote (`meta.bodyCode`, a deploy's notice) is shown in the person's language.
   const stopped = useMemo(
@@ -6490,20 +6474,10 @@ const TimelineRow = memo(function TimelineRow({
                 </span>
               </div>
             )}
-            {workShown ? (
+            {/* Calm chat (ADR doug-0046 addendum 2026-12-04): what went wrong, never its steps. */}
+            {workShown && (
               <Suspense fallback={null}>
-                <LazyLiveTools
-                  work={live.work ?? []}
-                  agentName={name}
-                  color={colorOf(agent)}
-                  steerNote={steerNote}
-                  stopped
-                />
-              </Suspense>
-            ) : (
-              // Calm chat (ADR doug-0046 addendum 2026-12-04): what went wrong and the messages it read, never its steps.
-              <Suspense fallback={null}>
-                <LazyLiveTools work={live.work ?? []} agentName={name} steerNote={steerNote} stopped readsOnly />
+                <LazyLiveTools work={live.work ?? []} agentName={name} color={colorOf(agent)} stopped />
               </Suspense>
             )}
             {/* Last, after its tools: for the person still in control of its browser (they hand back from it). */}
@@ -6691,15 +6665,13 @@ const TimelineRow = memo(function TimelineRow({
               {/* Never folded away with the work: a warning the people read with the reply (ADR 0117, addendum). */}
               {m.author.type === "agent" && !m.local && <HiddenInstructionsLine message={m} />}
               {m.author.type === "agent" && !m.local && <HouseAwayLine message={m} />}
-              {/* Its tools after its words and what it changed: the same place live, kept and saved. The messages it read
-                stay in sight when the rest folds. */}
+              {/* Its tools after its words and what it changed: the same place live, kept and saved. */}
               {keptShown && keptSteps && seenLive ? (
                 <Suspense fallback={null}>
                   <LazyLiveTools
                     work={keptSteps}
                     agentName={name}
                     color={colorOf(agent)}
-                    steerNote={steerNote}
                     done
                     stopped={stopped.canceled}
                   />

@@ -8161,35 +8161,6 @@ html:not([data-pointer]) .run-continue:focus-visible {
   color: var(--ink2);
   font-weight: 600;
 }
-/* "Leu seu recado · …" inside the work: a well, like the design's mark. */
-.live-work__steer {
-  gap: 7px;
-  width: max-content;
-  max-width: 100%;
-  margin: 2px 0;
-  padding: 6px 10px 6px 8px;
-  border-radius: 11px;
-  background: var(--card-well);
-  box-shadow: var(--card-well-shadow);
-  font-size: 12.5px;
-  color: var(--muted);
-}
-.live-work__steer b {
-  color: var(--ink2);
-  font-weight: 600;
-  white-space: nowrap;
-}
-.live-work__steer q {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  color: var(--ink2);
-}
-.live-work__steer q::before,
-.live-work__steer q::after {
-  content: "";
-}
 /* Editing a routine still read in UTC: a quiet hint under the zone. */
 .routine-utc-hint {
   flex-wrap: wrap;
