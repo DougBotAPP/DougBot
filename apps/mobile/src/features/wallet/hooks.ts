@@ -91,7 +91,8 @@ export function useTopUp(orgId: string, packs: readonly Pack[], returnTo?: strin
   };
 
   const start = async (packId?: string) => {
-    // Never from the iPhone app, whatever called it: the checkout is the website's there (`lib/store-rules.ts`).
+    // Never from a store build (the iPhone app, the Google Play build), whatever called it: the checkout is the
+    // website's there (`lib/store-rules.ts`).
     if (!addsCreditsHere()) return;
     if (buy.isPending) return;
     if (packId) return checkout(packId);
