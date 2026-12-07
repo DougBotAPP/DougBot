@@ -1,5 +1,15 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { dmReads, listDms, listMembers, markChannelRead, markThreadRead, openDm, postPersonMessage } from "../src";
+import { and, countQueries, eq, ne, schema } from "@dougbot/db";
+import {
+  dmReads,
+  listDms,
+  listMembers,
+  markChannelRead,
+  markThreadRead,
+  NotFoundError,
+  openDm,
+  postPersonMessage,
+} from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
@@ -38,6 +48,89 @@ describe('"Visto" in a DM between people', () => {
     await markChannelRead(f.db, f.owner.id, f.org.id, f.general.id, new Date(), f.pubsub);
     expect(events.filter((e) => e.type === "channel.read")).toEqual([]);
     expect(await dmReads(f.db, f.owner.id, f.org.id, f.general.id)).toEqual([]);
+  });
+});
+
+describe('"Visto" in one statement', () => {
+  /** What `dmReads` answered when it took two statements: the membership, then the others' reads of a DM. */
+  async function twoStatements(actorId: string, orgId: string, channelId: string) {
+    const { channels, channelMembers, channelReads } = schema;
+    const [member] = await f.db
+      .select({ kind: channels.kind })
+      .from(channelMembers)
+      .innerJoin(channels, eq(channels.id, channelMembers.channelId))
+      .where(
+        and(
+          eq(channelMembers.orgId, orgId),
+          eq(channelMembers.channelId, channelId),
+          eq(channelMembers.userId, actorId),
+        ),
+      );
+    if (!member) throw new NotFoundError("Channel not found");
+    if (member.kind !== "dm") return [];
+    const rows = await f.db
+      .select({ userId: channelReads.userId, lastReadAt: channelReads.lastReadAt })
+      .from(channelReads)
+      .where(
+        and(eq(channelReads.orgId, orgId), eq(channelReads.channelId, channelId), ne(channelReads.userId, actorId)),
+      );
+    return rows.map((r) => ({ userId: r.userId, lastReadAt: r.lastReadAt.toISOString() }));
+  }
+  const both = async (actorId: string, channelId: string) => {
+    const answer = (p: Promise<unknown>) =>
+      p.then(
+        (v) => ({ v }),
+        (e: Error) => ({ e: e.constructor.name }),
+      );
+    return [
+      await answer(dmReads(f.db, actorId, f.org.id, channelId)),
+      await answer(twoStatements(actorId, f.org.id, channelId)),
+    ];
+  };
+
+  test("answers what the two statements answered, wherever it is asked", async () => {
+    f = await setup();
+    const bia = await addMember(f.db, f.org.id, "member", "bia");
+    const caio = await addMember(f.db, f.org.id, "member", "caio");
+    const dm = await openDm(f.db, f.owner.id, f.org.id, { userId: bia.id });
+    const agentDm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+    const asked = async () => {
+      for (const [who, where] of [
+        [f.owner.id, dm.id],
+        [bia.id, dm.id],
+        [caio.id, dm.id],
+        [f.owner.id, agentDm.id],
+        [bia.id, agentDm.id],
+        [f.owner.id, f.general.id],
+        [caio.id, f.general.id],
+      ] as const) {
+        const [now, before] = await both(who, where);
+        expect([who, where, now]).toEqual([who, where, before]);
+      }
+    };
+    await asked();
+    await markChannelRead(f.db, bia.id, f.org.id, dm.id, new Date("2026-10-20T11:50:00.000Z"));
+    await markChannelRead(f.db, f.owner.id, f.org.id, dm.id, new Date("2026-10-20T11:51:00.000Z"));
+    await markChannelRead(f.db, f.owner.id, f.org.id, agentDm.id);
+    await markChannelRead(f.db, f.owner.id, f.org.id, f.general.id);
+    await asked();
+    expect(await dmReads(f.db, f.owner.id, f.org.id, dm.id)).toEqual([
+      { userId: bia.id, lastReadAt: "2026-10-20T11:50:00.000Z" },
+    ]);
+    // Someone outside the DM is refused, as before.
+    expect(await both(caio.id, dm.id)).toEqual([{ e: "NotFoundError" }, { e: "NotFoundError" }]);
+  });
+
+  test("one statement, in a DM, a channel or outside", async () => {
+    f = await setup();
+    const bia = await addMember(f.db, f.org.id, "member", "bia");
+    const dm = await openDm(f.db, f.owner.id, f.org.id, { userId: bia.id });
+    await markChannelRead(f.db, bia.id, f.org.id, dm.id);
+    const cost = async (actorId: string, channelId: string) =>
+      (await countQueries(() => dmReads(f.db, actorId, f.org.id, channelId).catch(() => null))).queries;
+    expect(await cost(f.owner.id, dm.id)).toBe(1);
+    expect(await cost(f.owner.id, f.general.id)).toBe(1);
+    expect(await cost(bia.id, f.general.id)).toBe(1);
   });
 });
 
