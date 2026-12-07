@@ -112,12 +112,12 @@ describe("the block's lines", () => {
     expect(toolNow(items)?.key).toBe("4");
   });
 
-  test("a stopped run shows its running call as stopped; messages it read are their own items", () => {
+  test("a stopped run shows its running call as stopped; a message it read is never listed (the message says so)", () => {
     const items = toolItemsLive(
       [call("1", "create_issue", { running: true }), { kind: "steer", messageId: "m9" }],
       true,
     );
-    expect(items.map((i) => (i.kind === "call" ? i.line.state : i.kind))).toEqual(["stop", "steer"]);
+    expect(items.map((i) => (i.kind === "call" ? i.line.state : i.kind))).toEqual(["stop"]);
   });
 
   test("logos: each app once, in order of first use; our tools by kind", () => {
@@ -596,16 +596,14 @@ describe("each call's service and its logo", () => {
   const logo = (a: Activity | undefined) => (a ? callLogo(a, catalog) : null);
 
   test("a mailbox goes by its maker: Gmail's mark, 'Consultou o Gmail', which mailbox and the verb in grey", () => {
+    // Each call on its own (two of the same kind in a row would read as one line).
     const [gmail, sales, other, old] = lines(
-      toolItemsLive([
+      [
         call("1", "mail_wnogueira_search", { connector: "Email", service: "gmail" }),
-        { kind: "steer", messageId: "m1" },
         call("2", "mail_vendas_search", { connector: "Email", service: "gmail" }),
-        { kind: "steer", messageId: "m2" },
         call("3", "mail_contato_read", { connector: "Email", service: "custom" }),
-        { kind: "steer", messageId: "m3" },
         call("4", "mail_ana_read", { connector: "Email" }),
-      ]),
+      ].flatMap((c) => toolItemsLive([c])),
     );
     expect(gmail).toMatchObject({ kind: "consulting", app: "Gmail", service: "gmail", hint: "wnogueira search" });
     // Two mailboxes of one maker: the same phrase and logo, the grey words say which.

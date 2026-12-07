@@ -128,3 +128,24 @@ verify. While that is open they stay out of the public image. The roster still l
   house text that names a missing skill is not edited: the agent reads one line after it saying the server doesn't
   have it. A team made while a skill was missing doesn't get it when the text arrives in an update: nothing adds it to
   a team already made, except the right hand's own skills (`ensureRightHandSkills`).
+
+## Addendum 2026-12-06: servers without Docker carry the sealed texts too
+
+The desktop app's own server ("Run DougBot on this computer") and the native packages that `install.sh` lays down
+run the same server with no image around it. They read the texts only from `DOUG_TEAM_TEXTS` or
+`/usr/local/share/dougbot`, and neither existed there, so they never offered the Doug team. Nobody was told: the
+server had no source, so it had no trouble to report.
+
+- **What goes in.** Only the sealed bundle (doug-0136), the one the published image carries, as
+  `server/doug-team-texts.enc` beside the bundle's `lib/` (`shipDougTexts` in `scripts/native-package.ts`, which
+  refuses anything that isn't sealed). The folders are downloads and the desktop app's resources, so plain texts never
+  go there.
+- **Where it comes from.** The release builds take it from the published image (`scripts/doug-texts-from-image.ts`:
+  the registry's anonymous pull, the layer that holds `/usr/local/share/dougbot/doug-team-texts.enc`, no Docker),
+  before `native-package.ts` in the desktop workflow and in the native release. An image without it leaves the build
+  without the team, as before, with a warning in the run.
+- **Where the server looks.** `dougTeamTextsSource`: `DOUG_TEAM_TEXTS` first, then the image's sealed file, then the
+  sealed file beside the bundle (`SHIPPED_DOUG_TEAM_TEXTS_ENC`), then the image's plain file. The key is the one the
+  wallet relay hands the installation, as for any sealed bundle; without the relay the team is not offered.
+- **What this accepts.** The sealed bundle is as public as the image it comes from, and each app or package carries
+  the texts of the image published when it was built.

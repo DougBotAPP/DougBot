@@ -583,11 +583,11 @@ export interface ToolLine extends Activity {
   autoApproved?: AutoApproved | null;
 }
 
-/** What the block lists, in order: its calls, what the agent said between them, and the messages it read. */
-export type ToolItem =
-  | { kind: "call"; key: string; line: ToolLine }
-  | { kind: "say"; key: string; text: string }
-  | { kind: "steer"; key: string; messageId: string; now: boolean };
+/**
+ * What the block lists, in order: its calls and what the agent said between them. A message it read while working
+ * is not listed: the message itself says it was read ("leu"), so the reply never repeats it.
+ */
+export type ToolItem = { kind: "call"; key: string; line: ToolLine } | { kind: "say"; key: string; text: string };
 
 const sameLine = (a: ToolLine, b: Activity & { tool: string }) =>
   a.state !== "fail" && !a.code && !a.output && sameActivity(a, b);
@@ -604,10 +604,7 @@ export function toolItemsLive(work: LiveWork[], stopped = false): ToolItem[] {
   const items: ToolItem[] = [];
   const listed = work.filter(listedCall);
   work.forEach((w) => {
-    if (w.kind === "steer") {
-      items.push({ kind: "steer", key: `steer-${w.messageId}`, messageId: w.messageId, now: w.now === true });
-      return;
-    }
+    if (w.kind === "steer") return;
     const a = toolActivity(w.tool, w.connector, w.detail, w);
     if (unlisted(w.tool, a)) return;
     const later = listed.slice(listed.indexOf(w) + 1);

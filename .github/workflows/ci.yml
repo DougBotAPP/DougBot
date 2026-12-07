@@ -794,6 +794,12 @@ jobs:
       - *setup-bun
       - *cache-bun
       - *install
+      # The Doug team's texts, sealed, from the published image (docs/adr/doug-0063-protected-house-material.md, addendum
+      # 2026-12-06): a server without Docker has no /usr/local/share/dougbot, so they go in its server/ folder.
+      - name: Take the Doug team's sealed texts
+        run: |
+          bun scripts/doug-texts-from-image.ts \
+            || echo "::warning::No sealed Doug team texts from the published image: the native packages won't offer the team"
       - name: Build the packages
         env:
           TAG: ${{ github.ref_name }}

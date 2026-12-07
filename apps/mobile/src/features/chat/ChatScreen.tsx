@@ -740,10 +740,6 @@ function Chat({
   const heldKey = heldNow.map((h) => `${h.id}:${h.runId}:${h.controllerUserId ?? ""}`).join(" ");
   // biome-ignore lint/correctness/useExhaustiveDependencies: the rows change only when what is held changes
   const held = useMemo(() => heldNow, [heldKey]);
-  // The messages an agent read while working (its "Leu seu recado" wells quote them; a GIF or a sticker by its word).
-  const bodiesRef = useRef(new Map<string, string>());
-  bodiesRef.current = useMemo(() => new Map(list.map((m) => [m.id, textOrMedia(t, m.body, m.meta)])), [list, t]);
-  const bodyOf = useCallback((id: string) => bodiesRef.current.get(id), []);
   // Every agent at work here draws nothing in the conversation while it works: the line above the composer says who
   // works, on what and for how long, and its reply shows whole once posted, with the work it did (kept here, so the
   // reply shows it at once, `recentTurn`). A run in its browser has its browser card instead.
@@ -752,11 +748,7 @@ function Chat({
   // biome-ignore lint/correctness/useExhaustiveDependencies: `workKey` stands for the runs' work
   useEffect(() => {
     for (const run of atWork) {
-      const items = turnItems(run, true);
-      const quotes = Object.fromEntries(
-        items.flatMap((x) => (x.kind === "steer" ? [[x.messageId, bodyOf(x.messageId) ?? ""]] : [])),
-      );
-      rememberTurn(run.runId, { items, quotes, at: Date.now() });
+      rememberTurn(run.runId, { items: turnItems(run, true), at: Date.now() });
     }
   }, [workKey]);
   const [openBrowsers, setOpenBrowsers] = useState<ReadonlySet<string>>(() => new Set());

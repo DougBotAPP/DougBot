@@ -30,6 +30,12 @@ html:root {
   --title-cap-mid: 0.25px;
   font-feature-settings: "cv11", "ss01";
 }
+/* The kit's body asks for tabular figures everywhere ("tnum", made for Onest). Inter's tabular set takes the hyphen
+   too, at a figure's width, so "E-mail" read "E - mail" on every screen: the body keeps Inter's own features, and a
+   number that changes in place asks for `tabular-nums` itself (`.ac-num`, the counts). */
+html:root body {
+  font-feature-settings: "cv11", "ss01";
+}
 html:root:is(:lang(ja), :lang(ko), :lang(zh-Hans)) {
   --font-sans: "Inter Variable", Inter, system-ui, sans-serif;
 }
