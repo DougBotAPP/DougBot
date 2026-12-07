@@ -176,6 +176,7 @@ import {
 } from "@/ui";
 import { ComposerFloat, createComposerFloat, PILLS_ROOM } from "@/ui/Composer";
 import { router } from "@/ui/navigation";
+import { headerMenuOf } from "@/ui/system-menu";
 import { openAgentInfo } from "../agents/AgentInfoSheet";
 import { AgentSetupIntro, useSetupSteps } from "../agents/setup/SetupCard";
 import { usePlanHold } from "../ai/parts";
@@ -2652,15 +2653,102 @@ function Chat({
   const quoteName = quote ? dir.nameOf(quote.author) : null;
   const canAttach = pending.length < MAX_PENDING;
   // Photos and files waiting to go (their caption is the field), then whom it answers.
+  // One list for the "+" (the system's menu from the field's button, the app's menu from the files' strip), kept the
+  // same between the conversation's renders so the field doesn't redraw with them; the presses reach the latest code.
+  const pickPlus = useLatest(onPlus);
+  const openAllLatest = useLatest(openAllSheet);
+  const hasMedia = mediaTabs.length > 0;
+  const agentActions = Boolean(controls.agentActions);
+  const plusMenuGroups = useMemo<FloatingMenuGroup[]>(() => {
+    const plusHereItems = [
+      ...(hasMedia
+        ? [
+            {
+              key: "media",
+              icon: "sticker" as const,
+              label: t("mobile.plus.media"),
+              onPress: () => void pickPlus("media"),
+            },
+          ]
+        : []),
+      ...(agentActions
+        ? [
+            {
+              key: "mission",
+              icon: "target" as const,
+              label: t("mobile.homeTools.mission"),
+              onPress: () => void pickPlus("mission"),
+            },
+            {
+              key: "remind",
+              icon: "clock" as const,
+              label: t("mobile.homeTools.remind"),
+              onPress: () => void pickPlus("remind"),
+            },
+            {
+              key: "summary",
+              icon: "sparkle" as const,
+              label: t("mobile.homeTools.summary"),
+              onPress: () => void pickPlus("summary"),
+            },
+          ]
+        : []),
+    ];
+    return [
+      {
+        key: "attach",
+        items: [
+          {
+            key: "photos",
+            icon: "image",
+            label: t("mobile.plus.photos"),
+            disabled: !canAttach,
+            onPress: () => void pickPlus("photos"),
+          },
+          {
+            key: "camera",
+            icon: "camera",
+            label: t("mobile.plus.camera"),
+            disabled: !canAttach,
+            onPress: () => void pickPlus("camera"),
+          },
+          {
+            key: "file",
+            icon: "file",
+            label: t("mobile.plus.file"),
+            disabled: !canAttach,
+            onPress: () => void pickPlus("file"),
+          },
+        ],
+      },
+      ...(plusHereItems.length > 0 ? [{ key: "here", items: plusHereItems }] : []),
+      {
+        key: "more",
+        items: [
+          {
+            key: "all",
+            icon: "grid",
+            label: t("mobile.homeTools.all"),
+            onPress: openAllLatest,
+          },
+        ],
+      },
+    ];
+  }, [hasMedia, agentActions, canAttach, t, pickPlus, openAllLatest]);
   const composerBanner = useMemo(
     () =>
       pending.length > 0 || quoteName !== null ? (
         <>
-          <AttachmentStrip files={pending} onRemove={removeFromStrip} onAdd={canAttach ? plusFromField : undefined} />
+          <AttachmentStrip
+            files={pending}
+            onRemove={removeFromStrip}
+            onAdd={canAttach ? plusFromField : undefined}
+            addMenu={plusMenuGroups}
+          />
           {quoteName !== null ? <QuoteBar name={quoteName} onCancel={cancelQuote} /> : null}
         </>
       ) : undefined,
-    [pending, quoteName, canAttach, removeFromStrip, plusFromField, cancelQuote],
+    [pending, quoteName, canAttach, removeFromStrip, plusFromField, plusMenuGroups, cancelQuote],
   );
   const everyoneOffered = offersEveryone(org, Boolean(dm));
   const mentionCard = useCallback<NonNullable<ComposerProps["mention"]>>(
@@ -3115,80 +3203,6 @@ function Chat({
         },
       ]
     : [];
-  const plusHereItems = [
-    ...(mediaTabs.length > 0
-      ? [
-          {
-            key: "media",
-            icon: "sticker" as const,
-            label: t("mobile.plus.media"),
-            onPress: () => void onPlus("media"),
-          },
-        ]
-      : []),
-    ...(controls.agentActions
-      ? [
-          {
-            key: "mission",
-            icon: "target" as const,
-            label: t("mobile.homeTools.mission"),
-            onPress: () => void onPlus("mission"),
-          },
-          {
-            key: "remind",
-            icon: "clock" as const,
-            label: t("mobile.homeTools.remind"),
-            onPress: () => void onPlus("remind"),
-          },
-          {
-            key: "summary",
-            icon: "sparkle" as const,
-            label: t("mobile.homeTools.summary"),
-            onPress: () => void onPlus("summary"),
-          },
-        ]
-      : []),
-  ];
-  const plusMenuGroups: FloatingMenuGroup[] = [
-    {
-      key: "attach",
-      items: [
-        {
-          key: "photos",
-          icon: "image",
-          label: t("mobile.plus.photos"),
-          disabled: !canAttach,
-          onPress: () => void onPlus("photos"),
-        },
-        {
-          key: "camera",
-          icon: "camera",
-          label: t("mobile.plus.camera"),
-          disabled: !canAttach,
-          onPress: () => void onPlus("camera"),
-        },
-        {
-          key: "file",
-          icon: "file",
-          label: t("mobile.plus.file"),
-          disabled: !canAttach,
-          onPress: () => void onPlus("file"),
-        },
-      ],
-    },
-    ...(plusHereItems.length > 0 ? [{ key: "here", items: plusHereItems }] : []),
-    {
-      key: "more",
-      items: [
-        {
-          key: "all",
-          icon: "grid",
-          label: t("mobile.homeTools.all"),
-          onPress: openAllSheet,
-        },
-      ],
-    },
-  ];
   const optionsMenuGroups: FloatingMenuGroup[] = [
     {
       key: "actions",
@@ -3273,6 +3287,12 @@ function Chat({
         ]
       : []),
   ];
+  // Where "···" lists these, the bar's own button opens them in the system's menu (iOS), as the "+" does; a person's
+  // DM and a thread keep their sheet, which shows more than a list.
+  const barActionsShown =
+    personDm || (isThread && info)
+      ? barActions
+      : barActions.map((a) => (a.sf === "ellipsis" ? { ...a, menu: headerMenuOf(optionsMenuGroups) } : a));
 
   return (
     <AskStoreProvider store={asks}>
@@ -3283,7 +3303,7 @@ function Chat({
           <ChatBackdrop accent={accent} />
           {/* A clear bar on every conversation (DM, channel, thread): the band behind it is ours, below, so the
             system's scroll edge never makes one look different from another. */}
-          <PushedHeader title={pill ?? title} glass actions={barActions} />
+          <PushedHeader title={pill ?? title} glass actions={barActionsShown} />
           {hasPin ? (
             // The bar is see-through (the conversation runs under it): an open mission's card starts below it. Pinned
             // messages have no bar here: they wait above the first message, revealed by pulling down (`PinnedLines`).
@@ -3550,6 +3570,7 @@ function Chat({
                       working={working}
                       // GIFs and stickers live in the "+", with the photos: the field only sends.
                       onPlus={plusFromField}
+                      plusMenu={plusMenuGroups}
                       media={null}
                       draftKey={threadId ? `${channelId}:${threadId}` : channelId}
                       inputNativeID={COMPOSER_INPUT_ID}
