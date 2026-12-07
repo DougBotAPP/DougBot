@@ -101,7 +101,9 @@
       "cloud": "DougBot Cloud",
       "cloudText": "Alleen op uitnodiging.",
       "cloudSignIn": "Inloggen bij DougBot Cloud",
-      "neither": "Geen van beide?"
+      "neither": "Geen van beide?",
+      "cloudFor": "Voor wie is uitgenodigd en bedrijven die het DougBot-team heeft ingericht.",
+      "findQr": "Waar is de QR-code?"
     }
   },
   "org": {

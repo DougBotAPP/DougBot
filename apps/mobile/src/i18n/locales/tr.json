@@ -101,7 +101,9 @@
       "cloud": "DougBot Cloud",
       "cloudText": "Yalnızca davetle.",
       "cloudSignIn": "DougBot Cloud'a giriş yap",
-      "neither": "İkisi de yok mu?"
+      "neither": "İkisi de yok mu?",
+      "cloudFor": "Davet edilenler ve DougBot ekibinin kurduğu şirketler için.",
+      "findQr": "QR kodu nerede?"
     }
   },
   "org": {

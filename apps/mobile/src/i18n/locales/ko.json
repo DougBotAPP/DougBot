@@ -100,7 +100,9 @@
       "cloud": "DougBot Cloud",
       "cloudText": "초대받은 사람만 쓸 수 있어요.",
       "cloudSignIn": "DougBot Cloud에 로그인",
-      "neither": "둘 다 없나요?"
+      "neither": "둘 다 없나요?",
+      "cloudFor": "초대받은 사람과 DougBot 팀이 도입한 회사를 위한 곳이에요.",
+      "findQr": "QR 코드는 어디에 있나요?"
     }
   },
   "org": {

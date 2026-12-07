@@ -117,13 +117,16 @@ export const mobileEn = {
       own: "My server",
       ownText: "Your company's, or one you installed.",
       tagline: "Where people and AI agents work together.",
-      /** One of the two doors, as large as the other: DougBot Cloud only takes who was invited. */
+      /** The first question's answers: one's own server, and DougBot Cloud, which only takes who was invited. */
       ownContinue: "Continue on {{host}}",
       ownOther: "Another server",
       cloud: "DougBot Cloud",
       cloudText: "Invitation only.",
       cloudSignIn: "Sign in to DougBot Cloud",
       neither: "Have neither?",
+      /** Under the Cloud's button on the first question: who it is for. */
+      cloudFor: "For people invited there, and companies the DougBot team set up.",
+      findQr: "Where's the QR code?",
     },
   },
   org: {

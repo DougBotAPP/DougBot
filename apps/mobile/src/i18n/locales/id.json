@@ -100,7 +100,9 @@
       "cloud": "DougBot Cloud",
       "cloudText": "Hanya dengan undangan.",
       "cloudSignIn": "Masuk ke DougBot Cloud",
-      "neither": "Belum punya?"
+      "neither": "Belum punya?",
+      "cloudFor": "Untuk yang diundang dan perusahaan yang disiapkan tim DougBot.",
+      "findQr": "Di mana kode QR-nya?"
     }
   },
   "org": {

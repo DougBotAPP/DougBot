@@ -129,6 +129,9 @@ export const mobilePtBR = {
       cloudText: "Só para quem foi convidado.",
       cloudSignIn: "Entrar no DougBot Cloud",
       neither: "Não tem nenhum?",
+      /** Under the Cloud's button on the first question: who it is for. */
+      cloudFor: "Para convidados e empresas implantadas pelo time DougBot.",
+      findQr: "Onde está o código QR?",
     },
   },
   org: {

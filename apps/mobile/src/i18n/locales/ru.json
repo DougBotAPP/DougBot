@@ -103,7 +103,9 @@
       "cloud": "DougBot Cloud",
       "cloudText": "Только по приглашению.",
       "cloudSignIn": "Войти в DougBot Cloud",
-      "neither": "Нет ни того, ни другого?"
+      "neither": "Нет ни того, ни другого?",
+      "cloudFor": "Для приглашённых и компаний, которые подключила команда DougBot.",
+      "findQr": "Где QR-код?"
     }
   },
   "org": {

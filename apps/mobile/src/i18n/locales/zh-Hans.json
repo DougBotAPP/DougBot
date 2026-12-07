@@ -100,7 +100,9 @@
       "cloud": "DougBot Cloud",
       "cloudText": "仅限受邀用户。",
       "cloudSignIn": "登录 DougBot Cloud",
-      "neither": "两个都没有？"
+      "neither": "两个都没有？",
+      "cloudFor": "适用于受邀的人，以及由 DougBot 团队部署的公司。",
+      "findQr": "二维码在哪里？"
     }
   },
   "org": {

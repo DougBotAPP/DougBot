@@ -42,7 +42,7 @@ export function ServerTag() {
 }
 
 /**
- * The foot of the sign-in: "Trocar de servidor" back to the two doors (`onSwitch`), and, signed in on another server
+ * The foot of the sign-in: "Trocar de servidor" back to the first question (`onSwitch`), and, signed in on another server
  * (this one added from Workspaces), "Voltar para …", still signed in there. The language follows the phone's (and its
  * per-app setting in iOS Settings); signed in, it changes in Você (ADR 0122).
  */
