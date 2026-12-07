@@ -18,12 +18,15 @@ export function ArtifactContentView({
   title,
   source,
   onSwipe,
+  onPull,
 }: {
   content: ArtifactContent;
   title: string;
   source?: { id: string; version: number; agentId?: string };
-  /** A picture: a finger's sideways swipe moves to the next or previous one. */
+  /** A picture: a finger's sideways swipe (or a trackpad's flick) moves to the next or previous one. */
   onSwipe?: ((dir: 1 | -1) => void) | undefined;
+  /** A picture: pulled down while fitted, it closes the viewer. */
+  onPull?: (() => void) | undefined;
 }) {
   const { t } = useTranslation();
   switch (content.kind) {
@@ -72,7 +75,14 @@ export function ArtifactContentView({
       return source ? <ChoicesCard id={source.id} version={source.version} /> : null;
     case "file":
       return source ? (
-        <FileView content={content} artifactId={source.id} version={source.version} title={title} onSwipe={onSwipe} />
+        <FileView
+          content={content}
+          artifactId={source.id}
+          version={source.version}
+          title={title}
+          onSwipe={onSwipe}
+          onPull={onPull}
+        />
       ) : (
         <FileSummary content={content} />
       );

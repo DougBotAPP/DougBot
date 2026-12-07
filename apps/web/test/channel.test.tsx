@@ -413,6 +413,29 @@ describe("Grupo", () => {
     }
   });
 
+  test("the request docked above the composer: ↑ from the empty box, a digit picks, Enter answers through the card, Esc goes back", async () => {
+    const { state } = await open();
+    await settle(2);
+    const dock = document.querySelector(".ask-dock") as HTMLElement;
+    expect(dock).not.toBeNull();
+    expect(dock.textContent).toContain("Pede sua autorização");
+    const options = [...dock.querySelectorAll<HTMLButtonElement>(".ask-dock__option")];
+    expect(options.map((o) => o.querySelector(".ac-btn__label")?.textContent)).toContain("Recusar");
+    expect(options[0]?.querySelector(".ac-btn__kbd")?.textContent).toBe("1");
+    const box = screen().getByRole("combobox", { name: "Mensagem para #eng" }) as HTMLTextAreaElement;
+    box.focus();
+    await act(async () => fireEvent.keyDown(box, { key: "ArrowUp" }));
+    expect(document.activeElement).toBe(options[0] ?? null);
+    await act(async () => fireEvent.keyDown(dock, { key: "Escape" }));
+    expect(document.activeElement).toBe(box);
+    await act(async () => fireEvent.keyDown(box, { key: "ArrowUp" }));
+    await act(async () => fireEvent.keyDown(dock, { key: "1" }));
+    expect(document.activeElement).toBe(options[0] ?? null);
+    await act(async () => fireEvent.keyDown(dock, { key: "Enter" }));
+    await settle(4);
+    expect(state.calls.some((c) => c.method === "approvals.approve")).toBe(true);
+  });
+
   test("a request in the conversation: approve calls the API, the card stays and says who approved; events update it", async () => {
     const r0 = await open();
     const { state, socket } = r0;

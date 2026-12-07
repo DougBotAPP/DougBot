@@ -131,6 +131,8 @@
     "pauseHint": "Zaten çalışanlar normal şekilde biter.",
     "pauseHintServer": "Zaten çalışan işler normal şekilde biter. Sunucu açık kalır.",
     "resume": "Ajanları sürdür",
+    "stopUse": "{{agent}} için bu bilgisayarın kullanımını durdur",
+    "anAgent": "bir ajan",
     "apps": {
       "title": "{{agent}}, {{app}} uygulamasını kullanıyor",
       "detail": "Fare ve klavye sizde kalır",
@@ -187,7 +189,13 @@
     "quitTitle": "DougBot'ten çıkılsın mı?",
     "quitBody": "Uygulama kapalıyken ajanlar bu {{device}} üzerinde çalışamaz. Zaten çalışanlar biter ve uygulamayı yeniden açtığınızda sonucu gönderir.",
     "quitHereBody": "DougBot bu {{device}} üzerinde durur: uygulamayı yeniden açana kadar ne burada, ne telefonunuzda ne de ekip arkadaşlarınızın cihazlarında kimse onu kullanamaz.",
-    "quitConfirm": "Çık"
+    "quitConfirm": "Çık",
+    "computerUse": {
+      "title": "{{agent}} bu bilgisayarı kullanıyor",
+      "screen": "Ekranda",
+      "browser": "Tarayıcıda",
+      "stopped": "{{agent}} bu bilgisayarı kullanmayı bıraktı"
+    }
   },
   "first": {
     "addTitle": "Çalışma alanı ekle",

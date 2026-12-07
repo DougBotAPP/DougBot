@@ -133,6 +133,8 @@
     "pauseHint": "Quello che è già in corso finisce normalmente.",
     "pauseHintServer": "Quello che è già in corso finisce normalmente. Il server resta attivo.",
     "resume": "Riprendi gli agenti",
+    "stopUse": "Impedisci a {{agent}} di usare questo computer",
+    "anAgent": "un agente",
     "apps": {
       "title": "{{agent}} sta usando {{app}}",
       "detail": "Mouse e tastiera restano tuoi",
@@ -190,7 +192,13 @@
     "quitTitle": "Uscire da DougBot?",
     "quitBody": "Gli agenti non possono usare questo {{device}} mentre l'app è chiusa. Quello che è già in corso finisce e invia il risultato quando la riapri.",
     "quitHereBody": "DougBot si ferma su questo {{device}}: nessuno può usarlo, qui, sul tuo telefono o su quelli dei colleghi, finché non riapri l'app.",
-    "quitConfirm": "Esci"
+    "quitConfirm": "Esci",
+    "computerUse": {
+      "title": "{{agent}} sta usando questo computer",
+      "screen": "Sullo schermo",
+      "browser": "In un browser",
+      "stopped": "{{agent}} ha smesso di usare questo computer"
+    }
   },
   "first": {
     "addTitle": "Aggiungi uno spazio di lavoro",

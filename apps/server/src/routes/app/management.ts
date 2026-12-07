@@ -58,6 +58,7 @@ import {
   queueInvitationEmail,
   requirePermission,
   resendInvitation,
+  retryRun,
   rotateCredential,
   runErrorDetail,
   SIDEBAR_FOLDER_ITEMS_MAX,
@@ -2048,6 +2049,45 @@ export function managementRoutes(deps: AppDeps) {
       const { orgId, runId } = c.req.valid("param");
       const result = await continueRun({ db, pubsub: adapters.pubsub }, c.get("user").id, orgId, runId);
       // Wake the workers now instead of waiting for the poll.
+      deps.wakeWorkers?.();
+      return c.json(result, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/runs/{runId}/retry",
+      tags: ["Usage"],
+      security,
+      summary: "Try a failed run again (same people as stopping it), optionally on another model or AI account",
+      description:
+        "Only a run that failed (`status: failed`) with a transcript, once (409 `run.not_retryable` otherwise), never while the agent already works in that conversation (409 `run.agent_busy`). `model` or `accountId` (a computer brain's AI account on its computer) holds for the new run only and is for the agent's owner or managers (403 `run.retry_choice_forbidden`). The Model Gateway's checks run first: the workspace may work, the person's limit, the usage cap, the agent's budget, and for an API model a key that answers it (409 `run.retry_no_key`). A quiet `run_retried` notice says who asked; the channel hears `agent.thinking`. Audited (`run.retried`).",
+      request: {
+        params: OrgParams.extend({ runId: z.uuid() }),
+        body: body(
+          z.object({
+            model: z.string().min(1).max(120).optional(),
+            accountId: z.uuid().optional(),
+          }),
+        ),
+      },
+      responses: { 200: json(z.object({ runId: z.uuid() })), ...errors },
+    }),
+    async (c) => {
+      const { orgId, runId } = c.req.valid("param");
+      const choice = c.req.valid("json");
+      const result = await retryRun(
+        {
+          db,
+          pubsub: adapters.pubsub,
+          ...(deps.extras?.context?.gateway ? { gateway: deps.extras.context.gateway } : {}),
+        },
+        c.get("user").id,
+        orgId,
+        runId,
+        choice,
+      );
       deps.wakeWorkers?.();
       return c.json(result, 200);
     },

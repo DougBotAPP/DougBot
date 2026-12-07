@@ -3858,6 +3858,10 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         log("agents.continueRun", orgId, runId);
         return { runId: `${runId}-continued` };
       },
+      retryRun: async (orgId, runId, choice) => {
+        log("agents.retryRun", orgId, runId, choice ?? {});
+        return { runId: `${runId}-retried` };
+      },
       activeRuns: async (_orgId, channelId) => {
         log("agents.activeRuns", channelId);
         return state.activeRuns ? (state.activeRuns[channelId] ?? []) : null;

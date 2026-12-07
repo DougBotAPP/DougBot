@@ -124,6 +124,10 @@ export class ControlServer {
         return d.permissionClear(m.permission);
       case "desktop.stop":
         return d.desktopStop();
+      case "computerUse.list":
+        return d.computerUseList();
+      case "computerUse.stop":
+        return d.computerUseStop(str(m.agentId));
       case "accounts.list":
         return d.accountsList();
       case "account.begin":

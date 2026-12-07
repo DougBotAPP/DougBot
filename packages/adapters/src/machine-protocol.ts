@@ -7,7 +7,7 @@ import type { MergeDone } from "./command-policy";
  */
 
 /** Bumped on breaking changes; the server refuses runners older than `MIN_RUNNER_PROTOCOL`. */
-export const MACHINE_PROTOCOL_VERSION = 79;
+export const MACHINE_PROTOCOL_VERSION = 80;
 export const MIN_RUNNER_PROTOCOL = 1;
 /** Protocol 76 (ADR doug-0100): native macOS automation ops (`mac.*`) and macOS ScreenSurface desktop use. */
 export const MAC_AUTOMATION_PROTOCOL = 76;
@@ -966,6 +966,32 @@ export const T3_CODE_PROTOCOL = 78;
  * sent to an older runner.
  */
 export const BRAIN_PREWARM_PROTOCOL = 79;
+/**
+ * From this protocol on (additive): the desktop app lists the agents using this computer's screen or a browser here
+ * (`computerUse.list`, `ComputerUseAgent`) and stops one of them (`computerUse.stop`, by `agentId`). The runner lets go
+ * of that agent's screen and refuses its next screen, browser and person's-apps commands for `COMPUTER_USE_STOP_MS`
+ * with `not_allowed` and `COMPUTER_USE_STOPPED`: its process, its turn and every other agent go on. An app that meets
+ * an older runner (a lower `hello.protocol`) offers no per-agent stop.
+ */
+export const COMPUTER_USE_STOP_PROTOCOL = 80;
+/** How long a stopped agent's screen and browser commands are refused (a person can always ask it again later). */
+export const COMPUTER_USE_STOP_MS = 10 * 60_000;
+/** How recently an agent must have used the screen or a browser to be listed as using it. */
+export const COMPUTER_USE_RECENT_MS = 60_000;
+/** The words a stopped agent reads, so it neither retries nor reads the refusal as a fault. */
+export const COMPUTER_USE_STOPPED =
+  "The person at this computer stopped you from using its screen and browser. Don't try again unless they ask you to; tell them what you were doing instead.";
+
+/** An agent using this computer's screen (`computer`) or a browser here, as the tray lists it. */
+export interface ComputerUseAgent {
+  agentId: string;
+  /** Its name as this computer knows it (absent: unknown here). */
+  agentName?: string;
+  /** What it used lately, most recent first. */
+  using: ("computer" | "browser")[];
+  /** When it last did (ISO). */
+  usingAt: string;
+}
 /** Bounds on T3 Code status sync and MCP tool invocations across the runner wire. */
 export const T3_CODE_LIMITS = {
   accounts: 64,

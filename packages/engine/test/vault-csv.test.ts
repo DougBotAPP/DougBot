@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { and, eq, schema } from "@dougbot/db";
 import { importVaultCsv, listVault } from "../src";
-import { csvLayout, parseVaultCsv } from "../src/vault/csv";
+import { csvLayout, csvLogin, parseVaultCsv } from "../src/vault/csv";
 import { everythingStored, storedValue, type VaultFixture, vaultSetup } from "./vault-fixtures";
 
 /**
@@ -59,8 +59,44 @@ describe("reading CSV", () => {
       password: 3,
     });
     expect(csvLayout(["first", "last", "phone"])).toBeNull();
+    expect(csvLayout(NORDPASS_HEADER.split(","))).toMatchObject({ format: "nordpass", type: 17, email: 13 });
+    // Chrome's own header, with no NordPass columns, stays Chrome's even with a `type` column of its own.
+    expect(csvLayout(["name", "url", "username", "password", "type"])?.format).toBe("chrome");
+  });
+
+  test("NordPass: logins and passwords only, any case, the e-mail when the username is empty", () => {
+    const [header, ...rows] = parseVaultCsv(NORDPASS.join("\n"));
+    const layout = csvLayout(header as string[]);
+    if (!layout) throw new Error("no layout");
+    const read = rows.map((row) => csvLogin(row, layout));
+    expect(read).toEqual([
+      { ok: true, title: "GitHub", website: "https://github.com", username: "ana-acme", password: "gh-Nord-111" },
+      {
+        ok: true,
+        title: "Shop",
+        website: "https://shop.example.com",
+        username: "ana@acme.example",
+        password: "shop-Nord-222",
+      },
+      null,
+      null,
+      null,
+      { ok: false, reason: "not_https" },
+    ]);
   });
 });
+
+const NORDPASS_HEADER =
+  "name,url,username,password,note,cardholdername,cardnumber,cvc,expirydate,zipcode,folder,full_name,phone_number,email,address1,address2,city,type";
+const NORDPASS = [
+  NORDPASS_HEADER,
+  "GitHub,https://github.com/login,ana-acme,gh-Nord-111,recovery codes,,,,,,,,,,,,,password",
+  "Shop,https://shop.example.com,,shop-Nord-222,,,,,,,,,,ana@acme.example,,,,LOGIN",
+  "Visa,,,,,Ana Acme,4111111111111111,123,12/30,,,,,,,,,credit_card",
+  "Wi-Fi,,,,router pw is 1234,,,,,,,,,,,,,note",
+  "Me,,,,,,,,,,,Ana Acme,+5511999999999,ana@acme.example,Rua A,,São Paulo,personal_info",
+  "Old,http://legacy.example.com,ana,legacy-pw,,,,,,,,,,,,,,login",
+];
 
 let v: VaultFixture;
 afterEach(async () => {
@@ -195,6 +231,24 @@ describe("importing", () => {
     expect(team.every((i) => i.access.everyone && !i.access.allAgents && i.access.agentIds.length === 0)).toBe(true);
     const deploy = team.find((i) => i.title === "Deploy");
     expect(await storedValue(v, deploy?.id ?? "")).toBe('op,pw"1');
+  });
+
+  test("a NordPass export: its logins come in, its cards, notes and identities are left out without a count", async () => {
+    v = await vaultSetup();
+    expect(
+      await importVaultCsv(v.deps, v.ana.id, v.f.org.id, {
+        csv: NORDPASS.join("\r\n"),
+        scope: "personal",
+        dryRun: false,
+      }),
+    ).toEqual({ added: 2, updated: 0, skipped: [{ reason: "not_https", count: 1 }], format: "nordpass" });
+    const saved = await logins(v.ana.id);
+    expect(saved.map((i) => [i.title, i.username]).sort()).toEqual([
+      ["GitHub", "ana-acme"],
+      ["Shop", "ana@acme.example"],
+    ]);
+    expect(await everythingStored(v)).not.toContain("4111111111111111");
+    expect(await everythingStored(v)).not.toContain("router pw is 1234");
   });
 
   test("files it refuses: no website and password columns, too many rows, too large", async () => {

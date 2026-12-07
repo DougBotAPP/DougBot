@@ -129,6 +129,8 @@
     "pauseHint": "Yang sudah berjalan tetap selesai seperti biasa.",
     "pauseHintServer": "Yang sudah berjalan selesai seperti biasa. Server tetap menyala.",
     "resume": "Lanjutkan agen",
+    "stopUse": "Hentikan {{agent}} menggunakan komputer ini",
+    "anAgent": "seorang agen",
     "apps": {
       "title": "{{agent}} sedang menggunakan {{app}}",
       "detail": "Mouse dan keyboard tetap milik Anda",
@@ -184,7 +186,13 @@
     "quitTitle": "Keluar dari DougBot?",
     "quitBody": "Agen tidak bisa memakai {{device}} ini selama aplikasi tertutup. Yang sudah berjalan akan selesai dan mengirim hasilnya saat kamu membukanya lagi.",
     "quitHereBody": "DougBot berhenti di {{device}} ini: tidak ada yang bisa memakainya, di sini, di ponselmu, atau di ponsel rekan timmu, sampai kamu membuka aplikasinya lagi.",
-    "quitConfirm": "Keluar"
+    "quitConfirm": "Keluar",
+    "computerUse": {
+      "title": "{{agent}} sedang menggunakan komputer ini",
+      "screen": "Di layar",
+      "browser": "Di browser",
+      "stopped": "{{agent}} berhenti menggunakan komputer ini"
+    }
   },
   "first": {
     "addTitle": "Tambah ruang kerja",

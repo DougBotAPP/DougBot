@@ -1,3 +1,4 @@
+import { createNetworkWatch, SETTLE_MAX_MS, settlePlan } from "./network-watch";
 import {
   chooseOption,
   finalOf,
@@ -38,6 +39,25 @@ const MAX_LINES = 2500;
 
 const send = <T = Record<string, unknown>>(tabId: number, method: string, params?: Record<string, unknown>) =>
   chrome.debugger.sendCommand<T>({ tabId }, method, params);
+
+/** The tab's own requests, from the debugger's `Network.*` events (enabled once per tab). */
+const network = createNetworkWatch();
+const watching = new Set<number>();
+let listening = false;
+async function watchNetwork(tabId: number) {
+  if (!listening && chrome.debugger.onEvent) {
+    listening = true;
+    chrome.debugger.onEvent.addListener((source, method, params) => {
+      if (source.tabId !== undefined) network.event(source.tabId, method, params, performance.now());
+    });
+  }
+  if (watching.has(tabId)) return;
+  watching.add(tabId);
+  // An older Chrome or a page the debugger can't watch: the settle goes on the DOM alone.
+  await send(tabId, "Network.enable", { maxTotalBufferSize: 0, maxResourceBufferSize: 0 }).catch(() => {
+    watching.delete(tabId);
+  });
+}
 
 /** The isolated world of each tab's current document. */
 const worlds = new Map<number, { key: string; context: number }>();
@@ -88,7 +108,11 @@ async function run<A extends unknown[], T>(tabId: number, fn: (...args: A) => T,
   throw last instanceof Error ? last : new Error(String(last));
 }
 
-export const forgetTab = (tabId: number) => worlds.delete(tabId);
+export const forgetTab = (tabId: number) => {
+  worlds.delete(tabId);
+  watching.delete(tabId);
+  network.forget(tabId);
+};
 
 export async function look(tabId: number): Promise<Snapshot> {
   return run(tabId, snapshotPage, MAX_LINES);
@@ -288,17 +312,34 @@ async function act(tabId: number, action: TabAction): Promise<void> {
   }
 }
 
-/** After a click or a key the page may answer later: it gets 400 ms for its first change. */
-const LATE = new Set(["click", "double_click", "press"]);
+/**
+ * The settle after an action, at most `SETTLE_MAX_MS` in all: a short DOM quiet with no placeholder showing, then the
+ * requests the action started (from a second before it), then the quiet again for their answers to be drawn.
+ */
+async function settle(tabId: number, lateMs: number, start: number) {
+  const left = () => Math.max(0, start + SETTLE_MAX_MS - performance.now());
+  await run(tabId, settlePage, lateMs, left()).catch(() => true);
+  let waited = false;
+  while (network.pending(tabId, start - 1000) > 0 && left() > 0) {
+    waited = true;
+    await sleep(40);
+  }
+  if (waited && left() > 0) await run(tabId, settlePage, 0, left()).catch(() => true);
+}
 
 /** One action; with `settle`, waits until the page stops changing and reads it again. */
-export async function perform(tabId: number, action: TabAction, settle: boolean): Promise<Snapshot | null> {
+export async function perform(tabId: number, action: TabAction, settleAfter: boolean): Promise<Snapshot | null> {
+  if (settleAfter) await watchNetwork(tabId);
+  const start = performance.now();
   await act(tabId, action);
-  if (!settle) return null;
-  const quiet = () => run(tabId, settlePage, LATE.has(action.kind) ? 400 : 0).catch(() => true);
-  await quiet();
-  await run(tabId, pageLoaded, 8000).catch(() => true);
-  await run(tabId, settlePage, 0).catch(() => true);
+  if (!settleAfter) return null;
+  const plan = settlePlan(action.kind);
+  await settle(tabId, plan.lateMs, start);
+  // A fill, a hover or a scroll stays on the page: no load to wait for, nor a second settle.
+  if (plan.load) {
+    await run(tabId, pageLoaded, 8000).catch(() => true);
+    await settle(tabId, 0, performance.now());
+  }
   return look(tabId);
 }
 

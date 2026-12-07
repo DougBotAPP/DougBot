@@ -129,6 +129,8 @@
     "pauseHint": "すでに実行中のものは通常どおり完了します。",
     "pauseHintServer": "実行中のものは通常どおり終わります。サーバーは動き続けます。",
     "resume": "エージェントを再開",
+    "stopUse": "{{agent}} によるこのコンピューターの使用を止める",
+    "anAgent": "エージェント",
     "apps": {
       "title": "{{agent}}が{{app}}を使用中",
       "detail": "マウスとキーボードはそのまま使えます",
@@ -184,7 +186,13 @@
     "quitTitle": "DougBotを終了しますか？",
     "quitBody": "アプリを閉じている間、エージェントはこの{{device}}を使えません。すでに実行中のものは完了し、次にアプリを開いたときに結果を送ります。",
     "quitHereBody": "この{{device}}でDougBotが停止します。再びアプリを開くまで、ここでも、あなたやチームメイトのスマートフォンからも、誰も使えません。",
-    "quitConfirm": "終了"
+    "quitConfirm": "終了",
+    "computerUse": {
+      "title": "{{agent}} がこのコンピューターを使用中",
+      "screen": "画面上",
+      "browser": "ブラウザーで",
+      "stopped": "{{agent}} はこのコンピューターの使用をやめました"
+    }
   },
   "first": {
     "addTitle": "ワークスペースを追加",

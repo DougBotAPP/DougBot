@@ -701,6 +701,9 @@
     "runRefused": "{{agent}} n'a pas répondu. {{reason}}",
     "runFailedNoReason": "{{agent}} n'a pas pu répondre. Réessayez.",
     "copyRunDetails": "Copier les détails",
+    "retry": "Réessayer",
+    "retryOther": "Essayer un autre modèle",
+    "retryWith": "Nouvel essai avec {{model}}",
     "runDetailsCopied": "Détails copiés.",
     "runBusy": "{{agent}} n'a pas pu répondre : l'ordinateur est resté occupé par d'autres tâches. Réessayez dans un instant.",
     "waitingApproval": "en attente d'approbation",
@@ -822,7 +825,11 @@
     "backOnline": "De nouveau connecté",
     "sendingOffline": "partira au retour de la connexion",
     "endOfReply": "Fin de la réponse",
-    "mentionSuggestions": "Suggestions de mention"
+    "mentionSuggestions": "Suggestions de mention",
+    "askDock": {
+      "see": "Voir la carte",
+      "hint": "↑ dans la zone vide pour répondre ici · 1–9 pour choisir · Entrée confirme · Échap revient"
+    }
   },
   "home": {
     "apps": {
@@ -10216,6 +10223,7 @@
         "chrome": "Lu comme un export de Chrome",
         "1password": "Lu comme un export de 1Password",
         "bitwarden": "Lu comme un export de Bitwarden",
+        "nordpass": "Lu comme un export de NordPass",
         "generic": "Lu comme un fichier de mots de passe"
       },
       "added_one": "nouvel identifiant",
@@ -19599,6 +19607,8 @@
       "lockAdminsOnly": "Seuls les admins verrouillent les pages."
     },
     "replyGone": "Le message auquel vous répondiez n'est plus là.",
+    "attachmentGone": "Un fichier joint ici n'est plus dans le Drive. Retirez-le et joignez-le à nouveau.",
+    "searchTimeout": "La recherche a pris trop de temps. Essayez des mots plus précis.",
     "wallet": {
       "off": "Doug Wallet n'est pas disponible ici. Les clés propres, là où il y en a, fonctionnent toujours.",
       "unavailable": "Doug Wallet n'a pas répondu pour l'instant. Réessayez dans un moment.",
@@ -19877,6 +19887,12 @@
       "notContinuable": "Cette réponse ne peut plus être poursuivie.",
       "agentBusy": "L'agent travaille déjà dans cette conversation. Attendez qu'il ait fini pour continuer.",
       "continueForbidden": "Seuls la personne qui a demandé, le responsable de l'agent ou un admin peuvent la poursuivre.",
+      "notRetryable": "Cette tâche ne peut plus être relancée.",
+      "retryForbidden": "Seule la personne qui a demandé, le propriétaire de l'agent ou un admin peut relancer.",
+      "retryChoiceForbidden": "Seul le propriétaire de l'agent ou un admin peut lui choisir une autre IA.",
+      "retryModelUnknown": "Ce modèle n'est pas disponible ici.",
+      "retryAccountUnknown": "Cet agent ne peut pas utiliser ce compte d'IA.",
+      "retryNoKey": "L'espace de travail n'a aucune clé pour ce modèle.",
       "notRestartable": "Cette réponse avait déjà commencé, elle ne peut donc pas repartir de zéro. Renvoyez votre message.",
       "notRestartableVoice": "Cette réponse avait déjà commencé, elle ne peut donc pas repartir de zéro. Enregistrez à nouveau votre message.",
       "cancelForbidden": "Seuls la personne qui a demandé, le responsable de l'agent ou un admin peuvent l'arrêter.",
@@ -21846,6 +21862,18 @@
       "oldSub": "Utilisation d'avant l'enregistrement du compte",
       "ofMonth": "{{percent}} du mois",
       "shareLabel": "{{source}} : {{percent}} du mois"
+    },
+    "cache": {
+      "title": "Cache des prompts",
+      "about": "La part de ce que les agents envoient à leur IA que le fournisseur a gardée des messages précédents. Elle coûte moins et répond plus vite, donc plus c'est haut, mieux c'est.",
+      "rate": "{{percent}} lu depuis le cache ce mois-ci",
+      "counts": "{{read}} jetons lus depuis le cache · {{written}} écrits dedans · {{fresh}} nouveaux",
+      "by": "Afficher par",
+      "byAgent": "Agent",
+      "byModel": "Modèle",
+      "prompt": "{{tokens}} jetons envoyés",
+      "rowMeter": "Cache de {{name}}",
+      "noModel": "Modèle non enregistré"
     }
   },
   "budget": {
@@ -26900,6 +26928,7 @@
       "compactionStopped": "{{name}} a mis en pause le résumé automatique du contexte après des échecs répétés.",
       "providerRetrying": "Le fournisseur du modèle de {{name}} réessaie ce tour.",
       "providerRetryingCompact": "Le fournisseur du modèle de {{name}} réessaie ce tour. Le prochain tour résumera le contexte en premier.",
+      "retried": "{{name}} a demandé de réessayer",
       "github": {
         "comment": "{{who}} a commenté la PR #{{number}} ({{repo}}) sur GitHub",
         "commentIssue": "{{who}} a commenté l'issue #{{number}} ({{repo}}) sur GitHub",
@@ -27483,6 +27512,10 @@
       "interrupted": "Interrompu par un redémarrage du serveur. Redemandez pour continuer.",
       "step_limit": "Je n'avais plus d'étapes avant de terminer.",
       "stuck": "J'ai été bloqué et je me suis arrêté avant de terminer."
+    },
+    "retry": {
+      "next": "Fournisseur indisponible · nouvel essai dans {{seconds}} s (tentative {{attempt}})",
+      "trying": "Fournisseur indisponible · nouvel essai (tentative {{attempt}}, depuis {{elapsed}})"
     }
   },
   "contextMenu": {

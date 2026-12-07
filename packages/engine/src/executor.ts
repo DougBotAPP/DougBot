@@ -965,6 +965,13 @@ export interface Transcript {
   modelSwap?: true;
   /** The fixed model this run found the key can't answer with: the reply of another says so (`meta.modelStandIn`). */
   lackedModel?: string;
+  /**
+   * A person's "Tentar em outro modelo" on the failed run this one retries (`retryRun`): the model, or the computer
+   * brain's AI account, this run thinks with in place of the agent's own. The agent itself never changes.
+   */
+  retryWith?: { model?: string; accountId?: string };
+  /** On a failed run a person tried again: the run that retried it (once per failed run). */
+  retriedRunId?: string;
   /** True once this run failed over to a backup so `team_actions` deduplicates same-run external calls (ADR doug-0094). */
   failedOver?: true;
   /** The house AI stands in for this run (docs/adr/doug-0047-house-ai.md): it keeps it when the run resumes. */
@@ -2376,7 +2383,9 @@ async function executeRunInner(
   });
   // Its key was refused before it did anything: a plan on its computer thinks for the whole run (docs/adr/doug-0113-api-agent-plan-stand-in.md).
   const planStandIn = transcript ? transcript.planStandIn : pendingApiPlanStandIn(run.id);
-  const agent = asRoutine && planStandIn ? onApiPlanStandIn(asRoutine, planStandIn) : asRoutine;
+  const planned = asRoutine && planStandIn ? onApiPlanStandIn(asRoutine, planStandIn) : asRoutine;
+  // A retry on another model or account (`retryRun`): that choice thinks for this run only.
+  const agent = withRetryChoice(planned, transcript?.retryWith);
   // Claude Code defers our tools itself (its ToolSearch): a new run lists every tool the agent has, the same in every
   // run, instead of the groups a judge picks, so its cached prefix holds across runs and sessions (ADR 0043).
   if (needsContext && deps.toolsOnDemand && agent && brainOf(agent.brain) === "claude_code") {
@@ -6953,6 +6962,22 @@ async function executeRunInner(
               }
             },
             onRetry: (ev) => {
+              // Every try, live: the working line counts its attempt and the wait for the next (no step, no notice).
+              if (!run.background)
+                later(() =>
+                  publishChannelEvent(deps.pubsub, {
+                    type: "agent.retrying",
+                    channelId: run.channelId,
+                    threadId: replyThreadId,
+                    agentId: run.agentId,
+                    runId: run.id,
+                    retry: {
+                      attempt: ev.attempt,
+                      delayMs: typeof ev.delayMs === "number" && ev.delayMs >= 0 ? ev.delayMs : null,
+                      at: new Date().toISOString(),
+                    },
+                  }),
+                );
               if (!activeSessionId) return;
               const retried = onProviderRetry(
                 sessionCompaction,
@@ -9775,6 +9800,19 @@ const withFallback = (t: Transcript, meta: Record<string, unknown> | undefined) 
  * before the stop is in them), calls it never ran closed as not run, and `line` from the person.
  * Everything in it was already shown, so nothing of it is posted again.
  */
+/** The agent as a retried run sees it (`Transcript.retryWith`): its model or AI account replaced for that run. */
+export function withRetryChoice<A extends Pick<Agent, "model" | "brainAccountId">>(
+  agent: A | null,
+  choice: Transcript["retryWith"],
+): A | null {
+  if (!agent || !choice) return agent;
+  return {
+    ...agent,
+    ...(choice.model ? { model: choice.model } : {}),
+    ...(choice.accountId ? { brainAccountId: choice.accountId } : {}),
+  };
+}
+
 export function continuedTranscript(stopped: Transcript, line: string): Transcript {
   const t: Transcript = {
     system: stopped.system,
@@ -9788,6 +9826,8 @@ export function continuedTranscript(stopped: Transcript, line: string): Transcri
     ...(stopped.notesAt !== undefined ? { notesAt: stopped.notesAt } : {}),
     ...(stopped.passListed ? { passListed: true } : {}),
     ...(stopped.autoModel ? { autoModel: stopped.autoModel } : {}),
+    // A retry's AI stays the run's if a person stops it and continues.
+    ...(stopped.retryWith ? { retryWith: stopped.retryWith } : {}),
     ...(stopped.promptKey ? { promptKey: stopped.promptKey } : {}),
     ...(stopped.standingKey ? { standingKey: stopped.standingKey } : {}),
     // The person who wrote into the stopped run is still behind the work it goes on with (`authority.ts`).

@@ -19,6 +19,7 @@ import {
   screenStepOf,
   type TargetCache,
 } from "../screen";
+import { createReadDeliveries, readAsDelta } from "../screen/read-delivery";
 import type { JsonSchema } from "../tools/json-schema";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
 import { contactForPlan, type VaultDeps } from "../vault";
@@ -133,6 +134,8 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
   const targets = deps.targets ?? createTargetCache();
   const now = deps.now ?? Date.now;
   const seen = createLookMemory(now);
+  /** The page each run was last given by person_browser_read: a read again sends only what changed. */
+  const delivered = createReadDeliveries(now);
 
   /** The person's tab for this call, asking them first when they haven't let agents act there yet. */
   async function linkFor(
@@ -220,6 +223,9 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
       },
       steps,
     );
+    // Somewhere else: the next read gives the whole page again.
+    if (report.steps.some((s) => s.status === "done" && (s.step.do === "open" || s.step.do === "back")))
+      delivered.forget(ctx.runId, linked.key);
     const f = formatPlanReport(report);
     const shown = f.screen ? screenPageText(report.after?.url, f.screen).text : null;
     const content = `${f.summary}${shown ? `\n${wrapPage(shown)}` : ""}`;
@@ -248,6 +254,11 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
         type: "object",
         properties: {
           find: { type: "string", description: "What you're looking for (`the order total`).", maxLength: 500 },
+          full: {
+            type: "boolean",
+            description:
+              "The whole page even when you read it before: a second read of the same page otherwise sends only what changed.",
+          },
         },
         additionalProperties: false,
       },
@@ -286,6 +297,22 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
         }
         const head = `Now in ${look.look.url ?? "a page"}${look.look.title ? ` — ${look.look.title}` : ""}`;
         const snapshot = screenPageText(look.look.url, look.look.snapshot.trim()).text;
+        // Read again: only what changed since this run was given the page, when that is shorter.
+        const delta = readAsDelta({
+          page,
+          fullText: snapshot,
+          before: delivered.last(ctx.runId, linked.key),
+          full: input.full === true,
+          narrowed: false,
+        });
+        delivered.remember(ctx.runId, linked.key, page);
+        if (delta) {
+          const changed = screenPageText(look.look.url, delta.body);
+          return {
+            content: `${delta.lead}\n${wrapPage(`${head}\n${changed.text}`)}`,
+            ...hiddenResult([read.report, changed.report]),
+          };
+        }
         return { content: wrapPage(`${head}\n${snapshot || "(the page is empty)"}`), ...hidden };
       },
     },

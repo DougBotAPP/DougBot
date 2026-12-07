@@ -821,6 +821,8 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         request<void>(`${org(orgId)}/runs/${enc(runId)}/stop-reason`, { json: { reason } }),
       continueRun: (orgId, runId) =>
         request<{ runId: string }>(`${org(orgId)}/runs/${enc(runId)}/continue`, { json: {} }),
+      retryRun: (orgId, runId, choice) =>
+        request<{ runId: string }>(`${org(orgId)}/runs/${enc(runId)}/retry`, { json: choice ?? {} }),
       consultations: async (orgId, channelId) =>
         (
           (await nullOn(404, () =>

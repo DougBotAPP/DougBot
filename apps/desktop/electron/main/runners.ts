@@ -13,6 +13,7 @@ import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { RunnerInfo } from "../shared/types";
+import { type ComputerUseRow, RunnerAsks, rowsOf, speaksComputerUse } from "./computer-use";
 import { validHomeId } from "./ids";
 import { appDataDir, homeDir, isMac, orgsRoot, runnerBinary } from "./paths";
 import { sleep } from "./process";
@@ -198,6 +199,8 @@ interface Runner {
   /** Exits in a row without running a minute; drives the backoff. */
   failures: number;
   startedAt: number | null;
+  /** The main process's own requests (the tray's Computer Use), answered off the windows' lines. */
+  asks: RunnerAsks | null;
 }
 
 /** The server here's loopback address while its own child answers there; set once, so this module never imports it. */
@@ -328,6 +331,8 @@ export class Runners {
     runner.child = child;
     runner.running = true;
     runner.hello = null;
+    runner.asks?.forget();
+    runner.asks = new RunnerAsks((line) => this.send(homeId, line));
     runner.stopping = false;
     runner.startedAt = Date.now();
     const generation = runner.generation;
@@ -355,6 +360,9 @@ export class Runners {
   private handleLine(homeId: string, generation: number, raw: Buffer): void {
     const line = raw.toString("utf8").trim();
     if (!line || line.length > MAX_LINE) return;
+    // A reply to the main process's own request is its alone.
+    const asks = this.map.get(homeId)?.asks;
+    if (asks && this.map.get(homeId)?.generation === generation && asks.take(line)) return;
     if (line.includes('"hello"')) {
       try {
         const value: unknown = JSON.parse(line);
@@ -374,6 +382,7 @@ export class Runners {
     if (!runner || runner.generation !== generation) return;
     runner.child = null;
     runner.running = false;
+    runner.asks?.forget();
     const restart = !(runner.stopping || this.quitting);
     if (restart) log(`the runner for ${homeId} exited (${code}); restarting`);
     emitState(homeId, false, false);
@@ -399,6 +408,25 @@ export class Runners {
         this.scheduleRestart(homeId);
       }
     }, delay);
+  }
+
+  /**
+   * The agents using the screen or a browser through every running home whose runner speaks the per-agent Stop
+   * (`COMPUTER_USE_STOP_PROTOCOL`); an older runner, or one that doesn't answer in time, adds none.
+   */
+  async computerUse(): Promise<ComputerUseRow[]> {
+    const asked = [...this.map.entries()]
+      .filter(([, r]) => r.child && r.asks && speaksComputerUse(r.hello))
+      .map(async ([homeId, r]) => rowsOf(homeId, await r.asks?.ask({ type: "computerUse.list" })));
+    return (await Promise.all(asked)).flat();
+  }
+
+  /** The tray's Stop on one agent's Computer Use; false when that runner can't be asked or didn't stop it. */
+  async stopComputerUse(homeId: string, agentId: string): Promise<boolean> {
+    const r = this.map.get(homeId);
+    if (!r?.child || !r.asks || !speaksComputerUse(r.hello)) return false;
+    const data = await r.asks.ask({ type: "computerUse.stop", agentId });
+    return (data as { stopped?: unknown } | null)?.stopped === true;
   }
 
   send(homeId: string, line: string): void {
@@ -474,6 +502,7 @@ function newRunner(dir: string): Runner {
     generation: 0,
     failures: 0,
     startedAt: null,
+    asks: null,
   };
 }
 

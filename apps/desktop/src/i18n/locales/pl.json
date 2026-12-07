@@ -135,6 +135,8 @@
     "pauseHint": "To, co już działa, skończy się normalnie.",
     "pauseHintServer": "To, co już działa, kończy się normalnie. Serwer działa dalej.",
     "resume": "Wznów agentów",
+    "stopUse": "Zatrzymaj korzystanie z tego komputera przez {{agent}}",
+    "anAgent": "agent",
     "apps": {
       "title": "{{agent}} używa aplikacji {{app}}",
       "detail": "Mysz i klawiatura zostają Twoje",
@@ -193,7 +195,13 @@
     "quitTitle": "Zakończyć DougBot?",
     "quitBody": "Agenci nie mogą korzystać z tego urządzenia ({{device}}), gdy aplikacja jest zamknięta. To, co już działa, skończy się i wyśle wynik, gdy znowu ją otworzysz.",
     "quitHereBody": "DougBot zatrzymuje się na tym urządzeniu ({{device}}): nikt nie może z niego korzystać, ani tutaj, ani z twojego telefonu, ani z telefonów zespołu, dopóki znowu nie otworzysz aplikacji.",
-    "quitConfirm": "Zakończ"
+    "quitConfirm": "Zakończ",
+    "computerUse": {
+      "title": "{{agent}} korzysta z tego komputera",
+      "screen": "Na ekranie",
+      "browser": "W przeglądarce",
+      "stopped": "{{agent}} nie korzysta już z tego komputera"
+    }
   },
   "first": {
     "addTitle": "Dodaj przestrzeń roboczą",

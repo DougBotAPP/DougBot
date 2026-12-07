@@ -27,6 +27,7 @@ import {
   type PickerModel,
   type PickerTile,
 } from "@dougbot/client/lib/brain-picker";
+import { errorText } from "@dougbot/client/lib/errors";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { can } from "@dougbot/client/lib/permissions";
 import { planMeterText } from "@dougbot/client/lib/plan-usage";
@@ -227,6 +228,8 @@ export interface BrainTarget {
   apply(brain: AgentBrainInput | null, model?: string): Promise<void>;
   /** The toast after a pick. */
   saved(model: string): string;
+  /** A pick acts once and saves nothing ("Tentar em outro modelo"): its toast has no Desfazer. */
+  once?: boolean;
 }
 
 /**
@@ -287,17 +290,20 @@ export function usePicker(agent: Agent, view: AgentBrain, target?: BrainTarget) 
     setBusy(true);
     try {
       await apply(saving.brain, saving.model);
-      toast.show(
-        target ? target.saved(row.label) : t("brain.picker.saved", { agent: agent.name, model: row.label }),
-        "success",
-        {
-          label: t("brain.picker.undo"),
-          run: () => void putBack(modelPickerUndo(before, saving)),
-        },
-      );
+      if (target?.once) toast.show(target.saved(row.label), "success");
+      else
+        toast.show(
+          target ? target.saved(row.label) : t("brain.picker.saved", { agent: agent.name, model: row.label }),
+          "success",
+          {
+            label: t("brain.picker.undo"),
+            run: () => void putBack(modelPickerUndo(before, saving)),
+          },
+        );
       return true;
-    } catch {
-      toast.show(t("agentPage.work.failed"), "error");
+    } catch (err) {
+      // A one-time pick says why it was refused (no key for that model, someone else's choice).
+      toast.show(target?.once ? errorText(t, err) : t("agentPage.work.failed"), "error");
       return false;
     } finally {
       setBusy(false);

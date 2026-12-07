@@ -1,10 +1,12 @@
-import type {
-  MessageFilter,
-  SearchDocument,
-  SearchHit,
-  SearchIndexResolver,
-  SearchKind,
-  SearchQuery,
+import {
+  type MessageFilter,
+  type SearchDocument,
+  type SearchHit,
+  type SearchIndex,
+  type SearchIndexResolver,
+  type SearchKind,
+  type SearchQuery,
+  SearchTimeoutError,
 } from "@dougbot/adapters";
 import {
   and,
@@ -27,6 +29,7 @@ import { agentIdsSeen, isPlaybook } from "./audience";
 import { caches } from "./cache";
 import { ACCESS_WORD, HOW_TO_WORD } from "./context/items";
 import { personAgentDmKey } from "./dms";
+import { ValidationError } from "./errors";
 import { cutText } from "./format";
 import type { ModelGateway } from "./gateway";
 import { mediaOf } from "./media";
@@ -455,7 +458,7 @@ export async function searchVisible(
     match?: "all" | "any";
   } & Pick<
     SearchQuery,
-    "after" | "before" | "messages" | "sort" | "visibleIssueScopes" | "visibleFileScopes" | "minTextRank"
+    "after" | "before" | "messages" | "sort" | "visibleIssueScopes" | "visibleFileScopes" | "minTextRank" | "signal"
   >,
 ): Promise<SearchHit[]> {
   // A list by date ranks by no vector: no embedding to pay for. A provider that fails or is slow leaves the words.
@@ -471,7 +474,8 @@ export async function searchVisible(
           .catch(() => null)
       : null;
   const index = await deps.search.forOrg(input.orgId);
-  return index.query({
+  input.signal?.throwIfAborted();
+  return searchBounded(index, {
     text: input.text,
     embedding: embedded?.vectors[0] ?? null,
     embeddingModel: embedded?.model,
@@ -486,11 +490,26 @@ export async function searchVisible(
     before: input.before,
     messages: input.messages,
     sort: input.sort,
+    signal: input.signal,
   });
 }
 
+/**
+ * A search that ran past `SEARCH_TIMEOUT_MS` comes back as a 400 the apps word: "try more specific words"
+ * (`errors.searchTimeout`), never a 500.
+ */
+async function searchBounded(index: SearchIndex, q: SearchQuery): Promise<SearchHit[]> {
+  try {
+    return await index.query(q);
+  } catch (e) {
+    if (e instanceof SearchTimeoutError)
+      throw new ValidationError("The search took too long. Try more specific words.", "search.timeout");
+    throw e;
+  }
+}
+
 /** A person's search filters (ADR 0123): what `searchForUser` takes besides the words. */
-export interface UserSearchFilters extends Pick<SearchQuery, "after" | "before" | "sort"> {
+export interface UserSearchFilters extends Pick<SearchQuery, "after" | "before" | "sort" | "signal"> {
   /** Only these channels and DMs (`in:`); the ones the person can't read are dropped, never searched. */
   channelIds?: string[];
   /** What an agent reads for them, in place of `userVisibleChannels` (`personReach`). */

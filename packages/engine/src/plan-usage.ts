@@ -15,6 +15,7 @@ import { NotFoundError } from "./errors";
 import { LISTED_ACCOUNT_STATUSES, type PlanServes, servesOf } from "./machine-accounts";
 import { requirePermission } from "./organizations";
 import { ownSignInAccount } from "./own-sign-in";
+import { type PromptCacheStats, promptCacheBy, promptCacheOf } from "./prompt-cache-usage";
 import { agentBudgetsThisMonth, budgetPercent, canViewCost, monthStartUtc } from "./usage";
 import { WEB_USAGE_PROVIDER } from "./web-tools";
 
@@ -670,6 +671,12 @@ export interface OrgPlanUsageView {
   accounts: PlanAccountUsage[];
   /** The agents that spent through the API this month. */
   api: ApiAgentUsage[];
+  /** The month's prompt cache across every agent, plan and API alike. */
+  cache: PromptCacheStats;
+  /** The same per agent the viewer sees, the biggest prompt first. */
+  cacheByAgent: ({ agentId: string; name: string } & PromptCacheStats)[];
+  /** The same per model, the biggest prompt first. */
+  cacheByModel: ({ model: string } & PromptCacheStats)[];
 }
 
 export async function orgPlanUsage(
@@ -725,8 +732,25 @@ export async function orgPlanUsage(
       apiUsageOf(agentId, ctx.agents.get(agentId)?.name ?? "", apiTokens.get(agentId) ?? 0, b, money),
     )
     .sort((a, b) => b.budgetPercent - a.budgetPercent || b.tokens - a.tokens || a.name.localeCompare(b.name));
-  return { month: since.toISOString().slice(0, 7), money, accounts, api };
+  const cacheByAgent = promptCacheBy(month, (r) => (!seen || seen.has(r.agentId) ? r.agentId : null)).map((g) => ({
+    agentId: g.key,
+    name: ctx.agents.get(g.key)?.name ?? "",
+    ...g.cache,
+  }));
+  return {
+    month: since.toISOString().slice(0, 7),
+    money,
+    accounts,
+    api,
+    cache: promptCacheOf(month),
+    cacheByAgent,
+    cacheByModel: cacheByModelOf(month),
+  };
 }
+
+/** The prompt cache per model; rows with no model recorded go under `""`. */
+const cacheByModelOf = (rows: UsageRow[]) =>
+  promptCacheBy(rows, (r) => r.model ?? "").map((g) => ({ model: g.key, ...g.cache }));
 
 // ── The agent's "Uso" tab ────────────────────────────────────────────────────
 
@@ -765,6 +789,10 @@ export interface AgentPlanUsageView {
   days: { date: string; tokens: Record<string, number> }[];
   /** The account it thinks with now, with its windows and every agent's part; null on the API. */
   current: PlanAccountUsage | null;
+  /** Its month's prompt cache. */
+  cache: PromptCacheStats;
+  /** The same per model, the biggest prompt first. */
+  cacheByModel: ({ model: string } & PromptCacheStats)[];
 }
 
 export async function agentPlanUsage(
@@ -883,6 +911,8 @@ export async function agentUsageFor(
     sources,
     days,
     current,
+    cache: promptCacheOf(rows),
+    cacheByModel: cacheByModelOf(rows),
   };
   const agent = ctx.agents.get(agentId);
   const apiTokens = sources.find((s) => s.type === "api")?.tokens ?? 0;

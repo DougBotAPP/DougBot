@@ -39,6 +39,7 @@ export type NoticeKind =
   | "context_compaction_ineffective"
   | "context_compaction_stopped"
   | "provider_retrying"
+  | "run_retried"
   | "agent_interrupted"
   | "team_incident";
 
@@ -80,6 +81,7 @@ export const agentOnlyNoticeSql = (meta: SQL): SQL =>
  */
 export const QUIET_NOTICES: readonly NoticeKind[] = [
   "run_stopped",
+  "run_retried",
   "follow_up",
   "wake_skipped",
   "context_compaction_ineffective",
@@ -100,6 +102,7 @@ export const isQuietNotice = (meta: Record<string, unknown> | null | undefined) 
  */
 export const SELF_REPORT_NOTICES: readonly NoticeKind[] = [
   "wake_skipped",
+  "run_retried",
   "work_check_in",
   "run_stopped",
   "talker_reply",

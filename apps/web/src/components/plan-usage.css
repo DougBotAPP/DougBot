@@ -386,6 +386,68 @@ div.plan-legend {
   display: inline-block;
 }
 
+/* The prompt cache: the month's rate, its counts, then per agent or model in the API rows' rhythm. */
+.plan-cache {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.plan-cache__lead {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.plan-cache__rate {
+  margin: 0;
+  font-size: 19px;
+  line-height: 1.4;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.plan-cache__counts {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.plan-cache__rows {
+  display: flex;
+  flex-direction: column;
+}
+.plan-cache__row {
+  display: grid;
+  grid-template-columns: minmax(0, 190px) minmax(0, 1fr) 64px;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--row-py) 0;
+}
+.plan-cache__who {
+  min-width: 0;
+}
+.plan-cache__row + .plan-cache__row {
+  border-top: 1px solid var(--line);
+}
+.plan-cache__name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.plan-cache__name b {
+  display: block;
+  font-weight: 600;
+}
+.plan-cache__name small {
+  font-size: 13px;
+  color: var(--muted);
+}
+.plan-cache__value {
+  text-align: right;
+  font-size: 14px;
+  color: var(--ink2);
+  font-variant-numeric: tabular-nums;
+}
+
 /* The agent's "Uso" tab. */
 .plan-sentence {
   margin: 0;
@@ -458,6 +520,12 @@ div.plan-legend {
 /* A phone: the face and the name on one line, the figures under them as wide as the row, left-aligned (a column of
    their own squeezed "US$ 0,32 de US$ 50,00 (padrão do workspace)" into five lines). */
 @media (max-width: 720px) {
+  .plan-cache__row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .plan-cache__meter {
+    display: none;
+  }
   .plan-api__row {
     grid-template-columns: 28px minmax(0, 1fr);
     row-gap: var(--space-1);
@@ -485,6 +553,12 @@ div.plan-legend {
 /* The agent's Usage tab also opens in the panel beside its DM (`agp-side`, 420–760px): the same there, or the meter
    and the figures leave the name a sliver. */
 @container agp-side (max-width: 720px) {
+  .plan-cache__row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .plan-cache__meter {
+    display: none;
+  }
   .plan-source {
     grid-template-columns: minmax(0, 1fr);
     row-gap: var(--space-1);

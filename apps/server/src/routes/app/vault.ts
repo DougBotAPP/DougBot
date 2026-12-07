@@ -287,7 +287,8 @@ const ConnectionPatch = z
 const ImportInput = z
   .object({
     csv: z.string().min(1).max(VAULT_CSV_MAX_CHARS).openapi({
-      description: "The file's text (Chrome, 1Password, Bitwarden or any CSV with url and password). Never kept.",
+      description:
+        "The file's text (Chrome, 1Password, Bitwarden, NordPass or any CSV with url and password). Never kept.",
     }),
     scope: Scope,
     dryRun: z.boolean().openapi({ description: "`true`: only count what would happen; nothing is written." }),
@@ -301,7 +302,9 @@ const ImportResult = z
     skipped: z.array(
       z.object({ reason: z.enum(["duplicate", "not_https", "no_password", "invalid"]), count: z.number().int() }),
     ),
-    format: z.enum(["chrome", "1password", "bitwarden", "generic"]).openapi({ description: "The file's format." }),
+    format: z
+      .enum(["chrome", "1password", "bitwarden", "nordpass", "generic"])
+      .openapi({ description: "The file's format." }),
   })
   .openapi("VaultImportResult");
 

@@ -8,7 +8,7 @@ import { settleScript } from "../src/browser/surface";
 function page(readyState?: string) {
   let observer: (() => void) | null = null;
   const answers: (() => void)[] = [];
-  const doc: { readyState?: string } = readyState ? { readyState } : {};
+  const doc: { readyState?: string; querySelectorAll?: (sel: string) => unknown[] } = readyState ? { readyState } : {};
   const win: Record<PropertyKey, unknown> = {
     fetch: () =>
       new Promise<void>((resolve) => {
@@ -86,5 +86,38 @@ describe("settling after an action", () => {
     p.doc.readyState = "interactive";
     await waited;
     expect(done).toBe(true);
+  });
+
+  test("a visible skeleton holds the wait until it goes, a hidden one never does", async () => {
+    const p = page();
+    let shown = true;
+    const bar = { getClientRects: () => (shown ? [{}] : []) };
+    const asked: string[] = [];
+    p.doc.querySelectorAll = (sel) => {
+      asked.push(sel);
+      return [bar];
+    };
+    let done = false;
+    const t0 = performance.now();
+    const waited = p.run(settleScript(true)).then(() => {
+      done = true;
+    });
+    await Bun.sleep(300);
+    expect(done).toBe(false);
+    expect(asked[0]).toContain('[aria-busy="true"]');
+    expect(asked[0]).toContain("skeleton");
+    shown = false;
+    await waited;
+    expect(performance.now() - t0).toBeLessThan(1000);
+  });
+
+  test("a skeleton that never goes away is waited on for 2 s at most", async () => {
+    const p = page();
+    p.doc.querySelectorAll = () => [{ getClientRects: () => [{}] }];
+    const t0 = performance.now();
+    await p.run(settleScript(true));
+    const took = performance.now() - t0;
+    expect(took).toBeGreaterThanOrEqual(1900);
+    expect(took).toBeLessThan(2600);
   });
 });

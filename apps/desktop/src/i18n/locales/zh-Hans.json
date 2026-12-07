@@ -129,6 +129,8 @@
     "pauseHint": "已在运行的工作会正常完成。",
     "pauseHintServer": "已在运行的任务会正常结束。服务器保持在线。",
     "resume": "恢复智能体",
+    "stopUse": "停止 {{agent}} 使用这台电脑",
+    "anAgent": "一个智能体",
     "apps": {
       "title": "{{agent}} 正在使用 {{app}}",
       "detail": "鼠标和键盘仍归你使用",
@@ -184,7 +186,13 @@
     "quitTitle": "退出 DougBot？",
     "quitBody": "应用关闭期间，智能体无法使用这台 {{device}}。已在运行的工作会完成，并在你再次打开应用时发送结果。",
     "quitHereBody": "DougBot 将在这台 {{device}} 上停止运行：在你再次打开应用之前，任何人都无法使用它，无论是在这里、你的手机上还是队友的手机上。",
-    "quitConfirm": "退出"
+    "quitConfirm": "退出",
+    "computerUse": {
+      "title": "{{agent}} 正在使用这台电脑",
+      "screen": "在屏幕上",
+      "browser": "在浏览器中",
+      "stopped": "{{agent}} 已停止使用这台电脑"
+    }
   },
   "first": {
     "addTitle": "添加工作区",

@@ -4,14 +4,15 @@
  * by itself), shown while this computer works for agents or when the person chose it, and opening the popover. On
  * Windows and Linux there is no Dock and closing the window only hides it, so the icon is always there, the official
  * logo in color (the peek icon, `icons/tray/color.png`), with a native menu (Linux's AppIndicator never passes clicks
- * to the app): open the app, the servers, pausing the agents here, the server here's state with Start or Stop,
- * Preferences, quit.
+ * to the app): open the app, the servers, pausing the agents here, a Stop for each agent using the screen or a browser
+ * here (`computer-use.ts`), the server here's state with Start or Stop, Preferences, quit.
  */
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { MenuItemConstructorOptions, NativeImage, Rectangle, Tray } from "electron";
 import { api } from "./api";
+import { type ComputerUseRow, computerUseItems, sameRows } from "./computer-use";
 import { phase, runs } from "./local-server";
 import { labels, serversMenu } from "./menus";
 import { isMac, resourcesDir } from "./paths";
@@ -68,11 +69,39 @@ export function bounds(): Rectangle | null {
   return lastBounds;
 }
 
+/** The agents using the screen or a browser here, as the runners last said (`refreshComputerUse`). */
+let usingNow: ComputerUseRow[] = [];
+/** A look again while someone is listed, so a Stop leaves the menu once the agent is done. */
+let lookAgain: ReturnType<typeof setTimeout> | null = null;
+const LOOK_AGAIN_MS = 30_000;
+
+/**
+ * Asks the runners who uses the screen or a browser here now and rebuilds the menu when that changed (Windows,
+ * Linux; a Mac's menu bar icon opens the popover, and its Notch has the Stop).
+ */
+export async function refreshComputerUse(): Promise<void> {
+  if (isMac()) return;
+  const rows = await runners.computerUse().catch(() => [] as ComputerUseRow[]);
+  if (lookAgain) clearTimeout(lookAgain);
+  lookAgain = rows.length > 0 ? setTimeout(() => void refreshComputerUse(), LOOK_AGAIN_MS) : null;
+  if (sameRows(rows, usingNow)) return;
+  usingNow = rows;
+  refresh();
+}
+
+/** For tests: the rows the menu shows. */
+export function setComputerUse(rows: ComputerUseRow[]): void {
+  usingNow = rows;
+}
+
 /** Whether agents work on this computer (the menu has its own items then). */
 const agentsWork = (): boolean => runners.anyPaired();
 
 /** The tray's menu, with the labels the popover sent (each key until then). Windows and Linux. */
-export function menuTemplate(l: Record<string, string> = labels()): MenuItemConstructorOptions[] {
+export function menuTemplate(
+  l: Record<string, string> = labels(),
+  working: boolean = agentsWork(),
+): MenuItemConstructorOptions[] {
   const say = (key: string): string => l[key] ?? key;
   const item = (id: string, key: string): MenuItemConstructorOptions => ({
     label: say(key),
@@ -81,7 +110,7 @@ export function menuTemplate(l: Record<string, string> = labels()): MenuItemCons
   const sep: MenuItemConstructorOptions = { type: "separator" };
   const menu: MenuItemConstructorOptions[] = [item("open", "trayOpen"), serversMenu(say)];
   // Agents work here (Linux): pause them for the whole computer, or resume.
-  if (agentsWork()) {
+  if (working) {
     menu.push(sep, {
       label: say("trayPause"),
       submenu: [
@@ -91,6 +120,8 @@ export function menuTemplate(l: Record<string, string> = labels()): MenuItemCons
       ],
     });
     menu.push(item("resume", "trayResume"));
+    // Each agent using the screen or a browser here: its own Stop (nothing for an older runner).
+    menu.push(...computerUseItems(usingNow, say, choose));
   }
   // The server here: its state, and Start or Stop.
   if (runs()) {
@@ -179,6 +210,8 @@ export function setState(state: unknown): void {
   // Windows and Linux keep the logo in color (template images are a Mac's); the menu follows whether agents work here,
   // which changes along with the state.
   if (builtWithAgents !== builtWithAgentsNow()) refresh();
+  // The work changed: who uses the screen or a browser may have too.
+  void refreshComputerUse();
 }
 
 /** On a Mac, whether the menu bar icon shows (the popover decides: agents here, or the person's choice). */
@@ -202,6 +235,9 @@ export function resetTray(): void {
   tray = null;
   lastBounds = null;
   builtWithAgents = 2;
+  usingNow = [];
+  if (lookAgain) clearTimeout(lookAgain);
+  lookAgain = null;
   choose = () => {};
   clicked = () => {};
 }

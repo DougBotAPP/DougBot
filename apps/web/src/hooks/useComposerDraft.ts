@@ -1,4 +1,10 @@
-import { type ComposerDraft, readDraftBook, withDraft } from "@dougbot/client/lib/composer-drafts";
+import {
+  type ComposerDraft,
+  type DraftAttachment,
+  readDraftBook,
+  withDraft,
+  withDraftAttachments,
+} from "@dougbot/client/lib/composer-drafts";
 import { joinDrafts } from "@dougbot/client/lib/message-length";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { STORAGE_KEYS, storage } from "@/lib/storage";
@@ -19,6 +25,21 @@ export function readComposerDraft(userId: string, key: string): ComposerDraft | 
 export function writeComposerDraft(userId: string, key: string, text: string) {
   const name = bookKey(userId);
   const next = withDraft(readDraftBook(storage.get(name), Date.now()), key, text, Date.now());
+  if (Object.keys(next).length === 0) storage.remove(name);
+  else storage.set(name, JSON.stringify(next));
+}
+
+/** The files left attached and unsent in a conversation (in the Drive already), for a day. */
+export function readDraftAttachments(userId: string, key: string): DraftAttachment[] {
+  return readComposerDraft(userId, key)?.attachments ?? [];
+}
+
+/** Writes this conversation's unsent files (none: removed, the text stays). */
+export function writeDraftAttachments(userId: string, key: string, files: Omit<DraftAttachment, "at">[]) {
+  const name = bookKey(userId);
+  const book = readDraftBook(storage.get(name), Date.now());
+  const next = withDraftAttachments(book, key, files, Date.now());
+  if (next === book) return;
   if (Object.keys(next).length === 0) storage.remove(name);
   else storage.set(name, JSON.stringify(next));
 }

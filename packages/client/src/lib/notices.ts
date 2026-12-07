@@ -25,6 +25,7 @@ export const NOTICE_KINDS = [
   "context_compaction_ineffective",
   "context_compaction_stopped",
   "provider_retrying",
+  "run_retried",
   "agent_interrupted",
   "team_incident",
 ] as const;
@@ -238,6 +239,8 @@ export function noticeView(
       return line("chat.notice.compactionIneffective", { name: names.author });
     case "context_compaction_stopped":
       return line("chat.notice.compactionStopped", { name: names.author });
+    case "run_retried":
+      return line("chat.notice.retried", { name: notice.refs.byName ?? "" });
     case "provider_retrying":
       return line(
         notice.refs.largeContext === "1" ? "chat.notice.providerRetryingCompact" : "chat.notice.providerRetrying",

@@ -1410,7 +1410,8 @@
       "crm.fields.notes",
       "crm.contactsCount",
       "meetings.hub.schedule.minutes",
-      "media.word.photo"
+      "media.word.photo",
+      "usageViews.cache.byAgent"
     ],
     "de": [
       "wallet.title",
@@ -1998,7 +1999,8 @@
       "crm.fields.name",
       "crm.fields.tags",
       "crm.fields.domain",
-      "crm.whatsappPanel.pickBoard"
+      "crm.whatsappPanel.pickBoard",
+      "usageViews.cache.byAgent"
     ],
     "it": [
       "wallet.title",
@@ -3253,7 +3255,9 @@
       "integrations.badge",
       "devices.permission.names.camera",
       "crm.fields.segment",
-      "crm.contactsCount"
+      "crm.contactsCount",
+      "usageViews.cache.byAgent",
+      "usageViews.cache.byModel"
     ],
     "ja": [
       "wallet.title",
@@ -4385,7 +4389,8 @@
       "crm.fields.domain",
       "crm.edit",
       "calibration.levelLabel",
-      "media.word.file"
+      "media.word.file",
+      "usageViews.cache.byModel"
     ],
     "tr": [
       "wallet.title",
@@ -4667,7 +4672,8 @@
       "portal.typesLower.carousel",
       "bugReport.pullRequest",
       "bugReport.plan",
-      "lab.review.video"
+      "lab.review.video",
+      "usageViews.cache.byModel"
     ],
     "pl": [
       "wallet.title",
@@ -5067,7 +5073,9 @@
       "places.settings.devTag",
       "bugReport.pullRequest",
       "bugReport.plan",
-      "onboarding.first.agents"
+      "onboarding.first.agents",
+      "usageViews.cache.byAgent",
+      "usageViews.cache.byModel"
     ],
     "ru": [
       "wallet.title",

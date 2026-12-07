@@ -81,6 +81,7 @@ declare namespace chrome {
     function getTargets(): Promise<TargetInfo[]>;
     function sendCommand<T = unknown>(target: Debuggee, method: string, params?: Record<string, unknown>): Promise<T>;
     const onDetach: { addListener(cb: (source: Debuggee, reason: string) => void): void };
+    const onEvent: { addListener(cb: (source: Debuggee, method: string, params?: unknown) => void): void };
   }
   export { _debugger as debugger };
   export namespace tabGroups {

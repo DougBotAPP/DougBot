@@ -7,6 +7,7 @@ import { POSTGRES_MARK } from "./databases";
 import { capitalize, joinNames, lowerFirst, shortTarget } from "./format";
 import { workDuration } from "./long-work";
 import { MAIL_BRANDS } from "./mail";
+import { retryWords } from "./provider-retry";
 import { catalogLabel, toolKey } from "./tool-labels";
 
 /**
@@ -826,11 +827,13 @@ export function waitStep(t: TFunction, work: LiveWork[] | undefined, step?: Live
  */
 export function barStep(
   t: TFunction,
-  run: Pick<LiveRun, "status" | "work" | "step" | "startedAt" | "workingSince">,
+  run: Pick<LiveRun, "status" | "work" | "step" | "startedAt" | "workingSince" | "retry">,
   locale?: string,
   now = Date.now(),
   simple = false,
 ): string {
+  // Its provider failed the turn for now: the attempt and the countdown say more than "thinking".
+  if (run.retry) return lowerFirst(retryWords(t, run.retry, now), locale);
   const calling = (run.work ?? []).some((w) => w.kind === "call" && w.running);
   if (!calling && run.status === "running") return `${activityVerb(t, { kind: "writing" })}…`;
   const long = now - (run.workingSince ?? run.startedAt ?? now) >= STEP_WORDS_AFTER_MS;
