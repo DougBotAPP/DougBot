@@ -1,4 +1,4 @@
-import { invitationQuery, type SignInOptions, type SignInProvider, useApi, useAuthConfig } from "@dougbot/client";
+import { invitationQuery, type SignInOptions, useApi, useAuthConfig } from "@dougbot/client";
 import { type HumanAction, humanCheckHeaders, withHumanCheck } from "@dougbot/client/lib/human-check";
 import { legalLinkFor } from "@dougbot/client/lib/legal-links";
 import { CLOUD_SERVER, helpUrl, serverHost } from "@dougbot/client/lib/server";
@@ -27,7 +27,7 @@ import { AuthField } from "@/ui/auth/AuthField";
 import { AuthLink } from "@/ui/auth/AuthLink";
 import { AuthScaffold, CENTER } from "@/ui/auth/AuthScaffold";
 import { PasswordField } from "@/ui/auth/PasswordField";
-import { socialProvidersOn } from "@/ui/auth/providers-on";
+import { providersOf, socialProvidersOn } from "@/ui/auth/providers-on";
 import { AuthFootLine, ServerTag, useOnCloud } from "@/ui/auth/ServerLine";
 import { Shake } from "@/ui/auth/Shake";
 import { LastUsed, lastSignIn, rememberSignIn, SocialButtons, useSocialProviders } from "@/ui/auth/SocialButtons";
@@ -210,8 +210,7 @@ export function AuthFlow({
       setPassword("");
       // No password and no provider this server signs in with (the owner's account made by the desktop
       // app): the web's "noPassword" step says where to add one, instead of an empty provider list.
-      const on = config.data?.socialProviders as Partial<Record<SignInProvider, boolean>> | undefined;
-      const usable = socialProvidersOn(on, Platform.OS, found.providers).length > 0;
+      const usable = socialProvidersOn(providersOf(config.data), Platform.OS, found.providers).length > 0;
       go(lookUpStep(found, usable, makesAccounts));
     } catch (e) {
       // No connection: the e-mail stays, a quiet line says so, and the lookup tries again by itself (below).

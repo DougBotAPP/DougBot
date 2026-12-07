@@ -3,7 +3,6 @@ import { Button, Chip } from "@dougbot/ui/boot";
 import { type ReactNode, useId } from "react";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/auth/context";
-import { inDesktopApp } from "@/lib/desktop-env";
 import { navigateAway } from "@/lib/navigate";
 import { STORAGE_KEYS, storage } from "@/lib/storage";
 import { GitHubMark } from "./GitHubMark";
@@ -44,12 +43,13 @@ export const rememberSignIn = (method: SignInProvider | "email") => {
 };
 
 /**
- * Google through DougBot's site (docs/adr/doug-0061-google-relay.md): on a server with no Google client of its own,
- * only in a browser (the Mac app's window keeps its own sign-in through the browser, out of the relay for now).
+ * Google through DougBot's site (docs/adr/doug-0061-google-relay.md): on a server with no Google client of its own.
+ * The Mac app's window offers it too and signs in through the browser as for any provider, whose page then goes
+ * through the relay (`DesktopSignInPage`; addendum 2026-12-07).
  */
-function useGoogleRelay(): boolean {
+export function useGoogleRelay(): boolean {
   const config = useAuthConfig();
-  return config.data?.googleRelay === true && !config.data.socialProviders.google && !inDesktopApp();
+  return config.data?.googleRelay === true && !config.data.socialProviders.google;
 }
 
 /** Where "Continue with Google" goes through the relay: the server's start, which comes back to `callbackURL`. */
@@ -116,8 +116,9 @@ export function SocialButtons({
             aria-describedby={last === p ? lastId : undefined}
             onClick={() => {
               rememberSignIn(p);
-              if (p === "google" && relay) navigateAway(googleRelayStart(callbackURL, earlyAccess));
-              else if (onSocial) onSocial(p);
+              // The Mac app's window first: every provider signs in through the browser, Google's relay included.
+              if (onSocial) onSocial(p);
+              else if (p === "google" && relay) navigateAway(googleRelayStart(callbackURL, earlyAccess));
               else void auth.signInSocial(p, callbackURL, earlyAccess);
             }}
           >

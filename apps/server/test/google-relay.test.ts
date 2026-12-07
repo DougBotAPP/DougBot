@@ -3,6 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { createMemoryRateLimiter } from "@dougbot/adapters";
 import { type Database, eq, like, schema } from "@dougbot/db";
 import { createTestDatabase } from "@dougbot/db/testing";
+import { desktopChallenge } from "../src/desktop-sign-in";
 import {
   type GoogleClaims,
   type GoogleSignIn,
@@ -242,9 +243,9 @@ describe("a server signing in through the relay", () => {
   }
 
   /** "Continue with Google" through the relay: where the browser lands back on the server, and that browser. */
-  async function continueWithGoogle(app: Broker, redirect = "/org/start") {
+  async function continueWithGoogle(app: Broker, redirect = "/org/start", more: Record<string, string> = {}) {
     const web = browser(t);
-    const start = await web(`/api/auth/google-relay/start?${new URLSearchParams({ redirect })}`);
+    const start = await web(`/api/auth/google-relay/start?${new URLSearchParams({ redirect, ...more })}`);
     expect(start.status).toBe(302);
     const toRelay = new URL(start.headers.get("location") ?? "");
     expect(`${toRelay.origin}${toRelay.pathname}`).toBe(`${BROKER}/api/google-relay/start`);
@@ -371,5 +372,127 @@ describe("a server signing in through the relay", () => {
     const landed = await web(`/api/auth/google-relay/callback?ticket=${key()}&state=${state}`);
     expect(landed.headers.get("location")).toBe(`${SERVER}/login?error=email_not_verified`);
     expect(await t.db.select().from(schema.users)).toEqual([]);
+  });
+});
+
+/**
+ * The phone app's "Continue with Google" through the relay (docs/adr/doug-0061-google-relay.md, addendum 2026-12-07):
+ * started with the app's challenge and a link into it, it leaves no session in the browser and goes back to the app
+ * with a one-time code the app trades with its verifier, as the phone's own provider sign-ins do.
+ */
+describe("the phone app signing in through the relay", () => {
+  let t: TestServer;
+  afterEach(async () => {
+    const current = t;
+    t = undefined as unknown as TestServer;
+    await current?.close();
+  });
+
+  const APP = "dougbot:///";
+  const PHONE = { origin: null, headers: { "x-agentes-client": "mobile" } };
+
+  async function phoneServer(who?: (nonce: string) => GoogleClaims | null) {
+    const relayDb = await createTestDatabase();
+    const app = broker(relayDb.db, fakeGoogle(who).google);
+    const relayFetch = (async (_input: string | URL | Request, init?: RequestInit) =>
+      app.request("/redeem", init)) as typeof fetch;
+    t = await createTestServer({ env: { PUBLIC_URL: SERVER }, googleRelayFetch: relayFetch });
+    const closeServer = t.close;
+    t.close = async () => {
+      await closeServer();
+      await relayDb.close();
+    };
+    return app;
+  }
+
+  /** The system browser's whole trip, from the app's start to the link back into the app. */
+  async function onPhone(app: Broker, challenge: string) {
+    const web = browser(t);
+    const start = await web(`/api/auth/google-relay/start?${new URLSearchParams({ redirect: APP, challenge })}`);
+    const toRelay = new URL(start.headers.get("location") ?? "");
+    const atRelay = await app.request(`/start?${toRelay.searchParams}`);
+    const relayState = new URL(atRelay.headers.get("location") ?? "").searchParams.get("state") ?? "";
+    const back = new URL(
+      (await app.request(`/callback?code=good-code&state=${relayState}`)).headers.get("location") ?? "",
+    );
+    const landed = await web(`${back.pathname}${back.search}`);
+    expect(landed.status).toBe(302);
+    return { link: new URL(landed.headers.get("location") ?? ""), web, cookies: landed.headers.getSetCookie() };
+  }
+
+  const pair = () => {
+    const verifier = key();
+    return { verifier, challenge: desktopChallenge(verifier) };
+  };
+
+  const redeem = async (verifier: string, code: string) => {
+    const phone = browser(t);
+    const res = await phone("/api/auth/phone/redeem", { json: { verifier, code }, ...PHONE });
+    return { body: (await res.json()) as { signedIn: boolean; error?: string }, phone };
+  };
+
+  test("the browser goes back to the app with a code, and keeps no session", async () => {
+    const app = await phoneServer();
+    const { verifier, challenge } = pair();
+    const { link, web, cookies } = await onPhone(app, challenge);
+    expect(`${link.protocol}//${link.pathname}`).toBe(APP);
+    const code = link.searchParams.get("phone_code") ?? "";
+    expect(code).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(cookies.some((c) => c.includes("session_token=") && !c.includes("Max-Age=0"))).toBe(false);
+    expect(await (await web("/api/auth/get-session")).json()).toBeNull();
+
+    const { body, phone } = await redeem(verifier, code);
+    expect(body).toEqual({ signedIn: true });
+    const session = (await (await phone("/api/auth/get-session", PHONE)).json()) as { user?: { email: string } };
+    expect(session.user?.email).toBe("ana@acme.test");
+  });
+
+  test("the code is worth nothing with another verifier, and is spent once tried", async () => {
+    const app = await phoneServer();
+    const { challenge } = pair();
+    const { link } = await onPhone(app, challenge);
+    const code = link.searchParams.get("phone_code") ?? "";
+    expect((await redeem(key(), code)).body).toEqual({ signedIn: false });
+    expect((await redeem(key(), code)).body).toEqual({ signedIn: false });
+  });
+
+  test("a refusal goes back to the app too, which says why", async () => {
+    const app = await phoneServer((nonce) => claimsFor("bia@acme.test", nonce));
+    const { internalAdapter } = await t.auth.$context;
+    await internalAdapter.createUser(
+      { name: "Ana", email: "ana@acme.test", emailVerified: true },
+      { method: "email-password" },
+    );
+    const { verifier, challenge } = pair();
+    const { link } = await onPhone(app, challenge);
+    expect(`${link.protocol}//${link.pathname}`).toBe(APP);
+    expect((await redeem(verifier, link.searchParams.get("phone_code") ?? "")).body).toEqual({
+      signedIn: false,
+      error: "SIGNUP_CLOSED",
+    });
+  });
+
+  test("a link into the app needs the app's challenge, and a web address never takes one", async () => {
+    const app = await phoneServer();
+    // No challenge: the app link is no way back, the sign-in lands on the site's start.
+    const web = browser(t);
+    const start = await web(`/api/auth/google-relay/start?${new URLSearchParams({ redirect: APP })}`);
+    expect(start.status).toBe(302);
+    const site = await (async () => {
+      const toRelay = new URL(start.headers.get("location") ?? "");
+      const atRelay = await app.request(`/start?${toRelay.searchParams}`);
+      const relayState = new URL(atRelay.headers.get("location") ?? "").searchParams.get("state") ?? "";
+      const back = new URL(
+        (await app.request(`/callback?code=good-code&state=${relayState}`)).headers.get("location") ?? "",
+      );
+      return (await web(`${back.pathname}${back.search}`)).headers.get("location");
+    })();
+    expect(site).toBe("/");
+    // A challenge with a web address: the web's sign-in, a session in that browser.
+    const { challenge } = pair();
+    const elsewhere = await web(
+      `/api/auth/google-relay/start?${new URLSearchParams({ redirect: "https://evil.example/", challenge })}`,
+    );
+    expect(elsewhere.status).toBe(302);
   });
 });
