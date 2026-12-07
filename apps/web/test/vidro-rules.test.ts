@@ -151,4 +151,11 @@ describe("the glass's rules in every stylesheet", () => {
     expect(head?.body).toContain("position: absolute");
     expect(head?.body).toContain("clip-path: inset(50%)");
   });
+
+  test("the body's text asks for no tabular figures: Inter's take the hyphen, and 'E-mail' read 'E - mail'", () => {
+    const doug = sheets.find((s) => s.path.endsWith("styles/doug.css"))?.css ?? "";
+    const body = rulesOf(doug).find(({ selector }) => selector === "html:root body");
+    expect(body?.body).toMatch(/font-feature-settings\s*:/);
+    expect(body?.body).not.toContain("tnum");
+  });
 });
