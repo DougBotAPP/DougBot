@@ -170,7 +170,9 @@ export function OperationDialog({
               />
             </Field>
             {project.trim() && lead && (
-              <p className="mp-card__meta">{w.operation.handles(handleExample(project, lead.key))}</p>
+              <p className="mp-card__meta">
+                {w.operation.handles} <span className="mp-op__handle">@{handleExample(project, lead.key)}</span>.
+              </p>
             )}
             <span className="mp-check">
               <Checkbox id={`${id}-start`} checked={startNow} onCheckedChange={setStartNow} />
