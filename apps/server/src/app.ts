@@ -110,6 +110,7 @@ import { waitingRoutes } from "./routes/app/waiting";
 import { walletRoutes } from "./routes/app/wallet";
 import { whatsappRoutes } from "./routes/app/whatsapp";
 import { wikiRoutes } from "./routes/app/wiki";
+import { xRepliesRoutes } from "./routes/app/x-replies";
 import { composioRelayRoutes } from "./routes/composio-relay";
 import {
   createDesktopReleases,
@@ -357,6 +358,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", walletRoutes(deps));
     api.route("/app", fixedIpRoutes(deps));
     api.route("/app", instinctRoutes(deps));
+    api.route("/app", xRepliesRoutes(deps));
     api.route("/app", agentMailRoutes(deps));
     api.route("/app", commonInstructionsRoutes(deps));
     api.route("/app", memoryReviewRoutes(deps));
