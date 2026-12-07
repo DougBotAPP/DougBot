@@ -1041,6 +1041,7 @@
     "notFoundTitle": "Halaman tidak ditemukan",
     "notFoundText": "Alamat ini tidak ada atau sudah berubah.",
     "goHome": "Kembali ke awal",
+    "lightSwitch": "Nyalakan lampu",
     "noOrgTitle": "Kamu bukan anggota ruang kerja ini",
     "noOrgText": "Minta undangan ke seseorang di sana.",
     "noOrgBack": "Kembali ke ruang kerjamu",
@@ -16121,6 +16122,42 @@
       "detail": "Sudah aktif secara bawaan di DougBot dengan 0 kredit dan tanpa kunci API. Pembacaan Markdown bersih (`web_fetch`), pemetaan URL situs (`web_map`), perayapan dokumentasi banyak halaman (`web_crawl`), rendering JavaScript, dan pembacaan lokal PDF serta Office.",
       "tip": "Cukup tempel tautan di obrolan atau minta Doug membaca, memetakan, atau merayapi situs. Tidak perlu instalasi."
     },
+    "xReplies": {
+      "name": "Balasan di X",
+      "description": "Balas sebuah postingan di X dengan @{{handle}} dan seorang agen mengerjakannya.",
+      "howTitle": "Cara kerjanya",
+      "how": {
+        "1": "Balas di X. Balas postingan apa pun dengan menyebut @{{handle}} beserta yang kamu mau, misalnya “@{{handle}} ringkas ini”.",
+        "2": "Ekstensi mengirimkannya. DougBot untuk Chrome membaca postingan dan postingan di atasnya lalu mengirimkannya ke agen X. X memposting balasanmu seperti biasa.",
+        "3": "Agen mengerjakannya. Jawabannya menunggu di obrolan agen X, di panel samping DougBot. Tidak ada yang dari DougBot muncul di X."
+      },
+      "after": "Berfungsi untuk siapa saja yang punya ekstensi Chrome DougBot dan sudah masuk ke DougBot. Tidak ada akun X yang dihubungkan.",
+      "step1Title": "Tambahkan DougBot ke Chrome",
+      "step1Lead": "Ekstensi membaca postingan di X saat kamu membalas dengan @{{handle}} dan mengirimkannya ke agen X-mu.",
+      "step1": {
+        "1": "Buka halaman DougBot di Chrome Web Store",
+        "2": "Klik Tambahkan ke Chrome",
+        "3": "Buka panel samping DougBot, masuk, dan izinkan X saat diminta"
+      },
+      "getExtension": "Dapatkan ekstensi",
+      "next": "Berikutnya",
+      "step2Title": "Tambahkan agen X",
+      "step2Lead": "X menerima postingan yang kamu kirim dari X. DougBot menambahkannya ke ruang kerja ini.",
+      "agentLine": "Mengerjakan yang kamu minta di balasan X yang menyebut @{{handle}}",
+      "check": {
+        "1": "Menerima setiap postingan yang kamu balas di X dengan @{{handle}}",
+        "2": "Meringkas, menerjemahkan, menyusun balasan, menyimpan catatan, dan membuat pengingat",
+        "3": "Tidak pernah memposting di X: jawabannya menunggu di obrolannya"
+      },
+      "add": "Tambah agen",
+      "adding": "Menambahkan…",
+      "added": "Agen X ditambahkan. Balas sebuah postingan di X dengan @{{handle}}.",
+      "cantSetUp": "Minta seseorang yang membuat agen di ruang kerja ini untuk menyiapkannya.",
+      "openChat": "Buka obrolan",
+      "turnOff": "Matikan",
+      "manage": "Kelola",
+      "rowDetail": "{{agent}} menjawab balasan dengan @{{handle}} · lewat ekstensi Chrome"
+    },
     "otherTitle": "Layanan lain",
     "otherDetail": "Layanan apa pun yang menyediakan koneksi untuk agen, lewat alamatnya (diawali https://).",
     "otherSteps": {
@@ -16147,6 +16184,7 @@
       "key": "Butuh kunci API",
       "appPassword": "Butuh kata sandi aplikasi",
       "addressPassword": "Butuh alamat database dan kata sandi",
+      "extension": "Lewat ekstensi Chrome DougBot",
       "composio": "Lewat Composio: kamu masuk di halamannya"
     },
     "can": {

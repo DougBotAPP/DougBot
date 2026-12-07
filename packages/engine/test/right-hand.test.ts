@@ -366,7 +366,8 @@ test("in its DM its run reads its own block, not an agent's instructions", async
   const text = systemText((await buildRunContext(f.db, run, lodi, { maxMessages: 10 })).system);
   expect(text).toContain("this workspace's assistant: the team's right hand");
   expect(text).toContain("# Where you are\nYour private conversation with this person");
-  expect(text).not.toContain("# Your instructions");
+  // The block itself, not "# Your instructions stay yours" (issue #414), which every agent reads.
+  expect(text).not.toContain("# Your instructions\n");
 });
 
 test("what it and the agents advise about computers follows where the server gets them", async () => {

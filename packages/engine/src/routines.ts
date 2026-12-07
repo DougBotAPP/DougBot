@@ -3147,6 +3147,8 @@ export async function cancelReminder(
   requesterId: string,
   orgId: string,
   id: string,
+  /** The agent's run that cancelled it, on its audit row (how `cancel_reminder` counts a run's cancellations). */
+  by?: { runId: string; channelId: string },
 ) {
   const { db } = deps;
   const [row] = await db
@@ -3169,6 +3171,82 @@ export async function cancelReminder(
     actor: { type: "person", id: requesterId },
     action: "routine.cancelled",
     target: { type: "routine", id },
+    ...(by ? { runId: by.runId, channelId: by.channelId } : {}),
+  });
+  return reminderView(row);
+}
+
+/** How many reminders a run has cancelled so far (`cancelReminder`'s audit rows that name it). */
+export async function remindersCancelledBy(db: Database, orgId: string, requesterId: string, runId: string) {
+  const [row] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(schema.auditLog)
+    .where(
+      and(
+        eq(schema.auditLog.orgId, orgId),
+        eq(schema.auditLog.actorType, "person"),
+        eq(schema.auditLog.actorId, requesterId),
+        eq(schema.auditLog.action, "routine.cancelled"),
+        eq(schema.auditLog.runId, runId),
+      ),
+    );
+  return row?.n ?? 0;
+}
+
+/**
+ * Changes one of the person's own pending reminders in place: its time, what it says, or both (issue #414: "muda o
+ * lembrete do João para 10h" set a second reminder beside the first). Only who set it; anyone else's is "not found".
+ * A reminder that carries an action approved ahead for its time (`schedule_action`) keeps it: that approval named the
+ * time, so it is changed by preparing the action again.
+ */
+export async function updateReminder(
+  deps: { db: Database },
+  requesterId: string,
+  orgId: string,
+  id: string,
+  change: { at?: { at: Date; timezone: string; description: string }; message?: string },
+  by?: { runId: string; channelId: string },
+  now = new Date(),
+): Promise<ReminderView> {
+  const { db } = deps;
+  const message = change.message?.trim().slice(0, 2000);
+  if (!change.at && !message) throw new ValidationError("Say what to change", "reminder.nothing_to_change");
+  if (change.at && change.at.at.getTime() <= now.getTime()) {
+    throw new ValidationError("That time has already passed.", "when.past");
+  }
+  if (change.at && ((await routinesAhead(db, orgId, [id], null, now)).get(id)?.length ?? 0) > 0) {
+    throw new ValidationError(
+      "This reminder sends an action approved for its time: prepare that action again for the new time.",
+      "reminder.has_action",
+    );
+  }
+  const [row] = await db
+    .update(routines)
+    .set({
+      ...(change.at
+        ? { nextRunAt: change.at.at, timezone: change.at.timezone, description: change.at.description }
+        : {}),
+      ...(message ? { prompt: message, name: message.split("\n")[0]?.slice(0, 60) ?? "" } : {}),
+      updatedAt: now,
+    })
+    .where(
+      and(
+        eq(routines.id, id),
+        eq(routines.orgId, orgId),
+        eq(routines.createdByUserId, requesterId),
+        eq(routines.triggerType, "once"),
+        eq(routines.active, true),
+      ),
+    )
+    .returning();
+  if (!row) throw new NotFoundError("Reminder not found");
+  await recordAudit(db, {
+    orgId,
+    actor: { type: "person", id: requesterId },
+    action: "routine.updated",
+    target: { type: "routine", id },
+    details: { fields: [...(change.at ? ["when"] : []), ...(message ? ["message"] : [])], via: "agent" },
+    ...(by ? { runId: by.runId, channelId: by.channelId } : {}),
   });
   return reminderView(row);
 }

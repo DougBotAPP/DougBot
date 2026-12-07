@@ -1074,6 +1074,7 @@
     "notFoundTitle": "Pagina niet gevonden",
     "notFoundText": "Het adres bestaat niet of is veranderd.",
     "goHome": "Terug naar start",
+    "lightSwitch": "Licht aandoen",
     "noOrgTitle": "Je hoort niet bij deze werkruimte",
     "noOrgText": "Vraag iemand daar om een uitnodiging.",
     "noOrgBack": "Terug naar je werkruimtes",
@@ -16737,6 +16738,42 @@
       "detail": "Al native actief in DougBot met 0 credits en zonder API-sleutel. Schone Markdown-weergave (`web_fetch`), URL-mapping (`web_map`), crawlen van meerdere pagina’s (`web_crawl`), JavaScript-rendering en lokaal lezen van PDF en Office.",
       "tip": "Plak gewoon een link in de chat of vraag Doug een site te lezen, in kaart te brengen of te crawlen. Geen installatie nodig."
     },
+    "xReplies": {
+      "name": "Reacties op X",
+      "description": "Reageer op een bericht op X met @{{handle}} en een agent doet het werk.",
+      "howTitle": "Hoe het werkt",
+      "how": {
+        "1": "Reageer op X. Reageer op elk bericht met @{{handle}} en wat je wilt, zoals “@{{handle}} vat dit samen”.",
+        "2": "De extensie verstuurt het. DougBot voor Chrome leest het bericht en de berichten erboven en stuurt ze naar de X-agent. X plaatst je reactie zoals altijd.",
+        "3": "De agent doet het werk. Het antwoord wacht in de chat van de X-agent, in het zijpaneel van DougBot. Er verschijnt niets van DougBot op X."
+      },
+      "after": "Werkt voor iedereen met de Chrome-extensie van DougBot, ingelogd bij DougBot. Er wordt geen X-account gekoppeld.",
+      "step1Title": "Voeg DougBot toe aan Chrome",
+      "step1Lead": "De extensie leest een bericht op X wanneer je reageert met @{{handle}} en stuurt het naar je X-agent.",
+      "step1": {
+        "1": "Open de pagina van DougBot in de Chrome Web Store",
+        "2": "Klik op Toevoegen aan Chrome",
+        "3": "Open het zijpaneel van DougBot, log in en sta X toe als erom gevraagd wordt"
+      },
+      "getExtension": "Extensie downloaden",
+      "next": "Volgende",
+      "step2Title": "Voeg de X-agent toe",
+      "step2Lead": "X krijgt de berichten die je vanaf X stuurt. DougBot voegt hem toe aan deze werkruimte.",
+      "agentLine": "Doet wat je vraagt in een reactie op X met @{{handle}}",
+      "check": {
+        "1": "Krijgt elk bericht waarop je reageert op X met @{{handle}}",
+        "2": "Vat samen, vertaalt, schrijft conceptreacties, bewaart notities en stelt herinneringen in",
+        "3": "Plaatst nooit iets op X: het antwoord wacht in zijn chat"
+      },
+      "add": "Agent toevoegen",
+      "adding": "Toevoegen…",
+      "added": "X-agent toegevoegd. Reageer op een bericht op X met @{{handle}}.",
+      "cantSetUp": "Vraag iemand die agents maakt in deze werkruimte om het in te stellen.",
+      "openChat": "Chat openen",
+      "turnOff": "Uitzetten",
+      "manage": "Beheren",
+      "rowDetail": "{{agent}} beantwoordt reacties met @{{handle}} · via de Chrome-extensie"
+    },
     "otherTitle": "Een andere dienst",
     "otherDetail": "Elke dienst die een koppeling voor agents biedt, via zijn adres (dat begint met https://).",
     "otherSteps": {
@@ -16763,6 +16800,7 @@
       "key": "Heeft een API-sleutel nodig",
       "appPassword": "Heeft een app-wachtwoord nodig",
       "addressPassword": "Heeft het adres van de database en een wachtwoord nodig",
+      "extension": "Via de Chrome-extensie van DougBot",
       "composio": "Via Composio: je logt in op hun pagina"
     },
     "can": {

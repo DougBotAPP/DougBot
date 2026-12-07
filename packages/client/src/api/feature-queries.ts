@@ -488,6 +488,25 @@ export function useSetInstinctMode(orgId: string) {
   });
 }
 
+/** Replies on X that call DougBot (docs/adr/doug-0148-x-replies.md): the workspace's X agent. */
+export function useXReplies(orgId: string, enabled = true) {
+  const api = useApi();
+  return useQuery({ queryKey: keys.xReplies(orgId), queryFn: () => api.orgs.xReplies(orgId), enabled });
+}
+
+/** Sets up (`on: true`, making the X agent) or turns off replies on X. */
+export function useSetXReplies(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (on: boolean) => (on ? api.orgs.setUpXReplies(orgId) : api.orgs.turnOffXReplies(orgId)),
+    onSuccess: (view) => {
+      qc.setQueryData(keys.xReplies(orgId), view);
+      void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
+    },
+  });
+}
+
 /** Workspace-wide common instructions inherited by all agents (docs/adr/doug-0086-common-agent-instructions.md). */
 export function useCommonInstructions(orgId: string, enabled = true) {
   const api = useApi();

@@ -7,6 +7,7 @@ import {
   cancelReminder,
   createFakeScheduleReader,
   createLlmScheduleReader,
+  decideApproval,
   drainOutbox,
   fireDueRoutines,
   listReminders,
@@ -328,7 +329,12 @@ describe("reminders from the chat", () => {
           toolUses: [
             {
               name: "schedule_reminder",
-              input: { when: "em 2 horas", message: "verifique o deploy e conte aqui", ask_agent: true },
+              input: {
+                when: "em 2 horas",
+                said: "daqui a 2 horas",
+                message: "verifique o deploy e conte aqui",
+                ask_agent: true,
+              },
             },
           ],
         };
@@ -450,6 +456,162 @@ describe("reminders from the chat", () => {
     expect(await seen(bob.id)).toEqual(["reunião"]);
     await f.db.update(schema.agents).set({ audienceMode: "owner" }).where(eq(schema.agents.id, f.agent.id));
     expect(await seen(bob.id)).toEqual([]);
+  });
+
+  // Issue #414: "Me lembra de pagar o aluguel." got a reminder for a Saturday at 09:00 nobody gave.
+  test("a time the person never gave is refused: the agent asks, and nothing is scheduled", async () => {
+    let tries = 0;
+    await world((req) => {
+      const last = JSON.stringify(req.messages.at(-1)?.content);
+      // Refused, it tries once more with a quote of its own: refused too.
+      if (last.includes("tool_result") && tries === 1) {
+        tries = 2;
+        return {
+          chunks: [],
+          toolUses: [
+            {
+              name: "schedule_reminder",
+              input: { when: "amanhã às 9h", said: "amanhã às 9h", message: "pagar o aluguel" },
+            },
+          ],
+        };
+      }
+      if (last.includes("tool_result")) return { chunks: ["Para quando?"] };
+      if (last.includes("aluguel")) {
+        tries = 1;
+        return {
+          chunks: [],
+          toolUses: [{ name: "schedule_reminder", input: { when: "amanhã às 9h", message: "pagar o aluguel" } }],
+        };
+      }
+      return { chunks: ["ok"] };
+    });
+    const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, dm.id, {
+      body: "Me lembra de pagar o aluguel.",
+    });
+    await drainOutbox(f.db, f.handlers);
+    const tried = await results();
+    expect(tried).toHaveLength(2);
+    for (const result of tried) {
+      expect(result).toMatchObject({ name: "schedule_reminder", isError: true });
+      expect(result.content).toContain("never said when");
+      expect(result.content).toContain("ask_user");
+    }
+    expect(await listReminders(f.db, f.owner.id, f.org.id)).toEqual([]);
+  });
+
+  // Issue #414: "Muda o lembrete do João para 10h" kept the 9h one and set another.
+  test("changing a reminder (`replaces`) moves it in place: still one reminder", async () => {
+    let first = "";
+    await world((req) => {
+      const last = JSON.stringify(req.messages.at(-1)?.content);
+      if (last.includes("tool_result")) return { chunks: ["Feito."] };
+      if (last.includes("Muda o lembrete"))
+        return {
+          chunks: [],
+          toolUses: [
+            {
+              name: "schedule_reminder",
+              input: { when: "amanhã às 10h", said: "para 10h", message: "ligar para o João", replaces: first },
+            },
+          ],
+        };
+      if (last.includes("ligar para o João"))
+        return {
+          chunks: [],
+          toolUses: [{ name: "schedule_reminder", input: { when: "amanhã às 9h", message: "ligar para o João" } }],
+        };
+      return { chunks: ["ok"] };
+    });
+    const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, dm.id, {
+      body: "Me lembra amanhã às 9h de ligar para o João.",
+    });
+    await drainOutbox(f.db, f.handlers);
+    const [made] = await listReminders(f.db, f.owner.id, f.org.id);
+    first = made?.id ?? "";
+    expect(made?.description).toContain("at 09:00");
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, dm.id, {
+      body: "Muda o lembrete do João para 10h.",
+    });
+    await drainOutbox(f.db, f.handlers);
+    const changed = (await results()).at(-1);
+    expect(changed).toMatchObject({ name: "schedule_reminder", isError: false });
+    expect(changed?.content).toContain("No other reminder was made");
+    const after = await listReminders(f.db, f.owner.id, f.org.id);
+    expect(after).toHaveLength(1);
+    expect(after[0]).toMatchObject({ id: first, message: "ligar para o João" });
+    expect(after[0]?.description).toContain("at 10:00");
+  });
+
+  // Issue #414: "Apaga todos os meus lembretes." cancelled twelve at once, with no question.
+  test("cancelling several asks the person first on one card; one by one stops at the second", async () => {
+    let ids: string[] = [];
+    let step = 0;
+    await world((req) => {
+      const last = JSON.stringify(req.messages.at(-1)?.content);
+      if (last.includes("Apaga todos")) {
+        step = 1;
+        // One by one: the second is refused.
+        return {
+          chunks: [],
+          toolUses: ids.map((id) => ({ name: "cancel_reminder", input: { id } })),
+        };
+      }
+      if (last.includes("tool_result") && step === 1) {
+        step = 2;
+        return {
+          chunks: [],
+          toolUses: [
+            {
+              name: "cancel_reminder",
+              input: {
+                ids,
+                labels: ["reunião", "dentista"],
+                why: "A pessoa pediu para apagar todos os lembretes dela.",
+              },
+            },
+          ],
+        };
+      }
+      if (last.includes("tool_result")) return { chunks: ["Apagados."] };
+      if (last.includes("reunião"))
+        return {
+          chunks: [],
+          toolUses: [{ name: "schedule_reminder", input: { when: "amanhã às 9h", message: "reunião" } }],
+        };
+      if (last.includes("dentista"))
+        return {
+          chunks: [],
+          toolUses: [{ name: "schedule_reminder", input: { when: "amanhã às 10h", message: "dentista" } }],
+        };
+      return { chunks: ["ok"] };
+    });
+    const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+    for (const body of ["me lembra amanhã às 9h da reunião", "me lembra amanhã às 10h do dentista"]) {
+      await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, dm.id, { body });
+      await drainOutbox(f.db, f.handlers);
+    }
+    ids = (await listReminders(f.db, f.owner.id, f.org.id)).map((r) => r.id);
+    expect(ids).toHaveLength(2);
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, dm.id, {
+      body: "Apaga todos os meus lembretes.",
+    });
+    await drainOutbox(f.db, f.handlers);
+    const cancels = (await results()).filter((r) => r.name === "cancel_reminder");
+    expect(cancels[0]?.isError).toBe(false);
+    expect(cancels[1]).toMatchObject({ isError: true });
+    expect(cancels[1]?.content).toContain("every id in `ids`");
+    // The rest waits for the person's yes on one card.
+    const [card] = await f.db.select().from(schema.approvals);
+    expect(card).toMatchObject({ status: "pending", tool: "cancel_reminder", title: "Cancel 2 reminders" });
+    expect(await listReminders(f.db, f.owner.id, f.org.id)).toHaveLength(1);
+    await decideApproval({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, card?.id ?? "", {
+      decision: "approve",
+    });
+    await drainOutbox(f.db, f.handlers);
+    expect(await listReminders(f.db, f.owner.id, f.org.id)).toEqual([]);
   });
 
   test("only the person who asked can cancel; denying the scope hides the tools", async () => {

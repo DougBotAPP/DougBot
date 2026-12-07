@@ -427,6 +427,9 @@ const PLAIN_LINE = new Set([
   "artifact.not_picture",
   // Only an agent marks a file a draft, and only its own (docs/adr/doug-0036-drive-folders.md): its tool call reads it.
   "drive.draft_forbidden",
+  // Only an agent changes a reminder in place (`schedule_reminder` with `replaces`, issue #414): its tool call reads it.
+  "reminder.has_action",
+  "reminder.nothing_to_change",
   // The companies' request form (`/empresas`) checks these fields before it sends, in Portuguese as the server says
   // them, and the team's list offers only its own steps; the list words a client code refused itself
   // (`companies.list.codeTaken`, `codeInvalid`).

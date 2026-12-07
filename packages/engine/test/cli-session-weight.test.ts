@@ -300,11 +300,13 @@ test("the listing leaves out bounds that tell the model nothing; the gateway sti
  * The instructions' architecture (docs/adr/doug-0142-agent-instructions-clarity-and-architecture.md, 2026-12-06) names
  * here the tool behind each card that asks, the delegation, what is kept where and when a live block fits, and adds the
  * screen's rule to "# Approvals": the system text went past 13,600 to 14,414 (the Doug's past 23,000 to 23,826). Its lines in
- * fewer words where a CLI session reads them came back to 14,214 and 23,626, which these ceilings hold.
+ * fewer words where a CLI session reads them came back to 14,214 and 23,626. Issue #414 (2026-12-07) adds that an
+ * agent's instructions stay its own and that a changed reminder is moved, never a second one: 14,533 and 23,945 in
+ * their shortest words, which these ceilings hold.
  */
 const CEILING = {
-  agent: { system: 14_300, tools: 30_000 },
+  agent: { system: 14_600, tools: 30_000 },
   noComputer: { tools: 24_000 },
   browser: { tools: 33_000 },
-  doug: { system: 23_700, tools: 30_500 },
+  doug: { system: 24_000, tools: 30_500 },
 };

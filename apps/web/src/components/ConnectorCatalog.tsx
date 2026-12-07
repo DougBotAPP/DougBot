@@ -32,6 +32,7 @@ import { LoadingCards } from "@/components/Loading";
 import { MailIcon, mailAuthKind, mailChoiceName } from "@/components/MailConnect";
 import { useOrg } from "@/components/org-context";
 import { ConnectorSky } from "@/components/Sky";
+import { X_HANDLE, XRepliesIcon } from "@/components/XReplies";
 
 export const CATEGORIES: ConnectorCategory[] = [
   "dev",
@@ -72,7 +73,7 @@ function FirecrawlLocalIcon({ size = "md" }: { size?: "md" | "lg" }) {
 }
 
 /** How a service connects, for the detail pane. */
-type HowKind = ReturnType<typeof authKind> | "appPassword" | "addressPassword";
+type HowKind = ReturnType<typeof authKind> | "appPassword" | "addressPassword" | "extension";
 
 /** One service in the catalog: a built-in capability, a catalog connector, a mailbox kind or the Postgres database. */
 interface Entry {
@@ -95,6 +96,8 @@ interface Entry {
   how: HowKind | null;
   /** What agents could do there; `asks` = it always asks a person first. */
   can: { text: string; asks: boolean }[];
+  /** The heading over `can` when it isn't what agents could do (how it works). */
+  canTitle?: string;
   /** What connecting does to who can use it, or why this server can't connect it yet. */
   after: string;
   /** Optional usage tip shown under `after` in the detail pane. */
@@ -148,6 +151,7 @@ export function ConnectorCatalogDialog({
   onOther,
   mail,
   database,
+  xReplies,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -163,6 +167,8 @@ export function ConnectorCatalogDialog({
   mail?: { choices: MailChoice[]; connected: Set<MailChoice>; onPick: (choice: MailChoice) => void };
   /** The Postgres database (ADR 0039), in "Desenvolvimento"; it can be connected more than once. */
   database?: { connected: boolean; onPick: () => void };
+  /** Replies on X through the Chrome extension (docs/adr/doug-0148-x-replies.md), in "Social". */
+  xReplies?: { connected: boolean; onPick: () => void };
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
@@ -235,6 +241,31 @@ export function ConnectorCatalogDialog({
             after: t("connectors.detail.afterText"),
             again: "add",
             pick: database.onPick,
+          } satisfies Entry,
+        ]
+      : []),
+    ...(xReplies
+      ? [
+          {
+            key: "x-replies",
+            name: t("connectors.xReplies.name"),
+            description: t("connectors.xReplies.description", { handle: X_HANDLE }),
+            category: "social",
+            connected: xReplies.connected,
+            available: true,
+            soon: false,
+            keywords: "x twitter tweet post reply chrome extension",
+            icon: (size: "md" | "lg") => <XRepliesIcon size={size} />,
+            brandColor: null,
+            how: "extension",
+            can: (["1", "2", "3"] as const).map((n) => ({
+              text: t(`connectors.xReplies.how.${n}`, { handle: X_HANDLE }),
+              asks: false,
+            })),
+            canTitle: t("connectors.xReplies.howTitle"),
+            after: t("connectors.xReplies.after"),
+            again: "reconnect",
+            pick: xReplies.onPick,
           } satisfies Entry,
         ]
       : []),
@@ -519,6 +550,7 @@ const HOW_ICON: Record<HowKind, IconName> = {
   composio: "plug",
   appPassword: "lock",
   addressPassword: "lock",
+  extension: "plug",
 };
 
 /**
@@ -574,7 +606,7 @@ function Detail({ entry, onClose, onConnect }: { entry: Entry; onClose: () => vo
         {entry.can.length > 0 && (
           <div className="catalog-svc__part">
             <h4 className="catalog-svc__h">
-              {entry.native ? t("connectors.firecrawlLocal.detailCan") : t("connectors.detail.can")}
+              {entry.canTitle ?? (entry.native ? t("connectors.firecrawlLocal.detailCan") : t("connectors.detail.can"))}
             </h4>
             <ul className="catalog-svc__caps">
               {entry.can.map((c) => (
