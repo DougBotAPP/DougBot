@@ -5,6 +5,7 @@ import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { bootStyles } from "./vite-boot-styles";
 import { headOrder } from "./vite-head-order";
+import { htmlIntegrity } from "./vite-html-integrity";
 import { preloadLocale } from "./vite-locale-preload";
 import { precompress } from "./vite-precompress";
 import { releaseNotes } from "./vite-release-notes";
@@ -35,6 +36,8 @@ export default defineConfig({
     precompress(),
     // The phone's screen page never runs the web app (vite-screen-alone.ts, ADR 0098).
     screenAlone(),
+    // Every page the build writes loads its entry and files, or the build fails (vite-html-integrity.ts).
+    htmlIntegrity(),
   ],
   // One copy of Yjs: it checks its own types with instanceof (live files, ADR 0196).
   resolve: {
@@ -92,13 +95,15 @@ export default defineConfig({
               priority: 22,
             },
             {
-              // Collapse remaining static entry shards ($initial) of `index.html` into one chunk BEFORE non-initial groups.
-              // Exclude virtual helpers (`\0…`) and `/screen.html`'s graph so `screen.html` never imports `main.tsx`.
+              // Collapse remaining static entry shards ($initial) of `index.html`, their stylesheets included, into one chunk
+              // BEFORE non-initial groups. Exclude virtual helpers (`\0…`) and `/screen.html`'s graph so `screen.html` never
+              // imports `main.tsx`. The pages and `main.tsx` stay in their entry chunks: an entry chunk left with nothing
+              // but stylesheets is deleted by Vite as pure CSS, and index.html then ships with no script and no stylesheet.
               name: "app-initial",
               tags: ["$initial"],
               includeDependenciesRecursively: false,
               test: (id) =>
-                !/^\0|\.css(?:\?|$)|apps[\\/]web[\\/](?:screen\.html|src[\\/]screen[\\/]|src[\\/]lib[\\/]canvas|src[\\/]components[\\/]desktop[\\/](?:link|paste))|packages[\\/]client[\\/]src[\\/](?:desktop[\\/]|realtime[\\/]socket-url|lib[\\/]seat\b)/.test(
+                !/^\0|apps[\\/]web[\\/](?:(?:index|screen)\.html|src[\\/]main\.tsx(?:\?|$)|src[\\/]screen[\\/]|src[\\/]lib[\\/]canvas|src[\\/]components[\\/]desktop[\\/](?:link|paste))|packages[\\/]client[\\/]src[\\/](?:desktop[\\/]|realtime[\\/]socket-url|lib[\\/]seat\b)/.test(
                   id,
                 ),
               priority: 15,
