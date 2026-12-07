@@ -82,7 +82,7 @@ export async function startRoutineRun(
           background: true,
         },
       },
-      { startRuns: false, deliver: false },
+      { startRuns: false, deliver: false, kind: room.kind },
     );
     const [agentRun] = await createAgentRuns(tx, message, [input.agentId], "mention", { background: true });
     if (!agentRun) throw new Error("the routine's run did not start");

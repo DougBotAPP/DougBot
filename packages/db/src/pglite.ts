@@ -5,6 +5,7 @@ import { PGlite, type QueryOptions, type Results, type Transaction } from "@elec
 import { NodeFS } from "@electric-sql/pglite/nodefs";
 import { vector } from "@electric-sql/pglite-pgvector";
 import { pgDump } from "@electric-sql/pglite-tools/pg_dump";
+import { StatementCachePGlite } from "./pglite-statements";
 
 /**
  * The database built into the server (native mode, ADR 0060 §2): PGlite, Postgres compiled to
@@ -205,7 +206,7 @@ const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
  * hold timers and sockets back until they all end: each query and transaction starts a turn after the one
  * before it, and so does each query inside a transaction. Closing it lets another process open the folder.
  */
-class FolderPGlite extends PGlite {
+class FolderPGlite extends StatementCachePGlite {
   #last: Promise<unknown> = Promise.resolve();
   #started = false;
 

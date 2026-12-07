@@ -106,7 +106,7 @@ import { SITE_SECRET_TTL_TEXT, secretStillHeld } from "./secrets";
 import { earlierSessionsBlock } from "./session-compaction";
 import { stretchCardOf } from "./stretch";
 import { isT3CoderAgent, T3_CODER_PLAYBOOK } from "./t3-code";
-import { channelReaderSql, channelReadersSql } from "./task-access";
+import { channelReadersOfKindSql, memberConversationReaderSql } from "./task-access";
 import { taskConversationOf, taskOfThread } from "./task-conversation";
 import { loadTeam, rosterScopeNames, TEAM_IN_PROMPT, teammatesFor, teammatesNowPrompt, teamPrompt } from "./team";
 import { incidentReader, RIGHT_HAND_INCIDENT_PROMPT } from "./team-incident-reader";
@@ -1057,7 +1057,7 @@ export async function buildRunContext(
   // A channel's conversations: its main timeline (runs asked there answer there) and each thread.
   const sameConversation = flat ? inChannelRun(sql`r`) : sql`r.thread_root_id = ${run.threadRootId}::uuid`;
   const actionRows = rowsOf<ActionRow>(
-    await db.execute(sql`with here_readers as materialized ${channelReadersSql(sql`${run.orgId}::uuid`, sql`${run.channelId}::uuid`)}
+    await db.execute(sql`with here_readers as materialized ${channelReadersOfKindSql(sql`${run.orgId}::uuid`, sql`${run.channelId}::uuid`, channel.kind)}
       (select s.data, s.created_at, a.handle, false as elsewhere, c.kind, c.name, r.id as run_id
         from agent_run_steps s
         join agent_runs r on r.id = s.run_id
@@ -1097,9 +1097,10 @@ export async function buildRunContext(
           and exists (select 1 from channel_members m
             where m.channel_id = r.channel_id and m.user_id = ${workedFor ?? ""})
           -- Everyone who reads here reads the reply (administrators outside a channel too): what stayed in a DM or a
-          -- private channel shows only if they all read it there too.
+          -- private channel shows only if they all read it there too. Where the person is a member, a channel or a DM:
+          -- their two rules alone (memberConversationReaderSql), as here this conversation's kind's alone.
           and ((c.kind = 'channel' and c.visibility = 'public') or not exists (
-            select 1 from here_readers h where not ${channelReaderSql(sql`r.channel_id`, sql`h.user_id`)}))
+            select 1 from here_readers h where not ${memberConversationReaderSql("c", sql`h.user_id`)}))
         order by s.created_at desc limit 30)`),
   );
   // A result read from outside never shows here (ADR 0117): only that the tool read it.

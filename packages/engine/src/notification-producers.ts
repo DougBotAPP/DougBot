@@ -31,7 +31,7 @@ import { maySql, type RolePermission } from "./permissions";
 import { replyThreadOf } from "./runs";
 import { secretLabelOf } from "./secrets";
 import { stretchCardOf } from "./stretch";
-import { adminChannelSql, fileConversationReaderSql, taskReadersAmong } from "./task-access";
+import { fileConversationReaderSql, taskReadersAmong } from "./task-access";
 
 /**
  * Where notifications come from: each flow calls one of these after
@@ -75,16 +75,40 @@ function handlesIn(text: string): string[] {
   return [...found];
 }
 
-/** The people among `userIds` who read the channel: its members and, in a channel, administrators. A DM stays its own. */
-async function inChannel(deps: NotificationDeps, channelId: string, userIds: string[]) {
+/**
+ * The people among `userIds` who read the channel: its members and, in a channel, administrators. A DM stays its own.
+ * `channel`: its kind and workspace when the caller read them already.
+ */
+async function inChannel(
+  deps: NotificationDeps,
+  channelId: string,
+  userIds: string[],
+  channel?: { kind: string; orgId: string },
+) {
   const ids = [...new Set(userIds.filter(Boolean))];
   if (ids.length === 0) return [];
-  // A live file's conversation (ADR 0199) has no people in it: whoever reads the file is there.
+  const where =
+    channel ??
+    (
+      await deps.db
+        .select({ kind: channels.kind, orgId: channels.orgId })
+        .from(channels)
+        .where(eq(channels.id, channelId))
+    )[0];
+  if (!where) return [];
+  // Only its kind's rule is in the statement (a channel's kind never changes): the rules of every kind together made
+  // one Postgres planned again on each call. Administrators read a channel (ADR 0151); a live file's conversation
+  // (ADR 0199) has no people in it: whoever reads the file is there.
+  const besides =
+    where.kind === "channel"
+      ? sql` or ${maySql(sql`${where.orgId}::uuid`, sql`u.id`, "administrator")}`
+      : where.kind === "file"
+        ? sql` or ${fileConversationReaderSql(sql`${channelId}::uuid`, sql`u.id`)}`
+        : sql``;
   const rows = rowsOf<{ id: string }>(
-    await deps.db.execute(sql`select u.id from ${schema.users} u join ${channels} on ${channels.id} = ${channelId}::uuid
+    await deps.db.execute(sql`select u.id from ${schema.users} u
       where u.id = any(${`{${ids.join(",")}}`}::text[]) and (exists (select 1 from ${channelMembers} m
-        where m.channel_id = ${channels.id} and m.user_id = u.id) or ${adminChannelSql(sql`${channels.orgId}`, sql`u.id`)}
-        or (${channels.kind} = 'file' and ${fileConversationReaderSql(sql`${channelId}::uuid`, sql`u.id`)}))`),
+        where m.channel_id = ${channelId}::uuid and m.user_id = u.id)${besides})`),
   );
   return rows.map((r) => r.id);
 }
@@ -168,6 +192,7 @@ export async function notifyMessage(deps: NotificationDeps, orgId: string, messa
     .from(channels)
     .where(and(eq(channels.id, message.channelId), eq(channels.orgId, orgId)));
   if (!channel) return;
+  const here = { kind: channel.kind, orgId };
   // A task's conversation (ADR 0145): whoever sees the task, as its comments did.
   if (channel.kind === "task") return notifyTaskMessage(deps, message);
   const actor = message.authorType === "person" ? person(message.authorUserId) : agent(message.authorAgentId);
@@ -225,7 +250,7 @@ export async function notifyMessage(deps: NotificationDeps, orgId: string, messa
     !message.mentionedUserIds.includes(asker) &&
     // A work the person stopped themselves tells them nothing new.
     (meta.workEnd as { byUserId?: unknown } | undefined)?.byUserId !== asker &&
-    (ownerSees || (await inChannel(deps, message.channelId, [asker])).length > 0)
+    (ownerSees || (await inChannel(deps, message.channelId, [asker], here)).length > 0)
   ) {
     // A long work's report (ADR 0121) is news of its own, never merged into the conversation's open reply.
     const workEnd = (meta.workEnd as { id?: unknown } | undefined)?.id;
@@ -268,6 +293,7 @@ export async function notifyMessage(deps: NotificationDeps, orgId: string, messa
     deps,
     message.channelId,
     message.mentionedUserIds.filter((u) => !done.has(u)),
+    here,
   );
   let threadLabel: string | undefined;
   if (message.threadId && !file) threadLabel = await threadTitle(deps, orgId, message.threadId);
@@ -308,7 +334,7 @@ export async function notifyMessage(deps: NotificationDeps, orgId: string, messa
   const inThread = [starter, ...people.map((p) => p.userId), ...choices.followers].filter(
     (u): u is string => !!u && !done.has(u) && !choices.muted.has(u),
   );
-  const to = await inChannel(deps, message.channelId, inThread);
+  const to = await inChannel(deps, message.channelId, inThread, here);
   if (to.length === 0) return;
   await notify(deps, {
     orgId,

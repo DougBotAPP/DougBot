@@ -284,8 +284,10 @@ export function readOnlyWhileDeleting(deps: Pick<AppDeps, "auth" | "db">) {
     const orgId = c.req.param("orgId");
     if (c.req.method === "GET" || c.req.method === "HEAD" || !orgId || !z.uuid().safeParse(orgId).success)
       return next();
+    // What stays open goes on whatever the workspace's standing: it isn't read for them (marking a chat read, above all).
+    if (OPEN_WHILE_DELETING.test(c.req.path)) return next();
     const refusal = closedRefusal(await orgStanding(deps.db, orgId));
-    if (!(refusal instanceof OrgDeletingError) || OPEN_WHILE_DELETING.test(c.req.path)) return next();
+    if (!(refusal instanceof OrgDeletingError)) return next();
     return session(c, async () => {
       const me = c.get("user").id;
       const leaving = c.req.method === "DELETE" && c.req.path.endsWith(`/members/${me}`);
