@@ -2696,6 +2696,9 @@
   "empty.goHome": {
     "value": "Back to start"
   },
+  "empty.lightSwitch": {
+    "value": "Turn on the light"
+  },
   "empty.noOrgTitle": {
     "value": "You're not part of this workspace"
   },
