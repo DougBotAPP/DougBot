@@ -2,6 +2,7 @@ import { BlurView } from "expo-blur";
 import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
 import type { ReactNode } from "react";
 import { Platform, type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
+import { CALM } from "./calm";
 import { useTheme } from "./theme";
 
 export interface GlassProps {
@@ -60,7 +61,8 @@ export function Glass({
         {children}
       </View>
     );
-  if (solid || Platform.OS !== "ios")
+  // Solid while the app keeps still (`CALM`): no blur or Liquid Glass view of our own to compose.
+  if (solid || CALM || Platform.OS !== "ios")
     return (
       <View style={[{ backgroundColor: opaque ?? (solid ? colors.bg : colors.glassSolid) }, style]}>{children}</View>
     );

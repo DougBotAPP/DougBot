@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
+import { CALM } from "@/ui/calm";
 import { frameClock } from "./clock";
 
 /**
@@ -22,7 +23,7 @@ export const useLivePaused = () => useContext(PausedContext);
  */
 export function useFrameTime(active: boolean, still: number, fps?: number): number {
   const paused = useLivePaused();
-  const running = active && !paused;
+  const running = active && !paused && !CALM;
   const [t, setT] = useState(() => (running ? frameClock.time() : still));
   useEffect(() => {
     if (!running) return;

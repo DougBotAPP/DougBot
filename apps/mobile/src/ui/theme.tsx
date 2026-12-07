@@ -14,6 +14,7 @@ import { AccessibilityInfo, Appearance, Platform, useColorScheme } from "react-n
 import { Easing } from "react-native-reanimated";
 import { readValueSync, STORED, writeValue, writeValueSync } from "@/lib/storage";
 import { DB_FONTES, DB_RAIO } from "../brand/tokens";
+import { CALM } from "./calm";
 import { type AppColors, appColors, appShadows, type Scheme } from "./palette";
 import {
   nativeColorSchemeFor,
@@ -112,7 +113,7 @@ export interface Theme {
   setPreference(preference: ThemePreference): void;
 }
 
-export function makeTheme(scheme: Scheme, reducedMotion = false): Omit<Theme, "preference" | "setPreference"> {
+export function makeTheme(scheme: Scheme, reducedMotion = CALM): Omit<Theme, "preference" | "setPreference"> {
   const s = appShadows(scheme);
   return {
     scheme,
@@ -185,10 +186,11 @@ export function useTheme(): Theme {
   return useContext(ThemeContext) ?? fallback;
 }
 
-/** `AccessibilityInfo.isReduceMotionEnabled`, kept up to date. */
+/** `AccessibilityInfo.isReduceMotionEnabled`, kept up to date; always on while the app keeps still (`CALM`). */
 export function useReducedMotionSetting(): boolean {
-  const [reduced, setReduced] = useState(false);
+  const [reduced, setReduced] = useState(CALM);
   useEffect(() => {
+    if (CALM) return;
     let alive = true;
     AccessibilityInfo.isReduceMotionEnabled()
       .then((v) => {
