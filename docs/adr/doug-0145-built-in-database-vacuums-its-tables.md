@@ -48,8 +48,9 @@ them again. It only grows with the server's uptime.
 - A vacuum runs on the event loop: after the busy minute, 4.9 ms for the outbox with its 7,504 dead rows, 2.5 ms for
   agent runs, under 1.5 ms for the rest; the check of what is due takes about 4 ms once a minute (2.4 ms with analyze
   alone).
-- A table vacuumed and analyzed in the same round has its indexes' row counts from the analyze's sample, as after any
-  analyze alone, where autovacuum's one command keeps the vacuum's exact counts.
+- A table vacuumed and analyzed in the same round keeps what autovacuum's one command would leave: in that command too,
+  the analyze writes the row counts of the table and of its indexes from its sample, over the vacuum's exact ones
+  (checked on PGlite 0.5.8's Postgres 18.3 with a partial index, whose estimate differs most).
 - Left out of autovacuum: its cost-based delay (one process with nothing to yield to inside a statement), skipping a
   table another session holds (there is no other session), and the multixact age's own lowering when multixact
   members run short (the setting is read as set).
