@@ -18,6 +18,7 @@ import {
   PROVIDERS,
   type ProviderId,
   parseCustomModel,
+  refreshOpenRouterModels,
 } from "@dougbot/providers";
 import { recordAudit } from "./audit";
 import { caches } from "./cache";
@@ -35,6 +36,7 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from ".
 import type { KeyCheck, ModelGateway } from "./gateway";
 import { requirePermission } from "./organizations";
 import { wakeParkedOnAiChange } from "./outage-wake";
+import { refreshPlanModels } from "./plan-models";
 import { orgModelProvider } from "./router";
 import { billingHold } from "./standing";
 
@@ -147,6 +149,20 @@ export async function pickerModels(db: Executor, orgIds: readonly string[] = [])
   if (await openRouterInUse(db)) await ensureOpenRouterModels();
   for (const orgId of orgIds) await loadEndpointModels(db, orgId);
   return [...listedModels(), ...orgIds.flatMap((orgId) => customModelsOf(orgId))];
+}
+
+/**
+ * "Atualizar modelos" (docs/adr/doug-0150-youtube-cards.md §5): the lists this server reads from their makers, read
+ * now instead of at their hour: the coding plans' public lists and, while a workspace uses it, OpenRouter's. A list
+ * that doesn't answer keeps what it said before.
+ */
+export async function refreshModelLists(db: Executor, read?: typeof fetch): Promise<void> {
+  await Promise.all([
+    refreshPlanModels(read),
+    (async () => {
+      if (await openRouterInUse(db)) await refreshOpenRouterModels();
+    })(),
+  ]);
 }
 
 /**
