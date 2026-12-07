@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { type ConversationSession, inCurrentSession } from "../src/conversation/types";
+import { type ConversationSession, heldRunsOf, inCurrentSession } from "../src/conversation/types";
 
 /** What the screen shows of a conversation's current session (docs/adr/doug-0056-conversation-sessions.md). */
 
@@ -44,5 +44,16 @@ describe("inCurrentSession", () => {
 
   test("with no boundary everything shows", () => {
     expect(inCurrentSession(at("2020-01-01T00:00:00.000Z", "r1"), null)).toBe(true);
+  });
+});
+
+// Issue #414: a run of the session before streamed its "pensando" and its words into the new session, next to the new
+// question's run, and the two read as one answer ("Brasília. 56.").
+describe("heldRunsOf", () => {
+  test("the runs that stayed in the session before: their live line stays out of the new one", () => {
+    const held = heldRunsOf(session({ heldRunIds: ["r1"] }));
+    expect(held.has("r1")).toBe(true);
+    expect(held.has("r2")).toBe(false);
+    expect(heldRunsOf(null).size).toBe(0);
   });
 });
