@@ -186,7 +186,13 @@
     "quitTitle": "DougBot을 종료할까요?",
     "quitBody": "앱이 닫혀 있는 동안 에이전트는 이 {{device}}을(를) 사용할 수 없어요. 이미 실행 중인 작업은 끝까지 진행되고, 앱을 다시 열면 결과를 보내요.",
     "quitHereBody": "이 {{device}}에서 DougBot이 멈춰요. 앱을 다시 열 때까지 여기서도, 내 휴대폰이나 팀원의 휴대폰에서도 아무도 쓸 수 없어요.",
-    "quitConfirm": "종료"
+    "quitConfirm": "종료",
+    "computerUse": {
+      "title": "{{agent}}이(가) 이 컴퓨터를 사용 중",
+      "screen": "화면에서",
+      "browser": "브라우저에서",
+      "stopped": "{{agent}}이(가) 이 컴퓨터 사용을 멈췄습니다"
+    }
   },
   "first": {
     "addTitle": "워크스페이스 추가",

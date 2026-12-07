@@ -19905,7 +19905,7 @@
       "continueForbidden": "Solo chi l'ha chiesto, il responsabile dell'agente o un admin può continuarla.",
       "notRetryable": "Questa attività non può più essere ritentata.",
       "retryForbidden": "Solo chi ha chiesto, il proprietario dell'agente o un admin può ritentare.",
-      "retryChoiceForbidden": "Solo il proprietario dell'agente o un admin può sceglierne un'altra IA.",
+      "retryChoiceForbidden": "Solo il proprietario dell'agente o un admin può scegliere un'altra IA per lui.",
       "retryModelUnknown": "Quel modello non è disponibile qui.",
       "retryAccountUnknown": "Questo agente non può usare quell'account IA.",
       "retryNoKey": "Il workspace non ha una chiave per questo modello.",

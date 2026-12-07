@@ -189,7 +189,13 @@
     "quitTitle": "DougBot afsluiten?",
     "quitBody": "Agents kunnen deze {{device}} niet gebruiken terwijl de app gesloten is. Wat al draait, wordt afgemaakt en stuurt het resultaat zodra je de app weer opent.",
     "quitHereBody": "DougBot stopt op deze {{device}}: niemand kan het gebruiken, hier, op je telefoon of die van je teamgenoten, tot je de app weer opent.",
-    "quitConfirm": "Afsluiten"
+    "quitConfirm": "Afsluiten",
+    "computerUse": {
+      "title": "{{agent}} gebruikt deze computer",
+      "screen": "Op het scherm",
+      "browser": "In de browser",
+      "stopped": "{{agent}} gebruikt deze computer niet meer"
+    }
   },
   "first": {
     "addTitle": "Een werkruimte toevoegen",

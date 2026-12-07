@@ -128,8 +128,8 @@ test("the cover and the window's ground follow the person's own theme, then the 
   );
   expect(cover).toContain("setBackdrop(made, false)");
   expect(cover).toContain("setBackdrop(closing, true)");
-  // The site says it: its own choice, "dark" when none (apps/web src/lib/desktop.ts `themeChoice`).
-  const site = read(join(import.meta.dir, "../../web/src/lib/desktop.ts"));
+  // The site says it: its own choice, "dark" when none (apps/web src/lib/desktop-env.ts `themeChoice`).
+  const site = read(join(import.meta.dir, "../../web/src/lib/desktop-env.ts"));
   expect(site).toContain('tauri.invoke("page_ready", { theme: themeChoice() })');
   // And the preload makes it the main window's own channel, with the theme as its only field.
   expect(read(join(import.meta.dir, "../electron/preload/main-window.ts"))).toContain("return args.theme;");

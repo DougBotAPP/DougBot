@@ -192,7 +192,13 @@
     "quitTitle": "Quitter DougBot ?",
     "quitBody": "Les agents ne peuvent pas utiliser ce {{device}} quand l'app est fermée. Ce qui tourne déjà se termine et envoie le résultat quand vous la rouvrez.",
     "quitHereBody": "DougBot s'arrête sur ce {{device}} : personne ne peut l'utiliser, ici, sur votre téléphone ou celui de vos collègues, tant que vous ne rouvrez pas l'app.",
-    "quitConfirm": "Quitter"
+    "quitConfirm": "Quitter",
+    "computerUse": {
+      "title": "{{agent}} utilise cet ordinateur",
+      "screen": "Sur l'écran",
+      "browser": "Dans un navigateur",
+      "stopped": "{{agent}} n'utilise plus cet ordinateur"
+    }
   },
   "first": {
     "addTitle": "Ajouter un espace de travail",

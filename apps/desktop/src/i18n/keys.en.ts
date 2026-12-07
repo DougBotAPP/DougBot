@@ -138,6 +138,13 @@ export const desktopEn = {
     /** The tray's Stop on one agent using the screen or a browser here (Windows, Linux). */
     stopUse: "Stop {{agent}} from using this computer",
     anAgent: "an agent",
+    /** The popover's row for one agent using the screen or a browser here (protocol 80 on), with its Stop. */
+    computerUse: {
+      title: "{{agent}} is using this computer",
+      screen: "On the screen",
+      browser: "In a browser",
+      stopped: "{{agent}} stopped using this computer",
+    },
     apps: {
       title: "{{agent}} is using {{app}}",
       detail: "Your mouse and keyboard stay yours",

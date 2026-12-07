@@ -21149,7 +21149,7 @@
       "about": "Ajanların yapay zekâlarına gönderdiklerinin, sağlayıcının önceki mesajlardan sakladığı kısmı. Daha ucuzdur ve daha hızlı yanıt verir, yani ne kadar yüksekse o kadar iyi.",
       "rate": "Bu ay {{percent}} önbellekten okundu",
       "counts": "Önbellekten okunan {{read}} token · ona yazılan {{written}} · yeni {{fresh}}",
-      "by": "Göster",
+      "by": "Şuna göre göster",
       "byAgent": "Ajan",
       "byModel": "Model",
       "prompt": "{{tokens}} token gönderildi",

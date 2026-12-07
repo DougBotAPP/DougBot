@@ -6,6 +6,7 @@
  * its banners. This window also owns the tray icon's state, answers the site's questions about this computer
  * and raises the notifications for folder requests (it lives, hidden, for as long as the app runs).
  */
+import type { ComputerUseAgent } from "@dougbot/adapters/machine-protocol";
 import type { ControlAccessRequest, ControlAppUse, ControlBrowser, ControlJob } from "@dougbot/adapters/runner-control";
 import { joinNames } from "@dougbot/client/lib/format";
 import { Button, Icon, Kbd, normalizeAppearance, Segmented } from "@dougbot/ui";
@@ -13,6 +14,7 @@ import {
   type CSSProperties,
   Fragment,
   type ReactNode,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -31,6 +33,7 @@ import {
   newHelpRequests,
   siteLink,
 } from "../control/browser";
+import { COMPUTER_USE_POLL_MS, computerUseView, sameComputerUse, speaksComputerUse } from "../control/computer-use";
 import { MENU_BAR_PREF, menuBarShown } from "../control/dock";
 import { hereBanner, hereLine, isHereServer, type LocalServerStatus } from "../control/local-server";
 import { menuLabels } from "../control/menu-labels";
@@ -1089,17 +1092,69 @@ const BACK_SEEN_PREF = "hereBackSeen";
 const logsFolder = (dir: string) => `${dir}${dir.includes("\\") ? "\\" : "/"}logs`;
 
 /** "Now": live jobs grouped by organization (each one has its own home on this computer). */
+/**
+ * The agents using the screen or a browser per home whose runner lists them (protocol 80 on): asked when the
+ * menu opens, when a home's work changes and every `COMPUTER_USE_POLL_MS` while it is open. An older runner is
+ * never asked (no entry: its rows stay as before); a home whose answer failed keeps its last list.
+ */
+function useComputerUse(homes: Home[]) {
+  const store = useStore();
+  const [lists, setLists] = useState<ReadonlyMap<string, ComputerUseAgent[]>>(new Map());
+  const speaking = homes.filter(speaksComputerUse);
+  const key = speaking.map((h) => `${h.homeId}:${h.jobs.length}:${h.status?.apps?.length ?? 0}`).join("|");
+  const homesRef = useRef(speaking);
+  homesRef.current = speaking;
+  const refresh = useCallback(async () => {
+    const asked = homesRef.current;
+    const answers = await Promise.all(
+      asked.map((h) =>
+        store
+          .request(h.homeId, { type: "computerUse.list" })
+          .then((r) => [h.homeId, r.agents] as const)
+          .catch(() => null),
+      ),
+    );
+    setLists((prev) => {
+      const next = new Map<string, ComputerUseAgent[]>();
+      for (const h of asked) {
+        const answer = answers.find((a) => a?.[0] === h.homeId);
+        const list = answer ? answer[1] : prev.get(h.homeId);
+        if (list) next.set(h.homeId, list);
+      }
+      const same =
+        next.size === prev.size &&
+        [...next].every(([id, list]) => {
+          const before = prev.get(id);
+          return !!before && sameComputerUse(before, list);
+        });
+      return same ? prev : next;
+    });
+  }, [store]);
+  useEffect(() => {
+    if (!key) {
+      setLists((prev) => (prev.size === 0 ? prev : new Map()));
+      return;
+    }
+    void refresh();
+    const timer = setInterval(() => void refresh(), COMPUTER_USE_POLL_MS);
+    return () => clearInterval(timer);
+  }, [key, refresh]);
+  useOnShown("popover", () => void refresh());
+  return { lists, refresh };
+}
+
 function NowList({ homes, paused, now }: { homes: Home[]; paused: boolean; now: number }) {
   const { t } = useTranslation();
+  const { lists, refresh } = useComputerUse(homes);
   const rows = homes.map((h) => {
-    const browsers = browsersOf(h.status);
-    const uses = appUsesOf(h.status, now);
+    const view = computerUseView(lists.get(h.homeId), appUsesOf(h.status, now), browsersOf(h.status));
+    const { agents: using, uses, browsers } = view;
     const inBrowser = new Set(browsers.map((b) => b.agentId));
     // An agent in its browser shows once, as its browser row (its thinking is what drives it).
     const jobs = h.jobs.filter((j) => !(j.kind === "brain" && j.agent && inBrowser.has(j.agent.id)));
-    return { home: h, browsers, uses, jobs };
+    return { home: h, using, browsers, uses, jobs };
   });
-  const total = rows.reduce((n, r) => n + r.jobs.length + r.browsers.length + r.uses.length, 0);
+  const total = rows.reduce((n, r) => n + r.jobs.length + r.browsers.length + r.uses.length + r.using.length, 0);
   if (total === 0) {
     const someone = homes.flatMap((h) => h.status?.agents ?? [])[0];
     return (
@@ -1118,18 +1173,21 @@ function NowList({ homes, paused, now }: { homes: Home[]; paused: boolean; now: 
   }
   return (
     <>
-      {rows.map(({ home: h, browsers, uses, jobs }) => (
+      {rows.map(({ home: h, using, browsers, uses, jobs }) => (
         <div key={h.homeId}>
           <div className="dk-ohead">
             <OrgTile logo={h.logo} size="sm" />
             {orgName(h)}
-            <Count n={jobs.length + browsers.length + uses.length} />
-            {jobs.length + browsers.length + uses.length === 0 && (
+            <Count n={jobs.length + browsers.length + uses.length + using.length} />
+            {jobs.length + browsers.length + uses.length + using.length === 0 && (
               <span className="dk-ohead__end">
                 {isOnline(h) ? t("desktop.tray.nothingNow") : t("desktop.tray.waitingConnection")}
               </span>
             )}
           </div>
+          {using.map((u) => (
+            <ComputerUseRow key={`cu:${u.agentId}`} home={h} use={u} onStopped={() => void refresh()} />
+          ))}
           {uses.map((u) => (
             <AppUseRow key={`apps:${u.agentId}`} home={h} use={u} />
           ))}
@@ -1302,6 +1360,64 @@ function AppUseRow({ home, use }: { home: Home; use: ControlAppUse }) {
           disabled={busy}
           title={t("desktop.tray.apps.stop")}
           aria-label={t("desktop.tray.apps.stop")}
+          onClick={() => void stop()}
+        >
+          <Icon name="stop" size={14} />
+        </button>
+      </span>
+    </div>
+  );
+}
+
+/**
+ * An agent using this computer's screen or a browser here (protocol 80 on): what it uses, and Stop, which lets go
+ * of that agent alone (`computerUse.stop`): its next screen, browser and apps commands are refused for a while,
+ * its other work and every other agent go on. The general pause is still the way to stop everyone.
+ */
+function ComputerUseRow({ home, use, onStopped }: { home: Home; use: ComputerUseAgent; onStopped: () => void }) {
+  const { t } = useTranslation();
+  const store = useStore();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const agent = agentOf(home, { id: use.agentId, name: use.agentName ?? t("desktop.tray.anAgent") });
+  const color = normalizeAppearance(agent.look).color;
+  const label = t("desktop.tray.stopUse", { agent: agent.name });
+  const what = use.using.map((u) =>
+    t(u === "browser" ? "desktop.tray.computerUse.browser" : "desktop.tray.computerUse.screen"),
+  );
+  const stop = async () => {
+    setBusy(true);
+    try {
+      await store.request(home.homeId, { type: "computerUse.stop", agentId: use.agentId });
+      toast(t("desktop.tray.computerUse.stopped", { agent: agent.name }), "stop");
+      onStopped();
+    } catch {
+      toast(t("desktop.common.error"), "alert");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="dk-job dk-job--browser">
+      <span className="dk-job__av">
+        <AgentFace agent={agent} size="sm" state="writing" />
+      </span>
+      <span className="dk-job__text">
+        <b>
+          <span>{t("desktop.tray.computerUse.title", { agent: agent.name })}</span>
+        </b>
+        <small>
+          <Spinner size={14} color={color} />
+          <span className="dk-job__detail">{what.join(" · ")}</span>
+        </small>
+      </span>
+      <span className="dk-job__acts">
+        <button
+          type="button"
+          className="dk-iconbtn"
+          disabled={busy}
+          title={label}
+          aria-label={label}
           onClick={() => void stop()}
         >
           <Icon name="stop" size={14} />

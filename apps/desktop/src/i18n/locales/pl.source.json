@@ -338,6 +338,18 @@
   "tray.anAgent": {
     "value": "an agent"
   },
+  "tray.computerUse.title": {
+    "value": "{{agent}} is using this computer"
+  },
+  "tray.computerUse.screen": {
+    "value": "On the screen"
+  },
+  "tray.computerUse.browser": {
+    "value": "In a browser"
+  },
+  "tray.computerUse.stopped": {
+    "value": "{{agent}} stopped using this computer"
+  },
   "tray.apps.title": {
     "value": "{{agent}} is using {{app}}"
   },
