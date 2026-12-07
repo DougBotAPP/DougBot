@@ -201,3 +201,535 @@ button.icon-btn {
   justify-content: center;
   font-size: 14px;
 }
+
+/* ── The working panel (docs/adr/doug-0079-person-browser.md, addendum 2026-12-07): one column, nothing heavy. ── */
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 48px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--db-vidro-borda);
+  flex: none;
+}
+/* An agent's face: its initial on its color, the Doug on the brand's green. */
+.face {
+  --face: var(--db-texto-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  border-radius: 30%;
+  background: var(--face);
+  color: #fff;
+  font-weight: 700;
+}
+.face--brand {
+  background: var(--db-verde);
+  color: var(--db-verde-tinta);
+}
+.face--s {
+  width: 24px;
+  height: 24px;
+  font-size: 12px;
+}
+.face--l {
+  width: 48px;
+  height: 48px;
+  font-size: 22px;
+}
+/* "Nesta aba": the page the agent works on. */
+.here {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--db-vidro-borda);
+  flex: none;
+}
+.here__icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border-radius: 4px;
+}
+.here__icon--blank {
+  background: var(--db-palco-3);
+}
+.here__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.here__title {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.here__host {
+  color: var(--db-texto-2);
+  font-size: 12px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+.pick {
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--db-texto);
+  font: 600 14px / 20px var(--db-f-texto);
+  cursor: pointer;
+}
+.pick:hover {
+  background: var(--db-palco-2);
+}
+.pick--org {
+  margin-left: auto;
+  max-width: 40%;
+  color: var(--db-texto-2);
+  font-weight: 500;
+  font-size: 13px;
+}
+.head__open {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: var(--db-texto-2);
+  text-decoration: none;
+}
+.pick--org + .head__open {
+  margin-left: 0;
+}
+.head__open:hover {
+  background: var(--db-palco-2);
+  color: var(--db-texto);
+}
+.conn {
+  padding: 6px 16px;
+  background: var(--db-palco-2);
+  color: var(--db-texto-2);
+  font-size: 12px;
+  line-height: 16px;
+}
+.conn[hidden],
+.status[hidden],
+.marks[hidden] {
+  display: none;
+}
+.chat {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 12px;
+}
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin: auto 4px 0;
+}
+.empty__title {
+  margin: 8px 0 0;
+  font: 700 18px / 24px var(--db-f-titulo);
+}
+.empty__lead {
+  margin: 0 0 8px;
+  color: var(--db-texto-2);
+  font-size: 13px;
+  line-height: 19px;
+}
+.suggests {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-self: stretch;
+}
+.suggest {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--db-palco-2);
+  box-shadow: inset 0 0 0 1px var(--db-vidro-borda);
+  color: var(--db-texto);
+  font: 500 14px / 20px var(--db-f-texto);
+  text-align: left;
+}
+.suggest:hover {
+  background: var(--db-palco-3);
+}
+.suggest__glyph {
+  width: 16px;
+  flex: none;
+  color: var(--db-texto-2);
+  text-align: center;
+}
+/* The agent's face and name over the first of its messages in a row. */
+.who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.who__name {
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 18px;
+}
+/* The run's steps: live while it works, one line when it ends. */
+.trail {
+  align-self: stretch;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--db-palco-2);
+  box-shadow: inset 0 0 0 1px var(--db-vidro-borda);
+  font-size: 13px;
+  line-height: 18px;
+}
+.trail__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--db-texto-2);
+}
+.ring {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  border: 2px solid var(--db-linha-2);
+  border-top-color: var(--db-verde-acento);
+  border-radius: 50%;
+  animation: db-spin 0.9s linear infinite;
+}
+@keyframes db-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.trail__steps {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.trail__steps:empty {
+  display: none;
+}
+.trail__steps li {
+  position: relative;
+  padding-left: 20px;
+  overflow-wrap: anywhere;
+}
+.trail__steps li::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: calc(0.5lh - 4px);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--db-verde-acento);
+  animation: db-breathe 1.4s ease-in-out infinite;
+}
+.trail__steps li.done {
+  color: var(--db-texto-2);
+}
+.trail__steps li.done::before {
+  content: "✓";
+  left: 0;
+  top: 0;
+  width: 14px;
+  height: auto;
+  background: none;
+  animation: none;
+  color: var(--db-texto-2);
+  font-size: 12px;
+  text-align: center;
+}
+.trail--done {
+  align-self: flex-start;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+.trail--done .trail__steps {
+  display: none;
+  margin: 4px 0 0;
+  padding-left: 4px;
+}
+.trail--done.trail--open .trail__steps {
+  display: flex;
+}
+.trail__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 8px;
+  margin-left: -8px;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--db-texto-2);
+  font: 500 13px / 18px var(--db-f-texto);
+}
+.trail__toggle:hover {
+  background: var(--db-palco-2);
+  color: var(--db-texto);
+}
+.trail__mark {
+  color: var(--db-verde-acento);
+}
+.trail__mark--stop {
+  color: var(--db-texto-2);
+  font-size: 9px;
+}
+.trail__chev {
+  transition: transform 0.15s ease;
+}
+.trail--open .trail__chev {
+  transform: rotate(90deg);
+}
+.msg {
+  max-width: 88%;
+  padding: 8px 12px;
+  border-radius: 14px;
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.msg--me {
+  align-self: flex-end;
+  background: var(--db-palco-3);
+  white-space: pre-wrap;
+}
+.msg--agent {
+  align-self: flex-start;
+  padding-left: 0;
+  padding-right: 0;
+  max-width: 100%;
+}
+.msg--pending {
+  opacity: 0.7;
+}
+.msg--failed {
+  outline: 1px solid var(--db-erro);
+  cursor: pointer;
+}
+.msg p,
+.msg ul,
+.msg ol,
+.msg pre {
+  margin: 0 0 8px;
+}
+.msg > :last-child {
+  margin-bottom: 0;
+}
+.msg ul,
+.msg ol {
+  padding-left: 20px;
+}
+.msg code,
+.msg pre {
+  font:
+    12px / 18px ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  background: var(--db-palco-2);
+  border-radius: 6px;
+}
+.msg code {
+  padding: 1px 4px;
+}
+.msg pre {
+  padding: 8px;
+  overflow-x: auto;
+  white-space: pre;
+}
+.msg .md-table {
+  margin: 0 0 8px;
+  overflow-x: auto;
+}
+.msg table {
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 18px;
+  overflow-wrap: normal;
+}
+.msg th,
+.msg td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--db-linha-2);
+  text-align: left;
+  vertical-align: top;
+}
+.msg th {
+  font-weight: 600;
+}
+.msg a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--db-linha-2);
+  text-underline-offset: 3px;
+}
+.status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px;
+  color: var(--db-texto-2);
+  font-size: 12px;
+  line-height: 16px;
+  flex: none;
+}
+.status > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.status__dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--db-verde);
+  animation: db-breathe 1.4s ease-in-out infinite;
+}
+@keyframes db-breathe {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .status__dot,
+  .ring,
+  .trail__steps li::before {
+    animation: none;
+  }
+}
+.composer {
+  flex: none;
+  padding: 8px 12px 12px;
+}
+.marks {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--db-palco-2);
+  font-size: 12px;
+  line-height: 16px;
+}
+.marks .link {
+  height: auto;
+  padding: 0;
+  background: none;
+  color: var(--db-texto);
+  font-weight: 600;
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* The composer: the words on top, the tools and send under them (the app's composer: 18 = 10 + 8). */
+.box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--db-linha-2);
+  border-radius: 18px;
+  background: var(--db-palco-2);
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.row__gap {
+  flex: 1;
+}
+.input {
+  width: 100%;
+  min-height: 40px;
+  max-height: 160px;
+  padding: 4px 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--db-texto);
+  font: 14px / 20px var(--db-f-texto);
+  resize: none;
+  outline: none;
+}
+.tool,
+.send {
+  height: 32px;
+  padding: 0;
+  flex: none;
+  border-radius: 10px;
+  font-size: 15px;
+}
+.send {
+  width: 32px;
+}
+.tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 10px 0 8px;
+  background: transparent;
+  color: var(--db-texto-2);
+  font: 500 13px / 18px var(--db-f-texto);
+}
+
+.tool:hover {
+  background: var(--db-palco-3);
+  color: var(--db-texto);
+}
+.tool[data-on="1"],
+.tool[data-on="1"]:hover {
+  background: var(--db-verde);
+  color: var(--db-verde-tinta);
+}
+.send {
+  background: var(--db-verde);
+  color: var(--db-verde-tinta);
+}
+.send[data-stop="1"] {
+  background: var(--db-texto);
+  color: var(--db-palco);
+  font-size: 11px;
+}
+.box:focus-within {
+  border-color: var(--db-verde-acento);
+}
+.input:focus-visible {
+  outline: none;
+}
+.pick:focus-visible,
+.suggest:focus-visible,
+.trail__toggle:focus-visible,
+.tool:focus-visible,
+.head__open:focus-visible {
+  outline: 2px solid var(--db-verde-acento);
+  outline-offset: 2px;
+}

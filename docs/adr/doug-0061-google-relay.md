@@ -98,3 +98,23 @@ own, which always take its place. A server can also point `GOOGLE_RELAY_URL` at 
 
 - The Mac app's window signs in through the browser with Better Auth's Google flow (ADR 0036) and the phone app through
   its own Google flow (ADR 0035). Both are left as they are: neither shows Google through the relay yet.
+
+## Addendum 2026-12-07: Google on every server, in every app
+
+Google sign-in is offered on every server, DougBot Cloud or one's own, in the site, the Mac app and the phone app.
+This closes the follow-up above.
+
+- **The phone app.** On a server with no Google client of its own, "Continue with Google" opens the system browser at
+  the server's `/api/auth/google-relay/start`, with the app's challenge (`challenge`) and a link back into the app as
+  `redirect`. The start keeps both sealed with the rest of its state. A link into the app is taken only together with
+  a challenge, and a web address is never taken with one. The callback signs in as it always did but leaves no session
+  in that browser. It goes back to the app with a one-time code (`phone_code`), which the app trades at
+  `/api/auth/phone/redeem` with its verifier, sent in the body. A refusal goes back the same way, as its code, so the
+  app says why. These are the phone's own rules for its provider sign-ins (ADR 0035, `issuePhoneCode` in
+  `phone-browser-sign-in.ts`). In the app: `signInWithGoogleRelay` (`apps/mobile/src/lib/auth.ts`) and
+  `googleThroughRelay` / `providersOf` (`src/ui/auth/providers-on.ts`).
+- **The Mac app.** Its window offers Google too and signs in through the browser as for any provider. The browser's
+  page (`DesktopSignInPage`) goes through the relay and comes back to itself, then hands the session over as before.
+  The window itself never opens Google's page.
+- **Unchanged.** The sign-up rules, the confirmed-address check and the accounts recorded as `google`. A sign-in
+  started from the phone or the Mac app is the same sign-in as one started on the site.

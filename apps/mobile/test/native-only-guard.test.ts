@@ -173,6 +173,12 @@ const KEPT: Exception[] = [
     why: "GitHub's own app manifest creation page for a self-hosted server's owner, handed back by its return address",
   },
   {
+    file: "src/lib/auth.ts",
+    snippet: "const opened = await WebBrowser.openAuthSessionAsync(start, back);",
+    rule: "openAuthSessionAsync",
+    why: "Google's sign-in through DougBot's relay, handed back to the app with a one-time code",
+  },
+  {
     file: "src/features/connectors/ConnectSheet.tsx",
     snippet: "const result = await WebBrowser.openAuthSessionAsync(authorizeUrl, APP_RETURN_URL);",
     rule: "openAuthSessionAsync",

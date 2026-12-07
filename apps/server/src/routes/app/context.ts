@@ -130,6 +130,9 @@ export function allowedOrigins(config: Config): Set<string> {
     new URL(config.PUBLIC_URL).origin,
     ...(config.EXTRA_TRUSTED_ORIGINS ?? []),
     ...(config.NODE_ENV === "development" ? ["http://localhost:5173"] : []),
+    // The browser extension's own panel (docs/adr/doug-0079-person-browser.md, addendum 2026-12-07) calls the app API
+    // and opens the realtime socket itself, with the person's cookie: only the extensions named here.
+    ...(config.BROWSER_EXTENSION_IDS ?? []).map((id) => `chrome-extension://${id}`),
   ]);
 }
 

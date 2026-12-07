@@ -141,9 +141,11 @@ export function flashButtonLabel(button: HTMLButtonElement, doneLabel: string, r
 
 export async function openSidePanelFromCurrentWindow(): Promise<boolean> {
   try {
-    const win = await chrome.windows.getCurrent();
-    if (win.id === undefined) return false;
-    await chrome.sidePanel.open({ windowId: win.id });
+    // The panel belongs to a tab (background.ts): the one in front of this window.
+    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    if (tab?.id === undefined) return false;
+    void chrome.sidePanel.setOptions({ tabId: tab.id, path: `panel.html?tab=${tab.id}`, enabled: true });
+    await chrome.sidePanel.open({ tabId: tab.id });
     return true;
   } catch {
     return false;

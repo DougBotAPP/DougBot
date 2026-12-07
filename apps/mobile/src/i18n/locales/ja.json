@@ -100,7 +100,10 @@
       "cloud": "DougBot Cloud",
       "cloudText": "招待された人だけが使えます。",
       "cloudSignIn": "DougBot Cloud にログイン",
-      "neither": "どちらもない？"
+      "neither": "どちらもない？",
+      "cloudFor": "招待された人と、DougBotチームが導入した企業向けです。",
+      "cloudOnly": "DougBot チームが導入した会社でなく、招待も受けていない場合、このメールアドレスはここでは使えません。",
+      "findQr": "QRコードはどこ？"
     }
   },
   "org": {

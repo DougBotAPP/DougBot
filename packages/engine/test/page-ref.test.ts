@@ -3,6 +3,8 @@ import { eq, schema } from "@dougbot/db";
 import {
   attachedLine,
   cleanPageRef,
+  FROM_BROWSER_NOTE,
+  fromBrowserLine,
   PAGE_LIMITS,
   pageRefLine,
   pageRefOf,
@@ -173,5 +175,32 @@ describe("what the agent reads", () => {
     expect(line).toContain("the page's text could not be read");
     expect(pageRefLine({})).toBe("");
     expect(pageRefLine({ page: { url: "file:///etc/passwd", title: "x" } })).toBe("");
+  });
+});
+
+describe("a message sent from the panel in the person's Chrome (doug-0079, addendum 2026-12-07)", () => {
+  test("stored as meta.fromBrowser and read by the agent as: do the web work in their browser", async () => {
+    f = await setup();
+    const message = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "abre o site da loja",
+      fromBrowser: true,
+    });
+    const [row] = await f.db.select().from(schema.messages).where(eq(schema.messages.id, message.id));
+    expect(row?.meta).toMatchObject({ fromBrowser: true });
+    const line = attachedLine({ meta: row?.meta ?? {} });
+    expect(line).toContain(FROM_BROWSER_NOTE);
+    expect(FROM_BROWSER_NOTE).toContain("person_browser_do");
+  });
+
+  test("no mark without the flag, and only `true` counts", async () => {
+    f = await setup();
+    const message = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "oi",
+    });
+    const [row] = await f.db.select().from(schema.messages).where(eq(schema.messages.id, message.id));
+    expect((row?.meta as Record<string, unknown> | null)?.fromBrowser).toBeUndefined();
+    expect(fromBrowserLine({ fromBrowser: "yes" })).toBe("");
+    expect(fromBrowserLine(null)).toBe("");
+    expect(fromBrowserLine({ fromBrowser: true })).toBe(`\n${FROM_BROWSER_NOTE}`);
   });
 });

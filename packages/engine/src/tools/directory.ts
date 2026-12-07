@@ -407,6 +407,7 @@ const CORE_TOOLS: ReadonlySet<string> = new Set([
   // beside the page, so in hand from the first turn when it is.
   "person_browser_read",
   "person_browser_do",
+  "person_browser_hand_over",
 ]);
 
 /**

@@ -450,6 +450,31 @@ export async function createMetaWhatsAppAccount(
 }
 
 /**
+ * A number the phone no longer holds gets a new place at the gateway. Evolution Go keeps a logged-out session's
+ * client in memory, and its `connect` then only updates settings and never makes a new QR code; a new instance
+ * always does. A session the phone still holds (a drop that comes back by itself) keeps its instance. The old
+ * one goes as far as the gateway answers: its device left WhatsApp already.
+ */
+async function freshInstanceIfOut(deps: WhatsAppDeps, row: WhatsAppAccountRow) {
+  const gateway = whatsappGateway(deps);
+  const held = await gateway
+    .status(await accountToken(deps, row))
+    .then((status) => status.loggedIn)
+    .catch(() => false);
+  if (held) return {};
+  const token = randomBytes(24).toString("hex");
+  const { instanceId } = await gateway.createInstance({ name: `agentes-${row.id}`, token });
+  const sealed = await sealSecret(deps.keyWrappers[0] as KeyWrapper, token, tokenAad(row.orgId, row.id));
+  await gateway.deleteInstance(row.instanceId).catch(() => {});
+  return {
+    instanceId,
+    tokenCiphertext: sealed.ciphertext,
+    wrappedDataKey: sealed.wrappedDataKey,
+    kekId: sealed.kekId,
+  };
+}
+
+/**
  * A new QR code for a number that is out (`logged_out`, `disconnected`, or one whose code was never read). Its
  * events' address changes with it: the old secret stops being one.
  */
@@ -471,9 +496,17 @@ export async function reconnectWhatsAppAccount(deps: WhatsAppDeps, userId: strin
   }
   if (current.status === "connected") throw new ValidationError("This number is connected");
   const hookSecret = randomBytes(32).toString("hex");
+  const fresh = await freshInstanceIfOut(deps, current);
   const [row] = await deps.db
     .update(schema.whatsappAccounts)
-    .set({ hookHash: hookHash(hookSecret), status: "pending", qrImage: null, qrAt: null, lastError: null })
+    .set({
+      ...fresh,
+      hookHash: hookHash(hookSecret),
+      status: "pending",
+      qrImage: null,
+      qrAt: null,
+      lastError: null,
+    })
     .where(eq(schema.whatsappAccounts.id, accountId))
     .returning();
   if (!row) throw new NotFoundError("WhatsApp number not found");
