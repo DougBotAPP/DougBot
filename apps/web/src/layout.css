@@ -16427,3 +16427,95 @@ html:not([data-pointer]) .composer-page--annotate:focus-visible {
   opacity: 0.85;
   overflow-wrap: anywhere;
 }
+
+/*
+ * Replies on X (docs/adr/doug-0148-x-replies.md): DougBot's mark, a dotted line and X's on top of each step, the two
+ * steps as numbered dots under them, the agent as one raised row, and step 1's lines as empty rings to follow.
+ */
+.xr-join {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 16px;
+}
+.xr-join__marks {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.xr-join__doug {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+.xr-join__dots {
+  width: 32px;
+  border-top: 2px dotted var(--line-strong);
+}
+.xr-join__steps {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.xr-join__steps li {
+  width: 24px;
+  height: 24px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  box-shadow: inset 0 0 0 1px var(--line2);
+}
+.xr-join__steps li[data-on] {
+  color: var(--raised);
+  background: var(--ink);
+  box-shadow: none;
+}
+.xr-join__steps li[data-done] {
+  color: var(--ok);
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+.xr-lead {
+  margin: 0;
+}
+.xr-steps,
+.xr-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  list-style: none;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--sunken);
+}
+.xr-steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.xr-steps__n {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1.5px var(--line-strong);
+}
+.xr-agent {
+  --mediarow-face: 32px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: var(--raised);
+  box-shadow: var(--e1), var(--top);
+}
+.xr-agent__face img {
+  display: block;
+  border-radius: var(--radius-agent);
+}

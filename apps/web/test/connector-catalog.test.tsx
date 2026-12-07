@@ -116,6 +116,8 @@ describe("Adicionar conector: one catalog", () => {
       "Marketing",
       "Pagamentos",
       "Produto",
+      // Replies on X through the Chrome extension (docs/adr/doug-0148-x-replies.md) are always there.
+      "Redes sociais",
       "Suporte",
     ];
     const cats = within(dialog).getByRole("radiogroup", { name: "Categorias" });
@@ -146,7 +148,7 @@ describe("Adicionar conector: one catalog", () => {
     const cats = within(dialog).getByRole("radiogroup", { name: "Categorias" });
     expect(filterNames(cats).slice(-2)).toEqual(["Redes sociais", "Suporte"]);
     await click(within(cats).getByRole("radio", { name: /^Redes sociais/ }));
-    expect(names(dialog)).toEqual(["WhatsApp", "Não achou?"]);
+    expect(names(dialog)).toEqual(["Respostas no X", "WhatsApp", "Não achou?"]);
     const tile = within(dialog).getByRole("button", { name: "WhatsApp" });
     expect(tile.textContent).toContain("Mensagens e modelos do WhatsApp Business.");
     const mark = tile.querySelector(".connector-icon__mark")?.getAttribute("style")?.toLowerCase();

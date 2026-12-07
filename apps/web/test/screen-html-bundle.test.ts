@@ -42,7 +42,34 @@ test("/screen.html entry, shared helpers, and virtual helpers stay out of app-in
     expect(appInitial.test(id)).toBe(false);
   }
 
-  expect(appInitial.test("/repo/apps/web/src/main.tsx")).toBe(true);
+  // The app's other initial modules, their stylesheets included, are collapsed into `app-initial`.
+  expect(appInitial.test("/repo/apps/web/src/app/providers.tsx")).toBe(true);
+  expect(appInitial.test("/repo/apps/web/src/styles.css")).toBe(true);
+  expect(appInitial.test("/repo/apps/web/src/boot-styles.ts")).toBe(true);
+});
+
+test("the pages and main.tsx stay in their entry chunks, out of app-initial", () => {
+  // With `index.html` and `main.tsx` in `app-initial`, the entry chunk kept only the stylesheets: Vite deleted it as
+  // pure CSS and index.html shipped with no module script and no stylesheet (the app never left the boot skeleton).
+  const appInitial = group("app-initial");
+  for (const id of [
+    "/repo/apps/web/index.html",
+    "/repo/apps/web/screen.html",
+    "/repo/apps/web/src/main.tsx",
+    "C:\\repo\\apps\\web\\index.html",
+    "C:\\repo\\apps\\web\\src\\main.tsx",
+  ]) {
+    expect(appInitial.test(id)).toBe(false);
+  }
+});
+
+test("the build checks its pages last, after the stylesheet split", () => {
+  const names = ((config.plugins ?? []) as unknown[])
+    .flat(Number.POSITIVE_INFINITY)
+    .map((p) => (p && typeof p === "object" && "name" in p ? (p as { name: string }).name : null));
+  const integrity = names.indexOf("doug:html-integrity");
+  expect(integrity).toBe(names.length - 1);
+  expect(integrity).toBeGreaterThan(names.indexOf("dougbot:split-css"));
 });
 
 test("screen-shared captures pure helpers shared with /screen.html ahead of app-initial and org-shell", () => {

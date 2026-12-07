@@ -535,5 +535,25 @@
   },
   "panelStepStopped": {
     "message": "Stopped · 1 step"
+  },
+  "xLinkToPost": {
+    "message": "Link to the post:"
+  },
+  "xAllowAsk": {
+    "message": "Let DougBot see your replies on X that mention $HANDLE$?",
+    "placeholders": {
+      "handle": {
+        "content": "$1"
+      }
+    }
+  },
+  "xAllow": {
+    "message": "Allow"
+  },
+  "xNotSetUp": {
+    "message": "Your reply went up on X, but this workspace has no X agent yet. Set it up in DougBot: Settings › Connectors › Replies on X."
+  },
+  "xFailed": {
+    "message": "Your reply went up on X, but it didn't reach the X agent. Check that this panel is signed in and try again."
   }
 }
