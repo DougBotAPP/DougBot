@@ -37,6 +37,7 @@ import { useOrgGate } from "@/providers/org";
 import { useSession } from "@/providers/session";
 import { DeletingAccount } from "@/ui/auth/DeletingAccount";
 import { SuspendedWorkspace } from "@/ui/auth/SuspendedWorkspace";
+import { playEntrance } from "@/ui/motion/light";
 import { router, useNavigationTheme } from "@/ui/navigation";
 import { useTheme } from "@/ui/theme";
 
@@ -134,6 +135,8 @@ function Gate() {
   const launched = useCallback(() => {
     setLaunching(false);
     markLaunched();
+    // The pages come in as the splash goes (light motion); the splash asked already when it started leaving.
+    playEntrance();
   }, []);
   useEffect(() => {
     if (ready) hideNative();

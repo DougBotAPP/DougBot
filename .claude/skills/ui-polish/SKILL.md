@@ -144,6 +144,13 @@ Type (the email pane, 7 December 2026)
     chip's size, and one line of words beside a 32 button sits on its middle. `apps/web/test/vidro-rules.test.ts`
     holds the first.
 
+Light motion on the phone (7 December 2026)
+67. The phone keeps still (`CALM`); what moves is light motion alone (`apps/mobile/src/ui/motion/light.ts`): an
+    entrance is opacity and a rise of at most 12 points in at most 400 ms, a loop is a transform on the UI thread that
+    runs only while `loopRuns` holds (stopped the moment the app isn't `active`), and each says
+    `ReduceMotion.Never` and reads `useLightMotion` itself. Never a blur, a shader, a frame callback or a render per
+    frame for it. `apps/mobile/test/calm.test.ts` holds it.
+
 No machine words
 53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing
     (`::block[…]`) never shows (`withoutStrayDirectives`), and a schedule is said by the apps in the reader's words

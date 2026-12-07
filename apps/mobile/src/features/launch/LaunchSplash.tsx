@@ -9,6 +9,7 @@ import { StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
+  ReduceMotion,
   useAnimatedStyle,
   useDerivedValue,
   useSharedValue,
@@ -22,6 +23,7 @@ import { DB_FONTES } from "@/brand/tokens";
 import { TAB_LOGO, TOP_GAP, TOP_ROW, tabHeaderHeight } from "@/features/shell/TabScreen";
 import { Text } from "@/ui";
 import { DougFace } from "@/ui/motion/DougFace";
+import { playEntrance, useLightMotion } from "@/ui/motion/light";
 import { VIDRO_ORB_REFRACT_SHADER, VIDRO_ORB_SHADER } from "@/ui/motion/vidro-lima";
 import { getVidroEffect } from "@/ui/motion/vidro-skia";
 import { LOGO_SIDE } from "@/ui/stage/stage-logic";
@@ -89,6 +91,8 @@ export function LaunchSplash({
   const { t, i18n } = useTranslation();
   const { colors: c, scheme } = useTheme();
   const reduced = useReducedMotion();
+  // Light motion (doug-0147's addendum): his greeting blink and the curtain's fade out run while the app keeps still.
+  const light = useLightMotion();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const product = productName(useClientLook(), "DougBot");
@@ -201,17 +205,21 @@ export function LaunchSplash({
   const sleepyFace = Boolean(offline || eyesClosed) && !leaving;
 
   useEffect(() => {
-    if (reduced || asking || sleepyFace) return;
+    if (!light || asking || sleepyFace) return;
     greetingBlink.value = withDelay(
       CURTAIN.greetingBlinkDelayMs,
-      withSequence(withTiming(1, { duration: 70 }), withTiming(0, { duration: 85 })),
+      withSequence(
+        withTiming(1, { duration: 70, reduceMotion: ReduceMotion.Never }),
+        withTiming(0, { duration: 85, reduceMotion: ReduceMotion.Never }),
+      ),
+      ReduceMotion.Never,
     );
     // Cut short (the server panel, no network), a cancelled blink would hold the eyes where it stopped.
     return () => {
       cancelAnimation(greetingBlink);
       greetingBlink.value = 0;
     };
-  }, [reduced, asking, sleepyFace, greetingBlink]);
+  }, [light, asking, sleepyFace, greetingBlink]);
 
   useEffect(() => {
     if (leaving) return;
@@ -292,6 +300,10 @@ export function LaunchSplash({
   // The exit clock starts a frame after React commits `leaving`, so the easing is seen from its first frame. In an
   // effect of its own: `ready` flipping back in that frame must not cancel it, as nothing would start it again and the
   // curtain would stay up for good.
+  // The pages come in under the curtain as it goes (light motion, doug-0147's addendum 2026-12-07).
+  useEffect(() => {
+    if (leaving) playEntrance();
+  }, [leaving]);
   useEffect(() => {
     if (!leaving) return;
     const rafExit = requestAnimationFrame(() => {
@@ -301,6 +313,8 @@ export function LaunchSplash({
         {
           duration: reduced ? CURTAIN.reducedExitMs : morph ? 1050 : CURTAIN.exitMs,
           easing: reduced || morph ? Easing.linear : CURTAIN_EASE,
+          // The still curtain still fades out (`CALM` would end it at once, a cut); the pages come in under it.
+          reduceMotion: ReduceMotion.Never,
         },
         (finished) => {
           if (finished) scheduleOnRN(finish);

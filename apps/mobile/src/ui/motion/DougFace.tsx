@@ -5,6 +5,7 @@ import { type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
+  ReduceMotion,
   type SharedValue,
   useAnimatedReaction,
   useAnimatedStyle,
@@ -20,6 +21,7 @@ import { useLivePaused } from "@/agent/live";
 import { scopeSvgIds } from "../DougLogo";
 import { useReducedMotion, useTheme } from "../theme";
 import { type DougSurface, eyeInk, eyeSteps, headArt, logoFigure, logoGround, resolveDougDark } from "./doug-art";
+import { useAppInFront, useLightMotion } from "./light";
 
 export type { DougSurface };
 
@@ -133,29 +135,36 @@ export function useDougEyes({
   const autoLookX = useSharedValue(0);
   const breath = useSharedValue(0);
   const moving = alive && !reduced;
+  // His blinks are light motion (docs/adr/doug-0147-mobile-stability-first.md, addendum 2026-12-07): they run while
+  // the app otherwise keeps still, a few redrawn frames every few seconds, and stop the moment the app isn't active.
+  // The thinking drift and the sleeping breath redraw every frame, so they stay with `moving`.
+  const light = useLightMotion();
+  const inFront = useAppInFront();
+  const blinking = alive && light && inFront;
   // A timer for when (seconds apart, on the JS thread, nothing per frame), the blink itself on the UI thread: a face
   // at rest costs nothing between blinks. Paused with the screen it is on (`LivePause`).
   const paused = useLivePaused();
   useEffect(() => {
-    if (!moving || paused || face === "sleeping" || face === "happy") {
+    if (!blinking || paused || face === "sleeping" || face === "happy") {
       autoBlink.value = 0;
       return;
     }
     let n = seed;
     let timer: ReturnType<typeof setTimeout>;
-    const blink = () => withSequence(withTiming(1, { duration: BLINK_HALF }), withTiming(0, { duration: BLINK_HALF }));
+    const half = { duration: BLINK_HALF, reduceMotion: ReduceMotion.Never };
+    const blink = () => withSequence(withTiming(1, half), withTiming(0, half));
     const plan = () => {
       n += 1;
       const wait = 2600 + ((n * 7919 + seed * 104729) % 2800);
       timer = setTimeout(() => {
         // Now and then twice in a row, as a person does.
-        autoBlink.value = n % 4 === 0 ? withSequence(blink(), withDelay(90, blink())) : blink();
+        autoBlink.value = n % 4 === 0 ? withSequence(blink(), withDelay(90, blink(), ReduceMotion.Never)) : blink();
         plan();
       }, wait);
     };
     plan();
     return () => clearTimeout(timer);
-  }, [moving, paused, face, seed, autoBlink]);
+  }, [blinking, paused, face, seed, autoBlink]);
   useEffect(() => {
     cancelAnimation(autoLookX);
     cancelAnimation(breath);

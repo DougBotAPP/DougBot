@@ -34,6 +34,7 @@ import { androidGlassBarTint, barTint, focusRim, glassInk, glassLook } from "@/u
 import { ICON_BUTTON_SIZE, IconButton } from "@/ui/IconButton";
 import { BottomEdgeGlow } from "@/ui/motion/BottomEdgeGlow";
 import { TOP_BOTTOM, TOP_GAP, TOP_ROW, tabBarUnderGlowLayout, tabHeaderHeight } from "@/ui/motion/header-polish";
+import { useEntranceStyle, useWakeStyle } from "@/ui/motion/light";
 import { PullDoug, useDougRefresh } from "@/ui/motion/PullDoug";
 import { router } from "@/ui/navigation";
 import { PressScale } from "@/ui/PressScale";
@@ -78,6 +79,7 @@ export function TabTop({
   const org = useOrg().org;
   const orgName = org?.name ?? "";
   const glass = useAnimatedStyle(() => ({ opacity: y ? interpolate(y.value, [0, 14], [0, 1], "clamp") : 0 }));
+  const wake = useWakeStyle();
   return (
     <>
       <View
@@ -106,7 +108,10 @@ export function TabTop({
             style={styles.switcherPress}
           >
             <View style={styles.switcher}>
-              {org?.logo ? <OrgAvatar logo={org.logo} size={LOGO} /> : <DougLogo size={LOGO} />}
+              {/* Coming back to the app, the workspace's mark wakes: a small scale up to its size, once. */}
+              <Animated.View style={wake}>
+                {org?.logo ? <OrgAvatar logo={org.logo} size={LOGO} /> : <DougLogo size={LOGO} />}
+              </Animated.View>
               {/* On a narrow phone (an SE with the larger display zoom, 320 wide) beside the round buttons, the name gives
                   up a little size before it gives up words. */}
               <RNText
@@ -628,6 +633,8 @@ export function TabScreen({
   const headerH = tabHeaderHeight(safe.top);
   const hasSearchTab = searchTabShown(liquidHere, PLACES.length);
   const underBarGlow = tabBarUnderGlowLayout(Platform.OS, Platform.Version, hasSearchTab);
+  const headIn = useEntranceStyle(0, focused);
+  const bodyIn = useEntranceStyle(1, focused);
   return (
     <View style={styles.screen}>
       <Stage />
@@ -650,22 +657,28 @@ export function TabScreen({
             paddingBottom: tabRootEnd(Platform.OS, safe.bottom) + (foot?.height ?? 0),
           }}
         >
-          {above}
-          {aboveWithScroll?.(y)}
-          <TitleRow
-            title={title}
-            large={large}
-            {...(actions ? { actions } : {})}
-            {...(search && !large ? { find: search.find } : {})}
-            search={!noSearch && !large}
-          />
-          {underSearch ? <SearchUnderTitle find={underSearch.find} /> : null}
-          {below}
+          {/* The app opening and a workspace switch bring the page in, its title first, then its content (light
+              motion, docs/adr/doug-0147-mobile-stability-first.md, addendum 2026-12-07). */}
+          <Animated.View style={headIn}>
+            {above}
+            {aboveWithScroll?.(y)}
+            <TitleRow
+              title={title}
+              large={large}
+              {...(actions ? { actions } : {})}
+              {...(search && !large ? { find: search.find } : {})}
+              search={!noSearch && !large}
+            />
+            {underSearch ? <SearchUnderTitle find={underSearch.find} /> : null}
+            {below}
+          </Animated.View>
           {/* The page's own content, guarded: one of its blocks breaking shows a small "Tentar de novo" in place,
               never the top bar, the tab bar or the other tabs (§0104's addendum). */}
-          <SectionErrorBoundary component="TabScreenContent" screen={route} onReset={search?.close}>
-            {children}
-          </SectionErrorBoundary>
+          <Animated.View style={bodyIn}>
+            <SectionErrorBoundary component="TabScreenContent" screen={route} onReset={search?.close}>
+              {children}
+            </SectionErrorBoundary>
+          </Animated.View>
         </Animated.ScrollView>
       </LivePause>
       {/* Subtle travelling green line + halo on the screen background strictly behind the floating native bar (iOS 26+

@@ -45,6 +45,7 @@ import { useLoop } from "@/agent/loop";
 import { useOrg } from "@/providers/org";
 import { CHROME_MAX_SCALE, haptics, Icon, PixelStop, Text, useReducedMotion, useTheme } from "@/ui";
 import { DougFace } from "@/ui/motion/DougFace";
+import { useLightMotion } from "@/ui/motion/light";
 import { AgentFace, AgentWho, Face } from "../shared/Face";
 import { useDirectory, useNow } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
@@ -766,7 +767,7 @@ const MARK_ROUND_MS = 1200;
  * the dots are for typing; still with Reduce Motion. On the UI thread (`useLoop`).
  */
 function RecordingBars({ color }: { color: string }) {
-  const reduced = useReducedMotion();
+  const reduced = !useLightMotion();
   const phase = useLoop(MARK_ROUND_MS, !reduced);
   return (
     <View style={styles.bars} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -808,7 +809,7 @@ function HoppingBot({ agentId }: { agentId: string | null }) {
     isRightHand(agent) ||
     agent.name.trim().toLowerCase() === "doug" ||
     agent.handle?.toLowerCase() === "doug";
-  const reduced = useReducedMotion();
+  const reduced = !useLightMotion();
   const phase = useLoop(1080, !reduced);
   const hop = useAnimatedStyle(() => {
     if (reduced) return { transform: [{ translateY: 0 }, { rotate: "0deg" }] };
@@ -838,7 +839,7 @@ function HoppingBot({ agentId }: { agentId: string | null }) {
  * UI thread (`useLoop`).
  */
 function TypingDots({ color, calm = false }: { color: string; calm?: boolean }) {
-  const reduced = useReducedMotion();
+  const reduced = !useLightMotion();
   const phase = useLoop(MARK_ROUND_MS, !reduced);
   return (
     <View
