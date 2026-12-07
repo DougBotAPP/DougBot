@@ -40,7 +40,7 @@ services:
     # A pg_dump a day (or every BACKUP_INTERVAL_HOURS) to an S3-compatible bucket, and the restore:
     # SELF_HOSTING.md, Backups. On with backup in COMPOSE_PROFILES and S3_BACKUP_BUCKET with the S3_*
     # credentials in .env.
-    image: "${DOUGBOT_BACKUP_IMAGE:-ghcr.io/agentes-chat/backup:latest}"
+    image: "${DOUGBOT_BACKUP_IMAGE:-ghcr.io/dougbotapp/backup:latest}"
     profiles: ["backup"]
     # Its own variables only, not the whole .env: it has no use for the app's secrets.
     environment:
@@ -134,7 +134,7 @@ services:
     # SPEECH_ENGINES at once. On with speech in COMPOSE_PROFILES and LOCAL_SPEECH_URL=http://speech:8000/v1:
     # SELF_HOSTING.md, Voice messages. The models are in the image and its network reaches only the app, so the audio
     # never leaves this machine. Nothing waits for it: while it starts, or if it is down, the next engine answers.
-    image: "${DOUGBOT_SPEECH_IMAGE:-ghcr.io/agentes-chat/speech:latest}"
+    image: "${DOUGBOT_SPEECH_IMAGE:-ghcr.io/dougbotapp/speech:latest}"
     profiles: ["speech"]
     environment:
       SPEECH_API_KEY: "${LOCAL_SPEECH_API_KEY:-}"

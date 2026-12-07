@@ -708,9 +708,27 @@ export const appImageOf = (content: string | null): string =>
     (image) => image && !namesUpstreamImage(image),
   ) ?? IMAGE;
 
-/** A .env whose DOUGBOT_IMAGE is the original project's gets DougBot's instead. */
-export const ownImageEntries = (content: string | null): Record<string, string> =>
-  namesUpstreamImage(envValue(content, "DOUGBOT_IMAGE")) ? { DOUGBOT_IMAGE: IMAGE } : {};
+/**
+ * The original project's images of the compose file's backup and speech services, which DougBot publishes as its own
+ * since its update does (docs/adr/doug-0044-dougbot-official-repo.md, addendum 2026-12-07).
+ */
+const UPSTREAM_SERVICE_IMAGE = /agentes-chat\/(backup|speech)(?![\w/-])/;
+const namesUpstreamServiceImage = (text: string | null): boolean => text !== null && UPSTREAM_SERVICE_IMAGE.test(text);
+/** DougBot's image of each of those services, under the .env name that holds it. */
+export const SERVICE_IMAGES = {
+  DOUGBOT_BACKUP_IMAGE: "ghcr.io/dougbotapp/backup:latest",
+  DOUGBOT_SPEECH_IMAGE: "ghcr.io/dougbotapp/speech:latest",
+} as const;
+
+/** A .env that holds an image of the original project, the app's or a service's, gets DougBot's instead. */
+export const ownImageEntries = (content: string | null): Record<string, string> => {
+  const entries: Record<string, string> = {};
+  if (namesUpstreamImage(envValue(content, "DOUGBOT_IMAGE"))) entries.DOUGBOT_IMAGE = IMAGE;
+  for (const [key, image] of Object.entries(SERVICE_IMAGES)) {
+    if (namesUpstreamServiceImage(envValue(content, key))) entries[key] = image;
+  }
+  return entries;
+};
 
 /** The .env names an older compose file read, each with the one the current file reads. */
 const RENAMED_KEYS = ["IMAGE", "MEMORY", "BACKUP_IMAGE", "SPEECH_IMAGE"].map((key) => [
@@ -730,8 +748,10 @@ export function legacyEntries(content: string | null, legacy: boolean): Record<s
   if (!envValue(content, "POSTGRES_DB")) entries.POSTGRES_DB = LEGACY_APP_SERVICE;
   for (const [before, now] of RENAMED_KEYS) {
     const value = envValue(content, before as string);
-    // The original project's app image is never carried over: it would run that project instead of DougBot.
-    if (value && !envValue(content, now as string) && !namesUpstreamImage(value)) entries[now as string] = value;
+    // The original project's images are never carried over: they would run that project's code instead of DougBot's.
+    if (value && !envValue(content, now as string) && !namesUpstreamImage(value) && !namesUpstreamServiceImage(value)) {
+      entries[now as string] = value;
+    }
   }
   return entries;
 }
