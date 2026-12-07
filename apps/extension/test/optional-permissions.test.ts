@@ -112,7 +112,7 @@ describe("optional permissions boot safety", () => {
     expect(() =>
       createAgents({
         bar: () => null,
-        windowId: () => 1,
+        tabId: () => 1,
         changed: () => undefined,
       }),
     ).not.toThrow();

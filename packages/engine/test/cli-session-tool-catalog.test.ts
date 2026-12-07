@@ -59,7 +59,16 @@ test("the catalog: direct tools and the discovery tools; search ranks names firs
   expect(searchTools(ALL, { queries: ["tool_call"] })).toEqual([]);
 
   // Visual/browser tools stay direct and Portuguese queries resolve English catalog tools via synonyms.
-  for (const name of ["image_search", "browser_open", "browser_do", "browser_read", "browser_screenshot", "web_task"]) {
+  for (const name of [
+    "image_search",
+    "browser_open",
+    "browser_do",
+    "browser_read",
+    "browser_screenshot",
+    "web_task",
+    "person_browser_read",
+    "person_browser_do",
+  ]) {
     expect(DIRECT_TOOLS.has(name)).toBe(true);
   }
   const extraCatalog = [

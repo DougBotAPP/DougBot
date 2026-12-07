@@ -868,6 +868,10 @@ export function chatRoutes(deps: AppDeps) {
               .max(64)
               .optional()
               .openapi({ description: "Your id for the optimistic copy; echoed back on the message and its event." }),
+            fromBrowser: z.literal(true).optional().openapi({
+              description:
+                "Sent from the DougBot panel in the person's own Chrome (docs/adr/doug-0079-person-browser.md, addendum 2026-12-07): stored as `meta.fromBrowser`, it tells the agents to do this turn's web work in that browser.",
+            }),
           }),
         ),
       },

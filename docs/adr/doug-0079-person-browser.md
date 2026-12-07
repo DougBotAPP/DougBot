@@ -99,3 +99,54 @@ it pays, sends something to other people, deletes or publishes there.
 - Not yet: the agent's cursor drawn on the page; frames inside the page (`iframe`); file uploads. A purchase made in
   the person's browser is not covered by the instinct mode's purchase rule (doug-0066) yet. In "Automático" the
   final steps rest on the tool's description alone.
+
+## Addendum (2026-12-07): one tab, a panel of its own, and the agent told whose browser to use
+
+People opened the panel on a tab, moved to another, and the agent kept acting on the first one, or used its own
+browser on the server and said it had no computer. Four causes, four changes.
+
+**The panel belongs to the tab it was opened on.** The toolbar button no longer opens one panel per window
+(`setPanelBehavior` off): `action.onClicked` enables the panel for that tab only (`sidePanel.setOptions` with
+`panel.html?tab=<id>`) and opens it there, keeping the click's user gesture. Moving to another tab hides it; coming
+back shows it again. The tab driver acts only on that tab (`tabFor` in `apps/extension/src/agents.ts`, error
+`no_tab` when it closed); an `open` step navigates it instead of opening a tab of its own.
+
+**The panel is its own small screen, not the app in a frame.** The web app in an iframe weighed several megabytes
+and reconnected with it at every deploy. The panel (`panel.ts`, `api.ts`, `live.ts`, `markdown.ts`, about 70 KB)
+talks to the app API with the person's cookie from the extension's origin, which `allowedOrigins`
+(`apps/server/src/routes/app/context.ts`) accepts for the ids in `BROWSER_EXTENSION_IDS`, and opens `/api/ws` with a
+one-use ticket. It shows one conversation with the chosen agent (the right hand first), streams the reply as it is
+written, says what the agent does in one line, stops the run with Parar, and keeps the spot marking of doug-0087:
+marked spots go with the next message as `page.annotations`. The socket pings and reopens quietly; "Reconectando…"
+shows only while it is down, and what happened meanwhile is read again. The tab link (`tab-link`, above) is
+renewed every 25 s and at once when its tab becomes active again.
+
+**A message from the panel says where to work.** The panel posts with `fromBrowser: true`; `postPersonMessage`
+stores it as `meta.fromBrowser` (app messages only), and the agent reads `FROM_BROWSER_NOTE` after it
+(`fromBrowserLine` in `packages/engine/src/page-ref.ts`, through `attachedLine`): web work this turn goes through
+`person_browser_do`/`person_browser_read` in that tab, never the agent's own browser or `web_task`, and if those tools
+are missing the panel just closed. The tools' own description says the same.
+
+**The panel shows the work, not only the answer.** The agent's face and name head its replies; "Nesta aba" names the
+page the agent works on and follows the tab; a first look offers the usual browser work in one tap (summarize the
+page, fill its form, pull its data into a table, mark spots and ask); and while a run works, its steps show as a card
+in the conversation, in the person's words (`STEP_TOOLS` and the `step_*` strings: a tool with no words of its own
+shows no line, never its name), folded into "Feito · N passos" when it ends.
+
+**The agent hands the tab over for what only the person can do.** `person_browser_hand_over {message}` (a sign-in, a
+code that came by text, a captcha, a payment in their bank's app) brings the tab to the front and shows the message
+with Continuar and "Agora não dá", in the panel and on the page (the same card as Aprovar); the call is the `handoff`
+op of `TabCall` and waits up to `TAB_ACT_MS` for `done`. The agent never types a password: it hands over and goes on
+when they tap Continuar, reading the page again first. `WHOSE` tells the agent so.
+
+**CLI sessions list them up front.** `person_browser_read`, `person_browser_do` and `person_browser_hand_over` joined `DIRECT_TOOLS`
+(`cli-session/tool-catalog.ts`): behind `tool_search`, an agent on Claude Code or Codex found its own browser tools
+first and never looked.
+
+Checked end to end in Chromium with the built panel and a local server (DeepSeek Flash as the right hand's model):
+asked to fill a supplier form and send it, it asked to use the tab (2.8 s), filled every field, stopped at the send
+button for Aprovar and sent it (form received at 8.9 s), in the same tab; asked to open a site while on another page,
+it navigated that tab with no new one; a marked spot was read back by the agent; Parar canceled the run; a server
+restart showed "Reconectando…" for about 3 s and the next reply arrived live; at a store's sign-in it handed the tab
+over, and after the person signed in and tapped Continuar it read the open order. Recorded again on real sites
+(a public order form, Wikipedia, GitHub's sign-in).

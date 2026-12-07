@@ -17,6 +17,10 @@ const TUNNEL = "https://agentes.tail1234.ts.net";
 /** Everything the sign-in and app-write checks trust besides the extras, as a test server builds it. */
 const WITHOUT_EXTRAS = [ORIGIN, ...APP_SCHEMES, "exp://", "exp://**"];
 
+/** The DougBot panel in Chrome calls the app API from its own origin (docs/adr/doug-0079-person-browser.md, addendum 2026-12-07). */
+const extensionOrigins = (s: TestServer) =>
+  (s.config.BROWSER_EXTENSION_IDS ?? []).map((id) => `chrome-extension://${id}`);
+
 let t: TestServer | undefined;
 afterEach(async () => {
   await t?.close();
@@ -35,14 +39,14 @@ describe("EXTRA_TRUSTED_ORIGINS", () => {
     expect(APP_SCHEMES).toEqual(["dougbot://", "agenteschat://"]);
     expect(s.config.EXTRA_TRUSTED_ORIGINS).toBeUndefined();
     expect(s.auth.options.trustedOrigins).toEqual(WITHOUT_EXTRAS);
-    expect([...allowedOrigins(s.config)]).toEqual([ORIGIN]);
+    expect([...allowedOrigins(s.config)]).toEqual([ORIGIN, ...extensionOrigins(s)]);
   });
 
   test("a list: each origin trusted, trimmed, with the trailing slash dropped", async () => {
     const s = await server({ EXTRA_TRUSTED_ORIGINS: ` ${LAN} , ${TUNNEL}/ , ,` });
     expect(s.config.EXTRA_TRUSTED_ORIGINS).toEqual([LAN, TUNNEL]);
     expect(s.auth.options.trustedOrigins).toEqual([ORIGIN, LAN, TUNNEL, ...WITHOUT_EXTRAS.slice(1)]);
-    expect([...allowedOrigins(s.config)]).toEqual([ORIGIN, LAN, TUNNEL]);
+    expect([...allowedOrigins(s.config)]).toEqual([ORIGIN, LAN, TUNNEL, ...extensionOrigins(s)]);
   });
 
   test("unset: an address besides PUBLIC_URL saves nowhere", async () => {

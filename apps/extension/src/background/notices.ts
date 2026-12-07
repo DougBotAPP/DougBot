@@ -118,7 +118,7 @@ export async function notifyApprovalNeeded(tabId: number, agentName: string, lab
       type: "basic",
       iconUrl: chrome.runtime.getURL("icons/icon-128.png"),
       title: msg("noticeApprovalTitle", agentName),
-      message: msg("agentConfirm", [agentName, label]),
+      message: label,
       requireInteraction: true,
     })
     .catch(() => undefined);

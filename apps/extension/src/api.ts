@@ -1,0 +1,106 @@
+/*
+ * The panel's own line to the server (docs/adr/doug-0079-person-browser.md, addendum 2026-12-07): the app API with the
+ * person's cookie (the extension holds the server's host permission, so Chrome sends it), JSON only, from the
+ * extension's origin, which the server accepts for the extensions named in `BROWSER_EXTENSION_IDS`. No app in a frame:
+ * the panel is its own small screen for working in the browser.
+ */
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export interface Api {
+  origin: string;
+  get<T>(path: string): Promise<T>;
+  send<T>(method: "POST" | "PUT" | "PATCH" | "DELETE", path: string, json?: unknown): Promise<T>;
+}
+
+export function createApi(origin: string): Api {
+  async function call<T>(method: string, path: string, json?: unknown): Promise<T> {
+    let res: Response;
+    try {
+      res = await fetch(`${origin}/api/app${path}`, {
+        method,
+        credentials: "include",
+        headers: json === undefined ? {} : { "content-type": "application/json" },
+        ...(json === undefined ? {} : { body: JSON.stringify(json) }),
+        signal: AbortSignal.timeout(20_000),
+      });
+    } catch (error) {
+      throw new ApiError(0, "network", error instanceof Error ? error.message : String(error));
+    }
+    if (res.status === 204) return undefined as T;
+    const body = (await res.json().catch(() => null)) as { error?: { code?: string; message?: string } } | null;
+    if (!res.ok) {
+      throw new ApiError(res.status, body?.error?.code ?? `http_${res.status}`, body?.error?.message ?? res.statusText);
+    }
+    return body as T;
+  }
+  return {
+    origin,
+    get: (path) => call("GET", path),
+    send: (method, path, json) => call(method, path, json),
+  };
+}
+
+// ── What the panel reads ─────────────────────────────────────────────────────────────────────────────────────────────
+
+export interface Org {
+  id: string;
+  name: string;
+}
+
+export interface Agent {
+  id: string;
+  name: string;
+  handle: string;
+  canTalk?: boolean;
+  builtin?: unknown;
+  appearance?: { color?: string };
+  photo?: string | null;
+}
+
+export interface Message {
+  id: string;
+  channelId: string;
+  threadId: string | null;
+  author: { type: "person" | "agent" | "system"; id?: string };
+  body: string;
+  agentRunId?: string | null;
+  clientId?: string | null;
+  meta?: Record<string, unknown> | null;
+  createdAt: string;
+}
+
+export async function myOrgs(api: Api): Promise<Org[]> {
+  const me = await api.get<{ organizations: Org[] }>("/me");
+  return me.organizations ?? [];
+}
+
+export async function agentsOf(api: Api, orgId: string): Promise<Agent[]> {
+  const out = await api.get<{ agents: Agent[] }>(`/organizations/${orgId}/agents`);
+  return (out.agents ?? []).filter((a) => a.canTalk !== false);
+}
+
+export async function dmWith(api: Api, orgId: string, agentId: string): Promise<string> {
+  const out = await api.send<{ channelId: string }>("POST", `/organizations/${orgId}/dms`, { agentId });
+  return out.channelId;
+}
+
+export async function messagesOf(api: Api, orgId: string, channelId: string, limit = 40): Promise<Message[]> {
+  const out = await api.get<{ messages: Message[] }>(
+    `/organizations/${orgId}/channels/${channelId}/messages?limit=${limit}`,
+  );
+  return (out.messages ?? []).filter((m) => !m.threadId);
+}
+
+export async function socketTicket(api: Api, orgId: string): Promise<string> {
+  const out = await api.send<{ ticket: string }>("POST", "/realtime/ticket", { orgId });
+  return out.ticket;
+}
