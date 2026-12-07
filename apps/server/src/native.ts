@@ -50,11 +50,11 @@ import {
   userServiceStatus,
 } from "../runner/service";
 import { createLogger } from "./logger";
-import { prepareDatabase, startServer } from "./start";
+import { EXIT_OTHER_BUILD, prepareDatabase, startServer } from "./start";
 import { printTelemetry } from "./telemetry";
 import { version } from "./version";
 
-export const EXIT = { ok: 0, error: 1, locked: 3, upgrade: 4, port: 5 } as const;
+export const EXIT = { ok: 0, error: 1, locked: 3, upgrade: 4, port: 5, otherBuild: EXIT_OTHER_BUILD } as const;
 /** The ports a new folder may take, first free one first; not 3000, which the Docker install and dev tools use. */
 export const NATIVE_PORTS = { first: 4310, last: 4329 } as const;
 const LOCK_FILE = "server.lock";
@@ -93,7 +93,8 @@ Usage:
       Starts it with this computer: at login on macOS, and from boot on Linux.
 
 Exit codes: 0 stopped, 1 an error, 3 another agentes-server uses the folder, 4 the database needs
-an upgrade (db dump with the previous version, then db restore with this one), 5 the port is taken.`;
+an upgrade (db dump with the previous version, then db restore with this one), 5 the port is taken,
+6 another build (such as agentes.chat) migrated the database, so this one never opens it.`;
 
 /** What a data folder holds. */
 export function nativeFiles(dir: string) {
@@ -402,14 +403,14 @@ export function serviceDefinition(dir: string, manager: "systemd" | "launchd"): 
     program: [join(PACKAGE, "bin", "agentes-server")],
     args: ["--data", dir],
     env: [[SERVICE_ENV, manager]],
-    // Stopped on purpose, or a database that needs its upgrade: starting again can't help. A folder or a
-    // port in use can free up, so those start again.
+    // Stopped on purpose, a database that needs its upgrade or one another build migrated: starting again
+    // can't help. A folder or a port in use can free up, so those start again.
     finalExits: [EXIT.ok, ...FINAL_EXITS],
   };
 }
 
 /** Exit codes after which a service isn't started again. */
-const FINAL_EXITS: number[] = [EXIT.upgrade];
+const FINAL_EXITS: number[] = [EXIT.upgrade, EXIT.otherBuild];
 /** Set in the service's environment: which system starts it. */
 const SERVICE_ENV = "AGENTES_SERVER_SERVICE";
 

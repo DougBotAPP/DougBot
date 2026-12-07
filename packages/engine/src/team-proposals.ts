@@ -39,7 +39,7 @@ import { cardPlace, NO_PERSON_READS } from "./consultations";
 import type { ContextDeps } from "./context/summaries";
 import { publishDelivery } from "./delivery";
 import { openPersonAgentDm } from "./dms";
-import { DOUG_TEMPLATE } from "./doug-team";
+import { DOUG_RIGHT_HAND, DOUG_TEMPLATE } from "./doug-team";
 import { queuePlanWaiting } from "./email";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishAgentsChanged, publishChannelEvent, publishMessageCreated } from "./events";
@@ -865,16 +865,32 @@ export async function undoTeam(deps: TeamDeps, userId: string, orgId: string, me
       });
     }
     // The Doug team's mark goes with it: the right hand's role, the brand step it asked for (docs/adr/doug-0030-time-doug.md).
+    // A card that added agents to a team made before (docs/adr/doug-0051-team-by-business.md, addendum 2026-12-06)
+    // takes back only its own: the team stays while any of its agents does.
     if (card.params.template === DOUG_TEMPLATE) {
-      await tx
-        .update(schema.organizationSettings)
-        .set({ dougTeam: null })
-        .where(
-          and(
-            eq(schema.organizationSettings.orgId, orgId),
-            sql`${schema.organizationSettings.dougTeam}->>'cardId' = ${message.id}`,
-          ),
+      const [row] = await tx
+        .select({ dougTeam: schema.organizationSettings.dougTeam })
+        .from(schema.organizationSettings)
+        .where(eq(schema.organizationSettings.orgId, orgId));
+      const team = row?.dougTeam;
+      if (team) {
+        const gone = new Set(made.agentIds);
+        const tookRole = made.rightHandRole === true;
+        const kept = Object.entries(team.agents).filter(
+          ([handle, id]) => !gone.has(id) && !(tookRole && handle === DOUG_RIGHT_HAND),
         );
+        const left = kept.filter(([handle]) => handle !== DOUG_RIGHT_HAND);
+        if (kept.length !== Object.keys(team.agents).length)
+          await tx
+            .update(schema.organizationSettings)
+            .set({
+              dougTeam:
+                left.length === 0
+                  ? null
+                  : { ...team, agents: Object.fromEntries(kept), rightHand: team.rightHand && !tookRole },
+            })
+            .where(eq(schema.organizationSettings.orgId, orgId));
+      }
     }
   });
   invalidateOrg(orgId);

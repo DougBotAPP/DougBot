@@ -190,7 +190,6 @@ describe("the steps sheet's timeline", () => {
     const items: ToolItem[] = [
       { kind: "say", key: "s", text: "Vou ler os posts" },
       { kind: "call", key: "a", line: line("a", "done", 3) },
-      { kind: "steer", key: "m", messageId: "m1", now: false },
       { kind: "call", key: "b", line: line("b", "run") },
     ];
     const steps = stepsTimeline(

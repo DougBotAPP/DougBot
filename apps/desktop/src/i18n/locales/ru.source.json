@@ -677,6 +677,27 @@
   "here.ownerNone": {
     "value": "No account is left on it. Your name and email make you its new owner."
   },
+  "here.otherBuild": {
+    "value": "Another app's database is in this folder"
+  },
+  "here.otherBuildText": {
+    "value": "{{path}} has a database another app made in the same folder, and DougBot can't open it. Nothing is deleted, whichever you choose."
+  },
+  "here.freshDb": {
+    "value": "Start DougBot with a new database"
+  },
+  "here.keepOther": {
+    "value": "Keep using the other app"
+  },
+  "here.keptDb": {
+    "value": "The other app's database is kept in {{path}}. Now set DougBot up."
+  },
+  "here.otherBuildHeld": {
+    "value": "Another program is using the folder. Close it and try again."
+  },
+  "here.otherBuildFailed": {
+    "value": "That didn't work, and the database stays where it was. Copy the details for whoever helps you."
+  },
   "here.name": {
     "value": "Your name"
   },
@@ -1150,6 +1171,15 @@
   },
   "server.failingBanner": {
     "value": "DougBot isn't starting on this {{device}}"
+  },
+  "server.otherBuildBanner": {
+    "value": "Another app's database is in DougBot's folder"
+  },
+  "server.otherBuildWhy": {
+    "value": "Choose whether DougBot starts with a new database or the other app keeps this one."
+  },
+  "server.otherBuildChoose": {
+    "value": "Choose"
   },
   "server.failingBody": {
     "value": "Open the app to see what happened and try again."
@@ -2443,6 +2473,12 @@
   },
   "cover.failing": {
     "value": "DougBot isn't starting on this {{device}}"
+  },
+  "cover.otherBuild": {
+    "value": "Another app's database is in DougBot's folder on this {{device}}"
+  },
+  "cover.choose": {
+    "value": "Choose what to do"
   },
   "cover.tailnetOff": {
     "value": "Connect Tailscale on this {{device}} to open DougBot."

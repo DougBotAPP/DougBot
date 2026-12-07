@@ -38,3 +38,27 @@ A self-hosted server is not given the Doug team's texts (doug-0063 §5), so the 
 included, answered "the Doug team isn't available here" to the first tap. Without the texts each business now makes a
 small team of agents kept in code (`BUSINESS_TEAMS` in `team-templates.ts`: roles, channels, one routine each and up to
 two skills, words in every language), and the card's line names those roles. With the texts nothing changes.
+
+## Addendum (2026-12-06): the team agent by agent, and the rest in the Marketplace
+
+A company's onboarding showed the business cards and the whole team as one tap each, so a person never saw the Doug
+team's agents by name (Sony, Kiara, Rosa, Chess, Junin…) and could not choose among them.
+
+- **The team step lists the agents.** Where the server offers the Doug team, the onboarding (web `DougTeamPick` in
+  `pages/onboarding/FirstRun.tsx`, phone `OnboardingFlow.tsx`) lists every agent of it but the right hand, each a card to
+  check: the business's `picks` checked and first, the rest after (`dougPickList` in
+  `packages/client/src/lib/team-plan.ts`). "Criar com N agentes" makes the checked ones with the right hand's role
+  (`dougPickHandles`). The business cards stay for a server without the team (the 2026-12-03 addendum).
+- **Adding to a team made.** `useDougTeam` takes `add` (`POST …/team-templates/doug/use` `add: true`): with a team here,
+  it makes the chosen agents the team lacks on a card of their own, under the lead made before (an operator under the
+  MARK), and the DOUG's role only if the right hand lacks it. The team's mark (`organization_settings.doug_team`) keeps
+  its first card and gains the new agents. Nothing missing: `doug_team.made`. Without `add`, a team made is refused as
+  before. Desfazer on an adding card takes back only its agents (`undoTeam`), and the mark goes only with the last.
+- **The view says who is here.** The Doug team's view sends `present`, the handles the workspace has now.
+- **The Marketplace's highlight.** The agents a workspace lacks (`missingDougAgents`) come first on the Marketplace as
+  "Time Doug", each with "Adicionar ao time" (`components/marketplace/DougHighlight.tsx`), so who the onboarding left
+  out is one click away. Gone once every one is on the team, and in a personal workspace.
+- **A lead brings its people.** Members that report to another member who is not the right hand (the nine of MARK's HQ
+  of traffic) are no cards of their own, in the onboarding or the highlight: they come with their lead's card, which says
+  how many ("Vem com 9 especialistas do time dele"), and the button counts them. A card is here when its lead and every
+  one of its people are; a lead whose people are only partly here adds the rest (`dougCardHandles`, `dougLeadHere`).

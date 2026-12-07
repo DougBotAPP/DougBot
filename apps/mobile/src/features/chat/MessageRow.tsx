@@ -1233,7 +1233,6 @@ function RowBody({
                 items={opened?.lines ?? kept.items}
                 agentName={agent?.name ?? name}
                 color={color}
-                quoteOf={(id) => kept.quotes[id]}
                 done
                 settled
                 keep={`tools:${m.id}`}
@@ -1275,7 +1274,6 @@ function RowBody({
                     items={opened?.lines ?? kept.items}
                     agentName={agent?.name ?? name}
                     color={color}
-                    quoteOf={(id) => kept.quotes[id]}
                     done
                     settled
                     keep={`tools:${m.id}`}

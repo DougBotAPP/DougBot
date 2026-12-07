@@ -100,10 +100,17 @@ html[data-desktop="windows"] .titlebar {
   min-width: 0;
   height: 100%;
 }
+/* Each part in its own column: the lab's shape hides the search while the conversations are open (lab.css), and a
+   grid that placed them by order would then move the end, with Windows' buttons, into the middle column. */
 .titlebar__start {
+  grid-column: 1;
   justify-self: start;
 }
+.titlebar__search {
+  grid-column: 2;
+}
 .titlebar__end {
+  grid-column: 3;
   justify-content: flex-end;
   justify-self: end;
 }

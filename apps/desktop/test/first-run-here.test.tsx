@@ -827,6 +827,67 @@ describe("Setting it up here", () => {
     );
   });
 
+  test("another app's database stops it: its question takes the setup's place, and a new database comes back to the form", async () => {
+    const sent: unknown[] = [];
+    await firstRun(
+      "first",
+      async (screen) => {
+        const { el, until, press, button, host } = screen;
+        // As `startSetup`, but its first step fails at once: the question replaces the steps.
+        await press("Install my own, free");
+        await press("Get this Mac ready");
+        await until(() => el.querySelector("form.dk-fr__here"));
+        await act(async () => typeInto(el.querySelector('input[type="email"]'), "ana@example.com"));
+        await press("Start");
+        await until(() => el.querySelector("h1")?.textContent === "Another app's database is in this folder");
+        expect(el.querySelector(".dk-fr__setup")).toBeNull();
+        expect(el.querySelector(".dk-lead")?.textContent).toBe(
+          "~/.agentes has a database another app made in the same folder, and DougBot can't open it. Nothing is deleted, whichever you choose.",
+        );
+        expect([...el.querySelectorAll(".dk-fr__end button")].map((b) => b.textContent)).toEqual([
+          "Keep using the other app",
+          "Start DougBot with a new database",
+        ]);
+        expect(document.activeElement).toBe(button("Start DougBot with a new database") ?? null);
+        await press("Start DougBot with a new database");
+        await until(() => el.querySelector("form.dk-fr__here"));
+        expect(el.querySelector(".dk-lead")?.textContent).toBe(
+          "The other app's database is kept in ~/.agentes/db-other-app-2026-12-06. Now set DougBot up.",
+        );
+        // What was typed is still there: Start makes the owner on the new database.
+        expect((el.querySelector('input[type="email"]') as HTMLInputElement).value).toBe("ana@example.com");
+        await press("Start");
+        await until(() => sent.length === 2 && button("Continue"));
+        expect(runButtons(el)).toEqual(["Continue"]);
+        const now = await host.localServer();
+        expect([now.otherBuild, now.phase, now.owner]).toEqual([false, "running", true]);
+      },
+      {
+        here: { otherBuild: true, pace: 10 },
+        host: (host) => {
+          const install = host.installLocalServer;
+          host.installLocalServer = (choice) => {
+            sent.push(choice);
+            return install(choice);
+          };
+        },
+      },
+    );
+  });
+
+  test("another app's database where the app ran DougBot: it opens on the question, and keeping it stops DougBot here", () =>
+    firstRun(
+      "here",
+      async ({ el, until, press, host }) => {
+        await until(() => el.querySelector("h1")?.textContent === "Another app's database is in this folder");
+        await press("Keep using the other app");
+        await until(() => el.querySelector(".dk-fr")?.getAttribute("data-screen") === "choose");
+        const now = await host.localServer();
+        expect([now.run, now.otherBuild, now.keptDb]).toEqual([false, false, null]);
+      },
+      { here: { otherBuild: true, pace: 10 } },
+    ));
+
   test("an error with no failed step still ends on a step, with its buttons", () =>
     firstRun(
       "first",

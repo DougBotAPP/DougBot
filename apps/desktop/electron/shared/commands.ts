@@ -138,6 +138,7 @@ export const WINDOW_COMMANDS: Readonly<Record<WindowLabel, readonly string[]>> =
     "app_info",
     "local_server_status",
     "local_server_install",
+    "local_server_other_build",
     "local_server_cancel",
     "local_server_reach_stop",
     "local_server_start",

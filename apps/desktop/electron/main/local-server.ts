@@ -76,6 +76,7 @@ import {
   moveAway,
   moveParts,
   nightlyDue,
+  otherAppFolder,
   portFree,
   portOf,
   prepare,
@@ -117,8 +118,8 @@ const STOPS_WINDOW_MS = 600_000;
 /** The page's own lines and the server's (and the setup's timeline), kept for "Copy details". */
 const STDERR_LINES = 60;
 
-/** Exit codes of `agentes-server` (`EXIT` in its native entry). */
-const EXIT = { LOCKED: 3, UPGRADE: 4, PORT: 5 } as const;
+/** Exit codes of `agentes-server` (`EXIT` in its native entry). `OTHER_BUILD`: another build (agentes.chat, a fork) migrated the database. */
+const EXIT = { LOCKED: 3, UPGRADE: 4, PORT: 5, OTHER_BUILD: 6 } as const;
 
 /** What Windows itself needs in a program's environment; a Mac and Linux have none of them. */
 const WINDOWS_ENV = [
@@ -436,6 +437,7 @@ export type Next =
   | { kind: "upgrade"; from: string | null }
   | { kind: "newPort" }
   | { kind: "goBack"; to: string }
+  | { kind: "otherBuild" }
   | { kind: "giveUp" };
 
 /**
@@ -451,6 +453,8 @@ export function nextAfter(
 ): Next {
   if (onPurpose) return { kind: "nothing" };
   if (!answered && code === EXIT.UPGRADE) return { kind: "upgrade", from: updateFrom };
+  // No version of this build opens a database another one migrated: no more tries and no going back, the person chooses.
+  if (!answered && code === EXIT.OTHER_BUILD) return { kind: "otherBuild" };
   if (!answered && failed >= MAX_FAILED_STARTS) {
     // A port or a folder another program holds says nothing about the version: going back wouldn't help.
     return updateFrom !== null && code !== EXIT.PORT && code !== EXIT.LOCKED
@@ -545,6 +549,10 @@ interface Inner {
   nightlyTried: string | null;
   /** Where "Erase and start over" moved its folder. */
   erased: string | null;
+  /** Another build (agentes.chat, a fork) migrated the folder's database: the welcome window asks what to do with it. */
+  otherBuild: boolean;
+  /** Where "Start with a new database" put the other build's database. */
+  keptDb: string | null;
 }
 
 const fresh = (): Inner => ({
@@ -569,6 +577,8 @@ const fresh = (): Inner => ({
   backupProblem: null,
   nightlyTried: null,
   erased: null,
+  otherBuild: false,
+  keptDb: null,
 });
 
 let inner: Inner = fresh();
@@ -821,6 +831,8 @@ export function status(welcome: boolean): LocalServerStatus {
     awake: inner.awake !== null,
     eraseTo: kind === "app" && !welcome ? erasedFolder(dirname(f.path), today(), taken) : null,
     erased: kind === "none" ? inner.erased : null,
+    otherBuild: inner.otherBuild,
+    keptDb: inner.keptDb,
   };
 }
 
@@ -970,6 +982,7 @@ async function watch(child: ChildProcess, generation: number, port: number, f: F
       if (readyPid(f) === pid && (await healthy(port))) {
         inner.answered = true;
         inner.failed = 0;
+        inner.otherBuild = false;
         setUpdateFrom(null);
         setPhase("running");
         keepAwake(pid);
@@ -998,7 +1011,7 @@ async function watch(child: ChildProcess, generation: number, port: number, f: F
   }
   const next = nextAfter(inner.onPurpose, code, answered, inner.failed, inner.updateFrom);
   // Starting again by itself is never "stopped": nobody has to start it.
-  if (next.kind !== "nothing" && next.kind !== "giveUp") inner.phase = "restarting";
+  if (next.kind !== "nothing" && next.kind !== "giveUp" && next.kind !== "otherBuild") inner.phase = "restarting";
   if (answered) {
     // Its host homes pause until it answers again (the next sync starts them).
     void runners.rescan();
@@ -1070,10 +1083,30 @@ async function watch(child: ChildProcess, generation: number, port: number, f: F
       }
       break;
     }
+    case "otherBuild":
+      await otherBuildFound();
+      break;
     case "giveUp":
       failedToStart();
       break;
   }
+}
+
+/**
+ * The folder's database was migrated by another build (agentes.chat keeps its server in `~/.agentes` too): it says so
+ * like any start that fails, and the welcome window asks whether DougBot starts with a new database or the other app
+ * keeps this one (`settleOtherBuild`). A setup under way asks on its own screen.
+ */
+async function otherBuildFound(): Promise<void> {
+  inner.otherBuild = true;
+  inner.failed = 0;
+  // Its previous copy can't open it either: never back to it, now or at the next start.
+  setUpdateFrom(null);
+  note("another build (such as agentes.chat) migrated this folder's database: DougBot asks what to do with it");
+  failedToStart();
+  if (settingUp()) return;
+  setWelcomeMode("owner");
+  await hooks.present("welcome");
 }
 
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
@@ -1483,6 +1516,11 @@ async function install(choice: LocalChoice): Promise<void> {
         ran = await launchRun({ bun, folder: f, version }, ["migrate"], ANSWER_WITHIN_MS, cancelled);
       } catch (error) {
         return fail("database", `migrate: ${errorText(error)}`);
+      }
+      if (ran.code === EXIT.OTHER_BUILD) {
+        // The setup's screen asks what to do with it (the folder stays as it is).
+        inner.otherBuild = true;
+        fail("database", "another build (such as agentes.chat) migrated this folder's database");
       }
       if (ran.code !== 0) fail("database", `migrate ended with ${ran.code} (${ran.cut}): ${ran.err.trim()}`);
     }
@@ -2084,6 +2122,63 @@ export async function eraseFromWindow(): Promise<string> {
       erasingFlag = false;
     }
   });
+}
+
+/** Whether the folder's database is another build's, until the person chose (the welcome window opens on its question). */
+export const otherBuild = (): boolean => inner.otherBuild;
+
+/**
+ * What to do with a database another build migrated. `fresh`: it stops, the folder's `db` is renamed beside it
+ * (`db-other-app-<date>`, kept whole, `otherAppFolder`), and the next setup makes a new database and a new owner;
+ * resolves with where it went. `keep`: the other app keeps it, and DougBot no longer runs a server there (its
+ * addresses leave the list); resolves with null. Nothing is deleted either way. Rejects with `none` (no such
+ * database), `starting` (a setup or a start is under way), `running` (it started again meanwhile), `held` (another
+ * server has the folder) or `move` (the rename failed: the database stays where it was).
+ */
+async function settleOtherBuild(choice: "fresh" | "keep"): Promise<string | null> {
+  if (!inner.otherBuild) throw "none";
+  if (settingUp() || filesMoving(inner.launching, inner.pid, inner.phase)) throw "starting";
+  if (choice === "keep") {
+    inner.otherBuild = false;
+    if (inner.here.run) {
+      await stopByHand(true);
+      await leaveList(addresses());
+    }
+    emitStatus();
+    return null;
+  }
+  const f = folder();
+  await stopLeftover(f);
+  if (inner.pid !== null || inner.launching) throw "running";
+  try {
+    notHeld(f);
+  } catch (error) {
+    note(`new database: ${errorText(error)}`);
+    throw "held";
+  }
+  const to = otherAppFolder(f.path, today(), taken);
+  try {
+    if (to === null) throw new Error("no free name");
+    renameSync(f.db(), to);
+  } catch (error) {
+    note(`new database: the other build's didn't move (${errorText(error)}), it stays in ${f.db()}`);
+    throw "move";
+  }
+  note(`new database: the other build's is kept in ${to}`);
+  inner.otherBuild = false;
+  inner.keptDb = to;
+  // Its owner lived in that database: the setup makes a new one.
+  inner.here.owner = false;
+  inner.failed = 0;
+  inner.backTo = null;
+  saveHere(inner.here);
+  if (inner.here.run) inner.phase = "stopped";
+  emitStatus();
+  return to;
+}
+
+export function otherBuildFromWindow(choice: "fresh" | "keep"): Promise<string | null> {
+  return busy.run(() => settleOtherBuild(choice));
 }
 
 export function restartFromWindow(): Promise<void> {

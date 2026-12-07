@@ -17773,6 +17773,36 @@
   "onboarding.first.allTeams": {
     "value": "See every team"
   },
+  "onboarding.first.pickTitle": {
+    "value": "Build your team."
+  },
+  "onboarding.first.pickLead": {
+    "value": "The Doug team's agents. The ones for your business come checked."
+  },
+  "onboarding.first.pickGroup": {
+    "value": "Doug team agents"
+  },
+  "onboarding.first.pickCreate": {
+    "value": {
+      "one": "Create with {{count}} agent",
+      "other": "Create with {{count}} agents"
+    }
+  },
+  "onboarding.first.pickAll": {
+    "value": "Check all"
+  },
+  "onboarding.first.pickClear": {
+    "value": "Uncheck all"
+  },
+  "onboarding.first.pickHere": {
+    "value": "Already on the team"
+  },
+  "onboarding.first.pickCrew": {
+    "value": {
+      "one": "Comes with 1 specialist of their team",
+      "other": "Comes with {{count}} specialists of their team"
+    }
+  },
   "onboarding.first.skip": {
     "value": "Skip"
   },

@@ -1211,12 +1211,15 @@ export function useApplyTeamTemplate(orgId: string) {
       locale,
       handles,
       basic,
+      add,
     }: {
       templateId: string;
       locale?: string;
       handles?: readonly string[];
       basic?: boolean | undefined;
-    }) => api.agents.applyTeamTemplate(orgId, templateId, locale, handles, basic),
+      /** The Doug team only: add the chosen agents its team here lacks. */
+      add?: boolean | undefined;
+    }) => api.agents.applyTeamTemplate(orgId, templateId, locale, handles, basic, add),
     onSuccess: async ({ channelId, state }) => {
       void qc.invalidateQueries({ queryKey: keys.messages(orgId, channelId) });
       if (state === "created")

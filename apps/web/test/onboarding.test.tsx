@@ -29,6 +29,7 @@ afterEach(() => {
 const TYPE = "Monte sua equipe de IA.";
 const COMPANY = "Sua empresa.";
 const TEMPLATES = "Escolha um time pronto.";
+const PICK = "Monte seu time.";
 const AI = "Conecte seu plano.";
 const PEOPLE = "Quem trabalha com você?";
 
@@ -76,7 +77,9 @@ const DOUG: DougTeamTemplate = {
     member("rosa", "ROSA", "Design"),
     member("mark", "MARK", "Tráfego"),
     member("sony", "SONY", "Vídeo"),
+    member("copywriter", "Copywriter", "Copy", { reportsTo: "mark" }),
   ],
+  picks: { store: ["doug", "rosa", "mark"], clinic: ["doug", "rosa"] },
 };
 const draft = (name: string, handle: string, role: string) => ({
   name,
@@ -217,14 +220,22 @@ describe("Pessoal or Profissional", () => {
     await click(button("Avançar"), 20);
     expect(calls(state, "orgs.create").map((c) => c.args[0])).toEqual([{ name: "Ateliê Couto", ...zones() }]);
     expect(state.context).toContain("Site ou Instagram: @ateliecouto");
-    expect(heading()).toBe(TEMPLATES);
-    // The business's team first, recommended; then the Doug team whole, then the rest.
-    const cards = [...document.querySelectorAll(".frun__tpl b")].map((b) => b.textContent);
-    expect(cards).toEqual(["Loja online", "Time Doug", "Clínica ou consultório"]);
-    expect(document.querySelector(".frun__tpl")?.textContent).toContain("Recomendado");
+    // The Doug team agent by agent (doug-0051 addendum 2026-12-06): the business's checked and first, the rest after.
+    expect(heading()).toBe(PICK);
+    const cards = [...document.querySelectorAll(".frun__pick")];
+    expect(cards.map((c) => c.querySelector("b")?.textContent)).toEqual(["ROSA", "MARK", "SONY"]);
+    expect(cards.map((c) => c.getAttribute("aria-pressed"))).toEqual(["true", "true", "false"]);
+    // MARK's people are no cards: they come with his, and the button counts them.
+    expect(cards[1]?.textContent).toContain("Vem com 1 especialista do time dele");
+    expect(button("Criar com 3 agentes")).toBeTruthy();
     snapshot();
-    await click(document.querySelectorAll(".frun__tpl")[0] as Element, 30);
-    expect(calls(state, "agents.applyTeamTemplate").map((c) => c.args[1])).toEqual(["store"]);
+    // Sony checked too, Mark left for the Marketplace.
+    await click(cards[2] as Element, 2);
+    await click(cards[1] as Element, 2);
+    await click(button("Criar com 2 agentes"), 30);
+    expect(calls(state, "agents.applyTeamTemplate").map((c) => c.args.slice(1))).toEqual([
+      ["doug", "pt-BR", ["doug", "rosa", "sony"], "add"],
+    ]);
     expect(heading()).toBe(AI);
     expect(document.querySelector(".frun__dots")?.getAttribute("aria-label")).toBe("Passo 4 de 5");
     await click(button("Conectar depois"), 20);
@@ -254,7 +265,8 @@ describe("Pessoal or Profissional", () => {
     state.dougUnavailable = undefined;
     await click(button("Tentar de novo"), 20);
     expect(document.querySelector(".doug-away")).toBeNull();
-    expect([...document.querySelectorAll(".frun__tpl b")].map((b) => b.textContent)).toContain("Time Doug");
+    expect(heading()).toBe(PICK);
+    expect(document.querySelectorAll(".frun__pick")).toHaveLength(3);
   });
 
   test("with the Doug team away, a business team is offered as the basic one and made only as that", async () => {
@@ -289,8 +301,8 @@ describe("Pessoal or Profissional", () => {
     };
     await renderApp("/onboarding", { api });
     await settle(30);
-    const cards = [...document.querySelectorAll(".frun__tpl")];
-    expect(cards.map((x) => x.querySelector("b")?.textContent)).toContain("Time Doug");
+    expect(heading()).toBe(PICK);
+    expect(document.querySelectorAll(".frun__pick")).toHaveLength(3);
     expect(document.body.textContent).not.toContain("Versão básica, sem o Time Doug");
     expect(calls(state, "agents.teamTemplates")).toHaveLength(2);
   });
@@ -309,7 +321,7 @@ describe("a workspace being set up resumes from its data", () => {
   test("no context yet: the company; its context saved: the teams; its team left: the AI", async () => {
     for (const [opts, at] of [
       [{}, COMPANY],
-      [{ context: "Loja online." }, TEMPLATES],
+      [{ context: "Loja online." }, PICK],
       [{ context: "Loja online.", step: "agents" }, AI],
       // An older page's step names: "brand" read as "agents".
       [{ context: "Loja online.", step: "brand" }, AI],

@@ -363,6 +363,13 @@ function showHere(
           ][])
         : []),
     ]);
+  } else if (state === "otherBuild") {
+    // Another build's database: the welcome window asks whether DougBot starts with a new one.
+    say(fill(words.otherBuild));
+    buttons([
+      [words.choose, () => void invoke("show_window", { name: "welcome" }).catch(() => {})],
+      [words.copy, copyDiagnostics],
+    ]);
   } else if (state === "failing") {
     say(fill(words.failing));
     buttons([
@@ -393,7 +400,7 @@ async function check() {
     const state = coverHere(here, server, answered);
     if (state) {
       hereWaiting = true;
-      unreachable = state === "stopped" || state === "failing" || state === "tailnetOff";
+      unreachable = state === "stopped" || state === "failing" || state === "otherBuild" || state === "tailnetOff";
       const [tailnet, other, strings] = await Promise.all([
         state === "tailnetOff" ? invoke<Tailnet>("tailscale_status").catch(() => null) : Promise.resolve(null),
         state === "stopped" ? otherServer(here) : Promise.resolve(null),
