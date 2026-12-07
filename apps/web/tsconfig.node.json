@@ -15,6 +15,9 @@
     "vite-locale-preload.ts",
     "vite-precompress.ts",
     "vite-boot-styles.ts",
-    "vite-head-order.ts"
+    "vite-head-order.ts",
+    "vite-screen-alone.ts",
+    "vite-html-integrity.ts",
+    "scripts/check-dist.ts"
   ]
 }

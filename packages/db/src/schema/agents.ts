@@ -675,6 +675,12 @@ export const organizationSettings = pgTable("organization_settings", {
    */
   instinctMode: boolean().notNull().default(true),
   /**
+   * Replies on X that call DougBot (docs/adr/doug-0148-x-replies.md): the agent that answers a reply mentioning
+   * DougBot's account on X, sent by the Chrome extension. Null: not set up. A column of this instance's own
+   * (`EXTRA_COLUMNS`).
+   */
+  xRepliesAgentId: uuid(),
+  /**
    * The owner's purchase rule (docs/adr/doug-0080-instinct-mode.md): the most one purchase an agent makes without a card
    * may cost, in cents, and only for an item a person already approved at a price no higher. Null: every purchase asks.
    */

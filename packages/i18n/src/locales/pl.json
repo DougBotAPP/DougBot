@@ -1132,6 +1132,7 @@
     "notFoundTitle": "Nie znaleziono strony",
     "notFoundText": "Ten adres nie istnieje albo się zmienił.",
     "goHome": "Wróć na start",
+    "lightSwitch": "Włącz światło",
     "noOrgTitle": "Nie należysz do tej przestrzeni roboczej",
     "noOrgText": "Poproś kogoś stamtąd o zaproszenie.",
     "noOrgBack": "Wróć do swoich przestrzeni roboczych",
@@ -17771,6 +17772,42 @@
       "detail": "Już działa natywnie w DougBot z 0 kredytami i bez klucza API. Czysty odczyt w Markdown (`web_fetch`), mapowanie adresów URL (`web_map`), indeksowanie wielostronicowej dokumentacji (`web_crawl`), renderowanie JavaScript oraz lokalne przetwarzanie plików PDF i Office.",
       "tip": "Wklej dowolny link na czacie lub poproś Douga o przeczytanie, zmapowanie albo przeszukanie witryny. Bez instalacji."
     },
+    "xReplies": {
+      "name": "Odpowiedzi na X",
+      "description": "Odpowiedz na wpis na X z @{{handle}}, a agent wykona zadanie.",
+      "howTitle": "Jak to działa",
+      "how": {
+        "1": "Odpowiedz na X. Odpowiedz na dowolny wpis, wspominając @{{handle}} i pisząc, czego chcesz, np. „@{{handle}} podsumuj to”.",
+        "2": "Rozszerzenie to wysyła. DougBot dla Chrome czyta wpis i wpisy powyżej i przekazuje je agentowi X. X publikuje twoją odpowiedź jak zwykle.",
+        "3": "Agent wykonuje zadanie. Odpowiedź czeka na czacie agenta X, w panelu bocznym DougBot. Nic z DougBot nie pojawia się na X."
+      },
+      "after": "Działa dla każdego, kto ma rozszerzenie DougBot do Chrome i jest zalogowany w DougBot. Żadne konto X nie jest połączone.",
+      "step1Title": "Dodaj DougBot do Chrome",
+      "step1Lead": "Rozszerzenie czyta wpis na X, gdy odpowiadasz z @{{handle}}, i wysyła go do twojego agenta X.",
+      "step1": {
+        "1": "Otwórz stronę DougBot w Chrome Web Store",
+        "2": "Kliknij Dodaj do Chrome",
+        "3": "Otwórz panel boczny DougBot, zaloguj się i zezwól na X, gdy o to poprosi"
+      },
+      "getExtension": "Pobierz rozszerzenie",
+      "next": "Dalej",
+      "step2Title": "Dodaj agenta X",
+      "step2Lead": "X dostaje wpisy, które do niego wysyłasz z X. DougBot dodaje go do tej przestrzeni roboczej.",
+      "agentLine": "Robi to, o co prosisz w odpowiedzi na X wspominającej @{{handle}}",
+      "check": {
+        "1": "Dostaje każdy wpis, na który odpowiadasz na X z @{{handle}}",
+        "2": "Podsumowuje, tłumaczy, pisze szkice odpowiedzi, zapisuje notatki i ustawia przypomnienia",
+        "3": "Nigdy nie publikuje na X: odpowiedź czeka na jego czacie"
+      },
+      "add": "Dodaj agenta",
+      "adding": "Dodawanie…",
+      "added": "Dodano agenta X. Odpowiedz na wpis na X z @{{handle}}.",
+      "cantSetUp": "Poproś osobę, która tworzy agentów w tej przestrzeni roboczej, o konfigurację.",
+      "openChat": "Otwórz czat",
+      "turnOff": "Wyłącz",
+      "manage": "Zarządzaj",
+      "rowDetail": "{{agent}} odpowiada na odpowiedzi z @{{handle}} · przez rozszerzenie Chrome"
+    },
     "otherTitle": "Inna usługa",
     "otherDetail": "Dowolna usługa, która oferuje połączenie dla agentów, po jej adresie (zaczyna się od https://).",
     "otherSteps": {
@@ -17797,6 +17834,7 @@
       "key": "Wymaga klucza API",
       "appPassword": "Wymaga hasła do aplikacji",
       "addressPassword": "Wymaga adresu bazy danych i hasła",
+      "extension": "Przez rozszerzenie DougBot do Chrome",
       "composio": "Przez Composio: logujesz się na jego stronie"
     },
     "can": {

@@ -1100,6 +1100,7 @@
     "notFoundTitle": "Página no encontrada",
     "notFoundText": "La dirección no existe o cambió.",
     "goHome": "Volver al inicio",
+    "lightSwitch": "Encender la luz",
     "noOrgTitle": "No formas parte de este espacio de trabajo",
     "noOrgText": "Pide una invitación a alguien de ahí.",
     "noOrgBack": "Volver a tus espacios de trabajo",
@@ -17147,6 +17148,42 @@
       "detail": "Ya está activo de forma nativa en DougBot con 0 créditos y sin clave de API. Lectura limpia en Markdown (`web_fetch`), mapeo de URLs (`web_map`), rastreo de documentación con varias páginas (`web_crawl`), renderizado JavaScript y lectura local de PDF y Office.",
       "tip": "Solo pega cualquier enlace en el chat o pídele a Doug que lea, mapee o rastree un sitio. No requiere instalación."
     },
+    "xReplies": {
+      "name": "Respuestas en X",
+      "description": "Responde a una publicación en X con @{{handle}} y un agente hace el trabajo.",
+      "howTitle": "Cómo funciona",
+      "how": {
+        "1": "Responde en X. Responde a cualquier publicación mencionando @{{handle}} con lo que quieres, como “@{{handle}} resume esto”.",
+        "2": "La extensión lo envía. DougBot para Chrome lee la publicación y las de arriba y las manda al agente X. X publica tu respuesta como siempre.",
+        "3": "El agente hace el trabajo. La respuesta espera en el chat del agente X, en el panel lateral de DougBot. Nada de DougBot aparece en X."
+      },
+      "after": "Funciona para quien tenga la extensión de DougBot para Chrome con la sesión iniciada en DougBot. No se conecta ninguna cuenta de X.",
+      "step1Title": "Añade DougBot a Chrome",
+      "step1Lead": "La extensión lee una publicación en X cuando respondes con @{{handle}} y la envía a tu agente X.",
+      "step1": {
+        "1": "Abre la página de DougBot en Chrome Web Store",
+        "2": "Haz clic en Añadir a Chrome",
+        "3": "Abre el panel lateral de DougBot, inicia sesión y permite X cuando lo pida"
+      },
+      "getExtension": "Obtener la extensión",
+      "next": "Siguiente",
+      "step2Title": "Añade el agente X",
+      "step2Lead": "X recibe las publicaciones que le envías desde X. DougBot lo añade a este espacio de trabajo.",
+      "agentLine": "Hace lo que pides en una respuesta en X que menciona @{{handle}}",
+      "check": {
+        "1": "Recibe cada publicación que respondes en X con @{{handle}}",
+        "2": "Resume, traduce, redacta respuestas, guarda notas y crea recordatorios",
+        "3": "Nunca publica en X: la respuesta espera en su chat"
+      },
+      "add": "Añadir agente",
+      "adding": "Añadiendo…",
+      "added": "Agente X añadido. Responde a una publicación en X con @{{handle}}.",
+      "cantSetUp": "Pide a alguien que cree agentes en este espacio de trabajo que lo configure.",
+      "openChat": "Abrir chat",
+      "turnOff": "Desactivar",
+      "manage": "Administrar",
+      "rowDetail": "{{agent}} responde a las respuestas con @{{handle}} · mediante la extensión de Chrome"
+    },
     "otherTitle": "Otro servicio",
     "otherDetail": "Cualquier servicio que ofrezca una conexión para agentes, por su dirección (empieza con https://).",
     "otherSteps": {
@@ -17173,6 +17210,7 @@
       "key": "Necesita una clave de API",
       "appPassword": "Necesita una contraseña de app",
       "addressPassword": "Necesita la dirección de la base de datos y una contraseña",
+      "extension": "Con la extensión de DougBot para Chrome",
       "composio": "A través de Composio: inicias sesión en su página"
     },
     "can": {
