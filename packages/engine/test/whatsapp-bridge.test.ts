@@ -11,6 +11,7 @@ import {
   fitWhatsAppPrompt,
   getWhatsAppBrain,
   handleWhatsAppEvent,
+  insertMessage,
   mirrorAgentReply,
   openPersonAgentDm,
   parseInstructionsDraft,
@@ -23,6 +24,7 @@ import {
   WHATSAPP_AGENT_JOB,
   type WhatsAppAgentDeps,
   whatsappAgentPrompt,
+  whatsappAgentState,
   whatsappBrainOf,
   whatsappThinker,
 } from "../src";
@@ -257,6 +259,7 @@ describe("the bridge: the agent in the workspace reads and writes WhatsApp", () 
       "whatsapp_search",
       "whatsapp_open_file",
       "whatsapp_suggest",
+      "whatsapp_agent",
       "whatsapp_send",
     ]);
     const byName = new Map(tools.map((t) => [t.name, t]));
@@ -308,6 +311,83 @@ describe("the bridge: the agent in the workspace reads and writes WhatsApp", () 
     const listed = await listTool?.execute({}, bgCtx);
     expect(listed?.content).toContain("you suggest replies for a person to send");
     expect(listed?.content).toContain(", has pending suggestion");
+  });
+
+  test("the person behind the run gives a conversation back to the agent after someone wrote on the phone", async () => {
+    f = await setup({ reply });
+    const { deps, gateway, account, hears, post } = await number();
+    const { chatId } = await hears("vocês entregam amanhã?");
+    // Written on the number's phone: a person took the conversation.
+    await post({
+      event: "Message",
+      data: {
+        Info: {
+          Chat: ANA,
+          Sender: ANA,
+          IsFromMe: true,
+          ID: "PHONE1",
+          Timestamp: new Date(Date.now() + 50).toISOString(),
+        },
+        Message: { conversation: "Entregamos sim" },
+      },
+      instanceId: "instance-1",
+    });
+    const [numberNow] = await f.db
+      .select()
+      .from(schema.whatsappAccounts)
+      .where(eq(schema.whatsappAccounts.id, account.id));
+    if (!numberNow) throw new Error("no number");
+    const stateNow = async () => {
+      const [chat] = await f.db.select().from(schema.whatsappChats).where(eq(schema.whatsappChats.id, chatId));
+      if (!chat) throw new Error("no chat");
+      return whatsappAgentState(numberNow, chat).state;
+    };
+    expect(await stateNow()).toBe("quiet");
+
+    const runBy = async (userId: string): Promise<ToolContext> => {
+      const trigger = await insertMessage(f.db, {
+        orgId: f.org.id,
+        channelId: f.general.id,
+        author: { type: "person", userId },
+        body: "ativa o agente nessa conversa",
+      });
+      const [run] = await f.db
+        .insert(schema.agentRuns)
+        .values({
+          orgId: f.org.id,
+          agentId: f.agent.id,
+          channelId: f.general.id,
+          threadRootId: trigger.id,
+          triggerMessageId: trigger.id,
+          trigger: "mention",
+          hop: 1,
+          status: "running",
+        })
+        .returning();
+      return ctxFor({ runId: run?.id ?? "", threadRootId: trigger.id, triggerMessageId: trigger.id });
+    };
+    const ctx = await runBy(f.owner.id);
+    const tool = (await toolsFor(deps, ctx)).find((t) => t.name === "whatsapp_agent");
+    expect(tool?.sensitive).toBeFalsy();
+
+    // Nobody behind the run, or a member who isn't on the number: nothing changes.
+    expect(
+      (await tool?.execute({ conversation: chatId, mode: "on" }, ctxFor({ runId: Bun.randomUUIDv7() })))?.isError,
+    ).toBe(true);
+    const member = await addMember(f.db, f.org.id, "member", "Rui");
+    expect((await tool?.execute({ conversation: chatId, mode: "on" }, await runBy(member.id)))?.isError).toBe(true);
+    expect(await stateNow()).toBe("quiet");
+
+    const on = await tool?.execute({ conversation: chatId, mode: "on" }, ctx);
+    expect(on?.isError).toBeFalsy();
+    expect(await stateNow()).toBe("on");
+    // Nothing went out to WhatsApp; the message still unanswered gets its answer queued.
+    expect(gateway.calls.filter((c) => c.op === "send")).toHaveLength(0);
+
+    await tool?.execute({ conversation: chatId, mode: "pause", minutes: 30 }, ctx);
+    expect(await stateNow()).toBe("quiet");
+    await tool?.execute({ conversation: chatId, mode: "off" }, ctx);
+    expect(await stateNow()).toBe("off");
   });
 
   test("a message sent from the workspace goes as the agent's, into that conversation", async () => {
