@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { brotliCompressSync, gzipSync, zstdCompressSync } from "node:zlib";
 import { checkWebDist } from "../scripts/check-dist";
+
+const REPO_ROOT = join(import.meta.dir, "../../..");
 
 const tempDirs: string[] = [];
 
@@ -103,5 +106,51 @@ describe("checkWebDist", () => {
     files["assets/screen-1.js"] = 'import "./main-1.js";';
     const problems = checkWebDist(makeDist(files));
     expect(problems).toContain("screen.html's entry script graph pulls in the main web app (ADR 0098).");
+  });
+
+  test("fails when precompressed HTML copies are stale or corrupt", () => {
+    const files = validDistFiles();
+    const dir = makeDist(files);
+    const htmlBuf = Buffer.from(files["index.html"] ?? "", "utf8");
+    writeFileSync(join(dir, "index.html.gz"), gzipSync(htmlBuf));
+    writeFileSync(join(dir, "index.html.br"), brotliCompressSync(htmlBuf));
+    writeFileSync(join(dir, "index.html.zst"), zstdCompressSync(htmlBuf));
+    expect(checkWebDist(dir)).toEqual([]);
+
+    writeFileSync(join(dir, "index.html.gz"), gzipSync(Buffer.from("<html>stale</html>", "utf8")));
+    writeFileSync(join(dir, "index.html.br"), brotliCompressSync(Buffer.from("<html>stale</html>", "utf8")));
+    expect(checkWebDist(dir)).toEqual([
+      "index.html.br does not match index.html on disk.",
+      "index.html.gz does not match index.html on disk.",
+    ]);
+  });
+});
+
+describe("build and runtime boot integrity contracts", () => {
+  test("apps/web build runs scripts/check-dist.ts after vite build", () => {
+    const pkg = JSON.parse(readFileSync(join(REPO_ROOT, "apps/web/package.json"), "utf8")) as {
+      scripts?: Record<string, string>;
+    };
+    expect(pkg.scripts?.build).toContain("vite build");
+    expect(pkg.scripts?.build).toContain("scripts/check-dist.ts");
+  });
+
+  test("Dockerfile HEALTHCHECK verifies /api/health, index.html tags, and entry assets", () => {
+    const dockerfile = readFileSync(join(REPO_ROOT, "Dockerfile"), "utf8");
+    const hcLine = /HEALTHCHECK[^\n]*\n\s*CMD\s+([^\n]+)/.exec(dockerfile)?.[1] ?? "";
+    expect(hcLine).toContain("/api/health");
+    expect(hcLine).toContain("fetch(b+'/')");
+    expect(hcLine).toContain("module");
+    expect(hcLine).toContain("stylesheet");
+    expect(hcLine).toContain("fetch(b+sm[1])");
+    expect(hcLine).toContain("fetch(b+cm[1])");
+  });
+
+  test("CI compose job verifies live assets and headless Chromium boot rendering", () => {
+    const ci = readFileSync(join(REPO_ROOT, ".github/workflows/ci.yml"), "utf8");
+    expect(ci).toContain("/usr/bin/chromium --headless");
+    expect(ci).toContain("http://127.0.0.1:3000/login");
+    expect(ci).toContain("http://127.0.0.1:3000/screen.html");
+    expect(ci).toContain("data-held");
   });
 });
