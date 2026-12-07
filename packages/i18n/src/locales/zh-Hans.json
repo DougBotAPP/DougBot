@@ -15151,7 +15151,10 @@
       "undo": "撤销",
       "saved": "{{agent}} 现在使用 {{model}} 思考。",
       "readOnly": "只有管理员和智能体的所有者可以更改其模型。",
-      "workspaceSaved": "你与 {{name}} 的对话已回到工作区的 AI。"
+      "workspaceSaved": "你与 {{name}} 的对话已回到工作区的 AI。",
+      "refresh": "刷新模型",
+      "refreshing": "正在刷新…",
+      "refreshed": "模型列表已更新。"
     },
     "title": "思考方式",
     "auto": {
@@ -26150,6 +26153,12 @@
     "retry": {
       "next": "服务商暂不可用 · {{seconds}} 秒后重试（第 {{attempt}} 次）",
       "trying": "服务商暂不可用 · 正在重试（第 {{attempt}} 次，已 {{elapsed}}）"
+    },
+    "youtube": {
+      "video": "YouTube 视频",
+      "play": "播放 {{title}}",
+      "on": "YouTube · {{channel}}",
+      "site": "YouTube"
     }
   },
   "contextMenu": {

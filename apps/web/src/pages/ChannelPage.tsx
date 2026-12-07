@@ -324,6 +324,7 @@ import {
 } from "@/chat/run-slots";
 import { runStepWords } from "@/chat/run-step";
 import { dividerIsFar, earlierKey, firstNewKey, landedKey, pillParts, unseenOf } from "@/chat/unseen";
+import { YouTubeCards } from "@/chat/YouTubeCards";
 import { AskAdminButton } from "@/components/AdminAsk";
 import { AgentActionReceipts } from "@/components/AgentActions";
 import { ActorAvatar, AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
@@ -6566,6 +6567,7 @@ const TimelineRow = memo(function TimelineRow({
               {sources.length > 0 && (
                 <AnswerSources sources={sources} words={{ sources: t("channel.answers.sources") }} />
               )}
+              {bodyShown && <YouTubeCards orgId={org.id} body={body} />}
               {choiceReply && (
                 <p className="choice-reply">
                   <Icon name="check" size={14} />

@@ -15036,7 +15036,10 @@
       "undo": "元に戻す",
       "saved": "{{agent}}は{{model}}で考えるようになりました。",
       "readOnly": "モデルを変更できるのは管理者とエージェントの所有者だけです。",
-      "workspaceSaved": "{{name}}とのあなたの会話は、ワークスペースのAIに戻りました。"
+      "workspaceSaved": "{{name}}とのあなたの会話は、ワークスペースのAIに戻りました。",
+      "refresh": "モデルを更新",
+      "refreshing": "更新中…",
+      "refreshed": "モデル一覧を更新しました。"
     },
     "title": "考えるAI",
     "auto": {
@@ -25970,6 +25973,12 @@
     "retry": {
       "next": "プロバイダーが利用できません · {{seconds}} 秒後に再試行（{{attempt}} 回目）",
       "trying": "プロバイダーが利用できません · 再試行中（{{attempt}} 回目、{{elapsed}}）"
+    },
+    "youtube": {
+      "video": "YouTube動画",
+      "play": "{{title}}を再生",
+      "on": "YouTube · {{channel}}",
+      "site": "YouTube"
     }
   },
   "contextMenu": {
