@@ -1,9 +1,9 @@
 import { labShape } from "@dougbot/client/lib/simple-mode";
 import { Icon } from "@dougbot/ui/boot";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { onBootCoverRemoved } from "@/lib/boot-cover";
+import { useAfterBoot } from "@/lib/after-boot";
 import { useOrg } from "./org-context";
 import { phoneNotices } from "./phone-places";
 
@@ -17,30 +17,8 @@ export function PhoneNotices() {
   const { t } = useTranslation();
   const { org } = useOrg();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const inTest = Boolean((globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT);
-  const [badgesReady, setBadgesReady] = useState(inTest);
+  const badgesReady = useAfterBoot();
   const [count, setCount] = useState(0);
-
-  useEffect(() => {
-    if (inTest || badgesReady) return;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    let idleId: number | null = null;
-    const kick = () => {
-      if (typeof window.requestIdleCallback === "function") {
-        idleId = window.requestIdleCallback(() => setBadgesReady(true), { timeout: 2000 });
-      } else {
-        setBadgesReady(true);
-      }
-    };
-    const off = onBootCoverRemoved(() => {
-      timer = setTimeout(kick, 5200);
-    });
-    return () => {
-      off();
-      if (timer !== null) clearTimeout(timer);
-      if (idleId !== null && typeof window.cancelIdleCallback === "function") window.cancelIdleCallback(idleId);
-    };
-  }, [inTest, badgesReady]);
 
   const bell = phoneNotices(t, org.id, pathname, count, labShape(org));
   return (

@@ -104,6 +104,12 @@ export interface AvatarVivo {
  */
 export function montarAvatar(host: HTMLElement, opcoes?: OpcoesDoAvatar): AvatarVivo;
 
+/**
+ * The size an avatar starts at in `host`: its width as laid out now (positive), else 0 until the observer says it. Read
+ * when it mounts, so the first frame is drawn at once instead of after the observer's first answer.
+ */
+export function tamanhoInicial(host: { clientWidth: number }): number;
+
 /** `claro` or `escuro`: the first solid background behind the element, else the page's color scheme. */
 export function fundoDe(el: Element): FundoDoKit;
 

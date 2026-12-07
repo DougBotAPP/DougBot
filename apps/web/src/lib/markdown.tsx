@@ -2,7 +2,7 @@ import { reviewLinksIn } from "@dougbot/client";
 import { splitChannelRefs } from "@dougbot/client/lib/channel-refs";
 import { loneIdRef, splitIdRefs } from "@dougbot/client/lib/id-refs";
 import { linkPill } from "@dougbot/client/lib/link-pills";
-import { headingId, INLINE, MENTION, parseMarkdown, parseWikiToken, SAFE_URL } from "@dougbot/client/lib/markdown";
+import { headingId, INLINE, MENTION, parseWikiToken, SAFE_URL } from "@dougbot/client/lib/markdown";
 import { parseFileLink, parseMessageLink } from "@dougbot/client/lib/message-links";
 import type { AnswerDirective } from "@dougbot/ui/answer/cards";
 import { Link, useRouter } from "@tanstack/react-router";
@@ -13,6 +13,7 @@ import { MessageRef } from "@/chat/MessageRef";
 import { CodeBlock } from "@/components/CodeBlock";
 import { TableCard } from "@/components/TableCard";
 import { besideClick } from "@/lib/extension";
+import { parseMarkdownCached } from "@/lib/markdown-cache";
 
 const LazyMermaidOrCode = lazy(() =>
   import("@/components/artifacts/Mermaid").then((m) => ({ default: m.MermaidOrCode })),
@@ -306,10 +307,11 @@ export function Markdown({
   const message = variant === "message";
   const inline = (text: string, k: string) =>
     renderInline(text, k, mention, wikiLink, embed, channel, undefined, idRef);
-  // Parsed once per source (a streaming row re-renders every reveal frame); never mutated.
+  // Parsed once per source and kept (`parseMarkdownCached`): a streaming row re-renders every reveal frame, and a
+  // conversation opened again draws from the blocks already read; never mutated.
   const answers = Boolean(answer);
   const all = useMemo(
-    () => parseMarkdown(source, { breaks: message, details: true, answers }),
+    () => parseMarkdownCached(source, { breaks: message, details: true, answers }),
     [source, message, answers],
   );
   const [first] = all;

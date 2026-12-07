@@ -12,10 +12,13 @@ export function useUnreadTitle(orgId: string, hiddenAgents: ReadonlySet<string>)
   const dms = useDms(orgId).data;
   const total = unreadTotal(channels ?? [], dms ?? [], hiddenAgents);
   const mine = useRef("");
+  // The whole title written last: a page's own "(4) …" is never taken for our "(4) " (`titledWithUnread`).
+  const written = useRef<string | undefined>(undefined);
   useEffect(() => {
     const apply = () => {
-      const next = titledWithUnread(document.title, total, mine.current);
+      const next = titledWithUnread(document.title, total, mine.current, written.current);
       mine.current = next.prefix;
+      written.current = next.title;
       if (next.title !== document.title) document.title = next.title;
     };
     apply();
@@ -25,8 +28,9 @@ export function useUnreadTitle(orgId: string, hiddenAgents: ReadonlySet<string>)
     if (head) watch?.observe(head, { subtree: true, childList: true, characterData: true });
     return () => {
       watch?.disconnect();
-      document.title = titledWithUnread(document.title, 0, mine.current).title;
+      document.title = titledWithUnread(document.title, 0, mine.current, written.current).title;
       mine.current = "";
+      written.current = undefined;
     };
   }, [total]);
 }

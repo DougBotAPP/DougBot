@@ -1,5 +1,5 @@
 import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
-import { onBootCoverRemoved } from "@/lib/boot-cover";
+import { useAfterBoot } from "@/lib/after-boot";
 import {
   type CarriedSearch,
   type HeaderSearch,
@@ -14,38 +14,22 @@ const LazyHeaderSearchBridge = lazy(() =>
 
 /**
  * Non-remounting HeaderSearch provider: keeps `HeaderSearchContext` at `null` during initial boot/home render
- * without pulling `useWorkspaceSearch`/`useDirectory`/`engine` into `org.$orgId`, then mounts on demand or idle.
+ * without pulling `useWorkspaceSearch`/`useDirectory`/`engine` into `org.$orgId`, then mounts on demand or once the
+ * first screen is up (`useAfterBoot`).
  */
 export function DeferredHeaderSearchProvider({ children }: { children: ReactNode }) {
-  const inTest = Boolean((globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT);
-  const [ready, setReady] = useState(() => inTest || isHeaderSearchRequested());
+  const booted = useAfterBoot();
+  const [requested, setRequested] = useState(isHeaderSearchRequested);
+  const ready = booted || requested;
   const [value, setValue] = useState<HeaderSearch | null>(null);
   const fieldRef = useRef<{ focus: () => void } | null>(null);
   const carryRef = useRef<CarriedSearch | null>(null);
 
   useEffect(() => {
-    if (isHeaderSearchRequested()) setReady(true);
-    const unsubDemand = subscribeHeaderSearchDemand(() => setReady(true));
-    if (inTest || ready) return unsubDemand;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const kick = () => {
-      if (typeof window.requestIdleCallback === "function") {
-        window.requestIdleCallback(() => setReady(true), { timeout: 2000 });
-      } else {
-        setReady(true);
-      }
-    };
-    const off = onBootCoverRemoved(() => {
-      timer = setTimeout(kick, 5500);
-    });
-    const fallback = setTimeout(kick, 12000);
-    return () => {
-      unsubDemand();
-      off();
-      if (timer !== null) clearTimeout(timer);
-      clearTimeout(fallback);
-    };
-  }, [inTest, ready]);
+    if (ready) return;
+    if (isHeaderSearchRequested()) setRequested(true);
+    return subscribeHeaderSearchDemand(() => setRequested(true));
+  }, [ready]);
 
   return (
     <HeaderSearchContext.Provider value={value}>

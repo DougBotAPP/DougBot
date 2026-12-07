@@ -33,8 +33,9 @@ import { ErrorScreen } from "./components/ErrorScreen";
 import { PagePending } from "./components/PagePending";
 import { ensureFullLocale, type LocaleCode, loadI18n, rebrandLoaded, savedLocale, translateTabTitle } from "./i18n";
 import { accountInLink, followAccountChanges, takeAccountMove, watchAccount, withoutAccount } from "./lib/accounts";
+import { afterBoot } from "./lib/after-boot";
 import { reloadForNewVersion } from "./lib/app-version";
-import { holdBootCover, onBootCoverRemoved } from "./lib/boot-cover";
+import { holdBootCover } from "./lib/boot-cover";
 import { withComposerDraftsSignOut } from "./lib/composer-draft-signout";
 import { paintsFromCriticalCss } from "./lib/critical-paths";
 import {
@@ -419,84 +420,26 @@ void arrived
         document.head.appendChild(link);
       }
     };
+    // The rest of the stylesheet and the app's later work come at the first quiet moment after the first screen
+    // (`afterBoot`), never on the person's first click: that moved the whole recalculation onto it.
     const scheduleDeferredCss = () => {
-      let triggered = false;
-      let delayTimer: ReturnType<typeof setTimeout> | null = null;
-      let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
-      let offBoot = () => {};
-      let offNavigate = () => {};
-      const interactions = ["pointerdown", "keydown", "touchstart", "wheel"] as const;
-      const fire = (fromInteraction = false) => {
-        if (triggered) return;
-        triggered = true;
+      let done = false;
+      const fire = () => {
+        if (done) return;
+        done = true;
         offBoot();
         offNavigate();
-        if (delayTimer !== null) {
-          clearTimeout(delayTimer);
-          delayTimer = null;
-        }
-        if (fallbackTimer !== null) {
-          clearTimeout(fallbackTimer);
-          fallbackTimer = null;
-        }
-        for (const ev of interactions) window.removeEventListener(ev, onInteract, true);
-        if (fromInteraction && typeof requestAnimationFrame === "function") {
-          requestAnimationFrame(() => setTimeout(loadDeferredCss, 0));
-        } else {
-          loadDeferredCss();
-        }
+        loadDeferredCss();
       };
-      const onInteract = (e: Event) => {
-        const target = e.target;
-        if (target instanceof Element && target.closest("input, textarea, [contenteditable='true']")) return;
-        fire(true);
-      };
-      const kick = () => {
-        if (triggered) return;
-        if (typeof window.requestIdleCallback === "function") {
-          window.requestIdleCallback(() => fire(false), { timeout: 1500 });
-        } else {
-          fire(false);
-        }
-      };
-      for (const ev of interactions) window.addEventListener(ev, onInteract, { capture: true, passive: true });
-      fallbackTimer = setTimeout(() => fire(false), 11000);
       // Another screen than the first one the critical stylesheet was cut for: its rules come now.
-      offNavigate = router.subscribe("onBeforeNavigate", ({ toLocation }) => {
-        if (!paintsFromCriticalCss(toLocation.pathname)) fire(false);
+      const offNavigate = router.subscribe("onBeforeNavigate", ({ toLocation }) => {
+        if (!paintsFromCriticalCss(toLocation.pathname)) fire();
       });
-      if (!paintsFromCriticalCss(window.location.pathname)) {
-        fire(false);
-        return;
-      }
-      offBoot = onBootCoverRemoved(() => {
-        if (triggered) return;
-        delayTimer = setTimeout(kick, 5000);
-      });
+      const offBoot = afterBoot(fire);
+      if (!paintsFromCriticalCss(window.location.pathname)) fire();
     };
     const schedulePostBoot = () => {
-      let scheduled = false;
-      let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
-      const kick = () => {
-        void import("./app/post-boot").then((m) => m.startPostBoot({ i18n, toasts, router }));
-      };
-      const trigger = () => {
-        if (scheduled) return;
-        scheduled = true;
-        if (fallbackTimer !== null) {
-          clearTimeout(fallbackTimer);
-          fallbackTimer = null;
-        }
-        setTimeout(() => {
-          if (typeof window.requestIdleCallback === "function") {
-            window.requestIdleCallback(kick, { timeout: 2500 });
-          } else {
-            kick();
-          }
-        }, 5800);
-      };
-      fallbackTimer = setTimeout(trigger, 13000);
-      onBootCoverRemoved(trigger);
+      afterBoot(() => void import("./app/post-boot").then((m) => m.startPostBoot({ i18n, toasts, router })));
     };
     if (document.readyState === "complete") {
       scheduleDeferredCss();

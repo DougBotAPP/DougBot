@@ -125,28 +125,6 @@ export default defineConfig({
                 ),
               priority: 10,
             },
-            {
-              // Consolidate lightweight channel first-paint leaves into one chunk to avoid HTTP/1.1 tail stalls on mobile.
-              name: "channel-fast",
-              includeDependenciesRecursively: false,
-              test: (id) =>
-                !/\.css(?:\?|$)/.test(id) &&
-                /(?:apps[\\/]web[\\/]src[\\/](?:pages[\\/]ChannelFastView|hooks[\\/]useComposerDraft)|packages[\\/]ui[\\/]src[\\/](?:code-words-parts|components[\\/]CodeWords)|packages[\\/]client[\\/]src[\\/]lib[\\/](?:shown-name|message-length|composer-drafts))\.(?:ts|tsx)(?:\?|$)/.test(
-                  id,
-                ),
-              priority: 10,
-            },
-            {
-              // Consolidate lightweight home first-paint leaves into one chunk to avoid HTTP/1.1 tail stalls on mobile.
-              name: "home-fast",
-              includeDependenciesRecursively: false,
-              test: (id) =>
-                !/\.css(?:\?|$)/.test(id) &&
-                /(?:apps[\\/]web[\\/]src[\\/](?:pages[\\/]LabHomeFastView|components[\\/]Main)|packages[\\/]client[\\/]src[\\/]lib[\\/]welcome)\.(?:ts|tsx)(?:\?|$)/.test(
-                  id,
-                ),
-              priority: 10,
-            },
           ],
         },
       },

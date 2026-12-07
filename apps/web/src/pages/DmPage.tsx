@@ -261,7 +261,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
               intro: <RightHandIntro agent={agent} channelId={dm.data.channelId} />,
             }
           : setup && agent
-            ? { intro: <AgentSetupIntro agent={agent} /> }
+            ? { intro: <AgentSetupIntro agent={agent} />, introAfterLoad: true }
             : {}),
         dmAgentId: agent?.id,
         dmPersonId: person?.userId,

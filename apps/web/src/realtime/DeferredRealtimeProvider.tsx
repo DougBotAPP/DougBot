@@ -1,6 +1,6 @@
 import type { RealtimeConnection } from "@dougbot/client";
 import { lazy, type ReactNode, Suspense, useEffect, useMemo, useState } from "react";
-import { onBootCoverRemoved } from "@/lib/boot-cover";
+import { useAfterBoot } from "@/lib/after-boot";
 import { createBridgeStore, RealtimeContext } from "./live-context";
 
 const LazyRealtimeRuntimeBridge = lazy(() => import("./context").then((m) => ({ default: m.RealtimeRuntimeBridge })));
@@ -16,40 +16,23 @@ export function requestRealtime(): void {
 
 /**
  * Non-remounting realtime provider: renders `{children}` under one stable `RealtimeContext.Provider` immediately
- * and defers importing/connecting the heavy `realtime/context` runtime until on-demand activation or post-boot idle.
+ * and defers importing/connecting the heavy `realtime/context` runtime until on-demand activation or the first quiet
+ * moment after the first screen (`useAfterBoot`).
  */
 export function DeferredRealtimeProvider({ orgId, children }: { orgId: string; children: ReactNode }) {
-  const inTest = Boolean((globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT);
-  const [ready, setReady] = useState(() => inTest || realtimeRequested);
+  const booted = useAfterBoot();
+  const [requested, setRequested] = useState(() => realtimeRequested);
+  const ready = booted || requested;
   const [connection, setConnection] = useState<RealtimeConnection | null>(null);
   const bridge = useMemo(() => createBridgeStore(requestRealtime), []);
 
   useEffect(() => {
-    const onDemand = () => setReady(true);
-    if (realtimeRequested) setReady(true);
+    if (ready) return;
+    const onDemand = () => setRequested(true);
+    if (realtimeRequested) setRequested(true);
     window.addEventListener(DEMAND_EVENT, onDemand);
-    if (inTest || ready) {
-      return () => window.removeEventListener(DEMAND_EVENT, onDemand);
-    }
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const kick = () => {
-      if (typeof window.requestIdleCallback === "function") {
-        window.requestIdleCallback(() => setReady(true), { timeout: 1500 });
-      } else {
-        setReady(true);
-      }
-    };
-    const off = onBootCoverRemoved(() => {
-      timer = setTimeout(kick, 5000);
-    });
-    const fallback = setTimeout(kick, 11000);
-    return () => {
-      window.removeEventListener(DEMAND_EVENT, onDemand);
-      off();
-      if (timer !== null) clearTimeout(timer);
-      clearTimeout(fallback);
-    };
-  }, [inTest, ready]);
+    return () => window.removeEventListener(DEMAND_EVENT, onDemand);
+  }, [ready]);
 
   const value = useMemo(() => ({ connection, streams: bridge.store }), [connection, bridge]);
 
