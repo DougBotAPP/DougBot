@@ -109,7 +109,12 @@ import {
   type TaskCall,
   wakeConversationForTask,
 } from "./machine-tasks";
-import { MARKETPLACE_SYNC_LISTING_JOB, runMarketplaceListingSync } from "./marketplace/sync";
+import { type MarketplaceFeedSource, submitListingToFeed } from "./marketplace/feed-client";
+import {
+  MARKETPLACE_FEED_SUBMIT_JOB,
+  MARKETPLACE_SYNC_LISTING_JOB,
+  runMarketplaceListingSync,
+} from "./marketplace/sync";
 import { isMediaAfterReply, isMediaOnly } from "./media";
 import { getMessage, type Message, referencedOf } from "./messages";
 import { checkMissionDone } from "./mission-delivery";
@@ -198,6 +203,8 @@ async function maybeEnqueueReflection(deps: JobDeps, orgId: string, threadId: st
 
 export interface JobDeps extends RunExecutorDeps {
   maxHops: number;
+  /** Where this server's Marketplace feed is (docs/adr/doug-0151-marketplace-feed.md); absent: it reads none. */
+  marketplaceFeed?: MarketplaceFeedSource | null;
   /** Search index (jobs `search.index`, `search.reindex`). */
   search?: SearchIndexResolver;
   /** Transactional email (job `email.send`). */
@@ -1495,6 +1502,17 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
       if (!deps.artifacts?.blobs) return;
       await runMarketplaceListingSync(
         { db: deps.db, blobs: deps.artifacts.blobs, pubsub: deps.pubsub },
+        String(job.payload.listingId ?? ""),
+      );
+    },
+    // A listing sent to the Marketplace feed sends its new version too (docs/adr/doug-0151-marketplace-feed.md).
+    [MARKETPLACE_FEED_SUBMIT_JOB]: async (job) => {
+      if (!deps.marketplaceFeed) return;
+      await submitListingToFeed(
+        { db: deps.db },
+        deps.marketplaceFeed,
+        null,
+        orgOf(job),
         String(job.payload.listingId ?? ""),
       );
     },

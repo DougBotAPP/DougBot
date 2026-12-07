@@ -128,6 +128,7 @@ import { registerInstance, registerServerLatest } from "./routes/instance";
 import { registerIntegrationApi } from "./routes/integration-api";
 import { jevRelayRoutes } from "./routes/jev-relay";
 import { machineAppRoutes, registerMachinePublicRoutes } from "./routes/machines";
+import { marketplaceFeedRoutes } from "./routes/marketplace-feed";
 import { type AppsRouteOptions, registerAppsRoot, registerOauthRoutes } from "./routes/oauth";
 import { registerPortalPublicRoutes } from "./routes/portal-public";
 import { pushRelayRoutes } from "./routes/push-relay";
@@ -196,6 +197,8 @@ export interface AppOptions {
  * - `/api/google-relay/*` other servers' Google sign-in (only with GOOGLE_RELAY_SERVE, docs/adr/doug-0061-google-relay.md)
  * - `/api/jev-relay/v1/*` other installations' courtesy week of Jev (only with JEV_RELAY_SERVE,
  *   docs/adr/doug-0105-jev-courtesy-relay.md)
+ * - `/api/marketplace-feed/v1/*` public: the Marketplace's catalog for every server and its review queue (only with
+ *   MARKETPLACE_FEED_SERVE, docs/adr/doug-0151-marketplace-feed.md)
  * - `/mcp`                AI apps' MCP endpoint, bearer tokens only (ADR 0119); `/.well-known/oauth-*` its discovery
  * - `/api/ws`             WebSocket (real-time)
  * - `/api/live`           WebSocket: one live file, a spreadsheet, presentation or canvas (ADR 0196)
@@ -472,6 +475,19 @@ export function createApp(options: AppOptions) {
           trustedProxies: deps.config.TRUSTED_PROXIES,
           ...(deps.extras?.walletRelayTransport ? { transport: deps.extras.walletRelayTransport } : {}),
           ...(deps.extras?.walletRelayServices ? { services: deps.extras.walletRelayServices } : {}),
+        }),
+      );
+    }
+    // The Marketplace's catalog for every other server (docs/adr/doug-0151-marketplace-feed.md): DougBot's own site.
+    if (deps.config.MARKETPLACE_FEED_SERVE === "on") {
+      api.route(
+        "/marketplace-feed/v1",
+        marketplaceFeedRoutes({
+          db: deps.db,
+          signingKey: deps.config.MARKETPLACE_FEED_SIGNING_KEY,
+          rateLimiter: deps.adapters.rateLimiter,
+          trustedProxies: deps.config.TRUSTED_PROXIES,
+          log,
         }),
       );
     }

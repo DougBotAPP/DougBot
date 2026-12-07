@@ -1,5 +1,5 @@
 import type { MarketplaceBotView, MarketplaceSkillView } from "@dougbot/client";
-import { useDeleteMarketplaceListing } from "@dougbot/client";
+import { useDeleteMarketplaceListing, useSendMarketplaceToFeed } from "@dougbot/client";
 import { Button, Chip, Dialog, DialogFooter } from "@dougbot/ui";
 import { useState } from "react";
 import { useOrg } from "@/components/org-context";
@@ -14,10 +14,59 @@ export const faceOf = (bot: MarketplaceBotView) => ({
   appearance: bot.appearance ?? undefined,
 });
 
-/** "Workspace" or "Comunidade", on what someone published. */
+/** "Workspace" or "Comunidade", on what someone published, here or on every server through the feed (doug-0151). */
 export function SourceChip({ item }: { item: MarketplaceBotView | MarketplaceSkillView }) {
   const w = useMarketplaceWords();
+  if (item.source === "feed") return <Chip>{w.feed.chip}</Chip>;
   return item.source === "listing" ? <Chip>{w.visibility[item.visibility]}</Chip> : null;
+}
+
+/**
+ * A listing of this workspace on its way to every DougBot server (docs/adr/doug-0151-marketplace-feed.md): where its
+ * review stands and the button that sends it, or its newer version.
+ */
+export function FeedSend({ item }: { item: MarketplaceBotView | MarketplaceSkillView }) {
+  const { org } = useOrg();
+  const w = useMarketplaceWords();
+  const say = useMarketplaceError();
+  const toast = useToast();
+  const send = useSendMarketplaceToFeed(org.id);
+  const feed = item.feed ?? null;
+  const newer = feed !== null && feed.version < item.version;
+  const state = feed && !newer ? feed.state : null;
+  const status =
+    state === "pending"
+      ? w.feed.pending
+      : state === "approved"
+        ? w.feed.approved
+        : state === "rejected"
+          ? w.feed.rejected(feed?.note ?? null)
+          : newer
+            ? w.feed.newer(item.version)
+            : w.feed.offer;
+  const canSend = state === null || state === "rejected" || state === "superseded";
+  return (
+    <div className="mp-feed ac-actline">
+      <span className="mp-card__meta">{status}</span>
+      {canSend && (
+        <span className="ac-acts">
+          <Button
+            size="sm"
+            icon="upload"
+            loading={send.isPending}
+            onClick={() =>
+              send.mutate(item.id.replace(/^listing-/, ""), {
+                onSuccess: () => toast.show(w.feed.sent(item.name)),
+                onError: (e) => toast.show(say(e), "error"),
+              })
+            }
+          >
+            {newer ? w.feed.sendVersion : w.feed.send}
+          </Button>
+        </span>
+      )}
+    </div>
+  );
 }
 
 /** An item's tags, the same chips on its card and in its details. */

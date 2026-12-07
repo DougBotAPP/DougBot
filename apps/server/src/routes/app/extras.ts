@@ -58,6 +58,8 @@ export interface AppExtras {
   desktopFetch?: typeof fetch;
   /** The published image's registry and GitHub's compare, for the owner's update button (tests fake them). */
   updateFetch?: typeof fetch;
+  /** Tests: the Marketplace feed's server answered by a fake (docs/adr/doug-0151-marketplace-feed.md). */
+  marketplaceFeedFetch?: typeof fetch;
   /** The agent browser's live view (ADR 0040): handoff changes switch its stream; absent = handoffs only. */
   browserLive?: BrowserLive;
   /** Agents' desktop and terminal streams on this server (ADR 0058): who watches; absent = none counted. */
