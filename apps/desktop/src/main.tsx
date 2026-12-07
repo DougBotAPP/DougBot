@@ -46,6 +46,7 @@ const fakeHost = inElectron()
           fail: (params.get("fail") as SetupStep | null) ?? undefined,
           reason: (params.get("reason") as ServeProblem["reason"] | null) ?? undefined,
           hold: (params.get("hold") as SetupStep | null) ?? undefined,
+          otherBuild: params.get("other") === "1",
         },
       },
     );

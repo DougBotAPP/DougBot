@@ -1256,9 +1256,16 @@ async function boot(
 }
 
 /**
+ * The exit code of a database another build (agentes.chat, a fork) migrated: no version of this one will ever open it,
+ * so the desktop app stops trying and asks what to do with it (`OTHER_BUILD` in its `local-server.ts`).
+ */
+export const EXIT_OTHER_BUILD = 6;
+
+/**
  * The database steps of boot, shared with `main.ts migrate`: pending
  * migrations (unless `migrate` is false), then the upcoming `messages`
- * partitions. Exits 1 when the database's migrations don't match this build.
+ * partitions. Exits 1 when the database's migrations don't match this build,
+ * `EXIT_OTHER_BUILD` when another build migrated it.
  */
 export async function prepareDatabase(database: DatabaseHandle, log: Logger, migrate = true) {
   if (migrate) {
@@ -1273,7 +1280,7 @@ export async function prepareDatabase(database: DatabaseHandle, log: Logger, mig
           error,
         });
         await log.flush(EXIT_FLUSH_MS);
-        process.exit(1);
+        process.exit(error.kind === "other_build" ? EXIT_OTHER_BUILD : 1);
       }
       throw error;
     }

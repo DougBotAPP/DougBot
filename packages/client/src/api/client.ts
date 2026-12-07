@@ -1478,6 +1478,8 @@ export interface ApiClient {
       handles?: readonly string[],
       /** The basic version of a business template, while the Doug team is away (`TeamTemplate.basic`). */
       basic?: boolean,
+      /** The Doug team only: add the chosen agents its team here lacks (a team made already otherwise refuses). */
+      add?: boolean,
     ): Promise<{
       channelId: string;
       messageId: string;

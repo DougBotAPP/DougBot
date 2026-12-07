@@ -1011,7 +1011,10 @@ body[data-window="popover"] {
 .dk-fr__end {
   margin-top: auto;
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
+  /* Two plated buttons 8 apart (a choice between two ways), as on `.dk-fr__runacts`. */
+  gap: 8px;
 }
 .dk-fr__sheet {
   flex: 1;

@@ -863,3 +863,51 @@ function stAgentsFind(state: FakeState, id: string): Agent {
   if (!found) throw new Error(`Agent ${id} not seeded`);
   return found;
 }
+
+describe("the Doug team's highlight (docs/adr/doug-0051-team-by-business.md, addendum 2026-12-06)", () => {
+  const member = (handle: string, name: string, rightHand = false) => ({
+    handle,
+    name,
+    role: `${name} role`,
+    line: `${name} does the work.`,
+    qg: null,
+    channel: rightHand ? null : handle,
+    reportsTo: null,
+    needsComputer: false,
+    rightHand,
+    routines: 1,
+    skills: 1,
+  });
+  const doug = (present: string[]) => ({
+    id: "doug" as const,
+    name: "Time Doug",
+    sub: "",
+    description: "",
+    needsComputer: [],
+    team: { lead: "", agents: [], newChannels: [], skills: [], weekly: null, approvals: "", invite: [] },
+    members: [member("doug", "DOUG", true), member("rosa", "ROSA"), member("sony", "SONY")],
+    made: present.length > 0,
+    present,
+  });
+
+  test("who the onboarding left out comes first, and one click adds them to the team here", async () => {
+    const state = seedState();
+    state.dougTemplate = doug(["doug", "rosa"]);
+    await open({ state });
+    expect(screen().getByRole("heading", { name: /Time Doug/ })).toBeTruthy();
+    card("SONY");
+    noCard("ROSA");
+    noCard("DOUG");
+    await press(inCard("SONY"), "Adicionar SONY ao time");
+    expect(calls(state, "agents.applyTeamTemplate").map((args) => args.slice(1))).toEqual([
+      ["doug", "pt-BR", ["sony"], "add"],
+    ]);
+  });
+
+  test("with every one on the team, there is no highlight", async () => {
+    const state = seedState();
+    state.dougTemplate = doug(["doug", "rosa", "sony"]);
+    await open({ state });
+    expect(screen().queryByRole("heading", { name: /Time Doug/ })).toBeNull();
+  });
+});

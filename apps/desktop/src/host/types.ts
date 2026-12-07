@@ -255,6 +255,12 @@ export interface Host {
    * failed, or "cancelled" after `cancelLocalSetup`; each step's progress arrives at `onSetupStep`.
    */
   installLocalServer(choice: LocalChoice): Promise<void>;
+  /**
+   * A database another build migrated (`otherBuild`): `fresh` renames it beside itself in the folder, kept whole, so the
+   * next setup makes a new one (resolves with where it went); `keep` leaves it to the other app and stops running the
+   * server here (resolves with null). Nothing is deleted. Rejects with `none`, `starting`, `running`, `held` or `move`.
+   */
+  settleOtherBuild(choice: "fresh" | "keep"): Promise<string | null>;
   /** Cancel while it is set up: what it started stops and the database it made goes, then it rejects. */
   cancelLocalSetup(): Promise<void>;
   onSetupStep(cb: (change: StepChange) => void): () => void;

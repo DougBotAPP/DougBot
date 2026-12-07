@@ -1013,6 +1013,20 @@ function HereCard({ local, also, onPrefs }: { local: LocalServerStatus; also?: R
           {t("desktop.server.stoppedBody")}
         </Banner>
       )}
+      {/* Another build's database: the welcome window asks what to do with it. */}
+      {banner === "otherBuild" && (
+        <Banner
+          icon="alert"
+          title={t("desktop.server.otherBuildBanner")}
+          actions={
+            <Button size="sm" variant="primary" onClick={() => void host.showWindow("welcome").catch(() => {})}>
+              {t("desktop.server.otherBuildChoose")}
+            </Button>
+          }
+        >
+          {t("desktop.server.otherBuildWhy")}
+        </Banner>
+      )}
       {banner === "failing" && (
         <Banner
           icon="alert"

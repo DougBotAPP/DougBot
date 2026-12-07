@@ -15,6 +15,7 @@ import { useTranslation } from "react-i18next";
 import { ErrorState, LoadingCards } from "@/components/Loading";
 import { BotCard } from "@/components/marketplace/BotCard";
 import { BotDetailDialog } from "@/components/marketplace/BotDetailDialog";
+import { DougHighlight } from "@/components/marketplace/DougHighlight";
 import { useBotImported } from "@/components/marketplace/hooks";
 import { PublishMarketplaceDialog } from "@/components/marketplace/PublishMarketplaceDialog";
 import { SendSkillDialog } from "@/components/marketplace/SendSkillDialog";
@@ -155,6 +156,10 @@ export function MarketplacePage({
           </FilterToggle>
         ))}
       </Toolbar>
+      {/* The Doug team's agents this workspace lacks, first (docs/adr/doug-0051-team-by-business.md, addendum 2026-12-06). */}
+      {tab !== "skills" && !category && !onlyPublished && data && (
+        <DougHighlight query={query} canAdd={data.permissions.canImportBots} />
+      )}
       {catalog.isLoading && <LoadingCards count={6} />}
       {catalog.isError && !data && <ErrorState error={catalog.error} onRetry={() => void catalog.refetch()} />}
       {data && bots.length + skills.length === 0 && (

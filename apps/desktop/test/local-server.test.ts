@@ -160,6 +160,15 @@ describe("which screen", () => {
     expect(hereView({ ...running, phase: "failing" }, null).kind).toBe("running");
   });
 
+  test("another build's database in the app's own folder: its question first, running or not", () => {
+    expect(hereView({ ...running, phase: "failing", otherBuild: true }, null)).toEqual({ kind: "otherBuild" });
+    expect(hereView({ ...running, run: false, phase: "off", otherBuild: true }, null)).toEqual({ kind: "otherBuild" });
+    // A terminal install's folder is never the app's to change.
+    expect(hereView({ ...running, run: false, installed: "terminal", otherBuild: true }, null).kind).not.toBe(
+      "otherBuild",
+    );
+  });
+
   test("running with no account left (its owner deleted theirs): the form asks who the new owner is", () => {
     const gone = { ...running, owner: false };
     expect(hereView(gone, null)).toEqual({ kind: "form", ask: true });
@@ -188,6 +197,8 @@ describe("what the popover, the cover and Preferences say", () => {
     expect(hereBanner(running)).toBeNull();
     expect(hereBanner({ ...running, phase: "stopped" })).toBe("stopped");
     expect(hereBanner({ ...running, phase: "failing" })).toBe("failing");
+    // Another build's database: the banner that leads to its question.
+    expect(hereBanner({ ...running, phase: "failing", otherBuild: true })).toBe("otherBuild");
     expect(hereBanner({ ...running, phase: "restarting" })).toBeNull();
     expect(hereBanner({ ...running, backTo: "0.6.0" })).toBe("back");
     expect(hereBanner({ ...running, run: false, phase: "off" })).toBeNull();
@@ -207,6 +218,7 @@ describe("what the popover, the cover and Preferences say", () => {
     expect(coverHere({ ...running, phase: "updating" }, LOCAL, false)).toBe("migrating");
     expect(coverHere({ ...running, phase: "stopped" }, LOCAL, false)).toBe("stopped");
     expect(coverHere({ ...running, phase: "failing" }, LOCAL, false)).toBe("failing");
+    expect(coverHere({ ...running, phase: "failing", otherBuild: true }, LOCAL, false)).toBe("otherBuild");
     expect(coverHere(running, LOCAL, true)).toBeNull();
     expect(coverHere(reached, TAILNET, false)).toBe("tailnetOff");
     expect(coverHere(reached, TAILNET, true)).toBeNull();
