@@ -4193,6 +4193,13 @@ export interface Gif {
   height: number;
 }
 
+/** A YouTube link's video, as its card shows it (`GET …/youtube/{videoId}`, docs/adr/doug-0150-youtube-cards.md). */
+export interface YouTubeVideo {
+  title: string;
+  /** The channel's name; null when YouTube gave none. */
+  channel: string | null;
+}
+
 /** A page of GIFs; `next` is the offset of the next page (null: no more). */
 export interface GifPage {
   gifs: Gif[];

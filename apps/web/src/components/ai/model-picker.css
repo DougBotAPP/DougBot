@@ -206,6 +206,14 @@
   color: var(--muted);
 }
 
+/* "Atualizar modelos" and "Mais opções", 8 apart, ending the foot. */
+.mp__foot-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 /* A phone's header: the mark alone (its words are the button's name), so the header's glyphs keep their line. */
 @media (max-width: 560px) {
   .channel__acts .mp-trigger .mp-label__text {

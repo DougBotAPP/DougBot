@@ -16199,7 +16199,10 @@
       "undo": "Annulla",
       "saved": "{{agent}} ora pensa con {{model}}.",
       "readOnly": "Solo gli admin e il proprietario dell'agente ne cambiano il modello.",
-      "workspaceSaved": "La tua conversazione con {{name}} torna a ragionare con l'IA del workspace."
+      "workspaceSaved": "La tua conversazione con {{name}} torna a ragionare con l'IA del workspace.",
+      "refresh": "Aggiorna modelli",
+      "refreshing": "Aggiornamento…",
+      "refreshed": "Elenco dei modelli aggiornato."
     },
     "title": "Chi pensa",
     "auto": {
@@ -27563,6 +27566,12 @@
     "retry": {
       "next": "Provider non disponibile · nuovo tentativo tra {{seconds}} s (tentativo {{attempt}})",
       "trying": "Provider non disponibile · nuovo tentativo (tentativo {{attempt}}, da {{elapsed}})"
+    },
+    "youtube": {
+      "video": "Video di YouTube",
+      "play": "Guarda {{title}}",
+      "on": "YouTube · {{channel}}",
+      "site": "YouTube"
     }
   },
   "contextMenu": {

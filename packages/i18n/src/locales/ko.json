@@ -15030,7 +15030,10 @@
       "undo": "되돌리기",
       "saved": "{{agent}}이(가) 이제 {{model}}(으)로 생각해요.",
       "readOnly": "관리자와 에이전트 소유자만 모델을 바꿀 수 있어요.",
-      "workspaceSaved": "{{name}}와(과) 나누는 내 대화가 다시 워크스페이스의 AI로 생각해요."
+      "workspaceSaved": "{{name}}와(과) 나누는 내 대화가 다시 워크스페이스의 AI로 생각해요.",
+      "refresh": "모델 새로고침",
+      "refreshing": "새로고침 중…",
+      "refreshed": "모델 목록을 새로고침했어요."
     },
     "title": "생각하는 AI",
     "auto": {
@@ -25962,6 +25965,12 @@
     "retry": {
       "next": "제공업체를 사용할 수 없음 · {{seconds}}초 후 다시 시도 ({{attempt}}번째)",
       "trying": "제공업체를 사용할 수 없음 · 다시 시도하는 중 ({{attempt}}번째, {{elapsed}} 동안)"
+    },
+    "youtube": {
+      "video": "YouTube 동영상",
+      "play": "{{title}} 재생",
+      "on": "YouTube · {{channel}}",
+      "site": "YouTube"
     }
   },
   "contextMenu": {

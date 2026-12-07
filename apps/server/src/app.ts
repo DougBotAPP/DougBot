@@ -209,7 +209,9 @@ export interface AppOptions {
  * - `/sw.js`              the web app's service worker (browser push, ADR 0071)
  * - everything else       web app (single-page app), when built
  */
-const APP_CSP_REST = "base-uri 'self'; frame-src 'self' blob: data: https://challenges.cloudflare.com";
+/** `youtube-nocookie.com`: a YouTube link's player, opened by a click on its card (docs/adr/doug-0150-youtube-cards.md). */
+const APP_CSP_REST =
+  "base-uri 'self'; frame-src 'self' blob: data: https://challenges.cloudflare.com https://www.youtube-nocookie.com";
 const APP_CSP = `frame-ancestors 'none'; ${APP_CSP_REST}`;
 
 /**
@@ -541,8 +543,8 @@ export function createApp(options: AppOptions) {
   // Security headers on every response: the app may not be framed (clickjacking of approval, merge and deploy
   // cards), <base> is pinned to our own origin, and HSTS is sent where the instance is served over TLS. `frame-src`
   // keeps a frame on our pages from navigating itself to another site with what it holds: an agent's page has no
-  // other way out (ADR 0019), and no policy inside the page can stop that. Frames are our own blobs (pages, PDFs)
-  // and the bot check.
+  // other way out (ADR 0019), and no policy inside the page can stop that. Frames are our own blobs (pages, PDFs),
+  // the bot check and YouTube's privacy-enhanced player (doug-0150), which holds nothing of ours.
   const httpsPublicUrl = options.services?.config.PUBLIC_URL?.startsWith("https:") ?? false;
   const extensionCsp = extensionFrameCsp(
     options.services?.config.BROWSER_EXTENSION_IDS,
