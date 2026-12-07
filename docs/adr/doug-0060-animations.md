@@ -256,3 +256,20 @@ replaces the 2026-12-05 bullet on the first question.
   also stands for a refusal: the callback stores Better Auth's code with the app's challenge, `/phone/redeem` gives it
   back to the verifier that matches, and the app shows the refusal as the e-mail's own lookup does (on the Cloud, the
   screen that says sign-up is by invitation and points to one's own server).
+
+## Addendum 2026-12-07: the QR code first
+
+The owner's review of the first question, against how other agent apps open: a person reaches their own server before
+any e-mail or Google button, and the store's curious downloads find a computer's code to read rather than a sign-in to
+try. DougBot Cloud stays for who was invited there and the companies the DougBot team set up (the launch sells the
+installation, not accounts). This replaces the 2026-12-06 bullet's "two doors as large as each other".
+
+- **The first question's main button reads the QR code** a computer shows (or "Continue on <host>" when the phone
+  already points at one's own server, with "Another server" under it). No e-mail field and no Google button on it.
+- **DougBot Cloud is the quieter answer under it**: its button in the plate look, and one line on who it is for.
+- **"Where's the QR code?"** opens, in place, where the computer shows the code, the address for who has none to read,
+  and how to install one's own, free. The rest of the 2026-12-06 addendum holds: the e-mail says where it goes, and its
+  foot goes back to the question.
+- **The Cloud's e-mail step warns first**: before anything is typed, one line in a glass card says an e-mail works there
+  only for a company the DougBot team set up or for someone invited there. An invitation's sign-in, which already has
+  its place, shows no warning.
