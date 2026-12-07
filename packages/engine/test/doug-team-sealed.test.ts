@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { createCipheriv, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { gzipSync } from "node:zlib";
 import { CLEANING_VERSION, contentDigest, type ImageRules, takeTexts } from "../scripts/doug-team-image";
 import { parseSealArgs, sealFile, verifyFile } from "../scripts/doug-team-seal";
@@ -25,6 +25,7 @@ import {
   dougTeamTextsSource,
   loadDougTeamTexts,
   SealedTextsNeedKeyError,
+  SHIPPED_DOUG_TEAM_TEXTS_ENC,
   textsOfFolder,
 } from "../src/doug-team/texts-load";
 import { TEST_DOUG_TEAM_TEXTS } from "./doug-team-texts";
@@ -246,6 +247,31 @@ describe("the boot's loader", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  test("a server without Docker reads the sealed file beside its bundle, after the image's", () => {
+    const dir = temp();
+    try {
+      const json = join(dir, "doug-team-texts.json");
+      const enc = join(dir, "doug-team-texts.enc");
+      const shipped = join(dir, "server-doug-team-texts.enc");
+      expect(dougTeamTextsSource(undefined, json, enc, shipped)).toBeNull();
+      writeFileSync(shipped, sealHouseBundle(small, HEX_KEY));
+      expect(dougTeamTextsSource(undefined, json, enc, shipped)).toBe(shipped);
+      writeFileSync(json, "{}");
+      expect(dougTeamTextsSource(undefined, json, enc, shipped)).toBe(shipped);
+      writeFileSync(enc, sealHouseBundle(small, HEX_KEY));
+      expect(dougTeamTextsSource(undefined, json, enc, shipped)).toBe(enc);
+      expect(dougTeamTextsSource("off", json, enc, shipped)).toBeNull();
+      expect(dougTeamTextsSource(undefined, json, join(dir, "none.enc"), null)).toBe(json);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("the shipped file sits in the native server's folder, beside lib/", () => {
+    expect(SHIPPED_DOUG_TEAM_TEXTS_ENC.endsWith(`${sep}doug-team-texts.enc`)).toBe(true);
+    expect(SHIPPED_DOUG_TEAM_TEXTS_ENC.startsWith("/usr/local/share/")).toBe(false);
   });
 
   test("a sealed file opens with the key, else with the relay's unlock, else says what it needs", async () => {

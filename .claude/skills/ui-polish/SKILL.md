@@ -138,6 +138,12 @@ Said once (a self-hosted test of 5 December 2026)
 64. A sheet never stands empty: closing its last content, or that content being over, closes it.
     `apps/mobile/test/features/stopped-sheet.test.ts` holds it.
 
+Type (the email pane, 7 December 2026)
+65. Inter's tabular figures ("tnum") take the hyphen too, at a figure's width ("E - mail"): the body's text never asks
+    for them, only a number that changes in place does (`tabular-nums` on its own class). Words beside a chip are the
+    chip's size, and one line of words beside a 32 button sits on its middle. `apps/web/test/vidro-rules.test.ts`
+    holds the first.
+
 No machine words
 53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing
     (`::block[…]`) never shows (`withoutStrayDirectives`), and a schedule is said by the apps in the reader's words

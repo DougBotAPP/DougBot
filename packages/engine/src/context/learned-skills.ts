@@ -441,6 +441,11 @@ export async function createSkillAsAgent(
     person?: string | null;
     personRules?: boolean;
     canEditAgent?: boolean;
+    /**
+     * Made off for the agent: its run read outside content or words that weren't the person's, so a person turns it on
+     * from the card the tool posts before it loads as trusted instructions (ADR 0120 addendum 2026-12-07).
+     */
+    held?: boolean;
   },
 ): Promise<SkillRow> {
   const name = input.name.trim().toLowerCase();
@@ -544,14 +549,23 @@ export async function createSkillAsAgent(
       createdByKind: "agent",
       createdById: ctx.agentId,
     });
-    await db
-      .insert(agentSkills)
-      .values({ orgId: ctx.orgId, agentId: ctx.agentId, skillId: skill.id, enabled: true, installedRevision: 1 });
+    await db.insert(agentSkills).values({
+      orgId: ctx.orgId,
+      agentId: ctx.agentId,
+      skillId: skill.id,
+      enabled: !input.held,
+      installedRevision: 1,
+    });
     await recordAgentActions(db, ctx, [
       {
         kind: "skill.created",
         target: { type: "skill", id: skill.id, title: name },
-        params: { name, asked: true, ...(input.personRules ? { personRules: true } : {}) },
+        params: {
+          name,
+          asked: true,
+          ...(input.personRules ? { personRules: true } : {}),
+          ...(input.held ? { held: true } : {}),
+        },
         before: null,
         after: { skillId: skill.id, noteIds: [] },
       },

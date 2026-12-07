@@ -83,8 +83,6 @@ export function withOpacity(color: string, opacity: number): string {
  */
 export interface TurnSnapshot {
   items: ToolItem[];
-  /** The text of each message it read (the "Leu seu recado" wells). */
-  quotes: Record<string, string>;
   at: number;
 }
 

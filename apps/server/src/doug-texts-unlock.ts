@@ -1,3 +1,5 @@
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import {
   type WalletRelayClient,
   WalletRelayError,
@@ -8,7 +10,9 @@ import { asc, type Database, schema } from "@dougbot/db";
 import {
   type DougTeamTexts,
   type DougTeamTrouble,
+  dougTeamTextsOfBytes,
   type HouseKeyStore,
+  isSealedBundle,
   loadDougTeamTexts,
   protectHouseMaterial,
   setDougTeamTexts,
@@ -33,14 +37,45 @@ const ASK_NOW_MS = 15_000;
 export const dougTextsRetryDelay = (failures: number, first = DOUG_TEXTS_RETRY_MS, max = DOUG_TEXTS_MAX_RETRY_MS) =>
   Math.min(first * 2 ** Math.min(Math.max(failures, 1) - 1, 30), max);
 
-/** The relay's route answered something that isn't a key; `code` is the relay's own, null from anything else. */
+/**
+ * The relay's route answered something that isn't a key (`craft/unlock`) or a sealed bundle (`craft/bundle`); `code` is
+ * the relay's own, null from anything else.
+ */
 class DougTextsNoKey extends Error {
   constructor(
     readonly status: number,
     readonly code: string | null,
+    route = "craft/unlock",
   ) {
-    super(`the wallet relay answered the house craft's unlock with ${status}${code ? ` ${code}` : ""}`);
+    super(`the wallet relay answered the house craft's ${route} with ${status}${code ? ` ${code}` : ""}`);
   }
+}
+
+/**
+ * The sealed texts come from DougBot's wallet relay (`GET craft/bundle`, doug-0136 addendum 2026-12-06): a server built
+ * from the repository has none of its own. `keepIn`: a folder the bundle is kept in between boots (under `FILES_DIR`),
+ * so a restart with the relay away opens it with the kept key; without it, the bundle lives in memory only.
+ */
+export interface DougTextsFromRelay {
+  fromRelay: true;
+  keepIn?: string | null;
+}
+
+/** The file a bundle fetched from the relay is kept in, inside `keepIn`. */
+export const RELAY_BUNDLE_FILE = "doug-team-texts.enc";
+
+/**
+ * What a server with no texts source of its own does (doug-0136 addendum 2026-12-06): with the wallet relay on, it
+ * fetches the sealed bundle there, kept under `FILES_DIR` between boots; without it, it says why the team is away
+ * (`relay_off`). `DOUG_TEAM_TEXTS=off` is the one way to want no team and hear nothing of it: null.
+ */
+export function dougTextsWithoutSource(
+  config: { DOUG_TEAM_TEXTS?: string; FILES_DIR?: string },
+  walletMode: "direct" | "relay" | "off",
+): DougTextsFromRelay | "relay_off" | null {
+  if (config.DOUG_TEAM_TEXTS?.trim().toLowerCase() === "off") return null;
+  if (walletMode !== "relay") return "relay_off";
+  return { fromRelay: true, keepIn: config.FILES_DIR ? join(config.FILES_DIR, ".house") : null };
 }
 
 /**
@@ -105,9 +140,14 @@ function failureOf(error: unknown): { cause: DougTeamTrouble; final: boolean } {
  * before the relay is asked, so a restart serves the team without waiting on dougbot.app, and the relay is asked
  * behind, so that its turning the installation away is still heard. That answer drops the kept key and takes the team
  * away. The key is never logged nor written readable.
+ *
+ * A server with no texts of its own (built from the repository, `source` `fromRelay`; doug-0136 addendum 2026-12-06)
+ * first fetches the sealed bundle from the relay (`GET craft/bundle`, for the same workspace), on the same tries, waits
+ * and troubles as the key, and keeps it sealed in `keepIn` for the kept key to open at the next boot.
  */
 export function unlockDougTextsThroughRelay(o: {
-  source: string;
+  /** The sealed texts: this server's file or address, or the relay's bundle (doug-0136 addendum 2026-12-06). */
+  source: string | DougTextsFromRelay;
   relay: Pick<WalletRelayClient, "request"> & Partial<Pick<WalletRelayClient, "services">>;
   /** One of this server's workspaces, the one the relay is asked for; null while there is none. Default: the oldest. */
   org?: () => Promise<string | null>;
@@ -138,15 +178,72 @@ export function unlockDougTextsThroughRelay(o: {
     if (timer) clearTimeout(timer);
     timer = null;
   };
-  const relayUnlock = async () => {
+  /** The workspace the relay is asked for; none yet is `NoWorkspaceYet`. */
+  const orgNow = async () => {
     const org = await (o.org ?? (() => oldestWorkspace(o.db)))();
-    if (!org) {
-      // A server just installed has nothing to ask for yet: a relay out of reach is still said as that, so the
-      // installer's end doesn't pass a closed door for a team on its way.
-      const answered = o.relay.services ? await o.relay.services() : undefined;
-      if (answered === null) throw new WalletRelayUnreachableError("no answer while the server has no workspace yet");
-      throw new NoWorkspaceYet(answered !== undefined);
+    if (org) return org;
+    // A server just installed has nothing to ask for yet: a relay out of reach is still said as that, so the
+    // installer's end doesn't pass a closed door for a team on its way.
+    const answered = o.relay.services ? await o.relay.services() : undefined;
+    if (answered === null) throw new WalletRelayUnreachableError("no answer while the server has no workspace yet");
+    throw new NoWorkspaceYet(answered !== undefined);
+  };
+  const fromRelay = typeof o.source === "string" ? null : o.source;
+  const keptFile = fromRelay?.keepIn ? join(fromRelay.keepIn, RELAY_BUNDLE_FILE) : null;
+  /** The bundle this process fetched from the relay: fetched once, the newest the relay's image carries. */
+  let fetched: Uint8Array | null = null;
+  const fetchBundle = async (): Promise<Uint8Array> => {
+    if (fetched) return fetched;
+    const org = await orgNow();
+    const res = await o.relay.request("craft/bundle", {
+      org,
+      timeoutMs: 60_000,
+      evenIfAway: true,
+      headers: { accept: "application/octet-stream" },
+    });
+    if (!res.ok) {
+      const body = (await res.json().catch(() => null)) as { error?: { code?: unknown } } | null;
+      throw new DougTextsNoKey(
+        res.status,
+        typeof body?.error?.code === "string" ? body.error.code : null,
+        "craft/bundle",
+      );
     }
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    // Only a sealed bundle is taken: a page from something in front of the relay is "away", asked again.
+    if (!isSealedBundle(bytes)) throw new DougTextsNoKey(res.status, null, "craft/bundle");
+    fetched = bytes;
+    if (keptFile && fromRelay?.keepIn) {
+      try {
+        await mkdir(fromRelay.keepIn, { recursive: true, mode: 0o700 });
+        const part = `${keptFile}.part`;
+        await writeFile(part, bytes, { mode: 0o600 });
+        await rename(part, keptFile);
+      } catch (error) {
+        o.log.warn("the Doug team's sealed bundle came, but couldn't be kept for the next boot", {
+          error: String(error),
+        });
+      }
+    }
+    return bytes;
+  };
+  /** What is on hand without asking anyone: the bundle fetched now, else the one kept from an earlier boot. */
+  const bundleOnHand = async (): Promise<Uint8Array | null> => {
+    if (fetched) return fetched;
+    if (!keptFile) return null;
+    const bytes = await readFile(keptFile).then(
+      (b) => new Uint8Array(b),
+      () => null,
+    );
+    return bytes && isSealedBundle(bytes) ? bytes : null;
+  };
+  /** Opens the texts with `key` or the relay's unlock: from this server's source, or the relay's bundle. */
+  const load = async (opts: { key?: string; relayUnlock?: () => Promise<string | null> }) => {
+    if (typeof o.source === "string") return loadDougTeamTexts(o.source, { token: o.token, ...opts });
+    return dougTeamTextsOfBytes(await fetchBundle(), opts);
+  };
+  const relayUnlock = async () => {
+    const org = await orgNow();
     // Asked even while the wallet remembers the relay as away: these tries are paced here, and a person's must dial.
     const res = await o.relay.request("craft/unlock", { method: "POST", org, timeoutMs: 15_000, evenIfAway: true });
     const body = (await res.json().catch(() => null)) as { key?: unknown; error?: { code?: unknown } } | null;
@@ -181,7 +278,14 @@ export function unlockDougTextsThroughRelay(o: {
     try {
       const key = await o.kept?.get();
       if (!key) return;
-      const texts = await loadDougTeamTexts(o.source, { token: o.token, key });
+      let texts: DougTeamTexts;
+      if (typeof o.source === "string") texts = await loadDougTeamTexts(o.source, { token: o.token, key });
+      else {
+        // Never waits on the relay: only a bundle already here, fetched now or kept from an earlier boot.
+        const bytes = await bundleOnHand();
+        if (!bytes) return;
+        texts = await dougTeamTextsOfBytes(bytes, { key });
+      }
       if (over) return;
       onKept = true;
       await opened(texts, "Doug team texts opened with the key kept from before: the wallet relay is asked again");
@@ -207,7 +311,7 @@ export function unlockDougTextsThroughRelay(o: {
     if (!onKept) await openWithKept();
     if (over) return;
     try {
-      const texts = await loadDougTeamTexts(o.source, { token: o.token, relayUnlock });
+      const texts = await load({ relayUnlock });
       if (over) return;
       stop();
       onKept = false;

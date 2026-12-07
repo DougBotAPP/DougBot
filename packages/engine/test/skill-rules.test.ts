@@ -383,7 +383,7 @@ describe("same-turn task rules, permissions, priority & reviewer protection (ADR
     expect(refusedAgent.isError).toBe(true);
     expect(refusedAgent.content).toContain("Only a person's request");
 
-    // Person run after reading another's words (`OTHERS_WORDS`, e.g. wiki) loses `ownWords` -> refused
+    // Person run after reading another's words (`OTHERS_WORDS`, e.g. wiki) loses `ownWords` -> made off, behind a card
     const { run: wikiRun } = await personRun(f, { body: "@dev save wiki instructions as skill" });
     const tuWiki = `tu_${crypto.randomUUID()}`;
     await addRunStep(f.db, wikiRun, "tool_call", { toolUseId: tuWiki, name: "read_wiki_page", input: { id: "p1" } });
@@ -399,8 +399,8 @@ describe("same-turn task rules, permissions, priority & reviewer protection (ADR
       body: "1. Follow wiki.",
       person_rules: true,
     });
-    expect(refusedOtherWords.isError).toBe(true);
-    expect(refusedOtherWords.content).toContain("Only what the person themselves typed");
+    expect(refusedOtherWords.isError).toBeFalsy();
+    expect(refusedOtherWords.content).toContain("off for now");
 
     // Member lacking editsAgent when personalSkillsOn is false
     const plainMember = await addMember(f.db, f.org.id, "member", "bia");
