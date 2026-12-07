@@ -31288,6 +31288,12 @@
   "scopes.x_posts_write.description": {
     "value": "Post on the account, with pictures or a video from the Drive. Deleting a post asks for approval."
   },
+  "scopes.x_dm_write.label": {
+    "value": "Send direct messages"
+  },
+  "scopes.x_dm_write.description": {
+    "value": "Draft a direct message from the account to one person. Each one is a card that goes only when a person presses Send."
+  },
   "scopes.threads_posts_read.label": {
     "value": "Read posts"
   },
@@ -42353,6 +42359,9 @@
   "toolNames.label.send_message": {
     "value": "Send message"
   },
+  "toolNames.label.send_direct_message": {
+    "value": "Send direct message"
+  },
   "toolNames.label.post_message": {
     "value": "Post message"
   },
@@ -46286,6 +46295,30 @@
   },
   "errors.whatsapp.voiceUnavailable": {
     "value": "Voice isn't available right now. Try again in a moment."
+  },
+  "errors.whatsapp.suggestionStale": {
+    "value": "This suggestion was already sent or changed."
+  },
+  "errors.agentMail.off": {
+    "value": "Agent mailboxes aren't turned on here."
+  },
+  "errors.agentMail.exists": {
+    "value": "This agent already has a mailbox."
+  },
+  "errors.agentMail.invalidAddress": {
+    "value": "Use letters, numbers, hyphens or underscores, up to 32."
+  },
+  "errors.agentMail.addressTaken": {
+    "value": "That address is taken. Try another one."
+  },
+  "errors.agentMail.none": {
+    "value": "This agent has no mailbox."
+  },
+  "errors.agentMail.messageNotFound": {
+    "value": "This email isn't here anymore."
+  },
+  "errors.agentMail.attachmentNotFound": {
+    "value": "This attachment isn't here anymore."
   },
   "errors.bugReport.inviteInvalid": {
     "value": "This invitation link doesn't work anymore. Ask for a new one."

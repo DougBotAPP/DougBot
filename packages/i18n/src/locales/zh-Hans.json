@@ -12457,6 +12457,10 @@
       "label": "发帖",
       "description": "在账号上发帖，可附 Drive 中的图片或视频。删除帖子需要审批。"
     },
+    "x_dm_write": {
+      "label": "发送私信",
+      "description": "为账号起草一条发给某个人的私信。每条都是一张卡片，只有有人按下“发送”才会发出。"
+    },
     "threads_posts_read": {
       "label": "读取帖子",
       "description": "读取账号的帖子、回复、提及和数据。"
@@ -17070,6 +17074,7 @@
       "get_users": "列出用户",
       "list_documents": "列出文档",
       "send_message": "发送消息",
+      "send_direct_message": "发送私信",
       "post_message": "发布消息",
       "schedule_message": "定时发送消息",
       "updates_slack_message": "编辑消息",
@@ -18541,7 +18546,17 @@
       "metaUnsupported": "使用 Meta 官方 API 的号码无法执行此操作。",
       "noPix": "请先在号码设置中添加 Pix 密钥。",
       "shortcutTaken": "另一条快捷回复已使用此快捷方式。",
-      "voiceUnavailable": "语音功能目前不可用。请稍后再试。"
+      "voiceUnavailable": "语音功能目前不可用。请稍后再试。",
+      "suggestionStale": "这条建议已经发送或已更改。"
+    },
+    "agentMail": {
+      "off": "这里没有开启智能体邮箱。",
+      "exists": "这个智能体已经有邮箱了。",
+      "invalidAddress": "请使用字母、数字、连字符或下划线，最多 32 个。",
+      "addressTaken": "这个地址已被占用。请换一个。",
+      "none": "这个智能体没有邮箱。",
+      "messageNotFound": "这封邮件已经不在了。",
+      "attachmentNotFound": "这个附件已经不在了。"
     },
     "bugReport": {
       "inviteInvalid": "此邀请链接已失效，请重新索取一个。",

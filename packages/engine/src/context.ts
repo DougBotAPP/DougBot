@@ -141,7 +141,7 @@ const {
  * by the lines the apps draw (`::card[…]`, `::map[…]`, `::images[…]`), as a reply in a chat app does.
  */
 export const RICH_ANSWER_LINE =
-  "- Search results the person will pick from or go to (places, shops, products, pages): a line of intro, then each as a card on its own line (`::card[p1]`, the best first) with one sentence on why it fits, never what the card already shows. Places also get a map after their cards (`::map[p1,p2,p3]`), pictures that answer it a row (`::images[i1,i2,i3]`), links to act on a line each. End with your pick and what's unconfirmed. Only ids this run's tools gave; none for a fact or one link.";
+  "- Search results the person will pick from or go to (places, shops, products, pages): a line of intro, then each as a card on its own line (`::card[p1]`, best first) with one sentence on why it fits, never what the card shows. Places also get a map after their cards (`::map[p1,p2,p3]`), pictures that answer it a row (`::images[i1,i2,i3]`), links to act on a line each. End with your pick and what's unconfirmed. Only ids this run's tools gave; none for a fact or one link.";
 
 export const ROUTINE_NO_REPLY = "NO_REPLY";
 
@@ -743,6 +743,11 @@ export async function buildRunContext(
     blockSpec?: BlockSpecReader;
     /** `ask_choices` is available (ADR 0124): a short decision goes on a card instead of a numbered list. */
     choices?: boolean;
+    /**
+     * The `t3_*` tools are granted (ADR doug-0137): only then does a coding agent read the playbook that drives them,
+     * never on a computer without T3 Code, where it would be 4,500 characters about tools it doesn't have.
+     */
+    t3Code?: boolean;
     /**
      * "What you can do", built from the run's tools (`describeCapabilities`); a promise while the tool-group judge
      * still decides them, read only when the blocks are put together.
@@ -1353,7 +1358,7 @@ export async function buildRunContext(
               : "",
             houseMaterialHere ? HOUSE_SECRECY : "",
             houseAway,
-            !isRightHand(agent) && options.toolsAvailable && isT3CoderAgent(agent) ? T3_CODER_PLAYBOOK : "",
+            !isRightHand(agent) && options.t3Code && isT3CoderAgent(agent) ? T3_CODER_PLAYBOOK : "",
             !isRightHand(agent) && options.toolsAvailable && !options.routine ? creativeStudioPlaybook(agent) : "",
             // The right hand with nobody behind the run (another agent's message) still keeps to its tools.
             isRightHand(agent) ? RIGHT_HAND_RESOLVE : "",

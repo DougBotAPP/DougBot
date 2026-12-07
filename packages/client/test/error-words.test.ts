@@ -522,6 +522,8 @@ const PLAIN_LINE = new Set([
   "avatar.portrait",
   // An agent's photo is picked, cropped square and sent by the app as a JPEG, PNG or WebP well under the limit: a
   // refusal is a fault of the app, not a choice the person can fix.
+  // An agent's mailbox opens only the folders the app lists (docs/adr/doug-0134-agent-mailbox.md).
+  "agent_mail.folder",
   "agent_photo.empty",
   "agent_photo.file",
   "agent_photo.too_large",

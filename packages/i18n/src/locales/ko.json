@@ -12360,6 +12360,10 @@
       "label": "게시하기",
       "description": "Drive의 사진이나 동영상과 함께 계정에 게시합니다. 게시물 삭제는 승인을 요청합니다."
     },
+    "x_dm_write": {
+      "label": "다이렉트 메시지 보내기",
+      "description": "계정에서 한 사람에게 보낼 다이렉트 메시지 초안을 씁니다. 각 메시지는 카드가 되며, 누군가 보내기를 눌러야만 전송됩니다."
+    },
     "threads_posts_read": {
       "label": "게시물 읽기",
       "description": "계정의 게시물, 답글, 멘션과 성과를 읽습니다."
@@ -16950,6 +16954,7 @@
       "get_users": "사용자 목록 조회",
       "list_documents": "문서 목록 조회",
       "send_message": "메시지 보내기",
+      "send_direct_message": "다이렉트 메시지 보내기",
       "post_message": "메시지 게시",
       "schedule_message": "메시지 예약",
       "updates_slack_message": "메시지 편집",
@@ -18421,7 +18426,17 @@
       "metaUnsupported": "Meta 공식 API 번호에서는 이 기능을 사용할 수 없어요.",
       "noPix": "먼저 번호 설정에서 Pix 키를 추가해 주세요.",
       "shortcutTaken": "다른 빠른 답장에서 이미 이 단축키를 사용하고 있어요.",
-      "voiceUnavailable": "지금은 음성을 사용할 수 없어요. 잠시 후 다시 시도해 보세요."
+      "voiceUnavailable": "지금은 음성을 사용할 수 없어요. 잠시 후 다시 시도해 보세요.",
+      "suggestionStale": "이 제안은 이미 보냈거나 바뀌었습니다."
+    },
+    "agentMail": {
+      "off": "여기서는 에이전트 메일함이 켜져 있지 않습니다.",
+      "exists": "이 에이전트에는 이미 메일함이 있습니다.",
+      "invalidAddress": "영문자, 숫자, 하이픈 또는 밑줄을 32자 이내로 사용하세요.",
+      "addressTaken": "이미 사용 중인 주소입니다. 다른 주소를 시도하세요.",
+      "none": "이 에이전트에는 메일함이 없습니다.",
+      "messageNotFound": "이 이메일은 더 이상 없습니다.",
+      "attachmentNotFound": "이 첨부 파일은 더 이상 없습니다."
     },
     "bugReport": {
       "inviteInvalid": "이 초대 링크는 더 이상 사용할 수 없어요. 새 링크를 요청해 주세요.",

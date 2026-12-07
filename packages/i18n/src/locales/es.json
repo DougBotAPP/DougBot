@@ -13317,6 +13317,10 @@
       "label": "Publicar",
       "description": "Publicar en la cuenta, con fotos o un video del Drive. Borrar una publicación pide aprobación."
     },
+    "x_dm_write": {
+      "label": "Enviar mensajes directos",
+      "description": "Redactar un mensaje directo de la cuenta a una persona. Cada uno es una tarjeta que solo se envía cuando alguien pulsa Enviar."
+    },
     "threads_posts_read": {
       "label": "Leer publicaciones",
       "description": "Leer las publicaciones de la cuenta, sus respuestas, menciones y resultados."
@@ -18096,6 +18100,7 @@
       "get_users": "Listar personas",
       "list_documents": "Listar documentos",
       "send_message": "Enviar mensaje",
+      "send_direct_message": "Enviar mensaje directo",
       "post_message": "Publicar mensaje",
       "schedule_message": "Programar mensaje",
       "updates_slack_message": "Editar mensaje",
@@ -19627,7 +19632,17 @@
       "metaUnsupported": "Un número con la API oficial de Meta no puede hacer esto.",
       "noPix": "Agrega primero una clave Pix en la configuración del número.",
       "shortcutTaken": "Otra respuesta rápida ya usa este atajo.",
-      "voiceUnavailable": "La voz no está disponible ahora. Inténtalo de nuevo en un momento."
+      "voiceUnavailable": "La voz no está disponible ahora. Inténtalo de nuevo en un momento.",
+      "suggestionStale": "Esta sugerencia ya se envió o cambió."
+    },
+    "agentMail": {
+      "off": "Los buzones de los agentes no están activados aquí.",
+      "exists": "Este agente ya tiene un buzón.",
+      "invalidAddress": "Usa letras, números, guiones o guiones bajos, hasta 32.",
+      "addressTaken": "Esa dirección ya está en uso. Prueba con otra.",
+      "none": "Este agente no tiene buzón.",
+      "messageNotFound": "Este correo ya no está aquí.",
+      "attachmentNotFound": "Este adjunto ya no está aquí."
     },
     "bugReport": {
       "inviteInvalid": "Este enlace de invitación ya no funciona. Pide uno nuevo.",

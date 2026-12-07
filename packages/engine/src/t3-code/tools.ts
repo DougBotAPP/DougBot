@@ -34,6 +34,9 @@ const T3_TOOL_NAMES = [
   "t3_call",
 ] as const;
 
+/** Whether `name` is one of the `t3_*` tools this source lists (ADR doug-0137). */
+export const isT3Tool = (name: string) => (T3_TOOL_NAMES as readonly string[]).includes(name);
+
 /** Read-only T3 Code MCP tools that never mutate repos, threads, or external PRs. */
 export const T3_READONLY_MCP_TOOLS = new Set<string>([
   "orchestrator_capabilities",

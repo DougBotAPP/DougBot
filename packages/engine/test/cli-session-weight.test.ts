@@ -297,10 +297,14 @@ test("the listing leaves out bounds that tell the model nothing; the gateway sti
  * fixtures of then): the agent's system text 16,201 and tools/list 29,716; the Doug's 25,646 and 34,121. Before the
  * second (2026-12-06, these fixtures: tasks and request_approval besides): tools/list 33,390 with a computer, 25,883
  * without one, 37,837 with the browser in a routine's run, the Doug's 33,403.
+ * The instructions' architecture (docs/adr/doug-0142-agent-instructions-clarity-and-architecture.md, 2026-12-06) names
+ * here the tool behind each card that asks, the delegation, what is kept where and when a live block fits, and adds the
+ * screen's rule to "# Approvals": the system text went past 13,600 to 14,414 (the Doug's past 23,000 to 23,826). Its lines in
+ * fewer words where a CLI session reads them came back to 14,214 and 23,626, which these ceilings hold.
  */
 const CEILING = {
-  agent: { system: 13_600, tools: 30_000 },
+  agent: { system: 14_300, tools: 30_000 },
   noComputer: { tools: 24_000 },
   browser: { tools: 33_000 },
-  doug: { system: 23_000, tools: 30_500 },
+  doug: { system: 23_700, tools: 30_500 },
 };

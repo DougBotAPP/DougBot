@@ -9251,6 +9251,11 @@ export const enRest = {
       label: "Post",
       description: "Post on the account, with pictures or a video from the Drive. Deleting a post asks for approval.",
     },
+    x_dm_write: {
+      label: "Send direct messages",
+      description:
+        "Draft a direct message from the account to one person. Each one is a card that goes only when a person presses Send.",
+    },
     threads_posts_read: {
       label: "Read posts",
       description: "Read the account's posts, their replies, mentions and results.",
@@ -15317,6 +15322,7 @@ export const enRest = {
       list_documents: "List documents",
       // Slack and Microsoft Teams
       send_message: "Send message",
+      send_direct_message: "Send direct message",
       post_message: "Post message",
       schedule_message: "Schedule message",
       updates_slack_message: "Edit message",
@@ -16837,6 +16843,17 @@ export const enRest = {
       noPix: "Add a Pix key in the number's settings first.",
       shortcutTaken: "Another quick reply already uses this shortcut.",
       voiceUnavailable: "Voice isn't available right now. Try again in a moment.",
+      suggestionStale: "This suggestion was already sent or changed.",
+    },
+    /** An agent's own mailbox (docs/adr/doug-0134-agent-mailbox.md). */
+    agentMail: {
+      off: "Agent mailboxes aren't turned on here.",
+      exists: "This agent already has a mailbox.",
+      invalidAddress: "Use letters, numbers, hyphens or underscores, up to 32.",
+      addressTaken: "That address is taken. Try another one.",
+      none: "This agent has no mailbox.",
+      messageNotFound: "This email isn't here anymore.",
+      attachmentNotFound: "This attachment isn't here anymore.",
     },
     bugReport: {
       inviteInvalid: "This invitation link doesn't work anymore. Ask for a new one.",
