@@ -54,7 +54,7 @@ const ROSTER = join(ENGINE, "src/doug-team");
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 
-/** The SONY's 21 house skills, in the order its roster lists them. */
+/** The SONY's 22 house skills, in the order its roster lists them. */
 export const SONY_SKILLS = [
   "direcao-de-video",
   "corte-pela-forma-de-onda",
@@ -62,6 +62,7 @@ export const SONY_SKILLS = [
   "render-nuvem-modal",
   "timeline-e-filmcraft",
   "melhoria-continua-edicao",
+  "recorte-de-pessoa",
   "edit-falando",
   "tela-dividida",
   "cortes-de-live",
@@ -315,6 +316,7 @@ const BODY_SOURCES: Readonly<Record<SonySkill, string[]>> = {
   ],
   "timeline-e-filmcraft": ["ref:motion-e-promo-render.md", "ref:fluxo-no-dougbot.md"],
   "melhoria-continua-edicao": ["skill:licoes-das-revisoes", "ref:erros-que-nao-voltam.md"],
+  "recorte-de-pessoa": [],
   "edit-falando": ["skill:falando-premium-emocional"],
   "tela-dividida": ["skill:tela-dividida-premium"],
   "cortes-de-live": ["skill:cortes-de-live-premium"],

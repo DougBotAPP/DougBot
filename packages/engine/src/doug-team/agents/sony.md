@@ -26,6 +26,7 @@ skills:
   - render-nuvem-modal
   - timeline-e-filmcraft
   - melhoria-continua-edicao
+  - recorte-de-pessoa
   - edit-falando
   - tela-dividida
   - cortes-de-live
