@@ -7,6 +7,7 @@ import {
   withRepeat,
   withTiming,
 } from "react-native-reanimated";
+import { CALM } from "@/ui/calm";
 import { useLivePaused } from "./live";
 
 /**
@@ -18,7 +19,7 @@ import { useLivePaused } from "./live";
  */
 export function useLoop(periodMs: number, moving: boolean): SharedValue<number> {
   const paused = useLivePaused();
-  const on = moving && !paused;
+  const on = moving && !paused && !CALM;
   const phase = useSharedValue(0);
   useEffect(() => {
     if (!on) {

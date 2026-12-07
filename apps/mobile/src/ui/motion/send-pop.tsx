@@ -11,6 +11,7 @@ import Animated, {
   withDelay,
   withTiming,
 } from "react-native-reanimated";
+import { CALM } from "../calm";
 import { useTheme } from "../theme";
 import { SEND_SHOCKWAVE_SHADER, shockwaveEnvelope } from "./vidro-lima";
 import { getVidroEffect } from "./vidro-skia";
@@ -38,6 +39,8 @@ export function useSendPop(): { count: number; popping: boolean; pop: () => void
     popping,
     pop: () => {
       setCount((n) => n + 1);
+      // Still (`CALM`): the button gives way at once, nothing to be seen.
+      if (CALM) return;
       setPopping(true);
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(() => setPopping(false), POP_HOLD_MS);

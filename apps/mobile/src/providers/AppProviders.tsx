@@ -6,6 +6,7 @@ import { I18nextProvider } from "react-i18next";
 import { AppState } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
+import { ReducedMotionConfig, ReduceMotion } from "react-native-reanimated";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { BotClockProvider } from "@/agent/bot-clock";
 import { frameClock } from "@/agent/clock";
@@ -15,6 +16,7 @@ import { authClient } from "@/lib/auth";
 import { outboxStoreFor } from "@/lib/outbox";
 import { usePlace } from "@/lib/server";
 import { snapshotStoreFor } from "@/lib/snapshot";
+import { CALM } from "@/ui/calm";
 import { hintTouches } from "@/ui/hints";
 import { ToastHost } from "@/ui/Toast";
 import { TextScaleProvider } from "@/ui/text-scale";
@@ -87,6 +89,8 @@ export function AppProviders({ children }: { children: ReactNode }) {
   return (
     // Every touch passes here: a tap away from an open ⓘ hint closes it.
     <GestureHandlerRootView style={{ flex: 1 }} {...hintTouches}>
+      {/* Every Reanimated animation ends where it goes at once, loops included (`CALM`, doug-0147). */}
+      {CALM ? <ReducedMotionConfig mode={ReduceMotion.Always} /> : null}
       <SafeAreaProvider>
         <KeyboardProvider>
           <ThemeProvider>
