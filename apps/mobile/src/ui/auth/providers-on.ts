@@ -16,3 +16,19 @@ export function socialProvidersOn(
   if (!on) return [];
   return ORDER.filter((p) => on[p] === true && (!only || only.includes(p)));
 }
+
+/** What the server's sign-in settings say of its providers (`GET /api/app/auth-config`). */
+type ProvidersConfig = { socialProviders?: Partial<Record<SignInProvider, boolean>>; googleRelay?: boolean };
+
+/**
+ * Whether this server's Google sign-in goes through DougBot's relay: no Google client of its own, the relay on
+ * (docs/adr/doug-0061-google-relay.md, addendum 2026-12-07). Google is then offered on every server, Cloud or one's own.
+ */
+export const googleThroughRelay = (config: ProvidersConfig | undefined): boolean =>
+  config?.googleRelay === true && config.socialProviders?.google !== true;
+
+/** The providers the server has on, Google also where it signs in through the relay. */
+export function providersOf(config: ProvidersConfig | undefined): Partial<Record<SignInProvider, boolean>> | undefined {
+  if (!config?.socialProviders) return undefined;
+  return googleThroughRelay(config) ? { ...config.socialProviders, google: true } : config.socialProviders;
+}

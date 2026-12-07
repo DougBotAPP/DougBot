@@ -7,6 +7,7 @@ import { APIError, createAuthEndpoint, isAPIError } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
 import { handleOAuthUserInfo } from "better-auth/oauth2";
 import { z } from "zod";
+import { isAppLink, issuePhoneCode, REFUSAL_CODE } from "./phone-browser-sign-in";
 import { RELAY_CALLBACK_PATH } from "./routes/google-relay";
 
 /**
@@ -51,6 +52,12 @@ interface RelayState {
   redirect: string;
   access: string | null;
   expiresAt: number;
+  /**
+   * A phone app's sign-in: its challenge, with `redirect` a link into the app. The callback then leaves no session in
+   * the browser and goes back to the app with a one-time code (`issuePhoneCode`), as the phone's own provider
+   * sign-ins do (phone-browser-sign-in.ts; addendum 2026-12-07 of docs/adr/doug-0061-google-relay.md).
+   */
+  challenge?: string | null;
 }
 
 const sealKey = (config: Config) => Buffer.from(deriveSecret(config.AGENTES_SECRET, "google-relay"), "hex");
@@ -102,7 +109,11 @@ export function googleRelaySignIn(deps: GoogleRelaySignInDeps) {
         "/google-relay/start",
         {
           method: "GET",
-          query: z.object({ redirect: z.string().max(2048).optional(), access: z.string().max(100).optional() }),
+          query: z.object({
+            redirect: z.string().max(2048).optional(),
+            access: z.string().max(100).optional(),
+            challenge: z.string().max(100).optional(),
+          }),
         },
         async (ctx) => {
           const relay = googleRelayOrigin(config);
@@ -110,12 +121,16 @@ export function googleRelaySignIn(deps: GoogleRelaySignInDeps) {
           const state = randomBytes(32).toString("base64url");
           const verifier = randomBytes(32).toString("base64url");
           const access = ctx.query.access && EARLY_ACCESS_TOKEN.test(ctx.query.access) ? ctx.query.access : null;
+          // The phone app's: its challenge and a link back into it, both or neither.
+          const challenge = ctx.query.challenge && KEY.test(ctx.query.challenge) ? ctx.query.challenge : null;
+          const toApp = challenge !== null && isAppLink(ctx.context, ctx.query.redirect);
           const sealed = seal(config, {
             state,
             verifier,
-            redirect: safeRedirect(ctx.query.redirect) ?? "/",
+            redirect: toApp ? (ctx.query.redirect as string) : (safeRedirect(ctx.query.redirect) ?? "/"),
             access,
             expiresAt: Date.now() + RELAY_STATE_MS,
+            challenge: toApp ? challenge : null,
           });
           ctx.setCookie(RELAY_COOKIE, sealed, { ...cookie, maxAge: RELAY_STATE_MS / 1000 });
           const params = new URLSearchParams({
@@ -149,9 +164,20 @@ export function googleRelaySignIn(deps: GoogleRelaySignInDeps) {
           if (!kept || kept.expiresAt <= Date.now() || !ctx.query.state || ctx.query.state !== kept.state) {
             return refuse("state_mismatch");
           }
-          if (ctx.query.error) return refuse(/^[a-z_]{1,60}$/.test(ctx.query.error) ? ctx.query.error : "invalid_code");
+          // A phone app's sign-in goes back to the app with a code for what it ended in, never a session here.
+          const phone = kept.challenge && isAppLink(ctx.context, kept.redirect) ? kept.challenge : null;
+          const toApp = async (challenge: string, record: { token: string } | { error: string }): Promise<never> => {
+            const back = new URL(kept.redirect);
+            back.searchParams.set("phone_code", await issuePhoneCode(ctx.context, { challenge, ...record }));
+            throw ctx.redirect(back.toString());
+          };
+          /** A refusal where the sign-in started: the phone app (which says why) or the sign-in page. */
+          const refuseThere = async (code: string): Promise<never> =>
+            phone ? toApp(phone, { error: REFUSAL_CODE.test(code) ? code : "server_error" }) : refuse(code);
+          if (ctx.query.error)
+            return await refuseThere(/^[a-z_]{1,60}$/.test(ctx.query.error) ? ctx.query.error : "invalid_code");
           const ticket = ctx.query.ticket;
-          if (!ticket || !KEY.test(ticket)) return refuse("no_code");
+          if (!ticket || !KEY.test(ticket)) return await refuseThere("no_code");
 
           const res = await http(`${relay}/api/google-relay/redeem`, {
             method: "POST",
@@ -159,14 +185,14 @@ export function googleRelaySignIn(deps: GoogleRelaySignInDeps) {
             body: JSON.stringify({ ticket, code_verifier: kept.verifier, origin: ownOrigin }),
             signal: AbortSignal.timeout(REDEEM_TIMEOUT_MS),
           }).catch(() => null);
-          if (!res) return refuse("server_error");
-          if (res.status >= 400 && res.status < 500) return refuse("invalid_code");
-          if (!res.ok) return refuse("server_error");
+          if (!res) return await refuseThere("server_error");
+          if (res.status >= 400 && res.status < 500) return await refuseThere("invalid_code");
+          if (!res.ok) return await refuseThere("server_error");
           const parsed = Identity.safeParse(await res.json().catch(() => null));
-          if (!parsed.success) return refuse("unable_to_get_user_info");
+          if (!parsed.success) return await refuseThere("unable_to_get_user_info");
           const who = parsed.data;
           // Never an address Google didn't confirm: it would let anyone take the account that holds it.
-          if (who.emailVerified !== true) return refuse("email_not_verified");
+          if (who.emailVerified !== true) return await refuseThere("email_not_verified");
 
           deps.note({ email: who.email, access: kept.access });
           let result: Awaited<ReturnType<typeof handleOAuthUserInfo>>;
@@ -187,11 +213,12 @@ export function googleRelaySignIn(deps: GoogleRelaySignInDeps) {
           } catch (error) {
             // The sign-up hook's refusals (`SIGNUP_CLOSED`, `OWNER_CLAIM_REQUIRED`, a blocked account) by their code,
             // as Better Auth's own callback sends them.
-            if (isAPIError(error) && typeof error.body?.code === "string") return refuse(error.body.code);
+            if (isAPIError(error) && typeof error.body?.code === "string") return await refuseThere(error.body.code);
             throw error;
           }
           if (result.error || !result.data)
-            return refuse((result.error ?? "unable to create user").split(" ").join("_"));
+            return await refuseThere((result.error ?? "unable to create user").split(" ").join("_"));
+          if (phone) return await toApp(phone, { token: result.data.session.token });
           await setSessionCookie(ctx, result.data);
           throw ctx.redirect(kept.redirect);
         },
