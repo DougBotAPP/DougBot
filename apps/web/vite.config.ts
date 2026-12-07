@@ -9,6 +9,7 @@ import { preloadLocale } from "./vite-locale-preload";
 import { precompress } from "./vite-precompress";
 import { releaseNotes } from "./vite-release-notes";
 import { preloadRoutes } from "./vite-route-preload";
+import { screenAlone } from "./vite-screen-alone";
 import { splitCss } from "./vite-split-css";
 
 // In development the web app runs on Vite (port 5173) and proxies /api,
@@ -32,6 +33,8 @@ export default defineConfig({
     splitCss(),
     headOrder(),
     precompress(),
+    // The phone's screen page never runs the web app (vite-screen-alone.ts, ADR 0098).
+    screenAlone(),
   ],
   // One copy of Yjs: it checks its own types with instanceof (live files, ADR 0196).
   resolve: {
