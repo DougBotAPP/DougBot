@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { type RealtimeEvent, userTopic } from "@dougbot/adapters";
-import { and, eq, schema, sql } from "@dougbot/db";
+import { and, eq, rowsOf, schema, sql } from "@dougbot/db";
 import {
   addAgentReaction,
   addChannelMember,
@@ -131,6 +131,43 @@ test("mentions, DMs, filters and counts; the actor never hears their own action"
   expect(await notificationCounts(deps(), bia.id, f.org.id)).toEqual({ unread: 2, waiting: 0 });
   // Every workspace she reads in one call: the apps' list of workspaces across servers (ADR 0154).
   expect(await notificationCountsByOrg(deps(), bia.id)).toEqual([{ orgId: f.org.id, unread: 2, waiting: 0 }]);
+});
+
+test("a mention or a reply reaches who reads the conversation: its members, and a channel's administrators", async () => {
+  f = await setup();
+  const { bia } = await people();
+  // Neither is in #general: Dora administers the workspace, Edu doesn't.
+  const dora = await addMember(f.db, f.org.id, "admin", "dora");
+  const edu = await addMember(f.db, f.org.id, "member", "edu");
+  await listMembers(f.db, f.org.id); // assigns their handles
+  const root = await post(f.owner.id, "Planejamento da semana");
+  // Both wrote in the thread once (written here as no app would let Edu).
+  for (const u of [dora, edu]) {
+    await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: f.general.id,
+      threadId: root.id,
+      author: { type: "person", userId: u.id },
+      body: "Anotado",
+    });
+  }
+  await drainOutbox(f.db, f.handlers);
+  await f.db.delete(schema.notifications);
+  await post(bia.id, "@dora @edu vejam a pauta", root.id);
+  const heard = async (userId: string) => (await inbox(userId)).items.map((n) => n.kind).sort();
+  expect(await heard(dora.id)).toEqual(["mention"]);
+  expect(await heard(edu.id)).toEqual([]);
+  expect(await heard(f.owner.id)).toEqual(["thread_reply"]);
+
+  // The statement that tells who reads a channel carries only a channel's rule: a live file's alone took about 4 ms to
+  // plan on every call (the tests' database keeps statements as the built-in one does: `pg_prepared_statements`).
+  const kept = rowsOf<{ statement: string }>(
+    await f.db.execute(
+      sql`select statement from pg_prepared_statements where statement like 'select u.id from "users" u%'`,
+    ),
+  );
+  expect(kept.length).toBeGreaterThan(0);
+  expect(kept.filter((k) => k.statement.includes("artifacts"))).toEqual([]);
 });
 
 test("an agent's answer reaches the person who asked, merged per conversation; reading it there resolves it", async () => {

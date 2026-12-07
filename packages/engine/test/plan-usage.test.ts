@@ -553,3 +553,43 @@ test("an agent with no account where the computer never proved its own sign-in c
   const after = await orgPlanUsage(f.db, f.owner.id, f.org.id);
   expect(after.accounts.find((a) => a.accountId === null)?.agents.map((a) => a.name)).toEqual(["Atlas"]);
 });
+
+test("the prompt cache: the month's hit rate overall, per agent and per model, from cache read over the whole prompt", async () => {
+  await scene();
+  const row = (model: string, input: number, cacheRead: number, cacheWrite: number) => ({
+    orgId: f.org.id,
+    agentId: f.agent.id,
+    kind: "agent" as const,
+    provider: "anthropic",
+    model,
+    requestedModel: model,
+    inputTokens: input,
+    outputTokens: 50,
+    cacheReadTokens: cacheRead,
+    cacheWriteTokens: cacheWrite,
+    costNanoUsd: 1_000,
+  });
+  await f.db
+    .insert(schema.usageRecords)
+    .values([row("claude-sonnet-5-5", 100, 700, 200), row("claude-haiku-5-5", 500, 0, 500)]);
+
+  const view = await orgPlanUsage(f.db, f.owner.id, f.org.id);
+  // `input` excludes the cache: the whole prompt is 100+700+200 + 500+0+500.
+  expect(view.cache).toEqual({
+    inputTokens: 600,
+    cacheReadTokens: 700,
+    cacheWriteTokens: 700,
+    totalPromptTokens: 2_000,
+    cacheHitRate: 0.35,
+  });
+  expect(view.cacheByAgent.map((a) => [a.agentId, a.name, a.cacheHitRate])).toEqual([[f.agent.id, "Dev", 0.35]]);
+  // Equal prompts: by name.
+  expect(view.cacheByModel.map((m) => [m.model, m.totalPromptTokens, m.cacheHitRate])).toEqual([
+    ["claude-haiku-5-5", 1_000, 0],
+    ["claude-sonnet-5-5", 1_000, 0.7],
+  ]);
+
+  const agent = await agentPlanUsage(f.db, f.owner.id, f.org.id, f.agent.id);
+  expect(agent.cache.cacheHitRate).toBe(0.35);
+  expect(agent.cacheByModel.map((m) => m.model)).toEqual(["claude-haiku-5-5", "claude-sonnet-5-5"]);
+});

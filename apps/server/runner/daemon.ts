@@ -15,6 +15,7 @@ import {
   type AccountKind,
   type AgentScope,
   ALL_AGENTS,
+  type ComputerUseAgent,
   type EgressUpstream,
   isAccountId,
   isAccountKind,
@@ -91,6 +92,7 @@ import { ensureBrowserBindPolicy, prepareAgents } from "./browser-bind-policy";
 import { BrowserViews } from "./browser-views";
 import { Calibrator, type CalibratorOptions } from "./calibrate";
 import { CliInstaller, type CliInstallerOptions, gitBashPath } from "./cli-install";
+import { ComputerUseStops, computerUseOf } from "./computer-use";
 import {
   accessToStore,
   configPath,
@@ -521,6 +523,8 @@ export class RunnerDaemon implements RequestObserver {
   private readonly networkRetirementWarnings = new Set<string>();
   private networkProcesses: NetworkProcess[] | null = null;
   private readonly jobs = new Map<string, ControlJob>();
+  /** The tray's per-agent Stop on the screen and browsers (`COMPUTER_USE_STOP_PROTOCOL`). */
+  private readonly computerUse = new ComputerUseStops(() => this.now());
   readonly activity: ActivityLog;
   private readonly requests: AccessRequests;
   private pairing: AbortController | null = null;
@@ -1743,6 +1747,7 @@ export class RunnerDaemon implements RequestObserver {
       codex: { runnerHome: home, mcp: mcpCommand, runs: codexRuns, app: codexApp },
       paused: () => this.stopping || this.pauseState().paused,
       restarting: () => this.restartAskedAt !== null,
+      computerUse: this.computerUse,
       setPause: (paused, until, by) => (paused ? this.pause(until, by) : this.resume()),
       // A config written later without the mode never turns a system session back into one that does agents' work.
       systemMode: () => config.mode === "system" || this.stored?.mode === "system",
@@ -2713,6 +2718,33 @@ export class RunnerDaemon implements RequestObserver {
     const agent = this.agents.find((a) => a.id === agentId);
     this.opts.log(`apps use of ${agent?.handle ?? agentId} stopped from the app`);
     return s.apps.stop(agentId);
+  }
+
+  /** The agents using this computer's screen or a browser lately, for the tray (`computerUse.list`). */
+  computerUseList(): { agents: ComputerUseAgent[] } {
+    return { agents: computerUseOf(this.jobs.values(), this.now(), (id) => this.computerUse.isStopped(id)) };
+  }
+
+  /**
+   * The tray's Stop on one agent's Computer Use: it lets go of this Mac's screen if it holds it, and its screen,
+   * browser and person's-apps commands are refused a while (`ComputerUseStops`). Its browser stays open with its
+   * profile, its process and turn go on (the refusal is an answer it reads), and no other agent is touched.
+   */
+  computerUseStop(agentId: string): { stopped: boolean } {
+    if (!agentId) throw new ControlError("bad_request", "Which agent?");
+    this.computerUse.stop(agentId);
+    const agent = this.agents.find((a) => a.id === agentId);
+    this.opts.log(`computer use of ${agent?.handle ?? agentId} stopped from the app`);
+    this.macDesktop?.release(agentId);
+    this.session?.apps.stop(agentId);
+    // The tray and the notch stop saying it uses the screen.
+    for (const job of this.jobs.values()) {
+      if (job.agent?.id !== agentId || !job.using) continue;
+      const { using: _using, usingAt: _usingAt, ...rest } = job;
+      this.jobs.set(job.id, rest);
+      this.emit({ kind: "job.started", job: rest });
+    }
+    return { stopped: true };
   }
 
   /** The Notch's "Parar": immediately stops an active macOS Computer Use session. */

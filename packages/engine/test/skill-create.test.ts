@@ -3,6 +3,7 @@ import { eq, schema } from "@dougbot/db";
 import {
   actionsFor,
   addRunStep,
+  decideProposal,
   enabledSkills,
   insertMessage,
   linkRunActions,
@@ -94,7 +95,26 @@ describe("an agent makes a skill when a person asks (ADR 0120, addendum of 2026-
     expect(await enabledSkills(f.db, f.org.id, f.agent.id)).toEqual([]);
   });
 
-  test("refused after outside content, for a name already here, with a credential, and past the run's limit", async () => {
+  test("after outside content the skill is made off, and the person's click on the card turns it on (addendum 2026-12-07)", async () => {
+    f = await setup({ skillTools: true });
+    const read = await personRun(f);
+    const toolUseId = `tu_${crypto.randomUUID()}`;
+    await addRunStep(f.db, read, "tool_call", { toolUseId, name: "web_fetch", input: { url: "https://example.com" } });
+    await addRunStep(f.db, read, "tool_result", { toolUseId, name: "web_fetch", content: "page", isError: false });
+    const out = await invoke(read, "create_skill", skill("weekly-report"));
+    expect(out.isError).toBeFalsy();
+    expect(out.content).toContain("off for now");
+    expect(await enabledSkills(f.db, f.org.id, f.agent.id)).toEqual([]);
+
+    const messageId = (out.data as { actionCard?: { messageId?: string } }).actionCard?.messageId ?? "";
+    const [card] = await f.db.select().from(schema.messages).where(eq(schema.messages.id, messageId));
+    const ids = ((card?.meta ?? {}) as { actionCard?: { proposalIds?: string[] } }).actionCard?.proposalIds ?? [];
+    expect(ids).toHaveLength(1);
+    await decideProposal(f.db, f.owner.id, f.org.id, ids[0] ?? "", "accept", { pubsub: f.pubsub });
+    expect((await enabledSkills(f.db, f.org.id, f.agent.id)).map((s) => s.name)).toEqual(["weekly-report"]);
+  });
+
+  test("refused for a name already here, with a credential, and past the run's limit", async () => {
     f = await setup({ skillTools: true });
     await saveSkill({ db: f.db, blobs: f.artifactDeps.blobs }, f.owner.id, f.org.id, {
       name: "deploy",
@@ -103,14 +123,6 @@ describe("an agent makes a skill when a person asks (ADR 0120, addendum of 2026-
       metadata: {},
       source: "manual",
     });
-
-    const read = await personRun(f);
-    const toolUseId = `tu_${crypto.randomUUID()}`;
-    await addRunStep(f.db, read, "tool_call", { toolUseId, name: "web_fetch", input: { url: "https://example.com" } });
-    await addRunStep(f.db, read, "tool_result", { toolUseId, name: "web_fetch", content: "page", isError: false });
-    const outside = await invoke(read, "create_skill", skill("weekly-report"));
-    expect(outside.isError).toBe(true);
-    expect(outside.content).toContain("read outside content");
 
     const run = await personRun(f);
     const taken = await invoke(run, "create_skill", skill("deploy"));

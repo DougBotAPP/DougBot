@@ -658,6 +658,9 @@
     "runRefused": "{{agent}}は返信しませんでした。{{reason}}",
     "runFailedNoReason": "{{agent}}は返信できませんでした。もう一度お試しください。",
     "copyRunDetails": "詳細をコピー",
+    "retry": "再試行",
+    "retryOther": "別のモデルで試す",
+    "retryWith": "{{model}} で再試行しています",
     "runDetailsCopied": "詳細をコピーしました。",
     "runBusy": "{{agent}}は返信できませんでした。コンピューターが他のタスクで埋まっていました。少し待ってからもう一度お試しください。",
     "waitingApproval": "承認待ち",
@@ -770,7 +773,11 @@
     "backOnline": "再接続しました",
     "sendingOffline": "接続が戻ると送信されます",
     "endOfReply": "返信の終わり",
-    "mentionSuggestions": "メンションの候補"
+    "mentionSuggestions": "メンションの候補",
+    "askDock": {
+      "see": "カードを見る",
+      "hint": "空の入力欄で ↑ でここから回答 · 1–9 で選択 · Enter で確定 · Esc で戻る"
+    }
   },
   "home": {
     "apps": {
@@ -6909,6 +6916,14 @@
       "templateLeadPersonal": "あなたの毎日のためのエージェントです。あとから何でも変えられます。",
       "agents_other": "エージェント{{count}}人",
       "allTeams": "すべてのチームを見る",
+      "pickTitle": "チームを組みましょう。",
+      "pickLead": "Dougチームのエージェントです。あなたのビジネス向けのものは選択済みです。",
+      "pickGroup": "Dougチームのエージェント",
+      "pickCreate_other": "エージェント{{count}}人で作成",
+      "pickAll": "すべて選択",
+      "pickClear": "選択をすべて解除",
+      "pickHere": "チームに参加済み",
+      "pickCrew_other": "チームのスペシャリスト{{count}}人も一緒に加わります",
       "skip": "スキップ",
       "aiTitle": "プランを接続しましょう。",
       "aiLead": "一度サインインするだけ。エージェントはあなたのプランを使います。",
@@ -9426,6 +9441,7 @@
         "chrome": "Chromeのエクスポートとして読み取り",
         "1password": "1Passwordのエクスポートとして読み取り",
         "bitwarden": "Bitwardenのエクスポートとして読み取り",
+        "nordpass": "NordPassのエクスポートとして読み取り",
         "generic": "パスワードのファイルとして読み取り"
       },
       "added_other": "件の新しいログイン",
@@ -18319,6 +18335,8 @@
       "lockAdminsOnly": "ページをロックできるのは管理者だけです。"
     },
     "replyGone": "返信先のメッセージはもうありません。",
+    "attachmentGone": "ここに添付したファイルが Drive にもうありません。外してからもう一度添付してください。",
+    "searchTimeout": "検索に時間がかかりすぎました。もっと具体的な言葉で試してください。",
     "wallet": {
       "off": "ここでは Doug Wallet を使えません。自分のキーがある場合は、そのまま使えます。",
       "unavailable": "Doug Wallet が今は応答しませんでした。少ししてからもう一度お試しください。",
@@ -18597,6 +18615,12 @@
       "notContinuable": "この回答はもう続けられません。",
       "agentBusy": "エージェントはすでにこの会話で作業中です。続けるには終わるまでお待ちください。",
       "continueForbidden": "続けられるのは、依頼した人、エージェントのオーナー、または管理者だけです。",
+      "notRetryable": "このタスクはもう再試行できません。",
+      "retryForbidden": "再試行できるのは、依頼した人、エージェントのオーナー、または管理者だけです。",
+      "retryChoiceForbidden": "別のAIを選べるのは、エージェントのオーナーか管理者だけです。",
+      "retryModelUnknown": "そのモデルはここでは使えません。",
+      "retryAccountUnknown": "このエージェントはそのAIアカウントを使えません。",
+      "retryNoKey": "このワークスペースには、このモデルに使えるキーがありません。",
       "notRestartable": "この回答はすでに始まっていたため、やり直せません。メッセージをもう一度送ってください。",
       "notRestartableVoice": "この回答はすでに始まっていたため、やり直せません。メッセージをもう一度録音してください。",
       "cancelForbidden": "止められるのは、依頼した人、エージェントのオーナー、または管理者だけです。",
@@ -20532,6 +20556,18 @@
       "oldSub": "アカウントが記録される前の使用量",
       "ofMonth": "月の{{percent}}",
       "shareLabel": "{{source}}: 月の{{percent}}"
+    },
+    "cache": {
+      "title": "プロンプトキャッシュ",
+      "about": "エージェントがAIに送る内容のうち、プロバイダーが以前のメッセージから保持していた部分です。費用が安く応答も速いので、高いほど良好です。",
+      "rate": "今月は{{percent}}をキャッシュから読み取り",
+      "counts": "キャッシュから読み取り {{read}} トークン · 書き込み {{written}} · 新規 {{fresh}}",
+      "by": "表示の単位",
+      "byAgent": "エージェント",
+      "byModel": "モデル",
+      "prompt": "{{tokens}} トークン送信",
+      "rowMeter": "{{name}}のキャッシュ",
+      "noModel": "モデル未記録"
     }
   },
   "budget": {
@@ -25322,6 +25358,7 @@
       "compactionStopped": "{{name}}は連続した失敗のため、自動コンテキスト要約を一時停止しました。",
       "providerRetrying": "{{name}}のモデルプロバイダーがこのターンを再試行しています。",
       "providerRetryingCompact": "{{name}}のモデルプロバイダーがこのターンを再試行しています。次のターンでは先にコンテキストを要約します。",
+      "retried": "{{name}} さんが再試行を依頼しました",
       "github": {
         "comment": "{{who}}がGitHubでPR #{{number}}（{{repo}}）にコメントしました",
         "commentIssue": "{{who}}がGitHubでIssue #{{number}}（{{repo}}）にコメントしました",
@@ -25891,6 +25928,10 @@
       "interrupted": "サーバーの再起動で中断されました。続けるにはもう一度依頼してください。",
       "step_limit": "完了する前にステップを使い切りました。",
       "stuck": "行き詰まったため、完了前に停止しました。"
+    },
+    "retry": {
+      "next": "プロバイダーが利用できません · {{seconds}} 秒後に再試行（{{attempt}} 回目）",
+      "trying": "プロバイダーが利用できません · 再試行中（{{attempt}} 回目、{{elapsed}}）"
     }
   },
   "contextMenu": {

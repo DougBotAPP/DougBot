@@ -2,6 +2,7 @@ import { formatPercent } from "@dougbot/client/lib/format";
 import {
   clampPan,
   clickZoom,
+  dragAxis,
   fitScale,
   fitView,
   isZoomed,
@@ -9,9 +10,14 @@ import {
   lensMag,
   type Point,
   panBy,
+  pullCloses,
+  pullLook,
   type Size,
   stepZoom,
+  WHEEL_SWIPE_START,
+  type WheelSwipe,
   wheelIntent,
+  wheelSwipe,
   ZOOM_MAX,
   type ZoomView,
   zoomAt,
@@ -43,17 +49,20 @@ const middle = (a: Point, b: Point) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2
  * (mouse only, switchable), a click to zoom in at the pointer and back, the wheel or a pinch around the cursor, a
  * drag or two fingers on a trackpad to move, − / % / + / Ajustar / 100% on a bar floating over the picture (shown on
  * hover, on focus and while zoomed), and the keys + − 0 1, the arrows and Esc (back to fitted, then the dialog
- * closes). With `onSwipe`, a finger drags a fitted picture sideways to the next or previous one. No `src` yet: the
- * stage waits for it.
+ * closes). With `onSwipe`, a finger drags a fitted picture sideways to the next or previous one, and a trackpad's
+ * sideways scroll turns exactly one picture per gesture. With `onPull`, a fitted picture dragged down far enough closes
+ * the viewer. A zoomed picture keeps its drag, two-finger move and pinch. No `src` yet: the stage waits for it.
  */
 export function ImageZoom({
   src,
   alt,
   onSwipe,
+  onPull,
 }: {
   src: string | null;
   alt: string;
   onSwipe?: ((dir: 1 | -1) => void) | undefined;
+  onPull?: (() => void) | undefined;
 }) {
   const { t, i18n } = useTranslation();
   const hintId = useId();
@@ -67,6 +76,11 @@ export function ImageZoom({
   const [dragging, setDragging] = useState(false);
   /** How far a finger has dragged the fitted picture sideways (`onSwipe`). */
   const [swipe, setSwipe] = useState(0);
+  /** How far the fitted picture has been pulled down (`onPull`). */
+  const [pull, setPull] = useState(0);
+  const swipeRef = useRef(onSwipe);
+  swipeRef.current = onSwipe;
+  const wheelSwiped = useRef<WheelSwipe>(WHEEL_SWIPE_START);
   const [lensOn, setLensOn] = useState(() => storage.get(STORAGE_KEYS.imageLens) !== "0");
   const hover = useMatchMedia(HOVER);
   const pointers = useRef(new Map<number, Point>());
@@ -77,6 +91,8 @@ export function ImageZoom({
     pinch?: { d: number; mid: Point };
     /** The finger left of a pinch: it moves a zoomed picture, never swipes to another one. */
     pinched?: boolean;
+    /** A drag on the fitted picture, once it moved: sideways (`x`) or pulled down to close (`pull`). */
+    axis?: "x" | "pull" | null;
   } | null>(null);
   const zoomedInAt = useRef(0);
   const viewRef = useRef(view);
@@ -133,8 +149,16 @@ export function ImageZoom({
         return;
       }
       if (intent === "scroll") {
-        // Two fingers on a trackpad move a zoomed picture; on a fitted one there is nothing to move.
-        if (!isZoomed(v, img, stage)) return;
+        // Two fingers on a trackpad move a zoomed picture; on a fitted one a sideways flick turns the picture.
+        if (!isZoomed(v, img, stage)) {
+          const turn = swipeRef.current;
+          if (!turn) return;
+          const r = wheelSwipe(wheelSwiped.current, e);
+          wheelSwiped.current = r.state;
+          if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) e.preventDefault();
+          if (r.dir) turn(r.dir);
+          return;
+        }
         e.preventDefault();
         go(panBy(v, -e.deltaX, -e.deltaY, img, stage), false);
         return;
@@ -253,8 +277,15 @@ export function ImageZoom({
       if (isZoomed(g.view, img, stage)) setDragging(true);
     }
     if (!g.moved) return;
-    if (isZoomed(g.view, img, stage)) setView(panBy(g.view, p.x - g.start.x, p.y - g.start.y, img, stage));
-    else if (onSwipe && e.pointerType !== "mouse" && !g.pinched) setSwipe(p.x - g.start.x);
+    if (isZoomed(g.view, img, stage)) {
+      setView(panBy(g.view, p.x - g.start.x, p.y - g.start.y, img, stage));
+      return;
+    }
+    if (g.pinched) return;
+    // The fitted picture: the first move says which way the drag goes, for the rest of it.
+    if (g.axis === undefined) g.axis = dragAxis(p.x - g.start.x, p.y - g.start.y);
+    if (g.axis === "pull" && onPull) setPull(Math.max(0, p.y - g.start.y));
+    else if (g.axis === "x" && onSwipe && e.pointerType !== "mouse") setSwipe(p.x - g.start.x);
   };
 
   const onPointerEnd = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -269,6 +300,23 @@ export function ImageZoom({
     gesture.current = null;
     setDragging(false);
     const v = viewRef.current;
+    // The fitted picture pulled down: far enough closes the viewer, else it goes back.
+    if (
+      g?.moved &&
+      g.axis === "pull" &&
+      !g.pinch &&
+      !g.pinched &&
+      onPull &&
+      img &&
+      stage &&
+      !isZoomed(g.view, img, stage)
+    ) {
+      setAnimate(true);
+      setPull(0);
+      const p = local(e);
+      if (e.type === "pointerup" && pullCloses(p.x - g.start.x, p.y - g.start.y, stage.h)) onPull();
+      return;
+    }
     // A finger dragged the fitted picture: onto the next or previous one when it went far enough sideways, else back.
     if (
       g?.moved &&
@@ -318,6 +366,9 @@ export function ImageZoom({
       ? lensLayout({ w: stage.w, h: stage.h - BAR_ROOM }, box, pointer, mag)
       : null;
   const percent = formatPercent(i18n.language, Math.round((view?.scale ?? 1) * 100));
+  // Pulled down: the picture follows, smaller and fainter, shrinking about its own middle.
+  const pulled = pullLook(pull, stage?.h ?? 0);
+  const shrink = box ? { x: (box.w * (1 - pulled.scale)) / 2, y: (box.h * (1 - pulled.scale)) / 2 } : { x: 0, y: 0 };
 
   return (
     <div className="izoom" data-zoomed={zoomed || undefined}>
@@ -351,7 +402,8 @@ export function ImageZoom({
                 ? {
                     width: img.w,
                     height: img.h,
-                    transform: `translate(${view.x + swipe}px, ${view.y}px) scale(${view.scale})`,
+                    transform: `translate(${view.x + swipe + shrink.x}px, ${view.y + pulled.y + shrink.y}px) scale(${view.scale * pulled.scale})`,
+                    ...(pull > 0 ? { opacity: pulled.fade } : {}),
                   }
                 : { visibility: "hidden" }
             }

@@ -154,8 +154,8 @@ import {
   workKeepsBusy,
 } from "@dougbot/client/lib/long-work";
 import { messageToolOff, supersededBrainNotices } from "@dougbot/client/lib/machine-outages";
-import { hasWideBlock, plainLine } from "@dougbot/client/lib/markdown";
-import { isMediaAfterReply, isMediaAlone, messageMediaOf, quoteText, textOrMedia } from "@dougbot/client/lib/media";
+import { hasWideBlock } from "@dougbot/client/lib/markdown";
+import { isMediaAfterReply, isMediaAlone, messageMediaOf, quoteText } from "@dougbot/client/lib/media";
 import { serverBody } from "@dougbot/client/lib/message-body";
 import { joinDrafts, tooLongToSend } from "@dougbot/client/lib/message-length";
 import {
@@ -178,6 +178,7 @@ import { pageRefOf } from "@dougbot/client/lib/page-ref";
 import { can, leavesChannel, makesAgents, managesChannel, setsAutoReply } from "@dougbot/client/lib/permissions";
 import { modelStandInText } from "@dougbot/client/lib/plan-usage";
 import { calmProofOf, proofOf } from "@dougbot/client/lib/proof";
+import { retryWords } from "@dougbot/client/lib/provider-retry";
 import { reachHandoffs, reachOf } from "@dougbot/client/lib/reach";
 import { localMeta, replyOf } from "@dougbot/client/lib/reply";
 import {
@@ -326,6 +327,7 @@ import { dividerIsFar, earlierKey, firstNewKey, landedKey, pillParts, unseenOf }
 import { AskAdminButton } from "@/components/AdminAsk";
 import { AgentActionReceipts } from "@/components/AgentActions";
 import { ActorAvatar, AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
+import { AskDock } from "@/components/AskDock";
 import { AgentPanelContext, AgentPanelShownContext, useOpenAgentPanel } from "@/components/agent-panel-context";
 import { objectUrls } from "@/components/artifacts/object-urls";
 import { BlockedFold, useBlockedFold } from "@/components/BlockedFold";
@@ -376,7 +378,7 @@ import { useInviteDialog } from "@/components/invite/InviteDialog";
 import { useInviteOffer } from "@/components/invite/InviteOffer";
 import { useLeaveChannelWithUndo } from "@/components/LeaveChannelDialog";
 import { useUploadFailed } from "@/components/Limits";
-import { LiveCodeToggle, type SteerNote } from "@/components/LiveCode";
+import { LiveCodeToggle } from "@/components/LiveCode";
 import { LoadingConversation } from "@/components/LoadingPrimitives";
 import { LiveQuoteBar, LiveRefLine } from "@/components/live/TalkBits";
 import { useFileTalk } from "@/components/live/talk";
@@ -417,6 +419,7 @@ import {
   usePendingAsks,
   WaitMark,
 } from "@/components/RequestCard";
+import { RetryRunActions } from "@/components/RetryRun";
 import { ReturnLine } from "@/components/ReturnLine";
 import { SidePanel } from "@/components/SidePanel";
 import { ActivitySky, ChannelWelcome, chartColorOf, colorOf } from "@/components/Sky";
@@ -450,7 +453,7 @@ import {
 } from "@/components/WorkingLine";
 import { requestHeaderSearch } from "@/hooks/header-search-context";
 import { useChannelSearch } from "@/hooks/useChannelSearch";
-import { useComposerDraft } from "@/hooks/useComposerDraft";
+import { readDraftAttachments, useComposerDraft, writeDraftAttachments } from "@/hooks/useComposerDraft";
 import { useDictation } from "@/hooks/useDictation";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useDockPanels } from "@/hooks/useDockPanels";
@@ -772,6 +775,7 @@ const sameActivityRun = (a: LiveRun, b: LiveRun) =>
     a.step === b.step &&
     a.stopping === b.stopping &&
     a.browserWait === b.browserWait &&
+    a.retry === b.retry &&
     a.canceledBy === b.canceledBy &&
     a.code === b.code &&
     a.work === b.work &&
@@ -2422,8 +2426,37 @@ function ChannelView({
     jumpTo(focusMessageId);
   }, [focusMessageId]);
 
-  // Files for the next message: uploaded to the Drive (this channel) right away; sending waits for them.
-  const [files, setFiles] = useState<PendingFile[]>([]);
+  // Files for the next message: uploaded to the Drive (this channel) right away; sending waits for them. Those already
+  // in the Drive and not sent come back after a reload, for a day (`readDraftAttachments`); their thumbnails don't.
+  const filesDraftKey = draftKeyOf(channel.id, thread?.id);
+  const [files, setFiles] = useState<PendingFile[]>(() =>
+    readDraftAttachments(me.user.id, filesDraftKey).map((a) => ({
+      key: `draft-${a.id}`,
+      name: a.title || a.id,
+      icon: fileIcon(a.title || a.id),
+      size: a.size ?? 0,
+      status: "done" as const,
+      ref: { id: a.id, version: a.version, title: a.title },
+    })),
+  );
+  useEffect(() => {
+    writeDraftAttachments(
+      me.user.id,
+      filesDraftKey,
+      files.flatMap((f) =>
+        f.status === "done" && f.ref && f.ref.version !== undefined
+          ? [
+              {
+                id: f.ref.id,
+                version: f.ref.version,
+                title: f.ref.title ?? f.name,
+                ...(f.size > 0 ? { size: f.size } : {}),
+              },
+            ]
+          : [],
+      ),
+    );
+  }, [files, me.user.id, filesDraftKey]);
   const uploadFailed = useUploadFailed();
   // Thumbnails are object URLs: freed when a file leaves the composer and when the page goes.
   const previews = useRef(new Set<string>());
@@ -3453,6 +3486,7 @@ function ChannelView({
                               </p>
                             ) : (
                               <>
+                                <AskDock registry={askRegistry} asks={pendingAsks} onSee={seeAsk} />
                                 <ChannelComposerDock
                                   bridgeRef={draftBridgeRef}
                                   userId={me.user.id}
@@ -4745,14 +4779,18 @@ function LiveWorkSummary({ run, name, color }: { run: LiveRun; name: string; col
   const { t } = useTranslation();
   const { org } = useOrg();
   const { canStop, stop } = useStopRun();
-  const now = useNow(true, 15_000);
+  // A retry counts down by the second; otherwise the line moves slowly.
+  const now = useNow(true, run.retry ? 1000 : 15_000);
   const work = run.work ?? [];
   const calls = toolCalls(toolItemsLive(work));
   const elapsed = Math.max(0, now - (run.workingSince ?? run.startedAt ?? now));
-  const look = liveLook(elapsed, calls);
+  // A provider retrying shows at once, even before the run's first call: the person sees why it takes longer.
+  const look = run.retry ? (liveLook(elapsed, calls) === "card" ? "card" : "line") : liveLook(elapsed, calls);
   // Calm chat (ADR doug-0046 addendum 2026-12-04): the dots under the last message say it is at work, nothing more.
   if (look === "none" || calmChat(org)) return null;
-  const said = waitStep(t, work, elapsed >= STEP_WORDS_AFTER_MS ? run.step : undefined, simpleScreens(org));
+  const said = run.retry
+    ? retryWords(t, run.retry, now)
+    : waitStep(t, work, elapsed >= STEP_WORDS_AFTER_MS ? run.step : undefined, simpleScreens(org));
   const steps = (
     <Suspense fallback={null}>
       <LazyLiveTools work={work} agentName={name} color={color} inDetails />
@@ -5806,29 +5844,13 @@ const TimelineRow = memo(function TimelineRow({
   // Its report in parts (`meta.routineReport`): a card in place of the tag and the text, the text behind it.
   const routineParts = routine ? routineReportOf(m.meta) : null;
   const [reportOpen, setReportOpen] = useState(false);
-  // The other messages it shows a piece of: its routine's report, and the messages its run read (`steerNote`).
-  const shownIds = useMemo(
-    () => [
-      ...(routine?.noticeId ? [routine.noticeId] : []),
-      ...[...(live?.work ?? []), ...(seenLive?.work ?? [])].flatMap((w) => (w.kind === "steer" ? [w.messageId] : [])),
-    ],
-    [routine?.noticeId, live?.work, seenLive?.work],
-  );
+  // The other message it shows a piece of: its routine's report.
+  const shownIds = useMemo(() => (routine?.noticeId ? [routine.noticeId] : []), [routine?.noticeId]);
   const shown = useCachedMessages(org.id, m.channelId, m.threadId, shownIds);
   const report = routine?.noticeId ? routineReportText(shown, routine.noticeId) : null;
   // A short reply it gave while its task kept working (the talker): its message, "enquanto trabalha".
   const talker = m.author.type === "agent" && isTalkerReply(m.meta);
   const wikiLink = useWikiLinkRenderer();
-  /** A message that went into this run's work, as the well inside it shows it. */
-  const steerNote = (messageId: string): SteerNote | undefined => {
-    const found = shown.find((x) => x.id === messageId);
-    if (!found) return undefined;
-    return {
-      author: dir.authorName(found.author, found.meta),
-      mine: found.author.type === "person" && found.author.id === me.user.id,
-      text: plainLine(textOrMedia(t, found.body, found.meta)),
-    };
-  };
   // A stopped run's message (`meta.canceled`): the text so far, and "Interrompido por Walter" as a note.
   // A text the server wrote (`meta.bodyCode`, a deploy's notice) is shown in the person's language.
   const stopped = useMemo(
@@ -6488,22 +6510,15 @@ const TimelineRow = memo(function TimelineRow({
                     onClick={() => dismissRun(live.runId)}
                   />
                 </span>
+                {/* A turn that failed can be tried again, on the same AI or (its owner) another model. Last, so the
+                    grid places the actions above on the reason's line first. */}
+                {!refusal && <RetryRunActions run={live} agent={agent} />}
               </div>
             )}
-            {workShown ? (
+            {/* Calm chat (ADR doug-0046 addendum 2026-12-04): what went wrong, never its steps. */}
+            {workShown && (
               <Suspense fallback={null}>
-                <LazyLiveTools
-                  work={live.work ?? []}
-                  agentName={name}
-                  color={colorOf(agent)}
-                  steerNote={steerNote}
-                  stopped
-                />
-              </Suspense>
-            ) : (
-              // Calm chat (ADR doug-0046 addendum 2026-12-04): what went wrong and the messages it read, never its steps.
-              <Suspense fallback={null}>
-                <LazyLiveTools work={live.work ?? []} agentName={name} steerNote={steerNote} stopped readsOnly />
+                <LazyLiveTools work={live.work ?? []} agentName={name} color={colorOf(agent)} stopped />
               </Suspense>
             )}
             {/* Last, after its tools: for the person still in control of its browser (they hand back from it). */}
@@ -6691,15 +6706,13 @@ const TimelineRow = memo(function TimelineRow({
               {/* Never folded away with the work: a warning the people read with the reply (ADR 0117, addendum). */}
               {m.author.type === "agent" && !m.local && <HiddenInstructionsLine message={m} />}
               {m.author.type === "agent" && !m.local && <HouseAwayLine message={m} />}
-              {/* Its tools after its words and what it changed: the same place live, kept and saved. The messages it read
-                stay in sight when the rest folds. */}
+              {/* Its tools after its words and what it changed: the same place live, kept and saved. */}
               {keptShown && keptSteps && seenLive ? (
                 <Suspense fallback={null}>
                   <LazyLiveTools
                     work={keptSteps}
                     agentName={name}
                     color={colorOf(agent)}
-                    steerNote={steerNote}
                     done
                     stopped={stopped.canceled}
                   />

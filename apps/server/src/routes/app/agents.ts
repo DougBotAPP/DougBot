@@ -1587,6 +1587,10 @@ export function agentRoutes(deps: AppDeps) {
         description:
           "This workspace has the Doug team already: using it, or a business type made of it, answers 409 `doug_team.made`.",
       }),
+      present: z.array(z.string()).openapi({
+        description:
+          "The handles of the Doug team's agents this workspace has now (the right hand's while it holds the DOUG's role); the rest can be added (`add`).",
+      }),
     })
     .openapi("DougTeamTemplate");
 
@@ -1681,6 +1685,10 @@ export function agentRoutes(deps: AppDeps) {
               activateProactive: z.boolean().optional().openapi({
                 description: "The Doug team only: activate recommended specialist rondas and routines in 1 click.",
               }),
+              add: z.boolean().optional().openapi({
+                description:
+                  "The Doug team only: add the chosen agents the workspace's Doug team lacks instead of refusing a team made already (409 `doug_team.made` only when none is missing).",
+              }),
               basic: z.boolean().optional().openapi({
                 description:
                   "A business template only: make the basic version its card showed (`basic` in the gallery), even if the Doug team has arrived meanwhile. While the team is on its way, only this makes one (409 `doug_team.away` without it).",
@@ -1729,6 +1737,7 @@ export function agentRoutes(deps: AppDeps) {
           handles: input?.handles ?? null,
           locale: input?.locale,
           activateProactive: input?.activateProactive,
+          add: input?.add,
         });
         return c.json(out, 200);
       }

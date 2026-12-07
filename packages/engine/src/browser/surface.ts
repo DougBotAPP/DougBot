@@ -57,8 +57,13 @@ export const OPEN_SECONDS = 60;
  * so a page that keeps one open isn't waited on at every step. Because network
  * requests are tracked directly, `QUIET_MS` only needs a few animation frames
  * to cover post-response body reads and framework DOM commits.
+ *
+ * A page that says it is still loading holds the wait too, within the same 2 s: a visible
+ * `[aria-busy="true"]` or a skeleton or shimmer placeholder (`BUSY_SELECTOR`), so the look reads
+ * the list and not its grey bars. A hidden one (a template, a closed panel) never counts.
  */
 const QUIET_MS = 50;
+const BUSY_SELECTOR = '[aria-busy="true"],[class*="skeleton" i],[class*="shimmer" i]';
 const PENDING_MS = 5000;
 /** Exported for its test, which runs it on a stand-in page. */
 export const settleScript = (fromStart: boolean, lateMs = 0) =>
@@ -80,13 +85,23 @@ export const settleScript = (fromStart: boolean, lateMs = 0) =>
   const start = performance.now();
   const from = ${fromStart} || fresh;
   const pending = () => { let n = 0; for (const r of s.reqs) if (r.at >= start - 1000) n++; return n; };
+  const busy = () => {
+    if (typeof document.querySelectorAll !== "function") return false;
+    for (const el of document.querySelectorAll(${JSON.stringify(BUSY_SELECTOR)})) {
+      if (!el.getClientRects || el.getClientRects().length === 0) continue;
+      const st = window.getComputedStyle ? window.getComputedStyle(el) : null;
+      if (st && (st.visibility === "hidden" || st.display === "none")) continue;
+      return true;
+    }
+    return false;
+  };
   return new Promise((resolve) => {
     const tick = () => {
       const now = performance.now();
       const quiet = now - (from ? Math.max(s.last, start) : s.last);
       const changed = s.last > start;
       const waiting = pending();
-      const ready = document.readyState !== "loading" && quiet >= ${QUIET_MS} && waiting === 0 && (changed || fresh || now - start >= ${lateMs});
+      const ready = document.readyState !== "loading" && quiet >= ${QUIET_MS} && waiting === 0 && (changed || fresh || now - start >= ${lateMs}) && !busy();
       if (ready || now - start >= (waiting > 0 ? ${PENDING_MS} : 2000)) resolve(true);
       else {
         const left = ${QUIET_MS} - quiet;

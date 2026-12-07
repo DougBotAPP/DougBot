@@ -7,6 +7,7 @@ import { mobilePtBR } from "../../../apps/mobile/src/i18n/keys.pt-BR";
 import { type Lang, TEXTS } from "../src/lang";
 import {
   androidApkOf,
+  appImageOf,
   appLink,
   appOnThisMachine,
   appServiceOf,
@@ -40,6 +41,7 @@ import {
   envName,
   envValue,
   hostState,
+  IMAGE,
   installedCommands,
   isComposeFile,
   isPublicAddress,
@@ -53,6 +55,7 @@ import {
   localPublicAddress,
   managedEntries,
   memoryEntries,
+  namesUpstreamImage,
   networkOf,
   nextSteps,
   normalizeDomain,
@@ -61,6 +64,7 @@ import {
   outOfSpace,
   outputLine,
   overrideFileOf,
+  ownImageEntries,
   type PlanInput,
   PROBLEMS,
   parseOptions,
@@ -785,6 +789,21 @@ describe("Tailscale", () => {
     expect(
       legacyEntries(`${env}POSTGRES_USER=agentes\nPOSTGRES_DB=agentes\nDOUGBOT_IMAGE=x\nDOUGBOT_MEMORY=3g\n`, true),
     ).toEqual({});
+    // The original project's image is never carried over, and one already in DOUGBOT_IMAGE becomes DougBot's.
+    const upstream = "AGENTES_IMAGE=ghcr.io/agentes-chat/agentes:latest\nAGENTES_MEMORY=3g\n";
+    expect(legacyEntries(upstream, true)).toEqual({
+      POSTGRES_USER: "agentes",
+      POSTGRES_DB: "agentes",
+      DOUGBOT_MEMORY: "3g",
+    });
+    expect(ownImageEntries("DOUGBOT_IMAGE=ghcr.io/agentes-chat/agentes@sha256:abc\n")).toEqual({
+      DOUGBOT_IMAGE: IMAGE,
+    });
+    expect(ownImageEntries("DOUGBOT_IMAGE=ghcr.io/dougbotapp/dougbot:1.2.0\n")).toEqual({});
+    expect(appImageOf(upstream)).toBe(IMAGE);
+    expect(appImageOf(env)).toBe("ghcr.io/dougbotapp/dougbot:1.2.0");
+    expect(namesUpstreamImage("image: ghcr.io/agentes-chat/backup:latest")).toBe(false);
+    expect(namesUpstreamImage(`image: \${AGENTES_IMAGE:-ghcr.io/agentes-chat/agentes:latest}`)).toBe(true);
     // A new install, or one the current compose file made: nothing.
     expect(legacyEntries(env, false)).toEqual({});
     expect(legacyEntries(null, true)).toEqual({});

@@ -14,6 +14,7 @@ import {
   suggestedRaise,
 } from "./person-usage";
 import { apiNano } from "./plan-usage";
+import { promptCacheOf } from "./prompt-cache-usage";
 import { monthStartUtc } from "./usage";
 
 const {
@@ -383,6 +384,7 @@ export async function peopleUsage(db: Database, actorId: string, orgId: string, 
       caresFor: owned.filter((a) => a.owner === m.userId).map((a) => a.id),
       created: made.filter((c) => c.userId === m.userId).length,
       lastActiveAt: last?.toISOString() ?? null,
+      cache: promptCacheOf(mine),
       now: now ? { agentId: now.agentId, place: now.place, title: now.title, startedAt: now.startedAt } : null,
     };
   });
@@ -395,6 +397,8 @@ export async function peopleUsage(db: Database, actorId: string, orgId: string, 
     /** Only plans were used: amounts are API-equivalents that compare people, not money spent. */
     plansOnly: anyPlan && !anyApi,
     limitsOn: anyPersonLimit(limits),
+    /** The period's prompt cache across everyone. */
+    cache: promptCacheOf(groups),
     people,
     live,
   };
@@ -604,6 +608,7 @@ export async function personUsageDetail(
         agents: Object.fromEntries(Object.entries(byAgentId).map(([k, v]) => [k, show(v)])),
       })),
     agents: agentRows,
+    cache: promptCacheOf(daily.map((r) => ({ input: Number(r.i), cacheRead: Number(r.cr), cacheWrite: Number(r.cw) }))),
     recent: recent.slice(0, 30).map((r) => ({ ...r, amount: show(r.amount) })),
     created: made.map((c) => ({ agentId: c.agentId, createdAt: c.at.toISOString() })),
   };

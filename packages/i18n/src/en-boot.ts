@@ -729,6 +729,13 @@ export const enBoot = {
     runRefused: "{{agent}} didn't answer. {{reason}}",
     runFailedNoReason: "{{agent}} couldn't answer. Try again.",
     copyRunDetails: "Copy details",
+    askDock: {
+      see: "See card",
+      hint: "↑ from an empty box to answer here · 1–9 to choose · Enter to confirm · Esc to go back",
+    },
+    retry: "Try again",
+    retryOther: "Try another model",
+    retryWith: "Trying again with {{model}}",
     runDetailsCopied: "Details copied.",
     runBusy: "{{agent}} couldn't answer: the computer stayed busy with other tasks. Try again in a moment.",
     waitingApproval: "waiting for approval",

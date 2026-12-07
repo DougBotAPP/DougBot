@@ -189,7 +189,7 @@ export interface VaultImportResult {
   updated: number;
   skipped: { reason: "duplicate" | "not_https" | "no_password" | "invalid"; count: number }[];
   /** The file's format, as recognized. */
-  format: "chrome" | "1password" | "bitwarden" | "generic";
+  format: "chrome" | "1password" | "bitwarden" | "nordpass" | "generic";
 }
 
 /** Several keys at once (an imported .env): one access for the new ones. A saved key keeps its own. */

@@ -145,6 +145,57 @@ test("an agent using the person's apps shows in Now with a Stop button", async (
   }, host);
 });
 
+test("protocol 80: each agent using this computer shows with its own Stop, and the pause stays", async () => {
+  const host = createFakeHost("popover", "here");
+  await withMenu(async (el, store) => {
+    const runner = [...host.runners.values()][0];
+    const agent = store.getSnapshot().homes[0]?.status?.agents[0];
+    if (!agent || !runner) throw new Error("seed agent");
+    await act(async () => {
+      runner.protocol = 80;
+      runner.computerUse = [{ agentId: agent.id, using: ["computer", "browser"], usingAt: new Date().toISOString() }];
+      runner.apps = [{ agentId: agent.id, app: "Mail", actedAt: new Date().toISOString() }];
+      runner.sayHello();
+      runner.setPermissions([]);
+    });
+    await until(() => el.textContent?.includes(`${agent.name} is using this computer`));
+    expect(el.textContent).toContain("On the screen · In a browser");
+    // Its apps row gives way: this Stop covers the apps too.
+    expect(el.textContent).not.toContain(`${agent.name} is using Mail`);
+    expect(el.textContent).toContain("Pause the agents");
+    const stopBtn = el.querySelector<HTMLButtonElement>(
+      `button[aria-label="Stop ${agent.name} from using this computer"]`,
+    );
+    expect(stopBtn).toBeTruthy();
+    await act(async () => stopBtn?.click());
+    await until(() => runner.computerUse.length === 0);
+    await until(() => !el.textContent?.includes(`${agent.name} is using this computer`));
+  }, host);
+});
+
+test("an older runner is never asked who uses the computer: its apps row keeps its Stop", async () => {
+  const host = createFakeHost("popover", "here");
+  await withMenu(async (el, store) => {
+    const runner = [...host.runners.values()][0];
+    const agent = store.getSnapshot().homes[0]?.status?.agents[0];
+    if (!agent || !runner) throw new Error("seed agent");
+    const asked: string[] = [];
+    const handle = runner.handle.bind(runner);
+    runner.handle = (line: string) => {
+      asked.push(JSON.parse(line).type);
+      handle(line);
+    };
+    await act(async () => {
+      runner.computerUse = [{ agentId: agent.id, using: ["computer"], usingAt: new Date().toISOString() }];
+      runner.apps = [{ agentId: agent.id, app: "Mail", actedAt: new Date().toISOString() }];
+      runner.setPermissions([]);
+    });
+    await until(() => el.textContent?.includes(`${agent.name} is using Mail`));
+    expect(el.textContent).not.toContain("is using this computer");
+    expect(asked).not.toContain("computerUse.list");
+  }, host);
+});
+
 test("on a short screen the card's cap is lower, so the window and the actions at its bottom stay on it", async () => {
   const screen = window.screen as { availHeight: number };
   const height = screen.availHeight;

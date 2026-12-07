@@ -2887,6 +2887,16 @@ export const enRest = {
       agents_one: "{{count}} agent",
       agents_other: "{{count}} agents",
       allTeams: "See every team",
+      pickTitle: "Build your team.",
+      pickLead: "The Doug team's agents. The ones for your business come checked.",
+      pickGroup: "Doug team agents",
+      pickCreate_one: "Create with {{count}} agent",
+      pickCreate_other: "Create with {{count}} agents",
+      pickAll: "Check all",
+      pickClear: "Uncheck all",
+      pickHere: "Already on the team",
+      pickCrew_one: "Comes with 1 specialist of their team",
+      pickCrew_other: "Comes with {{count}} specialists of their team",
       skip: "Skip",
       aiTitle: "Connect your plan.",
       aiLead: "Sign in once. Your agents use your plan.",
@@ -5799,6 +5809,7 @@ export const enRest = {
         chrome: "Read as a Chrome export",
         "1password": "Read as a 1Password export",
         bitwarden: "Read as a Bitwarden export",
+        nordpass: "Read as a NordPass export",
         generic: "Read as a passwords file",
       },
       /** Under a number drawn apart (“12 new logins”), so the text has no {{count}}. */
@@ -16728,6 +16739,8 @@ export const enRest = {
       lockAdminsOnly: "Only admins lock pages.",
     },
     replyGone: "The message you were replying to isn't here anymore.",
+    attachmentGone: "A file attached here isn't in the Drive anymore. Remove it and attach it again.",
+    searchTimeout: "The search took too long. Try more specific words.",
     /** Doug Wallet (docs/adr/doug-0135-doug-wallet.md). */
     wallet: {
       off: "Doug Wallet isn't available here. Keys of your own, where set, still work.",
@@ -17029,6 +17042,12 @@ export const enRest = {
       notContinuable: "This answer can't be continued anymore.",
       agentBusy: "The agent is already working in this conversation. Wait for it to finish to continue.",
       continueForbidden: "Only who asked, the agent's owner or an admin can continue it.",
+      notRetryable: "This task can't be tried again anymore.",
+      retryForbidden: "Only who asked, the agent's owner or an admin can try it again.",
+      retryChoiceForbidden: "Only the agent's owner or an admin can choose another AI for it.",
+      retryModelUnknown: "That model isn't available here.",
+      retryAccountUnknown: "This agent can't use that AI account.",
+      retryNoKey: "The workspace has no key that answers this model.",
       notRestartable: "This answer had already started, so it can't start over. Send your message again.",
       /** The same refusal for a voice message: its words are never sent again as text. */
       notRestartableVoice: "This answer had already started, so it can't start over. Record your message again.",
@@ -19384,6 +19403,20 @@ export const enRest = {
   usageViews: {
     signedOut: "Signed out",
     whose: "{{name}}'s",
+    /** The month's prompt cache: what the provider read from its cache, over everything sent to the AI. */
+    cache: {
+      title: "Prompt cache",
+      about:
+        "The part of what agents send their AI that the provider kept from earlier messages. It costs less and answers faster, so the higher, the better.",
+      rate: "{{percent}} read from cache this month",
+      counts: "{{read}} tokens read from cache · {{written}} written to it · {{fresh}} new",
+      by: "Show by",
+      byAgent: "Agent",
+      byModel: "Model",
+      prompt: "{{tokens}} tokens sent",
+      rowMeter: "Cache of {{name}}",
+      noModel: "Model not recorded",
+    },
     serves: {
       everyone: "Everyone uses it",
       onlyYou: "Only you use it",
@@ -25205,6 +25238,11 @@ export const enRest = {
       /** The agent's own words for its step (what it wrote before the call), quoted. */
       said: "“{{text}}”",
     },
+    /** The provider failed the turn for now and the brain asks again: the attempt and the wait. */
+    retry: {
+      next: "Provider unavailable · trying again in {{seconds}} s (attempt {{attempt}})",
+      trying: "Provider unavailable · trying again (attempt {{attempt}}, for {{elapsed}})",
+    },
     /** The working line while an agent asks another one (names come in bold). */
     consult: {
       asking: "{{from}} is asking {{to}}",
@@ -25327,6 +25365,7 @@ export const enRest = {
       providerRetrying: "{{name}}'s model provider is retrying this turn.",
       providerRetryingCompact:
         "{{name}}'s model provider is retrying this turn. The next turn will summarize context first.",
+      retried: "{{name}} asked to try again",
       /**
        * What happened on GitHub to an item an agent worked on, or naming the app: `who` is the member's name or the
        * GitHub login, `name` the agent's. "Show" opens what they wrote there and the link.

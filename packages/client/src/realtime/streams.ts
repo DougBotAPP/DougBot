@@ -10,6 +10,7 @@ import type {
 } from "../api/types";
 import { isMediaAfterReply } from "../lib/media";
 import { NO_AI } from "../lib/no-ai";
+import { type LiveRetry, nextRetry } from "../lib/provider-retry";
 
 /** Failures whose card in the conversation is all there is to say: no AI, or the person at their limit (ADR 0141). */
 const carded = (error: string | undefined) => error === NO_AI || error === "person_limit";
@@ -157,6 +158,8 @@ export interface LiveRun {
   stopping?: boolean;
   /** Its browser command waits for a shared profile someone else has (ADR 0110). */
   browserWait?: BrowserProfileWait | null;
+  /** Its provider failed the turn for now and its brain asks again (`agent.retrying`); gone once it goes on. */
+  retry?: LiveRetry;
   /** Who pressed "Parar" (user id), until the server confirms. */
   canceledBy?: string | null;
   /** The code the agent is running (`run_code`, a skill script), from `agent.tool`. */
@@ -632,6 +635,8 @@ function applyEvent(state: StreamsState, event: StreamEvent): StreamsState {
         work.reverse();
       }
       return upsert(state, event, {
+        // A call means the provider answered: a retry it was on is over.
+        retry: undefined,
         // At a call or between calls, not writing: its next `agent.typing` says it writes.
         status: "thinking",
         work,
@@ -739,11 +744,16 @@ function applyEvent(state: StreamsState, event: StreamEvent): StreamsState {
       if (!state.runs[event.runId]) return state;
       return upsert(state, event, { browserWait: event.wait });
     }
+    case "agent.retrying": {
+      const r = state.runs[event.runId];
+      if (!r || state.finished[event.runId]) return state;
+      return upsert(state, event, { retry: nextRetry(r.retry, event.retry, Date.now()) });
+    }
     case "agent.typing": {
       // Never reopens a run, as its draft never does: published on its way, one that lands after the run ended would
       // keep it "at work" with nothing left to end it. A run that goes on says so first (`agent.run`, `agent.thinking`).
       if (state.finished[event.runId]) return state;
-      return upsert(state, event, { status: "running" });
+      return upsert(state, event, { status: "running", retry: undefined });
     }
     case "agent.draft": {
       // Never reopens a run: its words come before its message, and one late after it would draw the reply twice.
@@ -753,7 +763,12 @@ function applyEvent(state: StreamsState, event: StreamEvent): StreamsState {
       const cards = event.cards?.length
         ? { ...r?.cards, ...Object.fromEntries(event.cards.map((c) => [c.id, c])) }
         : r?.cards;
-      return upsert(s, event, { status: "running", draft: nextDraft(r?.draft, event), ...(cards ? { cards } : {}) });
+      return upsert(s, event, {
+        status: "running",
+        retry: undefined,
+        draft: nextDraft(r?.draft, event),
+        ...(cards ? { cards } : {}),
+      });
     }
     case "agent.idle": {
       const settled = settleAfterRun(state, event);

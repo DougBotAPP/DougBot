@@ -4,16 +4,20 @@
  *
  *  - `ctx:<token>:<id>`: one choice of the site's right-click menu, back to the page (`window.__agentesContextMenu`);
  *  - `org:<id>`: the Go menu's workspace; `server:<n>`: a server of the list, by its place in it;
+ *  - `cu:<home>:<agent>`: the tray's Stop on one agent's use of the screen or a browser (`computer-use.ts`);
  *  - `app:<action>`: a fixed action, one of the site's (`SITE_ACTIONS`, a call into the page) or the app's own.
  *
  * A call into the page is a script made of fixed names and JSON-quoted strings (`siteCall`), never a command the page
  * can make; what the page does not handle stays here (servers, Preferences, updates, zoom, quit).
  */
+import { stopChoiceOf } from "./computer-use";
 import * as local from "./local-server";
 import { mainWindow } from "./main-ref";
 import * as main from "./main-window";
 import { SITE_ACTIONS, siteCall } from "./menus";
+import { runners } from "./runners";
 import * as servers from "./servers";
+import { refreshComputerUse } from "./tray";
 import * as ui from "./ui-windows";
 import { emitTo } from "./windows";
 
@@ -64,6 +68,15 @@ export function onEvent(id: string): void {
     const n = Number(id.slice(7));
     const server = Number.isInteger(n) ? servers.get().servers[n] : undefined;
     if (server) void main.showUrl(server).catch(() => {});
+    return;
+  }
+  const stop = stopChoiceOf(id);
+  if (stop) {
+    // Nothing to say on failure: an older or busy runner keeps working as before, and the menu looks again.
+    void runners
+      .stopComputerUse(stop.homeId, stop.agentId)
+      .catch(() => false)
+      .then(() => refreshComputerUse());
     return;
   }
   if (!id.startsWith("app:")) return;

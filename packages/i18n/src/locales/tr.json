@@ -680,6 +680,9 @@
     "runRefused": "{{agent}} yanıt vermedi. {{reason}}",
     "runFailedNoReason": "{{agent}} yanıt veremedi. Tekrar deneyin.",
     "copyRunDetails": "Ayrıntıları kopyala",
+    "retry": "Yeniden dene",
+    "retryOther": "Başka model dene",
+    "retryWith": "{{model}} ile yeniden deneniyor",
     "runDetailsCopied": "Ayrıntılar kopyalandı.",
     "runBusy": "{{agent}} yanıt veremedi: bilgisayar başka görevlerle meşgul kaldı. Birazdan tekrar deneyin.",
     "waitingApproval": "onay bekliyor",
@@ -795,7 +798,11 @@
     "backOnline": "Yeniden bağlandı",
     "sendingOffline": "bağlantı gelince gönderilir",
     "endOfReply": "Yanıtın sonu",
-    "mentionSuggestions": "Bahsetme önerileri"
+    "mentionSuggestions": "Bahsetme önerileri",
+    "askDock": {
+      "see": "Kartı gör",
+      "hint": "Boş kutuda ↑ ile burada yanıtla · 1–9 seçer · Enter onaylar · Esc geri döner"
+    }
   },
   "home": {
     "apps": {
@@ -7201,6 +7208,16 @@
       "agents_one": "{{count}} ajan",
       "agents_other": "{{count}} ajan",
       "allTeams": "Tüm ekipleri gör",
+      "pickTitle": "Ekibini kur.",
+      "pickLead": "Doug ekibinin ajanları. İşine uygun olanlar zaten işaretli.",
+      "pickGroup": "Doug ekibi ajanları",
+      "pickCreate_one": "{{count}} ajanla oluştur",
+      "pickCreate_other": "{{count}} ajanla oluştur",
+      "pickAll": "Tümünü işaretle",
+      "pickClear": "Tüm işaretleri kaldır",
+      "pickHere": "Zaten ekipte",
+      "pickCrew_one": "Ekibinden 1 uzmanla gelir",
+      "pickCrew_other": "Ekibinden {{count}} uzmanla gelir",
       "skip": "Atla",
       "aiTitle": "Planını bağla.",
       "aiLead": "Bir kez giriş yap. Ajanların senin planını kullanır.",
@@ -9794,6 +9811,7 @@
         "chrome": "Chrome dışa aktarımı olarak okundu",
         "1password": "1Password dışa aktarımı olarak okundu",
         "bitwarden": "Bitwarden dışa aktarımı olarak okundu",
+        "nordpass": "NordPass dışa aktarımı olarak okundu",
         "generic": "Şifre dosyası olarak okundu"
       },
       "added_one": "yeni giriş bilgisi",
@@ -18893,6 +18911,8 @@
       "lockAdminsOnly": "Sayfaları yalnızca yöneticiler kilitler."
     },
     "replyGone": "Yanıtladığın mesaj artık burada değil.",
+    "attachmentGone": "Buraya eklenen bir dosya artık Drive'da değil. Kaldırıp yeniden ekleyin.",
+    "searchTimeout": "Arama çok uzun sürdü. Daha belirli kelimeler deneyin.",
     "wallet": {
       "off": "Doug Wallet burada kullanılamıyor. Varsa kendi anahtarların çalışmaya devam eder.",
       "unavailable": "Doug Wallet şu an yanıt vermedi. Biraz sonra yeniden dene.",
@@ -19171,6 +19191,12 @@
       "notContinuable": "Bu yanıta artık devam edilemez.",
       "agentBusy": "Ajan bu konuşmada zaten çalışıyor. Devam etmek için bitirmesini bekleyin.",
       "continueForbidden": "Buna yalnızca isteyen kişi, ajanın sahibi veya bir yönetici devam ettirebilir.",
+      "notRetryable": "Bu görev artık yeniden denenemez.",
+      "retryForbidden": "Yalnızca isteyen kişi, ajanın sahibi veya bir yönetici yeniden deneyebilir.",
+      "retryChoiceForbidden": "Ajan için başka bir yapay zekâyı yalnızca sahibi veya bir yönetici seçebilir.",
+      "retryModelUnknown": "Bu model burada kullanılamıyor.",
+      "retryAccountUnknown": "Bu ajan o yapay zekâ hesabını kullanamaz.",
+      "retryNoKey": "Çalışma alanında bu model için anahtar yok.",
       "notRestartable": "Bu yanıt zaten başlamıştı, yeniden başlayamaz. Mesajınızı tekrar gönderin.",
       "notRestartableVoice": "Bu yanıt zaten başlamıştı, yeniden başlayamaz. Mesajınızı tekrar kaydedin.",
       "cancelForbidden": "Bunu yalnızca isteyen kişi, ajanın sahibi veya bir yönetici durdurabilir.",
@@ -21117,6 +21143,18 @@
       "oldSub": "Hesap kaydedilmeden önceki kullanım",
       "ofMonth": "Ayın {{percent}} kadarı",
       "shareLabel": "{{source}}: ayın {{percent}} kadarı"
+    },
+    "cache": {
+      "title": "İstem önbelleği",
+      "about": "Ajanların yapay zekâlarına gönderdiklerinin, sağlayıcının önceki mesajlardan sakladığı kısmı. Daha ucuzdur ve daha hızlı yanıt verir, yani ne kadar yüksekse o kadar iyi.",
+      "rate": "Bu ay {{percent}} önbellekten okundu",
+      "counts": "Önbellekten okunan {{read}} token · ona yazılan {{written}} · yeni {{fresh}}",
+      "by": "Şuna göre göster",
+      "byAgent": "Ajan",
+      "byModel": "Model",
+      "prompt": "{{tokens}} token gönderildi",
+      "rowMeter": "{{name}} önbelleği",
+      "noModel": "Model kaydedilmedi"
     }
   },
   "budget": {
@@ -26001,6 +26039,7 @@
       "compactionStopped": "{{name}} art arda hatalar nedeniyle otomatik bağlam özetlemeyi duraklattı.",
       "providerRetrying": "{{name}} model sağlayıcısı bu turu yeniden deniyor.",
       "providerRetryingCompact": "{{name}} model sağlayıcısı bu turu yeniden deniyor. Sonraki tur önce bağlamı özetleyecek.",
+      "retried": "{{name}} yeniden denenmesini istedi",
       "github": {
         "comment": "{{who}}, GitHub'da bir PR'a yorum yaptı: #{{number}} ({{repo}})",
         "commentIssue": "{{who}}, GitHub'da bir sorun kaydına yorum yaptı: #{{number}} ({{repo}})",
@@ -26577,6 +26616,10 @@
       "interrupted": "Sunucu yeniden başlatıldığı için kesildi. Devam etmek için yeniden sorun.",
       "step_limit": "Bitirmeden adımlarım tükendi.",
       "stuck": "Takıldım ve bitirmeden durdum."
+    },
+    "retry": {
+      "next": "Sağlayıcı kullanılamıyor · {{seconds}} sn sonra yeniden deneniyor ({{attempt}}. deneme)",
+      "trying": "Sağlayıcı kullanılamıyor · yeniden deneniyor ({{attempt}}. deneme, {{elapsed}} süredir)"
     }
   },
   "contextMenu": {

@@ -131,6 +131,8 @@
     "pauseHint": "Was schon läuft, wird normal fertig.",
     "pauseHintServer": "Was schon läuft, endet normal. Der Server bleibt online.",
     "resume": "Agenten fortsetzen",
+    "stopUse": "Nutzung dieses Computers durch {{agent}} beenden",
+    "anAgent": "ein Agent",
     "apps": {
       "title": "{{agent}} benutzt {{app}}",
       "detail": "Maus und Tastatur bleiben bei dir",
@@ -187,7 +189,13 @@
     "quitTitle": "DougBot beenden?",
     "quitBody": "Agenten können diesen {{device}} nicht nutzen, solange die App geschlossen ist. Was schon läuft, wird fertig und sendet das Ergebnis, wenn du sie wieder öffnest.",
     "quitHereBody": "DougBot stoppt auf diesem {{device}}: Niemand kann ihn nutzen, weder hier noch auf deinem Handy oder denen deiner Teammitglieder, bis du die App wieder öffnest.",
-    "quitConfirm": "Beenden"
+    "quitConfirm": "Beenden",
+    "computerUse": {
+      "title": "{{agent}} nutzt diesen Computer",
+      "screen": "Auf dem Bildschirm",
+      "browser": "Im Browser",
+      "stopped": "{{agent}} nutzt diesen Computer nicht mehr"
+    }
   },
   "first": {
     "addTitle": "Workspace hinzufügen",
@@ -256,6 +264,13 @@
     "how": "Das dauert eine Minute. Alles bleibt hier, nur bei dir.",
     "again": "Es lief hier schon einmal, und seine Daten liegen noch in {{path}}.",
     "ownerNone": "Hier ist kein Konto mehr übrig. Mit deinem Namen und deiner E-Mail wirst du sein neuer Inhaber.",
+    "otherBuild": "In diesem Ordner liegt die Datenbank einer anderen App",
+    "otherBuildText": "{{path}} enthält eine Datenbank, die eine andere App im selben Ordner angelegt hat, und DougBot kann sie nicht öffnen. Egal, was du wählst, nichts wird gelöscht.",
+    "freshDb": "DougBot mit einer neuen Datenbank starten",
+    "keepOther": "Die andere App weiter nutzen",
+    "keptDb": "Die Datenbank der anderen App liegt jetzt in {{path}}. Richte jetzt DougBot ein.",
+    "otherBuildHeld": "Ein anderes Programm nutzt den Ordner. Schließe es und versuche es erneut.",
+    "otherBuildFailed": "Das hat nicht geklappt, die Datenbank bleibt, wo sie war. Kopiere die Details für die Person, die dir hilft.",
     "name": "Dein Name",
     "nameNeeded": "Schreib deinen Namen.",
     "email": "Deine E-Mail",
@@ -430,6 +445,9 @@
     "stoppedBanner": "DougBot auf diesem {{device}} gestoppt",
     "stoppedBody": "Niemand kann es nutzen, bis es wieder startet.",
     "failingBanner": "DougBot startet auf diesem {{device}} nicht",
+    "otherBuildBanner": "Im Ordner von DougBot liegt die Datenbank einer anderen App",
+    "otherBuildWhy": "Wähle, ob DougBot mit einer neuen Datenbank startet oder die andere App diese behält.",
+    "otherBuildChoose": "Auswählen",
     "failingBody": "Öffne die App, um zu sehen, was passiert ist, und es erneut zu versuchen.",
     "restartedBanner": "DougBot ist auf diesem {{device}} dreimal neu gestartet",
     "restartedBody": "Es kommt von selbst zurück. Wenn es weiter passiert, öffne die App, um den Grund zu sehen.",
@@ -942,6 +960,8 @@
     "migrating": "DougBot wird auf diesem {{device}} aktualisiert. Das kann eine Minute dauern.",
     "stopped": "DougBot auf diesem {{device}} gestoppt",
     "failing": "DougBot startet auf diesem {{device}} nicht",
+    "otherBuild": "Im Ordner von DougBot auf diesem {{device}} liegt die Datenbank einer anderen App",
+    "choose": "Entscheiden, was passiert",
     "tailnetOff": "Verbinde Tailscale auf diesem {{device}}, um DougBot zu öffnen.",
     "tailnetUp": "Im Terminal: sudo tailscale up",
     "tailnetTray": "Öffne es über sein Symbol neben der Uhr.",

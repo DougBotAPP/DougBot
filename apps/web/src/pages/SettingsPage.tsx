@@ -114,7 +114,7 @@ import { MemoryReviewCard } from "@/components/MemoryReviewCard";
 import { NoticePrefsSection } from "@/components/NoticePrefs";
 import { useOrg } from "@/components/org-context";
 import { UsageTabs } from "@/components/PeopleUsage";
-import { ApiCard, PlanUsageCards } from "@/components/PlanUsage";
+import { ApiCard, PlanUsageCards, PromptCacheUsage } from "@/components/PlanUsage";
 import { OrgLogoDialog, OrgMark } from "@/components/ProfilePhoto";
 import { KeyMismatch, KeyRefused, KeySite, ProviderKeySelect } from "@/components/ProviderKey";
 import { PortalClientsSection } from "@/components/portal/PortalClientsSection";
@@ -1340,6 +1340,7 @@ function UsageSection() {
       <HouseAiCard />
       <FixedIpCard />
       {usesApi && <ApiCard />}
+      <PromptCacheUsage />
       {allowed && (
         <Card aria-labelledby="sec-usage">
           <CardHeader id="sec-usage" icon="chart" title={t("settings.usageTitle")} />

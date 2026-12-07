@@ -7,6 +7,7 @@ import { POSTGRES_MARK } from "./databases";
 import { capitalize, joinNames, lowerFirst, shortTarget } from "./format";
 import { workDuration } from "./long-work";
 import { MAIL_BRANDS } from "./mail";
+import { retryWords } from "./provider-retry";
 import { catalogLabel, toolKey } from "./tool-labels";
 
 /**
@@ -583,11 +584,11 @@ export interface ToolLine extends Activity {
   autoApproved?: AutoApproved | null;
 }
 
-/** What the block lists, in order: its calls, what the agent said between them, and the messages it read. */
-export type ToolItem =
-  | { kind: "call"; key: string; line: ToolLine }
-  | { kind: "say"; key: string; text: string }
-  | { kind: "steer"; key: string; messageId: string; now: boolean };
+/**
+ * What the block lists, in order: its calls and what the agent said between them. A message it read while working
+ * is not listed: the message itself says it was read ("leu"), so the reply never repeats it.
+ */
+export type ToolItem = { kind: "call"; key: string; line: ToolLine } | { kind: "say"; key: string; text: string };
 
 const sameLine = (a: ToolLine, b: Activity & { tool: string }) =>
   a.state !== "fail" && !a.code && !a.output && sameActivity(a, b);
@@ -604,10 +605,7 @@ export function toolItemsLive(work: LiveWork[], stopped = false): ToolItem[] {
   const items: ToolItem[] = [];
   const listed = work.filter(listedCall);
   work.forEach((w) => {
-    if (w.kind === "steer") {
-      items.push({ kind: "steer", key: `steer-${w.messageId}`, messageId: w.messageId, now: w.now === true });
-      return;
-    }
+    if (w.kind === "steer") return;
     const a = toolActivity(w.tool, w.connector, w.detail, w);
     if (unlisted(w.tool, a)) return;
     const later = listed.slice(listed.indexOf(w) + 1);
@@ -829,11 +827,13 @@ export function waitStep(t: TFunction, work: LiveWork[] | undefined, step?: Live
  */
 export function barStep(
   t: TFunction,
-  run: Pick<LiveRun, "status" | "work" | "step" | "startedAt" | "workingSince">,
+  run: Pick<LiveRun, "status" | "work" | "step" | "startedAt" | "workingSince" | "retry">,
   locale?: string,
   now = Date.now(),
   simple = false,
 ): string {
+  // Its provider failed the turn for now: the attempt and the countdown say more than "thinking".
+  if (run.retry) return lowerFirst(retryWords(t, run.retry, now), locale);
   const calling = (run.work ?? []).some((w) => w.kind === "call" && w.running);
   if (!calling && run.status === "running") return `${activityVerb(t, { kind: "writing" })}…`;
   const long = now - (run.workingSince ?? run.startedAt ?? now) >= STEP_WORDS_AFTER_MS;

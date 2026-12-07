@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { eq, migrationsFolder, schema, sql } from "@dougbot/db";
+import { eq, migrationsFolder, rowsOf, schema, sql } from "@dougbot/db";
 import type { ModelRequest } from "@dougbot/providers";
 import { systemText } from "@dougbot/providers";
 import {
@@ -412,4 +412,32 @@ describe("list_artifacts for agents", () => {
     expect(out?.content).toContain(`${report.id} "Relatório de visitas" (document, v1,`);
     expect(out?.content).toContain("from: here; in no folder; created by @dev");
   });
+});
+
+test("a run's recent actions ask who reads a channel or a DM by its own rule: no task's or file's rule in the statement", async () => {
+  f = await setup();
+  const deps = { db: f.db, pubsub: f.pubsub };
+  // The statements the tests' database keeps, as the built-in one does: the recent actions' one of each run.
+  const recentActions = async () =>
+    rowsOf<{ statement: string }>(
+      await f.db.execute(
+        sql`select statement from pg_prepared_statements where statement like 'with here_readers as %' order by prepare_time`,
+      ),
+    ).map((r) => r.statement);
+  await postPersonMessage(deps, f.owner.id, f.org.id, f.general.id, { body: "@dev bom dia" });
+  await drainOutbox(f.db, f.handlers);
+  const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+  await postPersonMessage(deps, f.owner.id, f.org.id, dm.id, { body: "bom dia" });
+  await drainOutbox(f.db, f.handlers);
+  const [channel, inDm] = await recentActions();
+  // Postgres plans every rule a statement carries whenever it plans it again: a task's readers and a live file's
+  // cost a channel's and a DM's runs, which can never need them (`channelReadersOfKindSql`, `memberConversationReaderSql`).
+  for (const statement of [channel, inDm]) {
+    expect(statement).toBeDefined();
+    expect(statement).not.toContain('"issues"');
+    expect(statement).not.toContain('"artifacts"');
+  }
+  // A channel's administrators read it; a DM is read by its members alone.
+  expect(channel).toContain("administrator");
+  expect(inDm).not.toBe(channel);
 });

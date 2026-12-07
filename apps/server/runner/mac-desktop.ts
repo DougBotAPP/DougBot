@@ -424,6 +424,18 @@ export class MacDesktopManager {
     return true;
   }
 
+  /**
+   * The tray's Stop on one agent (`COMPUTER_USE_STOP_PROTOCOL`): this Mac's screen is let go if that agent holds it,
+   * and nobody else is held back (unlike `stopSession`, which stops screen control for every agent). Refusing that
+   * agent's next commands is the runner's (`ComputerUseStops`).
+   */
+  release(agentId: string): boolean {
+    if (this.session?.agentId !== agentId) return false;
+    this.clearSession();
+    this.log?.("macOS Computer Use released for one agent by the person");
+    return true;
+  }
+
   stopInput(_agentId: string) {
     this.stopSession();
   }

@@ -1705,6 +1705,11 @@ export interface DougTeamTemplate extends TeamTemplate {
    * Absent from an older server, which says so only on the click.
    */
   made?: boolean;
+  /**
+   * The handles of the team's agents this workspace has now (the right hand's while it holds the DOUG's role): the rest
+   * can be added one by one (`applyTeamTemplate`'s `add`). Absent from an older server.
+   */
+  present?: string[];
 }
 
 /** One agent of the Doug team's template, as the gallery lists it (docs/adr/doug-0030-time-doug.md). */
@@ -2551,6 +2556,15 @@ export type ChannelEvent =
       agentId: string;
       runId: string;
       wait: BrowserProfileWait | null;
+    }
+  /** Its provider failed the turn for now and its brain asks again; `retry: null` once it goes on. */
+  | {
+      type: "agent.retrying";
+      channelId: string;
+      threadId: string;
+      agentId: string;
+      runId: string;
+      retry: { attempt: number; delayMs: number | null; at: string } | null;
     }
   /** The agent's first words arrived. */
   | { type: "agent.typing"; channelId: string; threadId: string; agentId: string; runId: string }
@@ -9564,6 +9578,17 @@ export interface PlanAccountUsage extends PlanAccountInfo {
   equivalentUsd?: number | null;
 }
 
+/** How much of the prompts came from the provider's cache; `inputTokens` leaves the cache's reads and writes out. */
+export interface PromptCache {
+  inputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  /** `inputTokens + cacheReadTokens + cacheWriteTokens`. */
+  totalPromptTokens: number;
+  /** `cacheReadTokens / totalPromptTokens`, 0–1; null without prompt tokens. */
+  cacheHitRate: number | null;
+}
+
 /** `GET …/usage/plans`: every plan account by computer, and the API per agent this month. */
 export interface OrgPlanUsage {
   /** `YYYY-MM`. */
@@ -9580,6 +9605,10 @@ export interface OrgPlanUsage {
     budgetUsd?: number;
     budgetIsDefault?: boolean;
   }[];
+  /** The month's prompt cache across every agent (absent from an older server). */
+  cache?: PromptCache;
+  cacheByAgent?: (PromptCache & { agentId: string; name: string })[];
+  cacheByModel?: (PromptCache & { model: string })[];
 }
 
 export interface AgentUsageSource {
@@ -9616,6 +9645,9 @@ export interface AgentPlanUsage {
   /** Every day of the month so far: tokens per source key. */
   days: { date: string; tokens: Record<string, number> }[];
   current: PlanAccountUsage | null;
+  /** Absent from an older server. */
+  cache?: PromptCache;
+  cacheByModel?: (PromptCache & { model: string })[];
 }
 
 export type UsageCapStops = "unattended" | "everything";
@@ -9837,6 +9869,8 @@ export interface PeopleUsage {
   totalUsd: number;
   plansOnly: boolean;
   limitsOn: boolean;
+  /** Absent from an older server. */
+  cache?: PromptCache;
   people: (Required<Omit<PersonLimitView, "limitRoleId">> & {
     limitRoleId: string | null;
     userId: string;
@@ -9851,6 +9885,7 @@ export interface PeopleUsage {
     caresFor: string[];
     created: number;
     lastActiveAt: string | null;
+    cache?: PromptCache;
     now: { agentId: string; place: UsagePlace; title: string | null; startedAt: string } | null;
   })[];
   live: PersonLiveWork[];
@@ -9885,6 +9920,8 @@ export interface PersonUsage {
   total: number;
   days: { date: string; agents: Record<string, number> }[];
   agents: { agentId: string; runs: number; amount: number }[];
+  /** Absent from an older server. */
+  cache?: PromptCache;
   recent: PersonUsageRecent[];
   created: { agentId: string; createdAt: string }[];
 }

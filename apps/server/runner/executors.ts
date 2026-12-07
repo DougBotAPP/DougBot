@@ -36,6 +36,49 @@ type RunResult = { status: number | null; stdout: string; stderr?: string; error
 export type ExecutorRun = (command: string, args: string[]) => RunResult | Promise<RunResult>;
 type Run = ExecutorRun;
 
+/**
+ * A CLI's `--version` answer, kept while its file is the same one (its size and modification time): each look runs
+ * every CLI's `--version` again, which takes seconds for some (a Node launcher), and an unchanged file says the same.
+ * Only a good answer is kept, only for a file found on disk, and only for the real spawn (`defaultRun`): a stand-in
+ * `run` answers what it likes for the same file. Nothing about sign-in is kept: `claudeAuth` and every models list
+ * run on each look as before.
+ */
+export type VersionReads = Map<string, { stamp: string; result: RunResult }>;
+const realVersionReads: VersionReads = new Map();
+const VERSION_READS_MAX = 32;
+
+/** The file's identity for the kept reads, or null when it can't be read (a bare name, a file gone). */
+export function fileStamp(file: string): string | null {
+  if (!isAbsolute(file)) return null;
+  try {
+    const st = statSync(file);
+    return st.isFile() ? `${st.size}:${st.mtimeMs}` : null;
+  } catch {
+    return null;
+  }
+}
+
+/** `<bin> --version`, from `reads` when the file didn't change. */
+export async function readVersion(
+  run: Run,
+  bin: string,
+  reads: VersionReads | null = run === defaultRun ? realVersionReads : null,
+): Promise<RunResult> {
+  if (!reads) return run(bin, ["--version"]);
+  const file = isAbsolute(bin) ? bin : resolveCommand(bin);
+  const key = `${bin}\u0000${file}`;
+  const stamp = fileStamp(file);
+  const kept = stamp ? reads.get(key) : undefined;
+  if (kept && kept.stamp === stamp) return kept.result;
+  const result = await run(bin, ["--version"]);
+  // Stamped before the run: a file replaced while it answered is read again next time.
+  if (stamp && !result.error && result.status === 0) {
+    if (reads.size >= VERSION_READS_MAX) reads.clear();
+    reads.set(key, { stamp, result });
+  }
+  return result;
+}
+
 /** Shells' "command not found" (127), "not executable" (126) and cmd.exe's (9009). */
 const NOT_FOUND_EXITS = new Set([126, 127, 9009]);
 
@@ -684,7 +727,7 @@ export function pickedCodex(): string | undefined {
 
 /** Each copy's `--version`; the newest that answers wins (the first on the PATH among equals), with its path. */
 async function detectCodex(run: Run, bins: string[]): Promise<Probe> {
-  const looks = await Promise.all(bins.map(async (path) => ({ path, r: await run(path, ["--version"]) })));
+  const looks = await Promise.all(bins.map(async (path) => ({ path, r: await readVersion(run, path) })));
   const ok = looks
     .filter(({ r }) => !r.error && r.status === 0)
     .map(({ path, r }) => ({ path, version: versionLine(r) }));
@@ -705,7 +748,7 @@ async function detectWithModels(
   parse: (output: string) => CursorModelInfo[],
   modelsArgs: (version: string) => string[] = () => ["models"],
 ): Promise<Probe> {
-  const r = await run(bin, ["--version"]);
+  const r = await readVersion(run, bin);
   if (r.error || r.status !== 0) return versionFailed(r);
   const version = firstLine(r);
   if (!shape.test(version)) return {};
@@ -718,7 +761,7 @@ async function detectWithModels(
 }
 
 async function detectVersion(run: Run, name: "claude" | "codex"): Promise<Probe> {
-  const r = await run(name, ["--version"]);
+  const r = await readVersion(run, name);
   if (r.error || r.status !== 0) return versionFailed(r);
   const version = versionLine(r);
   if (name !== "claude") return { entry: { version } };

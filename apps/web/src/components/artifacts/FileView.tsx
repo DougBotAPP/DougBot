@@ -145,13 +145,16 @@ export function FileView({
   version,
   title,
   onSwipe,
+  onPull,
 }: {
   content: ArtifactFileContent;
   artifactId: string;
   version: number;
   title: string;
-  /** A picture: a finger's sideways swipe moves to the next or previous one. */
+  /** A picture: a finger's sideways swipe (or a trackpad's flick) moves to the next or previous one. */
   onSwipe?: ((dir: 1 | -1) => void) | undefined;
+  /** A picture: pulled down while fitted, it closes the viewer. */
+  onPull?: (() => void) | undefined;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -203,7 +206,7 @@ export function FileView({
     const picture = api.artifacts.pictureUrl(org.id, artifactId, { version, size: "view" });
     return (
       <div className="file-view file-view--image">
-        <ImageZoom key={picture} src={picture} alt={t("files.imageAlt", { title })} onSwipe={onSwipe} />
+        <ImageZoom key={picture} src={picture} alt={t("files.imageAlt", { title })} onSwipe={onSwipe} onPull={onPull} />
       </div>
     );
   }

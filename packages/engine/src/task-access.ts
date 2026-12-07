@@ -84,6 +84,40 @@ export const channelReadersSql = (orgId: SQL, channelId: SQL) => sql`(select cr.
   where cr.org_id = ${orgId} and ${channelReaderSql(channelId, sql`cr.user_id`)})`;
 
 /**
+ * `channelReaderSql` for a conversation a person is a member of (`channel`, the alias of its `channels` row): a channel
+ * or a DM, since people are never members of a task's or a live file's conversation (`addChannelMember`,
+ * `joinChannel`), so its members and a channel's administrators read it. Never wider than `channelReaderSql`: a
+ * conversation of another kind is read by its members alone here. Only the two rules are in the statement, not every
+ * kind's.
+ */
+export const memberConversationReaderSql = (channel: string, userId: SQL) => {
+  const c = sql.raw(channel);
+  return sql`(exists (select 1 from ${channelMembers} rm where rm.channel_id = ${c}.id and rm.user_id = ${userId})
+    or (${c}.kind = 'channel' and ${maySql(sql`${c}.org_id`, userId, "administrator")}))`;
+};
+
+/**
+ * `channelReadersSql` for a conversation of `orgId` whose kind the caller read (a channel's kind never changes): only
+ * that kind's rule is in the statement, as in `requireChannelAccess`. Every kind's rule together is planned again on
+ * each call where a statement's plan isn't kept, and costs a kept plan's start even where it never runs.
+ */
+export const channelReadersOfKindSql = (orgId: SQL, channelId: SQL, kind: string) => {
+  const reader = sql`cr.user_id`;
+  const besides =
+    kind === "channel"
+      ? maySql(orgId, reader, "administrator")
+      : kind === "task"
+        ? taskReaderSql(channelId, reader)
+        : kind === "file" && FILE_CONVERSATION_DEPTH > 0
+          ? fileConversationReaderSql(channelId, reader, FILE_CONVERSATION_DEPTH - 1)
+          : null;
+  return sql`(select cr.user_id from organization_members cr where cr.org_id = ${orgId} and (exists (
+    select 1 from ${channelMembers} rm where rm.channel_id = ${channelId} and rm.user_id = ${reader})${
+      besides ? sql` or ${besides}` : sql``
+    }))`;
+};
+
+/**
  * The audience an agent picks for what it makes in a conversation (ADR 0151): the workspace from a public channel, and
  * from a room no person reads (a routine's); the people there from a DM or a private channel; from a task's own
  * conversation, who sees that task.

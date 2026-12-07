@@ -20,6 +20,9 @@ export function menuLabels(t: TFunction): Record<string, string> {
     trayPauseTomorrow: t("desktop.tray.pauseTomorrow"),
     trayPauseManual: t("desktop.tray.pauseManual"),
     trayResume: t("desktop.tray.resume"),
+    // The tray's Stop on one agent using the screen or a browser here (`electron/main/computer-use.ts`).
+    trayStopUse: t("desktop.tray.stopUse", { agent: "{agent}" }),
+    trayAnAgent: t("desktop.tray.anAgent"),
     pairTitle: t("desktop.pair.title", { org: "{org}" }),
     pairBody: t("desktop.pair.body", { host: "{host}" }),
     pairAllow: t("desktop.pair.allow"),

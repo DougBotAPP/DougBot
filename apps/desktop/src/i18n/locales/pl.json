@@ -135,6 +135,8 @@
     "pauseHint": "To, co już działa, skończy się normalnie.",
     "pauseHintServer": "To, co już działa, kończy się normalnie. Serwer działa dalej.",
     "resume": "Wznów agentów",
+    "stopUse": "Zatrzymaj korzystanie z tego komputera przez {{agent}}",
+    "anAgent": "agent",
     "apps": {
       "title": "{{agent}} używa aplikacji {{app}}",
       "detail": "Mysz i klawiatura zostają Twoje",
@@ -193,7 +195,13 @@
     "quitTitle": "Zakończyć DougBot?",
     "quitBody": "Agenci nie mogą korzystać z tego urządzenia ({{device}}), gdy aplikacja jest zamknięta. To, co już działa, skończy się i wyśle wynik, gdy znowu ją otworzysz.",
     "quitHereBody": "DougBot zatrzymuje się na tym urządzeniu ({{device}}): nikt nie może z niego korzystać, ani tutaj, ani z twojego telefonu, ani z telefonów zespołu, dopóki znowu nie otworzysz aplikacji.",
-    "quitConfirm": "Zakończ"
+    "quitConfirm": "Zakończ",
+    "computerUse": {
+      "title": "{{agent}} korzysta z tego komputera",
+      "screen": "Na ekranie",
+      "browser": "W przeglądarce",
+      "stopped": "{{agent}} nie korzysta już z tego komputera"
+    }
   },
   "first": {
     "addTitle": "Dodaj przestrzeń roboczą",
@@ -262,6 +270,13 @@
     "how": "To zajmie minutę. Wszystko zostaje tutaj, tylko u ciebie.",
     "again": "Działało tu już wcześniej, a jego dane wciąż są w {{path}}.",
     "ownerNone": "Nie zostało tu żadne konto. Z Twoim imieniem i e-mailem zostajesz nowym właścicielem.",
+    "otherBuild": "W tym folderze jest baza danych innej aplikacji",
+    "otherBuildText": "W {{path}} jest baza danych, którą inna aplikacja utworzyła w tym samym folderze, i DougBot nie może jej otworzyć. Niezależnie od wyboru nic nie zostanie usunięte.",
+    "freshDb": "Uruchom DougBota z nową bazą danych",
+    "keepOther": "Dalej używaj drugiej aplikacji",
+    "keptDb": "Baza danych drugiej aplikacji jest teraz w {{path}}. Teraz skonfiguruj DougBota.",
+    "otherBuildHeld": "Inny program używa tego folderu. Zamknij go i spróbuj ponownie.",
+    "otherBuildFailed": "Nie udało się, a baza danych zostaje tam, gdzie była. Skopiuj szczegóły dla osoby, która Ci pomaga.",
     "name": "Twoje imię",
     "nameNeeded": "Wpisz swoje imię.",
     "email": "Twój e-mail",
@@ -438,6 +453,9 @@
     "stoppedBanner": "DougBot zatrzymany na tym urządzeniu ({{device}})",
     "stoppedBody": "Nikt nie może z niego korzystać, dopóki znowu nie wystartuje.",
     "failingBanner": "DougBot nie uruchamia się na tym urządzeniu ({{device}})",
+    "otherBuildBanner": "W folderze DougBota jest baza danych innej aplikacji",
+    "otherBuildWhy": "Wybierz, czy DougBot ma zacząć z nową bazą danych, czy druga aplikacja zatrzyma tę.",
+    "otherBuildChoose": "Wybierz",
     "failingBody": "Otwórz aplikację, aby zobaczyć, co się stało, i spróbować ponownie.",
     "restartedBanner": "DougBot uruchomił się ponownie 3 razy na tym urządzeniu ({{device}})",
     "restartedBody": "Wraca sam. Jeśli to się powtarza, otwórz aplikację, aby zobaczyć przyczynę.",
@@ -954,6 +972,8 @@
     "migrating": "Aktualizowanie DougBot na tym urządzeniu ({{device}}). To może potrwać minutę.",
     "stopped": "DougBot zatrzymany na tym urządzeniu ({{device}})",
     "failing": "DougBot nie uruchamia się na tym urządzeniu ({{device}})",
+    "otherBuild": "W folderze DougBota na tym urządzeniu ({{device}}) jest baza danych innej aplikacji",
+    "choose": "Wybierz, co zrobić",
     "tailnetOff": "Połącz Tailscale na tym urządzeniu ({{device}}), żeby otworzyć DougBot.",
     "tailnetUp": "W terminalu: sudo tailscale up",
     "tailnetTray": "Otwórz go z ikony obok zegara.",

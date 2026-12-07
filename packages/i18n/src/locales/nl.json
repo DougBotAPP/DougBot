@@ -680,6 +680,9 @@
     "runRefused": "{{agent}} antwoordde niet. {{reason}}",
     "runFailedNoReason": "{{agent}} kon niet antwoorden. Probeer het opnieuw.",
     "copyRunDetails": "Details kopiëren",
+    "retry": "Opnieuw proberen",
+    "retryOther": "Ander model proberen",
+    "retryWith": "Opnieuw proberen met {{model}}",
     "runDetailsCopied": "Details gekopieerd.",
     "runBusy": "{{agent}} kon niet antwoorden: de computer bleef bezig met andere taken. Probeer het zo opnieuw.",
     "waitingApproval": "wacht op goedkeuring",
@@ -798,7 +801,11 @@
     "backOnline": "Weer verbonden",
     "sendingOffline": "gaat weg zodra de verbinding terug is",
     "endOfReply": "Einde van het antwoord",
-    "mentionSuggestions": "Suggesties voor vermeldingen"
+    "mentionSuggestions": "Suggesties voor vermeldingen",
+    "askDock": {
+      "see": "Kaart bekijken",
+      "hint": "↑ vanuit een leeg vak om hier te antwoorden · 1–9 kiezen · Enter bevestigt · Esc terug"
+    }
   },
   "home": {
     "apps": {
@@ -7285,6 +7292,16 @@
       "agents_one": "{{count}} agent",
       "agents_other": "{{count}} agents",
       "allTeams": "Alle teams bekijken",
+      "pickTitle": "Stel je team samen.",
+      "pickLead": "De agents van het Doug-team. Die voor jouw bedrijf zijn al aangevinkt.",
+      "pickGroup": "Agents van het Doug-team",
+      "pickCreate_one": "Maken met {{count}} agent",
+      "pickCreate_other": "Maken met {{count}} agents",
+      "pickAll": "Alles aanvinken",
+      "pickClear": "Alles uitvinken",
+      "pickHere": "Al in het team",
+      "pickCrew_one": "Komt met 1 specialist uit zijn team",
+      "pickCrew_other": "Komt met {{count}} specialisten uit zijn team",
       "skip": "Overslaan",
       "aiTitle": "Koppel je abonnement.",
       "aiLead": "Log één keer in. Je agents gebruiken je abonnement.",
@@ -9884,6 +9901,7 @@
         "chrome": "Gelezen als export van Chrome",
         "1password": "Gelezen als export van 1Password",
         "bitwarden": "Gelezen als export van Bitwarden",
+        "nordpass": "Gelezen als export van NordPass",
         "generic": "Gelezen als wachtwoordbestand"
       },
       "added_one": "nieuwe login",
@@ -19069,6 +19087,8 @@
       "lockAdminsOnly": "Alleen beheerders vergrendelen pagina's."
     },
     "replyGone": "Het bericht waarop je reageerde is er niet meer.",
+    "attachmentGone": "Een hier bijgevoegd bestand staat niet meer in de Drive. Verwijder het en voeg het opnieuw toe.",
+    "searchTimeout": "Het zoeken duurde te lang. Probeer specifiekere woorden.",
     "wallet": {
       "off": "Doug Wallet is hier niet beschikbaar. Eigen sleutels, waar die er zijn, blijven werken.",
       "unavailable": "Doug Wallet antwoordde nu niet. Probeer het zo opnieuw.",
@@ -19347,6 +19367,12 @@
       "notContinuable": "Dit antwoord kan niet meer voortgezet worden.",
       "agentBusy": "De agent is al bezig in dit gesprek. Wacht tot hij klaar is om door te gaan.",
       "continueForbidden": "Alleen wie het vroeg, de eigenaar van de agent of een beheerder kan het voortzetten.",
+      "notRetryable": "Deze taak kan niet meer opnieuw worden geprobeerd.",
+      "retryForbidden": "Alleen wie het vroeg, de eigenaar van de agent of een beheerder kan het opnieuw proberen.",
+      "retryChoiceForbidden": "Alleen de eigenaar van de agent of een beheerder kan er een andere AI voor kiezen.",
+      "retryModelUnknown": "Dat model is hier niet beschikbaar.",
+      "retryAccountUnknown": "Deze agent kan dat AI-account niet gebruiken.",
+      "retryNoKey": "De workspace heeft geen sleutel voor dit model.",
       "notRestartable": "Dit antwoord was al begonnen, dus het kan niet opnieuw beginnen. Stuur je bericht opnieuw.",
       "notRestartableVoice": "Dit antwoord was al begonnen, dus het kan niet opnieuw beginnen. Neem je bericht opnieuw op.",
       "cancelForbidden": "Alleen wie het vroeg, de eigenaar van de agent of een beheerder kan het stoppen.",
@@ -21293,6 +21319,18 @@
       "oldSub": "Gebruik van voordat het account werd vastgelegd",
       "ofMonth": "{{percent}} van de maand",
       "shareLabel": "{{source}}: {{percent}} van de maand"
+    },
+    "cache": {
+      "title": "Promptcache",
+      "about": "Het deel van wat agents naar hun AI sturen dat de aanbieder van eerdere berichten bewaarde. Het kost minder en antwoordt sneller, dus hoe hoger, hoe beter.",
+      "rate": "{{percent}} deze maand uit de cache gelezen",
+      "counts": "{{read}} tokens uit de cache gelezen · {{written}} erin geschreven · {{fresh}} nieuw",
+      "by": "Tonen per",
+      "byAgent": "Agent",
+      "byModel": "Model",
+      "prompt": "{{tokens}} tokens verzonden",
+      "rowMeter": "Cache van {{name}}",
+      "noModel": "Model niet vastgelegd"
     }
   },
   "budget": {
@@ -26250,6 +26288,7 @@
       "compactionStopped": "{{name}} heeft automatisch samenvatten van de context gepauzeerd na herhaalde fouten.",
       "providerRetrying": "De modelaanbieder van {{name}} probeert deze beurt opnieuw.",
       "providerRetryingCompact": "De modelaanbieder van {{name}} probeert deze beurt opnieuw. De volgende beurt vat eerst de context samen.",
+      "retried": "{{name}} vroeg om het opnieuw te proberen",
       "github": {
         "comment": "{{who}} reageerde op PR #{{number}} ({{repo}}) op GitHub",
         "commentIssue": "{{who}} reageerde op issue #{{number}} ({{repo}}) op GitHub",
@@ -26827,6 +26866,10 @@
       "interrupted": "Onderbroken door een herstart van de server. Vraag het opnieuw om verder te gaan.",
       "step_limit": "Mijn stappen waren op voordat ik klaar was.",
       "stuck": "Ik liep vast en stopte voordat ik klaar was."
+    },
+    "retry": {
+      "next": "Provider niet beschikbaar · opnieuw over {{seconds}} s (poging {{attempt}})",
+      "trying": "Provider niet beschikbaar · opnieuw proberen (poging {{attempt}}, al {{elapsed}})"
     }
   },
   "contextMenu": {

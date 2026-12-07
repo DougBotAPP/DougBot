@@ -4,12 +4,14 @@
  * (two organizations, one with a logo, agents at work, a folder request), so every screen can be seen
  * without the app's shell. Never part of the real app's behaviour: the host picks it only outside Electron.
  */
-import type {
-  PermissionNeed,
-  RunnerAccess,
-  RunnerAccountInfo,
-  RunnerPause,
-  RunnerPhone,
+import {
+  COMPUTER_USE_STOP_PROTOCOL,
+  type ComputerUseAgent,
+  type PermissionNeed,
+  type RunnerAccess,
+  type RunnerAccountInfo,
+  type RunnerPause,
+  type RunnerPhone,
 } from "@dougbot/adapters/machine-protocol";
 import {
   type ActivityEntry,
@@ -265,6 +267,10 @@ export class FakeRunner {
   permissions: PermissionNeed[] = [];
   /** The person's apps currently used by agents (`setApps`), stopped by `apps.stop`. */
   apps: ControlAppUse[] = [];
+  /** The machine protocol its `hello` says (10: older than the per-agent Stop, `computerUse.*`). */
+  protocol = MACHINE_PROTOCOL;
+  /** The agents using the screen or a browser here, listed by `computerUse.list` (protocol 80 on). */
+  computerUse: ComputerUseAgent[] = [];
   /** The phones plugged into this computer: a Pixel an agent uses, an iPhone that needs Developer Mode. */
   phones: RunnerPhone[] = [
     {
@@ -321,14 +327,19 @@ export class FakeRunner {
   }
 
   start() {
+    this.sayHello();
+    this.tick = setInterval(() => this.simulate(), 7000);
+  }
+
+  /** Its first line again (as a restarted runner), with `protocol` as it is now. */
+  sayHello() {
     this.write({
       type: "hello",
       control: CONTROL_PROTOCOL_VERSION,
       version: VERSION,
-      protocol: MACHINE_PROTOCOL,
+      protocol: this.protocol,
       home: `/Users/voce/.agentes-runner/orgs/${this.homeId}`,
     });
-    this.tick = setInterval(() => this.simulate(), 7000);
   }
 
   stop() {
@@ -394,6 +405,17 @@ export class FakeRunner {
         this.apps = this.apps.filter((u) => u.agentId !== msg.agentId);
         this.emit({ kind: "status", status: this.status() });
         return reply({ stopped: this.apps.length < before });
+      }
+      case "computerUse.list":
+        if (this.protocol < COMPUTER_USE_STOP_PROTOCOL) return fail("bad_request", "unknown request");
+        return reply({ agents: this.computerUse });
+      case "computerUse.stop": {
+        if (this.protocol < COMPUTER_USE_STOP_PROTOCOL) return fail("bad_request", "unknown request");
+        const before = this.computerUse.length;
+        this.computerUse = this.computerUse.filter((a) => a.agentId !== msg.agentId);
+        this.apps = this.apps.filter((u) => u.agentId !== msg.agentId);
+        this.emit({ kind: "status", status: this.status() });
+        return reply({ stopped: this.computerUse.length < before });
       }
       case "reconnect":
         if (!s) return fail("not_paired", "not paired");
@@ -632,7 +654,7 @@ export class FakeRunner {
       machine: s ? { id: `m_${this.homeId}`, name: this.machineName } : undefined,
       connection: this.connection,
       version: VERSION,
-      protocol: MACHINE_PROTOCOL,
+      protocol: this.protocol,
       paused: this.paused,
       executors: {
         claude: { version: "2.1.4 (Claude Code)", loggedIn: true, authMethod: "claude.ai", plan: "max" },

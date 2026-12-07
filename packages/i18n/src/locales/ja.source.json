@@ -1781,6 +1781,15 @@
   "channel.copyRunDetails": {
     "value": "Copy details"
   },
+  "channel.retry": {
+    "value": "Try again"
+  },
+  "channel.retryOther": {
+    "value": "Try another model"
+  },
+  "channel.retryWith": {
+    "value": "Trying again with {{model}}"
+  },
   "channel.runDetailsCopied": {
     "value": "Details copied."
   },
@@ -17764,6 +17773,36 @@
   "onboarding.first.allTeams": {
     "value": "See every team"
   },
+  "onboarding.first.pickTitle": {
+    "value": "Build your team."
+  },
+  "onboarding.first.pickLead": {
+    "value": "The Doug team's agents. The ones for your business come checked."
+  },
+  "onboarding.first.pickGroup": {
+    "value": "Doug team agents"
+  },
+  "onboarding.first.pickCreate": {
+    "value": {
+      "one": "Create with {{count}} agent",
+      "other": "Create with {{count}} agents"
+    }
+  },
+  "onboarding.first.pickAll": {
+    "value": "Check all"
+  },
+  "onboarding.first.pickClear": {
+    "value": "Uncheck all"
+  },
+  "onboarding.first.pickHere": {
+    "value": "Already on the team"
+  },
+  "onboarding.first.pickCrew": {
+    "value": {
+      "one": "Comes with 1 specialist of their team",
+      "other": "Comes with {{count}} specialists of their team"
+    }
+  },
   "onboarding.first.skip": {
     "value": "Skip"
   },
@@ -23999,6 +24038,9 @@
   },
   "vault.import.format.bitwarden": {
     "value": "Read as a Bitwarden export"
+  },
+  "vault.import.format.nordpass": {
+    "value": "Read as a NordPass export"
   },
   "vault.import.format.generic": {
     "value": "Read as a passwords file"
@@ -46029,6 +46071,12 @@
   "errors.replyGone": {
     "value": "The message you were replying to isn't here anymore."
   },
+  "errors.attachmentGone": {
+    "value": "A file attached here isn't in the Drive anymore. Remove it and attach it again."
+  },
+  "errors.searchTimeout": {
+    "value": "The search took too long. Try more specific words."
+  },
   "errors.wallet.off": {
     "value": "Doug Wallet isn't available here. Keys of your own, where set, still work."
   },
@@ -46676,6 +46724,24 @@
   },
   "errors.run.continueForbidden": {
     "value": "Only who asked, the agent's owner or an admin can continue it."
+  },
+  "errors.run.notRetryable": {
+    "value": "This task can't be tried again anymore."
+  },
+  "errors.run.retryForbidden": {
+    "value": "Only who asked, the agent's owner or an admin can try it again."
+  },
+  "errors.run.retryChoiceForbidden": {
+    "value": "Only the agent's owner or an admin can choose another AI for it."
+  },
+  "errors.run.retryModelUnknown": {
+    "value": "That model isn't available here."
+  },
+  "errors.run.retryAccountUnknown": {
+    "value": "This agent can't use that AI account."
+  },
+  "errors.run.retryNoKey": {
+    "value": "The workspace has no key that answers this model."
   },
   "errors.run.notRestartable": {
     "value": "This answer had already started, so it can't start over. Send your message again."
@@ -51316,6 +51382,36 @@
   },
   "usageViews.whose": {
     "value": "{{name}}'s"
+  },
+  "usageViews.cache.title": {
+    "value": "Prompt cache"
+  },
+  "usageViews.cache.about": {
+    "value": "The part of what agents send their AI that the provider kept from earlier messages. It costs less and answers faster, so the higher, the better."
+  },
+  "usageViews.cache.rate": {
+    "value": "{{percent}} read from cache this month"
+  },
+  "usageViews.cache.counts": {
+    "value": "{{read}} tokens read from cache · {{written}} written to it · {{fresh}} new"
+  },
+  "usageViews.cache.by": {
+    "value": "Show by"
+  },
+  "usageViews.cache.byAgent": {
+    "value": "Agent"
+  },
+  "usageViews.cache.byModel": {
+    "value": "Model"
+  },
+  "usageViews.cache.prompt": {
+    "value": "{{tokens}} tokens sent"
+  },
+  "usageViews.cache.rowMeter": {
+    "value": "Cache of {{name}}"
+  },
+  "usageViews.cache.noModel": {
+    "value": "Model not recorded"
   },
   "usageViews.serves.everyone": {
     "value": "Everyone uses it"
@@ -63027,6 +63123,12 @@
   "chat.wait.said": {
     "value": "“{{text}}”"
   },
+  "chat.retry.next": {
+    "value": "Provider unavailable · trying again in {{seconds}} s (attempt {{attempt}})"
+  },
+  "chat.retry.trying": {
+    "value": "Provider unavailable · trying again (attempt {{attempt}}, for {{elapsed}})"
+  },
   "chat.consult.asking": {
     "value": "{{from}} is asking {{to}}"
   },
@@ -66780,5 +66882,14 @@
   },
   "arrival.connect.later": {
     "value": "Not now"
+  },
+  "chat.notice.retried": {
+    "value": "{{name}} asked to try again"
+  },
+  "channel.askDock.see": {
+    "value": "See card"
+  },
+  "channel.askDock.hint": {
+    "value": "↑ from an empty box to answer here · 1–9 to choose · Enter to confirm · Esc to go back"
   }
 }

@@ -244,6 +244,8 @@ export function knowledgeRoutes(deps: AppDeps) {
         kinds,
         limit: q.limit,
         ...searchFilters(q),
+        // A closed request stops the search between its queries.
+        signal: c.req.raw.signal,
       });
       const hits = await describeHits(db, orgId, found);
       return c.json({ hits: hits.map((h) => ({ ...h, createdAt: h.createdAt.toISOString() })) }, 200);

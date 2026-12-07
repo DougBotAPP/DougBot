@@ -855,6 +855,66 @@ export async function readConversationNotifications(
   return rows.length;
 }
 
+/**
+ * Reading a whole channel or DM (no thread), for one person, in one statement: an agent's answers there
+ * (`agent_reply`, found by place, not group key: a long work's end files its reply under `work_end:<id>`) and what
+ * the right hand wrote there by itself (`unaskedGroup`) are done, as `resolveNotifications` closes them; what else
+ * was said to me there is read, as `readConversationNotifications` reads it. The same rows change the same way, and
+ * their events go out in the same order: `removed` for the agent's answers, then for the right hand's rows, then
+ * `upserted` for the rows read. The badge is told once, after all of them, where each of those three steps told it
+ * after its own rows.
+ */
+export async function readWholeConversation(
+  deps: NotificationDeps,
+  orgId: string,
+  userId: string,
+  channelId: string,
+  at: Date,
+): Promise<number> {
+  const here = sql`${notifications.source}->>'channelId' = ${channelId}`;
+  const answered = and(eq(notifications.kind, "agent_reply"), here);
+  const seen = or(answered, like(notifications.groupKey, `${escapeLike(unaskedGroup(channelId))}%`));
+  const saidHere = and(
+    isNull(notifications.readAt),
+    lte(notifications.updatedAt, at),
+    here,
+    // A task's mention carries the task's home channel, not the conversation it was said in.
+    sql`${notifications.source}->>'issueId' is null`,
+    inArray(notifications.kind, SAID_HERE),
+    sql`${notifications.source}->>'threadId' is null`,
+  );
+  const rows = await deps.db
+    .update(notifications)
+    .set({
+      doneAt: sql`case when ${seen} then ${nowOf(deps).toISOString()}::timestamptz else ${notifications.doneAt} end`,
+      readAt: sql`case when ${seen} then ${notifications.readAt} else ${at.toISOString()}::timestamptz end`,
+    })
+    .where(
+      and(
+        eq(notifications.orgId, orgId),
+        eq(notifications.userId, userId),
+        isNull(notifications.doneAt),
+        or(seen, saidHere),
+      ),
+    )
+    .returning();
+  const placeOf = (r: Row) => (r.source as { channelId?: unknown } | null)?.channelId;
+  const isAnswer = (r: Row) => r.kind === "agent_reply" && placeOf(r) === channelId;
+  const done = rows.filter((r) => r.doneAt !== null);
+  for (const r of [...done.filter(isAnswer), ...done.filter((r) => !isAnswer(r))])
+    await publishUserEvent(deps.pubsub, orgId, userId, { type: "notification.removed", id: r.id });
+  for (const r of rows) {
+    if (r.doneAt !== null) continue;
+    await publishUserEvent(deps.pubsub, orgId, userId, {
+      type: "notification.upserted",
+      notification: notificationView(r),
+      alert: false,
+    });
+  }
+  if (rows.length) await publishCounts(deps, orgId, userId);
+  return rows.length;
+}
+
 // ── Failures of one cause ─────────────────────────────────────────────────────
 
 /**

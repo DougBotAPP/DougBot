@@ -135,6 +135,16 @@ export const desktopEn = {
     /** With the DougBot this computer runs: pausing the agents leaves it up (ADR 0158). */
     pauseHintServer: "What is already running finishes normally. The server stays up.",
     resume: "Resume the agents",
+    /** The tray's Stop on one agent using the screen or a browser here (Windows, Linux). */
+    stopUse: "Stop {{agent}} from using this computer",
+    anAgent: "an agent",
+    /** The popover's row for one agent using the screen or a browser here (protocol 80 on), with its Stop. */
+    computerUse: {
+      title: "{{agent}} is using this computer",
+      screen: "On the screen",
+      browser: "In a browser",
+      stopped: "{{agent}} stopped using this computer",
+    },
     apps: {
       title: "{{agent}} is using {{app}}",
       detail: "Your mouse and keyboard stay yours",
@@ -283,6 +293,14 @@ export const desktopEn = {
     how: "It takes a minute. Everything stays here, with you alone.",
     again: "It ran here before, and its data is still in {{path}}.",
     ownerNone: "No account is left on it. Your name and email make you its new owner.",
+    otherBuild: "Another app's database is in this folder",
+    otherBuildText:
+      "{{path}} has a database another app made in the same folder, and DougBot can't open it. Nothing is deleted, whichever you choose.",
+    freshDb: "Start DougBot with a new database",
+    keepOther: "Keep using the other app",
+    keptDb: "The other app's database is kept in {{path}}. Now set DougBot up.",
+    otherBuildHeld: "Another program is using the folder. Close it and try again.",
+    otherBuildFailed: "That didn't work, and the database stays where it was. Copy the details for whoever helps you.",
     name: "Your name",
     nameNeeded: "Write your name.",
     email: "Your email",
@@ -476,6 +494,9 @@ export const desktopEn = {
     stoppedBanner: "DougBot stopped on this {{device}}",
     stoppedBody: "Nobody can use it until it starts again.",
     failingBanner: "DougBot isn't starting on this {{device}}",
+    otherBuildBanner: "Another app's database is in DougBot's folder",
+    otherBuildWhy: "Choose whether DougBot starts with a new database or the other app keeps this one.",
+    otherBuildChoose: "Choose",
     /** The notification's body under "isn't starting"; clicking it opens the popover. */
     failingBody: "Open the app to see what happened and try again.",
     /** It restarted by itself 3 times in a few minutes (a notification). */
@@ -1047,6 +1068,8 @@ export const desktopEn = {
     migrating: "Updating DougBot on this {{device}}. This can take a minute.",
     stopped: "DougBot stopped on this {{device}}",
     failing: "DougBot isn't starting on this {{device}}",
+    otherBuild: "Another app's database is in DougBot's folder on this {{device}}",
+    choose: "Choose what to do",
     tailnetOff: "Connect Tailscale on this {{device}} to open DougBot.",
     tailnetUp: "In the terminal: sudo tailscale up",
     tailnetTray: "Open it from its icon by the clock.",

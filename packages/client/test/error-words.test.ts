@@ -633,7 +633,6 @@ const PLAIN_LINE = new Set([
   "meeting.url_invalid",
   "meeting.worker_busy",
   "meeting.workspace_closed",
-  "message.attachment_not_found",
   "mission.bad_path",
   "mission.invalid_command_approval",
   "mission.invalid_decision",

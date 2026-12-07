@@ -316,6 +316,19 @@ export type ChannelEvent =
         holder: { type: "agent"; agentId: string; since: string } | { type: "person"; userId: string; since: string };
       } | null;
     }
+  /**
+   * Its provider failed the turn for now and its brain asks again (a computer brain's `provider_retry`): the apps show
+   * the attempt, how long it has been trying and, when the brain says, the countdown to the next try. `retry: null`
+   * once the turn goes on (its first words, a tool) or ended.
+   */
+  | {
+      type: "agent.retrying";
+      channelId: string;
+      threadId: string | null;
+      agentId: string;
+      runId: string;
+      retry: { attempt: number; delayMs: number | null; at: string } | null;
+    }
   /** It writes (a model call's first text): the apps say so; its words wait for the message that posts them whole. */
   | { type: "agent.typing"; channelId: string; threadId: string | null; agentId: string; runId: string }
   /**

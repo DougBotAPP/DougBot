@@ -1,5 +1,5 @@
 import type { ApprovalPortal, ErrorReporter, LiveActivitySender, PubSub, SandboxLauncher } from "@dougbot/adapters";
-import { type Database, ensureMessagePartitions, schema } from "@dougbot/db";
+import { autovacuum, type Database, ensureMessagePartitions, schema } from "@dougbot/db";
 import {
   type ArtifactDeps,
   autoLinkTwins,
@@ -229,6 +229,12 @@ export const WORKER_INTERVALS_MS = {
   /** The beat that counts how often the process's timers fire late (`OutboxPump.tune`'s `lateBeats`). */
   loopBeat: 100,
   partitions: 24 * 3600_000,
+  /**
+   * The built-in database's tables past autovacuum's thresholds are vacuumed and analyzed: autovacuum's own
+   * `autovacuum_naptime` (docs/adr/doug-0144-built-in-database-analyzes-its-tables.md,
+   * docs/adr/doug-0145-built-in-database-vacuums-its-tables.md).
+   */
+  autovacuum: 60_000,
   approvals: 60_000,
   approvalDigest: 15 * 60_000,
   reflections: 10 * 60_000,
@@ -458,6 +464,16 @@ export function startWorkers(deps: WorkerDeps) {
     const requests = await pruneJoinRequests({ db, pubsub: deps.pubsub });
     if (requests > 0) log.info("pruned join requests", { pruned: requests });
   });
+
+  // No autovacuum runs in the built-in database (PGlite): its vacuum and analyze run here, as Postgres's autovacuum
+  // decides them (docs/adr/doug-0144-built-in-database-analyzes-its-tables.md,
+  // docs/adr/doug-0145-built-in-database-vacuums-its-tables.md). A Postgres server's own autovacuum does it there.
+  if (deps.builtInDatabase)
+    every("autovacuum", WORKER_INTERVALS_MS.autovacuum, async () => {
+      const round = await autovacuum(db);
+      if (round.retargeted.length + round.vacuumed.length + round.analyzed.length > 0)
+        log.debug("autovacuum", { ...round });
+    });
 
   every("deletions", WORKER_INTERVALS_MS.deletions, async () => {
     await pruneDeletionCodes(db);

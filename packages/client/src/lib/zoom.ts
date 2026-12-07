@@ -133,3 +133,57 @@ export function wheelIntent(e: { ctrlKey: boolean; deltaMode: number; deltaX: nu
   if (e.deltaMode !== 0) return "wheel";
   return e.deltaX === 0 && Number.isInteger(e.deltaY) && Math.abs(e.deltaY) >= 50 ? "wheel" : "scroll";
 }
+
+/** A trackpad's sideways scroll this far (px, summed) over a fitted picture goes to the next or previous one. */
+export const WHEEL_SWIPE_MIN = 60;
+/** The scroll must stop this long before another swipe counts: a trackpad's inertia never turns two pictures. */
+export const WHEEL_SWIPE_QUIET_MS = 220;
+
+/** A sideways scroll's progress: the distance summed and whether this gesture already turned a picture. */
+export interface WheelSwipe {
+  sum: number;
+  at: number;
+  fired: boolean;
+}
+export const WHEEL_SWIPE_START: WheelSwipe = { sum: 0, at: Number.NEGATIVE_INFINITY, fired: false };
+
+/**
+ * One wheel event over a fitted picture (the caller checks `!isZoomed` and that it is a trackpad's scroll): where the
+ * sideways gesture stands, and `dir` (1 next, -1 previous) the one time it goes far enough. A pause of
+ * `WHEEL_SWIPE_QUIET_MS` starts a new gesture; until then, the gesture's inertia is spent without turning another
+ * picture, so one flick is exactly one picture. A scroll mostly up or down is no swipe, but keeps the gesture alive.
+ */
+export function wheelSwipe(
+  s: WheelSwipe,
+  e: { deltaX: number; deltaY: number; timeStamp: number },
+): { state: WheelSwipe; dir: 1 | -1 | null } {
+  const fresh = e.timeStamp - s.at > WHEEL_SWIPE_QUIET_MS;
+  const base = fresh ? { sum: 0, fired: false } : { sum: s.sum, fired: s.fired };
+  if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return { state: { ...base, at: e.timeStamp }, dir: null };
+  // A change of direction mid-gesture counts from there.
+  const sum = Math.sign(base.sum) === -Math.sign(e.deltaX) ? e.deltaX : base.sum + e.deltaX;
+  if (base.fired || Math.abs(sum) < WHEEL_SWIPE_MIN)
+    return { state: { sum, at: e.timeStamp, fired: base.fired }, dir: null };
+  return { state: { sum: 0, at: e.timeStamp, fired: true }, dir: sum > 0 ? 1 : -1 };
+}
+
+/** A drag down on a fitted picture closes the viewer past this share of the stage's height (at least 80 px). */
+export const PULL_CLOSE_SHARE = 0.15;
+const PULL_CLOSE_MIN = 80;
+
+/** Which way a drag on a fitted picture goes, once it has moved: sideways swipes, down pulls to close. */
+export function dragAxis(dx: number, dy: number): "x" | "pull" | null {
+  if (Math.abs(dx) >= Math.abs(dy)) return Math.abs(dx) > 0 ? "x" : null;
+  return dy > 0 ? "pull" : null;
+}
+
+/** How a picture pulled down `dy` px looks: moved down, smaller and fainter as it goes. */
+export function pullLook(dy: number, stageH: number): { y: number; scale: number; fade: number } {
+  const d = Math.max(0, dy);
+  const t = stageH > 0 ? Math.min(1, d / stageH) : 0;
+  return { y: d, scale: 1 - t * 0.2, fade: 1 - t * 0.6 };
+}
+
+/** Let go after pulling down `dy` (and `dx` sideways): far enough down, and mostly down, closes the viewer. */
+export const pullCloses = (dx: number, dy: number, stageH: number) =>
+  dy >= Math.max(PULL_CLOSE_MIN, stageH * PULL_CLOSE_SHARE) && dy > Math.abs(dx) * 1.5;

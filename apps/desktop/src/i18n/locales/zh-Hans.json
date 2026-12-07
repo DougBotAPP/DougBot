@@ -129,6 +129,8 @@
     "pauseHint": "已在运行的工作会正常完成。",
     "pauseHintServer": "已在运行的任务会正常结束。服务器保持在线。",
     "resume": "恢复智能体",
+    "stopUse": "停止 {{agent}} 使用这台电脑",
+    "anAgent": "一个智能体",
     "apps": {
       "title": "{{agent}} 正在使用 {{app}}",
       "detail": "鼠标和键盘仍归你使用",
@@ -184,7 +186,13 @@
     "quitTitle": "退出 DougBot？",
     "quitBody": "应用关闭期间，智能体无法使用这台 {{device}}。已在运行的工作会完成，并在你再次打开应用时发送结果。",
     "quitHereBody": "DougBot 将在这台 {{device}} 上停止运行：在你再次打开应用之前，任何人都无法使用它，无论是在这里、你的手机上还是队友的手机上。",
-    "quitConfirm": "退出"
+    "quitConfirm": "退出",
+    "computerUse": {
+      "title": "{{agent}} 正在使用这台电脑",
+      "screen": "在屏幕上",
+      "browser": "在浏览器中",
+      "stopped": "{{agent}} 已停止使用这台电脑"
+    }
   },
   "first": {
     "addTitle": "添加工作区",
@@ -253,6 +261,13 @@
     "how": "只需一分钟。一切都保存在这里，只属于你。",
     "again": "它之前在这里运行过，数据仍在 {{path}} 中。",
     "ownerNone": "这里已经没有任何账号了。填写你的名字和邮箱，你就会成为新的所有者。",
+    "otherBuild": "这个文件夹里有另一个应用的数据库",
+    "otherBuildText": "{{path}} 中有另一个应用在同一文件夹里创建的数据库，DougBot 无法打开它。无论你怎么选，都不会删除任何内容。",
+    "freshDb": "用新的数据库启动 DougBot",
+    "keepOther": "继续使用另一个应用",
+    "keptDb": "另一个应用的数据库已保存在 {{path}}。现在来设置 DougBot。",
+    "otherBuildHeld": "另一个程序正在使用这个文件夹。请关闭它后重试。",
+    "otherBuildFailed": "没有成功，数据库仍在原处。请复制详细信息发给帮助你的人。",
     "name": "你的名字",
     "nameNeeded": "请填写你的名字。",
     "email": "你的邮箱",
@@ -426,6 +441,9 @@
     "stoppedBanner": "DougBot 已在这台 {{device}} 上停止",
     "stoppedBody": "在它重新启动之前，任何人都无法使用。",
     "failingBanner": "DougBot 无法在这台 {{device}} 上启动",
+    "otherBuildBanner": "DougBot 的文件夹里有另一个应用的数据库",
+    "otherBuildWhy": "请选择让 DougBot 用新的数据库启动，还是让另一个应用继续使用这个数据库。",
+    "otherBuildChoose": "选择",
     "failingBody": "打开应用查看发生了什么，然后重试。",
     "restartedBanner": "DougBot 在这台 {{device}} 上重启了 3 次",
     "restartedBody": "它会自己恢复。如果一直这样，打开应用查看原因。",
@@ -936,6 +954,8 @@
     "migrating": "正在更新这台 {{device}} 上的 DougBot。可能需要一分钟。",
     "stopped": "DougBot 已在这台 {{device}} 上停止",
     "failing": "DougBot 无法在这台 {{device}} 上启动",
+    "otherBuild": "这台{{device}}上的 DougBot 文件夹里有另一个应用的数据库",
+    "choose": "选择怎么做",
     "tailnetOff": "请在这台 {{device}} 上连接 Tailscale 以打开 DougBot。",
     "tailnetUp": "在终端中运行：sudo tailscale up",
     "tailnetTray": "通过时钟旁的图标打开它。",

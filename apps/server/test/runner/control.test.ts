@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { PassThrough } from "node:stream";
-import { MACHINE_PROTOCOL_VERSION, type ServerFrame } from "@dougbot/adapters/machine-protocol";
+import { COMPUTER_USE_STOPPED, MACHINE_PROTOCOL_VERSION, type ServerFrame } from "@dougbot/adapters/machine-protocol";
 import { CONTROL_PROTOCOL_VERSION, type ControlEvent, type ControlOut } from "@dougbot/adapters/runner-control";
 import { configPath, readStoredConfig, type StoredConfig, writeConfig } from "../../runner/config";
 import type { Dial, Socket, SocketHandlers } from "../../runner/connection";
@@ -696,6 +696,46 @@ test("apps.stop on control refuses that agent's app commands", async () => {
   const c = control(home);
   await c.connect();
   expect(await c.data({ type: "apps.stop", agentId: AGENT.id })).toEqual({ stopped: true });
+});
+
+test("computerUse.stop from the tray refuses only that agent's screen and browser, and nothing is killed", async () => {
+  const { home } = pairedHome();
+  const c = control(home);
+  const s = await c.connect();
+  const OTHER = { id: "0193cccc-bbbb-7ccc-8ddd-eeeeffff0000", handle: "ops", name: "Ops" };
+  s.frame({ type: "agents", agents: [AGENT, OTHER] });
+  expect(await c.data({ type: "computerUse.list" })).toEqual({ agents: [] });
+  expect(await c.data({ type: "computerUse.stop", agentId: AGENT.id })).toEqual({ stopped: true });
+  const ask = (id: string, op: string, agent: typeof AGENT) =>
+    s.frame({ type: "request", id, op, agent, url: "https://example.com", actions: [] } as unknown as ServerFrame);
+  ask("cu1", "browser.act", AGENT);
+  ask("cu2", "desktop.look", AGENT);
+  ask("cu3", "browser.act", OTHER);
+  await waitFor(() => ["cu1", "cu2", "cu3"].every((id) => s.sent.some((f) => f.id === id)));
+  for (const id of ["cu1", "cu2"]) {
+    expect(s.sent.find((f) => f.id === id)).toMatchObject({
+      ok: false,
+      error: { code: "not_allowed", message: COMPUTER_USE_STOPPED },
+    });
+  }
+  // The other agent is never refused for that: whatever its answer, it isn't this one.
+  const other = s.sent.find((f) => f.id === "cu3") as { error?: { message?: string } };
+  expect(other.error?.message).not.toBe(COMPUTER_USE_STOPPED);
+  // A stopped agent isn't listed, and the runner keeps answering.
+  expect(await c.data({ type: "computerUse.list" })).toEqual({ agents: [] });
+  expect(await c.data({ type: "status" })).toMatchObject({ paired: true });
+});
+
+test("computerUse.stop without an agent is a bad request", async () => {
+  const { home } = pairedHome();
+  const c = control(home);
+  await c.connect();
+  const reply = (await c.request({ type: "computerUse.stop", agentId: "" })) as {
+    ok: boolean;
+    error?: { code: string };
+  };
+  expect(reply.ok).toBe(false);
+  expect(reply.error?.code).toBe("bad_request");
 });
 
 test("access requests: pending until the person answers on the machine; the answer reaches the server", async () => {

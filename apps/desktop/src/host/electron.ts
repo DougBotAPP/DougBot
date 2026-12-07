@@ -140,6 +140,7 @@ export function createElectronHost(): Host {
     onLocalServer: (cb) => subscribe<LocalServerStatus>("local-server://status", cb),
     installLocalServer: (choice) => invoke<void>("local_server_install", { choice }),
     cancelLocalSetup: () => invoke<void>("local_server_cancel"),
+    settleOtherBuild: (choice) => invoke<string | null>("local_server_other_build", { choice }),
     onSetupStep: (cb) => subscribe<StepChange>("local-server://step", cb),
     startLocalServer: () => invoke<void>("local_server_start"),
     stopLocalServer: (forget, minutes) => invoke<void>("local_server_stop", { forget, minutes: minutes ?? null }),

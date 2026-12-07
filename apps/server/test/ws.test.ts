@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { listenResumedTopic, orgTopic } from "@dougbot/adapters";
+import { channelTopic, listenResumedTopic, orgTopic } from "@dougbot/adapters";
 import { schema } from "@dougbot/db";
 import { createLogger } from "../src/logger";
 import {
@@ -57,10 +57,13 @@ const wsUrl = (orgId: string) => `ws://127.0.0.1:${server.port}/api/ws?orgId=${o
 /** Opens a socket and collects frames. Resolves once `ready` arrives, rejects if refused. */
 function connect(url: string, headers: Record<string, string>) {
   const frames: Record<string, unknown>[] = [];
+  /** Each frame's text, as it came. */
+  const raw: string[] = [];
   const ws = new WebSocket(url, { headers } as unknown as string[]);
   const waiters: { pred: (f: Record<string, unknown>) => boolean; resolve: (f: Record<string, unknown>) => void }[] =
     [];
   ws.onmessage = (e) => {
+    raw.push(String(e.data));
     const frame = JSON.parse(String(e.data)) as Record<string, unknown>;
     frames.push(frame);
     for (const w of [...waiters])
@@ -81,7 +84,7 @@ function connect(url: string, headers: Record<string, string>) {
     ws.onerror = () => reject(new Error("refused"));
     ws.onclose = (e) => reject(new Error(`closed ${e.code}`));
   });
-  return { ws, frames, next, opened, send: (f: unknown) => ws.send(JSON.stringify(f)) };
+  return { ws, frames, raw, next, opened, send: (f: unknown) => ws.send(JSON.stringify(f)) };
 }
 
 test("upgrade requires a session, our Origin and org membership", async () => {
@@ -731,4 +734,46 @@ test("an event Bun drops past its backpressure limit closes the socket, so the a
   };
   await realtime.websocket.message(frozen as unknown as Bun.ServerWebSocket<SocketData>, '{"type":"ping"}');
   expect(closed).toEqual([1013]);
+});
+
+test("an event goes to every socket on its channel, or in its workspace, as the same text, written once for all", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId, channelId } = await seedOrg(owner);
+  const sockets = [0, 1, 2].map(() => connect(wsUrl(orgId), { origin: ORIGIN, cookie: owner.cookie() }));
+  for (const c of sockets) {
+    await c.opened;
+    c.send({ type: "subscribe", channelId });
+    await c.next((f) => f.type === "subscribed" && f.channelId === channelId);
+  }
+  const reaction = { type: "reaction.added", messageId: "m1", reaction: "+1" };
+  const status = { type: "agent.status", agentId: "a1" };
+  const stringify = JSON.stringify;
+  let written = 0;
+  JSON.stringify = ((value: unknown, ...rest: unknown[]) => {
+    if ((value as { type?: unknown } | null)?.type === "event") written++;
+    return (stringify as (...args: unknown[]) => string)(value, ...rest);
+  }) as typeof JSON.stringify;
+  try {
+    await t.adapters.pubsub.publish(channelTopic(channelId), reaction);
+    await t.adapters.pubsub.publish(orgTopic(orgId), { type: "org.broadcast", orgId, event: status });
+  } finally {
+    JSON.stringify = stringify;
+  }
+  for (const c of sockets) {
+    await c.next((f) => f.type === "event" && (f.event as { type: string }).type === "reaction.added");
+    await c.next(
+      (f) => f.type === "event" && f.scope === "org" && (f.event as { type: string }).type === "agent.status",
+    );
+  }
+  // One text per event, whatever the number of sockets it reaches.
+  expect(written).toBe(2);
+  const texts = sockets.map((c) => c.raw.filter((r) => r.includes('"reaction.added"') || r.includes('"agent.status"')));
+  expect(texts[0]).toEqual([
+    JSON.stringify({ type: "event", channelId, event: reaction }),
+    JSON.stringify({ type: "event", scope: "org", event: status }),
+  ]);
+  expect(texts[1]).toEqual(texts[0] as string[]);
+  expect(texts[2]).toEqual(texts[0] as string[]);
+  for (const c of sockets) c.ws.close();
 });

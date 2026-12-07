@@ -701,6 +701,9 @@
     "runRefused": "{{agent}} no respondió. {{reason}}",
     "runFailedNoReason": "{{agent}} no pudo responder. Inténtalo de nuevo.",
     "copyRunDetails": "Copiar detalles",
+    "retry": "Reintentar",
+    "retryOther": "Probar otro modelo",
+    "retryWith": "Reintentando con {{model}}",
     "runDetailsCopied": "Detalles copiados.",
     "runBusy": "{{agent}} no pudo responder: la computadora siguió ocupada con otras tareas. Inténtalo de nuevo en un momento.",
     "waitingApproval": "esperando aprobación",
@@ -819,7 +822,11 @@
     "backOnline": "Conectado de nuevo",
     "sendingOffline": "sale cuando vuelva la conexión",
     "endOfReply": "Fin de la respuesta",
-    "mentionSuggestions": "Sugerencias de mención"
+    "mentionSuggestions": "Sugerencias de mención",
+    "askDock": {
+      "see": "Ver tarjeta",
+      "hint": "↑ con la caja vacía para responder aquí · 1–9 eligen · Enter confirma · Esc vuelve"
+    }
   },
   "home": {
     "apps": {
@@ -7519,6 +7526,18 @@
       "agents_many": "{{count}} de agentes",
       "agents_other": "{{count}} agentes",
       "allTeams": "Ver todos los equipos",
+      "pickTitle": "Arma tu equipo.",
+      "pickLead": "Los agentes del Equipo Doug. Los de tu negocio ya vienen marcados.",
+      "pickGroup": "Agentes del Equipo Doug",
+      "pickCreate_one": "Crear con {{count}} agente",
+      "pickCreate_many": "Crear con {{count}} de agentes",
+      "pickCreate_other": "Crear con {{count}} agentes",
+      "pickAll": "Marcar todos",
+      "pickClear": "Desmarcar todos",
+      "pickHere": "Ya está en el equipo",
+      "pickCrew_one": "Llega con 1 especialista de su equipo",
+      "pickCrew_many": "Llega con {{count}} de especialistas de su equipo",
+      "pickCrew_other": "Llega con {{count}} especialistas de su equipo",
       "skip": "Omitir",
       "aiTitle": "Conecta tu plan.",
       "aiLead": "Inicia sesión una vez. Tus agentes usan tu plan.",
@@ -10192,6 +10211,7 @@
         "chrome": "Leído como exportación de Chrome",
         "1password": "Leído como exportación de 1Password",
         "bitwarden": "Leído como exportación de Bitwarden",
+        "nordpass": "Leído como exportación de NordPass",
         "generic": "Leído como archivo de contraseñas"
       },
       "added_one": "inicio de sesión nuevo",
@@ -19515,6 +19535,8 @@
       "lockAdminsOnly": "Solo los admins bloquean páginas."
     },
     "replyGone": "El mensaje al que respondías ya no está aquí.",
+    "attachmentGone": "Un archivo adjunto aquí ya no está en el Drive. Quítalo y adjúntalo de nuevo.",
+    "searchTimeout": "La búsqueda tardó demasiado. Prueba con palabras más específicas.",
     "wallet": {
       "off": "Doug Wallet no está disponible aquí. Las claves propias, donde las haya, siguen funcionando.",
       "unavailable": "Doug Wallet no respondió ahora. Inténtalo de nuevo en un momento.",
@@ -19793,6 +19815,12 @@
       "notContinuable": "Esta respuesta ya no se puede continuar.",
       "agentBusy": "El agente ya está trabajando en esta conversación. Espera a que termine para continuar.",
       "continueForbidden": "Solo quien lo pidió, el dueño del agente o un admin puede continuarla.",
+      "notRetryable": "Esta tarea ya no se puede reintentar.",
+      "retryForbidden": "Solo quien lo pidió, el dueño del agente o un admin puede reintentarlo.",
+      "retryChoiceForbidden": "Solo el dueño del agente o un admin puede elegirle otra IA.",
+      "retryModelUnknown": "Ese modelo no está disponible aquí.",
+      "retryAccountUnknown": "Este agente no puede usar esa cuenta de IA.",
+      "retryNoKey": "El espacio de trabajo no tiene una clave que responda a este modelo.",
       "notRestartable": "Esta respuesta ya había empezado, así que no puede empezar de nuevo. Envía tu mensaje otra vez.",
       "notRestartableVoice": "Esta respuesta ya había empezado, así que no puede empezar de nuevo. Graba tu mensaje otra vez.",
       "cancelForbidden": "Solo quien lo pidió, el dueño del agente o un admin puede detenerlo.",
@@ -21762,6 +21790,18 @@
       "oldSub": "Uso de antes de que se registrara la cuenta",
       "ofMonth": "{{percent}} del mes",
       "shareLabel": "{{source}}: {{percent}} del mes"
+    },
+    "cache": {
+      "title": "Caché de prompts",
+      "about": "La parte de lo que los agentes envían a su IA que el proveedor guardó de mensajes anteriores. Cuesta menos y responde más rápido, así que cuanto más alto, mejor.",
+      "rate": "{{percent}} leído de la caché este mes",
+      "counts": "{{read}} tokens leídos de la caché · {{written}} escritos en ella · {{fresh}} nuevos",
+      "by": "Mostrar por",
+      "byAgent": "Agente",
+      "byModel": "Modelo",
+      "prompt": "{{tokens}} tokens enviados",
+      "rowMeter": "Caché de {{name}}",
+      "noModel": "Modelo no registrado"
     }
   },
   "budget": {
@@ -26744,6 +26784,7 @@
       "compactionStopped": "{{name}} pausó el resumen automático de contexto tras fallos seguidos.",
       "providerRetrying": "El proveedor del modelo de {{name}} está reintentando este turno.",
       "providerRetryingCompact": "El proveedor del modelo de {{name}} está reintentando este turno. El próximo turno resumirá el contexto primero.",
+      "retried": "{{name}} pidió reintentar",
       "github": {
         "comment": "{{who}} comentó en el PR #{{number}} ({{repo}}) en GitHub",
         "commentIssue": "{{who}} comentó en la issue #{{number}} ({{repo}}) en GitHub",
@@ -27326,6 +27367,10 @@
       "interrupted": "Interrumpido por un reinicio del servidor. Vuelve a pedirlo para continuar.",
       "step_limit": "Me quedé sin pasos antes de terminar.",
       "stuck": "Me trabé y me detuve antes de terminar."
+    },
+    "retry": {
+      "next": "Proveedor no disponible · reintentando en {{seconds}} s (intento {{attempt}})",
+      "trying": "Proveedor no disponible · reintentando (intento {{attempt}}, desde hace {{elapsed}})"
     }
   },
   "contextMenu": {

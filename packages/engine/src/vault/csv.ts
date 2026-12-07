@@ -1,5 +1,5 @@
 /**
- * Importing a password manager's export (ADR 0144): a CSV from Chrome, 1Password, Bitwarden, or any file with a
+ * Importing a password manager's export (ADR 0144): a CSV from Chrome, 1Password, Bitwarden, NordPass, or any file with a
  * website and a password column. Only HTTPS logins come in, as built-in items of the scope the person chose. The
  * file is read once and kept nowhere: its rows live only in this call, notes included (they never become a
  * description, which agents read, since notes often hold recovery codes).
@@ -90,9 +90,23 @@ export interface VaultCsvLayout {
   url: number;
   username: number;
   password: number;
-  /** Bitwarden: only rows whose `type` is `login` are logins. */
+  /** Bitwarden and NordPass: only rows whose `type` says login are logins; the rest are left out unseen. */
   type: number;
+  /** NordPass: the e-mail column, read when `username` is empty. */
+  email: number;
 }
+
+/** The `type` values that make a row a login: Bitwarden says `login`, NordPass `login` or `password`. */
+const LOGIN_TYPES: Record<VaultCsvFormat, readonly string[]> = {
+  bitwarden: ["login"],
+  nordpass: ["login", "password"],
+  chrome: [],
+  "1password": [],
+  generic: [],
+};
+
+/** Columns only a NordPass export has beside `name,url,username,password`: its cards, notes and identities. */
+const NORDPASS_MARKS = ["cardholdername", "cardnumber", "cvc", "expirydate", "full_name", "note"];
 
 const firstOf = (headers: string[], names: string[]) => {
   for (const name of names) {
@@ -114,15 +128,29 @@ export function csvLayout(header: string[]): VaultCsvLayout | null {
       username: at("login_username"),
       password: at("login_password"),
       type: at("type"),
+      email: -1,
     };
+  }
+  // NordPass's header starts like Chrome's (`name,url,username,password`) but holds every kind of item, told apart
+  // by its `type` column: read before Chrome's so its cards and notes never count as broken logins.
+  if (
+    at("name") >= 0 &&
+    at("url") >= 0 &&
+    at("username") >= 0 &&
+    at("password") >= 0 &&
+    at("type") >= 0 &&
+    NORDPASS_MARKS.some((mark) => at(mark) >= 0)
+  ) {
+    const [title, url, username, password] = [at("name"), at("url"), at("username"), at("password")] as const;
+    return { format: "nordpass", title, url, username, password, type: at("type"), email: at("email") };
   }
   if (at("name") >= 0 && at("url") >= 0 && at("username") >= 0 && at("password") >= 0 && at("title") < 0) {
     const [title, url, username, password] = [at("name"), at("url"), at("username"), at("password")] as const;
-    return { format: "chrome", title, url, username, password, type: -1 };
+    return { format: "chrome", title, url, username, password, type: -1, email: -1 };
   }
   if (at("title") >= 0 && at("url") >= 0 && at("username") >= 0 && at("password") >= 0) {
     const [title, url, username, password] = [at("title"), at("url"), at("username"), at("password")] as const;
-    return { format: "1password", title, url, username, password, type: -1 };
+    return { format: "1password", title, url, username, password, type: -1, email: -1 };
   }
   const url = firstOf(h, ["url", "website", "login_uri", "uri", "site", "web site", "login url", "address"]);
   const password = firstOf(h, ["password", "login_password", "pass", "passwd"]);
@@ -134,6 +162,7 @@ export function csvLayout(header: string[]): VaultCsvLayout | null {
     username: firstOf(h, ["username", "login_username", "user name", "user", "login", "email", "e-mail"]),
     password,
     type: -1,
+    email: -1,
   };
 }
 
@@ -156,14 +185,19 @@ function websiteOf(cell: string, format: VaultCsvFormat): string | null | "not_h
 
 export function csvLogin(row: string[], layout: VaultCsvLayout): CsvLogin | null {
   const cell = (index: number) => (index >= 0 ? (row[index] ?? "") : "");
-  if (layout.type >= 0 && cell(layout.type).trim().toLowerCase() !== "login") return null;
+  if (layout.type >= 0) {
+    const type = cell(layout.type).trim().toLowerCase();
+    // NordPass leaves `type` empty on nothing it exports; an empty one there is read as a login, as Bitwarden's never is.
+    const login = type === "" ? layout.format === "nordpass" : LOGIN_TYPES[layout.format].includes(type);
+    if (!login) return null;
+  }
   const website = websiteOf(cell(layout.url), layout.format);
   if (website === null) return { ok: false, reason: "invalid" };
   if (website === "not_https") return { ok: false, reason: "not_https" };
   const password = cell(layout.password);
   if (!password) return { ok: false, reason: "no_password" };
   if (new TextEncoder().encode(password).byteLength > MAX_SECRET_BYTES) return { ok: false, reason: "invalid" };
-  const username = cell(layout.username).trim();
+  const username = cell(layout.username).trim() || cell(layout.email).trim();
   if (username.length > VAULT_LIMITS.username) return { ok: false, reason: "invalid" };
   const title = cell(layout.title).trim().slice(0, VAULT_LIMITS.title) || new URL(website).host;
   return { ok: true, title, website, username: username || null, password };

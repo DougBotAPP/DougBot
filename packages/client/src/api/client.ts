@@ -1478,6 +1478,8 @@ export interface ApiClient {
       handles?: readonly string[],
       /** The basic version of a business template, while the Doug team is away (`TeamTemplate.basic`). */
       basic?: boolean,
+      /** The Doug team only: add the chosen agents its team here lacks (a team made already otherwise refuses). */
+      add?: boolean,
     ): Promise<{
       channelId: string;
       messageId: string;
@@ -1625,6 +1627,12 @@ export interface ApiClient {
      * `run.agent_busy` (the agent already works in that conversation).
      */
     continueRun(orgId: string, runId: string): Promise<{ runId: string }>;
+    /**
+     * "Tentar novamente" on a failed turn (same people as `cancelRun`): a new run retries it, once. `choice`: another
+     * model or computer account for that run only (the agent's owner or managers). 409 `run.not_retryable`,
+     * `run.agent_busy`, `run.retry_no_key`; 403 `run.retry_forbidden`, `run.retry_choice_forbidden`.
+     */
+    retryRun(orgId: string, runId: string, choice?: { model?: string; accountId?: string }): Promise<{ runId: string }>;
     /** Runs still active in a channel (reconciles the live rows); `null` while the server lacks the endpoint. */
     activeRuns(orgId: string, channelId: string): Promise<ActiveRun[] | null>;
     /** The questions agents asked other agents from a conversation, latest first; `[]` while the server lacks it. */

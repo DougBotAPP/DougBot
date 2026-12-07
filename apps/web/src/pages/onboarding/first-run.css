@@ -416,6 +416,67 @@ html:not([data-pointer]) .frun__tpl:focus-visible {
   font-size: var(--text-sm);
 }
 
+/* The Doug team agent by agent (doug-0051 addendum 2026-12-06): the face, the name and the check on one line, the role
+   and what it does under them, full width. A checked card is outlined as the recommended one is. */
+/* A fieldset for the checks: none of its own frame. */
+.frun__picks {
+  min-width: 0;
+  margin-inline: 0;
+  margin-bottom: 0;
+  border: 0;
+  padding: 0;
+}
+
+.frun__pick {
+  gap: var(--space-2);
+}
+
+.frun__pick-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.frun__pick-name {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink);
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+
+.frun__pick-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: var(--space-6);
+  height: var(--space-6);
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  color: var(--on-agent);
+}
+
+.frun__pick[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--agent) 55%, var(--line));
+}
+
+.frun__pick[aria-pressed="true"] .frun__pick-mark {
+  border-color: var(--agent);
+  background: var(--agent);
+}
+
+.frun__pick-role {
+  color: var(--ink);
+  font-size: var(--text-sm);
+}
+
+/* Already on the team: shown, never pressed again. */
+.frun__pick[data-here]:disabled {
+  opacity: 1;
+}
+
 /* What a step borrows from the app (the plan, the AI's choices, the invitations): its own left-aligned column. */
 .frun__wide {
   width: min(100%, 520px);

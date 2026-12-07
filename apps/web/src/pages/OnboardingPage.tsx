@@ -57,6 +57,7 @@ import { useToast } from "@/lib/toast";
 import { AiHost, AiStep } from "./onboarding/AiStep";
 import {
   BusinessChips,
+  DougTeamPick,
   FirstRunHead,
   FirstRunLaunch,
   FirstRunStep,
@@ -208,6 +209,8 @@ export function OnboardingPage() {
   const dougAway = useDougUnavailable(orgId ?? "", i18n.language, onTemplates && !personal);
   const choices = templateChoices(personal ? null : (doug.data ?? null), gallery.data ?? [], company.business);
   const apply = useApplyTeamTemplate(orgId ?? "");
+  // A company's Doug team comes agent by agent (docs/adr/doug-0051-team-by-business.md, addendum 2026-12-06).
+  const picking = !personal && (doug.data?.members.length ?? 0) > 0;
   const [applying, setApplying] = useState<string | null>(null);
 
   // On DougBot Cloud, while sign-up is by invitation, only accounts early access allowed make workspaces (ADR 0078).
@@ -342,11 +345,14 @@ export function OnboardingPage() {
     shownScreen.current = screen;
   });
 
-  const pickTemplate = (id: string) => {
+  /** A ready-made team, or the Doug team's agents checked one by one (`handles`, added to what is here). */
+  const pickTemplate = (id: string, handles?: string[]) => {
     if (!orgId || applying) return;
     setApplying(id);
     apply.mutate(
-      { templateId: id, locale: i18n.language, basic: choices.find((c) => c.id === id)?.basic },
+      handles
+        ? { templateId: id, locale: i18n.language, handles, add: true }
+        : { templateId: id, locale: i18n.language, basic: choices.find((c) => c.id === id)?.basic },
       {
         onSuccess: (out) => {
           setApplying(null);
@@ -615,8 +621,14 @@ export function OnboardingPage() {
 
         {screen === "template" && orgId && (
           <FirstRunStep
-            title={t("onboarding.first.templateTitle")}
-            lead={t(personal ? "onboarding.first.templateLeadPersonal" : "onboarding.first.templateLead")}
+            title={t(picking ? "onboarding.first.pickTitle" : "onboarding.first.templateTitle")}
+            lead={t(
+              picking
+                ? "onboarding.first.pickLead"
+                : personal
+                  ? "onboarding.first.templateLeadPersonal"
+                  : "onboarding.first.templateLead",
+            )}
             wide
             titleRef={titleRef}
           >
@@ -642,6 +654,15 @@ export function OnboardingPage() {
                   </Button>
                 </div>
               </>
+            ) : picking && doug.data ? (
+              // The Doug team agent by agent: who is left out waits in the Marketplace's highlight.
+              <DougTeamPick
+                doug={doug.data}
+                business={company.business}
+                pending={applying === "doug"}
+                disabled={busy}
+                onCreate={(handles) => pickTemplate("doug", handles)}
+              />
             ) : (
               <TemplateGrid
                 choices={choices}

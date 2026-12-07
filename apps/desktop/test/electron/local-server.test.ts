@@ -418,6 +418,76 @@ describe("erase and start over", () => {
   });
 });
 
+describe("a database another build migrated", () => {
+  test("the supervisor stops at once: no tries, and never back to a previous copy", () => {
+    expect(ls.nextAfter(false, 6, false, 1, null)).toEqual({ kind: "otherBuild" });
+    expect(ls.nextAfter(false, 6, false, 1, "0.6.0")).toEqual({ kind: "otherBuild" });
+    expect(ls.nextAfter(false, 6, false, ls.MAX_FAILED_STARTS, "0.6.0")).toEqual({ kind: "otherBuild" });
+    // Stopped on purpose, or after it answered: as any other exit.
+    expect(ls.nextAfter(true, 6, false, 1, null)).toEqual({ kind: "nothing" });
+    expect(ls.nextAfter(false, 6, true, 0, null)).toEqual({ kind: "restart", delayMs: 1000 });
+  });
+
+  test("its database is kept beside the new one, named with the day and a number when that name is taken", () => {
+    const first = "/home/ana/.agentes/db-other-app-2026-12-06";
+    expect(f.otherAppFolder("/home/ana/.agentes", "2026-12-06", () => false)).toBe(first);
+    expect(f.otherAppFolder("/home/ana/.agentes", "2026-12-06", (p) => p === first)).toBe(`${first}-2`);
+    expect(f.otherAppFolder("/home/ana/.agentes", "2026-12-06", () => true)).toBeNull();
+  });
+
+  /** The app's own server here on a database another build migrated: its server program exits 6 at every start. */
+  async function failingHere(): Promise<f.Folder> {
+    const resources = join(root, "resources");
+    for (const part of ["server", "web", "bin"]) mkdirSync(join(resources, part), { recursive: true });
+    writeFileSync(join(resources, "server", "native.js"), "");
+    writeFileSync(join(resources, "web", "index.html"), "");
+    writeFileSync(join(resources, "bin", "agentes-runner"), "#!/bin/sh\nexit 6\n", { mode: 0o755 });
+    configurePaths({ home: root, platform: "linux", env: { XDG_CONFIG_HOME: join(root, "config") }, resources });
+    const dir = folder();
+    await f.prepare(dir, true, async () => 4391);
+    mkdirSync(dir.db());
+    writeFileSync(join(dir.db(), "PG_VERSION"), "17");
+    ls.startFromWindow();
+    const deadline = Date.now() + 10_000;
+    while (!ls.status(false).otherBuild && Date.now() < deadline) await Bun.sleep(50);
+    return dir;
+  }
+
+  test("a start that meets one asks once, and a new database leaves the other whole beside it", async () => {
+    if (process.platform === "win32") return;
+    const dir = await failingHere();
+    const status = ls.status(false);
+    expect([status.otherBuild, status.phase, status.keptDb]).toEqual([true, "failing", null]);
+    // One start, not three.
+    expect(ls.notes().filter((l) => l === "agentes-server exited with 6")).toHaveLength(1);
+    expect(ls.otherBuild()).toBe(true);
+    const to = await ls.otherBuildFromWindow("fresh");
+    expect(to).toMatch(/db-other-app-\d{4}-\d{2}-\d{2}$/);
+    expect(to?.startsWith(dir.path)).toBe(true);
+    expect(readFileSync(join(to ?? "", "PG_VERSION"), "utf8")).toBe("17");
+    expect(existsSync(dir.db())).toBe(false);
+    const after = ls.status(false);
+    // The setup makes a new owner on the new database.
+    expect([after.otherBuild, after.keptDb, after.owner, after.run, after.phase]).toEqual([
+      false,
+      to,
+      false,
+      true,
+      "stopped",
+    ]);
+    await expect(ls.otherBuildFromWindow("fresh")).rejects.toBe("none");
+  });
+
+  test("keeping it for the other app stops running a server here and touches nothing", async () => {
+    if (process.platform === "win32") return;
+    const dir = await failingHere();
+    expect(await ls.otherBuildFromWindow("keep")).toBeNull();
+    const after = ls.status(false);
+    expect([after.otherBuild, after.run, after.phase, after.keptDb]).toEqual([false, false, "off", null]);
+    expect(readFileSync(join(dir.db(), "PG_VERSION"), "utf8")).toBe("17");
+  });
+});
+
 describe("what the windows ask", () => {
   test("the setup's name and email come together or not at all", () => {
     const ok = (name: string | null, email: string | null) =>

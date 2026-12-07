@@ -58,6 +58,7 @@ import {
 } from "@/lib/plan-usage";
 import { useToast } from "@/lib/toast";
 import { PlanModels } from "./PlanModels";
+import { PromptCacheCard } from "./PromptCacheCard";
 import "./plan-usage.css";
 
 /*
@@ -543,6 +544,26 @@ export function ApiCard() {
         })}
       </div>
     </Card>
+  );
+}
+
+/** The month's prompt cache in Configurações › Uso: overall, per agent (their faces) and per model. */
+export function PromptCacheUsage() {
+  const { org } = useOrg();
+  const data = usePlanUsage(org.id).data;
+  const dir = useDirectory(org.id);
+  if (!data) return null;
+  const byAgent = (data.cacheByAgent ?? []).map((a) => {
+    const name = dir.agentById.get(a.agentId)?.name ?? a.name;
+    return {
+      key: a.agentId,
+      name,
+      face: <AgentAvatar agentId={a.agentId} size="sm" name={name} />,
+      cache: a,
+    };
+  });
+  return (
+    <PromptCacheCard id="sec-usage-cache" cache={data.cache} byAgent={byAgent} byModel={data.cacheByModel ?? []} />
   );
 }
 
