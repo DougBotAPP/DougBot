@@ -273,6 +273,33 @@ export const MODEL_CATALOG: Record<string, ModelInfo> = {
     leastThinking: "off",
     tier: "small",
   },
+  // GPT-6.2 Standard prices from OpenAI's model pages (30-minute cache writes). Both are manual picks.
+  "gpt-6.2-astra": {
+    provider: "openai",
+    label: "GPT-6.2 Astra",
+    prices: { input: 8000, output: 40000, cacheRead: 400, cacheWrite: 10000 },
+    longContext: {
+      aboveInputTokens: 272_000,
+      prices: { input: 16000, output: 60000, cacheRead: 800, cacheWrite: 20000 },
+    },
+    contextWindow: 1_050_000,
+    maxOutputTokens: 128_000,
+    serverSideFallback: false,
+    reasoning: true,
+  },
+  "gpt-6.2-sol": {
+    provider: "openai",
+    label: "GPT-6.2 Sol",
+    prices: { input: 2000, output: 10000, cacheRead: 100, cacheWrite: 2500 },
+    longContext: {
+      aboveInputTokens: 272_000,
+      prices: { input: 4000, output: 15000, cacheRead: 200, cacheWrite: 5000 },
+    },
+    contextWindow: 1_050_000,
+    maxOutputTokens: 128_000,
+    serverSideFallback: false,
+    reasoning: true,
+  },
   // Gemini (Interactions API), Standard tier, from ai.google.dev/gemini-api/docs/pricing (2026-10-27). Thinking is
   // billed as output. Caching is implicit, with no write charge, so a cache write costs the input rate (none is ever
   // reported). Argon and 3.8 Flash cost half until the day in `intro`. Gemini 4 Hydrogen (GA 2026-11-12, the Flash
