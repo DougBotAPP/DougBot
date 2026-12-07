@@ -20,7 +20,9 @@
   --cl-drop: 0 30px 80px -30px rgb(0 0 0 / 0.85), 0 12px 24px -12px rgb(0 0 0 / 0.6);
   position: relative;
   min-height: 100vh;
-  overflow-x: clip;
+  /* Clipped both ways: the scenes of "Por que o DougBot" are 3D, and one the camera passes through projects to millions
+     of pixels; left visible below, Safari counted that as page and the scroll never reached the end. */
+  overflow: clip;
   isolation: isolate;
   background: #060607;
   color: var(--ink);
@@ -912,6 +914,8 @@ html:not([data-pointer]) .cl-store:focus-visible {
   block-size: 100svh;
   margin: 0 auto;
   padding-top: 72px;
+  /* The stage is the screen's height: a scene projected past it is never seen, so it never reaches the page's length. */
+  overflow-y: clip;
 }
 .cl-why__text {
   position: relative;
