@@ -76,9 +76,11 @@ const DUE = sql`select format('%I.%I', n.nspname, c.relname) as name, d.vacuum, 
  * (docs/adr/doug-0144-built-in-database-analyzes-its-tables.md, §4): `ANALYZE` reads a sample of 300 times the
  * largest target among a table's columns and its indexes' expressions, and computes every column's statistics from
  * it. At Postgres's default of 100, a busy conversation's partition of 20,000 messages was read whole and held the
- * loop 55 to 67 ms; at 10 (Postgres's own default before 8.4), a sample of 3,000 rows, 8 to 10 ms, and the plans of
- * the server's statements stayed. Every column keeps its statistics, from the smaller sample. Each table's partitions
- * are included, whatever their depth.
+ * loop 55 to 67 ms; at 10 (Postgres's own default before 8.4), a sample of 3,000 rows, 8 to 10 ms. Every column keeps
+ * its statistics, from the smaller sample, and the plans of the server's statements keep their shape; the sample counts
+ * fewer conversations in a partition, so two reads of a conversation's latest messages are planned on each call (their
+ * generic plan looks costlier), about 0.1 s of a busy minute. Each table's partitions are included, whatever their
+ * depth.
  */
 export const STATISTICS_TARGETS: Readonly<Record<string, number>> = { "public.messages": 10 };
 

@@ -34,12 +34,21 @@ whole 20,000-message partition for a conversation's latest messages: three state
    100, a busy conversation's partition of 20,000 messages was read whole: its analyze held the loop 55 to 67 ms in
    the performance benchmark's database (`bun run bench:perf`), the longest hold of its busy minute. At 10 (Postgres's
    own default before 8.4) the sample is 3,000 rows and the same analyze takes 8 to 10 ms. Every column keeps its
-   statistics (up to 10 common values and a 10-bucket histogram). The plans stay: of the 203 statements the
-   benchmark's operations ran, compared with `EXPLAIN` at both targets, no generic plan changed (the plans the
+   statistics (up to 10 common values and a 10-bucket histogram). The plans keep their shape: of the 203 statements
+   the benchmark's operations ran, compared with `EXPLAIN` at both targets, no generic plan changed (the plans the
    database's kept statements run, doug-0143), and two custom plans did, both no slower: a thread's latest replies
    (0.30 and 0.29 ms) and an agent's latest media message in a conversation, which the default's statistics read
-   through the conversation's index (6.75 ms) and the smaller sample's through two indexes at once (0.25 ms). Other
-   tables, `default_statistics_target` and a Postgres server are unchanged.
+   through the conversation's index (6.75 ms) and the smaller sample's through two indexes at once (0.25 ms). Which
+   plan a statement runs can change: from 3,000 rows Postgres counts fewer conversations in a partition (23 of the
+   benchmark's 50), so a generic plan that finds one conversation's messages expects more of them and costs more
+   (135.6 against 74.9 for a conversation's latest messages since a time), and two such reads are planned again on
+   each call (`plan_cache_mode` auto, doug-0143): 0.4 ms more each, 120 calls in the busy minute, about 0.1 s of it.
+   In one benchmark run of four, a message read by its id and the wake-up of the runs waiting in a conversation were
+   planned on each call too. Against the same branch without the target, the busy minute's longest hold fell from 54
+   to 68 ms to 13 to 20 ms in three pairs of benchmark runs; in a fourth, run while the machine was loaded (every
+   request of the run with the target was slower, even one that reads nothing), both held the loop about 50 ms. Its
+   CPU and a provider turn stayed within the runs' spread. Other tables, `default_statistics_target` and a Postgres
+   server are unchanged.
 
 ## Consequences
 
@@ -47,7 +56,9 @@ whole 20,000-message partition for a conversation's latest messages: three state
 - An analyze runs on the event loop: a table read whole (up to Postgres's sample of 30,000 rows) takes tens of
   milliseconds, once per tenth of the table changed; the first minute after an upgrade analyzes every table once. The
   messages, the largest tables, are read 3,000 rows at a time (§4); finding a column without its target costs under
-  half a millisecond a round, and giving it one closes the built-in database's kept statements once (doug-0143), as any change to
-  a table does. A dump of the built-in database carries the targets (`pg_dump` writes each column's).
+  half a millisecond a round, and giving it one closes the built-in database's kept statements once (doug-0143), as
+  any change to a table does. A dump of the built-in database carries the targets (`pg_dump` writes each column's).
+- From the smaller sample the messages' columns can look to hold fewer distinct values than they do (§4), and a
+  statement whose generic plan then costs more than planning it again is planned on each call, as on any Postgres.
 - Vacuum is left out: the built-in database still reclaims dead rows only as Postgres does without it (pruning pages as
   it reads them). Running it the same way is a decision of its own.
