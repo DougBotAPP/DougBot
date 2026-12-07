@@ -1,12 +1,20 @@
 /**
- * What the iPhone app leaves out for the App Store (its guideline 3.1.3(f)): a free app beside a service paid for
- * on the web has no purchase inside, and no call to one outside. So on iOS nobody reads where the plan is paid and a
- * tap never opens the plan's page. The same for Doug Wallet's credits: the iPhone app shows the balance alone, with no
- * way to add credits and no call to one. Pure: the platform comes in as `os`.
+ * What the store builds leave out (the App Store's guideline 3.1.3(f), Google Play's payments policy): a free app
+ * beside a service paid for on the web has no purchase inside, and no call to one outside. So in a store build nobody
+ * reads where the plan is paid and a tap never opens the plan's page. The same for Doug Wallet's credits: a store
+ * build shows the balance alone, with no way to add credits and no call to one. Pure: where the app came from comes
+ * in as `os`, the platform or `"play"` for the Android build sent to Google Play (`storeOf`); the Android APK handed
+ * out by hand keeps them.
  */
 
-/** Whether the words say where the plan is paid, to someone who may pay it: never on iOS, where they read as anyone. */
-export const saysWhereToPay = (mayPay: boolean, os: string) => mayPay && os !== "ios";
+/** Where this build is sold: `"play"` for the Android build made for Google Play, else the platform itself. */
+export const storeOf = (os: string, playBuild: boolean) => (os === "android" && playBuild ? "play" : os);
+
+/** A store build: the iPhone app and the Google Play build, which sell nothing and point at no payment. */
+const inStore = (os: string) => os === "ios" || os === "play";
+
+/** Whether the words say where the plan is paid, to someone who may pay it: never in a store build. */
+export const saysWhereToPay = (mayPay: boolean, os: string) => mayPay && !inStore(os);
 
 /**
  * Whether an e-mail with no account may make one here. Not on DougBot's own servers (`cloud`, as the server says):
@@ -19,11 +27,11 @@ export const signUpInApp = (os: string, cloud: boolean | undefined, byLink = fal
 
 /**
  * Whether credits are added from here: Doug Wallet's "Adicionar créditos" and its packs, Mídia's top-up and every "buy
- * credits" button. Never on iOS, where the app shows the balance alone (the owner's rule, 2026-12-05); the website
- * adds them, mobile Safari included. What the credits already there pay for is used on every phone alike.
+ * credits" button. Never in a store build, which shows the balance alone (the owner's rule for the iPhone, 2026-12-05,
+ * and for Google Play, 2026-12-07); the website adds them, the phone's browser included. What the credits already there
+ * pay for is used on every phone alike.
  */
-export const addsCredits = (os: string) => os !== "ios";
+export const addsCredits = (os: string) => !inStore(os);
 
-/** The plan's page on the website (`/org/<id>/settings/billing`), the one page a tap never opens on iOS. */
-export const webPathOpens = (path: string, os: string) =>
-  !(os === "ios" && /\/settings\/billing(?:[/?#]|$)/.test(path));
+/** The plan's page on the website (`/org/<id>/settings/billing`), the one page a tap never opens in a store build. */
+export const webPathOpens = (path: string, os: string) => !(inStore(os) && /\/settings\/billing(?:[/?#]|$)/.test(path));
