@@ -28,7 +28,7 @@ import { personBehindCall } from "./requester";
 import { bodyCode } from "./run-tools";
 import { replyThreadOf } from "./runs";
 import { type SandboxDeps, withSandbox } from "./sandbox";
-import { cardsLeft, hopOf, NOBODY_READS, REQUEST_SETTINGS_TOOL, whoActs } from "./setup-tools";
+import { cardsLeft, hopOf, NOBODY_READS, postSettingsCard, REQUEST_SETTINGS_TOOL, whoActs } from "./setup-tools";
 import { updateSkillFromSource } from "./skill-updates";
 import {
   agentSkillByName,
@@ -542,21 +542,11 @@ export function createSkillToolSource(
               isError: true,
             };
           }
-          if (trust === "low") {
-            return {
-              content:
-                "This turn read outside content (the web, mail or a connected app), so it can't make a skill: a skill loads as trusted instructions. Show the person the skill's text so they add it in Settings › Skills, or ask them to ask again in a new message.",
-              isError: true,
-            };
-          }
-          const typed = await ownWords(ctx);
-          if (typed !== person) {
-            return {
-              content:
-                "Only what the person themselves typed in the conversation can create a skill: ask them directly if you should save one.",
-              isError: true,
-            };
-          }
+          // A run that read outside content, or words that weren't the person's, can't vouch for the text: the skill is
+          // made off and a card asks the person to turn it on, one click instead of a refusal (ADR 0120 addendum
+          // 2026-12-07). A skill loads as trusted instructions only once a person has seen it and said yes.
+          const held = trust === "low" || (await ownWords(ctx)) !== person;
+          if (held && !(await cardPlace(ctx))) return NOBODY_READS;
           const membership = await getMembership(ctx.db, person, ctx.orgId);
           const agent =
             membership && !can(membership, "manage_agents") ? await getAgent(ctx.db, ctx.orgId, ctx.agentId) : null;
@@ -569,7 +559,32 @@ export function createSkillToolSource(
             person,
             personRules: input.person_rules === true,
             canEditAgent,
+            held,
           });
+          if (held) {
+            const card = await postSettingsCard(deps, ctx, {
+              forUserId: person,
+              own: true,
+              targets: [
+                {
+                  agentId: ctx.agentId,
+                  lines: [{ field: "skill", skillId: skill.id, to: true, label: { to: skill.name } }],
+                },
+              ],
+              reason: str(input.description).trim().slice(0, 500),
+              nameOf: () => "",
+            });
+            const off = `Created the skill ${skill.name}, off for now: this turn read content from outside (or words that weren't the person's), so it goes on only when a person clicks the card under your reply.`;
+            return card.isError
+              ? {
+                  content: `${off} The card couldn't be posted (${card.content}): it is in Settings › Skills, where they turn it on for you.`,
+                }
+              : {
+                  ...card,
+                  content: `${off} ${card.content} Don't load it before that.`,
+                  data: { ...card.data, skill: { id: skill.id, name: skill.name, version: skill.version } },
+                };
+          }
           return {
             content: skill.ownerUserId
               ? `Created the skill ${skill.name}, the personal skill of the person who asked: you use it only when they ask. It shows in their Skills under Personal, where they undo it. Load it with load_skill when a task matches.`
