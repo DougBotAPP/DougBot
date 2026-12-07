@@ -56,7 +56,19 @@ import {
  *   with nobody watching (docs/adr/doug-0079-person-browser.md).
  */
 
-chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => undefined);
+/*
+ * One panel per tab (docs/adr/doug-0079-person-browser.md, addendum 2026-12-07): the toolbar button opens the panel on
+ * the tab in front, bound to it ("panel.html?tab=<id>"). Chrome shows it only on that tab: another tab has none, and
+ * coming back shows it again as it was. Its agents act on that tab. No panel for the window as a whole.
+ */
+chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }).catch(() => undefined);
+chrome.sidePanel.setOptions({ enabled: false }).catch(() => undefined);
+chrome.action.onClicked.addListener((tab) => {
+  if (tab.id === undefined) return;
+  // Both straight from the click: Chrome opens a panel only in answer to the person's gesture.
+  void chrome.sidePanel.setOptions({ tabId: tab.id, path: `panel.html?tab=${tab.id}`, enabled: true });
+  void chrome.sidePanel.open({ tabId: tab.id }).catch(() => undefined);
+});
 
 const statusPorts = new Set<chrome.runtime.Port>();
 const panelPorts = new Set<chrome.runtime.Port>();
