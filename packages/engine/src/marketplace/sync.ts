@@ -11,12 +11,15 @@ import { isRightHand } from "../right-hand";
 import { enqueueIndex } from "../search";
 import { SKILL_LIMITS, SKILL_NAME, type SkillDeps, saveSkill, skillsOf, writeSkillVersion } from "../skills";
 import { openOrg } from "../standing";
+import { feedItemKey } from "./feed-keys";
 import {
   evaluateBotOrigin,
   evaluateSkillOrigin,
   type LatestBotRelease,
   type LatestSkillRelease,
+  latestBotFromFeed,
   latestBotFromListing,
+  latestSkillFromFeed,
   latestSkillFromListing,
   resolveLatestBotForStamp,
   resolveLatestSkillForStamp,
@@ -69,8 +72,19 @@ import type {
  */
 
 export const MARKETPLACE_SYNC_LISTING_JOB = "marketplace.sync_listing";
+/** A listing that went to the Marketplace feed sends its new version there too (docs/adr/doug-0151-marketplace-feed.md). */
+export const MARKETPLACE_FEED_SUBMIT_JOB = "marketplace.feed_submit";
 
-const { agents, agentSkills, contextItems, marketplaceInstalls, marketplaceListings, organizations, skills } = schema;
+const {
+  agents,
+  agentSkills,
+  contextItems,
+  marketplaceFeedRemote,
+  marketplaceInstalls,
+  marketplaceListings,
+  organizations,
+  skills,
+} = schema;
 
 type AgentRow = typeof agents.$inferSelect;
 type SkillRow = typeof skills.$inferSelect;
@@ -241,6 +255,14 @@ export async function publishMarketplaceListingVersion(
     payload: { listingId: updated.id },
     dedupeKey: `marketplace-sync:${updated.id}:v${updated.version}`,
   });
+  if (updated.feedKey) {
+    await enqueue(db, {
+      orgId,
+      kind: MARKETPLACE_FEED_SUBMIT_JOB,
+      payload: { listingId: updated.id },
+      dedupeKey: `marketplace-feed-submit:${updated.id}:v${updated.version}`,
+    });
+  }
 
   return listingSummary(updated);
 }
@@ -551,7 +573,7 @@ async function applyBotThreeWaySync({
             pinned: item.pinned ?? false,
             trust: "high",
             evidence: [{ type: "app", ref: stamp.itemKey, at: nowIso }],
-            confidence: stamp.source === "listing" ? 0.85 : 0.95,
+            confidence: stamp.source === "builtin" ? 0.95 : 0.85,
             createdByKind: "job",
             createdById: actorId ?? stamp.installedByUserId ?? agent.ownerUserId,
           });
@@ -1212,5 +1234,77 @@ export async function runMarketplaceListingSync(
     }
   }
 
+  return { syncedAgents, syncedSkills };
+}
+
+/**
+ * A feed item's new version reaching what was installed from it (docs/adr/doug-0151-marketplace-feed.md): the same
+ * 3-way merge as a listing's, in every open workspace, for installs with `autoUpdate`. Run after the feed was read.
+ */
+export async function runMarketplaceFeedItemSync(
+  deps: MarketplaceDeps,
+  feedId: string,
+): Promise<{ syncedAgents: number; syncedSkills: number }> {
+  const { db } = deps;
+  if (!UUID_RE.test(feedId)) return { syncedAgents: 0, syncedSkills: 0 };
+  const [item] = await db.select().from(marketplaceFeedRemote).where(eq(marketplaceFeedRemote.id, feedId));
+  if (!item) return { syncedAgents: 0, syncedSkills: 0 };
+  const itemKey = feedItemKey(item.id);
+  let syncedAgents = 0;
+  let syncedSkills = 0;
+
+  if (item.kind === "bot") {
+    const latest = latestBotFromFeed(item);
+    if (!latest) return { syncedAgents, syncedSkills };
+    const candidates = await db
+      .select({ agent: agents })
+      .from(agents)
+      .innerJoin(organizations, eq(organizations.id, agents.orgId))
+      .where(
+        and(
+          openOrg,
+          isNull(agents.deletedAt),
+          isNull(agents.archivedAt),
+          sql`${agents.marketplaceSource}->>'itemKey' = ${itemKey}`,
+        ),
+      );
+    for (const { agent } of candidates) {
+      const stamp = agent.marketplaceSource;
+      if (!stamp || stamp.autoUpdate === false) continue;
+      if (stamp.version === latest.version && stamp.releaseHash === latest.releaseHash) continue;
+      try {
+        const res = await applyBotThreeWaySync({
+          deps,
+          orgId: agent.orgId,
+          agent,
+          latest,
+          actorId: null,
+          membership: null,
+        });
+        if (res.updated) syncedAgents += 1;
+      } catch (error) {
+        console.warn("[marketplace] background feed bot sync failed", { agentId: agent.id, error });
+      }
+    }
+  } else {
+    const latest = latestSkillFromFeed(item);
+    if (!latest) return { syncedAgents, syncedSkills };
+    const candidates = await db
+      .select({ skill: skills })
+      .from(skills)
+      .innerJoin(organizations, eq(organizations.id, skills.orgId))
+      .where(and(openOrg, isNull(skills.deletedAt), sql`${skills.marketplaceSource}->>'itemKey' = ${itemKey}`));
+    for (const { skill } of candidates) {
+      const stamp = skill.marketplaceSource;
+      if (stamp?.sourceKind !== "skill" || stamp.autoUpdate === false) continue;
+      if (stamp.version === latest.version && stamp.releaseHash === latest.releaseHash) continue;
+      try {
+        const res = await applySkillThreeWaySync({ deps, orgId: skill.orgId, skillRow: skill, latest, actorId: null });
+        if (res.updated) syncedSkills += 1;
+      } catch (error) {
+        console.warn("[marketplace] background feed skill sync failed", { skillId: skill.id, error });
+      }
+    }
+  }
   return { syncedAgents, syncedSkills };
 }

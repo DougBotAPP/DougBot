@@ -151,6 +151,7 @@ import { FILE_UPLOAD_PATH, MACHINE_UPLOAD_PATH, PORTAL_SEND_PATH, SERVER_BODY_BY
 import { checkHumanCheckAtBoot, createHumanCheck } from "./http/human-check";
 import { createRouteTimings } from "./http/route-timings";
 import { createLogger, type Logger } from "./logger";
+import { marketplaceFeedSourceOf } from "./marketplace-feed";
 import { OPERATOR_API_PREFIX, serveOperatorApi } from "./operator/app";
 import { apnsKeyGaps, directPushSenders, liveActivitySender, phonePushMode, relayServeSender } from "./push-senders";
 import { createLiveSockets } from "./realtime/live";
@@ -900,6 +901,7 @@ async function boot(
       : undefined;
   const workers = startWorkers({
     db: database.db,
+    marketplaceFeed: marketplaceFeedSourceOf(config),
     ...(sandboxes ? { sandboxes } : {}),
     house: engine.house,
     walletCharges: engine.walletCharges,
