@@ -109,10 +109,9 @@ export function StepsSheet({
           // Technical screens keep the reply's own block, already open (doug-0046: the steps one tap behind the line).
           <TurnTools
             open
-            items={turnItems(run).filter((i) => i.kind !== "steer")}
+            items={turnItems(run)}
             agentName={agentName}
             color={agentLook(dir.agentById.get(agentId)).color}
-            quoteOf={() => undefined}
           />
         ) : tab === "screen" ? (
           <GlassCard radius={20} style={styles.panel}>

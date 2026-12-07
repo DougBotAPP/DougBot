@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import { isSealedBundle, openHouseBundle } from "./sealed-bundle";
 import { bodyOf, type DougTeamTexts, safeSkillFilePath, textsOfBundle } from "./texts";
 
@@ -16,17 +17,26 @@ export const BUNDLED_DOUG_TEAM_TEXTS = "/usr/local/share/dougbot/doug-team-texts
 export const BUNDLED_DOUG_TEAM_TEXTS_ENC = "/usr/local/share/dougbot/doug-team-texts.enc";
 
 /**
+ * The sealed texts a server without Docker carries (docs/adr/doug-0063-protected-house-material.md, addendum
+ * 2026-12-06): `scripts/native-package.ts` puts them in its `server/` folder, beside `lib/`, where the bundle reads its
+ * migrations and assets. The desktop app's own server and the native packages have no `/usr/local/share/dougbot`.
+ */
+export const SHIPPED_DOUG_TEAM_TEXTS_ENC = fileURLToPath(new URL("../doug-team-texts.enc", import.meta.url));
+
+/**
  * Where this server reads the texts from: what `DOUG_TEAM_TEXTS` says, nowhere when it says `off`, and without it the
- * file the image carries, the sealed one first, when there is one.
+ * file the image carries, the sealed one first, then the sealed one a server without Docker carries.
  */
 export function dougTeamTextsSource(
   configured: string | undefined,
   bundled = BUNDLED_DOUG_TEAM_TEXTS,
   bundledEnc = BUNDLED_DOUG_TEAM_TEXTS_ENC,
+  shippedEnc: string | null = SHIPPED_DOUG_TEAM_TEXTS_ENC,
 ) {
   const own = configured?.trim();
   if (own) return own.toLowerCase() === "off" ? null : own;
   if (existsSync(bundledEnc)) return bundledEnc;
+  if (shippedEnc && existsSync(shippedEnc)) return shippedEnc;
   return existsSync(bundled) ? bundled : null;
 }
 

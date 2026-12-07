@@ -172,3 +172,12 @@ the lab), and no room for one.
 What stays each person's: the text size, full messages and where a conversation opens (and the phone's pull for
 information). `channelStyle`, `dmStyle`, `channelTone` and `dmTone` stay valid in stored rows and in the API
 (`chat-prefs.ts`, the route's schema) so an older client's save is still accepted; nothing reads them.
+
+## Adendo (2026-12-06): no "Leu seu recado" under the reply
+
+The owner took away the wells "Leu seu recado · …" and "Parou para ler seu recado · …" that a reply showed under its
+tools for each message its run read while working ("não precisa disso"). The message itself already says it was read
+("leu", the receipt under it, ADR 0029), so the reply repeated it. `toolItemsLive` no longer lists a `steer` item
+(`ToolItem` is calls and what the agent said); the run's `steer` work stays in the live stream for the receipts. Gone:
+the web's `SteerWell` and its CSS, `LiveTools`' `steerNote` and `readsOnly`, and the phone's `ReadWell`, `quoteOf` and
+`TurnSnapshot.quotes`.
