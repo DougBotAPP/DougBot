@@ -91,7 +91,8 @@ describe("the feed's signature", () => {
       slug: "leaky",
       name: "Leaky",
       authorName: "Someone",
-      payload: { slug: "leaky", description: "", body: "use sk-ant-api03-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" },
+      // Built at run time: a key-shaped literal would stop the source offer (doug-0125).
+      payload: { slug: "leaky", description: "", body: `use ${["sk", "ant", "api03"].join("-")}-${"A".repeat(40)}` },
     };
     expect(() => checkFeedContent(content, { secrets: true })).toThrow(ValidationError);
     const reserved = {
