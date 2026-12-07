@@ -131,10 +131,28 @@ describe("connecting a number", () => {
     await expect(reconnectWhatsAppAccount(deps, f.owner.id, f.org.id, account.id)).rejects.toThrow("connected");
     const old = secretOf(gateway);
     await post(event("LoggedOut", { reason: "Logged out" }));
+    gateway.loggedIn = false;
+    const oldToken = gateway.last("connect")?.token;
     const again = await reconnectWhatsAppAccount(deps, f.owner.id, f.org.id, account.id);
     expect(again.status).toBe("pending");
     expect(secretOf(gateway)).not.toBe(old);
     await expect(handleWhatsAppEvent(deps, old, text("A1", "oi"))).rejects.toThrow("No WhatsApp number");
+    // Evolution Go keeps a logged-out client and its connect makes no code: the number gets a new instance.
+    expect(gateway.last("delete")?.instanceId).toBe("instance-1");
+    expect(gateway.calls.filter((call) => call.op === "create")).toHaveLength(2);
+    const token = gateway.last("connect")?.token;
+    expect(token).not.toBe(oldToken);
+    expect(gateway.last("create")?.token).toBe(token);
+  });
+
+  test("a session the phone still holds keeps its instance when asked for a new code", async () => {
+    f = await setup();
+    const { gateway, deps, account, post } = await connected();
+    await post(event("Disconnected", {}));
+    const again = await reconnectWhatsAppAccount(deps, f.owner.id, f.org.id, account.id);
+    expect(again.status).toBe("pending");
+    expect(gateway.calls.filter((call) => call.op === "create")).toHaveLength(1);
+    expect(gateway.last("delete")).toBeUndefined();
   });
 });
 
