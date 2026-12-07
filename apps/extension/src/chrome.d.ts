@@ -128,6 +128,7 @@ declare namespace chrome {
     function request(p: Request): Promise<boolean>;
     function contains(p: Request): Promise<boolean>;
     const onAdded: { addListener(cb: (permissions: Request) => void): void };
+    const onRemoved: { addListener(cb: (permissions: Request) => void): void };
   }
   export namespace sidePanel {
     function setPanelBehavior(b: { openPanelOnActionClick: boolean }): Promise<void>;
@@ -246,5 +247,15 @@ declare namespace chrome {
             world?: "ISOLATED" | "MAIN";
           },
     ): Promise<InjectionResult<T>[]>;
+    interface RegisteredContentScript {
+      id: string;
+      matches?: string[];
+      js?: string[];
+      runAt?: "document_start" | "document_end" | "document_idle";
+      persistAcrossSessions?: boolean;
+    }
+    function registerContentScripts(scripts: RegisteredContentScript[]): Promise<void>;
+    function getRegisteredContentScripts(filter?: { ids?: string[] }): Promise<RegisteredContentScript[]>;
+    function unregisterContentScripts(filter?: { ids?: string[] }): Promise<void>;
   }
 }

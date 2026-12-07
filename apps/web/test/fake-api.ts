@@ -376,6 +376,7 @@ export interface FakeState {
   /** Whether the workspace is a separate operation (ADR doug-0035); absent: off, the owner may change it. */
   separateOperation?: SeparateOperation;
   instinct?: { on: boolean; canEdit: boolean; purchaseLimitCents?: number | null };
+  xReplies?: { agent: { id: string; name: string; handle: string } | null; handles: string[]; canSetUp: boolean };
   commonInstructions?: { instructions: string; canEdit: boolean };
   memoryReview?: { interval: 0 | 10 | 20 | 40; skillLearning: "automatic" | "ask" | "off"; canEdit: boolean };
   channelLead?: { mode: "off" | "explicit" | "doug_default"; canEdit: boolean };
@@ -2545,6 +2546,21 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         const now = { on: true, canEdit: true, purchaseLimitCents: null, ...state.instinct };
         state.instinct = { ...now, ...input };
         return structuredClone({ purchaseLimitCents: null, ...state.instinct });
+      },
+      xReplies: async () => structuredClone(state.xReplies ?? { agent: null, handles: ["dougbotapp"], canSetUp: true }),
+      setUpXReplies: async (orgId) => {
+        log("orgs.setUpXReplies", orgId);
+        state.xReplies = {
+          agent: { id: "agent-x", name: "X", handle: "x-agent" },
+          handles: ["dougbotapp"],
+          canSetUp: true,
+        };
+        return structuredClone(state.xReplies);
+      },
+      turnOffXReplies: async (orgId) => {
+        log("orgs.turnOffXReplies", orgId);
+        state.xReplies = { agent: null, handles: ["dougbotapp"], canSetUp: true };
+        return structuredClone(state.xReplies);
       },
       commonInstructions: async () => structuredClone(state.commonInstructions ?? { instructions: "", canEdit: true }),
       setCommonInstructions: async (orgId, instructions) => {

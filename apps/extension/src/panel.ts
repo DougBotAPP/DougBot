@@ -16,6 +16,7 @@ import { type Live, type LiveEvent, openLive } from "./live";
 import { renderMarkdown } from "./markdown";
 import { cleanAnnotations, cleanViewport, originPattern, PAGE_MAX, type PageAnnotation, tabInfo } from "./protocol";
 import { el, followTheme, SERVER_KEY, savedServer, setupForm, t } from "./setup";
+import { X_ORIGINS, X_REPLY_KEY, type XReplySent } from "./x-replies";
 
 /*
  * The side panel (docs/adr/doug-0079-person-browser.md, addendum 2026-12-07): one per tab, bound to it, and its own
@@ -39,6 +40,8 @@ const PREFS_KEY = "panelPrefs";
 let api: Api | null = null;
 let orgId: string | null = null;
 let agent: Agent | null = null;
+/** The workspace's agents, as the picker lists them. */
+let agentList: Agent[] = [];
 let channelId: string | null = null;
 let live: Live | null = null;
 let beat: ReturnType<typeof setInterval> | undefined;
@@ -173,6 +176,7 @@ const ui = {
   here: null as HTMLElement | null,
   headFace: null as HTMLElement | null,
   markButton: null as HTMLButtonElement | null,
+  xBar: null as HTMLElement | null,
 };
 
 /** The agents' own colors (`AGENT_COLORS` in packages/tokens), as the panel paints a face. */
@@ -290,6 +294,7 @@ async function openConversation(next: Api, seq: number) {
   const chosen = firstAgent(list, p.agentId?.[org.id]);
   if (!chosen) return showNote(t("panelNoAgents"));
   agent = chosen;
+  agentList = list;
   drawShell(orgs, org, list);
   await openChat(seq);
   startLink();
@@ -361,10 +366,12 @@ function drawShell(orgs: Org[], org: Org, list: Agent[]) {
     ),
   );
   ui.here = el("div", { className: "here" });
+  ui.xBar = el("div", { className: "bar", hidden: true } as Partial<HTMLDivElement>);
   const agentBar = el("div", { className: "bar bar--agent", hidden: true } as Partial<HTMLDivElement>);
   agentBar.setAttribute("role", "status");
-  show(head, ui.here, agentBar, ui.conn, ui.list, composer);
+  show(head, ui.here, ui.xBar, agentBar, ui.conn, ui.list, composer);
   void drawHere();
+  void drawXOffer();
   drawSendButton();
   ui.input.focus();
 }
@@ -892,6 +899,75 @@ chrome.runtime.onMessage.addListener((raw, sender) => {
   }
 });
 
+// ── Replies on X that call DougBot (docs/adr/doug-0148-x-replies.md) ──────────────────────────────────────────────
+
+const isX = (url: string) => /^https:\/\/(www\.)?(x|twitter)\.com\//.test(url);
+
+/**
+ * On x.com, in a workspace with the X agent and before the person allowed it: one bar that asks to see their replies
+ * that mention DougBot there. Allowed, the script on x.com starts on this tab at once and on every X tab from then on.
+ */
+async function drawXOffer() {
+  const bar = ui.xBar;
+  if (!bar || tabId === undefined || !api || !orgId) return;
+  const tab = await chrome.tabs.get(tabId).catch(() => undefined);
+  const allowed = await chrome.permissions.contains({ origins: [...X_ORIGINS] }).catch(() => false);
+  if (!tab?.url || !isX(tab.url) || allowed) {
+    bar.hidden = true;
+    return;
+  }
+  const view = await api
+    .get<{ agent: { id: string } | null; handles: string[] }>(`/organizations/${orgId}/x-replies`)
+    .catch(() => null);
+  if (!view?.agent) {
+    bar.hidden = true;
+    return;
+  }
+  const allow = el("button", { type: "button", className: "primary small" }, t("xAllow"));
+  allow.onclick = async () => {
+    const granted = await chrome.permissions.request({ origins: [...X_ORIGINS] }).catch(() => false);
+    if (!granted) return;
+    if (tabId !== undefined)
+      await chrome.scripting
+        .executeScript({ target: { tabId }, files: ["x-replies.js"], world: "ISOLATED" })
+        .catch(() => undefined);
+    bar.hidden = true;
+  };
+  bar.dataset.tone = "neutral";
+  bar.replaceChildren(
+    el("span", { className: "bar__dot" }),
+    el("span", { className: "bar__text" }, t("xAllowAsk", `@${view.handles[0] ?? "dougbotapp"}`)),
+    el("span", { className: "bar__actions" }, allow),
+  );
+  bar.hidden = false;
+}
+
+/** A reply on X just went to the X agent from this tab: the panel turns to that conversation. */
+async function followXReply(sent: XReplySent | undefined) {
+  if (!sent || sent.tabId !== tabId || Date.now() - sent.at > 60_000) return;
+  if (sent.notSetUp) return showXNote(t("xNotSetUp"));
+  if (sent.failed) return showXNote(t("xFailed"));
+  if (!sent.orgId || !sent.agentId) return;
+  const found = agentList.find((a) => a.id === sent.agentId);
+  if (!api || orgId !== sent.orgId || !found) return void start();
+  if (agent?.id === found.id) return;
+  agent = found;
+  const select = root.querySelector<HTMLSelectElement>(".head .pick:not(.pick--org)");
+  if (select) select.value = found.id;
+  const nextFace = face(found, "s");
+  ui.headFace?.replaceWith(nextFace);
+  ui.headFace = nextFace;
+  void openChat(startSeq);
+}
+
+function showXNote(text: string) {
+  const bar = ui.xBar;
+  if (!bar) return;
+  bar.dataset.tone = "waiting";
+  bar.replaceChildren(el("span", { className: "bar__dot" }), el("span", { className: "bar__text" }, text));
+  bar.hidden = false;
+}
+
 // ── The tab ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 chrome.tabs.onActivated.addListener((info) => {
@@ -920,6 +996,7 @@ chrome.tabs.onUpdated.addListener((updated, change, tab) => {
   }
   if (updated !== tabId) return;
   if (change.title !== undefined || change.url !== undefined || change.favIconUrl !== undefined) void drawHere();
+  if (change.url !== undefined) void drawXOffer();
   if (change.url && marking.url && change.url !== marking.url && marking.annotations.length > 0) void clearMarks();
 });
 
@@ -927,6 +1004,7 @@ window.addEventListener("pagehide", () => dropLink());
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && SERVER_KEY in changes) void start();
+  if (area === "local" && X_REPLY_KEY in changes) void followXReply(changes[X_REPLY_KEY]?.newValue as XReplySent);
 });
 
 void start();
