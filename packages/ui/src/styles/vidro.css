@@ -5954,8 +5954,8 @@ html[data-theme]
     transition-duration: 180ms, 180ms, 180ms, 120ms, 180ms, 180ms;
   }
 
-  /* The page: the main column rises in a little more softly. */
-  .shell__main:not(.thread-panel__chat, [data-continues]) {
+  /* The page: the main column rises in a little more softly (a conversation never: see layout.css). */
+  .shell__main:not(.thread-panel__chat, .shell__main--chat) {
     animation: vd-page-in var(--vd-in-dur) var(--vd-in) backwards;
   }
 

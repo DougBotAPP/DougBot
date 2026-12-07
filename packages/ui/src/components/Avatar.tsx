@@ -35,6 +35,27 @@ import { type BadgePresence, PresenceBadge } from "./PresenceBadge";
  */
 const BotVivo = lazy(() => import("./BotVivo").then((m) => ({ default: m.BotVivo })));
 
+/**
+ * A resting face comes alive at the page's first quiet moment, and every face mounted after that (a conversation
+ * opened again, a list scrolled) at once: a fixed wait on each mount had every face of a conversation switch pop from
+ * still to alive a second and a half later.
+ */
+let vivoWarm = false;
+const VIVO_IDLE_MS = 600;
+
+function whenIdle(run: () => void): () => void {
+  const w = globalThis as {
+    requestIdleCallback?: (cb: () => void, opts: { timeout: number }) => number;
+    cancelIdleCallback?: (id: number) => void;
+  };
+  if (typeof w.requestIdleCallback === "function") {
+    const id = w.requestIdleCallback(run, { timeout: VIVO_IDLE_MS });
+    return () => w.cancelIdleCallback?.(id);
+  }
+  const id = setTimeout(run, 0);
+  return () => clearTimeout(id);
+}
+
 function isMacDesktop(): boolean {
   return typeof document !== "undefined" && Boolean(document.documentElement.dataset.desktop);
 }
@@ -328,15 +349,18 @@ export function Avatar({
     (isMacDesktop() && parado !== false && (vivo === "ok" || vivo === "dormindo"));
   const isTestAct = Boolean((globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT);
   const deferIdleVivo = !staticFallback && !isTestAct && parado !== false && (vivo === "ok" || vivo === "dormindo");
-  const [idleVivoReady, setIdleVivoReady] = useState(!deferIdleVivo);
+  const [idleVivoReady, setIdleVivoReady] = useState(() => !deferIdleVivo || vivoWarm);
   useEffect(() => {
-    if (!deferIdleVivo) {
+    if (idleVivoReady) return;
+    if (!deferIdleVivo || vivoWarm) {
       setIdleVivoReady(true);
       return;
     }
-    const id = setTimeout(() => setIdleVivoReady(true), 1500);
-    return () => clearTimeout(id);
-  }, [deferIdleVivo]);
+    return whenIdle(() => {
+      vivoWarm = true;
+      setIdleVivoReady(true);
+    });
+  }, [deferIdleVivo, idleVivoReady]);
   const [photoFailed, setPhotoFailed] = useState(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new address gets a new try
   useEffect(() => setPhotoFailed(false), [imageUrl]);

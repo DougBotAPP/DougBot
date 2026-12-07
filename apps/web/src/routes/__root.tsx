@@ -11,7 +11,7 @@ import { ErrorScreen } from "@/components/ErrorScreen";
 import { useBackCloses } from "@/hooks/useBackCloses";
 import { rebrandLoaded } from "@/i18n";
 import { switchAccount } from "@/lib/accounts";
-import { onBootCoverRemoved } from "@/lib/boot-cover";
+import { afterBoot } from "@/lib/after-boot";
 import { subscribeContextMenuDemand } from "@/lib/context-menu";
 import { askForPhone, asksForPhone, inDesktopApp, pageReadyWhenSettled, routeNewWindowLinks } from "@/lib/desktop-env";
 import { dispatchPushOpen } from "@/lib/push-open-core";
@@ -115,8 +115,6 @@ function SignedIn() {
     const inTest = Boolean((globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT);
     let cancelled = false;
     let stop: (() => void) | undefined;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    let idleId: number | null = null;
     const start = () => {
       if (cancelled) return;
       void import("@/lib/web-push").then(({ listenForPushOpens }) => {
@@ -135,24 +133,10 @@ function SignedIn() {
         stop?.();
       };
     }
-    const kick = () => {
-      if (cancelled) return;
-      if (typeof window.requestIdleCallback === "function") {
-        idleId = window.requestIdleCallback(start, { timeout: 2000 });
-      } else {
-        start();
-      }
-    };
-    const off = onBootCoverRemoved(() => {
-      timer = setTimeout(kick, 5000);
-    });
-    const fallback = setTimeout(kick, 11500);
+    const off = afterBoot(start);
     return () => {
       cancelled = true;
       off();
-      if (timer !== null) clearTimeout(timer);
-      if (idleId !== null && typeof window.cancelIdleCallback === "function") window.cancelIdleCallback(idleId);
-      clearTimeout(fallback);
       stop?.();
     };
   }, [router, api, myId]);

@@ -7120,12 +7120,16 @@ function watchAvatarIntersect(el, cb) {
     sharedAvatarIntersectObserver?.unobserve(el);
   };
 }
+function tamanhoInicial(host) {
+  const w = host.clientWidth;
+  return Number.isFinite(w) && w > 0 ? w : 0;
+}
 function montarAvatar(host, inicial) {
   let o = { ...inicial };
   const animador = createAnimator();
   let quem = null, chaveQuem = "", rosto = null;
   let rect = null, rectAt = -Infinity, lastRectPointer = null, sup = null, falhou = false, sujo = true, soltaPonteiro = null;
-  let tamanho = typeof ResizeObserver === "undefined" ? host.clientWidth : 0, visivel = true;
+  let tamanho = tamanhoInicial(host), visivel = true;
   let sono = o.estado === "dormindo" ? 1 : 0, chamando = o.estado === "pedindo" ? 1 : 0, antes = null;
   let fundoVisto = "escuro", fundoEm = -Infinity;
   let animando = false, soltaVigia = null;
@@ -7248,7 +7252,7 @@ function montarAvatar(host, inicial) {
     return !reduz || passo.moving || assenta || denovo;
   };
   sincroniza();
-  const sai = subscribeFrames({
+  const assinante = {
     measure: (ponteiro, agora) => {
       if (!visivel || !o.seguir || o.parado || o.olharPara || !ponteiro) {
         rect = null;
@@ -7281,7 +7285,10 @@ function montarAvatar(host, inicial) {
       animando = !!mais;
       return mais && tamanho < PEQUENO ? 1 / FPS_PEQUENO - FOLGA_QUADRO : mais;
     }
-  });
+  };
+  const sai = subscribeFrames(assinante);
+  if (tamanho > 0)
+    assinante.draw(((typeof performance !== "undefined" ? performance.now() : 0) - startedAt) / 1000, pointer);
   return {
     atualizar(novo) {
       o = { ...o, ...novo };
@@ -7334,5 +7341,6 @@ export {
   ficha,
   fundoDe,
   mix4 as mix,
-  montarAvatar
+  montarAvatar,
+  tamanhoInicial
 };

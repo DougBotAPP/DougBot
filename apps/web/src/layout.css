@@ -6877,20 +6877,6 @@ html:not([data-pointer]) .tr-ok:focus-visible {
 .channel__skeleton-meta {
   height: 18px;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .channel__messages[data-fresh] .ac-msg,
-  .channel__messages[data-fresh] .ac-divider {
-    animation: content-in var(--dur-panel) var(--out) both;
-  }
-}
-@keyframes content-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
 .sidebar__item--skeleton {
   pointer-events: none;
 }
@@ -6916,8 +6902,9 @@ html:not([data-pointer]) .tr-ok:focus-visible {
  * sidebar's sliding pill stopped halfway and jumped. Nothing moves with prefers-reduced-motion.
  */
 @media (prefers-reduced-motion: no-preference) {
-  /* A thread opening in the side panel has its own entrance; a view taking over from its own skeleton is already in. */
-  .shell__main:not(.thread-panel__chat, [data-continues]) {
+  /* A thread opening in the side panel has its own entrance; a conversation never fades: switching between two is
+     instant, its messages are where they were (cached) or where its skeleton held their place. */
+  .shell__main:not(.thread-panel__chat, .shell__main--chat) {
     animation: page-in var(--dur-base) var(--out) both;
   }
 }

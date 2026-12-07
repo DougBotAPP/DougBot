@@ -66,10 +66,13 @@ import {
   type CSSProperties,
   type KeyboardEvent,
   lazy,
+  memo,
   type ReactNode,
   type RefObject,
   Suspense,
+  useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -81,6 +84,7 @@ import { useDirectory } from "@/hooks/useDirectory";
 import { useAgentPresence, usePersonPresence } from "@/hooks/usePresence";
 import { useSidebarPins } from "@/hooks/useSidebarPins";
 import { useUnreadTitle } from "@/hooks/useUnreadTitle";
+import { useAfterBoot } from "@/lib/after-boot";
 import { inDesktopApp } from "@/lib/desktop-env";
 import { markOpen } from "@/lib/perf";
 import { AgentAvatar } from "../AgentAvatar";
@@ -158,7 +162,8 @@ export function LabSidebar() {
     useAllAgents(orgId).data === undefined || dmsQuery.data === undefined || channelsQuery.data === undefined;
   const listArrived = useAfterSkeleton(listLoading);
   const prefetch = usePrefetchMessages(orgId);
-  usePrefetchRecent(orgId, inDesktopApp() ? 14 : RECENT_PREFETCH, { delayMs: inDesktopApp() ? 0 : 4500 });
+  const booted = useAfterBoot();
+  usePrefetchRecent(orgId, inDesktopApp() ? 14 : RECENT_PREFETCH, { enabled: booted || inDesktopApp() });
   const hidden = useMemo(() => hiddenAgentIds(org, dir.agents), [org, dir.agents]);
   useUnreadTitle(orgId, hidden);
   const drawer = useNavDrawer();
@@ -350,8 +355,14 @@ export function LabSidebar() {
       </>
     );
   };
+  // One stable way to the menu, drawn only when a row's menu opens (with what is true then): the rows stay memoized.
+  const menuOf = useRef(rowMenu);
+  useLayoutEffect(() => {
+    menuOf.current = rowMenu;
+  });
+  const renderMenu = useCallback((r: Row) => menuOf.current(r), []);
   const rowOf = (r: Row) => (
-    <ConversationRow key={r.key} row={r} onPrefetch={prefetch} menu={rowMenu(r)} pinned={pinnedKeys.has(r.key)} />
+    <ConversationRow key={r.key} row={r} onPrefetch={prefetch} menu={renderMenu} pinned={pinnedKeys.has(r.key)} />
   );
   const createItems = [
     <MenuItem key="message" icon="message" onSelect={openPalette}>
@@ -753,8 +764,31 @@ function FaceWithCount({ row: r, face }: { row: Row; face: ReactNode }) {
   );
 }
 
+/**
+ * Whether two rows draw the same. The list's rows are made again on every render of the sidebar (a keystroke in its
+ * search, a presence, a new message elsewhere): a row whose words, counts and people are the same is not drawn again.
+ */
+export function sameRowLook(a: Row, b: Row): boolean {
+  return (
+    a.key === b.key &&
+    a.kind === b.kind &&
+    a.name === b.name &&
+    a.at === b.at &&
+    a.line === b.line &&
+    a.unread === b.unread &&
+    a.calls === b.calls &&
+    a.channelId === b.channelId &&
+    a.doug === b.doug &&
+    a.agent === b.agent &&
+    a.member === b.member &&
+    a.channel === b.channel
+  );
+}
+
 /** The Doug, alone and large on top of the list: its face and its name, centred (the lab's). */
-function DougHero({ row: r, onPrefetch }: { row: Row; onPrefetch: (channelId: string) => void }) {
+const DougHero = memo(DougHeroRow, (a, b) => a.onPrefetch === b.onPrefetch && sameRowLook(a.row, b.row));
+
+function DougHeroRow({ row: r, onPrefetch }: { row: Row; onPrefetch: (channelId: string) => void }) {
   const { org } = useOrg();
   const shown = useAgentPresence(r.agent?.id ?? null);
   if (!r.agent) return null;
@@ -918,14 +952,25 @@ function RailFace({ row: r, onPrefetch }: { row: Row; onPrefetch: (channelId: st
   );
 }
 
-function ConversationRow({
+const ConversationRow = memo(
+  ConversationRowView,
+  (a, b) => a.pinned === b.pinned && a.menu === b.menu && a.onPrefetch === b.onPrefetch && sameRowLook(a.row, b.row),
+);
+
+/** A row's menu, drawn when it opens (`Menu` mounts its content then). */
+function RowMenu({ row, render }: { row: Row; render: (r: Row) => ReactNode }) {
+  return <>{render(row)}</>;
+}
+
+function ConversationRowView({
   row: r,
   menu,
   pinned = false,
   onPrefetch,
 }: {
   row: Row;
-  menu: ReactNode;
+  /** Its items, asked for when the menu opens. */
+  menu: (r: Row) => ReactNode;
   /** Pinned on top: a pin at the end of its last line says why it sits above newer ones (as WhatsApp's). */
   pinned?: boolean;
   onPrefetch: (channelId: string) => void;
@@ -993,7 +1038,7 @@ function ConversationRow({
           </button>
         }
       >
-        {menu}
+        <RowMenu row={r} render={menu} />
       </Menu>
     </li>
   );

@@ -200,13 +200,16 @@ import { WORKSPACE_ACTION_IDS } from "./types";
 export * from "./boot-queries";
 
 import {
+  allAgentsQuery,
   dmsQuery,
   fastMessagesQuery,
+  formerAgentsQuery,
+  membersQuery,
+  rolesQuery,
   useAgents,
   useAllAgents,
   useChannels,
   useDms,
-  useFastMessages,
   useFormerAgents,
   useMembers,
   useRoles,
@@ -215,13 +218,16 @@ import {
 } from "./core-queries";
 
 export {
+  allAgentsQuery,
   dmsQuery,
   fastMessagesQuery,
+  formerAgentsQuery,
+  membersQuery,
+  rolesQuery,
   useAgents,
   useAllAgents,
   useChannels,
   useDms,
-  useFastMessages,
   useFormerAgents,
   useMembers,
   useRoles,
@@ -1811,12 +1817,13 @@ export function conversationKept(
 /**
  * Once the lists arrive, loads the unread and most recent conversations while
  * the app is idle, once per organization: opening them is then instant. `whole`: also warms thread lists and
- * consultations (`prefetchConversation`).
+ * consultations (`prefetchConversation`). `enabled`: false until the screen that asks is ready for it (the web's first
+ * screen, `useAfterBoot`).
  */
 export function usePrefetchRecent(
   orgId: string,
   count = RECENT_PREFETCH,
-  { whole = false, delayMs = 0 }: { whole?: boolean; delayMs?: number } = {},
+  { whole = false, enabled = true }: { whole?: boolean; enabled?: boolean } = {},
 ) {
   const api = useApi();
   const qc = useQueryClient();
@@ -1826,7 +1833,7 @@ export function usePrefetchRecent(
   useEffect(() => rememberWorkspace(qc, api, orgId), [qc, api, orgId]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: once the lists are in; later updates don't run it again
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || !enabled) return;
     const ids = recentConversations(channels.data ?? [], dms.data ?? [], count);
     const lastIds = new Map<string, string | null>();
     for (const c of channels.data ?? []) lastIds.set(c.id, c.lastMessage?.id ?? null);
@@ -1842,20 +1849,13 @@ export function usePrefetchRecent(
       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
       cancelIdleCallback?: (handle: number) => void;
     };
-    let handle: number | undefined;
-    let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
-    const schedule = () => {
-      if (idle.requestIdleCallback) handle = idle.requestIdleCallback(run, { timeout: 2_000 });
-      else fallbackTimer = setTimeout(run, 300);
-    };
-    const delayTimer = delayMs > 0 ? setTimeout(schedule, delayMs) : undefined;
-    if (delayMs <= 0) schedule();
-    return () => {
-      if (delayTimer !== undefined) clearTimeout(delayTimer);
-      if (handle !== undefined) idle.cancelIdleCallback?.(handle);
-      if (fallbackTimer !== undefined) clearTimeout(fallbackTimer);
-    };
-  }, [ready, orgId, count, whole, delayMs, api, qc]);
+    if (!idle.requestIdleCallback) {
+      const timer = setTimeout(run, 300);
+      return () => clearTimeout(timer);
+    }
+    const handle = idle.requestIdleCallback(run, { timeout: 2_000 });
+    return () => idle.cancelIdleCallback?.(handle);
+  }, [ready, enabled, orgId, count, whole, api, qc]);
 }
 
 /** A `#channel` link's card, when it opens (or when the link names a channel the list doesn't have). */

@@ -25,13 +25,16 @@ import { type BotTier, joinBotBudget } from "./bot-budget";
 export { FIGURA_DA_FORMA, opcoesDoBot };
 
 const IDLE_MOUNTS_PER_FRAME = 1;
+/** Only the page's first faces wait this long (the first screen settles first); every later one starts next frame. */
 const IDLE_MOUNT_DELAY_MS = 450;
 const idleMountQueue: (() => void)[] = [];
 let idleMountFrame = 0;
 let idleMountTimer: ReturnType<typeof setTimeout> | null = null;
+let idleMountsWarm = false;
 
 function flushIdleMounts() {
   idleMountFrame = 0;
+  idleMountsWarm = true;
   let mounted = 0;
   while (mounted < IDLE_MOUNTS_PER_FRAME && idleMountQueue.length > 0) {
     const fn = idleMountQueue.shift();
@@ -51,7 +54,9 @@ function scheduleBotMount(fn: () => void): () => void {
     return () => {};
   }
   idleMountQueue.push(fn);
-  if (!idleMountFrame && idleMountTimer === null) {
+  if (idleMountsWarm && !idleMountFrame) {
+    idleMountFrame = requestAnimationFrame(flushIdleMounts);
+  } else if (!idleMountFrame && idleMountTimer === null) {
     idleMountTimer = setTimeout(() => {
       idleMountTimer = null;
       if (idleMountQueue.length > 0 && !idleMountFrame) {
@@ -175,7 +180,9 @@ export function BotVivo({
   };
   const atuais = useRef(opcoes);
   atuais.current = opcoes;
-  useEffect(() => {
+  // Before the browser paints: the kit takes the box's size and draws its first frame at once, so the face never
+  // shows an empty box between the still one and the living one.
+  useLayoutEffect(() => {
     if (!live) return;
     const el = stage.current;
     if (!el) return;

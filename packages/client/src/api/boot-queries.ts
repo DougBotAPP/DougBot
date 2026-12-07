@@ -55,7 +55,7 @@ export function notifyOncePerFrame(
 
 // ── A workspace's first screen in one read (ADR 0268) ────────────────────────
 
-type BootPartName =
+export type BootPartName =
   | "channels"
   | "dms"
   | "agents"
@@ -116,8 +116,45 @@ export function rememberWorkspace(qc: QueryClient, api: ApiClient, orgId: string
   }
 }
 
+/** A boot list's cache entry as it stood: how many times it was written (`dataUpdateCount`) and when last. */
+export interface BootEntryMark {
+  writes: number;
+  at: number;
+}
+
+/** Each boot list's entry when a boot request left (`markBoot`): what was written since is newer than its answer. */
+export type BootMark = Readonly<Partial<Record<BootPartName, BootEntryMark>>>;
+
+/** Marks every boot list of `orgId` as it stands now, just before its boot request leaves. */
+export function markBoot(qc: QueryClient, orgId: string, asked: readonly BootPartName[] = BOOT_PART_NAMES): BootMark {
+  const mark: Partial<Record<BootPartName, BootEntryMark>> = {};
+  for (const name of asked) {
+    const state = qc.getQueryState(BOOT_SEEDS[name].key(orgId));
+    mark[name] = { writes: state?.dataUpdateCount ?? 0, at: state?.dataUpdatedAt ?? 0 };
+  }
+  return mark;
+}
+
+/**
+ * Whether a boot answer may overwrite a list's entry: `now` as it stands, `before` as it stood when the request left
+ * (none: no request was marked). Decided by the entry's own write count, never by the clock: a live event written in
+ * the same millisecond the request left is still a write after it and stays, and what was written before it in that
+ * millisecond is still older than the answer. With no mark only an entry that holds nothing takes the answer.
+ */
+export function bootMayOverwrite(now: BootEntryMark | undefined, before: BootEntryMark | undefined): boolean {
+  if (!now || now.writes === 0) return true;
+  if (!before) return false;
+  return now.writes === before.writes && now.at === before.at;
+}
+
 /** Seeds all 13 first-screen queries from a `GET …/boot` payload, invalidating any part that failed or was absent. */
-export function seedBoot(qc: QueryClient, orgId: string, boot: WorkspaceBoot, since = 0, asked = BOOT_PART_NAMES) {
+export function seedBoot(
+  qc: QueryClient,
+  orgId: string,
+  boot: WorkspaceBoot,
+  mark?: BootMark,
+  asked: readonly BootPartName[] = BOOT_PART_NAMES,
+) {
   notifyManager.batch(() => {
     for (const name of asked) {
       const seed = BOOT_SEEDS[name];
@@ -129,7 +166,9 @@ export function seedBoot(qc: QueryClient, orgId: string, boot: WorkspaceBoot, si
         void qc.invalidateQueries({ queryKey: key, exact: true });
         continue;
       }
-      if ((qc.getQueryState(key)?.dataUpdatedAt ?? 0) > since) continue;
+      const state = qc.getQueryState(key);
+      const now = state ? { writes: state.dataUpdateCount, at: state.dataUpdatedAt } : undefined;
+      if (!bootMayOverwrite(now, mark?.[name])) continue;
       qc.setQueryData(key, value);
     }
     qc.setQueryData(keys.boot(orgId), Date.now());
@@ -154,7 +193,7 @@ export function readBoot(
   if (going) return going;
   const landed = qc.getQueryState(keys.boot(orgId))?.dataUpdatedAt ?? 0;
   if (!force && Date.now() - landed < BOOT_FRESH_MS) return Promise.resolve(true);
-  const since = Date.now();
+  const mark = markBoot(qc, orgId);
   let cleared = false;
   const stopWatching = qc.getQueryCache().subscribe((event) => {
     if (event.type === "removed" && event.query.queryKey[0] === keys.me[0]) cleared = true;
@@ -164,7 +203,7 @@ export function readBoot(
   const read = req
     .then((answer) => {
       if (cleared) return false;
-      seedBoot(qc, orgId, answer, since);
+      seedBoot(qc, orgId, answer, mark);
       return true;
     })
     .catch(() => {

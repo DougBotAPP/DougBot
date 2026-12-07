@@ -33,11 +33,18 @@ export const slotKeyOf = (runId: string) => `run:${runId}`;
  * The next blocks, in order. `live` are the runs on screen now (oldest first); `landed(runId)`: its
  * final message is in the timeline (it takes the block's place); `expected(runId)`: its message is on
  * its way (the block holds until it lands). A run that ends with nothing to show goes at once.
+ * `taken(key)`: a key the view still draws something under (a landed message keeps its block's key), which a new
+ * block never takes.
  */
 export function nextSlots(
   prev: RunSlot[],
   live: SlotRun[],
-  opts: { landed: (runId: string) => boolean; expected: (runId: string) => boolean; now: number },
+  opts: {
+    landed: (runId: string) => boolean;
+    expected: (runId: string) => boolean;
+    now: number;
+    taken?: (key: string) => boolean;
+  },
 ): RunSlot[] {
   const byRun = new Map(live.map((r) => [r.runId, r]));
   const placed = new Set(prev.filter((s) => byRun.has(s.runId)).map((s) => s.runId));
@@ -67,10 +74,18 @@ export function nextSlots(
     const goneAt = s.goneAt ?? opts.now;
     if (!s.provisional && opts.expected(s.runId) && opts.now - goneAt < SLOT_HOLD_MS) out.push({ ...s, goneAt });
   }
+  // A guess's id repeats (`pending:<agent>:<thread>`), and the run that took over the last one kept its key: a new
+  // block gets a key nothing else holds, else two of them (or a block and a landed message) would share one.
+  const used = new Set(out.map((s) => s.key));
+  const free = (key: string) => !used.has(key) && !opts.taken?.(key);
   for (const r of live) {
     if (placed.has(r.runId)) continue;
+    const base = slotKeyOf(r.runId);
+    let key = base;
+    for (let n = 2; !free(key); n++) key = `${base}:${n}`;
+    used.add(key);
     out.push({
-      key: slotKeyOf(r.runId),
+      key,
       runId: r.runId,
       agentId: r.agentId,
       provisional: Boolean(r.provisional),
