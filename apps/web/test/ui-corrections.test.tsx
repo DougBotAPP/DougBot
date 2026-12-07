@@ -11,9 +11,9 @@ import { apiProviderOf } from "@dougbot/client/lib/providers";
 import { splitAtNames, wordIndex } from "@dougbot/client/lib/text";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import type { ReactElement } from "react";
-import { ActorWho, withAgentFace, withAgentFaces } from "@/components/AgentAvatar";
+import { ActorWho, AgentAvatar, withAgentFace, withAgentFaces } from "@/components/AgentAvatar";
 import { SidebarHorizon } from "@/components/Sky";
-import { boldNames } from "@/components/WorkingLine";
+import { boldNames, CalmTyping } from "@/components/WorkingLine";
 import { atRule, declarations, topLevel } from "./built-css";
 import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState, withChatPrefs } from "./fake-api";
 import { renderApp, renderPage, screen, settle } from "./render";
@@ -403,6 +403,33 @@ describe("agent faces in a line of text", () => {
     const line = document.querySelector("p") as HTMLElement;
     expect(line.firstChild?.textContent).toBe("Maximizando a janela · ");
     expect(line.querySelector(".ac-who b")?.textContent).toBe("Max");
+  });
+});
+
+describe("an agent's presence badge", () => {
+  // The bot says its state on every face; the dot only where presence was asked for. An agent at work under the last
+  // message with a dot beside its face read as a fourth typing dot (the owner, 7 December 2026).
+  test("only with `presence`: never on a face that didn't ask, nor beside the typing dots", async () => {
+    await renderPage(
+      <>
+        <p data-k="asked">
+          <AgentAvatar agentId={ADA_ID} name="Ada" size="xs" presence />
+        </p>
+        <p data-k="plain">
+          <AgentAvatar agentId={ADA_ID} name="Ada" size="xs" />
+        </p>
+        <div data-k="calm">
+          <CalmTyping agentId={ADA_ID} label="Ada está trabalhando" />
+        </div>
+      </>,
+      { api: createFakeApi(seedState()), org: true },
+    );
+    await settle(4);
+    const badge = (k: string) => document.querySelector(`[data-k="${k}"] .ac-avatar__badge`);
+    expect(badge("asked")).not.toBeNull();
+    expect(badge("plain")).toBeNull();
+    expect(document.querySelector('[data-k="calm"] .ac-avatar')).not.toBeNull();
+    expect(badge("calm")).toBeNull();
   });
 });
 
