@@ -75,13 +75,17 @@ function QrPanel({ account, w }: { account: WhatsAppAccount; w: WhatsAppWords })
   const say = useWhatsAppError();
   const toast = useToast();
   // A number stuck in "pending" without a QR code after 10s gets the reconnect button instead of an endless spinner.
+  // Each ask starts the wait again: the status stays "pending" across asks, so it alone wouldn't, and the button
+  // would stay up to be pressed again and again (each press counts against the person's connects an hour).
   const [late, setLate] = useState(false);
+  const [asks, setAsks] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `asks` restarts the wait after each new code asked for.
   useEffect(() => {
     setLate(false);
     if (account.status !== "pending" || account.qr) return;
     const timer = setTimeout(() => setLate(true), 10_000);
     return () => clearTimeout(timer);
-  }, [account.status, account.qr]);
+  }, [account.status, account.qr, asks]);
   if (account.status === "connected") {
     return (
       <div className="wa-qr wa-qr--done" role="status">
@@ -102,7 +106,12 @@ function QrPanel({ account, w }: { account: WhatsAppAccount; w: WhatsAppWords })
             variant="primary"
             icon="refresh"
             loading={reconnect.isPending}
-            onClick={() => reconnect.mutate(account.id, { onError: (e) => toast.show(say(e), "error") })}
+            onClick={() =>
+              reconnect.mutate(account.id, {
+                onSuccess: () => setAsks((n) => n + 1),
+                onError: (e) => toast.show(say(e), "error"),
+              })
+            }
           >
             {w.connectDialog.newCode}
           </Button>
