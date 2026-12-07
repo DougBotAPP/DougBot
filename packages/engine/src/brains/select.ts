@@ -675,13 +675,18 @@ export async function brainAccountFor(
 
 /**
  * Whether the computer said its own sign-in of this CLI thinks: Claude Code's `claude auth status` (a usage read
- * where it said nothing), another CLI's own plan usage. Only those are ever reported, so anything else is unproven.
+ * where it said nothing), Codex's `codex login status` and the Antigravity CLI's own models (protocol 81, ADR 0143
+ * addendum 2026-12-07), another CLI's own plan usage. Only those are ever reported, so anything else is unproven.
  */
 export function ownSignInProven(executors: schema.MachineExecutors | null | undefined, kind: BrainKind): boolean {
   const usage = executors?.ownUsage as Partial<Record<string, unknown>> | undefined;
   if (kind === "claude_code") {
     const loggedIn = executors?.claude?.loggedIn;
     return loggedIn === true || (loggedIn !== false && Boolean(usage?.claude_code));
+  }
+  if (kind === "codex" || kind === "antigravity") {
+    const loggedIn = executors?.[kind]?.loggedIn;
+    return loggedIn === true || (loggedIn !== false && Boolean(usage?.[kind]));
   }
   return Boolean(usage?.[kind]);
 }

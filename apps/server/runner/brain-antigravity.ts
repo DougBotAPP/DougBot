@@ -16,6 +16,7 @@ import {
   withoutSignIns,
 } from "./accounts";
 import { AGY_CHAT_AGENT, AGY_NETWORK_COMMANDS, agySignInPathIn, prepareAgyHome } from "./agy-home";
+import { OWN_AGY_ACCOUNT, ownAgyHome, ownAgySignIn, placeOwnAgySignIn } from "./agy-own";
 import { LIMIT_TEXT } from "./brain";
 import { runAntigravityAcpTurn } from "./brain-antigravity-acp";
 import { type CodexBrainEvent, CodexThreads, chatFolder, codexProfileOf, codexThreadKey } from "./brain-codex";
@@ -614,6 +615,10 @@ export interface AntigravityBrainContext {
   grant?: AccountGrant;
   spawn?: Spawn;
   platform?: NodeJS.Platform;
+  /** An agent's worker (system mode): never the computer's own sign-in. */
+  noOwnSignIn?: boolean;
+  /** Tests: the computer's own Gemini sign-in (`ownAgySignIn`). */
+  ownSignIn?: typeof ownAgySignIn;
 }
 
 const chatStores = new Map<string, CodexThreads>();
@@ -634,22 +639,39 @@ export async function handleAntigravityBrainTurn(
   }
   if (typeof req.mcp?.token !== "string" || !req.mcp.token)
     throw new RunnerError("bad_request", "mcp.token is required");
-  // ADR 0041: the account's folder or nothing (the computer's own sign-in would need our bridge in its config).
   const accountId: unknown = req.account;
-  if (accountId === undefined || accountId === null || accountId === "") {
-    scope.emit({
-      type: "error",
-      code: "not_logged_in",
-      message: "Gemini thinks only with a Gemini account connected for the agent. Connect one on the agent's page.",
-      retryable: false,
-    });
-    return;
-  }
-  if (!isAccountId(accountId)) throw new RunnerError("bad_request", "Invalid account id");
   let signIn: Awaited<ReturnType<typeof accountSignIn>>;
+  let account: string;
   try {
-    signIn = await accountSignIn(ctx.accounts, "antigravity", accountId, ctx.grant);
+    if (accountId === undefined || accountId === null || accountId === "") {
+      // No account: a copy of the computer's own sign-in in a home of the runner's (ADR 0143, addendum 2026-12-07),
+      // never the person's own `~/.gemini`, whose settings and MCP servers each turn would overwrite. Never in an
+      // agent's worker: that is the agent's own OS user, with no sign-in of the person's.
+      const own =
+        ctx.grant || ctx.noOwnSignIn
+          ? null
+          : await (ctx.ownSignIn ?? ownAgySignIn)(ctx.platform ? { platform: ctx.platform } : {});
+      if (!own) {
+        scope.emit({
+          type: "error",
+          code: "not_logged_in",
+          message:
+            "Gemini isn't signed in on this computer. Sign in to the Antigravity CLI here (run `agy`), or connect a Gemini account on the agent's page.",
+          retryable: false,
+        });
+        return;
+      }
+      const home = ownAgyHome(ctx.runnerHome);
+      placeOwnAgySignIn(home, own);
+      signIn = { home };
+      account = OWN_AGY_ACCOUNT;
+    } else {
+      if (!isAccountId(accountId)) throw new RunnerError("bad_request", "Invalid account id");
+      signIn = await accountSignIn(ctx.accounts, "antigravity", accountId, ctx.grant);
+      account = accountId;
+    }
   } catch (err) {
+    if (err instanceof RunnerError) throw err;
     scope.emit({
       type: "error",
       code: "antigravity_failed",
@@ -698,7 +720,7 @@ export async function handleAntigravityBrainTurn(
           token: req.mcp.token,
           ...(typeof req.mcp.tools === "string" && req.mcp.tools ? { tools: req.mcp.tools.slice(0, 64_000) } : {}),
         },
-        account: { id: accountId, home: signIn.home },
+        account: { id: account, home: signIn.home },
         profile: codexProfileOf(req),
         ...(chat ? { chat } : {}),
         agentId: String(req.agent.id),

@@ -13,7 +13,7 @@ import {
 } from "@dougbot/providers/plans";
 import { antigravityModels, brainOptions, defaultBrainModel, isBrainKind } from "../src/brain-settings";
 import { AntigravityBrain, type BrainTurnRequest, type ComputerBrainLink } from "../src/brains/codex";
-import { computerBrainUnavailable, NO_AI_CODES, UNAVAILABLE_CODES } from "../src/brains/select";
+import { computerBrainUnavailable, NO_AI_CODES, ownSignInProven, UNAVAILABLE_CODES } from "../src/brains/select";
 import { BRAIN_NAMES, BRAIN_PLAN_NAMES, type BrainEvent, type BrainTurn, isComputerBrain } from "../src/brains/types";
 import { defaultAccountLabel, sharesSignIns } from "../src/machine-accounts";
 import type { MachineStatus } from "../src/machine-hub";
@@ -222,4 +222,16 @@ test("the right hand's reply never carries a Google token, refresh token, key or
   const out = scrubSignIns(`token ${access} refresh ${refresh} key ${key} secret ${secret}`, "[removed]");
   for (const v of [access, refresh, key, secret]) expect(out.text).not.toContain(v);
   expect(out.found).toBe(4);
+});
+
+test("the computer's own Gemini and Codex sign-ins are proven by what the runner said (protocol 81) or their usage", () => {
+  const usage = { windows: [], source: "turn" as const, at: "2026-12-07T13:00:00.000Z" };
+  for (const kind of ["antigravity", "codex"] as const) {
+    const cli = { version: "1.0.0" };
+    expect(ownSignInProven({ [kind]: { ...cli, loggedIn: true } }, kind)).toBe(true);
+    expect(ownSignInProven({ [kind]: { ...cli, loggedIn: false }, ownUsage: { [kind]: usage } }, kind)).toBe(false);
+    // An older runner says nothing: its usage read decides, as before.
+    expect(ownSignInProven({ [kind]: cli, ownUsage: { [kind]: usage } }, kind)).toBe(true);
+    expect(ownSignInProven({ [kind]: cli }, kind)).toBe(false);
+  }
 });

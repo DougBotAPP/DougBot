@@ -2054,7 +2054,8 @@ export interface AiComputer {
   /**
    * "Conta deste computador": each CLI's own sign-in there, on a computer the caller connected (it is theirs, and
    * the agents on it think with it when no account is picked). Claude Code when `claude auth status` said it is
-   * signed in (or its plan's usage is known); Codex once its usage is known. Its plan and usage when known. Never
+   * signed in (or its plan's usage is known); Codex and the Antigravity CLI when the runner said so (protocol 81) or
+   * once their usage is known. Its plan and usage when known. Never
    * OpenCode: its CLI needs no sign-in, so its presence says nothing about anyone's account (`brains.opencode` and
    * `canAdd` say where its free tier can think, ADR 0132 §6).
    */
@@ -2168,6 +2169,13 @@ function ownSignIns(
       ...(usage.claude_code ? { usage: usage.claude_code } : {}),
       ...(claudeAccount ? { account: claudeAccount } : {}),
     };
-  if (can("codex") && usage.codex) out.codex = { usage: usage.codex };
+  // Codex and the Antigravity CLI say whether their own sign-in thinks from protocol 81 (ADR 0143, addendum
+  // 2026-12-07); signed out wins over a usage read left from before, as for Claude Code.
+  const codex = executors?.codex?.loggedIn;
+  if (can("codex") && (codex === true || (codex !== false && usage.codex)))
+    out.codex = usage.codex ? { usage: usage.codex } : {};
+  const agy = executors?.antigravity?.loggedIn;
+  if (can("antigravity") && (agy === true || (agy !== false && usage.antigravity)))
+    out.antigravity = usage.antigravity ? { usage: usage.antigravity } : {};
   return out;
 }
