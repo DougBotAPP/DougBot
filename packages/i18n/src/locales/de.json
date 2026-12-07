@@ -16620,6 +16620,42 @@
       "detail": "In DougBot bereits nativ aktiv mit 0 Guthaben und ohne API-Schlüssel. Sauberes Markdown-Lesen (`web_fetch`), URL-Mapping (`web_map`), mehrseitiges Crawlen (`web_crawl`), JavaScript-Rendering sowie lokales Auslesen von PDF und Office.",
       "tip": "Füge einfach einen Link im Chat ein oder bitte Doug, eine Website zu lesen, zu kartieren oder zu crawlen. Keine Installation nötig."
     },
+    "xReplies": {
+      "name": "Antworten auf X",
+      "description": "Antworte auf einen Beitrag auf X mit @{{handle}} und ein Agent erledigt die Arbeit.",
+      "howTitle": "So funktioniert es",
+      "how": {
+        "1": "Auf X antworten. Antworte auf einen beliebigen Beitrag mit @{{handle}} und dem, was du willst, zum Beispiel „@{{handle}} fass das zusammen“.",
+        "2": "Die Erweiterung sendet es. DougBot für Chrome liest den Beitrag und die Beiträge darüber und schickt sie an den X-Agent. X veröffentlicht deine Antwort wie gewohnt.",
+        "3": "Der Agent erledigt die Arbeit. Die Antwort wartet im Chat des X-Agents, in der Seitenleiste von DougBot. Von DougBot erscheint nichts auf X."
+      },
+      "after": "Funktioniert für alle, die die Chrome-Erweiterung von DougBot haben und in DougBot angemeldet sind. Es wird kein X-Konto verbunden.",
+      "step1Title": "DougBot zu Chrome hinzufügen",
+      "step1Lead": "Die Erweiterung liest einen Beitrag auf X, wenn du mit @{{handle}} antwortest, und sendet ihn an deinen X-Agent.",
+      "step1": {
+        "1": "Öffne die Seite von DougBot im Chrome Web Store",
+        "2": "Klicke auf Hinzufügen",
+        "3": "Öffne die Seitenleiste von DougBot, melde dich an und erlaube X, wenn danach gefragt wird"
+      },
+      "getExtension": "Erweiterung holen",
+      "next": "Weiter",
+      "step2Title": "X-Agent hinzufügen",
+      "step2Lead": "X bekommt die Beiträge, die du ihm von X schickst. DougBot fügt ihn diesem Workspace hinzu.",
+      "agentLine": "Erledigt, was du in einer Antwort auf X mit @{{handle}} verlangst",
+      "check": {
+        "1": "Bekommt jeden Beitrag, den du auf X mit @{{handle}} beantwortest",
+        "2": "Fasst zusammen, übersetzt, entwirft Antworten, speichert Notizen und setzt Erinnerungen",
+        "3": "Veröffentlicht nie auf X: Die Antwort wartet in seinem Chat"
+      },
+      "add": "Agent hinzufügen",
+      "adding": "Wird hinzugefügt…",
+      "added": "X-Agent hinzugefügt. Antworte auf einen Beitrag auf X mit @{{handle}}.",
+      "cantSetUp": "Bitte jemanden, der in diesem Workspace Agenten erstellt, das einzurichten.",
+      "openChat": "Chat öffnen",
+      "turnOff": "Ausschalten",
+      "manage": "Verwalten",
+      "rowDetail": "{{agent}} beantwortet Antworten mit @{{handle}} · über die Chrome-Erweiterung"
+    },
     "otherTitle": "Anderer Dienst",
     "otherDetail": "Jeder Dienst, der eine Verbindung für Agenten anbietet, über seine Adresse (sie beginnt mit https://).",
     "otherSteps": {
@@ -16646,6 +16682,7 @@
       "key": "Braucht einen API-Schlüssel",
       "appPassword": "Braucht ein App-Passwort",
       "addressPassword": "Braucht die Adresse der Datenbank und ein Passwort",
+      "extension": "Über die Chrome-Erweiterung von DougBot",
       "composio": "Über Composio: Du meldest dich auf dessen Seite an"
     },
     "can": {

@@ -16557,6 +16557,42 @@
       "detail": "DougBot içinde 0 kredi ve API anahtarı gerektirmeden yerleşik olarak aktiftir. Temiz Markdown okuma (`web_fetch`), site URL haritalama (`web_map`), çok sayfalı doküman tarama (`web_crawl`), JavaScript işleme ve yerel PDF ile Office ayrıştırma içerir.",
       "tip": "Sohbete herhangi bir bağlantı yapıştırın veya Doug’dan bir siteyi okumasını, haritalamasını ya da taramasını isteyin. Kurulum gerekmez."
     },
+    "xReplies": {
+      "name": "X’te yanıtlar",
+      "description": "X’te bir gönderiyi @{{handle}} ile yanıtlayın, işi bir ajan yapsın.",
+      "howTitle": "Nasıl çalışır",
+      "how": {
+        "1": "X’te yanıtlayın. Herhangi bir gönderiyi @{{handle}} ile ve istediğinizle yanıtlayın, örneğin “@{{handle}} bunu özetle”.",
+        "2": "Uzantı gönderir. Chrome için DougBot gönderiyi ve üstündekileri okuyup X ajanına yollar. X yanıtınızı her zamanki gibi paylaşır.",
+        "3": "Ajan işi yapar. Cevap, DougBot’un yan panelinde X ajanının sohbetinde bekler. X’te DougBot’tan hiçbir şey görünmez."
+      },
+      "after": "DougBot’un Chrome uzantısı olan ve DougBot’ta oturum açmış herkes için çalışır. Hiçbir X hesabı bağlanmaz.",
+      "step1Title": "DougBot’u Chrome’a ekleyin",
+      "step1Lead": "Uzantı, @{{handle}} ile yanıtladığınızda X’teki gönderiyi okur ve X ajanınıza gönderir.",
+      "step1": {
+        "1": "Chrome Web Mağazası’ndaki DougBot sayfasını açın",
+        "2": "Chrome’a Ekle’ye tıklayın",
+        "3": "DougBot’un yan panelini açın, oturum açın ve istediğinde X’e izin verin"
+      },
+      "getExtension": "Uzantıyı edinin",
+      "next": "İleri",
+      "step2Title": "X ajanını ekleyin",
+      "step2Lead": "X, ona X’ten gönderdiğiniz gönderileri alır. DougBot onu bu çalışma alanına ekler.",
+      "agentLine": "@{{handle}} içeren bir X yanıtında istediğinizi yapar",
+      "check": {
+        "1": "X’te @{{handle}} ile yanıtladığınız her gönderiyi alır",
+        "2": "Özetler, çevirir, yanıt taslakları yazar, not kaydeder ve hatırlatıcı kurar",
+        "3": "X’te asla paylaşım yapmaz: cevap sohbetinde bekler"
+      },
+      "add": "Ajan ekle",
+      "adding": "Ekleniyor…",
+      "added": "X ajanı eklendi. X’te bir gönderiyi @{{handle}} ile yanıtlayın.",
+      "cantSetUp": "Bu çalışma alanında ajan oluşturan birinden kurmasını isteyin.",
+      "openChat": "Sohbeti aç",
+      "turnOff": "Kapat",
+      "manage": "Yönet",
+      "rowDetail": "{{agent}}, @{{handle}} içeren yanıtları yanıtlar · Chrome uzantısı ile"
+    },
     "otherTitle": "Başka bir hizmet",
     "otherDetail": "Ajanlar için bağlantı sunan herhangi bir hizmet, adresiyle (https:// ile başlar).",
     "otherSteps": {
@@ -16583,6 +16619,7 @@
       "key": "API anahtarı gerekir",
       "appPassword": "Uygulama şifresi gerekir",
       "addressPassword": "Veritabanı adresi ve şifre gerekir",
+      "extension": "DougBot’un Chrome uzantısı ile",
       "composio": "Composio üzerinden: onun sayfasında giriş yaparsınız"
     },
     "can": {

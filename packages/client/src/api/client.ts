@@ -548,6 +548,7 @@ import type {
   WorkspaceMode,
   WorkspacePauseInput,
   XcodeFixView,
+  XReplies,
 } from "./types";
 
 /**
@@ -1291,6 +1292,12 @@ export interface ApiClient {
     instinct(orgId: string): Promise<InstinctMode>;
     /** Owners and administrators: turns instinct mode on or off. */
     setInstinct(orgId: string, input: { on?: boolean; purchaseLimitCents?: number | null }): Promise<InstinctMode>;
+    /** Replies on X that call DougBot (docs/adr/doug-0148-x-replies.md): the workspace's X agent. */
+    xReplies(orgId: string): Promise<XReplies>;
+    /** Makes the X agent (or keeps the one there is): `create_agents`. */
+    setUpXReplies(orgId: string): Promise<XReplies>;
+    /** Stops answering replies on X here; the agent stays. */
+    turnOffXReplies(orgId: string): Promise<XReplies>;
     /** Standing instructions shared across every agent in the workspace. */
     commonInstructions(orgId: string): Promise<CommonInstructions>;
     /** Updates workspace-wide common instructions (`configure` or `manage_agents`). */
