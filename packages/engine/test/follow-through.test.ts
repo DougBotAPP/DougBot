@@ -591,7 +591,12 @@ test("a reminder it set to do the work itself keeps the promise: no judgment, no
             toolUses: [
               {
                 name: "schedule_reminder",
-                input: { when: "em 2 horas", message: "verifique o deploy e conte aqui", ask_agent: true },
+                input: {
+                  when: "em 2 horas",
+                  said: "daqui a 2 horas",
+                  message: "verifique o deploy e conte aqui",
+                  ask_agent: true,
+                },
               },
             ],
           },
