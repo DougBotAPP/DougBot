@@ -1703,6 +1703,8 @@ async function doCodexTurn(
           ...(ctx.accounts || codex.accounts ? { accounts: ctx.accounts ?? codex.accounts } : {}),
           ...(codex.spawn ? { spawn: codex.spawn } : {}),
           ...(ctx.grant ? { grant: ctx.grant } : {}),
+          // An agent's worker (system mode) runs as the agent's OS user: no sign-in of the person's there.
+          ...(ctx.ownHome || ctx.systemMode?.() ? { noOwnSignIn: true } : {}),
         },
         req as unknown as AntigravityBrainTurnRequest,
         { signal: scope.signal, emit },

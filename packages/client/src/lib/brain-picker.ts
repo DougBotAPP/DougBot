@@ -543,7 +543,7 @@ export interface PickerAccount {
 }
 
 /**
- * The computer's own Claude and Codex sign-ins that would be offered to the agent but nobody is signed in to there, as
+ * The computer's own Claude, Codex and Gemini sign-ins that would be offered to the agent but nobody is signed in to there, as
  * its computer's row of `GET …/ai-accounts` says it (`ownSignInReady`). Unknown (someone else's computer, an older
  * server): none.
  */
@@ -552,7 +552,7 @@ export function ownSignedOut(
   row: (Pick<AiComputer, "own"> & Partial<Pick<AiComputer, "mine">>) | undefined,
 ): MachineAccountKind[] {
   if (!view.ownSignIn || !row?.mine || !row.own) return [];
-  return (["claude_code", "codex"] as const).filter((kind) => !ownSignInReady(view, row, kind));
+  return (["claude_code", "codex", "antigravity"] as const).filter((kind) => !ownSignInReady(view, row, kind));
 }
 
 /** One AI the agent could think with, as a logo tile: a plan on its computer, or an API provider's key. */

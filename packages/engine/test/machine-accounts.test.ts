@@ -11,6 +11,7 @@ import {
   type MachineRequest,
   OPENCODE_KEY_PROVIDER,
   OPENCODE_PROTOCOL,
+  OWN_SIGN_INS_PROTOCOL,
   type OwnPlanUsage,
   openSecret,
   orgTopic,
@@ -667,6 +668,24 @@ test("a coding plan's key: no sign-in page but the plan's key page, the key seal
   });
   // Someone else in the workspace: not theirs.
   expect((await listAiAccounts({ db: f.db }, bia.id, f.org.id)).computers[0]?.own).toEqual({});
+  // Codex's and the Antigravity CLI's own sign-ins, as a runner on protocol 81 says them (ADR 0143, addendum
+  // 2026-12-07); signed out, none.
+  for (const loggedIn of [true, false]) {
+    await f.db
+      .update(schema.machines)
+      .set({
+        protocol: OWN_SIGN_INS_PROTOCOL,
+        executors: {
+          codex: { version: "codex-cli 0.174.0", loggedIn },
+          antigravity: { version: "1.5.23", models: [{ id: "gemini-4-neon-high" }], loggedIn },
+          detectedAt: new Date().toISOString(),
+        },
+      })
+      .where(eq(schema.machines.id, machineId));
+    expect((await listAiAccounts({ db: f.db }, f.owner.id, f.org.id)).computers[0]?.own).toEqual(
+      loggedIn ? { codex: {}, antigravity: {} } : {},
+    );
+  }
   // Claude Code saying it's signed out there wins over a usage read with that sign-in before.
   await f.db
     .update(schema.machines)
@@ -681,7 +700,11 @@ test("a coding plan's key: no sign-in page but the plan's key page, the key seal
   expect((await listAiAccounts({ db: f.db }, f.owner.id, f.org.id)).computers[0]?.own).toEqual({});
   await f.db
     .update(schema.machines)
-    .set({ execAllowed: before?.execAllowed ?? false, executors: before?.executors ?? {} })
+    .set({
+      execAllowed: before?.execAllowed ?? false,
+      executors: before?.executors ?? {},
+      protocol: before?.protocol ?? 0,
+    })
     .where(eq(schema.machines.id, machineId));
 
   // Only plans we know; a runner that doesn't keep keys is too old for one.

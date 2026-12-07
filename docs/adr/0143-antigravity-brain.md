@@ -35,7 +35,7 @@ What the CLI does, read in antigravity.google/docs (cli/headless, cli/reference,
 
 ## Not done
 
-- ~~Gemini plans on macOS and Windows computers (the keychain is per user)~~: done from runner protocol 69, addendum 2026-11-27. Still not done: the computer's own sign-in, and a Gemini route (`brain.route`) off Linux.
+- ~~Gemini plans on macOS and Windows computers (the keychain is per user)~~: done from runner protocol 69, addendum 2026-11-27. The computer's own sign-in: done from runner protocol 81 on macOS and Linux, addendum 2026-12-07. Still not done: the computer's own sign-in on Windows, and a Gemini route (`brain.route`) off Linux.
 - A `plan` turn's sandboxed commands can still write in the workspace: the CLI has no per-run flag for a read-only sandbox, and the settings are shared by every turn on the account.
 - The CLI's own telemetry has no settings key or flag outside ACP (`--disable-telemetry`): it stays as the account set it.
 - The agent's shell sees the account's folder as its `HOME`, so a work turn's commands have no `~/.gitconfig` or SSH keys of the computer's user (the sandbox keeps them out anyway).
@@ -160,3 +160,33 @@ isn't read). Every turn's config marks the run's tools so (`BrainTurnRequest.mcp
   ConPTY, the file written, `agy models` listing), a turn's sandbox on each, and `/usage`. The Gemini route stays Linux
   only.
 
+## Addendum 2026-12-07: the computer's own sign-in thinks, through a copy
+
+- *2026-12-07:* a person who already uses the Antigravity CLI on their computer had to sign in to Google again for
+  DougBot, and on macOS that second sign-in failed `not_kept`: `agy` 1.5.23 kept it in the keychain, not in the account's
+  file, so the runner signed it out (§ addendum 2026-11-27). Meanwhile the computer's own sign-in, which `agy models`
+  already used to list models every few minutes, never thought for anyone: a turn with no account was refused. Codex's
+  own sign-in did think, but the apps listed it only after a turn had read its usage.
+- **What was seen.** On macOS the CLI keeps the terminal's sign-in in the login keychain, service `gemini`, account
+  `antigravity`, as `go-keyring-base64:` and the same JSON its sign-in file holds (`token`, `auth_method`,
+  `id_token_email`). With any other `HOME` (a fresh one, or one linking every entry of the person's `~/.gemini`) the CLI
+  didn't look there and said "not logged into Antigravity". That JSON written as `antigravity-oauth-token` in a fresh
+  home, with `AGY_CLI_FORCE_FILE_TOKEN_STORAGE`, listed the models. On Linux the terminal's sign-in already is that file.
+- **Decision.**
+  - A turn with no account never runs in the person's own `~/.gemini`: each turn writes its settings and our MCP
+    server there, which would overwrite theirs. It runs in `<runner home>/own/antigravity` (`ownAgyHome`), where the
+    runner places a copy of the computer's own sign-in before the turn (`agy-own.ts`: the keychain item read with
+    `/usr/bin/security` on macOS, the file on Linux). The copy is replaced when the computer's is newer or another
+    Google account, and kept when its own CLI refreshed it later. Google's refresh answers carry no new refresh token, so
+    the copy and the person's sign-in both keep working.
+  - Only a personal account (`auth_method` `consumer`): an Enterprise seat also needs its Google Cloud project, which
+    the keychain doesn't hold, so it stays an account of its own. Windows' Credential Manager is not read.
+  - Never in an agent's worker (system mode, `noOwnSignIn`): that is the agent's own OS user, and the computer's own
+    sign-in thinks only for whoever connected the computer (ADR 0059 §3), as Claude Code's and Codex's do.
+  - The runner says whether each own sign-in thinks: `hello.executors.antigravity.loggedIn` (it listed models, macOS
+    and Linux) and `hello.executors.codex.loggedIn` (`codex login status`). The server reads them in
+    `ownSignInProven`, and "Conta deste computador" (`own` of `GET …/ai-accounts`) lists Codex and Gemini as soon as
+    they say so, a signed-out answer winning over a usage read from before, as for Claude Code.
+- Runner protocol 81 (`OWN_SIGN_INS_PROTOCOL`). An older runner never says `loggedIn` for Codex or Gemini, so the
+  server reads it as before, and refuses a Gemini turn with no account as before.
+- **Still to do:** Grok's own sign-in (its CLI keeps none in `~/.grok` on macOS); Windows.
