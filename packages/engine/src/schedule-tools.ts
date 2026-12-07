@@ -38,6 +38,7 @@ import {
   type RoutineView,
   routineTimezone,
   runRoutineNow,
+  updateReminder,
   updateRoutine,
 } from "./routines";
 import { timezoneName } from "./rrule";
@@ -173,6 +174,176 @@ const notOwnRoutine = (own: string): ToolOutput => ({
   content: `Refused: a routine's run may only end its own routine (${own}). Put what should happen to any other in hand_off; the people decide.`,
   isError: true,
 });
+
+const STOP_WORDS = new Set(
+  "a o as os de da do das dos em no na nos nas para por com e ou um uma the an of to in on at for and or my me this that h hs hora horas am pm".split(
+    " ",
+  ),
+);
+
+const wordsOf = (text: string) =>
+  text
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+
+const numberToken = (word: string): string | null => {
+  const match = /^0*(\d+)(?:h|hs)?$/.exec(word);
+  if (!match) return null;
+  const value = String(Number(match[1]));
+  return value === "0" ? null : value;
+};
+
+const NUMBER_WORDS = new Map<string, number>([
+  ["dois", 2],
+  ["duas", 2],
+  ["tres", 3],
+  ["três", 3],
+  ["quatro", 4],
+  ["cinco", 5],
+  ["seis", 6],
+  ["sete", 7],
+  ["oito", 8],
+  ["nove", 9],
+  ["dez", 10],
+  ["onze", 11],
+  ["doze", 12],
+  ["treze", 13],
+  ["quatorze", 14],
+  ["catorze", 14],
+  ["quinze", 15],
+  ["dezesseis", 16],
+  ["dezessete", 17],
+  ["dezoito", 18],
+  ["dezenove", 19],
+  ["vinte", 20],
+  ["trinta", 30],
+  ["one", 1],
+  ["two", 2],
+  ["three", 3],
+  ["four", 4],
+  ["five", 5],
+  ["six", 6],
+  ["seven", 7],
+  ["eight", 8],
+  ["nine", 9],
+  ["ten", 10],
+  ["eleven", 11],
+  ["twelve", 12],
+  ["thirteen", 13],
+  ["fourteen", 14],
+  ["fifteen", 15],
+  ["sixteen", 16],
+  ["seventeen", 17],
+  ["eighteen", 18],
+  ["nineteen", 19],
+  ["twenty", 20],
+]);
+
+const MONTH_WORDS = new Map<string, number>([
+  ["janeiro", 1],
+  ["fevereiro", 2],
+  ["marco", 3],
+  ["março", 3],
+  ["abril", 4],
+  ["maio", 5],
+  ["junho", 6],
+  ["julho", 7],
+  ["agosto", 8],
+  ["setembro", 9],
+  ["outubro", 10],
+  ["novembro", 11],
+  ["dezembro", 12],
+  ["january", 1],
+  ["february", 2],
+  ["march", 3],
+  ["april", 4],
+  ["may", 5],
+  ["june", 6],
+  ["july", 7],
+  ["august", 8],
+  ["september", 9],
+  ["october", 10],
+  ["november", 11],
+  ["december", 12],
+]);
+
+const significantTokens = (text: string) => {
+  const out = new Set<string>();
+  for (const word of wordsOf(text)) {
+    const number = numberToken(word);
+    if (number) {
+      out.add(number);
+      continue;
+    }
+    if (STOP_WORDS.has(word)) continue;
+    const spelled = NUMBER_WORDS.get(word);
+    if (spelled) {
+      out.add(String(spelled));
+      continue;
+    }
+    const month = MONTH_WORDS.get(word);
+    if (month) {
+      out.add(String(month));
+      continue;
+    }
+    if (word.length < 2) continue;
+    out.add(word);
+  }
+  return out;
+};
+
+const ISO_WHEN = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/;
+
+/** An ISO date names a day, a month and an hour: all three must be in the person's words. The year is not demanded. */
+function groundedIso(when: string, source: string): boolean | null {
+  const match = ISO_WHEN.exec(when.trim());
+  if (!match) return null;
+  const tokens = significantTokens(source);
+  return (
+    tokens.has(String(Number(match[3]))) && tokens.has(String(Number(match[2]))) && tokens.has(String(Number(match[4])))
+  );
+}
+
+/**
+ * A time is grounded when every number it names and at least one word it uses appear in the person's message.
+ * The model sometimes hands `schedule_reminder` a full date it invented ("sábado, 19/12, 09:00" for "pagar o
+ * aluguel"); this refuses it before anything is scheduled, so the agent has to ask instead.
+ */
+function groundedWhen(when: string, source: string, numbersOnly = false): boolean {
+  const iso = groundedIso(when, source);
+  if (iso !== null) return iso;
+  const tokens = [...significantTokens(when)];
+  if (tokens.length === 0) return true;
+  const sourceTokens = significantTokens(source);
+  const numbers = tokens.filter((t) => /^\d+$/.test(t));
+  if (numbers.some((n) => !sourceTokens.has(n))) return false;
+  if (numbersOnly) return true;
+  const words = tokens.filter((t) => !/^\d+$/.test(t));
+  return words.length === 0 || words.some((w) => sourceTokens.has(w));
+}
+
+async function triggerText(ctx: ToolContext): Promise<string> {
+  if (!ctx.triggerMessageId) return "";
+  const [row] = await ctx.db
+    .select({ body: schema.messages.body })
+    .from(schema.messages)
+    .where(and(eq(schema.messages.id, ctx.triggerMessageId), eq(schema.messages.orgId, ctx.orgId)));
+  return row?.body ?? "";
+}
+
+const MASS = /\b(todos|todas|tudo|all|every)\b/i;
+const PLURAL_REMINDERS = /\b(lembretes|reminders)\b/i;
+const AGENDA = /\bagenda\b/i;
+const DELETE = /\b(apaga|apagar|limpa|limpar|delete|clear|remove)\b/i;
+const NEGATED_DELETE =
+  /\b(não|nao|nunca|jamais|never|no|don't|dont)\b[^.!?]{0,30}\b(apaga|apagar|apague|limpa|limpar|limpe|delete|clear|remove)\b/i;
+const CONFIRM = /\b(sim|pode|confirmo|confirma|isso|yes|confirm|ok|claro)\b/i;
+
+const bulkReminderDelete = (text: string) =>
+  MASS.test(text) || PLURAL_REMINDERS.test(text) || (AGENDA.test(text) && DELETE.test(text));
 
 const noRequester: ToolOutput = {
   content:
@@ -689,6 +860,14 @@ export function createScheduleToolSource(deps: Omit<RoutineDeps, "db">): ToolSou
         try {
           const requester = await requesterOf(ctx);
           if (!requester) return noRequester;
+          const source = await triggerText(ctx);
+          if (source && !groundedWhen(str(input.when), source)) {
+            return {
+              content:
+                "Refused: that date and time are not in what the person wrote. Use their words for `when`; if they gave no date and time, ask with ask_user before scheduling.",
+              isError: true,
+            };
+          }
           const timezone = await routineTimezone(ctx.db, requester, ctx.orgId);
           const reader = deps.context ? schedulesOf(deps.context) : null;
           const when = await parseWhen(reader, { orgId: ctx.orgId, text: str(input.when), timezone });
@@ -720,6 +899,61 @@ export function createScheduleToolSource(deps: Omit<RoutineDeps, "db">): ToolSou
           });
           return {
             content: `Scheduled reminder ${r.id} for ${when.description}. Confirm it to the person with that day, date, time and time zone, in their language; call it a reminder and say it shows in the calendar.`,
+            data: { reminder: { id: r.id, at: r.at } },
+          };
+        } catch (error) {
+          return failed(error);
+        }
+      },
+    },
+    {
+      name: "update_reminder",
+      description:
+        "Change the time and, when given, the text of one pending reminder of the person who asked (id from list_reminders). Use this instead of schedule_reminder when they ask to move, postpone or rename an existing reminder; never create a second one. `when` is what the person said for the new time, in their words and language, read in their time zone, or ISO 8601; if the time is ambiguous, ask with ask_user first.",
+      scope: SCHEDULE_SCOPE,
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "string", minLength: 36, maxLength: 36 },
+          when: { type: "string", minLength: 1, maxLength: 120 },
+          message: { type: "string", minLength: 1, maxLength: 2000 },
+        },
+        required: ["id"],
+        additionalProperties: false,
+      },
+      async execute(input, ctx) {
+        try {
+          const requester = await requesterOf(ctx);
+          if (!requester) return noRequester;
+          const id = str(input.id);
+          const current = (await listReminders(ctx.db, requester, ctx.orgId)).find((r) => r.id === id);
+          if (!current) return { content: "Reminder not found.", isError: true };
+          const inputWhen = str(input.when).trim();
+          const source = await triggerText(ctx);
+          if (inputWhen && source && !groundedWhen(inputWhen, source, true)) {
+            return {
+              content:
+                "Refused: that date and time are not in what the person wrote. Use their words for `when`; if they gave no date and time, ask with ask_user before moving it.",
+              isError: true,
+            };
+          }
+          const whenText = inputWhen || current.at || "";
+          if (!whenText)
+            return { content: "That reminder has no time to keep; ask the person for one.", isError: true };
+          const timezone = await routineTimezone(ctx.db, requester, ctx.orgId);
+          const reader = deps.context ? schedulesOf(deps.context) : null;
+          const when = await parseWhen(reader, { orgId: ctx.orgId, text: whenText, timezone });
+          if (!when.ok) {
+            return { content: `${when.error} Ask the person (ask_user) for a clear date and time.`, isError: true };
+          }
+          const message = input.message === undefined ? undefined : str(input.message);
+          const r = await updateReminder(routineDeps(ctx), requester, ctx.orgId, id, {
+            at: when.at,
+            timezone: when.timezone,
+            ...(message !== undefined ? { message } : {}),
+          });
+          return {
+            content: `Updated reminder ${r.id} for ${r.description}. Confirm the new day, date, time and time zone to the person, in their language; don't create another reminder.`,
             data: { reminder: { id: r.id, at: r.at } },
           };
         } catch (error) {
@@ -1175,6 +1409,14 @@ export function createScheduleToolSource(deps: Omit<RoutineDeps, "db">): ToolSou
         try {
           const requester = await requesterOf(ctx);
           if (!requester) return noRequester;
+          const source = await triggerText(ctx);
+          if (source && bulkReminderDelete(source) && (NEGATED_DELETE.test(source) || !CONFIRM.test(source))) {
+            return {
+              content:
+                "Refused: deleting more than one reminder needs the person's explicit yes. Ask with ask_user what will be deleted and wait; call cancel_reminder only after they confirm.",
+              isError: true,
+            };
+          }
           const r = await cancelReminder(routineDeps(ctx), requester, ctx.orgId, str(input.id));
           return { content: `Cancelled the reminder for ${r.description}: ${r.message}` };
         } catch (error) {

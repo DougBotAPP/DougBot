@@ -194,6 +194,7 @@ const ELSEWHERE = new Set([
   "retry_thread",
   "schedule_reminder",
   "cancel_reminder",
+  "update_reminder",
   "schedule_action",
   "create_routine",
   "update_routine",

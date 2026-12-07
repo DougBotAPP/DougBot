@@ -3173,6 +3173,48 @@ export async function cancelReminder(
   return reminderView(row);
 }
 
+/**
+ * Changes a pending reminder of the person who set it: its time and, when given, its text. Uses the same routine
+ * edit path, but keeps reminders creator-only (like `cancelReminder`), so an agent admin cannot move someone else's
+ * reminder. Never creates a second one.
+ */
+export async function updateReminder(
+  deps: RoutineDeps,
+  requesterId: string,
+  orgId: string,
+  id: string,
+  input: { at: Date; timezone: string; message?: string },
+): Promise<ReminderView> {
+  const { db } = deps;
+  const [row] = await db
+    .select()
+    .from(routines)
+    .where(
+      and(
+        eq(routines.id, id),
+        eq(routines.orgId, orgId),
+        eq(routines.createdByUserId, requesterId),
+        eq(routines.triggerType, "once"),
+        eq(routines.active, true),
+      ),
+    );
+  if (!row) throw new NotFoundError("Reminder not found");
+  const target = targetOf(row);
+  if (target.type !== "conversation") throw new NotFoundError("Reminder not found");
+  const message = input.message?.trim().slice(0, 2000);
+  if (message !== undefined && !message) throw new ValidationError("Say what to remind", "reminder.text_required");
+  await updateRoutine(deps, requesterId, orgId, id, {
+    ...(message !== undefined ? { prompt: message, name: message.split("\n")[0]?.slice(0, 60) || "Lembrete" } : {}),
+    trigger: { type: "once", at: input.at.toISOString(), timezone: input.timezone },
+  });
+  const [updated] = await db
+    .select()
+    .from(routines)
+    .where(and(eq(routines.id, id), eq(routines.orgId, orgId)));
+  if (!updated) throw new NotFoundError("Reminder not found");
+  return reminderView(updated);
+}
+
 // ── Reminders from the app ("Lembrar") ───────────────────────────────────────
 
 /** How far ahead the app may set a reminder. */

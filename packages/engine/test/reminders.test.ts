@@ -7,10 +7,12 @@ import {
   cancelReminder,
   createFakeScheduleReader,
   createLlmScheduleReader,
+  createReminder,
   drainOutbox,
   fireDueRoutines,
   listReminders,
   listRoutines,
+  localDateTimeOf,
   momentFromFields,
   NotFoundError,
   type OrgCall,
@@ -131,8 +133,8 @@ describe("one-off times", () => {
 
 /** ana (São Paulo) and @dev with the scheduling tools. */
 type Reply = NonNullable<NonNullable<Parameters<typeof setup>[0]>["reply"]>;
-async function world(reply: Reply) {
-  f = await setup({ scheduleTools: true, askUser: true, reply });
+async function world(reply: Reply, schedules?: NonNullable<Parameters<typeof setup>[0]>["schedules"]) {
+  f = await setup({ scheduleTools: true, askUser: true, reply, ...(schedules ? { schedules } : {}) });
   await f.db
     .update(schema.organizationMembers)
     .set({ timezone: "America/Sao_Paulo" })
@@ -507,5 +509,288 @@ describe("reminders from the chat", () => {
       triggerMessageId: crypto.randomUUID(),
     };
     expect((await f.tools?.list(ctx))?.map((t) => t.name)).not.toContain("schedule_reminder");
+  });
+});
+
+describe("reminder safety", () => {
+  test("a date the person did not give is refused before scheduling", async () => {
+    await world((req) => {
+      const last = JSON.stringify(req.messages.at(-1)?.content);
+      if (last.includes("tool_result")) return { chunks: ["Preciso da data e da hora."] };
+      if (last.includes("pagar o aluguel"))
+        return {
+          chunks: [],
+          toolUses: [
+            {
+              name: "schedule_reminder",
+              input: { when: "sábado, 19/12, às 09:00", message: "pagar o aluguel" },
+            },
+          ],
+        };
+      return { chunks: ["ok"] };
+    });
+    const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, dm.id, {
+      body: "me lembra de pagar o aluguel",
+    });
+    await drainOutbox(f.db, f.handlers);
+
+    const scheduled = (await results()).find((r) => r.name === "schedule_reminder");
+    expect(scheduled?.isError).toBe(true);
+    expect(scheduled?.content).toContain("not in what the person wrote");
+    expect(await listReminders(f.db, f.owner.id, f.org.id)).toEqual([]);
+  });
+
+  test("ISO 8601 is accepted when its day, month and hour are in the person's words", async () => {
+    const target = new Date(Date.now() + 15 * 86_400_000);
+    const local = localDateTimeOf(target, "America/Sao_Paulo");
+    const [date, time] = local.split("T");
+    const [, month, day] = (date ?? "").split("-").map(Number);
+    const hour = Number((time ?? "").slice(0, 2));
+    await world((req) => {
+      const last = JSON.stringify(req.messages.at(-1)?.content);
+      if (last.includes("tool_result")) return { chunks: ["Combinado."] };
+      if (last.includes(`dia ${day}/${month}`))
+        return {
+          chunks: [],
+          toolUses: [{ name: "schedule_reminder", input: { when: `${local}:00`, message: "pagar o aluguel" } }],
+        };
+      return { chunks: ["ok"] };
+    });
+    const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, dm.id, {
+      body: `me lembra dia ${day}/${month} às ${hour}h de pagar o aluguel`,
+    });
+    await drainOutbox(f.db, f.handlers);
+
+    const scheduled = (await results()).find((r) => r.name === "schedule_reminder");
+    expect(scheduled?.isError).toBe(false);
+    expect(await listReminders(f.db, f.owner.id, f.org.id)).toHaveLength(1);
+  });
+
+  test("a number written in words is grounded too", async () => {
+    const local = localDateTimeOf(new Date(Date.now() + 86_400_000), "America/Sao_Paulo");
+    await world(
+      (req) => {
+        const last = JSON.stringify(req.messages.at(-1)?.content);
+        if (last.includes("tool_result")) return { chunks: ["Combinado."] };
+        if (last.includes("amanhã às nove"))
+          return {
+            chunks: [],
+            toolUses: [{ name: "schedule_reminder", input: { when: "amanhã às nove", message: "pagar o aluguel" } }],
+          };
+        return { chunks: ["ok"] };
+      },
+      { "amanhã às nove": { at: local } },
+    );
+    const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, dm.id, {
+      body: "me lembra amanhã às nove de pagar o aluguel",
+    });
+    await drainOutbox(f.db, f.handlers);
+
+    const scheduled = (await results()).find((r) => r.name === "schedule_reminder");
+    expect(scheduled?.isError).toBe(false);
+    expect(await listReminders(f.db, f.owner.id, f.org.id)).toHaveLength(1);
+  });
+
+  test("mass-delete variants are blocked, and a negation is never a yes", async () => {
+    let reminderId = "";
+    await world((req) => {
+      const last = JSON.stringify(req.messages.at(-1)?.content);
+      if (last.includes("tool_result")) return { chunks: ["ok"] };
+      if (last.includes("lembrete") || last.includes("agenda") || last.includes("apagar"))
+        return { chunks: [], toolUses: [{ name: "cancel_reminder", input: { id: reminderId } }] };
+      return { chunks: ["ok"] };
+    });
+    const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+    const created = await createReminder({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, {
+      agentId: f.agent.id,
+      channelId: dm.id,
+      threadId: null,
+      at: new Date(Date.now() + 86_400_000),
+      timezone: "America/Sao_Paulo",
+      description: "amanhã",
+      message: "reunião",
+    });
+    reminderId = created.id;
+
+    for (const body of ["apaga meus lembretes", "limpa toda a agenda", "não pode apagar todos os lembretes"]) {
+      await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, dm.id, { body });
+      await drainOutbox(f.db, f.handlers);
+      const last = (await results()).filter((r) => r.name === "cancel_reminder").at(-1);
+      expect(last?.isError).toBe(true);
+      expect(await listReminders(f.db, f.owner.id, f.org.id)).toHaveLength(1);
+    }
+
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, dm.id, {
+      body: "sim, pode apagar todos os lembretes",
+    });
+    await drainOutbox(f.db, f.handlers);
+    const last = (await results()).filter((r) => r.name === "cancel_reminder").at(-1);
+    expect(last?.isError).toBe(false);
+    expect(await listReminders(f.db, f.owner.id, f.org.id)).toEqual([]);
+  });
+
+  test("a singular reminder with 'toda segunda' is not a bulk deletion", async () => {
+    let reminderId = "";
+    await world((req) => {
+      const last = JSON.stringify(req.messages.at(-1)?.content);
+      if (last.includes("tool_result")) return { chunks: ["ok"] };
+      if (last.includes("apaga o lembrete de toda segunda"))
+        return { chunks: [], toolUses: [{ name: "cancel_reminder", input: { id: reminderId } }] };
+      return { chunks: ["ok"] };
+    });
+    const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+    const created = await createReminder({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, {
+      agentId: f.agent.id,
+      channelId: dm.id,
+      threadId: null,
+      at: new Date(Date.now() + 86_400_000),
+      timezone: "America/Sao_Paulo",
+      description: "amanhã",
+      message: "reunião",
+    });
+    reminderId = created.id;
+
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, dm.id, {
+      body: "apaga o lembrete de toda segunda",
+    });
+    await drainOutbox(f.db, f.handlers);
+
+    const last = (await results()).filter((r) => r.name === "cancel_reminder").at(-1);
+    expect(last?.isError).toBe(false);
+    expect(await listReminders(f.db, f.owner.id, f.org.id)).toEqual([]);
+  });
+
+  test("a trailing 'não' after a confirmation is not a no", async () => {
+    let reminderId = "";
+    await world((req) => {
+      const last = JSON.stringify(req.messages.at(-1)?.content);
+      if (last.includes("tool_result")) return { chunks: ["ok"] };
+      if (last.includes("sim, pode apagar todos"))
+        return { chunks: [], toolUses: [{ name: "cancel_reminder", input: { id: reminderId } }] };
+      return { chunks: ["ok"] };
+    });
+    const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+    const created = await createReminder({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, {
+      agentId: f.agent.id,
+      channelId: dm.id,
+      threadId: null,
+      at: new Date(Date.now() + 86_400_000),
+      timezone: "America/Sao_Paulo",
+      description: "amanhã",
+      message: "reunião",
+    });
+    reminderId = created.id;
+
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, dm.id, {
+      body: "sim, pode apagar todos, não preciso mais",
+    });
+    await drainOutbox(f.db, f.handlers);
+
+    const last = (await results()).filter((r) => r.name === "cancel_reminder").at(-1);
+    expect(last?.isError).toBe(false);
+    expect(await listReminders(f.db, f.owner.id, f.org.id)).toEqual([]);
+  });
+
+  test("a single-digit hour the person did not say is refused too", async () => {
+    await world((req) => {
+      const last = JSON.stringify(req.messages.at(-1)?.content);
+      if (last.includes("tool_result")) return { chunks: ["Preciso da hora."] };
+      if (last.includes("pagar o aluguel"))
+        return {
+          chunks: [],
+          toolUses: [{ name: "schedule_reminder", input: { when: "amanhã às 9", message: "pagar o aluguel" } }],
+        };
+      return { chunks: ["ok"] };
+    });
+    const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, dm.id, {
+      body: "me lembra de pagar o aluguel",
+    });
+    await drainOutbox(f.db, f.handlers);
+
+    const scheduled = (await results()).find((r) => r.name === "schedule_reminder");
+    expect(scheduled?.isError).toBe(true);
+    expect(await listReminders(f.db, f.owner.id, f.org.id)).toEqual([]);
+  });
+
+  test("deleting every reminder waits for an explicit yes", async () => {
+    let reminderId = "";
+    await world((req) => {
+      const last = JSON.stringify(req.messages.at(-1)?.content);
+      if (last.includes("tool_result")) return { chunks: ["ok"] };
+      if (last.includes("apaga todos"))
+        return { chunks: [], toolUses: [{ name: "cancel_reminder", input: { id: reminderId } }] };
+      if (last.includes("sim, pode"))
+        return { chunks: [], toolUses: [{ name: "cancel_reminder", input: { id: reminderId } }] };
+      return { chunks: ["ok"] };
+    });
+    const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+    const created = await createReminder({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, {
+      agentId: f.agent.id,
+      channelId: dm.id,
+      threadId: null,
+      at: new Date(Date.now() + 86_400_000),
+      timezone: "America/Sao_Paulo",
+      description: "amanhã",
+      message: "reunião",
+    });
+    reminderId = created.id;
+
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, dm.id, {
+      body: "apaga todos os meus lembretes",
+    });
+    await drainOutbox(f.db, f.handlers);
+    const first = (await results()).filter((r) => r.name === "cancel_reminder").at(-1);
+    expect(first?.isError).toBe(true);
+    expect(first?.content).toContain("explicit yes");
+    expect(await listReminders(f.db, f.owner.id, f.org.id)).toHaveLength(1);
+
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, dm.id, {
+      body: "sim, pode apagar",
+    });
+    await drainOutbox(f.db, f.handlers);
+    const second = (await results()).filter((r) => r.name === "cancel_reminder").at(-1);
+    expect(second?.isError).toBe(false);
+    expect(await listReminders(f.db, f.owner.id, f.org.id)).toEqual([]);
+  });
+
+  test("changing the time updates the existing reminder instead of creating another", async () => {
+    let reminderId = "";
+    await world((req) => {
+      const last = JSON.stringify(req.messages.at(-1)?.content);
+      if (last.includes("tool_result")) return { chunks: ["Pronto."] };
+      if (last.includes("muda o lembrete"))
+        return {
+          chunks: [],
+          toolUses: [{ name: "update_reminder", input: { id: reminderId, when: "amanhã às 10h" } }],
+        };
+      return { chunks: ["ok"] };
+    });
+    const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+    const created = await createReminder({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, {
+      agentId: f.agent.id,
+      channelId: dm.id,
+      threadId: null,
+      at: new Date(Date.now() + 86_400_000),
+      timezone: "America/Sao_Paulo",
+      description: "amanhã",
+      message: "ligar para o João",
+    });
+    reminderId = created.id;
+
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, dm.id, {
+      body: "muda o lembrete do João para 10h",
+    });
+    await drainOutbox(f.db, f.handlers);
+
+    const updated = (await results()).filter((r) => r.name === "update_reminder").at(-1);
+    expect(updated?.isError).toBe(false);
+    const list = await listReminders(f.db, f.owner.id, f.org.id);
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ id: created.id, message: "ligar para o João" });
+    expect(list[0]?.at).not.toBe(created.at);
   });
 });
