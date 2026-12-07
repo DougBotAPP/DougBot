@@ -959,6 +959,8 @@
     "tailnetOff": "请在这台 {{device}} 上连接 Tailscale 以打开 DougBot。",
     "tailnetUp": "在终端中运行：sudo tailscale up",
     "tailnetTray": "通过时钟旁的图标打开它。",
+    "tailnetSilent": "Tailscale 已连接，但这台{{device}}上的 DougBot 在其地址上还没有响应 · 正在重试…",
+    "tailnetDns": "请检查 Tailscale 偏好设置中的 DNS 选项是否已开启。",
     "onlyHere": "仅在这台 {{device}} 上使用",
     "start": "启动",
     "copy": "复制详细信息",

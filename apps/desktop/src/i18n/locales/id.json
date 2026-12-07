@@ -959,6 +959,8 @@
     "tailnetOff": "Hubungkan Tailscale di {{device}} ini untuk membuka DougBot.",
     "tailnetUp": "Di terminal: sudo tailscale up",
     "tailnetTray": "Buka dari ikonnya di dekat jam.",
+    "tailnetSilent": "Tailscale sudah terhubung, tetapi DougBot belum merespons di alamatnya di {{device}} ini · mencoba lagi…",
+    "tailnetDns": "Pastikan pengaturan DNS Tailscale aktif di preferensinya.",
     "onlyHere": "Pakai hanya di {{device}} ini",
     "start": "Jalankan",
     "copy": "Salin detail",

@@ -48,6 +48,15 @@ test("Tailscale off over the server here: the Mac's app, Windows' icon by the cl
   expect(coverTailnet("mac", { state: "off", app: false })).toBe("tailnetUp");
   // Not read: its app.
   expect(coverTailnet("mac", null)).toBe("openTailscale");
+  // Connected here and the address still doesn't answer: never "connect Tailscale", on any system.
+  for (const platform of ["mac", "windows", "linux"] as const) {
+    expect(coverTailnet(platform, { state: "on", device: "ana-pc.tail1234.ts.net" })).toBe("tailnetDns");
+  }
+  for (const { cover } of [desktopEn, desktopPtBR]) {
+    expect(cover.tailnetSilent).toContain("{{device}}");
+    expect(cover.tailnetSilent).not.toBe(cover.tailnetOff);
+    expect(cover.tailnetDns).toMatch(/DNS/);
+  }
   // What follows "Connect Tailscale on this PC to open DougBot.": no sudo on Windows, the command elsewhere.
   for (const { cover } of [desktopEn, desktopPtBR]) {
     expect(cover.openTailscale).toBeTruthy();

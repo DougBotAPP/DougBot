@@ -977,6 +977,8 @@
     "tailnetOff": "Połącz Tailscale na tym urządzeniu ({{device}}), żeby otworzyć DougBot.",
     "tailnetUp": "W terminalu: sudo tailscale up",
     "tailnetTray": "Otwórz go z ikony obok zegara.",
+    "tailnetSilent": "Tailscale jest połączony, ale DougBot nie odpowiada jeszcze pod swoim adresem na tym {{device}} · ponawianie…",
+    "tailnetDns": "Sprawdź, czy ustawienie DNS Tailscale jest włączone w jego preferencjach.",
     "onlyHere": "Używaj tylko na tym urządzeniu ({{device}})",
     "start": "Uruchom",
     "copy": "Kopiuj szczegóły",

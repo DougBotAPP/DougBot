@@ -2501,6 +2501,12 @@
   "cover.tailnetTray": {
     "value": "Open it from its icon by the clock."
   },
+  "cover.tailnetSilent": {
+    "value": "Tailscale is connected, but DougBot doesn't answer at its address on this {{device}} yet · trying again…"
+  },
+  "cover.tailnetDns": {
+    "value": "Check that Tailscale's DNS setting is on in its preferences."
+  },
   "cover.onlyHere": {
     "value": "Use only on this {{device}}"
   },
