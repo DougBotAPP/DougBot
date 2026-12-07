@@ -5,7 +5,9 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { accountLabel, setServer, useServer, useServerToReturn } from "@/lib/server";
 import { useTheme } from "@/ui/theme";
+import { GlassCard } from "../GlassCard";
 import { Icon } from "../Icon";
+import { LineIcon } from "../LineIcon";
 import { Text } from "../Text";
 import { AuthLink } from "./AuthLink";
 
@@ -42,6 +44,25 @@ export function ServerTag() {
 }
 
 /**
+ * The Cloud's e-mail step, before anything is typed (docs/adr/doug-0060-animations.md, addendum 2026-12-07): the Cloud
+ * takes only companies the DougBot team set up and the people invited there, so anyone else learns it before trying.
+ */
+export function CloudNotice() {
+  const { t } = useTranslation();
+  const { colors } = useTheme();
+  return (
+    <GlassCard radius={16}>
+      <View style={styles.notice} accessible accessibilityRole="text">
+        <LineIcon variant="subhead" name="info" size={16} color={colors.ink2} />
+        <Text variant="subhead" tone="ink2" style={styles.noticeText}>
+          {t("mobile.auth.where.cloudOnly")}
+        </Text>
+      </View>
+    </GlassCard>
+  );
+}
+
+/**
  * The foot of the sign-in: "Trocar de servidor" back to the first question (`onSwitch`), and, signed in on another server
  * (this one added from Workspaces), "Voltar para …", still signed in there. The language follows the phone's (and its
  * per-app setting in iOS Settings); signed in, it changes in Você (ADR 0122).
@@ -64,6 +85,8 @@ export function AuthFootLine({ onSwitch }: { onSwitch?: () => void }) {
 }
 
 const styles = StyleSheet.create({
+  notice: { flexDirection: "row", alignItems: "flex-start", gap: 8, padding: 12 },
+  noticeText: { flexShrink: 1 },
   foot: { alignItems: "center", gap: 12, alignSelf: "stretch" },
   // A label 32 high (the kit's small height), its words 12 from the rims, the mark 8 from them.
   tag: {

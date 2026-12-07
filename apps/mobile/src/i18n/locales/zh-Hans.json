@@ -102,6 +102,7 @@
       "cloudSignIn": "登录 DougBot Cloud",
       "neither": "两个都没有？",
       "cloudFor": "适用于受邀的人，以及由 DougBot 团队部署的公司。",
+      "cloudOnly": "如果你的公司没有经过 DougBot 团队的部署，你也没有收到邀请，你的邮箱在这里无法使用。",
       "findQr": "二维码在哪里？"
     }
   },

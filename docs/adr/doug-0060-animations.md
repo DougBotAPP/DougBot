@@ -270,3 +270,6 @@ installation, not accounts). This replaces the 2026-12-06 bullet's "two doors as
 - **"Where's the QR code?"** opens, in place, where the computer shows the code, the address for who has none to read,
   and how to install one's own, free. The rest of the 2026-12-06 addendum holds: the e-mail says where it goes, and its
   foot goes back to the question.
+- **The Cloud's e-mail step warns first**: before anything is typed, one line in a glass card says an e-mail works there
+  only for a company the DougBot team set up or for someone invited there. An invitation's sign-in, which already has
+  its place, shows no warning.

@@ -102,6 +102,7 @@
       "cloudSignIn": "Masuk ke DougBot Cloud",
       "neither": "Belum punya?",
       "cloudFor": "Untuk yang diundang dan perusahaan yang disiapkan tim DougBot.",
+      "cloudOnly": "Jika perusahaan Anda belum disiapkan oleh tim DougBot dan Anda tidak diundang, email Anda tidak akan berfungsi di sini.",
       "findQr": "Di mana kode QR-nya?"
     }
   },

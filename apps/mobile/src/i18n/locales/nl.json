@@ -103,6 +103,7 @@
       "cloudSignIn": "Inloggen bij DougBot Cloud",
       "neither": "Geen van beide?",
       "cloudFor": "Voor wie is uitgenodigd en bedrijven die het DougBot-team heeft ingericht.",
+      "cloudOnly": "Als het DougBot-team je bedrijf niet heeft ingericht en je niet bent uitgenodigd, werkt je e-mail hier niet.",
       "findQr": "Waar is de QR-code?"
     }
   },

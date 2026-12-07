@@ -103,6 +103,7 @@
       "cloudSignIn": "DougBot Cloud'a giriş yap",
       "neither": "İkisi de yok mu?",
       "cloudFor": "Davet edilenler ve DougBot ekibinin kurduğu şirketler için.",
+      "cloudOnly": "Şirketiniz DougBot ekibi tarafından kurulmadıysa ve davet edilmediyseniz, e-postanız burada çalışmaz.",
       "findQr": "QR kodu nerede?"
     }
   },

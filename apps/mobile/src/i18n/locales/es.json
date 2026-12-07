@@ -103,6 +103,7 @@
       "cloudSignIn": "Entrar en DougBot Cloud",
       "neither": "¿No tienes ninguno?",
       "cloudFor": "Para quien fue invitado y para empresas que implementó el equipo de DougBot.",
+      "cloudOnly": "Si tu empresa no pasó por una implementación del equipo de DougBot y no te invitaron, tu correo no funcionará aquí.",
       "findQr": "¿Dónde está el código QR?"
     }
   },

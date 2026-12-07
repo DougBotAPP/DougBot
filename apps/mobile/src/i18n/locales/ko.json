@@ -102,6 +102,7 @@
       "cloudSignIn": "DougBot Cloud에 로그인",
       "neither": "둘 다 없나요?",
       "cloudFor": "초대받은 사람과 DougBot 팀이 도입한 회사를 위한 곳이에요.",
+      "cloudOnly": "회사가 DougBot 팀을 통해 도입되지 않았고 초대도 받지 않았다면, 이 이메일은 여기서 작동하지 않아요.",
       "findQr": "QR 코드는 어디에 있나요?"
     }
   },

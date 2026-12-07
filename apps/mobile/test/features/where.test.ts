@@ -64,6 +64,14 @@ describe("Where is your DougBot? on the phone", () => {
     expect(flow).toContain('const switchServer = () => go("where");');
   });
 
+  test("the Cloud's e-mail warns, before anything is typed, that it takes only companies set up there and invitees", () => {
+    expect(flow).toContain('{step === "email" && onCloud && !purpose ? <CloudNotice /> : null}');
+    expect(flow.indexOf("<CloudNotice />")).toBeLessThan(flow.indexOf("<AuthField"));
+    const line = source("src/ui/auth/ServerLine.tsx");
+    expect(line).toContain('t("mobile.auth.where.cloudOnly")');
+    expect(source("src/i18n/keys.pt-BR.ts")).toContain("nem você foi convidado, seu e-mail não vai funcionar aqui.");
+  });
+
   test("on DougBot Cloud the apps only sign in", () => {
     expect(flow).toContain("const makesAccounts = signUpHere(config.data?.cloud, access !== undefined);");
     expect(flow).toContain("go(lookUpStep(found, usable, makesAccounts));");

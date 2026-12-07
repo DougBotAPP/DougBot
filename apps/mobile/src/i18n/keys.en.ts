@@ -126,6 +126,8 @@ export const mobileEn = {
       neither: "Have neither?",
       /** Under the Cloud's button on the first question: who it is for. */
       cloudFor: "For people invited there, and companies the DougBot team set up.",
+      cloudOnly:
+        "If your company wasn't set up by the DougBot team and you weren't invited, your email won't work here.",
       findQr: "Where's the QR code?",
     },
   },

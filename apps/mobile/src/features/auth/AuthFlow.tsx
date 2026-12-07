@@ -29,7 +29,7 @@ import { AuthLink } from "@/ui/auth/AuthLink";
 import { AuthScaffold, CENTER } from "@/ui/auth/AuthScaffold";
 import { PasswordField } from "@/ui/auth/PasswordField";
 import { socialProvidersOn } from "@/ui/auth/providers-on";
-import { AuthFootLine, ServerTag, useOnCloud } from "@/ui/auth/ServerLine";
+import { AuthFootLine, CloudNotice, ServerTag, useOnCloud } from "@/ui/auth/ServerLine";
 import { Shake } from "@/ui/auth/Shake";
 import { LastUsed, lastSignIn, rememberSignIn, SocialButtons, useSocialProviders } from "@/ui/auth/SocialButtons";
 import { Button } from "@/ui/Button";
@@ -566,6 +566,8 @@ export function AuthFlow({
         />
       ) : null}
 
+      {/* On the Cloud, who it is for before the e-mail is typed; an invitation's sign-in already has its place. */}
+      {step === "email" && onCloud && !purpose ? <CloudNotice /> : null}
       {step === "email" || step === "forgot" ? (
         <Locked when={pending} keepKeyboard style={{ gap: 8 }}>
           <AuthField
