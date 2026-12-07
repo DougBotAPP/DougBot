@@ -535,5 +535,25 @@
   },
   "panelStepStopped": {
     "message": "Parado · 1 passo"
+  },
+  "xLinkToPost": {
+    "message": "Link do post:"
+  },
+  "xAllowAsk": {
+    "message": "Deixar o DougBot ver suas respostas no X que mencionam $HANDLE$?",
+    "placeholders": {
+      "handle": {
+        "content": "$1"
+      }
+    }
+  },
+  "xAllow": {
+    "message": "Permitir"
+  },
+  "xNotSetUp": {
+    "message": "Sua resposta subiu no X, mas este workspace ainda não tem o agente X. Configure no DougBot: Configurações › Conectores › Respostas no X."
+  },
+  "xFailed": {
+    "message": "Sua resposta subiu no X, mas não chegou ao agente X. Veja se este painel está conectado e tente de novo."
   }
 }
