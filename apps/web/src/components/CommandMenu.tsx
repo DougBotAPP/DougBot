@@ -199,6 +199,7 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
         ? [{ key: "team", to: "/org/$orgId/team", icon: "agent" as const, label: t("shell.team") }]
         : []),
       { key: "ai", to: "/org/$orgId/ai", icon: "bolt" as const, label: t("aiPanel.title") },
+      { key: "instagram", to: "/org/$orgId/instagram", icon: "bolt" as const, label: "Instagram DM" },
       { key: "members", to: "/org/$orgId/members", icon: "members" as const, label: t("shell.members") },
       { key: "search", to: "/org/$orgId/search", icon: "search" as const, label: t("shell.searchWorkspace") },
     ];

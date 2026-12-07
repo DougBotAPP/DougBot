@@ -12382,6 +12382,22 @@
       "label": "広告を管理",
       "description": "キャンペーン、広告セット、広告を作成（常に停止状態）、編集、停止します。有効化と予算の変更は必ず承認が必要です。アーカイブと削除も承認が必要です。"
     },
+    "instagram_posts_read": {
+      "label": "投稿とコメントを読む",
+      "description": "Instagramのプロフィール、投稿、リール、インサイト、コメントを読み取ります。"
+    },
+    "instagram_posts_write": {
+      "label": "投稿とコメントへの返信",
+      "description": "投稿とリールの下書きを作成し（カードで承認された場合のみ公開）、コメントへの返信や削除を行います。"
+    },
+    "instagram_dm_read": {
+      "label": "ダイレクトメッセージを読む",
+      "description": "DMスレッドの一覧を取得し、メッセージや受信Webhookイベントを読み取ります。"
+    },
+    "instagram_dm_write": {
+      "label": "ダイレクトメッセージを送る",
+      "description": "DMおよびコメントへのプライベート返信の下書きを作成します。カードで承認された後にのみ送信されます。"
+    },
     "tiktok_videos_read": {
       "label": "動画を読む",
       "description": "クリエイターのプロフィール、公開動画、投稿できる内容を読みます。"
@@ -17517,7 +17533,8 @@
       "list_videos": "動画を一覧",
       "get_creator_info": "投稿オプションを見る",
       "get_post_status": "アップロード状況を見る",
-      "upload_draft": "下書きに送る"
+      "upload_draft": "下書きに送る",
+      "list_accounts": "アカウント一覧"
     }
   },
   "toolReview": {

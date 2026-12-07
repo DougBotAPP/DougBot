@@ -12840,6 +12840,22 @@
       "label": "Reklamları yönetme",
       "description": "Kampanya, reklam seti ve reklam oluşturur (her zaman duraklatılmış), düzenler ve duraklatır. Etkinleştirmek ve bütçe değiştirmek her zaman onay ister. Arşivleme ve silme de ister."
     },
+    "instagram_posts_read": {
+      "label": "Gönderileri ve yorumları oku",
+      "description": "Instagram profillerini, gönderileri, Reels videolarını, istatistikleri ve yorumları okuyun."
+    },
+    "instagram_posts_write": {
+      "label": "Paylaş ve yorumlara yanıt ver",
+      "description": "Gönderi ve Reels taslakları hazırlayın (yalnızca kartta onaylandığında yayınlanır), yorumlara yanıt verin ve yorumları silin."
+    },
+    "instagram_dm_read": {
+      "label": "Doğrudan mesajları oku",
+      "description": "DM sohbetlerini listeleyin ve mesajlar ile gelen webhook olaylarını okuyun."
+    },
+    "instagram_dm_write": {
+      "label": "Doğrudan mesaj gönder",
+      "description": "Doğrudan mesajlar ve yorumlara özel yanıtlar hazırlayın. Her mesaj yalnızca kartta onaylandığında gönderilir."
+    },
     "tiktok_videos_read": {
       "label": "Videoları okuma",
       "description": "Üreticinin profilini, herkese açık videolarını ve neleri paylaşabileceğini okur."
@@ -18062,7 +18078,8 @@
       "list_videos": "Videoları listele",
       "get_creator_info": "Paylaşım seçeneklerini gör",
       "get_post_status": "Yükleme durumunu gör",
-      "upload_draft": "Taslaklara gönder"
+      "upload_draft": "Taslaklara gönder",
+      "list_accounts": "Hesapları listele"
     }
   },
   "toolReview": {

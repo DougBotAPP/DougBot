@@ -127,6 +127,40 @@ export * from "./connectors/custom";
 export * from "./connectors/listing";
 export * from "./connectors/mcp";
 export * from "./connectors/native";
+export {
+  type AssignedInstagramAccount,
+  debugInstagramTokenExpiry,
+  fetchAssignedInstagramAccounts,
+  getInstagramUserFollowStatus,
+  INSTAGRAM_GRAPH_VERSION,
+  INSTAGRAM_WEBHOOK_KEEP_DAYS,
+  type InstagramAccountRow,
+  type InstagramButton,
+  type InstagramCommentReplySummary,
+  type InstagramCommentSummary,
+  InstagramGraphError,
+  type InstagramMediaSummary,
+  instagramGraphCall,
+  listInstagramMedia,
+  listInstagramMediaComments,
+  purgeInstagramWebhookEvents,
+  replyToInstagramComment,
+  resolveInstagramUserName,
+  revokeInstagramAccountsForConnection,
+  sendInstagramButtonTemplate,
+  sendInstagramDirectMessage,
+  sendInstagramPrivateReply,
+  subscribeInstagramWebhooks,
+  syncInstagramAccounts,
+} from "./connectors/native/instagram";
+export {
+  handleInstagramWebhook,
+  type InstagramWebhookEventKind,
+  type ParsedInstagramWebhookEvent,
+  parseInstagramWebhookEvents,
+  verifyInstagramWebhookChallenge,
+  verifyInstagramWebhookSignature,
+} from "./connectors/native/instagram-webhook";
 export * from "./connectors/native/media";
 export { purgeTelegramUpdates, telegramWebhookPath } from "./connectors/native/telegram";
 export * from "./connectors/oauth-mcp";
@@ -342,6 +376,7 @@ export * from "./host-computer";
 export * from "./house-ai";
 export * from "./id-refs";
 export * from "./imports";
+export * from "./instagram-dm";
 export * from "./instinct";
 export * from "./instinct-check-in";
 export * from "./instruction-audit";

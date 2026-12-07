@@ -48,6 +48,7 @@ import { Route as OrgOrgIdApprovalsRouteImport } from './routes/org.$orgId.appro
 import { Route as OrgOrgIdCalendarRouteImport } from './routes/org.$orgId.calendar'
 import { Route as OrgOrgIdDriveRouteImport } from './routes/org.$orgId.drive'
 import { Route as OrgOrgIdHomeRouteImport } from './routes/org.$orgId.home'
+import { Route as OrgOrgIdInstagramRouteImport } from './routes/org.$orgId.instagram'
 import { Route as OrgOrgIdMarketplaceRouteImport } from './routes/org.$orgId.marketplace'
 import { Route as OrgOrgIdMediaRouteImport } from './routes/org.$orgId.media'
 import { Route as OrgOrgIdMeetingsRouteImport } from './routes/org.$orgId.meetings'
@@ -288,6 +289,11 @@ const OrgOrgIdDriveRoute = OrgOrgIdDriveRouteImport.update({
 const OrgOrgIdHomeRoute = OrgOrgIdHomeRouteImport.update({
   id: '/home',
   path: '/home',
+  getParentRoute: () => OrgOrgIdRoute,
+} as any)
+const OrgOrgIdInstagramRoute = OrgOrgIdInstagramRouteImport.update({
+  id: '/instagram',
+  path: '/instagram',
   getParentRoute: () => OrgOrgIdRoute,
 } as any)
 const OrgOrgIdMarketplaceRoute = OrgOrgIdMarketplaceRouteImport.update({
@@ -569,6 +575,7 @@ export interface FileRoutesByFullPath {
   '/org/$orgId/calendar': typeof OrgOrgIdCalendarRoute
   '/org/$orgId/drive': typeof OrgOrgIdDriveRoute
   '/org/$orgId/home': typeof OrgOrgIdHomeRoute
+  '/org/$orgId/instagram': typeof OrgOrgIdInstagramRoute
   '/org/$orgId/marketplace': typeof OrgOrgIdMarketplaceRoute
   '/org/$orgId/media': typeof OrgOrgIdMediaRoute
   '/org/$orgId/meetings': typeof OrgOrgIdMeetingsRoute
@@ -655,6 +662,7 @@ export interface FileRoutesByTo {
   '/org/$orgId/calendar': typeof OrgOrgIdCalendarRoute
   '/org/$orgId/drive': typeof OrgOrgIdDriveRoute
   '/org/$orgId/home': typeof OrgOrgIdHomeRoute
+  '/org/$orgId/instagram': typeof OrgOrgIdInstagramRoute
   '/org/$orgId/marketplace': typeof OrgOrgIdMarketplaceRoute
   '/org/$orgId/media': typeof OrgOrgIdMediaRoute
   '/org/$orgId/meetings': typeof OrgOrgIdMeetingsRoute
@@ -743,6 +751,7 @@ export interface FileRoutesById {
   '/org/$orgId/calendar': typeof OrgOrgIdCalendarRoute
   '/org/$orgId/drive': typeof OrgOrgIdDriveRoute
   '/org/$orgId/home': typeof OrgOrgIdHomeRoute
+  '/org/$orgId/instagram': typeof OrgOrgIdInstagramRoute
   '/org/$orgId/marketplace': typeof OrgOrgIdMarketplaceRoute
   '/org/$orgId/media': typeof OrgOrgIdMediaRoute
   '/org/$orgId/meetings': typeof OrgOrgIdMeetingsRoute
@@ -832,6 +841,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/calendar'
     | '/org/$orgId/drive'
     | '/org/$orgId/home'
+    | '/org/$orgId/instagram'
     | '/org/$orgId/marketplace'
     | '/org/$orgId/media'
     | '/org/$orgId/meetings'
@@ -918,6 +928,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/calendar'
     | '/org/$orgId/drive'
     | '/org/$orgId/home'
+    | '/org/$orgId/instagram'
     | '/org/$orgId/marketplace'
     | '/org/$orgId/media'
     | '/org/$orgId/meetings'
@@ -1005,6 +1016,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/calendar'
     | '/org/$orgId/drive'
     | '/org/$orgId/home'
+    | '/org/$orgId/instagram'
     | '/org/$orgId/marketplace'
     | '/org/$orgId/media'
     | '/org/$orgId/meetings'
@@ -1365,6 +1377,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgOrgIdHomeRouteImport
       parentRoute: typeof OrgOrgIdRoute
     }
+    '/org/$orgId/instagram': {
+      id: '/org/$orgId/instagram'
+      path: '/instagram'
+      fullPath: '/org/$orgId/instagram'
+      preLoaderRoute: typeof OrgOrgIdInstagramRouteImport
+      parentRoute: typeof OrgOrgIdRoute
+    }
     '/org/$orgId/marketplace': {
       id: '/org/$orgId/marketplace'
       path: '/marketplace'
@@ -1696,6 +1715,7 @@ interface OrgOrgIdRouteChildren {
   OrgOrgIdCalendarRoute: typeof OrgOrgIdCalendarRoute
   OrgOrgIdDriveRoute: typeof OrgOrgIdDriveRoute
   OrgOrgIdHomeRoute: typeof OrgOrgIdHomeRoute
+  OrgOrgIdInstagramRoute: typeof OrgOrgIdInstagramRoute
   OrgOrgIdMarketplaceRoute: typeof OrgOrgIdMarketplaceRoute
   OrgOrgIdMediaRoute: typeof OrgOrgIdMediaRoute
   OrgOrgIdMeetingsRoute: typeof OrgOrgIdMeetingsRoute
@@ -1751,6 +1771,7 @@ const OrgOrgIdRouteChildren: OrgOrgIdRouteChildren = {
   OrgOrgIdCalendarRoute: OrgOrgIdCalendarRoute,
   OrgOrgIdDriveRoute: OrgOrgIdDriveRoute,
   OrgOrgIdHomeRoute: OrgOrgIdHomeRoute,
+  OrgOrgIdInstagramRoute: OrgOrgIdInstagramRoute,
   OrgOrgIdMarketplaceRoute: OrgOrgIdMarketplaceRoute,
   OrgOrgIdMediaRoute: OrgOrgIdMediaRoute,
   OrgOrgIdMeetingsRoute: OrgOrgIdMeetingsRoute,

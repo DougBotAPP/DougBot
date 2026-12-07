@@ -10,6 +10,15 @@ import type {
 } from "../conversation/types";
 import { createCrmApi } from "../crm/api";
 import { createDashboardsApi } from "../dashboards/api";
+import type {
+  InstagramCampaignInput,
+  InstagramCampaignPatch,
+  InstagramDmCampaign,
+  InstagramDmLogPage,
+  InstagramDmLogsFilter,
+  InstagramDmOverview,
+  InstagramMediaSummary,
+} from "../instagram-dm/types";
 import { createKanbanApi } from "../kanban/api";
 import { humanCheckHeaders } from "../lib/human-check";
 import type { OnboardingStepId } from "../lib/onboarding";
@@ -1572,6 +1581,49 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         }),
       deleteQuickReply: (orgId, replyId) =>
         request<{ deleted: boolean }>(`${org(orgId)}/whatsapp/quick-replies/${enc(replyId)}`, { method: "DELETE" }),
+    },
+    instagramDm: {
+      overview: (orgId) => request<InstagramDmOverview>(`${org(orgId)}/instagram/overview`),
+      listMedia: (orgId, accountId) =>
+        request<{ media: InstagramMediaSummary[] }>(`${org(orgId)}/instagram/accounts/${enc(accountId)}/media`),
+      resumeAccount: (orgId, accountId) =>
+        request<{ ok: true }>(`${org(orgId)}/instagram/accounts/${enc(accountId)}/resume`, {
+          method: "POST",
+          json: {},
+        }),
+      listCampaigns: (orgId, accountId) =>
+        request<{ campaigns: InstagramDmCampaign[] }>(`${org(orgId)}/instagram/campaigns`, {
+          query: accountId ? { accountId } : {},
+        }),
+      getCampaign: (orgId, campaignId) =>
+        request<{ campaign: InstagramDmCampaign }>(`${org(orgId)}/instagram/campaigns/${enc(campaignId)}`),
+      createCampaign: (orgId, input: InstagramCampaignInput) =>
+        request<{ campaign: InstagramDmCampaign }>(`${org(orgId)}/instagram/campaigns`, {
+          method: "POST",
+          json: input,
+        }),
+      updateCampaign: (orgId, campaignId, patch: InstagramCampaignPatch) =>
+        request<{ campaign: InstagramDmCampaign }>(`${org(orgId)}/instagram/campaigns/${enc(campaignId)}`, {
+          method: "PATCH",
+          json: patch,
+        }),
+      deleteCampaign: (orgId, campaignId) =>
+        request<void>(`${org(orgId)}/instagram/campaigns/${enc(campaignId)}`, { method: "DELETE" }),
+      duplicateCampaign: (orgId, campaignId) =>
+        request<{ campaign: InstagramDmCampaign }>(`${org(orgId)}/instagram/campaigns/${enc(campaignId)}/duplicate`, {
+          method: "POST",
+          json: {},
+        }),
+      listLogs: (orgId, filter?: InstagramDmLogsFilter & { before?: string }) =>
+        request<InstagramDmLogPage>(`${org(orgId)}/instagram/logs`, {
+          query: {
+            ...(filter?.campaignId ? { campaignId: filter.campaignId } : {}),
+            ...(filter?.accountId ? { accountId: filter.accountId } : {}),
+            ...(filter?.status ? { status: filter.status } : {}),
+            ...(filter?.limit ? { limit: filter.limit } : {}),
+            ...(filter?.before ? { before: filter.before } : {}),
+          },
+        }),
     },
     gifs: {
       search: (orgId, query) =>

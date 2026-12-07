@@ -39,7 +39,11 @@ function actionWords(preset: McpPreset, action: string): string {
   return bare.toLowerCase().replace(/_+/g, " ").trim();
 }
 
-function capabilities(entry: Pick<ConnectorListingEntry, "id" | "label">): string[] {
+function capabilities(entry: Pick<ConnectorListingEntry, "id" | "label" | "kind">): string[] {
+  if (entry.kind === "catalog") {
+    const own = CONNECTOR_CATALOG[entry.id];
+    if (own) return Object.values(own.scopes).map((s) => s.label);
+  }
   const preset = MCP_PRESETS.find((p) => p.id === entry.id);
   if (preset?.composio) return preset.composio.actions.map((a) => actionWords(preset, a));
   const own = CONNECTOR_CATALOG[entry.id];

@@ -12376,6 +12376,22 @@
       "label": "광고 관리",
       "description": "캠페인, 광고 세트, 광고를 만들고(항상 일시 중지 상태) 수정하고 일시 중지합니다. 활성화와 예산 변경은 항상 승인을 요청합니다. 보관과 삭제도 승인을 요청합니다."
     },
+    "instagram_posts_read": {
+      "label": "게시물 및 댓글 읽기",
+      "description": "Instagram 프로필, 게시물, 릴스, 인사이트 및 댓글을 읽습니다."
+    },
+    "instagram_posts_write": {
+      "label": "게시 및 댓글 답글",
+      "description": "게시물과 릴스 초안을 작성하고(카드에서 승인된 경우에만 게시), 댓글에 답글을 달거나 삭제합니다."
+    },
+    "instagram_dm_read": {
+      "label": "다이렉트 메시지 읽기",
+      "description": "DM 대화 목록을 조회하고 메시지 및 수신된 웹훅 이벤트를 읽습니다."
+    },
+    "instagram_dm_write": {
+      "label": "다이렉트 메시지 보내기",
+      "description": "DM 및 댓글 비공개 답장 초안을 작성합니다. 모든 메시지는 카드에서 승인된 후에만 전송됩니다."
+    },
     "tiktok_videos_read": {
       "label": "동영상 읽기",
       "description": "크리에이터의 프로필, 공개 동영상, 게시 가능한 항목을 읽습니다."
@@ -17511,7 +17527,8 @@
       "list_videos": "동영상 목록",
       "get_creator_info": "게시 옵션 보기",
       "get_post_status": "업로드 상태 보기",
-      "upload_draft": "임시 보관함에 보내기"
+      "upload_draft": "임시 보관함에 보내기",
+      "list_accounts": "계정 목록 보기"
     }
   },
   "toolReview": {

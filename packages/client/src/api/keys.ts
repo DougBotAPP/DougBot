@@ -335,6 +335,13 @@ export const keys = {
     ["org", orgId, "whatsapp", accountId, "chats", chatId, "media", tab] as const,
   whatsappQuickReplies: (orgId: string, accountId?: string | null) =>
     ["org", orgId, "whatsapp", "quick-replies", accountId ?? "all"] as const,
+  instagramDm: (orgId: string) => ["org", orgId, "instagramDm"] as const,
+  instagramDmOverview: (orgId: string) => ["org", orgId, "instagramDm", "overview"] as const,
+  instagramDmMedia: (orgId: string, accountId: string) => ["org", orgId, "instagramDm", "media", accountId] as const,
+  instagramDmCampaigns: (orgId: string, accountId?: string) =>
+    ["org", orgId, "instagramDm", "campaigns", accountId ?? "all"] as const,
+  instagramDmLogs: (orgId: string, filter?: { campaignId?: string; accountId?: string; status?: string }) =>
+    ["org", orgId, "instagramDm", "logs", filter ?? {}] as const,
   /** Everything of the Vault (ADR 0144), the prefix `vault.changed` refreshes. */
   vault: (orgId: string) => ["org", orgId, "vault"] as const,
   /** The Vault as this person sees it: items (never a value), connections, sources. */

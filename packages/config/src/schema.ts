@@ -1430,6 +1430,54 @@ export const envVars = {
       "Configuration ID of the app's Facebook Login for Business configuration (a system-user token that doesn't expire; ad accounts and Pages).",
     section: "Connectors",
   },
+  CONNECTOR_INSTAGRAM_APP_ID: {
+    schema: z.string().optional(),
+    description:
+      "Meta App ID (Settings -> Basic) for the native Instagram connector (Unified Login, docs/adr/doug-0146-native-instagram-and-dm-automation.md). Set together with `CONNECTOR_INSTAGRAM_APP_SECRET` and `CONNECTOR_INSTAGRAM_CONFIG_ID`. Redirect URI: `{PUBLIC_URL}/api/app/connectors/oauth/callback`; deauthorize and data deletion callbacks as for Threads; webhook: `{PUBLIC_URL}/api/webhooks/instagram`. Without them, Instagram keeps using Composio.",
+    section: "Connectors",
+  },
+  CONNECTOR_INSTAGRAM_APP_SECRET: {
+    schema: z.string().optional(),
+    description:
+      "Meta App Secret (Settings -> Basic) for the native Instagram connector: used for OAuth code exchange, debug_token, webhook x-hub-signature-256 verification and Meta callbacks.",
+    section: "Connectors",
+    secret: true,
+  },
+  CONNECTOR_INSTAGRAM_CONFIG_ID: {
+    schema: z.string().optional(),
+    description:
+      "Configuration ID of the app's Facebook Login for Business configuration for Instagram Unified Login (carrying instagram_basic, instagram_manage_messages, instagram_manage_comments, instagram_manage_insights, instagram_content_publish and business_management).",
+    section: "Connectors",
+  },
+  CONNECTOR_INSTAGRAM_WEBHOOK_VERIFY_TOKEN: {
+    schema: z.string().optional(),
+    description: "Random verify token checked on GET /api/webhooks/instagram during Meta webhook setup.",
+    section: "Connectors",
+    secret: true,
+  },
+  INSTAGRAM_DM_MAX_PER_HOUR: {
+    schema: z.coerce.number().int().min(0).max(750).default(0),
+    description:
+      "Optional per-account comment DM pacing cap per hour (0 = unpaced up to Meta's 750/hour limit; >0 spaces private replies evenly across the hour via Postgres).",
+    section: "Connectors",
+  },
+  INSTAGRAM_DM_FOLLOW_RECHECK_MS: {
+    schema: z.string().default("20000,40000"),
+    description:
+      "Comma-separated delay durations in milliseconds between follow-gate rechecks after a user taps the follow button while Instagram still reports not-following.",
+    section: "Connectors",
+  },
+  INSTAGRAM_DM_POLL_LOOKBACK_HOURS: {
+    schema: z.coerce.number().int().min(1).max(168).default(72),
+    description:
+      "Lookback window in hours for the periodic Instagram comment reconciliation sweep that catches comments missed by Meta webhooks.",
+    section: "Connectors",
+  },
+  INSTAGRAM_DM_POLL_MAX_PER_SWEEP: {
+    schema: z.coerce.number().int().min(1).max(200).default(30),
+    description: "Maximum comments enqueued per active campaign during one Instagram comment reconciliation sweep.",
+    section: "Connectors",
+  },
   CONNECTOR_TIKTOK_CLIENT_KEY: {
     schema: z.string().optional(),
     description:

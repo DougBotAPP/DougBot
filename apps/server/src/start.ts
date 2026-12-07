@@ -916,6 +916,10 @@ async function boot(
     approvalPortal: adapters.approvalPortal ?? undefined,
     ...(adapters.approvalPortalEmbedded ? { approvalPortalEmbedded: true } : {}),
     connectors: engine.connectorDeps,
+    instagramDm: {
+      lookbackHours: config.INSTAGRAM_DM_POLL_LOOKBACK_HOURS,
+      maxPerSweep: config.INSTAGRAM_DM_POLL_MAX_PER_SWEEP,
+    },
     browserLive: engine.browserLive,
     desktops: engine.desktops,
     machines: engine.machineHub,

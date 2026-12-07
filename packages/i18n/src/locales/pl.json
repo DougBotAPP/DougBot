@@ -13854,6 +13854,22 @@
       "label": "Zarządzanie reklamami",
       "description": "Tworzenie kampanii, zestawów reklam i reklam (zawsze wstrzymanych), edycja i wstrzymywanie. Włączenie i zmiana budżetu zawsze pytają. Archiwizacja i usuwanie pytają."
     },
+    "instagram_posts_read": {
+      "label": "Czytaj posty i komentarze",
+      "description": "Odczytuj profile Instagrama, posty, rolki, statystyki i komentarze."
+    },
+    "instagram_posts_write": {
+      "label": "Publikuj i odpowiadaj na komentarze",
+      "description": "Przygotowuj posty i rolki (publikowane dopiero po zatwierdzeniu na karcie), odpowiadaj na komentarze i usuwaj je."
+    },
+    "instagram_dm_read": {
+      "label": "Czytaj wiadomości bezpośrednie",
+      "description": "Wyświetlaj listę rozmów DM oraz odczytuj wiadomości i przychodzące zdarzenia webhook."
+    },
+    "instagram_dm_write": {
+      "label": "Wysyłaj wiadomości bezpośrednie",
+      "description": "Przygotowuj wiadomości DM i prywatne odpowiedzi na komentarze. Każda wiadomość trafia do odbiorcy dopiero po zatwierdzeniu na karcie."
+    },
     "tiktok_videos_read": {
       "label": "Czytanie filmów",
       "description": "Czytanie profilu, publicznych filmów i tego, co twórca może publikować."
@@ -19286,7 +19302,8 @@
       "list_videos": "Lista filmów",
       "get_creator_info": "Pokaż opcje publikacji",
       "get_post_status": "Pokaż stan przesyłania",
-      "upload_draft": "Wyślij do wersji roboczych"
+      "upload_draft": "Wyślij do wersji roboczych",
+      "list_accounts": "Lista kont"
     }
   },
   "toolReview": {

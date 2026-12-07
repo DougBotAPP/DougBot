@@ -9269,6 +9269,23 @@ export const enRest = {
       description:
         "Create campaigns, ad sets and ads (always paused), edit and pause them. Turning one on and changing a budget always ask. Archiving and deleting ask.",
     },
+    instagram_posts_read: {
+      label: "Read posts and comments",
+      description: "Read Instagram profiles, posts, reels, insights and comments.",
+    },
+    instagram_posts_write: {
+      label: "Post and reply to comments",
+      description:
+        "Draft posts and reels (published only when approved on a card), reply to comments and delete comments.",
+    },
+    instagram_dm_read: {
+      label: "Read direct messages",
+      description: "List DM conversations and read messages and incoming webhook events.",
+    },
+    instagram_dm_write: {
+      label: "Send direct messages",
+      description: "Draft direct messages and comment Private Replies. Each message goes only when approved on a card.",
+    },
     tiktok_videos_read: {
       label: "Read videos",
       description: "Read the creator's profile, public videos and what they may post.",
@@ -15893,6 +15910,7 @@ export const enRest = {
       get_creator_info: "See posting options",
       get_post_status: "See upload status",
       upload_draft: "Send to drafts",
+      list_accounts: "List accounts",
     },
   },
   toolReview: {

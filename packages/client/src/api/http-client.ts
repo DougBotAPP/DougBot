@@ -363,6 +363,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       },
     }),
     whatsapp: lazyNamespace(loadFeatures, "whatsapp"),
+    instagramDm: lazyNamespace(loadFeatures, "instagramDm"),
     gifs: lazyNamespace(loadFeatures, "gifs"),
     reminders: lazyNamespace(loadFeatures, "reminders"),
     roles: lazyNamespace(loadFeatures, "roles"),

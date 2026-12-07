@@ -91,6 +91,7 @@ import { FOLLOW_UP_JOB, wakeFollowUp } from "./follow-through";
 import { cutText } from "./format";
 import type { GitHubAppAccess } from "./git/github-call";
 import { GITHUB_EVENT_JOB, type GitHubAppEvent, handleGitHubAppEvent } from "./git/github-events";
+import { type InstagramDmWorkerDeps, instagramDmJobHandlers } from "./instagram-dm/worker";
 import { FILE_JOIN_REQUEST_JOB, fileJoinRequest } from "./invite-requests";
 import { announceTaskConversation } from "./issues";
 import type { JevKey, JevKeySource } from "./jev-key";
@@ -238,6 +239,8 @@ export interface JobDeps extends RunExecutorDeps {
   vault?: VaultDeps;
   /** Connectors: job `org.delete` revokes a workspace's GitHub OAuth grants at GitHub before its rows go. */
   connectors?: ConnectorDeps;
+  /** Native Instagram DM automation workers (`instagram_dm.*`). */
+  instagramDm?: Pick<InstagramDmWorkerDeps, "publicUrl" | "secret" | "maxPerHour" | "followRecheckDelaysMs">;
   /** The server's GitHub App: job `org.delete` uninstalls it from the workspace's GitHub accounts (ADR 0156). */
   githubApp?: GitHubAppAccess;
   /** People's mailboxes: job `org.delete` has Composio forget a workspace's mailboxes before its rows go. */
@@ -1531,6 +1534,14 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
     [GITHUB_EVENT_JOB]: async (job) => {
       await handleGitHubAppEvent({ db: deps.db, pubsub: deps.pubsub }, orgOf(job), job.payload.event as GitHubAppEvent);
     },
+    ...(deps.connectors && deps.instagramDm
+      ? instagramDmJobHandlers({
+          db: deps.db,
+          connectors: deps.connectors,
+          ...deps.instagramDm,
+          log: deps.log,
+        })
+      : {}),
   };
   // A waiting run whose ask may have just been handled here checks early (`parked-asks.ts`). After the routing, not
   // before it: ahead of the routing, that statement delays the walk to the message's root (`messageRoot`), which the

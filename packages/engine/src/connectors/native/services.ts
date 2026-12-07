@@ -1,4 +1,5 @@
 import { googleWorkspace } from "./google-workspace";
+import { instagram } from "./instagram";
 import { metaAds } from "./meta-ads";
 import { telegram } from "./telegram";
 import { threads } from "./threads";
@@ -12,6 +13,7 @@ export const NATIVE_SERVICES: Record<string, NativeService> = {
   x,
   threads,
   "meta-ads": metaAds,
+  instagram,
   tiktok,
   "google-workspace": googleWorkspace,
 };

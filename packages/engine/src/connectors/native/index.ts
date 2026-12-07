@@ -346,7 +346,7 @@ export function metaSignedRequest(raw: string, appSecrets: string[]): { user_id?
   }
 }
 
-const META_CONNECTORS = ["threads", "meta-ads"];
+const META_CONNECTORS = ["threads", "meta-ads", "instagram"];
 
 /**
  * `POST /api/webhooks/meta/deauthorize` and `/data-deletion`: a person removed this server's Threads or Meta Ads app

@@ -630,6 +630,65 @@ export const CONNECTOR_CATALOG: Record<string, ConnectorDefinition> = {
       },
     },
   },
+  instagram: {
+    id: "instagram",
+    category: "social",
+    label: "Instagram",
+    description: "Instagram business and creator accounts: posts, comments, insights and direct messages.",
+    serverUrl: "https://graph.facebook.com",
+    auth: ["oauth"],
+    native: true,
+    oauth: {
+      authorizeUrl: "https://www.facebook.com/v25.0/dialog/oauth",
+      tokenUrl: "https://graph.facebook.com/v25.0/oauth/access_token",
+      scopes: [
+        "instagram_basic",
+        "instagram_manage_messages",
+        "instagram_manage_comments",
+        "instagram_manage_insights",
+        "instagram_content_publish",
+        "business_management",
+      ],
+      scopeSeparator: ",",
+      pkce: false,
+      extraAuthParams: { prompt: "login" },
+    },
+    scopes: {
+      "posts.read": s("Read posts and comments", "Read Instagram profiles, posts, reels, insights and comments."),
+      "posts.write": s(
+        "Post and reply to comments",
+        "Draft posts and reels (published only when approved on a card), reply to comments and delete comments.",
+      ),
+      "dm.read": s("Read direct messages", "List DM conversations and read messages and incoming webhook events."),
+      "dm.write": s(
+        "Send direct messages",
+        "Draft direct messages and comment Private Replies. Each message goes only when approved on a card.",
+      ),
+    },
+    tools: {
+      list_accounts: { scope: "posts.read", ours: true },
+      get_profile: { scope: "posts.read", ours: true },
+      get_my_posts: { scope: "posts.read", ours: true },
+      get_insights: { scope: "posts.read", ours: true },
+      get_comments: { scope: "posts.read", ours: true },
+      list_conversations: { scope: "dm.read", ours: true },
+      read_messages: { scope: "dm.read", ours: true },
+      create_post: { scope: "posts.write", ours: true, drafts: true, title: "Post on Instagram" },
+      create_comment_reply: {
+        scope: "posts.write",
+        ours: true,
+        sensitive: true,
+        title: "Reply to Instagram comment {comment_id}",
+      },
+      delete_comment: {
+        scope: "posts.write",
+        ours: true,
+        sensitive: true,
+        title: "Delete Instagram comment {comment_id}",
+      },
+      send_message: { scope: "dm.write", ours: true, drafts: true, title: "Send Instagram DM" },
+    },
+  },
 };
 
 /** Our scope string for a connector scope, as stored in `agent_scopes`: `github:pr.merge`. */

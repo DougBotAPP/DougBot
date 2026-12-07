@@ -13410,6 +13410,22 @@
       "label": "Gestire gli annunci",
       "description": "Creare campagne, gruppi di inserzioni e inserzioni (sempre in pausa), modificarli e metterli in pausa. Attivare e cambiare un budget chiedono sempre. Archiviare ed eliminare chiedono."
     },
+    "instagram_posts_read": {
+      "label": "Leggere post e commenti",
+      "description": "Leggere profili Instagram, post, reel, statistiche e commenti."
+    },
+    "instagram_posts_write": {
+      "label": "Pubblicare e rispondere ai commenti",
+      "description": "Preparare post e reel (pubblicati solo dopo approvazione su una scheda), rispondere ai commenti ed eliminarli."
+    },
+    "instagram_dm_read": {
+      "label": "Leggere i messaggi diretti",
+      "description": "Elencare le conversazioni DM e leggere messaggi ed eventi webhook ricevuti."
+    },
+    "instagram_dm_write": {
+      "label": "Inviare messaggi diretti",
+      "description": "Preparare messaggi diretti e risposte private ai commenti. Ogni messaggio parte solo dopo approvazione su una scheda."
+    },
     "tiktok_videos_read": {
       "label": "Leggere i video",
       "description": "Leggere il profilo, i video pubblici e cosa può pubblicare il creator."
@@ -18745,7 +18761,8 @@
       "list_videos": "Elencare i video",
       "get_creator_info": "Vedere le opzioni di pubblicazione",
       "get_post_status": "Vedere lo stato del caricamento",
-      "upload_draft": "Inviare alle bozze"
+      "upload_draft": "Inviare alle bozze",
+      "list_accounts": "Elenca account"
     }
   },
   "toolReview": {

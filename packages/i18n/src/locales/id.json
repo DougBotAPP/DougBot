@@ -12471,6 +12471,22 @@
       "label": "Kelola iklan",
       "description": "Buat kampanye, set iklan, dan iklan (selalu dijeda), ubah dan jeda. Mengaktifkan dan mengubah anggaran selalu meminta persetujuan. Mengarsipkan dan menghapus meminta."
     },
+    "instagram_posts_read": {
+      "label": "Baca postingan dan komentar",
+      "description": "Baca profil Instagram, postingan, reel, insight, dan komentar."
+    },
+    "instagram_posts_write": {
+      "label": "Posting dan balas komentar",
+      "description": "Buat draf postingan dan reel (diterbitkan hanya setelah disetujui di kartu), balas komentar, dan hapus komentar."
+    },
+    "instagram_dm_read": {
+      "label": "Baca pesan langsung",
+      "description": "Lihat daftar percakapan DM serta baca pesan dan event webhook yang masuk."
+    },
+    "instagram_dm_write": {
+      "label": "Kirim pesan langsung",
+      "description": "Buat draf pesan langsung dan Balasan Pribadi komentar. Setiap pesan dikirim hanya setelah disetujui di kartu."
+    },
     "tiktok_videos_read": {
       "label": "Baca video",
       "description": "Baca profil, video publik, dan apa yang boleh diposting kreator."
@@ -17617,7 +17633,8 @@
       "list_videos": "Daftar video",
       "get_creator_info": "Lihat opsi posting",
       "get_post_status": "Lihat status unggahan",
-      "upload_draft": "Kirim ke draf"
+      "upload_draft": "Kirim ke draf",
+      "list_accounts": "Daftar akun"
     }
   },
   "toolReview": {

@@ -23,6 +23,7 @@ export * from "./house-ai";
 export * from "./house-key";
 export * from "./imports";
 export * from "./incidents";
+export * from "./instagram-dm";
 export * from "./instance-secrets";
 export * from "./integrations";
 export * from "./jev";

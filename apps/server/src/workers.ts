@@ -65,6 +65,8 @@ import {
   purgeApps,
   purgeDeletedArtifacts,
   purgeDeletedWikiPages,
+  purgeInstagramDmClaims,
+  purgeInstagramWebhookEvents,
   purgeJudgments,
   purgeLiveActivities,
   purgeTelegramUpdates,
@@ -81,6 +83,7 @@ import {
   releaseJobs,
   renewGoogleMailWatches,
   revisitOpenWork,
+  runInstagramDmMaintenance,
   sendForgottenMarks,
   settleHouseAiCharges,
   startCooledRoutineRuns,
@@ -183,6 +186,8 @@ export interface WorkerDeps {
   approvalPortalEmbedded?: boolean;
   /** Connectors of our own (ADR 0170): Telegram bots without a webhook are polled. */
   connectors?: ConnectorDeps;
+  /** Native Instagram DM automation polling settings (`docs/adr/doug-0146-native-instagram-and-dm-automation.md`). */
+  instagramDm?: { lookbackHours: number; maxPerSweep: number };
   /** The agent browser's live view (ADR 0040): expired handoffs are told to its viewers. */
   browserLive?: BrowserLive;
   /** Connected computers: plans stuck at their limit are read again there (`recheckStuckPlans`). */
@@ -283,6 +288,10 @@ export const WORKER_INTERVALS_MS = {
   connectorTokens: 12 * 3600_000,
   /** What Telegram bots heard past 30 days. */
   telegramPurge: 6 * 3600_000,
+  /** Deduplicated Instagram webhook events past 30 days. */
+  instagramPurge: 6 * 3600_000,
+  /** Periodic next-reel campaign binding and missed-comment reconciliation for Instagram DM automation. */
+  instagramReconcile: 5 * 60_000,
   /** Composio accounts' state: mailboxes (expired → "Reconnect") and connectors marked to reconnect (working again → active). */
   mailReconcile: 15 * 60_000,
   /** Workspaces past their deletion's date that nothing keeps any more (a hold lifted, a job lost): also at boot. */
@@ -675,15 +684,30 @@ export function startWorkers(deps: WorkerDeps) {
       const fired = await pollTelegramBots(connectors);
       if (fired > 0) void ticks.get("outbox")?.();
     });
-  }
-  if (connectors) {
     // Threads' 60-day tokens no call renewed in time (ADR 0170 §3).
     every("connectorTokens", WORKER_INTERVALS_MS.connectorTokens, async () => {
       const renewed = await refreshNativeTokens(connectors);
       if (renewed > 0) log.info("connector tokens renewed", { renewed });
     });
+    every("instagramReconcile", WORKER_INTERVALS_MS.instagramReconcile, async () => {
+      const r = await runInstagramDmMaintenance({
+        db,
+        connectors,
+        lookbackHours: deps.instagramDm?.lookbackHours,
+        maxPerSweep: deps.instagramDm?.maxPerSweep,
+      });
+      if (r.attached > 0 || r.enqueued > 0) {
+        log.info("instagram dm maintenance finished", { attached: r.attached, enqueued: r.enqueued });
+        if (r.enqueued > 0) void ticks.get("outbox")?.();
+      }
+      for (const error of r.errors) log.warn("instagram dm maintenance error", { error });
+    });
   }
   every("telegramPurge", WORKER_INTERVALS_MS.telegramPurge, () => purgeTelegramUpdates(db));
+  every("instagramPurge", WORKER_INTERVALS_MS.instagramPurge, async () => {
+    await purgeInstagramWebhookEvents(db);
+    await purgeInstagramDmClaims(db);
+  });
 
   every("wikiPurge", WORKER_INTERVALS_MS.wikiPurge, async () => {
     const purged = await purgeDeletedWikiPages(db);

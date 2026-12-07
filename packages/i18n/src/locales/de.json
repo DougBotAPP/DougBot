@@ -12895,6 +12895,22 @@
       "label": "Anzeigen verwalten",
       "description": "Kampagnen, Anzeigengruppen und Anzeigen anlegen (immer pausiert), bearbeiten und pausieren. Einschalten und Budget ändern fragen immer. Archivieren und Löschen fragen."
     },
+    "instagram_posts_read": {
+      "label": "Beiträge und Kommentare lesen",
+      "description": "Instagram-Profile, Beiträge, Reels, Insights und Kommentare lesen."
+    },
+    "instagram_posts_write": {
+      "label": "Posten und auf Kommentare antworten",
+      "description": "Beiträge und Reels entwerfen (erst nach Freigabe auf einer Karte veröffentlicht), auf Kommentare antworten und Kommentare löschen."
+    },
+    "instagram_dm_read": {
+      "label": "Direktnachrichten lesen",
+      "description": "DM-Unterhaltungen auflisten sowie Nachrichten und eingehende Webhook-Ereignisse lesen."
+    },
+    "instagram_dm_write": {
+      "label": "Direktnachrichten senden",
+      "description": "Direktnachrichten und private Antworten auf Kommentare entwerfen. Jede Nachricht wird erst nach Freigabe auf einer Karte gesendet."
+    },
     "tiktok_videos_read": {
       "label": "Videos lesen",
       "description": "Das Profil, die öffentlichen Videos und die Post-Optionen der Person lesen."
@@ -18125,7 +18141,8 @@
       "list_videos": "Videos auflisten",
       "get_creator_info": "Post-Optionen ansehen",
       "get_post_status": "Upload-Status ansehen",
-      "upload_draft": "In die Entwürfe senden"
+      "upload_draft": "In die Entwürfe senden",
+      "list_accounts": "Konten auflisten"
     }
   },
   "toolReview": {

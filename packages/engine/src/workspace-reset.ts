@@ -111,6 +111,8 @@ export const RESET_KEEPS = [
   "user_blocks",
   // External meeting usage and STT ledger (docs/adr/doug-0126-meeting-bot.md): quotas survive workspace resets.
   "meeting_usage",
+  // Native Instagram accounts stay connected like connector_connections (docs/adr/doug-0146-native-instagram-and-dm-automation.md).
+  "instagram_accounts",
 ] as const;
 
 /**
@@ -269,6 +271,12 @@ export const RESET_ERASES = [
   "team_action_checks",
   "team_actions",
   "team_incidents",
+  "instagram_link_clicks",
+  "instagram_tracked_links",
+  "instagram_dm_logs",
+  "instagram_dm_claims",
+  "instagram_dm_campaigns",
+  "instagram_webhook_events",
   "telegram_updates",
   "thread_follows",
   "thread_reads",

@@ -20,6 +20,7 @@ Meta's two apps also take two callbacks, which ship with the Threads phase:
 | X | console.x.com app | none, except to allow AI replies | pay-per-use credits | `CONNECTOR_X_*` |
 | Threads | Meta app, Threads use case | App Review, business verification | no fee listed | `CONNECTOR_THREADS_*` |
 | Meta Ads | Meta business app, Login for Business | App Review, business verification, access tier | no fee listed | `CONNECTOR_META_ADS_*` |
+| Instagram | Meta business app, Unified Login (`config_id`) | App Review, business verification | no fee listed | `CONNECTOR_INSTAGRAM_*` |
 | TikTok | TikTok for Developers app | app review, then the posting audit | no fee listed | `CONNECTOR_TIKTOK_*` |
 | Snapchat | not possible without Snap's allowlist | | | |
 
@@ -87,6 +88,17 @@ bot an admin. Free ([bots](https://core.telegram.org/bots)).
    sandbox ad account, which spends nothing
    ([authorization](https://developers.facebook.com/documentation/ads-commerce/marketing-api/get-started/authorization)).
 7. Variables: `CONNECTOR_META_ADS_APP_ID`, `CONNECTOR_META_ADS_APP_SECRET` and `CONNECTOR_META_ADS_CONFIG_ID`.
+
+## Instagram (Unified Login)
+
+1. https://developers.facebook.com/apps: Create app, type Business, use case Instagram (Manage messaging and content on Instagram). Do not add Marketing API to this app.
+2. Settings › Basic: set domain, privacy URL (`/privacy`), terms URL (`/terms`), app icon, category, `deauthorize` (`/api/webhooks/meta/deauthorize`) and `data-deletion` (`/api/webhooks/meta/data-deletion`). Keep the App ID and App Secret.
+3. API setup with Unified login › Create new configuration: choose System User Access Token (never expires when offered), redirect URI `{PUBLIC_URL}/api/app/connectors/oauth/callback`, and permissions `instagram_basic`, `instagram_manage_messages`, `instagram_manage_comments`, `instagram_manage_insights`, `instagram_content_publish`.
+4. Add product **Facebook Login for Business** › Configurations › Edit the **same** configuration (keep the same `config_id`) and also enable **`business_management`** — without it `/me/assigned_instagram_accounts` returns empty.
+5. Configure webhooks at `{PUBLIC_URL}/api/webhooks/instagram` with `CONNECTOR_INSTAGRAM_WEBHOOK_VERIFY_TOKEN`, and subscribe to `comments` and `messages` (plus `messaging_postbacks` and `messaging_seen` if offered).
+6. Before App Review, add Instagram accounts under App Roles › Instagram Testers and accept the invite inside the Instagram app under Apps and websites › Tester invites.
+7. Business verification of the portfolio + App Review for Advanced Access on all permissions above (including `business_management`), then switch the app Live.
+8. Variables: `CONNECTOR_INSTAGRAM_APP_ID`, `CONNECTOR_INSTAGRAM_APP_SECRET`, `CONNECTOR_INSTAGRAM_CONFIG_ID` and `CONNECTOR_INSTAGRAM_WEBHOOK_VERIFY_TOKEN`. Without them, Instagram falls back to Composio.
 
 ## TikTok
 

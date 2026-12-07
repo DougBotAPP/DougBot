@@ -479,3 +479,72 @@ export const telegramUpdates = pgTable(
     index().on(t.receivedAt),
   ],
 );
+
+/**
+ * Instagram professional accounts granted through a native Meta Unified Login connection
+ * (`docs/adr/doug-0146-native-instagram-and-dm-automation.md`). One OAuth connection can grant several accounts
+ * (`GET /me/assigned_instagram_accounts`), each matched by `instagramId` (`entry.id`) on incoming webhooks.
+ */
+export const instagramAccounts = pgTable(
+  "instagram_accounts",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    connectionId: uuid()
+      .notNull()
+      .references(() => connectorConnections.id, { onDelete: "cascade" }),
+    instagramId: text().notNull(),
+    username: text().notNull(),
+    name: text(),
+    profilePictureUrl: text(),
+    followersCount: integer(),
+    webhookSubscribed: boolean().notNull().default(false),
+    webhookError: text(),
+    pausedUntil: timestamp({ withTimezone: true }),
+    pauseReason: text(),
+    nextSlotAt: timestamp({ withTimezone: true }),
+    refusalBurstIds: jsonb().$type<Array<{ commenterId: string; at: number }>>().notNull().default([]),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    revokedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("instagram_accounts_org_ig_active").on(t.orgId, t.instagramId).where(sql`${t.revokedAt} is null`),
+    index("instagram_accounts_ig_active").on(t.instagramId).where(sql`${t.revokedAt} is null`),
+    index("instagram_accounts_connection").on(t.connectionId),
+  ],
+);
+
+/**
+ * Deduplicated incoming Meta webhook events for connected Instagram accounts (`comments`, `messages`,
+ * `messaging_postbacks`, `messaging_seen`). Kept for 30 days.
+ */
+export const instagramWebhookEvents = pgTable(
+  "instagram_webhook_events",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    accountId: uuid()
+      .notNull()
+      .references(() => instagramAccounts.id, { onDelete: "cascade" }),
+    instagramId: text().notNull(),
+    kind: text().notNull(),
+    externalId: text().notNull(),
+    senderId: text(),
+    senderUsername: text(),
+    mediaId: text(),
+    originalMediaId: text(),
+    text: text(),
+    payload: jsonb().$type<Record<string, unknown>>().notNull(),
+    receivedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("instagram_webhook_events_dedupe").on(t.orgId, t.instagramId, t.kind, t.externalId),
+    index("instagram_webhook_events_org_account_received").on(t.orgId, t.accountId, t.receivedAt),
+    index("instagram_webhook_events_received").on(t.receivedAt),
+  ],
+);

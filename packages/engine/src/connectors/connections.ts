@@ -19,6 +19,7 @@ import { type ComposioConnectors, completeComposioOAuth, forgetComposioAccount }
 import { beginMcpOAuth, isCustom, storeCustomConnection } from "./custom";
 import { offersCatalog } from "./listing";
 import type { McpConnect } from "./mcp";
+import { revokeInstagramAccountsForConnection, syncInstagramAccounts } from "./native/instagram";
 import { NATIVE_SERVICES } from "./native/services";
 import { NativeError } from "./native/types";
 import { clientAuth, getOAuthClient, type McpOAuthDeps, probeMcpServer } from "./oauth-mcp";
@@ -42,6 +43,7 @@ const {
   agents,
   approvalRules,
   githubAppInstallations,
+  instagramAccounts,
   mailAccounts,
   mailWatches,
 } = schema;
@@ -855,6 +857,9 @@ async function dropConnection(tx: Executor, orgId: string, row: ConnectorConnect
         .where(inArray(mailWatches.accountId, ids));
     }
   }
+  if (row.connector === "instagram") {
+    await revokeInstagramAccountsForConnection(tx, row.id, now);
+  }
   await recordAudit(tx, {
     orgId,
     actor,
@@ -1314,6 +1319,9 @@ export async function completeOAuth(
   if (stored.connection.connector === "google-workspace") {
     await syncGoogleWorkspaceMailbox(deps, stored.connection, user.id);
   }
+  if (stored.connection.connector === "instagram") {
+    await syncInstagramAccounts(deps.db, stored.connection, signedIn, nativeHttp(deps));
+  }
   return { ...stored, returnTo: row.returnTo };
 }
 
@@ -1698,14 +1706,23 @@ export async function refreshNativeTokens(deps: ConnectorDeps, at = new Date()):
  */
 export async function dropVendorAccount(db: Database, connectors: string[], accountId: string) {
   const gone = await db.transaction(async (tx) => {
+    const igMatch = connectors.includes("instagram")
+      ? await tx
+          .select({ connectionId: instagramAccounts.connectionId })
+          .from(instagramAccounts)
+          .where(and(eq(instagramAccounts.instagramId, accountId), isNull(instagramAccounts.revokedAt)))
+      : [];
+    const igConnIds = [...new Set(igMatch.map((r) => r.connectionId))];
     const rows = await tx
       .select()
       .from(connectorConnections)
       .where(
         and(
           inArray(connectorConnections.connector, connectors),
-          eq(connectorConnections.accountId, accountId),
           isNull(connectorConnections.revokedAt),
+          igConnIds.length > 0
+            ? or(eq(connectorConnections.accountId, accountId), inArray(connectorConnections.id, igConnIds))
+            : eq(connectorConnections.accountId, accountId),
         ),
       )
       .for("update");

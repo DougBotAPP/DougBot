@@ -30,6 +30,8 @@ export * from "./conversation/types";
 export * from "./crm";
 export * from "./dashboards";
 export * from "./desktop";
+export * from "./instagram-dm/hooks";
+export * from "./instagram-dm/types";
 export * from "./kanban";
 export * from "./lib/bot-state";
 export * from "./lib/client-custom";

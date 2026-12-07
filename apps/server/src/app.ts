@@ -60,6 +60,7 @@ import { gifKeyRoutes } from "./routes/app/gif-key";
 import { gifRoutes } from "./routes/app/gifs";
 import { governanceRoutes } from "./routes/app/governance";
 import { houseAiRoutes } from "./routes/app/house-ai";
+import { instagramDmRoutes } from "./routes/app/instagram-dm";
 import { instinctRoutes } from "./routes/app/instinct";
 import { integrationAppRoutes } from "./routes/app/integration-apps";
 import { inviteRoutes } from "./routes/app/invites";
@@ -123,6 +124,7 @@ import { registerGitProxy } from "./routes/git";
 import { githubAppRoutes, registerGitHubAppWebhook } from "./routes/github-app";
 import { betterAuthGoogle, googleRelayRoutes } from "./routes/google-relay";
 import { registerHealth } from "./routes/health";
+import { registerInstagramRedirect } from "./routes/instagram-redirect";
 import { registerInstance, registerServerLatest } from "./routes/instance";
 import { registerIntegrationApi } from "./routes/integration-api";
 import { jevRelayRoutes } from "./routes/jev-relay";
@@ -356,6 +358,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", houseAiRoutes(deps));
     api.route("/app", walletRoutes(deps));
     api.route("/app", fixedIpRoutes(deps));
+    api.route("/app", instagramDmRoutes(deps));
     api.route("/app", instinctRoutes(deps));
     api.route("/app", agentMailRoutes(deps));
     api.route("/app", commonInstructionsRoutes(deps));
@@ -566,8 +569,10 @@ export function createApp(options: AppOptions) {
   });
   // The client's own page of the installation's approval portal (docs/adr/doug-0031-embedded-approval-portal.md): no
   // account, outside `/api/`, its whole access the link's token.
-  if (options.services)
+  if (options.services) {
     registerPortalPublicRoutes(app, { ...options.services, sourceDownload: sourceOffer?.url ?? null });
+    registerInstagramRedirect(app, { log, ...options.services });
+  }
   // A link a person opens in a browser that the API refuses: our page, never the JSON on screen (ADR 0157).
   app.use("/api/*", errorPages(options.services?.config.PUBLIC_URL));
   // The hottest reads kept in memory per person and workspace, ended by every write and event that changes them

@@ -12473,6 +12473,22 @@
       "label": "管理广告",
       "description": "创建广告系列、广告组和广告（始终为暂停状态），编辑和暂停。开启和修改预算始终需要审批。归档和删除也需要审批。"
     },
+    "instagram_posts_read": {
+      "label": "读取帖子和评论",
+      "description": "读取 Instagram 个人主页、帖子、Reels、数据洞察和评论。"
+    },
+    "instagram_posts_write": {
+      "label": "发帖并回复评论",
+      "description": "起草帖子和 Reels（仅在卡片上批准后发布），回复并删除评论。"
+    },
+    "instagram_dm_read": {
+      "label": "读取私信",
+      "description": "列出私信会话并读取消息及传入的 Webhook 事件。"
+    },
+    "instagram_dm_write": {
+      "label": "发送私信",
+      "description": "起草私信和评论私信回复。每条消息仅在卡片上批准后发送。"
+    },
     "tiktok_videos_read": {
       "label": "读取视频",
       "description": "读取创作者的资料、公开视频和可发布的内容。"
@@ -17631,7 +17647,8 @@
       "list_videos": "列出视频",
       "get_creator_info": "查看发布选项",
       "get_post_status": "查看上传状态",
-      "upload_draft": "发到草稿"
+      "upload_draft": "发到草稿",
+      "list_accounts": "列出账号"
     }
   },
   "toolReview": {

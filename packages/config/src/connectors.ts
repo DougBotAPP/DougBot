@@ -46,6 +46,13 @@ export function connectorOAuthApps(config: Config): Record<string, ConnectorOAut
           return app && { ...app, configId: config.CONNECTOR_META_ADS_CONFIG_ID };
         })()
       : undefined,
+    // Instagram signs in natively via Unified Login when its Meta app + configuration are set; otherwise Composio wins.
+    instagram: config.CONNECTOR_INSTAGRAM_CONFIG_ID
+      ? (() => {
+          const app = pair(config.CONNECTOR_INSTAGRAM_APP_ID, config.CONNECTOR_INSTAGRAM_APP_SECRET);
+          return app && { ...app, configId: config.CONNECTOR_INSTAGRAM_CONFIG_ID };
+        })()
+      : undefined,
     "google-workspace": google
       ? { ...google, bundles: parseGoogleBundles(config.CONNECTOR_GOOGLE_BUNDLES) }
       : undefined,

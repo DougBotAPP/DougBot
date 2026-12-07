@@ -13,6 +13,15 @@ import type {
 } from "../conversation/types";
 import type { CrmApi } from "../crm/api";
 import type { DashboardsApi } from "../dashboards/api";
+import type {
+  InstagramCampaignInput,
+  InstagramCampaignPatch,
+  InstagramDmCampaign,
+  InstagramDmLogPage,
+  InstagramDmLogsFilter,
+  InstagramDmOverview,
+  InstagramMediaSummary,
+} from "../instagram-dm/types";
 import type { KanbanApi } from "../kanban/api";
 import type { ChatPrefs } from "../lib/chat-look";
 import type { OnboardingStepId } from "../lib/onboarding";
@@ -3666,6 +3675,23 @@ export interface ApiClient {
     /** Your pending ones, soonest first. */
     list(orgId: string): Promise<Reminder[]>;
     cancel(orgId: string, reminderId: string): Promise<Reminder>;
+  };
+  /** Native Instagram DM automation (comments, DMs, follow gates, tracked links). */
+  instagramDm?: {
+    overview(orgId: string): Promise<InstagramDmOverview>;
+    listMedia(orgId: string, accountId: string): Promise<{ media: InstagramMediaSummary[] }>;
+    resumeAccount(orgId: string, accountId: string): Promise<{ ok: true }>;
+    listCampaigns(orgId: string, accountId?: string): Promise<{ campaigns: InstagramDmCampaign[] }>;
+    getCampaign(orgId: string, campaignId: string): Promise<{ campaign: InstagramDmCampaign }>;
+    createCampaign(orgId: string, input: InstagramCampaignInput): Promise<{ campaign: InstagramDmCampaign }>;
+    updateCampaign(
+      orgId: string,
+      campaignId: string,
+      patch: InstagramCampaignPatch,
+    ): Promise<{ campaign: InstagramDmCampaign }>;
+    deleteCampaign(orgId: string, campaignId: string): Promise<void>;
+    duplicateCampaign(orgId: string, campaignId: string): Promise<{ campaign: InstagramDmCampaign }>;
+    listLogs(orgId: string, filter?: InstagramDmLogsFilter & { before?: string }): Promise<InstagramDmLogPage>;
   };
 }
 

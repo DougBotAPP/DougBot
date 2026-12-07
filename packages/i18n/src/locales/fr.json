@@ -13387,6 +13387,22 @@
       "label": "Gérer les publicités",
       "description": "Créer des campagnes, ensembles de publicités et publicités (toujours en pause), les modifier et les mettre en pause. Activer et changer un budget demandent toujours. Archiver et supprimer demandent."
     },
+    "instagram_posts_read": {
+      "label": "Lire les publications et commentaires",
+      "description": "Lire les profils Instagram, publications, reels, statistiques et commentaires."
+    },
+    "instagram_posts_write": {
+      "label": "Publier et répondre aux commentaires",
+      "description": "Préparer des publications et reels (publiés uniquement après validation sur une carte), répondre et supprimer des commentaires."
+    },
+    "instagram_dm_read": {
+      "label": "Lire les messages directs",
+      "description": "Lister les conversations DM et lire les messages ainsi que les événements webhook reçus."
+    },
+    "instagram_dm_write": {
+      "label": "Envoyer des messages directs",
+      "description": "Préparer des messages directs et des réponses privées aux commentaires. Chaque message part uniquement après validation sur une carte."
+    },
     "tiktok_videos_read": {
       "label": "Lire les vidéos",
       "description": "Lire le profil, les vidéos publiques et ce que le créateur peut publier."
@@ -18729,7 +18745,8 @@
       "list_videos": "Lister les vidéos",
       "get_creator_info": "Voir les options de publication",
       "get_post_status": "Voir l'état de l'envoi",
-      "upload_draft": "Envoyer aux brouillons"
+      "upload_draft": "Envoyer aux brouillons",
+      "list_accounts": "Lister les comptes"
     }
   },
   "toolReview": {

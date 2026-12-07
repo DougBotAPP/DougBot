@@ -9231,6 +9231,23 @@ export const ptBRRest = {
       description:
         "Criar campanhas, conjuntos de anúncios e anúncios (sempre pausados), editar e pausar. Ativar e mudar um orçamento sempre pedem aprovação. Arquivar e apagar pedem.",
     },
+    instagram_posts_read: {
+      label: "Ler posts e comentários",
+      description: "Ler perfis, posts, reels, resultados e comentários do Instagram.",
+    },
+    instagram_posts_write: {
+      label: "Postar e responder comentários",
+      description:
+        "Preparar posts e reels (publicados só quando aprovados em um card), responder e apagar comentários.",
+    },
+    instagram_dm_read: {
+      label: "Ler mensagens diretas",
+      description: "Listar conversas de DM e ler mensagens e eventos recebidos por webhook.",
+    },
+    instagram_dm_write: {
+      label: "Enviar mensagens diretas",
+      description: "Preparar DMs e respostas privadas a comentários. Cada mensagem só sai quando aprovada em um card.",
+    },
     tiktok_videos_read: {
       label: "Ler vídeos",
       description: "Ler o perfil, os vídeos públicos e o que o criador pode postar.",
@@ -15876,6 +15893,7 @@ export const ptBRRest = {
       get_creator_info: "Ver opções de postagem",
       get_post_status: "Ver status do envio",
       upload_draft: "Enviar aos rascunhos",
+      list_accounts: "Listar contas",
     },
   },
   toolReview: {

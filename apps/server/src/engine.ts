@@ -186,6 +186,7 @@ import {
   officeLiveExporter,
   outboundFetch,
   type PhoneDeps,
+  parseFollowRecheckDelays,
   platformCapJudge,
   platformCapReached,
   postPersonMessage,
@@ -1559,6 +1560,12 @@ export function buildEngine(o: EngineOptions) {
     skills: skillDeps,
     // A workspace's deletion revokes its grants at GitHub and Composio, and leaves a line in the log.
     connectors: connectorDeps,
+    instagramDm: {
+      publicUrl: config.PUBLIC_URL,
+      secret: config.AGENTES_SECRET,
+      maxPerHour: config.INSTAGRAM_DM_MAX_PER_HOUR,
+      followRecheckDelaysMs: parseFollowRecheckDelays(config.INSTAGRAM_DM_FOLLOW_RECHECK_MS),
+    },
     githubApp: githubAppAccess,
     // External Vault sources synced every few minutes (ADR 0144).
     vault,

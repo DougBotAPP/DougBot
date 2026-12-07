@@ -13333,6 +13333,22 @@
       "label": "Gestionar anuncios",
       "description": "Crear campañas, conjuntos de anuncios y anuncios (siempre en pausa), editarlos y pausarlos. Activar y cambiar un presupuesto siempre piden aprobación. Archivar y borrar piden."
     },
+    "instagram_posts_read": {
+      "label": "Leer publicaciones y comentarios",
+      "description": "Leer perfiles, publicaciones, reels, estadísticas y comentarios de Instagram."
+    },
+    "instagram_posts_write": {
+      "label": "Publicar y responder comentarios",
+      "description": "Preparar publicaciones y reels (solo se publican al aprobarse en una tarjeta), responder y borrar comentarios."
+    },
+    "instagram_dm_read": {
+      "label": "Leer mensajes directos",
+      "description": "Listar conversaciones de DM y leer mensajes y eventos recibidos por webhook."
+    },
+    "instagram_dm_write": {
+      "label": "Enviar mensajes directos",
+      "description": "Preparar mensajes directos y respuestas privadas a comentarios. Cada mensaje solo sale cuando se aprueba en una tarjeta."
+    },
     "tiktok_videos_read": {
       "label": "Leer videos",
       "description": "Leer el perfil, los videos públicos y lo que el creador puede publicar."
@@ -18657,7 +18673,8 @@
       "list_videos": "Listar videos",
       "get_creator_info": "Ver opciones de publicación",
       "get_post_status": "Ver estado de la subida",
-      "upload_draft": "Enviar a borradores"
+      "upload_draft": "Enviar a borradores",
+      "list_accounts": "Listar cuentas"
     }
   },
   "toolReview": {

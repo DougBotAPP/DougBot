@@ -2,7 +2,7 @@ import { and, type Executor, inArray, schema } from "@dougbot/db";
 import { CONNECTOR_CATALOG } from "./connectors/catalog";
 import { toolPrefixOfConnection } from "./connectors/connections";
 import { exposedToolName } from "./connectors/mcp";
-import { composioToolName, presetForServer } from "./connectors/presets";
+import { composioToolkitOf, composioToolName, presetForServer } from "./connectors/presets";
 import type { Approval } from "./tools/gateway";
 
 /**
@@ -53,6 +53,13 @@ const NATIVE: Record<string, { network: PostNetwork; tools: Record<string, Draft
     tools: {
       create_post: { kind: "post", text: ["text"], media: ["media"] },
       send_direct_message: { kind: "message", text: ["text"], to: ["to"] },
+    },
+  },
+  instagram: {
+    network: "instagram",
+    tools: {
+      create_post: { kind: "post", text: ["caption", "text"], media: ["media"] },
+      send_message: { kind: "message", text: ["text"], to: ["to", "comment_id"] },
     },
   },
 };
@@ -119,7 +126,7 @@ function draftToolOf(
   connection: { connector: string; serverUrl: string | null; label: string; toolPrefix: string },
 ): { network: PostNetwork; tool: DraftTool; prefix: string; ownOf: (action: string) => string } | null {
   const prefix = toolPrefixOfConnection(connection);
-  const native = NATIVE[connection.connector];
+  const native = !composioToolkitOf(connection.serverUrl) ? NATIVE[connection.connector] : undefined;
   if (native && CONNECTOR_CATALOG[connection.connector]?.native) {
     const named = prefix.replace(/-/g, "_");
     for (const [verb, tool] of Object.entries(native.tools)) {

@@ -1099,6 +1099,12 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
     ...page("drive", "/org/$orgId/drive", "drive", t("shell.drive")),
     ...page("team", "/org/$orgId/team", "agent", t("shell.team")),
     ...page("routines", "/org/$orgId/routines", "routines", t("shell.routines")),
+    {
+      id: "instagram",
+      to: "/org/$orgId/instagram",
+      icon: "bolt",
+      label: "Instagram DM",
+    },
     { id: "memory", to: "/org/$orgId/memory", icon: "book", label: t("lab.memory") },
     { id: "usage", to: "/org/$orgId/settings/usage", icon: "chart", label: t("lab.usage") },
     ...page("calendar", "/org/$orgId/calendar", "calendar", t("shell.calendar")),

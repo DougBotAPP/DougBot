@@ -17,6 +17,7 @@ import {
   forwardRelayEvent,
   HOOK_LIMIT_PER_IP,
   handleComposioWebhook,
+  handleInstagramWebhook,
   handleMetaCallback,
   handleMetaWhatsAppWebhook,
   handlePhoneCallEvent,
@@ -41,6 +42,8 @@ import {
   setWebhookSecret,
   TooManyError,
   ValidationError,
+  verifyInstagramWebhookChallenge,
+  verifyInstagramWebhookSignature,
   verifyMetaWhatsAppWebhook,
   WEBHOOK_PROVIDERS,
   type WebhookProvider,
@@ -528,6 +531,51 @@ export function registerWebhookReceiver(api: OpenAPIHono, deps: AppDeps) {
       if (error instanceof SyntaxError) return c.json({ error: "invalid body" }, 400);
       throw error;
     }
+  });
+  // Meta Instagram Unified Login webhooks (docs/adr/doug-0146-native-instagram-and-dm-automation.md).
+  api.get("/webhooks/instagram", async (c) => {
+    const ip = requestLimitIp(c.req.raw.headers, deps.config.TRUSTED_PROXIES);
+    if (!(await deps.adapters.rateLimiter.consume(`instagram-hook-ip:${ip}`, HOOK_LIMIT_PER_IP)).allowed) {
+      c.header("retry-after", "60");
+      return c.json({ error: "rate limited" }, 429);
+    }
+    const verifyToken = deps.config.CONNECTOR_INSTAGRAM_WEBHOOK_VERIFY_TOKEN;
+    if (!verifyToken) return c.json({ error: "not found" }, 404);
+    try {
+      const challenge = verifyInstagramWebhookChallenge(verifyToken, {
+        mode: c.req.query("hub.mode"),
+        verifyToken: c.req.query("hub.verify_token"),
+        challenge: c.req.query("hub.challenge"),
+      });
+      return c.text(challenge, 200, { "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store" });
+    } catch (error) {
+      if (error instanceof ForbiddenError) return c.json({ error: "forbidden" }, 403);
+      throw error;
+    }
+  });
+  api.post("/webhooks/instagram", async (c) => {
+    const ip = requestLimitIp(c.req.raw.headers, deps.config.TRUSTED_PROXIES);
+    if (!(await deps.adapters.rateLimiter.consume(`instagram-hook-ip:${ip}`, HOOK_LIMIT_PER_IP)).allowed) {
+      c.header("retry-after", "60");
+      return c.json({ error: "rate limited" }, 429);
+    }
+    const appSecret = deps.config.CONNECTOR_INSTAGRAM_APP_SECRET;
+    if (!appSecret) return c.json({ error: "not found" }, 404);
+    const raw = await readWebhookBytes(c.req.raw, META_EVENT_MAX);
+    if (raw === null) return c.json({ error: "too large" }, 413);
+    if (!verifyInstagramWebhookSignature(raw, c.req.header("x-hub-signature-256"), appSecret)) {
+      deps.log?.warn("Instagram webhook refused", { reason: "signature" });
+      return c.json({ error: "invalid signature" }, 403);
+    }
+    let payload: unknown;
+    try {
+      payload = JSON.parse(Buffer.from(raw).toString("utf8"));
+    } catch {
+      return c.json({ error: "invalid body" }, 400);
+    }
+    const result = await handleInstagramWebhook(deps.db, payload);
+    if (result.enqueued > 0) deps.wakeWorkers?.();
+    return c.json({ ok: true, ...result }, 200);
   });
   api.post("/webhooks/:provider/:endpointId", async (c) => {
     const provider = c.req.param("provider") as WebhookProvider;

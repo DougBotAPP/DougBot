@@ -31288,6 +31288,30 @@
   "scopes.meta_ads_ads_write.description": {
     "value": "Create campaigns, ad sets and ads (always paused), edit and pause them. Turning one on and changing a budget always ask. Archiving and deleting ask."
   },
+  "scopes.instagram_posts_read.label": {
+    "value": "Read posts and comments"
+  },
+  "scopes.instagram_posts_read.description": {
+    "value": "Read Instagram profiles, posts, reels, insights and comments."
+  },
+  "scopes.instagram_posts_write.label": {
+    "value": "Post and reply to comments"
+  },
+  "scopes.instagram_posts_write.description": {
+    "value": "Draft posts and reels (published only when approved on a card), reply to comments and delete comments."
+  },
+  "scopes.instagram_dm_read.label": {
+    "value": "Read direct messages"
+  },
+  "scopes.instagram_dm_read.description": {
+    "value": "List DM conversations and read messages and incoming webhook events."
+  },
+  "scopes.instagram_dm_write.label": {
+    "value": "Send direct messages"
+  },
+  "scopes.instagram_dm_write.description": {
+    "value": "Draft direct messages and comment Private Replies. Each message goes only when approved on a card."
+  },
   "scopes.tiktok_videos_read.label": {
     "value": "Read videos"
   },
@@ -44005,6 +44029,9 @@
   },
   "toolNames.label.upload_draft": {
     "value": "Send to drafts"
+  },
+  "toolNames.label.list_accounts": {
+    "value": "List accounts"
   },
   "toolReview.title": {
     "value": "Review what the agent can do on its own"

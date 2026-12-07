@@ -12986,6 +12986,22 @@
       "label": "Advertenties beheren",
       "description": "Campagnes, advertentiesets en advertenties maken (altijd gepauzeerd), bewerken en pauzeren. Aanzetten en een budget wijzigen vragen altijd. Archiveren en verwijderen vragen."
     },
+    "instagram_posts_read": {
+      "label": "Berichten en reacties lezen",
+      "description": "Instagram-profielen, berichten, reels, statistieken en reacties lezen."
+    },
+    "instagram_posts_write": {
+      "label": "Plaatsen en reageren op opmerkingen",
+      "description": "Berichten en reels opstellen (alleen gepubliceerd na goedkeuring op een kaart), reageren op opmerkingen en opmerkingen verwijderen."
+    },
+    "instagram_dm_read": {
+      "label": "Directe berichten lezen",
+      "description": "DM-gesprekken weergeven en berichten en inkomende webhook-gebeurtenissen lezen."
+    },
+    "instagram_dm_write": {
+      "label": "Directe berichten sturen",
+      "description": "Directe berichten en privéantwoorden op opmerkingen opstellen. Elk bericht wordt pas verzonden na goedkeuring op een kaart."
+    },
     "tiktok_videos_read": {
       "label": "Video's lezen",
       "description": "Het profiel, de openbare video's en wat de maker mag posten lezen."
@@ -18238,7 +18254,8 @@
       "list_videos": "Video's tonen",
       "get_creator_info": "Postopties bekijken",
       "get_post_status": "Uploadstatus bekijken",
-      "upload_draft": "Naar concepten sturen"
+      "upload_draft": "Naar concepten sturen",
+      "list_accounts": "Accounts weergeven"
     }
   },
   "toolReview": {
