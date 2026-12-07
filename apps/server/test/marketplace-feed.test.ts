@@ -18,6 +18,11 @@ afterEach(async () => {
   for (const s of servers.splice(0)) await s.close();
 });
 
+type Catalog = {
+  permissions: { canSendToFeed?: boolean };
+  bots: { id: string; name: string; source: string; feed?: { state: string } }[];
+};
+
 const TOKEN = "operator-test-token-".padEnd(48, "x");
 const READ_TOKEN = "operator-read-token-".padEnd(48, "y");
 
@@ -64,12 +69,12 @@ test("a self-hosted server's listing goes through DougBot's review and comes bac
   );
   const listing = await publishBotToMarketplace(home.db, user.id, orgId, { agentId: agent.id, name: "Recepção" });
 
-  const before = await (await owner(`/api/app/organizations/${orgId}/marketplace`)).json();
+  const before = (await (await owner(`/api/app/organizations/${orgId}/marketplace`)).json()) as Catalog;
   expect(before.permissions.canSendToFeed).toBe(true);
 
   const sent = await owner(`/api/app/organizations/${orgId}/marketplace/listings/${listing.id}/feed`, { json: {} });
   expect(sent.status).toBe(200);
-  expect((await sent.json()).state).toBe("pending");
+  expect(((await sent.json()) as { state: string }).state).toBe("pending");
 
   // DougBot's site: only the full operator token reads the queue.
   const operator = createOperatorApp(
@@ -100,7 +105,7 @@ test("a self-hosted server's listing goes through DougBot's review and comes bac
   // The feed is public and signed.
   const feed = await site.app.request("/api/marketplace-feed/v1/feed");
   expect(feed.status).toBe(200);
-  expect(Object.keys(await feed.json()).sort()).toEqual(["body", "keyId", "signature"]);
+  expect(Object.keys((await feed.json()) as object).sort()).toEqual(["body", "keyId", "signature"]);
 
   // The self-hosted server reads it, as its workers would, and every workspace there offers the item.
   const source = marketplaceFeedSourceOf(home.config, toSite);
@@ -111,10 +116,10 @@ test("a self-hosted server's listing goes through DougBot's review and comes bac
     { force: true },
   );
   expect(read.outcome).toBe("updated");
-  const after = await (await owner(`/api/app/organizations/${orgId}/marketplace`)).json();
-  const offered = after.bots.find((b: { source: string }) => b.source === "feed");
+  const after = (await (await owner(`/api/app/organizations/${orgId}/marketplace`)).json()) as Catalog;
+  const offered = after.bots.find((b) => b.source === "feed");
   expect(offered?.name).toBe("Recepção");
-  const mine = after.bots.find((b: { id: string }) => b.id === listing.itemId);
+  const mine = after.bots.find((b) => b.id === listing.itemId);
   expect(mine?.feed?.state).toBe("approved");
 });
 
@@ -138,6 +143,6 @@ test("a server without the signing key serves no feed, and one that reads none c
   const made = (await (await owner("/api/app/organizations", { json: { name: "Solo" } })).json()) as {
     organization: { id: string };
   };
-  const catalog = await (await owner(`/api/app/organizations/${made.organization.id}/marketplace`)).json();
+  const catalog = (await (await owner(`/api/app/organizations/${made.organization.id}/marketplace`)).json()) as Catalog;
   expect(catalog.permissions.canSendToFeed).toBe(false);
 });

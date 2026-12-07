@@ -12,7 +12,7 @@ their own servers should see new items as soon as they exist, without anyone tou
 ## Decision
 
 **One signed feed on DougBot's site.** The server that sets `MARKETPLACE_FEED_SERVE=on` (dougbot.app) serves
-`GET /marketplace-feed/v1/feed`: `{body, signature, keyId}`, the body a base64 JSON `{format: 1, issuedAt, revision,
+`GET /api/marketplace-feed/v1/feed`: `{body, signature, keyId}`, the body a base64 JSON `{format: 1, issuedAt, revision,
 items[]}` signed with Ed25519 by `MARKETPLACE_FEED_SIGNING_KEY` (`signFeed` in
 `packages/engine/src/marketplace/feed.ts`). The items are what its operator approved (`marketplace_feed_items`).
 
@@ -36,7 +36,7 @@ versions and nobody else can replace the item. The content is checked again wher
 sizes, no secrets, no reserved author). A newer version of a listing sent before is sent again by the outbox
 (`marketplace.feed_submit`). Its state comes back on each read of the feed (`feed_submission`: pending, approved,
 rejected with the reviewer's note, superseded by a newer send). The public intake is
-`POST /marketplace-feed/v1/submissions` and `…/submissions/status`, rate limited per address, the queue capped at 500.
+`POST /api/marketplace-feed/v1/submissions` and `…/submissions/status`, rate limited per address, the queue capped at 500.
 
 **A person approves every item.** Nothing reaches the feed on its own. The operator API (ADR 0056) reviews under
 `/review/marketplace-feed/*` (submissions to approve or reject with a note, items to withdraw or restore), which the
