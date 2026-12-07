@@ -11,6 +11,7 @@ import { publishAgentsChanged } from "../events";
 import { can, requirePermission } from "../organizations";
 import { personLocale } from "../requester";
 import { isRightHand } from "../right-hand";
+import { cronToRule } from "../rrule";
 import { SKILL_NAME, type SkillDeps, type SkillDetail, saveSkill, skillDetail, skillsOf } from "../skills";
 import { type CatalogLocale, catalogForLocale } from "./catalog";
 import { marketplaceOriginForAgents, marketplaceOriginForSkills } from "./origin";
@@ -40,6 +41,7 @@ import {
   type MarketplaceEditableAgent,
   type MarketplaceKnowledgeItem,
   type MarketplaceListingSummary,
+  type MarketplaceOperationView,
   type MarketplaceSkillPayload,
   type MarketplaceSkillView,
   type PublishMarketplaceBotInput,
@@ -337,8 +339,11 @@ export async function listMarketplaceCatalog(
   ]);
   const activeAgentById = new Map(activeAgents.map((a) => [a.id, a]));
 
+  // An operation's bots come with their team (doug-0114, addendum 2026-12-07): the Bots tab keeps to the ones alone.
+  const teamBots = new Set(curated.operations.flatMap((o) => o.members.map((m) => m.botId)));
   const allBots: MarketplaceBotView[] = [];
   for (const bot of curated.bots) {
+    if (teamBots.has(bot.id)) continue;
     const installedAgentId =
       installedBotAgent.get(bot.id) ??
       visibleAgentsForOrigin.find((a) => a.marketplaceSource?.itemKey === bot.id)?.id ??
@@ -533,8 +538,38 @@ export async function listMarketplaceCatalog(
           );
         });
 
+  const botById = new Map(curated.bots.map((b) => [b.id, b]));
+  const operations: MarketplaceOperationView[] = curated.operations.map((op) => ({
+    id: op.id,
+    slug: op.slug,
+    name: op.name,
+    summary: op.summary,
+    description: op.description,
+    category: op.category,
+    tags: op.tags,
+    authorName: op.authorName,
+    connectors: op.connectors,
+    members: op.members.flatMap((m) => {
+      const bot = botById.get(m.botId);
+      if (!bot) return [];
+      return [
+        {
+          key: m.key,
+          title: m.title,
+          lead: m.lead,
+          role: bot.role,
+          summary: bot.summary,
+          appearance: bot.appearance,
+          skills: bot.skills.map((sk) => ({ slug: sk.slug, name: sk.name })),
+          routines: m.routines.map((r) => ({ name: r.name, cron: r.cron, rule: cronToRule(r.cron, "UTC") })),
+        },
+      ];
+    }),
+  }));
+
   return {
     categories: [...MARKETPLACE_CATEGORIES],
+    operations,
     bots: filteredBots,
     skills: filteredSkills,
     editableAgents,

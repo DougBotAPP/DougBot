@@ -4,6 +4,8 @@ import type {
   ImportMarketplaceBotResult,
   ImportMarketplaceSkillInput,
   ImportMarketplaceSkillResult,
+  InstallMarketplaceOperationInput,
+  InstallMarketplaceOperationResult,
   MarketplaceAgentSyncResult,
   MarketplaceBotPublishPreview,
   MarketplaceCatalogQuery,
@@ -21,6 +23,11 @@ import type {
 export interface MarketplaceApi {
   catalog(orgId: string, query?: MarketplaceCatalogQuery): Promise<MarketplaceCatalogView>;
   importBot(orgId: string, itemId: string, input?: ImportMarketplaceBotInput): Promise<ImportMarketplaceBotResult>;
+  installOperation(
+    orgId: string,
+    itemId: string,
+    input: InstallMarketplaceOperationInput,
+  ): Promise<InstallMarketplaceOperationResult>;
   importSkill(
     orgId: string,
     itemId: string,
@@ -67,6 +74,8 @@ export function createMarketplaceApi(request: Requester): MarketplaceApi {
       }),
     importBot: (orgId, itemId, input = {}) =>
       request<ImportMarketplaceBotResult>(`${base(orgId)}/bots/${enc(itemId)}/import`, { json: input }),
+    installOperation: (orgId, itemId, input) =>
+      request<InstallMarketplaceOperationResult>(`${base(orgId)}/operations/${enc(itemId)}/install`, { json: input }),
     importSkill: (orgId, itemId, input = {}) =>
       request<ImportMarketplaceSkillResult>(`${base(orgId)}/skills/${enc(itemId)}/import`, { json: input }),
     previewBotPublish: (orgId, agentId) =>

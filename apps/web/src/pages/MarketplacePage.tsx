@@ -1,4 +1,4 @@
-import type { MarketplaceBotView, MarketplaceSkillView } from "@dougbot/client";
+import type { MarketplaceBotView, MarketplaceOperationView, MarketplaceSkillView } from "@dougbot/client";
 import { useImportMarketplaceBot, useMarketplaceCatalog, useSyncMarketplaceOrg } from "@dougbot/client";
 import {
   Button,
@@ -17,6 +17,8 @@ import { BotCard } from "@/components/marketplace/BotCard";
 import { BotDetailDialog } from "@/components/marketplace/BotDetailDialog";
 import { DougHighlight } from "@/components/marketplace/DougHighlight";
 import { useBotImported } from "@/components/marketplace/hooks";
+import { OperationCard } from "@/components/marketplace/OperationCard";
+import { OperationDialog } from "@/components/marketplace/OperationDialog";
 import { PublishMarketplaceDialog } from "@/components/marketplace/PublishMarketplaceDialog";
 import { SendSkillDialog } from "@/components/marketplace/SendSkillDialog";
 import { SkillCard } from "@/components/marketplace/SkillCard";
@@ -59,15 +61,17 @@ export function MarketplacePage({
   const [published, setPublished] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [bot, setBot] = useState<MarketplaceBotView | null>(null);
+  const [operation, setOperation] = useState<MarketplaceOperationView | null>(null);
   const [skill, setSkill] = useState<MarketplaceSkillView | null>(null);
   const [sending, setSending] = useState<MarketplaceSkillView | null>(null);
   const data = catalog.data;
   const everything = [...(data?.bots ?? []), ...(data?.skills ?? [])];
+  const allOperations = data?.operations ?? [];
   const updatesCount = everything.filter((item) => item.updateAvailable).length;
   const anyPublished = everything.some((item) => item.source === "listing");
   // Only the categories that hold something, and the one in the address, so it can always be turned off.
   const categories = (data?.categories ?? []).filter(
-    (c) => c === category || everything.some((item) => item.category === c),
+    (c) => c === category || [...everything, ...allOperations].some((item) => item.category === c),
   );
   // The filter goes with the last listing: its toggle would be gone, and nothing could turn it off.
   const onlyPublished = published && anyPublished;
@@ -75,8 +79,16 @@ export function MarketplacePage({
     searchItems(items, query).filter(
       (item) => (!category || item.category === category) && (!onlyPublished || item.source === "listing"),
     );
-  const bots = data && tab !== "skills" ? narrowed(data.bots) : [];
-  const skills = data && tab !== "bots" ? narrowed(data.skills) : [];
+  // A tab the page doesn't know shows everything, as the route does.
+  const shown: MarketplaceTab = isMarketplaceTab(tab) ? tab : "all";
+  const bots = data && (shown === "all" || shown === "bots") ? narrowed(data.bots) : [];
+  const skills = data && (shown === "all" || shown === "skills") ? narrowed(data.skills) : [];
+  // Curated only: nothing published is an operation, so "Publicados" leaves none.
+  const operations =
+    data && (shown === "all" || shown === "operations") && !onlyPublished
+      ? searchItems(allOperations, query).filter((op) => !category || op.category === category)
+      : [];
+  const found = bots.length + skills.length + operations.length;
   const reset = () => {
     setQuery("");
     setPublished(false);
@@ -157,12 +169,12 @@ export function MarketplacePage({
         ))}
       </Toolbar>
       {/* The Doug team's agents this workspace lacks, first (docs/adr/doug-0051-team-by-business.md, addendum 2026-12-06). */}
-      {tab !== "skills" && !category && !onlyPublished && data && (
+      {(shown === "all" || shown === "bots") && !category && !onlyPublished && data && (
         <DougHighlight query={query} canAdd={data.permissions.canImportBots} />
       )}
       {catalog.isLoading && <LoadingCards count={6} />}
       {catalog.isError && !data && <ErrorState error={catalog.error} onRetry={() => void catalog.refetch()} />}
-      {data && bots.length + skills.length === 0 && (
+      {data && found === 0 && (
         <EmptyState
           size="page"
           icon="search"
@@ -172,8 +184,24 @@ export function MarketplacePage({
           {w.empty.text}
         </EmptyState>
       )}
-      {data && bots.length + skills.length > 0 && (
+      {data && found > 0 && (
         <div className="ac-groups">
+          {operations.length > 0 && (
+            <section aria-labelledby="mp-operations">
+              <GroupHeading id="mp-operations" title={w.tabs.operations} count={operations.length} />
+              <ul className="mp-grid" aria-labelledby="mp-operations">
+                {operations.map((op) => (
+                  <li key={op.id}>
+                    <OperationCard
+                      operation={op}
+                      canInstall={data.permissions.canImportBots}
+                      onInstall={() => setOperation(op)}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {bots.length > 0 && (
             <section aria-labelledby="mp-bots">
               <GroupHeading id="mp-bots" title={w.tabs.bots} count={bots.length} />
@@ -206,6 +234,14 @@ export function MarketplacePage({
             </section>
           )}
         </div>
+      )}
+      {data && operation && (
+        <OperationDialog
+          key={operation.id}
+          operation={operation}
+          canInstall={data.permissions.canImportBots}
+          onClose={() => setOperation(null)}
+        />
       )}
       {data && bot && (
         <BotDetailDialog

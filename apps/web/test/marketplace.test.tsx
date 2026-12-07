@@ -3,7 +3,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
-import type { Agent } from "@dougbot/client";
+import type { Agent, MarketplaceOperationView } from "@dougbot/client";
 import { ApiError } from "@dougbot/client";
 import { cleanup, fireEvent, within } from "@testing-library/react";
 import { tagsOf } from "@/components/marketplace/PublishMarketplaceDialog";
@@ -99,6 +99,58 @@ describe("words", () => {
   });
 });
 
+const PILOT: MarketplaceOperationView = {
+  id: "builtin-operation-piloto-automatico",
+  slug: "piloto-automatico",
+  name: "Piloto Automático",
+  summary: "Um time que toca o projeto sozinho.",
+  description: "Planeja, publica, mede e cuida do caixa.",
+  category: "operations",
+  tags: ["operação"],
+  authorName: "DougBot",
+  connectors: ["instagram"],
+  members: [
+    {
+      key: "gerente",
+      title: "Gerente",
+      lead: true,
+      role: "Gerente de operação",
+      summary: "Coordena o time.",
+      appearance: null,
+      skills: [{ slug: "coordenacao-de-time", name: "Coordenação de time" }],
+      routines: [{ name: "Resumo do dia", cron: "0 8 * * 1-5", rule: null }],
+    },
+    {
+      key: "social",
+      title: "Social",
+      lead: false,
+      role: "Social media",
+      summary: "Publica nas redes.",
+      appearance: null,
+      skills: [],
+      routines: [],
+    },
+  ],
+};
+
+describe("operations", () => {
+  test("an operation is installed for a named project, its handles shown before", async () => {
+    const { state } = await open({ path: "?tab=operations", set: (f) => void (f.operations = [PILOT]) });
+    noCard("Maia");
+    await press(inCard("Piloto Automático"), "Instalar Piloto Automático");
+    const install = inDialog().getByRole("button", { name: "Instalar" }) as HTMLButtonElement;
+    expect(install.disabled).toBe(true);
+    await type(inDialog(), "Nome do projeto", "Pokémon Survivors");
+    expect(inDialog().getByText("Os agentes levam o nome dele, como @pokemon-survivors-gerente.")).toBeTruthy();
+    await press(inDialog(), "Instalar");
+    expect(calls(state, "marketplace.installOperation")[0]?.[2]).toMatchObject({
+      project: "Pokémon Survivors",
+      startNow: false,
+    });
+    expect(screen().queryByRole("dialog")).toBeNull();
+  });
+});
+
 describe("the page", () => {
   test("shows bots and skills, and the tabs show one of the two, in the address", async () => {
     const { router } = await open();
@@ -119,12 +171,12 @@ describe("the page", () => {
 
   test("search ignores accents and case, and an empty search offers to clear", async () => {
     await open();
-    await type(screen(), "Buscar bots e skills", "CALENDARIO");
+    await type(screen(), "Buscar operações, bots e skills", "CALENDARIO");
     card("Calendário editorial");
     // The bot that brings the skill is found by it.
     card("Maia");
     noCard("Vitor");
-    await type(screen(), "Buscar bots e skills", "zzzz");
+    await type(screen(), "Buscar operações, bots e skills", "zzzz");
     expect(screen().getByText("Nada encontrado")).toBeTruthy();
     await press(screen(), "Limpar filtros");
     card("Vitor");

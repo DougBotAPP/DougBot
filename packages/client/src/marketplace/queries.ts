@@ -4,6 +4,7 @@ import { keys } from "../api/keys";
 import type {
   ImportMarketplaceBotInput,
   ImportMarketplaceSkillInput,
+  InstallMarketplaceOperationInput,
   MarketplaceCatalogQuery,
   PublishMarketplaceBotInput,
   PublishMarketplaceSkillInput,
@@ -53,6 +54,25 @@ export function useImportMarketplaceBot(orgId: string) {
       void qc.invalidateQueries({ queryKey: keys.team(orgId) });
       void qc.invalidateQueries({ queryKey: keys.skills(orgId) });
       void qc.invalidateQueries({ queryKey: keys.agentSkills(orgId, result.agent.id) });
+    },
+  });
+}
+
+/** Installs an operation's whole team; the agents, routines and sidebar change at once. */
+export function useInstallMarketplaceOperation(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    meta: { silent: true },
+    mutationFn: ({ itemId, input }: { itemId: string; input: InstallMarketplaceOperationInput }) =>
+      api.marketplace.installOperation(orgId, itemId, input),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.marketplace(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.team(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.skills(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.routines(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.sidebarView(orgId) });
     },
   });
 }

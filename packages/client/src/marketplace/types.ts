@@ -1,3 +1,5 @@
+import type { ApiRule } from "../api/types";
+
 /**
  * Client types for the Marketplace of Bots and Skills (docs/adr/doug-0114-marketplace-bots-skills.md).
  */
@@ -151,8 +153,53 @@ export interface MarketplacePermissions {
   canPublish: boolean;
 }
 
+/** A whole team for one project, installed in one click (doug-0114, addendum 2026-12-07). */
+export interface MarketplaceOperationView {
+  id: string;
+  slug: string;
+  name: string;
+  summary: string;
+  description: string;
+  category: string;
+  tags: string[];
+  authorName: string;
+  /** Connector presets the team works best with, in order. */
+  connectors: string[];
+  members: MarketplaceOperationMember[];
+}
+
+export interface MarketplaceOperationMember {
+  key: string;
+  title: string;
+  lead: boolean;
+  role: string;
+  summary: string;
+  appearance: MarketplaceAppearance | null;
+  skills: { slug: string; name: string }[];
+  /** `rule`: the cron as a rule, said by `ruleSentence`; null where none says it. */
+  routines: { name: string; cron: string; rule: ApiRule | null }[];
+}
+
+export interface InstallMarketplaceOperationInput {
+  project: string;
+  startNow?: boolean;
+  locale?: string;
+}
+
+export interface InstallMarketplaceOperationResult {
+  project: string;
+  agents: { id: string; name: string; handle: string; key: string; lead: boolean }[];
+  routineIds: string[];
+  /** Left paused though asked to start: the workspace's routine cap. */
+  pausedRoutines: number;
+  folderId: string | null;
+  connectors: string[];
+}
+
 export interface MarketplaceCatalogView {
   categories: MarketplaceCategory[];
+  /** Absent from an older server. */
+  operations?: MarketplaceOperationView[];
   bots: MarketplaceBotView[];
   skills: MarketplaceSkillView[];
   editableAgents: MarketplaceEditableAgent[];

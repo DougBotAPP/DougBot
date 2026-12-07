@@ -330,3 +330,28 @@
   color: var(--ink2);
   cursor: pointer;
 }
+
+/* An operation's team (doug-0114, addendum 2026-12-07): its faces in a row, 4 apart, and its apps with their logos. */
+.mp-op__faces,
+.mp-op__apps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mp-op__apps {
+  gap: var(--space-2) var(--space-4);
+}
+.mp-op__apps > li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.mp-op__member {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}

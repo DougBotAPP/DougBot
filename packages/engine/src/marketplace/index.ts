@@ -1,4 +1,6 @@
 export * from "./catalog";
+export * from "./operation-types";
+export * from "./operations";
 export * from "./origin";
 export * from "./parts";
 export * from "./service";

@@ -2,9 +2,11 @@ import {
   deleteMarketplaceListing,
   importMarketplaceBot,
   importMarketplaceSkill,
+  installMarketplaceOperation,
   listMarketplaceCatalog,
   MARKETPLACE_CATEGORIES,
   type MarketplaceDeps,
+  OPERATION_PROJECT_MAX,
   previewBotPublish,
   publishBotToMarketplace,
   publishMarketplaceListingVersion,
@@ -154,9 +156,51 @@ const MarketplacePermissions = z
   })
   .openapi("MarketplacePermissions");
 
+const MarketplaceOperationView = z
+  .object({
+    id: z.string(),
+    slug: z.string(),
+    name: z.string(),
+    summary: z.string(),
+    description: z.string(),
+    category: z.string(),
+    tags: z.array(z.string()),
+    authorName: z.string(),
+    connectors: z.array(z.string()),
+    members: z.array(
+      z.object({
+        key: z.string(),
+        title: z.string(),
+        lead: z.boolean(),
+        role: z.string(),
+        summary: z.string(),
+        appearance: MarketplaceAppearance.nullable(),
+        skills: z.array(z.object({ slug: z.string(), name: z.string() })),
+        routines: z.array(
+          z.object({ name: z.string(), cron: z.string(), rule: z.record(z.string(), z.unknown()).nullable() }),
+        ),
+      }),
+    ),
+  })
+  .openapi("MarketplaceOperationView");
+
+const InstallMarketplaceOperationResponse = z
+  .object({
+    project: z.string(),
+    agents: z.array(
+      z.object({ id: z.uuid(), name: z.string(), handle: z.string(), key: z.string(), lead: z.boolean() }),
+    ),
+    routineIds: z.array(z.uuid()),
+    pausedRoutines: z.number().int(),
+    folderId: z.string().nullable(),
+    connectors: z.array(z.string()),
+  })
+  .openapi("InstallMarketplaceOperationResponse");
+
 const MarketplaceCatalog = z
   .object({
     categories: z.array(MarketplaceCategory),
+    operations: z.array(MarketplaceOperationView),
     bots: z.array(MarketplaceBotView),
     skills: z.array(MarketplaceSkillView),
     editableAgents: z.array(MarketplaceEditableAgent),
@@ -419,6 +463,39 @@ export function marketplaceRoutes(deps: AppDeps) {
         },
         201,
       );
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/marketplace/operations/{itemId}/install",
+      tags,
+      security,
+      summary: "Install a marketplace operation: its whole team for one project, with routines and a sidebar category",
+      request: {
+        params: ItemParams,
+        body: body(
+          z.object({
+            project: z.string().trim().min(1).max(OPERATION_PROJECT_MAX),
+            startNow: z.boolean().optional(),
+            locale: z.string().max(20).optional(),
+          }),
+        ),
+      },
+      responses: { 201: json(InstallMarketplaceOperationResponse, "Installed"), ...errors },
+    }),
+    async (c) => {
+      const { orgId, itemId } = c.req.valid("param");
+      const input = c.req.valid("json");
+      const result = await installMarketplaceOperation(
+        { ...marketplaceDeps(), pubsub: deps.adapters.pubsub },
+        c.get("user").id,
+        orgId,
+        itemId,
+        input,
+      );
+      return c.json(result, 201);
     },
   );
 

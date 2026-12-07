@@ -16,6 +16,7 @@ import {
   type MarketplaceEditableAgent,
   type MarketplaceImportedSkill,
   type MarketplaceListingSummary,
+  type MarketplaceOperationView,
   type MarketplaceOriginView,
   type MarketplacePermissions,
   type MarketplaceSkillSyncResult,
@@ -38,6 +39,8 @@ export interface FakeMarketplace {
   client: ApiClient["marketplace"];
   bots: BotSeed[];
   skills: SkillSeed[];
+  /** The operations on show (doug-0114, addendum 2026-12-07); installing one imports a fake bot per member. */
+  operations: MarketplaceOperationView[];
   /** Optional custom preview payloads per agentId for publish tests. */
   botPreviews?: Record<string, Partial<MarketplaceBotPublishPreview>>;
   /** In place of what the person's roles give. */
@@ -268,6 +271,7 @@ export function createFakeMarketplace(
         (!query.q || matchesWords(`${item.name} ${item.summary} ${item.tags.join(" ")}`, query.q));
       const view: MarketplaceCatalogView = {
         categories: [...MARKETPLACE_CATEGORIES],
+        operations: query.kind === "bot" || query.kind === "skill" ? [] : fake.operations,
         bots:
           query.kind === "skill"
             ? []
@@ -306,6 +310,35 @@ export function createFakeMarketplace(
         permissions: await permissions(orgId),
       };
       return clone(view);
+    },
+    installOperation: async (orgId, itemId, input) => {
+      log("marketplace.installOperation", orgId, itemId, input);
+      const op = fake.operations.find((o) => o.id === itemId);
+      if (!op) throw gone();
+      const slug =
+        input.project
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-+|-+$/g, "")
+          .slice(0, 16) || "proj";
+      const made: { id: string; name: string; handle: string; key: string; lead: boolean }[] = [];
+      for (const [i, m] of op.members.entries()) {
+        const bot = fake.bots[i % fake.bots.length];
+        if (!bot) throw gone();
+        const res = await client.importBot(orgId, bot.id, {
+          name: `${input.project} ${m.title}`,
+          handle: `${slug}-${m.key}`,
+        });
+        made.push({ id: res.agent.id, name: res.agent.name, handle: res.agent.handle, key: m.key, lead: m.lead });
+      }
+      return {
+        project: input.project,
+        agents: made,
+        routineIds: op.members.flatMap((m) => m.routines.map(() => crypto.randomUUID())),
+        pausedRoutines: 0,
+        folderId: "op-fake",
+        connectors: op.connectors,
+      };
     },
     importBot: async (orgId, itemId, input = {}) => {
       log("marketplace.importBot", orgId, itemId, input);
@@ -664,6 +697,6 @@ export function createFakeMarketplace(
       return clone({ marketplace: next });
     },
   };
-  const fake: FakeMarketplace = { client, bots, skills };
+  const fake: FakeMarketplace = { client, bots, skills, operations: [] };
   return fake;
 }
