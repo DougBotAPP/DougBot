@@ -552,17 +552,7 @@ jobs:
           curl -fs -H 'Accept-Language: pt-BR' "$URL/" -o index-pt.html
           for page in index.html index-pt.html; do
             grep -q 'id="root"' "$page"
-            assets=$(python3 -c '
-import re, sys
-html = open(sys.argv[1], encoding="utf-8").read()
-clean = re.sub(r"<noscript\b[^>]*>[\s\S]*?</noscript>", "", html, flags=re.I)
-s = re.search(r"<script\b(?=[^>]*\btype=[\"'\'']?module[\"'\'']?)[^>]*\bsrc=[\"'\''](/assets/[^\"'\'']+)[\"'\'']", clean, re.I)
-c = re.search(r"<link\b(?=[^>]*\brel=[\"'\'']?stylesheet[\"'\'']?)[^>]*\bhref=[\"'\''](/assets/[^\"'\'']+)[\"'\'']", clean, re.I)
-if not s or not c:
-    sys.exit(f"{sys.argv[1]} missing module script or stylesheet")
-print(s.group(1))
-print(c.group(1))
-' "$page")
+            assets=$(python3 -c 'import re, sys; h = open(sys.argv[1], encoding="utf-8").read(); c = re.sub(r"<noscript\b[^>]*>[\s\S]*?</noscript>", "", h, flags=re.I); sm = re.search(r"<script\b(?=[^>]*\btype=[\"\x27]?module[\"\x27]?)[^>]*\bsrc=[\"\x27](/assets/[^\"\x27]+)[\"\x27]", c, re.I); cm = re.search(r"<link\b(?=[^>]*\brel=[\"\x27]?stylesheet[\"\x27]?)[^>]*\bhref=[\"\x27](/assets/[^\"\x27]+)[\"\x27]", c, re.I); sys.exit(f"{sys.argv[1]} missing module script or stylesheet") if not (sm and cm) else print(sm.group(1) + "\n" + cm.group(1))' "$page")
             for asset in $assets; do
               curl -fs "$URL$asset" -o /dev/null
             done
