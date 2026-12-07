@@ -127,7 +127,19 @@ stores it as `meta.fromBrowser` (app messages only), and the agent reads `FROM_B
 `person_browser_do`/`person_browser_read` in that tab, never the agent's own browser or `web_task`, and if those tools
 are missing the panel just closed. The tools' own description says the same.
 
-**CLI sessions list them up front.** `person_browser_read` and `person_browser_do` joined `DIRECT_TOOLS`
+**The panel shows the work, not only the answer.** The agent's face and name head its replies; "Nesta aba" names the
+page the agent works on and follows the tab; a first look offers the usual browser work in one tap (summarize the
+page, fill its form, pull its data into a table, mark spots and ask); and while a run works, its steps show as a card
+in the conversation, in the person's words (`STEP_TOOLS` and the `step_*` strings: a tool with no words of its own
+shows no line, never its name), folded into "Feito · N passos" when it ends.
+
+**The agent hands the tab over for what only the person can do.** `person_browser_hand_over {message}` (a sign-in, a
+code that came by text, a captcha, a payment in their bank's app) brings the tab to the front and shows the message
+with Continuar and "Agora não dá", in the panel and on the page (the same card as Aprovar); the call is the `handoff`
+op of `TabCall` and waits up to `TAB_ACT_MS` for `done`. The agent never types a password: it hands over and goes on
+when they tap Continuar, reading the page again first. `WHOSE` tells the agent so.
+
+**CLI sessions list them up front.** `person_browser_read`, `person_browser_do` and `person_browser_hand_over` joined `DIRECT_TOOLS`
 (`cli-session/tool-catalog.ts`): behind `tool_search`, an agent on Claude Code or Codex found its own browser tools
 first and never looked.
 
@@ -135,4 +147,6 @@ Checked end to end in Chromium with the built panel and a local server (DeepSeek
 asked to fill a supplier form and send it, it asked to use the tab (2.8 s), filled every field, stopped at the send
 button for Aprovar and sent it (form received at 8.9 s), in the same tab; asked to open a site while on another page,
 it navigated that tab with no new one; a marked spot was read back by the agent; Parar canceled the run; a server
-restart showed "Reconectando…" for about 3 s and the next reply arrived live.
+restart showed "Reconectando…" for about 3 s and the next reply arrived live; at a store's sign-in it handed the tab
+over, and after the person signed in and tapped Continuar it read the open order. Recorded again on real sites
+(a public order form, Wikipedia, GitHub's sign-in).

@@ -166,6 +166,7 @@ declare namespace chrome {
       index: number;
       windowId: number;
       url?: string;
+      favIconUrl?: string;
       title?: string;
       active: boolean;
       pinned?: boolean;
@@ -214,7 +215,14 @@ declare namespace chrome {
       addListener(
         cb: (
           tabId: number,
-          change: { status?: string; url?: string; title?: string; pinned?: boolean; groupId?: number },
+          change: {
+            status?: string;
+            url?: string;
+            title?: string;
+            favIconUrl?: string;
+            pinned?: boolean;
+            groupId?: number;
+          },
           tab: Tab,
         ) => void,
       ): void;

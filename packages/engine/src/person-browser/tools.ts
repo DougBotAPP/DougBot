@@ -31,6 +31,7 @@ import {
   type TabCall,
   type TabLink,
   TabLinkError,
+  type TabReply,
   tabLinkOf,
 } from "./link";
 import { observationOfTab, type PersonTabLink, personTabSurface } from "./surface";
@@ -115,7 +116,7 @@ const NO_JUDGE: Judge = {
 
 /** What every description says: whose browser it is, and what that asks of the agent. */
 const WHOSE =
-  "The browser of the person you work for in this run, in their own Chrome beside their DougBot panel, signed in to their accounts. They see every step and can stop you at any time. When their message came from that panel, or they ask you to do something in their browser or on a site where they are signed in, this is the browser for the web work: open the site here (an `open` step navigates the tab beside their panel), read it, fill it, click it. Your own browser is only for background reading nobody asked to watch. Never pay, send something to other people, delete or publish there without their clear yes in this conversation first. Passwords are never typed: they sign in themselves.";
+  "The browser of the person you work for in this run, in their own Chrome beside their DougBot panel, signed in to their accounts. They see every step and can stop you at any time. When their message came from that panel, or they ask you to do something in their browser or on a site where they are signed in, this is the browser for the web work: open the site here (an `open` step navigates the tab beside their panel), read it, fill it, click it. Your own browser is only for background reading nobody asked to watch. Never pay, send something to other people, delete or publish there without their clear yes in this conversation first. Passwords are never typed: they sign in themselves. At a sign-in, a code, a captcha or anything only they can do, hand them the tab with person_browser_hand_over and go on when they tap Continuar.";
 
 const MODE_APPROVE =
   "The person's panel is in \"Aprovar envios\": the step that can't be undone (a form's submit, send, pay, buy, delete, publish, Enter that sends a form) waits for their Aprovar in the panel, up to about three minutes. Plan the whole task anyway; if they say no, that step fails and says so: don't try it again, ask them in the chat.";
@@ -138,9 +139,15 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
   const delivered = createReadDeliveries(now);
 
   /** The person's tab for this call, asking them first when they haven't let agents act there yet. */
-  async function linkFor(
-    ctx: ToolContext,
-  ): Promise<{ ok: true; link: PersonTabLink; key: string } | { ok: false; text: string }> {
+  async function linkFor(ctx: ToolContext): Promise<
+    | {
+        ok: true;
+        link: PersonTabLink;
+        key: string;
+        handOver: (message: string) => Promise<Extract<TabReply, { ok: true }>>;
+      }
+    | { ok: false; text: string }
+  > {
     if (!pubsub) return { ok: false, text: "The person's browser isn't available on this server." };
     const person = await personBehindCall(ctx);
     if (!person) {
@@ -184,6 +191,7 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
     return {
       ok: true,
       key: `${ctx.orgId}:${person}:${ctx.agentId}`,
+      handOver: (message) => call({ agent: who, op: "handoff", message }, TAB_ACT_MS),
       link: {
         look: () => call({ agent: who, op: "look" }, TAB_LOOK_MS),
         act: (action, settle) => call({ agent: who, op: "act", action, settle }, TAB_ACT_MS),
@@ -317,8 +325,53 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
       },
     },
     {
+      name: "person_browser_hand_over",
+      description: `Hands the tab in the person's own browser to them for what only they can do there: sign in, type a code they got, solve a captcha, pick a file, confirm a payment in their bank's app. Their panel and the page show your \`message\` with Continuar; this waits until they tap it (up to about three minutes) and then you go on, reading the page again first. ${WHOSE}`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          message: {
+            type: "string",
+            description:
+              "What they should do, in their language and in one short sentence (`Entre na sua conta e toque em Continuar`).",
+            maxLength: 300,
+          },
+        },
+        required: ["message"],
+        additionalProperties: false,
+      },
+      scope: BROWSER_SCOPE,
+      readsOutside: true,
+      execute: async (input, ctx) => {
+        const message = typeof input.message === "string" ? input.message.trim().slice(0, 300) : "";
+        if (!message) return { content: "Say in `message` what they should do.", isError: true };
+        const linked = await linkFor(ctx);
+        if (!linked.ok) return { content: linked.text, isError: true };
+        let reply: Extract<TabReply, { ok: true }>;
+        try {
+          reply = await linked.handOver(message);
+        } catch (error) {
+          if (error instanceof TabLinkError && error.code === "timeout") {
+            return {
+              content:
+                "They haven't tapped Continuar in three minutes. Say in the chat what's waiting for them there, and go on when they answer.",
+            };
+          }
+          return { content: error instanceof Error ? error.message : String(error), isError: true };
+        }
+        if (reply.done === false) {
+          return { content: "They said they can't do it now. Ask them in the chat how to go on, without that step." };
+        }
+        delivered.forget(ctx.runId, linked.key);
+        return {
+          content:
+            "They tapped Continuar: the tab is yours again. Read the page before the next step, it may have changed.",
+        };
+      },
+    },
+    {
       name: "person_browser_do",
-      description: `Does steps in the person's own browser in one go (open, fill, click, wait), checking each one. ${WHOSE} The first \`open\` makes a tab of yours there, beside theirs; without one you act on the tab in front of them. Name each target in words or by its number; give \`expect\` on steps whose result matters. Each step waits for the page to settle and the answer says what changed. A form that asks for a name, company, tax id, email, phone or address: look in vault_list (kind "contact") first, fill it with one \`fill_contact\` step, and ask the person only for what it says is missing.`,
+      description: `Does steps in the person's own browser in one go (open, fill, click, wait), checking each one. ${WHOSE} An \`open\` step navigates the tab beside their panel, the one they are looking at. Name each target in words or by its number; give \`expect\` on steps whose result matters. Each step waits for the page to settle and the answer says what changed. A form that asks for a name, company, tax id, email, phone or address: look in vault_list (kind "contact") first, fill it with one \`fill_contact\` step, and ask the person only for what it says is missing.`,
       inputSchema: {
         type: "object",
         properties: { steps: { type: "array", minItems: 1, maxItems: MAX_PLAN_STEPS, items: STEP_SCHEMA } },

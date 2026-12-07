@@ -18,13 +18,15 @@ import { capture, finalStep, forgetTab, look, perform, type TabAction } from "./
 
 export interface AgentCall {
   agent: { id: string; name: string };
-  op: "ask" | "look" | "act" | "capture";
+  op: "ask" | "look" | "act" | "capture" | "handoff";
   action?: TabAction & { kind: string };
+  /** `handoff`: what the person should do before Continuar. */
+  message?: string;
   settle?: boolean;
 }
 
 export type CallReply =
-  | { ok: true; allowed?: boolean; look?: unknown; image?: unknown }
+  | { ok: true; allowed?: boolean; look?: unknown; image?: unknown; done?: boolean }
   | { ok: false; error: string; code?: "stopped" | "refused" | "no_tab" | "busy" | "declined" };
 
 export type { AgentMode };
@@ -37,8 +39,13 @@ export function callOf(v: unknown): AgentCall | null {
   const c = v as Record<string, unknown>;
   const agent = c.agent as Record<string, unknown> | undefined;
   if (!agent || typeof agent.id !== "string" || typeof agent.name !== "string") return null;
-  if (c.op !== "ask" && c.op !== "look" && c.op !== "act" && c.op !== "capture") return null;
+  if (c.op !== "ask" && c.op !== "look" && c.op !== "act" && c.op !== "capture" && c.op !== "handoff") return null;
   const out: AgentCall = { agent: { id: agent.id, name: agent.name.slice(0, 80) }, op: c.op };
+  if (c.op === "handoff") {
+    const message = typeof c.message === "string" ? c.message.trim().slice(0, 300) : "";
+    if (!message) return null;
+    out.message = message;
+  }
   if (c.op === "act") {
     const a = c.action as { kind?: unknown } | undefined;
     if (!a || typeof a !== "object" || typeof a.kind !== "string") return null;
@@ -212,10 +219,15 @@ export function createAgents(deps: Deps) {
    * "Aprovar envios": asks the person in BOTH the side panel bar and the in-page top-layer card.
    * Whichever button they click (with `event.isTrusted` on the page) resolves the step immediately.
    */
-  function confirmStep(tabId: number, name: string, label: string): Promise<boolean> {
+  function confirmStep(
+    tabId: number,
+    name: string,
+    promptText: string,
+    yesText = t("agentApprove"),
+    noText = t("agentDecline"),
+  ): Promise<boolean> {
     return new Promise((resolve) => {
       let done = false;
-      const promptText = t("agentConfirm", [name, label]);
       const finish = (yes: boolean) => {
         if (done) return;
         done = true;
@@ -230,23 +242,23 @@ export function createAgents(deps: Deps) {
       const timer = setTimeout(() => finish(false), CONFIRM_MS);
       resting = null;
 
-      postToWorker({ type: "approval-state", waiting: { agentName: name, label, tabId } });
+      postToWorker({ type: "approval-state", waiting: { agentName: name, label: promptText, tabId } });
       void workerRpc("page-status", {
         tabId,
         payload: {
           mode: "approval",
           agentName: name,
           label: promptText,
-          approveText: t("agentApprove"),
-          declineText: t("agentDecline"),
+          approveText: yesText,
+          declineText: noText,
         },
       }).catch(() => undefined);
 
       show(
         "waiting",
         promptText,
-        el("button", { type: "button", className: "primary small", onclick: () => finish(true) }, t("agentApprove")),
-        el("button", { type: "button", className: "secondary small", onclick: () => finish(false) }, t("agentDecline")),
+        el("button", { type: "button", className: "primary small", onclick: () => finish(true) }, yesText),
+        el("button", { type: "button", className: "secondary small", onclick: () => finish(false) }, noText),
       );
     });
   }
@@ -387,10 +399,23 @@ export function createAgents(deps: Deps) {
     working(call.agent.name, tabId);
     if (call.op === "look") return { ok: true, look: await look(tabId) };
     if (call.op === "capture") return { ok: true, image: await capture(tabId) };
+    if (call.op === "handoff") {
+      // The person's turn on the page (a sign-in, a code): the tab comes to the front and waits for Continuar.
+      await chrome.tabs.update(tabId, { active: true }).catch(() => undefined);
+      const done = await confirmStep(
+        tabId,
+        call.agent.name,
+        t("agentHandoff", [call.agent.name, call.message ?? ""]),
+        t("agentContinue"),
+        t("agentCantNow"),
+      );
+      working(call.agent.name, tabId);
+      return { ok: true, done };
+    }
     const action = call.action as TabAction;
     if (mode === "approve") {
       const label = await finalStep(tabId, action).catch(() => null);
-      if (label !== null && !(await confirmStep(tabId, call.agent.name, label))) {
+      if (label !== null && !(await confirmStep(tabId, call.agent.name, t("agentConfirm", [call.agent.name, label])))) {
         working(call.agent.name, tabId);
         return {
           ok: false,

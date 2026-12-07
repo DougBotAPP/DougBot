@@ -170,7 +170,95 @@ const ui = {
   send: null as HTMLButtonElement | null,
   marks: null as HTMLElement | null,
   conn: null as HTMLElement | null,
+  here: null as HTMLElement | null,
+  headFace: null as HTMLElement | null,
+  markButton: null as HTMLButtonElement | null,
 };
+
+/** The agents' own colors (`AGENT_COLORS` in packages/tokens), as the panel paints a face. */
+const FACE_COLORS: Record<string, string> = {
+  sky: "#4ea3e0",
+  indigo: "#5b5fe0",
+  violet: "#8a5cf0",
+  rose: "#e5486a",
+  amber: "#e8a21a",
+  green: "#2fb45a",
+  teal: "#16a394",
+  graphite: "#5f6670",
+};
+
+/** An agent's face: its initial on its color (the Doug on the brand's green). */
+function face(a: Agent, size: "s" | "m" | "l"): HTMLElement {
+  const node = el(
+    "span",
+    { className: `face face--${size}`, ariaHidden: "true" },
+    (a.name.trim()[0] ?? "?").toUpperCase(),
+  );
+  const look = a.appearance?.color;
+  const color = look ? (FACE_COLORS[look] ?? (/^#[0-9a-f]{6}$/i.test(look) ? look : undefined)) : undefined;
+  if (color && !(a.builtin === "right_hand" || a.handle === "doug")) node.style.setProperty("--face", color);
+  else node.classList.add("face--brand");
+  return node;
+}
+
+/** "Nesta aba": the page the agent works on, kept up to date as the tab moves. */
+async function drawHere() {
+  const box = ui.here;
+  if (!box || tabId === undefined) return;
+  const tab = await chrome.tabs.get(tabId).catch(() => undefined);
+  const info = tabInfo(tab);
+  if (!info) {
+    box.replaceChildren(
+      el("span", { className: "here__icon here__icon--blank", ariaHidden: "true" }),
+      el("span", { className: "here__text" }, el("span", { className: "here__title" }, t("panelHereNone"))),
+    );
+    return;
+  }
+  const icon = tab?.favIconUrl?.startsWith("http")
+    ? el("img", { className: "here__icon", src: tab.favIconUrl, alt: "" })
+    : el("span", { className: "here__icon here__icon--blank", ariaHidden: "true" });
+  icon.addEventListener("error", () => icon.replaceWith(el("span", { className: "here__icon here__icon--blank" })));
+  box.replaceChildren(
+    icon,
+    el(
+      "span",
+      { className: "here__text" },
+      el("span", { className: "here__title" }, info.title || host(info.url)),
+      el("span", { className: "here__host" }, `${t("panelHere")} · ${host(info.url)}`),
+    ),
+  );
+}
+
+/** What a first look offers: the usual browser work in one click. */
+function emptyState(a: Agent): HTMLElement {
+  const ask = (text: string) => () => {
+    if (!ui.input) return;
+    ui.input.value = text;
+    void sendMessage();
+  };
+  const suggestion = (glyph: string, label: string, onclick: () => void) =>
+    el(
+      "button",
+      { type: "button", className: "suggest", onclick },
+      el("span", { className: "suggest__glyph", ariaHidden: "true" }, glyph),
+      el("span", {}, label),
+    );
+  return el(
+    "div",
+    { className: "empty" },
+    face(a, "l"),
+    el("p", { className: "empty__title" }, t("panelHello", a.name)),
+    el("p", { className: "empty__lead" }, t("panelHelloLead")),
+    el(
+      "div",
+      { className: "suggests" },
+      suggestion("≡", t("panelTrySummary"), ask(t("panelTrySummaryAsk"))),
+      suggestion("✎", t("panelTryFill"), ask(t("panelTryFillAsk"))),
+      suggestion("▦", t("panelTryTable"), ask(t("panelTryTableAsk"))),
+      suggestion("◎", t("panelTryMark"), () => void toggleMarking()),
+    ),
+  );
+}
 
 /** What the conversation shows: messages by id, the live reply of the run at work, and that run. */
 const state = {
@@ -179,6 +267,7 @@ const state = {
   draft: null as { runId: string; node: HTMLElement } | null,
   runId: null as string | null,
   working: false,
+  trail: null as Trail | null,
 };
 
 async function openConversation(next: Api, seq: number) {
@@ -213,16 +302,15 @@ function drawShell(orgs: Org[], org: Org, list: Agent[]) {
     const found = list.find((a) => a.id === pickAgent.value);
     if (!found || !orgId) return;
     agent = found;
+    const nextFace = face(found, "s");
+    ui.headFace?.replaceWith(nextFace);
+    ui.headFace = nextFace;
     const p = await prefs();
     await savePrefs({ ...p, agentId: { ...(p.agentId ?? {}), [orgId]: found.id } });
     void openChat(startSeq);
   };
-  const head = el(
-    "header",
-    { className: "head" },
-    el("span", { className: "head__mark", ariaHidden: "true" }),
-    pickAgent,
-  );
+  ui.headFace = agent ? face(agent, "s") : el("span", { className: "face face--s" });
+  const head = el("header", { className: "head" }, ui.headFace, pickAgent);
   if (orgs.length > 1) {
     const pickOrg = el("select", { className: "pick pick--org" });
     for (const o of orgs) pickOrg.append(el("option", { value: o.id, selected: o.id === org.id }, o.name));
@@ -255,20 +343,28 @@ function drawShell(orgs: Org[], org: Org, list: Agent[]) {
   });
   ui.input.addEventListener("input", () => fitInput());
   ui.send = el("button", { type: "button", className: "send", onclick: () => onSendButton() }, "");
-  const mark = el(
+  ui.markButton = el(
     "button",
-    { type: "button", className: "tool", title: t("panelMark"), onclick: () => void toggleMarking() },
-    "◎",
+    { type: "button", className: "tool", title: t("panelMarkHint"), onclick: () => void toggleMarking() },
+    el("span", { className: "tool__glyph", ariaHidden: "true" }, "◎"),
+    el("span", {}, t("panelMark")),
   );
   const composer = el(
     "div",
     { className: "composer" },
     ui.marks,
-    el("div", { className: "row" }, mark, ui.input, ui.send),
+    el(
+      "div",
+      { className: "box" },
+      ui.input,
+      el("div", { className: "row" }, ui.markButton, el("span", { className: "row__gap" }), ui.send),
+    ),
   );
+  ui.here = el("div", { className: "here" });
   const agentBar = el("div", { className: "bar bar--agent", hidden: true } as Partial<HTMLDivElement>);
   agentBar.setAttribute("role", "status");
-  show(head, agentBar, ui.conn, ui.list, ui.status, composer);
+  show(head, ui.here, agentBar, ui.conn, ui.list, composer);
+  void drawHere();
   drawSendButton();
   ui.input.focus();
 }
@@ -318,7 +414,7 @@ async function catchUp() {
   if (!list || at !== channelId) return;
   for (const m of list) addMessage(m);
   if (state.messages.size === 0 && ui.list && agent) {
-    ui.list.replaceChildren(el("p", { className: "empty" }, t("panelEmpty", agent.name)));
+    ui.list.replaceChildren(emptyState(agent));
   }
   scrollDown(true);
 }
@@ -337,10 +433,13 @@ function addMessage(m: Message) {
   const mine = m.author.type === "person";
   const pending = m.clientId ? state.pending.get(m.clientId) : undefined;
   const node = bubble(m.body, mine);
+  if (!mine && !(state.draft && (m.agentRunId === state.draft.runId || !m.agentRunId))) withWho(node);
   if (pending) {
     pending.replaceWith(node);
     if (m.clientId) state.pending.delete(m.clientId);
   } else if (!mine && state.draft && (m.agentRunId === state.draft.runId || !m.agentRunId)) {
+    const who = state.draft.node.querySelector(".who");
+    if (who) node.prepend(who);
     state.draft.node.replaceWith(node);
     state.draft = null;
   } else {
@@ -354,6 +453,16 @@ function bubble(text: string, mine: boolean): HTMLElement {
   if (mine) node.textContent = text;
   else node.append(renderMarkdown(text));
   return node;
+}
+
+/** The agent's face and name over the first of its messages in a row. */
+function withWho(node: HTMLElement) {
+  const list = ui.list;
+  if (!list || !agent) return;
+  let prev = list.lastElementChild;
+  while (prev?.classList.contains("trail")) prev = prev.previousElementSibling;
+  if (prev?.classList.contains("msg--agent")) return;
+  node.prepend(el("div", { className: "who" }, face(agent, "s"), el("span", { className: "who__name" }, agent.name)));
 }
 
 function scrollDown(force = false) {
@@ -388,10 +497,12 @@ function onChannelEvent(event: LiveEvent) {
       if (!ui.list) return;
       if (!state.draft || state.draft.runId !== event.runId) {
         const node = el("div", { className: "msg msg--agent msg--live" });
+        withWho(node);
         ui.list.append(node);
         state.draft = { runId: event.runId as string, node };
       }
-      state.draft.node.replaceChildren(renderMarkdown(text));
+      const who = state.draft.node.querySelector(".who");
+      state.draft.node.replaceChildren(...(who ? [who] : []), renderMarkdown(text));
       if (!text.trim()) {
         state.draft.node.remove();
         state.draft = null;
@@ -404,42 +515,119 @@ function onChannelEvent(event: LiveEvent) {
       if (!mine(event.agentId) || event.threadId) return;
       if (event.tool === null) return;
       setWorking(true, event.runId as string);
-      say(stepWords(event));
+      addStep(stepWords(event));
       return;
     }
     case "agent.idle":
     case "run.finished":
     case "run.canceled":
       if (event.background || !mine(event.agentId) || event.threadId) return;
-      if (!state.runId || !event.runId || event.runId === state.runId) setWorking(false, null);
+      if (!state.runId || !event.runId || event.runId === state.runId) {
+        endTrail(event.type === "run.canceled");
+        setWorking(false, null);
+      }
       return;
   }
 }
 
 /** What the agent does now, in a few words: its own line before the call, else the step's label. */
+/** Tools a step names in the person's words (the rest show no line of their own: no tool names on this screen). */
+const STEP_TOOLS = new Set([
+  "person_browser_read",
+  "person_browser_do",
+  "person_browser_hand_over",
+  "web_search",
+  "web_fetch",
+  "image_search",
+  "vault_list",
+  "read_artifact",
+  "create_artifact",
+  "ask_agent",
+]);
+
 function stepWords(event: LiveEvent): string {
   const said = typeof event.said === "string" ? event.said.trim() : "";
   if (said) return said;
-  const detail = typeof event.detail === "string" ? event.detail : "";
   const tool = String(event.tool ?? "");
-  if (tool.startsWith("person_browser")) return detail || (agent ? t("panelWorking", agent.name) : "");
-  return detail ? `${tool.replace(/_/g, " ")} · ${detail}` : tool.replace(/_/g, " ");
+  return STEP_TOOLS.has(tool) ? t(`step_${tool}`) : "";
 }
 
-function say(text: string) {
-  if (!ui.status) return;
-  ui.status.replaceChildren(el("span", { className: "status__dot" }), el("span", {}, text));
-  ui.status.hidden = !state.working;
+// ── What the agent does, step by step ───────────────────────────────────────────────────────────────────────────────
+
+interface Trail {
+  node: HTMLElement;
+  head: HTMLElement;
+  steps: HTMLElement;
+  words: string[];
+}
+
+/** The run's steps as it works: a card in the conversation, folded into one line when the run ends. */
+function startTrail(): Trail | null {
+  if (state.trail) return state.trail;
+  if (!ui.list || !agent) return null;
+  const head = el(
+    "div",
+    { className: "trail__head" },
+    el("span", { className: "ring", ariaHidden: "true" }),
+    el("span", {}, t("panelWorking", agent.name)),
+  );
+  const steps = el("ol", { className: "trail__steps" });
+  const node = el("div", { className: "trail" }, head, steps);
+  ui.list.querySelector(".empty")?.remove();
+  ui.list.append(node);
+  state.trail = { node, head, steps, words: [] };
+  scrollDown();
+  return state.trail;
+}
+
+function addStep(words: string) {
+  const trail = startTrail();
+  if (!trail || !words || trail.words.at(-1) === words) return;
+  trail.words.push(words);
+  for (const li of trail.steps.querySelectorAll("li")) li.classList.add("done");
+  trail.steps.append(el("li", {}, words));
+  scrollDown();
+}
+
+function endTrail(stopped = false) {
+  const trail = state.trail;
+  state.trail = null;
+  if (!trail) return;
+  if (trail.words.length === 0) {
+    trail.node.remove();
+    return;
+  }
+  for (const li of trail.steps.querySelectorAll("li")) li.classList.add("done");
+  const n = String(trail.words.length);
+  const one = trail.words.length === 1;
+  const label = stopped
+    ? t(one ? "panelStepStopped" : "panelStepsStopped", n)
+    : t(one ? "panelStepDone" : "panelStepsDone", n);
+  const toggle = el(
+    "button",
+    { type: "button", className: "trail__toggle" },
+    el(
+      "span",
+      { className: stopped ? "trail__mark trail__mark--stop" : "trail__mark", ariaHidden: "true" },
+      stopped ? "■" : "✓",
+    ),
+    el("span", {}, label),
+    el("span", { className: "trail__chev", ariaHidden: "true" }, "›"),
+  );
+  toggle.setAttribute("aria-expanded", "false");
+  toggle.onclick = () => {
+    const open = trail.node.classList.toggle("trail--open");
+    toggle.setAttribute("aria-expanded", String(open));
+  };
+  trail.head.replaceWith(toggle);
+  trail.node.classList.add("trail--done");
 }
 
 function setWorking(on: boolean, runId: string | null) {
   state.working = on;
   if (runId) state.runId = runId;
   if (!on) state.runId = null;
-  if (ui.status) {
-    if (on && agent && ui.status.hidden) say(t("panelWorking", agent.name));
-    ui.status.hidden = !on;
-  }
+  if (on) startTrail();
   drawSendButton();
 }
 
@@ -658,6 +846,7 @@ async function clearMarks() {
 }
 
 function drawMarks() {
+  if (ui.markButton) ui.markButton.dataset.on = marking.on ? "1" : "";
   const box = ui.marks;
   if (!box) return;
   const n = marking.annotations.length;
@@ -730,6 +919,7 @@ chrome.tabs.onUpdated.addListener((updated, change, tab) => {
     });
   }
   if (updated !== tabId) return;
+  if (change.title !== undefined || change.url !== undefined || change.favIconUrl !== undefined) void drawHere();
   if (change.url && marking.url && change.url !== marking.url && marking.annotations.length > 0) void clearMarks();
 });
 

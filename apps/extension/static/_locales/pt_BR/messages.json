@@ -384,7 +384,7 @@
     "message": "Parar"
   },
   "panelMark": {
-    "message": "Marcar pontos"
+    "message": "Marcar"
   },
   "panelMarked": {
     "message": "$COUNT$ ponto(s) marcado(s)",
@@ -396,14 +396,6 @@
   },
   "panelUnmark": {
     "message": "Tirar os pontos"
-  },
-  "panelEmpty": {
-    "message": "O $NAME$ trabalha nesta aba: abre sites, lê, preenche e clica, na sua frente. Peça o que precisa.",
-    "placeholders": {
-      "name": {
-        "content": "$1"
-      }
-    }
   },
   "panelWorking": {
     "message": "$NAME$ trabalhando…",
@@ -433,5 +425,115 @@
   },
   "panelTabGone": {
     "message": "A aba deste painel fechou."
+  },
+  "agentHandoff": {
+    "message": "$NAME$ precisa de você nesta página: $MESSAGE$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      },
+      "message": {
+        "content": "$2"
+      }
+    }
+  },
+  "agentContinue": {
+    "message": "Continuar"
+  },
+  "agentCantNow": {
+    "message": "Agora não dá"
+  },
+  "panelMarkHint": {
+    "message": "Marque pontos na página para o agente ver o que você quer dizer"
+  },
+  "panelHere": {
+    "message": "Nesta aba"
+  },
+  "panelHereNone": {
+    "message": "Uma página do Chrome. Abra um site nesta aba."
+  },
+  "panelHello": {
+    "message": "Oi! Sou o $NAME$.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "panelHelloLead": {
+    "message": "Trabalho nesta aba com você. Abro sites, leio, preencho e clico, e você vê cada passo."
+  },
+  "panelTrySummary": {
+    "message": "Resumir esta página"
+  },
+  "panelTrySummaryAsk": {
+    "message": "Resume esta página para mim em poucos tópicos."
+  },
+  "panelTryFill": {
+    "message": "Preencher o formulário daqui"
+  },
+  "panelTryFillAsk": {
+    "message": "Preenche o formulário desta página com os meus dados. Me pergunta o que faltar e não envia sem eu aprovar."
+  },
+  "panelTryTable": {
+    "message": "Tirar os dados em tabela"
+  },
+  "panelTryTableAsk": {
+    "message": "Tira os dados principais desta página e me mostra numa tabela."
+  },
+  "panelTryMark": {
+    "message": "Marcar pontos e perguntar"
+  },
+  "panelStepsDone": {
+    "message": "Feito · $COUNT$ passos",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "panelStepsStopped": {
+    "message": "Parado · $COUNT$ passos",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "step_person_browser_read": {
+    "message": "Lendo a página"
+  },
+  "step_person_browser_do": {
+    "message": "Agindo na página"
+  },
+  "step_person_browser_hand_over": {
+    "message": "Esperando você na página"
+  },
+  "step_web_search": {
+    "message": "Pesquisando na web"
+  },
+  "step_web_fetch": {
+    "message": "Lendo um site"
+  },
+  "step_image_search": {
+    "message": "Procurando imagens"
+  },
+  "step_vault_list": {
+    "message": "Olhando seus dados salvos"
+  },
+  "step_read_artifact": {
+    "message": "Lendo um arquivo"
+  },
+  "step_create_artifact": {
+    "message": "Criando um arquivo"
+  },
+  "step_ask_agent": {
+    "message": "Perguntando a um colega"
+  },
+  "panelStepDone": {
+    "message": "Feito · 1 passo"
+  },
+  "panelStepStopped": {
+    "message": "Parado · 1 passo"
   }
 }
