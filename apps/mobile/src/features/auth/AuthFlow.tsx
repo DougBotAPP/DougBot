@@ -1,7 +1,7 @@
 import { invitationQuery, type SignInOptions, useApi, useAuthConfig } from "@dougbot/client";
 import { type HumanAction, humanCheckHeaders, withHumanCheck } from "@dougbot/client/lib/human-check";
 import { legalLinkFor } from "@dougbot/client/lib/legal-links";
-import { CLOUD_SERVER, helpUrl, serverHost } from "@dougbot/client/lib/server";
+import { CLOUD_SERVER, serverHost } from "@dougbot/client/lib/server";
 import {
   emailTypoFix,
   isEmail,
@@ -10,6 +10,7 @@ import {
   passwordState,
   webmailOf,
 } from "@dougbot/client/lib/text";
+import { DOWNLOAD_URL } from "@dougbot/i18n/docs";
 import { useQuery } from "@tanstack/react-query";
 import { useIsFocused } from "expo-router";
 import { openBrowserAsync } from "expo-web-browser";
@@ -28,7 +29,7 @@ import { AuthLink } from "@/ui/auth/AuthLink";
 import { AuthScaffold, CENTER } from "@/ui/auth/AuthScaffold";
 import { PasswordField } from "@/ui/auth/PasswordField";
 import { providersOf, socialProvidersOn } from "@/ui/auth/providers-on";
-import { AuthFootLine, ServerTag, useOnCloud } from "@/ui/auth/ServerLine";
+import { AuthFootLine, CloudNotice, ServerTag, useOnCloud } from "@/ui/auth/ServerLine";
 import { Shake } from "@/ui/auth/Shake";
 import { LastUsed, lastSignIn, rememberSignIn, SocialButtons, useSocialProviders } from "@/ui/auth/SocialButtons";
 import { Button } from "@/ui/Button";
@@ -135,7 +136,7 @@ export function AuthFlow({
   const config = useAuthConfig();
   // Where an invitation opened before this sign-in leads (its workspace, by its token), read once.
   const [waiting] = useState(pendingInvite);
-  // Entrar leads with the two doors, one's own server and DougBot Cloud; read once, so the e-mail reached from them
+  // Entrar leads with the first question, the QR code and then DougBot Cloud; read once, so the e-mail reached from them
   // goes back to them.
   const [opening] = useState(() =>
     firstSignInStep({
@@ -478,24 +479,25 @@ export function AuthFlow({
     }
     go("email");
   };
-  // One's own server this phone points at already: its door goes on there first.
+  // One's own server this phone points at already: its answer goes on there first.
   const onCloud = useOnCloud();
   const ownNow = onCloud ? null : serverHost(server);
   /**
    * One's own server: the QR code its computer shows, or its address. A new server opens its e-mail (`leavingServer`);
-   * back from either without one, the doors are still there.
+   * back from either without one, the question is still there.
    */
   const scanOwn = () => {
     leavingServer(serverUrl());
     router.push("/scan");
   };
-  // Back to the two doors, from the e-mail: the server is chosen again, never changed behind the person.
+  // Back to the first question, from the e-mail: the server is chosen again, never changed behind the person.
   const switchServer = () => go("where");
   const typeOwn = () => {
     leavingServer(serverUrl());
     router.push("/server");
   };
-  const getOwn = () => openLink(helpUrl("install-on-a-server", i18n.language));
+  // No server yet: the download page, where the computer's app (which runs one) is (doug-0060 addendum 2026-12-07).
+  const getOwn = () => openLink(DOWNLOAD_URL);
   // A server added while signed in to another (ADR 0154): its first step goes back there, nothing lost, when this
   // screen has nothing of its own to go back to.
   const returnTo = useServerToReturn();
@@ -563,6 +565,8 @@ export function AuthFlow({
         />
       ) : null}
 
+      {/* On the Cloud, who it is for before the e-mail is typed; an invitation's sign-in already has its place. */}
+      {step === "email" && onCloud && !purpose ? <CloudNotice /> : null}
       {step === "email" || step === "forgot" ? (
         <Locked when={pending} keepKeyboard style={{ gap: 8 }}>
           <AuthField

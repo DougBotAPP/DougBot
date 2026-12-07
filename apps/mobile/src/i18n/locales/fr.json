@@ -101,7 +101,10 @@
       "cloud": "DougBot Cloud",
       "cloudText": "Sur invitation uniquement.",
       "cloudSignIn": "Se connecter à DougBot Cloud",
-      "neither": "Ni l'un ni l'autre ?"
+      "neither": "Ni l'un ni l'autre ?",
+      "cloudFor": "Pour les personnes invitées et les entreprises installées par l'équipe DougBot.",
+      "cloudOnly": "Si votre entreprise n'a pas été mise en place par l'équipe DougBot et que vous n'avez pas été invité, votre e-mail ne fonctionnera pas ici.",
+      "findQr": "Où est le code QR ?"
     }
   },
   "org": {

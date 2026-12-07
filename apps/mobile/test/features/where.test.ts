@@ -10,33 +10,46 @@ import { offersDougWorkspace } from "../../src/lib/new-workspace";
 const source = (file: string) => readFileSync(join(import.meta.dir, "../..", file), "utf8");
 
 /**
- * DougBot is launched self-hosted (docs/adr/doug-0060-animations.md, addenda 2026-12-05 and 2026-12-06): the first
- * question is two doors of one size, one's own server first, and DougBot Cloud, which only signs in who was invited.
+ * DougBot is launched self-hosted (docs/adr/doug-0060-animations.md, addenda 2026-12-05, 2026-12-06 and 2026-12-07):
+ * the first question puts the QR code first, the one way into one's own server from here, and DougBot Cloud under it,
+ * which only signs in who was invited there and the companies the DougBot team set up.
  */
 describe("Where is your DougBot? on the phone", () => {
   const choice = source("src/features/auth/WhereChoice.tsx");
   const flow = source("src/features/auth/AuthFlow.tsx");
 
-  test("two doors of one size: one's own server (its QR code or its address) and DougBot Cloud", () => {
-    expect(choice).toContain('label={t("mobile.auth.qr.scan")} onPress={onScan}');
-    expect(choice).toContain('label={t("mobile.auth.scan.typeAddress")} onPress={onAddress}');
-    expect(choice).toContain('<Door icon="server" lime name={t("mobile.auth.where.own")}');
-    expect(choice).toContain(
-      '<Door icon="cloud" name={t("mobile.auth.where.cloud")} text={t("mobile.auth.where.cloudText")}>',
-    );
-    // Nothing recommends the Cloud: its door is the second, its button not the main one, and it says it is by invitation.
-    expect(choice.indexOf('icon="server"')).toBeLessThan(choice.indexOf('icon="cloud"'));
+  test("the QR code first, the main button, before any e-mail or Google button", () => {
+    expect(choice).toContain('label={t("mobile.auth.qr.scan")}');
+    expect(choice).toContain("onPress={onScan}");
+    // The scan is the only main button with no server set, and it comes before the Cloud's.
+    const scan = choice.indexOf('label={t("mobile.auth.qr.scan")}');
+    expect(choice.lastIndexOf('variant="primary"', scan)).toBeGreaterThan(choice.indexOf("current ? ("));
+    expect(scan).toBeLessThan(choice.indexOf('t("mobile.auth.where.cloudSignIn")'));
+    // The first question shows no sign-in of its own: the e-mail and Google come once a server is chosen.
+    expect(choice).not.toMatch(/SocialButtons|AuthField/);
+  });
+
+  test("DougBot Cloud is the quieter answer and says who it is for", () => {
     expect(choice).toContain(
       '<Button variant="secondary" wide label={t("mobile.auth.where.cloudSignIn")} onPress={onCloud} />',
     );
+    expect(choice).toContain('{t("mobile.auth.where.cloudFor")}');
     expect(choice).not.toMatch(/mobile\.auth\.where\.(recommended|perk)|hosting\.recommended/);
-    expect(mobilePtBR.auth.where.cloudText).toContain("convidado");
-    expect(mobileEn.auth.where.cloudText).toContain("Invitation only");
+    expect(mobilePtBR.auth.where.cloudFor).toContain("convidado");
+    expect(mobileEn.auth.where.cloudFor).toContain("invited");
   });
 
-  test("someone with neither (a curious download from a store) is told how to get their own, free", () => {
-    expect(choice).toContain('{t("mobile.auth.where.neither")}');
-    expect(choice).toContain('<AuthLink label={t("auth.flow.getServer")} onPress={onGet} />');
+  test("where the code is and the address wait behind one line, the download page under everything", () => {
+    expect(choice).toContain('{t("mobile.auth.where.findQr")}');
+    expect(choice).toContain("accessibilityState={{ expanded: found }}");
+    expect(choice).toContain(
+      't("mobile.auth.qr.where", { settings: t("shell.settings"), pair: t("shell.openOnPhone") })',
+    );
+    expect(choice).toContain('<AuthLink label={t("mobile.auth.scan.typeAddress")} onPress={onAddress} />');
+    // Someone with neither (a curious download from a store) goes to the download page, to run their own.
+    expect(choice).toContain(
+      '<AuthLink lead={t("mobile.auth.where.neither")} label={t("auth.flow.getServer")} onPress={onGet} />',
+    );
   });
 
   test("a server of one's own already set: its door goes on there, another one a tap away", () => {
@@ -51,6 +64,14 @@ describe("Where is your DougBot? on the phone", () => {
     expect(flow).toContain('const switchServer = () => go("where");');
   });
 
+  test("the Cloud's e-mail warns, before anything is typed, that it takes only companies set up there and invitees", () => {
+    expect(flow).toContain('{step === "email" && onCloud && !purpose ? <CloudNotice /> : null}');
+    expect(flow.indexOf("<CloudNotice />")).toBeLessThan(flow.indexOf("<AuthField"));
+    const line = source("src/ui/auth/ServerLine.tsx");
+    expect(line).toContain('t("mobile.auth.where.cloudOnly")');
+    expect(source("src/i18n/keys.pt-BR.ts")).toContain("nem você foi convidado, seu e-mail não vai funcionar aqui.");
+  });
+
   test("on DougBot Cloud the apps only sign in", () => {
     expect(flow).toContain("const makesAccounts = signUpHere(config.data?.cloud, access !== undefined);");
     expect(flow).toContain("go(lookUpStep(found, usable, makesAccounts));");
@@ -61,7 +82,7 @@ describe("Where is your DougBot? on the phone", () => {
     expect(flow).toContain('t(config.data.signupOpen ? "auth.flow.closedNoSignUp" : "auth.flow.closedInvite", {');
     expect(flow).toContain('label={t(config.data?.cloud ? "auth.flow.ownServer" : "auth.flow.otherServer")}');
     expect(flow).toContain('<Button variant="secondary" wide label={t("auth.flow.getServer")} onPress={getOwn} />');
-    expect(flow).toContain('openLink(helpUrl("install-on-a-server", i18n.language))');
+    expect(flow).toContain("const getOwn = () => openLink(DOWNLOAD_URL);");
   });
 
   test("no sheet recommends the Cloud", () => {

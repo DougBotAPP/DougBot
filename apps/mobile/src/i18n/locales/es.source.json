@@ -391,5 +391,14 @@
   },
   "auth.where.neither": {
     "value": "Have neither?"
+  },
+  "auth.where.cloudFor": {
+    "value": "For people invited there, and companies the DougBot team set up."
+  },
+  "auth.where.cloudOnly": {
+    "value": "If your company wasn't set up by the DougBot team and you weren't invited, your email won't work here."
+  },
+  "auth.where.findQr": {
+    "value": "Where's the QR code?"
   }
 }
