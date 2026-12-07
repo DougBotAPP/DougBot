@@ -3106,6 +3106,16 @@ export interface InstinctMode {
   canEdit: boolean;
 }
 
+/** Replies on X that call DougBot (docs/adr/doug-0148-x-replies.md): the workspace's X agent. */
+export interface XReplies {
+  /** The agent that answers a reply on X mentioning DougBot; null when it isn't set up. */
+  agent: { id: string; name: string; handle: string } | null;
+  /** DougBot's accounts on X, without @. */
+  handles: string[];
+  /** Whether the person may set it up or turn it off (`create_agents`). */
+  canSetUp: boolean;
+}
+
 /** Standing instructions inherited by every agent in the workspace (docs/adr/doug-0086-common-agent-instructions.md). */
 export interface CommonInstructions {
   instructions: string;

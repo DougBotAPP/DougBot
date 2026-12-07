@@ -114,10 +114,11 @@ if (!built.success) {
   for (const log of built.logs) console.error(log);
   process.exit(1);
 }
-// Content script injected into arbitrary web pages via `chrome.scripting.executeScript({ files: ["page-status.js"] })`:
+// Content scripts: page-status.js injected into any page via `chrome.scripting.executeScript`, x-replies.js registered
+// on x.com once the person allows it (docs/adr/doug-0148-x-replies.md);
 // bundled as a self-contained classic IIFE so it never depends on ESM imports inside a host page.
 const pageStatus = await Bun.build({
-  entrypoints: [join(here, "src", "content", "page-status.ts")],
+  entrypoints: ["page-status.ts", "x-replies.ts"].map((f) => join(here, "src", "content", f)),
   outdir: dist,
   target: "browser",
   format: "iife",

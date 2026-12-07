@@ -16,6 +16,7 @@ import {
   useMoveConnectionToTeam,
   useRenameConnection,
   useTakeConnectionOffAgent,
+  useXReplies,
 } from "@dougbot/client";
 import { levelIn } from "@dougbot/client/lib/access-levels";
 import { composioUsageText, nearComposioLimit } from "@dougbot/client/lib/composio";
@@ -89,6 +90,7 @@ import {
 } from "@/components/MailConnect";
 import { type OwnerTab, OwnerTabs, PersonalOf } from "@/components/OwnerScope";
 import { useOrg } from "@/components/org-context";
+import { XRepliesFlow, XRepliesRow } from "@/components/XReplies";
 import { useAgentsAccess } from "@/hooks/useAgentsAccess";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useFocusHome } from "@/hooks/useFocusHome";
@@ -160,6 +162,9 @@ export function ConnectorsSection({
   const [reconnectingDb, setReconnectingDb] = useState<DatabaseConnection | null>(null);
   const [scopingDb, setScopingDb] = useState<DatabaseConnection | null>(null);
   const [removingDb, setRemovingDb] = useState<DatabaseConnection | null>(null);
+  // Replies on X through the Chrome extension (docs/adr/doug-0148-x-replies.md): the team's, never Pessoal.
+  const xReplies = useXReplies(org.id);
+  const [xFlow, setXFlow] = useState(false);
   const reconnect = (account: MailAccount) => {
     // Native Google and Composio Gmail/Outlook sign in again on the provider's page; IMAP takes an app password.
     if (account.via === "google") {
@@ -441,7 +446,7 @@ export function ConnectorsSection({
             ) : null}
           </Alert>
         )}
-        {apps.length + listedMail.length + dbList.length > 0 && (
+        {apps.length + listedMail.length + dbList.length + (!personal && xReplies.data?.agent ? 1 : 0) > 0 && (
           <List className="connected-list" aria-label={t("connectors.connectedList")}>
             {listedMail.map(mailRow)}
             {dbList.map((connection) => (
@@ -457,6 +462,7 @@ export function ConnectorsSection({
                 onDisconnect={() => setRemovingDb(connection)}
               />
             ))}
+            {!personal && <XRepliesRow agents={agentList} onOpen={() => setXFlow(true)} />}
             {apps.map(row)}
           </List>
         )}
@@ -546,6 +552,17 @@ export function ConnectorsSection({
                   },
                 }
           }
+          xReplies={
+            personal
+              ? undefined
+              : {
+                  connected: Boolean(xReplies.data?.agent),
+                  onPick: () => {
+                    setAdding(false);
+                    setXFlow(true);
+                  },
+                }
+          }
         />
         <ConnectFlow flow={flow} onChange={setFlow} onClose={() => setFlow(null)} />
         <MailConnectFlow flow={mailFlow} onChange={setMailFlow} onClose={() => setMailFlow(null)} />
@@ -553,6 +570,7 @@ export function ConnectorsSection({
         <MailAddressesDialog account={addressesOf} onClose={() => setAddressesOf(null)} />
         <MailDisconnectDialog account={removingMail} onClose={() => setRemovingMail(null)} />
         <DatabaseConnectFlow flow={dbFlow} onChange={setDbFlow} onClose={() => setDbFlow(null)} />
+        <XRepliesFlow open={xFlow} onClose={() => setXFlow(false)} />
         <DatabaseReconnectDialog connection={reconnectingDb} onClose={() => setReconnectingDb(null)} />
         <DatabaseScopeDialog connection={scopingDb} onClose={() => setScopingDb(null)} />
         <DatabaseDisconnectDialog connection={removingDb} onClose={() => setRemovingDb(null)} />
