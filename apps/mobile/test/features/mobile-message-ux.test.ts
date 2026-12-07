@@ -86,11 +86,12 @@ describe("mobile hybrid Vidro message UX", () => {
     expect(specBlock).toContain('decelerationRate="fast"');
   });
 
-  test("engine includes lightweight cached visual-block trigger in system[0] and show_block description", () => {
-    const contextTs = readRepo("packages/engine/src/context.ts");
+  test("engine says when a visual block fits where show_block is offered, and in show_block's description", () => {
+    // system[0] names no tool (docs/adr/doug-0142): the trigger is said with the capabilities it belongs to.
+    const capabilitiesTs = readRepo("packages/engine/src/capabilities.ts");
     const blocksTs = readRepo("packages/engine/src/blocks.ts");
 
-    expect(contextTs).toContain("call `show_block` (`channel_draft`, `compare`, `checklist`, `meeting_actions`)");
+    expect(capabilitiesTs).toContain("call `show_block` (`channel_draft`, `compare`, `checklist`, `meeting_actions`)");
     expect(blocksTs).toContain("an email/WhatsApp/post draft with `channel_draft`");
     expect(blocksTs).toContain(
       '{"type":"channel_draft","channel":"email|linkedin|whatsapp","from","to","subject","attachment","tones":[{"label","text"}],"text","editable":true}',
