@@ -126,6 +126,7 @@ import { useSidebarPins } from "@/hooks/useSidebarPins";
 import { useUnreadTitle } from "@/hooks/useUnreadTitle";
 import { useWorkspaceGroups } from "@/hooks/useWorkspaceGroups";
 import { switchAccount } from "@/lib/accounts";
+import { useAfterBoot } from "@/lib/after-boot";
 import { requestAgentPanel } from "@/lib/agent-panel-ask";
 import { requestChannelDetails } from "@/lib/channel-details";
 import type { MenuEntry } from "@/lib/context-menu";
@@ -369,7 +370,8 @@ export function Sidebar() {
   // Hover or focus loads the conversation before the click.
   const prefetch = usePrefetchMessages(orgId);
   // …and the unread and latest ones once initial workspace UI has settled.
-  usePrefetchRecent(orgId, inDesktopApp() ? 14 : RECENT_PREFETCH, { delayMs: inDesktopApp() ? 0 : 4500 });
+  const booted = useAfterBoot();
+  usePrefetchRecent(orgId, inDesktopApp() ? 14 : RECENT_PREFETCH, { enabled: booted || inDesktopApp() });
   // The right hand (ADR 0137): the first row of AGENTES; outside its audience, none.
   const rightHand = dir.agents.find((a) => isRightHand(a) && a.canTalk !== false);
   const dmOf = new Map((dms.data ?? []).map((d) => [d.with.id, d]));

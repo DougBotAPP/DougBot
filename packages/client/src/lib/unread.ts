@@ -29,9 +29,17 @@ export const badgeCount = (n: number) => (n > 99 ? "99+" : String(n));
 /**
  * A title with the total in front, "(3) DougBot" (99+ past 99). `mine` is the prefix this put on last time:
  * only that comes off, so a title that arrives with its own count (the Notifications page's) keeps it, untouched.
+ * `written`, the whole title this wrote last, tells ours apart from a page's own count that happens to read the same
+ * ("(4) Notificações" after our "(4) "): the prefix comes off only while the title is still the one written.
  */
-export function titledWithUnread(title: string, total: number, mine = ""): { title: string; prefix: string } {
-  const bare = mine && title.startsWith(mine) ? title.slice(mine.length) : title;
+export function titledWithUnread(
+  title: string,
+  total: number,
+  mine = "",
+  written?: string,
+): { title: string; prefix: string } {
+  const ours = mine !== "" && title.startsWith(mine) && (written === undefined || title === written);
+  const bare = ours ? title.slice(mine.length) : title;
   if (COUNTED.test(bare)) return { title: bare, prefix: "" };
   const prefix = total > 0 ? `(${badgeCount(total)}) ` : "";
   return { title: prefix + bare, prefix };

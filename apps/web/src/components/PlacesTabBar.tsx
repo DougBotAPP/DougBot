@@ -3,7 +3,7 @@ import { MobileTabBar } from "@dougbot/ui";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { onBootCoverRemoved } from "@/lib/boot-cover";
+import { useAfterBoot } from "@/lib/after-boot";
 import { inDesktopApp } from "@/lib/desktop-env";
 import { type MobileTabId, mobileTabItems } from "./mobile-tab-items";
 import { useNavDrawer } from "./NavDrawer";
@@ -54,8 +54,7 @@ export function PlacesTabBar() {
   const { org } = useOrg();
   const drawer = useNavDrawer();
   const shown = Boolean(drawer?.compact && !inDesktopApp());
-  const inTest = Boolean((globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT);
-  const [badgesReady, setBadgesReady] = useState(inTest);
+  const badgesReady = useAfterBoot();
   const [counts, setCounts] = useState<Record<MobileTabId, number>>(ZERO_COUNTS);
   const [portalOn, setPortalOn] = useState(true);
   const handleCounts = useCallback((next: Record<MobileTabId, number>) => {
@@ -68,27 +67,6 @@ export function PlacesTabBar() {
         : next,
     );
   }, []);
-
-  useEffect(() => {
-    if (!shown || badgesReady) return;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    let idleId: number | null = null;
-    const kick = () => {
-      if (typeof window.requestIdleCallback === "function") {
-        idleId = window.requestIdleCallback(() => setBadgesReady(true), { timeout: 2000 });
-      } else {
-        setBadgesReady(true);
-      }
-    };
-    const off = onBootCoverRemoved(() => {
-      timer = setTimeout(kick, 5200);
-    });
-    return () => {
-      off();
-      if (timer !== null) clearTimeout(timer);
-      if (idleId !== null && typeof window.cancelIdleCallback === "function") window.cancelIdleCallback(idleId);
-    };
-  }, [shown, badgesReady]);
 
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const lab = labShape(org);

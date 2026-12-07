@@ -265,7 +265,6 @@ import {
   PixelSpinner,
   SavedNote,
   Spinner,
-  skeletonOnScreen,
   type VoiceNotice,
 } from "@dougbot/ui";
 import { answerRefs, withoutStrayDirectives } from "@dougbot/ui/answer/cards";
@@ -464,6 +463,7 @@ import { useAgentLines } from "@/hooks/usePresence";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { useHeaderSearch } from "@/hooks/useWorkspaceSearch";
 import { TYPED_VALUES } from "@/i18n";
+import { useQuietAfter } from "@/lib/after-boot";
 import { onAgentPanel, takeAgentPanel } from "@/lib/agent-panel-ask";
 import { dropPendingAnnotatedPage, usePendingAnnotatedPage } from "@/lib/annotations";
 import { takeTypeAhead } from "@/lib/arrival-typing";
@@ -739,6 +739,8 @@ export interface ChannelChrome {
    * and first cards, ADR 0137, which say it themselves).
    */
   intro?: ReactNode;
+  /** Setup checklists wait until initial messages finish loading so they never flash over history while switching. */
+  introAfterLoad?: boolean;
   /** The composer's label and placeholder ("Responder na thread"). */
   composerLabel?: string;
   /** The words in the empty field, where they aren't the channel's own (a thread in a DM, a task or a file). */
@@ -1029,22 +1031,13 @@ function ChannelView({
   const pushAsk = usePushAsk(thread || !isMember ? undefined : topLevel);
   // Read from the server (a thread's root the channel held stands in until then: its replies are still unknown).
   const serverRead = messages.isSuccess && !messages.isPlaceholderData;
-  const inTest = Boolean((globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT);
-  const [secondaryReady, setSecondaryReady] = useState(inTest);
-  useEffect(() => {
-    if (!serverRead || secondaryReady) return;
-    const id = window.setTimeout(() => setSecondaryReady(true), 1500);
-    return () => window.clearTimeout(id);
-  }, [serverRead, secondaryReady]);
+  // What the conversation shows beside its messages (session, wiki, older threads) comes at the first quiet moment
+  // after they are drawn, never a fixed wait behind them.
+  const secondaryReady = useQuietAfter(serverRead);
   // The channel's threads: closed lines, context marks, markers (not in a thread view or while adjusting).
   const listsThreads = readable && !thread;
   const openThreads = useChannelThreads(org.id, channel.id, "all", listsThreads);
-  const [archivedReady, setArchivedReady] = useState(inTest);
-  useEffect(() => {
-    if (!openThreads.isSuccess || archivedReady) return;
-    const id = window.setTimeout(() => setArchivedReady(true), 5500);
-    return () => window.clearTimeout(id);
-  }, [openThreads.isSuccess, archivedReady]);
+  const archivedReady = useQuietAfter(openThreads.isSuccess);
   const archivedThreads = useChannelThreads(org.id, channel.id, "archived", listsThreads && archivedReady);
   const threadList = useMemo(
     () => [...(openThreads.data?.threads ?? []), ...(archivedThreads.data?.threads ?? [])],
@@ -1513,17 +1506,6 @@ function ChannelView({
     return () => document.removeEventListener("visibilitychange", mark);
   }, [markThreadRead, threadId, isMember, lastReplyId]);
 
-  // The skeleton was on screen: the real messages fade in (once).
-  const hadSkeleton = useRef(messages.isLoading);
-  const [fresh, setFresh] = useState(false);
-  useEffect(() => {
-    if (!serverRead || !hadSkeleton.current) return;
-    hadSkeleton.current = false;
-    setFresh(true);
-    const timer = setTimeout(() => setFresh(false), 400);
-    return () => clearTimeout(timer);
-  }, [serverRead]);
-
   // Person messages loaded over HTTP start their receipts.
   useEffect(() => {
     if (messages.data) live.seed(messages.data);
@@ -1687,8 +1669,10 @@ function ChannelView({
     [timeline],
   );
   const slotsRef = useRef<RunSlot[]>([]);
-  // Every block's key by run (the final message is drawn under it), kept for this view.
+  // Every block's key by run (the final message is drawn under it), kept for this view, and every key handed out:
+  // a new block never takes one a landed message is still drawn under (`nextSlots`'s `taken`).
   const runKeys = useRef(new Map<string, string>());
+  const handedKeys = useRef(new Set<string>());
   const [holdTick, setHoldTick] = useState(0);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `holdTick` re-checks blocks waiting for their message
   const slots = useMemo(() => {
@@ -1709,8 +1693,12 @@ function ChannelView({
       landed: (runId) => landedRuns.has(runId),
       expected,
       now: Date.now(),
+      taken: (key) => handedKeys.current.has(key),
     });
-    for (const slot of next) runKeys.current.set(slot.runId, slot.key);
+    for (const slot of next) {
+      runKeys.current.set(slot.runId, slot.key);
+      handedKeys.current.add(slot.key);
+    }
     const kept = sameSlots(slotsRef.current, next) ? slotsRef.current : next;
     slotsRef.current = kept;
     return kept;
@@ -1961,16 +1949,22 @@ function ChannelView({
     const heights = anchorsScroll() ? null : new WeakMap<Element, number>();
     const hold = (entries: ResizeObserverEntry[]) => {
       if (!heights) return;
-      const resized: RowResize[] = [];
-      const listTop = el.getBoundingClientRect().top - el.scrollTop;
+      const changed: { target: HTMLElement; before: number; after: number }[] = [];
       for (const { target } of entries) {
         if (!(target instanceof HTMLElement) || target === el) continue;
         const before = heights.get(target);
         const after = target.offsetHeight;
         heights.set(target, after);
-        if (before !== undefined && before !== after)
-          resized.push({ top: target.getBoundingClientRect().top - listTop, before, after });
+        if (before !== undefined && before !== after) changed.push({ target, before, after });
       }
+      // In the list's order: rows at the same top (one folded to nothing) are told apart only by it (`anchorShift`).
+      changed.sort((a, b) => (a.target.compareDocumentPosition(b.target) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+      const listTop = el.getBoundingClientRect().top - el.scrollTop;
+      const resized: RowResize[] = changed.map(({ target, before, after }) => ({
+        top: target.getBoundingClientRect().top - listTop,
+        before,
+        after,
+      }));
       if (stick.current || Date.now() < autoScrollUntil.current) return;
       const shift = anchorShift(resized, el.scrollTop);
       if (shift !== 0) el.scrollTop += shift;
@@ -3103,9 +3097,6 @@ function ChannelView({
           toggle: () => toggleColumn(dmSidebar),
         }
       : null;
-  // It takes over from the conversation's skeleton (`ChannelSkeleton`): no second entrance of the whole view.
-  const [continues] = useState(skeletonOnScreen);
-
   return (
     <SecondaryReadyContext.Provider value={secondaryReady}>
       <PushAskContext.Provider value={pushAsk}>
@@ -3116,11 +3107,7 @@ function ChannelView({
               <ChannelThreadsContext.Provider value={threadsView}>
                 {/* A DM with an agent reads as one centered column; channels, threads and DMs between people
             are a left-aligned team chat. */}
-                <Tag
-                  ref={root}
-                  className={cx("shell__main shell__main--chat", chrome?.panel && "thread-panel__chat")}
-                  data-continues={continues || undefined}
-                >
+                <Tag ref={root} className={cx("shell__main shell__main--chat", chrome?.panel && "thread-panel__chat")}>
                   {/* A page's own header (a DM's) gets the agent's tasks for its pill (`AgentTasksPill`). */}
                   {chrome?.header ? (
                     <AgentTasksContext.Provider value={tasksControl}>
@@ -3231,7 +3218,6 @@ function ChannelView({
                               data-dm-agent={chrome?.dmAgentId ? "" : undefined}
                               data-look={look.style}
                               data-faces={look.faces ? undefined : "false"}
-                              data-fresh={fresh || undefined}
                               aria-label={t("channel.messages")}
                               aria-live="polite"
                               aria-relevant="additions"
@@ -3289,7 +3275,7 @@ function ChannelView({
                               {/* A session someone started opens clean: its line shows only below messages of this same view
                                 (the Timeline's `sessionStart`), never as the first thing on the screen: earlier sessions are
                                 behind "Sessões anteriores". */}
-                              {inNewSession ? null : intro}
+                              {inNewSession || (chrome?.introAfterLoad && messages.isLoading) ? null : intro}
                               {messages.isLoading && <LoadingConversation />}
                               {messages.isError && !messages.data && (
                                 <Suspense fallback={null}>

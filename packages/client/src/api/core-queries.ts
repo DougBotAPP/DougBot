@@ -9,55 +9,56 @@ import type { Agent, SearchFilterInput, SearchKind, SidebarView } from "./types"
 
 export { channelsQuery };
 
-export const useMembers = (orgId: string) => {
-  const api = useApi();
-  return useQuery({
+/** The workspace's people, for the directories and the member lists. */
+export const membersQuery = (api: ApiClient, orgId: string) =>
+  queryOptions({
     queryKey: keys.members(orgId),
     queryFn: () => api.orgs.members(orgId),
     staleTime: 30_000,
     refetchOnMount: unlessBooting,
     ...BACK_TO_TAB,
   });
-};
 
 /** The workspace's roles, top first, and the permission areas (ADR 0085). */
-export const useRoles = (orgId: string) => {
-  const api = useApi();
-  return useQuery({
+export const rolesQuery = (api: ApiClient, orgId: string) =>
+  queryOptions({
     queryKey: keys.roles(orgId),
     queryFn: () => api.roles.list(orgId),
     staleTime: 30_000,
     refetchOnMount: unlessBooting,
   });
-};
 
 /**
  * Every agent of the team the server sent, unlisted ones too (`listed: false`): only for the directories, which name a
  * message's author and open a link to its public card. A list or picker reads `useAgents`.
  */
-export const useAllAgents = (orgId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
+export const allAgentsQuery = (api: ApiClient, orgId: string) =>
+  queryOptions({
     queryKey: keys.agents(orgId),
     queryFn: () => api.agents.list(orgId),
     staleTime: 30_000,
-    enabled,
     refetchOnMount: unlessBooting,
     ...BACK_TO_TAB,
   });
-};
 
 /** Agents no longer in the team: the directories name their old messages with these (fresh with `useAgents`). */
-export const useFormerAgents = (orgId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
+export const formerAgentsQuery = (api: ApiClient, orgId: string) =>
+  queryOptions({
     queryKey: keys.formerAgents(orgId),
     queryFn: () => api.agents.former(orgId),
     staleTime: 30_000,
-    enabled,
     refetchOnMount: unlessBooting,
   });
-};
+
+export const useMembers = (orgId: string) => useQuery(membersQuery(useApi(), orgId));
+
+export const useRoles = (orgId: string) => useQuery(rolesQuery(useApi(), orgId));
+
+export const useAllAgents = (orgId: string, enabled = true) =>
+  useQuery({ ...allAgentsQuery(useApi(), orgId), enabled });
+
+export const useFormerAgents = (orgId: string, enabled = true) =>
+  useQuery({ ...formerAgentsQuery(useApi(), orgId), enabled });
 
 export const useChannels = (orgId: string) => useQuery(channelsQuery(useApi(), orgId));
 
@@ -130,8 +131,3 @@ export const fastMessagesQuery = (api: ApiClient, orgId: string, channelId: stri
     gcTime: CHAT_KEPT_MS,
     retryDelay: 300,
   });
-
-export const useFastMessages = (orgId: string, channelId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({ ...fastMessagesQuery(api, orgId, channelId), enabled });
-};

@@ -191,11 +191,12 @@ describe("nothing more than the message shows", () => {
 });
 
 describe("what agents did under each reply: the person's own setting, off by default", () => {
-  test("off, a done reply keeps only what it read and a saved one draws no block; the live block stays", () => {
+  test("off, a done reply draws no block and a saved one none outside its details; the live block stays", () => {
     const tools = source("ToolCalls.tsx");
-    // Done and off: no call is "now", so only the messages it read stay (the branch for a reply with no call).
+    // Done and off: no call is "now", and a done reply draws nothing (its words are the reply; the messages it read no
+    // longer show under it, ADR doug-0046 addendum).
     expect(tools).toContain("(done && !inDetails && !showsActivity(org)) ? null : toolNow(items);");
-    expect(tools).toContain('const shown = done ? items.filter((i) => i.kind === "steer") : items;');
+    expect(tools).toContain("if (inDetails || done) return null;");
     // Off, a saved reply's block shows only inside its "Ver detalhes" (ADR doug-0046).
     expect(tools).toContain("if (!compact || shown === 0 || !(inDetails || showsActivity(org))) return null;");
     // The cards that carry content or wait for a person aren't the tools' and stay in the row.

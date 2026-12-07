@@ -1,5 +1,5 @@
 import { lazy, type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { onBootCoverRemoved } from "@/lib/boot-cover";
+import { useAfterBoot } from "@/lib/after-boot";
 import { IDLE_PREVIEW, type LiveVoiceApi, LiveVoiceContext } from "./live-voice-context";
 import type { VoicePreviewLike } from "./preview";
 
@@ -7,11 +7,12 @@ const LazyLiveVoiceBridge = lazy(() => import("./LiveVoice").then((m) => ({ defa
 
 /**
  * Non-remounting LiveVoice provider: supplies a stable `LiveVoiceContext` while deferring `LiveVoice.tsx`
- * (and `useLiveVoice`/`queries.ts`) until voice actions are invoked or post-boot idle settles.
+ * (and `useLiveVoice`/`queries.ts`) until voice actions are invoked or the first screen is up (`useAfterBoot`).
  */
 export function DeferredLiveVoiceProvider({ children }: { children: ReactNode }) {
-  const inTest = Boolean((globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT);
-  const [needed, setNeeded] = useState(inTest);
+  const booted = useAfterBoot();
+  const [asked, setNeeded] = useState(false);
+  const needed = booted || asked;
   const [liveApi, setLiveApi] = useState<LiveVoiceApi | null>(null);
   const liveRef = useRef<LiveVoiceApi | null>(null);
   const pendingRef = useRef<Array<(api: LiveVoiceApi) => void>>([]);
@@ -41,27 +42,6 @@ export function DeferredLiveVoiceProvider({ children }: { children: ReactNode })
     for (const listener of previewListenersRef.current) listener();
     return unsub;
   }, [liveApi?.preview]);
-
-  useEffect(() => {
-    if (inTest || needed) return;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const kick = () => {
-      if (typeof window.requestIdleCallback === "function") {
-        window.requestIdleCallback(() => setNeeded(true), { timeout: 1500 });
-      } else {
-        setNeeded(true);
-      }
-    };
-    const off = onBootCoverRemoved(() => {
-      timer = setTimeout(kick, 5600);
-    });
-    const fallback = setTimeout(kick, 12000);
-    return () => {
-      off();
-      if (timer !== null) clearTimeout(timer);
-      clearTimeout(fallback);
-    };
-  }, [inTest, needed]);
 
   const enqueue = useCallback((task: (api: LiveVoiceApi) => void) => {
     const cur = liveRef.current;

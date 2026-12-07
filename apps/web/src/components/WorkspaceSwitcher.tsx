@@ -2,11 +2,11 @@ import type { ApiClient } from "@dougbot/client";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { DougLogoImage, Icon } from "@dougbot/ui/boot";
 import type { TFunction } from "i18next";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { switchAccount } from "@/lib/accounts";
-import { onBootCoverRemoved } from "@/lib/boot-cover";
+import { useAfterBoot } from "@/lib/after-boot";
 import { inDesktopApp } from "@/lib/desktop-env";
 import { startWorkspaceSwitch } from "@/lib/workspace-switch";
 import type { WorkspaceGroup } from "@/lib/workspaces";
@@ -78,29 +78,10 @@ export function announceSwitch(name: string, orgId: string | null, t: TFunction,
 
 /**
  * The brand's Doug (docs/adr/doug-0060-animations.md, addendum 2026-11-30): renders the still logo during boot, then
- * defers mounting `SidebarMarkPresence` (`usePresence` / `DougNap`) until after the boot cover lifts.
+ * defers mounting `SidebarMarkPresence` (`usePresence` / `DougNap`) until the first screen is up (`useAfterBoot`).
  */
 export function SidebarMark({ size, className }: { size?: number; className?: string }) {
-  const inTest = Boolean((globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT);
-  const [presenceReady, setPresenceReady] = useState(inTest);
-  useEffect(() => {
-    if (inTest || presenceReady) return;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const kick = () => {
-      if (typeof window.requestIdleCallback === "function") {
-        window.requestIdleCallback(() => setPresenceReady(true), { timeout: 2000 });
-      } else {
-        setPresenceReady(true);
-      }
-    };
-    const off = onBootCoverRemoved(() => {
-      timer = setTimeout(kick, 5400);
-    });
-    return () => {
-      off();
-      if (timer !== null) clearTimeout(timer);
-    };
-  }, [inTest, presenceReady]);
+  const presenceReady = useAfterBoot();
   const fallback = size ? <DougLogoImage size={size} className={className} label="" /> : <DougLogoImage fill />;
   if (!presenceReady) return fallback;
   return (

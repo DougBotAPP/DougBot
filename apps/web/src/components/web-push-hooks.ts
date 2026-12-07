@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
-import { onBootCoverRemoved } from "@/lib/boot-cover";
+import { afterBoot } from "@/lib/after-boot";
 
 /** Who the server last heard this browser's subscription for, in which language (`useWebPushRefresh`). */
 let refreshedFor: string | null = null;
@@ -22,33 +22,7 @@ function schedulePostBootPush(inTest: boolean, run: () => void): () => void {
     run();
     return () => {};
   }
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  let idleId: number | null = null;
-  let started = false;
-  const start = () => {
-    if (started) return;
-    started = true;
-    run();
-  };
-  const kick = () => {
-    if (started) return;
-    if (typeof window.requestIdleCallback === "function") {
-      idleId = window.requestIdleCallback(start, { timeout: 2000 });
-    } else {
-      start();
-    }
-  };
-  const off = onBootCoverRemoved(() => {
-    timer = setTimeout(kick, 5500);
-  });
-  const fallback = setTimeout(kick, 12000);
-  return () => {
-    started = true;
-    off();
-    if (timer !== null) clearTimeout(timer);
-    if (idleId !== null && typeof window.cancelIdleCallback === "function") window.cancelIdleCallback(idleId);
-    clearTimeout(fallback);
-  };
+  return afterBoot(run);
 }
 
 /**

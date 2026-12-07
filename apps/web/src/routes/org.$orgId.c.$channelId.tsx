@@ -1,14 +1,15 @@
 import { fastMessagesQuery } from "@dougbot/client/core-queries";
 import { isPaidReturn } from "@dougbot/client/lib/billing";
 import { createFileRoute } from "@tanstack/react-router";
-import { lazy, Suspense, startTransition, useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect } from "react";
+import { ChannelSkeleton } from "@/chat/ChannelSkeleton";
 import { agentPanelSearch, threadSearch } from "@/lib/open-param";
-import { ChannelFastView } from "@/pages/ChannelFastView";
 import { requestRealtime } from "@/realtime/DeferredRealtimeProvider";
 
-const LazyChannelPage = lazy(() => import("@/pages/ChannelPage").then((m) => ({ default: m.ChannelPage })));
-
-const channelPageState = { loaded: false };
+const loadChannelPage = () => import("@/pages/ChannelPage");
+const LazyChannelPage = lazy(() => loadChannelPage().then((m) => ({ default: m.ChannelPage })));
+/** The page's code is in: the next channel warms its whole route, not only its messages. */
+let pageLoaded = false;
 
 const LazySessionAtMessage = lazy(() =>
   import("@/components/SessionAtMessage").then((m) => ({ default: m.SessionAtMessage })),
@@ -42,37 +43,27 @@ export const Route = createFileRoute("/org/$orgId/c/$channelId")({
   // too (`defaultPreload: "intent"`). Not awaited: the page shows at once and fills in. Only for a
   // channel I'm in (the server refuses the rest until I join).
   loader: ({ context: { queryClient, api }, params: { orgId, channelId } }) => {
-    if (channelPageState.loaded) {
-      void import("@/lib/chat-route-prefetch").then((m) => m.prefetchChannelRoute(queryClient, api, orgId, channelId));
+    // The page's code and its messages on their way side by side, neither waiting for the other.
+    void loadChannelPage().then(() => {
+      pageLoaded = true;
+    });
+    if (!pageLoaded) {
+      void queryClient.prefetchQuery(fastMessagesQuery(api, orgId, channelId));
       return;
     }
-    void queryClient.prefetchQuery(fastMessagesQuery(api, orgId, channelId));
+    void import("@/lib/chat-route-prefetch").then((m) => m.prefetchChannelRoute(queryClient, api, orgId, channelId));
   },
   component: function Channel() {
     const { m, adjust, session } = Route.useSearch();
     const { channelId } = Route.useParams();
     const navigate = Route.useNavigate();
-    const inTest = Boolean((globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT);
-    const needsFull = inTest || channelPageState.loaded || Boolean(m || adjust || session);
-    const [upgraded, setUpgraded] = useState(needsFull);
-    const upgrade = useCallback(() => {
-      channelPageState.loaded = true;
-      requestRealtime();
-      startTransition(() => setUpgraded(true));
-    }, []);
-    useEffect(() => {
-      if (needsFull && !upgraded) upgrade();
-    }, [needsFull, upgraded, upgrade]);
-    const fastView = <ChannelFastView channelId={channelId} onUpgrade={upgrade} />;
+    // A conversation on screen hears its live events now, not after the first screen's quiet moment.
+    useEffect(() => requestRealtime(), []);
     return (
       <>
-        {upgraded ? (
-          <Suspense fallback={fastView}>
-            <LazyChannelPage channelId={channelId} focusMessageId={m} adjustThreadId={adjust} />
-          </Suspense>
-        ) : (
-          fastView
-        )}
+        <Suspense fallback={<ChannelSkeleton delayMs={0} />}>
+          <LazyChannelPage channelId={channelId} focusMessageId={m} adjustThreadId={adjust} />
+        </Suspense>
         {session ? (
           <Suspense fallback={null}>
             <LazySessionAtMessage

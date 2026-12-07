@@ -122,60 +122,6 @@ const CRITICAL_CLASSES = new Set<string>([
   "channel__topic",
   "db-assina",
   "db-logo",
-  "lab-home",
-  "lab-home__actions",
-  "lab-home__greet",
-  "lab-home__header",
-  "lab-home__subtitle",
-  "lab-home__title",
-  "lab-home__wrap",
-  "lab-mural__head",
-  "lab-mural__list",
-  "lab-mural__row",
-  "lab-mural__row-body",
-  "lab-mural__row-title",
-  "lab-mural__stack",
-  "lab-mural__tile",
-  "lab-mural__title",
-  "lab-rail",
-  "lab-rail--inline",
-  "lab-rail-label",
-  "lab-rail__button",
-  "lab-rail__end",
-  "lab-rail__group",
-  "lab-rail__lens",
-  "lab-rail__me",
-  "lab-side",
-  "lab-side__doug",
-  "lab-side__doug-name",
-  "lab-side__face",
-  "lab-side__filter",
-  "lab-side__find",
-  "lab-side__group-face",
-  "lab-side__item",
-  "lab-side__list",
-  "lab-side__list--all",
-  "lab-side__more",
-  "lab-side__new",
-  "lab-side__org",
-  "lab-side__org-mark",
-  "lab-side__org-name",
-  "lab-side__row",
-  "lab-side__row-bottom",
-  "lab-side__row-line",
-  "lab-side__row-more",
-  "lab-side__row-name",
-  "lab-side__row-pin",
-  "lab-side__row-tag",
-  "lab-side__row-text",
-  "lab-side__row-time",
-  "lab-side__row-top",
-  "lab-side__scroll",
-  "lab-side__search",
-  "lab-side__tab-indicator",
-  "lab-side__tablist",
-  "lab-side__tabs",
-  "lab-side__top",
   "md",
   "md--message",
   "nav-back",
@@ -245,6 +191,36 @@ const CRITICAL_CLASSES = new Set<string>([
   "sidebar__list",
   "sidebar__scroll",
 ]);
+
+/**
+ * Whole families of classes on the first screen of the lab's conversations: a DM's header, its call and voice cards,
+ * the message's stamps, the agents' faces and the rail's wallet. A family is its block and every element and modifier
+ * of it (`lab-head`, `lab-head__name`, `lab-head--x`), so a part added later is not left out of the first paint: a
+ * class missing here is drawn unstyled until the deferred stylesheet arrives.
+ */
+export const CRITICAL_FAMILIES: readonly string[] = [
+  "ac-bot",
+  "ac-msg__stamp",
+  "dm-who",
+  "lab-head",
+  "lab-home",
+  "lab-mural",
+  "lab-rail",
+  "lab-rail-wallet",
+  "lab-side",
+  "vd-callcard",
+  "vd-voice",
+];
+
+/** Whether a class token is drawn on the first screen: listed, or of a critical family. */
+export function isCriticalClass(cls: string): boolean {
+  if (CRITICAL_CLASSES.has(cls)) return true;
+  for (const family of CRITICAL_FAMILIES) {
+    if (cls === family) return true;
+    if (cls.startsWith(family) && (cls[family.length] === "_" || cls[family.length] === "-")) return true;
+  }
+  return false;
+}
 
 const CRITICAL_ATTRS = new Set<string>([
   "alt",
@@ -454,7 +430,7 @@ function simpleTokensCritical(fragment: string): boolean {
   const clean = stripAttrValues(fragment);
   for (const match of clean.matchAll(/\.([A-Za-z_-][A-Za-z0-9_\\-]*)/g)) {
     const cls = match[1]!.replace(/\\/g, "");
-    if (!CRITICAL_CLASSES.has(cls)) return false;
+    if (!isCriticalClass(cls)) return false;
   }
   for (const match of clean.matchAll(/\[([A-Za-z0-9_-]+)\]/g)) {
     const attr = match[1]!;

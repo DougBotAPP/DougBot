@@ -1,4 +1,4 @@
-import { keys, labShape, useBoot, useMe } from "@dougbot/client/boot";
+import { keys, labShape, type Me, useBoot, useMe } from "@dougbot/client/boot";
 import { membershipIn, settingUp } from "@dougbot/client/lib/guards";
 import { can } from "@dougbot/client/lib/permissions";
 import { useQueryClient } from "@tanstack/react-query";
@@ -24,7 +24,7 @@ import { isPaletteShortcut } from "@/components/shell-events";
 import { useWebPushClear, useWebPushRefresh } from "@/components/web-push-hooks";
 import { DeferredHeaderSearchProvider } from "@/hooks/DeferredHeaderSearchProvider";
 import { useServerLocale } from "@/i18n";
-import { onBootCoverRemoved } from "@/lib/boot-cover";
+import { useAfterBoot } from "@/lib/after-boot";
 import { inDesktopApp } from "@/lib/desktop-env";
 import { inExtension } from "@/lib/extension-env";
 import { notePlace } from "@/lib/return-to";
@@ -131,16 +131,20 @@ function PaletteHost() {
 
 /** The workspace shell of an organization: sidebar + page, and its WebSocket. */
 export const Route = createFileRoute("/org/$orgId")({
-  beforeLoad: async ({ context, location, params }) => {
-    const me = await requireUserIn(context, location.href, params.orgId);
-    const membership = membershipIn(me, params.orgId);
-    if (!membership && storage.get(STORAGE_KEYS.lastOrg) === params.orgId) {
-      storage.remove(STORAGE_KEYS.lastOrg);
-    }
-    // Back from its plan (`org.$orgId.onboarding.tsx`, ADR 0079) goes on to the onboarding with what it brings back.
-    if (membership && settingUp(membership) && location.pathname !== `/org/${params.orgId}/onboarding`)
-      throw redirect({ to: "/onboarding" });
-    return { me, membership };
+  // Synchronous with the person in the cache (`requireUserIn`): a switch between workspaces waits for no turn.
+  beforeLoad: ({ context, location, params }) => {
+    const opened = (me: Me) => {
+      const membership = membershipIn(me, params.orgId);
+      if (!membership && storage.get(STORAGE_KEYS.lastOrg) === params.orgId) {
+        storage.remove(STORAGE_KEYS.lastOrg);
+      }
+      // Back from its plan (`org.$orgId.onboarding.tsx`, ADR 0079) goes on to the onboarding with what it brings back.
+      if (membership && settingUp(membership) && location.pathname !== `/org/${params.orgId}/onboarding`)
+        throw redirect({ to: "/onboarding" });
+      return { me, membership };
+    };
+    const me = requireUserIn(context, location.href, params.orgId);
+    return me instanceof Promise ? me.then(opened) : opened(me);
   },
   component: OrgLayout,
   // Opening the workspace takes a moment (the session check): the sky rises meanwhile. In the desktop app, whose cover
@@ -237,28 +241,8 @@ function OrgLayout() {
   }, [lab]);
   // Taking the skeleton's place (ShellGhost): what fills the panels fades up over its shapes, the conversations first.
   const [arrives] = useState(ghostOnScreen);
-  const inTest = Boolean((globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT);
-  const [deferredReady, setDeferredReady] = useState(inTest);
-  useEffect(() => {
-    if (inTest) return;
-    const kick = () => {
-      if (typeof window.requestIdleCallback === "function") {
-        window.requestIdleCallback(() => setDeferredReady(true), { timeout: 2000 });
-      } else {
-        setDeferredReady(true);
-      }
-    };
-    let timer: number | null = null;
-    const off = onBootCoverRemoved(() => {
-      timer = window.setTimeout(kick, 5600);
-    });
-    const fallback = window.setTimeout(kick, 12000);
-    return () => {
-      off();
-      if (timer !== null) window.clearTimeout(timer);
-      window.clearTimeout(fallback);
-    };
-  }, [inTest]);
+  // The banners and the overlays come at the first quiet moment after the first screen (`afterBoot`).
+  const deferredReady = useAfterBoot();
   // Outside the shell the app's window has no title bar: the page's top drags it.
   const strip = inDesktopApp() && (
     <Suspense fallback={null}>

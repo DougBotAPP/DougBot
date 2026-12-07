@@ -115,12 +115,25 @@ const ORG_LISTS = new Set([
   "dms",
   "agents",
   "members",
+  "roles",
   "team",
   "detail",
   "sidebar-items",
+  // The person's pins and categories: without them the list opened in its default order and then jumped to theirs.
+  "sidebar-view",
+  // What the day-one pins read (the agents' groups), so the same order shows before and after the server answers.
+  "agent-groups",
   "overview",
   "issues-view",
+  // The rail's pages and counts: Revisão's materials and the AI accounts' ring, so nothing pops in on the rail.
+  "video-reviews",
+  "ai-accounts",
 ]);
+/**
+ * `["org", orgId, <list>, <part>]`: the rail's other first-screen reads (the wallet's balance, the bell's count, the
+ * WhatsApp numbers' count). Kept for the same reason as the lists above: they would pop in seconds after the rest.
+ */
+const ORG_PARTS = new Set(["wallet/view", "notifications/count", "whatsapp/overview"]);
 /** `["org", orgId, "channel", channelId, <part>]`: kept for the chats in the snapshot. */
 const CHAT_PARTS = new Set(["messages", "roster", "members"]);
 
@@ -130,7 +143,11 @@ const chatPart = (key: readonly unknown[]) =>
   key.length === 5 && key[0] === "org" && key[2] === "channel" && CHAT_PARTS.has(key[4] as string)
     ? { chat: `${key[1]}/${key[3]}`, part: key[4] as string }
     : null;
-const isOrgList = (key: readonly unknown[]) => key.length === 3 && key[0] === "org" && ORG_LISTS.has(key[2] as string);
+const isOrgList = (key: readonly unknown[]) =>
+  key[0] === "org" &&
+  typeof key[1] === "string" &&
+  ((key.length === 3 && ORG_LISTS.has(key[2] as string)) ||
+    (key.length === 4 && ORG_PARTS.has(`${key[2] as string}/${key[3] as string}`)));
 /** `["org", orgId, "missions", "list", <query>]`: only the sidebar's count of the missions waiting for me. */
 const WAITING_COUNT = JSON.stringify(MISSIONS_WAITING_COUNT);
 const isWaitingCount = (key: readonly unknown[]) =>

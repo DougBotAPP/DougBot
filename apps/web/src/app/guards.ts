@@ -3,9 +3,19 @@ import { landingFor, settingUp } from "@dougbot/client/lib/guards";
 import { redirect } from "@tanstack/react-router";
 import type { RouterContext } from "./router-context";
 
-/** Route guard: the signed-in person, or a redirect to /login that comes back afterwards. */
-export async function requireUser(context: RouterContext, href: string): Promise<Me> {
-  const me = await context.queryClient.ensureQueryData(meQuery(context.api));
+/**
+ * Route guard: the signed-in person, or a redirect to /login that comes back afterwards. With the person already in the
+ * cache (every navigation after the first) the answer is synchronous: no promise, so the router goes on in the same
+ * task instead of waiting a turn for the same `me` it holds. The decision is the same either way (`ensureQueryData`
+ * returns the cached copy whatever its age).
+ */
+export function requireUser(context: RouterContext, href: string): Me | Promise<Me> {
+  const cached = context.queryClient.getQueryData<Me | null>(meQuery(context.api).queryKey);
+  if (cached !== undefined) return signedIn(cached, href);
+  return context.queryClient.ensureQueryData(meQuery(context.api)).then((me) => signedIn(me, href));
+}
+
+function signedIn(me: Me | null, href: string): Me {
   if (!me) throw redirect({ to: "/login", search: { redirect: href } });
   return me;
 }
@@ -15,17 +25,27 @@ export async function requireUser(context: RouterContext, href: string): Promise
  * cached list can predate a workspace just created or joined, so a miss asks
  * the server again before saying "you're not part of this organization". So can what it says of the
  * onboarding: the copy kept on this device is saved seconds later, and a reload
- * right after finishing would open the onboarding again.
+ * right after finishing would open the onboarding again. Synchronous when the cached person is in the workspace.
  */
-export async function requireUserIn(context: RouterContext, href: string, orgId: string): Promise<Me> {
-  const me = await requireUser(context, href);
+export function requireUserIn(context: RouterContext, href: string, orgId: string): Me | Promise<Me> {
+  const me = requireUser(context, href);
+  return me instanceof Promise
+    ? me.then((m) => inWorkspace(context, href, orgId, m))
+    : inWorkspace(context, href, orgId, me);
+}
+
+/** Whether the guard's person opens `orgId` as it is (`ok`), or the server is asked again first (`ask`). */
+export function workspaceGuardStep(me: Me, orgId: string): "ok" | "ask" {
   const org = me.organizations.find((o) => o.id === orgId);
-  if (org && !settingUp(org)) return me;
+  return org && !settingUp(org) ? "ok" : "ask";
+}
+
+function inWorkspace(context: RouterContext, href: string, orgId: string, me: Me): Me | Promise<Me> {
+  if (workspaceGuardStep(me, orgId) === "ok") return me;
+  const known = me.organizations.some((o) => o.id === orgId);
   const asked = context.queryClient.fetchQuery({ ...meQuery(context.api), staleTime: 0, networkMode: "always" });
   // A workspace the cache knows still opens its onboarding when the server can't answer.
-  const fresh = await (org ? asked.catch(() => me) : asked);
-  if (!fresh) throw redirect({ to: "/login", search: { redirect: href } });
-  return fresh;
+  return (known ? asked.catch(() => me) : asked).then((fresh) => signedIn(fresh, href));
 }
 
 /**
