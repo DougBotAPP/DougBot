@@ -373,5 +373,65 @@
         "content": "$1"
       }
     }
+  },
+  "panelAsk": {
+    "message": "Ask for something on this page…"
+  },
+  "panelSend": {
+    "message": "Send"
+  },
+  "panelStop": {
+    "message": "Stop"
+  },
+  "panelMark": {
+    "message": "Mark spots"
+  },
+  "panelMarked": {
+    "message": "$COUNT$ spot(s) marked",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "panelUnmark": {
+    "message": "Clear the spots"
+  },
+  "panelEmpty": {
+    "message": "$NAME$ works in this tab: opens sites, reads, fills in and clicks, in front of you. Ask for what you need.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "panelWorking": {
+    "message": "$NAME$ is working…",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "panelReconnecting": {
+    "message": "Reconnecting…"
+  },
+  "panelSendFailed": {
+    "message": "It didn't go. Try again."
+  },
+  "panelOpenApp": {
+    "message": "Open in DougBot"
+  },
+  "panelAgent": {
+    "message": "Agent"
+  },
+  "panelNoAgents": {
+    "message": "No agent can talk with you in this workspace."
+  },
+  "panelNoOrg": {
+    "message": "You're not in a workspace yet. Create one in DougBot and come back."
+  },
+  "panelTabGone": {
+    "message": "This panel's tab closed."
   }
 }

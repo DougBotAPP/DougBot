@@ -373,5 +373,65 @@
         "content": "$1"
       }
     }
+  },
+  "panelAsk": {
+    "message": "Peça algo nesta página…"
+  },
+  "panelSend": {
+    "message": "Enviar"
+  },
+  "panelStop": {
+    "message": "Parar"
+  },
+  "panelMark": {
+    "message": "Marcar pontos"
+  },
+  "panelMarked": {
+    "message": "$COUNT$ ponto(s) marcado(s)",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "panelUnmark": {
+    "message": "Tirar os pontos"
+  },
+  "panelEmpty": {
+    "message": "O $NAME$ trabalha nesta aba: abre sites, lê, preenche e clica, na sua frente. Peça o que precisa.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "panelWorking": {
+    "message": "$NAME$ trabalhando…",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "panelReconnecting": {
+    "message": "Reconectando…"
+  },
+  "panelSendFailed": {
+    "message": "Não foi. Tente de novo."
+  },
+  "panelOpenApp": {
+    "message": "Abrir no DougBot"
+  },
+  "panelAgent": {
+    "message": "Agente"
+  },
+  "panelNoAgents": {
+    "message": "Nenhum agente pode conversar com você neste espaço."
+  },
+  "panelNoOrg": {
+    "message": "Você ainda não está em nenhum espaço de trabalho. Crie um no DougBot e volte."
+  },
+  "panelTabGone": {
+    "message": "A aba deste painel fechou."
   }
 }

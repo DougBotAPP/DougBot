@@ -51,7 +51,8 @@ export function callOf(v: unknown): AgentCall | null {
 interface Deps {
   /** The panel's bar for agents (its own element, beside the one that asks to read a site). */
   bar(): HTMLElement | null;
-  windowId(): number | undefined;
+  /** The tab this panel belongs to (one panel per tab, background.ts): every agent acts there. */
+  tabId(): number | undefined;
   /** The person's yes, Parar or a new mode: the app is told, and through it the server. */
   changed(): void;
 }
@@ -319,21 +320,22 @@ export function createAgents(deps: Deps) {
     });
   }
 
-  async function tabFor(agent: AgentCall["agent"], opening: boolean): Promise<number> {
-    const known = tabs.get(agent.id);
-    if (known !== undefined && (await chrome.tabs.get(known).catch(() => null))) return known;
-    const [active] = await chrome.tabs.query({ active: true, windowId: deps.windowId() });
-    if (opening || !active?.id || !/^https?:/i.test(active.url ?? "")) {
-      const opened = await workerRpc<{ ok: true; tabId: number }>("open-agent-tab", {
-        agent,
-        windowId: deps.windowId(),
-      });
-      tabs.set(agent.id, opened.tabId);
-      return opened.tabId;
+  /**
+   * The panel's own tab, for every agent and every call (docs/adr/doug-0079-person-browser.md, addendum 2026-12-07):
+   * the person opened the panel there to have the work done there, in front of them. An `open` step navigates it.
+   */
+  async function tabFor(agent: AgentCall["agent"]): Promise<number> {
+    const tabId = deps.tabId();
+    if (tabId === undefined || !(await chrome.tabs.get(tabId).catch(() => null))) {
+      throw Object.assign(
+        new Error("The tab of the person's DougBot panel is gone: ask them to open the panel again."),
+        {
+          code: "no_tab" as const,
+        },
+      );
     }
-    tabs.set(agent.id, active.id);
-    await workerRpc("group-lent-tab", { tabId: active.id, agent }).catch(() => undefined);
-    return active.id;
+    tabs.set(agent.id, tabId);
+    return tabId;
   }
 
   const hookedDetachEvents = new WeakSet<object>();
@@ -380,8 +382,7 @@ export function createAgents(deps: Deps) {
   async function handle(call: AgentCall): Promise<CallReply> {
     if (call.op === "ask") return ask(call.agent.name);
     if (!allowed) return { ok: false, error: "the person stopped agents in this window", code: "stopped" };
-    const opening = call.op === "act" && call.action?.kind === "open";
-    const tabId = await tabFor(call.agent, opening);
+    const tabId = await tabFor(call.agent);
     await attach(tabId);
     working(call.agent.name, tabId);
     if (call.op === "look") return { ok: true, look: await look(tabId) };

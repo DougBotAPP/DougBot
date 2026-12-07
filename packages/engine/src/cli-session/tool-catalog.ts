@@ -54,6 +54,11 @@ export const DIRECT_TOOLS: ReadonlySet<string> = new Set([
   "browser_read",
   "browser_screenshot",
   "web_task",
+  // The person's own Chrome beside their DougBot panel (docs/adr/doug-0079-person-browser.md, addendum 2026-12-07):
+  // listed only while the panel is open, and then the browser a message from the panel asks for. Behind `tool_call`
+  // the model saw only its own browser up front and used it instead.
+  "person_browser_read",
+  "person_browser_do",
   // T3 Code engineering orchestration tools (ADR doug-0137): directly visible to eligible coding agents.
   "t3_status",
   "t3_capabilities",

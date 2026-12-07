@@ -115,7 +115,7 @@ const NO_JUDGE: Judge = {
 
 /** What every description says: whose browser it is, and what that asks of the agent. */
 const WHOSE =
-  "The browser of the person you work for in this run, in their own Chrome beside their DougBot panel, signed in to their accounts. They see every step and can stop you at any time. Use it when they ask you to do something in their browser or on a site where they are signed in and you are not; for anything else your own browser is better. Never pay, send something to other people, delete or publish there without their clear yes in this conversation first. Passwords are never typed: they sign in themselves.";
+  "The browser of the person you work for in this run, in their own Chrome beside their DougBot panel, signed in to their accounts. They see every step and can stop you at any time. When their message came from that panel, or they ask you to do something in their browser or on a site where they are signed in, this is the browser for the web work: open the site here (an `open` step navigates the tab beside their panel), read it, fill it, click it. Your own browser is only for background reading nobody asked to watch. Never pay, send something to other people, delete or publish there without their clear yes in this conversation first. Passwords are never typed: they sign in themselves.";
 
 const MODE_APPROVE =
   "The person's panel is in \"Aprovar envios\": the step that can't be undone (a form's submit, send, pay, buy, delete, publish, Enter that sends a form) waits for their Aprovar in the panel, up to about three minutes. Plan the whole task anyway; if they say no, that step fails and says so: don't try it again, ask them in the chat.";
