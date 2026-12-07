@@ -195,3 +195,23 @@ A self-hosted test changed domains by running the installer again and invitation
 - **A default follows a new public domain**, and the setup says so. A chosen sender stays; where it isn't at the new
   domain the setup says that too, and `--email-from` changes it, now also over one `.env` already has.
 - **A domain that doesn't go live** puts back the sender of before with the way in.
+
+## Addendum 2026-12-07: the backup and speech images are DougBot's too
+
+The compose file's `backup` and `speech` profiles still pulled `ghcr.io/agentes-chat/backup` and
+`ghcr.io/agentes-chat/speech`: images the project this one comes from builds from its own copy of `deploy/backup` and
+`deploy/speech`, on its own schedule. A self-hosted server that turned either on ran code nobody here had checked,
+changed whenever that project published.
+
+- **Published by dougbot.app's update.** `deploy/publish-service-images.sh` builds `ghcr.io/dougbotapp/backup`,
+  `ghcr.io/dougbotapp/speech` and the meeting bot's two (doug-0126) for amd64 and arm64 from the commit dougbot.app
+  runs, tagged `doug-<commit>` and `latest`, after the app's image (`deploy/publish-image.sh`). One that fails doesn't
+  hold the others back. `deploy/publish-meeting-images.sh` stays as a name for the meeting bot's two.
+- **The compose file pulls them.** `DOUGBOT_BACKUP_IMAGE` and `DOUGBOT_SPEECH_IMAGE` default to DougBot's; the
+  updater brings that compose file to every server it keeps up to date.
+- **An older `.env` follows.** The setup replaces an image of the original project held in `DOUGBOT_BACKUP_IMAGE` or
+  `DOUGBOT_SPEECH_IMAGE` with DougBot's (`ownImageEntries`) and never carries one over from the `AGENTES_` names
+  (`legacyEntries`), as with the app's image.
+- **Not changed:** the CI's own image jobs, which only run for the original project (a public repository or a tag),
+  keep its names; a server with `AUTO_UPDATE=off` and an older compose file keeps the images it names until its compose
+  file is replaced.

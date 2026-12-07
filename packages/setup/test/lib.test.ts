@@ -83,6 +83,7 @@ import {
   requirementsOutcome,
   resolveChoice,
   runnerNamesIn,
+  SERVICE_IMAGES,
   SIMPLE_HOME,
   SIMPLE_USER,
   secretEntries,
@@ -800,6 +801,21 @@ describe("Tailscale", () => {
       DOUGBOT_IMAGE: IMAGE,
     });
     expect(ownImageEntries("DOUGBOT_IMAGE=ghcr.io/dougbotapp/dougbot:1.2.0\n")).toEqual({});
+    // The backup's and speech's images of the original project become DougBot's too, and are never carried over.
+    expect(
+      ownImageEntries(
+        "DOUGBOT_BACKUP_IMAGE=ghcr.io/agentes-chat/backup:latest\nDOUGBOT_SPEECH_IMAGE=ghcr.io/agentes-chat/speech:1.0\n",
+      ),
+    ).toEqual(SERVICE_IMAGES);
+    expect(ownImageEntries("DOUGBOT_SPEECH_IMAGE=dougbot-speech:local\n")).toEqual({});
+    expect(legacyEntries("AGENTES_BACKUP_IMAGE=ghcr.io/agentes-chat/backup:latest\n", true)).toEqual({
+      POSTGRES_USER: "agentes",
+      POSTGRES_DB: "agentes",
+    });
+    // The compose file pulls DougBot's own, with the same defaults.
+    const current = readFileSync(join(root, "docker-compose.yml"), "utf8");
+    for (const [key, image] of Object.entries(SERVICE_IMAGES)) expect(current).toContain(`\${${key}:-${image}}`);
+    expect(current).not.toMatch(/ghcr\.io\/agentes-chat\//);
     expect(appImageOf(upstream)).toBe(IMAGE);
     expect(appImageOf(env)).toBe("ghcr.io/dougbotapp/dougbot:1.2.0");
     expect(namesUpstreamImage("image: ghcr.io/agentes-chat/backup:latest")).toBe(false);
