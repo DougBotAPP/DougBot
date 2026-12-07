@@ -549,7 +549,46 @@ jobs:
           test "$(signup second@ci.invalid)" = 403
           # Separate commands: bash -e ignores a failure on the left of &&.
           curl -fs "$URL/" -o index.html
-          grep -q 'id="root"' index.html
+          curl -fs -H 'Accept-Language: pt-BR' "$URL/" -o index-pt.html
+          for page in index.html index-pt.html; do
+            grep -q 'id="root"' "$page"
+            assets=$(python3 -c '
+import re, sys
+html = open(sys.argv[1], encoding="utf-8").read()
+clean = re.sub(r"<noscript\b[^>]*>[\s\S]*?</noscript>", "", html, flags=re.I)
+s = re.search(r"<script\b(?=[^>]*\btype=[\"'\'']?module[\"'\'']?)[^>]*\bsrc=[\"'\''](/assets/[^\"'\'']+)[\"'\'']", clean, re.I)
+c = re.search(r"<link\b(?=[^>]*\brel=[\"'\'']?stylesheet[\"'\'']?)[^>]*\bhref=[\"'\''](/assets/[^\"'\'']+)[\"'\'']", clean, re.I)
+if not s or not c:
+    sys.exit(f"{sys.argv[1]} missing module script or stylesheet")
+print(s.group(1))
+print(c.group(1))
+' "$page")
+            for asset in $assets; do
+              curl -fs "$URL$asset" -o /dev/null
+            done
+          done
+          # Boot the real web app in headless Chromium inside the container: React must mount #root and hold .boot.
+          docker compose exec -T -e HOME=/tmp -e XDG_CONFIG_HOME=/tmp -e XDG_CACHE_HOME=/tmp dougbot \
+            /usr/bin/chromium --headless --no-sandbox --disable-gpu --disable-dev-shm-usage \
+            --user-data-dir=/tmp/ci-chrome --dump-dom --virtual-time-budget=10000 \
+            http://127.0.0.1:3000/login > login-dom.html
+          if grep -Eq '<div[^>]*id="root"[^>]*>[[:space:]]*</div>' login-dom.html; then
+            echo "::error::#root stayed empty in headless Chromium on /login" >&2
+            exit 1
+          fi
+          if grep -q 'class="boot"' login-dom.html && ! grep -Eq '<div[^>]*class="boot"[^>]*data-held' login-dom.html; then
+            echo "::error::.boot skeleton stayed unheld in headless Chromium on /login" >&2
+            exit 1
+          fi
+          docker compose exec -T -e HOME=/tmp -e XDG_CONFIG_HOME=/tmp -e XDG_CACHE_HOME=/tmp dougbot \
+            /usr/bin/chromium --headless --no-sandbox --disable-gpu --disable-dev-shm-usage \
+            --user-data-dir=/tmp/ci-chrome-screen --dump-dom --virtual-time-budget=5000 \
+            http://127.0.0.1:3000/screen.html > screen-dom.html
+          grep -q 'id="screen"' screen-dom.html
+          if grep -q 'id="root"' screen-dom.html; then
+            echo "::error::/screen.html pulled #root" >&2
+            exit 1
+          fi
           curl -fs "$URL/runner/agentes-runner.mjs" -o runner.mjs
           test "$(head -1 runner.mjs)" = '#!/usr/bin/env node'
           curl -fs "$URL/install" | cmp - install.sh
