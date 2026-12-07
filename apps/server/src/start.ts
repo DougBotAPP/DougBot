@@ -138,7 +138,12 @@ import { createModelProviders, enableOpenRouterModels } from "@dougbot/providers
 import { createApp } from "./app";
 import { createAuth } from "./auth";
 import { clientVitals } from "./client-vitals";
-import { dougTextsCounts, unlockDougTextsThroughRelay } from "./doug-texts-unlock";
+import {
+  type DougTextsFromRelay,
+  dougTextsCounts,
+  dougTextsWithoutSource,
+  unlockDougTextsThroughRelay,
+} from "./doug-texts-unlock";
 import { buildEngine } from "./engine";
 import { startFirecrawlLocal } from "./firecrawl-local";
 import { startFreezeWatch } from "./freeze-watch";
@@ -414,9 +419,19 @@ async function boot(
   // Sealed texts (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md) open with `DOUG_TEAM_TEXTS_KEY`, on the
   // relay's own server with the key it hands out, else with the relay's unlock once its client exists (below).
   const dougTexts = dougTeamTextsSource(config.DOUG_TEAM_TEXTS);
-  let dougTextsAwaitRelay: string | null = null;
+  let dougTextsAwaitRelay: string | DougTextsFromRelay | null = null;
   // Why a server given the texts can't offer the team is told to its people too (`dougTeamTrouble`).
   setDougTeamTrouble(null);
+  // No texts of its own (a server built from the repository): the sealed bundle comes from the wallet relay, or people
+  // are told why the team is away (doug-0136 addendum 2026-12-06).
+  const withoutSource = dougTexts ? null : dougTextsWithoutSource(config, walletModeOf(config));
+  if (withoutSource === "relay_off") {
+    setDougTeamTrouble("relay_off");
+    log.warn(
+      "this server has no Doug team texts and no wallet relay to fetch them from (WALLET_RELAY_URL): the team is not offered",
+      { cause: "relay_off" },
+    );
+  } else if (withoutSource) dougTextsAwaitRelay = withoutSource;
   if (dougTexts) {
     try {
       const texts = await loadDougTeamTexts(dougTexts, {

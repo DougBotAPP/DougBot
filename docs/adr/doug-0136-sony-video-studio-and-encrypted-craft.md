@@ -194,3 +194,29 @@ texts to open.
 - The apps read a gallery still marked basic again once `?with=doug` answers with no `dougUnavailable`, which also
   covers a try longer than the wait and an answer already on the screen.
 - `use` with `basic: true` makes the team kept in code, the one the card showed, even if the texts opened since.
+
+## Addendum 2026-12-06: a server built from the repository fetches the sealed bundle
+
+The texts are never in git (docs/adr/doug-0063-protected-house-material.md) and only the published image carries the
+sealed bundle, so a person who cloned the official repository and ran the server never got the Doug team, and was told
+nothing: no source, no trouble, and the first run showed the basic teams kept in code.
+
+- **The relay serves the sealed bundle.** `GET craft/bundle` at the wallet relay (`apps/server/src/routes/wallet-relay/craft.ts`),
+  beside `POST craft/unlock` and behind the same `requireOrg`, answers the sealed file the relay's own image carries
+  (`BUNDLED_DOUG_TEAM_TEXTS_ENC`, or a `DOUG_TEAM_TEXTS` file that is sealed) as `application/octet-stream`, held per
+  installation (`WALLET_RELAY_CRAFT_BUNDLE_LIMIT`) and for every installation together. Only sealed bytes leave: texts
+  that are plain JSON, a folder or an address, or a relay with no key to hand out (`DOUG_CRAFT_RELAY_KEY`), answer
+  `404 craft_unavailable`. The bundle is useless without the key, which `craft/unlock` still gates per installation;
+  serving it changes nothing of who can open it.
+- **A server with no texts source fetches it.** When `dougTeamTextsSource` finds nothing and `DOUG_TEAM_TEXTS` isn't
+  `off`, a server whose wallet relay is on (`walletModeOf` is `relay`) hands the unlock a `fromRelay` source
+  (`dougTextsWithoutSource` in `apps/server/src/doug-texts-unlock.ts`): each try fetches the bundle (once per process,
+  for the same workspace the key is asked for), then asks for the key and opens it in memory, with the same waits,
+  retries and troubles as §5 and the addenda of 2026-12-05 (`opening` meanwhile, `no_workspace`, `relay_unreachable`,
+  `relay_refused`; the relay's own 401/403 ends the asking). The bundle is kept sealed under `FILES_DIR/.house/` when
+  there is one, so a restart with the relay away opens it with the kept key; without `FILES_DIR` it lives in memory.
+- **Without the relay, people are told.** A server with no source and no relay sets `relay_off`, so the apps show the
+  team as away instead of leaving it out in silence. `DOUG_TEAM_TEXTS=off` stays the one explicit opt-out: no team and
+  nothing said.
+- The bundle a server keeps is the one of the relay's image when it was fetched; a newer one comes with the next boot
+  that reaches the relay. `dougTextsState`, `houseTexts` in `/api/instance` and the operator's contract are unchanged.
