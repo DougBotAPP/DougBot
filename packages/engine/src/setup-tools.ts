@@ -1758,6 +1758,94 @@ const REASON = {
 };
 
 /**
+ * Posts the settings card of `propose_settings_change` / `request_settings_change` (`own`) for rows already worked out
+ * (`targets`), and applies at once the rows the person who asked may decide in their own words, never an agent's own.
+ * Also `create_skill`'s card for a skill made off because its run can't vouch for it (ADR 0120 addendum 2026-12-07).
+ */
+export async function postSettingsCard(
+  deps: { pubsub?: PubSub },
+  ctx: ToolContext,
+  input: {
+    forUserId: string;
+    own: boolean;
+    targets: { agentId: string; lines: WantedLine[] }[];
+    reason: string;
+    nameOf: (agentId: string) => string;
+  },
+): Promise<ToolOutput> {
+  const { forUserId, own, targets } = input;
+  const at = await cardPlace(ctx);
+  if (!at) return NOBODY_READS;
+  const full = await cardsLeft(ctx);
+  if (full) return full;
+  // An agent's own row never applies at once (below): its own settings need no look at the person's words.
+  const atOnce = !own && (await ownWords(ctx)) === forUserId;
+  const { proposals, skipped } = await proposeSettings(
+    { db: ctx.db },
+    {
+      orgId: ctx.orgId,
+      agentId: ctx.agentId,
+      targets,
+      rationale: input.reason,
+      requesterId: forUserId,
+    },
+  );
+  if (proposals.length === 0) return { content: `Nothing to propose. ${skipped.join(" ")}`, isError: true };
+  const card: SettingsProposalCard = {
+    kind: "settings_proposal",
+    forUserId,
+    proposalIds: proposals.map((p) => p.id),
+  };
+  const who = [...new Set(proposals.map((p) => input.nameOf(p.agentId ?? "")))].join(", ");
+  const message = await insertMessage(ctx.db, {
+    orgId: ctx.orgId,
+    ...at,
+    author: { type: "agent", agentId: ctx.agentId, runId: ctx.runId, hop: await hopOf(ctx) },
+    body: own
+      ? `Asks for a change to its own settings: ${input.reason}`
+      : `Proposed a change to ${who}: ${input.reason}`,
+    meta: {
+      ...(own ? bodyCode(SETTINGS_REQUEST_CARD) : bodyCode(SETTINGS_PROPOSAL_CARD, { names: who })),
+      actionCard: card,
+    },
+  });
+  // Before the card is announced, so it reads as done from its first frame; its receipts need the message.
+  const open: typeof proposals = [];
+  for (const p of proposals) {
+    const now = atOnce && p.canDecide && !deletes(p) && p.agentId !== ctx.agentId;
+    const done =
+      now &&
+      (await decideProposal(ctx.db, forUserId, ctx.orgId, p.id, "accept", { pubsub: deps.pubsub }).then(
+        () => true,
+        () => false,
+      ));
+    if (!done) open.push(p);
+  }
+  if (deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(message));
+  if (open.length < proposals.length)
+    await publishMessageActions({ db: ctx.db, pubsub: deps.pubsub }, ctx.orgId, message.id);
+  if (open.length > 0 && !own) await queueRightHandLook(ctx.db, ctx.orgId, message.id, forUserId);
+  const decides = open.filter((p) => p.canDecide).length;
+  const applied = open.length < proposals.length;
+  const rest = applied ? "the rest" : "it";
+  const whoDecides =
+    open.length === 0
+      ? ""
+      : decides === open.length
+        ? `the person who asked applies ${rest} from the card.`
+        : decides === 0
+          ? `the person who asked can't apply ${rest}: the card lets them send it to whoever may.`
+          : "the person who asked applies some rows; the card lets them send the rest to whoever may.";
+  const yours = open.some((p) => p.canDecide && p.agentId === ctx.agentId)
+    ? " Your own settings wait for that click even when they could change them: say it waits for it."
+    : "";
+  return {
+    content: `Posted the card for ${own ? "your settings" : who}; ${applied ? "applied at once, with Undo on the card, so say it is done. " : ""}${whoDecides}${yours}${applied ? "" : " Nothing has changed yet."}${skipped.length ? ` Left off the card: ${skipped.join(" ")}` : ""}`,
+    data: { actionCard: { messageId: message.id } },
+  };
+}
+
+/**
  * `propose_settings_change` (ADR 0137, amending 0092 §5): a teammate's settings as one card in this conversation,
  * one row per agent and whoever decides it, applied by who clicks Aplicar. Rows the person who asked may decide, in
  * their own words (`ownWords`), apply as the card is posted: it shows them done with Desfazer. Never an agent's own row
@@ -1826,77 +1914,13 @@ function settingsTool(deps: { pubsub?: PubSub }, own = false): ToolDefinition {
           if (typeof lines === "string") return { content: lines, isError: true };
           targets.push({ agentId: named.rowOf(change.agent)?.id ?? "", lines });
         }
-        const at = await cardPlace(ctx);
-        if (!at) return NOBODY_READS;
-        const full = await cardsLeft(ctx);
-        if (full) return full;
-        // An agent's own row never applies at once (below): its own settings need no look at the person's words.
-        const atOnce = !own && (await ownWords(ctx)) === forUserId;
-        const { proposals, skipped } = await proposeSettings(
-          { db: ctx.db },
-          {
-            orgId: ctx.orgId,
-            agentId: ctx.agentId,
-            targets,
-            rationale: str(input.reason).trim(),
-            requesterId: forUserId,
-          },
-        );
-        if (proposals.length === 0) return { content: `Nothing to propose. ${skipped.join(" ")}`, isError: true };
-        const card: SettingsProposalCard = {
-          kind: "settings_proposal",
+        return await postSettingsCard(deps, ctx, {
           forUserId,
-          proposalIds: proposals.map((p) => p.id),
-        };
-        const who = [...new Set(proposals.map((p) => named.rows.find((r) => r.id === p.agentId)?.name ?? ""))].join(
-          ", ",
-        );
-        const message = await insertMessage(ctx.db, {
-          orgId: ctx.orgId,
-          ...at,
-          author: { type: "agent", agentId: ctx.agentId, runId: ctx.runId, hop: await hopOf(ctx) },
-          body: own
-            ? `Asks for a change to its own settings: ${str(input.reason).trim()}`
-            : `Proposed a change to ${who}: ${str(input.reason).trim()}`,
-          meta: {
-            ...(own ? bodyCode(SETTINGS_REQUEST_CARD) : bodyCode(SETTINGS_PROPOSAL_CARD, { names: who })),
-            actionCard: card,
-          },
+          own,
+          targets,
+          reason: str(input.reason).trim(),
+          nameOf: (id) => named.rows.find((r) => r.id === id)?.name ?? "",
         });
-        // Before the card is announced, so it reads as done from its first frame; its receipts need the message.
-        const open: typeof proposals = [];
-        for (const p of proposals) {
-          const now = atOnce && p.canDecide && !deletes(p) && p.agentId !== ctx.agentId;
-          const done =
-            now &&
-            (await decideProposal(ctx.db, forUserId, ctx.orgId, p.id, "accept", { pubsub: deps.pubsub }).then(
-              () => true,
-              () => false,
-            ));
-          if (!done) open.push(p);
-        }
-        if (deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(message));
-        if (open.length < proposals.length)
-          await publishMessageActions({ db: ctx.db, pubsub: deps.pubsub }, ctx.orgId, message.id);
-        if (open.length > 0 && !own) await queueRightHandLook(ctx.db, ctx.orgId, message.id, forUserId);
-        const decides = open.filter((p) => p.canDecide).length;
-        const applied = open.length < proposals.length;
-        const rest = applied ? "the rest" : "it";
-        const whoDecides =
-          open.length === 0
-            ? ""
-            : decides === open.length
-              ? `the person who asked applies ${rest} from the card.`
-              : decides === 0
-                ? `the person who asked can't apply ${rest}: the card lets them send it to whoever may.`
-                : "the person who asked applies some rows; the card lets them send the rest to whoever may.";
-        const yours = open.some((p) => p.canDecide && p.agentId === ctx.agentId)
-          ? " Your own settings wait for that click even when they could change them: say it waits for it."
-          : "";
-        return {
-          content: `Posted the card for ${own ? "your settings" : who}; ${applied ? "applied at once, with Undo on the card, so say it is done. " : ""}${whoDecides}${yours}${applied ? "" : " Nothing has changed yet."}${skipped.length ? ` Left off the card: ${skipped.join(" ")}` : ""}`,
-          data: { actionCard: { messageId: message.id } },
-        };
       } catch (error) {
         return failed(error);
       }

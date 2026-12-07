@@ -185,3 +185,12 @@ Agents got better on their own (§2 to §4, the 2026-11-14 addendum), but people
 Skipped: a model writing the line about what was learned ("Aprendi a puxar o relatório do Meta Ads"): a fixed line under the answer already says what "isso" is, at no cost, and a model's summary would be one more thing to judge. Counting repeated requests by their text (the skill's use count is the stored fact). A line for a how-to saved without a skill: it stays quiet (the 2026-11-02 addendum).
 
 Code: `packages/engine/src/learned-line.ts` (`announceLearned`, `meaningfulChange`, `acceptRoutineOffer`), `learned-words.ts` (`LEARNED_LINE_JOB`, `enqueueLearnedLine`, `cadenceOf`, the words and the block), `sector-cards/cards.ts` (`runBlockAct`), `context/learn.ts`, `context/learned-skills.ts`, `jobs.ts`, `messages.ts` (the line is silent); test `packages/engine/test/learned-line.test.ts`.
+
+## Addendum (2026-12-07): a skill asked for after outside content waits on one click
+
+A person who asked for a skill in a turn that had read the web, mail or a connected app (or words that weren't theirs: a wiki page, a colleague's answer, a message steered in by someone else) got a refusal and was told to ask again in a fresh message or paste the text into Settings › Skills by hand. That refusal protected the right thing (a skill loads as trusted instructions, and outside text may have shaped it) but put the work on the person.
+
+- **Now:** `create_skill` makes the skill in such a turn too, **off** for the agent (`createSkillAsAgent`'s `held`, `agent_skills.enabled` false, the receipt's `params.held`), and posts the agent's own settings card (`postSettingsCard` with `own`, the same card as `request_settings_change`) with one line turning it on. Nothing loads it until a person who may edit the agent clicks Aplicar, which goes through `setAgentSkills` like the agent's page. The person sees the skill's name and description on the card and its text in Settings › Skills.
+- **Unchanged:** a run with no person behind it still makes no skill; the copy guard, credential check, permission judge and the per-run and per-day limits apply first. A turn the person's own words vouch for still makes it on at once.
+
+Code: `packages/engine/src/skill-tools.ts` (`create_skill`), `context/learned-skills.ts` (`createSkillAsAgent`), `setup-tools.ts` (`postSettingsCard`); tests `packages/engine/test/skill-create.test.ts`, `skill-rules.test.ts`.
