@@ -25716,6 +25716,9 @@
   "agentFront.ai": {
     "value": "AI"
   },
+  "agentFront.account": {
+    "value": "Account"
+  },
   "agentFront.today": {
     "value": "Today"
   },

@@ -4,13 +4,16 @@ import type { Agent, Model } from "../src/api/types";
 import { SETTINGS_PARTS, settingsEntry, settingsNav, settingsTabs, teamSettings } from "../src/lib/settings-nav";
 import {
   AGENT_SIMPLE_BLOCKS,
+  brainAccount,
   DEV_SETTINGS,
   devModeOn,
   exactAi,
   exactAiLine,
+  exactModelLine,
   LIST_ENTRIES,
   SIMPLE_SETTINGS,
   SIMPLE_SETTINGS_PARTS,
+  shortEmail,
   showsAdvanced,
 } from "../src/lib/simple-mode";
 
@@ -158,6 +161,36 @@ describe("an agent's page in simple mode", () => {
     expect(ai.model).toBe("Gemini 4 Neon");
   });
 
+  test("a line beside the AI's logo says only the model and its effort", () => {
+    const ai = exactAi(agent({ brain: { kind: "antigravity", model: "gemini-4-neon-high" } }), { t });
+    expect(ai.mark).toBe("antigravity");
+    expect(exactModelLine(t, ai)).toBe("Gemini 4 Neon · simpleMode.ai.effort(agentPage.work.brain.effortsLower.high)");
+    expect(exactModelLine(t, exactAi(agent({}), { t }))).toBe("brain.auto.label");
+  });
+
+  test("the account: its name with its plan and its email shortened; a computer's own sign-in; none on a key", () => {
+    expect(shortEmail("edit@zimcontent.com")).toBe("edit@zim…");
+    expect(shortEmail("ana@x.io")).toBe("ana@x.io");
+    expect(shortEmail("a.very.long.name.indeed@gmail.com")).toBe("a.very.long.n…@gma…");
+    const account = {
+      id: "acc1",
+      kind: "antigravity",
+      provider: null,
+      label: "Gemini",
+      plan: "pro",
+      email: "edit@zimcontent.com",
+    };
+    const view = (over: object) => ({ brain: "antigravity", account: "acc1", accounts: [account], ...over }) as never;
+    expect(brainAccount(view({}), t)).toEqual({ mark: "antigravity", name: "Gemini Pro", email: "edit@zim…" });
+    expect(brainAccount(view({ account: null }), t)).toEqual({
+      mark: "antigravity",
+      name: "brain.picker.ownSignIn",
+      email: null,
+    });
+    expect(brainAccount(view({ brain: "model" }), t)).toBeNull();
+    expect(brainAccount(null, t)).toBeNull();
+  });
+
   test("on a plan or a key with no model chosen: no model named, and no effort (Automático picks both)", () => {
     // `answered` as an older server still sends it: what Automático picked is never read.
     const older = (brain: Record<string, unknown>) => agent({ brain } as unknown as Parameters<typeof agent>[0]);
@@ -166,7 +199,7 @@ describe("an agent's page in simple mode", () => {
     const key = exactAi(older({ kind: "model", model: null, maker: "gemini", answered: "Gemini 3.5 Flash-Lite" }), {
       t,
     });
-    expect(key).toEqual({ ai: "Gemini", model: null, effort: null });
+    expect(key).toEqual({ ai: "Gemini", mark: "gemini", model: null, effort: null });
     expect(exactAiLine(t, key)).toBe("simpleMode.ai.ai(Gemini) · simpleMode.ai.model(brain.auto.label)");
   });
 
@@ -176,12 +209,12 @@ describe("an agent's page in simple mode", () => {
       models,
       effort: "xhigh",
     });
-    expect(ai).toEqual({ ai: "Claude", model: "Opus 5.5", effort: "high" });
+    expect(ai).toEqual({ ai: "Claude", mark: "anthropic", model: "Opus 5.5", effort: "high" });
   });
 
   test("on Automático with nothing known: the AI and model say Automático, and no effort", () => {
     const ai = exactAi(agent({}), { t });
-    expect(ai).toEqual({ ai: "brain.auto.label", model: null, effort: null });
+    expect(ai).toEqual({ ai: "brain.auto.label", mark: null, model: null, effort: null });
     expect(exactAiLine(t, ai)).toBe("simpleMode.ai.ai(brain.auto.label) · simpleMode.ai.model(brain.auto.label)");
   });
 

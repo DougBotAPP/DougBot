@@ -6722,6 +6722,8 @@ export const ptBRRest = {
     reportsTo: "Responde a",
     reportsToNobody: "Ninguém",
     ai: "IA",
+    /** Where the agent's AI runs: the account it is signed in as ("Gemini (edit@zim…)"). */
+    account: "Conta",
     today: "Hoje",
     todayNone: "Nada hoje ainda.",
     /** A task of today that ended: "entregue às 15:10". */

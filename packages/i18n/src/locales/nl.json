@@ -10602,6 +10602,7 @@
     "reportsTo": "Rapporteert aan",
     "reportsToNobody": "Niemand",
     "ai": "AI",
+    "account": "Account",
     "today": "Vandaag",
     "todayNone": "Vandaag nog niets.",
     "doneAt": "afgerond om {{time}}",

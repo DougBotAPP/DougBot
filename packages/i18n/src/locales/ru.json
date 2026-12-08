@@ -11362,6 +11362,7 @@
     "reportsTo": "Подчиняется",
     "reportsToNobody": "Никому",
     "ai": "ИИ",
+    "account": "Аккаунт",
     "today": "Сегодня",
     "todayNone": "Сегодня пока ничего.",
     "doneAt": "сдано в {{time}}",
