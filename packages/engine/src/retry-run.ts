@@ -4,6 +4,7 @@ import { modelProvider } from "@dougbot/providers";
 import { getAgent } from "./agents";
 import { managesAgent } from "./audience";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { brainOf } from "./brain-settings";
 import { mayStopRun, runRequester } from "./cancel";
 import { deliverNotice, publishDelivery } from "./delivery";
@@ -168,7 +169,7 @@ export async function retryRun(
     });
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: "run.retried",
       target: { type: "agent_run", id: newRunId },
       details: {

@@ -1,3 +1,5 @@
+import { aiGovEn, type LooseWords } from "./ai-gov";
+
 export const enRest = {
   /** The Doug team template (docs/adr/doug-0030-time-doug.md): the gallery's first card, its channels, each agent's words and hello, and the brand step's tones. */
   dougTeam: {
@@ -18905,6 +18907,60 @@ export const enRest = {
       block: "Blocked for sensitive data",
       redact: "Sensitive data masked before sending",
     },
+    actor: {
+      system: "System",
+      systemFor: "System, for {{person}}",
+      routine: "Routine {{name}}",
+      routineFor: "Routine {{name}}, for {{person}}",
+      agentFor: "{{name}} for {{person}}",
+      why: "Why the system did it",
+      fullName: "Full name",
+      cause: {
+        message: "after a message",
+        approval: "after an approval",
+        routine: "by a routine",
+        run: "during an agent's work",
+        job: "automatic task",
+        sync: "sync between copies of an agent",
+        request: "on request",
+      },
+    },
+    operation: {
+      kind: {
+        duplicate_cleanup: "System cleanup: removed duplicate copies (rows: {{n}})",
+        sync: "Automatic sync (rows: {{n}})",
+        bulk_change: "Bulk change (rows: {{n}})",
+      },
+      other: "{{summary}} (rows: {{n}})",
+      open: "See the rows ({{n}})",
+      showing: "Rows of: {{name}}",
+      back: "All activity",
+    },
+    annotation: {
+      marker: "Corrected",
+      title: "Correction added {{when}}",
+      twinLoop:
+        "These rows were written by the automatic sync between copies of one agent across workspaces, not by the person named. From November 12 to 17, 2026 it looped, carrying one connection back and forth. On November 17 a cleanup removed the duplicate copies. The person named only owned the agents involved.",
+    },
+    integrity: {
+      check: "Verify integrity",
+      hint: "Checks that no record was changed or removed since it was written",
+      failed: "Couldn't verify now. Try again in a moment.",
+      empty: "No records to verify yet.",
+      whole: "Intact. Records checked: {{n}}, up to no. {{head}}.",
+      recent: "The latest records are intact: no. {{from}} to no. {{head}}, {{n}} checked.",
+      checkAll: "Verify all records",
+      broken: "Broken at record no. {{seq}}.",
+      why: {
+        missing: "A record is missing.",
+        prev_hash: "A record no longer follows the one before it.",
+        hash: "A record was changed after it was written.",
+      },
+      checkpoints: "Signed checkpoints that match: {{good}} of {{total}}.",
+      unchained: "Records still to chain: {{n}} (within the hour).",
+      seq: "Record no.",
+      hash: "Hash",
+    },
   },
   settings: {
     notOpen: "Your role in this workspace doesn't open {{section}}. Whoever manages roles can open it for you.",
@@ -24071,6 +24127,10 @@ export const enRest = {
       approvals: "Approvals",
       access: "Access and limits",
       activity: "Activity",
+      inventory: "Inventory",
+      reviews: "Reviews",
+      incidents: "Incidents",
+      evidence: "Audit",
     },
     readOnly: "You can see these settings. Whoever configures the workspace can change them.",
     save: "Save",
@@ -26968,5 +27028,32 @@ export const enRest = {
       without: "Without an AI, agents don't answer.",
       later: "Not now",
     },
+  },
+  /** AI governance (docs/adr/doug-0152-auditable-ai-governance.md, part 2): Inventário, Revisões, Incidentes. Loosely typed: see `ai-gov.ts`. */
+  aiGov: aiGovEn as unknown as LooseWords,
+  /** Evidence for an ISO/IEC 42001 audit (docs/adr/doug-0152-auditable-ai-governance.md, part 3). */
+  evidence: {
+    title: "Evidence for an audit",
+    lead: "Every record an ISO/IEC 42001 auditor asks for, in one signed file.",
+    from: "From",
+    to: "To",
+    generate: "Generate pack",
+    invalid: "The end comes before the start.",
+    tooLong: "At most {{days}} days per pack.",
+    integrity: {
+      title: "Trail integrity",
+      ok: "Verified: no change found in {{checked}} rows.",
+      broken: "The chain breaks at row {{seq}}.",
+    },
+    controls: {
+      title: "Control map",
+      lead: "What the product evidences for each control, and what stays the organization's.",
+    },
+    support: {
+      product: "The product evidences it",
+      shared: "Shared with the organization",
+      organization: "The organization's own",
+    },
+    orgDuty: "Organization: {{duty}}",
   },
 };

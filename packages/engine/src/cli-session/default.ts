@@ -1,5 +1,6 @@
 import { type Database, type Executor, eq, schema } from "@dougbot/db";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { NotFoundError } from "../errors";
 import { getMembership, requirePermission } from "../organizations";
 
@@ -68,7 +69,7 @@ export async function setCliSessionDefaultFor(
       .onConflictDoUpdate({ target: schema.organizationSettings.orgId, set: { cliSessionDefault: workspace } });
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "organization.cli_session_default_changed",
       target: { type: "organization", id: orgId },
       details: { workspace },

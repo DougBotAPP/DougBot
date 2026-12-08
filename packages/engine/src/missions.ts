@@ -23,6 +23,7 @@ import { getAgent, getAgentCached } from "./agents";
 import type { ArtifactDeps } from "./artifacts";
 import { audienceSql, managesAgent, managesAgentSql } from "./audience";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { requireChannelAccess } from "./channels";
 import { eligibleChannelAgents } from "./dispatch";
 import { ConflictError, ForbiddenError, isUniqueViolation, NotFoundError, ValidationError } from "./errors";
@@ -1137,7 +1138,7 @@ export async function proposeMission(deps: MissionDeps, input: ProposeInput) {
     await recordMissionEvent(tx, row, "proposed", { by: input.ownerId, title });
     await recordAudit(tx, {
       orgId: input.orgId,
-      actor: { type: "person", id: input.ownerId },
+      ...actingFor(input.ownerId),
       action: "mission.proposed",
       target: { type: "mission", id: row.id },
       details: { title, agentId: input.agentId, machineId: machine.id, threadId: input.threadRootId },
@@ -1263,7 +1264,7 @@ export async function createMission(
     await recordMissionEvent(db, mission, "participant_added", { by: userId, userId: rootAuthor, role: "decide" });
     await recordAudit(db, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: "mission.participant_added",
       target: { type: "mission", id: mission.id },
       details: { userId: rootAuthor, role: "decide", reason: "thread_author" },
@@ -1629,7 +1630,7 @@ export async function sendMissionMessage(
   const out = await sendToMainSession(deps, mission, text, { name: await nameOf(deps.db, userId), userId });
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: "mission.message_sent",
     target: { type: "mission", id: mission.id },
     details: { delivered: out.delivered, chars: text.length },
@@ -1657,7 +1658,7 @@ async function setStatus(
   await recordMissionEvent(deps.db, row, action.replace("mission.", ""), { by: actorId });
   await recordAudit(deps.db, {
     orgId: row.orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action,
     target: { type: "mission", id: row.id },
     details: { from: mission.status, to: row.status },
@@ -1831,7 +1832,7 @@ export async function stopMission(deps: MissionDeps, userId: string, orgId: stri
     await recordMissionEvent(deps.db, mission, "stopped", { by: userId });
     await recordAudit(deps.db, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: "mission.stopped",
       target: { type: "mission", id: mission.id },
       details: { canceled },
@@ -2056,7 +2057,7 @@ export async function setParticipant(
   });
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action,
     target: { type: "mission", id: mission.id },
     details: { userId: input.userId, role: input.role, before },
@@ -2086,7 +2087,7 @@ export async function removeParticipant(
   await recordMissionEvent(deps.db, found.mission, "participant_removed", { by: actorId, userId });
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "mission.participant_removed",
     target: { type: "mission", id: found.mission.id },
     details: { userId },
@@ -2137,7 +2138,7 @@ export async function requestToJoin(deps: MissionDeps, userId: string, orgId: st
     await recordMissionEvent(deps.db, mission, "join_requested", { userId });
     await recordAudit(deps.db, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: "mission.join_requested",
       target: { type: "mission", id: mission.id },
       details: {},
@@ -2243,7 +2244,7 @@ export async function decideJoinRequest(
     await recordMissionEvent(tx, mission, `join_${input.outcome}`, { by: actorId, userId, role: given });
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: `mission.join_${input.outcome}`,
       target: { type: "mission", id: mission.id },
       details: { userId, role: given },
@@ -2336,7 +2337,7 @@ export async function transferMission(
     });
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "mission.owner_transferred",
       target: { type: "mission", id: mission.id },
       details: { from: previous, to: input.userId, machineLentBy: lender, needsComputer },
@@ -2415,7 +2416,7 @@ export async function setMissionMachine(
   });
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "mission.machine_changed",
     target: { type: "mission", id: mission.id },
     details: { from: mission.machineId, to: machine.id },
@@ -2471,7 +2472,7 @@ export async function setMissionExecutor(
   await recordMissionEvent(deps.db, row, "executor_changed", { by: actorId, from: mission.executor, to: executor });
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "mission.executor_changed",
     target: { type: "mission", id: row.id },
     details: { from: mission.executor, to: executor },
@@ -2890,7 +2891,7 @@ export async function chooseDecision(
   await recordMissionEvent(deps.db, mission, "decision_taken", { decisionId: d.id, option, by: userId });
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: "mission.decision_taken",
     target: { type: "mission", id: mission.id },
     details: { decisionId: d.id, option, was: d.status },
@@ -2953,7 +2954,7 @@ export async function approveProvisionalDecisions(deps: MissionDeps, userId: str
     await recordMissionEvent(deps.db, mission, "provisional_approved", { by: userId, count: rows.length });
     await recordAudit(deps.db, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: "mission.decision_taken",
       target: { type: "mission", id: mission.id },
       details: { provisional: rows.map((r) => r.id) },
@@ -3094,7 +3095,7 @@ export async function decideReview(
   await recordMissionEvent(deps.db, mission, "review_decided", { reviewId, outcome: input.outcome, by: userId });
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: "mission.review_decided",
     target: { type: "mission", id: mission.id },
     details: { reviewId, outcome: input.outcome },
@@ -3157,7 +3158,7 @@ export async function decideSuggestion(
   await recordMissionEvent(deps.db, mission, `suggestion_${outcome}`, { messageId, by: userId });
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: `mission.suggestion_${outcome}`,
     target: { type: "mission", id: mission.id },
     details: { messageId, authorId: row.authorUserId },

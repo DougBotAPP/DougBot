@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { type ApprovalPortal, type BlobStore, PORTAL_LOGO_FILE, type PubSub } from "@dougbot/adapters";
 import { and, type Database, eq, isNull, schema, sql } from "@dougbot/db";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { caches } from "./cache";
 import { managesChannel } from "./channels";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
@@ -225,7 +226,7 @@ export async function setOrgLogo(
   await removeStoredLogo(deps.blobs, orgId, before?.logo, file);
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "organization.logo_changed",
     target: { type: "organization", id: orgId },
   });
@@ -244,7 +245,7 @@ export async function removeOrgLogo(deps: { db: Database; blobs: BlobStore }, ac
   await removeStoredLogo(deps.blobs, orgId, before?.logo, null);
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "organization.logo_removed",
     target: { type: "organization", id: orgId },
   });

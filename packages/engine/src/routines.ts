@@ -12,6 +12,7 @@ import {
   lt,
   lte,
   ne,
+  or,
   rowsOf,
   schema,
   sql,
@@ -30,6 +31,7 @@ import {
   speakerOf,
 } from "./audience";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { UUID } from "./authority";
 import { type BrainEffortSetting, brainOf } from "./brain-settings";
 import { BRAIN_PLAN_NAMES, type BrainKind, isComputerBrain } from "./brains/types";
@@ -1608,7 +1610,7 @@ export async function createRoutine(
   if (input.trigger.type === "connector") await syncConnector(deps, row, connectorSource(input.trigger));
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "routine.created",
     target: { type: "routine", id: row.id },
     details: {
@@ -2049,7 +2051,7 @@ export async function updateRoutine(
   }
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "routine.updated",
     target: { type: "routine", id: row.id },
     details: { before, after },
@@ -2111,7 +2113,7 @@ async function dropRoutine(deps: RoutineDeps, actorId: string, current: RoutineR
   await syncConnector(deps, current, null);
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "routine.deleted",
     target: { type: "routine", id: current.id },
     details: { name: current.name, agentId: current.agentId },
@@ -2283,7 +2285,7 @@ export async function duplicateRoutine(
   if (connector) await syncConnector(deps, row, connector);
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "routine.duplicated",
     target: { type: "routine", id: row.id },
     details: { from: current.id },
@@ -2874,7 +2876,7 @@ export async function stopRoutineRun(
   if (stopped > 0) {
     await recordAudit(deps.db, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "routine.stopped",
       target: { type: "routine", id: routine.id },
       details: { runs: stopped },
@@ -2967,7 +2969,7 @@ export async function takeOverRoutine(
   if (!row) throw new NotFoundError("Routine not found");
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "routine.taken_over",
     target: { type: "routine", id: row.id },
     details: { from: current.createdByUserId },
@@ -3071,7 +3073,7 @@ export async function createReminder(
   if (!row) throw new Error("reminder insert returned nothing");
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: requesterId },
+    ...actingFor(requesterId),
     action: "routine.created",
     target: { type: "routine", id: row.id },
     details: { agentId: agent.id, trigger: "once", via: "agent" },
@@ -3168,7 +3170,7 @@ export async function cancelReminder(
   await cancelRoutineAhead(deps, orgId, id, requesterId);
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: requesterId },
+    ...actingFor(requesterId),
     action: "routine.cancelled",
     target: { type: "routine", id },
     ...(by ? { runId: by.runId, channelId: by.channelId } : {}),
@@ -3184,8 +3186,11 @@ export async function remindersCancelledBy(db: Database, orgId: string, requeste
     .where(
       and(
         eq(schema.auditLog.orgId, orgId),
-        eq(schema.auditLog.actorType, "person"),
-        eq(schema.auditLog.actorId, requesterId),
+        // Theirs by hand, or done for them by the run (docs/adr/doug-0152-auditable-ai-governance.md §3).
+        or(
+          and(eq(schema.auditLog.actorType, "person"), eq(schema.auditLog.actorId, requesterId)),
+          eq(schema.auditLog.onBehalfOfUserId, requesterId),
+        ),
         eq(schema.auditLog.action, "routine.cancelled"),
         eq(schema.auditLog.runId, runId),
       ),
@@ -3242,7 +3247,7 @@ export async function updateReminder(
   if (!row) throw new NotFoundError("Reminder not found");
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: requesterId },
+    ...actingFor(requesterId),
     action: "routine.updated",
     target: { type: "routine", id },
     details: { fields: [...(change.at ? ["when"] : []), ...(message ? ["message"] : [])], via: "agent" },

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { and, type Database, type Executor, eq, gt, inArray, isNull, ne, schema } from "@dougbot/db";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { sha256 } from "../crypto";
 import { emailLocale, modeStamp, queueEmail } from "../email";
 import { ConflictError, ForbiddenError, NotFoundError } from "../errors";
@@ -247,7 +248,7 @@ export async function decideConsent(
     if (created || widened) {
       await recordAudit(tx, {
         orgId: grant.orgId,
-        actor: { type: "person", id: userId },
+        ...actingFor(userId),
         action: created ? "apps.connected" : "apps.scopes_changed",
         target: { type: "app_grant", id: grant.id },
         details: { app: grant.displayName, kind: grant.displayKind, host: grant.displayHost, scopes: grant.scopes },

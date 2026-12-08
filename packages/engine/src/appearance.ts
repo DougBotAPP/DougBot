@@ -5,6 +5,7 @@ import { HOUSE_VOICES, isHouseVoice, isLiveVoice, LIVE_VOICES } from "@dougbot/p
 import { type Agent, getAgent } from "./agents";
 import { ownsOrManagesAgent } from "./audience";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { sniffImage, stripImageMetadata } from "./avatars";
 import { caches } from "./cache";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
@@ -124,7 +125,7 @@ export async function setAgentAppearance(
   caches.agents.delete(`${orgId}:${agentId}`);
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "agent.appearance_changed",
     target: { type: "agent", id: agentId },
     details: { from: agent.appearance, to: look },
@@ -212,7 +213,7 @@ export async function setAgentPhoto(
   await removeStoredAgentPhoto(deps.blobs, orgId, agentId, agent.photo, file);
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "agent.photo_changed",
     target: { type: "agent", id: agentId },
   });
@@ -236,7 +237,7 @@ export async function removeAgentPhoto(
   await removeStoredAgentPhoto(deps.blobs, orgId, agentId, agent.photo, null);
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "agent.photo_removed",
     target: { type: "agent", id: agentId },
   });
@@ -299,7 +300,7 @@ export async function setAgentVoice(
   caches.agents.delete(`${orgId}:team`);
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "agent.voice_changed",
     target: { type: "agent", id: agentId },
     details: { from: house ? agent.houseVoice : agent.voice, to: voice, engine: house ? "house" : "gpt-live" },
@@ -337,7 +338,7 @@ export async function setAgentCallNotes(
   caches.agents.delete(`${orgId}:team`);
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "agent.call_notes_changed",
     target: { type: "agent", id: agentId },
   });

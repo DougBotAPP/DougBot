@@ -22,6 +22,7 @@ import {
 } from "@dougbot/db";
 import { getAgentCached, workspaceHomeId } from "../agents";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { isChannelMember } from "../channels";
 import { answersAgentsOnly, consultationOrigin } from "../consultations";
 import { openPersonAgentDm } from "../dms";
@@ -397,7 +398,7 @@ export async function noteComputerTaken(
   if (input.audit) {
     await recordAudit(deps.db, {
       orgId: input.orgId,
-      actor: { type: "person", id: input.actorId },
+      ...actingFor(input.actorId),
       action: "desktop.control_taken",
       target: { type: "agent", id: input.agentId },
       details: input.audit,

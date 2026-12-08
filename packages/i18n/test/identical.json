@@ -414,10 +414,10 @@
       "bugReport.pullRequest",
       "lab.apps",
       "integrations.badge",
-      "ronda.sectors.whatsapp",
       "ronda.sectors.mail",
       "meetings.hub.tabs.insights",
-      "meetings.hub.schedule.minutes"
+      "meetings.hub.schedule.minutes",
+      "audit.integrity.hash"
     ],
     "es": [
       "wallet.title",
@@ -786,7 +786,8 @@
       "integrations.color",
       "integrations.colorOf",
       "crm.fields.email",
-      "meetings.hub.schedule.minutes"
+      "meetings.hub.schedule.minutes",
+      "audit.integrity.hash"
     ],
     "fr": [
       "wallet.title",
@@ -1417,7 +1418,14 @@
       "crm.contactsCount",
       "meetings.hub.schedule.minutes",
       "media.word.photo",
-      "usageViews.cache.byAgent"
+      "usageViews.cache.byAgent",
+      "governance.tabs.evidence",
+      "audit.actor.routine",
+      "audit.integrity.hash",
+      "governance.tabs.incidents",
+      "aiGov.classes.messaging",
+      "aiGov.oversight.exception",
+      "aiGov.incidents.fields.cause"
     ],
     "de": [
       "skills.computerPick",
@@ -2010,7 +2018,11 @@
       "crm.fields.tags",
       "crm.fields.domain",
       "crm.whatsappPanel.pickBoard",
-      "usageViews.cache.byAgent"
+      "usageViews.cache.byAgent",
+      "governance.tabs.evidence",
+      "audit.actor.system",
+      "audit.actor.routine",
+      "audit.integrity.hash"
     ],
     "it": [
       "skills.computerPick",
@@ -2498,7 +2510,11 @@
       "integrations.badge",
       "crm.fields.email",
       "meetings.hub.schedule.minutes",
-      "media.word.file"
+      "media.word.file",
+      "governance.tabs.evidence",
+      "audit.actor.routine",
+      "audit.integrity.hash",
+      "aiGov.classes.email"
     ],
     "nl": [
       "skills.computerPick",
@@ -3275,7 +3291,14 @@
       "crm.fields.segment",
       "crm.contactsCount",
       "usageViews.cache.byAgent",
-      "usageViews.cache.byModel"
+      "usageViews.cache.byModel",
+      "governance.tabs.evidence",
+      "audit.actor.routine",
+      "audit.integrity.hash",
+      "aiGov.classes.database",
+      "aiGov.card.model",
+      "aiGov.reviews.status.open",
+      "aiGov.incidents.fields.status"
     ],
     "ja": [
       "wallet.title",
@@ -4416,7 +4439,11 @@
       "crm.edit",
       "calibration.levelLabel",
       "media.word.file",
-      "usageViews.cache.byModel"
+      "usageViews.cache.byModel",
+      "governance.tabs.evidence",
+      "audit.integrity.hash",
+      "aiGov.card.model",
+      "aiGov.incidents.fields.status"
     ],
     "tr": [
       "wallet.title",
@@ -4701,7 +4728,10 @@
       "bugReport.pullRequest",
       "bugReport.plan",
       "lab.review.video",
-      "usageViews.cache.byModel"
+      "usageViews.cache.byModel",
+      "audit.integrity.hash",
+      "aiGov.card.model",
+      "aiGov.card.tier"
     ],
     "pl": [
       "wallet.title",
@@ -5105,7 +5135,10 @@
       "bugReport.plan",
       "onboarding.first.agents",
       "usageViews.cache.byAgent",
-      "usageViews.cache.byModel"
+      "usageViews.cache.byModel",
+      "audit.actor.system",
+      "audit.integrity.hash",
+      "aiGov.card.model"
     ],
     "ru": [
       "wallet.title",
@@ -5351,11 +5384,32 @@
     ]
   },
   "mobile-base": {
-    "pt-BR": ["push.ask.minutes", "auth.where.cloud"],
-    "es": ["push.ask.minutes", "auth.where.cloud"],
-    "fr": ["a11y.agent", "a11y.agentPlain", "push.ask.minutes", "auth.where.cloud"],
-    "de": ["a11y.agentPlain", "auth.connect.on", "auth.server.line", "auth.where.cloud"],
-    "it": ["auth.connect.on", "auth.server.line", "push.ask.minutes", "auth.where.cloud"],
+    "pt-BR": [
+      "push.ask.minutes",
+      "auth.where.cloud"
+    ],
+    "es": [
+      "push.ask.minutes",
+      "auth.where.cloud"
+    ],
+    "fr": [
+      "a11y.agent",
+      "a11y.agentPlain",
+      "push.ask.minutes",
+      "auth.where.cloud"
+    ],
+    "de": [
+      "a11y.agentPlain",
+      "auth.connect.on",
+      "auth.server.line",
+      "auth.where.cloud"
+    ],
+    "it": [
+      "auth.connect.on",
+      "auth.server.line",
+      "push.ask.minutes",
+      "auth.where.cloud"
+    ],
     "nl": [
       "a11y.agent",
       "a11y.agentPlain",
@@ -5364,13 +5418,36 @@
       "push.ask.minutes",
       "auth.where.cloud"
     ],
-    "ja": ["auth.server.placeholder", "auth.where.cloud"],
-    "ko": ["auth.server.placeholder", "auth.where.cloud"],
-    "zh-Hans": ["auth.server.placeholder", "auth.where.cloud"],
-    "id": ["auth.connect.on", "auth.server.line", "auth.where.cloud"],
-    "pl": ["a11y.agent", "a11y.agentPlain", "push.ask.minutes", "auth.where.cloud"],
-    "ru": ["auth.server.placeholder", "auth.where.cloud"],
-    "tr": ["auth.where.cloud"]
+    "ja": [
+      "auth.server.placeholder",
+      "auth.where.cloud"
+    ],
+    "ko": [
+      "auth.server.placeholder",
+      "auth.where.cloud"
+    ],
+    "zh-Hans": [
+      "auth.server.placeholder",
+      "auth.where.cloud"
+    ],
+    "id": [
+      "auth.connect.on",
+      "auth.server.line",
+      "auth.where.cloud"
+    ],
+    "pl": [
+      "a11y.agent",
+      "a11y.agentPlain",
+      "push.ask.minutes",
+      "auth.where.cloud"
+    ],
+    "ru": [
+      "auth.server.placeholder",
+      "auth.where.cloud"
+    ],
+    "tr": [
+      "auth.where.cloud"
+    ]
   },
   "mobile-features": {
     "pt-BR": [

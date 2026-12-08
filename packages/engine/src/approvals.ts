@@ -31,6 +31,7 @@ import { addApprovalRules, addRoutineOwnActions, type RememberedKind, remembered
 import { queueApprovalsDigest } from "./approvals-digest";
 import { ACCESS_COLUMNS, managesAgent, managesAgentSql, managesRoutinesOf, REACH_COLUMNS } from "./audience";
 import { recordAudit } from "./audit";
+import { actingFor, byHand } from "./audit-chain";
 import { approvalCardVia } from "./card-via";
 import { CONNECTOR_CATALOG } from "./connectors/catalog";
 import { toolPrefixOfConnection } from "./connectors/connections";
@@ -1255,25 +1256,32 @@ async function auditDecision(
   // A card opened before its connection was renamed starts with a name no longer known: the tool stands for the rest.
   const title =
     !c?.ownerUserId || row.title.startsWith(`${auditLabel(c)}: `) ? row.title : `${auditLabel(c)}: ${row.tool}`;
-  return recordAudit(tx, {
-    orgId: row.orgId,
-    actor: personId ? { type: "person", id: personId } : { type: "system", id: null },
-    action: `approval.${row.status}`,
-    target: { type: "approval", id: row.id },
-    details: {
-      tool: row.tool,
-      agentId: row.agentId,
-      title,
-      ...(row.reason ? { reason: row.reason } : {}),
-      ...(always ? { always } : {}),
-      ...(via ? { via } : {}),
-      ...(edited?.length ? { edited } : {}),
-      ...(c?.ownerUserId ? { label: auditLabel(c), personalOf: c.ownerUserId } : {}),
-    },
-    runId: row.runId,
-    channelId: row.channelId,
-    onBehalfOfUserId: personId ? row.decidedForUserId : null,
-  });
+  // A decision is its person's own when they made it in their own request, even when it reaches a run a job is
+  // executing; one a job makes with their id (an account's deletion) is the system's on their behalf (doug-0152 §3).
+  const write = () => {
+    const who = personId ? actingFor(personId) : { actor: { type: "system" as const, id: null } };
+    const own = who.actor.type === "person";
+    return recordAudit(tx, {
+      orgId: row.orgId,
+      actor: who.actor,
+      action: `approval.${row.status}`,
+      target: { type: "approval", id: row.id },
+      details: {
+        tool: row.tool,
+        agentId: row.agentId,
+        title,
+        ...(row.reason ? { reason: row.reason } : {}),
+        ...(always ? { always } : {}),
+        ...(via ? { via } : {}),
+        ...(edited?.length ? { edited } : {}),
+        ...(c?.ownerUserId ? { label: auditLabel(c), personalOf: c.ownerUserId } : {}),
+      },
+      runId: row.runId,
+      channelId: row.channelId,
+      onBehalfOfUserId: own ? row.decidedForUserId : "onBehalfOfUserId" in who ? who.onBehalfOfUserId : null,
+    });
+  };
+  return personId ? byHand(personId, write) : write();
 }
 
 /**

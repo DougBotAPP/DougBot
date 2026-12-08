@@ -5,6 +5,7 @@ import { aiConnectIntent, type ConnectIntent } from "./ai-intent";
 import { type AgentAi, type AiStatusDeps, agentAiState, NO_AI_REASONS, orgHasAi } from "./ai-status";
 import { audienceError, canTalkTo, type Speaker, speakerFor } from "./audience";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { BRAIN_NAMES } from "./brains/types";
 import { mayStopRun, runRequester } from "./cancel";
 import { requireChannelAccess } from "./channels";
@@ -356,7 +357,7 @@ async function restartFailedRun(deps: AnswerNowDeps, userId: string, failed: Age
     const runId = "created" in next ? next.created.id : next.joined;
     await recordAudit(tx, {
       orgId: failed.orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: failed.error === NO_AI ? "run.answered_after_connect" : "run.retried",
       target: { type: "agent_run", id: runId },
       details: { oldRunId: failed.id, agentId: failed.agentId, messageId: trigger.id },

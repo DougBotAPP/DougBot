@@ -3,6 +3,7 @@ import { and, type Database, eq, isNotNull, isNull, lte, notInArray, rowsOf, sch
 import { type AgentDeletionDeps, eraseAgent } from "./agent-deletion";
 import { unlinkTwin } from "./agent-twins";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { invalidateOrg } from "./cache";
 import { ForbiddenError } from "./errors";
 import { publishAgentsChanged, publishChannelsChanged, publishListChanged, publishOrgEvent } from "./events";
@@ -85,6 +86,8 @@ export const RESET_KEEPS = [
   "composio_usage",
   "composio_usage_days",
   "audit_log",
+  // The audit trail's signed checkpoints (docs/adr/doug-0152-auditable-ai-governance.md): they sign the kept trail.
+  "audit_checkpoints",
   "operator_events",
   "outbox",
   // This instance's own (docs/adr/0201-resetting-a-workspace.md, addendum 2026-11-20): the live voice's key (a
@@ -111,6 +114,13 @@ export const RESET_KEEPS = [
   "user_blocks",
   // External meeting usage and STT ledger (docs/adr/doug-0126-meeting-bot.md): quotas survive workspace resets.
   "meeting_usage",
+  // The AI management system's evidence (docs/adr/doug-0152-auditable-ai-governance.md, part 2): impact assessments,
+  // access reviews and the incident register outlive a reset, as the audit trail they point at does.
+  "ai_impact_assessments",
+  "access_reviews",
+  "access_review_items",
+  "ai_incidents",
+  "ai_incident_audit_links",
 ] as const;
 
 /**
@@ -389,7 +399,7 @@ export async function requestReset(db: Database, actorId: string, orgId: string)
     const startedAt = row?.at ?? new Date();
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "organization.reset_requested",
       target: { type: "organization", id: orgId },
     });
@@ -516,7 +526,7 @@ export async function resetWorkspace(deps: ResetDeps, orgId: string, { messageBa
       .where(eq(organizations.id, orgId));
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "organization.reset",
       target: { type: "organization", id: orgId },
       details: { agents: live.length },

@@ -4,6 +4,7 @@ import type { Database } from "@dougbot/db";
 import {
   type AiStatusDeps,
   type ArtifactDeps,
+  asPersonRequest,
   type ConnectorTriggerDeps,
   closedRefusal,
   composioConnectorsOf,
@@ -214,14 +215,18 @@ export function createAppRouter(deps: AppDeps) {
   return app;
 }
 
-/** Requires a signed-in person; exposes it as `c.get("user")`. */
+/**
+ * Requires a signed-in person; exposes it as `c.get("user")`. The rest of the request runs as that person's own
+ * (`asPersonRequest`): only there may a decision or a stop be marked as made by hand (`byHand`, ADR doug-0152 §3).
+ */
 export function requireSession(auth: Auth) {
   return createMiddleware<AppEnv>(async (c, next) => {
-    if (c.get("user")) return next();
+    const known = c.get("user");
+    if (known) return asPersonRequest(known.id, next);
     const user = await sessionUser(auth, c.req.raw.headers);
     if (!user) return apiError(c, 401, "unauthorized", "Sign in to continue");
     c.set("user", user);
-    await next();
+    await asPersonRequest(user.id, next);
   });
 }
 

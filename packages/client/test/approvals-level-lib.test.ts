@@ -8,6 +8,7 @@ import {
   levelsBefore,
   ownApprovalsCount,
   shownApprovalsLevel,
+  undoNeedsReason,
 } from "../src/lib/approvals-level";
 
 test("an agent's level: its own, and risky from a server that doesn't say", () => {
@@ -62,4 +63,23 @@ test("what Undo puts back: one agent's choice, or every own choice I manage with
   });
   expect(levelsBefore("risky", agents, "ada")).toEqual({ workspace: "risky", agents: [{ id: "ada", level: "never" }] });
   expect(levelsBefore("always", agents)).toEqual({ workspace: "always", agents: [{ id: "ada", level: "never" }] });
+});
+
+test('Undo is checked before any change: "never" back on an agent with no reason written stops it whole', () => {
+  const ada = { id: "ada", approvalsLevel: "risky" as const, approvalsLevelOwn: true, neverAskReasonSet: false };
+  const bia = { id: "bia", approvalsLevel: "risky" as const, approvalsLevelOwn: false, neverAskReasonSet: true };
+  const kept = { ...ada, neverAskReasonSet: true };
+  const back = (level: "never" | "risky") => ({ workspace: "risky" as const, agents: [{ id: "ada", level }] });
+  expect(undoNeedsReason(back("never"), [ada, bia], false)).toBe(true);
+  // The reason stayed when the level changed: it comes back with it.
+  expect(undoNeedsReason(back("never"), [kept, bia], false)).toBe(false);
+  expect(undoNeedsReason(back("risky"), [ada, bia], false)).toBe(false);
+  // Already on "never": no new choice.
+  expect(undoNeedsReason(back("never"), [{ ...ada, approvalsLevel: "never" }], false)).toBe(false);
+  // An older server doesn't say: never blocks.
+  expect(undoNeedsReason(back("never"), [{ ...ada, neverAskReasonSet: undefined }], false)).toBe(false);
+  // The workspace's "never" back lands on its followers first.
+  const everyone = { workspace: "never" as const, agents: [] };
+  expect(undoNeedsReason(everyone, [bia], true)).toBe(false);
+  expect(undoNeedsReason(everyone, [{ ...bia, neverAskReasonSet: false }], true)).toBe(true);
 });

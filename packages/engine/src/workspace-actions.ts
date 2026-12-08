@@ -11,6 +11,7 @@ import {
 import type { AgentDeletionDeps } from "./agent-deletion";
 import { agentsByHandle } from "./agents";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { cancelRun } from "./cancel";
 import { deleteChannel } from "./channel-deletion";
 import { setChannelOverride } from "./channel-permissions";
@@ -2695,7 +2696,7 @@ export async function decideWorkspaceAction(
       .where(and(eq(messages.orgId, orgId), eq(messages.id, messageId)));
     await recordAudit(db, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: decision === "apply" ? "action_card.applied" : "action_card.dismissed",
       target: { type: "message", id: messageId },
       details: { action: a.id, via: found.message.authorAgentId },

@@ -16,6 +16,7 @@ import {
 import { outageIn, waitSinceIn, workStateOf } from "./agent-work";
 import { decidableBySql } from "./approvals";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { caches } from "./cache";
 import { type Channel, requireChannelAccess } from "./channels";
 import { onSideThreadClosed } from "./context/memory-review";
@@ -539,7 +540,7 @@ export async function createThreadFromRange(
     });
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "thread.created",
       target: { type: "thread", id: message.id },
       details: { channelId: channel.id, contextChannelId: source.id, count: range.count },
@@ -751,7 +752,7 @@ export async function moveContextIntoThread(
     await syncThreadStart(tx, root, { moved: true, movedCount: ids.length });
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "thread.context_moved",
       target: { type: "thread", id: root.id },
       details: { channelId: root.channelId, count: ids.length },
@@ -778,7 +779,7 @@ export async function returnContextToChannel(
     await syncThreadStart(tx, root, { moved: false, movedCount: 0 });
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "thread.context_returned",
       target: { type: "thread", id: root.id },
       details: { channelId: root.channelId, count: ids.length },
@@ -825,7 +826,7 @@ export async function deleteThread(deps: ThreadDeps, actorId: string, orgId: str
     await tx.delete(threads).where(eq(threads.id, row.id));
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "thread.deleted",
       target: { type: "thread", id: root.id },
       details: { channelId: root.channelId },
@@ -899,7 +900,7 @@ async function setThreadState(
       .where(eq(threads.id, current.id));
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: `thread.${{ close: "closed", reopen: "reopened", archive: "archived", unarchive: "unarchived" }[action]}`,
       target: { type: "thread", id: root.id },
       details: { channelId: root.channelId },

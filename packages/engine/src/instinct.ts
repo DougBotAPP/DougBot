@@ -1,5 +1,6 @@
 import { type Database, type Executor, eq, schema } from "@dougbot/db";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { caches } from "./cache";
 import { ForbiddenError, NotFoundError } from "./errors";
 import { can, getMembership, requirePermission } from "./organizations";
@@ -85,7 +86,7 @@ export async function setInstinctMode(
         .onConflictDoUpdate({ target: organizationSettings.orgId, set: { instinctMode: on, updatedAt: new Date() } });
       await recordAudit(tx, {
         orgId,
-        actor: { type: "person", id: actorId },
+        ...actingFor(actorId),
         action: "organization.instinct_mode",
         target: { type: "organization", id: orgId },
         details: { on },

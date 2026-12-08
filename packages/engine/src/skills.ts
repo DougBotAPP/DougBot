@@ -5,6 +5,7 @@ import { getAgent } from "./agents";
 import { type ArtifactActor, storedFileOfArtifact } from "./artifacts";
 import { editsAgent } from "./audience";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { mapInBatches } from "./batches";
 import { activeConnections, type ConnectorDeps } from "./connectors/connections";
 import { holdsPersonRules } from "./context/skill-rules";
@@ -707,7 +708,7 @@ export async function saveSkill(
   await storeFiles(deps, row, row.version, files);
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: existing && !existing.deletedAt ? "skill.updated" : existing ? "skill.restored" : "skill.installed",
     target: { type: "skill", id: row.id },
     details: {
@@ -1831,7 +1832,7 @@ export async function deleteSkill(db: Database, actorId: string, orgId: string, 
   await db.update(skills).set({ deletedAt: new Date() }).where(eq(skills.id, s.id));
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "skill.deleted",
     target: { type: "skill", id: s.id },
     details: { name: s.name },
@@ -1943,7 +1944,7 @@ export async function setSkillSettings(
     });
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: input.agentsImprove ? "skills.agents_improve_on" : "skills.agents_improve_off",
     target: { type: "organization", id: orgId },
     details: {},
@@ -1963,7 +1964,7 @@ export async function setSkillAgentsImprove(
   const [row] = await db.update(skills).set({ agentsImprove: on }).where(eq(skills.id, s.id)).returning();
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "skill.agents_improve",
     target: { type: "skill", id: s.id },
     details: { name: s.name, on },
@@ -2002,7 +2003,7 @@ export async function setSkillLocked(db: Database, actorId: string, orgId: strin
   await db.update(skills).set({ locked, updatedAt: new Date() }).where(eq(skills.id, s.id));
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: locked ? "skill.locked" : "skill.unlocked",
     target: { type: "skill", id: s.id },
     details: { name: s.name },
@@ -2029,7 +2030,7 @@ export async function restoreSkill(db: Database, actorId: string, orgId: string,
   if (!s) throw new NotFoundError("Skill not found");
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "skill.restored",
     target: { type: "skill", id: s.id },
     details: { name: s.name },
@@ -2153,7 +2154,7 @@ export async function setAgentSkills(
   }
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "agent.skills_changed",
     target: { type: "agent", id: agentId },
     details: { skills: input },

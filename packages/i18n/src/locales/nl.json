@@ -21107,6 +21107,59 @@
       "approve": "Gevoelige gegevens ter goedkeuring gestuurd",
       "block": "Geblokkeerd om gevoelige gegevens",
       "redact": "Gevoelige gegevens gemaskeerd voor verzending"
+    },
+    "actor": {
+      "system": "Systeem",
+      "systemFor": "Systeem, namens {{person}}",
+      "routine": "Routine {{name}}",
+      "routineFor": "Routine {{name}}, namens {{person}}",
+      "agentFor": "{{name}} namens {{person}}",
+      "why": "Waarom het systeem het deed",
+      "fullName": "Volledige naam",
+      "cause": {
+        "message": "na een bericht",
+        "approval": "na een goedkeuring",
+        "routine": "door een routine",
+        "run": "tijdens het werk van een agent",
+        "job": "automatische taak",
+        "sync": "synchronisatie tussen kopieën van een agent",
+        "request": "op verzoek"
+      }
+    },
+    "operation": {
+      "kind": {
+        "duplicate_cleanup": "Systeemopruiming: dubbele kopieën verwijderd (rijen: {{n}})",
+        "sync": "Automatische synchronisatie (rijen: {{n}})",
+        "bulk_change": "Bulkwijziging (rijen: {{n}})"
+      },
+      "other": "{{summary}} (rijen: {{n}})",
+      "open": "Bekijk de rijen ({{n}})",
+      "showing": "Rijen van: {{name}}",
+      "back": "Alle activiteit"
+    },
+    "annotation": {
+      "marker": "Gecorrigeerd",
+      "title": "Correctie toegevoegd {{when}}",
+      "twinLoop": "Deze rijen zijn geschreven door de automatische synchronisatie tussen kopieën van een agent in meerdere workspaces, niet door de genoemde persoon. Van 12 tot 17 november 2026 liep die in een lus en bracht een verbinding heen en weer. Op 17 november verwijderde een opruiming de dubbele kopieën. De genoemde persoon was alleen eigenaar van de betrokken agents."
+    },
+    "integrity": {
+      "check": "Integriteit controleren",
+      "hint": "Controleert dat geen record is gewijzigd of verwijderd sinds het is geschreven",
+      "failed": "Controleren lukt nu niet. Probeer het zo opnieuw.",
+      "empty": "Nog geen records om te controleren.",
+      "whole": "Intact. Gecontroleerde records: {{n}}, tot nr. {{head}}.",
+      "recent": "De nieuwste records zijn intact: nr. {{from}} tot nr. {{head}}, {{n}} gecontroleerd.",
+      "checkAll": "Alle records controleren",
+      "broken": "Breuk bij record nr. {{seq}}.",
+      "why": {
+        "missing": "Er ontbreekt een record.",
+        "prev_hash": "Een record volgt niet meer op het vorige.",
+        "hash": "Een record is na het schrijven gewijzigd."
+      },
+      "checkpoints": "Ondertekende controlepunten die kloppen: {{good}} van {{total}}.",
+      "unchained": "Records nog te koppelen: {{n}} (binnen het uur).",
+      "seq": "Record nr.",
+      "hash": "Hash"
     }
   },
   "personalMode": {
@@ -25038,7 +25091,11 @@
       "policies": "Regels",
       "approvals": "Goedkeuringen",
       "access": "Toegang en limieten",
-      "activity": "Activiteit"
+      "activity": "Activiteit",
+      "inventory": "Inventaris",
+      "reviews": "Controles",
+      "incidents": "Incidenten",
+      "evidence": "Audit"
     },
     "readOnly": "Je ziet deze instellingen. Wie de werkruimte configureert, kan ze wijzigen.",
     "save": "Opslaan",
@@ -27779,5 +27836,216 @@
       "without": "Zonder AI antwoorden de agents niet.",
       "later": "Niet nu"
     }
+  },
+  "aiGov": {
+    "errors": {
+      "forbidden": "Alleen eigenaren en beheerders kunnen dit doen.",
+      "neverAskReasonRequired": "Schrijf op waarom deze agent nooit vraagt voordat hij iets doet.",
+      "reviewOpen": "Er staat al een toegangscontrole open. Rond die eerst af.",
+      "reviewClosed": "Deze controle is al afgesloten.",
+      "reviewUndecided": "Houd of trek elke toegang in voordat je de controle afsluit.",
+      "cutElsewhere": "Deze toegang pas je aan op de pagina van de agent.",
+      "unanswered": "Beantwoord alle vragen om de beoordeling op te slaan."
+    },
+    "neverAsk": {
+      "reason": "Waarom hij nooit vraagt",
+      "reasonHint": "Bewaard als vastlegging van deze uitzondering. Auditors lezen het.",
+      "reasonPlaceholder": "Voorbeeld: hij maakt alleen concepten van berichten die iemand publiceert",
+      "save": "Opslaan en nooit vragen"
+    },
+    "notice": {
+      "assessmentNew": "{{name}} heeft nog geen impactbeoordeling",
+      "assessmentNewMany": "Agents zonder impactbeoordeling: {{count}}",
+      "assessmentReach": "{{name}} bereikt nu meer. Herzie de impactbeoordeling.",
+      "assessmentOverdue": "De impactbeoordeling van {{name}} moet herzien worden",
+      "accessReviewOpen": "De toegangsreview {{period}} is open. Houd of schrap wat elke agent mag gebruiken."
+    },
+    "classes": {
+      "email": "E-mail",
+      "files": "Bestanden",
+      "calendar": "Agenda",
+      "finance": "Financiën",
+      "customer_data": "Klantgegevens",
+      "code": "Broncode",
+      "web": "Internet",
+      "messaging": "Berichten",
+      "analytics": "Statistieken",
+      "tasks": "Taken",
+      "credentials": "Wachtwoorden en sleutels",
+      "database": "Databases",
+      "other": "Overige gegevens"
+    },
+    "tier": {
+      "low": "Laag risico",
+      "medium": "Gemiddeld risico",
+      "high": "Hoog risico",
+      "unassessed": "Niet beoordeeld"
+    },
+    "credential": {
+      "own_key": "Sleutel van de workspace",
+      "platform": "Sleutel van de server",
+      "plan": "Abonnement",
+      "computer_sign_in": "Aanmelding van de computer"
+    },
+    "brain": {
+      "api": "AI via sleutel",
+      "computer": "Op een computer",
+      "plan": "Abonnementsaccount"
+    },
+    "inventory": {
+      "title": "AI-systemen",
+      "lead": "Elke agent, zijn AI, wat hij bereikt en zijn risico.",
+      "empty": "Nog geen agenten.",
+      "noData": "Bereikt geen gekoppelde gegevens",
+      "overdue": "Controle te laat",
+      "reachGrew": "Bereik is gegroeid"
+    },
+    "assess": {
+      "start": "Beoordelen",
+      "again": "Opnieuw beoordelen",
+      "title": "{{name}} beoordelen",
+      "lead": "Vink aan wat voor deze agent klopt. Het risico volgt uit de antwoorden.",
+      "save": "Beoordeling opslaan",
+      "saved": "{{name}}: {{tier}}."
+    },
+    "card": {
+      "provider": "Aanbieder",
+      "model": "Model",
+      "brain": "Draait",
+      "credential": "Betaald met",
+      "owner": "Verantwoordelijke",
+      "noOwner": "Niemand",
+      "approvals": "Vraagt voor het handelt",
+      "tier": "Risico",
+      "lastReview": "Laatste controle",
+      "never": "Nooit",
+      "neverAskReason": "Vraagt nooit omdat: {{reason}}",
+      "neverAskNoReason": "Vraagt nooit, zonder opgeschreven reden.",
+      "reach": "Wat hij bereikt",
+      "noReach": "Geen eigen koppelingen of tools.",
+      "revoked": "Ontkoppeld",
+      "builtin": "Ingebouwde tools",
+      "history": "Wijzigingen",
+      "noHistory": "Geen wijzigingen vastgelegd.",
+      "openAgent": "Instellingen van de agent openen"
+    },
+    "questions": {
+      "external_contact": "Hij schrijft mensen buiten het team, zoals klanten of leveranciers",
+      "personal_data": "Hij leest persoonsgegevens van klanten of andere mensen",
+      "sensitive_data": "Hij verwerkt gevoelige gegevens, zoals gezondheid, documenten of bankgegevens",
+      "moves_money": "Hij kan geld verplaatsen of dingen kopen",
+      "decides_about_people": "Zijn werk beslist iets over een persoon, zoals een aanname, een krediet of een prijs",
+      "acts_unattended": "Hij werkt op zichzelf, zonder iemand achter de taak",
+      "changes_production": "Hij wijzigt code of live systemen, of verwijdert gegevens",
+      "publishes_publicly": "Hij publiceert namens het bedrijf",
+      "no_human_review": "Wat hij maakt bereikt mensen voordat iemand ernaar kijkt"
+    },
+    "oversight": {
+      "title": "Menselijk toezicht",
+      "lead": "Hoeveel van het gevoelige werk van elke agent een persoon besliste.",
+      "empty": "Geen gevoelige acties in deze maanden.",
+      "counts": "Een persoon besliste {{decided}} van {{sensitive}} in {{months}} maanden",
+      "neverAsk": "Agenten die nooit vragen",
+      "noReason": "Geen reden opgeschreven",
+      "exception": "Uitzondering"
+    },
+    "flows": {
+      "title": "Gegevens naar AI-aanbieders",
+      "lead": "Welke aanbieders welke agenten bedienden, en de gegevens die die agenten bereiken. Geen verslag van wat er is verstuurd.",
+      "empty": "Geen AI-aanroepen in deze maanden.",
+      "calls": "{{calls}} aanroepen door {{agents}} agenten",
+      "reachable": "Agenten die hem gebruikten bereiken: {{classes}}"
+    },
+    "reviews": {
+      "title": "Toegangscontroles",
+      "lead": "Elke toegang van een agent, gehouden of ingetrokken door wie hem beheert.",
+      "cadence": "Een controle openen",
+      "every": {
+        "manual": "Alleen met de hand",
+        "monthly": "Elke maand",
+        "quarterly": "Elk kwartaal",
+        "halfYearly": "Elk halfjaar",
+        "yearly": "Elk jaar"
+      },
+      "empty": "Nog geen controles.",
+      "progress": "{{decided}} van {{items}} beslist, {{cut}} ingetrokken",
+      "status": {
+        "open": "Open",
+        "done": "Afgesloten"
+      },
+      "see": "Bekijken",
+      "openNow": "Nu een controle openen",
+      "reviewTitle": "Controle {{period}}",
+      "reviewLead": "Houd wat de agent nog nodig heeft. Intrekken haalt de toegang meteen weg.",
+      "noItems": "Geen enkele agent heeft toegang.",
+      "items": "Te controleren toegang",
+      "builtin": "Ingebouwd: {{scope}}",
+      "cutElsewhere": "Aanpassen op de pagina van de agent",
+      "decision": {
+        "keep": "Gehouden",
+        "cut": "Ingetrokken"
+      },
+      "keep": "Houden",
+      "cut": "Intrekken",
+      "close": "Controle afsluiten",
+      "closed": "Controle afgesloten."
+    },
+    "incidents": {
+      "title": "Incidentenregister",
+      "lead": "Wat er misging met de AI, waarom, wat het oploste en wat herhaling voorkomt.",
+      "empty": "Geen incidenten vastgelegd.",
+      "system": "Vastgelegd door de server",
+      "links": "{{links}} gekoppelde vermeldingen",
+      "severity": {
+        "low": "Laag",
+        "medium": "Gemiddeld",
+        "high": "Hoog",
+        "critical": "Kritiek"
+      },
+      "status": {
+        "open": "Lopend",
+        "mitigated": "Ingedamd",
+        "closed": "Afgesloten"
+      },
+      "edit": "Bewerken",
+      "file": "Incident vastleggen",
+      "saved": "Incident opgeslagen.",
+      "filed": "Incident vastgelegd.",
+      "editTitle": "Incident bewerken",
+      "fileTitle": "Een incident vastleggen",
+      "fields": {
+        "title": "Wat er gebeurde",
+        "severity": "Ernst",
+        "status": "Status",
+        "cause": "Oorzaak",
+        "fix": "Oplossing",
+        "prevention": "Preventie"
+      },
+      "save": "Opslaan"
+    }
+  },
+  "evidence": {
+    "title": "Bewijs voor een audit",
+    "lead": "Elk record dat een ISO/IEC 42001-auditor vraagt, in één ondertekend bestand.",
+    "from": "Van",
+    "to": "Tot",
+    "generate": "Pakket maken",
+    "invalid": "Het einde ligt voor het begin.",
+    "tooLong": "Hoogstens {{days}} dagen per pakket.",
+    "integrity": {
+      "title": "Integriteit van het logboek",
+      "ok": "Gecontroleerd: geen wijziging in {{checked}} regels.",
+      "broken": "De keten breekt bij regel {{seq}}."
+    },
+    "controls": {
+      "title": "Overzicht van beheersmaatregelen",
+      "lead": "Wat het product per maatregel aantoont, en wat bij de organisatie blijft."
+    },
+    "support": {
+      "product": "Het product toont het aan",
+      "shared": "Gedeeld met de organisatie",
+      "organization": "Van de organisatie"
+    },
+    "orgDuty": "Organisatie: {{duty}}"
   }
 }

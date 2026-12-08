@@ -10,6 +10,7 @@ import { ReducedMotionConfig, ReduceMotion } from "react-native-reanimated";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { BotClockProvider } from "@/agent/bot-clock";
 import { frameClock } from "@/agent/clock";
+import { NeverAskReasonHost } from "@/features/approvals/NeverAskReason";
 import { PickerHost } from "@/features/shared/PickerSheet";
 import { createApi } from "@/lib/api";
 import { authClient } from "@/lib/auth";
@@ -110,6 +111,8 @@ export function AppProviders({ children }: { children: ReactNode }) {
                                 {children}
                                 {/* Every picker (`pickOne`) and Android's action menus, in the app's sheet, once for the whole app. */}
                                 <PickerHost />
+                                {/* "Nunca perguntar"'s written reason (`askNeverAskReason`, ADR doug-0152), after the level's picker. */}
+                                <NeverAskReasonHost />
                               </ToastHost>
                             </PushProvider>
                           </RealtimeProvider>

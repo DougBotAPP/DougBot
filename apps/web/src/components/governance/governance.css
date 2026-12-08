@@ -203,3 +203,44 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* Inventário, Revisões and Incidentes (docs/adr/doug-0152-auditable-ai-governance.md, part 2). */
+/* The name opens the system's card: a link's look, starting on the row's edge like the names around it. */
+.aigov-name {
+  align-self: flex-start;
+  text-align: start;
+}
+.aigov-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.aigov-facts dd {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.aigov-sub {
+  margin: 0 0 var(--space-2);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.aigov-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+/* Keep and cut, two plated buttons 8 apart. */
+.aigov-pair {
+  display: flex;
+  gap: var(--space-2);
+}
+/* Auditoria (docs/adr/doug-0152-auditable-ai-governance.md): the pack's two days side by side while they fit. */
+.gov-period {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--form-gap);
+  min-width: 0;
+}

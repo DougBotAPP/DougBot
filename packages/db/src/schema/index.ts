@@ -1,4 +1,5 @@
 export * from "./agents";
+export * from "./ai-governance";
 export * from "./ai-limits";
 export * from "./apps";
 export * from "./auth";

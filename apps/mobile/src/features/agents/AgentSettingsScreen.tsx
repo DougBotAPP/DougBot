@@ -74,6 +74,7 @@ import {
 import { router } from "@/ui/navigation";
 import { openAgentAi } from "../ai/AgentAiScreen";
 import { openChangeAi } from "../ai/ChangeAiSheet";
+import { askNeverAskReason, needsNeverAskReason } from "../approvals/NeverAskReason";
 import { useWidenAsk } from "../chat/ReachLines";
 import { ConnectorIcon } from "../connectors/ConnectorIcon";
 import { useConnectedById } from "../settings/hooks";
@@ -196,9 +197,14 @@ function AgentSettingsBody({ agent }: { agent: Agent }) {
     });
     if (picked === null || picked === currentValue) return;
     const next = picked === WORKSPACE_DEFAULT ? null : APPROVALS_LEVELS.find((value) => value === picked);
-    if (next !== undefined) {
-      update.mutate({ approvalsLevel: next }, { onSuccess: () => successHaptic(), onError: failed });
-    }
+    if (next === undefined) return;
+    // "Nunca perguntar" says why when no reason is written yet (ADR doug-0152); a cancel changes nothing.
+    const reason = needsNeverAskReason(next, agent) ? await askNeverAskReason() : undefined;
+    if (reason === null) return;
+    update.mutate(
+      { approvalsLevel: next, ...(reason ? { neverAskReason: reason } : {}) },
+      { onSuccess: () => successHaptic(), onError: failed },
+    );
   };
 
   const voiceEnabled = liveVoice?.state === "ok" && decides;

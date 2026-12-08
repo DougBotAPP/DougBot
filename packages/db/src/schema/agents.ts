@@ -278,6 +278,11 @@ export const agents = pgTable(
      */
     approvalsLevelOwn: boolean().notNull().default(false),
     /**
+     * Why it may act without asking ("Nunca perguntar"): required to set that level, and kept when it changes so
+     * Desfazer can put it back (docs/adr/doug-0152-auditable-ai-governance.md, part 2). Created by `EXTRA_COLUMNS`.
+     */
+    neverAskReason: text(),
+    /**
      * How messages sent while this agent is busy are delivered (docs/adr/doug-0091-steer-like-lab.md): `steer`
      * delivers into the running turn; `queue` holds them until the turn ends. Null follows the workspace default
      * (`organization_settings.busy_message_mode`). Created by `EXTRA_COLUMNS`.
@@ -727,6 +732,11 @@ export const organizationSettings = pgTable("organization_settings", {
    * (`packages/engine/src/guardrails.ts`); `{}` = the defaults. Created by `EXTRA_COLUMNS`.
    */
   guardrails: jsonb().$type<Record<string, unknown>>().notNull().default({}),
+  /**
+   * How many months apart its access reviews open (docs/adr/doug-0152-auditable-ai-governance.md, part 2): null is
+   * quarterly, 0 never on their own. Created by `EXTRA_COLUMNS`.
+   */
+  accessReviewEveryMonths: integer(),
   updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
 

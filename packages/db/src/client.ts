@@ -2296,6 +2296,131 @@ export const EXTRA_COLUMNS = [
   )`,
   `ALTER TABLE "marketplace_listings" ADD COLUMN IF NOT EXISTS "feed_key" text`,
   `ALTER TABLE "marketplace_listings" ADD COLUMN IF NOT EXISTS "feed_submission" jsonb`,
+  // doug-0152 part 1: the audit trail nobody can change unseen (docs/adr/doug-0152-auditable-ai-governance.md). Each
+  // workspace's rows chained by `seq`, `prev_hash` and `hash`; bulk operations and causes; the head signed daily into
+  // `audit_checkpoints` with the server's own key (`instance_secrets` `audit_signing`); and a trigger that refuses any
+  // UPDATE or DELETE but inside a transaction that called `allowAuditPurge`, and the one UPDATE that chains a row
+  // written before the chain (`chainBackfill`), its data unchanged.
+  `ALTER TABLE "audit_log" ADD COLUMN IF NOT EXISTS "seq" bigint`,
+  `ALTER TABLE "audit_log" ADD COLUMN IF NOT EXISTS "prev_hash" text`,
+  `ALTER TABLE "audit_log" ADD COLUMN IF NOT EXISTS "hash" text`,
+  `ALTER TABLE "audit_log" ADD COLUMN IF NOT EXISTS "operation_id" uuid`,
+  `ALTER TABLE "audit_log" ADD COLUMN IF NOT EXISTS "cause" jsonb`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "audit_log_org_seq" ON "audit_log" ("org_id", "seq")`,
+  `CREATE INDEX IF NOT EXISTS "audit_log_operation" ON "audit_log" ("org_id", "operation_id")`,
+  `CREATE INDEX IF NOT EXISTS "audit_log_unchained" ON "audit_log" ("org_id") WHERE "seq" IS NULL`,
+  `CREATE TABLE IF NOT EXISTS "audit_checkpoints" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "seq" bigint NOT NULL,
+    "hash" text NOT NULL,
+    "signed_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "signature" text NOT NULL,
+    "key_id" text NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS "audit_checkpoints_org_id_seq_index" ON "audit_checkpoints" ("org_id", "seq")`,
+  `ALTER TABLE "instance_secrets" DROP CONSTRAINT IF EXISTS "instance_secrets_name"`,
+  `ALTER TABLE "instance_secrets" ADD CONSTRAINT "instance_secrets_name"
+    CHECK ("name" in ('typesafe', 'giphy', 'speech', 'github_app', 'audit_signing'))`,
+  `CREATE OR REPLACE FUNCTION "dougbot_audit_append_only"() RETURNS trigger LANGUAGE plpgsql AS $$
+  BEGIN
+    IF coalesce(current_setting('dougbot.audit_purge', true), '') <> '' THEN
+      IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+      RETURN NEW;
+    END IF;
+    IF TG_OP = 'UPDATE' AND OLD."seq" IS NULL AND NEW."seq" IS NOT NULL
+      AND (NEW."id", NEW."org_id", NEW."actor_type", NEW."actor_id", NEW."action", NEW."target_type", NEW."target_id",
+        NEW."details", NEW."run_id", NEW."channel_id", NEW."on_behalf_of_user_id", NEW."outcome", NEW."created_at",
+        NEW."operation_id", NEW."cause")
+      IS NOT DISTINCT FROM (OLD."id", OLD."org_id", OLD."actor_type", OLD."actor_id", OLD."action", OLD."target_type",
+        OLD."target_id", OLD."details", OLD."run_id", OLD."channel_id", OLD."on_behalf_of_user_id", OLD."outcome",
+        OLD."created_at", OLD."operation_id", OLD."cause") THEN
+      RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'audit_log is append-only (docs/adr/doug-0152-auditable-ai-governance.md)'
+      USING ERRCODE = 'insufficient_privilege';
+  END $$`,
+  `CREATE OR REPLACE TRIGGER "audit_log_append_only" BEFORE UPDATE OR DELETE ON "audit_log"
+    FOR EACH ROW EXECUTE FUNCTION "dougbot_audit_append_only"()`,
+  // doug-0152 part 2: the AI system in view (docs/adr/doug-0152-auditable-ai-governance.md, `schema/ai-governance.ts`):
+  // impact assessments, access reviews, the incident register, why an agent never asks, and the review cadence.
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "never_ask_reason" text`,
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "access_review_every_months" integer`,
+  `CREATE TABLE IF NOT EXISTS "ai_impact_assessments" (
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "agent_id" uuid NOT NULL,
+    "answers" jsonb NOT NULL,
+    "risk_tier" text NOT NULL,
+    "review_every_days" integer NOT NULL,
+    "reach" jsonb NOT NULL,
+    "assessed_by" text NOT NULL,
+    "assessed_at" timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT "ai_impact_assessments_agent_fk" FOREIGN KEY ("org_id", "agent_id")
+      REFERENCES "agents"("org_id", "id") ON DELETE cascade,
+    CONSTRAINT "ai_impact_assessments_tier" CHECK ("risk_tier" in ('low', 'medium', 'high'))
+  )`,
+  `CREATE INDEX IF NOT EXISTS "ai_impact_assessments_org_id_agent_id_assessed_at_index" ON "ai_impact_assessments" ("org_id", "agent_id", "assessed_at")`,
+  `CREATE TABLE IF NOT EXISTS "access_reviews" (
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "period" text NOT NULL,
+    "status" text DEFAULT 'open' NOT NULL,
+    "opened_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "opened_by" text,
+    "closed_at" timestamp with time zone,
+    "closed_by" text,
+    CONSTRAINT "access_reviews_status" CHECK ("status" in ('open', 'done'))
+  )`,
+  `CREATE INDEX IF NOT EXISTS "access_reviews_org_id_opened_at_index" ON "access_reviews" ("org_id", "opened_at")`,
+  // One open review per workspace at a time.
+  `CREATE UNIQUE INDEX IF NOT EXISTS "access_reviews_one_open" ON "access_reviews" ("org_id") WHERE "status" = 'open'`,
+  `CREATE TABLE IF NOT EXISTS "access_review_items" (
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+    "review_id" uuid NOT NULL REFERENCES "access_reviews"("id") ON DELETE cascade,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "agent_id" uuid NOT NULL,
+    "connection_id" uuid,
+    "scope" text NOT NULL,
+    "decision" text,
+    "decided_by" text,
+    "decided_at" timestamp with time zone,
+    CONSTRAINT "access_review_items_agent_fk" FOREIGN KEY ("org_id", "agent_id")
+      REFERENCES "agents"("org_id", "id") ON DELETE cascade,
+    CONSTRAINT "access_review_items_decision" CHECK ("decision" is null or "decision" in ('keep', 'cut'))
+  )`,
+  `CREATE INDEX IF NOT EXISTS "access_review_items_review_id_index" ON "access_review_items" ("review_id")`,
+  `CREATE INDEX IF NOT EXISTS "access_review_items_org_id_agent_id_index" ON "access_review_items" ("org_id", "agent_id")`,
+  `CREATE TABLE IF NOT EXISTS "ai_incidents" (
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "title" text NOT NULL,
+    "severity" text NOT NULL,
+    "status" text DEFAULT 'open' NOT NULL,
+    "cause" text DEFAULT '' NOT NULL,
+    "fix" text DEFAULT '' NOT NULL,
+    "prevention" text DEFAULT '' NOT NULL,
+    "system_key" text,
+    "opened_by" text,
+    "opened_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "closed_by" text,
+    "closed_at" timestamp with time zone,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT "ai_incidents_severity" CHECK ("severity" in ('low', 'medium', 'high', 'critical')),
+    CONSTRAINT "ai_incidents_status" CHECK ("status" in ('open', 'mitigated', 'closed'))
+  )`,
+  `CREATE INDEX IF NOT EXISTS "ai_incidents_org_id_opened_at_index" ON "ai_incidents" ("org_id", "opened_at")`,
+  // A boot step's incident is filed once per workspace (`fileTwinLoopIncident`).
+  `CREATE UNIQUE INDEX IF NOT EXISTS "ai_incidents_system_key" ON "ai_incidents" ("org_id", "system_key") WHERE "system_key" is not null`,
+  `CREATE TABLE IF NOT EXISTS "ai_incident_audit_links" (
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+    "incident_id" uuid NOT NULL REFERENCES "ai_incidents"("id") ON DELETE cascade,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "audit_id" uuid,
+    "operation_id" uuid,
+    CONSTRAINT "ai_incident_audit_links_target" CHECK ("audit_id" is not null or "operation_id" is not null)
+  )`,
+  `CREATE INDEX IF NOT EXISTS "ai_incident_audit_links_incident_id_index" ON "ai_incident_audit_links" ("incident_id")`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

@@ -1,5 +1,6 @@
 import { and, type Database, desc, eq, gt, isNull, lt, or, schema, sql } from "@dougbot/db";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { sha256 } from "../crypto";
 import { ConflictError, ForbiddenError, NotFoundError } from "../errors";
 import { can, getMembership, requireActiveMembership } from "../organizations";
@@ -277,7 +278,7 @@ export async function createPersonalToken(
     });
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: "apps.token_created",
       target: { type: "app_grant", id: grant.id },
       details: { app: grant.displayName, scopes, expiresAt: expiresAt?.toISOString() ?? null },

@@ -20994,6 +20994,59 @@
       "approve": "Sensible Daten zur Freigabe geschickt",
       "block": "Wegen sensibler Daten blockiert",
       "redact": "Sensible Daten vor dem Senden maskiert"
+    },
+    "actor": {
+      "system": "System",
+      "systemFor": "System, für {{person}}",
+      "routine": "Routine {{name}}",
+      "routineFor": "Routine {{name}}, für {{person}}",
+      "agentFor": "{{name}} für {{person}}",
+      "why": "Warum das System es tat",
+      "fullName": "Vollständiger Name",
+      "cause": {
+        "message": "nach einer Nachricht",
+        "approval": "nach einer Freigabe",
+        "routine": "durch eine Routine",
+        "run": "während der Arbeit eines Agenten",
+        "job": "automatische Aufgabe",
+        "sync": "Abgleich zwischen Kopien eines Agenten",
+        "request": "auf Anfrage"
+      }
+    },
+    "operation": {
+      "kind": {
+        "duplicate_cleanup": "Systembereinigung: doppelte Kopien entfernt (Zeilen: {{n}})",
+        "sync": "Automatischer Abgleich (Zeilen: {{n}})",
+        "bulk_change": "Massenänderung (Zeilen: {{n}})"
+      },
+      "other": "{{summary}} (Zeilen: {{n}})",
+      "open": "Zeilen ansehen ({{n}})",
+      "showing": "Zeilen von: {{name}}",
+      "back": "Alle Aktivitäten"
+    },
+    "annotation": {
+      "marker": "Korrigiert",
+      "title": "Korrektur hinzugefügt {{when}}",
+      "twinLoop": "Diese Zeilen hat der automatische Abgleich zwischen Kopien eines Agenten in mehreren Workspaces geschrieben, nicht die genannte Person. Vom 12. bis 17. November 2026 lief er in einer Schleife und trug eine Verbindung hin und her. Am 17. November entfernte eine Bereinigung die doppelten Kopien. Die genannte Person war nur Besitzerin der beteiligten Agenten."
+    },
+    "integrity": {
+      "check": "Integrität prüfen",
+      "hint": "Prüft, dass kein Eintrag seit dem Schreiben geändert oder entfernt wurde",
+      "failed": "Prüfen geht gerade nicht. Versuche es gleich noch einmal.",
+      "empty": "Noch keine Einträge zu prüfen.",
+      "whole": "Intakt. Geprüfte Einträge: {{n}}, bis Nr. {{head}}.",
+      "recent": "Die neuesten Einträge sind intakt: Nr. {{from}} bis Nr. {{head}}, {{n}} geprüft.",
+      "checkAll": "Alle Einträge prüfen",
+      "broken": "Bruch bei Eintrag Nr. {{seq}}.",
+      "why": {
+        "missing": "Ein Eintrag fehlt.",
+        "prev_hash": "Ein Eintrag folgt nicht mehr dem vorherigen.",
+        "hash": "Ein Eintrag wurde nach dem Schreiben geändert."
+      },
+      "checkpoints": "Signierte Prüfpunkte, die passen: {{good}} von {{total}}.",
+      "unchained": "Noch zu verkettende Einträge: {{n}} (innerhalb einer Stunde).",
+      "seq": "Eintrag Nr.",
+      "hash": "Hash"
     }
   },
   "personalMode": {
@@ -24870,7 +24923,11 @@
       "policies": "Regeln",
       "approvals": "Freigaben",
       "access": "Zugriff und Limits",
-      "activity": "Aktivität"
+      "activity": "Aktivität",
+      "inventory": "Inventar",
+      "reviews": "Prüfungen",
+      "incidents": "Vorfälle",
+      "evidence": "Audit"
     },
     "readOnly": "Du siehst diese Einstellungen. Wer den Workspace konfiguriert, kann sie ändern.",
     "save": "Speichern",
@@ -27595,5 +27652,216 @@
       "without": "Ohne KI antworten die Agenten nicht.",
       "later": "Nicht jetzt"
     }
+  },
+  "aiGov": {
+    "errors": {
+      "forbidden": "Das können nur Eigentümer und Administratoren.",
+      "neverAskReasonRequired": "Schreib, warum dieser Agent nie fragt, bevor er handelt.",
+      "reviewOpen": "Es ist schon eine Zugriffsprüfung offen. Schließ sie zuerst ab.",
+      "reviewClosed": "Diese Prüfung ist schon abgeschlossen.",
+      "reviewUndecided": "Behalte oder entziehe jeden Zugriff, bevor du die Prüfung abschließt.",
+      "cutElsewhere": "Dieser Zugriff wird auf der Seite des Agenten geändert.",
+      "unanswered": "Beantworte alle Fragen, um die Bewertung zu speichern."
+    },
+    "neverAsk": {
+      "reason": "Warum er nie fragt",
+      "reasonHint": "Bleibt als Nachweis dieser Ausnahme. Prüfer lesen es.",
+      "reasonPlaceholder": "Beispiel: Er entwirft nur Beiträge, die eine Person veröffentlicht",
+      "save": "Speichern und nie fragen"
+    },
+    "notice": {
+      "assessmentNew": "{{name}} hat noch keine Folgenabschätzung",
+      "assessmentNewMany": "Agenten ohne Folgenabschätzung: {{count}}",
+      "assessmentReach": "{{name}} erreicht jetzt mehr. Prüfe die Folgenabschätzung.",
+      "assessmentOverdue": "Die Folgenabschätzung von {{name}} muss geprüft werden",
+      "accessReviewOpen": "Die Zugriffsprüfung {{period}} ist offen. Behalte oder entziehe, was jeder Agent nutzen darf."
+    },
+    "classes": {
+      "email": "E-Mail",
+      "files": "Dateien",
+      "calendar": "Kalender",
+      "finance": "Finanzen",
+      "customer_data": "Kundendaten",
+      "code": "Programmcode",
+      "web": "Internet",
+      "messaging": "Nachrichten",
+      "analytics": "Kennzahlen",
+      "tasks": "Aufgaben",
+      "credentials": "Passwörter und Schlüssel",
+      "database": "Datenbanken",
+      "other": "Andere Daten"
+    },
+    "tier": {
+      "low": "Geringes Risiko",
+      "medium": "Mittleres Risiko",
+      "high": "Hohes Risiko",
+      "unassessed": "Nicht bewertet"
+    },
+    "credential": {
+      "own_key": "Schlüssel des Workspace",
+      "platform": "Schlüssel des Servers",
+      "plan": "Abo",
+      "computer_sign_in": "Anmeldung des Computers"
+    },
+    "brain": {
+      "api": "KI per Schlüssel",
+      "computer": "Auf einem Computer",
+      "plan": "Abo-Konto"
+    },
+    "inventory": {
+      "title": "KI-Systeme",
+      "lead": "Jeder Agent, seine KI, was er erreicht und sein Risiko.",
+      "empty": "Noch keine Agenten.",
+      "noData": "Erreicht keine verbundenen Daten",
+      "overdue": "Prüfung überfällig",
+      "reachGrew": "Reichweite gewachsen"
+    },
+    "assess": {
+      "start": "Bewerten",
+      "again": "Neu bewerten",
+      "title": "{{name}} bewerten",
+      "lead": "Kreuze an, was für diesen Agenten gilt. Das Risiko ergibt sich aus den Antworten.",
+      "save": "Bewertung speichern",
+      "saved": "{{name}}: {{tier}}."
+    },
+    "card": {
+      "provider": "Anbieter",
+      "model": "Modell",
+      "brain": "Läuft",
+      "credential": "Bezahlt mit",
+      "owner": "Verantwortlich",
+      "noOwner": "Niemand",
+      "approvals": "Fragt vor dem Handeln",
+      "tier": "Risiko",
+      "lastReview": "Letzte Prüfung",
+      "never": "Nie",
+      "neverAskReason": "Fragt nie, weil: {{reason}}",
+      "neverAskNoReason": "Fragt nie, ohne geschriebenen Grund.",
+      "reach": "Was er erreicht",
+      "noReach": "Keine eigenen Verbindungen oder Werkzeuge.",
+      "revoked": "Getrennt",
+      "builtin": "Eingebaute Werkzeuge",
+      "history": "Änderungen",
+      "noHistory": "Keine Änderungen erfasst.",
+      "openAgent": "Einstellungen des Agenten öffnen"
+    },
+    "questions": {
+      "external_contact": "Er schreibt Menschen außerhalb des Teams, etwa Kunden oder Lieferanten",
+      "personal_data": "Er liest personenbezogene Daten von Kunden oder anderen Menschen",
+      "sensitive_data": "Er verarbeitet sensible Daten wie Gesundheit, Dokumente oder Bankdaten",
+      "moves_money": "Er kann Geld bewegen oder Dinge kaufen",
+      "decides_about_people": "Seine Arbeit entscheidet etwas über eine Person, etwa Einstellung, Kredit oder Preis",
+      "acts_unattended": "Er arbeitet allein, ohne dass jemand hinter der Aufgabe steht",
+      "changes_production": "Er ändert Code oder laufende Systeme oder löscht Daten",
+      "publishes_publicly": "Er veröffentlicht im Namen des Unternehmens",
+      "no_human_review": "Was er macht, erreicht Menschen, bevor jemand es ansieht"
+    },
+    "oversight": {
+      "title": "Menschliche Aufsicht",
+      "lead": "Wie viel der sensiblen Arbeit jedes Agenten eine Person entschieden hat.",
+      "empty": "Keine sensiblen Aktionen in diesen Monaten.",
+      "counts": "Eine Person entschied {{decided}} von {{sensitive}} in {{months}} Monaten",
+      "neverAsk": "Agenten, die nie fragen",
+      "noReason": "Kein Grund geschrieben",
+      "exception": "Ausnahme"
+    },
+    "flows": {
+      "title": "Daten an KI-Anbieter",
+      "lead": "Welche Anbieter welche Agenten bedient haben und welche Daten diese Agenten erreichen. Kein Protokoll dessen, was gesendet wurde.",
+      "empty": "Keine KI-Aufrufe in diesen Monaten.",
+      "calls": "{{calls}} Aufrufe von {{agents}} Agenten",
+      "reachable": "Agenten, die ihn nutzten, erreichen: {{classes}}"
+    },
+    "reviews": {
+      "title": "Zugriffsprüfungen",
+      "lead": "Jeder Zugriff eines Agenten, behalten oder entzogen von dem, der ihn verwaltet.",
+      "cadence": "Prüfung öffnen",
+      "every": {
+        "manual": "Nur von Hand",
+        "monthly": "Jeden Monat",
+        "quarterly": "Jedes Quartal",
+        "halfYearly": "Jedes Halbjahr",
+        "yearly": "Jedes Jahr"
+      },
+      "empty": "Noch keine Prüfungen.",
+      "progress": "{{decided}} von {{items}} entschieden, {{cut}} entzogen",
+      "status": {
+        "open": "Offen",
+        "done": "Abgeschlossen"
+      },
+      "see": "Ansehen",
+      "openNow": "Jetzt eine Prüfung öffnen",
+      "reviewTitle": "Prüfung {{period}}",
+      "reviewLead": "Behalte, was der Agent noch braucht. Entziehen nimmt den Zugriff sofort weg.",
+      "noItems": "Kein Agent hat einen Zugriff.",
+      "items": "Zu prüfende Zugriffe",
+      "builtin": "Eingebaut: {{scope}}",
+      "cutElsewhere": "Wird auf der Seite des Agenten geändert",
+      "decision": {
+        "keep": "Behalten",
+        "cut": "Entzogen"
+      },
+      "keep": "Behalten",
+      "cut": "Entziehen",
+      "close": "Prüfung abschließen",
+      "closed": "Prüfung abgeschlossen."
+    },
+    "incidents": {
+      "title": "Vorfallregister",
+      "lead": "Was mit der KI schiefging, warum, was es behoben hat und was eine Wiederholung verhindert.",
+      "empty": "Keine Vorfälle erfasst.",
+      "system": "Vom Server erfasst",
+      "links": "{{links}} verknüpfte Einträge",
+      "severity": {
+        "low": "Niedrig",
+        "medium": "Mittel",
+        "high": "Hoch",
+        "critical": "Kritisch"
+      },
+      "status": {
+        "open": "Offen",
+        "mitigated": "Eingedämmt",
+        "closed": "Abgeschlossen"
+      },
+      "edit": "Bearbeiten",
+      "file": "Vorfall erfassen",
+      "saved": "Vorfall gespeichert.",
+      "filed": "Vorfall erfasst.",
+      "editTitle": "Vorfall bearbeiten",
+      "fileTitle": "Einen Vorfall erfassen",
+      "fields": {
+        "title": "Was passiert ist",
+        "severity": "Schwere",
+        "status": "Stand",
+        "cause": "Ursache",
+        "fix": "Behebung",
+        "prevention": "Vorbeugung"
+      },
+      "save": "Speichern"
+    }
+  },
+  "evidence": {
+    "title": "Nachweise für ein Audit",
+    "lead": "Alle Aufzeichnungen, die ein ISO/IEC 42001-Auditor verlangt, in einer signierten Datei.",
+    "from": "Von",
+    "to": "Bis",
+    "generate": "Paket erstellen",
+    "invalid": "Das Ende liegt vor dem Anfang.",
+    "tooLong": "Höchstens {{days}} Tage pro Paket.",
+    "integrity": {
+      "title": "Integrität des Protokolls",
+      "ok": "Geprüft: keine Änderung in {{checked}} Zeilen.",
+      "broken": "Die Kette bricht bei Zeile {{seq}}."
+    },
+    "controls": {
+      "title": "Kontrollübersicht",
+      "lead": "Was das Produkt für jede Kontrolle nachweist und was bei der Organisation bleibt."
+    },
+    "support": {
+      "product": "Das Produkt weist es nach",
+      "shared": "Mit der Organisation geteilt",
+      "organization": "Sache der Organisation"
+    },
+    "orgDuty": "Organisation: {{duty}}"
   }
 }

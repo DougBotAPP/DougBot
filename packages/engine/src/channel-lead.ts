@@ -2,6 +2,7 @@ import { and, type Database, eq, isNull, schema } from "@dougbot/db";
 import { type AiStatusDeps, agentAiState } from "./ai-status";
 import { canTalkTo, speakerFor } from "./audience";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { caches } from "./cache";
 import { channelPoliciesOf, type OrgChannelLeadMode } from "./channel-policies";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
@@ -86,7 +87,7 @@ export async function setChannelLeadMode(
   if (before !== mode) {
     await recordAudit(db, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "organization.channel_lead_mode_changed",
       target: { type: "organization", id: orgId },
       details: { before, after: mode },

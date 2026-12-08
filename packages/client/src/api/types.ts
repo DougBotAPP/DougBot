@@ -1275,6 +1275,8 @@ export interface Agent {
   approvalsLevel?: ApprovalsLevel;
   /** Whether that level is its own choice; false: it follows the workspace's. Absent from an older server. */
   approvalsLevelOwn?: boolean;
+  /** Whether a reason for "Nunca perguntar" is written (docs/adr/doug-0152-auditable-ai-governance.md, part 2). */
+  neverAskReasonSet?: boolean;
   /** Per-agent busy-message mode override (`steer` | `queue`), or null to inherit the workspace default. */
   busyMessageMode?: BusyMessageMode | null;
   /**
@@ -1509,6 +1511,8 @@ export interface AgentInput {
   brakes?: Partial<AgentBrakes>;
   /** How much it asks before acting (ADR 0173), as its own choice; null follows the workspace's again. */
   approvalsLevel?: ApprovalsLevel | null;
+  /** Why it never asks: required with "never" when none is written yet (doug-0152 part 2). */
+  neverAskReason?: string | null;
   /** Per-agent busy-message mode override (docs/adr/doug-0091-steer-like-lab.md); null follows the workspace's. */
   busyMessageMode?: BusyMessageMode | null;
   /**
@@ -8240,6 +8244,12 @@ export type NotificationKind =
    */
   | "team_watch"
   /**
+   * AI governance (docs/adr/doug-0152-auditable-ai-governance.md, part 2): `latest.reason` `assessment_new`,
+   * `assessment_reach` (an agent's reach grew) and `assessment_overdue` with `source.agentId` and the agent in
+   * `latest.title`, or `access_review_open` with the review's period in `latest.title`.
+   */
+  | "ai_governance"
+  /**
    * A company asked for DougBot on the installation's page (`source.companyRequestId`, the company in `source.label`,
    * `latest.title` the company and `latest.text` the person): the installation's owner, waiting. Never the form.
    */
@@ -8409,6 +8419,8 @@ export interface NotificationLatest {
   names?: string[];
   /** `join_request` from a member's suggestion (ADR 0090): who suggested. */
   suggestedBy?: string;
+  /** `ai_governance` `assessment_new_many`: the agents it told of, named in `names` (ADR doug-0152). */
+  agentIds?: string[];
   /** `computer_disk_full`: the share of the disk in use (0 to 1) and the GB left. */
   diskUse?: number;
   diskFreeGb?: number;
@@ -8477,7 +8489,11 @@ export type AuditOutcome = "done" | "failed" | "refused" | "pending";
 export interface AuditRow {
   id: string;
   at: string;
-  actor: { type: "person" | "agent" | "system"; id: string | null; name: string | null };
+  /**
+   * Who acted: `person` only for what someone did by hand; work a job, a sync or a routine did for them is `system`,
+   * `routine` or `agent` with `onBehalfOf` (docs/adr/doug-0152-auditable-ai-governance.md).
+   */
+  actor: { type: AuditActorType; id: string | null; name: string | null };
   action: string;
   target: { type: string; id: string | null };
   /**
@@ -8494,6 +8510,38 @@ export interface AuditRow {
   approval: { id: string; status: string; decidedBy: { id: string; name: string | null } | null } | null;
   /** The secret the call waited for (`request_secret`), as it stands now. */
   secret: { id: string; status: "pending" | "delivered" | "declined" | "expired" | "canceled" } | null;
+  /** Its place in the workspace's hash chain and its hash; null on rows from before the chain. */
+  seq: number | null;
+  hash: string | null;
+  /** The bulk operation it belongs to. */
+  operationId: string | null;
+  /** An `audit.operation` line: what it was and how many rows it holds (`AuditQuery.operation` opens them). */
+  operation: { kind: string; summary: string; count: number } | null;
+  /** What set it off. */
+  cause: AuditCause | null;
+  /** Corrections appended later that cover this row. */
+  annotations: { id: string; at: string; note: string; key: string | null }[];
+}
+
+export type AuditActorType = "person" | "agent" | "system" | "routine";
+
+export interface AuditCause {
+  type: "message" | "approval" | "routine" | "run" | "job" | "sync" | "request";
+  id: string | null;
+}
+
+/** `GET …/audit/integrity`: the workspace's hash chain walked and its signed checkpoints checked. */
+export interface AuditIntegrity {
+  ok: boolean;
+  checked: number;
+  /** Where the walk began: 1 for the whole chain, later when only the latest rows were checked. */
+  fromSeq: number;
+  headSeq: number;
+  headHash: string | null;
+  firstBreak?: { seq: number; why: "missing" | "prev_hash" | "hash" };
+  checkpoints: { seq: number; ok: boolean; signedAt: string }[];
+  unchained: number;
+  publicKey: string | null;
 }
 
 export interface AuditPage {
@@ -8502,7 +8550,9 @@ export interface AuditPage {
 }
 
 export interface AuditQuery {
-  actorType?: "person" | "agent" | "system";
+  actorType?: AuditActorType;
+  /** A bulk operation's id: its rows, unfolded. */
+  operation?: string;
   actorId?: string;
   /** An agent's id: what it did, and what people applied from its cards. */
   via?: string;
@@ -8522,6 +8572,48 @@ export interface AuditQuery {
 /** What the audit's export takes (`GET …/audit/export`, administrators): the list's filters and a format. */
 export interface AuditExportQuery extends AuditQuery {
   format?: "csv" | "json";
+}
+
+// ── Evidence for an ISO/IEC 42001 audit (docs/adr/doug-0152-auditable-ai-governance.md, part 3) ──
+
+/** How much of a control the product's own records evidence. */
+export type EvidenceSupport = "product" | "shared" | "organization";
+
+/** A control of the map, in the reader's words where the server has them (the title stays the standard's). */
+export interface EvidenceControl {
+  standard: string;
+  id: string;
+  title: string;
+  support: EvidenceSupport;
+  /** The pack's files that evidence it. */
+  evidence: string[];
+  how: string;
+  orgDuty: string | null;
+  /** Every file it points at is filled on this server. */
+  evidenced: boolean;
+}
+
+/** The trail's hash-chain check (`verifyAuditChain`), its checkpoints checked with the server's key. */
+export interface EvidenceIntegrity {
+  available: true;
+  ok: boolean;
+  checked: number;
+  headSeq: number;
+  headHash: string | null;
+  firstBreak?: { seq: number; why: string };
+  checkpoints: { seq: number; ok: boolean; signedAt: string }[];
+  /** Rows not chained yet (the next tick chains them). */
+  unchained: number;
+  /** The key checkpoints and the pack are checked with (PEM). */
+  publicKey: string | null;
+}
+
+/** `GET …/audit/evidence`: the control map, the integrity and what the pack can't fill here. */
+export interface AuditEvidence {
+  controls: EvidenceControl[];
+  integrity: EvidenceIntegrity;
+  unavailable: string[];
+  maxDays: number;
 }
 
 // ── Guardrails and governance (docs/adr/doug-0136-guardrails-and-governance.md) ──

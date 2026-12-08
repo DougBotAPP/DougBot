@@ -1,3 +1,4 @@
+import { actingFor } from "./audit-chain";
 /**
  * Daily and monthly usage caps in USD or tokens, per workspace and per agent.
  *
@@ -555,7 +556,7 @@ export async function setUsageCaps(
   caches.orgs.delete(orgCacheKey(orgId));
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "usage.caps_changed",
     target: { type: "organization", id: orgId },
     details: value,
@@ -601,7 +602,7 @@ export async function setAgentUsageCaps(
   caches.orgs.delete(orgCacheKey(orgId));
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "usage.caps_changed",
     target: { type: "agent", id: agentId },
     details: { agentId, limits: cleanLimits },

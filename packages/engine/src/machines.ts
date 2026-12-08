@@ -19,6 +19,7 @@ import { appLocale } from "@dougbot/i18n/locale";
 import { getAgent, workspaceHomeId } from "./agents";
 import { listsAgentSql, managesAgent, managesAgentSql, REACH_COLUMNS } from "./audience";
 import { type AuditEntry, recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { isSandboxedBrain } from "./brains/types";
 import { caches } from "./cache";
 import { isCoderRole } from "./coder-role";
@@ -898,7 +899,7 @@ export async function renameMachine(
   await deps.db.update(machines).set({ name, updatedAt: new Date() }).where(eq(machines.id, machine.id));
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "machine.renamed",
     target: { type: "machine", id: machine.id },
     details: { from: machine.name, to: name },
@@ -1095,7 +1096,7 @@ export async function setAgentComputerTarget(
   caches.agents.delete(`${orgId}:${agentId}`);
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "agent.computer_target",
     target: { type: "agent", id: agentId },
     details: { from: agent.machineId, to: machine?.id ?? null, name: machine?.name ?? null },

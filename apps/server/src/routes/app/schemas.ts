@@ -696,6 +696,10 @@ export const Agent = z
       description:
         "Per-agent busy-message mode override (docs/adr/doug-0091-steer-like-lab.md). Null follows the workspace's `busyMessageMode`.",
     }),
+    neverAskReasonSet: z.boolean().optional().openapi({
+      description:
+        'Whether it has a written reason to act without asking (docs/adr/doug-0152-auditable-ai-governance.md, part 2): "never" needs one.',
+    }),
     builtin: z.enum(["right_hand"]).nullable().openapi({
       description:
         "A built-in agent the product ships (ADR 0137): `right_hand`, the team's right hand, one per workspace, never archived, deleted or exported. Null for the agents people make.",

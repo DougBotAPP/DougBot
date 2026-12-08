@@ -2829,6 +2829,20 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         const page = rows.slice(from, from + limit);
         return { rows: page, next: from + limit < rows.length ? (page.at(-1)?.id ?? null) : null };
       },
+      // The trail's check (docs/adr/doug-0152-auditable-ai-governance.md): every row the fake holds, whole.
+      auditIntegrity: async () => {
+        const rows = state.audit ?? [];
+        return {
+          ok: true,
+          checked: rows.length,
+          fromSeq: 1,
+          headSeq: rows.length,
+          headHash: null,
+          checkpoints: [],
+          unchained: 0,
+          publicKey: null,
+        };
+      },
       usageReport: async () => ({
         since: minutesAgo(60 * 24 * 14),
         defaultAgentBudgetUsd: state.defaultAgentBudgetUsd ?? 50,
@@ -2853,6 +2867,48 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       // Settings › Governance (docs/adr/doug-0136-guardrails-and-governance.md), with the server's permission rules.
       auditExportUrl: (orgId, query = {}) =>
         `/api/app/orgs/${orgId}/audit/export?format=${query.format ?? "csv"}${query.guardrailsOnly ? "&guardrailsOnly=true" : ""}`,
+      // The evidence for an audit (docs/adr/doug-0152-auditable-ai-governance.md): a whole chain, every file filled.
+      auditEvidence: async (orgId) => {
+        log("orgs.auditEvidence", orgId);
+        return {
+          controls: [
+            {
+              standard: "ISO/IEC 42001:2023",
+              id: "A.6.2.8",
+              title: "AI system recording of event logs",
+              support: "product" as const,
+              evidence: ["audit-trail.csv", "audit-integrity.json"],
+              how: "The audit trail, append-only, with a hash chain anyone can verify.",
+              orgDuty: null,
+              evidenced: true,
+            },
+            {
+              standard: "ISO/IEC 42001:2023",
+              id: "A.2.3",
+              title: "Alignment with other organizational policies",
+              support: "organization" as const,
+              evidence: [],
+              how: "Nothing in the product evidences this.",
+              orgDuty: "Align the AI policy with the other policies.",
+              evidenced: false,
+            },
+          ],
+          integrity: {
+            available: true as const,
+            ok: true,
+            checked: 42,
+            fromSeq: 1,
+            headSeq: 42,
+            headHash: "ab",
+            checkpoints: [],
+            unchained: 0,
+            publicKey: null,
+          },
+          unavailable: [],
+          maxDays: 397,
+        };
+      },
+      auditEvidencePackUrl: (orgId, { from, to }) => `/api/app/orgs/${orgId}/audit/evidence-pack?from=${from}&to=${to}`,
       governance: async (orgId) => {
         log("orgs.governance", orgId);
         const config = guardrailsOf();

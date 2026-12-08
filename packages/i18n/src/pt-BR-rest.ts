@@ -1,3 +1,4 @@
+import { aiGovPtBR } from "./ai-gov";
 import type { LocaleStrings } from "./plurals";
 
 export const ptBRRest = {
@@ -18809,6 +18810,60 @@ export const ptBRRest = {
       block: "Bloqueado por dados sensíveis",
       redact: "Dados sensíveis mascarados antes do envio",
     },
+    actor: {
+      system: "Sistema",
+      systemFor: "Sistema, em nome de {{person}}",
+      routine: "Rotina {{name}}",
+      routineFor: "Rotina {{name}}, em nome de {{person}}",
+      agentFor: "{{name}} em nome de {{person}}",
+      why: "Por que o sistema fez",
+      fullName: "Nome completo",
+      cause: {
+        message: "após uma mensagem",
+        approval: "após uma aprovação",
+        routine: "por uma rotina",
+        run: "durante o trabalho de um agente",
+        job: "tarefa automática",
+        sync: "sincronização entre cópias de um agente",
+        request: "a pedido",
+      },
+    },
+    operation: {
+      kind: {
+        duplicate_cleanup: "Limpeza do sistema: removeu cópias duplicadas (linhas: {{n}})",
+        sync: "Sincronização automática (linhas: {{n}})",
+        bulk_change: "Mudança em lote (linhas: {{n}})",
+      },
+      other: "{{summary}} (linhas: {{n}})",
+      open: "Ver as linhas ({{n}})",
+      showing: "Linhas de: {{name}}",
+      back: "Toda a atividade",
+    },
+    annotation: {
+      marker: "Corrigido",
+      title: "Correção registrada {{when}}",
+      twinLoop:
+        "Estas linhas foram escritas pela sincronização automática entre cópias de um agente em vários workspaces, não pela pessoa citada. De 12 a 17 de novembro de 2026 ela entrou em loop, levando uma conexão de um lado para o outro. Em 17 de novembro uma limpeza removeu as cópias duplicadas. A pessoa citada só era dona dos agentes envolvidos.",
+    },
+    integrity: {
+      check: "Verificar integridade",
+      hint: "Confere que nenhum registro foi alterado ou removido desde que foi escrito",
+      failed: "Não deu para verificar agora. Tente de novo daqui a pouco.",
+      empty: "Ainda não há registros para verificar.",
+      whole: "Íntegra. Registros conferidos: {{n}}, até o nº {{head}}.",
+      recent: "Os registros mais recentes estão íntegros: do nº {{from}} ao nº {{head}}, {{n}} conferidos.",
+      checkAll: "Verificar todos os registros",
+      broken: "Quebra no registro nº {{seq}}.",
+      why: {
+        missing: "Falta um registro.",
+        prev_hash: "Um registro não segue mais o anterior.",
+        hash: "Um registro foi alterado depois de escrito.",
+      },
+      checkpoints: "Pontos de controle assinados que conferem: {{good}} de {{total}}.",
+      unchained: "Registros ainda por encadear: {{n}} (dentro de uma hora).",
+      seq: "Registro nº",
+      hash: "Hash",
+    },
   },
   settings: {
     notOpen: "{{section}} não abre com o seu cargo neste workspace. Quem gerencia os cargos pode liberar para você.",
@@ -23848,6 +23903,10 @@ export const ptBRRest = {
       approvals: "Aprovações",
       access: "Acesso e limites",
       activity: "Atividade",
+      inventory: "Inventário",
+      reviews: "Revisões",
+      incidents: "Incidentes",
+      evidence: "Auditoria",
     },
     readOnly: "Você vê estas configurações. Quem configura o workspace pode mudá-las.",
     save: "Salvar",
@@ -26715,5 +26774,32 @@ export const ptBRRest = {
       without: "Sem uma IA, os agentes não respondem.",
       later: "Agora não",
     },
+  },
+  /** AI governance (docs/adr/doug-0152-auditable-ai-governance.md, part 2): Inventário, Revisões, Incidentes. Loosely typed: see `ai-gov.ts`. */
+  aiGov: aiGovPtBR as LocaleStrings,
+  /** Evidence for an ISO/IEC 42001 audit (docs/adr/doug-0152-auditable-ai-governance.md, part 3). */
+  evidence: {
+    title: "Evidências para auditoria",
+    lead: "Todo registro que um auditor da ISO/IEC 42001 pede, num arquivo assinado.",
+    from: "De",
+    to: "Até",
+    generate: "Gerar pacote",
+    invalid: "O fim vem antes do início.",
+    tooLong: "No máximo {{days}} dias por pacote.",
+    integrity: {
+      title: "Integridade da trilha",
+      ok: "Verificada: nenhuma mudança em {{checked}} linhas.",
+      broken: "A cadeia se rompe na linha {{seq}}.",
+    },
+    controls: {
+      title: "Mapa de controles",
+      lead: "O que o produto evidencia em cada controle, e o que fica com a organização.",
+    },
+    support: {
+      product: "O produto evidencia",
+      shared: "Compartilhado com a organização",
+      organization: "Da organização",
+    },
+    orgDuty: "Organização: {{duty}}",
   },
 } satisfies LocaleStrings;

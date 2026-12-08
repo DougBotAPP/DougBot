@@ -1,5 +1,6 @@
 import { and, type Database, eq, isNull, schema } from "@dougbot/db";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { GOOGLE_GMAIL_MODIFY_SCOPE } from "../connectors/native/google/oauth";
 import { normalizeAddress } from "./text";
 
@@ -100,7 +101,7 @@ export async function syncGoogleWorkspaceMailbox(
   });
   await recordAudit(deps.db, {
     orgId: connection.orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "mail_account.connected",
     target: { type: "mail_account", id },
     details: { via: "google", provider: "gmail", address },

@@ -13,6 +13,7 @@ import { Text, useToast } from "@/ui";
 import { useFailed } from "../routines/hooks";
 import { useDirectory, useOrgId } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
+import { askNeverAskReason, needsNeverAskReason } from "./NeverAskReason";
 
 /**
  * When an agent asks for approval (ADR 0173), changed from one of its waiting requests, as the web's "Change when it
@@ -58,8 +59,13 @@ export function useWhenAsks(approval: Approval | undefined) {
     });
     const next = APPROVALS_LEVELS.find((value) => value === picked);
     if (!next || (next === level && !everyAgent)) return;
+    // "Nunca perguntar" says why: for every agent always, for this one when none is written (ADR doug-0152).
+    const reason = needsNeverAskReason(next, everyAgent ? { everyAgent: true } : agent)
+      ? await askNeverAskReason()
+      : undefined;
+    if (reason === null) return;
     change.mutate(
-      { agentId: agent.id, level: next, everyAgent },
+      { agentId: agent.id, level: next, everyAgent, ...(reason ? { neverAskReason: reason } : {}) },
       {
         onSuccess: (before) => {
           const words = t(`approvalsLevel.${next}.title`);

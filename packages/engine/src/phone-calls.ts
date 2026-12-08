@@ -3,6 +3,7 @@ import type { BlobStoreResolver, KeyWrapper, PubSub, ZimMedia } from "@dougbot/a
 import { and, type Database, eq, inArray, isNull, schema } from "@dougbot/db";
 import { getAgent } from "./agents";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { runPerson } from "./authority";
 import { channelHasAgent, requireChannelAccess } from "./channels";
 import { openSecret, sealSecret } from "./crypto";
@@ -419,7 +420,7 @@ export async function setPhoneEngine(deps: PhoneDeps, userId: string, orgId: str
     .onConflictDoUpdate({ target: schema.organizationSettings.orgId, set: { phoneEngine: engine } });
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: "phone.engine_changed",
     target: { type: "phone_line", id: orgId },
     details: { engine },
@@ -463,7 +464,7 @@ export async function savePhoneLine(
     .onConflictDoUpdate({ target: schema.phoneLines.userId, set: values });
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: "phone.line_saved",
     target: { type: "phone_line", id: userId },
     details: { hint: values.tokenHint },
@@ -477,7 +478,7 @@ export async function removePhoneLine(deps: PhoneDeps, userId: string, orgId: st
   await deps.db.delete(schema.phoneLines).where(eq(schema.phoneLines.userId, userId));
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: "phone.line_removed",
     target: { type: "phone_line", id: userId },
   });
@@ -614,7 +615,7 @@ export async function startPhoneCallerIdVerification(
 
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: "phone.caller_id_started",
     target: { type: "person_phone", id: userId },
     details: { number },
@@ -1197,7 +1198,7 @@ export async function requestPhoneCall(
   if (deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(card));
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: "phone.call_requested",
     target: { type: "phone_call", id: placed.id },
     details: { to, target: input.target },
@@ -1280,7 +1281,7 @@ export async function endPhoneCall(
   await publishPhoneCall(deps.pubsub, call.channelId, view);
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: "phone.call_ended",
     target: { type: "phone_call", id: call.id },
   });
@@ -1381,7 +1382,7 @@ export async function takeOverPhoneCall(
   await publishPhoneCall(deps.pubsub, call.channelId, view);
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: "phone.call_taken_over",
     target: { type: "phone_call", id: call.id },
     details: { mode },

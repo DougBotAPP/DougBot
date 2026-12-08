@@ -2,6 +2,7 @@ import type { WalletRelayClient, ZimMedia } from "@dougbot/adapters";
 import { and, type Executor, eq, isNull, schema, sql } from "@dougbot/db";
 import type { Agent } from "./agents";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { ForbiddenError, ValidationError } from "./errors";
 import { can, getMembership, requirePermission } from "./organizations";
 import { monthStartUtc } from "./usage";
@@ -515,7 +516,7 @@ export async function setHouseAi(
       .onConflictDoUpdate({ target: schema.organizationSettings.orgId, set });
     await recordAudit(db, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: "house_ai.changed",
       target: { type: "house_ai", id: orgId },
       details: {

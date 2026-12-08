@@ -24,6 +24,7 @@ import { type Agent, getAgent } from "./agents";
 import type { ArtifactDeps } from "./artifacts";
 import { audienceSql } from "./audience";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { addChannelMember, channelHasAgent, channelIncludesAgent, requireChannelAccess } from "./channels";
 import { commonInstructionsForOrg, groupInstructionsForAgent } from "./common-instructions";
 import { zoneOf } from "./context";
@@ -412,7 +413,7 @@ export async function setLiveVoiceEngine(
     .onConflictDoUpdate({ target: schema.organizationSettings.orgId, set: { liveVoiceEngine: engine } });
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: "live_voice.engine_changed",
     target: { type: "live_voice", id: orgId },
     details: { engine: engine ?? "default" },
@@ -439,7 +440,7 @@ export async function setLiveVoiceMonthlyCredits(
     });
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: "live_voice.monthly_limit_changed",
     target: { type: "live_voice", id: orgId },
     details: { credits },
@@ -457,7 +458,7 @@ export async function saveLiveCallNotes(deps: LiveVoiceDeps, userId: string, org
     .onConflictDoUpdate({ target: schema.organizationSettings.orgId, set: { liveCallNotes: text } });
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: "live_voice.call_notes_changed",
     target: { type: "live_voice", id: orgId },
   });
@@ -493,7 +494,7 @@ export async function saveLiveVoiceKey(deps: LiveVoiceDeps, userId: string, orgI
     .onConflictDoUpdate({ target: liveVoiceKeys.orgId, set: values });
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: "live_voice.key_saved",
     target: { type: "live_voice", id: orgId },
     details: { hint },
@@ -506,7 +507,7 @@ export async function removeLiveVoiceKey(deps: LiveVoiceDeps, userId: string, or
   await deps.db.delete(liveVoiceKeys).where(eq(liveVoiceKeys.orgId, orgId));
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: "live_voice.key_removed",
     target: { type: "live_voice", id: orgId },
   });

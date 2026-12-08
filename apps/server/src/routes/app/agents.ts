@@ -367,6 +367,10 @@ const AgentFields = z.object({
     description:
       "How messages sent while this agent is busy are handled (docs/adr/doug-0091-steer-like-lab.md). Null follows the workspace default. Needs `manage_agents`.",
   }),
+  neverAskReason: z.string().max(1000).nullable().optional().openapi({
+    description:
+      'Why it may act without asking (docs/adr/doug-0152-auditable-ai-governance.md, part 2): required with `approvalsLevel` "never" when the agent has none yet (`aiGov.neverAskReasonRequired`), kept when the level changes. Needs `manage_agents`.',
+  }),
 });
 
 const budget = (usd: number | null | undefined) =>

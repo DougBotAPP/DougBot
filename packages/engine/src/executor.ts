@@ -58,6 +58,7 @@ import { type AgentAi, agentAiState, noAiReasonOf, ownNotSignedIn } from "./ai-s
 import { answerMeta, runAnswerCards } from "./answer-cards";
 import { heldBehind, markNotRun, notRunAfter, notRunText, wakeLine } from "./approval-order";
 import { deciderName, publishApproval } from "./approvals";
+import { asRunWork } from "./audit-chain";
 import { accountablePerson, fedByRoutine, fromApp, personOfMessage, runAuthority } from "./authority";
 import { AUTO_CONTINUE_MAX, lastToolsSucceeded, mayContinueAlone, triggerRequester } from "./auto-continue";
 import {
@@ -1570,7 +1571,8 @@ export async function executeRun(deps: EngineDeps, runId: string, options: RunJo
   const heartbeat = setInterval(() => void beat(), RUN_HEARTBEAT_MS);
   const steerGate = { close: () => {} };
   try {
-    return await executeRunInner(deps, runId, options, prof, abort.signal, steerGate);
+    // Its rows name the agent or routine that acted, not the system (docs/adr/doug-0152-auditable-ai-governance.md §3).
+    return await asRunWork(deps.db, runId, () => executeRunInner(deps, runId, options, prof, abort.signal, steerGate));
   } finally {
     steerGate.close();
     clearInterval(heartbeat);

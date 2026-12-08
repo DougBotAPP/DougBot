@@ -21,6 +21,7 @@ import { z } from "zod";
 import { type Agent, listAgents } from "../agents";
 import { audienceError, canTalkTo, listsAgentTo, speakerOf } from "../audience";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { listChannels, requireChannelAccess } from "../channels";
 import { consultationWait } from "../consultations";
 import type { ContextDeps } from "../context/summaries";
@@ -701,7 +702,7 @@ export function buildAppsMcpServer(deps: AppsToolDeps, p: AppPrincipal, version:
         });
         await recordAudit(deps.db, {
           orgId: p.orgId,
-          actor: { type: "person", id: p.userId },
+          ...actingFor(p.userId),
           action: "apps.message_sent",
           target: { type: "message", id: message.id },
           details: { grantId: p.grantId, client: p.app.name, agentId: agent.id },

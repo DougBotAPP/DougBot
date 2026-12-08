@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, type Database, type Executor, eq, like, schema } from "@dougbot/db";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { randomToken } from "./crypto";
 import { ConflictError, ForbiddenError, NotFoundError } from "./errors";
 import { getMembership, pinnedOwner, requireActiveMembership } from "./organizations";
@@ -100,7 +101,7 @@ export async function memberPasswordLink(
       .where(eq(users.id, targetId));
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "member.password_link",
       target: { type: "person", id: targetId },
       details: {
