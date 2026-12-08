@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { and, eq, isNull, schema } from "@dougbot/db";
 import {
+  allowAuditPurge,
   CURSOR_CALLBACK,
   pinnedLookup,
   purgeApps,
@@ -804,7 +805,10 @@ describe("what ends a connection", () => {
   test("deleting the workspace takes its grants with it", async () => {
     const { b, orgId } = await owner();
     await connectApp(t, b, orgId);
-    await t.db.delete(schema.organizations).where(eq(schema.organizations.id, orgId));
+    await t.db.transaction(async (tx) => {
+      await allowAuditPurge(tx, "test");
+      await tx.delete(schema.organizations).where(eq(schema.organizations.id, orgId));
+    });
     expect(await t.db.select().from(schema.appGrants)).toEqual([]);
     expect(await t.db.select().from(schema.appTokens)).toEqual([]);
   });

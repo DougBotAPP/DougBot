@@ -23,6 +23,7 @@ import { type AgentStyle, isAgentStyle, saveAgentStyle } from "./agent-style";
 import { dropAgentRules } from "./approval-rules";
 import { revokeMemberApps } from "./apps/revoke";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { caches } from "./cache";
 import { memberCardVia } from "./card-via";
 import { type ChatPrefs, chatPrefsOf, saveChatPrefs } from "./chat-prefs";
@@ -494,7 +495,7 @@ export async function updateOrganization(
     // The context goes into every agent's prompt: the audit says it changed, not what it says.
     await recordAudit(db, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "organization.updated",
       target: { type: "organization", id: orgId },
       details: {
@@ -1086,7 +1087,7 @@ async function auditMember(
   const [person] = await tx.select({ name: users.name, email: users.email }).from(users).where(eq(users.id, userId));
   await recordAudit(tx, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action,
     target: { type: "person", id: userId },
     details: { ...(person ? { name: person.name, email: person.email } : {}), ...details },
@@ -1777,7 +1778,7 @@ export async function sendInvitation(
   if (!invitation) throw new ConflictError("This invitation can't be sent");
   await recordAudit(db, {
     orgId: input.orgId,
-    actor: { type: "person", id: input.invitedBy },
+    ...actingFor(input.invitedBy),
     action: input.resent ? "invitation.resent" : "invitation.sent",
     target: { type: "invitation", id: invitation.id },
     details: {
@@ -1915,7 +1916,7 @@ export async function updateInvitation(
     .where(eq(organizationInvitations.id, row.id));
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "invitation.changed",
     target: { type: "invitation", id: invitationId },
     details: { email: row.email, roleIds, channelIds, agentIds },
@@ -1953,7 +1954,7 @@ export async function revokeInvitation(db: Database, actorId: string, orgId: str
   if (gone) {
     await recordAudit(db, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "invitation.revoked",
       target: { type: "invitation", id: invitationId },
       details: { email: gone.email, role: gone.role },

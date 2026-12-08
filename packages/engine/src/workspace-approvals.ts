@@ -1,6 +1,7 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, count, type Database, type Executor, eq, isNull, schema } from "@dougbot/db";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { caches } from "./cache";
 import { ValidationError } from "./errors";
 import { publishAgentsChanged } from "./events";
@@ -66,7 +67,7 @@ export async function setWorkspaceApprovalsLevel(
       .returning({ id: agents.id });
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "organization.approvals_level",
       target: { type: "organization", id: orgId },
       details: { approvalsLevel: level, everyAgent, agents: rows.length },

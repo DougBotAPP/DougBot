@@ -4,6 +4,7 @@ import { and, asc, type Database, type Executor, eq, inArray, isNull, lt, ne, or
 import { StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { reachableFromInternet } from "../apps/urls";
 import { type AuditEntry, recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { caches } from "../cache";
 import { queueConnectionCheck } from "../connection-check";
 import { openSecret, randomToken, sealSecret, sha256 } from "../crypto";
@@ -185,7 +186,7 @@ export async function grantToEveryAgent(
   for (const a of everyone) {
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "agent.access_changed",
       target: { type: "agent", id: a.id },
       details: {
@@ -460,7 +461,7 @@ async function storeConnection(
     if (!input.connector.startsWith("custom:")) {
       await recordAudit(tx, {
         orgId: input.orgId,
-        actor: { type: "person", id: input.actorId },
+        ...actingFor(input.actorId),
         action: previous ? "connector.reconnected" : "connector.connected",
         target: { type: "connector", id: row.id },
         details: {
@@ -608,7 +609,7 @@ export async function renameConnection(db: Database, actorId: string, orgId: str
     if (!row) throw new Error("connection update returned nothing");
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "connector.renamed",
       target: { type: "connector_connection", id: c.id },
       details: {
@@ -656,7 +657,7 @@ export async function moveConnectionToTeam(db: Database, actorId: string, orgId:
     if (!row) throw new Error("connection update returned nothing");
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "connector.moved",
       target: { type: "connector_connection", id: c.id },
       details: { label: c.label, to: "team" },

@@ -4,6 +4,7 @@ import { linkTwins } from "./agent-twins";
 import { type Agent, createAgent, NEW_AGENT_DEFAULTS, takenHandles } from "./agents";
 import { ownsOrManagesAgent } from "./audience";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { caches } from "./cache";
 import {
   aadFor,
@@ -524,10 +525,10 @@ async function carryConnection(
         );
       }
     }
-    const actor = { type: "person" as const, id: actorId };
+    const who = actingFor(actorId);
     await recordAudit(tx, {
       orgId: target.orgId,
-      actor,
+      ...who,
       action: "connector.carried",
       target: { type: "connector", id: made.id },
       details: {
@@ -540,7 +541,7 @@ async function carryConnection(
     });
     await recordAudit(tx, {
       orgId: source.orgId,
-      actor,
+      ...who,
       action: "connector.carried_out",
       target: { type: "connector", id: c.id },
       details: {
@@ -711,7 +712,7 @@ export async function carryOver(
         );
         await recordAudit(db, {
           orgId: targetOrgId,
-          actor: { type: "person", id: actorId },
+          ...actingFor(actorId),
           action: "credential.carried",
           target: { type: "credential", id: made.id },
           details: { provider: k.provider, label: k.label, from: source.orgName },
@@ -860,7 +861,7 @@ export async function carryOver(
     }
     await recordAudit(db, {
       orgId: targetOrgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "agent.carried",
       target: { type: "agent", id: made.id },
       details: { name: made.name, handle: made.handle, from: source.orgName, skills: theirs.length },

@@ -1,6 +1,7 @@
 import { and, type Database, eq, rowsOf, schema, sql } from "@dougbot/db";
 import { editsAgentSql } from "../audience";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { accountablePerson, runAuthorityById } from "../authority";
 import type { BrainTool } from "../brains/types";
 import { caches } from "../cache";
@@ -138,7 +139,7 @@ export async function undoInstructionsEdit(db: Database, actorId: string, orgId:
       .where(and(eq(schema.agents.orgId, orgId), eq(schema.agents.id, agentId)));
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "agent.instructions_restored",
       target: { type: "agent", id: agentId },
       details: { edit: auditId },

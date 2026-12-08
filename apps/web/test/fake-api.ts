@@ -2829,6 +2829,19 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         const page = rows.slice(from, from + limit);
         return { rows: page, next: from + limit < rows.length ? (page.at(-1)?.id ?? null) : null };
       },
+      // The trail's check (docs/adr/doug-0152-auditable-ai-governance.md): every row the fake holds, whole.
+      auditIntegrity: async () => {
+        const rows = state.audit ?? [];
+        return {
+          ok: true,
+          checked: rows.length,
+          headSeq: rows.length,
+          headHash: null,
+          checkpoints: [],
+          unchained: 0,
+          publicKey: null,
+        };
+      },
       usageReport: async () => ({
         since: minutesAgo(60 * 24 * 14),
         defaultAgentBudgetUsd: state.defaultAgentBudgetUsd ?? 50,

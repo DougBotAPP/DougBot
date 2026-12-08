@@ -21535,6 +21535,57 @@
       "approve": "Datos sensibles enviados a aprobación",
       "block": "Bloqueado por datos sensibles",
       "redact": "Datos sensibles enmascarados antes del envío"
+    },
+    "actor": {
+      "system": "Sistema",
+      "systemFor": "Sistema, en nombre de {{person}}",
+      "routine": "Rutina {{name}}",
+      "routineFor": "Rutina {{name}}, en nombre de {{person}}",
+      "agentFor": "{{name}} en nombre de {{person}}",
+      "why": "Por qué lo hizo el sistema",
+      "fullName": "Nombre completo",
+      "cause": {
+        "message": "tras un mensaje",
+        "approval": "tras una aprobación",
+        "routine": "por una rutina",
+        "run": "durante el trabajo de un agente",
+        "job": "tarea automática",
+        "sync": "sincronización entre copias de un agente",
+        "request": "a pedido"
+      }
+    },
+    "operation": {
+      "kind": {
+        "duplicate_cleanup": "Limpieza del sistema: quitó copias duplicadas (filas: {{n}})",
+        "sync": "Sincronización automática (filas: {{n}})",
+        "bulk_change": "Cambio en bloque (filas: {{n}})"
+      },
+      "other": "{{summary}} (filas: {{n}})",
+      "open": "Ver las filas ({{n}})",
+      "showing": "Filas de: {{name}}",
+      "back": "Toda la actividad"
+    },
+    "annotation": {
+      "marker": "Corregido",
+      "title": "Corrección registrada {{when}}",
+      "twinLoop": "Estas filas las escribió la sincronización automática entre copias de un agente en varios espacios de trabajo, no la persona nombrada. Del 12 al 17 de noviembre de 2026 entró en bucle y llevó una conexión de un lado a otro. El 17 de noviembre una limpieza quitó las copias duplicadas. La persona nombrada solo era dueña de los agentes implicados."
+    },
+    "integrity": {
+      "check": "Verificar integridad",
+      "hint": "Comprueba que ningún registro se cambió ni se quitó desde que se escribió",
+      "failed": "No se pudo verificar ahora. Inténtalo de nuevo en un momento.",
+      "empty": "Aún no hay registros que verificar.",
+      "whole": "Íntegro. Registros comprobados: {{n}}, hasta el n.º {{head}}.",
+      "broken": "Rotura en el registro n.º {{seq}}.",
+      "why": {
+        "missing": "Falta un registro.",
+        "prev_hash": "Un registro ya no sigue al anterior.",
+        "hash": "Un registro se cambió después de escribirse."
+      },
+      "checkpoints": "Puntos de control firmados que coinciden: {{good}} de {{total}}.",
+      "unchained": "Registros aún por encadenar: {{n}} (en la próxima hora).",
+      "seq": "Registro n.º",
+      "hash": "Hash"
     }
   },
   "personalMode": {

@@ -1,0 +1,263 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { and, asc, eq, schema, sql } from "@dougbot/db";
+import {
+  actingFor,
+  allowAuditPurge,
+  annotateAudit,
+  annotateTwinLoop,
+  auditAnnotations,
+  auditSigningKey,
+  chainBackfill,
+  createLocalKeyWrapper,
+  recordAudit,
+  runAutomatically,
+  signCheckpoints,
+  TWIN_LOOP_NOTE,
+  twinLoopIncident,
+  verifyAuditChain,
+  withAuditOperation,
+} from "../src";
+import { type Fixture, SECRET, setup } from "./fixtures";
+
+let f: Fixture;
+afterEach(() => f?.close());
+
+const keyWrapper = createLocalKeyWrapper(SECRET);
+const keys = { keyWrapper, keyWrappers: [keyWrapper] };
+
+const change = (fx: Fixture, action: string, details: Record<string, unknown> = {}) =>
+  recordAudit(fx.db, {
+    orgId: fx.org.id,
+    actor: { type: "person", id: fx.owner.id },
+    action,
+    target: { type: "organization", id: fx.org.id },
+    details,
+  });
+
+const rowsOf = (fx: Fixture) =>
+  fx.db.select().from(schema.auditLog).where(eq(schema.auditLog.orgId, fx.org.id)).orderBy(asc(schema.auditLog.seq));
+
+describe("the chain", () => {
+  test("every row takes the next place and the hash of the one before", async () => {
+    f = await setup();
+    for (let i = 0; i < 5; i++) await change(f, "test.change", { i, at: new Date(0), skip: undefined });
+    const rows = await rowsOf(f);
+    expect(rows.map((r) => r.seq)).toEqual(rows.map((_, i) => i + 1));
+    for (let i = 1; i < rows.length; i++) expect(rows[i]?.prevHash).toBe(rows[i - 1]?.hash ?? "");
+    const integrity = await verifyAuditChain(f.db, f.org.id);
+    expect(integrity).toMatchObject({ ok: true, checked: rows.length, headSeq: rows.length, unchained: 0 });
+  });
+
+  test("rows written at once in one workspace never fork the chain", async () => {
+    f = await setup();
+    await Promise.all(Array.from({ length: 20 }, (_, i) => change(f, "test.parallel", { i })));
+    const integrity = await verifyAuditChain(f.db, f.org.id);
+    expect(integrity.ok).toBe(true);
+  });
+
+  test("the database refuses to change or delete a row", async () => {
+    f = await setup();
+    await change(f, "test.kept");
+    const forge = async () =>
+      await f.db.update(schema.auditLog).set({ action: "test.forged" }).where(eq(schema.auditLog.orgId, f.org.id));
+    const erase = async () => await f.db.delete(schema.auditLog).where(eq(schema.auditLog.orgId, f.org.id));
+    await expect(forge()).rejects.toThrow();
+    await expect(erase()).rejects.toThrow();
+  });
+
+  test("a row changed under the trigger (a purge) breaks verification at its place", async () => {
+    f = await setup();
+    for (let i = 0; i < 4; i++) await change(f, "test.change", { i });
+    const [third] = await f.db
+      .select()
+      .from(schema.auditLog)
+      .where(and(eq(schema.auditLog.orgId, f.org.id), eq(schema.auditLog.seq, 3)));
+    await f.db.transaction(async (tx) => {
+      await allowAuditPurge(tx, "test");
+      await tx
+        .update(schema.auditLog)
+        .set({ details: { i: 99 } })
+        .where(eq(schema.auditLog.id, third?.id ?? ""));
+    });
+    expect((await verifyAuditChain(f.db, f.org.id)).firstBreak).toEqual({ seq: 3, why: "hash" });
+  });
+
+  test("a deleted row leaves a gap", async () => {
+    f = await setup();
+    for (let i = 0; i < 4; i++) await change(f, "test.change", { i });
+    await f.db.transaction(async (tx) => {
+      await allowAuditPurge(tx, "test");
+      await tx.delete(schema.auditLog).where(and(eq(schema.auditLog.orgId, f.org.id), eq(schema.auditLog.seq, 2)));
+    });
+    expect((await verifyAuditChain(f.db, f.org.id)).firstBreak).toEqual({ seq: 2, why: "missing" });
+  });
+
+  test("rows written before the chain are chained once, in id order, then said so", async () => {
+    f = await setup();
+    await f.db.transaction(async (tx) => {
+      await allowAuditPurge(tx, "test");
+      await tx.delete(schema.auditLog).where(eq(schema.auditLog.orgId, f.org.id));
+    });
+    await f.db.insert(schema.auditLog).values(
+      [1, 2, 3].map((i) => ({
+        orgId: f.org.id,
+        actorType: "person",
+        actorId: f.owner.id,
+        action: "test.old",
+        targetType: "organization",
+        targetId: f.org.id,
+        details: { i },
+      })),
+    );
+    expect(await chainBackfill(f.db, f.org.id)).toBe(3);
+    expect(await chainBackfill(f.db, f.org.id)).toBe(0);
+    const rows = await rowsOf(f);
+    expect(rows.map((r) => r.action)).toEqual(["test.old", "test.old", "test.old", "audit.chain_started"]);
+    expect((await verifyAuditChain(f.db, f.org.id)).ok).toBe(true);
+  });
+});
+
+describe("checkpoints", () => {
+  test("the head is signed with the server's key and checked against the chain", async () => {
+    f = await setup();
+    await change(f, "test.change");
+    const sent: unknown[] = [];
+    const signed = await signCheckpoints(f.db, { keys, sink: { send: async (c) => void sent.push(c) } });
+    expect(signed).toBeGreaterThan(0);
+    expect(sent.length).toBe(signed);
+    // Signed again only a day later.
+    expect(await signCheckpoints(f.db, { keys })).toBe(0);
+    const key = await auditSigningKey(f.db, keys);
+    const integrity = await verifyAuditChain(f.db, f.org.id, {}, { publicKey: key.publicKey });
+    expect(integrity.ok).toBe(true);
+    expect(integrity.checkpoints.length).toBe(1);
+    expect(integrity.checkpoints[0]?.ok).toBe(true);
+    // The tail cut off: the checkpoint no longer finds its hash.
+    await f.db.transaction(async (tx) => {
+      await allowAuditPurge(tx, "test");
+      await tx.delete(schema.auditLog).where(eq(schema.auditLog.orgId, f.org.id));
+    });
+    const after = await verifyAuditChain(f.db, f.org.id, {}, { publicKey: key.publicKey });
+    expect(after.ok).toBe(false);
+  });
+
+  test("the key is made once", async () => {
+    f = await setup();
+    const [a, b] = await Promise.all([auditSigningKey(f.db, keys), auditSigningKey(f.db, keys)]);
+    expect((await auditSigningKey(f.db, keys)).keyId).toBe(a.keyId);
+    expect([a.keyId, b.keyId]).toContain((await auditSigningKey(f.db, keys)).keyId);
+  });
+});
+
+describe("who acted", () => {
+  test("inside automatic work a person can't be the actor; actingFor names the system on their behalf", async () => {
+    f = await setup();
+    const work = { cause: { type: "job" as const, id: "job-1" } };
+    await expect(runAutomatically(work, () => change(f, "test.bad"))).rejects.toThrow(/actingFor/);
+    await runAutomatically(work, () =>
+      recordAudit(f.db, {
+        orgId: f.org.id,
+        ...actingFor(f.owner.id),
+        action: "test.good",
+        target: { type: "organization", id: f.org.id },
+      }),
+    );
+    const [row] = await f.db.select().from(schema.auditLog).where(eq(schema.auditLog.action, "test.good"));
+    expect(row).toMatchObject({
+      actorType: "system",
+      onBehalfOfUserId: f.owner.id,
+      cause: { type: "job", id: "job-1" },
+    });
+    // Outside it, the person.
+    expect(actingFor(f.owner.id)).toEqual({ actor: { type: "person", id: f.owner.id } });
+  });
+
+  test("a routine's work names the routine", async () => {
+    f = await setup();
+    const work = { cause: { type: "routine" as const, id: "r1" }, actor: { type: "routine" as const, id: "r1" } };
+    expect(runAutomatically(work, () => actingFor("u1"))).toEqual({
+      actor: { type: "routine", id: "r1" },
+      onBehalfOfUserId: "u1",
+    });
+  });
+});
+
+describe("operations and annotations", () => {
+  test("rows inside an operation carry its id and one row says what it was", async () => {
+    f = await setup();
+    await f.db.transaction((tx) =>
+      withAuditOperation(
+        tx,
+        { orgId: f.org.id, kind: "duplicate_cleanup", summary: "removed 3 duplicate copies" },
+        async () => {
+          for (let i = 0; i < 3; i++)
+            await recordAudit(tx, {
+              orgId: f.org.id,
+              actor: { type: "system", id: null },
+              action: "connector.disconnected",
+              target: { type: "connector", id: `c${i}` },
+            });
+        },
+      ),
+    );
+    const rows = await f.db
+      .select()
+      .from(schema.auditLog)
+      .where(and(eq(schema.auditLog.orgId, f.org.id), sql`${schema.auditLog.operationId} is not null`));
+    expect(rows.length).toBe(4);
+    const head = rows.find((r) => r.action === "audit.operation");
+    expect(head?.details).toMatchObject({ kind: "duplicate_cleanup", count: 3 });
+    expect(new Set(rows.map((r) => r.operationId)).size).toBe(1);
+  });
+
+  test("an annotation covers its rows and is written once per key", async () => {
+    f = await setup();
+    await change(f, "test.a");
+    const [a] = await f.db.select().from(schema.auditLog).where(eq(schema.auditLog.action, "test.a"));
+    const input = {
+      orgId: f.org.id,
+      actor: { type: "system" as const, id: null },
+      note: "fixed",
+      rows: { fromId: a?.id ?? "", toId: a?.id ?? "" },
+      key: "k",
+    };
+    expect(await annotateAudit(f.db, input)).toBe(true);
+    expect(await annotateAudit(f.db, input)).toBe(false);
+    expect((await auditAnnotations(f.db, f.org.id)).map((n) => n.note)).toEqual(["fixed"]);
+  });
+
+  test("the 2026-11-17 twin loop: annotated once, filed as an incident", async () => {
+    f = await setup();
+    const at = (iso: string) => new Date(iso);
+    await f.db.insert(schema.auditLog).values([
+      {
+        orgId: f.org.id,
+        actorType: "person",
+        actorId: f.owner.id,
+        action: "connector.carried",
+        targetType: "connector",
+        targetId: "x",
+        createdAt: at("2026-11-14T10:00:00Z"),
+      },
+      {
+        orgId: f.org.id,
+        actorType: "system",
+        actorId: null,
+        action: "connector.disconnected",
+        targetType: "connector",
+        targetId: "x",
+        details: { reason: "duplicate copy from the carry loop (Epidemic Sound 2)" },
+        createdAt: at("2026-11-17T12:00:00Z"),
+      },
+    ]);
+    await chainBackfill(f.db, f.org.id);
+    expect(await annotateTwinLoop(f.db)).toBe(1);
+    expect(await annotateTwinLoop(f.db)).toBe(0);
+    const notes = await auditAnnotations(f.db, f.org.id);
+    expect(notes.length).toBe(2);
+    expect(notes[0]?.note).toBe(TWIN_LOOP_NOTE);
+    const incident = await twinLoopIncident(f.db, f.org.id);
+    expect(incident?.rows.map((r) => r.count)).toEqual([1, 1]);
+    expect((await verifyAuditChain(f.db, f.org.id)).ok).toBe(true);
+  });
+});

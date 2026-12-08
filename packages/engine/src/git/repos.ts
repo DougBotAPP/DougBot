@@ -4,6 +4,7 @@ import { recordAgentActions } from "../agent-actions";
 import { getAgent } from "../agents";
 import { managesAgent } from "../audience";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { fedByRoutine, runAuthorityById } from "../authority";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { requirePermission } from "../organizations";
@@ -149,7 +150,7 @@ export async function setAgentRepositories(
     }
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "agent.repositories_changed",
       target: { type: "agent", id: agentId },
       details: { repositories: list },
@@ -240,7 +241,7 @@ export async function setAgentMergeRepositories(
       .where(and(eq(agents.orgId, orgId), eq(agents.id, agentId)));
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "agent.merge_repositories_changed",
       target: { type: "agent", id: agentId },
       details: { repositories: list },

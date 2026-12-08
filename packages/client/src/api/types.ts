@@ -8429,7 +8429,11 @@ export type AuditOutcome = "done" | "failed" | "refused" | "pending";
 export interface AuditRow {
   id: string;
   at: string;
-  actor: { type: "person" | "agent" | "system"; id: string | null; name: string | null };
+  /**
+   * Who acted: `person` only for what someone did by hand; work a job, a sync or a routine did for them is `system`,
+   * `routine` or `agent` with `onBehalfOf` (docs/adr/doug-0152-auditable-ai-governance.md).
+   */
+  actor: { type: AuditActorType; id: string | null; name: string | null };
   action: string;
   target: { type: string; id: string | null };
   /**
@@ -8446,6 +8450,36 @@ export interface AuditRow {
   approval: { id: string; status: string; decidedBy: { id: string; name: string | null } | null } | null;
   /** The secret the call waited for (`request_secret`), as it stands now. */
   secret: { id: string; status: "pending" | "delivered" | "declined" | "expired" | "canceled" } | null;
+  /** Its place in the workspace's hash chain and its hash; null on rows from before the chain. */
+  seq: number | null;
+  hash: string | null;
+  /** The bulk operation it belongs to. */
+  operationId: string | null;
+  /** An `audit.operation` line: what it was and how many rows it holds (`AuditQuery.operation` opens them). */
+  operation: { kind: string; summary: string; count: number } | null;
+  /** What set it off. */
+  cause: AuditCause | null;
+  /** Corrections appended later that cover this row. */
+  annotations: { id: string; at: string; note: string; key: string | null }[];
+}
+
+export type AuditActorType = "person" | "agent" | "system" | "routine";
+
+export interface AuditCause {
+  type: "message" | "approval" | "routine" | "run" | "job" | "sync" | "request";
+  id: string | null;
+}
+
+/** `GET …/audit/integrity`: the workspace's hash chain walked and its signed checkpoints checked. */
+export interface AuditIntegrity {
+  ok: boolean;
+  checked: number;
+  headSeq: number;
+  headHash: string | null;
+  firstBreak?: { seq: number; why: "missing" | "prev_hash" | "hash" };
+  checkpoints: { seq: number; ok: boolean; signedAt: string }[];
+  unchained: number;
+  publicKey: string | null;
 }
 
 export interface AuditPage {
@@ -8454,7 +8488,9 @@ export interface AuditPage {
 }
 
 export interface AuditQuery {
-  actorType?: "person" | "agent" | "system";
+  actorType?: AuditActorType;
+  /** A bulk operation's id: its rows, unfolded. */
+  operation?: string;
   actorId?: string;
   /** An agent's id: what it did, and what people applied from its cards. */
   via?: string;

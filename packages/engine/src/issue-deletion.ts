@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNull, or, schema } from "@dougbot/db";
 import type { AgentDeletionDeps } from "./agent-deletion";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { stopRun } from "./cancel";
 import { endChannelWork, markChannelDeleted } from "./channel-deletion";
 import { ForbiddenError } from "./errors";
@@ -101,7 +102,7 @@ export async function deleteIssue(deps: AgentDeletionDeps, userId: string, orgId
     for (const id of ids) await enqueueIndex(tx, { orgId, kind: "issue", sourceId: id });
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: "issue.deleted",
       target: { type: "issue", id: issue.id },
       details: { number: issue.number, title: issue.title, steps: ids.length - 1 },

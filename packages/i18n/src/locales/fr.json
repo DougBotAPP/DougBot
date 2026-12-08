@@ -21607,6 +21607,57 @@
       "approve": "Données sensibles soumises à approbation",
       "block": "Bloqué pour données sensibles",
       "redact": "Données sensibles masquées avant l'envoi"
+    },
+    "actor": {
+      "system": "Système",
+      "systemFor": "Système, pour {{person}}",
+      "routine": "Routine {{name}}",
+      "routineFor": "Routine {{name}}, pour {{person}}",
+      "agentFor": "{{name}} pour {{person}}",
+      "why": "Pourquoi le système l'a fait",
+      "fullName": "Nom complet",
+      "cause": {
+        "message": "après un message",
+        "approval": "après une approbation",
+        "routine": "par une routine",
+        "run": "pendant le travail d'un agent",
+        "job": "tâche automatique",
+        "sync": "synchronisation entre copies d'un agent",
+        "request": "sur demande"
+      }
+    },
+    "operation": {
+      "kind": {
+        "duplicate_cleanup": "Nettoyage du système : copies en double supprimées (lignes : {{n}})",
+        "sync": "Synchronisation automatique (lignes : {{n}})",
+        "bulk_change": "Modification groupée (lignes : {{n}})"
+      },
+      "other": "{{summary}} (lignes : {{n}})",
+      "open": "Voir les lignes ({{n}})",
+      "showing": "Lignes de : {{name}}",
+      "back": "Toute l'activité"
+    },
+    "annotation": {
+      "marker": "Corrigé",
+      "title": "Correction ajoutée {{when}}",
+      "twinLoop": "Ces lignes ont été écrites par la synchronisation automatique entre les copies d'un agent dans plusieurs espaces de travail, pas par la personne nommée. Du 12 au 17 novembre 2026, elle a tourné en boucle et fait aller et venir une connexion. Le 17 novembre, un nettoyage a supprimé les copies en double. La personne nommée était seulement propriétaire des agents concernés."
+    },
+    "integrity": {
+      "check": "Vérifier l'intégrité",
+      "hint": "Vérifie qu'aucun enregistrement n'a été modifié ni supprimé depuis son écriture",
+      "failed": "Impossible de vérifier pour l'instant. Réessayez dans un moment.",
+      "empty": "Aucun enregistrement à vérifier pour l'instant.",
+      "whole": "Intègre. Enregistrements vérifiés : {{n}}, jusqu'au n° {{head}}.",
+      "broken": "Rupture à l'enregistrement n° {{seq}}.",
+      "why": {
+        "missing": "Un enregistrement manque.",
+        "prev_hash": "Un enregistrement ne suit plus le précédent.",
+        "hash": "Un enregistrement a été modifié après son écriture."
+      },
+      "checkpoints": "Points de contrôle signés concordants : {{good}} sur {{total}}.",
+      "unchained": "Enregistrements encore à chaîner : {{n}} (dans l'heure).",
+      "seq": "Enregistrement n°",
+      "hash": "Hash"
     }
   },
   "personalMode": {

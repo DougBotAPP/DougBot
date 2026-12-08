@@ -1,7 +1,16 @@
-import type { ApprovalPortal, ErrorReporter, LiveActivitySender, PubSub, SandboxLauncher } from "@dougbot/adapters";
+import type {
+  ApprovalPortal,
+  ErrorReporter,
+  KeyWrapper,
+  LiveActivitySender,
+  PubSub,
+  SandboxLauncher,
+} from "@dougbot/adapters";
 import { autovacuum, type Database, ensureMessagePartitions, schema } from "@dougbot/db";
 import {
   type ArtifactDeps,
+  type AuditCause,
+  type AuditCheckpointSink,
   autoLinkTwins,
   type BrowserLive,
   backfillListWeeks,
@@ -83,8 +92,10 @@ import {
   releaseJobs,
   renewGoogleMailWatches,
   revisitOpenWork,
+  runAutomatically,
   sendForgottenMarks,
   settleHouseAiCharges,
+  signCheckpoints,
   startCooledRoutineRuns,
   sweepCompanyRequests,
   sweepEndedInboxes,
@@ -218,9 +229,23 @@ export interface WorkerDeps {
   carry?: CarryDeps;
   /** Live Activities straight to Apple (docs/adr/doug-0021-lock-screen.md); absent: none to keep up. */
   liveActivities?: LiveActivitySender | null;
+  /**
+   * The audit trail's daily checkpoints (docs/adr/doug-0152-auditable-ai-governance.md): the keys that seal the
+   * server's signing key, and where a checkpoint also goes (`AUDIT_CHECKPOINT_SINK_URL`); absent: none signed.
+   */
+  auditCheckpoints?: {
+    keys: { keyWrapper: KeyWrapper; keyWrappers: KeyWrapper[] };
+    sink?: AuditCheckpointSink | null;
+  };
   log: Logger;
   workerId?: string;
 }
+
+/** What a tick's audit rows say set them off, where it isn't a plain job (docs/adr/doug-0152-auditable-ai-governance.md). */
+const TICK_CAUSES: Record<string, AuditCause> = {
+  agentTwins: { type: "sync", id: "agent-twins" },
+  routines: { type: "routine", id: null },
+};
 
 /** Pub/sub topic that wakes every instance's outbox worker (cross-replica, over LISTEN/NOTIFY). */
 export const WAKE_TOPIC = "system:outbox-wake";
@@ -337,6 +362,8 @@ export const WORKER_INTERVALS_MS = {
   /** Live Activities follow their runs (docs/adr/doug-0021-lock-screen.md): a change is on the lock screen by then. */
   liveActivities: 5_000,
   liveActivityPurge: 3600_000,
+  /** Each workspace's audit chain head signed once a day, rows not yet chained chained first (docs/adr/doug-0152). */
+  auditCheckpoints: 3600_000,
 };
 
 /**
@@ -364,7 +391,8 @@ export function startWorkers(deps: WorkerDeps) {
       }
       running = true;
       try {
-        await job();
+        // A tick is automatic work: its audit rows never name a person as the actor (docs/adr/doug-0152).
+        await runAutomatically({ cause: TICK_CAUSES[name] ?? { type: "job", id: `tick:${name}` } }, job);
       } catch (error) {
         log.error("background job failed", { job: name, error });
       } finally {
@@ -702,6 +730,12 @@ export function startWorkers(deps: WorkerDeps) {
     });
   }
   every("telegramPurge", WORKER_INTERVALS_MS.telegramPurge, () => purgeTelegramUpdates(db));
+  const checkpoints = deps.auditCheckpoints;
+  if (checkpoints) {
+    every("auditCheckpoints", WORKER_INTERVALS_MS.auditCheckpoints, async () => {
+      await signCheckpoints(db, { ...checkpoints, log: (line, data) => log.warn(line, data) });
+    });
+  }
 
   every("wikiPurge", WORKER_INTERVALS_MS.wikiPurge, async () => {
     const purged = await purgeDeletedWikiPages(db);

@@ -4,6 +4,7 @@ import { serverText } from "@dougbot/i18n";
 import type { AppLocale } from "@dougbot/i18n/locale";
 import { fileRefOf } from "../artifacts";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { ValidationError } from "../errors";
 import { publishAgentsChanged } from "../events";
 import { requirePermission } from "../organizations";
@@ -374,7 +375,7 @@ export async function saveBrand(
         .onConflictDoUpdate({ target: [agentSkills.agentId, agentSkills.skillId], set: { enabled: true } });
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: had && !had.deletedAt ? "skill.updated" : had ? "skill.restored" : "skill.created",
       target: { type: "skill", id: row.id },
       details: { name: slug, via: "brand" },

@@ -20413,6 +20413,57 @@
       "approve": "Data sensitif dikirim untuk disetujui",
       "block": "Diblokir karena data sensitif",
       "redact": "Data sensitif disamarkan sebelum dikirim"
+    },
+    "actor": {
+      "system": "Sistem",
+      "systemFor": "Sistem, atas nama {{person}}",
+      "routine": "Rutinitas {{name}}",
+      "routineFor": "Rutinitas {{name}}, atas nama {{person}}",
+      "agentFor": "{{name}} atas nama {{person}}",
+      "why": "Mengapa sistem melakukannya",
+      "fullName": "Nama lengkap",
+      "cause": {
+        "message": "setelah sebuah pesan",
+        "approval": "setelah sebuah persetujuan",
+        "routine": "oleh sebuah rutinitas",
+        "run": "selama pekerjaan agen",
+        "job": "tugas otomatis",
+        "sync": "sinkronisasi antar salinan agen",
+        "request": "atas permintaan"
+      }
+    },
+    "operation": {
+      "kind": {
+        "duplicate_cleanup": "Pembersihan sistem: menghapus salinan ganda (baris: {{n}})",
+        "sync": "Sinkronisasi otomatis (baris: {{n}})",
+        "bulk_change": "Perubahan massal (baris: {{n}})"
+      },
+      "other": "{{summary}} (baris: {{n}})",
+      "open": "Lihat barisnya ({{n}})",
+      "showing": "Baris dari: {{name}}",
+      "back": "Semua aktivitas"
+    },
+    "annotation": {
+      "marker": "Dikoreksi",
+      "title": "Koreksi ditambahkan {{when}}",
+      "twinLoop": "Baris-baris ini ditulis oleh sinkronisasi otomatis antar salinan satu agen di beberapa ruang kerja, bukan oleh orang yang disebut. Dari 12 sampai 17 November 2026 sinkronisasi itu berputar terus, membawa satu koneksi bolak-balik. Pada 17 November sebuah pembersihan menghapus salinan ganda. Orang yang disebut hanya pemilik agen yang terlibat."
+    },
+    "integrity": {
+      "check": "Periksa integritas",
+      "hint": "Memeriksa bahwa tidak ada catatan yang diubah atau dihapus sejak ditulis",
+      "failed": "Belum bisa memeriksa sekarang. Coba lagi sebentar lagi.",
+      "empty": "Belum ada catatan untuk diperiksa.",
+      "whole": "Utuh. Catatan diperiksa: {{n}}, sampai no. {{head}}.",
+      "broken": "Putus di catatan no. {{seq}}.",
+      "why": {
+        "missing": "Ada catatan yang hilang.",
+        "prev_hash": "Sebuah catatan tidak lagi mengikuti catatan sebelumnya.",
+        "hash": "Sebuah catatan diubah setelah ditulis."
+      },
+      "checkpoints": "Titik kontrol bertanda tangan yang cocok: {{good}} dari {{total}}.",
+      "unchained": "Catatan yang masih akan dirantai: {{n}} (dalam satu jam).",
+      "seq": "Catatan no.",
+      "hash": "Hash"
     }
   },
   "personalMode": {

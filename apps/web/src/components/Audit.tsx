@@ -1,4 +1,4 @@
-import { type AuditRow, useApi, useAudit } from "@dougbot/client";
+import { type AuditRow, useApi, useAudit, useAuditIntegrity } from "@dougbot/client";
 import { auditUnasked } from "@dougbot/client/lib/approvals-level";
 import {
   AUDIT_HIDDEN,
@@ -8,11 +8,16 @@ import {
   type AuditRange,
   type AuditShow,
   auditActorName,
+  auditAnnotationText,
   auditApprovalText,
+  auditCut,
   auditDetailEntries,
   auditDlp,
   auditHiddenHosts,
   auditHint,
+  auditHintFull,
+  auditIntegrityText,
+  auditOperationText,
   auditOutcome,
   auditPhrase,
   auditQueryOf,
@@ -23,6 +28,7 @@ import {
   auditSentence,
   auditStr,
   auditSubLine,
+  auditSystemReason,
   auditToolSaid,
   auditValueText,
   auditWhere,
@@ -100,8 +106,13 @@ export function AuditSection({ agent }: { agent?: string }) {
   const q = useSettled(search);
   // The period with the moment it was picked, so the query (and its cache key) stays the same between renders.
   const [period, setPeriod] = useState<{ range: AuditRange; now: Date }>(() => ({ range: "all", now: new Date() }));
-  const query = auditQueryOf(show, agentId === ANY ? null : agentId, { q, range: period.range, now: period.now });
+  // A bulk operation opened to its rows (docs/adr/doug-0152-auditable-ai-governance.md): its own list until closed.
+  const [operation, setOperation] = useState<{ id: string; label: string } | null>(null);
+  const query = operation
+    ? { operation: operation.id }
+    : auditQueryOf(show, agentId === ANY ? null : agentId, { q, range: period.range, now: period.now });
   const audit = useAudit(org.id, query);
+  const integrity = useAuditIntegrity(org.id);
   const filtered = show !== "all" || agentId !== ANY || q.trim() !== "" || period.range !== "all";
   const exportAs = (format: "csv" | "json") =>
     fileSaver.save(
@@ -197,10 +208,29 @@ export function AuditSection({ agent }: { agent?: string }) {
                   {t("audit.export.json")}
                 </MenuItem>
               </Menu>
+              <Button
+                size="sm"
+                icon="shield"
+                loading={integrity.isPending}
+                onClick={() => integrity.mutate()}
+                title={t("audit.integrity.hint")}
+              >
+                {t("audit.integrity.check")}
+              </Button>
             </>
           }
         />
       </search>
+      <IntegrityResult state={integrity} />
+      {operation && (
+        <div className="audit__operation ac-iconline">
+          <Icon name="layers" size={16} />
+          <span className="audit__operation-text">{t("audit.operation.showing", { name: operation.label })}</span>
+          <Button size="sm" variant="ghost" icon="close" onClick={() => setOperation(null)}>
+            {t("audit.operation.back")}
+          </Button>
+        </div>
+      )}
 
       {audit.isPending ? (
         <LoadingList count={6} trailing />
@@ -249,7 +279,15 @@ export function AuditSection({ agent }: { agent?: string }) {
                         <span className="audit-row__title">
                           <Sentence row={row} />
                         </span>
-                        <span className="audit-row__sub">{auditSubLine(t, row)}</span>
+                        <span className="audit-row__sub">
+                          {[
+                            row.annotations.length ? t("audit.annotation.marker") : null,
+                            auditSubLine(t, row),
+                            auditSystemReason(t, row),
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
                       </span>
                       <OutcomeChip row={row} />
                       <time className="audit-row__time" dateTime={row.at}>
@@ -270,7 +308,16 @@ export function AuditSection({ agent }: { agent?: string }) {
           </Button>
         </div>
       )}
-      {open && <AuditPanel row={open} onClose={() => setOpenId(null)} />}
+      {open && (
+        <AuditPanel
+          row={open}
+          onClose={() => setOpenId(null)}
+          onOpenOperation={(id, label) => {
+            setOpenId(null);
+            setOperation({ id, label });
+          }}
+        />
+      )}
     </section>
   );
 }
@@ -288,10 +335,30 @@ function Sentence({ row }: { row: AuditRow }) {
   );
 }
 
+/** What "Verificar integridade" found: one line that it holds, or where it breaks (ADR doug-0152). */
+function IntegrityResult({ state }: { state: ReturnType<typeof useAuditIntegrity> }) {
+  const { t } = useTranslation();
+  if (state.isError)
+    return (
+      <p className="audit__integrity audit__integrity--broken ac-iconline" role="status">
+        <Icon name="alert" size={16} />
+        <span>{t("audit.integrity.failed")}</span>
+      </p>
+    );
+  if (!state.data) return null;
+  const said = auditIntegrityText(t, state.data);
+  return (
+    <p className={`audit__integrity ac-iconline${said.ok ? "" : " audit__integrity--broken"}`} role="status">
+      <Icon name={said.ok ? "check" : "alert"} size={16} />
+      <span>{said.lines.join(" ")}</span>
+    </p>
+  );
+}
+
 function Face({ row, size = "sm" }: { row: AuditRow; size?: "xs" | "sm" }) {
   const { t } = useTranslation();
-  const name = auditActorName(t, row) ?? t("audit.system");
-  if (row.actor.type === "system" || !row.actor.id) {
+  const name = auditActorName(t, row);
+  if (row.actor.type === "system" || row.actor.type === "routine" || !row.actor.id) {
     return (
       <span className={`audit-face audit-face--${size}`} aria-hidden="true">
         <Icon name="settings" size={size === "xs" ? 14 : 16} />
@@ -326,12 +393,22 @@ function OutcomeChip({ row }: { row: AuditRow }) {
 
 // ── The panel (same as a thread's beside its channel) ───────────────────────
 
-function AuditPanel({ row, onClose }: { row: AuditRow; onClose: () => void }) {
+function AuditPanel({
+  row,
+  onClose,
+  onOpenOperation,
+}: {
+  row: AuditRow;
+  onClose: () => void;
+  onOpenOperation: (id: string, label: string) => void;
+}) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();
   useEscClose(onClose);
-  const name = auditActorName(t, row) ?? t("audit.system");
+  const name = auditActorName(t, row);
+  const operationText = auditOperationText(t, row);
+  const systemReason = auditSystemReason(t, row);
   const reason = auditReason(t, row);
   const isCall = row.action === TOOL_CALL;
   const where = auditWhere(t, row);
@@ -378,6 +455,10 @@ function AuditPanel({ row, onClose }: { row: AuditRow; onClose: () => void }) {
     facts.push([t("audit.panel.approval"), t("audit.panel.unasked", { level: t("approvalsLevel.never.title") })]);
   if (row.secret) facts.push([t("audit.panel.secret"), auditSecretText(t, row.secret)]);
   facts.push([t("audit.panel.when"), whenAt(t, i18n.language, row.at)]);
+  // A name cut on the line, whole here.
+  const hintFull = auditHintFull(t, row);
+  if (hintFull && hintFull !== auditHint(t, row)) facts.push([t("audit.actor.fullName"), hintFull]);
+  if (systemReason) facts.push([t("audit.actor.why"), auditStr(row.details.reason) ?? systemReason]);
 
   const input = isCall ? (row.details.input as Record<string, unknown> | undefined) : undefined;
   const changeDetails = isCall ? undefined : auditDetailEntries(row.details);
@@ -394,10 +475,12 @@ function AuditPanel({ row, onClose }: { row: AuditRow; onClose: () => void }) {
         </span>
         <div className="thread-head__text">
           <h1 className="channel__title thread-title">
-            <span className="thread-title__text">{auditHint(t, row) ?? auditPhrase(t, row, i18n.language)}</span>
+            <span className="thread-title__text">
+              {operationText ?? auditHint(t, row) ?? auditPhrase(t, row, i18n.language)}
+            </span>
           </h1>
           <span className="channel__topic thread-head__meta">
-            <span className="thread-head__where">{name}</span>
+            <span className="thread-head__where">{auditCut(name)}</span>
             <span>·</span>
             <span>{whenAt(t, i18n.language, row.at)}</span>
           </span>
@@ -437,6 +520,25 @@ function AuditPanel({ row, onClose }: { row: AuditRow; onClose: () => void }) {
             </span>
           </div>
         )}
+        {row.operation && row.operationId && (
+          <div>
+            <Button
+              icon="layers"
+              onClick={() => onOpenOperation(row.operationId ?? "", operationText ?? row.operation?.summary ?? "")}
+            >
+              {t("audit.operation.open", { n: row.operation.count })}
+            </Button>
+          </div>
+        )}
+        {row.annotations.map((a) => (
+          <div key={a.id} className="audit-panel__reason audit-panel__reason--other ac-iconline">
+            <Icon name="info" size={16} />
+            <span>
+              <strong>{t("audit.annotation.title", { when: whenAt(t, i18n.language, a.at) })}:</strong>{" "}
+              {auditAnnotationText(t, a)}
+            </span>
+          </div>
+        ))}
         <dl className="audit-panel__facts">
           {facts.map(([k, v]) => (
             <div key={k}>
@@ -533,6 +635,18 @@ function AuditPanel({ row, onClose }: { row: AuditRow; onClose: () => void }) {
             )}
             <dt>{t("audit.panel.techId")}</dt>
             <dd>{row.id}</dd>
+            {row.seq !== null && (
+              <>
+                <dt>{t("audit.integrity.seq")}</dt>
+                <dd>{row.seq}</dd>
+              </>
+            )}
+            {row.hash && (
+              <>
+                <dt>{t("audit.integrity.hash")}</dt>
+                <dd>{row.hash}</dd>
+              </>
+            )}
           </dl>
         </details>
       </div>

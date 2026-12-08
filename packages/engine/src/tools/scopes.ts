@@ -15,6 +15,7 @@ import {
 } from "@dougbot/db";
 import { managesAgent, REACH_COLUMNS } from "../audience";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { caches } from "../cache";
 import { queueConnectionCheck } from "../connection-check";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
@@ -61,7 +62,7 @@ async function dropMailGrants(db: Executor, orgId: string, where: SQL, actorId: 
     caches.scopes.delete(`${orgId}:${agentId}`);
     await recordAudit(db, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "agent.mail_access_changed",
       target: { type: "agent", id: agentId },
       details: { accountId, level: "none", reason },

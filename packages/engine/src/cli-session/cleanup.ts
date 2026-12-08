@@ -1,5 +1,6 @@
 import { and, asc, type Database, eq, inArray, or, schema } from "@dougbot/db";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import type { ModelGateway } from "../gateway";
 import { smallModelFor } from "../router";
 import { untrustedBlock } from "../untrusted";
@@ -170,7 +171,7 @@ export async function reviewAgentMemory(
     }
     await recordAudit(tx, {
       orgId: input.orgId,
-      actor: input.actorId ? { type: "person", id: input.actorId } : { type: "system", id: null },
+      ...actingFor(input.actorId),
       action: "agent.memory_reviewed",
       target: { type: "agent", id: input.agentId },
       details: {
@@ -250,7 +251,7 @@ export async function pauseDuplicateRoutines(
       .where(and(eq(schema.routines.orgId, input.orgId), inArray(schema.routines.id, ids)));
     await recordAudit(tx, {
       orgId: input.orgId,
-      actor: input.actorId ? { type: "person", id: input.actorId } : { type: "system", id: null },
+      ...actingFor(input.actorId),
       action: "routine.duplicates_paused",
       target: { type: "organization", id: input.orgId },
       details: { paused: ids.length },

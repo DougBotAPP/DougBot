@@ -1,11 +1,19 @@
 import type { schema } from "@dougbot/db";
-import { AUDIT_PAGE_MAX, AUDIT_QUERY_MAX, exportAudit, listAudit } from "@dougbot/engine";
+import {
+  AUDIT_PAGE_MAX,
+  AUDIT_QUERY_MAX,
+  auditSigningKey,
+  exportAudit,
+  listAudit,
+  requirePermission,
+  verifyAuditChain,
+} from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
 import { type AppDeps, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
 
 const tags = ["Audit"];
 
-const ActorType = z.enum(["person", "agent", "system"]);
+const ActorType = z.enum(["person", "agent", "system", "routine"]);
 const Outcome = z.enum(["done", "failed", "refused", "pending"]);
 type AuditOutcome = schema.AuditOutcome;
 
@@ -47,8 +55,47 @@ const AuditRow = z
       .object({ id: z.string(), status: z.enum(["pending", "delivered", "declined", "expired", "canceled"]) })
       .nullable()
       .openapi({ description: "The secret the call waited for (`request_secret`), as it stands now." }),
+    seq: z
+      .number()
+      .int()
+      .nullable()
+      .openapi({ description: "Its place in the workspace's hash chain (docs/adr/doug-0152); null before the chain." }),
+    hash: z.string().nullable().openapi({ description: "Hex SHA-256 of the row and the hash before it." }),
+    operationId: z.string().nullable().openapi({ description: "The bulk operation it belongs to." }),
+    operation: z.object({ kind: z.string(), summary: z.string(), count: z.number().int() }).nullable().openapi({
+      description: "An `audit.operation` line: what it was and how many rows it holds (`?operation=<id>`).",
+    }),
+    cause: z
+      .object({
+        type: z.enum(["message", "approval", "routine", "run", "job", "sync", "request"]),
+        id: z.string().nullable(),
+      })
+      .nullable()
+      .openapi({ description: "What set it off." }),
+    annotations: z
+      .array(z.object({ id: z.string(), at: z.string(), note: z.string(), key: z.string().nullable() }))
+      .openapi({ description: "Corrections appended later that cover this row." }),
   })
   .openapi("AuditRow");
+
+const AuditIntegrity = z
+  .object({
+    ok: z.boolean(),
+    checked: z.number().int(),
+    headSeq: z.number().int(),
+    headHash: z.string().nullable(),
+    firstBreak: z
+      .object({ seq: z.number().int(), why: z.enum(["missing", "prev_hash", "hash"]) })
+      .optional()
+      .openapi({ description: "The first place where the chain doesn't hold: a row missing, or one changed." }),
+    checkpoints: z.array(z.object({ seq: z.number().int(), ok: z.boolean(), signedAt: z.string() })),
+    unchained: z.number().int().openapi({ description: "Rows not chained yet; the next hourly pass chains them." }),
+    publicKey: z
+      .string()
+      .nullable()
+      .openapi({ description: "The server's Ed25519 key (PEM) the checkpoints are signed with." }),
+  })
+  .openapi("AuditIntegrity");
 
 /** The filters of the log and of its export (docs/adr/doug-0136-guardrails-and-governance.md adds the last four). */
 const AuditFilterQuery = z.object({
@@ -104,6 +151,10 @@ export function auditRoutes(deps: AppDeps) {
         params: OrgParams,
         query: AuditFilterQuery.extend({
           before: z.uuid().optional().openapi({ description: "`next` from the previous page." }),
+          operation: z
+            .uuid()
+            .optional()
+            .openapi({ description: "A bulk operation's id: its rows, unfolded (otherwise one line stands for it)." }),
           limit: z.coerce.number().int().min(1).max(AUDIT_PAGE_MAX).optional(),
         }),
       },
@@ -152,6 +203,35 @@ export function auditRoutes(deps: AppDeps) {
         "Content-Disposition": `attachment; filename="${file.filename}"`,
         "Cache-Control": "no-store",
       });
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/audit/integrity",
+      tags,
+      security,
+      summary: "Whether the workspace's audit trail is whole: its hash chain walked and its signed checkpoints checked",
+      request: {
+        params: OrgParams,
+        query: z.object({
+          fromSeq: z.coerce.number().int().min(1).optional(),
+          toSeq: z.coerce.number().int().min(1).optional(),
+        }),
+      },
+      responses: { 200: json(AuditIntegrity), ...errors },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      // Who may read the trail may check it (docs/adr/doug-0152-auditable-ai-governance.md).
+      await requirePermission(db, c.get("user").id, orgId, "view_audit");
+      const keyWrapper = deps.adapters.keyWrapper;
+      const key = await auditSigningKey(db, {
+        keyWrapper,
+        keyWrappers: [keyWrapper, ...deps.adapters.legacyKeyWrappers],
+      });
+      return c.json(await verifyAuditChain(db, orgId, c.req.valid("query"), { publicKey: key.publicKey }), 200);
     },
   );
 

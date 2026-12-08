@@ -2,6 +2,7 @@ import { and, type Database, desc, eq, inArray, isNull, schema, sql } from "@dou
 import { z } from "zod";
 import { getAgent } from "../agents";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
 import { requirePermission } from "../organizations";
 import { enqueueIndex } from "../search";
@@ -309,7 +310,7 @@ export async function proposeMemoryCleanup(
 
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "memory_cleanup.proposed",
     target: { type: "agent", id: agentId },
     details: {
@@ -519,7 +520,7 @@ export async function applyMemoryCleanup(
 
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "memory_cleanup.applied",
       target: { type: "agent", id: proposal.agentId },
       details: {
@@ -620,7 +621,7 @@ export async function revertMemoryCleanup(
 
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "memory_cleanup.reverted",
       target: { type: "agent", id: proposal.agentId },
       details: {

@@ -21623,6 +21623,57 @@
       "approve": "Dati sensibili mandati in approvazione",
       "block": "Bloccato per dati sensibili",
       "redact": "Dati sensibili mascherati prima dell'invio"
+    },
+    "actor": {
+      "system": "Sistema",
+      "systemFor": "Sistema, per conto di {{person}}",
+      "routine": "Routine {{name}}",
+      "routineFor": "Routine {{name}}, per conto di {{person}}",
+      "agentFor": "{{name}} per conto di {{person}}",
+      "why": "Perché il sistema l'ha fatto",
+      "fullName": "Nome completo",
+      "cause": {
+        "message": "dopo un messaggio",
+        "approval": "dopo un'approvazione",
+        "routine": "da una routine",
+        "run": "durante il lavoro di un agente",
+        "job": "attività automatica",
+        "sync": "sincronizzazione tra copie di un agente",
+        "request": "su richiesta"
+      }
+    },
+    "operation": {
+      "kind": {
+        "duplicate_cleanup": "Pulizia del sistema: rimosse copie duplicate (righe: {{n}})",
+        "sync": "Sincronizzazione automatica (righe: {{n}})",
+        "bulk_change": "Modifica in blocco (righe: {{n}})"
+      },
+      "other": "{{summary}} (righe: {{n}})",
+      "open": "Vedi le righe ({{n}})",
+      "showing": "Righe di: {{name}}",
+      "back": "Tutta l'attività"
+    },
+    "annotation": {
+      "marker": "Corretto",
+      "title": "Correzione aggiunta {{when}}",
+      "twinLoop": "Queste righe sono state scritte dalla sincronizzazione automatica tra copie di un agente in più spazi di lavoro, non dalla persona indicata. Dal 12 al 17 novembre 2026 è andata in loop, portando una connessione avanti e indietro. Il 17 novembre una pulizia ha rimosso le copie duplicate. La persona indicata era solo proprietaria degli agenti coinvolti."
+    },
+    "integrity": {
+      "check": "Verifica integrità",
+      "hint": "Controlla che nessun record sia stato cambiato o rimosso da quando è stato scritto",
+      "failed": "Impossibile verificare ora. Riprova tra poco.",
+      "empty": "Ancora nessun record da verificare.",
+      "whole": "Integro. Record controllati: {{n}}, fino al n. {{head}}.",
+      "broken": "Rottura al record n. {{seq}}.",
+      "why": {
+        "missing": "Manca un record.",
+        "prev_hash": "Un record non segue più il precedente.",
+        "hash": "Un record è stato cambiato dopo essere stato scritto."
+      },
+      "checkpoints": "Punti di controllo firmati che corrispondono: {{good}} su {{total}}.",
+      "unchained": "Record ancora da concatenare: {{n}} (entro un'ora).",
+      "seq": "Record n.",
+      "hash": "Hash"
     }
   },
   "personalMode": {

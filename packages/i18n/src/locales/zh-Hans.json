@@ -20427,6 +20427,57 @@
       "approve": "敏感数据已提交批准",
       "block": "因敏感数据被拦截",
       "redact": "发送前已遮盖敏感数据"
+    },
+    "actor": {
+      "system": "系统",
+      "systemFor": "系统（代表 {{person}}）",
+      "routine": "例行任务 {{name}}",
+      "routineFor": "例行任务 {{name}}（代表 {{person}}）",
+      "agentFor": "{{name}}（代表 {{person}}）",
+      "why": "系统这样做的原因",
+      "fullName": "完整名称",
+      "cause": {
+        "message": "收到消息后",
+        "approval": "获得批准后",
+        "routine": "由例行任务",
+        "run": "在智能体工作期间",
+        "job": "自动任务",
+        "sync": "智能体副本之间的同步",
+        "request": "应请求"
+      }
+    },
+    "operation": {
+      "kind": {
+        "duplicate_cleanup": "系统清理：删除了重复副本（行数：{{n}}）",
+        "sync": "自动同步（行数：{{n}}）",
+        "bulk_change": "批量更改（行数：{{n}}）"
+      },
+      "other": "{{summary}}（行数：{{n}}）",
+      "open": "查看这些行（{{n}}）",
+      "showing": "{{name}} 的行",
+      "back": "全部活动"
+    },
+    "annotation": {
+      "marker": "已更正",
+      "title": "已添加更正 {{when}}",
+      "twinLoop": "这些行由同一智能体在多个工作区中的副本之间的自动同步写入，而不是由所列的人写入。2026年11月12日至17日，同步陷入循环，把一个连接来回搬动。11月17日，一次清理删除了重复的副本。所列的人只是相关智能体的所有者。"
+    },
+    "integrity": {
+      "check": "验证完整性",
+      "hint": "检查自写入以来没有记录被更改或删除",
+      "failed": "现在无法验证。请稍后再试。",
+      "empty": "还没有可验证的记录。",
+      "whole": "完整。已检查记录：{{n}}，直到第 {{head}} 条。",
+      "broken": "在第 {{seq}} 条记录处断开。",
+      "why": {
+        "missing": "缺少一条记录。",
+        "prev_hash": "一条记录不再接续前一条。",
+        "hash": "一条记录在写入后被更改。"
+      },
+      "checkpoints": "匹配的已签名检查点：{{good}} / {{total}}。",
+      "unchained": "尚待加入链的记录：{{n}}（一小时内）。",
+      "seq": "记录编号",
+      "hash": "哈希"
     }
   },
   "personalMode": {

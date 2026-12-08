@@ -3,6 +3,7 @@ import { and, type Database, eq, isNotNull, isNull, lte, notInArray, rowsOf, sch
 import { type AgentDeletionDeps, eraseAgent } from "./agent-deletion";
 import { unlinkTwin } from "./agent-twins";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { invalidateOrg } from "./cache";
 import { ForbiddenError } from "./errors";
 import { publishAgentsChanged, publishChannelsChanged, publishListChanged, publishOrgEvent } from "./events";
@@ -85,6 +86,8 @@ export const RESET_KEEPS = [
   "composio_usage",
   "composio_usage_days",
   "audit_log",
+  // The audit trail's signed checkpoints (docs/adr/doug-0152-auditable-ai-governance.md): they sign the kept trail.
+  "audit_checkpoints",
   "operator_events",
   "outbox",
   // This instance's own (docs/adr/0201-resetting-a-workspace.md, addendum 2026-11-20): the live voice's key (a
@@ -389,7 +392,7 @@ export async function requestReset(db: Database, actorId: string, orgId: string)
     const startedAt = row?.at ?? new Date();
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "organization.reset_requested",
       target: { type: "organization", id: orgId },
     });
@@ -516,7 +519,7 @@ export async function resetWorkspace(deps: ResetDeps, orgId: string, { messageBa
       .where(eq(organizations.id, orgId));
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "organization.reset",
       target: { type: "organization", id: orgId },
       details: { agents: live.length },

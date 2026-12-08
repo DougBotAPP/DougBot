@@ -3295,6 +3295,12 @@ export function useAuditRow(orgId: string, id: string): AuditRow | null {
   return null;
 }
 
+/** "Verificar integridade": asked only when pressed (it walks the whole chain), never kept stale. */
+export function useAuditIntegrity(orgId: string) {
+  const api = useApi();
+  return useMutation({ mutationFn: () => api.orgs.auditIntegrity(orgId) });
+}
+
 /** Configurações › Uso: every plan account by computer and the API per agent (ADR 0063). */
 export const usePlanUsage = (orgId: string) => {
   const api = useApi();

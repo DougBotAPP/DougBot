@@ -50915,6 +50915,117 @@
   "audit.dlpAction.redact": {
     "value": "Sensitive data masked before sending"
   },
+  "audit.actor.system": {
+    "value": "System"
+  },
+  "audit.actor.systemFor": {
+    "value": "System, for {{person}}"
+  },
+  "audit.actor.routine": {
+    "value": "Routine {{name}}"
+  },
+  "audit.actor.routineFor": {
+    "value": "Routine {{name}}, for {{person}}"
+  },
+  "audit.actor.agentFor": {
+    "value": "{{name}} for {{person}}"
+  },
+  "audit.actor.why": {
+    "value": "Why the system did it"
+  },
+  "audit.actor.fullName": {
+    "value": "Full name"
+  },
+  "audit.actor.cause.message": {
+    "value": "after a message"
+  },
+  "audit.actor.cause.approval": {
+    "value": "after an approval"
+  },
+  "audit.actor.cause.routine": {
+    "value": "by a routine"
+  },
+  "audit.actor.cause.run": {
+    "value": "during an agent's work"
+  },
+  "audit.actor.cause.job": {
+    "value": "automatic task"
+  },
+  "audit.actor.cause.sync": {
+    "value": "sync between copies of an agent"
+  },
+  "audit.actor.cause.request": {
+    "value": "on request"
+  },
+  "audit.operation.kind.duplicate_cleanup": {
+    "value": "System cleanup: removed duplicate copies (rows: {{n}})"
+  },
+  "audit.operation.kind.sync": {
+    "value": "Automatic sync (rows: {{n}})"
+  },
+  "audit.operation.kind.bulk_change": {
+    "value": "Bulk change (rows: {{n}})"
+  },
+  "audit.operation.other": {
+    "value": "{{summary}} (rows: {{n}})"
+  },
+  "audit.operation.open": {
+    "value": "See the rows ({{n}})"
+  },
+  "audit.operation.showing": {
+    "value": "Rows of: {{name}}"
+  },
+  "audit.operation.back": {
+    "value": "All activity"
+  },
+  "audit.annotation.marker": {
+    "value": "Corrected"
+  },
+  "audit.annotation.title": {
+    "value": "Correction added {{when}}"
+  },
+  "audit.annotation.twinLoop": {
+    "value": "These rows were written by the automatic sync between copies of one agent across workspaces, not by the person named. From November 12 to 17, 2026 it looped, carrying one connection back and forth. On November 17 a cleanup removed the duplicate copies. The person named only owned the agents involved."
+  },
+  "audit.integrity.check": {
+    "value": "Verify integrity"
+  },
+  "audit.integrity.hint": {
+    "value": "Checks that no record was changed or removed since it was written"
+  },
+  "audit.integrity.failed": {
+    "value": "Couldn't verify now. Try again in a moment."
+  },
+  "audit.integrity.empty": {
+    "value": "No records to verify yet."
+  },
+  "audit.integrity.whole": {
+    "value": "Intact. Records checked: {{n}}, up to no. {{head}}."
+  },
+  "audit.integrity.broken": {
+    "value": "Broken at record no. {{seq}}."
+  },
+  "audit.integrity.why.missing": {
+    "value": "A record is missing."
+  },
+  "audit.integrity.why.prev_hash": {
+    "value": "A record no longer follows the one before it."
+  },
+  "audit.integrity.why.hash": {
+    "value": "A record was changed after it was written."
+  },
+  "audit.integrity.checkpoints": {
+    "value": "Signed checkpoints that match: {{good}} of {{total}}."
+  },
+  "audit.integrity.unchained": {
+    "value": "Records still to chain: {{n}} (within the hour)."
+  },
+  "audit.integrity.seq": {
+    "value": "Record no."
+  },
+  "audit.integrity.hash": {
+    "value": "Hash"
+  },
   "personalMode.toTeam.title": {
     "value": "Switch to a team workspace"
   },

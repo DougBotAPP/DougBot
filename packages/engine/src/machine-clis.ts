@@ -9,6 +9,7 @@ import {
 } from "@dougbot/adapters";
 import type { Database } from "@dougbot/db";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { type AccessDeps, cliRequestKey, storeMachineExecutors } from "./machine-access";
 import { type MachineCaller, MachineRequestError } from "./machine-hub";
@@ -111,7 +112,7 @@ export async function machineCliInstall(
   if (action === "start") {
     await recordAudit(deps.db, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "machine.cli_install",
       target: { type: "machine", id: machine.id },
       details: { tool },
@@ -152,7 +153,7 @@ export async function askMachineCliInstall(
   });
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "machine.cli_ask",
     target: { type: "machine", id: machine.id },
     details: { tool },

@@ -1,6 +1,7 @@
 import { and, type Database, type Executor, eq, inArray, isNull, or, type SQL, schema, sql } from "@dougbot/db";
 import { getAgent } from "../agents";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { runAuthorityById } from "../authority";
 import { caches } from "../cache";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
@@ -202,7 +203,7 @@ export async function takeConnectionOffAgent(
     if (rows.length > 0)
       await recordAudit(tx, {
         orgId,
-        actor: { type: "person", id: actorId },
+        ...actingFor(actorId),
         action: "agent.access_changed",
         target: { type: "agent", id: agentId },
         details: { connectionId: c.id, label: auditLabel(c), level: "none" },

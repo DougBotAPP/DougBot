@@ -26,6 +26,7 @@ import {
   sql,
 } from "@dougbot/db";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { caches } from "../cache";
 import { countComposioConnection } from "../connector-usage";
 import { connectionSecret, type OAuthApps, startOAuth } from "../connectors/connections";
@@ -478,7 +479,7 @@ export async function createImapAccount(
   if (!row) throw new Error("mail account insert returned nothing");
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "mail_account.connected",
     target: { type: "mail_account", id },
     details: { via: "imap", preset: settings.preset, address },
@@ -651,7 +652,7 @@ export async function migrateComposioGmailToGoogle(
       .where(eq(mailWatches.accountId, row.id));
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "mail_account.migrated_to_google",
       target: { type: "mail_account", id: row.id },
       details: { connectionId: conn.id, address: row.address || conn.accountLabel },
@@ -719,7 +720,7 @@ export async function applyComposioStateFor(
     if (row.status !== "active") {
       await recordAudit(deps.db, {
         orgId: row.orgId,
-        actor: actorId ? { type: "person", id: actorId } : { type: "system", id: null },
+        ...actingFor(actorId),
         action: "mail_account.connected",
         target: { type: "mail_account", id: row.id },
         details: { via: "composio", provider: row.provider, address },
@@ -870,7 +871,7 @@ export async function updateMailAccount(
         .where(and(eq(mailAgentPolicies.accountId, row.id), notInArray(mailAgentPolicies.fromAddress, addresses)));
       await recordAudit(deps.db, {
         orgId,
-        actor: { type: "person", id: actorId },
+        ...actingFor(actorId),
         action: "mail_account.addresses_changed",
         target: { type: "mail_account", id: row.id },
         details: { aliases, defaultFrom: "defaultFrom" in set ? set.defaultFrom : row.defaultFrom },
@@ -884,7 +885,7 @@ export async function updateMailAccount(
         .where(and(eq(mailWatches.accountId, row.id), eq(mailWatches.status, "needs_reconnect")));
       await recordAudit(deps.db, {
         orgId,
-        actor: { type: "person", id: actorId },
+        ...actingFor(actorId),
         action: "mail_account.password_rotated",
         target: { type: "mail_account", id: row.id },
       });
@@ -980,7 +981,7 @@ export async function revokeMailAccount(deps: MailDeps, actorId: string, orgId: 
       .where(eq(mailWatches.accountId, row.id));
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "mail_account.disconnected",
       target: { type: "mail_account", id: row.id },
       details: { via: row.via, address: row.address },

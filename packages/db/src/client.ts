@@ -2292,6 +2292,52 @@ export const EXTRA_COLUMNS = [
   )`,
   `ALTER TABLE "marketplace_listings" ADD COLUMN IF NOT EXISTS "feed_key" text`,
   `ALTER TABLE "marketplace_listings" ADD COLUMN IF NOT EXISTS "feed_submission" jsonb`,
+  // doug-0152 part 1: the audit trail nobody can change unseen (docs/adr/doug-0152-auditable-ai-governance.md). Each
+  // workspace's rows chained by `seq`, `prev_hash` and `hash`; bulk operations and causes; the head signed daily into
+  // `audit_checkpoints` with the server's own key (`instance_secrets` `audit_signing`); and a trigger that refuses any
+  // UPDATE or DELETE but inside a transaction that called `allowAuditPurge`, and the one UPDATE that chains a row
+  // written before the chain (`chainBackfill`), its data unchanged.
+  `ALTER TABLE "audit_log" ADD COLUMN IF NOT EXISTS "seq" bigint`,
+  `ALTER TABLE "audit_log" ADD COLUMN IF NOT EXISTS "prev_hash" text`,
+  `ALTER TABLE "audit_log" ADD COLUMN IF NOT EXISTS "hash" text`,
+  `ALTER TABLE "audit_log" ADD COLUMN IF NOT EXISTS "operation_id" uuid`,
+  `ALTER TABLE "audit_log" ADD COLUMN IF NOT EXISTS "cause" jsonb`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "audit_log_org_seq" ON "audit_log" ("org_id", "seq")`,
+  `CREATE INDEX IF NOT EXISTS "audit_log_operation" ON "audit_log" ("org_id", "operation_id")`,
+  `CREATE INDEX IF NOT EXISTS "audit_log_unchained" ON "audit_log" ("org_id") WHERE "seq" IS NULL`,
+  `CREATE TABLE IF NOT EXISTS "audit_checkpoints" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "seq" bigint NOT NULL,
+    "hash" text NOT NULL,
+    "signed_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "signature" text NOT NULL,
+    "key_id" text NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS "audit_checkpoints_org_id_seq_index" ON "audit_checkpoints" ("org_id", "seq")`,
+  `ALTER TABLE "instance_secrets" DROP CONSTRAINT IF EXISTS "instance_secrets_name"`,
+  `ALTER TABLE "instance_secrets" ADD CONSTRAINT "instance_secrets_name"
+    CHECK ("name" in ('typesafe', 'giphy', 'speech', 'github_app', 'audit_signing'))`,
+  `CREATE OR REPLACE FUNCTION "dougbot_audit_append_only"() RETURNS trigger LANGUAGE plpgsql AS $$
+  BEGIN
+    IF coalesce(current_setting('dougbot.audit_purge', true), '') <> '' THEN
+      IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+      RETURN NEW;
+    END IF;
+    IF TG_OP = 'UPDATE' AND OLD."seq" IS NULL AND NEW."seq" IS NOT NULL
+      AND (NEW."id", NEW."org_id", NEW."actor_type", NEW."actor_id", NEW."action", NEW."target_type", NEW."target_id",
+        NEW."details", NEW."run_id", NEW."channel_id", NEW."on_behalf_of_user_id", NEW."outcome", NEW."created_at",
+        NEW."operation_id", NEW."cause")
+      IS NOT DISTINCT FROM (OLD."id", OLD."org_id", OLD."actor_type", OLD."actor_id", OLD."action", OLD."target_type",
+        OLD."target_id", OLD."details", OLD."run_id", OLD."channel_id", OLD."on_behalf_of_user_id", OLD."outcome",
+        OLD."created_at", OLD."operation_id", OLD."cause") THEN
+      RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'audit_log is append-only (docs/adr/doug-0152-auditable-ai-governance.md)'
+      USING ERRCODE = 'insufficient_privilege';
+  END $$`,
+  `CREATE OR REPLACE TRIGGER "audit_log_append_only" BEFORE UPDATE OR DELETE ON "audit_log"
+    FOR EACH ROW EXECUTE FUNCTION "dougbot_audit_append_only"()`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

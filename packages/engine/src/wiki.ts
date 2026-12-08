@@ -19,6 +19,7 @@ import { plainLine } from "@dougbot/ui/markdown";
 import { getAgent } from "./agents";
 import { ARTIFACT_TRASH_DAYS } from "./artifacts";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { caches } from "./cache";
 import { requireChannelAccess } from "./channels";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
@@ -1283,7 +1284,7 @@ export async function importWikiPages(
     }
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: "wiki.imported",
       target: { type: "wiki", id: orgId },
       details: {
@@ -1782,7 +1783,7 @@ export async function deleteWikiPages(deps: WikiDeps, userId: string, orgId: str
     for (const id of ids) await enqueueIndex(tx, { orgId, kind: "wiki", sourceId: id });
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: "wiki.pages_deleted",
       target: { type: "wiki", id: orgId },
       details: {
@@ -1828,7 +1829,7 @@ export async function restoreWikiPages(deps: WikiDeps, userId: string, orgId: st
     if (restored > 0)
       await recordAudit(tx, {
         orgId,
-        actor: { type: "person", id: userId },
+        ...actingFor(userId),
         action: "wiki.pages_restored",
         target: { type: "wiki", id: orgId },
         details: { count: restored },
@@ -1858,7 +1859,7 @@ export async function purgeWikiPages(deps: WikiDeps, userId: string, orgId: stri
     );
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: "wiki.pages_purged",
       target: { type: "wiki", id: orgId },
       details: { count: mine.length, titles: mine.slice(0, 50).map((p) => p.title) },
@@ -1957,7 +1958,7 @@ export async function setWikiPageAgentContext(deps: WikiDeps, userId: string, or
     if (!updated) throw new NotFoundError("Page not found", "wiki.page_not_found");
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: on ? "wiki.page_in_context" : "wiki.page_out_of_context",
       target: { type: "wiki_page", id: page.id },
       details: { slug: page.slug },
@@ -1979,7 +1980,7 @@ export async function setWikiPageLock(deps: WikiDeps, userId: string, orgId: str
   if (!row) throw new NotFoundError("Page not found", "wiki.page_not_found");
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: locked ? "wiki.page_locked" : "wiki.page_unlocked",
     target: { type: "wiki_page", id: page.id },
     details: { slug: page.slug },
@@ -1999,7 +2000,7 @@ export async function setWikiPagePinned(deps: WikiDeps, userId: string, orgId: s
   if (!row) throw new NotFoundError("Page not found", "wiki.page_not_found");
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: pinned ? "wiki.page_pinned" : "wiki.page_unpinned",
     target: { type: "wiki_page", id: page.id },
     details: { slug: page.slug },
@@ -2172,7 +2173,7 @@ export async function setWikiPageAudience(
   if (!row) throw new NotFoundError("Page not found", "wiki.page_not_found");
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: isLimited(cols) ? "wiki.page_restricted" : "wiki.page_opened",
     target: { type: "wiki_page", id: page.id },
     details: {
@@ -2268,7 +2269,7 @@ export async function setWikiFolderAudience(
     const count = await reapplyFolder(tx, orgId, path);
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: limited ? "wiki.folder_restricted" : "wiki.folder_opened",
       target: { type: "wiki_folder", id: path },
       details: {

@@ -4,6 +4,7 @@ import { isIdHandle } from "@dougbot/ui/names";
 import { createAgent, freeHandle, HANDLE_PATTERN, NEW_AGENT_DEFAULTS, takenHandles } from "../agents";
 import { editsAgent, isPlaybook, seesAgentDetails } from "../audience";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { caches } from "../cache";
 import { type ContextItem, insertContextItem, looksLikeSecret } from "../context/items";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
@@ -1125,7 +1126,7 @@ export async function importMarketplaceBot(
 
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "marketplace.bot_imported",
     target: { type: "agent", id: agent.id },
     details: {
@@ -1304,7 +1305,7 @@ export async function importMarketplaceSkill(
     assignedAgentIds.push(agentId);
     await recordAudit(db, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "agent.skills_changed",
       target: { type: "agent", id: agentId },
       details: { skills: [{ skillId: detail.id, enabled: true }], via: "marketplace", itemId: item.itemId },
@@ -1338,7 +1339,7 @@ export async function importMarketplaceSkill(
 
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "marketplace.skill_imported",
     target: { type: "skill", id: detail.id },
     details: {
@@ -1564,7 +1565,7 @@ export async function publishBotToMarketplace(
 
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "marketplace.published",
     target: { type: "marketplace_listing", id: created.id },
     details: {
@@ -1665,7 +1666,7 @@ export async function publishSkillToMarketplace(
 
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "marketplace.published",
     target: { type: "marketplace_listing", id: created.id },
     details: {
@@ -1707,7 +1708,7 @@ export async function deleteMarketplaceListing(
 
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "marketplace.unpublished",
     target: { type: "marketplace_listing", id: listing.id },
     details: { kind: listing.kind, slug: listing.slug, visibility: listing.visibility },

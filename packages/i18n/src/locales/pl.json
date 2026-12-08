@@ -22209,6 +22209,57 @@
       "approve": "Dane wrażliwe wysłane do zatwierdzenia",
       "block": "Zablokowane z powodu danych wrażliwych",
       "redact": "Dane wrażliwe zamaskowane przed wysłaniem"
+    },
+    "actor": {
+      "system": "System",
+      "systemFor": "System, w imieniu: {{person}}",
+      "routine": "Rutyna {{name}}",
+      "routineFor": "Rutyna {{name}}, w imieniu: {{person}}",
+      "agentFor": "{{name}} w imieniu: {{person}}",
+      "why": "Dlaczego system to zrobił",
+      "fullName": "Pełna nazwa",
+      "cause": {
+        "message": "po wiadomości",
+        "approval": "po zatwierdzeniu",
+        "routine": "przez rutynę",
+        "run": "podczas pracy agenta",
+        "job": "zadanie automatyczne",
+        "sync": "synchronizacja między kopiami agenta",
+        "request": "na prośbę"
+      }
+    },
+    "operation": {
+      "kind": {
+        "duplicate_cleanup": "Porządki systemu: usunięto zduplikowane kopie (wiersze: {{n}})",
+        "sync": "Automatyczna synchronizacja (wiersze: {{n}})",
+        "bulk_change": "Zmiana zbiorcza (wiersze: {{n}})"
+      },
+      "other": "{{summary}} (wiersze: {{n}})",
+      "open": "Zobacz wiersze ({{n}})",
+      "showing": "Wiersze z: {{name}}",
+      "back": "Cała aktywność"
+    },
+    "annotation": {
+      "marker": "Poprawione",
+      "title": "Dodano poprawkę {{when}}",
+      "twinLoop": "Te wiersze zapisała automatyczna synchronizacja między kopiami agenta w kilku przestrzeniach roboczych, a nie wskazana osoba. Od 12 do 17 listopada 2026 działała w pętli, przenosząc jedno połączenie tam i z powrotem. 17 listopada porządki usunęły zduplikowane kopie. Wskazana osoba była tylko właścicielem tych agentów."
+    },
+    "integrity": {
+      "check": "Sprawdź integralność",
+      "hint": "Sprawdza, że żaden wpis nie został zmieniony ani usunięty od zapisania",
+      "failed": "Nie udało się teraz sprawdzić. Spróbuj za chwilę.",
+      "empty": "Nie ma jeszcze wpisów do sprawdzenia.",
+      "whole": "Nienaruszone. Sprawdzone wpisy: {{n}}, do nr {{head}}.",
+      "broken": "Przerwa przy wpisie nr {{seq}}.",
+      "why": {
+        "missing": "Brakuje wpisu.",
+        "prev_hash": "Wpis nie następuje już po poprzednim.",
+        "hash": "Wpis zmieniono po zapisaniu."
+      },
+      "checkpoints": "Zgodne podpisane punkty kontrolne: {{good}} z {{total}}.",
+      "unchained": "Wpisy jeszcze do powiązania: {{n}} (w ciągu godziny).",
+      "seq": "Wpis nr",
+      "hash": "Hash"
     }
   },
   "personalMode": {

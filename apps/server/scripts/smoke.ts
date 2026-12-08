@@ -35,6 +35,7 @@ import { createDatabase, type Database, ensureMessagePartitions, eq, schema } fr
 import {
   APP_SCOPES,
   addChannelMember,
+  allowAuditPurge,
   appsUrls,
   createAgent,
   createCredential,
@@ -238,7 +239,13 @@ try {
   process.exitCode = 1;
 } finally {
   try {
-    if (orgId) await database.db.delete(schema.organizations).where(eq(schema.organizations.id, orgId));
+    const throwaway = orgId;
+    if (throwaway)
+      await database.db.transaction(async (tx) => {
+        // Its audit rows go with it: a throwaway workspace (docs/adr/doug-0152-auditable-ai-governance.md).
+        await allowAuditPurge(tx, "test");
+        await tx.delete(schema.organizations).where(eq(schema.organizations.id, throwaway));
+      });
     await database.db.delete(schema.users).where(eq(schema.users.id, userId));
     if (modelKey) step("throwaway org and user deleted");
   } catch (error) {

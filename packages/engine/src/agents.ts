@@ -42,6 +42,7 @@ import {
   speakerFor,
 } from "./audience";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { type AutonomySettings, autonomySettings, chosenAutonomy } from "./autonomy-settings";
 import { isComputerBrain } from "./brains/types";
 import { BUSY_MESSAGE_MODES, type BusyMessageMode, isBusyMessageMode } from "./busy-mode";
@@ -405,7 +406,7 @@ export async function createAgent(
       if (!row) throw new Error("agent insert returned nothing");
       await recordAudit(tx, {
         orgId,
-        actor: { type: "person", id: actorId },
+        ...actingFor(actorId),
         action: "agent.created",
         target: { type: "agent", id: row.id },
         details: {
@@ -746,7 +747,7 @@ export async function updateAgent(
   if (before && "brain" in handover) {
     await recordAudit(db, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "agent.brain",
       target: { type: "agent", id: agentId },
       details: {
@@ -763,7 +764,7 @@ export async function updateAgent(
     const { instructions: _, ...shown } = input;
     await recordAudit(db, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "agent.updated",
       target: { type: "agent", id: agentId },
       details: { name: agent.name, changed, ...shown },
@@ -953,7 +954,7 @@ export async function archiveAgent(
   if (gone) {
     await recordAudit(db, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "agent.archived",
       target: { type: "agent", id: agentId },
       details: { name: gone.name, handle: gone.handle },
@@ -993,7 +994,7 @@ export async function unarchiveAgent(
   if (!back) throw new NotFoundError("Agent not found");
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "agent.unarchived",
     target: { type: "agent", id: agentId },
     details: { name: back.name, handle: back.handle },

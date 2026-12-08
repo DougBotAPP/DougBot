@@ -13,6 +13,7 @@ import { and, type Database, eq, inArray, isNull, lt, or, rowsOf, schema, sql } 
 import { insertAnchored, joinInstructions, mergeInstructions } from "./agent-twins-merge";
 import { ownsOrManagesAgent } from "./audience";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { invalidateOrg } from "./cache";
 import { type CarryDeps, carrySkill, connectionIn } from "./carry";
 import { insertContextItem, isAccess, memoryReach, normalizeSubject } from "./context/items";
@@ -165,7 +166,7 @@ export async function linkTwins(db: Database, actorId: string | null, agentIds: 
     for (const r of rows) {
       await recordAudit(tx, {
         orgId: r.orgId,
-        actor: actorId ? { type: "person", id: actorId } : { type: "system", id: null },
+        ...actingFor(actorId),
         action: "agent.twin_linked",
         target: { type: "agent", id: r.id },
         details: { twinId, copies: ids.length },
@@ -255,7 +256,7 @@ export async function unlinkTwin(db: Database, actorId: string | null, agentId: 
     }
     await recordAudit(tx, {
       orgId: a.orgId,
-      actor: actorId ? { type: "person", id: actorId } : { type: "system", id: null },
+      ...actingFor(actorId),
       action: "agent.twin_unlinked",
       target: { type: "agent", id: agentId },
       details: { twinId: a.twinId },

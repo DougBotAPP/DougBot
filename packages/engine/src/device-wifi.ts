@@ -13,6 +13,7 @@ import {
 } from "@dougbot/adapters";
 import { and, type Database, eq, isNull, schema } from "@dougbot/db";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { mayManageDevice, publishDevicesChanged } from "./devices";
 import { ForbiddenError, NotFoundError } from "./errors";
 import { type MachineCaller, MachineRequestError } from "./machine-hub";
@@ -138,7 +139,7 @@ export async function startWifiPairing(
   }
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "device.wifi_pairing",
     target: { type: "machine", id: machine.id },
     details: { way },
@@ -243,7 +244,7 @@ export async function pickIphoneOverWifi(
   }
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "device.iphone_wifi",
     target: { type: "machine", id: machine.id },
     details: { on: true },
@@ -304,7 +305,7 @@ export async function xcodeFix(
   if (action === "start") {
     await recordAudit(deps.db, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "device.xcode_fix",
       target: { type: "machine", id: machine.id },
       details: { kind },

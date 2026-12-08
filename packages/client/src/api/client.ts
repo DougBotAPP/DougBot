@@ -156,6 +156,7 @@ import type {
   ArtifactVersion,
   AskToJoinResult,
   AuditExportQuery,
+  AuditIntegrity,
   AuditPage,
   AuditQuery,
   AuthConfig,
@@ -1360,6 +1361,8 @@ export interface ApiClient {
     audit(orgId: string, query?: AuditQuery & { before?: string; limit?: number }): Promise<AuditPage>;
     /** Where the audit's export downloads from (administrators): the same filters, as CSV or JSON. */
     auditExportUrl(orgId: string, query?: AuditExportQuery): string;
+    /** Whether the audit trail is whole (docs/adr/doug-0152): its chain walked, its checkpoints checked. */
+    auditIntegrity(orgId: string): Promise<AuditIntegrity>;
     /** Settings › Governance (docs/adr/doug-0136-guardrails-and-governance.md): guardrails, levels, events. */
     governance(orgId: string): Promise<GovernanceOverview>;
     /** Changes the policies (`configure`): only what is sent. Never the pause. */

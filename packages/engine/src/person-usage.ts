@@ -2,6 +2,7 @@ import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, gte, inArray, rowsOf, schema, sql } from "@dougbot/db";
 import { nanoUsdToUsd } from "@dougbot/providers";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { caches } from "./cache";
 import { ConflictError, ForbiddenError, PersonLimitError, ValidationError } from "./errors";
 import { publishMessageCreated } from "./events";
@@ -452,7 +453,7 @@ export async function raisePersonLimit(
     });
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "usage.limit_raised",
     target: { type: "person", id: personId },
     details: { period, limitNanoUsd: limit, fromNanoUsd: state.limitNanoUsd },
@@ -494,7 +495,7 @@ export async function refuseMoreUsage(
     );
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "usage.limit_refused",
     target: { type: "person", id: personId },
     details: { period },
@@ -558,7 +559,7 @@ export async function setPersonLimits(db: Database, actorId: string, orgId: stri
   caches.orgs.delete(`${orgId}:person-limits`);
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "usage.limit_changed",
     target: { type: "organization", id: orgId },
     details: { default: saved.default, roles: saved.roles, people: saved.people, onLimit: saved.onLimit },

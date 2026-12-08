@@ -3,6 +3,7 @@ import { and, type Database, eq, inArray, isNull, schema, sql } from "@dougbot/d
 import { getAgent } from "./agents";
 import { managesAgent, REACH_COLUMNS } from "./audience";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { brainOf, brainOptions } from "./brain-settings";
 import type { ComputerBrainKind } from "./brains/types";
 import { isComputerBrain } from "./brains/types";
@@ -339,7 +340,7 @@ export async function moveAgentsFromMachine(
 
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "machine.agents_moved",
     target: { type: "machine", id: from.id },
     details: {

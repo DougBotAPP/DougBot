@@ -20963,6 +20963,57 @@
       "approve": "Sensible Daten zur Freigabe geschickt",
       "block": "Wegen sensibler Daten blockiert",
       "redact": "Sensible Daten vor dem Senden maskiert"
+    },
+    "actor": {
+      "system": "System",
+      "systemFor": "System, für {{person}}",
+      "routine": "Routine {{name}}",
+      "routineFor": "Routine {{name}}, für {{person}}",
+      "agentFor": "{{name}} für {{person}}",
+      "why": "Warum das System es tat",
+      "fullName": "Vollständiger Name",
+      "cause": {
+        "message": "nach einer Nachricht",
+        "approval": "nach einer Freigabe",
+        "routine": "durch eine Routine",
+        "run": "während der Arbeit eines Agenten",
+        "job": "automatische Aufgabe",
+        "sync": "Abgleich zwischen Kopien eines Agenten",
+        "request": "auf Anfrage"
+      }
+    },
+    "operation": {
+      "kind": {
+        "duplicate_cleanup": "Systembereinigung: doppelte Kopien entfernt (Zeilen: {{n}})",
+        "sync": "Automatischer Abgleich (Zeilen: {{n}})",
+        "bulk_change": "Massenänderung (Zeilen: {{n}})"
+      },
+      "other": "{{summary}} (Zeilen: {{n}})",
+      "open": "Zeilen ansehen ({{n}})",
+      "showing": "Zeilen von: {{name}}",
+      "back": "Alle Aktivitäten"
+    },
+    "annotation": {
+      "marker": "Korrigiert",
+      "title": "Korrektur hinzugefügt {{when}}",
+      "twinLoop": "Diese Zeilen hat der automatische Abgleich zwischen Kopien eines Agenten in mehreren Workspaces geschrieben, nicht die genannte Person. Vom 12. bis 17. November 2026 lief er in einer Schleife und trug eine Verbindung hin und her. Am 17. November entfernte eine Bereinigung die doppelten Kopien. Die genannte Person war nur Besitzerin der beteiligten Agenten."
+    },
+    "integrity": {
+      "check": "Integrität prüfen",
+      "hint": "Prüft, dass kein Eintrag seit dem Schreiben geändert oder entfernt wurde",
+      "failed": "Prüfen geht gerade nicht. Versuche es gleich noch einmal.",
+      "empty": "Noch keine Einträge zu prüfen.",
+      "whole": "Intakt. Geprüfte Einträge: {{n}}, bis Nr. {{head}}.",
+      "broken": "Bruch bei Eintrag Nr. {{seq}}.",
+      "why": {
+        "missing": "Ein Eintrag fehlt.",
+        "prev_hash": "Ein Eintrag folgt nicht mehr dem vorherigen.",
+        "hash": "Ein Eintrag wurde nach dem Schreiben geändert."
+      },
+      "checkpoints": "Signierte Prüfpunkte, die passen: {{good}} von {{total}}.",
+      "unchained": "Noch zu verkettende Einträge: {{n}} (innerhalb einer Stunde).",
+      "seq": "Eintrag Nr.",
+      "hash": "Hash"
     }
   },
   "personalMode": {

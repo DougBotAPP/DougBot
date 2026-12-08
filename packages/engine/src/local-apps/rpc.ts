@@ -2,6 +2,7 @@ import { createMemoryRateLimiter, type KeyWrapper, type RateLimiter, redactCommo
 import { and, type Database, eq, schema } from "@dougbot/db";
 import { type ArtifactDeps, fileBytesOf } from "../artifacts";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { CONNECTOR_CATALOG, connectorScope } from "../connectors/catalog";
 import { actionLevel, classifyByRules, openEnded } from "../connectors/classify";
 import type { ComposioConnectors } from "../connectors/composio";
@@ -542,7 +543,7 @@ export async function runLocalAppRpc(
 
       await recordAudit(deps.db, {
         orgId,
-        actor: { type: "person", id: userId },
+        ...actingFor(userId),
         action: "local_app.rpc",
         target: { type: "local_app", id: appId },
         details: {

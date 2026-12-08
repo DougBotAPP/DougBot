@@ -20900,6 +20900,57 @@
       "approve": "Hassas veri onaya gönderildi",
       "block": "Hassas veri nedeniyle engellendi",
       "redact": "Hassas veri gönderilmeden önce maskelendi"
+    },
+    "actor": {
+      "system": "Sistem",
+      "systemFor": "Sistem, {{person}} adına",
+      "routine": "Rutin {{name}}",
+      "routineFor": "Rutin {{name}}, {{person}} adına",
+      "agentFor": "{{name}}, {{person}} adına",
+      "why": "Sistem bunu neden yaptı",
+      "fullName": "Tam ad",
+      "cause": {
+        "message": "bir mesajdan sonra",
+        "approval": "bir onaydan sonra",
+        "routine": "bir rutin tarafından",
+        "run": "bir ajanın çalışması sırasında",
+        "job": "otomatik görev",
+        "sync": "bir ajanın kopyaları arasında eşitleme",
+        "request": "istek üzerine"
+      }
+    },
+    "operation": {
+      "kind": {
+        "duplicate_cleanup": "Sistem temizliği: yinelenen kopyalar kaldırıldı (satır: {{n}})",
+        "sync": "Otomatik eşitleme (satır: {{n}})",
+        "bulk_change": "Toplu değişiklik (satır: {{n}})"
+      },
+      "other": "{{summary}} (satır: {{n}})",
+      "open": "Satırları gör ({{n}})",
+      "showing": "Satırları: {{name}}",
+      "back": "Tüm etkinlik"
+    },
+    "annotation": {
+      "marker": "Düzeltildi",
+      "title": "Düzeltme eklendi {{when}}",
+      "twinLoop": "Bu satırları adı geçen kişi değil, bir ajanın birden fazla çalışma alanındaki kopyaları arasındaki otomatik eşitleme yazdı. 12-17 Kasım 2026 arasında döngüye girdi ve bir bağlantıyı ileri geri taşıdı. 17 Kasım'da bir temizlik yinelenen kopyaları kaldırdı. Adı geçen kişi yalnızca ilgili ajanların sahibiydi."
+    },
+    "integrity": {
+      "check": "Bütünlüğü doğrula",
+      "hint": "Hiçbir kaydın yazıldığından beri değiştirilmediğini veya silinmediğini denetler",
+      "failed": "Şu anda doğrulanamadı. Birazdan tekrar dene.",
+      "empty": "Henüz doğrulanacak kayıt yok.",
+      "whole": "Sağlam. Denetlenen kayıt: {{n}}, {{head}} numaraya kadar.",
+      "broken": "{{seq}} numaralı kayıtta kopukluk.",
+      "why": {
+        "missing": "Bir kayıt eksik.",
+        "prev_hash": "Bir kayıt artık öncekini izlemiyor.",
+        "hash": "Bir kayıt yazıldıktan sonra değiştirildi."
+      },
+      "checkpoints": "Eşleşen imzalı kontrol noktaları: {{good}} / {{total}}.",
+      "unchained": "Zincire eklenecek kayıt: {{n}} (bir saat içinde).",
+      "seq": "Kayıt no.",
+      "hash": "Hash"
     }
   },
   "personalMode": {

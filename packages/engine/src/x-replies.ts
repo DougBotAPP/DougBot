@@ -3,6 +3,7 @@ import { type Database, eq, schema } from "@dougbot/db";
 import { createAgent, freeHandle, getAgent, NEW_AGENT_DEFAULTS, takenHandles } from "./agents";
 import { AGENT_LOOK, setAgentAppearance } from "./appearance";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { NotFoundError } from "./errors";
 import { publishMachineAgentsChanged } from "./machines";
 import { can, getMembership, requirePermission } from "./organizations";
@@ -116,7 +117,7 @@ export async function setUpXReplies(
       });
     await recordAudit(db, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "organization.x_replies",
       target: { type: "agent", id: agent.id },
       details: { on: true },
@@ -136,7 +137,7 @@ export async function turnOffXReplies(db: Database, actorId: string, orgId: stri
       .where(eq(organizationSettings.orgId, orgId));
     await recordAudit(db, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "organization.x_replies",
       target: { type: "agent", id: agent.id },
       details: { on: false },

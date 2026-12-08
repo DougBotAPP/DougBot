@@ -62,10 +62,12 @@ import {
   adoptRestoredOperatorEvents,
   allowPrivateOutbound,
   allowsPrivateEndpoints,
+  annotateTwinLoop,
   archiveReviewsWithRemovedFiles,
   autoJoinDueMeetings,
   backfillMemoryTrust,
   cappedPlatformCredentials,
+  chainEveryBackfill,
   composioRelayCredentials,
   composioUsageHook,
   createAgentMailAdapter,
@@ -73,6 +75,7 @@ import {
   createEmbeddedApprovalPortal,
   createGifKey,
   createLocalKeyWrapper,
+  createWebhookCheckpointSink,
   defaultEmailFrom,
   dougTeamTextsSource,
   drainLocalRuns,
@@ -937,6 +940,10 @@ async function boot(
     }),
     errors,
     liveActivities: adapters.liveActivities ?? null,
+    auditCheckpoints: {
+      keys: { keyWrapper: adapters.keyWrapper, keyWrappers: [adapters.keyWrapper, ...adapters.legacyKeyWrappers] },
+      sink: config.AUDIT_CHECKPOINT_SINK_URL ? createWebhookCheckpointSink(config.AUDIT_CHECKPOINT_SINK_URL) : null,
+    },
     log,
   });
   // A restart announced ahead (ADR doug-0005): no long job starts here, runs stop at their next step.
@@ -1291,6 +1298,12 @@ export async function prepareDatabase(database: DatabaseHandle, log: Logger, mig
   // The Doug team's material out of rows made before it was kept by reference (docs/adr/doug-0063-protected-house-material.md).
   const protectedNow = await protectHouseMaterial(database.db);
   if (protectedNow.agents + protectedNow.skills > 0) log.info("house material kept by reference", protectedNow);
+  // The audit trail's chain over rows written before it, and the correction of the 2026-11-17 twin loop, each once
+  // (docs/adr/doug-0152-auditable-ai-governance.md).
+  const chained = await chainEveryBackfill(database.db);
+  if (chained > 0) log.info("audit rows chained", { rows: chained });
+  const annotated = await annotateTwinLoop(database.db);
+  if (annotated > 0) log.info("audit trail annotated: 2026-11-17 twin loop", { workspaces: annotated });
 }
 
 /** MillionSend (or another Resend-compatible API) when keyed, else SMTP when `SMTP_URL` is set, else only the log. */

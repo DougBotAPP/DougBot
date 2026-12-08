@@ -2115,6 +2115,13 @@ export const envVars = {
     section: "Operator",
     example: "ops@example.com",
   },
+  AUDIT_CHECKPOINT_SINK_URL: {
+    schema: z.url({ protocol: /^https$/ }).optional(),
+    description:
+      "Where each workspace's daily audit checkpoint also goes (docs/adr/doug-0152-auditable-ai-governance.md): a POST of JSON with the workspace, the chain's last place and hash, the time, the Ed25519 signature and the server's public key, so a copy lives where this server can't rewrite it (an object-locked bucket's gateway, a mailer, a notary). Ids and hashes only, never what a row says. Unset (default): checkpoints stay in the database alone.",
+    section: "Operator",
+    example: "https://audit-sink.example.com/checkpoints",
+  },
   BILLING_URL: {
     schema: z.url({ protocol: /^https$/ }).optional(),
     description:

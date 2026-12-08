@@ -21076,6 +21076,57 @@
       "approve": "Gevoelige gegevens ter goedkeuring gestuurd",
       "block": "Geblokkeerd om gevoelige gegevens",
       "redact": "Gevoelige gegevens gemaskeerd voor verzending"
+    },
+    "actor": {
+      "system": "Systeem",
+      "systemFor": "Systeem, namens {{person}}",
+      "routine": "Routine {{name}}",
+      "routineFor": "Routine {{name}}, namens {{person}}",
+      "agentFor": "{{name}} namens {{person}}",
+      "why": "Waarom het systeem het deed",
+      "fullName": "Volledige naam",
+      "cause": {
+        "message": "na een bericht",
+        "approval": "na een goedkeuring",
+        "routine": "door een routine",
+        "run": "tijdens het werk van een agent",
+        "job": "automatische taak",
+        "sync": "synchronisatie tussen kopieën van een agent",
+        "request": "op verzoek"
+      }
+    },
+    "operation": {
+      "kind": {
+        "duplicate_cleanup": "Systeemopruiming: dubbele kopieën verwijderd (rijen: {{n}})",
+        "sync": "Automatische synchronisatie (rijen: {{n}})",
+        "bulk_change": "Bulkwijziging (rijen: {{n}})"
+      },
+      "other": "{{summary}} (rijen: {{n}})",
+      "open": "Bekijk de rijen ({{n}})",
+      "showing": "Rijen van: {{name}}",
+      "back": "Alle activiteit"
+    },
+    "annotation": {
+      "marker": "Gecorrigeerd",
+      "title": "Correctie toegevoegd {{when}}",
+      "twinLoop": "Deze rijen zijn geschreven door de automatische synchronisatie tussen kopieën van een agent in meerdere workspaces, niet door de genoemde persoon. Van 12 tot 17 november 2026 liep die in een lus en bracht een verbinding heen en weer. Op 17 november verwijderde een opruiming de dubbele kopieën. De genoemde persoon was alleen eigenaar van de betrokken agents."
+    },
+    "integrity": {
+      "check": "Integriteit controleren",
+      "hint": "Controleert dat geen record is gewijzigd of verwijderd sinds het is geschreven",
+      "failed": "Controleren lukt nu niet. Probeer het zo opnieuw.",
+      "empty": "Nog geen records om te controleren.",
+      "whole": "Intact. Gecontroleerde records: {{n}}, tot nr. {{head}}.",
+      "broken": "Breuk bij record nr. {{seq}}.",
+      "why": {
+        "missing": "Er ontbreekt een record.",
+        "prev_hash": "Een record volgt niet meer op het vorige.",
+        "hash": "Een record is na het schrijven gewijzigd."
+      },
+      "checkpoints": "Ondertekende controlepunten die kloppen: {{good}} van {{total}}.",
+      "unchained": "Records nog te koppelen: {{n}} (binnen het uur).",
+      "seq": "Record nr.",
+      "hash": "Hash"
     }
   },
   "personalMode": {

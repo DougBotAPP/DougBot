@@ -1,3 +1,4 @@
+import { actingFor } from "./audit-chain";
 /**
  * Workspace guardrails and governance (docs/adr/doug-0136-guardrails-and-governance.md): one policy object per
  * workspace in `organization_settings.guardrails` (`EXTRA_COLUMNS`), read through `getGuardrailsConfig`.
@@ -538,7 +539,7 @@ export async function updateGuardrailPolicies(
   }));
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: GUARDRAIL_AUDIT_ACTIONS.policiesUpdated,
     target: { type: "organization", id: orgId },
     details: { before: policySummary(before), after: policySummary(after) },
@@ -582,7 +583,7 @@ export async function setWorkspacePause(
   });
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: GUARDRAIL_AUDIT_ACTIONS.pauseChanged,
     target: { type: "organization", id: orgId },
     details: {
@@ -639,7 +640,7 @@ export async function setAgentPaused(
   });
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: GUARDRAIL_AUDIT_ACTIONS.agentPauseChanged,
     target: { type: "agent", id: agentId },
     details: {

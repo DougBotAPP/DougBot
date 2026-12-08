@@ -10,6 +10,7 @@
 import { MAX_SECRET_BYTES, vaultOrigin } from "@dougbot/adapters";
 import { and, eq, isNull, schema } from "@dougbot/db";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { ConflictError, ValidationError } from "../errors";
 import { publishVaultChanged } from "../events";
 import { cleanAccess, type ItemRow } from "./access";
@@ -334,7 +335,7 @@ export async function importVaultCsv(
     for (let i = 0; i < uses.length; i += 500) await tx.insert(vaultUses).values(uses.slice(i, i + 500));
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: "vault.imported",
       target: { type: "vault", id: null },
       details: {
