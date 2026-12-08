@@ -14481,6 +14481,8 @@
     },
     "once": "Una volta · {{weekday}} {{date}} alle {{time}}{{zone}}",
     "reminder": "Promemoria",
+    "onceChip": "Attività una tantum",
+    "recurringChip": "Ricorrente",
     "fired": "Scattato",
     "canceled": "Annullato",
     "done": "Fatto",
@@ -14530,6 +14532,13 @@
       "active": "Attive",
       "paused": "In pausa",
       "event": "Su eventi"
+    },
+    "kindLabel": "Tipo",
+    "kind": {
+      "all": "Tutte",
+      "recurring": "Routine",
+      "once": "Attività una tantum",
+      "done": "Fatte"
     },
     "groupLive": "Attive",
     "groupPaused": "In pausa",
@@ -14937,8 +14946,17 @@
         "webhook": "Webhook",
         "connector": "Email di MillionSend"
       },
+      "type": {
+        "label": "Tipo",
+        "once": "Attività una tantum",
+        "recurring": "Routine ricorrente"
+      },
       "frequency": "Frequenza",
       "frequencyPlaceholder": "Es.: ogni lunedì alle 9",
+      "onceWhen": "Quando",
+      "oncePlaceholder": "Es.: domani alle 17",
+      "onceRepeats": "Questo si ripete. Scegli Routine ricorrente.",
+      "newOnce": "Nuova attività una tantum",
       "timezone": "Fuso orario",
       "event": "Evento",
       "eventHelp": "Arriva tramite i connettori di {{org}}. L'agente riceve l'evento come contesto.",
@@ -18712,6 +18730,7 @@
       "list_routines": "Elenca routine",
       "schedule_action": "Programma azione",
       "schedule_reminder": "Imposta promemoria",
+      "schedule_once": "Pianifica attività una tantum",
       "cancel_reminder": "Annulla promemoria",
       "list_reminders": "Elenca promemoria",
       "follow_up": "Riprendi il discorso più tardi",
@@ -19938,7 +19957,8 @@
       "editorOnly": "Solo chi ha creato la routine, il responsabile dell'agente, chi può modificare l'agente o un admin può modificarla.",
       "widgetFixed": "Questa routine tiene aggiornato un widget. Modificala dal suo widget.",
       "modelUnavailable": "Quel modello API non ha ancora una chiave configurata in questo spazio di lavoro.",
-      "invalidKey": "Scegli una chiave API valida per quel modello in questo spazio di lavoro."
+      "invalidKey": "Scegli una chiave API valida per quel modello in questo spazio di lavoro.",
+      "onceInPast": "Quell'ora è passata. Scegline una nuova prima di riattivarla."
     },
     "run": {
       "notContinuable": "Questa risposta non può più essere continuata.",
@@ -22123,6 +22143,10 @@
     "schedule_reminder": {
       "label": "Crea promemoria",
       "description": "Programma un promemoria in questa conversazione, per chi lo chiede."
+    },
+    "schedule_once": {
+      "label": "Pianifica attività una tantum",
+      "description": "Pianifica qualcosa da fare una sola volta a un'ora precisa: un messaggio a un collega, un canale o WhatsApp."
     },
     "create_routine": {
       "label": "Crea routine",

@@ -33768,6 +33768,12 @@
   "routines.reminder": {
     "value": "Reminder"
   },
+  "routines.onceChip": {
+    "value": "One-off task"
+  },
+  "routines.recurringChip": {
+    "value": "Recurring"
+  },
   "routines.fired": {
     "value": "Fired"
   },
@@ -33899,6 +33905,21 @@
   },
   "routines.status.event": {
     "value": "On events"
+  },
+  "routines.kindLabel": {
+    "value": "Kind"
+  },
+  "routines.kind.all": {
+    "value": "All"
+  },
+  "routines.kind.recurring": {
+    "value": "Recurring"
+  },
+  "routines.kind.once": {
+    "value": "One-off tasks"
+  },
+  "routines.kind.done": {
+    "value": "Done"
   },
   "routines.groupLive": {
     "value": "Live"
@@ -34722,11 +34743,32 @@
   "routines.form.kind.connector": {
     "value": "MillionSend email"
   },
+  "routines.form.type.label": {
+    "value": "Type"
+  },
+  "routines.form.type.once": {
+    "value": "One-off task"
+  },
+  "routines.form.type.recurring": {
+    "value": "Recurring task"
+  },
   "routines.form.frequency": {
     "value": "Frequency"
   },
   "routines.form.frequencyPlaceholder": {
     "value": "E.g.: every Monday at 9am"
+  },
+  "routines.form.onceWhen": {
+    "value": "When"
+  },
+  "routines.form.oncePlaceholder": {
+    "value": "E.g. tomorrow at 5pm"
+  },
+  "routines.form.onceRepeats": {
+    "value": "That repeats. Pick Recurring task."
+  },
+  "routines.form.newOnce": {
+    "value": "New one-off task"
   },
   "routines.form.timezone": {
     "value": "Time zone"
@@ -43793,6 +43835,9 @@
   "toolNames.label.schedule_reminder": {
     "value": "Set reminder"
   },
+  "toolNames.label.schedule_once": {
+    "value": "Schedule one-off task"
+  },
   "toolNames.label.cancel_reminder": {
     "value": "Cancel reminder"
   },
@@ -46703,6 +46748,9 @@
   },
   "errors.routine.invalidKey": {
     "value": "Choose a valid API key for that model in this workspace."
+  },
+  "errors.routine.onceInPast": {
+    "value": "That time has passed. Pick a new time before turning it back on."
   },
   "errors.run.notContinuable": {
     "value": "This answer can't be continued anymore."
@@ -51910,6 +51958,12 @@
   },
   "builtinTools.schedule_reminder.description": {
     "value": "Schedules a reminder in this conversation, for the person asking."
+  },
+  "builtinTools.schedule_once.label": {
+    "value": "Schedule one-off task"
+  },
+  "builtinTools.schedule_once.description": {
+    "value": "Schedules something done once at a set time: a message to a colleague, a channel or WhatsApp."
   },
   "builtinTools.create_routine.label": {
     "value": "Create routine"

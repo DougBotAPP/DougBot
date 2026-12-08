@@ -566,12 +566,23 @@ export function routineRoutes(deps: AppDeps) {
             locale: z.string().max(10).optional().openapi({
               description: "Ignored (kept for older clients): descriptions are English; the app words the rule itself.",
             }),
+            allowOnce: z.boolean().optional().openapi({
+              description:
+                'A single moment ("hoje às 17h") is an answer too: `once` with its instant, for a one-off task.',
+            }),
           }),
         ),
       },
       responses: {
         200: json(
           z.union([
+            z.object({
+              ok: z.literal(true),
+              once: z.literal(true),
+              at: z.string().openapi({ description: "The moment (ISO 8601), only with `allowOnce`." }),
+              description: z.string(),
+              timezone: z.string(),
+            }),
             z.object({
               ok: z.literal(true),
               cron: z.string(),
@@ -594,11 +605,11 @@ export function routineRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const { orgId } = c.req.valid("param");
-      const { phrase, timezone } = c.req.valid("json");
+      const { phrase, timezone, allowOnce } = c.req.valid("json");
       // Membership is the gate for this org's schedule reader (a model call): a
       // supplied timezone otherwise skips the only path that checked it.
       await requirePermission(db, c.get("user").id, orgId, "read");
-      return c.json(await parseScheduleForOrg(routines, c.get("user").id, orgId, phrase, timezone), 200);
+      return c.json(await parseScheduleForOrg(routines, c.get("user").id, orgId, phrase, timezone, { allowOnce }), 200);
     },
   );
 

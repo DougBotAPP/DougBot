@@ -13501,6 +13501,8 @@
     },
     "once": "Sekali · {{weekday}}, {{date}} pukul {{time}}{{zone}}",
     "reminder": "Pengingat",
+    "onceChip": "Tugas sekali jalan",
+    "recurringChip": "Berulang",
     "fired": "Terkirim",
     "canceled": "Dibatalkan",
     "done": "Selesai",
@@ -13551,6 +13553,13 @@
       "active": "Aktif",
       "paused": "Dijeda",
       "event": "Saat ada peristiwa"
+    },
+    "kindLabel": "Jenis",
+    "kind": {
+      "all": "Semua",
+      "recurring": "Rutinitas",
+      "once": "Tugas sekali jalan",
+      "done": "Selesai"
     },
     "groupLive": "Berjalan",
     "groupPaused": "Dijeda",
@@ -13950,8 +13959,17 @@
         "webhook": "Webhook",
         "connector": "Email MillionSend"
       },
+      "type": {
+        "label": "Jenis",
+        "once": "Tugas sekali jalan",
+        "recurring": "Rutinitas berulang"
+      },
       "frequency": "Frekuensi",
       "frequencyPlaceholder": "Misalnya: setiap Senin pukul 9 pagi",
+      "onceWhen": "Kapan",
+      "oncePlaceholder": "Mis. besok jam 17.00",
+      "onceRepeats": "Itu berulang. Pilih Rutinitas berulang.",
+      "newOnce": "Tugas sekali jalan baru",
       "timezone": "Zona waktu",
       "event": "Peristiwa",
       "eventHelp": "Datang lewat konektor {{org}}. Agen menerima peristiwa itu sebagai konteks.",
@@ -17584,6 +17602,7 @@
       "list_routines": "Daftar rutinitas",
       "schedule_action": "Jadwalkan aksi",
       "schedule_reminder": "Atur pengingat",
+      "schedule_once": "Jadwalkan tugas sekali jalan",
       "cancel_reminder": "Batalkan pengingat",
       "list_reminders": "Daftar pengingat",
       "follow_up": "Tindak lanjuti nanti",
@@ -18750,7 +18769,8 @@
       "editorOnly": "Hanya pembuat rutinitas, pemilik agen, yang bisa mengedit agen, atau Admin yang bisa mengubahnya.",
       "widgetFixed": "Rutinitas ini menjaga widget tetap terbaru. Ubah dari widget-nya.",
       "modelUnavailable": "Model API tersebut belum memiliki kunci yang diatur di ruang kerja ini.",
-      "invalidKey": "Pilih kunci API yang valid untuk model tersebut di ruang kerja ini."
+      "invalidKey": "Pilih kunci API yang valid untuk model tersebut di ruang kerja ini.",
+      "onceInPast": "Waktu itu sudah lewat. Pilih waktu baru sebelum menyalakannya lagi."
     },
     "run": {
       "notContinuable": "Jawaban ini sudah tidak bisa dilanjutkan.",
@@ -20907,6 +20927,10 @@
     "schedule_reminder": {
       "label": "Buat pengingat",
       "description": "Menjadwalkan pengingat di percakapan ini, untuk orang yang meminta."
+    },
+    "schedule_once": {
+      "label": "Jadwalkan tugas sekali jalan",
+      "description": "Menjadwalkan sesuatu yang dikerjakan sekali pada waktu tertentu: pesan ke rekan, kanal, atau WhatsApp."
     },
     "create_routine": {
       "label": "Buat rutinitas",

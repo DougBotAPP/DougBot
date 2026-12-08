@@ -5567,8 +5567,12 @@ export type RoutinePatch = Partial<Omit<RoutineInput, "name">> & {
 
 /** Natural language → cron, in the workspace time zone (the backend decides). */
 export type ScheduleParse =
-  | { ok: true; cron: string; description: string; timezone: string }
-  | { ok: false; error: string };
+  | { ok: true; cron: string; description: string; timezone: string; once?: undefined }
+  | { ok: false; error: string; code?: string };
+/** `parse-schedule` with `allowOnce`: a single moment ("hoje às 17h") is an answer too, for a one-off task. */
+export type ScheduleOrOnceParse =
+  | ScheduleParse
+  | { ok: true; once: true; at: string; description: string; timezone: string };
 
 export type Recurrence = "none" | "weekdays" | "weekly" | "monthly";
 

@@ -13403,6 +13403,8 @@
     },
     "once": "1回のみ · {{date}}（{{weekday}}）{{time}}{{zone}}",
     "reminder": "リマインダー",
+    "onceChip": "1回だけのタスク",
+    "recurringChip": "繰り返し",
     "fired": "実行済み",
     "canceled": "キャンセル済み",
     "done": "完了",
@@ -13453,6 +13455,13 @@
       "active": "有効",
       "paused": "一時停止中",
       "event": "イベント時"
+    },
+    "kindLabel": "種類",
+    "kind": {
+      "all": "すべて",
+      "recurring": "ルーティン",
+      "once": "1回だけのタスク",
+      "done": "完了"
     },
     "groupLive": "稼働中",
     "groupPaused": "一時停止中",
@@ -13852,8 +13861,17 @@
         "webhook": "Webhook",
         "connector": "MillionSend のメール"
       },
+      "type": {
+        "label": "種類",
+        "once": "1回だけのタスク",
+        "recurring": "繰り返しのルーティン"
+      },
       "frequency": "頻度",
       "frequencyPlaceholder": "例: 毎週月曜の9時",
+      "onceWhen": "タイミング",
+      "oncePlaceholder": "例: 明日の17時",
+      "onceRepeats": "これは繰り返しです。繰り返しのルーティンを選んでください。",
+      "newOnce": "新しい1回だけのタスク",
       "timezone": "タイムゾーン",
       "event": "イベント",
       "eventHelp": "{{org}}のコネクタ経由で届きます。エージェントはイベントをコンテキストとして受け取ります。",
@@ -17484,6 +17502,7 @@
       "list_routines": "ルーティンを一覧表示",
       "schedule_action": "アクションをスケジュール",
       "schedule_reminder": "リマインダーを設定",
+      "schedule_once": "1回だけのタスクを予約",
       "cancel_reminder": "リマインダーをキャンセル",
       "list_reminders": "リマインダーを一覧表示",
       "follow_up": "あとでフォローアップ",
@@ -18650,7 +18669,8 @@
       "editorOnly": "変更できるのは、ルーティンを作成した人、エージェントのオーナー、エージェントを編集できる人、または管理者だけです。",
       "widgetFixed": "このルーティンはウィジェットを最新に保っています。ウィジェットから変更してください。",
       "modelUnavailable": "そのAPIモデルには、このワークスペースでまだキーが設定されていません。",
-      "invalidKey": "このワークスペースで、そのモデル用の有効なAPIキーを選んでください。"
+      "invalidKey": "このワークスペースで、そのモデル用の有効なAPIキーを選んでください。",
+      "onceInPast": "その時刻は過ぎています。もう一度オンにする前に新しい時刻を選んでください。"
     },
     "run": {
       "notContinuable": "この回答はもう続けられません。",
@@ -20807,6 +20827,10 @@
     "schedule_reminder": {
       "label": "リマインダーを作成",
       "description": "依頼した人のために、この会話でリマインダーを設定します。"
+    },
+    "schedule_once": {
+      "label": "1回だけのタスクを予約",
+      "description": "決まった時刻に1回だけ行うことを予約します。同僚やチャンネル、WhatsAppへのメッセージなどです。"
     },
     "create_routine": {
       "label": "ルーティンを作成",

@@ -532,7 +532,7 @@ const GROUP_LABELS: Record<string, string> = {
   [MARKETPLACE_GROUP]: "Marketplace (publish bot or skill)",
   [CRM_GROUP]: "CRM (contacts, companies, and linking WhatsApp chats to contacts)",
   calendar: "Calendar",
-  schedule: "Schedule, reminders and routines",
+  schedule: "Schedule, reminders, one-off tasks (a message at a set time) and routines",
   wiki: "Organization wiki (writing)",
   sandbox: "Computer and code",
   browser: "Browser",

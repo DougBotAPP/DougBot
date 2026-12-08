@@ -13397,6 +13397,8 @@
     },
     "once": "한 번 · {{date}}({{weekday}}) {{time}}{{zone}}",
     "reminder": "리마인더",
+    "onceChip": "한 번만 하는 작업",
+    "recurringChip": "반복",
     "fired": "실행됨",
     "canceled": "취소됨",
     "done": "완료",
@@ -13447,6 +13449,13 @@
       "active": "활성",
       "paused": "일시 중지됨",
       "event": "이벤트 기반"
+    },
+    "kindLabel": "종류",
+    "kind": {
+      "all": "전체",
+      "recurring": "루틴",
+      "once": "한 번만 하는 작업",
+      "done": "완료"
     },
     "groupLive": "실행 중",
     "groupPaused": "일시 중지됨",
@@ -13846,8 +13855,17 @@
         "webhook": "웹훅",
         "connector": "MillionSend 이메일"
       },
+      "type": {
+        "label": "종류",
+        "once": "한 번만 하는 작업",
+        "recurring": "반복 루틴"
+      },
       "frequency": "빈도",
       "frequencyPlaceholder": "예: 매주 월요일 오전 9시",
+      "onceWhen": "실행 시점",
+      "oncePlaceholder": "예: 내일 오후 5시",
+      "onceRepeats": "반복되는 일정이에요. 반복 루틴을 선택하세요.",
+      "newOnce": "새 한 번만 하는 작업",
       "timezone": "시간대",
       "event": "이벤트",
       "eventHelp": "{{org}}의 커넥터를 통해 들어와요. 에이전트는 이벤트를 컨텍스트로 받아요.",
@@ -17478,6 +17496,7 @@
       "list_routines": "루틴 목록 조회",
       "schedule_action": "작업 예약",
       "schedule_reminder": "리마인더 설정",
+      "schedule_once": "한 번만 하는 작업 예약",
       "cancel_reminder": "리마인더 취소",
       "list_reminders": "리마인더 목록 조회",
       "follow_up": "나중에 후속 확인",
@@ -18644,7 +18663,8 @@
       "editorOnly": "루틴을 만든 사람, 에이전트 소유자, 에이전트를 편집할 수 있는 사람 또는 관리자만 바꿀 수 있어요.",
       "widgetFixed": "이 루틴은 위젯을 최신으로 유지해요. 위젯에서 바꾸세요.",
       "modelUnavailable": "그 API 모델의 키가 아직 이 워크스페이스에 설정되어 있지 않아요.",
-      "invalidKey": "이 워크스페이스에서 그 모델에 사용할 유효한 API 키를 선택해 주세요."
+      "invalidKey": "이 워크스페이스에서 그 모델에 사용할 유효한 API 키를 선택해 주세요.",
+      "onceInPast": "그 시간은 지났어요. 다시 켜기 전에 새 시간을 선택하세요."
     },
     "run": {
       "notContinuable": "이 답변은 더 이상 이어서 할 수 없어요.",
@@ -20799,6 +20819,10 @@
     "schedule_reminder": {
       "label": "리마인더 만들기",
       "description": "요청한 사람을 위해 이 대화에 리마인더를 예약해요."
+    },
+    "schedule_once": {
+      "label": "한 번만 하는 작업 예약",
+      "description": "정해진 시간에 한 번만 할 일을 예약해요. 동료, 채널 또는 WhatsApp으로 보내는 메시지 등이요."
     },
     "create_routine": {
       "label": "루틴 만들기",

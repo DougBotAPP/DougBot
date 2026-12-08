@@ -193,6 +193,7 @@ const ELSEWHERE = new Set([
   "interrupt_agent",
   "retry_thread",
   "schedule_reminder",
+  "schedule_once",
   "cancel_reminder",
   "schedule_action",
   "create_routine",

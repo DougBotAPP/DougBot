@@ -13938,6 +13938,8 @@
     },
     "once": "Einmal · {{weekday}}, {{date}} um {{time}}{{zone}}",
     "reminder": "Erinnerung",
+    "onceChip": "Einmalige Aufgabe",
+    "recurringChip": "Wiederkehrend",
     "fired": "Ausgelöst",
     "canceled": "Abgebrochen",
     "done": "Erledigt",
@@ -13988,6 +13990,13 @@
       "active": "Aktiv",
       "paused": "Pausiert",
       "event": "Bei Ereignissen"
+    },
+    "kindLabel": "Art",
+    "kind": {
+      "all": "Alle",
+      "recurring": "Routinen",
+      "once": "Einmalige Aufgaben",
+      "done": "Erledigt"
     },
     "groupLive": "Aktiv",
     "groupPaused": "Pausiert",
@@ -14392,8 +14401,17 @@
         "webhook": "Webhook",
         "connector": "MillionSend-E-Mail"
       },
+      "type": {
+        "label": "Art",
+        "once": "Einmalige Aufgabe",
+        "recurring": "Wiederkehrende Routine"
+      },
       "frequency": "Häufigkeit",
       "frequencyPlaceholder": "Z. B.: jeden Montag um 9 Uhr",
+      "onceWhen": "Wann",
+      "oncePlaceholder": "Z. B. morgen um 17 Uhr",
+      "onceRepeats": "Das wiederholt sich. Wähle Wiederkehrende Routine.",
+      "newOnce": "Neue einmalige Aufgabe",
       "timezone": "Zeitzone",
       "event": "Ereignis",
       "eventHelp": "Kommt über die Konnektoren von {{org}}. Der Agent bekommt das Ereignis als Kontext.",
@@ -18092,6 +18110,7 @@
       "list_routines": "Routinen auflisten",
       "schedule_action": "Aktion planen",
       "schedule_reminder": "Erinnerung setzen",
+      "schedule_once": "Einmalige Aufgabe planen",
       "cancel_reminder": "Erinnerung abbrechen",
       "list_reminders": "Erinnerungen auflisten",
       "follow_up": "Später darauf zurückkommen",
@@ -19289,7 +19308,8 @@
       "editorOnly": "Nur wer die Routine erstellt hat, der Inhaber des Agenten, wer den Agenten bearbeiten darf, oder ein Admin kann sie ändern.",
       "widgetFixed": "Diese Routine hält ein Widget aktuell. Ändere sie über das Widget.",
       "modelUnavailable": "Dieses API-Modell hat in diesem Workspace noch keinen eingerichteten Schlüssel.",
-      "invalidKey": "Wähle einen gültigen API-Schlüssel für dieses Modell in diesem Workspace."
+      "invalidKey": "Wähle einen gültigen API-Schlüssel für dieses Modell in diesem Workspace.",
+      "onceInPast": "Dieser Zeitpunkt ist vorbei. Wähle eine neue Zeit, bevor du sie wieder einschaltest."
     },
     "run": {
       "notContinuable": "Diese Antwort kann nicht mehr fortgesetzt werden.",
@@ -21463,6 +21483,10 @@
     "schedule_reminder": {
       "label": "Erinnerung erstellen",
       "description": "Plant eine Erinnerung in dieser Unterhaltung, für die anfragende Person."
+    },
+    "schedule_once": {
+      "label": "Einmalige Aufgabe planen",
+      "description": "Plant etwas, das einmal zu einer festen Zeit passiert: eine Nachricht an eine Kollegin oder einen Kollegen, einen Kanal oder WhatsApp."
     },
     "create_routine": {
       "label": "Routine erstellen",

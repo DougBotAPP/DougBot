@@ -14943,6 +14943,8 @@
     },
     "once": "Raz · {{weekday}}, {{date}} o {{time}}{{zone}}",
     "reminder": "Przypomnienie",
+    "onceChip": "Zadanie jednorazowe",
+    "recurringChip": "Cykliczne",
     "fired": "Wykonane",
     "canceled": "Anulowane",
     "done": "Gotowe",
@@ -14992,6 +14994,13 @@
       "active": "Aktywne",
       "paused": "Wstrzymane",
       "event": "Na zdarzenia"
+    },
+    "kindLabel": "Rodzaj",
+    "kind": {
+      "all": "Wszystkie",
+      "recurring": "Rutyny",
+      "once": "Zadania jednorazowe",
+      "done": "Gotowe"
     },
     "groupLive": "Działające",
     "groupPaused": "Wstrzymane",
@@ -15404,8 +15413,17 @@
         "webhook": "Webhook",
         "connector": "E-mail w MillionSend"
       },
+      "type": {
+        "label": "Rodzaj",
+        "once": "Zadanie jednorazowe",
+        "recurring": "Rutyna cykliczna"
+      },
       "frequency": "Częstotliwość",
       "frequencyPlaceholder": "Np.: w każdy poniedziałek o 9:00",
+      "onceWhen": "Kiedy",
+      "oncePlaceholder": "Np. jutro o 17:00",
+      "onceRepeats": "To się powtarza. Wybierz Rutyna cykliczna.",
+      "newOnce": "Nowe zadanie jednorazowe",
       "timezone": "Strefa czasowa",
       "event": "Zdarzenie",
       "eventHelp": "Przychodzi przez konektory {{org}}. Agent dostaje zdarzenie jako kontekst.",
@@ -19253,6 +19271,7 @@
       "list_routines": "Wyświetl rutyny",
       "schedule_action": "Zaplanuj akcję",
       "schedule_reminder": "Ustaw przypomnienie",
+      "schedule_once": "Zaplanuj zadanie jednorazowe",
       "cancel_reminder": "Anuluj przypomnienie",
       "list_reminders": "Wyświetl przypomnienia",
       "follow_up": "Wróć do tematu później",
@@ -20512,7 +20531,8 @@
       "editorOnly": "Zmienić rutynę może tylko osoba, która ją utworzyła, właściciel agenta, ktoś, kto może edytować agenta, albo administrator.",
       "widgetFixed": "Ta rutyna aktualizuje widżet. Zmień ją z poziomu widżetu.",
       "modelUnavailable": "Ten model API nie ma jeszcze skonfigurowanego klucza w tej przestrzeni roboczej.",
-      "invalidKey": "Wybierz ważny klucz API dla tego modelu w tej przestrzeni roboczej."
+      "invalidKey": "Wybierz ważny klucz API dla tego modelu w tej przestrzeni roboczej.",
+      "onceInPast": "Ta godzina już minęła. Wybierz nową, zanim włączysz je ponownie."
     },
     "run": {
       "notContinuable": "Tej odpowiedzi nie można już kontynuować.",
@@ -22715,6 +22735,10 @@
     "schedule_reminder": {
       "label": "Utwórz przypomnienie",
       "description": "Planuje przypomnienie w tej rozmowie dla osoby, która prosi."
+    },
+    "schedule_once": {
+      "label": "Zaplanuj zadanie jednorazowe",
+      "description": "Planuje coś do zrobienia raz o określonej porze: wiadomość do współpracownika, na kanał lub na WhatsAppie."
     },
     "create_routine": {
       "label": "Utwórz rutynę",

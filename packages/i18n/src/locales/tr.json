@@ -13883,6 +13883,8 @@
     },
     "once": "Bir kez · {{weekday}}, {{date}} saat {{time}}{{zone}}",
     "reminder": "Anımsatıcı",
+    "onceChip": "Tek seferlik görev",
+    "recurringChip": "Tekrarlanan",
     "fired": "Tetiklendi",
     "canceled": "İptal edildi",
     "done": "Tamamlananlar",
@@ -13932,6 +13934,13 @@
       "active": "Etkin",
       "paused": "Duraklatılmış",
       "event": "Olaylarda"
+    },
+    "kindLabel": "Tür",
+    "kind": {
+      "all": "Tümü",
+      "recurring": "Rutinler",
+      "once": "Tek seferlik görevler",
+      "done": "Tamamlananlar"
     },
     "groupLive": "Yayında",
     "groupPaused": "Duraklatılmış",
@@ -14334,8 +14343,17 @@
         "webhook": "Webhook",
         "connector": "MillionSend e-postası"
       },
+      "type": {
+        "label": "Tür",
+        "once": "Tek seferlik görev",
+        "recurring": "Tekrarlanan rutin"
+      },
       "frequency": "Sıklık",
       "frequencyPlaceholder": "Örn.: her pazartesi saat 9'da",
+      "onceWhen": "Ne zaman",
+      "oncePlaceholder": "Örn. yarın 17.00'de",
+      "onceRepeats": "Bu tekrarlanıyor. Tekrarlanan rutin'i seçin.",
+      "newOnce": "Yeni tek seferlik görev",
       "timezone": "Saat dilimi",
       "event": "Olay",
       "eventHelp": "{{org}} bağlayıcıları üzerinden gelir. Ajan olayı bağlam olarak alır.",
@@ -18029,6 +18047,7 @@
       "list_routines": "Rutinleri listele",
       "schedule_action": "Eylem zamanla",
       "schedule_reminder": "Hatırlatıcı ayarla",
+      "schedule_once": "Tek seferlik görev planla",
       "cancel_reminder": "Hatırlatıcıyı iptal et",
       "list_reminders": "Hatırlatıcıları listele",
       "follow_up": "Sonra takip et",
@@ -19226,7 +19245,8 @@
       "editorOnly": "Rutini yalnızca oluşturan kişi, ajanın sahibi, ajanı düzenleyebilen biri veya bir yönetici değiştirebilir.",
       "widgetFixed": "Bu rutin bir widget'ı güncel tutar. Widget'ından değiştirin.",
       "modelUnavailable": "Bu çalışma alanında o API modeli için henüz bir anahtar yapılandırılmadı.",
-      "invalidKey": "Bu çalışma alanında o model için geçerli bir API anahtarı seçin."
+      "invalidKey": "Bu çalışma alanında o model için geçerli bir API anahtarı seçin.",
+      "onceInPast": "O saat geçti. Yeniden açmadan önce yeni bir saat seçin."
     },
     "run": {
       "notContinuable": "Bu yanıta artık devam edilemez.",
@@ -21394,6 +21414,10 @@
     "schedule_reminder": {
       "label": "Hatırlatıcı oluştur",
       "description": "İsteyen kişi için bu sohbette bir hatırlatıcı planlar."
+    },
+    "schedule_once": {
+      "label": "Tek seferlik görev planla",
+      "description": "Belirli bir saatte bir kez yapılacak bir şeyi planlar: bir iş arkadaşına, bir kanala veya WhatsApp'a mesaj."
     },
     "create_routine": {
       "label": "Rutin oluştur",
