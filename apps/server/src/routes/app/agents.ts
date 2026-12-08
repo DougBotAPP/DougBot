@@ -91,6 +91,7 @@ import {
   publishAgentsChanged,
   publishMachineAgentsChanged,
   RONDA_SCHEDULES,
+  refreshModelLists,
   removeAgentPhoto,
   removeCredentialCopies,
   requireAgentManager,
@@ -547,6 +548,9 @@ const TeamProposalCard = z
       "The right hand's team card (`meta.actionCard`, ADR 0137 §10): several agents with their channels, routines and skills, created in one click.",
   });
 
+/** "Atualizar modelos": a person reads the lists again a few times a minute, never as a loop against the makers. */
+export const MODELS_REFRESH_PER_PERSON = { limit: 4, windowMs: 60_000 };
+
 /** Provider credentials, agents, usage and the model catalog. */
 export function agentRoutes(deps: AppDeps) {
   const { db, adapters } = deps;
@@ -554,6 +558,24 @@ export function agentRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
   app.use("/organizations/*", requireSession(deps.auth));
   app.use("/models", requireSession(deps.auth));
+  app.use("/models/*", requireSession(deps.auth));
+
+  /** What `GET /models` answers, and "Atualizar modelos" after it read the lists again. */
+  const modelsView = async (userId: string) => ({
+    defaultModel: NEW_AGENT_DEFAULTS.model,
+    planModels: learnedPlanModels(),
+    models: (await pickerModels(db, await endpointOrgsOf(db, userId))).map(([id, m]) => ({
+      id,
+      label: m.label,
+      provider: m.provider,
+      contextWindow: contextWindowOf(id),
+      inputUsdPerMTok: pricesAt(m).input / 1000,
+      outputUsdPerMTok: pricesAt(m).output / 1000,
+      ...(m.pick !== undefined ? { pick: m.pick } : {}),
+      ...(m.tier ? { tier: m.tier } : {}),
+      ...pickerEndpoint(id, m),
+    })),
+  });
 
   app.openapi(
     createRoute({
@@ -578,25 +600,38 @@ export function agentRoutes(deps: AppDeps) {
         401: errors[401],
       },
     }),
-    async (c) =>
-      c.json(
-        {
-          defaultModel: NEW_AGENT_DEFAULTS.model,
-          planModels: learnedPlanModels(),
-          models: (await pickerModels(db, await endpointOrgsOf(db, c.get("user").id))).map(([id, m]) => ({
-            id,
-            label: m.label,
-            provider: m.provider,
-            contextWindow: contextWindowOf(id),
-            inputUsdPerMTok: pricesAt(m).input / 1000,
-            outputUsdPerMTok: pricesAt(m).output / 1000,
-            ...(m.pick !== undefined ? { pick: m.pick } : {}),
-            ...(m.tier ? { tier: m.tier } : {}),
-            ...pickerEndpoint(id, m),
-          })),
-        },
-        200,
-      ),
+    async (c) => c.json(await modelsView(c.get("user").id), 200),
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/models/refresh",
+      tags,
+      security,
+      summary: "Read the model lists again now",
+      description:
+        "\"Atualizar modelos\" (docs/adr/doug-0150-youtube-cards.md §5): the coding plans' public lists and OpenRouter's (while a workspace on this server uses it) read now instead of at their hour, then the same answer as `GET /models`. A list that doesn't answer keeps what it said. 429 past a few a minute per person.",
+      responses: {
+        200: json(
+          z.object({
+            models: z.array(Model),
+            defaultModel: z.string(),
+            planModels: z.record(z.string(), z.array(PlanModelOut)),
+          }),
+        ),
+        401: errors[401],
+        429: errorResponse("Too many tries (`rate_limited`)"),
+      },
+    }),
+    async (c) => {
+      const userId = c.get("user").id;
+      if (!(await adapters.rateLimiter.consume(`models-refresh:${userId}`, MODELS_REFRESH_PER_PERSON)).allowed) {
+        return apiError(c, 429, "rate_limited", "Slow down");
+      }
+      await refreshModelLists(db, deps.extras?.http);
+      return c.json(await modelsView(userId), 200);
+    },
   );
 
   // ── Credentials ───────────────────────────────────────────────────────────

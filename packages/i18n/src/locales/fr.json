@@ -1103,6 +1103,7 @@
     "notFoundTitle": "Page introuvable",
     "notFoundText": "L'adresse n'existe pas ou a changé.",
     "goHome": "Retour à l'accueil",
+    "lightSwitch": "Allumer la lumière",
     "noOrgTitle": "Vous ne faites pas partie de cet espace de travail",
     "noOrgText": "Demandez une invitation à quelqu'un de là-bas.",
     "noOrgBack": "Retour à vos espaces de travail",
@@ -16187,7 +16188,10 @@
       "undo": "Annuler",
       "saved": "{{agent}} pense maintenant avec {{model}}.",
       "readOnly": "Seuls les admins et le propriétaire de l'agent changent son modèle.",
-      "workspaceSaved": "Votre conversation avec {{name}} réfléchit à nouveau avec l'IA du workspace."
+      "workspaceSaved": "Votre conversation avec {{name}} réfléchit à nouveau avec l'IA du workspace.",
+      "refresh": "Actualiser les modèles",
+      "refreshing": "Actualisation…",
+      "refreshed": "Liste des modèles mise à jour."
     },
     "title": "Qui réfléchit",
     "auto": {
@@ -17228,6 +17232,42 @@
       "detail": "Déjà actif nativement dans DougBot avec 0 crédit et sans clé API. Lecture propre en Markdown (`web_fetch`), cartographie d’URLs (`web_map`), exploration multi-pages (`web_crawl`), rendu JavaScript et lecture locale des fichiers PDF et Office.",
       "tip": "Collez simplement un lien dans le chat ou demandez à Doug de lire, cartographier ou explorer un site. Aucune installation requise."
     },
+    "xReplies": {
+      "name": "Réponses sur X",
+      "description": "Répondez à une publication sur X avec @{{handle}} et un agent fait le travail.",
+      "howTitle": "Comment ça marche",
+      "how": {
+        "1": "Répondez sur X. Répondez à n’importe quelle publication en mentionnant @{{handle}} avec ce que vous voulez, comme « @{{handle}} résume ça ».",
+        "2": "L’extension l’envoie. DougBot pour Chrome lit la publication et celles au-dessus, puis les transmet à l’agent X. X publie votre réponse comme d’habitude.",
+        "3": "L’agent fait le travail. La réponse attend dans la conversation de l’agent X, dans le panneau latéral de DougBot. Rien de DougBot n’apparaît sur X."
+      },
+      "after": "Fonctionne pour toute personne qui a l’extension DougBot pour Chrome, connectée à DougBot. Aucun compte X n’est connecté.",
+      "step1Title": "Ajoutez DougBot à Chrome",
+      "step1Lead": "L’extension lit une publication sur X quand vous répondez avec @{{handle}} et l’envoie à votre agent X.",
+      "step1": {
+        "1": "Ouvrez la page de DougBot sur le Chrome Web Store",
+        "2": "Cliquez sur Ajouter à Chrome",
+        "3": "Ouvrez le panneau latéral de DougBot, connectez-vous et autorisez X quand il le demande"
+      },
+      "getExtension": "Obtenir l’extension",
+      "next": "Suivant",
+      "step2Title": "Ajoutez l’agent X",
+      "step2Lead": "X reçoit les publications que vous lui envoyez depuis X. DougBot l’ajoute à cet espace de travail.",
+      "agentLine": "Fait ce que vous demandez dans une réponse sur X qui mentionne @{{handle}}",
+      "check": {
+        "1": "Reçoit chaque publication à laquelle vous répondez sur X avec @{{handle}}",
+        "2": "Résume, traduit, rédige des réponses, enregistre des notes et crée des rappels",
+        "3": "Ne publie jamais sur X : la réponse attend dans sa conversation"
+      },
+      "add": "Ajouter l’agent",
+      "adding": "Ajout…",
+      "added": "Agent X ajouté. Répondez à une publication sur X avec @{{handle}}.",
+      "cantSetUp": "Demandez à une personne qui crée des agents dans cet espace de travail de le configurer.",
+      "openChat": "Ouvrir la conversation",
+      "turnOff": "Désactiver",
+      "manage": "Gérer",
+      "rowDetail": "{{agent}} répond aux réponses avec @{{handle}} · via l’extension Chrome"
+    },
     "otherTitle": "Un autre service",
     "otherDetail": "Tout service qui propose une connexion pour les agents, via son adresse (elle commence par https://).",
     "otherSteps": {
@@ -17254,6 +17294,7 @@
       "key": "Nécessite une clé API",
       "appPassword": "Nécessite un mot de passe d'application",
       "addressPassword": "Nécessite l'adresse de la base de données et un mot de passe",
+      "extension": "Via l’extension DougBot pour Chrome",
       "composio": "Via Composio : vous vous connectez sur sa page"
     },
     "can": {
@@ -27528,6 +27569,12 @@
     "retry": {
       "next": "Fournisseur indisponible · nouvel essai dans {{seconds}} s (tentative {{attempt}})",
       "trying": "Fournisseur indisponible · nouvel essai (tentative {{attempt}}, depuis {{elapsed}})"
+    },
+    "youtube": {
+      "video": "Vidéo YouTube",
+      "play": "Lire {{title}}",
+      "on": "YouTube · {{channel}}",
+      "site": "YouTube"
     }
   },
   "contextMenu": {

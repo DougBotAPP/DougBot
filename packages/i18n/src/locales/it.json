@@ -1103,6 +1103,7 @@
     "notFoundTitle": "Pagina non trovata",
     "notFoundText": "L'indirizzo non esiste o è cambiato.",
     "goHome": "Torna all'inizio",
+    "lightSwitch": "Accendi la luce",
     "noOrgTitle": "Non fai parte di questo spazio di lavoro",
     "noOrgText": "Chiedi un invito a qualcuno di lì.",
     "noOrgBack": "Torna ai tuoi spazi di lavoro",
@@ -16207,7 +16208,10 @@
       "undo": "Annulla",
       "saved": "{{agent}} ora pensa con {{model}}.",
       "readOnly": "Solo gli admin e il proprietario dell'agente ne cambiano il modello.",
-      "workspaceSaved": "La tua conversazione con {{name}} torna a ragionare con l'IA del workspace."
+      "workspaceSaved": "La tua conversazione con {{name}} torna a ragionare con l'IA del workspace.",
+      "refresh": "Aggiorna modelli",
+      "refreshing": "Aggiornamento…",
+      "refreshed": "Elenco dei modelli aggiornato."
     },
     "title": "Chi pensa",
     "auto": {
@@ -17244,6 +17248,42 @@
       "detail": "Già attivo nativamente in DougBot con 0 crediti e senza chiave API. Lettura pulita in Markdown (`web_fetch`), mappatura degli URL (`web_map`), scansione di documentazione multipagina (`web_crawl`), rendering JavaScript e lettura locale di PDF e Office.",
       "tip": "Incolla un link in chat o chiedi a Doug di leggere, mappare o scansionare un sito. Nessuna installazione richiesta."
     },
+    "xReplies": {
+      "name": "Risposte su X",
+      "description": "Rispondi a un post su X con @{{handle}} e un agente fa il lavoro.",
+      "howTitle": "Come funziona",
+      "how": {
+        "1": "Rispondi su X. Rispondi a qualsiasi post menzionando @{{handle}} con quello che vuoi, per esempio “@{{handle}} riassumi questo”.",
+        "2": "L’estensione lo invia. DougBot per Chrome legge il post e quelli sopra e li manda all’agente X. X pubblica la tua risposta come sempre.",
+        "3": "L’agente fa il lavoro. La risposta aspetta nella chat dell’agente X, nel pannello laterale di DougBot. Niente di DougBot compare su X."
+      },
+      "after": "Funziona per chiunque abbia l’estensione di DougBot per Chrome, con l’accesso a DougBot. Nessun account X viene collegato.",
+      "step1Title": "Aggiungi DougBot a Chrome",
+      "step1Lead": "L’estensione legge un post su X quando rispondi con @{{handle}} e lo invia al tuo agente X.",
+      "step1": {
+        "1": "Apri la pagina di DougBot sul Chrome Web Store",
+        "2": "Fai clic su Aggiungi a Chrome",
+        "3": "Apri il pannello laterale di DougBot, accedi e consenti X quando lo chiede"
+      },
+      "getExtension": "Ottieni l’estensione",
+      "next": "Avanti",
+      "step2Title": "Aggiungi l’agente X",
+      "step2Lead": "X riceve i post che gli invii da X. DougBot lo aggiunge a questo spazio di lavoro.",
+      "agentLine": "Fa quello che chiedi in una risposta su X che menziona @{{handle}}",
+      "check": {
+        "1": "Riceve ogni post a cui rispondi su X con @{{handle}}",
+        "2": "Riassume, traduce, prepara risposte, salva note e imposta promemoria",
+        "3": "Non pubblica mai su X: la risposta aspetta nella sua chat"
+      },
+      "add": "Aggiungi agente",
+      "adding": "Aggiunta…",
+      "added": "Agente X aggiunto. Rispondi a un post su X con @{{handle}}.",
+      "cantSetUp": "Chiedi a chi crea agenti in questo spazio di lavoro di configurarlo.",
+      "openChat": "Apri la chat",
+      "turnOff": "Disattiva",
+      "manage": "Gestisci",
+      "rowDetail": "{{agent}} risponde alle risposte con @{{handle}} · tramite l’estensione di Chrome"
+    },
     "otherTitle": "Un altro servizio",
     "otherDetail": "Qualsiasi servizio che offra un collegamento per agenti, tramite il suo indirizzo (inizia con https://).",
     "otherSteps": {
@@ -17270,6 +17310,7 @@
       "key": "Richiede una chiave API",
       "appPassword": "Richiede una password per app",
       "addressPassword": "Richiede l'indirizzo del database e una password",
+      "extension": "Con l’estensione di DougBot per Chrome",
       "composio": "Tramite Composio: accedi nella sua pagina"
     },
     "can": {
@@ -27537,6 +27578,12 @@
     "retry": {
       "next": "Provider non disponibile · nuovo tentativo tra {{seconds}} s (tentativo {{attempt}})",
       "trying": "Provider non disponibile · nuovo tentativo (tentativo {{attempt}}, da {{elapsed}})"
+    },
+    "youtube": {
+      "video": "Video di YouTube",
+      "play": "Guarda {{title}}",
+      "on": "YouTube · {{channel}}",
+      "site": "YouTube"
     }
   },
   "contextMenu": {

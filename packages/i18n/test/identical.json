@@ -2,6 +2,8 @@
   "app": {
     "pt-BR": [
       "wallet.title",
+      "chat.youtube.on",
+      "chat.youtube.site",
       "wallet.services.gpt-live.name",
       "wallet.services.jev.name",
       "portal.history.slide",
@@ -419,6 +421,8 @@
     ],
     "es": [
       "wallet.title",
+      "chat.youtube.on",
+      "chat.youtube.site",
       "wallet.services.gpt-live.name",
       "wallet.services.jev.name",
       "liveVoice.phoneLine.gptLive",
@@ -786,6 +790,8 @@
     ],
     "fr": [
       "wallet.title",
+      "chat.youtube.on",
+      "chat.youtube.site",
       "wallet.services.gpt-live.name",
       "wallet.services.jev.name",
       "wallet.count.transcriptions",
@@ -1416,6 +1422,8 @@
     "de": [
       "skills.computerPick",
       "wallet.title",
+      "chat.youtube.on",
+      "chat.youtube.site",
       "wallet.services.gpt-live.name",
       "wallet.services.jev.name",
       "approval.draft.bcc",
@@ -2006,6 +2014,8 @@
     "it": [
       "skills.computerPick",
       "wallet.title",
+      "chat.youtube.on",
+      "chat.youtube.site",
       "wallet.services.gpt-live.name",
       "wallet.services.jev.name",
       "portal.history.slide",
@@ -2491,6 +2501,8 @@
     "nl": [
       "skills.computerPick",
       "wallet.title",
+      "chat.youtube.on",
+      "chat.youtube.site",
       "wallet.services.gpt-live.name",
       "wallet.services.jev.name",
       "wallet.credits",
@@ -3264,6 +3276,8 @@
     ],
     "ja": [
       "wallet.title",
+      "chat.youtube.on",
+      "chat.youtube.site",
       "wallet.services.gpt-live.name",
       "wallet.services.jev.name",
       "approval.draft.bcc",
@@ -3510,6 +3524,8 @@
     ],
     "ko": [
       "wallet.title",
+      "chat.youtube.on",
+      "chat.youtube.site",
       "wallet.services.gpt-live.name",
       "wallet.services.jev.name",
       "liveVoice.phoneLine.gptLive",
@@ -3749,6 +3765,8 @@
     ],
     "zh-Hans": [
       "wallet.title",
+      "chat.youtube.on",
+      "chat.youtube.site",
       "wallet.services.gpt-live.name",
       "wallet.services.jev.name",
       "liveVoice.phoneLine.gptLive",
@@ -3977,6 +3995,8 @@
     ],
     "id": [
       "wallet.title",
+      "chat.youtube.on",
+      "chat.youtube.site",
       "wallet.services.gpt-live.name",
       "wallet.services.jev.name",
       "wallet.packs.bonus",
@@ -4397,6 +4417,8 @@
     ],
     "tr": [
       "wallet.title",
+      "chat.youtube.on",
+      "chat.youtube.site",
       "wallet.services.gpt-live.name",
       "wallet.services.jev.name",
       "liveVoice.phoneLine.gptLive",
@@ -4680,6 +4702,8 @@
     ],
     "pl": [
       "wallet.title",
+      "chat.youtube.on",
+      "chat.youtube.site",
       "wallet.services.gpt-live.name",
       "wallet.services.jev.name",
       "members.agentsCount",
@@ -5082,6 +5106,8 @@
     ],
     "ru": [
       "wallet.title",
+      "chat.youtube.on",
+      "chat.youtube.site",
       "wallet.services.gpt-live.name",
       "wallet.services.jev.name",
       "liveVoice.phoneLine.gptLive",

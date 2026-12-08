@@ -42,6 +42,7 @@ declare namespace chrome {
     function setBadgeBackgroundColor(details: { color: string; tabId?: number }): Promise<void>;
     function setBadgeTextColor(details: { color: string; tabId?: number }): Promise<void>;
     function setTitle(details: { title: string; tabId?: number }): Promise<void>;
+    const onClicked: { addListener(cb: (tab: tabs.Tab) => void): void };
   }
   export namespace alarms {
     interface Alarm {
@@ -127,10 +128,12 @@ declare namespace chrome {
     function request(p: Request): Promise<boolean>;
     function contains(p: Request): Promise<boolean>;
     const onAdded: { addListener(cb: (permissions: Request) => void): void };
+    const onRemoved: { addListener(cb: (permissions: Request) => void): void };
   }
   export namespace sidePanel {
     function setPanelBehavior(b: { openPanelOnActionClick: boolean }): Promise<void>;
     function open(options: { windowId?: number; tabId?: number }): Promise<void>;
+    function setOptions(options: { tabId?: number; path?: string; enabled?: boolean }): Promise<void>;
   }
   export namespace windows {
     const WINDOW_ID_NONE: number;
@@ -164,6 +167,7 @@ declare namespace chrome {
       index: number;
       windowId: number;
       url?: string;
+      favIconUrl?: string;
       title?: string;
       active: boolean;
       pinned?: boolean;
@@ -176,6 +180,7 @@ declare namespace chrome {
       active?: boolean;
       windowId?: number;
       currentWindow?: boolean;
+      lastFocusedWindow?: boolean;
       groupId?: number;
       url?: string | string[];
     }): Promise<Tab[]>;
@@ -211,7 +216,14 @@ declare namespace chrome {
       addListener(
         cb: (
           tabId: number,
-          change: { status?: string; url?: string; title?: string; pinned?: boolean; groupId?: number },
+          change: {
+            status?: string;
+            url?: string;
+            title?: string;
+            favIconUrl?: string;
+            pinned?: boolean;
+            groupId?: number;
+          },
           tab: Tab,
         ) => void,
       ): void;
@@ -235,5 +247,15 @@ declare namespace chrome {
             world?: "ISOLATED" | "MAIN";
           },
     ): Promise<InjectionResult<T>[]>;
+    interface RegisteredContentScript {
+      id: string;
+      matches?: string[];
+      js?: string[];
+      runAt?: "document_start" | "document_end" | "document_idle";
+      persistAcrossSessions?: boolean;
+    }
+    function registerContentScripts(scripts: RegisteredContentScript[]): Promise<void>;
+    function getRegisteredContentScripts(filter?: { ids?: string[] }): Promise<RegisteredContentScript[]>;
+    function unregisterContentScripts(filter?: { ids?: string[] }): Promise<void>;
   }
 }

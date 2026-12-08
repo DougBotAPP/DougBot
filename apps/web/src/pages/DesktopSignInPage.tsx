@@ -5,7 +5,9 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/auth/context";
 import { AuthShell } from "@/components/AuthLayout";
+import { googleRelayStart, useGoogleRelay } from "@/components/SocialButtons";
 import { BROWSER_SIGN_IN_PATH } from "@/lib/desktop";
+import { navigateAway } from "@/lib/navigate";
 
 /**
  * In the browser, for the Mac app's window (ADR 0036): goes to the provider, and
@@ -32,14 +34,19 @@ export function DesktopSignInPage({
   const { t } = useTranslation();
   const auth = useAuth();
   // A refusal points to a password reset only where this server can mail its link.
-  const canReset = useAuthConfig().data?.passwordReset === true;
+  const config = useAuthConfig();
+  const canReset = config.data?.passwordReset === true;
+  // Google through DougBot's relay where this server has no Google client of its own (doug-0061, addendum 2026-12-07).
+  const relay = useGoogleRelay();
+  const known = config.data !== undefined;
   const [state, setState] = useState<"opening" | "confirm" | "done" | "expired" | "refused">("opening");
   const [code, setCode] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
   const started = useRef(false);
 
   useEffect(() => {
-    if (started.current) return;
+    // The provider's way is decided by the server's settings: read first.
+    if (started.current || !known) return;
     started.current = true;
     if (error) {
       setState("refused");
@@ -52,6 +59,10 @@ export function DesktopSignInPage({
     if (!done) {
       const back = `${BROWSER_SIGN_IN_PATH}?${new URLSearchParams({ provider, request, done: "1" })}`;
       const refused = `${BROWSER_SIGN_IN_PATH}?${new URLSearchParams({ provider, request })}`;
+      if (provider === "google" && relay) {
+        navigateAway(googleRelayStart(back, access));
+        return;
+      }
       void auth.signInSocial(provider, back, access, refused).then((r) => {
         if (!r.ok) setState("expired");
       });
@@ -64,7 +75,7 @@ export function DesktopSignInPage({
         setState("confirm");
       }
     });
-  }, [auth, provider, request, done, error, access]);
+  }, [auth, provider, request, done, error, access, known, relay]);
 
   const confirm = async () => {
     if (!request || working) return;

@@ -48,6 +48,7 @@ import {
   Text,
   useReducedMotion,
 } from "@/ui";
+import { useLightMotion } from "@/ui/motion/light";
 import { ConnectorIcon, IconTile } from "../connectors/ConnectorIcon";
 import { useColors, useOrgId } from "../shared/hooks";
 import { MONO, tapHaptic } from "../shared/parts";
@@ -472,7 +473,7 @@ function Mark({ state, color }: { state: ToolState; color: AgentColorName }) {
  * shimmers them, which a phone's text can't do without masking. Still with Reduce Motion.
  */
 function Breathing({ on, children }: { on: boolean; children: ReactNode }) {
-  const reduced = useReducedMotion();
+  const reduced = !useLightMotion();
   const phase = useLoop(BREATH_MS, on && !reduced);
   const breath = useAnimatedStyle(() => ({ opacity: on ? stopBreath(phase.value * BREATH_MS, reduced) : 1 }));
   return <Animated.View style={breath}>{children}</Animated.View>;

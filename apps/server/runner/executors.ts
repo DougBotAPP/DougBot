@@ -417,7 +417,8 @@ const defaultRun: Run = (command, args) =>
             ? { status: code, stdout: out, stderr: `${stderr ?? ""}` }
             : err
               ? { status: null, stdout: out, error: err }
-              : { status: 0, stdout: out },
+              : // A CLI may answer on stderr (`codex login status` does).
+                { status: 0, stdout: out, stderr: `${stderr ?? ""}` },
         );
       },
     );
@@ -654,9 +655,15 @@ export function withAccountModels(found: Executors, models: readonly CursorModel
 /** The Antigravity CLI's version line has its version in it (`agy 1.4.12`, `1.4.12`); anything else is skipped. */
 const AGY_VERSION = /^(?:agy|antigravity(?: cli)?)?[\s:v]*\d+\.\d+\.\d+\b/i;
 
-/** Protocol 44 (ADR 0143): the Antigravity CLI and the models it lists (`agy models`). */
-function detectAntigravity(run: Run): Promise<Probe> {
-  return detectWithModels(run, AGY_BIN, AGY_VERSION, parseAgyModels);
+/**
+ * Protocol 44 (ADR 0143): the Antigravity CLI and the models it lists (`agy models`). Protocol 81: `loggedIn`, whether
+ * the computer's own sign-in thinks (it listed models), where a turn can take a copy of it (`agy-own.ts`: macOS and
+ * Linux, ADR 0143 addendum 2026-12-07). A look that couldn't tell says nothing.
+ */
+async function detectAntigravity(run: Run, platform: NodeJS.Platform = process.platform): Promise<Probe> {
+  const probe = await detectWithModels(run, AGY_BIN, AGY_VERSION, parseAgyModels);
+  if (!probe.entry || probe.unsure || (platform !== "darwin" && platform !== "linux")) return probe;
+  return { ...probe, entry: { ...probe.entry, loggedIn: Boolean(probe.entry.models?.length) } };
 }
 
 /**
@@ -736,7 +743,13 @@ async function detectCodex(run: Run, bins: string[]): Promise<Probe> {
     undefined,
   );
   codexPick = best?.path;
-  if (best) return { entry: best };
+  if (best) {
+    // Protocol 81: whether the computer's own sign-in thinks (`codex login status`); absent when it couldn't tell.
+    const status = await run(best.path, ["login", "status"]);
+    const said = `${status.stdout}\n${status.stderr ?? ""}`;
+    const loggedIn = status.error ? undefined : status.status === 0 && /logged in using/i.test(said);
+    return { entry: { ...best, ...(loggedIn === undefined ? {} : { loggedIn }) } };
+  }
   return looks[0] ? versionFailed(looks[0].r) : detectVersion(run, "codex");
 }
 

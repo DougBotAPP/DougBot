@@ -13469,6 +13469,9 @@ export const ptBRRest = {
       connect: "Conectar uma IA",
       applies: "Vale a partir da próxima resposta.",
       more: "Mais opções",
+      refresh: "Atualizar modelos",
+      refreshing: "Atualizando…",
+      refreshed: "Lista de modelos atualizada.",
       undo: "Desfazer",
       saved: "{{agent}} agora pensa com o {{model}}.",
       readOnly: "Só admins e quem é dono do agente mudam o modelo.",
@@ -14549,6 +14552,43 @@ export const ptBRRest = {
         "Já vem ativo nativamente no DougBot com 0 créditos e sem precisar de chave de API. Leitura em Markdown limpo (`web_fetch`), mapeamento de URLs (`web_map`), rastreamento de documentações com várias páginas (`web_crawl`), renderização JavaScript e leitura local de PDF/Office.",
       tip: "Basta enviar qualquer link no chat ou pedir para o Doug ler, mapear ou rastrear um site. Sem precisar instalar nada.",
     },
+    xReplies: {
+      name: "Respostas no X",
+      description: "Responda a um post no X com @{{handle}} e um agente faz o trabalho.",
+      howTitle: "Como funciona",
+      how: {
+        "1": "Responda no X. Responda a qualquer post mencionando @{{handle}} com o que você quer, como “@{{handle}} resume isso”.",
+        "2": "A extensão envia. O DougBot para Chrome lê o post e os de cima e manda para o agente X. O X publica sua resposta como sempre.",
+        "3": "O agente faz o trabalho. A resposta espera na conversa do agente X, no painel do DougBot. Nada do DougBot aparece no X.",
+      },
+      after:
+        "Funciona para quem tem a extensão do DougBot no Chrome, com a sua conta do DougBot. Nenhuma conta do X é conectada.",
+      step1Title: "Adicione o DougBot ao Chrome",
+      step1Lead: "A extensão lê um post no X quando você responde com @{{handle}} e manda para o seu agente X.",
+      step1: {
+        "1": "Abra a página do DougBot na Chrome Web Store",
+        "2": "Clique em Usar no Chrome",
+        "3": "Abra o painel do DougBot, entre na sua conta e permita o X quando ele pedir",
+      },
+      getExtension: "Baixar a extensão",
+      next: "Próximo",
+      step2Title: "Adicione o agente X",
+      step2Lead: "O X recebe os posts que você manda para ele lá do X. O DougBot o adiciona a este workspace.",
+      agentLine: "Faz o que você pede numa resposta no X que menciona @{{handle}}",
+      check: {
+        "1": "Recebe cada post que você responde no X com @{{handle}}",
+        "2": "Resume, traduz, rascunha respostas, salva notas e cria lembretes",
+        "3": "Nunca posta no X: a resposta espera na conversa dele",
+      },
+      add: "Adicionar agente",
+      adding: "Adicionando…",
+      added: "Agente X adicionado. Responda a um post no X com @{{handle}}.",
+      cantSetUp: "Peça a quem cria agentes neste workspace para configurar.",
+      openChat: "Abrir conversa",
+      turnOff: "Desligar",
+      manage: "Gerenciar",
+      rowDetail: "{{agent}} responde às respostas com @{{handle}} · pela extensão do Chrome",
+    },
     otherTitle: "Outro serviço",
     otherDetail: "Qualquer serviço que ofereça conexão para agentes, pelo endereço dele (começa com https://).",
     otherSteps: {
@@ -14575,6 +14615,7 @@ export const ptBRRest = {
       key: "Precisa de uma chave de API",
       appPassword: "Precisa de uma senha de app",
       addressPassword: "Precisa do endereço do banco e de uma senha",
+      extension: "Pela extensão do DougBot no Chrome",
       composio: "Pela Composio: você entra na página dela",
     },
     can: {
@@ -24987,6 +25028,12 @@ export const ptBRRest = {
     working: "Em segundo plano",
   },
   chat: {
+    youtube: {
+      video: "Vídeo do YouTube",
+      play: "Assistir {{title}}",
+      on: "YouTube · {{channel}}",
+      site: "YouTube",
+    },
     /** Under a reply that came at standard speed because Fast was refused (`meta.speedFallback`, ADR 0149). */
     speedFallback: {
       text: "O ChatGPT recusou a velocidade Rápida nesta conta ou neste modelo, então esta resposta veio no padrão.",

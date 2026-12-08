@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { socialProvidersOn } from "../src/ui/auth/providers-on";
+import { googleThroughRelay, providersOf, socialProvidersOn } from "../src/ui/auth/providers-on";
 
 describe("the providers a phone signs in with", () => {
   const on = { google: true, github: true, apple: false };
@@ -21,5 +21,22 @@ describe("the providers a phone signs in with", () => {
 
   test("none before the server's answer", () => {
     expect(socialProvidersOn(undefined, "android")).toEqual([]);
+  });
+});
+
+describe("Google through DougBot's relay (doug-0061, addendum 2026-12-07)", () => {
+  test("a server with no Google client of its own offers Google through the relay", () => {
+    const config = { socialProviders: { google: false, github: false }, googleRelay: true };
+    expect(googleThroughRelay(config)).toBe(true);
+    expect(socialProvidersOn(providersOf(config), "ios")).toEqual(["google"]);
+  });
+
+  test("its own Google client goes first, and with the relay off there is no Google", () => {
+    const own = { socialProviders: { google: true, github: false }, googleRelay: false };
+    expect(googleThroughRelay(own)).toBe(false);
+    expect(socialProvidersOn(providersOf(own), "android")).toEqual(["google"]);
+    const off = { socialProviders: { google: false, github: false }, googleRelay: false };
+    expect(socialProvidersOn(providersOf(off), "android")).toEqual([]);
+    expect(providersOf(undefined)).toBeUndefined();
   });
 });

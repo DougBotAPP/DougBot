@@ -5,10 +5,12 @@ import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { bootStyles } from "./vite-boot-styles";
 import { headOrder } from "./vite-head-order";
+import { htmlIntegrity } from "./vite-html-integrity";
 import { preloadLocale } from "./vite-locale-preload";
 import { precompress } from "./vite-precompress";
 import { releaseNotes } from "./vite-release-notes";
 import { preloadRoutes } from "./vite-route-preload";
+import { screenAlone } from "./vite-screen-alone";
 import { splitCss } from "./vite-split-css";
 
 // In development the web app runs on Vite (port 5173) and proxies /api,
@@ -32,6 +34,10 @@ export default defineConfig({
     splitCss(),
     headOrder(),
     precompress(),
+    // The phone's screen page never runs the web app (vite-screen-alone.ts, ADR 0098).
+    screenAlone(),
+    // Every page the build writes loads its entry and files, or the build fails (vite-html-integrity.ts).
+    htmlIntegrity(),
   ],
   // One copy of Yjs: it checks its own types with instanceof (live files, ADR 0196).
   resolve: {
@@ -77,11 +83,27 @@ export default defineConfig({
               priority: 20,
             },
             {
-              // Collapse remaining static entry shards ($initial) into one chunk BEFORE non-initial groups.
+              // Pure helpers shared by `/screen.html` (ADR 0098) and the web app: kept out of `app-initial` and `org-shell`
+              // so the phone's WebView never pulls `main.tsx` (which throws without `#root`) or React/CSS.
+              name: "screen-shared",
+              includeDependenciesRecursively: false,
+              test: (id) =>
+                !/\.css(?:\?|$)/.test(id) &&
+                /(?:apps[\\/]web[\\/]src[\\/](?:components[\\/]desktop[\\/](?:link|paste)|lib[\\/]canvas)|packages[\\/]client[\\/]src[\\/](?:desktop[\\/]protocol|realtime[\\/]socket-url|lib[\\/]seat))\.(?:ts|tsx)(?:\?|$)/.test(
+                  id,
+                ),
+              priority: 22,
+            },
+            {
+              // Collapse remaining static entry shards ($initial) of `index.html`, their stylesheets included, into one chunk
+              // BEFORE non-initial groups. Exclude virtual helpers (`\0…`) and `/screen.html`'s graph so `screen.html` never
+              // imports `main.tsx`. The pages and `main.tsx` stay in their entry chunks: an entry chunk left with nothing
+              // but stylesheets is deleted by Vite as pure CSS, and index.html then ships with no script and no stylesheet.
               name: "app-initial",
               tags: ["$initial"],
+              includeDependenciesRecursively: false,
               test: (id) =>
-                !/\.css(?:\?|$)|apps[\\/]web[\\/]src[\\/]screen[\\/]|components[\\/]desktop[\\/](?:link|paste)|packages[\\/]client[\\/]src[\\/](?:desktop[\\/]|realtime[\\/]socket-url)/.test(
+                !/^\0|apps[\\/]web[\\/](?:(?:index|screen)\.html|src[\\/]main\.tsx(?:\?|$)|src[\\/]screen[\\/]|src[\\/]lib[\\/]canvas|src[\\/]components[\\/]desktop[\\/](?:link|paste))|packages[\\/]client[\\/]src[\\/](?:desktop[\\/]|realtime[\\/]socket-url|lib[\\/]seat\b)/.test(
                   id,
                 ),
               priority: 15,
@@ -109,7 +131,7 @@ export default defineConfig({
               includeDependenciesRecursively: false,
               test: (id) =>
                 !/\.css(?:\?|$)/.test(id) &&
-                /(?:apps[\\/]web[\\/]src[\\/](?:components[\\/](?:NavDrawer|nav-id|PlacesTabBar|mobile-tab-items|PhoneNotices|phone-places|WorkspaceSwitcher|ProfilePhotoView|ConnectAiProvider|RemoveMember|LoadingPrimitives|DetailsHost|details-link|SidebarResizer|ShellGhost|shell-events|org-context|web-push-hooks|new-agent[\\/](?:NewAgentDialog|new-agent-resume)|artifacts[\\/]artifact-viewer-context|invite[\\/]InviteDialog|computer[\\/](?:ComputerDialogProvider|open))|realtime[\\/](?:DeferredRealtimeProvider|live-context)|live-voice[\\/](?:DeferredLiveVoiceProvider|live-voice-context)|hooks[\\/](?:DeferredHeaderSearchProvider|header-search-context)|chat[\\/]page-text-size|lib[\\/](?:extension-env|return-to|open-param))|packages[\\/]client[\\/]src[\\/](?:api[\\/]types|lib[\\/](?:workspace-mode|permissions|seat-context|seat|places|channel-name))|packages[\\/]ui[\\/]src[\\/](?:names|components[\\/]MobileTabBar)|packages[\\/]tokens[\\/]src[\\/]names)\.(?:ts|tsx)(?:\?|$)/.test(
+                /(?:apps[\\/]web[\\/]src[\\/](?:components[\\/](?:NavDrawer|nav-id|PlacesTabBar|mobile-tab-items|PhoneNotices|phone-places|WorkspaceSwitcher|ProfilePhotoView|ConnectAiProvider|RemoveMember|LoadingPrimitives|DetailsHost|details-link|SidebarResizer|ShellGhost|shell-events|org-context|web-push-hooks|new-agent[\\/](?:NewAgentDialog|new-agent-resume)|artifacts[\\/]artifact-viewer-context|invite[\\/]InviteDialog|computer[\\/](?:ComputerDialogProvider|open))|realtime[\\/](?:DeferredRealtimeProvider|live-context)|live-voice[\\/](?:DeferredLiveVoiceProvider|live-voice-context)|hooks[\\/](?:DeferredHeaderSearchProvider|header-search-context)|chat[\\/]page-text-size|lib[\\/](?:extension-env|return-to|open-param))|packages[\\/]client[\\/]src[\\/](?:api[\\/]types|lib[\\/](?:workspace-mode|permissions|seat-context|places|channel-name))|packages[\\/]ui[\\/]src[\\/](?:names|components[\\/]MobileTabBar)|packages[\\/]tokens[\\/]src[\\/]names)\.(?:ts|tsx)(?:\?|$)/.test(
                   id,
                 ),
               priority: 10,

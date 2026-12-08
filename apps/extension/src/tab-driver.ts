@@ -6,6 +6,7 @@ import {
   pointOf,
   type Snapshot,
   selectContents,
+  setPickerValue,
   settlePage,
   snapshotPage,
   stateOf,
@@ -273,6 +274,9 @@ async function act(tabId: number, action: TabAction): Promise<void> {
           if ("error" in out) throw new Error(out.error);
           return;
         }
+        const picked = await run(tabId, setPickerValue, action.at.ref.replace(/^@/, ""), action.text);
+        if ("error" in picked) throw new Error(picked.error);
+        if ("set" in picked) return;
       }
       await mouse(tabId, await pointFor(tabId, action.at));
       if (!("x" in action.at)) await run(tabId, selectContents, action.at.ref.replace(/^@/, ""));

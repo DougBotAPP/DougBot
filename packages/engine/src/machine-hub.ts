@@ -430,7 +430,7 @@ export function isNewWork(request: MachineRequest) {
     // Its owner fixing the Mac's Xcode for an iPhone's setup, or opening it there.
     case "xcode.fix":
     case "xcode.open":
-    // Its owner bringing the skills its CLIs have (docs/adr/doug-0147-skills-from-the-computer.md).
+    // Its owner bringing the skills its CLIs have (docs/adr/doug-0153-skills-from-the-computer.md).
     case "skills.find":
     case "skills.read":
     // Its owner looking for, or installing, a coding CLI there.

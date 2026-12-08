@@ -13,7 +13,7 @@ const skill = (over: Partial<ComputerSkill>): ComputerSkill => ({
   ...over,
 });
 
-// docs/adr/doug-0147-skills-from-the-computer.md
+// docs/adr/doug-0153-skills-from-the-computer.md
 describe("skills from the person's computer", () => {
   test("only the new ones that can be installed come checked", () => {
     expect(

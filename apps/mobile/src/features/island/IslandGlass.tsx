@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, StyleSheet, View } from "react-native";
 import Animated, { type SharedValue, useAnimatedStyle, useDerivedValue, useSharedValue } from "react-native-reanimated";
 import { useTheme } from "@/ui";
+import { CALM } from "@/ui/calm";
 import { ISLAND_BEVEL_SHADER } from "@/ui/motion/vidro-lima";
 import { getVidroEffect } from "@/ui/motion/vidro-skia";
 
@@ -91,9 +92,9 @@ export function IslandGlass({ dim, w, h, r, sweep, ripple, reduced = false, acti
 export const ISLAND_RIM = "rgba(255,255,255,0.14)";
 
 function useReducedTransparency() {
-  const [on, setOn] = useState(false);
+  const [on, setOn] = useState(CALM);
   useEffect(() => {
-    if (Platform.OS !== "ios") return;
+    if (CALM || Platform.OS !== "ios") return;
     let alive = true;
     void AccessibilityInfo.isReduceTransparencyEnabled().then((v) => alive && setOn(v));
     const sub = AccessibilityInfo.addEventListener("reduceTransparencyChanged", setOn);

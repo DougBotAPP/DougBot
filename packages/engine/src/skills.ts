@@ -750,7 +750,7 @@ async function zipSkill(zip: Uint8Array) {
 
 /**
  * The skill a folder's files hold (`SKILL.md` at its top), nothing saved: what a computer sent for one of its skill
- * folders (docs/adr/doug-0147-skills-from-the-computer.md), under the same limits as a zip.
+ * folders (docs/adr/doug-0153-skills-from-the-computer.md), under the same limits as a zip.
  */
 export async function skillOfFolderFiles(files: { path: string; data: Uint8Array }[]) {
   return repositorySkill(

@@ -361,7 +361,7 @@ export function skillRoutes(deps: AppDeps) {
     },
   );
 
-  // Skills from the person's own computer (docs/adr/doug-0147-skills-from-the-computer.md).
+  // Skills from the person's own computer (docs/adr/doug-0153-skills-from-the-computer.md).
   const computerDeps = () => {
     const hub = deps.extras?.sandbox?.machines?.hub;
     if (!hub) throw new ValidationError("Connected computers are not available on this server");

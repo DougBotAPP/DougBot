@@ -110,6 +110,7 @@ import { waitingRoutes } from "./routes/app/waiting";
 import { walletRoutes } from "./routes/app/wallet";
 import { whatsappRoutes } from "./routes/app/whatsapp";
 import { wikiRoutes } from "./routes/app/wiki";
+import { xRepliesRoutes } from "./routes/app/x-replies";
 import { composioRelayRoutes } from "./routes/composio-relay";
 import {
   createDesktopReleases,
@@ -127,6 +128,7 @@ import { registerInstance, registerServerLatest } from "./routes/instance";
 import { registerIntegrationApi } from "./routes/integration-api";
 import { jevRelayRoutes } from "./routes/jev-relay";
 import { machineAppRoutes, registerMachinePublicRoutes } from "./routes/machines";
+import { marketplaceFeedRoutes } from "./routes/marketplace-feed";
 import { type AppsRouteOptions, registerAppsRoot, registerOauthRoutes } from "./routes/oauth";
 import { registerPortalPublicRoutes } from "./routes/portal-public";
 import { pushRelayRoutes } from "./routes/push-relay";
@@ -195,6 +197,8 @@ export interface AppOptions {
  * - `/api/google-relay/*` other servers' Google sign-in (only with GOOGLE_RELAY_SERVE, docs/adr/doug-0061-google-relay.md)
  * - `/api/jev-relay/v1/*` other installations' courtesy week of Jev (only with JEV_RELAY_SERVE,
  *   docs/adr/doug-0105-jev-courtesy-relay.md)
+ * - `/api/marketplace-feed/v1/*` public: the Marketplace's catalog for every server and its review queue (only with
+ *   MARKETPLACE_FEED_SERVE, docs/adr/doug-0151-marketplace-feed.md)
  * - `/mcp`                AI apps' MCP endpoint, bearer tokens only (ADR 0119); `/.well-known/oauth-*` its discovery
  * - `/api/ws`             WebSocket (real-time)
  * - `/api/live`           WebSocket: one live file, a spreadsheet, presentation or canvas (ADR 0196)
@@ -208,7 +212,9 @@ export interface AppOptions {
  * - `/sw.js`              the web app's service worker (browser push, ADR 0071)
  * - everything else       web app (single-page app), when built
  */
-const APP_CSP_REST = "base-uri 'self'; frame-src 'self' blob: data: https://challenges.cloudflare.com";
+/** `youtube-nocookie.com`: a YouTube link's player, opened by a click on its card (docs/adr/doug-0150-youtube-cards.md). */
+const APP_CSP_REST =
+  "base-uri 'self'; frame-src 'self' blob: data: https://challenges.cloudflare.com https://www.youtube-nocookie.com";
 const APP_CSP = `frame-ancestors 'none'; ${APP_CSP_REST}`;
 
 /**
@@ -357,6 +363,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", walletRoutes(deps));
     api.route("/app", fixedIpRoutes(deps));
     api.route("/app", instinctRoutes(deps));
+    api.route("/app", xRepliesRoutes(deps));
     api.route("/app", agentMailRoutes(deps));
     api.route("/app", commonInstructionsRoutes(deps));
     api.route("/app", memoryReviewRoutes(deps));
@@ -471,6 +478,19 @@ export function createApp(options: AppOptions) {
         }),
       );
     }
+    // The Marketplace's catalog for every other server (docs/adr/doug-0151-marketplace-feed.md): DougBot's own site.
+    if (deps.config.MARKETPLACE_FEED_SERVE === "on") {
+      api.route(
+        "/marketplace-feed/v1",
+        marketplaceFeedRoutes({
+          db: deps.db,
+          signingKey: deps.config.MARKETPLACE_FEED_SIGNING_KEY,
+          rateLimiter: deps.adapters.rateLimiter,
+          trustedProxies: deps.config.TRUSTED_PROXIES,
+          log,
+        }),
+      );
+    }
     // Jev's courtesy week for other installations (docs/adr/doug-0105-jev-courtesy-relay.md), with this server's own
     // Jev key: each call checks the key is still there.
     if (deps.config.JEV_RELAY_SERVE === "on" && deps.extras?.jevKey) {
@@ -539,8 +559,8 @@ export function createApp(options: AppOptions) {
   // Security headers on every response: the app may not be framed (clickjacking of approval, merge and deploy
   // cards), <base> is pinned to our own origin, and HSTS is sent where the instance is served over TLS. `frame-src`
   // keeps a frame on our pages from navigating itself to another site with what it holds: an agent's page has no
-  // other way out (ADR 0019), and no policy inside the page can stop that. Frames are our own blobs (pages, PDFs)
-  // and the bot check.
+  // other way out (ADR 0019), and no policy inside the page can stop that. Frames are our own blobs (pages, PDFs),
+  // the bot check and YouTube's privacy-enhanced player (doug-0150), which holds nothing of ours.
   const httpsPublicUrl = options.services?.config.PUBLIC_URL?.startsWith("https:") ?? false;
   const extensionCsp = extensionFrameCsp(
     options.services?.config.BROWSER_EXTENSION_IDS,

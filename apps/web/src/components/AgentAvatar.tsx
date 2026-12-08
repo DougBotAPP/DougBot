@@ -177,18 +177,16 @@ function LiveAgentAvatar({
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const known = dir.anyAgent(agentId);
-  // Read live presence once here instead of subscribing in both a wrapper and inner avatar.
+  // Read live presence once here instead of subscribing in both a wrapper and inner avatar. The bot shows its state on
+  // every face (IDENTIDADE.md §7), the badge only where asked for (`presence`): a face at work with a dot beside it
+  // reads as a fourth typing dot.
   const shown = useAgentPresence(agentId);
   const wantPresence = presence === true;
   const asks = shown?.waiting === true;
   const effectiveAsleep = asleep ?? isOutOfOffice(shown?.line);
   const idle = running ? "thinking" : asks ? "waiting" : effectiveAsleep ? "sleeping" : "idle";
   const finished = useJustFinished(agentId, doing);
-  const resolvedPresence = wantPresence
-    ? (shown?.presence ?? null)
-    : typeof presence === "string"
-      ? presence
-      : (shown?.presence ?? null);
+  const resolvedPresence = wantPresence ? (shown?.presence ?? null) : typeof presence === "string" ? presence : null;
   return (
     <Avatar
       kind="agent"

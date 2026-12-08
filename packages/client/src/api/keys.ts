@@ -23,6 +23,8 @@ export const keys = {
   /** The server's Web Push key (ADR 0071); `null` = Web Push off on this server. */
   webPushKey: ["push", "web-key"] as const,
   models: ["models"] as const,
+  /** A YouTube link's video for its card (docs/adr/doug-0150-youtube-cards.md). */
+  youtube: (orgId: string, videoId: string) => ["org", orgId, "youtube", videoId] as const,
   invitation: (token: string) => ["invitation", token] as const,
   invitationState: (token: string) => ["invitation", token, "state"] as const,
   org: (orgId: string) => ["org", orgId] as const,
@@ -83,6 +85,7 @@ export const keys = {
   agentTwins: (orgId: string, agentId: string) => ["org", orgId, "agent-twins", agentId] as const,
   separateOperation: (orgId: string) => ["org", orgId, "separate-operation"] as const,
   instinct: (orgId: string) => ["org", orgId, "instinct"] as const,
+  xReplies: (orgId: string) => ["org", orgId, "x-replies"] as const,
   commonInstructions: (orgId: string) => ["org", orgId, "common-instructions"] as const,
   memoryReview: (orgId: string) => ["org", orgId, "memory-review"] as const,
   channelLead: (orgId: string) => ["org", orgId, "channel-lead"] as const,

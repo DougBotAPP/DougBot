@@ -549,6 +549,8 @@ import type {
   WorkspaceMode,
   WorkspacePauseInput,
   XcodeFixView,
+  XReplies,
+  YouTubeVideo,
 } from "./types";
 
 /**
@@ -1292,6 +1294,12 @@ export interface ApiClient {
     instinct(orgId: string): Promise<InstinctMode>;
     /** Owners and administrators: turns instinct mode on or off. */
     setInstinct(orgId: string, input: { on?: boolean; purchaseLimitCents?: number | null }): Promise<InstinctMode>;
+    /** Replies on X that call DougBot (docs/adr/doug-0148-x-replies.md): the workspace's X agent. */
+    xReplies(orgId: string): Promise<XReplies>;
+    /** Makes the X agent (or keeps the one there is): `create_agents`. */
+    setUpXReplies(orgId: string): Promise<XReplies>;
+    /** Stops answering replies on X here; the agent stays. */
+    turnOffXReplies(orgId: string): Promise<XReplies>;
     /** Standing instructions shared across every agent in the workspace. */
     commonInstructions(orgId: string): Promise<CommonInstructions>;
     /** Updates workspace-wide common instructions (`configure` or `manage_agents`). */
@@ -1507,6 +1515,15 @@ export interface ApiClient {
       models: Model[];
       defaultModel: string;
       /** Absent on an older server. */
+      planModels?: Partial<Record<string, readonly PlanModel[]>>;
+    }>;
+    /**
+     * "Atualizar modelos" (docs/adr/doug-0150-youtube-cards.md §5): the lists read again now, then `models()`'s answer.
+     * 429 `rate_limited` past a few a minute; 404 on an older server.
+     */
+    refreshModels?(): Promise<{
+      models: Model[];
+      defaultModel: string;
       planModels?: Partial<Record<string, readonly PlanModel[]>>;
     }>;
     credentials(orgId: string): Promise<Credential[]>;
@@ -2102,7 +2119,7 @@ export interface ApiClient {
     ): Promise<SkillDetail[]>;
     /**
      * The skills the person's own computers already have for Claude Code and Codex, read now (older servers: absent;
-     * docs/adr/doug-0147-skills-from-the-computer.md). `personal`: `replaces` compared with the person's own skills.
+     * docs/adr/doug-0153-skills-from-the-computer.md). `personal`: `replaces` compared with the person's own skills.
      */
     computer?(orgId: string, personal?: boolean): Promise<{ computers: SkillComputer[] }>;
     /** Installs the skill folders picked on one of the person's computers (their `folder`). */
@@ -3639,6 +3656,14 @@ export interface ApiClient {
   gifs?: {
     /** Free text (`q`), a category, or neither (what is trending), at the workspace's rating. */
     search(orgId: string, query: GifQuery): Promise<GifPage>;
+  };
+  /**
+   * A YouTube link's card (docs/adr/doug-0150-youtube-cards.md): the video's title and channel through our server
+   * (members; 404 for a video YouTube doesn't show; 429 past the cards' pictures allowance). Its picture is
+   * `youtubePictureUrl` (`lib/youtube.ts`).
+   */
+  youtube?: {
+    video(orgId: string, videoId: string): Promise<YouTubeVideo>;
   };
   /**
    * AI apps (ADR 0119): the consent page an app's sign-in opens (`/autorizar?req=`), and Settings → AI apps. A

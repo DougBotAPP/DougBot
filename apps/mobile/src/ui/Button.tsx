@@ -141,7 +141,12 @@ export function Button({
         ]}
       >
         {glass ? <GlassFill look={glass} /> : null}
-        {loading ? <ActivityIndicator size="small" color={textColor} /> : leading ? leading(textColor) : null}
+        {/* In a View: on the web a bare SVG is painted under the glass fill, a positioned sibling. */}
+        {loading ? (
+          <ActivityIndicator size="small" color={textColor} />
+        ) : leading ? (
+          <View>{leading(textColor)}</View>
+        ) : null}
         {/* A button's words are what it does, read at the person's text size as the words around it: never capped
             (`BUTTON_LABEL`). At the largest sizes they wrap and the button grows (`minHeight`). */}
         <RNText {...BUTTON_LABEL} style={[systemText(s.text, weights.semibold), styles.label, { color: textColor }]}>

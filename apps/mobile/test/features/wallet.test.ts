@@ -122,7 +122,9 @@ describe("Doug Wallet's screen on the phone: its states", () => {
     expect(hooks.indexOf("if (!addsCreditsHere()) return;")).toBeLessThan(hooks.indexOf("await checkout("));
     expect(src("features/wallet/WalletScreen.tsx")).toContain("walletShows(view, billing, addable)");
     expect(src("features/media-gen/MediaScreen.tsx")).toContain("data.canTopUp && addsCreditsHere()");
-    expect(src("lib/store.ts")).toContain("addsCredits(Platform.OS)");
+    // The store builds, the iPhone app and the Google Play build alike (`storeOf`).
+    expect(src("lib/store.ts")).toContain("addsCredits(STORE)");
+    expect(src("lib/store.ts")).toContain('storeOf(Platform.OS, process.env.EXPO_PUBLIC_STORE === "play")');
     // A button that leads nowhere isn't drawn.
     for (const file of [
       "features/usage/HouseAiCard.tsx",

@@ -350,6 +350,7 @@ import type {
   WorkspaceActionCardView,
   WorkspaceGuardrailsConfig,
   XcodeFixView,
+  XReplies,
 } from "./types";
 
 /** Search filters as query parameters (lists comma-separated). */
@@ -563,6 +564,9 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         }),
       instinct: (orgId) => request<InstinctMode>(`${org(orgId)}/instinct`),
       setInstinct: (orgId, input) => request<InstinctMode>(`${org(orgId)}/instinct`, { method: "PUT", json: input }),
+      xReplies: (orgId) => request<XReplies>(`${org(orgId)}/x-replies`),
+      setUpXReplies: (orgId) => request<XReplies>(`${org(orgId)}/x-replies`, { method: "POST" }),
+      turnOffXReplies: (orgId) => request<XReplies>(`${org(orgId)}/x-replies`, { method: "DELETE" }),
       commonInstructions: (orgId) => request<CommonInstructions>(`${org(orgId)}/common-instructions`),
       setCommonInstructions: (orgId, instructions) =>
         request<CommonInstructions>(`${org(orgId)}/common-instructions`, { method: "PUT", json: { instructions } }),

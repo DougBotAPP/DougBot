@@ -205,7 +205,11 @@ test.skipIf(!posix)(
     const copy = (dir: string, version: string) => {
       mkdirSync(path.join(home, dir));
       const file = path.join(home, dir, "codex");
-      writeFileSync(file, `#!/bin/sh\necho "codex-cli ${version}"\n`);
+      // `codex login status` (protocol 81) says so on stderr, as Codex does.
+      writeFileSync(
+        file,
+        `#!/bin/sh\nif [ "$1" = login ]; then echo "Logged in using ChatGPT" >&2; exit 0; fi\necho "codex-cli ${version}"\n`,
+      );
       chmodSync(file, 0o755);
       return file;
     };
@@ -222,7 +226,7 @@ test.skipIf(!posix)(
       return { status: r.status, stdout: r.stdout, stderr: r.stderr };
     };
     expect((await detectExecutors(run, {}, {}, undefined, () => [old, fresh])).found).toEqual({
-      codex: { version: "codex-cli 0.170.0", path: fresh },
+      codex: { version: "codex-cli 0.170.0", path: fresh, loggedIn: true },
     });
     // The PATH's first copy is the old one: the turn still starts the one reported.
     expect(resolveCommand("codex", path.dirname(old))).toBe(fresh);
@@ -233,6 +237,7 @@ test.skipIf(!posix)(
     expect((await detectExecutors(silent, {}, {}, undefined, () => [fresh, old])).found.codex).toEqual({
       version: "codex-cli 0.170.0",
       path: fresh,
+      loggedIn: true,
     });
     // The hello carries the path; a path that isn't one line is dropped.
     const hello = (codex: object) =>

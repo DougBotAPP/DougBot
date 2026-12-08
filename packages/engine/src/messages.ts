@@ -1505,6 +1505,11 @@ export async function postPersonMessage(
      * checked and cut by `cleanPageRef`, stored as `meta.page`.
      */
     page?: PageRefInput | null;
+    /**
+     * Typed in the DougBot panel of the person's own Chrome (docs/adr/doug-0079-person-browser.md, addendum
+     * 2026-12-07): stored as `meta.fromBrowser`, read by the agent as "do this turn's web work in their browser".
+     */
+    fromBrowser?: boolean;
     /** How it reached the server (ADR 0250): `app` by default, for what the person typed in DougBot's own apps. */
     origin?: "app" | "mcp" | "surface" | "whatsapp" | "portal";
   },
@@ -1543,6 +1548,8 @@ export async function postPersonMessage(
   }
   const liveRef = input.liveRef ? await liveRefFor(deps.db, orgId, channelId, input.liveRef) : null;
   const page = input.page ? cleanPageRef(input.page) : null;
+  // Only what the person typed in DougBot's own apps can say it came from their browser.
+  const fromBrowser = input.fromBrowser === true && (input.origin ?? "app") === "app";
   const clientId = normalizeClientId(input.clientId);
   // A resend found before the judge call (no cost again); a resend racing the first send is caught by the insert.
   const resent = clientId ? await sentWithClientId(deps.db, orgId, userId, clientId) : null;
@@ -1564,11 +1571,12 @@ export async function postPersonMessage(
       : null;
   const referencedIds = [...new Set([...(addressees?.referenced ?? []), ...(everyone?.referenced ?? [])])];
   const meta =
-    replyTo || files || media || referencedIds.length > 0 || everyone || liveRef || page
+    replyTo || files || media || referencedIds.length > 0 || everyone || liveRef || page || fromBrowser
       ? {
           ...(input.meta ?? {}),
           ...(liveRef ? { liveRef } : {}),
           ...(page ? { page } : {}),
+          ...(fromBrowser ? { fromBrowser: true } : {}),
           ...(replyTo ? { replyTo } : {}),
           ...(files ? { artifacts: files } : {}),
           ...(media ? { media } : {}),

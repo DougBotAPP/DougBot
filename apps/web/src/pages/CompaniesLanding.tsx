@@ -385,10 +385,6 @@ function Hero() {
           <Button asChild variant="primary" size="lg">
             <a href="#lista">{t("companies.landing.hero.join")}</a>
           </Button>
-          <a className="cl-ghost cl-glass" href="#instalar">
-            {t("companies.landing.hero.install")}
-            <Icon name="arrowDown" size={16} />
-          </a>
           <a
             className="cl-ghost cl-glass"
             href={GITHUB_URL}

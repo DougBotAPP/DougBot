@@ -20,7 +20,7 @@ import {
 } from "./skills";
 
 /**
- * Skills brought from a person's own computer (docs/adr/doug-0147-skills-from-the-computer.md): the skill folders its
+ * Skills brought from a person's own computer (docs/adr/doug-0153-skills-from-the-computer.md): the skill folders its
  * Claude Code and Codex already read (`COMPUTER_SKILL_ROOTS`), listed and installed in one step from Instalar skill.
  * Only the person who connected the computer: the folders are that person's own.
  */

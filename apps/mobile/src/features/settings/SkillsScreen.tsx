@@ -852,7 +852,7 @@ function InstallSkill({
   const [via, setVia] = useState<SkillVia | null>(null);
   const [q, setQ] = useState("");
   const [tab, setTab] = useState<InstallTab>("github");
-  // The skills the person's own computers have (docs/adr/doug-0147-skills-from-the-computer.md): a row over the tabs
+  // The skills the person's own computers have (docs/adr/doug-0153-skills-from-the-computer.md): a row over the tabs
   // opens them in a sheet, unless the screen opened for an agent's link.
   const personal = Boolean(mine.personal);
   const computers = useComputerSkills(orgId, personal, !initialUrl).data?.computers ?? [];
@@ -1408,7 +1408,7 @@ export function EditSkillScreen({ id }: { id: string }) {
 
 /**
  * Instalar habilidade › Do computador on the phone: the skills the person's computer has for Claude Code and Codex, the
- * new ones checked, and Instalar (docs/adr/doug-0147-skills-from-the-computer.md). Four tabs don't fit a phone's width,
+ * new ones checked, and Instalar (docs/adr/doug-0153-skills-from-the-computer.md). Four tabs don't fit a phone's width,
  * so the web's tab is a row that opens this sheet.
  */
 function ComputerSkillsSheet({ personal }: { personal: boolean }) {

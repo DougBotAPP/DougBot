@@ -39,10 +39,10 @@ const CODE_TTL_S = 5 * 60;
  * What a code stands for: the session the callback made, or why the sign-in was refused there (Better Auth's code, as
  * the link's `error` says it), which the Expo plugin's sign-in never hands the app: it keeps only the link's cookie.
  */
-type CodeRecord = { challenge: string; token: string } | { challenge: string; error: string };
+export type CodeRecord = { challenge: string; token: string } | { challenge: string; error: string };
 
 /** A refusal's code as Better Auth and this server write them (`SIGNUP_CLOSED`, `state_not_found`): nothing else is kept. */
-const REFUSAL_CODE = /^[A-Za-z0-9_.]{1,64}$/;
+export const REFUSAL_CODE = /^[A-Za-z0-9_.]{1,64}$/;
 
 function parseRecord(value: string | undefined): Record<string, unknown> | null {
   if (!value) return null;
@@ -57,7 +57,7 @@ function parseRecord(value: string | undefined): Record<string, unknown> | null 
 type TrustsOrigins = { isTrustedOrigin(url: string): boolean };
 
 /** A link into the app (`agenteschat://…`), never a web address. */
-function isAppLink(context: TrustsOrigins, link: unknown): link is string {
+export function isAppLink(context: TrustsOrigins, link: unknown): link is string {
   if (typeof link !== "string") return false;
   try {
     const { protocol } = new URL(link);
@@ -99,6 +99,28 @@ export async function phoneFlowStarted(
   );
 }
 
+/**
+ * A one-time code for what a phone's sign-in ended in, kept for `CODE_TTL_S` and traded at `/phone/redeem` with the
+ * app's verifier. Also used by Google's sign-in through DougBot's relay (google-relay-sign-in.ts), whose return to the
+ * app carries the code as `phone_code` (docs/adr/doug-0061-google-relay.md, addendum 2026-12-07).
+ */
+export async function issuePhoneCode(
+  context: {
+    internalAdapter: {
+      createVerificationValue(input: { identifier: string; value: string; expiresAt: Date }): Promise<unknown>;
+    };
+  },
+  record: CodeRecord,
+): Promise<string> {
+  const code = randomBytes(32).toString("base64url");
+  await context.internalAdapter.createVerificationValue({
+    identifier: PHONE_CODE_PREFIX + code,
+    value: JSON.stringify(record),
+    expiresAt: new Date(Date.now() + CODE_TTL_S * 1000),
+  });
+  return code;
+}
+
 export function phoneBrowserSignIn() {
   return {
     id: "phone-browser-sign-in",
@@ -134,12 +156,7 @@ export function phoneBrowserSignIn() {
                   : null;
             if (challenge) {
               if (record) {
-                const code = randomBytes(32).toString("base64url");
-                await ctx.context.internalAdapter.createVerificationValue({
-                  identifier: PHONE_CODE_PREFIX + code,
-                  value: JSON.stringify(record),
-                  expiresAt: new Date(Date.now() + CODE_TTL_S * 1000),
-                });
+                const code = await issuePhoneCode(ctx.context, record);
                 // In the shape of a cookie, where the app's sign-in already reads what the link brings: it keeps
                 // the code and sends it with its next request, the trade.
                 const { name } = ctx.context.createAuthCookie("phone_code");
@@ -154,10 +171,15 @@ export function phoneBrowserSignIn() {
     endpoints: {
       phoneRedeem: createAuthEndpoint(
         "/phone/redeem",
-        { method: "POST", body: z.object({ verifier: z.string().regex(KEY) }), use: [formCsrfMiddleware] },
+        {
+          method: "POST",
+          // The code in the body: a sign-in through DougBot's relay brings it back as `phone_code`, not as a cookie.
+          body: z.object({ verifier: z.string().regex(KEY), code: z.string().regex(KEY).optional() }),
+          use: [formCsrfMiddleware],
+        },
         async (ctx) => {
           const cookie = ctx.context.createAuthCookie("phone_code");
-          const code = ctx.getCookie(cookie.name);
+          const code = ctx.body.code ?? ctx.getCookie(cookie.name);
           if (!code || !KEY.test(code)) return ctx.json({ signedIn: false });
           ctx.setCookie(cookie.name, "", { ...cookie.attributes, maxAge: 0 });
           // Spent whatever the verifier: a code is tried once.

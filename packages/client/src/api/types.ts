@@ -3106,6 +3106,16 @@ export interface InstinctMode {
   canEdit: boolean;
 }
 
+/** Replies on X that call DougBot (docs/adr/doug-0148-x-replies.md): the workspace's X agent. */
+export interface XReplies {
+  /** The agent that answers a reply on X mentioning DougBot; null when it isn't set up. */
+  agent: { id: string; name: string; handle: string } | null;
+  /** DougBot's accounts on X, without @. */
+  handles: string[];
+  /** Whether the person may set it up or turn it off (`create_agents`). */
+  canSetUp: boolean;
+}
+
 /** Standing instructions inherited by every agent in the workspace (docs/adr/doug-0086-common-agent-instructions.md). */
 export interface CommonInstructions {
   instructions: string;
@@ -4181,6 +4191,13 @@ export interface Gif {
   /** Of the `full` file, in pixels. */
   width: number;
   height: number;
+}
+
+/** A YouTube link's video, as its card shows it (`GET …/youtube/{videoId}`, docs/adr/doug-0150-youtube-cards.md). */
+export interface YouTubeVideo {
+  title: string;
+  /** The channel's name; null when YouTube gave none. */
+  channel: string | null;
 }
 
 /** A page of GIFs; `next` is the offset of the next page (null: no more). */
@@ -5868,7 +5885,7 @@ export interface SkillChoice {
 }
 
 /**
- * A skill folder of one of the person's computers (docs/adr/doug-0147-skills-from-the-computer.md). `cli`: the
+ * A skill folder of one of the person's computers (docs/adr/doug-0153-skills-from-the-computer.md). `cli`: the
  * folder it's in (`~/.claude/skills`, `~/.codex/skills`, `~/.agents/skills`). `problem`: why it can't be installed.
  */
 export interface ComputerSkill {

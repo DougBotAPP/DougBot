@@ -625,7 +625,7 @@ export function InstallSkillDialog({
   const [tab, setTab] = useState<InstallTab>("github");
   /** A tab the person chose: the computer's skills arriving no longer move the dialog to theirs. */
   const tabChosen = useRef(false);
-  // The skills the person's own computers have (docs/adr/doug-0147-skills-from-the-computer.md): read on opening,
+  // The skills the person's own computers have (docs/adr/doug-0153-skills-from-the-computer.md): read on opening,
   // unless the dialog opened for a link or a file.
   const found = useComputerSkills(org.id, personal, open && !initialUrl && !initialFile);
   const computers = found.data?.computers ?? [];
@@ -1187,7 +1187,7 @@ export function InstallSkillDialog({
 
 /**
  * Instalar skill › Do computador: the skills the person's computer has for Claude Code and Codex, the new ones checked
- * (docs/adr/doug-0147-skills-from-the-computer.md). A computer that can't be read says why, with a way to look again.
+ * (docs/adr/doug-0153-skills-from-the-computer.md). A computer that can't be read says why, with a way to look again.
  */
 function ComputerSkills({
   computers,

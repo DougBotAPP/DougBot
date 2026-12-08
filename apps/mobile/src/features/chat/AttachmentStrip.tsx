@@ -2,7 +2,8 @@ import { Image } from "expo-image";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated, { Easing, FadeOut, LinearTransition } from "react-native-reanimated";
-import { Icon, PressScale, Text, useTheme } from "@/ui";
+import { type FloatingMenuGroup, Icon, PressScale, Text, useTheme } from "@/ui";
+import { SystemMenu } from "@/ui/SystemMenu";
 
 /** A photo or a file picked for the next message, waiting above the field until it is sent with the words. */
 export interface PendingFile {
@@ -37,11 +38,14 @@ export function AttachmentStrip({
   files,
   onRemove,
   onAdd,
+  addMenu,
 }: {
   files: PendingFile[];
   onRemove: (id: string) => void;
   /** The "+" tile: opens the same picker as the composer's "+" (absent once the message is full). */
   onAdd?: (() => void) | undefined;
+  /** What the composer's "+" offers: the tile opens it in the system's menu where there is one (`SystemMenu`). */
+  addMenu?: readonly FloatingMenuGroup[];
 }) {
   const { t } = useTranslation();
   const { colors: c, shadows, reducedMotion } = useTheme();
@@ -102,15 +106,23 @@ export function AttachmentStrip({
       ))}
       {onAdd ? (
         <Animated.View {...motion} style={styles.tile}>
-          <PressScale
-            onPress={onAdd}
-            accessibilityRole="button"
-            accessibilityLabel={t("mobile.chat.attach.more")}
-            style={[styles.thumb, styles.add, { borderColor: c.line2 }]}
-            contentStyle={styles.centered}
-          >
-            <Icon name="plus" size={20} color={c.faint} />
-          </PressScale>
+          {addMenu ? (
+            <SystemMenu groups={addMenu} label={t("mobile.chat.attach.more")} fallback={onAdd}>
+              <View style={[styles.thumb, styles.add, styles.centered, { borderColor: c.line2 }]}>
+                <Icon name="plus" size={20} color={c.faint} />
+              </View>
+            </SystemMenu>
+          ) : (
+            <PressScale
+              onPress={onAdd}
+              accessibilityRole="button"
+              accessibilityLabel={t("mobile.chat.attach.more")}
+              style={[styles.thumb, styles.add, { borderColor: c.line2 }]}
+              contentStyle={styles.centered}
+            >
+              <Icon name="plus" size={20} color={c.faint} />
+            </PressScale>
+          )}
         </Animated.View>
       ) : null}
     </Animated.ScrollView>

@@ -761,6 +761,8 @@ export function createFakeWhatsAppGateway(): WhatsAppGateway & {
   photos: Map<WhatsAppJid, string>;
   /** What `downloadMedia` answers with, when set; otherwise four bytes of the message's own type. */
   download: { mimeType: string; bytes: Uint8Array } | null;
+  /** What `status` answers: whether the phone still holds the session. */
+  loggedIn: boolean;
   /** The latest call of one kind. */
   last<Op extends FakeWhatsAppCall["op"]>(op: Op): Extract<FakeWhatsAppCall, { op: Op }> | undefined;
 } {
@@ -774,6 +776,7 @@ export function createFakeWhatsAppGateway(): WhatsAppGateway & {
     photos: new Map<WhatsAppJid, string>(),
     /** What `downloadMedia` answers with, when set: a test's own file. */
     download: null as { mimeType: string; bytes: Uint8Array } | null,
+    loggedIn: true,
   };
   const guard = () => {
     if (!fake.failNext) return;
@@ -797,7 +800,8 @@ export function createFakeWhatsAppGateway(): WhatsAppGateway & {
       fake.calls.push({ op: "connect", token, webhookUrl });
     },
     async status() {
-      return { connected: true, loggedIn: true };
+      guard();
+      return { connected: fake.loggedIn, loggedIn: fake.loggedIn };
     },
     async logout(token: string) {
       guard();

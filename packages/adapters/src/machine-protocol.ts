@@ -7,7 +7,7 @@ import type { MergeDone } from "./command-policy";
  */
 
 /** Bumped on breaking changes; the server refuses runners older than `MIN_RUNNER_PROTOCOL`. */
-export const MACHINE_PROTOCOL_VERSION = 81;
+export const MACHINE_PROTOCOL_VERSION = 82;
 export const MIN_RUNNER_PROTOCOL = 1;
 /** Protocol 76 (ADR doug-0100): native macOS automation ops (`mac.*`) and macOS ScreenSurface desktop use. */
 export const MAC_AUTOMATION_PROTOCOL = 76;
@@ -974,14 +974,23 @@ export const BRAIN_PREWARM_PROTOCOL = 79;
  * an older runner (a lower `hello.protocol`) offers no per-agent stop.
  */
 export const COMPUTER_USE_STOP_PROTOCOL = 80;
+
 /**
- * From this protocol on (additive; docs/adr/doug-0147-skills-from-the-computer.md): the person who connected a computer
+ * From this protocol on (ADR 0143, addendum 2026-12-07): the computer's own sign-ins of Codex and the Antigravity CLI.
+ * `hello.executors.codex.loggedIn` says what `codex login status` said, `hello.executors.antigravity.loggedIn` whether
+ * `agy models` listed models at the computer's own sign-in (macOS and Linux only), and a `brain.turn` with
+ * `kind: "antigravity"` and no `account` thinks with a copy of that sign-in in a home of the runner's, outside an
+ * agent's worker. An older runner refuses such a turn.
+ */
+export const OWN_SIGN_INS_PROTOCOL = 81;
+/**
+ * From this protocol on (additive; docs/adr/doug-0153-skills-from-the-computer.md): the person who connected a computer
  * brings the skills its own Claude Code and Codex already have. `skills.find` lists the skill folders under
  * `COMPUTER_SKILL_ROOTS` in the runner's home (each one's `SKILL.md` head, up to `COMPUTER_SKILL_HEAD_BYTES`), and
  * `skills.read` returns one of them whole, up to `COMPUTER_SKILL_BYTES`. A system-mode runner answers neither: its home
  * is root's, nobody's skills. Older runners answer `bad_request`: the server asks none of them.
  */
-export const COMPUTER_SKILLS_PROTOCOL = 81;
+export const COMPUTER_SKILLS_PROTOCOL = 82;
 /** The folders of the runner's home a skill is looked for in, one skill per folder inside: what each CLI reads. */
 export const COMPUTER_SKILL_ROOTS = [
   { root: ".claude/skills", cli: "claude" },
@@ -2440,7 +2449,10 @@ export interface RunnerExecutorInfo {
   version: string;
   /** `codex` only: the copy the runner starts, the newest of those it found. */
   path?: string;
-  /** Protocol 8, `claude` only: `claude auth status` says it is logged in (absent: unknown). */
+  /**
+   * Protocol 8, `claude`: `claude auth status` says it is logged in. Protocol 81 (`OWN_SIGN_INS_PROTOCOL`), `codex` and
+   * `antigravity`: the computer's own sign-in thinks. Absent: unknown.
+   */
   loggedIn?: boolean;
   /** Protocol 8, `claude` only: how it is logged in (`claude.ai`, `api_key`…) and the plan (`pro`, `max`, `ultra`…). */
   authMethod?: string;

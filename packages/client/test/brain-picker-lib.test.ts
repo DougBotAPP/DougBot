@@ -500,8 +500,9 @@ describe("the model picker: the agent's AI changed in place", () => {
   });
 
   test("a computer's own sign-in nobody is signed in to is marked, as its computer's row says", () => {
-    expect(ownSignedOut(view, { mine: true, own: {} })).toEqual(["claude_code", "codex"]);
-    expect(ownSignedOut(view, { mine: true, own: { claude_code: {} } })).toEqual(["codex"]);
+    expect(ownSignedOut(view, { mine: true, own: {} })).toEqual(["claude_code", "codex", "antigravity"]);
+    expect(ownSignedOut(view, { mine: true, own: { claude_code: {} } })).toEqual(["codex", "antigravity"]);
+    expect(ownSignedOut(view, { mine: true, own: { claude_code: {}, codex: {}, antigravity: {} } })).toEqual([]);
     // Someone else's computer or an older server says nothing: nothing is taken away.
     expect(ownSignedOut(view, { mine: false, own: {} })).toEqual([]);
     expect(ownSignedOut(view, undefined)).toEqual([]);

@@ -35,7 +35,7 @@ export const skippedSkillText = (t: TFunction, skipped: SkillSkipped) =>
   t("skills.pickSkipped", { reason: errorText(t, new ApiError(400, skipped.code, skipped.message, skipped.params)) });
 
 /**
- * Skills from the person's computer (docs/adr/doug-0147-skills-from-the-computer.md): the folders that are new here
+ * Skills from the person's computer (docs/adr/doug-0153-skills-from-the-computer.md): the folders that are new here
  * and can be installed, which come checked.
  */
 export const newComputerSkills = (skills: ComputerSkill[]) =>

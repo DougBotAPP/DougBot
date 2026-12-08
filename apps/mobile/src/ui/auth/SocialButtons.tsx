@@ -5,13 +5,13 @@ import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, StyleSheet, View } from "react-native";
 import { earlyAccessRequests, socialRefusalText, socialReturnText } from "@/features/auth/human-check";
-import { authClient, signInWithBrowser } from "@/lib/auth";
+import { authClient, signInWithBrowser, signInWithGoogleRelay } from "@/lib/auth";
 import { readValueSync, writeValue } from "@/lib/storage";
 import { Button } from "../Button";
 import { Text } from "../Text";
 import { useTheme } from "../theme";
 import { OrDivider } from "./AuthLink";
-import { socialProvidersOn } from "./providers-on";
+import { googleThroughRelay, providersOf, socialProvidersOn } from "./providers-on";
 import { SocialMark } from "./SocialMarks";
 
 /**
@@ -63,8 +63,7 @@ const styles = StyleSheet.create({
 /** The providers this phone signs in with (`socialProvidersOn`), or only `only` (the ones an account is linked to). */
 export function useSocialProviders(only?: SignInProvider[]): SignInProvider[] {
   const config = useAuthConfig();
-  const on = config.data?.socialProviders as Partial<Record<SignInProvider, boolean>> | undefined;
-  return socialProvidersOn(on, Platform.OS, only);
+  return socialProvidersOn(providersOf(config.data), Platform.OS, only);
 }
 
 /**
@@ -95,7 +94,10 @@ export function SocialButtons({
   earlyAccess?: string;
 }) {
   const { t } = useTranslation();
-  const emails = useAuthConfig().data?.passwordReset === true;
+  const config = useAuthConfig().data;
+  const emails = config?.passwordReset === true;
+  // Google through DougBot's relay where the server has no Google client of its own (doug-0061, addendum 2026-12-07).
+  const relay = googleThroughRelay(config);
   const requests = earlyAccessRequests(earlyAccess);
   const { scheme } = useTheme();
   const [nativeApple, setNativeApple] = useState(false);
@@ -116,10 +118,10 @@ export function SocialButtons({
     rememberSignIn(provider);
     try {
       // A refusal comes back to the app too, so the browser sheet closes on it.
-      const res = await signInWithBrowser({
-        ...requests.browser(provider, callbackURL),
-        errorCallbackURL: "/",
-      });
+      const res =
+        provider === "google" && relay
+          ? await signInWithGoogleRelay({ callbackURL, access: earlyAccess })
+          : await signInWithBrowser({ ...requests.browser(provider, callbackURL), errorCallbackURL: "/" });
       const signedIn = !res.error && Boolean((await authClient().getSession()).data);
       const said = socialReturnText(t, res, signedIn, emails);
       if (said) onError(said);

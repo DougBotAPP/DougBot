@@ -1113,6 +1113,7 @@ export const ptBRBoot = {
     notFoundTitle: "Página não encontrada",
     notFoundText: "O endereço não existe ou mudou.",
     goHome: "Voltar ao início",
+    lightSwitch: "Acender a luz",
     noOrgTitle: "Você não faz parte deste workspace",
     noOrgText: "Peça um convite a alguém de lá.",
     noOrgBack: "Voltar aos seus workspaces",

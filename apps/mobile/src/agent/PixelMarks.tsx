@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
 import Svg, { Circle, Path } from "react-native-svg";
+import { useLightMotion } from "@/ui/motion/light";
 import { useReducedMotion, useTheme } from "@/ui/theme";
 import { useLoop } from "./loop";
 import { BREATH_MS, stopBreath } from "./orbit";
@@ -85,7 +86,7 @@ export function PixelStopped({ size = 14 }: { size?: number }) {
 
 /** "Parar": one rounded square (reads as stop, ~3/4 of the box); it breathes lightly while the agent works (`moving`). */
 export function PixelStop({ size = 13, color, moving = true }: { size?: number; color: string; moving?: boolean }) {
-  const reduced = useReducedMotion();
+  const reduced = !useLightMotion();
   const still = reduced || !moving;
   const phase = useLoop(BREATH_MS, !still);
   const breath = useAnimatedStyle(() => ({ opacity: stopBreath(phase.value * BREATH_MS, still) }));

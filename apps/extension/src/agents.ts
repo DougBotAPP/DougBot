@@ -18,13 +18,15 @@ import { capture, finalStep, forgetTab, look, perform, type TabAction } from "./
 
 export interface AgentCall {
   agent: { id: string; name: string };
-  op: "ask" | "look" | "act" | "capture";
+  op: "ask" | "look" | "act" | "capture" | "handoff";
   action?: TabAction & { kind: string };
+  /** `handoff`: what the person should do before Continuar. */
+  message?: string;
   settle?: boolean;
 }
 
 export type CallReply =
-  | { ok: true; allowed?: boolean; look?: unknown; image?: unknown }
+  | { ok: true; allowed?: boolean; look?: unknown; image?: unknown; done?: boolean }
   | { ok: false; error: string; code?: "stopped" | "refused" | "no_tab" | "busy" | "declined" };
 
 export type { AgentMode };
@@ -37,8 +39,13 @@ export function callOf(v: unknown): AgentCall | null {
   const c = v as Record<string, unknown>;
   const agent = c.agent as Record<string, unknown> | undefined;
   if (!agent || typeof agent.id !== "string" || typeof agent.name !== "string") return null;
-  if (c.op !== "ask" && c.op !== "look" && c.op !== "act" && c.op !== "capture") return null;
+  if (c.op !== "ask" && c.op !== "look" && c.op !== "act" && c.op !== "capture" && c.op !== "handoff") return null;
   const out: AgentCall = { agent: { id: agent.id, name: agent.name.slice(0, 80) }, op: c.op };
+  if (c.op === "handoff") {
+    const message = typeof c.message === "string" ? c.message.trim().slice(0, 300) : "";
+    if (!message) return null;
+    out.message = message;
+  }
   if (c.op === "act") {
     const a = c.action as { kind?: unknown } | undefined;
     if (!a || typeof a !== "object" || typeof a.kind !== "string") return null;
@@ -51,7 +58,8 @@ export function callOf(v: unknown): AgentCall | null {
 interface Deps {
   /** The panel's bar for agents (its own element, beside the one that asks to read a site). */
   bar(): HTMLElement | null;
-  windowId(): number | undefined;
+  /** The tab this panel belongs to (one panel per tab, background.ts): every agent acts there. */
+  tabId(): number | undefined;
   /** The person's yes, Parar or a new mode: the app is told, and through it the server. */
   changed(): void;
 }
@@ -211,10 +219,15 @@ export function createAgents(deps: Deps) {
    * "Aprovar envios": asks the person in BOTH the side panel bar and the in-page top-layer card.
    * Whichever button they click (with `event.isTrusted` on the page) resolves the step immediately.
    */
-  function confirmStep(tabId: number, name: string, label: string): Promise<boolean> {
+  function confirmStep(
+    tabId: number,
+    name: string,
+    promptText: string,
+    yesText = t("agentApprove"),
+    noText = t("agentDecline"),
+  ): Promise<boolean> {
     return new Promise((resolve) => {
       let done = false;
-      const promptText = t("agentConfirm", [name, label]);
       const finish = (yes: boolean) => {
         if (done) return;
         done = true;
@@ -229,23 +242,23 @@ export function createAgents(deps: Deps) {
       const timer = setTimeout(() => finish(false), CONFIRM_MS);
       resting = null;
 
-      postToWorker({ type: "approval-state", waiting: { agentName: name, label, tabId } });
+      postToWorker({ type: "approval-state", waiting: { agentName: name, label: promptText, tabId } });
       void workerRpc("page-status", {
         tabId,
         payload: {
           mode: "approval",
           agentName: name,
           label: promptText,
-          approveText: t("agentApprove"),
-          declineText: t("agentDecline"),
+          approveText: yesText,
+          declineText: noText,
         },
       }).catch(() => undefined);
 
       show(
         "waiting",
         promptText,
-        el("button", { type: "button", className: "primary small", onclick: () => finish(true) }, t("agentApprove")),
-        el("button", { type: "button", className: "secondary small", onclick: () => finish(false) }, t("agentDecline")),
+        el("button", { type: "button", className: "primary small", onclick: () => finish(true) }, yesText),
+        el("button", { type: "button", className: "secondary small", onclick: () => finish(false) }, noText),
       );
     });
   }
@@ -319,21 +332,22 @@ export function createAgents(deps: Deps) {
     });
   }
 
-  async function tabFor(agent: AgentCall["agent"], opening: boolean): Promise<number> {
-    const known = tabs.get(agent.id);
-    if (known !== undefined && (await chrome.tabs.get(known).catch(() => null))) return known;
-    const [active] = await chrome.tabs.query({ active: true, windowId: deps.windowId() });
-    if (opening || !active?.id || !/^https?:/i.test(active.url ?? "")) {
-      const opened = await workerRpc<{ ok: true; tabId: number }>("open-agent-tab", {
-        agent,
-        windowId: deps.windowId(),
-      });
-      tabs.set(agent.id, opened.tabId);
-      return opened.tabId;
+  /**
+   * The panel's own tab, for every agent and every call (docs/adr/doug-0079-person-browser.md, addendum 2026-12-07):
+   * the person opened the panel there to have the work done there, in front of them. An `open` step navigates it.
+   */
+  async function tabFor(agent: AgentCall["agent"]): Promise<number> {
+    const tabId = deps.tabId();
+    if (tabId === undefined || !(await chrome.tabs.get(tabId).catch(() => null))) {
+      throw Object.assign(
+        new Error("The tab of the person's DougBot panel is gone: ask them to open the panel again."),
+        {
+          code: "no_tab" as const,
+        },
+      );
     }
-    tabs.set(agent.id, active.id);
-    await workerRpc("group-lent-tab", { tabId: active.id, agent }).catch(() => undefined);
-    return active.id;
+    tabs.set(agent.id, tabId);
+    return tabId;
   }
 
   const hookedDetachEvents = new WeakSet<object>();
@@ -380,16 +394,28 @@ export function createAgents(deps: Deps) {
   async function handle(call: AgentCall): Promise<CallReply> {
     if (call.op === "ask") return ask(call.agent.name);
     if (!allowed) return { ok: false, error: "the person stopped agents in this window", code: "stopped" };
-    const opening = call.op === "act" && call.action?.kind === "open";
-    const tabId = await tabFor(call.agent, opening);
+    const tabId = await tabFor(call.agent);
     await attach(tabId);
     working(call.agent.name, tabId);
     if (call.op === "look") return { ok: true, look: await look(tabId) };
     if (call.op === "capture") return { ok: true, image: await capture(tabId) };
+    if (call.op === "handoff") {
+      // The person's turn on the page (a sign-in, a code): the tab comes to the front and waits for Continuar.
+      await chrome.tabs.update(tabId, { active: true }).catch(() => undefined);
+      const done = await confirmStep(
+        tabId,
+        call.agent.name,
+        t("agentHandoff", [call.agent.name, call.message ?? ""]),
+        t("agentContinue"),
+        t("agentCantNow"),
+      );
+      working(call.agent.name, tabId);
+      return { ok: true, done };
+    }
     const action = call.action as TabAction;
     if (mode === "approve") {
       const label = await finalStep(tabId, action).catch(() => null);
-      if (label !== null && !(await confirmStep(tabId, call.agent.name, label))) {
+      if (label !== null && !(await confirmStep(tabId, call.agent.name, t("agentConfirm", [call.agent.name, label])))) {
         working(call.agent.name, tabId);
         return {
           ok: false,

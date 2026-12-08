@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { AccessibilityInfo, Platform } from "react-native";
+import { CALM } from "./calm";
 
-/** Reduce Transparency (iOS): our own glass layers go solid, as the system's do. */
+/** Reduce Transparency (iOS): our own glass layers go solid, as the system's do; always solid while `CALM`. */
 export function useReducedTransparency(): boolean {
-  const [on, setOn] = useState(false);
+  const [on, setOn] = useState(CALM);
   useEffect(() => {
+    if (CALM) return;
     let alive = true;
     AccessibilityInfo.isReduceTransparencyEnabled?.()
       .then((v) => {

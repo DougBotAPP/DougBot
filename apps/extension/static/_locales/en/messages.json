@@ -373,5 +373,187 @@
         "content": "$1"
       }
     }
+  },
+  "panelAsk": {
+    "message": "Ask for something on this page…"
+  },
+  "panelSend": {
+    "message": "Send"
+  },
+  "panelStop": {
+    "message": "Stop"
+  },
+  "panelMark": {
+    "message": "Mark"
+  },
+  "panelMarked": {
+    "message": "$COUNT$ spot(s) marked",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "panelUnmark": {
+    "message": "Clear the spots"
+  },
+  "panelWorking": {
+    "message": "$NAME$ is working…",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "panelReconnecting": {
+    "message": "Reconnecting…"
+  },
+  "panelSendFailed": {
+    "message": "It didn't go. Try again."
+  },
+  "panelOpenApp": {
+    "message": "Open in DougBot"
+  },
+  "panelAgent": {
+    "message": "Agent"
+  },
+  "panelNoAgents": {
+    "message": "No agent can talk with you in this workspace."
+  },
+  "panelNoOrg": {
+    "message": "You're not in a workspace yet. Create one in DougBot and come back."
+  },
+  "panelTabGone": {
+    "message": "This panel's tab closed."
+  },
+  "agentHandoff": {
+    "message": "$NAME$ needs you on this page: $MESSAGE$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      },
+      "message": {
+        "content": "$2"
+      }
+    }
+  },
+  "agentContinue": {
+    "message": "Continue"
+  },
+  "agentCantNow": {
+    "message": "Not now"
+  },
+  "panelMarkHint": {
+    "message": "Mark spots on the page so the agent sees what you mean"
+  },
+  "panelHere": {
+    "message": "In this tab"
+  },
+  "panelHereNone": {
+    "message": "A Chrome page. Open a site in this tab."
+  },
+  "panelHello": {
+    "message": "Hi! I'm $NAME$.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "panelHelloLead": {
+    "message": "I work in this tab with you. I open sites, read, fill in and click, and you see every step."
+  },
+  "panelTrySummary": {
+    "message": "Summarize this page"
+  },
+  "panelTrySummaryAsk": {
+    "message": "Summarize this page for me in a few points."
+  },
+  "panelTryFill": {
+    "message": "Fill in the form here"
+  },
+  "panelTryFillAsk": {
+    "message": "Fill in the form on this page with my details. Ask me for anything missing and don't send it without my approval."
+  },
+  "panelTryTable": {
+    "message": "Pull the data into a table"
+  },
+  "panelTryTableAsk": {
+    "message": "Pull the main data from this page and show it to me in a table."
+  },
+  "panelTryMark": {
+    "message": "Mark spots and ask"
+  },
+  "panelStepsDone": {
+    "message": "Done · $COUNT$ steps",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "panelStepsStopped": {
+    "message": "Stopped · $COUNT$ steps",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "step_person_browser_read": {
+    "message": "Reading the page"
+  },
+  "step_person_browser_do": {
+    "message": "Working on the page"
+  },
+  "step_person_browser_hand_over": {
+    "message": "Waiting for you on the page"
+  },
+  "step_web_search": {
+    "message": "Searching the web"
+  },
+  "step_web_fetch": {
+    "message": "Reading a site"
+  },
+  "step_image_search": {
+    "message": "Looking for pictures"
+  },
+  "step_vault_list": {
+    "message": "Checking your saved details"
+  },
+  "step_read_artifact": {
+    "message": "Reading a file"
+  },
+  "step_create_artifact": {
+    "message": "Making a file"
+  },
+  "step_ask_agent": {
+    "message": "Asking a teammate"
+  },
+  "panelStepDone": {
+    "message": "Done · 1 step"
+  },
+  "panelStepStopped": {
+    "message": "Stopped · 1 step"
+  },
+  "xLinkToPost": {
+    "message": "Link to the post:"
+  },
+  "xAllowAsk": {
+    "message": "Let DougBot see your replies on X that mention $HANDLE$?",
+    "placeholders": {
+      "handle": {
+        "content": "$1"
+      }
+    }
+  },
+  "xAllow": {
+    "message": "Allow"
+  },
+  "xNotSetUp": {
+    "message": "Your reply went up on X, but this workspace has no X agent yet. Set it up in DougBot: Settings › Connectors › Replies on X."
+  },
+  "xFailed": {
+    "message": "Your reply went up on X, but it didn't reach the X agent. Check that this panel is signed in and try again."
   }
 }

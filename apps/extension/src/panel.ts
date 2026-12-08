@@ -1,99 +1,84 @@
 import { callOf, createAgents } from "./agents";
 import { installAnnotator } from "./annotate-script";
-import { type FrameworkProbeResult, probeFrameworkAtPoint } from "./framework-probe";
 import {
-  cleanAnnotation,
-  cleanAnnotations,
-  cleanRead,
-  cleanViewport,
-  originPattern,
-  PAGE_MAX,
-  type PageAnnotation,
-  type PageViewport,
-  siteMessage,
-  TAG,
-  tabInfo,
-} from "./protocol";
-import { readPage } from "./read-page";
+  type Agent,
+  type Api,
+  ApiError,
+  agentsOf,
+  createApi,
+  dmWith,
+  type Message,
+  messagesOf,
+  myOrgs,
+  type Org,
+} from "./api";
+import { type Live, type LiveEvent, openLive } from "./live";
+import { renderMarkdown } from "./markdown";
+import { cleanAnnotations, cleanViewport, originPattern, PAGE_MAX, type PageAnnotation, tabInfo } from "./protocol";
 import { el, followTheme, SERVER_KEY, savedServer, setupForm, t } from "./setup";
+import { X_ORIGINS, X_REPLY_KEY, type XReplySent } from "./x-replies";
 
 /*
- * The side panel (docs/adr/doug-0078-browser-extension.md, docs/adr/doug-0087-browser-annotation-mode.md):
- * the server's own app in a frame, signed in with the person's own session, and the tab beside it read or visually
- * annotated for the conversation when they ask.
+ * The side panel (docs/adr/doug-0079-person-browser.md, addendum 2026-12-07): one per tab, bound to it, and its own
+ * small screen for working in the browser, not the app in a frame. One conversation with one agent (the person's DM
+ * with it), the reply as it is written, what the agent is doing on the page, Parar, and the spots marked on the page
+ * (docs/adr/doug-0087-browser-annotation-mode.md). Every message says it came from this browser (`fromBrowser`), so
+ * the agent does the web work here, on this tab, in front of the person.
  */
 
 const root = document.getElementById("root") as HTMLElement;
 document.documentElement.lang = chrome.i18n.getUILanguage();
 followTheme();
 
-let server: string | null = null;
-let frame: HTMLIFrameElement | null = null;
-let windowId: number | undefined;
-let startSeq = 0;
-/** Tabs opened from a link in the chat: read once they finish loading. */
-const readOnLoad = new Set<number>();
-/** This opening of the panel, for the server's link to it (docs/adr/doug-0079-person-browser.md). */
+/** The tab this panel belongs to (`panel.html?tab=<id>`, background.ts). */
+const tabParam = Number(new URLSearchParams(location.search).get("tab"));
+let tabId: number | undefined = Number.isInteger(tabParam) && tabParam > 0 ? tabParam : undefined;
+/** This opening of the panel, for the server's link to it. */
 const linkId = crypto.randomUUID();
+const PREFS_KEY = "panelPrefs";
+
+let api: Api | null = null;
+let orgId: string | null = null;
+let agent: Agent | null = null;
+/** The workspace's agents, as the picker lists them. */
+let agentList: Agent[] = [];
+let channelId: string | null = null;
+let live: Live | null = null;
+let beat: ReturnType<typeof setInterval> | undefined;
+let startSeq = 0;
+
 const agents = createAgents({
   bar: () => root.querySelector<HTMLElement>(".bar--agent"),
-  windowId: () => windowId,
-  changed: () => sendLink(),
+  tabId: () => tabId,
+  changed: () => void sendLink(),
 });
 
-// ── Visual annotation session state ──────────────────────────────────────────────────────────────────────────────────
-
-const ANNOTATE_MSG_TAG = "__dougbotAnnotate";
-
-interface AnnotateSession {
-  tabId: number;
-  url: string;
-  title: string;
-  viewport?: PageViewport;
-  annotations: PageAnnotation[];
-  capturing: boolean;
-}
-
-let annotating: AnnotateSession | null = null;
-
-function sendLink() {
-  toSite({ type: "tab-link", linkId, allowed: agents.allowed, mode: agents.mode });
-}
+// ── Start: server, permission, sign-in ───────────────────────────────────────────────────────────────────────────────
 
 function show(...nodes: Node[]) {
-  // Leaving the conversations (sign-in, another server): no agent keeps acting or annotating with the app gone.
-  if (frame && agents.allowed) void agents.stop();
-  if (annotating) void stopAnnotating(false);
-  frame = null;
   root.replaceChildren(...nodes);
 }
 
-const host = (url: string) => new URL(url).host;
-
 async function start() {
   const seq = ++startSeq;
-  windowId = (await chrome.windows.getCurrent()).id;
+  stopSession();
+  if (tabId === undefined) {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    tabId = tab?.id;
+  }
+  const server = await savedServer();
   if (seq !== startSeq) return;
-  server = await savedServer();
-  if (seq !== startSeq) return;
-  if (!server) {
-    show(setupForm(null, () => void start()));
+  if (!server || !(await chrome.permissions.contains({ origins: [originPattern(server)] }))) {
+    if (seq === startSeq) show(setupForm(server, () => void start()));
     return;
   }
-  if (!(await chrome.permissions.contains({ origins: [originPattern(server)] }))) {
-    if (seq !== startSeq) return;
-    show(setupForm(server, () => void start()));
-    return;
-  }
-  if (seq !== startSeq) return;
   const session = await signedIn(server);
   if (seq !== startSeq) return;
-  if (session === "offline") showOffline(server);
-  else if (!session) showSignIn(server);
-  else showApp(server);
+  if (session === "offline") return showOffline(server);
+  if (!session) return showSignIn(server);
+  await openConversation(createApi(server), seq);
 }
 
-/** Whether the person is signed in to the server here (the browser's own cookie); "offline" when it can't be reached. */
 async function signedIn(origin: string): Promise<boolean | "offline"> {
   try {
     const res = await fetch(`${origin}/api/auth/get-session`, {
@@ -108,7 +93,9 @@ async function signedIn(origin: string): Promise<boolean | "offline"> {
   }
 }
 
-function changeServer() {
+const host = (url: string) => new URL(url).host;
+
+function changeServer(server: string | null) {
   return el(
     "button",
     { type: "button", className: "link", onclick: () => show(setupForm(server, () => void start())) },
@@ -116,38 +103,21 @@ function changeServer() {
   );
 }
 
-function openSettingsLink() {
-  return el(
-    "button",
-    { type: "button", className: "link", onclick: () => void chrome.runtime.openOptionsPage() },
-    t("settingsPage"),
-  );
-}
-
 function showOffline(origin: string) {
   const lead = el("p", { className: "lead" }, t("offline", host(origin)));
   lead.setAttribute("role", "alert");
-  const retryBtn = el(
-    "button",
-    {
-      type: "button",
-      className: "primary",
-      onclick: () => {
-        retryBtn.disabled = true;
-        void start().finally(() => {
-          if (retryBtn.isConnected) retryBtn.disabled = false;
-        });
-      },
-    },
-    t("retry"),
-  ) as HTMLButtonElement;
-  show(el("div", { className: "view" }, lead, retryBtn, changeServer(), openSettingsLink()));
+  show(
+    el(
+      "div",
+      { className: "view" },
+      lead,
+      el("button", { type: "button", className: "primary", onclick: () => void start() }, t("retry")),
+      changeServer(origin),
+    ),
+  );
 }
 
-/**
- * Signing in happens in a tab of its own: Google and Apple refuse to show their pages in a frame. The panel opens the
- * conversations once a page of the server loads past the sign-in, or on "Já entrei".
- */
+/** Signing in happens in a tab of its own (Google and Apple refuse a frame); the panel goes on once it is done. */
 function showSignIn(origin: string) {
   show(
     el(
@@ -161,506 +131,880 @@ function showSignIn(origin: string) {
         t("signInOpen"),
       ),
       el("button", { type: "button", className: "secondary", onclick: () => void start() }, t("signInDone")),
-      changeServer(),
-      openSettingsLink(),
+      changeServer(origin),
     ),
   );
 }
 
-function showApp(origin: string) {
-  const bar = el("div", { className: "bar", hidden: true } as Partial<HTMLDivElement>);
-  bar.setAttribute("role", "status");
-  bar.setAttribute("aria-live", "polite");
-  const agentBar = el("div", { className: "bar bar--agent", hidden: true } as Partial<HTMLDivElement>);
-  agentBar.setAttribute("role", "status");
-  agentBar.setAttribute("aria-live", "polite");
-  const app = el("iframe", {
-    src: `${origin}/?surface=extension`,
-    title: "DougBot",
-    allow: "clipboard-read; clipboard-write; microphone",
-  });
-  show(agentBar, bar, app);
-  frame = app;
+function showNote(text: string) {
+  show(el("div", { className: "view" }, el("p", { className: "lead" }, text), changeServer(api?.origin ?? null)));
 }
 
-function toSite(message: Record<string, unknown>, transfer?: Transferable[]) {
-  if (!frame?.contentWindow || !server) return;
-  if (transfer?.length) frame.contentWindow.postMessage({ [TAG]: 1, ...message }, server, transfer);
-  else frame.contentWindow.postMessage({ [TAG]: 1, ...message }, server);
+// ── The conversation ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+interface Prefs {
+  orgId?: string;
+  agentId?: Record<string, string>;
 }
 
-async function besideTab(): Promise<chrome.tabs.Tab | undefined> {
-  const [tab] = await chrome.tabs.query({ active: true, windowId });
-  return tab;
+async function prefs(): Promise<Prefs> {
+  const v = (await chrome.storage.local.get(PREFS_KEY))[PREFS_KEY];
+  return v && typeof v === "object" ? (v as Prefs) : {};
 }
 
-async function sendTab() {
-  toSite({ type: "tab", tab: tabInfo(await besideTab()) });
+async function savePrefs(next: Prefs) {
+  await chrome.storage.local.set({ [PREFS_KEY]: next });
 }
 
-// ── The bar: asking to read a site, or saying a page can't be read ──────────────────────────────────────────────────
-
-function bar(): HTMLElement | null {
-  return root.querySelector<HTMLElement>(".bar:not(.bar--agent)");
-}
-
-function hideBar() {
-  const b = bar();
-  if (b) {
-    b.hidden = true;
-    b.replaceChildren();
-  }
-}
-
-function showBar(text: string, ...actions: HTMLElement[]) {
-  const b = bar();
-  if (!b) return;
-  b.replaceChildren(el("span", { className: "bar__text" }, text), ...actions);
-  b.hidden = false;
-}
-
-function askToRead(tabId: number, url: string, onGranted: () => void = () => void readTab(tabId)) {
-  const pattern = originPattern(url);
-  showBar(
-    t("allowRead", host(url)),
-    el(
-      "button",
-      {
-        type: "button",
-        className: "primary small",
-        // Asked straight from the click (a request after an await is refused).
-        onclick: () =>
-          void chrome.permissions
-            .request({ origins: [pattern] })
-            .then((granted) => {
-              hideBar();
-              if (granted) onGranted();
-            })
-            .catch(() => hideBar()),
-      },
-      t("allow"),
-    ),
-    el("button", { type: "button", className: "secondary small", onclick: hideBar }, t("notNow")),
+/** The agent a panel talks to first: the one picked last in this workspace, else the Doug, else the first. */
+function firstAgent(list: Agent[], picked: string | undefined): Agent | undefined {
+  return (
+    list.find((a) => a.id === picked) ??
+    list.find((a) => a.builtin === "right_hand" || a.handle === "doug") ??
+    list.find((a) => Boolean(a.builtin)) ??
+    list[0]
   );
 }
 
-// ── Reading a tab ────────────────────────────────────────────────────────────────────────────────────────────────────
+const ui = {
+  list: null as HTMLElement | null,
+  status: null as HTMLElement | null,
+  input: null as HTMLTextAreaElement | null,
+  send: null as HTMLButtonElement | null,
+  marks: null as HTMLElement | null,
+  conn: null as HTMLElement | null,
+  here: null as HTMLElement | null,
+  headFace: null as HTMLElement | null,
+  markButton: null as HTMLButtonElement | null,
+  xBar: null as HTMLElement | null,
+};
 
-/**
- * Reads the tab in the person's browser and hands the page to the site. Where the extension may not read that site
- * yet, the bar asks (the site hears `page-error` and says so over the composer); a page Chrome keeps from extensions
- * (the Web Store, `chrome://`) is said in the bar.
- */
-async function readTab(tabId: number) {
+/** The agents' own colors (`AGENT_COLORS` in packages/tokens), as the panel paints a face. */
+const FACE_COLORS: Record<string, string> = {
+  sky: "#4ea3e0",
+  indigo: "#5b5fe0",
+  violet: "#8a5cf0",
+  rose: "#e5486a",
+  amber: "#e8a21a",
+  green: "#2fb45a",
+  teal: "#16a394",
+  graphite: "#5f6670",
+};
+
+/** An agent's face: its initial on its color (the Doug on the brand's green). */
+function face(a: Agent, size: "s" | "m" | "l"): HTMLElement {
+  const node = el(
+    "span",
+    { className: `face face--${size}`, ariaHidden: "true" },
+    (a.name.trim()[0] ?? "?").toUpperCase(),
+  );
+  const look = a.appearance?.color;
+  const color = look ? (FACE_COLORS[look] ?? (/^#[0-9a-f]{6}$/i.test(look) ? look : undefined)) : undefined;
+  if (color && !(a.builtin === "right_hand" || a.handle === "doug")) node.style.setProperty("--face", color);
+  else node.classList.add("face--brand");
+  return node;
+}
+
+/** "Nesta aba": the page the agent works on, kept up to date as the tab moves. */
+async function drawHere() {
+  const box = ui.here;
+  if (!box || tabId === undefined) return;
   const tab = await chrome.tabs.get(tabId).catch(() => undefined);
   const info = tabInfo(tab);
   if (!info) {
-    toSite({ type: "page-error", reason: "unreadable" });
-    showBar(
-      t("unreadable"),
-      el("button", { type: "button", className: "secondary small", onclick: hideBar }, t("dismiss")),
+    box.replaceChildren(
+      el("span", { className: "here__icon here__icon--blank", ariaHidden: "true" }),
+      el("span", { className: "here__text" }, el("span", { className: "here__title" }, t("panelHereNone"))),
     );
     return;
   }
+  const icon = tab?.favIconUrl?.startsWith("http")
+    ? el("img", { className: "here__icon", src: tab.favIconUrl, alt: "" })
+    : el("span", { className: "here__icon here__icon--blank", ariaHidden: "true" });
+  icon.addEventListener("error", () => icon.replaceWith(el("span", { className: "here__icon here__icon--blank" })));
+  box.replaceChildren(
+    icon,
+    el(
+      "span",
+      { className: "here__text" },
+      el("span", { className: "here__title" }, info.title || host(info.url)),
+      el("span", { className: "here__host" }, `${t("panelHere")} · ${host(info.url)}`),
+    ),
+  );
+}
+
+/** What a first look offers: the usual browser work in one click. */
+function emptyState(a: Agent): HTMLElement {
+  const ask = (text: string) => () => {
+    if (!ui.input) return;
+    ui.input.value = text;
+    void sendMessage();
+  };
+  const suggestion = (glyph: string, label: string, onclick: () => void) =>
+    el(
+      "button",
+      { type: "button", className: "suggest", onclick },
+      el("span", { className: "suggest__glyph", ariaHidden: "true" }, glyph),
+      el("span", {}, label),
+    );
+  return el(
+    "div",
+    { className: "empty" },
+    face(a, "l"),
+    el("p", { className: "empty__title" }, t("panelHello", a.name)),
+    el("p", { className: "empty__lead" }, t("panelHelloLead")),
+    el(
+      "div",
+      { className: "suggests" },
+      suggestion("≡", t("panelTrySummary"), ask(t("panelTrySummaryAsk"))),
+      suggestion("✎", t("panelTryFill"), ask(t("panelTryFillAsk"))),
+      suggestion("▦", t("panelTryTable"), ask(t("panelTryTableAsk"))),
+      suggestion("◎", t("panelTryMark"), () => void toggleMarking()),
+    ),
+  );
+}
+
+/** What the conversation shows: messages by id, the live reply of the run at work, and that run. */
+const state = {
+  messages: new Map<string, Message>(),
+  pending: new Map<string, HTMLElement>(),
+  draft: null as { runId: string; node: HTMLElement } | null,
+  runId: null as string | null,
+  working: false,
+  trail: null as Trail | null,
+};
+
+async function openConversation(next: Api, seq: number) {
+  api = next;
+  let orgs: Org[];
   try {
-    const [out] = await chrome.scripting.executeScript({ target: { tabId }, func: readPage, args: [PAGE_MAX.text] });
-    const page = cleanRead(out?.result);
-    if (!page) throw new Error("unreadable");
-    hideBar();
-    toSite({ type: "page", page });
+    orgs = await myOrgs(next);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) return showSignIn(next.origin);
+    return showOffline(next.origin);
+  }
+  if (seq !== startSeq) return;
+  if (orgs.length === 0) return showNote(t("panelNoOrg"));
+  const p = await prefs();
+  const org = orgs.find((o) => o.id === p.orgId) ?? orgs[0];
+  if (!org) return;
+  orgId = org.id;
+  const list = await agentsOf(next, org.id).catch(() => [] as Agent[]);
+  if (seq !== startSeq) return;
+  const chosen = firstAgent(list, p.agentId?.[org.id]);
+  if (!chosen) return showNote(t("panelNoAgents"));
+  agent = chosen;
+  agentList = list;
+  drawShell(orgs, org, list);
+  await openChat(seq);
+  startLink();
+}
+
+function drawShell(orgs: Org[], org: Org, list: Agent[]) {
+  const pickAgent = el("select", { className: "pick", title: t("panelAgent") });
+  for (const a of list) pickAgent.append(el("option", { value: a.id, selected: a.id === agent?.id }, a.name));
+  pickAgent.onchange = async () => {
+    const found = list.find((a) => a.id === pickAgent.value);
+    if (!found || !orgId) return;
+    agent = found;
+    const nextFace = face(found, "s");
+    ui.headFace?.replaceWith(nextFace);
+    ui.headFace = nextFace;
+    const p = await prefs();
+    await savePrefs({ ...p, agentId: { ...(p.agentId ?? {}), [orgId]: found.id } });
+    void openChat(startSeq);
+  };
+  ui.headFace = agent ? face(agent, "s") : el("span", { className: "face face--s" });
+  const head = el("header", { className: "head" }, ui.headFace, pickAgent);
+  if (orgs.length > 1) {
+    const pickOrg = el("select", { className: "pick pick--org" });
+    for (const o of orgs) pickOrg.append(el("option", { value: o.id, selected: o.id === org.id }, o.name));
+    pickOrg.onchange = async () => {
+      await savePrefs({ ...(await prefs()), orgId: pickOrg.value });
+      void start();
+    };
+    head.append(pickOrg);
+  }
+  const openApp = el("a", { className: "head__open", target: "_blank", title: t("panelOpenApp") }, "↗");
+  openApp.addEventListener("click", (e) => {
+    e.preventDefault();
+    if (api && orgId)
+      void chrome.tabs.create({ url: `${api.origin}/org/${orgId}${channelId ? `/c/${channelId}` : ""}` });
+  });
+  head.append(openApp);
+
+  ui.list = el("div", { className: "chat" });
+  ui.list.setAttribute("aria-live", "polite");
+  ui.status = el("div", { className: "status", hidden: true } as Partial<HTMLDivElement>);
+  ui.status.setAttribute("role", "status");
+  ui.conn = el("div", { className: "conn", hidden: true } as Partial<HTMLDivElement>, t("panelReconnecting"));
+  ui.marks = el("div", { className: "marks", hidden: true } as Partial<HTMLDivElement>);
+  ui.input = el("textarea", { className: "input", rows: 1, placeholder: t("panelAsk") });
+  ui.input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      void sendMessage();
+    }
+  });
+  ui.input.addEventListener("input", () => fitInput());
+  ui.send = el("button", { type: "button", className: "send", onclick: () => onSendButton() }, "");
+  ui.markButton = el(
+    "button",
+    { type: "button", className: "tool", title: t("panelMarkHint"), onclick: () => void toggleMarking() },
+    el("span", { className: "tool__glyph", ariaHidden: "true" }, "◎"),
+    el("span", {}, t("panelMark")),
+  );
+  const composer = el(
+    "div",
+    { className: "composer" },
+    ui.marks,
+    el(
+      "div",
+      { className: "box" },
+      ui.input,
+      el("div", { className: "row" }, ui.markButton, el("span", { className: "row__gap" }), ui.send),
+    ),
+  );
+  ui.here = el("div", { className: "here" });
+  ui.xBar = el("div", { className: "bar", hidden: true } as Partial<HTMLDivElement>);
+  const agentBar = el("div", { className: "bar bar--agent", hidden: true } as Partial<HTMLDivElement>);
+  agentBar.setAttribute("role", "status");
+  show(head, ui.here, ui.xBar, agentBar, ui.conn, ui.list, composer);
+  void drawHere();
+  void drawXOffer();
+  drawSendButton();
+  ui.input.focus();
+}
+
+function fitInput() {
+  const input = ui.input;
+  if (!input) return;
+  input.style.height = "auto";
+  input.style.height = `${Math.min(input.scrollHeight, 160)}px`;
+}
+
+async function openChat(seq: number) {
+  if (!api || !orgId || !agent) return;
+  state.messages.clear();
+  state.pending.clear();
+  state.draft = null;
+  setWorking(false, null);
+  ui.list?.replaceChildren();
+  try {
+    channelId = await dmWith(api, orgId, agent.id);
   } catch {
-    const allowed = await chrome.permissions.contains({ origins: [originPattern(info.url)] });
-    toSite({ type: "page-error", reason: allowed ? "unreadable" : "permission" });
-    if (allowed)
-      showBar(
-        t("unreadable"),
-        el("button", { type: "button", className: "secondary small", onclick: hideBar }, t("dismiss")),
-      );
-    else askToRead(tabId, info.url);
+    return showOffline(api.origin);
+  }
+  if (seq !== startSeq) return;
+  if (!live) {
+    const org = orgId;
+    live = openLive(api, org, {
+      channel: (id, event) => {
+        if (id === channelId) onChannelEvent(event);
+      },
+      user: (event) => onUserEvent(event),
+      state: (up) => {
+        if (ui.conn) ui.conn.hidden = up;
+      },
+      reopened: () => void catchUp(),
+    });
+  }
+  live.watch(channelId);
+  await catchUp();
+}
+
+/** Reads the conversation again (first open, back after a gap) and draws what isn't drawn yet. */
+async function catchUp() {
+  if (!api || !orgId || !channelId) return;
+  const at = channelId;
+  const list = await messagesOf(api, orgId, at).catch(() => null);
+  if (!list || at !== channelId) return;
+  for (const m of list) addMessage(m);
+  if (state.messages.size === 0 && ui.list && agent) {
+    ui.list.replaceChildren(emptyState(agent));
+  }
+  scrollDown(true);
+}
+
+/** Notices to the agent (`meta.notice`) are its own reading, not the conversation. */
+function isNotice(m: Message): boolean {
+  return Boolean(m.meta?.notice);
+}
+
+function addMessage(m: Message) {
+  if (!ui.list || state.messages.has(m.id) || m.threadId) return;
+  if (m.author.type === "system" || (m.author.type === "agent" && !m.body.trim())) return;
+  if (isNotice(m)) return;
+  state.messages.set(m.id, m);
+  ui.list.querySelector(".empty")?.remove();
+  const mine = m.author.type === "person";
+  const pending = m.clientId ? state.pending.get(m.clientId) : undefined;
+  const node = bubble(m.body, mine);
+  if (!mine && !(state.draft && (m.agentRunId === state.draft.runId || !m.agentRunId))) withWho(node);
+  if (pending) {
+    pending.replaceWith(node);
+    if (m.clientId) state.pending.delete(m.clientId);
+  } else if (!mine && state.draft && (m.agentRunId === state.draft.runId || !m.agentRunId)) {
+    const who = state.draft.node.querySelector(".who");
+    if (who) node.prepend(who);
+    state.draft.node.replaceWith(node);
+    state.draft = null;
+  } else {
+    ui.list.append(node);
+  }
+  scrollDown();
+}
+
+function bubble(text: string, mine: boolean): HTMLElement {
+  const node = el("div", { className: mine ? "msg msg--me" : "msg msg--agent" });
+  if (mine) node.textContent = text;
+  else node.append(renderMarkdown(text));
+  return node;
+}
+
+/** The agent's face and name over the first of its messages in a row. */
+function withWho(node: HTMLElement) {
+  const list = ui.list;
+  if (!list || !agent) return;
+  let prev = list.lastElementChild;
+  while (prev?.classList.contains("trail")) prev = prev.previousElementSibling;
+  if (prev?.classList.contains("msg--agent")) return;
+  node.prepend(el("div", { className: "who" }, face(agent, "s"), el("span", { className: "who__name" }, agent.name)));
+}
+
+function scrollDown(force = false) {
+  const list = ui.list;
+  if (!list) return;
+  const near = list.scrollHeight - list.scrollTop - list.clientHeight < 120;
+  if (force || near) list.scrollTop = list.scrollHeight;
+}
+
+// ── Live events ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+function onChannelEvent(event: LiveEvent) {
+  const mine = (id: unknown) => !agent || id === agent.id;
+  switch (event.type) {
+    case "message.created": {
+      const m = event.message as Message | undefined;
+      if (m) addMessage(m);
+      else void catchUp();
+      return;
+    }
+    case "agent.thinking":
+      if (!event.background && mine(event.agentId) && !event.threadId)
+        setWorking(true, (event.runId as string) ?? null);
+      return;
+    case "agent.run":
+      if (event.background || !mine(event.agentId) || event.threadId) return;
+      if (event.status === "running" || event.status === "queued") setWorking(true, event.runId as string);
+      return;
+    case "agent.draft": {
+      if (!mine(event.agentId) || event.threadId) return;
+      const text = String(event.text ?? "");
+      if (!ui.list) return;
+      if (!state.draft || state.draft.runId !== event.runId) {
+        const node = el("div", { className: "msg msg--agent msg--live" });
+        withWho(node);
+        ui.list.append(node);
+        state.draft = { runId: event.runId as string, node };
+      }
+      const who = state.draft.node.querySelector(".who");
+      state.draft.node.replaceChildren(...(who ? [who] : []), renderMarkdown(text));
+      if (!text.trim()) {
+        state.draft.node.remove();
+        state.draft = null;
+      }
+      scrollDown();
+      return;
+    }
+    case "agent.tool":
+    case "agent.step": {
+      if (!mine(event.agentId) || event.threadId) return;
+      if (event.tool === null) return;
+      setWorking(true, event.runId as string);
+      addStep(stepWords(event));
+      return;
+    }
+    case "agent.idle":
+    case "run.finished":
+    case "run.canceled":
+      if (event.background || !mine(event.agentId) || event.threadId) return;
+      if (!state.runId || !event.runId || event.runId === state.runId) {
+        endTrail(event.type === "run.canceled");
+        setWorking(false, null);
+      }
+      return;
   }
 }
 
-// ── Visual annotation mode (docs/adr/doug-0087-browser-annotation-mode.md) ───────────────────────────────────────────
+/** What the agent does now, in a few words: its own line before the call, else the step's label. */
+/** Tools a step names in the person's words (the rest show no line of their own: no tool names on this screen). */
+const STEP_TOOLS = new Set([
+  "person_browser_read",
+  "person_browser_do",
+  "person_browser_hand_over",
+  "web_search",
+  "web_fetch",
+  "image_search",
+  "vault_list",
+  "read_artifact",
+  "create_artifact",
+  "ask_agent",
+]);
+
+function stepWords(event: LiveEvent): string {
+  const said = typeof event.said === "string" ? event.said.trim() : "";
+  if (said) return said;
+  const tool = String(event.tool ?? "");
+  return STEP_TOOLS.has(tool) ? t(`step_${tool}`) : "";
+}
+
+// ── What the agent does, step by step ───────────────────────────────────────────────────────────────────────────────
+
+interface Trail {
+  node: HTMLElement;
+  head: HTMLElement;
+  steps: HTMLElement;
+  words: string[];
+}
+
+/** The run's steps as it works: a card in the conversation, folded into one line when the run ends. */
+function startTrail(): Trail | null {
+  if (state.trail) return state.trail;
+  if (!ui.list || !agent) return null;
+  const head = el(
+    "div",
+    { className: "trail__head" },
+    el("span", { className: "ring", ariaHidden: "true" }),
+    el("span", {}, t("panelWorking", agent.name)),
+  );
+  const steps = el("ol", { className: "trail__steps" });
+  const node = el("div", { className: "trail" }, head, steps);
+  ui.list.querySelector(".empty")?.remove();
+  ui.list.append(node);
+  state.trail = { node, head, steps, words: [] };
+  scrollDown();
+  return state.trail;
+}
+
+function addStep(words: string) {
+  const trail = startTrail();
+  if (!trail || !words || trail.words.at(-1) === words) return;
+  trail.words.push(words);
+  for (const li of trail.steps.querySelectorAll("li")) li.classList.add("done");
+  trail.steps.append(el("li", {}, words));
+  scrollDown();
+}
+
+function endTrail(stopped = false) {
+  const trail = state.trail;
+  state.trail = null;
+  if (!trail) return;
+  if (trail.words.length === 0) {
+    trail.node.remove();
+    return;
+  }
+  for (const li of trail.steps.querySelectorAll("li")) li.classList.add("done");
+  const n = String(trail.words.length);
+  const one = trail.words.length === 1;
+  const label = stopped
+    ? t(one ? "panelStepStopped" : "panelStepsStopped", n)
+    : t(one ? "panelStepDone" : "panelStepsDone", n);
+  const toggle = el(
+    "button",
+    { type: "button", className: "trail__toggle" },
+    el(
+      "span",
+      { className: stopped ? "trail__mark trail__mark--stop" : "trail__mark", ariaHidden: "true" },
+      stopped ? "■" : "✓",
+    ),
+    el("span", {}, label),
+    el("span", { className: "trail__chev", ariaHidden: "true" }, "›"),
+  );
+  toggle.setAttribute("aria-expanded", "false");
+  toggle.onclick = () => {
+    const open = trail.node.classList.toggle("trail--open");
+    toggle.setAttribute("aria-expanded", String(open));
+  };
+  trail.head.replaceWith(toggle);
+  trail.node.classList.add("trail--done");
+}
+
+function setWorking(on: boolean, runId: string | null) {
+  state.working = on;
+  if (runId) state.runId = runId;
+  if (!on) state.runId = null;
+  if (on) startTrail();
+  drawSendButton();
+}
+
+function drawSendButton() {
+  const b = ui.send;
+  if (!b) return;
+  const stop = state.working && !(ui.input?.value.trim() ?? "");
+  b.textContent = stop ? "■" : "↑";
+  b.title = stop ? t("panelStop") : t("panelSend");
+  b.dataset.stop = stop ? "1" : "";
+}
+
+function onSendButton() {
+  if (ui.send?.dataset.stop) void stopRun();
+  else void sendMessage();
+}
+
+async function stopRun() {
+  void agents.stop();
+  if (api && orgId && state.runId) {
+    await api.send("POST", `/organizations/${orgId}/runs/${state.runId}/cancel`, {}).catch(() => undefined);
+  }
+  setWorking(false, null);
+}
+
+// ── Sending ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+async function pageOfTab(): Promise<Record<string, unknown> | null> {
+  if (tabId === undefined) return null;
+  const tab = await chrome.tabs.get(tabId).catch(() => undefined);
+  const info = tabInfo(tab);
+  if (!info) return null;
+  const page: Record<string, unknown> = { url: info.url, title: info.title.slice(0, PAGE_MAX.title) };
+  if (marking.annotations.length > 0 && marking.url === info.url) {
+    page.annotations = marking.annotations;
+    if (marking.viewport) page.viewport = marking.viewport;
+  }
+  return page;
+}
+
+async function sendMessage() {
+  const input = ui.input;
+  if (!input || !api || !orgId || !channelId) return;
+  const body = input.value.trim();
+  if (!body) return;
+  const clientId = crypto.randomUUID();
+  const node = bubble(body, true);
+  node.classList.add("msg--pending");
+  ui.list?.querySelector(".empty")?.remove();
+  ui.list?.append(node);
+  state.pending.set(clientId, node);
+  input.value = "";
+  fitInput();
+  scrollDown(true);
+  setWorking(true, null);
+  const page = await pageOfTab();
+  try {
+    const m = await api.send<Message>("POST", `/organizations/${orgId}/channels/${channelId}/messages`, {
+      body,
+      clientId,
+      fromBrowser: true,
+      ...(page ? { page } : {}),
+    });
+    if (page?.annotations) await clearMarks();
+    addMessage(m);
+  } catch {
+    node.classList.add("msg--failed");
+    node.title = t("panelSendFailed");
+    node.onclick = () => {
+      node.remove();
+      state.pending.delete(clientId);
+      input.value = body;
+      fitInput();
+      input.focus();
+    };
+    setWorking(false, null);
+  }
+}
+
+// ── The link: this panel is the browser agents may use ───────────────────────────────────────────────────────────────
+
+/** Says to the server that this panel is the person's browser now. Only while its tab is the one in front. */
+async function sendLink(force = false) {
+  if (!api || !orgId) return;
+  if (!force && tabId !== undefined) {
+    const tab = await chrome.tabs.get(tabId).catch(() => undefined);
+    if (!tab?.active) return;
+  }
+  await api
+    .send("PUT", `/organizations/${orgId}/tab-link`, { linkId, allowed: agents.allowed, mode: agents.mode })
+    .catch(() => undefined);
+}
+
+function startLink() {
+  clearInterval(beat);
+  void sendLink(true);
+  beat = setInterval(() => void sendLink(), 25_000);
+}
+
+function dropLink() {
+  if (!api || !orgId) return;
+  void fetch(`${api.origin}/api/app/organizations/${orgId}/tab-link`, {
+    method: "DELETE",
+    credentials: "include",
+    keepalive: true,
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ linkId }),
+  }).catch(() => undefined);
+}
+
+function stopSession() {
+  clearInterval(beat);
+  live?.close();
+  live = null;
+}
+
+/** An agent's call to this browser (`tab.call`): done on this tab, and its answer sent back. */
+function onUserEvent(event: LiveEvent) {
+  if (event.type !== "tab.call" || event.linkId !== linkId || typeof event.id !== "string") return;
+  const id = event.id;
+  const reply = (out: unknown) =>
+    api && orgId
+      ? api.send("POST", `/organizations/${orgId}/tab-calls/${id}`, { reply: out }).catch(() => undefined)
+      : undefined;
+  const run = (raw: unknown) => {
+    const call = callOf(raw);
+    if (!call) return void reply({ ok: false, error: "the panel didn't understand the call" });
+    void agents.answer(call).then((out) => reply(out));
+  };
+  if (event.call && typeof event.call === "object") run(event.call);
+  else if (api && orgId)
+    void api
+      .get<{ call: unknown }>(`/organizations/${orgId}/tab-calls/${id}`)
+      .then((out) => run(out.call))
+      .catch(() => undefined);
+}
+
+// ── Marking spots on the page (docs/adr/doug-0087-browser-annotation-mode.md) ───────────────────────────────────────
+
+const ANNOTATE_MSG_TAG = "__dougbotAnnotate";
+const marking = {
+  on: false,
+  url: "",
+  annotations: [] as PageAnnotation[],
+  viewport: undefined as ReturnType<typeof cleanViewport>,
+};
 
 function annotatorLabels() {
   return {
-    banner: t("annotateBanner") || "Modo de anotação",
-    done: t("annotateDone") || "Concluir",
-    clear: t("annotateClear") || "Limpar",
-    exit: t("annotateExit") || "Sair",
-    notePlaceholder: t("annotateNotePlaceholder") || "O que mudar aqui? (Enter)",
-    save: t("annotateSave") || "Salvar",
-    remove: t("annotateRemove") || "Remover",
-    limitReached: t("annotateLimit") || "Máximo de 10 anotações",
+    banner: t("annotateBanner"),
+    done: t("annotateDone"),
+    clear: t("annotateClear"),
+    exit: t("annotateExit"),
+    notePlaceholder: t("annotateNotePlaceholder"),
+    save: t("annotateSave"),
+    remove: t("annotateRemove"),
+    limitReached: t("annotateLimit"),
   };
 }
 
-/** Merge newly reported pins with previously probed framework metadata (preserved by selector+index). */
-function mergePins(existing: PageAnnotation[], incoming: PageAnnotation[]): PageAnnotation[] {
-  return incoming.map((pin, idx) => {
-    const prev =
-      existing[idx]?.selector === pin.selector
-        ? existing[idx]
-        : existing.find((e) => e.selector === pin.selector && e.rect.x === pin.rect.x && e.rect.y === pin.rect.y);
-    return {
-      ...pin,
-      index: idx + 1,
-      ...(!pin.dataTestId && prev?.dataTestId ? { dataTestId: prev.dataTestId } : {}),
-      ...(!pin.framework && prev?.framework ? { framework: prev.framework } : {}),
-    };
-  });
-}
-
-async function startAnnotating(tabId: number) {
-  if (annotating) await stopAnnotating(false);
+async function toggleMarking() {
+  if (tabId === undefined) return;
+  if (marking.on) return finishMarking();
   const tab = await chrome.tabs.get(tabId).catch(() => undefined);
   const info = tabInfo(tab);
-  if (!info) {
-    toSite({ type: "annotate-state", active: false, reason: "unreadable" });
-    showBar(
-      t("unreadable"),
-      el("button", { type: "button", className: "secondary small", onclick: hideBar }, t("dismiss")),
-    );
-    return;
-  }
-  try {
-    await chrome.scripting.executeScript({
-      target: { tabId },
+  if (!info) return;
+  const run = () =>
+    chrome.scripting.executeScript({
+      target: { tabId: tabId as number },
       world: "ISOLATED",
       func: installAnnotator,
       args: [{ maxPins: PAGE_MAX.maxAnnotations, labels: annotatorLabels() }],
     });
-    hideBar();
-    annotating = { tabId, url: info.url, title: info.title, annotations: [], capturing: false };
-    agents.setAnnotateState(tabId, 0);
-    toSite({ type: "annotate-state", active: true, tab: info, annotations: [] });
-  } catch {
-    const allowed = await chrome.permissions.contains({ origins: [originPattern(info.url)] });
-    toSite({ type: "annotate-state", active: false, reason: allowed ? "unreadable" : "permission" });
-    if (allowed) {
-      showBar(
-        t("unreadable"),
-        el("button", { type: "button", className: "secondary small", onclick: hideBar }, t("dismiss")),
-      );
-    } else {
-      askToRead(tabId, info.url, () => void startAnnotating(tabId));
-    }
-  }
-}
-
-async function stopAnnotating(notifySite = true) {
-  const current = annotating;
-  annotating = null;
-  agents.setAnnotateState(null, 0);
-  if (current) {
-    await chrome.tabs.sendMessage(current.tabId, { [ANNOTATE_MSG_TAG]: 1, type: "stop" }).catch(() => undefined);
-  }
-  if (notifySite) toSite({ type: "annotate-state", active: false });
-}
-
-/**
- * Composites bounding boxes and numbered badges `#1..#N` over a captured tab screenshot inside the panel's canvas
- * and returns a JPEG ArrayBuffer suitable for zero-copy `postMessage` transfer to the app frame.
- */
-async function compositeAnnotatedScreenshot(
-  dataUrl: string,
-  viewport: PageViewport,
-  annotations: PageAnnotation[],
-): Promise<ArrayBuffer> {
-  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-    const el = new Image();
-    el.onload = () => resolve(el);
-    el.onerror = () => reject(new Error("image decode failed"));
-    el.src = dataUrl;
-  });
-
-  const maxSide = 1600;
-  const rawW = img.naturalWidth || viewport.width;
-  const rawH = img.naturalHeight || viewport.height;
-  const down = Math.min(1, maxSide / Math.max(rawW, rawH));
-  const cw = Math.max(1, Math.round(rawW * down));
-  const ch = Math.max(1, Math.round(rawH * down));
-
-  const canvas = document.createElement("canvas");
-  canvas.width = cw;
-  canvas.height = ch;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("canvas unavailable");
-
-  ctx.drawImage(img, 0, 0, cw, ch);
-  const sx = cw / Math.max(1, viewport.width);
-  const sy = ch / Math.max(1, viewport.height);
-  const scale = Math.max(0.75, Math.min(2, (sx + sy) / 2));
-
-  for (const pin of annotations) {
-    const x = pin.rect.x * sx;
-    const y = pin.rect.y * sy;
-    const w = pin.rect.width * sx;
-    const h = pin.rect.height * sy;
-    if (w <= 0 || h <= 0) continue;
-
-    // Highlight box
-    ctx.save();
-    ctx.fillStyle = "rgba(224, 79, 51, 0.13)";
-    ctx.strokeStyle = "#e04f33";
-    ctx.lineWidth = Math.max(2, 2.25 * scale);
-    ctx.fillRect(x, y, w, h);
-    ctx.strokeRect(x, y, w, h);
-
-    // Numbered circular badge at top-left corner (clamped inside canvas)
-    const radius = Math.round(13 * scale);
-    const bx = Math.max(radius + 3, Math.min(cw - radius - 3, x));
-    const by = Math.max(radius + 3, Math.min(ch - radius - 3, y));
-    ctx.beginPath();
-    ctx.arc(bx, by, radius, 0, Math.PI * 2);
-    ctx.fillStyle = "#e04f33";
-    ctx.fill();
-    ctx.lineWidth = Math.max(2, 2 * scale);
-    ctx.strokeStyle = "#ffffff";
-    ctx.stroke();
-
-    ctx.fillStyle = "#ffffff";
-    ctx.font = `700 ${Math.round(12 * scale)}px Inter, -apple-system, BlinkMacSystemFont, sans-serif`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(String(pin.index), bx, by + 0.5);
-    ctx.restore();
-  }
-
-  const blob = await new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("canvas export failed"))), "image/jpeg", 0.82);
-  });
-  return blob.arrayBuffer();
-}
-
-async function captureAnnotationSession() {
-  const session = annotating;
-  if (!session || session.capturing) return;
-  session.capturing = true;
   try {
-    const prepared = (await chrome.tabs
-      .sendMessage(session.tabId, { [ANNOTATE_MSG_TAG]: 1, type: "prepare-capture" })
-      .catch(() => null)) as {
-      ok?: boolean;
-      url?: unknown;
-      title?: unknown;
-      viewport?: unknown;
-      annotations?: unknown;
-    } | null;
-
-    const freshAnnotations = prepared?.annotations ? cleanAnnotations(prepared.annotations) : undefined;
-    const annotations = freshAnnotations ? mergePins(session.annotations, freshAnnotations) : session.annotations;
-    const viewport = cleanViewport(prepared?.viewport) ?? session.viewport ?? { width: 1280, height: 720, dpr: 1 };
-
-    // Wait one tick after the content script hid the overlay so Chrome paints the clean page before capture.
-    await new Promise((r) => setTimeout(r, 40));
-
-    let screenshot: ArrayBuffer | null = null;
+    await run();
+  } catch {
+    // The site isn't allowed yet: asked on this click.
+    const granted = await chrome.permissions.request({ origins: [originPattern(info.url)] }).catch(() => false);
+    if (!granted) return;
     try {
-      const dataUrl = await chrome.tabs.captureVisibleTab(windowId, { format: "jpeg", quality: 75 });
-      if (dataUrl) screenshot = await compositeAnnotatedScreenshot(dataUrl, viewport, annotations);
+      await run();
     } catch {
-      screenshot = null;
-    }
-
-    const page = cleanRead({
-      url: prepared?.url ?? session.url,
-      title: prepared?.title ?? session.title,
-      viewport,
-      annotations,
-    });
-
-    await stopAnnotating(false);
-    if (!page) {
-      toSite({ type: "annotate-state", active: false, reason: "unreadable" });
       return;
     }
-    if (screenshot) {
-      toSite({ type: "annotate-captured", page, screenshot, mimeType: "image/jpeg" }, [screenshot]);
-    } else {
-      toSite({ type: "annotate-captured", page });
-    }
-  } catch {
-    if (annotating === session) {
-      session.capturing = false;
-      await chrome.tabs
-        .sendMessage(session.tabId, { [ANNOTATE_MSG_TAG]: 1, type: "restore-after-capture" })
-        .catch(() => undefined);
-    }
-    toSite({ type: "annotate-state", active: Boolean(annotating), reason: "capture-failed" });
   }
+  marking.on = true;
+  marking.url = info.url;
+  agents.setAnnotateState(tabId, marking.annotations.length);
+  drawMarks();
 }
 
-async function probePinFramework(tabId: number, x: number, y: number): Promise<FrameworkProbeResult | null> {
-  try {
-    const [res] = await chrome.scripting.executeScript({
-      target: { tabId },
-      world: "MAIN",
-      func: probeFrameworkAtPoint,
-      args: [x, y],
-    });
-    return (res?.result as FrameworkProbeResult | null | undefined) ?? null;
-  } catch {
-    return null;
+async function finishMarking() {
+  marking.on = false;
+  agents.setAnnotateState(null, 0);
+  if (tabId !== undefined) {
+    const prepared = (await chrome.tabs
+      .sendMessage(tabId, { [ANNOTATE_MSG_TAG]: 1, type: "prepare-capture" })
+      .catch(() => null)) as { annotations?: unknown; viewport?: unknown } | null;
+    const fresh = prepared?.annotations ? cleanAnnotations(prepared.annotations) : undefined;
+    if (fresh) marking.annotations = fresh;
+    marking.viewport = cleanViewport(prepared?.viewport) ?? marking.viewport;
+    await chrome.tabs.sendMessage(tabId, { [ANNOTATE_MSG_TAG]: 1, type: "stop" }).catch(() => undefined);
   }
+  drawMarks();
+  ui.input?.focus();
+}
+
+async function clearMarks() {
+  if (marking.on && tabId !== undefined) {
+    await chrome.tabs.sendMessage(tabId, { [ANNOTATE_MSG_TAG]: 1, type: "stop" }).catch(() => undefined);
+  }
+  marking.on = false;
+  marking.annotations = [];
+  agents.setAnnotateState(null, 0);
+  drawMarks();
+}
+
+function drawMarks() {
+  if (ui.markButton) ui.markButton.dataset.on = marking.on ? "1" : "";
+  const box = ui.marks;
+  if (!box) return;
+  const n = marking.annotations.length;
+  if (!marking.on && n === 0) {
+    box.hidden = true;
+    box.replaceChildren();
+    return;
+  }
+  box.hidden = false;
+  box.replaceChildren(
+    el("span", {}, marking.on && n === 0 ? t("annotateBanner") : t("panelMarked", String(n))),
+    marking.on
+      ? el("button", { type: "button", className: "link", onclick: () => void finishMarking() }, t("annotateDone"))
+      : el("button", { type: "button", className: "link", onclick: () => void clearMarks() }, t("panelUnmark")),
+  );
 }
 
 chrome.runtime.onMessage.addListener((raw, sender) => {
-  if (!annotating || !raw || typeof raw !== "object") return;
-  if (sender.tab?.id !== annotating.tabId) return;
+  if (!raw || typeof raw !== "object" || sender.tab?.id !== tabId) return;
   const msg = raw as Record<string, unknown>;
   if (msg[ANNOTATE_MSG_TAG] !== 1) return;
-
   if (msg.type === "exited") {
-    annotating = null;
+    marking.on = false;
     agents.setAnnotateState(null, 0);
-    toSite({ type: "annotate-state", active: false });
+    drawMarks();
     return;
   }
   if (msg.type === "request-capture") {
-    void captureAnnotationSession();
+    void finishMarking();
     return;
   }
   const vp = cleanViewport(msg.viewport);
-  if (vp) annotating.viewport = vp;
+  if (vp) marking.viewport = vp;
+  if (
+    msg.type === "pin-added" ||
+    msg.type === "pin-updated" ||
+    msg.type === "pin-removed" ||
+    msg.type === "pins-cleared"
+  ) {
+    marking.annotations = cleanAnnotations(msg.annotations) ?? [];
+    agents.setAnnotateState(tabId ?? null, marking.annotations.length);
+    drawMarks();
+  }
+});
 
-  if (msg.type === "pin-added") {
-    const incoming = cleanAnnotations(msg.annotations) ?? [];
-    annotating.annotations = mergePins(annotating.annotations, incoming);
-    agents.setAnnotateState(annotating.tabId, annotating.annotations.length);
-    const addedIndex = typeof msg.index === "number" ? msg.index : annotating.annotations.length;
-    const pt = msg.point as { x?: unknown; y?: unknown } | undefined;
-    toSite({ type: "annotate-update", annotations: annotating.annotations, viewport: annotating.viewport });
-    if (pt && typeof pt.x === "number" && typeof pt.y === "number") {
-      const tabId = annotating.tabId;
-      const sessionRef = annotating;
-      void probePinFramework(tabId, pt.x, pt.y).then((probed) => {
-        if (!probed || annotating !== sessionRef) return;
-        const target = sessionRef.annotations[addedIndex - 1];
-        if (!target) return;
-        const enriched = cleanAnnotation(
-          {
-            ...target,
-            ...(probed.dataTestId && !target.dataTestId ? { dataTestId: probed.dataTestId } : {}),
-            ...(probed.framework ? { framework: probed.framework } : {}),
-          },
-          addedIndex,
-        );
-        if (!enriched) return;
-        sessionRef.annotations[addedIndex - 1] = enriched;
-        toSite({ type: "annotate-update", annotations: sessionRef.annotations, viewport: sessionRef.viewport });
-      });
-    }
+// ── Replies on X that call DougBot (docs/adr/doug-0148-x-replies.md) ──────────────────────────────────────────────
+
+const isX = (url: string) => /^https:\/\/(www\.)?(x|twitter)\.com\//.test(url);
+
+/**
+ * On x.com, in a workspace with the X agent and before the person allowed it: one bar that asks to see their replies
+ * that mention DougBot there. Allowed, the script on x.com starts on this tab at once and on every X tab from then on.
+ */
+async function drawXOffer() {
+  const bar = ui.xBar;
+  if (!bar || tabId === undefined || !api || !orgId) return;
+  const tab = await chrome.tabs.get(tabId).catch(() => undefined);
+  const allowed = await chrome.permissions.contains({ origins: [...X_ORIGINS] }).catch(() => false);
+  if (!tab?.url || !isX(tab.url) || allowed) {
+    bar.hidden = true;
     return;
   }
-
-  if (msg.type === "pin-updated" || msg.type === "pin-removed" || msg.type === "pins-cleared") {
-    const incoming = cleanAnnotations(msg.annotations) ?? [];
-    annotating.annotations = mergePins(annotating.annotations, incoming);
-    agents.setAnnotateState(annotating.tabId, annotating.annotations.length);
-    toSite({ type: "annotate-update", annotations: annotating.annotations, viewport: annotating.viewport });
+  const view = await api
+    .get<{ agent: { id: string } | null; handles: string[] }>(`/organizations/${orgId}/x-replies`)
+    .catch(() => null);
+  if (!view?.agent) {
+    bar.hidden = true;
+    return;
   }
-});
+  const allow = el("button", { type: "button", className: "primary small" }, t("xAllow"));
+  allow.onclick = async () => {
+    const granted = await chrome.permissions.request({ origins: [...X_ORIGINS] }).catch(() => false);
+    if (!granted) return;
+    if (tabId !== undefined)
+      await chrome.scripting
+        .executeScript({ target: { tabId }, files: ["x-replies.js"], world: "ISOLATED" })
+        .catch(() => undefined);
+    bar.hidden = true;
+  };
+  bar.dataset.tone = "neutral";
+  bar.replaceChildren(
+    el("span", { className: "bar__dot" }),
+    el("span", { className: "bar__text" }, t("xAllowAsk", `@${view.handles[0] ?? "dougbotapp"}`)),
+    el("span", { className: "bar__actions" }, allow),
+  );
+  bar.hidden = false;
+}
 
-// ── The site's messages ──────────────────────────────────────────────────────────────────────────────────────────────
+/** A reply on X just went to the X agent from this tab: the panel turns to that conversation. */
+async function followXReply(sent: XReplySent | undefined) {
+  if (!sent || sent.tabId !== tabId || Date.now() - sent.at > 60_000) return;
+  if (sent.notSetUp) return showXNote(t("xNotSetUp"));
+  if (sent.failed) return showXNote(t("xFailed"));
+  if (!sent.orgId || !sent.agentId) return;
+  const found = agentList.find((a) => a.id === sent.agentId);
+  if (!api || orgId !== sent.orgId || !found) return void start();
+  if (agent?.id === found.id) return;
+  agent = found;
+  const select = root.querySelector<HTMLSelectElement>(".head .pick:not(.pick--org)");
+  if (select) select.value = found.id;
+  const nextFace = face(found, "s");
+  ui.headFace?.replaceWith(nextFace);
+  ui.headFace = nextFace;
+  void openChat(startSeq);
+}
 
-window.addEventListener("message", (event) => {
-  if (!server || !frame || event.origin !== server || event.source !== frame.contentWindow) return;
-  const message = siteMessage(event.data);
-  if (!message) return;
-  if (message.type === "ready") {
-    void sendTab();
-    sendLink();
-  } else if (message.type === "tab-link?") sendLink();
-  else if (message.type === "tab-call") {
-    const call = callOf(message.call);
-    const id = message.id;
-    if (!call) toSite({ type: "tab-reply", id, reply: { ok: false, error: "the panel didn't understand the call" } });
-    else void agents.answer(call).then((reply) => toSite({ type: "tab-reply", id, reply }));
-  } else if (message.type === "read-page") {
-    void besideTab().then((tab) => {
-      if (tab?.id !== undefined) void readTab(tab.id);
-      else toSite({ type: "page-error", reason: "unreadable" });
-    });
-  } else if (message.type === "annotate-start") {
-    void besideTab().then((tab) => {
-      if (tab?.id !== undefined) void startAnnotating(tab.id);
-      else toSite({ type: "annotate-state", active: false, reason: "unreadable" });
-    });
-  } else if (message.type === "annotate-stop") {
-    void stopAnnotating(true);
-  } else if (message.type === "annotate-remove") {
-    if (!annotating) return;
-    const sessionRef = annotating;
-    void chrome.tabs
-      .sendMessage(sessionRef.tabId, { [ANNOTATE_MSG_TAG]: 1, type: "remove-pin", index: message.index })
-      .catch(() => undefined);
-  } else if (message.type === "annotate-note") {
-    if (!annotating) return;
-    const sessionRef = annotating;
-    const pin = sessionRef.annotations[message.index - 1];
-    if (pin) {
-      pin.note = message.note;
-      toSite({ type: "annotate-update", annotations: sessionRef.annotations, viewport: sessionRef.viewport });
-    }
-    void chrome.tabs
-      .sendMessage(sessionRef.tabId, {
-        [ANNOTATE_MSG_TAG]: 1,
-        type: "update-note",
-        index: message.index,
-        note: message.note,
-      })
-      .catch(() => undefined);
-  } else if (message.type === "annotate-capture") {
-    void captureAnnotationSession();
-  } else if (message.type === "open") {
-    // A link from the chat opens in a tab right beside the one in front, and is read for the conversation once it
-    // loads (where the person lets the extension read that site).
-    void besideTab().then(async (active) => {
-      const tab = await chrome.tabs.create({
-        url: message.url,
-        windowId,
-        active: true,
-        ...(active ? { index: active.index + 1 } : {}),
-        ...(active?.id !== undefined ? { openerTabId: active.id } : {}),
-      });
-      if (tab.id !== undefined) readOnLoad.add(tab.id);
-    });
-  }
-});
+function showXNote(text: string) {
+  const bar = ui.xBar;
+  if (!bar) return;
+  bar.dataset.tone = "waiting";
+  bar.replaceChildren(el("span", { className: "bar__dot" }), el("span", { className: "bar__text" }, text));
+  bar.hidden = false;
+}
+
+// ── The tab ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 chrome.tabs.onActivated.addListener((info) => {
-  if (info.windowId !== windowId) return;
-  if (annotating && annotating.tabId !== info.tabId) void stopAnnotating(true);
-  void sendTab();
+  // This panel's tab came to the front: it is the person's browser for agents again.
+  if (info.tabId === tabId) void sendLink(true);
 });
 
-chrome.tabs.onRemoved.addListener((tabId) => {
-  if (annotating && annotating.tabId === tabId) {
-    annotating = null;
-    agents.setAnnotateState(null, 0);
-    toSite({ type: "annotate-state", active: false });
+chrome.tabs.onRemoved.addListener((closed) => {
+  if (closed === tabId) {
+    dropLink();
+    stopSession();
   }
 });
 
-chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
-  if (tab.windowId !== windowId) return;
-  if (annotating && annotating.tabId === tabId && change.url && change.url !== annotating.url) {
-    annotating = null;
-    agents.setAnnotateState(null, 0);
-    toSite({ type: "annotate-state", active: false });
+chrome.tabs.onUpdated.addListener((updated, change, tab) => {
+  // Signed in, in the tab the panel opened for it: the panel goes on.
+  if (api === null && change.status === "complete" && tab.url) {
+    void savedServer().then((server) => {
+      if (
+        server &&
+        tab.url?.startsWith(`${server}/`) &&
+        !/^\/(login|signup|sign-up|register)/.test(new URL(tab.url).pathname)
+      )
+        void start();
+    });
   }
-  if (tab.active && (change.url || change.title || change.status === "complete")) void sendTab();
-  // Signed in in a tab of the server: the panel opens the conversations.
-  if (server && change.status === "complete" && !frame && tab.url?.startsWith(`${server}/`)) {
-    const path = new URL(tab.url).pathname;
-    if (!/^\/(login|signup|sign-up|register)/.test(path)) void start();
-  }
-  if (change.status === "complete" && readOnLoad.delete(tabId)) void readTab(tabId);
+  if (updated !== tabId) return;
+  if (change.title !== undefined || change.url !== undefined || change.favIconUrl !== undefined) void drawHere();
+  if (change.url !== undefined) void drawXOffer();
+  if (change.url && marking.url && change.url !== marking.url && marking.annotations.length > 0) void clearMarks();
 });
+
+window.addEventListener("pagehide", () => dropLink());
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && SERVER_KEY in changes) void start();
+  if (area === "local" && X_REPLY_KEY in changes) void followXReply(changes[X_REPLY_KEY]?.newValue as XReplySent);
 });
 
 void start();

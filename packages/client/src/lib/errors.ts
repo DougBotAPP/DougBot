@@ -429,7 +429,7 @@ const KNOWN = {
   "skill.run_no_steps": "errors.skill.runNoSteps",
   "skill.duplicate_input": "errors.skill.duplicateInput",
   "skill.step_required": "errors.skill.stepRequired",
-  // Skills from the person's computer (docs/adr/doug-0147-skills-from-the-computer.md).
+  // Skills from the person's computer (docs/adr/doug-0153-skills-from-the-computer.md).
   "skill.computer_too_large": "errors.skill.computerTooLarge",
   "skill.computer_gone": "errors.skill.computerGone",
   "machine.skills_system": "errors.skill.computerSystem",

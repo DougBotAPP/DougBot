@@ -8,7 +8,7 @@ const slice = (from: string) =>
 const install = slice("function InstallSkill(");
 const sheet = slice("function ComputerSkillsSheet(");
 
-// docs/adr/doug-0147-skills-from-the-computer.md
+// docs/adr/doug-0153-skills-from-the-computer.md
 describe("Instalar habilidade › Do computador on the phone, as the web's tab", () => {
   test("a row over the tabs opens the computer's skills in a sheet, unless an agent's link opened the screen", () => {
     expect(install).toContain("useComputerSkills(orgId, personal, !initialUrl)");

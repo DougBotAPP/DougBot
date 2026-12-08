@@ -2,8 +2,11 @@ import { expoClient } from "@better-auth/expo/client";
 import type { SignInProvider } from "@dougbot/client";
 import { createAuthClient } from "better-auth/react";
 import { getRandomBytes } from "expo-crypto";
+import * as Linking from "expo-linking";
 import * as SecureStore from "expo-secure-store";
+import * as WebBrowser from "expo-web-browser";
 import i18n from "i18next";
+import { Platform } from "react-native";
 import { SCHEME } from "@/config";
 import { placeKey, prefixOf } from "./server";
 import { cookieTo, serverOf } from "./server-choice";
@@ -97,6 +100,39 @@ export async function signInWithBrowser(
   // drops from the link, so the screen says why instead of "it didn't finish".
   const refused = redeemed?.data?.error;
   return refused ? { ...res, error: { status: 403, code: refused, message: "", statusText: "" } } : res;
+}
+
+/**
+ * "Continue with Google" on a server with no Google client of its own, through DougBot's relay (docs/adr/
+ * doug-0061-google-relay.md, addendum 2026-12-07). The system browser opens the server's relay start with this app's
+ * challenge and a link back into it; the server leaves no session in that browser and comes back with a one-time code
+ * (`phone_code`), traded here with the verifier as `signInWithBrowser`'s is. The answer's cookie is the session, kept
+ * by the Expo plugin as any other. `access`: an early-access link's token, for the sign-up it opens.
+ */
+export async function signInWithGoogleRelay(
+  request: { callbackURL: string; access?: string },
+  place: string = placeKey(),
+): Promise<{ error: { status: number; code: string; message: string; statusText: string } | null }> {
+  const verifier = newVerifier(getRandomBytes);
+  const back = request.callbackURL.startsWith("/") ? Linking.createURL(request.callbackURL) : request.callbackURL;
+  const params = new URLSearchParams({ redirect: back, challenge: challengeOf(verifier) });
+  if (request.access) params.set("access", request.access);
+  // As the Expo plugin does before its own: a sheet left open on Android takes the next one's answer.
+  if (Platform.OS === "android") {
+    try {
+      WebBrowser.dismissAuthSession();
+    } catch {}
+  }
+  const start = `${serverOf(place)}/api/auth/google-relay/start?${params}`;
+  const opened = await WebBrowser.openAuthSessionAsync(start, back);
+  // Closed before the end: nothing to trade, the screen says the sign-in didn't finish.
+  const code = opened.type === "success" ? new URL(opened.url).searchParams.get("phone_code") : null;
+  if (!code) return { error: null };
+  const redeemed = await authClient(place)
+    .$fetch<{ signedIn: boolean; error?: string }>("/phone/redeem", { method: "POST", body: { verifier, code } })
+    .catch(() => null);
+  const refused = redeemed?.data?.error;
+  return { error: refused ? { status: 403, code: refused, message: "", statusText: "" } : null };
 }
 
 const cookies = new Map<string, string>();

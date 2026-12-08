@@ -61,6 +61,10 @@ Components
 27. Calendar events follow Google Calendar's look, with no curved accent border.
 28. A long-running screen always has a way out (stop or back). A failure says what happened and offers a retry.
 29. Motion is smooth. Nothing pops in, not a new card, not an opened thread.
+29b. A list never removes a row above what the person reads while it glides. A conversation's mounted window only grows
+    as rows arrive at its end (the reply, the agent's quick line, a notice) and gives the extra rows back at rest, 350 ms
+    after the last scroll. A row taken from the top mid-glide made Chromium on a Mac jump the list back up and blank the
+    new message. `apps/web/src/chat/timeline-window.ts`, held by `apps/web/test/timeline-window.test.ts`.
 29a. A control that saves as it is let go of holds what was chosen until its last save is read back. It never goes back to the old value first. Saves go one at a time and the last one wins (`useHeldStep` in packages/ui, `useBrainChoice` on the phone). An option that belongs to a choice (a model's effort) opens right under that choice, never at the foot of the list, and picking the choice doesn't close the card. Held by `packages/ui/test/effort-slider.test.tsx` and `apps/web/test/*model-picker.test.tsx`.
 30. Scrolling columns hide their thumb until hover.
 31. Emails carry the DougBot look in light and dark clients.
@@ -143,6 +147,18 @@ Type (the email pane, 7 December 2026)
     for them, only a number that changes in place does (`tabular-nums` on its own class). Words beside a chip are the
     chip's size, and one line of words beside a 32 button sits on its middle. `apps/web/test/vidro-rules.test.ts`
     holds the first.
+
+Native first on the iPhone (7 December 2026)
+66. Where iOS has the control, the phone uses it: a field, a menu, a switch, a segmented control. A new one is a
+    `*.ios.tsx` beside an Android file of the same name, never an import of `@expo/ui` from a shared file, and an
+    action picked in a system menu runs after `MENU_GONE_MS`. `apps/mobile/test/features/native-ios.test.ts` holds it.
+
+Light motion on the phone (7 December 2026)
+67. The phone keeps still (`CALM`); what moves is light motion alone (`apps/mobile/src/ui/motion/light.ts`): an
+    entrance is opacity and a rise of at most 12 points in at most 400 ms, a loop is a transform on the UI thread that
+    runs only while `loopRuns` holds (stopped the moment the app isn't `active`), and each says
+    `ReduceMotion.Never` and reads `useLightMotion` itself. Never a blur, a shader, a frame callback or a render per
+    frame for it. `apps/mobile/test/calm.test.ts` holds it.
 
 No machine words
 53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing

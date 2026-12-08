@@ -103,7 +103,10 @@
       "cloud": "DougBot Cloud",
       "cloudText": "Tylko z zaproszeniem.",
       "cloudSignIn": "Zaloguj się do DougBot Cloud",
-      "neither": "Nie masz żadnego?"
+      "neither": "Nie masz żadnego?",
+      "cloudFor": "Dla zaproszonych i firm, które wdrożył zespół DougBot.",
+      "cloudOnly": "Jeśli zespół DougBot nie wdrożył Twojej firmy i nie masz zaproszenia, Twój e-mail tu nie zadziała.",
+      "findQr": "Gdzie jest kod QR?"
     }
   },
   "org": {

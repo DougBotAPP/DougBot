@@ -5,6 +5,7 @@ setupDom();
 
 import type { SignInOptions } from "@dougbot/client";
 import { act, cleanup, fireEvent } from "@testing-library/react";
+import { setNavigateAway } from "@/lib/navigate";
 import { createFakeApi, seedState } from "./fake-api";
 import { createFakeAuth } from "./fake-auth";
 import { renderApp, screen, settle } from "./render";
@@ -79,6 +80,35 @@ describe("in the Mac app's window", () => {
       expect(url.searchParams.get("request")).not.toBe(verifiers[0]);
     } finally {
       assign.restore();
+    }
+  });
+
+  test("Google through DougBot's relay is offered too, and opens in the browser, never in the window", async () => {
+    app().__agentesDesktop = { version: "0.6.0" };
+    const assign = recordAssign();
+    const left: string[] = [];
+    setNavigateAway((url) => left.push(url));
+    const { auth, calls } = createFakeAuth();
+    const api = createFakeApi(seedState({ me: null }));
+    api.account.signInOptions = async () => ACCOUNT;
+    const config = api.account.authConfig;
+    api.account.authConfig = async () => ({
+      ...(await config()),
+      googleRelay: true,
+      socialProviders: { google: false, github: false },
+    });
+    try {
+      await renderApp("/login", { api, auth });
+      await act(async () => fireEvent.click(screen().getByRole("button", { name: /Continuar com Google/ })));
+      await settle(6);
+      expect(left).toEqual([]);
+      expect(calls.some((c) => c.method === "signInSocial")).toBe(false);
+      const url = new URL(assign.urls[0] ?? "", "https://app.agentes.chat");
+      expect(url.pathname).toBe("/desktop/sign-in");
+      expect(url.searchParams.get("provider")).toBe("google");
+    } finally {
+      assign.restore();
+      setNavigateAway((url) => window.location.assign(url));
     }
   });
 
@@ -182,6 +212,24 @@ describe("in the browser, for the app", () => {
         `/desktop/sign-in?provider=google&request=${request}`,
       ],
     });
+  });
+
+  test("on a server with no Google client of its own, Google goes through DougBot's relay and back here", async () => {
+    const left: string[] = [];
+    setNavigateAway((url) => left.push(url));
+    try {
+      const api = createFakeApi(seedState({ me: null }));
+      const config = api.account.authConfig;
+      api.account.authConfig = async () => ({ ...(await config()), googleRelay: true });
+      const { auth, calls } = createFakeAuth();
+      await renderApp(`/desktop/sign-in?provider=google&request=${request}&access=${ACCESS}`, { api, auth });
+      await settle(3);
+      const back = `/desktop/sign-in?provider=google&request=${request}&done=1`;
+      expect(left).toEqual([`/api/auth/google-relay/start?${new URLSearchParams({ redirect: back, access: ACCESS })}`]);
+      expect(calls).toEqual([]);
+    } finally {
+      setNavigateAway((url) => window.location.assign(url));
+    }
   });
 
   test("a link straight to the end hands nothing over without a real request", async () => {

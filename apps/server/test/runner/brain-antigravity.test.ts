@@ -25,6 +25,7 @@ import {
   AGY_NETWORK_COMMANDS,
   AGY_PLANTED,
   AGY_SIGN_IN_FILE,
+  type AgySignIn,
   agyAuthOf,
   agyKeepsFileToken,
   agyMcpConfig,
@@ -36,6 +37,7 @@ import {
   prepareAgyHome,
   writeAgySettings,
 } from "../../runner/agy-home";
+import { ownAgyHome } from "../../runner/agy-own";
 import {
   AGY_SANDBOX_NOTE,
   type AntigravityBrainContext,
@@ -324,18 +326,27 @@ test("an account's folder is the CLI's whole home: no keyring, no Gemini key or 
   expect(codex.GEMINI_API_KEY).toBeUndefined();
 });
 
-test.skipIf(!posix)("detection: the CLI's version line and the models it lists", async () => {
-  const run = (command: string, args: string[]) =>
-    command === "agy"
-      ? args[0] === "--version"
-        ? { status: 0, stdout: "agy 1.4.12\n" }
-        : { status: 0, stdout: "gemini-3.8-flash-medium   Gemini 3.8 Flash (Medium)\n" }
-      : { status: 1, stdout: "" };
-  expect((await detectExecutors(run)).found.antigravity).toEqual({
-    version: "agy 1.4.12",
-    models: [{ id: "gemini-3.8-flash-medium", label: "Gemini 3.8 Flash (Medium)" }],
-  });
-});
+test.skipIf(!posix)(
+  "detection: the CLI's version line, the models it lists, and whether its own sign-in thinks (they listed)",
+  async () => {
+    let signedIn = true;
+    const run = (command: string, args: string[]) =>
+      command === "agy"
+        ? args[0] === "--version"
+          ? { status: 0, stdout: "agy 1.4.12\n" }
+          : signedIn
+            ? { status: 0, stdout: "gemini-3.8-flash-medium   Gemini 3.8 Flash (Medium)\n" }
+            : { status: 1, stdout: "Error: Please sign in to view available models." }
+        : { status: 1, stdout: "" };
+    expect((await detectExecutors(run)).found.antigravity).toEqual({
+      version: "agy 1.4.12",
+      models: [{ id: "gemini-3.8-flash-medium", label: "Gemini 3.8 Flash (Medium)" }],
+      loggedIn: true,
+    });
+    signedIn = false;
+    expect((await detectExecutors(run)).found.antigravity).toEqual({ version: "agy 1.4.12", loggedIn: false });
+  },
+);
 
 function turnContext(root: string) {
   const ws = path.join(root, "ws");
@@ -355,6 +366,8 @@ function turnContext(root: string) {
       },
       mcp: { socketPath: path.join(home, "mcp.sock"), command: ["/usr/bin/agentes-runner"] },
       spawn: ((_, args, options) => spawn(process.execPath, [FAKE, ...args], options)) as Spawn,
+      // No sign-in at this computer's terminal unless a test gives one (never the real one of whoever runs the tests).
+      ownSignIn: async () => null,
     },
   };
 }
@@ -509,6 +522,32 @@ test.skipIf(!posix)(
     for (const platform of ["darwin", "win32"] as const) {
       expect(await final({}, { ...ctx, platform })).toMatchObject({ code: "not_logged_in" });
     }
+  },
+  20_000,
+);
+
+test.skipIf(!posix)(
+  "no account: a copy of the computer's own sign-in in the runner's home thinks, never in an agent's worker",
+  async () => {
+    const root = tempDir("brain-agy-");
+    dirs.push(root);
+    const { ctx, home } = turnContext(root);
+    const own: AgySignIn = {
+      auth: { token: { ...TOKEN, expiry: "2026-12-07T13:00:00Z" }, auth_method: "consumer", id_token_email: "p@x.dev" },
+      type: "oauth-personal",
+    };
+    const log = path.join(root, "agy.log");
+    process.env.FAKE_AGY_LOG = log;
+    for (const platform of ["linux", "darwin"] as const) {
+      const events = await run({ ...ctx, platform, ownSignIn: async () => own }, turn({ account: undefined }));
+      expect(events.at(-1)).toMatchObject({ type: "done" });
+    }
+    const ownHome = ownAgyHome(home);
+    expect(JSON.parse(readFileSync(path.join(ownHome, AGY_SIGN_IN_FILE), "utf8"))).toEqual(own.auth);
+    expect(logOf(log).every((l) => l.home === ownHome)).toBe(true);
+    // An agent's worker (system mode) is the agent's own OS user: never the person's sign-in there.
+    const worker = await run({ ...ctx, noOwnSignIn: true, ownSignIn: async () => own }, turn({ account: undefined }));
+    expect(worker.at(-1)).toMatchObject({ type: "error", code: "not_logged_in" });
   },
   20_000,
 );

@@ -14,7 +14,7 @@ import { RunnerError } from "./errors";
 
 /**
  * The skills this computer's own Claude Code and Codex already have, brought into the workspace by the person who
- * connected it (docs/adr/doug-0147-skills-from-the-computer.md). Read only: one folder per skill straight under each of
+ * connected it (docs/adr/doug-0153-skills-from-the-computer.md). Read only: one folder per skill straight under each of
  * `COMPUTER_SKILL_ROOTS` in the runner's home. A skill folder may be a link (installers link one folder into several
  * CLIs); inside it nothing that is a link is read, and nothing past `COMPUTER_SKILL_BYTES` leaves the computer.
  */

@@ -96,3 +96,32 @@ the same rule (`labShape`: a team's workspace without Modo Dev; Modo Dev and a p
    for the main action and the pale green for my bubble. `GlassCard` is a single view, and every gradient drawn from a
    look's fill (buttons, filters, segmented controls, grouped lists, the composer, voice, WhatsApp, the portal, the
    computer's dock, calls) is a plain `GlassFill`. The identity stays: the stage, the lime, the Doug and the faces.
+
+## Addendum 2026-12-07: the system's controls inside the screen too
+
+The bar and the tabs were already the system's; what a person touches most inside a conversation was still drawn by
+us over the screen: the composer's field, the "+" sheet of attachments, "···", the switches and the segmented
+controls. On iOS each of those becomes the system's own control, where one exists, so it scrolls, selects, opens and
+closes as every other app on the phone, at the system's speed and with its accessibility.
+
+1. **The composer's field** is SwiftUI's `TextField` (`@expo/ui/swift-ui`, vertical, one to six lines) on iPhones with
+   Liquid Glass: `apps/mobile/src/ui/NativeField.ios.tsx` behind the `NativeFieldHandle` the composer already used
+   (`set`, `select`, `focus`, `blur`), so mentions, formatting, drafts and dictation keep working. The field's own
+   echo of a change the app made is told apart (`onChange(text, echo)`), so typing indicators fire only for the
+   person's keys. Older iPhones and Android keep React Native's `TextInput`.
+2. **One system glass, the composer's.** Under that field the composer's background is `GlassView` (expo-glass-effect,
+   the system's Liquid Glass) instead of our solid surface. docs/adr/doug-0147-mobile-stability-first.md keeps every
+   glass of our own solid; this one view is the system's own material on the one surface that always shows, never
+   animated by us, and it only appears where `isLiquidGlassAvailable()`. If the suspend watchdog comes back, it is the
+   first thing to turn off (`NATIVE_FIELD`).
+3. **Menus are the system's** (`apps/mobile/src/ui/SystemMenu.ios.tsx` on `@expo/ui/community/menu`): the composer's
+   "+", the attachment strip's "+" and the conversation's "···" (a `HeaderAction.menu`, `headerMenuOf`) open UIMenu
+   with SF Symbols (`MENU_SF`), one inline section per group (`menuActions`). What was picked runs once the menu is
+   gone (`MENU_GONE_MS`), since a picker presented while it still animated out was taken away with it. A person's DM
+   and a thread keep their sheet, which shows more than a list. Android keeps the app's menus.
+4. **Switches are `Switch`** on both platforms (the lime when on); **segmented controls** that span the width and
+   hold words alone are SwiftUI's segmented `Picker` on iOS (`SegmentedNative.ios.tsx`); one with a count or an icon
+   keeps ours.
+5. **Android never loads @expo/ui.** Only `*.ios.tsx` files import it (a shared file borrows its types alone), each
+   with an Android file of the same name, and `expo.autolinking.android.exclude` leaves the module out of Android's
+   build. `apps/mobile/test/features/native-ios.test.ts` holds all of it.

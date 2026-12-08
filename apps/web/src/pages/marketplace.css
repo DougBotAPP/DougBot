@@ -123,6 +123,12 @@
   color: var(--ink2);
   overflow-wrap: anywhere;
 }
+/* A listing on its way to every server (doug-0151): its review's line and the button, on a quiet plate. */
+.mp-feed {
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--sunken);
+}
 .mp-know {
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-lg);

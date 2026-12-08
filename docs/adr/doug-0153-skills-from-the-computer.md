@@ -1,4 +1,4 @@
-# ADR doug-0147: Skills from the person's computer
+# ADR doug-0153: Skills from the person's computer
 
 - Status: Accepted
 - Date: 2026-12-07
@@ -17,7 +17,7 @@ settings runs outside our checks (ADR 0117). That stays: what changes is how a s
 
 ## Decision
 
-1. Protocol 81 (`COMPUTER_SKILLS_PROTOCOL`, additive) gives the runner two read-only ops. `skills.find` lists every
+1. Protocol 82 (`COMPUTER_SKILLS_PROTOCOL`, additive) gives the runner two read-only ops. `skills.find` lists every
    folder straight under `COMPUTER_SKILL_ROOTS` in the runner's home, with the first 8 KB of its `SKILL.md` (the
    frontmatter), its file count and bytes, at most 200 folders. `skills.read` returns one of those folders whole, in
    base64, up to 5 MB (`COMPUTER_SKILL_BYTES`, inside one frame). The folder must be one name straight under a root

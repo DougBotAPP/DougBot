@@ -1863,7 +1863,9 @@ export function createSandboxToolSource(
           };
         }
         return {
-          content: `Asked the owner of ${targetName} for ${result.path}; they decide on that computer. You will be woken in this conversation when they answer: tell the people you asked (and why) and end your turn.`,
+          // Issue #414: the reply said "pedi acesso" and pasted the terminal command, never that the agent can't read
+          // the folder now. The note under it already shows the command to who owns the computer.
+          content: `Asked the owner of ${targetName} for ${result.path}; they decide on that computer. You can't read or use that folder until they allow it. You will be woken in this conversation when they answer: tell the people in one or two lines that you can't see it yet, that you asked the owner of ${targetName} (and why), and what you'll do once it's allowed; never write a command for it (the note under your message shows it to who can allow it). Then end your turn.`,
           data: { requestId: result.requestId, status: "pending" },
         };
       } catch (error) {

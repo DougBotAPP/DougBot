@@ -194,6 +194,7 @@ import { TeamChecks } from "./TeamChecks";
 import { SavedTools, TurnTools } from "./ToolCalls";
 import { keptTurn, stepLimitOf, stoppedOf, turnOpener } from "./turn";
 import { MessageWorkLine } from "./WorkLine";
+import { YouTubeCards } from "./YouTubeCards";
 
 /** A run's message asks whether a take over still holds its browser only this recently (older: events only). */
 const TRAIL_RECENT_MS = 12 * 60 * 60_000;
@@ -1175,6 +1176,7 @@ function RowBody({
               <RoutineReportCard routineId={routine.id} name={routine.name} parts={routineParts} text={m.body} />
             ) : null}
             {sources.length > 0 ? <AnswerSources sources={sources} /> : null}
+            {m.body ? <YouTubeCards body={m.body} /> : null}
             {media ? <ChatMedia media={media} liveId={m.id} /> : null}
             {voiceOf(meta) ? <VoiceMessage message={m} /> : null}
             {/* The agents it talked to for this reply: their pill right under what it said. */}

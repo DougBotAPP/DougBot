@@ -1,3 +1,4 @@
+import { createApi, dmWith, myOrgs } from "./api";
 import { getOrCreateAgentWindow, installAgentWindowListeners } from "./background/agent-window";
 import {
   attach,
@@ -45,6 +46,7 @@ import {
   type ToStatusPage,
   type WorkerSnapshot,
 } from "./settings";
+import { cleanXReply, X_ORIGINS, X_REPLY_KEY, X_SCRIPT_ID, type XReply, xReplyBody, xReplyPage } from "./x-replies";
 
 /**
  * DougBot Chrome extension service worker:
@@ -56,7 +58,19 @@ import {
  *   with nobody watching (docs/adr/doug-0079-person-browser.md).
  */
 
-chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => undefined);
+/*
+ * One panel per tab (docs/adr/doug-0079-person-browser.md, addendum 2026-12-07): the toolbar button opens the panel on
+ * the tab in front, bound to it ("panel.html?tab=<id>"). Chrome shows it only on that tab: another tab has none, and
+ * coming back shows it again as it was. Its agents act on that tab. No panel for the window as a whole.
+ */
+chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }).catch(() => undefined);
+chrome.sidePanel.setOptions({ enabled: false }).catch(() => undefined);
+chrome.action.onClicked.addListener((tab) => {
+  if (tab.id === undefined) return;
+  // Both straight from the click: Chrome opens a panel only in answer to the person's gesture.
+  void chrome.sidePanel.setOptions({ tabId: tab.id, path: `panel.html?tab=${tab.id}`, enabled: true });
+  void chrome.sidePanel.open({ tabId: tab.id }).catch(() => undefined);
+});
 
 const statusPorts = new Set<chrome.runtime.Port>();
 const panelPorts = new Set<chrome.runtime.Port>();
@@ -385,11 +399,101 @@ chrome.runtime.onConnect.addListener((port) => {
   }
 });
 
+// ── Replies on X that call DougBot (docs/adr/doug-0148-x-replies.md) ─────────────────────────────────────────────────
+
+/** The script on x.com runs only while the person allows the extension there (asked once, in the panel). */
+async function syncXScript() {
+  const allowed = await chrome.permissions.contains({ origins: [...X_ORIGINS] }).catch(() => false);
+  const have = await chrome.scripting.getRegisteredContentScripts({ ids: [X_SCRIPT_ID] }).catch(() => []);
+  if (allowed && have.length === 0) {
+    await chrome.scripting
+      .registerContentScripts([
+        {
+          id: X_SCRIPT_ID,
+          matches: [...X_ORIGINS],
+          js: ["x-replies.js"],
+          runAt: "document_idle",
+          persistAcrossSessions: true,
+        },
+      ])
+      .catch(() => undefined);
+  } else if (!allowed && have.length > 0) {
+    await chrome.scripting.unregisterContentScripts({ ids: [X_SCRIPT_ID] }).catch(() => undefined);
+  }
+}
+void syncXScript();
+chrome.permissions.onAdded.addListener(() => void syncXScript());
+chrome.permissions.onRemoved.addListener(() => void syncXScript());
+
+/** Where the panel keeps its workspace and its agent per workspace (`panel.ts`). */
+const PANEL_PREFS_KEY = "panelPrefs";
+
+/**
+ * Sends a reply on X to the workspace's X agent: the workspace the panel shows first, else the first one that has it
+ * set up. The person's DM with that agent gets their reply, the post quoted and its link, with the thread as the page
+ * (outside content for the agent). Then the panel of that tab turns to that conversation.
+ */
+async function sendXReply(tabId: number, reply: XReply) {
+  const raw = await readStorageKey(SERVER_KEY);
+  const server = typeof raw === "string" ? serverOrigin(raw) : null;
+  if (!server) return;
+  const api = createApi(server);
+  const stored = (await chrome.storage.local.get(PANEL_PREFS_KEY))[PANEL_PREFS_KEY];
+  const prefs = (stored && typeof stored === "object" ? stored : {}) as {
+    orgId?: string;
+    agentId?: Record<string, string>;
+  };
+  const orgs = await myOrgs(api).catch(() => []);
+  orgs.sort((a, b) => Number(b.id === prefs.orgId) - Number(a.id === prefs.orgId));
+  for (const org of orgs) {
+    const view = await api
+      .get<{ agent: { id: string } | null }>(`/organizations/${org.id}/x-replies`)
+      .catch(() => null);
+    const agentId = view?.agent?.id;
+    if (!agentId) continue;
+    await chrome.storage.local.set({
+      [PANEL_PREFS_KEY]: { ...prefs, orgId: org.id, agentId: { ...(prefs.agentId ?? {}), [org.id]: agentId } },
+    });
+    try {
+      const channelId = await dmWith(api, org.id, agentId);
+      await api.send("POST", `/organizations/${org.id}/channels/${channelId}/messages`, {
+        body: xReplyBody(reply, chrome.i18n.getMessage("xLinkToPost")),
+        clientId: crypto.randomUUID(),
+        page: xReplyPage(reply),
+      });
+      recordEvent("x.replySent", { tabId });
+      await chrome.storage.local.set({ [X_REPLY_KEY]: { tabId, orgId: org.id, agentId, at: Date.now() } });
+    } catch (error) {
+      recordEvent("x.replyFailed", { tabId, error: error instanceof Error ? error.message : String(error) });
+      await chrome.storage.local.set({
+        [X_REPLY_KEY]: { tabId, orgId: org.id, agentId, at: Date.now(), failed: true },
+      });
+    }
+    return;
+  }
+  recordEvent("x.notSetUp", { tabId });
+  await chrome.storage.local.set({ [X_REPLY_KEY]: { tabId, at: Date.now(), notSetUp: true } });
+}
+
 // ── RPC messages from Panel & in-page status card ────────────────────────────────────────────────────────────────────
 
 chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
   if (!raw || typeof raw !== "object") return;
   const msg = raw as Record<string, unknown>;
+
+  // A reply on X that mentions DougBot, from the script on x.com (only there).
+  if (msg.__dougbotXReply === 1) {
+    const tabId = sender.tab?.id;
+    const at = sender.tab?.url ?? sender.url ?? "";
+    if (tabId === undefined || !/^https:\/\/(x|twitter)\.com\//.test(at)) return;
+    const reply = cleanXReply(msg.reply);
+    if (!reply) return;
+    // At once, while the person's click still counts as theirs: Chrome opens a panel only in answer to a gesture.
+    void chrome.sidePanel.setOptions({ tabId, path: `panel.html?tab=${tabId}`, enabled: true });
+    void chrome.sidePanel.open({ tabId }).catch(() => undefined);
+    void sendXReply(tabId, reply);
+    return;
+  }
 
   // Approval click coming from the in-page top-layer status card (only trusted clicks reach here).
   if (msg.__dougbotPageStatusReply === 1) {
