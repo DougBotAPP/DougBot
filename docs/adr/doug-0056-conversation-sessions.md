@@ -136,3 +136,13 @@ Asked by the owner: "grupo não era pra ter iniciar nova sessão, é grupo". A g
 no "Sessões anteriores" (`ConversationPill`'s `sessions`, off in `ChannelHeader`; the phone's `ChatScreen` offers both
 only in a DM). A DM with an agent keeps them. The routes stay as they are, so a session started in a group before keeps
 its boundary.
+
+## Addendum 2026-12-07: a held run's live line stays in its session on the web too
+
+From a QA report (issue #414): with two windows on one DM, one asked, the other started a new session and asked too,
+and the new session showed the first run's "pensando" and streamed words next to its own run's, read as one mixed
+answer ("Brasília. 56."), and a late answer of another subject took the screen of a run still thinking. The messages
+were already left out (`inCurrentSession`); the web's live blocks were not. The rule is one set for both apps,
+`heldRunsOf` (`packages/client/src/conversation/types.ts`): the web's `runVisible` in `ChannelPage.tsx` leaves those
+runs out of the new session's timeline and activity bar, as the phone's `heldRuns` already did. Their reply lands in
+the session they started in, with the quiet line "respondeu na sessão anterior · Ver" here.

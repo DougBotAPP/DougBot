@@ -1,5 +1,14 @@
 import type { Agent, AgentBrain, AiAccounts } from "@dougbot/client";
-import { keys, useAgentBrain, useAiAccounts, useApi, useCredentials, useModels, usePlatformKey } from "@dougbot/client";
+import {
+  keys,
+  useAgentBrain,
+  useAiAccounts,
+  useApi,
+  useCredentials,
+  useModels,
+  usePlatformKey,
+  useRefreshModels,
+} from "@dougbot/client";
 import { breakableEmail } from "@dougbot/client/lib/ai-accounts";
 import {
   accountCardTitle,
@@ -157,6 +166,8 @@ function Choices({
   const qc = useQueryClient();
   const toast = useToast();
   const models = useModels().data?.models ?? [];
+  // "Atualizar modelos" (docs/adr/doug-0150-youtube-cards.md §5): the server reads the model lists again now.
+  const refreshModels = useRefreshModels(orgId);
   const credentials = useCredentials(orgId, can(org, "manage_credentials"));
   const platform = usePlatformKey(orgId);
   const mine = useAiAccounts(orgId, view.canUsePlans).data?.accounts ?? [];
@@ -530,6 +541,20 @@ function Choices({
             </Text>
           ) : null}
           <Line label={t("brain.picker.more")} onPress={go(() => openAgentAi(agent.id))} divided />
+          <Line
+            label={t("brain.picker.refresh")}
+            value={refreshModels.isPending ? t("brain.picker.refreshing") : undefined}
+            onPress={
+              refreshModels.isPending
+                ? undefined
+                : () =>
+                    refreshModels.mutate(undefined, {
+                      onSuccess: () => toast({ title: t("brain.picker.refreshed"), icon: "check" }),
+                      onError: () => toast({ title: t("agentPage.work.failed"), icon: "x" }),
+                    })
+            }
+            divided
+          />
         </View>
       ) : null}
       <View style={styles.actions}>

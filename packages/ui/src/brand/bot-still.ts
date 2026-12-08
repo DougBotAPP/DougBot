@@ -3,7 +3,13 @@
  * figures (`bot-figures.gen.ts`), colors and eyes as the living bodies, light enough for the app's first paint. The web
  * (`BotFace`) and the phone (through `bot-kit.ts`) draw from it, so a still face and a living one are the same bot.
  */
-import { ACESSORIOS_DA_FORMA, ROSTOS_DAS_FORMAS, ROSTOS_DO_TIME } from "./bot-figures.gen";
+import {
+  ACESSORIOS_DA_FIGURA,
+  ACESSORIOS_DA_FORMA,
+  ROSTOS_DAS_FIGURAS,
+  ROSTOS_DAS_FORMAS,
+  ROSTOS_DO_TIME,
+} from "./bot-figures.gen";
 import DougBot, { type DougBotOpcoes } from "./dougbot-avatar.js";
 import type { AcessorioDoKit, EstadoDoKit, OlhoDoKit } from "./dougbot-avatares.js";
 
@@ -78,13 +84,14 @@ export interface KitFaceSpec {
 export function stillFaceSpec(bot: DougBotOpcoes): KitFaceSpec {
   if (bot.bot) return ROSTOS_DO_TIME[bot.bot];
   const forma = bot.forma ?? "squircle";
-  const base = ROSTOS_DAS_FORMAS[forma];
+  const base = bot.figura ? ROSTOS_DAS_FIGURAS[bot.figura] : ROSTOS_DAS_FORMAS[forma];
+  const aceitos = bot.figura ? ACESSORIOS_DA_FIGURA[bot.figura] : ACESSORIOS_DA_FORMA[forma];
   const pedido = bot.acessorio;
   return {
     ...base,
     cor: bot.cor ?? base.cor,
     olho: bot.olhos ?? base.olho,
-    acessorio: pedido && ACESSORIOS_DA_FORMA[forma].includes(pedido) ? pedido : base.acessorio,
+    acessorio: pedido && aceitos.includes(pedido) ? pedido : base.acessorio,
   };
 }
 

@@ -720,12 +720,25 @@ export const SERVICE_IMAGES = {
   DOUGBOT_SPEECH_IMAGE: "ghcr.io/dougbotapp/speech:latest",
 } as const;
 
-/** A .env that holds an image of the original project, the app's or a service's, gets DougBot's instead. */
+/**
+ * The WhatsApp gateway's image, which DougBot publishes since its old instructions' hand-built one stopped receiving
+ * (docs/adr/doug-0001-whatsapp-numbers.md, addendum 2026-12-07), and the name those instructions gave the hand-built one.
+ */
+export const WHATSAPP_GATEWAY_IMAGE = "ghcr.io/dougbotapp/whatsapp:latest";
+const HAND_BUILT_WHATSAPP_IMAGE = "evolution-go:local";
+
+/**
+ * A .env that holds an image of the original project, the app's or a service's, gets DougBot's instead; so does one
+ * that names the WhatsApp gateway built by hand from the old instructions.
+ */
 export const ownImageEntries = (content: string | null): Record<string, string> => {
   const entries: Record<string, string> = {};
   if (namesUpstreamImage(envValue(content, "DOUGBOT_IMAGE"))) entries.DOUGBOT_IMAGE = IMAGE;
   for (const [key, image] of Object.entries(SERVICE_IMAGES)) {
     if (namesUpstreamServiceImage(envValue(content, key))) entries[key] = image;
+  }
+  if (envValue(content, "WHATSAPP_GATEWAY_IMAGE") === HAND_BUILT_WHATSAPP_IMAGE) {
+    entries.WHATSAPP_GATEWAY_IMAGE = WHATSAPP_GATEWAY_IMAGE;
   }
   return entries;
 };

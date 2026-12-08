@@ -165,6 +165,14 @@ export function inCurrentSession(
   return !(message.agentRunId && current.heldRunIds.includes(message.agentRunId));
 }
 
+/**
+ * The runs that stayed in the session before the pencil (`heldRunIds`, docs/adr/doug-0056-conversation-sessions.md):
+ * their working line and live text belong to that session with their reply, so the current one never draws them. The
+ * web and the phone read this one set.
+ */
+export const heldRunsOf = (current: Pick<ConversationSession, "heldRunIds"> | null | undefined): ReadonlySet<string> =>
+  new Set(current?.heldRunIds ?? []);
+
 /** A run that stayed in an earlier session and answered after the pencil: where the current session says so. */
 export interface LateReply {
   runId: string;

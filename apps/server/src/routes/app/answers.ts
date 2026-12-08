@@ -1,4 +1,13 @@
-import { answerCardForViewer, answerPicture, mapTile, requirePermission, tileOf } from "@dougbot/engine";
+import {
+  answerCardForViewer,
+  answerPicture,
+  mapTile,
+  requirePermission,
+  tileOf,
+  YOUTUBE_VIDEO_ID,
+  youtubePicture,
+  youtubeVideo,
+} from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
 import { apiError } from "../../http/errors";
 import { imageFile } from "../../http/image-file";
@@ -58,6 +67,42 @@ export function answerRoutes(deps: AppDeps) {
     const got = await mapTile(tile, { template: config.MAP_TILES_URL });
     if (!got) return apiError(c, 404, "maps.off", "No map here");
     return imageFile({ body: got.bytes, contentType: got.contentType }, { "cache-control": "private, max-age=604800" });
+  });
+
+  // A YouTube link's card (docs/adr/doug-0150-youtube-cards.md): the video's title and channel, then its picture.
+  // Members only, from the same allowance as the cards' pictures; YouTube never learns who looks.
+  const youtubeAsked = async (orgId: string, videoId: string, userId: string) => {
+    if (!z.uuid().safeParse(orgId).success || !YOUTUBE_VIDEO_ID.test(videoId)) return "invalid" as const;
+    await requirePermission(db, userId, orgId, "read");
+    const allowed = (await adapters.rateLimiter.consume(`answer-pictures:${userId}`, ANSWER_PICTURES_PER_PERSON))
+      .allowed;
+    return allowed ? null : ("limited" as const);
+  };
+
+  const youtubeDeps = { fetch: deps.extras?.http, resolveHost: deps.extras?.resolveHost };
+
+  app.get("/organizations/:orgId/youtube/:videoId", async (c) => {
+    const { orgId, videoId } = c.req.param();
+    const refused = await youtubeAsked(orgId, videoId, c.get("user").id);
+    if (refused === "invalid") return apiError(c, 400, "invalid_request", "Not a video");
+    if (refused === "limited") return apiError(c, 429, "rate_limited", "Slow down");
+    const video = await youtubeVideo(videoId, youtubeDeps);
+    if (!video) return apiError(c, 404, "not_found", "No such video");
+    c.header("cache-control", "private, max-age=3600");
+    return c.json(video, 200);
+  });
+
+  app.get("/organizations/:orgId/youtube/:videoId/picture", async (c) => {
+    const { orgId, videoId } = c.req.param();
+    const refused = await youtubeAsked(orgId, videoId, c.get("user").id);
+    if (refused === "invalid") return apiError(c, 400, "invalid_request", "Not a video");
+    if (refused === "limited") return apiError(c, 429, "rate_limited", "Slow down");
+    const picture = await youtubePicture(videoId, youtubeDeps);
+    if (!picture) return apiError(c, 404, "not_found", "No picture");
+    return imageFile(
+      { body: picture.bytes, contentType: picture.contentType },
+      { "cache-control": "private, max-age=86400" },
+    );
   });
 
   return app;

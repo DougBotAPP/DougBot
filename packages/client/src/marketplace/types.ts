@@ -54,7 +54,7 @@ export type MarketplaceSkillPart = "name" | "description" | "instructions";
 export interface MarketplaceOriginView {
   itemKey: string;
   listingId: string | null;
-  source: "builtin" | "listing";
+  source: "builtin" | "listing" | "feed";
   sourceName: string;
   authorName: string;
   visibility: "curated" | "org" | "public";
@@ -93,7 +93,7 @@ export interface MarketplaceBotView {
   knowledge: MarketplaceKnowledgeItem[];
   skills: MarketplaceBundledSkill[];
   authorName: string;
-  source: "builtin" | "listing";
+  source: "builtin" | "listing" | "feed";
   visibility: "curated" | "org" | "public";
   version: number;
   installed: boolean;
@@ -102,6 +102,8 @@ export interface MarketplaceBotView {
   updateAvailable: boolean;
   canPublishVersion: boolean;
   sourceAgentId?: string | null;
+  /** This workspace's own listing's submission to the Marketplace feed (docs/adr/doug-0151-marketplace-feed.md). */
+  feed?: MarketplaceFeedSubmission | null;
   installCount: number;
   canDelete: boolean;
   createdAt: string | null;
@@ -117,7 +119,7 @@ export interface MarketplaceSkillView {
   category: string;
   tags: string[];
   authorName: string;
-  source: "builtin" | "listing";
+  source: "builtin" | "listing" | "feed";
   visibility: "curated" | "org" | "public";
   version: number;
   installed: boolean;
@@ -126,11 +128,22 @@ export interface MarketplaceSkillView {
   updateAvailable: boolean;
   canPublishVersion: boolean;
   sourceSkillId?: string | null;
+  feed?: MarketplaceFeedSubmission | null;
   assignedAgentIds: string[];
   installCount: number;
   usedByBots: MarketplaceBotReference[];
   canDelete: boolean;
   createdAt: string | null;
+}
+
+/** Where a listing stands on its way to every DougBot server, through the feed's review. */
+export interface MarketplaceFeedSubmission {
+  state: "pending" | "approved" | "rejected" | "superseded";
+  /** The listing's version that was sent. */
+  version: number;
+  /** What the reviewer said, when they did. */
+  note: string | null;
+  sentAt: string;
 }
 
 export interface MarketplaceEditableAgent {
@@ -146,6 +159,8 @@ export interface MarketplaceEditableAgent {
 }
 
 export interface MarketplacePermissions {
+  /** This server reads the Marketplace feed: a listing can go to every server. */
+  canSendToFeed?: boolean;
   canImportBots: boolean;
   canInstallTeamSkills: boolean;
   canPublish: boolean;

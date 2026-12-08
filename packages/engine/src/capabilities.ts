@@ -259,7 +259,7 @@ function fullGuidance(names: ReadonlySet<string>, loaded: ReadonlySet<string>, n
   if (names.has("vault_list")) out.push(noComputer ? VAULT_LIST_GUIDANCE : VAULT_GUIDANCE);
   if (loaded.has("schedule_reminder")) {
     out.push(
-      "- You can schedule reminders and routines: `schedule_reminder` (once, in the time zone of whoever asked) and `create_routine` (recurring; with `channel` it posts straight to that channel, not to this conversation). To change a routine that already exists (instructions, time, where it answers), use `list_routines` and `update_routine`, also when the person describes the change as how you handle something a routine does ('quando entrar um erro…'); never say it can't be changed. Confirm the time with the words the tool returns; if the time is ambiguous, ask first with `ask_user`. A routine works while nobody watches, with everything you can use, and speaks only when there is news (`report` when_new); set `report` always when people want a report every time.",
+      "- You can schedule reminders and routines: `schedule_reminder` (once, in the time zone of whoever asked) and `create_routine` (recurring; with `channel` it posts straight to that channel, not to this conversation). To change a routine that already exists (instructions, time, where it answers), use `list_routines` and `update_routine`, also when the person describes the change as how you handle something a routine does ('quando entrar um erro…'); never say it can't be changed. Confirm the time with the words the tool returns; if the person gave no time or an ambiguous one, ask first with `ask_user`, never pick one. To change or move a reminder, `replaces` it: never a second one. A routine works while nobody watches, with everything you can use, and speaks only when there is news (`report` when_new); set `report` always when people want a report every time.",
     );
   }
   if (loaded.has("keep_running")) out.push(KEEP_RUNNING_GUIDANCE);
@@ -330,7 +330,7 @@ function compactGuidance(names: ReadonlySet<string>, loaded: ReadonlySet<string>
   if (names.has("vault_list")) out.push(noComputer ? VAULT_LIST_GUIDANCE : VAULT_GUIDANCE);
   if (loaded.has("schedule_reminder"))
     out.push(
-      "- Reminders: schedule_reminder (once, in the asker's time zone); routines: create_routine (recurring; `channel` posts there). An existing routine changes with list_routines + update_routine, also when described as how you handle what it does; never say it can't. Confirm the time in the tool's words; ask first (ask_user) when ambiguous. A routine speaks only on news (`report` when_new); `always` when they want a report every time.",
+      "- Reminders: schedule_reminder (once, in the asker's time zone); routines: create_routine (recurring; `channel` posts there). An existing routine changes with list_routines + update_routine, also when described as how you handle what it does; never say it can't. Confirm the time in the tool's words; ask first (ask_user) when missing or ambiguous, never pick one; a changed reminder is `replaces`, never a second. A routine speaks only on news (`report` when_new); `always` when they want a report every time.",
     );
   if (loaded.has("keep_running")) out.push(KEEP_RUNNING_GUIDANCE);
   if (loaded.has("schedule_action"))

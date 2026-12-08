@@ -1103,6 +1103,7 @@
     "notFoundTitle": "Page introuvable",
     "notFoundText": "L'adresse n'existe pas ou a changé.",
     "goHome": "Retour à l'accueil",
+    "lightSwitch": "Allumer la lumière",
     "noOrgTitle": "Vous ne faites pas partie de cet espace de travail",
     "noOrgText": "Demandez une invitation à quelqu'un de là-bas.",
     "noOrgBack": "Retour à vos espaces de travail",
@@ -16178,7 +16179,10 @@
       "undo": "Annuler",
       "saved": "{{agent}} pense maintenant avec {{model}}.",
       "readOnly": "Seuls les admins et le propriétaire de l'agent changent son modèle.",
-      "workspaceSaved": "Votre conversation avec {{name}} réfléchit à nouveau avec l'IA du workspace."
+      "workspaceSaved": "Votre conversation avec {{name}} réfléchit à nouveau avec l'IA du workspace.",
+      "refresh": "Actualiser les modèles",
+      "refreshing": "Actualisation…",
+      "refreshed": "Liste des modèles mise à jour."
     },
     "title": "Qui réfléchit",
     "auto": {
@@ -27553,6 +27557,12 @@
     "retry": {
       "next": "Fournisseur indisponible · nouvel essai dans {{seconds}} s (tentative {{attempt}})",
       "trying": "Fournisseur indisponible · nouvel essai (tentative {{attempt}}, depuis {{elapsed}})"
+    },
+    "youtube": {
+      "video": "Vidéo YouTube",
+      "play": "Lire {{title}}",
+      "on": "YouTube · {{channel}}",
+      "site": "YouTube"
     }
   },
   "contextMenu": {

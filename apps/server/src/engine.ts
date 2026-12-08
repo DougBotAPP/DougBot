@@ -229,6 +229,7 @@ import {
 import { createOpenAIEmbeddings, createVoyageEmbeddings, type ModelProvider, modelInfo } from "@dougbot/providers";
 import { LIVE_VOICE_NANO_USD_PER_SECOND } from "@dougbot/providers/live-voice";
 import { type AppleTokenRevoker, appleTokenRevoker } from "./auth";
+import { marketplaceFeedSourceOf } from "./marketplace-feed";
 import { hookConfig, whatsappMeta, whatsappVoiceOut } from "./routes/app/context";
 import { WHATSAPP_NEW_CHATS_PER_NUMBER } from "./routes/app/whatsapp";
 import { createS3AudioBankSearcher } from "./routes/wallet-relay/audio-bank";
@@ -1509,6 +1510,7 @@ export function buildEngine(o: EngineOptions) {
       postPersonMessage({ db, pubsub: adapters.pubsub }, userId, orgId, channelId, input),
   };
   const jobDeps: JobDeps = {
+    marketplaceFeed: marketplaceFeedSourceOf(config, o.http),
     feedbackBlobs: adapters.platformBlobs,
     feedbackFetch: o.http,
     accountEmails: adapters.email.delivers ? { publicUrl: config.PUBLIC_URL, support: config.SUPPORT_EMAIL } : null,

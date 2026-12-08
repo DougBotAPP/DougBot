@@ -29,7 +29,7 @@ export interface AgentMarketplaceStamp {
   stampVersion: 1;
   itemKey: string;
   listingId: string | null;
-  source: "builtin" | "listing";
+  source: "builtin" | "listing" | "feed";
   sourceName: string;
   authorName: string;
   visibility: "curated" | "org" | "public";
@@ -63,7 +63,7 @@ export interface SkillMarketplaceStamp {
   listingId: string | null;
   sourceKind: "skill" | "bot_bundle";
   bundledSlug?: string;
-  source: "builtin" | "listing";
+  source: "builtin" | "listing" | "feed";
   sourceName: string;
   authorName: string;
   visibility: "curated" | "org" | "public";

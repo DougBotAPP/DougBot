@@ -258,10 +258,11 @@ export function agyDenied(result: Record<string, unknown>): string | null {
  * model asks to run it outside the sandbox (`BypassSandbox`), headless mode refuses that without asking and the turn
  * ends with no answer (`agyDenied`). Our server's `run_code`, when the agent has it, runs on the computer with its
  * network under the server's own policy. Measured 2026-11-17 on six tasks run twice: 8 of 12 finished without this
- * note (the four that needed the network all ended refused), 12 of 12 with it.
+ * note (the four that needed the network all ended refused), 12 of 12 with it. Reading a web page is our server's
+ * `web_fetch` (and searching `web_search`), offered to every turn: named here so a page isn't tried with `curl`.
  */
 export const AGY_SANDBOX_NOTE =
-  "How this computer works: your own terminal commands run in a sandbox with no network access. Never set BypassSandbox on a command: that needs a confirmation nobody can give here, so it is refused and your turn ends unfinished. For anything that needs the network (git clone or fetch, curl, wget, package installs, downloads), use the run_code tool from agenteschat_agentes when you have it: it runs outside the sandbox, with network. Without it, do everything else and say plainly what needed the network.";
+  "How this computer works: your own terminal commands run in a sandbox with no network access. Never set BypassSandbox on a command: that needs a confirmation nobody can give here, so it is refused and your turn ends unfinished. For anything that needs the network (git clone or fetch, curl, wget, package installs, downloads), use the run_code tool from agenteschat_agentes when you have it: it runs outside the sandbox, with network. Without it, do everything else and say plainly what needed the network. To read a web page use web_fetch, and to search the web web_search, never curl.";
 
 /**
  * What a turn the CLI cut at a refused action reads, once, in the same conversation: it goes on from there. `network`:
