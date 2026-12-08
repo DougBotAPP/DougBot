@@ -9840,9 +9840,13 @@
       "unapproved": "시간 전에 아무도 승인하지 않아서 아무것도 하지 않았어요."
     },
     "titles": {
-      "run_code": "{{language}} 코드 실행",
+      "run_code": "컴퓨터에서 작업 실행",
+      "run_as_admin": "컴퓨터에서 관리자 작업 실행",
+      "run_code_keys": "저장된 키 {{keys}} 사용",
+      "run_code_push": "저장소에 변경 사항 푸시",
+      "run_code_github": "GitHub 직접 업데이트",
       "upload_file": "{{path}}을(를) Drive로 보내기",
-      "run_skill_script": "스킬 {{skill}}의 스크립트 {{path}} 실행",
+      "run_skill_script": "스킬 {{skill}} 사용",
       "post_message": "#{{channel}}에 게시",
       "request_permission": "켜기: {{permission}}",
       "delete_branches_other": "{{repo}}의 브랜치 {{count}}개 삭제",

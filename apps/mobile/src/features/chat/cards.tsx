@@ -31,7 +31,8 @@ import {
 } from "@dougbot/client/lib/approval-card";
 import { editableOf } from "@dougbot/client/lib/approval-draft";
 import { aheadPhase, approvalEndedAt } from "@dougbot/client/lib/approval-kind";
-import { approvalWhy, approvalWords } from "@dougbot/client/lib/approval-origin";
+import { approvalLeadRest } from "@dougbot/client/lib/approval-lead";
+import { approvalWhy } from "@dougbot/client/lib/approval-origin";
 import { approvalChange } from "@dougbot/client/lib/approval-review";
 import {
   alwaysRoutineName,
@@ -501,6 +502,7 @@ function ApprovalGroupItem({
   const where = useApprovalWhere(a, title);
   const answer = useApprovalAnswer(a);
   const own = itemOwnWords(a, lead);
+  const ownWhy = own.why ? approvalLeadRest({ why: own.why }, title, own.why) : null;
   // "Recusar" asks once, in the system's alert, as the card of one request does.
   const { refuse, pending: refusing } = useRefuseApproval(a);
   if (answer) {
@@ -554,9 +556,9 @@ function ApprovalGroupItem({
                 mark={where.marked ? <ApprovalMark approval={a} size={WHERE_MARK} bare /> : null}
               />
             ) : null}
-            {own.why ? (
+            {ownWhy ? (
               <Text variant="footnote" tone="ink2">
-                <Spans inline={parseInline(own.why)} />
+                <Spans inline={parseInline(ownWhy)} />
               </Text>
             ) : null}
             {own.origin ? (
@@ -657,7 +659,7 @@ function ApprovalAsk({ approval: a }: { approval: Approval }) {
         mark: where.marked ? <ApprovalMark approval={a} size={WHERE_MARK} bare /> : null,
       }}
       // The agent's why only (its marks kept: code drawn as code), never a generic line under the head.
-      lead={decided ? "" : (approvalWords(a) ?? "")}
+      lead={decided ? "" : (approvalLeadRest(a, title) ?? "")}
       notice={<ApprovalWarningLine approval={a} />}
       preview={preview}
       body={!decided && aheadPhase(a) === "asking" && a.runAt ? <ApprovalAheadLine approval={a} /> : undefined}

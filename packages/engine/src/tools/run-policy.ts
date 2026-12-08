@@ -717,7 +717,7 @@ const WHY_PROPERTY: JsonSchema = {
   minLength: WHY_MIN_CHARS,
   maxLength: WHY_MAX_CHARS,
   description:
-    "For the people deciding, on the card: their language, plain words, no code or tool names. First one sentence under 80 characters saying what this does (the card's title: \"Check yesterday's sales in Mercado Pago.\"), then what you found and why.",
+    "For the people deciding, on the card: their language, plain words, no code or tool names. Open with one sentence under 80 characters naming the concrete real-world action (\"Check yesterday's sales in Mercado Pago.\"), then what you found and why — never say 'run Bash/Python/Node code' or 'run a script'.",
 };
 
 /** Whether a tool's own schema already has a `why` (then it is the tool's, never stripped). */

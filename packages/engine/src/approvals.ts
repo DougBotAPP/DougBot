@@ -17,6 +17,7 @@ import {
   schema,
   sql,
 } from "@dougbot/db";
+import { approvalActionTitle } from "./approval-action-title";
 import { type ActiveCover, activeCoversFrom, activeCoversTo } from "./approval-covers";
 import {
   type ApprovalDraft,
@@ -537,7 +538,7 @@ export const approvalView = (a: Approval, canDecide = false, routine = false): A
   messageId: a.messageId,
   tool: a.tool,
   scope: a.scope,
-  title: a.title,
+  title: approvalActionTitle(a),
   detail: a.detail,
   params: a.params,
   kind: a.tool,

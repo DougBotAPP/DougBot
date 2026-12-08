@@ -11044,9 +11044,13 @@
       "unapproved": "Nikt nie zatwierdził tego na czas, więc nic nie zrobiono."
     },
     "titles": {
-      "run_code": "Uruchom kod {{language}}",
+      "run_code": "Wykonać działanie na komputerze",
+      "run_as_admin": "Wykonać działanie administratora na komputerze",
+      "run_code_keys": "Użyć zapisanego klucza {{keys}}",
+      "run_code_push": "Wysłać zmiany do repozytorium",
+      "run_code_github": "Zaktualizować GitHub bezpośrednio",
       "upload_file": "Wyślij {{path}} na Drive",
-      "run_skill_script": "Uruchom skrypt {{path}} umiejętności {{skill}}",
+      "run_skill_script": "Użyć umiejętności {{skill}}",
       "post_message": "Opublikuj na #{{channel}}",
       "request_permission": "Włącz: {{permission}}",
       "delete_branches_one": "Usuń {{count}} gałąź w {{repo}}",

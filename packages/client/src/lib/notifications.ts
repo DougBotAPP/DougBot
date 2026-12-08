@@ -13,6 +13,7 @@ import type {
   NotificationKind,
   NotificationPage,
 } from "../api/types";
+import { cleanNotificationApprovalTitle, isCodeApprovalTitle } from "./approval-lead";
 import { billingHoldOf } from "./billing";
 import type { Words } from "./routine-view";
 import { secretNoticeLine } from "./secret-requests";
@@ -756,8 +757,10 @@ export function waitingCardOf(n: Pick<AppNotification, "kind" | "count" | "lates
   // Its name and what it is for, as its card says: typed there, in the conversation, never here.
   if (n.kind === "secret_request")
     return { kind: "secret", title: secretNoticeLine(n), expiresAt: l.expiresAt ?? null, action: "open" };
-  if (n.kind === "approval")
-    return { kind: "approval", title: l.title ?? l.text ?? "", expiresAt: l.expiresAt ?? null, action: "review" };
+  if (n.kind === "approval") {
+    const title = isCodeApprovalTitle(l.title) ? cleanNotificationApprovalTitle(l.title, l.text) : l.title;
+    return { kind: "approval", title: title ?? l.text ?? "", expiresAt: l.expiresAt ?? null, action: "review" };
+  }
   // No actor (they aren't a member yet): the first who asked is the title; `joinRequestLine` says them all.
   if (n.kind === "join_request")
     return { kind: "join", title: askersOf(n).names[0] ?? "", expiresAt: null, action: "review" };

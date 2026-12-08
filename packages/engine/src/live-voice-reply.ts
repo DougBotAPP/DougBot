@@ -1,4 +1,5 @@
 import { clipWhole } from "@dougbot/ui/clip";
+import { approvalActionTitle } from "./approval-action-title";
 import { readableBody, readableWords } from "./message-preview";
 import { isQuickAck } from "./quick-ack";
 
@@ -124,8 +125,18 @@ export function spokenDelegationReply(messages: AgentReplyMessage[]): string {
     const params = record(meta.bodyParams);
     files.push(...fileTitles(meta));
     if (hasResults(meta)) placed.add("cards with the results");
-    if (meta.approvalId) waiting.push(`an approval request ${titled(params?.title)}`.trim());
-    else if (meta.secretRequestId) waiting.push(`a card asking for a key ${titled(params?.name)}`.trim());
+    if (meta.approvalId) {
+      const rawTitle = typeof params?.title === "string" ? params.title.trim() : "";
+      const rawWhy = typeof meta.why === "string" ? meta.why.trim() : "";
+      const resolvedTitle =
+        rawTitle || rawWhy
+          ? approvalActionTitle({
+              title: rawTitle,
+              why: rawWhy || null,
+            })
+          : "";
+      waiting.push(`an approval request ${titled(resolvedTitle)}`.trim());
+    } else if (meta.secretRequestId) waiting.push(`a card asking for a key ${titled(params?.name)}`.trim());
     else if (meta.questionId) questions.push(speakable(text));
     else {
       if (meta.actionCard) waiting.push("a card with a button");

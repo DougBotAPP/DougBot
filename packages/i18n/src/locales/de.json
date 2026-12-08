@@ -10263,9 +10263,13 @@
       "unapproved": "Niemand hat es rechtzeitig freigegeben, also ist nichts passiert."
     },
     "titles": {
-      "run_code": "{{language}}-Code ausführen",
+      "run_code": "Eine Aktion auf dem Computer ausführen",
+      "run_as_admin": "Eine Administratoraktion auf dem Computer ausführen",
+      "run_code_keys": "Gespeicherten Schlüssel {{keys}} verwenden",
+      "run_code_push": "Änderungen in das Repository pushen",
+      "run_code_github": "GitHub direkt aktualisieren",
       "upload_file": "{{path}} an Drive senden",
-      "run_skill_script": "Skript {{path}} des Skills {{skill}} ausführen",
+      "run_skill_script": "Den Skill {{skill}} verwenden",
       "post_message": "In #{{channel}} posten",
       "request_permission": "Einschalten: {{permission}}",
       "delete_branches_one": "{{count}} Branch in {{repo}} löschen",

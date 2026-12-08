@@ -9905,9 +9905,13 @@
       "unapproved": "到时间前没有人批准，所以什么都没做。"
     },
     "titles": {
-      "run_code": "运行 {{language}} 代码",
+      "run_code": "在电脑上执行操作",
+      "run_as_admin": "在电脑上执行管理员操作",
+      "run_code_keys": "使用已保存的密钥 {{keys}}",
+      "run_code_push": "将更改推送到仓库",
+      "run_code_github": "直接更新 GitHub",
       "upload_file": "将 {{path}} 发送到 Drive",
-      "run_skill_script": "运行技能 {{skill}} 的脚本 {{path}}",
+      "run_skill_script": "使用技能 {{skill}}",
       "post_message": "在 #{{channel}} 中发布",
       "request_permission": "开启：{{permission}}",
       "delete_branches_other": "删除 {{repo}} 中的 {{count}} 个分支",

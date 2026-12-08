@@ -12,6 +12,7 @@ import { and, desc, eq, inArray, isNotNull, isNull, or, schema, sql } from "@dou
 import { ADMIN_TOOL } from "../admin-commands";
 import { auditsCall, callSubject, callTitle, recordToolCall, type ToolCallSubject } from "../agent-audit";
 import { getAgentCached } from "../agents";
+import { approvalActionTitle } from "../approval-action-title";
 import { editedFields, editNote } from "../approval-drafts";
 import {
   COMMAND_RULE_TOOL,
@@ -1980,7 +1981,10 @@ export function createToolGateway(deps: {
             connectionId,
             params: call.input,
             actionHash: actionHash({ tool: tool.name, scope: tool.scope, connectionId, params: call.input }),
-            title: cutMarked(described.title, 300),
+            title: cutMarked(
+              approvalActionTitle({ tool: tool.name, title: described.title, why, params: call.input }),
+              300,
+            ),
             detail: cutMarked(described.detail ?? "", APPROVAL_DETAIL_CHARS),
             why,
             origin: authority ? approvalOrigin(authority) : null,

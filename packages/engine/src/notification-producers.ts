@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, isNotNull, isNull, rowsOf, schema, sql } from "@dougbot/db";
 import { appLocale } from "@dougbot/i18n/locale";
 import type { PlanModel } from "@dougbot/providers/plans";
+import { approvalActionTitle } from "./approval-action-title";
 import { approvalCardThreads, approvalOriginOf, notifiedIds } from "./approvals";
 import { agentManagerIds } from "./audience";
 import { accountablePerson, runAuthorityById } from "./authority";
@@ -560,7 +561,7 @@ export async function notifyApproval(deps: NotificationDeps, approval: ApprovalR
 }
 
 const approvalLatest = (approval: ApprovalRow) => ({
-  title: notificationSnippet(approval.title, 200),
+  title: notificationSnippet(approvalActionTitle(approval), 200),
   text: notificationSnippet(approval.why, 200),
   origin: approvalOriginOf(approval.origin) ?? undefined,
   expiresAt: approval.expiresAt.toISOString(),

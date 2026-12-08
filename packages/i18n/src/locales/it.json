@@ -10665,9 +10665,13 @@
       "unapproved": "Nessuno l'ha approvata in tempo, quindi non è stato fatto nulla."
     },
     "titles": {
-      "run_code": "Esegui codice {{language}}",
+      "run_code": "Eseguire un'azione sul computer",
+      "run_as_admin": "Eseguire un'azione da amministratore sul computer",
+      "run_code_keys": "Usare la chiave salvata {{keys}}",
+      "run_code_push": "Inviare le modifiche al repository",
+      "run_code_github": "Aggiornare GitHub direttamente",
       "upload_file": "Invia {{path}} a Drive",
-      "run_skill_script": "Esegui lo script {{path}} della skill {{skill}}",
+      "run_skill_script": "Usare la skill {{skill}}",
       "post_message": "Pubblica in #{{channel}}",
       "request_permission": "Attiva: {{permission}}",
       "delete_branches_one": "Elimina {{count}} branch in {{repo}}",
