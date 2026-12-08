@@ -305,7 +305,7 @@ function drawShell(orgs: Org[], org: Org, list: Agent[]) {
     const found = list.find((a) => a.id === pickAgent.value);
     if (!found || !orgId) return;
     agent = found;
-    const nextFace = face(found, "s");
+    const nextFace = face(found, "m");
     ui.headFace?.replaceWith(nextFace);
     ui.headFace = nextFace;
     void drawModelPick();
@@ -313,11 +313,19 @@ function drawShell(orgs: Org[], org: Org, list: Agent[]) {
     await savePrefs({ ...p, agentId: { ...(p.agentId ?? {}), [orgId]: found.id } });
     void openChat(startSeq);
   };
-  ui.headFace = agent ? face(agent, "s") : el("span", { className: "face face--s" });
+  ui.headFace = agent ? face(agent, "m") : el("span", { className: "face face--m" });
+  ui.modelPick = el("span", { className: "model-pick", hidden: true } as Partial<HTMLSpanElement>);
+  // The app's conversation head: the face and the name straight on the sheet, the AI it thinks with under the name.
   const head = el(
     "header",
     { className: "head" },
-    el("label", { className: "who-pill" }, ui.headFace, pickAgent, icon("down", 14)),
+    el("span", { className: "head__face" }, ui.headFace),
+    el(
+      "div",
+      { className: "head__who" },
+      el("label", { className: "who-pick" }, pickAgent, icon("down", 14)),
+      ui.modelPick,
+    ),
   );
   if (orgs.length > 1) {
     const pickOrg = el("select", { className: "pick pick--org", title: t("panelWorkspace") });
@@ -328,8 +336,6 @@ function drawShell(orgs: Org[], org: Org, list: Agent[]) {
     };
     head.append(el("label", { className: "pick-wrap pick-wrap--org" }, pickOrg, icon("down", 14)));
   }
-  ui.modelPick = el("span", { className: "model-pick", hidden: true } as Partial<HTMLSpanElement>);
-  head.append(ui.modelPick);
   void drawModelPick();
   const openApp = el("a", { className: "head__open", target: "_blank", title: t("panelOpenApp") }, icon("open", 16));
   openApp.setAttribute("aria-label", t("panelOpenApp"));
@@ -1135,7 +1141,7 @@ async function followXReply(sent: XReplySent | undefined) {
   agent = found;
   const select = root.querySelector<HTMLSelectElement>(".head .pick:not(.pick--org)");
   if (select) select.value = found.id;
-  const nextFace = face(found, "s");
+  const nextFace = face(found, "m");
   ui.headFace?.replaceWith(nextFace);
   ui.headFace = nextFace;
   void drawModelPick();

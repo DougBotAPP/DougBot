@@ -305,34 +305,52 @@ select:focus-visible {
 .head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
   height: 64px;
-  padding: 0 12px;
+  padding: 0 16px;
   flex: none;
 }
-/* The pill: 12 = the face's 8 + its 4 from the edge. */
-.who-pill {
+/* The app's conversation head: the face, then the name (Manrope 800) over the AI it thinks with, no pills. */
+.head__face {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+/* Available: the app's presence dot past the face's corner, in a ring of the ground. */
+.head__face::after {
+  content: "";
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--vd-accent);
+  box-shadow: 0 0 0 2px var(--vd-ground);
+}
+.head__who {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+.who-pick {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
   min-width: 0;
-  height: 40px;
+  max-width: 100%;
   margin: 0;
-  padding: 0 4px;
-  border-radius: 12px;
-  background: var(--vd-pill);
-  box-shadow: var(--vd-pill-shadow);
-  color: var(--vd-ink-2);
+  color: var(--vd-ink-3);
   cursor: pointer;
 }
-.who-pill:hover {
-  background: var(--vd-pill-hover);
-}
-.who-pill > .icon {
+.who-pick > .icon {
   position: absolute;
-  right: 12px;
+  right: 0;
   pointer-events: none;
+}
+.who-pick:hover {
+  color: var(--vd-ink);
 }
 /* An agent's face: its photo, the Doug's mark, else its initial on its color. */
 .face {
@@ -365,6 +383,12 @@ select:focus-visible {
   height: 32px;
   font-size: 14px;
 }
+.face--m {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  font-size: 15px;
+}
 .face--l {
   width: 56px;
   height: 56px;
@@ -373,21 +397,23 @@ select:focus-visible {
 .pick {
   min-width: 0;
   max-width: 100%;
-  height: 32px;
-  padding: 0 32px 0 0;
+  height: 22px;
+  padding: 0 20px 0 0;
   border: 0;
   background: transparent;
   color: var(--vd-ink);
-  font: 800 16px / 20px var(--db-f-titulo);
-  letter-spacing: -0.01em;
+  font: 800 17px / 22px var(--db-f-titulo);
+  letter-spacing: -0.02em;
   text-overflow: ellipsis;
   appearance: none;
+  /* As wide as the chosen name, so the chevron sits right after it. */
+  field-sizing: content;
   cursor: pointer;
 }
 .pick:focus-visible {
   outline: none;
 }
-.who-pill:has(.pick:focus-visible) {
+.who-pick:has(.pick:focus-visible) {
   outline: 2px solid var(--vd-accent);
   outline-offset: 2px;
 }
@@ -396,35 +422,35 @@ select:focus-visible {
   color: var(--vd-ink);
   font: 500 14px / 20px var(--db-f-texto);
 }
-/* The agent's AI beside its name: quieter, a pill of its own. */
+/* The agent's AI under its name: a quiet line, the app's subtitle, its own list on a click. */
 .model-pick {
   position: relative;
   display: inline-flex;
   align-items: center;
   min-width: 0;
-  height: 32px;
-  border-radius: 10px;
-  background: var(--vd-pill);
-  box-shadow: var(--vd-pill-shadow);
+  max-width: 100%;
   color: var(--vd-ink-3);
 }
 .model-pick[hidden] {
   display: none;
 }
 .model-pick:hover {
-  background: var(--vd-pill-hover);
+  color: var(--vd-ink);
 }
 .model-pick > .icon {
   position: absolute;
-  right: 10px;
+  right: 0;
   pointer-events: none;
 }
 .pick--model {
-  height: 32px;
-  padding: 0 26px 0 12px;
+  height: 18px;
+  padding: 0 16px 0 0;
   color: var(--vd-ink-2);
-  font: 500 13px / 18px var(--db-f-texto);
+  font: 500 12px / 18px var(--db-f-texto);
   letter-spacing: 0;
+}
+.model-pick:hover .pick--model {
+  color: var(--vd-ink);
 }
 .model-pick:has(.pick:focus-visible) {
   outline: 2px solid var(--vd-accent);
@@ -456,9 +482,12 @@ select:focus-visible {
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 32px;
-  height: 32px;
-  color: var(--vd-ink-3);
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+  color: var(--vd-ink-2);
   text-decoration: none;
   transition: color 0.15s var(--ease);
 }
@@ -466,6 +495,7 @@ select:focus-visible {
   margin-left: 0;
 }
 .head__open:hover {
+  background: var(--vd-pill-hover);
   color: var(--vd-ink);
 }
 .conn {
