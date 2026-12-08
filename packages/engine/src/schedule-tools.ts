@@ -278,7 +278,8 @@ const cancelIds = (input: Record<string, unknown>) =>
  * webhook call through a webhook trigger, it needs an address).
  */
 const TOOL_EVENTS: readonly RoutineEvent[] = ROUTINE_EVENTS.filter(
-  (e) => e !== "email.received" && e !== "webhook.received",
+  // An MCP server's notifications need a subscription that names the server (docs/adr/doug-0159-mcp-events.md).
+  (e) => e !== "email.received" && e !== "webhook.received" && e !== "mcp.event",
 );
 
 /** What each event means, for the model and its answers (English). */
@@ -308,6 +309,7 @@ const EVENT_WORDS: Record<RoutineEvent, string> = {
   "calendar.event_ended": "a calendar event ends",
   "portal.adjust_requested": "a client requests adjustments on a portal post",
   "portal.post_approved": "a client approves a portal post",
+  "mcp.event": "a connected MCP server sends a notification its subscription matches",
 };
 
 /** The zone a routine's times are read in (schedules and one-offs have their own). */

@@ -14334,6 +14334,50 @@
       "portal": {
         "adjust_requested": "Müşteri portalda değişiklik istedi",
         "post_approved": "Gönderi portalda onaylandı"
+      },
+      "mcp": {
+        "event": "Bir MCP sunucusu bir olay gönderdi"
+      }
+    },
+    "mcpEvents": {
+      "title": "MCP sunucusu olayları",
+      "intro": "Bağlı bir MCP sunucusu eşleşen bir şey gönderdiğinde ajan başlar. Sunucunun gönderdiği, ajana dışarıdan gelen içerik olarak ulaşır, asla talimat olarak değil.",
+      "afterSave": "Önce rutini kaydedin. Sonra beklediği MCP sunucusunu seçin.",
+      "hidden": "Beklediği sunucuları yalnızca bu rutini yönetenler görür.",
+      "empty": "Bu rutin henüz hiçbir MCP sunucusunu beklemiyor.",
+      "noServers": "Henüz bağlı bir MCP sunucusu yok. Bağlayıcı ayarlarından bir tane bağlayın.",
+      "server": "MCP sunucusu",
+      "mode": "Beklenecek",
+      "modes": {
+        "notifications": "Bildirimler",
+        "resource": "Bir kaynak değişikliği",
+        "poll": "Kontrol edilen bir araç"
+      },
+      "method": "Bildirim",
+      "methodHint": "Bildirimin adı, örneğin notifications/message. /* ile biten bir ad altındaki her bildirimi alır, * ise hepsini alır.",
+      "resource": "Kaynak adresi",
+      "pollTool": "Yalnızca okuyan araç",
+      "pollEvery": "Kontrol sıklığı (dakika)",
+      "filter": "Filtre (isteğe bağlı)",
+      "filterHint": "equals (olayın bir yolundaki değer) veya contains (içindeki bir metin) içeren JSON. Her girdi eşleşmelidir.",
+      "filterInvalid": "Bu filtre geçerli bir JSON değil.",
+      "add": "Ekle",
+      "listening": "Dinliyor",
+      "waiting": "Henüz dinlemiyor",
+      "lastEvent": "Son olay {{when}}",
+      "polls": "{{tool}} her {{minutes}} dk",
+      "reconnect": "Yeniden bağlan",
+      "remove": "Kaldır",
+      "errors": {
+        "agentCannotRead": "Rutinin ajanı bu MCP sunucusunu okuyamıyor. Önce ona okuma erişimi verin.",
+        "pollToolNotRead": "Bu MCP sunucusunun yalnızca okuyan bir aracını seçin.",
+        "method": "Bir bildirim notifications/message, notifications/* veya * gibidir.",
+        "resourceInvalid": "Kaynak, file:///report.md gibi bir adrestir.",
+        "filterInvalid": "Bu filtre kullanılamaz. Yollarını ve değerlerini kontrol edin.",
+        "pollInterval": "Her dakika ile günde bir kez arasında kontrol edin.",
+        "tooMany": "Bir rutin en fazla 10 sunucuyu bekler.",
+        "connectionNotFound": "Bu MCP sunucusu artık bağlı değil.",
+        "notMcpRoutine": "Bu rutin MCP olaylarıyla başlamaz."
       }
     },
     "when": {

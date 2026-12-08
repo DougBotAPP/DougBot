@@ -13846,6 +13846,50 @@
       "portal": {
         "adjust_requested": "포털에서 클라이언트가 수정을 요청함",
         "post_approved": "포털에서 게시물 승인됨"
+      },
+      "mcp": {
+        "event": "MCP 서버가 이벤트를 보냈어요"
+      }
+    },
+    "mcpEvents": {
+      "title": "MCP 서버 이벤트",
+      "intro": "연결된 MCP 서버가 조건에 맞는 것을 보내면 에이전트가 시작해요. 서버가 보낸 내용은 외부 콘텐츠로 에이전트에게 전달되며, 지시로 다뤄지지 않아요.",
+      "afterSave": "먼저 루틴을 저장하세요. 그다음 기다릴 MCP 서버를 고르세요.",
+      "hidden": "이 루틴을 관리하는 사람만 기다리는 서버를 볼 수 있어요.",
+      "empty": "이 루틴은 아직 어떤 MCP 서버도 기다리지 않아요.",
+      "noServers": "아직 연결된 MCP 서버가 없어요. 커넥터 설정에서 하나 연결하세요.",
+      "server": "MCP 서버",
+      "mode": "기다릴 것",
+      "modes": {
+        "notifications": "알림",
+        "resource": "리소스 변경",
+        "poll": "주기적으로 확인하는 도구"
+      },
+      "method": "알림 이름",
+      "methodHint": "알림의 이름이에요(예: notifications/message). /*로 끝나는 이름은 그 아래 모든 알림을, *는 모든 알림을 받아요.",
+      "resource": "리소스 주소",
+      "pollTool": "읽기만 하는 도구",
+      "pollEvery": "확인 간격(분)",
+      "filter": "필터(선택)",
+      "filterHint": "equals(이벤트 경로의 값) 또는 contains(포함된 텍스트)를 쓴 JSON이에요. 모든 항목이 맞아야 해요.",
+      "filterInvalid": "이 필터는 올바른 JSON이 아니에요.",
+      "add": "추가",
+      "listening": "수신 중",
+      "waiting": "아직 수신하지 않음",
+      "lastEvent": "마지막 이벤트 {{when}}",
+      "polls": "{{tool}} {{minutes}}분마다",
+      "reconnect": "다시 연결",
+      "remove": "삭제",
+      "errors": {
+        "agentCannotRead": "루틴의 에이전트가 이 MCP 서버를 읽을 수 없어요. 먼저 읽기 권한을 주세요.",
+        "pollToolNotRead": "이 MCP 서버에서 읽기만 하는 도구를 고르세요.",
+        "method": "알림은 notifications/message, notifications/* 또는 * 같은 형태예요.",
+        "resourceInvalid": "리소스는 file:///report.md 같은 주소예요.",
+        "filterInvalid": "이 필터는 쓸 수 없어요. 경로와 값을 확인하세요.",
+        "pollInterval": "확인 간격은 1분마다부터 하루 한 번까지예요.",
+        "tooMany": "루틴 하나는 최대 10개 서버를 기다려요.",
+        "connectionNotFound": "이 MCP 서버는 더 이상 연결되어 있지 않아요.",
+        "notMcpRoutine": "이 루틴은 MCP 이벤트로 시작하지 않아요."
       }
     },
     "when": {

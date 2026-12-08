@@ -13949,6 +13949,50 @@
       "portal": {
         "adjust_requested": "客户在门户中提出了修改请求",
         "post_approved": "帖子已在门户中获批"
+      },
+      "mcp": {
+        "event": "MCP 服务器发送了一个事件"
+      }
+    },
+    "mcpEvents": {
+      "title": "MCP 服务器事件",
+      "intro": "当已连接的 MCP 服务器发送匹配的内容时，智能体开始工作。服务器发送的内容作为外部内容交给智能体，绝不作为指令。",
+      "afterSave": "请先保存例行任务。然后选择它要等待的 MCP 服务器。",
+      "hidden": "只有管理此例行任务的人能看到它等待的服务器。",
+      "empty": "此例行任务还没有等待任何 MCP 服务器。",
+      "noServers": "还没有连接 MCP 服务器。请在连接器设置中连接一个。",
+      "server": "MCP 服务器",
+      "mode": "等待",
+      "modes": {
+        "notifications": "通知",
+        "resource": "资源变更",
+        "poll": "定期检查的工具"
+      },
+      "method": "通知名称",
+      "methodHint": "通知的名称，例如 notifications/message。以 /* 结尾的名称会接收其下的所有通知，* 接收全部通知。",
+      "resource": "资源地址",
+      "pollTool": "只读工具",
+      "pollEvery": "检查间隔（分钟）",
+      "filter": "筛选（可选）",
+      "filterHint": "使用 equals（事件某路径上的值）或 contains（其中的文本）的 JSON。每一项都必须匹配。",
+      "filterInvalid": "此筛选不是有效的 JSON。",
+      "add": "添加",
+      "listening": "正在监听",
+      "waiting": "尚未监听",
+      "lastEvent": "最近事件 {{when}}",
+      "polls": "{{tool}} 每 {{minutes}} 分钟",
+      "reconnect": "重新连接",
+      "remove": "移除",
+      "errors": {
+        "agentCannotRead": "例行任务的智能体无法读取此 MCP 服务器。请先授予它读取权限。",
+        "pollToolNotRead": "请选择此 MCP 服务器中只读的工具。",
+        "method": "通知的形式如 notifications/message、notifications/* 或 *。",
+        "resourceInvalid": "资源是类似 file:///report.md 的地址。",
+        "filterInvalid": "无法使用此筛选。请检查其路径和值。",
+        "pollInterval": "检查间隔需在每分钟到每天一次之间。",
+        "tooMany": "一个例行任务最多等待 10 个服务器。",
+        "connectionNotFound": "此 MCP 服务器已不再连接。",
+        "notMcpRoutine": "此例行任务不会因 MCP 事件而开始。"
       }
     },
     "when": {

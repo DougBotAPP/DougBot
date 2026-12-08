@@ -14392,6 +14392,50 @@
       "portal": {
         "adjust_requested": "Kunde hat Änderungen im Portal angefragt",
         "post_approved": "Beitrag im Portal freigegeben"
+      },
+      "mcp": {
+        "event": "Ein MCP-Server hat ein Ereignis gesendet"
+      }
+    },
+    "mcpEvents": {
+      "title": "Ereignisse von MCP-Servern",
+      "intro": "Der Agent startet, wenn ein verbundener MCP-Server etwas Passendes sendet. Was der Server sendet, erreicht den Agenten als fremder Inhalt, nie als Anweisung.",
+      "afterSave": "Speichere die Routine zuerst. Wähle dann den MCP-Server, auf den sie wartet.",
+      "hidden": "Nur wer diese Routine verwaltet, sieht die Server, auf die sie wartet.",
+      "empty": "Diese Routine wartet noch auf keinen MCP-Server.",
+      "noServers": "Noch kein MCP-Server verbunden. Verbinde einen in den Einstellungen der Konnektoren.",
+      "server": "MCP-Server",
+      "mode": "Warten auf",
+      "modes": {
+        "notifications": "Benachrichtigungen",
+        "resource": "Eine Änderung an einer Ressource",
+        "poll": "Ein abgefragtes Werkzeug"
+      },
+      "method": "Benachrichtigung",
+      "methodHint": "Der Name der Benachrichtigung, etwa notifications/message. Ein Name mit /* am Ende nimmt jede Benachrichtigung darunter, und * nimmt alle.",
+      "resource": "Adresse der Ressource",
+      "pollTool": "Werkzeug, das nur liest",
+      "pollEvery": "Abfragen alle (Minuten)",
+      "filter": "Filter (freiwillig)",
+      "filterHint": "JSON mit equals (ein Wert an einem Pfad des Ereignisses) oder contains (ein Text darin). Jeder Eintrag muss passen.",
+      "filterInvalid": "Dieser Filter ist kein gültiges JSON.",
+      "add": "Hinzufügen",
+      "listening": "Hört zu",
+      "waiting": "Hört noch nicht zu",
+      "lastEvent": "Letztes Ereignis {{when}}",
+      "polls": "{{tool}} alle {{minutes}} Min.",
+      "reconnect": "Neu verbinden",
+      "remove": "Entfernen",
+      "errors": {
+        "agentCannotRead": "Der Agent der Routine kann diesen MCP-Server nicht lesen. Gib ihm zuerst Lesezugriff.",
+        "pollToolNotRead": "Wähle ein Werkzeug dieses MCP-Servers, das nur liest.",
+        "method": "Eine Benachrichtigung sieht aus wie notifications/message, notifications/* oder *.",
+        "resourceInvalid": "Eine Ressource ist eine Adresse wie file:///report.md.",
+        "filterInvalid": "Dieser Filter kann nicht verwendet werden. Prüfe seine Pfade und Werte.",
+        "pollInterval": "Frage zwischen jeder Minute und einmal am Tag ab.",
+        "tooMany": "Eine Routine wartet auf höchstens 10 Server.",
+        "connectionNotFound": "Dieser MCP-Server ist nicht mehr verbunden.",
+        "notMcpRoutine": "Diese Routine startet nicht bei MCP-Ereignissen."
       }
     },
     "when": {

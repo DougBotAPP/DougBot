@@ -1097,6 +1097,18 @@ export function createMockPlanning(
         hook.signed = false;
         return clone(hook);
       },
+      // MCP event subscriptions (doug-0159): none in the fake world, and adding one says so.
+      mcpEvents: async () => [],
+      addMcpEvent: async () => {
+        throw new Error("no MCP servers in the fake world");
+      },
+      updateMcpEvent: async () => {
+        throw new Error("no MCP servers in the fake world");
+      },
+      removeMcpEvent: async () => {},
+      reconnectMcpEvent: async () => {
+        throw new Error("no MCP servers in the fake world");
+      },
       testHook: async (orgId, id) => {
         record("routines.testHook", id);
         const hook = hookOf(await store(orgId), id);

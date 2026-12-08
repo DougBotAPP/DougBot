@@ -126,6 +126,7 @@ export * from "./connectors/connections";
 export * from "./connectors/custom";
 export * from "./connectors/listing";
 export * from "./connectors/mcp";
+export * from "./connectors/mcp-events";
 export * from "./connectors/native";
 export * from "./connectors/native/media";
 export { purgeTelegramUpdates, telegramWebhookPath } from "./connectors/native/telegram";

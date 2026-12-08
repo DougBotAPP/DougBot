@@ -2296,6 +2296,45 @@ export const EXTRA_COLUMNS = [
   )`,
   `ALTER TABLE "marketplace_listings" ADD COLUMN IF NOT EXISTS "feed_key" text`,
   `ALTER TABLE "marketplace_listings" ADD COLUMN IF NOT EXISTS "feed_submission" jsonb`,
+  // MCP events (docs/adr/doug-0159-mcp-events.md): routines listening to a connected MCP server, and the stateful
+  // sessions of AI apps on this server's own `/mcp` (`schema/mcp-events.ts`).
+  `CREATE TABLE IF NOT EXISTS "mcp_event_subscriptions" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "connection_id" uuid NOT NULL REFERENCES "connector_connections"("id") ON DELETE cascade,
+    "routine_id" uuid NOT NULL REFERENCES "routines"("id") ON DELETE cascade,
+    "method" text NOT NULL DEFAULT '*',
+    "resource_uri" text,
+    "filter" jsonb,
+    "poll_tool" text,
+    "poll_interval_seconds" integer,
+    "poll_cursor" text,
+    "poll_due_at" timestamp with time zone,
+    "active" boolean NOT NULL DEFAULT true,
+    "last_event_id" text,
+    "lease_owner" text,
+    "lease_until" timestamp with time zone,
+    "last_connected_at" timestamp with time zone,
+    "last_event_at" timestamp with time zone,
+    "last_error" text,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS "mcp_event_subscriptions_org_id_routine_id_index" ON "mcp_event_subscriptions" ("org_id", "routine_id")`,
+  `CREATE INDEX IF NOT EXISTS "mcp_event_subscriptions_connection_id_active_index" ON "mcp_event_subscriptions" ("connection_id", "active")`,
+  `CREATE TABLE IF NOT EXISTS "mcp_sessions" (
+    "id" text PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "grant_id" uuid NOT NULL REFERENCES "app_grants"("id") ON DELETE cascade,
+    "user_id" text NOT NULL REFERENCES "users"("id") ON DELETE cascade,
+    "scopes" jsonb NOT NULL DEFAULT '[]'::jsonb,
+    "subscribed_uris" jsonb NOT NULL DEFAULT '[]'::jsonb,
+    "last_event_id" text,
+    "expires_at" timestamp with time zone NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS "mcp_sessions_grant_id_index" ON "mcp_sessions" ("grant_id")`,
+  `CREATE INDEX IF NOT EXISTS "mcp_sessions_expires_at_index" ON "mcp_sessions" ("expires_at")`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

@@ -13852,6 +13852,50 @@
       "portal": {
         "adjust_requested": "クライアントがポータルで修正を依頼したとき",
         "post_approved": "ポータルで投稿が承認されたとき"
+      },
+      "mcp": {
+        "event": "MCPサーバーがイベントを送信しました"
+      }
+    },
+    "mcpEvents": {
+      "title": "MCPサーバーのイベント",
+      "intro": "接続済みのMCPサーバーが条件に合うものを送ると、エージェントが動き始めます。サーバーが送った内容は外部のコンテンツとしてエージェントに届き、指示としては扱われません。",
+      "afterSave": "まずルーティンを保存してください。そのあと、待つMCPサーバーを選びます。",
+      "hidden": "このルーティンを管理する人だけが、待っているサーバーを見られます。",
+      "empty": "このルーティンはまだどのMCPサーバーも待っていません。",
+      "noServers": "まだMCPサーバーが接続されていません。コネクタの設定で接続してください。",
+      "server": "MCPサーバー",
+      "mode": "待つもの",
+      "modes": {
+        "notifications": "通知",
+        "resource": "リソースの変更",
+        "poll": "定期的に確認するツール"
+      },
+      "method": "通知名",
+      "methodHint": "通知の名前（例: notifications/message）。/* で終わる名前はその下のすべての通知を、* はすべての通知を受け取ります。",
+      "resource": "リソースのアドレス",
+      "pollTool": "読み取りだけのツール",
+      "pollEvery": "確認の間隔（分）",
+      "filter": "フィルター（任意）",
+      "filterHint": "equals（イベントのパスにある値）または contains（含まれるテキスト）を使ったJSON。すべての項目が一致する必要があります。",
+      "filterInvalid": "このフィルターは正しいJSONではありません。",
+      "add": "追加",
+      "listening": "受信中",
+      "waiting": "まだ受信していません",
+      "lastEvent": "最後のイベント {{when}}",
+      "polls": "{{tool}}（{{minutes}}分ごと）",
+      "reconnect": "再接続",
+      "remove": "削除",
+      "errors": {
+        "agentCannotRead": "ルーティンのエージェントはこのMCPサーバーを読めません。先に読み取りアクセスを与えてください。",
+        "pollToolNotRead": "このMCPサーバーの読み取りだけのツールを選んでください。",
+        "method": "通知は notifications/message、notifications/*、* のような形です。",
+        "resourceInvalid": "リソースは file:///report.md のようなアドレスです。",
+        "filterInvalid": "このフィルターは使えません。パスと値を確認してください。",
+        "pollInterval": "確認の間隔は1分から1日1回までです。",
+        "tooMany": "1つのルーティンが待てるサーバーは最大10個です。",
+        "connectionNotFound": "このMCPサーバーはもう接続されていません。",
+        "notMcpRoutine": "このルーティンはMCPイベントでは始まりません。"
       }
     },
     "when": {

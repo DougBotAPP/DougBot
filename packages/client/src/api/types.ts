@@ -5203,7 +5203,8 @@ export type RoutineEvent =
   | "calendar.event_starting_soon"
   | "calendar.event_ended"
   | "portal.adjust_requested"
-  | "portal.post_approved";
+  | "portal.post_approved"
+  | "mcp.event";
 
 /**
  * The rule as the API sends it: monthly/yearly positions are in `byWeekday`
@@ -5304,6 +5305,46 @@ export interface RoutineHook {
   signed: boolean;
   methods: RoutineHookMethod[];
   calls: RoutineHookCall[];
+}
+
+/**
+ * What an MCP event subscription keeps (docs/adr/doug-0159-mcp-events.md): `equals` a value at a dotted path of the
+ * notification's params, `contains` a text there (any case). Every entry must match.
+ */
+export interface McpEventFilter {
+  equals?: Record<string, string | number | boolean | null>;
+  contains?: Record<string, string>;
+}
+
+/** `GET …/routines/{id}/mcp-events`: one subscription of an MCP event routine and how it is doing. */
+export interface McpEventSubscription {
+  id: string;
+  routineId: string;
+  connectionId: string;
+  connectionName: string;
+  /** The notification's method, `*` for any, or a prefix ending in `/*`. */
+  method: string;
+  resourceUri: string | null;
+  filter: McpEventFilter | null;
+  /** Polled instead: a read-only tool called every `pollIntervalSeconds`. */
+  pollTool: string | null;
+  pollIntervalSeconds: number | null;
+  active: boolean;
+  /** Its stream is open now, or its poll ran lately. */
+  listening: boolean;
+  lastConnectedAt: string | null;
+  lastEventAt: string | null;
+  lastError: string | null;
+}
+
+export interface McpEventSubscriptionInput {
+  connectionId: string;
+  method?: string;
+  resourceUri?: string | null;
+  filter?: McpEventFilter | null;
+  pollTool?: string | null;
+  pollIntervalSeconds?: number | null;
+  active?: boolean;
 }
 
 /** A service whose webhook brings routine events (`EVENT_WEBHOOK`). */

@@ -532,6 +532,31 @@ const CALLER_STATEMENT_SECONDS = 60;
 const EXECUTOR_NOTE =
   "Reads such as list, get and search run without asking a person. GraphQL and SQL actions, the workbench and bash ask a person, unless you are set to never ask or a person approved that kind for good. Keep sync_response_to_workbench false unless you must script over the output.";
 
+/** Every connector tool source's listings in this process, held weakly: a source that is gone lets its listings go. */
+const listingCaches = new Set<WeakRef<Map<string, unknown>>>();
+
+/**
+ * A connected server said its tools changed (`notifications/tools/list_changed` on its event stream,
+ * docs/adr/doug-0159-mcp-events.md): every tool source in this process drops that connection's listing, so the next
+ * turn lists it again instead of serving the old one for up to `LIST_TTL_MS`. Returns how many listings went.
+ */
+export function forgetMcpTools(connectionId: string): number {
+  let forgotten = 0;
+  for (const ref of listingCaches) {
+    const cache = ref.deref();
+    if (!cache) {
+      listingCaches.delete(ref);
+      continue;
+    }
+    for (const key of [...cache.keys()])
+      if (key.startsWith(`${connectionId}:`)) {
+        cache.delete(key);
+        forgotten++;
+      }
+  }
+  return forgotten;
+}
+
 /**
  * Tools of the organization's connected MCP servers (layer 2 of ADR 0016). Lists
  * each server's tools, keeps only those in our catalog (with our scope and
@@ -571,6 +596,7 @@ export function createConnectorToolSource(
   type Miss = { at: number; misses: number; wait: number; forced?: boolean };
   type Listing = Miss & ({ listed: number; tools: McpTool[] } | { failed: unknown });
   const cache = new Map<string, Listing>();
+  listingCaches.add(new WeakRef(cache));
   const listing = new Map<string, Promise<McpTool[]>>();
   const keepView = createMcpAppCards(deps);
   /**

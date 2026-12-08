@@ -13950,6 +13950,50 @@
       "portal": {
         "adjust_requested": "Klien meminta revisi di portal",
         "post_approved": "Postingan disetujui di portal"
+      },
+      "mcp": {
+        "event": "Server MCP mengirim peristiwa"
+      }
+    },
+    "mcpEvents": {
+      "title": "Peristiwa server MCP",
+      "intro": "Agen mulai saat server MCP yang terhubung mengirim sesuatu yang cocok. Apa yang dikirim server sampai ke agen sebagai konten luar, bukan sebagai instruksi.",
+      "afterSave": "Simpan rutinitas dulu. Lalu pilih server MCP yang ditunggunya.",
+      "hidden": "Hanya yang mengelola rutinitas ini yang melihat server yang ditunggunya.",
+      "empty": "Rutinitas ini belum menunggu server MCP mana pun.",
+      "noServers": "Belum ada server MCP yang terhubung. Hubungkan satu di pengaturan konektor.",
+      "server": "Server MCP",
+      "mode": "Tunggu",
+      "modes": {
+        "notifications": "Notifikasi",
+        "resource": "Perubahan sumber daya",
+        "poll": "Alat yang diperiksa"
+      },
+      "method": "Nama notifikasi",
+      "methodHint": "Nama notifikasi, seperti notifications/message. Nama yang berakhir dengan /* mengambil semua notifikasi di bawahnya, dan * mengambil semuanya.",
+      "resource": "Alamat sumber daya",
+      "pollTool": "Alat yang hanya membaca",
+      "pollEvery": "Periksa setiap (menit)",
+      "filter": "Filter (opsional)",
+      "filterHint": "JSON dengan equals (nilai di suatu jalur peristiwa) atau contains (teks di dalamnya). Setiap entri harus cocok.",
+      "filterInvalid": "Filter ini bukan JSON yang valid.",
+      "add": "Tambah",
+      "listening": "Mendengarkan",
+      "waiting": "Belum mendengarkan",
+      "lastEvent": "Peristiwa terakhir {{when}}",
+      "polls": "{{tool}} setiap {{minutes}} mnt",
+      "reconnect": "Hubungkan ulang",
+      "remove": "Hapus",
+      "errors": {
+        "agentCannotRead": "Agen rutinitas tidak bisa membaca server MCP ini. Beri akses baca dulu.",
+        "pollToolNotRead": "Pilih alat dari server MCP ini yang hanya membaca.",
+        "method": "Notifikasi berbentuk seperti notifications/message, notifications/* atau *.",
+        "resourceInvalid": "Sumber daya adalah alamat seperti file:///report.md.",
+        "filterInvalid": "Filter ini tidak bisa dipakai. Periksa jalur dan nilainya.",
+        "pollInterval": "Periksa antara setiap menit dan sekali sehari.",
+        "tooMany": "Satu rutinitas menunggu paling banyak 10 server.",
+        "connectionNotFound": "Server MCP ini tidak terhubung lagi.",
+        "notMcpRoutine": "Rutinitas ini tidak dimulai oleh peristiwa MCP."
       }
     },
     "when": {

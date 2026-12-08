@@ -216,6 +216,11 @@ export const ROUTINE_EVENTS = [
   /** Approval portal proactive events (ADR doug-0089). */
   "portal.adjust_requested",
   "portal.post_approved",
+  /**
+   * A notification from a connected MCP server (docs/adr/doug-0159-mcp-events.md): only through the routine's
+   * `mcp_event_subscriptions`, which say which server and which notifications.
+   */
+  "mcp.event",
 ] as const;
 export type RoutineEvent = (typeof ROUTINE_EVENTS)[number];
 /**
