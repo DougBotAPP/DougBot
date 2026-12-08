@@ -15987,8 +15987,8 @@
     "editLinkNote": "Ta umiejętność pochodzi z linku: „Aktualizuj z linku” zastąpi to, co tu zmienisz.",
     "newVersion": "Zapisanie tworzy nową wersję.",
     "tab": {
-      "github": "Link do GitHuba",
-      "computer": "Z komputera",
+      "github": "GitHub",
+      "computer": "Komputer",
       "zip": "Prześlij .zip",
       "write": "Napisz"
     },

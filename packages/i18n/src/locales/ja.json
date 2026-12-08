@@ -14378,8 +14378,8 @@
     "editLinkNote": "このスキルはリンクから追加されました。「リンクから更新」を行うと、ここでの変更は上書きされます。",
     "newVersion": "保存すると新しいバージョンが作成されます。",
     "tab": {
-      "github": "GitHubのリンク",
-      "computer": "コンピューターから",
+      "github": "GitHub",
+      "computer": "コンピューター",
       "zip": ".zipをアップロード",
       "write": "書く"
     },

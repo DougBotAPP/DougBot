@@ -1462,7 +1462,7 @@ function ComputerSkillsSheet({ personal }: { personal: boolean }) {
   return (
     <View style={styles.sheet}>
       <SheetTitle
-        title={t("skills.tab.computer")}
+        title={t("skills.install")}
         subtitle={
           computer && !refusal && computer.skills.length > 0
             ? t("skills.computerLead", { computer: computer.name })
@@ -1541,7 +1541,7 @@ function ComputerSkillsSheet({ personal }: { personal: boolean }) {
             />
           ))}
           {blocked.map((k) => (
-            <GroupedRow key={k.folder} label={k.name} sub={computerSkillProblemText(t, k)} subLines={3} disabled />
+            <GroupedRow key={k.folder} label={k.name} sub={computerSkillProblemText(t, k)} subLines={0} disabled />
           ))}
         </GroupedList>
       )}

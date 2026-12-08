@@ -14372,8 +14372,8 @@
     "editLinkNote": "링크에서 가져온 스킬이에요. “링크에서 업데이트”를 누르면 여기서 바꾼 내용이 대체돼요.",
     "newVersion": "저장하면 새 버전이 만들어져요.",
     "tab": {
-      "github": "GitHub 링크",
-      "computer": "컴퓨터에서",
+      "github": "GitHub",
+      "computer": "컴퓨터",
       "zip": ".zip 업로드",
       "write": "직접 작성"
     },

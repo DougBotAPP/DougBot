@@ -33,9 +33,11 @@ settings runs outside our checks (ADR 0117). That stays: what changes is how a s
    checks it before any is saved, as a GitHub link's picks are (`POST …/computer-skills`,
    `packages/engine/src/machine-skills.ts`). They are saved as uploads (`source: "upload"`), the team's or the person's
    own, by the same rules and limits as a .zip.
-4. The apps make it one step. On the web, Instalar habilidade has a "Do computador" tab that opens first when the
-   computer has new skills, those already checked. On the phone four tabs don't fit, so it is a row over the tabs that
-   opens the same list in a sheet.
+4. The apps make it one step. On the web, Instalar habilidade has a "Computador" tab that opens first when the
+   computer has new skills, those already checked; the tabs are one word each ("Computador", "GitHub", "Enviar .zip",
+   "Escrever"), so four fit a phone-wide dialog in Portuguese, and the strip slides sideways in a longer language. On
+   the phone's own screen the tabs are a segmented control, where four don't fit, so it is a row over them that opens
+   the same list in a sheet.
 
 ## Consequences
 

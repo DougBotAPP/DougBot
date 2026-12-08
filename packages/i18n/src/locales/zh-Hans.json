@@ -14475,8 +14475,8 @@
     "editLinkNote": "这个技能来自链接：“从链接更新”会覆盖你在这里做的修改。",
     "newVersion": "保存会创建一个新版本。",
     "tab": {
-      "github": "GitHub 链接",
-      "computer": "从电脑",
+      "github": "GitHub",
+      "computer": "电脑",
       "zip": "上传 .zip",
       "write": "编写"
     },

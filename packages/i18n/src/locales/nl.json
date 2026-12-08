@@ -15034,8 +15034,8 @@
     "editLinkNote": "Deze skill kwam van een link: “Bijwerken vanaf link” vervangt wat je hier wijzigt.",
     "newVersion": "Opslaan maakt een nieuwe versie.",
     "tab": {
-      "github": "GitHub-link",
-      "computer": "Van de computer",
+      "github": "GitHub",
+      "computer": "Computer",
       "zip": ".zip uploaden",
       "write": "Schrijven"
     },

@@ -14937,8 +14937,8 @@
     "editLinkNote": "Dieser Skill kam über einen Link: „Über Link aktualisieren“ ersetzt, was du hier änderst.",
     "newVersion": "Speichern erstellt eine neue Version.",
     "tab": {
-      "github": "GitHub-Link",
-      "computer": "Vom Computer",
+      "github": "GitHub",
+      "computer": "Computer",
       "zip": ".zip hochladen",
       "write": "Schreiben"
     },

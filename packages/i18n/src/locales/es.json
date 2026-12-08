@@ -15427,8 +15427,8 @@
     "editLinkNote": "Esta habilidad vino de un enlace: “Actualizar desde el enlace” reemplaza lo que cambies aquí.",
     "newVersion": "Guardar crea una nueva versión.",
     "tab": {
-      "github": "Enlace de GitHub",
-      "computer": "De la computadora",
+      "github": "GitHub",
+      "computer": "Computadora",
       "zip": "Subir .zip",
       "write": "Escribir"
     },

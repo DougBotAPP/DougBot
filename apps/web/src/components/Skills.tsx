@@ -1214,14 +1214,14 @@ function ComputerSkills({
   return (
     <>
       {computers.length > 1 && (
-        <Field label={t("skills.computerPick")} id="skill-computer">
-          <Select
-            id="skill-computer"
-            value={computer.id}
-            options={computers.map((c) => ({ value: c.id, label: c.name }))}
-            onValueChange={onComputer}
-          />
-        </Field>
+        // The tab above already says Computador: the select's name is for screen readers only (ui-polish 6a).
+        <Select
+          id="skill-computer"
+          aria-label={t("skills.computerPick")}
+          value={computer.id}
+          options={computers.map((c) => ({ value: c.id, label: c.name }))}
+          onValueChange={onComputer}
+        />
       )}
       {looking ? (
         <span className="small muted skill-looking" role="status">
@@ -1284,7 +1284,7 @@ function ComputerSkills({
               <Checkbox id={`skill-computer-off-${i}`} checked={false} disabled />
               <span className="scope-row__text">
                 <span className="skill-pick__name">{k.name}</span>
-                <span className="small muted skill-pick__about">{computerSkillProblemText(t, k)}</span>
+                <span className="small muted">{computerSkillProblemText(t, k)}</span>
               </span>
             </label>
           ))}

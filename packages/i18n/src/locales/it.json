@@ -15501,8 +15501,8 @@
     "editLinkNote": "Questa skill viene da un link: “Aggiorna dal link” sostituisce ciò che modifichi qui.",
     "newVersion": "Salvando si crea una nuova versione.",
     "tab": {
-      "github": "Link GitHub",
-      "computer": "Dal computer",
+      "github": "GitHub",
+      "computer": "Computer",
       "zip": "Carica .zip",
       "write": "Scrivi"
     },

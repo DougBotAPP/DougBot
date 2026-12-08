@@ -292,7 +292,7 @@ describe("Configurações → Skills", () => {
     expect((within(dialog).getByRole("button", { name: "Instalar" }) as HTMLButtonElement).disabled).toBe(true);
     // The way out is a button: the GitHub tab, which reads only the skill's folder.
     await click(within(dialog).getByRole("button", { name: "Usar um link do GitHub" }));
-    expect(within(dialog).getByRole("tab", { name: "Link do GitHub" }).getAttribute("aria-selected")).toBe("true");
+    expect(within(dialog).getByRole("tab", { name: "GitHub" }).getAttribute("aria-selected")).toBe("true");
     await pickTab(within(dialog).getByRole("tab", { name: "Enviar .zip" }));
 
     await pick("skill.zip", 4);
@@ -418,7 +418,7 @@ describe("Configurações → Skills", () => {
     await settle(4);
     const dialog = screen().getByRole("dialog", { name: "Instalar habilidade" });
     // Opens on the computer's tab: its skills, the new one checked, the installed one not, the broken one with why.
-    expect(within(dialog).getByRole("tab", { name: "Do computador" }).getAttribute("aria-selected")).toBe("true");
+    expect(within(dialog).getByRole("tab", { name: "Computador" }).getAttribute("aria-selected")).toBe("true");
     expect(dialog.textContent).toContain(
       "Habilidades do Claude Code e do Codex no Mac da Ana. As novas já vêm marcadas.",
     );
@@ -463,8 +463,8 @@ describe("Configurações → Skills", () => {
     await settle(4);
     let dialog = screen().getByRole("dialog", { name: "Instalar habilidade" });
     // Nothing new to bring: the dialog stays on the link, the computer's tab beside it.
-    expect(within(dialog).getByRole("tab", { name: "Link do GitHub" }).getAttribute("aria-selected")).toBe("true");
-    await pickTab(within(dialog).getByRole("tab", { name: "Do computador" }));
+    expect(within(dialog).getByRole("tab", { name: "GitHub" }).getAttribute("aria-selected")).toBe("true");
+    await pickTab(within(dialog).getByRole("tab", { name: "Computador" }));
     expect(dialog.textContent).toContain("O Notebook está desligado. Ligue, abra o app nele e procure de novo.");
     expect(within(dialog).getByRole("button", { name: "Instalar" }).hasAttribute("disabled")).toBe(true);
     await click(within(dialog).getByRole("button", { name: "Procurar de novo" }));
@@ -478,7 +478,7 @@ describe("Configurações → Skills", () => {
     await click(within(section()).getByRole("button", { name: "Instalar habilidade" }));
     await settle(4);
     dialog = screen().getByRole("dialog", { name: "Instalar habilidade" });
-    expect(within(dialog).queryByRole("tab", { name: "Do computador" })).toBeNull();
+    expect(within(dialog).queryByRole("tab", { name: "Computador" })).toBeNull();
   });
 
   test("Instalar skill: a repository holding several skills lists them to pick; GitHub's refusals in words", async () => {

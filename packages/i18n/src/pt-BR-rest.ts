@@ -11842,7 +11842,7 @@ export const ptBRRest = {
     defaultForNew: "Ligar em agentes novos",
     editLinkNote: "Esta habilidade veio de um link: “Atualizar do link” substitui o que você mudar aqui.",
     newVersion: "Salvar cria uma versão nova.",
-    tab: { github: "Link do GitHub", zip: "Enviar .zip", write: "Escrever", computer: "Do computador" },
+    tab: { github: "GitHub", zip: "Enviar .zip", write: "Escrever", computer: "Computador" },
     githubUrl: "Link do GitHub",
     githubHelp: "A pasta de uma habilidade, ou um repositório com várias para escolher.",
     githubInvalid: "Use um link do GitHub (https://github.com/…).",

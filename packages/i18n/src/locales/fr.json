@@ -15481,8 +15481,8 @@
     "editLinkNote": "Cette compétence vient d'un lien : « Mettre à jour depuis le lien » remplace ce que vous modifiez ici.",
     "newVersion": "Enregistrer crée une nouvelle version.",
     "tab": {
-      "github": "Lien GitHub",
-      "computer": "De l'ordinateur",
+      "github": "GitHub",
+      "computer": "Ordinateur",
       "zip": "Importer un .zip",
       "write": "Écrire"
     },

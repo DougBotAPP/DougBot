@@ -14879,8 +14879,8 @@
     "editLinkNote": "Bu beceri bir bağlantıdan geldi: “Bağlantıdan güncelle”, burada değiştirdiklerinizin yerini alır.",
     "newVersion": "Kaydetmek yeni bir sürüm oluşturur.",
     "tab": {
-      "github": "GitHub bağlantısı",
-      "computer": "Bilgisayardan",
+      "github": "GitHub",
+      "computer": "Bilgisayar",
       "zip": ".zip yükle",
       "write": "Yaz"
     },

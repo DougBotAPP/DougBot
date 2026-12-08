@@ -11856,7 +11856,7 @@ export const enRest = {
     defaultForNew: "Turn on for new agents",
     editLinkNote: "This skill came from a link: “Update from link” replaces what you change here.",
     newVersion: "Saving creates a new version.",
-    tab: { github: "GitHub link", zip: "Upload .zip", write: "Write", computer: "From computer" },
+    tab: { github: "GitHub", zip: "Upload .zip", write: "Write", computer: "Computer" },
     githubUrl: "GitHub link",
     githubHelp: "A skill's folder, or a repository with several to pick from.",
     githubInvalid: "Use a GitHub link (https://github.com/…).",

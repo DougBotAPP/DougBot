@@ -14476,8 +14476,8 @@
     "editLinkNote": "Skill ini berasal dari tautan: “Perbarui dari tautan” akan menimpa apa yang kamu ubah di sini.",
     "newVersion": "Menyimpan akan membuat versi baru.",
     "tab": {
-      "github": "Tautan GitHub",
-      "computer": "Dari komputer",
+      "github": "GitHub",
+      "computer": "Komputer",
       "zip": "Unggah .zip",
       "write": "Tulis"
     },
