@@ -146,6 +146,114 @@
 .lf-mini-grid td[data-align="c"] {
   text-align: center;
 }
+/*
+ * A spreadsheet in a message's card (`SheetListCover`): its rows read whole. Wide, a table under the header's names,
+ * the label column and the rest as narrow as their words, the main words taking what is left. Under 440 the header and
+ * the rest's columns step aside: each row is its label and its words, the rest in one quiet line under them.
+ */
+.lf-sheet {
+  padding: var(--space-1) 0 var(--space-2);
+  font-size: var(--text-sm);
+  line-height: 18px;
+  color: var(--ink);
+}
+/* Alone in a message its card grows to its rows (`layout.css`): the list stands in the flow there. */
+.artifact-cards > .artifact-tile:only-child .lf-cover.lf-sheet {
+  position: relative;
+  inset: auto;
+}
+.lf-sheet__table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.lf-sheet__table :is(th, td) {
+  padding: var(--space-2) var(--space-3);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.lf-sheet__table :is(th, td):first-child {
+  padding-left: var(--space-4);
+}
+.lf-sheet__table :is(th, td):last-child {
+  padding-right: var(--space-4);
+}
+.lf-sheet__table th {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--faint);
+  white-space: nowrap;
+}
+.lf-sheet__table tbody tr + tr > td,
+.lf-sheet__table thead + tbody tr:first-child > td {
+  border-top: 1px solid var(--line);
+}
+/* The main words take what the label and the rest leave, which keep to their words. */
+.lf-sheet__main {
+  width: 100%;
+}
+.lf-sheet__lead,
+.lf-sheet__rest {
+  white-space: nowrap;
+}
+.lf-sheet__rest {
+  color: var(--ink2);
+}
+.lf-sheet__table td[data-align="r"] {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.lf-sheet__table td[data-align="c"] {
+  text-align: center;
+}
+/* A label: a pill you don't press, in the tone its words read (done, needs attention, urgent). */
+.lf-sheet__tag {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 18px;
+  background: var(--plate);
+  color: var(--ink2);
+}
+.lf-sheet__tag[data-tone="ok"] {
+  background: color-mix(in srgb, var(--ok) 16%, transparent);
+  color: color-mix(in srgb, var(--ok) 70%, var(--ink));
+}
+.lf-sheet__tag[data-tone="warn"] {
+  background: color-mix(in srgb, var(--warn) 18%, transparent);
+  color: color-mix(in srgb, var(--warn) 70%, var(--ink));
+}
+.lf-sheet__tag[data-tone="danger"] {
+  background: color-mix(in srgb, var(--danger) 16%, transparent);
+  color: color-mix(in srgb, var(--danger) 70%, var(--ink));
+}
+.lf-sheet__quiet {
+  display: none;
+  margin-top: 2px;
+  font-size: var(--text-xs);
+  line-height: 16px;
+  color: var(--faint);
+}
+.lf-sheet__more {
+  margin: 0;
+  padding: var(--space-1) var(--space-4) 0;
+  font-size: var(--text-xs);
+  color: var(--faint);
+}
+@container (max-width: 439px) {
+  .lf-sheet__table thead,
+  .lf-sheet__rest {
+    display: none;
+  }
+  .lf-sheet__quiet {
+    display: block;
+  }
+  .lf-sheet__table thead + tbody tr:first-child > td {
+    border-top: 0;
+  }
+}
 /* The list's small thumbnail: the grid's lines only, under a sunken header row. */
 .lf-cover--tiny {
   background-color: var(--surface-raised);

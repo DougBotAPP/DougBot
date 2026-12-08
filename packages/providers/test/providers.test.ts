@@ -78,6 +78,17 @@ describe("pricing", () => {
     );
   });
 
+  test("GPT-6.2 Astra: $8 / $0.40 / $10 / $40, 2× and 1.5× above 272K; GPT-6.2 Sol is OpenAI's recommended model", () => {
+    expect(costNanoUsd("gpt-6.2-astra", usage(100_000, 1000, 100_000, 72_000))).toBe(
+      100_000 * 8000 + 1000 * 40000 + 100_000 * 400 + 72_000 * 10000,
+    );
+    expect(costNanoUsd("gpt-6.2-astra", usage(100_001, 1000, 100_000, 72_000))).toBe(
+      100_001 * 16000 + 1000 * 60000 + 100_000 * 800 + 72_000 * 20000,
+    );
+    expect(MODEL_CATALOG["gpt-6.2-astra"]?.tier).toBeUndefined();
+    expect(MODEL_CATALOG["gpt-6.2-sol"]).toMatchObject({ recommended: true, tier: "medium", contextWindow: 1_050_000 });
+  });
+
   test("GPT-6.1 Terra: $1 / $0.05 / $1.25 / $5, and $2 / $0.10 / $2.50 / $7.50 above 272K prompt tokens", () => {
     expect(costNanoUsd("gpt-6.1-terra", usage(100_000, 1000, 100_000, 72_000))).toBe(
       100_000 * 1000 + 1000 * 5000 + 100_000 * 50 + 72_000 * 1250,
@@ -121,7 +132,7 @@ describe("pricing", () => {
       );
     expect(recommended).toEqual([
       ["claude-sonnet-5-5"],
-      ["gpt-6.1-sol"],
+      ["gpt-6.2-sol"],
       ["gemini-4-hydrogen"],
       ["deepseek-flash"],
       ["kimi-k3.1-pro"],

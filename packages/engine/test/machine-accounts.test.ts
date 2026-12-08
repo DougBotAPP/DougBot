@@ -2516,6 +2516,132 @@ test("hello sweeps the dead logins that never worked beside one that works; one 
   expect(listed.map((a) => a.label).sort()).toEqual(["Codex", "Gemini", "Gemini 3", "Gemini 4"].sort());
 });
 
+// One Google account is one Gemini entry (`foldSameLogins`): runners read the account off the sign-in file
+// (`agyIdentity`), so a sign-in made again, or one made beside a login that only looked signed out, folds into it.
+test("a Gemini sign-in of an account signed out here takes its place, its name and its agents", async () => {
+  f = await setup();
+  const { machineId } = await geminiMachine();
+  const email = "joao@example.com";
+  await addGemini(machineId, G1, { label: "Gemini", shared: true, email, serves: "owner", useOrder: 2 });
+  await f.db
+    .update(schema.agents)
+    .set({ machineId, brain: "antigravity", brainAccountId: G1 })
+    .where(eq(schema.agents.id, f.agent.id));
+  // Another Google account of the same person stays its own entry.
+  await addGemini(machineId, G2, { label: "Gemini 2", shared: true, email: "outra@example.com" });
+  const { deps, calls } = fakeHub(
+    machineId,
+    (req) => {
+      if (req.action === "begin") return { url: "https://accounts.google.com/o/oauth2/auth?state=s1" };
+      if (req.action === "status")
+        return {
+          state: "done",
+          account: { id: req.loginId, kind: "antigravity", loggedIn: true, email: "Joao@Example.com", shared: true },
+        };
+      return {};
+    },
+    { protocol: ANTIGRAVITY_PROTOCOL, os: "linux" },
+  );
+  const login = await beginAccountLogin(deps, f.owner.id, f.org.id, machineId, "antigravity");
+  const status = await accountLoginStatus(deps, f.owner.id, f.org.id, machineId, login.loginId);
+  // Never "already on this computer": the one here was out, and this sign-in is what brings it back.
+  expect(status).toMatchObject({ state: "done", account: { id: login.loginId, label: "Gemini", status: "active" } });
+  expect(calls.filter((c) => c.action === "remove").map((c) => (c as { accountId: string }).accountId)).toEqual([G1]);
+  const rows = await accountRows(machineId);
+  expect(rows.map((r) => [r.id, r.label, r.status, r.serves, r.useOrder]).sort()).toEqual(
+    [
+      [login.loginId, "Gemini", "active", "owner", 2],
+      [G2, "Gemini 2", "signed_out", "everyone", null],
+    ].sort(),
+  );
+  expect((await agentRow()).brainAccountId).toBe(login.loginId);
+});
+
+test("a Gemini sign-in of an account signed in here already is refused, and the one here stays", async () => {
+  f = await setup();
+  const { machineId } = await geminiMachine();
+  await addGemini(machineId, G1, { label: "Gemini", shared: true, status: "active", email: "joao@example.com" });
+  const { deps } = fakeHub(
+    machineId,
+    (req) => {
+      if (req.action === "begin") return { url: "https://accounts.google.com/o/oauth2/auth?state=s1" };
+      if (req.action === "status")
+        return {
+          state: "done",
+          account: { id: req.loginId, kind: "antigravity", loggedIn: true, email: "joao@example.com", shared: true },
+        };
+      return {};
+    },
+    { protocol: ANTIGRAVITY_PROTOCOL, os: "linux" },
+  );
+  const login = await beginAccountLogin(deps, f.owner.id, f.org.id, machineId, "antigravity");
+  expect(await accountLoginStatus(deps, f.owner.id, f.org.id, machineId, login.loginId)).toMatchObject({
+    state: "failed",
+    duplicate: { label: "Gemini" },
+  });
+  expect((await accountRow(G1))?.status).toBe("active");
+});
+
+test("hello folds the Gemini logins of one Google account into the oldest signed in, once their emails are known", async () => {
+  f = await setup();
+  const hub = createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId: "replica-a" });
+  hubs.push(hub);
+  const { machineId, token } = await geminiMachine();
+  const at = (minutes: number) => new Date(Date.now() - (100 - minutes) * 60_000);
+  // What runners left before they said the Google account: one account three times, the agents spread on them.
+  await addGemini(machineId, G1, { label: "Gemini", shared: true, status: "signed_out", createdAt: at(1) });
+  await addGemini(machineId, G2, { label: "Gemini 2", shared: true, status: "active", createdAt: at(2) });
+  await addGemini(machineId, G3, { label: "Gemini 3", shared: true, status: "active", createdAt: at(3) });
+  // Another Google account: its own entry.
+  await addGemini(machineId, G4, { label: "Gemini 4", shared: true, status: "active", createdAt: at(4) });
+  await f.db
+    .update(schema.agents)
+    .set({ machineId, brain: "antigravity", brainAccountId: G1 })
+    .where(eq(schema.agents.id, f.agent.id));
+  const theo = await newAgent("Theo", machineId);
+  await f.db
+    .update(schema.agents)
+    .set({ brain: "antigravity", brainAccountId: G3 })
+    .where(eq(schema.agents.id, theo.id));
+  const runner = connectedRunner(hub, token);
+  const report = (email: (id: string) => string | undefined): RunnerAccountInfo[] =>
+    [G1, G2, G3, G4].map((id) => ({
+      id,
+      kind: "antigravity",
+      loggedIn: id !== G1,
+      shared: true,
+      ...(email(id) ? { email: email(id) } : {}),
+    }));
+  // Not said yet: nothing tells them apart, nothing folds.
+  await runner.hello(
+    report(() => undefined),
+    ANTIGRAVITY_PROTOCOL,
+  );
+  await settle();
+  expect(runner.removals()).toEqual([]);
+  await runner.hello(
+    report((id) => (id === G4 ? "outra@example.com" : "joao@example.com")),
+    ANTIGRAVITY_PROTOCOL,
+  );
+  await settle();
+  expect(
+    runner
+      .removals()
+      .map((r) => r.accountId)
+      .sort(),
+  ).toEqual([G1, G3].sort());
+  const rows = await accountRows(machineId);
+  // The oldest signed in is kept, under the oldest's name.
+  expect(rows.map((r) => [r.id, r.label, r.status]).sort()).toEqual(
+    [
+      [G2, "Gemini", "active"],
+      [G4, "Gemini 4", "active"],
+    ].sort(),
+  );
+  expect((await agentRow()).brainAccountId).toBe(G2);
+  expect((await agentRow(theo.id)).brainAccountId).toBe(G2);
+});
+
 test("the AI accounts page says which of the person's accounts their computer's own Claude sign-in is", async () => {
   f = await setup();
   const { machineId } = await ownedMachine();

@@ -334,7 +334,7 @@ test("an order holds only the caller's own accounts", async () => {
   expect(ranks.every((r) => r.rank === null)).toBe(true);
 });
 
-test("a run whose Claude accounts are past 90% thinks on ChatGPT's GPT-6.1, its brain recorded", async () => {
+test("a run whose Claude accounts are past 90% thinks on ChatGPT's GPT-6.2, its brain recorded", async () => {
   f = await setup({ reply: () => ({ chunks: ["pela API"] }) });
   const { ids, set } = await chain(f);
   await setStandInOrder(f, f.owner.id, f.org.id, [ids.claude, ids.gpt, ids.gemini], { [ids.gpt]: "low" });
@@ -371,7 +371,7 @@ test("a run whose Claude accounts are past 90% thinks on ChatGPT's GPT-6.1, its 
   });
   await drainOutbox(f.db, handlers);
   const [run] = await f.db.select().from(schema.agentRuns);
-  expect(seen.map((t) => [t.account?.id, t.model, t.effort])).toEqual([[ids.gpt, "gpt-6.1-sol", "low"]]);
+  expect(seen.map((t) => [t.account?.id, t.model, t.effort])).toEqual([[ids.gpt, "gpt-6.2-sol", "low"]]);
   expect(run?.brain).toBe("codex");
   expect(run?.status).toBe("done");
   expect(f.provider.calls).toHaveLength(0);
@@ -553,7 +553,7 @@ test("a backup account thinks at the level its owner chose, never the agent's, a
   await set(ids.claude2, 95);
   expect(await level()).toEqual({ model: "opus", effort: "low" });
   await set(ids.claude, 95);
-  expect(await level()).toEqual({ model: "gpt-6.1-sol", effort: "medium" });
+  expect(await level()).toEqual({ model: "gpt-6.2-sol", effort: "medium" });
   // Gemini's level is in the model's name.
   await set(ids.gpt, 95);
   expect(await level()).toEqual({ model: "gemini-4-hydrogen-xhigh", effort: "xhigh" });
