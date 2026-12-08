@@ -1,6 +1,7 @@
 import type { ArtifactDetail } from "@dougbot/client";
 import { useMediaOverview } from "@dougbot/client";
-import { relativeTime } from "@dougbot/client/lib/format";
+import { formatBytes } from "@dougbot/client/lib/files";
+import { keepWhole, relativeTime } from "@dougbot/client/lib/format";
 import { Button, cx, Dialog } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
 import type { ReactNode, Ref, RefObject } from "react";
@@ -146,8 +147,17 @@ export function ImageLightbox({
           <header className="lightbox__top">
             <span className="lightbox__who ac-iconline">
               <ActorAvatar actor={author} name={name} size="xs" />
-              <span className="lightbox__name">{name}</span>
-              <span className="lightbox__when">{relativeTime(t, i18n.language, a.updatedAt)}</span>
+              <span className="lightbox__byline">
+                <span className="lightbox__name">{name}</span>{" "}
+                <span className="lightbox__when">
+                  {[
+                    keepWhole(relativeTime(t, i18n.language, a.updatedAt)),
+                    a.content.kind === "file" ? keepWhole(formatBytes(i18n.language, a.content.size)) : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              </span>
             </span>
             {place && (
               <span className="lightbox__place tabular" aria-live="polite">

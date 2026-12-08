@@ -59,18 +59,17 @@
 .lightbox__who {
   min-width: 0;
   flex: 1 1 auto;
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
   font-size: 15px;
+}
+/* The name and when it came are one run of words: on a narrow screen the time goes under, never the name apart. */
+.lightbox__byline {
+  min-width: 0;
 }
 .lightbox__name {
   font-weight: 600;
-  overflow-wrap: anywhere;
 }
 .lightbox__when {
   color: var(--muted);
-  white-space: nowrap;
 }
 .lightbox__when::before {
   content: "· ";
@@ -80,7 +79,7 @@
   height: var(--control-h-sm);
   display: inline-flex;
   align-items: center;
-  padding: 0 12px;
+  padding: 0 var(--space-3);
   border-radius: 999px;
   font-size: 14px;
   background: color-mix(in srgb, var(--vd-base) 70%, transparent);
@@ -103,6 +102,9 @@
 .lightbox__stage .file-view--image {
   flex: 1 1 auto;
   min-height: 0;
+}
+.lightbox__stage .izoom__stage {
+  background: transparent;
 }
 .lightbox__stage .izoom__img {
   border-radius: var(--radius-md);
@@ -132,7 +134,7 @@
   left: 50%;
   translate: -50% 0;
   gap: var(--space-3);
-  padding: 4px 4px 4px 12px;
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
   border-radius: var(--radius-md);
   background: var(--vd-base);
   border: 1px solid var(--line);
@@ -145,20 +147,17 @@
   align-items: center;
   gap: var(--space-3);
 }
-/* One glass pill of actions, the plates 4 inside its rim. */
+/* One glass pill of actions, the plates 8 inside its rim. */
 .lightbox__bar.ac-acts {
   display: flex;
   align-items: center;
-  gap: 4px;
   max-width: 100%;
-  padding: 4px;
-  border-radius: calc(var(--radius-sm) + 4px);
+  /* The kit's gap (.ac-acts) stands between what shows: the ghosts' plates reach into it, so the pill leaves them room. */
+  padding: var(--space-2) var(--space-2) var(--space-2) calc(var(--space-2) + var(--ghost-plate));
+  border-radius: calc(var(--radius-sm) + var(--space-2));
   background: var(--vd-base);
   border: 1px solid var(--line);
   box-shadow: 0 12px 40px rgb(0 0 0 / 0.45);
-}
-.lightbox__bar > .ac-btn--primary {
-  margin-left: 4px;
 }
 .lightbox__download.ac-btn {
   width: 100%;
@@ -169,7 +168,7 @@
   gap: var(--space-2);
   max-width: 100%;
   margin: 0;
-  padding: 4px;
+  padding: var(--space-1);
   list-style: none;
   overflow-x: auto;
   scrollbar-width: none;
@@ -246,7 +245,7 @@
 }
 .lightbox__prompt {
   margin: 0;
-  padding: 12px 14px;
+  padding: var(--space-3) var(--space-3);
   border-radius: var(--radius-md);
   background: var(--surface-sunken);
   font-size: 15px;
@@ -274,8 +273,6 @@
 }
 .lightbox__model {
   display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
 }
 .lightbox__info .artifact-viewer__versions {
   min-height: 0;
@@ -294,7 +291,14 @@
     align-items: stretch;
   }
   .lightbox__bar.ac-acts {
-    justify-content: space-between;
+    align-self: center;
+    justify-content: center;
+    /* Its last button is a ghost here (Baixar goes under): its plate reaches out as the first one's does. */
+    padding-inline: calc(var(--space-2) + var(--ghost-plate));
+  }
+  /* Baixar is the wide button under the bar here (the same query as SHEET_QUERY): never a second one in it. */
+  .lightbox__bar > .ac-btn--primary {
+    display: none;
   }
   .lightbox__actlabel {
     position: absolute;
@@ -305,6 +309,7 @@
     white-space: nowrap;
   }
   .lightbox__act.ac-btn {
+    flex: none;
     width: var(--control-h-sm);
     padding: 0;
     justify-content: center;
