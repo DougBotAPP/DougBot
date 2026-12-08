@@ -83,7 +83,7 @@ import {
 } from "../src";
 import { dispatchMentions } from "../src/dispatch";
 import { creatorMayUse } from "../src/personal-use";
-import { addMember, type Fixture, SECRET, setup } from "./fixtures";
+import { AGENT_GOAL, addMember, type Fixture, SECRET, setup } from "./fixtures";
 import { routineDeps } from "./routine-fixtures";
 
 let f: Fixture;
@@ -1215,7 +1215,7 @@ describe("what the team's paths never name nor hand out", () => {
       checkAgentDraft(
         { db: f.db },
         { orgId: f.org.id, channelId: f.general.id, personId: f.owner.id },
-        { name: "Helper", handle: "helper", instructions: "Help", channels: ["nowhere"] },
+        { name: "Helper", handle: "helper", instructions: "Help", channels: ["nowhere"], ...AGENT_GOAL },
       ),
     ).rejects.toThrow(/Connected apps: none\./);
 

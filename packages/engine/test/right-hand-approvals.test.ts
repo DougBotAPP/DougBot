@@ -24,7 +24,7 @@ import {
   undoRightHandDecision,
   ValidationError,
 } from "../src";
-import { addMember, everyoneWithout, type Fixture, setup } from "./fixtures";
+import { addMember, everyoneWithout, type Fixture, setup, withAgentGoal } from "./fixtures";
 
 let f: Fixture;
 afterEach(async () => {
@@ -127,7 +127,7 @@ const TRIAGEM = {
 
 /** `ctx`'s agent proposes `draft`, the job runs; the card as it ends. */
 async function proposeAndDecide(ctx: ToolContext, draft: Record<string, unknown> = TRIAGEM) {
-  const out = await call(ctx, "propose_agent", draft);
+  const out = await call(ctx, "propose_agent", withAgentGoal("propose_agent", draft));
   await drainOutbox(f.db, f.handlers);
   const id = (out.data as { agentProposal: { messageId: string } }).agentProposal.messageId;
   const [m] = await f.db.select().from(schema.messages).where(eq(schema.messages.id, id));
