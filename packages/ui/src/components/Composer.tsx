@@ -62,7 +62,7 @@ function LazyComposerEmoji({
 
 import { useAutoGrow, useLocked, useStillDefaultText } from "./Field";
 import { modKey } from "./Kbd";
-import { Menu, MenuItem } from "./Menu";
+import { Menu, MenuItem, MenuSeparator } from "./Menu";
 import { PixelStop } from "./PixelMarks";
 import { Spinner } from "./Spinner";
 import { useVoiceRecorder, type VoiceNotice, type VoiceTake, voiceRecordingSupported } from "./voice-recorder";
@@ -223,6 +223,11 @@ export interface ComposerProps {
   attachLabel?: string;
   /** The "+" button's name when it opens a menu (attach, emoji, a voice message); `attachLabel` otherwise. */
   plusLabel?: string;
+  /**
+   * More things this box sends, as `MenuItem`s in the "+" menu after its own (a line between them): a row of buttons
+   * over the box becomes this. With them the "+" is a menu.
+   */
+  plusItems?: ReactNode;
   onAttach?: () => void;
   disabled?: boolean;
   id?: string;
@@ -287,6 +292,12 @@ export interface ComposerProps {
    * docs/adr/doug-0055-redesign-vidro.md): once there is text, Send takes its place, as in a chat app.
    */
   trailing?: ReactNode;
+  /**
+   * One more tool at the right, before the microphone and Send, that stays while there are words in the box (what an
+   * AI can write here, as a menu): an icon `Button`, sized as the bar's others. It steps aside while a voice message
+   * records.
+   */
+  tool?: ReactNode;
 }
 
 /**
@@ -595,6 +606,7 @@ export function Composer({
   sendLabel,
   attachLabel,
   plusLabel,
+  plusItems,
   onAttach,
   disabled: off,
   id,
@@ -622,6 +634,7 @@ export function Composer({
   voice,
   dictation,
   trailing,
+  tool,
 }: ComposerProps) {
   const locked = useLocked();
   const disabled = off || locked;
@@ -973,7 +986,8 @@ export function Composer({
   // With dictation on the microphone, a voice message starts from the "+" menu.
   const recordInMenu = hasMic && Boolean(dictation);
   const emojiOn = Boolean(emoji) && !disabled;
-  const plusMenu = Boolean(attachLabel) && (emojiOn || recordInMenu);
+  const morePlus = Boolean(plusItems) && !disabled;
+  const plusMenu = Boolean(attachLabel) && (emojiOn || recordInMenu || morePlus);
   const attachClick = onAttach ?? (onFiles ? () => fileInput.current?.click() : undefined);
   const dictationLabel = dictation
     ? dictation.state === "listening"
@@ -1251,6 +1265,12 @@ export function Composer({
                         {voice.labels.record}
                       </MenuItem>
                     )}
+                    {morePlus && (
+                      <>
+                        {((attachLabel && attachClick) || emojiOn || recordInMenu) && <MenuSeparator />}
+                        {plusItems}
+                      </>
+                    )}
                   </Menu>
                 )}
                 {onFiles && !onAttach && (
@@ -1326,6 +1346,7 @@ export function Composer({
                 )}
               </div>
               <div className="ac-composer__tools">
+                {tool && !disabled && !recording && <span className="ac-composer__tool">{tool}</span>}
                 {dictation && !disabled && !recording && (
                   <Button
                     variant="ghost"

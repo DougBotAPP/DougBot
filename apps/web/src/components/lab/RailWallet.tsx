@@ -5,13 +5,14 @@ import { useOrg } from "../org-context";
 import { useWalletOn } from "../wallet/wallet-links";
 
 /**
- * Doug Wallet's balance on the rail (the owner, 4 December 2026, with a marked screenshot): right above the bottom
- * pill and outside it, a coin and the number on one line. Short enough for the rail at any balance (the language's
- * compact form), the whole number in its label and the rail's hover label; for every member where there is a wallet
- * and it answered, `0` included (on a server with no credits yet it is the way in). A click opens the wallet's page.
- * It follows the wallet's view, which a top-up and a generation refresh (docs/adr/doug-0135-doug-wallet.md §9). Running
- * low or out (addendum 2026-12-06) it turns the attention or the danger colour and says so in its label, with
- * "Recarregar" for who may add credits, whom it takes straight to the packs.
+ * Doug Wallet's balance on the rail (the owner, 4 December 2026, with a marked screenshot): right above the foot's
+ * buttons and outside their group, the coin over the number in the column, which is one button wide, and the two on
+ * one line in the drawer's row. Short enough for the rail at any balance (the language's compact form), the whole
+ * number in its label and the rail's hover label; for every member where there is a wallet and it answered, `0`
+ * included (on a server with no credits yet it is the way in). A click opens the wallet's page. It follows the
+ * wallet's view, which a top-up and a generation refresh (docs/adr/doug-0135-doug-wallet.md §9). Running low or out
+ * (addendum 2026-12-06) it turns the attention or the danger colour and says so in its label, with "Recarregar" for
+ * who may add credits, whom it takes straight to the packs.
  */
 export function RailWallet({ inline = false }: { inline?: boolean }) {
   const { t, i18n } = useTranslation();
