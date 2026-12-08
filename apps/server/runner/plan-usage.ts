@@ -499,14 +499,101 @@ const agyLimit = (line: string) => {
   };
 };
 
+const AGY_FIVE_HOUR_MS = 300 * 60_000;
+const AGY_WEEKLY_MS = 7 * 24 * 3600_000;
+const AGY_UNTOUCHED_TOLERANCE_MS = 60_000;
+
 /**
- * The Antigravity CLI's `/usage` report (ADR 0143), printed in print mode: per model group ("Gemini Models", "Claude
- * and GPT models", "Gemini 4 Argon"), its five-hour and weekly limits, with when each refreshes. Gemini's group
- * ("Gemini Models", wherever the CLI lists it; else the first group) holds the plan's windows; every other group's
- * come as `other` named `<group> · 5h|7d`: a model group's own quota, which binds only that group's models
+ * `agy usage --json` output (Antigravity CLI 1.5.22+): `{ status: "SUCCESS", command: { name: "usage", data: { groups } } }`.
+ * Rejects prompt responses (`num_turns > 0` / `conversation_id`) if `/usage` was run as a chat prompt instead of a command.
+ */
+function antigravityUsageJson(text: string, source: PlanUsage["source"], now: number): PlanUsage | "prompt_ran" | null {
+  const candidates = [
+    text.trim(),
+    ...text
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l.startsWith("{")),
+  ].filter(Boolean);
+  for (const raw of candidates) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      continue;
+    }
+    if (!isObj(parsed)) continue;
+    if (
+      (typeof parsed.num_turns === "number" && parsed.num_turns > 0) ||
+      (typeof parsed.conversation_id === "string" && parsed.conversation_id.trim() !== "")
+    ) {
+      return "prompt_ran";
+    }
+    const cmd = isObj(parsed.command) ? parsed.command : null;
+    const data = cmd && cmd.name === "usage" && isObj(cmd.data) ? cmd.data : null;
+    if (parsed.status !== "SUCCESS" || !data || !Array.isArray(data.groups)) continue;
+
+    const read: {
+      where: string;
+      isGeminiPlan: boolean;
+      which: "five_hour" | "seven_day";
+      used: number;
+      at: string | undefined;
+    }[] = [];
+    for (const g of data.groups) {
+      if (!isObj(g) || !Array.isArray(g.buckets)) continue;
+      const where = typeof g.name === "string" ? g.name.trim() : "";
+      for (const b of g.buckets) {
+        if (!isObj(b) || b.disabled === true) continue;
+        const remaining = finite(b.remaining_fraction);
+        if (remaining === undefined) continue;
+        const which =
+          b.window === "5h" ? ("five_hour" as const) : b.window === "weekly" ? ("seven_day" as const) : null;
+        if (!which) continue;
+        const id = typeof b.id === "string" ? b.id.trim() : "";
+        const isGeminiBucket =
+          id.startsWith("gemini-") && !id.startsWith("gemini-argon-") && !id.startsWith("gemini-carbon-");
+        let at = resetIso(b.reset_time);
+        if (at && remaining === 1 && b.description === undefined) {
+          const resetMs = Date.parse(at);
+          const winMs = which === "five_hour" ? AGY_FIVE_HOUR_MS : AGY_WEEKLY_MS;
+          if (Math.abs(resetMs - now - winMs) <= AGY_UNTOUCHED_TOLERANCE_MS) at = undefined;
+        }
+        read.push({
+          where: where || id,
+          isGeminiPlan: /^gemini models?$/i.test(where) || isGeminiBucket,
+          which,
+          used: (1 - remaining) * 100,
+          at,
+        });
+      }
+    }
+    const planWhere =
+      read.find((r) => /^gemini models?$/i.test(r.where))?.where ??
+      read.find((r) => r.isGeminiPlan)?.where ??
+      read[0]?.where;
+    const windows = read.map(
+      ({ where, which, used, at }): PlanWindow => ({
+        ...(where !== planWhere && where
+          ? { kind: "other" as const, label: label(`${where} · ${which === "five_hour" ? "5h" : "7d"}`) }
+          : { kind: which }),
+        usedPercent: percent(used),
+        ...(at ? { resetsAt: at } : {}),
+      }),
+    );
+    return snapshot(windows, source, now);
+  }
+  return null;
+}
+
+/**
+ * The Antigravity CLI's `/usage` report (ADR 0143), printed in print mode or `agy usage --json`: per model group
+ * ("Gemini Models", "Claude and GPT models", "Gemini 4 Argon"), its five-hour and weekly limits, with when each refreshes.
+ * Gemini's group ("Gemini Models", wherever the CLI lists it; else the first group) holds the plan's windows; every other
+ * group's come as `other` named `<group> · 5h|7d`: a model group's own quota, which binds only that group's models
  * (`planBinding`), never the whole account (`planState`).
  *
- * Two shapes: the CLI's (1.5.6, read 2026-11-14), one tab-separated row per quota (`Gemini Models\tWeekly Limit
+ * Three shapes: `agy usage --json` (CLI 1.5.22+); `-p /usage` tab-separated rows (`Gemini Models\tWeekly Limit
  * Remaining\t98%\t2026-11-21T21:48:50Z`, the percent `disabled` where the plan has none, its reset an ISO time); and
  * the docs' panel (antigravity.google/docs/models' View Usage panel), the group on a line of its own above its quotas
  * (a group starts at any short line without a % that limit lines follow, whatever its words), a reset in words.
@@ -514,6 +601,11 @@ const agyLimit = (line: string) => {
  * line or a row that says "used" counts up. A reset at the epoch's zero time (a quota not started) is none.
  */
 export function antigravityUsage(text: string, source: PlanUsage["source"], now = Date.now()): PlanUsage | null {
+  if (text.includes("{")) {
+    const json = antigravityUsageJson(text, source, now);
+    if (json === "prompt_ran") return null;
+    if (json) return json;
+  }
   const lines = text
     // biome-ignore lint/suspicious/noControlCharactersInRegex: the CLI's colors
     .replace(/\u001b\[[0-9;]*m/g, "")

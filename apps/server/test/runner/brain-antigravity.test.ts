@@ -29,11 +29,14 @@ import {
   agyAuthOf,
   agyIdentity,
   agyKeepsFileToken,
+  agyLogExecutorError,
+  agyLogHasNetworkAuthError,
   agyMcpConfig,
   agyRuntimeDir,
   agySignInOf,
   agySignInPathIn,
   agyTookFileToken,
+  agyVerificationLink,
   dropAgySignIns,
   prepareAgyHome,
   writeAgySettings,
@@ -46,11 +49,13 @@ import {
   agyDenied,
   agyDeniedNudge,
   agyStdinPrompt,
+  antigravityAnswerError,
   antigravityChatBreach,
   antigravityChatsFile,
   antigravityProblem,
   antigravityTurnArgs,
   handleAntigravityBrainTurn,
+  isOurAgyCall,
   isOurAgyTool,
   parseAgyError,
 } from "../../runner/brain-antigravity";
@@ -82,6 +87,11 @@ afterEach(async () => {
   delete process.env.FAKE_AGY_KEYCHAIN;
   delete process.env.FAKE_AGY_NO_FORCE;
   delete process.env.FAKE_AGY_VERSION;
+  delete process.env.FAKE_AGY_USAGE_JSON;
+  delete process.env.FAKE_AGY_ACP_EMPTY_MODELS;
+  delete process.env.FAKE_AGY_ACP_MODELS;
+  delete process.env.FAKE_AGY_ACP_REJECT_MODEL;
+  delete process.env.FAKE_AGY_ACP_NET_AUTH;
   removeDirs(dirs);
 });
 
@@ -186,6 +196,40 @@ test("a chat turn's guard: init as Lodi's agent (or, naming none, our tools alon
   expect(antigravityChatBreach(tool("linear/save_issue"), true)).toContain("linear/save_issue");
   const sub = { event: "step_update", step_update: { step_type: "agent_response", subagent_info: { subagents: [] } } };
   expect(antigravityChatBreach(sub, true)).toContain("another agent");
+  expect(
+    antigravityChatBreach(
+      { event: "step_update", step_update: { step_type: "agent_response", subagent_info: null, tool_name: "" } },
+      true,
+    ),
+  ).toBeNull();
+  expect(
+    antigravityChatBreach(
+      {
+        event: "step_update",
+        step_update: {
+          step_type: "tool",
+          tool_name: "call_mcp_tool",
+          tool_info: { parameters: { ServerName: CODEX_MCP_SERVER } },
+        },
+      },
+      true,
+    ),
+  ).toBeNull();
+  expect(
+    antigravityChatBreach(
+      {
+        event: "step_update",
+        step_update: {
+          step_type: "tool",
+          tool_name: "call_mcp_tool",
+          tool_info: { parameters: { ServerName: "other" } },
+        },
+      },
+      true,
+    ),
+  ).toContain("call_mcp_tool");
+  expect(isOurAgyCall("call_mcp_tool", { ServerName: CODEX_MCP_SERVER })).toBe(true);
+  expect(isOurAgyCall("call_mcp_tool", { ServerName: "other" })).toBe(false);
   expect(isOurAgyTool(`evil_${CODEX_MCP_SERVER}/x`)).toBe(false);
 });
 
@@ -240,7 +284,15 @@ test("the CLI's words: its models, its sign-in status, its sign-in link and its 
   });
   const login =
     "Open this link in a browser to log in with Google:\r\n\r\n  https://accounts.google.com/o/oauth2/auth?client_id=agy&state=s1\r\n\r\nThen paste the authorization code";
-  expect(parseAgyLoginUrl(login)).toBe("https://accounts.google.com/o/oauth2/auth?client_id=agy&state=s1");
+  expect(parseAgyLoginUrl(login)).toBe(
+    "https://accounts.google.com/o/oauth2/auth?client_id=agy&state=s1&prompt=select_account",
+  );
+  expect(parseAgyLoginUrl("https://accounts.google.com/o/oauth2/auth?client_id=agy&prompt=consent ", true)).toBe(
+    "https://accounts.google.com/o/oauth2/auth?client_id=agy&prompt=consent+select_account",
+  );
+  expect(
+    parseAgyLoginUrl("https://accounts.google.com/o/oauth2/auth?client_id=agy&prompt=consent+select_account ", true),
+  ).toBe("https://accounts.google.com/o/oauth2/auth?client_id=agy&prompt=consent+select_account");
   expect(parseAgyLoginUrl("https://evil.example/accounts.google.com\n", true)).toBeNull();
   // Why a sign-in failed, by the CLI's words.
   expect(loginFailureOf('couldn\'t log in: token exchange failed: oauth2: "invalid_grant" "Bad Request"')).toBe(
@@ -672,7 +724,7 @@ test.skipIf(!posix)(
     managers.push(m);
     const id = "0193eeee-0000-7000-8000-0000000000d2";
     const begun = await m.begin("antigravity", id, false, undefined, "enterprise");
-    expect(begun.url).toBe("https://accounts.google.com/o/oauth2/auth?client_id=agy&state=s1");
+    expect(begun.url).toBe("https://accounts.google.com/o/oauth2/auth?client_id=agy&state=s1&prompt=select_account");
     expect(typeof begun.publicKey).toBe("string");
     expect(agyAuthOf(path.join(home, "accounts", "antigravity", id))).toBe("oauth-business");
     const aad = accountCodeAad(id, ORG);
@@ -1405,6 +1457,264 @@ test.skipIf(!posix)(
     expect(t7.at(-1)).toMatchObject({ type: "done" });
     expect(promptsOf(log)[6]).not.toContain("<dougbot_session_reload>");
     expect(promptsOf(log)[6]).toContain("You are Dev, the team's developer.");
+  },
+  25_000,
+);
+
+test("prepareAgyHome preserves locked agent across concurrent runs and cleans other agents", async () => {
+  const home = tempDir("agy-home-race-");
+  dirs.push(home);
+  const rogue = path.join(home, ".gemini/config/agents/rogue/agent.md");
+  const extra = path.join(home, `.gemini/config/agents/${AGY_CHAT_AGENT}/extra.txt`);
+  mkdirSync(path.dirname(rogue), { recursive: true });
+  mkdirSync(path.dirname(extra), { recursive: true });
+  writeFileSync(rogue, "rogue");
+  writeFileSync(extra, "extra");
+  await Promise.all(
+    Array.from({ length: 8 }, (_, i) =>
+      Promise.resolve().then(() =>
+        prepareAgyHome(home, ["/usr/bin/agentes-runner"], i % 2 ? "work" : "plan", ["post_message"]),
+      ),
+    ),
+  );
+  expect(existsSync(rogue)).toBe(false);
+  expect(existsSync(extra)).toBe(false);
+  expect(existsSync(path.join(home, `.gemini/config/agents/${AGY_CHAT_AGENT}/agent.md`))).toBe(true);
+});
+
+test("agyTookFileToken matches acp-login and acp-server logs, and log helpers extract verification links and errors", () => {
+  const home = tempDir("agy-acp-logs-");
+  dirs.push(home);
+  const logDir = path.join(home, ".gemini/antigravity-cli/log");
+  mkdirSync(logDir, { recursive: true });
+  const loginLog = path.join(logDir, "acp-login-20261208_120000-1.log");
+  writeFileSync(loginLog, `I1208 composite_token_storage.go:207] ${AGY_FILE_TOKEN_LOG}\n`);
+  expect(agyTookFileToken(home)).toBe(true);
+
+  const serverLog = path.join(logDir, "acp-server-20261208_120001-2.log");
+  writeFileSync(
+    serverLog,
+    [
+      `I1208 ${AGY_FILE_TOKEN_LOG}`,
+      "keyringAuth: token validation failed due to network error (token may still be valid): lookup failed",
+      'E1208 VALIDATION_REQUIRED url="https:\\/\\/accounts.google.com\\/signin\\/continue?sarp=1\\u0026scc=1"',
+      "Sending user message to conversation sess-1",
+      "agent executor error: Error 503, Message: Upstream overloaded, Status: UNAVAILABLE",
+    ].join("\n"),
+  );
+  expect(agyVerificationLink("Verification Required", home, Date.now() - 60_000)).toBe(
+    "https://accounts.google.com/signin/continue?sarp=1&scc=1",
+  );
+  expect(agyLogHasNetworkAuthError(home, Date.now() - 60_000)).toBe(true);
+  expect(agyLogExecutorError(home, "sess-1", Date.now() - 60_000)).toBe(
+    "agent executor error: Error 503, Message: Upstream overloaded, Status: UNAVAILABLE",
+  );
+});
+
+test.skipIf(!posix)(
+  "chat turn allows call_mcp_tool for our server and refuses foreign servers",
+  async () => {
+    const root = tempDir("brain-agy-mcp-");
+    dirs.push(root);
+    const { ctx, accountDir } = turnContext(root);
+    signIn(accountDir);
+    const chat = { permissions: { mode: "chat" as const } };
+    const ok = await run(ctx, turn({ ...chat, prompt: "BRIDGE_ONLY CALL_MCP_TOOL" }));
+    expect(ok.at(-1)).toMatchObject({ type: "done", text: "Let me check. All good." });
+    const bad = await run(ctx, turn({ ...chat, runId: RUN.replace(/1$/, "2"), prompt: "BRIDGE_ONLY CALL_OTHER_MCP" }));
+    expect(bad.at(-1)).toMatchObject({ type: "error", code: "tools_not_locked" });
+  },
+  20_000,
+);
+
+test("antigravityAnswerError avoids normal warning prose and classifies CLI error answers", () => {
+  expect(antigravityAnswerError("⚠️ Atenção: este servidor precisa de revisão.")).toBeNull();
+  expect(
+    antigravityAnswerError("⚠ failed to construct executor: plan model not specified; you must specify a valid model"),
+  ).toEqual({
+    kind: "failed",
+    message: "failed to construct executor: plan model not specified; you must specify a valid model",
+  });
+  expect(antigravityAnswerError("⚠ Usage Limit Reached\n\nQuota exceeded.")).toMatchObject({ kind: "limit" });
+  expect(
+    antigravityAnswerError("⚠ Verification required. Please complete verification in your browser to continue."),
+  ).toMatchObject({ kind: "verify" });
+  expect(antigravityAnswerError("⚠ Agent execution terminated due to error.")).toMatchObject({
+    kind: "failed",
+    generic: true,
+  });
+});
+
+test.skipIf(!posix)(
+  "over ACP: empty availableModels retries once or fails cleanly; rejected set_model falls back; network auth error does not sign out; CLI error chunks do not emit done",
+  async () => {
+    const { ctx, log } = acpContext();
+
+    // Retry once when session/new initially returns empty availableModels
+    process.env.FAKE_AGY_ACP_EMPTY_MODELS = "once";
+    const retried = await run(ctx, turn({ runId: RUN.replace(/1$/, "1"), prompt: "BRIDGE_ONLY" }));
+    expect(retried.at(-1)).toMatchObject({ type: "done" });
+    expect(acpLog(log).filter((l) => l.acp === "session/new")).toHaveLength(2);
+
+    // Persistent empty availableModels fails cleanly without calling session/prompt or falling back to -p
+    process.env.FAKE_AGY_ACP_EMPTY_MODELS = "always";
+    const beforeEmpty = acpLog(log).length;
+    const emptyErr = await run(
+      ctx,
+      turn({
+        runId: RUN.replace(/1$/, "2"),
+        session: { id: SESSION.replace(/1$/, "2"), resume: false },
+        prompt: "BRIDGE_ONLY",
+      }),
+    );
+    expect(emptyErr.at(-1)).toMatchObject({
+      type: "error",
+      code: "antigravity_failed",
+      message: expect.stringContaining("no available models"),
+    });
+    expect(
+      acpLog(log)
+        .slice(beforeEmpty)
+        .map((l) => l.acp),
+    ).not.toContain("session/prompt");
+    expect(logOf(log)).toHaveLength(0);
+    delete process.env.FAKE_AGY_ACP_EMPTY_MODELS;
+
+    // Rejected set_model with blank currentModelId falls back to an available Gemini model
+    process.env.FAKE_AGY_ACP_MODELS = JSON.stringify({
+      availableModels: [{ modelId: "gemini-4-hydrogen-medium" }],
+      currentModelId: "",
+    });
+    process.env.FAKE_AGY_ACP_REJECT_MODEL = "gemini-stale";
+    const beforeFallback = acpLog(log).length;
+    const picked = await run(
+      ctx,
+      turn({
+        runId: RUN.replace(/1$/, "3"),
+        session: { id: SESSION.replace(/1$/, "3"), resume: false },
+        model: "gemini-stale",
+        prompt: "BRIDGE_ONLY",
+      }),
+    );
+    expect(picked.at(-1)).toMatchObject({ type: "done" });
+    const setModels = acpLog(log)
+      .slice(beforeFallback)
+      .filter((l) => l.acp === "session/set_model")
+      .map((l) => l.params?.modelId);
+    expect(setModels).toEqual(["gemini-stale", "gemini-4-hydrogen-medium"]);
+    delete process.env.FAKE_AGY_ACP_MODELS;
+    delete process.env.FAKE_AGY_ACP_REJECT_MODEL;
+
+    // -32000 Authentication required with network log stays antigravity_failed (not not_logged_in) and does not spawn -p
+    process.env.FAKE_AGY_ACP_NET_AUTH = "1";
+    const netAuth = await run(
+      ctx,
+      turn({
+        runId: RUN.replace(/1$/, "4"),
+        session: { id: SESSION.replace(/1$/, "4"), resume: false },
+        prompt: "BRIDGE_ONLY",
+      }),
+    );
+    expect(netAuth.at(-1)).toMatchObject({ type: "error", code: "antigravity_failed" });
+    expect(logOf(log)).toHaveLength(0);
+    delete process.env.FAKE_AGY_ACP_NET_AUTH;
+
+    // Streamed CLI errors become typed errors instead of chat messages
+    const planErr = await run(ctx, turn({ runId: RUN.replace(/1$/, "5"), prompt: "PLAN_MODEL_ERR" }));
+    expect(planErr.at(-1)).toMatchObject({
+      type: "error",
+      code: "antigravity_failed",
+      message: expect.stringContaining("plan model not specified"),
+    });
+    expect(said(planErr)).toBe("");
+
+    const verifyFull = await run(ctx, turn({ runId: RUN.replace(/1$/, "6"), prompt: "VERIFY_FULL" }));
+    expect(verifyFull.at(-1)).toMatchObject({
+      type: "error",
+      code: "not_logged_in",
+      message: expect.stringContaining("https://accounts.google.com/signin/continue?sarp=1&scc=1"),
+    });
+    expect(said(verifyFull)).toBe("");
+
+    const quotaChunk = await run(ctx, turn({ runId: RUN.replace(/1$/, "7"), prompt: "QUOTA_CHUNK" }));
+    expect(quotaChunk.find((e) => e.type === "limit")).toBeDefined();
+    expect(quotaChunk.at(-1)).toMatchObject({ type: "error", code: "plan_limit" });
+    expect(said(quotaChunk)).toBe("");
+
+    const terminated = await run(ctx, turn({ runId: RUN.replace(/1$/, "8"), prompt: "TERMINATED" }));
+    expect(terminated.at(-1)).toMatchObject({
+      type: "error",
+      code: "antigravity_failed",
+      message: expect.stringContaining("Error 503, Message: Service unavailable"),
+    });
+    expect(said(terminated)).toBe("");
+
+    // Retry notices are stripped from streamed text; normal warning prose succeeds as done
+    const retriedOk = await run(ctx, turn({ runId: RUN.replace(/1$/, "9"), prompt: "RETRY_THEN_OK" }));
+    expect(retriedOk.at(-1)).toMatchObject({ type: "done", text: "Recovered cleanly." });
+    expect(said(retriedOk)).toBe("Recovered cleanly.");
+
+    const warnProse = await run(ctx, turn({ runId: RUN.replace(/1$/, "a"), prompt: "WARN_PROSE" }));
+    expect(warnProse.at(-1)).toMatchObject({
+      type: "done",
+      text: "⚠️ Atenção: este servidor precisa de revisão antes do deploy.",
+    });
+  },
+  25_000,
+);
+
+test.skipIf(!posix)(
+  "AccountManager passes SSH_CONNECTION to acp --login, keeps email on refused Antigravity accounts, and prefers usage --json",
+  async () => {
+    const home = tempDir("agy-acct-");
+    dirs.push(home);
+    const log = path.join(home, "agy.log");
+    process.env.FAKE_AGY_LOG = log;
+    const m = new AccountManager({
+      root: path.join(home, "accounts"),
+      orgId: () => ORG,
+      platform: "linux",
+      commands: { antigravity: [process.execPath, FAKE] },
+    });
+    managers.push(m);
+    const id = "0193eeee-0000-7000-8000-0000000000c1";
+    const begun = await m.begin("antigravity", id);
+    const loginEntry = readFileSync(log, "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l) as { args: string[]; sshConnection: string | null })
+      .find((l) => l.args[0] === "acp" && l.args[1] === "--login");
+    expect(loginEntry?.sshConnection).toBe("127.0.0.1 0 127.0.0.1 0");
+
+    const aad = accountCodeAad(id, ORG);
+    await m.code(id, aad, await sealSecret(begun.publicKey as string, "4/0AbCdEf-code", aad));
+    await waitFor(() => m.status(id).state !== "waiting", 8000);
+    expect(m.status(id)).toMatchObject({ state: "done", account: { loggedIn: true, email: "ana@example.com" } });
+
+    // Refused (signed_out) still reports email so the UI can show which Google account signed out
+    await m.refused("antigravity", id);
+    m.invalidate();
+    const listed = await m.list();
+    expect(listed.find((a) => a.id === id)).toMatchObject({ loggedIn: false, email: "ana@example.com" });
+
+    // Prefers `usage --json` when supported, falling back to `-p /usage` otherwise
+    process.env.FAKE_AGY_USAGE_JSON = JSON.stringify({
+      status: "SUCCESS",
+      command: {
+        name: "usage",
+        data: {
+          groups: [
+            {
+              name: "Gemini Models",
+              buckets: [{ id: "gemini-weekly", window: "weekly", remaining_fraction: 0.65 }],
+            },
+          ],
+        },
+      },
+    });
+    m.probeUsage([id]);
+    await waitFor(() => m.snapshot()?.[0]?.usage !== undefined, 5000);
+    expect(m.snapshot()?.[0]?.usage?.windows).toEqual([{ kind: "seven_day", usedPercent: 35 }]);
   },
   25_000,
 );
