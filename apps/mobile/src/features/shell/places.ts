@@ -210,6 +210,31 @@ export function webTabBarClearance(safeBottom: number): number {
 /** Gap kept between the last row of a tab root list and the bottom bar (or screen bottom). */
 export const TAB_ROOT_GAP = 16;
 
+/** Floating Liquid Glass bottom tab bar metrics on Android: the four places' pill and the detached round search. */
+export const ANDROID_TAB_BAR_HEIGHT = 64;
+export const ANDROID_TAB_BAR_SIDE_INSET = 14;
+export const ANDROID_SEARCH_ORB_SIZE = 54;
+export const ANDROID_SEARCH_ORB_GAP = 10;
+
+/** Android draws its own floating glass bar (`AndroidGlassTabBar`) instead of Material's docked bottom navigation. */
+export function usesFloatingAndroidTabBar(os: string): boolean {
+  return os === "android";
+}
+
+/**
+ * Distance from the screen's bottom edge to Android's floating bar: above the gesture handle or the three buttons
+ * (the bottom inset) with a little air, and never closer than 12 dp to the edge where the system draws nothing there.
+ */
+export function androidTabBarBottom(safeBottom: number): number {
+  const inset = Number.isFinite(safeBottom) && safeBottom > 0 ? safeBottom : 0;
+  return Math.max(12, inset + 6);
+}
+
+/** Total height Android's floating bar takes from the screen's bottom edge, for a list's room at its end. */
+export function androidTabBarClearance(safeBottom: number): number {
+  return androidTabBarBottom(safeBottom) + ANDROID_TAB_BAR_HEIGHT;
+}
+
 /** Only web replaces `NativeTabs` (which falls back to a top strip on web) with the floating bottom tab bar. */
 export function usesWebBottomTabBar(os: string): boolean {
   return os === "web";
@@ -219,12 +244,13 @@ export function usesWebBottomTabBar(os: string): boolean {
  * The room a tab root keeps at its list's end (docs/adr/doug-0070-native-chrome.md). iOS: the system's tab bar floats
  * over the list, and the tab's own safe area (`NativeTabs` gives each tab one) already counts it, so the list ends
  * that far up and a little more. Web: our floating bottom tab bar (`WebTabBar`) floats over the list just like iOS 26
- * without modifying safe area insets, so the list reserves the bar's clearance plus the gap. Android: the tab sits
- * above its bar already, so only the gap.
+ * without modifying safe area insets, so the list reserves the bar's clearance plus the gap. Android: our floating
+ * glass bar (`AndroidGlassTabBar`) floats over the list the same way, so the list scrolls behind it and ends above it.
  */
 export function tabRootEnd(os: string, safeBottom: number): number {
   if (os === "ios") return safeBottom + TAB_ROOT_GAP;
   if (usesWebBottomTabBar(os)) return webTabBarClearance(safeBottom) + TAB_ROOT_GAP;
+  if (usesFloatingAndroidTabBar(os)) return androidTabBarClearance(safeBottom) + TAB_ROOT_GAP;
   return TAB_ROOT_GAP;
 }
 
