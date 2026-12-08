@@ -421,25 +421,19 @@ test("running the installer again from a domain to this machine only removes Cad
   for (const up of ups) expect(up).toEndWith("| profiles= domain= url=http://localhost:3000");
 }, 60_000);
 
-test("a folder the original project left runs DougBot's image, downloaded fresh, never the project's", async () => {
+test("a folder the original project left is never changed: DougBot goes in a folder of its own", async () => {
   const upstream = "services:\n  postgres:\n    image: x\n  agentes:\n    image: ghcr.io/agentes-chat/agentes:latest\n";
-  const compose = readFileSync(COMPOSE, "utf8");
-  const run = await runAgain(
-    "PUBLIC_URL=http://localhost:3000\nCOMPOSE_PROFILES=\nAGENTES_IMAGE=ghcr.io/agentes-chat/agentes:latest\nDOUGBOT_IMAGE=ghcr.io/agentes-chat/agentes:latest\n",
-    ["--network", "local"],
-    {
-      first: `require("node:fs").writeFileSync("docker-compose.yml", ${JSON.stringify(upstream)});\n`,
-      fetch: `async (url) => new Response(String(url).endsWith("docker-compose.yml") ? ${JSON.stringify(compose)} : "{}")`,
-    },
-  );
-  expect(run.code).toBe(0);
-  expect(run.out).toContain("runs the original project's image, not DougBot's");
-  expect(run.env).toContain("DOUGBOT_IMAGE=ghcr.io/dougbotapp/dougbot:latest");
-  expect(run.env).not.toMatch(/^DOUGBOT_IMAGE=.*agentes-chat/m);
-  // The app's image downloaded before it starts, so an old `:latest` in Docker's cache never runs again.
-  const pull = run.calls.indexOf("compose pull --quiet dougbot");
-  expect(pull).toBeGreaterThanOrEqual(0);
-  expect(pull).toBeLessThan(run.calls.findIndex((call) => call.startsWith("compose up")));
+  const env =
+    "PUBLIC_URL=http://localhost:3000\nCOMPOSE_PROFILES=\nAGENTES_IMAGE=ghcr.io/agentes-chat/agentes:latest\n";
+  const run = await runAgain(env, ["--network", "local"], {
+    first: `require("node:fs").writeFileSync("docker-compose.yml", ${JSON.stringify(upstream)});\n`,
+  });
+  expect(run.code).toBe(1);
+  expect(run.out).toContain("is an install of the original project (github.com/agentes-chat/agentes-chat)");
+  expect(run.out).toContain("run the installer again without --dir");
+  // Neither its .env nor Docker touched: agentes.chat keeps running as it is.
+  expect(run.env).toBe(`DOUGBOT_SECRET=secret\nPOSTGRES_PASSWORD=password\n${env}`);
+  expect(run.calls.filter((call) => call.startsWith("compose"))).toEqual([]);
 }, 60_000);
 
 /** What `fetch` of a domain with no certificate throws, and what Caddy's log says about why. */

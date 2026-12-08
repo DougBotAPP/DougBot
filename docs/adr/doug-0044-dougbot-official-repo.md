@@ -101,7 +101,8 @@ pages' "based on" link (`DOCS_SITE` in `packages/i18n/src/docs.ts`, used for not
   crate and module names, comments, the `agenteschat://` link scheme (the server trusts it for sign-in, OAuth returns
   and QR codes; the apps register `dougbot://` first) and `/api/instance`'s `name` (the apps check it).
 - **Folders and the command on people's computers** (second step): a new install goes in `/opt/dougbot` (root) or
-  `~/dougbot`, and an install made before keeps its `/opt/agentes` or `~/agentes` (`install.sh`). Agents' own folders
+  `~/dougbot`, and an install made before keeps its `/opt/agentes` or `~/agentes` (`install.sh`; never one the original
+  project made, addendum of 2026-12-08). Agents' own folders
   go under `~/dougbot` on a computer connected now, under `~/agentes` where it already exists (`defaultWorkBase` in
   `apps/server/runner/config.ts`), so no agent loses its folder. The runner's installer also puts `dougbot-runner`
   beside `agentes-runner` (a link; `dougbot-runner.cmd` on Windows) and names that one. The apps still show
@@ -215,3 +216,24 @@ changed whenever that project published.
 - **Not changed:** the CI's own image jobs, which only run for the original project (a public repository or a tag),
   keep its names; a server with `AUTO_UPDATE=off` and an older compose file keeps the images it names until its compose
   file is replaced.
+
+## Addendum 2026-12-08: a folder the original project made is left as it is
+
+The original project installs in the same folders DougBot used before the rename (`~/agentes`, `/opt/agentes`), so
+`install.sh` took a person's agentes.chat install for one of DougBot's, and the setup replaced its compose file with
+DougBot's so that DougBot's image ran there (2026-12-06). That image then met the original project's database, and the
+two databases can no longer be one: both histories have a migration `0281` of their own since 2026-11-17, so DougBot's
+boot guard (`packages/db/src/migration-guard.ts`) refuses it at every start, and the person was left with neither
+server running.
+
+- **The installer looks before it takes the folder.** `dougbot_folder` in `install.sh` takes `~/agentes` or
+  `/opt/agentes` only when its compose file doesn't name the original project's app image; otherwise it says that
+  folder stays as it is and installs in `~/dougbot` or `/opt/dougbot`, beside it.
+- **The setup changes nothing there.** A compose file naming that image stops the setup before any question and before
+  `.env` is written (`upstreamFolderProblem`), with the way out: a folder of DougBot's own. The replacement of
+  2026-12-06 is gone; replacing the original project's images held in `.env` (`ownImageEntries`) stays.
+- **A folder already converted says why.** The boot guard's refusal of another lineage's database (`other_build`, or
+  `changed` when both have the same number of migrations) is read from the app's log (`diagnoseAppLogs`) and said with
+  its fix: stop it, install with `--dir ~/dougbot`, and how to put the original project's compose file back.
+- **Not done:** carrying a workspace from the original project's database into DougBot's. Two servers can run side by
+  side; the second one asks for another port when the first holds 3000 (`portBusy`).
