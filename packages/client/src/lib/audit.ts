@@ -110,7 +110,7 @@ export function auditCut(text: string, max = AUDIT_NAME_MAX): string {
 
 /**
  * Who did it, always said (docs/adr/doug-0152-auditable-ai-governance.md): "Sistema", "Rotina Resumo", "Ada em nome de
- * Gabriel" (a change an agent, the system or a routine made for someone; an agent's tool call says who asked under its
+ * Ana" (a change an agent, the system or a routine made for someone; an agent's tool call says who asked under its
  * line instead).
  */
 export function auditActorName(t: TFunction, row: AuditRow): string {

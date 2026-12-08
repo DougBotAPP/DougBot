@@ -1074,7 +1074,7 @@ export function createConnectorToolSource(
         describe: (input) => {
           const actions = executor ? composioActions(input) : null;
           return {
-            title: `${named}: ${actions ? actions.join(", ") : row.label}`,
+            title: `${named}: ${actions ? actions.join(", ") : row.label || tool.name}`,
             detail: `${tool.name} · ${Object.entries(input)
               .map(([k, v]) => `${k}=${typeof v === "object" ? JSON.stringify(v) : String(v)}`)
               .join(" · ")}`,

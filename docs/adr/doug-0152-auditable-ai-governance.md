@@ -52,7 +52,7 @@ Three parts, each its own section of the code. Names below are the contract betw
   boot step writes the annotation for 2026-11-12…17 (`TWIN_LOOP_NOTE`) where those rows exist.
 - **Reading the trail is on the trail.** `GET …/audit` pages past the first and every export write `audit.read` /
   `audit.exported` (who, filters, count).
-- **The screen.** The actor is always said ("Sistema", "Rotina X", "@agente em nome de Gabriel"), the reason shows
+- **The screen.** The actor is always said ("Sistema", "Rotina X", "@agente em nome de Ana"), the reason shows
   under the line, names are cut at 80 characters with the full one in the detail.
 
 ### Part 2: the AI system in view (`packages/engine/src/ai-governance/`)

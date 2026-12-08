@@ -48,7 +48,7 @@ own, never under `dougbot.app`; any installation may have one, held by limits ra
 
 - DougBot's account at Cloudflare holds a separate domain for these addresses, `TUNNEL_DOMAIN`, never `dougbot.app` or
   a subdomain of it: a server anyone may modify must not be able to set cookies on DougBot's own site or borrow its
-  name for phishing. Candidates free on 2026-12-07: `dougbot.link`, `mydoug.app`, `dougbot.host` (the owner buys one).
+  name for phishing. Candidates free on 2026-12-07: `dougbot.link`, `dougbot.run`, `dougbot.host` (the owner buys one).
 - Each installation gets one remotely managed Cloudflare Tunnel and one proxied DNS record
   `<name>.<TUNNEL_DOMAIN>` → `<tunnel id>.cfargotunnel.com`, its ingress `http://127.0.0.1:<the server's port>`.
   Cloudflare's universal certificate covers the first-level names; nothing on the server handles TLS.
