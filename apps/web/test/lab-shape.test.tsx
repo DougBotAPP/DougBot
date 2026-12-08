@@ -4,7 +4,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import type { AiAccounts, AppNotification, PlanUsage } from "@dougbot/client";
-import { act, cleanup, fireEvent } from "@testing-library/react";
+import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import {
   ADA_ID,
   createFakeApi,
@@ -35,7 +35,11 @@ const go = async (path: string, state: State = withChatPrefs(seedState(), {})) =
   return r;
 };
 const rail = () => screen().getByRole("navigation", { name: "Páginas" });
-const railNames = () => [...rail().querySelectorAll(".lab-rail__button")].map((b) => b.getAttribute("aria-label"));
+// By its element: a dialog open over it hides it from the accessibility tree.
+const railNames = () =>
+  [...(document.querySelector("nav.lab-rail")?.querySelectorAll(".lab-rail__button") ?? [])].map((b) =>
+    b.getAttribute("aria-label"),
+  );
 
 describe("the shell", () => {
   test("the conversations on the left, the pages in the rail, nothing the lab doesn't have", async () => {
@@ -86,11 +90,64 @@ describe("the shell", () => {
     expect(document.querySelector(".sidebar__end")).toBeNull();
   });
 
-  test("Modo Dev keeps the full sidebar", async () => {
+  test("Modo Dev gets the same bar (one for everyone, addendum 2026-12-08)", async () => {
     await go("home", withChatPrefs(seedState(), { advanced: true }));
-    expect(document.documentElement.dataset.shape).toBeUndefined();
-    expect(document.querySelector(".lab-side")).toBeNull();
-    expect(document.querySelector(".lab-rail")).toBeNull();
+    expect(document.documentElement.dataset.shape).toBe("lab");
+    expect(document.querySelector(".lab-side")).toBeTruthy();
+    expect(railNames().slice(0, 5)).toEqual(["Início", "Tarefas", "Marketplace", "Apps", "Mais"]);
+  });
+});
+
+describe("the rail, as each person wants it (addendum 2026-12-08)", () => {
+  const more = async () => {
+    const trigger = within(rail()).getByRole("button", { name: "Mais" });
+    await act(async () => {
+      fireEvent.keyDown(trigger, { key: "Enter" });
+      fireEvent.keyUp(trigger, { key: "Enter" });
+    });
+    await settle(2);
+    return screen().getByRole("menu", { name: "Mais" });
+  };
+
+  test("Personalizar a barra lateral: Drive on the bar, Marketplace under …, saved for the person", async () => {
+    const state = withChatPrefs(seedState(), {});
+    await go("home", state);
+    await act(async () =>
+      fireEvent.click(within(await more()).getByRole("menuitem", { name: "Personalizar a barra lateral" })),
+    );
+    await settle(2);
+    const dialog = screen().getByRole("dialog", { name: "Personalizar a barra lateral" });
+    const row = (id: string) => dialog.querySelector(`[data-page="${id}"]`) as HTMLElement;
+    // Início always leads: no row of its own.
+    expect(row("home")).toBeNull();
+    await act(async () => fireEvent.click(within(row("drive")).getByRole("radio", { name: "Sempre" })));
+    await act(async () => fireEvent.click(within(row("marketplace")).getByRole("radio", { name: "Em Mais" })));
+    await settle(4);
+    expect(state.sidebarView?.rail).toEqual(["review", "portal", "issues", "whatsapp", "apps", "drive"]);
+    expect(railNames().slice(0, 5)).toEqual(["Início", "Tarefas", "Apps", "Drive", "Mais"]);
+    // Drive up past Apps.
+    await act(async () =>
+      fireEvent.click(within(row("drive")).getByRole("button", { name: "Mover para cima: Drive" })),
+    );
+    await settle(4);
+    expect(railNames().slice(0, 4)).toEqual(["Início", "Tarefas", "Drive", "Apps"]);
+    // Back to everyone's.
+    await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Restaurar o padrão" })));
+    await settle(4);
+    expect(state.sidebarView?.rail).toBeNull();
+    expect(railNames().slice(0, 5)).toEqual(["Início", "Tarefas", "Marketplace", "Apps", "Mais"]);
+  });
+
+  test("a saved choice opens as it was, a page under … still one click away", async () => {
+    const state = withChatPrefs(seedState(), {});
+    state.sidebarView = { agentSort: "recent", showAllAgents: false, pins: null, rail: ["routines", "issues"] };
+    await go("home", state);
+    expect(railNames().slice(0, 4)).toEqual(["Início", "Rotinas", "Tarefas", "Mais"]);
+    const items = within(await more())
+      .getAllByRole("menuitem")
+      .map((i) => i.textContent);
+    expect(items).toContain("Marketplace");
+    expect(items).not.toContain("Rotinas");
   });
 });
 

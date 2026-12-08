@@ -24,7 +24,7 @@ const number = (over: Partial<WhatsAppAccount> = {}) =>
 
 async function go(path: string, overview: WhatsAppOverview, hiddenTools: string[] = []) {
   const state = seedState();
-  const org = state.me.organizations.find((o) => o.id === ORG_ID);
+  const org = state.me?.organizations.find((o) => o.id === ORG_ID);
   if (org) org.hiddenTools = hiddenTools;
   const api = createFakeApi(state);
   (api as { whatsapp?: unknown }).whatsapp = {
