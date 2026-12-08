@@ -1,9 +1,22 @@
 import { redactCommon } from "@dougbot/adapters";
 import { and, type Database, eq, inArray, isNull, schema } from "@dougbot/db";
-import { ACTED_STATE, type BlockSpec, compileBlock, type Value, viewBlock } from "@dougbot/ui/blocks/spec";
+import {
+  ACTED_STATE,
+  type BlockSpec,
+  type ContentKind,
+  compileBlock,
+  type PersistedPipelineExecution,
+  type PersistedPipelineState,
+  PIPELINE_STATE,
+  type PipelineAction,
+  type PipelineStage,
+  readPipelineState,
+  type Value,
+  viewBlock,
+} from "@dougbot/ui/blocks/spec";
 import { type ArtifactDeps, getArtifact } from "./artifacts";
 import { requireChannelAccess } from "./channels";
-import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent } from "./events";
 import { can } from "./organizations";
 import { neutralizeUntrusted, untrustedBlock } from "./untrusted";
@@ -139,6 +152,8 @@ async function write(
   if (keys.some((k) => !KEY.test(k))) throw new ValidationError("A value has an invalid name");
   // Only the server says a button's action ran (docs/adr/doug-0020-doug-sector-cards.md §4).
   if (!acted && keys.includes(ACTED_STATE)) throw new ValidationError("A value has an invalid name");
+  // A block's way to Gestão is the server's too (docs/adr/doug-0152-jev-content-pipeline.md): only `writeBlockPipeline`.
+  if (keys.includes(PIPELINE_STATE)) throw new ValidationError("A value has an invalid name");
   if (holdsSecret(values)) {
     throw new ValidationError("That looks like a password or a key: everyone here would see it", "block.secret");
   }
@@ -193,6 +208,303 @@ export function markBlockActed(
   act: string,
 ): Promise<BlockStateView> {
   return write(deps, userId, orgId, artifactId, version, { [ACTED_STATE]: true }, undefined, act);
+}
+
+/**
+ * How long a step of the pipeline may hold the block (`pendingKey`) before another request takes over: a server that
+ * stopped in the middle of one never leaves the block busy for good.
+ */
+export const PIPELINE_PENDING_MS = 5 * 60_000;
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/**
+ * When the running step took the block, as kept beside `pendingKey`. A hold with no readable time (a row written
+ * before it was kept, or a broken one) reads as long gone, so it never keeps the block busy for good.
+ */
+function pendingSince(state: Record<string, unknown>): number | null {
+  const raw = state[PIPELINE_STATE];
+  if (!isObject(raw) || typeof raw.pendingKey !== "string") return null;
+  const at = typeof raw.pendingAt === "string" ? Date.parse(raw.pendingAt) : Number.NaN;
+  return Number.isFinite(at) ? at : 0;
+}
+
+/** Whether a request other than `key` holds the block now, within `PIPELINE_PENDING_MS`. */
+function heldByAnother(state: Record<string, unknown>, current: PersistedPipelineState | null, key?: string) {
+  if (!current?.pendingKey || current.pendingKey === key) return false;
+  const since = pendingSince(state);
+  return since !== null && Date.now() - since < PIPELINE_PENDING_MS;
+}
+
+/** The pipeline as the server writes it: what `readPipelineState` reads, and the request that approved it. */
+type StoredPipeline = PersistedPipelineState & { approveKey?: string | null };
+
+/**
+ * The pipeline as it is stored: `next`, with the time its running step took the block (`pendingAt`) kept while that
+ * step still holds it, set when a new one takes it and dropped once none does, and the approving request's key kept
+ * until another approval replaces it.
+ */
+function storedPipeline(old: Record<string, unknown>, next: StoredPipeline, at: string) {
+  const was = isObject(old[PIPELINE_STATE]) ? (old[PIPELINE_STATE] as Record<string, unknown>) : {};
+  const { approveKey, ...rest } = next;
+  const key = approveKey === undefined ? (typeof was.approveKey === "string" ? was.approveKey : null) : approveKey;
+  const kept = key ? { ...rest, approveKey: key } : rest;
+  if (!next.pendingKey) {
+    const { pendingKey: _key, ...free } = kept;
+    return free;
+  }
+  const pendingAt = was.pendingKey === next.pendingKey && typeof was.pendingAt === "string" ? was.pendingAt : at;
+  return { ...kept, pendingAt };
+}
+
+const stateBytes = (state: Record<string, unknown>) => JSON.stringify(state).length;
+
+/**
+ * The server's own record made to fit `BLOCK_STATE_BYTES` beside what people set: older executions go first, then
+ * the newest one's list of cards is shortened, then the names it repeats. A step already done is always recorded;
+ * when people's values alone fill the block, the smallest record is kept even past the cap, since dropping it would
+ * lose what was made.
+ */
+function fitPipeline(old: Record<string, unknown>, next: StoredPipeline, at: string): Record<string, unknown> {
+  const withPipe = (pipe: StoredPipeline) => ({ ...old, [PIPELINE_STATE]: storedPipeline(old, pipe, at) });
+  let pipe: StoredPipeline = { ...next, executions: [...next.executions] };
+  let state = withPipe(pipe);
+  while (stateBytes(state) > BLOCK_STATE_BYTES && pipe.executions.length > 1) {
+    pipe = { ...pipe, executions: pipe.executions.slice(1) };
+    state = withPipe(pipe);
+  }
+  const newest = pipe.executions.at(-1);
+  const shrinkNewest = (cards: NonNullable<PersistedPipelineExecution["createdCards"]>) => {
+    if (!newest) return;
+    pipe = { ...pipe, executions: [...pipe.executions.slice(0, -1), { ...newest, createdCards: cards }] };
+    state = withPipe(pipe);
+  };
+  if (stateBytes(state) > BLOCK_STATE_BYTES && newest?.createdCards?.length) {
+    shrinkNewest(newest.createdCards.map((c) => ({ cardId: c.cardId, title: c.title.slice(0, 40) })));
+    let cards = pipe.executions.at(-1)?.createdCards ?? [];
+    while (stateBytes(state) > BLOCK_STATE_BYTES && cards.length > 0) {
+      cards = cards.slice(0, Math.floor(cards.length / 2));
+      shrinkNewest(cards);
+    }
+  }
+  if (stateBytes(state) > BLOCK_STATE_BYTES) {
+    const { approvedLabel: _l, approvedByName: _n, listName: _ln, agentName: _an, ...lean } = pipe;
+    state = withPipe({ ...lean, executions: pipe.executions.slice(-1) });
+  }
+  return state;
+}
+
+/**
+ * Changes the block's pipeline on its locked row: `decide` reads what is there and answers the next pipeline (null:
+ * nothing changes) and what to hand back. A change goes up one `rev` and reaches everyone looking (`block.state`).
+ * The record is the server's own and bounded, so it is made to fit the block (`fitPipeline`), never refused: a hold
+ * that couldn't be written, or given back, would keep the block busy, and a step already done would go unrecorded.
+ */
+async function onPipelineRow<T>(
+  deps: ArtifactDeps,
+  orgId: string,
+  artifactId: string,
+  channelId: string,
+  version: number,
+  by: string | null,
+  decide: (
+    current: PersistedPipelineState | null,
+    state: Record<string, unknown>,
+  ) => { next: StoredPipeline | null; result: T },
+): Promise<{ block: BlockStateView; result: T; changed: boolean }> {
+  const at = new Date().toISOString();
+  const out = await deps.db.transaction(async (tx) => {
+    await tx
+      .insert(blockStates)
+      .values({ artifactId, version, orgId })
+      .onConflictDoNothing({ target: [blockStates.artifactId, blockStates.version] });
+    const [old] = await tx
+      .select()
+      .from(blockStates)
+      .where(
+        and(eq(blockStates.artifactId, artifactId), eq(blockStates.version, version), eq(blockStates.orgId, orgId)),
+      )
+      .for("update");
+    if (!old) throw new NotFoundError("Block not found");
+    const { next, result } = decide(readPipelineState(old.state), old.state);
+    if (!next) return { row: old, result, changed: false };
+    const state = fitPipeline(old.state, next, at);
+    const changes = by ? { ...old.changes, [PIPELINE_STATE]: { by, at } } : old.changes;
+    const [row] = await tx
+      .update(blockStates)
+      .set({ state, changes, rev: old.rev + 1, updatedAt: new Date(at) })
+      .where(and(eq(blockStates.artifactId, artifactId), eq(blockStates.version, version)))
+      .returning();
+    return { row, result, changed: true };
+  });
+  const block = await viewOf(deps.db, artifactId, version, out.row);
+  if (out.changed) await publishChannelEvent(deps.pubsub, { type: "block.state", channelId, block });
+  return { block, result: out.result, changed: out.changed };
+}
+
+/** The block a person may move on its way: they see its conversation and may post there. */
+async function pipelineBlockFor(
+  deps: ArtifactDeps,
+  userId: string,
+  orgId: string,
+  artifactId: string,
+  version: number,
+) {
+  const a = await blockFor(deps, userId, orgId, artifactId, version);
+  refuseAppView(a.content);
+  const { membership } = await requireChannelAccess(deps.db, userId, orgId, a.channelId);
+  if (!can(membership, "post")) throw new ForbiddenError();
+  return a;
+}
+
+/**
+ * The server writes a block's way through the pipeline (`PIPELINE_STATE`, docs/adr/doug-0152-jev-content-pipeline.md)
+ * as `userId`'s change: `updater` gets what is kept now (null: nothing yet) and answers the whole next one.
+ */
+export async function writeBlockPipeline(
+  deps: ArtifactDeps,
+  userId: string,
+  orgId: string,
+  artifactId: string,
+  version: number,
+  updater: (current: PersistedPipelineState | null) => PersistedPipelineState,
+): Promise<BlockStateView> {
+  const a = await pipelineBlockFor(deps, userId, orgId, artifactId, version);
+  const { block } = await onPipelineRow(deps, orgId, artifactId, a.channelId, version, userId, (current) => ({
+    next: updater(current),
+    result: null,
+  }));
+  return block;
+}
+
+/** The request that approved the block last (`markPipelineApproved`), or null. */
+export function pipelineApproveKey(state: Record<string, unknown>): string | null {
+  const raw = state[PIPELINE_STATE];
+  return isObject(raw) && typeof raw.approveKey === "string" ? raw.approveKey : null;
+}
+
+/**
+ * A person approved the block from one of its buttons (`clientRequestId`): `approve` answers the pipeline that
+ * keeps it, written at once on the locked row. The same request again changes nothing and says so (`repeated`), so
+ * a retried press never moves the block on twice.
+ */
+export async function markPipelineApproved(
+  deps: ArtifactDeps,
+  userId: string,
+  orgId: string,
+  artifactId: string,
+  version: number,
+  clientRequestId: string,
+  approve: (current: PersistedPipelineState | null) => PersistedPipelineState,
+): Promise<{ block: BlockStateView; repeated: boolean }> {
+  const a = await pipelineBlockFor(deps, userId, orgId, artifactId, version);
+  const { block, changed } = await onPipelineRow(
+    deps,
+    orgId,
+    artifactId,
+    a.channelId,
+    version,
+    userId,
+    (current, state) =>
+      pipelineApproveKey(state) === clientRequestId && current
+        ? { next: null, result: null }
+        : { next: { ...approve(current), approveKey: clientRequestId }, result: null },
+  );
+  return { block, repeated: !changed };
+}
+
+/** A step of the pipeline taken for one request, or the request done before (nothing done again). */
+export type PipelineClaim =
+  | { status: "claimed"; block: BlockStateView }
+  | { status: "deduplicated"; execution: PersistedPipelineExecution; block: BlockStateView };
+
+/**
+ * Takes the block for one request's step (`clientRequestId`), on its locked row: a request already done answers what
+ * it did, untouched, unless it was another step (`pipeline.conflict`); another request still running refuses
+ * (`pipeline.busy`), unless it held the block past `PIPELINE_PENDING_MS`. `finishPipelineExecution` or
+ * `releasePipelineExecution` gives the block back.
+ */
+export async function claimPipelineExecution(
+  deps: ArtifactDeps,
+  userId: string,
+  orgId: string,
+  artifactId: string,
+  version: number,
+  clientRequestId: string,
+  action: PipelineAction,
+  fallbackKind: ContentKind,
+  fallbackStage: PipelineStage,
+): Promise<PipelineClaim> {
+  const a = await pipelineBlockFor(deps, userId, orgId, artifactId, version);
+  const { block, result } = await onPipelineRow(
+    deps,
+    orgId,
+    artifactId,
+    a.channelId,
+    version,
+    userId,
+    (current, state): { next: PersistedPipelineState | null; result: PersistedPipelineExecution | null } => {
+      const done = current?.executions.find((e) => e.clientRequestId === clientRequestId);
+      if (done) {
+        if (done.action !== action) {
+          throw new ConflictError("This request was already used for another step", "pipeline.conflict");
+        }
+        return { next: null, result: done };
+      }
+      if (heldByAnother(state, current)) throw new ConflictError("This step is already running", "pipeline.busy");
+      const base: PersistedPipelineState = current ?? {
+        contentKind: fallbackKind,
+        stage: fallbackStage,
+        executions: [],
+      };
+      return { next: { ...base, pendingKey: clientRequestId }, result: null };
+    },
+  );
+  return result ? { status: "deduplicated", execution: result, block } : { status: "claimed", block };
+}
+
+/**
+ * The step done: the block keeps what `updater` says happened and is given back (`pendingKey` cleared), unless a
+ * request other than `clientRequestId` took it in the meantime (this one held it past `PIPELINE_PENDING_MS`), whose
+ * hold stays. The record always fits the block (`fitPipeline`): what was made is never lost to its size.
+ */
+export async function finishPipelineExecution(
+  deps: ArtifactDeps,
+  userId: string,
+  orgId: string,
+  artifactId: string,
+  version: number,
+  updater: (current: PersistedPipelineState | null) => PersistedPipelineState,
+  clientRequestId?: string,
+): Promise<BlockStateView> {
+  const a = await pipelineBlockFor(deps, userId, orgId, artifactId, version);
+  const { block } = await onPipelineRow(deps, orgId, artifactId, a.channelId, version, userId, (current, state) => ({
+    next: {
+      ...updater(current),
+      pendingKey: clientRequestId && heldByAnother(state, current, clientRequestId) ? current?.pendingKey : null,
+    },
+    result: null,
+  }));
+  return block;
+}
+
+/** The step failed: the block is given back when that request still holds it, so the same request can try again. */
+export async function releasePipelineExecution(
+  deps: ArtifactDeps,
+  orgId: string,
+  artifactId: string,
+  version: number,
+  clientRequestId: string,
+): Promise<void> {
+  const [row] = await deps.db
+    .select({ channelId: artifacts.channelId })
+    .from(artifacts)
+    .where(and(eq(artifacts.id, artifactId), eq(artifacts.orgId, orgId)));
+  if (!row?.channelId) return;
+  await onPipelineRow(deps, orgId, artifactId, row.channelId, version, null, (current) => ({
+    next: current?.pendingKey === clientRequestId ? { ...current, pendingKey: null } : null,
+    result: null,
+  }));
 }
 
 /** A uniform pick in [0, n), from the system's random source. */
@@ -305,8 +617,9 @@ export async function blockStateNotes(
 }
 
 /**
- * How the agent reads a block's state. Everything people could have written (values, their names, who set them) sits
- * inside the outside-data envelope; only our own words and the block's title, which the agent wrote, are outside it.
+ * How the agent reads a block's state. Everything people could have written (values, their names, who set them, the
+ * names around its pipeline) sits inside the outside-data envelope; only our own words, the block's title, which the
+ * agent wrote, and the pipeline's listed words and ids (`pipelineLine`) are outside it.
  */
 export function blockStateText(
   title: string,
@@ -317,15 +630,63 @@ export function blockStateText(
   const time = (iso: string) =>
     new Date(iso).toLocaleString("en-GB", { timeZone: zone, dateStyle: "short", timeStyle: "short" });
   const set = Object.fromEntries(
-    Object.entries(block.changes).map(([key, c]) => [
-      key,
-      { by: c.name || "someone", at: time(c.at), ...(c.drawn ? { drawnAmong: c.drawn } : {}) },
-    ]),
+    Object.entries(block.changes)
+      .filter(([key]) => key !== PIPELINE_STATE)
+      .map(([key, c]) => [
+        key,
+        { by: c.name || "someone", at: time(c.at), ...(c.drawn ? { drawnAmong: c.drawn } : {}) },
+      ]),
   );
   const computed = shows && Object.keys(shows).length > 0;
+  // The pipeline is the server's own record: the agent reads it below in our words, not among the values.
+  const pipe = readPipelineState(block.state);
+  const values = Object.fromEntries(Object.entries(block.state).filter(([key]) => key !== PIPELINE_STATE));
   return `[Block "${neutralizeUntrusted(title)}" (block ${block.id}) as it is now, the same for everyone who opens it. "values" is what it holds; ${computed ? '"shows" is what your formulas give from them, as everyone sees it; ' : ""}"set" is who set each value last, and "drawnAmong" marks a value the app drew at random on the server among that many options: fair, and the same for everyone.]\n${untrustedBlock(
     `block ${title}`,
-    JSON.stringify(computed ? { values: block.state, shows, set } : { values: block.state, set }),
+    JSON.stringify(computed ? { values, shows, set } : { values, set }),
     STATE_FOR_MODEL,
-  )}`;
+  )}${pipe ? `\n${pipelineLine(pipe)}${pipelineNamesBlock(pipe)}` : ""}`;
+}
+
+/** An id or a word the server wrote itself, safe to read outside the outside-data envelope. */
+const SAFE_TOKEN = /^[A-Za-z0-9._-]{1,64}$/;
+const safe = (v: string | null | undefined): v is string => typeof v === "string" && SAFE_TOKEN.test(v);
+
+/** Longest name (a list's, an agent's) the pipeline's details carry. */
+const PIPELINE_NAME_CHARS = 80;
+
+/**
+ * The block's way to Gestão in one line (docs/adr/doug-0152-jev-content-pipeline.md): its stage, whether it was
+ * approved, whether the person is choosing the next step in the panel under it, and the card, client, task and
+ * client post it is tied to. Only listed words and ids that pass `SAFE_TOKEN` go in it, so nobody's words can pose
+ * as ours here; names people gave go in `pipelineNamesBlock`, inside the outside-data envelope.
+ */
+export function pipelineLine(pipe: PersistedPipelineState): string {
+  const parts = [
+    `stage=${pipe.stage}`,
+    pipe.approvedAt ? "approved" : "",
+    pipe.awaitingNextStep ? "awaiting_next_step_panel" : "",
+    safe(pipe.cardId) ? `card=${pipe.cardId}` : "",
+    safe(pipe.client) ? `client=${pipe.client}` : "",
+    typeof pipe.taskNumber === "number" && Number.isFinite(pipe.taskNumber) ? `task=#${pipe.taskNumber}` : "",
+    safe(pipe.postId) ? `portal_post=${pipe.postId}` : "",
+  ];
+  return `[Pipeline: ${parts.filter(Boolean).join(", ")}]`;
+}
+
+/**
+ * The names around the block's way to Gestão (the plan list's, the producer's, and any id that isn't one of ours),
+ * as outside data: people named them, so they never sit beside our own words. Empty when there are none.
+ */
+export function pipelineNamesBlock(pipe: PersistedPipelineState): string {
+  const name = (v: string) => v.replace(/\s+/g, " ").trim().slice(0, PIPELINE_NAME_CHARS);
+  const details: Record<string, string> = {};
+  if (pipe.listName) details.list = name(pipe.listName);
+  if (pipe.agentName) details.assigned = name(pipe.agentName);
+  for (const key of ["client", "cardId", "postId"] as const) {
+    const v = pipe[key];
+    if (v && !safe(v)) details[key] = name(v);
+  }
+  if (Object.keys(details).length === 0) return "";
+  return `\n${untrustedBlock("pipeline details", JSON.stringify(details), 400)}`;
 }

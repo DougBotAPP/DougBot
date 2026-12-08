@@ -58,7 +58,14 @@ export function ArtifactContentView({
           <McpAppView blockKey={`${source.id}@${source.version}`} html={content.html ?? ""} app={content.app} big />
         );
       return content.spec ? (
-        <SpecBlock id={source.id} version={source.version} spec={content.spec} agentId={source.agentId ?? ""} big />
+        <SpecBlock
+          id={source.id}
+          version={source.version}
+          title={title}
+          spec={content.spec}
+          agentId={source.agentId ?? ""}
+          big
+        />
       ) : (
         <LiveBlock
           id={source.id}

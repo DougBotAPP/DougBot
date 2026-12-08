@@ -105,6 +105,9 @@ import type {
   AuditPage,
   AuditQuery,
   AuditRow,
+  BlockPipelineApproveInput,
+  BlockPipelineExecuteInput,
+  BlockPipelinePlan,
   BlockState,
   Channel,
   ChannelEvent,
@@ -4724,6 +4727,78 @@ export const useBlockAct = (orgId: string, id: string) => {
   const api = useApi();
   return useMutation({ mutationFn: (act: string) => api.artifacts.blockAct(orgId, id, act) });
 };
+
+/**
+ * Where a content block's next step is kept: its own key, so a block's state read again (each change, each socket
+ * event) never asks the server to decide the next step again. The block's `rev` is part of it: an approval or a step
+ * done by someone else moves the rev, and the plan is read again for it.
+ */
+const blockPipelineKey = (orgId: string, id: string, version: number, rev = 0) =>
+  ["org", orgId, "block-pipeline", id, version, rev] as const;
+
+/**
+ * Keeps the plan an approval or a step answered with under the block's new rev, so the block moving to that rev finds
+ * it without asking again, and marks the plans kept for its other revs stale.
+ */
+function keepBlockPipelinePlan(
+  qc: ReturnType<typeof useQueryClient>,
+  orgId: string,
+  id: string,
+  block: BlockState,
+  plan: BlockPipelinePlan,
+) {
+  qc.setQueryData<BlockPipelinePlan>(blockPipelineKey(orgId, id, block.version, block.rev), plan);
+  void qc.invalidateQueries({
+    queryKey: ["org", orgId, "block-pipeline", id, block.version],
+    predicate: (q) => q.queryKey[5] !== block.rev,
+  });
+}
+
+/** A content block's next step as the server decides it: the stage, the suggestion and the choices. */
+export function useBlockPipelinePlan(orgId: string, id: string, version: number, enabled = true, rev = 0) {
+  const api = useApi();
+  return useQuery({
+    queryKey: blockPipelineKey(orgId, id, version, rev),
+    queryFn: () => api.artifacts.blockPipelinePlan(orgId, id, { version }),
+    enabled: enabled && !!orgId && !!id,
+    staleTime: 30_000,
+  });
+}
+
+/** A person approves a content block's work: everyone sees it approved, and the next step comes with it. */
+export function useBlockPipelineApprove(orgId: string, id: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: BlockPipelineApproveInput) => api.artifacts.blockPipelineApprove(orgId, id, input),
+    onSuccess: (res) => {
+      qc.setQueryData<BlockState>(keys.blockState(orgId, id, res.block.version), (old) =>
+        newerBlockState(old, res.block),
+      );
+      keepBlockPipelinePlan(qc, orgId, id, res.block, res.plan);
+    },
+    onError: (_err, vars) => {
+      void qc.invalidateQueries({ queryKey: keys.blockState(orgId, id, vars.version) });
+    },
+  });
+}
+
+/** Does the next step a person confirmed; the board and the tasks it touched are read again. */
+export function useBlockPipelineExecute(orgId: string, id: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: BlockPipelineExecuteInput) => api.artifacts.blockPipelineExecute(orgId, id, input),
+    onSuccess: (res) => {
+      qc.setQueryData<BlockState>(keys.blockState(orgId, id, res.block.version), (old) =>
+        newerBlockState(old, res.block),
+      );
+      keepBlockPipelinePlan(qc, orgId, id, res.block, res.plan);
+      void qc.invalidateQueries({ queryKey: keys.portal(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.issues(orgId) });
+    },
+  });
+}
 
 /** How long a block's changes gather before they go: a dragged slider sends a few values, not one per step. */
 const BLOCK_SEND_MS = 250;
