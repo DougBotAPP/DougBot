@@ -11,7 +11,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
         id: "download",
         heading: "Download the app",
         blocks: [
-          "[Download the agentes.chat app](/download) for your Mac, PC or Linux computer and open it. Pick **On your own server**, press **Continue on my server**, then **Run agentes.chat on this computer**.",
+          "[Download the agentes.chat app](/download) for your Mac, PC or Linux computer and open it. On **Build your AI team.**, type your name and email and press **Start**: agentes.chat starts on this computer. It stops when the computer sleeps or shuts down, and your routines stop with it. To keep your agents working at any hour, [install it on a server](/help/install-on-a-server).",
         ],
       },
       {

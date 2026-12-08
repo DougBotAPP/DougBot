@@ -14371,6 +14371,16 @@
     }
   },
   "routines": {
+    "sleeps": {
+      "title": "Le routine si fermano quando questo computer va in stop",
+      "text": "Un server sempre acceso fa lavorare i tuoi agenti giorno e notte.",
+      "here": "Questo computer",
+      "hereState": "Si ferma in stop",
+      "server": "Un server",
+      "serverState": "Sempre acceso",
+      "move": "Passa a un server",
+      "later": "Non ora"
+    },
     "filters": "Filtra routine",
     "agentFilter": "Agente",
     "ai": {

@@ -13287,6 +13287,16 @@
     }
   },
   "routines": {
+    "sleeps": {
+      "title": "이 컴퓨터가 잠자기 상태가 되면 루틴이 멈춰요",
+      "text": "항상 켜져 있는 서버라면 에이전트가 밤낮으로 일해요.",
+      "here": "이 컴퓨터",
+      "hereState": "잠자기 때 멈춤",
+      "server": "서버",
+      "serverState": "항상 켜짐",
+      "move": "서버로 옮기기",
+      "later": "나중에"
+    },
     "filters": "루틴 필터",
     "agentFilter": "에이전트",
     "ai": {

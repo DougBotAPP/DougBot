@@ -19,7 +19,7 @@
  * A page that shows but never says so is never hidden behind the cover either: a navigation that the cover covered but
  * that left the page as it was (a download, a link the window refused, a load aborted) lifts it at once when that page
  * had painted (`loadSettled`), and before each of those steps the cover asks whether the server's page is on screen
- * after all (`cover_check_page`): the app drawn, or the site's own error box. Only `page_ready` clears the opening's
+ * after all (`cover_check_page`, from the first check on): the app drawn, or the site's own error box. Only `page_ready` clears the opening's
  * marker, so a page lifted this way still counts as unpainted for the graphics card's fallback.
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -510,36 +510,54 @@ export class CoverView {
   }
 }
 
-/** What `cover_check_page` asks the site's page: its app drawn in `#root`, or its own error box (apps/web index.html). */
-export const PAGE_SHOWS_SCRIPT =
-  '(() => { const root = document.getElementById("root"); return Boolean(document.querySelector(".boot__box") || (root && root.childElementCount > 0)); })()';
+/**
+ * What `cover_check_page` asks the site's page: whether it shows (its app drawn in `#root`, or its own error box,
+ * apps/web index.html), and, for the window's log, whether it sees the app (`__agentesDesktop`) and the bridge its
+ * `page_ready` goes through: a page that shows and never said so tells why.
+ */
+export const PAGE_LOOK_SCRIPT =
+  '(() => { const root = document.getElementById("root"); const bridge = window.__TAURI_INTERNALS__; return { shows: Boolean(document.querySelector(".boot__box") || (root && root.childElementCount > 0)), app: Boolean(window.__agentesDesktop), bridge: Boolean(bridge && typeof bridge.invoke === "function") }; })()';
 /** A page whose script doesn't answer in this long is stuck, not showing. */
 export const PAGE_CHECK_MS = 2000;
 
-/** Whether the server's own page (never another site's) is on screen: its answer to `PAGE_SHOWS_SCRIPT` in time. */
-export async function pageShows(
+export interface PageLook {
+  shows: boolean;
+  app: boolean;
+  bridge: boolean;
+}
+
+/** What the server's own page (never another site's) answers to `PAGE_LOOK_SCRIPT` in time; null for no answer. */
+export async function pageLook(
   page: { getURL(): string; executeJavaScript(code: string): Promise<unknown> } | null,
   server: URL | null,
   waitMs: number = PAGE_CHECK_MS,
-): Promise<boolean> {
-  if (!page || !server) return false;
+): Promise<PageLook | null> {
+  if (!page || !server) return null;
   let origin = "";
   try {
     origin = new URL(page.getURL()).origin;
   } catch {
-    return false;
+    return null;
   }
-  if (origin !== server.origin) return false;
+  if (origin !== server.origin) return null;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<false>((resolve) => {
-    timer = setTimeout(() => resolve(false), waitMs);
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), waitMs);
   });
   try {
-    const answer = await Promise.race([page.executeJavaScript(PAGE_SHOWS_SCRIPT).catch(() => false), late]);
-    return answer === true;
+    const answer = await Promise.race([page.executeJavaScript(PAGE_LOOK_SCRIPT).catch(() => null), late]);
+    if (!answer || typeof answer !== "object") return null;
+    const { shows, app, bridge } = answer as Record<string, unknown>;
+    return { shows: shows === true, app: app === true, bridge: bridge === true };
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** The window log's line for a page that shows and never said so: how long, and what it saw of the app. */
+export function liftedLine(look: PageLook, waited: number | null): string {
+  const after = waited === null ? "" : ` after ${waited} s`;
+  return `the page shows but never said it painted${after} (app ${look.app ? "seen" : "unseen"}, bridge ${look.bridge ? "seen" : "unseen"}): the cover lifts`;
 }
 
 // ───────────────────────────── the cover's view ─────────────────────────────
@@ -667,11 +685,11 @@ export function registerCommands(details: () => string): void {
               executeJavaScript(code: string): Promise<unknown>;
             })
           : null;
-      if (!cover || !(await pageShows(page, cover.owner.site()))) return false;
+      if (!cover) return false;
+      const look = await pageLook(page, cover.owner.site());
+      if (!look?.shows) return false;
       const waited = typeof args.waited === "number" && Number.isFinite(args.waited) ? Math.round(args.waited) : null;
-      logLine(
-        `the page shows but never said it painted${waited === null ? "" : ` after ${waited} s`}: the cover lifts`,
-      );
+      logLine(liftedLine(look, waited));
       cover.hide();
       return true;
     },

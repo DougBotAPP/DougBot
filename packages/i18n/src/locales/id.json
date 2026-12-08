@@ -13391,6 +13391,16 @@
     }
   },
   "routines": {
+    "sleeps": {
+      "title": "Rutinitas berhenti saat komputer ini tidur",
+      "text": "Server yang selalu menyala membuat agenmu bekerja siang dan malam.",
+      "here": "Komputer ini",
+      "hereState": "Berhenti saat tidur",
+      "server": "Sebuah server",
+      "serverState": "Selalu menyala",
+      "move": "Pindah ke server",
+      "later": "Nanti saja"
+    },
     "filters": "Saring rutinitas",
     "agentFilter": "Agen",
     "ai": {

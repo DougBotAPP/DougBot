@@ -1001,6 +1001,8 @@ async function boot(
       adapters,
       wakeWorkers: workers.wakeAll,
       firecrawlLocal,
+      // Native mode alone answers only its own loopback names: it is a person's computer (doug-0154).
+      personalComputer: ownHostsOnly,
       extras: {
         embed: engine.gateway.embed,
         storage: engine.storage,

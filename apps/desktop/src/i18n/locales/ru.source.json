@@ -527,6 +527,15 @@
   "first.addCloud": {
     "value": "Create a workspace on DougBot"
   },
+  "start.title": {
+    "value": "Build your AI team."
+  },
+  "start.lead": {
+    "value": "Your agents work on this {{device}}, free, while it's on."
+  },
+  "start.haveServerAsk": {
+    "value": "Have a server already?"
+  },
   "place.title": {
     "value": "Where is your DougBot?"
   },

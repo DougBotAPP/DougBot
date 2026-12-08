@@ -12,7 +12,7 @@ export const helpTr: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "download",
         heading: "Uygulamayı indirin",
         blocks: [
-          "Mac, PC veya Linux bilgisayarınız için [agentes.chat uygulamasını indirin](/download) ve açın. **Kendi sunucunuzda** seçeneğini seçin, **Kendi sunucumla devam et**'e ve ardından **agentes.chat'i bu bilgisayar üzerinde çalıştır**'a basın.",
+          "Mac, PC veya Linux bilgisayarınız için [agentes.chat uygulamasını indirin](/download) ve açın. **Yapay zekâ ekibini kur.** ekranında adınızı ve e-postanızı yazıp **Başla**'ya basın: agentes.chat bu bilgisayarda başlar. Bilgisayar uyuyunca veya kapanınca durur, rutinleriniz de onunla durur. Ajanlarınızın her saat çalışması için [bir sunucuya kurun](/help/install-on-a-server).",
         ],
       },
       {

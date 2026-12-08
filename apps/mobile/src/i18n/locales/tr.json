@@ -109,7 +109,7 @@
   },
   "org": {
     "noneTitle": "Henüz bir çalışma alanında değilsiniz",
-    "noneSubtitle": "Ekibinizden birinden davet isteyin ya da çalışma alanını web sitesinden oluşturun.",
+    "noneSubtitle": "Ekibinizden birinden davet isteyin ya da DougBot'u kendi sunucunuzda çalıştırın.",
     "openSite": "Web sitesini aç",
     "signOut": "Çıkış yap"
   },

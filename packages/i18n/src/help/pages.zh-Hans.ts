@@ -11,7 +11,7 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "download",
         heading: "下载应用",
         blocks: [
-          "为你的 Mac、PC 或 Linux 电脑[下载 agentes.chat 应用](/download)并打开。选择**在你自己的服务器上**，点击**继续使用我的服务器**，然后点击**在这台电脑上运行 agentes.chat**。",
+          "为你的 Mac、PC 或 Linux 电脑[下载 agentes.chat 应用](/download)并打开。在**组建你的 AI 团队。**中输入你的名字和邮箱，点击**开始**：agentes.chat 就会在这台电脑上启动。电脑睡眠或关机时它会停下，你的例行任务也会一起停下。想让智能体随时工作，请[安装到服务器上](/help/install-on-a-server)。",
         ],
       },
       {

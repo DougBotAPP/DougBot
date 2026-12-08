@@ -12,7 +12,7 @@ export const helpKo: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "download",
         heading: "앱 다운로드",
         blocks: [
-          "Mac, PC 또는 Linux 컴퓨터용 [agentes.chat 앱을 다운로드](/download)하고 여세요. **내 서버에서**를 고르고 **내 서버로 계속**을 누른 다음 **이 컴퓨터에서 agentes.chat 실행**을 누르세요.",
+          "Mac, PC 또는 Linux 컴퓨터용 [agentes.chat 앱을 다운로드](/download)하고 여세요. **AI 팀을 만들어 보세요.**에서 이름과 이메일을 입력하고 **시작**을 누르면 agentes.chat이 이 컴퓨터에서 시작됩니다. 컴퓨터가 잠자기에 들어가거나 꺼지면 멈추고, 루틴도 함께 멈춥니다. 에이전트가 언제든 일하게 하려면 [서버에 설치](/help/install-on-a-server)하세요.",
         ],
       },
       {

@@ -209,6 +209,11 @@
     "addLead": "Te, które już masz, zostają tutaj, każda z własnym logowaniem.",
     "addCloud": "Utwórz przestrzeń roboczą w DougBot"
   },
+  "start": {
+    "title": "Zbuduj swój zespół AI.",
+    "lead": "Twoi agenci pracują na tym urządzeniu ({{device}}) za darmo, dopóki jest włączone.",
+    "haveServerAsk": "Masz już serwer?"
+  },
   "place": {
     "title": "Gdzie jest twój DougBot?",
     "lead": "Twoi agenci pracują tam, gdzie on jest. Możesz to później zmienić.",

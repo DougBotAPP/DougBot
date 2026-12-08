@@ -527,6 +527,8 @@ export interface Instance {
    * (`web_map`), and multi-page crawling (`web_crawl`). Absent or false when disabled or on an older server.
    */
   firecrawlLocal?: boolean;
+  /** This server runs inside a person's own computer, so its agents stop while it sleeps (doug-0154). */
+  personalComputer?: boolean;
   /** Where the house's texts stand here. Absent: a server never given them, or an older one. */
   houseTexts?: HouseTexts;
 }

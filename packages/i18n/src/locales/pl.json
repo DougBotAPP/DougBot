@@ -14833,6 +14833,16 @@
     }
   },
   "routines": {
+    "sleeps": {
+      "title": "Rutyny zatrzymują się, gdy ten komputer śpi",
+      "text": "Serwer, który jest zawsze włączony, pozwala agentom pracować dniem i nocą.",
+      "here": "Ten komputer",
+      "hereState": "Zatrzymuje się w uśpieniu",
+      "server": "Serwer",
+      "serverState": "Zawsze włączony",
+      "move": "Przenieś na serwer",
+      "later": "Nie teraz"
+    },
     "filters": "Filtruj rutyny",
     "agentFilter": "Agent",
     "ai": {

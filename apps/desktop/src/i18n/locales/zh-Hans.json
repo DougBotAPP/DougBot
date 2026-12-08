@@ -200,6 +200,11 @@
     "addLead": "你已有的工作区都保留在这里，各自保持登录。",
     "addCloud": "在 DougBot 创建工作区"
   },
+  "start": {
+    "title": "组建你的 AI 团队。",
+    "lead": "你的智能体在这台 {{device}} 上免费工作，只要它开着。",
+    "haveServerAsk": "已经有服务器了？"
+  },
   "place": {
     "title": "你的 DougBot 在哪里？",
     "lead": "你的智能体会在工作区所在的地方工作。以后可以更改。",

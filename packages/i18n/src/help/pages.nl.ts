@@ -12,7 +12,7 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "download",
         heading: "Download de app",
         blocks: [
-          "[Download de agentes.chat-app](/download) voor je Mac, pc of Linux-computer en open hem. Kies **Op je eigen server**, druk op **Verder met mijn server** en dan op **agentes.chat draaien op deze computer**.",
+          "[Download de agentes.chat-app](/download) voor je Mac, pc of Linux-computer en open hem. Typ bij **Stel je AI-team samen.** je naam en e-mail en druk op **Beginnen**: agentes.chat start op deze computer. Hij stopt als de computer slaapt of uitgaat, en je routines stoppen mee. Wil je dat je agenten op elk uur werken, [installeer hem dan op een server](/help/install-on-a-server).",
         ],
       },
       {

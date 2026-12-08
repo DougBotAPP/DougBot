@@ -14294,6 +14294,16 @@
     }
   },
   "routines": {
+    "sleeps": {
+      "title": "Las rutinas se detienen cuando esta computadora duerme",
+      "text": "Un servidor siempre encendido mantiene a tus agentes trabajando día y noche.",
+      "here": "Esta computadora",
+      "hereState": "Se detiene al dormir",
+      "server": "Un servidor",
+      "serverState": "Siempre encendido",
+      "move": "Pasar a un servidor",
+      "later": "Ahora no"
+    },
     "filters": "Filtrar rutinas",
     "agentFilter": "Agente",
     "ai": {

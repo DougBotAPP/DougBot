@@ -203,6 +203,11 @@
     "addLead": "Die je al hebt blijven hier, elk met een eigen aanmelding.",
     "addCloud": "Een werkruimte maken bij DougBot"
   },
+  "start": {
+    "title": "Stel je AI-team samen.",
+    "lead": "Je agents werken op deze {{device}}, gratis, zolang hij aan staat.",
+    "haveServerAsk": "Heb je al een server?"
+  },
   "place": {
     "title": "Waar staat je DougBot?",
     "lead": "Je agents werken waar hij staat. Je kunt het later veranderen.",

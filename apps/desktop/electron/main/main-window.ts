@@ -1614,8 +1614,14 @@ export function installChannels(): void {
   ipcMain.handle("main:this_mac", (event, request) => respond(() => thisMac(callerOf(event), request)));
   ipcMain.handle("main:page_ready", (event, theme) =>
     respond(() => {
-      if (!isMainLabel(callerOf(event).label)) throw "only the site says it painted";
-      verified(event);
+      try {
+        if (!isMainLabel(callerOf(event).label)) throw "only the site says it painted";
+        verified(event);
+      } catch (refusal) {
+        // The cover then waits for a page that already painted: the window's log says why (Copy details).
+        cover.logLine(`page_ready refused: ${String(refusal).slice(0, 80)}`);
+        throw refusal;
+      }
       const own = cover.coverForContents(event.sender);
       if (!own) throw "window not found";
       own.pageReady(theme);

@@ -206,6 +206,11 @@
     "addLead": "Quelli che hai già restano qui, ognuno con il suo accesso.",
     "addCloud": "Crea uno spazio di lavoro su DougBot"
   },
+  "start": {
+    "title": "Crea il tuo team di IA.",
+    "lead": "I tuoi agenti lavorano su questo {{device}}, gratis, finché è acceso.",
+    "haveServerAsk": "Hai già un server?"
+  },
   "place": {
     "title": "Dov’è il tuo DougBot?",
     "lead": "I tuoi agenti lavorano dove si trova. Puoi cambiare dopo.",

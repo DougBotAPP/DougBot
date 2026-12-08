@@ -203,6 +203,11 @@
     "addLead": "Die du schon hast, bleiben hier, jeder mit seiner eigenen Anmeldung.",
     "addCloud": "Workspace bei DougBot erstellen"
   },
+  "start": {
+    "title": "Stell dein KI-Team zusammen.",
+    "lead": "Deine Agenten arbeiten auf diesem {{device}}, kostenlos, solange er an ist.",
+    "haveServerAsk": "Hast du schon einen Server?"
+  },
   "place": {
     "title": "Wo ist dein DougBot?",
     "lead": "Deine Agenten arbeiten dort, wo er ist. Du kannst es später ändern.",

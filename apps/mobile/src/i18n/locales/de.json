@@ -109,7 +109,7 @@
   },
   "org": {
     "noneTitle": "Du bist noch in keinem Workspace",
-    "noneSubtitle": "Bitte jemanden aus deinem Team um eine Einladung oder erstelle den Workspace auf der Website.",
+    "noneSubtitle": "Bitte jemanden aus deinem Team um eine Einladung oder betreibe DougBot auf einem eigenen Server.",
     "openSite": "Website öffnen",
     "signOut": "Abmelden"
   },

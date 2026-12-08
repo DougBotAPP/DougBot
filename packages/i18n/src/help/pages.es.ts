@@ -12,7 +12,7 @@ export const helpEs: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "download",
         heading: "Descarga la app",
         blocks: [
-          "[Descarga la app de agentes.chat](/download) para tu Mac, PC o computadora con Linux y ábrela. Elige **En tu propio servidor**, pulsa **Continuar en mi servidor** y luego **Ejecutar agentes.chat en esta computadora**.",
+          "[Descarga la app de agentes.chat](/download) para tu Mac, PC o computadora con Linux y ábrela. En **Arma tu equipo de IA.**, escribe tu nombre y tu correo y pulsa **Empezar**: agentes.chat arranca en esta computadora. Se detiene cuando la computadora duerme o se apaga, y tus rutinas se detienen con ella. Para que tus agentes trabajen a cualquier hora, [instálalo en un servidor](/help/install-on-a-server).",
         ],
       },
       {

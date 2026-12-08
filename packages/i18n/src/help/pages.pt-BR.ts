@@ -11,7 +11,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
         id: "download",
         heading: "Baixe o app",
         blocks: [
-          "[Baixe o app do agentes.chat](/download) para o seu Mac, PC ou computador com Linux e abra. Escolha **No seu servidor**, aperte **Continuar no meu servidor** e depois **Rodar o agentes.chat neste computador**.",
+          "[Baixe o app do agentes.chat](/download) para o seu Mac, PC ou computador com Linux e abra. Em **Monte seu time de IA.**, digite seu nome e e-mail e aperte **Começar**: o agentes.chat começa neste computador. Ele para quando o computador dorme ou desliga, e as suas rotinas param junto. Para os agentes trabalharem a qualquer hora, [instale num servidor](/help/install-on-a-server).",
         ],
       },
       {

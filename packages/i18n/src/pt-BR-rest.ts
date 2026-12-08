@@ -10085,6 +10085,16 @@ export const ptBRRest = {
     },
   },
   routines: {
+    sleeps: {
+      title: "Suas rotinas param quando este computador dorme",
+      text: "Um servidor que não desliga mantém seus agentes trabalhando a qualquer hora.",
+      here: "Este computador",
+      hereState: "Para quando dorme",
+      server: "Um servidor",
+      serverState: "Nunca dorme",
+      move: "Levar para um servidor",
+      later: "Agora não",
+    },
     filters: "Filtrar tarefas que se repetem",
     agentFilter: "Agente",
     ai: {

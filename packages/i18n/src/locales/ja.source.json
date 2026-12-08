@@ -33450,6 +33450,30 @@
   "crm.whatsappPanel.openCard": {
     "value": "Open card"
   },
+  "routines.sleeps.title": {
+    "value": "Routines stop when this computer sleeps"
+  },
+  "routines.sleeps.text": {
+    "value": "A server that stays on keeps your agents working at any hour."
+  },
+  "routines.sleeps.here": {
+    "value": "This computer"
+  },
+  "routines.sleeps.hereState": {
+    "value": "Stops when it sleeps"
+  },
+  "routines.sleeps.server": {
+    "value": "A server"
+  },
+  "routines.sleeps.serverState": {
+    "value": "Never sleeps"
+  },
+  "routines.sleeps.move": {
+    "value": "Move to a server"
+  },
+  "routines.sleeps.later": {
+    "value": "Not now"
+  },
   "routines.filters": {
     "value": "Filter routines"
   },
