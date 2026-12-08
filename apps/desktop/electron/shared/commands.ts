@@ -205,6 +205,7 @@ export const COVER_COMMANDS: readonly string[] = [
   "cover_server",
   "cover_retry",
   "cover_hide",
+  "cover_check_page",
   "cover_details",
   "servers_get",
   "server_choose",

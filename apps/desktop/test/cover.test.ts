@@ -6,6 +6,8 @@ import {
   arrived,
   backdrop,
   ground,
+  PAGE_SHOWS_SCRIPT,
+  pageShows,
   rememberTheme,
   savedTheme,
   siteLoaded,
@@ -88,6 +90,96 @@ test("the cover never steps aside on its own while the page hasn't painted", () 
   // Only the person's "Show it anyway" hides it; the old 15 s give-up left a blank window.
   expect(main.match(/invoke\("cover_hide"\)/g)).toHaveLength(1);
   expect(main).toContain('words.showAnyway, () => void invoke("cover_hide")');
+  // Before each step (load again, with the cache cleared, say it), the shell checks whether the page shows after all.
+  const stuck = main.slice(main.indexOf("async function stuck("));
+  expect(stuck.indexOf('invoke<boolean>("cover_check_page"')).toBeGreaterThan(-1);
+  expect(stuck.indexOf('invoke<boolean>("cover_check_page"')).toBeLessThan(stuck.indexOf('invoke("cover_retry"'));
+});
+
+describe("a page that shows but never said so", () => {
+  const server = new URL("https://acme.example");
+  const page = (url: string, answer: () => Promise<unknown>) => ({
+    getURL: () => url,
+    executeJavaScript: (_code: string) => answer(),
+  });
+
+  test("the server's own page, with its app drawn or its error box, shows", async () => {
+    expect(
+      await pageShows(
+        page("https://acme.example/org/1", async () => true),
+        server,
+      ),
+    ).toBe(true);
+    expect(
+      await pageShows(
+        page("https://acme.example/", async () => false),
+        server,
+      ),
+    ).toBe(false);
+    // Anything but `true` is not an answer.
+    expect(
+      await pageShows(
+        page("https://acme.example/", async () => "true"),
+        server,
+      ),
+    ).toBe(false);
+    // What the page is asked: its React root has something, or index.html's box said a file didn't load.
+    expect(PAGE_SHOWS_SCRIPT).toContain('document.getElementById("root")');
+    expect(PAGE_SHOWS_SCRIPT).toContain(".boot__box");
+  });
+
+  test("another site's page, a page that fails, or one that doesn't answer in time never shows", async () => {
+    expect(
+      await pageShows(
+        page("https://challenges.cloudflare.com/x", async () => true),
+        server,
+      ),
+    ).toBe(false);
+    expect(
+      await pageShows(
+        page("about:blank", async () => true),
+        server,
+      ),
+    ).toBe(false);
+    expect(
+      await pageShows(
+        page("not a url", async () => true),
+        server,
+      ),
+    ).toBe(false);
+    expect(
+      await pageShows(
+        page("https://acme.example/", () => Promise.reject(new Error("gone"))),
+        server,
+      ),
+    ).toBe(false);
+    const hung = page("https://acme.example/", () => new Promise(() => {}));
+    expect(await pageShows(hung, server, 20)).toBe(false);
+    expect(await pageShows(null, server)).toBe(false);
+    expect(
+      await pageShows(
+        page("https://acme.example/", async () => true),
+        null,
+      ),
+    ).toBe(false);
+  });
+
+  test("the window wires it: a new document hasn't painted, a load that ends lifts a cover over a painted one", () => {
+    const window = read(join(MAIN, "main-window.ts"));
+    expect(window).toMatch(/"did-navigate",[\s\S]*?state\.cover\.newDocument\(\);/);
+    expect(window).toContain('contents.on("did-stop-loading", () => state.cover.loadSettled());');
+    const cover = read(join(MAIN, "cover.ts"));
+    const settled = cover.slice(cover.indexOf("loadSettled(): void {"));
+    expect(settled).toMatch(/if \(!this\.documentPainted \|\| !this\.shown\.since \|\| this\.shown\.fading\) return;/);
+    // Only `page_ready` says the page painted, and only it clears the opening's marker.
+    const ready = cover.slice(
+      cover.indexOf("pageReady(theme: unknown): void {"),
+      cover.indexOf("newDocument(): void {"),
+    );
+    expect(ready).toContain("this.documentPainted = true;");
+    expect(ready).toContain("rmSync(path, { force: true });");
+    expect(settled.slice(0, settled.indexOf("\n  }\n"))).not.toContain("rmSync");
+  });
 });
 
 test("the cover and the window's ground follow the person's own theme, then the system's", () => {
@@ -214,9 +306,12 @@ describe("what the cover keeps of a theme and of a page that never painted", () 
 
   test("a retry clears the web cache and nothing the person signed in with or typed", () => {
     const cover = read(join(MAIN, "cover.ts"));
-    // `cover_retry` with `fresh` empties the HTTP cache of the window's own session, and only that (ADR doug-0156).
-    expect(cover).toMatch(/sessionOf\(partition\)\s*\.clearCache\(\)/);
-    expect(cover).not.toMatch(/clearStorageData|clearData|cookies\.(remove|set)|clearAuthCache|clearHostResolverCache/);
+    // `cover_retry` with `fresh` empties the HTTP cache of the window's own session and the service worker's copies of
+    // the built files (Cache Storage), and only that (ADR doug-0156).
+    expect(cover).toMatch(/sessionOf\(partition\)[\s\S]*?session\.clearCache\(\)/);
+    expect(cover.match(/clearStorageData\(/g)).toHaveLength(1);
+    expect(cover).toContain('clearStorageData({ storages: ["cachestorage"] })');
+    expect(cover).not.toMatch(/clearData|cookies\.(remove|set)|clearAuthCache|clearHostResolverCache/);
     const retry = cover.slice(cover.indexOf('"cover_retry"'), cover.indexOf('register("cover_server"'));
     expect(retry).toContain("const fresh = args.fresh === true;");
     expect(retry).toMatch(

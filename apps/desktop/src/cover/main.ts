@@ -34,7 +34,7 @@ import { stuckAction } from "./stuck";
 /** How long the cover waits before it asks whether the site can be reached, and how often after. */
 const CHECK_MS = 3000;
 
-/** What the shell gives the cover (the `cover` preload): its thirteen calls. A rejection is the plain string the command gave. */
+/** What the shell gives the cover (the `cover` preload): its fourteen calls. A rejection is the plain string the command gave. */
 interface CoverBridge {
   invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T>;
 }
@@ -449,13 +449,18 @@ async function check() {
   await stuck(waited);
 }
 
-/** The server answers and the page never painted: load it again, then with the web cache cleared, then say so. */
+/**
+ * The server answers and the page never said it painted: when it shows after all (its signal was lost), the cover
+ * lifts; else it loads it again, then with the web cache cleared, then says so.
+ */
 async function stuck(waited: number) {
   const next = stuckAction(waited, stuckSteps);
   if (!next) return;
   stuckSteps = next.step;
+  const seconds = Math.round(waited / 1000);
+  if (await invoke<boolean>("cover_check_page", { waited: seconds }).catch(() => false)) return;
   if (next.action !== "say") {
-    const why = `not painted after ${Math.round(waited / 1000)} s`;
+    const why = `not painted after ${seconds} s`;
     void invoke("cover_retry", { fresh: next.action === "fresh", why }).catch(() => {});
     return;
   }

@@ -1,5 +1,5 @@
 /**
- * The main window's cover (the app's own page over the server's while it loads): thirteen calls, and nothing else.
+ * The main window's cover (the app's own page over the server's while it loads): fourteen calls, and nothing else.
  * Sandboxed: it requires nothing but `electron`.
  */
 import { contextBridge, ipcRenderer } from "electron";

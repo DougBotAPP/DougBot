@@ -993,10 +993,14 @@ function wirePage(win: BrowserWindow, state: Held): void {
   });
   contents.on("did-navigate", (_event, _url, status) => {
     pageAnswered(status, state);
+    state.cover.newDocument();
     // The page's own zoom stays the window's across its loads.
     const want = menus.currentZoom(contents.id);
     if (contents.getZoomFactor() !== want) contents.setZoomFactor(want);
   });
+  // A covered navigation that brought no new document (a download, a refused or aborted load): the page that painted
+  // is still there, and the cover lifts (cover.ts `loadSettled`).
+  contents.on("did-stop-loading", () => state.cover.loadSettled());
   contents.on("did-finish-load", () => {
     // The page's own sizes follow the zoom (desktop.css), and the bar knows about full screen.
     fitPage(true, win);

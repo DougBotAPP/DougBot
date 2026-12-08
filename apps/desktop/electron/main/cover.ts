@@ -15,6 +15,12 @@
  * (`clearCache`: cookies and the site's storage stay: no one is signed out, nothing typed is lost), and then says it
  * didn't open. An opening that never painted clears that cache on the next one, and each step is written to the
  * window's log (`window.log` in the app's log folder).
+ *
+ * A page that shows but never says so is never hidden behind the cover either: a navigation that the cover covered but
+ * that left the page as it was (a download, a link the window refused, a load aborted) lifts it at once when that page
+ * had painted (`loadSettled`), and before each of those steps the cover asks whether the server's page is on screen
+ * after all (`cover_check_page`): the app drawn, or the site's own error box. Only `page_ready` clears the opening's
+ * marker, so a page lifted this way still counts as unpainted for the graphics card's fallback.
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -165,12 +171,17 @@ export function windowDetails(details: string, server: string, log: string): str
 
 // ───────────────────────────── the page ─────────────────────────────
 
-/** Empties the web cache of `partition`'s session (on disk and in memory), never the cookies or the sites' storage, then runs `then`. */
+/**
+ * Empties the web cache of `partition`'s session (on disk and in memory) and the service worker's copies of the site's
+ * files (Cache Storage: apps/web `sw.js` keeps the built files there in the app, out of reach of `clearCache`), never
+ * the cookies or the sites' other storage, then runs `then`.
+ */
 export function clearHttpCache(then: () => void, partition = ""): void {
-  void sessionOf(partition)
-    .clearCache()
-    .catch(() => {})
-    .then(then);
+  const session = sessionOf(partition);
+  void Promise.all([
+    session.clearCache().catch(() => {}),
+    session.clearStorageData({ storages: ["cachestorage"] }).catch(() => {}),
+  ]).then(then);
 }
 
 /** The part of a server window a cover covers. */
@@ -197,6 +208,8 @@ export class CoverView {
   readonly owner: CoverOwner;
   readonly label: CoverLabel;
   private readonly shown: Shown = { since: null, generation: 0, note: null, longExit: false, fading: false };
+  /** The document on screen now said it painted (`pageReady`); a new document (`newDocument`) hasn't yet. */
+  private documentPainted = false;
   private view: WebContentsView | null = null;
   private followSize: (() => void) | null = null;
 
@@ -224,8 +237,25 @@ export class CoverView {
   /** This window's site, once it painted its first screen (apps/web `pageReady`). */
   pageReady(theme: unknown): void {
     rememberTheme(theme);
+    this.documentPainted = true;
     const path = pendingPath();
     if (existsSync(path)) rmSync(path, { force: true });
+    this.hide();
+  }
+
+  /** A new document took this window (a whole page committed): it hasn't painted until it says so. */
+  newDocument(): void {
+    this.documentPainted = false;
+  }
+
+  /**
+   * The window stopped loading. A navigation the cover covered that never brought a new document (a download, a load
+   * the window refused or that was aborted) leaves the page that had painted as it was, and that page will never say so
+   * again: the cover lifts.
+   */
+  loadSettled(): void {
+    if (!this.documentPainted || !this.shown.since || this.shown.fading) return;
+    logLine("a load left the painted page as it was: the cover lifts");
     this.hide();
   }
 
@@ -480,6 +510,40 @@ export class CoverView {
   }
 }
 
+/** What `cover_check_page` asks the site's page: its app drawn in `#root`, or its own error box (apps/web index.html). */
+export const PAGE_SHOWS_SCRIPT =
+  '(() => { const root = document.getElementById("root"); return Boolean(document.querySelector(".boot__box") || (root && root.childElementCount > 0)); })()';
+/** A page whose script doesn't answer in this long is stuck, not showing. */
+export const PAGE_CHECK_MS = 2000;
+
+/** Whether the server's own page (never another site's) is on screen: its answer to `PAGE_SHOWS_SCRIPT` in time. */
+export async function pageShows(
+  page: { getURL(): string; executeJavaScript(code: string): Promise<unknown> } | null,
+  server: URL | null,
+  waitMs: number = PAGE_CHECK_MS,
+): Promise<boolean> {
+  if (!page || !server) return false;
+  let origin = "";
+  try {
+    origin = new URL(page.getURL()).origin;
+  } catch {
+    return false;
+  }
+  if (origin !== server.origin) return false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<false>((resolve) => {
+    timer = setTimeout(() => resolve(false), waitMs);
+  });
+  try {
+    const answer = await Promise.race([page.executeJavaScript(PAGE_SHOWS_SCRIPT).catch(() => false), late]);
+    return answer === true;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// ───────────────────────────── the cover's view ─────────────────────────────
+
 function setBackdrop(target: WebContentsView, transparent: boolean): void {
   const { nativeTheme } = api();
   // Transparent only while fading out so raw macOS vibrancy never bleeds through at startup and transparent Skia views don't smear during SVG animations.
@@ -586,6 +650,30 @@ export function registerCommands(details: () => string): void {
         // A load that a newer one replaced is not a failure.
         if (!/ERR_ABORTED/.test(String(error))) throw error instanceof Error ? error.message : String(error);
       });
+    },
+    only,
+  );
+  // Before it loads the page again or says it didn't open: a page that shows but never said so (it painted, and its
+  // signal was lost) is shown, never loaded again nor hidden. True when the cover lifts.
+  register(
+    "cover_check_page",
+    async (args, { label }) => {
+      const cover = coverOfLabel(label);
+      const window = cover?.owner.window ?? null;
+      const page =
+        window && !window.isDestroyed()
+          ? (window.webContents as unknown as {
+              getURL(): string;
+              executeJavaScript(code: string): Promise<unknown>;
+            })
+          : null;
+      if (!cover || !(await pageShows(page, cover.owner.site()))) return false;
+      const waited = typeof args.waited === "number" && Number.isFinite(args.waited) ? Math.round(args.waited) : null;
+      logLine(
+        `the page shows but never said it painted${waited === null ? "" : ` after ${waited} s`}: the cover lifts`,
+      );
+      cover.hide();
+      return true;
     },
     only,
   );
