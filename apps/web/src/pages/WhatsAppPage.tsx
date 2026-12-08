@@ -27,6 +27,7 @@ import {
 import { formatBytes } from "@dougbot/client/lib/files";
 import { clockAt, dayLabel, formatTime } from "@dougbot/client/lib/format";
 import { linkParts } from "@dougbot/client/lib/text-links";
+import { whatsappSender } from "@dougbot/client/lib/whatsapp-runs";
 import {
   Avatar,
   Button,
@@ -531,21 +532,6 @@ function Viewer({
     </Dialog>
   );
 }
-
-/**
- * Who a bubble is from, to tell a run of one sender's messages: theirs by who wrote it, ours by who or what sent it
- * (an automatic reply, an agent, a person in the app, the phone itself).
- */
-const senderOf = (message: WhatsAppMessage) =>
-  message.fromMe
-    ? message.autoRule
-      ? "me:auto"
-      : message.sentByAgentId
-        ? `me:agent:${message.sentByAgentId}`
-        : message.sentByUserId
-          ? `me:user:${message.sentByUserId}`
-          : "me:phone"
-    : `them:${message.senderPhone ?? ""}:${message.senderName}`;
 
 /**
  * One message as a bubble: ours on the right with its ticks, theirs on the left. `firstOfRun`: the first of its
@@ -1208,8 +1194,8 @@ function Conversation({
                 const label = dayLabel(t, i18n.language, message.at);
                 const divider = label !== day;
                 day = label;
-                // A run is one sender's messages in a row, within a day.
-                const from = senderOf(message);
+                // A run is one sender's messages in a row, within a day (the same rule as the phone's).
+                const from = whatsappSender(message, chat?.group ?? false);
                 const firstOfRun = divider || from !== sender;
                 sender = from;
                 return (

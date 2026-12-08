@@ -20,6 +20,7 @@ import {
   viewerItems,
   viewerStart,
 } from "../../src/features/whatsapp/media-rules";
+import { runSender } from "../../src/features/whatsapp/rules";
 import { cancelUpload, retryUpload, startUpload, uploadsIn } from "../../src/features/whatsapp/uploads";
 
 /** The phone's WhatsApp media and gestures (docs/adr/doug-0034-whatsapp-files.md, addendum 2026-11-21). */
@@ -128,6 +129,31 @@ describe("the conversation's rows", () => {
       photo("2026-11-20T12:00:01Z"),
     ];
     expect(rowsOf(gap).every((r) => r.type === "one")).toBe(true);
+  });
+
+  test("an album is one sender's, as the conversation tells its senders", () => {
+    const hidden = (name: string, at: string) => photo(at, { senderName: name, senderPhone: null });
+    // Two group members whose numbers WhatsApp hides: their photos never stand as one album under one name.
+    const two = [
+      hidden("Davi", "2026-11-20T12:00:04Z"),
+      hidden("Davi", "2026-11-20T12:00:03Z"),
+      hidden("Carla", "2026-11-20T12:00:02Z"),
+      hidden("Carla", "2026-11-20T12:00:01Z"),
+    ];
+    expect(rowsOf(two).every((r) => r.type === "one")).toBe(true);
+    expect(rowsOf(two, (m) => runSender(m, true, null)).every((r) => r.type === "one")).toBe(true);
+    // With one person every address is theirs.
+    expect(rowsOf(two, (m) => runSender(m, false, null)).map((r) => r.type)).toEqual(["album"]);
+    // An agent's photos and the reader's own are two senders': the album's name would speak for both.
+    const ours = [
+      photo("2026-11-20T12:00:04Z", { fromMe: true }),
+      photo("2026-11-20T12:00:03Z", { fromMe: true }),
+      photo("2026-11-20T12:00:02Z", { fromMe: true, sentByAgentId: "ada" }),
+      photo("2026-11-20T12:00:01Z", { fromMe: true, sentByAgentId: "ada" }),
+    ];
+    expect(rowsOf(ours, (m) => runSender(m, false, "me")).every((r) => r.type === "one")).toBe(true);
+    const mine = ours.map((m) => ({ ...m, sentByAgentId: null }));
+    expect(rowsOf(mine, (m) => runSender(m, false, "me")).map((r) => r.type)).toEqual(["album"]);
   });
 
   test("the viewer swipes through photos and videos oldest first, nothing else", () => {
