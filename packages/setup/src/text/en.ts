@@ -607,6 +607,8 @@ Guide: ${guide}`,
     noYesHint: "[y/N]",
     answerYesNo: (prompt: string) => `${prompt}: answer y or n.`,
     answerYesNoAgain: "Answer y or n.",
+    portMoved: (port: string) =>
+      `Port 3000 on this machine is taken by another program: DougBot goes on port ${port} (HOST_PORT in .env).`,
     found: (files: string, dir: string) => `Found ${files} in ${dir}: only what's missing is filled in.`,
     and: " and ",
     settingUp: (dir: string) => `Setting up in ${dir}.`,

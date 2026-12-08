@@ -584,6 +584,8 @@ Guia: ${guide}`,
     noYesHint: "[s/N]",
     answerYesNo: (prompt) => `${prompt}: responda s ou n.`,
     answerYesNoAgain: "Responda s ou n.",
+    portMoved: (port) =>
+      `A porta 3000 desta máquina está ocupada por outro programa: o DougBot fica na porta ${port} (HOST_PORT no .env).`,
     found: (files, dir) => `Encontrei ${files} em ${dir}: só o que falta será preenchido.`,
     and: " e ",
     settingUp: (dir) => `Instalando em ${dir}.`,
