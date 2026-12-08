@@ -323,6 +323,7 @@ import {
   waitingLast,
 } from "@/chat/run-slots";
 import { runStepWords } from "@/chat/run-step";
+import { windowOverflows, windowStart } from "@/chat/timeline-window";
 import { dividerIsFar, earlierKey, firstNewKey, landedKey, pillParts, unseenOf } from "@/chat/unseen";
 import { YouTubeCards } from "@/chat/YouTubeCards";
 import { AskAdminButton } from "@/components/AdminAsk";
@@ -4160,10 +4161,16 @@ const Timeline = memo(function Timeline({
   const sentinelRef = useRef<HTMLDivElement>(null);
   const scrollAnchorRef = useRef<number | null>(null);
   const lastExpandRef = useRef(0);
+  /** The first mounted row's key: rows arriving at the end never push it out (`chat/timeline-window.ts`). */
+  const keptRef = useRef<string | null>(null);
+  /** Bumped when the window is set again (opened, trimmed at rest): the start may then move forward. */
+  const [trims, setTrims] = useState(0);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset visible window whenever channel or progressive mode changes
   useEffect(() => {
     setLimit(initialWindow);
+    keptRef.current = null;
+    setTrims((n) => n + 1);
     scrollAnchorRef.current = null;
     lastExpandRef.current = 0;
   }, [channelId, progressive]);
@@ -4188,19 +4195,26 @@ const Timeline = memo(function Timeline({
     };
   }, [progressive, initialWindow, scroller]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `trims` lets the start move forward after a trim at rest
   const from = useMemo(() => {
-    if (!progressive || items.length <= limit) return 0;
-    let start = Math.max(0, items.length - limit);
-    if (focusMessageId) {
-      const idx = items.findIndex((i) => i.kind === "message" && i.message.id === focusMessageId);
-      if (idx >= 0 && idx < start) start = Math.max(0, idx - 8);
-    }
-    if (divider?.key) {
-      const idx = items.findIndex((i) => i.key === divider.key);
-      if (idx >= 0 && idx < start) start = Math.max(0, idx - 4);
-    }
-    return start;
-  }, [progressive, items, limit, focusMessageId, divider?.key]);
+    if (!progressive) return 0;
+    return windowStart({
+      keys: items.map((i) => i.key),
+      limit,
+      kept: keptRef.current,
+      focus: [
+        {
+          index: focusMessageId ? items.findIndex((i) => i.kind === "message" && i.message.id === focusMessageId) : -1,
+          before: 8,
+        },
+        { index: divider?.key ? items.findIndex((i) => i.key === divider.key) : -1, before: 4 },
+      ],
+    });
+  }, [progressive, items, limit, focusMessageId, divider?.key, trims]);
+  useLayoutEffect(() => {
+    keptRef.current = progressive ? (items[from]?.key ?? null) : null;
+  }, [progressive, items, from]);
+  const overflows = progressive && windowOverflows(items.length, from, WINDOW_STEP);
 
   useEffect(() => {
     const el = sentinelRef.current;
@@ -4231,31 +4245,31 @@ const Timeline = memo(function Timeline({
     };
   }, [from, scroller]);
 
+  // The window gives its extra rows back only at rest: 350 ms after the last scroll, at the list's end. A trim timed
+  // from the first scroll would land inside the glide to a new message, the jump `chat/timeline-window.ts` avoids.
   useEffect(() => {
     const box = scroller?.current;
-    if (!box || !progressive || limit <= WINDOW_STEP || focusMessageId || divider?.key) return;
+    if (!box || !overflows || focusMessageId || divider?.key) return;
     let trimTimer: ReturnType<typeof setTimeout> | null = null;
     const onScroll = () => {
-      if (box.scrollHeight - box.scrollTop - box.clientHeight < 80) {
-        if (trimTimer === null) {
-          trimTimer = setTimeout(() => {
-            trimTimer = null;
-            if (box.scrollHeight - box.scrollTop - box.clientHeight < 80) {
-              setLimit(WINDOW_STEP);
-            }
-          }, 350);
-        }
-      } else if (trimTimer !== null) {
-        clearTimeout(trimTimer);
+      if (trimTimer !== null) clearTimeout(trimTimer);
+      trimTimer = null;
+      if (box.scrollHeight - box.scrollTop - box.clientHeight >= 80) return;
+      trimTimer = setTimeout(() => {
         trimTimer = null;
-      }
+        if (box.scrollHeight - box.scrollTop - box.clientHeight < 80) {
+          keptRef.current = null;
+          setLimit(WINDOW_STEP);
+          setTrims((n) => n + 1);
+        }
+      }, 350);
     };
     box.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       box.removeEventListener("scroll", onScroll);
       if (trimTimer !== null) clearTimeout(trimTimer);
     };
-  }, [scroller, progressive, limit, focusMessageId, divider?.key]);
+  }, [scroller, overflows, focusMessageId, divider?.key]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: restore scrollTop once older rows prepend when `from` decreases
   useLayoutEffect(() => {
