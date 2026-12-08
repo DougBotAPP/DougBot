@@ -828,6 +828,40 @@ describe("Menu", () => {
     ]);
   });
 
+  test("a radio option's hint (how many a filter holds) goes before its check: the hints end on one edge, chosen or not", async () => {
+    render(
+      <Menu trigger={<Button>Filtrar conversas</Button>} label="Filtrar conversas">
+        <MenuRadioGroup
+          label="Filtrar conversas"
+          value="all"
+          onValueChange={() => {}}
+          options={[
+            { value: "all", label: "Todas" },
+            { value: "turn", label: "Sua vez", hint: "99+" },
+            { value: "ready", label: "Sugestões", hint: 0 },
+          ]}
+        />
+      </Menu>,
+    );
+    const trigger = body().getByRole("button", { name: "Filtrar conversas" });
+    await act(async () => trigger.focus());
+    await act(async () => fireEvent.keyDown(trigger, { key: "Enter" }));
+    const radios = within(body().getByRole("menu")).getAllByRole("menuitemradio");
+    expect(radios.map((r) => [...r.children].map((c) => c.getAttribute("class")))).toEqual([
+      ["ac-menu__label", "ac-menu__check"],
+      ["ac-menu__label", "ac-menu__hint", "ac-menu__check"],
+      ["ac-menu__label", "ac-menu__hint", "ac-menu__check"],
+    ]);
+    // Only an option given none has none: a count of 0 is still said.
+    expect(radios.map((r) => r.querySelector(".ac-menu__hint")?.textContent ?? null)).toEqual([null, "99+", "0"]);
+    // The check is hidden, never absent, on the rows not chosen: its room is every row's, so the hints share an edge.
+    const css = await Bun.file(new URL("../src/styles/components.css", import.meta.url).pathname).text();
+    const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("}")[0] ?? "";
+    expect(rule(".ac-menu__check")).toContain("visibility: hidden;");
+    expect(rule(".ac-menu__hint")).toContain("margin-left: auto;");
+    expect(rule(".ac-menu__hint + .ac-menu__check")).toContain("margin-left: 0;");
+  });
+
   test("a checkable item with an icon starts with it, like the plain items around it", async () => {
     render(
       <Menu trigger={<Button>Mais</Button>} label="Mais">

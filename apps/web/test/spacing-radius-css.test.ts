@@ -155,7 +155,19 @@ test("a button inside a field is as far from its end as from its top and bottom,
     expect(last(kit, clear, "height")).toBe("22px");
     expect(last(kit, clear, "border-radius")).toBe(`calc(${r} - var(--in))`);
   }
-  expect(last(kit, ".ac-searchfield__clear", "right")).toBe("var(--in)");
+  // That far from the field's end, or from a control that stays there (`--end-room`, 0 without one).
+  expect(last(kit, ".ac-searchfield__clear", "right")).toBe("calc(var(--in) + var(--end-room, 0px))");
+  // A search field's own control at its end (a filter's menu): 4 from the end, the top and the bottom, a square as
+  // tall as the field less that room twice, its corner the field's less that room.
+  expect(last(kit, ".ac-searchfield:has(>.ac-searchfield__end)", "--end-in")).toBe("4px");
+  expect(last(kit, ".ac-searchfield__end", "inset-block")).toBe("var(--end-in)");
+  expect(last(kit, ".ac-searchfield__end", "right")).toBe("var(--end-in)");
+  expect(last(kit, ".ac-searchfield__end>.ac-btn", "width")).toBe(
+    "calc(var(--tool-h, var(--control-h-md)) - var(--end-in) * 2)",
+  );
+  expect(last(kit, ".ac-searchfield__end>.ac-btn", "border-radius")).toBe(
+    "calc(var(--tool-r, var(--control-r-md)) - var(--end-in))",
+  );
   expect(last(kit, ".ac-filter__clear", "margin-right")).toBe("var(--in)");
   // A token's ✕: 4px around a 20px circle in a 28px pill, 2px around 18px (r2) in a 22px one (r4).
   expect(last(kit, ".ac-token", "padding")).toBe("0 var(--token-px)");

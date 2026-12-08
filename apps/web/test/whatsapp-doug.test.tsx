@@ -4,13 +4,13 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import type { ApiClient, WhatsAppAccount, WhatsAppAccountPatch } from "@dougbot/client";
-import { act, cleanup, fireEvent } from "@testing-library/react";
+import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { createFakeApi, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 /**
- * "Falar com o Doug por este número?" under a connected number (docs/adr/doug-0043-doug-on-whatsapp.md): Sim and Não
- * for whoever manages the number, the same choice left there to turn it off.
+ * "Falar com o Doug por este número" (docs/adr/doug-0043-doug-on-whatsapp.md): a switch among the number's settings,
+ * as on the phone, for whoever manages the number. It is set once, so it takes no room beside the conversations.
  */
 
 afterEach(() => {
@@ -59,30 +59,63 @@ async function go(over: Partial<WhatsAppAccount> = {}) {
   return { ...app, patches };
 }
 
+const settings = async () => {
+  const number = screen().getByRole("button", { name: /^Número: / });
+  await act(async () => number.focus());
+  await act(async () => void fireEvent.keyDown(number, { key: "Enter" }));
+  await settle(6);
+  await act(async () => void fireEvent.click(screen().getByRole("menuitem", { name: "Configurar número" })));
+  await settle(6);
+  return within(screen().getByRole("dialog", { name: "Configurar número" }));
+};
+
 describe("talking with the Doug on a number", () => {
-  test("Sim turns it on, Não turns it off, and the choice stays there", async () => {
+  test("a switch in the number's settings turns it on, and off again", async () => {
     const { patches } = await go();
-    expect(screen().getByText("Falar com o Doug por este número?")).toBeTruthy();
-    const yes = screen().getByRole("radio", { name: "Sim" });
-    const no = screen().getByRole("radio", { name: "Não" });
-    expect(no.getAttribute("aria-checked")).toBe("true");
-    await act(async () => fireEvent.click(yes));
-    await settle(6);
-    expect(patches).toEqual([{ teamDoug: true }]);
-    expect(screen().getByRole("radio", { name: "Sim" }).getAttribute("aria-checked")).toBe("true");
-    await act(async () => fireEvent.click(screen().getByRole("radio", { name: "Não" })));
-    await settle(6);
-    expect(patches).toEqual([{ teamDoug: true }, { teamDoug: false }]);
+    // Nothing of it beside the conversations: it is one of the number's settings.
+    expect(document.querySelector(".wa-side")?.textContent).not.toContain("Doug");
+    let form = await settings();
+    const toggle = () => form.getByRole("switch", { name: "Falar com o Doug por este número" });
+    expect(toggle().getAttribute("aria-checked")).toBe("false");
+    await act(async () => void fireEvent.click(toggle()));
+    expect(toggle().getAttribute("aria-checked")).toBe("true");
+    // Saved with the rest of the form, never at the flip.
+    expect(patches).toEqual([]);
+    await act(async () => void fireEvent.click(form.getByRole("button", { name: "Salvar" })));
+    await settle(8);
+    expect(patches.map((patch) => patch.teamDoug)).toEqual([true]);
+    expect(screen().queryByRole("dialog")).toBeNull();
+
+    form = await settings();
+    expect(toggle().getAttribute("aria-checked")).toBe("true");
+    await act(async () => void fireEvent.click(toggle()));
+    await act(async () => void fireEvent.click(form.getByRole("button", { name: "Salvar" })));
+    await settle(8);
+    expect(patches.map((patch) => patch.teamDoug)).toEqual([true, false]);
   });
 
-  test("not asked of someone who can't change the number, of a number not connected, or by an older server", async () => {
+  test("a form saved without touching the switch says nothing of it", async () => {
+    const { patches } = await go({ teamDoug: true });
+    const form = await settings();
+    await act(async () => void fireEvent.click(form.getByRole("button", { name: "Salvar" })));
+    await settle(8);
+    expect(patches).toHaveLength(1);
+    expect(patches[0] && "teamDoug" in patches[0]).toBe(false);
+  });
+
+  test("not offered to someone who can't change the number, nor by an older server", async () => {
     await go({ manage: false });
-    expect(screen().queryByText("Falar com o Doug por este número?")).toBeNull();
-    cleanup();
-    await go({ status: "qr" });
-    expect(screen().queryByText("Falar com o Doug por este número?")).toBeNull();
+    // Their menu still starts a conversation, and holds no settings to open.
+    const number = screen().getByRole("button", { name: /^Número: / });
+    await act(async () => number.focus());
+    await act(async () => void fireEvent.keyDown(number, { key: "Enter" }));
+    await settle(6);
+    expect(screen().getByRole("menuitem", { name: "Nova conversa" })).toBeTruthy();
+    expect(screen().queryByRole("menuitem", { name: "Configurar número" })).toBeNull();
+    expect(document.body.textContent).not.toContain("Falar com o Doug");
     cleanup();
     await go({ teamDoug: undefined });
-    expect(screen().queryByText("Falar com o Doug por este número?")).toBeNull();
+    const form = await settings();
+    expect(form.queryByRole("switch", { name: "Falar com o Doug por este número" })).toBeNull();
   });
 });

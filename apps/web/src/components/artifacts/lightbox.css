@@ -173,6 +173,10 @@
   overflow-x: auto;
   scrollbar-width: none;
 }
+/* A strip scrolled by swipe or by the arrows: no scrollbar in any engine. */
+.lightbox__strip::-webkit-scrollbar {
+  display: none;
+}
 .lightbox__thumb {
   all: unset;
   position: relative;
@@ -200,6 +204,9 @@
 }
 .lightbox__thumb:focus-visible {
   opacity: 1;
+}
+/* The ring is the keyboard's alone: a clicked thumbnail shows where the gallery is, not a ring. */
+html:not([data-pointer]) .lightbox__thumb:focus-visible {
   outline: 2px solid var(--focus-color);
   outline-offset: 2px;
 }
@@ -331,7 +338,8 @@
     gap: var(--space-4);
     border-left: 0;
     border-top: 1px solid var(--line);
-    border-radius: 24px 24px 0 0;
+    /* The largest corner a box that scrolls may round: the scrollbar's ends stay inside the curve. */
+    border-radius: var(--radius-section) var(--radius-section) 0 0;
     box-shadow: 0 -16px 48px rgb(0 0 0 / 0.5);
   }
   .lightbox__grab {
