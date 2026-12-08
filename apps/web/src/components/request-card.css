@@ -226,6 +226,13 @@
   -webkit-line-clamp: 3;
   overflow: hidden;
 }
+/* A secret's why is read whole (ADR 0273 addendum 2026-12-08): it is the only place that says what the code or password
+   unlocks (a payment's amount, the account), and the tool caps it at 300 characters. */
+.rq[data-ask-kind="secret"] .rq__why {
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+}
 /* An icon line (`.ac-iconline`): the icon stays on the first line's capitals when the words wrap. */
 .rq__warning {
   gap: 6px;

@@ -33,6 +33,7 @@ import {
   latestSecret,
   secretClosedBy,
   secretLabel,
+  secretPurpose,
   secretRefusalKey,
   secretValueProblem,
 } from "@dougbot/client/lib/secret-requests";
@@ -1001,7 +1002,7 @@ export function SecretCard({
         waitingFor={t("ask.waitingFor", { name: person })}
         answer={how}
         // The agent's words while it's asked; closed, the card keeps what it was and how it ended.
-        lead={pending ? current.purpose : undefined}
+        lead={pending ? secretPurpose(current) : undefined}
         // What it is, and where it's typed only when that's a place the person knows (a site, a file): nothing about
         // how it travels or that it's encrypted (ADR 0273).
         // The site's mark at the text's size before where it's typed; no icon beside the title.

@@ -33,6 +33,17 @@ export function secretLabel(
 }
 
 /**
+ * The agent's why as a card shows it. The server ends a site's request with its host in brackets, for the places that
+ * show only the why (a notification, a push); a card already names the site under its title, so it says it once.
+ */
+export function secretPurpose(r: Pick<SecretRequest, "purpose" | "target" | "site">): string {
+  const site = r.site ?? (r.target.kind === "site" ? r.target.site : null);
+  if (!site) return r.purpose;
+  const tail = ` (${siteHost(site)})`;
+  return r.purpose.endsWith(tail) ? r.purpose.slice(0, -tail.length) : r.purpose;
+}
+
+/**
  * Where the value goes, in the person's words: into the agent's commands, a file in its folder, or only its browser's
  * typing on one site; and, while it is asked, that it replaces the key the agent holds under that name.
  */
