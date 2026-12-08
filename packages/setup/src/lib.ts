@@ -702,6 +702,16 @@ export const appServiceOf = (compose: string | null): string =>
 const UPSTREAM_APP_IMAGE = /agentes-chat\/agentes(?![\w/-])/;
 export const namesUpstreamImage = (text: string | null): boolean => text !== null && UPSTREAM_APP_IMAGE.test(text);
 
+/**
+ * A folder the original project made (its compose file names that project's image): DougBot never opens its database,
+ * so the setup changes nothing there (docs/adr/doug-0044-dougbot-official-repo.md, addendum of 2026-12-08).
+ */
+export const upstreamFolderProblem = (dir: string): Problem => ({
+  check: "folder.upstream",
+  error: t().app.upstreamFolderError(dir),
+  fix: t().app.upstreamFolderFix,
+});
+
 /** The app's image this .env holds, if it is DougBot's: an image of the original project counts as none. */
 export const appImageOf = (content: string | null): string =>
   [envValue(content, "DOUGBOT_IMAGE"), envValue(content, "AGENTES_IMAGE")].find(
@@ -1048,6 +1058,11 @@ export const noSpaceProblem = (platform: Platform): Problem => ({
 /** The lines after "Invalid configuration" in the app's log (read without Compose's prefix): what to fix in .env. */
 export function diagnoseAppLogs(logs: string, service = APP_SERVICE, platform: Platform = "linux"): Problem | null {
   if (outOfSpace(logs)) return noSpaceProblem(platform);
+  // The boot guard (packages/db/src/migration-guard.ts) on a database another lineage migrated: its `other_build`, or
+  // the `changed` a database of the same length gets, since the histories split on a migration of the same number.
+  if (/refusing to migrate/.test(logs) && /another build|changed after it was applied/.test(logs)) {
+    return { check: "database.other_build", error: t().app.otherBuildError, fix: t().app.otherBuildFix(service) };
+  }
   const refused = /password authentication failed(?: for user \\?"([\w.-]+))?|\b28P01\b/.exec(logs);
   if (refused) return databasePasswordProblem(refused[1] ?? "dougbot", service);
   const at = logs.lastIndexOf("Invalid configuration");

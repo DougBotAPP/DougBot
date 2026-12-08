@@ -154,6 +154,7 @@ import {
   testflightOf,
   theEnd,
   upsertEnv,
+  upstreamFolderProblem,
   versionAtLeast,
   wayBefore,
   wayIn,
@@ -788,6 +789,10 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
   // Inside the installer's frame, the folder and Docker were its last lines.
   if (found) ui.note(t().ui.found(found, dir));
   else if (!ui.inherited) ui.note(t().ui.settingUp(dir));
+  // The original project's folder stays as it is: before any question, and before .env is written.
+  if (composeFile && namesUpstreamImage(readOrNull(join(dir, composeFile)))) {
+    throw new SetupError(upstreamFolderProblem(dir));
+  }
 
   const mac = process.platform === "darwin";
   const machine: ThisMachine = {
@@ -1353,11 +1358,8 @@ async function testSmtp(ui: Ui, url: string): Promise<Problem | null> {
 async function ensureComposeFile(ui: Ui, dir: string, file: string | null, network: Network) {
   const service = network === "tailscale" ? "tailscale" : network === "domain" ? "caddy" : null;
   const content = file ? readFileSync(join(dir, file), "utf8") : null;
-  // A compose file of the original project runs its image, not DougBot's: always replaced, settings stay in .env.
-  const upstream = namesUpstreamImage(content);
-  if (upstream) ui.note(t().ui.upstreamCompose(file as string));
-  if (file && !upstream && (!service || new RegExp(`^ {2}${service}:`, "m").test(content ?? ""))) return;
-  if (file && !upstream) {
+  if (file && (!service || new RegExp(`^ {2}${service}:`, "m").test(content ?? ""))) return;
+  if (file) {
     const outdated = {
       check: "compose",
       error: t().ui.outdatedError(file, String(service)),

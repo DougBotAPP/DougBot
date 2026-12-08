@@ -277,6 +277,14 @@ Guia: ${guide}`,
     passwordError: "O banco de dados daqui é de uma instalação anterior e recusa a senha (POSTGRES_PASSWORD) do .env.",
     passwordFix: (user, service) =>
       `Seus dados continuam aí. O melhor: coloque de volta nesta pasta o .env da instalação anterior (ele também tem o DOUGBOT_SECRET que abre as suas chaves salvas) e rode a instalação de novo. Se esse arquivo se perdeu, passe a senha nova para o banco: docker compose exec postgres psql -U ${user} -d postgres -c '\\password ${user}' (digite o POSTGRES_PASSWORD do .env) e depois docker compose up -d --force-recreate ${service}. As chaves de IA salvas antes disso precisam ser digitadas de novo.`,
+    upstreamFolderError: (dir) =>
+      `${dir} é uma instalação do projeto original (github.com/agentes-chat/agentes-chat), e o DougBot não abre o banco de dados dela: os bancos dos dois projetos se separaram em novembro de 2026.`,
+    upstreamFolderFix:
+      "Nada aqui foi mudado, e essa instalação continua funcionando como está. Instale o DougBot numa pasta só dele: rode o instalador de novo sem --dir (ele instala em ~/dougbot, ou /opt/dougbot como root), ou com --dir e uma pasta vazia.",
+    otherBuildError:
+      "O banco de dados desta pasta foi criado por outra versão (o projeto original, github.com/agentes-chat/agentes-chat, ou um fork dele), e o DougBot não consegue abri-lo: os bancos se separaram.",
+    otherBuildFix: (service) =>
+      `Seus dados continuam intactos. Libere as portas com docker compose stop ${service} nesta pasta e instale o DougBot numa pasta só dele: rode o instalador de novo com --dir ~/dougbot (ou outra pasta vazia). Para voltar a rodar o projeto original aqui, recoloque o arquivo do compose dele: curl -fsSLO https://agentes.chat/install/docker-compose.yml e depois docker compose up -d.`,
     healthError: (seconds) => `O app não respondeu em /api/health depois de ${seconds} segundos.`,
     healthFix: (service) =>
       `O comando docker compose logs ${service} mostra o motivo. Depois de resolver, rode a instalação de novo (--timeout espera mais).`,
@@ -624,8 +632,6 @@ Guia: ${guide}`,
     outdatedFix: (url) =>
       `Baixe o atual (suas configurações ficam no .env): curl -fsSLO ${url} e rode a instalação de novo.`,
     outdatedAsk: "Baixar o atual por cima dele? As configurações continuam no .env.",
-    upstreamCompose: (file) =>
-      `O arquivo ${file} roda a imagem do projeto original, não a do DougBot: baixando a do DougBot por cima. Seus dados e o .env continuam.`,
     downloading: (file) => `Baixando ${file}`,
     notCompose: "o que chegou não é um arquivo do Docker Compose",
     composeError: (why) => `Não consegui baixar o docker-compose.yml: ${why}`,
