@@ -24037,7 +24037,7 @@ export const ptBRRest = {
         retentionShort: "Retenção: {{days}} dias",
         saved: "Catálogo salvo.",
       },
-    },
+    } as LocaleStrings,
     readOnly: "Você vê estas configurações. Quem configura o workspace pode mudá-las.",
     save: "Salvar",
     saved: "Salvo.",
@@ -26931,5 +26931,5 @@ export const ptBRRest = {
       organization: "Da organização",
     },
     orgDuty: "Organização: {{duty}}",
-  },
+  } as LocaleStrings,
 } satisfies LocaleStrings;

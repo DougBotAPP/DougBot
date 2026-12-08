@@ -5401,32 +5401,11 @@
     ]
   },
   "mobile-base": {
-    "pt-BR": [
-      "push.ask.minutes",
-      "auth.where.cloud"
-    ],
-    "es": [
-      "push.ask.minutes",
-      "auth.where.cloud"
-    ],
-    "fr": [
-      "a11y.agent",
-      "a11y.agentPlain",
-      "push.ask.minutes",
-      "auth.where.cloud"
-    ],
-    "de": [
-      "a11y.agentPlain",
-      "auth.connect.on",
-      "auth.server.line",
-      "auth.where.cloud"
-    ],
-    "it": [
-      "auth.connect.on",
-      "auth.server.line",
-      "push.ask.minutes",
-      "auth.where.cloud"
-    ],
+    "pt-BR": ["push.ask.minutes", "auth.where.cloud"],
+    "es": ["push.ask.minutes", "auth.where.cloud"],
+    "fr": ["a11y.agent", "a11y.agentPlain", "push.ask.minutes", "auth.where.cloud"],
+    "de": ["a11y.agentPlain", "auth.connect.on", "auth.server.line", "auth.where.cloud"],
+    "it": ["auth.connect.on", "auth.server.line", "push.ask.minutes", "auth.where.cloud"],
     "nl": [
       "a11y.agent",
       "a11y.agentPlain",
@@ -5435,36 +5414,13 @@
       "push.ask.minutes",
       "auth.where.cloud"
     ],
-    "ja": [
-      "auth.server.placeholder",
-      "auth.where.cloud"
-    ],
-    "ko": [
-      "auth.server.placeholder",
-      "auth.where.cloud"
-    ],
-    "zh-Hans": [
-      "auth.server.placeholder",
-      "auth.where.cloud"
-    ],
-    "id": [
-      "auth.connect.on",
-      "auth.server.line",
-      "auth.where.cloud"
-    ],
-    "pl": [
-      "a11y.agent",
-      "a11y.agentPlain",
-      "push.ask.minutes",
-      "auth.where.cloud"
-    ],
-    "ru": [
-      "auth.server.placeholder",
-      "auth.where.cloud"
-    ],
-    "tr": [
-      "auth.where.cloud"
-    ]
+    "ja": ["auth.server.placeholder", "auth.where.cloud"],
+    "ko": ["auth.server.placeholder", "auth.where.cloud"],
+    "zh-Hans": ["auth.server.placeholder", "auth.where.cloud"],
+    "id": ["auth.connect.on", "auth.server.line", "auth.where.cloud"],
+    "pl": ["a11y.agent", "a11y.agentPlain", "push.ask.minutes", "auth.where.cloud"],
+    "ru": ["auth.server.placeholder", "auth.where.cloud"],
+    "tr": ["auth.where.cloud"]
   },
   "mobile-features": {
     "pt-BR": [

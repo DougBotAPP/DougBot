@@ -24259,7 +24259,7 @@ export const enRest = {
         retentionShort: "Retention: {{days}} days",
         saved: "Catalog saved.",
       },
-    },
+    } as unknown as LooseWords,
     readOnly: "You can see these settings. Whoever configures the workspace can change them.",
     save: "Save",
     saved: "Saved.",
@@ -27183,5 +27183,5 @@ export const enRest = {
       organization: "The organization's own",
     },
     orgDuty: "Organization: {{duty}}",
-  },
+  } as unknown as LooseWords,
 };
