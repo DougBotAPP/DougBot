@@ -12,7 +12,7 @@ const ROOTS = [join(import.meta.dir, "..", "src"), join(REPO, "packages", "ui", 
 const SKIP_FILES = ["GalleryPage.tsx"];
 /** Brand names, keys, symbols and code that stay as they are. */
 const ALLOWED = [
-  /^(agentes|chat|agentes\.chat|GitHub|MCP|Drive|Sentry|Linear|Slack|Claude Code|Codex|US\$|UTC|WhatsApp)$/,
+  /^(agentes|chat|agentes\.chat|GitHub|MCP|Drive|Sentry|Linear|Slack|Claude Code|Codex|US\$|UTC|WhatsApp|App Store)$/,
   // This instance's name, and the signature's two weights of it (`<b>Doug</b>Bot`, Logo.tsx).
   /^(DougBot|Doug|Bot)$/,
   // The project credited on the landing's foot, a name as GitHub's is.

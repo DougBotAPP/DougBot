@@ -24,6 +24,15 @@ const following = (state = seedState()) => {
   if (atlas) Object.assign(atlas, { approvalsLevel: "always", approvalsLevelOwn: true });
   return state;
 };
+const confirmNeverAsk = async (dialog: HTMLElement, reason: string) => {
+  await click(within(dialog).getByRole("radio", { name: /Nunca/ }));
+  await act(async () =>
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Por que nunca pergunta" }), {
+      target: { value: reason },
+    }),
+  );
+  await click(within(dialog).getByRole("button", { name: "Salvar e nunca perguntar" }));
+};
 const card = async () => screen().getByRole("group", { name: "Pedido de autorização" });
 const openChoices = async (where: HTMLElement) => {
   await click(within(where).getByRole("button", { name: "Mudar quando perguntar" }));
@@ -46,8 +55,10 @@ describe("Mudar quando perguntar", () => {
         .map((r) => r.getAttribute("aria-checked")),
     ).toEqual(["false", "true", "false"]);
     expect(within(dialog).getByRole("checkbox", { name: "Para todos os agentes do workspace" })).toBeTruthy();
-    await click(within(dialog).getByRole("radio", { name: /Nunca perguntar/ }));
-    expect(calls(state, "agents.update")).toEqual([[ORG_ID, ADA_ID, { approvalsLevel: "never" }]]);
+    await confirmNeverAsk(dialog, "Só rascunha textos internos");
+    expect(calls(state, "agents.update")).toEqual([
+      [ORG_ID, ADA_ID, { approvalsLevel: "never", neverAskReason: "Só rascunha textos internos" }],
+    ]);
     expect(calls(state, "approvals.approve")).toEqual([]);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/c/${ENG_ID}`);
     expect(screen().queryByRole("dialog", { name: "Pedidos de autorização" })).toBeNull();
@@ -68,8 +79,10 @@ describe("Mudar quando perguntar", () => {
     await settle(4);
     const dialog = await openChoices(await card());
     await click(within(dialog).getByRole("checkbox", { name: "Para todos os agentes do workspace" }));
-    await click(within(dialog).getByRole("radio", { name: /Nunca perguntar/ }));
-    expect(calls(state, "orgs.setApprovalsLevel")).toEqual([[ORG_ID, { level: "never", everyAgent: true }]]);
+    await confirmNeverAsk(dialog, "Time pequeno em ambiente interno");
+    expect(calls(state, "orgs.setApprovalsLevel")).toEqual([
+      [ORG_ID, { level: "never", everyAgent: true, neverAskReason: "Time pequeno em ambiente interno" }],
+    ]);
     expect(state.agents.every((a) => a.approvalsLevel === "never" && a.approvalsLevelOwn === false)).toBe(true);
     const toast = document.querySelector(".ac-toast[role='status']") as HTMLElement;
     expect(toast.textContent).toContain("Todos os agentes agora: Nunca perguntar.");
@@ -162,8 +175,10 @@ describe("Settings → Aprovações", () => {
     expect(dialog.textContent).toContain("Quando os agentes perguntam a uma pessoa antes de agir.");
     expect(dialog.textContent).toContain("1 agente tem a própria escolha e não muda.");
     expect(within(dialog).queryByRole("checkbox")).toBeNull();
-    await click(within(dialog).getByRole("radio", { name: /Nunca perguntar/ }));
-    expect(calls(state, "orgs.setApprovalsLevel")).toEqual([[ORG_ID, { level: "never" }]]);
+    await confirmNeverAsk(dialog, "Revisão manual antes de publicar");
+    expect(calls(state, "orgs.setApprovalsLevel")).toEqual([
+      [ORG_ID, { level: "never", everyAgent: undefined, neverAskReason: "Revisão manual antes de publicar" }],
+    ]);
     expect(state.agents.find((a) => a.id === ADA_ID)?.approvalsLevel).toBe("never");
     expect(state.agents.find((a) => a.id !== ADA_ID)?.approvalsLevel).toBe("always");
     expect((row() as HTMLElement).textContent).toContain("Nunca perguntar");
@@ -189,8 +204,9 @@ describe("Settings → Aprovações", () => {
     expect(document.getElementById("agent-approvals-level-status")?.textContent).toBe("Segue o workspace");
     expect(section.querySelector(".settings-row__value")).toBeNull();
     await click(within(section).getByRole("button", { name: /Pedidos de autorização/ }));
-    await click(
-      within(screen().getByRole("dialog", { name: "Pedidos de autorização" })).getByRole("radio", { name: /Nunca/ }),
+    await confirmNeverAsk(
+      screen().getByRole("dialog", { name: "Pedidos de autorização" }),
+      "Só consulta dados internos",
     );
     expect(within(section).getByRole("button", { name: /Pedidos de autorização/ }).textContent).toBe(
       "Pedidos de autorizaçãoNunca perguntar",

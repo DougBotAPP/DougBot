@@ -1681,6 +1681,27 @@ function newestKept(list: readonly Message[] | undefined): Message | null {
   return newest;
 }
 
+const OPEN_RECEIPT_STATUSES = new Set(["queued", "running", "waiting_approval", "waiting_input"]);
+
+/**
+ * Earliest cached message whose agent receipt is still in flight, so incremental catch-up reads back to refresh its
+ * server receipt (e.g. a run that asked a question right before the channel subscription confirmed).
+ */
+function oldestOpenReceiptAt(list: readonly Message[] | undefined): number | null {
+  let earliest: number | null = null;
+  for (const m of list ?? []) {
+    if (m.local || !m.receipts) continue;
+    const handledAgents = new Set(m.receipts.handled.map((h) => h.agentId));
+    const open =
+      m.receipts.handled.some((h) => OPEN_RECEIPT_STATUSES.has(h.status)) ||
+      m.receipts.pickedBy.some((id) => !handledAgents.has(id));
+    if (!open) continue;
+    const at = Date.parse(m.createdAt);
+    if (Number.isFinite(at) && (earliest === null || at < earliest)) earliest = at;
+  }
+  return earliest;
+}
+
 /** Merges an incremental `after` page into the kept server messages without touching local pending copies. */
 export function withNewer(kept: readonly Message[], newer: readonly Message[]): Message[] {
   if (newer.length === 0) return kept.filter((m) => !m.local);
@@ -2124,9 +2145,13 @@ export async function catchUpChannel(
  */
 async function newerThanKept(api: ApiClient, qc: QueryClient, orgId: string, channelId: string): Promise<Message[]> {
   const onCards = cardsInto(qc, orgId);
-  const newest = newestKept(qc.getQueryData<Message[]>(keys.messages(orgId, channelId)));
+  const list = qc.getQueryData<Message[]>(keys.messages(orgId, channelId));
+  const newest = newestKept(list);
   if (!newest) return api.chat.messages(orgId, channelId, { limit: MESSAGES_PAGE, onCards });
-  const after = new Date(Date.parse(newest.createdAt) - NEWER_READ_MARGIN_MS).toISOString();
+  const newestMs = Date.parse(newest.createdAt);
+  const oldestOpen = oldestOpenReceiptAt(list);
+  const anchorMs = oldestOpen !== null && Number.isFinite(newestMs) ? Math.min(newestMs, oldestOpen) : newestMs;
+  const after = new Date(anchorMs - NEWER_READ_MARGIN_MS).toISOString();
   const newer = await api.chat.messages(orgId, channelId, { after, limit: MESSAGES_PAGE, onCards });
   if (newer.length < MESSAGES_PAGE) return newer;
   return api.chat.messages(orgId, channelId, { limit: MESSAGES_PAGE, onCards });

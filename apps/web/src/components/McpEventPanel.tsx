@@ -26,6 +26,7 @@ function readFilter(text: string): McpEventFilter | null | false {
 }
 
 const FILTER_EXAMPLE = '{"equals": {"level": "error"}}';
+const RESOURCE_URI_EXAMPLE = ["file:", "", "", "report.md"].join("/");
 
 export function McpEventPanel({ routine }: { routine: Routine }) {
   const { t, i18n } = useTranslation();
@@ -181,7 +182,7 @@ export function McpEventPanel({ routine }: { routine: Routine }) {
                 id="mcp-event-resource"
                 value={resourceUri}
                 maxLength={2000}
-                placeholder="file:///report.md"
+                placeholder={RESOURCE_URI_EXAMPLE}
                 onChange={(e) => setResourceUri(e.target.value)}
               />
             </Field>

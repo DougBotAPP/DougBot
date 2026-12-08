@@ -190,13 +190,16 @@ export function VoiceSettingsScreen() {
   };
 
   const geminiPaidBy = view.gemini?.paidBy ?? "none";
-  const geminiHint = `${t(
-    geminiPaidBy === "own"
-      ? "liveVoice.settings.geminiOwn"
-      : geminiPaidBy === "platform"
-        ? "liveVoice.settings.geminiPlatform"
-        : "liveVoice.settings.geminiNoKey",
-  )} ${t("liveVoice.settings.geminiPhone")}`;
+  const geminiHint = t("common.joinSentences", {
+    a: t(
+      geminiPaidBy === "own"
+        ? "liveVoice.settings.geminiOwn"
+        : geminiPaidBy === "platform"
+          ? "liveVoice.settings.geminiPlatform"
+          : "liveVoice.settings.geminiNoKey",
+    ),
+    b: t("liveVoice.settings.geminiPhone"),
+  });
   const houseHint =
     view.house?.balance == null
       ? t("liveVoice.settings.houseNoWallet", { perMinute: view.house?.perMinute ?? 0 })

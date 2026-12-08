@@ -1,5 +1,6 @@
 import type { Approval } from "../api/types";
 import { approvalWords } from "./approval-origin";
+import { capitalize } from "./format";
 
 /** A lead longer than this is a paragraph, not a title. */
 const LEAD_MAX = 90;
@@ -17,8 +18,6 @@ const stripInline = (text: string) =>
     .replace(/\*\*([^*\n]+)\*\*/g, "$1")
     .replace(/__([^_\n]+)__/g, "$1")
     .replace(/`([^`\n]+)`/g, "$1");
-
-const capitalize = (text: string) => (text ? text.charAt(0).toLocaleUpperCase() + text.slice(1) : "");
 
 const clipWords = (text: string, max: number) => {
   if (text.length <= max) return text;

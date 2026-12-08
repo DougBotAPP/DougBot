@@ -2591,8 +2591,12 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         state.channelLead = { ...now, mode };
         return structuredClone(state.channelLead);
       },
-      setApprovalsLevel: async (orgId, { level, everyAgent }) => {
-        log("orgs.setApprovalsLevel", orgId, { level, everyAgent });
+      setApprovalsLevel: async (orgId, { level, everyAgent, neverAskReason }) => {
+        log("orgs.setApprovalsLevel", orgId, {
+          level,
+          everyAgent,
+          ...(neverAskReason !== undefined ? { neverAskReason } : {}),
+        });
         // As the backend: agents that follow the workspace take it, or every agent, their own choices cleared.
         state.approvalsLevel = level;
         for (const a of state.agents)

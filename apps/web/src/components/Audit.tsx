@@ -223,9 +223,11 @@ export function AuditSection({ agent }: { agent?: string }) {
       </search>
       <IntegrityResult state={integrity} />
       {operation && (
-        <div className="audit__operation ac-iconline">
-          <Icon name="layers" size={16} />
-          <span className="audit__operation-text">{t("audit.operation.showing", { name: operation.label })}</span>
+        <div className="audit__operation">
+          <span className="audit__operation-lead ac-iconline">
+            <Icon name="layers" size={16} />
+            <span className="audit__operation-text">{t("audit.operation.showing", { name: operation.label })}</span>
+          </span>
           <Button size="sm" variant="ghost" icon="close" onClick={() => setOperation(null)}>
             {t("audit.operation.back")}
           </Button>
@@ -340,9 +342,11 @@ function IntegrityResult({ state }: { state: ReturnType<typeof useAuditIntegrity
   const { t } = useTranslation();
   if (state.isError)
     return (
-      <p className="audit__integrity audit__integrity--broken ac-iconline" role="status">
-        <Icon name="alert" size={16} />
-        <span>{t("audit.integrity.failed")}</span>
+      <p className="audit__integrity audit__integrity--broken" role="status">
+        <span className="ac-iconline">
+          <Icon name="alert" size={16} />
+          <span>{t("audit.integrity.failed")}</span>
+        </span>
       </p>
     );
   if (!state.data) return null;
@@ -350,9 +354,11 @@ function IntegrityResult({ state }: { state: ReturnType<typeof useAuditIntegrity
   // Only the latest rows were walked (doug-0152): the whole chain on request.
   const partial = state.data.fromSeq > 1;
   return (
-    <p className={`audit__integrity ac-iconline${said.ok ? "" : " audit__integrity--broken"}`} role="status">
-      <Icon name={said.ok ? "check" : "alert"} size={16} />
-      <span>{said.lines.join(" ")}</span>
+    <p className={`audit__integrity${said.ok ? "" : " audit__integrity--broken"}`} role="status">
+      <span className="ac-iconline">
+        <Icon name={said.ok ? "check" : "alert"} size={16} />
+        <span>{said.lines.join(" ")}</span>
+      </span>
       {partial && (
         <Button size="sm" variant="ghost" loading={state.isPending} onClick={() => state.mutate({ full: true })}>
           {t("audit.integrity.checkAll")}

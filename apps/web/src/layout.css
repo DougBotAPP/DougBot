@@ -16567,9 +16567,14 @@ html:not([data-pointer]) .composer-page--annotate:focus-visible {
 .gen-strip__what {
   flex-wrap: wrap;
   gap: var(--space-2);
-  padding-block: calc((var(--control-h-sm) - 1lh) / 2);
+  padding-block: calc((var(--control-h-sm) - 20px) / 2);
   min-width: 0;
   font-size: var(--text-sm);
+}
+@supports (top: 1lh) {
+  .gen-strip__what {
+    padding-block: calc((var(--control-h-sm) - 1lh) / 2);
+  }
 }
 .gen-strip__model {
   font-weight: 600;

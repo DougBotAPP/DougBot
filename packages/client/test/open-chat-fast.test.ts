@@ -360,3 +360,33 @@ test("a list brought back from the disk is not the server's: a short copy is no 
   saved.clear();
   next.clear();
 });
+
+test("catchUpChannel reaches back to cover an earlier message with an in-flight receipt", async () => {
+  const qc = new QueryClient();
+  const openMsg = msg("old-open", {
+    createdAt: "2026-11-08T20:00:00.000Z",
+    receipts: {
+      seenBy: ["a1"],
+      pickedBy: ["a1"],
+      handled: [{ agentId: "a1", runId: "r1", status: "running" }],
+    },
+  });
+  const idleMsg = msg("idle-new", { createdAt: "2026-11-08T21:05:00.000Z" });
+  qc.setQueryData(keys.messages("o1", "c1"), [openMsg, idleMsg]);
+  const updatedOpen: Message = {
+    ...openMsg,
+    receipts: {
+      seenBy: ["a1"],
+      pickedBy: ["a1"],
+      handled: [{ agentId: "a1", runId: "r1", status: "waiting_input" }],
+    },
+  };
+  const { api, asked } = recordingApi(() => [updatedOpen, idleMsg]);
+  const off = new QueryObserver(qc, { ...messagesQuery(api, "o1", "c1"), staleTime: Infinity }).subscribe(() => {});
+  const read = await catchUpChannel(api, qc, "o1", "c1");
+  expect(asked).toHaveLength(1);
+  expect(asked[0]?.after).toBe(new Date(Date.parse(openMsg.createdAt) - 60_000).toISOString());
+  expect(read.find((m) => m.id === "old-open")?.receipts?.handled[0]?.status).toBe("waiting_input");
+  off();
+  qc.clear();
+});
