@@ -2,6 +2,7 @@ import { and, type Database, type Executor, eq, inArray, like, schema } from "@d
 import { type Agent, getAgent } from "../agents";
 import { audienceError, canTalkTo, managesAgent, speakerFor } from "../audience";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { caches } from "../cache";
 import { seesOthersOnAgent } from "../connectors/personal";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
@@ -250,7 +251,7 @@ export async function setAgentMail(
       .onConflictDoUpdate({ target: [mailAgentPolicies.agentId, mailAgentPolicies.accountId], set: values });
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "agent.mail_access_changed",
       target: { type: "agent", id: agentId },
       details: { accountId, level: input.level, canDelete: input.canDelete, ...policy },

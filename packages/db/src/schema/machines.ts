@@ -754,3 +754,41 @@ export const deviceAccessRequests = pgTable(
   },
   (t) => [index().on(t.orgId, t.requesterUserId, t.status), index().on(t.orgId, t.machineId)],
 );
+
+/**
+ * A person's own connected computer from another workspace, brought into this one under the same account
+ * (docs/adr/doug-0160-cross-machine-agent-channels.md). The computer stays its workspace's row (`source_org_id`): this
+ * row only says that `owner_user_id`, a member of both, lets this workspace see it and its state. Every read checks
+ * again that the owner is still an active member of both and still the one who paired it (`resolveOrgMachine`), so a
+ * person who leaves either workspace takes the link with them. Created by `EXTRA_COLUMNS`.
+ */
+export const accountMachineLinks = pgTable(
+  "account_machine_links",
+  {
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
+    /** The workspace the computer is brought into. */
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    /** The workspace the computer is paired to. */
+    sourceOrgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    sourceMachineId: uuid()
+      .notNull()
+      .references(() => machines.id, { onDelete: "cascade" }),
+    ownerUserId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** A name of its own here; null: the computer's. */
+    label: text(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("account_machine_links_org_machine").on(t.orgId, t.sourceMachineId),
+    index("account_machine_links_owner_idx").on(t.ownerUserId),
+    check("account_machine_links_other_org", sql`${t.orgId} <> ${t.sourceOrgId}`),
+  ],
+);

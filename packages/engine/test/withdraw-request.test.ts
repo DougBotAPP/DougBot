@@ -120,7 +120,16 @@ async function askThenOtherWay() {
   const [h] = await handoffs();
   expect(h?.status).toBe("pending");
   expect((await notificationOf(h?.id ?? ""))?.doneAt).toBeNull();
-  await post("let's use the API instead", ask.id);
+  // A quote of the help card reaches the run that asked (docs/adr/doug-0152-task-scoped-cards.md).
+  const card = (await f.db.select().from(schema.messages)).find(
+    (m) => (m.meta as { browserHandoff?: unknown }).browserHandoff,
+  );
+  if (!card) throw new Error("no handoff card");
+  await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+    body: "let's use the API instead",
+    ...(card.threadId ? { threadId: card.threadId } : {}),
+    replyTo: card.id,
+  });
   await drainOutbox(f.db, f.handlers);
   return { ask, id: h?.id ?? "" };
 }

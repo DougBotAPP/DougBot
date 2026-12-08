@@ -10,6 +10,7 @@ import {
   replyHasWork,
   replyLineText,
   replyLook,
+  replyShowsFiles,
   replySteps,
   replyWork,
 } from "../src/lib/reply-details";
@@ -109,6 +110,14 @@ describe("card or line, decided from what the app holds (ADR doug-0046 addendum 
   test("background work is a card for a person who turned the steps on, done or at work", () => {
     expect(replyLook(on, { meta: quick, longWork: { status: "live" } })).toBe("card");
     expect(replyLook(on, { meta: {}, longWork: { status: "done" } })).toBe("card");
+  });
+
+  test("a reply whose picture or video is the delivery shows no card under it, however long it took", () => {
+    expect(replyLook(on, { meta: long, durationMs: LONG_REPLY_MS * 2, showsFiles: true })).toBe("none");
+    expect(replyLook(on, { meta: long, durationMs: LONG_REPLY_MS * 2, showsFiles: true, delivered: 1 })).toBe("shown");
+    expect(replyLook(on, { meta: {}, longWork: { status: "live" }, showsFiles: true })).toBe("card");
+    expect(replyShowsFiles({ artifacts: [{ id: "a" }] })).toBe(true);
+    expect(replyShowsFiles({ artifacts: [] })).toBe(false);
   });
 
   test("steps turned on still show under the reply, long, delivered or stopped", () => {

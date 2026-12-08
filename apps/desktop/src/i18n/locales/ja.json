@@ -138,6 +138,7 @@
       "stopped": "{{agent}}はアプリの使用をやめました"
     },
     "open": "DougBotを開く",
+    "newWindow": "新規ウインドウ",
     "prefs": "環境設定…",
     "quit": "DougBotを終了",
     "pausedFor1h": "1時間一時停止中",
@@ -198,6 +199,11 @@
     "addTitle": "ワークスペースを追加",
     "addLead": "今あるワークスペースはそれぞれのログインのまま残ります。",
     "addCloud": "DougBotでワークスペースを作成"
+  },
+  "start": {
+    "title": "AIチームをつくろう。",
+    "lead": "エージェントはこの{{device}}で、無料で、電源が入っている間働きます。",
+    "haveServerAsk": "サーバーをお持ちですか？"
   },
   "place": {
     "title": "DougBot はどこにありますか？",
@@ -369,6 +375,7 @@
     "hereTailnet": "ここで実行 · Tailscaleネットワーク上",
     "open": "開く",
     "openNow": "今すぐ開く",
+    "openNewWindow": "新しいウインドウで開く",
     "add": "サーバーを追加…",
     "manage": "サーバーを管理…",
     "more": "{{host}}のその他の操作",
@@ -959,6 +966,8 @@
     "tailnetOff": "DougBotを開くには、この{{device}}でTailscaleを接続してください。",
     "tailnetUp": "ターミナルで: sudo tailscale up",
     "tailnetTray": "時計の横のアイコンから開いてください。",
+    "tailnetSilent": "Tailscaleは接続されていますが、この{{device}}のDougBotがそのアドレスでまだ応答しません · 再試行中…",
+    "tailnetDns": "Tailscaleの設定でDNSがオンになっているか確認してください。",
     "onlyHere": "この{{device}}でのみ使う",
     "start": "起動する",
     "copy": "詳細をコピー",
@@ -988,6 +997,7 @@
     "quit": "DougBotを終了",
     "servers": "サーバー",
     "file": "ファイル",
+    "newWindow": "新規ウインドウ",
     "newChannel": "新しいチャンネル",
     "newAgent": "新しいエージェント",
     "search": "検索または質問…",

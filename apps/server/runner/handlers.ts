@@ -60,6 +60,7 @@ import { type FetchLike, pushPath } from "./push";
 import { openDesktopStream } from "./rfb";
 import type { Spawn } from "./scope-gate";
 import { agentSecrets, handleSecret, holdsSecretFile } from "./secrets";
+import { findSkillFolders, readSkillFolder } from "./skill-folders";
 import type { DataSockets } from "./streams";
 import type { T3CodeManager } from "./t3-code";
 import type { TaskManager } from "./tasks";
@@ -245,6 +246,9 @@ export const OP_ROUTES: Readonly<Record<MachineOp, "machine" | "agent">> = {
   "xcode.open": "machine",
   // Looking for the coding CLIs only reads the computer's PATH, so root answers it in system mode too.
   "clis.check": "machine",
+  // The runner's own home, the person's. Root answers unsupported: its home holds nobody's skills.
+  "skills.find": "machine",
+  "skills.read": "machine",
   // Installed as the runner's own user. Root answers unsupported: the agents' users get their CLIs from the
   // computer's setup, never from an install run as root.
   "cli.install": "machine",
@@ -905,6 +909,12 @@ async function routeRequest(ctx: HandlerContext, req: MachineRequest, scope: Req
   if (req.op === "clis.check") {
     if (!ctx.clisCheck) throw new RunnerError("bad_request", "This runner doesn't look up its programs on request");
     return ctx.clisCheck();
+  }
+  if (req.op === "skills.find" || req.op === "skills.read") {
+    if (ctx.systemMode?.()) {
+      throw new RunnerError("unsupported", "A computer in system mode has no person's skills to bring");
+    }
+    return req.op === "skills.find" ? findSkillFolders() : readSkillFolder(req.folder);
   }
   if (req.op === "cli.install") {
     return (
@@ -1878,7 +1888,7 @@ function describeOp(req: MachineRequest): string {
       return `brain.steer ${String(req.runId ?? "")} (${Array.isArray(req.messages) ? req.messages.length : 0} messages)`;
     case "brain.route":
       // Never the prompt: other people's messages.
-      return `brain.route (${String(req.kind ?? "")}${req.account ? ", an account" : ""})`;
+      return `brain.route (${String(req.kind ?? "")}${req.account ? ", an account" : ""}${req.image ? ", a picture" : ""})`;
     case "brain.prewarm":
       return `brain.prewarm ${String(req.session ?? "").slice(0, 8)}`;
     case "git.sync": {

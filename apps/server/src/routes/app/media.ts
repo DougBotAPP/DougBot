@@ -52,6 +52,8 @@ const Model = z.object({
   kind: z.enum(["image", "video"]),
   label: z.string(),
   description: z.string(),
+  bestFor: z.string().optional(),
+  isNew: z.boolean().optional(),
   qualities: z.array(z.string()),
   defaultQuality: z.string(),
   aspects: z.array(z.string()),
@@ -84,9 +86,11 @@ const MediaAsk = z.object({
   prompt: z.string().trim().min(1).max(4000),
   quality: z.string().max(16).optional(),
   aspect: z.string().max(8).optional(),
-  seconds: z.number().int().min(1).max(30).optional(),
+  // HappyWan reaches 45 s; the service holds each model to its own range.
+  seconds: z.number().int().min(1).max(60).optional(),
   audio: z.boolean().optional(),
-  refs: z.array(RefToken).max(14).optional(),
+  // HappyWan takes 50 pictures; the service holds each model to its own count.
+  refs: z.array(RefToken).max(50).optional(),
   firstFrame: RefToken.optional(),
   lastFrame: RefToken.optional(),
   videoRefs: z.array(RefToken).max(10).optional(),

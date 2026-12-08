@@ -14,6 +14,10 @@ describe("the logo beside a model's name (ADR doug-0011)", () => {
       ["grok-imagine", "Grok Imagine 1.5", "xai"],
       ["gpt-image-2-6", "GPT Image 2.6", "openai"],
       ["wan-3-standard", "Wan 3.0 Standard", "qwen"],
+      ["happywan", "HappyWan", "qwen"],
+      ["happywan-prime", "HappyWan Prime", "qwen"],
+      ["grok-video-lite", "Grok Imagine 1.5 Lite", "xai"],
+      ["seedream-5-5", "Seedream 5.5", "bytedance"],
       ["qwen-image-3", "Qwen Image 3", "qwen"],
       ["muse-image-1", "Muse Images 1.0", "meta"],
       ["vertigo", "Vertigo 1.0", "zim"],
@@ -25,6 +29,8 @@ describe("the logo beside a model's name (ADR doug-0011)", () => {
 
   test("an unknown model gets no logo", () => {
     expect(modelBrand("something-new", "Something New")).toBeNull();
+    // Sand.ai's MAGI-2: no mark of theirs in the kit yet, so no logo rather than someone else's.
+    expect(modelBrand("magi-2", "MAGI-2")).toBeNull();
     expect(modelBrand(undefined)).toBeNull();
   });
 });

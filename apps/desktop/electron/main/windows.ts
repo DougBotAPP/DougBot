@@ -3,7 +3,7 @@
  * (each one registers its page here when it is made and takes it back when it goes); the modules of the main process
  * only speak through `emit` and `emitTo` and ask `labelOf` who is calling, so none of them holds a window.
  */
-import { CHANNELS, type PageLabel } from "../shared/commands";
+import { CHANNELS, isCoverLabel, isMainLabel, type PageLabel } from "../shared/commands";
 
 /** The part of an Electron `WebContents` this registry uses. */
 export interface PageContents {
@@ -35,10 +35,10 @@ export function labelOf(contents: { readonly id: number }): PageLabel | null {
   return null;
 }
 
-/** Every app window hears `event` (the main window's remote page and the cover hear nothing). */
+/** Every app window hears `event` (the server windows' remote pages and their covers hear nothing). */
 export function emit(event: string, payload?: unknown): void {
   for (const [label, page] of pages) {
-    if (label === "main" || label === "main-cover" || page.isDestroyed()) continue;
+    if (isMainLabel(label) || isCoverLabel(label) || page.isDestroyed()) continue;
     page.send(CHANNELS.event, { event, payload: payload ?? null });
   }
 }

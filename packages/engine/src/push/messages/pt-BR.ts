@@ -31,7 +31,7 @@ export const ptBR: PushStrings = {
   aiLimitTitle: (a) => `Sua conta ${a} chegou ao limite`,
   aiLimitBody: "Os agentes nela pararam. Troque a IA ou adicione uma conta de backup.",
   walletLowTitle: (n) => `Seus créditos da Doug Wallet estão acabando (restam ${n})`,
-  walletLowBody: "Ligações, imagens e o resto seguem enquanto houver saldo; a recarga fica na página Carteira.",
+  walletLowBody: "Ligações, imagens e o resto seguem enquanto houver saldo. A recarga fica na página Carteira.",
   walletEmptyTitle: "Os créditos da Doug Wallet acabaram",
   walletEmptyBody: "Ligações, imagens e o resto param até entrar saldo na Carteira.",
   machineConnectedTitle: "Um computador novo entrou no workspace",

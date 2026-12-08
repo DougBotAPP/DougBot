@@ -15,6 +15,7 @@ import {
   sql,
 } from "@dougbot/db";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { connectorCallPasses, connectorTriggerAllowed, sourceOf } from "./connector-triggers";
 import { openSecret, randomToken, routineHookToken, sealSecret, sha256 } from "./crypto";
 import { ConflictError, TooManyError } from "./errors";
@@ -239,7 +240,7 @@ export async function routineHookView(
 const auditChange = (db: Database, actorId: string, routine: RoutineRef, change: string) =>
   recordAudit(db, {
     orgId: routine.orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "routine.webhook_changed",
     target: { type: "routine", id: routine.id },
     details: { name: routine.name, change },

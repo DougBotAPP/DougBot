@@ -39,6 +39,7 @@ import {
   speakerFor,
 } from "../audience";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { caches, invalidateOrg } from "../cache";
 import { sha256 } from "../crypto";
 import { publishDelivery } from "../delivery";
@@ -730,7 +731,7 @@ export async function decideProposal(
     if (status !== "stale")
       await recordAudit(tx, {
         orgId,
-        actor: { type: "person", id: actorId },
+        ...actingFor(actorId),
         action: status === "accepted" ? "proposal.accepted" : "proposal.refused",
         target: p.agentId ? { type: "agent", id: p.agentId } : { type: "organization", id: orgId },
         details: {

@@ -13,7 +13,7 @@ files by hand, and a server added in one CLI was missing from the others.
 
 ## Decision
 
-**Protocol 82 (`CLI_MCP_PROTOCOL`).** Three runner ops, all of the computer itself (`OP_ROUTES` `machine`, never new
+**Protocol 84 (`CLI_MCP_PROTOCOL`).** Three runner ops, all of the computer itself (`OP_ROUTES` `machine`, never new
 work: a paused computer still answers them):
 
 - `cli_mcp.list {check?}` answers a `CliMcpSnapshot`: per engine, whether its CLI is there, the file it reads and its
@@ -43,7 +43,7 @@ through another replica keeps only their names in its `machine_rpc` row (`rpcReq
 **Turned off for the workspace, per turn.** `machines.cli_mcp_disabled` keeps, per engine, the ids turned off from the
 apps, and `machines.cli_mcp_snapshot` the last list (`EXTRA_COLUMNS`). Turning one off never edits the computer's
 files: the person's own use of the CLI is theirs. A `brain.turn` of the `work` profile carries `cliMcp {enabled,
-disabled}` (`cliMcpPolicyForTurn`) to a runner at protocol 82 once the computer has been listed or something was
+disabled}` (`cliMcpPolicyForTurn`) to a runner at protocol 84 once the computer has been listed or something was
 turned off, never to a `chat` or `plan` turn nor to a sign-in several agents share:
 
 - Claude Code loads the owner's servers (no `--strict-mcp-config`, `--setting-sources user`), with the turned-off ones

@@ -1,5 +1,6 @@
 import { startInFlight } from "@dougbot/adapters/in-flight";
 import { and, type Database, type Executor, eq, inArray, type SQL, schema, sql } from "@dougbot/db";
+import { runAutomatically } from "./audit-chain";
 import { errorNumber } from "./errors";
 import { percentile } from "./format";
 
@@ -464,7 +465,11 @@ async function runJob(db: Database, handlers: JobHandlers, job: OutboxJob, optio
   try {
     if (!handler) throw new PermanentJobError(`no handler for job kind ${job.kind}`);
     const failed = (error: unknown) => options.onError?.(job, error, "failed");
-    await handler(job, { finalAttempt: job.attempts >= job.maxAttempts, owned, failed });
+    // Work nobody did by hand: its audit rows name the system (or a routine, an agent) on a person's behalf, never the
+    // person (docs/adr/doug-0152-auditable-ai-governance.md).
+    await runAutomatically({ cause: { type: "job", id: job.id } }, () =>
+      handler(job, { finalAttempt: job.attempts >= job.maxAttempts, owned, failed }),
+    );
     await completeJob(db, job, options.now);
   } catch (error) {
     // The database may be what failed: the failure can't be recorded then, and the lease brings the job back.

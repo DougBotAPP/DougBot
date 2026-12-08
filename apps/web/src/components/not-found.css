@@ -226,8 +226,8 @@
 .nf__lamp:hover::before {
   background: #1f261d;
 }
-.nf__switch:focus-visible ~ .nf__scene .nf__lamp {
-  outline: 2px solid var(--db-verde, #9cfa05);
+html:not([data-pointer]) .nf__switch:focus-visible ~ .nf__scene .nf__lamp {
+  outline: 2px solid var(--focus-color);
   outline-offset: 0.4cqw;
 }
 .nf__tube {

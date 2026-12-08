@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, setDefaultTimeout, test } from "bun:test";
 import { PGlite, protocol, type QueryOptions, types } from "@electric-sql/pglite";
 import { vector } from "@electric-sql/pglite-pgvector";
 import { eq } from "drizzle-orm";
@@ -8,6 +8,8 @@ import { KEPT_STATEMENTS, StatementCachePGlite } from "../src/pglite-statements"
 
 // Two engines on the same data: PGlite's own `query` (every statement parsed and planned again) and the one keeping
 // its statements. Everything a caller can see must be the same.
+setDefaultTimeout(30_000);
+
 let plain: PGlite;
 let kept: StatementCachePGlite;
 

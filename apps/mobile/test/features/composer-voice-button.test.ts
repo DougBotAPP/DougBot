@@ -26,9 +26,7 @@ test("empty agent composer renders mic beside tactile lime liveVoice waveform", 
   // lighting up green when held/locked/ready or in non-liveVoice chats without pending files.
   expect(chat).toContain("green: !composer.sendEmpty && !composer.liveVoice");
   expect(composer).toContain("liveVoice?: { label: string; onPress: () => void } | null;");
-  expect(composer).toContain(
-    "const showMic = Boolean(mic) && (dictating || (!typed && !stopMode && !sendPop.popping));",
-  );
+  expect(composer).toContain("const showMic = Boolean(mic) && (dictating || (!typed && !sendPop.popping));");
   expect(composer).toContain(
     "const showLiveVoice = Boolean(liveVoice) && !button && !mediaButton && !dictating && !holding;",
   );
@@ -71,9 +69,7 @@ test("when files are attached without typed text, the microphone stays available
   const row = read("features/chat/MessageRow.tsx");
 
   // Mic stays rendered when !typed (even if sendEmpty / button is true), and SendButton exits without layout lag.
-  expect(composer).toContain(
-    "const showMic = Boolean(mic) && (dictating || (!typed && !stopMode && !sendPop.popping));",
-  );
+  expect(composer).toContain("const showMic = Boolean(mic) && (dictating || (!typed && !sendPop.popping));");
   expect(composer).toContain("instantExit={showMic}");
 
   // ChatScreen uploads pending files and passes artifacts + replyTo into useDictation -> queueVoice.
@@ -87,4 +83,15 @@ test("when files are attached without typed text, the microphone stays available
 
   // Own voice message without typed text renders its attached files under the voice player.
   expect(row).toContain("{(choiceReply || body || player || media) && files.length > 0 ? (");
+});
+
+test("while an agent works, the microphone stays beside the stop button: one voice message after another", () => {
+  const composer = read("ui/Composer.tsx");
+  // Stop mode used to hide the microphone, so a second recording couldn't start while the first one's run went on.
+  expect(composer).not.toMatch(/const showMic = [^;]*stopMode/);
+  expect(composer).toContain("const mediaButton = media && !has && !dictating && !stopMode ? media : null;");
+  const micAt = composer.indexOf("{showMic ? <View style={styles.micBox}>{mic}</View> : null}");
+  const sendAt = composer.indexOf("<SendButton");
+  expect(micAt).toBeGreaterThan(-1);
+  expect(sendAt).toBeGreaterThan(micAt);
 });

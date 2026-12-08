@@ -49,6 +49,7 @@
     "startDictate": "Dicter un message",
     "turnOnVoice": "Activer la voix",
     "starting": "Appel de {{name}}",
+    "dictating": "Dictée pour {{name}}",
     "signInTitle": "Connecte-toi pour parler à ton agent",
     "signInBody": "La conversation commence dès que tu es connecté.",
     "bar": {
@@ -61,12 +62,14 @@
     },
     "ios": {
       "title": "Sur cet iPhone",
-      "action": "Bouton Action",
-      "actionSteps": "Dans les Réglages de l’iPhone, ouvre Bouton Action, choisis Raccourci puis Parler à l’agent ou Dicter à l’agent.",
+      "control": "Bouton Action",
+      "controlSteps": "Dans les Réglages de l’iPhone, ouvre Bouton Action, choisis Commandes puis Dicter à DougBot. Appuie une fois pour enregistrer et encore pour envoyer. iOS 18 ou plus récent.",
+      "action": "Bouton Action avec un raccourci",
+      "actionSteps": "Dans les Réglages de l’iPhone, ouvre Bouton Action, choisis Raccourci puis Dicter à DougBot ou Parler à DougBot.",
       "lock": "Bouton de l’écran verrouillé",
       "lockSteps": "Maintiens l’écran verrouillé, touche Personnaliser, retire un des boutons du bas, touche + et choisis Raccourci. iOS 18 ou plus récent.",
       "siri": "Avec Siri",
-      "siriSteps": "Dis : Parler à mon agent dans DougBot.",
+      "siriSteps": "Dis : Parler à mon agent dans DougBot. Ou : Dicter à mon agent dans DougBot.",
       "backTap": "Dos de l’iPhone",
       "backTapSteps": "Dans les Réglages de l’iPhone, ouvre Accessibilité, Toucher, Toucher le dos de l’appareil et choisis le raccourci.",
       "openApp": "Ouvrir l’app Raccourcis",
@@ -75,6 +78,10 @@
     "stop": {
       "confirm": {
         "title": "Parler à {{name}} ?",
+        "body": "Un lien a ouvert cet écran. Le micro reste coupé tant que tu ne touches pas le bouton."
+      },
+      "confirmDictate": {
+        "title": "Dicter à {{name}} ?",
         "body": "Un lien a ouvert cet écran. Le micro reste coupé tant que tu ne touches pas le bouton."
       },
       "off": {
@@ -100,6 +107,10 @@
       "dictateOff": {
         "title": "Les messages vocaux sont désactivés dans cet espace",
         "body": "Tu peux encore écrire à {{name}}."
+      },
+      "dictateLimit": {
+        "title": "Beaucoup d’audio pour aujourd’hui",
+        "body": "Écris à {{name}} et réessaie demain."
       },
       "micBlocked": {
         "title": "Le micro est bloqué",

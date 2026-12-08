@@ -71,6 +71,7 @@ import {
 import { PLAN_PAUSE, planCheckedAt, planFull, planState, resetSinceRead } from "@dougbot/ui/plan-state";
 import { reviewAiLimitReadings } from "./ai-limits";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { liveModelLimits } from "./brains/select";
 import { BRAIN_NAMES, BRAIN_PLAN_NAMES, brainRunsOn } from "./brains/types";
 import { caches } from "./cache";
@@ -864,7 +865,7 @@ async function settleAccount(
     }
     await recordAudit(db, {
       orgId,
-      actor: { type: "person", id: row.createdBy },
+      ...actingFor(row.createdBy),
       action: "account.added",
       target: { type: "machine_account", id: row.id },
       details: { machineId: machine.id, kind: row.kind, plan, ...(row.provider ? { provider: row.provider } : {}) },
@@ -1869,7 +1870,7 @@ export async function renameMachineAccount(
   for (const r of renamed) {
     await recordAudit(deps.db, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: "account.renamed",
       target: { type: "machine_account", id: r.id },
       details: { machineId: machine.id, from: r.label, to: label },
@@ -1911,7 +1912,7 @@ export async function removeMachineAccount(
   await wakeAgentsBrainWaits(deps, orgId, [...released, ...(await agentsMovedOnto(deps.db, orgId, [account.id]))]);
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: "account.removed",
     target: { type: "machine_account", id: account.id },
     details: { machineId: machine.id, kind: account.kind, agents: released },

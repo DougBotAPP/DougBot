@@ -66,6 +66,7 @@ export const featureKeysPtBR = {
     startDictate: "Ditar uma mensagem",
     turnOnVoice: "Ligar a voz",
     starting: "Chamando {{name}}",
+    dictating: "Ditando para {{name}}",
     signInTitle: "Entre para falar com seu agente",
     signInBody: "A conversa começa assim que você entrar.",
     bar: {
@@ -78,14 +79,17 @@ export const featureKeysPtBR = {
     },
     ios: {
       title: "Neste iPhone",
-      action: "Botão de Ação",
+      control: "Botão de Ação",
+      controlSteps:
+        "Nos Ajustes do iPhone, abra Botão de Ação, escolha Controles e toque em Ditar para DougBot. Aperte uma vez para gravar e de novo para enviar. iOS 18 ou mais novo.",
+      action: "Botão de Ação com um atalho",
       actionSteps:
-        "Nos Ajustes do iPhone, abra Botão de Ação, escolha Atalho e toque em Falar com o agente ou Ditar para o agente.",
+        "Nos Ajustes do iPhone, abra Botão de Ação, escolha Atalho e toque em Ditar para DougBot ou Falar com DougBot.",
       lock: "Botão da tela bloqueada",
       lockSteps:
         "Segure a tela bloqueada, toque em Personalizar, tire um dos botões de baixo, toque em + e escolha Atalho. iOS 18 ou mais novo.",
       siri: "Com a Siri",
-      siriSteps: "Diga: Falar com meu agente no DougBot.",
+      siriSteps: "Diga: Falar com meu agente no DougBot. Ou: Ditar para meu agente no DougBot.",
       backTap: "Traseira do iPhone",
       backTapSteps: "Nos Ajustes do iPhone, abra Acessibilidade, Toque, Tocar Atrás e escolha o atalho.",
       openApp: "Abrir o app Atalhos",
@@ -95,6 +99,10 @@ export const featureKeysPtBR = {
     stop: {
       confirm: {
         title: "Falar com {{name}}?",
+        body: "Um link abriu esta tela. O microfone fica desligado até você tocar no botão.",
+      },
+      confirmDictate: {
+        title: "Ditar para {{name}}?",
         body: "Um link abriu esta tela. O microfone fica desligado até você tocar no botão.",
       },
       off: { title: "Os atalhos estão desligados", body: "Ligue para falar com um agente fora do app." },
@@ -112,6 +120,7 @@ export const featureKeysPtBR = {
         title: "As mensagens de voz estão desligadas neste workspace",
         body: "Você ainda pode escrever para {{name}}.",
       },
+      dictateLimit: { title: "Muito áudio por hoje", body: "Escreva para {{name}} e tente de novo amanhã." },
       micBlocked: {
         title: "O microfone está bloqueado",
         body: "Permita o microfone nos Ajustes do celular. A conversa começa quando você voltar.",

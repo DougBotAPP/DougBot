@@ -168,6 +168,77 @@ export function revealLight(): Plugin<DecorationSet> {
   });
 }
 
+export const commentKey = new PluginKey<DecorationSet>("docComments");
+
+/** An open comment on the document (doug-0152): the message, its quoted words and their block. */
+export interface DocComment {
+  id: string;
+  text: string;
+  block?: string;
+  /** What the comment says, for the mark's tooltip. */
+  title: string;
+}
+
+/** Where each comment's words are now: in its block first, else anywhere (the block may have been split since). */
+function commentDecorations(doc: PMNode, comments: readonly DocComment[]): DecorationSet {
+  const decos: Decoration[] = [];
+  const state = { doc } as EditorState;
+  for (const c of comments) {
+    const words = c.text.replace(/…$/, "");
+    const block = c.block ? findBlock(state, c.block) : null;
+    let hit = block ? findText(block.node, block.pos, words) : null;
+    for (let i = 0, pos = 0; !hit && i < doc.childCount; i++) {
+      const node = doc.child(i);
+      hit = findText(node, pos, words);
+      pos += node.nodeSize;
+    }
+    if (hit) {
+      decos.push(
+        Decoration.inline(
+          hit.from,
+          hit.to,
+          { class: "lf-doc__comment", "data-comment": c.id, title: c.title },
+          { comment: c.id },
+        ),
+      );
+    }
+  }
+  return DecorationSet.create(doc, decos);
+}
+
+/**
+ * The words open comments point at (doug-0152), marked while their comment is open. The editor hands the comments in
+ * through `commentKey`'s meta; a click on marked words opens the comment in the file's conversation (`open`).
+ */
+export function commentMarks(open: (id: string) => void): Plugin<DecorationSet> {
+  let comments: readonly DocComment[] = [];
+  return new Plugin<DecorationSet>({
+    key: commentKey,
+    state: {
+      init: () => DecorationSet.empty,
+      apply(tr, old) {
+        const meta = tr.getMeta(commentKey) as readonly DocComment[] | undefined;
+        if (meta !== undefined) comments = meta;
+        else if (!tr.docChanged) return old;
+        // Edits move the marks; words someone rewrote lose theirs once they no longer read the same.
+        return comments.length ? commentDecorations(tr.doc, comments) : DecorationSet.empty;
+      },
+    },
+    props: {
+      decorations: (state) => commentKey.getState(state),
+      handleClick(view, pos) {
+        // A click that only puts the caret in marked words opens their comment; the caret still goes there.
+        const hit = commentKey
+          .getState(view.state)
+          ?.find(pos, pos)
+          .find((d) => typeof d.spec.comment === "string");
+        if (hit) open(hit.spec.comment as string);
+        return false;
+      },
+    },
+  });
+}
+
 /** The top-level block with `id`, and where it starts. */
 export function findBlock(state: EditorState, id: string): { node: PMNode; pos: number } | null {
   let found: { node: PMNode; pos: number } | null = null;

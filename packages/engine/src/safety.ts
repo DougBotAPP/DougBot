@@ -1,5 +1,6 @@
 import { and, type Database, desc, eq, schema } from "@dougbot/db";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { requireChannelAccess } from "./channels";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { getMessage } from "./messages";
@@ -70,7 +71,7 @@ export async function reportMessage(
   if (!row) return { reported: false };
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: "message.reported",
     target: { type: "message", id: messageId },
     channelId,

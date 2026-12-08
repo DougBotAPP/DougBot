@@ -12,6 +12,7 @@ import type {
   WhatsAppChatDossier,
   WhatsAppChatFilter,
   WhatsAppFileInput,
+  WhatsAppGroupConfigInput,
   WhatsAppMediaTab,
   WhatsAppSendInput,
 } from "./types";
@@ -266,6 +267,43 @@ export function useWhatsAppChatContact(orgId: string, accountId: string) {
     mutationFn: (input: { chatId: string; member: string | null; client: string | null }) =>
       whatsappOf(api).chatContact(orgId, accountId, input.chatId, { member: input.member, client: input.client }),
     onSuccess: () => void refresh(),
+  });
+}
+
+/** A group's autopilot settings (docs/adr/doug-0161-whatsapp-group-autopilot.md); off for a one-to-one chat. */
+export function useWhatsAppGroupConfig(orgId: string, chatId: string | null, enabled = true) {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.whatsappGroupConfig(orgId, chatId ?? ""),
+    queryFn: () => whatsappMethod(api, "groupConfig")(orgId, chatId as string),
+    enabled: enabled && !!chatId && !!api.whatsapp?.groupConfig,
+  });
+}
+
+/** Sets a group's autopilot (who manages connectors). */
+export function useSetWhatsAppGroupConfig(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { chatId: string } & WhatsAppGroupConfigInput) => {
+      const { chatId, ...rest } = input;
+      return whatsappMethod(api, "setGroupConfig")(orgId, chatId, rest);
+    },
+    onSuccess: (config) => {
+      qc.setQueryData(keys.whatsappGroupConfig(orgId, config.chatId), config);
+      void qc.invalidateQueries({ queryKey: keys.whatsappGroupInfo(orgId, config.chatId) });
+    },
+  });
+}
+
+/** A group's members as WhatsApp tells them now, each with the workspace member it is linked to. */
+export function useWhatsAppGroupInfo(orgId: string, chatId: string | null, enabled = true) {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.whatsappGroupInfo(orgId, chatId ?? ""),
+    queryFn: () => whatsappMethod(api, "groupInfo")(orgId, chatId as string),
+    enabled: enabled && !!chatId && !!api.whatsapp?.groupInfo,
+    staleTime: 60_000,
   });
 }
 

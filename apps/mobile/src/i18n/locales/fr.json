@@ -109,7 +109,7 @@
   },
   "org": {
     "noneTitle": "Vous ne faites encore partie d'aucun espace de travail",
-    "noneSubtitle": "Demandez une invitation à quelqu'un de votre équipe ou créez l'espace de travail sur le site.",
+    "noneSubtitle": "Demandez une invitation à quelqu'un de votre équipe ou faites tourner DougBot sur votre propre serveur.",
     "openSite": "Ouvrir le site",
     "signOut": "Se déconnecter"
   },

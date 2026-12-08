@@ -2,6 +2,7 @@ import type { PlanUsage, PubSub } from "@dougbot/adapters";
 import { and, type Database, eq, inArray, isNull, or, rowsOf, schema, sql } from "@dougbot/db";
 import { planState } from "@dougbot/ui/plan-state";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import {
   chainStandIn,
   forgetPlanLimit,
@@ -461,7 +462,7 @@ export async function chooseBackup(
   });
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: "account.stand_in_order",
     target: { type: "machine_account", id: backupId },
     details: { accounts: next },

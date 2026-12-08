@@ -28,6 +28,7 @@ import {
   type ConnectionStatus,
   consultsIn,
   desktopTrailOf,
+  fileCommentOf,
   fileConversationOf,
   heldRowsIn,
   heldRunsOf,
@@ -188,6 +189,7 @@ import {
   replyDurationMs,
   replyLineText,
   replyLook,
+  replyShowsFiles,
   replySteps,
 } from "@dougbot/client/lib/reply-details";
 import { reviewDecisionOf } from "@dougbot/client/lib/review-decision";
@@ -305,6 +307,7 @@ import { ChannelSkeleton } from "@/chat/ChannelSkeleton";
 import { ChatMedia } from "@/chat/ChatMedia";
 import { ChatVoice } from "@/chat/ChatVoice";
 import { ClippedBody } from "@/chat/ClippedBody";
+import { GenerationsInReply } from "@/chat/GenerationsInReply";
 import { LongDraftNotice } from "@/chat/LongDraftNotice";
 import { useConversationLook } from "@/chat/look";
 import { MessageBody } from "@/chat/MessageBody";
@@ -382,7 +385,7 @@ import { useLeaveChannelWithUndo } from "@/components/LeaveChannelDialog";
 import { useUploadFailed } from "@/components/Limits";
 import { LiveCodeToggle } from "@/components/LiveCode";
 import { LoadingConversation } from "@/components/LoadingPrimitives";
-import { LiveQuoteBar, LiveRefLine } from "@/components/live/TalkBits";
+import { FileCommentMark, LiveQuoteBar, LiveRefLine } from "@/components/live/TalkBits";
 import { useFileTalk } from "@/components/live/talk";
 import { useMediaTabs } from "@/components/MediaPicker";
 import { MemberPickerRows, memberOf, type PickKey, useMemberRows } from "@/components/MemberPicker";
@@ -707,8 +710,12 @@ const useSecond = (active: boolean) => useSyncExternalStore(active ? secondClock
 /** Defers secondary queries until after the channel timeline settles its first paint. */
 const SecondaryReadyContext = createContext(false);
 
-/** Live statuses of a run still at work on its conversation (a new message steers into it). */
-const WORKING: ReadonlySet<string> = new Set(["thinking", "queued", "running", "waiting_approval"]);
+/**
+ * Live statuses of a run still at work on its conversation (a new message steers into it). A run held on a card
+ * (an approval, a question) isn't one: a message that doesn't quote the card starts a run of its own, so its
+ * "pensando…" shows at once (docs/adr/doug-0152-task-scoped-cards.md).
+ */
+const WORKING: ReadonlySet<string> = new Set(["thinking", "queued", "running"]);
 
 /** The sidebar of a DM with an agent, as its header's toggle reads it. */
 export interface DmSideControl {
@@ -5417,6 +5424,13 @@ function ActivityBar({
             {asks.length > 1 && (
               <span className="ac-typing__more">{t("ask.bar.more", { count: asks.length - 1 })}</span>
             )}
+            {/* A card holds only its own task (docs/adr/doug-0152-task-scoped-cards.md): the others at work here
+                still show beside it. */}
+            {working.length > 0 && (
+              <span className="ac-typing__more" data-working="">
+                {t("ask.bar.working", { count: working.length })}
+              </span>
+            )}
             <span className="ac-typing__sep" aria-hidden="true" />
             <button type="button" className="ac-typing__see" onClick={() => onSeeAsk(ask.id)}>
               {t("ask.bar.see")}
@@ -5439,6 +5453,11 @@ function ActivityBar({
             <span className="ac-typing__text">
               <b>{t("ask.bar.here", { count: waiting.length })}</b>
             </span>
+            {working.length > 0 && (
+              <span className="ac-typing__more" data-working="">
+                {t("ask.bar.working", { count: working.length })}
+              </span>
+            )}
             <span className="ac-typing__sep" aria-hidden="true" />
             <button type="button" className="ac-typing__see" onClick={() => onSeeWaiting(away)}>
               {t("ask.bar.see")}
@@ -5989,6 +6008,7 @@ const TimelineRow = memo(function TimelineRow({
   const quoted = useMemo(() => replyOf(m.meta) ?? replyContext ?? null, [m.meta, replyContext]);
   // About part of a live file (ADR 0199): its line in the same place, opening that part in the file.
   const liveRef = useMemo(() => messageLiveRef(m), [m]);
+  const comment = useMemo(() => fileCommentOf(m.meta), [m.meta]);
   const page = useMemo(() => pageRefOf(m.meta), [m]);
   // A mission's cards (ADR 0029): the plan, a decision, a review; a report says where it ran.
   const missionPlan = m.author.type === "agent" ? missionPlanOf(meta) : null;
@@ -6095,6 +6115,7 @@ const TimelineRow = memo(function TimelineRow({
           durationMs: replyDurationMs(m.meta),
           delivered,
           stopped: Boolean(stopped.canceled || atLimit || providerCut),
+          showsFiles: replyShowsFiles(m.meta),
         })
       : "none";
   // The run's own steps under a card's "Passos" or the line: a background work's card shows its plan instead.
@@ -6318,6 +6339,9 @@ const TimelineRow = memo(function TimelineRow({
               {quoted && <QuotedMessage reply={quoted} />}
               {!calm && relay && <RelayQuote relay={relay} />}
               {liveRef && <LiveRefLine liveRef={liveRef} />}
+              {liveRef && comment && (
+                <FileCommentMark channelId={m.channelId} messageId={m.id} comment={comment} readOnly={readOnly} />
+              )}
               {page && <PageRefLine page={page} />}
             </>
           ) : undefined
@@ -6453,7 +6477,7 @@ const TimelineRow = memo(function TimelineRow({
             <LiveRunStatus run={live} />
             {makingImage(live) && (
               <Suspense fallback={null}>
-                <LazyImageMaking color={colorOf(agent)} />
+                <LazyImageMaking />
               </Suspense>
             )}
             <Suspense fallback={null}>
@@ -6713,6 +6737,8 @@ const TimelineRow = memo(function TimelineRow({
                 <IssueWorkCard work={issueWork} authorId={m.author.type === "person" ? (m.author.id ?? null) : null} />
               )}
               {artifacts.length > 0 && <PickedFiles message={m} refs={artifacts} />}
+              {/* What it is still making holds its place, then is the file (ADR doug-0011). */}
+              {m.author.type === "agent" && <GenerationsInReply message={m} />}
               {/* What it delivered (docs/adr/doug-0040-proof-on-delivery.md): one line, under the files it shows. With the
                   work folded it ends the fold's line instead, after the tools (ADR doug-0046): one quiet line, never two. */}
               {m.author.type === "agent" && !m.local && (calm || look !== "card") && <ProofLine message={m} />}
@@ -6720,7 +6746,7 @@ const TimelineRow = memo(function TimelineRow({
               {m.author.type === "agent" && !m.local && <HiddenInstructionsLine message={m} />}
               {m.author.type === "agent" && !m.local && <HouseAwayLine message={m} />}
               {/* Its tools after its words and what it changed: the same place live, kept and saved. */}
-              {keptShown && keptSteps && seenLive ? (
+              {keptShown && keptSteps && seenLive && look !== "none" ? (
                 <Suspense fallback={null}>
                   <LazyLiveTools
                     work={keptSteps}
@@ -6732,7 +6758,7 @@ const TimelineRow = memo(function TimelineRow({
                 </Suspense>
               ) : null}
               {/* A question to another agent (in their DM) carries the asking run: its work shows on that run's reply. */}
-              {workShown && savedShown && replyRun && (
+              {workShown && savedShown && replyRun && look !== "none" && (
                 <Suspense fallback={null}>
                   <LazySavedTools
                     runId={replyRun}

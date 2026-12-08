@@ -240,6 +240,10 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         put("guardrailsOnly", query.guardrailsOnly ? "true" : undefined);
         return `${base}${org(orgId)}/audit/export${qs.size ? `?${qs}` : ""}`;
       },
+      auditEvidencePackUrl: (orgId, { from, to, locale }) => {
+        const qs = new URLSearchParams({ from, to, ...(locale ? { locale } : {}) });
+        return `${base}${org(orgId)}/audit/evidence-pack?${qs}`;
+      },
     }),
     agents: lazyNamespace(loadFeatures, "agents", {
       list: async (orgId) => (await request<{ agents: Agent[] }>(`${org(orgId)}/agents`)).agents,
@@ -417,6 +421,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
     cliMcps: lazyNamespace(loadFeatures, "cliMcps"),
     media: lazyNamespace(loadFeatures, "media"),
     wallet: lazyNamespace(loadFeatures, "wallet"),
+    aiGovernance: lazyNamespace(loadFeatures, "aiGovernance"),
     portal: lazyNamespace(loadFeatures, "portal", {
       pictureUrl: (orgId, fileId) => `${base}${org(orgId)}/portal/pictures/${enc(fileId)}`,
       noteFileUrl: (orgId, noteId, fileId) => `${base}${org(orgId)}/portal/notes/${enc(noteId)}/files/${enc(fileId)}`,

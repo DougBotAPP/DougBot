@@ -5,10 +5,13 @@
  * extension (`DOUGBOT_APPLE_TARGETS`): the Action Button, Siri and Shortcuts need none.
  * - The intents and their strings come from targets/live-activity, whose extension compiles the same files.
  * - AppShortcuts.strings (Siri's phrases, from phrases.json) and the provider are the app's alone.
+ * - The app's own entitlement to its group, `group.<bundle id>`: the intents read the agents and leave the press there
+ *   (`DougTalk.defaults`), so the app says it itself and never relies on another plugin that happens to add it
+ *   (docs/adr/doug-0155-iphone-action-button-dictation.md).
  */
 const fs = require("node:fs");
 const path = require("node:path");
-const { IOSConfig, withDangerousMod, withXcodeProject } = require("expo/config-plugins");
+const { IOSConfig, withDangerousMod, withEntitlementsPlist, withXcodeProject } = require("expo/config-plugins");
 
 const SOURCES = [
   "targets/live-activity/DougTalkIntents.swift",
@@ -21,9 +24,22 @@ const STRINGS = ["targets/live-activity/DougTalk.xcstrings"];
 /** Siri's phrases by language: AppShortcuts.strings, as a string catalog of them needs iOS 17. */
 const PHRASES = "plugins/talk-shortcuts/phrases.json";
 const CATALOG = "text.json.xcstrings";
+const APP_GROUPS = "com.apple.security.application-groups";
+
+/** The entitlements with the app's own group in them, once, beside any group already there. */
+function withAppGroup(entitlements, bundleId) {
+  if (!bundleId) return entitlements;
+  const group = `group.${bundleId}`;
+  const groups = Array.isArray(entitlements[APP_GROUPS]) ? entitlements[APP_GROUPS] : [];
+  return groups.includes(group) ? entitlements : { ...entitlements, [APP_GROUPS]: [...groups, group] };
+}
 
 function withTalkShortcuts(config) {
-  const copied = withDangerousMod(config, [
+  const grouped = withEntitlementsPlist(config, (c) => {
+    c.modResults = withAppGroup(c.modResults, c.ios?.bundleIdentifier);
+    return c;
+  });
+  const copied = withDangerousMod(grouped, [
     "ios",
     async (c) => {
       const { projectRoot, platformProjectRoot, projectName } = c.modRequest;
@@ -78,3 +94,4 @@ module.exports = withTalkShortcuts;
 module.exports.SOURCES = SOURCES;
 module.exports.STRINGS = STRINGS;
 module.exports.PHRASES = PHRASES;
+module.exports.withAppGroup = withAppGroup;

@@ -6,7 +6,7 @@
 // `exec` without `--output-schema` is a background task (`task.start`): signed in only with a key or a
 // sign-in in $CODEX_HOME (an `auth.json` there), it answers in `-o` and its events; otherwise its turn fails
 // "Not logged in" (exit 1). "CURL401" ends at once on a command's "401 Unauthorized" (exit 1).
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 const args = process.argv.slice(2);
@@ -32,6 +32,33 @@ const flag = (name) => {
 if (args[0] === "debug" && args[1] === "models") {
   const slugs = ["gpt-5.6-sol", "gpt-5.4-luna", "gpt-5.10-luna", "gpt-5.6-luna", "gpt-5.4-mini", "codex-auto-review"];
   process.stdout.write(JSON.stringify({ models: slugs.map((slug) => ({ slug, visibility: "list" })) }));
+  process.exit(0);
+}
+
+// A picture (`brain.route` with `image`): only its image tool on. It saves a tiny PNG where Codex keeps what it
+// draws; "NO_PICTURE" draws nothing and says why.
+if (args[0] === "exec" && args.includes("--enable") && args[args.indexOf("--enable") + 1] === "image_generation") {
+  let prompt = "";
+  process.stdin.setEncoding("utf8");
+  for await (const chunk of process.stdin) prompt += chunk;
+  if (log) appendFileSync(log, `${JSON.stringify({ pid: process.pid, image: true, prompt })}\n`);
+  const event = (o) => process.stdout.write(`${JSON.stringify(o)}\n`);
+  const thread = "01a17ab8-bb80-7d22-b98e-b2ad4ec03ce9";
+  event({ type: "thread.started", thread_id: thread });
+  if (prompt.includes("NO_PICTURE")) {
+    event({ type: "turn.failed", error: { message: "The plan's image limit was reached" } });
+    process.exit(1);
+  }
+  const home = process.env.CODEX_HOME ?? path.join(process.env.HOME ?? "/nonexistent", ".codex");
+  const dir = path.join(home, "generated_images", thread);
+  mkdirSync(dir, { recursive: true });
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+    "base64",
+  );
+  writeFileSync(path.join(dir, "ig_1.png"), png);
+  writeFileSync(flag("-o"), "done");
+  event({ type: "turn.completed", usage: { input_tokens: 500, cached_input_tokens: 0, output_tokens: 40 } });
   process.exit(0);
 }
 

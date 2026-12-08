@@ -7,6 +7,7 @@ import {
   useVideoReviews,
   useWorkingRuns,
 } from "@dougbot/client";
+import { cleanNotificationApprovalTitle, isCodeApprovalTitle } from "@dougbot/client/lib/approval-lead";
 import { formatTime } from "@dougbot/client/lib/format";
 import { portalClientName, portalCountWords } from "@dougbot/client/lib/portal";
 import { LinearGradient } from "expo-linear-gradient";
@@ -208,12 +209,17 @@ function Decisions({ lit }: { lit: boolean }) {
  * when or where ("Rosa · amanhã 10h"), with the thing's own picture when it has one (the post's cover), else who asks.
  */
 function FirstDecision({ n }: { n: AppNotification }) {
+  const { t } = useTranslation();
   const { title } = useNoticeTitle(n);
   const dir = useDirectory();
   const orgId = useOrgId();
   const actor = n.actors[0];
   const who = actor ? dir.nameOf({ type: actor.type === "agent" ? "agent" : "person", id: actor.id }) : undefined;
-  const what = n.kind === "approval" && n.latest.title ? n.latest.title : title;
+  const rawWhat =
+    n.kind === "approval" && isCodeApprovalTitle(n.latest.title)
+      ? (cleanNotificationApprovalTitle(n.latest.title, n.latest.text) ?? t("approval.titles.run_code"))
+      : n.latest.title;
+  const what = n.kind === "approval" && rawWhat ? rawWhat : title;
   const line = [who, n.kind === "approval" ? n.latest.detail : null].filter(Boolean).join(" · ");
   const thumb = noticeThumbPath(orgId, n);
   return (

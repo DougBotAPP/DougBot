@@ -12,8 +12,8 @@ import {
   runKeys,
 } from "@dougbot/client/lib/approval-card";
 import { aheadPhase, approveAlwaysOffered } from "@dougbot/client/lib/approval-kind";
-import { approvalLead } from "@dougbot/client/lib/approval-lead";
-import { approvalOriginShort, approvalWords } from "@dougbot/client/lib/approval-origin";
+import { approvalLead, approvalLeadRest } from "@dougbot/client/lib/approval-lead";
+import { approvalOriginShort } from "@dougbot/client/lib/approval-origin";
 import {
   type ApprovalEffect,
   type ApprovalUndo,
@@ -877,7 +877,7 @@ function ReviewBody({ approval: a, channel }: { approval: Approval; channel: str
   const text = approvalText(a);
   // The why's opening sentence is the request's title (`shownTitle`): the rest is the reason.
   const lead = approvalLead(a);
-  const why = lead ? lead.rest : approvalWords(a);
+  const why = lead ? lead.rest : approvalLeadRest(a, shownTitle(t, a));
   const pr = prLink(a);
   const waits = approvalWaitsFor(a, dir.memberById.get(a.ownerUserId ?? agent?.ownerUserId ?? "")?.name);
   const facts: Fact[] = [

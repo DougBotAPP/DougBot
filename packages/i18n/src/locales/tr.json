@@ -2486,7 +2486,14 @@
       "monthlyNone": "Sınır yok",
       "spent": "Bu ay kullanılan: {{limit}} kredinin {{spent}} kadarı.",
       "spentNoLimit": "Bu ay kullanılan: {{spent}} kredi. Aramalar yalnızca bakiye bitince durur.",
-      "pickerLeadHouse": "Her sesi {{name}} olarak dinleyin ve seçin. Her örnek bir iki kredi harcar."
+      "pickerLeadHouse": "Her sesi {{name}} olarak dinleyin ve seçin. Her örnek bir iki kredi harcar.",
+      "gemini": "Gemini Live",
+      "geminiOwn": "Bu çalışma alanının Gemini anahtarıyla Google'ın sesi. Her ajanın bütçesinden token başına ücretlendirilir.",
+      "geminiPlatform": "Kurulumun kendi Gemini anahtarıyla Google'ın sesi. Her ajanın bütçesinden token başına ücretlendirilir.",
+      "geminiNoKey": "Gemini Live bir Gemini anahtarı gerektirir. Bir tane ekleyin veya başka bir ses seçin.",
+      "geminiAddKey": "Gemini anahtarı ekle",
+      "geminiPhone": "Gemini Live web sitesinden ve masaüstü uygulamasından arar. Telefondan aramalar, anahtarı varsa GPT-Live kullanır.",
+      "pickerLeadGemini": "Her sesi {{name}} olarak dinleyin ve birini seçin. Her örnek kısa bir Gemini Live oturumudur."
     },
     "phoneLine": {
       "title": "Telefon aramaları",
@@ -2537,6 +2544,15 @@
         "brazilian": "Brezilya",
         "filipino": "Filipinler",
         "southernUs": "ABD Güneyi"
+      },
+      "trait": {
+        "breezy": "Ferah",
+        "informative": "Bilgilendirici",
+        "excitable": "Coşkulu",
+        "firm": "Kararlı",
+        "youthful": "Genç",
+        "upbeat": "Neşeli",
+        "bright": "Parlak"
       }
     },
     "errors": {
@@ -2559,7 +2575,10 @@
       "noHouse": "Varsayılan ses burada kullanılamıyor.",
       "badLimit": "Sınır tam sayı olarak kredi cinsindendir.",
       "agentForbidden": "Burada bu ajanla konuşamazsınız.",
-      "tooManyAgents": "Bir aramada en fazla 5 ajan olabilir."
+      "tooManyAgents": "Bir aramada en fazla 5 ajan olabilir.",
+      "noGemini": "Gemini Live burada kullanılamıyor.",
+      "noGeminiKey": "Gemini Live bu çalışma alanında bir Gemini anahtarı gerektirir.",
+      "geminiApp": "Buradaki aramalar Gemini Live kullanır. Web sitesinden veya masaüstü uygulamasından arayın."
     }
   },
   "missions": {
@@ -5821,6 +5840,7 @@
     "previewFailed": "Önizleme gösterilemedi. Açmak için dosyayı indirin.",
     "imageAlt": "Görsel: {{title}}",
     "imageMaking": "Görsel oluşturuluyor…",
+    "videoMaking": "Video oluşturuluyor…",
     "pdfFrame": "PDF: {{title}}",
     "tooBigToPreview": "Önizleme için çok büyük. Açmak için indirin.",
     "downloadOnly": "Bu dosya türü için önizleme yok. Açmak için indirin.",
@@ -10021,7 +10041,7 @@
     "skipFailed": "Soru atlanamadı. Tekrar deneyin.",
     "dismissed": "{{name}} bu soruyu atladı.",
     "dismissedByYou": "Bu soruyu atladınız.",
-    "orAnswerInChat": "Ya da aşağıdaki sohbette yanıtla"
+    "answerHere": "Buradan, kartta yanıtla ya da bu soruyu sohbette alıntıla"
   },
   "approval": {
     "expiredChip": "Süresi doldu · {{when}}",
@@ -10235,9 +10255,13 @@
       "unapproved": "Zamanı gelmeden kimse onaylamadı, bu yüzden hiçbir şey yapılmadı."
     },
     "titles": {
-      "run_code": "{{language}} kodu çalıştır",
+      "run_code": "Bilgisayarda bir işlem yap",
+      "run_as_admin": "Bilgisayarda yönetici işlemi yap",
+      "run_code_keys": "Kayıtlı {{keys}} anahtarını kullan",
+      "run_code_push": "Değişiklikleri depoya gönder",
+      "run_code_github": "GitHub'ı doğrudan güncelle",
       "upload_file": "{{path}} dosyasını Drive'a gönder",
-      "run_skill_script": "{{skill}} becerisinin {{path}} betiğini çalıştır",
+      "run_skill_script": "{{skill}} becerisini kullan",
       "post_message": "#{{channel}} kanalında paylaş",
       "request_permission": "Aç: {{permission}}",
       "delete_branches_one": "{{repo}} içinde {{count}} dalı sil",
@@ -12829,6 +12853,10 @@
       "label": "Paylaşma",
       "description": "Drive'dan görseller veya bir videoyla hesapta paylaşır. Gönderi silmek onay ister."
     },
+    "x_dm_write": {
+      "label": "Doğrudan mesaj gönder",
+      "description": "Hesaptan bir kişiye doğrudan mesaj taslağı yazar. Her biri, biri Gönder'e bastığında giden bir karttır."
+    },
     "threads_posts_read": {
       "label": "Gönderileri okuma",
       "description": "Hesabın gönderilerini, yanıtlarını, bahsetmelerini ve sonuçlarını okur."
@@ -13749,6 +13777,16 @@
     }
   },
   "routines": {
+    "sleeps": {
+      "title": "Bu bilgisayar uykuya geçince rutinler durur",
+      "text": "Hep açık bir sunucu, ajanlarını gece gündüz çalıştırır.",
+      "here": "Bu bilgisayar",
+      "hereState": "Uykuda durur",
+      "server": "Bir sunucu",
+      "serverState": "Hep açık",
+      "move": "Sunucuya taşı",
+      "later": "Şimdi değil"
+    },
     "filters": "Rutinleri filtrele",
     "agentFilter": "Ajan",
     "ai": {
@@ -14310,6 +14348,9 @@
       "portal": {
         "adjust_requested": "Müşteri portalda değişiklik istedi",
         "post_approved": "Gönderi portalda onaylandı"
+      },
+      "mcp": {
+        "event": "Bir MCP sunucusu bir olay gönderdi"
       }
     },
     "when": {
@@ -14359,7 +14400,16 @@
         "when_past": "Bu an çoktan geçti.",
         "when_nonexistent": "Bu saat bu saat diliminde yok (yaz saati).",
         "when_unreadable": "Ne zaman olduğu anlaşılamadı. “yarın saat 9'da” gibi deneyin."
-      }
+      },
+      "type": {
+        "label": "Tür",
+        "once": "Tek seferlik görev",
+        "recurring": "Tekrarlanan rutin"
+      },
+      "onceWhen": "Ne zaman",
+      "oncePlaceholder": "Örn. yarın 17.00'de",
+      "onceRepeats": "Bu tekrarlanıyor. Tekrarlanan rutin'i seçin.",
+      "newOnce": "Yeni tek seferlik görev"
     },
     "copyName": "{{name}} (kopya)",
     "state": {
@@ -14512,7 +14562,57 @@
     },
     "pausedRunningToast": "Rutin duraklatıldı. Süren çalıştırma da durdu.",
     "deleteBodyRunning": "Çalışmayı bırakır ve listeden çıkar, süren çalıştırma da durur. Geçmiş çalıştırmalar geçmişte kalır.",
-    "detailsHidden": "Bunu yalnızca oluşturan kişi, ajanın sahibi, ajanı düzenleyebilenler, yöneticiler ve konuşmadaki kişiler görür."
+    "detailsHidden": "Bunu yalnızca oluşturan kişi, ajanın sahibi, ajanı düzenleyebilenler, yöneticiler ve konuşmadaki kişiler görür.",
+    "onceChip": "Tek seferlik görev",
+    "recurringChip": "Tekrarlanan",
+    "kindLabel": "Tür",
+    "kind": {
+      "all": "Tümü",
+      "recurring": "Rutinler",
+      "once": "Tek seferlik görevler",
+      "done": "Tamamlananlar"
+    },
+    "mcpEvents": {
+      "title": "MCP sunucusu olayları",
+      "intro": "Bağlı bir MCP sunucusu eşleşen bir şey gönderdiğinde ajan başlar. Sunucunun gönderdiği, ajana dışarıdan gelen içerik olarak ulaşır, asla talimat olarak değil.",
+      "afterSave": "Önce rutini kaydedin. Sonra beklediği MCP sunucusunu seçin.",
+      "hidden": "Beklediği sunucuları yalnızca bu rutini yönetenler görür.",
+      "empty": "Bu rutin henüz hiçbir MCP sunucusunu beklemiyor.",
+      "noServers": "Henüz bağlı bir MCP sunucusu yok. Bağlayıcı ayarlarından bir tane bağlayın.",
+      "server": "MCP sunucusu",
+      "mode": "Beklenecek",
+      "modes": {
+        "notifications": "Bildirimler",
+        "resource": "Bir kaynak değişikliği",
+        "poll": "Kontrol edilen bir araç"
+      },
+      "method": "Bildirim",
+      "methodHint": "Bildirimin adı, örneğin notifications/message. /* ile biten bir ad altındaki her bildirimi alır, * ise hepsini alır.",
+      "resource": "Kaynak adresi",
+      "pollTool": "Yalnızca okuyan araç",
+      "pollEvery": "Kontrol sıklığı (dakika)",
+      "filter": "Filtre (isteğe bağlı)",
+      "filterHint": "equals (olayın bir yolundaki değer) veya contains (içindeki bir metin) içeren JSON. Her girdi eşleşmelidir.",
+      "filterInvalid": "Bu filtre geçerli bir JSON değil.",
+      "add": "Ekle",
+      "listening": "Dinliyor",
+      "waiting": "Henüz dinlemiyor",
+      "lastEvent": "Son olay {{when}}",
+      "polls": "{{tool}} her {{minutes}} dk",
+      "reconnect": "Yeniden bağlan",
+      "remove": "Kaldır",
+      "errors": {
+        "agentCannotRead": "Rutinin ajanı bu MCP sunucusunu okuyamıyor. Önce ona okuma erişimi verin.",
+        "pollToolNotRead": "Bu MCP sunucusunun yalnızca okuyan bir aracını seçin.",
+        "method": "Bir bildirim notifications/message, notifications/* veya * gibidir.",
+        "resourceInvalid": "Kaynak, file:///report.md gibi bir adrestir.",
+        "filterInvalid": "Bu filtre kullanılamaz. Yollarını ve değerlerini kontrol edin.",
+        "pollInterval": "Her dakika ile günde bir kez arasında kontrol edin.",
+        "tooMany": "Bir rutin en fazla 10 sunucuyu bekler.",
+        "connectionNotFound": "Bu MCP sunucusu artık bağlı değil.",
+        "notMcpRoutine": "Bu rutin MCP olaylarıyla başlamaz."
+      }
+    }
   },
   "filters": {
     "clear": "Temizle: {{name}}",
@@ -14883,7 +14983,8 @@
     "editLinkNote": "Bu beceri bir bağlantıdan geldi: “Bağlantıdan güncelle”, burada değiştirdiklerinizin yerini alır.",
     "newVersion": "Kaydetmek yeni bir sürüm oluşturur.",
     "tab": {
-      "github": "GitHub bağlantısı",
+      "github": "GitHub",
+      "computer": "Bilgisayar",
       "zip": ".zip yükle",
       "write": "Yaz"
     },
@@ -14932,6 +15033,14 @@
     "zipNotZip": "{{name}} bir .zip değil. Skill klasörünü .zip olarak sıkıştırıp gönderin.",
     "zipFromChat": "{{name}}, sohbette gönderilen {{file}} dosyasından",
     "zipMissing": "Bir .zip dosyası seçin.",
+    "computerLooking": "Bilgisayarınızdaki beceriler aranıyor…",
+    "computerLead": "{{computer}} üzerindeki Claude Code ve Codex becerileri. Yeniler zaten işaretli.",
+    "computerPick": "Bilgisayar",
+    "computerNone": "{{computer}} üzerinde Claude Code veya Codex becerisi yok.",
+    "computerOffline": "{{computer}} çevrimdışı. Açın, oradaki uygulamayı açın ve yeniden arayın.",
+    "computerOutdated": "Becerilerini getirmek için {{computer}} üzerindeki uygulamayı güncelleyin.",
+    "computerSystem": "{{computer}} sistem modunda çalışıyor ve kişisel becerisi yok.",
+    "computerAgain": "Yeniden ara",
     "name": "Ad",
     "description": "Ne zaman kullanılır",
     "descriptionHelp": "Tek cümle: ajan, beceriyi açıp açmayacağına karar vermek için bunu okur.",
@@ -17546,6 +17655,7 @@
       "get_users": "Kişileri listele",
       "list_documents": "Belgeleri listele",
       "send_message": "Mesaj gönder",
+      "send_direct_message": "Doğrudan mesaj gönder",
       "post_message": "Mesaj paylaş",
       "schedule_message": "Mesaj zamanla",
       "updates_slack_message": "Mesajı düzenle",
@@ -18107,7 +18217,8 @@
       "list_videos": "Videoları listele",
       "get_creator_info": "Paylaşım seçeneklerini gör",
       "get_post_status": "Yükleme durumunu gör",
-      "upload_draft": "Taslaklara gönder"
+      "upload_draft": "Taslaklara gönder",
+      "schedule_once": "Tek seferlik görev planla"
     }
   },
   "toolReview": {
@@ -19048,7 +19159,17 @@
       "metaUnsupported": "Meta resmi API kullanan bir numara bunu yapamaz.",
       "noPix": "Önce numara ayarlarından bir Pix anahtarı ekleyin.",
       "shortcutTaken": "Başka bir hızlı yanıt bu kısayolu zaten kullanıyor.",
-      "voiceUnavailable": "Ses şu anda kullanılamıyor. Birazdan tekrar deneyin."
+      "voiceUnavailable": "Ses şu anda kullanılamıyor. Birazdan tekrar deneyin.",
+      "suggestionStale": "Bu öneri zaten gönderildi veya değişti."
+    },
+    "agentMail": {
+      "off": "Ajan posta kutuları burada açık değil.",
+      "exists": "Bu ajanın zaten bir posta kutusu var.",
+      "invalidAddress": "En fazla 32 harf, rakam, kısa çizgi veya alt çizgi kullanın.",
+      "addressTaken": "Bu adres kullanılıyor. Başka bir tane deneyin.",
+      "none": "Bu ajanın posta kutusu yok.",
+      "messageNotFound": "Bu e-posta artık burada değil.",
+      "attachmentNotFound": "Bu ek artık burada değil."
     },
     "bugReport": {
       "inviteInvalid": "Bu davet bağlantısı artık çalışmıyor. Yenisini isteyin.",
@@ -19230,7 +19351,8 @@
       "editorOnly": "Rutini yalnızca oluşturan kişi, ajanın sahibi, ajanı düzenleyebilen biri veya bir yönetici değiştirebilir.",
       "widgetFixed": "Bu rutin bir widget'ı güncel tutar. Widget'ından değiştirin.",
       "modelUnavailable": "Bu çalışma alanında o API modeli için henüz bir anahtar yapılandırılmadı.",
-      "invalidKey": "Bu çalışma alanında o model için geçerli bir API anahtarı seçin."
+      "invalidKey": "Bu çalışma alanında o model için geçerli bir API anahtarı seçin.",
+      "onceInPast": "O saat geçti. Yeniden açmadan önce yeni bir saat seçin."
     },
     "run": {
       "notContinuable": "Bu yanıta artık devam edilemez.",
@@ -19374,7 +19496,10 @@
       "nameTaken": "{{name}} adlı bir beceri zaten var. Başka bir ad seçin.",
       "runNoSteps": "Bu yanıtta beceri olarak kaydedilecek yeniden kullanılabilir adım yok.",
       "duplicateInput": "İki değişken aynı ada sahip ({{name}}).",
-      "stepRequired": "Seçili başka bir adım bu adıma bağlı."
+      "stepRequired": "Seçili başka bir adım bu adıma bağlı.",
+      "computerTooLarge": "Bu becerinin klasörü {{maxMb}} MB'tan büyük. .zip veya GitHub bağlantısı olarak gönderin.",
+      "computerGone": "Bu beceri artık bilgisayarda değil. Yeniden arayın.",
+      "computerSystem": "Sistem modundaki bir bilgisayarda getirilecek kişisel beceri yok."
     },
     "agentGroup": {
       "notFound": "Bu departman artık yok.",
@@ -20515,7 +20640,8 @@
         "step3": "Sign in now'ı seçin, Add'e tıklayın ve açılan sayfada yetki verin.",
         "phone": "Bilgisayarda eklendikten sonra telefonunuzda da görünür.",
         "team": "Team ve Enterprise planlarında bağlayıcıyı Claude organizasyonunun Owner'ı Organization settings › Connectors bölümünden ekler. Ardından her kişi Customize › Connectors bölümünde Connect'e tıklar.",
-        "free": "Claude'un ücretsiz planında bir özel bağlayıcıya yer var."
+        "free": "Claude'un ücretsiz planında bir özel bağlayıcıya yer var.",
+        "desktop": "Bağlayıcı olmadan Claude Desktop: Bunu <code>claude_desktop_config.json</code> dosyasına yapıştırıp uygulamayı yeniden aç (Node.js gerekir)."
       },
       "claudeCode": {
         "step1": "Terminalde çalıştırın:",
@@ -20588,6 +20714,12 @@
         "raycastPro": "Yalnızca Raycast Pro'da.",
         "visualStudio": "Visual Studio 2022 17.14 veya daha yenisi, GitHub Copilot ile.",
         "continueAgent": "Yalnızca Agent modunda çalışır."
+      },
+      "featured": "Önerilen",
+      "starter": {
+        "title": "Bağlandıktan sonra şunu iste:",
+        "prompt": "DougBot ile @{{handle}} ajanından devam eden işlerin özetini iste ve yanıtı bekle.",
+        "anyAgent": "DougBot ile ajanlarımı listele ve en uygun olandan devam eden işlerin özetini iste."
       }
     },
     "consent": {
@@ -20663,7 +20795,13 @@
       }
     },
     "via": "{{name}} aracılığıyla",
-    "viaTip": "{{person}} tarafından, bağlı bir uygulama olan {{name}} üzerinden gönderildi"
+    "viaTip": "{{person}} tarafından, bağlı bir uygulama olan {{name}} üzerinden gönderildi",
+    "useIn": {
+      "row": "Claude veya Gemini’de kullan",
+      "title": "{{name}} ajanını Claude veya Gemini’de kullan",
+      "text": "DougBot’u yapay zekâ uygulamana bir kez bağla. Sonra oradan @{{handle}} ajanına görev ver, yanıt sana geri gelsin.",
+      "all": "Tüm yapay zekâ uygulamaları"
+    }
   },
   "audit": {
     "filters": "Göster",
@@ -20905,6 +21043,59 @@
       "approve": "Hassas veri onaya gönderildi",
       "block": "Hassas veri nedeniyle engellendi",
       "redact": "Hassas veri gönderilmeden önce maskelendi"
+    },
+    "actor": {
+      "system": "Sistem",
+      "systemFor": "Sistem, {{person}} adına",
+      "routine": "Rutin {{name}}",
+      "routineFor": "Rutin {{name}}, {{person}} adına",
+      "agentFor": "{{name}}, {{person}} adına",
+      "why": "Sistem bunu neden yaptı",
+      "fullName": "Tam ad",
+      "cause": {
+        "message": "bir mesajdan sonra",
+        "approval": "bir onaydan sonra",
+        "routine": "bir rutin tarafından",
+        "run": "bir ajanın çalışması sırasında",
+        "job": "otomatik görev",
+        "sync": "bir ajanın kopyaları arasında eşitleme",
+        "request": "istek üzerine"
+      }
+    },
+    "operation": {
+      "kind": {
+        "duplicate_cleanup": "Sistem temizliği: yinelenen kopyalar kaldırıldı (satır: {{n}})",
+        "sync": "Otomatik eşitleme (satır: {{n}})",
+        "bulk_change": "Toplu değişiklik (satır: {{n}})"
+      },
+      "other": "{{summary}} (satır: {{n}})",
+      "open": "Satırları gör ({{n}})",
+      "showing": "Satırları: {{name}}",
+      "back": "Tüm etkinlik"
+    },
+    "annotation": {
+      "marker": "Düzeltildi",
+      "title": "Düzeltme eklendi {{when}}",
+      "twinLoop": "Bu satırları adı geçen kişi değil, bir ajanın birden fazla çalışma alanındaki kopyaları arasındaki otomatik eşitleme yazdı. 12-17 Kasım 2026 arasında döngüye girdi ve bir bağlantıyı ileri geri taşıdı. 17 Kasım'da bir temizlik yinelenen kopyaları kaldırdı. Adı geçen kişi yalnızca ilgili ajanların sahibiydi."
+    },
+    "integrity": {
+      "check": "Bütünlüğü doğrula",
+      "hint": "Hiçbir kaydın yazıldığından beri değiştirilmediğini veya silinmediğini denetler",
+      "failed": "Şu anda doğrulanamadı. Birazdan tekrar dene.",
+      "empty": "Henüz doğrulanacak kayıt yok.",
+      "whole": "Sağlam. Denetlenen kayıt: {{n}}, {{head}} numaraya kadar.",
+      "recent": "En son kayıtlar sağlam: {{from}} numaradan {{head}} numaraya, {{n}} kontrol edildi.",
+      "checkAll": "Tüm kayıtları doğrula",
+      "broken": "{{seq}} numaralı kayıtta kopukluk.",
+      "why": {
+        "missing": "Bir kayıt eksik.",
+        "prev_hash": "Bir kayıt artık öncekini izlemiyor.",
+        "hash": "Bir kayıt yazıldıktan sonra değiştirildi."
+      },
+      "checkpoints": "Eşleşen imzalı kontrol noktaları: {{good}} / {{total}}.",
+      "unchained": "Zincire eklenecek kayıt: {{n}} (bir saat içinde).",
+      "seq": "Kayıt no.",
+      "hash": "Hash"
     }
   },
   "personalMode": {
@@ -21635,6 +21826,10 @@
     "desktop_screenshot": {
       "label": "Masaüstünün ekran görüntüsünü al",
       "description": "Ajanın masaüstünün görüntüsünü kendi klasörüne kaydeder."
+    },
+    "schedule_once": {
+      "label": "Tek seferlik görev planla",
+      "description": "Belirli bir saatte bir kez yapılacak bir şeyi planlar: bir iş arkadaşına, bir kanala veya WhatsApp'a mesaj."
     }
   },
   "browser": {
@@ -23039,12 +23234,29 @@
     "price": "{{price}} kredi tutar",
     "short": "{{price}} tutar, cüzdanda {{balance}} var",
     "generate": "Oluştur",
+    "useInMedia": "Medya'da kullan",
+    "generateFor": "Oluştur · {{price}} kredi",
+    "isNew": "Yeni",
+    "modelPriceImage": "{{price}} kredi",
+    "modelPriceVideo": "{{seconds}} sn için {{price}} kredi",
     "generating": "Gönderiliyor…",
     "startedImage": "Görsel oluşturuluyor. Burada ve Drive'da görünecek.",
     "startedVideo": "Video oluşturuluyor. 1 ila 5 dakika sürer, sonra burada ve Drive'da görünür.",
     "runningImage": "Görsel oluşturuluyor…",
     "runningVideo": "Video oluşturuluyor, 1 ila 5 dakika…",
     "failed": "Oluşturma başarısız oldu. Krediler iade edildi.",
+    "imageFailed": "Görsel olmadı. Krediler geri döndü.",
+    "videoFailed": "Video olmadı. Krediler geri döndü.",
+    "failedTitle": "Olmadı",
+    "refused": "Hizmet bu isteği reddetti",
+    "creditsBack": "Krediler geri döndü",
+    "fileGone": "Dosya silindi",
+    "open": "{{name}} öğesini aç",
+    "shownAll": "Tümü",
+    "images": "Görseller",
+    "videos": "Videolar",
+    "writePrompt": "Yaz",
+    "leaves": "Bakiye {{balance}} → kalan {{left}}",
     "gallery": "Oluşturulanlar",
     "mine": "Benimkiler",
     "all": "Çalışma alanı",
@@ -23067,6 +23279,11 @@
       "monthlyHint": "Bu ajanın bir ayda medya oluşturmaya ne kadar harcayabileceği. 0 kapatır.",
       "askAbove": "Şunun üstünde onay iste",
       "askAboveHint": "Daha pahalı bir oluşturma sohbette onay isteğine dönüşür. Boşsa hiç sormaz.",
+      "via": "Görselleri şununla oluştur",
+      "viaHint": "Cüzdan kredileri ya da Yapay zeka hesaplarında bağlı bir bilgisayarda oturum açılmış ChatGPT (Codex) veya Gemini aboneliği. Abonelikle görseller kredi harcamaz, yalnızca planın kendi sınırlarını kullanır.",
+      "viaWallet": "Cüzdan kredileri",
+      "viaCodex": "ChatGPT aboneliği (Codex)",
+      "viaGemini": "Gemini aboneliği",
       "never": "Hiç sormaz",
       "spent": "Bu ay {{monthly}} krediden {{spent}} kullanıldı"
     }
@@ -23647,7 +23864,20 @@
       "drop": "Seçimi gönderme",
       "aboutLine": "Dosyada göster: {{what}} ({{where}})",
       "untitled": "Adsız dosya",
-      "ask": "{{name}} ajanına sor"
+      "ask": "{{name}} ajanına sor",
+      "comment": {
+        "button": "Yorum yap",
+        "placeholder": "Burada bir değişiklik iste",
+        "who": "Değişikliği {{name}} yapar",
+        "send": "Gönder",
+        "cancel": "İptal",
+        "failed": "Yorum gönderilemedi. Tekrar dene.",
+        "open": "Açık yorum",
+        "done": "{{name}} tarafından yapıldı",
+        "resolved": "Çözüldü",
+        "resolve": "Çöz",
+        "reopen": "Yeniden aç"
+      }
     },
     "office": {
       "loading": "Dosya açılıyor…",
@@ -24751,7 +24981,12 @@
       "policies": "Kurallar",
       "approvals": "Onaylar",
       "access": "Erişim ve sınırlar",
-      "activity": "Etkinlik"
+      "activity": "Etkinlik",
+      "inventory": "Envanter",
+      "reviews": "İncelemeler",
+      "incidents": "Olaylar",
+      "evidence": "Denetim",
+      "data": "Veri"
     },
     "readOnly": "Bu ayarları görebilirsiniz. Çalışma alanını yapılandıranlar değiştirebilir.",
     "save": "Kaydet",
@@ -25044,6 +25279,132 @@
       "forbidden": "Yönetişim'i yalnızca çalışma alanını yapılandıran, ajanları yöneten, geçmişi okuyan veya işlemleri onaylayan kişiler açabilir.",
       "agentPauseForbidden": "Yalnızca bu ajanı yönetenler onu duraklatabilir.",
       "invalid": "Bazı girişler geçerli değil. Listeleri kontrol edip tekrar deneyin."
+    },
+    "data": {
+      "title": "Data Foundation: 15 protokol",
+      "lead": "Bu çalışma alanında her veri yönetişimi protokolü şu anda nasıl işliyor. Etkinlik sayıları son {{days}} günü kapsar.",
+      "status": {
+        "active": "Etkin",
+        "partial": "Kısmi",
+        "gap": "Kurulacak"
+      },
+      "summary": {
+        "cataloged": "Kataloglanan kaynaklar",
+        "catalogedValue": "{{sources}} kaynaktan {{cataloged}}"
+      },
+      "protocols": {
+        "catalog": {
+          "name": "Veri kataloğu",
+          "how": "Ajanların okuduğu her kaynak, alanı ve sorumlu kişisiyle birlikte listelenir.",
+          "facts": "{{sources}} kaynaktan {{cataloged}} kataloglandı, {{owned}} tanesinin sorumlusu var"
+        },
+        "dictionary": {
+          "name": "MDM / Veri sözlüğü",
+          "how": "Her kaynağın terimleri ve anlamları, ajanlar tarafından kaynağın araçlarıyla birlikte okunur.",
+          "facts": "{{described}} kaynak tanımlandı, {{terms}} terim"
+        },
+        "classification": {
+          "name": "Veri sınıflandırması",
+          "how": "Herkese açık, dahili, gizli veya hassas olarak her çağrıda uygulanır.",
+          "facts": "{{sources}} kaynaktan {{classified}} sınıflandırıldı"
+        },
+        "lgpd": {
+          "name": "LGPD",
+          "how": "Kişisel veriler (CPF, CNPJ, kartlar, PIX, e-posta, telefon) dışarı çıkmadan önce algılanır ve maskelenir veya tutulur.",
+          "facts": "{{masked}} kaynak maskelendi, {{detections}} DLP algılaması"
+        },
+        "rbac": {
+          "name": "Erişim profilleri (RBAC)",
+          "how": "Kişiler için roller, her ajan için ise yalnızca kendisine verilen bağlantılar ve izinler.",
+          "facts": "{{roles}} rol, {{agents}} ajan"
+        },
+        "masking": {
+          "name": "Maskeleme",
+          "how": "Gizli kaynaklar ajanlara maskelenmiş ulaşır, DLP ise dışarı çıkanı maskeleyebilir.",
+          "facts": "{{masked}} kaynak maskelendi, {{maskedAnswers}} yanıt maskelendi"
+        },
+        "lineage": {
+          "name": "Veri soyağacı / İzlenebilirlik",
+          "how": "Her çağrı çalıştırmasını, arkasındaki kişiyi, aracı ve okuduğu kataloglanmış kaynağı kaydeder.",
+          "facts": "{{toolCalls}} çağrı kaydedildi, {{traced}} tanesinin kaynağı var"
+        },
+        "auditTrail": {
+          "name": "Denetim kaydı",
+          "how": "Kim neyi ne zaman ve kimin adına yaptı, CSV veya JSON olarak dışa aktarılabilir.",
+          "facts": "{{audit}} kayıt"
+        },
+        "quality": {
+          "name": "Veri kalitesi",
+          "how": "Her teslimat hedefine ve kanıtına göre kontrol edilir. Bir kaynağın kendi kalitesi kaynakta ölçülür.",
+          "facts": "{{incidents}} olay kaydedildi"
+        },
+        "versioning": {
+          "name": "Veri sürümleme",
+          "how": "Skill'ler, belgeler ve dosyalar sürümlerini korur. Bir kaynağın kayıtları kaynakta sürümlenir.",
+          "facts": "{{skillRevisions}} skill sürümü"
+        },
+        "retention": {
+          "name": "Veri saklama",
+          "how": "Her kaynağın verisini ne kadar süre tuttuğu katalogda kayıtlıdır.",
+          "facts": "{{sources}} kaynaktan {{retained}} tanesinde saklama süresi var"
+        },
+        "accessApproval": {
+          "name": "Erişim onayı",
+          "how": "Hassas kaynaklar ve seçtiğiniz eylemler bir kişinin onayını bekler.",
+          "facts": "{{approvals}} onay isteği, {{sensitive}} hassas kaynak"
+        },
+        "observability": {
+          "name": "Gözlemlenebilirlik",
+          "how": "Başarısız olan, takılan veya başlayamayan iş, sorumlu kişiyle bir olay açar.",
+          "facts": "{{incidents}} olay, {{open}} açık"
+        },
+        "cybersecurity": {
+          "name": "Siber güvenlik",
+          "how": "Şifreli anahtarlar, yalıtılmış bilgisayarlar, izin verilen alan adları ve gizli talimat içeren sayfaların yakalanması.",
+          "facts": "{{promptInjections}} gizli talimat yakalandı, {{refusals}} çağrı guardrails tarafından durduruldu"
+        },
+        "agentGovernance": {
+          "name": "Ajan ve model yönetişimi",
+          "how": "Her ajanın neye bakabileceği, ne üretebileceği ve neyi çalıştırabileceği, onaylar, bütçeler ve bir durdurma anahtarıyla.",
+          "facts": "{{agents}} ajan"
+        }
+      },
+      "catalog": {
+        "title": "Veri kataloğu",
+        "lead": "Ajanların okuduğu her kaynak: alanı, sorumlusu, içeriği ve sınıflandırması. Gizli kaynaklar ajanlara maskelenmiş ulaşır. Hassas olanlar ise her erişimde ayrıca bir kişiyi bekler.",
+        "empty": "Henüz bağlı uygulama veya veritabanı yok. Birini bağlayın ve burada kataloglayın.",
+        "uncataloged": "Kataloglanmadı",
+        "kindConnection": "Bağlı uygulama",
+        "kindDatabase": "Veritabanı",
+        "edit": "Kataloğa ekle",
+        "domain": "Alan",
+        "domainPlaceholder": "Finans, Sözleşmeler, Pazaryeri…",
+        "owner": "Sorumlu kişi",
+        "nobody": "Henüz kimse yok",
+        "classification": "Sınıflandırma",
+        "classes": {
+          "none": "Sınıflandırılmadı",
+          "publica": "Herkese açık",
+          "interna": "Dahili",
+          "confidencial": "Gizli",
+          "sensivel": "Hassas"
+        },
+        "classText": {
+          "publica": "Herkes görebilir. Ajanlar olduğu gibi okur.",
+          "interna": "Ekip için. Ajanlar olduğu gibi okur.",
+          "confidencial": "Yanıtlarındaki kişisel veriler, herhangi bir ajan okumadan önce maskelenir.",
+          "sensivel": "Maskelenir ve her erişim bir kişinin onayını bekler."
+        },
+        "retention": "Kaynaktaki saklama süresi (gün)",
+        "retentionText": "Kaynağın bu veriyi ne kadar süre tuttuğu. Burada kaydedilir, uygulamayı kaynak yapar.",
+        "description": "İçeriği",
+        "dictionary": "Sözlük",
+        "dictionaryText": "Her satırda bir terim, terim: anlam biçiminde. Ajanlar bunu kaynağın araçlarıyla birlikte okur.",
+        "dictionaryPlaceholder": "sözleşme bedeli: ek protokoller dahil sözleşmenin toplam bedeli",
+        "termsCount": "Sözlük: {{count}}",
+        "retentionShort": "Saklama: {{days}} gün",
+        "saved": "Katalog kaydedildi."
+      }
     }
   },
   "meetings": {
@@ -25443,7 +25804,8 @@
       "more": "+{{count}}",
       "here_one": "Burada sizi bekleyen {{count}} şey var",
       "here_other": "Burada sizi bekleyen {{count}} şey var",
-      "see": "Gör"
+      "see": "Gör",
+      "working": "{{count}} devam ediyor"
     }
   },
   "threads": {
@@ -27577,5 +27939,230 @@
     },
     "fromComputer": "CLI'ların MCP sunucuları",
     "fromComputerSub": "Kod CLI'larının yükledikleri ve DougBot'un kullandıkları"
+  },
+  "aiGov": {
+    "errors": {
+      "forbidden": "Bunu yalnızca sahipler ve yöneticiler yapabilir.",
+      "neverAskReasonRequired": "Bu ajanın harekete geçmeden önce neden hiç sormadığını yaz.",
+      "reviewOpen": "Zaten açık bir erişim incelemesi var. Önce onu bitir.",
+      "reviewClosed": "Bu inceleme zaten kapandı.",
+      "reviewUndecided": "İncelemeyi kapatmadan önce her erişimi tut ya da kaldır.",
+      "cutElsewhere": "Bu erişim ajanın sayfasında değiştirilir.",
+      "unanswered": "Değerlendirmeyi kaydetmek için tüm soruları yanıtla."
+    },
+    "neverAsk": {
+      "reason": "Neden hiç sormuyor",
+      "reasonHint": "Bu istisnanın kaydı olarak saklanır. Denetçiler okur.",
+      "reasonPlaceholder": "Örnek: yalnızca bir kişinin yayımladığı gönderilerin taslağını yazar",
+      "save": "Kaydet ve hiç sorma"
+    },
+    "notice": {
+      "assessmentNew": "{{name}} için henüz etki değerlendirmesi yok",
+      "assessmentNewMany": "Etki değerlendirmesi olmayan ajanlar: {{count}}",
+      "assessmentReach": "{{name}} artık daha fazlasına erişiyor. Etki değerlendirmesini gözden geçir.",
+      "assessmentOverdue": "{{name}} için etki değerlendirmesinin gözden geçirilme zamanı geldi",
+      "accessReviewOpen": "Erişim incelemesi {{period}} açıldı. Her ajanın kullanabileceklerini koru ya da kaldır."
+    },
+    "classes": {
+      "email": "E-posta",
+      "files": "Dosyalar",
+      "calendar": "Takvim",
+      "finance": "Finans",
+      "customer_data": "Müşteri verileri",
+      "code": "Kaynak kod",
+      "web": "İnternet",
+      "messaging": "Mesajlar",
+      "analytics": "Metrikler",
+      "tasks": "Görevler",
+      "credentials": "Parolalar ve anahtarlar",
+      "database": "Veritabanları",
+      "other": "Diğer veriler"
+    },
+    "tier": {
+      "low": "Düşük risk",
+      "medium": "Orta risk",
+      "high": "Yüksek risk",
+      "unassessed": "Değerlendirilmedi"
+    },
+    "credential": {
+      "own_key": "Çalışma alanının anahtarı",
+      "platform": "Sunucunun anahtarı",
+      "plan": "Abonelik",
+      "computer_sign_in": "Bilgisayarın oturumu"
+    },
+    "brain": {
+      "api": "Anahtarla yapay zekâ",
+      "computer": "Bir bilgisayarda",
+      "plan": "Abonelik hesabı"
+    },
+    "inventory": {
+      "title": "Yapay zekâ sistemleri",
+      "lead": "Her ajan, yapay zekâsı, neye eriştiği ve riski.",
+      "empty": "Henüz ajan yok.",
+      "noData": "Bağlı verilere erişmiyor",
+      "overdue": "İnceleme gecikti",
+      "reachGrew": "Erişimi genişledi"
+    },
+    "assess": {
+      "start": "Değerlendir",
+      "again": "Yeniden değerlendir",
+      "title": "{{name}} değerlendirmesi",
+      "lead": "Bu ajan için doğru olanları işaretle. Risk yanıtlardan çıkar.",
+      "save": "Değerlendirmeyi kaydet",
+      "saved": "{{name}}: {{tier}}."
+    },
+    "card": {
+      "provider": "Sağlayıcı",
+      "model": "Model",
+      "brain": "Çalıştığı yer",
+      "credential": "Ödeme",
+      "owner": "Sorumlu",
+      "noOwner": "Kimse",
+      "approvals": "Harekete geçmeden sorar",
+      "tier": "Risk",
+      "lastReview": "Son inceleme",
+      "never": "Hiç",
+      "neverAskReason": "Hiç sormuyor, çünkü: {{reason}}",
+      "neverAskNoReason": "Hiç sormuyor ve yazılı bir neden yok.",
+      "reach": "Neye erişiyor",
+      "noReach": "Kendi bağlantısı ya da aracı yok.",
+      "revoked": "Bağlantı kesildi",
+      "builtin": "Yerleşik araçlar",
+      "history": "Değişiklikler",
+      "noHistory": "Kayıtlı değişiklik yok.",
+      "openAgent": "Ajanın ayarlarını aç"
+    },
+    "questions": {
+      "external_contact": "Ekip dışındaki kişilere, örneğin müşterilere ya da tedarikçilere yazar",
+      "personal_data": "Müşterilerin ya da başka kişilerin kişisel verilerini okur",
+      "sensitive_data": "Sağlık, belgeler ya da banka bilgileri gibi hassas verilerle çalışır",
+      "moves_money": "Para aktarabilir ya da bir şeyler satın alabilir",
+      "decides_about_people": "İşi bir kişi hakkında bir şeye karar verir, örneğin işe alım, kredi ya da fiyat",
+      "acts_unattended": "Görevin arkasında kimse olmadan kendi başına çalışır",
+      "changes_production": "Kodu ya da canlı sistemleri değiştirir veya veri siler",
+      "publishes_publicly": "Şirket adına yayın yapar",
+      "no_human_review": "Yaptığı şey, biri bakmadan önce insanlara ulaşır"
+    },
+    "oversight": {
+      "title": "İnsan gözetimi",
+      "lead": "Her ajanın hassas işlerinin ne kadarına bir kişinin karar verdiği.",
+      "empty": "Bu aylarda hassas işlem yok.",
+      "counts": "Bir kişi {{months}} ayda {{sensitive}} işlemden {{decided}} tanesine karar verdi",
+      "neverAsk": "Hiç sormayan ajanlar",
+      "noReason": "Yazılı neden yok",
+      "exception": "İstisna"
+    },
+    "flows": {
+      "title": "Yapay zekâ sağlayıcılarına giden veriler",
+      "lead": "Hangi sağlayıcıların hangi ajanlara hizmet verdiği ve bu ajanların eriştiği veriler. Gönderilenlerin kaydı değildir.",
+      "empty": "Bu aylarda yapay zekâ çağrısı yok.",
+      "calls": "{{agents}} ajandan {{calls}} çağrı",
+      "reachable": "Onu kullanan ajanların eriştikleri: {{classes}}"
+    },
+    "reviews": {
+      "title": "Erişim incelemeleri",
+      "lead": "Bir ajanın her erişimi, onu yöneten kişi tarafından tutulur ya da kaldırılır.",
+      "cadence": "İnceleme aç",
+      "every": {
+        "manual": "Yalnızca elle",
+        "monthly": "Her ay",
+        "quarterly": "Her çeyrek",
+        "halfYearly": "Altı ayda bir",
+        "yearly": "Her yıl"
+      },
+      "empty": "Henüz inceleme yok.",
+      "progress": "{{items}} erişimden {{decided}} karar verildi, {{cut}} kaldırıldı",
+      "status": {
+        "open": "Açık",
+        "done": "Kapandı"
+      },
+      "see": "Gör",
+      "openNow": "Şimdi bir inceleme aç",
+      "reviewTitle": "İnceleme {{period}}",
+      "reviewLead": "Ajanın hâlâ ihtiyaç duyduğunu tut. Kaldırmak erişimi hemen alır.",
+      "noItems": "Hiçbir ajanın erişimi yok.",
+      "items": "İncelenecek erişimler",
+      "builtin": "Yerleşik: {{scope}}",
+      "cutElsewhere": "Ajanın sayfasında değiştirilir",
+      "decision": {
+        "keep": "Tutuldu",
+        "cut": "Kaldırıldı"
+      },
+      "keep": "Tut",
+      "cut": "Kaldır",
+      "close": "İncelemeyi kapat",
+      "closed": "İnceleme kapandı."
+    },
+    "incidents": {
+      "title": "Olay kaydı",
+      "lead": "Yapay zekâda neyin ters gittiği, nedeni, neyin düzelttiği ve tekrarını neyin önlediği.",
+      "empty": "Kayıtlı olay yok.",
+      "system": "Sunucu tarafından kaydedildi",
+      "links": "{{links}} bağlı kayıt",
+      "severity": {
+        "low": "Düşük",
+        "medium": "Orta",
+        "high": "Yüksek",
+        "critical": "Kritik"
+      },
+      "status": {
+        "open": "Açık",
+        "mitigated": "Kontrol altında",
+        "closed": "Kapandı"
+      },
+      "edit": "Düzenle",
+      "file": "Olay kaydet",
+      "saved": "Olay kaydedildi.",
+      "filed": "Olay eklendi.",
+      "editTitle": "Olayı düzenle",
+      "fileTitle": "Bir olay kaydet",
+      "fields": {
+        "title": "Ne oldu",
+        "severity": "Önem",
+        "status": "Durum",
+        "cause": "Neden",
+        "fix": "Düzeltme",
+        "prevention": "Önleme"
+      },
+      "save": "Kaydet"
+    }
+  },
+  "evidence": {
+    "title": "Denetim için kanıtlar",
+    "lead": "Bir ISO/IEC 42001 denetçisinin istediği her kayıt, imzalı tek bir dosyada.",
+    "from": "Başlangıç",
+    "to": "Bitiş",
+    "generate": "Paket oluştur",
+    "invalid": "Bitiş, başlangıçtan önce.",
+    "tooLong": "Paket başına en fazla {{days}} gün.",
+    "integrity": {
+      "title": "Kayıt bütünlüğü",
+      "ok": "Doğrulandı: {{checked}} satırda değişiklik yok.",
+      "broken": "Zincir {{seq}}. satırda kopuyor."
+    },
+    "controls": {
+      "title": "Kontrol haritası",
+      "lead": "Ürünün her kontrol için kanıtladığı ve kuruluşa kalan."
+    },
+    "support": {
+      "product": "Ürün kanıtlıyor",
+      "shared": "Kuruluşla paylaşılan",
+      "organization": "Kuruluşun kendi işi"
+    },
+    "orgDuty": "Kuruluş: {{duty}}"
+  },
+  "crossMachine": {
+    "channelLabel": "Bu konuşmadaki bilgisayarlar",
+    "online": "çevrimiçi",
+    "offline": "çevrimdışı",
+    "worksOn": "{{name}} üzerinde çalışıyor",
+    "linkedBadge": "başka bir çalışma alanından",
+    "linksTitle": "Diğer çalışma alanlarındaki bilgisayarlarınız",
+    "linksHint": "Diğer çalışma alanlarınızdan birinde bağladığınız bir bilgisayarı buraya getirin, bu çalışma alanı onu ve durumunu görsün.",
+    "linksBring": "Buraya getir",
+    "linksRemove": "Buradan kaldır",
+    "linksFrom": "{{workspace}} alanından",
+    "linksFailed": "Değiştirilemedi. Tekrar deneyin.",
+    "sameWorkspace": "Bu bilgisayar zaten bu çalışma alanında."
   }
 }

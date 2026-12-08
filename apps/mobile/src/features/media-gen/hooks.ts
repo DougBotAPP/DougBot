@@ -1,4 +1,10 @@
-import { MEDIA_RUNNING_POLL_MS, type MediaGenerationView, mediaKeys, useApi } from "@dougbot/client";
+import {
+  MEDIA_IMAGE_POLL_MS,
+  MEDIA_RUNNING_POLL_MS,
+  type MediaGenerationView,
+  mediaKeys,
+  useApi,
+} from "@dougbot/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 /**
@@ -26,7 +32,12 @@ export function useMediaGeneration(orgId: string, id: string) {
       }
       return undefined;
     },
-    refetchInterval: (q) => (q.state.data?.status === "running" ? MEDIA_RUNNING_POLL_MS : false),
+    refetchInterval: (q) =>
+      q.state.data?.status === "running"
+        ? q.state.data.kind === "image"
+          ? MEDIA_IMAGE_POLL_MS
+          : MEDIA_RUNNING_POLL_MS
+        : false,
     retry: false,
   });
 }

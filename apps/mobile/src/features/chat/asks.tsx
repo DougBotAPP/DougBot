@@ -681,10 +681,11 @@ export function AskCard({
               {heading.where && !folded ? <WhereLine where={heading.where} mark={heading.mark} /> : null}
             </View>
           ) : null}
-          {/* Under a heading, the agent's why in three lines; otherwise shown when no well repeats it. */}
+          {/* Under a heading, the agent's why in three lines (a secret's whole: ADR 0273 addendum 2026-12-08); otherwise
+              shown when no well repeats it. */}
           {lead && !folded && (heading || !well) ? (
             heading ? (
-              <Text variant="small" tone="ink2" numberOfLines={3}>
+              <Text variant="small" tone="ink2" numberOfLines={kind === "secret" ? undefined : 3}>
                 <Spans inline={parseInline(lead)} />
               </Text>
             ) : (

@@ -2,6 +2,7 @@ import { useAgents, useSettings, useSetWorkspaceApprovalsLevel } from "@dougbot/
 import { APPROVALS_LEVELS, ownApprovalsCount } from "@dougbot/client/lib/approvals-level";
 import { useTranslation } from "react-i18next";
 import { GroupedList, GroupedRow } from "@/ui";
+import { askNeverAskReason, needsNeverAskReason } from "../approvals/NeverAskReason";
 import { useFailed } from "../routines/hooks";
 import { useOrgId } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
@@ -40,7 +41,11 @@ export function WorkspaceApprovalsRow() {
       options,
     });
     const next = APPROVALS_LEVELS.find((value) => value === picked);
-    if (next && next !== level) set.mutate({ level: next }, { onError: failed });
+    if (!next || next === level) return;
+    // The workspace's "Nunca perguntar" lands on agents with no reason written: it says why (ADR doug-0152).
+    const reason = needsNeverAskReason(next, { everyAgent: true }) ? await askNeverAskReason() : undefined;
+    if (reason === null) return;
+    set.mutate({ level: next, ...(reason ? { neverAskReason: reason } : {}) }, { onError: failed });
   };
   return (
     <GroupedList>

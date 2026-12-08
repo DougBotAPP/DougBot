@@ -400,11 +400,18 @@ export function createFakeHost(
     openExternal: async (url) => {
       console.info("[fake] open:", url);
     },
-    servers: async () => ({ current: list.current, servers: [...list.servers] }),
-    chooseServer: async (server, page) => {
+    servers: async () => ({
+      current: list.current,
+      servers: [...list.servers],
+      open: list.open ? [...list.open] : list.current ? [list.current] : [],
+    }),
+    chooseServer: async (server, page, options) => {
       if (!list.servers.includes(server)) list.servers.push(server);
+      // Each server in its own window, side by side: the ones open stay open.
+      const open = list.open ?? (list.current ? [list.current] : []);
+      list.open = open.includes(server) ? open : [...open, server];
       list.current = server;
-      console.info("[fake] main window on", server + (page ?? ""));
+      console.info(`[fake] ${options?.newWindow ? "new window" : "window"} on`, server + (page ?? ""));
       devChanged();
     },
     workspaces: async (): Promise<ServerWorkspaces[]> =>

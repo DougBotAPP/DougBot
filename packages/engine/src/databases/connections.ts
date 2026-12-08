@@ -8,6 +8,7 @@ import {
 } from "@dougbot/adapters";
 import { and, asc, type Database, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { caches, TtlCache } from "../cache";
 import { openSecret, sealSecret } from "../crypto";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
@@ -573,7 +574,7 @@ export async function createDatabaseConnection(
   if (tested.result.databases) discovered.set(discoveryKey(row), tested.result.databases);
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "database.connected",
     target: { type: "db_connection", id },
     details: {
@@ -661,7 +662,7 @@ export async function updateDatabaseConnection(
     if (set.secretCiphertext) {
       await recordAudit(deps.db, {
         orgId,
-        actor: { type: "person", id: actorId },
+        ...actingFor(actorId),
         action: "database.reconnected",
         target: { type: "db_connection", id: row.id },
         ...(set.wholeServer
@@ -691,7 +692,7 @@ export async function revokeDatabaseConnection(
     await tx.delete(agentScopes).where(and(eq(agentScopes.orgId, orgId), eq(agentScopes.connectionId, row.id)));
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "database.disconnected",
       target: { type: "db_connection", id: row.id },
       details: { host: row.host, database: row.database },

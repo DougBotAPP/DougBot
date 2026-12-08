@@ -1,6 +1,7 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, asc, type Database, desc, eq, inArray, isNotNull, isNull, ne, notInArray, or, schema } from "@dougbot/db";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { caches } from "./cache";
 import { ForbiddenError, NotFoundError } from "./errors";
 import { publishOrgEvent } from "./events";
@@ -315,7 +316,7 @@ export async function restoreHostComputer(deps: Pick<HostDeps, "db" | "pubsub">,
       .where(eq(machines.id, row.id));
     await recordAudit(deps.db, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "machine.host_restored",
       target: { type: "machine", id: row.id },
       details: { name: row.name },

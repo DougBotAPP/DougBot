@@ -6,8 +6,10 @@ import { api } from "../api";
 import { hooks } from "../hooks";
 import { goodId } from "../ids";
 import { respond } from "../ipc";
+import { currentServerWindow } from "../main-ref";
 import { appConfigDir, appRoot, inspectorBuild, isMac } from "../paths";
 import * as servers from "../servers";
+import { DEFAULT_PARTITION, partitionFor, prepare as prepareSession } from "../sessions";
 import { placeOn, type Saved } from "../window-state";
 import {
   addLocalAppToDesktop,
@@ -41,9 +43,32 @@ interface StoredWindowEntry {
 }
 
 const openWindows = new Map<string, BrowserWindow>();
-const windowMeta = new Map<number, { key: string; orgId: string; appId: string }>();
+/** Each Mini-App window's workspace and app, and the server it belongs to (with several open side by side). */
+const windowMeta = new Map<number, { key: string; orgId: string; appId: string; origin: string }>();
 
 const keyOf = (orgId: string, appId: string) => `${orgId}:${appId}`;
+
+/**
+ * The server a Mini-App opens on: the asking page's own (`origin`, a server of the list), else the server of the
+ * window in front, else the one last chosen (docs/adr/doug-0156-desktop-multi-server-windows.md).
+ */
+export function appServer(
+  origin: string | undefined,
+  front: string | null,
+  chosen: URL | null,
+  list: readonly string[],
+): URL | null {
+  for (const candidate of [origin, front]) {
+    if (candidate && list.includes(candidate)) {
+      try {
+        return new URL(candidate);
+      } catch {
+        // Not an address: the next one.
+      }
+    }
+  }
+  return chosen;
+}
 
 function parseUrl(raw: string): URL | null {
   try {
@@ -132,11 +157,25 @@ function openExternalSafe(url: URL): void {
     .catch(() => {});
 }
 
-export async function openLocalAppWindow(input: { orgId: string; appId: string; title?: string }): Promise<void> {
+export async function openLocalAppWindow(input: {
+  orgId: string;
+  appId: string;
+  title?: string;
+  /** The asking page's server; the window in front's when none is named. */
+  origin?: string;
+}): Promise<void> {
   if (!goodId(input.orgId)) throw "bad organization id";
   if (!LOCAL_APP_ID.test(input.appId)) throw "bad app id";
-  const site = servers.current();
+  const site = appServer(
+    input.origin,
+    currentServerWindow()?.serverOrigin ?? null,
+    servers.current(),
+    servers.get().servers,
+  );
   if (!site) throw "no server chosen yet";
+  // Its pages load in the session of its server's windows, where that server's sign-in is.
+  const partition = partitionFor(site.origin);
+  prepareSession(partition);
 
   const key = keyOf(input.orgId, input.appId);
   const existing = openWindows.get(key);
@@ -183,13 +222,14 @@ export async function openLocalAppWindow(input: { orgId: string; appId: string; 
       webSecurity: true,
       devTools: inspectorBuild(),
       spellcheck: true,
+      ...(partition !== DEFAULT_PARTITION ? { partition } : {}),
     },
   });
 
   if (saved.maximized) win.maximize();
   openWindows.set(key, win);
   const senderId = win.webContents.id;
-  windowMeta.set(senderId, { key, orgId: input.orgId, appId: input.appId });
+  windowMeta.set(senderId, { key, orgId: input.orgId, appId: input.appId, origin: site.origin });
 
   if (!isMac() && process.platform === "win32") {
     win.setAppDetails?.({ appId: appBundleId(input.orgId, input.appId) });
@@ -257,14 +297,14 @@ export function closeAllLocalAppWindows(): void {
   windowMeta.clear();
 }
 
-export function isLocalAppSender(event: IpcMainInvokeEvent): { orgId: string; appId: string } | null {
+export function isLocalAppSender(event: IpcMainInvokeEvent): { orgId: string; appId: string; origin: string } | null {
   const meta = windowMeta.get(event.sender.id);
   if (!meta) return null;
   if (!event.senderFrame || event.senderFrame !== event.sender.mainFrame) return null;
   const parsed = parseUrl(event.senderFrame.url);
   if (!parsed || (parsed.protocol !== "http:" && parsed.protocol !== "https:")) return null;
-  if (!servers.get().servers.includes(parsed.origin)) return null;
-  return { orgId: meta.orgId, appId: meta.appId };
+  if (!servers.get().servers.includes(parsed.origin) || parsed.origin !== meta.origin) return null;
+  return { orgId: meta.orgId, appId: meta.appId, origin: meta.origin };
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -282,8 +322,8 @@ export function installLocalAppIpc(): void {
   ipcMain.handle(LOCAL_APP_CHANNELS.openChat, (event, raw) =>
     respond(async () => {
       const { sender, body } = checked(event, raw);
-      const site = servers.current();
-      if (!site) throw "no server chosen yet";
+      // The Mini-App's own server: its conversation opens in that server's window.
+      const site = new URL(sender.origin);
       const channelId = typeof body.channelId === "string" ? body.channelId : "";
       const threadId = typeof body.threadId === "string" && goodId(body.threadId) ? body.threadId : null;
       if (!goodId(channelId)) throw "bad channel id";

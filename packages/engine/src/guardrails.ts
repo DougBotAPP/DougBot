@@ -1,3 +1,4 @@
+import { actingFor } from "./audit-chain";
 /**
  * Workspace guardrails and governance (docs/adr/doug-0136-guardrails-and-governance.md): one policy object per
  * workspace in `organization_settings.guardrails` (`EXTRA_COLUMNS`), read through `getGuardrailsConfig`.
@@ -151,8 +152,13 @@ export function normalizeEmailDomainEntry(raw: string): string | null {
   return normalizeDomainEntry(at >= 0 ? s.slice(at + 1) : s);
 }
 
-/** A WhatsApp number or prefix as stored: its digits alone (`+55 (11) 9…` → `5511 9…`), 2 to 20 of them. */
+/**
+ * A WhatsApp number or prefix as stored: its digits alone (`+55 (11) 9…` → `5511 9…`), 2 to 20 of them. A group's
+ * address is kept whole (`120363…@g.us`), so a rule can name one group (docs/adr/doug-0161-whatsapp-group-autopilot.md).
+ */
 export function normalizeWhatsappEntry(raw: string): string | null {
+  const group = /^([\d-]{5,40})@g\.us$/i.exec(raw.trim());
+  if (group) return `${group[1]}@g.us`;
   const digits = raw.replace(/\D/g, "");
   return digits.length >= 2 && digits.length <= 20 ? digits : null;
 }
@@ -538,7 +544,7 @@ export async function updateGuardrailPolicies(
   }));
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: GUARDRAIL_AUDIT_ACTIONS.policiesUpdated,
     target: { type: "organization", id: orgId },
     details: { before: policySummary(before), after: policySummary(after) },
@@ -582,7 +588,7 @@ export async function setWorkspacePause(
   });
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: GUARDRAIL_AUDIT_ACTIONS.pauseChanged,
     target: { type: "organization", id: orgId },
     details: {
@@ -639,7 +645,7 @@ export async function setAgentPaused(
   });
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: GUARDRAIL_AUDIT_ACTIONS.agentPauseChanged,
     target: { type: "agent", id: agentId },
     details: {

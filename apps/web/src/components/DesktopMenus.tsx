@@ -215,6 +215,7 @@ export function MenuBarActions({ orgId }: { orgId: string }) {
   useEffect(() => {
     void thisMac.badge(waiting, unread).catch(() => {});
   }, [waiting, unread]);
+  // Clears only this window's part: the app sums every window's counts into the one badge (ADR doug-0156).
   useEffect(() => () => void thisMac.badge(0, 0).catch(() => {}), []);
   return null;
 }

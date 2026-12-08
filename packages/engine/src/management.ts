@@ -6,6 +6,7 @@ import { getAgent } from "./agents";
 import { decidableBySql } from "./approvals";
 import { listsAgentSql, managesAgent } from "./audience";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import type { AutoModels } from "./auto-model";
 import { type BusyMessageMode, DEFAULT_BUSY_MESSAGE_MODE, isBusyMessageMode } from "./busy-mode";
 import { caches } from "./cache";
@@ -290,7 +291,7 @@ export async function updateOrgSettings(
     if (input.mode !== undefined && modeBefore !== input.mode) {
       await recordAudit(tx, {
         orgId,
-        actor: { type: "person", id: actorId },
+        ...actingFor(actorId),
         action: "organization.mode_changed",
         target: { type: "organization", id: orgId },
         details: { from: modeBefore, to: input.mode },
@@ -750,7 +751,7 @@ export async function updateChannel(
       if (row && Object.keys(policyPatch).length > 0) {
         await recordAudit(tx, {
           orgId,
-          actor: { type: "person", id: actorId },
+          ...actingFor(actorId),
           action: "channel.policies_updated",
           target: { type: "channel", id: channelId },
           details: policyPatch,

@@ -1,6 +1,7 @@
 import { randomInt } from "node:crypto";
 import { and, type Database, eq, gt, isNull, schema } from "@dougbot/db";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import {
   cleanDeviceAudience,
   type DeviceAudience,
@@ -295,7 +296,7 @@ export async function denyDeviceJoin(deps: DeviceDeps, actorId: string, orgId: s
     .where(and(eq(machineDeviceCodes.id, request.id), eq(machineDeviceCodes.status, "pending")));
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "device.join_denied",
     target: { type: "device_code", id: request.id },
     details: { name: request.name, hostname: request.hostname, ip: request.requesterIp },

@@ -7,7 +7,7 @@ import type { MergeDone } from "./command-policy";
  */
 
 /** Bumped on breaking changes; the server refuses runners older than `MIN_RUNNER_PROTOCOL`. */
-export const MACHINE_PROTOCOL_VERSION = 82;
+export const MACHINE_PROTOCOL_VERSION = 84;
 export const MIN_RUNNER_PROTOCOL = 1;
 /** Protocol 76 (ADR doug-0100): native macOS automation ops (`mac.*`) and macOS ScreenSurface desktop use. */
 export const MAC_AUTOMATION_PROTOCOL = 76;
@@ -990,7 +990,7 @@ export const OWN_SIGN_INS_PROTOCOL = 81;
  * own config files, and a `brain.turn` of a `work` profile may carry `cliMcp`: the servers turned off for the
  * workspace's turns there. An older runner gets none of them.
  */
-export const CLI_MCP_PROTOCOL = 82;
+export const CLI_MCP_PROTOCOL = 84;
 /** The CLIs whose MCP servers the apps list and manage. */
 export const CLI_MCP_ENGINES = ["claude", "codex", "opencode"] as const;
 export type CliMcpEngine = (typeof CLI_MCP_ENGINES)[number];
@@ -1151,6 +1151,56 @@ export function parseCliMcpSnapshot(raw: unknown): CliMcpSnapshot | null {
   };
 }
 
+/**
+ * From this protocol on (additive; docs/adr/doug-0153-skills-from-the-computer.md): the person who connected a computer
+ * brings the skills its own Claude Code and Codex already have. `skills.find` lists the skill folders under
+ * `COMPUTER_SKILL_ROOTS` in the runner's home (each one's `SKILL.md` head, up to `COMPUTER_SKILL_HEAD_BYTES`), and
+ * `skills.read` returns one of them whole, up to `COMPUTER_SKILL_BYTES`. A system-mode runner answers neither: its home
+ * is root's, nobody's skills. Older runners answer `bad_request`: the server asks none of them.
+ */
+export const COMPUTER_SKILLS_PROTOCOL = 82;
+/** The folders of the runner's home a skill is looked for in, one skill per folder inside: what each CLI reads. */
+export const COMPUTER_SKILL_ROOTS = [
+  { root: ".claude/skills", cli: "claude" },
+  { root: ".codex/skills", cli: "codex" },
+  { root: ".agents/skills", cli: "agents" },
+] as const;
+export type ComputerSkillCli = (typeof COMPUTER_SKILL_ROOTS)[number]["cli"];
+/** How much of a `SKILL.md` `skills.find` sends: its frontmatter, where the name and description are. */
+export const COMPUTER_SKILL_HEAD_BYTES = 8 * 1024;
+/** At most this many skill folders listed: the frame stays small. */
+export const COMPUTER_SKILLS_MAX = 200;
+/** A skill folder `skills.read` sends, all files together, inside one frame (`MAX_FRAME_BYTES`, base64). */
+export const COMPUTER_SKILL_BYTES = 5 * 1024 * 1024;
+/** A skill folder of the computer: `folder` from the runner's home (`<root>/<name>`). */
+export interface ComputerSkillFolder {
+  folder: string;
+  cli: ComputerSkillCli;
+  /** The start of its `SKILL.md`, or null when it has none it can read. */
+  head: string | null;
+  /** Its files and their bytes together, as far as it looked. */
+  files: number;
+  bytes: number;
+}
+/** The test for a `skills.read` folder: one folder straight under one of `COMPUTER_SKILL_ROOTS`, nothing else. */
+export function isComputerSkillFolder(folder: unknown): folder is string {
+  if (typeof folder !== "string") return false;
+  const at = COMPUTER_SKILL_ROOTS.find((r) => folder.startsWith(`${r.root}/`));
+  if (!at) return false;
+  const name = folder.slice(at.root.length + 1);
+  return /^[^/\\\0]{1,128}$/.test(name) && name !== "." && name !== ".." && !name.startsWith(".");
+}
+/**
+ * From this protocol on (docs/adr/doug-0159-images-from-a-plan.md): `brain.route` with `image` makes one picture on a
+ * ChatGPT plan (`kind: "codex"`, Codex's own image tool) or a Gemini plan (`kind: "antigravity"`, the Antigravity CLI's
+ * `generate_image`), with every other tool off, in a temporary folder, and answers it inline (`image`), at most
+ * `PLAN_IMAGE_MAX_BYTES`. An older runner would read it as a plain route: the server never sends it one.
+ */
+export const PLAN_IMAGE_PROTOCOL = 83;
+/** The largest picture a plan's `brain.route` answers inline. */
+export const PLAN_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+/** How long a plan may take to draw one picture. */
+export const PLAN_IMAGE_TIMEOUT_MS = 240_000;
 /** How long a stopped agent's screen and browser commands are refused (a person can always ask it again later). */
 export const COMPUTER_USE_STOP_MS = 10 * 60_000;
 /** How recently an agent must have used the screen or a browser to be listed as using it. */
@@ -3052,6 +3102,12 @@ export interface BrainRouteRequest {
   effort?: string;
   /** How long the CLI may take, up to `ROUTE_TIMEOUT_MAX_MS`; absent: `ROUTE_TIMEOUT_MS`. */
   timeoutMs?: number;
+  /**
+   * `PLAN_IMAGE_PROTOCOL`: draw one picture from `prompt` instead of answering in `schema`'s shape (Codex or Gemini
+   * only; `schema` is then ignored and `timeoutMs` goes up to `PLAN_IMAGE_TIMEOUT_MS`). `aspect`: such as `1:1`,
+   * `16:9`, `9:16`, said to the model in words.
+   */
+  image?: { aspect?: string };
 }
 
 /** The Claude Code models a `brain.route` may ask for. */
@@ -3069,6 +3125,8 @@ export type BrainRouteReply =
       /** Every input token it read (cache included); `cacheRead` and `cacheWrite` say how much was cache. */
       usage: { input: number; output: number; cacheRead: number; cacheWrite: number };
       durationMs: number;
+      /** `PLAN_IMAGE_PROTOCOL`, a request with `image`: the picture it made (`json` is then empty). */
+      image?: { base64: string; contentType: string };
     }
   | { busy: true };
 
@@ -3574,6 +3632,10 @@ export type MachineRequest = (
   | { op: "cli.install"; action: "start" | "status" | "cancel"; tool?: InstallableCli }
   /** `IPHONE_DEV_MODE_PROTOCOL`: open Xcode on this Mac (it shows Developer Mode on a plugged iPhone). */
   | { op: "xcode.open" }
+  /** `COMPUTER_SKILLS_PROTOCOL`: the skill folders of the CLIs in the runner's home. */
+  | { op: "skills.find" }
+  /** `COMPUTER_SKILLS_PROTOCOL`: one of them whole (`isComputerSkillFolder`). */
+  | { op: "skills.read"; folder: string }
   /** Protocol 72: measure this computer, see where it stands, stop it, or set the limits a level asks for. */
   | {
       op: "machine.calibrate";
@@ -3696,6 +3758,8 @@ export const MACHINE_OPS: readonly MachineOp[] = [
   "clis.check",
   "cli.install",
   "xcode.open",
+  "skills.find",
+  "skills.read",
   "machine.calibrate",
   "egress.dial",
   "egress.proxy",
@@ -3920,6 +3984,10 @@ export interface MachineReplies {
   "clis.check": { executors: NonNullable<RunnerInfo["executors"]> };
   "cli.install": { install: CliInstall | null };
   "xcode.open": { opened: boolean };
+  /** `truncated`: more were there than `COMPUTER_SKILLS_MAX`. */
+  "skills.find": { skills: ComputerSkillFolder[]; truncated?: boolean };
+  /** Each file from the skill folder, its path inside it and its bytes in base64. */
+  "skills.read": { files: { path: string; base64: string }[] };
   /** `limits`: after `apply`, what they are now and what they were. */
   "machine.calibrate": {
     calibration: CalibrationRun | null;
@@ -4989,6 +5057,7 @@ export function parseServerFrame(raw: string): ServerFrame | null {
       return null;
     }
     if (f.op === "t3.status" && f.accounts !== undefined && !Array.isArray(f.accounts)) return null;
+    if (f.op === "skills.read" && !isComputerSkillFolder(f.folder)) return null;
   }
   if ((f.type === "cancel" || f.type === "request") && !isString(f.id)) return null;
   if (f.type === "task.ack" && !isString(f.taskId)) return null;

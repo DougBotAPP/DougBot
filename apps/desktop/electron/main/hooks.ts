@@ -22,8 +22,17 @@ export interface AppHooks {
   resizePage(label: string, width: number, height: number): void;
   /** The main window's page address now; null while it has none (no window, or its cover only). */
   mainPageUrl(): string | null;
-  /** The main window shows `url` (opening it first when it isn't there), switching to that server. */
-  showUrl(url: string): void | Promise<void>;
+  /**
+   * The window on `url`'s server shows it (opening one first when none shows that server, or another one with
+   * `newWindow`); the other servers' windows stay as they are.
+   */
+  showUrl(url: string, options?: { newWindow?: boolean }): void | Promise<void>;
+  /** The servers some window shows now. */
+  openOrigins(): string[];
+  /** A server's address `old` is known by `next` now: its windows are that server's still. */
+  serverMoved(old: string, next: string): void;
+  /** A server left the list: its windows close, or the last one moves on (`main-window.ts` `serverRemoved`). */
+  serverRemoved(origin: string): void | Promise<void>;
   /** Opens one installed Mini-App in its standalone window (`dougbot://app/<orgId>/<appId>?window=1`). */
   openLocalApp(orgId: string, appId: string): void | Promise<void>;
   /** The main window on the server open now, or the first run while there is none (`open_app`). */
@@ -65,6 +74,9 @@ const defaults: AppHooks = {
   resizePage: nothing,
   mainPageUrl: () => null,
   showUrl: nothing,
+  openOrigins: () => [],
+  serverMoved: nothing,
+  serverRemoved: nothing,
   openLocalApp: nothing,
   openMain: nothing,
   hideMain: nothing,

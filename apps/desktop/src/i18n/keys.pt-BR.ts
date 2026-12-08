@@ -155,6 +155,7 @@ export const desktopPtBR = {
       stopped: "{{agent}} parou de usar este computador",
     },
     open: "Abrir o DougBot",
+    newWindow: "Nova janela",
     prefs: "Preferências…",
     quit: "Sair do DougBot",
     pausedFor1h: "Pausado por 1 hora",
@@ -213,6 +214,11 @@ export const desktopPtBR = {
     addTitle: "Adicionar um workspace",
     addLead: "Os que você já tem continuam aqui, cada um com o seu login.",
     addCloud: "Criar um workspace no DougBot",
+  },
+  start: {
+    title: "Monte seu time de IA.",
+    lead: "Seus agentes trabalham neste {{device}}, de graça, enquanto ele estiver ligado.",
+    haveServerAsk: "Já tem um servidor?",
   },
   place: {
     title: "Onde fica o seu DougBot?",
@@ -400,6 +406,7 @@ export const desktopPtBR = {
     hereTailnet: "Roda aqui · na sua rede do Tailscale",
     open: "Abrir",
     openNow: "Aberto agora",
+    openNewWindow: "Abrir em nova janela",
     add: "Adicionar um servidor…",
     manage: "Gerenciar servidores…",
     more: "Mais de {{host}}",
@@ -1032,6 +1039,10 @@ export const desktopPtBR = {
     tailnetOff: "Conecte o Tailscale neste {{device}} para abrir o DougBot.",
     tailnetUp: "No terminal: sudo tailscale up",
     tailnetTray: "Abra pelo ícone perto do relógio.",
+    /** Tailscale is connected here, and the server's Tailscale address still doesn't answer. */
+    tailnetSilent:
+      "O Tailscale está conectado, mas o DougBot ainda não responde no endereço dele neste {{device}} · tentando de novo…",
+    tailnetDns: "Confira se o DNS do Tailscale está ligado nas preferências dele.",
     onlyHere: "Usar só neste {{device}}",
     start: "Iniciar",
     copy: "Copiar os detalhes",
@@ -1064,6 +1075,7 @@ export const desktopPtBR = {
     quit: "Sair do DougBot",
     servers: "Servidores",
     file: "Arquivo",
+    newWindow: "Nova janela",
     newChannel: "Novo canal",
     newAgent: "Novo agente",
     search: "Buscar ou perguntar…",

@@ -108,17 +108,15 @@ describe("the landing and its waiting list", () => {
       expect(own.querySelector("pre")?.textContent).toBe("curl -fsSL https://dougbot.app/install | sh");
       expect([...own.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([
         "https://github.com/DougBotAPP/DougBot",
+        "https://apps.apple.com/us/app/dougbot/id6834280635",
         "/docs",
         "/docs/install-on-a-server",
         "mailto:dev@dougbot.app",
       ]);
-      // The hero leads to the implementation list, to the install and to the code.
+      // The hero leads to the implementation list and GitHub (no "Instalar grátis" CTA in hero, PR #443); nav links to #instalar.
       expect(screen().getByRole("link", { name: "Implementar na minha empresa" }).getAttribute("href")).toBe("#lista");
-      expect(
-        screen()
-          .getByRole("link", { name: /Instalar grátis/ })
-          .getAttribute("href"),
-      ).toBe("#instalar");
+      expect(screen().queryByRole("link", { name: /Instalar grátis/ })).toBeNull();
+      expect(screen().getByRole("link", { name: "Instalar" }).getAttribute("href")).toBe("#instalar");
       for (const link of screen().getAllByRole("link", { name: "DougBot no GitHub (abre em outra aba)" })) {
         expect(link.getAttribute("href")).toBe("https://github.com/DougBotAPP/DougBot");
         expect(link.getAttribute("target")).toBe("_blank");

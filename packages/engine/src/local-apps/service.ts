@@ -3,6 +3,7 @@ import type { BlobStoreResolver, PubSub } from "@dougbot/adapters";
 import { and, desc, eq, inArray, rowsOf, schema, sql } from "@dougbot/db";
 import { type ArtifactDeps, getArtifact } from "../artifacts";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { publishListChanged } from "../events";
 import { can, type Membership, requirePermission } from "../organizations";
@@ -354,7 +355,7 @@ export async function saveLocalApp(
     });
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: "local_app.saved",
       target: { type: "local_app", id },
       details: { name: normalizedName, artifactId: artifact.id, agentId },
@@ -448,7 +449,7 @@ export async function removeLocalApp(
     }
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: "local_app.removed",
       target: { type: "local_app", id: appId },
       details: { name: row.name, sample: row.sample },

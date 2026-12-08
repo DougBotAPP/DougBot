@@ -15,6 +15,7 @@ import type {
 import type { CrmApi } from "../crm/api";
 import type { DashboardsApi } from "../dashboards/api";
 import type { KanbanApi } from "../kanban/api";
+import type { AiGovernanceApi } from "../lib/ai-governance-types";
 import type { ChatPrefs } from "../lib/chat-look";
 import type { OnboardingStepId } from "../lib/onboarding";
 import type { PageAnnotation, PageRef, PageViewport } from "../lib/page-ref";
@@ -26,7 +27,7 @@ import type { AudienceChoice } from "../lib/who-sees";
 import type { WikiAccess } from "../lib/wiki";
 import type { WorkAreaAnswer } from "../lib/work-area";
 import type { LiveApi } from "../live/api";
-import type { LiveRefInput } from "../live/types";
+import type { FileComment, LiveRefInput } from "../live/types";
 import type { LocalAppsApi } from "../local-apps/api";
 import type { MarketplaceApi } from "../marketplace/api";
 import type { MediaApi } from "../media/types";
@@ -75,6 +76,9 @@ import type {
   WhatsAppChatSuggestion,
   WhatsAppFileInput,
   WhatsAppFileSent,
+  WhatsAppGroupConfig,
+  WhatsAppGroupConfigInput,
+  WhatsAppGroupInfo,
   WhatsAppInstructionsDraft,
   WhatsAppMediaTab,
   WhatsAppMessage,
@@ -93,6 +97,7 @@ import type {
   AccountDeletionPlan,
   AccountLoginStart,
   AccountLoginStatus,
+  AccountMachine,
   ActiveRun,
   AdminAsk,
   Agent,
@@ -156,7 +161,9 @@ import type {
   ArtifactSharing,
   ArtifactVersion,
   AskToJoinResult,
+  AuditEvidence,
   AuditExportQuery,
+  AuditIntegrity,
   AuditPage,
   AuditQuery,
   AuthConfig,
@@ -220,6 +227,11 @@ import type {
   DatabaseConnection,
   DatabaseConnectionInput,
   DatabaseTable,
+  DataCatalogEntry,
+  DataCatalogPatch,
+  DataFoundationReport,
+  DataSource,
+  DataSourceKind,
   DeletionProofInput,
   DesktopPictureView,
   DesktopRelease,
@@ -318,6 +330,7 @@ import type {
   MachineAccessReduce,
   MachineAccount,
   MachineAccountKind,
+  MachineLink,
   MachineOutages,
   MachinePause,
   MachineTask,
@@ -327,6 +340,8 @@ import type {
   MailFolder,
   MailImapInput,
   MailProviders,
+  McpEventSubscription,
+  McpEventSubscriptionInput,
   Me,
   Member,
   Memory,
@@ -457,7 +472,7 @@ import type {
   SandboxSettings,
   SandboxSettingsInput,
   SaveRunSkillInput,
-  ScheduleParse,
+  ScheduleOrOnceParse,
   ScopeGrant,
   ScreenKind,
   SearchFilterInput,
@@ -480,6 +495,7 @@ import type {
   SidebarView,
   SignInOptions,
   Skill,
+  SkillComputer,
   SkillDetail,
   SkillInput,
   SkillLearningMode,
@@ -1286,7 +1302,7 @@ export interface ApiClient {
     /** The workspace's approvals level; `everyAgent` also clears every agent's own choice. */
     setApprovalsLevel(
       orgId: string,
-      input: { level: ApprovalsLevel; everyAgent?: boolean },
+      input: { level: ApprovalsLevel; everyAgent?: boolean; neverAskReason?: string },
     ): Promise<{ level: ApprovalsLevel; ownAgents: number }>;
     /** The workspace default busy-message mode (docs/adr/doug-0091-steer-like-lab.md). */
     setBusyMessageMode(orgId: string, input: { mode: BusyMessageMode }): Promise<{ mode: BusyMessageMode }>;
@@ -1361,6 +1377,12 @@ export interface ApiClient {
     audit(orgId: string, query?: AuditQuery & { before?: string; limit?: number }): Promise<AuditPage>;
     /** Where the audit's export downloads from (administrators): the same filters, as CSV or JSON. */
     auditExportUrl(orgId: string, query?: AuditExportQuery): string;
+    /** Whether the audit trail is whole (docs/adr/doug-0152): its chain walked, its checkpoints checked. */
+    auditIntegrity(orgId: string, options?: { full?: boolean }): Promise<AuditIntegrity>;
+    /** The control map and the trail's integrity, for whoever exports the audit (ADR doug-0152). */
+    auditEvidence(orgId: string, locale?: string): Promise<AuditEvidence>;
+    /** Where the evidence pack for a period downloads from (a ZIP; `from`/`to` as `YYYY-MM-DD`). */
+    auditEvidencePackUrl(orgId: string, period: { from: string; to: string; locale?: string }): string;
     /** Settings › Governance (docs/adr/doug-0136-guardrails-and-governance.md): guardrails, levels, events. */
     governance(orgId: string): Promise<GovernanceOverview>;
     /** Changes the policies (`configure`): only what is sent. Never the pause. */
@@ -1374,6 +1396,17 @@ export interface ApiClient {
     removeOrgApprovalRule(orgId: string, ruleId: string): Promise<{ agentId: string; ruleId: string }>;
     /** Reads a text with DLP, nothing recorded: the workspace's settings, or `dlp` being edited. */
     testDlp(orgId: string, input: DlpTestInput): Promise<DlpTestResult>;
+    /** The 15 Data Foundation protocols against the workspace (docs/adr/doug-0152-data-foundation.md). */
+    dataFoundation(orgId: string): Promise<DataFoundationReport>;
+    /** The sources agents read, each with its catalog entry. */
+    dataCatalog(orgId: string): Promise<{ sources: DataSource[] }>;
+    /** Catalogs one source (`configure`). */
+    setDataCatalogEntry(
+      orgId: string,
+      kind: DataSourceKind,
+      sourceId: string,
+      patch: DataCatalogPatch,
+    ): Promise<DataCatalogEntry>;
   };
   /** A workspace's roles (ADR 0085): every member reads them; who may manage roles changes those below theirs. */
   roles: {
@@ -1766,6 +1799,11 @@ export interface ApiClient {
          */
         liveRef?: LiveRefInput;
         /**
+         * With `liveRef`: a comment on that part of the file, which the agent it names carries out
+         * (docs/adr/doug-0152-comments-the-agent-carries-out.md). The server stores `meta.comment`.
+         */
+        comment?: boolean;
+        /**
          * The web page open beside the conversation (docs/adr/doug-0078-browser-extension.md) or annotated visually
          * (docs/adr/doug-0087-browser-annotation-mode.md). The server stores `meta.page`; 400 `message.page` for an
          * address that isn't http or https.
@@ -1783,6 +1821,8 @@ export interface ApiClient {
      * no-AI card or the person's message. 409 `ai.still_missing` while there's still no AI.
      */
     answerNow(orgId: string, messageId: string): Promise<{ runs: { agentId: string; runId: string }[] }>;
+    /** "Resolver" / "Reabrir" a comment on a live file (doug-0152); everyone there hears `message.comment`. */
+    setComment(orgId: string, messageId: string, state: FileComment["state"]): Promise<FileComment>;
     /** The returns agents set in a conversation, still to come, the soonest first (`[]` while the server lacks it). */
     followUps(orgId: string, channelId: string): Promise<PendingReturn[]>;
     /**
@@ -2034,6 +2074,14 @@ export interface ApiClient {
     desktopLatest(target: string, arch: string): Promise<DesktopRelease | null>;
     /** Offline computers that agents wait for, and where they could move. */
     outages(orgId: string): Promise<MachineOutages>;
+    /** The person's own computers in every workspace they are in, and whether each is in this one (doug-0160). */
+    accountMachines(orgId: string): Promise<AccountMachine[]>;
+    /** People's own computers from their other workspaces brought into this one. */
+    links(orgId: string): Promise<MachineLink[]>;
+    /** Brings one of your own computers from another workspace into this one. */
+    link(orgId: string, machineId: string): Promise<MachineLink>;
+    /** Takes a brought computer out of this workspace (its owner or an administrator). */
+    unlink(orgId: string, machineId: string): Promise<void>;
     /** A computer's line: the turns working on it and the runs waiting for room, in order. */
     queue(orgId: string, machineId: string): Promise<ComputerQueue>;
     /** Moves waiting agents off an offline computer (their waiting runs follow where they can). */
@@ -2117,6 +2165,13 @@ export interface ApiClient {
       forAgentId?: string,
       personal?: boolean,
     ): Promise<SkillDetail[]>;
+    /**
+     * The skills the person's own computers already have for Claude Code and Codex, read now (older servers: absent;
+     * docs/adr/doug-0153-skills-from-the-computer.md). `personal`: `replaces` compared with the person's own skills.
+     */
+    computer?(orgId: string, personal?: boolean): Promise<{ computers: SkillComputer[] }>;
+    /** Installs the skill folders picked on one of the person's computers (their `folder`). */
+    importComputer?(orgId: string, machineId: string, folders: string[], personal?: boolean): Promise<SkillDetail[]>;
     update(orgId: string, id: string, patch: SkillPatch): Promise<SkillDetail>;
     /** Fetch the link again (`url` skills). */
     reimport(orgId: string, id: string): Promise<SkillDetail>;
@@ -2374,6 +2429,8 @@ export interface ApiClient {
    * history. 404 `wallet.off` on a server without a wallet (`AuthConfig.wallet` null).
    */
   wallet?: WalletApi;
+  /** AI governance (docs/adr/doug-0152-auditable-ai-governance.md, part 2): inventory, reviews and incidents. */
+  aiGovernance?: AiGovernanceApi;
   portal?: {
     /** Every client with its counts per column, and how fresh the portal's side is. */
     overview(orgId: string): Promise<PortalOverview>;
@@ -2650,7 +2707,12 @@ export interface ApiClient {
   routines: {
     list(orgId: string): Promise<Routine[]>;
     /** `timezone`: IANA zone to read the phrase in (default: the person's own, then the org's). */
-    parseSchedule(orgId: string, phrase: string, timezone?: string): Promise<ScheduleParse>;
+    parseSchedule(
+      orgId: string,
+      phrase: string,
+      timezone?: string,
+      options?: { allowOnce?: boolean },
+    ): Promise<ScheduleOrOnceParse>;
     create(orgId: string, input: RoutineInput): Promise<Routine>;
     setActive(orgId: string, id: string, active: boolean): Promise<Routine>;
     runNow(orgId: string, id: string): Promise<Routine>;
@@ -2678,6 +2740,18 @@ export interface ApiClient {
     /** A new signing secret, shown this once. */
     newHookSecret(orgId: string, id: string): Promise<{ secret: string; hook: RoutineHook }>;
     removeHookSecret(orgId: string, id: string): Promise<RoutineHook>;
+    /** An MCP event routine's subscriptions (doug-0159). */
+    mcpEvents(orgId: string, id: string): Promise<McpEventSubscription[]>;
+    addMcpEvent(orgId: string, id: string, input: McpEventSubscriptionInput): Promise<McpEventSubscription>;
+    updateMcpEvent(
+      orgId: string,
+      id: string,
+      subscriptionId: string,
+      patch: Partial<McpEventSubscriptionInput>,
+    ): Promise<McpEventSubscription>;
+    removeMcpEvent(orgId: string, id: string, subscriptionId: string): Promise<void>;
+    /** Reconnect now: the last error cleared, listening again at the next tick. */
+    reconnectMcpEvent(orgId: string, id: string, subscriptionId: string): Promise<McpEventSubscription>;
     /** "Testar": a sample call; the agent is told it is a test. */
     testHook(orgId: string, id: string): Promise<{ runId: string | null; hook: RoutineHook }>;
     /** Whether GitHub's or Sentry's webhook works here, and where and with what to set it up. */
@@ -3456,6 +3530,11 @@ export interface ApiClient {
       chatId: string,
       input: { member: string | null; client: string | null },
     ): Promise<{ member: string | null; client: string | null }>;
+    /** A group's autopilot settings (docs/adr/doug-0161-whatsapp-group-autopilot.md). */
+    groupConfig?(orgId: string, chatId: string): Promise<WhatsAppGroupConfig>;
+    setGroupConfig?(orgId: string, chatId: string, input: WhatsAppGroupConfigInput): Promise<WhatsAppGroupConfig>;
+    /** A group's subject and members, each with the workspace member it is linked to. */
+    groupInfo?(orgId: string, chatId: string): Promise<WhatsAppGroupInfo>;
     /** The approval portal's clients a contact may be. */
     clients(orgId: string): Promise<{ clients: string[] }>;
     /** The voices a number's agent may speak in. */

@@ -201,6 +201,118 @@ export const houseVoiceCost = (t: HouseVoiceTokens) =>
 /** A credit of the wallet is a thousandth of a dollar (Zim Mídia's catalog): in nano-USD. */
 export const CREDIT_NANO_USD = 1_000_000;
 
-/** Which voice engine a workspace's calls use: the house voice (credits) or GPT-Live on its own key. */
-export const LIVE_VOICE_ENGINES = ["house", "gpt-live"] as const;
+// ─── Gemini Live: Google's native audio model ────────────────────────────────
+//
+// A third engine for calls, Ouvir and samples (docs/adr/doug-0157-gemini-live-voice.md): the workspace's own Gemini key
+// (its `gemini` provider key) or the server's (`LIVE_VOICE_GEMINI_KEY`). The audio goes through this server like the
+// house voice's: the app sends PCM16 at 16 kHz and hears PCM16 at 24 kHz, and the key never leaves the server.
+
+/** The model, unless the server names another (`GEMINI_LIVE_MODEL`). */
+export const GEMINI_LIVE_MODEL = "gemini-2.5-flash-native-audio-preview-12-2025";
+/** The Live API's socket (`BidiGenerateContent`); the key goes in the `x-goog-api-key` header, never the address. */
+export const GEMINI_LIVE_URL =
+  "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
+/** What the model hears: 16-bit little-endian mono at this rate. */
+export const GEMINI_VOICE_INPUT_SAMPLE_RATE = 16_000;
+/** What it says: 16-bit little-endian mono at this rate. */
+export const GEMINI_VOICE_OUTPUT_SAMPLE_RATE = 24_000;
+export const DEFAULT_GEMINI_VOICE = "Aoede";
+
+/** One of Gemini Live's prebuilt voices, how it sounds and Google's one word for it. */
+export interface GeminiVoiceInfo {
+  id: string;
+  /** How it's shown: the voice's own name, never translated. */
+  label: string;
+  presentation: "feminine" | "masculine";
+  /** Google's word for it, translated by the apps (`liveVoice.voices.trait.*`). */
+  trait: "breezy" | "informative" | "excitable" | "firm" | "youthful" | "upbeat" | "bright";
+}
+
+/** The voices offered (Google's prebuilt voices, all multilingual), the default first. */
+export const GEMINI_VOICE_CATALOG = [
+  { id: "Aoede", label: "Aoede", presentation: "feminine", trait: "breezy" },
+  { id: "Charon", label: "Charon", presentation: "masculine", trait: "informative" },
+  { id: "Kore", label: "Kore", presentation: "feminine", trait: "firm" },
+  { id: "Fenrir", label: "Fenrir", presentation: "masculine", trait: "excitable" },
+  { id: "Leda", label: "Leda", presentation: "feminine", trait: "youthful" },
+  { id: "Puck", label: "Puck", presentation: "masculine", trait: "upbeat" },
+  { id: "Zephyr", label: "Zephyr", presentation: "feminine", trait: "bright" },
+  { id: "Orus", label: "Orus", presentation: "masculine", trait: "firm" },
+] as const satisfies readonly GeminiVoiceInfo[];
+
+export const GEMINI_VOICES = GEMINI_VOICE_CATALOG.map((v) => v.id);
+export type GeminiVoice = (typeof GEMINI_VOICE_CATALOG)[number]["id"];
+
+export const isGeminiVoice = (v: unknown): v is GeminiVoice =>
+  typeof v === "string" && (GEMINI_VOICES as readonly string[]).includes(v);
+
+export const geminiVoiceInfo = (v: string): GeminiVoiceInfo | undefined => GEMINI_VOICE_CATALOG.find((x) => x.id === v);
+
+/**
+ * An agent's Gemini voice: the one picked, else one that sounds like its GPT-Live voice (feminine or masculine), the
+ * same agent always getting the same one.
+ */
+export function geminiVoiceFor(agentId: string, chosen?: string | null, liveVoice?: string | null): string {
+  if (chosen && isGeminiVoice(chosen)) return chosen;
+  return geminiVoiceChoices(agentId, liveVoice)[0] ?? DEFAULT_GEMINI_VOICE;
+}
+
+/** The Gemini voices an agent with none picked may get, its own first: those that sound like its GPT-Live voice. */
+export function geminiVoiceChoices(agentId: string, liveVoice?: string | null): string[] {
+  const presentation = liveVoiceInfo(
+    liveVoice && isLiveVoice(liveVoice) ? liveVoice : liveVoiceFor(agentId),
+  )?.presentation;
+  const pool = GEMINI_VOICE_CATALOG.filter((v) => !presentation || v.presentation === presentation).map((v) => v.id);
+  let hash = 0;
+  for (const ch of agentId) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  const own = pool.length ? hash % pool.length : 0;
+  return [...pool.slice(own), ...pool.slice(0, own)];
+}
+
+/**
+ * What Gemini Live costs, in nano-USD a token (Google's price for the native audio model, 2026-12-08): text in
+ * US$ 0.50, audio in US$ 3, text out US$ 2 and audio out US$ 12 a million tokens.
+ */
+export const GEMINI_VOICE_NANO_USD_PER_TOKEN = {
+  audioIn: 3_000,
+  textIn: 500,
+  audioOut: 12_000,
+  textOut: 2_000,
+} as const;
+
+export interface GeminiVoiceTokens {
+  audioIn: number;
+  textIn: number;
+  audioOut: number;
+  textOut: number;
+}
+
+export const geminiVoiceCost = (t: GeminiVoiceTokens) =>
+  Math.round(
+    t.audioIn * GEMINI_VOICE_NANO_USD_PER_TOKEN.audioIn +
+      t.textIn * GEMINI_VOICE_NANO_USD_PER_TOKEN.textIn +
+      t.audioOut * GEMINI_VOICE_NANO_USD_PER_TOKEN.audioOut +
+      t.textOut * GEMINI_VOICE_NANO_USD_PER_TOKEN.textOut,
+  );
+
+/** Audio is 32 tokens a second each way (Google's count). */
+export const GEMINI_AUDIO_TOKENS_PER_SECOND = 32;
+
+/**
+ * A session's cost when the model reported no usage (a socket that dropped before any): every second heard, and a
+ * third of them spoken. An estimate, so the agent's budget still counts the call.
+ */
+export const geminiVoiceCostForSeconds = (seconds: number) =>
+  geminiVoiceCost({
+    audioIn: Math.ceil(seconds) * GEMINI_AUDIO_TOKENS_PER_SECOND,
+    textIn: 0,
+    audioOut: Math.ceil((Math.ceil(seconds) * GEMINI_AUDIO_TOKENS_PER_SECOND) / 3),
+    textOut: 0,
+  });
+
+/**
+ * Which voice engine a workspace's calls use: the house voice (credits), GPT-Live on its own key, or Gemini Live on
+ * its own Gemini key (docs/adr/doug-0157-gemini-live-voice.md).
+ */
+export const LIVE_VOICE_ENGINES = ["house", "gpt-live", "gemini"] as const;
 export type LiveVoiceEngine = (typeof LIVE_VOICE_ENGINES)[number];

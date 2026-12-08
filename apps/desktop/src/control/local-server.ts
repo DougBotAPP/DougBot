@@ -92,9 +92,14 @@ export function tailscaleFrom(platform: Platform, tailnet: Tailnet | null): "app
   return tailnet?.state === "off" && !tailnet.app ? "terminal" : "app";
 }
 const COVER_TAILNET = { app: "openTailscale", tray: "tailnetTray", terminal: "tailnetUp" } as const;
-/** After the cover's "Connect Tailscale on this {{device}}…": the Open Tailscale button, or how it connects. */
+/**
+ * What the cover says when the server here doesn't answer at its Tailscale address: with Tailscale connected here, that
+ * it is and the address still doesn't answer (`tailnetDns`: its name, Tailscale's DNS or its HTTPS, never "connect it",
+ * which left a connected person stuck); otherwise, after "Connect Tailscale on this {{device}}…", the Open Tailscale
+ * button or how it connects.
+ */
 export const coverTailnet = (platform: Platform, tailnet: Tailnet | null) =>
-  COVER_TAILNET[tailscaleFrom(platform, tailnet)];
+  tailnet?.state === "on" ? "tailnetDns" : COVER_TAILNET[tailscaleFrom(platform, tailnet)];
 /**
  * Why reach didn't turn on: HTTPS off in the tailnet, Tailscale's permission (Linux), Tailscale missing or refusing,
  * Tailscale installed but not connected here (`app`: its Mac app is there to open), the person stopped waiting for

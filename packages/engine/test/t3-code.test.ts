@@ -349,14 +349,21 @@ describe("T3 Code orchestration engine module (ADR doug-0137)", () => {
 
     // Context + leanSystem injects and prioritizes playbook for coding agents only
     const juninSys = systemText(
-      (await buildRunContext(f.db, juninRun.run, junin, { maxMessages: 10, toolsAvailable: true })).system,
+      (await buildRunContext(f.db, juninRun.run, junin, { maxMessages: 10, toolsAvailable: true, t3Code: true }))
+        .system,
     );
     const claraSys = systemText(
-      (await buildRunContext(f.db, nonCoderRun.run, nonCoder, { maxMessages: 10, toolsAvailable: true })).system,
+      (await buildRunContext(f.db, nonCoderRun.run, nonCoder, { maxMessages: 10, toolsAvailable: true, t3Code: true }))
+        .system,
     );
     expect(juninSys).toContain(`# ${T3_CODER_HEADING}`);
     expect(juninSys).toContain(T3_CODER_PLAYBOOK.slice(0, 80));
     expect(claraSys).not.toContain(`# ${T3_CODER_HEADING}`);
+    // A coding agent whose run holds no `t3_*` tool (no T3 Code on its computer) never reads the playbook.
+    const withoutT3 = systemText(
+      (await buildRunContext(f.db, juninRun.run, junin, { maxMessages: 10, toolsAvailable: true })).system,
+    );
+    expect(withoutT3).not.toContain(`# ${T3_CODER_HEADING}`);
 
     const leaned = leanSystem(juninSys, 16_000);
     expect(leaned.text).toContain(`# ${T3_CODER_HEADING}`);

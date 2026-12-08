@@ -8,6 +8,7 @@
 import { VaultSourceError } from "@dougbot/adapters";
 import { and, count, type Executor, eq, schema } from "@dougbot/db";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { UUID } from "../authority";
 import { NotFoundError, ValidationError } from "../errors";
 import { publishVaultChanged } from "../events";
@@ -82,7 +83,7 @@ function auditConnection(
 ) {
   return recordAudit(db, {
     orgId: row.orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action,
     target: { type: "vault_connection", id: row.id },
     details: { kind: row.kind, label: row.label, scope: scopeOf(row.ownerUserId), ...extra },

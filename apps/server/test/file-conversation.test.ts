@@ -116,3 +116,45 @@ test("a message there points at what was selected; another file or conversation 
   expect(head.conversation.count).toBe(3);
   expect(head.conversation.participants.map((p) => p.type)).toEqual(["person", "person"]);
 });
+
+test("a comment on the file is open, resolved and opened again by who reads the file (doug-0152)", async () => {
+  const { owner, org, api, as, make } = await seeded();
+  const doc = await make({ kind: "document", title: "Relatório", channelId: org.channelId });
+  const at = (await (await api(`/artifacts/${doc.id}/conversation`, { json: {} })).json()) as Ref;
+  const posted = await api(`/channels/${at.channelId}/messages`, {
+    json: {
+      body: "Deixa mais curto",
+      threadId: at.rootId,
+      liveRef: { artifactId: doc.id, selection: { label: "Trecho", text: "Vendas" } },
+      comment: true,
+    },
+  });
+  expect(posted.status).toBe(201);
+  const message = (await posted.json()) as Msg;
+  expect(message.meta.comment).toEqual({ state: "open" });
+
+  // Without the part of a file it points at, no comment.
+  const loose = await api(`/channels/${org.channelId}/messages`, { json: { body: "solto", comment: true } });
+  expect(loose.status).toBe(400);
+
+  const done = await api(`/messages/${message.id}/comment`, { method: "PUT", json: { state: "done" } });
+  expect(done.status).toBe(200);
+  expect(await done.json()).toMatchObject({ state: "done", doneBy: { type: "person" } });
+  const open = await api(`/messages/${message.id}/comment`, { method: "PUT", json: { state: "open" } });
+  expect(await open.json()).toEqual({ state: "open" });
+
+  // Someone who doesn't read the file finds no comment.
+  const ana = await joinByInvitation(t, owner, org.orgId, "ana@example.com");
+  const room = (await (await api("/channels", { json: { name: "eng", visibility: "private" } })).json()) as {
+    id: string;
+  };
+  const hidden = await make({ kind: "document", title: "Salários", channelId: room.id });
+  const hiddenAt = (await (await api(`/artifacts/${hidden.id}/conversation`, { json: {} })).json()) as Ref;
+  const secret = (await (
+    await api(`/channels/${hiddenAt.channelId}/messages`, {
+      json: { body: "x", threadId: hiddenAt.rootId, liveRef: { artifactId: hidden.id }, comment: true },
+    })
+  ).json()) as Msg;
+  const refused = await as(ana, `/messages/${secret.id}/comment`, { method: "PUT", json: { state: "done" } });
+  expect(refused.status).toBe(404);
+});

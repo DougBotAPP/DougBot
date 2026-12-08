@@ -30,6 +30,7 @@ import {
 import { and, type Database, desc, eq, gte, ilike, isNull, lt, or, schema, sql } from "@dougbot/db";
 import { requireAgentManager } from "../agents";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { caches } from "../cache";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
 import { createRoutine, deleteRoutine, type RoutineDeps } from "../routines";
@@ -710,7 +711,7 @@ export async function createAgentMailbox(
   });
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "mail.account_connected",
     target: { type: "agent", id: agentId },
     details: { via: AGENT_MAIL_VIA, address },
@@ -764,7 +765,7 @@ export async function removeAgentMailbox(
       .where(eq(mailAccounts.id, row.id));
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "mail.account_disconnected",
       target: { type: "agent", id: agentId },
       details: { via: AGENT_MAIL_VIA, address: row.address },

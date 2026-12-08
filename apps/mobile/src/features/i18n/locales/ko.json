@@ -49,6 +49,7 @@
     "startDictate": "메시지 말로 쓰기",
     "turnOnVoice": "음성 켜기",
     "starting": "{{name}} 호출 중",
+    "dictating": "{{name}}에게 말로 보내는 중",
     "signInTitle": "에이전트와 대화하려면 로그인하세요",
     "signInBody": "로그인하면 바로 대화가 시작돼요.",
     "bar": {
@@ -61,12 +62,14 @@
     },
     "ios": {
       "title": "이 iPhone에서",
-      "action": "동작 버튼",
-      "actionSteps": "iPhone 설정에서 동작 버튼을 열고 단축어를 고른 다음 에이전트와 대화 또는 에이전트에게 말로 보내기를 누르세요.",
+      "control": "동작 버튼",
+      "controlSteps": "iPhone 설정에서 동작 버튼을 열고 제어 항목을 고른 다음 DougBot에게 말로 보내기를 누르세요. 한 번 누르면 녹음하고 다시 누르면 보내요. iOS 18 이상.",
+      "action": "단축어로 동작 버튼",
+      "actionSteps": "iPhone 설정에서 동작 버튼을 열고 단축어를 고른 다음 DougBot에게 말로 보내기 또는 DougBot과 대화를 누르세요.",
       "lock": "잠금 화면 버튼",
       "lockSteps": "잠금 화면을 길게 누르고 사용자화를 누른 뒤 아래 버튼 하나를 빼고 +를 눌러 단축어를 고르세요. iOS 18 이상.",
       "siri": "Siri로",
-      "siriSteps": "이렇게 말하세요: DougBot에서 내 에이전트와 대화.",
+      "siriSteps": "이렇게 말하세요: DougBot에서 내 에이전트와 대화. 또는: DougBot에서 내 에이전트에게 말로 보내기.",
       "backTap": "iPhone 뒷면",
       "backTapSteps": "iPhone 설정에서 손쉬운 사용, 터치, 뒷면 탭을 열고 단축어를 고르세요.",
       "openApp": "단축어 앱 열기",
@@ -75,6 +78,10 @@
     "stop": {
       "confirm": {
         "title": "{{name}}와(과) 대화할까요?",
+        "body": "링크가 이 화면을 열었어요. 버튼을 누를 때까지 마이크는 꺼져 있어요."
+      },
+      "confirmDictate": {
+        "title": "{{name}}에게 말로 보낼까요?",
         "body": "링크가 이 화면을 열었어요. 버튼을 누를 때까지 마이크는 꺼져 있어요."
       },
       "off": {
@@ -100,6 +107,10 @@
       "dictateOff": {
         "title": "이 워크스페이스는 음성 메시지가 꺼져 있어요",
         "body": "{{name}}에게 글은 쓸 수 있어요."
+      },
+      "dictateLimit": {
+        "title": "오늘은 음성을 많이 보냈어요",
+        "body": "{{name}}에게 글로 쓰고 내일 다시 해 보세요."
       },
       "micBlocked": {
         "title": "마이크가 차단됐어요",

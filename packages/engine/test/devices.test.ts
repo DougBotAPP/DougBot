@@ -294,18 +294,28 @@ test("spill-over: on for its owner's replies by default; only the owner turns it
   ).toEqual({ own: false, others: false });
 });
 
-test("where workspaces have their own computer, a brought one is a target, never an agent's home", async () => {
+test("where workspaces have their own computer, a brought one is a home only for whoever paired it or an administrator", async () => {
   f = await setup();
   setWorkspaceComputers(true);
+  const rui = await addMember(f.db, f.org.id, "member", "rui");
+  await f.db.update(schema.agents).set({ ownerUserId: rui.id }).where(eq(schema.agents.id, f.agent.id));
+  const ruis = await pair(rui.id, "Rui's laptop");
   const brought = await pair(f.owner.id, "MacBook");
-  await expect(setAgentComputerTarget(deps(), f.owner.id, f.org.id, f.agent.id, brought)).rejects.toMatchObject({
+  // Someone else's brought computer is no home for a member's agent.
+  await expect(setAgentComputerTarget(deps(), rui.id, f.org.id, f.agent.id, brought)).rejects.toMatchObject({
     code: "device.not_home",
   });
+  // Their own is (docs/adr/doug-0160-cross-machine-agent-channels.md §1).
+  expect(await setAgentComputerTarget(deps(), rui.id, f.org.id, f.agent.id, ruis)).toMatchObject({ machineId: ruis });
   const managed = await issueManagedMachine({ db: f.db }, f.org.id);
   expect(
     await setAgentComputerTarget(deps(), f.owner.id, f.org.id, f.agent.id, managed?.machineId ?? null),
   ).toMatchObject({
     kind: "machine",
+  });
+  // An administrator may put it on anyone's.
+  expect(await setAgentComputerTarget(deps(), f.owner.id, f.org.id, f.agent.id, ruis)).toMatchObject({
+    machineId: ruis,
   });
   setWorkspaceComputers(false);
   expect(await setAgentComputerTarget(deps(), f.owner.id, f.org.id, f.agent.id, brought)).toMatchObject({

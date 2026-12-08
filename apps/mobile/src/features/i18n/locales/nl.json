@@ -49,6 +49,7 @@
     "startDictate": "Een bericht dicteren",
     "turnOnVoice": "Stem aanzetten",
     "starting": "{{name}} wordt gebeld",
+    "dictating": "Dicteren aan {{name}}",
     "signInTitle": "Log in om met je agent te praten",
     "signInBody": "Het gesprek begint zodra je bent ingelogd.",
     "bar": {
@@ -61,12 +62,14 @@
     },
     "ios": {
       "title": "Op deze iPhone",
-      "action": "Actieknop",
-      "actionSteps": "Open in de Instellingen van de iPhone Actieknop, kies Opdracht en tik op Praat met agent of Dicteer aan agent.",
+      "control": "Actieknop",
+      "controlSteps": "Open in de Instellingen van de iPhone Actieknop, kies Bedieningselementen en tik op Dicteer aan DougBot. Druk één keer om op te nemen en nog eens om te versturen. iOS 18 of nieuwer.",
+      "action": "Actieknop met een opdracht",
+      "actionSteps": "Open in de Instellingen van de iPhone Actieknop, kies Opdracht en tik op Dicteer aan DougBot of Praat met DougBot.",
       "lock": "Knop op het toegangsscherm",
       "lockSteps": "Houd het toegangsscherm vast, tik op Pas aan, verwijder een knop onderaan, tik op + en kies Opdracht. iOS 18 of nieuwer.",
       "siri": "Met Siri",
-      "siriSteps": "Zeg: Praat met mijn agent in DougBot.",
+      "siriSteps": "Zeg: Praat met mijn agent in DougBot. Of: Dicteer aan mijn agent in DougBot.",
       "backTap": "Achterkant van de iPhone",
       "backTapSteps": "Open in de Instellingen van de iPhone Toegankelijkheid, Aanraken, Tik op achterkant en kies de opdracht.",
       "openApp": "Open de app Opdrachten",
@@ -75,6 +78,10 @@
     "stop": {
       "confirm": {
         "title": "Met {{name}} praten?",
+        "body": "Een link opende dit scherm. Je microfoon blijft uit tot je op de knop tikt."
+      },
+      "confirmDictate": {
+        "title": "Dicteren aan {{name}}?",
         "body": "Een link opende dit scherm. Je microfoon blijft uit tot je op de knop tikt."
       },
       "off": {
@@ -100,6 +107,10 @@
       "dictateOff": {
         "title": "Spraakberichten staan uit in deze werkruimte",
         "body": "Je kunt {{name}} nog wel schrijven."
+      },
+      "dictateLimit": {
+        "title": "Dat is veel audio voor vandaag",
+        "body": "Schrijf {{name}} en probeer het morgen opnieuw."
       },
       "micBlocked": {
         "title": "De microfoon is geblokkeerd",

@@ -306,6 +306,28 @@ export const EXTRA_COLUMNS = [
     "created_at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS "whatsapp_quick_replies_org_account" ON "whatsapp_quick_replies" ("org_id", "account_id")`,
+  // A WhatsApp group's autopilot, opted into one group at a time (docs/adr/doug-0161-whatsapp-group-autopilot.md).
+  `CREATE TABLE IF NOT EXISTS "whatsapp_group_configs" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "account_id" uuid NOT NULL REFERENCES "whatsapp_accounts"("id") ON DELETE CASCADE,
+    "chat_id" uuid NOT NULL REFERENCES "whatsapp_chats"("id") ON DELETE CASCADE,
+    "autopilot_mode" text NOT NULL DEFAULT 'off',
+    "trigger_mode" text NOT NULL DEFAULT 'mention',
+    "sender_policy" text NOT NULL DEFAULT 'team_only',
+    "allowed_sender_jids" jsonb NOT NULL DEFAULT '[]'::jsonb,
+    "agent_id" uuid REFERENCES "agents"("id") ON DELETE SET NULL,
+    "linked_channel_id" uuid REFERENCES "channels"("id") ON DELETE SET NULL,
+    "instructions" text,
+    "quiet_minutes" integer,
+    "relayed_until" timestamptz,
+    "updated_by_user_id" text REFERENCES "users"("id") ON DELETE SET NULL,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "updated_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "whatsapp_group_configs_chat" ON "whatsapp_group_configs" ("chat_id")`,
+  `CREATE INDEX IF NOT EXISTS "whatsapp_group_configs_org" ON "whatsapp_group_configs" ("org_id")`,
+  `CREATE INDEX IF NOT EXISTS "whatsapp_group_configs_channel" ON "whatsapp_group_configs" ("linked_channel_id")`,
   // Live voice: calls with agents and messages told by voice (ADR doug-0006).
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "voice" text`,
   `CREATE TABLE IF NOT EXISTS "live_voice_keys" (
@@ -366,6 +388,8 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "live_voice_monthly_credits" integer`,
   `ALTER TABLE "live_voice_sessions" ADD COLUMN IF NOT EXISTS "engine" text NOT NULL DEFAULT 'gpt-live'`,
   `ALTER TABLE "live_voice_sessions" ADD COLUMN IF NOT EXISTS "credits" integer NOT NULL DEFAULT 0`,
+  // Gemini Live (docs/adr/doug-0157-gemini-live-voice.md): each agent's voice of it.
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "gemini_voice" text`,
   // Videos agents send for the team's review, their versions and the notes on them (docs/adr/doug-0007-video-review.md).
   `CREATE TABLE IF NOT EXISTS "video_reviews" (
     "id" uuid PRIMARY KEY,
@@ -493,6 +517,8 @@ export const EXTRA_COLUMNS = [
   // Media generation paid in credits (ADR doug-0011, `schema/media.ts`).
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "media_monthly_credits" integer NOT NULL DEFAULT 5000`,
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "media_ask_above" integer DEFAULT 500`,
+  // Where its `generate_image` draws (docs/adr/doug-0159-images-from-a-plan.md): the wallet, or a ChatGPT or Gemini plan.
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "media_image_via" text NOT NULL DEFAULT 'wallet'`,
   `CREATE TABLE IF NOT EXISTS "media_generations" (
     "id" uuid PRIMARY KEY,
     "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
@@ -514,6 +540,8 @@ export const EXTRA_COLUMNS = [
   )`,
   `CREATE INDEX IF NOT EXISTS "media_generations_org" ON "media_generations" ("org_id", "created_at")`,
   `CREATE INDEX IF NOT EXISTS "media_generations_agent" ON "media_generations" ("agent_id", "created_at")`,
+  // A Drive file's generation, read with the file (`generationOfArtifact`).
+  `CREATE INDEX IF NOT EXISTS "media_generations_artifact" ON "media_generations" ("artifact_id") WHERE "artifact_id" IS NOT NULL`,
   // Each connected computer's measurements and the level applied there (docs/adr/doug-0076-computer-calibration.md).
   `CREATE TABLE IF NOT EXISTS "machine_calibrations" (
     "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -1653,6 +1681,8 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "routines" ADD COLUMN IF NOT EXISTS "brain" jsonb`,
   // An event routine's cooldown (docs/adr/doug-0128-finite-routines-and-cooldown.md).
   `ALTER TABLE "routines" ADD COLUMN IF NOT EXISTS "cooldown_minutes" integer`,
+  // A one-off task's moment, kept through a pause (docs/adr/doug-0153-one-off-scheduled-tasks.md).
+  `ALTER TABLE "routines" ADD COLUMN IF NOT EXISTS "once_at" timestamptz`,
   // Common instructions across all agents and agent groups (docs/adr/doug-0086-common-agent-instructions.md).
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "common_instructions" text NOT NULL DEFAULT ''`,
   `ALTER TABLE "agent_groups" ADD COLUMN IF NOT EXISTS "instructions" text NOT NULL DEFAULT ''`,
@@ -2109,6 +2139,9 @@ export const EXTRA_COLUMNS = [
   // Workspace guardrails and governance: the kill switch, domain and recipient policies, mandatory approvals and DLP
   // (docs/adr/doug-0136-guardrails-and-governance.md).
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "guardrails" jsonb NOT NULL DEFAULT '{}'::jsonb`,
+  // The workspace's data catalog: domain, responsible person, classification, dictionary and retention per data
+  // source (docs/adr/doug-0152-data-foundation.md).
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "data_catalog" jsonb NOT NULL DEFAULT '{}'::jsonb`,
   // Doug Wallet (docs/adr/doug-0135-doug-wallet.md §5, §6, §9): the wallet relay's installations on dougbot.app, this
   // installation's identity there, the metered calls not yet charged, and the services a workspace switched off.
   `CREATE TABLE IF NOT EXISTS "wallet_relay_installations" (
@@ -2296,6 +2329,183 @@ export const EXTRA_COLUMNS = [
   // (docs/adr/doug-0152-cli-mcps.md).
   `ALTER TABLE "machines" ADD COLUMN IF NOT EXISTS "cli_mcp_disabled" jsonb DEFAULT '{}'::jsonb NOT NULL`,
   `ALTER TABLE "machines" ADD COLUMN IF NOT EXISTS "cli_mcp_snapshot" jsonb`,
+  // doug-0152 part 1: the audit trail nobody can change unseen (docs/adr/doug-0152-auditable-ai-governance.md). Each
+  // workspace's rows chained by `seq`, `prev_hash` and `hash`; bulk operations and causes; the head signed daily into
+  // `audit_checkpoints` with the server's own key (`instance_secrets` `audit_signing`); and a trigger that refuses any
+  // UPDATE or DELETE but inside a transaction that called `allowAuditPurge`, and the one UPDATE that chains a row
+  // written before the chain (`chainBackfill`), its data unchanged.
+  `ALTER TABLE "audit_log" ADD COLUMN IF NOT EXISTS "seq" bigint`,
+  `ALTER TABLE "audit_log" ADD COLUMN IF NOT EXISTS "prev_hash" text`,
+  `ALTER TABLE "audit_log" ADD COLUMN IF NOT EXISTS "hash" text`,
+  `ALTER TABLE "audit_log" ADD COLUMN IF NOT EXISTS "operation_id" uuid`,
+  `ALTER TABLE "audit_log" ADD COLUMN IF NOT EXISTS "cause" jsonb`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "audit_log_org_seq" ON "audit_log" ("org_id", "seq")`,
+  `CREATE INDEX IF NOT EXISTS "audit_log_operation" ON "audit_log" ("org_id", "operation_id")`,
+  `CREATE INDEX IF NOT EXISTS "audit_log_unchained" ON "audit_log" ("org_id") WHERE "seq" IS NULL`,
+  `CREATE TABLE IF NOT EXISTS "audit_checkpoints" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "seq" bigint NOT NULL,
+    "hash" text NOT NULL,
+    "signed_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "signature" text NOT NULL,
+    "key_id" text NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS "audit_checkpoints_org_id_seq_index" ON "audit_checkpoints" ("org_id", "seq")`,
+  `ALTER TABLE "instance_secrets" DROP CONSTRAINT IF EXISTS "instance_secrets_name"`,
+  `ALTER TABLE "instance_secrets" ADD CONSTRAINT "instance_secrets_name"
+    CHECK ("name" in ('typesafe', 'giphy', 'speech', 'github_app', 'audit_signing'))`,
+  `CREATE OR REPLACE FUNCTION "dougbot_audit_append_only"() RETURNS trigger LANGUAGE plpgsql AS $$
+  BEGIN
+    IF coalesce(current_setting('dougbot.audit_purge', true), '') <> '' THEN
+      IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+      RETURN NEW;
+    END IF;
+    IF TG_OP = 'UPDATE' AND OLD."seq" IS NULL AND NEW."seq" IS NOT NULL
+      AND (NEW."id", NEW."org_id", NEW."actor_type", NEW."actor_id", NEW."action", NEW."target_type", NEW."target_id",
+        NEW."details", NEW."run_id", NEW."channel_id", NEW."on_behalf_of_user_id", NEW."outcome", NEW."created_at",
+        NEW."operation_id", NEW."cause")
+      IS NOT DISTINCT FROM (OLD."id", OLD."org_id", OLD."actor_type", OLD."actor_id", OLD."action", OLD."target_type",
+        OLD."target_id", OLD."details", OLD."run_id", OLD."channel_id", OLD."on_behalf_of_user_id", OLD."outcome",
+        OLD."created_at", OLD."operation_id", OLD."cause") THEN
+      RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'audit_log is append-only (docs/adr/doug-0152-auditable-ai-governance.md)'
+      USING ERRCODE = 'insufficient_privilege';
+  END $$`,
+  `CREATE OR REPLACE TRIGGER "audit_log_append_only" BEFORE UPDATE OR DELETE ON "audit_log"
+    FOR EACH ROW EXECUTE FUNCTION "dougbot_audit_append_only"()`,
+  // doug-0152 part 2: the AI system in view (docs/adr/doug-0152-auditable-ai-governance.md, `schema/ai-governance.ts`):
+  // impact assessments, access reviews, the incident register, why an agent never asks, and the review cadence.
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "never_ask_reason" text`,
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "access_review_every_months" integer`,
+  `CREATE TABLE IF NOT EXISTS "ai_impact_assessments" (
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "agent_id" uuid NOT NULL,
+    "answers" jsonb NOT NULL,
+    "risk_tier" text NOT NULL,
+    "review_every_days" integer NOT NULL,
+    "reach" jsonb NOT NULL,
+    "assessed_by" text NOT NULL,
+    "assessed_at" timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT "ai_impact_assessments_agent_fk" FOREIGN KEY ("org_id", "agent_id")
+      REFERENCES "agents"("org_id", "id") ON DELETE cascade,
+    CONSTRAINT "ai_impact_assessments_tier" CHECK ("risk_tier" in ('low', 'medium', 'high'))
+  )`,
+  `CREATE INDEX IF NOT EXISTS "ai_impact_assessments_org_id_agent_id_assessed_at_index" ON "ai_impact_assessments" ("org_id", "agent_id", "assessed_at")`,
+  `CREATE TABLE IF NOT EXISTS "access_reviews" (
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "period" text NOT NULL,
+    "status" text DEFAULT 'open' NOT NULL,
+    "opened_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "opened_by" text,
+    "closed_at" timestamp with time zone,
+    "closed_by" text,
+    CONSTRAINT "access_reviews_status" CHECK ("status" in ('open', 'done'))
+  )`,
+  `CREATE INDEX IF NOT EXISTS "access_reviews_org_id_opened_at_index" ON "access_reviews" ("org_id", "opened_at")`,
+  // One open review per workspace at a time.
+  `CREATE UNIQUE INDEX IF NOT EXISTS "access_reviews_one_open" ON "access_reviews" ("org_id") WHERE "status" = 'open'`,
+  `CREATE TABLE IF NOT EXISTS "access_review_items" (
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+    "review_id" uuid NOT NULL REFERENCES "access_reviews"("id") ON DELETE cascade,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "agent_id" uuid NOT NULL,
+    "connection_id" uuid,
+    "scope" text NOT NULL,
+    "decision" text,
+    "decided_by" text,
+    "decided_at" timestamp with time zone,
+    CONSTRAINT "access_review_items_agent_fk" FOREIGN KEY ("org_id", "agent_id")
+      REFERENCES "agents"("org_id", "id") ON DELETE cascade,
+    CONSTRAINT "access_review_items_decision" CHECK ("decision" is null or "decision" in ('keep', 'cut'))
+  )`,
+  `CREATE INDEX IF NOT EXISTS "access_review_items_review_id_index" ON "access_review_items" ("review_id")`,
+  `CREATE INDEX IF NOT EXISTS "access_review_items_org_id_agent_id_index" ON "access_review_items" ("org_id", "agent_id")`,
+  `CREATE TABLE IF NOT EXISTS "ai_incidents" (
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "title" text NOT NULL,
+    "severity" text NOT NULL,
+    "status" text DEFAULT 'open' NOT NULL,
+    "cause" text DEFAULT '' NOT NULL,
+    "fix" text DEFAULT '' NOT NULL,
+    "prevention" text DEFAULT '' NOT NULL,
+    "system_key" text,
+    "opened_by" text,
+    "opened_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "closed_by" text,
+    "closed_at" timestamp with time zone,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT "ai_incidents_severity" CHECK ("severity" in ('low', 'medium', 'high', 'critical')),
+    CONSTRAINT "ai_incidents_status" CHECK ("status" in ('open', 'mitigated', 'closed'))
+  )`,
+  `CREATE INDEX IF NOT EXISTS "ai_incidents_org_id_opened_at_index" ON "ai_incidents" ("org_id", "opened_at")`,
+  // A boot step's incident is filed once per workspace (`fileTwinLoopIncident`).
+  `CREATE UNIQUE INDEX IF NOT EXISTS "ai_incidents_system_key" ON "ai_incidents" ("org_id", "system_key") WHERE "system_key" is not null`,
+  `CREATE TABLE IF NOT EXISTS "ai_incident_audit_links" (
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+    "incident_id" uuid NOT NULL REFERENCES "ai_incidents"("id") ON DELETE cascade,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "audit_id" uuid,
+    "operation_id" uuid,
+    CONSTRAINT "ai_incident_audit_links_target" CHECK ("audit_id" is not null or "operation_id" is not null)
+  )`,
+  `CREATE INDEX IF NOT EXISTS "ai_incident_audit_links_incident_id_index" ON "ai_incident_audit_links" ("incident_id")`,
+  // MCP events (docs/adr/doug-0159-mcp-events.md): routines listening to a connected MCP server, and the stateful
+  // sessions of AI apps on this server's own `/mcp` (`schema/mcp-events.ts`).
+  `CREATE TABLE IF NOT EXISTS "mcp_event_subscriptions" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "connection_id" uuid NOT NULL REFERENCES "connector_connections"("id") ON DELETE cascade,
+    "routine_id" uuid NOT NULL REFERENCES "routines"("id") ON DELETE cascade,
+    "method" text NOT NULL DEFAULT '*',
+    "resource_uri" text,
+    "filter" jsonb,
+    "poll_tool" text,
+    "poll_interval_seconds" integer,
+    "poll_cursor" text,
+    "poll_due_at" timestamp with time zone,
+    "active" boolean NOT NULL DEFAULT true,
+    "last_event_id" text,
+    "lease_owner" text,
+    "lease_until" timestamp with time zone,
+    "last_connected_at" timestamp with time zone,
+    "last_event_at" timestamp with time zone,
+    "last_error" text,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS "mcp_event_subscriptions_org_id_routine_id_index" ON "mcp_event_subscriptions" ("org_id", "routine_id")`,
+  `CREATE INDEX IF NOT EXISTS "mcp_event_subscriptions_connection_id_active_index" ON "mcp_event_subscriptions" ("connection_id", "active")`,
+  `CREATE TABLE IF NOT EXISTS "mcp_sessions" (
+    "id" text PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "grant_id" uuid NOT NULL REFERENCES "app_grants"("id") ON DELETE cascade,
+    "user_id" text NOT NULL REFERENCES "users"("id") ON DELETE cascade,
+    "scopes" jsonb NOT NULL DEFAULT '[]'::jsonb,
+    "subscribed_uris" jsonb NOT NULL DEFAULT '[]'::jsonb,
+    "last_event_id" text,
+    "expires_at" timestamp with time zone NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS "mcp_sessions_grant_id_index" ON "mcp_sessions" ("grant_id")`,
+  `CREATE INDEX IF NOT EXISTS "mcp_sessions_expires_at_index" ON "mcp_sessions" ("expires_at")`,
+  // A person's own computer from another workspace brought into this one (docs/adr/doug-0160-cross-machine-agent-channels.md).
+  `CREATE TABLE IF NOT EXISTS "account_machine_links" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "source_org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "source_machine_id" uuid NOT NULL REFERENCES "machines"("id") ON DELETE CASCADE,
+    "owner_user_id" text NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+    "label" text,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    CONSTRAINT "account_machine_links_org_machine" UNIQUE ("org_id", "source_machine_id"),
+    CONSTRAINT "account_machine_links_other_org" CHECK ("org_id" <> "source_org_id")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "account_machine_links_owner_idx" ON "account_machine_links" ("owner_user_id")`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

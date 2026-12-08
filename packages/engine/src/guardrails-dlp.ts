@@ -407,6 +407,7 @@ export function scanDlpInput(input: Record<string, unknown>, config: DlpConfig):
  */
 export const DLP_OUTBOUND_TOOLS: ReadonlySet<string> = new Set([
   "whatsapp_send",
+  "whatsapp_send_poll",
   "send_for_approval",
   "send_new_version",
   "phone_call",
@@ -648,9 +649,21 @@ function recipientStrings(value: unknown, fields: readonly string[], depth = 0):
   return [];
 }
 
-/** A phone or WhatsApp id as digits: `+55 (11) 98765-4321` and `5511987654321@s.whatsapp.net` are the same. */
+/** A WhatsApp group's address (`120363…@g.us`, or the older `5511…-1600000000@g.us`). */
+const GROUP_TARGET = /^([\d-]{5,40})@g\.us$/i;
+/** Whether a normalized target is a group (`normalizePhoneTarget` keeps a group's address whole). */
+export const isGroupTarget = (target: string) => GROUP_TARGET.test(target);
+
+/**
+ * A phone or WhatsApp id as digits: `+55 (11) 98765-4321` and `5511987654321@s.whatsapp.net` are the same. A group's
+ * address stays whole (`120363…@g.us`): its digits are no phone number, and read as one a group would fall under any
+ * number rule that shares its first digits (docs/adr/doug-0161-whatsapp-group-autopilot.md).
+ */
 export function normalizePhoneTarget(raw: string): string {
-  return onlyDigits(raw.trim().replace(/@(?:s\.whatsapp\.net|c\.us|g\.us|lid)$/i, ""));
+  const trimmed = raw.trim();
+  const group = GROUP_TARGET.exec(trimmed);
+  if (group) return `${group[1]}@g.us`;
+  return onlyDigits(trimmed.replace(/@(?:s\.whatsapp\.net|c\.us|lid)$/i, ""));
 }
 
 /**
@@ -705,6 +718,8 @@ function sendsWhatsApp(toolName: string): boolean {
  */
 function phoneMatches(number: string, rule: string): boolean {
   const r = normalizePhoneTarget(rule);
+  // A group falls only under its own address, and a number rule never names a group.
+  if (isGroupTarget(number) || isGroupTarget(r)) return number === r;
   return r.length >= 2 && number.startsWith(r);
 }
 
@@ -833,7 +848,8 @@ function categoryMatches(category: MandatoryApprovalCategory, tool: ApprovalTool
   const w = words(tool);
   switch (category) {
     case "external_send": {
-      if (tool.scope === "mail:send" || tool.name === "whatsapp_send") return true;
+      if (tool.scope === "mail:send" || tool.name === "whatsapp_send" || tool.name === "whatsapp_send_poll")
+        return true;
       if (tool.scope?.startsWith("mail:")) return false;
       // Only a connected service's message leaves; the workspace's own `post_message` or `send_dm` stays inside.
       const connected = Boolean(tool.connectionId || tool.connector);

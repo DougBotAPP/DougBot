@@ -52,6 +52,12 @@ const row = (over: Partial<AuditRow> & Pick<AuditRow, "id">): AuditRow => ({
   outcome: "done",
   approval: null,
   secret: null,
+  seq: null,
+  hash: null,
+  operationId: null,
+  operation: null,
+  cause: null,
+  annotations: [],
   ...over,
 });
 

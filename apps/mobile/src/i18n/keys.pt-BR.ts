@@ -138,7 +138,7 @@ export const mobilePtBR = {
   },
   org: {
     noneTitle: "Você ainda não está em um workspace",
-    noneSubtitle: "Peça um convite a alguém do seu time, ou crie o workspace pelo site.",
+    noneSubtitle: "Peça um convite a alguém do seu time, ou rode o DougBot num servidor seu.",
     openSite: "Abrir o site",
     signOut: "Sair",
   },

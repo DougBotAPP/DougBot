@@ -3,6 +3,7 @@ import { and, desc, eq, gt, lt, schema, sql } from "@dougbot/db";
 import { type AnswerCard, answerCardsAsText } from "@dougbot/ui/answer/cards";
 import type { ArtifactDeps } from "../artifacts";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { openPersonAgentDm } from "../dms";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { hiddenInstructionsText } from "../message-preview";
@@ -95,7 +96,7 @@ export async function setWhatsAppContact(
   await deps.db.update(chats).set({ memberUserId: member, portalClient: client }).where(eq(chats.id, chat.id));
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: "whatsapp.contact_set",
     target: { type: "whatsapp_chat", id: chat.id },
     details: {

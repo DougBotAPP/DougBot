@@ -156,7 +156,8 @@ describe("long work in the chat (ADR doug-0101)", () => {
     ];
     rendered = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
     await settle(8);
-    expect(within(document.body).getAllByRole("button", { name: /^Aprovar/ })).toHaveLength(1);
+    const messages = document.querySelector(".channel__messages") as HTMLElement;
+    expect(within(messages).getAllByRole("button", { name: /^Aprovar/ })).toHaveLength(1);
     const line = document.querySelector(".work-chat-line") as HTMLElement;
     expect(line.textContent).toContain("Aguardando você");
   });
@@ -189,7 +190,8 @@ describe("long work in the chat (ADR doug-0101)", () => {
     ).openByReply(ORG_ID, "anchor", new Date().toISOString());
     rendered = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
     await settle(8);
-    const approve = within(document.body).getAllByRole("button", { name: /^Aprovar/ });
+    const messages = document.querySelector(".channel__messages") as HTMLElement;
+    const approve = within(messages).getAllByRole("button", { name: /^Aprovar/ });
     expect(approve).toHaveLength(1);
     await act(async () => fireEvent.click(approve[0] as HTMLElement));
     await settle(6);

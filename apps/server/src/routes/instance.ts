@@ -84,6 +84,10 @@ const InstanceResponse = z
       description:
         "Agents here read, map and crawl the public web with Firecrawl Local, built into this server at no credits (docs/adr/doug-0113-firecrawl-local.md).",
     }),
+    personalComputer: z.boolean().openapi({
+      description:
+        "This server runs inside a person's own computer (native mode: the desktop app's, or the native install's), so its agents stop while that computer sleeps or is off. The apps then say so where it matters and offer moving to a server that stays on (docs/adr/doug-0154-start-here.md).",
+    }),
     client: z
       .object({
         name: z
@@ -152,6 +156,7 @@ export function registerInstance(api: OpenAPIHono, deps: AppDeps, version: strin
         ...(dougAway ? { dougTeamUnavailable: dougAway } : {}),
         ...(house ? { houseTexts: house } : {}),
         firecrawlLocal: Boolean(deps.firecrawlLocal),
+        personalComputer: Boolean(deps.personalComputer),
         // Absent, not null, on a server with no client: its answer is the build's own, byte for byte (ADR doug-0032).
         ...(deps.client ? { client: { name: deps.client.name, accent: deps.client.accent } } : {}),
       },

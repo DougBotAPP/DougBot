@@ -480,6 +480,14 @@
   background: var(--vd-green);
   filter: brightness(1.04);
 }
+/* On the dark stage the lime at half strength reads as a lit button: off, it is the plain off plate there. */
+:where([data-theme="dark"] .ac-btn--primary:disabled:not(.ac-btn--loading)),
+:where([data-theme="dark"] .ac-btn--primary[aria-disabled="true"]:not(.ac-btn--loading)) {
+  background: var(--plate);
+  color: var(--faint);
+  box-shadow: none;
+  opacity: 1;
+}
 :where([data-theme] .ac-btn--secondary) {
   background: var(--vd-pill);
   border-color: transparent;

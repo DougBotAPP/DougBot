@@ -10,6 +10,7 @@ import { cookieHeader, dropForOrigin, isLoopbackHost, readAll, sentTo } from "./
 import { hooks } from "./hooks";
 import { goodId, hasControlOrSpace } from "./ids";
 import { appConfigDir } from "./paths";
+import { DEFAULT_PARTITION, partitionFor } from "./sessions";
 
 /** DougBot Cloud: the app's cloud server is this fork's own site. */
 export const CLOUD_SERVER = "https://dougbot.app";
@@ -73,11 +74,15 @@ export const emptyFile = (): ServerFile => ({ current: null, servers: [] });
 export function chooseIn(file: ServerFile, origin: string): ServerFile {
   const servers = file.servers.includes(origin) ? [...file.servers] : [...file.servers, origin];
   while (servers.length > MAX_SERVERS) {
-    const at = servers.findIndex((s) => s !== origin);
+    // The oldest that no window shows.
+    let at = servers.findIndex((s) => s !== origin && !file.open?.includes(s));
+    if (at < 0) at = servers.findIndex((s) => s !== origin);
     if (at < 0) break;
     servers.splice(at, 1);
   }
-  return { current: origin, servers };
+  const out: ServerFile = { current: origin, servers };
+  if (file.open) out.open = file.open.filter((s) => servers.includes(s));
+  return out;
 }
 
 /** `old` is known by `next` now, in its place (the server here's address moves with reach). */
@@ -94,13 +99,23 @@ export function replaceIn(file: ServerFile, old: string, next: string): ServerFi
     seen = true;
     return keep;
   });
-  return { current: file.current === old ? next : file.current, servers };
+  const out: ServerFile = { current: file.current === old ? next : file.current, servers };
+  if (file.open) out.open = [...new Set(file.open.map((s) => (s === old ? next : s)))];
+  return out;
 }
 
 /** `origin` leaves the list; when it was open, the first one left opens instead (or none: the first run). */
 export function removeFrom(file: ServerFile, origin: string): ServerFile {
   const servers = file.servers.filter((s) => s !== origin);
-  return { current: file.current === origin ? (servers[0] ?? null) : file.current, servers };
+  const out: ServerFile = { current: file.current === origin ? (servers[0] ?? null) : file.current, servers };
+  if (file.open) out.open = file.open.filter((s) => s !== origin);
+  return out;
+}
+
+/** The servers some window shows, as the list keeps them for the next start: only servers of the list, each once. */
+export function openIn(file: ServerFile, open: readonly string[]): ServerFile {
+  const kept = [...new Set(open)].filter((s) => file.servers.includes(s));
+  return { ...file, open: kept };
 }
 
 let state: ServerFile = emptyFile();
@@ -121,12 +136,19 @@ function read(): ServerFile | null {
     return null;
   }
   if (!parsed || typeof parsed !== "object") return null;
-  const { current, servers } = parsed as { current?: unknown; servers?: unknown };
+  const { current, servers, open } = parsed as { current?: unknown; servers?: unknown; open?: unknown };
   if (!Array.isArray(servers) || !servers.every((s) => typeof s === "string")) return null;
   if (current !== null && current !== undefined && typeof current !== "string") return null;
   // Anything that isn't an address the app may open is dropped, whoever wrote it.
   const kept = (servers as string[]).filter((s) => originOf(s) === s);
-  return { current: typeof current === "string" && kept.includes(current) ? current : null, servers: kept };
+  const file: ServerFile = {
+    current: typeof current === "string" && kept.includes(current) ? current : null,
+    servers: kept,
+  };
+  // The windows open at the last quit: servers of the list only.
+  if (Array.isArray(open))
+    file.open = [...new Set(open.filter((s): s is string => typeof s === "string" && kept.includes(s)))];
+  return file;
 }
 
 function write(file: ServerFile): void {
@@ -147,7 +169,11 @@ export function load(): void {
   write(state);
 }
 
-export const get = (): ServerFile => ({ current: state.current, servers: [...state.servers] });
+export const get = (): ServerFile => ({
+  current: state.current,
+  servers: [...state.servers],
+  ...(state.open ? { open: [...state.open] } : {}),
+});
 
 /** The server the main window opens now. */
 export function current(): URL | null {
@@ -169,6 +195,8 @@ export function choose(origin: string): void {
 export function replace(old: string, next: string): void {
   state = replaceIn(state, old, next);
   write(state);
+  // The windows on the old address are that server's still, at its new one.
+  hooks.serverMoved(old, next);
   hooks.serversChanged();
   // The site's workspace menu lists the new address now, never the old one for a minute.
   afterChange?.();
@@ -180,8 +208,24 @@ export function remove(origin: string): void {
   hooks.serversChanged();
 }
 
-/** The main window's cookies sent to `origin` go. */
+/** The servers some window shows now, kept for the next start (written only when it changed). */
+export function setOpen(open: readonly string[]): void {
+  const next = openIn(state, open);
+  if (JSON.stringify(next.open) === JSON.stringify(state.open ?? [])) return;
+  state = next;
+  write(state);
+}
+
+/** The cookies `origin`'s windows sent to it go. */
 export const dropCookies = (origin: string): Promise<void> => dropForOrigin(origin);
+
+/**
+ * Whether a server's cookies are its own to drop: a server on an address of its own, or one on this computer's loopback
+ * with a session of its own (sessions.ts). In the default session, cookies are per host, not per port: on this
+ * computer they are also the other servers' here, so they stay.
+ */
+export const ownCookies = (origin: string, partition: string = partitionFor(origin)): boolean =>
+  !isLoopback(origin) || partition !== DEFAULT_PARTITION;
 
 // ───────────────────────────── the commands ─────────────────────────────
 
@@ -196,35 +240,38 @@ export function originOfPage(url: string | null): string {
 }
 
 /**
- * The welcome window, the popover or Preferences chose a server (the person confirmed it there): the main window
- * opens on it, on `page` when given.
+ * The welcome window, the popover or Preferences chose a server (the person confirmed it there): the window that shows
+ * it comes forward, or one opens on it beside the others (docs/adr/doug-0156-desktop-multi-server-windows.md), on
+ * `page` when given. `newWindow`: in another window even when one shows it.
  */
-export async function chooseServer(server: string, page: string | null): Promise<void> {
+export async function chooseServer(
+  server: string,
+  page: string | null,
+  options: { newWindow?: boolean } = {},
+): Promise<void> {
   const origin = originOf(server);
   if (!origin || origin !== server) throw "not a server address";
   if (page !== null && !pagePathAllowed(page)) throw "not a page to open";
   choose(origin);
   try {
-    await hooks.showUrl(new URL(`${origin}${page ?? ""}`).toString());
+    await hooks.showUrl(new URL(`${origin}${page ?? ""}`).toString(), { newWindow: options.newWindow === true });
   } catch (error) {
     throw typeof error === "string" ? error : "not a URL";
   }
 }
 
 /**
- * A server leaves the list: the window's sign-in there goes with it (its cookies; the account and the server stay),
- * and a window still on it moves to the server open now, or hides when none is left.
+ * A server leaves the list: the windows' sign-in there goes with it (its cookies; the account and the server stay),
+ * and its windows close, but the last window, which moves to the server open now, or hides when none is left.
  */
 export async function removeServer(server: string): Promise<void> {
+  const partition = partitionFor(server);
   remove(server);
-  const showing = originOfPage(hooks.mainPageUrl()) === server;
-  // Cookies are per host, not per port: on this computer they are also the other servers' here, so they stay.
-  if (!isLoopback(server)) await dropCookies(server);
-  // Its workspaces leave the window's list now, not at the next minute's read.
+  if (ownCookies(server, partition)) await dropCookies(server);
+  // Its workspaces leave the windows' list now, not at the next minute's read.
   afterChange?.();
-  const next = current();
-  if (next && showing) await hooks.showUrl(next.toString());
-  else if (!next) hooks.hideMain();
+  await hooks.serverRemoved(server);
+  if (!current()) hooks.hideMain();
 }
 
 /**
@@ -240,8 +287,8 @@ export async function signOut(server: string): Promise<void> {
   } catch {
     throw "not a URL";
   }
-  const showing = originOfPage(hooks.mainPageUrl()) === server;
-  const cookies = (await readAll()).filter((c) => sentTo(c, url));
+  const showing = hooks.openOrigins().includes(server);
+  const cookies = (await readAll(server)).filter((c) => sentTo(c, url));
   const cookie = cookieHeader(cookies.map((c) => [c.name, c.value] as const));
   if (cookie) {
     try {
@@ -256,7 +303,7 @@ export async function signOut(server: string): Promise<void> {
       // The server may be away: the window's own sign-in goes all the same.
     }
   }
-  if (!isLoopback(server)) await dropCookies(server);
+  if (ownCookies(server)) await dropCookies(server);
   afterChange?.();
   if (showing) await hooks.showUrl(`${server}/login`);
 }

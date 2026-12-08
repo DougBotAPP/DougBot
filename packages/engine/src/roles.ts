@@ -2,6 +2,7 @@ import type { PubSub } from "@dougbot/adapters";
 import { and, asc, type Database, type Executor, eq, inArray, isNull, notInArray, or, schema, sql } from "@dougbot/db";
 import type { AgentMailLoss } from "./audience";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { caches } from "./cache";
 import { memberCardVia } from "./card-via";
 import { CHANNEL_OVERRIDES_MAX } from "./channel-permissions";
@@ -376,7 +377,7 @@ export async function createRole(
     }
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "role.created",
       target: { type: "role", id: row.id },
       details: {
@@ -447,7 +448,7 @@ export async function updateRole(
     const updated = await tx.update(orgRoles).set(set).where(eq(orgRoles.id, role.id)).returning();
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "role.updated",
       target: { type: "role", id: role.id },
       details: {
@@ -537,7 +538,7 @@ export async function setRowHolders(
     for (const c of changed) await tx.update(orgRoles).set({ permissions: c.keys }).where(eq(orgRoles.id, c.role.id));
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "role.permission_set",
       target: { type: "organization", id: orgId },
       details: {
@@ -614,7 +615,7 @@ export async function deleteRole(
       .where(and(eq(schema.dashboards.orgId, orgId), sql`${role.id}::uuid = any(${schema.dashboards.editRoleIds})`));
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "role.deleted",
       target: { type: "role", id: role.id },
       details: { name: role.name, permissions: role.permissions },
@@ -661,7 +662,7 @@ export async function reorderRoles(
     }
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "role.reordered",
       target: { type: "organization", id: orgId },
       details: { order: next.map((id) => current.find((r) => r.id === id)?.name ?? id) },
@@ -818,7 +819,7 @@ export async function setMemberRoles(
     const nameOf = (id: string) => names.find((n) => n.id === id)?.name ?? id;
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "member.roles_changed",
       target: { type: "person", id: targetUserId },
       details: { added: added.map(nameOf), removed: removed.map(nameOf), ...(via ? { via } : {}) },

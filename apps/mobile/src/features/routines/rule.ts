@@ -258,6 +258,12 @@ export function withPreset(rule: RecurrenceRule, preset: Exclude<RulePreset, "cu
 /** The times the Horário row offers: every half hour of the day. */
 export const HALF_HOURS = Array.from({ length: 48 }, (_, i) => `${pad(Math.floor(i / 2))}:${i % 2 ? "30" : "00"}`);
 
-/** The days a one-off may fall on from the Dia row: today and the next 13, as `YYYY-MM-DD`. */
-export const nextDays = (from = new Date(), count = 14) =>
+/** A one-off task's Horário row: every five minutes of the day (docs/adr/doug-0153-one-off-scheduled-tasks.md). */
+export const FIVE_MINUTES = Array.from({ length: 288 }, (_, i) => `${pad(Math.floor(i / 12))}:${pad((i % 12) * 5)}`);
+
+/** How far ahead a one-off task may be set, as the server allows (a year). */
+export const ONCE_DAYS_AHEAD = 365;
+
+/** The days a one-off may fall on from the Dia row: today and the next ones, as `YYYY-MM-DD`. */
+export const nextDays = (from = new Date(), count = ONCE_DAYS_AHEAD) =>
   Array.from({ length: count }, (_, i) => toYmd(new Date(from.getFullYear(), from.getMonth(), from.getDate() + i)));

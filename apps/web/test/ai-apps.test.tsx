@@ -8,6 +8,7 @@ import { ApiError } from "@dougbot/client";
 import {
   APP_CLIENTS,
   claudeCodeCommand,
+  claudeDesktopConfig,
   codexCommands,
   codexConfig,
   continueConfig,
@@ -17,6 +18,7 @@ import {
   geminiCliConfig,
   gooseInstallLink,
   opencodeConfig,
+  starterPrompt,
   vscodeConfig,
   vscodeInstallLink,
   warpConfig,
@@ -95,6 +97,22 @@ describe("the client facts: one command, link or file per app, with this server'
     expect(codexCommands(url)).toBe("codex mcp add agentes --url https://agentes.example/mcp\ncodex mcp login agentes");
     expect(JSON.parse(cursorConfig(url))).toEqual({ mcpServers: { agentes: { url } } });
     expect(JSON.parse(vscodeConfig(url))).toEqual({ servers: { agentes: { type: "http", url } } });
+  });
+
+  test("Claude and Gemini first, Claude Desktop through mcp-remote, a first request naming the agent", () => {
+    expect(APP_CLIENTS.filter((c) => c.featured).map((c) => c.id)).toEqual([
+      "claude",
+      "gemini",
+      "claude_code",
+      "gemini_cli",
+    ]);
+    expect(JSON.parse(claudeDesktopConfig(url))).toEqual({
+      mcpServers: { agentes: { command: "npx", args: ["-y", "mcp-remote", url] } },
+    });
+    expect(starterPrompt(t, "@dev")).toBe(
+      "Use o DougBot para pedir a @dev um resumo do que está em andamento e espere a resposta.",
+    );
+    expect(starterPrompt(t, null)).toContain("listar meus agentes");
   });
 
   test("each vendor's own config format, with the address in it", () => {
@@ -267,9 +285,9 @@ describe("Configurações › Apps de IA (ADR 0119)", () => {
         c.querySelector(".ac-brand")?.getAttribute("data-mark") ?? null,
       ]);
     expect(groupCards("Apps de chat")).toEqual([
-      ["ChatGPT", "openai"],
       ["Claude", "claude"],
       ["Gemini", "gemini"],
+      ["ChatGPT", "openai"],
       ["Grok", "grok"],
       ["Perplexity", "perplexity"],
       ["Le Chat", "mistral"],
@@ -277,10 +295,10 @@ describe("Configurações › Apps de IA (ADR 0119)", () => {
     ]);
     expect(groupCards("Editores e terminais")).toEqual([
       ["Claude Code", "claude"],
+      ["Gemini CLI", "gemini"],
       ["Cursor", "cursor"],
       ["Codex", "openai"],
       ["VS Code", "vscode"],
-      ["Gemini CLI", "gemini"],
       ["Devin Desktop", "devin"],
       ["JetBrains AI Assistant", "jetbrains"],
       ["GitHub Copilot", "githubcopilot"],
@@ -305,12 +323,15 @@ describe("Configurações › Apps de IA (ADR 0119)", () => {
     expect(screen().getByRole("dialog").textContent).toContain("Esperando o app se conectar");
     await click(dialog().getByRole("button", { name: "Voltar para os apps" }));
 
-    await click(dialog().getByRole("button", { name: /^Claude claude\.ai/ }));
+    await click(dialog().getByRole("button", { name: /^Claude Recomendado claude\.ai/ }));
     const open = dialog().getByRole("link", { name: "Abrir o Claude" });
     expect(open.getAttribute("href")).toBe("https://claude.ai/customize/connectors");
     expect(open.getAttribute("target")).toBe("_blank");
     expect(screen().getByRole("dialog").textContent).toContain("Personalizar › Conectores");
     expect(screen().getByRole("dialog").textContent).toContain("Entrar agora");
+    expect(screen().getByRole("dialog").textContent).toContain("claude_desktop_config.json");
+    // A recommended app ends with a first request to copy.
+    expect(screen().getByRole("dialog").textContent).toContain("Depois de conectar, experimente pedir:");
     await click(dialog().getByRole("button", { name: "Voltar para os apps" }));
 
     await click(dialog().getByRole("button", { name: /^Cursor/ }));
@@ -352,18 +373,18 @@ describe("Configurações › Apps de IA (ADR 0119)", () => {
     const TOKEN = "Crie um token pessoal e coloque no lugar de <token>.";
     // How each app signs in: OAuth through this server's page, or a personal token where the app documents no OAuth.
     const auth: Record<string, string> = {
-      ChatGPT: SIGN_IN,
       Claude: "autorize na página que abrir",
       Gemini: SIGN_IN,
+      ChatGPT: SIGN_IN,
       Grok: SIGN_IN,
       Perplexity: SIGN_IN,
       "Le Chat": SIGN_IN,
       Raycast: SIGN_IN,
       "Claude Code": "escolha agentes e Authenticate",
+      "Gemini CLI": "Para entrar, digite /mcp auth agentes no app.",
       Cursor: "O Cursor pede para entrar",
       Codex: "O Codex abre a página para você entrar",
       "VS Code": FIRST,
-      "Gemini CLI": "Para entrar, digite /mcp auth agentes no app.",
       "Devin Desktop": FIRST,
       "JetBrains AI Assistant": FIRST,
       "GitHub Copilot": TOKEN,
@@ -397,7 +418,7 @@ describe("Configurações › Apps de IA (ADR 0119)", () => {
   test("the new app shows in the dialog once its sign-in is done; Concluir lists it, with its access and its times", async () => {
     const { apps, services } = await go();
     await click(section().getAllByRole("button", { name: "Conectar um app" })[0] as HTMLElement);
-    await click(dialog().getByRole("button", { name: /^Claude claude\.ai/ }));
+    await click(dialog().getByRole("button", { name: /^Claude Recomendado claude\.ai/ }));
     apps.connect({ name: "Claude", brand: "claude", host: "claude.ai", displayKind: "verified" });
     // The dialog asks every 5 s; a refetch stands for the next one here.
     await act(() => services.queryClient.refetchQueries({ queryKey: ["org", ORG_ID, "apps"] }));
@@ -416,7 +437,7 @@ describe("Configurações › Apps de IA (ADR 0119)", () => {
       fake.connect({ name: "Claude", brand: "claude", host: "claude.ai", connectedAt: "2026-10-01T12:00:00.000Z" });
     });
     await click(section().getAllByRole("button", { name: "Conectar um app" })[0] as HTMLElement);
-    await click(dialog().getByRole("button", { name: /^Claude claude\.ai/ }));
+    await click(dialog().getByRole("button", { name: /^Claude Recomendado claude\.ai/ }));
     expect(screen().getByRole("dialog").textContent).toContain("Esperando o app se conectar");
     const claude = apps.apps[0];
     if (claude) claude.connectedAt = new Date(Date.now() + 1000).toISOString();

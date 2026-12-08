@@ -2,6 +2,7 @@ import { ACCESS_ALLOW_PROTOCOL, type AgentScope, BROWSER_PROFILE_PROTOCOL, type 
 import { and, asc, type Database, type Executor, eq, inArray, isNull, notInArray, schema, sql } from "@dougbot/db";
 import { managesAgent, REACH_COLUMNS } from "../audience";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { type MachineCaller, MachineRequestError } from "../machine-hub";
 import { MachineOfflineError } from "../machines";
@@ -243,7 +244,7 @@ export async function createBrowserProfile(
     }
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "browser_profile.created",
       target: { type: "browser_profile", id: row.id },
       details: { name, machineId: input.machineId, agentIds },
@@ -267,7 +268,7 @@ export async function renameBrowserProfile(
     await tx.update(browserProfiles).set({ name: clean }).where(eq(browserProfiles.id, profileId));
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "browser_profile.renamed",
       target: { type: "browser_profile", id: profileId },
       details: { from: row.name, name: clean },
@@ -352,7 +353,7 @@ export async function setBrowserProfileAgents(
       for (const agentId of list) {
         await recordAudit(tx, {
           orgId,
-          actor: { type: "person", id: actorId },
+          ...actingFor(actorId),
           action,
           target: { type: "browser_profile", id: profileId },
           details: { name: row.name, agentId },
@@ -402,7 +403,7 @@ export async function deleteBrowserProfile(deps: ProfileDeps, actorId: string, o
       .where(eq(browserProfiles.id, profileId));
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "browser_profile.deleted",
       target: { type: "browser_profile", id: profileId },
       details: { name: p.name, agents: had.length },
@@ -444,7 +445,7 @@ export async function setAgentBrowserProfile(
   await db.update(agents).set({ browserProfileId: profileId }).where(eq(agents.id, agentId));
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "browser_profile.default_set",
     target: { type: "agent", id: agentId },
     details: { profileId, name },
@@ -781,7 +782,7 @@ export async function startProfileControl(deps: ProfileControlDeps, userId: stri
   if (!taken) throw new ConflictError("Someone else is using this profile", "browser_profile.busy");
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: "browser_profile.control",
     target: { type: "browser_profile", id: profileId },
     details: { name: row.name },

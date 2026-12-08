@@ -2,6 +2,7 @@ import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, schema } from "@dougbot/db";
 import { type Agent, getAgentCached } from "./agents";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { ValidationError } from "./errors";
 import { publishAgentsChanged } from "./events";
 import { requirePermission } from "./organizations";
@@ -86,7 +87,7 @@ export async function setWorkspaceBusyMessageMode(
       });
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "organization.busy_message_mode",
       target: { type: "organization", id: orgId },
       details: { busyMessageMode: mode },

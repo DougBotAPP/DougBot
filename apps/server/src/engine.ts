@@ -29,6 +29,7 @@ import {
   BRAVE_SEARCH_NANO_USD,
   type BrainTurn,
   blockSpecAt,
+  bunGeminiSocket,
   bunHouseSocket,
   bunSideband,
   COMPOSIO_RELAY_FORWARD_JOB,
@@ -664,6 +665,8 @@ export function buildEngine(o: EngineOptions) {
     egressUpstream: (orgId) => fixedIp.upstream(orgId),
     egressUpstreamFailed: (orgId) => void fixedIp.failing(orgId).catch(() => undefined),
   });
+  // An agent's pictures drawn on a ChatGPT or Gemini plan go through the computers (docs/adr/doug-0159).
+  media.machines = machineHub;
   // Live files (ADR 0196): the documents this process hosts, for people's sockets and for agents' tools, which may run
   // in any process. A change crosses processes through the database and pub/sub, so it names this one (`replicaId`).
   const liveDeps: LiveDeps = {
@@ -1437,6 +1440,13 @@ export function buildEngine(o: EngineOptions) {
     // The house voice (docs/adr/doug-0036-house-voice.md): with the server's Empirio key and the credit wallet, or
     // through DougBot's wallet relay where it lists it (docs/adr/doug-0135-doug-wallet.md §8.2).
     house: houseVoice,
+    // Gemini Live (docs/adr/doug-0157-gemini-live-voice.md): on every server, with each workspace's Gemini key, and the
+    // server's own `LIVE_VOICE_GEMINI_KEY` for workspaces without one.
+    gemini: {
+      apiKey: config.LIVE_VOICE_GEMINI_KEY || null,
+      model: config.GEMINI_LIVE_MODEL ?? null,
+      open: bunGeminiSocket,
+    },
     // GPT-Live on the house key, paid by the workspace's wallet (§8.3): this server's own key where it reaches the
     // wallet itself, else the relay's.
     gptLiveWallet: dougWallet

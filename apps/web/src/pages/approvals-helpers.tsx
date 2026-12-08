@@ -3,6 +3,7 @@ import { useCatalog, useCustomServers, useDecideApproval, useDecideApprovals } f
 import { APPROVAL_REASON_MAX, approveAllScope } from "@dougbot/client/lib/approval-card";
 import { useApprovalDraftsState } from "@dougbot/client/lib/approval-draft";
 import { approvalAction, approvalRisk } from "@dougbot/client/lib/approval-kind";
+import { CODE_APPROVAL_TOOLS } from "@dougbot/client/lib/approval-lead";
 import { approvalCode, approvalReadsOnly, approvalValues } from "@dougbot/client/lib/approval-words";
 import { fromServer, itemName } from "@dougbot/client/lib/connected";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
@@ -164,12 +165,13 @@ export function ExactAction({
     : undefined;
   const values = approvalValues(approval, opts).filter(([k]) => k !== omitted);
   const code = full ? approvalCode(approval) : [];
-  const rows =
-    approval.tool === "run_code"
-      ? values.flatMap(([label, value]): [string, string][] =>
-          label === "Language" ? [] : [[label === "Keys" ? t("approvals.valueKeys") : label, value]],
-        )
-      : values;
+  const rows = CODE_APPROVAL_TOOLS.has(approval.tool)
+    ? values.flatMap(([label, value]): [string, string][] =>
+        label === "Language" || label === "Action"
+          ? []
+          : [[label === "Keys" ? t("approvals.valueKeys") : label, value]],
+      )
+    : values;
   return (
     <div className="ap-exact">
       {!bare && (

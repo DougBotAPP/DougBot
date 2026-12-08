@@ -77,8 +77,8 @@ main() {
       --native)
         die "$(pick "This installer can't run DougBot without Docker yet (--native)." \
           "Este instalador ainda não roda o DougBot sem Docker (--native).")" \
-          "$(pick "On a Mac, the DougBot app runs it without Docker (Use your own server, then Run DougBot on this Mac). Or use Docker: Docker Desktop, OrbStack or Colima on a Mac. On Linux, this installer sets it up." \
-            "No Mac, o app do DougBot roda sem Docker (abra o app e escolha rodar o DougBot neste Mac). Ou use o Docker: Docker Desktop, OrbStack ou Colima no Mac. No Linux, este instalador prepara tudo.")"
+          "$(pick "On a Mac or Windows, the DougBot app runs it without Docker: open the app and it starts on that computer. Or use Docker: Docker Desktop, OrbStack or Colima on a Mac. On Linux, this installer sets it up." \
+            "No Mac e no Windows, o app do DougBot roda sem Docker: abra o app e ele começa naquele computador. Ou use o Docker: Docker Desktop, OrbStack ou Colima no Mac. No Linux, este instalador prepara tudo.")"
         ;;
       --dir)
         [ "$n" -gt 0 ] || die "$(pick "--dir needs a folder, like --dir /srv/dougbot." \
@@ -240,9 +240,13 @@ main() {
 
   if [ -z "$DIR" ]; then
     # DougBot's folder; one installed before the rename keeps its own (docs/adr/doug-0044-dougbot-official-repo.md).
-    if [ "$IS_ROOT" = 1 ]; then DIR=/opt/dougbot; else DIR=$HOME/dougbot; fi
-    if [ "$IS_ROOT" = 1 ] && [ -f /opt/agentes/.env ] && [ ! -f /opt/dougbot/.env ]; then DIR=/opt/agentes; fi
-    if [ "$IS_ROOT" != 1 ] && [ -f "$HOME/agentes/.env" ] && [ ! -f "$HOME/dougbot/.env" ]; then DIR=$HOME/agentes; fi
+    if [ "$IS_ROOT" = 1 ]; then DIR=/opt/dougbot OLD_DIR=/opt/agentes; else DIR=$HOME/dougbot OLD_DIR=$HOME/agentes; fi
+    if [ ! -f "$DIR/.env" ] && dougbot_folder "$OLD_DIR"; then
+      DIR=$OLD_DIR
+    elif [ -f "$OLD_DIR/.env" ] && ! dougbot_folder "$OLD_DIR"; then
+      t_step "$(pick "$OLD_DIR is an install of agentes.chat, the original project: it stays as it is, and DougBot goes in $DIR" \
+        "$OLD_DIR é uma instalação do agentes.chat, o projeto original: ela fica como está, e o DougBot vai para $DIR")"
+    fi
   fi
   case $DIR in /*) ;; *) DIR=$PWD/$DIR ;; esac
 
@@ -846,7 +850,7 @@ as_root() {
   if [ -z "$LANG_FLAG" ]; then set -- --lang "$SAY" "$@"; fi
   # An install this user has keeps its folder: as root, the default folder is another one.
   if [ -z "$DIR_FLAG" ] && [ -f "${HOME:-}/dougbot/.env" ]; then DIR_FLAG=$HOME/dougbot; fi
-  if [ -z "$DIR_FLAG" ] && [ -f "${HOME:-}/agentes/.env" ]; then DIR_FLAG=$HOME/agentes; fi
+  if [ -z "$DIR_FLAG" ] && dougbot_folder "${HOME:-}/agentes"; then DIR_FLAG=$HOME/agentes; fi
   if [ -n "$DIR_FLAG" ]; then set -- --dir "$DIR_FLAG" "$@"; fi
   if [ "$YES" = 1 ]; then set -- --yes "$@"; fi
   t_shell "sudo sh $script $*${GITHUB_LOGIN:+ --github ${GITHUB_LOGIN%%:*}:…}"
@@ -877,6 +881,19 @@ NAMES
     sudo sh "$script" "$@" || status=$?
   fi
   exit "$status"
+}
+
+# Whether $1 is a DougBot install from before the rename, which keeps its folder: one the original project (agentes.chat)
+# made names that project's image in its compose file, and DougBot never opens its database (the two migration histories
+# split in 2026-11), so it is left as it is (docs/adr/doug-0044-dougbot-official-repo.md, addendum of 2026-12-08).
+dougbot_folder() {
+  [ -f "$1/.env" ] || return 1
+  for compose in compose.yaml compose.yml docker-compose.yml docker-compose.yaml; do
+    [ -f "$1/$compose" ] || continue
+    ! grep -Eq 'agentes-chat/agentes([^-/[:alnum:]_]|$)' "$1/$compose"
+    return
+  done
+  return 1
 }
 
 # Whether $1 is this file (sh install.sh) rather than the shell reading it from a pipe.

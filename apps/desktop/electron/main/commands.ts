@@ -16,6 +16,7 @@ import * as hostSync from "./host-sync";
 import { hasControlOrSpace, validHomeId } from "./ids";
 import { register } from "./ipc";
 import * as local from "./local-server";
+import { openServerOrigins } from "./main-ref";
 import { systemNotify } from "./notify";
 import { archName, osName } from "./paths";
 import * as prepare from "./prepare";
@@ -175,8 +176,11 @@ export function registerCommands(): void {
   register("update_cancel", () => updater.cancelUpdate());
 
   // The servers this app opens.
-  register("servers_get", () => servers.get());
-  register("server_choose", (args) => servers.chooseServer(text(args, "server"), maybeText(args, "page")));
+  // The list, and the servers some window shows now (docs/adr/doug-0156-desktop-multi-server-windows.md).
+  register("servers_get", () => ({ ...servers.get(), open: [...openServerOrigins()] }));
+  register("server_choose", (args) =>
+    servers.chooseServer(text(args, "server"), maybeText(args, "page"), { newWindow: args.newWindow === true }),
+  );
   register("server_remove", (args) => servers.removeServer(text(args, "server")));
   register("server_sign_out", (args) => servers.signOut(text(args, "server")));
   register("discover", () => discover());

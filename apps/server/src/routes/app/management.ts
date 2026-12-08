@@ -773,6 +773,10 @@ export function managementRoutes(deps: AppDeps) {
           z.object({
             level: ApprovalsLevel,
             everyAgent: z.boolean().optional().openapi({ description: "Also clear every agent's own choice." }),
+            neverAskReason: z.string().max(1000).nullable().optional().openapi({
+              description:
+                'Why the agents may act without asking (docs/adr/doug-0152-auditable-ai-governance.md, part 2): with "never", given to every agent it lands on that has none, and required when one of them has none.',
+            }),
           }),
         ),
       },
@@ -788,9 +792,10 @@ export function managementRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const { orgId } = c.req.valid("param");
-      const { level, everyAgent } = c.req.valid("json");
+      const { level, everyAgent, neverAskReason } = c.req.valid("json");
       const out = await setWorkspaceApprovalsLevel(db, c.get("user").id, orgId, level, {
         everyAgent,
+        neverAskReason,
         pubsub: adapters.pubsub,
       });
       return c.json(out, 200);

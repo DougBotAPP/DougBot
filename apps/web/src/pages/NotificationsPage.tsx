@@ -16,6 +16,7 @@ import {
   useThreadMessages,
 } from "@dougbot/client";
 import { approvalCardItems } from "@dougbot/client/lib/approval-card";
+import { cleanNotificationApprovalTitle, isCodeApprovalTitle } from "@dougbot/client/lib/approval-lead";
 import { approvalOriginWords } from "@dougbot/client/lib/approval-origin";
 import { approvalTitle } from "@dougbot/client/lib/approval-words";
 import { appCreatedLine } from "@dougbot/client/lib/apps";
@@ -201,6 +202,7 @@ function sourceOf(t: TFunction, n: AppNotification, channelName: (id: string) =>
   else if (n.kind === "invitation_accepted") [icon, label] = ["members", t("notifications.source.members")];
   else if (n.kind === "composio_limit") [icon, label] = ["wallet", t("notifications.source.usage")];
   else if (n.kind === "wallet_credits") [icon, label] = ["wallet", t("wallet.title")];
+  else if (n.kind === "ai_governance") [icon, label] = ["shield", t("settings.section.governance")];
   else if (n.kind === "skill_update") [icon, label] = ["book", t("skills.title")];
   else if (
     n.kind === "machine_connected" ||
@@ -725,7 +727,9 @@ function Row({
     ? t(own, { name: n.source.label, credits: n.latest.credits ?? 0 })
     : n.kind === "app_created"
       ? appCreatedLine(t, n)
-      : name;
+      : n.kind === "ai_governance"
+        ? t("settings.section.governance")
+        : name;
   const reaction = n.kind === "reaction";
   const group = n.actors.length > 1;
   const other = n.actors.find((a, i) => i > 0 && (a.id !== first?.id || a.type !== first?.type));
@@ -786,7 +790,7 @@ function Row({
           : widgetLine
             ? widgetLine
             : // What the right hand found is the headline itself: nothing under it says it again.
-              n.kind === "team_watch"
+              n.kind === "team_watch" || n.kind === "ai_governance"
               ? null
               : why
                 ? sayWords(t, why, l.text ?? "")
@@ -1424,7 +1428,11 @@ function DecisionRow({
   const when = whenText(t, i18n.language, n.createdAt);
   const open = s.open || s.replying;
   const tt = t as unknown as (key: string) => string;
-  const words = a ? approvalTitle(t, a) : (l.title ?? l.text ?? "");
+  const words = a
+    ? approvalTitle(t, a)
+    : n.kind === "approval" && isCodeApprovalTitle(l.title)
+      ? (cleanNotificationApprovalTitle(l.title, l.text) ?? t("approval.titles.run_code"))
+      : (l.title ?? l.text ?? "");
   const label = [name, words].filter(Boolean).join(": ");
   // An agent asking to connect an app reads as the mock's row: "Conectar Gmail", then who asks and why.
   const connectAsk = n.kind === "admin_ask" && l.reason === "connector" && Boolean(l.title);

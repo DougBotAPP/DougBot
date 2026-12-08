@@ -36,6 +36,9 @@ import {
   getMachineMcps,
   hostComputerState,
   hostKey,
+  linkAccountMachine,
+  listAccountPersonalMachines,
+  listMachineLinks,
   listMachineOutages,
   listMachines,
   machineCliInstall,
@@ -62,6 +65,7 @@ import {
   syncHostComputer,
   UUID,
   undoCalibrationLevel,
+  unlinkAccountMachine,
   ValidationError,
 } from "@dougbot/engine";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
@@ -477,6 +481,35 @@ const ComputerQueue = z
 
 const MoveTarget = z.object({ kind: z.literal("machine"), machineId: z.uuid() });
 
+const AccountMachine = z
+  .object({
+    id: z.uuid(),
+    name: z.string(),
+    os: z.string(),
+    online: z.boolean(),
+    orgId: z.uuid(),
+    orgName: z.string(),
+    state: z.enum(["native", "linked", "available"]).openapi({
+      description: "`native`: the workspace's own; `linked`: brought in already; `available`: can be brought in.",
+    }),
+  })
+  .openapi("AccountMachine");
+
+const MachineLink = z
+  .object({
+    id: z.uuid(),
+    machineId: z.uuid(),
+    name: z.string(),
+    os: z.string(),
+    online: z.boolean(),
+    sourceOrgId: z.uuid(),
+    sourceOrgName: z.string(),
+    ownerUserId: z.string(),
+    canRemove: z.boolean(),
+    createdAt: z.string(),
+  })
+  .openapi("MachineLink");
+
 const MoveAgentsResult = z
   .object({
     moved: z.array(z.uuid()),
@@ -547,6 +580,74 @@ export function machineAppRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json({ machines: await listMachines(db, c.get("user").id, orgId) }, 200);
+    },
+  );
+
+  // A person's own computers across their workspaces (docs/adr/doug-0160-cross-machine-agent-channels.md §3).
+  app.use("/account/machines", requireSession(deps.auth));
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/account/machines",
+      tags,
+      security,
+      summary: "Your own connected computers in every workspace you are in, and whether each is in this one",
+      request: { query: z.object({ orgId: z.uuid() }) },
+      responses: { 200: json(z.object({ machines: z.array(AccountMachine) })), ...errors },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("query");
+      return c.json({ machines: await listAccountPersonalMachines(db, c.get("user").id, orgId) }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/machine-links",
+      tags,
+      security,
+      summary: "People's own computers from their other workspaces brought into this one",
+      request: { params: OrgParams },
+      responses: { 200: json(z.object({ links: z.array(MachineLink) })), ...errors },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      return c.json({ links: await listMachineLinks(db, c.get("user").id, orgId) }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/machine-links",
+      tags,
+      security,
+      summary: "Bring one of your own computers from another workspace into this one",
+      request: { params: OrgParams, body: body(z.object({ machineId: z.uuid() })) },
+      responses: { 200: json(z.object({ link: MachineLink })), ...errors },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const { machineId } = c.req.valid("json");
+      return c.json({ link: await linkAccountMachine(db, orgId, c.get("user").id, machineId) }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "delete",
+      path: "/organizations/{orgId}/machine-links/{machineId}",
+      tags,
+      security,
+      summary: "Take a brought computer out of this workspace (its owner or an administrator)",
+      request: { params: MachineParams },
+      responses: { 204: noContent[204], ...errors },
+    }),
+    async (c) => {
+      const { orgId, machineId } = c.req.valid("param");
+      await unlinkAccountMachine(db, orgId, c.get("user").id, machineId);
+      return c.body(null, 204);
     },
   );
 

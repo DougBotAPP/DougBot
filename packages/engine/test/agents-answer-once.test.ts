@@ -38,7 +38,7 @@ async function channelRun(body = "@dev quantos pedidos entraram hoje?") {
 
 test("an approval is asked with the action itself: its card is the question, never a text before it", async () => {
   const approvals = approvalsLine("risky", false);
-  expect(approvals).toContain("Call the tool with your findings and why beside it in the same response");
+  expect(approvals).toContain("Call the tool with your findings and concrete action in `action`/`why`");
   expect(approvals).toContain("a yes in the chat approves nothing");
   expect(approvals).not.toContain("don't call its tool or `ask_user` for it");
   const [askUser] = await createAskUserToolSource().tools({} as never);
