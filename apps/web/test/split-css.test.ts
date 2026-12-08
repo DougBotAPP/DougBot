@@ -30,7 +30,8 @@ test("keeps Inter Variable @font-face subsets in critical without splitting, def
 
   const { critical, deferred } = splitCriticalCss(sampleCss);
 
-  expect(critical).toContain("@layer base,boot-deferred;");
+  expect(critical).toContain("@layer base;");
+  expect(critical).not.toContain("boot-deferred");
   expect(critical).toContain("--vd-grain:none");
   expect(critical).toContain(".ac-btn{padding:8px}");
   expect(critical).toContain("@keyframes boot-pulse");
@@ -56,27 +57,23 @@ test("keeps Inter Variable @font-face subsets in critical without splitting, def
   expect(deferred).toContain(".unused-page{animation:unused-spin 1s linear}");
 });
 
-test("wraps Zone-1 rules before @layer base in @layer boot-deferred while keeping Zone-3 rules unlayered", () => {
+test("adds no layer: the deferred file is the bundle's whole sequence, the critical rules again, so the cascade is the bundle's", () => {
+  // A page's rule before the kit's layer and a kit rule after it with less specificity (vidro.css's `:where`): in the
+  // bundle the page's rule wins. In a layer of its own it would lose to every unlayered rule.
   const sampleCss = [
-    ".sidebar{color:gray}",
-    ".onb__top{display:flex}",
     "@layer base;",
+    ".sidebar{color:gray}",
+    ".arrival-chat .ai-panel{border:0}",
     "@layer base{.ac-btn{padding:4px}}",
     ".shell{color:white}",
-    ".unused-vidro{color:purple}",
+    ":where([data-theme] .ac-card){border:1px solid}",
   ].join("");
 
   const { critical, deferred } = splitCriticalCss(sampleCss);
 
-  expect(critical.startsWith("@layer base,boot-deferred;")).toBe(true);
-  expect(critical).toContain("@layer boot-deferred{.sidebar{color:gray}}");
-  expect(critical).toContain("@layer base{.ac-btn{padding:4px}}");
-  expect(critical).toContain(".shell{color:white}");
-  expect(critical.indexOf(".shell{color:white}")).toBeGreaterThan(critical.indexOf("@layer base{"));
-
-  expect(deferred.startsWith("@layer base,boot-deferred;")).toBe(true);
-  expect(deferred).toContain("@layer boot-deferred{.onb__top{display:flex}}");
-  expect(deferred).toContain(".unused-vidro{color:purple}");
+  for (const file of [critical, deferred]) expect(file).not.toContain("boot-deferred");
+  expect(critical).toBe("@layer base;.sidebar{color:gray}@layer base{.ac-btn{padding:4px}}.shell{color:white}");
+  expect(deferred).toBe(sampleCss);
 });
 
 test("handles semicolons and braces inside strings cleanly", () => {
