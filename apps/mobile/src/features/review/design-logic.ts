@@ -1,4 +1,5 @@
-import type { VideoReview, VideoReviewNote, VideoReviewSummary } from "@dougbot/client";
+import type { VideoReview, VideoReviewNote, VideoReviewSummary, VideoReviewVersion } from "@dougbot/client";
+import { safeFileName } from "../files/logic";
 
 /*
  * A design piece in review on the phone (docs/adr/doug-0010-design-review.md): the rules its screens share, with no
@@ -104,3 +105,91 @@ export const sourceUrlOf = (pageUrl: string) => pageUrl.replace(/\/pages\/\d+(?:
 /** A number kept between two ends, for the editor's steppers. */
 export const clampStep = (v: number, step: number, min: number, max: number) =>
   Math.max(min, Math.min(max, Math.round(v + step)));
+
+/** Whether this design slide exists in `version` and hasn't been trashed/removed. */
+export function canDownloadDesignSlide(
+  v: Pick<VideoReviewVersion, "pages" | "missingPages"> | undefined,
+  slide: number,
+): boolean {
+  return Boolean(v?.pages[slide - 1]) && !(v?.missingPages ?? []).includes(slide);
+}
+
+/** Whether the design version has at least two slides and at least one non-missing slide to bundle as a `.zip`. */
+export function canDownloadDesignZip(v: Pick<VideoReviewVersion, "pages" | "missingPages"> | undefined): boolean {
+  return (v?.pages.length ?? 0) > 1 && Boolean(v?.pages.some((_, i) => !(v.missingPages ?? []).includes(i + 1)));
+}
+
+/** Download file name for one design slide (matches the web's naming when multi-slide, concise when single-slide). */
+export function designDownloadFileName(
+  title: string,
+  version: number,
+  slide: number,
+  totalSlides: number,
+  ext = "png",
+): string {
+  return totalSlides <= 1
+    ? safeFileName(`${title} V${version}.${ext}`, `design-v${version}.${ext}`)
+    : safeFileName(`${title} V${version} ${slide}.${ext}`, `slide-${slide}.${ext}`);
+}
+
+/** Download file name for the `.zip` archive of all slides in a design review version. */
+export function designZipFileName(title: string, version: number): string {
+  return safeFileName(`${title} V${version}.zip`, `design-v${version}.zip`);
+}
+
+/** Download file name for a video review version. */
+export function videoDownloadFileName(title: string, version: number, ext = "mp4"): string {
+  return safeFileName(`${title} V${version}.${ext}`, `video-v${version}.${ext}`);
+}
+
+/** URL for downloading every slide of a design review version as a `.zip` archive (matching the web). */
+export function designZipUrl(
+  pagesZipUrl: ((orgId: string, reviewId: string, version: number, options?: { name?: string }) => string) | undefined,
+  pageUrl:
+    | ((orgId: string, reviewId: string, version: number, page: number, options?: { w?: number }) => string)
+    | undefined,
+  orgId: string,
+  reviewId: string,
+  version: number,
+  title: string,
+): string {
+  const name = `${title} V${version}`;
+  const direct = pagesZipUrl?.(orgId, reviewId, version, { name });
+  if (direct) return direct;
+  const firstPage = pageUrl?.(orgId, reviewId, version, 1);
+  if (!firstPage) return "";
+  const [path, query] = firstPage.split("?");
+  if (!path) return "";
+  return `${path.replace(/\/pages\/1$/, "/pages.zip")}?${query ? `${query}&` : ""}name=${encodeURIComponent(name)}`;
+}
+
+/** Sniffs JPEG, WebP, or defaults to PNG from the first bytes of a downloaded design slide. */
+export function sniffImageFormat(bytes: Uint8Array): {
+  ext: "jpg" | "png" | "webp";
+  mime: "image/jpeg" | "image/png" | "image/webp";
+} {
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return { ext: "jpg", mime: "image/jpeg" };
+  }
+  if (
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return { ext: "webp", mime: "image/webp" };
+  }
+  return { ext: "png", mime: "image/png" };
+}
+
+/** Replaces a file name's trailing extension (or appends it if missing) and keeps it filesystem-safe. */
+export function replaceFileExtension(name: string, ext: string): string {
+  const cleanExt = ext.replace(/^\.+/, "");
+  const stem = name.replace(/\.[a-zA-Z0-9]+$/, "");
+  return cleanExt ? safeFileName(`${stem}.${cleanExt}`, `file.${cleanExt}`) : safeFileName(stem);
+}

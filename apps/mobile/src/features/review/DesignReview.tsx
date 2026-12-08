@@ -16,24 +16,43 @@ import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { appHeaders, lastCookie } from "@/lib/auth";
 import { openLink } from "@/lib/open-link";
-import { Button, GroupedHeader, GroupedList, GroupedRow, Icon, Segmented, Sheet, Text, useTheme } from "@/ui";
+import {
+  Button,
+  GroupedHeader,
+  GroupedList,
+  GroupedRow,
+  type HeaderAction,
+  type HeaderMenuItem,
+  Icon,
+  Segmented,
+  Sheet,
+  Text,
+  useTheme,
+} from "@/ui";
 import { router } from "@/ui/navigation";
+import { chooseAction } from "../settings/parts";
 import { useOrgId } from "../shared/hooks";
 import { PushedHeader, tapHaptic, useSurface } from "../shared/parts";
 import { Decided, Decision } from "./Decision";
 import { type PieceHandle, PieceView, usePieceSource } from "./DesignPiece";
 import {
+  canDownloadDesignSlide,
+  canDownloadDesignZip,
   DESIGN_SCREEN_WIDTH,
   DESIGN_THUMB_WIDTH,
+  designDownloadFileName,
   designNotesOf,
   designPrefetchTargets,
   designSlideState,
   designVersion,
+  designZipFileName,
+  designZipUrl,
   editable,
   openOn,
   pinNumbers,
   pinsOn,
 } from "./design-logic";
+import { useReviewDownload } from "./download";
 import { fraction, reviewOpen } from "./logic";
 import { ownSource, useReviewWords } from "./media";
 import { type Draft, NoteDraft } from "./NoteDraft";
@@ -117,6 +136,156 @@ export function DesignReview({ review }: { review: VideoReview }) {
   const header = [review.client, w.version(version), w.status[review.status]].filter(Boolean).join(" · ");
   const height = width / aspect;
 
+  const dl = useReviewDownload();
+  const canDownloadSlide = !live && canDownloadDesignSlide(shown, slide);
+  const canDownloadZip = !live && canDownloadDesignZip(shown);
+  const slideArtifactId = pages[slide - 1];
+  const slideDownloadUrl = canDownloadSlide
+    ? pageUrl(slide) || (slideArtifactId ? api.artifacts.fileUrl(orgId, slideArtifactId) : "")
+    : "";
+  const zipDownloadUrl = canDownloadZip
+    ? designZipUrl(api.videoReviews?.pagesZipUrl, api.videoReviews?.pageUrl, orgId, review.id, version, review.title)
+    : "";
+  const slideTarget = {
+    url: slideDownloadUrl,
+    cacheKey: `${review.id}-v${version}-p${slide}`,
+    fileName: designDownloadFileName(review.title, version, slide, pages.length),
+    mime: "image/png",
+    mediaKind: "photo" as const,
+    sniffImage: true,
+  };
+  const zipTarget = {
+    url: zipDownloadUrl,
+    cacheKey: `${review.id}-v${version}-zip`,
+    fileName: designZipFileName(review.title, version),
+    mime: "application/zip",
+  };
+  const menuChoices: HeaderMenuItem[] = [
+    ...(slideDownloadUrl
+      ? [
+          {
+            icon: "download" as const,
+            sf: "square.and.arrow.down" as const,
+            label: w.download,
+            onPress: () => void dl.download(slideTarget, "download"),
+          },
+        ]
+      : []),
+    ...(zipDownloadUrl
+      ? [
+          {
+            icon: "download" as const,
+            sf: "arrow.down.doc" as const,
+            label: d.downloadAll,
+            onPress: () => void dl.download(zipTarget, "zip"),
+          },
+        ]
+      : []),
+    ...(slideDownloadUrl
+      ? [
+          {
+            icon: "photos" as const,
+            sf: "photo.on.rectangle" as const,
+            label: t("mobile.files.savePhotos"),
+            onPress: () => void dl.saveToPhotos(slideTarget),
+          },
+          {
+            icon: "share" as const,
+            sf: "square.and.arrow.up" as const,
+            label: t("mobile.files.send"),
+            onPress: () => void dl.share(slideTarget),
+          },
+        ]
+      : []),
+  ];
+  const headerActions: HeaderAction[] =
+    canDownloadZip && menuChoices.length > 0
+      ? [
+          {
+            icon: "download",
+            sf: "square.and.arrow.down",
+            label: w.download,
+            disabled: dl.busy !== null,
+            menu: menuChoices,
+            onPress: () => chooseAction(review.title, menuChoices, t("mobile.common.cancel")),
+          },
+        ]
+      : slideDownloadUrl
+        ? [
+            {
+              icon: "download",
+              sf: "square.and.arrow.down",
+              label: w.download,
+              disabled: dl.busy !== null,
+              onPress: () => void dl.download(slideTarget, "download"),
+            },
+            {
+              icon: "more",
+              sf: "ellipsis",
+              label: t("mobile.files.more"),
+              disabled: dl.busy !== null,
+              menu: menuChoices,
+              onPress: () => chooseAction(review.title, menuChoices, t("mobile.common.cancel")),
+            },
+          ]
+        : [];
+  const approvedDock =
+    !open &&
+    version === review.version &&
+    review.status === "approved" &&
+    (Boolean(slideDownloadUrl) || Boolean(zipDownloadUrl));
+  const dockActions = approvedDock ? (
+    zipDownloadUrl ? (
+      <View style={styles.row}>
+        {slideDownloadUrl ? (
+          <View style={styles.grow}>
+            <Button
+              variant="secondary"
+              wide
+              label={w.download}
+              loading={dl.busy === "download"}
+              disabled={dl.busy !== null}
+              onPress={() => void dl.download(slideTarget, "download")}
+            />
+          </View>
+        ) : null}
+        <View style={styles.grow}>
+          <Button
+            variant="primary"
+            wide
+            label={d.downloadAll}
+            loading={dl.busy === "zip"}
+            disabled={dl.busy !== null}
+            onPress={() => void dl.download(zipTarget, "zip")}
+          />
+        </View>
+      </View>
+    ) : (
+      <View style={styles.row}>
+        <View style={styles.grow}>
+          <Button
+            variant="secondary"
+            wide
+            label={t("mobile.files.savePhotos")}
+            loading={dl.busy === "photos"}
+            disabled={dl.busy !== null}
+            onPress={() => void dl.saveToPhotos(slideTarget)}
+          />
+        </View>
+        <View style={styles.grow}>
+          <Button
+            variant="primary"
+            wide
+            label={w.download}
+            loading={dl.busy === "download"}
+            disabled={dl.busy !== null}
+            onPress={() => void dl.download(slideTarget, "download")}
+          />
+        </View>
+      </View>
+    )
+  ) : undefined;
+
   // Prefetch the next slide and neighboring version's slide into expo-image's memory-disk cache so swiping and
   // switching versions feel instant.
   useEffect(() => {
@@ -167,12 +336,12 @@ export function DesignReview({ review }: { review: VideoReview }) {
 
   return (
     <View style={[styles.fill, { backgroundColor: c.grouped }]}>
-      <PushedHeader title={review.title} subtitle={header} solid={false} grouped />
+      <PushedHeader title={review.title} subtitle={header} solid={false} grouped actions={headerActions} />
       <KeyboardAwareScrollView
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         bottomOffset={24}
-        contentContainerStyle={[styles.content, { paddingBottom: 120 + insets.bottom }]}
+        contentContainerStyle={[styles.content, { paddingBottom: (approvedDock ? 168 : 120) + insets.bottom }]}
       >
         {review.versions.length > 1 ? (
           <Segmented
@@ -405,6 +574,48 @@ export function DesignReview({ review }: { review: VideoReview }) {
             </View>
           ) : null}
         </View>
+        {!approvedDock && (slideDownloadUrl || zipDownloadUrl) ? (
+          <View style={styles.row}>
+            {slideDownloadUrl ? (
+              <View style={styles.grow}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  wide
+                  label={w.download}
+                  loading={dl.busy === "download"}
+                  disabled={dl.busy !== null}
+                  onPress={() => void dl.download(slideTarget, "download")}
+                />
+              </View>
+            ) : null}
+            {zipDownloadUrl ? (
+              <View style={styles.grow}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  wide
+                  label={d.downloadAll}
+                  loading={dl.busy === "zip"}
+                  disabled={dl.busy !== null}
+                  onPress={() => void dl.download(zipTarget, "zip")}
+                />
+              </View>
+            ) : slideDownloadUrl ? (
+              <View style={styles.grow}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  wide
+                  label={t("mobile.files.savePhotos")}
+                  loading={dl.busy === "photos"}
+                  disabled={dl.busy !== null}
+                  onPress={() => void dl.saveToPhotos(slideTarget)}
+                />
+              </View>
+            ) : null}
+          </View>
+        ) : null}
         {open && !draft ? (
           <Text variant="footnote" tone="faint" style={styles.hint}>
             {d.tapHint}
@@ -462,7 +673,7 @@ export function DesignReview({ review }: { review: VideoReview }) {
           />
         ) : null}
       </Sheet>
-      {open ? <Decision review={review} /> : <Decided review={review} version={version} />}
+      {open ? <Decision review={review} /> : <Decided review={review} version={version} actions={dockActions} />}
     </View>
   );
 }
