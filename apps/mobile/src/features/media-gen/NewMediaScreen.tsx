@@ -9,6 +9,7 @@ import {
   mediaModelFacts,
   mediaModeSpec,
   NO_MEDIA_FILES,
+  useDriveMediaRef,
   useGenerateMedia,
   useMediaOverview,
   useMediaQuote,
@@ -19,10 +20,12 @@ import { randomUUID } from "expo-crypto";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { useLocalSearchParams, usePreventRemove } from "expo-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { appHeaders, lastCookie } from "@/lib/auth";
+import { serverUrl } from "@/lib/server";
 import {
   Button,
   GroupedFooter,
@@ -36,6 +39,7 @@ import {
   Text,
   useToast,
 } from "@/ui";
+import { thumbSource } from "../files/source";
 import { filePart } from "../review/media";
 import { useColors, useOrgId } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
@@ -62,7 +66,8 @@ const THUMB = 72;
  * "Gerar mídia" (`/media/new`, docs/adr/doug-0011): image or video, the model (its maker's logo beside its name, as
  * the web's picker), how it goes in (prompt alone, first frame, first and last, references: the phone's pictures), the
  * prompt, then quality, aspect, length and sound where the model has them. The button says the price; generating goes
- * back to the gallery, the new one running there. `?kind&model&prompt` start it from a generation ("Usar este prompt").
+ * back to the gallery, the new one running there. `?kind&model&prompt` start it from a generation ("Usar este prompt"), `?ref` with a Drive picture as its reference
+ * (the viewer's Editar and Virar vídeo: the first frame of a video, a reference of an image).
  */
 export function NewMediaScreen() {
   const w = useMediaWords();
@@ -97,18 +102,21 @@ function Form({ models, balance }: { models: MediaModel[]; balance: number }) {
   const insets = useSafeAreaInsets();
   const toast = useToast();
   const orgId = useOrgId();
-  const params = useLocalSearchParams<{ kind?: string; model?: string; prompt?: string }>();
+  const params = useLocalSearchParams<{ kind?: string; model?: string; prompt?: string; ref?: string }>();
   const [kind, setKind] = useState<MediaGenKind>(params.kind === "video" ? "video" : "image");
   const [modelId, setModelId] = useState<string | undefined>(params.model);
   const [quality, setQuality] = useState<string | undefined>(undefined);
   const [aspect, setAspect] = useState<string | undefined>(undefined);
   const [seconds, setSeconds] = useState<number | undefined>(undefined);
   const [audio, setAudio] = useState(true);
-  const [chosenMode, setMode] = useState<MediaInputMode>("text");
+  const [chosenMode, setMode] = useState<MediaInputMode>(
+    params.ref ? (params.kind === "video" ? "first" : "references") : "text",
+  );
   const [stored, setFiles] = useState<MediaFileSet>(NO_MEDIA_FILES);
   const [pending, setPending] = useState<PendingRef[]>([]);
   const [prompt, setPrompt] = useState(typeof params.prompt === "string" ? params.prompt.slice(0, 4000) : "");
   const upload = useUploadMediaRef(orgId);
+  const driveRef = useDriveMediaRef(orgId);
   const generate = useGenerateMedia(orgId);
 
   const form = mediaForm(models, {
@@ -137,6 +145,29 @@ function Form({ models, balance }: { models: MediaModel[]; balance: number }) {
   // What the picker's callbacks read: the latest choice, files and uploads, set as they change.
   const now = useRef({ form, pending });
   now.current = { form, pending };
+
+  // A Drive picture the viewer sent (`?ref`): made a reference once, placed where the mode has room, as a picked photo.
+  const asked = useRef(false);
+  useEffect(() => {
+    const artifactId = typeof params.ref === "string" ? params.ref : "";
+    if (!artifactId || asked.current) return;
+    asked.current = true;
+    const { form: at, pending: waiting } = now.current;
+    const where = imageTargets(at.spec, withPending(at.files, waiting), 1)[0];
+    if (!where) return;
+    const url = thumbSource(orgId, artifactId).uri;
+    const entry: PendingRef = { id: randomUUID(), target: where, uri: url };
+    now.current = { ...now.current, pending: [...now.current.pending, entry] };
+    setPending((p) => [...p, entry]);
+    void driveRef
+      .mutateAsync(artifactId)
+      .then((ref) => place(where, { token: ref.ref, kind: "image", name: ref.name, url }))
+      .catch((error) => toast({ title: errorText(t, error, i18n.language), icon: "x" }))
+      .finally(() => {
+        now.current = { ...now.current, pending: now.current.pending.filter((p) => p.id !== entry.id) };
+        setPending((p) => p.filter((x) => x.id !== entry.id));
+      });
+  });
 
   // A back swipe with a prompt written asks first, as Nova tarefa does.
   const done = useRef(false);
@@ -555,7 +586,12 @@ function Thumb({
   const c = useColors();
   return (
     <View style={[styles.thumb, { backgroundColor: c.sunken }]}>
-      <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" />
+      {/* A Drive picture (the viewer's Editar) is ours: it goes with the session. */}
+      <Image
+        source={{ uri, headers: uri.startsWith(serverUrl()) ? appHeaders(lastCookie()) : undefined }}
+        style={StyleSheet.absoluteFill}
+        contentFit="cover"
+      />
       {busy ? (
         <View style={[StyleSheet.absoluteFill, styles.busy]} accessibilityLabel={t("mediaGen.uploading")}>
           <ActivityIndicator color="#fff" />
