@@ -3,7 +3,7 @@ import { useApi, useLivePresence } from "@dougbot/client";
 import { joinNames } from "@dougbot/client/lib/format";
 import { colName } from "@dougbot/live";
 import { type SlidesPreview, THEMES } from "@dougbot/live/slides";
-import { type SheetPreview, sheetLocale } from "@dougbot/live/spreadsheet";
+import { type SheetPreview, sheetList, sheetLocale } from "@dougbot/live/spreadsheet";
 import { AvatarStack, cx } from "@dougbot/ui";
 import { type CSSProperties, createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -103,7 +103,11 @@ export function LiveCover({
     content.kind === "document" ? (
       <DocCover preview={content.preview} markdown={content.markdown} fileId={fileId} tiny={size === "sm"} />
     ) : content.kind === "spreadsheet" ? (
-      <SheetCover preview={content.preview} tiny={size === "sm"} />
+      size === "tile" ? (
+        <SheetListCover preview={content.preview} />
+      ) : (
+        <SheetCover preview={content.preview} tiny={size === "sm"} />
+      )
     ) : content.kind === "slides" ? (
       <SlidesCover preview={content.preview} fileId={fileId} />
     ) : (
@@ -179,6 +183,79 @@ function SheetCover({ preview, tiny }: { preview: SheetPreview; tiny: boolean })
           ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+/** Rows a message's card lists before "+ N rows". */
+const LIST_ROWS = 5;
+
+/**
+ * A spreadsheet in a message's card: its rows as a list the reader reads whole, never a grid drawn small. While the
+ * card is wide the cells stand in columns under the header's names; when it is narrow each row is its label and its
+ * words, the rest of its cells in a quiet line under them (`covers.css`, a container query).
+ */
+function SheetListCover({ preview }: { preview: SheetPreview }) {
+  const { t, i18n } = useTranslation();
+  const locale = useMemo(() => sheetLocale(i18n.language), [i18n.language]);
+  const list = useMemo(() => sheetList(preview, LIST_ROWS), [preview]);
+  const shown = (text: string) => (text ? relocalize(text, locale) : "");
+  const { header, hasLead, rows, more } = list;
+  return (
+    <div className="lf-cover lf-cover--sheet lf-sheet">
+      {rows.length > 0 && (
+        <table className="lf-sheet__table">
+          {header && (
+            <thead>
+              <tr>
+                {hasLead && <th className="lf-sheet__lead">{shown(header.lead)}</th>}
+                <th>{shown(header.main)}</th>
+                {header.rest.map((name, k) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: the sheet's columns, in order.
+                  <th key={k} className="lf-sheet__rest">
+                    {shown(name)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+          )}
+          <tbody>
+            {rows.map((row, r) => {
+              const quiet = row.rest.filter(Boolean).map(shown).join(" · ");
+              return (
+                // biome-ignore lint/suspicious/noArrayIndexKey: the sheet's rows, in order.
+                <tr key={r}>
+                  {hasLead && (
+                    <td className="lf-sheet__lead">
+                      {row.lead && (
+                        <span className="lf-sheet__tag" data-tone={row.leadTone}>
+                          {shown(row.lead)}
+                        </span>
+                      )}
+                    </td>
+                  )}
+                  <td className="lf-sheet__main" data-align={row.mainAlign}>
+                    {shown(row.main)}
+                    {quiet && <span className="lf-sheet__quiet">{quiet}</span>}
+                  </td>
+                  {row.rest.map((text, k) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: the sheet's columns, in order.
+                    <td key={k} className="lf-sheet__rest" data-align={row.restAlign[k]}>
+                      {shown(text)}
+                    </td>
+                  ))}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+      {more.count > 0 && (
+        <p className="lf-sheet__more">
+          {t("artifacts.moreRows", { count: more.count })}
+          {more.atLeast ? "+" : ""}
+        </p>
+      )}
     </div>
   );
 }

@@ -9,6 +9,7 @@ import { agentLook } from "../shared/logic";
 import { LIVE_ICON, liveRoute } from "./routes";
 import { PresentFaces } from "./shared/HereFaces";
 import { LiveCover, liveCoverContent } from "./shared/LiveCover";
+import { SheetList } from "./shared/SheetList";
 
 /** The cover's height on a message, and on a message holding nothing else. */
 const COVER = 132;
@@ -47,12 +48,17 @@ export const LiveFileCard = memo(function LiveFileCard({ detail, width }: { deta
       accessibilityLabel={`${detail.title}, ${label}`}
       style={[styles.card, { width, backgroundColor: c.raised, borderColor: c.line2 }]}
     >
+      {/* A spreadsheet is read, not glanced at: its rows as a list, the card as tall as they are. */}
       <View
-        style={[styles.cover, { height: COVER, borderBottomColor: c.line }]}
+        style={[styles.cover, { height: kind === "spreadsheet" ? undefined : COVER, borderBottomColor: c.line }]}
         accessible={false}
         importantForAccessibility="no-hide-descendants"
       >
-        <LiveCover content={content} width={width} height={COVER} />
+        {content.kind === "spreadsheet" ? (
+          <SheetList preview={content.preview} />
+        ) : (
+          <LiveCover content={content} width={width} height={COVER} />
+        )}
         {byAgent ? (
           <Sky
             color={agentLook(dir.agentById.get(byAgent)).color}
