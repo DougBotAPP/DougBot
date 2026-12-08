@@ -79,11 +79,14 @@ import {
   linkParts,
   openWhatsAppMedia,
   ownFile,
+  runPlace,
+  runSender,
   showPhone,
   startsDay,
   useWhatsAppKeepFresh,
   useWhatsAppSay,
   withoutLast,
+  writerOf,
 } from "./logic";
 import { useWa, WA_FONT, type WaColors, WaGlyph, WaPhoto, WaTicks } from "./look";
 import { AlbumGrid, PictureBubble, VideoBubble } from "./MediaBubbles";
@@ -187,9 +190,11 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
   const input = useRef<TextInputInstance | null>(null);
   const list = useRef<FlatListInstance | null>(null);
   const chat = query.data?.pages[0]?.chat;
+  const group = chat?.group ?? false;
   // Pages come the latest first, as the inverted list draws from the bottom up.
   const messages = useMemo(() => query.data?.pages.flatMap((page) => page.messages) ?? [], [query.data]);
-  const rows = useMemo(() => rowsOf(messages), [messages]);
+  // An album is one sender's, as a run is.
+  const rows = useMemo(() => rowsOf(messages, (m) => runSender(m, group, me)), [messages, group, me]);
   const rowMessages = useMemo(() => rows.map(rowMessage), [rows]);
   const sending = useSyncExternalStore(subscribeUploads, () => uploadsIn(accountId, chatId));
   const connected = account?.status === "connected";
@@ -440,7 +445,6 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
   const title = chat ? chatTitle(chat, w) : "";
   const sub = chat ? (chat.group ? w.group : chat.name && chat.phone ? showPhone(chat.phone) : "") : "";
   const photo = chat?.photo === true ? ownFile((base) => whatsappPhotoUrl(orgId, accountId, chat, base) ?? "") : null;
-  const group = chat?.group ?? false;
   const complete = !query.hasNextPage;
   const phone = chat && !chat.group ? chat.phone : null;
   const quietMinutes = account?.agentStyle.quietMinutes ?? 60;
@@ -603,19 +607,8 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
             renderItem={({ item, index }) => {
               const newest = rowMessage(item);
               const day = startsDay(rowMessages, index, complete);
-              const before = rowMessages[index + 1];
-              const first =
-                day ||
-                !before ||
-                before.fromMe !== newest.fromMe ||
-                (group && before.senderPhone !== newest.senderPhone);
-              // The last of a run (the next one is someone else's, another day's, or none): its corner is cut.
-              const after = rowMessages[index - 1];
-              const last =
-                !after ||
-                startsDay(rowMessages, index - 1, complete) ||
-                after.fromMe !== newest.fromMe ||
-                (group && after.senderPhone !== newest.senderPhone);
+              // A run is one sender's bubbles in a row within a day: the last one's corner is cut, and one says who.
+              const { first, last, says } = runPlace(rowMessages, index, { group, me, complete });
               return (
                 <View>
                   {day ? (
@@ -630,6 +623,7 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
                     group={group}
                     first={first}
                     last={last}
+                    says={says}
                     me={me}
                     chat={chat ?? null}
                     title={title}
@@ -1040,6 +1034,7 @@ const Bubble = memo(function Bubble({
   group,
   first,
   last,
+  says,
   me,
   chat,
   title,
@@ -1055,6 +1050,8 @@ const Bubble = memo(function Bubble({
   first: boolean;
   /** The last of a run: its corner on the speaker's side is cut, as the app's own bubbles. */
   last: boolean;
+  /** The one bubble of its run that says who the run is from: a group's sender, who wrote ours. */
+  says: boolean;
   me: string | null;
   chat: WhatsAppChat | null;
   title: string;
@@ -1078,11 +1075,8 @@ const Bubble = memo(function Bubble({
   const glass = bubbleGlass(scheme, mine);
   const meta = (mine ? glass.stamp : null) ?? colors.muted;
   // Who wrote it in the app, when it wasn't the person reading: the agent by its name, or a colleague.
-  const author = m.sentByAgentId
-    ? dir.nameOf({ type: "agent", id: m.sentByAgentId }) || w.chat.theAi
-    : m.sentByUserId && m.sentByUserId !== me
-      ? dir.nameOf({ type: "person", id: m.sentByUserId })
-      : "";
+  const writer = writerOf(m, me);
+  const author = writer ? dir.nameOf(writer) || (writer.type === "agent" ? w.chat.theAi : "") : "";
   const sender = mine ? author || w.you : group ? m.senderName || showPhone(m.senderPhone) || w.unknown : title;
   const clock = formatClock(i18n.language, m.at);
   const reactions = m.reactions ?? [];
@@ -1100,7 +1094,12 @@ const Bubble = memo(function Bubble({
         <Pressable
           onLongPress={menu}
           delayLongPress={320}
-          style={[styles.row, mine ? styles.rowMine : null, reactions.length > 0 ? styles.rowReacted : null]}
+          style={[
+            styles.row,
+            mine ? styles.rowMine : null,
+            first ? styles.rowFirst : null,
+            reactions.length > 0 ? styles.rowReacted : null,
+          ]}
         >
           <StickerPicture message={m} accountId={accountId} />
           <View style={[styles.stickerStamp, { backgroundColor: glass.base }]}>{stamp}</View>
@@ -1146,12 +1145,12 @@ const Bubble = memo(function Bubble({
             last ? (mine ? styles.cutMine : styles.cutTheirs) : null,
           ]}
         >
-          {group && !mine && first ? (
+          {group && !mine && says ? (
             <RNText numberOfLines={1} style={[styles.who, media ? styles.mediaPad : null, { color: colors.ink }]}>
               {m.senderName || showPhone(m.senderPhone) || w.unknown}
             </RNText>
           ) : null}
-          {mine && author ? (
+          {mine && author && says ? (
             <RNText numberOfLines={1} style={[styles.by, media ? styles.mediaPad : null, { color: colors.muted }]}>
               {w.sentBy(author)}
             </RNText>
