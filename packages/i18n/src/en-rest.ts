@@ -24112,6 +24112,8 @@ export const enRest = {
         lead: "Each source agents read: its domain, who answers for it, what it holds and its classification. Confidential sources reach agents masked. Sensitive ones also wait for a person on every access.",
         empty: "No connected apps or databases yet. Connect one and catalog it here.",
         uncataloged: "Not cataloged",
+        kindConnection: "Connected app",
+        kindDatabase: "Database",
         edit: "Catalog",
         domain: "Domain",
         domainPlaceholder: "Finance, Contracts, Marketplace…",

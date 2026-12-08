@@ -2499,7 +2499,8 @@
       "crm.fields.email",
       "meetings.hub.schedule.minutes",
       "media.word.file",
-      "governance.data.protocols.lgpd.name"
+      "governance.data.protocols.lgpd.name",
+      "governance.data.catalog.kindDatabase"
     ],
     "nl": [
       "wallet.title",
@@ -3276,7 +3277,8 @@
       "usageViews.cache.byAgent",
       "usageViews.cache.byModel",
       "governance.tabs.data",
-      "governance.data.protocols.lgpd.name"
+      "governance.data.protocols.lgpd.name",
+      "governance.data.catalog.kindDatabase"
     ],
     "ja": [
       "wallet.title",

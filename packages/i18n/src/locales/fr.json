@@ -25682,6 +25682,8 @@
         "lead": "Chaque source lue par les agents : son domaine, qui en répond, ce qu'elle contient et sa classification. Les sources confidentielles parviennent masquées aux agents. Les sensibles attendent en plus une personne à chaque accès.",
         "empty": "Aucune application ni base de données connectée pour l'instant. Connectez-en une et cataloguez-la ici.",
         "uncataloged": "Non cataloguée",
+        "kindConnection": "App connectée",
+        "kindDatabase": "Base de données",
         "edit": "Cataloguer",
         "domain": "Domaine",
         "domainPlaceholder": "Finance, Contrats, Marketplace…",

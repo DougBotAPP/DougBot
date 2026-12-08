@@ -60186,6 +60186,12 @@
   "governance.data.catalog.uncataloged": {
     "value": "Not cataloged"
   },
+  "governance.data.catalog.kindConnection": {
+    "value": "Connected app"
+  },
+  "governance.data.catalog.kindDatabase": {
+    "value": "Database"
+  },
   "governance.data.catalog.edit": {
     "value": "Catalog"
   },

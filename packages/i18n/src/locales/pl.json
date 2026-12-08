@@ -26343,6 +26343,8 @@
         "lead": "Każde źródło czytane przez agentów: jego domena, kto za nie odpowiada, co zawiera i jego klasyfikacja. Poufne źródła docierają do agentów zamaskowane. Wrażliwe przy każdym dostępie czekają dodatkowo na osobę.",
         "empty": "Brak połączonych aplikacji i baz danych. Połącz jedną i skataloguj ją tutaj.",
         "uncataloged": "Nieskatalogowane",
+        "kindConnection": "Połączona aplikacja",
+        "kindDatabase": "Baza danych",
         "edit": "Katalog",
         "domain": "Domena",
         "domainPlaceholder": "Finanse, Umowy, Marketplace…",

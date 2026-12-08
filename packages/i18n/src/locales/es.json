@@ -25549,6 +25549,8 @@
         "lead": "Cada fuente que leen los agentes: su dominio, quién responde por ella, qué contiene y su clasificación. Las fuentes confidenciales llegan enmascaradas a los agentes. Las sensibles, además, esperan a una persona en cada acceso.",
         "empty": "Aún no hay apps ni bases de datos conectadas. Conecta una y cataloga aquí.",
         "uncataloged": "Sin catalogar",
+        "kindConnection": "App conectada",
+        "kindDatabase": "Base de datos",
         "edit": "Catalogar",
         "domain": "Dominio",
         "domainPlaceholder": "Finanzas, Contratos, Marketplace…",

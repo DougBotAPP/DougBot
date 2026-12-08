@@ -24913,6 +24913,8 @@
         "lead": "Jede Quelle, die Agenten lesen: ihr Bereich, wer dafür geradesteht, was sie enthält und ihre Klassifizierung. Vertrauliche Quellen erreichen Agenten maskiert. Sensible warten zusätzlich bei jedem Zugriff auf eine Person.",
         "empty": "Noch keine verbundenen Apps oder Datenbanken. Verbinde eine und katalogisiere sie hier.",
         "uncataloged": "Nicht katalogisiert",
+        "kindConnection": "Verbundene App",
+        "kindDatabase": "Datenbank",
         "edit": "Katalog",
         "domain": "Bereich",
         "domainPlaceholder": "Finanzen, Verträge, Marktplatz…",

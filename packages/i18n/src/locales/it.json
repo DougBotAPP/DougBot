@@ -25693,6 +25693,8 @@
         "lead": "Ogni fonte letta dagli agenti: il suo dominio, chi ne risponde, cosa contiene e la sua classificazione. Le fonti riservate arrivano mascherate agli agenti. Quelle sensibili aspettano anche una persona a ogni accesso.",
         "empty": "Ancora nessuna app o database collegato. Collegane uno e catalogalo qui.",
         "uncataloged": "Non catalogata",
+        "kindConnection": "App collegata",
+        "kindDatabase": "Database",
         "edit": "Cataloga",
         "domain": "Dominio",
         "domainPlaceholder": "Finanza, Contratti, Marketplace…",

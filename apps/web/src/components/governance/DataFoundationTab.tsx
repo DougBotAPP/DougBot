@@ -147,7 +147,12 @@ function CatalogCard({ sources, canEdit }: { sources: DataSource[]; canEdit: boo
                       e?.retentionDays ? t("governance.data.catalog.retentionShort", { days: e.retentionDays }) : null,
                     ]
                       .filter(Boolean)
-                      .join(" · ") || s.service}
+                      .join(" · ") ||
+                      t(
+                        s.kind === "database"
+                          ? "governance.data.catalog.kindDatabase"
+                          : "governance.data.catalog.kindConnection",
+                      )}
                   </span>
                 </div>
                 <div className="gov-list__chips">

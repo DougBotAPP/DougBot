@@ -23890,6 +23890,8 @@ export const ptBRRest = {
         lead: "Cada fonte que os agentes leem: domínio, responsável, o que ela guarda e a classificação. Fontes confidenciais chegam mascaradas aos agentes. As sensíveis também esperam uma pessoa a cada acesso.",
         empty: "Ainda não há apps conectados nem bancos de dados. Conecte um e catalogue aqui.",
         uncataloged: "Não catalogada",
+        kindConnection: "App conectado",
+        kindDatabase: "Banco de dados",
         edit: "Catalogar",
         domain: "Domínio",
         domainPlaceholder: "Financeiro, Contratos, Marketplace…",

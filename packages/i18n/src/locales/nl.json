@@ -25081,6 +25081,8 @@
         "lead": "Elke bron die agents lezen: het domein, wie ervoor verantwoordelijk is, wat erin zit en de classificatie. Vertrouwelijke bronnen bereiken agents gemaskeerd. Gevoelige wachten bij elke toegang ook op een persoon.",
         "empty": "Nog geen verbonden apps of databases. Verbind er een en catalogiseer hem hier.",
         "uncataloged": "Niet gecatalogiseerd",
+        "kindConnection": "Gekoppelde app",
+        "kindDatabase": "Database",
         "edit": "Catalogiseren",
         "domain": "Domein",
         "domainPlaceholder": "Financiën, Contracten, Marketplace…",

@@ -24298,6 +24298,8 @@
         "lead": "Setiap sumber yang dibaca agen: domainnya, siapa yang bertanggung jawab, isinya, dan klasifikasinya. Sumber rahasia sampai ke agen dalam keadaan disamarkan. Sumber sensitif juga menunggu seseorang di setiap akses.",
         "empty": "Belum ada aplikasi atau database yang terhubung. Hubungkan satu dan katalogkan di sini.",
         "uncataloged": "Belum dikatalogkan",
+        "kindConnection": "Aplikasi terhubung",
+        "kindDatabase": "Basis data",
         "edit": "Katalogkan",
         "domain": "Ranah",
         "domainPlaceholder": "Keuangan, Kontrak, Marketplace…",

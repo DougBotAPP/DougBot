@@ -24843,6 +24843,8 @@
         "lead": "Ajanların okuduğu her kaynak: alanı, sorumlusu, içeriği ve sınıflandırması. Gizli kaynaklar ajanlara maskelenmiş ulaşır. Hassas olanlar ise her erişimde ayrıca bir kişiyi bekler.",
         "empty": "Henüz bağlı uygulama veya veritabanı yok. Birini bağlayın ve burada kataloglayın.",
         "uncataloged": "Kataloglanmadı",
+        "kindConnection": "Bağlı uygulama",
+        "kindDatabase": "Veritabanı",
         "edit": "Kataloğa ekle",
         "domain": "Alan",
         "domainPlaceholder": "Finans, Sözleşmeler, Pazaryeri…",
