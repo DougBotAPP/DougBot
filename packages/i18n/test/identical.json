@@ -1420,6 +1420,8 @@
       "usageViews.cache.byAgent"
     ],
     "de": [
+      "skills.computerPick",
+      "skills.tab.computer",
       "wallet.title",
       "chat.youtube.on",
       "chat.youtube.site",
@@ -2011,6 +2013,8 @@
       "usageViews.cache.byAgent"
     ],
     "it": [
+      "skills.computerPick",
+      "skills.tab.computer",
       "wallet.title",
       "chat.youtube.on",
       "chat.youtube.site",
@@ -2497,6 +2501,8 @@
       "media.word.file"
     ],
     "nl": [
+      "skills.computerPick",
+      "skills.tab.computer",
       "wallet.title",
       "chat.youtube.on",
       "chat.youtube.site",

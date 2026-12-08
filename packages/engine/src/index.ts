@@ -392,6 +392,7 @@ export * from "./machine-outages";
 export * from "./machine-pause";
 export * from "./machine-provider";
 export * from "./machine-provisioning";
+export * from "./machine-skills";
 export * from "./machine-tasks";
 export * from "./machine-wake";
 export * from "./machines";

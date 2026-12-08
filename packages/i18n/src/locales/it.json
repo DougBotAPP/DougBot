@@ -15505,7 +15505,8 @@
     "editLinkNote": "Questa skill viene da un link: “Aggiorna dal link” sostituisce ciò che modifichi qui.",
     "newVersion": "Salvando si crea una nuova versione.",
     "tab": {
-      "github": "Link GitHub",
+      "github": "GitHub",
+      "computer": "Computer",
       "zip": "Carica .zip",
       "write": "Scrivi"
     },
@@ -15556,6 +15557,14 @@
     "zipNotZip": "{{name}} non è un .zip. Invia la cartella della skill compressa in .zip.",
     "zipFromChat": "{{name}}, dal file {{file}} inviato nella conversazione",
     "zipMissing": "Scegli un file .zip.",
+    "computerLooking": "Cerco le skill sul tuo computer…",
+    "computerLead": "Skill di Claude Code e Codex su {{computer}}. Le nuove sono già selezionate.",
+    "computerPick": "Computer",
+    "computerNone": "{{computer}} non ha skill di Claude Code o Codex.",
+    "computerOffline": "{{computer}} è offline. Accendilo, apri l'app lì e cerca di nuovo.",
+    "computerOutdated": "Aggiorna l'app su {{computer}} per portare le sue skill.",
+    "computerSystem": "{{computer}} funziona in modalità sistema e non ha skill personali.",
+    "computerAgain": "Cerca di nuovo",
     "name": "Nome",
     "description": "Quando usarla",
     "descriptionHelp": "Una frase: l'agente la legge per decidere se aprire la skill.",
@@ -20097,7 +20106,10 @@
       "nameTaken": "Esiste già una skill chiamata {{name}}. Scegli un altro nome.",
       "runNoSteps": "Questa risposta non ha passaggi riutilizzabili da salvare come skill.",
       "duplicateInput": "Due variabili hanno lo stesso nome ({{name}}).",
-      "stepRequired": "Un altro passaggio selezionato dipende da questo passaggio."
+      "stepRequired": "Un altro passaggio selezionato dipende da questo passaggio.",
+      "computerTooLarge": "La cartella di questa skill supera i {{maxMb}} MB. Inviala come .zip o link GitHub.",
+      "computerGone": "Quella skill non è più sul computer. Cerca di nuovo.",
+      "computerSystem": "Un computer in modalità sistema non ha skill personali da portare."
     },
     "agentGroup": {
       "notFound": "Questo reparto non esiste più.",

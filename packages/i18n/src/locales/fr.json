@@ -15485,7 +15485,8 @@
     "editLinkNote": "Cette compétence vient d'un lien : « Mettre à jour depuis le lien » remplace ce que vous modifiez ici.",
     "newVersion": "Enregistrer crée une nouvelle version.",
     "tab": {
-      "github": "Lien GitHub",
+      "github": "GitHub",
+      "computer": "Ordinateur",
       "zip": "Importer un .zip",
       "write": "Écrire"
     },
@@ -15536,6 +15537,14 @@
     "zipNotZip": "{{name}} n'est pas un .zip. Envoyez le dossier de la skill compressé en .zip.",
     "zipFromChat": "{{name}}, du fichier {{file}} envoyé dans la conversation",
     "zipMissing": "Choisissez un fichier .zip.",
+    "computerLooking": "Recherche des compétences sur votre ordinateur…",
+    "computerLead": "Compétences de Claude Code et Codex sur {{computer}}. Les nouvelles sont déjà cochées.",
+    "computerPick": "Ordinateur",
+    "computerNone": "{{computer}} n'a aucune compétence Claude Code ou Codex.",
+    "computerOffline": "{{computer}} est hors ligne. Allumez-le, ouvrez l'app dessus et cherchez à nouveau.",
+    "computerOutdated": "Mettez à jour l'app sur {{computer}} pour récupérer ses compétences.",
+    "computerSystem": "{{computer}} tourne en mode système et n'a pas de compétences personnelles.",
+    "computerAgain": "Chercher à nouveau",
     "name": "Nom",
     "description": "Quand l'utiliser",
     "descriptionHelp": "Une phrase : l'agent la lit pour décider d'ouvrir la compétence ou non.",
@@ -20081,7 +20090,10 @@
       "nameTaken": "Une compétence nommée {{name}} existe déjà. Choisissez un autre nom.",
       "runNoSteps": "Cette réponse n’a aucune étape réutilisable à enregistrer comme compétence.",
       "duplicateInput": "Deux variables ont le même nom ({{name}}).",
-      "stepRequired": "Une autre étape sélectionnée dépend de cette étape."
+      "stepRequired": "Une autre étape sélectionnée dépend de cette étape.",
+      "computerTooLarge": "Le dossier de cette compétence dépasse {{maxMb}} Mo. Envoyez-le en .zip ou par un lien GitHub.",
+      "computerGone": "Cette compétence n'est plus sur l'ordinateur. Cherchez à nouveau.",
+      "computerSystem": "Un ordinateur en mode système n'a pas de compétences personnelles à récupérer."
     },
     "agentGroup": {
       "notFound": "Ce service n'existe plus.",

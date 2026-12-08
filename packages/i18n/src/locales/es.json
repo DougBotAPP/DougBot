@@ -15431,7 +15431,8 @@
     "editLinkNote": "Esta habilidad vino de un enlace: “Actualizar desde el enlace” reemplaza lo que cambies aquí.",
     "newVersion": "Guardar crea una nueva versión.",
     "tab": {
-      "github": "Enlace de GitHub",
+      "github": "GitHub",
+      "computer": "Computadora",
       "zip": "Subir .zip",
       "write": "Escribir"
     },
@@ -15482,6 +15483,14 @@
     "zipNotZip": "{{name}} no es un .zip. Envía la carpeta de la skill comprimida en .zip.",
     "zipFromChat": "{{name}}, del archivo {{file}} enviado en la conversación",
     "zipMissing": "Elige un archivo .zip.",
+    "computerLooking": "Buscando habilidades en tu computadora…",
+    "computerLead": "Habilidades de Claude Code y Codex en {{computer}}. Las nuevas ya vienen marcadas.",
+    "computerPick": "Computadora",
+    "computerNone": "{{computer}} no tiene habilidades de Claude Code ni de Codex.",
+    "computerOffline": "{{computer}} está desconectado. Enciéndelo, abre la app allí y busca de nuevo.",
+    "computerOutdated": "Actualiza la app en {{computer}} para traer sus habilidades.",
+    "computerSystem": "{{computer}} funciona en modo sistema y no tiene habilidades personales.",
+    "computerAgain": "Buscar de nuevo",
     "name": "Nombre",
     "description": "Cuándo usarla",
     "descriptionHelp": "Una frase: el agente la lee para decidir si abre la habilidad.",
@@ -20009,7 +20018,10 @@
       "nameTaken": "Ya existe una habilidad llamada {{name}}. Elige otro nombre.",
       "runNoSteps": "Esta respuesta no tiene pasos reutilizables para guardar como habilidad.",
       "duplicateInput": "Dos variables tienen el mismo nombre ({{name}}).",
-      "stepRequired": "Otro paso seleccionado depende de este paso."
+      "stepRequired": "Otro paso seleccionado depende de este paso.",
+      "computerTooLarge": "La carpeta de esta habilidad supera los {{maxMb}} MB. Envíala como .zip o enlace de GitHub.",
+      "computerGone": "Esa habilidad ya no está en la computadora. Busca de nuevo.",
+      "computerSystem": "Una computadora en modo sistema no tiene habilidades personales que traer."
     },
     "agentGroup": {
       "notFound": "Este departamento ya no existe.",

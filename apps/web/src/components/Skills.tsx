@@ -2,6 +2,7 @@ import type {
   Skill,
   SkillAgentChange,
   SkillChoice,
+  SkillComputer,
   SkillDetail,
   SkillFile,
   SkillSkipped,
@@ -11,6 +12,7 @@ import type {
 import {
   useAgents,
   useCatalog,
+  useComputerSkills,
   useConnections,
   useGitHubRepos,
   useSkill,
@@ -29,9 +31,12 @@ import { can } from "@dougbot/client/lib/permissions";
 import {
   changedByText,
   changesSinceLink,
+  computerSkillProblemText,
+  computerStateText,
   githubRepoLink,
   hiddenRepoOf,
   hiddenRepoText,
+  newComputerSkills,
   pickSkills,
   relightsSkillUpdate,
   SKILL_FILES_SHOWN,
@@ -81,6 +86,8 @@ import {
   Menu,
   MenuItem,
   SearchField,
+  Select,
+  Spinner,
   Switch,
   TabPanel,
   Tabs,
@@ -535,7 +542,7 @@ export function SkillPicker({
   );
 }
 
-type InstallTab = "github" | "zip" | "write";
+type InstallTab = "computer" | "github" | "zip" | "write";
 
 /**
  * Where connecting GitHub from Instalar skill comes back to: Skills, with the link to read again. A link too long
@@ -616,6 +623,17 @@ export function InstallSkillDialog({
         ? t("skills.zipSending", { percent: formatPercent(i18n.language, sending * 100) })
         : t("skills.installStep.saving");
   const [tab, setTab] = useState<InstallTab>("github");
+  /** A tab the person chose: the computer's skills arriving no longer move the dialog to theirs. */
+  const tabChosen = useRef(false);
+  // The skills the person's own computers have (docs/adr/doug-0153-skills-from-the-computer.md): read on opening,
+  // unless the dialog opened for a link or a file.
+  const found = useComputerSkills(org.id, personal, open && !initialUrl && !initialFile);
+  const computers = found.data?.computers ?? [];
+  const [computerId, setComputerId] = useState<string | null>(null);
+  const computer = computers.find((c) => c.id === computerId) ?? computers[0];
+  const [folders, setFolders] = useState<Set<string>>(new Set());
+  /** The computer whose new skills were checked, once per opening and computer. */
+  const seeded = useRef<string | null>(null);
   const [url, setUrl] = useState("");
   const [file, setFile] = useState<File | null>(null);
   /** The card's file, until another is picked or dropped. */
@@ -702,7 +720,11 @@ export function InstallSkillDialog({
     setChatFile(initialFile ?? null);
     dragDepth.current = 0;
     setOver(false);
-    if (initialFile) setTab("zip");
+    setTab(initialFile ? "zip" : "github");
+    tabChosen.current = false;
+    seeded.current = null;
+    setComputerId(null);
+    setFolders(new Set());
     setSending(null);
     setForm({ name: "", description: "", body: "" });
     setError(null);
@@ -717,6 +739,14 @@ export function InstallSkillDialog({
     }
   }, [open]);
   useEffect(() => () => stop.current?.abort(), []);
+  // The computer's new skills come checked, and its tab opens when it has some, unless the person chose a tab.
+  useEffect(() => {
+    if (!open || !computer || computer.state !== "ready" || seeded.current === computer.id) return;
+    seeded.current = computer.id;
+    const fresh = newComputerSkills(computer.skills);
+    setFolders(new Set(fresh));
+    if (fresh.length > 0 && !tabChosen.current) setTab("computer");
+  }, [open, computer]);
   // Signed in on GitHub: its confirmation, as Conectores shows after signing in.
   const resumed = useRef(false);
   useEffect(() => {
@@ -730,6 +760,23 @@ export function InstallSkillDialog({
   const submit = async () => {
     setError(null);
     const onError = (e: Error) => setError(errorText(t, e));
+    if (tab === "computer") {
+      if (computer?.state !== "ready") return;
+      const picked = computer.skills.filter((k) => folders.has(k.folder)).map((k) => k.folder);
+      if (picked.length === 0) return setError(t("skills.pickMissing"));
+      return action.mutate(
+        { type: "importComputer", machineId: computer.id, folders: picked, ...mine },
+        {
+          onSuccess: (installed) => {
+            const list = installed as SkillDetail[];
+            if (list.length === 1) return done(list[0]);
+            toast.show(t("skills.installedMany", { count: list.length }));
+            onOpenChange(false);
+          },
+          onError,
+        },
+      );
+    }
     if (tab === "github") {
       if (!githubOk) return setError(t("skills.githubInvalid"));
       if (!choices) return read(url.trim());
@@ -874,16 +921,37 @@ export function InstallSkillDialog({
                 value={tab}
                 onValueChange={(v) => {
                   setTab(v);
+                  tabChosen.current = true;
                   setError(null);
                   setHidden(null);
                 }}
                 label={t("skills.installHow")}
                 items={[
+                  ...(computers.length > 0 ? [{ value: "computer" as const, label: t("skills.tab.computer") }] : []),
                   { value: "github", label: t("skills.tab.github") },
                   { value: "zip", label: t("skills.tab.zip") },
                   { value: "write", label: t("skills.tab.write") },
                 ]}
               >
+                {computer && (
+                  <TabPanel value="computer">
+                    <ComputerSkills
+                      computers={computers}
+                      computer={computer}
+                      onComputer={(id) => {
+                        setComputerId(id);
+                        setError(null);
+                      }}
+                      picked={folders}
+                      onPick={(list, on) => setFolders(pickSkills(folders, list, on))}
+                      looking={found.isFetching}
+                      onAgain={() => {
+                        seeded.current = null;
+                        void found.refetch();
+                      }}
+                    />
+                  </TabPanel>
+                )}
                 <TabPanel value="github">
                   <Field
                     label={t("skills.githubUrl")}
@@ -1092,7 +1160,12 @@ export function InstallSkillDialog({
             <Button type="button" onClick={() => onOpenChange(false)}>
               {t("common.cancel")}
             </Button>
-            <Button type="submit" variant="primary" disabled={busy || (tab === "zip" && tooBig)} loading={busy}>
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={busy || (tab === "zip" && tooBig) || (tab === "computer" && computer?.state !== "ready")}
+              loading={busy}
+            >
               {t("skills.installSubmit")}
             </Button>
           </DialogFooter>
@@ -1109,6 +1182,115 @@ export function InstallSkillDialog({
         onClose={() => setFlow(null)}
       />
     </Dialog>
+  );
+}
+
+/**
+ * Instalar skill › Do computador: the skills the person's computer has for Claude Code and Codex, the new ones checked
+ * (docs/adr/doug-0153-skills-from-the-computer.md). A computer that can't be read says why, with a way to look again.
+ */
+function ComputerSkills({
+  computers,
+  computer,
+  onComputer,
+  picked,
+  onPick,
+  looking,
+  onAgain,
+}: {
+  computers: SkillComputer[];
+  computer: SkillComputer;
+  onComputer: (id: string) => void;
+  picked: ReadonlySet<string>;
+  onPick: (folders: string[], on: boolean) => void;
+  looking: boolean;
+  onAgain: () => void;
+}) {
+  const { t } = useTranslation();
+  const name = { computer: computer.name };
+  const ok = computer.skills.filter((k) => !k.problem);
+  const blocked = computer.skills.filter((k) => k.problem);
+  const refusal = computerStateText(t, computer);
+  return (
+    <>
+      {computers.length > 1 && (
+        // The tab above already says Computador: the select's name is for screen readers only (ui-polish 6a).
+        <Select
+          id="skill-computer"
+          aria-label={t("skills.computerPick")}
+          value={computer.id}
+          options={computers.map((c) => ({ value: c.id, label: c.name }))}
+          onValueChange={onComputer}
+        />
+      )}
+      {looking ? (
+        <span className="small muted skill-looking" role="status">
+          <Spinner size={12} />
+          {t("skills.computerLooking")}
+        </span>
+      ) : refusal ? (
+        <div className="skill-hidden">
+          <Alert tone="neutral">{refusal}</Alert>
+          {computer.state === "offline" && (
+            <div className="row">
+              <Button size="sm" icon="refresh" onClick={onAgain}>
+                {t("skills.computerAgain")}
+              </Button>
+            </div>
+          )}
+        </div>
+      ) : computer.skills.length === 0 ? (
+        <span className="small muted">{t("skills.computerNone", name)}</span>
+      ) : (
+        <fieldset className="skill-picks">
+          <legend className="small muted">{t("skills.computerLead", name)}</legend>
+          {ok.length > 1 && (
+            <label htmlFor="skill-computer-all" className="scope-row">
+              <Checkbox
+                id="skill-computer-all"
+                checked={picked.size === 0 ? false : picked.size === ok.length ? true : "indeterminate"}
+                onCheckedChange={(on) =>
+                  onPick(
+                    ok.map((k) => k.folder),
+                    on === true,
+                  )
+                }
+              />
+              <span className="scope-row__text">{t("skills.pickAll")}</span>
+            </label>
+          )}
+          {ok.map((k, i) => (
+            <label key={k.folder} htmlFor={`skill-computer-${i}`} className="scope-row">
+              <Checkbox
+                id={`skill-computer-${i}`}
+                checked={picked.has(k.folder)}
+                onCheckedChange={(on) => onPick([k.folder], on === true)}
+              />
+              <span className="scope-row__text">
+                <span className="skill-pick__name">{k.name}</span>
+                {k.replaces && (
+                  <span className="small muted skill-pick__about">
+                    {t(k.replaces === "removed" ? "skills.pickReplacesRemoved" : "skills.pickReplaces", {
+                      name: k.name,
+                    })}
+                  </span>
+                )}
+                <span className="small muted skill-pick__about">{k.description}</span>
+              </span>
+            </label>
+          ))}
+          {blocked.map((k, i) => (
+            <label key={k.folder} htmlFor={`skill-computer-off-${i}`} className="scope-row">
+              <Checkbox id={`skill-computer-off-${i}`} checked={false} disabled />
+              <span className="scope-row__text">
+                <span className="skill-pick__name">{k.name}</span>
+                <span className="small muted">{computerSkillProblemText(t, k)}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+    </>
   );
 }
 

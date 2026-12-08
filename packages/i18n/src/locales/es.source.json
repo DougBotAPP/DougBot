@@ -36093,7 +36093,10 @@
     "value": "Saving creates a new version."
   },
   "skills.tab.github": {
-    "value": "GitHub link"
+    "value": "GitHub"
+  },
+  "skills.tab.computer": {
+    "value": "Computer"
   },
   "skills.tab.zip": {
     "value": "Upload .zip"
@@ -36217,6 +36220,30 @@
   },
   "skills.zipMissing": {
     "value": "Choose a .zip file."
+  },
+  "skills.computerLooking": {
+    "value": "Looking for skills on your computer…"
+  },
+  "skills.computerLead": {
+    "value": "Claude Code and Codex skills on {{computer}}. New ones come checked."
+  },
+  "skills.computerPick": {
+    "value": "Computer"
+  },
+  "skills.computerNone": {
+    "value": "{{computer}} has no Claude Code or Codex skills."
+  },
+  "skills.computerOffline": {
+    "value": "{{computer}} is offline. Turn it on, open the app there and look again."
+  },
+  "skills.computerOutdated": {
+    "value": "Update the app on {{computer}} to bring its skills."
+  },
+  "skills.computerSystem": {
+    "value": "{{computer}} runs in system mode and has no personal skills."
+  },
+  "skills.computerAgain": {
+    "value": "Look again"
   },
   "skills.name": {
     "value": "Name"
@@ -47054,6 +47081,15 @@
   },
   "errors.skill.noFrontmatter": {
     "value": "The SKILL.md needs a block at the top with its name and description, between two --- lines."
+  },
+  "errors.skill.computerTooLarge": {
+    "value": "This skill's folder is over {{maxMb}} MB. Send it as a .zip or a GitHub link."
+  },
+  "errors.skill.computerGone": {
+    "value": "That skill is no longer on the computer. Look again."
+  },
+  "errors.skill.computerSystem": {
+    "value": "A computer in system mode has no personal skills to bring."
   },
   "errors.skill.bodyTooLong": {
     "value": "The SKILL.md is too long (max {{max}} characters)."

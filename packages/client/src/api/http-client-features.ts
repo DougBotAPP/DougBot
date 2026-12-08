@@ -309,6 +309,7 @@ import type {
   SidebarItems,
   SidebarSection,
   Skill,
+  SkillComputer,
   SkillDetail,
   SkillPick,
   SkillSettings,
@@ -2084,6 +2085,14 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         (
           await request<{ skills: SkillDetail[] }>(`${org(orgId)}/skills/import`, {
             json: { url, paths, ...(forAgentId ? { forAgentId } : {}), ...(personal ? { personal } : {}) },
+          })
+        ).skills,
+      computer: (orgId, personal) =>
+        request<{ computers: SkillComputer[] }>(`${org(orgId)}/computer-skills${personal ? "?personal=true" : ""}`),
+      importComputer: async (orgId, machineId, folders, personal) =>
+        (
+          await request<{ skills: SkillDetail[] }>(`${org(orgId)}/computer-skills`, {
+            json: { machineId, folders, ...(personal ? { personal } : {}) },
           })
         ).skills,
       update: (orgId, id, patch) =>

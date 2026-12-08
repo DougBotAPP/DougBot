@@ -5900,6 +5900,32 @@ export interface SkillChoice {
   replaces?: "installed" | "removed";
 }
 
+/**
+ * A skill folder of one of the person's computers (docs/adr/doug-0153-skills-from-the-computer.md). `cli`: the
+ * folder it's in (`~/.claude/skills`, `~/.codex/skills`, `~/.agents/skills`). `problem`: why it can't be installed.
+ */
+export interface ComputerSkill {
+  folder: string;
+  cli: "claude" | "codex" | "agents";
+  name: string;
+  description: string;
+  replaces?: "installed" | "removed";
+  problem?: { code: string; message: string; params?: Record<string, unknown> };
+}
+
+/**
+ * One of the person's own computers and the skills its CLIs have. `state`: `ready` (listed now), `offline`,
+ * `outdated` (its app is too old to bring skills), `system` (system mode: no person's skills there).
+ */
+export interface SkillComputer {
+  id: string;
+  name: string;
+  os: string;
+  state: "ready" | "offline" | "outdated" | "system";
+  skills: ComputerSkill[];
+  truncated?: boolean;
+}
+
 /** A skill a GitHub link holds that can't be installed: its folder and the server's refusal. */
 export interface SkillSkipped {
   path: string;

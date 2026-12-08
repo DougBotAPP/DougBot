@@ -14883,7 +14883,8 @@
     "editLinkNote": "Bu beceri bir bağlantıdan geldi: “Bağlantıdan güncelle”, burada değiştirdiklerinizin yerini alır.",
     "newVersion": "Kaydetmek yeni bir sürüm oluşturur.",
     "tab": {
-      "github": "GitHub bağlantısı",
+      "github": "GitHub",
+      "computer": "Bilgisayar",
       "zip": ".zip yükle",
       "write": "Yaz"
     },
@@ -14932,6 +14933,14 @@
     "zipNotZip": "{{name}} bir .zip değil. Skill klasörünü .zip olarak sıkıştırıp gönderin.",
     "zipFromChat": "{{name}}, sohbette gönderilen {{file}} dosyasından",
     "zipMissing": "Bir .zip dosyası seçin.",
+    "computerLooking": "Bilgisayarınızdaki beceriler aranıyor…",
+    "computerLead": "{{computer}} üzerindeki Claude Code ve Codex becerileri. Yeniler zaten işaretli.",
+    "computerPick": "Bilgisayar",
+    "computerNone": "{{computer}} üzerinde Claude Code veya Codex becerisi yok.",
+    "computerOffline": "{{computer}} çevrimdışı. Açın, oradaki uygulamayı açın ve yeniden arayın.",
+    "computerOutdated": "Becerilerini getirmek için {{computer}} üzerindeki uygulamayı güncelleyin.",
+    "computerSystem": "{{computer}} sistem modunda çalışıyor ve kişisel becerisi yok.",
+    "computerAgain": "Yeniden ara",
     "name": "Ad",
     "description": "Ne zaman kullanılır",
     "descriptionHelp": "Tek cümle: ajan, beceriyi açıp açmayacağına karar vermek için bunu okur.",
@@ -19384,7 +19393,10 @@
       "nameTaken": "{{name}} adlı bir beceri zaten var. Başka bir ad seçin.",
       "runNoSteps": "Bu yanıtta beceri olarak kaydedilecek yeniden kullanılabilir adım yok.",
       "duplicateInput": "İki değişken aynı ada sahip ({{name}}).",
-      "stepRequired": "Seçili başka bir adım bu adıma bağlı."
+      "stepRequired": "Seçili başka bir adım bu adıma bağlı.",
+      "computerTooLarge": "Bu becerinin klasörü {{maxMb}} MB'tan büyük. .zip veya GitHub bağlantısı olarak gönderin.",
+      "computerGone": "Bu beceri artık bilgisayarda değil. Yeniden arayın.",
+      "computerSystem": "Sistem modundaki bir bilgisayarda getirilecek kişisel beceri yok."
     },
     "agentGroup": {
       "notFound": "Bu departman artık yok.",

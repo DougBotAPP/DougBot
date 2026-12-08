@@ -4599,6 +4599,12 @@ html:not([data-pointer]) .skill-file--open:focus-visible {
 .ac-btn > .connector-icon > .connector-icon__mark {
   background: currentColor;
 }
+/* Instalar skill › Do computador: reading the computer's skills again. */
+.skill-looking {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
 .skill-hidden {
   display: flex;
   flex-direction: column;

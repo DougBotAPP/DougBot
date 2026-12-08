@@ -479,6 +479,7 @@ import type {
   SidebarView,
   SignInOptions,
   Skill,
+  SkillComputer,
   SkillDetail,
   SkillInput,
   SkillLearningMode,
@@ -2116,6 +2117,13 @@ export interface ApiClient {
       forAgentId?: string,
       personal?: boolean,
     ): Promise<SkillDetail[]>;
+    /**
+     * The skills the person's own computers already have for Claude Code and Codex, read now (older servers: absent;
+     * docs/adr/doug-0153-skills-from-the-computer.md). `personal`: `replaces` compared with the person's own skills.
+     */
+    computer?(orgId: string, personal?: boolean): Promise<{ computers: SkillComputer[] }>;
+    /** Installs the skill folders picked on one of the person's computers (their `folder`). */
+    importComputer?(orgId: string, machineId: string, folders: string[], personal?: boolean): Promise<SkillDetail[]>;
     update(orgId: string, id: string, patch: SkillPatch): Promise<SkillDetail>;
     /** Fetch the link again (`url` skills). */
     reimport(orgId: string, id: string): Promise<SkillDetail>;
