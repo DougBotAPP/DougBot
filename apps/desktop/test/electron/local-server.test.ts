@@ -598,3 +598,18 @@ describe("running a program, and the server on the loopback", () => {
     expect(dechunk(split).toString("utf8")).toBe("é");
   });
 });
+
+describe("a server left by an app that ended", () => {
+  test("Windows finds the folder in its command line whatever the case and the slashes", () => {
+    const line =
+      '"C:\\Users\\Ana\\AppData\\Local\\bun.exe" C:\\Users\\ana\\.agentes\\versions\\0.8.29\\server\\native.js --until-stdin-ends --data C:/Users/Ana/.agentes';
+    expect(ls.namesFolder(line, "C:\\Users\\Ana\\.agentes", true)).toBe(true);
+    expect(ls.namesFolder(line, "C:\\Users\\Other\\.agentes", true)).toBe(false);
+  });
+
+  test("a Mac and Linux compare the path as it is", () => {
+    const line = "/x/bun /home/a/.agentes/versions/1/server/native.js --data /home/a/.agentes";
+    expect(ls.namesFolder(line, "/home/a/.agentes", false)).toBe(true);
+    expect(ls.namesFolder(line, "/home/A/.agentes", false)).toBe(false);
+  });
+});
