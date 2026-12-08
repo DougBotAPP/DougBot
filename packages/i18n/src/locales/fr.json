@@ -25644,7 +25644,7 @@
         "quality": {
           "name": "Qualité des données",
           "how": "Chaque livraison est vérifiée par rapport à son objectif et à sa preuve. La qualité propre d'une source se mesure à la source.",
-          "facts": "{{incidents}} incidents ouverts"
+          "facts": "{{incidents}} incidents enregistrés"
         },
         "versioning": {
           "name": "Versionnage des données",

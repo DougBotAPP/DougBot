@@ -25511,7 +25511,7 @@
         "quality": {
           "name": "Calidad de datos",
           "how": "Cada entrega se revisa contra su objetivo y su prueba. La calidad propia de una fuente se mide en la fuente.",
-          "facts": "{{incidents}} incidentes abiertos"
+          "facts": "{{incidents}} incidentes registrados"
         },
         "versioning": {
           "name": "Versionado de datos",

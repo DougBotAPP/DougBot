@@ -24805,7 +24805,7 @@
         "quality": {
           "name": "Veri kalitesi",
           "how": "Her teslimat hedefine ve kanıtına göre kontrol edilir. Bir kaynağın kendi kalitesi kaynakta ölçülür.",
-          "facts": "{{incidents}} olay açıldı"
+          "facts": "{{incidents}} olay kaydedildi"
         },
         "versioning": {
           "name": "Veri sürümleme",

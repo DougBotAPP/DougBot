@@ -24875,7 +24875,7 @@
         "quality": {
           "name": "Datenqualität",
           "how": "Jede Lieferung wird an ihrem Ziel und ihrem Nachweis geprüft. Die Qualität einer Quelle wird an der Quelle gemessen.",
-          "facts": "{{incidents}} Vorfälle eröffnet"
+          "facts": "{{incidents}} Vorfälle erfasst"
         },
         "versioning": {
           "name": "Datenversionierung",

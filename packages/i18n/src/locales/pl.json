@@ -26305,7 +26305,7 @@
         "quality": {
           "name": "Jakość danych",
           "how": "Każda dostawa jest sprawdzana pod kątem celu i dowodu. Własną jakość źródła mierzy się u źródła.",
-          "facts": "{{incidents}} otwartych incydentów"
+          "facts": "Zarejestrowane incydenty: {{incidents}}"
         },
         "versioning": {
           "name": "Wersjonowanie danych",

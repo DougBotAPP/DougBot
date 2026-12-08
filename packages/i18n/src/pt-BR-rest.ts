@@ -23851,7 +23851,7 @@ export const ptBRRest = {
         quality: {
           name: "Qualidade de dados",
           how: "Cada entrega é conferida contra o objetivo e a prova. A qualidade da própria fonte é medida na fonte.",
-          facts: "{{incidents}} incidentes abertos",
+          facts: "{{incidents}} incidentes registrados",
         },
         versioning: {
           name: "Versionamento de dados",

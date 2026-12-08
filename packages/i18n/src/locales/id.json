@@ -24260,7 +24260,7 @@
         "quality": {
           "name": "Kualitas data",
           "how": "Setiap hasil diperiksa terhadap tujuan dan buktinya. Kualitas bawaan sebuah sumber diukur di sumbernya.",
-          "facts": "{{incidents}} insiden dibuka"
+          "facts": "{{incidents}} insiden tercatat"
         },
         "versioning": {
           "name": "Versi data",

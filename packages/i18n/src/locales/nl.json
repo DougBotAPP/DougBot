@@ -25043,7 +25043,7 @@
         "quality": {
           "name": "Datakwaliteit",
           "how": "Elke oplevering wordt gecontroleerd op haar doel en haar bewijs. De eigen kwaliteit van een bron wordt bij de bron gemeten.",
-          "facts": "{{incidents}} incidenten geopend"
+          "facts": "{{incidents}} incidenten vastgelegd"
         },
         "versioning": {
           "name": "Dataversiebeheer",

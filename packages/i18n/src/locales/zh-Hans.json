@@ -24329,7 +24329,7 @@
         "quality": {
           "name": "数据质量",
           "how": "每次交付都会对照目标和证明进行检查。数据源自身的质量在数据源处衡量。",
-          "facts": "已创建 {{incidents}} 个事件"
+          "facts": "已记录 {{incidents}} 个事件"
         },
         "versioning": {
           "name": "数据版本管理",

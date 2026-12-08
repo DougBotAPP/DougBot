@@ -24074,7 +24074,7 @@ export const enRest = {
         quality: {
           name: "Data quality",
           how: "Each delivery is checked against its goal and its proof. A source's own quality is measured at the source.",
-          facts: "{{incidents}} incidents opened",
+          facts: "{{incidents}} incidents recorded",
         },
         versioning: {
           name: "Data versioning",

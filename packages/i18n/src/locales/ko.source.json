@@ -60142,7 +60142,7 @@
     "value": "Each delivery is checked against its goal and its proof. A source's own quality is measured at the source."
   },
   "governance.data.protocols.quality.facts": {
-    "value": "{{incidents}} incidents opened"
+    "value": "{{incidents}} incidents recorded"
   },
   "governance.data.protocols.versioning.name": {
     "value": "Data versioning"
