@@ -1,6 +1,7 @@
 import { memo, useId, useMemo } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
+import { NativeStageView } from "./android/NativeStageView";
 import { stageLook } from "./glass-look";
 import { stageRadialStops } from "./motion/vidro-lima";
 import { useTheme } from "./theme";
@@ -10,6 +11,10 @@ import { useTheme } from "./theme";
  * in dark (#070807), ice in light (#EEF0EC), with full-bleed elliptical radial ambient lights (top-left lime-green
  * behind header/decisions glass and bottom-right cool silver behind the floating tab bar/composer) feathering to
  * exact zero alpha so no rectangular box boundary ever clips across the screen.
+ *
+ * On Android no SVG is drawn: a full-screen gradient there cost an offscreen layer and its overdraw on every frame, so
+ * the canvas draws the same lights natively (`NativeStageView`, modules/android-stage), or the base color alone in a
+ * build without that module.
  */
 export const Stage = memo(function Stage() {
   const { scheme } = useTheme();
@@ -32,6 +37,38 @@ export const Stage = memo(function Stage() {
       webBackground: `radial-gradient(${tlW}% ${tlH}% at 0% 0%, ${tlCss}), radial-gradient(${brW}% ${brH}% at 100% 100%, ${brCss})`,
     };
   }, [look]);
+
+  if (Platform.OS === "android") {
+    if (NativeStageView) {
+      const tl = look.topLeftGreen;
+      const br = look.bottomRightSilver;
+      return (
+        <NativeStageView
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no"
+          style={styles.fixed}
+          baseColor={look.base}
+          topLeftColor={rgbHex(tl.rgba)}
+          topLeftAlpha={tl.rgba[3]}
+          topLeftRx={tl.radii[0]}
+          topLeftRy={tl.radii[1]}
+          bottomRightColor={rgbHex(br.rgba)}
+          bottomRightAlpha={br.rgba[3]}
+          bottomRightRx={br.radii[0]}
+          bottomRightRy={br.radii[1]}
+        />
+      );
+    }
+    return (
+      <View
+        pointerEvents="none"
+        style={[styles.fixed, { backgroundColor: look.base }]}
+        accessibilityElementsHidden
+        importantForAccessibility="no"
+      />
+    );
+  }
 
   if (Platform.OS === "web") {
     return (
@@ -91,6 +128,11 @@ export const Stage = memo(function Stage() {
     </View>
   );
 });
+
+/** A light's color without its alpha (the peak goes apart), as the hex the stops of `stageRadialStops` use. */
+function rgbHex(rgba: readonly [number, number, number, number]): string {
+  return stageRadialStops(rgba)[0]?.hex ?? "#000000";
+}
 
 const styles = StyleSheet.create({
   fixed: { ...StyleSheet.absoluteFill },

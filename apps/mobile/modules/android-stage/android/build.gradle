@@ -1,0 +1,17 @@
+// The stage behind every screen on Android, drawn by the canvas with two radial shaders instead of a full-screen SVG
+// (src/ui/Stage.tsx): a local Expo module, linked by `expo prebuild` from apps/mobile/modules.
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'app.dougbot'
+version = '1.0.0'
+
+android {
+  namespace "app.dougbot.androidstage"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}

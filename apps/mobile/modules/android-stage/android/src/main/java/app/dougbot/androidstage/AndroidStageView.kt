@@ -1,0 +1,170 @@
+package app.dougbot.androidstage
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.Shader
+import expo.modules.kotlin.AppContext
+import expo.modules.kotlin.views.ExpoView
+import kotlin.math.max
+
+/**
+ * The stage drawn straight on the canvas: the base color, then two elliptical radial lights (top left and bottom
+ * right) that fade to exactly zero alpha, so no box edge ever shows. A full-screen SVG gradient costs an offscreen
+ * layer and its overdraw on every frame; here the shaders are built only when a prop or the size changes, and a frame
+ * is one color fill and two rects with nothing allocated.
+ */
+class AndroidStageView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
+  private var baseInt = Color.BLACK
+
+  private var topLeftColor = Color.TRANSPARENT
+  private var topLeftAlpha = 0f
+  private var topLeftRx = 0f
+  private var topLeftRy = 0f
+
+  private var bottomRightColor = Color.TRANSPARENT
+  private var bottomRightAlpha = 0f
+  private var bottomRightRx = 0f
+  private var bottomRightRy = 0f
+
+  private val topLeftPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { isDither = true }
+  private val bottomRightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { isDither = true }
+  private var hasTopLeft = false
+  private var hasBottomRight = false
+
+  init {
+    setWillNotDraw(false)
+    isClickable = false
+    isFocusable = false
+  }
+
+  fun setBaseColor(value: String) {
+    baseInt = parse(value) ?: Color.BLACK
+    invalidate()
+  }
+
+  fun setTopLeftColor(value: String) {
+    topLeftColor = parse(value) ?: Color.TRANSPARENT
+    rebuild()
+  }
+
+  fun setTopLeftAlpha(value: Double) {
+    topLeftAlpha = unit(value)
+    rebuild()
+  }
+
+  fun setTopLeftRx(value: Double) {
+    topLeftRx = positive(value)
+    rebuild()
+  }
+
+  fun setTopLeftRy(value: Double) {
+    topLeftRy = positive(value)
+    rebuild()
+  }
+
+  fun setBottomRightColor(value: String) {
+    bottomRightColor = parse(value) ?: Color.TRANSPARENT
+    rebuild()
+  }
+
+  fun setBottomRightAlpha(value: Double) {
+    bottomRightAlpha = unit(value)
+    rebuild()
+  }
+
+  fun setBottomRightRx(value: Double) {
+    bottomRightRx = positive(value)
+    rebuild()
+  }
+
+  fun setBottomRightRy(value: Double) {
+    bottomRightRy = positive(value)
+    rebuild()
+  }
+
+  override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+    super.onSizeChanged(w, h, oldw, oldh)
+    rebuild()
+  }
+
+  override fun onDraw(canvas: Canvas) {
+    super.onDraw(canvas)
+    canvas.drawColor(baseInt)
+    if (width <= 0 || height <= 0) return
+    if (hasTopLeft) canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), topLeftPaint)
+    if (hasBottomRight) canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bottomRightPaint)
+  }
+
+  /** Both shaders again, for the current size and props; nothing to draw while the view has no size yet. */
+  private fun rebuild() {
+    val w = width
+    val h = height
+    if (w <= 0 || h <= 0) {
+      hasTopLeft = false
+      hasBottomRight = false
+      topLeftPaint.shader = null
+      bottomRightPaint.shader = null
+      invalidate()
+      return
+    }
+    hasTopLeft = glow(topLeftPaint, topLeftColor, topLeftAlpha, 0f, 0f, max(1f, w * topLeftRx), max(1f, h * topLeftRy))
+    hasBottomRight = glow(
+      bottomRightPaint,
+      bottomRightColor,
+      bottomRightAlpha,
+      w.toFloat(),
+      h.toFloat(),
+      max(1f, w * bottomRightRx),
+      max(1f, h * bottomRightRy),
+    )
+    invalidate()
+  }
+
+  /**
+   * A unit-radius radial gradient at (cx, cy), stretched by a matrix to an ellipse of (rx, ry). The stops are the
+   * smoothstep falloff of `stageRadialStops` (src/ui/motion/vidro-lima.ts), reaching exactly zero alpha at the rim.
+   */
+  private fun glow(paint: Paint, color: Int, peak: Float, cx: Float, cy: Float, rx: Float, ry: Float): Boolean {
+    if (peak <= 0f || Color.alpha(color) == 0) {
+      paint.shader = null
+      return false
+    }
+    val r = Color.red(color)
+    val g = Color.green(color)
+    val b = Color.blue(color)
+    val colors = IntArray(OFFSETS.size) { i ->
+      val offset = OFFSETS[i]
+      val inv = 1f - offset
+      val falloff = inv * inv * (3f - 2f * inv)
+      val alpha = if (offset >= 1f) 0f else peak * falloff
+      Color.argb(Math.round(alpha * 255f).coerceIn(0, 255), r, g, b)
+    }
+    val shader = RadialGradient(0f, 0f, 1f, colors, OFFSETS, Shader.TileMode.CLAMP)
+    val matrix = Matrix()
+    matrix.setScale(rx, ry)
+    matrix.postTranslate(cx, cy)
+    shader.setLocalMatrix(matrix)
+    paint.shader = shader
+    return true
+  }
+
+  private fun parse(value: String): Int? =
+    try {
+      Color.parseColor(value.trim())
+    } catch (_: IllegalArgumentException) {
+      null
+    }
+
+  private fun unit(value: Double): Float = if (value.isFinite()) value.toFloat().coerceIn(0f, 1f) else 0f
+
+  private fun positive(value: Double): Float = if (value.isFinite() && value > 0) value.toFloat() else 0f
+
+  private companion object {
+    /** The same offsets as `STAGE_STOP_OFFSETS` in src/ui/motion/vidro-lima.ts (test/android-stage.test.ts holds them equal). */
+    val OFFSETS = floatArrayOf(0f, 0.12f, 0.25f, 0.38f, 0.52f, 0.66f, 0.78f, 0.9f, 1f)
+  }
+}
