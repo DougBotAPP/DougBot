@@ -148,6 +148,32 @@ describe("WhatsApp media in the web conversation", () => {
   });
 });
 
+describe("the column's title", () => {
+  test("a long number's name wraps across the column's whole width, the mark and the chevron glyphs of its lines: never cut", async () => {
+    const css = await builtCss("src/pages/whatsapp.css");
+    const title = declarations(topLevel(css), ".wa-side__number");
+    // Rule 4 of ui-polish: as a row the mark held a column of its own and a long name was a sliver beside it, a word
+    // a line. A block of words gives every line the column's width.
+    expect(title.filter(([p]) => p === "display")).toEqual([["display", "block"]]);
+    expect(title).toContainEqual(["width", "fit-content"]);
+    expect(title).toContainEqual(["max-width", "100%"]);
+    expect(title).toContainEqual(["overflow-wrap", "anywhere"]);
+    // No ellipsis and no one-line name at any width: the name says which number this is.
+    const name = declarations(css, ".wa-side__number-name");
+    expect([...title, ...name].some(([p]) => ["text-overflow", "white-space", "overflow"].includes(p))).toBe(false);
+    expect([...title, ...name].some(([p]) => p.endsWith("line-clamp"))).toBe(false);
+    // The chevron stands in the name's own end, 8 after its last word, and takes no room in the line: it never starts
+    // a line alone, whatever the width.
+    expect(declarations(css, "button.wa-side__number > .wa-side__number-name")).toEqual([
+      ["padding-inline-end", "calc(var(--space-2) + var(--control-icon-sm))"],
+    ]);
+    expect(declarations(css, ".wa-side__number > .ac-icon:last-child")).toContainEqual([
+      "margin-inline-start",
+      "calc(-1 * var(--control-icon-sm))",
+    ]);
+  });
+});
+
 describe("the conversation's header", () => {
   test("its controls sit beside the name only while it fits on one line there, else on a line of their own under it, from its edge", async () => {
     const css = await builtCss("src/pages/whatsapp.css");

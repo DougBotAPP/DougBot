@@ -1371,12 +1371,14 @@ describe("suggest mode and inline SuggestionCard (#314)", () => {
 });
 
 /**
- * The screen with what breaks it (break-ui): a number and a group named in over 70 letters, a contact in 56 with
- * their phone under the name, a word and an address with no break, three numbers, counts past 99, the contact's panel
- * beside the conversation. CI's geometry check lays out every screen these tests reach at 1280 and 320.
+ * The screen with what breaks it (break-ui): a number named in all the 40 letters a number's name takes, a group in
+ * over 80, a contact in 56 with their phone under the name, a word and an address with no break, three numbers,
+ * counts past 99, the contact's panel beside the conversation. CI's geometry check lays out every screen these tests
+ * reach at 1280 and 320.
  */
 describe("with what breaks it", () => {
-  const NUMBER = "Atendimento Comercial e Pós-venda da Cooperativa Agroindustrial do Vale";
+  // As long as a number's name gets: the settings' field and the server stop at 40.
+  const NUMBER = "Atendimento Comercial e Pós-venda Global";
   const GROUP = "Projeto Aurora: aprovação de roteiro, orçamento e cronograma do filme institucional";
   const PERSON = "Maria Fernanda Albuquerque de Oliveira Santos Figueiredo";
   const WORD = "Superextraordinariamenteinterminavelsempausaalguma";
@@ -1391,7 +1393,7 @@ describe("with what breaks it", () => {
   };
   const others = [
     accountOf({ id: id(41), label: "Suporte", status: "qr", phone: null }),
-    accountOf({ id: id(42), label: "Financeiro e Cobrança de Clientes Internacionais", phone: "5541999990000" }),
+    accountOf({ id: id(42), label: "Financeiro e Cobrança Internacional", phone: "5541999990000" }),
   ];
   const group: Partial<WhatsAppChat> = {
     name: GROUP,
@@ -1438,8 +1440,15 @@ describe("with what breaks it", () => {
 
   test("the list: the number's whole name is the column's title, what waits comes first, a count past 99 reads 99+", async () => {
     await go({ open: false, account: main, others, chats: list });
+    // The worst a number's name gets, no more: a longer one would measure a title that can't exist.
+    expect(NUMBER).toHaveLength(40);
     expect(document.querySelector(".wa-side__title")?.textContent).toContain(NUMBER);
     expect(numberMenu().getAttribute("aria-label")).toBe(`Número: ${NUMBER}`);
+    // The mark and the chevron are glyphs of the name's lines, never columns beside it: a long name takes the whole
+    // width of the column.
+    const glyphs = [...numberMenu().querySelectorAll("svg")];
+    expect(glyphs).toHaveLength(2);
+    for (const glyph of glyphs) expect(glyph.classList.contains("ac-icon--inline")).toBe(true);
     // The group and two contacts left to a person, and the reply ready to send.
     expect(headings()).toEqual(["Esperando você4", "Conversas"]);
     expect(names().slice(0, 4)).toEqual([GROUP, `Equipe ${WORD}`, "Cliente 0", `Contato ${WORD}1`]);
@@ -1458,7 +1467,7 @@ describe("with what breaks it", () => {
       .map((el) => el.textContent ?? "");
     expect(rows[0]).toContain(NUMBER);
     expect(rows[1]).toBe("SuporteEsperando a leitura");
-    expect(rows[2]).toContain("Financeiro e Cobrança de Clientes Internacionais");
+    expect(rows[2]).toContain("Financeiro e Cobrança Internacional");
     // The number the page is on is the marked one.
     expect(screen().getAllByRole("menuitem")[0]?.getAttribute("aria-current")).toBe("true");
   });

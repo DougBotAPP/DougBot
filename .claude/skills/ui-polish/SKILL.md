@@ -165,9 +165,12 @@ A conversation's page (a WhatsApp number's, 8 December 2026)
     search's end (`SearchField`'s `end`, lit while a filter is on, each option's count as its hint), a composer's extra
     tools are lines of its "+" menu (`plusItems`) with at most one before send (`tool`), two buttons that speak of one
     thing are one button whose menu holds the other, and a choice made once stands among its settings. A column that
-    shows one of several (a number) is titled by it, its menu holding the others.
+    shows one of several (a number) is titled by it, its menu holding the others. Such a title is a block of words,
+    never a row (rule 4): its mark a glyph of the first line (`Icon inline`), its chevron in the end of its last
+    word, so a name as long as the product takes wraps across the column's whole width, never cut.
     `packages/ui/test/toolbar.test.tsx`, `packages/ui/test/composer-format-bar.test.tsx`,
-    `packages/ui/test/components.test.tsx` and `apps/web/test/whatsapp-cockpit.test.tsx` hold it.
+    `packages/ui/test/components.test.tsx`, `apps/web/test/whatsapp-cockpit.test.tsx` and
+    `apps/web/test/whatsapp-media.test.tsx` hold it, and the cockpit's worst cases feed it to the geometry check.
 69. A conversation's header is an action line: its controls stand beside the name only while the name fits on one line
     there, else on a row of their own under it, from its edge. A name alone is a MediaRow (its first line on the
     face's middle however many lines it takes), a name with a line under it a face line, and a phone's way back

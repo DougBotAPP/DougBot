@@ -4372,8 +4372,11 @@ html[data-theme="light"]
     min-width: 44px;
     min-height: 44px;
   }
-  /* The composer's "+", its own tool, dictation and voice, and a conversation's back arrow. */
-  [data-theme] :is(.ac-composer__plus, .ac-composer__mic, .ac-composer__tool > .ac-btn).ac-btn,
+  /* The composer's "+", its own tool, dictation and voice, and a conversation's back arrow. The tool's button is a
+     selector of its own: inside the `:is()` its child combinator would raise the weight of the whole list, over a
+     page that sizes the "+" and the microphone itself. */
+  [data-theme] :is(.ac-composer__plus, .ac-composer__mic).ac-btn,
+  [data-theme] .ac-composer__tool > .ac-btn,
   [data-theme] .vd-voice {
     width: 44px;
     min-width: 44px;

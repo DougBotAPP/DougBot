@@ -52,16 +52,16 @@
 }
 /*
  * The number is the column's title, and the button of its menu (the other numbers, what is done with this one): the
- * WhatsApp mark, its name, a chevron. One line stands in a small control's height; a long name wraps, never cut, and
- * the mark and the chevron stay on its first line.
+ * WhatsApp mark, its name, a chevron, set as one line of words. One line stands in a small control's height. A long
+ * name wraps, never cut, across the column's whole width: the mark is a glyph of its first line and the chevron
+ * follows its last word. A mark holding a column of its own would squeeze a long name into a sliver beside it.
  */
 .wa-side__number {
   --number-lh: calc(var(--text-h2) * 1.3);
   position: relative;
-  display: inline-flex;
-  align-items: flex-start;
-  gap: var(--space-2);
+  display: block;
   box-sizing: border-box;
+  width: fit-content;
   max-width: 100%;
   min-height: var(--control-h-sm);
   margin: 0;
@@ -73,20 +73,23 @@
   font: inherit;
   line-height: var(--number-lh);
   text-align: start;
+  overflow-wrap: anywhere;
 }
 button.wa-side__number {
   cursor: pointer;
 }
-.wa-side__number-name {
-  min-width: 0;
-  overflow-wrap: anywhere;
+.wa-side__number > .wa-mark {
+  margin-inline-end: var(--space-2);
 }
-/* Both glyphs on the first line's capitals, as a kit icon line's lead (`.ac-iconline`), whatever their size. */
-.wa-side__number > .ac-icon {
-  flex: none;
-  translate: 0 calc(var(--number-lh) / 2 - var(--cap-mid) - 50%);
+/*
+ * The chevron's room is the end of the name itself, 8 after its last word: the two can't part, and the glyph takes no
+ * room of its own in the line, so it never starts a line alone. Its size is the page's (`Icon size={16}`).
+ */
+button.wa-side__number > .wa-side__number-name {
+  padding-inline-end: calc(var(--space-2) + var(--control-icon-sm));
 }
 .wa-side__number > .ac-icon:last-child {
+  margin-inline-start: calc(-1 * var(--control-icon-sm));
   color: var(--muted);
 }
 button.wa-side__number:hover > .ac-icon:last-child {

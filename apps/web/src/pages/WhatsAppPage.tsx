@@ -1658,7 +1658,7 @@ export function WhatsAppPage({
   const numberMenu = accounts.length > 1 || canNew || canSwitchAgent || canAutoReply || account.manage || manage;
   const numberName = (
     <>
-      <WhatsAppMark size={20} />
+      <WhatsAppMark size={20} inline />
       <span className="wa-side__number-name">{account.label}</span>
     </>
   );
@@ -1710,7 +1710,7 @@ export function WhatsAppPage({
                 trigger={
                   <button type="button" className="wa-side__number" aria-label={`${w.account}: ${account.label}`}>
                     {numberName}
-                    <Icon name="chevronDown" size={16} />
+                    <Icon name="chevronDown" size={16} inline />
                   </button>
                 }
               >
