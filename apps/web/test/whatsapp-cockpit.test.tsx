@@ -1055,6 +1055,27 @@ describe("what a bubble says", () => {
     ]);
   });
 
+  test("a conversation with one person is one run of theirs, under whichever of their addresses a message came", async () => {
+    const byNumber = message({ body: "oi" });
+    const numberHidden = message({ body: "tudo bem?", senderPhone: null });
+    const renamed = message({ body: "podemos falar?", senderName: "Cliente da Silva" });
+    const all = [byNumber, numberHidden, renamed];
+    await go({ messages: all });
+    expect(all.map((m) => bubble(m.id).closest(".wa-conv__item")?.getAttribute("data-run"))).toEqual([
+      "first",
+      "next",
+      "next",
+    ]);
+    // In a group the same three are three members.
+    cleanup();
+    await go({ chat: { group: true, phone: null, name: "Equipe" }, messages: all });
+    expect(all.map((m) => bubble(m.id).closest(".wa-conv__item")?.getAttribute("data-run"))).toEqual([
+      "first",
+      "first",
+      "first",
+    ]);
+  });
+
   test("words alone may share their last line with the time: the bubble is marked for it and keeps the time's room", async () => {
     const words = message({ body: "Obrigado" });
     const quoted = message({ body: "Combinado", replyToId: words.id });

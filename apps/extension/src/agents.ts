@@ -1,3 +1,4 @@
+import { icon } from "./icons";
 import { webUrl } from "./protocol";
 import {
   AGENT_MODE_KEY,
@@ -160,7 +161,7 @@ export function createAgents(deps: Deps) {
         title: t("settingsPage"),
         onclick: () => void chrome.runtime.openOptionsPage(),
       },
-      "⚙",
+      icon("settings", 16),
     );
 
   const stopButton = () =>

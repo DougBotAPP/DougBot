@@ -414,6 +414,9 @@
   "panelOpenApp": {
     "message": "Abrir no DougBot"
   },
+  "panelWorkspace": {
+    "message": "Espaço de trabalho"
+  },
   "panelAgent": {
     "message": "Agente"
   },

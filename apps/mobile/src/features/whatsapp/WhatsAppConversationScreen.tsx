@@ -79,11 +79,14 @@ import {
   linkParts,
   openWhatsAppMedia,
   ownFile,
+  runPlace,
+  runSender,
   showPhone,
   startsDay,
   useWhatsAppKeepFresh,
   useWhatsAppSay,
   withoutLast,
+  writerOf,
 } from "./logic";
 import { useWa, WA_FONT, type WaColors, WaGlyph, WaPhoto, WaTicks } from "./look";
 import { AlbumGrid, PictureBubble, VideoBubble } from "./MediaBubbles";
@@ -187,9 +190,11 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
   const input = useRef<TextInputInstance | null>(null);
   const list = useRef<FlatListInstance | null>(null);
   const chat = query.data?.pages[0]?.chat;
+  const group = chat?.group ?? false;
   // Pages come the latest first, as the inverted list draws from the bottom up.
   const messages = useMemo(() => query.data?.pages.flatMap((page) => page.messages) ?? [], [query.data]);
-  const rows = useMemo(() => rowsOf(messages), [messages]);
+  // An album is one sender's, as a run is.
+  const rows = useMemo(() => rowsOf(messages, (m) => runSender(m, group, me)), [messages, group, me]);
   const rowMessages = useMemo(() => rows.map(rowMessage), [rows]);
   const sending = useSyncExternalStore(subscribeUploads, () => uploadsIn(accountId, chatId));
   const connected = account?.status === "connected";
@@ -440,7 +445,6 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
   const title = chat ? chatTitle(chat, w) : "";
   const sub = chat ? (chat.group ? w.group : chat.name && chat.phone ? showPhone(chat.phone) : "") : "";
   const photo = chat?.photo === true ? ownFile((base) => whatsappPhotoUrl(orgId, accountId, chat, base) ?? "") : null;
-  const group = chat?.group ?? false;
   const complete = !query.hasNextPage;
   const phone = chat && !chat.group ? chat.phone : null;
   const quietMinutes = account?.agentStyle.quietMinutes ?? 60;
@@ -603,19 +607,8 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
             renderItem={({ item, index }) => {
               const newest = rowMessage(item);
               const day = startsDay(rowMessages, index, complete);
-              const before = rowMessages[index + 1];
-              const first =
-                day ||
-                !before ||
-                before.fromMe !== newest.fromMe ||
-                (group && before.senderPhone !== newest.senderPhone);
-              // The last of a run (the next one is someone else's, another day's, or none): its corner is cut.
-              const after = rowMessages[index - 1];
-              const last =
-                !after ||
-                startsDay(rowMessages, index - 1, complete) ||
-                after.fromMe !== newest.fromMe ||
-                (group && after.senderPhone !== newest.senderPhone);
+              // A run is one sender's messages in a row within a day: its first says who, its last has the cut corner.
+              const { first, last } = runPlace(rowMessages, index, { group, me, complete });
               return (
                 <View>
                   {day ? (
@@ -1052,6 +1045,7 @@ const Bubble = memo(function Bubble({
   row: ChatRow;
   accountId: string;
   group: boolean;
+  /** The first of a run: it has the room over it and says who the run is from (a group's sender, who wrote ours). */
   first: boolean;
   /** The last of a run: its corner on the speaker's side is cut, as the app's own bubbles. */
   last: boolean;
@@ -1078,11 +1072,8 @@ const Bubble = memo(function Bubble({
   const glass = bubbleGlass(scheme, mine);
   const meta = (mine ? glass.stamp : null) ?? colors.muted;
   // Who wrote it in the app, when it wasn't the person reading: the agent by its name, or a colleague.
-  const author = m.sentByAgentId
-    ? dir.nameOf({ type: "agent", id: m.sentByAgentId }) || w.chat.theAi
-    : m.sentByUserId && m.sentByUserId !== me
-      ? dir.nameOf({ type: "person", id: m.sentByUserId })
-      : "";
+  const writer = writerOf(m, me);
+  const author = writer ? dir.nameOf(writer) || (writer.type === "agent" ? w.chat.theAi : "") : "";
   const sender = mine ? author || w.you : group ? m.senderName || showPhone(m.senderPhone) || w.unknown : title;
   const clock = formatClock(i18n.language, m.at);
   const reactions = m.reactions ?? [];
@@ -1094,14 +1085,39 @@ const Bubble = memo(function Bubble({
   );
   const menu = () => onMenu(m);
   const pill = reactions.length > 0 ? <ReactionPill reactions={reactions} mine={mine} onPress={menu} /> : null;
+  // The run's first message says who it is from: a group's sender by name, ours by who wrote it in the app.
+  const named = first && group && !mine;
+  const from = named
+    ? m.senderName || showPhone(m.senderPhone) || w.unknown
+    : first && mine && author
+      ? w.sentBy(author)
+      : "";
+  const fromLine = (place: StyleProp<TextStyle>) =>
+    from ? (
+      <RNText
+        numberOfLines={1}
+        style={[named ? styles.who : styles.by, place, { color: named ? colors.ink : colors.muted }]}
+      >
+        {from}
+      </RNText>
+    ) : null;
   if (shape === "sticker") {
     return (
       <SwipeToReply onReply={() => onReply(m)} enabled={m.kind !== "deleted"}>
         <Pressable
           onLongPress={menu}
           delayLongPress={320}
-          style={[styles.row, mine ? styles.rowMine : null, reactions.length > 0 ? styles.rowReacted : null]}
+          style={[
+            styles.row,
+            mine ? styles.rowMine : null,
+            first ? styles.rowFirst : null,
+            reactions.length > 0 ? styles.rowReacted : null,
+          ]}
         >
+          {from ? (
+            // A sticker has no bubble to write in: who it is from stands on a plate over it, as its time under it.
+            <View style={[styles.stickerFrom, { backgroundColor: glass.base }]}>{fromLine(styles.onPlate)}</View>
+          ) : null}
           <StickerPicture message={m} accountId={accountId} />
           <View style={[styles.stickerStamp, { backgroundColor: glass.base }]}>{stamp}</View>
           {pill}
@@ -1146,16 +1162,7 @@ const Bubble = memo(function Bubble({
             last ? (mine ? styles.cutMine : styles.cutTheirs) : null,
           ]}
         >
-          {group && !mine && first ? (
-            <RNText numberOfLines={1} style={[styles.who, media ? styles.mediaPad : null, { color: colors.ink }]}>
-              {m.senderName || showPhone(m.senderPhone) || w.unknown}
-            </RNText>
-          ) : null}
-          {mine && author ? (
-            <RNText numberOfLines={1} style={[styles.by, media ? styles.mediaPad : null, { color: colors.muted }]}>
-              {w.sentBy(author)}
-            </RNText>
-          ) : null}
+          {fromLine(media ? styles.mediaPad : null)}
           {m.quote ? (
             <View style={media ? styles.mediaQuote : null}>
               <QuoteBlock quote={m.quote} other={title} onPress={() => onQuote(m.quote?.id as string)} />
@@ -1437,6 +1444,9 @@ const styles = StyleSheet.create({
   stampOver: { right: 8, bottom: 8, borderRadius: 8, paddingHorizontal: 5, paddingVertical: 1 },
   stamp: { flexDirection: "row", alignItems: "center", gap: 3 },
   stickerStamp: { borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2, marginTop: 2 },
+  // The stamp's plate, over the sticker; no wider than a bubble.
+  stickerFrom: { maxWidth: "79%", borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2, marginBottom: 2 },
+  onPlate: { marginBottom: 0 },
   clock: { fontFamily: WA_FONT.r, fontSize: 11.5, fontVariant: ["tabular-nums"] },
   file: { flexDirection: "row", alignItems: "center", gap: 10, padding: 8, borderRadius: 6, marginBottom: 2 },
   fileText: { flexShrink: 1, gap: 2 },

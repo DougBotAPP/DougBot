@@ -1,4 +1,5 @@
 import type { WhatsAppMessage, WhatsAppQuote } from "@dougbot/client";
+import { whatsappSender } from "@dougbot/client/lib/whatsapp-runs";
 import type { WhatsAppWords } from "./words";
 
 /*
@@ -142,15 +143,20 @@ export const ALBUM_GAP_MS = 2 * 60_000;
 export const ALBUM_MIN = 4;
 
 const albumable = (m: WhatsAppMessage) => (m.kind === "image" || m.kind === "video") && m.file && !m.quote;
-const sameSender = (a: WhatsAppMessage, b: WhatsAppMessage) =>
-  a.fromMe === b.fromMe && (a.fromMe || a.senderPhone === b.senderPhone);
 
 /**
  * The conversation's rows, the latest first (the inverted list's order): runs of four or more photos and videos from
  * the same person a moment apart become one album; only the latest of a run may carry a caption, under the grid.
  * An album's messages are oldest first, as the grid reads.
+ *
+ * `senderOf`: who a message is from, as the conversation tells its runs (`runSender`), so an album is one sender's
+ * and stands under one name. Left out, every name and number is a sender, as a group reads them.
  */
-export function rowsOf(messages: readonly WhatsAppMessage[]): ChatRow[] {
+export function rowsOf(
+  messages: readonly WhatsAppMessage[],
+  senderOf: (message: WhatsAppMessage) => string = (m) => whatsappSender(m, true),
+): ChatRow[] {
+  const sameSender = (a: WhatsAppMessage, b: WhatsAppMessage) => senderOf(a) === senderOf(b);
   const rows: ChatRow[] = [];
   let i = 0;
   while (i < messages.length) {
