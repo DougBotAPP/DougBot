@@ -1,24 +1,26 @@
-import { type AgentColor, PixelSpinner } from "@dougbot/ui";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ImageSky } from "@/components/Sky";
+import { GenerationLoader } from "./GenerationLoader";
+
+/** How long a picture usually takes: the loader's glow is near its full size by then. */
+export const IMAGE_EXPECTED_MS = 25_000;
 
 /**
  * Where a picture an agent is making will show, while it makes it (`makingImage`): the box of a lone picture in a
- * reply, the picture forming out of the agent's sky (`ImageSky`), with the pixel orbit and "Criando a imagem…", until
- * the reply takes its place with the picture. Its image tool says nothing until it is done, so there is no progress to
- * show, only that it is on its way.
+ * reply, the dots forming in it (`GenerationLoader`), with "Criando a imagem…" and the time so far,
+ * until the reply takes its place with the picture.
  */
-export function ImageMaking({ color }: { color: AgentColor }) {
+export function ImageMaking() {
   const { t } = useTranslation();
+  const [since] = useState(() => Date.now());
   return (
     <div className="artifact-cards">
-      <div className="image-making" role="status">
-        <ImageSky color={color} />
-        <span className="image-making__label ac-iconline">
-          <PixelSpinner size={16} color={color} />
-          {t("files.imageMaking")}
-        </span>
-      </div>
+      <GenerationLoader
+        className="image-making"
+        label={t("files.imageMaking")}
+        since={since}
+        expectedMs={IMAGE_EXPECTED_MS}
+      />
     </div>
   );
 }

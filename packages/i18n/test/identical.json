@@ -786,7 +786,8 @@
       "integrations.color",
       "integrations.colorOf",
       "crm.fields.email",
-      "meetings.hub.schedule.minutes"
+      "meetings.hub.schedule.minutes",
+      "mediaGen.videos"
     ],
     "fr": [
       "wallet.title",
@@ -1417,7 +1418,8 @@
       "crm.contactsCount",
       "meetings.hub.schedule.minutes",
       "media.word.photo",
-      "usageViews.cache.byAgent"
+      "usageViews.cache.byAgent",
+      "mediaGen.images"
     ],
     "de": [
       "wallet.title",
@@ -2008,7 +2010,8 @@
       "crm.fields.tags",
       "crm.fields.domain",
       "crm.whatsappPanel.pickBoard",
-      "usageViews.cache.byAgent"
+      "usageViews.cache.byAgent",
+      "mediaGen.videos"
     ],
     "it": [
       "wallet.title",

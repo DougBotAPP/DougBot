@@ -140,6 +140,11 @@ export interface ToolSideEffects {
   memoryUpdates?: MemoryUpdate[];
   /** Artifacts created or changed (`meta.artifacts`). */
   artifacts?: ArtifactLink[];
+  /**
+   * Pictures and videos still being generated when the reply posts (`meta.generations`, ADR doug-0011): the reply
+   * holds their place, animated, and shows each file there once it is made.
+   */
+  generations?: PendingGeneration[];
   /** A mission proposed with its home elsewhere: its link card (`meta.missionLink`). */
   missionLink?: { missionId: string; threadId: string } | null;
   /** The agent reacted (`react`) instead of replying. */
@@ -266,6 +271,9 @@ export type ArtifactLink = {
   app?: true;
 };
 
+/** A generation on its way when its reply posts: its id, its kind and the shape it will have. */
+export type PendingGeneration = { id: string; kind: "image" | "video"; aspect?: string };
+
 /** Adds files to the reply's cards: one per file, its newest version in the first one's place. */
 function withArtifacts(list: ArtifactLink[] | undefined, more: ArtifactLink[]): ArtifactLink[] {
   const out = [...(list ?? [])];
@@ -288,6 +296,9 @@ export function absorbToolData(t: ToolSideEffects, data: Record<string, unknown>
   // Several files from one call (pictures made in a conversation, ADR 0197): each a card on the reply.
   const several = Array.isArray(data.artifacts) ? (data.artifacts as ArtifactLink[]) : [];
   if (several.length > 0) t.artifacts = withArtifacts(t.artifacts, several);
+  const pending = data.generation as PendingGeneration | undefined;
+  if (pending?.id && !t.generations?.some((g) => g.id === pending.id))
+    t.generations = [...(t.generations ?? []), pending];
   // A connected app's view (`mcpApp`): apart from `artifact`, which the proof on delivery counts as a file made.
   const view = data.mcpApp as ArtifactLink | undefined;
   if (view?.id) t.artifacts = withArtifacts(t.artifacts, [{ ...view, app: true }]);

@@ -141,6 +141,8 @@ export const replyCardDone = (t: TFunction, ms: number | null) =>
 
 /** Whether a reply shows files it made as cards (`meta.artifacts`), the delivery `replyLook`'s `showsFiles` reads. */
 export function replyShowsFiles(meta: unknown): boolean {
-  const files = meta && typeof meta === "object" ? (meta as { artifacts?: unknown }).artifacts : null;
-  return Array.isArray(files) && files.length > 0;
+  if (!meta || typeof meta !== "object") return false;
+  // A picture or a video still being made holds its place too (`meta.generations`).
+  const { artifacts, generations } = meta as { artifacts?: unknown; generations?: unknown };
+  return (Array.isArray(artifacts) && artifacts.length > 0) || (Array.isArray(generations) && generations.length > 0);
 }

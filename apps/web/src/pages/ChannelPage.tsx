@@ -306,6 +306,7 @@ import { ChannelSkeleton } from "@/chat/ChannelSkeleton";
 import { ChatMedia } from "@/chat/ChatMedia";
 import { ChatVoice } from "@/chat/ChatVoice";
 import { ClippedBody } from "@/chat/ClippedBody";
+import { GenerationsInReply } from "@/chat/GenerationsInReply";
 import { LongDraftNotice } from "@/chat/LongDraftNotice";
 import { useConversationLook } from "@/chat/look";
 import { MessageBody } from "@/chat/MessageBody";
@@ -6455,7 +6456,7 @@ const TimelineRow = memo(function TimelineRow({
             <LiveRunStatus run={live} />
             {makingImage(live) && (
               <Suspense fallback={null}>
-                <LazyImageMaking color={colorOf(agent)} />
+                <LazyImageMaking />
               </Suspense>
             )}
             <Suspense fallback={null}>
@@ -6715,6 +6716,8 @@ const TimelineRow = memo(function TimelineRow({
                 <IssueWorkCard work={issueWork} authorId={m.author.type === "person" ? (m.author.id ?? null) : null} />
               )}
               {artifacts.length > 0 && <PickedFiles message={m} refs={artifacts} />}
+              {/* What it is still making holds its place, then is the file (ADR doug-0011). */}
+              {m.author.type === "agent" && <GenerationsInReply message={m} />}
               {/* What it delivered (docs/adr/doug-0040-proof-on-delivery.md): one line, under the files it shows. With the
                   work folded it ends the fold's line instead, after the tools (ADR doug-0046): one quiet line, never two. */}
               {m.author.type === "agent" && !m.local && (calm || look !== "card") && <ProofLine message={m} />}

@@ -654,6 +654,33 @@ export async function generationOfArtifact(
   };
 }
 
+/** A generation as its reply holds its place (`meta.generations`). */
+function pendingOf(row: MediaRow) {
+  const aspect = (row.options as Partial<MediaRow["options"]>).aspect;
+  return { id: row.id, kind: row.kind, ...(aspect ? { aspect } : {}) };
+}
+
+/**
+ * A reply already holds this generation's place (`meta.generations`): it shows the file there itself, so no second
+ * message brings it.
+ */
+async function shownInReply(db: Database, row: MediaRow): Promise<boolean> {
+  if (!row.channelId) return false;
+  const [hit] = await db
+    .select({ id: schema.messages.id })
+    .from(schema.messages)
+    .where(
+      and(
+        eq(schema.messages.orgId, row.orgId),
+        eq(schema.messages.channelId, row.channelId),
+        gte(schema.messages.createdAt, row.createdAt),
+        sql`${schema.messages.meta} @> ${JSON.stringify({ generations: [{ id: row.id }] })}::jsonb`,
+      ),
+    )
+    .limit(1);
+  return Boolean(hit);
+}
+
 /** The agent's message with its file (or why there's none), in the conversation it asked from. */
 async function postFromAgent(
   deps: MediaDeps,
@@ -662,6 +689,7 @@ async function postFromAgent(
   artifact?: { id: string; version: number; title: string },
 ) {
   if (!row.agentId || !row.channelId) return;
+  if (await shownInReply(deps.db, row)) return;
   const [run] = row.runId
     ? await deps.db.select({ hop: agentRuns.hop }).from(agentRuns).where(eq(agentRuns.id, row.runId))
     : [];
@@ -1005,7 +1033,8 @@ function mediaTool(
         }
         if (kind === "video") {
           return {
-            content: `The video is being generated (${row.credits} credits, generation id ${row.id}). It will be posted in this conversation when it's ready, usually in one to five minutes, and saved to the Drive in "${MEDIA_FOLDERS.video}". Don't call this again for the same video.`,
+            content: `The video is being generated (${row.credits} credits, generation id ${row.id}). It shows in your reply as it is being made and takes its place there when it's ready, usually in one to five minutes, saved to the Drive in "${MEDIA_FOLDERS.video}". Don't call this again for the same video, and don't promise to post it: it arrives by itself.`,
+            data: { generation: pendingOf(row) },
           };
         }
         // An image: wait for it here, so it comes with the reply.
@@ -1017,7 +1046,8 @@ function mediaTool(
         }
         if (current.status === "running") {
           return {
-            content: `The image is taking longer than usual (${row.credits} credits). It will be posted in this conversation when it's ready.`,
+            content: `The image is taking longer than usual (${row.credits} credits). It shows in your reply as it is being made and takes its place there when it's ready.`,
+            data: { generation: pendingOf(row) },
           };
         }
         const done = await settleGeneration(deps, row, current, { post: false });

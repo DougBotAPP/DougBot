@@ -435,6 +435,7 @@ import {
   invokeWithChip,
   mergeToolEffects,
   type PauseRequests,
+  type PendingGeneration,
   postPauseCards,
   publishPauseCards,
   type RunToolScope,
@@ -845,6 +846,8 @@ export interface Transcript {
   memoryUpdates?: MemoryUpdate[];
   /** Artifacts created or changed by tools, not yet attached to a posted message (`meta.artifacts`, with titles). */
   artifacts?: ArtifactLink[];
+  /** Pictures and videos still being made, for the reply that holds their place (`meta.generations`). */
+  generations?: PendingGeneration[];
   /** The file it would use among those (`suggest_file`), for the reply that carries it (`meta.pick`). */
   pick?: string;
   /** A mission proposed with its home elsewhere (a flat DM's new thread): the reply carries its link card (`meta.missionLink`). */
@@ -9710,6 +9713,7 @@ const FEEDBACK_SEND = "feedbackSend";
 function takeMemoryUpdates(t: Transcript): Record<string, unknown> | undefined {
   const updates = t.memoryUpdates ?? [];
   const files = t.artifacts ?? [];
+  const making = t.generations ?? [];
   // The option it would use among its files (`suggest_file`): only a file this reply carries.
   const pick = pickOnReply(t.pick, files);
   const link = t.missionLink ?? null;
@@ -9728,6 +9732,7 @@ function takeMemoryUpdates(t: Transcript): Record<string, unknown> | undefined {
     hidden.length === 0 &&
     updates.length === 0 &&
     files.length === 0 &&
+    making.length === 0 &&
     !link &&
     consulted.length === 0 &&
     browser.length === 0 &&
@@ -9737,6 +9742,7 @@ function takeMemoryUpdates(t: Transcript): Record<string, unknown> | undefined {
     return undefined;
   t.memoryUpdates = [];
   t.artifacts = [];
+  t.generations = [];
   t.pick = undefined;
   t.missionLink = null;
   t.consulted = [];
@@ -9754,6 +9760,7 @@ function takeMemoryUpdates(t: Transcript): Record<string, unknown> | undefined {
   if (toolOff) meta.toolOff = toolOff;
   if (updates.length > 0) meta.memoryUpdates = updates;
   if (files.length > 0) meta.artifacts = files;
+  if (making.length > 0) meta.generations = making;
   if (pick) meta.pick = pick;
   if (link) meta.missionLink = link;
   if (consulted.length > 0) meta.consulted = consulted;

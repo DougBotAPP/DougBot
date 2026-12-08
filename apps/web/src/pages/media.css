@@ -20,13 +20,15 @@
   color: var(--muted);
 }
 
+/* The Zim Studio's workbench: the form a column of its own, what was made beside it. Under 1040 the gallery has no
+   room for two tiles beside the form, so they stack. */
 .media-layout {
   display: grid;
-  grid-template-columns: minmax(320px, 400px) minmax(0, 1fr);
+  grid-template-columns: minmax(340px, 420px) minmax(0, 1fr);
   gap: var(--space-6);
   align-items: start;
 }
-@media (max-width: 900px) {
+@media (max-width: 1040px) {
   .media-layout {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -37,9 +39,10 @@
   flex-direction: column;
   gap: var(--space-4);
 }
+/* Room for "Proporção" and "16:9" whole: three fit beside each other from about 360, two under that. */
 .media-form__row {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
   gap: var(--space-3);
 }
 .media-form__switch {
@@ -48,37 +51,44 @@
   justify-content: space-between;
   gap: var(--space-3);
 }
+/* Gerar, its price and what stops it stay at the bottom of the window while the form scrolls under them, at every
+   width: on a laptop the form is taller than the screen as soon as a frame is in. */
 .media-form__foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-3);
+  margin: 0 calc(-1 * var(--card-pad)) calc(-1 * var(--card-pad));
+  padding: var(--space-3) var(--card-pad) var(--card-pad);
+  border-top: 1px solid var(--line);
+  border-bottom-left-radius: inherit;
+  border-bottom-right-radius: inherit;
+  background: var(--vd-base, var(--surface-raised));
 }
 .media-form__why {
-  margin: 0;
   color: var(--muted);
   font-size: var(--text-sm);
+}
+/* The words on the small button's middle, as a dialog's title beside its actions. */
+.media-form__why > :first-child {
+  /* Browsers without the lh unit: a small text's 20px line. */
+  padding-block: calc((var(--control-h-sm) - 20px) / 2);
+}
+@supports (top: 1lh) {
+  .media-form__why > :first-child {
+    padding-block: calc((var(--control-h-sm) - 1lh) / 2);
+  }
 }
 .media-form__go {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   flex-wrap: wrap;
   gap: var(--space-3);
 }
-/* One column: the price and Gerar stay at the bottom of the screen while the form scrolls under them. */
-@media (max-width: 900px) {
-  .media-form__foot {
-    position: sticky;
-    bottom: 0;
-    z-index: 3;
-    margin: 0 calc(-1 * var(--card-pad)) calc(-1 * var(--card-pad));
-    padding: var(--space-3) var(--card-pad) var(--card-pad);
-    border-top: 1px solid var(--line);
-    border-radius: 0 0 var(--radius-section) 4px;
-    background: var(--surface-raised);
-  }
-}
-/* A phone: the price over a full-width Gerar (a card's lone primary button). */
+/* A phone: the balance over a full-width Gerar (a card's lone primary button). */
 @media (max-width: 640px) {
   .media-form__go {
     flex-direction: column;
@@ -87,11 +97,13 @@
   }
 }
 .media-form__price {
+  margin-right: auto;
   color: var(--muted);
+  font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
 }
-.media-form__price--short {
-  color: var(--danger);
+.media-form__price:empty {
+  display: none;
 }
 
 /*
@@ -573,7 +585,7 @@ html:not([data-pointer]) .media-thumb__play:focus-visible {
 /* The library: the workspace's generations as a grid of pictures, each a button. */
 .media-library {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   gap: var(--space-2);
   margin: 0;
   padding: 0;
@@ -635,9 +647,17 @@ html:not([data-pointer]) .media-library__item:focus-visible {
   gap: var(--space-4);
   min-width: 0;
 }
+/* Who sees it on the left, which kind on the right; a phone puts them on two rows, each its own width. */
+.media-gallery__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
 .media-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(180px, 100%), 1fr));
   gap: var(--space-4);
   margin: 0;
   padding: 0;
@@ -649,37 +669,79 @@ html:not([data-pointer]) .media-library__item:focus-visible {
   gap: var(--space-1);
   min-width: 0;
 }
-.media-item__state {
+/* Every tile one square, whatever it holds: the picture or the clip covers it (the viewer shows it whole), a
+   generation on its way or one that failed is a quiet plate of the same size. */
+.media-tile {
+  position: relative;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  min-height: 140px;
+  width: 100%;
+  aspect-ratio: 1;
+  margin-bottom: var(--space-1);
   padding: var(--space-4);
-  border: 1px dashed var(--line);
+  overflow: hidden;
+  border: 1px solid var(--line);
   border-radius: var(--radius-lg);
+  background: var(--field-bg);
   color: var(--muted);
+  font: inherit;
+  font-size: var(--text-sm);
   text-align: center;
 }
-.media-item__state--running {
-  animation: media-breathe 1.6s ease-in-out infinite;
+.media-tile--ready {
+  padding: 0;
+  cursor: zoom-in;
 }
-.media-item__state--failed {
+.media-tile--ready:hover {
+  border-color: var(--line-strong);
+}
+html:not([data-pointer]) .media-tile--ready:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.media-tile--ready > img,
+.media-tile--ready > video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+.media-tile__badge {
+  position: absolute;
+  bottom: var(--space-2);
+  left: var(--space-2);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--vd-base, var(--surface));
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  line-height: 24px;
+}
+.media-tile__title {
+  color: var(--ink);
+  font-weight: 600;
+}
+.media-tile__time {
+  font-variant-numeric: tabular-nums;
+}
+.media-tile--failed > svg:first-child {
   color: var(--danger);
-  border-style: solid;
 }
-@keyframes media-breathe {
-  50% {
-    opacity: 0.55;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .media-item__state--running {
-    animation: none;
-  }
-}
+/* The prompt in two lines under its tile, whole in the tile's tip. */
 .media-item__prompt {
+  display: -webkit-box;
   margin: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow-wrap: anywhere;
 }
 .media-item__facts {
@@ -687,7 +749,10 @@ html:not([data-pointer]) .media-library__item:focus-visible {
   color: var(--muted);
   font-size: var(--text-sm);
 }
-
+.media-tip {
+  max-width: min(420px, calc(100vw - var(--space-8)));
+  white-space: pre-wrap;
+}
 .media-packs {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -11,6 +11,7 @@ export const mediaKeys = {
   all: (orgId: string) => ["org", orgId, "media"] as const,
   overview: (orgId: string) => ["org", orgId, "media", "overview"] as const,
   generations: (orgId: string, mine: boolean) => ["org", orgId, "media", "generations", mine] as const,
+  generation: (orgId: string, id: string) => ["org", orgId, "media", "generation", id] as const,
   topup: (orgId: string, id: string) => ["org", orgId, "media", "topup", id] as const,
 };
 
@@ -68,6 +69,36 @@ export const useMediaGenerations = (orgId: string, mine: boolean) => {
     meta: { quiet: true },
   });
 };
+
+/**
+ * One generation a reply holds the place of (`meta.generations`): asked again while it runs, the server checking it with
+ * the service and saving the file, then left alone.
+ */
+export const useMediaGeneration = (orgId: string, id: string) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: mediaKeys.generation(orgId, id),
+    queryFn: () => mediaOf(api).generation(orgId, id),
+    refetchInterval: (q) =>
+      q.state.data?.status === "running"
+        ? q.state.data.kind === "image"
+          ? MEDIA_IMAGE_POLL_MS
+          : MEDIA_RUNNING_POLL_MS
+        : false,
+    meta: { quiet: true },
+  });
+};
+
+/** What a reply holds the place of while it is made (`meta.generations`), as the server wrote it. */
+export function pendingGenerationsOf(meta: unknown): { id: string; kind: "image" | "video"; aspect?: string }[] {
+  const list = meta && typeof meta === "object" ? (meta as { generations?: unknown }).generations : null;
+  if (!Array.isArray(list)) return [];
+  return list.flatMap((g) => {
+    const x = g as { id?: unknown; kind?: unknown; aspect?: unknown };
+    if (typeof x.id !== "string" || (x.kind !== "image" && x.kind !== "video")) return [];
+    return [{ id: x.id, kind: x.kind, ...(typeof x.aspect === "string" ? { aspect: x.aspect } : {}) }];
+  });
+}
 
 export const useUploadMediaRef = (orgId: string) => {
   const api = useApi();
