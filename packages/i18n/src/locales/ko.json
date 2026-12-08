@@ -14372,6 +14372,7 @@
     "newVersion": "저장하면 새 버전이 만들어져요.",
     "tab": {
       "github": "GitHub 링크",
+      "computer": "컴퓨터에서",
       "zip": ".zip 업로드",
       "write": "직접 작성"
     },
@@ -14418,6 +14419,14 @@
     "zipNotZip": "{{name}}은(는) .zip이 아닙니다. 스킬 폴더를 .zip으로 압축해 보내세요.",
     "zipFromChat": "{{name}}, 대화에서 보낸 파일 {{file}}에서",
     "zipMissing": ".zip 파일을 선택하세요.",
+    "computerLooking": "컴퓨터에서 스킬을 찾는 중…",
+    "computerLead": "{{computer}}에 있는 Claude Code와 Codex 스킬입니다. 새 스킬은 이미 선택되어 있습니다.",
+    "computerPick": "컴퓨터",
+    "computerNone": "{{computer}}에는 Claude Code나 Codex 스킬이 없습니다.",
+    "computerOffline": "{{computer}}이(가) 오프라인입니다. 켜고 앱을 연 다음 다시 찾아 주세요.",
+    "computerOutdated": "스킬을 가져오려면 {{computer}}의 앱을 업데이트하세요.",
+    "computerSystem": "{{computer}}은(는) 시스템 모드로 실행 중이라 개인 스킬이 없습니다.",
+    "computerAgain": "다시 찾기",
     "name": "이름",
     "description": "사용 시점",
     "descriptionHelp": "한 문장으로 적어 주세요. 에이전트가 이 문장을 읽고 스킬을 열지 결정해요.",
@@ -18745,7 +18754,10 @@
       "nameTaken": "{{name}} 이름의 스킬이 이미 있어요. 다른 이름을 선택해 주세요.",
       "runNoSteps": "이 답변에는 스킬로 저장할 수 있는 재사용 단계가 없습니다.",
       "duplicateInput": "두 변수의 이름이 같습니다({{name}}).",
-      "stepRequired": "선택된 다른 단계가 이 단계에 의존합니다."
+      "stepRequired": "선택된 다른 단계가 이 단계에 의존합니다.",
+      "computerTooLarge": "이 스킬 폴더가 {{maxMb}}MB를 넘습니다. .zip이나 GitHub 링크로 보내 주세요.",
+      "computerGone": "그 스킬은 더 이상 컴퓨터에 없습니다. 다시 찾아 주세요.",
+      "computerSystem": "시스템 모드 컴퓨터에는 가져올 개인 스킬이 없습니다."
     },
     "agentGroup": {
       "notFound": "이 부서는 더 이상 없어요.",

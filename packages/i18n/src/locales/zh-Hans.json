@@ -14475,6 +14475,7 @@
     "newVersion": "保存会创建一个新版本。",
     "tab": {
       "github": "GitHub 链接",
+      "computer": "从电脑",
       "zip": "上传 .zip",
       "write": "编写"
     },
@@ -14521,6 +14522,14 @@
     "zipNotZip": "{{name}} 不是 .zip。请把技能文件夹压缩成 .zip 后发送。",
     "zipFromChat": "{{name}}，来自对话中发送的文件 {{file}}",
     "zipMissing": "请选择 .zip 文件。",
+    "computerLooking": "正在查找你电脑上的技能…",
+    "computerLead": "{{computer}} 上的 Claude Code 和 Codex 技能。新的已勾选。",
+    "computerPick": "电脑",
+    "computerNone": "{{computer}} 上没有 Claude Code 或 Codex 技能。",
+    "computerOffline": "{{computer}} 离线。请开机，在上面打开应用，然后再找一次。",
+    "computerOutdated": "请更新 {{computer}} 上的应用，以导入它的技能。",
+    "computerSystem": "{{computer}} 以系统模式运行，没有个人技能。",
+    "computerAgain": "再找一次",
     "name": "名称",
     "description": "何时使用",
     "descriptionHelp": "一句话：智能体会根据它决定是否打开这个技能。",
@@ -18865,7 +18874,10 @@
       "nameTaken": "已存在名为 {{name}} 的技能。请换一个名称。",
       "runNoSteps": "这条回复没有可保存为技能的复用步骤。",
       "duplicateInput": "有两个变量使用了相同的名称（{{name}}）。",
-      "stepRequired": "其他已选步骤依赖此步骤。"
+      "stepRequired": "其他已选步骤依赖此步骤。",
+      "computerTooLarge": "这个技能的文件夹超过 {{maxMb}} MB。请以 .zip 或 GitHub 链接发送。",
+      "computerGone": "这个技能已不在电脑上。请再找一次。",
+      "computerSystem": "系统模式的电脑没有可导入的个人技能。"
     },
     "agentGroup": {
       "notFound": "这个部门已不存在。",

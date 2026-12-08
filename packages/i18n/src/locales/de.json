@@ -14937,6 +14937,7 @@
     "newVersion": "Speichern erstellt eine neue Version.",
     "tab": {
       "github": "GitHub-Link",
+      "computer": "Vom Computer",
       "zip": ".zip hochladen",
       "write": "Schreiben"
     },
@@ -14985,6 +14986,14 @@
     "zipNotZip": "{{name}} ist keine .zip. Sende den Ordner des Skills als .zip.",
     "zipFromChat": "{{name}}, aus der Datei {{file}}, die im Gespräch gesendet wurde",
     "zipMissing": "Wähle eine .zip-Datei.",
+    "computerLooking": "Suche nach Skills auf deinem Computer…",
+    "computerLead": "Claude-Code- und Codex-Skills auf {{computer}}. Neue sind schon ausgewählt.",
+    "computerPick": "Computer",
+    "computerNone": "{{computer}} hat keine Claude-Code- oder Codex-Skills.",
+    "computerOffline": "{{computer}} ist offline. Schalte ihn ein, öffne dort die App und suche erneut.",
+    "computerOutdated": "Aktualisiere die App auf {{computer}}, um seine Skills zu holen.",
+    "computerSystem": "{{computer}} läuft im Systemmodus und hat keine persönlichen Skills.",
+    "computerAgain": "Erneut suchen",
     "name": "Name",
     "description": "Wann verwenden",
     "descriptionHelp": "Ein Satz: Der Agent liest ihn, um zu entscheiden, ob er den Skill öffnet.",
@@ -19391,7 +19400,10 @@
       "nameTaken": "Ein Skill mit dem Namen {{name}} existiert bereits. Wähle einen anderen Namen.",
       "runNoSteps": "Diese Antwort enthält keine wiederverwendbaren Schritte zum Speichern als Skill.",
       "duplicateInput": "Zwei Variablen haben denselben Namen ({{name}}).",
-      "stepRequired": "Ein anderer ausgewählter Schritt hängt von diesem Schritt ab."
+      "stepRequired": "Ein anderer ausgewählter Schritt hängt von diesem Schritt ab.",
+      "computerTooLarge": "Der Ordner dieses Skills ist größer als {{maxMb}} MB. Sende ihn als .zip oder GitHub-Link.",
+      "computerGone": "Dieser Skill ist nicht mehr auf dem Computer. Suche erneut.",
+      "computerSystem": "Ein Computer im Systemmodus hat keine persönlichen Skills zum Holen."
     },
     "agentGroup": {
       "notFound": "Diese Abteilung gibt es nicht mehr.",

@@ -12,6 +12,7 @@ import {
   keys,
   useAgents,
   useCatalog,
+  useComputerSkills,
   useGitHubRepos,
   useMe,
   useMembers,
@@ -29,9 +30,12 @@ import { can } from "@dougbot/client/lib/permissions";
 import {
   changedByText,
   changesSinceLink,
+  computerSkillProblemText,
+  computerStateText,
   githubRepoLink,
   hiddenRepoOf,
   hiddenRepoText,
+  newComputerSkills,
   pickSkills,
   relightsSkillUpdate,
   SKILL_FILES_SHOWN,
@@ -80,6 +84,7 @@ import { MessageText } from "../chat/MessageText";
 import { ConnectSheet } from "../connectors/ConnectSheet";
 import { FirstUse } from "../shared/FirstUse";
 import { useColors, useDirectory, useErrorToast } from "../shared/hooks";
+import { SheetTitle } from "../shared/PromptForm";
 import { goBack, successHaptic } from "../shared/parts";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
 import { TextArea } from "../shared/TextArea";
@@ -847,6 +852,11 @@ function InstallSkill({
   const [via, setVia] = useState<SkillVia | null>(null);
   const [q, setQ] = useState("");
   const [tab, setTab] = useState<InstallTab>("github");
+  // The skills the person's own computers have (docs/adr/doug-0147-skills-from-the-computer.md): a row over the tabs
+  // opens them in a sheet, unless the screen opened for an agent's link.
+  const personal = Boolean(mine.personal);
+  const computers = useComputerSkills(orgId, personal, !initialUrl).data?.computers ?? [];
+  const firstComputer = computers.find((k) => k.state === "ready" && k.skills.length > 0) ?? computers[0];
   const [url, setUrl] = useState("");
   const [zip, setZip] = useState<{ uri: string; name: string; size: number | undefined } | null>(null);
   const tooBig = (zip?.size ?? 0) > SKILL_ZIP_BYTES;
@@ -1049,6 +1059,26 @@ function InstallSkill({
       }
       locked={busy}
     >
+      {firstComputer ? (
+        <>
+          <Gap />
+          <GroupedList>
+            <GroupedRow
+              icon="laptop"
+              label={t("skills.tab.computer")}
+              sub={
+                computerStateText(t, firstComputer) ??
+                (firstComputer.skills.length > 0
+                  ? t("skills.computerLead", { computer: firstComputer.name })
+                  : t("skills.computerNone", { computer: firstComputer.name }))
+              }
+              subLines={3}
+              chevron
+              onPress={() => sheet.open(<ComputerSkillsSheet personal={personal} />)}
+            />
+          </GroupedList>
+        </>
+      ) : null}
       <View style={styles.tabs}>
         <Segmented
           items={[
@@ -1376,6 +1406,162 @@ export function EditSkillScreen({ id }: { id: string }) {
   );
 }
 
+/**
+ * Instalar habilidade › Do computador on the phone: the skills the person's computer has for Claude Code and Codex, the
+ * new ones checked, and Instalar (docs/adr/doug-0147-skills-from-the-computer.md). Four tabs don't fit a phone's width,
+ * so the web's tab is a row that opens this sheet.
+ */
+function ComputerSkillsSheet({ personal }: { personal: boolean }) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const sheet = useSheet();
+  const { orgId } = useOrg();
+  const action = useSkillAction(orgId);
+  const found = useComputerSkills(orgId, personal);
+  const computers = found.data?.computers ?? [];
+  const [chosenId, setChosenId] = useState<string | null>(null);
+  const computer =
+    computers.find((k) => k.id === chosenId) ??
+    computers.find((k) => k.state === "ready" && k.skills.length > 0) ??
+    computers[0];
+  /** The person's own picks, per computer; untouched, the new skills. */
+  const [picks, setPicks] = useState<Record<string, Set<string>>>({});
+  const picked = computer ? (picks[computer.id] ?? new Set(newComputerSkills(computer.skills))) : new Set<string>();
+  const [error, setError] = useState<string | null>(null);
+  const toggle = (folders: string[], on: boolean) => {
+    if (!computer) return;
+    setPicks({ ...picks, [computer.id]: pickSkills(picked, folders, on) });
+  };
+  const install = () => {
+    if (!computer || picked.size === 0 || action.isPending) return;
+    setError(null);
+    const folders = computer.skills.filter((k) => picked.has(k.folder)).map((k) => k.folder);
+    action.mutate(
+      { type: "importComputer", machineId: computer.id, folders, ...(personal ? { personal } : {}) },
+      {
+        onSuccess: (installed) => {
+          const list = installed as SkillDetail[];
+          successHaptic();
+          sheet.close();
+          const only = list.length === 1 ? list[0] : undefined;
+          if (only) {
+            toast({ title: t("skills.installed", { name: only.name }), icon: "check" });
+            router.replace(`/settings/skills/${only.id}`);
+            return;
+          }
+          toast({ title: t("skills.installedMany", { count: list.length }), icon: "check" });
+          goBack();
+        },
+        onError: (e) => setError(errorText(t, e)),
+      },
+    );
+  };
+  const ok = computer?.skills.filter((k) => !k.problem) ?? [];
+  const blocked = computer?.skills.filter((k) => k.problem) ?? [];
+  const refusal = computer ? computerStateText(t, computer) : null;
+  return (
+    <View style={styles.sheet}>
+      <SheetTitle
+        title={t("skills.tab.computer")}
+        subtitle={
+          computer && !refusal && computer.skills.length > 0
+            ? t("skills.computerLead", { computer: computer.name })
+            : undefined
+        }
+      />
+      {computers.length > 1 ? (
+        <>
+          <GroupedHeader>{t("skills.computerPick")}</GroupedHeader>
+          <GroupedList>
+            {computers.map((k) => (
+              <GroupedRow
+                key={k.id}
+                label={k.name}
+                checked={k.id === computer?.id}
+                onPress={() => {
+                  setChosenId(k.id);
+                  setError(null);
+                }}
+              />
+            ))}
+          </GroupedList>
+        </>
+      ) : null}
+      {found.isFetching ? (
+        <View style={styles.looking}>
+          <ActivityIndicator size="small" />
+          <Text variant="small" tone="muted">
+            {t("skills.computerLooking")}
+          </Text>
+        </View>
+      ) : !computer ? null : refusal ? (
+        <View style={styles.hidden}>
+          <Note icon="laptop" live>
+            {refusal}
+          </Note>
+          {computer.state === "offline" ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              label={t("skills.computerAgain")}
+              onPress={() => void found.refetch()}
+            />
+          ) : null}
+        </View>
+      ) : computer.skills.length === 0 ? (
+        <Text variant="small" tone="muted">
+          {t("skills.computerNone", { computer: computer.name })}
+        </Text>
+      ) : (
+        <GroupedList>
+          {ok.length > 1 ? (
+            <GroupedRow
+              label={t("skills.pickAll")}
+              checked={picked.size === ok.length}
+              onPress={() =>
+                toggle(
+                  ok.map((k) => k.folder),
+                  picked.size < ok.length,
+                )
+              }
+            />
+          ) : null}
+          {ok.map((k) => (
+            <GroupedRow
+              key={k.folder}
+              label={k.name}
+              sub={
+                k.replaces
+                  ? `${t(k.replaces === "removed" ? "skills.pickReplacesRemoved" : "skills.pickReplaces", { name: k.name })}\n${k.description}`
+                  : k.description
+              }
+              subLines={k.replaces ? 3 : 2}
+              checked={picked.has(k.folder)}
+              onPress={() => toggle([k.folder], !picked.has(k.folder))}
+            />
+          ))}
+          {blocked.map((k) => (
+            <GroupedRow key={k.folder} label={k.name} sub={computerSkillProblemText(t, k)} subLines={3} disabled />
+          ))}
+        </GroupedList>
+      )}
+      {error ? (
+        <Text variant="small" tone="danger">
+          {error}
+        </Text>
+      ) : null}
+      <Button
+        variant="primary"
+        wide
+        label={t("skills.installSubmit")}
+        loading={action.isPending}
+        disabled={computer?.state !== "ready" || picked.size === 0}
+        onPress={install}
+      />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   note: { paddingHorizontal: 4, paddingTop: 10 },
   retry: { gap: 10, alignItems: "flex-start" },
@@ -1386,4 +1572,6 @@ const styles = StyleSheet.create({
   tabs: { paddingTop: 10, paddingHorizontal: 4 },
   error: { paddingTop: 8, paddingHorizontal: 16 },
   hidden: { gap: 12, paddingHorizontal: 4, paddingTop: 10, alignItems: "flex-start" },
+  sheet: { gap: 12 },
+  looking: { flexDirection: "row", alignItems: "center", gap: 8 },
 });

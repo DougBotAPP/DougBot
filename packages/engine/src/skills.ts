@@ -748,6 +748,20 @@ async function zipSkill(zip: Uint8Array) {
   );
 }
 
+/**
+ * The skill a folder's files hold (`SKILL.md` at its top), nothing saved: what a computer sent for one of its skill
+ * folders (docs/adr/doug-0147-skills-from-the-computer.md), under the same limits as a zip.
+ */
+export async function skillOfFolderFiles(files: { path: string; data: Uint8Array }[]) {
+  return repositorySkill(
+    async (f) => f.data,
+    "",
+    files.map(
+      (f) => [f.path, { size: f.data.byteLength, data: f.data }] as [string, { size: number; data: Uint8Array }],
+    ),
+  );
+}
+
 /** A zip starts with a local file header (`PK\x03\x04`), an empty one with the end record (`PK\x05\x06`). */
 const isZip = (b: Uint8Array) => b[0] === 0x50 && b[1] === 0x4b && (b[2] === 0x03 || b[2] === 0x05);
 

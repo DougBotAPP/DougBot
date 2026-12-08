@@ -1,10 +1,12 @@
 import type { TFunction } from "i18next";
 import { ApiError } from "../api/http";
 import type {
+  ComputerSkill,
   GitHubRepositories,
   Skill,
   SkillAgentChange,
   SkillChoice,
+  SkillComputer,
   SkillDetail,
   SkillSkipped,
   SkillVia,
@@ -31,6 +33,26 @@ export const skillPickOf = (
 /** Why a skill a link holds can't be installed, in the person's words when the server's code is known. */
 export const skippedSkillText = (t: TFunction, skipped: SkillSkipped) =>
   t("skills.pickSkipped", { reason: errorText(t, new ApiError(400, skipped.code, skipped.message, skipped.params)) });
+
+/**
+ * Skills from the person's computer (docs/adr/doug-0147-skills-from-the-computer.md): the folders that are new here
+ * and can be installed, which come checked.
+ */
+export const newComputerSkills = (skills: ComputerSkill[]) =>
+  skills.filter((k) => !k.problem && !k.replaces).map((k) => k.folder);
+
+/** Why a computer's skills can't be listed now, in the person's words, or null when they are. */
+export function computerStateText(t: TFunction, computer: SkillComputer): string | null {
+  const name = { computer: computer.name };
+  if (computer.state === "offline") return t("skills.computerOffline", name);
+  if (computer.state === "outdated") return t("skills.computerOutdated", name);
+  if (computer.state === "system") return t("skills.computerSystem", name);
+  return null;
+}
+
+/** Why a skill of the computer can't be installed, as a link's skipped one says it. */
+export const computerSkillProblemText = (t: TFunction, skill: ComputerSkill) =>
+  skill.problem ? skippedSkillText(t, { path: skill.folder, ...skill.problem }) : "";
 
 /** The files a skill's page lists: a skill can hold thousands, and its agents read them, not the person. */
 export const SKILL_FILES_SHOWN = 200;

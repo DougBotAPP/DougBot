@@ -15034,6 +15034,7 @@
     "newVersion": "Opslaan maakt een nieuwe versie.",
     "tab": {
       "github": "GitHub-link",
+      "computer": "Van de computer",
       "zip": ".zip uploaden",
       "write": "Schrijven"
     },
@@ -15082,6 +15083,14 @@
     "zipNotZip": "{{name}} is geen .zip. Stuur de map van de skill als .zip.",
     "zipFromChat": "{{name}}, uit het bestand {{file}} dat in het gesprek is gestuurd",
     "zipMissing": "Kies een .zip-bestand.",
+    "computerLooking": "Skills zoeken op je computer…",
+    "computerLead": "Claude Code- en Codex-skills op {{computer}}. Nieuwe zijn al aangevinkt.",
+    "computerPick": "Computer",
+    "computerNone": "{{computer}} heeft geen Claude Code- of Codex-skills.",
+    "computerOffline": "{{computer}} is offline. Zet hem aan, open daar de app en zoek opnieuw.",
+    "computerOutdated": "Werk de app op {{computer}} bij om de skills op te halen.",
+    "computerSystem": "{{computer}} draait in systeemmodus en heeft geen persoonlijke skills.",
+    "computerAgain": "Opnieuw zoeken",
     "name": "Naam",
     "description": "Wanneer te gebruiken",
     "descriptionHelp": "Eén zin: de agent leest hem om te beslissen of hij de skill opent.",
@@ -19504,7 +19513,10 @@
       "nameTaken": "Er bestaat al een skill met de naam {{name}}. Kies een andere naam.",
       "runNoSteps": "Dit antwoord heeft geen herbruikbare stappen om als skill op te slaan.",
       "duplicateInput": "Twee variabelen hebben dezelfde naam ({{name}}).",
-      "stepRequired": "Een andere geselecteerde stap is afhankelijk van deze stap."
+      "stepRequired": "Een andere geselecteerde stap is afhankelijk van deze stap.",
+      "computerTooLarge": "De map van deze skill is groter dan {{maxMb}} MB. Stuur hem als .zip of GitHub-link.",
+      "computerGone": "Die skill staat niet meer op de computer. Zoek opnieuw.",
+      "computerSystem": "Een computer in systeemmodus heeft geen persoonlijke skills om op te halen."
     },
     "agentGroup": {
       "notFound": "Deze afdeling bestaat niet meer.",

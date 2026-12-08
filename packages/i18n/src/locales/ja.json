@@ -14378,6 +14378,7 @@
     "newVersion": "保存すると新しいバージョンが作成されます。",
     "tab": {
       "github": "GitHubのリンク",
+      "computer": "コンピューターから",
       "zip": ".zipをアップロード",
       "write": "書く"
     },
@@ -14424,6 +14425,14 @@
     "zipNotZip": "{{name}} は .zip ではありません。スキルのフォルダを .zip に圧縮して送ってください。",
     "zipFromChat": "{{name}}（会話で送られたファイル {{file}} から）",
     "zipMissing": ".zipファイルを選んでください。",
+    "computerLooking": "コンピューターのスキルを探しています…",
+    "computerLead": "{{computer}}にあるClaude CodeとCodexのスキルです。新しいものは選択済みです。",
+    "computerPick": "コンピューター",
+    "computerNone": "{{computer}}にはClaude CodeやCodexのスキルがありません。",
+    "computerOffline": "{{computer}}はオフラインです。電源を入れてアプリを開き、もう一度探してください。",
+    "computerOutdated": "スキルを取り込むには{{computer}}のアプリを更新してください。",
+    "computerSystem": "{{computer}}はシステムモードで動いているため、個人のスキルはありません。",
+    "computerAgain": "もう一度探す",
     "name": "名前",
     "description": "使うタイミング",
     "descriptionHelp": "1文で書いてください。エージェントはこれを読んでスキルを開くかどうかを判断します。",
@@ -18751,7 +18760,10 @@
       "nameTaken": "{{name}} という名前のスキルはすでにあります。別の名前を選んでください。",
       "runNoSteps": "この返信にはスキルとして保存できる再利用可能な手順がありません。",
       "duplicateInput": "同じ名前の変数が2つあります（{{name}}）。",
-      "stepRequired": "選択されている別の手順がこの手順に依存しています。"
+      "stepRequired": "選択されている別の手順がこの手順に依存しています。",
+      "computerTooLarge": "このスキルのフォルダーは{{maxMb}} MBを超えています。.zipかGitHubのリンクで送ってください。",
+      "computerGone": "そのスキルはもうコンピューターにありません。もう一度探してください。",
+      "computerSystem": "システムモードのコンピューターには取り込める個人のスキルがありません。"
     },
     "agentGroup": {
       "notFound": "この部署はもうありません。",

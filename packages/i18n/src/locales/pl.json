@@ -15987,6 +15987,7 @@
     "newVersion": "Zapisanie tworzy nową wersję.",
     "tab": {
       "github": "Link do GitHuba",
+      "computer": "Z komputera",
       "zip": "Prześlij .zip",
       "write": "Napisz"
     },
@@ -16039,6 +16040,14 @@
     "zipNotZip": "{{name}} to nie .zip. Wyślij folder skilla skompresowany do .zip.",
     "zipFromChat": "{{name}}, z pliku {{file}} wysłanego w rozmowie",
     "zipMissing": "Wybierz plik .zip.",
+    "computerLooking": "Szukam umiejętności na Twoim komputerze…",
+    "computerLead": "Umiejętności Claude Code i Codex na {{computer}}. Nowe są już zaznaczone.",
+    "computerPick": "Komputer",
+    "computerNone": "{{computer}} nie ma umiejętności Claude Code ani Codex.",
+    "computerOffline": "{{computer}} jest offline. Włącz go, otwórz na nim aplikację i poszukaj ponownie.",
+    "computerOutdated": "Zaktualizuj aplikację na {{computer}}, aby przenieść jego umiejętności.",
+    "computerSystem": "{{computer}} działa w trybie systemowym i nie ma osobistych umiejętności.",
+    "computerAgain": "Szukaj ponownie",
     "name": "Nazwa",
     "description": "Kiedy używać",
     "descriptionHelp": "Jedno zdanie: agent czyta je, aby zdecydować, czy otworzyć umiejętność.",
@@ -20616,7 +20625,10 @@
       "nameTaken": "Umiejętność o nazwie {{name}} już istnieje. Wybierz inną nazwę.",
       "runNoSteps": "Ta odpowiedź nie ma kroków do zapisania jako umiejętność.",
       "duplicateInput": "Dwie zmienne mają tę samą nazwę ({{name}}).",
-      "stepRequired": "Inny wybrany krok zależy od tego kroku."
+      "stepRequired": "Inny wybrany krok zależy od tego kroku.",
+      "computerTooLarge": "Folder tej umiejętności ma ponad {{maxMb}} MB. Wyślij go jako .zip lub link GitHub.",
+      "computerGone": "Tej umiejętności nie ma już na komputerze. Poszukaj ponownie.",
+      "computerSystem": "Komputer w trybie systemowym nie ma osobistych umiejętności do przeniesienia."
     },
     "agentGroup": {
       "notFound": "Ten dział już nie istnieje.",

@@ -206,6 +206,7 @@ export const keys = {
   marketplace: (orgId: string) => ["org", orgId, "marketplace"] as const,
   skill: (orgId: string, id: string) => ["org", orgId, "skills", "one", id] as const,
   skillSettings: (orgId: string) => ["org", orgId, "skills", "settings"] as const,
+  computerSkills: (orgId: string, personal: boolean) => ["org", orgId, "skills", "computer", personal] as const,
   agentSkills: (orgId: string, agentId: string) => ["org", orgId, "skills", "agent", agentId] as const,
   learnedSkills: (orgId: string, agentId: string) => ["org", orgId, "skills", "learned", agentId] as const,
   access: (orgId: string) => ["org", orgId, "access"] as const,

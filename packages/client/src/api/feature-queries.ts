@@ -1101,6 +1101,21 @@ export const useSkills = (orgId: string, enabled = true) => {
   return useQuery({ queryKey: keys.skills(orgId), queryFn: () => api.skills.list(orgId), enabled, retry: false });
 };
 
+/**
+ * The skills the person's own computers have, read again each time it is asked for (`enabled`, the install dialog
+ * opening): a skill added there since shows. Each look reaches the computers, so never on focus. Older servers: none.
+ */
+export const useComputerSkills = (orgId: string, personal: boolean, enabled = true) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.computerSkills(orgId, personal),
+    queryFn: () => api.skills.computer?.(orgId, personal) ?? Promise.resolve({ computers: [] }),
+    enabled,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+};
+
 /** "Agentes melhoram as skills sozinhos" for the workspace; on when the server doesn't say (older servers). */
 export const useSkillSettings = (orgId: string, enabled = true) => {
   const api = useApi();
@@ -1221,6 +1236,7 @@ export function useSkillAction(orgId: string, { silent = false } = {}) {
             upload?: UploadOptions;
           }
         | { type: "importPicked"; url: string; paths: string[]; forAgentId?: string; personal?: boolean }
+        | { type: "importComputer"; machineId: string; folders: string[]; personal?: boolean }
         | { type: "create"; input: SkillInput }
         | { type: "update"; id: string; patch: SkillPatch }
         | { type: "reimport"; id: string }
@@ -1236,6 +1252,10 @@ export function useSkillAction(orgId: string, { silent = false } = {}) {
           return api.skills.import(orgId, action.input, action.upload);
         case "importPicked":
           return api.skills.importPicked(orgId, action.url, action.paths, action.forAgentId, action.personal);
+        case "importComputer":
+          return (
+            api.skills.importComputer?.(orgId, action.machineId, action.folders, action.personal) ?? Promise.resolve([])
+          );
         case "create":
           return api.skills.create(orgId, action.input);
         case "update":

@@ -14476,6 +14476,7 @@
     "newVersion": "Menyimpan akan membuat versi baru.",
     "tab": {
       "github": "Tautan GitHub",
+      "computer": "Dari komputer",
       "zip": "Unggah .zip",
       "write": "Tulis"
     },
@@ -14522,6 +14523,14 @@
     "zipNotZip": "{{name}} bukan .zip. Kirim folder skill yang dikompres sebagai .zip.",
     "zipFromChat": "{{name}}, dari file {{file}} yang dikirim di percakapan",
     "zipMissing": "Pilih file .zip.",
+    "computerLooking": "Mencari skill di komputer Anda…",
+    "computerLead": "Skill Claude Code dan Codex di {{computer}}. Yang baru sudah dicentang.",
+    "computerPick": "Komputer",
+    "computerNone": "{{computer}} tidak punya skill Claude Code atau Codex.",
+    "computerOffline": "{{computer}} sedang offline. Nyalakan, buka aplikasinya di sana, lalu cari lagi.",
+    "computerOutdated": "Perbarui aplikasi di {{computer}} untuk membawa skill-nya.",
+    "computerSystem": "{{computer}} berjalan dalam mode sistem dan tidak punya skill pribadi.",
+    "computerAgain": "Cari lagi",
     "name": "Nama",
     "description": "Kapan dipakai",
     "descriptionHelp": "Satu kalimat: agen membacanya untuk memutuskan apakah perlu membuka skill ini.",
@@ -18851,7 +18860,10 @@
       "nameTaken": "Skill bernama {{name}} sudah ada. Pilih nama lain.",
       "runNoSteps": "Balasan ini tidak memiliki langkah yang bisa disimpan sebagai skill.",
       "duplicateInput": "Dua variabel memakai nama yang sama ({{name}}).",
-      "stepRequired": "Langkah lain yang dipilih bergantung pada langkah ini."
+      "stepRequired": "Langkah lain yang dipilih bergantung pada langkah ini.",
+      "computerTooLarge": "Folder skill ini lebih dari {{maxMb}} MB. Kirim sebagai .zip atau tautan GitHub.",
+      "computerGone": "Skill itu sudah tidak ada di komputer. Cari lagi.",
+      "computerSystem": "Komputer dalam mode sistem tidak punya skill pribadi untuk dibawa."
     },
     "agentGroup": {
       "notFound": "Departemen ini sudah tidak ada.",
