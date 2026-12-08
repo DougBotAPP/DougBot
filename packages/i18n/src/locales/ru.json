@@ -1060,7 +1060,6 @@
         "question": "Задал вопрос"
       }
     },
-    "listOptions": "Параметры списка",
     "rowOptions": "Параметры: {{name}}",
     "conversations": "Беседы",
     "folders": {

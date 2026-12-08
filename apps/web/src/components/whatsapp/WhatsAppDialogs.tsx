@@ -395,6 +395,9 @@ export function NumberDialog({ account, onClose }: { account: WhatsAppAccount; o
   const [agentOn, setAgentOn] = useState(account.agentOn);
   const [agentMode, setAgentMode] = useState<WhatsAppAgentMode>(account.agentMode ?? "auto");
   const [style, setStyle] = useState(account.agentStyle);
+  // The team talks with the Doug through this number (docs/adr/doug-0043-doug-on-whatsapp.md): a setting of the number,
+  // as on the phone. A server that doesn't know it tells nothing, and nothing is asked.
+  const [teamDoug, setTeamDoug] = useState(account.teamDoug ?? false);
   const createAgent = useCreateAgent(org.id);
   const [newName, setNewName] = useState("");
   const [instructions, setInstructions] = useState(account.instructions ?? "");
@@ -476,6 +479,7 @@ export function NumberDialog({ account, onClose }: { account: WhatsAppAccount; o
             }
           : {}),
         ...(board !== (account.kanbanBoardId ?? null) ? { kanbanBoardId: board } : {}),
+        ...(account.teamDoug !== undefined && teamDoug !== account.teamDoug ? { teamDoug } : {}),
       },
       {
         onSuccess: () => {
@@ -618,6 +622,11 @@ export function NumberDialog({ account, onClose }: { account: WhatsAppAccount; o
           >
             <p className="wa-people">{names.length > 0 ? names.join(", ") : w.settings.peopleNone}</p>
           </Field>
+          {account.teamDoug !== undefined && (
+            <SettingRow title={w.doug.title} hint={{ name: w.doug.about, text: w.doug.hint }} htmlFor="wa-team-doug">
+              <Switch id="wa-team-doug" checked={teamDoug} onCheckedChange={setTeamDoug} />
+            </SettingRow>
+          )}
           <Field label={w.settings.agent} hint={{ name: w.settings.agent, text: w.settings.agentHint }}>
             <Select
               value={agentId}

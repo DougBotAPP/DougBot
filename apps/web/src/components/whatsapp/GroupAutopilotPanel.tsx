@@ -17,31 +17,26 @@ import { useWhatsAppError } from "./whatsapp-errors";
 import "./whatsapp-dialogs.css";
 
 /**
- * A WhatsApp group's autopilot (docs/adr/doug-0161-whatsapp-group-autopilot.md): the header's button says where it
- * stands and opens its settings. Anyone on the number reads them; only someone who manages connectors saves.
+ * A WhatsApp group's autopilot (docs/adr/doug-0161-whatsapp-group-autopilot.md) for the conversation's header: its
+ * name, where it stands in the reader's words, and its settings. The header opens them from the menu of the button
+ * that already says how the agent stands here, so a group's header has one such button, not two. Null for a
+ * conversation that isn't a group, on a server that has no autopilot and until it is read. Anyone on the number reads
+ * the settings; only someone who manages connectors saves.
  */
-export function GroupAutopilotButton({ chatId }: { chatId: string }) {
+export function useGroupAutopilot(chatId: string, group: boolean) {
   const { org } = useOrg();
   const w = useGroupWords();
-  const config = useWhatsAppGroupConfig(org.id, chatId);
+  const config = useWhatsAppGroupConfig(org.id, chatId, group);
   const [open, setOpen] = useState(false);
-  if (!config.data) return null;
-  const state = config.data.configured ? config.data.autopilotMode : "default";
-  return (
-    <>
-      <Button
-        size="sm"
-        variant={state === "autopilot" ? "default" : "ghost"}
-        icon="agent"
-        data-state={state}
-        aria-label={`${w.open}: ${w.state[state]}`}
-        onClick={() => setOpen(true)}
-      >
-        {w.state[state]}
-      </Button>
-      {open && <GroupAutopilotDialog config={config.data} onClose={() => setOpen(false)} w={w} />}
-    </>
-  );
+  if (!group || !config.data) return null;
+  const mode = config.data.configured ? config.data.autopilotMode : "default";
+  return {
+    name: w.open,
+    mode,
+    state: w.state[mode],
+    open: () => setOpen(true),
+    dialog: open ? <GroupAutopilotDialog config={config.data} onClose={() => setOpen(false)} w={w} /> : null,
+  };
 }
 
 const MODES: WhatsAppGroupAutopilotMode[] = ["off", "suggest", "reply_only", "autopilot"];

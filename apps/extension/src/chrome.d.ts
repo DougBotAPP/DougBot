@@ -167,6 +167,7 @@ declare namespace chrome {
       index: number;
       windowId: number;
       url?: string;
+      pendingUrl?: string;
       favIconUrl?: string;
       title?: string;
       active: boolean;
@@ -185,6 +186,7 @@ declare namespace chrome {
       url?: string | string[];
     }): Promise<Tab[]>;
     function get(tabId: number): Promise<Tab>;
+    function getCurrent(): Promise<Tab | undefined>;
     function update(
       tabId: number,
       p: { active?: boolean; url?: string; muted?: boolean; autoDiscardable?: boolean },
@@ -227,6 +229,7 @@ declare namespace chrome {
           tab: Tab,
         ) => void,
       ): void;
+      removeListener(cb: (...args: never[]) => void): void;
     };
   }
   export namespace scripting {

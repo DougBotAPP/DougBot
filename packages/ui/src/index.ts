@@ -451,7 +451,7 @@ export {
 export { type TabItem, TabPanel, Tabs } from "./components/Tabs";
 export { normalizeTime, TimeSelect, type TimeSelectProps, timeOptions } from "./components/TimeSelect";
 export { TimezoneSelect, type TimezoneSelectLabels, type TimezoneSelectProps } from "./components/TimezoneSelect";
-export { Tip, type TipProps } from "./components/Tip";
+export { TIP_HOLD_MS, TIP_HOLD_SLOP, Tip, type TipProps } from "./components/Tip";
 export { Token, TokenList, type TokenProps } from "./components/Token";
 export {
   ToolBlock,
@@ -519,7 +519,7 @@ export {
   emojiEntry,
   searchEmoji,
 } from "./emoji-data";
-export { placeList } from "./floating";
+export { EDGE_ROOM, placeList, TIP_GAP } from "./floating";
 export {
   applyFormat,
   codeBlock,

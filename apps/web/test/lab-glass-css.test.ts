@@ -44,24 +44,21 @@ describe("lab glassmorphic surface, clearance and motion", () => {
     expect(beforeRules.at(-1)?.declarations).toContainEqual(["content", "none"]);
   });
 
-  test("generous edge clearance on Doug hero, conversation rows, session tabs and Bento tiles", async () => {
+  test("edge clearance on the Doug's line, conversation rows, session tabs and Bento tiles", async () => {
     const lab = topLevel(await read("lab.css"));
     const home = topLevel(await read("pages/lab-home.css"));
 
-    const dougPad = parseBox(last(lab, ".lab-side__doug", "padding"));
-    const [dTop = 0, dRight = dTop, dBottom = dTop, dLeft = dRight] = dougPad;
-    expect(dTop).toBeGreaterThanOrEqual(16);
-    expect(dBottom).toBeGreaterThanOrEqual(16);
-    expect(dLeft).toBeGreaterThanOrEqual(24);
-    expect(dRight).toBeGreaterThanOrEqual(24);
-    expect(Number.parseFloat(last(lab, ".lab-side__doug", "min-width") ?? "0")).toBeGreaterThanOrEqual(120);
-
-    const rowPad = parseBox(last(lab, ".lab-side__row", "padding"));
-    const [rTop = 0, rRight = rTop, rBottom = rTop, rLeft = rRight] = rowPad;
-    expect(rTop).toBeGreaterThanOrEqual(10);
-    expect(rBottom).toBeGreaterThanOrEqual(10);
-    expect(rLeft).toBeGreaterThanOrEqual(12);
-    expect(rRight).toBeGreaterThanOrEqual(12);
+    // The Doug is a line as the rows under it (addendum 2026-12-08): one box for both, the kit's 8 above and below a
+    // face and the sidebar's own inset at the sides, so every face starts on one edge and every time ends on another.
+    expect(Number.parseFloat(last(lab, ".lab-side", "--side-in") ?? "0")).toBeGreaterThanOrEqual(12);
+    for (const line of [".lab-side__doug", ".lab-side__row"])
+      expect(last(lab, line, "padding")).toBe("8px var(--side-in)");
+    // A row of one line is as tall as one of two: the 44 face and its 8 above and below.
+    expect(last(lab, ".lab-side__row", "min-height")).toBe("60px");
+    expect(last(lab, ".lab-side", "--side-face")).toBe("44px");
+    // The Doug's face stays the larger one, and the rows' words start where the Doug's do.
+    expect(Number.parseFloat(last(lab, ".lab-side", "--side-doug-face") ?? "0")).toBeGreaterThan(44);
+    expect(last(lab, ".lab-side__row", "gap")).toBe("calc(12px + var(--side-doug-face) - var(--side-face))");
 
     expect(last(lab, ".lab-sessions__tab", "height")).toBe("40px");
     expect(last(lab, ".lab-sessions__tab", "border-radius")).toBe("999px");
@@ -95,22 +92,32 @@ describe("lab glassmorphic surface, clearance and motion", () => {
     expect(labReduce).toContain(".lab-side__row");
     expect(labReduce).toContain(".lab-rail__button");
     expect(labReduce).toContain(".lab-rail__lens");
-    expect(labReduce).toContain(".lab-side__tab-indicator");
+    expect(labReduce).toContain(".lab-side__pin");
+    expect(labReduce).toContain(".lab-side__tablist > button");
     expect(labReduce).toContain(".ac-composer::after");
     expect(labReduce).toContain(".ac-popover");
     expect(homeReduce).toContain(".lab-mural__tile::after");
     expect(homeReduce).toContain("transition-delay: 0ms");
   });
 
-  test("premium animations define sliding rail/tab indicators, pointer spotlight, ready composer rim, spring pop and Bento stagger", async () => {
+  test("premium animations define the sliding rail lens, pointer spotlight, ready composer rim, spring pop and Bento stagger", async () => {
     const labSource = await read("lab.css");
     const labTop = topLevel(labSource);
     const homeSource = await read("pages/lab-home.css");
 
     expect(last(labTop, ".lab-rail__lens", "pointer-events")).toBe("none");
     expect(last(labTop, '.lab-rail__lens[data-glide="true"]', "transition")).toContain("var(--spring)");
-    expect(last(labTop, ".lab-side__tab-indicator", "pointer-events")).toBe("none");
-    expect(last(labTop, '.lab-side__tab-indicator[data-glide="true"]', "transition")).toContain("var(--spring)");
+    // The conversations' tabs are words with no line under them (addendum 2026-12-08): nothing slides there, and the
+    // strip glides to the chosen tab only where motion is welcome.
+    expect(labSource).not.toContain("lab-side__tab-indicator");
+    expect(last(labTop, ".lab-side__tablist", "scroll-behavior")).toBeUndefined();
+    expect(
+      last(
+        atRule(labSource, "@media (prefers-reduced-motion: no-preference)"),
+        ".lab-side__tablist",
+        "scroll-behavior",
+      ),
+    ).toBe("smooth");
 
     expect(last(labTop, 'html[data-shape="lab"] .ac-composer::after', "pointer-events")).toBe("none");
     expect(last(labTop, 'html[data-shape="lab"] .ac-composer:has(.ac-composer__send[data-ready])', "box-shadow")).toBe(
@@ -128,6 +135,26 @@ describe("lab glassmorphic surface, clearance and motion", () => {
     expect(homeMotion).toContain("--tile-delay: 70ms");
     expect(homeMotion).toContain("--tile-delay: 105ms");
     expect(homeMotion).toContain("@starting-style");
+  });
+
+  test("a count the conversations sidebar restyles is written under .lab-side, past the glass's own rule", async () => {
+    const lab = await read("lab.css");
+    // The glass paints every count of a sidebar with three classes' weight (`[data-theme] .sidebar .ac-count`). A lab
+    // rule on a count with only its own two lost to it wherever it stood: the quiet grey of a group that doesn't call
+    // me and a face's ring never showed (8 December 2026).
+    const ours = rules(lab)
+      .flatMap((r) => r.selectors)
+      .filter((s) => s.includes(".lab-side__") && s.includes(".ac-count"));
+    expect(ours).toContain(".lab-side .lab-side__count--quiet.ac-count");
+    expect(ours).toContain(".lab-side .lab-side__face-count--quiet.ac-count");
+    expect(ours.filter((s) => !s.startsWith(".lab-side "))).toEqual([]);
+    // Equal weight is settled by the order: in what ships, ours come after the glass's.
+    const shipped = rules(await builtCss("src/styles.css")).map((r) => r.selectors);
+    const at = (selector: string) => shipped.findLastIndex((list) => list.includes(selector));
+    const glass = Math.max(at("[data-theme] .sidebar .ac-count"), at("[data-theme=light] .sidebar .ac-count"));
+    expect(glass).toBeGreaterThan(-1);
+    for (const selector of [".lab-side .lab-side__count--quiet.ac-count", ".lab-side .lab-side__face-count.ac-count"])
+      expect(at(selector)).toBeGreaterThan(glass);
   });
 
   test("web composer and desktop native windows share specular glass tokens, white light bevels and clearance", async () => {

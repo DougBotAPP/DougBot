@@ -47,7 +47,9 @@ describe("the shell", () => {
     expect(document.documentElement.dataset.shape).toBe("lab");
     const side = screen().getByRole("navigation", { name: "Navegação do workspace" });
     expect(side.classList.contains("lab-side")).toBe(true);
-    expect(screen().getByRole("searchbox", { name: "Buscar" })).toBeTruthy();
+    // The search is a glyph at the tabs' end until asked for (addendum 2026-12-08, `lab-side.test.tsx`).
+    expect(within(side).getByRole("button", { name: "Buscar" })).toBeTruthy();
+    expect(within(side).queryByRole("searchbox")).toBeNull();
     expect(screen().getByRole("tab", { name: "Todas" }).getAttribute("aria-selected")).toBe("true");
     expect(side.querySelector(`a[href$="/dm/agent/${ADA_ID}"]`)).toBeTruthy();
     // Few pages in sight, as the full app's dock was; the rest (Drive and Equipe among them) in "…". WhatsApp shows only where
@@ -300,7 +302,7 @@ describe("the list", () => {
   const hrefs = () =>
     [...document.querySelectorAll(".lab-side__list--all .lab-side__item a")].map((a) => a.getAttribute("href") ?? "");
 
-  test("the Doug alone and large on top; what I pinned first; then the rest, with no sections", async () => {
+  test("the Doug alone and large on top; what I pinned as faces under it; then the rest, with no sections", async () => {
     const state = withChatPrefs(withRightHand(seedState()), {});
     seedDm(state, { type: "agent", id: ADA_ID });
     state.sidebarView = {
@@ -316,7 +318,14 @@ describe("the list", () => {
     expect(doug?.getAttribute("href")).toEndWith(`/dm/agent/${LODI_ID}`);
     // The Doug has no row of its own besides.
     expect(document.querySelectorAll(`.lab-side__row[href$="/dm/agent/${LODI_ID}"]`)).toHaveLength(0);
-    expect(hrefs()[0]).toEndWith(`/c/${GENERAL_ID}`);
+    // What I pinned is a face right under the Doug, out of the list (addendum 2026-12-08).
+    const pins = doug?.nextElementSibling;
+    expect(pins?.classList.contains("lab-side__pins")).toBe(true);
+    expect([...(pins?.querySelectorAll("a") ?? [])].map((a) => a.getAttribute("href"))).toEqual([
+      expect.stringMatching(new RegExp(`/c/${GENERAL_ID}$`)),
+    ]);
+    expect(hrefs().some((h) => h.endsWith(`/c/${GENERAL_ID}`))).toBe(false);
+    expect(hrefs().some((h) => h.endsWith(`/dm/agent/${ADA_ID}`))).toBe(true);
     expect(document.querySelector(".lab-side__heading")).toBeNull();
   });
 
@@ -340,7 +349,7 @@ describe("the list", () => {
     );
   });
 
-  test("on Todas the last message leads, unread or not, with its count on the face and on the tab", async () => {
+  test("on Todas the last message leads, unread or not, with its count at its line's end and on the tab", async () => {
     const state = withChatPrefs(withRightHand(seedState()), {});
     seedDm(state, { type: "agent", id: ADA_ID }, { unread: 2 });
     state.sidebarView = {
@@ -351,7 +360,9 @@ describe("the list", () => {
     };
     await go("home", state);
     const row = document.querySelector(`.lab-side__list--all a[href$="/dm/agent/${ADA_ID}"]`);
-    expect(row?.querySelector(".lab-side__face-count")?.textContent).toBe("2");
+    // A row has a line of words to end with its count: none on its face (that is the strip's and the rail's).
+    expect(row?.querySelector(".lab-side__row-bottom > .lab-side__count")?.textContent).toBe("2");
+    expect(row?.querySelector(".lab-side__face-count")).toBeNull();
     expect(document.querySelector(".lab-side__divider")).toBeNull();
     expect(screen().getByRole("tab", { name: /Não lidas/ }).textContent).toBe("Não lidas1");
   });
@@ -387,7 +398,9 @@ describe("a category of my own, made in one dialog", () => {
         fireEvent.keyDown(button, { key: "Enter" });
         fireEvent.keyUp(button, { key: "Enter" });
       });
-    await pressMenu(screen().getByRole("button", { name: "Opções da lista" }));
+    // Whatever starts something new is behind the one "+" on the workspace's line (addendum 2026-12-08).
+    const side = screen().getByRole("navigation", { name: "Navegação do workspace" });
+    await pressMenu(within(side).getByRole("button", { name: "Novo" }));
     await settle(2);
     await act(async () => fireEvent.click(screen().getByRole("menuitem", { name: "Nova categoria" })));
     await settle(2);

@@ -1,10 +1,12 @@
 /*
- * The lab's shape for the workspace (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26): on the left one list of
- * conversations (the workspace and its switcher, a search with a filter and "+", Todas and Não lidas, the Doug alone and
- * large on top, then what is unread, the pinned, the person's categories, Pessoas (agents and humans alike) and Grupos,
- * each row a face, a name, a time and a last line, as the lab's own list); on the right
- * a slim rail of pages, the person's face at its foot. Every person gets it by default; Modo Dev keeps the full sidebar
- * (`Sidebar.tsx`). Nothing here reads or changes anything new: it draws the lists the app already loads.
+ * The lab's shape for the workspace (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26, and the list's clean pass
+ * of its addendum 2026-12-08): on the left one list of conversations (the workspace's switcher with a quiet "+" and the
+ * toggle on its line; Todas, Não lidas and the person's categories as words, the search a glyph at their end that opens
+ * a field in their place; the Doug alone and large on top, in a line with what it last said; what the person pinned as
+ * a strip of faces under it; then everything by its last message, each row a face, a name, a time and a last line);
+ * on the right a slim rail of pages, the person's face at its foot. Every person gets it, Modo Dev or not; only a
+ * server from before the choice keeps the full sidebar (`Sidebar.tsx`, `labShape`). Nothing here reads or changes
+ * anything new: it draws the lists the app already loads.
  */
 
 import type { Agent, Channel, DirectMessage, Member, SidebarFolder } from "@dougbot/client";
@@ -40,6 +42,7 @@ import { previewBody } from "@dougbot/client/lib/message-body";
 import { can, makesAgents } from "@dougbot/client/lib/permissions";
 import { railSplit } from "@dougbot/client/lib/rail-pages";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { badgeCount, looksUnread } from "@dougbot/client/lib/unread";
 import { whatsappShown, whatsappWaiting } from "@dougbot/client/lib/whatsapp-shown";
 import {
@@ -52,6 +55,7 @@ import {
   DialogBody,
   DialogFooter,
   DougMark,
+  EDGE_ROOM,
   Field,
   Icon,
   type IconName,
@@ -62,6 +66,9 @@ import {
   MenuSeparator,
   MenuSub,
   Skeleton,
+  TIP_GAP,
+  TIP_HOLD_MS,
+  TIP_HOLD_SLOP,
   useAfterSkeleton,
 } from "@dougbot/ui";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
@@ -70,7 +77,9 @@ import {
   type KeyboardEvent,
   lazy,
   memo,
+  type MouseEvent as ReactMouseEvent,
   type ReactNode,
+  type PointerEvent as ReactPointerEvent,
   type RefObject,
   Suspense,
   useCallback,
@@ -88,7 +97,9 @@ import { useAgentPresence, usePersonPresence } from "@/hooks/usePresence";
 import { useSidebarPins } from "@/hooks/useSidebarPins";
 import { useUnreadTitle } from "@/hooks/useUnreadTitle";
 import { useAfterBoot } from "@/lib/after-boot";
+import { type MenuEntry, openContextMenu } from "@/lib/context-menu";
 import { inDesktopApp } from "@/lib/desktop-env";
+import { entityMenu } from "@/lib/entity-menu";
 import { markOpen } from "@/lib/perf";
 import { AgentAvatar } from "../AgentAvatar";
 import { useLocalAppsWords } from "../local-apps/words";
@@ -129,6 +140,9 @@ interface Row extends Listed {
   /** The Doug (the right hand, ADR 0137): alone and large on top of the list. */
   doug?: boolean;
 }
+
+/** How far the tabs' strip fades on a side with more (`.lab-side__tablist[data-more-*]`, the same 32 px). */
+const TAB_FADE = 32;
 
 /** Which pins list holds a row (`SidebarView.pins`). */
 const PIN_KIND = { agent: "agents", person: "people", group: "channels" } as const;
@@ -176,6 +190,19 @@ export function LabSidebar() {
   useSpecularPointer(!compact);
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<Kind>("all");
+  // The search is a glyph at the tabs' end until asked for, then a field in the tabs' place (the owner, 8 December
+  // 2026). Closing it clears what was typed and filtered, so nothing narrows the list out of sight.
+  const [searching, setSearching] = useState(false);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const searchToggle = useRef<HTMLButtonElement>(null);
+  const closeSearch = () => {
+    setSearching(false);
+    setQuery("");
+    setKind("all");
+  };
+  useEffect(() => {
+    if (searching) searchInput.current?.focus();
+  }, [searching]);
   // The tab over the list: Todas, Não lidas, or one of the person's categories (its id).
   const [tab, setTab] = useState<string>("all");
   const [creatingChannel, setCreatingChannel] = useState(false);
@@ -185,14 +212,17 @@ export function LabSidebar() {
   const folders = view.folders ?? [];
   const setFolders = (change: (now: SidebarFolder[]) => SidebarFolder[]) =>
     setView((now) => ({ ...now, folders: change(now.folders ?? []) }));
-  // A category's tab whose category went (deleted here or on another device) falls back to Todas.
-  const openFolder = tab === "all" || tab === "unread" ? null : (folders.find((f) => f.id === tab) ?? null);
-  const unreadOnly = tab === "unread";
+  // A search looks through every conversation, whatever tab was open: the tabs are out of sight while it is, and the
+  // one that was open comes back when it closes. A category's tab whose category went (deleted here or on another
+  // device) falls back to Todas.
+  const openFolder =
+    searching || tab === "all" || tab === "unread" ? null : (folders.find((f) => f.id === tab) ?? null);
+  const unreadOnly = !searching && tab === "unread";
   const folderNames = folders.map((f) => f.name).join("\n");
   // Past the width the tabs scroll sideways: a soft fade on the side that has more, so no tab ends cut hard.
   const tabsRef = useRef<HTMLDivElement>(null);
   const [tabsMore, setTabsMore] = useState({ start: false, end: false });
-  // biome-ignore lint/correctness/useExhaustiveDependencies: measured again only when the tabs themselves change.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: measured again only when the tabs themselves change, or come back from under the search.
   useEffect(() => {
     const el = tabsRef.current;
     if (!el) return;
@@ -209,7 +239,22 @@ export function LabSidebar() {
       el.removeEventListener("scroll", read);
       watch?.disconnect();
     };
-  }, [folderNames]);
+  }, [folderNames, searching]);
+  // The chosen tab stays whole in sight, clear of the fade on either side: opening a category brings its "…" to the
+  // row's end, which takes that room from the strip, and a tab chosen half out of sight comes all the way in. The
+  // strip alone is moved, never whatever else scrolls around it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: looked at again when the choice or the tabs change.
+  useLayoutEffect(() => {
+    const el = tabsRef.current;
+    const chosen = el?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!el || !chosen) return;
+    const strip = el.getBoundingClientRect();
+    const box = chosen.getBoundingClientRect();
+    const before = box.left - strip.left - TAB_FADE;
+    const after = box.right - strip.right + TAB_FADE;
+    if (before < 0) el.scrollLeft += before;
+    else if (after > 0) el.scrollLeft += after;
+  }, [tab, folderNames, searching]);
 
   const dmOf = new Map(dms.map((d) => [d.with.id, d]));
   const dmChannels = new Set(dms.map((d) => d.channelId));
@@ -224,9 +269,10 @@ export function LabSidebar() {
       return {
         key: `a:${a.id}` as const,
         kind: "agent",
-        name: a.name,
+        // A team's names in capitals ("SONY") read as names here, as everywhere (`shownName`).
+        name: shownName(a.name),
         at: d?.lastMessage?.createdAt ?? null,
-        // Its role goes beside the name as a tag (`ConversationRow`); with nothing said yet, the line is its presence.
+        // With nothing said yet, the line is its role (`ConversationRow`): no tag beside the name.
         line: dmLine(d),
         unread: d?.unread ?? 0,
         calls: true,
@@ -300,11 +346,6 @@ export function LabSidebar() {
   const everyRow = [...agentRows, ...personRows, ...groupRows];
   const rows = everyRow.filter(keep);
   const unreadCount = everyRow.filter((r) => r.unread > 0).length;
-  const tabIndicator = useSlidingIndicator(tabsRef, '[role="tab"][aria-selected="true"]', "x", !compact && !collapsed, [
-    tab,
-    folderNames,
-    unreadCount,
-  ]);
   const pinnedKeys = new Set<string>([
     ...pins.agents.map((id) => `a:${id}`),
     ...pins.people.map((id) => `p:${id}`),
@@ -319,6 +360,14 @@ export function LabSidebar() {
     folders,
     openFolder?.id ?? null,
   );
+  // On Todas at rest the pinned are a strip of faces under the Doug, out of the list (the owner, 8 December 2026).
+  // Wherever a name is being looked for (a search, a filter, Não lidas, a category) they are rows again, on top,
+  // closed by one hairline where others follow.
+  const stripOn = !unreadOnly && !openFolder && !q && kind === "all";
+  const apart = pinsApart(listed, pinnedKeys);
+  const strip = stripOn ? apart.pinned : [];
+  const inList = stripOn ? apart.rest : listed;
+  const pinnedOnTop = stripOn || apart.rest.length === 0 ? 0 : apart.pinned.length;
   const nothing = !doug && listed.length === 0;
   const emptyWords =
     openFolder && !q && kind === "all"
@@ -359,14 +408,87 @@ export function LabSidebar() {
       </>
     );
   };
-  // One stable way to the menu, drawn only when a row's menu opens (with what is true then): the rows stay memoized.
+  // The same menu for a right click, the menu key and a finger held on a face (`openContextMenu` draws no submenu:
+  // the categories under their own heading). A pinned face in the strip has no "…", so this is its only menu.
+  const rowEntries = (r: Row): MenuEntry[] => {
+    const inFolder = folderOf(folders, r.key);
+    return [
+      { kind: "header", label: r.name },
+      {
+        kind: "item",
+        id: "pin",
+        label: pinnedKeys.has(r.key) ? t("sidebarPins.unpin") : t("sidebarPins.pin"),
+        icon: "pin",
+        run: () => toggle(PIN_KIND[r.kind], idOfKey(r.key)),
+      },
+      { kind: "separator" },
+      { kind: "header", label: t("lab.folders.moveTo") },
+      ...folders.map(
+        (f): MenuEntry => ({
+          kind: "item",
+          id: `folder-${f.id}`,
+          label: f.name,
+          icon: "folder",
+          disabled: inFolder?.id === f.id,
+          run: () => setFolders((now) => moveToFolder(now, r.key, f.id)),
+        }),
+      ),
+      {
+        kind: "item",
+        id: "folder-new",
+        label: t("lab.folders.new"),
+        icon: "folderPlus",
+        run: () => setFolderDialog({ mode: "new", key: r.key }),
+      },
+      ...(inFolder
+        ? ([
+            { kind: "separator" },
+            {
+              kind: "item",
+              id: "folder-out",
+              label: t("lab.folders.takeOut", { name: inFolder.name }),
+              icon: "close",
+              run: () => setFolders((now) => moveToFolder(now, r.key, null)),
+            },
+          ] satisfies MenuEntry[])
+        : []),
+    ];
+  };
+  // A category's own menu: on its tab (a right click, the menu key) and behind the "…" at the tabs' end while it is
+  // the one open.
+  const removeFolder = (f: SidebarFolder) => {
+    setFolders((now) => deleteFolder(now, f.id));
+    setTab("all");
+  };
+  const folderEntries = (f: SidebarFolder): MenuEntry[] => [
+    { kind: "header", label: f.name },
+    {
+      kind: "item",
+      id: "edit",
+      label: t("lab.folders.edit"),
+      icon: "edit",
+      run: () => setFolderDialog({ mode: "rename", folder: f }),
+    },
+    {
+      kind: "item",
+      id: "delete",
+      label: t("lab.folders.delete"),
+      icon: "trash",
+      danger: true,
+      run: () => removeFolder(f),
+    },
+  ];
+  // One stable way to each menu, drawn only when it opens (with what is true then): the rows stay memoized.
   const menuOf = useRef(rowMenu);
+  const entriesOf = useRef(rowEntries);
   useLayoutEffect(() => {
     menuOf.current = rowMenu;
+    entriesOf.current = rowEntries;
   });
   const renderMenu = useCallback((r: Row) => menuOf.current(r), []);
+  const renderEntries = useCallback((r: Row) => entriesOf.current(r), []);
   const rowOf = (r: Row) => (
-    <ConversationRow key={r.key} row={r} onPrefetch={prefetch} menu={renderMenu} pinned={pinnedKeys.has(r.key)} />
+    <ConversationRow key={r.key} row={r} onPrefetch={prefetch} menu={renderMenu} entries={renderEntries} />
   );
   const createItems = [
     <MenuItem key="message" icon="message" onSelect={openPalette}>
@@ -395,15 +517,20 @@ export function LabSidebar() {
   ];
 
   // Collapsed: the conversations as a column of faces (the owner, 28 November 2026), every one of them, in the list's
-  // order with no search, filter or tab: the Doug, the pinned, then the rest by its last message.
+  // order with no search, filter or tab: the Doug, the pinned where the strip keeps them, then the rest by its last
+  // message.
   if (!compact && collapsed) {
+    const all = pinsApart(
+      chatList(
+        everyRow.filter((r) => !r.doug),
+        pinnedKeys,
+      ),
+      pinnedKeys,
+    );
     return (
       <ConversationsRail
         doug={everyRow.find((r) => r.doug) ?? null}
-        rows={chatList(
-          everyRow.filter((r) => !r.doug),
-          pinnedKeys,
-        )}
+        rows={[...all.pinned, ...all.rest]}
         loading={listLoading}
         onExpand={toggleCollapsed}
         onPrefetch={prefetch}
@@ -435,8 +562,31 @@ export function LabSidebar() {
         >
           <MenuWorkspaces />
         </Menu>
+        {/* What starts something new, a quiet glyph on the workspace's line: a message, a group, an agent, a category. */}
+        <Menu
+          align="end"
+          label={t("lab.new")}
+          trigger={
+            <Button
+              variant="ghost"
+              size="sm"
+              iconOnly
+              icon="plus"
+              className="lab-side__new"
+              aria-label={t("lab.new")}
+              title={t("lab.new")}
+            />
+          }
+        >
+          {createItems}
+          <MenuSeparator />
+          <MenuItem icon="folderPlus" onSelect={() => setFolderDialog({ mode: "new" })}>
+            {t("lab.folders.new")}
+          </MenuItem>
+        </Menu>
         <Button
           variant="ghost"
+          size="sm"
           iconOnly
           icon="sidebar"
           data-sidebar-toggle=""
@@ -446,142 +596,131 @@ export function LabSidebar() {
         />
       </div>
 
-      <div className="lab-side__find">
-        <label className="lab-side__search">
-          <Icon name="search" size={16} />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t("lab.search")}
-            aria-label={t("lab.search")}
-          />
+      <div className="lab-side__tabs">
+        {searching ? (
+          <label className="lab-side__search">
+            <Icon name="search" size={16} />
+            <input
+              ref={searchInput}
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== "Escape") return;
+                e.preventDefault();
+                e.stopPropagation();
+                closeSearch();
+                searchToggle.current?.focus();
+              }}
+              placeholder={t("lab.search")}
+              aria-label={t("lab.search")}
+            />
+            <Menu
+              align="end"
+              label={t("lab.filter")}
+              trigger={
+                <button
+                  type="button"
+                  className="lab-side__filter"
+                  aria-label={t("lab.filter")}
+                  title={t("lab.filter")}
+                  data-on={kind !== "all" || undefined}
+                >
+                  <Icon name="filter" size={16} />
+                </button>
+              }
+            >
+              <MenuRadioGroup
+                label={t("lab.filter")}
+                value={kind}
+                onValueChange={(v) => setKind(v as Kind)}
+                options={KINDS.map((value) => ({ value, label: t(`lab.kinds.${value}`) }))}
+              />
+            </Menu>
+          </label>
+        ) : (
+          <div
+            ref={tabsRef}
+            role="tablist"
+            aria-label={t("lab.show")}
+            className="lab-side__tablist"
+            data-more-start={tabsMore.start || undefined}
+            data-more-end={tabsMore.end || undefined}
+          >
+            <button type="button" role="tab" aria-selected={!unreadOnly && !openFolder} onClick={() => setTab("all")}>
+              <TabWord>{t("lab.all")}</TabWord>
+            </button>
+            <button type="button" role="tab" aria-selected={unreadOnly} onClick={() => setTab("unread")}>
+              <TabWord>{t("lab.unread")}</TabWord>
+              {unreadCount > 0 && <span className="lab-side__tab-count">{badgeCount(unreadCount)}</span>}
+            </button>
+            {/* The person's categories, each a tab of its own: the list filtered to it, still newest first. */}
+            {folders.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                role="tab"
+                aria-selected={openFolder?.id === f.id}
+                onClick={() => setTab(f.id)}
+                {...entityMenu(() => folderEntries(f))}
+              >
+                <TabWord>{f.name}</TabWord>
+              </button>
+            ))}
+          </div>
+        )}
+        {/* The open category's own menu, in sight only while it is the one open. */}
+        {openFolder && (
           <Menu
             align="end"
-            label={t("lab.filter")}
+            label={openFolder.name}
             trigger={
-              <button
-                type="button"
-                className="lab-side__filter"
-                aria-label={t("lab.filter")}
-                title={t("lab.filter")}
-                data-on={kind !== "all" || undefined}
-              >
-                <Icon name="filter" size={16} />
-              </button>
+              <Button
+                variant="ghost"
+                size="sm"
+                iconOnly
+                icon="more"
+                aria-label={t("lab.folders.options", { name: openFolder.name })}
+                title={t("lab.folders.options", { name: openFolder.name })}
+              />
             }
           >
-            <MenuRadioGroup
-              label={t("lab.filter")}
-              value={kind}
-              onValueChange={(v) => setKind(v as Kind)}
-              options={KINDS.map((value) => ({ value, label: t(`lab.kinds.${value}`) }))}
-            />
+            <MenuItem icon="edit" onSelect={() => setFolderDialog({ mode: "rename", folder: openFolder })}>
+              {t("lab.folders.edit")}
+            </MenuItem>
+            <MenuItem icon="trash" danger onSelect={() => removeFolder(openFolder)}>
+              {t("lab.folders.delete")}
+            </MenuItem>
           </Menu>
-        </label>
-        <Menu
-          align="end"
-          label={t("lab.new")}
-          trigger={
-            <button type="button" className="lab-side__new" aria-label={t("lab.new")} title={t("lab.new")}>
-              <Icon name="plus" size={18} />
-            </button>
-          }
-        >
-          {createItems}
-        </Menu>
-      </div>
-
-      <div className="lab-side__tabs">
-        <div
-          ref={tabsRef}
-          role="tablist"
-          aria-label={t("lab.show")}
-          className="lab-side__tablist"
-          data-more-start={tabsMore.start || undefined}
-          data-more-end={tabsMore.end || undefined}
-          data-has-indicator={tabIndicator.active || undefined}
-        >
-          <span
-            aria-hidden="true"
-            className="lab-side__tab-indicator"
-            data-active={tabIndicator.active || undefined}
-            data-glide={tabIndicator.glide || undefined}
-            style={
-              tabIndicator.active
-                ? ({
-                    "--tab-x": `${tabIndicator.pos}px`,
-                    "--tab-w": `${tabIndicator.size}px`,
-                  } as CSSProperties)
-                : undefined
-            }
-          />
-          <button type="button" role="tab" aria-selected={!unreadOnly && !openFolder} onClick={() => setTab("all")}>
-            {t("lab.all")}
-          </button>
-          <button type="button" role="tab" aria-selected={unreadOnly} onClick={() => setTab("unread")}>
-            {t("lab.unread")}
-            {unreadCount > 0 && <span className="lab-side__tab-count">{badgeCount(unreadCount)}</span>}
-          </button>
-          {/* The person's categories, each a tab of its own: the list filtered to it, still newest first. */}
-          {folders.map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              role="tab"
-              aria-selected={openFolder?.id === f.id}
-              onClick={() => setTab(f.id)}
-            >
-              {f.name}
-            </button>
-          ))}
-        </div>
-        <Menu
-          align="end"
-          label={t("lab.listOptions")}
-          trigger={
-            <Button
-              variant="ghost"
-              size="sm"
-              iconOnly
-              icon="settings"
-              aria-label={t("lab.listOptions")}
-              title={t("lab.listOptions")}
-            />
-          }
-        >
-          <MenuItem icon="folderPlus" onSelect={() => setFolderDialog({ mode: "new" })}>
-            {t("lab.folders.new")}
-          </MenuItem>
-          {openFolder && (
-            <>
-              <MenuSeparator />
-              <MenuItem icon="edit" onSelect={() => setFolderDialog({ mode: "rename", folder: openFolder })}>
-                {t("lab.folders.edit")}
-              </MenuItem>
-              <MenuItem
-                icon="trash"
-                danger
-                onSelect={() => {
-                  setFolders((now) => deleteFolder(now, openFolder.id));
-                  setTab("all");
-                }}
-              >
-                {t("lab.folders.delete")}
-              </MenuItem>
-              <MenuSeparator />
-            </>
-          )}
-          <MenuItem icon="agent" onSelect={() => void navigate({ to: "/org/$orgId/team", params: { orgId } })}>
-            {t("shell.team")}
-          </MenuItem>
-        </Menu>
+        )}
+        {/* One button in one place: it opens the search and, as "×", closes it, so the pointer never has to move. */}
+        <Button
+          ref={searchToggle}
+          variant="ghost"
+          size="sm"
+          iconOnly
+          icon={searching ? "close" : "search"}
+          className="lab-side__find"
+          aria-label={searching ? t("common.close") : t("lab.search")}
+          title={searching ? t("common.close") : t("lab.search")}
+          onClick={() => (searching ? closeSearch() : setSearching(true))}
+        />
       </div>
 
       <div className={cx("lab-side__scroll", listArrived && "ac-after-skeleton")}>
         {listLoading && <ConversationsLoading />}
         {doug && <DougHero row={doug} onPrefetch={prefetch} />}
-        {listed.length > 0 && <ul className="lab-side__list lab-side__list--all">{listed.map(rowOf)}</ul>}
+        {strip.length > 0 && <PinnedStrip rows={strip} onPrefetch={prefetch} entries={renderEntries} />}
+        {strip.length > 0 && inList.length > 0 && <hr className="lab-side__sep" />}
+        {inList.length > 0 && (
+          <ul className="lab-side__list lab-side__list--all">
+            {inList.flatMap((r, i) =>
+              i === pinnedOnTop && i > 0
+                ? [<li key="pinned-end" aria-hidden="true" className="lab-side__sep" />, rowOf(r)]
+                : [rowOf(r)],
+            )}
+          </ul>
+        )}
         {nothing && !listLoading && <p className="lab-side__empty">{emptyWords}</p>}
         {/* An empty category's way to fill it: the same dialog that made it. */}
         {nothing && !listLoading && openFolder && !q && kind === "all" && (
@@ -694,7 +833,7 @@ function FolderDialog({
           <fieldset className="lab-folder__pick">
             <legend className="lab-folder__legend">
               {t("lab.folders.members")}
-              {picked.length > 0 && <span className="lab-side__tab-count">{picked.length}</span>}
+              {picked.length > 0 && <span className="lab-folder__count">{picked.length}</span>}
             </legend>
             <label className="lab-side__search lab-folder__find">
               <Icon name="search" size={16} />
@@ -754,7 +893,34 @@ function FolderFace({ row: r }: { row: Row }) {
   );
 }
 
-/** A row's face, with its unread count on its corner (in the accent only when it calls me: a DM, a mention in a group). */
+/**
+ * The pinned apart from the rest, each in the place it keeps: as they were pinned (agents, then people, then groups),
+ * never by who spoke last, since a face with no name beside it is found by where it stands.
+ */
+function pinsApart<T extends Listed>(listed: readonly T[], pinned: ReadonlySet<string>): { pinned: T[]; rest: T[] } {
+  const place = new Map([...pinned].map((key, i) => [key, i]));
+  return {
+    pinned: listed.filter((r) => place.has(r.key)).sort((a, b) => (place.get(a.key) ?? 0) - (place.get(b.key) ?? 0)),
+    rest: listed.filter((r) => !place.has(r.key)),
+  };
+}
+
+/**
+ * A tab's word, holding the width it has when chosen (bolder, `data-word` drawn unseen under it): choosing a tab
+ * never moves the tabs after it.
+ */
+function TabWord({ children }: { children: string }) {
+  return (
+    <span className="lab-side__tab-word" data-word={children}>
+      {children}
+    </span>
+  );
+}
+
+/**
+ * A face with its unread count on its corner (in the accent only when it calls me: a DM, a mention in a group), where
+ * there is no line of words to end with it: the pinned strip and the collapsed rail.
+ */
 function FaceWithCount({ row: r, face }: { row: Row; face: ReactNode }) {
   return (
     <span className="lab-side__face">
@@ -789,12 +955,45 @@ export function sameRowLook(a: Row, b: Row): boolean {
   );
 }
 
-/** The Doug, alone and large on top of the list: its face and its name, centred (the lab's). */
+/**
+ * A conversation's words: its name and when it last spoke, over one line of what was said, with how much waits at
+ * that line's end (in the accent only when it calls me: a DM, a mention in a group).
+ */
+function RowWords({ row: r, line, nameClass }: { row: Row; line: string | null; nameClass?: string }) {
+  const { i18n } = useTranslation();
+  return (
+    <span className="lab-side__row-text">
+      <span className="lab-side__row-top">
+        <span className={cx("lab-side__row-name", nameClass)}>{r.name}</span>
+        {r.at && (
+          <time className="lab-side__row-time" dateTime={r.at}>
+            {when(i18n.language, r.at)}
+          </time>
+        )}
+      </span>
+      {(line || r.unread > 0) && (
+        <span className="lab-side__row-bottom">
+          <span className="lab-side__row-line">{line}</span>
+          {r.unread > 0 && (
+            <CountBadge className={cx("lab-side__count", !r.calls && "lab-side__count--quiet")}>
+              {badgeCount(r.unread)}
+            </CountBadge>
+          )}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/**
+ * The Doug, alone and large on top of the list (the owner, 29 November 2026), in a line as the rows under it (the
+ * owner, 8 December 2026): its face, its name, when and what it last said, how much waits. With nothing said yet, the
+ * line is its role.
+ */
 const DougHero = memo(DougHeroRow, (a, b) => a.onPrefetch === b.onPrefetch && sameRowLook(a.row, b.row));
 
 function DougHeroRow({ row: r, onPrefetch }: { row: Row; onPrefetch: (channelId: string) => void }) {
   const { org } = useOrg();
-  const shown = useAgentPresence(r.agent?.id ?? null);
   if (!r.agent) return null;
   return (
     <Link
@@ -806,24 +1005,31 @@ function DougHeroRow({ row: r, onPrefetch }: { row: Row; onPrefetch: (channelId:
       onFocus={() => r.channelId && onPrefetch(r.channelId)}
       onClick={() => r.channelId && markOpen(r.channelId)}
     >
-      <FaceWithCount
-        row={r}
-        face={<AgentAvatar agentId={r.agent.id} name={r.name} size="lg" presence={shown?.presence ?? null} />}
-      />
-      <span className="lab-side__doug-name">{r.name}</span>
+      <span className="lab-side__face">
+        <AgentAvatar agentId={r.agent.id} name={r.name} size="lg" />
+      </span>
+      <RowWords row={r} line={r.line ?? (r.agent.role?.trim() || null)} nameClass="lab-side__doug-name" />
     </Link>
   );
 }
 
-type AgentShown = NonNullable<ReturnType<typeof useAgentPresence>>["presence"];
 type PersonShown = NonNullable<ReturnType<typeof usePersonPresence>>["presence"];
 
-/** A row's face: the agent's, the person's (with their presence), or the group's photo or a round "#". */
-function rowFace(r: Row, agent: AgentShown | null, person: PersonShown | null): ReactNode {
+/**
+ * A row's face: the agent's, the person's, or the group's photo or a round "#". A dot only where it tells what the
+ * face doesn't (the owner, 8 December 2026): an agent's bot shows its own state, so it carries none, and a person's
+ * shows while they are around (online, away, busy, out of office), never a hollow ring for being offline.
+ */
+function rowFace(r: Row, person: PersonShown | null): ReactNode {
   return r.agent ? (
-    <AgentAvatar agentId={r.agent.id} name={r.name} size="md" presence={agent} />
+    <AgentAvatar agentId={r.agent.id} name={r.name} size="md" />
   ) : r.member ? (
-    <Avatar name={r.name} size="md" imageUrl={r.member.image} presence={person} />
+    <Avatar
+      name={r.name}
+      size="md"
+      imageUrl={r.member.image}
+      presence={person === "offline" || person === "hidden" ? null : person}
+    />
   ) : r.channel?.icon ? (
     <ChannelPhoto icon={r.channel.icon} size={44} className="lab-side__group-face" />
   ) : (
@@ -834,10 +1040,163 @@ function rowFace(r: Row, agent: AgentShown | null, person: PersonShown | null): 
 }
 
 /**
+ * A finger held on something that has a menu and no "…" to open it (a pinned face): after the kit's hold
+ * (`TIP_HOLD_MS`, a finger that moved past `TIP_HOLD_SLOP` is scrolling) the menu opens where the finger is, and the
+ * tap that ends that press opens nothing. A mouse has its right click and the keys their menu key (`entityMenu`).
+ */
+function useHoldMenu(build: () => MenuEntry[]) {
+  const press = useRef<{ x: number; y: number; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const held = useRef(false);
+  const end = useCallback(() => {
+    clearTimeout(press.current?.timer);
+    press.current = null;
+  }, []);
+  useEffect(() => end, [end]);
+  return {
+    onPointerDown: (e: ReactPointerEvent<HTMLElement>) => {
+      held.current = false;
+      end();
+      if (e.pointerType !== "touch") return;
+      const { clientX: x, clientY: y } = e;
+      press.current = {
+        x,
+        y,
+        timer: setTimeout(() => {
+          press.current = null;
+          held.current = true;
+          openContextMenu(x, y, build());
+        }, TIP_HOLD_MS),
+      };
+    },
+    onPointerMove: (e: ReactPointerEvent<HTMLElement>) => {
+      const at = press.current;
+      if (at && Math.hypot(e.clientX - at.x, e.clientY - at.y) > TIP_HOLD_SLOP) end();
+    },
+    onPointerUp: end,
+    onPointerCancel: end,
+    onClickCapture: (e: ReactMouseEvent<HTMLElement>) => {
+      if (!held.current) return;
+      held.current = false;
+      e.preventDefault();
+      e.stopPropagation();
+    },
+    /** Android answers a held finger with the page's own menu: ours is the one that opens. */
+    holdsMenu: () => press.current !== null || held.current,
+  };
+}
+
+/**
+ * What the person pinned, a strip of faces under the Doug (the owner, 8 December 2026): out of the list, each face
+ * opening its conversation, its unread count on its corner, the open one on the list's plate, its name under it on
+ * hover or the keys' focus (`RailLabel`). A face has no "…": its menu (unpin, category) opens on a right click, the
+ * menu key or a finger held on it. The arrows move between the faces.
+ */
+const PinnedStrip = memo(
+  PinnedStripView,
+  (a, b) =>
+    a.onPrefetch === b.onPrefetch &&
+    a.entries === b.entries &&
+    a.rows.length === b.rows.length &&
+    a.rows.every((r, i) => {
+      const other = b.rows[i];
+      return other !== undefined && sameRowLook(r, other);
+    }),
+);
+
+function PinnedStripView({
+  rows,
+  onPrefetch,
+  entries,
+}: {
+  rows: Row[];
+  onPrefetch: (channelId: string) => void;
+  /** A face's menu, asked for when it opens. */
+  entries: (r: Row) => MenuEntry[];
+}) {
+  const { t } = useTranslation();
+  const stripRef = useRef<HTMLUListElement>(null);
+  const move = (e: KeyboardEvent<HTMLUListElement>) => {
+    const faces = [...e.currentTarget.querySelectorAll<HTMLElement>(".lab-side__pin")];
+    const at = faces.indexOf(document.activeElement as HTMLElement);
+    const to = STRIP_KEYS[e.key]?.(at, faces.length);
+    if (to === undefined || at < 0) return;
+    e.preventDefault();
+    faces[Math.max(0, Math.min(faces.length - 1, to))]?.focus();
+  };
+  return (
+    <>
+      <ul ref={stripRef} className="lab-side__pins" aria-label={t("lab.pinned")} onKeyDown={move}>
+        {rows.map((r) => (
+          <PinnedFace key={r.key} row={r} onPrefetch={onPrefetch} entries={entries} />
+        ))}
+      </ul>
+      <RailLabel rail={stripRef} side="below" />
+    </>
+  );
+}
+
+/** The strip's keys: where each sends the focus, from the face it is on among how many. */
+const STRIP_KEYS: Record<string, (at: number, count: number) => number> = {
+  ArrowRight: (at) => at + 1,
+  ArrowLeft: (at) => at - 1,
+  Home: () => 0,
+  End: (_, count) => count - 1,
+};
+
+/** One pinned conversation: its face, which opens it. */
+function PinnedFace({
+  row: r,
+  onPrefetch,
+  entries,
+}: {
+  row: Row;
+  onPrefetch: (channelId: string) => void;
+  entries: (r: Row) => MenuEntry[];
+}) {
+  const { org } = useOrg();
+  const personShown = usePersonPresence(r.member?.userId ?? null);
+  const menu = entityMenu(() => entries(r));
+  const { holdsMenu, ...hold } = useHoldMenu(() => entries(r));
+  const common = {
+    className: "lab-side__pin",
+    "data-unread": r.unread > 0,
+    "aria-label": r.unread > 0 ? `${r.name} · ${badgeCount(r.unread)}` : r.name,
+    "data-rail-label": r.name,
+    onMouseEnter: () => r.channelId && onPrefetch(r.channelId),
+    onFocus: () => r.channelId && onPrefetch(r.channelId),
+    onClick: () => r.channelId && markOpen(r.channelId),
+    ...hold,
+    onKeyDown: menu.onKeyDown,
+    onContextMenu: (e: ReactMouseEvent<HTMLElement>) => {
+      if (holdsMenu()) return e.preventDefault();
+      menu.onContextMenu(e);
+    },
+  };
+  const face = <FaceWithCount row={r} face={rowFace(r, personShown?.presence ?? null)} />;
+  return (
+    <li>
+      {r.agent ? (
+        <Link {...common} to="/org/$orgId/dm/agent/$agentId" params={{ orgId: org.id, agentId: r.agent.id }}>
+          {face}
+        </Link>
+      ) : r.member ? (
+        <Link {...common} to="/org/$orgId/dm/person/$userId" params={{ orgId: org.id, userId: r.member.userId }}>
+          {face}
+        </Link>
+      ) : (
+        <Link {...common} to="/org/$orgId/c/$channelId" params={{ orgId: org.id, channelId: r.channelId ?? "" }}>
+          {face}
+        </Link>
+      )}
+    </li>
+  );
+}
+
+/**
  * The conversations collapsed (the owner, 28 November 2026: the sidebar's toggle and its edge shrink it to a rail
- * instead of hiding it): one column of faces, the Doug first, each with its unread count and presence, its name
- * beside it on hover (`RailLabel`), the chosen one on the list's plate; "+" at the foot. No face of the person nor
- * settings: the pages' rail on the right has both. The arrows move between the faces.
+ * instead of hiding it): one column of faces, the Doug first, each with its unread count, its name beside it on hover
+ * (`RailLabel`), the chosen one on the list's plate; a quiet "+" at the foot, as the open sidebar's. No face of the
+ * person nor settings: the pages' rail on the right has both. The arrows move between the faces.
  */
 function ConversationsRail({
   doug,
@@ -896,14 +1255,14 @@ function ConversationsRail({
         side="right"
         label={t("lab.new")}
         trigger={
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            iconOnly
+            icon="plus"
             className="lab-side__new lab-side__rail-new"
             aria-label={t("lab.new")}
             data-rail-label={t("lab.new")}
-          >
-            <Icon name="plus" size={18} />
-          </button>
+          />
         }
       >
         {createItems}
@@ -925,7 +1284,6 @@ const RAIL_KEYS: Record<string, (at: number, count: number) => number> = {
 /** One conversation on the rail: its face, which opens it. */
 function RailFace({ row: r, onPrefetch }: { row: Row; onPrefetch: (channelId: string) => void }) {
   const { org } = useOrg();
-  const agentShown = useAgentPresence(r.agent?.id ?? null);
   const personShown = usePersonPresence(r.member?.userId ?? null);
   const common = {
     className: "lab-side__rail-face",
@@ -936,7 +1294,7 @@ function RailFace({ row: r, onPrefetch }: { row: Row; onPrefetch: (channelId: st
     onFocus: () => r.channelId && onPrefetch(r.channelId),
     onClick: () => r.channelId && markOpen(r.channelId),
   };
-  const face = <FaceWithCount row={r} face={rowFace(r, agentShown?.presence ?? null, personShown?.presence ?? null)} />;
+  const face = <FaceWithCount row={r} face={rowFace(r, personShown?.presence ?? null)} />;
   return (
     <li>
       {r.agent ? (
@@ -958,7 +1316,7 @@ function RailFace({ row: r, onPrefetch }: { row: Row; onPrefetch: (channelId: st
 
 const ConversationRow = memo(
   ConversationRowView,
-  (a, b) => a.pinned === b.pinned && a.menu === b.menu && a.onPrefetch === b.onPrefetch && sameRowLook(a.row, b.row),
+  (a, b) => a.menu === b.menu && a.entries === b.entries && a.onPrefetch === b.onPrefetch && sameRowLook(a.row, b.row),
 );
 
 /** A row's menu, drawn when it opens (`Menu` mounts its content then). */
@@ -969,47 +1327,35 @@ function RowMenu({ row, render }: { row: Row; render: (r: Row) => ReactNode }) {
 function ConversationRowView({
   row: r,
   menu,
-  pinned = false,
+  entries,
   onPrefetch,
 }: {
   row: Row;
   /** Its items, asked for when the menu opens. */
   menu: (r: Row) => ReactNode;
-  /** Pinned on top: a pin at the end of its last line says why it sits above newer ones (as WhatsApp's). */
-  pinned?: boolean;
+  /** The same menu for a right click and the menu key, as a pinned face's. */
+  entries: (r: Row) => MenuEntry[];
   onPrefetch: (channelId: string) => void;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { org } = useOrg();
   const agentShown = useAgentPresence(r.agent?.id ?? null);
   const personShown = usePersonPresence(r.member?.userId ?? null);
   const presence = r.agent ? agentShown?.presence : r.member ? personShown?.presence : undefined;
-  const line = r.line ?? (presence ? t(`presence.${presence}`) : null);
-  const tag = r.agent?.role?.trim() || null;
-  const face = rowFace(r, agentShown?.presence ?? null, personShown?.presence ?? null);
+  // With nothing said yet: an agent's role, whole (no tag beside its name), else how they are.
+  const line = r.line ?? (r.agent?.role?.trim() || (presence ? t(`presence.${presence}`) : null));
   const common = {
     className: "lab-side__row",
     "data-unread": r.unread > 0,
     onMouseEnter: () => r.channelId && onPrefetch(r.channelId),
     onFocus: () => r.channelId && onPrefetch(r.channelId),
     onClick: () => r.channelId && markOpen(r.channelId),
+    ...entityMenu(() => entries(r)),
   };
   const body = (
     <>
-      <FaceWithCount row={r} face={face} />
-      <span className="lab-side__row-text">
-        <span className="lab-side__row-top">
-          <span className="lab-side__row-name">{r.name}</span>
-          {tag && <span className="lab-side__row-tag">{tag}</span>}
-          {r.at && <time className="lab-side__row-time">{when(i18n.language, r.at)}</time>}
-        </span>
-        {(line || pinned) && (
-          <span className="lab-side__row-bottom">
-            <span className="lab-side__row-line">{line}</span>
-            {pinned && <Icon name="pin" size={14} className="lab-side__row-pin" label={t("lab.pinned")} />}
-          </span>
-        )}
-      </span>
+      <span className="lab-side__face">{rowFace(r, personShown?.presence ?? null)}</span>
+      <RowWords row={r} line={line} />
     </>
   );
   const link = r.agent ? (
@@ -1282,10 +1628,20 @@ function RailLens({ lens }: { lens: { active: boolean; pos: number; size: number
  */
 type RailTip = { label: string; top: number; x: number; glide: boolean; on: boolean };
 
-/** `left`: the pages' rail, its label on its left; `right`: the conversations' rail, on its right. */
-function RailLabel({ rail, side = "left" }: { rail: RefObject<HTMLElement | null>; side?: "left" | "right" }) {
+/**
+ * `left`: the pages' rail, its label on its left; `right`: the conversations' rail, on its right; `below`: the strip
+ * of pinned faces, its label under the face and on its middle.
+ */
+function RailLabel({
+  rail,
+  side = "left",
+}: {
+  rail: RefObject<HTMLElement | null>;
+  side?: "left" | "right" | "below";
+}) {
   // Always on the page, hidden until wanted, so its first showing slides in too.
   const [tip, setTip] = useState<RailTip>({ label: "", top: 0, x: 0, glide: false, on: false });
+  const pill = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const nav = rail.current;
     if (!nav) return;
@@ -1295,13 +1651,18 @@ function RailLabel({ rail, side = "left" }: { rail: RefObject<HTMLElement | null
       if (!button || !nav.contains(button) || button.getAttribute("aria-expanded") === "true") return hide();
       const box = button.getBoundingClientRect();
       const label = button.dataset.railLabel ?? "";
-      setTip({
-        label,
-        top: box.top + box.height / 2,
-        x: side === "right" ? box.right + 12 : window.innerWidth - box.left + 12,
-        glide: shown,
-        on: true,
-      });
+      setTip(
+        side === "below"
+          ? // `top` is the pill's middle (its 32 of height): `TIP_GAP` under the face.
+            { label, top: box.bottom + TIP_GAP + 16, x: box.left + box.width / 2, glide: shown, on: true }
+          : {
+              label,
+              top: box.top + box.height / 2,
+              x: side === "right" ? box.right + 12 : window.innerWidth - box.left + 12,
+              glide: shown,
+              on: true,
+            },
+      );
       shown = true;
     };
     const hide = () => {
@@ -1330,14 +1691,25 @@ function RailLabel({ rail, side = "left" }: { rail: RefObject<HTMLElement | null
       window.removeEventListener("scroll", hide, true);
     };
   }, [rail, side]);
+  // Under a face the pill stands on the face's middle, moved along only as far as it takes to stay `EDGE_ROOM` inside
+  // the window: set here, once its new words are laid out, so its width is the one it will show.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: placed again when its words change, since its width does.
+  useLayoutEffect(() => {
+    const el = pill.current;
+    if (side !== "below" || !el) return;
+    const width = el.offsetWidth;
+    el.style.left = `${Math.max(EDGE_ROOM, Math.min(tip.x - width / 2, window.innerWidth - EDGE_ROOM - width))}px`;
+  }, [side, tip.x, tip.label]);
+  const at = side === "below" ? {} : { [side === "right" ? "left" : "right"]: tip.x };
   return createPortal(
     <span
+      ref={pill}
       className="lab-rail-label"
       aria-hidden="true"
       data-side={side}
       data-shown={tip.on ? "" : undefined}
       data-glide={tip.glide ? "" : undefined}
-      style={{ "--tip-y": `${tip.top}px`, [side === "right" ? "left" : "right"]: tip.x } as CSSProperties}
+      style={{ "--tip-y": `${tip.top}px`, ...at } as CSSProperties}
     >
       {tip.label}
     </span>,

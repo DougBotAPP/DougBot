@@ -478,21 +478,14 @@ html[data-desktop] .ac-menu__reaction--more > .ac-icon:last-child {
   width: 28px;
   height: 28px;
 }
-.shell-ghost .lab-side__top {
-  gap: 8px;
-  padding-left: 4px;
-}
 .shell-ghost__mark {
   border-radius: 8px;
 }
-.shell-ghost .lab-side__search,
-.shell-ghost__new {
-  opacity: 0.6;
-}
-.shell-ghost__tabs {
-  height: 37px;
-  justify-content: flex-start;
-  gap: 24px;
+/* The tabs' words where the real ones will stand: the first on the faces' edge, the next a tab's 6, the strip's 8 and
+   its own 6 after it. */
+.shell-ghost .lab-side__tabs {
+  gap: 20px;
+  padding-left: var(--side-in);
 }
 .shell-ghost__page {
   display: flex;

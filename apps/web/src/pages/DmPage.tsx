@@ -4,6 +4,7 @@ import { audienceNotice, canTalk, seesDetails } from "@dougbot/client/lib/audien
 import { isGone } from "@dougbot/client/lib/errors";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { isRightHand, rightHandSeenKey } from "@dougbot/client/lib/right-hand";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { calmChat, labShape } from "@dougbot/client/lib/simple-mode";
 import { Avatar, Button, EmptyState, MenuItem } from "@dougbot/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -64,7 +65,9 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
 
   const agent = "agentId" in target ? dir.agentById.get(target.agentId) : undefined;
   const person = "userId" in target ? dir.memberById.get(target.userId) : undefined;
-  const name = agent?.name ?? person?.name ?? knownDm?.with.name ?? "";
+  const stored = agent?.name ?? person?.name ?? knownDm?.with.name ?? "";
+  // An agent named in capitals reads as a name here as in its row and its messages (`shownName`).
+  const name = "agentId" in target ? shownName(stored) : stored;
   const rightHand = isRightHand(agent);
   // A new agent's setup checklist (ADR 0155 §2) for whoever sets it up: its greeting and the checklist on top.
   const setup = useSetupSteps(agent).length > 0;
@@ -135,7 +138,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
               <h1 className="channel__title lab-head__name">{name}</h1>
             </div>
           </DmWho>
-          {talkableAgent && agent && <SessionTabs channelId={dm.data.channelId} name={agent.name} />}
+          {talkableAgent && agent && <SessionTabs channelId={dm.data.channelId} name={name} />}
           <div className="lab-head__end">
             {/* Which model answers is the technical view's (docs/adr/doug-0046, addendum 2026-12-04): calm chat
                 changes an agent's AI on its page. */}
@@ -270,8 +273,8 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
             ? audienceNotice(t, agent, (uid) => dir.memberById.get(uid)?.name, dir.roleName)
             : undefined,
         lockedAction: agent ? <LetMeTalkButton agent={agent} /> : undefined,
-        emptyText: agent ? t("dm.emptyAgent", agentGrammar(agent.name)) : undefined,
-        emptyTitle: agent ? t("chat.sayHiAgent", agentGrammar(agent.name)) : t("chat.sayHiPerson", { name }),
+        emptyText: agent ? t("dm.emptyAgent", agentGrammar(agent.name, name)) : undefined,
+        emptyTitle: agent ? t("chat.sayHiAgent", agentGrammar(agent.name, name)) : t("chat.sayHiPerson", { name }),
       }}
     />
   );

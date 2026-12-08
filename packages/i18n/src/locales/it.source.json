@@ -2537,9 +2537,6 @@
   "lab.home.reason.question": {
     "value": "Asked a question"
   },
-  "lab.listOptions": {
-    "value": "List options"
-  },
   "lab.rowOptions": {
     "value": "Options for {{name}}"
   },
