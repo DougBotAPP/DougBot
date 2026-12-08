@@ -386,6 +386,7 @@ export * from "./mac-tools";
 export * from "./machine-access";
 export * from "./machine-accounts";
 export * from "./machine-calibration";
+export * from "./machine-channels";
 export * from "./machine-clis";
 export * from "./machine-device";
 export * from "./machine-holds";

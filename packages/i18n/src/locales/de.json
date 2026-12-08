@@ -27642,5 +27642,19 @@
       "without": "Ohne KI antworten die Agenten nicht.",
       "later": "Nicht jetzt"
     }
+  },
+  "crossMachine": {
+    "channelLabel": "Computer in dieser Unterhaltung",
+    "online": "erreichbar",
+    "offline": "nicht erreichbar",
+    "worksOn": "Arbeitet auf {{name}}",
+    "linkedBadge": "aus einem anderen Workspace",
+    "linksTitle": "Deine Computer in anderen Workspaces",
+    "linksHint": "Hol einen Computer, den du in einem anderen deiner Workspaces verbunden hast, damit dieser ihn und seinen Zustand sieht.",
+    "linksBring": "Hierher holen",
+    "linksRemove": "Von hier entfernen",
+    "linksFrom": "Aus {{workspace}}",
+    "linksFailed": "Konnte nicht geändert werden. Versuch es noch einmal.",
+    "sameWorkspace": "Dieser Computer gehört schon zu diesem Workspace."
   }
 }

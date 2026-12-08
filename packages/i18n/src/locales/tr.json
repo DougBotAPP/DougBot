@@ -27570,5 +27570,19 @@
       "without": "Yapay zeka olmadan ajanlar yanıt vermez.",
       "later": "Şimdi değil"
     }
+  },
+  "crossMachine": {
+    "channelLabel": "Bu konuşmadaki bilgisayarlar",
+    "online": "çevrimiçi",
+    "offline": "çevrimdışı",
+    "worksOn": "{{name}} üzerinde çalışıyor",
+    "linkedBadge": "başka bir çalışma alanından",
+    "linksTitle": "Diğer çalışma alanlarındaki bilgisayarlarınız",
+    "linksHint": "Diğer çalışma alanlarınızdan birinde bağladığınız bir bilgisayarı buraya getirin, bu çalışma alanı onu ve durumunu görsün.",
+    "linksBring": "Buraya getir",
+    "linksRemove": "Buradan kaldır",
+    "linksFrom": "{{workspace}} alanından",
+    "linksFailed": "Değiştirilemedi. Tekrar deneyin.",
+    "sameWorkspace": "Bu bilgisayar zaten bu çalışma alanında."
   }
 }

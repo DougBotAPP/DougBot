@@ -63,6 +63,7 @@ import type {
   AccountDeletionPlan,
   AccountLoginStart,
   AccountLoginStatus,
+  AccountMachine,
   Agent,
   AgentAccess,
   AgentAction,
@@ -214,6 +215,7 @@ import type {
   Machine,
   MachineAccess,
   MachineAccount,
+  MachineLink,
   MachineOutages,
   MachinePause,
   MachineTask,
@@ -1991,6 +1993,13 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         (await nullOn(404, () => request<DesktopRelease>("/api/desktop/latest", { query: { target, arch } }))) ??
         (await nullOn(404, () => cloud<DesktopRelease>("/api/desktop/latest", { query: { target, arch } }))),
       outages: (orgId) => request<MachineOutages>(`${org(orgId)}/machines/outages`),
+      accountMachines: async (orgId) =>
+        (await request<{ machines: AccountMachine[] }>("/api/app/account/machines", { query: { orgId } })).machines,
+      links: async (orgId) => (await request<{ links: MachineLink[] }>(`${org(orgId)}/machine-links`)).links,
+      link: async (orgId, machineId) =>
+        (await request<{ link: MachineLink }>(`${org(orgId)}/machine-links`, { json: { machineId } })).link,
+      unlink: (orgId, machineId) =>
+        request<void>(`${org(orgId)}/machine-links/${enc(machineId)}`, { method: "DELETE" }),
       queue: (orgId, machineId) => request<ComputerQueue>(`${org(orgId)}/machines/${enc(machineId)}/queue`),
       moveAgents: (orgId, machineId, input) =>
         request<MoveAgentsResult>(`${org(orgId)}/machines/${enc(machineId)}/move-agents`, { json: input }),

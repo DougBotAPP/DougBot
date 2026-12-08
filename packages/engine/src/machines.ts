@@ -1040,13 +1040,26 @@ export function setWorkspaceComputers(on: boolean) {
   workspaceComputers = on;
 }
 
-/** Whether a computer may be an agent's home (`setWorkspaceComputers`). */
+/** Whether a computer may be anyone's agent's home (`setWorkspaceComputers`). */
 export const mayBeHome = (m: Pick<MachineRow, "kind">) => !workspaceComputers || m.kind !== "connected";
+
+/**
+ * Whether this person may make a computer an agent's home: any computer where workspaces have none of their own, and
+ * there too their own connected computer, or any one for an administrator, so a person with a PC and a notebook puts
+ * one agent on each and splits the work between them (docs/adr/doug-0160-cross-machine-agent-channels.md §1). The
+ * workspace's own computer stays the home of agents nobody moved.
+ */
+export const mayBeHomeFor = (
+  m: Pick<MachineRow, "kind" | "pairedByUserId" | "deletedAt">,
+  actorId: string,
+  administrator: boolean,
+) => !m.deletedAt && (mayBeHome(m) || administrator || (!!m.pairedByUserId && m.pairedByUserId === actorId));
 
 /**
  * Points an agent at a connected machine, or at none with null. Who manages it (`managesAgent`, ADR 0085 addendum of
  * 2026-11-17) may; so may the agent's owner when they paired that machine or it is the workspace's own (leaving it with
- * none only needs the owner). Never at a brought computer where workspaces have their own (`mayBeHome`).
+ * none only needs the owner). Where workspaces have their own computer, a brought one only by whoever paired it or an
+ * administrator (`mayBeHomeFor`).
  */
 export async function setAgentComputerTarget(
   deps: Pick<MachineDeps, "db" | "pubsub">,
@@ -1064,7 +1077,7 @@ export async function setAgentComputerTarget(
   const admin = managesAgent(agent, actorId, membership);
   const machine = machineId ? await getMachine(deps.db, orgId, machineId) : null;
   if (machineId && !machine) throw new NotFoundError("Computer not found", "machine.not_found");
-  if (machine && !mayBeHome(machine)) {
+  if (machine && !mayBeHomeFor(machine, actorId, can(membership, "administrator"))) {
     throw new ForbiddenError(
       `${machine.name} can't be an agent's computer here: agents live on the workspace computer and use ${machine.name} when they name it.`,
       "device.not_home",
@@ -1093,6 +1106,8 @@ export async function setAgentComputerTarget(
     })
     .where(and(eq(agents.orgId, orgId), eq(agents.id, agentId)));
   caches.agents.delete(`${orgId}:${agentId}`);
+  // The team's roster says where each agent works (`loadTeam`'s `machineId`).
+  caches.agents.delete(`${orgId}:team`);
   await recordAudit(deps.db, {
     orgId,
     actor: { type: "person", id: actorId },

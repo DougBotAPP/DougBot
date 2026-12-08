@@ -28491,5 +28491,19 @@
       "without": "Senza un'IA, gli agenti non rispondono.",
       "later": "Non ora"
     }
+  },
+  "crossMachine": {
+    "channelLabel": "Computer in questa conversazione",
+    "online": "attivo",
+    "offline": "non attivo",
+    "worksOn": "Lavora su {{name}}",
+    "linkedBadge": "da un altro spazio di lavoro",
+    "linksTitle": "I tuoi computer in altri spazi di lavoro",
+    "linksHint": "Porta qui un computer che hai collegato in un altro tuo spazio di lavoro, così questo lo vede insieme al suo stato.",
+    "linksBring": "Porta qui",
+    "linksRemove": "Togli da qui",
+    "linksFrom": "Da {{workspace}}",
+    "linksFailed": "Non è stato possibile cambiarlo. Riprova.",
+    "sameWorkspace": "Questo computer è già in questo spazio di lavoro."
   }
 }

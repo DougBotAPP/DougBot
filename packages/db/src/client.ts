@@ -2335,6 +2335,19 @@ export const EXTRA_COLUMNS = [
   )`,
   `CREATE INDEX IF NOT EXISTS "mcp_sessions_grant_id_index" ON "mcp_sessions" ("grant_id")`,
   `CREATE INDEX IF NOT EXISTS "mcp_sessions_expires_at_index" ON "mcp_sessions" ("expires_at")`,
+  // A person's own computer from another workspace brought into this one (docs/adr/doug-0160-cross-machine-agent-channels.md).
+  `CREATE TABLE IF NOT EXISTS "account_machine_links" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "source_org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "source_machine_id" uuid NOT NULL REFERENCES "machines"("id") ON DELETE CASCADE,
+    "owner_user_id" text NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+    "label" text,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    CONSTRAINT "account_machine_links_org_machine" UNIQUE ("org_id", "source_machine_id"),
+    CONSTRAINT "account_machine_links_other_org" CHECK ("org_id" <> "source_org_id")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "account_machine_links_owner_idx" ON "account_machine_links" ("owner_user_id")`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

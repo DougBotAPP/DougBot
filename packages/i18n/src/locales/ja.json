@@ -26872,5 +26872,19 @@
       "without": "AIがないと、エージェントは返信しません。",
       "later": "あとで"
     }
+  },
+  "crossMachine": {
+    "channelLabel": "この会話のコンピューター",
+    "online": "オンライン",
+    "offline": "オフライン",
+    "worksOn": "{{name}} で作業",
+    "linkedBadge": "別のワークスペースから",
+    "linksTitle": "ほかのワークスペースにあるあなたのコンピューター",
+    "linksHint": "ほかのワークスペースで接続したコンピューターを持ってくると、このワークスペースでもその状態が見えます。",
+    "linksBring": "ここに持ってくる",
+    "linksRemove": "ここから外す",
+    "linksFrom": "{{workspace}} から",
+    "linksFailed": "変更できませんでした。もう一度お試しください。",
+    "sameWorkspace": "このコンピューターはすでにこのワークスペースにあります。"
   }
 }

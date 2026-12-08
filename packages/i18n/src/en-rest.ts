@@ -27019,4 +27019,19 @@ export const enRest = {
       later: "Not now",
     },
   },
+  /** Agents on several computers of one account (docs/adr/doug-0160-cross-machine-agent-channels.md). */
+  crossMachine: {
+    channelLabel: "Computers in this conversation",
+    online: "online",
+    offline: "offline",
+    worksOn: "Works on {{name}}",
+    linkedBadge: "from another workspace",
+    linksTitle: "Your computers in other workspaces",
+    linksHint: "Bring a computer you connected in another of your workspaces, so this one sees it and its state.",
+    linksBring: "Bring here",
+    linksRemove: "Remove from here",
+    linksFrom: "From {{workspace}}",
+    linksFailed: "Couldn't change it. Try again.",
+    sameWorkspace: "This computer is already in this workspace.",
+  },
 };

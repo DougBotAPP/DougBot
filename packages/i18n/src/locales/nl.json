@@ -27826,5 +27826,19 @@
       "without": "Zonder AI antwoorden de agents niet.",
       "later": "Niet nu"
     }
+  },
+  "crossMachine": {
+    "channelLabel": "Computers in dit gesprek",
+    "online": "verbonden",
+    "offline": "niet verbonden",
+    "worksOn": "Werkt op {{name}}",
+    "linkedBadge": "uit een andere werkruimte",
+    "linksTitle": "Je computers in andere werkruimtes",
+    "linksHint": "Haal een computer die je in een andere werkruimte van je hebt verbonden hierheen, zodat deze hem en zijn status ziet.",
+    "linksBring": "Hierheen halen",
+    "linksRemove": "Hier weghalen",
+    "linksFrom": "Uit {{workspace}}",
+    "linksFailed": "Kon het niet wijzigen. Probeer het opnieuw.",
+    "sameWorkspace": "Deze computer hoort al bij deze werkruimte."
   }
 }

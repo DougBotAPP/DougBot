@@ -67163,5 +67163,41 @@
   },
   "apps.useIn.all": {
     "value": "All AI apps"
+  },
+  "crossMachine.channelLabel": {
+    "value": "Computers in this conversation"
+  },
+  "crossMachine.online": {
+    "value": "online"
+  },
+  "crossMachine.offline": {
+    "value": "offline"
+  },
+  "crossMachine.worksOn": {
+    "value": "Works on {{name}}"
+  },
+  "crossMachine.linkedBadge": {
+    "value": "from another workspace"
+  },
+  "crossMachine.linksTitle": {
+    "value": "Your computers in other workspaces"
+  },
+  "crossMachine.linksHint": {
+    "value": "Bring a computer you connected in another of your workspaces, so this one sees it and its state."
+  },
+  "crossMachine.linksBring": {
+    "value": "Bring here"
+  },
+  "crossMachine.linksRemove": {
+    "value": "Remove from here"
+  },
+  "crossMachine.linksFrom": {
+    "value": "From {{workspace}}"
+  },
+  "crossMachine.linksFailed": {
+    "value": "Couldn't change it. Try again."
+  },
+  "crossMachine.sameWorkspace": {
+    "value": "This computer is already in this workspace."
   }
 }

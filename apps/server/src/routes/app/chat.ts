@@ -397,7 +397,21 @@ export function chatRoutes(deps: AppDeps) {
       summary: "People and agents in a channel",
       request: { params: ChannelParams },
       responses: {
-        200: json(z.object({ members: z.array(z.object({ type: z.enum(["person", "agent"]), id: z.string() })) })),
+        200: json(
+          z.object({
+            members: z.array(
+              z.object({
+                type: z.enum(["person", "agent"]),
+                id: z.string(),
+                machine: z
+                  .object({ id: z.uuid(), name: z.string(), os: z.string(), online: z.boolean(), linked: z.boolean() })
+                  .nullable()
+                  .optional()
+                  .openapi({ description: "Agents: the computer it works on; null: none." }),
+              }),
+            ),
+          }),
+        ),
         ...errors,
       },
     }),

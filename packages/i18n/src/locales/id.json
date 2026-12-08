@@ -26975,5 +26975,19 @@
       "without": "Tanpa AI, agen tidak menjawab.",
       "later": "Nanti saja"
     }
+  },
+  "crossMachine": {
+    "channelLabel": "Komputer di percakapan ini",
+    "online": "aktif",
+    "offline": "tidak aktif",
+    "worksOn": "Bekerja di {{name}}",
+    "linkedBadge": "dari ruang kerja lain",
+    "linksTitle": "Komputer Anda di ruang kerja lain",
+    "linksHint": "Bawa komputer yang Anda hubungkan di ruang kerja Anda yang lain, agar ruang kerja ini melihatnya dan kondisinya.",
+    "linksBring": "Bawa ke sini",
+    "linksRemove": "Hapus dari sini",
+    "linksFrom": "Dari {{workspace}}",
+    "linksFailed": "Tidak bisa diubah. Coba lagi.",
+    "sameWorkspace": "Komputer ini sudah ada di ruang kerja ini."
   }
 }

@@ -269,6 +269,16 @@ export function createFakeMachines(ctx: MockContext, log: (method: string, ...ar
       },
       // Read on every workspace page (the notice): not logged, so tests' call lists stay as they were.
       outages: async () => clone(outages),
+      // A person's own computers in other workspaces (doug-0160): none in these tests.
+      accountMachines: async () => [],
+      links: async () => [],
+      link: async (orgId, machineId) => {
+        log("machines.link", orgId, machineId);
+        throw new MockNotFoundError("Computer not found");
+      },
+      unlink: async (orgId, machineId) => {
+        log("machines.unlink", orgId, machineId);
+      },
       // Read wherever an agent's line shows: not logged either.
       queue: async (_orgId, machineId) =>
         clone(queues.get(machineId) ?? { machineId, name: find(machineId).name, working: [], waiting: [] }),

@@ -192,6 +192,8 @@ export const keys = {
   hostComputer: (orgId: string) => ["org", orgId, "machines", "host"] as const,
   /** Offline computers agents wait for (under `machines`: a machines refetch refreshes it too). */
   machineOutages: (orgId: string) => ["org", orgId, "machines", "outages"] as const,
+  accountMachines: (orgId: string) => ["org", orgId, "machines", "account"] as const,
+  machineLinks: (orgId: string) => ["org", orgId, "machines", "links"] as const,
   /** A computer's line (under `machines`); `computer.queue` org events refetch it. */
   machineQueue: (orgId: string, machineId: string) => ["org", orgId, "machines", "queue", machineId] as const,
   /** The workspace's own computer on its way (ADR 0056 §10); `machine.provisioning` events set it. */

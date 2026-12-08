@@ -28,7 +28,7 @@ import { type BlockSpecReader, blockStateNotes } from "./block-state";
 import { isSandboxedBrain } from "./brains/types";
 import { caches } from "./cache";
 import { summarizeScopes } from "./capabilities";
-import { CHANNEL_LEAD_PROMPT, resolveChannelLead } from "./channel-lead";
+import { channelLeadPrompt, resolveChannelLead } from "./channel-lead";
 import { channelBrowserRuleLine, ISOLATED_MEMORY_RULE } from "./channel-policies";
 import { peopleAllIn } from "./channels";
 import { creativeStudioPlaybook } from "./chess-studio";
@@ -57,6 +57,13 @@ import { issueWorkBrief, issueWorkOf } from "./issue-work";
 import { openTasksBrief } from "./issues";
 import { fileConversationBrief, liveRefLine } from "./live/conversation";
 import { calibrationText } from "./machine-calibration";
+import {
+  agentMachines,
+  distinctMachines,
+  machineWords,
+  multiMachinePrompt,
+  type TeamMachine,
+} from "./machine-channels";
 import type { MachineCaller } from "./machine-hub";
 import { type TaskEnd, taskEndText } from "./machine-task-text";
 import { type MessageMedia, mediaOf } from "./media";
@@ -1171,15 +1178,36 @@ export async function buildRunContext(
     ...(named.length > TEAM_IN_PROMPT ? [] : named.map((a) => ({ id: a.id, handle: a.handle }))),
   ];
   // A meeting bot live in this conversation is read beside them: one statement, no round trip of its own.
-  const [otherScopes, teammatesNow, activeMeetingLine] = await Promise.all([
+  const [otherScopes, teammatesNow, activeMeetingLine, machineOf] = await Promise.all([
     rosterScopeNames(db, options.machines, run.orgId, [...here]),
     options.ai ? teammatesNowPrompt({ db, ...options.ai }, run.orgId, listed) : "",
     activeMeetingContextLine(db, run.orgId, channel.id).catch(() => null),
+    // Which computer each works on (docs/adr/doug-0160-cross-machine-agent-channels.md).
+    agentMachines(db, run.orgId, [agent.id, ...here, ...named.map((a) => a.id)]).catch(
+      () => new Map<string, TeamMachine>(),
+    ),
   ]);
+  // The conversation's agents, this one included, on two or more computers: each says where, and how to split work.
+  const hereMachines = new Map([...machineOf].filter(([id]) => id === agent.id || here.has(id)));
+  const spread = distinctMachines(hereMachines);
+  const handleOf = new Map([
+    [agent.id, agent.handle],
+    ...others.map((m) => [m.agentId as string, m.agentHandle as string] as const),
+  ]);
+  const multiMachine =
+    channel.kind !== "dm" && spread.length >= 2
+      ? multiMachinePrompt(
+          spread.map((m) => ({
+            ...m,
+            handles: m.agentIds.flatMap((id) => (handleOf.has(id) ? [handleOf.get(id) as string] : [])),
+          })),
+        )
+      : "";
   const otherAgents = others
     .map((m) => {
       const scopes = otherScopes.filter((s) => s.agentId === m.agentId).map((s) => s.scope);
-      return `${m.agentName} (@${m.agentHandle}${m.agentRole ? `, ${m.agentRole}` : ""}): ${summarizeScopes(scopes)}`;
+      const computer = spread.length >= 2 ? machineOf.get(m.agentId as string) : undefined;
+      return `${m.agentName} (@${m.agentHandle}${m.agentRole ? `, ${m.agentRole}` : ""}${computer ? `, on ${machineWords(computer)}` : ""}): ${summarizeScopes(scopes)}`;
     })
     .join("; ");
   // The router (or the addressee check of a message mentioning several agents) sent this message to
@@ -1207,7 +1235,7 @@ export async function buildRunContext(
   // The rest of the org's agents: channel members are described in "Where you are".
   const team = options.team
     ? [
-        teamPrompt(teamRows, agent.id, teamPerson, here, talks, personal),
+        teamPrompt(teamRows, agent.id, teamPerson, here, talks, personal, machineOf),
         linePrompt(
           // Its line as this person may know it: an agent they can't talk to stays out, as in "# Your team".
           teamRows.filter((a) => a.id === agent.id || findsAgent(a, teamPerson, viaAgent(talks))),
@@ -1542,9 +1570,9 @@ export async function buildRunContext(
                       channelId: run.channelId,
                       authorUserId: trigger.authorUserId,
                       ...(options.ai ? { ai: options.ai } : {}),
-                    }).then((leadId) => (leadId === agent.id ? `\n${CHANNEL_LEAD_PROMPT}` : ""))
+                    }).then((leadId) => (leadId === agent.id ? `\n${channelLeadPrompt(Boolean(multiMachine))}` : ""))
                   : ""
-              }`,
+              }${multiMachine ? `\n${multiMachine}` : ""}`,
     },
     // Per turn and read whole (after "Where you are" it would be the first thing clipped), and read again when the
     // run resumes (`teammatesNowAgain`): how they are changes while it waits.
