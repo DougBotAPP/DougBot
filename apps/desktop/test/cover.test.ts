@@ -6,8 +6,9 @@ import {
   arrived,
   backdrop,
   ground,
-  PAGE_SHOWS_SCRIPT,
-  pageShows,
+  liftedLine,
+  PAGE_LOOK_SCRIPT,
+  pageLook,
   rememberTheme,
   savedTheme,
   siteLoaded,
@@ -81,10 +82,12 @@ test("the cover never steps aside on its own while the page hasn't painted", () 
   // Only the person's "Show it anyway" hides it; the old 15 s give-up left a blank window.
   expect(main.match(/invoke\("cover_hide"\)/g)).toHaveLength(1);
   expect(main).toContain('words.showAnyway, () => void invoke("cover_hide")');
-  // Before each step (load again, with the cache cleared, say it), the shell checks whether the page shows after all.
-  const stuck = main.slice(main.indexOf("async function stuck("));
-  expect(stuck.indexOf('invoke<boolean>("cover_check_page"')).toBeGreaterThan(-1);
-  expect(stuck.indexOf('invoke<boolean>("cover_check_page"')).toBeLessThan(stuck.indexOf('invoke("cover_retry"'));
+  // Once the server answers, every check asks whether the page shows after all, before any step (load again, with
+  // the cache cleared, say it): a page whose signal was lost is shown in seconds, and "Try again" never loops.
+  const check = main.slice(main.indexOf("async function check("), main.indexOf("async function stuck("));
+  expect(check.indexOf('invoke<boolean>("cover_check_page"')).toBeGreaterThan(-1);
+  expect(check.indexOf('invoke<boolean>("cover_check_page"')).toBeLessThan(check.indexOf("await stuck(waited)"));
+  expect(check.indexOf("if (!(await reachable(server)))")).toBeLessThan(check.indexOf('"cover_check_page"'));
 });
 
 describe("a page that shows but never said so", () => {
@@ -93,66 +96,72 @@ describe("a page that shows but never said so", () => {
     getURL: () => url,
     executeJavaScript: (_code: string) => answer(),
   });
+  const look =
+    (shows: unknown, app: unknown = true, bridge: unknown = true) =>
+    async () => ({ shows, app, bridge });
 
-  test("the server's own page, with its app drawn or its error box, shows", async () => {
+  test("the server's own page answers whether it shows, and what it sees of the app", async () => {
+    expect(await pageLook(page("https://acme.example/org/1", look(true)), server)).toEqual({
+      shows: true,
+      app: true,
+      bridge: true,
+    });
+    expect(await pageLook(page("https://acme.example/", look(false, false, true)), server)).toEqual({
+      shows: false,
+      app: false,
+      bridge: true,
+    });
+    // Anything but `true` is no.
+    expect(await pageLook(page("https://acme.example/", look("true", 1, "yes")), server)).toEqual({
+      shows: false,
+      app: false,
+      bridge: false,
+    });
     expect(
-      await pageShows(
-        page("https://acme.example/org/1", async () => true),
+      await pageLook(
+        page("https://acme.example/", async () => true),
         server,
       ),
-    ).toBe(true);
-    expect(
-      await pageShows(
-        page("https://acme.example/", async () => false),
-        server,
-      ),
-    ).toBe(false);
-    // Anything but `true` is not an answer.
-    expect(
-      await pageShows(
-        page("https://acme.example/", async () => "true"),
-        server,
-      ),
-    ).toBe(false);
+    ).toBeNull();
     // What the page is asked: its React root has something, or index.html's box said a file didn't load.
-    expect(PAGE_SHOWS_SCRIPT).toContain('document.getElementById("root")');
-    expect(PAGE_SHOWS_SCRIPT).toContain(".boot__box");
+    expect(PAGE_LOOK_SCRIPT).toContain('document.getElementById("root")');
+    expect(PAGE_LOOK_SCRIPT).toContain(".boot__box");
+    expect(PAGE_LOOK_SCRIPT).toContain("window.__agentesDesktop");
+    expect(PAGE_LOOK_SCRIPT).toContain("window.__TAURI_INTERNALS__");
   });
 
-  test("another site's page, a page that fails, or one that doesn't answer in time never shows", async () => {
+  test("another site's page, a page that fails, or one that doesn't answer in time has no answer", async () => {
+    expect(await pageLook(page("https://challenges.cloudflare.com/x", look(true)), server)).toBeNull();
+    expect(await pageLook(page("about:blank", look(true)), server)).toBeNull();
+    expect(await pageLook(page("not a url", look(true)), server)).toBeNull();
     expect(
-      await pageShows(
-        page("https://challenges.cloudflare.com/x", async () => true),
-        server,
-      ),
-    ).toBe(false);
-    expect(
-      await pageShows(
-        page("about:blank", async () => true),
-        server,
-      ),
-    ).toBe(false);
-    expect(
-      await pageShows(
-        page("not a url", async () => true),
-        server,
-      ),
-    ).toBe(false);
-    expect(
-      await pageShows(
+      await pageLook(
         page("https://acme.example/", () => Promise.reject(new Error("gone"))),
         server,
       ),
-    ).toBe(false);
-    const hung = page("https://acme.example/", () => new Promise(() => {}));
-    expect(await pageShows(hung, server, 20)).toBe(false);
-    expect(await pageShows(null, server)).toBe(false);
+    ).toBeNull();
     expect(
-      await pageShows(
-        page("https://acme.example/", async () => true),
-        null,
+      await pageLook(
+        page("https://acme.example/", () => new Promise(() => {})),
+        server,
+        20,
       ),
-    ).toBe(false);
+    ).toBeNull();
+    expect(await pageLook(null, server)).toBeNull();
+    expect(await pageLook(page("https://acme.example/", look(true)), null)).toBeNull();
+  });
+
+  test("the window's log says how long it waited and whether the page saw the app and its bridge", () => {
+    expect(liftedLine({ shows: true, app: true, bridge: false }, 4)).toBe(
+      "the page shows but never said it painted after 4 s (app seen, bridge unseen): the cover lifts",
+    );
+    expect(liftedLine({ shows: true, app: false, bridge: false }, null)).toBe(
+      "the page shows but never said it painted (app unseen, bridge unseen): the cover lifts",
+    );
+    // A refused page_ready is written there too.
+    expect(read(join(MAIN, "main-window.ts"))).toContain(
+      "cover.logLine(`page_ready refused: ",
+    );
   });
 
   test("the window wires it: a new document hasn't painted, a load that ends lifts a cover over a painted one", () => {

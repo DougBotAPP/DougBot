@@ -441,19 +441,18 @@ async function check() {
     void invoke("cover_retry").catch(() => {});
     return;
   }
+  // The server answers: a page that shows but never said so (its signal lost on the way) is shown at once, never
+  // loaded again over and over nor said not to have opened.
+  if (await invoke<boolean>("cover_check_page", { waited: Math.round(waited / 1000) }).catch(() => false)) return;
   await stuck(waited);
 }
 
-/**
- * The server answers and the page never said it painted: when it shows after all (its signal was lost), the cover
- * lifts; else it loads it again, then with the web cache cleared, then says so.
- */
+/** The server answers and the page neither painted nor shows: load it again, then with the web cache cleared, then say so. */
 async function stuck(waited: number) {
   const next = stuckAction(waited, stuckSteps);
   if (!next) return;
   stuckSteps = next.step;
   const seconds = Math.round(waited / 1000);
-  if (await invoke<boolean>("cover_check_page", { waited: seconds }).catch(() => false)) return;
   if (next.action !== "say") {
     const why = `not painted after ${seconds} s`;
     void invoke("cover_retry", { fresh: next.action === "fresh", why }).catch(() => {});
