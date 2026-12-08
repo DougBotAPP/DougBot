@@ -1,5 +1,6 @@
+import { BlurTargetView } from "expo-blur";
 import { useIsFocused, usePathname, useScrollToTop } from "expo-router";
-import { type ReactElement, type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import { type ComponentRef, type ReactElement, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Platform,
@@ -28,6 +29,8 @@ import { TAB_BADGE } from "@/lib/nav";
 import { uiThreadCaught } from "@/lib/ui-thread-errors";
 import { useOrg } from "@/providers/org";
 import { Count, type HeaderAction, Icon, PersonAvatar, TabFoot, useReducedMotion, useTheme } from "@/ui";
+import { AndroidBlurTargetProvider, useRegisterActiveTabBlurTarget } from "@/ui/android/BlurContext";
+import { androidGpuBlurSupported } from "@/ui/android/glass-android";
 import { DougLogo } from "@/ui/DougLogo";
 import { Glass, liquidHere } from "@/ui/Glass";
 import { androidGlassBarTint, barTint, focusRim, glassInk, glassLook } from "@/ui/glass-look";
@@ -91,7 +94,7 @@ export function TabTop({
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, glass]}>
           <Glass
             intensity={65}
-            solid={reducedTransparency}
+            solid={Platform.OS === "ios" ? reducedTransparency : false}
             tint={barTint(scheme, true)}
             opaque={reducedTransparency ? barTint(scheme, false) : androidGlassBarTint(scheme)}
             style={StyleSheet.absoluteFill}
@@ -498,7 +501,7 @@ function SearchInPlace({
  * bar sits under a large title. The top bar stays the same on every phone, the bell and the face, and the workspace's
  * name keeps its room (four round buttons cut it to "Estúdio …" on a 375 wide phone).
  */
-function SearchUnderTitle({ find }: { find: TabSearch }) {
+export function SearchUnderTitle({ find }: { find: TabSearch }) {
   const { scheme } = useTheme();
   const wellLook = glassLook(scheme, "well");
   const well = { ...wellLook.rim, borderWidth: wellLook.rimWidth, backgroundColor: wellLook.solid };
@@ -635,8 +638,14 @@ export function TabScreen({
   const underBarGlow = tabBarUnderGlowLayout(Platform.OS, Platform.Version, hasSearchTab);
   const headIn = useEntranceStyle(0, focused);
   const bodyIn = useEntranceStyle(1, focused);
-  return (
-    <View style={styles.screen}>
+  // Android 12+: the content goes inside a `BlurTargetView` and the top bar and the foot beside it, reading it, so
+  // their glass blurs what scrolls under them on the GPU; the focused tab also lends it to the bottom tab bar
+  // (`ActiveTabBlurHost`). A glass inside the target reads none (`AndroidBlurTargetProvider value={null}`).
+  const gpuBlur = androidGpuBlurSupported(Platform.OS, Platform.Version);
+  const blurTargetRef = useRef<ComponentRef<typeof View> | null>(null);
+  useRegisterActiveTabBlurTarget(gpuBlur ? blurTargetRef : null, focused);
+  const scene = (
+    <>
       <Stage />
       <LivePause paused={!focused}>
         <Animated.ScrollView
@@ -699,8 +708,27 @@ export function TabScreen({
           <PullDoug y={y} top={headerH} refreshing={pull.refreshing} done={pull.done} />
         </SectionErrorBoundary>
       ) : null}
+    </>
+  );
+  const chrome = (
+    <>
       <TabTop y={y} paused={!focused} />
       {foot?.node}
+    </>
+  );
+  if (gpuBlur)
+    return (
+      <View style={styles.screen}>
+        <BlurTargetView ref={blurTargetRef} style={styles.screen}>
+          <AndroidBlurTargetProvider value={null}>{scene}</AndroidBlurTargetProvider>
+        </BlurTargetView>
+        <AndroidBlurTargetProvider value={blurTargetRef}>{chrome}</AndroidBlurTargetProvider>
+      </View>
+    );
+  return (
+    <View style={styles.screen}>
+      {scene}
+      {chrome}
     </View>
   );
 }

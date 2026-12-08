@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
-import { Platform, StyleSheet, View } from "react-native";
+import { Platform, View } from "react-native";
 import { Glass } from "./Glass";
+import { glassLook } from "./glass-look";
 import { Icon, type IconName } from "./Icon";
 import { PressScale } from "./PressScale";
 import { TOOL_H, TOUCH } from "./rhythm";
@@ -26,8 +27,8 @@ const SIZE = ICON_BUTTON_SIZE;
 
 /**
  * A 40-point icon button (32 in a row, `small`): transparent, or a floating glass circle (`plate`), round like the
- * system's own sheet and bar buttons: Liquid Glass on iOS 26, the blur before it, an opaque plate on Android (with a
- * hairline and a short shadow, `usePlateEdge`, so it floats over the sky or the conversation as the glass does).
+ * system's own sheet and bar buttons: Liquid Glass on iOS 26, the blur before it, on Android the GPU's blur where it
+ * has a target and a frosted plate where not, both with the glass's directional rim (`usePlateEdge`), never a shadow.
  */
 export function IconButton({
   icon,
@@ -69,9 +70,13 @@ export function IconButton({
   );
 }
 
-/** The edge of an opaque plate on Android (a hairline and a short shadow); nothing on iOS, where it is glass. */
+/**
+ * The edge of a plate on Android: the glass's directional rim (`glassLook`'s plate, the top catchlight brighter than
+ * the sides and the bottom), drawn as a per-side border with no offscreen shadow; nothing on iOS, where it is glass.
+ */
 export function usePlateEdge() {
-  const { colors, shadows } = useTheme();
+  const { scheme } = useTheme();
   if (Platform.OS === "ios") return null;
-  return { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line2, boxShadow: shadows.e1 };
+  const look = glassLook(scheme, "plate");
+  return { borderWidth: look.rimWidth, ...look.rim };
 }
