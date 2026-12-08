@@ -174,4 +174,22 @@ describe("a task's Anexos", () => {
     expect(within(files).getByRole("button", { name: "Abrir print.png" })).not.toBeNull();
     expect(files.querySelector(".ac-empty")).toBeNull();
   });
+
+  test("each file's × takes it off the task, in the grid and the list", async () => {
+    const api = createFakeApi(seedState());
+    const t = await api.issues.get(ORG_ID, 131);
+    await api.issues.comment(ORG_ID, t.id, "", ["print.png", "roteiro.pdf"]);
+    await renderApp(`/org/${ORG_ID}/issues/131`, { api });
+    await settle(6);
+    let files = await openFiles();
+    await act(async () => fireEvent.click(within(files).getByRole("button", { name: "Remover print.png" })));
+    await settle(6);
+    files = document.querySelector(".issue-files") as HTMLElement;
+    expect(within(files).queryByRole("button", { name: "Abrir print.png" })).toBeNull();
+    await act(async () => fireEvent.mouseDown(within(files).getByRole("radio", { name: /Lista/ }), { button: 0 }));
+    await settle(4);
+    await act(async () => fireEvent.click(within(files).getByRole("button", { name: "Remover roteiro.pdf" })));
+    await settle(6);
+    expect((await api.issues.get(ORG_ID, 131)).artifacts).toEqual([]);
+  });
 });

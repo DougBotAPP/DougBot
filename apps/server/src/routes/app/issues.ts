@@ -434,6 +434,10 @@ export function issueRoutes(deps: AppDeps) {
                 description:
                   "The whole list of acceptance criteria, in order: an `id` keeps that criterion (and its check), one without is new, one left out is removed.",
               }),
+            removeFiles: z.array(z.string().max(64)).max(50).optional().openapi({
+              description:
+                "Files to take off the task's attachments: they stay in the Drive, and the activity says who took them off.",
+            }),
           }),
         ),
       },
