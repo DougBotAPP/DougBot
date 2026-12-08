@@ -302,11 +302,13 @@ test("the listing leaves out bounds that tell the model nothing; the gateway sti
  * screen's rule to "# Approvals": the system text went past 13,600 to 14,414 (the Doug's past 23,000 to 23,826). Its lines in
  * fewer words where a CLI session reads them came back to 14,214 and 23,626. Issue #414 (2026-12-07) adds that an
  * agent's instructions stay its own and that a changed reminder is moved, never a second one: 14,533 and 23,945 in
- * their shortest words, which these ceilings hold.
+ * their shortest words. PR #430 (`action`/`why` concrete rule), F1B (`schedule_once` schema & capability line), and
+ * F3B (`find_agent` machine filter) bring them to 14,717 / 24,231 system and 30,529 / 30,542 / 33,174 tools, which
+ * these ceilings hold.
  */
 const CEILING = {
-  agent: { system: 14_600, tools: 30_000 },
+  agent: { system: 14_800, tools: 30_700 },
   noComputer: { tools: 24_000 },
-  browser: { tools: 33_000 },
-  doug: { system: 24_000, tools: 30_500 },
+  browser: { tools: 33_300 },
+  doug: { system: 24_300, tools: 30_700 },
 };

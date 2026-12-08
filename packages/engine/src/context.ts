@@ -1184,15 +1184,16 @@ export async function buildRunContext(
     ...others.map((m) => ({ id: m.agentId as string, handle: m.agentHandle as string })),
     ...(named.length > TEAM_IN_PROMPT ? [] : named.map((a) => ({ id: a.id, handle: a.handle }))),
   ];
+  const machineIds = [...new Set([agent.id, ...here, ...named.map((a) => a.id)])];
   // A meeting bot live in this conversation is read beside them: one statement, no round trip of its own.
   const [otherScopes, teammatesNow, activeMeetingLine, machineOf] = await Promise.all([
     rosterScopeNames(db, options.machines, run.orgId, [...here]),
     options.ai ? teammatesNowPrompt({ db, ...options.ai }, run.orgId, listed) : "",
     activeMeetingContextLine(db, run.orgId, channel.id).catch(() => null),
-    // Which computer each works on (docs/adr/doug-0160-cross-machine-agent-channels.md).
-    agentMachines(db, run.orgId, [agent.id, ...here, ...named.map((a) => a.id)]).catch(
-      () => new Map<string, TeamMachine>(),
-    ),
+    // Which computer each works on (docs/adr/doug-0160-cross-machine-agent-channels.md); skipped when <2 agents exist.
+    machineIds.length >= 2
+      ? agentMachines(db, run.orgId, machineIds).catch(() => new Map<string, TeamMachine>())
+      : Promise.resolve(new Map<string, TeamMachine>()),
   ]);
   // The conversation's agents, this one included, on two or more computers: each says where, and how to split work.
   const hereMachines = new Map([...machineOf].filter(([id]) => id === agent.id || here.has(id)));
