@@ -1414,7 +1414,8 @@ interface RailPage {
  * The slim rail of pages, right of the page, or a row at the foot of the phone's drawer (`inline`). Few, well chosen,
  * as the full app's dock was: Início, Revisão and Portal where the workspace has them, Arquivos and Time; "…" holds the
  * rest of the pages, Apps, Ajuda and the other workspaces. Below: the notifications, the person's AI plans
- * (`RailUsage`) and their face.
+ * (`RailUsage`) and their face. The icons stand straight on the window's ground, no pill around either group
+ * (docs/adr/doug-0045-simple-mode.md, addendum 2026-12-08).
  */
 export function PageRail({ inline = false }: { inline?: boolean }) {
   const { t } = useTranslation();
@@ -1563,7 +1564,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
           )}
         </Menu>
       </div>
-      {/* Doug Wallet's balance right above the bottom pill, outside it (the owner, 4 December 2026). */}
+      {/* Doug Wallet's balance right above the foot's buttons, outside their group (the owner, 4 December 2026). */}
       <RailWallet inline={inline} />
       <div
         ref={endGroupRef}
