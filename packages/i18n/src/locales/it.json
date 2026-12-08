@@ -28636,7 +28636,6 @@
     "tooLong": "Al massimo {{days}} giorni per pacchetto.",
     "integrity": {
       "title": "Integrità del registro",
-      "unavailable": "Non ancora registrato qui.",
       "ok": "Verificato: nessuna modifica in {{checked}} righe.",
       "broken": "La catena si rompe alla riga {{seq}}."
     },
@@ -28649,7 +28648,6 @@
       "shared": "Condiviso con l'organizzazione",
       "organization": "Dell'organizzazione"
     },
-    "notFilled": "Non ancora registrato qui",
     "orgDuty": "Organizzazione: {{duty}}"
   }
 }

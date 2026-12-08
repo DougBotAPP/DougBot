@@ -1,5 +1,15 @@
 import { and, asc, type Database, eq, gte, inArray, isNotNull, lt, ne, or, schema, sql } from "@dougbot/db";
 import { auditCsv, collectAudit } from "../agent-audit";
+import type {
+  AccessReviewItemView,
+  AccessReviewSummary,
+  AiIncidentView,
+  AiSystemSummary,
+  HumanOversight,
+  ImpactAssessmentView,
+  ProviderDataFlow,
+} from "../ai-governance";
+import type { AuditIntegrity } from "../audit-chain";
 import { GUARDRAIL_AUDIT_ACTIONS } from "../guardrails";
 import { requirePermission } from "../organizations";
 
@@ -7,8 +17,8 @@ import { requirePermission } from "../organizations";
  * Where the evidence pack reads from (docs/adr/doug-0152-auditable-ai-governance.md, part 3). Every method returns
  * plain JSON-able data, so the pack is built and tested against fakes. What another part of the ADR provides (the
  * chain's proof and the signing key of part 1; inventory, assessments, reviews, oversight, data flows and incidents
- * of part 2) starts as `NOT_AVAILABLE` until that part plugs its function in through `createEvidenceSources`'s
- * `overrides`; the pack says so in its own words instead of an empty file.
+ * of part 2) is plugged in through `createEvidenceSources`'s `overrides` (`governanceEvidenceSources` in
+ * `governance.ts`); a stand-in left in `NOT_AVAILABLE` makes the pack say so in its own words, never an empty file.
  */
 
 /** A period, `from` inclusive and `to` exclusive. */
@@ -24,108 +34,49 @@ export interface Unavailable {
   reason?: string;
 }
 
-/** `verifyAuditChain`'s answer (part 1). */
-export interface EvidenceIntegrity {
-  available: true;
-  ok: boolean;
-  checked: number;
-  headSeq: number | null;
-  headHash: string | null;
-  firstBreak?: { seq: number; why: string };
-  checkpoints: { seq: number; ok: boolean }[];
-}
+/** `verifyAuditChain`'s answer (part 1), checked with this server's checkpoint key. */
+export type EvidenceIntegrity = { available: true } & AuditIntegrity;
 
-/** One agent's card in the AI inventory (part 2, `aiSystemCard`). */
-export interface EvidenceAiSystem {
-  agentId: string;
-  name: string;
-  handle: string;
-  model: string | null;
-  provider: string | null;
-  brain: string | null;
-  /** Where its key comes from: the workspace's, the platform's, a coding plan's sign-in… */
-  credentialSource: string | null;
-  connectors: { connector: string; scopes: string[] }[];
-  dataClasses: string[];
-  ownerUserId: string | null;
-  approvalsMode: string;
-  riskTier: "low" | "medium" | "high" | null;
-  lastReviewedAt: string | null;
-  /** How many trail rows changed it in the period, when known. */
-  changes?: number;
-}
+/** One agent's summary in the AI inventory (part 2, `aiInventory`). */
+export type EvidenceAiSystem = AiSystemSummary;
 export interface AiInventory {
   available: true;
   agents: EvidenceAiSystem[];
 }
 
-/** An agent's impact assessment (part 2, `ai_impact_assessments`). */
-export interface ImpactAssessment {
-  id: string;
-  agentId: string;
-  riskTier: "low" | "medium" | "high";
-  answers: Record<string, unknown>;
-  reviewEveryDays: number | null;
-  assessedByUserId: string | null;
-  assessedAt: string;
-  nextReviewAt: string | null;
-}
+/** An agent's impact assessment made in the period (part 2), with when its review falls due. */
+export type ImpactAssessment = ImpactAssessmentView & { reviewDueAt: string };
 export interface ImpactAssessments {
   available: true;
   assessments: ImpactAssessment[];
 }
 
-/** An access review and its decisions (part 2, `access_reviews` + `access_review_items`). */
+/** An access review open during the period and each of its decisions (part 2). */
 export interface AccessReview {
-  id: string;
-  status: string;
-  startedAt: string;
-  closedAt: string | null;
-  items: {
-    agentId: string;
-    grant: string;
-    decision: "keep" | "cut" | "pending";
-    decidedByUserId: string | null;
-    decidedAt: string | null;
-  }[];
+  review: AccessReviewSummary;
+  items: Omit<AccessReviewItemView, "canDecide" | "cuttable">[];
 }
 export interface AccessReviews {
   available: true;
   reviews: AccessReview[];
 }
 
-/** Human oversight measured (part 2): sensitive actions a person decided, by agent and month, and the exceptions. */
-export interface Oversight {
-  available: true;
-  months: { month: string; agentId: string; sensitiveActions: number; decidedByPerson: number }[];
-  /** Agents that never ask, with the reason written for it (null: none written). */
-  exceptions: { agentId: string; approvalsMode: string; reason: string | null }[];
-}
+/** Human oversight measured (part 2), the months of the period: sensitive actions a person decided, and exceptions. */
+export type Oversight = { available: true } & HumanOversight;
 
-/** Which provider received which class of data, by month (part 2). */
+/** Which provider served which agents each month of the period, and the data classes they can reach (part 2). */
 export interface ProviderDataFlows {
   available: true;
-  flows: { month: string; provider: string; dataClass: string; count: number }[];
+  /** What the classes mean: reachable by the agents that used the provider, never a reading of what was sent. */
+  note: string;
+  months: string[];
+  flows: ProviderDataFlow[];
 }
 
-/** The incident register (part 2, `ai_incidents` + `ai_incident_audit_links`). */
-export interface AiIncident {
-  id: string;
-  title: string;
-  severity: string;
-  status: string;
-  cause: string | null;
-  fix: string | null;
-  prevention: string | null;
-  openedAt: string;
-  openedByUserId: string | null;
-  closedAt: string | null;
-  closedByUserId: string | null;
-  auditLinks: { auditIds?: string[]; operationId?: string }[];
-}
+/** The incident register (part 2), whole: it is short, and an incident filed later can be about the period. */
 export interface AiIncidents {
   available: true;
-  incidents: AiIncident[];
+  incidents: AiIncidentView[];
 }
 
 /** A row of the trail kept as a change's history (guardrails, approval rules). */

@@ -701,7 +701,8 @@ const CLEANUP_FROM = new Date("2026-11-17T00:00:00.000Z");
 const CLEANUP_TO = new Date("2026-11-18T00:00:00.000Z");
 const LOOP_ACTIONS = ["connector.carried", "connector.carried_out", "agent.access_changed"];
 const CLEANUP_PREFIX = "duplicate copy from the carry loop";
-const TWIN_LOOP_KEY = "twin-loop-2026-11-17";
+/** The twin loop annotations' key; the cleanup's is this with `:cleanup`. */
+export const TWIN_LOOP_KEY = "twin-loop-2026-11-17";
 
 async function twinLoopSpans(db: Executor, orgId: string) {
   const { auditLog } = schema;

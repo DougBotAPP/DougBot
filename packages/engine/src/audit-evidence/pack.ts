@@ -60,7 +60,7 @@ const WORDS = {
     workspace: "Workspace",
     files: "Files",
     signedWith: (keyId: string) =>
-      `\`manifest.sig\` is an Ed25519 signature over \`manifest.json\` by key \`${keyId}\`.`,
+      `The pack is signed with this server's audit key, the Ed25519 key that also signs the trail's daily checkpoints: \`manifest.sig\` is its signature over \`manifest.json\`, by key \`${keyId}\`, with the public key to check it. Compare that key with the one the server shows when it checks the trail's integrity.`,
     unsignedNote:
       "This server has no signing key yet: `manifest.sig` says the pack is unsigned. The SHA-256 of each file in `manifest.json` still shows whether a file changed after it was made.",
     truncated: (n: number) =>
@@ -68,7 +68,7 @@ const WORDS = {
     verify: "How to verify",
     verifySteps: [
       "1. Check each file against `manifest.json`: `sha256sum <file>` must match its `sha256`.",
-      "2. With a signature, save its `publicKey` as `key.pem` and its `signature` (base64-decoded) as `manifest.bin`, then:",
+      "2. Save `manifest.sig`'s `publicKey` as `key.pem` and its `signature` (base64-decoded) as `manifest.bin`, then:",
       "   `openssl pkeyutl -verify -pubin -inkey key.pem -rawin -in manifest.json -sigfile manifest.bin`",
     ],
     describe: {
@@ -115,7 +115,7 @@ const WORDS = {
     workspace: "Workspace",
     files: "Arquivos",
     signedWith: (keyId: string) =>
-      `\`manifest.sig\` é uma assinatura Ed25519 sobre \`manifest.json\` pela chave \`${keyId}\`.`,
+      `O pacote é assinado com a chave de auditoria deste servidor, a chave Ed25519 que também assina os pontos de verificação diários da trilha: \`manifest.sig\` é a assinatura dela sobre \`manifest.json\`, pela chave \`${keyId}\`, com a chave pública para conferir. Compare essa chave com a que o servidor mostra ao verificar a integridade da trilha.`,
     unsignedNote:
       "Este servidor ainda não tem chave de assinatura: `manifest.sig` diz que o pacote não está assinado. O SHA-256 de cada arquivo em `manifest.json` ainda mostra se algum arquivo mudou depois de gerado.",
     truncated: (n: number) =>
@@ -123,7 +123,7 @@ const WORDS = {
     verify: "Como verificar",
     verifySteps: [
       "1. Confira cada arquivo com `manifest.json`: `sha256sum <arquivo>` deve bater com o `sha256`.",
-      "2. Com assinatura, salve o `publicKey` como `key.pem` e a `signature` (decodificada de base64) como `manifest.bin`, e rode:",
+      "2. Salve o `publicKey` de `manifest.sig` como `key.pem` e a `signature` (decodificada de base64) como `manifest.bin`, e rode:",
       "   `openssl pkeyutl -verify -pubin -inkey key.pem -rawin -in manifest.json -sigfile manifest.bin`",
     ],
     describe: {

@@ -1,4 +1,5 @@
 import {
+  auditSigningKey,
   availableSources,
   buildEvidencePack,
   CONTROLS,
@@ -10,6 +11,7 @@ import {
   type EvidenceSources,
   evidenceRangeProblem,
   getOrganization,
+  governanceEvidenceSources,
   type PluggableSource,
   recordAudit,
   requirePermission,
@@ -27,11 +29,18 @@ import { type AppDeps, createAppRouter, errors, json, OrgParams, requireSession,
 const tags = ["Audit"];
 
 /**
- * The sources a reader's pack is built from. The chain's proof and signing key (part 1) and the AI governance
- * records (part 2) plug in here through `createEvidenceSources`'s overrides once they exist on this server.
+ * The sources a reader's pack is built from: the trail and the histories (part 3), the chain checked and the manifest
+ * signed with the server's checkpoint key (part 1), and the AI governance records as the hub shows them to the reader
+ * (part 2).
  */
 export function evidenceSourcesFor(deps: AppDeps, actorId: string): EvidenceSources {
-  return createEvidenceSources(deps.db, { actorId });
+  const { keyWrapper, legacyKeyWrappers } = deps.adapters;
+  let key: ReturnType<typeof auditSigningKey> | undefined;
+  const signingKey = () => {
+    key ??= auditSigningKey(deps.db, { keyWrapper, keyWrappers: [keyWrapper, ...legacyKeyWrappers] });
+    return key;
+  };
+  return createEvidenceSources(deps.db, { actorId }, governanceEvidenceSources(deps.db, { actorId, signingKey }));
 }
 
 /** The pluggable sources as the evidence they fill. */
@@ -66,7 +75,13 @@ const Integrity = z
     headSeq: z.number().int().nullable().optional(),
     headHash: z.string().nullable().optional(),
     firstBreak: z.object({ seq: z.number().int(), why: z.string() }).optional(),
-    checkpoints: z.array(z.object({ seq: z.number().int(), ok: z.boolean() })).optional(),
+    checkpoints: z.array(z.object({ seq: z.number().int(), ok: z.boolean(), signedAt: z.string() })).optional(),
+    unchained: z
+      .number()
+      .int()
+      .optional()
+      .openapi({ description: "Rows not chained yet (the next tick chains them)." }),
+    publicKey: z.string().nullable().optional().openapi({ description: "The key checkpoints are checked with (PEM)." }),
   })
   .openapi("EvidenceIntegrity");
 

@@ -28627,7 +28627,6 @@
     "tooLong": "Au plus {{days}} jours par dossier.",
     "integrity": {
       "title": "Intégrité du journal",
-      "unavailable": "Pas encore enregistré ici.",
       "ok": "Vérifié : aucun changement dans {{checked}} lignes.",
       "broken": "La chaîne se rompt à la ligne {{seq}}."
     },
@@ -28640,7 +28639,6 @@
       "shared": "Partagé avec l'organisation",
       "organization": "Propre à l'organisation"
     },
-    "notFilled": "Pas encore enregistré ici",
     "orgDuty": "Organisation : {{duty}}"
   }
 }

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { schema } from "@dougbot/db";
 import {
+  allowAuditPurge,
   availableSources,
   buildEvidencePack,
   CONTROLS,
@@ -168,7 +169,16 @@ describe("the evidence pack", () => {
     const { publicKey, privateKey } = generateKeyPairSync("ed25519");
     const pem = publicKey.export({ type: "spki", format: "pem" }).toString();
     const sources = fakeSources({
-      integrity: async () => ({ available: true, ok: true, checked: 3, headSeq: 3, headHash: "ab", checkpoints: [] }),
+      integrity: async () => ({
+        available: true,
+        ok: true,
+        checked: 3,
+        headSeq: 3,
+        headHash: "ab",
+        checkpoints: [],
+        unchained: 0,
+        publicKey: pem,
+      }),
       sign: async (bytes) => ({
         algorithm: "ed25519",
         signature: edSign(null, bytes, privateKey).toString("base64"),
@@ -217,7 +227,11 @@ describe("the sources this server reads", () => {
 
   test("guardrail and approval-rule history, decided approvals and the trail, within the period", async () => {
     f = await setup();
-    await f.db.delete(schema.auditLog);
+    // The fixture's own rows out of the way: the trail is append-only but for a purge (docs/adr/doug-0152-auditable-ai-governance.md).
+    await f.db.transaction(async (tx) => {
+      await allowAuditPurge(tx, "test");
+      await tx.delete(schema.auditLog);
+    });
     const at = new Date("2026-01-10T12:00:00Z");
     const row = (action: string, details: Record<string, unknown> = {}, when = at) =>
       f.db.insert(schema.auditLog).values({

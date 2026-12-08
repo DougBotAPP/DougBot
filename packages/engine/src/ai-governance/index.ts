@@ -17,6 +17,7 @@ export * from "./incidents";
 export * from "./inventory";
 export * from "./never-ask";
 export * from "./oversight";
+export * from "./twin-loop";
 
 /**
  * The workers' `aiGovernance` tick: opens the access reviews that are due, then asks for the impact assessments

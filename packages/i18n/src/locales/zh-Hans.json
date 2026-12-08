@@ -27203,7 +27203,6 @@
     "tooLong": "每个证据包最多 {{days}} 天。",
     "integrity": {
       "title": "记录完整性",
-      "unavailable": "此处尚未记录。",
       "ok": "已验证：{{checked}} 行中没有发现改动。",
       "broken": "链条在第 {{seq}} 行断开。"
     },
@@ -27216,7 +27215,6 @@
       "shared": "与组织共担",
       "organization": "组织自己的部分"
     },
-    "notFilled": "此处尚未记录",
     "orgDuty": "组织：{{duty}}"
   }
 }

@@ -27009,7 +27009,6 @@
     "tooLong": "패키지당 최대 {{days}}일입니다.",
     "integrity": {
       "title": "기록 무결성",
-      "unavailable": "여기에는 아직 기록되지 않습니다.",
       "ok": "검증됨: {{checked}}개 행에서 변경이 없습니다.",
       "broken": "체인이 {{seq}}번 행에서 끊깁니다."
     },
@@ -27022,7 +27021,6 @@
       "shared": "조직과 공유",
       "organization": "조직의 몫"
     },
-    "notFilled": "여기에는 아직 기록되지 않음",
     "orgDuty": "조직: {{duty}}"
   }
 }

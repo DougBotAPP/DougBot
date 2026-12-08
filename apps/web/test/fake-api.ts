@@ -2866,7 +2866,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       // Settings › Governance (docs/adr/doug-0136-guardrails-and-governance.md), with the server's permission rules.
       auditExportUrl: (orgId, query = {}) =>
         `/api/app/orgs/${orgId}/audit/export?format=${query.format ?? "csv"}${query.guardrailsOnly ? "&guardrailsOnly=true" : ""}`,
-      // The evidence for an audit (docs/adr/doug-0152-auditable-ai-governance.md): no chain nor part 2 records here.
+      // The evidence for an audit (docs/adr/doug-0152-auditable-ai-governance.md): a whole chain, every file filled.
       auditEvidence: async (orgId) => {
         log("orgs.auditEvidence", orgId);
         return {
@@ -2879,7 +2879,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
               evidence: ["audit-trail.csv", "audit-integrity.json"],
               how: "The audit trail, append-only, with a hash chain anyone can verify.",
               orgDuty: null,
-              evidenced: false,
+              evidenced: true,
             },
             {
               standard: "ISO/IEC 42001:2023",
@@ -2892,8 +2892,17 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
               evidenced: false,
             },
           ],
-          integrity: { available: false },
-          unavailable: ["audit-integrity.json", "inventory.json"],
+          integrity: {
+            available: true as const,
+            ok: true,
+            checked: 42,
+            headSeq: 42,
+            headHash: "ab",
+            checkpoints: [],
+            unchained: 0,
+            publicKey: null,
+          },
+          unavailable: [],
           maxDays: 397,
         };
       },

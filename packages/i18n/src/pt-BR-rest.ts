@@ -26730,7 +26730,6 @@ export const ptBRRest = {
     tooLong: "No máximo {{days}} dias por pacote.",
     integrity: {
       title: "Integridade da trilha",
-      unavailable: "Ainda não registrado aqui.",
       ok: "Verificada: nenhuma mudança em {{checked}} linhas.",
       broken: "A cadeia se rompe na linha {{seq}}.",
     },
@@ -26743,7 +26742,6 @@ export const ptBRRest = {
       shared: "Compartilhado com a organização",
       organization: "Da organização",
     },
-    notFilled: "Ainda não registrado aqui",
     orgDuty: "Organização: {{duty}}",
   },
 } satisfies LocaleStrings;

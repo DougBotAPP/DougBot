@@ -27715,7 +27715,6 @@
     "tooLong": "Paket başına en fazla {{days}} gün.",
     "integrity": {
       "title": "Kayıt bütünlüğü",
-      "unavailable": "Burada henüz kaydedilmiyor.",
       "ok": "Doğrulandı: {{checked}} satırda değişiklik yok.",
       "broken": "Zincir {{seq}}. satırda kopuyor."
     },
@@ -27728,7 +27727,6 @@
       "shared": "Kuruluşla paylaşılan",
       "organization": "Kuruluşun kendi işi"
     },
-    "notFilled": "Burada henüz kaydedilmiyor",
     "orgDuty": "Kuruluş: {{duty}}"
   }
 }

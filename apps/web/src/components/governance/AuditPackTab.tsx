@@ -7,7 +7,7 @@ import {
   evidencePeriodProblem,
   useAuditEvidence,
 } from "@dougbot/client/lib/audit-evidence";
-import { Button, Card, CardHeader, Chip, DatePicker, Field, GroupHeading, SettingNote } from "@dougbot/ui";
+import { Button, Card, CardHeader, DatePicker, Field, GroupHeading, SettingNote } from "@dougbot/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { fileSaver } from "@/components/artifacts/fileSaver";
@@ -86,13 +86,9 @@ export function AuditPackTab() {
 
       <Card aria-labelledby="gov-integrity">
         <CardHeader id="gov-integrity" icon="shield" title={t("evidence.integrity.title")} />
-        {!integrity.available ? (
-          <SettingNote icon="info" quiet>
-            {t("evidence.integrity.unavailable")}
-          </SettingNote>
-        ) : integrity.ok ? (
+        {integrity.ok ? (
           <SettingNote icon="check" quiet>
-            {t("evidence.integrity.ok", { checked: integrity.checked ?? 0 })}
+            {t("evidence.integrity.ok", { checked: integrity.checked })}
           </SettingNote>
         ) : (
           <SettingNote icon="alert">
@@ -125,9 +121,6 @@ export function AuditPackTab() {
                         <span className="gov-list__meta">{t("evidence.orgDuty", { duty: c.orgDuty })}</span>
                       )}
                     </span>
-                    {c.support !== "organization" && !c.evidenced && (
-                      <Chip tone="waiting">{t("evidence.notFilled")}</Chip>
-                    )}
                   </li>
                 ))}
               </ul>

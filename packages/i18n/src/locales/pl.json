@@ -29339,7 +29339,6 @@
     "tooLong": "Najwyżej {{days}} dni na pakiet.",
     "integrity": {
       "title": "Integralność dziennika",
-      "unavailable": "Jeszcze tu nie rejestrowane.",
       "ok": "Sprawdzono: brak zmian w {{checked}} wierszach.",
       "broken": "Łańcuch przerywa się w wierszu {{seq}}."
     },
@@ -29352,7 +29351,6 @@
       "shared": "Wspólnie z organizacją",
       "organization": "Po stronie organizacji"
     },
-    "notFilled": "Jeszcze tu nie rejestrowane",
     "orgDuty": "Organizacja: {{duty}}"
   }
 }

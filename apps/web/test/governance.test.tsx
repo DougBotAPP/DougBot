@@ -9,7 +9,7 @@ import { ADA_ID, createFakeApi, defaultGuardrails, meWithRole, ORG_ID, seedState
 import { renderApp, screen, settle } from "./render";
 
 /*
- * Settings › Governança (docs/adr/doug-0136-guardrails-and-governance.md): the entry for who may open it, its five
+ * Settings › Governança (docs/adr/doug-0136-guardrails-and-governance.md): the entry for who may open it, its nine
  * tabs, the kill switch, the policies with the DLP tester, and every "Aprovar sempre" rule in one list.
  */
 
@@ -54,7 +54,7 @@ describe("the settings entry", () => {
     expect(rows()).not.toContain("Governança");
   });
 
-  test("its address opens the section with its title and six tabs", async () => {
+  test("its address opens the section with its title and nine tabs", async () => {
     await go("settings/governance");
     expect(nav().querySelector('[aria-current="page"]')?.lastChild?.textContent).toBe("Governança");
     expect(screen().getByRole("heading", { level: 2, name: "Guardrails e governança" })).toBeTruthy();
@@ -62,7 +62,17 @@ describe("the settings entry", () => {
       within(strip())
         .getAllByRole("tab")
         .map((t) => t.textContent),
-    ).toEqual(["Visão geral", "Regras", "Aprovações", "Acesso e limites", "Atividade", "Auditoria"]);
+    ).toEqual([
+      "Visão geral",
+      "Regras",
+      "Aprovações",
+      "Acesso e limites",
+      "Inventário",
+      "Revisões",
+      "Incidentes",
+      "Atividade",
+      "Auditoria",
+    ]);
   });
 });
 
@@ -83,12 +93,13 @@ describe("the tabs", () => {
     expect(screen().getByRole("heading", { name: "Botão de parada" })).toBeTruthy();
   });
 
-  // docs/adr/doug-0152-auditable-ai-governance.md, part 3.
-  test("Auditoria: the pack for a period, the integrity not available yet, and the controls by support", async () => {
+  // docs/adr/doug-0152-auditable-ai-governance.md, part 3: the fake API's chain is whole over 42 rows.
+  const VERIFIED = "Verificada: nenhuma mudança em 42 linhas.";
+  test("Auditoria: the pack for a period, the trail verified, and the controls by support", async () => {
     await go("settings/governance?tab=evidence");
     expect(screen().getByRole("heading", { name: "Evidências para auditoria" })).toBeTruthy();
     expect(screen().getByRole("button", { name: "Gerar pacote" })).toBeTruthy();
-    expect(screen().getByText("Ainda não registrado aqui.")).toBeTruthy();
+    expect(screen().getByText(VERIFIED)).toBeTruthy();
     expect(screen().getByRole("region", { name: "O produto evidencia" })).toBeTruthy();
     expect(screen().getByRole("region", { name: "Da organização" })).toBeTruthy();
     expect(screen().getByText("Organização: Align the AI policy with the other policies.")).toBeTruthy();

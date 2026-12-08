@@ -87,6 +87,7 @@ import {
   enableOperatorEvents,
   enableSvgRasterizer,
   ensureRightHands,
+  fileTwinLoopIncidents,
   type GifKey,
   holdRunsForRestart,
   houseKeyStore,
@@ -1304,6 +1305,9 @@ export async function prepareDatabase(database: DatabaseHandle, log: Logger, mig
   if (chained > 0) log.info("audit rows chained", { rows: chained });
   const annotated = await annotateTwinLoop(database.db);
   if (annotated > 0) log.info("audit trail annotated: 2026-11-17 twin loop", { workspaces: annotated });
+  // ...and filed once in each such workspace's AI incident register, linked to those annotations.
+  const filed = await fileTwinLoopIncidents(database.db);
+  if (filed > 0) log.info("AI incident filed: 2026-11-17 twin loop", { workspaces: filed });
 }
 
 /** MillionSend (or another Resend-compatible API) when keyed, else SMTP when `SMTP_URL` is set, else only the log. */

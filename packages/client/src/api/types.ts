@@ -8541,15 +8541,19 @@ export interface EvidenceControl {
   evidenced: boolean;
 }
 
-/** The trail's hash-chain check; `available: false` until this server keeps the chain. */
+/** The trail's hash-chain check (`verifyAuditChain`), its checkpoints checked with the server's key. */
 export interface EvidenceIntegrity {
-  available: boolean;
-  ok?: boolean;
-  checked?: number;
-  headSeq?: number | null;
-  headHash?: string | null;
+  available: true;
+  ok: boolean;
+  checked: number;
+  headSeq: number;
+  headHash: string | null;
   firstBreak?: { seq: number; why: string };
-  checkpoints?: { seq: number; ok: boolean }[];
+  checkpoints: { seq: number; ok: boolean; signedAt: string }[];
+  /** Rows not chained yet (the next tick chains them). */
+  unchained: number;
+  /** The key checkpoints and the pack are checked with (PEM). */
+  publicKey: string | null;
 }
 
 /** `GET …/audit/evidence`: the control map, the integrity and what the pack can't fill here. */

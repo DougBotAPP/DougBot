@@ -27787,7 +27787,6 @@
     "tooLong": "Höchstens {{days}} Tage pro Paket.",
     "integrity": {
       "title": "Integrität des Protokolls",
-      "unavailable": "Hier noch nicht erfasst.",
       "ok": "Geprüft: keine Änderung in {{checked}} Zeilen.",
       "broken": "Die Kette bricht bei Zeile {{seq}}."
     },
@@ -27800,7 +27799,6 @@
       "shared": "Mit der Organisation geteilt",
       "organization": "Sache der Organisation"
     },
-    "notFilled": "Hier noch nicht erfasst",
     "orgDuty": "Organisation: {{duty}}"
   }
 }

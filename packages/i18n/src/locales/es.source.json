@@ -67482,9 +67482,6 @@
   "evidence.integrity.title": {
     "value": "Trail integrity"
   },
-  "evidence.integrity.unavailable": {
-    "value": "Not recorded here yet."
-  },
   "evidence.integrity.ok": {
     "value": "Verified: no change found in {{checked}} rows."
   },
@@ -67505,9 +67502,6 @@
   },
   "evidence.support.organization": {
     "value": "The organization's own"
-  },
-  "evidence.notFilled": {
-    "value": "Not recorded here yet"
   },
   "evidence.orgDuty": {
     "value": "Organization: {{duty}}"

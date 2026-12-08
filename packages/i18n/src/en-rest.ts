@@ -26984,7 +26984,6 @@ export const enRest = {
     tooLong: "At most {{days}} days per pack.",
     integrity: {
       title: "Trail integrity",
-      unavailable: "Not recorded here yet.",
       ok: "Verified: no change found in {{checked}} rows.",
       broken: "The chain breaks at row {{seq}}.",
     },
@@ -26997,7 +26996,6 @@ export const enRest = {
       shared: "Shared with the organization",
       organization: "The organization's own",
     },
-    notFilled: "Not recorded here yet",
     orgDuty: "Organization: {{duty}}",
   },
 };

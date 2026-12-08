@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { and, asc, eq, schema, sql } from "@dougbot/db";
 import {
   actingFor,
+  aiIncidentsOf,
   allowAuditPurge,
   annotateAudit,
   annotateTwinLoop,
@@ -9,6 +10,7 @@ import {
   auditSigningKey,
   chainBackfill,
   createLocalKeyWrapper,
+  fileTwinLoopIncidents,
   recordAudit,
   runAutomatically,
   signCheckpoints,
@@ -21,6 +23,9 @@ import { type Fixture, SECRET, setup } from "./fixtures";
 
 let f: Fixture;
 afterEach(() => f?.close());
+
+/** The 2026-11-17 cleanup's bulk operation, in the twin loop's test. */
+const CLEANUP_OP = "0193a1b2-0000-7000-8000-000000000001";
 
 const keyWrapper = createLocalKeyWrapper(SECRET);
 const keys = { keyWrapper, keyWrappers: [keyWrapper] };
@@ -247,6 +252,7 @@ describe("operations and annotations", () => {
         targetType: "connector",
         targetId: "x",
         details: { reason: "duplicate copy from the carry loop (Epidemic Sound 2)" },
+        operationId: CLEANUP_OP,
         createdAt: at("2026-11-17T12:00:00Z"),
       },
     ]);
@@ -258,6 +264,19 @@ describe("operations and annotations", () => {
     expect(notes[0]?.note).toBe(TWIN_LOOP_NOTE);
     const incident = await twinLoopIncident(f.db, f.org.id);
     expect(incident?.rows.map((r) => r.count)).toEqual([1, 1]);
+
+    // The boot step after the annotation (`apps/server/src/start.ts`): filed once in part 2's register, linked to the
+    // two annotations and to the cleanup's operation, never to the loop's rows one by one.
+    expect(await fileTwinLoopIncidents(f.db)).toBe(1);
+    expect(await fileTwinLoopIncidents(f.db)).toBe(0);
+    const register = await aiIncidentsOf(f.db, f.org.id);
+    expect(register).toHaveLength(1);
+    const [filed] = register;
+    expect(filed).toMatchObject({ title: incident?.title, severity: "high", status: "closed", system: true });
+    expect(filed?.cause).toStartWith("From 2026-11-12 to 2026-11-18 (UTC).");
+    expect(filed?.cause).toContain("It wrote 2 audit rows in this workspace");
+    expect(filed?.links.flatMap((l) => l.auditId ?? []).sort()).toEqual(notes.map((n) => n.id).sort());
+    expect(filed?.links.flatMap((l) => l.operationId ?? [])).toEqual([CLEANUP_OP]);
     expect((await verifyAuditChain(f.db, f.org.id)).ok).toBe(true);
   });
 });

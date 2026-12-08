@@ -27120,7 +27120,6 @@
     "tooLong": "Paling lama {{days}} hari per paket.",
     "integrity": {
       "title": "Integritas jejak",
-      "unavailable": "Belum dicatat di sini.",
       "ok": "Terverifikasi: tidak ada perubahan di {{checked}} baris.",
       "broken": "Rantai putus di baris {{seq}}."
     },
@@ -27133,7 +27132,6 @@
       "shared": "Dibagi dengan organisasi",
       "organization": "Milik organisasi"
     },
-    "notFilled": "Belum dicatat di sini",
     "orgDuty": "Organisasi: {{duty}}"
   }
 }
