@@ -14489,6 +14489,50 @@
       "portal": {
         "adjust_requested": "Klant vroeg om wijzigingen in het portaal",
         "post_approved": "Post goedgekeurd in het portaal"
+      },
+      "mcp": {
+        "event": "Een MCP-server stuurde een gebeurtenis"
+      }
+    },
+    "mcpEvents": {
+      "title": "Gebeurtenissen van MCP-servers",
+      "intro": "De agent start wanneer een verbonden MCP-server iets stuurt dat past. Wat de server stuurt, bereikt de agent als inhoud van buiten, nooit als instructie.",
+      "afterSave": "Sla de routine eerst op. Kies daarna de MCP-server waarop ze wacht.",
+      "hidden": "Alleen wie deze routine beheert, ziet de servers waarop ze wacht.",
+      "empty": "Deze routine wacht nog op geen enkele MCP-server.",
+      "noServers": "Er is nog geen MCP-server verbonden. Verbind er een in de instellingen van de connectors.",
+      "server": "MCP-server",
+      "mode": "Wachten op",
+      "modes": {
+        "notifications": "Meldingen",
+        "resource": "Een wijziging van een bron",
+        "poll": "Een gecontroleerd hulpmiddel"
+      },
+      "method": "Melding",
+      "methodHint": "De naam van de melding, zoals notifications/message. Een naam die eindigt op /* neemt elke melding eronder, en * neemt ze allemaal.",
+      "resource": "Adres van de bron",
+      "pollTool": "Hulpmiddel dat alleen leest",
+      "pollEvery": "Controleren elke (minuten)",
+      "filter": "Filter (optioneel)",
+      "filterHint": "JSON met equals (een waarde op een pad van de gebeurtenis) of contains (een tekst erin). Elk item moet passen.",
+      "filterInvalid": "Dit filter is geen geldige JSON.",
+      "add": "Toevoegen",
+      "listening": "Luistert",
+      "waiting": "Luistert nog niet",
+      "lastEvent": "Laatste gebeurtenis {{when}}",
+      "polls": "{{tool}} elke {{minutes}} min",
+      "reconnect": "Opnieuw verbinden",
+      "remove": "Verwijderen",
+      "errors": {
+        "agentCannotRead": "De agent van de routine kan deze MCP-server niet lezen. Geef hem eerst leestoegang.",
+        "pollToolNotRead": "Kies een hulpmiddel van deze MCP-server dat alleen leest.",
+        "method": "Een melding ziet eruit als notifications/message, notifications/* of *.",
+        "resourceInvalid": "Een bron is een adres zoals file:///report.md.",
+        "filterInvalid": "Dit filter kan niet worden gebruikt. Controleer de paden en waarden.",
+        "pollInterval": "Controleer tussen elke minuut en eenmaal per dag.",
+        "tooMany": "Een routine wacht op hoogstens 10 servers.",
+        "connectionNotFound": "Deze MCP-server is niet meer verbonden.",
+        "notMcpRoutine": "Deze routine start niet bij MCP-gebeurtenissen."
       }
     },
     "when": {

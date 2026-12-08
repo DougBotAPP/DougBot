@@ -15,6 +15,8 @@ import {
   isLegacyRequest,
   McpServer,
   PROTOCOL_VERSION_META_KEY,
+  ProtocolError,
+  ProtocolErrorCode,
   WebStandardStreamableHTTPServerTransport,
 } from "@modelcontextprotocol/server";
 import { z } from "zod";
@@ -36,6 +38,7 @@ import { outageParkedOf } from "../runs";
 import { listWorkingRuns } from "../working";
 import type { AppPrincipal } from "./grants";
 import { type APP_MANAGE_TOOL_NAMES, registerManageTools } from "./manage-tools";
+import { type McpSessionRow, setMcpSubscription } from "./mcp-sessions";
 import { type AppScope, appsUrls } from "./urls";
 import { registerAppPrompts, registerAppResources, registerWorkflowTools, taskActivity } from "./workflow";
 
@@ -366,6 +369,7 @@ async function waitForTask(
   agentId: string | null,
   seconds: number,
   signal: AbortSignal | undefined,
+  progress?: Progress,
 ) {
   const deadline = Date.now() + Math.min(seconds, WAIT_MAX_S) * 1000;
   const slots = [
@@ -385,6 +389,10 @@ async function waitForTask(
   let wake: () => void = () => {};
   const unsubscribe = deps.pubsub.subscribe(channelTopic(message.channelId), (event) => {
     if (event.type === "run.finished" || event.type === "message.created") wake();
+    if (progress) {
+      const said = progressOf(event, agentId);
+      if (said) progress(said);
+    }
   });
   const onAbort = () => wake();
   signal?.addEventListener("abort", onAbort);
@@ -516,12 +524,75 @@ export type ToolConfig<S extends z.ZodObject> = {
 
 type AppToolName = (typeof APP_TOOL_NAMES)[number] | (typeof APP_MANAGE_TOOL_NAMES)[number];
 
+/** One line of what the agent is doing, sent as `notifications/progress` to an app that streams (doug-0159). */
+export type Progress = (message: string) => void;
+
 /** Registers a tool on this request's server when the connection holds its scope. */
 export type RegisterTool = <S extends z.ZodObject>(
   name: AppToolName,
   cfg: ToolConfig<S>,
-  run: (args: z.output<S>, signal: AbortSignal | undefined) => Promise<Record<string, unknown>>,
+  run: (args: z.output<S>, signal: AbortSignal | undefined, progress?: Progress) => Promise<Record<string, unknown>>,
 ) => void;
+
+/**
+ * What a channel event says of the waited task's progress, in a short line of the server's own words (never the
+ * agent's text: it reaches the app as progress, outside any fence). Null for events that say nothing new.
+ */
+function progressOf(event: { type: string; [key: string]: unknown }, agentId: string | null): string | null {
+  if (agentId && typeof event.agentId === "string" && event.agentId !== agentId) return null;
+  switch (event.type) {
+    case "agent.thinking":
+      return "The agent is thinking";
+    case "agent.tool":
+    case "agent.step": {
+      const tool = typeof event.tool === "string" ? event.tool.replace(/[^\w.:-]/g, "").slice(0, 64) : "";
+      return tool ? `The agent is using ${tool}` : "The agent is working";
+    }
+    case "question.asked":
+      return "The agent asked a question";
+    case "approval.created":
+      return "The agent is waiting for a person's approval in DougBot";
+    case "message.created":
+      return "A new message arrived in the conversation";
+    case "run.finished":
+      return "The agent finished this turn";
+    default:
+      return null;
+  }
+}
+
+/** How often one tool call may send progress, at most (the last state always goes). */
+const PROGRESS_EVERY_MS = 400;
+
+/**
+ * A progress sender for one tool call, when the app asked for it (`_meta.progressToken`) and this request streams:
+ * each line once in a row, at most one per `PROGRESS_EVERY_MS`, numbered upwards as MCP requires.
+ */
+function progressSender(
+  ctx:
+    | {
+        _meta?: { progressToken?: unknown };
+        notify?: (n: { method: string; params: Record<string, unknown> }) => Promise<void>;
+      }
+    | undefined,
+): Progress | undefined {
+  const token = ctx?._meta?.progressToken;
+  const notify = ctx?.notify;
+  if ((typeof token !== "string" && typeof token !== "number") || !notify) return undefined;
+  let count = 0;
+  let last = "";
+  let at = 0;
+  return (message) => {
+    const now = Date.now();
+    if (message === last || now - at < PROGRESS_EVERY_MS) return;
+    last = message;
+    at = now;
+    count++;
+    void notify({ method: "notifications/progress", params: { progressToken: token, progress: count, message } }).catch(
+      () => {},
+    );
+  };
+}
 
 const AGENT = z.string().min(1).max(64).describe("Agent id or handle (from list_agents)");
 
@@ -615,7 +686,7 @@ async function resolveAgent(deps: AppsToolDeps, p: AppPrincipal, ref: string) {
 }
 
 /** One McpServer per request, from the principal: each tool only for a connection that holds its scope. */
-export function buildAppsMcpServer(deps: AppsToolDeps, p: AppPrincipal, version: string) {
+export function buildAppsMcpServer(deps: AppsToolDeps, p: AppPrincipal, version: string, extra: AppsServerExtra = {}) {
   const urls = appsUrls(deps.publicUrl);
   const server = new McpServer(
     {
@@ -634,7 +705,7 @@ export function buildAppsMcpServer(deps: AppsToolDeps, p: AppPrincipal, version:
   const tool: RegisterTool = <S extends z.ZodObject>(
     name: AppToolName,
     cfg: ToolConfig<S>,
-    run: (args: z.output<S>, signal: AbortSignal | undefined) => Promise<Record<string, unknown>>,
+    run: (args: z.output<S>, signal: AbortSignal | undefined, progress?: Progress) => Promise<Record<string, unknown>>,
   ) => {
     if (!p.scopes.includes(cfg.scope)) return;
     server.registerTool(
@@ -651,10 +722,12 @@ export function buildAppsMcpServer(deps: AppsToolDeps, p: AppPrincipal, version:
           openWorldHint: cfg.openWorld,
         },
       },
-      (async (args: z.output<S>, ctx: { mcpReq?: { signal?: AbortSignal } }) => {
+      (async (args: z.output<S>, ctx: { mcpReq?: Parameters<typeof progressSender>[0] & { signal?: AbortSignal } }) => {
         if (p.refusal) return toolError(p.refusal);
         try {
-          return toolResult(await run(args, ctx?.mcpReq?.signal));
+          // Progress only on a request answered as a stream: a JSON answer stays exactly what it was.
+          const progress = extra.stream ? progressSender(ctx?.mcpReq) : undefined;
+          return toolResult(await run(args, ctx?.mcpReq?.signal, progress));
         } catch (error) {
           return errorResult(error, deps, { tool: name, orgId: p.orgId, grantId: p.grantId });
         }
@@ -675,7 +748,7 @@ export function buildAppsMcpServer(deps: AppsToolDeps, p: AppPrincipal, version:
       idempotent: false,
       openWorld: true,
     },
-    async (args, signal) => {
+    async (args, signal, progress) => {
       await spendSend(deps, p);
       const agent = await resolveAgent(deps, p, args.agent);
       const membership = await getMembership(deps.db, p.userId, p.orgId);
@@ -732,7 +805,8 @@ export function buildAppsMcpServer(deps: AppsToolDeps, p: AppPrincipal, version:
       }
       deps.wakeWorkers?.();
       const stored = (await getMessage(deps.db, p.orgId, message.id)) as Message;
-      const state = await waitForTask(deps, p, stored, agent.id, args.wait_seconds ?? 30, signal);
+      progress?.("The task was sent to the agent");
+      const state = await waitForTask(deps, p, stored, agent.id, args.wait_seconds ?? 30, signal, progress);
       return taskOutput(deps, p, stored, agent, state);
     },
   );
@@ -750,10 +824,18 @@ export function buildAppsMcpServer(deps: AppsToolDeps, p: AppPrincipal, version:
       idempotent: true,
       openWorld: false,
     },
-    async (args, signal) => {
+    async (args, signal, progress) => {
       const message = await readableTask(deps, p, args.task_id);
       const agent = await agentOfTask(deps, p, message);
-      const state = await waitForTask(deps, p, message, agent?.id ?? null, args.timeout_seconds ?? 40, signal);
+      const state = await waitForTask(
+        deps,
+        p,
+        message,
+        agent?.id ?? null,
+        args.timeout_seconds ?? 40,
+        signal,
+        progress,
+      );
       return taskOutput(deps, p, message, agent, state);
     },
   );
@@ -987,7 +1069,37 @@ export function buildAppsMcpServer(deps: AppsToolDeps, p: AppPrincipal, version:
   registerManageTools(deps, p, tool);
   registerAppResources(server, deps, p);
   registerAppPrompts(server, p);
+  if (extra.session) registerSubscriptions(server, deps, p, extra.session);
   return server;
+}
+
+/** What a request's server knows beyond the principal (doug-0159). */
+export interface AppsServerExtra {
+  /** The app's session (`Mcp-Session-Id`): `resources/subscribe` and `resources/unsubscribe` keep what it watches. */
+  session?: McpSessionRow | null;
+  /** This request is answered as a stream: tools send `notifications/progress` when asked for. */
+  stream?: boolean;
+}
+
+/** `resources/subscribe` and `resources/unsubscribe` on a session; what changes arrives on its `GET /mcp` stream. */
+function registerSubscriptions(server: McpServer, deps: AppsToolDeps, p: AppPrincipal, session: McpSessionRow) {
+  server.server.registerCapabilities({ resources: { subscribe: true, listChanged: true } });
+  for (const [method, on] of [
+    ["resources/subscribe", true],
+    ["resources/unsubscribe", false],
+  ] as const)
+    server.server.setRequestHandler(method, async (request) => {
+      if (p.refusal) throw new ProtocolError(ProtocolErrorCode.InvalidRequest, p.refusal);
+      const uri = String((request.params as { uri?: unknown } | undefined)?.uri ?? "");
+      try {
+        await setMcpSubscription(deps.db, session, p, uri, on);
+      } catch (error) {
+        if (error instanceof NotFoundError || error instanceof ForbiddenError)
+          throw new ProtocolError(ProtocolErrorCode.InvalidParams, error.message);
+        throw error;
+      }
+      return {};
+    });
 }
 
 async function agentNamesOf(db: Database, orgId: string, ids: string[]) {
@@ -1030,17 +1142,18 @@ export function mcpRequestHeaders(headers: Headers, body: unknown): Headers {
 }
 
 /**
- * Serves one MCP request as `principal` (stateless: a fresh server per request, no session): the 2026 protocol
- * through the SDK's handler, the 2025 one (`initialize` first) through a stateless transport. Both answer JSON,
- * never a stream (no progress events in v1).
+ * Serves one MCP request as `principal` (a fresh server per request): the 2026 protocol through the SDK's handler,
+ * the 2025 one (`initialize` first) through a stateless transport. Both answer JSON, except a 2025 request the route
+ * marks `stream` (an app that takes event streams calling a tool with a progress token): that one is answered as
+ * server-sent events, its progress first (doug-0159). `session` adds the session's subscriptions.
  */
 export function createAppsMcpHandler(deps: AppsToolDeps, options: { version: string; maxBodyBytes: number }) {
-  const build = (authInfo: AuthInfo | undefined) => {
+  const build = (authInfo: AuthInfo | undefined, extra: AppsServerExtra = {}) => {
     const principal = authInfo?.extra?.principal as AppPrincipal | IntegrationPrincipal | undefined;
     if (!principal) throw new Error("mcp handler without a principal");
     // An integration app (ADR 0251) gets its own three tools, never a person's.
     if (isIntegrationPrincipal(principal)) return buildIntegrationMcpServer(deps, principal, options.version);
-    return buildAppsMcpServer(deps, principal, options.version);
+    return buildAppsMcpServer(deps, principal, options.version, extra);
   };
   const modern = createMcpHandler(({ authInfo }) => build(authInfo), {
     legacy: "reject",
@@ -1048,24 +1161,45 @@ export function createAppsMcpHandler(deps: AppsToolDeps, options: { version: str
     maxRequestBodySize: options.maxBodyBytes,
     onerror: (error) => deps.onRefused?.(error),
   });
-  return async (request: Request, principal: AppPrincipal | IntegrationPrincipal): Promise<Response> => {
+  return async (
+    request: Request,
+    principal: AppPrincipal | IntegrationPrincipal,
+    extra: AppsServerExtra = {},
+  ): Promise<Response> => {
     const authInfo: AuthInfo = isIntegrationPrincipal(principal)
       ? { token: principal.appId, clientId: principal.appId, scopes: [], extra: { principal } }
       : { token: principal.grantId, clientId: principal.grantId, scopes: principal.scopes, extra: { principal } };
     if (!(await isLegacyRequest(request, undefined, { maxRequestBodySize: options.maxBodyBytes })))
       return modern.fetch(request, { authInfo });
-    const server = build(authInfo);
+    const server = build(authInfo, extra);
+    const stream = extra.stream === true;
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
-      enableJsonResponse: true,
+      enableJsonResponse: !stream,
       maxRequestBodySize: options.maxBodyBytes,
     });
     await server.connect(transport);
-    try {
-      return await transport.handleRequest(request, { authInfo });
-    } finally {
+    const close = () => {
       transport.close().catch(() => {});
       server.close().catch(() => {});
+    };
+    let response: Response;
+    try {
+      response = await transport.handleRequest(request, { authInfo });
+    } catch (error) {
+      close();
+      throw error;
     }
+    // A stream stays open until the answer is written (or the app goes); the server closes after it, not before.
+    if (!stream || !response.body || !(response.headers.get("content-type") ?? "").includes("text/event-stream")) {
+      close();
+      return response;
+    }
+    const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+    void response.body
+      .pipeTo(writable)
+      .catch(() => {})
+      .finally(close);
+    return new Response(readable, { status: response.status, headers: response.headers });
   };
 }

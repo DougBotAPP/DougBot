@@ -220,6 +220,7 @@ import type {
   MailAccount,
   MailFolder,
   MailProviders,
+  McpEventSubscription,
   Memory,
   MemoryReviewSettings,
   MessageCard,
@@ -2700,6 +2701,22 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         request<{ secret: string; hook: RoutineHook }>(`${org(orgId)}/routines/${enc(id)}/hook/secret`, { json: {} }),
       removeHookSecret: (orgId, id) =>
         request<RoutineHook>(`${org(orgId)}/routines/${enc(id)}/hook/secret`, { method: "DELETE" }),
+      mcpEvents: async (orgId, id) =>
+        (await request<{ subscriptions: McpEventSubscription[] }>(`${org(orgId)}/routines/${enc(id)}/mcp-events`))
+          .subscriptions,
+      addMcpEvent: (orgId, id, input) =>
+        request<McpEventSubscription>(`${org(orgId)}/routines/${enc(id)}/mcp-events`, { json: input }),
+      updateMcpEvent: (orgId, id, subscriptionId, patch) =>
+        request<McpEventSubscription>(`${org(orgId)}/routines/${enc(id)}/mcp-events/${enc(subscriptionId)}`, {
+          method: "PATCH",
+          json: patch,
+        }),
+      removeMcpEvent: (orgId, id, subscriptionId) =>
+        request<void>(`${org(orgId)}/routines/${enc(id)}/mcp-events/${enc(subscriptionId)}`, { method: "DELETE" }),
+      reconnectMcpEvent: (orgId, id, subscriptionId) =>
+        request<McpEventSubscription>(`${org(orgId)}/routines/${enc(id)}/mcp-events/${enc(subscriptionId)}/reconnect`, {
+          json: {},
+        }),
       testHook: (orgId, id) =>
         request<{ runId: string | null; hook: RoutineHook }>(`${org(orgId)}/routines/${enc(id)}/hook/test`, {
           json: {},

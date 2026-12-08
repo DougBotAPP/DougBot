@@ -326,6 +326,8 @@ import type {
   MailFolder,
   MailImapInput,
   MailProviders,
+  McpEventSubscription,
+  McpEventSubscriptionInput,
   Me,
   Member,
   Memory,
@@ -2680,6 +2682,18 @@ export interface ApiClient {
     /** A new signing secret, shown this once. */
     newHookSecret(orgId: string, id: string): Promise<{ secret: string; hook: RoutineHook }>;
     removeHookSecret(orgId: string, id: string): Promise<RoutineHook>;
+    /** An MCP event routine's subscriptions (doug-0159). */
+    mcpEvents(orgId: string, id: string): Promise<McpEventSubscription[]>;
+    addMcpEvent(orgId: string, id: string, input: McpEventSubscriptionInput): Promise<McpEventSubscription>;
+    updateMcpEvent(
+      orgId: string,
+      id: string,
+      subscriptionId: string,
+      patch: Partial<McpEventSubscriptionInput>,
+    ): Promise<McpEventSubscription>;
+    removeMcpEvent(orgId: string, id: string, subscriptionId: string): Promise<void>;
+    /** Reconnect now: the last error cleared, listening again at the next tick. */
+    reconnectMcpEvent(orgId: string, id: string, subscriptionId: string): Promise<McpEventSubscription>;
     /** "Testar": a sample call; the agent is told it is a test. */
     testHook(orgId: string, id: string): Promise<{ runId: string | null; hook: RoutineHook }>;
     /** Whether GitHub's or Sentry's webhook works here, and where and with what to set it up. */

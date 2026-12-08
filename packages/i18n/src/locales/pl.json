@@ -15404,6 +15404,50 @@
       "portal": {
         "adjust_requested": "Klient poprosił o zmiany w portalu",
         "post_approved": "Post zatwierdzony w portalu"
+      },
+      "mcp": {
+        "event": "Serwer MCP wysłał zdarzenie"
+      }
+    },
+    "mcpEvents": {
+      "title": "Zdarzenia serwerów MCP",
+      "intro": "Agent zaczyna, gdy połączony serwer MCP wyśle coś pasującego. To, co wysyła serwer, trafia do agenta jako treść z zewnątrz, nigdy jako polecenie.",
+      "afterSave": "Najpierw zapisz rutynę. Potem wybierz serwer MCP, na który czeka.",
+      "hidden": "Tylko osoby zarządzające tą rutyną widzą serwery, na które czeka.",
+      "empty": "Ta rutyna nie czeka jeszcze na żaden serwer MCP.",
+      "noServers": "Nie połączono jeszcze żadnego serwera MCP. Połącz jeden w ustawieniach konektorów.",
+      "server": "Serwer MCP",
+      "mode": "Czekaj na",
+      "modes": {
+        "notifications": "Powiadomienia",
+        "resource": "Zmiana zasobu",
+        "poll": "Sprawdzane narzędzie"
+      },
+      "method": "Powiadomienie",
+      "methodHint": "Nazwa powiadomienia, na przykład notifications/message. Nazwa kończąca się na /* obejmuje wszystkie powiadomienia pod nią, a * obejmuje wszystkie.",
+      "resource": "Adres zasobu",
+      "pollTool": "Narzędzie, które tylko czyta",
+      "pollEvery": "Sprawdzaj co (minuty)",
+      "filter": "Filtr (opcjonalny)",
+      "filterHint": "JSON z equals (wartość pod ścieżką zdarzenia) lub contains (tekst w niej). Każdy wpis musi pasować.",
+      "filterInvalid": "Ten filtr nie jest poprawnym JSON.",
+      "add": "Dodaj",
+      "listening": "Nasłuchuje",
+      "waiting": "Jeszcze nie nasłuchuje",
+      "lastEvent": "Ostatnie zdarzenie {{when}}",
+      "polls": "{{tool}} co {{minutes}} min",
+      "reconnect": "Połącz ponownie",
+      "remove": "Usuń",
+      "errors": {
+        "agentCannotRead": "Agent rutyny nie może czytać tego serwera MCP. Najpierw daj mu dostęp do odczytu.",
+        "pollToolNotRead": "Wybierz narzędzie tego serwera MCP, które tylko czyta.",
+        "method": "Powiadomienie wygląda jak notifications/message, notifications/* lub *.",
+        "resourceInvalid": "Zasób to adres taki jak file:///report.md.",
+        "filterInvalid": "Tego filtra nie można użyć. Sprawdź jego ścieżki i wartości.",
+        "pollInterval": "Sprawdzaj od co minutę do raz dziennie.",
+        "tooMany": "Rutyna czeka najwyżej na 10 serwerów.",
+        "connectionNotFound": "Ten serwer MCP nie jest już połączony.",
+        "notMcpRoutine": "Ta rutyna nie startuje od zdarzeń MCP."
       }
     },
     "when": {

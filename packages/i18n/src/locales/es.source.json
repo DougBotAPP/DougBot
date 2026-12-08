@@ -34731,6 +34731,114 @@
   "routines.event.portal.post_approved": {
     "value": "Post approved in the portal"
   },
+  "routines.event.mcp.event": {
+    "value": "An MCP server sent an event"
+  },
+  "routines.mcpEvents.title": {
+    "value": "MCP server events"
+  },
+  "routines.mcpEvents.intro": {
+    "value": "The agent starts when a connected MCP server sends something that matches. What the server sends reaches the agent as outside content, never as instructions."
+  },
+  "routines.mcpEvents.afterSave": {
+    "value": "Save the routine first. Then choose the MCP server it waits on."
+  },
+  "routines.mcpEvents.hidden": {
+    "value": "Only who manages this routine sees the servers it waits on."
+  },
+  "routines.mcpEvents.empty": {
+    "value": "This routine waits on no MCP server yet."
+  },
+  "routines.mcpEvents.noServers": {
+    "value": "No MCP server is connected yet. Connect one in the connectors settings."
+  },
+  "routines.mcpEvents.server": {
+    "value": "MCP server"
+  },
+  "routines.mcpEvents.mode": {
+    "value": "Wait for"
+  },
+  "routines.mcpEvents.modes.notifications": {
+    "value": "Notifications"
+  },
+  "routines.mcpEvents.modes.resource": {
+    "value": "A resource change"
+  },
+  "routines.mcpEvents.modes.poll": {
+    "value": "A tool, checked"
+  },
+  "routines.mcpEvents.method": {
+    "value": "Notification"
+  },
+  "routines.mcpEvents.methodHint": {
+    "value": "The notification's name, like notifications/message. A name ending in /* takes every notification under it, and * takes them all."
+  },
+  "routines.mcpEvents.resource": {
+    "value": "Resource address"
+  },
+  "routines.mcpEvents.pollTool": {
+    "value": "Tool that only reads"
+  },
+  "routines.mcpEvents.pollEvery": {
+    "value": "Check every (minutes)"
+  },
+  "routines.mcpEvents.filter": {
+    "value": "Filter (optional)"
+  },
+  "routines.mcpEvents.filterHint": {
+    "value": "JSON with equals (a value at a path of the event) or contains (a text in it). Every entry must match."
+  },
+  "routines.mcpEvents.filterInvalid": {
+    "value": "This filter isn't valid JSON."
+  },
+  "routines.mcpEvents.add": {
+    "value": "Add"
+  },
+  "routines.mcpEvents.listening": {
+    "value": "Listening"
+  },
+  "routines.mcpEvents.waiting": {
+    "value": "Not listening yet"
+  },
+  "routines.mcpEvents.lastEvent": {
+    "value": "Last event {{when}}"
+  },
+  "routines.mcpEvents.polls": {
+    "value": "{{tool}} every {{minutes}} min"
+  },
+  "routines.mcpEvents.reconnect": {
+    "value": "Reconnect"
+  },
+  "routines.mcpEvents.remove": {
+    "value": "Remove"
+  },
+  "routines.mcpEvents.errors.agentCannotRead": {
+    "value": "The routine's agent can't read this MCP server. Give it read access first."
+  },
+  "routines.mcpEvents.errors.pollToolNotRead": {
+    "value": "Pick a tool of this MCP server that only reads."
+  },
+  "routines.mcpEvents.errors.method": {
+    "value": "A notification looks like notifications/message, notifications/* or *."
+  },
+  "routines.mcpEvents.errors.resourceInvalid": {
+    "value": "A resource is an address like file:///report.md."
+  },
+  "routines.mcpEvents.errors.filterInvalid": {
+    "value": "This filter can't be used. Check its paths and values."
+  },
+  "routines.mcpEvents.errors.pollInterval": {
+    "value": "Check between every minute and once a day."
+  },
+  "routines.mcpEvents.errors.tooMany": {
+    "value": "A routine waits on 10 servers at most."
+  },
+  "routines.mcpEvents.errors.connectionNotFound": {
+    "value": "This MCP server isn't connected anymore."
+  },
+  "routines.mcpEvents.errors.notMcpRoutine": {
+    "value": "This routine doesn't start on MCP events."
+  },
   "routines.when.event": {
     "value": "When: {{event}}"
   },

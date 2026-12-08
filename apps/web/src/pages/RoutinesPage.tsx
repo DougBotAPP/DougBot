@@ -158,6 +158,7 @@ import { EventWebhookSetup } from "@/components/EventWebhookSetup";
 import { useActorFilterOptions, useFilterCopy } from "@/components/filters";
 import { ErrorState, LoadingCards, LoadingList } from "@/components/Loading";
 import { SwitchComputerDialog } from "@/components/MachineOutages";
+import { McpEventPanel } from "@/components/McpEventPanel";
 import { CommandBlock } from "@/components/machine-bits";
 import { useOrg } from "@/components/org-context";
 import { RoutineReachWarnings } from "@/components/RoutineReachWarnings";
@@ -200,6 +201,7 @@ export const ROUTINE_EVENTS: RoutineEvent[] = [
   "calendar.event_ended",
   "portal.adjust_requested",
   "portal.post_approved",
+  "mcp.event",
 ];
 
 /** Started by something happening (an event, an email, a webhook call), not by the clock. */
@@ -1560,6 +1562,15 @@ function RoutineDetails({ routine: r, now, onClose }: { routine: Routine; now: D
             {r.trigger.type === "event" && eventWebhook(r.trigger.event) && !done && (
               <DetailsSection title={t("routines.form.event")}>
                 <EventWebhookSetup provider={eventWebhook(r.trigger.event) ?? "github"} />
+              </DetailsSection>
+            )}
+            {r.trigger.type === "event" && r.trigger.event === "mcp.event" && (
+              <DetailsSection title={t("routines.mcpEvents.title")}>
+                {r.canManage ? (
+                  <McpEventPanel routine={r} />
+                ) : (
+                  <p className="small muted">{t("routines.mcpEvents.hidden")}</p>
+                )}
               </DetailsSection>
             )}
             {r.trigger.type === "webhook" && (
@@ -3175,6 +3186,13 @@ function RoutineDialog({
                 {kind === "event" && eventWebhook(event) && (
                   <EventWebhookSetup provider={eventWebhook(event) ?? "github"} />
                 )}
+                {kind === "event" &&
+                  event === "mcp.event" &&
+                  (routine?.trigger.type === "event" && routine.trigger.event === "mcp.event" ? (
+                    <McpEventPanel routine={routine} />
+                  ) : (
+                    <p className="small muted">{t("routines.mcpEvents.afterSave")}</p>
+                  ))}
                 {busy && (
                   <p className="routine-note small ac-iconline" role="status">
                     <Icon name="computer" size={14} />
