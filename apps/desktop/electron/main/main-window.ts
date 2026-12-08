@@ -826,10 +826,14 @@ function wirePage(win: BrowserWindow): void {
   });
   contents.on("did-navigate", (_event, _url, status) => {
     pageAnswered(status);
+    cover.newDocument();
     // The page's own zoom goes with the window across servers.
     const want = menus.currentZoom();
     if (contents.getZoomFactor() !== want) contents.setZoomFactor(want);
   });
+  // A covered navigation that brought no new document (a download, a refused or aborted load): the page that painted
+  // is still there, and the cover lifts (cover.ts `loadSettled`).
+  contents.on("did-stop-loading", () => cover.loadSettled());
   contents.on("did-finish-load", () => {
     // The page's own sizes follow the zoom (desktop.css), and the bar knows about full screen.
     fitPage(true);
@@ -1370,8 +1374,14 @@ export function installChannels(): void {
   ipcMain.handle("main:this_mac", (event, request) => respond(() => thisMac(callerOf(event), request)));
   ipcMain.handle("main:page_ready", (event, theme) =>
     respond(() => {
-      if (callerOf(event).label !== LABEL) throw "only the site says it painted";
-      verified(event);
+      try {
+        if (callerOf(event).label !== LABEL) throw "only the site says it painted";
+        verified(event);
+      } catch (refusal) {
+        // The cover then waits for a page that already painted: the window's log says why (Copy details).
+        cover.logLine(`page_ready refused: ${String(refusal).slice(0, 80)}`);
+        throw refusal;
+      }
       cover.pageReady(theme);
     }),
   );

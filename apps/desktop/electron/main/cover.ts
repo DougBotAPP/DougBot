@@ -14,6 +14,12 @@
  * (`clearCache`: cookies and the site's storage stay: no one is signed out, nothing typed is lost), and then says it
  * didn't open. An opening that never painted clears that cache on the next one, and each step is written to the
  * window's log (`window.log` in the app's log folder).
+ *
+ * A page that shows but never says so is never hidden behind the cover either: a navigation that the cover covered but
+ * that left the page as it was (a download, a link the window refused, a load aborted) lifts it at once when that page
+ * had painted (`loadSettled`), and before each of those steps the cover asks whether the server's page is on screen
+ * after all (`cover_check_page`, from the first check on): the app drawn, or the site's own error box. Only `page_ready` clears the opening's
+ * marker, so a page lifted this way still counts as unpainted for the graphics card's fallback.
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -64,6 +70,8 @@ interface Shown {
 }
 
 const shown: Shown = { since: null, generation: 0, note: null, longExit: false, fading: false };
+/** The document on screen now said it painted (`pageReady`); a new document (`newDocument`) hasn't yet. */
+let documentPainted = false;
 let view: WebContentsView | null = null;
 let followSize: (() => void) | null = null;
 
@@ -176,12 +184,17 @@ export function loadAgain(): void {
   if (window && target) void window.webContents.loadURL(target.href).catch(() => {});
 }
 
-/** Empties the web cache (on disk and in memory), never the cookies or the sites' storage, then runs `then`. */
+/**
+ * Empties the web cache (on disk and in memory) and the service worker's copies of the site's files (Cache Storage:
+ * apps/web `sw.js` keeps the built files there in the app, out of reach of `clearCache`), never the cookies or the
+ * sites' other storage, then runs `then`.
+ */
 export function clearHttpCache(then: () => void): void {
-  void api()
-    .session.defaultSession.clearCache()
-    .catch(() => {})
-    .then(then);
+  const session = api().session.defaultSession;
+  void Promise.all([
+    session.clearCache().catch(() => {}),
+    session.clearStorageData({ storages: ["cachestorage"] }).catch(() => {}),
+  ]).then(then);
 }
 
 /** The main window was just made: when the last opening never painted, its web cache goes first (the site is asked for again once it is gone), and this opening is marked until the site paints. */
@@ -202,9 +215,76 @@ export function opening(): void {
 /** The site, once it painted its first screen (apps/web `pageReady`). */
 export function pageReady(theme: unknown): void {
   rememberTheme(theme);
+  documentPainted = true;
   const path = pendingPath();
   if (existsSync(path)) rmSync(path, { force: true });
   hide();
+}
+
+/** A new document took the window (a whole page committed): it hasn't painted until it says so. */
+export function newDocument(): void {
+  documentPainted = false;
+}
+
+/**
+ * The window stopped loading. A navigation the cover covered that never brought a new document (a download, a load
+ * the window refused or that was aborted) leaves the page that had painted as it was, and that page will never say so
+ * again: the cover lifts.
+ */
+export function loadSettled(): void {
+  if (!documentPainted || !shown.since || shown.fading) return;
+  logLine("a load left the painted page as it was: the cover lifts");
+  hide();
+}
+
+/**
+ * What `cover_check_page` asks the site's page: whether it shows (its app drawn in `#root`, or its own error box,
+ * apps/web index.html), and, for the window's log, whether it sees the app (`__agentesDesktop`) and the bridge its
+ * `page_ready` goes through: a page that shows and never said so tells why.
+ */
+export const PAGE_LOOK_SCRIPT =
+  '(() => { const root = document.getElementById("root"); const bridge = window.__TAURI_INTERNALS__; return { shows: Boolean(document.querySelector(".boot__box") || (root && root.childElementCount > 0)), app: Boolean(window.__agentesDesktop), bridge: Boolean(bridge && typeof bridge.invoke === "function") }; })()';
+/** A page whose script doesn't answer in this long is stuck, not showing. */
+export const PAGE_CHECK_MS = 2000;
+
+export interface PageLook {
+  shows: boolean;
+  app: boolean;
+  bridge: boolean;
+}
+
+/** What the server's own page (never another site's) answers to `PAGE_LOOK_SCRIPT` in time; null for no answer. */
+export async function pageLook(
+  page: { getURL(): string; executeJavaScript(code: string): Promise<unknown> } | null,
+  server: URL | null,
+  waitMs: number = PAGE_CHECK_MS,
+): Promise<PageLook | null> {
+  if (!page || !server) return null;
+  let origin = "";
+  try {
+    origin = new URL(page.getURL()).origin;
+  } catch {
+    return null;
+  }
+  if (origin !== server.origin) return null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), waitMs);
+  });
+  try {
+    const answer = await Promise.race([page.executeJavaScript(PAGE_LOOK_SCRIPT).catch(() => null), late]);
+    if (!answer || typeof answer !== "object") return null;
+    const { shows, app, bridge } = answer as Record<string, unknown>;
+    return { shows: shows === true, app: app === true, bridge: bridge === true };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The window log's line for a page that shows and never said so: how long, and what it saw of the app. */
+export function liftedLine(look: PageLook, waited: number | null): string {
+  const after = waited === null ? "" : ` after ${waited} s`;
+  return `the page shows but never said it painted${after} (app ${look.app ? "seen" : "unseen"}, bridge ${look.bridge ? "seen" : "unseen"}): the cover lifts`;
 }
 
 // ───────────────────────────── the cover's view ─────────────────────────────
@@ -491,6 +571,22 @@ export function registerCommands(details: () => string): void {
     },
     only,
   );
+  // Before it loads the page again or says it didn't open: a page that shows but never said so (it painted, and its
+  // signal was lost) is shown, never loaded again nor hidden. True when the cover lifts.
+  register(
+    "cover_check_page",
+    async (args) => {
+      const window = mainWindow();
+      const page = window && !window.isDestroyed() ? window.webContents : null;
+      const look = await pageLook(page, site());
+      if (!look?.shows) return false;
+      const waited = typeof args.waited === "number" && Number.isFinite(args.waited) ? Math.round(args.waited) : null;
+      logLine(liftedLine(look, waited));
+      hide();
+      return true;
+    },
+    only,
+  );
   register("cover_server", () => site()?.origin ?? null, only);
   register(
     "cover_details",
@@ -518,6 +614,7 @@ export function registerCommands(details: () => string): void {
 
 /** For tests. */
 export function resetCover(): void {
+  documentPainted = false;
   shown.since = null;
   shown.generation = 0;
   shown.note = null;
