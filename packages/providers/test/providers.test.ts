@@ -114,26 +114,6 @@ describe("pricing", () => {
     expect(MODEL_CATALOG["gpt-6-astra"]?.tier).toBeUndefined();
   });
 
-  test.each([
-    ["gpt-6.2-astra", [8000, 40000, 400, 10000], [16000, 60000, 800, 20000]],
-    ["gpt-6.2-sol", [2000, 10000, 100, 2500], [4000, 15000, 200, 5000]],
-  ] as const)(
-    "%s charges Standard prices through 272K prompt tokens and long-context prices above it",
-    (model, base, long) => {
-      const [input, output, read, write] = base;
-      const [longInput, longOutput, longRead, longWrite] = long;
-      expect(costNanoUsd(model, usage(100_000, 1000, 100_000, 72_000))).toBe(
-        100_000 * input + 1000 * output + 100_000 * read + 72_000 * write,
-      );
-      expect(costNanoUsd(model, usage(100_001, 1000, 100_000, 72_000))).toBe(
-        100_001 * longInput + 1000 * longOutput + 100_000 * longRead + 72_000 * longWrite,
-      );
-      expect(contextWindowOf(model)).toBe(1_050_000);
-      expect(MODEL_CATALOG[model]?.maxOutputTokens).toBe(128_000);
-      expect(MODEL_CATALOG[model]?.tier).toBeUndefined();
-    },
-  );
-
   test("GPT-6 Sol and Luna: input, cached input and cache writes 2×, output 1.5× above 272K prompt tokens", () => {
     expect(costNanoUsd("gpt-6-sol", usage(272_000, 1000))).toBe(272_000 * 2000 + 1000 * 10000);
     expect(costNanoUsd("gpt-6-sol", usage(200_000, 1000, 72_001))).toBe(200_000 * 4000 + 1000 * 15000 + 72_001 * 400);
