@@ -463,7 +463,7 @@ export function LiveBlockCard({ id, version }: { id: string; version?: number })
       {a.content.app ? (
         <McpAppFallback app={a.content.app} />
       ) : a.content.spec ? (
-        <SpecBlock id={a.id} version={a.shownVersion} spec={a.content.spec} agentId={agentId} />
+        <SpecBlock id={a.id} version={a.shownVersion} spec={a.content.spec} agentId={agentId} title={a.title} />
       ) : (
         <LiveBlock id={a.id} version={a.shownVersion} html={a.content.html ?? ""} agentId={agentId} />
       )}
@@ -506,7 +506,14 @@ export function BlockScreen({ id, version }: { id: string; version?: number }) {
           {a.content.app ? (
             <McpAppFallback app={a.content.app} screen />
           ) : a.content.spec ? (
-            <SpecBlock id={a.id} version={a.shownVersion} spec={a.content.spec} agentId={a.createdBy.id} screen />
+            <SpecBlock
+              id={a.id}
+              version={a.shownVersion}
+              spec={a.content.spec}
+              agentId={a.createdBy.id}
+              title={a.title}
+              screen
+            />
           ) : null}
         </ScrollView>
       ) : (

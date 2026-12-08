@@ -34,6 +34,7 @@ import { appRoutes } from "./routes/app/apps";
 import { artifactRoutes } from "./routes/app/artifacts";
 import { auditRoutes } from "./routes/app/audit";
 import { billingRoutes } from "./routes/app/billing";
+import { blockPipelineRoutes } from "./routes/app/block-pipeline";
 import { bootRoutes } from "./routes/app/boot";
 import { browserRoutes } from "./routes/app/browser";
 import { browserProfileRoutes } from "./routes/app/browser-profiles";
@@ -337,6 +338,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", governanceRoutes(deps));
     api.route("/app", teamWeekRoutes(deps));
     api.route("/app", sectorCardRoutes(deps));
+    api.route("/app", blockPipelineRoutes(deps));
     api.route("/app", kanbanRoutes(deps));
     api.route("/app", crmRoutes(deps));
     api.route("/app", marketplaceRoutes(deps));

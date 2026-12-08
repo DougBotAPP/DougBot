@@ -1,4 +1,11 @@
-import { type BlockChange, useBlockAct, useBlockReply, useBlockValues, useMe } from "@dougbot/client";
+import {
+  type BlockChange,
+  useBlockAct,
+  useBlockPipelineApprove,
+  useBlockReply,
+  useBlockValues,
+  useMe,
+} from "@dougbot/client";
 import { blockOpenPhone } from "@dougbot/client/lib/block-open";
 import type { ChartSpec } from "@dougbot/client/lib/chart";
 import { clockHour } from "@dougbot/client/lib/format";
@@ -7,12 +14,15 @@ import {
   type BlockOpen,
   type BlockViewPart,
   type BlockWords,
+  classifyContentBlock,
   compileBlock,
   copyStudioWords,
   inputValue,
   instagramCaptionFold,
+  isApprovalAction,
   type MarkedText,
   parseBlockSpec,
+  pipelineWords,
   type SlideEdit,
   viewBlock,
 } from "@dougbot/ui/blocks/spec";
@@ -67,6 +77,7 @@ import { Table } from "../chat/MessageSpans";
 import { useColors, useDirectory, useOrgId } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { tapHaptic } from "../shared/parts";
+import { BlockPipeline } from "./BlockPipeline";
 import { INLINE_HEIGHT } from "./logic";
 import { PieceViewer } from "./PieceViewer";
 import { AgendaPart, SourcePart } from "./SectorParts";
@@ -92,7 +103,11 @@ import {
 const Copy = createContext<{
   accent: string;
   accentInk: string;
-  say: (key: string, text: string) => void;
+  /**
+   * `label`: the button's words, read with `text` to tell an approval of the work (`isApprovalAction`); `approves`
+   * says it outright, for a studio part's own approval button (`approving`).
+   */
+  say: SayFn;
   said: ReadonlySet<string>;
   busy: boolean;
   agentName: string;
@@ -113,6 +128,20 @@ const Copy = createContext<{
   acting: false,
   open: () => {},
 });
+
+/** A button's message to the agent; `approves` marks an approval of the work without reading its words. */
+type SayFn = (key: string, text: string, label?: string, approves?: boolean) => void;
+
+/**
+ * A studio part's own approval button (`key`): its message goes as any, and it moves the block on to its next step,
+ * the same parts and buttons as on the web (`approving` in apps/web's SpecBlock).
+ */
+function approving<T extends { say: SayFn }>(copy: T, key: string, label: string): T {
+  return {
+    ...copy,
+    say: (k: string, text: string) => copy.say(k, text, k === key ? label : undefined, k === key ? true : undefined),
+  };
+}
 
 /** Live caption text from the block's first `copy` part so feed previews follow hook switches and edits. */
 const CopyCaption = createContext<string>("");
@@ -153,12 +182,15 @@ export function SpecBlock({
   version,
   spec: raw,
   agentId,
+  title,
   screen = false,
 }: {
   id: string;
   version: number;
   spec: Record<string, unknown>;
   agentId: string;
+  /** The block's title, which tells a reel's script from a carousel's copy as the server reads it. */
+  title?: string;
   screen?: boolean;
 }) {
   const { t, i18n } = useTranslation();
@@ -208,6 +240,18 @@ export function SpecBlock({
   if (sized.key !== sizeKey) setSized({ key: sizeKey, height: keptSize(sizeKey) ?? 0 });
   const height = sized.height;
   const [said, setSaid] = useState<ReadonlySet<string>>(() => new Set(keptOf(blockKey).said));
+  // A content block's next step (docs/adr/doug-0152-jev-content-pipeline.md): what it holds, and its approval.
+  const content = useMemo(() => {
+    try {
+      return classifyContentBlock(parseBlockSpec(raw), title);
+    } catch {
+      return null;
+    }
+  }, [raw, title]);
+  const approve = useBlockPipelineApprove(orgId, id);
+  const [asked, setAsked] = useState(0);
+  // A press on its way (the approval first, then the message): a second press in between does nothing.
+  const saying = useRef(false);
 
   if (!compiled || !view) {
     return (
@@ -250,9 +294,20 @@ export function SpecBlock({
     );
   };
   const same = sent !== null && sent.text === view.send?.text;
-  const say = (key: string, text: string) => {
-    if (reply.isPending) return;
+  const say: SayFn = async (key, text, label, approves) => {
+    if (reply.isPending || saying.current) return;
     tapHaptic();
+    // A button that approves content's work also approves it on the server, first: everyone sees it approved, the
+    // card with its next step opens under the block, and the agent's run that the message starts already reads that
+    // the card has the next step (it never hands the work on a second time). The message goes either way.
+    if (content?.applicable && (approves ?? isApprovalAction(label ?? "", text))) {
+      saying.current = true;
+      try {
+        await approveWork(key, text, label ?? null);
+      } finally {
+        saying.current = false;
+      }
+    }
     reply.mutate(
       { text, clientId: randomUUID() },
       {
@@ -265,6 +320,16 @@ export function SpecBlock({
         onError: () => toast({ title: t("mobile.blocks.sendFailed"), icon: "x" }),
       },
     );
+  };
+  // Settles either way: a failed approval is said in a toast, and the message to the agent still goes.
+  const approveWork = async (key: string, text: string, label: string | null) => {
+    if (approve.isPending) return;
+    setAsked((n) => n + 1);
+    try {
+      await approve.mutateAsync({ version, clientRequestId: randomUUID(), label, say: text, buttonKey: key });
+    } catch {
+      toast({ title: pipelineWords(i18n.language).failed, icon: "x" });
+    }
   };
   const note = (text: string) =>
     new Promise<boolean>((done) => {
@@ -373,6 +438,16 @@ export function SpecBlock({
           </View>
         )
       ) : null}
+      <BlockPipeline
+        id={id}
+        version={version}
+        content={content}
+        state={values.state}
+        rev={values.rev}
+        asked={asked}
+        approving={approve.isPending}
+        open={openPlace}
+      />
     </View>
   );
 }
@@ -586,7 +661,7 @@ function Part({ part: p, values, accent }: { part: BlockViewPart; values: Values
                   onPress={() => {
                     if (b.set) values.set(b.set);
                     if (b.draw) void values.draw(b.draw.name, b.draw.options);
-                    if (b.say) copy.say(b.key, b.say);
+                    if (b.say) copy.say(b.key, b.say, b.label);
                     if (b.act) copy.act(b.act);
                     if (b.open) copy.open(b.open);
                   }}
@@ -613,7 +688,7 @@ function Part({ part: p, values, accent }: { part: BlockViewPart; values: Values
               onPress={() => {
                 if (b.set) values.set(b.set);
                 if (b.draw) void values.draw(b.draw.name, b.draw.options);
-                if (b.say) copy.say(b.key, b.say);
+                if (b.say) copy.say(b.key, b.say, b.label);
                 else tapHaptic();
               }}
             />
@@ -719,13 +794,13 @@ function Part({ part: p, values, accent }: { part: BlockViewPart; values: Values
     case "timeline":
       return <Timeline part={p} values={values} />;
     case "schedule_grid":
-      return <ScheduleGridPart part={p} values={values} copy={copy} />;
+      return <ScheduleGridPart part={p} values={values} copy={approving(copy, `${p.key}.commit`, p.commitLabel)} />;
     case "art_review":
-      return <ArtReviewPart part={p} values={values} copy={copy} />;
+      return <ArtReviewPart part={p} values={values} copy={approving(copy, `${p.key}.approve`, p.approveLabel)} />;
     case "ad_preview":
       return <AdPreviewPart part={p} />;
     case "channel_draft":
-      return <ChannelDraftPart part={p} values={values} copy={copy} />;
+      return <ChannelDraftPart part={p} values={values} copy={approving(copy, `${p.key}.send`, p.approveLabel)} />;
     case "meeting_actions":
       return <MeetingActionsPart part={p} values={values} copy={copy} />;
     case "scope_builder":
@@ -1627,7 +1702,7 @@ function IdeasDeck({ part: p, values }: { part: Extract<BlockViewPart, { kind: "
             wide
             label={devSaid ? t("blocks.said") : p.developLabel}
             disabled={devSaid || copy.busy || p.selectedCount === 0}
-            onPress={() => copy.say(devKey, p.developSay)}
+            onPress={() => copy.say(devKey, p.developSay, p.developLabel, true)}
           />
           {p.scheduleLabel ? (
             <Button
@@ -1635,7 +1710,7 @@ function IdeasDeck({ part: p, values }: { part: Extract<BlockViewPart, { kind: "
               wide
               label={schedSaid ? t("blocks.said") : p.scheduleLabel}
               disabled={schedSaid || copy.busy || p.selectedCount === 0}
-              onPress={() => copy.say(schedKey, p.scheduleSay)}
+              onPress={() => copy.say(schedKey, p.scheduleSay, p.scheduleLabel ?? undefined, true)}
             />
           ) : null}
           <Text variant="caption" tone="faint" style={styles.ideasCount}>
