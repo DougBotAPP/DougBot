@@ -18,7 +18,8 @@ import { icon } from "./icons";
 import { type Live, type LiveEvent, openLive } from "./live";
 import { renderMarkdown } from "./markdown";
 import { cleanAnnotations, cleanViewport, originPattern, PAGE_MAX, type PageAnnotation, tabInfo } from "./protocol";
-import { el, SERVER_KEY, savedServer, setupForm, t } from "./setup";
+import { el, followTheme, SERVER_KEY, savedServer, setupForm, t } from "./setup";
+import { clock, type Recorder, startRecording, VOICE_MAX_MS } from "./voice";
 import { X_ORIGINS, X_REPLY_KEY, type XReplySent } from "./x-replies";
 
 /*
@@ -31,8 +32,7 @@ import { X_ORIGINS, X_REPLY_KEY, type XReplySent } from "./x-replies";
 
 const root = document.getElementById("root") as HTMLElement;
 document.documentElement.lang = chrome.i18n.getUILanguage();
-// DougBot's own look, its dark glass, as the app opens (docs/adr/doug-0055-redesign-vidro.md).
-document.documentElement.dataset.theme = "dark";
+followTheme();
 
 /** The tab this panel belongs to (`panel.html?tab=<id>`, background.ts). */
 const tabParam = Number(new URLSearchParams(location.search).get("tab"));
@@ -179,6 +179,9 @@ const ui = {
   conn: null as HTMLElement | null,
   headFace: null as HTMLElement | null,
   markButton: null as HTMLButtonElement | null,
+  mic: null as HTMLButtonElement | null,
+  rec: null as HTMLElement | null,
+  box: null as HTMLElement | null,
   xBar: null as HTMLElement | null,
   modelPick: null as HTMLElement | null,
 };
@@ -355,30 +358,143 @@ function drawShell(orgs: Org[], org: Org, list: Agent[]) {
   ui.markButton = el(
     "button",
     { type: "button", className: "tool", title: t("panelMarkHint"), onclick: () => void toggleMarking() },
-    icon("mark", 16),
+    icon("mark", 14),
     el("span", {}, t("panelMark")),
   );
+  ui.mic = el(
+    "button",
+    { type: "button", className: "mic", title: t("voiceRecord"), hidden: true, onclick: () => void startTake() },
+    icon("mic", 18),
+  );
+  ui.mic.setAttribute("aria-label", t("voiceRecord"));
+  ui.rec = el("div", { className: "rec", hidden: true } as Partial<HTMLDivElement>);
   ui.xBar = el("div", { className: "bar", hidden: true } as Partial<HTMLDivElement>);
   const agentBar = el("div", { className: "bar bar--agent", hidden: true } as Partial<HTMLDivElement>);
   agentBar.setAttribute("role", "status");
-  // As a chat app's: the conversation, then what the agent does and asks right over the composer.
-  const composer = el(
+  ui.box = el(
     "div",
-    { className: "composer" },
-    ui.xBar,
-    agentBar,
-    ui.marks,
-    el(
-      "div",
-      { className: "box" },
-      ui.input,
-      el("div", { className: "row" }, ui.markButton, el("span", { className: "row__gap" }), ui.send),
-    ),
+    { className: "box" },
+    ui.input,
+    el("div", { className: "row" }, ui.markButton, ui.rec, el("span", { className: "row__gap" }), ui.mic, ui.send),
   );
+  // As a chat app's: the conversation, then what the agent does and asks right over the composer.
+  const composer = el("div", { className: "composer" }, ui.xBar, agentBar, ui.marks, ui.box);
   show(head, ui.conn, ui.list, composer);
   void drawXOffer();
+  void drawMic();
   drawSendButton();
   ui.input.focus();
+}
+
+// ── Voice messages (ADR 0100): recorded here, sent as the app sends one, its words written by the server ──────────────
+
+const take = { rec: null as Recorder | null, beat: undefined as ReturnType<typeof setInterval> | undefined };
+
+/** The microphone shows only where voice messages are on for this person (`GET …/voice/allowed`). */
+async function drawMic() {
+  if (!ui.mic || !api || !orgId) return;
+  const out = await api.get<{ allowed: boolean }>(`/organizations/${orgId}/voice/allowed`).catch(() => null);
+  ui.mic.hidden = !out?.allowed;
+}
+
+async function startTake() {
+  if (take.rec || !ui.rec) return;
+  const r = await startRecording();
+  if (r === "denied") {
+    // Chrome shows no microphone prompt in a side panel: asked once on a page of the extension's own.
+    void chrome.tabs.create({ url: chrome.runtime.getURL("mic.html") });
+    return;
+  }
+  if (r === "none") {
+    if (ui.mic) ui.mic.title = t("voiceNoMic");
+    return;
+  }
+  take.rec = r;
+  const bars = Array.from({ length: 40 }, () => el("i", {}));
+  const time = el("span", { className: "rec__time" }, "0:00");
+  const cancel = el("button", { type: "button", className: "rec__cancel", title: t("voiceCancel") }, icon("close", 14));
+  cancel.setAttribute("aria-label", t("voiceCancel"));
+  cancel.onclick = () => endTake(false);
+  ui.rec.replaceChildren(
+    cancel,
+    el("span", { className: "rec__dot", ariaHidden: "true" }),
+    el("span", { className: "rec__wave", ariaHidden: "true" }, ...bars),
+    time,
+  );
+  const levels: number[] = new Array(bars.length).fill(0);
+  take.beat = setInterval(() => {
+    if (!take.rec) return;
+    levels.shift();
+    levels.push(take.rec.level());
+    bars.forEach((b, i) => {
+      b.style.height = `${Math.max(3, Math.round((levels[i] ?? 0) * 22))}px`;
+    });
+    time.textContent = clock(take.rec.elapsedMs());
+    if (take.rec.elapsedMs() >= VOICE_MAX_MS) endTake(true);
+  }, 100);
+  drawTake(true);
+}
+
+function drawTake(on: boolean) {
+  ui.box?.classList.toggle("box--rec", on);
+  if (ui.rec) ui.rec.hidden = !on;
+  if (ui.markButton) ui.markButton.hidden = on;
+  if (ui.input) ui.input.hidden = on;
+  if (ui.mic && on) ui.mic.hidden = true;
+  if (!on) void drawMic();
+  drawSendButton();
+}
+
+/** Ends the take: sent, or let go. */
+function endTake(send: boolean) {
+  const r = take.rec;
+  take.rec = null;
+  clearInterval(take.beat);
+  drawTake(false);
+  if (!r) return;
+  if (!send) return r.cancel();
+  void r.stop().then((done) => sendTake(done.blob, done.durationMs, done.peaks));
+}
+
+async function sendTake(blob: Blob, durationMs: number, peaks: number[]) {
+  if (!api || !orgId || !channelId || durationMs < 600 || blob.size === 0) return;
+  const clientId = crypto.randomUUID();
+  const node = el(
+    "div",
+    { className: "msg msg--me msg--voice msg--pending" },
+    icon("mic", 14),
+    el("span", {}, clock(durationMs)),
+  );
+  ui.list?.querySelector(".empty")?.remove();
+  ui.list?.append(node);
+  state.pending.set(clientId, node);
+  scrollDown(true);
+  setWorking(true, null);
+  const form = new FormData();
+  form.append("file", blob, blob.type.includes("ogg") ? "voz.ogg" : "voz.webm");
+  form.append("durationMs", String(durationMs));
+  form.append("peaks", JSON.stringify(peaks));
+  form.append("clientId", clientId);
+  form.append("language", chrome.i18n.getUILanguage().toLowerCase().startsWith("pt") ? "pt" : "en");
+  const ok = await fetch(`${api.origin}/api/app/organizations/${orgId}/channels/${channelId}/voice`, {
+    method: "POST",
+    credentials: "include",
+    body: form,
+  })
+    .then((res) => res.ok)
+    .catch(() => false);
+  if (!ok) voiceFailed(clientId, t("voiceFailed"));
+}
+
+function voiceFailed(clientId: string, why: string) {
+  const node = state.pending.get(clientId);
+  if (!node) return;
+  state.pending.delete(clientId);
+  node.classList.remove("msg--pending");
+  node.classList.add("msg--failed");
+  node.title = why;
+  node.append(el("span", { className: "msg__why" }, why));
+  setWorking(false, null);
 }
 
 /**
@@ -495,6 +611,10 @@ function addMessage(m: Message) {
   const mine = m.author.type === "person";
   const pending = m.clientId ? state.pending.get(m.clientId) : undefined;
   const node = bubble(m.body, mine);
+  if (mine && m.meta?.voice) {
+    node.classList.add("msg--voice");
+    node.prepend(icon("mic", 14));
+  }
   if (!mine && !(state.draft && (m.agentRunId === state.draft.runId || !m.agentRunId))) withWho(node);
   if (pending) {
     pending.replaceWith(node);
@@ -696,15 +816,16 @@ function setWorking(on: boolean, runId: string | null) {
 function drawSendButton() {
   const b = ui.send;
   if (!b) return;
-  const stop = state.working && !(ui.input?.value.trim() ?? "");
+  const stop = !take.rec && state.working && !(ui.input?.value.trim() ?? "");
   b.replaceChildren(icon(stop ? "stop" : "send", stop ? 16 : 18));
-  b.title = stop ? t("panelStop") : t("panelSend");
+  b.title = take.rec ? t("voiceSend") : stop ? t("panelStop") : t("panelSend");
   b.setAttribute("aria-label", b.title);
   b.dataset.stop = stop ? "1" : "";
 }
 
 function onSendButton() {
-  if (ui.send?.dataset.stop) void stopRun();
+  if (take.rec) endTake(true);
+  else if (ui.send?.dataset.stop) void stopRun();
   else void sendMessage();
 }
 
@@ -809,6 +930,10 @@ function stopSession() {
 
 /** An agent's call to this browser (`tab.call`): done on this tab, and its answer sent back. */
 function onUserEvent(event: LiveEvent) {
+  if (event.type === "voice.dropped" && typeof event.clientId === "string") {
+    voiceFailed(event.clientId, t("voiceDropped"));
+    return;
+  }
   if (event.type !== "tab.call" || event.linkId !== linkId || typeof event.id !== "string") return;
   const id = event.id;
   const reply = (out: unknown) =>

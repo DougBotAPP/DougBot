@@ -564,5 +564,38 @@
   },
   "xFailed": {
     "message": "Sua resposta subiu no X, mas não chegou ao agente X. Veja se este painel está conectado e tente de novo."
+  },
+  "voiceRecord": {
+    "message": "Gravar áudio"
+  },
+  "voiceCancel": {
+    "message": "Descartar"
+  },
+  "voiceNoMic": {
+    "message": "Nenhum microfone encontrado."
+  },
+  "voiceDropped": {
+    "message": "Não deu para entender o áudio."
+  },
+  "voiceFailed": {
+    "message": "O áudio não foi. Grave de novo."
+  },
+  "micTitle": {
+    "message": "Permitir o microfone"
+  },
+  "micLead": {
+    "message": "O Chrome pergunta uma vez aqui. Depois é só gravar pelo painel."
+  },
+  "micAllow": {
+    "message": "Permitir microfone"
+  },
+  "micAllowed": {
+    "message": "Pronto. Volte ao painel e grave."
+  },
+  "micDenied": {
+    "message": "O microfone está bloqueado. Libere no cadeado da barra de endereço e tente de novo."
+  },
+  "voiceSend": {
+    "message": "Enviar áudio"
   }
 }

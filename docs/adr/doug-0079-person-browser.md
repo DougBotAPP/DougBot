@@ -178,8 +178,11 @@ Only the identity's tokens (`dougbot-tokens.css`) and the fonts already packed; 
 
 ## Addendum 2026-12-09: DougBot's glass, laid out as a chat app
 
-The owner found the panel of the addendum above did not read as DougBot. It now takes the app's own glass, the dark
-values of `vidro.css` (docs/adr/doug-0055-redesign-vidro.md) with its grain, dark as the app opens, and a chat app's
+The owner found the panel of the addendum above did not read as DougBot. It now takes the app's own glass, the values
+of `vidro.css` (docs/adr/doug-0055-redesign-vidro.md) in the person's theme, dark or light, with its grain, and a chat app's
 layout: the agent as the app's header pill, a first look with one question and the usual work as chips, the person's
 words in the app's graphite bubble and the agent's answer at the column's width, what the agent does and asks as a
-glass card over the composer. No line for the page: the panel belongs to its tab, so the page is the one beside it. Beside the agent's name, its AI, as the app's picker: Automático or a model the workspace can use (`GET …/models`), saved on the agent (`PATCH …/agents/{id}`) with a key of the model's provider; shown only for an agent on an API model this person may change, a computer's brain being changed in the app.
+glass card over the composer. No line for the page: the panel belongs to its tab, so the page is the one beside it. Beside the agent's name, its AI, as the app's picker: Automático or a model the workspace can use (`GET …/models`), saved on the agent (`PATCH …/agents/{id}`) with a key of the model's provider; shown only for an agent on an API model this person may change, a computer's brain being changed in the app. Corners stay small (12 on 40, 10 on 32, the composer 16). A microphone beside send records a voice message as the app does
+(ADR 0100: `POST …/channels/{id}/voice`, shown only when `GET …/voice/allowed` says so), its words written by the
+server. Chrome shows no microphone prompt in a side panel, so the first take opens `mic.html`, a page of the
+extension's own, where Chrome asks once; the grant holds for the panel, and the page closes itself.

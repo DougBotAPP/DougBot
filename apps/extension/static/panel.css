@@ -32,7 +32,7 @@
   src: url("fonts/manrope-latin-wght-normal.woff2") format("woff2-variations");
 }
 /* The glass of the app (docs/adr/doug-0055-redesign-vidro.md, vidro.css), its dark values: the panel is DougBot's own
- * look, dark as the app opens, laid out as a chat app's (docs/adr/doug-0079-person-browser.md, addendum 2026-12-09). */
+ * look in the person's theme, laid out as a chat app's (docs/adr/doug-0079-person-browser.md, addendum 2026-12-09). */
 :root {
   color-scheme: dark;
   --vd-ground: #070807;
@@ -65,6 +65,8 @@
   --vd-on-green: #0a0a0a;
   --vd-green-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 10px 24px -10px rgba(156, 250, 5, 0.6);
   --vd-mine: #232524;
+  --vd-on-mine: #f2f3ef;
+  --vd-hair-2: rgba(255, 255, 255, 0.16);
   --vd-bubble: linear-gradient(160deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0.035) 100%);
   --vd-bubble-edge: inset 0 1px 0 rgba(255, 255, 255, 0.11), inset 0 0 0 1px rgba(255, 255, 255, 0.085);
   --vd-ground-art:
@@ -73,6 +75,64 @@
     radial-gradient(500px 300px at 40% 110%, rgba(170, 176, 184, 0.08), transparent 70%);
   --control-h: 40px;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+/* The app's light glass (vidro.css's `[data-theme="light"]`): ice ground, white glass, the deep lime for small words. */
+[data-theme="light"] {
+  color-scheme: light;
+  --vd-ground: #eef0ec;
+  --vd-base: #f6f7f4;
+  --vd-ink: #0d0e0c;
+  --vd-ink-2: rgba(13, 14, 12, 0.74);
+  --vd-ink-3: rgba(13, 14, 12, 0.62);
+  --vd-hair: rgba(13, 14, 12, 0.08);
+  --vd-hair-2: rgba(13, 14, 12, 0.16);
+  --vd-accent: #367300;
+  --vd-glass: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.92),
+    rgba(255, 255, 255, 0.6) 45%,
+    rgba(246, 248, 250, 0.72)
+  );
+  --vd-rim: linear-gradient(
+    140deg,
+    #fff 0%,
+    rgba(255, 255, 255, 0.95) 18%,
+    rgba(190, 198, 206, 0.7) 38%,
+    rgba(255, 255, 255, 0.5) 55%,
+    rgba(170, 178, 186, 0.75) 78%,
+    #fff 100%
+  );
+  --vd-shadow: inset 0 2px 0 #fff, inset 0 0 14px rgba(255, 255, 255, 0.6), 0 14px 30px -16px rgba(20, 24, 16, 0.22);
+  --vd-pill: linear-gradient(160deg, rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0.3) 55%, rgba(255, 255, 255, 0.55));
+  --vd-pill-hover: linear-gradient(160deg, #fff, rgba(255, 255, 255, 0.7));
+  --vd-pill-shadow:
+    inset 0 1.5px 0 #fff, inset 0 0 0 1.5px rgba(255, 255, 255, 0.95), inset 0 0 10px rgba(255, 255, 255, 0.55),
+    0 0 0 0.5px rgba(13, 14, 12, 0.12), 0 8px 16px -10px rgba(13, 14, 12, 0.3);
+  --vd-green: linear-gradient(160deg, rgba(214, 255, 110, 0.85), rgba(156, 250, 5, 0.55) 55%, rgba(190, 255, 70, 0.75));
+  --vd-on-green: #173a00;
+  --vd-green-shadow:
+    inset 0 1.5px 0 #fff, inset 0 0 0 1.5px rgba(255, 255, 255, 0.85), inset 0 0 12px rgba(255, 255, 255, 0.5),
+    0 0 0 0.5px rgba(80, 150, 0, 0.35), 0 10px 22px -12px rgba(110, 200, 0, 0.6);
+  --vd-mine: linear-gradient(160deg, rgba(214, 255, 120, 0.5), rgba(156, 250, 5, 0.2) 60%, rgba(200, 255, 110, 0.38));
+  --vd-on-mine: #0d0e0c;
+  --vd-bubble: linear-gradient(180deg, #fff, #fbfcfa);
+  --vd-bubble-edge: inset 0 0 0 1px rgba(13, 14, 12, 0.1);
+  --vd-ground-art:
+    radial-gradient(600px 400px at 0 0, rgba(156, 250, 5, 0.07), transparent 70%),
+    radial-gradient(500px 400px at 100% 55%, rgba(210, 214, 220, 0.45), transparent 70%),
+    radial-gradient(500px 300px at 40% 110%, rgba(200, 206, 214, 0.45), transparent 70%);
+}
+[data-theme="light"] .marks {
+  background: rgba(156, 250, 5, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(54, 115, 0, 0.25);
+}
+[data-theme="light"] .tool[data-on="1"],
+[data-theme="light"] .tool[data-on="1"]:hover {
+  background: rgba(156, 250, 5, 0.18);
+  box-shadow: inset 0 0 0 1px rgba(54, 115, 0, 0.35);
+}
+[data-theme="light"] .bar[data-tone] .bar__dot {
+  box-shadow: 0 0 0 3px rgba(54, 115, 0, 0.16);
 }
 /* On the body: Chrome puts its own font on an extension page's body, over anything set higher. */
 body {
@@ -154,7 +214,7 @@ input {
   height: var(--control-h);
   padding: 0 16px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 12px;
   background: var(--vd-pill);
   box-shadow: var(--vd-pill-shadow);
   color: var(--vd-ink);
@@ -179,7 +239,7 @@ button {
   height: var(--control-h);
   padding: 0 20px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 12px;
   font: inherit;
   font-weight: 600;
   cursor: pointer;
@@ -199,6 +259,7 @@ button:active {
   margin-top: 8px;
 }
 button.small {
+  border-radius: 10px;
   height: 32px;
   padding: 0 14px;
   font-size: 13px;
@@ -249,7 +310,7 @@ select:focus-visible {
   padding: 0 12px;
   flex: none;
 }
-/* The pill: 14 = the face's 10 + its 4 from the edge. */
+/* The pill: 12 = the face's 8 + its 4 from the edge. */
 .who-pill {
   position: relative;
   display: inline-flex;
@@ -259,7 +320,7 @@ select:focus-visible {
   height: 40px;
   margin: 0;
   padding: 0 4px;
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--vd-pill);
   box-shadow: var(--vd-pill-shadow);
   color: var(--vd-ink-2);
@@ -299,6 +360,7 @@ select:focus-visible {
   object-fit: cover;
 }
 .face--s {
+  border-radius: 8px;
   width: 32px;
   height: 32px;
   font-size: 14px;
@@ -341,7 +403,7 @@ select:focus-visible {
   align-items: center;
   min-width: 0;
   height: 32px;
-  border-radius: 999px;
+  border-radius: 10px;
   background: var(--vd-pill);
   box-shadow: var(--vd-pill-shadow);
   color: var(--vd-ink-3);
@@ -409,7 +471,7 @@ select:focus-visible {
 .conn {
   margin: 0 12px 8px;
   padding: 8px 14px;
-  border-radius: 999px;
+  border-radius: 12px;
   background: var(--vd-pill);
   color: var(--vd-ink-2);
   font-size: 12px;
@@ -436,7 +498,7 @@ select:focus-visible {
   scrollbar-color: transparent transparent;
 }
 .chat:hover {
-  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+  scrollbar-color: var(--vd-hair-2) transparent;
 }
 /* The first look, as a chat app's: the agent, one question, the usual work as chips. */
 .empty {
@@ -474,7 +536,7 @@ select:focus-visible {
   gap: 8px;
   height: 36px;
   padding: 0 14px 0 12px;
-  border-radius: 11px;
+  border-radius: 10px;
   background: var(--vd-pill);
   box-shadow: var(--vd-pill-shadow);
   color: var(--vd-ink);
@@ -513,9 +575,10 @@ select:focus-visible {
 .msg--me {
   align-self: flex-end;
   padding: 10px 14px;
-  border-radius: 20px 20px 6px 20px;
+  border-radius: 14px 14px 4px 14px;
   background: var(--vd-mine);
   box-shadow: var(--vd-pill-shadow);
+  color: var(--vd-on-mine);
   white-space: pre-wrap;
 }
 /* The agent's: the answer itself, the column's width, as a chat app's. */
@@ -608,7 +671,7 @@ select:focus-visible {
   align-self: flex-start;
   max-width: 100%;
   padding: 10px 14px;
-  border-radius: 4px 20px 20px 20px;
+  border-radius: 4px 14px 14px 14px;
   background: var(--vd-bubble);
   box-shadow: var(--vd-bubble-edge);
   font-size: 13px;
@@ -626,7 +689,7 @@ select:focus-visible {
   width: 12px;
   height: 12px;
   flex: none;
-  border: 2px solid rgba(255, 255, 255, 0.16);
+  border: 2px solid var(--vd-hair-2);
   border-top-color: var(--vd-accent);
   border-radius: 50%;
   animation: db-spin 0.9s linear infinite;
@@ -686,7 +749,7 @@ select:focus-visible {
   height: 32px;
   padding: 0 10px 0 8px;
   margin-left: -8px;
-  border-radius: 999px;
+  border-radius: 10px;
   background: transparent;
   color: var(--vd-ink-3);
   font: 500 13px / 18px var(--db-f-texto);
@@ -745,7 +808,7 @@ select:focus-visible {
   gap: 8px 10px;
   padding: 10px 10px 10px 14px;
   border: 1.5px solid transparent;
-  border-radius: 20px;
+  border-radius: 14px;
   background:
     var(--vd-glass) padding-box,
     linear-gradient(var(--vd-base), var(--vd-base)) padding-box,
@@ -807,7 +870,7 @@ button.icon-btn:hover {
   justify-content: space-between;
   gap: 8px;
   padding: 8px 8px 8px 14px;
-  border-radius: 999px;
+  border-radius: 12px;
   background: rgba(197, 255, 82, 0.1);
   box-shadow: inset 0 0 0 1px rgba(197, 255, 82, 0.22);
   font-size: 12px;
@@ -818,7 +881,7 @@ button.icon-btn:hover {
 .marks .link {
   height: 24px;
   padding: 0 10px;
-  border-radius: 999px;
+  border-radius: 8px;
   background: var(--vd-pill);
   color: var(--vd-ink);
   font-weight: 600;
@@ -831,7 +894,7 @@ button.icon-btn:hover {
   gap: 4px;
   padding: 8px;
   border: 1.5px solid transparent;
-  border-radius: 24px;
+  border-radius: 16px;
   background:
     var(--vd-glass) padding-box,
     linear-gradient(var(--vd-base), var(--vd-base)) padding-box,
@@ -869,17 +932,19 @@ button.icon-btn:hover {
 .input:focus-visible {
   outline: none;
 }
+/* Marcar: a small tool, 28 high, its words at 12. */
 .tool {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 12px 0 10px;
+  gap: 4px;
+  height: 28px;
+  padding: 0 10px 0 8px;
   flex: none;
+  border-radius: 8px;
   background: var(--vd-pill);
   box-shadow: var(--vd-pill-shadow);
   color: var(--vd-ink-2);
-  font: 500 13px / 18px var(--db-f-texto);
+  font: 500 12px / 16px var(--db-f-texto);
 }
 .tool:hover {
   background: var(--vd-pill-hover);
@@ -913,6 +978,117 @@ button.icon-btn:hover {
   box-shadow: none;
 }
 
+/* The microphone's own page (mic.html): the connect view's column, centered. */
+.page-mic .view {
+  width: 100%;
+  max-width: 420px;
+  margin: auto;
+}
+/* The microphone beside send, a quiet round button. */
+.mic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  flex: none;
+  background: transparent;
+  color: var(--vd-ink-2);
+}
+.mic:hover {
+  background: var(--vd-pill);
+  color: var(--vd-ink);
+}
+.mic[hidden],
+.tool[hidden],
+.input[hidden],
+.rec[hidden] {
+  display: none;
+}
+/* Recording: the take's line takes the composer, discard on the left, the live wave and its time, send on the right. */
+.rec {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+}
+.rec__cancel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  flex: none;
+  border-radius: 8px;
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+  color: var(--vd-ink-2);
+}
+.rec__cancel:hover {
+  color: var(--vd-ink);
+}
+.rec__dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--db-erro);
+  animation: db-breathe 1.2s ease-in-out infinite;
+}
+.rec__wave {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  overflow: hidden;
+}
+.rec__wave > i {
+  flex: none;
+  width: 3px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--vd-ink-2);
+  transition: height 0.1s linear;
+}
+.rec__time {
+  flex: none;
+  color: var(--vd-ink-2);
+  font: 500 12px / 16px var(--db-f-codigo);
+  font-variant-numeric: tabular-nums;
+}
+.box--rec .row__gap {
+  display: none;
+}
+.box--rec .row {
+  min-height: 36px;
+}
+/* A voice message: the microphone before its words (or its length while its words are on the way). */
+.msg--voice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  white-space: normal;
+}
+.msg--voice > .icon {
+  margin-top: calc(0.5lh - 7px);
+  color: var(--vd-ink-3);
+}
+.msg--voice.msg--failed {
+  flex-wrap: wrap;
+}
+.msg__why {
+  flex-basis: 100%;
+  color: var(--db-erro);
+  font-size: 12px;
+  line-height: 16px;
+}
+
 @keyframes db-spin {
   to {
     transform: rotate(360deg);
@@ -938,7 +1114,8 @@ button.icon-btn:hover {
   .marks,
   .ring,
   .status__dot,
-  .trail__steps li::before {
+  .trail__steps li::before,
+  .rec__dot {
     animation: none;
   }
 }

@@ -104,7 +104,7 @@ const pkg = (await Bun.file(join(here, "package.json")).json()) as { version: st
 await rm(dist, { recursive: true, force: true });
 await mkdir(dist, { recursive: true });
 const built = await Bun.build({
-  entrypoints: ["background.ts", "panel.ts", "options.ts", "onboarding.ts"].map((f) => join(here, "src", f)),
+  entrypoints: ["background.ts", "panel.ts", "options.ts", "onboarding.ts", "mic.ts"].map((f) => join(here, "src", f)),
   outdir: dist,
   target: "browser",
   format: "esm",

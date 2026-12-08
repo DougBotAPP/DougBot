@@ -564,5 +564,38 @@
   },
   "xFailed": {
     "message": "Your reply went up on X, but it didn't reach the X agent. Check that this panel is signed in and try again."
+  },
+  "voiceRecord": {
+    "message": "Record audio"
+  },
+  "voiceCancel": {
+    "message": "Discard"
+  },
+  "voiceNoMic": {
+    "message": "No microphone found."
+  },
+  "voiceDropped": {
+    "message": "Couldn't make out the audio."
+  },
+  "voiceFailed": {
+    "message": "The audio didn't go. Record it again."
+  },
+  "micTitle": {
+    "message": "Allow the microphone"
+  },
+  "micLead": {
+    "message": "Chrome asks once here. Then just record from the panel."
+  },
+  "micAllow": {
+    "message": "Allow microphone"
+  },
+  "micAllowed": {
+    "message": "Done. Go back to the panel and record."
+  },
+  "micDenied": {
+    "message": "The microphone is blocked. Allow it from the lock in the address bar and try again."
+  },
+  "voiceSend": {
+    "message": "Send audio"
   }
 }
