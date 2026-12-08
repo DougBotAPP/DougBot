@@ -2320,7 +2320,7 @@
       }
     },
     /**
-     * The conversations sidebar keeps one edge on each side (ui-polish 68): what starts a line of it (the workspace's
+     * The conversations sidebar keeps one edge on each side (ui-polish 71): what starts a line of it (the workspace's
      * mark, the first tab's word or the open search's glyph, the Doug's face, the first pinned face, every row's face)
      * starts on one left edge, and what ends one (the last glyph of the workspace's line and of the tabs', every time)
      * ends on one right edge, within 1px of where most of them stand. A time that stepped aside for its row's "…" (a

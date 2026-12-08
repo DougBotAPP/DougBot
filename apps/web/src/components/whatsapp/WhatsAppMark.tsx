@@ -1,8 +1,14 @@
-/** WhatsApp's own mark (the connector catalog's `whatsapp.svg`), in the text's colour: the product's official logo. */
-export function WhatsAppMark({ size = 16 }: { size?: number }) {
+import type { CSSProperties } from "react";
+
+/**
+ * WhatsApp's own mark (the connector catalog's `whatsapp.svg`), in the text's colour: the product's official logo.
+ * `inline` sets it in a line of words, as the kit's `Icon inline`: its middle on the words' capitals' middle.
+ */
+export function WhatsAppMark({ size = 16, inline }: { size?: number; inline?: boolean }) {
   return (
     <svg
-      className="ac-icon wa-mark"
+      className={inline ? "ac-icon ac-icon--inline wa-mark" : "ac-icon wa-mark"}
+      style={inline ? ({ "--glyph": `${size}px` } as CSSProperties) : undefined}
       width={size}
       height={size}
       viewBox="0 0 24 24"

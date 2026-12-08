@@ -5,7 +5,7 @@ setupDom();
 
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import { useState } from "react";
-import { Composer, type ComposerFormatLabels, type ComposerProps, FORMAT_KINDS } from "../src";
+import { Button, Composer, type ComposerFormatLabels, type ComposerProps, FORMAT_KINDS, MenuItem } from "../src";
 import { EDGE_ROOM, placeOverSelection, TIP_GAP } from "../src/floating";
 
 afterEach(cleanup);
@@ -138,6 +138,79 @@ describe("the composer's row", () => {
       back(window, "AudioContext", had.audio);
       back(navigator, "mediaDevices", had.devices);
     }
+  });
+
+  test('more things the box sends are items of the "+" menu, after its own and a line', async () => {
+    const picked: string[] = [];
+    const more = (
+      <>
+        <MenuItem icon="bolt" onSelect={() => picked.push("quick")}>
+          Respostas rápidas
+        </MenuItem>
+        <MenuItem icon="drive" onSelect={() => picked.push("drive")}>
+          Arquivo do Drive
+        </MenuItem>
+      </>
+    );
+    // With no emoji the "+" only attached: with more to send it is a menu.
+    render(<Box emoji={undefined} plusLabel="Anexar e mais" plusItems={more} />);
+    const plus = body().getByRole("button", { name: "Anexar e mais" });
+    await act(async () => plus.focus());
+    await act(async () => fireEvent.keyDown(plus, { key: "Enter" }));
+    const menu = body().getByRole("menu", { name: "Anexar e mais" });
+    const rows = () => [...menu.children].map((c) => (c.getAttribute("role") === "separator" ? "—" : c.textContent));
+    expect(rows()).toEqual(["Anexar arquivo", "—", "Respostas rápidas", "Arquivo do Drive"]);
+    await act(async () => fireEvent.click(within(menu).getByRole("menuitem", { name: "Arquivo do Drive" })));
+    expect(picked).toEqual(["drive"]);
+    cleanup();
+
+    // With the box's own (emoji) they come after all of it, one line between the two groups.
+    render(<Box plusLabel="Anexar e mais" plusItems={more} />);
+    const again = body().getByRole("button", { name: "Anexar e mais" });
+    await act(async () => again.focus());
+    await act(async () => fireEvent.keyDown(again, { key: "Enter" }));
+    const items = [...body().getByRole("menu").children];
+    expect(items.map((c) => (c.getAttribute("role") === "separator" ? "—" : c.textContent))).toEqual([
+      "Anexar arquivo",
+      "Emoji",
+      "—",
+      "Respostas rápidas",
+      "Arquivo do Drive",
+    ]);
+  });
+
+  test('a box that can\'t send keeps a plain "+", off: nothing more to send from it', () => {
+    render(
+      <Box
+        emoji={undefined}
+        disabled
+        plusLabel="Anexar e mais"
+        plusItems={<MenuItem onSelect={() => {}}>Respostas rápidas</MenuItem>}
+      />,
+    );
+    const plus = body().getByRole("button", { name: "Anexar arquivo" }) as HTMLButtonElement;
+    expect(plus.disabled).toBe(true);
+    expect(plus.getAttribute("aria-haspopup")).toBeNull();
+    expect(body().queryByRole("button", { name: "Anexar e mais" })).toBeNull();
+  });
+
+  test("the box's own tool stands before send, with words in the box too, and steps aside in a box that can't send", async () => {
+    const tool = <Button variant="ghost" size="sm" iconOnly icon="sparkle" aria-label="Escrever com IA" />;
+    const names = () =>
+      Array.from(document.querySelectorAll(".ac-composer__row :is(button, textarea)")).map((el) =>
+        el.getAttribute("aria-label"),
+      );
+    render(<Box tool={tool} />);
+    expect(names()).toEqual(["Anexar arquivo", "Mensagem para #eng", "Escrever com IA", "Enviar"]);
+    // Its span draws nothing: the button is one of the bar's own.
+    const sheet = await css();
+    expect(sheet.split("\n.ac-composer__tool {")[1]?.split("}")[0]).toContain("display: contents;");
+    cleanup();
+    render(<Box start="" tool={tool} />);
+    expect(names()).toEqual(["Anexar arquivo", "Mensagem para #eng", "Escrever com IA", "Enviar"]);
+    cleanup();
+    render(<Box disabled tool={tool} />);
+    expect(names()).not.toContain("Escrever com IA");
   });
 
   test("pills keep a line over the row, and the card's empty room is the text box's", () => {

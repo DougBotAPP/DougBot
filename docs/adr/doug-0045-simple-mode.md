@@ -437,7 +437,7 @@ pins and categories (`SidebarView`), drawn with less.
    that line's end. No role tag beside the name (an agent with nothing said yet shows its role as its line), no pin
    glyph, and a presence dot only on a person who is around: an agent's row shows none. A count that doesn't call the
    person (a group with no mention of them) is a quiet grey.
-7. **One edge on each side** (ui-polish 68, geometry rule `sideedge`): the workspace's mark, the first tab's word and
+7. **One edge on each side** (ui-polish 71, geometry rule `sideedge`): the workspace's mark, the first tab's word and
    every face start `--side-in` inside the card, and the glyphs and the times end as far from its other side.
 
 The phone app and the site's own Conversas in a phone's browser (`HomeRoster`) are unchanged: this bar shows on a wide

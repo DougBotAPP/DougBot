@@ -104,3 +104,11 @@ the Doug for the team and the quiet minutes after a person writes (`updateWhatsA
 reads and changes a group's autopilot, trigger, who may call it, allowed actions and instructions
 (`setWhatsAppGroupConfig`). Both keep the services' own check (`manage_connectors`), so a member who could not change
 them on the screen cannot by talking either; with nothing to change they only read.
+
+## Addendum 2026-12-08: on the web, the choice is among the number's settings
+
+The question stood over the conversations of a connected number, with Sim and Não, on every visit: one more line
+between a person and what they came to read, for a choice made once. On the web it is now a switch among the number's
+settings ("Configurar número", `NumberDialog`), "Falar com o Doug por este número", saved with the rest as on the
+phone (`PATCH …/whatsapp/accounts/{id}` with `teamDoug`, sent only when it changed). Who may change it and what it
+does are as before, and an older server that sends no `teamDoug` shows no switch.

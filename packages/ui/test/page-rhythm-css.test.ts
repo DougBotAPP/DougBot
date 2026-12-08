@@ -239,16 +239,19 @@ describe("the toolbar", () => {
     ).toContain("flex: 1 1 auto;");
   });
 
-  test("an empty search field gives the hidden hint's room back to its words", () => {
+  test("an empty search field gives the hidden hint's room back to its words, never the room of a control at its end", () => {
+    // `--end-room` is what a control that stays at the field's end takes (a filter's button), 0 without one.
+    const room = "padding-right: calc(var(--control-px-sm) + var(--end-room, 0px));";
     expect(
       body(".ac-searchfield:not(:has(> .ac-searchfield__clear, > .ac-searchfield__hint)) .ac-searchfield__input"),
-    ).toContain("padding-right: var(--control-px-sm);");
+    ).toContain(room);
+    // A phone shows no key hint, and its rule comes later with the same weight: it keeps the end's room too.
     expect(
       body(
         ".ac-searchfield:not(:has(> .ac-searchfield__clear)) .ac-searchfield__input",
         media("(max-width: 760px), (pointer: coarse)"),
       ),
-    ).toContain("padding-right: var(--control-px-sm);");
+    ).toContain(room);
   });
 
   test("a filter's option ends with its count, then the check", () => {

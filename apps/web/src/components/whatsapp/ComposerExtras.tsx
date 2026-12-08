@@ -26,11 +26,13 @@ import {
   Icon,
   type IconName,
   Input,
+  Menu,
+  MenuItem,
   SearchInput,
   Spinner,
   Textarea,
 } from "@dougbot/ui";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { fillQuickReply, parsePixAmount } from "@/components/whatsapp/composer-rules";
@@ -338,12 +340,23 @@ function DrivePickerDialog({
   );
 }
 
+/** What the box's extras give the composer: lines for its menus and what those lines open over it. */
+export interface ComposerExtrasParts {
+  /** In the "+" menu, after attach and emoji: what adds something to the conversation. Null when there is none. */
+  plusItems: ReactNode;
+  /** The sparkle's menu, at the box's right: what an AI writes here. Null when there is none. */
+  tool: ReactNode;
+  /** Over the box: the quick replies ("/" opens them too), the Pix drawer, and the dialogs. */
+  panels: ReactNode;
+}
+
 /**
- * Composer productivity extras for WhatsApp: slash-triggered quick replies popover & manager,
- * AI reply / follow-up drafts (never auto-sent), Drive file picker, inline Pix drawer,
- * and AI voice note synthesis.
+ * What a WhatsApp conversation's box does beyond words and files: quick replies ("/" and their manager), a reply or a
+ * follow-up drafted by an AI (never sent on its own), a Drive file, a Pix charge, and the words as an AI voice message.
+ * Each one is a line of the box's own two menus, never a row of buttons over it: what adds something to the
+ * conversation goes in "+", what an AI writes in the sparkle.
  */
-export function ComposerExtras({
+export function useComposerExtras({
   account,
   chat,
   chatId,
@@ -353,7 +366,7 @@ export function ComposerExtras({
   showPixBar,
   onShowPixBarChange,
   w,
-}: ComposerExtrasProps) {
+}: ComposerExtrasProps): ComposerExtrasParts {
   const { org } = useOrg();
   const api = useApi();
   const toast = useToast();
@@ -376,7 +389,6 @@ export function ComposerExtras({
   const [driveOpen, setDriveOpen] = useState(false);
   const [pixAmount, setPixAmount] = useState("");
   const [pixDesc, setPixDesc] = useState("");
-  const [suggestKind, setSuggestKind] = useState<"reply" | "followup" | null>(null);
 
   const slashTriggered = connected && canQuick && text.startsWith("/") && !text.includes("\n");
   const popoverOpen = slashTriggered || quickOpen;
@@ -391,8 +403,6 @@ export function ComposerExtras({
     );
   }, [replies, slashTriggered, text]);
 
-  if (!canQuick && !canSuggest && !canDrive && !canPix && !canVoice) return null;
-
   const pickQuickReply = (reply: WhatsAppQuickReply) => {
     const filled = fillQuickReply(reply.body, chat);
     // A shortcut typed is replaced by its reply; picked from the button, it joins what is already written.
@@ -400,22 +410,16 @@ export function ComposerExtras({
     setQuickOpen(false);
   };
 
-  const runSuggest = (kind: "reply" | "followup") => {
-    setSuggestKind(kind);
+  const runSuggest = (kind: "reply" | "followup") =>
     suggest.mutate(
       { chatId, kind },
       {
         onSuccess: (res) => {
           if (res.text) onChangeText(res.text);
-          setSuggestKind(null);
         },
-        onError: (e) => {
-          toast.show(say(e), "error");
-          setSuggestKind(null);
-        },
+        onError: (e) => toast.show(say(e), "error"),
       },
     );
-  };
 
   const handleSendPix = () => {
     // Enter pressed twice must not charge twice.
@@ -454,209 +458,184 @@ export function ComposerExtras({
     );
   };
 
+  // The words as a voice message: only with words to say and a server whose voices are on.
   const voiceAvailable = canVoice && Boolean(voices.data?.on) && text.trim().length > 0;
   const pixConfigured = Boolean(account.pixConfig?.key);
 
-  return (
-    <div className="wa-conv__extras">
-      {popoverOpen && (
-        <section className="wa-quick-pop" aria-label={w.extras.quickReplies}>
-          <div className="wa-quick-pop__list">
-            {quickReplies.isPending ? (
-              <span className="wa-quick-pop__wait" role="status">
-                <Spinner size={16} />
-              </span>
-            ) : filteredReplies.length === 0 ? (
-              <p className="wa-quick-pop__empty">{w.extras.quickRepliesEmpty}</p>
-            ) : (
-              filteredReplies.map((reply) => (
-                <button
-                  key={reply.id}
-                  type="button"
-                  className="wa-quick-pop__item"
-                  onClick={() => pickQuickReply(reply)}
-                >
-                  <span className="wa-quick-pop__head">
-                    <code className="ac-inlinecode">/{reply.shortcut}</code>
-                    <strong>{reply.title}</strong>
-                  </span>
-                  <span className="wa-quick-pop__body">{reply.body}</span>
-                </button>
-              ))
-            )}
-          </div>
-          <div className="wa-quick-pop__foot">
-            <Button
-              variant="link"
-              onClick={() => {
-                setQuickOpen(false);
-                setManageQuickOpen(true);
-              }}
-            >
-              {w.extras.manageReplies}
-            </Button>
-            {quickOpen && !slashTriggered && (
-              <Button
-                variant="ghost"
-                size="sm"
-                iconOnly
-                icon="close"
-                aria-label={w.connectDialog.close}
-                onClick={() => setQuickOpen(false)}
-              />
-            )}
-          </div>
-        </section>
-      )}
-
-      {showPixBar && canPix && (
-        <section className="wa-pix-drawer" aria-label={w.extras.pix}>
-          <div className="wa-pix-drawer__head">
-            <span className="wa-pix-drawer__title">
-              <Icon name="coin" size={16} />
-              <strong>{w.extras.pix}</strong>
-            </span>
-            <Button
-              variant="ghost"
-              size="sm"
-              iconOnly
-              icon="close"
-              aria-label={w.connectDialog.close}
-              onClick={() => onShowPixBarChange(false)}
-            />
-          </div>
-          {!pixConfigured && <p className="wa-pix-drawer__warn">{w.extras.pixUnconfigured}</p>}
-          <div className="wa-pix-drawer__fields">
-            <Input
-              className="wa-pix-drawer__amount"
-              inputMode="decimal"
-              value={pixAmount}
-              placeholder={w.extras.pixAmountPlaceholder}
-              aria-label={w.extras.pixAmount}
-              onChange={(e) => setPixAmount(e.target.value)}
-            />
-            <Input
-              className="wa-pix-drawer__desc"
-              value={pixDesc}
-              maxLength={200}
-              placeholder={w.extras.pixDescPlaceholder}
-              aria-label={w.extras.pixDesc}
-              onChange={(e) => setPixDesc(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && connected && pixConfigured) {
-                  e.preventDefault();
-                  handleSendPix();
-                }
-              }}
-            />
-            <Button
-              variant="primary"
-              icon="send"
-              loading={sendPix.isPending}
-              disabled={!connected || !pixConfigured}
-              onClick={handleSendPix}
-            >
-              {w.extras.pixSend}
-            </Button>
-          </div>
-        </section>
-      )}
-
-      <div className="wa-extras" role="toolbar" aria-label={w.extras.toolbarLabel}>
+  const plusItems =
+    canQuick || canDrive || canPix ? (
+      <>
         {canQuick && (
-          <Button
-            className="wa-extras__btn"
-            variant="ghost"
-            size="sm"
-            icon="bolt"
-            disabled={!connected}
-            aria-label={w.extras.quickReplies}
-            title={w.extras.quickReplies}
-            aria-pressed={popoverOpen}
-            onClick={() => setQuickOpen((open) => !open)}
-          >
-            {w.extras.quickRepliesShort}
-          </Button>
-        )}
-        {canSuggest && (
-          <>
-            <Button
-              className="wa-extras__btn"
-              variant="ghost"
-              size="sm"
-              icon="sparkle"
-              disabled={!connected || suggest.isPending}
-              loading={suggest.isPending && suggestKind === "reply"}
-              aria-label={w.extras.suggest}
-              title={w.extras.suggest}
-              onClick={() => runSuggest("reply")}
-            >
-              {w.extras.suggestShort}
-            </Button>
-            <Button
-              className="wa-extras__btn"
-              variant="ghost"
-              size="sm"
-              icon="clock"
-              disabled={!connected || suggest.isPending}
-              loading={suggest.isPending && suggestKind === "followup"}
-              title={w.extras.followup}
-              onClick={() => runSuggest("followup")}
-            >
-              {w.extras.followup}
-            </Button>
-          </>
+          <MenuItem icon="bolt" onSelect={() => setQuickOpen(true)}>
+            {w.extras.quickReplies}
+          </MenuItem>
         )}
         {canDrive && (
-          <Button
-            className="wa-extras__btn"
-            variant="ghost"
-            size="sm"
-            icon="drive"
-            disabled={!connected}
-            title={w.extras.drive}
-            onClick={() => setDriveOpen(true)}
-          >
-            {w.extras.drive}
-          </Button>
+          <MenuItem icon="drive" onSelect={() => setDriveOpen(true)}>
+            {w.extras.drivePlus}
+          </MenuItem>
         )}
         {canPix && (
+          <MenuItem icon="coin" onSelect={() => onShowPixBarChange(true)}>
+            {w.extras.pixPlus}
+          </MenuItem>
+        )}
+      </>
+    ) : null;
+
+  const tool =
+    connected && (canSuggest || voiceAvailable) ? (
+      <Menu
+        side="top"
+        align="end"
+        label={w.extras.aiMenu}
+        trigger={
           <Button
-            className="wa-extras__btn"
             variant="ghost"
             size="sm"
-            icon="coin"
-            disabled={!connected}
-            title={w.extras.pix}
-            aria-pressed={showPixBar}
-            onClick={() => onShowPixBarChange(!showPixBar)}
-          >
-            {w.extras.pix}
-          </Button>
+            iconOnly
+            icon="sparkle"
+            aria-label={w.extras.aiMenu}
+            title={w.extras.aiMenu}
+            loading={suggest.isPending || sendVoice.isPending}
+          />
+        }
+      >
+        {canSuggest && (
+          <>
+            <MenuItem icon="sparkle" onSelect={() => runSuggest("reply")}>
+              {w.extras.suggest}
+            </MenuItem>
+            <MenuItem icon="clock" onSelect={() => runSuggest("followup")}>
+              {w.extras.followup}
+            </MenuItem>
+          </>
         )}
         {voiceAvailable && (
-          <Button
-            className="wa-extras__btn"
-            variant="agent"
-            size="sm"
-            icon="waveform"
-            disabled={!connected}
-            loading={sendVoice.isPending}
-            aria-label={w.extras.voiceSend}
-            title={w.extras.voiceSend}
-            onClick={handleSendVoice}
-          >
-            {w.extras.voiceNote}
-          </Button>
+          <MenuItem icon="waveform" onSelect={handleSendVoice}>
+            {w.extras.voiceSend}
+          </MenuItem>
         )}
-      </div>
+      </Menu>
+    ) : null;
 
+  const pixOpen = showPixBar && canPix;
+  const panels = (
+    <>
+      {(popoverOpen || pixOpen) && (
+        <div className="wa-conv__extras">
+          {popoverOpen && (
+            <section className="wa-quick-pop" aria-label={w.extras.quickReplies}>
+              <div className="wa-quick-pop__list">
+                {quickReplies.isPending ? (
+                  <span className="wa-quick-pop__wait" role="status">
+                    <Spinner size={16} />
+                  </span>
+                ) : filteredReplies.length === 0 ? (
+                  <p className="wa-quick-pop__empty">{w.extras.quickRepliesEmpty}</p>
+                ) : (
+                  filteredReplies.map((reply) => (
+                    <button
+                      key={reply.id}
+                      type="button"
+                      className="wa-quick-pop__item"
+                      onClick={() => pickQuickReply(reply)}
+                    >
+                      <span className="wa-quick-pop__head">
+                        <code className="ac-inlinecode">/{reply.shortcut}</code>
+                        <strong>{reply.title}</strong>
+                      </span>
+                      <span className="wa-quick-pop__body">{reply.body}</span>
+                    </button>
+                  ))
+                )}
+              </div>
+              <div className="wa-quick-pop__foot">
+                <Button
+                  variant="link"
+                  onClick={() => {
+                    setQuickOpen(false);
+                    setManageQuickOpen(true);
+                  }}
+                >
+                  {w.extras.manageReplies}
+                </Button>
+                {quickOpen && !slashTriggered && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    iconOnly
+                    icon="close"
+                    aria-label={w.connectDialog.close}
+                    onClick={() => setQuickOpen(false)}
+                  />
+                )}
+              </div>
+            </section>
+          )}
+
+          {pixOpen && (
+            <section className="wa-pix-drawer" aria-label={w.extras.pix}>
+              <div className="wa-pix-drawer__head">
+                <span className="wa-pix-drawer__title">
+                  <Icon name="coin" size={16} />
+                  <strong>{w.extras.pix}</strong>
+                </span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  iconOnly
+                  icon="close"
+                  aria-label={w.connectDialog.close}
+                  onClick={() => onShowPixBarChange(false)}
+                />
+              </div>
+              {!pixConfigured && <p className="wa-pix-drawer__warn">{w.extras.pixUnconfigured}</p>}
+              <div className="wa-pix-drawer__fields">
+                <Input
+                  className="wa-pix-drawer__amount"
+                  inputMode="decimal"
+                  value={pixAmount}
+                  placeholder={w.extras.pixAmountPlaceholder}
+                  aria-label={w.extras.pixAmount}
+                  onChange={(e) => setPixAmount(e.target.value)}
+                />
+                <Input
+                  className="wa-pix-drawer__desc"
+                  value={pixDesc}
+                  maxLength={200}
+                  placeholder={w.extras.pixDescPlaceholder}
+                  aria-label={w.extras.pixDesc}
+                  onChange={(e) => setPixDesc(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && connected && pixConfigured) {
+                      e.preventDefault();
+                      handleSendPix();
+                    }
+                  }}
+                />
+                <Button
+                  variant="primary"
+                  icon="send"
+                  loading={sendPix.isPending}
+                  disabled={!connected || !pixConfigured}
+                  onClick={handleSendPix}
+                >
+                  {w.extras.pixSend}
+                </Button>
+              </div>
+            </section>
+          )}
+        </div>
+      )}
       {manageQuickOpen && (
         <QuickRepliesDialog accountId={account.id} replies={replies} onClose={() => setManageQuickOpen(false)} w={w} />
       )}
       {driveOpen && (
         <DrivePickerDialog accountId={account.id} chatId={chatId} onClose={() => setDriveOpen(false)} w={w} />
       )}
-    </div>
+    </>
   );
+
+  return { plusItems, tool, panels };
 }
