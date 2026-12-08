@@ -26300,7 +26300,8 @@
       "activity": "Aktywność",
       "inventory": "Inwentarz",
       "reviews": "Przeglądy",
-      "incidents": "Incydenty"
+      "incidents": "Incydenty",
+      "evidence": "Audyt"
     },
     "readOnly": "Widzisz te ustawienia. Zmienić je może osoba, która konfiguruje przestrzeń roboczą.",
     "save": "Zapisz",
@@ -29327,5 +29328,31 @@
       },
       "save": "Zapisz"
     }
+  },
+  "evidence": {
+    "title": "Dowody do audytu",
+    "lead": "Każdy zapis, o który prosi audytor ISO/IEC 42001, w jednym podpisanym pliku.",
+    "from": "Od",
+    "to": "Do",
+    "generate": "Utwórz pakiet",
+    "invalid": "Koniec jest przed początkiem.",
+    "tooLong": "Najwyżej {{days}} dni na pakiet.",
+    "integrity": {
+      "title": "Integralność dziennika",
+      "unavailable": "Jeszcze tu nie rejestrowane.",
+      "ok": "Sprawdzono: brak zmian w {{checked}} wierszach.",
+      "broken": "Łańcuch przerywa się w wierszu {{seq}}."
+    },
+    "controls": {
+      "title": "Mapa zabezpieczeń",
+      "lead": "Co produkt dowodzi dla każdego zabezpieczenia i co pozostaje po stronie organizacji."
+    },
+    "support": {
+      "product": "Produkt to dowodzi",
+      "shared": "Wspólnie z organizacją",
+      "organization": "Po stronie organizacji"
+    },
+    "notFilled": "Jeszcze tu nie rejestrowane",
+    "orgDuty": "Organizacja: {{duty}}"
   }
 }

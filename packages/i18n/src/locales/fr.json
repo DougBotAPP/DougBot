@@ -25639,7 +25639,8 @@
       "activity": "Activité",
       "inventory": "Inventaire",
       "reviews": "Revues",
-      "incidents": "Incidents"
+      "incidents": "Incidents",
+      "evidence": "Audit"
     },
     "readOnly": "Vous voyez ces réglages. Les personnes qui configurent l'espace de travail peuvent les modifier.",
     "save": "Enregistrer",
@@ -28615,5 +28616,31 @@
       },
       "save": "Enregistrer"
     }
+  },
+  "evidence": {
+    "title": "Preuves pour un audit",
+    "lead": "Tous les enregistrements qu'un auditeur ISO/IEC 42001 demande, dans un fichier signé.",
+    "from": "Du",
+    "to": "Au",
+    "generate": "Générer le dossier",
+    "invalid": "La fin précède le début.",
+    "tooLong": "Au plus {{days}} jours par dossier.",
+    "integrity": {
+      "title": "Intégrité du journal",
+      "unavailable": "Pas encore enregistré ici.",
+      "ok": "Vérifié : aucun changement dans {{checked}} lignes.",
+      "broken": "La chaîne se rompt à la ligne {{seq}}."
+    },
+    "controls": {
+      "title": "Carte des contrôles",
+      "lead": "Ce que le produit prouve pour chaque contrôle, et ce qui reste à l'organisation."
+    },
+    "support": {
+      "product": "Le produit le prouve",
+      "shared": "Partagé avec l'organisation",
+      "organization": "Propre à l'organisation"
+    },
+    "notFilled": "Pas encore enregistré ici",
+    "orgDuty": "Organisation : {{duty}}"
   }
 }

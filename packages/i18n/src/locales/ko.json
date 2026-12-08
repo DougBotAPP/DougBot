@@ -24146,7 +24146,8 @@
       "activity": "활동",
       "inventory": "목록",
       "reviews": "검토",
-      "incidents": "사고"
+      "incidents": "사고",
+      "evidence": "감사"
     },
     "readOnly": "이 설정을 볼 수 있어요. 워크스페이스를 설정하는 사람이 바꿀 수 있어요.",
     "save": "저장",
@@ -26997,5 +26998,31 @@
       },
       "save": "저장"
     }
+  },
+  "evidence": {
+    "title": "감사용 증거",
+    "lead": "ISO/IEC 42001 감사인이 요구하는 모든 기록을 서명된 파일 하나로.",
+    "from": "시작",
+    "to": "종료",
+    "generate": "패키지 만들기",
+    "invalid": "종료일이 시작일보다 앞섭니다.",
+    "tooLong": "패키지당 최대 {{days}}일입니다.",
+    "integrity": {
+      "title": "기록 무결성",
+      "unavailable": "여기에는 아직 기록되지 않습니다.",
+      "ok": "검증됨: {{checked}}개 행에서 변경이 없습니다.",
+      "broken": "체인이 {{seq}}번 행에서 끊깁니다."
+    },
+    "controls": {
+      "title": "통제 항목 지도",
+      "lead": "각 통제 항목에 대해 제품이 증명하는 것과 조직에 남는 것."
+    },
+    "support": {
+      "product": "제품이 증명",
+      "shared": "조직과 공유",
+      "organization": "조직의 몫"
+    },
+    "notFilled": "여기에는 아직 기록되지 않음",
+    "orgDuty": "조직: {{duty}}"
   }
 }

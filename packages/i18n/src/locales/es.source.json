@@ -67454,5 +67454,62 @@
   },
   "aiGov.incidents.save": {
     "value": "Save"
+  },
+  "governance.tabs.evidence": {
+    "value": "Audit"
+  },
+  "evidence.title": {
+    "value": "Evidence for an audit"
+  },
+  "evidence.lead": {
+    "value": "Every record an ISO/IEC 42001 auditor asks for, in one signed file."
+  },
+  "evidence.from": {
+    "value": "From"
+  },
+  "evidence.to": {
+    "value": "To"
+  },
+  "evidence.generate": {
+    "value": "Generate pack"
+  },
+  "evidence.invalid": {
+    "value": "The end comes before the start."
+  },
+  "evidence.tooLong": {
+    "value": "At most {{days}} days per pack."
+  },
+  "evidence.integrity.title": {
+    "value": "Trail integrity"
+  },
+  "evidence.integrity.unavailable": {
+    "value": "Not recorded here yet."
+  },
+  "evidence.integrity.ok": {
+    "value": "Verified: no change found in {{checked}} rows."
+  },
+  "evidence.integrity.broken": {
+    "value": "The chain breaks at row {{seq}}."
+  },
+  "evidence.controls.title": {
+    "value": "Control map"
+  },
+  "evidence.controls.lead": {
+    "value": "What the product evidences for each control, and what stays the organization's."
+  },
+  "evidence.support.product": {
+    "value": "The product evidences it"
+  },
+  "evidence.support.shared": {
+    "value": "Shared with the organization"
+  },
+  "evidence.support.organization": {
+    "value": "The organization's own"
+  },
+  "evidence.notFilled": {
+    "value": "Not recorded here yet"
+  },
+  "evidence.orgDuty": {
+    "value": "Organization: {{duty}}"
   }
 }

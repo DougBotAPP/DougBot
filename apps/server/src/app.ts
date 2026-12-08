@@ -34,6 +34,7 @@ import { approvalRoutes } from "./routes/app/approvals";
 import { appRoutes } from "./routes/app/apps";
 import { artifactRoutes } from "./routes/app/artifacts";
 import { auditRoutes } from "./routes/app/audit";
+import { auditEvidenceRoutes } from "./routes/app/audit-evidence";
 import { billingRoutes } from "./routes/app/billing";
 import { bootRoutes } from "./routes/app/boot";
 import { browserRoutes } from "./routes/app/browser";
@@ -295,6 +296,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", approvalRoutes(deps));
     api.route("/app", appRoutes(deps));
     api.route("/app", auditRoutes(deps));
+    api.route("/app", auditEvidenceRoutes(deps));
     api.route("/app", customConnectorRoutes(deps));
     api.route("/app", connectorRoutes(deps));
     api.route("/app", carryRoutes(deps));

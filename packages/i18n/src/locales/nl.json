@@ -25038,7 +25038,8 @@
       "activity": "Activiteit",
       "inventory": "Inventaris",
       "reviews": "Controles",
-      "incidents": "Incidenten"
+      "incidents": "Incidenten",
+      "evidence": "Audit"
     },
     "readOnly": "Je ziet deze instellingen. Wie de werkruimte configureert, kan ze wijzigen.",
     "save": "Opslaan",
@@ -27959,5 +27960,31 @@
       },
       "save": "Opslaan"
     }
+  },
+  "evidence": {
+    "title": "Bewijs voor een audit",
+    "lead": "Elk record dat een ISO/IEC 42001-auditor vraagt, in één ondertekend bestand.",
+    "from": "Van",
+    "to": "Tot",
+    "generate": "Pakket maken",
+    "invalid": "Het einde ligt voor het begin.",
+    "tooLong": "Hoogstens {{days}} dagen per pakket.",
+    "integrity": {
+      "title": "Integriteit van het logboek",
+      "unavailable": "Hier nog niet vastgelegd.",
+      "ok": "Gecontroleerd: geen wijziging in {{checked}} regels.",
+      "broken": "De keten breekt bij regel {{seq}}."
+    },
+    "controls": {
+      "title": "Overzicht van beheersmaatregelen",
+      "lead": "Wat het product per maatregel aantoont, en wat bij de organisatie blijft."
+    },
+    "support": {
+      "product": "Het product toont het aan",
+      "shared": "Gedeeld met de organisatie",
+      "organization": "Van de organisatie"
+    },
+    "notFilled": "Hier nog niet vastgelegd",
+    "orgDuty": "Organisatie: {{duty}}"
   }
 }

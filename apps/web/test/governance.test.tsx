@@ -54,7 +54,7 @@ describe("the settings entry", () => {
     expect(rows()).not.toContain("Governança");
   });
 
-  test("its address opens the section with its title and five tabs", async () => {
+  test("its address opens the section with its title and six tabs", async () => {
     await go("settings/governance");
     expect(nav().querySelector('[aria-current="page"]')?.lastChild?.textContent).toBe("Governança");
     expect(screen().getByRole("heading", { level: 2, name: "Guardrails e governança" })).toBeTruthy();
@@ -62,7 +62,7 @@ describe("the settings entry", () => {
       within(strip())
         .getAllByRole("tab")
         .map((t) => t.textContent),
-    ).toEqual(["Visão geral", "Regras", "Aprovações", "Acesso e limites", "Atividade"]);
+    ).toEqual(["Visão geral", "Regras", "Aprovações", "Acesso e limites", "Atividade", "Auditoria"]);
   });
 });
 
@@ -81,6 +81,27 @@ describe("the tabs", () => {
     expect(screen().queryByRole("heading", { name: "Botão de parada" })).toBeNull();
     await openTab("Visão geral");
     expect(screen().getByRole("heading", { name: "Botão de parada" })).toBeTruthy();
+  });
+
+  // docs/adr/doug-0152-auditable-ai-governance.md, part 3.
+  test("Auditoria: the pack for a period, the integrity not available yet, and the controls by support", async () => {
+    await go("settings/governance?tab=evidence");
+    expect(screen().getByRole("heading", { name: "Evidências para auditoria" })).toBeTruthy();
+    expect(screen().getByRole("button", { name: "Gerar pacote" })).toBeTruthy();
+    expect(screen().getByText("Ainda não registrado aqui.")).toBeTruthy();
+    expect(screen().getByRole("region", { name: "O produto evidencia" })).toBeTruthy();
+    expect(screen().getByRole("region", { name: "Da organização" })).toBeTruthy();
+    expect(screen().getByText("Organização: Align the AI policy with the other policies.")).toBeTruthy();
+  });
+
+  test("a reader of governance who can't read the history doesn't see Auditoria", async () => {
+    const state = withChatPrefs(seedState(), {});
+    meWithRole(state, ["configure"]);
+    await go("settings/governance", state);
+    const tabs = within(strip())
+      .getAllByRole("tab")
+      .map((t) => t.textContent);
+    expect(tabs).not.toContain("Auditoria");
   });
 
   test("?tab= opens the tab it names", async () => {

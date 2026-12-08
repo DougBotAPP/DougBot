@@ -24072,6 +24072,7 @@ export const enRest = {
       inventory: "Inventory",
       reviews: "Reviews",
       incidents: "Incidents",
+      evidence: "Audit",
     },
     readOnly: "You can see these settings. Whoever configures the workspace can change them.",
     save: "Save",
@@ -26972,4 +26973,31 @@ export const enRest = {
   },
   /** AI governance (docs/adr/doug-0152-auditable-ai-governance.md, part 2): Inventário, Revisões, Incidentes. Loosely typed: see `ai-gov.ts`. */
   aiGov: aiGovEn as unknown as LooseWords,
+  /** Evidence for an ISO/IEC 42001 audit (docs/adr/doug-0152-auditable-ai-governance.md, part 3). */
+  evidence: {
+    title: "Evidence for an audit",
+    lead: "Every record an ISO/IEC 42001 auditor asks for, in one signed file.",
+    from: "From",
+    to: "To",
+    generate: "Generate pack",
+    invalid: "The end comes before the start.",
+    tooLong: "At most {{days}} days per pack.",
+    integrity: {
+      title: "Trail integrity",
+      unavailable: "Not recorded here yet.",
+      ok: "Verified: no change found in {{checked}} rows.",
+      broken: "The chain breaks at row {{seq}}.",
+    },
+    controls: {
+      title: "Control map",
+      lead: "What the product evidences for each control, and what stays the organization's.",
+    },
+    support: {
+      product: "The product evidences it",
+      shared: "Shared with the organization",
+      organization: "The organization's own",
+    },
+    notFilled: "Not recorded here yet",
+    orgDuty: "Organization: {{duty}}",
+  },
 };

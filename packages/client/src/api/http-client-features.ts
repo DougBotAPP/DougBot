@@ -114,6 +114,7 @@ import type {
   ArtifactPage,
   ArtifactVersion,
   AskToJoinResult,
+  AuditEvidence,
   AuditIntegrity,
   AuditPage,
   BatchInviteResult,
@@ -643,6 +644,7 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           },
         }),
       auditIntegrity: (orgId) => request<AuditIntegrity>(`${org(orgId)}/audit/integrity`),
+      auditEvidence: (orgId, locale) => request<AuditEvidence>(`${org(orgId)}/audit/evidence`, { query: { locale } }),
       governance: (orgId) => request<GovernanceOverview>(`${org(orgId)}/governance`),
       updateGuardrailPolicies: (orgId, patch) =>
         request<WorkspaceGuardrailsConfig>(`${org(orgId)}/governance/policies`, { method: "PUT", json: patch }),

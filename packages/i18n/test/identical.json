@@ -791,6 +791,7 @@
       "audit.integrity.hash"
     ],
     "fr": [
+      "governance.tabs.evidence",
       "wallet.title",
       "chat.youtube.on",
       "chat.youtube.site",
@@ -1428,6 +1429,7 @@
       "aiGov.incidents.fields.cause"
     ],
     "de": [
+      "governance.tabs.evidence",
       "wallet.title",
       "chat.youtube.on",
       "chat.youtube.site",
@@ -2022,6 +2024,7 @@
       "audit.integrity.hash"
     ],
     "it": [
+      "governance.tabs.evidence",
       "wallet.title",
       "chat.youtube.on",
       "chat.youtube.site",
@@ -2511,6 +2514,7 @@
       "aiGov.classes.email"
     ],
     "nl": [
+      "governance.tabs.evidence",
       "wallet.title",
       "chat.youtube.on",
       "chat.youtube.site",
@@ -4011,6 +4015,7 @@
       "crm.fields.whatsappJid"
     ],
     "id": [
+      "governance.tabs.evidence",
       "wallet.title",
       "chat.youtube.on",
       "chat.youtube.site",

@@ -24255,7 +24255,8 @@
       "activity": "Aktivitas",
       "inventory": "Inventaris",
       "reviews": "Tinjauan",
-      "incidents": "Insiden"
+      "incidents": "Insiden",
+      "evidence": "Audit"
     },
     "readOnly": "Kamu bisa melihat pengaturan ini. Yang mengatur ruang kerja bisa mengubahnya.",
     "save": "Simpan",
@@ -27108,5 +27109,31 @@
       },
       "save": "Simpan"
     }
+  },
+  "evidence": {
+    "title": "Bukti untuk audit",
+    "lead": "Semua catatan yang diminta auditor ISO/IEC 42001, dalam satu berkas bertanda tangan.",
+    "from": "Dari",
+    "to": "Sampai",
+    "generate": "Buat paket",
+    "invalid": "Akhir berada sebelum awal.",
+    "tooLong": "Paling lama {{days}} hari per paket.",
+    "integrity": {
+      "title": "Integritas jejak",
+      "unavailable": "Belum dicatat di sini.",
+      "ok": "Terverifikasi: tidak ada perubahan di {{checked}} baris.",
+      "broken": "Rantai putus di baris {{seq}}."
+    },
+    "controls": {
+      "title": "Peta kontrol",
+      "lead": "Apa yang dibuktikan produk untuk tiap kontrol, dan apa yang tetap menjadi tugas organisasi."
+    },
+    "support": {
+      "product": "Dibuktikan produk",
+      "shared": "Dibagi dengan organisasi",
+      "organization": "Milik organisasi"
+    },
+    "notFilled": "Belum dicatat di sini",
+    "orgDuty": "Organisasi: {{duty}}"
   }
 }

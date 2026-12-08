@@ -25506,7 +25506,8 @@
       "activity": "Actividad",
       "inventory": "Inventario",
       "reviews": "Revisiones",
-      "incidents": "Incidentes"
+      "incidents": "Incidentes",
+      "evidence": "Auditoría"
     },
     "readOnly": "Puedes ver esta configuración. Quien configura el espacio de trabajo puede cambiarla.",
     "save": "Guardar",
@@ -28466,5 +28467,31 @@
       },
       "save": "Guardar"
     }
+  },
+  "evidence": {
+    "title": "Evidencias para una auditoría",
+    "lead": "Todo registro que pide un auditor de ISO/IEC 42001, en un archivo firmado.",
+    "from": "Desde",
+    "to": "Hasta",
+    "generate": "Generar paquete",
+    "invalid": "El fin es anterior al inicio.",
+    "tooLong": "Como máximo {{days}} días por paquete.",
+    "integrity": {
+      "title": "Integridad del registro",
+      "unavailable": "Aún no se registra aquí.",
+      "ok": "Verificado: ningún cambio en {{checked}} filas.",
+      "broken": "La cadena se rompe en la fila {{seq}}."
+    },
+    "controls": {
+      "title": "Mapa de controles",
+      "lead": "Lo que el producto evidencia en cada control y lo que queda a cargo de la organización."
+    },
+    "support": {
+      "product": "El producto lo evidencia",
+      "shared": "Compartido con la organización",
+      "organization": "De la organización"
+    },
+    "notFilled": "Aún no se registra aquí",
+    "orgDuty": "Organización: {{duty}}"
   }
 }

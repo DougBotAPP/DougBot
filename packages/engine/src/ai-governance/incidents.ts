@@ -51,7 +51,7 @@ export interface AiIncidentInput {
 }
 
 /** What part 1's `twinLoopIncident(orgId)` hands the boot step: the incident and the rows or operation it touched. */
-export interface TwinLoopIncident {
+export interface TwinLoopIncidentInput {
   title: string;
   severity: schema.AiIncidentSeverity;
   cause: string;
@@ -254,7 +254,7 @@ export async function updateAiIncident(
 export async function fileTwinLoopIncident(
   db: Database,
   orgId: string,
-  incident: TwinLoopIncident,
+  incident: TwinLoopIncidentInput,
 ): Promise<string | null> {
   const status = incident.status ?? "closed";
   const operationId = incident.operationId ?? incident.operation ?? null;

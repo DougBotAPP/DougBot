@@ -24870,7 +24870,8 @@
       "activity": "Aktivität",
       "inventory": "Inventar",
       "reviews": "Prüfungen",
-      "incidents": "Vorfälle"
+      "incidents": "Vorfälle",
+      "evidence": "Audit"
     },
     "readOnly": "Du siehst diese Einstellungen. Wer den Workspace konfiguriert, kann sie ändern.",
     "save": "Speichern",
@@ -27775,5 +27776,31 @@
       },
       "save": "Speichern"
     }
+  },
+  "evidence": {
+    "title": "Nachweise für ein Audit",
+    "lead": "Alle Aufzeichnungen, die ein ISO/IEC 42001-Auditor verlangt, in einer signierten Datei.",
+    "from": "Von",
+    "to": "Bis",
+    "generate": "Paket erstellen",
+    "invalid": "Das Ende liegt vor dem Anfang.",
+    "tooLong": "Höchstens {{days}} Tage pro Paket.",
+    "integrity": {
+      "title": "Integrität des Protokolls",
+      "unavailable": "Hier noch nicht erfasst.",
+      "ok": "Geprüft: keine Änderung in {{checked}} Zeilen.",
+      "broken": "Die Kette bricht bei Zeile {{seq}}."
+    },
+    "controls": {
+      "title": "Kontrollübersicht",
+      "lead": "Was das Produkt für jede Kontrolle nachweist und was bei der Organisation bleibt."
+    },
+    "support": {
+      "product": "Das Produkt weist es nach",
+      "shared": "Mit der Organisation geteilt",
+      "organization": "Sache der Organisation"
+    },
+    "notFilled": "Hier noch nicht erfasst",
+    "orgDuty": "Organisation: {{duty}}"
   }
 }

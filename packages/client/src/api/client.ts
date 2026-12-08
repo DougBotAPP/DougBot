@@ -156,6 +156,7 @@ import type {
   ArtifactSharing,
   ArtifactVersion,
   AskToJoinResult,
+  AuditEvidence,
   AuditExportQuery,
   AuditIntegrity,
   AuditPage,
@@ -1364,6 +1365,10 @@ export interface ApiClient {
     auditExportUrl(orgId: string, query?: AuditExportQuery): string;
     /** Whether the audit trail is whole (docs/adr/doug-0152): its chain walked, its checkpoints checked. */
     auditIntegrity(orgId: string): Promise<AuditIntegrity>;
+    /** The control map and the trail's integrity, for whoever exports the audit (ADR doug-0152). */
+    auditEvidence(orgId: string, locale?: string): Promise<AuditEvidence>;
+    /** Where the evidence pack for a period downloads from (a ZIP; `from`/`to` as `YYYY-MM-DD`). */
+    auditEvidencePackUrl(orgId: string, period: { from: string; to: string; locale?: string }): string;
     /** Settings › Governance (docs/adr/doug-0136-guardrails-and-governance.md): guardrails, levels, events. */
     governance(orgId: string): Promise<GovernanceOverview>;
     /** Changes the policies (`configure`): only what is sent. Never the pause. */

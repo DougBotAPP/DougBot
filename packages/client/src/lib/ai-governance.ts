@@ -220,7 +220,10 @@ export const useUpdateAiIncident = (orgId: string) => {
 
 /** A history line as the audit's row, so the card says it in the audit's own words (`auditSentence`). */
 export function historyRow(entry: AiHistoryEntry, agentId: string): AuditRow {
-  const type = entry.actorType === "agent" ? "agent" : entry.actorType === "system" ? "system" : "person";
+  const type =
+    entry.actorType === "agent" || entry.actorType === "system" || entry.actorType === "routine"
+      ? entry.actorType
+      : "person";
   return {
     id: entry.id,
     at: entry.at,
@@ -235,5 +238,11 @@ export function historyRow(entry: AiHistoryEntry, agentId: string): AuditRow {
     outcome: null,
     approval: null,
     secret: null,
+    seq: null,
+    hash: null,
+    operationId: null,
+    operation: null,
+    cause: null,
+    annotations: [],
   };
 }

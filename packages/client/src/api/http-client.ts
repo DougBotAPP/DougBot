@@ -240,6 +240,10 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         put("guardrailsOnly", query.guardrailsOnly ? "true" : undefined);
         return `${base}${org(orgId)}/audit/export${qs.size ? `?${qs}` : ""}`;
       },
+      auditEvidencePackUrl: (orgId, { from, to, locale }) => {
+        const qs = new URLSearchParams({ from, to, ...(locale ? { locale } : {}) });
+        return `${base}${org(orgId)}/audit/evidence-pack?${qs}`;
+      },
     }),
     agents: lazyNamespace(loadFeatures, "agents", {
       list: async (orgId) => (await request<{ agents: Agent[] }>(`${org(orgId)}/agents`)).agents,
