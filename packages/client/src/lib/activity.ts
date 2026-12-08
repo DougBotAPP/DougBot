@@ -198,8 +198,10 @@ const BUILTIN: Record<string, ActivityKind> = {
   whatsapp_search: "readingWhatsApp",
   whatsapp_open_file: "readingWhatsApp",
   whatsapp_suggest: "readingWhatsApp",
+  whatsapp_group_info: "readingWhatsApp",
   whatsapp_agent: "readingWhatsApp",
   whatsapp_send: "sendingWhatsApp",
+  whatsapp_send_poll: "sendingWhatsApp",
   // The workspace's boards, Quadros (docs/adr/doug-0050-boards.md).
   list_boards: "readingBoards",
   read_board: "readingBoards",
@@ -286,6 +288,7 @@ const BUILTIN: Record<string, ActivityKind> = {
   share_artifact: "fetchingFile",
   // Scheduling from the chat.
   schedule_reminder: "schedulingReminder",
+  schedule_once: "schedulingAction",
   create_routine: "creatingRoutine",
   update_routine: "updatingRoutine",
   read_skill_file: "consultingSkill",
