@@ -789,8 +789,13 @@
 .yt-card__ghost {
   display: block;
   width: 70%;
-  height: 1lh;
+  height: 1.3em;
   border-radius: 4px;
   /* The hairline's tone: a quiet plate on the card's ground in both themes (`--sunken` is near black in the dark). */
   background: var(--line);
+}
+@supports (top: 1lh) {
+  .yt-card__ghost {
+    height: 1lh;
+  }
 }

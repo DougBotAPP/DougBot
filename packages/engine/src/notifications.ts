@@ -335,6 +335,15 @@ export const NOTIFICATION_KINDS = [
    * nothing of that cause is wrong.
    */
   "team_watch",
+  /**
+   * The AI management system asks for something (docs/adr/doug-0152-auditable-ai-governance.md, part 2):
+   * `latest.reason` `assessment_new` (an agent with no impact assessment; several at once are one `assessment_new_many`
+   * naming them in `latest.names`) or `assessment_reach` (its reach grew), to
+   * who manages the agent; `assessment_overdue` (its review is due) and `access_review_open` (a review opened), to the
+   * owners. `source.agentId` with its name in `source.label` for the assessments; `latest.title` the agent's name or
+   * the review's period. Inbox only; one row per agent and reach, per assessment, per review.
+   */
+  "ai_governance",
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -443,6 +452,11 @@ export interface NotificationLatest {
   names?: string[];
   /** `join_request` from a member's suggestion (ADR 0090): who suggested, so a row of one says so. */
   suggestedBy?: string;
+  /**
+   * `ai_governance` `assessment_new_many`: the agents it told of (their names in `names`), so none is told of again
+   * one by one (docs/adr/doug-0152-auditable-ai-governance.md).
+   */
+  agentIds?: string[];
   /** `composio_limit`: the calls a month allows. */
   calls?: number;
   /** `wallet_credits`: the credits the wallet had left when it was told. */

@@ -5,6 +5,7 @@
  */
 
 import type { en } from "@dougbot/i18n/en";
+import type { TFunction } from "i18next";
 
 type Dialog = (typeof en)["apps"]["dialog"];
 /** A key under `apps.dialog`, as "claude.step1". */
@@ -51,6 +52,11 @@ export interface AppClient {
   /** The line under the name: the app's own address or maker as is, or a kind of app (`apps.dialog.clientText.*`). */
   site?: string;
   kind?: "claude" | "terminal" | "editor" | "extension" | "desktop" | "other";
+  /**
+   * First in its group with a badge, and its guide ends with a request to try (docs/adr/doug-0158-external-ai-mcp-workflow.md):
+   * Claude and Gemini, where most people already work.
+   */
+  featured?: true;
   guide: (url: string) => AppGuide;
 }
 
@@ -68,6 +74,13 @@ const SIGN_IN_FIRST = step("signInFirst");
 const COPILOT_POLICY = note("copilotPolicy", "members");
 const TOKEN = step("token", { vars: { placeholder: TOKEN_PLACEHOLDER }, token: true });
 const BEARER = `Bearer ${TOKEN_PLACEHOLDER}`;
+
+/**
+ * Claude Desktop without the claude.ai connector (a Free plan's one slot taken, an organization that hasn't added it):
+ * its config file starts only local programs, so `mcp-remote` bridges to this server and runs the sign-in in the browser.
+ */
+export const claudeDesktopConfig = (url: string) =>
+  json({ mcpServers: { [MCP_SERVER_NAME]: { command: "npx", args: ["-y", "mcp-remote", url] } } });
 
 /** User scope: the server is there in every folder Claude Code opens, not only the one it was added in. */
 export const claudeCodeCommand = (url: string) =>
@@ -146,39 +159,25 @@ export const continueConfig = (url: string) =>
 
 export const copilotCliCommand = (url: string) => `copilot mcp add --transport http ${MCP_SERVER_NAME} ${url}`;
 
-/** The cards, most used worldwide first within each group; "Outro app" last, on its own. */
+/**
+ * The cards: Claude and Gemini first (`featured`), then the most used worldwide within each group; "Outro app" last,
+ * on its own.
+ */
 export const APP_CLIENTS: readonly AppClient[] = [
-  {
-    id: "chatgpt",
-    name: "ChatGPT",
-    mark: "openai",
-    group: "chat",
-    site: "chatgpt.com",
-    guide: () => ({
-      steps: [
-        step("open", { vars: { place: "chatgpt.com/plugins" }, open: "https://chatgpt.com/plugins" }),
-        step("clickThen", { vars: { button: "+", next: "Add custom MCP server" } }),
-        step("nameDescribe"),
-        step("choosePaste", { vars: { option: "Connection\u00a0›\u00a0Public endpoint" }, address: true }),
-        step("auth", { vars: { option: "OAuth" } }),
-        step("tick", { vars: { box: "I understand and want to continue", button: "Create as a plugin" } }),
-        SIGN_IN,
-      ],
-      notes: [note("chatgptPlans", "members"), note("chatgptPhone", "phone")],
-    }),
-  },
   {
     id: "claude",
     name: "Claude",
     mark: "claude",
     group: "chat",
     kind: "claude",
-    guide: () => ({
+    featured: true,
+    guide: (url) => ({
       lead: "claude.lead",
       steps: [
         { text: "claude.step1", open: "https://claude.ai/customize/connectors" },
         { text: "claude.step2", address: true },
         { text: "claude.step3" },
+        { text: "claude.desktop", code: claudeDesktopConfig(url) },
       ],
       notes: [
         { icon: "phone", text: "claude.phone" },
@@ -193,6 +192,7 @@ export const APP_CLIENTS: readonly AppClient[] = [
     mark: "gemini",
     group: "chat",
     site: "gemini.google.com",
+    featured: true,
     guide: () => ({
       steps: [
         step("open", {
@@ -212,6 +212,25 @@ export const APP_CLIENTS: readonly AppClient[] = [
         SIGN_IN,
       ],
       notes: [note("geminiPlans", "members")],
+    }),
+  },
+  {
+    id: "chatgpt",
+    name: "ChatGPT",
+    mark: "openai",
+    group: "chat",
+    site: "chatgpt.com",
+    guide: () => ({
+      steps: [
+        step("open", { vars: { place: "chatgpt.com/plugins" }, open: "https://chatgpt.com/plugins" }),
+        step("clickThen", { vars: { button: "+", next: "Add custom MCP server" } }),
+        step("nameDescribe"),
+        step("choosePaste", { vars: { option: "Connection\u00a0›\u00a0Public endpoint" }, address: true }),
+        step("auth", { vars: { option: "OAuth" } }),
+        step("tick", { vars: { box: "I understand and want to continue", button: "Create as a plugin" } }),
+        SIGN_IN,
+      ],
+      notes: [note("chatgptPlans", "members"), note("chatgptPhone", "phone")],
     }),
   },
   {
@@ -287,9 +306,26 @@ export const APP_CLIENTS: readonly AppClient[] = [
     mark: "claude_code",
     group: "code",
     kind: "terminal",
+    featured: true,
     guide: (url) => ({
       steps: [{ text: "claudeCode.step1", code: claudeCodeCommand(url) }, { text: "claudeCode.step2" }],
       notes: [{ icon: "info", text: "claudeCode.scope" }],
+    }),
+  },
+  {
+    id: "gemini_cli",
+    name: "Gemini CLI",
+    mark: "gemini",
+    group: "code",
+    kind: "terminal",
+    featured: true,
+    guide: (url) => ({
+      steps: [
+        step("run", { code: geminiCliCommand(url) }),
+        step("loginType", { vars: { command: `/mcp auth ${MCP_SERVER_NAME}` } }),
+        step("orFile", { vars: { file: "~/.gemini/settings.json" }, code: geminiCliConfig(url) }),
+      ],
+      notes: [],
     }),
   },
   {
@@ -333,21 +369,6 @@ export const APP_CLIENTS: readonly AppClient[] = [
         SIGN_IN_FIRST,
       ],
       notes: [COPILOT_POLICY],
-    }),
-  },
-  {
-    id: "gemini_cli",
-    name: "Gemini CLI",
-    mark: "gemini",
-    group: "code",
-    kind: "terminal",
-    guide: (url) => ({
-      steps: [
-        step("run", { code: geminiCliCommand(url) }),
-        step("loginType", { vars: { command: `/mcp auth ${MCP_SERVER_NAME}` } }),
-        step("orFile", { vars: { file: "~/.gemini/settings.json" }, code: geminiCliConfig(url) }),
-      ],
-      notes: [],
     }),
   },
   {
@@ -592,3 +613,10 @@ export const IMPORT_APP_CLIENTS: readonly AppClient[] = [
 
 /** The groups in order; null is "Outro app" on its own, under no heading. */
 export const APP_CLIENT_GROUPS: readonly (AppClientGroup | null)[] = ["chat", "code", null];
+
+/**
+ * The request a person pastes into Claude or Gemini once connected, to try it (docs/adr/doug-0158-external-ai-mcp-workflow.md):
+ * for one agent by its handle, or for whichever agent fits.
+ */
+export const starterPrompt = (t: TFunction, handle?: string | null) =>
+  handle ? t("apps.dialog.starter.prompt", { handle: handle.replace(/^@/, "") }) : t("apps.dialog.starter.anyAgent");

@@ -4,6 +4,7 @@ import { and, asc, type Database, type Executor, eq, inArray, isNull, lt, ne, or
 import { StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { reachableFromInternet } from "../apps/urls";
 import { type AuditEntry, recordAudit } from "../audit";
+import { actingFor, withAuditOperation } from "../audit-chain";
 import { caches } from "../cache";
 import { queueConnectionCheck } from "../connection-check";
 import { openSecret, randomToken, sealSecret, sha256 } from "../crypto";
@@ -185,7 +186,7 @@ export async function grantToEveryAgent(
   for (const a of everyone) {
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "agent.access_changed",
       target: { type: "agent", id: a.id },
       details: {
@@ -460,7 +461,7 @@ async function storeConnection(
     if (!input.connector.startsWith("custom:")) {
       await recordAudit(tx, {
         orgId: input.orgId,
-        actor: { type: "person", id: input.actorId },
+        ...actingFor(input.actorId),
         action: previous ? "connector.reconnected" : "connector.connected",
         target: { type: "connector", id: row.id },
         details: {
@@ -608,7 +609,7 @@ export async function renameConnection(db: Database, actorId: string, orgId: str
     if (!row) throw new Error("connection update returned nothing");
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "connector.renamed",
       target: { type: "connector_connection", id: c.id },
       details: {
@@ -656,7 +657,7 @@ export async function moveConnectionToTeam(db: Database, actorId: string, orgId:
     if (!row) throw new Error("connection update returned nothing");
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "connector.moved",
       target: { type: "connector_connection", id: c.id },
       details: { label: c.label, to: "team" },
@@ -816,7 +817,21 @@ export async function dropPersonalConnections(tx: Executor, orgId: string, userI
     .select()
     .from(connectorConnections)
     .where(and(activeOf(orgId), eq(connectorConnections.ownerUserId, userId)));
-  for (const row of theirs) await dropConnection(tx, orgId, row, { type: "person", id: actorId });
+  // Who removed them: the person by hand, or the job on their behalf (actingFor); one operation in the log (doug-0152).
+  const who = actingFor(actorId);
+  if (theirs.length > 0)
+    await withAuditOperation(
+      tx,
+      {
+        orgId,
+        kind: "bulk_change",
+        summary: `A person's ${theirs.length} personal connections removed with them`,
+        ...who,
+      },
+      async () => {
+        for (const row of theirs) await dropConnection(tx, orgId, row, who);
+      },
+    );
   const accountIds = theirs.flatMap((r) => (r.composioAccountId ? [r.composioAccountId] : []));
   if (accountIds.length > 0) await enqueue(tx, { orgId, kind: CONNECTOR_FORGET_JOB, payload: { accountIds } });
   return theirs;
@@ -829,7 +844,13 @@ export function forgetConnectionCaches(orgId: string) {
 }
 
 /** Revokes a live connection in the caller's transaction: agents lose its scopes and its "Aprovar sempre" rules. */
-async function dropConnection(tx: Executor, orgId: string, row: ConnectorConnection, actor: AuditEntry["actor"]) {
+async function dropConnection(
+  tx: Executor,
+  orgId: string,
+  row: ConnectorConnection,
+  by: AuditEntry["actor"] | Pick<AuditEntry, "actor" | "onBehalfOfUserId">,
+) {
+  const who = "actor" in by ? by : { actor: by };
   const now = new Date();
   await tx.update(connectorConnections).set({ revokedAt: now }).where(eq(connectorConnections.id, row.id));
   await tx.delete(agentScopes).where(eq(agentScopes.connectionId, row.id));
@@ -857,7 +878,7 @@ async function dropConnection(tx: Executor, orgId: string, row: ConnectorConnect
   }
   await recordAudit(tx, {
     orgId,
-    actor,
+    ...who,
     action: "connector.disconnected",
     target: { type: "connector", id: row.id },
     details: { connector: row.connector, label: auditLabel(row) },

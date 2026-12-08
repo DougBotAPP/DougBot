@@ -1,6 +1,7 @@
 import { type Routine, useRoutines } from "@dougbot/client";
 import { createsRoutinesFor } from "@dougbot/client/lib/audience";
 import { routineStateTime, routineStateWords } from "@dougbot/client/lib/routine-view";
+import { isOnceTask } from "@dougbot/client/lib/routines";
 import { memo, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, RefreshControl, StyleSheet, View } from "react-native";
@@ -35,6 +36,8 @@ import {
   isDoneOnce,
   isPaused,
   isRunning,
+  KIND_FILTERS,
+  type KindFilter,
   routineSections,
   routineTitle,
   STATUS_FILTERS,
@@ -75,12 +78,13 @@ function RoutineList({ agentId }: { agentId: string | null }) {
   const whenText = useWhenText();
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
+  const [kind, setKind] = useState<KindFilter>("all");
   const [showDone, setShowDone] = useState(false);
   const list = useMemo(() => routines.data ?? [], [routines.data]);
   const scopedList = useMemo(() => (agentId ? list.filter((r) => r.agentId === agentId) : list), [list, agentId]);
   const sections = useMemo(
-    () => routineSections(list, { status, agentId, query: q }, whenText),
-    [list, status, agentId, q, whenText],
+    () => routineSections(list, { status, kind, agentId, query: q }, whenText),
+    [list, status, kind, agentId, q, whenText],
   );
   const working = list.some(isAtWork);
   const { refetch } = routines;
@@ -94,6 +98,7 @@ function RoutineList({ agentId }: { agentId: string | null }) {
   const clear = () => {
     setQ("");
     setStatus("all");
+    setKind("all");
   };
   // Some agent this person may make a routine for (`createsRoutinesFor`: they set up its routines and it answers them).
   const createsRoutines = dir.agents.some((a) => createsRoutinesFor(a));
@@ -143,12 +148,20 @@ function RoutineList({ agentId }: { agentId: string | null }) {
                 returnKeyType="search"
               />
             </View>
-            {/* One row of filters, words only: the sections below say how many. */}
+            {/* What kind: routines that repeat apart from one-off tasks (docs/adr/doug-0153-one-off-scheduled-tasks.md). */}
             <Filters
-              items={STATUS_FILTERS.map((s) => ({ key: s, label: t(`routines.status.${s}`) }))}
-              value={status}
-              onChange={(k) => setStatus(k as StatusFilter)}
+              items={KIND_FILTERS.map((k) => ({ key: k, label: t(`routines.kind.${k}`) }))}
+              value={kind}
+              onChange={(k) => setKind(k as KindFilter)}
             />
+            {/* One row of filters, words only: the sections below say how many. */}
+            {kind === "done" ? null : (
+              <Filters
+                items={STATUS_FILTERS.map((s) => ({ key: s, label: t(`routines.status.${s}`) }))}
+                value={status}
+                onChange={(k) => setStatus(k as StatusFilter)}
+              />
+            )}
             <RoutineHorizon routines={scopedList} now={now} />
             {sections.live.length > 0 ? (
               <Animated.View {...fade} layout={layout}>
@@ -165,7 +178,10 @@ function RoutineList({ agentId }: { agentId: string | null }) {
                 {rows(sections.paused)}
               </Animated.View>
             ) : null}
-            {sections.live.length === 0 && sections.paused.length === 0 && sections.filtered ? (
+            {sections.live.length === 0 &&
+            sections.paused.length === 0 &&
+            sections.filtered &&
+            !(kind === "done" && sections.done.length > 0) ? (
               <Animated.View {...fade} layout={layout}>
                 <EmptyState
                   size="inline"
@@ -174,7 +190,13 @@ function RoutineList({ agentId }: { agentId: string | null }) {
                 />
               </Animated.View>
             ) : null}
-            {sections.done.length > 0 && status === "all" ? (
+            {sections.done.length > 0 && kind === "done" ? (
+              <Animated.View {...fade} layout={layout}>
+                <SectionHeader title={t("routines.done")} count={sections.done.length} />
+                {rows(sections.done)}
+              </Animated.View>
+            ) : null}
+            {sections.done.length > 0 && status === "all" && kind !== "done" ? (
               <Animated.View {...fade} layout={layout}>
                 <Pressable
                   onPress={() => setShowDone((v) => !v)}
@@ -224,7 +246,8 @@ const RoutineListRow = memo(function RoutineListRow({
   const running = isRunning(r);
   const state = routineStateWords(r, routineStateTime(t, i18n.language, r), names);
   const needsLook = !done && state.tone === "waiting";
-  const line = needsLook ? say(state) : whenText(r);
+  // A one-off task says so before its moment ("Tarefa única · Uma vez · …").
+  const line = needsLook ? say(state) : isOnceTask(r) ? `${t("routines.onceChip")} · ${whenText(r)}` : whenText(r);
   const href = r.target.type === "widget" ? widgetHref(r.target.widgetId, r.target.dashboardId) : routineHref(r.id);
   const tint = needsLook ? c.amber : paused || done ? c.faint : c.muted;
   return (

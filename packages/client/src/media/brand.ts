@@ -28,7 +28,7 @@ const RULES: readonly (readonly [RegExp, ModelBrand])[] = [
   [/ideogram/i, "ideogram"],
   [/grok|\bxai\b/i, "xai"],
   [/gpt[-_ ]?image|openai|dall/i, "openai"],
-  [/qwen|\bwan[-_ ]?\d/i, "qwen"],
+  [/qwen|\bwan[-_ ]?\d|happy[-_ ]?wan/i, "qwen"],
 ];
 
 /** The brand of a model, from its id or its label; null when no rule knows it. */

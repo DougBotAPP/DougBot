@@ -1,4 +1,5 @@
 import { type AppNotification, type NotificationActor, useApprovals } from "@dougbot/client";
+import { aiGovernanceLine } from "@dougbot/client/lib/ai-governance-notice";
 import { approvalDoing } from "@dougbot/client/lib/approval-words";
 import { appCreatedLine } from "@dougbot/client/lib/apps";
 import { WORKSPACE_COMPUTER_KIND } from "@dougbot/client/lib/computer";
@@ -102,6 +103,13 @@ export function SystemFace({ n, className = "nt-av24" }: { n: AppNotification; c
     return (
       <span className={cx("nt-sys", className)} aria-hidden="true">
         <Icon name="wallet" size={16} />
+      </span>
+    );
+  // The AI management system asks (docs/adr/doug-0152-auditable-ai-governance.md): Governança's mark.
+  if (n.kind === "ai_governance")
+    return (
+      <span className={cx("nt-sys", className)} aria-hidden="true">
+        <Icon name="shield" size={16} />
       </span>
     );
   if (n.kind === "composio_limit")
@@ -281,6 +289,9 @@ export function Headline({
   }
   // What the right hand found (ADR 0177 §1): the problem itself. Who found it is the row's face and its top line.
   if (n.kind === "team_watch") return <>{teamWatchLine(t, n)}</>;
+  // An assessment or a review the AI management system asks for (docs/adr/doug-0152-auditable-ai-governance.md).
+  const governance = aiGovernanceLine(t, n);
+  if (governance !== null) return <>{governance}</>;
   switch (n.kind) {
     case "mention":
       if (n.source.issueId) return k("mentionComment", { name });

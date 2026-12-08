@@ -14491,6 +14491,9 @@
   "files.imageMaking": {
     "value": "Making the image…"
   },
+  "files.videoMaking": {
+    "value": "Making the video…"
+  },
   "files.pdfFrame": {
     "value": "PDF: {{title}}"
   },
@@ -24537,9 +24540,6 @@
   "question.dismissedByYou": {
     "value": "You skipped this question."
   },
-  "question.orAnswerInChat": {
-    "value": "Or answer in the chat below"
-  },
   "approval.expiredChip": {
     "value": "Expired · {{when}}"
   },
@@ -25078,13 +25078,25 @@
     "value": "Nobody approved it before its time, so nothing was done."
   },
   "approval.titles.run_code": {
-    "value": "Run {{language}} code"
+    "value": "Perform an action on the computer"
+  },
+  "approval.titles.run_as_admin": {
+    "value": "Perform an administrator action on the computer"
+  },
+  "approval.titles.run_code_keys": {
+    "value": "Use saved key {{keys}}"
+  },
+  "approval.titles.run_code_push": {
+    "value": "Push changes to the repository"
+  },
+  "approval.titles.run_code_github": {
+    "value": "Update GitHub directly"
   },
   "approval.titles.upload_file": {
     "value": "Send {{path}} to the Drive"
   },
   "approval.titles.run_skill_script": {
-    "value": "Run script {{path}} of the skill {{skill}}"
+    "value": "Use the {{skill}} skill"
   },
   "approval.titles.post_message": {
     "value": "Post in #{{channel}}"
@@ -31291,6 +31303,12 @@
   "scopes.x_posts_write.description": {
     "value": "Post on the account, with pictures or a video from the Drive. Deleting a post asks for approval."
   },
+  "scopes.x_dm_write.label": {
+    "value": "Send direct messages"
+  },
+  "scopes.x_dm_write.description": {
+    "value": "Draft a direct message from the account to one person. Each one is a card that goes only when a person presses Send."
+  },
   "scopes.threads_posts_read.label": {
     "value": "Read posts"
   },
@@ -33431,6 +33449,30 @@
   },
   "crm.whatsappPanel.openCard": {
     "value": "Open card"
+  },
+  "routines.sleeps.title": {
+    "value": "Routines stop when this computer sleeps"
+  },
+  "routines.sleeps.text": {
+    "value": "A server that stays on keeps your agents working at any hour."
+  },
+  "routines.sleeps.here": {
+    "value": "This computer"
+  },
+  "routines.sleeps.hereState": {
+    "value": "Stops when it sleeps"
+  },
+  "routines.sleeps.server": {
+    "value": "A server"
+  },
+  "routines.sleeps.serverState": {
+    "value": "Never sleeps"
+  },
+  "routines.sleeps.move": {
+    "value": "Move to a server"
+  },
+  "routines.sleeps.later": {
+    "value": "Not now"
   },
   "routines.filters": {
     "value": "Filter routines"
@@ -36111,7 +36153,10 @@
     "value": "Saving creates a new version."
   },
   "skills.tab.github": {
-    "value": "GitHub link"
+    "value": "GitHub"
+  },
+  "skills.tab.computer": {
+    "value": "Computer"
   },
   "skills.tab.zip": {
     "value": "Upload .zip"
@@ -36235,6 +36280,30 @@
   },
   "skills.zipMissing": {
     "value": "Choose a .zip file."
+  },
+  "skills.computerLooking": {
+    "value": "Looking for skills on your computer…"
+  },
+  "skills.computerLead": {
+    "value": "Claude Code and Codex skills on {{computer}}. New ones come checked."
+  },
+  "skills.computerPick": {
+    "value": "Computer"
+  },
+  "skills.computerNone": {
+    "value": "{{computer}} has no Claude Code or Codex skills."
+  },
+  "skills.computerOffline": {
+    "value": "{{computer}} is offline. Turn it on, open the app there and look again."
+  },
+  "skills.computerOutdated": {
+    "value": "Update the app on {{computer}} to bring its skills."
+  },
+  "skills.computerSystem": {
+    "value": "{{computer}} runs in system mode and has no personal skills."
+  },
+  "skills.computerAgain": {
+    "value": "Look again"
   },
   "skills.name": {
     "value": "Name"
@@ -42365,6 +42434,9 @@
   "toolNames.label.send_message": {
     "value": "Send message"
   },
+  "toolNames.label.send_direct_message": {
+    "value": "Send direct message"
+  },
   "toolNames.label.post_message": {
     "value": "Post message"
   },
@@ -46299,6 +46371,30 @@
   "errors.whatsapp.voiceUnavailable": {
     "value": "Voice isn't available right now. Try again in a moment."
   },
+  "errors.whatsapp.suggestionStale": {
+    "value": "This suggestion was already sent or changed."
+  },
+  "errors.agentMail.off": {
+    "value": "Agent mailboxes aren't turned on here."
+  },
+  "errors.agentMail.exists": {
+    "value": "This agent already has a mailbox."
+  },
+  "errors.agentMail.invalidAddress": {
+    "value": "Use letters, numbers, hyphens or underscores, up to 32."
+  },
+  "errors.agentMail.addressTaken": {
+    "value": "That address is taken. Try another one."
+  },
+  "errors.agentMail.none": {
+    "value": "This agent has no mailbox."
+  },
+  "errors.agentMail.messageNotFound": {
+    "value": "This email isn't here anymore."
+  },
+  "errors.agentMail.attachmentNotFound": {
+    "value": "This attachment isn't here anymore."
+  },
   "errors.bugReport.inviteInvalid": {
     "value": "This invitation link doesn't work anymore. Ask for a new one."
   },
@@ -47045,6 +47141,15 @@
   },
   "errors.skill.noFrontmatter": {
     "value": "The SKILL.md needs a block at the top with its name and description, between two --- lines."
+  },
+  "errors.skill.computerTooLarge": {
+    "value": "This skill's folder is over {{maxMb}} MB. Send it as a .zip or a GitHub link."
+  },
+  "errors.skill.computerGone": {
+    "value": "That skill is no longer on the computer. Look again."
+  },
+  "errors.skill.computerSystem": {
+    "value": "A computer in system mode has no personal skills to bring."
   },
   "errors.skill.bodyTooLong": {
     "value": "The SKILL.md is too long (max {{max}} characters)."
@@ -50938,6 +51043,123 @@
   },
   "audit.dlpAction.redact": {
     "value": "Sensitive data masked before sending"
+  },
+  "audit.actor.system": {
+    "value": "System"
+  },
+  "audit.actor.systemFor": {
+    "value": "System, for {{person}}"
+  },
+  "audit.actor.routine": {
+    "value": "Routine {{name}}"
+  },
+  "audit.actor.routineFor": {
+    "value": "Routine {{name}}, for {{person}}"
+  },
+  "audit.actor.agentFor": {
+    "value": "{{name}} for {{person}}"
+  },
+  "audit.actor.why": {
+    "value": "Why the system did it"
+  },
+  "audit.actor.fullName": {
+    "value": "Full name"
+  },
+  "audit.actor.cause.message": {
+    "value": "after a message"
+  },
+  "audit.actor.cause.approval": {
+    "value": "after an approval"
+  },
+  "audit.actor.cause.routine": {
+    "value": "by a routine"
+  },
+  "audit.actor.cause.run": {
+    "value": "during an agent's work"
+  },
+  "audit.actor.cause.job": {
+    "value": "automatic task"
+  },
+  "audit.actor.cause.sync": {
+    "value": "sync between copies of an agent"
+  },
+  "audit.actor.cause.request": {
+    "value": "on request"
+  },
+  "audit.operation.kind.duplicate_cleanup": {
+    "value": "System cleanup: removed duplicate copies (rows: {{n}})"
+  },
+  "audit.operation.kind.sync": {
+    "value": "Automatic sync (rows: {{n}})"
+  },
+  "audit.operation.kind.bulk_change": {
+    "value": "Bulk change (rows: {{n}})"
+  },
+  "audit.operation.other": {
+    "value": "{{summary}} (rows: {{n}})"
+  },
+  "audit.operation.open": {
+    "value": "See the rows ({{n}})"
+  },
+  "audit.operation.showing": {
+    "value": "Rows of: {{name}}"
+  },
+  "audit.operation.back": {
+    "value": "All activity"
+  },
+  "audit.annotation.marker": {
+    "value": "Corrected"
+  },
+  "audit.annotation.title": {
+    "value": "Correction added {{when}}"
+  },
+  "audit.annotation.twinLoop": {
+    "value": "These rows were written by the automatic sync between copies of one agent across workspaces, not by the person named. From November 12 to 17, 2026 it looped, carrying one connection back and forth. On November 17 a cleanup removed the duplicate copies. The person named only owned the agents involved."
+  },
+  "audit.integrity.check": {
+    "value": "Verify integrity"
+  },
+  "audit.integrity.hint": {
+    "value": "Checks that no record was changed or removed since it was written"
+  },
+  "audit.integrity.failed": {
+    "value": "Couldn't verify now. Try again in a moment."
+  },
+  "audit.integrity.empty": {
+    "value": "No records to verify yet."
+  },
+  "audit.integrity.whole": {
+    "value": "Intact. Records checked: {{n}}, up to no. {{head}}."
+  },
+  "audit.integrity.recent": {
+    "value": "The latest records are intact: no. {{from}} to no. {{head}}, {{n}} checked."
+  },
+  "audit.integrity.checkAll": {
+    "value": "Verify all records"
+  },
+  "audit.integrity.broken": {
+    "value": "Broken at record no. {{seq}}."
+  },
+  "audit.integrity.why.missing": {
+    "value": "A record is missing."
+  },
+  "audit.integrity.why.prev_hash": {
+    "value": "A record no longer follows the one before it."
+  },
+  "audit.integrity.why.hash": {
+    "value": "A record was changed after it was written."
+  },
+  "audit.integrity.checkpoints": {
+    "value": "Signed checkpoints that match: {{good}} of {{total}}."
+  },
+  "audit.integrity.unchained": {
+    "value": "Records still to chain: {{n}} (within the hour)."
+  },
+  "audit.integrity.seq": {
+    "value": "Record no."
+  },
+  "audit.integrity.hash": {
+    "value": "Hash"
   },
   "personalMode.toTeam.title": {
     "value": "Switch to a team workspace"
@@ -55656,6 +55878,21 @@
   "mediaGen.generate": {
     "value": "Generate"
   },
+  "mediaGen.useInMedia": {
+    "value": "Use in Media"
+  },
+  "mediaGen.generateFor": {
+    "value": "Generate · {{price}} credits"
+  },
+  "mediaGen.isNew": {
+    "value": "New"
+  },
+  "mediaGen.modelPriceImage": {
+    "value": "{{price}} credits"
+  },
+  "mediaGen.modelPriceVideo": {
+    "value": "{{price}} credits for {{seconds}} s"
+  },
   "mediaGen.generating": {
     "value": "Sending…"
   },
@@ -55673,6 +55910,42 @@
   },
   "mediaGen.failed": {
     "value": "The generation failed. The credits went back."
+  },
+  "mediaGen.imageFailed": {
+    "value": "The image didn't work. The credits went back."
+  },
+  "mediaGen.videoFailed": {
+    "value": "The video didn't work. The credits went back."
+  },
+  "mediaGen.failedTitle": {
+    "value": "It didn't work"
+  },
+  "mediaGen.refused": {
+    "value": "The service refused this request"
+  },
+  "mediaGen.creditsBack": {
+    "value": "The credits went back"
+  },
+  "mediaGen.fileGone": {
+    "value": "The file was deleted"
+  },
+  "mediaGen.open": {
+    "value": "Open {{name}}"
+  },
+  "mediaGen.shownAll": {
+    "value": "All"
+  },
+  "mediaGen.images": {
+    "value": "Images"
+  },
+  "mediaGen.videos": {
+    "value": "Videos"
+  },
+  "mediaGen.writePrompt": {
+    "value": "Write"
+  },
+  "mediaGen.leaves": {
+    "value": "Balance {{balance}} → {{left}} left"
   },
   "mediaGen.gallery": {
     "value": "Generations"
@@ -55724,6 +55997,21 @@
   },
   "mediaGen.agent.askAboveHint": {
     "value": "A generation that costs more becomes an approval request in the chat. Empty: it never asks."
+  },
+  "mediaGen.agent.via": {
+    "value": "Make images with"
+  },
+  "mediaGen.agent.viaHint": {
+    "value": "Wallet credits, or the ChatGPT (Codex) or Gemini subscription signed in under AI accounts. With a subscription, images spend no credits, only the plan's own limits."
+  },
+  "mediaGen.agent.viaWallet": {
+    "value": "Wallet credits"
+  },
+  "mediaGen.agent.viaCodex": {
+    "value": "ChatGPT subscription (Codex)"
+  },
+  "mediaGen.agent.viaGemini": {
+    "value": "Gemini subscription"
   },
   "mediaGen.agent.never": {
     "value": "Never asks"
@@ -57131,6 +57419,39 @@
   },
   "live.conversation.ask": {
     "value": "Ask {{name}}"
+  },
+  "live.conversation.comment.button": {
+    "value": "Comment"
+  },
+  "live.conversation.comment.placeholder": {
+    "value": "Ask for a change here"
+  },
+  "live.conversation.comment.who": {
+    "value": "{{name}} makes the change"
+  },
+  "live.conversation.comment.send": {
+    "value": "Send"
+  },
+  "live.conversation.comment.cancel": {
+    "value": "Cancel"
+  },
+  "live.conversation.comment.failed": {
+    "value": "The comment didn't go out. Try again."
+  },
+  "live.conversation.comment.open": {
+    "value": "Open comment"
+  },
+  "live.conversation.comment.done": {
+    "value": "Done by {{name}}"
+  },
+  "live.conversation.comment.resolved": {
+    "value": "Resolved"
+  },
+  "live.conversation.comment.resolve": {
+    "value": "Resolve"
+  },
+  "live.conversation.comment.reopen": {
+    "value": "Reopen"
   },
   "live.office.loading": {
     "value": "Opening the file…"
@@ -60038,6 +60359,255 @@
   },
   "governance.tabs.activity": {
     "value": "Activity"
+  },
+  "governance.tabs.data": {
+    "value": "Data"
+  },
+  "governance.data.title": {
+    "value": "Data Foundation: the 15 protocols"
+  },
+  "governance.data.lead": {
+    "value": "How each data governance protocol runs in this workspace now. Activity counts cover the last {{days}} days."
+  },
+  "governance.data.status.active": {
+    "value": "Active"
+  },
+  "governance.data.status.partial": {
+    "value": "Partial"
+  },
+  "governance.data.status.gap": {
+    "value": "To set up"
+  },
+  "governance.data.summary.cataloged": {
+    "value": "Sources cataloged"
+  },
+  "governance.data.summary.catalogedValue": {
+    "value": "{{cataloged}} of {{sources}}"
+  },
+  "governance.data.protocols.catalog.name": {
+    "value": "Data catalog"
+  },
+  "governance.data.protocols.catalog.how": {
+    "value": "Every source agents read, listed with its domain and the person who answers for it."
+  },
+  "governance.data.protocols.catalog.facts": {
+    "value": "{{cataloged}} of {{sources}} sources cataloged, {{owned}} with a responsible person"
+  },
+  "governance.data.protocols.dictionary.name": {
+    "value": "MDM / Data dictionary"
+  },
+  "governance.data.protocols.dictionary.how": {
+    "value": "Each source's terms and what they mean, read by agents together with the source's tools."
+  },
+  "governance.data.protocols.dictionary.facts": {
+    "value": "{{described}} sources described, {{terms}} terms"
+  },
+  "governance.data.protocols.classification.name": {
+    "value": "Data classification"
+  },
+  "governance.data.protocols.classification.how": {
+    "value": "Public, internal, confidential or sensitive, applied on every call."
+  },
+  "governance.data.protocols.classification.facts": {
+    "value": "{{classified}} of {{sources}} sources classified"
+  },
+  "governance.data.protocols.lgpd.name": {
+    "value": "LGPD"
+  },
+  "governance.data.protocols.lgpd.how": {
+    "value": "Personal data (CPF, CNPJ, cards, PIX, e-mail, phone) detected and masked or held before it leaves."
+  },
+  "governance.data.protocols.lgpd.facts": {
+    "value": "{{masked}} sources masked, {{detections}} DLP detections"
+  },
+  "governance.data.protocols.rbac.name": {
+    "value": "Access profiles (RBAC)"
+  },
+  "governance.data.protocols.rbac.how": {
+    "value": "Roles for people and, for each agent, only the connections and permissions it was given."
+  },
+  "governance.data.protocols.rbac.facts": {
+    "value": "{{roles}} roles, {{agents}} agents"
+  },
+  "governance.data.protocols.masking.name": {
+    "value": "Masking"
+  },
+  "governance.data.protocols.masking.how": {
+    "value": "Confidential sources reach agents masked, and DLP can mask what leaves."
+  },
+  "governance.data.protocols.masking.facts": {
+    "value": "{{masked}} sources masked, {{maskedAnswers}} answers masked"
+  },
+  "governance.data.protocols.lineage.name": {
+    "value": "Lineage / Traceability"
+  },
+  "governance.data.protocols.lineage.how": {
+    "value": "Every call records its run, the person behind it, the tool and the cataloged source it read."
+  },
+  "governance.data.protocols.lineage.facts": {
+    "value": "{{toolCalls}} calls recorded, {{traced}} with their source"
+  },
+  "governance.data.protocols.auditTrail.name": {
+    "value": "Audit trail"
+  },
+  "governance.data.protocols.auditTrail.how": {
+    "value": "Who did what, when and on whose behalf, exportable as CSV or JSON."
+  },
+  "governance.data.protocols.auditTrail.facts": {
+    "value": "{{audit}} entries"
+  },
+  "governance.data.protocols.quality.name": {
+    "value": "Data quality"
+  },
+  "governance.data.protocols.quality.how": {
+    "value": "Each delivery is checked against its goal and its proof. A source's own quality is measured at the source."
+  },
+  "governance.data.protocols.quality.facts": {
+    "value": "{{incidents}} incidents recorded"
+  },
+  "governance.data.protocols.versioning.name": {
+    "value": "Data versioning"
+  },
+  "governance.data.protocols.versioning.how": {
+    "value": "Skills, documents and files keep their versions. A source's records are versioned at the source."
+  },
+  "governance.data.protocols.versioning.facts": {
+    "value": "{{skillRevisions}} skill versions"
+  },
+  "governance.data.protocols.retention.name": {
+    "value": "Data retention"
+  },
+  "governance.data.protocols.retention.how": {
+    "value": "How long each source keeps its data, recorded in the catalog."
+  },
+  "governance.data.protocols.retention.facts": {
+    "value": "{{retained}} of {{sources}} sources with retention"
+  },
+  "governance.data.protocols.accessApproval.name": {
+    "value": "Access approval"
+  },
+  "governance.data.protocols.accessApproval.how": {
+    "value": "Sensitive sources and the actions you choose wait for a person's approval."
+  },
+  "governance.data.protocols.accessApproval.facts": {
+    "value": "{{approvals}} approval requests, {{sensitive}} sensitive sources"
+  },
+  "governance.data.protocols.observability.name": {
+    "value": "Observability"
+  },
+  "governance.data.protocols.observability.how": {
+    "value": "Work that failed, stalled or couldn't start opens an incident with the person responsible."
+  },
+  "governance.data.protocols.observability.facts": {
+    "value": "{{incidents}} incidents, {{open}} open"
+  },
+  "governance.data.protocols.cybersecurity.name": {
+    "value": "Cybersecurity"
+  },
+  "governance.data.protocols.cybersecurity.how": {
+    "value": "Encrypted keys, contained computers, allowed domains, and pages that hide instructions caught."
+  },
+  "governance.data.protocols.cybersecurity.facts": {
+    "value": "{{promptInjections}} hidden instructions caught, {{refusals}} calls stopped by guardrails"
+  },
+  "governance.data.protocols.agentGovernance.name": {
+    "value": "Agent and model governance"
+  },
+  "governance.data.protocols.agentGovernance.how": {
+    "value": "What each agent may look up, produce and run, with approvals, budgets and a stop switch."
+  },
+  "governance.data.protocols.agentGovernance.facts": {
+    "value": "{{agents}} agents"
+  },
+  "governance.data.catalog.title": {
+    "value": "Data catalog"
+  },
+  "governance.data.catalog.lead": {
+    "value": "Each source agents read: its domain, who answers for it, what it holds and its classification. Confidential sources reach agents masked. Sensitive ones also wait for a person on every access."
+  },
+  "governance.data.catalog.empty": {
+    "value": "No connected apps or databases yet. Connect one and catalog it here."
+  },
+  "governance.data.catalog.uncataloged": {
+    "value": "Not cataloged"
+  },
+  "governance.data.catalog.kindConnection": {
+    "value": "Connected app"
+  },
+  "governance.data.catalog.kindDatabase": {
+    "value": "Database"
+  },
+  "governance.data.catalog.edit": {
+    "value": "Catalog"
+  },
+  "governance.data.catalog.domain": {
+    "value": "Domain"
+  },
+  "governance.data.catalog.domainPlaceholder": {
+    "value": "Finance, Contracts, Marketplace…"
+  },
+  "governance.data.catalog.owner": {
+    "value": "Responsible person"
+  },
+  "governance.data.catalog.nobody": {
+    "value": "Nobody yet"
+  },
+  "governance.data.catalog.classification": {
+    "value": "Classification"
+  },
+  "governance.data.catalog.classes.none": {
+    "value": "Not classified"
+  },
+  "governance.data.catalog.classes.publica": {
+    "value": "Public"
+  },
+  "governance.data.catalog.classes.interna": {
+    "value": "Internal"
+  },
+  "governance.data.catalog.classes.confidencial": {
+    "value": "Confidential"
+  },
+  "governance.data.catalog.classes.sensivel": {
+    "value": "Sensitive"
+  },
+  "governance.data.catalog.classText.publica": {
+    "value": "Anyone may see it. Agents read it as it is."
+  },
+  "governance.data.catalog.classText.interna": {
+    "value": "For the team. Agents read it as it is."
+  },
+  "governance.data.catalog.classText.confidencial": {
+    "value": "Personal data in its answers is masked before any agent reads it."
+  },
+  "governance.data.catalog.classText.sensivel": {
+    "value": "Masked, and every access waits for a person's approval."
+  },
+  "governance.data.catalog.retention": {
+    "value": "Retention at the source (days)"
+  },
+  "governance.data.catalog.retentionText": {
+    "value": "How long the source keeps this data. Recorded here and applied by the source."
+  },
+  "governance.data.catalog.description": {
+    "value": "What it holds"
+  },
+  "governance.data.catalog.dictionary": {
+    "value": "Dictionary"
+  },
+  "governance.data.catalog.dictionaryText": {
+    "value": "One term per line, as term: meaning. Agents read it with the source's tools."
+  },
+  "governance.data.catalog.dictionaryPlaceholder": {
+    "value": "contracted value: the contract's total value, amendments included"
+  },
+  "governance.data.catalog.termsCount": {
+    "value": "Dictionary: {{count}}"
+  },
+  "governance.data.catalog.retentionShort": {
+    "value": "Retention: {{days}} days"
+  },
+  "governance.data.catalog.saved": {
+    "value": "Catalog saved."
   },
   "governance.readOnly": {
     "value": "You can see these settings. Whoever configures the workspace can change them."
@@ -66944,5 +67514,776 @@
   },
   "chat.youtube.site": {
     "value": "YouTube"
+  },
+  "governance.tabs.inventory": {
+    "value": "Inventory"
+  },
+  "governance.tabs.reviews": {
+    "value": "Reviews"
+  },
+  "governance.tabs.incidents": {
+    "value": "Incidents"
+  },
+  "aiGov.errors.forbidden": {
+    "value": "Only owners and administrators can do this."
+  },
+  "aiGov.errors.neverAskReasonRequired": {
+    "value": "Write why this agent never asks before it acts."
+  },
+  "aiGov.errors.reviewOpen": {
+    "value": "An access review is already open. Finish it first."
+  },
+  "aiGov.errors.reviewClosed": {
+    "value": "This review is already closed."
+  },
+  "aiGov.errors.reviewUndecided": {
+    "value": "Keep or cut every access before closing the review."
+  },
+  "aiGov.errors.cutElsewhere": {
+    "value": "This access is changed on the agent's page."
+  },
+  "aiGov.errors.unanswered": {
+    "value": "Answer every question to save the assessment."
+  },
+  "aiGov.neverAsk.reason": {
+    "value": "Why it never asks"
+  },
+  "aiGov.neverAsk.reasonHint": {
+    "value": "Kept as the record of this exception. Auditors read it."
+  },
+  "aiGov.neverAsk.reasonPlaceholder": {
+    "value": "Example: it only drafts posts a person publishes"
+  },
+  "aiGov.neverAsk.save": {
+    "value": "Save and never ask"
+  },
+  "aiGov.notice.assessmentNew": {
+    "value": "{{name}} has no impact assessment yet"
+  },
+  "aiGov.notice.assessmentNewMany": {
+    "value": "Agents without an impact assessment: {{count}}"
+  },
+  "aiGov.notice.assessmentReach": {
+    "value": "{{name}} reaches more now. Review its impact assessment."
+  },
+  "aiGov.notice.assessmentOverdue": {
+    "value": "The impact assessment of {{name}} is due for review"
+  },
+  "aiGov.notice.accessReviewOpen": {
+    "value": "Access review {{period}} is open. Keep or cut what each agent may use."
+  },
+  "aiGov.classes.email": {
+    "value": "Email"
+  },
+  "aiGov.classes.files": {
+    "value": "Files"
+  },
+  "aiGov.classes.calendar": {
+    "value": "Calendar"
+  },
+  "aiGov.classes.finance": {
+    "value": "Finance"
+  },
+  "aiGov.classes.customer_data": {
+    "value": "Customer data"
+  },
+  "aiGov.classes.code": {
+    "value": "Code"
+  },
+  "aiGov.classes.web": {
+    "value": "Web"
+  },
+  "aiGov.classes.messaging": {
+    "value": "Messages"
+  },
+  "aiGov.classes.analytics": {
+    "value": "Analytics"
+  },
+  "aiGov.classes.tasks": {
+    "value": "Tasks"
+  },
+  "aiGov.classes.credentials": {
+    "value": "Passwords and keys"
+  },
+  "aiGov.classes.database": {
+    "value": "Databases"
+  },
+  "aiGov.classes.other": {
+    "value": "Other data"
+  },
+  "aiGov.tier.low": {
+    "value": "Low risk"
+  },
+  "aiGov.tier.medium": {
+    "value": "Medium risk"
+  },
+  "aiGov.tier.high": {
+    "value": "High risk"
+  },
+  "aiGov.tier.unassessed": {
+    "value": "Not assessed"
+  },
+  "aiGov.credential.own_key": {
+    "value": "Workspace key"
+  },
+  "aiGov.credential.platform": {
+    "value": "Server's key"
+  },
+  "aiGov.credential.plan": {
+    "value": "Subscription"
+  },
+  "aiGov.credential.computer_sign_in": {
+    "value": "Computer's sign-in"
+  },
+  "aiGov.brain.api": {
+    "value": "AI by key"
+  },
+  "aiGov.brain.computer": {
+    "value": "On a computer"
+  },
+  "aiGov.brain.plan": {
+    "value": "Subscription account"
+  },
+  "aiGov.inventory.title": {
+    "value": "AI systems"
+  },
+  "aiGov.inventory.lead": {
+    "value": "Every agent, its AI, what it can reach and its risk."
+  },
+  "aiGov.inventory.empty": {
+    "value": "No agents yet."
+  },
+  "aiGov.inventory.noData": {
+    "value": "Reaches no connected data"
+  },
+  "aiGov.inventory.overdue": {
+    "value": "Review overdue"
+  },
+  "aiGov.inventory.reachGrew": {
+    "value": "Reach grew"
+  },
+  "aiGov.assess.start": {
+    "value": "Assess"
+  },
+  "aiGov.assess.again": {
+    "value": "Assess again"
+  },
+  "aiGov.assess.title": {
+    "value": "Assess {{name}}"
+  },
+  "aiGov.assess.lead": {
+    "value": "Check what is true for this agent. The risk comes from the answers."
+  },
+  "aiGov.assess.save": {
+    "value": "Save assessment"
+  },
+  "aiGov.assess.saved": {
+    "value": "{{name}}: {{tier}}."
+  },
+  "aiGov.card.provider": {
+    "value": "Provider"
+  },
+  "aiGov.card.model": {
+    "value": "Model"
+  },
+  "aiGov.card.brain": {
+    "value": "Runs"
+  },
+  "aiGov.card.credential": {
+    "value": "Paid with"
+  },
+  "aiGov.card.owner": {
+    "value": "Responsible"
+  },
+  "aiGov.card.noOwner": {
+    "value": "Nobody"
+  },
+  "aiGov.card.approvals": {
+    "value": "Asks before acting"
+  },
+  "aiGov.card.tier": {
+    "value": "Risk"
+  },
+  "aiGov.card.lastReview": {
+    "value": "Last review"
+  },
+  "aiGov.card.never": {
+    "value": "Never"
+  },
+  "aiGov.card.neverAskReason": {
+    "value": "Never asks because: {{reason}}"
+  },
+  "aiGov.card.neverAskNoReason": {
+    "value": "Never asks, with no reason written."
+  },
+  "aiGov.card.reach": {
+    "value": "What it can reach"
+  },
+  "aiGov.card.noReach": {
+    "value": "No connections or tools of its own."
+  },
+  "aiGov.card.revoked": {
+    "value": "Disconnected"
+  },
+  "aiGov.card.builtin": {
+    "value": "Built-in tools"
+  },
+  "aiGov.card.history": {
+    "value": "Changes"
+  },
+  "aiGov.card.noHistory": {
+    "value": "No changes recorded."
+  },
+  "aiGov.card.openAgent": {
+    "value": "Open the agent's settings"
+  },
+  "aiGov.questions.external_contact": {
+    "value": "It writes to people outside the team, such as customers or suppliers"
+  },
+  "aiGov.questions.personal_data": {
+    "value": "It reads personal data of customers or other people"
+  },
+  "aiGov.questions.sensitive_data": {
+    "value": "It handles sensitive data, such as health, documents or bank details"
+  },
+  "aiGov.questions.moves_money": {
+    "value": "It can move money or buy things"
+  },
+  "aiGov.questions.decides_about_people": {
+    "value": "Its work decides something about a person, such as hiring, credit or a price"
+  },
+  "aiGov.questions.acts_unattended": {
+    "value": "It works on its own, with nobody behind the task"
+  },
+  "aiGov.questions.changes_production": {
+    "value": "It changes code or live systems, or deletes data"
+  },
+  "aiGov.questions.publishes_publicly": {
+    "value": "It publishes in the company's name"
+  },
+  "aiGov.questions.no_human_review": {
+    "value": "What it makes reaches people before anyone looks at it"
+  },
+  "aiGov.oversight.title": {
+    "value": "Human oversight"
+  },
+  "aiGov.oversight.lead": {
+    "value": "How much of each agent's sensitive work a person decided."
+  },
+  "aiGov.oversight.empty": {
+    "value": "No sensitive actions in these months."
+  },
+  "aiGov.oversight.counts": {
+    "value": "A person decided {{decided}} of {{sensitive}} in {{months}} months"
+  },
+  "aiGov.oversight.neverAsk": {
+    "value": "Agents that never ask"
+  },
+  "aiGov.oversight.noReason": {
+    "value": "No reason written"
+  },
+  "aiGov.oversight.exception": {
+    "value": "Exception"
+  },
+  "aiGov.flows.title": {
+    "value": "Data to AI providers"
+  },
+  "aiGov.flows.lead": {
+    "value": "Which providers served which agents, and the data those agents can reach. Not a record of what was sent."
+  },
+  "aiGov.flows.empty": {
+    "value": "No AI calls in these months."
+  },
+  "aiGov.flows.calls": {
+    "value": "{{calls}} calls by {{agents}} agents"
+  },
+  "aiGov.flows.reachable": {
+    "value": "Agents that used it can reach: {{classes}}"
+  },
+  "aiGov.reviews.title": {
+    "value": "Access reviews"
+  },
+  "aiGov.reviews.lead": {
+    "value": "Every access an agent holds, kept or cut by who manages it."
+  },
+  "aiGov.reviews.cadence": {
+    "value": "Open a review"
+  },
+  "aiGov.reviews.every.manual": {
+    "value": "Only by hand"
+  },
+  "aiGov.reviews.every.monthly": {
+    "value": "Every month"
+  },
+  "aiGov.reviews.every.quarterly": {
+    "value": "Every quarter"
+  },
+  "aiGov.reviews.every.halfYearly": {
+    "value": "Every six months"
+  },
+  "aiGov.reviews.every.yearly": {
+    "value": "Every year"
+  },
+  "aiGov.reviews.empty": {
+    "value": "No reviews yet."
+  },
+  "aiGov.reviews.progress": {
+    "value": "{{decided}} of {{items}} decided, {{cut}} cut"
+  },
+  "aiGov.reviews.status.open": {
+    "value": "Open"
+  },
+  "aiGov.reviews.status.done": {
+    "value": "Closed"
+  },
+  "aiGov.reviews.see": {
+    "value": "See"
+  },
+  "aiGov.reviews.openNow": {
+    "value": "Open a review now"
+  },
+  "aiGov.reviews.reviewTitle": {
+    "value": "Review {{period}}"
+  },
+  "aiGov.reviews.reviewLead": {
+    "value": "Keep what the agent still needs. Cut takes the access away at once."
+  },
+  "aiGov.reviews.noItems": {
+    "value": "No agent holds any access."
+  },
+  "aiGov.reviews.items": {
+    "value": "Accesses to review"
+  },
+  "aiGov.reviews.builtin": {
+    "value": "Built-in: {{scope}}"
+  },
+  "aiGov.reviews.cutElsewhere": {
+    "value": "Changed on the agent's page"
+  },
+  "aiGov.reviews.decision.keep": {
+    "value": "Kept"
+  },
+  "aiGov.reviews.decision.cut": {
+    "value": "Cut"
+  },
+  "aiGov.reviews.keep": {
+    "value": "Keep"
+  },
+  "aiGov.reviews.cut": {
+    "value": "Cut"
+  },
+  "aiGov.reviews.close": {
+    "value": "Close review"
+  },
+  "aiGov.reviews.closed": {
+    "value": "Review closed."
+  },
+  "aiGov.incidents.title": {
+    "value": "Incident register"
+  },
+  "aiGov.incidents.lead": {
+    "value": "What went wrong with the AI, why, what fixed it and what keeps it from happening again."
+  },
+  "aiGov.incidents.empty": {
+    "value": "No incidents recorded."
+  },
+  "aiGov.incidents.system": {
+    "value": "Recorded by the server"
+  },
+  "aiGov.incidents.links": {
+    "value": "{{links}} records linked"
+  },
+  "aiGov.incidents.severity.low": {
+    "value": "Low"
+  },
+  "aiGov.incidents.severity.medium": {
+    "value": "Medium"
+  },
+  "aiGov.incidents.severity.high": {
+    "value": "High"
+  },
+  "aiGov.incidents.severity.critical": {
+    "value": "Critical"
+  },
+  "aiGov.incidents.status.open": {
+    "value": "Open"
+  },
+  "aiGov.incidents.status.mitigated": {
+    "value": "Contained"
+  },
+  "aiGov.incidents.status.closed": {
+    "value": "Closed"
+  },
+  "aiGov.incidents.edit": {
+    "value": "Edit"
+  },
+  "aiGov.incidents.file": {
+    "value": "Record incident"
+  },
+  "aiGov.incidents.saved": {
+    "value": "Incident saved."
+  },
+  "aiGov.incidents.filed": {
+    "value": "Incident recorded."
+  },
+  "aiGov.incidents.editTitle": {
+    "value": "Edit incident"
+  },
+  "aiGov.incidents.fileTitle": {
+    "value": "Record an incident"
+  },
+  "aiGov.incidents.fields.title": {
+    "value": "What happened"
+  },
+  "aiGov.incidents.fields.severity": {
+    "value": "Severity"
+  },
+  "aiGov.incidents.fields.status": {
+    "value": "Status"
+  },
+  "aiGov.incidents.fields.cause": {
+    "value": "Cause"
+  },
+  "aiGov.incidents.fields.fix": {
+    "value": "Fix"
+  },
+  "aiGov.incidents.fields.prevention": {
+    "value": "Prevention"
+  },
+  "aiGov.incidents.save": {
+    "value": "Save"
+  },
+  "governance.tabs.evidence": {
+    "value": "Audit"
+  },
+  "evidence.title": {
+    "value": "Evidence for an audit"
+  },
+  "evidence.lead": {
+    "value": "Every record an ISO/IEC 42001 auditor asks for, in one signed file."
+  },
+  "evidence.from": {
+    "value": "From"
+  },
+  "evidence.to": {
+    "value": "To"
+  },
+  "evidence.generate": {
+    "value": "Generate pack"
+  },
+  "evidence.invalid": {
+    "value": "The end comes before the start."
+  },
+  "evidence.tooLong": {
+    "value": "At most {{days}} days per pack."
+  },
+  "evidence.integrity.title": {
+    "value": "Trail integrity"
+  },
+  "evidence.integrity.ok": {
+    "value": "Verified: no change found in {{checked}} rows."
+  },
+  "evidence.integrity.broken": {
+    "value": "The chain breaks at row {{seq}}."
+  },
+  "evidence.controls.title": {
+    "value": "Control map"
+  },
+  "evidence.controls.lead": {
+    "value": "What the product evidences for each control, and what stays the organization's."
+  },
+  "evidence.support.product": {
+    "value": "The product evidences it"
+  },
+  "evidence.support.shared": {
+    "value": "Shared with the organization"
+  },
+  "evidence.support.organization": {
+    "value": "The organization's own"
+  },
+  "evidence.orgDuty": {
+    "value": "Organization: {{duty}}"
+  },
+  "liveVoice.settings.gemini": {
+    "value": "Gemini Live"
+  },
+  "liveVoice.settings.geminiOwn": {
+    "value": "Google's voice, on this workspace's Gemini key. Billed by the token to each agent's budget."
+  },
+  "liveVoice.settings.geminiPlatform": {
+    "value": "Google's voice, on the installation's own Gemini key. Billed by the token to each agent's budget."
+  },
+  "liveVoice.settings.geminiNoKey": {
+    "value": "Gemini Live needs a Gemini key. Add one, or pick another voice."
+  },
+  "liveVoice.settings.geminiAddKey": {
+    "value": "Add a Gemini key"
+  },
+  "liveVoice.settings.geminiPhone": {
+    "value": "Gemini Live calls from the web and desktop apps. From the phone, calls use GPT-Live when there is a key for it."
+  },
+  "liveVoice.settings.pickerLeadGemini": {
+    "value": "Hear each voice as {{name}} and pick one. Each sample is a short Gemini Live session."
+  },
+  "liveVoice.voices.trait.breezy": {
+    "value": "Breezy"
+  },
+  "liveVoice.voices.trait.informative": {
+    "value": "Informative"
+  },
+  "liveVoice.voices.trait.excitable": {
+    "value": "Excitable"
+  },
+  "liveVoice.voices.trait.firm": {
+    "value": "Firm"
+  },
+  "liveVoice.voices.trait.youthful": {
+    "value": "Youthful"
+  },
+  "liveVoice.voices.trait.upbeat": {
+    "value": "Upbeat"
+  },
+  "liveVoice.voices.trait.bright": {
+    "value": "Bright"
+  },
+  "liveVoice.errors.noGemini": {
+    "value": "Gemini Live isn't available here."
+  },
+  "liveVoice.errors.noGeminiKey": {
+    "value": "Gemini Live needs a Gemini key for this workspace."
+  },
+  "liveVoice.errors.geminiApp": {
+    "value": "Calls here use Gemini Live. Call from the web or desktop app."
+  },
+  "question.answerHere": {
+    "value": "Answer here on the card, or quote this question in the chat"
+  },
+  "routines.onceChip": {
+    "value": "One-off task"
+  },
+  "routines.recurringChip": {
+    "value": "Recurring"
+  },
+  "routines.kindLabel": {
+    "value": "Kind"
+  },
+  "routines.kind.all": {
+    "value": "All"
+  },
+  "routines.kind.recurring": {
+    "value": "Recurring"
+  },
+  "routines.kind.once": {
+    "value": "One-off tasks"
+  },
+  "routines.kind.done": {
+    "value": "Done"
+  },
+  "routines.event.mcp.event": {
+    "value": "An MCP server sent an event"
+  },
+  "routines.mcpEvents.title": {
+    "value": "MCP server events"
+  },
+  "routines.mcpEvents.intro": {
+    "value": "The agent starts when a connected MCP server sends something that matches. What the server sends reaches the agent as outside content, never as instructions."
+  },
+  "routines.mcpEvents.afterSave": {
+    "value": "Save the routine first. Then choose the MCP server it waits on."
+  },
+  "routines.mcpEvents.hidden": {
+    "value": "Only who manages this routine sees the servers it waits on."
+  },
+  "routines.mcpEvents.empty": {
+    "value": "This routine waits on no MCP server yet."
+  },
+  "routines.mcpEvents.noServers": {
+    "value": "No MCP server is connected yet. Connect one in the connectors settings."
+  },
+  "routines.mcpEvents.server": {
+    "value": "MCP server"
+  },
+  "routines.mcpEvents.mode": {
+    "value": "Wait for"
+  },
+  "routines.mcpEvents.modes.notifications": {
+    "value": "Notifications"
+  },
+  "routines.mcpEvents.modes.resource": {
+    "value": "A resource change"
+  },
+  "routines.mcpEvents.modes.poll": {
+    "value": "A tool, checked"
+  },
+  "routines.mcpEvents.method": {
+    "value": "Notification"
+  },
+  "routines.mcpEvents.methodHint": {
+    "value": "The notification's name, like notifications/message. A name ending in /* takes every notification under it, and * takes them all."
+  },
+  "routines.mcpEvents.resource": {
+    "value": "Resource address"
+  },
+  "routines.mcpEvents.pollTool": {
+    "value": "Tool that only reads"
+  },
+  "routines.mcpEvents.pollEvery": {
+    "value": "Check every (minutes)"
+  },
+  "routines.mcpEvents.filter": {
+    "value": "Filter (optional)"
+  },
+  "routines.mcpEvents.filterHint": {
+    "value": "JSON with equals (a value at a path of the event) or contains (a text in it). Every entry must match."
+  },
+  "routines.mcpEvents.filterInvalid": {
+    "value": "This filter isn't valid JSON."
+  },
+  "routines.mcpEvents.add": {
+    "value": "Add"
+  },
+  "routines.mcpEvents.listening": {
+    "value": "Listening"
+  },
+  "routines.mcpEvents.waiting": {
+    "value": "Not listening yet"
+  },
+  "routines.mcpEvents.lastEvent": {
+    "value": "Last event {{when}}"
+  },
+  "routines.mcpEvents.polls": {
+    "value": "{{tool}} every {{minutes}} min"
+  },
+  "routines.mcpEvents.reconnect": {
+    "value": "Reconnect"
+  },
+  "routines.mcpEvents.remove": {
+    "value": "Remove"
+  },
+  "routines.mcpEvents.errors.agentCannotRead": {
+    "value": "The routine's agent can't read this MCP server. Give it read access first."
+  },
+  "routines.mcpEvents.errors.pollToolNotRead": {
+    "value": "Pick a tool of this MCP server that only reads."
+  },
+  "routines.mcpEvents.errors.method": {
+    "value": "A notification looks like notifications/message, notifications/* or *."
+  },
+  "routines.mcpEvents.errors.resourceInvalid": {
+    "value": "A resource is an address like file:///report.md."
+  },
+  "routines.mcpEvents.errors.filterInvalid": {
+    "value": "This filter can't be used. Check its paths and values."
+  },
+  "routines.mcpEvents.errors.pollInterval": {
+    "value": "Check between every minute and once a day."
+  },
+  "routines.mcpEvents.errors.tooMany": {
+    "value": "A routine waits on 10 servers at most."
+  },
+  "routines.mcpEvents.errors.connectionNotFound": {
+    "value": "This MCP server isn't connected anymore."
+  },
+  "routines.mcpEvents.errors.notMcpRoutine": {
+    "value": "This routine doesn't start on MCP events."
+  },
+  "routines.form.type.label": {
+    "value": "Type"
+  },
+  "routines.form.type.once": {
+    "value": "One-off task"
+  },
+  "routines.form.type.recurring": {
+    "value": "Recurring task"
+  },
+  "routines.form.onceWhen": {
+    "value": "When"
+  },
+  "routines.form.oncePlaceholder": {
+    "value": "E.g. tomorrow at 5pm"
+  },
+  "routines.form.onceRepeats": {
+    "value": "That repeats. Pick Recurring task."
+  },
+  "routines.form.newOnce": {
+    "value": "New one-off task"
+  },
+  "toolNames.label.schedule_once": {
+    "value": "Schedule one-off task"
+  },
+  "errors.routine.onceInPast": {
+    "value": "That time has passed. Pick a new time before turning it back on."
+  },
+  "builtinTools.schedule_once.label": {
+    "value": "Schedule one-off task"
+  },
+  "builtinTools.schedule_once.description": {
+    "value": "Schedules something done once at a set time: a message to a colleague, a channel or WhatsApp."
+  },
+  "ask.bar.working": {
+    "value": "{{count}} at work"
+  },
+  "apps.dialog.featured": {
+    "value": "Recommended"
+  },
+  "apps.dialog.claude.desktop": {
+    "value": "Claude Desktop without the connector: paste into <code>claude_desktop_config.json</code> and reopen it (needs Node.js)."
+  },
+  "apps.dialog.starter.title": {
+    "value": "Once connected, try asking:"
+  },
+  "apps.dialog.starter.prompt": {
+    "value": "Use DougBot to ask @{{handle}} for a summary of what's in progress, and wait for the reply."
+  },
+  "apps.dialog.starter.anyAgent": {
+    "value": "Use DougBot to list my agents and ask the right one for a summary of what's in progress."
+  },
+  "apps.useIn.row": {
+    "value": "Use in Claude or Gemini"
+  },
+  "apps.useIn.title": {
+    "value": "Use {{name}} in Claude or Gemini"
+  },
+  "apps.useIn.text": {
+    "value": "Connect DougBot to your AI app once. Then ask @{{handle}} for tasks from there, and the reply comes back to you."
+  },
+  "apps.useIn.all": {
+    "value": "All AI apps"
+  },
+  "crossMachine.channelLabel": {
+    "value": "Computers in this conversation"
+  },
+  "crossMachine.online": {
+    "value": "online"
+  },
+  "crossMachine.offline": {
+    "value": "offline"
+  },
+  "crossMachine.worksOn": {
+    "value": "Works on {{name}}"
+  },
+  "crossMachine.linkedBadge": {
+    "value": "from another workspace"
+  },
+  "crossMachine.linksTitle": {
+    "value": "Your computers in other workspaces"
+  },
+  "crossMachine.linksHint": {
+    "value": "Bring a computer you connected in another of your workspaces, so this one sees it and its state."
+  },
+  "crossMachine.linksBring": {
+    "value": "Bring here"
+  },
+  "crossMachine.linksRemove": {
+    "value": "Remove from here"
+  },
+  "crossMachine.linksFrom": {
+    "value": "From {{workspace}}"
+  },
+  "crossMachine.linksFailed": {
+    "value": "Couldn't change it. Try again."
+  },
+  "crossMachine.sameWorkspace": {
+    "value": "This computer is already in this workspace."
   }
 }

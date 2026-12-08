@@ -70,7 +70,8 @@ export function createElectronHost(): Host {
     onShown: (cb) => subscribe<WindowName>("window://shown", cb),
     openExternal: (url) => invoke<void>("open_external", { url }),
     servers: () => invoke<ServerList>("servers_get"),
-    chooseServer: (server, page) => invoke<void>("server_choose", { server, page: page ?? null }),
+    chooseServer: (server, page, options) =>
+      invoke<void>("server_choose", { server, page: page ?? null, newWindow: options?.newWindow === true }),
     removeServer: (server) => invoke<void>("server_remove", { server }),
     signOutServer: (server) => invoke<void>("server_sign_out", { server }),
     workspaces: () => invoke<ServerWorkspaces[]>("workspaces_get"),

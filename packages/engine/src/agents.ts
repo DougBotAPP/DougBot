@@ -21,8 +21,9 @@ import {
   MODEL_CATALOG,
   parseCustomModel,
 } from "@dougbot/providers";
-import { houseVoiceFor, isLiveVoice, LIVE_VOICES, liveVoiceFor } from "@dougbot/providers/live-voice";
+import { geminiVoiceFor, houseVoiceFor, isLiveVoice, LIVE_VOICES, liveVoiceFor } from "@dougbot/providers/live-voice";
 import { isIdHandle } from "@dougbot/ui/names";
+import { cleanNeverAskReason, requireNeverAskReason } from "./ai-governance/never-ask";
 import { type AgentAppearance, type AppearanceInput, setAgentAppearance } from "./appearance";
 import { dropAgentRules } from "./approval-rules";
 import {
@@ -42,6 +43,7 @@ import {
   speakerFor,
 } from "./audience";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { type AutonomySettings, autonomySettings, chosenAutonomy } from "./autonomy-settings";
 import { isComputerBrain } from "./brains/types";
 import { BUSY_MESSAGE_MODES, type BusyMessageMode, isBusyMessageMode } from "./busy-mode";
@@ -70,6 +72,13 @@ import { workspaceApprovalsLevel } from "./workspace-approvals";
 import { isPersonalWorkspace } from "./workspace-mode";
 
 const { agents, connectorConnections, importItems, machines, organizationMembers, providerCredentials } = schema;
+
+/**
+ * Where an agent's `generate_image` draws (docs/adr/doug-0159-images-from-a-plan.md): the workspace's credits
+ * (`wallet`, ADR doug-0011), or a ChatGPT (`codex`) or Gemini (`antigravity`) plan signed in on a connected computer.
+ */
+export const MEDIA_IMAGE_VIAS = ["wallet", "codex", "antigravity"] as const;
+export type MediaImageVia = (typeof MEDIA_IMAGE_VIAS)[number];
 
 export type Agent = typeof agents.$inferSelect;
 
@@ -127,12 +136,19 @@ export interface AgentInput {
   mediaMonthlyCredits?: number;
   /** A generation priced above this many credits waits for a person's approval (ADR doug-0011); null: never asks. */
   mediaAskAbove?: number | null;
+  /** Where its `generate_image` draws (docs/adr/doug-0159-images-from-a-plan.md): one of `MEDIA_IMAGE_VIAS`. */
+  mediaImageVia?: MediaImageVia;
   /** Its voice on calls and when it tells a message (ADR doug-0006): one of `LIVE_VOICES`; null: picked from its id. */
   voice?: string | null;
   /** Its autonomy brakes (ADR 0131), stored as `autonomySettings` reads them. */
   autonomyBrakes?: Partial<AutonomySettings>;
   /** How much it asks before acting (ADR 0173): its own choice; null follows the workspace's. */
   approvalsLevel?: ApprovalsLevel | null;
+  /**
+   * Why it may act without asking: required to set `approvalsLevel` "never" when none is stored
+   * (docs/adr/doug-0152-auditable-ai-governance.md, part 2). Kept when the level changes.
+   */
+  neverAskReason?: string | null;
   /** How messages arriving mid-turn are handled (docs/adr/doug-0091-steer-like-lab.md); null follows the workspace's. */
   busyMessageMode?: BusyMessageMode | null;
 }
@@ -207,6 +223,9 @@ export async function validateAgentFields(db: Database, orgId: string, input: Pa
     )
   ) {
     throw new ValidationError("mediaMonthlyCredits must be a whole number from 0");
+  }
+  if (input.mediaImageVia !== undefined && !MEDIA_IMAGE_VIAS.includes(input.mediaImageVia)) {
+    throw new ValidationError(`mediaImageVia must be one of ${MEDIA_IMAGE_VIAS.join(", ")}`);
   }
   if (
     input.mediaAskAbove != null &&
@@ -321,7 +340,9 @@ export async function createAgent(
   options: { remember?: boolean; via?: string; pubsub?: PubSub } = {},
 ): Promise<Agent> {
   const membership = await requirePermission(db, actorId, orgId, "create_agents");
-  const { autonomy, audienceMode, audience, editors, appearance, setup, approvalsLevel, ...fields } = input;
+  const { autonomy, audienceMode, audience, editors, appearance, setup, approvalsLevel, ...given } = input;
+  const reason = cleanNeverAskReason(given.neverAskReason);
+  const fields = reason === undefined ? given : { ...given, neverAskReason: reason };
   // `create_agents` makes the creator's own agent (ADR 0085 §5): another owner, or none, is for who edits any agent.
   // So whoever gets this far may also set its Autonomia (ADR 0094): an admin or the new agent's owner.
   if (input.ownerUserId !== undefined && input.ownerUserId !== actorId && !can(membership, "manage_agents")) {
@@ -348,6 +369,8 @@ export async function createAgent(
   ) {
     throw new ForbiddenError("Only an admin can give an agent more than the workspace's default budget");
   }
+  // "Nunca perguntar" says why (docs/adr/doug-0152-auditable-ai-governance.md, part 2).
+  if (approvalsLevel === "never") requireNeverAskReason(reason, null);
   const values = await endpointModel(db, orgId, {
     ...fields,
     handle: fields.handle.toLowerCase(),
@@ -405,7 +428,7 @@ export async function createAgent(
       if (!row) throw new Error("agent insert returned nothing");
       await recordAudit(tx, {
         orgId,
-        actor: { type: "person", id: actorId },
+        ...actingFor(actorId),
         action: "agent.created",
         target: { type: "agent", id: row.id },
         details: {
@@ -696,7 +719,16 @@ export async function updateAgent(
         };
   // A new owner always edits it: they leave its "Quem pode editar" (ADR 0085 addendum of 2026-11-17).
   const editors = owner ? { editorUserIds: sql`array_remove(${agents.editorUserIds}, ${owner}::text)` } : {};
-  const { approvalsLevel, ...stored } = input;
+  const { approvalsLevel, ...given } = input;
+  const reason = cleanNeverAskReason(given.neverAskReason);
+  const stored = reason === undefined ? given : { ...given, neverAskReason: reason };
+  // "Nunca perguntar" says why when it is chosen (docs/adr/doug-0152-auditable-ai-governance.md, part 2). An agent
+  // already on it (set before reasons existed, or resent by a form) isn't refused, but its reason can't be wiped.
+  if (approvalsLevel === "never" && current.approvalsLevel !== "never") {
+    requireNeverAskReason(reason, current.neverAskReason);
+  } else if (reason === null && (approvalsLevel ?? current.approvalsLevel) === "never" && current.neverAskReason) {
+    requireNeverAskReason(null, null);
+  }
   const level = approvalsLevel === undefined ? {} : await approvalsLevelFields(db, orgId, approvalsLevel);
   // No-op detection (docs/adr/doug-0093-stable-cli-session.md): identical profile saves skip DB writes, audit,
   // cache invalidation and pubsub notifications so warm sessions and runners are never disturbed.
@@ -746,7 +778,7 @@ export async function updateAgent(
   if (before && "brain" in handover) {
     await recordAudit(db, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "agent.brain",
       target: { type: "agent", id: agentId },
       details: {
@@ -763,7 +795,7 @@ export async function updateAgent(
     const { instructions: _, ...shown } = input;
     await recordAudit(db, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "agent.updated",
       target: { type: "agent", id: agentId },
       details: { name: agent.name, changed, ...shown },
@@ -953,7 +985,7 @@ export async function archiveAgent(
   if (gone) {
     await recordAudit(db, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "agent.archived",
       target: { type: "agent", id: agentId },
       details: { name: gone.name, handle: gone.handle },
@@ -993,7 +1025,7 @@ export async function unarchiveAgent(
   if (!back) throw new NotFoundError("Agent not found");
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "agent.unarchived",
     target: { type: "agent", id: agentId },
     details: { name: back.name, handle: back.handle },
@@ -1079,6 +1111,10 @@ export const agentView = (a: Agent) => ({
   /** What its media generation may spend (ADR doug-0011). */
   mediaMonthlyCredits: a.mediaMonthlyCredits,
   mediaAskAbove: a.mediaAskAbove ?? null,
+  /** Where its `generate_image` draws (docs/adr/doug-0159-images-from-a-plan.md). */
+  mediaImageVia: (MEDIA_IMAGE_VIAS.includes(a.mediaImageVia as MediaImageVia)
+    ? a.mediaImageVia
+    : "wallet") as MediaImageVia,
   /** Its voice on calls (ADR doug-0006): the one picked, or the one its id gives. */
   voice: liveVoiceFor(a.id, a.voice),
   /** Whether a person picked it (else it follows `liveVoiceFor`). */
@@ -1086,6 +1122,9 @@ export const agentView = (a: Agent) => ({
   /** Its house voice (docs/adr/doug-0036-house-voice.md): the one picked, or one that sounds like its GPT-Live voice. */
   houseVoice: houseVoiceFor(a.id, a.houseVoice, a.voice),
   houseVoiceChosen: a.houseVoice != null,
+  /** Its Gemini Live voice (docs/adr/doug-0157-gemini-live-voice.md): the one picked, or one like its GPT-Live voice. */
+  geminiVoice: geminiVoiceFor(a.id, a.geminiVoice, a.voice),
+  geminiVoiceChosen: a.geminiVoice != null,
   liveCallNotes: a.liveCallNotes ?? null,
   /** A built-in agent the product ships (ADR 0137): `right_hand`, the team's right hand. Null for the others. */
   builtin: a.builtin ?? null,
@@ -1099,6 +1138,11 @@ export const agentView = (a: Agent) => ({
   approvalsLevel: a.approvalsLevel,
   /** Whether that level is its own choice; false: it follows the workspace's. */
   approvalsLevelOwn: a.approvalsLevelOwn,
+  /**
+   * Whether it has a written reason to act without asking (docs/adr/doug-0152-auditable-ai-governance.md, part 2):
+   * the apps ask for one before "Nunca perguntar" only when it has none. The words are the governance hub's.
+   */
+  neverAskReasonSet: !!a.neverAskReason?.trim(),
   /** Per-agent busy-message override (`steer` | `queue`), or null to inherit the workspace default. */
   busyMessageMode: isBusyMessageMode(a.busyMessageMode) ? a.busyMessageMode : null,
   createdAt: a.createdAt,

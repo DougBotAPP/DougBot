@@ -191,15 +191,20 @@ describe("the picture viewer's zoom", () => {
     expect(getByText("Arraste para mover. Toque para voltar a ajustar")).toBeTruthy();
   });
 
-  test("the hover lens shows a magnified pane, and can be switched off", async () => {
+  test("the hover lens stays off until the magnifier is pressed, and can be switched off again", async () => {
     const { container, stage, bar } = await show(800, 2800);
-    await act(async () =>
-      fireEvent.pointerMove(stage, { pointerId: 1, pointerType: "mouse", clientX: 600, clientY: 300 }),
-    );
+    const hoverAt = () =>
+      act(async () => fireEvent.pointerMove(stage, { pointerId: 1, pointerType: "mouse", clientX: 600, clientY: 300 }));
+    await hoverAt();
+    expect(container.querySelector(".izoom__lens")).toBeNull();
+    const lens = bar.getByRole("button", { name: "Lupa" });
+    expect(lens.getAttribute("aria-pressed")).toBe("false");
+    await act(async () => fireEvent.click(lens));
+    expect(lens.getAttribute("aria-pressed")).toBe("true");
+    expect(localStorage.getItem("agentes.image.lens")).toBe("1");
+    await hoverAt();
     expect(container.querySelector(".izoom__lens")).toBeTruthy();
     expect(container.querySelector(".izoom__pane img")).toBeTruthy();
-    const lens = bar.getByRole("button", { name: "Lupa" });
-    expect(lens.getAttribute("aria-pressed")).toBe("true");
     await act(async () => fireEvent.click(lens));
     expect(lens.getAttribute("aria-pressed")).toBe("false");
     expect(container.querySelector(".izoom__lens")).toBeNull();

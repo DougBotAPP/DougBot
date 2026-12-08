@@ -185,7 +185,14 @@ export function talkGoal(
 }
 
 /** Why the voice can't start, each with its own way out on the screen. */
-export type TalkBlock = "voice-off" | "dictate-off" | "agent-gone" | "agent-locked" | "mic-blocked" | "offline";
+export type TalkBlock =
+  | "voice-off"
+  | "dictate-off"
+  | "dictate-limit"
+  | "agent-gone"
+  | "agent-locked"
+  | "mic-blocked"
+  | "offline";
 
 /** The first thing in the way, in the order a person can solve it. */
 export function talkBlock(input: {
@@ -201,6 +208,72 @@ export function talkBlock(input: {
   if (input.mode === "dictate" && input.dictation === false) return "dictate-off";
   if (input.mic === "blocked") return "mic-blocked";
   return null;
+}
+
+/**
+ * What a press does (docs/adr/doug-0155-iphone-action-button-dictation.md): its mode and the first thing in the way. A
+ * voice press where the call can't start (voice off in the workspace, or no call on this phone) records a message
+ * instead when voice messages are on: the button is pressed to say something, and a voice message says it. Dictating
+ * past this person's allowance for now is said before the conversation opens, never as a toast inside it.
+ */
+export function talkPlan(input: {
+  mode: TalkMode;
+  agent: "ok" | "gone" | "locked";
+  voice: "ok" | "off" | null;
+  dictation: boolean | null;
+  /** `voice.allowed` for this person, when known. */
+  allowed: boolean | null;
+  mic: "granted" | "ask" | "blocked";
+}): { mode: TalkMode; block: TalkBlock | null } {
+  const mode = input.mode === "voice" && input.voice === "off" && input.dictation === true ? "dictate" : input.mode;
+  const block = talkBlock({ ...input, mode });
+  if (block) return { mode, block };
+  if (mode === "dictate" && input.allowed === false) return { mode, block: "dictate-limit" };
+  return { mode, block: null };
+}
+
+/**
+ * Whether a press knows enough to start. Dictation waits for neither live voice nor a call: only the workspace's
+ * voice messages and this person's allowance. A voice press also waits for live voice, which may send it to dictate.
+ */
+export function talkReady(input: {
+  mode: TalkMode;
+  here: boolean;
+  agents: boolean;
+  settings: boolean;
+  voice: boolean;
+  allowed: boolean;
+}): boolean {
+  if (!input.here || !input.agents || !input.settings) return false;
+  return input.mode === "dictate" ? input.allowed : input.voice;
+}
+
+/** The DM with this agent already on the phone, so a press opens it with no round trip; null: ask the server. */
+export function cachedDm(
+  dms: readonly { channelId: string; with: { type: string; id: string } }[] | undefined,
+  agentId: string,
+): string | null {
+  return dms?.find((d) => d.with.type === "agent" && d.with.id === agentId)?.channelId ?? null;
+}
+
+/** A take being recorded hands free, as a press finds it. */
+export interface DictatingNow {
+  channelId: string;
+  agentId: string | null;
+}
+
+/**
+ * A press while a message is being recorded (docs/adr/doug-0155-iphone-action-button-dictation.md): the same button
+ * pressed again sends it (`send`), as the Action Button's second press. A press that names another agent sends this
+ * one and starts there (`send-then-start`). A voice press, or one nobody vouches for, leaves the take alone.
+ */
+export function pressWhileDictating(
+  now: DictatingNow | null,
+  press: { mode: TalkMode; agentId: string | null; trusted: boolean },
+): "start" | "send" | "send-then-start" {
+  if (!now || !press.trusted || press.mode !== "dictate") return "start";
+  if (press.agentId && now.agentId && press.agentId !== now.agentId) return "send-then-start";
+  return "send";
 }
 
 /** What the phone's own buttons are told (`TalkEntry.configure`): never a key nor a message. */

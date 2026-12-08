@@ -13,6 +13,7 @@ import {
 import { AGENT_LOOK, setAgentAppearance } from "../appearance";
 import { listsAgentTo } from "../audience";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { createChannel, listChannels } from "../channels";
 import { addContextItemByPerson } from "../context/items";
 import { ConflictError, TooManyError, ValidationError } from "../errors";
@@ -117,7 +118,7 @@ export function registerManageTools(deps: AppsToolDeps, p: AppPrincipal, tool: R
   const made = async (kind: Kind, id: string, name: string, key: string | undefined) => {
     await recordAudit(deps.db, {
       orgId: p.orgId,
-      actor: { type: "person", id: p.userId },
+      ...actingFor(p.userId),
       action: "apps.created",
       target: { type: kind, id },
       details: { grantId: p.grantId, client: p.app.name, name, ...(key ? { key } : {}) },
@@ -258,7 +259,7 @@ export function registerManageTools(deps: AppsToolDeps, p: AppPrincipal, tool: R
       );
       await recordAudit(deps.db, {
         orgId: p.orgId,
-        actor: { type: "person", id: p.userId },
+        ...actingFor(p.userId),
         action: "apps.updated",
         target: { type: "agent", id: agent.id },
         details: { grantId: p.grantId, client: p.app.name, changed: ["instructions"] },
@@ -322,7 +323,7 @@ export function registerManageTools(deps: AppsToolDeps, p: AppPrincipal, tool: R
       );
       await recordAudit(deps.db, {
         orgId: p.orgId,
-        actor: { type: "person", id: p.userId },
+        ...actingFor(p.userId),
         action: "apps.updated",
         target: { type: "agent", id: agent.id },
         details: {
@@ -451,7 +452,7 @@ export function registerManageTools(deps: AppsToolDeps, p: AppPrincipal, tool: R
       });
       await recordAudit(deps.db, {
         orgId: p.orgId,
-        actor: { type: "person", id: p.userId },
+        ...actingFor(p.userId),
         action: "apps.updated",
         target: { type: "skill", id: found.id },
         details: {

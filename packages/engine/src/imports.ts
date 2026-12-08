@@ -7,6 +7,7 @@ import { type AgentAppearance, setAgentAppearance, validateAppearance } from "./
 import { ARTIFACT_LIMITS, type ArtifactDeps, createFileArtifact } from "./artifacts";
 import { managesAgent, REACH_COLUMNS } from "./audience";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { addChannelMember, CHANNEL_NAME_PATTERN, createChannel } from "./channels";
 import type { ConnectorTriggerDeps } from "./connector-triggers";
 import { addContextItemByPerson, editContextItem, holdsSecret, looksLikeSecret } from "./context/items";
@@ -888,7 +889,7 @@ export async function applyImport(
   const count = (action: ImportItemResult["action"]) => plan.items.filter((i) => i.action === action).length;
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "import.applied",
     target: { type: "import", id: null },
     details: {

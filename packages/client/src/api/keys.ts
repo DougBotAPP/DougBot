@@ -143,6 +143,9 @@ export const keys = {
   /** Settings › Governance (docs/adr/doug-0136-guardrails-and-governance.md); the rules list sits under it. */
   governance: (orgId: string) => ["org", orgId, "governance"] as const,
   orgApprovalRules: (orgId: string) => ["org", orgId, "governance", "approval-rules"] as const,
+  /** The data catalog and the 15 protocols (docs/adr/doug-0152-data-foundation.md), under the overview's key. */
+  dataFoundation: (orgId: string) => ["org", orgId, "governance", "data-foundation"] as const,
+  dataCatalog: (orgId: string) => ["org", orgId, "governance", "data-catalog"] as const,
   agentUsageCaps: (orgId: string, agentId: string) => ["org", orgId, "usage-caps", "agent", agentId] as const,
   /** Uso › Pessoas and a person's month (ADR 0141); one invalidation refreshes both. */
   peopleUsage: (orgId: string, period: object = {}) => ["org", orgId, "people-usage", period] as const,
@@ -192,6 +195,8 @@ export const keys = {
   hostComputer: (orgId: string) => ["org", orgId, "machines", "host"] as const,
   /** Offline computers agents wait for (under `machines`: a machines refetch refreshes it too). */
   machineOutages: (orgId: string) => ["org", orgId, "machines", "outages"] as const,
+  accountMachines: (orgId: string) => ["org", orgId, "machines", "account"] as const,
+  machineLinks: (orgId: string) => ["org", orgId, "machines", "links"] as const,
   /** A computer's line (under `machines`); `computer.queue` org events refetch it. */
   machineQueue: (orgId: string, machineId: string) => ["org", orgId, "machines", "queue", machineId] as const,
   /** The workspace's own computer on its way (ADR 0056 §10); `machine.provisioning` events set it. */
@@ -209,6 +214,7 @@ export const keys = {
   marketplace: (orgId: string) => ["org", orgId, "marketplace"] as const,
   skill: (orgId: string, id: string) => ["org", orgId, "skills", "one", id] as const,
   skillSettings: (orgId: string) => ["org", orgId, "skills", "settings"] as const,
+  computerSkills: (orgId: string, personal: boolean) => ["org", orgId, "skills", "computer", personal] as const,
   agentSkills: (orgId: string, agentId: string) => ["org", orgId, "skills", "agent", agentId] as const,
   learnedSkills: (orgId: string, agentId: string) => ["org", orgId, "skills", "learned", agentId] as const,
   access: (orgId: string) => ["org", orgId, "access"] as const,
@@ -246,6 +252,7 @@ export const keys = {
   routineBrain: (orgId: string, id: string) => ["org", orgId, "routines", "brain", id] as const,
   routineRuns: (orgId: string, id: string) => ["org", orgId, "routines", "runs", id] as const,
   routineHook: (orgId: string, id: string) => ["org", orgId, "routines", "hook", id] as const,
+  routineMcpEvents: (orgId: string, id: string) => ["org", orgId, "routines", "mcp-events", id] as const,
   webhookSetup: (orgId: string, provider: string) => ["org", orgId, "routines", "webhook", provider] as const,
   calendar: (orgId: string) => ["org", orgId, "calendar"] as const,
   calendarRange: (orgId: string, from: string) => ["org", orgId, "calendar", from] as const,
@@ -329,6 +336,8 @@ export const keys = {
   whatsappStickers: (orgId: string, accountId: string) => ["org", orgId, "whatsapp", accountId, "stickers"] as const,
   whatsappVoices: (orgId: string) => ["org", orgId, "whatsapp", "voices"] as const,
   whatsappClients: (orgId: string) => ["org", orgId, "whatsapp", "clients"] as const,
+  whatsappGroupConfig: (orgId: string, chatId: string) => ["org", orgId, "whatsapp", "group-config", chatId] as const,
+  whatsappGroupInfo: (orgId: string, chatId: string) => ["org", orgId, "whatsapp", "group-info", chatId] as const,
   whatsappBrain: (orgId: string, accountId: string) => ["org", orgId, "whatsapp", accountId, "brain"] as const,
   whatsappMessages: (orgId: string, accountId: string, chatId: string) =>
     ["org", orgId, "whatsapp", accountId, "chats", chatId] as const,

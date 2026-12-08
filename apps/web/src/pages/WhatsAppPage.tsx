@@ -65,6 +65,7 @@ import { AutoReplyDialog } from "@/components/whatsapp/AutoReplyDialog";
 import { ComposerExtras } from "@/components/whatsapp/ComposerExtras";
 import { ContactDossierPanel } from "@/components/whatsapp/ContactDossierPanel";
 import { fillQuickReply, quickReplyFor } from "@/components/whatsapp/composer-rules";
+import { GroupAutopilotButton } from "@/components/whatsapp/GroupAutopilotPanel";
 import { SuggestionCard } from "@/components/whatsapp/SuggestionCard";
 import { ConnectDialog, NewChatDialog, NumberDialog } from "@/components/whatsapp/WhatsAppDialogs";
 import { WhatsAppMark } from "@/components/whatsapp/WhatsAppMark";
@@ -1016,6 +1017,7 @@ function Conversation({
             </span>
           </span>
           <div className="wa-conv__actions">
+            {chat?.group && <GroupAutopilotButton chatId={chatId} />}
             {chat && !chat.group && !dossierOpen && (
               <ContactWho
                 account={account}

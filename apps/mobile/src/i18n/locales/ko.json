@@ -108,7 +108,7 @@
   },
   "org": {
     "noneTitle": "아직 워크스페이스가 없어요",
-    "noneSubtitle": "팀원에게 초대를 요청하거나 웹사이트에서 워크스페이스를 만들어 주세요.",
+    "noneSubtitle": "팀원에게 초대를 요청하거나, 내 서버에서 DougBot을 실행하세요.",
     "openSite": "웹사이트 열기",
     "signOut": "로그아웃"
   },

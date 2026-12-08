@@ -42,6 +42,8 @@ export function storedStrings(key: string): string[] {
 export const STORAGE_KEYS = {
   theme: "agentes.theme",
   lastOrg: "dougbot.lastOrg",
+  /** "1" after "Agora não" on "Suas rotinas param quando este computador dorme" (docs/adr/doug-0154-start-here.md). */
+  sleepsNotice: "dougbot.sleepsNotice",
   /** The last page shown in each workspace (JSON, by workspace id): where "Onde você parou" opens (ADR 0108). */
   lastPlace: "agentes.lastPlace",
   /** How this browser signed in last ("google", "github", "apple" or "email"): marked on the sign-in screen. */

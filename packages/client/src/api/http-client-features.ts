@@ -11,12 +11,25 @@ import type {
 import { createCrmApi } from "../crm/api";
 import { createDashboardsApi } from "../dashboards/api";
 import { createKanbanApi } from "../kanban/api";
+import type {
+  AccessReviewDetail,
+  AccessReviewItem,
+  AccessReviewSummary,
+  AiHumanOversight,
+  AiImpactAssessment,
+  AiImpactQuestionnaire,
+  AiIncident,
+  AiProviderDataFlows,
+  AiSystemCard,
+  AiSystemSummary,
+} from "../lib/ai-governance-types";
 import { humanCheckHeaders } from "../lib/human-check";
 import type { OnboardingStepId } from "../lib/onboarding";
 import { lodiPrefsOf } from "../lib/right-hand-prefs";
 import { CLOUD_SERVER } from "../lib/server";
 import { type UnreadThreads, unreadThreadsOf } from "../lib/unread-threads";
 import { createLiveApi } from "../live/api";
+import type { FileComment } from "../live/types";
 import { createLocalAppsApi } from "../local-apps/api";
 import { createMarketplaceApi } from "../marketplace/api";
 import type { MediaGenerationView, MediaOverview, MediaRef, MediaTopup } from "../media/types";
@@ -47,6 +60,8 @@ import type {
   WhatsAppChatPage,
   WhatsAppChatSuggestion,
   WhatsAppFileSent,
+  WhatsAppGroupConfig,
+  WhatsAppGroupInfo,
   WhatsAppInstructionsDraft,
   WhatsAppMessage,
   WhatsAppMessagePage,
@@ -63,6 +78,7 @@ import type {
   AccountDeletionPlan,
   AccountLoginStart,
   AccountLoginStatus,
+  AccountMachine,
   Agent,
   AgentAccess,
   AgentAction,
@@ -102,6 +118,8 @@ import type {
   ArtifactPage,
   ArtifactVersion,
   AskToJoinResult,
+  AuditEvidence,
+  AuditIntegrity,
   AuditPage,
   BatchInviteResult,
   BlockedPerson,
@@ -150,6 +168,9 @@ import type {
   CustomServer,
   DatabaseConnection,
   DatabaseTable,
+  DataCatalogEntry,
+  DataFoundationReport,
+  DataSource,
   DesktopPictureView,
   DesktopRelease,
   DesktopStatus,
@@ -214,12 +235,14 @@ import type {
   Machine,
   MachineAccess,
   MachineAccount,
+  MachineLink,
   MachineOutages,
   MachinePause,
   MachineTask,
   MailAccount,
   MailFolder,
   MailProviders,
+  McpEventSubscription,
   Memory,
   MemoryReviewSettings,
   MessageCard,
@@ -296,7 +319,7 @@ import type {
   RunSkillDraft,
   RunStep,
   SandboxSettings,
-  ScheduleParse,
+  ScheduleOrOnceParse,
   ScopeGrant,
   SearchFilterInput,
   SearchHit,
@@ -309,6 +332,7 @@ import type {
   SidebarItems,
   SidebarSection,
   Skill,
+  SkillComputer,
   SkillDetail,
   SkillPick,
   SkillSettings,
@@ -624,10 +648,16 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
             from: query.from,
             to: query.to,
             guardrailsOnly: query.guardrailsOnly ? "true" : undefined,
+            operation: query.operation,
             before: query.before,
             limit: query.limit,
           },
         }),
+      auditIntegrity: (orgId, options) =>
+        request<AuditIntegrity>(`${org(orgId)}/audit/integrity`, {
+          query: { full: options?.full ? "true" : undefined },
+        }),
+      auditEvidence: (orgId, locale) => request<AuditEvidence>(`${org(orgId)}/audit/evidence`, { query: { locale } }),
       governance: (orgId) => request<GovernanceOverview>(`${org(orgId)}/governance`),
       updateGuardrailPolicies: (orgId, patch) =>
         request<WorkspaceGuardrailsConfig>(`${org(orgId)}/governance/policies`, { method: "PUT", json: patch }),
@@ -641,6 +671,13 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           method: "DELETE",
         }),
       testDlp: (orgId, input) => request<DlpTestResult>(`${org(orgId)}/governance/dlp/test`, { json: input }),
+      dataFoundation: (orgId) => request<DataFoundationReport>(`${org(orgId)}/governance/data-foundation`),
+      dataCatalog: (orgId) => request<{ sources: DataSource[] }>(`${org(orgId)}/governance/data-catalog`),
+      setDataCatalogEntry: (orgId, kind, sourceId, patch) =>
+        request<DataCatalogEntry>(`${org(orgId)}/governance/data-catalog/${enc(kind)}/${enc(sourceId)}`, {
+          method: "PUT",
+          json: patch,
+        }),
     } satisfies Partial<HttpApi["orgs"]>,
     agents: {
       planUsage: (orgId, agentId) => request<AgentPlanUsage>(`${org(orgId)}/agents/${enc(agentId)}/usage`),
@@ -890,6 +927,8 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         request<{ runs: { agentId: string; runId: string }[] }>(`${org(orgId)}/messages/${enc(messageId)}/answer-now`, {
           json: {},
         }),
+      setComment: (orgId, messageId, state) =>
+        request<FileComment>(`${org(orgId)}/messages/${enc(messageId)}/comment`, { method: "PUT", json: { state } }),
       followUps: async (orgId, channelId) =>
         (
           (await nullOn(404, () =>
@@ -1465,6 +1504,15 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           `${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/contact`,
           { method: "PUT", json: input },
         ),
+      groupConfig: (orgId, chatId) =>
+        request<WhatsAppGroupConfig>(`${org(orgId)}/whatsapp/chats/${enc(chatId)}/group-config`),
+      setGroupConfig: (orgId, chatId, input) =>
+        request<WhatsAppGroupConfig>(`${org(orgId)}/whatsapp/chats/${enc(chatId)}/group-config`, {
+          method: "PUT",
+          json: input,
+        }),
+      groupInfo: (orgId, chatId) =>
+        request<WhatsAppGroupInfo>(`${org(orgId)}/whatsapp/chats/${enc(chatId)}/group-info`),
       clients: (orgId) => request<{ clients: string[] }>(`${org(orgId)}/whatsapp/clients`),
       voices: (orgId) => request<WhatsAppVoices>(`${org(orgId)}/whatsapp/voices`),
       brain: (orgId, accountId) => request<WhatsAppBrain>(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/brain`),
@@ -1990,6 +2038,13 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         (await nullOn(404, () => request<DesktopRelease>("/api/desktop/latest", { query: { target, arch } }))) ??
         (await nullOn(404, () => cloud<DesktopRelease>("/api/desktop/latest", { query: { target, arch } }))),
       outages: (orgId) => request<MachineOutages>(`${org(orgId)}/machines/outages`),
+      accountMachines: async (orgId) =>
+        (await request<{ machines: AccountMachine[] }>("/api/app/account/machines", { query: { orgId } })).machines,
+      links: async (orgId) => (await request<{ links: MachineLink[] }>(`${org(orgId)}/machine-links`)).links,
+      link: async (orgId, machineId) =>
+        (await request<{ link: MachineLink }>(`${org(orgId)}/machine-links`, { json: { machineId } })).link,
+      unlink: (orgId, machineId) =>
+        request<void>(`${org(orgId)}/machine-links/${enc(machineId)}`, { method: "DELETE" }),
       queue: (orgId, machineId) => request<ComputerQueue>(`${org(orgId)}/machines/${enc(machineId)}/queue`),
       moveAgents: (orgId, machineId, input) =>
         request<MoveAgentsResult>(`${org(orgId)}/machines/${enc(machineId)}/move-agents`, { json: input }),
@@ -2084,6 +2139,14 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         (
           await request<{ skills: SkillDetail[] }>(`${org(orgId)}/skills/import`, {
             json: { url, paths, ...(forAgentId ? { forAgentId } : {}), ...(personal ? { personal } : {}) },
+          })
+        ).skills,
+      computer: (orgId, personal) =>
+        request<{ computers: SkillComputer[] }>(`${org(orgId)}/computer-skills${personal ? "?personal=true" : ""}`),
+      importComputer: async (orgId, machineId, folders, personal) =>
+        (
+          await request<{ skills: SkillDetail[] }>(`${org(orgId)}/computer-skills`, {
+            json: { machineId, folders, ...(personal ? { personal } : {}) },
           })
         ).skills,
       update: (orgId, id, patch) =>
@@ -2370,6 +2433,49 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
       setService: (orgId, serviceId, on) =>
         request<WalletView>(`${org(orgId)}/wallet/services/${enc(serviceId)}`, { method: "PUT", json: { on } }),
       history: (orgId) => request<WalletHistory>(`${org(orgId)}/wallet/history`),
+    },
+    aiGovernance: {
+      inventory: (orgId) => request<{ systems: AiSystemSummary[] }>(`${org(orgId)}/ai-governance/inventory`),
+      system: (orgId, agentId) => request<AiSystemCard>(`${org(orgId)}/ai-governance/agents/${enc(agentId)}`),
+      questionnaire: (orgId) => request<AiImpactQuestionnaire>(`${org(orgId)}/ai-governance/questionnaire`),
+      assessments: (orgId, agentId) =>
+        request<{ assessments: AiImpactAssessment[] }>(
+          `${org(orgId)}/ai-governance/agents/${enc(agentId)}/assessments`,
+        ),
+      assess: (orgId, agentId, input) =>
+        request<AiImpactAssessment>(`${org(orgId)}/ai-governance/agents/${enc(agentId)}/assessments`, {
+          json: input,
+        }),
+      oversight: (orgId, months) =>
+        request<AiHumanOversight>(`${org(orgId)}/ai-governance/oversight${months ? `?months=${months}` : ""}`),
+      dataFlows: (orgId, months) =>
+        request<AiProviderDataFlows>(`${org(orgId)}/ai-governance/data-flows${months ? `?months=${months}` : ""}`),
+      reviews: (orgId) =>
+        request<{ reviews: AccessReviewSummary[]; everyMonths: number }>(`${org(orgId)}/ai-governance/access-reviews`),
+      openReview: (orgId) => request<AccessReviewSummary>(`${org(orgId)}/ai-governance/access-reviews`, { json: {} }),
+      review: (orgId, reviewId) =>
+        request<AccessReviewDetail>(`${org(orgId)}/ai-governance/access-reviews/${enc(reviewId)}`),
+      closeReview: (orgId, reviewId) =>
+        request<AccessReviewSummary>(`${org(orgId)}/ai-governance/access-reviews/${enc(reviewId)}/close`, {
+          json: {},
+        }),
+      decide: (orgId, itemId, decision) =>
+        request<AccessReviewItem>(`${org(orgId)}/ai-governance/access-review-items/${enc(itemId)}`, {
+          method: "PUT",
+          json: { decision },
+        }),
+      setCadence: (orgId, everyMonths) =>
+        request<{ everyMonths: number }>(`${org(orgId)}/ai-governance/access-review-cadence`, {
+          method: "PUT",
+          json: { everyMonths },
+        }),
+      incidents: (orgId) => request<{ incidents: AiIncident[] }>(`${org(orgId)}/ai-governance/incidents`),
+      fileIncident: (orgId, input) => request<AiIncident>(`${org(orgId)}/ai-governance/incidents`, { json: input }),
+      updateIncident: (orgId, incidentId, input) =>
+        request<AiIncident>(`${org(orgId)}/ai-governance/incidents/${enc(incidentId)}`, {
+          method: "PATCH",
+          json: input,
+        }),
     },
     portal: {
       overview: (orgId) => request<PortalOverview>(`${org(orgId)}/portal`),
@@ -2673,8 +2779,10 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
     })(),
     routines: {
       list: async (orgId) => (await request<{ routines: Routine[] }>(`${org(orgId)}/routines`)).routines,
-      parseSchedule: (orgId, phrase, timezone) =>
-        request<ScheduleParse>(`${org(orgId)}/routines/parse-schedule`, { json: { phrase, timezone } }),
+      parseSchedule: (orgId, phrase, timezone, options) =>
+        request<ScheduleOrOnceParse>(`${org(orgId)}/routines/parse-schedule`, {
+          json: { phrase, timezone, ...(options?.allowOnce ? { allowOnce: true } : {}) },
+        }),
       create: (orgId, input) => request<Routine>(`${org(orgId)}/routines`, { json: input }),
       setActive: (orgId, id, active) =>
         request<Routine>(`${org(orgId)}/routines/${enc(id)}`, { method: "PATCH", json: { active } }),
@@ -2698,6 +2806,22 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         request<{ secret: string; hook: RoutineHook }>(`${org(orgId)}/routines/${enc(id)}/hook/secret`, { json: {} }),
       removeHookSecret: (orgId, id) =>
         request<RoutineHook>(`${org(orgId)}/routines/${enc(id)}/hook/secret`, { method: "DELETE" }),
+      mcpEvents: async (orgId, id) =>
+        (await request<{ subscriptions: McpEventSubscription[] }>(`${org(orgId)}/routines/${enc(id)}/mcp-events`))
+          .subscriptions,
+      addMcpEvent: (orgId, id, input) =>
+        request<McpEventSubscription>(`${org(orgId)}/routines/${enc(id)}/mcp-events`, { json: input }),
+      updateMcpEvent: (orgId, id, subscriptionId, patch) =>
+        request<McpEventSubscription>(`${org(orgId)}/routines/${enc(id)}/mcp-events/${enc(subscriptionId)}`, {
+          method: "PATCH",
+          json: patch,
+        }),
+      removeMcpEvent: (orgId, id, subscriptionId) =>
+        request<void>(`${org(orgId)}/routines/${enc(id)}/mcp-events/${enc(subscriptionId)}`, { method: "DELETE" }),
+      reconnectMcpEvent: (orgId, id, subscriptionId) =>
+        request<McpEventSubscription>(`${org(orgId)}/routines/${enc(id)}/mcp-events/${enc(subscriptionId)}/reconnect`, {
+          json: {},
+        }),
       testHook: (orgId, id) =>
         request<{ runId: string | null; hook: RoutineHook }>(`${org(orgId)}/routines/${enc(id)}/hook/test`, {
           json: {},

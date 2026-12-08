@@ -21,6 +21,7 @@ import {
   refreshOpenRouterModels,
 } from "@dougbot/providers";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { caches } from "./cache";
 import { openSecret, sealSecret } from "./crypto";
 import {
@@ -102,7 +103,7 @@ function auditCredential(
 ) {
   return recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action,
     target: { type: "credential", id: row.id },
     details: { provider: row.provider, label: row.label, ...(row.keyHint ? { keyHint: row.keyHint } : {}) },

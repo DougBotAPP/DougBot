@@ -15,6 +15,7 @@ import {
 } from "@dougbot/db";
 import { managesAgent, REACH_COLUMNS } from "../audience";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { caches } from "../cache";
 import { queueConnectionCheck } from "../connection-check";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
@@ -61,7 +62,7 @@ async function dropMailGrants(db: Executor, orgId: string, where: SQL, actorId: 
     caches.scopes.delete(`${orgId}:${agentId}`);
     await recordAudit(db, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "agent.mail_access_changed",
       target: { type: "agent", id: agentId },
       details: { accountId, level: "none", reason },
@@ -478,6 +479,11 @@ export async function setAgentScopes(
     // Access given: an agent waiting for a service goes on (docs/adr/doug-0039-connect-and-continue.md).
     await queueConnectionCheck(tx, orgId);
   });
+  caches.scopes.delete(`${orgId}:${agentId}`);
+}
+
+/** Forgets an agent's cached grants after a change made outside this file (an access review's cut, doug-0152). */
+export function forgetAgentScopes(orgId: string, agentId: string) {
   caches.scopes.delete(`${orgId}:${agentId}`);
 }
 

@@ -5,6 +5,7 @@ import { type AgentProposalCard, agentProposalOf, createProposedAgent } from "./
 import { type Agent, archiveAgent, getAgent } from "./agents";
 import { editsAgentSql, managesAgent } from "./audience";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { messageRoot, runChain, steeredByOthers } from "./authority";
 import { autoLine, autoModelFor, autoProvider, orgAutoModels } from "./auto-model";
 import { isComputerBrain } from "./brains/types";
@@ -204,7 +205,7 @@ export async function setRightHandApprovals(
       .onConflictDoUpdate({ target: [rightHandApprovals.orgId, rightHandApprovals.userId], set });
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: "right_hand_approvals.set",
       target: { type: "user", id: userId },
       details: { ...input, guidance: input.guidance === undefined ? undefined : input.guidance.length > 0 },

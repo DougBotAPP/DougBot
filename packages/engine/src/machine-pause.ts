@@ -1,6 +1,7 @@
 import { type PubSub, REMOTE_PAUSE_PROTOCOL } from "@dougbot/adapters";
 import { type Database, eq, schema } from "@dougbot/db";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { ForbiddenError, ValidationError } from "./errors";
 import type { MachineCaller } from "./machine-hub";
 import {
@@ -68,7 +69,7 @@ export async function setMachinePause(
   await publishMachineUpdated(deps.pubsub, orgId, machine.id, { paused: view });
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: input.paused ? "machine.paused" : "machine.resumed",
     target: { type: "machine", id: machine.id },
     details: input.paused ? { until } : {},

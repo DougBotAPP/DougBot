@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import type { KeyWrapper } from "@dougbot/adapters";
 import { and, type Database, desc, eq, isNull, schema } from "@dougbot/db";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { activeConnections, type ConnectorDeps } from "./connectors/connections";
 import { openSecret, randomToken, sealSecret } from "./crypto";
 import { NotFoundError, ValidationError } from "./errors";
@@ -68,7 +69,7 @@ export async function createWebhookEndpoint(
   });
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "webhook.created",
     target: { type: "webhook_endpoint", id },
     details: { provider },
@@ -208,7 +209,7 @@ export async function setWebhookSecret(
     .where(eq(webhookEndpoints.id, row.id));
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "webhook.secret_set",
     target: { type: "webhook_endpoint", id: row.id },
     details: { provider },
@@ -277,7 +278,7 @@ export async function addGitHubRepoHook(
     if (done.ok) {
       await recordAudit(deps.db, {
         orgId,
-        actor: { type: "person", id: actorId },
+        ...actingFor(actorId),
         action: "webhook.github_repository",
         target: { type: "webhook_endpoint", id: setup.id ?? "" },
         details: { repository: `${repo.owner}/${repo.repo}`, updated: Boolean(same) },

@@ -2,9 +2,12 @@ import type { Agent } from "@dougbot/client";
 import {
   addDm,
   useAgentAccess,
+  useAgentBrain,
   useAgentDetail,
+  useAiStatus,
   useApi,
   useChannels,
+  useModels,
   useProposals,
   useRuns,
   useTeam,
@@ -18,7 +21,7 @@ import { usageShown } from "@dougbot/client/lib/plan-usage";
 import { agentFaceWord, agentStatusText } from "@dougbot/client/lib/presence";
 import { pendingOnAgent } from "@dougbot/client/lib/proposals";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
-import { labShape } from "@dougbot/client/lib/simple-mode";
+import { exactAi, labShape } from "@dougbot/client/lib/simple-mode";
 import { supervisorOf } from "@dougbot/client/lib/team-views";
 import { excerpt } from "@dougbot/client/lib/text";
 import {
@@ -42,6 +45,7 @@ import { useTranslation } from "react-i18next";
 import { resourceName, useConnectedById } from "@/components/AccessLevels";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { AgentSetupCard } from "@/components/AgentSetup";
+import { UseInAiDialog } from "@/components/AiApps";
 import { useOpenAgentPanel } from "@/components/agent-panel-context";
 import { ModelPickerDialog } from "@/components/ai/ModelPicker";
 import { useOpenComputer } from "@/components/computer/open";
@@ -109,6 +113,7 @@ function AgentFrontFull({
   const dir = useDirectory(org.id);
   const marketplace = useMarketplaceWords();
   const [publishing, setPublishing] = useState(false);
+  const [usingIn, setUsingIn] = useState(false);
   const canPublish =
     !isRightHand(agent) && !agent.houseInstructions && seesDetails(agent) && !org.hiddenTools?.includes("marketplace");
   // Per agent (ADR 0085 addendum of 2026-11-17): "Editar agentes" reaches only some agents.
@@ -158,6 +163,12 @@ function AgentFrontFull({
       >
         {t("agentPage.copyHandle", { handle: agent.handle })}
       </MenuItem>
+      {/* Claude or Gemini talking to it through this server's MCP address (docs/adr/doug-0158-external-ai-mcp-workflow.md). */}
+      {canTalk(agent) && (
+        <MenuItem icon="link" onSelect={() => setUsingIn(true)}>
+          {t("apps.useIn.row")}
+        </MenuItem>
+      )}
       <MenuItem icon="settings" onSelect={() => onOpen("settings")}>
         {t("agentFront.settings")}
       </MenuItem>
@@ -168,8 +179,13 @@ function AgentFrontFull({
       )}
     </Menu>
   );
-  const publishDialog = publishing && (
-    <PublishMarketplaceDialog initialKind="bot" initialAgent={agent} locked onClose={() => setPublishing(false)} />
+  const publishDialog = (
+    <>
+      {publishing && (
+        <PublishMarketplaceDialog initialKind="bot" initialAgent={agent} locked onClose={() => setPublishing(false)} />
+      )}
+      {usingIn && <UseInAiDialog name={agent.name} handle={agent.handle} onClose={() => setUsingIn(false)} />}
+    </>
   );
   // The lab's compact profile (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26); Modo Dev keeps this page.
   if (labShape(org))
@@ -461,6 +477,11 @@ function Facts({
     <BrainIcon kind={thinks.kind} size={14} />
   ) : null;
   const picksAi = viewer !== "member";
+  // The effort beside a chosen model, as the simple page says it (`exactAi`); only who picks the AI reads it.
+  const brain = useAgentBrain(org.id, agent.id, picksAi && !underBlocks).data;
+  const models = useModels().data?.models ?? [];
+  const status = useAiStatus(org.id).data;
+  const effort = exactAi(agent, { t, models, ...(status ? { status } : {}), effort: brain?.effort ?? null }).effort;
   const [picking, setPicking] = useState(false);
   const openPanel = useOpenAgentPanel();
 
@@ -516,9 +537,16 @@ function Facts({
           onOpen={picksAi ? () => setPicking(true) : undefined}
           openLabel={t("aiPanel.change")}
         >
-          <span className="agf-chip" title={thinks.text === thinks.short ? undefined : thinks.text}>
-            {mark}
-            {thinks.short}
+          <span className="agf-chips">
+            <span className="agf-chip" title={thinks.text === thinks.short ? undefined : thinks.text}>
+              {mark}
+              {thinks.short}
+            </span>
+            {effort && (
+              <span className="agf-chip">
+                {t("simpleMode.ai.effort", { effort: t(`agentPage.work.brain.effortsLower.${effort}`) })}
+              </span>
+            )}
           </span>
         </FactRow>
       )}

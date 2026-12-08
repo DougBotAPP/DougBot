@@ -21,6 +21,7 @@ import { agentLineRank, frontOfLine } from "./computer-queue";
 import { dmAgents, isAgentOnlyDm } from "./dms";
 import { getMessage, type Message } from "./messages";
 import { enqueue } from "./outbox";
+import { quotedRunId } from "./parallel-work";
 import { portalTaskWaitsBehind } from "./portal-agent-work";
 import { routineCreatorOf } from "./requester";
 import { rightHandReaches } from "./right-hand";
@@ -218,17 +219,21 @@ export async function startOrJoinRun(
       )
       .orderBy(sql`${agentRuns.createdAt} desc`)
       .limit(10);
+    // A card holds its task only (docs/adr/doug-0152-task-scoped-cards.md): a person's message reaches a run waiting on
+    // one only when it quotes that run.
+    const quoted = message.meta ? await quotedRunId(tx, { orgId: message.orgId, meta: message.meta }) : null;
     for (const run of active) {
       if (
         run.triggerMessageId === message.id ||
-        (await holdsMessages(tx, run, message.authorUserId)) ||
+        (await holdsMessages(tx, run, message.authorUserId, quoted === run.id)) ||
         !(await mayJoin(tx, message, run.id))
       )
         continue;
       const after =
         run.status === "running" &&
         message.meta?.steerNow !== true &&
-        (await effectiveBusyMessageModeInTx(tx, message.orgId, agentId)) === "queue";
+        (message.meta?.queueAfter === true ||
+          (await effectiveBusyMessageModeInTx(tx, message.orgId, agentId)) === "queue");
       if (!(await queueOnRun(tx, run.id, message.id, { after }))) break;
       if (run.waitingForComputer && message.hop >= 1) {
         // An agent's message keeps its depth: the run's replies carry its hop, so the hop limit still holds.

@@ -1,4 +1,5 @@
 import type { AppNotification, MediaKind, NotificationActor, Routine } from "@dougbot/client";
+import { cleanNotificationApprovalTitle, isCodeApprovalTitle } from "@dougbot/client/lib/approval-lead";
 import { approvalOriginWords } from "@dougbot/client/lib/approval-origin";
 import { namesText, upperFirst } from "@dougbot/client/lib/format";
 import { upcomingRoutines } from "@dougbot/client/lib/home";
@@ -120,7 +121,10 @@ export function subtitleOf(
   if (reason) return say(reason, l.text ?? "");
   if (n.kind === "approval") {
     const origin = approvalOriginWords({ origin: l.origin });
-    return [origin ? say(origin) : "", l.title ?? l.text ?? ""].filter(Boolean).join(" · ");
+    const title = isCodeApprovalTitle(l.title)
+      ? (cleanNotificationApprovalTitle(l.title, l.text) ?? say({ key: "approval.titles.run_code", values: {} }, ""))
+      : l.title;
+    return [origin ? say(origin) : "", title ?? l.text ?? ""].filter(Boolean).join(" · ");
   }
   if (n.kind === "issue_assigned" || n.kind === "kanban_assigned") return l.title ?? l.text ?? "";
   // What lending its internet keeps out, said once under the line that says it lends.

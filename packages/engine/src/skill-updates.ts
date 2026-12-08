@@ -1,5 +1,6 @@
 import { and, type Database, eq, isNotNull, isNull, schema, sql } from "@dougbot/db";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { sha256 } from "./crypto";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { notifySkillUpdate, resolveSkillWaiting } from "./notification-producers";
@@ -193,7 +194,7 @@ export async function dismissSkillUpdate(deps: SkillDeps, actorId: string, orgId
   await resolveSkillWaiting(deps, orgId, s.id);
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "skill.update_dismissed",
     target: { type: "skill", id: s.id },
     details: { name: s.name, scripts: s.pendingUpdate.scripts },
@@ -210,7 +211,7 @@ export async function reopenSkillUpdate(deps: SkillDeps, actorId: string, orgId:
   const [row] = await deps.db.update(skills).set({ pendingUpdate: pending }).where(eq(skills.id, s.id)).returning();
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "skill.update_reopened",
     target: { type: "skill", id: s.id },
     details: { name: s.name, scripts: pending.scripts },
@@ -261,7 +262,7 @@ export async function undoSkillUpdate(deps: SkillDeps, actorId: string, orgId: s
       );
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "skill.update_undone",
     target: { type: "skill", id: s.id },
     details: { name: s.name, version: row.version, restored: s.lastUpdate.from.version },
@@ -281,7 +282,7 @@ export async function setSkillAutoUpdate(db: Database, actorId: string, orgId: s
     .returning();
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: on ? "skill.auto_update_on" : "skill.auto_update_off",
     target: { type: "skill", id: s.id },
     details: { name: s.name },

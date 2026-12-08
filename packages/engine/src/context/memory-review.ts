@@ -2,6 +2,7 @@ import type { PubSub } from "@dougbot/adapters";
 import { and, asc, type Database, desc, type Executor, eq, gt, inArray, isNull, lte, schema, sql } from "@dougbot/db";
 import { getAgent, requireAgentEditor } from "../agents";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { caches } from "../cache";
 import { requireChannelAccess } from "../channels";
 import { BudgetExceededError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
@@ -157,7 +158,7 @@ export async function setMemoryReviewSettings(
 
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "org.memory_review_changed",
     target: { type: "organization", id: orgId },
     details: { before: current, after: { interval, skillLearning } },

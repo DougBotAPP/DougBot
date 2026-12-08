@@ -15,7 +15,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { cardSendsMail } from "../lib/action-card-mail";
 import { moveInGroups } from "../lib/agent-groups";
-import { type LevelsBefore, levelsBefore } from "../lib/approvals-level";
+import { type LevelsBefore, levelsBefore, undoNeedsReason } from "../lib/approvals-level";
 import { artifactRefs } from "../lib/artifacts";
 import { newerBlockState, stateChanges, stateForPage } from "../lib/blocks";
 import type { ChatPrefs } from "../lib/chat-look";
@@ -57,7 +57,7 @@ import type { TeamWeekAct } from "../lib/team-week";
 import { threadStartOf } from "../lib/threads";
 import { upsertMessage, withLocalCopies } from "../lib/timeline";
 import { listedText } from "../lib/voice";
-import { liveRefOf } from "../live/types";
+import { type FileComment, liveRefOf } from "../live/types";
 import type { RealtimeConnection } from "../realtime/connection";
 import { readUnknownMembers, setOrgDeletion } from "../realtime/machines";
 import {
@@ -113,6 +113,8 @@ import type {
   CompanyRequest,
   CompanyRequestInvite,
   CompanyRequestStatus,
+  DataCatalogPatch,
+  DataSourceKind,
   DeletionProofInput,
   DirectMessage,
   DlpTestInput,
@@ -1679,6 +1681,27 @@ function newestKept(list: readonly Message[] | undefined): Message | null {
   return newest;
 }
 
+const OPEN_RECEIPT_STATUSES = new Set(["queued", "running", "waiting_approval", "waiting_input"]);
+
+/**
+ * Earliest cached message whose agent receipt is still in flight, so incremental catch-up reads back to refresh its
+ * server receipt (e.g. a run that asked a question right before the channel subscription confirmed).
+ */
+function oldestOpenReceiptAt(list: readonly Message[] | undefined): number | null {
+  let earliest: number | null = null;
+  for (const m of list ?? []) {
+    if (m.local || !m.receipts) continue;
+    const handledAgents = new Set(m.receipts.handled.map((h) => h.agentId));
+    const open =
+      m.receipts.handled.some((h) => OPEN_RECEIPT_STATUSES.has(h.status)) ||
+      m.receipts.pickedBy.some((id) => !handledAgents.has(id));
+    if (!open) continue;
+    const at = Date.parse(m.createdAt);
+    if (Number.isFinite(at) && (earliest === null || at < earliest)) earliest = at;
+  }
+  return earliest;
+}
+
 /** Merges an incremental `after` page into the kept server messages without touching local pending copies. */
 export function withNewer(kept: readonly Message[], newer: readonly Message[]): Message[] {
   if (newer.length === 0) return kept.filter((m) => !m.local);
@@ -1729,12 +1752,16 @@ export const messagesQuery = (api: ApiClient, orgId: string, channelId: string) 
         const newer = await api.chat.messages(orgId, channelId, { after, limit: MESSAGES_PAGE, onCards });
         if (newer.length < MESSAGES_PAGE) {
           letOldChatsGo(client);
+          servedLists(client).add(`${orgId}:${channelId}`);
+          reopened(client).delete(`${orgId}:${channelId}`);
           const now = client.getQueryData<Message[]>(queryKey);
           return withLocalCopies(withNewer(now ?? start, newer), now, outbox.has, start);
         }
       }
       const read = await api.chat.messages(orgId, channelId, { limit: MESSAGES_PAGE, onCards });
       letOldChatsGo(client);
+      servedLists(client).add(`${orgId}:${channelId}`);
+      reopened(client).delete(`${orgId}:${channelId}`);
       if (session !== null && liveSession(client, orgId, channelId) === session)
         wholeReads(client).set(`${orgId}:${channelId}`, session);
       return withLocalCopies(read, client.getQueryData<Message[]>(queryKey), outbox.has, start);
@@ -1886,23 +1913,34 @@ export function usePrefetchRecent(
     const lastIds = new Map<string, string | null>();
     for (const c of channels.data ?? []) lastIds.set(c.id, c.lastMessage?.id ?? null);
     for (const d of dms.data ?? []) lastIds.set(d.channelId, d.lastMessage?.id ?? null);
-    const run = () => {
+    // One conversation at a time (docs/adr/doug-0154-mobile-chat-fast-scroll.md): five pages with their cards asked
+    // together took the connection from the first screen's own reads and the conversation the person opened.
+    let stopped = false;
+    const run = async () => {
       for (const id of ids) {
+        if (stopped) return;
         if (conversationKept(qc, orgId, id, lastIds.get(id) ?? null, whole)) continue;
         if (whole) prefetchConversation(qc, api, orgId, id);
-        else void qc.prefetchQuery(messagesQuery(api, orgId, id));
+        await qc.prefetchQuery(messagesQuery(api, orgId, id));
       }
     };
     const idle = globalThis as {
       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
       cancelIdleCallback?: (handle: number) => void;
     };
+    const start = () => void run();
     if (!idle.requestIdleCallback) {
-      const timer = setTimeout(run, 300);
-      return () => clearTimeout(timer);
+      const timer = setTimeout(start, 300);
+      return () => {
+        stopped = true;
+        clearTimeout(timer);
+      };
     }
-    const handle = idle.requestIdleCallback(run, { timeout: 2_000 });
-    return () => idle.cancelIdleCallback?.(handle);
+    const handle = idle.requestIdleCallback(start, { timeout: 2_000 });
+    return () => {
+      stopped = true;
+      idle.cancelIdleCallback?.(handle);
+    };
   }, [ready, enabled, orgId, count, whole, api, qc]);
 }
 
@@ -2069,7 +2107,7 @@ export async function catchUpChannel(
     .findAll({ queryKey: prefix, type: "active" })
     .flatMap(({ queryKey: [, , , , list, rootId] }) =>
       list === "messages"
-        ? [api.chat.messages(orgId, channelId, { limit: MESSAGES_PAGE, onCards: cardsInto(qc, orgId) })]
+        ? [newerThanKept(api, qc, orgId, channelId)]
         : list === "thread" && typeof rootId === "string"
           ? [
               api.chat.messages(orgId, channelId, {
@@ -2097,6 +2135,66 @@ export async function catchUpChannel(
   for (const threadId of new Set(added.flatMap((m) => m.threadId ?? []))) refreshRepliedThread(qc, orgId, threadId);
   return read;
 }
+
+/**
+ * What a channel's latest page lacks since it was read (docs/adr/doug-0154-mobile-chat-fast-scroll.md): what came
+ * after its newest message, less `NEWER_READ_MARGIN_MS`, never the whole page again. Opening a conversation read its
+ * page and then, once its events reached us, the same page with its cards a second time. A list with nothing kept, or
+ * whose gap is a page or more, is read whole. A message changed while the list wasn't listening is the list's own read
+ * to bring (`messagesQuery`, which a screen opening or the app coming back starts).
+ */
+async function newerThanKept(api: ApiClient, qc: QueryClient, orgId: string, channelId: string): Promise<Message[]> {
+  const onCards = cardsInto(qc, orgId);
+  const list = qc.getQueryData<Message[]>(keys.messages(orgId, channelId));
+  const newest = newestKept(list);
+  if (!newest) return api.chat.messages(orgId, channelId, { limit: MESSAGES_PAGE, onCards });
+  const newestMs = Date.parse(newest.createdAt);
+  const oldestOpen = oldestOpenReceiptAt(list);
+  const anchorMs = oldestOpen !== null && Number.isFinite(newestMs) ? Math.min(newestMs, oldestOpen) : newestMs;
+  const after = new Date(anchorMs - NEWER_READ_MARGIN_MS).toISOString();
+  const newer = await api.chat.messages(orgId, channelId, { after, limit: MESSAGES_PAGE, onCards });
+  if (newer.length < MESSAGES_PAGE) return newer;
+  return api.chat.messages(orgId, channelId, { limit: MESSAGES_PAGE, onCards });
+}
+
+/**
+ * Lists of a channel read from the server by this query client (a whole page, or what came after one), as opposed to a
+ * copy brought back from the disk, which keeps only the newest `SNAPSHOT_MESSAGES`: a short copy is no conversation's
+ * start, a short page read is.
+ */
+const servedListSets = new WeakMap<QueryClient, Set<string>>();
+const servedLists = (qc: QueryClient) => {
+  const set = servedListSets.get(qc) ?? new Set<string>();
+  servedListSets.set(qc, set);
+  return set;
+};
+
+/** Whether a channel's latest page in the cache was read from the server (see `servedLists`). */
+export function messagesServed(qc: QueryClient, orgId: string, channelId: string): boolean {
+  return servedListSets.get(qc)?.has(`${orgId}:${channelId}`) ?? false;
+}
+
+/**
+ * A conversation shown again this soon after its last screen closed reads only what came after its newest message
+ * (`keptLive`), not the whole page again: going back and forth between the list and a chat read 100 messages with
+ * their cards each time. Past it, or after a reconnect (`catchUpWorkspace`), the page is read whole.
+ */
+export const REOPEN_NEWER_MS = 5 * 60_000;
+
+/** Conversations whose last screen closed, with when, while the list was current: `REOPEN_NEWER_MS`. */
+const leftSessions = new WeakMap<QueryClient, Map<string, number>>();
+const leftAt = (qc: QueryClient) => {
+  const map = leftSessions.get(qc) ?? new Map<string, number>();
+  leftSessions.set(qc, map);
+  return map;
+};
+/** Opened again within `REOPEN_NEWER_MS`: the close's own mark doesn't send its next read back to a whole page. */
+const reopenedSessions = new WeakMap<QueryClient, Set<string>>();
+const reopened = (qc: QueryClient) => {
+  const set = reopenedSessions.get(qc) ?? new Set<string>();
+  reopenedSessions.set(qc, set);
+  return set;
+};
 
 /** The screens open on each conversation (a thread beside its channel is a second one), per query client. */
 const openScreens = new WeakMap<QueryClient, Map<string, number>>();
@@ -2129,6 +2227,8 @@ export function openConversationIds(qc: QueryClient, orgId: string): string[] {
 export function catchUpWorkspace(qc: QueryClient, full: boolean): Promise<unknown> {
   const options = { cancelRefetch: false };
   const shown = workspaces.get(qc);
+  // Nothing was heard while the socket was down: a list kept from before reads whole when it shows again.
+  if (full) forgetKeptLists(qc, shown?.orgId ?? "");
   if (!shown) return full ? qc.invalidateQueries(undefined, options) : qc.refetchQueries({ type: "active" }, options);
   const { api, orgId } = shown;
   const open = new Set(openConversationIds(qc, orgId));
@@ -2161,9 +2261,20 @@ export function catchUpWorkspace(qc: QueryClient, full: boolean): Promise<unknow
  * not been marked invalidated since, allowing `messagesQuery` to read incrementally with `after`.
  */
 export function keptLive(qc: QueryClient, orgId: string, channelId: string): boolean {
+  const key = `${orgId}:${channelId}`;
   const session = liveSession(qc, orgId, channelId);
-  if (session === null || wholeReads(qc).get(`${orgId}:${channelId}`) !== session) return false;
-  return qc.getQueryState(keys.messages(orgId, channelId))?.isInvalidated === false;
+  if (session === null || wholeReads(qc).get(key) !== session) return false;
+  const state = qc.getQueryState(keys.messages(orgId, channelId));
+  if (!state) return false;
+  // Marked by its own close and opened again soon after: nothing else marked it since (`forgetKeptLists`).
+  return state.isInvalidated === false || reopened(qc).has(key);
+}
+
+/** A workspace's lists (every workspace's with no id) kept from before a gap (a reconnect): each reads whole next time. */
+function forgetKeptLists(qc: QueryClient, orgId: string) {
+  const ours = (k: string) => orgId === "" || k.startsWith(`${orgId}:`);
+  for (const map of [wholeReads(qc), leftAt(qc)]) for (const k of [...map.keys()]) if (ours(k)) map.delete(k);
+  for (const k of [...reopened(qc)]) if (ours(k)) reopened(qc).delete(k);
 }
 
 /**
@@ -2179,7 +2290,18 @@ export function openConversation(qc: QueryClient, orgId: string, channelId: stri
   counts.set(key, (counts.get(key) ?? 0) + 1);
   const sessions = openSessions.get(qc) ?? new Map<string, number>();
   openSessions.set(qc, sessions);
-  if (!sessions.has(key)) sessions.set(key, nextSession++);
+  if (!sessions.has(key)) {
+    const session = nextSession++;
+    sessions.set(key, session);
+    // Back within `REOPEN_NEWER_MS` of its last close, the list it left still current then: its next read asks only
+    // for what came after (`keptLive`).
+    const left = leftAt(qc).get(key);
+    leftAt(qc).delete(key);
+    if (left !== undefined && Date.now() - left < REOPEN_NEWER_MS) {
+      wholeReads(qc).set(key, session);
+      reopened(qc).add(key);
+    }
+  }
   let closed = false;
   return () => {
     if (closed) return;
@@ -2187,8 +2309,12 @@ export function openConversation(qc: QueryClient, orgId: string, channelId: stri
     const left = (counts.get(key) ?? 1) - 1;
     if (left > 0) return void counts.set(key, left);
     counts.delete(key);
+    // Current as it closes (read whole in this stay, nothing marked it since): kept for a quick return.
+    const current = keptLive(qc, orgId, channelId);
     sessions.delete(key);
     wholeReads(qc).delete(key);
+    reopened(qc).delete(key);
+    if (current) leftAt(qc).set(key, Date.now());
     const conversation = ["org", orgId, "channel", channelId];
     // A read still on its way would be joined by the next showing, which would take an answer older than itself.
     void qc.cancelQueries({ queryKey: conversation, predicate: (q) => q.getObserversCount() === 0 });
@@ -2698,7 +2824,8 @@ export function useSetWorkspaceApprovalsLevel(orgId: string) {
   const api = useApi();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { level: ApprovalsLevel; everyAgent?: boolean }) => api.orgs.setApprovalsLevel(orgId, input),
+    mutationFn: (input: { level: ApprovalsLevel; everyAgent?: boolean; neverAskReason?: string }) =>
+      api.orgs.setApprovalsLevel(orgId, input),
     onSuccess: ({ level }) => {
       qc.setQueryData<OrgSettings>(keys.settings(orgId), (s) => (s ? { ...s, approvalsLevel: level } : s));
       levelsChanged(qc, orgId);
@@ -2711,6 +2838,8 @@ export interface WhenAsksChange {
   agentId: string;
   level: ApprovalsLevel;
   everyAgent?: boolean;
+  /** Why it never asks, with "never" when none is written yet (docs/adr/doug-0152-auditable-ai-governance.md). */
+  neverAskReason?: string;
 }
 
 /**
@@ -2722,7 +2851,7 @@ export interface WhenAsksChange {
  */
 export function changeWhenAsksMutation(api: ApiClient, qc: QueryClient, orgId: string) {
   return mutationOptions({
-    mutationFn: async ({ agentId, level, everyAgent }: WhenAsksChange) => {
+    mutationFn: async ({ agentId, level, everyAgent, neverAskReason }: WhenAsksChange) => {
       const [agents, settings] = await Promise.all([
         qc.ensureQueryData({ queryKey: keys.agents(orgId), queryFn: () => api.agents.list(orgId) }),
         everyAgent
@@ -2730,8 +2859,9 @@ export function changeWhenAsksMutation(api: ApiClient, qc: QueryClient, orgId: s
           : null,
       ]);
       const before = levelsBefore(settings?.approvalsLevel ?? "risky", agents, everyAgent ? undefined : agentId);
-      if (everyAgent) await api.orgs.setApprovalsLevel(orgId, { level, everyAgent: true });
-      else await api.agents.update(orgId, agentId, { approvalsLevel: level });
+      const why = neverAskReason ? { neverAskReason } : {};
+      if (everyAgent) await api.orgs.setApprovalsLevel(orgId, { level, everyAgent: true, ...why });
+      else await api.agents.update(orgId, agentId, { approvalsLevel: level, ...why });
       return before;
     },
     onSuccess: (_before: LevelsBefore, { agentId, level, everyAgent }: WhenAsksChange) => {
@@ -2765,6 +2895,16 @@ export function useChangeWhenAsks(orgId: string) {
 export function undoWhenAsksMutation(api: ApiClient, qc: QueryClient, orgId: string) {
   return mutationOptions({
     mutationFn: async ({ before, everyAgent }: { before: LevelsBefore; everyAgent?: boolean }) => {
+      // Checked before any change, so Undo never stops halfway: "Nunca perguntar" put back needs the reason each agent
+      // kept (the server keeps it when the level changes; docs/adr/doug-0152-auditable-ai-governance.md).
+      const agents = await qc.ensureQueryData({ queryKey: keys.agents(orgId), queryFn: () => api.agents.list(orgId) });
+      if (undoNeedsReason(before, agents, everyAgent)) {
+        throw new ApiError(
+          400,
+          "aiGov.neverAskReasonRequired",
+          'Say why this agent may act without asking before choosing "Never ask"',
+        );
+      }
       if (everyAgent) await api.orgs.setApprovalsLevel(orgId, { level: before.workspace });
       const saved: Agent[] = [];
       // ponytail: one request per agent that had its own choice, a batch call if workspaces with many appear.
@@ -3295,6 +3435,15 @@ export function useAuditRow(orgId: string, id: string): AuditRow | null {
   return null;
 }
 
+/**
+ * "Verificar integridade": asked only when pressed, never kept stale. The latest rows by default; `{ full: true }`
+ * walks the whole chain (docs/adr/doug-0152-auditable-ai-governance.md).
+ */
+export function useAuditIntegrity(orgId: string) {
+  const api = useApi();
+  return useMutation({ mutationFn: (options?: { full?: boolean }) => api.orgs.auditIntegrity(orgId, options) });
+}
+
 /** Configurações › Uso: every plan account by computer and the API per agent (ADR 0063). */
 export const usePlanUsage = (orgId: string) => {
   const api = useApi();
@@ -3329,6 +3478,33 @@ export const useGovernanceOverview = (orgId: string, enabled = true) => {
   const api = useApi();
   return useQuery({ queryKey: keys.governance(orgId), queryFn: () => api.orgs.governance(orgId), enabled });
 };
+
+/** The 15 Data Foundation protocols against the workspace (docs/adr/doug-0152-data-foundation.md). */
+export const useDataFoundation = (orgId: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({ queryKey: keys.dataFoundation(orgId), queryFn: () => api.orgs.dataFoundation(orgId), enabled });
+};
+
+/** The sources agents read, each with its catalog entry. */
+export const useDataCatalog = (orgId: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({ queryKey: keys.dataCatalog(orgId), queryFn: () => api.orgs.dataCatalog(orgId), enabled });
+};
+
+/** Catalogs one source; the catalog, the protocols and the audit read again. */
+export function useSetDataCatalogEntry(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ kind, sourceId, patch }: { kind: DataSourceKind; sourceId: string; patch: DataCatalogPatch }) =>
+      api.orgs.setDataCatalogEntry(orgId, kind, sourceId, patch),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.dataCatalog(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.dataFoundation(orgId) });
+      void qc.invalidateQueries({ queryKey: auditPrefix(orgId) });
+    },
+  });
+}
 
 /** Saves a change to the policies; the overview takes the config the server answered with. */
 export function useUpdateGuardrailPolicies(orgId: string) {
@@ -4023,6 +4199,37 @@ export function cacheMessageActions(
     const list = data as Message[];
     if (!list.some((m) => m && m.id === messageId)) return data;
     return list.map((m) => (m.id === messageId ? { ...m, actions } : m));
+  });
+}
+
+/**
+ * `message.comment` (and "Resolver" / "Reabrir" optimistically, doug-0152): a comment's `meta.comment` in every cached
+ * list of that channel (timeline and threads). Replaces it.
+ */
+export function cacheMessageComment(
+  qc: ReturnType<typeof useQueryClient>,
+  orgId: string,
+  channelId: string,
+  messageId: string,
+  comment: FileComment,
+) {
+  qc.setQueriesData({ queryKey: ["org", orgId, "channel", channelId] }, (data: unknown) => {
+    if (!Array.isArray(data)) return data;
+    const list = data as Message[];
+    if (!list.some((m) => m && m.id === messageId)) return data;
+    return list.map((m) => (m.id === messageId ? { ...m, meta: { ...(m.meta ?? {}), comment } } : m));
+  });
+}
+
+/** "Resolver" / "Reabrir" a comment on a live file (doug-0152): the mark changes at once, the server's word wins. */
+export function useSetFileComment(orgId: string, channelId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ messageId, state }: { messageId: string; state: FileComment["state"] }) =>
+      api.chat.setComment(orgId, messageId, state),
+    onMutate: ({ messageId, state }) => cacheMessageComment(qc, orgId, channelId, messageId, { state }),
+    onSuccess: (comment, { messageId }) => cacheMessageComment(qc, orgId, channelId, messageId, comment),
   });
 }
 

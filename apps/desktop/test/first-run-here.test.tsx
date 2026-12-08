@@ -84,6 +84,11 @@ function screenOf(el: HTMLElement, opened: string[], tailscale: string[], host: 
   };
 }
 
+/** The window opened by "Add a workspace": where to put it is asked, and Run here's own form has reach. */
+const viaAdd = (host: FakeHost) => {
+  host.welcomeMode = async () => "add";
+};
+
 /** Each switch row of the card: its label, its ⓘ, the hint that describes the switch, and the line under it. */
 function switchRows(el: HTMLElement) {
   return [...el.querySelectorAll(".dk-card > .dk-crow")].map((row) => {
@@ -100,62 +105,125 @@ function switchRows(el: HTMLElement) {
   });
 }
 
-describe("Run DougBot on this Mac", () => {
-  test("the title, one sentence, the two fields alone, two one-line switches with their ⓘ, and Start", () =>
-    firstRun("first", async ({ el, press, until, button }) => {
-      await press("Install my own, free");
-      await press("Get this Mac ready");
-      // Tailscale connected: the reach row has nothing under its label.
-      await until(() => el.querySelector("form.dk-fr__here") && switchRows(el)[0]?.line === null);
-      const form = el.querySelector("form.dk-fr__here") as HTMLElement;
-      expect(el.querySelector("h1")?.textContent).toBe("Let's get this Mac ready");
-      const lead = el.querySelector(".dk-lead")?.textContent ?? "";
-      expect(lead).toBe("It takes a minute. Everything stays here, with you alone.");
-      expect(lead).not.toContain("Docker");
-      // The two fields, the card of switches, the sleeping agent's line and Start.
-      expect([...form.children].map((c) => c.className)).toEqual([
-        "dk-fr__who",
-        "dk-card",
-        "dk-fr__rest",
-        "dk-fr__end",
-      ]);
-      expect(form.querySelector(".dk-fr__rest")?.textContent).toBe(
-        "When you close the app, your agents rest. They're back as soon as you open it again.",
-      );
-      expect(form.querySelector(".dk-fr__rest .ac-avatar")).not.toBeNull();
-      expect([...form.querySelectorAll(".ac-field label")].map((l) => l.textContent)).toEqual([
-        "Your name",
-        "Your email",
-      ]);
-      expect(form.querySelector(".ac-field__label-row")).toBeNull();
-      expect(el.textContent).not.toContain("Your team sees it");
-      expect(switchRows(el)).toEqual([
-        {
-          label: "Reach it from your phone and teammates",
-          about: "About Reach it from your phone and teammates",
-          hint: REACH_TEXT,
-          same: true,
-          line: null,
+describe("The first screen (doug-0154)", () => {
+  test("a new team here at once: the title, one sentence, the two fields, usage, Start, and the other ways under it", () => {
+    const chosen: (string | undefined)[] = [];
+    return firstRun(
+      "first",
+      async ({ el, press, until, button }) => {
+        await until(() => el.querySelector("form.dk-fr__here"));
+        expect(el.querySelector("h1")?.textContent).toBe("Build your AI team.");
+        expect(el.querySelector(".dk-lead")?.textContent).toBe("Your agents work on this Mac, free, while it's on.");
+        // No place to choose and no way back: it starts here.
+        expect(el.querySelector('[role="radio"]')).toBeNull();
+        expect(el.querySelector(".dk-fr__back")).toBeNull();
+        expect(el.querySelector(".dk-choose__where")?.getAttribute("data-kind")).toBe("mac");
+        const form = el.querySelector("form.dk-fr__here") as HTMLElement;
+        expect([...form.querySelectorAll(".ac-field label")].map((l) => l.textContent)).toEqual([
+          "Your name",
+          "Your email",
+        ]);
+        // Reach from the phone asks for Tailscale: Preferences' alone, never the first screen's.
+        expect(el.querySelector("#here-reach")).toBeNull();
+        expect(switchRows(el).map((r) => r.label)).toEqual(["Send anonymous usage statistics to DougBot"]);
+        expect(button("Start")?.getAttribute("type")).toBe("submit");
+        expect(el.querySelector(".dk-choose__more")?.textContent).toBe("Have a server already? Sign in by its address");
+        await press("I already have an account on dougbot.app");
+        expect(chosen).toEqual(["/login"]);
+      },
+      {
+        host: (host) => {
+          host.chooseServer = async (_server, page) => {
+            chosen.push(page);
+          };
+          host.hideWindow = async () => {};
         },
-        {
-          label: "Send anonymous usage statistics to DougBot",
-          about: "About Send anonymous usage statistics to DougBot",
-          hint: USAGE_TEXT,
-          same: true,
-          line: null,
-        },
-      ]);
-      expect(el.textContent).not.toContain("Your agents work here too");
-      expect(el.textContent).not.toContain("Made for you or a small team");
-      expect(button("Start")?.getAttribute("type")).toBe("submit");
+      },
+    );
+  });
+
+  test("one's own server is the line under Start, and Back comes to the first screen", () =>
+    firstRun("first", async ({ el, press, until }) => {
+      await until(() => el.querySelector("form.dk-fr__here"));
+      await press("Sign in by its address");
+      expect(el.querySelector("h1")?.textContent).toBe("Sign in to a workspace that already exists");
+      await press("Back");
+      await until(() => el.querySelector("h1")?.textContent === "Build your AI team.");
     }));
+
+  test("in Portuguese", () =>
+    firstRun(
+      "first",
+      async ({ el, until }) => {
+        await until(() => el.querySelector("form.dk-fr__here"));
+        expect(el.querySelector("h1")?.textContent).toBe("Monte seu time de IA.");
+        expect(el.querySelector(".dk-lead")?.textContent).toBe(
+          "Seus agentes trabalham neste Mac, de graça, enquanto ele estiver ligado.",
+        );
+      },
+      { lang: "pt-BR" },
+    ));
+});
+
+describe("Run DougBot on this Mac", () => {
+  test("adding a workspace: the title, one sentence, the two fields alone, two one-line switches with their ⓘ, and Start", () =>
+    firstRun(
+      "first",
+      async ({ el, press, until, button }) => {
+        await until(() => el.querySelector("h1")?.textContent === "Add a workspace");
+        await press("Install my own, free");
+        await press("Get this Mac ready");
+        // Tailscale connected: the reach row has nothing under its label.
+        await until(() => el.querySelector("form.dk-fr__here") && switchRows(el)[0]?.line === null);
+        const form = el.querySelector("form.dk-fr__here") as HTMLElement;
+        expect(el.querySelector("h1")?.textContent).toBe("Let's get this Mac ready");
+        const lead = el.querySelector(".dk-lead")?.textContent ?? "";
+        expect(lead).toBe("It takes a minute. Everything stays here, with you alone.");
+        expect(lead).not.toContain("Docker");
+        // The two fields, the card of switches, the sleeping agent's line and Start.
+        expect([...form.children].map((c) => c.className)).toEqual([
+          "dk-fr__who",
+          "dk-card",
+          "dk-fr__rest",
+          "dk-fr__end",
+        ]);
+        expect(form.querySelector(".dk-fr__rest")?.textContent).toBe(
+          "When you close the app, your agents rest. They're back as soon as you open it again.",
+        );
+        expect(form.querySelector(".dk-fr__rest .ac-avatar")).not.toBeNull();
+        expect([...form.querySelectorAll(".ac-field label")].map((l) => l.textContent)).toEqual([
+          "Your name",
+          "Your email",
+        ]);
+        expect(form.querySelector(".ac-field__label-row")).toBeNull();
+        expect(el.textContent).not.toContain("Your team sees it");
+        expect(switchRows(el)).toEqual([
+          {
+            label: "Reach it from your phone and teammates",
+            about: "About Reach it from your phone and teammates",
+            hint: REACH_TEXT,
+            same: true,
+            line: null,
+          },
+          {
+            label: "Send anonymous usage statistics to DougBot",
+            about: "About Send anonymous usage statistics to DougBot",
+            hint: USAGE_TEXT,
+            same: true,
+            line: null,
+          },
+        ]);
+        expect(el.textContent).not.toContain("Your agents work here too");
+        expect(el.textContent).not.toContain("Made for you or a small team");
+        expect(button("Start")?.getAttribute("type")).toBe("submit");
+      },
+      { host: viaAdd },
+    ));
 
   test("having run here before: where its data is, as the one sentence, and no fields", () =>
     firstRun(
       "here",
-      async ({ el, press, until }) => {
-        await press("Install my own, free");
-        await press("Get this Mac ready");
+      async ({ el, until }) => {
         await until(() => el.querySelector("form.dk-fr__here"));
         expect(el.querySelector(".dk-lead")?.textContent).toBe(
           "It ran here before, and its data is still in ~/.agentes.",
@@ -249,9 +317,7 @@ describe("Run DougBot on this Mac", () => {
     ));
 
   test("running here already: one sentence, never its address", () =>
-    firstRun("here", async ({ el, press, until }) => {
-      await press("Install my own, free");
-      await press("Get this Mac ready");
+    firstRun("here", async ({ el, until }) => {
       await until(() => el.querySelector("h1")?.textContent === "DougBot already runs on this Mac");
       expect(el.querySelector(".dk-lead")?.textContent).toBe("This app runs it. Open it to sign in.");
     }));
@@ -270,7 +336,7 @@ describe("Run DougBot on this Mac", () => {
         await press("Get Tailscale");
         expect(tailscale).toEqual(["download"]);
       },
-      { here: { tailscale: "missing" } },
+      { here: { tailscale: "missing" }, host: viaAdd },
     );
     await firstRun(
       "first",
@@ -282,7 +348,7 @@ describe("Run DougBot on this Mac", () => {
         await press("Open Tailscale");
         expect(tailscale).toEqual(["app"]);
       },
-      { here: { tailscale: "off" } },
+      { here: { tailscale: "off" }, host: viaAdd },
     );
     await firstRun(
       "linux",
@@ -297,7 +363,7 @@ describe("Run DougBot on this Mac", () => {
         expect(row?.querySelector("small code")?.textContent).toBe("sudo tailscale up");
         expect(row?.querySelector("small button[aria-label='Copy']")).toBeTruthy();
       },
-      { here: { tailscale: "off" } },
+      { here: { tailscale: "off" }, host: viaAdd },
     );
     // A Mac with only Tailscale's command-line tool (Homebrew's): no app to open, the terminal connects it.
     await firstRun(
@@ -315,6 +381,7 @@ describe("Run DougBot on this Mac", () => {
       },
       {
         host: (host) => {
+          viaAdd(host);
           host.tailscale = async () => ({ state: "off", app: false });
         },
       },
@@ -330,7 +397,7 @@ describe("Run DougBot on this Mac", () => {
         expect(line?.textContent).toBe("Tailscale isn't connected. Connect it from its icon by the clock.");
         expect(line?.querySelector("code, button")).toBeNull();
       },
-      { here: { tailscale: "off" } },
+      { here: { tailscale: "off" }, host: viaAdd },
     );
   });
 });
@@ -356,6 +423,7 @@ describe("Run here, while Tailscale is read", () => {
       },
       {
         host: (host) => {
+          viaAdd(host);
           host.tailscale = () => new Promise((resolve) => answers.push(resolve));
         },
       },
@@ -364,12 +432,12 @@ describe("Run here, while Tailscale is read", () => {
 });
 
 describe("Where is your DougBot?", () => {
-  test("one's own server chosen and installing one, free, beside it; DougBot's own server only a quiet sign-in at the foot (doug-0060, 2026-12-05)", () => {
+  test("adding a workspace: one's own server chosen and installing one, free, beside it; DougBot's own server only a quiet sign-in at the foot (doug-0060, 2026-12-05)", () => {
     const chosen: (string | undefined)[] = [];
     return firstRun(
       "first",
-      async ({ el, press, button }) => {
-        expect(el.querySelector("h1")?.textContent).toBe("Where is your DougBot?");
+      async ({ el, press, button, until }) => {
+        await until(() => el.querySelector("h1")?.textContent === "Add a workspace");
         const options = [...el.querySelectorAll<HTMLElement>('[role="radio"]')];
         expect(options.map((c) => c.querySelector(".ac-optrow__title")?.textContent ?? c.textContent)).toEqual([
           expect.stringContaining("My server"),
@@ -402,6 +470,7 @@ describe("Where is your DougBot?", () => {
       },
       {
         host: (host) => {
+          viaAdd(host);
           host.chooseServer = async (_server, page) => {
             chosen.push(page);
           };
@@ -431,20 +500,30 @@ describe("Where is your DougBot?", () => {
     ));
 
   test("on Windows, this PC by its own words and drawing", () =>
-    firstRun("windows", async ({ el, press, button }) => {
-      await press("Install my own, free");
-      expect(el.querySelector(".dk-choose__where")?.getAttribute("data-kind")).toBe("windows");
-      expect(button("Get this PC ready")).toBeDefined();
-    }));
+    firstRun(
+      "windows",
+      async ({ el, press, button, until }) => {
+        await until(() => el.querySelector("h1")?.textContent === "Add a workspace");
+        await press("Install my own, free");
+        expect(el.querySelector(".dk-choose__where")?.getAttribute("data-kind")).toBe("windows");
+        expect(button("Get this PC ready")).toBeDefined();
+      },
+      { host: viaAdd },
+    ));
 
   test("My server signs in by its address, and back comes to the choice", () =>
-    firstRun("first", async ({ el, press }) => {
-      await press("My server");
-      await press("Sign in by its address");
-      expect(el.querySelector("h1")?.textContent).toBe("Sign in to a workspace that already exists");
-      await press("Where is your DougBot?");
-      expect(el.querySelector("h1")?.textContent).toBe("Where is your DougBot?");
-    }));
+    firstRun(
+      "first",
+      async ({ el, press, until }) => {
+        await until(() => el.querySelector("h1")?.textContent === "Add a workspace");
+        await press("My server");
+        await press("Sign in by its address");
+        expect(el.querySelector("h1")?.textContent).toBe("Sign in to a workspace that already exists");
+        await press("Back");
+        expect(el.querySelector("h1")?.textContent).toBe("Add a workspace");
+      },
+      { host: viaAdd },
+    ));
 });
 
 describe("Install on a computer that's always on", () => {
@@ -461,7 +540,8 @@ describe("Install on a computer that's always on", () => {
     });
     try {
       await firstRun("first", async ({ el, press, until, button }) => {
-        await press("Install my own, free");
+        await until(() => el.querySelector("form.dk-fr__here"));
+        await press("Sign in by its address");
         await press("See how to install");
         expect(el.querySelector("h1")?.textContent).toBe("Install on a computer that's always on");
         expect([...el.querySelectorAll(".dk-fr__ways > li b")].map((b) => b.textContent)).toEqual([
@@ -484,8 +564,8 @@ describe("Install on a computer that's always on", () => {
   });
 
   test("Connect sends one who has none yet to the install", () =>
-    firstRun("first", async ({ el, press }) => {
-      await press("My server");
+    firstRun("first", async ({ el, press, until }) => {
+      await until(() => el.querySelector("form.dk-fr__here"));
       await press("Sign in by its address");
       await press("See how to install");
       expect(el.querySelector("h1")?.textContent).toBe("Install on a computer that's always on");
@@ -502,13 +582,8 @@ function typeInto(field: Element | null, value: string) {
 const pressEscape = () =>
   act(async () => void window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" })));
 
-/** Run here's form with an email typed in, then Start (in the window's language). */
-async function startSetup(
-  { el, press, until }: ReturnType<typeof screenOf>,
-  words = { place: "Install my own, free", go: "Get this Mac ready", start: "Start" },
-) {
-  await press(words.place);
-  await press(words.go);
+/** The first screen's form with an email typed in, then Start (in the window's language). */
+async function startSetup({ el, press, until }: ReturnType<typeof screenOf>, words = { start: "Start" }) {
   await until(() => el.querySelector("form.dk-fr__here"));
   await act(async () => typeInto(el.querySelector('input[type="email"]'), "ana@example.com"));
   await press(words.start);
@@ -684,7 +759,7 @@ describe("Setting it up here", () => {
           await act(async () => resized());
           expect(lead()).toBe(94);
         },
-        { here: { fail: "reach", reason: "operator", pace: 10 } },
+        { here: { fail: "reach", reason: "operator", pace: 10 }, host: viaAdd },
       );
     } finally {
       g.getComputedStyle = real.style;
@@ -722,7 +797,7 @@ describe("Setting it up here", () => {
           await act(async () => retry.click());
           expect(localStorage.getItem("agentes.desktop.prefsTab")).toBe('"servers"');
         },
-        { here: { fail: "reach", reason, pace: 10 } },
+        { here: { fail: "reach", reason, pace: 10 }, host: viaAdd },
       );
   });
 
@@ -758,6 +833,7 @@ describe("Setting it up here", () => {
       {
         here: { hold: "account", pace: 10 },
         host: (host) => {
+          viaAdd(host);
           const cancel = host.cancelLocalSetup;
           host.cancelLocalSetup = async () => {
             cancels++;
@@ -834,8 +910,6 @@ describe("Setting it up here", () => {
       async (screen) => {
         const { el, until, press, button, host } = screen;
         // As `startSetup`, but its first step fails at once: the question replaces the steps.
-        await press("Install my own, free");
-        await press("Get this Mac ready");
         await until(() => el.querySelector("form.dk-fr__here"));
         await act(async () => typeInto(el.querySelector('input[type="email"]'), "ana@example.com"));
         await press("Start");
@@ -881,7 +955,7 @@ describe("Setting it up here", () => {
       async ({ el, until, press, host }) => {
         await until(() => el.querySelector("h1")?.textContent === "Another app's database is in this folder");
         await press("Keep using the other app");
-        await until(() => el.querySelector(".dk-fr")?.getAttribute("data-screen") === "choose");
+        await until(() => el.querySelector("h1")?.textContent === "Build your AI team.");
         const now = await host.localServer();
         expect([now.run, now.otherBuild, now.keptDb]).toEqual([false, false, null]);
       },
@@ -933,7 +1007,7 @@ describe("Setting it up here", () => {
       "windows",
       async (screen) => {
         const { el, until } = screen;
-        await startSetup(screen, { place: "Install my own, free", go: "Get this PC ready", start: "Start" });
+        await startSetup(screen);
         await until(() => stepOf(el, "Creating your account")?.dataset.state === "active");
         expect(el.querySelector(".dk-fr__setup .dk-mac")?.getAttribute("data-kind")).toBe("windows");
         expect(el.querySelector(".dk-fr__setup h1")?.textContent).toBe("Getting everything ready");
@@ -945,7 +1019,7 @@ describe("Setting it up here", () => {
       "first",
       async (screen) => {
         const { el, until } = screen;
-        await startSetup(screen, { place: "Neste Mac", go: "Preparar este Mac", start: "Começar" });
+        await startSetup(screen, { start: "Começar" });
         await until(() => stepOf(el, "Criando a sua conta")?.dataset.state === "active");
         expect(el.querySelector(".dk-fr__setup h1")?.textContent).toBe("Preparando tudo");
         expect(runButtons(el)).toEqual(["Cancelar"]);

@@ -120,6 +120,11 @@ export interface ServerWorkspaces {
 export interface ServerFile {
   current: string | null;
   servers: string[];
+  /**
+   * The servers a window showed when the app last ran, opened again at the next start, and (from `servers_get`) the
+   * ones a window shows now (docs/adr/doug-0156-desktop-multi-server-windows.md). Absent from older files and apps.
+   */
+  open?: string[];
 }
 
 export interface SiteAnswer {

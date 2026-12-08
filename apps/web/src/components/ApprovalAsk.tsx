@@ -11,6 +11,7 @@ import {
 } from "@dougbot/client/lib/approval-card";
 import { editableOf, useApprovalDraft } from "@dougbot/client/lib/approval-draft";
 import { aheadPhase, approvalEndedAt } from "@dougbot/client/lib/approval-kind";
+import { approvalLeadRest, CODE_APPROVAL_TOOLS } from "@dougbot/client/lib/approval-lead";
 import { approvalOriginShort, approvalWords } from "@dougbot/client/lib/approval-origin";
 import {
   type ApprovalWarning,
@@ -174,13 +175,13 @@ function OneApprovalAsk({
   const [doug] = useState(pending);
   const dougDecided = pending ? "waiting" : approval.status === "approved" ? "approved" : "other";
   const [refusing, setRefusing] = useState(false);
-  const why = approvalWords(approval);
   const origin = approvalOriginShort(approval);
   const tt = t as unknown as (key: string, options?: Record<string, unknown>) => string;
   const owner = members.get(approval.ownerUserId ?? agent?.ownerUserId ?? "");
   const waits = approvalWaitsFor(approval, owner?.name);
   const requester = requesterDecidesLine(t, approval);
   const glance = useApprovalGlance(approval);
+  const why = approvalLeadRest(approval, glance.title, approvalWords(approval));
   const email = approval.email;
   const letter = approvalLetter(approval);
   // An outbound message its reader may edit shows its words, with "Editar" under them.
@@ -619,11 +620,14 @@ function GroupItem({
   // An editable message's words are drawn under the row: its line keeps only what they don't say.
   const detail = editable
     ? draftLine(t, i18n.language, approval) || undefined
-    : approvalDetail(approval, { title, service: via.name }) || undefined;
+    : CODE_APPROVAL_TOOLS.has(approval.tool)
+      ? undefined
+      : approvalDetail(approval, { title, service: via.name }) || undefined;
   // A connector's mark at the text's size before where it acts, when it has one of its own (else its name says it).
   const marked = via.kind === "connector" && hasOwnMark(via.def, via.image) && Boolean(detail);
   const pending = approval.status === "pending";
   const own = itemOwnWords(approval, lead);
+  const ownWhy = own.why ? approvalLeadRest({ why: own.why }, title, own.why) : null;
   const ahead = aheadPhase(approval);
   const runAt = approval.runAt ? nextLabel(i18n.language, approval.runAt) : "";
   const tt = t as unknown as (key: string, options?: Record<string, unknown>) => string;
@@ -709,7 +713,7 @@ function GroupItem({
               <span className="rq-letter__body">{letter.body}</span>
             </span>
           )}
-          {own.why && <small className="rq__item-why">{inlineWords(own.why, "it-w")}</small>}
+          {ownWhy && <small className="rq__item-why">{inlineWords(ownWhy, "it-w")}</small>}
           {own.origin && <small className="rq__item-why">{tt(own.origin.key, own.origin.values)}</small>}
           {runAt && ahead === "asking" && (
             <small className="rq__item-why">{t("approval.ahead.line", { when: runAt })}</small>

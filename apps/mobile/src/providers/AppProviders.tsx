@@ -10,6 +10,7 @@ import { ReducedMotionConfig, ReduceMotion } from "react-native-reanimated";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { BotClockProvider } from "@/agent/bot-clock";
 import { frameClock } from "@/agent/clock";
+import { NeverAskReasonHost } from "@/features/approvals/NeverAskReason";
 import { PickerHost } from "@/features/shared/PickerSheet";
 import { createApi } from "@/lib/api";
 import { authClient } from "@/lib/auth";
@@ -32,6 +33,8 @@ const i18n = setupI18n();
 
 /** While the app is in use, the conversations snapshot is saved at most this often (and always as it leaves). */
 const SNAPSHOT_EVERY_MS = 30_000;
+/** Restored lists not read again by then are asked for, after the first screen's own reads (ms). */
+const REVALIDATE_RESTORED_MS = 4_000;
 
 /**
  * Everything the screens rely on, outermost first: gestures, safe areas, the keyboard (its height and
@@ -56,11 +59,21 @@ export function AppProviders({ children }: { children: ReactNode }) {
   // saved snapshot.
   useEffect(() => {
     const { queryClient } = scope;
-    const snapshot = createSnapshot(queryClient, snapshotStoreFor(scope.server), { saveAfterMs: SNAPSHOT_EVERY_MS });
+    // Brought back with their ages (`revalidate: "stale"`, docs/adr/doug-0154-mobile-chat-fast-scroll.md): what was
+    // read moments before the app closed shows without being asked for again at once, every list the first screen
+    // mounts no longer reads at the same moment, and what is left is asked for a little later (`revalidateRestored`).
+    const snapshot = createSnapshot(queryClient, snapshotStoreFor(scope.server), {
+      saveAfterMs: SNAPSHOT_EVERY_MS,
+      revalidate: "stale",
+    });
     const stop = snapshot.start();
     // What waits for the connection outlives the app being closed, and shows again in its conversation.
     const stopOutbox = outbox.keep(queryClient, outboxStoreFor(scope.server));
-    void snapshot.restore().then(() => outbox.show(queryClient));
+    let revalidate: ReturnType<typeof setTimeout> | null = null;
+    void snapshot.restore().then(() => {
+      outbox.show(queryClient);
+      revalidate = setTimeout(() => void snapshot.revalidateRestored(), REVALIDATE_RESTORED_MS);
+    });
     // Once per stay away (`inactive` and then `background` save once), and only after the app was in use: a launch
     // that passes through `inactive` saves nothing.
     let saved = AppState.currentState !== "active";
@@ -72,6 +85,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
       }
     });
     return () => {
+      if (revalidate) clearTimeout(revalidate);
       // Another server (ADR 0154): this one's snapshot and waiting messages stay in its own files. They let go of
       // them before the cache clears, which would otherwise empty both as if the person had signed out.
       stopOutbox();
@@ -110,6 +124,8 @@ export function AppProviders({ children }: { children: ReactNode }) {
                                 {children}
                                 {/* Every picker (`pickOne`) and Android's action menus, in the app's sheet, once for the whole app. */}
                                 <PickerHost />
+                                {/* "Nunca perguntar"'s written reason (`askNeverAskReason`, ADR doug-0152), after the level's picker. */}
+                                <NeverAskReasonHost />
                               </ToastHost>
                             </PushProvider>
                           </RealtimeProvider>

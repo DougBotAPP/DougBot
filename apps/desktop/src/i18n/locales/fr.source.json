@@ -365,6 +365,9 @@
   "tray.open": {
     "value": "Open DougBot"
   },
+  "tray.newWindow": {
+    "value": "New window"
+  },
   "tray.prefs": {
     "value": "Preferences…"
   },
@@ -523,6 +526,15 @@
   },
   "first.addCloud": {
     "value": "Create a workspace on DougBot"
+  },
+  "start.title": {
+    "value": "Build your AI team."
+  },
+  "start.lead": {
+    "value": "Your agents work on this {{device}}, free, while it's on."
+  },
+  "start.haveServerAsk": {
+    "value": "Have a server already?"
   },
   "place.title": {
     "value": "Where is your DougBot?"
@@ -970,6 +982,9 @@
   },
   "servers.openNow": {
     "value": "Open now"
+  },
+  "servers.openNewWindow": {
+    "value": "Open in a new window"
   },
   "servers.add": {
     "value": "Add a server…"
@@ -2501,6 +2516,12 @@
   "cover.tailnetTray": {
     "value": "Open it from its icon by the clock."
   },
+  "cover.tailnetSilent": {
+    "value": "Tailscale is connected, but DougBot doesn't answer at its address on this {{device}} yet · trying again…"
+  },
+  "cover.tailnetDns": {
+    "value": "Check that Tailscale's DNS setting is on in its preferences."
+  },
   "cover.onlyHere": {
     "value": "Use only on this {{device}}"
   },
@@ -2581,6 +2602,9 @@
   },
   "menu.file": {
     "value": "File"
+  },
+  "menu.newWindow": {
+    "value": "New window"
   },
   "menu.newChannel": {
     "value": "New channel"

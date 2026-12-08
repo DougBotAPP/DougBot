@@ -133,7 +133,7 @@ export const mobileEn = {
   },
   org: {
     noneTitle: "You're not in a workspace yet",
-    noneSubtitle: "Ask someone on your team for an invitation, or create the workspace on the website.",
+    noneSubtitle: "Ask someone on your team for an invitation, or run DougBot on a server of your own.",
     openSite: "Open the website",
     signOut: "Sign out",
   },

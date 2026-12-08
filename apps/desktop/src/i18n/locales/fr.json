@@ -142,6 +142,7 @@
       "stopped": "{{agent}} n'utilise plus vos apps"
     },
     "open": "Ouvrir DougBot",
+    "newWindow": "Nouvelle fenêtre",
     "prefs": "Préférences…",
     "quit": "Quitter DougBot",
     "pausedFor1h": "En pause pendant 1 heure",
@@ -204,6 +205,11 @@
     "addTitle": "Ajouter un espace de travail",
     "addLead": "Ceux que vous avez déjà restent ici, chacun avec sa propre connexion.",
     "addCloud": "Créer un espace de travail sur DougBot"
+  },
+  "start": {
+    "title": "Montez votre équipe d'IA.",
+    "lead": "Vos agents travaillent sur ce {{device}}, gratuitement, tant qu'il est allumé.",
+    "haveServerAsk": "Vous avez déjà un serveur ?"
   },
   "place": {
     "title": "Où est votre DougBot ?",
@@ -375,6 +381,7 @@
     "hereTailnet": "Tourne ici · sur votre réseau Tailscale",
     "open": "Ouvrir",
     "openNow": "Ouvrir maintenant",
+    "openNewWindow": "Ouvrir dans une nouvelle fenêtre",
     "add": "Ajouter un serveur…",
     "manage": "Gérer les serveurs…",
     "more": "Plus pour {{host}}",
@@ -971,6 +978,8 @@
     "tailnetOff": "Connectez Tailscale sur ce {{device}} pour ouvrir DougBot.",
     "tailnetUp": "Dans le terminal : sudo tailscale up",
     "tailnetTray": "Ouvrez-le depuis son icône près de l'horloge.",
+    "tailnetSilent": "Tailscale est connecté, mais DougBot ne répond pas encore à son adresse sur ce {{device}} · nouvel essai…",
+    "tailnetDns": "Vérifiez que le DNS de Tailscale est activé dans ses préférences.",
     "onlyHere": "Utiliser uniquement sur ce {{device}}",
     "start": "Le démarrer",
     "copy": "Copier les détails",
@@ -1000,6 +1009,7 @@
     "quit": "Quitter DougBot",
     "servers": "Serveurs",
     "file": "Fichier",
+    "newWindow": "Nouvelle fenêtre",
     "newChannel": "Nouveau canal",
     "newAgent": "Nouvel agent",
     "search": "Rechercher ou demander…",

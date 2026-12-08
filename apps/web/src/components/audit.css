@@ -351,3 +351,32 @@ html:not([data-pointer]) .audit-row:focus-visible {
 .audit-hidden__hosts .ac-icon {
   color: var(--warn);
 }
+
+/* A bulk operation opened to its rows, and what "Verificar integridade" found (docs/adr/doug-0152). */
+.audit__operation {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--muted);
+}
+.audit__operation-lead {
+  flex: 1;
+  min-width: 0;
+}
+.audit__operation-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.audit__integrity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--muted);
+}
+.audit__integrity--broken {
+  color: var(--danger);
+}

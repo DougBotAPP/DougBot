@@ -26,6 +26,7 @@ import { type Executor, rowsOf, schema, sql } from "@dougbot/db";
 import { getAgent } from "./agents";
 import { addApprovalRules, COMMAND_RULE_TOOL, coveringRules, decidesAgentApprovals } from "./approval-rules";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishMessageCreated, publishUserEvent } from "./events";
 import { cutText } from "./format";
@@ -513,7 +514,7 @@ export async function decideCommand(
   });
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: `mission.command_${decision}`,
     target: { type: "mission", id: mission.id },
     details: {
@@ -567,7 +568,7 @@ export async function retryBlockedCommand(
     all.push(...(added.length ? added : rules));
     await recordAudit(deps.db, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: "mission.command_retry",
       target: { type: "mission", id: mission.id },
       details: { taskId: input.taskId, command: cutText(denial.command, 300), rules },
@@ -614,7 +615,7 @@ export async function setCommandApproval(
     await recordMissionEvent(tx, mission, "command_approval", { by: userId, from, to: value });
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: "mission.command_approval",
       target: { type: "mission", id: mission.id },
       details: { from, to: value },

@@ -3,12 +3,15 @@ import {
   agentMadeSkills,
   agentSkillList,
   approveSkillUpdate,
+  COMPUTER_SKILLS_PICK_MAX,
+  computerSkills,
   deleteSkill,
   dismissSkillUpdate,
   draftRunSkill,
   getSkill,
   getSkillFile,
   getSkillSettings,
+  importComputerSkills,
   importPickedSkills,
   importSkillFile,
   importSkillFromUrl,
@@ -187,6 +190,32 @@ const SkillSkipped = z
     params: z.record(z.string(), z.unknown()).optional(),
   })
   .openapi("SkillSkipped");
+const ComputerSkill = z
+  .object({
+    folder: z.string().openapi({ description: "The skill's folder from the computer's home: what `folders` sends." }),
+    cli: z.enum(["claude", "codex", "agents"]).openapi({ description: "Whose folder it is in." }),
+    name: z.string(),
+    description: z.string(),
+    replaces: z.enum(["installed", "removed"]).optional(),
+    problem: z
+      .object({ code: z.string(), message: z.string(), params: z.record(z.string(), z.unknown()).optional() })
+      .optional()
+      .openapi({ description: "Why it can't be installed: a stable code the app translates, and English text." }),
+  })
+  .openapi("ComputerSkill");
+const SkillComputer = z
+  .object({
+    id: z.uuid(),
+    name: z.string(),
+    os: z.string(),
+    state: z.enum(["ready", "offline", "outdated", "system"]).openapi({
+      description:
+        "`ready`: listed now; `offline`; `outdated`: its app is too old to bring skills; `system`: system mode, no person's skills there.",
+    }),
+    skills: z.array(ComputerSkill),
+    truncated: z.boolean().optional(),
+  })
+  .openapi("SkillComputer");
 const SkillParams = OrgParams.extend({ skillId: z.uuid() });
 const SkillListItem = Skill.extend({
   agentsCount: z.number().openapi({ description: "Active agents with this skill turned on." }),
@@ -329,6 +358,74 @@ export function skillRoutes(deps: AppDeps) {
         owner: input.personal ? c.get("user").id : null,
       });
       return c.json(saved, 201);
+    },
+  );
+
+  // Skills from the person's own computer (docs/adr/doug-0153-skills-from-the-computer.md).
+  const computerDeps = () => {
+    const hub = deps.extras?.sandbox?.machines?.hub;
+    if (!hub) throw new ValidationError("Connected computers are not available on this server");
+    return { ...skills(), hub };
+  };
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/computer-skills",
+      tags,
+      security,
+      summary: "The skills the person's own computers already have, for Claude Code and Codex, read now",
+      description:
+        "Only the computers this person connected, the workspace's own left out. Each one that is on and new enough lists the skill folders its CLIs read; `personal` compares their names with the person's personal skills instead of the team's.",
+      request: {
+        params: OrgParams,
+        query: z.object({ personal: z.enum(["true", "false"]).optional() }),
+      },
+      responses: {
+        200: json(z.object({ computers: z.array(SkillComputer) })),
+        429: errorResponse("Too many looks"),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const actor = c.get("user").id;
+      if (!(await linkReadAllowed(actor))) return apiError(c, 429, "rate_limited", tooManyReads);
+      const personal = c.req.valid("query").personal === "true";
+      return c.json(await computerSkills(computerDeps(), actor, orgId, { personal }), 200);
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/computer-skills",
+      tags,
+      security,
+      summary: "Install skills from one of the person's own computers",
+      description:
+        "Only from a computer this person connected, while it is on. Every folder is read and checked before any skill is saved. 409 `machine.offline`.",
+      request: {
+        params: OrgParams,
+        body: body(
+          z.object({
+            machineId: z.uuid(),
+            folders: z.array(z.string().max(300)).min(1).max(COMPUTER_SKILLS_PICK_MAX),
+            personal: Personal,
+          }),
+        ),
+      },
+      responses: {
+        201: json(z.object({ skills: z.array(SkillDetail) }), "Installed"),
+        429: errorResponse("Too many looks"),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const { machineId, folders, personal } = c.req.valid("json");
+      const actor = c.get("user").id;
+      if (!(await linkReadAllowed(actor))) return apiError(c, 429, "rate_limited", tooManyReads);
+      const installed = await importComputerSkills(computerDeps(), actor, orgId, machineId, folders, { personal });
+      return c.json({ skills: installed }, 201);
     },
   );
 

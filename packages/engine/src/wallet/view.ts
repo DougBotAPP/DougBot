@@ -1,6 +1,7 @@
 import type { MediaLedgerRow, MediaPack, MediaTopup } from "@dougbot/adapters";
 import { type Database, schema, sql } from "@dougbot/db";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { ForbiddenError, ValidationError } from "../errors";
 import { can, getMembership, requirePermission } from "../organizations";
 import { monthStartUtc } from "../usage";
@@ -171,7 +172,7 @@ export async function setWalletService(
   deps.wallet.forget(orgId);
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: "wallet.service_changed",
     target: { type: "wallet_service", id: serviceId },
     details: { service: serviceId, on },

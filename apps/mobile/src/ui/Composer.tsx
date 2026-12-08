@@ -418,11 +418,13 @@ export function Composer({
   // After a send the button stays for its pop (`SendPop`), then gives way.
   const sendPop = useSendPop();
   const button = (has || stopMode || sendPop.popping) && !dictating;
-  const mediaButton = media && !has && !dictating ? media : null;
+  // While an agent works the stop button takes the media button's place, so the microphone keeps its own.
+  const mediaButton = media && !has && !dictating && !stopMode ? media : null;
   const mic = dictation?.mic ?? null;
-  // The microphone stays whenever no words are typed (also with files waiting) and while recording;
-  // typed words, stop mode or the send pop hide it (ADR 0100).
-  const showMic = Boolean(mic) && (dictating || (!typed && !stopMode && !sendPop.popping));
+  // The microphone stays whenever no words are typed (also with files waiting, and beside the stop button while an
+  // agent works: one voice message after another, never held back by the work the first one started) and while
+  // recording; typed words or the send pop hide it (ADR 0100).
+  const showMic = Boolean(mic) && (dictating || (!typed && !sendPop.popping));
   const showLiveVoice = Boolean(liveVoice) && !button && !mediaButton && !dictating && !holding;
 
   const put = (next: string, at = next.length) => {

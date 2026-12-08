@@ -2398,7 +2398,14 @@
       "monthlyNone": "上限なし",
       "spent": "今月の使用量: {{limit}}クレジット中{{spent}}。",
       "spentNoLimit": "今月の使用量: {{spent}}クレジット。残高がなくなるまで通話は止まりません。",
-      "pickerLeadHouse": "{{name}}として各音声を聞いて選んでください。試聴1回につき1〜2クレジットかかります。"
+      "pickerLeadHouse": "{{name}}として各音声を聞いて選んでください。試聴1回につき1〜2クレジットかかります。",
+      "gemini": "Gemini Live",
+      "geminiOwn": "Googleの音声を、このワークスペースのGeminiキーで使います。トークンごとに各エージェントの予算から支払われます。",
+      "geminiPlatform": "Googleの音声を、インストール先のGeminiキーで使います。トークンごとに各エージェントの予算から支払われます。",
+      "geminiNoKey": "Gemini LiveにはGeminiキーが必要です。キーを追加するか、別の音声を選んでください。",
+      "geminiAddKey": "Geminiキーを追加",
+      "geminiPhone": "Gemini Liveはウェブとデスクトップアプリから通話できます。スマートフォンからは、キーがあればGPT-Liveで通話します。",
+      "pickerLeadGemini": "{{name}}として各音声を聞いて、1つ選んでください。各サンプルは短いGemini Liveセッションです。"
     },
     "phoneLine": {
       "title": "電話",
@@ -2449,6 +2456,15 @@
         "brazilian": "ブラジル",
         "filipino": "フィリピン",
         "southernUs": "アメリカ南部"
+      },
+      "trait": {
+        "breezy": "軽やか",
+        "informative": "説明的",
+        "excitable": "はつらつ",
+        "firm": "しっかり",
+        "youthful": "若々しい",
+        "upbeat": "明るい",
+        "bright": "澄んだ"
       }
     },
     "errors": {
@@ -2471,7 +2487,10 @@
       "noHouse": "ここでは標準の音声を使えません。",
       "badLimit": "上限はクレジットの整数で指定します。",
       "agentForbidden": "ここではこのエージェントと話せません。",
-      "tooManyAgents": "通話に参加できるエージェントは最大5人です。"
+      "tooManyAgents": "通話に参加できるエージェントは最大5人です。",
+      "noGemini": "ここではGemini Liveを利用できません。",
+      "noGeminiKey": "Gemini Liveには、このワークスペースのGeminiキーが必要です。",
+      "geminiApp": "ここでの通話はGemini Liveを使います。ウェブかデスクトップアプリから通話してください。"
     }
   },
   "missions": {
@@ -5554,6 +5573,7 @@
     "previewFailed": "プレビューを表示できませんでした。ファイルをダウンロードして開いてください。",
     "imageAlt": "画像: {{title}}",
     "imageMaking": "画像を作成中…",
+    "videoMaking": "動画を作成中…",
     "pdfFrame": "PDF: {{title}}",
     "tooBigToPreview": "大きすぎてプレビューできません。ダウンロードして開いてください。",
     "downloadOnly": "この種類のファイルはプレビューできません。ダウンロードして開いてください。",
@@ -9635,7 +9655,7 @@
     "skipFailed": "質問をスキップできませんでした。もう一度お試しください。",
     "dismissed": "{{name}}がこの質問をスキップしました。",
     "dismissedByYou": "この質問をスキップしました。",
-    "orAnswerInChat": "または下のチャットで回答"
+    "answerHere": "このカードで回答するか、チャットでこの質問を引用してください"
   },
   "approval": {
     "expiredChip": "期限切れ · {{when}}",
@@ -9845,9 +9865,13 @@
       "unapproved": "時間までに誰も承認しなかったため、何も行われていません。"
     },
     "titles": {
-      "run_code": "{{language}}のコードを実行",
+      "run_code": "コンピューターで操作を実行",
+      "run_as_admin": "コンピューターで管理者操作を実行",
+      "run_code_keys": "保存済みのキー {{keys}} を使用",
+      "run_code_push": "リポジトリに変更をプッシュ",
+      "run_code_github": "GitHubを直接更新",
       "upload_file": "{{path}}をDriveに送信",
-      "run_skill_script": "スキル{{skill}}のスクリプト{{path}}を実行",
+      "run_skill_script": "スキル「{{skill}}」を使用",
       "post_message": "#{{channel}}に投稿",
       "request_permission": "オンにする: {{permission}}",
       "delete_branches_other": "{{repo}}のブランチ{{count}}個を削除",
@@ -12367,6 +12391,10 @@
       "label": "ポストする",
       "description": "Driveの画像や動画を付けてアカウントにポストします。ポストの削除は承認が必要です。"
     },
+    "x_dm_write": {
+      "label": "ダイレクトメッセージを送る",
+      "description": "アカウントから1人へのダイレクトメッセージを下書きします。どれもカードになり、誰かが「送信」を押したときだけ送られます。"
+    },
     "threads_posts_read": {
       "label": "投稿を読む",
       "description": "アカウントの投稿、返信、メンション、結果を読みます。"
@@ -13265,6 +13293,16 @@
     }
   },
   "routines": {
+    "sleeps": {
+      "title": "このコンピューターがスリープするとルーティンは止まります",
+      "text": "常時稼働のサーバーなら、エージェントが昼も夜も働き続けます。",
+      "here": "このコンピューター",
+      "hereState": "スリープで停止",
+      "server": "サーバー",
+      "serverState": "常時稼働",
+      "move": "サーバーに移す",
+      "later": "今はしない"
+    },
     "filters": "ルーティンを絞り込む",
     "agentFilter": "エージェント",
     "ai": {
@@ -13824,6 +13862,9 @@
       "portal": {
         "adjust_requested": "クライアントがポータルで修正を依頼したとき",
         "post_approved": "ポータルで投稿が承認されたとき"
+      },
+      "mcp": {
+        "event": "MCPサーバーがイベントを送信しました"
       }
     },
     "when": {
@@ -13873,7 +13914,16 @@
         "when_past": "その日時はすでに過ぎています。",
         "when_nonexistent": "その時刻はこのタイムゾーンには存在しません（夏時間）。",
         "when_unreadable": "日時を読み取れませんでした。「明日の9時」のように入力してみてください。"
-      }
+      },
+      "type": {
+        "label": "種類",
+        "once": "1回だけのタスク",
+        "recurring": "繰り返しのルーティン"
+      },
+      "onceWhen": "タイミング",
+      "oncePlaceholder": "例: 明日の17時",
+      "onceRepeats": "これは繰り返しです。繰り返しのルーティンを選んでください。",
+      "newOnce": "新しい1回だけのタスク"
     },
     "copyName": "{{name}}（コピー）",
     "state": {
@@ -14020,7 +14070,57 @@
     },
     "pausedRunningToast": "ルーティンを一時停止しました。実行中の処理も停止しました。",
     "deleteBodyRunning": "実行が止まり、リストから消えます。実行中の処理も停止します。過去の実行は履歴に残ります。",
-    "detailsHidden": "これを見られるのは、作成者、エージェントのオーナー、エージェントを編集できる人、管理者、会話の参加者だけです。"
+    "detailsHidden": "これを見られるのは、作成者、エージェントのオーナー、エージェントを編集できる人、管理者、会話の参加者だけです。",
+    "onceChip": "1回だけのタスク",
+    "recurringChip": "繰り返し",
+    "kindLabel": "種類",
+    "kind": {
+      "all": "すべて",
+      "recurring": "ルーティン",
+      "once": "1回だけのタスク",
+      "done": "完了"
+    },
+    "mcpEvents": {
+      "title": "MCPサーバーのイベント",
+      "intro": "接続済みのMCPサーバーが条件に合うものを送ると、エージェントが動き始めます。サーバーが送った内容は外部のコンテンツとしてエージェントに届き、指示としては扱われません。",
+      "afterSave": "まずルーティンを保存してください。そのあと、待つMCPサーバーを選びます。",
+      "hidden": "このルーティンを管理する人だけが、待っているサーバーを見られます。",
+      "empty": "このルーティンはまだどのMCPサーバーも待っていません。",
+      "noServers": "まだMCPサーバーが接続されていません。コネクタの設定で接続してください。",
+      "server": "MCPサーバー",
+      "mode": "待つもの",
+      "modes": {
+        "notifications": "通知",
+        "resource": "リソースの変更",
+        "poll": "定期的に確認するツール"
+      },
+      "method": "通知名",
+      "methodHint": "通知の名前（例: notifications/message）。/* で終わる名前はその下のすべての通知を、* はすべての通知を受け取ります。",
+      "resource": "リソースのアドレス",
+      "pollTool": "読み取りだけのツール",
+      "pollEvery": "確認の間隔（分）",
+      "filter": "フィルター（任意）",
+      "filterHint": "equals（イベントのパスにある値）または contains（含まれるテキスト）を使ったJSON。すべての項目が一致する必要があります。",
+      "filterInvalid": "このフィルターは正しいJSONではありません。",
+      "add": "追加",
+      "listening": "受信中",
+      "waiting": "まだ受信していません",
+      "lastEvent": "最後のイベント {{when}}",
+      "polls": "{{tool}}（{{minutes}}分ごと）",
+      "reconnect": "再接続",
+      "remove": "削除",
+      "errors": {
+        "agentCannotRead": "ルーティンのエージェントはこのMCPサーバーを読めません。先に読み取りアクセスを与えてください。",
+        "pollToolNotRead": "このMCPサーバーの読み取りだけのツールを選んでください。",
+        "method": "通知は notifications/message、notifications/*、* のような形です。",
+        "resourceInvalid": "リソースは file:///report.md のようなアドレスです。",
+        "filterInvalid": "このフィルターは使えません。パスと値を確認してください。",
+        "pollInterval": "確認の間隔は1分から1日1回までです。",
+        "tooMany": "1つのルーティンが待てるサーバーは最大10個です。",
+        "connectionNotFound": "このMCPサーバーはもう接続されていません。",
+        "notMcpRoutine": "このルーティンはMCPイベントでは始まりません。"
+      }
+    }
   },
   "filters": {
     "clear": "{{name}}をクリア",
@@ -14378,7 +14478,8 @@
     "editLinkNote": "このスキルはリンクから追加されました。「リンクから更新」を行うと、ここでの変更は上書きされます。",
     "newVersion": "保存すると新しいバージョンが作成されます。",
     "tab": {
-      "github": "GitHubのリンク",
+      "github": "GitHub",
+      "computer": "コンピューター",
       "zip": ".zipをアップロード",
       "write": "書く"
     },
@@ -14425,6 +14526,14 @@
     "zipNotZip": "{{name}} は .zip ではありません。スキルのフォルダを .zip に圧縮して送ってください。",
     "zipFromChat": "{{name}}（会話で送られたファイル {{file}} から）",
     "zipMissing": ".zipファイルを選んでください。",
+    "computerLooking": "コンピューターのスキルを探しています…",
+    "computerLead": "{{computer}}にあるClaude CodeとCodexのスキルです。新しいものは選択済みです。",
+    "computerPick": "コンピューター",
+    "computerNone": "{{computer}}にはClaude CodeやCodexのスキルがありません。",
+    "computerOffline": "{{computer}}はオフラインです。電源を入れてアプリを開き、もう一度探してください。",
+    "computerOutdated": "スキルを取り込むには{{computer}}のアプリを更新してください。",
+    "computerSystem": "{{computer}}はシステムモードで動いているため、個人のスキルはありません。",
+    "computerAgain": "もう一度探す",
     "name": "名前",
     "description": "使うタイミング",
     "descriptionHelp": "1文で書いてください。エージェントはこれを読んでスキルを開くかどうかを判断します。",
@@ -16997,6 +17106,7 @@
       "get_users": "ユーザーを一覧表示",
       "list_documents": "ドキュメントを一覧表示",
       "send_message": "メッセージを送信",
+      "send_direct_message": "ダイレクトメッセージを送信",
       "post_message": "メッセージを投稿",
       "schedule_message": "メッセージを予約送信",
       "updates_slack_message": "メッセージを編集",
@@ -17558,7 +17668,8 @@
       "list_videos": "動画を一覧",
       "get_creator_info": "投稿オプションを見る",
       "get_post_status": "アップロード状況を見る",
-      "upload_draft": "下書きに送る"
+      "upload_draft": "下書きに送る",
+      "schedule_once": "1回だけのタスクを予約"
     }
   },
   "toolReview": {
@@ -18468,7 +18579,17 @@
       "metaUnsupported": "Meta の公式 API を使う番号では、これはできません。",
       "noPix": "まず番号の設定で Pix キーを追加してください。",
       "shortcutTaken": "別のクイック返信がこのショートカットをすでに使っています。",
-      "voiceUnavailable": "現在、音声は利用できません。少ししてからもう一度お試しください。"
+      "voiceUnavailable": "現在、音声は利用できません。少ししてからもう一度お試しください。",
+      "suggestionStale": "この提案はすでに送信されたか、変更されています。"
+    },
+    "agentMail": {
+      "off": "ここではエージェントのメールボックスがオンになっていません。",
+      "exists": "このエージェントにはすでにメールボックスがあります。",
+      "invalidAddress": "英字、数字、ハイフン、アンダースコアを32文字以内で使ってください。",
+      "addressTaken": "このアドレスはすでに使われています。別のものを試してください。",
+      "none": "このエージェントにはメールボックスがありません。",
+      "messageNotFound": "このメールはもうありません。",
+      "attachmentNotFound": "この添付ファイルはもうありません。"
     },
     "bugReport": {
       "inviteInvalid": "この招待リンクはもう使えません。新しいリンクを依頼してください。",
@@ -18650,7 +18771,8 @@
       "editorOnly": "変更できるのは、ルーティンを作成した人、エージェントのオーナー、エージェントを編集できる人、または管理者だけです。",
       "widgetFixed": "このルーティンはウィジェットを最新に保っています。ウィジェットから変更してください。",
       "modelUnavailable": "そのAPIモデルには、このワークスペースでまだキーが設定されていません。",
-      "invalidKey": "このワークスペースで、そのモデル用の有効なAPIキーを選んでください。"
+      "invalidKey": "このワークスペースで、そのモデル用の有効なAPIキーを選んでください。",
+      "onceInPast": "その時刻は過ぎています。もう一度オンにする前に新しい時刻を選んでください。"
     },
     "run": {
       "notContinuable": "この回答はもう続けられません。",
@@ -18792,7 +18914,10 @@
       "nameTaken": "{{name}} という名前のスキルはすでにあります。別の名前を選んでください。",
       "runNoSteps": "この返信にはスキルとして保存できる再利用可能な手順がありません。",
       "duplicateInput": "同じ名前の変数が2つあります（{{name}}）。",
-      "stepRequired": "選択されている別の手順がこの手順に依存しています。"
+      "stepRequired": "選択されている別の手順がこの手順に依存しています。",
+      "computerTooLarge": "このスキルのフォルダーは{{maxMb}} MBを超えています。.zipかGitHubのリンクで送ってください。",
+      "computerGone": "そのスキルはもうコンピューターにありません。もう一度探してください。",
+      "computerSystem": "システムモードのコンピューターには取り込める個人のスキルがありません。"
     },
     "agentGroup": {
       "notFound": "この部署はもうありません。",
@@ -19923,7 +20048,8 @@
         "step3": "「今すぐログイン」を選び、「追加」をクリックして、開いたページで承認します。",
         "phone": "コンピューターで追加すると、スマートフォンにも表示されます。",
         "team": "TeamプランとEnterpriseプランでは、Claude組織のオーナーが「組織設定 › コネクタ」でコネクタを追加します。その後、各自が「カスタマイズ › コネクタ」で「接続」をクリックします。",
-        "free": "Claudeの無料プランでは、カスタムコネクタを1つ追加できます。"
+        "free": "Claudeの無料プランでは、カスタムコネクタを1つ追加できます。",
+        "desktop": "コネクタを使わない Claude Desktop：これを <code>claude_desktop_config.json</code> に貼り付けてアプリを開き直します（Node.js が必要）。"
       },
       "claudeCode": {
         "step1": "ターミナルで実行:",
@@ -19996,6 +20122,12 @@
         "raycastPro": "Raycast Proのみ。",
         "visualStudio": "Visual Studio 2022 17.14以降とGitHub Copilotが必要です。",
         "continueAgent": "Agentモードでのみ動作します。"
+      },
+      "featured": "おすすめ",
+      "starter": {
+        "title": "接続したら、こう頼んでみましょう：",
+        "prompt": "DougBot を使って @{{handle}} に進行中の作業のまとめを頼み、返事を待って。",
+        "anyAgent": "DougBot でエージェントの一覧を出し、ふさわしいエージェントに進行中の作業のまとめを頼んで。"
       }
     },
     "consent": {
@@ -20071,7 +20203,13 @@
       }
     },
     "via": "{{name}}経由",
-    "viaTip": "{{person}}が接続済みアプリ{{name}}から送信"
+    "viaTip": "{{person}}が接続済みアプリ{{name}}から送信",
+    "useIn": {
+      "row": "Claude や Gemini で使う",
+      "title": "{{name}} を Claude や Gemini で使う",
+      "text": "DougBot を一度だけ AI アプリに接続します。あとはそこから @{{handle}} に作業を頼めば、返事がそのアプリに届きます。",
+      "all": "すべての AI アプリ"
+    }
   },
   "audit": {
     "filters": "表示",
@@ -20313,6 +20451,59 @@
       "approve": "機密データを承認に回しました",
       "block": "機密データのためブロックされました",
       "redact": "送信前に機密データを伏せました"
+    },
+    "actor": {
+      "system": "システム",
+      "systemFor": "システム（{{person}} の代理）",
+      "routine": "ルーティン {{name}}",
+      "routineFor": "ルーティン {{name}}（{{person}} の代理）",
+      "agentFor": "{{name}}（{{person}} の代理）",
+      "why": "システムが行った理由",
+      "fullName": "正式な名前",
+      "cause": {
+        "message": "メッセージを受けて",
+        "approval": "承認を受けて",
+        "routine": "ルーティンによって",
+        "run": "エージェントの作業中",
+        "job": "自動タスク",
+        "sync": "エージェントのコピー間の同期",
+        "request": "依頼により"
+      }
+    },
+    "operation": {
+      "kind": {
+        "duplicate_cleanup": "システムの整理：重複したコピーを削除（行数：{{n}}）",
+        "sync": "自動同期（行数：{{n}}）",
+        "bulk_change": "一括変更（行数：{{n}}）"
+      },
+      "other": "{{summary}}（行数：{{n}}）",
+      "open": "行を見る（{{n}}）",
+      "showing": "{{name}} の行",
+      "back": "すべてのアクティビティ"
+    },
+    "annotation": {
+      "marker": "訂正済み",
+      "title": "訂正を追加 {{when}}",
+      "twinLoop": "これらの行は、名前のある人ではなく、複数のワークスペースにある同じエージェントのコピー間の自動同期が書き込んだものです。2026年11月12日から17日まで同期がループし、1つの接続を行き来させました。11月17日に整理で重複したコピーが削除されました。名前のある人は関係するエージェントの所有者だっただけです。"
+    },
+    "integrity": {
+      "check": "整合性を確認",
+      "hint": "書き込まれてから変更や削除された記録がないことを確認します",
+      "failed": "今は確認できませんでした。少ししてからもう一度お試しください。",
+      "empty": "確認する記録はまだありません。",
+      "whole": "問題なし。確認した記録：{{n}}、No. {{head}} まで。",
+      "recent": "最新の記録は完全です：第 {{from}} 条から第 {{head}} 条まで、{{n}} 件を確認。",
+      "checkAll": "すべての記録を確認",
+      "broken": "記録 No. {{seq}} で途切れています。",
+      "why": {
+        "missing": "記録が欠けています。",
+        "prev_hash": "記録が前の記録に続いていません。",
+        "hash": "記録が書き込み後に変更されています。"
+      },
+      "checkpoints": "一致した署名付きチェックポイント：{{total}} 件中 {{good}} 件。",
+      "unchained": "まだチェーンに入っていない記録：{{n}}（1時間以内）。",
+      "seq": "記録 No.",
+      "hash": "ハッシュ"
     }
   },
   "personalMode": {
@@ -21043,6 +21234,10 @@
     "desktop_screenshot": {
       "label": "デスクトップのスクリーンショットを撮る",
       "description": "エージェントのデスクトップの画像を自分のフォルダに保存します。"
+    },
+    "schedule_once": {
+      "label": "1回だけのタスクを予約",
+      "description": "決まった時刻に1回だけ行うことを予約します。同僚やチャンネル、WhatsAppへのメッセージなどです。"
     }
   },
   "browser": {
@@ -22415,12 +22610,29 @@
     "price": "{{price}} クレジットかかります",
     "short": "{{price}} 必要ですが、残高は {{balance}} です",
     "generate": "生成",
+    "useInMedia": "メディアで使う",
+    "generateFor": "生成 · {{price}} クレジット",
+    "isNew": "新着",
+    "modelPriceImage": "{{price}} クレジット",
+    "modelPriceVideo": "{{seconds}} 秒で {{price}} クレジット",
     "generating": "送信中…",
     "startedImage": "画像を生成しています。ここと Drive に表示されます。",
     "startedVideo": "動画を生成しています。1〜5分かかり、ここと Drive に表示されます。",
     "runningImage": "画像を生成中…",
     "runningVideo": "動画を生成中、1〜5分…",
     "failed": "生成に失敗しました。クレジットは戻りました。",
+    "imageFailed": "画像はうまくいきませんでした。クレジットは戻りました。",
+    "videoFailed": "動画はうまくいきませんでした。クレジットは戻りました。",
+    "failedTitle": "うまくいきませんでした",
+    "refused": "サービスがこのリクエストを拒否しました",
+    "creditsBack": "クレジットは戻りました",
+    "fileGone": "ファイルは削除されました",
+    "open": "{{name}}を開く",
+    "shownAll": "すべて",
+    "images": "画像",
+    "videos": "動画",
+    "writePrompt": "書く",
+    "leaves": "残高 {{balance}} → 残り {{left}}",
     "gallery": "生成したもの",
     "mine": "自分",
     "all": "ワークスペース",
@@ -22443,6 +22655,11 @@
       "monthlyHint": "このエージェントがメディア生成に1か月で使える量です。0 でオフになります。",
       "askAbove": "これを超えたら承認を求める",
       "askAboveHint": "これより高い生成はチャットで承認リクエストになります。空欄なら求めません。",
+      "via": "画像の生成に使うもの",
+      "viaHint": "ウォレットのクレジット、または「AIアカウント」で接続済みのコンピューターにサインインした ChatGPT（Codex）か Gemini のサブスクリプション。サブスクリプションならクレジットは使わず、プランの上限だけを使います。",
+      "viaWallet": "ウォレットのクレジット",
+      "viaCodex": "ChatGPT のサブスクリプション（Codex）",
+      "viaGemini": "Gemini のサブスクリプション",
       "never": "求めない",
       "spent": "今月 {{monthly}} クレジット中 {{spent}} を使用"
     }
@@ -23017,7 +23234,20 @@
       "drop": "選択範囲を送らない",
       "aboutLine": "ファイルで{{what}}（{{where}}）を表示",
       "untitled": "無題のファイル",
-      "ask": "{{name}}に頼む"
+      "ask": "{{name}}に頼む",
+      "comment": {
+        "button": "コメント",
+        "placeholder": "ここへの変更を頼む",
+        "who": "{{name}}が変更します",
+        "send": "送信",
+        "cancel": "キャンセル",
+        "failed": "コメントを送れませんでした。もう一度お試しください。",
+        "open": "未解決のコメント",
+        "done": "{{name}}が対応済み",
+        "resolved": "解決済み",
+        "resolve": "解決",
+        "reopen": "再開"
+      }
     },
     "office": {
       "loading": "ファイルを開いています…",
@@ -24100,7 +24330,12 @@
       "policies": "ルール",
       "approvals": "承認",
       "access": "アクセスと上限",
-      "activity": "アクティビティ"
+      "activity": "アクティビティ",
+      "inventory": "一覧",
+      "reviews": "見直し",
+      "incidents": "インシデント",
+      "evidence": "監査",
+      "data": "データ"
     },
     "readOnly": "この設定は閲覧できます。変更できるのはワークスペースを設定する人です。",
     "save": "保存",
@@ -24393,6 +24628,132 @@
       "forbidden": "ガバナンスを開けるのは、ワークスペースを設定する人、エージェントを管理する人、履歴を読める人、操作を承認する人だけです。",
       "agentPauseForbidden": "一時停止できるのはこのエージェントを管理する人だけです。",
       "invalid": "無効な項目があります。一覧を確認して、もう一度お試しください。"
+    },
+    "data": {
+      "title": "Data Foundation:15のプロトコル",
+      "lead": "このワークスペースで各データガバナンスのプロトコルがいまどう動いているかを示します。アクティビティ数は直近{{days}}日分です。",
+      "status": {
+        "active": "有効",
+        "partial": "一部",
+        "gap": "要設定"
+      },
+      "summary": {
+        "cataloged": "カタログ化したソース",
+        "catalogedValue": "{{sources}}件中{{cataloged}}件"
+      },
+      "protocols": {
+        "catalog": {
+          "name": "データカタログ",
+          "how": "エージェントが読むすべてのソースを、ドメインと責任者つきで一覧にします。",
+          "facts": "{{sources}}件中{{cataloged}}件のソースをカタログ化、{{owned}}件に責任者あり"
+        },
+        "dictionary": {
+          "name": "MDM / データ辞書",
+          "how": "各ソースの用語とその意味を、ソースのツールと一緒にエージェントが読みます。",
+          "facts": "{{described}}件のソースを記述、用語は{{terms}}件"
+        },
+        "classification": {
+          "name": "データ分類",
+          "how": "公開、社内、機密、センシティブのいずれかを、呼び出しのたびに適用します。",
+          "facts": "{{sources}}件中{{classified}}件のソースを分類済み"
+        },
+        "lgpd": {
+          "name": "LGPD",
+          "how": "個人データ(CPF、CNPJ、カード、PIX、メール、電話)を検出し、外に出る前にマスクまたは保留します。",
+          "facts": "{{masked}}件のソースをマスク、DLP検出は{{detections}}件"
+        },
+        "rbac": {
+          "name": "アクセスプロファイル(RBAC)",
+          "how": "人にはロールを、各エージェントには付与された接続と権限だけを割り当てます。",
+          "facts": "ロール{{roles}}件、エージェント{{agents}}件"
+        },
+        "masking": {
+          "name": "マスキング",
+          "how": "機密ソースはマスクされた状態でエージェントに届き、DLPは外に出る内容もマスクできます。",
+          "facts": "{{masked}}件のソースをマスク、回答{{maskedAnswers}}件をマスク"
+        },
+        "lineage": {
+          "name": "リネージ / トレーサビリティ",
+          "how": "すべての呼び出しに、実行、担当した人、ツール、読んだカタログ済みソースを記録します。",
+          "facts": "呼び出し{{toolCalls}}件を記録、ソース付きは{{traced}}件"
+        },
+        "auditTrail": {
+          "name": "監査証跡",
+          "how": "誰がいつ、誰の代わりに何をしたかを記録し、CSVまたはJSONで書き出せます。",
+          "facts": "{{audit}}件"
+        },
+        "quality": {
+          "name": "データ品質",
+          "how": "納品物ごとに、目標と根拠に照らして確認します。ソース自体の品質はソース側で測ります。",
+          "facts": "記録されたインシデント{{incidents}}件"
+        },
+        "versioning": {
+          "name": "データのバージョン管理",
+          "how": "スキル、ドキュメント、ファイルはバージョンを保持します。ソースのレコードはソース側で管理します。",
+          "facts": "スキルのバージョン{{skillRevisions}}件"
+        },
+        "retention": {
+          "name": "データ保持",
+          "how": "各ソースがデータを保持する期間を、カタログに記録します。",
+          "facts": "{{sources}}件中{{retained}}件のソースに保持期間あり"
+        },
+        "accessApproval": {
+          "name": "アクセス承認",
+          "how": "センシティブなソースと、選んだアクションは、人の承認を待ちます。",
+          "facts": "承認リクエスト{{approvals}}件、センシティブなソース{{sensitive}}件"
+        },
+        "observability": {
+          "name": "オブザーバビリティ",
+          "how": "失敗、停止、開始できなかった作業は、責任者つきのインシデントになります。",
+          "facts": "インシデント{{incidents}}件、未解決{{open}}件"
+        },
+        "cybersecurity": {
+          "name": "サイバーセキュリティ",
+          "how": "暗号化キー、隔離されたコンピューター、許可ドメイン、指示を隠したページの検出。",
+          "facts": "隠された指示を{{promptInjections}}件検出、guardrailsが止めた呼び出しは{{refusals}}件"
+        },
+        "agentGovernance": {
+          "name": "エージェントとモデルのガバナンス",
+          "how": "各エージェントが調べて、作って、実行できる範囲を、承認、予算、停止スイッチで管理します。",
+          "facts": "エージェント{{agents}}件"
+        }
+      },
+      "catalog": {
+        "title": "データカタログ",
+        "lead": "エージェントが読む各ソースのドメイン、責任者、内容、分類です。機密ソースはマスクされてエージェントに届きます。センシティブなソースは、アクセスのたびに人の承認も待ちます。",
+        "empty": "接続されたアプリやデータベースはまだありません。接続して、ここでカタログ化しましょう。",
+        "uncataloged": "未カタログ",
+        "kindConnection": "接続済みアプリ",
+        "kindDatabase": "データベース",
+        "edit": "カタログ化",
+        "domain": "ドメイン",
+        "domainPlaceholder": "財務、契約、マーケットプレイス…",
+        "owner": "責任者",
+        "nobody": "まだいません",
+        "classification": "分類",
+        "classes": {
+          "none": "未分類",
+          "publica": "公開",
+          "interna": "社内",
+          "confidencial": "機密",
+          "sensivel": "センシティブ"
+        },
+        "classText": {
+          "publica": "誰でも見られます。エージェントはそのまま読みます。",
+          "interna": "チーム向けです。エージェントはそのまま読みます。",
+          "confidencial": "回答に含まれる個人データは、エージェントが読む前にマスクされます。",
+          "sensivel": "マスクされ、アクセスのたびに人の承認を待ちます。"
+        },
+        "retention": "ソース側の保持期間(日)",
+        "retentionText": "ソースがこのデータを保持する期間です。ここに記録し、適用はソースが行います。",
+        "description": "保有する内容",
+        "dictionary": "辞書",
+        "dictionaryText": "1行に1語、用語: 意味 の形式で入力します。エージェントはソースのツールと一緒に読みます。",
+        "dictionaryPlaceholder": "契約額: 追加契約を含む契約の総額",
+        "termsCount": "辞書:{{count}}件",
+        "retentionShort": "保持期間:{{days}}日",
+        "saved": "カタログを保存しました。"
+      }
     }
   },
   "meetings": {
@@ -24787,7 +25148,8 @@
       "firstTask": "<b>{{name}}</b>が最初のタスクを提案しています · {{what}}",
       "more": "+{{count}}",
       "here_other": "ここであなたの対応待ち{{count}}件",
-      "see": "見る"
+      "see": "見る",
+      "working": "作業中: {{count}}"
     }
   },
   "threads": {
@@ -26771,5 +27133,230 @@
       "without": "AIがないと、エージェントは返信しません。",
       "later": "あとで"
     }
+  },
+  "aiGov": {
+    "errors": {
+      "forbidden": "この操作はオーナーと管理者のみができます。",
+      "neverAskReasonRequired": "このエージェントが行動前に確認しない理由を書いてください。",
+      "reviewOpen": "アクセスの見直しがすでに開いています。先に完了してください。",
+      "reviewClosed": "この見直しはすでに完了しています。",
+      "reviewUndecided": "見直しを完了する前に、すべてのアクセスを残すか外すか決めてください。",
+      "cutElsewhere": "このアクセスはエージェントのページで変更します。",
+      "unanswered": "評価を保存するには、すべての質問に答えてください。"
+    },
+    "neverAsk": {
+      "reason": "確認しない理由",
+      "reasonHint": "この例外の記録として残ります。監査担当者が読みます。",
+      "reasonPlaceholder": "例: 人が公開する投稿の下書きだけを作る",
+      "save": "保存して確認しない"
+    },
+    "notice": {
+      "assessmentNew": "{{name}} にはまだ影響評価がありません",
+      "assessmentNewMany": "影響評価のないエージェント: {{count}}",
+      "assessmentReach": "{{name}} のアクセス範囲が広がりました。影響評価を見直してください。",
+      "assessmentOverdue": "{{name}} の影響評価の見直し時期です",
+      "accessReviewOpen": "アクセスレビュー {{period}} が始まりました。各エージェントが使えるものを残すか外してください。"
+    },
+    "classes": {
+      "email": "メール",
+      "files": "ファイル",
+      "calendar": "カレンダー",
+      "finance": "財務",
+      "customer_data": "顧客データ",
+      "code": "コード",
+      "web": "ウェブ",
+      "messaging": "メッセージ",
+      "analytics": "分析",
+      "tasks": "タスク",
+      "credentials": "パスワードとキー",
+      "database": "データベース",
+      "other": "その他のデータ"
+    },
+    "tier": {
+      "low": "低リスク",
+      "medium": "中リスク",
+      "high": "高リスク",
+      "unassessed": "未評価"
+    },
+    "credential": {
+      "own_key": "ワークスペースのキー",
+      "platform": "サーバーのキー",
+      "plan": "サブスクリプション",
+      "computer_sign_in": "コンピューターのログイン"
+    },
+    "brain": {
+      "api": "キーで使うAI",
+      "computer": "コンピューター上",
+      "plan": "サブスクリプションのアカウント"
+    },
+    "inventory": {
+      "title": "AIシステム",
+      "lead": "各エージェントのAI、届く範囲、リスクです。",
+      "empty": "まだエージェントがいません。",
+      "noData": "接続されたデータには届きません",
+      "overdue": "見直しの期限切れ",
+      "reachGrew": "届く範囲が広がりました"
+    },
+    "assess": {
+      "start": "評価する",
+      "again": "もう一度評価する",
+      "title": "{{name}}を評価",
+      "lead": "このエージェントに当てはまるものをチェックしてください。リスクは回答から決まります。",
+      "save": "評価を保存",
+      "saved": "{{name}}: {{tier}}"
+    },
+    "card": {
+      "provider": "プロバイダー",
+      "model": "モデル",
+      "brain": "動作場所",
+      "credential": "支払い方法",
+      "owner": "責任者",
+      "noOwner": "なし",
+      "approvals": "行動前の確認",
+      "tier": "リスク",
+      "lastReview": "前回の見直し",
+      "never": "なし",
+      "neverAskReason": "確認しない理由: {{reason}}",
+      "neverAskNoReason": "確認せず、理由も書かれていません。",
+      "reach": "届く範囲",
+      "noReach": "独自の接続やツールはありません。",
+      "revoked": "切断済み",
+      "builtin": "組み込みツール",
+      "history": "変更履歴",
+      "noHistory": "記録された変更はありません。",
+      "openAgent": "エージェントの設定を開く"
+    },
+    "questions": {
+      "external_contact": "顧客や取引先など、チーム外の人に連絡する",
+      "personal_data": "顧客や他の人の個人データを読む",
+      "sensitive_data": "健康、書類、口座情報などの機微なデータを扱う",
+      "moves_money": "お金を動かしたり、物を買ったりできる",
+      "decides_about_people": "採用、与信、価格など、人について何かを決める仕事をする",
+      "acts_unattended": "タスクの後ろに誰もいない状態で単独で動く",
+      "changes_production": "コードや本番システムを変更したり、データを削除したりする",
+      "publishes_publicly": "会社の名前で公開する",
+      "no_human_review": "作ったものが、誰かが確認する前に人に届く"
+    },
+    "oversight": {
+      "title": "人による監督",
+      "lead": "各エージェントの機微な作業のうち、人が判断した割合です。",
+      "empty": "この期間に機微な操作はありません。",
+      "counts": "{{months}}か月で{{sensitive}}件中{{decided}}件を人が判断しました",
+      "neverAsk": "確認しないエージェント",
+      "noReason": "理由が書かれていません",
+      "exception": "例外"
+    },
+    "flows": {
+      "title": "AIプロバイダーへのデータ",
+      "lead": "どのプロバイダーがどのエージェントに使われたか、そのエージェントが届くデータです。送信内容の記録ではありません。",
+      "empty": "この期間にAIの呼び出しはありません。",
+      "calls": "{{agents}}エージェントから{{calls}}回の呼び出し",
+      "reachable": "利用したエージェントが届くデータ: {{classes}}"
+    },
+    "reviews": {
+      "title": "アクセスの見直し",
+      "lead": "エージェントが持つ各アクセスを、管理する人が残すか外すか決めます。",
+      "cadence": "見直しを開く頻度",
+      "every": {
+        "manual": "手動のみ",
+        "monthly": "毎月",
+        "quarterly": "四半期ごと",
+        "halfYearly": "半年ごと",
+        "yearly": "毎年"
+      },
+      "empty": "まだ見直しはありません。",
+      "progress": "{{items}}件中{{decided}}件決定、{{cut}}件外しました",
+      "status": {
+        "open": "進行中",
+        "done": "完了"
+      },
+      "see": "表示",
+      "openNow": "今すぐ見直しを開く",
+      "reviewTitle": "見直し {{period}}",
+      "reviewLead": "エージェントにまだ必要なものは残してください。外すとすぐにアクセスがなくなります。",
+      "noItems": "アクセスを持つエージェントはいません。",
+      "items": "見直すアクセス",
+      "builtin": "組み込み: {{scope}}",
+      "cutElsewhere": "エージェントのページで変更",
+      "decision": {
+        "keep": "残した",
+        "cut": "外した"
+      },
+      "keep": "残す",
+      "cut": "外す",
+      "close": "見直しを完了",
+      "closed": "見直しを完了しました。"
+    },
+    "incidents": {
+      "title": "インシデント記録",
+      "lead": "AIで何が起きたか、原因、解決したこと、再発を防ぐことを記録します。",
+      "empty": "記録されたインシデントはありません。",
+      "system": "サーバーが記録",
+      "links": "関連する記録: {{links}}件",
+      "severity": {
+        "low": "低",
+        "medium": "中",
+        "high": "高",
+        "critical": "重大"
+      },
+      "status": {
+        "open": "未対応",
+        "mitigated": "封じ込め済み",
+        "closed": "解決済み"
+      },
+      "edit": "編集",
+      "file": "インシデントを記録",
+      "saved": "インシデントを保存しました。",
+      "filed": "インシデントを記録しました。",
+      "editTitle": "インシデントを編集",
+      "fileTitle": "インシデントを記録",
+      "fields": {
+        "title": "起きたこと",
+        "severity": "重大度",
+        "status": "状況",
+        "cause": "原因",
+        "fix": "修正",
+        "prevention": "再発防止"
+      },
+      "save": "保存"
+    }
+  },
+  "evidence": {
+    "title": "監査のための証跡",
+    "lead": "ISO/IEC 42001 の監査人が求める記録を、署名付きの1つのファイルで。",
+    "from": "開始",
+    "to": "終了",
+    "generate": "パッケージを作成",
+    "invalid": "終了日が開始日より前です。",
+    "tooLong": "1つのパッケージは最大 {{days}} 日です。",
+    "integrity": {
+      "title": "記録の完全性",
+      "ok": "検証済み: {{checked}} 行に変更はありません。",
+      "broken": "チェーンは {{seq}} 行目で途切れています。"
+    },
+    "controls": {
+      "title": "管理策マップ",
+      "lead": "各管理策について製品が示せることと、組織に残ること。"
+    },
+    "support": {
+      "product": "製品が証跡を示す",
+      "shared": "組織と分担",
+      "organization": "組織の責任"
+    },
+    "orgDuty": "組織: {{duty}}"
+  },
+  "crossMachine": {
+    "channelLabel": "この会話のコンピューター",
+    "online": "オンライン",
+    "offline": "オフライン",
+    "worksOn": "{{name}} で作業",
+    "linkedBadge": "別のワークスペースから",
+    "linksTitle": "ほかのワークスペースにあるあなたのコンピューター",
+    "linksHint": "ほかのワークスペースで接続したコンピューターを持ってくると、このワークスペースでもその状態が見えます。",
+    "linksBring": "ここに持ってくる",
+    "linksRemove": "ここから外す",
+    "linksFrom": "{{workspace}} から",
+    "linksFailed": "変更できませんでした。もう一度お試しください。",
+    "sameWorkspace": "このコンピューターはすでにこのワークスペースにあります。"
   }
 }

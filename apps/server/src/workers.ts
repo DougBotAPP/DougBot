@@ -1,7 +1,17 @@
-import type { ApprovalPortal, ErrorReporter, LiveActivitySender, PubSub, SandboxLauncher } from "@dougbot/adapters";
+import type {
+  ApprovalPortal,
+  ErrorReporter,
+  KeyWrapper,
+  LiveActivitySender,
+  PubSub,
+  SandboxLauncher,
+} from "@dougbot/adapters";
 import { autovacuum, type Database, ensureMessagePartitions, schema } from "@dougbot/db";
 import {
   type ArtifactDeps,
+  type AuditCause,
+  type AuditCheckpointSink,
+  aiGovernanceTick,
   autoLinkTwins,
   type BrowserLive,
   backfillListWeeks,
@@ -12,6 +22,7 @@ import {
   claimStuckPhoneSetups,
   clearOldOutboxPayloads,
   consolidateRunAt,
+  createMcpEventManager,
   createOutboxPump,
   type DesktopControl,
   enqueue,
@@ -68,6 +79,7 @@ import {
   purgeDeletedWikiPages,
   purgeJudgments,
   purgeLiveActivities,
+  purgeMcpSessions,
   purgeTelegramUpdates,
   queueApprovalDigests,
   reapRoutineRuns,
@@ -83,8 +95,10 @@ import {
   releaseJobs,
   renewGoogleMailWatches,
   revisitOpenWork,
+  runAutomatically,
   sendForgottenMarks,
   settleHouseAiCharges,
+  signCheckpoints,
   startCooledRoutineRuns,
   sweepCompanyRequests,
   sweepEndedInboxes,
@@ -218,9 +232,23 @@ export interface WorkerDeps {
   carry?: CarryDeps;
   /** Live Activities straight to Apple (docs/adr/doug-0021-lock-screen.md); absent: none to keep up. */
   liveActivities?: LiveActivitySender | null;
+  /**
+   * The audit trail's daily checkpoints (docs/adr/doug-0152-auditable-ai-governance.md): the keys that seal the
+   * server's signing key, and where a checkpoint also goes (`AUDIT_CHECKPOINT_SINK_URL`); absent: none signed.
+   */
+  auditCheckpoints?: {
+    keys: { keyWrapper: KeyWrapper; keyWrappers: KeyWrapper[] };
+    sink?: AuditCheckpointSink | null;
+  };
   log: Logger;
   workerId?: string;
 }
+
+/** What a tick's audit rows say set them off, where it isn't a plain job (docs/adr/doug-0152-auditable-ai-governance.md). */
+const TICK_CAUSES: Record<string, AuditCause> = {
+  agentTwins: { type: "sync", id: "agent-twins" },
+  routines: { type: "routine", id: null },
+};
 
 /** Pub/sub topic that wakes every instance's outbox worker (cross-replica, over LISTEN/NOTIFY). */
 export const WAKE_TOPIC = "system:outbox-wake";
@@ -288,6 +316,8 @@ export const WORKER_INTERVALS_MS = {
   portalTasks: 20_000,
   /** Telegram bots on a server the internet doesn't reach: `getUpdates` (ADR 0170 §5). */
   telegramPoll: 30_000,
+  /** MCP servers' event streams kept open and their leases renewed, and due polls run (docs/adr/doug-0159). */
+  mcpEvents: 10_000,
   /** Long-lived tokens of our own connectors renewed before they end (Threads). */
   connectorTokens: 12 * 3600_000,
   /** What Telegram bots heard past 30 days. */
@@ -300,6 +330,8 @@ export const WORKER_INTERVALS_MS = {
   rightHandRondas: 3600_000,
   /** Instinct mode's check-ins on questions left unanswered (docs/adr/doug-0080-instinct-mode.md). */
   instinctCheckIns: 3600_000,
+  /** Access reviews due on their cadence, impact assessments asked for and overdue (docs/adr/doug-0152-auditable-ai-governance.md, part 2). */
+  aiGovernance: 3600_000,
   /** Routing decisions' outcomes once their window passed, and judgments past 30 days (docs/adr/doug-0135-jev-outcomes.md). */
   jevOutcomes: 5 * 60_000,
   /** Time-based proactive routine events (calendar starting/ended, overdue tasks, stale/due-soon cards, unanswered WhatsApp). */
@@ -337,6 +369,8 @@ export const WORKER_INTERVALS_MS = {
   /** Live Activities follow their runs (docs/adr/doug-0021-lock-screen.md): a change is on the lock screen by then. */
   liveActivities: 5_000,
   liveActivityPurge: 3600_000,
+  /** Each workspace's audit chain head signed once a day, rows not yet chained chained first (docs/adr/doug-0152). */
+  auditCheckpoints: 3600_000,
 };
 
 /**
@@ -364,7 +398,8 @@ export function startWorkers(deps: WorkerDeps) {
       }
       running = true;
       try {
-        await job();
+        // A tick is automatic work: its audit rows never name a person as the actor (docs/adr/doug-0152).
+        await runAutomatically({ cause: TICK_CAUSES[name] ?? { type: "job", id: `tick:${name}` } }, job);
       } catch (error) {
         log.error("background job failed", { job: name, error });
       } finally {
@@ -419,7 +454,11 @@ export function startWorkers(deps: WorkerDeps) {
     }
   });
 
-  every("apps", WORKER_INTERVALS_MS.apps, () => purgeApps(db));
+  // With the apps' sessions on `/mcp` past their end (doug-0159).
+  every("apps", WORKER_INTERVALS_MS.apps, async () => {
+    await purgeApps(db);
+    await purgeMcpSessions(db);
+  });
   const errors = deps.errors;
   if (errors) {
     every("phoneSetups", WORKER_INTERVALS_MS.phoneSetups, async () => {
@@ -521,6 +560,11 @@ export function startWorkers(deps: WorkerDeps) {
   every("instinctCheckIns", WORKER_INTERVALS_MS.instinctCheckIns, async () => {
     const sent = await sweepInstinctCheckIns({ db, pubsub: deps.pubsub });
     if (sent > 0) log.info("instinct check-ins sent", { sent });
+  });
+
+  every("aiGovernance", WORKER_INTERVALS_MS.aiGovernance, async () => {
+    const done = await aiGovernanceTick({ db, pubsub: deps.pubsub });
+    if (done.opened > 0 || done.asked > 0 || done.overdue > 0) log.info("ai governance", done);
   });
 
   every("jevOutcomes", WORKER_INTERVALS_MS.jevOutcomes, async () => {
@@ -702,6 +746,23 @@ export function startWorkers(deps: WorkerDeps) {
     });
   }
   every("telegramPurge", WORKER_INTERVALS_MS.telegramPurge, () => purgeTelegramUpdates(db));
+  const checkpoints = deps.auditCheckpoints;
+  if (checkpoints) {
+    every("auditCheckpoints", WORKER_INTERVALS_MS.auditCheckpoints, async () => {
+      await signCheckpoints(db, { ...checkpoints, log: (line, data) => log.warn(line, data) });
+    });
+  }
+  // Connected MCP servers' notifications for the routines listening to them (docs/adr/doug-0159-mcp-events.md): each
+  // stream held by one replica under a lease renewed here, and the polls that are due.
+  const mcpEvents = connectors
+    ? createMcpEventManager({
+        ...connectors,
+        owner: `mcp-events-${workerId}`,
+        log,
+        onEvent: () => void ticks.get("outbox")?.(),
+      })
+    : null;
+  if (mcpEvents) every("mcpEvents", WORKER_INTERVALS_MS.mcpEvents, async () => void (await mcpEvents.tick()));
 
   every("wikiPurge", WORKER_INTERVALS_MS.wikiPurge, async () => {
     const purged = await purgeDeletedWikiPages(db);
@@ -881,6 +942,7 @@ export function startWorkers(deps: WorkerDeps) {
       offWake();
       offCancel();
       for (const timer of timers) clearInterval(timer);
+      void mcpEvents?.stop().catch(() => {});
     },
     /** Long jobs (agents' runs, routines…) running here now. */
     longInFlight: () => outboxPump.longInFlight(),

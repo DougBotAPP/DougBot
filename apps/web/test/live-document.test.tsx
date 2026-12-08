@@ -109,8 +109,17 @@ const BLOCKS: DocBlock[] = [
   { type: "paragraph", id: "p2aaaaaaaa", list: "bullet", runs: [{ text: "Banner principal" }] },
 ];
 
-async function setup(options: { blocks?: DocBlock[]; readOnly?: boolean; ask?: boolean } = {}) {
-  const api = createFakeApi(seedState());
+async function setup(
+  options: {
+    blocks?: DocBlock[];
+    readOnly?: boolean;
+    ask?: boolean;
+    /** Messages of the file's conversation, which the fake server already made (doug-0152's comments). */
+    talk?: { body: string; meta: Record<string, unknown> }[];
+  } = {},
+) {
+  const state = seedState();
+  const api = createFakeApi(state);
   const live = fakeLiveOf.get(api);
   if (!live) throw new Error("no live fake");
   const blocks = options.blocks ?? BLOCKS;
@@ -120,7 +129,31 @@ async function setup(options: { blocks?: DocBlock[]; readOnly?: boolean; ask?: b
     init: (doc) => void writeDocument(doc, blocks, SYSTEM),
   });
   const seen: Seen = { room: null, selection: null, asked: 0, reveal: () => {} };
-  await renderPage(<Harness artifact={file} seen={seen} readOnly={options.readOnly} ask={options.ask} />, {
+  const channelId = `file-conversation-${file.id}`;
+  const rootId = `file-root-${file.id}`;
+  const at = new Date(Date.now() - 60_000).toISOString();
+  for (const [i, m] of (options.talk ?? []).entries()) {
+    state.messages.push({
+      id: `talk-${i}`,
+      channelId,
+      threadId: rootId,
+      author: { type: "person", id: "u-walter" },
+      body: m.body,
+      mentionedAgentIds: [],
+      agentRunId: null,
+      clientId: null,
+      // A ref's file is this one (its id is known only now).
+      meta: m.meta.liveRef ? { ...m.meta, liveRef: { ...(m.meta.liveRef as object), artifactId: file.id } } : m.meta,
+      createdAt: at,
+    });
+  }
+  const artifact: Artifact = options.talk
+    ? {
+        ...file,
+        conversation: { channelId, rootId, count: options.talk.length, lastAt: at, participants: [], working: false },
+      }
+    : file;
+  await renderPage(<Harness artifact={artifact} seen={seen} readOnly={options.readOnly} ask={options.ask} />, {
     api,
     org: true,
   });
@@ -137,7 +170,7 @@ async function setup(options: { blocks?: DocBlock[]; readOnly?: boolean; ask?: b
     if (!seen.room) throw new Error("no room");
     return seen.room;
   };
-  return { api, live, file, seen, view, room, doc: () => room().doc };
+  return { api, state, live, file, seen, view, room, doc: () => room().doc };
 }
 
 /** Selects from `from` to `to` (ProseMirror positions). */
@@ -454,6 +487,49 @@ describe("the file's conversation", () => {
     const ask = await waitFor(() => screen().getByRole("button", { name: "Pedir ao Atlas" }));
     await act(async () => fireEvent.click(ask));
     expect(seen.asked).toBe(1);
+  });
+
+  test("Comentar on a selection sends a comment the file's agent carries out (doug-0152)", async () => {
+    const { view, state, file } = await setup({ ask: true, talk: [] });
+    act(() => {
+      view().focus();
+      select(view(), 10, 17);
+    });
+    const comment = await waitFor(() => screen().getByRole("button", { name: "Comentar" }));
+    await act(async () => fireEvent.click(comment));
+    const box = await waitFor(() => screen().getByRole("form", { name: "Comentar" }));
+    expect(within(box).getByText("Atlas faz a mudança")).toBeTruthy();
+    const field = within(box).getByRole("textbox", { name: "Peça uma mudança aqui" });
+    await act(async () => fireEvent.change(field, { target: { value: "troque por público adulto" } }));
+    await act(async () => fireEvent.keyDown(field, { key: "Enter" }));
+    await settle(4);
+    const post = state.calls.filter((c) => c.method === "chat.post").at(-1);
+    expect(post?.args[2]).toMatchObject({
+      body: "@atlas troque por público adulto",
+      threadId: `file-root-${file.id}`,
+      comment: true,
+      liveRef: { artifactId: file.id, selection: { text: "Pessoas", block: "p1aaaaaaaa" } },
+    });
+    // Sent: the box closes.
+    expect(screen().queryByRole("form", { name: "Comentar" })).toBeNull();
+  });
+
+  test("an open comment marks the words it points at; a done one doesn't", async () => {
+    const ref = (text: string) => ({
+      artifactId: "",
+      kind: "document",
+      title: "Campanha de verão",
+      selection: { label: "Trecho selecionado", text, block: "p1aaaaaaaa" },
+    });
+    const talk = [
+      { body: "@atlas mais curto", meta: { liveRef: ref("25 a 40"), comment: { state: "open" } } },
+      { body: "@atlas outro", meta: { liveRef: ref("Pessoas"), comment: { state: "done" } } },
+    ];
+    await setup({ talk });
+    await waitFor(() => expect(document.querySelectorAll(".lf-doc__comment").length).toBe(1));
+    const mark = document.querySelector(".lf-doc__comment") as HTMLElement;
+    expect(mark.textContent).toBe("25 a 40");
+    expect(mark.getAttribute("title")).toBe("mais curto");
   });
 
   test("a message's line about the document: its words selected and lit", async () => {

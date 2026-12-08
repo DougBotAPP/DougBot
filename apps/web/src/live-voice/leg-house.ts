@@ -2,9 +2,9 @@ import type { HouseLiveSession } from "@dougbot/client";
 import type { LegHandlers, LiveEvent } from "./leg";
 
 /**
- * One house voice session (docs/adr/doug-0036-house-voice.md): the microphone goes to this server as 16-bit PCM at the
- * session's rate over the relay socket, and the voice comes back the same way; the server talks to the model with its
- * own key. Events are GPT-Live's (the server translates), so this leg is a drop-in for `LiveLeg`.
+ * One house voice or Gemini Live session (docs/adr/doug-0036-house-voice.md, docs/adr/doug-0157-gemini-live-voice.md):
+ * the microphone goes to this server as 16-bit PCM at the session's input rate over the relay socket, and the voice
+ * comes back at its own rate; the server talks to the model with its own key. Events are GPT-Live's (the server translates), so this leg is a drop-in for `LiveLeg`.
  *
  * The voice is played through a WebRTC connection to this same page: browsers cancel the echo of what they play only
  * for WebRTC audio, and without it the voice would hear itself in the microphone and stop to listen.
@@ -136,7 +136,8 @@ export class HouseLeg {
         .then(async () => {
           if (ctx.state === "suspended") await ctx.resume().catch(() => {});
           leg.capture = new AudioWorkletNode(ctx, "dougbot-pcm", {
-            processorOptions: { rate: session.sampleRate },
+            // Gemini Live hears 16 kHz and speaks 24 kHz; the house voice is 24 kHz both ways.
+            processorOptions: { rate: session.inputSampleRate ?? session.sampleRate },
             numberOfInputs: 1,
             numberOfOutputs: 0,
           });

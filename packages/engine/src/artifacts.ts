@@ -31,6 +31,7 @@ import type { McpAppInfo } from "@dougbot/ui/mcp-apps";
 import * as Y from "yjs";
 import { type AgentsDmReads, agentsDmReads, readerOfRun } from "./agents-dm-reads";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { runAuthorityById, runPerson, UUID } from "./authority";
 import { routineBriefOfRun } from "./background";
 import { rangePart } from "./byte-range";
@@ -1130,6 +1131,10 @@ async function requireMember(db: Database, actor: ArtifactActor, orgId: string) 
 const authorOf = (actor: ArtifactActor): ArtifactAuthor =>
   actor.type === "person" ? { type: "person", id: actor.userId } : { type: "agent", id: actor.agentId };
 
+/** A file's author as its audit row names it: a person's own change, or work done for them (doug-0152 §3). */
+const auditActor = (author: ArtifactAuthor) =>
+  author.type === "person" ? actingFor(author.id) : { actor: { type: "agent" as const, id: author.id } };
+
 function view(a: ArtifactRow, canEdit: boolean): ArtifactView {
   return {
     id: a.id,
@@ -1416,7 +1421,7 @@ async function insertArtifact(
     if (input.inDrive !== false) await enqueueIndex(tx, { orgId, kind: "file", sourceId: id });
     await recordAudit(tx, {
       orgId,
-      actor: authorOf(actor),
+      ...auditActor(authorOf(actor)),
       action: "artifact.created",
       target: { type: "artifact", id },
       details: { kind: input.kind, version: 1, size: blob.size },
@@ -1490,7 +1495,7 @@ export async function insertVersion(
     await enqueueIndex(tx, { orgId, kind: "file", sourceId: artifactId });
     await recordAudit(tx, {
       orgId,
-      actor: author,
+      ...auditActor(author),
       action: "artifact.version_created",
       target: { type: "artifact", id: artifactId },
       details: { version, size: blob.size, note },
@@ -1854,7 +1859,7 @@ export async function moveToSharedDrive(
     await enqueueIndex(tx, { orgId, kind: "file", sourceId: a.id });
     await recordAudit(tx, {
       orgId,
-      actor: authorOf(actor),
+      ...auditActor(authorOf(actor)),
       action: "artifact.moved_to_drive",
       target: { type: "artifact", id: a.id },
       details: { fromChannelId: a.channelId },
@@ -3020,7 +3025,7 @@ export async function setFileSharing(
     await enqueueIndex(tx, { orgId, kind: "file", sourceId: a.id });
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: "artifact.sharing_changed",
       target: { type: "artifact", id: a.id },
       details: { from: before.mode, mode: next.mode, userIds: next.userIds, roleIds: next.roleIds },
@@ -3209,7 +3214,7 @@ export async function restoreArtifact(deps: ArtifactDeps, userId: string, orgId:
     await enqueueIndex(tx, { orgId, kind: "file", sourceId: a.id });
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: "artifact.restored",
       target: { type: "artifact", id: a.id },
       details: { title: a.title },
@@ -3307,7 +3312,7 @@ export async function purgeArtifactNow(deps: ArtifactDeps, userId: string, orgId
     if (updated.length === 0) throw new NotFoundError("Artifact not found", "artifact.not_found");
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: "artifact.purged",
       target: { type: "artifact", id: a.id },
       details: { title: a.title },
@@ -3993,7 +3998,7 @@ export async function renameLiveFile(
     await enqueueIndex(tx, { orgId, kind: "file", sourceId: fileId });
     await recordAudit(tx, {
       orgId,
-      actor: author,
+      ...auditActor(author),
       action: "artifact.renamed",
       target: { type: "artifact", id: fileId },
       details: { from: was.title, to: name },
@@ -4272,7 +4277,7 @@ export async function fileArtifacts(
     for (const a of out) {
       await recordAudit(tx, {
         orgId,
-        actor: authorOf(actor),
+        ...auditActor(authorOf(actor)),
         action: "artifact.filed",
         target: { type: "artifact", id: a.id },
         details: { title: a.title, folderId },
@@ -4308,7 +4313,7 @@ export async function setDraft(
   if (!draft && a.expiresAt) {
     await recordAudit(deps.db, {
       orgId,
-      actor: authorOf(actor),
+      ...auditActor(authorOf(actor)),
       action: "artifact.kept",
       target: { type: "artifact", id: a.id },
       details: { title: a.title },

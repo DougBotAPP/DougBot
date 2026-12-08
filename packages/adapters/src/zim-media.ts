@@ -47,6 +47,10 @@ export interface MediaModel {
   kind: "image" | "video";
   label: string;
   description: string;
+  /** What it's best at, a few words (newer catalogs). */
+  bestFor?: string;
+  /** Just added to the catalog (newer catalogs). */
+  isNew?: boolean;
   qualities: string[];
   defaultQuality: string;
   aspects: string[];

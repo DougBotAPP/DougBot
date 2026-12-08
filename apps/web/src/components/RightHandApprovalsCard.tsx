@@ -2,6 +2,7 @@ import type { Agent, Approval, Message } from "@dougbot/client";
 import { CardVia, useApproval, useApprovals, useDecideApprovals, useMembers } from "@dougbot/client";
 import type { ApprovalsCard } from "@dougbot/client/lib/action-cards";
 import { digestCounts, digestGroups, digestRows } from "@dougbot/client/lib/approval-card";
+import { CODE_APPROVAL_TOOLS } from "@dougbot/client/lib/approval-lead";
 import { approvalDetail } from "@dougbot/client/lib/approval-review";
 import { approvalTitle, digestLine } from "@dougbot/client/lib/approval-words";
 import { Button, HintLine } from "@dougbot/ui";
@@ -98,7 +99,8 @@ function RoutineGroup({
   const { rows, hidden, folds } = digestRows(
     routine,
     (a) => approvalTitle(t, a),
-    (a) => approvalDetail(a, { title: approvalTitle(t, a), service: viaOf(a).name }),
+    (a) =>
+      CODE_APPROVAL_TOOLS.has(a.tool) ? "" : approvalDetail(a, { title: approvalTitle(t, a), service: viaOf(a).name }),
     all,
   );
   return (

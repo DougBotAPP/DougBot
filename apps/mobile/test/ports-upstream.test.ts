@@ -62,7 +62,7 @@ test("the lists' times are written with formats made once per language", () => {
 test("the snapshot saves at most every 30 s and once as the app leaves, its write awaited", () => {
   const providers = src("providers/AppProviders.tsx");
   expect(providers).toContain("const SNAPSHOT_EVERY_MS = 30_000;");
-  expect(providers).toContain("{ saveAfterMs: SNAPSHOT_EVERY_MS }");
+  expect(providers).toContain("saveAfterMs: SNAPSHOT_EVERY_MS");
   expect(providers).toContain("void snapshot.flush();");
   expect(src("lib/snapshot.ts")).toContain("await file().write(value);");
 });

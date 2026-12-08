@@ -1,6 +1,7 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, gt, inArray, isNull, or, schema } from "@dougbot/db";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { availabilityNow } from "./member-status";
 import { rerouteApprovals } from "./notification-producers";
@@ -151,7 +152,7 @@ export async function setMyCover(
     if (!row) throw new Error("approval cover upsert returned nothing");
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: "approval_cover.set",
       target: { type: "user", id: input.userId },
       details: { mode: input.mode, risky: input.risky, endsAt: input.endsAt },
@@ -200,7 +201,7 @@ export async function endCover(
     await tx.delete(approvalCovers).where(eq(approvalCovers.id, row.id));
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "approval_cover.ended",
       target: { type: "user", id: row.toUserId },
       details: { fromUserId },

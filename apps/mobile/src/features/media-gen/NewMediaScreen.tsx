@@ -6,6 +6,7 @@ import {
   type MediaInputMode,
   type MediaModel,
   type MediaRefFile,
+  mediaModelFacts,
   mediaModeSpec,
   NO_MEDIA_FILES,
   useGenerateMedia,
@@ -161,6 +162,17 @@ function Form({ models, balance }: { models: MediaModel[]; balance: number }) {
     setFiles(NO_MEDIA_FILES);
   };
 
+  const modelSub = (m: MediaModel) => {
+    const f = mediaModelFacts(m);
+    const cost =
+      f.price === null
+        ? null
+        : f.seconds !== null
+          ? t("mediaGen.modelPriceVideo", { price: fmt(f.price), seconds: f.seconds })
+          : t("mediaGen.modelPriceImage", { price: fmt(f.price) });
+    const line = [f.isNew ? t("mediaGen.isNew") : null, f.bestFor, cost].filter(Boolean).join(" · ");
+    return [line, m.description].filter(Boolean).join("\n") || undefined;
+  };
   const pickModel = async () => {
     const key = await pickOne({
       title: t("mediaGen.model"),
@@ -168,8 +180,9 @@ function Form({ models, balance }: { models: MediaModel[]; balance: number }) {
       options: form.models.map((m) => ({
         key: m.id,
         label: m.label,
-        sub: m.description || undefined,
-        subLines: 2,
+        // The Zim Studio's line: new, what it's best at and its price, then the model's note.
+        sub: modelSub(m),
+        subLines: 3,
         leading: { kind: "node" as const, node: <ModelLogo id={m.id} label={m.label} size="sm" /> },
       })),
     });

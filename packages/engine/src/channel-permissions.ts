@@ -1,6 +1,7 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, asc, type Database, eq, rowsOf, schema, sql } from "@dougbot/db";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { caches } from "./cache";
 import { managesChannel } from "./channels";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
@@ -157,7 +158,7 @@ export async function setChannelOverride(
   caches.channelMembers.delete(`${orgId}:${channelId}`);
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "channel.permissions_changed",
     target: { type: "channel", id: channelId },
     channelId,

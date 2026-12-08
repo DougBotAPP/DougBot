@@ -1,6 +1,7 @@
 import { and, type Database, eq, inArray, schema } from "@dougbot/db";
 import { getAgent, requireAgentManager } from "../agents";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { caches } from "../cache";
 import { NotFoundError, ValidationError } from "../errors";
 import { requirePermission } from "../organizations";
@@ -181,7 +182,7 @@ export async function setAgentDatabase(
       .onConflictDoUpdate({ target: [dbAgentPolicies.agentId, dbAgentPolicies.connectionId], set: values });
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "agent.database_access_changed",
       target: { type: "agent", id: agentId },
       details: { connectionId, level: input.level, ...policy },

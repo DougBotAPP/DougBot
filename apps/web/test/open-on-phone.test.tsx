@@ -3,6 +3,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
+import { PHONE_STORES } from "@dougbot/client/lib/phone-stores";
 import { connectLink } from "@dougbot/client/lib/server";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { encode } from "uqr";
@@ -138,6 +139,17 @@ describe("Abrir no celular", () => {
   });
 });
 
+/** Temporarily clears `PHONE_STORES.appStore` to cover the TestFlight fallback before the App Store listing. */
+async function withoutAppStore<T>(fn: () => Promise<T>): Promise<T> {
+  const real = PHONE_STORES.appStore;
+  PHONE_STORES.appStore = null;
+  try {
+    return await fn();
+  } finally {
+    PHONE_STORES.appStore = real;
+  }
+}
+
 /** The iPhone app through TestFlight (docs/adr/doug-0055-plug-and-play-install.md). */
 describe("the iPhone app through TestFlight", () => {
   const TESTFLIGHT = { url: "https://testflight.apple.com/join/AEMk4kub", code: "AEMk4kub" };
@@ -209,55 +221,72 @@ describe("the iPhone app through TestFlight", () => {
     expect(steps[1]).toContain("servidor-da-padaria-do-bairro.tail1234.ts.net/download");
   });
 
-  test("Apps do DougBot: the iPhone card, its three steps in the app's words, and the pairing QR code", async () => {
-    const state = seedState();
-    state.instance = { testflight: TESTFLIGHT, cloud: false, url: "https://time.example.com" };
-    await renderApp(`/org/${ORG_ID}/settings/download`, { api: createFakeApi(state) });
-    await settle(6);
-    const card = screen().getByRole("region", { name: "iPhone" });
-    expect(
-      within(card)
-        .getAllByRole("listitem")
-        .map((li) => li.textContent),
-    ).toEqual([
-      "Instale o TestFlight pela App Store.",
-      "Abra o convite no iPhone, ou digite o código AEMk4kub no TestFlight, e instale o DougBot.",
-      "No DougBot, toque em Trocar, escolha No seu servidor e digite time.example.com.",
-    ]);
-    expect(
-      within(card)
-        .getByRole("link", { name: /Abrir o convite/ })
-        .getAttribute("href"),
-    ).toBe(TESTFLIGHT.url);
-    await click(within(card).getByRole("button", { name: "Parear celular" }));
-    await settle(4);
-    expect(screen().getByRole("dialog", { name: "Parear celular" })).toBeTruthy();
-  });
+  test("Apps do DougBot: the iPhone card, its three steps in the app's words, and the pairing QR code", async () =>
+    withoutAppStore(async () => {
+      const state = seedState();
+      state.instance = { testflight: TESTFLIGHT, cloud: false, url: "https://time.example.com" };
+      await renderApp(`/org/${ORG_ID}/settings/download`, { api: createFakeApi(state) });
+      await settle(6);
+      const card = screen().getByRole("region", { name: "iPhone" });
+      expect(
+        within(card)
+          .getAllByRole("listitem")
+          .map((li) => li.textContent),
+      ).toEqual([
+        "Instale o TestFlight pela App Store.",
+        "Abra o convite no iPhone, ou digite o código AEMk4kub no TestFlight, e instale o DougBot.",
+        "No DougBot, toque em Trocar, escolha No seu servidor e digite time.example.com.",
+      ]);
+      expect(
+        within(card)
+          .getByRole("link", { name: /Abrir o convite/ })
+          .getAttribute("href"),
+      ).toBe(TESTFLIGHT.url);
+      await click(within(card).getByRole("button", { name: "Parear celular" }));
+      await settle(4);
+      expect(screen().getByRole("dialog", { name: "Parear celular" })).toBeTruthy();
+    }));
 
-  test("at a plain local address there is nothing to type on the iPhone: it says the server needs HTTPS", async () => {
-    const state = seedState();
-    state.instance = { testflight: TESTFLIGHT, cloud: false, url: "http://localhost:3000" };
-    await renderApp(`/org/${ORG_ID}/settings/download`, { api: createFakeApi(state) });
-    await settle(6);
-    const card = screen().getByRole("region", { name: "iPhone" });
-    const last = within(card).getAllByRole("listitem")[2]?.textContent ?? "";
-    expect(last).toContain("O celular precisa de um endereço HTTPS, e este servidor está em localhost:3000");
-    expect(card.textContent).not.toContain("escolha No seu servidor");
-    expect(within(card).queryByRole("button", { name: "Parear celular" })).toBeNull();
-  });
+  test("at a plain local address there is nothing to type on the iPhone: it says the server needs HTTPS", async () =>
+    withoutAppStore(async () => {
+      const state = seedState();
+      state.instance = { testflight: TESTFLIGHT, cloud: false, url: "http://localhost:3000" };
+      await renderApp(`/org/${ORG_ID}/settings/download`, { api: createFakeApi(state) });
+      await settle(6);
+      const card = screen().getByRole("region", { name: "iPhone" });
+      const last = within(card).getAllByRole("listitem")[2]?.textContent ?? "";
+      expect(last).toContain("O celular precisa de um endereço HTTPS, e este servidor está em localhost:3000");
+      expect(card.textContent).not.toContain("escolha No seu servidor");
+      expect(within(card).queryByRole("button", { name: "Parear celular" })).toBeNull();
+    }));
 
-  test("none on a server that turned it off, and no address to type on the Cloud", async () => {
-    const off = seedState();
-    off.instance = { testflight: null };
-    await renderApp(`/org/${ORG_ID}/settings/download`, { api: createFakeApi(off) });
+  test("none on a server that turned it off, and no address to type on the Cloud", async () =>
+    withoutAppStore(async () => {
+      const off = seedState();
+      off.instance = { testflight: null };
+      await renderApp(`/org/${ORG_ID}/settings/download`, { api: createFakeApi(off) });
+      await settle(6);
+      expect(screen().queryByRole("region", { name: "iPhone" })).toBeNull();
+      cleanup();
+      const cloud = seedState();
+      cloud.instance = { testflight: TESTFLIGHT };
+      await renderApp(`/org/${ORG_ID}/settings/download`, { api: createFakeApi(cloud) });
+      await settle(6);
+      expect(within(screen().getByRole("region", { name: "iPhone" })).getAllByRole("listitem")).toHaveLength(2);
+    }));
+
+  test("Apps do DougBot: live App Store link hides the TestFlight card and shows the phone stores card", async () => {
+    const state = seedState();
+    state.instance = { testflight: TESTFLIGHT };
+    await renderApp(`/org/${ORG_ID}/settings/download`, { api: createFakeApi(state) });
     await settle(6);
     expect(screen().queryByRole("region", { name: "iPhone" })).toBeNull();
-    cleanup();
-    const cloud = seedState();
-    cloud.instance = { testflight: TESTFLIGHT };
-    await renderApp(`/org/${ORG_ID}/settings/download`, { api: createFakeApi(cloud) });
-    await settle(6);
-    expect(within(screen().getByRole("region", { name: "iPhone" })).getAllByRole("listitem")).toHaveLength(2);
+    const card = screen().getByRole("region", { name: "Celular" });
+    expect(
+      within(card)
+        .getByRole("link", { name: /App Store/ })
+        .getAttribute("href"),
+    ).toBe(PHONE_STORES.appStore);
   });
 
   // Meu Início, where the old home lives: Conversas holds nothing but its widgets and list (docs/adr/doug-0055, R2-10).

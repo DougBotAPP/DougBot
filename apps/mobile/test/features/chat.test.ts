@@ -206,7 +206,7 @@ describe("timeline", () => {
   test("reading marks read up to the message posted last, wherever its place, and counts a reply placed above as new", async () => {
     const screen = await source("features/chat/ChatScreen.tsx");
     expect(screen).toContain("const postedNow = useMemo(() => lastPostedId(list), [list]);");
-    expect(screen).toContain("if (peeking || !focused || !inFront || !member || !postedNow) return;");
+    expect(screen).toContain("if (peeking || !focused || !inFront || !member || !postedNow || firstReadOn) return;");
     expect(screen).toContain("unseenBelow(scrollRows, seenKey, seenPostedId)");
   });
 
@@ -670,7 +670,8 @@ describe("working line", () => {
     expect(lines).not.toContain("WaitLine");
     const screen = await source("features/chat/ChatScreen.tsx");
     expect(screen).not.toContain('kind: "run"');
-    expect(screen).toContain("entering={isFresh(item.key) ? ENTER : undefined}");
+    expect(screen).toContain("const freshRow = useLatest(isFresh);");
+    expect(screen).toContain("entering={freshRow(item.key) ? ENTER : undefined}");
     // 24 points drawn, 44 to the finger.
     expect(lines).toContain("hitSlop={10}");
   });
@@ -1581,9 +1582,9 @@ describe("reading a conversation", () => {
     // `focused` is the screen's own, read once above (the new-messages line goes with it too).
     expect(screen).toContain("const focused = useIsFocused();");
     expect(reading).toContain("const inFront = useAppActive();");
-    expect(reading).toContain("if (peeking || !focused || !inFront || !member || !postedNow) return;");
+    expect(reading).toContain("if (peeking || !focused || !inFront || !member || !postedNow || firstReadOn) return;");
     // Both are among what the effect runs again on: back on the screen, or back in the app, it reads.
-    const again = reading.slice(reading.lastIndexOf("}, ["));
+    const again = reading.slice(reading.lastIndexOf("}, [")).replace(/\s+/g, " ");
     expect(again).toContain("focused, inFront,");
     // In front means the app's state is "active", and it follows every change of it.
     const active = await source("lib/useAppActive.ts");
@@ -1598,7 +1599,9 @@ describe("reading a conversation", () => {
       screen.indexOf("// ── Older pages (channel view) ──"),
     );
     expect(reading).toContain("const threadReplies = useThreadActivity(orgId, channelId);");
-    expect(reading.slice(reading.lastIndexOf("}, ["))).toContain("postedNow, threadReplies]);");
+    expect(reading.slice(reading.lastIndexOf("}, [")).replace(/\s+/g, " ")).toContain(
+      "postedNow, threadReplies, firstReadOn, ]);",
+    );
   });
 });
 

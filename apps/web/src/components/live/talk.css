@@ -28,3 +28,25 @@
 .lf-origin .ac-link {
   font-weight: 600;
 }
+
+/* A comment on the file (doug-0152): open in the quiet tone, done with its check; "Resolver" at the end of the line. */
+.lf-comment {
+  gap: 6px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+.lf-comment > .ac-icon {
+  flex: none;
+}
+.lf-comment[data-state="open"] > .ac-icon {
+  color: var(--ink2);
+}
+.lf-comment__words {
+  min-width: 0;
+}
+.lf-comment__act {
+  flex: none;
+  font-weight: 600;
+}

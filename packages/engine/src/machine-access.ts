@@ -17,6 +17,7 @@ import { and, type Database, eq, isNull, schema, sql } from "@dougbot/db";
 import { BRAND_NAME } from "@dougbot/i18n/brand";
 import { getAgentCached } from "./agents";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { publishDelivery } from "./delivery";
 import { createAgentRuns, eligibleChannelAgents } from "./dispatch";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
@@ -262,7 +263,7 @@ export async function reduceMachineAccess(
   await storeMachineAccess(deps, machine.id, reply.access);
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "machine.access_reduced",
     target: { type: "machine", id: machine.id },
     details: {
@@ -314,7 +315,7 @@ export async function allowMachineTool(
   await storeMachineAccess(deps, machine.id, reply.access);
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "machine.access_allow",
     target: { type: "machine", id: machine.id },
     details: { tool },
@@ -356,7 +357,7 @@ export async function askMachineTool(
   });
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "machine.access_ask",
     target: { type: "machine", id: machine.id },
     details: { tool },

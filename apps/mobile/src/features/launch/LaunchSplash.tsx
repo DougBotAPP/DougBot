@@ -30,7 +30,7 @@ import { LOGO_SIDE } from "@/ui/stage/stage-logic";
 import { useReducedMotion, useTheme } from "@/ui/theme";
 import { SectionErrorBoundary } from "../shared/SectionErrorBoundary";
 import { type BackdropViewRef, captureBackdropOnce } from "./backdrop-ref";
-import { CURTAIN, curtainFrame, launchOrbFrame } from "./curtain";
+import { CURTAIN, curtainExit, curtainFrame, launchOrbFrame } from "./curtain";
 import { type LaunchPhase, launchWords } from "./launch-words";
 import { LAUNCH, waitLine } from "./logic";
 
@@ -69,6 +69,8 @@ export interface LaunchSplashProps {
   hasUpdateHero?: boolean;
   /** Root mounted app view captured once right before contraction for genuine lens refraction. */
   backdropRef?: BackdropViewRef;
+  /** A press of a button outside the app waits (docs/adr/doug-0155-iphone-action-button-dictation.md): leave at once. */
+  hurry?: boolean;
 }
 
 /**
@@ -87,6 +89,7 @@ export function LaunchSplash({
   phase = "servers",
   hasUpdateHero = false,
   backdropRef,
+  hurry = false,
 }: LaunchSplashProps) {
   const { t, i18n } = useTranslation();
   const { colors: c, scheme } = useTheme();
@@ -141,9 +144,11 @@ export function LaunchSplash({
   const dockX = toHeader ? 16 + HEADER_LOGO / 2 : width / 2;
   const dockY = toHeader ? headerLogoY + HEADER_LOGO / 2 : height * 0.5;
   const dockSize = toHeader ? HEADER_LOGO : LOGO_SIDE;
-  const useOrbMorph = Boolean(orbEffect) && !asking && !reduced && !hasUpdateHero && width > 0 && height > 0;
+  const useOrbMorph = Boolean(orbEffect) && !asking && !reduced && !hurry && !hasUpdateHero && width > 0 && height > 0;
   const orbMorphRef = useRef(useOrbMorph);
   orbMorphRef.current = useOrbMorph;
+  const hurryRef = useRef(hurry);
+  hurryRef.current = hurry;
 
   const mountedAtRef = useRef(Date.now());
   const exitStarted = useRef(false);
@@ -281,9 +286,13 @@ export function LaunchSplash({
             }
           });
         }
-        const sinceMount = Date.now() - mountedAtRef.current;
-        const sinceReady = Date.now() - readyAt;
-        const waitMs = reduced ? 0 : Math.max(0, CURTAIN.minMs - sinceMount, CURTAIN.settleMs - sinceReady);
+        const { waitMs } = curtainExit({
+          reduced,
+          morph: orbMorphRef.current,
+          hurry: hurryRef.current,
+          sinceMount: Date.now() - mountedAtRef.current,
+          sinceReady: Date.now() - readyAt,
+        });
         if (waitMs <= 0) startExit();
         else timer = setTimeout(startExit, waitMs);
       });
@@ -308,11 +317,12 @@ export function LaunchSplash({
     if (!leaving) return;
     const rafExit = requestAnimationFrame(() => {
       const morph = orbMorphRef.current;
+      const { exitMs } = curtainExit({ reduced, morph, hurry: hurryRef.current, sinceMount: 0, sinceReady: 0 });
       exitProgress.value = withTiming(
         1,
         {
-          duration: reduced ? CURTAIN.reducedExitMs : morph ? 1050 : CURTAIN.exitMs,
-          easing: reduced || morph ? Easing.linear : CURTAIN_EASE,
+          duration: exitMs,
+          easing: reduced || morph || hurryRef.current ? Easing.linear : CURTAIN_EASE,
           // The still curtain still fades out (`CALM` would end it at once, a cut); the pages come in under it.
           reduceMotion: ReduceMotion.Never,
         },

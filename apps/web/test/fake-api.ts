@@ -2591,8 +2591,12 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         state.channelLead = { ...now, mode };
         return structuredClone(state.channelLead);
       },
-      setApprovalsLevel: async (orgId, { level, everyAgent }) => {
-        log("orgs.setApprovalsLevel", orgId, { level, everyAgent });
+      setApprovalsLevel: async (orgId, { level, everyAgent, neverAskReason }) => {
+        log("orgs.setApprovalsLevel", orgId, {
+          level,
+          everyAgent,
+          ...(neverAskReason !== undefined ? { neverAskReason } : {}),
+        });
         // As the backend: agents that follow the workspace take it, or every agent, their own choices cleared.
         state.approvalsLevel = level;
         for (const a of state.agents)
@@ -2829,6 +2833,20 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         const page = rows.slice(from, from + limit);
         return { rows: page, next: from + limit < rows.length ? (page.at(-1)?.id ?? null) : null };
       },
+      // The trail's check (docs/adr/doug-0152-auditable-ai-governance.md): every row the fake holds, whole.
+      auditIntegrity: async () => {
+        const rows = state.audit ?? [];
+        return {
+          ok: true,
+          checked: rows.length,
+          fromSeq: 1,
+          headSeq: rows.length,
+          headHash: null,
+          checkpoints: [],
+          unchained: 0,
+          publicKey: null,
+        };
+      },
       usageReport: async () => ({
         since: minutesAgo(60 * 24 * 14),
         defaultAgentBudgetUsd: state.defaultAgentBudgetUsd ?? 50,
@@ -2853,6 +2871,48 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       // Settings › Governance (docs/adr/doug-0136-guardrails-and-governance.md), with the server's permission rules.
       auditExportUrl: (orgId, query = {}) =>
         `/api/app/orgs/${orgId}/audit/export?format=${query.format ?? "csv"}${query.guardrailsOnly ? "&guardrailsOnly=true" : ""}`,
+      // The evidence for an audit (docs/adr/doug-0152-auditable-ai-governance.md): a whole chain, every file filled.
+      auditEvidence: async (orgId) => {
+        log("orgs.auditEvidence", orgId);
+        return {
+          controls: [
+            {
+              standard: "ISO/IEC 42001:2023",
+              id: "A.6.2.8",
+              title: "AI system recording of event logs",
+              support: "product" as const,
+              evidence: ["audit-trail.csv", "audit-integrity.json"],
+              how: "The audit trail, append-only, with a hash chain anyone can verify.",
+              orgDuty: null,
+              evidenced: true,
+            },
+            {
+              standard: "ISO/IEC 42001:2023",
+              id: "A.2.3",
+              title: "Alignment with other organizational policies",
+              support: "organization" as const,
+              evidence: [],
+              how: "Nothing in the product evidences this.",
+              orgDuty: "Align the AI policy with the other policies.",
+              evidenced: false,
+            },
+          ],
+          integrity: {
+            available: true as const,
+            ok: true,
+            checked: 42,
+            fromSeq: 1,
+            headSeq: 42,
+            headHash: "ab",
+            checkpoints: [],
+            unchained: 0,
+            publicKey: null,
+          },
+          unavailable: [],
+          maxDays: 397,
+        };
+      },
+      auditEvidencePackUrl: (orgId, { from, to }) => `/api/app/orgs/${orgId}/audit/evidence-pack?from=${from}&to=${to}`,
       governance: async (orgId) => {
         log("orgs.governance", orgId);
         const config = guardrailsOf();
@@ -2976,6 +3036,42 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           customTerms: input.dlp?.customTerms ?? saved.customTerms,
         };
         return fakeDlpScan(input.text, dlp);
+      },
+      // The data catalog (docs/adr/doug-0152-data-foundation.md): nothing cataloged, every protocol as it starts.
+      dataFoundation: async (orgId) => {
+        log("orgs.dataFoundation", orgId);
+        const protocols = [
+          "catalog",
+          "dictionary",
+          "classification",
+          "lgpd",
+          "rbac",
+          "masking",
+          "lineage",
+          "auditTrail",
+          "quality",
+          "versioning",
+          "retention",
+          "accessApproval",
+          "observability",
+          "cybersecurity",
+          "agentGovernance",
+        ] as const;
+        return {
+          items: protocols.map((protocol, i) => ({ protocol, number: i + 1, status: "gap" as const, facts: {} })),
+          sources: 0,
+          cataloged: 0,
+          windowDays: 30,
+          generatedAt: new Date(0).toISOString(),
+        };
+      },
+      dataCatalog: async (orgId) => {
+        log("orgs.dataCatalog", orgId);
+        return { sources: [] };
+      },
+      setDataCatalogEntry: async (orgId, kind, sourceId, patch) => {
+        log("orgs.setDataCatalogEntry", orgId, kind, sourceId, patch);
+        throw new ApiError(404, "data_catalog.source_not_found", "Data source not found");
       },
     },
     // Groups of agents (ADR 0083), with the server's order rules; every change answers with all of them.
@@ -4185,6 +4281,21 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       correct: async (orgId, messageId, body) => {
         log("chat.correct", orgId, messageId, body);
       },
+      setComment: async (orgId, messageId, state_) => {
+        log("chat.setComment", orgId, messageId, state_);
+        const message = state.messages.find((m) => m.id === messageId);
+        if (!message?.meta?.comment) throw new ApiError(404, "comment.not_found", "Comment not found");
+        const comment =
+          state_ === "done"
+            ? {
+                state: "done" as const,
+                doneAt: new Date().toISOString(),
+                doneBy: { type: "person" as const, id: state.me?.user.id ?? "" },
+              }
+            : { state: "open" as const };
+        message.meta = { ...message.meta, comment };
+        return comment;
+      },
       answerNow: async (orgId, messageId) => {
         log("chat.answerNow", orgId, messageId);
         if (state.answerNowError) throw state.answerNowError;
@@ -4314,6 +4425,11 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           };
         }
         if (input.attachments?.length) meta.artifacts = input.attachments.map((a) => ({ id: a, version: 1 }));
+        // A comment on a live file (doug-0152): the selection as sent, open.
+        if (input.comment && input.liveRef) {
+          meta.liveRef = { ...input.liveRef, kind: "document", title: "" };
+          meta.comment = { state: "open" };
+        }
         // Like the server (ADR 0091): a GIF looked up again (its size and title are the provider's), a sticker as sent.
         const media = input.media;
         if (media?.kind === "gif") {

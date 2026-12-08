@@ -33,14 +33,7 @@ import {
 } from "@dougbot/client/lib/audience";
 import { brainLine } from "@dougbot/client/lib/brain";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
-import {
-  DEFAULT_HOUSE_VOICE,
-  HOUSE_VOICE_CATALOG,
-  houseVoiceInfo,
-  LIVE_VOICE_CATALOG,
-  liveVoiceFor,
-  liveVoiceLabel,
-} from "@dougbot/client/lib/live-voices";
+import { agentVoiceOf, VOICE_FIELD, voiceLabelOf } from "@dougbot/client/lib/live-voices";
 import { can } from "@dougbot/client/lib/permissions";
 import { rolePicksInSight } from "@dougbot/client/lib/personal-view";
 import { memoryLine } from "@dougbot/client/lib/proposals";
@@ -74,6 +67,7 @@ import {
 import { router } from "@/ui/navigation";
 import { openAgentAi } from "../ai/AgentAiScreen";
 import { openChangeAi } from "../ai/ChangeAiSheet";
+import { askNeverAskReason, needsNeverAskReason } from "../approvals/NeverAskReason";
 import { useWidenAsk } from "../chat/ReachLines";
 import { ConnectorIcon } from "../connectors/ConnectorIcon";
 import { useConnectedById } from "../settings/hooks";
@@ -82,6 +76,7 @@ import { useColors, useDirectory, useErrorToast, useMeId, useOrgId, useWhen } fr
 import { genderOf } from "../shared/logic";
 import { pickOne } from "../shared/PickerSheet";
 import { PushedHeader, successHaptic, tapHaptic } from "../shared/parts";
+import { voiceOptions } from "../shared/voice-options";
 import { openAgentEditors, useEditorsSummary } from "./AgentEditorsScreen";
 import { openAgentLook } from "./AgentLookScreen";
 import { openAgentPermissions, openAgentSkills, useAskDoug, useRemoveAgent } from "./elsewhere";
@@ -196,47 +191,30 @@ function AgentSettingsBody({ agent }: { agent: Agent }) {
     });
     if (picked === null || picked === currentValue) return;
     const next = picked === WORKSPACE_DEFAULT ? null : APPROVALS_LEVELS.find((value) => value === picked);
-    if (next !== undefined) {
-      update.mutate({ approvalsLevel: next }, { onSuccess: () => successHaptic(), onError: failed });
-    }
+    if (next === undefined) return;
+    // "Nunca perguntar" says why when no reason is written yet (ADR doug-0152); a cancel changes nothing.
+    const reason = needsNeverAskReason(next, agent) ? await askNeverAskReason() : undefined;
+    if (reason === null) return;
+    update.mutate(
+      { approvalsLevel: next, ...(reason ? { neverAskReason: reason } : {}) },
+      { onSuccess: () => successHaptic(), onError: failed },
+    );
   };
 
   const voiceEnabled = liveVoice?.state === "ok" && decides;
-  const isHouseVoice = liveVoice?.engine === "house";
-  const currentHouseVoice = agent.houseVoice ?? DEFAULT_HOUSE_VOICE;
-  const currentLiveVoice = liveVoiceFor(agent.id, agent.voice);
-  const voiceLabel = isHouseVoice
-    ? (houseVoiceInfo(currentHouseVoice)?.label ?? currentHouseVoice)
-    : liveVoiceLabel(currentLiveVoice);
+  const voiceEngine = liveVoice?.engine ?? "gpt-live";
+  const voiceField = VOICE_FIELD[voiceEngine];
+  const currentVoice = agentVoiceOf(agent, voiceEngine);
+  const voiceLabel = voiceLabelOf(currentVoice);
 
   const chooseVoice = async () => {
-    const lang = i18n.language.slice(0, 2);
-    const options = isHouseVoice
-      ? HOUSE_VOICE_CATALOG.map((v) => ({
-          key: v.id,
-          label: v.label,
-          sub: t(`liveVoice.voices.${v.presentation}`),
-        }))
-      : [...LIVE_VOICE_CATALOG]
-          .sort((a, b) => Number(b.lang === lang) - Number(a.lang === lang))
-          .map((v) => ({
-            key: v.id,
-            label: liveVoiceLabel(v.id),
-            sub: [t(`liveVoice.voices.${v.presentation}`), v.accent ? t(`liveVoice.voices.accent.${v.accent}`) : null]
-              .filter(Boolean)
-              .join(" · "),
-          }));
-    const current = isHouseVoice ? currentHouseVoice : currentLiveVoice;
     const picked = await pickOne({
       title: t("liveVoice.settings.voiceOf", { name }),
-      value: current,
-      options,
+      value: currentVoice,
+      options: voiceOptions(t, voiceEngine, i18n.language),
     });
-    if (!picked || picked === current) return;
-    update.mutate(isHouseVoice ? { houseVoice: picked } : { voice: picked }, {
-      onSuccess: () => successHaptic(),
-      onError: failed,
-    });
+    if (!picked || picked === currentVoice) return;
+    update.mutate({ [voiceField]: picked }, { onSuccess: () => successHaptic(), onError: failed });
   };
 
   const instructionsPreview = (agent.instructions ?? "").trim();

@@ -10,8 +10,10 @@ import {
   forgetMediaCatalog,
   GENERATE_IMAGE_TOOL,
   GENERATE_VIDEO_TOOL,
+  generationOfArtifact,
   inputsRefusal,
   listMediaGenerations,
+  MEDIA_FOLDERS,
   MEDIA_POLL_JOB,
   type MediaDeps,
   mediaPollHandler,
@@ -22,6 +24,7 @@ import {
   type ToolContext,
   updateAgent,
 } from "../src";
+import { insertMessage } from "../src/messages";
 import { toolKind } from "../src/tools/run-policy";
 import { type Fixture, setup } from "./fixtures";
 
@@ -381,13 +384,38 @@ describe("the agents' tools", () => {
     expect(fake.state.balance).toBe(10_000 - 15);
   });
 
+  test("the image is filed in Mídia/Imagens and keeps its generation, whose id the agent is told", async () => {
+    const fake = fakeZim();
+    const c = ctx();
+    const image = await tool(fake.zim, GENERATE_IMAGE_TOOL, c);
+    const out = await image.execute({ model: "gpt-image-2-5", prompt: "a blue kite", aspect: "1:1" }, c);
+    const artifact = out.data?.artifact as { id: string };
+    const [row] = await f.db
+      .select()
+      .from(schema.mediaGenerations)
+      .where(eq(schema.mediaGenerations.artifactId, artifact.id));
+    expect(out.content).toContain(`Generation id: ${row!.id}`);
+    expect(out.content).toContain(MEDIA_FOLDERS.image);
+    const [file] = await f.db.select().from(schema.artifacts).where(eq(schema.artifacts.id, artifact.id));
+    const [folder] = await f.db.select().from(schema.driveFolders).where(eq(schema.driveFolders.id, file!.folderId!));
+    expect(folder?.name).toBe("Imagens");
+    const [parent] = await f.db.select().from(schema.driveFolders).where(eq(schema.driveFolders.id, folder!.parentId!));
+    expect(parent?.name).toBe("Mídia");
+    const fact = await generationOfArtifact(f.db, f.org.id, artifact.id);
+    expect(fact).toMatchObject({ id: row!.id, kind: "image", model: "gpt-image-2-5", prompt: "a blue kite" });
+    expect(fact?.seconds).toBeNull();
+    expect(await generationOfArtifact(f.db, f.org.id, crypto.randomUUID())).toBeNull();
+  });
+
   test("a video returns at once and the job posts it in the conversation when it's ready", async () => {
     const fake = fakeZim();
     const c = ctx();
     const video = await tool(fake.zim, GENERATE_VIDEO_TOOL, c);
     const out = await video.execute({ model: "seedance-2.5", prompt: "a paper boat", quality: "480p", seconds: 4 }, c);
-    expect(out.content).toContain("posted in this conversation");
+    expect(out.content).toContain("takes its place there when it's ready");
     const [row] = await f.db.select().from(schema.mediaGenerations).where(eq(schema.mediaGenerations.runId, c.runId));
+    // The reply holds its place (`meta.generations`), in the video's shape.
+    expect(out.data).toEqual({ generation: { id: row!.id, kind: "video", aspect: row!.options.aspect } });
     expect(row?.status).toBe("running");
     const jobs = await f.db.select().from(schema.outbox).where(eq(schema.outbox.kind, MEDIA_POLL_JOB));
     expect(jobs.some((j) => (j.payload as { generationId: string }).generationId === row!.id)).toBe(true);
@@ -408,6 +436,31 @@ describe("the agents' tools", () => {
     const withFile = posted.filter((m) => JSON.stringify(m.meta).includes(done!.artifactId!));
     expect(withFile.length).toBe(1);
     expect(withFile[0]!.body).toContain("Vídeo pronto");
+  });
+
+  test("a video its reply holds the place of comes there: no second message brings it", async () => {
+    const fake = fakeZim();
+    const c = ctx();
+    const video = await tool(fake.zim, GENERATE_VIDEO_TOOL, c);
+    const out = await video.execute({ model: "seedance-2.5", prompt: "a paper boat", quality: "480p", seconds: 4 }, c);
+    const [row] = await f.db.select().from(schema.mediaGenerations).where(eq(schema.mediaGenerations.runId, c.runId));
+    await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: f.general.id,
+      threadId: null,
+      author: { type: "agent", agentId: f.agent.id, runId: null, hop: 1, stretchId: null },
+      body: "Gerando o vídeo.",
+      meta: { generations: [out.data!.generation] },
+    });
+    fake.finish(row!.id);
+    await mediaPollHandler(deps(fake.zim))(
+      { orgId: f.org.id, payload: { generationId: row!.id } } as never,
+      {} as never,
+    );
+    const [done] = await f.db.select().from(schema.mediaGenerations).where(eq(schema.mediaGenerations.id, row!.id));
+    expect(done?.status).toBe("succeeded");
+    const posted = await f.db.select().from(schema.messages).where(eq(schema.messages.authorAgentId, f.agent.id));
+    expect(posted.filter((m) => JSON.stringify(m.meta).includes(done!.artifactId!))).toEqual([]);
   });
 
   test("a failed video says so where the agent asked, and stops counting against its allowance", async () => {

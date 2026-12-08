@@ -16,19 +16,20 @@ import {
   sql,
 } from "@dougbot/db";
 import { recordAudit } from "./audit";
+import { actingFor, annotationCovers, auditAnnotations } from "./audit-chain";
 import type { RunAuthority } from "./authority";
 import { readableChannelIds } from "./channels";
 import { othersLabel } from "./connectors/personal";
 import { serverUrlShown } from "./connectors/presets";
 import { cutText } from "./format";
-import { can, requirePermission } from "./organizations";
+import { can, type Membership, requirePermission } from "./organizations";
 import { MAKE_KEY_TOOL, REQUEST_SECRET_TOOL } from "./secrets";
 import { taskSeenSql } from "./task-access";
 import { redactCredentials as masked } from "./tool-detail";
 import type { ToolOutput } from "./tools/types";
 import { visibleWikiPageIds } from "./wiki-links";
 
-const { auditLog, agents, approvals, channels, issues, secretRequests, users } = schema;
+const { auditLog, agents, approvals, channels, issues, routines, secretRequests, users } = schema;
 
 /**
  * The audit of what agents do: every tool call that matters, written by the
@@ -151,6 +152,8 @@ export async function recordToolCall(
     about?: ToolCallSubject | null;
     /** A call in a person's own connection: that person, the only one whose audit log shows what it asked. */
     personalOf?: string | null;
+    /** The cataloged data source it read or wrote (lineage, docs/adr/doug-0152-data-foundation.md): ids and words. */
+    data?: Record<string, unknown> | null;
   },
 ) {
   // A secret's variable-style name is the agent's own: people read its label (the call's title), never this.
@@ -182,6 +185,7 @@ export async function recordToolCall(
       ...(call.unasked ? { approvalsLevel: "never" } : {}),
       ...(call.about ? { about: call.about } : {}),
       ...(call.personalOf ? { personalOf: call.personalOf } : {}),
+      ...(call.data ? { data: call.data } : {}),
     },
     runId: call.runId,
     channelId: call.channelId,
@@ -225,7 +229,7 @@ const TOOL_CALL_ECHOES = [
 /** A mailbox tool's own rows (`mail.sent`, `mail.archive`…), echoes too. */
 const MAIL_ECHO = "mail.%";
 
-export type AuditActorType = "person" | "agent" | "system";
+export type AuditActorType = "person" | "agent" | "system" | "routine";
 
 export interface AuditFilter {
   actorType?: AuditActorType;
@@ -252,6 +256,11 @@ export interface AuditFilter {
   to?: string;
   /** Only what guardrails stopped or changed: refusals, guardrail rules, denied approvals and the workspace's brakes. */
   guardrailsOnly?: boolean;
+  /**
+   * A bulk operation's id (docs/adr/doug-0152-auditable-ai-governance.md): its rows, unfolded. Without it, an operation
+   * reads as its one `audit.operation` line.
+   */
+  operation?: string;
   /** Rows older than this id (ids grow with time): the next page. */
   before?: string;
   limit?: number;
@@ -274,6 +283,17 @@ export interface AuditRow {
   approval: { id: string; status: string; decidedBy: { id: string; name: string | null } | null } | null;
   /** The secret a call waited for, as it stands now (`pending`, `delivered`, `declined`, `expired`, `canceled`). */
   secret: { id: string; status: (typeof schema.secretRequestStatusEnum.enumValues)[number] } | null;
+  /** Its place in the workspace's hash chain and its hash (docs/adr/doug-0152-auditable-ai-governance.md); null before it. */
+  seq: number | null;
+  hash: string | null;
+  /** The bulk operation it belongs to. */
+  operationId: string | null;
+  /** An `audit.operation` line: what the operation was and how many rows it holds (`?operation=<id>` opens them). */
+  operation: { kind: string; summary: string; count: number } | null;
+  /** What set it off: a message, an approval, a routine, a run, a job, a sync or a request. */
+  cause: schema.AuditCause | null;
+  /** Corrections appended later that cover this row (`annotateAudit`); history itself is never rewritten. */
+  annotations: { id: string; at: string; note: string; key: string | null }[];
 }
 
 export const AUDIT_PAGE = 50;
@@ -396,6 +416,31 @@ async function hiddenFrom(db: Database, orgId: string, userId: string, rows: Aud
   return hidden;
 }
 
+/**
+ * The conversations whose words this reader is shown in the trail, of `channelIds`: every one for an administrator
+ * (null), else those they read and the public channels, as `hiddenFrom` decides for a tool call (ADR 0151). The
+ * evidence pack's approvals go by it too (docs/adr/doug-0152-auditable-ai-governance.md).
+ */
+export async function auditChannelsShown(
+  db: Database,
+  membership: Membership,
+  orgId: string,
+  userId: string,
+  channelIds: readonly string[],
+): Promise<Set<string> | null> {
+  if (can(membership, "administrator")) return null;
+  const places = [...new Set(channelIds)];
+  if (!places.length) return new Set();
+  const [read, open] = await Promise.all([
+    readableChannelIds(db, orgId, userId, places),
+    db
+      .select({ id: channels.id })
+      .from(channels)
+      .where(and(inArray(channels.id, places), eq(channels.kind, "channel"), eq(channels.visibility, "public"))),
+  ]);
+  return new Set([...read, ...open.map((c) => c.id)]);
+}
+
 /** Rows that carry a custom server's address: `view_audit` is not `manage_connectors`, so it leaves as its origin. */
 const CUSTOM_SERVER_ACTIONS: readonly string[] = ["connector.custom_connected", "connector.custom_reconnected"];
 
@@ -422,6 +467,7 @@ export async function listAudit(
   actorId: string,
   orgId: string,
   filter: AuditFilter = {},
+  options: { recordRead?: boolean } = {},
 ): Promise<{ rows: AuditRow[]; next: string | null }> {
   const membership = await requirePermission(db, actorId, orgId, "view_audit");
   const limit = Math.min(Math.max(filter.limit ?? AUDIT_PAGE, 1), AUDIT_PAGE_MAX);
@@ -455,6 +501,9 @@ export async function listAudit(
           : undefined,
         sql`not (${auditLog.actorType} = 'agent' and (${inArray(auditLog.action, TOOL_CALL_ECHOES)}
           or ${auditLog.action} like ${MAIL_ECHO}))`,
+        filter.operation
+          ? eq(auditLog.operationId, filter.operation)
+          : sql`(${auditLog.operationId} is null or ${auditLog.action} = 'audit.operation')`,
         filter.kind === "tool" ? eq(auditLog.action, TOOL_CALL) : undefined,
         filter.kind === "change" ? ne(auditLog.action, TOOL_CALL) : undefined,
         filter.before ? lt(auditLog.id, filter.before) : undefined,
@@ -467,6 +516,38 @@ export async function listAudit(
     .orderBy(desc(auditLog.id))
     .limit(limit + 1);
   const page = found.slice(0, limit);
+  const rows = await auditRowsShown(db, membership, actorId, orgId, page);
+  // Reading the trail is on the trail (ADR doug-0152): every page past the first, once per page.
+  if (filter.before && options.recordRead !== false) {
+    await recordAudit(db, {
+      orgId,
+      ...actingFor(actorId),
+      action: "audit.read",
+      target: { type: "audit_log", id: null },
+      details: { filters: filtersShown(filter), count: rows.length },
+    });
+  }
+  return {
+    // A page can come back shorter than `limit` when a search matched only what this reader isn't shown; `next`
+    // still follows the rows read, so paging goes on past them.
+    rows: q ? rows.filter((r) => matchesShown(r, q)) : rows,
+    next: found.length > limit ? (page.at(-1)?.id ?? null) : null,
+  };
+}
+
+/**
+ * Audit rows as one reader is shown them: names, hidden titles (ADR 0151), someone else's own connection
+ * (`othersOwn`), masked inputs and server addresses. The one way rows leave the trail for a person, shared by
+ * `listAudit`, the evidence pack's histories and an AI system card's history (docs/adr/doug-0152-auditable-ai-governance.md).
+ * `membership` is the reader's, already checked for `view_audit` (or the governance reader's right).
+ */
+export async function auditRowsShown(
+  db: Database,
+  membership: Membership,
+  actorId: string,
+  orgId: string,
+  page: AuditLogRow[],
+): Promise<AuditRow[]> {
   const hidden = can(membership, "administrator") ? new Set<string>() : await hiddenFrom(db, orgId, actorId, page);
   // A call in someone else's personal connection keeps only that it happened, for admins too.
   for (const r of page)
@@ -509,13 +590,15 @@ export async function listAudit(
 
   const agentIds = new Set<string>();
   const userIds = new Set<string>();
+  const routineIds = new Set<string>();
   for (const r of page) {
+    if (r.actorType === "routine" && r.actorId) routineIds.add(r.actorId);
     if (r.actorType === "agent" && r.actorId) agentIds.add(r.actorId);
     if (r.actorType === "person" && r.actorId) userIds.add(r.actorId);
     if (r.onBehalfOfUserId) userIds.add(r.onBehalfOfUserId);
   }
   for (const a of approvalRows) if (a.decidedBy) userIds.add(a.decidedBy);
-  const [agentRows, userRows] = await Promise.all([
+  const [agentRows, userRows, routineRows, annotations] = await Promise.all([
     agentIds.size
       ? db
           .select({ id: agents.id, name: agents.name })
@@ -528,13 +611,21 @@ export async function listAudit(
           .from(users)
           .where(inArray(users.id, [...userIds]))
       : Promise.resolve([]),
+    routineIds.size
+      ? db
+          .select({ id: routines.id, name: routines.name })
+          .from(routines)
+          .where(and(eq(routines.orgId, orgId), inArray(routines.id, [...routineIds])))
+      : Promise.resolve([]),
+    page.length ? auditAnnotations(db, orgId) : Promise.resolve([]),
   ]);
   const agentName = new Map(agentRows.map((a) => [a.id, a.name]));
   const userName = new Map(userRows.map((u) => [u.id, u.name]));
-  const nameOf = (type: string, id: string | null) =>
-    id ? ((type === "agent" ? agentName.get(id) : type === "person" ? userName.get(id) : undefined) ?? null) : null;
+  const routineName = new Map(routineRows.map((r) => [r.id, r.name]));
+  const names: Record<string, Map<string, string>> = { agent: agentName, person: userName, routine: routineName };
+  const nameOf = (type: string, id: string | null) => (id ? (names[type]?.get(id) ?? null) : null);
 
-  const rows: AuditRow[] = page.map((r) => ({
+  return page.map((r) => ({
     id: r.id,
     at: r.createdAt.toISOString(),
     actor: { type: r.actorType as AuditActorType, id: r.actorId, name: nameOf(r.actorType, r.actorId) },
@@ -581,16 +672,31 @@ export async function listAudit(
       };
     })(),
     secret: secretById.get(secretOf(r) ?? "") ?? null,
+    seq: r.seq ?? null,
+    hash: r.hash ?? null,
+    operationId: r.operationId ?? null,
+    operation:
+      r.action === "audit.operation"
+        ? {
+            kind: String(r.details.kind ?? ""),
+            summary: String(r.details.summary ?? ""),
+            count: Number(r.details.count ?? 0),
+          }
+        : null,
+    cause: r.cause ?? null,
+    annotations: annotations
+      .filter((a) => a.id !== r.id && annotationCovers(a, r))
+      .map((a) => ({ id: a.id, at: a.at, note: a.note, key: a.key })),
   }));
-  return {
-    // A page can come back shorter than `limit` when a search matched only what this reader isn't shown; `next`
-    // still follows the rows read, so paging goes on past them.
-    rows: q ? rows.filter((r) => matchesShown(r, q)) : rows,
-    next: found.length > limit ? (page.at(-1)?.id ?? null) : null,
-  };
 }
 
 // ── Exporting it ──────────────────────────────────────────────────────────
+
+/** The filters a read or an export was made with, as `audit.read` and `audit.exported` record them. */
+function filtersShown(filter: AuditFilter): Record<string, unknown> {
+  const { before: _before, limit: _limit, ...rest } = filter;
+  return Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined && v !== false && v !== ""));
+}
 
 /** The most rows one export carries. */
 export const AUDIT_EXPORT_MAX = 2000;
@@ -611,13 +717,18 @@ const CSV_HEADER = [
   "refusal",
   "reason",
   "title",
+  "seq",
+  "hash",
+  "operation_id",
+  "cause",
+  "annotations",
 ];
 
 /**
  * One CSV cell: a text a spreadsheet would read as a formula (`=`, `+`, `-`, `@`, tab, carriage return first) gets a
  * leading `'`, then RFC 4180 quoting where a comma, quote or line break needs it.
  */
-function csvCell(value: unknown): string {
+export function csvCell(value: unknown): string {
   let text = value === null || value === undefined ? "" : String(value);
   if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
@@ -628,7 +739,8 @@ const detailText = (row: AuditRow, key: string) => {
   return typeof v === "string" ? v : "";
 };
 
-function auditCsv(rows: AuditRow[]): string {
+/** Rows as the export's CSV (also the evidence pack's trail, docs/adr/doug-0152-auditable-ai-governance.md). */
+export function auditCsv(rows: AuditRow[]): string {
   const lines = rows.map((r) =>
     [
       r.id,
@@ -645,12 +757,44 @@ function auditCsv(rows: AuditRow[]): string {
       detailText(r, "refusal"),
       detailText(r, "reason"),
       detailText(r, "title"),
+      r.seq,
+      r.hash,
+      r.operationId,
+      r.cause ? `${r.cause.type}:${r.cause.id ?? ""}` : "",
+      r.annotations.map((a) => a.note).join(" | "),
     ]
       .map(csvCell)
       .join(","),
   );
   // The byte order mark lets spreadsheets read it as UTF-8.
   return `\uFEFF${[CSV_HEADER.join(","), ...lines].join("\r\n")}\r\n`;
+}
+
+/**
+ * Up to `max` rows newest first, read page by page through `listAudit` (so with its permission and masking), and
+ * whether more were left out.
+ */
+export async function collectAudit(
+  db: Database,
+  actorId: string,
+  orgId: string,
+  filter: Omit<AuditFilter, "before" | "limit">,
+  max: number,
+): Promise<{ rows: AuditRow[]; truncated: boolean }> {
+  const rows: AuditRow[] = [];
+  let before: string | undefined;
+  do {
+    const page = await listAudit(
+      db,
+      actorId,
+      orgId,
+      { ...filter, before, limit: AUDIT_PAGE_MAX },
+      { recordRead: false },
+    );
+    rows.push(...page.rows);
+    before = page.next ?? undefined;
+  } while (before && rows.length < max);
+  return { rows: rows.slice(0, max), truncated: rows.length > max || before !== undefined };
 }
 
 /**
@@ -665,15 +809,15 @@ export async function exportAudit(
   filter: Omit<AuditFilter, "before" | "limit"> = {},
   format: AuditExportFormat = "csv",
 ): Promise<{ filename: string; contentType: string; body: string }> {
-  const rows: AuditRow[] = [];
-  let before: string | undefined;
-  do {
-    const page = await listAudit(db, actorId, orgId, { ...filter, before, limit: AUDIT_PAGE_MAX });
-    rows.push(...page.rows);
-    before = page.next ?? undefined;
-  } while (before && rows.length < AUDIT_EXPORT_MAX);
-  const kept = rows.slice(0, AUDIT_EXPORT_MAX);
+  const { rows: kept } = await collectAudit(db, actorId, orgId, filter, AUDIT_EXPORT_MAX);
   const name = `audit-${orgId.slice(0, 8)}`;
+  await recordAudit(db, {
+    orgId,
+    ...actingFor(actorId),
+    action: "audit.exported",
+    target: { type: "audit_log", id: null },
+    details: { filters: filtersShown(filter), count: kept.length, format },
+  });
   if (format === "json") {
     return {
       filename: `${name}.json`,

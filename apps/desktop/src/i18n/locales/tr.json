@@ -140,6 +140,7 @@
       "stopped": "{{agent}} uygulamalarınızı kullanmayı bıraktı"
     },
     "open": "DougBot'i aç",
+    "newWindow": "Yeni pencere",
     "prefs": "Tercihler…",
     "quit": "DougBot'ten çık",
     "pausedFor1h": "1 saatliğine duraklatıldı",
@@ -201,6 +202,11 @@
     "addTitle": "Çalışma alanı ekle",
     "addLead": "Zaten sahip olduklarınız, her biri kendi girişiyle burada kalır.",
     "addCloud": "DougBot'te çalışma alanı oluştur"
+  },
+  "start": {
+    "title": "Yapay zekâ ekibini kur.",
+    "lead": "Ajanların bu {{device}} üzerinde, ücretsiz, açık olduğu sürece çalışır.",
+    "haveServerAsk": "Zaten bir sunucun var mı?"
   },
   "place": {
     "title": "DougBot’un nerede?",
@@ -372,6 +378,7 @@
     "hereTailnet": "Burada çalışıyor · Tailscale ağınızda",
     "open": "Aç",
     "openNow": "Şu an açık",
+    "openNewWindow": "Yeni pencerede aç",
     "add": "Sunucu ekle…",
     "manage": "Sunucuları yönet…",
     "more": "{{host}} için diğer seçenekler",
@@ -965,6 +972,8 @@
     "tailnetOff": "DougBot'i açmak için bu {{device}} üzerinde Tailscale'i bağlayın.",
     "tailnetUp": "Terminalde: sudo tailscale up",
     "tailnetTray": "Saatin yanındaki simgesinden açın.",
+    "tailnetSilent": "Tailscale bağlı, ancak DougBot bu {{device}} üzerindeki adresinde henüz yanıt vermiyor · yeniden deneniyor…",
+    "tailnetDns": "Tailscale tercihlerinde DNS ayarının açık olduğunu kontrol edin.",
     "onlyHere": "Yalnızca bu {{device}} üzerinde kullan",
     "start": "Başlat",
     "copy": "Ayrıntıları kopyala",
@@ -994,6 +1003,7 @@
     "quit": "DougBot'ten çık",
     "servers": "Sunucular",
     "file": "Dosya",
+    "newWindow": "Yeni pencere",
     "newChannel": "Yeni kanal",
     "newAgent": "Yeni ajan",
     "search": "Ara veya sor…",

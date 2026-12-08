@@ -6,6 +6,7 @@
  */
 import { and, eq, isNull, schema } from "@dougbot/db";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { ConflictError, ValidationError } from "../errors";
 import { publishVaultChanged } from "../events";
 import { cleanAccess, type ItemRow } from "./access";
@@ -120,7 +121,7 @@ export async function importVaultKeys(
       ]);
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: "vault.keys_imported",
       target: { type: "vault", id: null },
       details: { scope, ...result },

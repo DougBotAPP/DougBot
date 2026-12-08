@@ -3,6 +3,7 @@ import { and, type Database, desc, type Executor, eq, inArray, type SQL, schema,
 import { extraUsageLeft, PLAN_PAUSE, planBinding, planState } from "@dougbot/ui/plan-state";
 import { ACCESS_COLUMNS, type AgentAccessFields, managesRoutinesOf, REACH_COLUMNS } from "./audience";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { UUID } from "./authority";
 import { forgetPlanLimit, storedPlanUsage } from "./brains/select";
 import type { BrainKind } from "./brains/types";
@@ -913,7 +914,7 @@ export async function overrideUsagePause(
   });
   await recordAudit(tx, {
     orgId: p.orgId,
-    actor: { type: "person", id: p.userId },
+    ...actingFor(p.userId),
     action: "usage.continued",
     target: { type: "agent_run", id: p.runId },
     details: { ...p.details, until: p.until },
@@ -1065,7 +1066,7 @@ export async function grantUsageOverride(
     .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.id, runId)));
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: "usage.continued",
     target: { type: "agent_run", id: runId },
     details: { via: "chat", until: null },

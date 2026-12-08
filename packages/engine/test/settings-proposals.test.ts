@@ -726,7 +726,9 @@ describe("an agent asks for its own settings on the same card (request_settings_
     expect(granted.map((t) => t.name)).toContain(REQUEST_SETTINGS_TOOL);
     expect(granted.map((t) => t.name)).not.toContain(PROPOSE_SETTINGS_TOOL);
     // No group loaded for this message: it waits on demand, and what the agent can do names it.
-    expect(describeCapabilities(presentTools(granted, undefined, []))).toContain("ask with `request_settings_change`");
+    expect(describeCapabilities(presentTools(granted, undefined, []))).toContain(
+      "`request_settings_change`, a card a person approves",
+    );
     const lodi = await lodiRun(f, f.owner.id, "oi");
     expect((await gatewayOf(f).granted(lodi)).map((t) => t.name)).not.toContain(REQUEST_SETTINGS_TOOL);
   });

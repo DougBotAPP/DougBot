@@ -21,6 +21,7 @@ import { and, type Database, desc, eq, gt, gte, isNull, lte, notInArray, or, sch
 import { getAgent } from "./agents";
 import { type ArtifactDeps, createArtifact } from "./artifacts";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { runPerson } from "./authority";
 import { channelHasAgent, requireChannelAccess } from "./channels";
 import { type openSecret, sealSecret } from "./crypto";
@@ -498,7 +499,7 @@ export async function updateMeetingSettings(
 
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: "meeting.settings_updated",
     target: { type: "meeting_settings", id: orgId },
     details: {
@@ -760,7 +761,7 @@ export async function startMeetingSession(
 
   await recordAudit(deps.db, {
     orgId: input.orgId,
-    actor: { type: "person", id: input.userId },
+    ...actingFor(input.userId),
     action: "meeting.join_requested",
     target: { type: "meeting_session", id: sessionId },
     details: { platform: parsed.platform, urlLabel: parsed.urlLabel, egressMode: cfg.egressMode, source: input.source },
@@ -849,7 +850,7 @@ export async function leaveMeetingSession(
   }
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: "meeting.leave_requested",
     target: { type: "meeting_session", id: sessionId },
   });

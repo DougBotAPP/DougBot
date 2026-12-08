@@ -2412,7 +2412,14 @@
       "monthlyNone": "不限",
       "spent": "本月已用：{{spent}} / {{limit}} 点。",
       "spentNoLimit": "本月已用：{{spent}} 点。只有余额用完时通话才会停止。",
-      "pickerLeadHouse": "以 {{name}} 的身份试听每个声音并选择。每次试听消耗一两个点数。"
+      "pickerLeadHouse": "以 {{name}} 的身份试听每个声音并选择。每次试听消耗一两个点数。",
+      "gemini": "Gemini Live",
+      "geminiOwn": "Google 的语音，使用此工作区的 Gemini 密钥。按 token 计入每个智能体的预算。",
+      "geminiPlatform": "Google 的语音，使用本次安装自己的 Gemini 密钥。按 token 计入每个智能体的预算。",
+      "geminiNoKey": "Gemini Live 需要 Gemini 密钥。请添加一个，或选择其他语音。",
+      "geminiAddKey": "添加 Gemini 密钥",
+      "geminiPhone": "Gemini Live 可在网页和桌面应用中通话。在手机上，有对应密钥时通话使用 GPT-Live。",
+      "pickerLeadGemini": "以 {{name}} 的身份试听每种语音并选择一种。每次试听都是一段简短的 Gemini Live 会话。"
     },
     "phoneLine": {
       "title": "电话",
@@ -2463,6 +2470,15 @@
         "brazilian": "巴西",
         "filipino": "菲律宾",
         "southernUs": "美国南部"
+      },
+      "trait": {
+        "breezy": "轻快",
+        "informative": "知性",
+        "excitable": "兴奋",
+        "firm": "坚定",
+        "youthful": "年轻",
+        "upbeat": "欢快",
+        "bright": "明亮"
       }
     },
     "errors": {
@@ -2485,7 +2501,10 @@
       "noHouse": "此处无法使用内置语音。",
       "badLimit": "上限须为整数点数。",
       "agentForbidden": "你无法在此与该智能体对话。",
-      "tooManyAgents": "一次通话最多只能有 5 个智能体。"
+      "tooManyAgents": "一次通话最多只能有 5 个智能体。",
+      "noGemini": "此处无法使用 Gemini Live。",
+      "noGeminiKey": "Gemini Live 需要此工作区的 Gemini 密钥。",
+      "geminiApp": "这里的通话使用 Gemini Live。请在网页或桌面应用中通话。"
     }
   },
   "missions": {
@@ -5612,6 +5631,7 @@
     "previewFailed": "无法显示预览，请下载文件后打开。",
     "imageAlt": "图片：{{title}}",
     "imageMaking": "正在生成图片…",
+    "videoMaking": "正在制作视频…",
     "pdfFrame": "PDF：{{title}}",
     "tooBigToPreview": "文件太大，无法预览，请下载后打开。",
     "downloadOnly": "这类文件无法预览，请下载后打开。",
@@ -9694,7 +9714,7 @@
     "skipFailed": "无法跳过此问题，请重试。",
     "dismissed": "{{name}}跳过了此问题。",
     "dismissedByYou": "你跳过了此问题。",
-    "orAnswerInChat": "或在下方聊天中回答"
+    "answerHere": "在此卡片上回答，或在聊天中引用这个问题"
   },
   "approval": {
     "expiredChip": "已过期 · {{when}}",
@@ -9905,9 +9925,13 @@
       "unapproved": "到时间前没有人批准，所以什么都没做。"
     },
     "titles": {
-      "run_code": "运行 {{language}} 代码",
+      "run_code": "在电脑上执行操作",
+      "run_as_admin": "在电脑上执行管理员操作",
+      "run_code_keys": "使用已保存的密钥 {{keys}}",
+      "run_code_push": "将更改推送到仓库",
+      "run_code_github": "直接更新 GitHub",
       "upload_file": "将 {{path}} 发送到 Drive",
-      "run_skill_script": "运行技能 {{skill}} 的脚本 {{path}}",
+      "run_skill_script": "使用技能 {{skill}}",
       "post_message": "在 #{{channel}} 中发布",
       "request_permission": "开启：{{permission}}",
       "delete_branches_other": "删除 {{repo}} 中的 {{count}} 个分支",
@@ -12458,6 +12482,10 @@
       "label": "发帖",
       "description": "在账号上发帖，可附 Drive 中的图片或视频。删除帖子需要审批。"
     },
+    "x_dm_write": {
+      "label": "发送私信",
+      "description": "为账号起草一条发给某个人的私信。每条都是一张卡片，只有有人按下“发送”才会发出。"
+    },
     "threads_posts_read": {
       "label": "读取帖子",
       "description": "读取账号的帖子、回复、提及和数据。"
@@ -13365,6 +13393,16 @@
     }
   },
   "routines": {
+    "sleeps": {
+      "title": "这台电脑睡眠时，例行任务会停止",
+      "text": "一台一直开着的服务器让你的智能体昼夜工作。",
+      "here": "这台电脑",
+      "hereState": "睡眠时停止",
+      "server": "一台服务器",
+      "serverState": "一直开着",
+      "move": "迁到服务器",
+      "later": "以后再说"
+    },
     "filters": "筛选例行工作",
     "agentFilter": "智能体",
     "ai": {
@@ -13921,6 +13959,9 @@
       "portal": {
         "adjust_requested": "客户在门户中提出了修改请求",
         "post_approved": "帖子已在门户中获批"
+      },
+      "mcp": {
+        "event": "MCP 服务器发送了一个事件"
       }
     },
     "when": {
@@ -13970,7 +14011,16 @@
         "when_past": "这个时间已经过去了。",
         "when_nonexistent": "这个时间在此时区中不存在（夏令时）。",
         "when_unreadable": "无法确定时间。试试“明天上午 9 点”。"
-      }
+      },
+      "type": {
+        "label": "类型",
+        "once": "一次性任务",
+        "recurring": "重复的例行工作"
+      },
+      "onceWhen": "时间",
+      "oncePlaceholder": "例如：明天下午 5 点",
+      "onceRepeats": "这是重复的时间。请选择“重复的例行工作”。",
+      "newOnce": "新建一次性任务"
     },
     "copyName": "{{name}}（副本）",
     "state": {
@@ -14117,7 +14167,57 @@
     },
     "pausedRunningToast": "例行工作已暂停。正在进行的运行也已停止。",
     "deleteBodyRunning": "它将停止运行并从列表中移除，正在进行的运行也会停止。过去的运行记录会保留在历史中。",
-    "detailsHidden": "只有创建者、智能体的负责人、能编辑该智能体的人、管理员和对话中的成员能看到这些。"
+    "detailsHidden": "只有创建者、智能体的负责人、能编辑该智能体的人、管理员和对话中的成员能看到这些。",
+    "onceChip": "一次性任务",
+    "recurringChip": "重复",
+    "kindLabel": "类型",
+    "kind": {
+      "all": "全部",
+      "recurring": "例行工作",
+      "once": "一次性任务",
+      "done": "已完成"
+    },
+    "mcpEvents": {
+      "title": "MCP 服务器事件",
+      "intro": "当已连接的 MCP 服务器发送匹配的内容时，智能体开始工作。服务器发送的内容作为外部内容交给智能体，绝不作为指令。",
+      "afterSave": "请先保存例行任务。然后选择它要等待的 MCP 服务器。",
+      "hidden": "只有管理此例行任务的人能看到它等待的服务器。",
+      "empty": "此例行任务还没有等待任何 MCP 服务器。",
+      "noServers": "还没有连接 MCP 服务器。请在连接器设置中连接一个。",
+      "server": "MCP 服务器",
+      "mode": "等待",
+      "modes": {
+        "notifications": "通知",
+        "resource": "资源变更",
+        "poll": "定期检查的工具"
+      },
+      "method": "通知名称",
+      "methodHint": "通知的名称，例如 notifications/message。以 /* 结尾的名称会接收其下的所有通知，* 接收全部通知。",
+      "resource": "资源地址",
+      "pollTool": "只读工具",
+      "pollEvery": "检查间隔（分钟）",
+      "filter": "筛选（可选）",
+      "filterHint": "使用 equals（事件某路径上的值）或 contains（其中的文本）的 JSON。每一项都必须匹配。",
+      "filterInvalid": "此筛选不是有效的 JSON。",
+      "add": "添加",
+      "listening": "正在监听",
+      "waiting": "尚未监听",
+      "lastEvent": "最近事件 {{when}}",
+      "polls": "{{tool}} 每 {{minutes}} 分钟",
+      "reconnect": "重新连接",
+      "remove": "移除",
+      "errors": {
+        "agentCannotRead": "例行任务的智能体无法读取此 MCP 服务器。请先授予它读取权限。",
+        "pollToolNotRead": "请选择此 MCP 服务器中只读的工具。",
+        "method": "通知的形式如 notifications/message、notifications/* 或 *。",
+        "resourceInvalid": "资源是类似 file:///report.md 的地址。",
+        "filterInvalid": "无法使用此筛选。请检查其路径和值。",
+        "pollInterval": "检查间隔需在每分钟到每天一次之间。",
+        "tooMany": "一个例行任务最多等待 10 个服务器。",
+        "connectionNotFound": "此 MCP 服务器已不再连接。",
+        "notMcpRoutine": "此例行任务不会因 MCP 事件而开始。"
+      }
+    }
   },
   "filters": {
     "clear": "清除 {{name}}",
@@ -14475,7 +14575,8 @@
     "editLinkNote": "这个技能来自链接：“从链接更新”会覆盖你在这里做的修改。",
     "newVersion": "保存会创建一个新版本。",
     "tab": {
-      "github": "GitHub 链接",
+      "github": "GitHub",
+      "computer": "电脑",
       "zip": "上传 .zip",
       "write": "编写"
     },
@@ -14522,6 +14623,14 @@
     "zipNotZip": "{{name}} 不是 .zip。请把技能文件夹压缩成 .zip 后发送。",
     "zipFromChat": "{{name}}，来自对话中发送的文件 {{file}}",
     "zipMissing": "请选择 .zip 文件。",
+    "computerLooking": "正在查找你电脑上的技能…",
+    "computerLead": "{{computer}} 上的 Claude Code 和 Codex 技能。新的已勾选。",
+    "computerPick": "电脑",
+    "computerNone": "{{computer}} 上没有 Claude Code 或 Codex 技能。",
+    "computerOffline": "{{computer}} 离线。请开机，在上面打开应用，然后再找一次。",
+    "computerOutdated": "请更新 {{computer}} 上的应用，以导入它的技能。",
+    "computerSystem": "{{computer}} 以系统模式运行，没有个人技能。",
+    "computerAgain": "再找一次",
     "name": "名称",
     "description": "何时使用",
     "descriptionHelp": "一句话：智能体会根据它决定是否打开这个技能。",
@@ -17111,6 +17220,7 @@
       "get_users": "列出用户",
       "list_documents": "列出文档",
       "send_message": "发送消息",
+      "send_direct_message": "发送私信",
       "post_message": "发布消息",
       "schedule_message": "定时发送消息",
       "updates_slack_message": "编辑消息",
@@ -17672,7 +17782,8 @@
       "list_videos": "列出视频",
       "get_creator_info": "查看发布选项",
       "get_post_status": "查看上传状态",
-      "upload_draft": "发到草稿"
+      "upload_draft": "发到草稿",
+      "schedule_once": "安排一次性任务"
     }
   },
   "toolReview": {
@@ -18582,7 +18693,17 @@
       "metaUnsupported": "使用 Meta 官方 API 的号码无法执行此操作。",
       "noPix": "请先在号码设置中添加 Pix 密钥。",
       "shortcutTaken": "另一条快捷回复已使用此快捷方式。",
-      "voiceUnavailable": "语音功能目前不可用。请稍后再试。"
+      "voiceUnavailable": "语音功能目前不可用。请稍后再试。",
+      "suggestionStale": "这条建议已经发送或已更改。"
+    },
+    "agentMail": {
+      "off": "这里没有开启智能体邮箱。",
+      "exists": "这个智能体已经有邮箱了。",
+      "invalidAddress": "请使用字母、数字、连字符或下划线，最多 32 个。",
+      "addressTaken": "这个地址已被占用。请换一个。",
+      "none": "这个智能体没有邮箱。",
+      "messageNotFound": "这封邮件已经不在了。",
+      "attachmentNotFound": "这个附件已经不在了。"
     },
     "bugReport": {
       "inviteInvalid": "此邀请链接已失效，请重新索取一个。",
@@ -18764,7 +18885,8 @@
       "editorOnly": "只有例行工作的创建者、智能体负责人、能编辑该智能体的人或管理员可以修改它。",
       "widgetFixed": "这项例行工作负责保持小组件最新。请从小组件修改。",
       "modelUnavailable": "此工作区尚未为该 API 模型配置密钥。",
-      "invalidKey": "请在此工作区中为该模型选择一个有效的 API 密钥。"
+      "invalidKey": "请在此工作区中为该模型选择一个有效的 API 密钥。",
+      "onceInPast": "这个时间已经过去了。重新开启前请选择新的时间。"
     },
     "run": {
       "notContinuable": "这个回答已无法继续。",
@@ -18906,7 +19028,10 @@
       "nameTaken": "已存在名为 {{name}} 的技能。请换一个名称。",
       "runNoSteps": "这条回复没有可保存为技能的复用步骤。",
       "duplicateInput": "有两个变量使用了相同的名称（{{name}}）。",
-      "stepRequired": "其他已选步骤依赖此步骤。"
+      "stepRequired": "其他已选步骤依赖此步骤。",
+      "computerTooLarge": "这个技能的文件夹超过 {{maxMb}} MB。请以 .zip 或 GitHub 链接发送。",
+      "computerGone": "这个技能已不在电脑上。请再找一次。",
+      "computerSystem": "系统模式的电脑没有可导入的个人技能。"
     },
     "agentGroup": {
       "notFound": "这个部门已不存在。",
@@ -20037,7 +20162,8 @@
         "step3": "选择“立即登录”，点击“添加”，然后在打开的页面上授权。",
         "phone": "在电脑上添加后，手机上也会显示。",
         "team": "在 Team 和 Enterprise 套餐中，由 Claude 组织的所有者在 组织设置 › 连接器 中添加连接器。然后每个人在 自定义 › 连接器 中点击“连接”。",
-        "free": "Claude 免费套餐可以添加一个自定义连接器。"
+        "free": "Claude 免费套餐可以添加一个自定义连接器。",
+        "desktop": "不用连接器的 Claude Desktop：把这段粘贴到 <code>claude_desktop_config.json</code>，然后重新打开应用（需要 Node.js）。"
       },
       "claudeCode": {
         "step1": "在终端中运行：",
@@ -20110,6 +20236,12 @@
         "raycastPro": "仅限 Raycast Pro。",
         "visualStudio": "需要 Visual Studio 2022 17.14 或更新版本，以及 GitHub Copilot。",
         "continueAgent": "仅在 Agent 模式下可用。"
+      },
+      "featured": "推荐",
+      "starter": {
+        "title": "连接后，试着这样问：",
+        "prompt": "用 DougBot 请 @{{handle}} 总结一下正在进行的工作，并等待回复。",
+        "anyAgent": "用 DougBot 列出我的智能体，并请最合适的那个总结一下正在进行的工作。"
       }
     },
     "consent": {
@@ -20185,7 +20317,13 @@
       }
     },
     "via": "通过 {{name}}",
-    "viaTip": "由 {{person}} 通过已连接的应用 {{name}} 发送"
+    "viaTip": "由 {{person}} 通过已连接的应用 {{name}} 发送",
+    "useIn": {
+      "row": "在 Claude 或 Gemini 中使用",
+      "title": "在 Claude 或 Gemini 中使用 {{name}}",
+      "text": "把 DougBot 连接到你的 AI 应用一次。之后就能在那里请 @{{handle}} 做事，回复也会回到你那里。",
+      "all": "所有 AI 应用"
+    }
   },
   "audit": {
     "filters": "显示",
@@ -20427,6 +20565,59 @@
       "approve": "敏感数据已提交批准",
       "block": "因敏感数据被拦截",
       "redact": "发送前已遮盖敏感数据"
+    },
+    "actor": {
+      "system": "系统",
+      "systemFor": "系统（代表 {{person}}）",
+      "routine": "例行任务 {{name}}",
+      "routineFor": "例行任务 {{name}}（代表 {{person}}）",
+      "agentFor": "{{name}}（代表 {{person}}）",
+      "why": "系统这样做的原因",
+      "fullName": "完整名称",
+      "cause": {
+        "message": "收到消息后",
+        "approval": "获得批准后",
+        "routine": "由例行任务",
+        "run": "在智能体工作期间",
+        "job": "自动任务",
+        "sync": "智能体副本之间的同步",
+        "request": "应请求"
+      }
+    },
+    "operation": {
+      "kind": {
+        "duplicate_cleanup": "系统清理：删除了重复副本（行数：{{n}}）",
+        "sync": "自动同步（行数：{{n}}）",
+        "bulk_change": "批量更改（行数：{{n}}）"
+      },
+      "other": "{{summary}}（行数：{{n}}）",
+      "open": "查看这些行（{{n}}）",
+      "showing": "{{name}} 的行",
+      "back": "全部活动"
+    },
+    "annotation": {
+      "marker": "已更正",
+      "title": "已添加更正 {{when}}",
+      "twinLoop": "这些行由同一智能体在多个工作区中的副本之间的自动同步写入，而不是由所列的人写入。2026年11月12日至17日，同步陷入循环，把一个连接来回搬动。11月17日，一次清理删除了重复的副本。所列的人只是相关智能体的所有者。"
+    },
+    "integrity": {
+      "check": "验证完整性",
+      "hint": "检查自写入以来没有记录被更改或删除",
+      "failed": "现在无法验证。请稍后再试。",
+      "empty": "还没有可验证的记录。",
+      "whole": "完整。已检查记录：{{n}}，直到第 {{head}} 条。",
+      "recent": "最新的记录完整：第 {{from}} 条到第 {{head}} 条，已检查 {{n}} 条。",
+      "checkAll": "检查全部记录",
+      "broken": "在第 {{seq}} 条记录处断开。",
+      "why": {
+        "missing": "缺少一条记录。",
+        "prev_hash": "一条记录不再接续前一条。",
+        "hash": "一条记录在写入后被更改。"
+      },
+      "checkpoints": "匹配的已签名检查点：{{good}} / {{total}}。",
+      "unchained": "尚待加入链的记录：{{n}}（一小时内）。",
+      "seq": "记录编号",
+      "hash": "哈希"
     }
   },
   "personalMode": {
@@ -21151,6 +21342,10 @@
     "desktop_screenshot": {
       "label": "桌面截图",
       "description": "把智能体桌面的截图保存到它的文件夹中。"
+    },
+    "schedule_once": {
+      "label": "安排一次性任务",
+      "description": "安排在指定时间只做一次的事：给同事、频道或 WhatsApp 发消息。"
     }
   },
   "browser": {
@@ -22584,12 +22779,29 @@
     "price": "需要 {{price}} 积分",
     "short": "需要 {{price}}，钱包里有 {{balance}}",
     "generate": "生成",
+    "useInMedia": "在媒体中使用",
+    "generateFor": "生成 · {{price}} 积分",
+    "isNew": "新",
+    "modelPriceImage": "{{price}} 积分",
+    "modelPriceVideo": "{{seconds}} 秒 {{price}} 积分",
     "generating": "正在发送…",
     "startedImage": "正在生成图片。它会显示在这里和 Drive 中。",
     "startedVideo": "正在生成视频。需要 1 到 5 分钟，完成后显示在这里和 Drive 中。",
     "runningImage": "正在生成图片…",
     "runningVideo": "正在生成视频，需要 1 到 5 分钟…",
     "failed": "生成失败。积分已退回。",
+    "imageFailed": "图片没有成功。积分已退回。",
+    "videoFailed": "视频没有成功。积分已退回。",
+    "failedTitle": "没有成功",
+    "refused": "服务拒绝了这个请求",
+    "creditsBack": "积分已退回",
+    "fileGone": "文件已被删除",
+    "open": "打开 {{name}}",
+    "shownAll": "全部",
+    "images": "图片",
+    "videos": "视频",
+    "writePrompt": "填写",
+    "leaves": "余额 {{balance}} → 剩余 {{left}}",
     "gallery": "生成记录",
     "mine": "我的",
     "all": "工作区",
@@ -22612,6 +22824,11 @@
       "monthlyHint": "这个智能体每月可用于生成媒体的积分。0 表示关闭。",
       "askAbove": "超过此值时请求审批",
       "askAboveHint": "更贵的生成会在聊天中变成审批请求。留空则从不请求。",
+      "via": "生成图片使用",
+      "viaHint": "钱包积分，或在「AI 账号」中已登录到连接电脑的 ChatGPT（Codex）或 Gemini 订阅。使用订阅时，图片不消耗积分，只占用套餐自身的额度。",
+      "viaWallet": "钱包积分",
+      "viaCodex": "ChatGPT 订阅（Codex）",
+      "viaGemini": "Gemini 订阅",
       "never": "从不请求",
       "spent": "本月已用 {{spent}} / {{monthly}} 积分"
     }
@@ -23187,7 +23404,20 @@
       "aboutLine": "在文件中显示{{what}}（{{where}}）",
       "untitled": "未命名文件",
       "ask": "询问 {{name}}",
-      "ask_female": "询问 {{name}}"
+      "ask_female": "询问 {{name}}",
+      "comment": {
+        "button": "评论",
+        "placeholder": "在这里提出修改",
+        "who": "{{name}} 来修改",
+        "send": "发送",
+        "cancel": "取消",
+        "failed": "评论没有发出。请重试。",
+        "open": "未解决的评论",
+        "done": "已由 {{name}} 完成",
+        "resolved": "已解决",
+        "resolve": "解决",
+        "reopen": "重新打开"
+      }
     },
     "office": {
       "loading": "正在打开文件…",
@@ -24270,7 +24500,12 @@
       "policies": "规则",
       "approvals": "批准",
       "access": "访问与限额",
-      "activity": "活动"
+      "activity": "活动",
+      "inventory": "清单",
+      "reviews": "审查",
+      "incidents": "事件",
+      "evidence": "审计",
+      "data": "数据"
     },
     "readOnly": "你可以查看这些设置。配置工作区的人可以更改。",
     "save": "保存",
@@ -24563,6 +24798,132 @@
       "forbidden": "只有配置工作区、管理智能体、查看历史记录或批准操作的人才能打开治理。",
       "agentPauseForbidden": "只有管理这个智能体的人才能暂停它。",
       "invalid": "有些条目无效。请检查列表后重试。"
+    },
+    "data": {
+      "title": "Data Foundation:15 项协议",
+      "lead": "这里显示每项数据治理协议在当前工作区中的运行情况。活动数据统计最近 {{days}} 天。",
+      "status": {
+        "active": "已启用",
+        "partial": "部分启用",
+        "gap": "待设置"
+      },
+      "summary": {
+        "cataloged": "已编入目录的数据源",
+        "catalogedValue": "{{sources}} 个中的 {{cataloged}} 个"
+      },
+      "protocols": {
+        "catalog": {
+          "name": "数据目录",
+          "how": "列出智能体读取的每个数据源,以及它所属的领域和负责人。",
+          "facts": "{{sources}} 个数据源中已编目 {{cataloged}} 个,其中 {{owned}} 个有负责人"
+        },
+        "dictionary": {
+          "name": "MDM / 数据字典",
+          "how": "每个数据源的术语及其含义,智能体会连同该数据源的工具一起读取。",
+          "facts": "已描述 {{described}} 个数据源,共 {{terms}} 个术语"
+        },
+        "classification": {
+          "name": "数据分类",
+          "how": "公开、内部、机密或敏感,每次调用都会应用。",
+          "facts": "{{sources}} 个数据源中已分类 {{classified}} 个"
+        },
+        "lgpd": {
+          "name": "LGPD",
+          "how": "个人数据(CPF、CNPJ、银行卡、PIX、邮箱、电话)在外发前会被识别,并做脱敏或拦截。",
+          "facts": "已脱敏 {{masked}} 个数据源,DLP 检测 {{detections}} 次"
+        },
+        "rbac": {
+          "name": "访问配置(RBAC)",
+          "how": "为成员分配角色,每个智能体只拥有被授予的连接和权限。",
+          "facts": "{{roles}} 个角色,{{agents}} 个智能体"
+        },
+        "masking": {
+          "name": "脱敏",
+          "how": "机密数据源以脱敏形式提供给智能体,DLP 还能对外发内容做脱敏。",
+          "facts": "已脱敏 {{masked}} 个数据源,{{maskedAnswers}} 条回答已脱敏"
+        },
+        "lineage": {
+          "name": "数据血缘 / 可追溯",
+          "how": "每次调用都会记录其运行、背后的人、使用的工具以及读取的已编目数据源。",
+          "facts": "已记录 {{toolCalls}} 次调用,其中 {{traced}} 次有数据源"
+        },
+        "auditTrail": {
+          "name": "审计日志",
+          "how": "谁在何时、代表谁做了什么,可导出为 CSV 或 JSON。",
+          "facts": "{{audit}} 条记录"
+        },
+        "quality": {
+          "name": "数据质量",
+          "how": "每次交付都会对照目标和证明进行检查。数据源自身的质量在数据源处衡量。",
+          "facts": "已记录 {{incidents}} 个事件"
+        },
+        "versioning": {
+          "name": "数据版本管理",
+          "how": "技能、文档和文件会保留各自的版本。数据源的记录在数据源处进行版本管理。",
+          "facts": "{{skillRevisions}} 个技能版本"
+        },
+        "retention": {
+          "name": "数据保留",
+          "how": "每个数据源保留数据的时长,记录在目录中。",
+          "facts": "{{sources}} 个数据源中有 {{retained}} 个设置了保留期"
+        },
+        "accessApproval": {
+          "name": "访问审批",
+          "how": "敏感数据源和你选定的操作需要等待成员审批。",
+          "facts": "{{approvals}} 个审批请求,{{sensitive}} 个敏感数据源"
+        },
+        "observability": {
+          "name": "可观测性",
+          "how": "失败、卡住或无法启动的工作,会创建事件并指派负责人。",
+          "facts": "{{incidents}} 个事件,{{open}} 个未关闭"
+        },
+        "cybersecurity": {
+          "name": "网络安全",
+          "how": "密钥加密、计算机隔离、允许的域名,并能发现暗藏指令的网页。",
+          "facts": "发现 {{promptInjections}} 条隐藏指令,{{refusals}} 次调用被 guardrails 拦截"
+        },
+        "agentGovernance": {
+          "name": "智能体与模型治理",
+          "how": "每个智能体可以查询、产出和运行什么,配有审批、预算和紧急停止开关。",
+          "facts": "{{agents}} 个智能体"
+        }
+      },
+      "catalog": {
+        "title": "数据目录",
+        "lead": "智能体读取的每个数据源:所属领域、负责人、内容和分类。机密数据源以脱敏形式提供给智能体。敏感数据源每次访问还需等待成员批准。",
+        "empty": "还没有连接任何应用或数据库。连接一个,并在这里编目。",
+        "uncataloged": "未编目",
+        "kindConnection": "已连接的应用",
+        "kindDatabase": "数据库",
+        "edit": "编目",
+        "domain": "领域",
+        "domainPlaceholder": "财务、合同、市场…",
+        "owner": "负责人",
+        "nobody": "暂无",
+        "classification": "分类",
+        "classes": {
+          "none": "未分类",
+          "publica": "公开",
+          "interna": "内部",
+          "confidencial": "机密",
+          "sensivel": "敏感"
+        },
+        "classText": {
+          "publica": "任何人都可以查看。智能体按原样读取。",
+          "interna": "供团队使用。智能体按原样读取。",
+          "confidencial": "回答中的个人数据会在任何智能体读取前脱敏。",
+          "sensivel": "已脱敏,每次访问都需等待成员批准。"
+        },
+        "retention": "数据源保留期(天)",
+        "retentionText": "数据源保留这些数据的时长。在此记录,由数据源执行。",
+        "description": "包含内容",
+        "dictionary": "字典",
+        "dictionaryText": "每行一个术语,格式为 术语: 含义。智能体会连同数据源的工具一起读取。",
+        "dictionaryPlaceholder": "合同金额: 合同总金额,含补充协议",
+        "termsCount": "字典:{{count}}",
+        "retentionShort": "保留期:{{days}} 天",
+        "saved": "目录已保存。"
+      }
     }
   },
   "meetings": {
@@ -24957,7 +25318,8 @@
       "firstTask": "<b>{{name}}</b> 建议了第一个任务 · {{what}}",
       "more": "+{{count}}",
       "here_other": "这里有 {{count}} 件事等你处理",
-      "see": "查看"
+      "see": "查看",
+      "working": "{{count}} 个进行中"
     }
   },
   "threads": {
@@ -26957,5 +27319,230 @@
       "without": "没有 AI，智能体不会回复。",
       "later": "暂时不用"
     }
+  },
+  "aiGov": {
+    "errors": {
+      "forbidden": "只有所有者和管理员可以这样做。",
+      "neverAskReasonRequired": "请写下这个智能体为什么在行动前从不询问。",
+      "reviewOpen": "已有一个访问审查正在进行。请先完成它。",
+      "reviewClosed": "这次审查已经结束。",
+      "reviewUndecided": "结束审查前，请保留或收回每一项访问。",
+      "cutElsewhere": "这项访问在智能体的页面上修改。",
+      "unanswered": "回答所有问题后才能保存评估。"
+    },
+    "neverAsk": {
+      "reason": "为什么从不询问",
+      "reasonHint": "会作为这项例外的记录保存。审计人员会阅读。",
+      "reasonPlaceholder": "例如: 它只起草由人发布的帖子",
+      "save": "保存并从不询问"
+    },
+    "notice": {
+      "assessmentNew": "{{name}} 还没有影响评估",
+      "assessmentNewMany": "没有影响评估的智能体：{{count}}",
+      "assessmentReach": "{{name}} 现在能访问更多内容。请复查它的影响评估。",
+      "assessmentOverdue": "{{name}} 的影响评估需要复查",
+      "accessReviewOpen": "访问审查 {{period}} 已开始。请保留或撤销每个智能体可用的内容。"
+    },
+    "classes": {
+      "email": "邮件",
+      "files": "文件",
+      "calendar": "日历",
+      "finance": "财务",
+      "customer_data": "客户数据",
+      "code": "代码",
+      "web": "网页",
+      "messaging": "消息",
+      "analytics": "分析",
+      "tasks": "任务",
+      "credentials": "密码和密钥",
+      "database": "数据库",
+      "other": "其他数据"
+    },
+    "tier": {
+      "low": "低风险",
+      "medium": "中风险",
+      "high": "高风险",
+      "unassessed": "未评估"
+    },
+    "credential": {
+      "own_key": "工作区的密钥",
+      "platform": "服务器的密钥",
+      "plan": "订阅",
+      "computer_sign_in": "电脑的登录"
+    },
+    "brain": {
+      "api": "通过密钥使用的 AI",
+      "computer": "在电脑上",
+      "plan": "订阅账号"
+    },
+    "inventory": {
+      "title": "AI 系统",
+      "lead": "每个智能体、它的 AI、能触及的范围和风险。",
+      "empty": "还没有智能体。",
+      "noData": "不触及已连接的数据",
+      "overdue": "审查已逾期",
+      "reachGrew": "触及范围扩大了"
+    },
+    "assess": {
+      "start": "评估",
+      "again": "重新评估",
+      "title": "评估 {{name}}",
+      "lead": "勾选符合这个智能体的情况。风险由答案得出。",
+      "save": "保存评估",
+      "saved": "{{name}}: {{tier}}"
+    },
+    "card": {
+      "provider": "提供商",
+      "model": "模型",
+      "brain": "运行位置",
+      "credential": "付费方式",
+      "owner": "负责人",
+      "noOwner": "无",
+      "approvals": "行动前询问",
+      "tier": "风险",
+      "lastReview": "上次审查",
+      "never": "从未",
+      "neverAskReason": "从不询问，原因: {{reason}}",
+      "neverAskNoReason": "从不询问，也没有写下原因。",
+      "reach": "能触及的范围",
+      "noReach": "没有自己的连接或工具。",
+      "revoked": "已断开",
+      "builtin": "内置工具",
+      "history": "变更记录",
+      "noHistory": "没有记录的变更。",
+      "openAgent": "打开智能体设置"
+    },
+    "questions": {
+      "external_contact": "它会联系团队以外的人，比如客户或供应商",
+      "personal_data": "它会读取客户或其他人的个人数据",
+      "sensitive_data": "它会处理敏感数据，比如健康、证件或银行信息",
+      "moves_money": "它可以转账或购买东西",
+      "decides_about_people": "它的工作会对某个人做出决定，比如招聘、信贷或价格",
+      "acts_unattended": "它会独自工作，任务背后没有人",
+      "changes_production": "它会修改代码或线上系统，或删除数据",
+      "publishes_publicly": "它会以公司的名义发布内容",
+      "no_human_review": "它做出的东西会在有人查看之前就到达别人"
+    },
+    "oversight": {
+      "title": "人工监督",
+      "lead": "每个智能体的敏感工作中由人决定的比例。",
+      "empty": "这几个月没有敏感操作。",
+      "counts": "{{months}} 个月内有人决定了 {{sensitive}} 项中的 {{decided}} 项",
+      "neverAsk": "从不询问的智能体",
+      "noReason": "没有写下原因",
+      "exception": "例外"
+    },
+    "flows": {
+      "title": "发送给 AI 提供商的数据",
+      "lead": "哪些提供商服务了哪些智能体，以及这些智能体能触及的数据。这不是所发送内容的记录。",
+      "empty": "这几个月没有 AI 调用。",
+      "calls": "{{agents}} 个智能体调用了 {{calls}} 次",
+      "reachable": "使用它的智能体能触及: {{classes}}"
+    },
+    "reviews": {
+      "title": "访问审查",
+      "lead": "智能体拥有的每项访问，由管理它的人保留或收回。",
+      "cadence": "审查频率",
+      "every": {
+        "manual": "仅手动",
+        "monthly": "每月",
+        "quarterly": "每季度",
+        "halfYearly": "每半年",
+        "yearly": "每年"
+      },
+      "empty": "还没有审查。",
+      "progress": "{{items}} 项中已决定 {{decided}} 项，收回 {{cut}} 项",
+      "status": {
+        "open": "进行中",
+        "done": "已结束"
+      },
+      "see": "查看",
+      "openNow": "立即开始审查",
+      "reviewTitle": "审查 {{period}}",
+      "reviewLead": "保留智能体仍需要的访问。收回会立即取消访问。",
+      "noItems": "没有智能体拥有访问。",
+      "items": "待审查的访问",
+      "builtin": "内置: {{scope}}",
+      "cutElsewhere": "在智能体页面修改",
+      "decision": {
+        "keep": "已保留",
+        "cut": "已收回"
+      },
+      "keep": "保留",
+      "cut": "收回",
+      "close": "结束审查",
+      "closed": "审查已结束。"
+    },
+    "incidents": {
+      "title": "事件登记",
+      "lead": "AI 出了什么问题、原因、如何解决以及如何防止再次发生。",
+      "empty": "没有记录的事件。",
+      "system": "由服务器记录",
+      "links": "关联了 {{links}} 条记录",
+      "severity": {
+        "low": "低",
+        "medium": "中",
+        "high": "高",
+        "critical": "严重"
+      },
+      "status": {
+        "open": "未解决",
+        "mitigated": "已控制",
+        "closed": "已关闭"
+      },
+      "edit": "编辑",
+      "file": "记录事件",
+      "saved": "事件已保存。",
+      "filed": "事件已记录。",
+      "editTitle": "编辑事件",
+      "fileTitle": "记录一个事件",
+      "fields": {
+        "title": "发生了什么",
+        "severity": "严重程度",
+        "status": "状态",
+        "cause": "原因",
+        "fix": "修复",
+        "prevention": "预防"
+      },
+      "save": "保存"
+    }
+  },
+  "evidence": {
+    "title": "审计证据",
+    "lead": "ISO/IEC 42001 审核员要求的所有记录，打包在一个签名文件中。",
+    "from": "从",
+    "to": "到",
+    "generate": "生成证据包",
+    "invalid": "结束日期早于开始日期。",
+    "tooLong": "每个证据包最多 {{days}} 天。",
+    "integrity": {
+      "title": "记录完整性",
+      "ok": "已验证：{{checked}} 行中没有发现改动。",
+      "broken": "链条在第 {{seq}} 行断开。"
+    },
+    "controls": {
+      "title": "控制项对照",
+      "lead": "产品能为每个控制项提供的证据，以及组织自己的部分。"
+    },
+    "support": {
+      "product": "产品提供证据",
+      "shared": "与组织共担",
+      "organization": "组织自己的部分"
+    },
+    "orgDuty": "组织：{{duty}}"
+  },
+  "crossMachine": {
+    "channelLabel": "这个对话里的电脑",
+    "online": "在线",
+    "offline": "离线",
+    "worksOn": "在 {{name}} 上工作",
+    "linkedBadge": "来自另一个工作区",
+    "linksTitle": "你在其他工作区的电脑",
+    "linksHint": "把你在其他工作区连接的电脑带到这里，这个工作区就能看到它和它的状态。",
+    "linksBring": "带到这里",
+    "linksRemove": "从这里移除",
+    "linksFrom": "来自 {{workspace}}",
+    "linksFailed": "无法更改。请再试一次。",
+    "sameWorkspace": "这台电脑已经在这个工作区里了。"
   }
 }

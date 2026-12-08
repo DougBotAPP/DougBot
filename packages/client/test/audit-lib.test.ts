@@ -30,6 +30,12 @@ const row = (over: Partial<AuditRow> = {}): AuditRow => ({
   outcome: "done",
   approval: null,
   secret: null,
+  seq: null,
+  hash: null,
+  operationId: null,
+  operation: null,
+  cause: null,
+  annotations: [],
   ...over,
 });
 
@@ -78,7 +84,11 @@ describe("Auditoria in words (web and phone)", () => {
     // About what, as the call's approval card says it, never the server's English title ("Gmail: Send").
     expect(auditSubLine(t, row())).toBe("approval.titles.action.send · audit.behind.person(Bia) · #geral");
     const expired = row({ actor: { type: "system", id: null, name: null }, action: "approval.expired", details: {} });
-    expect(auditSentence(t, expired, "en")).toEqual({ name: null, text: "audit.change.approval.expired" });
+    // Every row names who did it: the system, for the person it acted for (doug-0152 §3).
+    expect(auditSentence(t, expired, "en")).toEqual({
+      name: "audit.actor.systemFor(Bia)",
+      text: "audit.change.approval.expired",
+    });
     const gone = row({ actor: { type: "person", id: "u1", name: "Bia" }, action: "channel.deleted", details: {} });
     expect(auditSentence(t, gone, "en").text).toBe(
       "audit.change.pattern(audit.change.verb.deleted,audit.change.area.channel)",

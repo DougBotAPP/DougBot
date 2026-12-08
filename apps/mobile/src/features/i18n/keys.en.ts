@@ -60,6 +60,8 @@ export const featureKeysEn = {
     startDictate: "Dictate a message",
     turnOnVoice: "Turn on voice",
     starting: "Calling {{name}}",
+    /** A press of Dictate: never "Calling" (docs/adr/doug-0155-iphone-action-button-dictation.md). */
+    dictating: "Dictating to {{name}}",
     signInTitle: "Sign in to talk to your agent",
     signInBody: "The conversation starts as soon as you sign in.",
     bar: {
@@ -72,14 +74,18 @@ export const featureKeysEn = {
     },
     ios: {
       title: "On this iPhone",
-      action: "Action Button",
+      /** iOS 18's control: one press records, the next sends (doug-0155). */
+      control: "Action Button",
+      controlSteps:
+        "In the iPhone's Settings, open Action Button, choose Controls and pick Dictate to DougBot. Press it once to record and again to send. iOS 18 or later.",
+      action: "Action Button with a shortcut",
       actionSteps:
-        "In the iPhone's Settings, open Action Button, choose Shortcut and pick Talk to Agent or Dictate to Agent.",
+        "In the iPhone's Settings, open Action Button, choose Shortcut and pick Dictate to DougBot or Talk to DougBot.",
       lock: "Lock Screen button",
       lockSteps:
         "Hold the Lock Screen, tap Customize, remove one of the bottom buttons, tap + and choose Shortcut. iOS 18 or later.",
       siri: "With Siri",
-      siriSteps: "Say: Talk to my agent in DougBot.",
+      siriSteps: "Say: Talk to my agent in DougBot. Or: Dictate to my agent in DougBot.",
       backTap: "Back of the iPhone",
       backTapSteps: "In the iPhone's Settings, open Accessibility, Touch, Back Tap and pick the shortcut.",
       openApp: "Open the Shortcuts app",
@@ -90,6 +96,10 @@ export const featureKeysEn = {
     stop: {
       confirm: {
         title: "Talk to {{name}}?",
+        body: "A link opened this screen. Your microphone is off until you tap the button.",
+      },
+      confirmDictate: {
+        title: "Dictate to {{name}}?",
         body: "A link opened this screen. Your microphone is off until you tap the button.",
       },
       off: { title: "Shortcuts are off", body: "Turn them on to talk to an agent from outside the app." },
@@ -104,6 +114,8 @@ export const featureKeysEn = {
         body: "You can dictate or write to {{name}}. Whoever runs the workspace can turn voice on.",
       },
       dictateOff: { title: "Voice messages are off in this workspace", body: "You can still write to {{name}}." },
+      /** `voice.allowed` said no, before the conversation opens. */
+      dictateLimit: { title: "That's a lot of audio for today", body: "Write to {{name}} and try again tomorrow." },
       micBlocked: {
         title: "The microphone is blocked",
         body: "Allow the microphone in the phone's Settings. The conversation starts when you come back.",

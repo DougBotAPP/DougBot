@@ -13,9 +13,18 @@ import {
 } from "@dougbot/adapters";
 import { and, type Database, eq, gte, isNull, lt, ne, or, schema, sql } from "@dougbot/db";
 import { getAgentCached } from "./agents";
-import { type ArtifactActor, type ArtifactDeps, createFileArtifact, storedFileOfArtifact } from "./artifacts";
+import {
+  type ArtifactActor,
+  type ArtifactDeps,
+  createFileArtifact,
+  fileArtifacts,
+  storedFileOfArtifact,
+} from "./artifacts";
+import { folderAtPath } from "./drive-folders";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
 import { publishMessageCreated } from "./events";
+import type { MachineCaller } from "./machine-hub";
+import { drawOnPlan, PLAN_IMAGE_NAMES, type PlanImageKind } from "./media-plan";
 import { insertMessage, messageView } from "./messages";
 import { enqueue, type JobHandler, PermanentJobError } from "./outbox";
 import { replyThreadOf } from "./runs";
@@ -40,7 +49,9 @@ export const MEDIA_POLL_JOB = "media.poll";
 
 /** How long `generate_image` waits for the picture inside the call before it hands the rest to `media.poll`. */
 const IMAGE_WAIT_MS = 150_000;
-const POLL_EVERY_MS = 4_000;
+// Measured 2026-12-08: Nano Banana 2.1 at 2K finished in the service 34 s after the ask and reached the Drive 3.7 s
+// later, most of that this wait between looks. The service asks its provider again on a look past 1 s.
+const POLL_EVERY_MS = 1_500;
 /** The job's rhythm while the service says a generation is running, and when it stops asking. */
 const JOB_EVERY_MS = 10_000;
 const JOB_GIVE_UP_MS = 60 * 60_000;
@@ -54,6 +65,11 @@ export interface MediaDeps {
    * notices (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-06): `DougWallet.observe`.
    */
   observeWallet?: ((orgId: string, spendable: number) => void) | null;
+  /**
+   * The connected computers, for an agent whose `generate_image` draws on a ChatGPT or Gemini plan
+   * (docs/adr/doug-0159-images-from-a-plan.md); absent: only the wallet draws.
+   */
+  machines?: MachineCaller | null;
 }
 
 export type MediaRow = typeof mediaGenerations.$inferSelect;
@@ -564,8 +580,9 @@ async function saveFile(deps: MediaDeps, zim: ZimMedia, row: MediaRow, options: 
     }.${ext}`,
     contentType: file.contentType,
     bytes: file.bytes,
-    note: `${row.model} · ${row.credits} créditos`,
+    note: `${row.model} · ${row.credits} créditos · geração ${row.id}`,
   });
+  await fileInMediaFolder(deps, actor, row, artifact.id);
   const [done] = await deps.db
     .update(mediaGenerations)
     .set({ status: "succeeded", artifactId: artifact.id, finishedAt: new Date() })
@@ -586,6 +603,91 @@ async function saveFile(deps: MediaDeps, zim: ZimMedia, row: MediaRow, options: 
   return done ?? row;
 }
 
+/** Where generations land in the Drive: one folder per kind under "Mídia", made the first time. */
+export const MEDIA_FOLDERS: Record<"image" | "video", string> = { image: "Mídia/Imagens", video: "Mídia/Vídeos" };
+
+/**
+ * Files a new generation in its kind's folder. A folder that can't be made or a file that can't be moved (a person
+ * without "upload files", a name taken by something else) leaves the file where it was saved: the generation is never
+ * lost over where it sits.
+ */
+async function fileInMediaFolder(deps: MediaDeps, actor: ArtifactActor, row: MediaRow, artifactId: string) {
+  try {
+    const folder = await folderAtPath(deps.artifacts, actor, row.orgId, MEDIA_FOLDERS[row.kind], { create: true });
+    if (folder?.id) await fileArtifacts(deps.artifacts, actor, row.orgId, [artifactId], folder.id);
+  } catch {
+    // Kept where it was saved.
+  }
+}
+
+/** What a Drive file made by a generation says of it: its id, its model and how it was asked. */
+export interface MediaGenerationFact {
+  id: string;
+  kind: "image" | "video";
+  model: string;
+  prompt: string;
+  quality: string | null;
+  aspect: string | null;
+  seconds: number | null;
+  credits: number;
+  agentId: string | null;
+  createdAt: string;
+}
+
+/** The generation a Drive file came from, or null for a file no generation made. */
+export async function generationOfArtifact(
+  db: Database,
+  orgId: string,
+  artifactId: string,
+): Promise<MediaGenerationFact | null> {
+  const [row] = await db
+    .select()
+    .from(mediaGenerations)
+    .where(and(eq(mediaGenerations.orgId, orgId), eq(mediaGenerations.artifactId, artifactId)))
+    .limit(1);
+  if (!row) return null;
+  const o = row.options as Partial<MediaRow["options"]>;
+  return {
+    id: row.id,
+    kind: row.kind,
+    model: row.model,
+    prompt: row.prompt,
+    quality: o.quality ?? null,
+    aspect: o.aspect ?? null,
+    seconds: row.kind === "video" ? (o.seconds ?? null) : null,
+    credits: row.credits,
+    agentId: row.agentId,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+/** A generation as its reply holds its place (`meta.generations`). */
+function pendingOf(row: MediaRow) {
+  const aspect = (row.options as Partial<MediaRow["options"]>).aspect;
+  return { id: row.id, kind: row.kind, ...(aspect ? { aspect } : {}) };
+}
+
+/**
+ * A reply already holds this generation's place (`meta.generations`): it shows the file there itself, so no second
+ * message brings it.
+ */
+async function shownInReply(db: Database, row: MediaRow): Promise<boolean> {
+  if (!row.channelId) return false;
+  const [hit] = await db
+    .select({ id: schema.messages.id })
+    .from(schema.messages)
+    .where(
+      and(
+        eq(schema.messages.orgId, row.orgId),
+        eq(schema.messages.channelId, row.channelId),
+        gte(schema.messages.createdAt, row.createdAt),
+        sql`${schema.messages.meta} @> ${JSON.stringify({ generations: [{ id: row.id }] })}::jsonb`,
+      ),
+    )
+    .limit(1);
+  return Boolean(hit);
+}
+
 /** The agent's message with its file (or why there's none), in the conversation it asked from. */
 async function postFromAgent(
   deps: MediaDeps,
@@ -594,6 +696,7 @@ async function postFromAgent(
   artifact?: { id: string; version: number; title: string },
 ) {
   if (!row.agentId || !row.channelId) return;
+  if (await shownInReply(deps.db, row)) return;
   const [run] = row.runId
     ? await deps.db.select({ hop: agentRuns.hop }).from(agentRuns).where(eq(agentRuns.id, row.runId))
     : [];
@@ -804,7 +907,7 @@ function mediaTool(
         },
         ...(kind === "video"
           ? {
-              seconds: { type: "integer", minimum: 1, maximum: 30 },
+              seconds: { type: "integer", minimum: 1, maximum: 60 },
               audio: { type: "boolean", description: "With sound (default) or silent, where the model offers both." },
               opening_image_id: { type: "string", description: "A Drive picture the video starts from." },
               closing_image_id: {
@@ -937,7 +1040,8 @@ function mediaTool(
         }
         if (kind === "video") {
           return {
-            content: `The video is being generated (${row.credits} credits). It will be posted in this conversation when it's ready, usually in one to five minutes. Don't call this again for the same video.`,
+            content: `The video is being generated (${row.credits} credits, generation id ${row.id}). It shows in your reply as it is being made and takes its place there when it's ready, usually in one to five minutes, saved to the Drive in "${MEDIA_FOLDERS.video}". Don't call this again for the same video, and don't promise to post it: it arrives by itself.`,
+            data: { generation: pendingOf(row) },
           };
         }
         // An image: wait for it here, so it comes with the reply.
@@ -949,7 +1053,8 @@ function mediaTool(
         }
         if (current.status === "running") {
           return {
-            content: `The image is taking longer than usual (${row.credits} credits). It will be posted in this conversation when it's ready.`,
+            content: `The image is taking longer than usual (${row.credits} credits). It shows in your reply as it is being made and takes its place there when it's ready.`,
+            data: { generation: pendingOf(row) },
           };
         }
         const done = await settleGeneration(deps, row, current, { post: false });
@@ -960,7 +1065,7 @@ function mediaTool(
           };
         // Settled here, the job that follows it finds it done and posts nothing.
         return {
-          content: `Image generated and saved to the Drive (${done.credits} credits); it's attached to your reply. Drive file id: ${done.artifactId}.`,
+          content: `Image generated and saved to the Drive in "${MEDIA_FOLDERS.image}" (${done.credits} credits); it's attached to your reply, shown large with its model and price, so don't describe or link it again. Generation id: ${done.id}. Drive file id: ${done.artifactId} (pass it in \`reference_ids\` or \`opening_image_id\` to make a variation or a video from it).`,
           data: { artifact: { id: done.artifactId, version: 1, title: fileTitle("image", done.prompt) } },
         };
       } catch (error) {
@@ -971,22 +1076,121 @@ function mediaTool(
 }
 
 /**
- * `generate_image` and `generate_video`, for agents whose monthly allowance isn't 0, on a server with the Zim Mídia
- * service. The catalog in their description is the service's, cached for ten minutes.
+ * `generate_image` drawn on a person's own ChatGPT or Gemini plan (docs/adr/doug-0159-images-from-a-plan.md): no
+ * credits, no model to pick, the plan's own limits. The picture goes to the Drive like a wallet's, and the Mídia page
+ * lists it with 0 credits.
+ */
+function planImageTool(deps: MediaDeps, kind: PlanImageKind): ToolDefinition {
+  const name = PLAN_IMAGE_NAMES[kind];
+  return {
+    name: GENERATE_IMAGE_TOOL,
+    description: `Generate an image with AI and save it to the Drive; it comes attached to your reply. Drawn on the ${name} plan signed in on a connected computer, so it spends no credits, only the plan's own image limits. Write the prompt in English, detailed (subject, setting, light, framing, style). It takes no reference pictures here: describe what must look a certain way. It can take a minute or two.`,
+    scope: "",
+    sensitive: false,
+    inputSchema: {
+      type: "object",
+      properties: {
+        prompt: { type: "string", minLength: 1, maxLength: 4000 },
+        aspect: {
+          type: "string",
+          description: "Aspect ratio such as 1:1, 16:9 or 9:16; the plan's default when left out.",
+        },
+      },
+      required: ["prompt"],
+      additionalProperties: false,
+    },
+    describe: (input) => ({ title: `Gerar imagem · ${name}`, detail: str(input.prompt).slice(0, 400) }),
+    async execute(input, ctx: ToolContext) {
+      try {
+        const agent = await getAgentCached(ctx.db, ctx.orgId, ctx.agentId);
+        if (!agent) return { content: "Agent not found.", isError: true };
+        const prompt = str(input.prompt).trim();
+        if (!prompt) return { content: "Write what the image shows.", isError: true };
+        const aspect = /^\d{1,2}:\d{1,2}$/.test(str(input.aspect)) ? str(input.aspect) : undefined;
+        const drawn = await drawOnPlan({ db: ctx.db, machines: deps.machines }, agent, kind, {
+          prompt,
+          ...(aspect ? { aspect } : {}),
+          ...(ctx.runId ? { runId: ctx.runId } : {}),
+          ...(ctx.signal ? { signal: ctx.signal } : {}),
+        });
+        if (!drawn.ok) return { content: `The image wasn't made: ${drawn.why} Tell the person.`, isError: true };
+        const threadId = replyThreadOf(ctx);
+        const title = fileTitle("image", prompt);
+        const ext = EXT[drawn.contentType] ?? "png";
+        const artifact = await createFileArtifact(
+          deps.artifacts,
+          { type: "agent", agentId: ctx.agentId, channelId: ctx.channelId, threadId, runId: ctx.runId },
+          ctx.orgId,
+          {
+            title,
+            name: `${
+              title
+                .replace(/[^\p{L}\p{N} _-]+/gu, "")
+                .trim()
+                .slice(0, 60) || "imagem"
+            }.${ext}`,
+            contentType: drawn.contentType,
+            bytes: drawn.bytes,
+            note: name,
+          },
+        );
+        // Listed on the Mídia page beside the wallet's, at no credits (and outside the monthly allowance).
+        await ctx.db
+          .insert(mediaGenerations)
+          .values({
+            id: crypto.randomUUID(),
+            orgId: ctx.orgId,
+            kind: "image",
+            model: kind,
+            prompt,
+            options: { quality: "", aspect: aspect ?? "", seconds: 0, audio: false },
+            credits: 0,
+            status: "succeeded",
+            agentId: ctx.agentId,
+            runId: ctx.runId,
+            channelId: ctx.channelId,
+            threadId,
+            artifactId: artifact.id,
+            finishedAt: new Date(),
+          })
+          .catch(() => null);
+        return {
+          content: `Image generated on the ${name} plan and saved to the Drive (no credits spent); it's attached to your reply. Drive file id: ${artifact.id}.`,
+          data: { artifact: { id: artifact.id, version: artifact.version, title: artifact.title } },
+        };
+      } catch (error) {
+        return failed(error);
+      }
+    },
+  };
+}
+
+/**
+ * `generate_image` and `generate_video`. On the wallet (agents whose monthly allowance isn't 0, on a server with the
+ * Zim Mídia service), the catalog in their description is the service's, cached for ten minutes. An agent whose
+ * pictures are drawn on a plan (`media_image_via`) gets that `generate_image` instead, with or without the wallet;
+ * its videos stay the wallet's.
  */
 export function createMediaGenerationToolSource(deps: MediaDeps): ToolSource {
   return {
     name: "media-generation",
     async tools(ctx) {
-      if (!deps.zimMedia || !ctx.runId) return [];
+      if (!ctx.runId) return [];
       const agent = await getAgentCached(ctx.db, ctx.orgId, ctx.agentId);
-      if (!agent || agent.archivedAt || agent.mediaMonthlyCredits <= 0) return [];
+      if (!agent || agent.archivedAt) return [];
+      const via = agent.mediaImageVia;
+      const onPlan = (via === "codex" || via === "antigravity") && deps.machines ? via : null;
+      const plan = onPlan ? [planImageTool(deps, onPlan)] : [];
+      if (!deps.zimMedia || agent.mediaMonthlyCredits <= 0) return plan;
       const models = await mediaCatalog(deps.zimMedia)
         .then((c) => c.models)
         .catch(() => null);
-      if (!models?.length) return [];
+      if (!models?.length) return plan;
       const limits = { askAbove: agent.mediaAskAbove ?? null, monthly: agent.mediaMonthlyCredits };
-      return [mediaTool(deps, "image", models, limits), mediaTool(deps, "video", models, limits)];
+      return [
+        ...(plan.length ? plan : [mediaTool(deps, "image", models, limits)]),
+        mediaTool(deps, "video", models, limits),
+      ];
     },
   };
 }
