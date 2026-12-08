@@ -308,3 +308,22 @@ A routine that reports several times a day left one message per run, each counte
 2. **Nothing new to count.** The post grown in place notifies nobody and starts nothing. Its `message.created` event (`{ activity: false }`) updates it where it is without emitting `channel.activity`, so it is never unread and never moves the conversation to the top.
 3. **When it is a new message.** A text that mentions someone, one with a GIF, one carrying `proactiveProposals` or `routineReport`, the first post of the day, or one that would grow the post past `ROUTINE_POST_MAX` (32,000 characters): that one is a new message, and subsequent plain repeats add to it.
 4. **Unchanged.** `wake_me` (the `routine_handoff` notice and the run it wakes), the routine run's own record, and what the routine's tag on the message shows.
+
+## Addendum 2026-12-07: a reminder's time is the person's, a change is in place, several go on a card
+
+From a QA report (issue #414) of a person's reminders made from the chat (`schedule_reminder`, `cancel_reminder`):
+
+1. **The time is the person's.** "Me lembra de pagar o aluguel" got a reminder on a Saturday at 09:00 nobody gave.
+   `schedule_reminder` takes `said`, the person's exact words where they said when, and runs only when those words
+   (else `when`, unless it is an ISO date the agent wrote) are in that person's own messages or answers to an agent's
+   question of the last two days, or in this agent's own messages in the conversation (a time they agreed). Otherwise
+   it refuses with "ask them" and nothing is scheduled (`personSaidWhen`, `UNSAID_TIME` in `schedule-tools.ts`).
+2. **A change is in place.** "Muda o lembrete do João para 10h" set a second reminder beside the first.
+   `schedule_reminder` with `replaces` (an id from `list_reminders`) moves the reminder or changes its text
+   (`updateReminder` in `routines.ts`, audited as `routine.updated`); one with an action approved ahead for its time
+   (`schedule_action`) is not moved, since that approval named the time.
+3. **Several at once go on a card.** "Apaga todos os meus lembretes" cancelled twelve with no question.
+   `cancel_reminder` takes one `id` the person named, or `ids` for several or all, which is a sensitive call: the
+   person confirms them on one approval card and nothing is cancelled before. A second single cancel in the same run
+   is refused and points to `ids` (`remindersCancelledBy`, from the `routine.cancelled` audit rows that now carry the
+   run). An agent whose approvals are set to never ask (ADR 0173) asks for nothing, as for every other call.

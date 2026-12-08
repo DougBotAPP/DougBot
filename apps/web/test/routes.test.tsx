@@ -156,6 +156,14 @@ describe("route guards", () => {
   test("unknown paths show the not-found page", async () => {
     await renderApp("/nada/aqui", { api: createFakeApi() });
     expect(screen().getByRole("heading", { name: "Página não encontrada" })).toBeTruthy();
+    // The dark office: the lamp is the label of a checkbox (no script), the product's name waits on the back wall and
+    // the way home stays in reach.
+    const light = screen().getByRole("checkbox", { name: "Acender a luz" }) as HTMLInputElement;
+    expect(light.checked).toBe(false);
+    await act(async () => fireEvent.click(screen().getByText("Acender a luz")));
+    expect(light.checked).toBe(true);
+    expect(document.querySelector(".nf__word")?.textContent).toBe("DougBot");
+    expect(screen().getByRole("link", { name: "Voltar ao início" }).getAttribute("href")).toBe("/");
   });
 
   test("the sidebar's workspace line says where it lives: one's own server, not the Cloud", async () => {

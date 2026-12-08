@@ -1012,6 +1012,9 @@ beforeAll(async () => {
     ...paths.map((path): Call => [path]),
     // The read-only token never opens content.
     ...["run", "task", "session"].map((kind): Call => [`/review/${kind}/${run.id}?${review}`, 403]),
+    // The Marketplace feed's review reads content too (docs/adr/doug-0151-marketplace-feed.md).
+    ["/review/marketplace-feed/submissions", 403],
+    ["/review/marketplace-feed/items", 403],
     // Refusals answer in words of their own, never with what is stored.
     [`/orgs/${UNKNOWN}`, 404],
     ["/users/nobody", 404],

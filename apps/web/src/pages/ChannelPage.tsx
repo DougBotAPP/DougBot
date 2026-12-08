@@ -30,6 +30,7 @@ import {
   desktopTrailOf,
   fileConversationOf,
   heldRowsIn,
+  heldRunsOf,
   inCurrentSession,
   inMainTimeline,
   isQuiet,
@@ -323,6 +324,7 @@ import {
 } from "@/chat/run-slots";
 import { runStepWords } from "@/chat/run-step";
 import { dividerIsFar, earlierKey, firstNewKey, landedKey, pillParts, unseenOf } from "@/chat/unseen";
+import { YouTubeCards } from "@/chat/YouTubeCards";
 import { AskAdminButton } from "@/components/AdminAsk";
 import { AgentActionReceipts } from "@/components/AgentActions";
 import { ActorAvatar, AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
@@ -1050,8 +1052,16 @@ function ChannelView({
     () => new Set((channelMessages.data ?? []).flatMap((m) => (m.threadId ? [] : [m.id]))),
     [channelMessages.data],
   );
-  const runVisible = useRef<(r: { threadId: string | null; provisional?: boolean }) => boolean>(() => true);
-  runVisible.current = thread ? (r) => r.threadId === thread.id : (r) => inMainTimeline(r, topLevelIds);
+  // The runs that stayed in the session before the pencil (docs/adr/doug-0056-conversation-sessions.md): their
+  // "pensando" and live text stay there with their reply, never in the new session's timeline (set below, once the
+  // current session is read). Without it a reply of the session before streamed into the new one, next to its own.
+  const heldRuns = useRef<ReadonlySet<string>>(new Set());
+  const runVisible = useRef<(r: { runId?: string; threadId: string | null; provisional?: boolean }) => boolean>(
+    () => true,
+  );
+  runVisible.current = thread
+    ? (r) => r.threadId === thread.id
+    : (r) => inMainTimeline(r, topLevelIds) && !(r.runId && heldRuns.current.has(r.runId));
   const scopedRuns = (s: StreamsState) => runsInChannel(s, channel.id).filter((r) => runVisible.current(r));
   const live = useLiveStore();
   const join = useJoinChannel(org.id, channel.id);
@@ -1523,6 +1533,8 @@ function ChannelView({
   // older pages stop at its earliest stretch.
   const hasAgents = Boolean(chrome?.dmAgentId) || channelAgents.length > 0;
   const session = useCurrentSession(org.id, !secondaryReady || chrome?.panel || !hasAgents ? null : channel.id);
+  const keptBefore = useMemo(() => heldRunsOf(session), [session]);
+  heldRuns.current = keptBefore;
   // A session someone started: an empty screen with its quiet line, no intro, setup card or suggestions.
   const inNewSession = session !== null && !thread;
   // Its quiet line for the Timeline (memoized: the Timeline redraws only when what it shows changes).
@@ -4114,7 +4126,7 @@ const Timeline = memo(function Timeline({
   scroller?: RefObject<HTMLElement | null>;
   /** Initial message deep link target so the visible window always includes it. */
   focusMessageId?: string;
-  runVisible: { current: (r: { threadId: string | null; provisional?: boolean }) => boolean };
+  runVisible: { current: (r: { runId?: string; threadId: string | null; provisional?: boolean }) => boolean };
   /** A DM with this person: my turns' time lines keep the slot of their face (`SeenMark`). */
   dmPersonId?: string;
   /** The agents' questions to other agents: inside the replies that asked, and how their answers draw. */
@@ -6555,6 +6567,7 @@ const TimelineRow = memo(function TimelineRow({
               {sources.length > 0 && (
                 <AnswerSources sources={sources} words={{ sources: t("channel.answers.sources") }} />
               )}
+              {bodyShown && <YouTubeCards orgId={org.id} body={body} />}
               {choiceReply && (
                 <p className="choice-reply">
                   <Icon name="check" size={14} />

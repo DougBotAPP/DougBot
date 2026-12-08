@@ -6,6 +6,7 @@ import {
   useCredentials,
   useModels,
   usePlatformKey,
+  useRefreshModels,
   useUpdateAgent,
 } from "@dougbot/client";
 import { managesAgent } from "@dougbot/client/lib/audience";
@@ -567,22 +568,52 @@ function PickerBody({
       </div>
       <div className="mp__foot">
         <small>{t("brain.picker.applies")}</small>
-        {(onMore || openPanel) && !target && (
-          <Button
-            size="sm"
-            variant="ghost"
-            icon="settings"
-            onClick={() => {
-              // `onMore` takes the place of this picker itself (the agent page's full "Quem pensa").
-              if (onMore) return onMore();
-              onClose();
-              openPanel?.(agent.id, "settings", "brain:more");
-            }}
-          >
-            {t("brain.picker.more")}
-          </Button>
-        )}
+        <span className="mp__foot-acts">
+          <RefreshModelsButton />
+          {(onMore || openPanel) && !target && (
+            <Button
+              size="sm"
+              variant="ghost"
+              icon="settings"
+              onClick={() => {
+                // `onMore` takes the place of this picker itself (the agent page's full "Quem pensa").
+                if (onMore) return onMore();
+                onClose();
+                openPanel?.(agent.id, "settings", "brain:more");
+              }}
+            >
+              {t("brain.picker.more")}
+            </Button>
+          )}
+        </span>
       </div>
     </div>
+  );
+}
+
+/**
+ * "Atualizar modelos" (docs/adr/doug-0150-youtube-cards.md §5): the server reads the plans' and OpenRouter's lists
+ * again now, and the picker shows what they say.
+ */
+function RefreshModelsButton() {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const toast = useToast();
+  const refresh = useRefreshModels(org.id);
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      icon="refresh"
+      loading={refresh.isPending}
+      onClick={() =>
+        refresh.mutate(undefined, {
+          onSuccess: () => toast.show(t("brain.picker.refreshed"), "success"),
+          onError: (err) => toast.show(errorText(t, err), "error"),
+        })
+      }
+    >
+      {t("brain.picker.refresh")}
+    </Button>
   );
 }

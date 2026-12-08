@@ -105,6 +105,7 @@ import {
   theEnd,
   upsertEnv,
   versionAtLeast,
+  WHATSAPP_GATEWAY_IMAGE,
   wayIn,
   withNetworkProfile,
 } from "../src/lib";
@@ -808,6 +809,11 @@ describe("Tailscale", () => {
       ),
     ).toEqual(SERVICE_IMAGES);
     expect(ownImageEntries("DOUGBOT_SPEECH_IMAGE=dougbot-speech:local\n")).toEqual({});
+    // The WhatsApp gateway built by hand from the old instructions becomes DougBot's image; any other one stays.
+    expect(ownImageEntries("WHATSAPP_GATEWAY_IMAGE=evolution-go:local\n")).toEqual({
+      WHATSAPP_GATEWAY_IMAGE,
+    });
+    expect(ownImageEntries("WHATSAPP_GATEWAY_IMAGE=my-registry/evolution-go:0.7.3\n")).toEqual({});
     expect(legacyEntries("AGENTES_BACKUP_IMAGE=ghcr.io/agentes-chat/backup:latest\n", true)).toEqual({
       POSTGRES_USER: "agentes",
       POSTGRES_DB: "agentes",
@@ -815,6 +821,7 @@ describe("Tailscale", () => {
     // The compose file pulls DougBot's own, with the same defaults.
     const current = readFileSync(join(root, "docker-compose.yml"), "utf8");
     for (const [key, image] of Object.entries(SERVICE_IMAGES)) expect(current).toContain(`\${${key}:-${image}}`);
+    expect(current).toContain(`\${WHATSAPP_GATEWAY_IMAGE:-${WHATSAPP_GATEWAY_IMAGE}}`);
     expect(current).not.toMatch(/ghcr\.io\/agentes-chat\//);
     expect(appImageOf(upstream)).toBe(IMAGE);
     expect(appImageOf(env)).toBe("ghcr.io/dougbotapp/dougbot:1.2.0");

@@ -55,6 +55,26 @@ export const isHelpPath = (path: string): boolean => HELP.some((root) => path ==
 export const GITHUB_APP_MANIFEST = "/api/app/github-app/manifest/start";
 /** Cloudflare Turnstile, the bot check of the site's sign-in pages: its frame loads inside the page. */
 export const BOT_CHECK_HOST = "challenges.cloudflare.com";
+/**
+ * YouTube's privacy-enhanced player, opened by a click on a YouTube link's card (docs/adr/doug-0150-youtube-cards.md):
+ * it loads inside the page as a frame, never as the window's page.
+ */
+export const VIDEO_PLAYER_HOST = "www.youtube-nocookie.com";
+
+/** Whether a frame inside the page (never the window's own page) may load `url` in place: the video player. */
+export const framePlays = (url: string): boolean => {
+  try {
+    const at = new URL(url);
+    return (
+      at.protocol === "https:" &&
+      at.hostname === VIDEO_PLAYER_HOST &&
+      at.port === "" &&
+      at.pathname.startsWith("/embed/")
+    );
+  } catch {
+    return false;
+  }
+};
 
 export const MAIN_WIDTH = 1240;
 export const MAIN_HEIGHT = 800;
@@ -797,6 +817,7 @@ function wirePage(win: BrowserWindow): void {
   contents.on("will-redirect", (event, url, _inPlace, isMainFrame) => decide(event, url, { main: isMainFrame }));
   contents.on("will-frame-navigate", (event) => {
     if (event.isMainFrame) return; // `will-navigate` has it
+    if (framePlays(event.url)) return;
     decide(event as unknown as ElectronEvent, event.url, { main: false });
   });
   // A whole page loading again (⌘R, the system ended it, a full navigation): the cover, never a blank window.

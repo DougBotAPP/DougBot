@@ -50,6 +50,7 @@ import {
   listenForRunCancels,
   type MachineCaller,
   type MailDeps,
+  type MarketplaceFeedSource,
   type OutboxJob,
   pollMailWatches,
   pollTelegramBots,
@@ -75,6 +76,7 @@ import {
   reconcileComposioConnectors,
   reconcileWorks,
   recoverStaleRuns,
+  refreshMarketplaceFeed,
   refreshNativeTokens,
   refreshPlanModels,
   refreshTunedBars,
@@ -150,6 +152,8 @@ export function logJobFailure(log: Logger, job: OutboxJob, error: unknown, outco
 
 export interface WorkerDeps {
   db: Database;
+  /** Where the Marketplace's catalog over the internet comes from (docs/adr/doug-0151-marketplace-feed.md); null: none. */
+  marketplaceFeed?: MarketplaceFeedSource | null;
   /**
    * `MACHINE_PROVISIONING=server`: starts each waiting workspace's runner on this host (docs/adr/doug-0068, addendum
    * 2026-11-27); absent otherwise.
@@ -251,6 +255,11 @@ export const WORKER_INTERVALS_MS = {
   artifactPurge: 6 * 3600_000,
   /** Drafts past their time go to the trash (docs/adr/doug-0036-drive-folders.md). */
   drafts: 3600_000,
+  /**
+   * Whether the Marketplace feed is due (docs/adr/doug-0151-marketplace-feed.md): one UPDATE; the read itself is hourly,
+   * sooner after a review on the server that serves it.
+   */
+  marketplaceFeed: 60_000,
   /**
    * Schedule lists made before a list held its own week take it once (`backfillListWeeks`): right after boot, never in
    * it; each list is marked, so once all are, the pass reads nothing.
@@ -652,6 +661,15 @@ export function startWorkers(deps: WorkerDeps) {
       const trashed = await trashExpiredDrafts(files);
       if (trashed > 0) log.info("drafts past their time trashed", { files: trashed });
     });
+    const feed = deps.marketplaceFeed;
+    if (feed) {
+      every("marketplaceFeed", WORKER_INTERVALS_MS.marketplaceFeed, async () => {
+        const read = await refreshMarketplaceFeed({ db, blobs: files.blobs, pubsub: deps.pubsub }, feed);
+        if (read.outcome === "updated") log.info("marketplace feed read", read);
+        else if (read.outcome !== "not_due" && read.outcome !== "unchanged")
+          log.warn("marketplace feed not read", read);
+      });
+    }
   }
 
   const feedbackFiles = deps.feedbackFiles;

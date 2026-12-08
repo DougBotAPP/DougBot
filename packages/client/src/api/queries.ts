@@ -942,6 +942,54 @@ export const useModels = (enabled = true) => {
   return models;
 };
 
+/**
+ * "Atualizar modelos" (docs/adr/doug-0150-youtube-cards.md §5): the server reads the model lists again now; the
+ * pickers then show its answer, and what an agent's AI and the workspace's AI status say is read again with them.
+ */
+export const useRefreshModels = (orgId?: string) => {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      if (!api.agents.refreshModels) return null;
+      return api.agents.refreshModels();
+    },
+    onSuccess: (data) => {
+      if (data) {
+        if (data.planModels) learnPlanModels(data.planModels);
+        qc.setQueryData(keys.models, data);
+      }
+      void qc.invalidateQueries({ queryKey: keys.models });
+      if (orgId) {
+        void qc.invalidateQueries({ queryKey: keys.aiStatus(orgId) });
+        void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
+        // Every agent's AI (`keys.agentBrain`): the models its picker offers.
+        void qc.invalidateQueries({ queryKey: ["org", orgId, "agent"] });
+      }
+    },
+  });
+};
+
+/** A YouTube link's video for its card: null when YouTube doesn't show it, or on a server without the route. */
+export const useYouTubeVideo = (orgId: string, videoId: string) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.youtube(orgId, videoId),
+    queryFn: async () => {
+      if (!api.youtube) return null;
+      try {
+        return await api.youtube.video(orgId, videoId);
+      } catch (err) {
+        if ((err as { status?: number }).status === 404) return null;
+        throw err;
+      }
+    },
+    staleTime: 60 * 60_000,
+    gcTime: 60 * 60_000,
+    retry: 1,
+  });
+};
+
 /** A catalog model's name ("Claude Haiku 5.5") once the list is in: its id for one the list doesn't have, null before. */
 export function useModelLabel() {
   const models = useModels();

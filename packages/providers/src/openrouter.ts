@@ -280,6 +280,14 @@ export async function ensureOpenRouterModels(model?: string): Promise<void> {
   if (now - readAt > LIST_TTL_MS) void refresh();
 }
 
+/**
+ * The list read now, whatever its age ("Atualizar modelos", docs/adr/doug-0150-youtube-cards.md §5): a read already
+ * on its way is waited for instead. A failed read keeps the list there was. Does nothing until reading is turned on.
+ */
+export function refreshOpenRouterModels(): Promise<void> {
+  return refresh();
+}
+
 // ── Keys ────────────────────────────────────────────────────────────────────
 
 /** A key is printable ASCII: a pasted curly quote or zero-width space would fail in `fetch` and read as an outage. */

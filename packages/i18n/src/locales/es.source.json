@@ -2696,6 +2696,9 @@
   "empty.goHome": {
     "value": "Back to start"
   },
+  "empty.lightSwitch": {
+    "value": "Turn on the light"
+  },
   "empty.noOrgTitle": {
     "value": "You're not part of this workspace"
   },
@@ -37644,6 +37647,15 @@
   "brain.picker.more": {
     "value": "More options"
   },
+  "brain.picker.refresh": {
+    "value": "Refresh models"
+  },
+  "brain.picker.refreshing": {
+    "value": "Refreshing…"
+  },
+  "brain.picker.refreshed": {
+    "value": "Model list updated."
+  },
   "brain.picker.undo": {
     "value": "Undo"
   },
@@ -66896,5 +66908,17 @@
   "connectors.xReplies.openChat": "Open chat",
   "connectors.xReplies.turnOff": "Turn off",
   "connectors.xReplies.manage": "Manage",
-  "connectors.xReplies.rowDetail": "{{agent}} answers replies with @{{handle}} · through the Chrome extension"
+  "connectors.xReplies.rowDetail": "{{agent}} answers replies with @{{handle}} · through the Chrome extension",
+  "chat.youtube.video": {
+    "value": "YouTube video"
+  },
+  "chat.youtube.play": {
+    "value": "Play {{title}}"
+  },
+  "chat.youtube.on": {
+    "value": "YouTube · {{channel}}"
+  },
+  "chat.youtube.site": {
+    "value": "YouTube"
+  }
 }

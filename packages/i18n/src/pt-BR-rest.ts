@@ -13461,6 +13461,9 @@ export const ptBRRest = {
       connect: "Conectar uma IA",
       applies: "Vale a partir da próxima resposta.",
       more: "Mais opções",
+      refresh: "Atualizar modelos",
+      refreshing: "Atualizando…",
+      refreshed: "Lista de modelos atualizada.",
       undo: "Desfazer",
       saved: "{{agent}} agora pensa com o {{model}}.",
       readOnly: "Só admins e quem é dono do agente mudam o modelo.",
@@ -25014,6 +25017,12 @@ export const ptBRRest = {
     working: "Em segundo plano",
   },
   chat: {
+    youtube: {
+      video: "Vídeo do YouTube",
+      play: "Assistir {{title}}",
+      on: "YouTube · {{channel}}",
+      site: "YouTube",
+    },
     /** Under a reply that came at standard speed because Fast was refused (`meta.speedFallback`, ADR 0149). */
     speedFallback: {
       text: "O ChatGPT recusou a velocidade Rápida nesta conta ou neste modelo, então esta resposta veio no padrão.",
