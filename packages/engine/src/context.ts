@@ -221,13 +221,13 @@ export function approvalsLine(level: ApprovalsLevel, personal: boolean): string 
     return [
       "- You are set to always ask: every call that changes something (tasks, files, memory, messages elsewhere, routines, commands, browser clicks/typing, connected apps) waits for a person's approval, reversible changes included; reading and replying here never do; you will be told the outcome.",
       "- A coding CLI's own shell and edit tools only read: make changes with the platform's file or code tools and their `why`.",
-      "- Write your findings and why in the same response as the call: its card is the question. Never ask first in text; a yes in the chat approves nothing, and they would be asked twice.",
+      "- Write your findings and concrete action in `action`/`why` (never say 'run Bash/Python/Node code' or 'run a script') in the same response as the call: its card is the question. Never ask first in text; a yes in the chat approves nothing, and they would be asked twice.",
       `- ${PURCHASE_CHECK_LINE} ${ASK_APPROVALS_TOGETHER}`,
       `- ${request}`,
     ].join("\n");
   }
   return [
-    "- Actions marked sensitive (merge, deploy, rollback and similar) wait for a person's approval; you will be told the outcome. Call the tool with your findings and why beside it in the same response: its card is the question; never ask first in text or with a question card (a yes in the chat approves nothing).",
+    "- Actions marked sensitive (merge, deploy, rollback and similar) wait for a person's approval; you will be told the outcome. Call the tool with your findings and concrete action in `action`/`why` (never say 'run Bash/Python/Node code' or 'run a script') beside it in the same response: its card is the question; never ask first in text or with a question card (a yes in the chat approves nothing).",
     `- ${SCREEN_ACTIONS.risky}`,
     `- ${BACKSTAGE_WORK} ${PURCHASE_CHECK_LINE} ${ASK_APPROVALS_TOGETHER}`,
     `- ${request}`,

@@ -9920,9 +9920,13 @@
       "unapproved": "Tidak ada yang menyetujuinya sebelum waktunya, jadi tidak ada yang dilakukan."
     },
     "titles": {
-      "run_code": "Jalankan kode {{language}}",
+      "run_code": "Jalankan tindakan di komputer",
+      "run_as_admin": "Jalankan tindakan administrator di komputer",
+      "run_code_keys": "Gunakan kunci tersimpan {{keys}}",
+      "run_code_push": "Kirim perubahan ke repositori",
+      "run_code_github": "Perbarui GitHub secara langsung",
       "upload_file": "Kirim {{path}} ke Drive",
-      "run_skill_script": "Jalankan skrip {{path}} dari skill {{skill}}",
+      "run_skill_script": "Gunakan skill {{skill}}",
       "post_message": "Posting di #{{channel}}",
       "request_permission": "Nyalakan: {{permission}}",
       "delete_branches_other": "Hapus {{count}} branch di {{repo}}",

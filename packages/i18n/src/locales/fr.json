@@ -10648,9 +10648,13 @@
       "unapproved": "Personne ne l'a approuvée à temps, donc rien n'a été fait."
     },
     "titles": {
-      "run_code": "Exécuter du code {{language}}",
+      "run_code": "Effectuer une action sur l'ordinateur",
+      "run_as_admin": "Effectuer une action d'administrateur sur l'ordinateur",
+      "run_code_keys": "Utiliser la clé enregistrée {{keys}}",
+      "run_code_push": "Envoyer les modifications vers le dépôt",
+      "run_code_github": "Mettre à jour GitHub directement",
       "upload_file": "Envoyer {{path}} vers le Drive",
-      "run_skill_script": "Exécuter le script {{path}} de la compétence {{skill}}",
+      "run_skill_script": "Utiliser la compétence {{skill}}",
       "post_message": "Publier dans #{{channel}}",
       "request_permission": "Activer : {{permission}}",
       "delete_branches_one": "Supprimer {{count}} branche dans {{repo}}",

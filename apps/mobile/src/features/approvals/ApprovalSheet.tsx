@@ -1,6 +1,7 @@
 import { ApiError, type Approval, useApproval, useChannels, useDecideApproval } from "@dougbot/client";
 import { editableOf } from "@dougbot/client/lib/approval-draft";
 import { aheadPhase } from "@dougbot/client/lib/approval-kind";
+import { approvalLeadRest } from "@dougbot/client/lib/approval-lead";
 import { aheadEndLine, alwaysRoutineName, approvalWaitsFor } from "@dougbot/client/lib/approval-words";
 import { nextLabel } from "@dougbot/client/lib/format";
 import { LinearGradient } from "expo-linear-gradient";
@@ -335,7 +336,7 @@ function RequestTop({
 }) {
   const { t, i18n } = useTranslation();
   const where = useApprovalWhere(a);
-  const said = approvalSaid(a);
+  const said = approvalLeadRest(a, approvalHeadline(t, a, i18n.language), approvalSaid(a));
   const who = [name, channel ? `#${channel}` : null].filter(Boolean).join(" · ");
   return (
     <View style={styles.top}>

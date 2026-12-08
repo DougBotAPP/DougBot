@@ -11077,9 +11077,13 @@
       "unapproved": "Никто не одобрил вовремя, поэтому ничего не сделано."
     },
     "titles": {
-      "run_code": "Запустить код на {{language}}",
+      "run_code": "Выполнить действие на компьютере",
+      "run_as_admin": "Выполнить действие администратора на компьютере",
+      "run_code_keys": "Использовать сохранённый ключ {{keys}}",
+      "run_code_push": "Отправить изменения в репозиторий",
+      "run_code_github": "Обновить GitHub напрямую",
       "upload_file": "Отправить {{path}} в Drive",
-      "run_skill_script": "Запустить скрипт {{path}} из навыка {{skill}}",
+      "run_skill_script": "Использовать навык {{skill}}",
       "post_message": "Написать в #{{channel}}",
       "request_permission": "Включить: {{permission}}",
       "delete_branches_one": "Удалить {{count}} ветку в {{repo}}",

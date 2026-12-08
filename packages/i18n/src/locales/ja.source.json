@@ -25075,13 +25075,25 @@
     "value": "Nobody approved it before its time, so nothing was done."
   },
   "approval.titles.run_code": {
-    "value": "Run {{language}} code"
+    "value": "Perform an action on the computer"
+  },
+  "approval.titles.run_as_admin": {
+    "value": "Perform an administrator action on the computer"
+  },
+  "approval.titles.run_code_keys": {
+    "value": "Use saved key {{keys}}"
+  },
+  "approval.titles.run_code_push": {
+    "value": "Push changes to the repository"
+  },
+  "approval.titles.run_code_github": {
+    "value": "Update GitHub directly"
   },
   "approval.titles.upload_file": {
     "value": "Send {{path}} to the Drive"
   },
   "approval.titles.run_skill_script": {
-    "value": "Run script {{path}} of the skill {{skill}}"
+    "value": "Use the {{skill}} skill"
   },
   "approval.titles.post_message": {
     "value": "Post in #{{channel}}"

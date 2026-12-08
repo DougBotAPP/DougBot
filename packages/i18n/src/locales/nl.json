@@ -10321,9 +10321,13 @@
       "unapproved": "Niemand keurde het op tijd goed, dus er is niets gedaan."
     },
     "titles": {
-      "run_code": "{{language}}-code uitvoeren",
+      "run_code": "Een actie op de computer uitvoeren",
+      "run_as_admin": "Een beheerdersactie op de computer uitvoeren",
+      "run_code_keys": "Opgeslagen sleutel {{keys}} gebruiken",
+      "run_code_push": "Wijzigingen naar de repository pushen",
+      "run_code_github": "GitHub rechtstreeks bijwerken",
       "upload_file": "{{path}} naar Drive sturen",
-      "run_skill_script": "Script {{path}} van de skill {{skill}} uitvoeren",
+      "run_skill_script": "De skill {{skill}} gebruiken",
       "post_message": "Posten in #{{channel}}",
       "request_permission": "Aanzetten: {{permission}}",
       "delete_branches_one": "{{count}} branch verwijderen in {{repo}}",

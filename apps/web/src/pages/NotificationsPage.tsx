@@ -16,6 +16,7 @@ import {
   useThreadMessages,
 } from "@dougbot/client";
 import { approvalCardItems } from "@dougbot/client/lib/approval-card";
+import { cleanNotificationApprovalTitle, isCodeApprovalTitle } from "@dougbot/client/lib/approval-lead";
 import { approvalOriginWords } from "@dougbot/client/lib/approval-origin";
 import { approvalTitle } from "@dougbot/client/lib/approval-words";
 import { appCreatedLine } from "@dougbot/client/lib/apps";
@@ -1424,7 +1425,11 @@ function DecisionRow({
   const when = whenText(t, i18n.language, n.createdAt);
   const open = s.open || s.replying;
   const tt = t as unknown as (key: string) => string;
-  const words = a ? approvalTitle(t, a) : (l.title ?? l.text ?? "");
+  const words = a
+    ? approvalTitle(t, a)
+    : n.kind === "approval" && isCodeApprovalTitle(l.title)
+      ? (cleanNotificationApprovalTitle(l.title, l.text) ?? t("approval.titles.run_code"))
+      : (l.title ?? l.text ?? "");
   const label = [name, words].filter(Boolean).join(": ");
   // An agent asking to connect an app reads as the mock's row: "Conectar Gmail", then who asks and why.
   const connectAsk = n.kind === "admin_ask" && l.reason === "connector" && Boolean(l.title);

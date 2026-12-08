@@ -897,12 +897,21 @@ async function forgottenApprovals(
     return a.canDecide && inCritical(forgotten);
   });
   if (crossed.length === 0) return nothing;
+  const shown = crossed.slice(0, TASKS_LISTED);
+  const agentRows = await db
+    .select({ id: agents.id, name: agents.name })
+    .from(agents)
+    .where(and(eq(agents.orgId, q.orgId), inArray(agents.id, [...new Set(shown.map((a) => a.agentId))])));
+  const agentNames = new Map(agentRows.map((a) => [a.id, a.name]));
   return {
     count: crossed.length,
     headline: `${crossed.length} approvals waiting for more than ${RONDA_FORGOTTEN_MS / 3_600_000} hours`,
     text: section(
-      `Approvals waiting on the person for more than ${RONDA_FORGOTTEN_MS / 3_600_000} hours:`,
-      crossed.slice(0, TASKS_LISTED).map((a) => `- ${line(a.title)}`),
+      `Approvals waiting on the person for more than ${RONDA_FORGOTTEN_MS / 3_600_000} hours (state each agent's concrete action, never "run code" or "run a script"):`,
+      shown.map((a) => {
+        const who = agentNames.get(a.agentId);
+        return `- ${who ? `${who}: ` : ""}${line(a.title)}`;
+      }),
     ),
   };
 }

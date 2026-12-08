@@ -25,6 +25,7 @@ export * from "./ai-status";
 export * from "./answer-cards";
 export * from "./answer-pictures";
 export * from "./appearance";
+export * from "./approval-action-title";
 export * from "./approval-covers";
 export { type ApprovalDraft, type ApprovalEdits, DRAFT_FIELDS, isOutboundMessageTool } from "./approval-drafts";
 export * from "./approval-portal";

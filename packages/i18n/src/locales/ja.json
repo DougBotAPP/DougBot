@@ -9844,9 +9844,13 @@
       "unapproved": "時間までに誰も承認しなかったため、何も行われていません。"
     },
     "titles": {
-      "run_code": "{{language}}のコードを実行",
+      "run_code": "コンピューターで操作を実行",
+      "run_as_admin": "コンピューターで管理者操作を実行",
+      "run_code_keys": "保存済みのキー {{keys}} を使用",
+      "run_code_push": "リポジトリに変更をプッシュ",
+      "run_code_github": "GitHubを直接更新",
       "upload_file": "{{path}}をDriveに送信",
-      "run_skill_script": "スキル{{skill}}のスクリプト{{path}}を実行",
+      "run_skill_script": "スキル「{{skill}}」を使用",
       "post_message": "#{{channel}}に投稿",
       "request_permission": "オンにする: {{permission}}",
       "delete_branches_other": "{{repo}}のブランチ{{count}}個を削除",

@@ -10230,9 +10230,13 @@
       "unapproved": "Zamanı gelmeden kimse onaylamadı, bu yüzden hiçbir şey yapılmadı."
     },
     "titles": {
-      "run_code": "{{language}} kodu çalıştır",
+      "run_code": "Bilgisayarda bir işlem yap",
+      "run_as_admin": "Bilgisayarda yönetici işlemi yap",
+      "run_code_keys": "Kayıtlı {{keys}} anahtarını kullan",
+      "run_code_push": "Değişiklikleri depoya gönder",
+      "run_code_github": "GitHub'ı doğrudan güncelle",
       "upload_file": "{{path}} dosyasını Drive'a gönder",
-      "run_skill_script": "{{skill}} becerisinin {{path}} betiğini çalıştır",
+      "run_skill_script": "{{skill}} becerisini kullan",
       "post_message": "#{{channel}} kanalında paylaş",
       "request_permission": "Aç: {{permission}}",
       "delete_branches_one": "{{repo}} içinde {{count}} dalı sil",
