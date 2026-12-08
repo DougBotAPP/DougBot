@@ -324,3 +324,42 @@ export function decodeFileList(raw: string | string[] | undefined): { id: string
     return [Number.isInteger(n) && n > 0 ? { id, version: n } : { id }];
   });
 }
+
+/** What a picture made in Mídia, or any picture, can become there from the viewer's bar (the web's `MediaMake`). */
+export type ViewerMake = "vary" | "edit" | "video";
+
+/**
+ * The viewer's Mídia actions, in the bar's order: Variar only for a picture Mídia made (it asks again with its request),
+ * Editar and Virar vídeo for any picture (it goes in as the reference). None without Mídia on this server.
+ */
+export function viewerMakes(
+  a: Pick<ArtifactDetail, "kind" | "title" | "content" | "generation">,
+  mediaOn: boolean,
+): ViewerMake[] {
+  if (!mediaOn || fileInfo(a).view !== "image") return [];
+  return a.generation?.kind === "image" ? ["vary", "edit", "video"] : ["edit", "video"];
+}
+
+/** Where a make goes: Mídia's form, with the request (Variar) or the picture as its reference (Editar, Virar vídeo). */
+export function makeParams(
+  make: ViewerMake,
+  a: Pick<ArtifactDetail, "id" | "generation">,
+): { kind: "image" | "video"; model?: string; prompt?: string; ref?: string } {
+  if (make === "vary" && a.generation) return { kind: "image", model: a.generation.model, prompt: a.generation.prompt };
+  return { kind: make === "video" ? "video" : "image", ref: a.id };
+}
+
+/** A generation's facts in the details sheet, only those it has: the model (by its name), format, length and cost. */
+export function generationFacts(
+  g: NonNullable<ArtifactDetail["generation"]>,
+  modelName: string | null,
+): { key: "model" | "format" | "length" | "cost"; value: string | number }[] {
+  const facts: { key: "model" | "format" | "length" | "cost"; value: string | number | null }[] = [
+    // A model the catalog no longer lists has no name to show: never its id.
+    { key: "model", value: modelName },
+    { key: "format", value: [g.aspect, g.quality].filter(Boolean).join(" · ") || null },
+    { key: "length", value: g.seconds || null },
+    { key: "cost", value: g.credits },
+  ];
+  return facts.filter((f): f is { key: typeof f.key; value: string | number } => f.value !== null);
+}

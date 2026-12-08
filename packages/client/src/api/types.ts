@@ -9294,6 +9294,12 @@ export interface SidebarView {
    * older server.
    */
   folders?: SidebarFolder[];
+  /**
+   * The pages I keep on the rail beside the conversations, in my order (docs/adr/doug-0045-simple-mode.md, addendum
+   * 2026-12-08; ids of `RAIL_PAGES`, lib/rail-pages.ts). `null`: the default. Absent (an older server, or a view sent
+   * without it): the server keeps what was saved.
+   */
+  rail?: string[] | null;
 }
 
 export interface SidebarFolder {

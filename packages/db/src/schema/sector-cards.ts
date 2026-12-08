@@ -24,6 +24,7 @@ export const blockActions = pgTable(
     act: text().notNull(),
     /**
      * What it does: `ask_agent` (the person's own message to the agent), `whatsapp_mine` (the person takes it),
+     * `whatsapp_is_me` / `whatsapp_not_me` ("É você?", docs/adr/doug-0043-doug-on-whatsapp.md: one choice),
      * `make_routine` / `skip_routine` (the offer under "Aprendi a fazer isso", ADR 0120 addendum 2026-11-20: one press
      * claims every button of its block).
      */

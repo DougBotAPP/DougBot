@@ -386,6 +386,26 @@ a widget over the list that is useful and each person's own. This replaces point
 6. **A tool's app is a place**: an app named among a tool's words is where the action happens, said as each language
    says it ("Publicar no Instagram", `toolNames.on` in `toolName`), never one of its nouns ("Publicar instagram").
 
+## Addendum 2026-12-08: one bar for everyone, each person choosing its pages
+
+The owner, after a person on another server asked to keep WhatsApp in sight (issue #440): everyone gets the same bar,
+and the person may change it.
+
+1. **Modo Dev no longer changes the shell.** `labShape` is every person's, Modo Dev or not
+   (`packages/client/src/lib/workspace-shape.ts`); only a server from before the choice, which sends no `chatPrefs`,
+   keeps the full sidebar. Modo Dev keeps what is its own: Desenvolvedor in the settings, an agent's full page (the
+   lean front follows `showsAdvanced`, `pages/agent/Front.tsx`) and every page in the command menu. The full home's
+   widgets row and the renamed "Grupos" part were the full sidebar's alone and are no longer reached.
+2. **The rail is the person's.** Which pages stay on the rail and in what order is one more field of the saved
+   sidebar view, `SidebarView.rail` (`packages/engine/src/sidebar-items.ts`, at most `SIDEBAR_RAIL_LIMIT`, page ids
+   only; `null` is the default; a view sent without it keeps what was saved, so an older app never resets it).
+   Início always leads; the rest wait under "…". The rules are `packages/client/src/lib/rail-pages.ts` (`RAIL_PAGES`,
+   `RAIL_DEFAULT`, `railSplit`, `withRailPage`, `moveRailPage`); "Personalizar a barra lateral" at the foot of "…"
+   opens `components/lab/RailSetup.tsx` ("Sempre" or "Em Mais" per page, the arrows for the order, "Restaurar o
+   padrão").
+3. **WhatsApp in sight is one rule** (`whatsappShown`, `packages/client/src/lib/whatsapp-shown.ts`): the rail,
+   Ferramentas, the full sidebar's places and the phone read it.
+
 ## Addendum 2026-12-08: the rail of pages without its pill
 
 The owner, on a screenshot of the rail: smaller and cleaner. Of four drawn options the one chosen keeps what the rail

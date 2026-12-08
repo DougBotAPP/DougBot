@@ -13,6 +13,7 @@ import {
 import { can } from "@dougbot/client/lib/permissions";
 import { type ToolTile, toolTilesHere } from "@dougbot/client/lib/places";
 import { badgeCount } from "@dougbot/client/lib/unread";
+import { whatsappShown } from "@dougbot/client/lib/whatsapp-shown";
 import { Icon, type IconName, PageHeader } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import { useMemo } from "react";
@@ -114,7 +115,7 @@ export function ToolsPage() {
   const media = useMediaOn();
   const localAppsOn = useLocalAppsOn();
   const whatsapp = useWhatsApp(org.id).data;
-  const whatsappOn = !!whatsapp?.on && (whatsapp.manage || whatsapp.accounts.length > 0);
+  const whatsappOn = whatsappShown(whatsapp);
   const { first, more } = toolsPageTiles(hidden, {
     media,
     whatsapp: whatsappOn,

@@ -86,19 +86,24 @@ async function workspace(options: AppOptions = {}) {
   const { orgId, channelId } = await seedOrg(me);
   // Set up already, as a workspace in use is: opening it doesn't go through the onboarding and its arrival (ADR 0160).
   await me(`/api/app/organizations/${orgId}/onboarding`, { method: "PATCH", json: { finished: true } });
-  // These read the full sidebar's rows: Modo Dev keeps it (a team's default is the lab's shape, doug-0045's addendum
-  // of 2026-11-26, read by its own tests in lab-shape.test.tsx).
-  await me(`/api/app/organizations/${orgId}/me/chat`, { method: "PUT", json: { advanced: true } });
   const admin = await joinByInvitation(t, me, orgId, `admin${n}@example.com`, { role: "admin" });
   const member = await joinByInvitation(t, me, orgId, `member${n}@example.com`);
   const ids = { me: await userId(me), admin: await userId(admin), member: await userId(member) };
   const names = { me: `me${n}`, admin: `admin${n}`, member: `member${n}` };
   // The members column starts closed since the redesign (docs/adr/doug-0055-redesign-vidro.md): mine was left open.
   localStorage.setItem(`${STORAGE_KEYS.membersColumn}.${ids.me}.${orgId}`, "1");
-  await openApp(me, `/org/${orgId}/c/${channelId}`, options);
+  const app = await openApp(me, `/org/${orgId}/c/${channelId}`, options);
   await real();
   const people = { me, admin, member };
-  return { orgId, general: channelId, ids, names, people, as: { admin: orgApi(admin, orgId), me: orgApi(me, orgId) } };
+  return {
+    orgId,
+    general: channelId,
+    ids,
+    names,
+    people,
+    router: app.router,
+    as: { admin: orgApi(admin, orgId), me: orgApi(me, orgId) },
+  };
 }
 
 type Http = ReturnType<typeof createHttpApi>;
@@ -201,14 +206,12 @@ const rowPresence = (name: string) =>
     .find((r) => r.querySelector(".members-side__label")?.textContent === name)
     ?.querySelector(".ac-presence")
     ?.getAttribute("data-presence");
-/** The badge on my face in the sidebar's account button. */
-/** My own face's presence: DougBot puts me on top of the sidebar (the head's button), the rail at its foot. */
+/** My own face's presence, at the foot of the rail of pages. */
 const footerPresence = () =>
-  document
-    .querySelector(".sidebar__org-button--me .ac-presence, .sidebar__user .ac-presence")
-    ?.getAttribute("data-presence") ?? null;
-const links = () => [...document.querySelectorAll<HTMLAnchorElement>("a.sidebar__item")];
-const label = (a: HTMLAnchorElement) => a.querySelector(".sidebar__item-label")?.textContent?.trim().replace(/^#/, "");
+  document.querySelector(".lab-rail__me .ac-presence")?.getAttribute("data-presence") ?? null;
+// The conversations' list, everyone's bar (doug-0045's addendum of 2026-12-08).
+const links = () => [...document.querySelectorAll<HTMLAnchorElement>("a.lab-side__row")];
+const label = (a: HTMLAnchorElement) => a.querySelector(".lab-side__row-name")?.textContent?.trim().replace(/^#/, "");
 const link = (name: string) => links().find((a) => label(a) === name);
 const click = async (el: Element | null | undefined) => {
   expect(el).toBeTruthy();
@@ -235,7 +238,9 @@ describe("a channel someone else makes while my app is open", () => {
     const w = await workspace();
     const { id } = (await (await w.as.admin("/channels", { json: { name: "humans" } })).json()) as { id: string };
     await live();
-    await click(link("humans"));
+    // Not in my list (it holds the conversations I'm in): opened by its address.
+    await act(() => w.router.navigate({ to: `/org/${w.orgId}/c/${id}` } as never));
+    await real();
     // I own the workspace, so I read the channel and its members before I'm in it.
     expect(memberNames()).toEqual([w.names.admin]);
     await w.as.admin(`/channels/${id}/members`, { json: { userId: w.ids.me } });
@@ -302,16 +307,6 @@ describe("what changes on a channel elsewhere shows at once", () => {
     expect(mainText()).toContain("#people");
   });
 
-  test("made private while I'm not in it: it leaves my sidebar", async () => {
-    const w = await workspace();
-    const { id } = (await (await w.as.admin("/channels", { json: { name: "humans" } })).json()) as { id: string };
-    await live();
-    expect(link("humans")).toBeTruthy();
-    await w.as.admin(`/channels/${id}`, { method: "PATCH", json: { visibility: "private" } });
-    await live();
-    expect(link("humans")).toBeUndefined();
-  });
-
   test("someone taken out: my column drops them", async () => {
     const w = await workspace();
     const { id } = (await (await w.as.admin("/channels", { json: { name: "humans" } })).json()) as { id: string };
@@ -363,9 +358,8 @@ describe("other things that appear after my socket connected", () => {
 
   test("a task someone else creates shows on my board", async () => {
     const w = await workspace();
-    // Tarefas is a tile of Ferramentas (docs/adr/doug-0055-redesign-vidro.md).
-    await click(document.querySelector('a.places__item[data-place="tools"]'));
-    await click(document.querySelector('a.tools-tile[data-tool="issues"]'));
+    // Tarefas, a page of the rail (doug-0045's addendum of 2026-11-26).
+    await click(document.querySelector('nav.lab-rail a[href$="/issues"]'));
     expect((await w.as.admin("/issues", { json: { title: "Revisar contrato" } })).status).toBe(201);
     await burst();
     expect(mainText()).toContain("Revisar contrato");
@@ -461,8 +455,8 @@ describe("a conversation shown again after another page", () => {
     await burst();
     const first = await openThread(root.id);
     expect(first.textContent).toContain("primeira resposta");
-    // Decisões, where the approvals wait (a place of the sidebar, docs/adr/doug-0055-redesign-vidro.md).
-    await click(document.querySelector('.places a[href$="/waiting"]'));
+    // Another page of the rail, and back.
+    await click(document.querySelector('nav.lab-rail a[href$="/issues"]'));
     await w.as.admin(`/channels/${w.general}/messages`, {
       json: { body: "resposta enquanto eu aprovava", threadId: root.id },
     });

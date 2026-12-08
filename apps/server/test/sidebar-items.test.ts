@@ -72,6 +72,7 @@ test("a stored sidebar view is never trusted as is: known orders only, each pin 
     pins: null,
     hiddenAgents: [],
     folders: [],
+    rail: null,
   });
   expect(
     sidebarViewOf({
@@ -85,10 +86,20 @@ test("a stored sidebar view is never trusted as is: known orders only, each pin 
     pins: { agents: ["a", "b"], channels: ["1", "2", "3", "4", "5"], people: [] },
     hiddenAgents: [],
     folders: [],
+    rail: null,
   });
   // The old default every view saved reads as the latest message first (doug-0014); the arranged order is kept.
   expect(sidebarViewOf({ agentSort: "workspace" }).agentSort).toBe("recent");
   expect(sidebarViewOf({ agentSort: "arranged" }).agentSort).toBe("arranged");
+});
+
+test("the rail's pages (doug-0045's addendum of 2026-12-08): page ids once each, in the person's order", () => {
+  expect(sidebarViewOf({ rail: ["whatsapp", "drive", "whatsapp", 3, "../x", "", "a".repeat(41)] }).rail).toEqual([
+    "whatsapp",
+    "drive",
+  ]);
+  expect(sidebarViewOf({ rail: [] }).rail).toEqual([]);
+  expect(sidebarViewOf({ rail: "whatsapp" }).rail).toBeNull();
 });
 
 test("a person's own categories (doug-0045's addendum of 2026-11-26): named, each conversation in one, kept short", () => {
@@ -325,6 +336,7 @@ test("the sidebar view: each person's own, per workspace, beside the tools' plac
     pins: null,
     hiddenAgents: [],
     folders: [],
+    rail: null,
   });
   await owner(sidebar, { method: "PATCH", json: { item: "wiki", place: "always" } });
   const mine = {
@@ -333,6 +345,7 @@ test("the sidebar view: each person's own, per workspace, beside the tools' plac
     pins: { agents: ["agent-1"], channels: ["channel-1", "channel-2"], people: [] },
     hiddenAgents: ["agent-2"],
     folders: [{ id: "f1", name: "Clientes", items: ["c:channel-3", "a:agent-3"] }],
+    rail: ["home", "whatsapp", "drive"],
   };
   const saved = await put({ view: mine });
   expect(saved.status).toBe(200);
@@ -352,13 +365,18 @@ test("the sidebar view: each person's own, per workspace, beside the tools' plac
   expect(await view()).toEqual({ ...mine, agentSort: "recent" });
   await put({ view: mine });
   // An older app knows neither the hidden agents nor the categories: a pin it saves keeps both as they were.
-  const { hiddenAgents: _hidden, folders: _folders, ...older } = mine;
+  const { hiddenAgents: _hidden, folders: _folders, rail: _rail, ...older } = mine;
   const pinned = { ...mine.pins, people: ["user-1"] };
   expect((await put({ view: { ...older, pins: pinned } })).status).toBe(200);
   expect(await view()).toEqual({ ...mine, pins: pinned });
   // An app that knows them still empties them on purpose.
   expect((await put({ view: { ...mine, hiddenAgents: [], folders: [] } })).status).toBe(200);
   expect(await view()).toEqual({ ...mine, hiddenAgents: [], folders: [] });
+  await put({ view: mine });
+  // The rail back to the default on purpose; too many pages refused.
+  expect((await put({ view: { ...mine, rail: null } })).status).toBe(200);
+  expect(await view()).toEqual({ ...mine, rail: null });
+  expect((await put({ view: { ...mine, rail: Array.from({ length: 31 }, (_, i) => `p${i}`) } })).status).toBe(400);
   await put({ view: mine });
 
   // Someone else keeps their own.
@@ -369,6 +387,7 @@ test("the sidebar view: each person's own, per workspace, beside the tools' plac
     pins: null,
     hiddenAgents: [],
     folders: [],
+    rail: null,
   });
 });
 

@@ -21,7 +21,7 @@ import { usageShown } from "@dougbot/client/lib/plan-usage";
 import { agentFaceWord, agentStatusText } from "@dougbot/client/lib/presence";
 import { pendingOnAgent } from "@dougbot/client/lib/proposals";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
-import { exactAi, labShape } from "@dougbot/client/lib/simple-mode";
+import { exactAi, showsAdvanced } from "@dougbot/client/lib/simple-mode";
 import { supervisorOf } from "@dougbot/client/lib/team-views";
 import { excerpt } from "@dougbot/client/lib/text";
 import {
@@ -187,8 +187,9 @@ function AgentFrontFull({
       {usingIn && <UseInAiDialog name={agent.name} handle={agent.handle} onClose={() => setUsingIn(false)} />}
     </>
   );
-  // The lab's compact profile (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26); Modo Dev keeps this page.
-  if (labShape(org))
+  // The lab's compact profile (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26); Modo Dev keeps this page
+  // (an agent's page follows the choice, `showsAdvanced`, whatever the shell).
+  if (!showsAdvanced(org))
     return (
       <>
         <LabProfile agent={agent} viewer={viewer} onOpen={onOpen} dir={dir} menu={moreMenu} panel={panel} />
@@ -400,7 +401,7 @@ function WaitsOnYou({
   const pending = pendingOnAgent(proposals.data ?? [], agent.id).length;
   // The lab's shape (doug-0045, addendum 2026-11-26): what waits is decided on its card in the conversation and said
   // by a notification, never listed on the agent's page.
-  if (labShape(org) || (approvals === 0 && pending === 0)) return null;
+  if (!showsAdvanced(org) || (approvals === 0 && pending === 0)) return null;
   return (
     <Card className="agf-waits">
       {approvals > 0 && (
