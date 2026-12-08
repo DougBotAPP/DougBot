@@ -180,9 +180,9 @@ A conversation's page (a WhatsApp number's, 8 December 2026)
     what sent ours beside that bubble's time (on the phone, "Enviada por" over it). One rule tells senders apart on
     the web and the phone (`whatsappSender`): a group's member by number and name, as WhatsApp hides numbers, a
     conversation with one person all theirs. A run parts only where the screen says who (the phone's `runSender`),
-    and a sticker, with no bubble to write in, leaves it to the first bubble after it (`runPlace`). Every bubble
-    keeps its time, on its words' last line where a room as wide as the time fits after them (`placeTimes`), else
-    under them. `apps/web/test/whatsapp-cockpit.test.tsx`, `apps/web/test/whatsapp-bubble-times.test.ts`,
+    and the phone's sticker, with no bubble to write in, says it on a plate over it, as its time under it. Every
+    bubble keeps its time, on its words' last line where a room as wide as the time fits after them (`placeTimes`),
+    else under them. `apps/web/test/whatsapp-cockpit.test.tsx`, `apps/web/test/whatsapp-bubble-times.test.ts`,
     `packages/client/test/whatsapp-runs.test.ts` and `apps/mobile/test/features/whatsapp-chat.test.ts` hold it.
 
 The conversations sidebar (the owner's pass of 8 December 2026, docs/adr/doug-0045-simple-mode.md addendum 2026-12-08)

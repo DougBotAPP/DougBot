@@ -607,8 +607,8 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
             renderItem={({ item, index }) => {
               const newest = rowMessage(item);
               const day = startsDay(rowMessages, index, complete);
-              // A run is one sender's bubbles in a row within a day: the last one's corner is cut, and one says who.
-              const { first, last, says } = runPlace(rowMessages, index, { group, me, complete });
+              // A run is one sender's messages in a row within a day: its first says who, its last has the cut corner.
+              const { first, last } = runPlace(rowMessages, index, { group, me, complete });
               return (
                 <View>
                   {day ? (
@@ -623,7 +623,6 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
                     group={group}
                     first={first}
                     last={last}
-                    says={says}
                     me={me}
                     chat={chat ?? null}
                     title={title}
@@ -1034,7 +1033,6 @@ const Bubble = memo(function Bubble({
   group,
   first,
   last,
-  says,
   me,
   chat,
   title,
@@ -1047,11 +1045,10 @@ const Bubble = memo(function Bubble({
   row: ChatRow;
   accountId: string;
   group: boolean;
+  /** The first of a run: it has the room over it and says who the run is from (a group's sender, who wrote ours). */
   first: boolean;
   /** The last of a run: its corner on the speaker's side is cut, as the app's own bubbles. */
   last: boolean;
-  /** The one bubble of its run that says who the run is from: a group's sender, who wrote ours. */
-  says: boolean;
   me: string | null;
   chat: WhatsAppChat | null;
   title: string;
@@ -1088,6 +1085,22 @@ const Bubble = memo(function Bubble({
   );
   const menu = () => onMenu(m);
   const pill = reactions.length > 0 ? <ReactionPill reactions={reactions} mine={mine} onPress={menu} /> : null;
+  // The run's first message says who it is from: a group's sender by name, ours by who wrote it in the app.
+  const named = first && group && !mine;
+  const from = named
+    ? m.senderName || showPhone(m.senderPhone) || w.unknown
+    : first && mine && author
+      ? w.sentBy(author)
+      : "";
+  const fromLine = (place: StyleProp<TextStyle>) =>
+    from ? (
+      <RNText
+        numberOfLines={1}
+        style={[named ? styles.who : styles.by, place, { color: named ? colors.ink : colors.muted }]}
+      >
+        {from}
+      </RNText>
+    ) : null;
   if (shape === "sticker") {
     return (
       <SwipeToReply onReply={() => onReply(m)} enabled={m.kind !== "deleted"}>
@@ -1101,6 +1114,10 @@ const Bubble = memo(function Bubble({
             reactions.length > 0 ? styles.rowReacted : null,
           ]}
         >
+          {from ? (
+            // A sticker has no bubble to write in: who it is from stands on a plate over it, as its time under it.
+            <View style={[styles.stickerFrom, { backgroundColor: glass.base }]}>{fromLine(styles.onPlate)}</View>
+          ) : null}
           <StickerPicture message={m} accountId={accountId} />
           <View style={[styles.stickerStamp, { backgroundColor: glass.base }]}>{stamp}</View>
           {pill}
@@ -1145,16 +1162,7 @@ const Bubble = memo(function Bubble({
             last ? (mine ? styles.cutMine : styles.cutTheirs) : null,
           ]}
         >
-          {group && !mine && says ? (
-            <RNText numberOfLines={1} style={[styles.who, media ? styles.mediaPad : null, { color: colors.ink }]}>
-              {m.senderName || showPhone(m.senderPhone) || w.unknown}
-            </RNText>
-          ) : null}
-          {mine && author && says ? (
-            <RNText numberOfLines={1} style={[styles.by, media ? styles.mediaPad : null, { color: colors.muted }]}>
-              {w.sentBy(author)}
-            </RNText>
-          ) : null}
+          {fromLine(media ? styles.mediaPad : null)}
           {m.quote ? (
             <View style={media ? styles.mediaQuote : null}>
               <QuoteBlock quote={m.quote} other={title} onPress={() => onQuote(m.quote?.id as string)} />
@@ -1436,6 +1444,9 @@ const styles = StyleSheet.create({
   stampOver: { right: 8, bottom: 8, borderRadius: 8, paddingHorizontal: 5, paddingVertical: 1 },
   stamp: { flexDirection: "row", alignItems: "center", gap: 3 },
   stickerStamp: { borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2, marginTop: 2 },
+  // The stamp's plate, over the sticker; no wider than a bubble.
+  stickerFrom: { maxWidth: "79%", borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2, marginBottom: 2 },
+  onPlate: { marginBottom: 0 },
   clock: { fontFamily: WA_FONT.r, fontSize: 11.5, fontVariant: ["tabular-nums"] },
   file: { flexDirection: "row", alignItems: "center", gap: 10, padding: 8, borderRadius: 6, marginBottom: 2 },
   fileText: { flexShrink: 1, gap: 2 },

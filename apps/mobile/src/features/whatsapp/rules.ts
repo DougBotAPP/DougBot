@@ -129,18 +129,17 @@ export interface RunContext {
 }
 
 /**
- * Where the message at `index` stands in its run, in a list drawn latest first. A run is one sender's bubbles in a
- * row within a day: `first` has the room over it, `last` the cut corner. `says`: the one bubble of the run that says
- * who it is from (a group's sender, who wrote ours), so a name is on the screen once per run. That is the run's
- * first, or the first after the stickers the run began with: a sticker stands on the wall with no bubble to write in.
+ * Where the message at `index` stands in its run, in a list drawn latest first. A run is one sender's messages in a
+ * row within a day. Its `first` has the room over it and says who the run is from (a group's sender, who wrote
+ * ours), so a name is on the screen once per run: in the bubble, or on a plate over a sticker, which has none. Its
+ * `last` has the cut corner.
  */
 export function runPlace(
-  messages: readonly (WhatsAppSenderFacts & Pick<WhatsAppMessage, "at" | "kind" | "file" | "media">)[],
+  messages: readonly (WhatsAppSenderFacts & Pick<WhatsAppMessage, "at">)[],
   index: number,
   run: RunContext,
-): { first: boolean; last: boolean; says: boolean } {
-  const here = messages[index];
-  if (!here) return { first: false, last: false, says: false };
+): { first: boolean; last: boolean } {
+  if (!messages[index]) return { first: false, last: false };
   // Whether the message at `i` opens a run: nothing loaded before it, a new day, or another sender before it.
   const opens = (i: number) => {
     const at = messages[i];
@@ -148,13 +147,7 @@ export function runPlace(
     if (!at || !older || startsDay(messages, i, run.complete)) return true;
     return runSender(older, run.group, run.me) !== runSender(at, run.group, run.me);
   };
-  const sticker = (i: number) => {
-    const at = messages[i];
-    return at !== undefined && fileShape(at) === "sticker";
-  };
-  let says = !sticker(index);
-  for (let i = index; says && !opens(i); i += 1) says = sticker(i + 1);
-  return { first: opens(index), last: index === 0 || opens(index - 1), says };
+  return { first: opens(index), last: index === 0 || opens(index - 1) };
 }
 
 /** The list's filters, as WhatsApp's own row of them, and the conversations waiting for a person ("Sua vez"). */
