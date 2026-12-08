@@ -33,6 +33,9 @@ export interface SheetPreview {
   bold: boolean[][];
   /** Where each cell's text sits: its own alignment, else numbers right, booleans and errors centered, text left. */
   align?: ("l" | "c" | "r")[][];
+  /** How many rows of the first sheet hold anything (a message's card says how many more there are). Older previews
+   * lack it. */
+  filled?: number;
 }
 
 export const PREVIEW_ROWS = 12;
@@ -81,7 +84,20 @@ export function spreadsheetPreview(doc: Y.Doc, engine: SheetValues, locale: Shee
     widths: cols.map((id) => colWidth(doc, first, id)),
     bold,
     align,
+    filled: filledRows(map),
   };
+}
+
+/** How many rows hold a value or a formula. */
+function filledRows(map: ReturnType<typeof cellsMap>): number {
+  if (!map) return 0;
+  const rows = new Set<string>();
+  for (const [key, raw] of map.entries()) {
+    const ids = parseCellKey(key);
+    const cell = readCell(raw);
+    if (ids && cell && (cell.v !== undefined || cell.f !== undefined)) rows.add(ids[0]);
+  }
+  return rows.size;
 }
 
 /**
