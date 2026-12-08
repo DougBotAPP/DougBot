@@ -530,6 +530,8 @@ test("a system-mode runner (root) without workers does no agent work; machine-le
     "cli.install",
     // Opening Xcode on the Mac, beside its fix (listed in `MACHINE_OPS` order).
     "xcode.open",
+    "skills.find",
+    "skills.read",
     "machine.calibrate",
     // Lending the computer's internet dials a data socket, which needs the machine token only root holds (ADR 0237).
     "egress.dial",
