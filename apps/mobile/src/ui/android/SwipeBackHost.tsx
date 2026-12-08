@@ -126,6 +126,10 @@ function AndroidSwipeBack({ children }: { children: ReactElement | ReactNode }) 
               { duration: 180, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.Never },
               (done) => {
                 if (done) scheduleOnRN(handleBack);
+                else {
+                  fired.value = false;
+                  tx.value = 0;
+                }
               },
             );
           } else {
@@ -133,7 +137,9 @@ function AndroidSwipeBack({ children }: { children: ReactElement | ReactNode }) 
           }
           return;
         }
-        tx.value = withSpring(0, { damping: 24, stiffness: 320, mass: 1, reduceMotion: ReduceMotion.Never });
+        tx.value = light
+          ? withSpring(0, { damping: 24, stiffness: 320, mass: 1, reduceMotion: ReduceMotion.Never })
+          : 0;
       },
       onFinalize: () => {
         "worklet";

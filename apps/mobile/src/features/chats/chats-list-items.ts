@@ -69,14 +69,26 @@ export const CHATS_HEADER_SIZE = 38;
 /** The home's items in the order the screen draws them. */
 export function buildChatsVirtualItems(input: ChatsVirtualInput): ChatsVirtualItem[] {
   const items: ChatsVirtualItem[] = [];
+  const seenRowKeys = new Set<string>();
+  const nextRowKey = (preferred: string, fallback: string) => {
+    const base = seenRowKeys.has(preferred) ? fallback : preferred;
+    let unique = base;
+    let suffix = 1;
+    while (seenRowKeys.has(unique)) {
+      unique = `${base}#${suffix}`;
+      suffix += 1;
+    }
+    seenRowKeys.add(unique);
+    return unique;
+  };
   const isDoug = (r: ConversationRow) =>
     input.pinnedId !== undefined && r.kind === "dm" && r.with.type === "agent" && r.with.id === input.pinnedId;
-  // The lab's rows: every row of a list but its first has the line, the first after the pinned ones too.
+  // The lab's rows preserve `row:${r.row.key}` across unread/pinned/rest transitions so LegendList recycles in place.
   const labRows = (rows: readonly LabRow[], pinned: boolean, after: boolean, group: string) => {
     rows.forEach((r, i) => {
       items.push({
         type: "row",
-        key: `${group}:${r.row.key}`,
+        key: nextRowKey(`row:${r.row.key}`, `${group}:${r.row.key}`),
         row: r.row,
         live: true,
         pinned: pinned && !isDoug(r.row),
@@ -113,14 +125,14 @@ export function buildChatsVirtualItems(input: ChatsVirtualInput): ChatsVirtualIt
         collapsed: off,
         count: s.total,
       });
-      // The pin mark only for what the person pinned, not day one's default (every agent they made).
-      const rowOf = (r: ConversationRow, i: number, live: boolean) => {
+      // The pin mark only for what the person pinned inside open sections, never Doug or closed-category unread subsets.
+      const rowOf = (r: ConversationRow, i: number, live: boolean, allowPin: boolean) => {
         items.push({
           type: "row",
-          key: `section:${s.key}:${r.key}`,
+          key: nextRowKey(`section:${s.key}:${r.key}`, `section:${s.key}:${r.key}:${i}`),
           row: r,
           live,
-          pinned: input.pinsChosen && i < (s.pinned ?? 0),
+          pinned: allowPin && input.pinsChosen && i < (s.pinned ?? 0) && !isDoug(r),
           divider: false,
         });
       };
@@ -128,12 +140,12 @@ export function buildChatsVirtualItems(input: ChatsVirtualInput): ChatsVirtualIt
         // A closed category keeps its unread channels in sight, as on the web.
         if (s.categoryId)
           s.unread.forEach((r, i) => {
-            rowOf(r, i, true);
+            rowOf(r, i, true, false);
           });
         continue;
       }
       s.rows.forEach((r, i) => {
-        rowOf(r, i, true);
+        rowOf(r, i, true, true);
       });
       if (s.more) items.push({ type: "see-all", key: `see-all:${s.key}`, kind: "section", block: s });
     }

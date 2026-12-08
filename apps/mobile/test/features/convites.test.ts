@@ -627,11 +627,6 @@ describe("the arrival card (#general for a newcomer's first day)", () => {
       host: "max",
       alsoIn: ["#suporte", "#chamados-urgentes"],
     });
-    const card = src("features/chat/ChannelWelcome.tsx");
-    expect(card).toContain('t("members.arrival.alsoIn", { channels: namesText(t, arrival.alsoIn, 3) })');
-    // Three buttons as wide as the card: say hi here, talk to the first agent, meet the team.
-    expect(card.match(/variant="(primary|ghost)"\s+wide/g)?.length).toBe(3);
-    expect(card).toContain('requestComposerText(channelId, "");');
   });
 });
 

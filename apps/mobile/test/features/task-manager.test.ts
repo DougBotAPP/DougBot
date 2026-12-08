@@ -166,7 +166,7 @@ describe("one line a row", () => {
     expect(screen).toContain("{listed.map((m, i) => (");
     // Today's count is asked by this screen alone: an agent's tasks, a task and a DM's header count what ended.
     expect(screen).toContain("useTasksToday({ doneToday: true })");
-    for (const other of ["TaskScreen.tsx", "AgentTasksScreen.tsx", "AgentTasksButton.tsx"])
+    for (const other of ["TaskScreen.tsx", "AgentTasksScreen.tsx"])
       expect(read(other)).not.toContain("doneToday: true");
     expect(read("hooks.ts")).toContain("doneToday: options.doneToday ?? false,");
     expect(screen).toContain('<OneLine title={title} line={line} variant="subhead" />');

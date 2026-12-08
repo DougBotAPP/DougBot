@@ -2,9 +2,10 @@ import { type BotKitState, resolveBotState } from "@dougbot/client/lib/bot-state
 import { bodyTones, drawAccessory, drawAgent, drawSleep, type Expression, EYE_COLOR } from "@dougbot/ui/agent/engine";
 import { kitFaceSpec } from "@dougbot/ui/brand/bot-kit";
 import { avatarSkyCell, avatarSkyCells, avatarSkyTones } from "@dougbot/ui/sky/avatar";
+import { Image } from "expo-image";
 import { memo, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Image, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { botDoAgente } from "@/brand/bots";
 import { appHeaders, lastCookie } from "@/lib/auth";
 import { photoSource } from "@/lib/photo";
@@ -181,8 +182,11 @@ function AgentAvatarView({
       {photo && !failed ? (
         <Image
           source={photo}
+          cachePolicy="memory-disk"
+          recyclingKey={photo.uri}
+          transition={0}
+          contentFit="cover"
           onError={() => setFailed(true)}
-          resizeMode="cover"
           accessibilityIgnoresInvertColors
           style={[
             styles.photo,

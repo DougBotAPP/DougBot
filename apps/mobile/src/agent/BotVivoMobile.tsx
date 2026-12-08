@@ -68,10 +68,18 @@ import { useLivePaused } from "./live";
 setAvatarRasterizer((xml, px) => {
   const svg = Skia.SVG.MakeFromString(xml);
   const surface = Skia.Surface.Make(px, px);
-  if (!svg || !surface) return null;
-  surface.getCanvas().drawSvg(svg, px, px);
-  surface.flush();
-  return surface.makeImageSnapshot().encodeToBase64(ImageFormat.PNG, 100) || null;
+  let snapshot: ReturnType<NonNullable<typeof surface>["makeImageSnapshot"]> | null = null;
+  try {
+    if (!svg || !surface) return null;
+    surface.getCanvas().drawSvg(svg, px, px);
+    surface.flush();
+    snapshot = surface.makeImageSnapshot();
+    return snapshot.encodeToBase64(ImageFormat.PNG, 100) || null;
+  } finally {
+    snapshot?.dispose();
+    surface?.dispose();
+    svg?.dispose();
+  }
 });
 
 /** Below this size (inline mentions, tiny 14-18 pt receipts), bots stay crisp static kit SVGs. */
@@ -91,7 +99,10 @@ function cachedPath(d: string): SkPath | null {
   const hit = pathCache.get(d);
   if (hit !== undefined) return hit;
   const parsed = Skia.Path.MakeFromSVGString(d);
-  if (pathCache.size >= 256) pathCache.clear();
+  if (pathCache.size >= 256) {
+    for (const old of pathCache.values()) old?.dispose();
+    pathCache.clear();
+  }
   pathCache.set(d, parsed);
   return parsed;
 }
@@ -108,11 +119,12 @@ function cachedKitSvg(
   omitEyes = false,
 ): string {
   const perto = spec.tipo === "cabeca" && size > 0 && size < PERTO_PX ? 1 : 0;
-  // On native, SvgXml scopes gradient ids per view; we still include `id` for web harness uniqueness.
-  const key = `${spec.nome}|${spec.cor}|${spec.olho}|${spec.acessorio ?? ""}|${spec.corpo.d.length}|${estado}|${perto}|${claro ? 1 : 0}|${chapado ? 1 : 0}|${omitEyes ? 1 : 0}|${id}`;
+  // On native, SvgXml & Skia isolate gradient ids per view/surface, so normalize `id` to share cached SVG strings across rows.
+  const scopeId = Platform.OS === "web" ? id : "n";
+  const key = `${spec.nome}|${spec.cor}|${spec.olho}|${spec.acessorio ?? ""}|${spec.corpo.d.length}|${estado}|${perto}|${claro ? 1 : 0}|${chapado ? 1 : 0}|${omitEyes ? 1 : 0}|${scopeId}`;
   const hit = svgCache.get(key);
   if (hit) return hit;
-  const xml = kitSvg(spec, { estado, size, claro, id, chapado, omitEyes });
+  const xml = kitSvg(spec, { estado, size, claro, id: scopeId, chapado, omitEyes });
   if (svgCache.size >= 512) svgCache.clear();
   svgCache.set(key, xml);
   return xml;

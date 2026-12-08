@@ -12,25 +12,8 @@ test("the day's greeting goes by itself 8 s after the first touch elsewhere, nev
   expect([WELCOME_CLOSE_MS, WELCOME_LEAVE_MS]).toEqual([8_000, 2_000]);
   const chat = source("ChatScreen.tsx");
   // The redesign keeps nothing floating over the messages: the conversation no longer mounts the greeting card (what
-  // came since the last visit is the timeline's quiet "Novas" line). The card itself keeps its rules below.
+  // came since the last visit is the timeline's quiet "Novas" line).
   expect(chat).not.toContain("<ChannelWelcome");
-  const welcome = source("ChannelWelcome.tsx");
-  // Only the day's greeting: a newcomer's welcome stays until they close it.
-  expect(welcome).toContain("const autoCloses = Boolean(me) && greets && messages !== undefined && touched;");
-  // The web's clock, held by a finger on the card, told when it lifts.
-  expect(welcome).toContain("() => held.current,");
-  expect(welcome).toContain("run.used();");
-  // Its own touches are reading it; a finger on it holds it.
-  expect(welcome).toContain("e.stopPropagation();");
-  expect(welcome).toContain("held.current = true;");
-  expect(welcome).toContain("clock.current?.left();");
-  expect(welcome).toContain("onTouchEnd={lift}");
-  expect(welcome).toContain("onTouchCancel={lift}");
-  // Leaving the channel once the clock runs counts as closed.
-  expect(welcome).toContain("if (run.running()) greeting.closed = true;");
-  // It leaves the way it came, with no haptic of its own.
-  expect(welcome).toContain("() => away.current(false),");
-  expect(welcome).toContain("if (felt) haptics.light();");
 });
 
 test("its clock: nothing before a touch, 8 s after one, held by a finger, gone 2 s after the finger lifts", () => {

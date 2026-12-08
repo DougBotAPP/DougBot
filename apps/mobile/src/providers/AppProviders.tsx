@@ -1,13 +1,15 @@
 import { ApiProvider, createSnapshot, outbox } from "@dougbot/client";
 import { textSizeOf } from "@dougbot/client/lib/chat-look";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { Image as ExpoImage } from "expo-image";
 import { type ReactNode, useEffect, useMemo } from "react";
 import { I18nextProvider } from "react-i18next";
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { ReducedMotionConfig, ReduceMotion } from "react-native-reanimated";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { clearAvatarBitmaps } from "@/agent/bot-bitmap-cache";
 import { BotClockProvider } from "@/agent/bot-clock";
 import { frameClock } from "@/agent/clock";
 import { NeverAskReasonHost } from "@/features/approvals/NeverAskReason";
@@ -79,9 +81,16 @@ export function AppProviders({ children }: { children: ReactNode }) {
     let saved = AppState.currentState !== "active";
     const sub = AppState.addEventListener("change", (s) => {
       if (s === "active") saved = false;
-      else if (!saved) {
-        saved = true;
-        void snapshot.flush();
+      else {
+        if (!saved) {
+          saved = true;
+          void snapshot.flush();
+        }
+        // Drop decoded Glide & Skia PNG caches when Android leaves foreground so OS memory pressure stays low.
+        if (Platform.OS === "android" && s === "background") {
+          void ExpoImage.clearMemoryCache().catch(() => {});
+          clearAvatarBitmaps();
+        }
       }
     });
     return () => {

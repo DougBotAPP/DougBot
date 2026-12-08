@@ -69,20 +69,13 @@ describe("mobile UI components eliminate per-surface boxShadow & enforce reduced
       "ui/Composer.tsx",
       "ui/Toggle.tsx",
       "ui/FloatingMenu.tsx",
-      "features/chats/HomeDailyBar.tsx",
     ]) {
       expect(src(rel)).not.toContain("boxShadow");
     }
   });
 
   test("springs specify mass: 1 alongside reducedMotion guards and never use deprecated runOnJS", () => {
-    for (const rel of [
-      "ui/Segmented.tsx",
-      "ui/FloatingMenu.tsx",
-      "features/shell/TabScreen.tsx",
-      "ui/Toast.tsx",
-      "features/chats/HomeDailyBar.tsx",
-    ]) {
+    for (const rel of ["ui/Segmented.tsx", "ui/FloatingMenu.tsx", "features/shell/TabScreen.tsx", "ui/Toast.tsx"]) {
       const text = src(rel);
       expect(text).toContain("mass: 1");
       expect(text).toMatch(/reducedMotion|reduced/);

@@ -2,41 +2,53 @@ import { brandTree } from "@dougbot/i18n/brand";
 import { type AppLocale, appLocale, DEFAULT_LOCALE, isAppLocale } from "@dougbot/i18n/locale";
 import { fillPluralGaps, type LocaleStrings } from "@dougbot/i18n/plurals";
 import { deepMerge } from "@dougbot/i18n/tree";
-import { mobileEn } from "./keys.en";
-import { mobilePtBR } from "./keys.pt-BR";
-import de from "./locales/de.json";
-import es from "./locales/es.json";
-import fr from "./locales/fr.json";
-import id from "./locales/id.json";
-import it from "./locales/it.json";
-import ja from "./locales/ja.json";
-import ko from "./locales/ko.json";
-import nl from "./locales/nl.json";
-import pl from "./locales/pl.json";
-import ru from "./locales/ru.json";
-import tr from "./locales/tr.json";
-import zhHans from "./locales/zh-Hans.json";
 
 export type { AppLocale };
 export { DEFAULT_LOCALE, deepMerge };
 
-/** The app's own strings per language (English is the source; a missing key falls back to it). */
-export const MOBILE: Record<AppLocale, LocaleStrings> = {
-  en: mobileEn,
-  "pt-BR": mobilePtBR,
-  es,
-  fr,
-  de,
-  it,
-  nl,
-  ja,
-  ko,
-  "zh-Hans": zhHans,
-  id,
-  tr,
-  pl,
-  ru,
+const LOADERS: Record<AppLocale, () => LocaleStrings> = {
+  en: () => (require("./keys.en") as { mobileEn: LocaleStrings }).mobileEn,
+  "pt-BR": () => (require("./keys.pt-BR") as { mobilePtBR: LocaleStrings }).mobilePtBR,
+  es: () => require("./locales/es.json") as LocaleStrings,
+  fr: () => require("./locales/fr.json") as LocaleStrings,
+  de: () => require("./locales/de.json") as LocaleStrings,
+  it: () => require("./locales/it.json") as LocaleStrings,
+  nl: () => require("./locales/nl.json") as LocaleStrings,
+  ja: () => require("./locales/ja.json") as LocaleStrings,
+  ko: () => require("./locales/ko.json") as LocaleStrings,
+  "zh-Hans": () => require("./locales/zh-Hans.json") as LocaleStrings,
+  id: () => require("./locales/id.json") as LocaleStrings,
+  tr: () => require("./locales/tr.json") as LocaleStrings,
+  pl: () => require("./locales/pl.json") as LocaleStrings,
+  ru: () => require("./locales/ru.json") as LocaleStrings,
 };
+
+const loaded: Partial<Record<AppLocale, LocaleStrings>> = {};
+
+/** Parses and caches a single mobile base locale on demand without loading the other 13 languages. */
+export function loadMobileLocale(code: AppLocale): LocaleStrings {
+  let entry = loaded[code];
+  if (!entry) {
+    entry = LOADERS[code]();
+    loaded[code] = entry;
+  }
+  return entry;
+}
+
+/** Whether `code` has already been parsed into memory in this process. */
+export function isMobileLocaleLoaded(code: AppLocale): boolean {
+  return loaded[code] !== undefined;
+}
+
+/** The app's own strings per language (English is the source; a missing key falls back to it), loaded lazily. */
+export const MOBILE = {} as Record<AppLocale, LocaleStrings>;
+for (const code of Object.keys(LOADERS) as AppLocale[]) {
+  Object.defineProperty(MOBILE, code, {
+    enumerable: true,
+    configurable: true,
+    get: () => loadMobileLocale(code),
+  });
+}
 
 type Strings = Record<string, unknown>;
 type Resources = Record<string, Record<string, Strings>>;
@@ -56,7 +68,8 @@ export function withMobileKeys(
     const code = isAppLocale(locale) ? locale : DEFAULT_LOCALE;
     const more = extra[code];
     // DougBot: the app's own strings leave under this instance's name too (`brandTree`), as the shared ones do.
-    const mobile = brandTree(fillPluralGaps(code, more ? deepMerge(MOBILE[code], more) : MOBILE[code]));
+    const base = loadMobileLocale(code);
+    const mobile = brandTree(fillPluralGaps(code, more ? deepMerge(base, more) : base));
     const merged: Record<string, Strings> = {};
     for (const [ns, strings] of Object.entries(namespaces)) merged[ns] = { ...(strings as Strings), mobile };
     out[locale] = merged;

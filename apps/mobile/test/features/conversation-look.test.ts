@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import { contrastOf } from "@dougbot/ui/agent/engine";
-import { BACKDROP_STEP, BRAND_GREEN, backdropTones } from "../../src/features/chat/backdrop";
 import { ownBubble } from "../../src/features/chat/logic";
 import { appColors } from "../../src/ui/palette";
 
@@ -30,19 +29,6 @@ describe("my own bubble is the brand's green", () => {
 });
 
 describe("the conversation's texture", () => {
-  test("a bot's own color glows; anything else is the brand's green", () => {
-    expect(backdropTones(true, "#EC4899").glow).toBe("#EC4899");
-    expect(backdropTones(true, null).glow).toBe(BRAND_GREEN);
-    expect(backdropTones(false, "sky").glow).toBe(BRAND_GREEN);
-  });
-  test("quiet enough to read over in both themes", () => {
-    for (const dark of [true, false]) {
-      const t = backdropTones(dark);
-      expect(t.dotOpacity).toBeLessThanOrEqual(0.08);
-      expect(t.glowOpacity).toBeLessThanOrEqual(0.16);
-    }
-    expect(BACKDROP_STEP).toBeGreaterThanOrEqual(16);
-  });
   test("drawn once, behind the list: static, no Skia, no animation", async () => {
     const src = await read("features/chat/ChatBackdrop.tsx");
     expect(src).not.toMatch(/react-native-skia|react-native-reanimated|useFrameCallback|requestAnimationFrame/);

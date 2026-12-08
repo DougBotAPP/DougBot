@@ -286,8 +286,7 @@ export function DesignReview({ review }: { review: VideoReview }) {
     )
   ) : undefined;
 
-  // Prefetch the next slide and neighboring version's slide into expo-image's memory-disk cache so swiping and
-  // switching versions feel instant.
+  // Prefetch the next slide and neighboring version's slide into expo-image's disk cache without decoding full-res bitmaps into RAM.
   useEffect(() => {
     if (live) return;
     const urls = designPrefetchTargets(review, version, slide)
@@ -297,7 +296,7 @@ export function DesignReview({ review }: { review: VideoReview }) {
       )
       .filter(Boolean);
     if (urls.length === 0) return;
-    void Image.prefetch(urls, { cachePolicy: "memory-disk", headers: appHeaders(lastCookie()) }).catch(() => {});
+    void Image.prefetch(urls, { cachePolicy: "disk", headers: appHeaders(lastCookie()) }).catch(() => {});
   }, [api, live, orgId, review, slide, version]);
 
   const go = (n: number, animated = true) => {

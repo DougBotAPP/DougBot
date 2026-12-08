@@ -100,7 +100,7 @@ export function avatarBitmapKey(
 export function withSvgDimensions(xml: string, px: number): string {
   const side = avatarPixelSize(px, 1);
   return xml.replace(/<svg\b([^>]*)>/, (_whole, attrs: string) => {
-    const rest = attrs.replace(/\s(?:width|height)="[^"]*"/g, "");
+    const rest = attrs.replace(/\s(?:width|height)=["'][^"']*["']/g, "");
     return `<svg width="${side}" height="${side}"${rest}>`;
   });
 }

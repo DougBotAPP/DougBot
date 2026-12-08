@@ -36,6 +36,7 @@ export interface CachedStorage {
 export function createCachedStorage(backend: StorageBackend): CachedStorage {
   const memory = new Map<string, string | null>();
   const pending = new Map<string, Promise<void>>();
+  const inFlight = new Map<string, Promise<string | null>>();
 
   const persist = (k: string, value: string | null): Promise<void> => {
     const before = pending.get(k) ?? Promise.resolve();
@@ -62,27 +63,40 @@ export function createCachedStorage(backend: StorageBackend): CachedStorage {
         return null;
       }
     },
-    async read(k) {
-      if (memory.has(k)) return memory.get(k) ?? null;
-      try {
-        const value = await backend.getItemAsync(k);
-        // A write while the store answered is newer than what it read.
-        if (!memory.has(k)) memory.set(k, value);
-        return memory.get(k) ?? null;
-      } catch {
-        return null;
-      }
+    read(k) {
+      if (memory.has(k)) return Promise.resolve(memory.get(k) ?? null);
+      const running = inFlight.get(k);
+      if (running) return running;
+      let promise: Promise<string | null> | undefined;
+      promise = (async () => {
+        try {
+          const value = await backend.getItemAsync(k);
+          // A write while the store answered is newer than what it read.
+          if (!memory.has(k)) memory.set(k, value);
+          return memory.get(k) ?? null;
+        } catch {
+          return null;
+        } finally {
+          if (inFlight.get(k) === promise) inFlight.delete(k);
+        }
+      })();
+      inFlight.set(k, promise);
+      return promise;
     },
     writeSync(k, value) {
       memory.set(k, value);
       void persist(k, value);
     },
     write(k, value) {
+      // Keys already confirmed absent in the keystore with no in-flight writes need no redundant delete IPC.
+      if (value === null && memory.has(k) && memory.get(k) === null && !pending.has(k)) {
+        return Promise.resolve();
+      }
       memory.set(k, value);
       return persist(k, value);
     },
     async flush() {
-      await Promise.all([...pending.values()]);
+      while (pending.size > 0) await Promise.all([...pending.values()]);
     },
   };
 }

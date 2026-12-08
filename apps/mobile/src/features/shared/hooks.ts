@@ -275,7 +275,9 @@ export function createClockHub(deps: ClockHubDeps) {
       const every = paceOf(ms);
       const pace = paceFor(every);
       const at = deps.now();
-      if (pace.listeners.size === 0 && at - pace.clock.now >= every) pace.clock = { every, now: at };
+      if (pace.listeners.size === 0 && (at - pace.clock.now >= every || at < pace.clock.now)) {
+        pace.clock = { every, now: at };
+      }
       return pace.clock.now;
     },
     subscribe(ms: number, listener: () => void): () => void {
@@ -286,6 +288,11 @@ export function createClockHub(deps: ClockHubDeps) {
       }
       const every = paceOf(ms);
       const pace = paceFor(every);
+      // A pace idle for an interval refreshes before its new reader reads it.
+      if (pace.listeners.size === 0 && active) {
+        const at = deps.now();
+        if (at - pace.clock.now >= every || at < pace.clock.now) pace.clock = { every, now: at };
+      }
       pace.listeners.add(listener);
       start(every, pace);
       return () => {

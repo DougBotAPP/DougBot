@@ -29,6 +29,8 @@ export default function AndroidTabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
+        lazy: true,
+        freezeOnBlur: true,
         sceneStyle: { backgroundColor: stage },
       }}
       tabBar={renderTabBar}

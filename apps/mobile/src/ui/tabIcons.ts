@@ -20,11 +20,19 @@ function rasterize(svgText: string, size: number): ImageSourcePropType | null {
   const sized = svgText.replace(/\swidth="[\d.]+"\s+height="[\d.]+"/, ` width="${px}" height="${px}"`);
   const svg = Skia.SVG.MakeFromString(sized);
   const surface = Skia.Surface.Make(px, px);
-  if (!svg || !surface) return null;
-  surface.getCanvas().drawSvg(svg, px, px);
-  surface.flush();
-  const png = surface.makeImageSnapshot().encodeToBase64(ImageFormat.PNG, 100);
-  return png ? { uri: `data:image/png;base64,${png}`, width: size, height: size, scale } : null;
+  let snapshot: ReturnType<NonNullable<typeof surface>["makeImageSnapshot"]> | null = null;
+  try {
+    if (!svg || !surface) return null;
+    surface.getCanvas().drawSvg(svg, px, px);
+    surface.flush();
+    snapshot = surface.makeImageSnapshot();
+    const png = snapshot.encodeToBase64(ImageFormat.PNG, 100);
+    return png ? { uri: `data:image/png;base64,${png}`, width: size, height: size, scale } : null;
+  } finally {
+    snapshot?.dispose();
+    surface?.dispose();
+    svg?.dispose();
+  }
 }
 
 /**
