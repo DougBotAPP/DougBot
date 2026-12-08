@@ -3,8 +3,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   COMMON_RULES,
+  FIVE_MINUTES,
   HALF_HOURS,
   nextDays,
+  ONCE_DAYS_AHEAD,
   presetOf,
   type RecurrenceRule,
   withPreset,
@@ -44,13 +46,18 @@ describe("a routine's when as rows (Repetição, Dia, Horário)", () => {
     for (const p of COMMON_RULES) expect(presetOf(withPreset(base, p))).toBe(p);
   });
 
-  test("the times every half hour, and the next two weeks of days", () => {
+  test("a routine's times every half hour; a one-off task's every five minutes, any day of the next year", () => {
     expect(HALF_HOURS).toHaveLength(48);
     expect(HALF_HOURS.slice(0, 3)).toEqual(["00:00", "00:30", "01:00"]);
     expect(HALF_HOURS.at(-1)).toBe("23:30");
+    expect(FIVE_MINUTES).toHaveLength(288);
+    expect(FIVE_MINUTES.slice(0, 3)).toEqual(["00:00", "00:05", "00:10"]);
+    expect(FIVE_MINUTES).toContain("17:05");
+    expect(FIVE_MINUTES.at(-1)).toBe("23:55");
     const days = nextDays(new Date(2026, 11, 30));
-    expect(days).toHaveLength(14);
+    expect(days).toHaveLength(ONCE_DAYS_AHEAD);
     expect(days.slice(0, 3)).toEqual(["2026-12-30", "2026-12-31", "2027-01-01"]);
+    expect(days).toContain("2027-03-15");
   });
 
   test("the form offers them as rows from the system's list, the phrase only for what they don't hold", () => {
@@ -58,6 +65,7 @@ describe("a routine's when as rows (Repetição, Dia, Horário)", () => {
     expect(form).toContain("onPress={pickPreset}");
     expect(form).toContain("onPress={pickDay}");
     expect(form).toContain("onPress={pickTime}");
-    expect(form).toContain('const showPhrase = writing || cron !== null || preset === "custom";');
+    expect(form).toContain('const showPhrase = oneOff || writing || cron !== null || preset === "custom";');
+    expect(form).toContain("const times = oneOff ? FIVE_MINUTES : HALF_HOURS;");
   });
 });

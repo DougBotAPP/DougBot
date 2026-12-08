@@ -100,6 +100,7 @@ export const BUILTIN_TOOLS: Record<string, string[]> = {
   ],
   "schedule:write": [
     "schedule_reminder",
+    "schedule_once",
     "create_routine",
     "list_routines",
     "update_routine",
@@ -287,6 +288,10 @@ export const BUILTIN_TOOL_INFO: Record<string, { label: string; description: str
   schedule_reminder: {
     label: "Create reminder",
     description: "Schedules a reminder in this conversation, for the person asking.",
+  },
+  schedule_once: {
+    label: "Schedule one-off task",
+    description: "Schedules something done once at a set time: a message to a colleague, a channel or WhatsApp.",
   },
   create_routine: {
     label: "Create routine",

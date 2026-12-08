@@ -456,7 +456,7 @@ import type {
   SandboxSettings,
   SandboxSettingsInput,
   SaveRunSkillInput,
-  ScheduleParse,
+  ScheduleOrOnceParse,
   ScopeGrant,
   ScreenKind,
   SearchFilterInput,
@@ -2647,7 +2647,12 @@ export interface ApiClient {
   routines: {
     list(orgId: string): Promise<Routine[]>;
     /** `timezone`: IANA zone to read the phrase in (default: the person's own, then the org's). */
-    parseSchedule(orgId: string, phrase: string, timezone?: string): Promise<ScheduleParse>;
+    parseSchedule(
+      orgId: string,
+      phrase: string,
+      timezone?: string,
+      options?: { allowOnce?: boolean },
+    ): Promise<ScheduleOrOnceParse>;
     create(orgId: string, input: RoutineInput): Promise<Routine>;
     setActive(orgId: string, id: string, active: boolean): Promise<Routine>;
     runNow(orgId: string, id: string): Promise<Routine>;

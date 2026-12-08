@@ -292,6 +292,12 @@ export const routines = pgTable(
      * events in that window wait together and start one run when it ends. Null: none. Created by `EXTRA_COLUMNS`.
      */
     cooldownMinutes: integer(),
+    /**
+     * A one-off's moment (`trigger_type` `once`), kept while it is paused, when `next_run_at` is cleared
+     * (docs/adr/doug-0153-one-off-scheduled-tasks.md). Null for any other routine and for one-offs made before it.
+     * Created by `EXTRA_COLUMNS`.
+     */
+    onceAt: timestamp({ withTimezone: true }),
     nextRunAt: timestamp({ withTimezone: true }),
     lastRunAt: timestamp({ withTimezone: true }),
     createdByUserId: text().references(() => users.id, { onDelete: "set null" }),

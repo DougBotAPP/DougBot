@@ -296,7 +296,7 @@ import type {
   RunSkillDraft,
   RunStep,
   SandboxSettings,
-  ScheduleParse,
+  ScheduleOrOnceParse,
   ScopeGrant,
   SearchFilterInput,
   SearchHit,
@@ -2673,8 +2673,10 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
     })(),
     routines: {
       list: async (orgId) => (await request<{ routines: Routine[] }>(`${org(orgId)}/routines`)).routines,
-      parseSchedule: (orgId, phrase, timezone) =>
-        request<ScheduleParse>(`${org(orgId)}/routines/parse-schedule`, { json: { phrase, timezone } }),
+      parseSchedule: (orgId, phrase, timezone, options) =>
+        request<ScheduleOrOnceParse>(`${org(orgId)}/routines/parse-schedule`, {
+          json: { phrase, timezone, ...(options?.allowOnce ? { allowOnce: true } : {}) },
+        }),
       create: (orgId, input) => request<Routine>(`${org(orgId)}/routines`, { json: input }),
       setActive: (orgId, id, active) =>
         request<Routine>(`${org(orgId)}/routines/${enc(id)}`, { method: "PATCH", json: { active } }),

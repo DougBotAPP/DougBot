@@ -14038,6 +14038,8 @@
     },
     "once": "Eenmalig · {{weekday}} {{date}} om {{time}}{{zone}}",
     "reminder": "Herinnering",
+    "onceChip": "Eenmalige taak",
+    "recurringChip": "Terugkerend",
     "fired": "Uitgevoerd",
     "canceled": "Geannuleerd",
     "done": "Klaar",
@@ -14087,6 +14089,13 @@
       "active": "Actief",
       "paused": "Gepauzeerd",
       "event": "Bij gebeurtenissen"
+    },
+    "kindLabel": "Soort",
+    "kind": {
+      "all": "Alle",
+      "recurring": "Routines",
+      "once": "Eenmalige taken",
+      "done": "Klaar"
     },
     "groupLive": "Live",
     "groupPaused": "Gepauzeerd",
@@ -14489,8 +14498,17 @@
         "webhook": "Webhook",
         "connector": "MillionSend-mail"
       },
+      "type": {
+        "label": "Soort",
+        "once": "Eenmalige taak",
+        "recurring": "Terugkerende routine"
+      },
       "frequency": "Frequentie",
       "frequencyPlaceholder": "Bijv.: elke maandag om 9:00",
+      "onceWhen": "Wanneer",
+      "oncePlaceholder": "Bijv. morgen om 17.00 uur",
+      "onceRepeats": "Dat herhaalt zich. Kies Terugkerende routine.",
+      "newOnce": "Nieuwe eenmalige taak",
       "timezone": "Tijdzone",
       "event": "Gebeurtenis",
       "eventHelp": "Komt binnen via de connectors van {{org}}. De agent krijgt de gebeurtenis als context.",
@@ -18205,6 +18223,7 @@
       "list_routines": "Routines weergeven",
       "schedule_action": "Actie plannen",
       "schedule_reminder": "Herinnering instellen",
+      "schedule_once": "Eenmalige taak plannen",
       "cancel_reminder": "Herinnering annuleren",
       "list_reminders": "Herinneringen weergeven",
       "follow_up": "Later op het onderwerp terugkomen",
@@ -19402,7 +19421,8 @@
       "editorOnly": "Alleen wie de routine maakte, de eigenaar van de agent, wie de agent mag bewerken of een beheerder kan hem wijzigen.",
       "widgetFixed": "Deze routine houdt een widget bij. Wijzig hem via de widget.",
       "modelUnavailable": "Voor dat API-model is nog geen sleutel ingesteld in deze werkruimte.",
-      "invalidKey": "Kies een geldige API-sleutel voor dat model in deze werkruimte."
+      "invalidKey": "Kies een geldige API-sleutel voor dat model in deze werkruimte.",
+      "onceInPast": "Dat tijdstip is voorbij. Kies een nieuw tijdstip voordat je hem weer aanzet."
     },
     "run": {
       "notContinuable": "Dit antwoord kan niet meer voortgezet worden.",
@@ -21570,6 +21590,10 @@
     "schedule_reminder": {
       "label": "Herinnering maken",
       "description": "Plant een herinnering in dit gesprek, voor de vrager."
+    },
+    "schedule_once": {
+      "label": "Eenmalige taak plannen",
+      "description": "Plant iets dat één keer op een vast tijdstip gebeurt: een bericht aan een collega, een kanaal of WhatsApp."
     },
     "create_routine": {
       "label": "Routine maken",

@@ -11,6 +11,7 @@ import {
   useRoutines,
   useRuleDescribe,
   useRuleParse,
+  useScheduleParse,
 } from "@dougbot/client";
 import { createsRoutinesFor } from "@dougbot/client/lib/audience";
 import { cronSentence } from "@dougbot/client/lib/cron-words";
@@ -88,10 +89,12 @@ import {
 import { AgentAccessNote } from "./parts";
 import {
   COMMON_RULES,
+  FIVE_MINUTES,
   fromApiRule,
   HALF_HOURS,
   nextDays,
   nextLabel,
+  onceRule,
   presetOf,
   type RulePreset,
   ruleSentence,
@@ -236,21 +239,38 @@ function Form({ routine, initialAgentId }: { routine: Routine | undefined; initi
   const [writing, setWriting] = useState(false);
   const schedule = d.kind === "schedule";
   const once = d.rule.freq === "once";
-  const parsed = useRuleParse(orgId, typed, schedule && phraseTyped && typed.length > 0, d.rule.timezone);
+  // "Tarefa única": a schedule that happens once (docs/adr/doug-0153-one-off-scheduled-tasks.md).
+  const oneOff = schedule && once;
+  const parsed = useRuleParse(orgId, typed, schedule && !once && phraseTyped && typed.length > 0, d.rule.timezone);
   const parsedRule = parsed.data?.ok ? parsed.data.rule : null;
   // biome-ignore lint/correctness/useExhaustiveDependencies: apply each new parse once
   useEffect(() => {
     if (parsedRule && phraseTyped)
       setD((x) => ({ ...x, rule: { ...fromApiRule(parsedRule, x.rule.start), timezone: x.rule.timezone } }));
   }, [parsedRule]);
+  // A one-off task's phrase ("amanhã às 17h") is read as one moment.
+  const parsedOnce = useScheduleParse(orgId, typed, oneOff && phraseTyped && typed.length > 0, d.rule.timezone, true);
+  const onceAtTyped = parsedOnce.data?.ok && parsedOnce.data.once ? parsedOnce.data.at : null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: apply each new moment once
+  useEffect(() => {
+    if (onceAtTyped && phraseTyped) setD((x) => ({ ...x, rule: onceRule(onceAtTyped, x.rule.timezone) }));
+  }, [onceAtTyped]);
+  const onceRepeats = oneOff && parsedOnce.data?.ok === true && !parsedOnce.data.once;
   const described = useRuleDescribe(orgId, schedule && !once ? toApiRule(d.rule) : null);
   const info = described.data?.ok ? described.data : null;
   const upcoming = info?.nextRuns.length
     ? info.nextRuns.slice(0, 3).map((iso) => runLabel(i18n.language, iso, d.rule.timezone))
     : upcomingLabels(i18n.language, d.rule);
-  const phraseFailed = phraseTyped && typed.length > 0 && parsed.data?.ok === false;
+  const phraseFailed =
+    phraseTyped &&
+    typed.length > 0 &&
+    (oneOff ? parsedOnce.data?.ok === false || onceRepeats : parsed.data?.ok === false);
   // Still reading the phrase: saving now would keep the rule from before it.
-  const parsing = schedule && phraseTyped && phrase.trim().length > 0 && (phrase.trim() !== typed || parsed.isFetching);
+  const parsing =
+    schedule &&
+    phraseTyped &&
+    phrase.trim().length > 0 &&
+    (phrase.trim() !== typed || (oneOff ? parsedOnce.isFetching : parsed.isFetching));
   // A routine kept as a cron (every N minutes) says so until a phrase replaces it.
   // A phrase read into a rule replaces it; one typed and erased doesn't (the form's rule is still a placeholder).
   const ruleTyped = phraseTyped && phrase.trim().length > 0;
@@ -258,12 +278,14 @@ function Form({ routine, initialAgentId }: { routine: Routine | undefined; initi
     routine?.trigger.type === "schedule" && !routine.trigger.rule && !ruleTyped && !rulePicked ? routine.trigger : null;
   const sentence = cron ? cronSentence(t, cron.cron) : ruleSentence(t, i18n.language, d.rule, new Date(), false);
   const phraseError = (() => {
-    if (!phraseFailed || !parsed.data || parsed.data.ok) return null;
+    if (onceRepeats && phraseTyped) return t("routines.form.onceRepeats");
+    const answer = oneOff ? parsedOnce.data : parsed.data;
+    if (!phraseFailed || !answer || answer.ok) return null;
     const tt = t as unknown as (key: string, options?: Record<string, unknown>) => string;
-    const code = parsed.data.code;
+    const code = answer.code;
     return code
-      ? tt(`routines.form.parseError.${code.replace(/\./g, "_")}`, { defaultValue: parsed.data.error })
-      : parsed.data.error;
+      ? tt(`routines.form.parseError.${code.replace(/\./g, "_")}`, { defaultValue: answer.error })
+      : answer.error;
   })();
 
   // "Quando" as rows, each value from the system's list: Repetição, then the day it falls on, then the time.
@@ -344,16 +366,57 @@ function Form({ routine, initialAgentId }: { routine: Routine | undefined; initi
             })),
     );
   const time = d.rule.times[0] ?? "09:00";
+  // A one-off task picks any five minutes of the day; a routine, every half hour.
+  const times = oneOff ? FIVE_MINUTES : HALF_HOURS;
   const pickTime = () =>
     choose(
       t("recurrence.times"),
-      (HALF_HOURS.includes(time) ? HALF_HOURS : [...HALF_HOURS, time].sort()).map((hhmm) => ({
+      (times.includes(time) ? times : [...times, time].sort()).map((hhmm) => ({
         label: hhmm,
         checked: hhmm === time,
         onPress: () => pickRule({ ...d.rule, times: [hhmm] }),
       })),
     );
-  const showPhrase = writing || cron !== null || preset === "custom";
+  const showPhrase = oneOff || writing || cron !== null || preset === "custom";
+  /** "Tarefa única" or "Rotina recorrente": the first choice of a new one. */
+  const pickTaskType = (next: "once" | "recurring") => {
+    if (next === (oneOff ? "once" : "recurring")) return;
+    setPhrase("");
+    setPhraseTyped(false);
+    setRulePicked(true);
+    setWriting(false);
+    if (next === "once") {
+      setTemplate(undefined);
+      setD((x) => ({
+        ...x,
+        kind: "schedule",
+        report: "always",
+        rule: onceRule(new Date(Date.now() + 60 * 60 * 1000).toISOString(), x.rule.timezone),
+      }));
+    } else {
+      setD((x) => ({
+        ...x,
+        kind: "schedule",
+        report: routine?.report ?? "when_new",
+        rule: withPreset(x.rule, "daily"),
+      }));
+    }
+  };
+  const typeChoice =
+    !editing || routine?.trigger.type === "schedule" || routine?.trigger.type === "once" ? (
+      <>
+        <GroupedHeader>{t("routines.form.type.label")}</GroupedHeader>
+        <Segmented
+          items={[
+            { key: "once", label: t("routines.form.type.once") },
+            { key: "recurring", label: t("routines.form.type.recurring") },
+          ]}
+          value={oneOff ? "once" : "recurring"}
+          onChange={(k) => pickTaskType(k as "once" | "recurring")}
+          wide="fit"
+        />
+      </>
+    ) : null;
 
   // "Quando chegar um email": the first mailbox its agent reads, and its inbox, until the person picks (as the web's,
   // the mailboxes the agent can't read aren't offered: the server refuses them).
@@ -535,7 +598,7 @@ function Form({ routine, initialAgentId }: { routine: Routine | undefined; initi
   return (
     <View style={[styles.screen, { backgroundColor: c.grouped }]}>
       <PushedHeader
-        title={editing ? t("routines.editTitle") : t("routines.new")}
+        title={editing ? t("routines.editTitle") : oneOff ? t("routines.form.newOnce") : t("routines.new")}
         solid={false}
         grouped
         action={{ label: editing ? t("common.save") : t("mobile.routines.create"), disabled: !ready, onPress: submit }}
@@ -548,7 +611,8 @@ function Form({ routine, initialAgentId }: { routine: Routine | undefined; initi
       >
         <Locked when={action.isPending}>
           {agents.length === 0 && !dir.loading ? <GroupedFooter>{t("routines.form.noAgents")}</GroupedFooter> : null}
-          {!editing ? <TemplatePicker value={template?.value} onPick={pickTemplate} /> : null}
+          {typeChoice}
+          {!editing && !oneOff ? <TemplatePicker value={template?.value} onPick={pickTemplate} /> : null}
 
           <GroupedHeader>{t("routines.form.agent")}</GroupedHeader>
           <GroupedList>
@@ -628,18 +692,20 @@ function Form({ routine, initialAgentId }: { routine: Routine | undefined; initi
           />
 
           <GroupedHeader>{t("routines.form.when")}</GroupedHeader>
-          <Segmented
-            items={[
-              { key: "schedule", label: t("routines.form.kind.schedule") },
-              { key: "event", label: t("routines.form.kind.event") },
-              ...(hasMail ? [{ key: "email", label: t("routines.form.kind.email") }] : []),
-              ...(hasMillionSend ? [{ key: "connector", label: t("routines.form.kind.connector") }] : []),
-              { key: "webhook", label: t("routines.form.kind.webhook") },
-            ]}
-            value={d.kind}
-            onChange={(k) => set({ kind: k as TriggerKind })}
-            wide="fit"
-          />
+          {oneOff ? null : (
+            <Segmented
+              items={[
+                { key: "schedule", label: t("routines.form.kind.schedule") },
+                { key: "event", label: t("routines.form.kind.event") },
+                ...(hasMail ? [{ key: "email", label: t("routines.form.kind.email") }] : []),
+                ...(hasMillionSend ? [{ key: "connector", label: t("routines.form.kind.connector") }] : []),
+                { key: "webhook", label: t("routines.form.kind.webhook") },
+              ]}
+              value={d.kind}
+              onChange={(k) => set({ kind: k as TriggerKind })}
+              wide="fit"
+            />
+          )}
           {schedule ? (
             <>
               <View style={styles.gap} />
@@ -652,14 +718,16 @@ function Form({ routine, initialAgentId }: { routine: Routine | undefined; initi
                     </Text>
                   </View>
                 ) : null}
-                <GroupedRow
-                  key="repeat"
-                  icon="replay"
-                  label={t("recurrence.frequency")}
-                  value={presetWord(preset)}
-                  menu
-                  onPress={pickPreset}
-                />
+                {oneOff ? null : (
+                  <GroupedRow
+                    key="repeat"
+                    icon="replay"
+                    label={t("recurrence.frequency")}
+                    value={presetWord(preset)}
+                    menu
+                    onPress={pickPreset}
+                  />
+                )}
                 {dayValue !== null ? (
                   <GroupedRow
                     key="day"
@@ -717,12 +785,14 @@ function Form({ routine, initialAgentId }: { routine: Routine | undefined; initi
               {showPhrase ? (
                 <>
                   {/* Under Repetição, Dia and Horário: "Do seu jeito", what the rows don't hold. */}
-                  <GroupedHeader>{t("mobile.routines.when.custom")}</GroupedHeader>
+                  <GroupedHeader>
+                    {oneOff ? t("routines.form.onceWhen") : t("mobile.routines.when.custom")}
+                  </GroupedHeader>
                   <TextArea
                     value={phrase}
                     onChangeText={typePhrase}
-                    placeholder={t("recurrence.phrasePlaceholder")}
-                    accessibilityLabel={t("routines.form.frequency")}
+                    placeholder={oneOff ? t("routines.form.oncePlaceholder") : t("recurrence.phrasePlaceholder")}
+                    accessibilityLabel={oneOff ? t("routines.form.onceWhen") : t("routines.form.frequency")}
                     multiline={false}
                     minHeight={50}
                     autoCorrect={false}
@@ -959,21 +1029,28 @@ function Form({ routine, initialAgentId }: { routine: Routine | undefined; initi
             )
           ) : null}
 
-          <GroupedHeader
-            hint={{ name: t("common.about", { label: t("routines.form.report") }), text: t("routines.report.hint") }}
-          >
-            {t("routines.form.report")}
-          </GroupedHeader>
-          <GroupedList>
-            {(["always", "when_new"] as const).map((v) => (
-              <GroupedRow
-                key={v}
-                label={t(`routines.report.${v}`)}
-                checked={d.report === v}
-                onPress={() => set({ report: v })}
-              />
-            ))}
-          </GroupedList>
+          {oneOff ? null : (
+            <>
+              <GroupedHeader
+                hint={{
+                  name: t("common.about", { label: t("routines.form.report") }),
+                  text: t("routines.report.hint"),
+                }}
+              >
+                {t("routines.form.report")}
+              </GroupedHeader>
+              <GroupedList>
+                {(["always", "when_new"] as const).map((v) => (
+                  <GroupedRow
+                    key={v}
+                    label={t(`routines.report.${v}`)}
+                    checked={d.report === v}
+                    onPress={() => set({ report: v })}
+                  />
+                ))}
+              </GroupedList>
+            </>
+          )}
 
           <GroupedHeader>{t("routines.ai.label")}</GroupedHeader>
           <Segmented

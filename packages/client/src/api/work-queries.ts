@@ -475,11 +475,18 @@ export function useWebhookSetupAction(orgId: string, provider: WebhookProvider) 
   });
 }
 
-export const useScheduleParse = (orgId: string, phrase: string, enabled: boolean, timezone?: string) => {
+export const useScheduleParse = (
+  orgId: string,
+  phrase: string,
+  enabled: boolean,
+  timezone?: string,
+  /** A single moment is an answer too (the one-off task's box). */
+  allowOnce = false,
+) => {
   const api = useApi();
   return useQuery({
-    queryKey: ["org", orgId, "routines", "parse", phrase, timezone ?? ""] as const,
-    queryFn: () => api.routines.parseSchedule(orgId, phrase, timezone),
+    queryKey: ["org", orgId, "routines", "parse", phrase, timezone ?? "", allowOnce] as const,
+    queryFn: () => api.routines.parseSchedule(orgId, phrase, timezone, allowOnce ? { allowOnce } : undefined),
     enabled,
     placeholderData: (prev) => prev,
     staleTime: Number.POSITIVE_INFINITY,

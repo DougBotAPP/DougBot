@@ -13503,6 +13503,8 @@
     },
     "once": "一次 · {{date}}（{{weekday}}）{{time}}{{zone}}",
     "reminder": "提醒",
+    "onceChip": "一次性任务",
+    "recurringChip": "重复",
     "fired": "已触发",
     "canceled": "已取消",
     "done": "已完成",
@@ -13552,6 +13554,13 @@
       "active": "运行中",
       "paused": "已暂停",
       "event": "事件触发"
+    },
+    "kindLabel": "类型",
+    "kind": {
+      "all": "全部",
+      "recurring": "例行工作",
+      "once": "一次性任务",
+      "done": "已完成"
     },
     "groupLive": "运行中",
     "groupPaused": "已暂停",
@@ -13949,8 +13958,17 @@
         "webhook": "Webhook",
         "connector": "MillionSend 邮件"
       },
+      "type": {
+        "label": "类型",
+        "once": "一次性任务",
+        "recurring": "重复的例行工作"
+      },
       "frequency": "频率",
       "frequencyPlaceholder": "例如：每周一上午 9 点",
+      "onceWhen": "时间",
+      "oncePlaceholder": "例如：明天下午 5 点",
+      "onceRepeats": "这是重复的时间。请选择“重复的例行工作”。",
+      "newOnce": "新建一次性任务",
       "timezone": "时区",
       "event": "事件",
       "eventHelp": "通过 {{org}} 的连接器传入。智能体会把事件作为上下文。",
@@ -17598,6 +17616,7 @@
       "list_routines": "列出例行工作",
       "schedule_action": "安排操作",
       "schedule_reminder": "设置提醒",
+      "schedule_once": "安排一次性任务",
       "cancel_reminder": "取消提醒",
       "list_reminders": "列出提醒",
       "follow_up": "稍后跟进",
@@ -18764,7 +18783,8 @@
       "editorOnly": "只有例行工作的创建者、智能体负责人、能编辑该智能体的人或管理员可以修改它。",
       "widgetFixed": "这项例行工作负责保持小组件最新。请从小组件修改。",
       "modelUnavailable": "此工作区尚未为该 API 模型配置密钥。",
-      "invalidKey": "请在此工作区中为该模型选择一个有效的 API 密钥。"
+      "invalidKey": "请在此工作区中为该模型选择一个有效的 API 密钥。",
+      "onceInPast": "这个时间已经过去了。重新开启前请选择新的时间。"
     },
     "run": {
       "notContinuable": "这个回答已无法继续。",
@@ -20915,6 +20935,10 @@
     "schedule_reminder": {
       "label": "创建提醒",
       "description": "在这个对话中为提出请求的人设置提醒。"
+    },
+    "schedule_once": {
+      "label": "安排一次性任务",
+      "description": "安排在指定时间只做一次的事：给同事、频道或 WhatsApp 发消息。"
     },
     "create_routine": {
       "label": "创建例行工作",

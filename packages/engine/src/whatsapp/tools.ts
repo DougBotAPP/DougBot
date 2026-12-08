@@ -2,6 +2,8 @@ import { bareJid, type WhatsAppMessage } from "@dougbot/adapters";
 import { and, desc, eq, inArray, isNotNull, lt, ne, or, schema, sql } from "@dougbot/db";
 import { type ArtifactDeps, createFileArtifact, fileForModel } from "../artifacts";
 import { runPerson } from "../authority";
+import { oneOffTaskOf } from "../once-tasks";
+import { actingRoutineOfCall } from "../requester";
 import { stepOutcomeOf } from "../step-outcome";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
 import { untrustedBlock } from "../untrusted";
@@ -77,8 +79,21 @@ const phoneOf = (jid: string) => (jid.endsWith("@s.whatsapp.net") ? `+${jid.spli
 export async function whatsappNumbersFor(ctx: Pick<ToolContext, "db" | "orgId" | "agentId" | "runId">) {
   const rows = await ctx.db.select().from(schema.whatsappAccounts).where(eq(schema.whatsappAccounts.orgId, ctx.orgId));
   if (rows.length === 0) return [];
-  const person = await runPerson(ctx.db, ctx.orgId, ctx.runId).catch(() => null);
+  const person =
+    (await runPerson(ctx.db, ctx.orgId, ctx.runId).catch(() => null)) ?? (await oneOffWhatsAppCreator(ctx));
   return rows.filter((row) => row.agentId === ctx.agentId || (person !== null && row.people.includes(person)));
+}
+
+/**
+ * A one-off task's run that sends the WhatsApp message its creator approved ahead
+ * (docs/adr/doug-0153-one-off-scheduled-tasks.md) sends from the numbers that person is on, as when they set it up.
+ * Null for any other run: a recurring routine reaches only its agent's own numbers.
+ */
+async function oneOffWhatsAppCreator(ctx: Pick<ToolContext, "db" | "orgId" | "runId">) {
+  const routine = await actingRoutineOfCall(ctx).catch(() => null);
+  if (!routine) return null;
+  const task = await oneOffTaskOf(ctx.db, ctx.orgId, routine.routineId);
+  return task?.recipient.kind === "whatsapp" ? task.creatorUserId : null;
 }
 
 /** One number named by the model: its id or its label; with one number, nothing needs naming. */
@@ -703,7 +718,7 @@ function suggestTool(deps: WhatsAppToolDeps): ToolDefinition {
 /**
  * The WhatsApp tools for a run: listed only when the agent may see a number. A run nobody is behind (a routine) reads
  * and may leave reply suggestions (`whatsapp_suggest`); sending (`whatsapp_send`) needs a person behind the run as
- * well as their approval.
+ * well as their approval, or a one-off task's message a person approved ahead.
  */
 export function createWhatsAppToolSource(deps: WhatsAppToolDeps | null): ToolSource {
   return {
@@ -713,7 +728,9 @@ export function createWhatsAppToolSource(deps: WhatsAppToolDeps | null): ToolSou
       const numbers = await whatsappNumbersFor(ctx).catch(() => []);
       if (numbers.length === 0) return [];
       const base = [listTool(), readTool(), searchTool(), openFileTool(deps), suggestTool(deps)];
-      if (ctx.background) return base;
+      // A one-off task's run sends the message approved ahead for it, and only that (the Tool Gateway's
+      // `oneOffAheadApproved`, docs/adr/doug-0153-one-off-scheduled-tasks.md); any other routine only reads or suggests.
+      if (ctx.background && !(await oneOffWhatsAppCreator(ctx))) return base;
       return [...base, sendTool(deps)];
     },
   };
