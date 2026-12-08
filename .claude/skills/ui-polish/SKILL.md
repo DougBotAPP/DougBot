@@ -185,6 +185,17 @@ A conversation's page (a WhatsApp number's, 8 December 2026)
     under them. `apps/web/test/whatsapp-cockpit.test.tsx`, `apps/web/test/whatsapp-bubble-times.test.ts`,
     `packages/client/test/whatsapp-runs.test.ts` and `apps/mobile/test/features/whatsapp-chat.test.ts` hold it.
 
+The conversations sidebar (the owner's pass of 8 December 2026, docs/adr/doug-0045-simple-mode.md addendum 2026-12-08)
+71. The sidebar has one edge on each side: the workspace's mark, the first tab's word and every face start on one
+    line, and the header's last glyph, the tabs' last glyph and the rows' times end on another. Geometry rule
+    `sideedge`.
+72. A face that stands for a conversation with no name beside it says the name on hover and on keyboard focus and
+    carries its unread count on its corner. Where it is the conversation's only place on the screen (the pinned
+    strip), it keeps the row's menu too: a right click, the menu key and a held finger.
+    `apps/web/test/lab-side.test.tsx` holds it.
+73. A count the sidebar restyles is written under the sidebar's own class: the glass paints every sidebar count with
+    three classes' weight, and a lighter rule loses in what ships. `apps/web/test/lab-glass-css.test.ts` holds it.
+
 No machine words
 53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing
     (`::block[…]`) never shows (`withoutStrayDirectives`), and a schedule is said by the apps in the reader's words
