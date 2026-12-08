@@ -1,4 +1,4 @@
-import type { WhatsAppAccount, WhatsAppChat, WhatsAppMessage, WhatsAppOverview } from "@dougbot/client";
+import type { WhatsAppAccount, WhatsAppChat, WhatsAppMessage } from "@dougbot/client";
 import type { WhatsAppWords } from "./words";
 
 export { linkParts, type TextPart } from "@dougbot/client/lib/text-links";
@@ -8,13 +8,8 @@ export { linkParts, type TextPart } from "@dougbot/client/lib/text-links";
  * unit-tested: whether the feature shows, where the first screen goes, and how a conversation and a message read.
  */
 
-/**
- * WhatsApp shows when the server has a gateway and the person has a number, or may connect the first one: the web's
- * rule for its sidebar.
- */
-export function whatsappShown(overview: Pick<WhatsAppOverview, "on" | "manage" | "accounts"> | undefined): boolean {
-  return Boolean(overview?.on) && Boolean(overview?.manage || (overview?.accounts.length ?? 0) > 0);
-}
+/** Whether WhatsApp shows: the same rule as the web's rail, sidebar and Ferramentas. */
+export { whatsappShown } from "@dougbot/client/lib/whatsapp-shown";
 
 /** Where WhatsApp opens: with a single number, straight on its conversations (null: the list of numbers). */
 export function onlyAccount(accounts: readonly WhatsAppAccount[]): string | null {

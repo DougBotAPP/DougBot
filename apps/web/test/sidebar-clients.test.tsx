@@ -3,8 +3,8 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
-import { act, cleanup, within } from "@testing-library/react";
-import { createFakeApi, fakePortalOf, ORG_ID, seedState, withChatPrefs } from "./fake-api";
+import { act, cleanup } from "@testing-library/react";
+import { createFakeApi, fakePortalOf, ORG_ID, seedState } from "./fake-api";
 import { type FakePortal, portalItem } from "./fakes/portal";
 import { renderApp, screen, settle } from "./render";
 
@@ -87,22 +87,5 @@ describe("the groups' part: Grupos, or the person's own word for it, with the cl
     expect(title).toContain("Grupos");
     expect(rows.indexOf("general")).toBeGreaterThan(rows.indexOf("eng"));
     expect(rows).not.toContain("Grupos");
-  });
-
-  test("named by the person (Clientes, from its header's Renomear): the other groups follow under a Grupos line", async () => {
-    const state = seedState({ authConfig: { approvalPortal: true } });
-    // Modo Dev on: a saved choice without it is the lab's shape (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26),
-    // whose list has no Grupos part.
-    withChatPrefs(state, { groupsName: "Clientes", advanced: true });
-    const api = createFakeApi(state);
-    (fakePortalOf.get(api) as FakePortal).items = [portalItem({ id: "p1", client: "eng", title: "Post" })];
-    await renderApp(`/org/${ORG_ID}/home`, { api });
-    await settle(10);
-    const { title, rows } = part();
-    expect(title).toContain("Clientes");
-    const line = rows.indexOf("Grupos");
-    expect(line).toBeGreaterThan(rows.indexOf("eng"));
-    expect(rows.indexOf("general")).toBeGreaterThan(line);
-    expect(within(nav()).getByText("Grupos").className).toBe("sidebar__subhead");
   });
 });

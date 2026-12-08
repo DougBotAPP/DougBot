@@ -9,9 +9,10 @@ export const showsAdvanced = (org: { chatPrefs?: Pick<ChatPrefs, "advanced"> } |
 
 /**
  * The lab's shape (doug-0045's addendum of 2026-11-26): the conversations on the left, a slim rail of pages on the
- * right, the conversation's header with its sessions, and only the pages the lab has in the navigation. Everyone's by
- * default, in a team's workspace and a personal one alike; Modo Dev keeps the full app, and a server from before the
- * choice everything as it was.
+ * right, the conversation's header with its sessions, and only the pages the lab has in the navigation. Everyone's, in
+ * a team's workspace and a personal one alike, Modo Dev or not (addendum 2026-12-08: one bar for everyone, each person
+ * choosing its pages, `SidebarView.rail`); Modo Dev only adds the technical sections and options (`showsAdvanced`). A
+ * server from before the choice keeps everything as it was.
  */
 export const labShape = (org: { chatPrefs?: Pick<ChatPrefs, "advanced"> } | null | undefined) =>
-  Boolean(org) && !showsAdvanced(org);
+  Boolean(org) && org?.chatPrefs !== undefined;

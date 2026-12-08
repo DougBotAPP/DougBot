@@ -16,6 +16,7 @@ import {
   useNotificationCount,
   usePrefetchMessages,
   usePrefetchRecent,
+  useSidebarView,
   useVideoReviews,
   useWhatsApp,
 } from "@dougbot/client";
@@ -37,8 +38,10 @@ import {
 } from "@dougbot/client/lib/lab-list";
 import { previewBody } from "@dougbot/client/lib/message-body";
 import { can, makesAgents } from "@dougbot/client/lib/permissions";
+import { railSplit } from "@dougbot/client/lib/rail-pages";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { badgeCount, looksUnread } from "@dougbot/client/lib/unread";
+import { whatsappShown, whatsappWaiting } from "@dougbot/client/lib/whatsapp-shown";
 import {
   Avatar,
   Button,
@@ -104,6 +107,7 @@ import { useReviewWords } from "../video-review/words";
 import { WhatsAppMark } from "../whatsapp/WhatsAppMark";
 import { ConversationsGhost, ConversationsLoading, GHOST_NAMES } from "./ConversationsGhost";
 import { useSlidingIndicator, useSpecularPointer } from "./lab-motion";
+import { RailSetupDialog } from "./RailSetup";
 import { RailUsage } from "./RailUsage";
 import { RailWallet } from "./RailWallet";
 
@@ -1089,11 +1093,11 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
     decisions > 0 ? t("lab.review.waitingDecisions", { count: decisions }) : "",
   ].filter(Boolean);
   const whatsapp = useWhatsApp(orgId).data;
-  const whatsappShown = !!whatsapp?.on && shown("whatsapp") && (whatsapp.manage || whatsapp.accounts.length > 0);
-  const whatsappCount = whatsappShown
-    ? (whatsapp.accounts ?? []).reduce((n, a) => n + (a.unreadCount ?? 0) + (a.needsPersonCount ?? 0), 0)
-    : 0;
+  const whatsappHere = whatsappShown(whatsapp) && shown("whatsapp");
+  const whatsappCount = whatsappHere ? whatsappWaiting(whatsapp) : 0;
   const unread = useNotificationCount(orgId).data?.unread ?? 0;
+  const railChoice = useSidebarView(orgId).rail;
+  const [customizing, setCustomizing] = useState(false);
   const railRef = useRef<HTMLElement>(null);
   const mainGroupRef = useRef<HTMLDivElement>(null);
   const endGroupRef = useRef<HTMLDivElement>(null);
@@ -1101,14 +1105,18 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
   const mainLens = useSlidingIndicator(mainGroupRef, railSelector, "y", !inline && !compact, [
     hiddenTools.length,
     portalOn,
-    whatsappShown,
+    whatsappHere,
+    railChoice?.join(),
   ]);
   const endLens = useSlidingIndicator(endGroupRef, railSelector, "y", !inline && !compact, [unread]);
   if (!inline && compact) return null;
 
   const page = (id: string, to: string, icon: IconName, label: string, count?: number): RailPage[] =>
     shown(id) ? [{ id, to, icon, label, ...(count ? { count } : {}) }] : [];
-  const pages: RailPage[] = [
+  // Every page here in `RAIL_PAGES`' order; the person's choice puts each on the bar or under "…" (doug-0045's
+  // addendum of 2026-12-08). The owner, 27 November 2026, for the default: Tarefas, WhatsApp and Apps on the rail,
+  // Drive and Equipe under "…".
+  const allPages: RailPage[] = [
     { id: "home", to: "/org/$orgId/home", icon: "home", label: t("shell.home") },
     ...(reviews.isSuccess
       ? page("review", "/org/$orgId/review", "video", reviewWords.title, inReview + decisions).map((p) => ({
@@ -1117,9 +1125,8 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
         }))
       : []),
     ...(portalOn ? page("portal", "/org/$orgId/portal", "approve", t("shell.portal")) : []),
-    // The owner, 27 November 2026: Tarefas, WhatsApp and Apps on the rail, Drive and Equipe under "…".
     ...page("issues", "/org/$orgId/issues", "issues", t("shell.issues")),
-    ...(whatsappShown
+    ...(whatsappHere
       ? [
           {
             id: "whatsapp",
@@ -1139,8 +1146,6 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
       icon: "plug",
       label: t("lab.apps"),
     },
-  ];
-  const more: RailPage[] = [
     ...page("drive", "/org/$orgId/drive", "drive", t("shell.drive")),
     ...page("team", "/org/$orgId/team", "agent", t("shell.team")),
     ...page("routines", "/org/$orgId/routines", "routines", t("shell.routines")),
@@ -1153,6 +1158,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
     ...(localAppsOn ? page("localApps", "/org/$orgId/apps", "layers", localAppsWords.title) : []),
     ...(mediaOn ? page("media", "/org/$orgId/media", "image", t("shell.media")) : []),
   ];
+  const { bar: pages, more } = railSplit(allPages, railChoice);
   const others = me.organizations.length - 1;
   const go = (to: string, params: Record<string, string> = {}) =>
     void navigate({ to, params: { orgId, ...params } } as never);
@@ -1192,10 +1198,14 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
           }
         >
           {more.map((p) => (
-            <MenuItem key={p.id} icon={p.icon} onSelect={() => go(p.to)}>
+            <MenuItem key={p.id} icon={p.icon} onSelect={() => go(p.to, p.params)}>
               {p.label}
             </MenuItem>
           ))}
+          {more.length > 0 && <MenuSeparator />}
+          <MenuItem icon="edit" onSelect={() => setCustomizing(true)}>
+            {t("shell.customizeSidebar")}
+          </MenuItem>
           <MenuSeparator />
           <MenuItem icon="question" onSelect={() => go("/org/$orgId/settings/$section", { section: "support" })}>
             {t("lab.help")}
@@ -1240,6 +1250,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
         </Link>
         <AccountMenu face />
       </div>
+      {customizing && <RailSetupDialog orgId={orgId} pages={allPages} onClose={() => setCustomizing(false)} />}
     </nav>
   );
 }

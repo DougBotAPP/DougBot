@@ -14598,6 +14598,10 @@ html:not([data-pointer]) .sidebar__bell:focus-visible {
   display: flex;
   gap: var(--space-2);
 }
+/* An arrow with nowhere to go keeps its place (the rows stay aligned) but isn't drawn: a dimmed ghost reads as live. */
+.sidebar-setup__moves [data-idle] {
+  visibility: hidden;
+}
 /* No room beside the name on a phone: the arrows stay on its line, the choices go under it. */
 @media (max-width: 680px) {
   .sidebar-setup {

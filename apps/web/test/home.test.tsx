@@ -17,7 +17,6 @@ import {
   LODI_ID,
   ORG_ID,
   seedState,
-  withChatPrefs,
   withRightHand,
 } from "./fake-api";
 import { notification } from "./fakes/notifications";
@@ -373,28 +372,6 @@ describe("the widgets row on Início (docs/adr/doug-0055-redesign-vidro.md, adde
     // Início keeps what it held: the greeting, Personalizar and the start choice.
     expect(screen().getByRole("heading", { level: 1 }).textContent).toMatch(/^(Bom dia|Boa tarde|Boa noite), /);
     expect(screen().getByRole("button", { name: "Personalizar" })).toBeTruthy();
-  });
-
-  test("Editar: '−' takes one out, '+ Widget' puts one in; each change kept for me on the server", async () => {
-    // Modo Dev on, as a server that keeps choices says: without it the first saved choice would turn the shell into the
-    // lab's shape (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26), whose Início has no widgets row.
-    const state = withChatPrefs(seedState({ authConfig: { approvalPortal: true } }), { advanced: true });
-    await renderApp(`/org/${ORG_ID}/home`, { api: backend(state) });
-    await settle(4);
-    await click(screen().getByRole("button", { name: "Editar" }));
-    expect(document.querySelector(".vd-widgets")?.getAttribute("data-editing")).toBe("true");
-    await click(screen().getByRole("button", { name: "Tirar Time agora" }));
-    expect(state.calls).toContainEqual({
-      method: "orgs.setChatPrefs",
-      args: [ORG_ID, { homeWidgets: ["decisions", "changes", "agenda"] }],
-    });
-    await click(screen().getByRole("button", { name: "+ Widget" }));
-    const sheet = screen().getByRole("dialog", { name: "Adicionar widget" });
-    await click(within(sheet).getByRole("button", { name: /^Revisão/ }));
-    expect(state.calls.findLast((c) => c.method === "orgs.setChatPrefs")?.args).toEqual([
-      ORG_ID,
-      { homeWidgets: ["decisions", "changes", "agenda", "review"] },
-    ]);
   });
 });
 
