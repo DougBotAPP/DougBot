@@ -20,6 +20,32 @@ import {
 } from "./expr";
 
 export type { Value } from "./expr";
+// A content block's next step (its kind, its stage, what approving it leads to), read the same way everywhere.
+export type {
+  CompiledPortalCardContent,
+  ContentClassification,
+  ContentKind,
+  PersistedPipelineExecution,
+  PersistedPipelineState,
+  PipelineAction,
+  PipelineStage,
+  PipelineStepView,
+  PipelineWords,
+  PortalType,
+} from "./pipeline";
+export {
+  buildPipelineSteps,
+  CONTENT_KINDS,
+  classifyContentBlock,
+  compileBlockForPortalCard,
+  formatPortalWeekLabel,
+  isApprovalAction,
+  PIPELINE_ACTIONS,
+  PIPELINE_STAGES,
+  PIPELINE_STATE,
+  pipelineWords,
+  readPipelineState,
+} from "./pipeline";
 
 /** How a number is written: `brl` 1200 → "R$ 1.200", `mil` 12 → "R$ 12 mil", `pct` 12.5 → "12,5%", `int` 1200 → "1.200". */
 export const BLOCK_FORMATS = ["brl", "mil", "pct", "int", "number"] as const;

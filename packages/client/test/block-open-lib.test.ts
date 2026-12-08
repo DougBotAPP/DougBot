@@ -31,3 +31,54 @@ describe("a card's open buttons (docs/adr/doug-0020-doug-sector-cards.md)", () =
     expect(blockOpenPhone({ place: "calendar" })).toBeNull();
   });
 });
+
+describe("a content block's card in Gestão (docs/adr/doug-0152-jev-content-pipeline.md)", () => {
+  const CARD = "0190f0c2-3333-7000-8000-000000000003";
+
+  test("the client's board opens on its plan with the card, on the web", () => {
+    expect(blockOpenWeb("o", { place: "portal", id: "cafe-aurora", sub: CARD })).toEqual({
+      kind: "app",
+      path: "/org/o/portal",
+      search: { client: "cafe-aurora", tab: "plan", card: CARD },
+    });
+    // The bridge's own card ids open too.
+    expect(blockOpenWeb("o", { place: "portal", id: "cafe-aurora", sub: "c-1a2b3c4d" })).toMatchObject({
+      search: { card: "c-1a2b3c4d" },
+    });
+    expect(blockOpenWeb("o", { place: "portal", id: "cafe-aurora" })).toEqual({
+      kind: "app",
+      path: "/org/o/portal",
+      search: { client: "cafe-aurora", tab: "plan" },
+    });
+  });
+
+  test("the card's own screen on the phone, its client along", () => {
+    expect(blockOpenPhone({ place: "portal", id: "cafe-aurora", sub: CARD })).toEqual({
+      kind: "app",
+      path: `/portal/card/${CARD}`,
+      search: { client: "cafe-aurora" },
+    });
+    expect(blockOpenPhone({ place: "portal", id: "cafe-aurora" })).toEqual({
+      kind: "app",
+      path: "/portal/client/cafe-aurora",
+    });
+  });
+
+  test("a client or a card that isn't one opens no more than the board, and never another path", () => {
+    for (const id of [undefined, "", "../admin", "Cafe Aurora", "-cafe", "a".repeat(65)]) {
+      expect(blockOpenWeb("o", { place: "portal", id, sub: CARD })).toEqual({ kind: "app", path: "/org/o/portal" });
+      expect(blockOpenPhone({ place: "portal", id, sub: CARD })).toEqual({ kind: "app", path: "/portal" });
+    }
+    for (const sub of ["../../x", "c-zz", "card-1", "1; drop"]) {
+      expect(blockOpenWeb("o", { place: "portal", id: "cafe-aurora", sub })).toEqual({
+        kind: "app",
+        path: "/org/o/portal",
+        search: { client: "cafe-aurora", tab: "plan" },
+      });
+      expect(blockOpenPhone({ place: "portal", id: "cafe-aurora", sub })).toEqual({
+        kind: "app",
+        path: "/portal/client/cafe-aurora",
+      });
+    }
+  });
+});
