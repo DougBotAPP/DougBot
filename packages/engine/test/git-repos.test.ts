@@ -242,7 +242,10 @@ describe('"Pode fazer merge sem perguntar": the GitHub connector', () => {
 
   test("an agent that never asks merges in any repository it may use, with the same audit line and receipt", async () => {
     const { github, ctx, merge } = await world();
-    await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { approvalsLevel: "never", neverAskReason: "Test workspace" });
+    await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, {
+      approvalsLevel: "never",
+      neverAskReason: "Test workspace",
+    });
     expect((await merge("acme/api", 9)).type).toBe("result");
     expect(github.calls.map((c) => [c.tool, c.args.pullNumber])).toEqual([["merge_pull_request", 9]]);
     expect(await f.db.select().from(schema.approvals)).toEqual([]);

@@ -2698,7 +2698,8 @@ export function useSetWorkspaceApprovalsLevel(orgId: string) {
   const api = useApi();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { level: ApprovalsLevel; everyAgent?: boolean }) => api.orgs.setApprovalsLevel(orgId, input),
+    mutationFn: (input: { level: ApprovalsLevel; everyAgent?: boolean; neverAskReason?: string }) =>
+      api.orgs.setApprovalsLevel(orgId, input),
     onSuccess: ({ level }) => {
       qc.setQueryData<OrgSettings>(keys.settings(orgId), (s) => (s ? { ...s, approvalsLevel: level } : s));
       levelsChanged(qc, orgId);
@@ -2711,6 +2712,8 @@ export interface WhenAsksChange {
   agentId: string;
   level: ApprovalsLevel;
   everyAgent?: boolean;
+  /** Why it never asks, with "never" when none is written yet (docs/adr/doug-0152-auditable-ai-governance.md). */
+  neverAskReason?: string;
 }
 
 /**
@@ -2722,7 +2725,7 @@ export interface WhenAsksChange {
  */
 export function changeWhenAsksMutation(api: ApiClient, qc: QueryClient, orgId: string) {
   return mutationOptions({
-    mutationFn: async ({ agentId, level, everyAgent }: WhenAsksChange) => {
+    mutationFn: async ({ agentId, level, everyAgent, neverAskReason }: WhenAsksChange) => {
       const [agents, settings] = await Promise.all([
         qc.ensureQueryData({ queryKey: keys.agents(orgId), queryFn: () => api.agents.list(orgId) }),
         everyAgent
@@ -2730,8 +2733,9 @@ export function changeWhenAsksMutation(api: ApiClient, qc: QueryClient, orgId: s
           : null,
       ]);
       const before = levelsBefore(settings?.approvalsLevel ?? "risky", agents, everyAgent ? undefined : agentId);
-      if (everyAgent) await api.orgs.setApprovalsLevel(orgId, { level, everyAgent: true });
-      else await api.agents.update(orgId, agentId, { approvalsLevel: level });
+      const why = neverAskReason ? { neverAskReason } : {};
+      if (everyAgent) await api.orgs.setApprovalsLevel(orgId, { level, everyAgent: true, ...why });
+      else await api.agents.update(orgId, agentId, { approvalsLevel: level, ...why });
       return before;
     },
     onSuccess: (_before: LevelsBefore, { agentId, level, everyAgent }: WhenAsksChange) => {

@@ -882,7 +882,12 @@ describe("who sets it", () => {
     ).rejects.toBeInstanceOf(ValidationError);
     const admin = await addMember(f.db, f.org.id, "admin", "Davi");
     expect(
-      (await updateAgent(f.db, admin.id, f.org.id, made.id, { approvalsLevel: "never", neverAskReason: "Test workspace" })).approvalsLevel,
+      (
+        await updateAgent(f.db, admin.id, f.org.id, made.id, {
+          approvalsLevel: "never",
+          neverAskReason: "Test workspace",
+        })
+      ).approvalsLevel,
     ).toBe("never");
     const [audit] = await f.db
       .select({ details: schema.auditLog.details })
@@ -909,7 +914,9 @@ describe("the workspace's level", () => {
     expect(bia.approvalsLevelOwn).toBe(false);
     await updateAgent(f.db, f.owner.id, f.org.id, bia.id, { approvalsLevel: "always" });
 
-    expect(await setWorkspaceApprovalsLevel(f.db, f.owner.id, f.org.id, "never", { neverAskReason: "Test workspace" })).toEqual({
+    expect(
+      await setWorkspaceApprovalsLevel(f.db, f.owner.id, f.org.id, "never", { neverAskReason: "Test workspace" }),
+    ).toEqual({
       level: "never",
       ownAgents: 1,
     });
@@ -934,7 +941,10 @@ describe("the workspace's level", () => {
 
   test("for every agent, it also clears each agent's own choice", async () => {
     f = await setup();
-    await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { approvalsLevel: "never", neverAskReason: "Test workspace" });
+    await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, {
+      approvalsLevel: "never",
+      neverAskReason: "Test workspace",
+    });
     expect(await setWorkspaceApprovalsLevel(f.db, f.owner.id, f.org.id, "always", { everyAgent: true })).toEqual({
       level: "always",
       ownAgents: 0,

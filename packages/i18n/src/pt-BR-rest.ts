@@ -1,3 +1,4 @@
+import { aiGovPtBR } from "./ai-gov";
 import type { LocaleStrings } from "./plurals";
 
 export const ptBRRest = {
@@ -23792,6 +23793,9 @@ export const ptBRRest = {
       approvals: "Aprovações",
       access: "Acesso e limites",
       activity: "Atividade",
+      inventory: "Inventário",
+      reviews: "Revisões",
+      incidents: "Incidentes",
     },
     readOnly: "Você vê estas configurações. Quem configura o workspace pode mudá-las.",
     save: "Salvar",
@@ -26660,4 +26664,6 @@ export const ptBRRest = {
       later: "Agora não",
     },
   },
+  /** AI governance (docs/adr/doug-0152-auditable-ai-governance.md, part 2): Inventário, Revisões, Incidentes. Loosely typed: see `ai-gov.ts`. */
+  aiGov: aiGovPtBR as LocaleStrings,
 } satisfies LocaleStrings;

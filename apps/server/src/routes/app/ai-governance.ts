@@ -42,7 +42,9 @@ const IncidentStatus = z.enum(INCIDENT_STATUSES).openapi("AiIncidentStatus");
 const Reach = z.object({
   hash: z.string(),
   classes: z.array(DataClass),
-  connections: z.array(z.string()).openapi({ description: "Connection ids and `scope:<name>` of sensitive built-ins." }),
+  connections: z
+    .array(z.string())
+    .openapi({ description: "Connection ids and `scope:<name>` of sensitive built-ins." }),
 });
 
 const ConnectionGrant = z.object({
@@ -434,7 +436,10 @@ export function aiGovernanceRoutes(deps: AppDeps) {
         body: body(
           z
             .object({
-              everyMonths: z.number().int().refine((n) => (ACCESS_REVIEW_CADENCES as readonly number[]).includes(n)),
+              everyMonths: z
+                .number()
+                .int()
+                .refine((n) => (ACCESS_REVIEW_CADENCES as readonly number[]).includes(n)),
             })
             .strict(),
         ),

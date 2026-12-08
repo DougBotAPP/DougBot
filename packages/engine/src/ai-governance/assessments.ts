@@ -8,7 +8,7 @@ import { and, type Database, desc, eq, isNull, schema } from "@dougbot/db";
 import { agentManagerIds, managesAgent, REACH_COLUMNS } from "../audience";
 import { recordAudit } from "../audit";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
-import { notify, type NotificationDeps } from "../notifications";
+import { type NotificationDeps, notify } from "../notifications";
 import { requirePermission } from "../organizations";
 import { requireGovernanceReader } from "./access";
 import { aiInventoryOf, loadAgentReach } from "./inventory";
@@ -51,7 +51,10 @@ export const REVIEW_DAYS_MAX = 365;
  * The tier a set of answers scores to, the same every time: `high` from a score of 8 or two of the heaviest questions,
  * `medium` from 3 or any of the heaviest, else `low`.
  */
-export function scoreImpactAssessment(answers: Record<string, boolean>): { score: number; riskTier: schema.AiRiskTier } {
+export function scoreImpactAssessment(answers: Record<string, boolean>): {
+  score: number;
+  riskTier: schema.AiRiskTier;
+} {
   let score = 0;
   let heavy = 0;
   for (const q of IMPACT_QUESTIONS) {

@@ -66920,5 +66920,428 @@
   },
   "chat.youtube.site": {
     "value": "YouTube"
+  },
+  "governance.tabs.inventory": {
+    "value": "Inventory"
+  },
+  "governance.tabs.reviews": {
+    "value": "Reviews"
+  },
+  "governance.tabs.incidents": {
+    "value": "Incidents"
+  },
+  "aiGov.errors.forbidden": {
+    "value": "Only owners and administrators can do this."
+  },
+  "aiGov.errors.neverAskReasonRequired": {
+    "value": "Write why this agent never asks before it acts."
+  },
+  "aiGov.errors.reviewOpen": {
+    "value": "An access review is already open. Finish it first."
+  },
+  "aiGov.errors.reviewClosed": {
+    "value": "This review is already closed."
+  },
+  "aiGov.errors.reviewUndecided": {
+    "value": "Keep or cut every access before closing the review."
+  },
+  "aiGov.errors.cutElsewhere": {
+    "value": "This access is changed on the agent's page."
+  },
+  "aiGov.errors.unanswered": {
+    "value": "Answer every question to save the assessment."
+  },
+  "aiGov.neverAsk.reason": {
+    "value": "Why it never asks"
+  },
+  "aiGov.neverAsk.reasonHint": {
+    "value": "Kept as the record of this exception. Auditors read it."
+  },
+  "aiGov.neverAsk.reasonPlaceholder": {
+    "value": "Example: it only drafts posts a person publishes"
+  },
+  "aiGov.neverAsk.save": {
+    "value": "Save and never ask"
+  },
+  "aiGov.classes.email": {
+    "value": "Email"
+  },
+  "aiGov.classes.files": {
+    "value": "Files"
+  },
+  "aiGov.classes.calendar": {
+    "value": "Calendar"
+  },
+  "aiGov.classes.finance": {
+    "value": "Finance"
+  },
+  "aiGov.classes.customer_data": {
+    "value": "Customer data"
+  },
+  "aiGov.classes.code": {
+    "value": "Code"
+  },
+  "aiGov.classes.web": {
+    "value": "Web"
+  },
+  "aiGov.classes.messaging": {
+    "value": "Messages"
+  },
+  "aiGov.classes.analytics": {
+    "value": "Analytics"
+  },
+  "aiGov.classes.tasks": {
+    "value": "Tasks"
+  },
+  "aiGov.classes.credentials": {
+    "value": "Passwords and keys"
+  },
+  "aiGov.classes.database": {
+    "value": "Databases"
+  },
+  "aiGov.classes.other": {
+    "value": "Other data"
+  },
+  "aiGov.tier.low": {
+    "value": "Low risk"
+  },
+  "aiGov.tier.medium": {
+    "value": "Medium risk"
+  },
+  "aiGov.tier.high": {
+    "value": "High risk"
+  },
+  "aiGov.tier.unassessed": {
+    "value": "Not assessed"
+  },
+  "aiGov.credential.own_key": {
+    "value": "Workspace key"
+  },
+  "aiGov.credential.platform": {
+    "value": "Server's key"
+  },
+  "aiGov.credential.plan": {
+    "value": "Subscription"
+  },
+  "aiGov.credential.computer_sign_in": {
+    "value": "Computer's sign-in"
+  },
+  "aiGov.brain.api": {
+    "value": "AI by key"
+  },
+  "aiGov.brain.computer": {
+    "value": "On a computer"
+  },
+  "aiGov.brain.plan": {
+    "value": "Subscription account"
+  },
+  "aiGov.inventory.title": {
+    "value": "AI systems"
+  },
+  "aiGov.inventory.lead": {
+    "value": "Every agent, its AI, what it can reach and its risk."
+  },
+  "aiGov.inventory.empty": {
+    "value": "No agents yet."
+  },
+  "aiGov.inventory.noData": {
+    "value": "Reaches no connected data"
+  },
+  "aiGov.inventory.overdue": {
+    "value": "Review overdue"
+  },
+  "aiGov.inventory.reachGrew": {
+    "value": "Reach grew"
+  },
+  "aiGov.assess.start": {
+    "value": "Assess"
+  },
+  "aiGov.assess.again": {
+    "value": "Assess again"
+  },
+  "aiGov.assess.title": {
+    "value": "Assess {{name}}"
+  },
+  "aiGov.assess.lead": {
+    "value": "Check what is true for this agent. The risk comes from the answers."
+  },
+  "aiGov.assess.save": {
+    "value": "Save assessment"
+  },
+  "aiGov.assess.saved": {
+    "value": "{{name}}: {{tier}}."
+  },
+  "aiGov.card.provider": {
+    "value": "Provider"
+  },
+  "aiGov.card.model": {
+    "value": "Model"
+  },
+  "aiGov.card.brain": {
+    "value": "Runs"
+  },
+  "aiGov.card.credential": {
+    "value": "Paid with"
+  },
+  "aiGov.card.owner": {
+    "value": "Responsible"
+  },
+  "aiGov.card.noOwner": {
+    "value": "Nobody"
+  },
+  "aiGov.card.approvals": {
+    "value": "Asks before acting"
+  },
+  "aiGov.card.tier": {
+    "value": "Risk"
+  },
+  "aiGov.card.lastReview": {
+    "value": "Last review"
+  },
+  "aiGov.card.never": {
+    "value": "Never"
+  },
+  "aiGov.card.neverAskReason": {
+    "value": "Never asks because: {{reason}}"
+  },
+  "aiGov.card.neverAskNoReason": {
+    "value": "Never asks, with no reason written."
+  },
+  "aiGov.card.reach": {
+    "value": "What it can reach"
+  },
+  "aiGov.card.noReach": {
+    "value": "No connections or tools of its own."
+  },
+  "aiGov.card.revoked": {
+    "value": "Disconnected"
+  },
+  "aiGov.card.builtin": {
+    "value": "Built-in tools"
+  },
+  "aiGov.card.history": {
+    "value": "Changes"
+  },
+  "aiGov.card.noHistory": {
+    "value": "No changes recorded."
+  },
+  "aiGov.card.openAgent": {
+    "value": "Open the agent's settings"
+  },
+  "aiGov.questions.external_contact": {
+    "value": "It writes to people outside the team, such as customers or suppliers"
+  },
+  "aiGov.questions.personal_data": {
+    "value": "It reads personal data of customers or other people"
+  },
+  "aiGov.questions.sensitive_data": {
+    "value": "It handles sensitive data, such as health, documents or bank details"
+  },
+  "aiGov.questions.moves_money": {
+    "value": "It can move money or buy things"
+  },
+  "aiGov.questions.decides_about_people": {
+    "value": "Its work decides something about a person, such as hiring, credit or a price"
+  },
+  "aiGov.questions.acts_unattended": {
+    "value": "It works on its own, with nobody behind the task"
+  },
+  "aiGov.questions.changes_production": {
+    "value": "It changes code or live systems, or deletes data"
+  },
+  "aiGov.questions.publishes_publicly": {
+    "value": "It publishes in the company's name"
+  },
+  "aiGov.questions.no_human_review": {
+    "value": "What it makes reaches people before anyone looks at it"
+  },
+  "aiGov.oversight.title": {
+    "value": "Human oversight"
+  },
+  "aiGov.oversight.lead": {
+    "value": "How much of each agent's sensitive work a person decided."
+  },
+  "aiGov.oversight.empty": {
+    "value": "No sensitive actions in these months."
+  },
+  "aiGov.oversight.counts": {
+    "value": "A person decided {{decided}} of {{sensitive}} in {{months}} months"
+  },
+  "aiGov.oversight.neverAsk": {
+    "value": "Agents that never ask"
+  },
+  "aiGov.oversight.noReason": {
+    "value": "No reason written"
+  },
+  "aiGov.oversight.exception": {
+    "value": "Exception"
+  },
+  "aiGov.flows.title": {
+    "value": "Data to AI providers"
+  },
+  "aiGov.flows.lead": {
+    "value": "Which providers served which agents, and the data those agents can reach. Not a record of what was sent."
+  },
+  "aiGov.flows.empty": {
+    "value": "No AI calls in these months."
+  },
+  "aiGov.flows.calls": {
+    "value": "{{calls}} calls by {{agents}} agents"
+  },
+  "aiGov.flows.reachable": {
+    "value": "Agents that used it can reach: {{classes}}"
+  },
+  "aiGov.reviews.title": {
+    "value": "Access reviews"
+  },
+  "aiGov.reviews.lead": {
+    "value": "Every access an agent holds, kept or cut by who manages it."
+  },
+  "aiGov.reviews.cadence": {
+    "value": "Open a review"
+  },
+  "aiGov.reviews.every.manual": {
+    "value": "Only by hand"
+  },
+  "aiGov.reviews.every.monthly": {
+    "value": "Every month"
+  },
+  "aiGov.reviews.every.quarterly": {
+    "value": "Every quarter"
+  },
+  "aiGov.reviews.every.halfYearly": {
+    "value": "Every six months"
+  },
+  "aiGov.reviews.every.yearly": {
+    "value": "Every year"
+  },
+  "aiGov.reviews.empty": {
+    "value": "No reviews yet."
+  },
+  "aiGov.reviews.progress": {
+    "value": "{{decided}} of {{items}} decided, {{cut}} cut"
+  },
+  "aiGov.reviews.status.open": {
+    "value": "Open"
+  },
+  "aiGov.reviews.status.done": {
+    "value": "Closed"
+  },
+  "aiGov.reviews.see": {
+    "value": "See"
+  },
+  "aiGov.reviews.openNow": {
+    "value": "Open a review now"
+  },
+  "aiGov.reviews.reviewTitle": {
+    "value": "Review {{period}}"
+  },
+  "aiGov.reviews.reviewLead": {
+    "value": "Keep what the agent still needs. Cut takes the access away at once."
+  },
+  "aiGov.reviews.noItems": {
+    "value": "No agent holds any access."
+  },
+  "aiGov.reviews.items": {
+    "value": "Accesses to review"
+  },
+  "aiGov.reviews.builtin": {
+    "value": "Built-in: {{scope}}"
+  },
+  "aiGov.reviews.cutElsewhere": {
+    "value": "Changed on the agent's page"
+  },
+  "aiGov.reviews.decision.keep": {
+    "value": "Kept"
+  },
+  "aiGov.reviews.decision.cut": {
+    "value": "Cut"
+  },
+  "aiGov.reviews.keep": {
+    "value": "Keep"
+  },
+  "aiGov.reviews.cut": {
+    "value": "Cut"
+  },
+  "aiGov.reviews.close": {
+    "value": "Close review"
+  },
+  "aiGov.reviews.closed": {
+    "value": "Review closed."
+  },
+  "aiGov.incidents.title": {
+    "value": "Incident register"
+  },
+  "aiGov.incidents.lead": {
+    "value": "What went wrong with the AI, why, what fixed it and what keeps it from happening again."
+  },
+  "aiGov.incidents.empty": {
+    "value": "No incidents recorded."
+  },
+  "aiGov.incidents.system": {
+    "value": "Recorded by the server"
+  },
+  "aiGov.incidents.links": {
+    "value": "{{links}} records linked"
+  },
+  "aiGov.incidents.severity.low": {
+    "value": "Low"
+  },
+  "aiGov.incidents.severity.medium": {
+    "value": "Medium"
+  },
+  "aiGov.incidents.severity.high": {
+    "value": "High"
+  },
+  "aiGov.incidents.severity.critical": {
+    "value": "Critical"
+  },
+  "aiGov.incidents.status.open": {
+    "value": "Open"
+  },
+  "aiGov.incidents.status.mitigated": {
+    "value": "Contained"
+  },
+  "aiGov.incidents.status.closed": {
+    "value": "Closed"
+  },
+  "aiGov.incidents.edit": {
+    "value": "Edit"
+  },
+  "aiGov.incidents.file": {
+    "value": "Record incident"
+  },
+  "aiGov.incidents.saved": {
+    "value": "Incident saved."
+  },
+  "aiGov.incidents.filed": {
+    "value": "Incident recorded."
+  },
+  "aiGov.incidents.editTitle": {
+    "value": "Edit incident"
+  },
+  "aiGov.incidents.fileTitle": {
+    "value": "Record an incident"
+  },
+  "aiGov.incidents.fields.title": {
+    "value": "What happened"
+  },
+  "aiGov.incidents.fields.severity": {
+    "value": "Severity"
+  },
+  "aiGov.incidents.fields.status": {
+    "value": "Status"
+  },
+  "aiGov.incidents.fields.cause": {
+    "value": "Cause"
+  },
+  "aiGov.incidents.fields.fix": {
+    "value": "Fix"
+  },
+  "aiGov.incidents.fields.prevention": {
+    "value": "Prevention"
+  },
+  "aiGov.incidents.save": {
+    "value": "Save"
   }
 }

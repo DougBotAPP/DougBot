@@ -56,7 +56,9 @@ test("inventory, assessments, reviews and incidents: read by the governance hub,
   expect(((await cadence.json()) as { everyMonths: number }).everyMonths).toBe(6);
 
   expect((await bia(`${gov}/incidents`, { json: { title: "x", severity: "low" } })).status).toBe(403);
-  const filed = await owner(`${gov}/incidents`, { json: { title: "Wrong reply", severity: "low", cause: "Bad brief" } });
+  const filed = await owner(`${gov}/incidents`, {
+    json: { title: "Wrong reply", severity: "low", cause: "Bad brief" },
+  });
   expect(filed.status).toBe(201);
   const incident = (await filed.json()) as { id: string };
   const done = await owner(`${gov}/incidents/${incident.id}`, { method: "PATCH", json: { status: "closed" } });

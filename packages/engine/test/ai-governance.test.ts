@@ -8,8 +8,8 @@ import {
   closeAccessReview,
   createAiIncident,
   decideAccessReviewItem,
-  fileTwinLoopIncident,
   ForbiddenError,
+  fileTwinLoopIncident,
   getAccessReview,
   grantScopes,
   humanOversight,
@@ -129,10 +129,7 @@ describe("impact assessments", () => {
       answers: answers(["moves_money"]),
     });
     expect(saved).toMatchObject({ riskTier: "medium", reviewEveryDays: 180 });
-    const [audit] = await f.db
-      .select()
-      .from(schema.auditLog)
-      .where(eq(schema.auditLog.action, "ai.assessment_saved"));
+    const [audit] = await f.db.select().from(schema.auditLog).where(eq(schema.auditLog.action, "ai.assessment_saved"));
     expect(audit?.details).toMatchObject({ riskTier: "medium" });
 
     await connect("gmail-like", "Mail");
@@ -291,9 +288,9 @@ describe("incident register", () => {
   test("owners and administrators file and change it; every change is audited", async () => {
     f = await setup();
     const member = await addMember(f.db, f.org.id, "member");
-    await expect(
-      createAiIncident(f.db, member.id, f.org.id, { title: "x", severity: "low" }),
-    ).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(createAiIncident(f.db, member.id, f.org.id, { title: "x", severity: "low" })).rejects.toBeInstanceOf(
+      ForbiddenError,
+    );
     const made = await createAiIncident(f.db, f.owner.id, f.org.id, {
       title: "Agent emailed the wrong client",
       severity: "high",

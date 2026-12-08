@@ -6,8 +6,8 @@
  */
 
 import { createHash } from "node:crypto";
+import { and, type Database, desc, type Executor, eq, inArray, isNull, schema } from "@dougbot/db";
 import { modelInfo } from "@dougbot/providers";
-import { and, type Database, desc, eq, type Executor, inArray, isNull, schema } from "@dougbot/db";
 import { ACCESS_COLUMNS, listsAgentTo } from "../audience";
 import { NotFoundError } from "../errors";
 import { type ApprovalsLevel, DEFAULT_APPROVALS_LEVEL } from "../tools/run-policy";
@@ -134,9 +134,7 @@ export async function loadAgentReach(
   const grants = await db
     .select({ agentId: agentScopes.agentId, connectionId: agentScopes.connectionId, scope: agentScopes.scope })
     .from(agentScopes)
-    .where(
-      and(eq(agentScopes.orgId, orgId), agentIds ? inArray(agentScopes.agentId, agentIds) : undefined),
-    );
+    .where(and(eq(agentScopes.orgId, orgId), agentIds ? inArray(agentScopes.agentId, agentIds) : undefined));
   const ids = [...new Set(grants.flatMap((g) => g.connectionId ?? []))];
   const known = new Map<string, { kind: ConnectionKind; label: string; revoked: boolean }>();
   if (ids.length > 0) {
@@ -213,10 +211,7 @@ export async function latestAssessments(db: Executor, orgId: string, agentIds?: 
     .select()
     .from(aiImpactAssessments)
     .where(
-      and(
-        eq(aiImpactAssessments.orgId, orgId),
-        agentIds ? inArray(aiImpactAssessments.agentId, agentIds) : undefined,
-      ),
+      and(eq(aiImpactAssessments.orgId, orgId), agentIds ? inArray(aiImpactAssessments.agentId, agentIds) : undefined),
     )
     .orderBy(desc(aiImpactAssessments.assessedAt), desc(aiImpactAssessments.id));
   const out = new Map<string, typeof aiImpactAssessments.$inferSelect>();
@@ -271,13 +266,15 @@ async function summaries(db: Executor, orgId: string, rows: AgentRow[], now: Dat
       .where(eq(organizationSettings.orgId, orgId)),
     credentialIds.length
       ? db
-          .select({ id: providerCredentials.id, provider: providerCredentials.provider, label: providerCredentials.label })
+          .select({
+            id: providerCredentials.id,
+            provider: providerCredentials.provider,
+            label: providerCredentials.label,
+          })
           .from(providerCredentials)
           .where(inArray(providerCredentials.id, credentialIds))
       : [],
-    ownerIds.length
-      ? db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, ownerIds))
-      : [],
+    ownerIds.length ? db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, ownerIds)) : [],
     loadAgentReach(db, orgId, ids),
     latestAssessments(db, orgId, ids),
     db
@@ -298,10 +295,22 @@ async function summaries(db: Executor, orgId: string, rows: AgentRow[], now: Dat
     const api = a.brain === "model";
     const brain: AiBrain = api ? "api" : a.brainAccountId ? "plan" : "computer";
     const key = a.credentialId ? credential.get(a.credentialId) : undefined;
-    const credentialSource: AiCredentialSource = api ? (key ? "own_key" : "platform") : brain === "plan" ? "plan" : "computer_sign_in";
+    const credentialSource: AiCredentialSource = api
+      ? key
+        ? "own_key"
+        : "platform"
+      : brain === "plan"
+        ? "plan"
+        : "computer_sign_in";
     const model = api ? a.model : (a.brainModel ?? null);
-    const provider = api ? (key?.provider ?? modelInfo(a.model)?.provider ?? null) : (COMPUTER_PROVIDERS[a.brain] ?? a.brain);
-    const r = reach.get(a.id) ?? { connections: [], builtinScopes: [], reach: { hash: "", classes: [], connections: [] } };
+    const provider = api
+      ? (key?.provider ?? modelInfo(a.model)?.provider ?? null)
+      : (COMPUTER_PROVIDERS[a.brain] ?? a.brain);
+    const r = reach.get(a.id) ?? {
+      connections: [],
+      builtinScopes: [],
+      reach: { hash: "", classes: [], connections: [] },
+    };
     const last = assessed.get(a.id);
     const assessment: AiAssessmentSummary | null = last
       ? {

@@ -5,11 +5,11 @@
  * the agent's page; every decision is an audit row with the person as actor.
  */
 
-import { and, asc, type Database, desc, eq, type Executor, inArray, isNull, schema, sql } from "@dougbot/db";
-import { listsAgentTo, managesAgent, ACCESS_COLUMNS } from "../audience";
+import { and, asc, type Database, desc, type Executor, eq, inArray, isNull, schema, sql } from "@dougbot/db";
+import { ACCESS_COLUMNS, listsAgentTo, managesAgent } from "../audience";
 import { recordAudit } from "../audit";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
-import { notify, type NotificationDeps } from "../notifications";
+import { type NotificationDeps, notify } from "../notifications";
 import { isRightHand } from "../right-hand";
 import { listAgentScopes, mailConnectionIds, type ScopeGrant, setAgentScopes } from "../tools/scopes";
 import { requireGovernanceAdmin, requireGovernanceReader } from "./access";

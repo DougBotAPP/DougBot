@@ -1417,7 +1417,11 @@
       "crm.contactsCount",
       "meetings.hub.schedule.minutes",
       "media.word.photo",
-      "usageViews.cache.byAgent"
+      "usageViews.cache.byAgent",
+      "governance.tabs.incidents",
+      "aiGov.classes.messaging",
+      "aiGov.oversight.exception",
+      "aiGov.incidents.fields.cause"
     ],
     "de": [
       "wallet.title",
@@ -2494,7 +2498,8 @@
       "integrations.badge",
       "crm.fields.email",
       "meetings.hub.schedule.minutes",
-      "media.word.file"
+      "media.word.file",
+      "aiGov.classes.email"
     ],
     "nl": [
       "wallet.title",
@@ -3269,7 +3274,11 @@
       "crm.fields.segment",
       "crm.contactsCount",
       "usageViews.cache.byAgent",
-      "usageViews.cache.byModel"
+      "usageViews.cache.byModel",
+      "aiGov.classes.database",
+      "aiGov.card.model",
+      "aiGov.reviews.status.open",
+      "aiGov.incidents.fields.status"
     ],
     "ja": [
       "wallet.title",
@@ -4410,7 +4419,9 @@
       "crm.edit",
       "calibration.levelLabel",
       "media.word.file",
-      "usageViews.cache.byModel"
+      "usageViews.cache.byModel",
+      "aiGov.card.model",
+      "aiGov.incidents.fields.status"
     ],
     "tr": [
       "wallet.title",
@@ -4695,7 +4706,9 @@
       "bugReport.pullRequest",
       "bugReport.plan",
       "lab.review.video",
-      "usageViews.cache.byModel"
+      "usageViews.cache.byModel",
+      "aiGov.card.model",
+      "aiGov.card.tier"
     ],
     "pl": [
       "wallet.title",
@@ -5099,7 +5112,8 @@
       "bugReport.plan",
       "onboarding.first.agents",
       "usageViews.cache.byAgent",
-      "usageViews.cache.byModel"
+      "usageViews.cache.byModel",
+      "aiGov.card.model"
     ],
     "ru": [
       "wallet.title",

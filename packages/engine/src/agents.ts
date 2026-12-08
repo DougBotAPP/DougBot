@@ -23,6 +23,7 @@ import {
 } from "@dougbot/providers";
 import { houseVoiceFor, isLiveVoice, LIVE_VOICES, liveVoiceFor } from "@dougbot/providers/live-voice";
 import { isIdHandle } from "@dougbot/ui/names";
+import { cleanNeverAskReason, requireNeverAskReason } from "./ai-governance/never-ask";
 import { type AgentAppearance, type AppearanceInput, setAgentAppearance } from "./appearance";
 import { dropAgentRules } from "./approval-rules";
 import {
@@ -41,7 +42,6 @@ import {
   setAgentEditors,
   speakerFor,
 } from "./audience";
-import { cleanNeverAskReason, requireNeverAskReason } from "./ai-governance/never-ask";
 import { recordAudit } from "./audit";
 import { type AutonomySettings, autonomySettings, chosenAutonomy } from "./autonomy-settings";
 import { isComputerBrain } from "./brains/types";

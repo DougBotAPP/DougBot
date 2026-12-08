@@ -28,6 +28,7 @@ import { actionRoutes } from "./routes/app/actions";
 import { agentImportRoutes } from "./routes/app/agent-imports";
 import { agentMailRoutes } from "./routes/app/agent-mail";
 import { agentRoutes } from "./routes/app/agents";
+import { aiGovernanceRoutes } from "./routes/app/ai-governance";
 import { answerRoutes } from "./routes/app/answers";
 import { approvalRoutes } from "./routes/app/approvals";
 import { appRoutes } from "./routes/app/apps";
@@ -58,7 +59,6 @@ import { feedbackRoutes, registerFeedbackFiles, registerFeedbackInbox } from "./
 import { fixedIpRoutes } from "./routes/app/fixed-ip";
 import { gifKeyRoutes } from "./routes/app/gif-key";
 import { gifRoutes } from "./routes/app/gifs";
-import { aiGovernanceRoutes } from "./routes/app/ai-governance";
 import { governanceRoutes } from "./routes/app/governance";
 import { houseAiRoutes } from "./routes/app/house-ai";
 import { instinctRoutes } from "./routes/app/instinct";

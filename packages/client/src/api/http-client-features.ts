@@ -11,6 +11,18 @@ import type {
 import { createCrmApi } from "../crm/api";
 import { createDashboardsApi } from "../dashboards/api";
 import { createKanbanApi } from "../kanban/api";
+import type {
+  AccessReviewDetail,
+  AccessReviewItem,
+  AccessReviewSummary,
+  AiHumanOversight,
+  AiImpactAssessment,
+  AiImpactQuestionnaire,
+  AiIncident,
+  AiProviderDataFlows,
+  AiSystemCard,
+  AiSystemSummary,
+} from "../lib/ai-governance-types";
 import { humanCheckHeaders } from "../lib/human-check";
 import type { OnboardingStepId } from "../lib/onboarding";
 import { lodiPrefsOf } from "../lib/right-hand-prefs";
@@ -2370,6 +2382,49 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
       setService: (orgId, serviceId, on) =>
         request<WalletView>(`${org(orgId)}/wallet/services/${enc(serviceId)}`, { method: "PUT", json: { on } }),
       history: (orgId) => request<WalletHistory>(`${org(orgId)}/wallet/history`),
+    },
+    aiGovernance: {
+      inventory: (orgId) => request<{ systems: AiSystemSummary[] }>(`${org(orgId)}/ai-governance/inventory`),
+      system: (orgId, agentId) => request<AiSystemCard>(`${org(orgId)}/ai-governance/agents/${enc(agentId)}`),
+      questionnaire: (orgId) => request<AiImpactQuestionnaire>(`${org(orgId)}/ai-governance/questionnaire`),
+      assessments: (orgId, agentId) =>
+        request<{ assessments: AiImpactAssessment[] }>(
+          `${org(orgId)}/ai-governance/agents/${enc(agentId)}/assessments`,
+        ),
+      assess: (orgId, agentId, input) =>
+        request<AiImpactAssessment>(`${org(orgId)}/ai-governance/agents/${enc(agentId)}/assessments`, {
+          json: input,
+        }),
+      oversight: (orgId, months) =>
+        request<AiHumanOversight>(`${org(orgId)}/ai-governance/oversight${months ? `?months=${months}` : ""}`),
+      dataFlows: (orgId, months) =>
+        request<AiProviderDataFlows>(`${org(orgId)}/ai-governance/data-flows${months ? `?months=${months}` : ""}`),
+      reviews: (orgId) =>
+        request<{ reviews: AccessReviewSummary[]; everyMonths: number }>(`${org(orgId)}/ai-governance/access-reviews`),
+      openReview: (orgId) => request<AccessReviewSummary>(`${org(orgId)}/ai-governance/access-reviews`, { json: {} }),
+      review: (orgId, reviewId) =>
+        request<AccessReviewDetail>(`${org(orgId)}/ai-governance/access-reviews/${enc(reviewId)}`),
+      closeReview: (orgId, reviewId) =>
+        request<AccessReviewSummary>(`${org(orgId)}/ai-governance/access-reviews/${enc(reviewId)}/close`, {
+          json: {},
+        }),
+      decide: (orgId, itemId, decision) =>
+        request<AccessReviewItem>(`${org(orgId)}/ai-governance/access-review-items/${enc(itemId)}`, {
+          method: "PUT",
+          json: { decision },
+        }),
+      setCadence: (orgId, everyMonths) =>
+        request<{ everyMonths: number }>(`${org(orgId)}/ai-governance/access-review-cadence`, {
+          method: "PUT",
+          json: { everyMonths },
+        }),
+      incidents: (orgId) => request<{ incidents: AiIncident[] }>(`${org(orgId)}/ai-governance/incidents`),
+      fileIncident: (orgId, input) => request<AiIncident>(`${org(orgId)}/ai-governance/incidents`, { json: input }),
+      updateIncident: (orgId, incidentId, input) =>
+        request<AiIncident>(`${org(orgId)}/ai-governance/incidents/${enc(incidentId)}`, {
+          method: "PATCH",
+          json: input,
+        }),
     },
     portal: {
       overview: (orgId) => request<PortalOverview>(`${org(orgId)}/portal`),

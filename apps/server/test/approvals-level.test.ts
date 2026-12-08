@@ -18,7 +18,10 @@ test("an agent's approvals level: risky when made, changed by PATCH, never by a 
   const created = (await (await owner(`${org}/agents`, { json: { name: "Ada", handle: "ada" } })).json()) as Agent;
   expect(created.approvalsLevel).toBe("risky");
 
-  const patched = await owner(`${org}/agents/${created.id}`, { method: "PATCH", json: { approvalsLevel: "never", neverAskReason: "Test workspace" } });
+  const patched = await owner(`${org}/agents/${created.id}`, {
+    method: "PATCH",
+    json: { approvalsLevel: "never", neverAskReason: "Test workspace" },
+  });
   expect(patched.status).toBe(200);
   expect(((await patched.json()) as Agent).approvalsLevel).toBe("never");
   const list = (await (await owner(`${org}/agents`)).json()) as { agents: Agent[] };

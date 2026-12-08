@@ -1,8 +1,8 @@
 import type { ApprovalPortal, ErrorReporter, LiveActivitySender, PubSub, SandboxLauncher } from "@dougbot/adapters";
 import { autovacuum, type Database, ensureMessagePartitions, schema } from "@dougbot/db";
 import {
-  aiGovernanceTick,
   type ArtifactDeps,
+  aiGovernanceTick,
   autoLinkTwins,
   type BrowserLive,
   backfillListWeeks,

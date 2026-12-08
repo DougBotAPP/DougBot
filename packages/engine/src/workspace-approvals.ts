@@ -86,7 +86,12 @@ export async function setWorkspaceApprovalsLevel(
       actor: { type: "person", id: actorId },
       action: "organization.approvals_level",
       target: { type: "organization", id: orgId },
-      details: { approvalsLevel: level, everyAgent, agents: rows.length, ...(reason ? { neverAskReason: reason } : {}) },
+      details: {
+        approvalsLevel: level,
+        everyAgent,
+        agents: rows.length,
+        ...(reason ? { neverAskReason: reason } : {}),
+      },
     });
     return rows;
   });

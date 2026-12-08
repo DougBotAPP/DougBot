@@ -1655,6 +1655,13 @@ html:not([data-pointer]) .member-row--add:focus-visible {
 .ac-link.when-asks:hover {
   color: var(--ink);
 }
+/* "Nunca perguntar"'s reason under the choices (docs/adr/doug-0152-auditable-ai-governance.md, part 2). */
+.never-ask {
+  display: flex;
+  flex-direction: column;
+  gap: var(--form-gap);
+  margin-top: var(--space-4);
+}
 .scope-row {
   display: flex;
   align-items: flex-start;
