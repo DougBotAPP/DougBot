@@ -107,8 +107,16 @@ function changeServer(server: string | null) {
   );
 }
 
-function showOffline(origin: string) {
-  const lead = el("p", { className: "lead" }, t("offline", host(origin)));
+/** A failed call says what failed: a server that refuses this copy of the extension is not a connection problem. */
+function showFailed(origin: string, error: unknown) {
+  if (error instanceof ApiError && error.status === 401) return showSignIn(origin);
+  if (error instanceof ApiError && error.code === "bad_origin")
+    return showOffline(origin, t("panelRefused", [host(origin), chrome.runtime.id]));
+  return showOffline(origin);
+}
+
+function showOffline(origin: string, why = t("offline", host(origin))) {
+  const lead = el("p", { className: "lead" }, why);
   lead.setAttribute("role", "alert");
   show(
     el(
@@ -278,8 +286,7 @@ async function openConversation(next: Api, seq: number) {
   try {
     orgs = await myOrgs(next);
   } catch (error) {
-    if (error instanceof ApiError && error.status === 401) return showSignIn(next.origin);
-    return showOffline(next.origin);
+    return showFailed(next.origin, error);
   }
   if (seq !== startSeq) return;
   if (orgs.length === 0) return showNote(t("panelNoOrg"));
@@ -569,8 +576,8 @@ async function openChat(seq: number) {
   ui.list?.replaceChildren();
   try {
     channelId = await dmWith(api, orgId, agent.id);
-  } catch {
-    return showOffline(api.origin);
+  } catch (error) {
+    return showFailed(api.origin, error);
   }
   if (seq !== startSeq) return;
   if (!live) {

@@ -597,5 +597,16 @@
   },
   "voiceSend": {
     "message": "Enviar áudio"
+  },
+  "panelRefused": {
+    "message": "$HOST$ não aceita esta cópia da extensão (ID $ID$). Instale a versão da Chrome Web Store ou peça a quem cuida do servidor para incluir esse ID em BROWSER_EXTENSION_IDS.",
+    "placeholders": {
+      "host": {
+        "content": "$1"
+      },
+      "id": {
+        "content": "$2"
+      }
+    }
   }
 }

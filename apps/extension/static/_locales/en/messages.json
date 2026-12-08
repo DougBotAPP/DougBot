@@ -597,5 +597,16 @@
   },
   "voiceSend": {
     "message": "Send audio"
+  },
+  "panelRefused": {
+    "message": "$HOST$ doesn't accept this copy of the extension (ID $ID$). Install it from the Chrome Web Store, or ask whoever runs the server to add this ID to BROWSER_EXTENSION_IDS.",
+    "placeholders": {
+      "host": {
+        "content": "$1"
+      },
+      "id": {
+        "content": "$2"
+      }
+    }
   }
 }
