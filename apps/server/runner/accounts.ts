@@ -61,6 +61,7 @@ import {
   AGY_SIGN_IN_FILE,
   type AgySignIn,
   agyAuthOf,
+  agyIdentity,
   agyKeepsFileToken,
   agyRuntimeDir,
   agySignInFrom,
@@ -1300,13 +1301,20 @@ export function parseAgyLoginUrl(output: string, final = false): string | null {
   return urlsIn(stripAnsi(output), (h) => hostIs(h, "accounts.google.com"), final)[0]?.url ?? null;
 }
 
-/** What the Antigravity CLI says when it has no sign-in to think with. */
-const AGY_SIGN_IN_WORDS = /auth(?:entication)? required|not (?:authenticated|logged in|signed in)|sign in/i;
+/**
+ * What the Antigravity CLI says when it has no sign-in to think with: signed out ("Please sign in to view available
+ * models"), a refused token, or an account Google won't serve until it signs in again ("Eligibility check failed: …
+ * Please log out (/logout) and log back in (/login)").
+ */
+const AGY_SIGN_IN_WORDS =
+  /auth(?:entication)? required|not (?:authenticated|logged in|signed in)|sign in|unauthenticated|invalid_grant|eligibility check failed|log back in/i;
 
 /**
- * `agy models`: signed in when it lists models and says nothing about signing in. An Enterprise sign-in says so in its
- * settings (`provider: "enterprise"`). Signed out, 1.5.0 exits 1 with "Please sign in to view available models"; an
- * account Google won't serve, "Eligibility check failed: …".
+ * `agy models`: signed in when it lists models and says nothing about signing in; signed out only when it says so
+ * (`AGY_SIGN_IN_WORDS`). Anything else (Google's servers busy, a network hiccup, a quota, an empty list) says nothing
+ * for sure: `statusUnknown`, and the account stays as it was. Read as signed out, such a look put a working account out
+ * until its next look, and its owner, seeing it out, connected it again as "Gemini 2". An Enterprise sign-in says so in
+ * its settings (`provider: "enterprise"`).
  */
 export function parseAgyStatus(
   status: number | null,
@@ -1314,11 +1322,13 @@ export function parseAgyStatus(
   auth: string | null,
 ): Omit<RunnerAccountInfo, "id" | "kind"> {
   const text = stripAnsi(output);
+  const signInWords = AGY_SIGN_IN_WORDS.test(text);
   // 1.5.0 lists one model a line, its slug and its name split by a tab (`gemini-4-argon-high\tGemini 4 Argon (High)`).
-  const loggedIn = status === 0 && /^[ \t]*gemini-[\w.-]+[ \t]+\S/im.test(text) && !AGY_SIGN_IN_WORDS.test(text);
+  const loggedIn = status === 0 && /^[ \t]*gemini-[\w.-]+[ \t]+\S/im.test(text) && !signInWords;
   // A seat: "Atende outras pessoas" says a seat's words for it.
   return {
     loggedIn,
+    ...(!loggedIn && !signInWords ? { statusUnknown: true } : {}),
     ...(auth === "oauth-business" ? { provider: GEMINI_ENTERPRISE_PROVIDER, plan: "enterprise" } : {}),
   };
 }
@@ -2725,6 +2735,8 @@ export class AccountManager {
     if (kind === "codex" && status.loggedIn) {
       Object.assign(status, codexIdentity(readSmallJson(path.join(dir, CODEX_AUTH_FILE), MAX_CODEX_AUTH_CHARS)));
     }
+    // Gemini's, beside its sign-in's tokens; signed out too, while the folder keeps it: which account came back to it.
+    if (kind === "antigravity") Object.assign(status, agyIdentity(dir));
     if (kind === "grok" && status.loggedIn) this.keepGrokModels(parseGrokModels(r.stdout));
     // Timed out, or didn't start.
     const unknown = r.status === null ? { statusUnknown: true as const } : {};
@@ -2901,7 +2913,10 @@ export class AccountManager {
       !this.isShared(kind, id) &&
       !(kind === "claude_code" && (await planKeyOf(dir))) &&
       !(kind === "cursor" && (await cursorKeyOf(dir))) &&
-      kind !== "opencode"
+      kind !== "opencode" &&
+      // Gemini's sign-in is its folder's file: deleting it ends it. Its `/logout` may end the Google account's sign-in
+      // for the CLI as a whole, every other login of that account here (the one this is a duplicate of) with it.
+      kind !== "antigravity"
     ) {
       const r = await runCli(this.command(kind), LOGOUT_ARGS[kind], this.env(kind, dir), STATUS_TIMEOUT_MS);
       if (r.status !== 0) this.log(`account ${id.slice(0, 8)} (${kind}): sign-out didn't finish; removing it anyway`);

@@ -502,13 +502,21 @@ async function sameAccount(
   row: AccountKey & Pick<MachineAccountRow, "id">,
   same: AccountIdentity,
   forAll = false,
+  activeOnly = false,
 ) {
   const where = sameAccountWhere(row, same);
   if (!where) return null;
   const [other] = await db
     .select()
     .from(machineAccounts)
-    .where(and(where, ne(machineAccounts.id, row.id), forAll ? eq(machineAccounts.shared, true) : undefined))
+    .where(
+      and(
+        where,
+        ne(machineAccounts.id, row.id),
+        forAll ? eq(machineAccounts.shared, true) : undefined,
+        activeOnly ? eq(machineAccounts.status, "active") : undefined,
+      ),
+    )
     .orderBy(machineAccounts.createdAt, machineAccounts.id)
     .limit(1);
   return other ?? null;
@@ -524,11 +532,12 @@ const duplicateOf = async (
   row: AccountKey & Pick<MachineAccountRow, "id">,
   same: AccountIdentity,
   forAll: boolean,
+  activeOnly = false,
 ) =>
   !loginPerAgent(row.kind, row.provider)
-    ? sameAccount(db, row, same)
+    ? sameAccount(db, row, same, false, activeOnly)
     : forAll
-      ? sameAccount(db, row, same, true)
+      ? sameAccount(db, row, same, true, activeOnly)
       : null;
 
 /** How long after a change a login is never swept (`sweepDeadLogins`): a sign-in again to it may be under way. */
@@ -536,7 +545,7 @@ const DEAD_LOGIN_QUIET_MS = ACCOUNT_LOGIN_TTL_MS + 60_000;
 
 /**
  * A login's identity says nothing against another's: the same email (a key account: the same last 4), or either one
- * unknown. Gemini's CLI never says which Google account signed in, so its logins are always unknown.
+ * unknown. Gemini's logins were all unknown before runners read the Google account off the sign-in file (`agyIdentity`).
  */
 const mayBeSame = (a: AccountIdentity, b: AccountIdentity, key: boolean) => {
   const [x, y] = key ? [a.keyHint, b.keyHint] : [a.email?.toLowerCase(), b.email?.toLowerCase()];
@@ -599,6 +608,110 @@ async function sweepDeadLogins(db: Executor, orgId: string, machineId: string, n
   for (const row of live) for (const d of await deadLogins(db, row, true, quiet)) dead.set(d.id, d);
   await tombstone(db, orgId, [...dead.keys()], now);
   return [...dead.values()].map((r) => ({ kind: kindOf(r), id: r.id }));
+}
+
+/**
+ * The kinds whose logins of one account fold into one (`foldSameLogins`): Gemini's. None of its logins was ever made
+ * for one agent (it came with sign-ins for all agents, protocol 58), and copies of one Google sign-in never sign each
+ * other out. Claude's, ChatGPT's and a key's logins made one per agent keep thinking each for its agent (ADR 0059 §2).
+ */
+const foldsLogins = (kind: string) => kind === "antigravity";
+
+/**
+ * One account is one entry (ADR 0059 §4): the owner's other Gemini logins here of the Google account `live` thinks
+ * with, for all agents like it, its email known on both, fold into the oldest of them that is signed in.
+ * Their agents and people's own AI for the right hand move to it, it takes the oldest's name and settings when that
+ * one folds into it, and they become tombstones for the runner to remove. Before Gemini's logins said their Google
+ * account, a sign-out read where there was none, or a sign-in again from "Conectar uma IA", left "Gemini 2" and
+ * "Gemini 3" beside "Gemini", the same Google account, the agents on whichever was out. Per-agent logins (`shared`
+ * false) stay: one per agent is their design. Null when there is nothing to fold or `live` isn't the one kept.
+ */
+async function foldSameLogins(
+  db: Executor,
+  live: MachineAccountRow,
+  now: Date,
+): Promise<{ row: MachineAccountRow; folded: MachineAccountRef[]; moved: string[] } | null> {
+  if (live.status !== "active" || !live.shared || !foldsLogins(live.kind)) return null;
+  const where = sameAccountWhere(live, live);
+  if (!where) return null;
+  const others = await db
+    .select()
+    .from(machineAccounts)
+    .where(and(where, ne(machineAccounts.id, live.id), eq(machineAccounts.shared, true)))
+    .orderBy(machineAccounts.createdAt, machineAccounts.id);
+  if (others.length === 0) return null;
+  const older = (a: MachineAccountRow, b: MachineAccountRow) =>
+    a.createdAt.getTime() < b.createdAt.getTime() || (a.createdAt.getTime() === b.createdAt.getTime() && a.id < b.id);
+  // The oldest signed in is kept; another signed in and older than `live` folds `live` in from its own pass.
+  if (others.some((o) => o.status === "active" && older(o, live))) return null;
+  const ids = others.map((o) => o.id);
+  const { orgId } = live;
+  const moved = await db
+    .update(agents)
+    .set({ brainAccountId: live.id, updatedAt: now })
+    .where(and(eq(agents.orgId, orgId), inArray(agents.brainAccountId, ids)))
+    .returning({ id: agents.id });
+  await db
+    .update(rightHandBrains)
+    .set({ brainAccountId: live.id, updatedAt: now })
+    .where(and(eq(rightHandBrains.orgId, orgId), inArray(rightHandBrains.brainAccountId, ids)));
+  const oldest = others[0];
+  const named =
+    oldest && older(oldest, live)
+      ? {
+          label: oldest.label,
+          serves: oldest.serves,
+          useOrder: oldest.useOrder,
+          standInEffort: oldest.standInEffort,
+        }
+      : null;
+  const [kept] = named
+    ? await db
+        .update(machineAccounts)
+        .set({ ...named, updatedAt: now })
+        .where(and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.id, live.id)))
+        .returning()
+    : [live];
+  await tombstone(db, orgId, ids, now);
+  await recordAudit(db, {
+    orgId,
+    actor: { type: "system", id: null },
+    action: "account.merged",
+    target: { type: "machine_account", id: live.id },
+    details: { machineId: live.machineId, kind: live.kind, merged: ids, agents: moved.length },
+  });
+  return {
+    row: kept ?? live,
+    folded: others.map((o) => ({ kind: kindOf(o), id: o.id })),
+    moved: moved.map((a) => a.id),
+  };
+}
+
+/** Every signed-in login on a computer folds in its account's others (`foldSameLogins`), oldest first. */
+async function foldAllSameLogins(db: Executor, orgId: string, machineId: string, now: Date) {
+  const live = await db
+    .select()
+    .from(machineAccounts)
+    .where(
+      and(
+        eq(machineAccounts.orgId, orgId),
+        eq(machineAccounts.machineId, machineId),
+        eq(machineAccounts.status, "active"),
+        eq(machineAccounts.shared, true),
+        eq(machineAccounts.kind, "antigravity"),
+      ),
+    )
+    .orderBy(machineAccounts.createdAt, machineAccounts.id);
+  const folded: MachineAccountRef[] = [];
+  const moved: string[] = [];
+  for (const row of live) {
+    if (folded.some((f) => f.id === row.id)) continue;
+    const done = await foldSameLogins(db, row, now);
+    if (!done) continue;
+    folded.push(...done.folded);
+    moved.push(...done.moved);
+  }
+  return { folded, moved };
 }
 
 interface Settled {
@@ -709,7 +822,9 @@ async function settleAccount(
   }
   // Signed in again, a login is never the duplicate of one for all agents: it keeps its agents.
   const identity = { email, keyHint, providerOrgId: state.providerOrgId };
-  const duplicate = dedupe ? await duplicateOf(db, row, identity, shared && signingIn) : null;
+  // Gemini's: only one that is signed in. A signed-out login of the account is what this sign-in fixes, folded into it
+  // below (`foldSameLogins`).
+  const duplicate = dedupe ? await duplicateOf(db, row, identity, shared && signingIn, foldsLogins(row.kind)) : null;
   if (duplicate) {
     const [gone] = await db
       .update(machineAccounts)
@@ -754,7 +869,15 @@ async function settleAccount(
       target: { type: "machine_account", id: row.id },
       details: { machineId: machine.id, kind: row.kind, plan, ...(row.provider ? { provider: row.provider } : {}) },
     });
-    return { row: done, released: [], changed: true, ...(cleared.length ? { cleared } : {}) };
+    // The same account signed out here (its agents on it): this sign-in takes its place, its name and its agents.
+    const fold = await foldSameLogins(db, done, now);
+    if (fold) cleared.push(...fold.folded);
+    return {
+      row: fold?.row ?? done,
+      released: fold?.moved ?? [],
+      changed: true,
+      ...(cleared.length ? { cleared } : {}),
+    };
   }
   const same =
     email === row.email &&
@@ -935,10 +1058,15 @@ export async function syncMachineAccounts(
       if (moved?.status === "removing") remove.push({ kind: a.kind, id: a.id });
       else if (moved) changed = true;
     }
-    // What a report can't say by itself: logins left dead beside one that works (ADR 0059, addendum 2026-11-27).
+    // What a report can't say by itself: logins left dead beside one that works (ADR 0059, addendum 2026-11-27),
+    // and one account's several logins for all agents, one entry again once their emails are known.
     const swept = await sweepDeadLogins(tx, orgId, machineId, now);
     remove.push(...swept.filter((d) => !remove.some((r) => r.id === d.id)));
     changed ||= swept.length > 0;
+    const same = await foldAllSameLogins(tx, orgId, machineId, now);
+    remove.push(...same.folded.filter((d) => !remove.some((r) => r.id === d.id)));
+    released.push(...same.moved);
+    changed ||= same.folded.length > 0;
     return { changed, released, remove };
   });
   if (!out) return [];
