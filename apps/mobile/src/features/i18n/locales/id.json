@@ -49,6 +49,7 @@
     "startDictate": "Dikte pesan",
     "turnOnVoice": "Nyalakan suara",
     "starting": "Memanggil {{name}}",
+    "dictating": "Mendikte ke {{name}}",
     "signInTitle": "Masuk untuk bicara dengan agen Anda",
     "signInBody": "Percakapan dimulai begitu Anda masuk.",
     "bar": {
@@ -61,12 +62,14 @@
     },
     "ios": {
       "title": "Di iPhone ini",
-      "action": "Tombol Tindakan",
-      "actionSteps": "Di Pengaturan iPhone, buka Tombol Tindakan, pilih Pintasan lalu Bicara dengan agen atau Dikte ke agen.",
+      "control": "Tombol Tindakan",
+      "controlSteps": "Di Pengaturan iPhone, buka Tombol Tindakan, pilih Kontrol lalu Dikte ke DougBot. Tekan sekali untuk merekam dan sekali lagi untuk mengirim. iOS 18 atau lebih baru.",
+      "action": "Tombol Tindakan dengan pintasan",
+      "actionSteps": "Di Pengaturan iPhone, buka Tombol Tindakan, pilih Pintasan lalu Dikte ke DougBot atau Bicara dengan DougBot.",
       "lock": "Tombol layar terkunci",
       "lockSteps": "Tahan layar terkunci, ketuk Sesuaikan, hapus salah satu tombol bawah, ketuk + dan pilih Pintasan. iOS 18 atau lebih baru.",
       "siri": "Dengan Siri",
-      "siriSteps": "Ucapkan: Bicara dengan agen saya di DougBot.",
+      "siriSteps": "Ucapkan: Bicara dengan agen saya di DougBot. Atau: Dikte ke agen saya di DougBot.",
       "backTap": "Bagian belakang iPhone",
       "backTapSteps": "Di Pengaturan iPhone, buka Aksesibilitas, Sentuh, Ketuk Belakang lalu pilih pintasannya.",
       "openApp": "Buka aplikasi Pintasan",
@@ -75,6 +78,10 @@
     "stop": {
       "confirm": {
         "title": "Bicara dengan {{name}}?",
+        "body": "Sebuah tautan membuka layar ini. Mikrofon tetap mati sampai Anda mengetuk tombol."
+      },
+      "confirmDictate": {
+        "title": "Dikte ke {{name}}?",
         "body": "Sebuah tautan membuka layar ini. Mikrofon tetap mati sampai Anda mengetuk tombol."
       },
       "off": {
@@ -100,6 +107,10 @@
       "dictateOff": {
         "title": "Pesan suara mati di ruang kerja ini",
         "body": "Anda masih bisa menulis ke {{name}}."
+      },
+      "dictateLimit": {
+        "title": "Audio hari ini sudah banyak",
+        "body": "Tulis ke {{name}} dan coba lagi besok."
       },
       "micBlocked": {
         "title": "Mikrofon diblokir",

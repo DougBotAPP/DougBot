@@ -1,7 +1,8 @@
-import { useApi, useLiveVoice, useSettings } from "@dougbot/client";
+import { type DirectMessage, keys, useApi, useLiveVoice, useSettings } from "@dougbot/client";
 import { mayAsk } from "@dougbot/client/lib/audience";
 import { errorText } from "@dougbot/client/lib/errors";
 import { rightHandOf } from "@dougbot/client/lib/right-hand";
+import { useQueryClient } from "@tanstack/react-query";
 import { getRecordingPermissionsAsync, requestRecordingPermissionsAsync } from "expo-audio";
 import { type Href, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -19,8 +20,9 @@ import { openWorkspace } from "../server";
 import { useDirectory } from "../shared/hooks";
 import { goBack } from "../shared/parts";
 import { requestDictation } from "../voice/dictation-request";
+import { useVoiceAllowed } from "../voice/useVoiceAllowed";
 import { useVoiceCredits } from "../voice/useVoiceCredits";
-import { type TalkBlock, type TalkMode, talkBlock, talkGoal } from "./logic";
+import { cachedDm, type TalkBlock, type TalkMode, talkGoal, talkPlan, talkReady } from "./logic";
 import { dropTalk, pressTalk, trustTalk, waitingTalk } from "./pending";
 import { useTalkAgents, useTalkSettings } from "./store";
 
@@ -45,7 +47,8 @@ function inFront(): Promise<void> {
  * "Falar com o agente" (docs/adr/doug-0126-talk-from-the-button.md): between a button outside the app and the agent's
  * conversation, already talking or dictating. A press the system or a button of this phone made starts by itself; a
  * link any site could have opened waits here for a tap. Whatever is in the way is said, with its way out: never just
- * the app open.
+ * the app open. Dictation waits for nothing live voice needs (docs/adr/doug-0155-iphone-action-button-dictation.md):
+ * the workspace's voice messages, this person's allowance and the DM, read from what the phone has when it can.
  */
 export function TalkScreen() {
   const { n } = useLocalSearchParams<{ n?: string }>();
@@ -58,6 +61,7 @@ function Press({ n }: { n: string | undefined }) {
   const { colors: c } = useTheme();
   const insets = useSafeAreaInsets();
   const api = useApi();
+  const qc = useQueryClient();
   const calls = useCalls();
   const place = usePlace();
   const { orgId, org, orgs, setOrgId } = useOrg();
@@ -91,7 +95,44 @@ function Press({ n }: { n: string | undefined }) {
     agent?.name ??
     (there?.agentId ? known.find((a) => a.id === there.agentId)?.name : undefined) ??
     t("mobile.shortcuts.yourAgent");
-  const ready = here && !dir.loading && !voice.isPending && !workspace.isPending;
+  const dictation = workspace.data ? Boolean(workspace.data.voiceAvailable && workspace.data.voiceMessages) : null;
+  const allowance = useVoiceAllowed(orgId, here);
+  // What the press will do as far as is known now: a voice press with voice off goes to dictation.
+  const voiceNow: "ok" | "off" | null = !calls
+    ? "off"
+    : voice.data
+      ? voice.data.state === "off"
+        ? "off"
+        : "ok"
+      : null;
+  const planned = there
+    ? talkPlan({
+        mode: there.mode,
+        agent: "ok",
+        voice: voiceNow,
+        dictation,
+        allowed: allowance.allowed,
+        mic: "granted",
+      }).mode
+    : null;
+  const ready =
+    there !== null &&
+    talkReady({
+      mode: there.mode,
+      here,
+      agents: !dir.loading,
+      settings: !workspace.isPending,
+      voice: !voice.isPending,
+      allowed: !allowance.pending,
+    });
+
+  /** The agent's DM: the one this phone already has opens at once; else the server opens it. */
+  const dmWith = useCallback(
+    async (inOrg: string, agentId: string) =>
+      cachedDm(qc.getQueryData<DirectMessage[]>(keys.dms(inOrg)), agentId) ??
+      (await api.dms.open(inOrg, { agentId })).channelId,
+    [api, qc],
+  );
 
   const leave = useCallback((href: Href) => {
     dropTalk();
@@ -126,15 +167,16 @@ function Press({ n }: { n: string | undefined }) {
     try {
       await inFront();
       let mic = await getRecordingPermissionsAsync();
-      const block = talkBlock({
+      const plan = talkPlan({
         mode: there.mode,
         agent: !agent ? "gone" : mayAsk(org, agent) ? "ok" : "locked",
-        voice: voice.data ? (voice.data.state === "off" ? "off" : "ok") : null,
-        dictation: workspace.data ? Boolean(workspace.data.voiceAvailable && workspace.data.voiceMessages) : null,
+        voice: voiceNow,
+        dictation,
+        allowed: allowance.allowed,
         mic: mic.granted ? "granted" : mic.canAskAgain ? "ask" : "blocked",
       });
-      if (block) {
-        setStop(block);
+      if (plan.block) {
+        setStop(plan.block);
         return;
       }
       if (!mic.granted) mic = await requestRecordingPermissionsAsync();
@@ -142,11 +184,13 @@ function Press({ n }: { n: string | undefined }) {
         setStop("mic-blocked");
         return;
       }
-      if (!agent || !calls) return;
-      const { channelId } = await api.dms.open(there.orgId, { agentId: agent.id });
+      if (!agent) return;
+      const channelId = await dmWith(there.orgId, agent.id);
       dropTalk(press.id);
-      if (there.mode === "dictate") requestDictation(channelId);
-      else calls.callAgent(agent.id, channelId, agent.name, { stay: true, speaker: true });
+      // Dictation needs no call; with none on this phone, `talkPlan` already sent a voice press to dictation.
+      if (plan.mode === "voice" && calls)
+        calls.callAgent(agent.id, channelId, agent.name, { stay: true, speaker: true });
+      else requestDictation(channelId);
       // Back to that conversation if it is already open under this screen, else in this screen's place.
       router.dismissTo(chatHref(channelId) as Href);
     } catch (e) {
@@ -155,7 +199,7 @@ function Press({ n }: { n: string | undefined }) {
     } finally {
       busy.current = false;
     }
-  }, [there, press, agent, org, voice.data, workspace.data, calls, api]);
+  }, [there, press, agent, org, voiceNow, dictation, allowance.allowed, calls, dmWith]);
   const run = useRef(start);
   run.current = start;
 
@@ -183,12 +227,12 @@ function Press({ n }: { n: string | undefined }) {
     setRound((r) => r + 1);
     void voice.refetch();
     void workspace.refetch();
+    allowance.refetch();
   };
   const write = async () => {
     if (!agent || !there) return leave("/");
     try {
-      const { channelId } = await api.dms.open(there.orgId, { agentId: agent.id });
-      leave(chatHref(channelId) as Href);
+      leave(chatHref(await dmWith(there.orgId, agent.id)) as Href);
     } catch {
       leave("/");
     }
@@ -198,20 +242,23 @@ function Press({ n }: { n: string | undefined }) {
     again();
   };
 
-  if (!shown)
+  // Dictating says so: "Calling" is only ever a call.
+  const dictating = (planned ?? there?.mode) === "dictate";
+  if (!shown) {
+    const line = t(dictating ? "mobile.shortcuts.dictating" : "mobile.shortcuts.starting", { name });
     return (
       <View style={[styles.screen, styles.center, { backgroundColor: c.bg }]}>
-        <ActivityIndicator color={c.muted} accessibilityLabel={t("mobile.shortcuts.starting", { name })} />
+        <ActivityIndicator color={c.muted} accessibilityLabel={line} />
         <Text variant="body" tone="muted" style={styles.words}>
-          {t("mobile.shortcuts.starting", { name })}
+          {line}
         </Text>
       </View>
     );
+  }
 
-  const k = `mobile.shortcuts.stop.${STOP_KEY[shown]}`;
+  const k = `mobile.shortcuts.stop.${shown === "confirm" && there?.mode === "dictate" ? "confirmDictate" : STOP_KEY[shown]}`;
   const toShortcuts = { label: t("mobile.shortcuts.open"), run: () => leave("/me/shortcuts" as Href) };
   const toWrite = { label: t("mobile.shortcuts.write"), run: () => void write() };
-  const dictation = Boolean(workspace.data?.voiceAvailable && workspace.data.voiceMessages);
   // Dictation waiting only for credits says so, with the way to add them where this phone may.
   const noCredits = shown === "dictate-off" ? credits : null;
   const addCredits = noCredits?.add;
@@ -234,14 +281,17 @@ function Press({ n }: { n: string | undefined }) {
     "agent-gone": [toShortcuts],
     "agent-locked": [toShortcuts],
     "voice-off": [
-      ...(dictation ? [{ label: t("mobile.shortcuts.startDictate"), run: () => asMode("dictate") }] : [toWrite]),
+      ...(dictation === true
+        ? [{ label: t("mobile.shortcuts.startDictate"), run: () => asMode("dictate") }]
+        : [toWrite]),
       ...(voice.data?.editable
         ? [{ label: t("mobile.shortcuts.turnOnVoice"), run: () => leave("/settings/voice" as Href) }]
-        : dictation
+        : dictation === true
           ? [toWrite]
           : []),
     ],
     "dictate-off": [...(addCredits ? [{ label: t("wallet.add"), run: addCredits }] : []), toWrite],
+    "dictate-limit": [toWrite],
     "mic-blocked": [{ label: t("voice.openSettings"), run: () => void Linking.openSettings() }, toWrite],
     offline: [
       { label: t("common.retry"), run: again },
@@ -294,6 +344,7 @@ const STOP_KEY: Record<Stop, string> = {
   "agent-locked": "agentLocked",
   "voice-off": "voiceOff",
   "dictate-off": "dictateOff",
+  "dictate-limit": "dictateLimit",
   "mic-blocked": "micBlocked",
   offline: "offline",
   failed: "failed",

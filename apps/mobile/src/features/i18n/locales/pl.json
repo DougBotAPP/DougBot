@@ -49,6 +49,7 @@
     "startDictate": "Podyktuj wiadomość",
     "turnOnVoice": "Włącz głos",
     "starting": "Łączenie z: {{name}}",
+    "dictating": "Dyktowanie do: {{name}}",
     "signInTitle": "Zaloguj się, aby porozmawiać z agentem",
     "signInBody": "Rozmowa zacznie się zaraz po zalogowaniu.",
     "bar": {
@@ -61,12 +62,14 @@
     },
     "ios": {
       "title": "Na tym iPhonie",
-      "action": "Przycisk czynności",
-      "actionSteps": "W Ustawieniach iPhone’a otwórz Przycisk czynności, wybierz Skrót, a potem Porozmawiaj z agentem lub Podyktuj agentowi.",
+      "control": "Przycisk czynności",
+      "controlSteps": "W Ustawieniach iPhone’a otwórz Przycisk czynności, wybierz Narzędzia i stuknij Podyktuj DougBotowi. Naciśnij raz, aby nagrać, i ponownie, aby wysłać. iOS 18 lub nowszy.",
+      "action": "Przycisk czynności ze skrótem",
+      "actionSteps": "W Ustawieniach iPhone’a otwórz Przycisk czynności, wybierz Skrót, a potem Podyktuj DougBotowi lub Porozmawiaj z DougBotem.",
       "lock": "Przycisk na ekranie blokady",
       "lockSteps": "Przytrzymaj ekran blokady, stuknij Dostosuj, usuń jeden z dolnych przycisków, stuknij + i wybierz Skrót. iOS 18 lub nowszy.",
       "siri": "Przez Siri",
-      "siriSteps": "Powiedz: Porozmawiaj z moim agentem w DougBot.",
+      "siriSteps": "Powiedz: Porozmawiaj z moim agentem w DougBot. Albo: Podyktuj mojemu agentowi w DougBot.",
       "backTap": "Tył iPhone’a",
       "backTapSteps": "W Ustawieniach iPhone’a otwórz Dostępność, Dotyk, Stuknij w tył i wybierz skrót.",
       "openApp": "Otwórz aplikację Skróty",
@@ -75,6 +78,10 @@
     "stop": {
       "confirm": {
         "title": "Porozmawiać z: {{name}}?",
+        "body": "Ten ekran otworzył link. Mikrofon jest wyłączony, dopóki nie stukniesz przycisku."
+      },
+      "confirmDictate": {
+        "title": "Podyktować do: {{name}}?",
         "body": "Ten ekran otworzył link. Mikrofon jest wyłączony, dopóki nie stukniesz przycisku."
       },
       "off": {
@@ -100,6 +107,10 @@
       "dictateOff": {
         "title": "Wiadomości głosowe są wyłączone w tej przestrzeni",
         "body": "Nadal możesz napisać do: {{name}}."
+      },
+      "dictateLimit": {
+        "title": "To dużo nagrań jak na dziś",
+        "body": "Napisz do: {{name}} i spróbuj jutro."
       },
       "micBlocked": {
         "title": "Mikrofon jest zablokowany",

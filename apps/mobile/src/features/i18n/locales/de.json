@@ -49,6 +49,7 @@
     "startDictate": "Nachricht diktieren",
     "turnOnVoice": "Stimme einschalten",
     "starting": "{{name}} wird angerufen",
+    "dictating": "Diktat an {{name}}",
     "signInTitle": "Melde dich an, um mit deinem Agenten zu sprechen",
     "signInBody": "Die Unterhaltung beginnt, sobald du angemeldet bist.",
     "bar": {
@@ -61,12 +62,14 @@
     },
     "ios": {
       "title": "Auf diesem iPhone",
-      "action": "Aktionstaste",
-      "actionSteps": "Öffne in den iPhone-Einstellungen Aktionstaste, wähle Kurzbefehl und dann Mit Agent sprechen oder Dem Agenten diktieren.",
+      "control": "Aktionstaste",
+      "controlSteps": "Öffne in den iPhone-Einstellungen Aktionstaste, wähle Steuerelemente und dann DougBot diktieren. Einmal drücken zum Aufnehmen, noch einmal zum Senden. iOS 18 oder neuer.",
+      "action": "Aktionstaste mit Kurzbefehl",
+      "actionSteps": "Öffne in den iPhone-Einstellungen Aktionstaste, wähle Kurzbefehl und dann DougBot diktieren oder Mit DougBot sprechen.",
       "lock": "Taste auf dem Sperrbildschirm",
       "lockSteps": "Halte den Sperrbildschirm gedrückt, tippe auf Anpassen, entferne eine der unteren Tasten, tippe auf + und wähle Kurzbefehl. Ab iOS 18.",
       "siri": "Mit Siri",
-      "siriSteps": "Sag: Mit meinem Agenten in DougBot sprechen.",
+      "siriSteps": "Sag: Mit meinem Agenten in DougBot sprechen. Oder: Meinem Agenten in DougBot diktieren.",
       "backTap": "Rückseite des iPhone",
       "backTapSteps": "Öffne in den iPhone-Einstellungen Bedienungshilfen, Tippen, Auf Rückseite tippen und wähle den Kurzbefehl.",
       "openApp": "App Kurzbefehle öffnen",
@@ -75,6 +78,10 @@
     "stop": {
       "confirm": {
         "title": "Mit {{name}} sprechen?",
+        "body": "Ein Link hat diesen Bildschirm geöffnet. Dein Mikrofon bleibt aus, bis du auf die Taste tippst."
+      },
+      "confirmDictate": {
+        "title": "{{name}} diktieren?",
         "body": "Ein Link hat diesen Bildschirm geöffnet. Dein Mikrofon bleibt aus, bis du auf die Taste tippst."
       },
       "off": {
@@ -100,6 +107,10 @@
       "dictateOff": {
         "title": "Sprachnachrichten sind in diesem Workspace aus",
         "body": "Du kannst {{name}} weiter schreiben."
+      },
+      "dictateLimit": {
+        "title": "Das ist viel Audio für heute",
+        "body": "Schreib {{name}} und versuch es morgen wieder."
       },
       "micBlocked": {
         "title": "Das Mikrofon ist gesperrt",

@@ -122,6 +122,9 @@
   "shortcuts.starting": {
     "value": "Calling {{name}}"
   },
+  "shortcuts.dictating": {
+    "value": "Dictating to {{name}}"
+  },
   "shortcuts.signInTitle": {
     "value": "Sign in to talk to your agent"
   },
@@ -149,11 +152,17 @@
   "shortcuts.ios.title": {
     "value": "On this iPhone"
   },
-  "shortcuts.ios.action": {
+  "shortcuts.ios.control": {
     "value": "Action Button"
   },
+  "shortcuts.ios.controlSteps": {
+    "value": "In the iPhone's Settings, open Action Button, choose Controls and pick Dictate to DougBot. Press it once to record and again to send. iOS 18 or later."
+  },
+  "shortcuts.ios.action": {
+    "value": "Action Button with a shortcut"
+  },
   "shortcuts.ios.actionSteps": {
-    "value": "In the iPhone's Settings, open Action Button, choose Shortcut and pick Talk to Agent or Dictate to Agent."
+    "value": "In the iPhone's Settings, open Action Button, choose Shortcut and pick Dictate to DougBot or Talk to DougBot."
   },
   "shortcuts.ios.lock": {
     "value": "Lock Screen button"
@@ -165,7 +174,7 @@
     "value": "With Siri"
   },
   "shortcuts.ios.siriSteps": {
-    "value": "Say: Talk to my agent in DougBot."
+    "value": "Say: Talk to my agent in DougBot. Or: Dictate to my agent in DougBot."
   },
   "shortcuts.ios.backTap": {
     "value": "Back of the iPhone"
@@ -183,6 +192,12 @@
     "value": "Talk to {{name}}?"
   },
   "shortcuts.stop.confirm.body": {
+    "value": "A link opened this screen. Your microphone is off until you tap the button."
+  },
+  "shortcuts.stop.confirmDictate.title": {
+    "value": "Dictate to {{name}}?"
+  },
+  "shortcuts.stop.confirmDictate.body": {
     "value": "A link opened this screen. Your microphone is off until you tap the button."
   },
   "shortcuts.stop.off.title": {
@@ -220,6 +235,12 @@
   },
   "shortcuts.stop.dictateOff.body": {
     "value": "You can still write to {{name}}."
+  },
+  "shortcuts.stop.dictateLimit.title": {
+    "value": "That's a lot of audio for today"
+  },
+  "shortcuts.stop.dictateLimit.body": {
+    "value": "Write to {{name}} and try again tomorrow."
   },
   "shortcuts.stop.micBlocked.title": {
     "value": "The microphone is blocked"

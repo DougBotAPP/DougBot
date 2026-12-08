@@ -49,6 +49,7 @@
     "startDictate": "口述消息",
     "turnOnVoice": "开启语音",
     "starting": "正在呼叫{{name}}",
+    "dictating": "正在向 {{name}} 口述",
     "signInTitle": "登录后即可与智能体对话",
     "signInBody": "登录后对话立即开始。",
     "bar": {
@@ -61,12 +62,14 @@
     },
     "ios": {
       "title": "在这台 iPhone 上",
-      "action": "操作按钮",
-      "actionSteps": "在 iPhone 的设置中打开操作按钮，选择快捷指令，然后选与智能体对话或向智能体口述。",
+      "control": "操作按钮",
+      "controlSteps": "在 iPhone 的设置中打开操作按钮，选择控制，然后选向 DougBot 口述。按一次开始录音，再按一次发送。iOS 18 或更高版本。",
+      "action": "用快捷指令设置操作按钮",
+      "actionSteps": "在 iPhone 的设置中打开操作按钮，选择快捷指令，然后选向 DougBot 口述或与 DougBot 对话。",
       "lock": "锁定屏幕按钮",
       "lockSteps": "按住锁定屏幕，轻点自定，移除底部的一个按钮，轻点 + 并选择快捷指令。需要 iOS 18 或更高版本。",
       "siri": "使用 Siri",
-      "siriSteps": "说：在DougBot中与我的智能体对话。",
+      "siriSteps": "说：在DougBot中与我的智能体对话。或者：在DougBot中向我的智能体口述。",
       "backTap": "iPhone 背面",
       "backTapSteps": "在 iPhone 的设置中打开辅助功能、触控、轻点背面，然后选择快捷指令。",
       "openApp": "打开快捷指令应用",
@@ -75,6 +78,10 @@
     "stop": {
       "confirm": {
         "title": "要与{{name}}对话吗？",
+        "body": "一个链接打开了此页面。在你轻点按钮之前，麦克风保持关闭。"
+      },
+      "confirmDictate": {
+        "title": "向 {{name}} 口述？",
         "body": "一个链接打开了此页面。在你轻点按钮之前，麦克风保持关闭。"
       },
       "off": {
@@ -100,6 +107,10 @@
       "dictateOff": {
         "title": "此工作区已关闭语音消息",
         "body": "你仍可以给{{name}}打字。"
+      },
+      "dictateLimit": {
+        "title": "今天的语音已经很多了",
+        "body": "先给 {{name}} 写文字，明天再试。"
       },
       "micBlocked": {
         "title": "麦克风被阻止",

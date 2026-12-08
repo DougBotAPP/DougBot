@@ -1,7 +1,7 @@
-import { type ArtifactRef, keys, newClientId, useApi } from "@dougbot/client";
+import { type ArtifactRef, newClientId } from "@dougbot/client";
 import { VOICE_MAX_MS, VOICE_MIN_MS, voiceClock } from "@dougbot/client/lib/voice";
 import { Canvas, Fill, Shader } from "@shopify/react-native-skia";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   getRecordingPermissionsAsync,
   type RecordingOptions,
@@ -34,7 +34,7 @@ import { GlassFill } from "@/ui/GlassFill";
 import { glassBox, glassLook } from "@/ui/glass-look";
 import { clamp01W, DICTATION_BRIDGE_SHADER, shockwaveEnvelope, warningShiftRgb } from "@/ui/motion/vidro-lima";
 import { getVidroEffect } from "@/ui/motion/vidro-skia";
-import { onDictationRequest, takeDictation } from "./dictation-request";
+import { holdDictation, onDictationRequest, takeDictation } from "./dictation-request";
 import { LiveWave, RecordingDot, SlideHint } from "./LiveWave";
 import { queueVoice } from "./outbox";
 import {
@@ -47,6 +47,7 @@ import {
   micReplay,
   pushLevel,
 } from "./player-rules";
+import { useVoiceAllowed } from "./useVoiceAllowed";
 
 /** Speech, small: one channel, levels on for the wave. */
 const RECORDING: RecordingOptions = {
@@ -103,18 +104,6 @@ export function holdAt(dx: number, dy: number): "hold" | "cancel" | "lock" {
   return "hold";
 }
 
-/** Whether this person may record now, known before the tap so it never waits on the network. */
-function useVoiceAllowed(orgId: string, enabled: boolean) {
-  const api = useApi();
-  const { data } = useQuery({
-    queryKey: [...keys.org(orgId), "voice", "allowed"],
-    enabled,
-    staleTime: 60_000,
-    queryFn: async () => (await api.voice.allowed(orgId)).allowed,
-  });
-  return data ?? null;
-}
-
 const removeFile = (uri: string | null) => {
   if (!uri) return;
   try {
@@ -161,6 +150,7 @@ export function useDictation(input: {
     orgId,
     channelId,
     enabled,
+    agentId = null,
     threadId = null,
     authorId = null,
     green: atRestGreen = false,
@@ -173,7 +163,7 @@ export function useDictation(input: {
   const qc = useQueryClient();
   const toast = useToast();
   const reduced = useReducedMotion();
-  const allowed = useVoiceAllowed(orgId, enabled);
+  const { allowed } = useVoiceAllowed(orgId, enabled);
   const recorder = useAudioRecorder(RECORDING);
   const [phase, setPhaseState] = useState<DictationPhase>("idle");
   const [mic, setMicState] = useState<MicPhase>("idle");
@@ -499,6 +489,25 @@ export function useDictation(input: {
     take();
     return onDictationRequest(take);
   }, [enabled, channelId, startMessage]);
+
+  // Recording hands free or held: the button that started it, pressed again, sends it
+  // (docs/adr/doug-0155-iphone-action-button-dictation.md), as the conversation's own send would, with its own haptic.
+  const sendFromButton = useRef<() => Promise<boolean> | false>(() => false);
+  sendFromButton.current = () => {
+    if (starting.current || phaseRef.current !== "message" || micRef.current === "idle") return false;
+    // A success, not a tap: felt with the phone in a pocket, apart from the light tap of a send on screen.
+    haptics.success();
+    // Ended whatever holds it (locked, or a finger still on it), as a call taking the microphone does ("full").
+    setMic("idle");
+    return sendMessage().then(
+      () => true,
+      () => true,
+    );
+  };
+  useEffect(() => {
+    if (phase !== "message") return;
+    return holdDictation(channelId, agentId, () => sendFromButton.current());
+  }, [phase, channelId, agentId]);
 
   // Sent to the background: what was said goes, as when the person sends it.
   useEffect(() => {
