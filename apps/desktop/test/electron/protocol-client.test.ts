@@ -28,8 +28,16 @@ describe("the link handler of a copy no package registered", () => {
     expect(launchCommand({ APPIMAGE: "/home/ana/D.AppImage" }, false, "/tmp/.mount_x/dougbot", "/a")).toEqual([
       "/home/ana/D.AppImage",
     ]);
-    expect(launchCommand({}, true, "/x/electron", "/a/b")).toEqual(["/x/electron", "/a/b"]);
-    expect(launchCommand({}, false, "/opt/DougBot/dougbot", "/a")).toBeNull();
+    expect(launchCommand({}, true, "/x/electron", "/a/b", "linux")).toEqual(["/x/electron", "/a/b"]);
+    expect(launchCommand({}, false, "/opt/DougBot/dougbot", "/a", "linux")).toBeNull();
+    expect(launchCommand({}, false, "/Applications/DougBot.app/Contents/MacOS/DougBot", "/a", "darwin")).toBeNull();
+  });
+
+  test("the installed Windows app registers its own exe: its installer's NSIS never reads `protocols`", () => {
+    const exe = "C:\\Users\\Ana\\AppData\\Local\\Programs\\DougBot\\DougBot.exe";
+    expect(launchCommand({}, false, exe, "C:\\x", "win32")).toEqual([exe]);
+    // From the source on Windows: still the program and the app's folder.
+    expect(launchCommand({}, true, "C:\\e\\electron.exe", "/a/b", "win32")).toEqual(["C:\\e\\electron.exe", "/a/b"]);
   });
 
   test("written once, again when the file moved, never over the .deb's own launcher", () => {
