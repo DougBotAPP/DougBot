@@ -5,14 +5,20 @@ import {
   appsUrls,
   authenticateAppBearer,
   authenticateIntegrationApp,
+  closeMcpSession,
   consumeIntegrationCall,
   createAppsMcpHandler,
+  createMcpEventStream,
   exchangeCode,
   type FetchAppDocument,
   INTEGRATION_RATE,
   isIntegrationBearer,
+  mayOpenStream,
+  mcpPostShape,
   mcpRequestHeaders,
+  mcpSessionFor,
   type OauthDeps,
+  openMcpSession,
   refreshTokens,
   registerApp,
   revokeToken,
@@ -57,7 +63,7 @@ const LIMITS = {
 /** Open to any origin, without credentials: MCP Inspector and vscode.dev call from a browser. `x-agentes-client` is never allowed. */
 const publicCors = cors({
   origin: "*",
-  allowMethods: ["GET", "POST", "OPTIONS"],
+  allowMethods: ["GET", "POST", "DELETE", "OPTIONS"],
   allowHeaders: [
     "Authorization",
     "Content-Type",
@@ -67,7 +73,7 @@ const publicCors = cors({
     "Mcp-Name",
     "Last-Event-ID",
   ],
-  exposeHeaders: ["WWW-Authenticate", "Retry-After"],
+  exposeHeaders: ["WWW-Authenticate", "Retry-After", "Mcp-Session-Id"],
   maxAge: 600,
 });
 
@@ -131,14 +137,85 @@ export function registerAppsRoot(app: OpenAPIHono, deps: AppDeps, options: AppsR
   const challenge = `Bearer resource_metadata="${urls.resourceMetadata}", scope="${APP_SCOPES.join(" ")}"`;
   const serve = mcpHandler(deps, options.version);
 
+  const notAllowed = (c: Context) =>
+    c.json({ jsonrpc: "2.0", id: null, error: { code: -32000, message: "Method not allowed." } }, 405, {
+      allow: "POST",
+    });
+  const noSession = (c: Context, id: unknown = null) =>
+    c.json({ jsonrpc: "2.0", id, error: { code: -32001, message: "Session not found" } }, 404);
+  /** The person's app behind a bearer, or the answer that refuses it (GET and DELETE with a session, doug-0159). */
+  const sessionPrincipal = async (c: Context) => {
+    const row = await authenticateAppBearer(deps.db, c.req.header("authorization"));
+    const principal = row ? await appPrincipal(deps.db, row) : null;
+    if (!principal)
+      return c.json({ jsonrpc: "2.0", id: null, error: { code: -32010, message: "Authorization required" } }, 401, {
+        "www-authenticate": challenge,
+      });
+    return principal;
+  };
+
   // With and without the trailing slash people paste: the resource matching accepts both.
   for (const path of ["/mcp", "/mcp/"]) {
     app.use(path, publicCors);
-    app.on(["GET", "DELETE", "PUT", "PATCH"], path, (c) =>
-      c.json({ jsonrpc: "2.0", id: null, error: { code: -32000, message: "Method not allowed." } }, 405, {
-        allow: "POST",
-      }),
-    );
+    app.on(["PUT", "PATCH"], path, notAllowed);
+    // An app's session (doug-0159): GET is its event stream, DELETE ends it. Without a session both stay 405, and
+    // an integration app keeps no session.
+    app.get(path, async (c) => {
+      const sessionId = c.req.header("mcp-session-id");
+      if (!sessionId || isIntegrationBearer(c.req.header("authorization"))) return notAllowed(c);
+      const principal = await sessionPrincipal(c);
+      if (principal instanceof Response) return principal;
+      const limit = await deps.adapters.rateLimiter.consume(`mcp:m:${principal.grantId}`, LIMITS.mcpMinute);
+      if (!limit.allowed) {
+        const retry = retryInSeconds(limit.resetAt);
+        return c.json(
+          {
+            jsonrpc: "2.0",
+            id: null,
+            error: { code: -32013, message: "Too many requests", data: { retry_after: retry } },
+          },
+          429,
+          { "retry-after": String(retry) },
+        );
+      }
+      const session = await mcpSessionFor(deps.db, sessionId, principal);
+      if (!session) return noSession(c);
+      if (!mayOpenStream(principal.grantId))
+        return c.json(
+          {
+            jsonrpc: "2.0",
+            id: null,
+            error: { code: -32013, message: "Too many open streams", data: { retry_after: 60 } },
+          },
+          429,
+          { "retry-after": "60" },
+        );
+      const stream = await createMcpEventStream(
+        { db: deps.db, pubsub: deps.adapters.pubsub, publicUrl: deps.config.PUBLIC_URL },
+        principal,
+        session,
+        c.req.raw.signal,
+      );
+      await touchGrant(deps.db, principal.grantId);
+      return new Response(stream, {
+        status: 200,
+        headers: {
+          "content-type": "text/event-stream",
+          "cache-control": "no-cache, no-transform",
+          connection: "keep-alive",
+          "x-accel-buffering": "no",
+          "mcp-session-id": session.id,
+        },
+      });
+    });
+    app.delete(path, async (c) => {
+      const sessionId = c.req.header("mcp-session-id");
+      if (!sessionId || isIntegrationBearer(c.req.header("authorization"))) return notAllowed(c);
+      const principal = await sessionPrincipal(c);
+      if (principal instanceof Response) return principal;
+      if (!(await closeMcpSession(deps.db, sessionId, principal))) return noSession(c);
+      return c.body(null, 204);
+    });
     app.post(
       path,
       bodyLimit({
@@ -234,19 +311,35 @@ export function registerAppsRoot(app: OpenAPIHono, deps: AppDeps, options: AppsR
         }
         const principal = await appPrincipal(deps.db, row);
         if (!principal) return unauthorized();
+        // Sessions and streams (doug-0159): only for an app that takes event streams; everything else is the
+        // stateless JSON exchange as before. A session id that is not (or no longer) this connection's is a 404,
+        // which tells the app to start again with `initialize`.
+        const shape = mcpPostShape(parsed, c.req.header("accept"));
+        const sessionId = c.req.header("mcp-session-id");
+        let session = sessionId ? await mcpSessionFor(deps.db, sessionId, principal) : null;
+        if (sessionId && !session && !shape.initialize) return noSession(c, id);
+        if (shape.opens && !principal.refusal) session = await openMcpSession(deps.db, principal);
         const request = new Request(c.req.url, {
           method: "POST",
           headers: mcpRequestHeaders(c.req.raw.headers, parsed),
           body: text,
           signal: c.req.raw.signal,
         });
-        const res = await serve(request, principal);
+        const res = await serve(request, principal, { session, stream: shape.streams });
         await touchGrant(deps.db, principal.grantId);
+        if (shape.streams && (res.headers.get("content-type") ?? "").includes("text/event-stream")) {
+          const headers = new Headers(res.headers);
+          headers.set("cache-control", "no-cache, no-transform");
+          headers.set("x-accel-buffering", "no");
+          if (session) headers.set("mcp-session-id", session.id);
+          return new Response(res.body, { status: res.status, headers });
+        }
         // Buffered: ChatGPT refuses a chunked JSON answer, so it goes with a Content-Length.
         const body = await res.arrayBuffer();
         const headers = new Headers(res.headers);
         headers.delete("transfer-encoding");
         headers.set("content-length", String(body.byteLength));
+        if (session && shape.opens && res.ok) headers.set("mcp-session-id", session.id);
         return new Response(body, { status: res.status, headers });
       },
     );

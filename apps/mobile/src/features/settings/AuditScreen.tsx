@@ -20,6 +20,7 @@ import {
   auditSentence,
   auditStr,
   auditSubLine,
+  auditSystemReason,
   auditToolSaid,
   auditValueText,
   auditWhere,
@@ -218,7 +219,8 @@ function byDay(rows: AuditRow[], day: (iso: string) => string): [string, AuditRo
 function AuditRowView({ row, time }: { row: AuditRow; time: string }) {
   const { t, i18n } = useTranslation();
   const { name, text } = auditSentence(t, row, i18n.language);
-  const sub = auditSubLine(t, row);
+  // The system's reason beside what it was about (docs/adr/doug-0152-auditable-ai-governance.md).
+  const sub = [auditSubLine(t, row), auditSystemReason(t, row)].filter(Boolean).join(" · ");
   const look = auditOutcome(t, row);
   return (
     <GroupedRow
@@ -242,7 +244,8 @@ function AuditRowView({ row, time }: { row: AuditRow; time: string }) {
 
 /** Who did it: the agent's or the person's face; a gear for the system. */
 function AuditFace({ row }: { row: AuditRow }) {
-  if (row.actor.type === "system" || !row.actor.id) return <Tile icon="server" size={FACE} />;
+  if (row.actor.type === "system" || row.actor.type === "routine" || !row.actor.id)
+    return <Tile icon="server" size={FACE} />;
   return <Face who={{ type: row.actor.type, id: row.actor.id }} size={FACE} live={false} />;
 }
 
@@ -286,7 +289,7 @@ export function AuditRowScreen({ id }: { id: string }) {
       </SettingsPage>
     );
   }
-  const name = auditActorName(t, row) ?? t("audit.system");
+  const name = auditActorName(t, row);
   const { name: who, text } = auditSentence(t, row, i18n.language);
   const look = auditOutcome(t, row);
   const reason = auditReason(t, row);

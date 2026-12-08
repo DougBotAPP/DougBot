@@ -14,7 +14,6 @@ import * as cover from "../../electron/main/cover";
 import * as graphics from "../../electron/main/graphics";
 import { hooks, registerHooks, resetHooks } from "../../electron/main/hooks";
 import { beforeQuit, updateStopper } from "../../electron/main/lifecycle";
-import { setMainWindow } from "../../electron/main/main-ref";
 import {
   coverForNavigation,
   loadStatus,
@@ -205,60 +204,64 @@ describe("the cover shown again while it fades out wakes up", () => {
       WebContentsView: FakeView as never,
       nativeTheme: { shouldUseDarkColors: true } as never,
     });
-    setMainWindow({
-      isDestroyed: () => false,
-      isFocused: () => false,
-      getContentSize: () => [800, 600],
-      contentView: {
-        children,
-        addChildView(child: unknown) {
-          children.push(child);
+    const covering = cover.createCover({
+      id: 7,
+      site: () => new URL("https://app.example.com"),
+      partition: "",
+      window: {
+        isDestroyed: () => false,
+        isFocused: () => false,
+        getContentSize: () => [800, 600],
+        contentView: {
+          children,
+          addChildView(child: unknown) {
+            children.push(child);
+          },
+          removeChildView(child: unknown) {
+            const i = children.indexOf(child);
+            if (i >= 0) children.splice(i, 1);
+          },
         },
-        removeChildView(child: unknown) {
-          const i = children.indexOf(child);
-          if (i >= 0) children.splice(i, 1);
-        },
-      },
-      on() {},
-      removeListener() {},
-      webContents: { focus() {} },
-    } as never);
+        on() {},
+        removeListener() {},
+        webContents: { focus() {} },
+      } as never,
+    });
     try {
       cover.resetCover();
-      cover.show(0);
+      covering.show(0);
       expect(made.contents.calls.filter((c) => c.startsWith("window.__coverShown"))).toHaveLength(1);
       // Starts with a solid backdrop matching the dark ground, never transparent.
       expect(made.backgrounds.at(-1)).toBe("#0a0a09");
 
       // The site painted: the cover is told to fade (its timers stop, `data-fading` is set, and backdrop turns transparent for the cross-fade).
-      cover.hide();
+      covering.hide();
       await sleep(40);
       expect(made.contents.calls).toContain("window.__coverFade?.()");
       expect(made.backgrounds.at(-1)).toBe("#00000000");
-      expect(cover.covering()).toBe(true);
+      expect(covering.covering()).toBe(true);
 
       // A reload starts during the fade: the cover must show again with a solid backdrop, not stay faded and transparent.
-      cover.show(0);
+      covering.show(0);
       expect(made.contents.calls.filter((c) => c.startsWith("window.__coverShown"))).toHaveLength(2);
       expect(made.backgrounds.at(-1)).toBe("#0a0a09");
 
       // Past the fade's own length: the close it had planned was cancelled.
       await sleep(cover.FADE_MS + 120);
       expect(made.closed()).toBe(0);
-      expect(cover.covering()).toBe(true);
+      expect(covering.covering()).toBe(true);
 
       // A second show with no fade between them is the same showing: nothing is told twice.
-      cover.show(0);
+      covering.show(0);
       expect(made.contents.calls.filter((c) => c.startsWith("window.__coverShown"))).toHaveLength(2);
 
       // And a fade nobody interrupts still closes it after the deferred tick.
-      cover.hide();
+      covering.hide();
       await sleep(40 + cover.FADE_MS + 140);
       expect(made.closed()).toBe(1);
-      expect(cover.covering()).toBe(false);
+      expect(covering.covering()).toBe(false);
     } finally {
       cover.resetCover();
-      setMainWindow(null);
     }
   });
 
@@ -278,36 +281,40 @@ describe("the cover shown again while it fades out wakes up", () => {
       WebContentsView: FakeView as never,
       nativeTheme: { shouldUseDarkColors: true } as never,
     });
-    setMainWindow({
-      isDestroyed: () => false,
-      isFocused: () => false,
-      getContentSize: () => [800, 600],
-      contentView: {
-        children,
-        addChildView(child: unknown) {
-          children.push(child);
+    const covering = cover.createCover({
+      id: 7,
+      site: () => new URL("https://app.example.com"),
+      partition: "",
+      window: {
+        isDestroyed: () => false,
+        isFocused: () => false,
+        getContentSize: () => [800, 600],
+        contentView: {
+          children,
+          addChildView(child: unknown) {
+            children.push(child);
+          },
+          removeChildView(child: unknown) {
+            const i = children.indexOf(child);
+            if (i >= 0) children.splice(i, 1);
+          },
         },
-        removeChildView(child: unknown) {
-          const i = children.indexOf(child);
-          if (i >= 0) children.splice(i, 1);
-        },
-      },
-      on() {},
-      removeListener() {},
-      webContents: { focus() {} },
-    } as never);
+        on() {},
+        removeListener() {},
+        webContents: { focus() {} },
+      } as never,
+    });
     try {
       cover.resetCover();
-      await cover.attach();
+      await covering.attach();
       expect(made.backgrounds).toEqual(["#0a0a09"]);
-      cover.hide();
+      covering.hide();
       await sleep(cover.OPENING_MS + 40);
       expect(made.backgrounds.at(-1)).toBe("#00000000");
       await sleep(cover.FADE_LONG_MS + 80);
       expect(made.closed()).toBe(1);
     } finally {
       cover.resetCover();
-      setMainWindow(null);
     }
   });
 

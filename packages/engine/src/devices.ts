@@ -19,6 +19,7 @@ import {
 import { and, type Database, type Executor, eq, gt, inArray, isNull, lt, rowsOf, schema, sql } from "@dougbot/db";
 import { AUDIENCE_MODES, type AudienceMode } from "./audience";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishOrgEvent } from "./events";
 import { usesFixedIp } from "./fixed-ip";
@@ -690,7 +691,7 @@ export async function updateComputerDevice(
       .where(eq(machines.id, machine.id));
     await recordAudit(deps.db, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "device.updated",
       target: { type: "machine", id: machine.id },
       details: { ...set },
@@ -775,7 +776,7 @@ export async function updatePhoneDevice(
       .where(eq(machinePhones.id, phone.id));
     await recordAudit(deps.db, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "device.phone_updated",
       target: { type: "phone", id: phone.id },
       details: { ...set },
@@ -814,7 +815,7 @@ export async function forgetPhone(
     .where(eq(machinePhones.id, phone.id));
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "device.phone_forgotten",
     target: { type: "phone", id: phone.id },
     details: { name: phone.name },
@@ -876,7 +877,7 @@ export async function stopPhone(
   }
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "device.phone_stopped",
     target: { type: "phone", id: phone.id },
     details: { name: phone.name, ...(holder ? { holder } : {}) },
@@ -983,7 +984,7 @@ export async function auditPhoneStream(db: Executor, s: Stream) {
   if (s.request.kind !== "phone") return;
   await recordAudit(db, {
     orgId: s.orgId,
-    actor: { type: "person", id: s.userId },
+    ...actingFor(s.userId),
     action: s.request.mode === "control" ? "device.phone_controlled" : "device.phone_watched",
     target: { type: "phone", id: s.request.phoneId },
     details: {

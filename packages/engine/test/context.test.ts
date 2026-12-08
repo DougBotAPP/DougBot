@@ -129,7 +129,7 @@ test("system prompt carries org context, agent instructions and channel; history
   expect(withTools).toContain("external_data");
   expect(withTools).toContain("# Approvals");
   expect(withTools).toContain("Actions marked sensitive");
-  expect(withTools).toContain("Call the tool with your findings and why beside it in the same response");
+  expect(withTools).toContain("Call the tool with your findings and concrete action in `action`/`why`");
   expect(withTools).not.toContain("Use your tools when they help");
   expect(ctx.messages).toEqual([
     {

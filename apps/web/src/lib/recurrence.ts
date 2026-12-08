@@ -237,5 +237,14 @@ export function toApiRule(rule: RecurrenceRule): ApiRule {
  * When a proposed agent's routine runs, in the reader's words: its rule, else its cron said in words where a sentence
  * says it (`cronSaid`: an hour range, a step of the month's days), else the schedule as the agent wrote it.
  */
-export const proposedRoutineWhen = (t: TFunction, locale: string, r: ProposedRoutine, now = new Date()) =>
-  r.rule ? ruleSentence(t, locale, fromApiRule(r.rule, toYmd(now)), now) : (cronSaid(t, r.cron) ?? r.schedule);
+export const proposedRoutineWhen = (
+  t: TFunction,
+  locale: string,
+  r: Pick<ProposedRoutine, "rule" | "cron" | "schedule">,
+  now = new Date(),
+  /** False when the routine will run in the reader's own zone, whatever zone the rule was read in. */
+  withZone = true,
+) =>
+  r.rule
+    ? ruleSentence(t, locale, fromApiRule(r.rule, toYmd(now)), now, withZone)
+    : (cronSaid(t, r.cron) ?? r.schedule);

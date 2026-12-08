@@ -7,6 +7,7 @@
 import { isReservedSecretName, MAX_SECRET_BYTES, SECRET_NAME, vaultOrigin } from "@dougbot/adapters";
 import { and, count, type Database, type Executor, eq, isNull, schema } from "@dougbot/db";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { UUID } from "../authority";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { publishVaultChanged } from "../events";
@@ -265,7 +266,7 @@ function auditItem(
 ) {
   return recordAudit(db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action,
     target: { type: "vault_item", id: item.id },
     details: { kind: item.kind, title: item.title, scope: item.ownerUserId ? "personal" : "team", ...extra },

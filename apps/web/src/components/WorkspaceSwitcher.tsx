@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { switchAccount } from "@/lib/accounts";
 import { useAfterBoot } from "@/lib/after-boot";
-import { inDesktopApp } from "@/lib/desktop-env";
+import { desktopServerWindows, inDesktopApp } from "@/lib/desktop-env";
 import { startWorkspaceSwitch } from "@/lib/workspace-switch";
 import type { WorkspaceGroup } from "@/lib/workspaces";
 import { OrgMark, PersonAvatar } from "./ProfilePhotoView";
@@ -51,6 +51,14 @@ export function openElsewhere(api: ApiClient, g: WorkspaceGroup, orgId: string, 
   if (g.sameServer && g.account) {
     void announceSwitch(name, orgId, t);
     void switchAccount(api, g.account.userId, `/org/${orgId}`).catch(() => {});
+    return;
+  }
+  // Another server, in an app that keeps a window per server: that server's own window opens or comes forward, and
+  // this one stays as it is, with no curtain and no note for a load that doesn't happen here (ADR doug-0156).
+  if (desktopServerWindows()) {
+    void import("@/lib/desktop")
+      .then(({ thisMac }) => thisMac.openWorkspace(g.server, orgId, g.account?.userId))
+      .catch(() => {});
     return;
   }
   // Another server of the desktop app: its cover says it over the load (the note first, then the move).

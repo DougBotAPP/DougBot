@@ -8,6 +8,7 @@ import { z } from "zod";
 import {
   acceptCustomSuggestion,
   accountFrom,
+  allowAuditPurge,
   ConflictError,
   type CustomDeps,
   completeOAuth,
@@ -346,10 +347,13 @@ describe("custom MCP servers", () => {
     expect(JSON.stringify(audit.map((row) => row.details))).not.toContain("fake-");
 
     // A row stored with the whole address is listed with its origin.
-    await f.db
-      .update(schema.auditLog)
-      .set({ details: { serverUrl: address, label: "Tools" } })
-      .where(eq(schema.auditLog.action, "connector.custom_connected"));
+    await f.db.transaction(async (tx) => {
+      await allowAuditPurge(tx, "test");
+      await tx
+        .update(schema.auditLog)
+        .set({ details: { serverUrl: address, label: "Tools" } })
+        .where(eq(schema.auditLog.action, "connector.custom_connected"));
+    });
     const listed = (await listAudit(f.db, f.owner.id, f.org.id)).rows.find(
       (row) => row.action === "connector.custom_connected",
     );

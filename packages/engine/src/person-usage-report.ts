@@ -1,4 +1,4 @@
-import { and, type Database, eq, gte, inArray, isNull, lt, rowsOf, schema, sql } from "@dougbot/db";
+import { and, type Database, eq, gte, inArray, isNotNull, isNull, lt, or, rowsOf, schema, sql } from "@dougbot/db";
 import { nanoUsdToUsd } from "@dougbot/providers";
 import { accountablePerson, runAuthority } from "./authority";
 import { readableChannelIds } from "./channels";
@@ -162,14 +162,19 @@ async function monthsOf(db: Database, orgId: string, at: Date, personId?: string
 /** Who created which agent, from the audit log (`agent.created` by a person), agents still there. */
 async function creators(db: Database, orgId: string) {
   const rows = await db
-    .select({ userId: auditLog.actorId, agentId: auditLog.targetId, at: auditLog.createdAt })
+    // A person's by hand, or one automatic work made for them (docs/adr/doug-0152-auditable-ai-governance.md §3).
+    .select({
+      userId: sql<string | null>`coalesce(${auditLog.onBehalfOfUserId}, ${auditLog.actorId})`,
+      agentId: auditLog.targetId,
+      at: auditLog.createdAt,
+    })
     .from(auditLog)
     .innerJoin(agents, and(eq(agents.orgId, orgId), sql`${agents.id}::text = ${auditLog.targetId}`))
     .where(
       and(
         eq(auditLog.orgId, orgId),
         eq(auditLog.action, "agent.created"),
-        eq(auditLog.actorType, "person"),
+        or(eq(auditLog.actorType, "person"), isNotNull(auditLog.onBehalfOfUserId)),
         isNull(agents.archivedAt),
       ),
     );

@@ -407,6 +407,9 @@ const PLAIN_LINE = new Set([
   "email_not_verified",
   // The report dialog only sends a reason of its list.
   "report.reason",
+  // The evidence pack's period picker refuses both before asking (docs/adr/doug-0152-auditable-ai-governance.md).
+  "evidence.range_invalid",
+  "evidence.range_too_long",
   "browser.closed",
   "refused",
   "stopped",
@@ -427,6 +430,9 @@ const PLAIN_LINE = new Set([
   "artifact.not_picture",
   // Only an agent marks a file a draft, and only its own (docs/adr/doug-0036-drive-folders.md): its tool call reads it.
   "drive.draft_forbidden",
+  // Only an agent changes a reminder in place (`schedule_reminder` with `replaces`, issue #414): its tool call reads it.
+  "reminder.has_action",
+  "reminder.nothing_to_change",
   // The companies' request form (`/empresas`) checks these fields before it sends, in Portuguese as the server says
   // them, and the team's list offers only its own steps; the list words a client code refused itself
   // (`companies.list.codeTaken`, `codeInvalid`).
@@ -512,6 +518,11 @@ const PLAIN_LINE = new Set([
   "channel.file_conversation",
   "channel.task_conversation",
   "message.live_ref",
+  // A comment on a live file (doug-0152): the apps send one only with the selection, and offer Resolver only to who
+  // writes in the conversation, on a comment they see; a refusal of either is the app's fault, said plainly.
+  "comment.not_allowed",
+  "comment.not_found",
+  "message.comment",
   // Only an agent writes an SVG picture (ADR 0196 §8): the refusal goes back to its tool call, never to a person.
   "live.svg_invalid",
   // Only an agent names a project by a name that isn't one, and the pickers offer only projects that exist.
@@ -522,6 +533,8 @@ const PLAIN_LINE = new Set([
   "avatar.portrait",
   // An agent's photo is picked, cropped square and sent by the app as a JPEG, PNG or WebP well under the limit: a
   // refusal is a fault of the app, not a choice the person can fix.
+  // An agent's mailbox opens only the folders the app lists (docs/adr/doug-0134-agent-mailbox.md).
+  "agent_mail.folder",
   "agent_photo.empty",
   "agent_photo.file",
   "agent_photo.too_large",
@@ -713,6 +726,10 @@ const PLAIN_LINE = new Set([
   // Codes that came with features and syncs with no words yet in KNOWN: the app shows the
   // server's own line for them, as before. Each one leaves this list when it gets its words.
   "browser.closed",
+  "data_catalog.full",
+  "data_catalog.invalid",
+  "data_catalog.owner_not_member",
+  "data_catalog.source_not_found",
   "email_not_verified",
   "fixed_ip.no_key",
   "gateway.unconfigured",
@@ -723,12 +740,30 @@ const PLAIN_LINE = new Set([
   "jev_trial_off",
   "lab_path.acknowledge",
   "lab_path.invalid",
+  "marketplace.project_required",
+  "marketplace_feed.invalid",
+  "marketplace_feed.key",
+  "marketplace_feed.note",
+  "marketplace_feed.off",
+  "marketplace_feed.queue_full",
+  "marketplace_feed.reviewed",
+  "marketplace_feed.unreachable",
+  "mcp_events.no_agent",
   "message.page",
+  "once.recipient_not_member",
+  "once.text_required",
+  "once.whatsapp_needs_approval",
   "refused",
   "relay.action",
   "relay.not_yours",
   "relay.toolkit",
+  "skill.computer_empty",
+  "skill.computer_folder",
+  "skill.pick_too_many",
   "stopped",
+  "whatsapp.group_manage",
+  "whatsapp.group_sender",
+  "whatsapp.not_group",
 ]);
 
 /** Every code the server refuses with: `new XError(message, "code")`. */

@@ -143,6 +143,8 @@ export async function createTestServer(
     walletRelayTransport?: ZimMediaTransport;
     /** Firecrawl Local (docs/adr/doug-0113-firecrawl-local.md); absent or null = none, as without its program. */
     firecrawlLocal?: { url: string } | null;
+    /** Booted as native mode is, inside a person's computer (doug-0154). */
+    personalComputer?: boolean;
     /** GIF search (ADR 0091); absent = the fake provider (`createFakeGifs`), null = none, as without its key. */
     gifs?: GifProvider | null;
     /**
@@ -299,6 +301,7 @@ export async function createTestServer(
       config,
       adapters,
       firecrawlLocal: options.firecrawlLocal ?? null,
+      personalComputer: options.personalComputer ?? false,
       ...(options.workers ? { wakeWorkers: () => void drainOutbox(db, handlers) } : {}),
       extras: {
         http: options.http,

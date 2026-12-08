@@ -2,6 +2,7 @@ import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, inArray, isNull, schema } from "@dougbot/db";
 import { managesAgent } from "./audience";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { invalidateOrg } from "./cache";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishAgentsChanged } from "./events";
@@ -126,7 +127,7 @@ export async function setReportsTo(
         .where(and(eq(agents.orgId, orgId), eq(agents.id, c.agentId)));
       await recordAudit(tx, {
         orgId,
-        actor: { type: "person", id: actorId },
+        ...actingFor(actorId),
         action: "agent.reports_to_changed",
         target: { type: "agent", id: c.agentId },
         details: { from: row.reportsToAgentId, to: c.reportsToAgentId },

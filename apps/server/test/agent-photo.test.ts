@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
-import { agentPhotoKey, purgeOrgFiles } from "@dougbot/engine";
+import { agentPhotoKey, allowAuditPurge, purgeOrgFiles } from "@dougbot/engine";
 import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
 
 let t: TestServer;
@@ -142,7 +142,10 @@ test("the file lives in the workspace's folder (org-logos/{orgId}/agents/…) an
   expect(key).toBe(`org-logos/${orgId}/agents/${agentId}/${file}`);
   expect(await t.platformBlobs.get(key)).not.toBeNull();
   // The workspace deleted for good: its files job takes the photo with the logo and the groups' photos.
-  await t.db.delete(schema.organizations).where(eq(schema.organizations.id, orgId));
+  await t.db.transaction(async (tx) => {
+    await allowAuditPurge(tx, "test");
+    await tx.delete(schema.organizations).where(eq(schema.organizations.id, orgId));
+  });
   await purgeOrgFiles({ db: t.db, keyWrappers: [], platform: t.platformBlobs }, orgId);
   expect(await t.platformBlobs.get(key)).toBeNull();
 });

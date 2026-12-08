@@ -19,6 +19,8 @@ export type WhatsAppMessageKind =
   | "location"
   | "contact"
   | "poll"
+  /** A vote on a poll (`WhatsAppMessage.pollVote`): kept on the poll, never a message of its own. */
+  | "poll_vote"
   | "reaction"
   | "other";
 
@@ -49,6 +51,13 @@ export interface WhatsAppMessage {
   replyTo: string | null;
   /** Who the message mentions with an @, by address (number or hidden id). Absent: none. */
   mentions?: WhatsAppJid[];
+  /** A poll's choices, as its creator wrote them (outside text), when it is one. */
+  poll?: { options: string[]; selectableCount: number | null };
+  /**
+   * A vote: the poll it answers (by WhatsApp's id) and the choices picked, by their words. Only a gateway that
+   * decrypts votes tells the choices; empty: the vote came but couldn't be read.
+   */
+  pollVote?: { pollId: string; selected: string[] };
   /** A file's type and name, when it is one. */
   media: { mimeType: string; fileName: string | null; seconds: number | null } | null;
   /**
@@ -101,6 +110,27 @@ export interface WhatsAppSent {
   at: Date;
 }
 
+/** One member of a group, as WhatsApp lists them (docs/adr/doug-0161-whatsapp-group-autopilot.md). */
+export interface WhatsAppGroupParticipant {
+  /** Their address: a number (`…@s.whatsapp.net`) or, where the group hides numbers, a hidden id (`…@lid`). */
+  jid: WhatsAppJid;
+  /** Their hidden id, when the gateway told both. */
+  lid: WhatsAppJid | null;
+  isAdmin: boolean;
+  isSuperAdmin: boolean;
+}
+
+/** A group as WhatsApp describes it now. The subject and description are outside text. */
+export interface WhatsAppGroupInfo {
+  jid: WhatsAppJid;
+  subject: string;
+  description: string;
+  participants: WhatsAppGroupParticipant[];
+}
+
+/** Most choices a WhatsApp poll takes. */
+export const WHATSAPP_POLL_OPTIONS_MAX = 12;
+
 export interface WhatsAppGateway {
   readonly name: string;
   /** A new number's place in the gateway, not yet connected. `token` is what every call for it carries. */
@@ -111,7 +141,14 @@ export interface WhatsAppGateway {
   /** Ends the session on the phone too ("Linked devices"). */
   logout(token: string): Promise<void>;
   deleteInstance(instanceId: string): Promise<void>;
-  sendText(token: string, input: { to: WhatsAppJid; text: string; replyTo?: string | null }): Promise<WhatsAppSent>;
+  /**
+   * `mentions`: the people an @ in the words names, by address, so their phones show it as a mention (a group's
+   * members). A gateway that has no mentions (Meta's Cloud API) sends the words alone.
+   */
+  sendText(
+    token: string,
+    input: { to: WhatsAppJid; text: string; replyTo?: string | null; mentions?: WhatsAppJid[] },
+  ): Promise<WhatsAppSent>;
   /**
    * Sends a file. `kind` is how WhatsApp shows it: a picture (JPEG, PNG or WebP), a video (MP4), a voice message
    * (`audio`: any recording, which the gateway turns into WhatsApp's own format) or a document (anything). The
@@ -135,6 +172,8 @@ export interface WhatsAppGateway {
       gif?: boolean;
       /** A recorded voice note (PTT); Meta Cloud API requires mono Ogg Opus + voice: true. */
       voice?: boolean;
+      /** Who the caption's @ names, as in `sendText`. */
+      mentions?: WhatsAppJid[];
     },
   ): Promise<WhatsAppSent & { message: Record<string, unknown> | null }>;
   /**
@@ -179,6 +218,18 @@ export interface WhatsAppGateway {
    * address that lasts some weeks. Null: they have none, or hide it from this number.
    */
   profilePhoto(token: string, input: { jid: WhatsAppJid }): Promise<string | null>;
+  /**
+   * The groups the number is in (docs/adr/doug-0161-whatsapp-group-autopilot.md). Optional: a gateway without groups
+   * (Meta's Cloud API) has none of the three below.
+   */
+  listGroups?(token: string): Promise<WhatsAppGroupInfo[]>;
+  /** One group's subject, description and members; null when the number isn't in it. */
+  groupInfo?(token: string, groupJid: WhatsAppJid): Promise<WhatsAppGroupInfo | null>;
+  /** Sends a poll: its question, 2 to 12 choices and how many each person may pick (1 by default). */
+  sendPoll?(
+    token: string,
+    input: { to: WhatsAppJid; name: string; options: string[]; selectableCount?: number },
+  ): Promise<WhatsAppSent>;
 }
 
 export type WhatsAppFileKind = "image" | "video" | "audio" | "document";
@@ -292,12 +343,13 @@ export function createEvolutionGoGateway(options: EvolutionGoOptions): WhatsAppG
     async deleteInstance(instanceId) {
       await call("DELETE", `/instance/delete/${encodeURIComponent(instanceId)}`, options.apiKey);
     },
-    async sendText(token, { to, text, replyTo }) {
+    async sendText(token, { to, text, replyTo, mentions }) {
       const data = rec(
         await call("POST", "/send/text", token, {
           number: to,
           text,
           ...(replyTo ? { quoted: { messageId: replyTo } } : {}),
+          ...(mentions?.length ? { mentionedJid: mentions.map(bareJid) } : {}),
         }),
       );
       const info = rec(data.Info);
@@ -305,7 +357,7 @@ export function createEvolutionGoGateway(options: EvolutionGoOptions): WhatsAppG
       if (!id) throw new WhatsAppGatewayError(502, "The WhatsApp gateway sent a message without an id");
       return { id, at: date(info.Timestamp) };
     },
-    async sendFile(token, { to, kind, bytes, mimeType, fileName, caption, replyTo, gif }) {
+    async sendFile(token, { to, kind, bytes, mimeType, fileName, caption, replyTo, gif, mentions }) {
       // The file goes as a form (`multipart/form-data`): as JSON it would be a third larger.
       const form = new FormData();
       form.set("number", to);
@@ -314,6 +366,7 @@ export function createEvolutionGoGateway(options: EvolutionGoOptions): WhatsAppG
       if (caption) form.set("caption", caption);
       if (replyTo) form.set("quoted.messageId", replyTo);
       if (gif && kind === "video") form.set("gifPlayback", "true");
+      for (const jid of mentions ?? []) form.append("mentionedJid", bareJid(jid));
       // A file on disk goes as it is read (Bun streams a file-backed `Blob` into the form), never whole in memory here.
       const blob = bytes instanceof Blob ? bytes : new Blob([bytes as Uint8Array<ArrayBuffer>]);
       form.set("file", new File([blob], fileName, { type: mimeType }), fileName);
@@ -391,6 +444,34 @@ export function createEvolutionGoGateway(options: EvolutionGoOptions): WhatsAppG
         throw error;
       }
     },
+    async listGroups(token) {
+      const data = await call("GET", "/group/list", token);
+      const list = Array.isArray(data) ? data : Array.isArray(rec(data).groups) ? (rec(data).groups as unknown[]) : [];
+      return list.map(groupOf).filter((g): g is WhatsAppGroupInfo => g !== null);
+    },
+    async groupInfo(token, groupJid) {
+      try {
+        return groupOf(await call("POST", "/group/info", token, { groupJid }));
+      } catch (error) {
+        // Not in the group (or it is gone): the gateway answers an error, not an empty group.
+        if (error instanceof WhatsAppGatewayError && (error.status === 400 || error.status === 404)) return null;
+        throw error;
+      }
+    },
+    async sendPoll(token, { to, name, options, selectableCount }) {
+      const data = rec(
+        await call("POST", "/send/poll", token, {
+          number: to,
+          question: name,
+          options,
+          maxAnswer: selectableCount ?? 1,
+        }),
+      );
+      const info = rec(data.Info);
+      const id = str(info.ID);
+      if (!id) throw new WhatsAppGatewayError(502, "The WhatsApp gateway sent a poll without an id");
+      return { id, at: date(info.Timestamp) };
+    },
     async downloadMedia(token, { message }) {
       // The answer is a `data:` address: `data:<type>;base64,<bytes>`.
       const address = str(
@@ -410,6 +491,34 @@ const rec = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 const str = (value: unknown): string => (typeof value === "string" ? value : "");
 const num = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) ? value : null);
+
+/** A group as the gateway describes it (`types.GroupInfo`, PascalCase, or camelCase from a proxy); null: none. */
+function groupOf(value: unknown): WhatsAppGroupInfo | null {
+  const g = rec(value);
+  const jid = bareJid(str(g.JID ?? g.jid ?? g.id));
+  if (!isGroupJid(jid)) return null;
+  const list = Array.isArray(g.Participants) ? g.Participants : Array.isArray(g.participants) ? g.participants : [];
+  const participants = list
+    .map((entry): WhatsAppGroupParticipant | null => {
+      const p = rec(entry);
+      const address = bareJid(str(p.JID ?? p.jid ?? p.id));
+      if (!address) return null;
+      const lid = bareJid(str(p.LID ?? p.lid));
+      return {
+        jid: address,
+        lid: lid.endsWith("@lid") && lid !== address ? lid : address.endsWith("@lid") ? address : null,
+        isAdmin: p.IsAdmin === true || p.isAdmin === true || p.IsSuperAdmin === true || p.isSuperAdmin === true,
+        isSuperAdmin: p.IsSuperAdmin === true || p.isSuperAdmin === true,
+      };
+    })
+    .filter((p): p is WhatsAppGroupParticipant => p !== null);
+  return {
+    jid,
+    subject: str(g.Name ?? g.name ?? g.subject),
+    description: str(g.Topic ?? g.topic ?? g.description),
+    participants,
+  };
+}
 
 /** The gateway's timestamps are RFC 3339; one it can't tell is "now". */
 function date(value: unknown): Date {
@@ -518,7 +627,7 @@ export function whatsappWaveOf(raw: unknown): number[] | null {
 /** What kind of message it is, its words and the id of the one it answers. */
 function contentOf(
   message: Record<string, unknown>,
-): Pick<WhatsAppMessage, "kind" | "text" | "replyTo" | "media" | "mentions"> {
+): Pick<WhatsAppMessage, "kind" | "text" | "replyTo" | "media" | "mentions" | "poll" | "pollVote"> {
   const body = unwrap(message);
   const reply = (part: unknown) => str(rec(rec(part).contextInfo).stanzaID) || null;
   // The people an @ names, as WhatsApp lists them beside the words (`contextInfo.mentionedJID`).
@@ -564,7 +673,32 @@ function contentOf(
     return { kind: "contact", text: str(part.displayName), replyTo: reply(part), media: null };
   }
   const poll = body.pollCreationMessage ?? body.pollCreationMessageV2 ?? body.pollCreationMessageV3;
-  if (poll !== undefined) return { kind: "poll", text: str(rec(poll).name), replyTo: null, media: null };
+  if (poll !== undefined) {
+    const part = rec(poll);
+    const options = (Array.isArray(part.options) ? part.options : [])
+      .map((o) => str(rec(o).optionName ?? rec(o).name) || str(o))
+      .filter(Boolean)
+      .slice(0, WHATSAPP_POLL_OPTIONS_MAX);
+    return {
+      kind: "poll",
+      text: str(part.name),
+      replyTo: null,
+      media: null,
+      poll: { options, selectableCount: num(part.selectableOptionsCount ?? part.selectableCount) },
+    };
+  }
+  if (body.pollUpdateMessage !== undefined) {
+    // A vote: the poll it answers by its key; the choices only when the gateway decrypted them (`vote`).
+    const part = rec(body.pollUpdateMessage);
+    const key = rec(part.pollCreationMessageKey);
+    const pollId = str(key.ID ?? key.id);
+    const vote = rec(part.vote);
+    const picked = Array.isArray(vote.selectedOptions) ? vote.selectedOptions : (part.selectedOptions ?? []);
+    const selected = (Array.isArray(picked) ? picked : []).map((o) => str(rec(o).name) || str(o)).filter(Boolean);
+    return pollId
+      ? { kind: "poll_vote", text: "", replyTo: pollId, media: null, pollVote: { pollId, selected } }
+      : { kind: "other", text: "", replyTo: null, media: null };
+  }
   return { kind: "other", text: "", replyTo: null, media: null };
 }
 
@@ -640,7 +774,9 @@ function history(data: Record<string, unknown>): Pick<Extract<WhatsAppEvent, { k
       if (!waId || !Number.isFinite(seconds) || seconds <= 0) continue;
       const content = rec(info.message);
       const parsed = contentOf(content);
-      if (parsed.kind === "reaction" || (parsed.kind === "other" && !parsed.text)) continue;
+      if (parsed.kind === "reaction" || parsed.kind === "poll_vote" || (parsed.kind === "other" && !parsed.text)) {
+        continue;
+      }
       const fromMe = key.fromMe === true;
       messages.push({
         id: waId,
@@ -727,7 +863,15 @@ export type FakeWhatsAppCall =
   | { op: "connect"; token: string; webhookUrl: string }
   | { op: "logout"; token: string }
   | { op: "delete"; instanceId: string }
-  | { op: "send"; token: string; to: WhatsAppJid; text: string; replyTo: string | null }
+  | {
+      op: "send";
+      token: string;
+      to: WhatsAppJid;
+      text: string;
+      replyTo: string | null;
+      /** Who it named with an @, when any. */
+      mentions?: WhatsAppJid[];
+    }
   | {
       op: "file";
       token: string;
@@ -743,6 +887,7 @@ export type FakeWhatsAppCall =
       /** The file's first bytes, to tell what was really sent (a test reads an MP4's `ftyp`). */
       head?: Uint8Array;
       replyTo?: string | null;
+      mentions?: WhatsAppJid[];
     }
   | { op: "sticker"; token: string; to: WhatsAppJid; url: string }
   | { op: "read"; token: string; chat: WhatsAppJid; ids: string[] }
@@ -751,7 +896,10 @@ export type FakeWhatsAppCall =
   | { op: "revoke"; token: string; chat: WhatsAppJid; id: string }
   | { op: "download"; token: string; message: Record<string, unknown> }
   | { op: "history"; token: string; chat: WhatsAppJid; before: string; count: number }
-  | { op: "photo"; token: string; jid: WhatsAppJid };
+  | { op: "photo"; token: string; jid: WhatsAppJid }
+  | { op: "groups"; token: string }
+  | { op: "group"; token: string; jid: WhatsAppJid }
+  | { op: "poll"; token: string; to: WhatsAppJid; name: string; options: string[]; selectableCount: number };
 
 /** A gateway that only remembers what it was asked (tests): no network, no WhatsApp. */
 export function createFakeWhatsAppGateway(): WhatsAppGateway & {
@@ -763,6 +911,8 @@ export function createFakeWhatsAppGateway(): WhatsAppGateway & {
   download: { mimeType: string; bytes: Uint8Array } | null;
   /** What `status` answers: whether the phone still holds the session. */
   loggedIn: boolean;
+  /** The groups the number is in, by address: what `listGroups` and `groupInfo` answer. */
+  groups: Map<WhatsAppJid, WhatsAppGroupInfo>;
   /** The latest call of one kind. */
   last<Op extends FakeWhatsAppCall["op"]>(op: Op): Extract<FakeWhatsAppCall, { op: Op }> | undefined;
 } {
@@ -777,6 +927,7 @@ export function createFakeWhatsAppGateway(): WhatsAppGateway & {
     /** What `downloadMedia` answers with, when set: a test's own file. */
     download: null as { mimeType: string; bytes: Uint8Array } | null,
     loggedIn: true,
+    groups: new Map<WhatsAppJid, WhatsAppGroupInfo>(),
   };
   const guard = () => {
     if (!fake.failNext) return;
@@ -811,9 +962,19 @@ export function createFakeWhatsAppGateway(): WhatsAppGateway & {
       guard();
       fake.calls.push({ op: "delete", instanceId });
     },
-    async sendText(token: string, input: { to: WhatsAppJid; text: string; replyTo?: string | null }) {
+    async sendText(
+      token: string,
+      input: { to: WhatsAppJid; text: string; replyTo?: string | null; mentions?: WhatsAppJid[] },
+    ) {
       guard();
-      fake.calls.push({ op: "send", token, to: input.to, text: input.text, replyTo: input.replyTo ?? null });
+      fake.calls.push({
+        op: "send",
+        token,
+        to: input.to,
+        text: input.text,
+        replyTo: input.replyTo ?? null,
+        ...(input.mentions?.length ? { mentions: [...input.mentions] } : {}),
+      });
       return { id: `SENT${++sent}`, at: new Date() };
     },
     async sendFile(
@@ -828,6 +989,7 @@ export function createFakeWhatsAppGateway(): WhatsAppGateway & {
         replyTo?: string | null;
         gif?: boolean;
         voice?: boolean;
+        mentions?: WhatsAppJid[];
       },
     ) {
       guard();
@@ -848,6 +1010,7 @@ export function createFakeWhatsAppGateway(): WhatsAppGateway & {
         replyTo: input.replyTo ?? null,
         ...(input.gif ? { gif: true } : {}),
         ...(input.voice ? { voice: true } : {}),
+        ...(input.mentions?.length ? { mentions: [...input.mentions] } : {}),
       });
       return {
         id: `SENT${++sent}`,
@@ -911,6 +1074,31 @@ export function createFakeWhatsAppGateway(): WhatsAppGateway & {
       guard();
       fake.calls.push({ op: "photo", token, jid });
       return fake.photos.get(jid) ?? null;
+    },
+    async listGroups(token: string) {
+      guard();
+      fake.calls.push({ op: "groups", token });
+      return [...fake.groups.values()];
+    },
+    async groupInfo(token: string, groupJid: WhatsAppJid) {
+      guard();
+      fake.calls.push({ op: "group", token, jid: groupJid });
+      return fake.groups.get(groupJid) ?? null;
+    },
+    async sendPoll(
+      token: string,
+      input: { to: WhatsAppJid; name: string; options: string[]; selectableCount?: number },
+    ) {
+      guard();
+      fake.calls.push({
+        op: "poll",
+        token,
+        to: input.to,
+        name: input.name,
+        options: [...input.options],
+        selectableCount: input.selectableCount ?? 1,
+      });
+      return { id: `SENT${++sent}`, at: new Date() };
     },
   });
 }

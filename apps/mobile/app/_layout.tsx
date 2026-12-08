@@ -23,7 +23,7 @@ import { OnboardingFlow } from "@/features/onboarding/OnboardingFlow";
 import { startPushButtons } from "@/features/push/actions";
 import { ServerDownPanel, useServerDown } from "@/features/server/ServerDown";
 import { ScreenError } from "@/features/shared/ScreenError";
-import { useTalkSignedOut } from "@/features/shortcuts/useTalk";
+import { usePressWaiting, useTalkSignedOut } from "@/features/shortcuts/useTalk";
 import { recordScreen } from "@/lib/breadcrumbs";
 import { catchGlobalErrors, setErrorScope, startErrorReports } from "@/lib/error-reports";
 import { keepLastCrash } from "@/lib/last-crash";
@@ -181,6 +181,8 @@ function Gate() {
   const suspendedShown = suspended !== null && !deletingAccount;
   const covered = suspendedShown || down !== null || (firstRun && fresh) || !!accountDeletion;
 
+  // A button outside the app pressed (the Action Button, Siri): the splash leaves at once for it.
+  const pressWaiting = usePressWaiting();
   const launchPhase = launchPhaseOf({ sessionPending: session.pending, signedIn, orgLoading: org.loading });
   const hasUpdateHero = Boolean(signedIn && me.data?.updateAvailable);
   const appViewRef = useRef<ComponentRef<typeof View>>(null);
@@ -237,6 +239,7 @@ function Gate() {
           phase={launchPhase}
           hasUpdateHero={hasUpdateHero}
           backdropRef={appViewRef}
+          hurry={pressWaiting}
         />
       ) : null}
     </NavigationThemeProvider>

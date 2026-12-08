@@ -344,6 +344,10 @@ const AgentFields = z.object({
     description:
       "A generation priced above this many credits becomes an approval request first (ADR doug-0011); null: it never asks. Needs `manage_agents`. Default 500.",
   }),
+  mediaImageVia: z.enum(["wallet", "codex", "antigravity"]).optional().openapi({
+    description:
+      "Where its `generate_image` draws (docs/adr/doug-0159-images-from-a-plan.md): `wallet` (credits), `codex` (a ChatGPT plan) or `antigravity` (a Gemini plan) signed in on a connected computer, its own account or its owner's. Needs `manage_agents`. Default `wallet`.",
+  }),
   voice: z.string().max(40).nullable().optional().openapi({
     description:
       "Its voice on calls and when it tells a message (ADR doug-0006), one of the GPT-Live voices; null: the one its id gives. Its owner or an admin can change it.",
@@ -351,6 +355,10 @@ const AgentFields = z.object({
   houseVoice: z.string().max(40).nullable().optional().openapi({
     description:
       "Its house voice (docs/adr/doug-0036-house-voice.md), one of `HOUSE_VOICES`; null: one like its GPT-Live voice. Its owner or an admin can change it.",
+  }),
+  geminiVoice: z.string().max(40).nullable().optional().openapi({
+    description:
+      "Its Gemini Live voice (docs/adr/doug-0157-gemini-live-voice.md), one of `GEMINI_VOICES`; null: one like its GPT-Live voice. Its owner or an admin can change it.",
   }),
   brakes: AgentBrakes.partial().optional().openapi({
     description: "Its autonomy brakes (ADR 0131); the fields given change, the rest stay. Needs `manage_agents`.",
@@ -362,6 +370,10 @@ const AgentFields = z.object({
   busyMessageMode: BusyMessageMode.nullable().optional().openapi({
     description:
       "How messages sent while this agent is busy are handled (docs/adr/doug-0091-steer-like-lab.md). Null follows the workspace default. Needs `manage_agents`.",
+  }),
+  neverAskReason: z.string().max(1000).nullable().optional().openapi({
+    description:
+      'Why it may act without asking (docs/adr/doug-0152-auditable-ai-governance.md, part 2): required with `approvalsLevel` "never" when the agent has none yet (`aiGov.neverAskReasonRequired`), kept when the level changes. Needs `manage_agents`.',
   }),
 });
 
@@ -2320,6 +2332,7 @@ export function agentRoutes(deps: AppDeps) {
         brakes,
         voice,
         houseVoice,
+        geminiVoice,
         liveCallNotes,
         ...rest
       } = c.req.valid("json");
@@ -2332,7 +2345,8 @@ export function agentRoutes(deps: AppDeps) {
       // Every part is decided against the agent as it is, then all are saved together (`editAgent`): narrowing who
       // talks to it never refuses the rest of the same change. Its voices and call notes, its owner's too, after.
       const changed = Object.values(fields).some((v) => v !== undefined);
-      const voices = voice !== undefined || houseVoice !== undefined || liveCallNotes !== undefined;
+      const voices =
+        voice !== undefined || houseVoice !== undefined || geminiVoice !== undefined || liveCallNotes !== undefined;
       let editMachineRelevant = false;
       let agent =
         changed || audience || editors || appearance !== undefined || !voices
@@ -2361,6 +2375,11 @@ export function agentRoutes(deps: AppDeps) {
         agent = await setAgentVoice(db, actor, orgId, agentId, houseVoice, {
           pubsub: adapters.pubsub,
           engine: "house",
+        });
+      if (geminiVoice !== undefined)
+        agent = await setAgentVoice(db, actor, orgId, agentId, geminiVoice, {
+          pubsub: adapters.pubsub,
+          engine: "gemini",
         });
       if (liveCallNotes !== undefined)
         agent = await setAgentCallNotes(db, actor, orgId, agentId, liveCallNotes, { pubsub: adapters.pubsub });

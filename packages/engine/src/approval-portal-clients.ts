@@ -5,6 +5,7 @@ import type { Database } from "@dougbot/db";
 import { and, asc, desc, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import { isAppLocale, LOCALE_CODES } from "@dougbot/i18n/locale";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { rangePart } from "./byte-range";
 import { portalClientToken, sha256 } from "./crypto";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
@@ -909,7 +910,7 @@ export async function setPortalClientName(
     });
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: "portal.client_renamed",
     target: { type: "portal_client", id: client },
     details: { client, from: before, to: name },
@@ -941,7 +942,7 @@ export async function setPortalClientMode(
     });
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: "portal.client_mode_set",
     target: { type: "portal_client", id: client },
     details: { client, from: before, to: mode },
@@ -989,7 +990,7 @@ export async function makePortalBoard(
     if (!row) continue;
     await recordAudit(db, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: "portal.client_made",
       target: { type: "portal_client", id: client },
       details: { client, name, as: input.as },
@@ -1019,7 +1020,7 @@ export async function setPortalClientHidden(
     });
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: hidden ? "portal.client_hidden" : "portal.client_shown",
     target: { type: "portal_client", id: client },
     details: { client },

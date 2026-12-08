@@ -27,6 +27,7 @@ import {
   sql,
 } from "@dougbot/db";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { openSecret, randomToken, sealSecret, sha256 } from "./crypto";
 import { NotFoundError, ValidationError } from "./errors";
 import { lightKey, postKey, transcriptKey } from "./file-reader";
@@ -363,7 +364,7 @@ export async function testStorage(
     });
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: result.ok ? "storage.test_passed" : "storage.test_failed",
       target: { type: "storage_config", id },
       details: { endpoint: settings.endpoint, bucket: settings.bucket, region: settings.region },
@@ -395,7 +396,7 @@ export async function saveStorage(
       if (off.length > 0) {
         await recordAudit(tx, {
           orgId,
-          actor: { type: "person", id: actorId },
+          ...actingFor(actorId),
           action: "storage.reverted_to_platform",
           target: { type: "storage_config", id: off[0]?.id ?? null },
         });
@@ -432,7 +433,7 @@ export async function saveStorage(
       .where(eq(storageConfigs.id, tested.id));
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "storage.activated",
       target: { type: "storage_config", id: tested.id },
       details: { endpoint: optionsOf(tested).endpoint, bucket: optionsOf(tested).bucket },
@@ -565,7 +566,7 @@ async function switchOnProvided(deps: StorageDeps, provided: ProvidedStorage, ac
     }
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "storage.provided",
       target: { type: "storage_config", id },
       details: { name: provided.name, bucket },
@@ -814,7 +815,7 @@ export async function startMigration(deps: StorageDeps, actorId: string, orgId: 
     });
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: resume ? "storage.migration_resumed" : "storage.migration_started",
       target: { type: "storage_migration", id: row.id },
       details: { toStorageConfigId: target, total: row.total },

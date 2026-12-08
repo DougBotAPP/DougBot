@@ -4,6 +4,7 @@ import { announceAgentStatus } from "./agent-status";
 import { publishApproval } from "./approvals";
 import { managesAgent, REACH_COLUMNS } from "./audience";
 import { recordAudit } from "./audit";
+import { actingFor, byHand } from "./audit-chain";
 import { personOfMessage } from "./authority";
 import { lineMachineOf, publishQueueChanged } from "./computer-queue";
 import { INBOX_JOB, kickParkedWakes } from "./dispatch";
@@ -487,20 +488,23 @@ export async function stopRun(
             sql`${outbox.payload}->>'runId' = ${run.id}`,
           ),
         );
-      await recordAudit(tx, {
-        orgId,
-        // The right hand's stop is its own, on behalf of the person whose word it acted on.
-        actor:
-          actor.type === "system"
-            ? { type: "system", id: null }
+      // A person's own stop is theirs even when it reaches a run a job is executing, if they pressed it in their own
+      // request; a job stopping with their id is the system's on their behalf (`byHand`, doug-0152 §3).
+      const byPerson = actor.type === "person" && !actor.agentId;
+      const audit = () =>
+        recordAudit(tx, {
+          orgId,
+          // The right hand's stop is its own, on behalf of the person whose word it acted on.
+          ...(actor.type === "system"
+            ? { actor: { type: "system" as const, id: null } }
             : actor.agentId
-              ? { type: "agent", id: actor.agentId }
-              : { type: "person", id: actor.id },
-        ...(actor.type === "person" && actor.agentId ? { onBehalfOfUserId: actor.id } : {}),
-        action: "run.canceled",
-        target: { type: "agent_run", id: run.id },
-        details: { agentId: run.agentId, from: status, ...(actor.type === "system" ? { reason: actor.reason } : {}) },
-      });
+              ? { actor: { type: "agent" as const, id: actor.agentId }, onBehalfOfUserId: actor.id }
+              : actingFor(actor.id)),
+          action: "run.canceled",
+          target: { type: "agent_run", id: run.id },
+          details: { agentId: run.agentId, from: status, ...(actor.type === "system" ? { reason: actor.reason } : {}) },
+        });
+      await (byPerson ? byHand(actor.id, audit) : audit());
       return moved;
     });
     if (done) {

@@ -199,6 +199,9 @@ test("a person generates an image: charged once, saved to the Drive, listed as t
   expect(done.generation.artifactId).toBeString();
   const file = await owner(`${base}/artifacts/${done.generation.artifactId}`);
   expect(file.status).toBe(200);
+  // The file says which generation made it, for the chat's caption and "Usar na Mídia".
+  const detail = (await file.json()) as { generation?: { id: string; model: string; credits: number } };
+  expect(detail.generation).toMatchObject({ id: generation.id, model: "gpt-image-2-5", credits: 10 });
 
   const mine = (await (await owner(`${base}/media/generations?mine=1`)).json()) as { generations: { id: string }[] };
   expect(mine.generations.map((g) => g.id)).toEqual([generation.id]);

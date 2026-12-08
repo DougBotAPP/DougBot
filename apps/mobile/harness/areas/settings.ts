@@ -139,4 +139,44 @@ export const SETTINGS_FIXTURES: Fixture[] = [
       connection("c-meta", "metaads", "Meta Ads", "Estúdio Farol"),
     ],
   }),
+  // Skills from the person's computer (docs/adr/doug-0153-skills-from-the-computer.md): Ana's Mac and an older one.
+  get("/computer-skills", {
+    computers: [
+      {
+        id: "m-mac",
+        name: "Mac da Ana",
+        os: "darwin",
+        state: "ready",
+        skills: [
+          {
+            folder: ".claude/skills/notas",
+            cli: "claude",
+            name: "notas",
+            description: "Anota as reuniões do jeito do time.",
+          },
+          {
+            folder: ".claude/skills/legenda",
+            cli: "claude",
+            name: "legenda",
+            description: "Escreve a legenda do post no tom do cliente, com as hashtags da semana.",
+          },
+          {
+            folder: ".codex/skills/review",
+            cli: "codex",
+            name: "review",
+            description: "Revisa um pull request.",
+            replaces: "installed",
+          },
+          {
+            folder: ".claude/skills/quebrada",
+            cli: "claude",
+            name: "quebrada",
+            description: "",
+            problem: { code: "skill.no_frontmatter", message: "SKILL.md has no frontmatter" },
+          },
+        ],
+      },
+      { id: "m-pc", name: "Notebook", os: "linux", state: "offline", skills: [] },
+    ],
+  }),
 ];

@@ -3,6 +3,7 @@
 - Status: Proposed
 - Date: 2026-11-13
 - Amends: ADR 0015 (a run resumed by its decisions may first wait for the requests asked before its own on their card)
+- Amended by: docs/adr/doug-0152-task-scoped-cards.md (each run has its own card; the order holds within one run, never across runs)
 
 ## Context
 

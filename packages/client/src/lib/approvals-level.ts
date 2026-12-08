@@ -57,3 +57,32 @@ export const levelsBefore = (
     .filter((a) => (only ? a.id === only : a.approvalsLevelOwn === true && managesAgent(a)))
     .map((a) => ({ id: a.id, level: a.approvalsLevelOwn === false ? null : approvalsLevelOf(a) })),
 });
+
+type ReasonAgent = Pick<Agent, "id" | "approvalsLevel" | "approvalsLevelOwn" | "neverAskReasonSet">;
+
+/**
+ * Whether "Desfazer" would put "Nunca perguntar" back on an agent with no reason written, which the server refuses
+ * (docs/adr/doug-0152-auditable-ai-governance.md): checked before any change, so Undo never stops halfway. An agent
+ * already on "never" isn't asked again; an older server, which doesn't say, never blocks.
+ */
+export function undoNeedsReason(
+  before: LevelsBefore,
+  agents: readonly ReasonAgent[],
+  everyAgent: boolean | undefined,
+): boolean {
+  const lacks = (a: ReasonAgent) => a.neverAskReasonSet === false;
+  // The workspace's level goes back first: it lands on every agent following it now.
+  const followersNever = everyAgent === true && before.workspace === "never";
+  const nowNever = (a: ReasonAgent) =>
+    approvalsLevelOf(a) === "never" || (followersNever && a.approvalsLevelOwn === false);
+  if (
+    followersNever &&
+    agents.some((a) => a.approvalsLevelOwn === false && approvalsLevelOf(a) !== "never" && lacks(a))
+  )
+    return true;
+  const byId = new Map(agents.map((a) => [a.id, a]));
+  return before.agents.some((b) => {
+    const a = byId.get(b.id);
+    return b.level === "never" && !!a && !nowNever(a) && lacks(a);
+  });
+}

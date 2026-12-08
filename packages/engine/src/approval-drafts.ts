@@ -1,4 +1,4 @@
-import { and, type Executor, eq, inArray, isNull, schema, sql } from "@dougbot/db";
+import { and, type Executor, eq, inArray, isNull, or, schema, sql } from "@dougbot/db";
 import { CONNECTOR_CATALOG, fillTitle } from "./connectors/catalog";
 import { type ConnectorConnection, toolPrefixOfConnection } from "./connectors/connections";
 import { COMPOSIO_ANY_ACTION, COMPOSIO_EXECUTOR, isCustom } from "./connectors/custom";
@@ -496,8 +496,11 @@ export async function editedFields(
     .where(
       and(
         eq(auditLog.orgId, approval.orgId),
-        eq(auditLog.actorType, "person"),
-        eq(auditLog.actorId, approval.decidedByUserId),
+        // Theirs by hand, or recorded for them by automatic work (docs/adr/doug-0152-auditable-ai-governance.md §3).
+        or(
+          and(eq(auditLog.actorType, "person"), eq(auditLog.actorId, approval.decidedByUserId)),
+          eq(auditLog.onBehalfOfUserId, approval.decidedByUserId),
+        ),
         eq(auditLog.action, "approval.approved"),
         eq(auditLog.targetType, "approval"),
         eq(auditLog.targetId, approval.id),

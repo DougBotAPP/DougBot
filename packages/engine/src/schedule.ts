@@ -31,6 +31,14 @@ export type ScheduleParse =
   /** `code` is stable (the app translates it); `error` is the English fallback. */
   | { ok: false; error: string; code: string; params?: ErrorParams };
 
+/**
+ * A phrase that may also be a single moment ("hoje às 17h", "sexta 14h"), for the one-off task's box in Rotinas
+ * (docs/adr/doug-0153-one-off-scheduled-tasks.md): `once` with its instant, else what `parseSchedule` answers.
+ */
+export type ScheduleOrOnceParse =
+  | ScheduleParse
+  | { ok: true; once: true; at: string; description: string; timezone: string };
+
 /** A schedule phrase read: a rule, a cron rules can't hold, or a one-off moment. */
 export type ScheduleReading =
   | { ok: true; type: "rule"; rule: ScheduleRule; cron: string | null; description: string; next: Date }
@@ -147,6 +155,31 @@ export async function parseSchedule(
       ok: false,
       error: 'That is a single moment, not a schedule that repeats. Try "every Monday at 9am".',
       code: "schedule.not_recurring",
+    };
+  }
+  return {
+    ok: true,
+    cron: reading.cron ?? "",
+    description: reading.description,
+    timezone: input.timezone,
+    rule: reading.type === "rule" ? reading.rule : null,
+  };
+}
+
+/** `parseSchedule`, where a single moment is an answer too (`once`) instead of `schedule.not_recurring`. */
+export async function parseScheduleOrOnce(
+  reader: ScheduleReader | null | undefined,
+  input: { orgId: string; phrase: string; timezone: string; now?: Date },
+): Promise<ScheduleOrOnceParse> {
+  const reading = await readSchedule(reader, input);
+  if (!reading.ok) return reading;
+  if (reading.type === "once") {
+    return {
+      ok: true,
+      once: true,
+      at: reading.at.toISOString(),
+      description: reading.description,
+      timezone: input.timezone,
     };
   }
   return {

@@ -278,6 +278,11 @@ export const agents = pgTable(
      */
     approvalsLevelOwn: boolean().notNull().default(false),
     /**
+     * Why it may act without asking ("Nunca perguntar"): required to set that level, and kept when it changes so
+     * Desfazer can put it back (docs/adr/doug-0152-auditable-ai-governance.md, part 2). Created by `EXTRA_COLUMNS`.
+     */
+    neverAskReason: text(),
+    /**
      * How messages sent while this agent is busy are delivered (docs/adr/doug-0091-steer-like-lab.md): `steer`
      * delivers into the running turn; `queue` holds them until the turn ends. Null follows the workspace default
      * (`organization_settings.busy_message_mode`). Created by `EXTRA_COLUMNS`.
@@ -365,6 +370,12 @@ export const agents = pgTable(
     mediaMonthlyCredits: integer().notNull().default(5000),
     mediaAskAbove: integer().default(500),
     /**
+     * Where its `generate_image` draws (docs/adr/doug-0159-images-from-a-plan.md): `wallet` (credits, ADR doug-0011),
+     * `codex` (a ChatGPT plan's own image tool) or `antigravity` (a Gemini plan's), on a computer where its account or
+     * its owner's is signed in. Created by `EXTRA_COLUMNS`.
+     */
+    mediaImageVia: text().notNull().default("wallet"),
+    /**
      * Its voice on calls and when it tells a message (ADR doug-0006): one of `LIVE_VOICES`. Null: one picked from its id
      * (`liveVoiceFor`). Created by `EXTRA_COLUMNS`.
      */
@@ -378,6 +389,11 @@ export const agents = pgTable(
      * voice (`houseVoiceFor`). Created by `EXTRA_COLUMNS`.
      */
     houseVoice: text(),
+    /**
+     * Its Gemini Live voice (docs/adr/doug-0157-gemini-live-voice.md): one of `GEMINI_VOICES`. Null: one that sounds like
+     * its GPT-Live voice (`geminiVoiceFor`). Created by `EXTRA_COLUMNS`.
+     */
+    geminiVoice: text(),
     /**
      * The most context its model reads, in tokens (`200000`, `400000`, `1000000`; validated in code): the API
      * brain compacts past it, Claude Code and Codex compact there too. Null = the model's own window.
@@ -506,10 +522,11 @@ export const organizationSettings = pgTable("organization_settings", {
   liveCallNotes: text(),
   /**
    * The voice engine of calls, Ouvir and samples in the apps (docs/adr/doug-0036-house-voice.md): `house` (the house
-   * voice, paid in credits) or `gpt-live` (the workspace's own GPT-Live key). Null: the house voice where the server
-   * has it, else GPT-Live.
+   * voice, paid in credits), `gpt-live` (the workspace's own GPT-Live key) or `gemini` (Gemini Live on the workspace's
+   * Gemini key or the server's, docs/adr/doug-0157-gemini-live-voice.md). Null: the house voice where the server has it,
+   * else GPT-Live.
    */
-  liveVoiceEngine: text().$type<"house" | "gpt-live">(),
+  liveVoiceEngine: text().$type<"house" | "gpt-live" | "gemini">(),
   /** The most credits the house voice may spend in a month here; null: no limit but the wallet. */
   liveVoiceMonthlyCredits: integer(),
   /**
@@ -721,6 +738,17 @@ export const organizationSettings = pgTable("organization_settings", {
    * (`packages/engine/src/guardrails.ts`); `{}` = the defaults. Created by `EXTRA_COLUMNS`.
    */
   guardrails: jsonb().$type<Record<string, unknown>>().notNull().default({}),
+  /**
+   * How many months apart its access reviews open (docs/adr/doug-0152-auditable-ai-governance.md, part 2): null is
+   * quarterly, 0 never on their own. Created by `EXTRA_COLUMNS`.
+   */
+  accessReviewEveryMonths: integer(),
+  /**
+   * The workspace's data catalog (docs/adr/doug-0152-data-foundation.md): each data source's domain, responsible
+   * person, classification, dictionary and retention, by source. Read through `normalizeDataCatalog`
+   * (`packages/engine/src/data-catalog.ts`); `{}` = nothing cataloged. Created by `EXTRA_COLUMNS`.
+   */
+  dataCatalog: jsonb().$type<Record<string, unknown>>().notNull().default({}),
   updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
 

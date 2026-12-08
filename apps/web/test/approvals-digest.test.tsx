@@ -165,10 +165,15 @@ test("one agent's routine group has Mudar quando perguntar, which saves that age
   await click(within(group).getByRole("button", { name: "Mudar quando perguntar" }));
   const dialog = screen().getByRole("dialog", { name: "Pedidos de autorização" });
   await click(within(dialog).getByRole("radio", { name: /Nunca perguntar/ }));
+  // "Nunca perguntar" asks why first (docs/adr/doug-0152-auditable-ai-governance.md).
+  await act(async () =>
+    fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Rotinas internas sem risco" } }),
+  );
+  await click(within(dialog).getByRole("button", { name: "Salvar e nunca perguntar" }));
   expect(state.calls.find((c) => c.method === "agents.update")?.args).toEqual([
     ORG_ID,
     ADA_ID,
-    { approvalsLevel: "never" },
+    { approvalsLevel: "never", neverAskReason: "Rotinas internas sem risco" },
   ]);
   expect(state.calls.some((c) => c.method.startsWith("approvals.decide") || c.method === "approvals.approve")).toBe(
     false,

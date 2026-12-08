@@ -29,17 +29,25 @@ describe("marketplace routes", () => {
     expect(catRes.status).toBe(200);
     const catalog = (await catRes.json()) as {
       categories: string[];
+      operations: { id: string }[];
       bots: { id: string; slug: string }[];
       skills: { id: string; slug: string }[];
       editableAgents: { id: string; handle: string; isRightHand: boolean }[];
-      permissions: { canImportBots: boolean; canInstallTeamSkills: boolean; canPublish: boolean };
+      permissions: {
+        canImportBots: boolean;
+        canInstallTeamSkills: boolean;
+        canPublish: boolean;
+        canSendToFeed: boolean;
+      };
     };
     expect(catalog.bots).toHaveLength(12);
-    expect(catalog.skills).toHaveLength(16);
+    expect(catalog.operations.length).toBeGreaterThan(0);
+    expect(catalog.skills).toHaveLength(23);
     expect(catalog.permissions).toEqual({
       canImportBots: true,
       canInstallTeamSkills: true,
       canPublish: true,
+      canSendToFeed: false,
     });
 
     // POST bot import (1-click) and second import handle collision.

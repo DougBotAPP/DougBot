@@ -24,6 +24,7 @@ import type { AiStatusDeps } from "./ai-status";
 import { AGENT_LOOK, type AgentAppearance, setAgentAppearance, validateAppearance } from "./appearance";
 import { managesAgent } from "./audience";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { setAgentBrain } from "./brain-settings";
 import { invalidateOrg } from "./cache";
 import {
@@ -777,7 +778,7 @@ async function insertSkill(db: Database, userId: string, orgId: string, s: TeamS
   if (!row) throw new Error("skill insert returned nothing");
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: "skill.created",
     target: { type: "skill", id: row.id },
     details: { name, via },

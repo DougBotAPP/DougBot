@@ -1,5 +1,6 @@
 import type { schema } from "@dougbot/db";
 import type { Agent } from "../agents";
+import type { ScheduleRule } from "../rrule";
 import type { SkillDetail } from "../skills";
 
 /**
@@ -156,8 +157,34 @@ export interface MarketplacePermissions {
   canPublish: boolean;
 }
 
+/** A whole team for one project (doug-0114, addendum 2026-12-07), installed with `installMarketplaceOperation`. */
+export interface MarketplaceOperationView {
+  id: string;
+  slug: string;
+  name: string;
+  summary: string;
+  description: string;
+  category: string;
+  tags: string[];
+  authorName: string;
+  /** Connector presets the team works best with. */
+  connectors: string[];
+  members: {
+    key: string;
+    title: string;
+    lead: boolean;
+    role: string;
+    summary: string;
+    appearance: MarketplaceAppearance | null;
+    skills: { slug: string; name: string }[];
+    /** `rule`: the cron as a schedule rule, for the apps' sentence; null where no rule says it. */
+    routines: { name: string; cron: string; rule: ScheduleRule | null }[];
+  }[];
+}
+
 export interface MarketplaceCatalogView {
   categories: MarketplaceCategory[];
+  operations: MarketplaceOperationView[];
   bots: MarketplaceBotView[];
   skills: MarketplaceSkillView[];
   editableAgents: MarketplaceEditableAgent[];

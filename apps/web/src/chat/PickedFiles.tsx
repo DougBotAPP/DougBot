@@ -5,6 +5,7 @@ import { Button, Icon } from "@dougbot/ui";
 import { createContext, lazy, Suspense, useContext } from "react";
 import { useTranslation } from "react-i18next";
 import { ImageSet, useMaybeArtifactViewer } from "@/components/artifacts/ArtifactViewer";
+import { GenerationStrip } from "@/components/artifacts/GenerationStrip";
 import { useChannelActions } from "@/components/channel-actions";
 
 const LazyArtifactCard = lazy(() =>
@@ -38,35 +39,41 @@ export function PickedFiles({ message, refs }: { message: Message; refs: Artifac
     const set = refs.flatMap((r) => (r.deleted ? [] : [{ id: r.id, version: r.version }]));
     if (first) viewer?.open(first.id, first.version, set);
   };
+  const lone = refs.length === 1 && refs[0] && !refs[0].deleted ? refs[0] : null;
   return (
     <>
-      <ImageSet refs={refs}>
-        <div className="artifact-cards" data-options={options || undefined}>
-          {shown.map((r) =>
-            !options ? (
-              <Suspense key={`${r.id}@${r.version}`} fallback={null}>
-                <LazyArtifactCard artifact={r} />
-              </Suspense>
-            ) : (
-              <div key={`${r.id}@${r.version}`} className="pick-file" data-picked={r === chosen || undefined}>
-                <Suspense fallback={null}>
+      {/* A lone file and its generation's caption share one width: the picture's, never the caption's. */}
+      <div className={lone ? "gen-pair" : "gen-pair gen-pair--off"}>
+        <ImageSet refs={refs}>
+          <div className="artifact-cards" data-options={options || undefined}>
+            {shown.map((r) =>
+              !options ? (
+                <Suspense key={`${r.id}@${r.version}`} fallback={null}>
                   <LazyArtifactCard artifact={r} />
                 </Suspense>
-                {r === chosen && (
-                  <span className="pick-file__check" role="img" aria-label={t("places.pick.use", { n })}>
-                    <Icon name="check" size={14} />
-                  </span>
-                )}
-              </div>
-            ),
-          )}
-          {hidden > 0 && (
-            <button type="button" className="artifact-tile artifact-tile--more" onClick={openRest}>
-              {t("artifacts.moreFiles", { count: hidden })}
-            </button>
-          )}
-        </div>
-      </ImageSet>
+              ) : (
+                <div key={`${r.id}@${r.version}`} className="pick-file" data-picked={r === chosen || undefined}>
+                  <Suspense fallback={null}>
+                    <LazyArtifactCard artifact={r} />
+                  </Suspense>
+                  {r === chosen && (
+                    <span className="pick-file__check" role="img" aria-label={t("places.pick.use", { n })}>
+                      <Icon name="check" size={14} />
+                    </span>
+                  )}
+                </div>
+              ),
+            )}
+            {hidden > 0 && (
+              <button type="button" className="artifact-tile artifact-tile--more" onClick={openRest}>
+                {t("artifacts.moreFiles", { count: hidden })}
+              </button>
+            )}
+          </div>
+        </ImageSet>
+        {/* A lone generated picture or video carries its model, its price and "Usar na Mídia" (ADR doug-0011). */}
+        {lone && <GenerationStrip artifact={lone} />}
+      </div>
       {options && open && actions && (
         <div className="pick-acts">
           <Button

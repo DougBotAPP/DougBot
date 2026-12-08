@@ -2499,7 +2499,14 @@
       "monthlyNone": "Geen limiet",
       "spent": "Deze maand gebruikt: {{spent}} van {{limit}} credits.",
       "spentNoLimit": "Deze maand gebruikt: {{spent}} credits. Gesprekken stoppen pas als het saldo op is.",
-      "pickerLeadHouse": "Luister naar elke stem als {{name}} en kies. Elk fragment kost een of twee credits."
+      "pickerLeadHouse": "Luister naar elke stem als {{name}} en kies. Elk fragment kost een of twee credits.",
+      "gemini": "Gemini Live",
+      "geminiOwn": "De stem van Google, met de Gemini-sleutel van deze workspace. Per token betaald uit het budget van elke agent.",
+      "geminiPlatform": "De stem van Google, met de eigen Gemini-sleutel van de installatie. Per token betaald uit het budget van elke agent.",
+      "geminiNoKey": "Gemini Live heeft een Gemini-sleutel nodig. Voeg er een toe of kies een andere stem.",
+      "geminiAddKey": "Gemini-sleutel toevoegen",
+      "geminiPhone": "Gemini Live belt vanaf de website en de desktopapp. Vanaf de telefoon gaan gesprekken via GPT-Live als daar een sleutel voor is.",
+      "pickerLeadGemini": "Hoor elke stem als {{name}} en kies er een. Elk voorbeeld is een korte Gemini Live-sessie."
     },
     "phoneLine": {
       "title": "Telefoongesprekken",
@@ -2550,6 +2557,15 @@
         "brazilian": "Braziliaans",
         "filipino": "Filipijns",
         "southernUs": "Zuidelijke VS"
+      },
+      "trait": {
+        "breezy": "Luchtig",
+        "informative": "Informatief",
+        "excitable": "Opgewonden",
+        "firm": "Stevig",
+        "youthful": "Jeugdig",
+        "upbeat": "Vrolijk",
+        "bright": "Helder"
       }
     },
     "errors": {
@@ -2572,7 +2588,10 @@
       "noHouse": "De huisstem is hier niet beschikbaar.",
       "badLimit": "Een limiet is een heel aantal credits.",
       "agentForbidden": "Je kunt hier niet met deze agent praten.",
-      "tooManyAgents": "Een gesprek kan hoogstens 5 agents hebben."
+      "tooManyAgents": "Een gesprek kan hoogstens 5 agents hebben.",
+      "noGemini": "Gemini Live is hier niet beschikbaar.",
+      "noGeminiKey": "Gemini Live heeft een Gemini-sleutel nodig in deze workspace.",
+      "geminiApp": "Gesprekken hier gaan via Gemini Live. Bel vanaf de website of de desktopapp."
     }
   },
   "missions": {
@@ -5901,6 +5920,7 @@
     "previewFailed": "Kon het voorbeeld niet tonen. Download het bestand om het te openen.",
     "imageAlt": "Afbeelding: {{title}}",
     "imageMaking": "De afbeelding maken…",
+    "videoMaking": "Video wordt gemaakt…",
     "pdfFrame": "PDF: {{title}}",
     "tooBigToPreview": "Te groot voor een voorbeeld. Download het om het te openen.",
     "downloadOnly": "Geen voorbeeld voor dit soort bestand. Download het om het te openen.",
@@ -10107,7 +10127,7 @@
     "skipFailed": "De vraag kon niet worden overgeslagen. Probeer het opnieuw.",
     "dismissed": "{{name}} heeft deze vraag overgeslagen.",
     "dismissedByYou": "Je hebt deze vraag overgeslagen.",
-    "orAnswerInChat": "Of antwoord hieronder in de chat"
+    "answerHere": "Antwoord hier op de kaart of citeer deze vraag in de chat"
   },
   "approval": {
     "expiredChip": "Verlopen · {{when}}",
@@ -10322,9 +10342,13 @@
       "unapproved": "Niemand keurde het op tijd goed, dus er is niets gedaan."
     },
     "titles": {
-      "run_code": "{{language}}-code uitvoeren",
+      "run_code": "Een actie op de computer uitvoeren",
+      "run_as_admin": "Een beheerdersactie op de computer uitvoeren",
+      "run_code_keys": "Opgeslagen sleutel {{keys}} gebruiken",
+      "run_code_push": "Wijzigingen naar de repository pushen",
+      "run_code_github": "GitHub rechtstreeks bijwerken",
       "upload_file": "{{path}} naar Drive sturen",
-      "run_skill_script": "Script {{path}} van de skill {{skill}} uitvoeren",
+      "run_skill_script": "De skill {{skill}} gebruiken",
       "post_message": "Posten in #{{channel}}",
       "request_permission": "Aanzetten: {{permission}}",
       "delete_branches_one": "{{count}} branch verwijderen in {{repo}}",
@@ -12971,6 +12995,10 @@
       "label": "Posten",
       "description": "Op het account posten, met afbeeldingen of een video uit de Drive. Een post verwijderen vraagt om goedkeuring."
     },
+    "x_dm_write": {
+      "label": "Directe berichten sturen",
+      "description": "Een direct bericht van het account aan één persoon opstellen. Elk bericht is een kaart die pas verstuurd wordt als iemand op Versturen drukt."
+    },
     "threads_posts_read": {
       "label": "Posts lezen",
       "description": "De posts van het account lezen, met reacties, vermeldingen en resultaten."
@@ -13900,6 +13928,16 @@
     }
   },
   "routines": {
+    "sleeps": {
+      "title": "Routines stoppen als deze computer slaapt",
+      "text": "Een server die altijd aan staat, laat je agents dag en nacht werken.",
+      "here": "Deze computer",
+      "hereState": "Stopt in slaapstand",
+      "server": "Een server",
+      "serverState": "Altijd aan",
+      "move": "Naar een server verhuizen",
+      "later": "Niet nu"
+    },
     "filters": "Routines filteren",
     "agentFilter": "Agent",
     "ai": {
@@ -14461,6 +14499,9 @@
       "portal": {
         "adjust_requested": "Klant vroeg om wijzigingen in het portaal",
         "post_approved": "Post goedgekeurd in het portaal"
+      },
+      "mcp": {
+        "event": "Een MCP-server stuurde een gebeurtenis"
       }
     },
     "when": {
@@ -14510,7 +14551,16 @@
         "when_past": "Dat moment is al voorbij.",
         "when_nonexistent": "Dat tijdstip bestaat niet in deze tijdzone (zomertijd).",
         "when_unreadable": "Kon niet bepalen wanneer. Probeer “morgen om 9:00”."
-      }
+      },
+      "type": {
+        "label": "Soort",
+        "once": "Eenmalige taak",
+        "recurring": "Terugkerende routine"
+      },
+      "onceWhen": "Wanneer",
+      "oncePlaceholder": "Bijv. morgen om 17.00 uur",
+      "onceRepeats": "Dat herhaalt zich. Kies Terugkerende routine.",
+      "newOnce": "Nieuwe eenmalige taak"
     },
     "copyName": "{{name}} (kopie)",
     "state": {
@@ -14663,7 +14713,57 @@
     },
     "pausedRunningToast": "Routine gepauzeerd. De lopende run is ook gestopt.",
     "deleteBodyRunning": "Hij stopt met draaien en verdwijnt uit de lijst, en de lopende run stopt ook. Eerdere runs blijven in de geschiedenis.",
-    "detailsHidden": "Alleen de maker, de eigenaar van de agent, wie de agent mag bewerken, beheerders en de mensen in het gesprek zien dit."
+    "detailsHidden": "Alleen de maker, de eigenaar van de agent, wie de agent mag bewerken, beheerders en de mensen in het gesprek zien dit.",
+    "onceChip": "Eenmalige taak",
+    "recurringChip": "Terugkerend",
+    "kindLabel": "Soort",
+    "kind": {
+      "all": "Alle",
+      "recurring": "Routines",
+      "once": "Eenmalige taken",
+      "done": "Klaar"
+    },
+    "mcpEvents": {
+      "title": "Gebeurtenissen van MCP-servers",
+      "intro": "De agent start wanneer een verbonden MCP-server iets stuurt dat past. Wat de server stuurt, bereikt de agent als inhoud van buiten, nooit als instructie.",
+      "afterSave": "Sla de routine eerst op. Kies daarna de MCP-server waarop ze wacht.",
+      "hidden": "Alleen wie deze routine beheert, ziet de servers waarop ze wacht.",
+      "empty": "Deze routine wacht nog op geen enkele MCP-server.",
+      "noServers": "Er is nog geen MCP-server verbonden. Verbind er een in de instellingen van de connectors.",
+      "server": "MCP-server",
+      "mode": "Wachten op",
+      "modes": {
+        "notifications": "Meldingen",
+        "resource": "Een wijziging van een bron",
+        "poll": "Een gecontroleerd hulpmiddel"
+      },
+      "method": "Melding",
+      "methodHint": "De naam van de melding, zoals notifications/message. Een naam die eindigt op /* neemt elke melding eronder, en * neemt ze allemaal.",
+      "resource": "Adres van de bron",
+      "pollTool": "Hulpmiddel dat alleen leest",
+      "pollEvery": "Controleren elke (minuten)",
+      "filter": "Filter (optioneel)",
+      "filterHint": "JSON met equals (een waarde op een pad van de gebeurtenis) of contains (een tekst erin). Elk item moet passen.",
+      "filterInvalid": "Dit filter is geen geldige JSON.",
+      "add": "Toevoegen",
+      "listening": "Luistert",
+      "waiting": "Luistert nog niet",
+      "lastEvent": "Laatste gebeurtenis {{when}}",
+      "polls": "{{tool}} elke {{minutes}} min",
+      "reconnect": "Opnieuw verbinden",
+      "remove": "Verwijderen",
+      "errors": {
+        "agentCannotRead": "De agent van de routine kan deze MCP-server niet lezen. Geef hem eerst leestoegang.",
+        "pollToolNotRead": "Kies een hulpmiddel van deze MCP-server dat alleen leest.",
+        "method": "Een melding ziet eruit als notifications/message, notifications/* of *.",
+        "resourceInvalid": "Een bron is een adres zoals file:///report.md.",
+        "filterInvalid": "Dit filter kan niet worden gebruikt. Controleer de paden en waarden.",
+        "pollInterval": "Controleer tussen elke minuut en eenmaal per dag.",
+        "tooMany": "Een routine wacht op hoogstens 10 servers.",
+        "connectionNotFound": "Deze MCP-server is niet meer verbonden.",
+        "notMcpRoutine": "Deze routine start niet bij MCP-gebeurtenissen."
+      }
+    }
   },
   "filters": {
     "clear": "{{name}} wissen",
@@ -15034,7 +15134,8 @@
     "editLinkNote": "Deze skill kwam van een link: “Bijwerken vanaf link” vervangt wat je hier wijzigt.",
     "newVersion": "Opslaan maakt een nieuwe versie.",
     "tab": {
-      "github": "GitHub-link",
+      "github": "GitHub",
+      "computer": "Computer",
       "zip": ".zip uploaden",
       "write": "Schrijven"
     },
@@ -15083,6 +15184,14 @@
     "zipNotZip": "{{name}} is geen .zip. Stuur de map van de skill als .zip.",
     "zipFromChat": "{{name}}, uit het bestand {{file}} dat in het gesprek is gestuurd",
     "zipMissing": "Kies een .zip-bestand.",
+    "computerLooking": "Skills zoeken op je computer…",
+    "computerLead": "Claude Code- en Codex-skills op {{computer}}. Nieuwe zijn al aangevinkt.",
+    "computerPick": "Computer",
+    "computerNone": "{{computer}} heeft geen Claude Code- of Codex-skills.",
+    "computerOffline": "{{computer}} is offline. Zet hem aan, open daar de app en zoek opnieuw.",
+    "computerOutdated": "Werk de app op {{computer}} bij om de skills op te halen.",
+    "computerSystem": "{{computer}} draait in systeemmodus en heeft geen persoonlijke skills.",
+    "computerAgain": "Opnieuw zoeken",
     "name": "Naam",
     "description": "Wanneer te gebruiken",
     "descriptionHelp": "Eén zin: de agent leest hem om te beslissen of hij de skill opent.",
@@ -17718,6 +17827,7 @@
       "get_users": "Mensen weergeven",
       "list_documents": "Documenten weergeven",
       "send_message": "Bericht sturen",
+      "send_direct_message": "Direct bericht sturen",
       "post_message": "Bericht posten",
       "schedule_message": "Bericht plannen",
       "updates_slack_message": "Bericht bewerken",
@@ -18279,7 +18389,8 @@
       "list_videos": "Video's tonen",
       "get_creator_info": "Postopties bekijken",
       "get_post_status": "Uploadstatus bekijken",
-      "upload_draft": "Naar concepten sturen"
+      "upload_draft": "Naar concepten sturen",
+      "schedule_once": "Eenmalige taak plannen"
     }
   },
   "toolReview": {
@@ -19220,7 +19331,17 @@
       "metaUnsupported": "Een nummer op de officiële API van Meta kan dit niet.",
       "noPix": "Voeg eerst een Pix-sleutel toe in de instellingen van het nummer.",
       "shortcutTaken": "Een ander snel antwoord gebruikt deze snelkoppeling al.",
-      "voiceUnavailable": "Spraak is nu niet beschikbaar. Probeer het zo meteen opnieuw."
+      "voiceUnavailable": "Spraak is nu niet beschikbaar. Probeer het zo meteen opnieuw.",
+      "suggestionStale": "Deze suggestie is al verstuurd of gewijzigd."
+    },
+    "agentMail": {
+      "off": "Mailboxen voor agenten staan hier niet aan.",
+      "exists": "Deze agent heeft al een mailbox.",
+      "invalidAddress": "Gebruik letters, cijfers, koppeltekens of underscores, maximaal 32.",
+      "addressTaken": "Dat adres is al in gebruik. Probeer een ander.",
+      "none": "Deze agent heeft geen mailbox.",
+      "messageNotFound": "Deze e-mail is er niet meer.",
+      "attachmentNotFound": "Deze bijlage is er niet meer."
     },
     "bugReport": {
       "inviteInvalid": "Deze uitnodigingslink werkt niet meer. Vraag een nieuwe aan.",
@@ -19402,7 +19523,8 @@
       "editorOnly": "Alleen wie de routine maakte, de eigenaar van de agent, wie de agent mag bewerken of een beheerder kan hem wijzigen.",
       "widgetFixed": "Deze routine houdt een widget bij. Wijzig hem via de widget.",
       "modelUnavailable": "Voor dat API-model is nog geen sleutel ingesteld in deze werkruimte.",
-      "invalidKey": "Kies een geldige API-sleutel voor dat model in deze werkruimte."
+      "invalidKey": "Kies een geldige API-sleutel voor dat model in deze werkruimte.",
+      "onceInPast": "Dat tijdstip is voorbij. Kies een nieuw tijdstip voordat je hem weer aanzet."
     },
     "run": {
       "notContinuable": "Dit antwoord kan niet meer voortgezet worden.",
@@ -19545,7 +19667,10 @@
       "nameTaken": "Er bestaat al een skill met de naam {{name}}. Kies een andere naam.",
       "runNoSteps": "Dit antwoord heeft geen herbruikbare stappen om als skill op te slaan.",
       "duplicateInput": "Twee variabelen hebben dezelfde naam ({{name}}).",
-      "stepRequired": "Een andere geselecteerde stap is afhankelijk van deze stap."
+      "stepRequired": "Een andere geselecteerde stap is afhankelijk van deze stap.",
+      "computerTooLarge": "De map van deze skill is groter dan {{maxMb}} MB. Stuur hem als .zip of GitHub-link.",
+      "computerGone": "Die skill staat niet meer op de computer. Zoek opnieuw.",
+      "computerSystem": "Een computer in systeemmodus heeft geen persoonlijke skills om op te halen."
     },
     "agentGroup": {
       "notFound": "Deze afdeling bestaat niet meer.",
@@ -20686,7 +20811,8 @@
         "step3": "Kies Sign in now, klik op Add en geef toestemming op de pagina die opent.",
         "phone": "Hij verschijnt op je telefoon zodra hij op de computer is toegevoegd.",
         "team": "Bij Team- en Enterprise-abonnementen voegt de Owner van de Claude-organisatie de connector toe in Organization settings › Connectors. Daarna klikt iedereen op Connect in Customize › Connectors.",
-        "free": "Het gratis abonnement van Claude heeft ruimte voor één eigen connector."
+        "free": "Het gratis abonnement van Claude heeft ruimte voor één eigen connector.",
+        "desktop": "Claude Desktop zonder de connector: plak dit in <code>claude_desktop_config.json</code> en open de app opnieuw (Node.js nodig)."
       },
       "claudeCode": {
         "step1": "Voer uit in de terminal:",
@@ -20759,6 +20885,12 @@
         "raycastPro": "Alleen op Raycast Pro.",
         "visualStudio": "Visual Studio 2022 17.14 of nieuwer, met GitHub Copilot.",
         "continueAgent": "Werkt alleen in de modus Agent."
+      },
+      "featured": "Aanbevolen",
+      "starter": {
+        "title": "Probeer na het verbinden te vragen:",
+        "prompt": "Gebruik DougBot om @{{handle}} te vragen om een samenvatting van wat er loopt, en wacht op het antwoord.",
+        "anyAgent": "Gebruik DougBot om mijn agents op te sommen en de juiste om een samenvatting van wat er loopt te vragen."
       }
     },
     "consent": {
@@ -20834,7 +20966,13 @@
       }
     },
     "via": "via {{name}}",
-    "viaTip": "Verstuurd door {{person}} via {{name}}, een gekoppelde app"
+    "viaTip": "Verstuurd door {{person}} via {{name}}, een gekoppelde app",
+    "useIn": {
+      "row": "Gebruiken in Claude of Gemini",
+      "title": "{{name}} gebruiken in Claude of Gemini",
+      "text": "Verbind DougBot één keer met je AI-app. Vraag daarna vanuit die app taken aan @{{handle}}, en het antwoord komt bij je terug.",
+      "all": "Alle AI-apps"
+    }
   },
   "audit": {
     "filters": "Toon",
@@ -21076,6 +21214,59 @@
       "approve": "Gevoelige gegevens ter goedkeuring gestuurd",
       "block": "Geblokkeerd om gevoelige gegevens",
       "redact": "Gevoelige gegevens gemaskeerd voor verzending"
+    },
+    "actor": {
+      "system": "Systeem",
+      "systemFor": "Systeem, namens {{person}}",
+      "routine": "Routine {{name}}",
+      "routineFor": "Routine {{name}}, namens {{person}}",
+      "agentFor": "{{name}} namens {{person}}",
+      "why": "Waarom het systeem het deed",
+      "fullName": "Volledige naam",
+      "cause": {
+        "message": "na een bericht",
+        "approval": "na een goedkeuring",
+        "routine": "door een routine",
+        "run": "tijdens het werk van een agent",
+        "job": "automatische taak",
+        "sync": "synchronisatie tussen kopieën van een agent",
+        "request": "op verzoek"
+      }
+    },
+    "operation": {
+      "kind": {
+        "duplicate_cleanup": "Systeemopruiming: dubbele kopieën verwijderd (rijen: {{n}})",
+        "sync": "Automatische synchronisatie (rijen: {{n}})",
+        "bulk_change": "Bulkwijziging (rijen: {{n}})"
+      },
+      "other": "{{summary}} (rijen: {{n}})",
+      "open": "Bekijk de rijen ({{n}})",
+      "showing": "Rijen van: {{name}}",
+      "back": "Alle activiteit"
+    },
+    "annotation": {
+      "marker": "Gecorrigeerd",
+      "title": "Correctie toegevoegd {{when}}",
+      "twinLoop": "Deze rijen zijn geschreven door de automatische synchronisatie tussen kopieën van een agent in meerdere workspaces, niet door de genoemde persoon. Van 12 tot 17 november 2026 liep die in een lus en bracht een verbinding heen en weer. Op 17 november verwijderde een opruiming de dubbele kopieën. De genoemde persoon was alleen eigenaar van de betrokken agents."
+    },
+    "integrity": {
+      "check": "Integriteit controleren",
+      "hint": "Controleert dat geen record is gewijzigd of verwijderd sinds het is geschreven",
+      "failed": "Controleren lukt nu niet. Probeer het zo opnieuw.",
+      "empty": "Nog geen records om te controleren.",
+      "whole": "Intact. Gecontroleerde records: {{n}}, tot nr. {{head}}.",
+      "recent": "De nieuwste records zijn intact: nr. {{from}} tot nr. {{head}}, {{n}} gecontroleerd.",
+      "checkAll": "Alle records controleren",
+      "broken": "Breuk bij record nr. {{seq}}.",
+      "why": {
+        "missing": "Er ontbreekt een record.",
+        "prev_hash": "Een record volgt niet meer op het vorige.",
+        "hash": "Een record is na het schrijven gewijzigd."
+      },
+      "checkpoints": "Ondertekende controlepunten die kloppen: {{good}} van {{total}}.",
+      "unchained": "Records nog te koppelen: {{n}} (binnen het uur).",
+      "seq": "Record nr.",
+      "hash": "Hash"
     }
   },
   "personalMode": {
@@ -21806,6 +21997,10 @@
     "desktop_screenshot": {
       "label": "Screenshot van het bureaublad maken",
       "description": "Bewaart een afbeelding van het bureaublad van de agent in diens map."
+    },
+    "schedule_once": {
+      "label": "Eenmalige taak plannen",
+      "description": "Plant iets dat één keer op een vast tijdstip gebeurt: een bericht aan een collega, een kanaal of WhatsApp."
     }
   },
   "browser": {
@@ -23271,12 +23466,29 @@
     "price": "Kost {{price}} credits",
     "short": "Kost {{price}}, de portemonnee heeft {{balance}}",
     "generate": "Maken",
+    "useInMedia": "Gebruiken in Media",
+    "generateFor": "Maken · {{price}} credits",
+    "isNew": "Nieuw",
+    "modelPriceImage": "{{price}} credits per beeld",
+    "modelPriceVideo": "{{price}} credits voor {{seconds}} s",
     "generating": "Versturen…",
     "startedImage": "De afbeelding wordt gemaakt. Ze verschijnt hier en in de Drive.",
     "startedVideo": "De video wordt gemaakt. Dat duurt 1 tot 5 minuten, daarna verschijnt hij hier en in de Drive.",
     "runningImage": "Afbeelding wordt gemaakt…",
     "runningVideo": "Video wordt gemaakt, 1 tot 5 minuten…",
     "failed": "Het maken is mislukt. De credits zijn teruggezet.",
+    "imageFailed": "De afbeelding is niet gelukt. De credits zijn teruggezet.",
+    "videoFailed": "De video is niet gelukt. De credits zijn teruggezet.",
+    "failedTitle": "Het is niet gelukt",
+    "refused": "De dienst heeft dit verzoek geweigerd",
+    "creditsBack": "De credits zijn teruggezet",
+    "fileGone": "Het bestand is verwijderd",
+    "open": "{{name}} openen",
+    "shownAll": "Alles",
+    "images": "Afbeeldingen",
+    "videos": "Video's",
+    "writePrompt": "Schrijven",
+    "leaves": "Saldo {{balance}} → blijft {{left}}",
     "gallery": "Gemaakt",
     "mine": "Van mij",
     "all": "Werkruimte",
@@ -23299,6 +23511,11 @@
       "monthlyHint": "Hoeveel deze agent per maand aan media mag uitgeven. 0 zet het uit.",
       "askAbove": "Om goedkeuring vragen boven",
       "askAboveHint": "Iets wat meer kost wordt een goedkeuringsverzoek in de chat. Leeg: vraagt nooit.",
+      "via": "Afbeeldingen maken met",
+      "viaHint": "Credits uit de Wallet, of het ChatGPT- (Codex) of Gemini-abonnement dat is aangemeld op een verbonden computer bij AI-accounts. Met een abonnement kosten afbeeldingen geen credits, alleen de limieten van het abonnement.",
+      "viaWallet": "Wallet-credits",
+      "viaCodex": "ChatGPT-abonnement (Codex)",
+      "viaGemini": "Gemini-abonnement",
       "never": "Vraagt nooit",
       "spent": "{{spent}} van {{monthly}} credits gebruikt deze maand"
     }
@@ -23880,7 +24097,20 @@
       "aboutLine": "{{what}} ({{where}}) in het bestand tonen",
       "untitled": "Naamloos bestand",
       "ask": "Vraag het {{name}}",
-      "ask_female": "Vraag het {{name}}"
+      "ask_female": "Vraag het {{name}}",
+      "comment": {
+        "button": "Reageren",
+        "placeholder": "Vraag hier om een wijziging",
+        "who": "{{name}} voert de wijziging uit",
+        "send": "Versturen",
+        "cancel": "Annuleren",
+        "failed": "De opmerking is niet verstuurd. Probeer het opnieuw.",
+        "open": "Open opmerking",
+        "done": "Gedaan door {{name}}",
+        "resolved": "Opgelost",
+        "resolve": "Oplossen",
+        "reopen": "Heropenen"
+      }
     },
     "office": {
       "loading": "Bestand openen…",
@@ -24984,7 +25214,12 @@
       "policies": "Regels",
       "approvals": "Goedkeuringen",
       "access": "Toegang en limieten",
-      "activity": "Activiteit"
+      "activity": "Activiteit",
+      "inventory": "Inventaris",
+      "reviews": "Controles",
+      "incidents": "Incidenten",
+      "evidence": "Audit",
+      "data": "Data"
     },
     "readOnly": "Je ziet deze instellingen. Wie de werkruimte configureert, kan ze wijzigen.",
     "save": "Opslaan",
@@ -25277,6 +25512,132 @@
       "forbidden": "Alleen wie de werkruimte configureert, agents beheert, de geschiedenis leest of acties goedkeurt, kan Toezicht openen.",
       "agentPauseForbidden": "Alleen wie deze agent beheert, kan hem pauzeren.",
       "invalid": "Sommige items zijn niet geldig. Controleer de lijsten en probeer het opnieuw."
+    },
+    "data": {
+      "title": "Data Foundation: de 15 protocollen",
+      "lead": "Zo werkt elk dataprotocol voor datagovernance nu in deze workspace. De activiteitsaantallen gaan over de laatste {{days}} dagen.",
+      "status": {
+        "active": "Actief",
+        "partial": "Gedeeltelijk",
+        "gap": "In te stellen"
+      },
+      "summary": {
+        "cataloged": "Gecatalogiseerde bronnen",
+        "catalogedValue": "{{cataloged}} van {{sources}}"
+      },
+      "protocols": {
+        "catalog": {
+          "name": "Datacatalogus",
+          "how": "Elke bron die agents lezen, met het domein en de persoon die ervoor verantwoordelijk is.",
+          "facts": "{{cataloged}} van {{sources}} bronnen gecatalogiseerd, {{owned}} met een verantwoordelijke"
+        },
+        "dictionary": {
+          "name": "MDM / Datawoordenboek",
+          "how": "De termen van elke bron en wat ze betekenen, door agents gelezen samen met de tools van de bron.",
+          "facts": "{{described}} bronnen beschreven, {{terms}} termen"
+        },
+        "classification": {
+          "name": "Dataclassificatie",
+          "how": "Openbaar, intern, vertrouwelijk of gevoelig, bij elke aanroep toegepast.",
+          "facts": "{{classified}} van {{sources}} bronnen geclassificeerd"
+        },
+        "lgpd": {
+          "name": "LGPD",
+          "how": "Persoonsgegevens (CPF, CNPJ, kaarten, PIX, e-mail, telefoon) worden herkend en gemaskeerd of tegengehouden voordat ze vertrekken.",
+          "facts": "{{masked}} bronnen gemaskeerd, {{detections}} DLP-detecties"
+        },
+        "rbac": {
+          "name": "Toegangsprofielen (RBAC)",
+          "how": "Rollen voor mensen en per agent alleen de verbindingen en rechten die hij kreeg.",
+          "facts": "{{roles}} rollen, {{agents}} agents"
+        },
+        "masking": {
+          "name": "Maskering",
+          "how": "Vertrouwelijke bronnen bereiken agents gemaskeerd, en DLP kan maskeren wat vertrekt.",
+          "facts": "{{masked}} bronnen gemaskeerd, {{maskedAnswers}} antwoorden gemaskeerd"
+        },
+        "lineage": {
+          "name": "Lineage / Traceerbaarheid",
+          "how": "Elke aanroep legt zijn run vast, de persoon erachter, de tool en de gecatalogiseerde bron die hij las.",
+          "facts": "{{toolCalls}} aanroepen vastgelegd, {{traced}} met hun bron"
+        },
+        "auditTrail": {
+          "name": "Auditlog",
+          "how": "Wie wat deed, wanneer en namens wie, exporteerbaar als CSV of JSON.",
+          "facts": "{{audit}} items"
+        },
+        "quality": {
+          "name": "Datakwaliteit",
+          "how": "Elke oplevering wordt gecontroleerd op haar doel en haar bewijs. De eigen kwaliteit van een bron wordt bij de bron gemeten.",
+          "facts": "{{incidents}} incidenten vastgelegd"
+        },
+        "versioning": {
+          "name": "Dataversiebeheer",
+          "how": "Skills, documenten en bestanden houden hun versies bij. De records van een bron worden bij de bron van versies voorzien.",
+          "facts": "{{skillRevisions}} skillversies"
+        },
+        "retention": {
+          "name": "Databewaring",
+          "how": "Hoe lang elke bron haar gegevens bewaart, vastgelegd in de catalogus.",
+          "facts": "{{retained}} van {{sources}} bronnen met bewaartermijn"
+        },
+        "accessApproval": {
+          "name": "Toegangsgoedkeuring",
+          "how": "Gevoelige bronnen en de acties die je kiest wachten op goedkeuring van een persoon.",
+          "facts": "{{approvals}} goedkeuringsverzoeken, {{sensitive}} gevoelige bronnen"
+        },
+        "observability": {
+          "name": "Waarneembaarheid",
+          "how": "Werk dat mislukte, vastliep of niet kon starten opent een incident met de verantwoordelijke persoon.",
+          "facts": "{{incidents}} incidenten, {{open}} open"
+        },
+        "cybersecurity": {
+          "name": "Cyberveiligheid",
+          "how": "Versleutelde sleutels, afgeschermde computers, toegestane domeinen en pagina's met verborgen instructies worden opgespoord.",
+          "facts": "{{promptInjections}} verborgen instructies opgespoord, {{refusals}} aanroepen gestopt door guardrails"
+        },
+        "agentGovernance": {
+          "name": "Agent- en modelgovernance",
+          "how": "Wat elke agent mag opzoeken, maken en uitvoeren, met goedkeuringen, budgetten en een stopschakelaar.",
+          "facts": "Aantal agents: {{agents}}"
+        }
+      },
+      "catalog": {
+        "title": "Datacatalogus",
+        "lead": "Elke bron die agents lezen: het domein, wie ervoor verantwoordelijk is, wat erin zit en de classificatie. Vertrouwelijke bronnen bereiken agents gemaskeerd. Gevoelige wachten bij elke toegang ook op een persoon.",
+        "empty": "Nog geen verbonden apps of databases. Verbind er een en catalogiseer hem hier.",
+        "uncataloged": "Niet gecatalogiseerd",
+        "kindConnection": "Gekoppelde app",
+        "kindDatabase": "Database",
+        "edit": "Catalogiseren",
+        "domain": "Domein",
+        "domainPlaceholder": "Financiën, Contracten, Marketplace…",
+        "owner": "Verantwoordelijke",
+        "nobody": "Nog niemand",
+        "classification": "Classificatie",
+        "classes": {
+          "none": "Niet geclassificeerd",
+          "publica": "Openbaar",
+          "interna": "Intern",
+          "confidencial": "Vertrouwelijk",
+          "sensivel": "Gevoelig"
+        },
+        "classText": {
+          "publica": "Iedereen mag het zien. Agents lezen het zoals het is.",
+          "interna": "Voor het team. Agents lezen het zoals het is.",
+          "confidencial": "Persoonsgegevens in de antwoorden worden gemaskeerd voordat een agent ze leest.",
+          "sensivel": "Gemaskeerd, en elke toegang wacht op goedkeuring van een persoon."
+        },
+        "retention": "Bewaartermijn bij de bron (dagen)",
+        "retentionText": "Hoe lang de bron deze gegevens bewaart. Hier vastgelegd en door de bron toegepast.",
+        "description": "Wat erin zit",
+        "dictionary": "Woordenboek",
+        "dictionaryText": "Eén term per regel, als term: betekenis. Agents lezen het met de tools van de bron.",
+        "dictionaryPlaceholder": "contractwaarde: de totale waarde van het contract, inclusief addenda",
+        "termsCount": "Woordenboek: {{count}}",
+        "retentionShort": "Bewaartermijn: {{days}} dagen",
+        "saved": "Catalogus opgeslagen."
+      }
     }
   },
   "meetings": {
@@ -25676,7 +26037,8 @@
       "more": "+{{count}}",
       "here_one": "{{count}} wacht hier op jou",
       "here_other": "{{count}} wachten hier op jou",
-      "see": "Bekijken"
+      "see": "Bekijken",
+      "working": "{{count}} bezig"
     }
   },
   "threads": {
@@ -27725,5 +28087,230 @@
       "without": "Zonder AI antwoorden de agents niet.",
       "later": "Niet nu"
     }
+  },
+  "aiGov": {
+    "errors": {
+      "forbidden": "Alleen eigenaren en beheerders kunnen dit doen.",
+      "neverAskReasonRequired": "Schrijf op waarom deze agent nooit vraagt voordat hij iets doet.",
+      "reviewOpen": "Er staat al een toegangscontrole open. Rond die eerst af.",
+      "reviewClosed": "Deze controle is al afgesloten.",
+      "reviewUndecided": "Houd of trek elke toegang in voordat je de controle afsluit.",
+      "cutElsewhere": "Deze toegang pas je aan op de pagina van de agent.",
+      "unanswered": "Beantwoord alle vragen om de beoordeling op te slaan."
+    },
+    "neverAsk": {
+      "reason": "Waarom hij nooit vraagt",
+      "reasonHint": "Bewaard als vastlegging van deze uitzondering. Auditors lezen het.",
+      "reasonPlaceholder": "Voorbeeld: hij maakt alleen concepten van berichten die iemand publiceert",
+      "save": "Opslaan en nooit vragen"
+    },
+    "notice": {
+      "assessmentNew": "{{name}} heeft nog geen impactbeoordeling",
+      "assessmentNewMany": "Agents zonder impactbeoordeling: {{count}}",
+      "assessmentReach": "{{name}} bereikt nu meer. Herzie de impactbeoordeling.",
+      "assessmentOverdue": "De impactbeoordeling van {{name}} moet herzien worden",
+      "accessReviewOpen": "De toegangsreview {{period}} is open. Houd of schrap wat elke agent mag gebruiken."
+    },
+    "classes": {
+      "email": "E-mail",
+      "files": "Bestanden",
+      "calendar": "Agenda",
+      "finance": "Financiën",
+      "customer_data": "Klantgegevens",
+      "code": "Broncode",
+      "web": "Internet",
+      "messaging": "Berichten",
+      "analytics": "Statistieken",
+      "tasks": "Taken",
+      "credentials": "Wachtwoorden en sleutels",
+      "database": "Databases",
+      "other": "Overige gegevens"
+    },
+    "tier": {
+      "low": "Laag risico",
+      "medium": "Gemiddeld risico",
+      "high": "Hoog risico",
+      "unassessed": "Niet beoordeeld"
+    },
+    "credential": {
+      "own_key": "Sleutel van de workspace",
+      "platform": "Sleutel van de server",
+      "plan": "Abonnement",
+      "computer_sign_in": "Aanmelding van de computer"
+    },
+    "brain": {
+      "api": "AI via sleutel",
+      "computer": "Op een computer",
+      "plan": "Abonnementsaccount"
+    },
+    "inventory": {
+      "title": "AI-systemen",
+      "lead": "Elke agent, zijn AI, wat hij bereikt en zijn risico.",
+      "empty": "Nog geen agenten.",
+      "noData": "Bereikt geen gekoppelde gegevens",
+      "overdue": "Controle te laat",
+      "reachGrew": "Bereik is gegroeid"
+    },
+    "assess": {
+      "start": "Beoordelen",
+      "again": "Opnieuw beoordelen",
+      "title": "{{name}} beoordelen",
+      "lead": "Vink aan wat voor deze agent klopt. Het risico volgt uit de antwoorden.",
+      "save": "Beoordeling opslaan",
+      "saved": "{{name}}: {{tier}}."
+    },
+    "card": {
+      "provider": "Aanbieder",
+      "model": "Model",
+      "brain": "Draait",
+      "credential": "Betaald met",
+      "owner": "Verantwoordelijke",
+      "noOwner": "Niemand",
+      "approvals": "Vraagt voor het handelt",
+      "tier": "Risico",
+      "lastReview": "Laatste controle",
+      "never": "Nooit",
+      "neverAskReason": "Vraagt nooit omdat: {{reason}}",
+      "neverAskNoReason": "Vraagt nooit, zonder opgeschreven reden.",
+      "reach": "Wat hij bereikt",
+      "noReach": "Geen eigen koppelingen of tools.",
+      "revoked": "Ontkoppeld",
+      "builtin": "Ingebouwde tools",
+      "history": "Wijzigingen",
+      "noHistory": "Geen wijzigingen vastgelegd.",
+      "openAgent": "Instellingen van de agent openen"
+    },
+    "questions": {
+      "external_contact": "Hij schrijft mensen buiten het team, zoals klanten of leveranciers",
+      "personal_data": "Hij leest persoonsgegevens van klanten of andere mensen",
+      "sensitive_data": "Hij verwerkt gevoelige gegevens, zoals gezondheid, documenten of bankgegevens",
+      "moves_money": "Hij kan geld verplaatsen of dingen kopen",
+      "decides_about_people": "Zijn werk beslist iets over een persoon, zoals een aanname, een krediet of een prijs",
+      "acts_unattended": "Hij werkt op zichzelf, zonder iemand achter de taak",
+      "changes_production": "Hij wijzigt code of live systemen, of verwijdert gegevens",
+      "publishes_publicly": "Hij publiceert namens het bedrijf",
+      "no_human_review": "Wat hij maakt bereikt mensen voordat iemand ernaar kijkt"
+    },
+    "oversight": {
+      "title": "Menselijk toezicht",
+      "lead": "Hoeveel van het gevoelige werk van elke agent een persoon besliste.",
+      "empty": "Geen gevoelige acties in deze maanden.",
+      "counts": "Een persoon besliste {{decided}} van {{sensitive}} in {{months}} maanden",
+      "neverAsk": "Agenten die nooit vragen",
+      "noReason": "Geen reden opgeschreven",
+      "exception": "Uitzondering"
+    },
+    "flows": {
+      "title": "Gegevens naar AI-aanbieders",
+      "lead": "Welke aanbieders welke agenten bedienden, en de gegevens die die agenten bereiken. Geen verslag van wat er is verstuurd.",
+      "empty": "Geen AI-aanroepen in deze maanden.",
+      "calls": "{{calls}} aanroepen door {{agents}} agenten",
+      "reachable": "Agenten die hem gebruikten bereiken: {{classes}}"
+    },
+    "reviews": {
+      "title": "Toegangscontroles",
+      "lead": "Elke toegang van een agent, gehouden of ingetrokken door wie hem beheert.",
+      "cadence": "Een controle openen",
+      "every": {
+        "manual": "Alleen met de hand",
+        "monthly": "Elke maand",
+        "quarterly": "Elk kwartaal",
+        "halfYearly": "Elk halfjaar",
+        "yearly": "Elk jaar"
+      },
+      "empty": "Nog geen controles.",
+      "progress": "{{decided}} van {{items}} beslist, {{cut}} ingetrokken",
+      "status": {
+        "open": "Open",
+        "done": "Afgesloten"
+      },
+      "see": "Bekijken",
+      "openNow": "Nu een controle openen",
+      "reviewTitle": "Controle {{period}}",
+      "reviewLead": "Houd wat de agent nog nodig heeft. Intrekken haalt de toegang meteen weg.",
+      "noItems": "Geen enkele agent heeft toegang.",
+      "items": "Te controleren toegang",
+      "builtin": "Ingebouwd: {{scope}}",
+      "cutElsewhere": "Aanpassen op de pagina van de agent",
+      "decision": {
+        "keep": "Gehouden",
+        "cut": "Ingetrokken"
+      },
+      "keep": "Houden",
+      "cut": "Intrekken",
+      "close": "Controle afsluiten",
+      "closed": "Controle afgesloten."
+    },
+    "incidents": {
+      "title": "Incidentenregister",
+      "lead": "Wat er misging met de AI, waarom, wat het oploste en wat herhaling voorkomt.",
+      "empty": "Geen incidenten vastgelegd.",
+      "system": "Vastgelegd door de server",
+      "links": "{{links}} gekoppelde vermeldingen",
+      "severity": {
+        "low": "Laag",
+        "medium": "Gemiddeld",
+        "high": "Hoog",
+        "critical": "Kritiek"
+      },
+      "status": {
+        "open": "Lopend",
+        "mitigated": "Ingedamd",
+        "closed": "Afgesloten"
+      },
+      "edit": "Bewerken",
+      "file": "Incident vastleggen",
+      "saved": "Incident opgeslagen.",
+      "filed": "Incident vastgelegd.",
+      "editTitle": "Incident bewerken",
+      "fileTitle": "Een incident vastleggen",
+      "fields": {
+        "title": "Wat er gebeurde",
+        "severity": "Ernst",
+        "status": "Status",
+        "cause": "Oorzaak",
+        "fix": "Oplossing",
+        "prevention": "Preventie"
+      },
+      "save": "Opslaan"
+    }
+  },
+  "evidence": {
+    "title": "Bewijs voor een audit",
+    "lead": "Elk record dat een ISO/IEC 42001-auditor vraagt, in één ondertekend bestand.",
+    "from": "Van",
+    "to": "Tot",
+    "generate": "Pakket maken",
+    "invalid": "Het einde ligt voor het begin.",
+    "tooLong": "Hoogstens {{days}} dagen per pakket.",
+    "integrity": {
+      "title": "Integriteit van het logboek",
+      "ok": "Gecontroleerd: geen wijziging in {{checked}} regels.",
+      "broken": "De keten breekt bij regel {{seq}}."
+    },
+    "controls": {
+      "title": "Overzicht van beheersmaatregelen",
+      "lead": "Wat het product per maatregel aantoont, en wat bij de organisatie blijft."
+    },
+    "support": {
+      "product": "Het product toont het aan",
+      "shared": "Gedeeld met de organisatie",
+      "organization": "Van de organisatie"
+    },
+    "orgDuty": "Organisatie: {{duty}}"
+  },
+  "crossMachine": {
+    "channelLabel": "Computers in dit gesprek",
+    "online": "verbonden",
+    "offline": "niet verbonden",
+    "worksOn": "Werkt op {{name}}",
+    "linkedBadge": "uit een andere werkruimte",
+    "linksTitle": "Je computers in andere werkruimtes",
+    "linksHint": "Haal een computer die je in een andere werkruimte van je hebt verbonden hierheen, zodat deze hem en zijn status ziet.",
+    "linksBring": "Hierheen halen",
+    "linksRemove": "Hier weghalen",
+    "linksFrom": "Uit {{workspace}}",
+    "linksFailed": "Kon het niet wijzigen. Probeer het opnieuw.",
+    "sameWorkspace": "Deze computer hoort al bij deze werkruimte."
   }
 }

@@ -258,6 +258,7 @@ html:not([data-pointer]) .wa-chat:focus-visible {
 }
 .wa-conv__head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
   min-height: calc(var(--control-h-md) + var(--space-4) * 2);
@@ -267,9 +268,11 @@ html:not([data-pointer]) .wa-chat:focus-visible {
 .wa-conv__back {
   display: none;
 }
-/* The face and the name with its line, which give way before the header's controls. */
+/* The face and the name with its line. Below 12rem the header's controls go to a line of their own (a narrow
+   conversation beside the CRM panel), so the name never breaks letter by letter. */
 .wa-conv__face {
   display: flex;
+  flex: 1 1 12rem;
   gap: var(--space-3);
   min-width: 0;
 }

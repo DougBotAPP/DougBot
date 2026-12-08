@@ -2579,7 +2579,14 @@
       "monthlyNone": "Nessun limite",
       "spent": "Usati questo mese: {{spent}} di {{limit}} crediti.",
       "spentNoLimit": "Usati questo mese: {{spent}} crediti. Le chiamate si fermano solo quando il saldo finisce.",
-      "pickerLeadHouse": "Ascolta ogni voce come {{name}} e scegli. Ogni anteprima costa uno o due crediti."
+      "pickerLeadHouse": "Ascolta ogni voce come {{name}} e scegli. Ogni anteprima costa uno o due crediti.",
+      "gemini": "Gemini Live",
+      "geminiOwn": "La voce di Google, con la chiave Gemini di questo workspace. Addebitata a token sul budget di ogni agente.",
+      "geminiPlatform": "La voce di Google, con la chiave Gemini dell'installazione stessa. Addebitata a token sul budget di ogni agente.",
+      "geminiNoKey": "Gemini Live ha bisogno di una chiave Gemini. Aggiungine una o scegli un'altra voce.",
+      "geminiAddKey": "Aggiungi una chiave Gemini",
+      "geminiPhone": "Gemini Live chiama dal sito e dall'app desktop. Dal telefono, le chiamate usano GPT-Live quando c'è una chiave per lui.",
+      "pickerLeadGemini": "Ascolta ogni voce come {{name}} e scegline una. Ogni prova è una breve sessione di Gemini Live."
     },
     "phoneLine": {
       "title": "Chiamate telefoniche",
@@ -2630,6 +2637,15 @@
         "brazilian": "Brasiliano",
         "filipino": "Filippino",
         "southernUs": "Sud degli USA"
+      },
+      "trait": {
+        "breezy": "Leggera",
+        "informative": "Informativa",
+        "excitable": "Vivace",
+        "firm": "Decisa",
+        "youthful": "Giovanile",
+        "upbeat": "Allegra",
+        "bright": "Luminosa"
       }
     },
     "errors": {
@@ -2652,7 +2668,10 @@
       "noHouse": "La voce della casa non è disponibile qui.",
       "badLimit": "Un limite è un numero intero di crediti.",
       "agentForbidden": "Non puoi parlare con questo agente qui.",
-      "tooManyAgents": "Una chiamata può avere al massimo 5 agenti."
+      "tooManyAgents": "Una chiamata può avere al massimo 5 agenti.",
+      "noGemini": "Gemini Live non è disponibile qui.",
+      "noGeminiKey": "Gemini Live ha bisogno di una chiave Gemini in questo workspace.",
+      "geminiApp": "Le chiamate qui usano Gemini Live. Chiama dal sito o dall'app desktop."
     }
   },
   "missions": {
@@ -6134,6 +6153,7 @@
     "previewFailed": "Impossibile mostrare l'anteprima. Scarica il file per aprirlo.",
     "imageAlt": "Immagine: {{title}}",
     "imageMaking": "Creazione dell’immagine…",
+    "videoMaking": "Creazione del video…",
     "pdfFrame": "PDF: {{title}}",
     "tooBigToPreview": "Troppo grande per l'anteprima. Scaricalo per aprirlo.",
     "downloadOnly": "Nessuna anteprima per questo tipo di file. Scaricalo per aprirlo.",
@@ -10446,7 +10466,7 @@
     "skipFailed": "Impossibile saltare la domanda. Riprova.",
     "dismissed": "{{name}} ha saltato questa domanda.",
     "dismissedByYou": "Hai saltato questa domanda.",
-    "orAnswerInChat": "Oppure rispondi nella chat qui sotto"
+    "answerHere": "Rispondi qui sulla scheda o cita questa domanda nella chat"
   },
   "approval": {
     "expiredChip": "Scaduta · {{when}}",
@@ -10665,9 +10685,13 @@
       "unapproved": "Nessuno l'ha approvata in tempo, quindi non è stato fatto nulla."
     },
     "titles": {
-      "run_code": "Esegui codice {{language}}",
+      "run_code": "Eseguire un'azione sul computer",
+      "run_as_admin": "Eseguire un'azione da amministratore sul computer",
+      "run_code_keys": "Usare la chiave salvata {{keys}}",
+      "run_code_push": "Inviare le modifiche al repository",
+      "run_code_github": "Aggiornare GitHub direttamente",
       "upload_file": "Invia {{path}} a Drive",
-      "run_skill_script": "Esegui lo script {{path}} della skill {{skill}}",
+      "run_skill_script": "Usare la skill {{skill}}",
       "post_message": "Pubblica in #{{channel}}",
       "request_permission": "Attiva: {{permission}}",
       "delete_branches_one": "Elimina {{count}} branch in {{repo}}",
@@ -13395,6 +13419,10 @@
       "label": "Pubblicare",
       "description": "Pubblicare sull'account, con immagini o un video dal Drive. Eliminare un post chiede l'approvazione."
     },
+    "x_dm_write": {
+      "label": "Inviare messaggi diretti",
+      "description": "Scrivere la bozza di un messaggio diretto dall'account a una persona. Ognuno è una scheda che parte solo quando qualcuno preme Invia."
+    },
     "threads_posts_read": {
       "label": "Leggere i post",
       "description": "Leggere i post dell'account, le risposte, le menzioni e i risultati."
@@ -14343,6 +14371,16 @@
     }
   },
   "routines": {
+    "sleeps": {
+      "title": "Le routine si fermano quando questo computer va in stop",
+      "text": "Un server sempre acceso fa lavorare i tuoi agenti giorno e notte.",
+      "here": "Questo computer",
+      "hereState": "Si ferma in stop",
+      "server": "Un server",
+      "serverState": "Sempre acceso",
+      "move": "Passa a un server",
+      "later": "Non ora"
+    },
     "filters": "Filtra routine",
     "agentFilter": "Agente",
     "ai": {
@@ -14909,6 +14947,9 @@
       "portal": {
         "adjust_requested": "Il cliente ha chiesto modifiche nel portale",
         "post_approved": "Post approvato nel portale"
+      },
+      "mcp": {
+        "event": "Un server MCP ha inviato un evento"
       }
     },
     "when": {
@@ -14958,7 +14999,16 @@
         "when_past": "Quel momento è già passato.",
         "when_nonexistent": "Quell'orario non esiste in questo fuso orario (ora legale).",
         "when_unreadable": "Non sono riuscito a capire quando. Prova con “domani alle 9”."
-      }
+      },
+      "type": {
+        "label": "Tipo",
+        "once": "Attività una tantum",
+        "recurring": "Routine ricorrente"
+      },
+      "onceWhen": "Quando",
+      "oncePlaceholder": "Es.: domani alle 17",
+      "onceRepeats": "Questo si ripete. Scegli Routine ricorrente.",
+      "newOnce": "Nuova attività una tantum"
     },
     "copyName": "{{name}} (copia)",
     "state": {
@@ -15117,7 +15167,57 @@
     },
     "pausedRunningToast": "Routine in pausa. Anche l'esecuzione in corso si è fermata.",
     "deleteBodyRunning": "Smette di essere eseguita ed esce dall'elenco, e si ferma anche l'esecuzione in corso. Le esecuzioni passate restano nella cronologia.",
-    "detailsHidden": "Lo vedono solo chi l'ha creata, il proprietario dell'agente, chi può modificare l'agente, gli admin e le persone nella conversazione."
+    "detailsHidden": "Lo vedono solo chi l'ha creata, il proprietario dell'agente, chi può modificare l'agente, gli admin e le persone nella conversazione.",
+    "onceChip": "Attività una tantum",
+    "recurringChip": "Ricorrente",
+    "kindLabel": "Tipo",
+    "kind": {
+      "all": "Tutte",
+      "recurring": "Routine",
+      "once": "Attività una tantum",
+      "done": "Fatte"
+    },
+    "mcpEvents": {
+      "title": "Eventi dei server MCP",
+      "intro": "L'agente parte quando un server MCP collegato invia qualcosa che corrisponde. Quello che il server invia arriva all'agente come contenuto esterno, mai come istruzione.",
+      "afterSave": "Salva prima la routine. Poi scegli il server MCP che aspetta.",
+      "hidden": "Solo chi gestisce questa routine vede i server che aspetta.",
+      "empty": "Questa routine non aspetta ancora nessun server MCP.",
+      "noServers": "Nessun server MCP è ancora collegato. Collegane uno nelle impostazioni dei connettori.",
+      "server": "Server MCP",
+      "mode": "Aspettare",
+      "modes": {
+        "notifications": "Notifiche",
+        "resource": "Una modifica a una risorsa",
+        "poll": "Uno strumento, consultato"
+      },
+      "method": "Notifica",
+      "methodHint": "Il nome della notifica, come notifications/message. Un nome che finisce con /* prende ogni notifica sotto di esso, e * le prende tutte.",
+      "resource": "Indirizzo della risorsa",
+      "pollTool": "Strumento che legge soltanto",
+      "pollEvery": "Consulta ogni (minuti)",
+      "filter": "Filtro (facoltativo)",
+      "filterHint": "JSON con equals (un valore in un percorso dell'evento) o contains (un testo al suo interno). Ogni voce deve corrispondere.",
+      "filterInvalid": "Questo filtro non è un JSON valido.",
+      "add": "Aggiungi",
+      "listening": "In ascolto",
+      "waiting": "Non ancora in ascolto",
+      "lastEvent": "Ultimo evento {{when}}",
+      "polls": "{{tool}} ogni {{minutes}} min",
+      "reconnect": "Ricollega",
+      "remove": "Rimuovi",
+      "errors": {
+        "agentCannotRead": "L'agente della routine non può leggere questo server MCP. Dagli prima l'accesso in lettura.",
+        "pollToolNotRead": "Scegli uno strumento di questo server MCP che legge soltanto.",
+        "method": "Una notifica è come notifications/message, notifications/* o *.",
+        "resourceInvalid": "Una risorsa è un indirizzo come file:///report.md.",
+        "filterInvalid": "Questo filtro non si può usare. Controlla i percorsi e i valori.",
+        "pollInterval": "Consulta tra ogni minuto e una volta al giorno.",
+        "tooMany": "Una routine aspetta al massimo 10 server.",
+        "connectionNotFound": "Questo server MCP non è più collegato.",
+        "notMcpRoutine": "Questa routine non parte con eventi MCP."
+      }
+    }
   },
   "filters": {
     "clear": "Cancella {{name}}",
@@ -15501,7 +15601,8 @@
     "editLinkNote": "Questa skill viene da un link: “Aggiorna dal link” sostituisce ciò che modifichi qui.",
     "newVersion": "Salvando si crea una nuova versione.",
     "tab": {
-      "github": "Link GitHub",
+      "github": "GitHub",
+      "computer": "Computer",
       "zip": "Carica .zip",
       "write": "Scrivi"
     },
@@ -15552,6 +15653,14 @@
     "zipNotZip": "{{name}} non è un .zip. Invia la cartella della skill compressa in .zip.",
     "zipFromChat": "{{name}}, dal file {{file}} inviato nella conversazione",
     "zipMissing": "Scegli un file .zip.",
+    "computerLooking": "Cerco le skill sul tuo computer…",
+    "computerLead": "Skill di Claude Code e Codex su {{computer}}. Le nuove sono già selezionate.",
+    "computerPick": "Computer",
+    "computerNone": "{{computer}} non ha skill di Claude Code o Codex.",
+    "computerOffline": "{{computer}} è offline. Accendilo, apri l'app lì e cerca di nuovo.",
+    "computerOutdated": "Aggiorna l'app su {{computer}} per portare le sue skill.",
+    "computerSystem": "{{computer}} funziona in modalità sistema e non ha skill personali.",
+    "computerAgain": "Cerca di nuovo",
     "name": "Nome",
     "description": "Quando usarla",
     "descriptionHelp": "Una frase: l'agente la legge per decidere se aprire la skill.",
@@ -18225,6 +18334,7 @@
       "get_users": "Elenca persone",
       "list_documents": "Elenca documenti",
       "send_message": "Invia messaggio",
+      "send_direct_message": "Invia messaggio diretto",
       "post_message": "Pubblica messaggio",
       "schedule_message": "Programma messaggio",
       "updates_slack_message": "Modifica messaggio",
@@ -18786,7 +18896,8 @@
       "list_videos": "Elencare i video",
       "get_creator_info": "Vedere le opzioni di pubblicazione",
       "get_post_status": "Vedere lo stato del caricamento",
-      "upload_draft": "Inviare alle bozze"
+      "upload_draft": "Inviare alle bozze",
+      "schedule_once": "Pianifica attività una tantum"
     }
   },
   "toolReview": {
@@ -19756,7 +19867,17 @@
       "metaUnsupported": "Un numero sull'API ufficiale di Meta non può farlo.",
       "noPix": "Aggiungi prima una chiave Pix nelle impostazioni del numero.",
       "shortcutTaken": "Un'altra risposta rapida usa già questa scorciatoia.",
-      "voiceUnavailable": "La voce non è disponibile in questo momento. Riprova tra poco."
+      "voiceUnavailable": "La voce non è disponibile in questo momento. Riprova tra poco.",
+      "suggestionStale": "Questo suggerimento è già stato inviato o modificato."
+    },
+    "agentMail": {
+      "off": "Le caselle di posta degli agenti non sono attive qui.",
+      "exists": "Questo agente ha già una casella di posta.",
+      "invalidAddress": "Usa lettere, numeri, trattini o trattini bassi, fino a 32.",
+      "addressTaken": "Questo indirizzo è già in uso. Provane un altro.",
+      "none": "Questo agente non ha una casella di posta.",
+      "messageNotFound": "Questa email non c'è più.",
+      "attachmentNotFound": "Questo allegato non c'è più."
     },
     "bugReport": {
       "inviteInvalid": "Questo link di invito non funziona più. Chiedine uno nuovo.",
@@ -19938,7 +20059,8 @@
       "editorOnly": "Solo chi ha creato la routine, il responsabile dell'agente, chi può modificare l'agente o un admin può modificarla.",
       "widgetFixed": "Questa routine tiene aggiornato un widget. Modificala dal suo widget.",
       "modelUnavailable": "Quel modello API non ha ancora una chiave configurata in questo spazio di lavoro.",
-      "invalidKey": "Scegli una chiave API valida per quel modello in questo spazio di lavoro."
+      "invalidKey": "Scegli una chiave API valida per quel modello in questo spazio di lavoro.",
+      "onceInPast": "Quell'ora è passata. Scegline una nuova prima di riattivarla."
     },
     "run": {
       "notContinuable": "Questa risposta non può più essere continuata.",
@@ -20082,7 +20204,10 @@
       "nameTaken": "Esiste già una skill chiamata {{name}}. Scegli un altro nome.",
       "runNoSteps": "Questa risposta non ha passaggi riutilizzabili da salvare come skill.",
       "duplicateInput": "Due variabili hanno lo stesso nome ({{name}}).",
-      "stepRequired": "Un altro passaggio selezionato dipende da questo passaggio."
+      "stepRequired": "Un altro passaggio selezionato dipende da questo passaggio.",
+      "computerTooLarge": "La cartella di questa skill supera i {{maxMb}} MB. Inviala come .zip o link GitHub.",
+      "computerGone": "Quella skill non è più sul computer. Cerca di nuovo.",
+      "computerSystem": "Un computer in modalità sistema non ha skill personali da portare."
     },
     "agentGroup": {
       "notFound": "Questo reparto non esiste più.",
@@ -21233,7 +21358,8 @@
         "step3": "Scegli Accedi ora, fai clic su Aggiungi e autorizza nella pagina che si apre.",
         "phone": "Compare sul telefono una volta aggiunto sul computer.",
         "team": "Nei piani Team ed Enterprise, il Proprietario dell'organizzazione Claude aggiunge il connettore in Impostazioni dell'organizzazione › Connettori. Poi ogni persona fa clic su Collega in Personalizza › Connettori.",
-        "free": "Il piano gratuito di Claude ha spazio per un connettore personalizzato."
+        "free": "Il piano gratuito di Claude ha spazio per un connettore personalizzato.",
+        "desktop": "Claude Desktop senza il connettore: incolla questo in <code>claude_desktop_config.json</code> e riapri l’app (serve Node.js)."
       },
       "claudeCode": {
         "step1": "Esegui nel terminale:",
@@ -21306,6 +21432,12 @@
         "raycastPro": "Solo con Raycast Pro.",
         "visualStudio": "Visual Studio 2022 17.14 o più recente, con GitHub Copilot.",
         "continueAgent": "Funziona solo in modalità Agent."
+      },
+      "featured": "Consigliato",
+      "starter": {
+        "title": "Una volta collegato, prova a chiedere:",
+        "prompt": "Usa DougBot per chiedere a @{{handle}} un riepilogo di ciò che è in corso e aspetta la risposta.",
+        "anyAgent": "Usa DougBot per elencare i miei agenti e chiedere a quello giusto un riepilogo di ciò che è in corso."
       }
     },
     "consent": {
@@ -21381,7 +21513,13 @@
       }
     },
     "via": "tramite {{name}}",
-    "viaTip": "Inviato da {{person}} tramite {{name}}, un'app collegata"
+    "viaTip": "Inviato da {{person}} tramite {{name}}, un'app collegata",
+    "useIn": {
+      "row": "Usa in Claude o Gemini",
+      "title": "Usa {{name}} in Claude o Gemini",
+      "text": "Collega DougBot alla tua app di IA una volta. Poi chiedi compiti a @{{handle}} da lì, e la risposta torna a te.",
+      "all": "Tutte le app di IA"
+    }
   },
   "audit": {
     "filters": "Mostra",
@@ -21623,6 +21761,59 @@
       "approve": "Dati sensibili mandati in approvazione",
       "block": "Bloccato per dati sensibili",
       "redact": "Dati sensibili mascherati prima dell'invio"
+    },
+    "actor": {
+      "system": "Sistema",
+      "systemFor": "Sistema, per conto di {{person}}",
+      "routine": "Routine {{name}}",
+      "routineFor": "Routine {{name}}, per conto di {{person}}",
+      "agentFor": "{{name}} per conto di {{person}}",
+      "why": "Perché il sistema l'ha fatto",
+      "fullName": "Nome completo",
+      "cause": {
+        "message": "dopo un messaggio",
+        "approval": "dopo un'approvazione",
+        "routine": "da una routine",
+        "run": "durante il lavoro di un agente",
+        "job": "attività automatica",
+        "sync": "sincronizzazione tra copie di un agente",
+        "request": "su richiesta"
+      }
+    },
+    "operation": {
+      "kind": {
+        "duplicate_cleanup": "Pulizia del sistema: rimosse copie duplicate (righe: {{n}})",
+        "sync": "Sincronizzazione automatica (righe: {{n}})",
+        "bulk_change": "Modifica in blocco (righe: {{n}})"
+      },
+      "other": "{{summary}} (righe: {{n}})",
+      "open": "Vedi le righe ({{n}})",
+      "showing": "Righe di: {{name}}",
+      "back": "Tutta l'attività"
+    },
+    "annotation": {
+      "marker": "Corretto",
+      "title": "Correzione aggiunta {{when}}",
+      "twinLoop": "Queste righe sono state scritte dalla sincronizzazione automatica tra copie di un agente in più spazi di lavoro, non dalla persona indicata. Dal 12 al 17 novembre 2026 è andata in loop, portando una connessione avanti e indietro. Il 17 novembre una pulizia ha rimosso le copie duplicate. La persona indicata era solo proprietaria degli agenti coinvolti."
+    },
+    "integrity": {
+      "check": "Verifica integrità",
+      "hint": "Controlla che nessun record sia stato cambiato o rimosso da quando è stato scritto",
+      "failed": "Impossibile verificare ora. Riprova tra poco.",
+      "empty": "Ancora nessun record da verificare.",
+      "whole": "Integro. Record controllati: {{n}}, fino al n. {{head}}.",
+      "recent": "I record più recenti sono integri: dal n. {{from}} al n. {{head}}, {{n}} controllati.",
+      "checkAll": "Verifica tutti i record",
+      "broken": "Rottura al record n. {{seq}}.",
+      "why": {
+        "missing": "Manca un record.",
+        "prev_hash": "Un record non segue più il precedente.",
+        "hash": "Un record è stato cambiato dopo essere stato scritto."
+      },
+      "checkpoints": "Punti di controllo firmati che corrispondono: {{good}} su {{total}}.",
+      "unchained": "Record ancora da concatenare: {{n}} (entro un'ora).",
+      "seq": "Record n.",
+      "hash": "Hash"
     }
   },
   "personalMode": {
@@ -22359,6 +22550,10 @@
     "desktop_screenshot": {
       "label": "Fai uno screenshot del desktop",
       "description": "Salva un'immagine del desktop dell'agente nella sua cartella."
+    },
+    "schedule_once": {
+      "label": "Pianifica attività una tantum",
+      "description": "Pianifica qualcosa da fare una sola volta a un'ora precisa: un messaggio a un collega, un canale o WhatsApp."
     }
   },
   "browser": {
@@ -23856,12 +24051,29 @@
     "price": "Costa {{price}} crediti",
     "short": "Costa {{price}}, il portafoglio ha {{balance}}",
     "generate": "Genera",
+    "useInMedia": "Usa in Media",
+    "generateFor": "Genera · {{price}} crediti",
+    "isNew": "Nuovo",
+    "modelPriceImage": "{{price}} crediti",
+    "modelPriceVideo": "{{price}} crediti per {{seconds}} s",
     "generating": "Invio…",
     "startedImage": "Sto generando l'immagine. Compare qui e nel Drive.",
     "startedVideo": "Sto generando il video. Ci vogliono da 1 a 5 minuti, poi compare qui e nel Drive.",
     "runningImage": "Generazione dell'immagine…",
     "runningVideo": "Generazione del video, da 1 a 5 minuti…",
     "failed": "La generazione non è riuscita. I crediti sono stati restituiti.",
+    "imageFailed": "L'immagine non è riuscita. I crediti sono tornati.",
+    "videoFailed": "Il video non è riuscito. I crediti sono tornati.",
+    "failedTitle": "Non è riuscita",
+    "refused": "Il servizio ha rifiutato questa richiesta",
+    "creditsBack": "I crediti sono tornati",
+    "fileGone": "Il file è stato eliminato",
+    "open": "Apri {{name}}",
+    "shownAll": "Tutto",
+    "images": "Immagini",
+    "videos": "Video",
+    "writePrompt": "Scrivi",
+    "leaves": "Saldo {{balance}} → restano {{left}}",
     "gallery": "Generazioni",
     "mine": "Mie",
     "all": "Dello spazio di lavoro",
@@ -23884,6 +24096,11 @@
       "monthlyHint": "Quanto questo agente può spendere in un mese per generare media. 0 lo disattiva.",
       "askAbove": "Chiedi l'approvazione sopra",
       "askAboveHint": "Una generazione più costosa diventa una richiesta di approvazione nella chat. Vuoto: non chiede mai.",
+      "via": "Crea immagini con",
+      "viaHint": "Crediti del Portafoglio, oppure l’abbonamento ChatGPT (Codex) o Gemini collegato su un computer in Account IA. Con un abbonamento le immagini non consumano crediti, solo i limiti del piano.",
+      "viaWallet": "Crediti del Portafoglio",
+      "viaCodex": "Abbonamento ChatGPT (Codex)",
+      "viaGemini": "Abbonamento Gemini",
       "never": "Non chiede mai",
       "spent": "{{spent}} di {{monthly}} crediti usati questo mese"
     }
@@ -24471,7 +24688,20 @@
       "aboutLine": "Mostra {{what}} ({{where}}) nel file",
       "untitled": "File senza nome",
       "ask": "Chiedi a {{name}}",
-      "ask_female": "Chiedi a {{name}}"
+      "ask_female": "Chiedi a {{name}}",
+      "comment": {
+        "button": "Commenta",
+        "placeholder": "Chiedi una modifica qui",
+        "who": "{{name}} fa la modifica",
+        "send": "Invia",
+        "cancel": "Annulla",
+        "failed": "Il commento non è partito. Riprova.",
+        "open": "Commento aperto",
+        "done": "Fatto da {{name}}",
+        "resolved": "Risolto",
+        "resolve": "Risolvi",
+        "reopen": "Riapri"
+      }
     },
     "office": {
       "loading": "Apertura del file…",
@@ -25596,7 +25826,12 @@
       "policies": "Regole",
       "approvals": "Approvazioni",
       "access": "Accesso e limiti",
-      "activity": "Attività"
+      "activity": "Attività",
+      "inventory": "Inventario",
+      "reviews": "Revisioni",
+      "incidents": "Incidenti",
+      "evidence": "Audit",
+      "data": "Dati"
     },
     "readOnly": "Vedi queste impostazioni. Chi configura lo spazio di lavoro può cambiarle.",
     "save": "Salva",
@@ -25889,6 +26124,132 @@
       "forbidden": "Solo chi configura lo spazio di lavoro, gestisce gli agenti, legge la cronologia o approva le azioni può aprire Controllo.",
       "agentPauseForbidden": "Solo chi gestisce questo agente può metterlo in pausa.",
       "invalid": "Alcune voci non sono valide. Controlla gli elenchi e riprova."
+    },
+    "data": {
+      "title": "Data Foundation: i 15 protocolli",
+      "lead": "Come funziona ora ogni protocollo di governance dei dati in questo workspace. I conteggi di attività coprono gli ultimi {{days}} giorni.",
+      "status": {
+        "active": "Attivo",
+        "partial": "Parziale",
+        "gap": "Da configurare"
+      },
+      "summary": {
+        "cataloged": "Fonti catalogate",
+        "catalogedValue": "{{cataloged}} su {{sources}}"
+      },
+      "protocols": {
+        "catalog": {
+          "name": "Catalogo dati",
+          "how": "Ogni fonte letta dagli agenti, con il suo dominio e la persona che ne risponde.",
+          "facts": "{{cataloged}} fonti catalogate su {{sources}}, {{owned}} con una persona responsabile"
+        },
+        "dictionary": {
+          "name": "MDM / Dizionario dei dati",
+          "how": "I termini di ogni fonte e il loro significato, letti dagli agenti insieme agli strumenti della fonte.",
+          "facts": "{{described}} fonti descritte, {{terms}} termini"
+        },
+        "classification": {
+          "name": "Classificazione dei dati",
+          "how": "Pubblica, interna, riservata o sensibile, applicata a ogni chiamata.",
+          "facts": "{{classified}} fonti classificate su {{sources}}"
+        },
+        "lgpd": {
+          "name": "LGPD",
+          "how": "I dati personali (CPF, CNPJ, carte, PIX, e-mail, telefono) vengono rilevati e mascherati o trattenuti prima di uscire.",
+          "facts": "{{masked}} fonti mascherate, {{detections}} rilevamenti DLP"
+        },
+        "rbac": {
+          "name": "Profili di accesso (RBAC)",
+          "how": "Ruoli per le persone e, per ogni agente, solo le connessioni e i permessi che ha ricevuto.",
+          "facts": "{{roles}} ruoli, {{agents}} agenti"
+        },
+        "masking": {
+          "name": "Mascheramento",
+          "how": "Le fonti riservate arrivano mascherate agli agenti, e il DLP può mascherare ciò che esce.",
+          "facts": "{{masked}} fonti mascherate, {{maskedAnswers}} risposte mascherate"
+        },
+        "lineage": {
+          "name": "Lineage / Tracciabilità",
+          "how": "Ogni chiamata registra la sua esecuzione, la persona dietro, lo strumento e la fonte catalogata che ha letto.",
+          "facts": "{{toolCalls}} chiamate registrate, {{traced}} con la loro fonte"
+        },
+        "auditTrail": {
+          "name": "Registro di audit",
+          "how": "Chi ha fatto cosa, quando e per conto di chi, esportabile in CSV o JSON.",
+          "facts": "{{audit}} voci"
+        },
+        "quality": {
+          "name": "Qualità dei dati",
+          "how": "Ogni consegna viene verificata rispetto al suo obiettivo e alla sua prova. La qualità propria di una fonte si misura alla fonte.",
+          "facts": "{{incidents}} incidenti registrati"
+        },
+        "versioning": {
+          "name": "Versionamento dei dati",
+          "how": "Skill, documenti e file mantengono le loro versioni. I record di una fonte sono versionati alla fonte.",
+          "facts": "{{skillRevisions}} versioni di skill"
+        },
+        "retention": {
+          "name": "Conservazione dei dati",
+          "how": "Per quanto tempo ogni fonte conserva i suoi dati, indicato nel catalogo.",
+          "facts": "{{retained}} fonti su {{sources}} con conservazione"
+        },
+        "accessApproval": {
+          "name": "Approvazione degli accessi",
+          "how": "Le fonti sensibili e le azioni che scegli aspettano l'approvazione di una persona.",
+          "facts": "{{approvals}} richieste di approvazione, {{sensitive}} fonti sensibili"
+        },
+        "observability": {
+          "name": "Osservabilità",
+          "how": "Il lavoro fallito, bloccato o mai partito apre un incidente con la persona responsabile.",
+          "facts": "{{incidents}} incidenti, {{open}} aperti"
+        },
+        "cybersecurity": {
+          "name": "Cybersicurezza",
+          "how": "Chiavi cifrate, computer isolati, domini consentiti e pagine con istruzioni nascoste rilevate.",
+          "facts": "{{promptInjections}} istruzioni nascoste rilevate, {{refusals}} chiamate fermate dai guardrail"
+        },
+        "agentGovernance": {
+          "name": "Governance di agenti e modelli",
+          "how": "Cosa ogni agente può consultare, produrre ed eseguire, con approvazioni, budget e un interruttore di arresto.",
+          "facts": "{{agents}} agenti"
+        }
+      },
+      "catalog": {
+        "title": "Catalogo dati",
+        "lead": "Ogni fonte letta dagli agenti: il suo dominio, chi ne risponde, cosa contiene e la sua classificazione. Le fonti riservate arrivano mascherate agli agenti. Quelle sensibili aspettano anche una persona a ogni accesso.",
+        "empty": "Ancora nessuna app o database collegato. Collegane uno e catalogalo qui.",
+        "uncataloged": "Non catalogata",
+        "kindConnection": "App collegata",
+        "kindDatabase": "Database",
+        "edit": "Cataloga",
+        "domain": "Dominio",
+        "domainPlaceholder": "Finanza, Contratti, Marketplace…",
+        "owner": "Persona responsabile",
+        "nobody": "Ancora nessuno",
+        "classification": "Classificazione",
+        "classes": {
+          "none": "Non classificata",
+          "publica": "Pubblica",
+          "interna": "Interna",
+          "confidencial": "Riservata",
+          "sensivel": "Sensibile"
+        },
+        "classText": {
+          "publica": "Chiunque può vederla. Gli agenti la leggono così com'è.",
+          "interna": "Per il team. Gli agenti la leggono così com'è.",
+          "confidencial": "I dati personali nelle sue risposte vengono mascherati prima che un agente li legga.",
+          "sensivel": "Mascherata, e ogni accesso aspetta l'approvazione di una persona."
+        },
+        "retention": "Conservazione alla fonte (giorni)",
+        "retentionText": "Per quanto tempo la fonte conserva questi dati. Indicata qui e applicata dalla fonte.",
+        "description": "Cosa contiene",
+        "dictionary": "Dizionario",
+        "dictionaryText": "Un termine per riga, come termine: significato. Gli agenti lo leggono con gli strumenti della fonte.",
+        "dictionaryPlaceholder": "valore contrattuale: il valore totale del contratto, addendum inclusi",
+        "termsCount": "Dizionario: {{count}}",
+        "retentionShort": "Conservazione: {{days}} giorni",
+        "saved": "Catalogo salvato."
+      }
     }
   },
   "meetings": {
@@ -26293,7 +26654,8 @@
       "here_one": "{{count}} ti aspetta qui",
       "here_many": "{{count}} ti aspettano qui",
       "here_other": "{{count}} ti aspettano qui",
-      "see": "Vedi"
+      "see": "Vedi",
+      "working": "{{count}} in corso"
     }
   },
   "threads": {
@@ -28390,5 +28752,230 @@
       "without": "Senza un'IA, gli agenti non rispondono.",
       "later": "Non ora"
     }
+  },
+  "aiGov": {
+    "errors": {
+      "forbidden": "Solo i proprietari e gli amministratori possono farlo.",
+      "neverAskReasonRequired": "Scrivi perché questo agente non chiede mai prima di agire.",
+      "reviewOpen": "C’è già una revisione degli accessi aperta. Prima completala.",
+      "reviewClosed": "Questa revisione è già chiusa.",
+      "reviewUndecided": "Tieni o togli ogni accesso prima di chiudere la revisione.",
+      "cutElsewhere": "Questo accesso si cambia nella pagina dell’agente.",
+      "unanswered": "Rispondi a tutte le domande per salvare la valutazione."
+    },
+    "neverAsk": {
+      "reason": "Perché non chiede mai",
+      "reasonHint": "Resta come traccia di questa eccezione. I revisori la leggono.",
+      "reasonPlaceholder": "Esempio: scrive solo bozze di post che una persona pubblica",
+      "save": "Salva e non chiedere mai"
+    },
+    "notice": {
+      "assessmentNew": "{{name}} non ha ancora una valutazione d'impatto",
+      "assessmentNewMany": "Agenti senza valutazione d'impatto: {{count}}",
+      "assessmentReach": "{{name}} ora raggiunge di più. Rivedi la sua valutazione d'impatto.",
+      "assessmentOverdue": "La valutazione d'impatto di {{name}} va rivista",
+      "accessReviewOpen": "La revisione degli accessi {{period}} è aperta. Mantieni o togli ciò che ogni agente può usare."
+    },
+    "classes": {
+      "email": "Email",
+      "files": "File",
+      "calendar": "Calendario",
+      "finance": "Finanza",
+      "customer_data": "Dati dei clienti",
+      "code": "Codice",
+      "web": "Internet",
+      "messaging": "Messaggi",
+      "analytics": "Metriche",
+      "tasks": "Attività",
+      "credentials": "Password e chiavi",
+      "database": "Database",
+      "other": "Altri dati"
+    },
+    "tier": {
+      "low": "Rischio basso",
+      "medium": "Rischio medio",
+      "high": "Rischio alto",
+      "unassessed": "Non valutato"
+    },
+    "credential": {
+      "own_key": "Chiave del workspace",
+      "platform": "Chiave del server",
+      "plan": "Abbonamento",
+      "computer_sign_in": "Accesso del computer"
+    },
+    "brain": {
+      "api": "IA con chiave",
+      "computer": "Su un computer",
+      "plan": "Account in abbonamento"
+    },
+    "inventory": {
+      "title": "Sistemi di IA",
+      "lead": "Ogni agente, la sua IA, cosa raggiunge e il suo rischio.",
+      "empty": "Ancora nessun agente.",
+      "noData": "Non raggiunge dati collegati",
+      "overdue": "Revisione in ritardo",
+      "reachGrew": "La sua portata è cresciuta"
+    },
+    "assess": {
+      "start": "Valuta",
+      "again": "Valuta di nuovo",
+      "title": "Valuta {{name}}",
+      "lead": "Segna cosa vale per questo agente. Il rischio viene dalle risposte.",
+      "save": "Salva valutazione",
+      "saved": "{{name}}: {{tier}}."
+    },
+    "card": {
+      "provider": "Fornitore",
+      "model": "Modello",
+      "brain": "Funziona",
+      "credential": "Pagato con",
+      "owner": "Responsabile",
+      "noOwner": "Nessuno",
+      "approvals": "Chiede prima di agire",
+      "tier": "Rischio",
+      "lastReview": "Ultima revisione",
+      "never": "Mai",
+      "neverAskReason": "Non chiede mai perché: {{reason}}",
+      "neverAskNoReason": "Non chiede mai, senza un motivo scritto.",
+      "reach": "Cosa raggiunge",
+      "noReach": "Nessuna connessione o strumento proprio.",
+      "revoked": "Scollegato",
+      "builtin": "Strumenti integrati",
+      "history": "Modifiche",
+      "noHistory": "Nessuna modifica registrata.",
+      "openAgent": "Apri le impostazioni dell’agente"
+    },
+    "questions": {
+      "external_contact": "Scrive a persone fuori dal team, come clienti o fornitori",
+      "personal_data": "Legge dati personali di clienti o di altre persone",
+      "sensitive_data": "Tratta dati sensibili, come salute, documenti o dati bancari",
+      "moves_money": "Può spostare denaro o comprare cose",
+      "decides_about_people": "Il suo lavoro decide qualcosa su una persona, come un’assunzione, un credito o un prezzo",
+      "acts_unattended": "Lavora da solo, senza nessuno dietro l’attività",
+      "changes_production": "Cambia codice o sistemi in produzione, o cancella dati",
+      "publishes_publicly": "Pubblica a nome dell’azienda",
+      "no_human_review": "Quello che fa arriva alle persone prima che qualcuno lo guardi"
+    },
+    "oversight": {
+      "title": "Supervisione umana",
+      "lead": "Quanta parte del lavoro sensibile di ogni agente ha deciso una persona.",
+      "empty": "Nessuna azione sensibile in questi mesi.",
+      "counts": "Una persona ha deciso {{decided}} su {{sensitive}} in {{months}} mesi",
+      "neverAsk": "Agenti che non chiedono mai",
+      "noReason": "Nessun motivo scritto",
+      "exception": "Eccezione"
+    },
+    "flows": {
+      "title": "Dati ai fornitori di IA",
+      "lead": "Quali fornitori hanno servito quali agenti e i dati che quegli agenti raggiungono. Non è un registro di ciò che è stato inviato.",
+      "empty": "Nessuna chiamata all’IA in questi mesi.",
+      "calls": "{{calls}} chiamate da {{agents}} agenti",
+      "reachable": "Gli agenti che lo hanno usato raggiungono: {{classes}}"
+    },
+    "reviews": {
+      "title": "Revisioni degli accessi",
+      "lead": "Ogni accesso di un agente, tenuto o tolto da chi lo gestisce.",
+      "cadence": "Apri una revisione",
+      "every": {
+        "manual": "Solo a mano",
+        "monthly": "Ogni mese",
+        "quarterly": "Ogni trimestre",
+        "halfYearly": "Ogni semestre",
+        "yearly": "Ogni anno"
+      },
+      "empty": "Ancora nessuna revisione.",
+      "progress": "{{decided}} su {{items}} decisi, {{cut}} tolti",
+      "status": {
+        "open": "Aperta",
+        "done": "Chiusa"
+      },
+      "see": "Vedi",
+      "openNow": "Apri una revisione ora",
+      "reviewTitle": "Revisione {{period}}",
+      "reviewLead": "Tieni ciò che serve ancora all’agente. Togliere rimuove l’accesso subito.",
+      "noItems": "Nessun agente ha accessi.",
+      "items": "Accessi da rivedere",
+      "builtin": "Integrato: {{scope}}",
+      "cutElsewhere": "Si cambia nella pagina dell’agente",
+      "decision": {
+        "keep": "Tenuto",
+        "cut": "Tolto"
+      },
+      "keep": "Tieni",
+      "cut": "Togli",
+      "close": "Chiudi revisione",
+      "closed": "Revisione chiusa."
+    },
+    "incidents": {
+      "title": "Registro degli incidenti",
+      "lead": "Cosa è andato storto con l’IA, perché, cosa l’ha risolto e cosa evita che si ripeta.",
+      "empty": "Nessun incidente registrato.",
+      "system": "Registrato dal server",
+      "links": "{{links}} voci collegate",
+      "severity": {
+        "low": "Bassa",
+        "medium": "Media",
+        "high": "Alta",
+        "critical": "Critica"
+      },
+      "status": {
+        "open": "Aperto",
+        "mitigated": "Contenuto",
+        "closed": "Chiuso"
+      },
+      "edit": "Modifica",
+      "file": "Registra incidente",
+      "saved": "Incidente salvato.",
+      "filed": "Incidente registrato.",
+      "editTitle": "Modifica incidente",
+      "fileTitle": "Registra un incidente",
+      "fields": {
+        "title": "Cosa è successo",
+        "severity": "Gravità",
+        "status": "Stato",
+        "cause": "Causa",
+        "fix": "Correzione",
+        "prevention": "Prevenzione"
+      },
+      "save": "Salva"
+    }
+  },
+  "evidence": {
+    "title": "Evidenze per un audit",
+    "lead": "Ogni registrazione che un auditor ISO/IEC 42001 chiede, in un file firmato.",
+    "from": "Dal",
+    "to": "Al",
+    "generate": "Genera pacchetto",
+    "invalid": "La fine viene prima dell'inizio.",
+    "tooLong": "Al massimo {{days}} giorni per pacchetto.",
+    "integrity": {
+      "title": "Integrità del registro",
+      "ok": "Verificato: nessuna modifica in {{checked}} righe.",
+      "broken": "La catena si rompe alla riga {{seq}}."
+    },
+    "controls": {
+      "title": "Mappa dei controlli",
+      "lead": "Cosa il prodotto dimostra per ogni controllo, e cosa resta all'organizzazione."
+    },
+    "support": {
+      "product": "Il prodotto lo dimostra",
+      "shared": "Condiviso con l'organizzazione",
+      "organization": "Dell'organizzazione"
+    },
+    "orgDuty": "Organizzazione: {{duty}}"
+  },
+  "crossMachine": {
+    "channelLabel": "Computer in questa conversazione",
+    "online": "attivo",
+    "offline": "non attivo",
+    "worksOn": "Lavora su {{name}}",
+    "linkedBadge": "da un altro spazio di lavoro",
+    "linksTitle": "I tuoi computer in altri spazi di lavoro",
+    "linksHint": "Porta qui un computer che hai collegato in un altro tuo spazio di lavoro, così questo lo vede insieme al suo stato.",
+    "linksBring": "Porta qui",
+    "linksRemove": "Togli da qui",
+    "linksFrom": "Da {{workspace}}",
+    "linksFailed": "Non è stato possibile cambiarlo. Riprova.",
+    "sameWorkspace": "Questo computer è già in questo spazio di lavoro."
   }
 }

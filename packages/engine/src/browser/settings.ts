@@ -1,6 +1,7 @@
 import { and, type Database, eq, schema } from "@dougbot/db";
 import { getAgent } from "../agents";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { caches } from "../cache";
 import { NotFoundError, ValidationError } from "../errors";
 import type { MachineCaller } from "../machine-hub";
@@ -96,7 +97,7 @@ export async function setAgentBrowserDomains(
   caches.agents.delete(`${orgId}:${agentId}`);
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "agent.browser_domains_changed",
     target: { type: "agent", id: agentId },
     details: { domains: value },

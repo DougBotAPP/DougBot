@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { type Database, eq, rowsOf, schema, sql, tracingLogger } from "@dougbot/db";
 import {
   addRunStep,
+  allowAuditPurge,
   countComposio,
   countToolCall,
   enableOperatorEvents,
@@ -213,7 +214,14 @@ async function poison(db: Database) {
     const mark = `'${name}.r' || nextval('canary_n')`;
     const value =
       type === "text" ? mark : type === "array" ? `array[${mark}]` : `canary_json("${column}", '${name}', ${keep})`;
-    await db.execute(sql.raw(`update "${table}" set "${column}" = ${value}`));
+    const poisonIt = sql.raw(`update "${table}" set "${column}" = ${value}`);
+    // The audit trail is append-only; a test opens it the one sanctioned way (doug-0152).
+    if (table === "audit_log") {
+      await db.transaction(async (tx) => {
+        await allowAuditPurge(tx, "test");
+        await tx.execute(poisonIt);
+      });
+    } else await db.execute(poisonIt);
     poisoned += 1;
   }
   return poisoned;

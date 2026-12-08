@@ -3,6 +3,7 @@ import { and, type Database, eq, isNotNull, isNull, schema, sql } from "@dougbot
 import { isLabPathMode, type LabPathMode, labModelOf } from "@dougbot/providers/plans";
 import { type Agent, getAgent, requireAgentManager } from "../agents";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { brainOptions } from "../brain-settings";
 import { caches } from "../cache";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
@@ -489,7 +490,7 @@ export async function setLabPathSetting(
       .onConflictDoUpdate({ target: schema.organizationSettings.orgId, set: { labPath: workspace } });
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "organization.lab_path_changed",
       target: { type: "organization", id: orgId },
       details: { workspace, ...(workspace === "free" ? { acknowledged: true } : {}) },

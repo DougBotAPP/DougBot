@@ -2,6 +2,7 @@ import { randomBytes, randomInt } from "node:crypto";
 import { type MachineOs, MIN_RUNNER_PROTOCOL, type PubSub } from "@dougbot/adapters";
 import { and, count, type Database, eq, gt, inArray, isNull, schema } from "@dougbot/db";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { caches } from "./cache";
 import type { DeviceAudience } from "./devices";
 import { ForbiddenError, isUniqueViolation, NotFoundError, ValidationError } from "./errors";
@@ -281,7 +282,7 @@ export async function pollDeviceToken(deps: DeviceDeps, deviceCode: string): Pro
   await recordAudit(deps.db, {
     orgId: issued.machine.orgId,
     // Nobody confirmed a code the operator's provisioner issued (ADR 0056 §10).
-    actor: row.confirmedByUserId ? { type: "person", id: row.confirmedByUserId } : { type: "system", id: null },
+    ...actingFor(row.confirmedByUserId),
     action: "machine.paired",
     target: { type: "machine", id: issued.machine.id },
     details: { name: issued.machine.name, hostname: issued.machine.hostname, os: issued.machine.os },
@@ -548,7 +549,7 @@ export async function confirmPendingCode(
       .catch(() => undefined);
     await recordAudit(deps.db, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "machine.reconnected",
       target: { type: "machine", id: row.id },
       details: { ...where, wasRemoved: previous.deletedAt !== null, agents: restored },
@@ -556,7 +557,7 @@ export async function confirmPendingCode(
   } else {
     await recordAudit(deps.db, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "machine.connected",
       target: { type: "machine", id: row.id },
       details: where,

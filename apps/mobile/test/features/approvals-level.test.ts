@@ -10,7 +10,11 @@ test("Settings → Aprovações: the workspace's level for owners and administra
     'hint={{ name: t("common.about", { label: title }), text: t("approvalsLevel.workspaceHelp") }}',
   );
   expect(row).toContain('t("approvalsLevel.ownAgents", { count: own })');
-  expect(row).toContain("set.mutate({ level: next }, { onError: failed })");
+  expect(row).toContain(
+    "set.mutate({ level: next, ...(reason ? { neverAskReason: reason } : {}) }, { onError: failed })",
+  );
+  // "Nunca perguntar" for the workspace always says why first (docs/adr/doug-0152-auditable-ai-governance.md).
+  expect(row).toContain("needsNeverAskReason(next, { everyAgent: true }) ? await askNeverAskReason()");
   expect(row).toContain("disabled={set.isPending || !settings.data}");
   const general = read("features/settings/GeneralScreen.tsx");
   // It reaches private agents too, so the "Edit agents" key isn't enough (ADR 0085 addendum of 2026-11-17).
@@ -25,7 +29,10 @@ test("Mudar quando perguntar: in the approval sheet's Da próxima vez, not under
   expect(when).toMatch(/can\(org, "administrator"\)\s*\? \{ toggle: \{ label: t\("approvalsLevel\.everyAgent"\)/);
   // A choice approves nothing: it saves the level, then a toast with Desfazer.
   expect(when).not.toContain("useDecideApproval");
-  expect(when).toContain("{ agentId: agent.id, level: next, everyAgent }");
+  expect(when).toContain(
+    "{ agentId: agent.id, level: next, everyAgent, ...(reason ? { neverAskReason: reason } : {}) }",
+  );
+  expect(when).toContain("needsNeverAskReason(next, everyAgent ? { everyAgent: true } : agent)");
   expect(when).toContain('label: t("approvalsLevel.undo")');
   expect(when).toContain("undo.mutate({ before, everyAgent }");
   const sheet = read("features/approvals/ApprovalSheet.tsx");
@@ -44,4 +51,19 @@ test("Mudar quando perguntar: in the approval sheet's Da próxima vez, not under
   const picker = read("features/shared/PickerSheet.tsx");
   expect(picker).toContain("setToggled(false);");
   expect(picker).toContain("ask.toggle?.onChange(on);");
+});
+
+test('"Nunca perguntar" asks for its written reason on the phone, at every place that sets it', async () => {
+  // docs/adr/doug-0152-auditable-ai-governance.md: the server refuses "never" without a reason when none is stored.
+  const { needsNeverAskReason } = await import("../../src/features/approvals/never-ask");
+  expect(needsNeverAskReason("never", { everyAgent: true })).toBe(true);
+  expect(needsNeverAskReason("never", { neverAskReasonSet: false })).toBe(true);
+  expect(needsNeverAskReason("never", { neverAskReasonSet: true })).toBe(false);
+  // An older server doesn't say: nothing asked.
+  expect(needsNeverAskReason("never", {})).toBe(false);
+  expect(needsNeverAskReason("risky", { everyAgent: true })).toBe(false);
+  expect(read("features/agents/AgentSettingsScreen.tsx")).toContain(
+    "needsNeverAskReason(next, agent) ? await askNeverAskReason() : undefined",
+  );
+  expect(read("providers/AppProviders.tsx")).toContain("<NeverAskReasonHost />");
 });

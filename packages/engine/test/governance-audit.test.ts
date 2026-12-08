@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { and, eq, schema } from "@dougbot/db";
 import {
   AUDIT_EXPORT_MAX,
+  allowAuditPurge,
   createChannel,
   createRole,
   exportAudit,
@@ -21,7 +22,10 @@ afterEach(() => f?.close());
 /** A workspace whose log starts empty (the fixture's own rows, its credential and agent, cleared). */
 async function fresh() {
   const fx = await setup();
-  await fx.db.delete(schema.auditLog);
+  await fx.db.transaction(async (tx) => {
+    await allowAuditPurge(tx, "test");
+    await tx.delete(schema.auditLog);
+  });
   return fx;
 }
 
@@ -116,10 +120,13 @@ describe("searching the audit log", () => {
     await call(f, "mid_tool", {});
     await call(f, "new_tool", {});
     const at = (tool: string, when: string) =>
-      f.db
-        .update(schema.auditLog)
-        .set({ createdAt: new Date(when) })
-        .where(eq(schema.auditLog.targetId, tool));
+      f.db.transaction(async (tx) => {
+        await allowAuditPurge(tx, "test");
+        await tx
+          .update(schema.auditLog)
+          .set({ createdAt: new Date(when) })
+          .where(eq(schema.auditLog.targetId, tool));
+      });
     await at("old_tool", "2026-11-01T10:00:00Z");
     await at("mid_tool", "2026-11-15T23:30:00Z");
     await at("new_tool", "2026-12-01T08:00:00Z");
@@ -169,12 +176,15 @@ describe("exporting the audit log", () => {
     expect(file.body.startsWith("﻿id,at,actor_type,actor_id,actor_name,action,target_type,target_id,outcome,")).toBe(
       true,
     );
-    expect(file.body).toContain("channel_name,on_behalf_of,refusal,reason,title\r\n");
+    // Then the chain's columns (docs/adr/doug-0152-auditable-ai-governance.md).
+    expect(file.body).toContain(
+      "channel_name,on_behalf_of,refusal,reason,title,seq,hash,operation_id,cause,annotations\r\n",
+    );
     expect(file.body).toContain(`,'=cmd|'/C calc'!A0`);
     expect(file.body).not.toMatch(/,=cmd/);
     expect(file.body).toContain(`"said ""no"", then\nleft"`);
     expect(file.body).toContain(",'@SUM(A1),");
-    expect(file.body).toContain(",'+1 and -2");
+    expect(file.body).toMatch(/,'\+1 and -2,\d+,[0-9a-f]{64},/);
     expect(file.body).toContain(",Dev,tool.call,tool,evil_tool,done,");
   });
 

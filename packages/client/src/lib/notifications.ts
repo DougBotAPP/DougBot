@@ -13,6 +13,7 @@ import type {
   NotificationKind,
   NotificationPage,
 } from "../api/types";
+import { cleanNotificationApprovalTitle, isCodeApprovalTitle } from "./approval-lead";
 import { billingHoldOf } from "./billing";
 import type { Words } from "./routine-view";
 import { secretNoticeLine } from "./secret-requests";
@@ -259,6 +260,42 @@ export function workspaceHeadline(n: Pick<AppNotification, "kind" | "latest">) {
         : ("standing.notification.hold" as const);
 }
 
+const AI_GOVERNANCE_WORDS = {
+  assessment_new: "assessmentNew",
+  assessment_new_many: "assessmentNewMany",
+  assessment_reach: "assessmentReach",
+  assessment_overdue: "assessmentOverdue",
+  access_review_open: "accessReviewOpen",
+} as const;
+
+/**
+ * What an `ai_governance` notice says (docs/adr/doug-0152-auditable-ai-governance.md, part 2), as both apps write it:
+ * its key under `aiGov.notice` and the values (the agent's name, how many agents, the review's period). A reason this
+ * build doesn't know reads as the first one's words; null for any other kind.
+ */
+export function aiGovernanceNotice(
+  n: Pick<AppNotification, "kind" | "latest" | "source">,
+): { key: `aiGov.notice.${string}`; values: { name: string; count: number; period: string } } | null {
+  if (n.kind !== "ai_governance") return null;
+  const reason = n.latest.reason as keyof typeof AI_GOVERNANCE_WORDS | undefined;
+  const word = (reason && AI_GOVERNANCE_WORDS[reason]) || "assessmentNew";
+  return {
+    key: `aiGov.notice.${word}`,
+    values: {
+      name: n.source.label ?? n.latest.title ?? "",
+      count: n.latest.names?.length ?? n.latest.agentIds?.length ?? 1,
+      period: n.latest.title ?? "",
+    },
+  };
+}
+
+/**
+ * Where an `ai_governance` notice opens: Configurações › Governança, on the review for a review, on the inventory (the
+ * agents' cards, where an assessment is made) for the rest.
+ */
+const aiGovernanceTab = (n: Pick<AppNotification, "latest">) =>
+  n.latest.reason === "access_review_open" ? "reviews" : "inventory";
+
 /**
  * The restriction a notice of agentes.chat Cloud tells, as `restrictionLine` reads it: an agent held (its kind, as a
  * refused run carries it), or the workspace held or suspended with a reason (`latest.cloud`), so `review` reads as the
@@ -447,6 +484,11 @@ export type OpenTarget =
           | "companies";
       };
     }
+  | {
+      to: "/org/$orgId/settings/$section";
+      params: { section: "governance" };
+      search: { tab: "inventory" | "reviews" };
+    }
   | { to: "/org/$orgId/home"; search?: { widget: string } }
   | { to: "/org/$orgId/dashboards" }
   | { to: "/org/$orgId/dashboards/$dashboardId"; params: { dashboardId: string }; search?: { widget: string } }
@@ -506,6 +548,13 @@ export function openTarget(
   if (n.kind === "right_hand_paused") return { to: "/org/$orgId/settings/$section", params: { section: "right_hand" } };
   // A company's request opens the installation's list, where it is read and invited.
   if (n.kind === "company_request") return { to: "/org/$orgId/settings/$section", params: { section: "companies" } };
+  // The AI management system asks for an assessment or a review (docs/adr/doug-0152-auditable-ai-governance.md).
+  if (n.kind === "ai_governance")
+    return {
+      to: "/org/$orgId/settings/$section",
+      params: { section: "governance" },
+      search: { tab: aiGovernanceTab(n) },
+    };
   // What the right hand found (ADR 0177 §1) opens where it is fixed: the plans, the connections, the agent whose
   // budget it is, the computer.
   const found = teamWatchOf(n);
@@ -756,8 +805,10 @@ export function waitingCardOf(n: Pick<AppNotification, "kind" | "count" | "lates
   // Its name and what it is for, as its card says: typed there, in the conversation, never here.
   if (n.kind === "secret_request")
     return { kind: "secret", title: secretNoticeLine(n), expiresAt: l.expiresAt ?? null, action: "open" };
-  if (n.kind === "approval")
-    return { kind: "approval", title: l.title ?? l.text ?? "", expiresAt: l.expiresAt ?? null, action: "review" };
+  if (n.kind === "approval") {
+    const title = isCodeApprovalTitle(l.title) ? cleanNotificationApprovalTitle(l.title, l.text) : l.title;
+    return { kind: "approval", title: title ?? l.text ?? "", expiresAt: l.expiresAt ?? null, action: "review" };
+  }
   // No actor (they aren't a member yet): the first who asked is the title; `joinRequestLine` says them all.
   if (n.kind === "join_request")
     return { kind: "join", title: askersOf(n).names[0] ?? "", expiresAt: null, action: "review" };

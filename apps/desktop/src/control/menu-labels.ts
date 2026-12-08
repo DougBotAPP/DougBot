@@ -41,6 +41,9 @@ export function menuLabels(t: TFunction): Record<string, string> {
     serverStop: t("desktop.server.stop"),
     // The Mac's Servers › this computer's server (menus.ts `here_menu`, ADR 0158).
     serverOpen: t("desktop.servers.open"),
+    // Another window on a server, beside the ones open (ADR doug-0156).
+    serverOpenNewWindow: t("desktop.servers.openNewWindow"),
+    serversNewWindow: t("desktop.servers.openNewWindow"),
     serverRestart: t("desktop.server.restart"),
     serverStop1h: t("desktop.server.stopFor1h"),
     serverStopHeld: t("desktop.server.stopUntilStart"),

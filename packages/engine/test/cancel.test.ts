@@ -4,6 +4,7 @@ import { countQueries, eq, schema } from "@dougbot/db";
 import type { ModelRequest } from "@dougbot/providers";
 import {
   addChannelMember,
+  asPersonRequest,
   ConflictError,
   cancelRun,
   createAgent,
@@ -65,7 +66,8 @@ describe("canceling a run", () => {
     const events = f.listen(f.general.id);
     await ask("@dev analisa os logs");
     onFirst("agent.typing", (e) => {
-      void cancelRun(deps(), f.owner.id, f.org.id, String(e.runId)).finally(release);
+      // Pressed in the person's own request, as the route serves it (`asPersonRequest`, doug-0152): their row.
+      void asPersonRequest(f.owner.id, () => cancelRun(deps(), f.owner.id, f.org.id, String(e.runId))).finally(release);
     });
     await drainOutbox(f.db, f.handlers);
 

@@ -138,6 +138,7 @@
       "stopped": "{{agent}} 已停止使用你的应用"
     },
     "open": "打开 DougBot",
+    "newWindow": "新建窗口",
     "prefs": "偏好设置…",
     "quit": "退出 DougBot",
     "pausedFor1h": "已暂停 1 小时",
@@ -198,6 +199,11 @@
     "addTitle": "添加工作区",
     "addLead": "你已有的工作区都保留在这里，各自保持登录。",
     "addCloud": "在 DougBot 创建工作区"
+  },
+  "start": {
+    "title": "组建你的 AI 团队。",
+    "lead": "你的智能体在这台 {{device}} 上免费工作，只要它开着。",
+    "haveServerAsk": "已经有服务器了？"
   },
   "place": {
     "title": "你的 DougBot 在哪里？",
@@ -369,6 +375,7 @@
     "hereTailnet": "在这里运行 · 在你的 Tailscale 网络上",
     "open": "打开",
     "openNow": "立即打开",
+    "openNewWindow": "在新窗口中打开",
     "add": "添加服务器…",
     "manage": "管理服务器…",
     "more": "{{host}} 的更多选项",
@@ -959,6 +966,8 @@
     "tailnetOff": "请在这台 {{device}} 上连接 Tailscale 以打开 DougBot。",
     "tailnetUp": "在终端中运行：sudo tailscale up",
     "tailnetTray": "通过时钟旁的图标打开它。",
+    "tailnetSilent": "Tailscale 已连接，但这台{{device}}上的 DougBot 在其地址上还没有响应 · 正在重试…",
+    "tailnetDns": "请检查 Tailscale 偏好设置中的 DNS 选项是否已开启。",
     "onlyHere": "仅在这台 {{device}} 上使用",
     "start": "启动",
     "copy": "复制详细信息",
@@ -988,6 +997,7 @@
     "quit": "退出 DougBot",
     "servers": "服务器",
     "file": "文件",
+    "newWindow": "新建窗口",
     "newChannel": "新建频道",
     "newAgent": "新建智能体",
     "search": "搜索或提问…",

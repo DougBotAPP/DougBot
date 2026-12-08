@@ -48,6 +48,7 @@ import {
 import { type EveryoneAnswer, everyoneShape, type Judge, personMentionAddressees } from "./judge";
 import { isLearnedLine, isMemoryReviewLine } from "./learned-words";
 import { PLATFORM_CAP } from "./limits";
+import { OPEN_COMMENT } from "./live/comments";
 import { admitFileAgents, type LiveAskSelection, type LiveRef, liveRefFor, liveRefOf } from "./live/conversation";
 import { isMediaAfterReply, isStickerMood, type MessageMedia, mediaOf, mediaSettings, type StickerMood } from "./media";
 import { type MessageMemory, memoriesFor } from "./message-memories";
@@ -804,9 +805,19 @@ export async function insertMessageWithRuns(
   const everyone = person && mentionsEveryone(body);
   const startRuns = options.startRuns && speaker && !mediaOnly;
   const deliver = speaker && options.deliver !== false && !mediaOnly;
-  // Only a person's reply answers an agent's question.
-  const answers = deliver && person;
+  // A quote reply's quoted message (`replyRefFor` wrote it, never the client).
+  const quotedId = person ? (input.meta?.replyTo as ReplyRef | undefined)?.messageId : undefined;
+  const quotedMessageId = quotedId && UUID.test(quotedId) ? quotedId : null;
+  // Only a person's reply answers an agent's question. Typed in DougBot's own apps, where the question is a card, only a
+  // quote of that card answers it (docs/adr/doug-0152-task-scoped-cards.md): any other message is a new request and the
+  // card waits for its own answer. Where no card shows (WhatsApp, a bridged chat, an AI app), the person's next words
+  // there still answer it.
+  const cardless = origin !== "app";
+  const answers = deliver && person && (quotedMessageId !== null || cardless);
   const steerNow = input.meta?.steerNow === true;
+  // Held for the turn after the running one whatever the agent's busy mode: an AI app's `steer_task` with
+  // `mode: "queue"` (docs/adr/doug-0158-external-ai-mcp-workflow.md). Written by the server, never by a client.
+  const queueAfter = input.meta?.queueAfter === true;
   // Agents the person only referenced (`classifyAddressees`): mentioned, but no run and no steering.
   const referenced = `{${(person ? referencedOf(input.meta ?? {}) : []).filter((v) => UUID.test(v)).join(",")}}`;
   // A quote reply to an agent's message is for that agent (`replyRefFor` wrote it, never the client).
@@ -839,6 +850,29 @@ export async function insertMessageWithRuns(
         order by lm.created_at desc limit 1),
       (select rm.author_agent_id from ${messages} rm where rm.org_id = ${input.orgId}::uuid
         and rm.id = ${threadId}::uuid))))`;
+  /**
+   * SQL: run `r` waits on a card a person answers on the card itself (docs/adr/doug-0152-task-scoped-cards.md): an
+   * approval, a secret, a question, help in its browser or on its computer, a device, an app to connect, a mission's
+   * decision; not another agent's answer, and not its computer or plan (`waitingForBrain`). A person's message reaches
+   * such a run only when it quotes it (`quotesRun`); any other starts a run of its own (`held`). `holdsMessages` says
+   * the same after the insert.
+   */
+  const parkedOnCard = (r: SQL) => sql`(${r}.status = 'waiting_input' and ${r}.waiting_machine_id is null
+    and coalesce(jsonb_typeof(${r}.transcript -> 'waitingForBrain'), 'null') = 'null'
+    and exists (select 1 from jsonb_array_elements(case when jsonb_typeof(${r}.transcript #> '{pending,calls}') = 'array'
+        then ${r}.transcript #> '{pending,calls}' else '[]'::jsonb end) pc
+      where coalesce(jsonb_typeof(pc -> 'result'), 'null') = 'null'
+        and (pc ->> 'approvalId' is not null or pc ->> 'secretRequestId' is not null or pc ->> 'questionId' is not null
+          or (pc ->> 'waitId' is not null and not exists (select 1 from ${schema.agentConsultations} pac
+            where pac.org_id = ${r}.org_id and pac.asker_run_id = ${r}.id and pac.wait_id = pc ->> 'waitId')))))`;
+  /** SQL: the message quotes run `r`: a message it wrote (its card, its reply) or the one that asked it. */
+  const quotesRun = (r: SQL) =>
+    quotedMessageId
+      ? sql`exists (select 1 from ${messages} qm where qm.org_id = ${input.orgId}::uuid
+          and qm.id = ${quotedMessageId}::uuid and (qm.agent_run_id = ${r}.id or qm.id = ${r}.trigger_message_id))`
+      : sql`false`;
+  /** SQL: a person's message that leaves run `r` alone: it waits on a card and the message doesn't quote it. */
+  const cardHolds = (r: SQL) => sql`(${person}::boolean and ${parkedOnCard(r)} and not ${quotesRun(r)})`;
   // Where it reaches runs from (`joinsRun`) when it is new in the main timeline. It calls several agents: where it
   // answers in the thread under it, it joins none of their runs (ADR 0214 §5).
   const main: Arrival = { main: { userId, several: sql`((select count(*) from answering) > 1)` } };
@@ -990,8 +1024,9 @@ export async function insertMessageWithRuns(
       ), answered as (${only(
         answers,
         sql`
-        -- A person's reply where an agent asked something (same channel and thread) answers it, unless it is for
-        -- someone else.
+        -- A person's quote of an agent's question card answers it, unless it is for someone else
+        -- (docs/adr/doug-0152-task-scoped-cards.md). Where no card shows (WhatsApp, a bridged chat), their reply where the agent
+        -- asked (same channel and thread) does.
         update ${agentQuestions} q set status = 'answered', answer = ${body}, answered_by_user_id = ${userId},
           answered_at = now()
         where ${answers}::boolean and q.status = 'open' and not exists (select 1 from archived)
@@ -999,8 +1034,11 @@ export async function insertMessageWithRuns(
             select oq.id from ${agentQuestions} oq
             where oq.org_id = ${input.orgId}::uuid and oq.channel_id = ${input.channelId}::uuid
               and oq.status = 'open' and oq.expires_at > now()
-              and oq.thread_id is not distinct from ${threadId}::uuid
               and (oq.requested_for_user_id is null or oq.requested_for_user_id = ${userId})
+              and ${
+                quotedMessageId
+                  ? sql`oq.message_id = ${quotedMessageId}::uuid`
+                  : sql`oq.thread_id is not distinct from ${threadId}::uuid
               -- In a channel's main timeline many talk at once: who it is for or who asked the agent answers it,
               -- or whoever addresses it.
               and (${threadId}::uuid is not null or oq.requested_for_user_id = ${userId}
@@ -1008,7 +1046,8 @@ export async function insertMessageWithRuns(
                 -- Named: a mention of everyone is no answer to whatever each agent asked.
                 or oq.agent_id in (select id from named)
                 or exists (select 1 from ${agentRuns} ar join ${messages} tm on tm.id = ar.trigger_message_id
-                  where ar.id = oq.run_id and tm.author_user_id = ${userId}))
+                  where ar.id = oq.run_id and tm.author_user_id = ${userId}))`
+              }
             order by oq.created_at desc limit 1)
           and not ${forAnother(sql`q.agent_id`)}
           and q.agent_id not in (select agent_id from muted)
@@ -1131,6 +1170,8 @@ export async function insertMessageWithRuns(
           and r.agent_id not in (select agent_id from answered)
           and r.agent_id not in (select agent_id from muted)
           and r.agent_id <> all(${referenced}::uuid[])
+          -- A run waiting on a card takes only what quotes it: the card holds its task, not the conversation.
+          and not ${cardHolds(sql`r`)}
           and (
             (r.agent_id in (select agent_id from answering)
               and (${joinsRun(sql`r`, { thread: sql`coalesce(${threadId}::uuid, ${id}::uuid)` })}
@@ -1152,6 +1193,10 @@ export async function insertMessageWithRuns(
                 : sql``
             }
             or (r.id in (select id from floor_runs) and (select count(distinct agent_id) from floor_runs) = 1)
+            -- A quote of a card its run waits on, wherever it shows: that run reads it (the card's wait decides what it
+            -- does: onMessageWhileWaiting).
+            or (${person}::boolean and ${parkedOnCard(sql`r`)} and ${quotesRun(sql`r`)}
+              and not ${forAnother(sql`r.agent_id`)} and ${audienceSql("ra", sql`${userId}::text`, inChannel)})
           )
         order by r.agent_id, r.created_at desc`,
         "null::uuid as id, null::uuid as agent_id, null::text as busy_mode",
@@ -1159,13 +1204,15 @@ export async function insertMessageWithRuns(
       ), held as (${only(
         startRuns && deliver && threadId !== null,
         sql`
-        -- A reply in a thread where the agent's run waits on an approval (it takes nothing new):
-        -- the agent answers it in a run of its own, as that run would have read it.
+        -- A reply in a thread where the agent's run waits on an approval or, for a person's message that doesn't
+        -- quote it, on any card (it takes nothing new): the agent answers it in a run of its own, as that run would
+        -- have read it, and the card stays as it was.
         select distinct r.agent_id from ${agentRuns} r
         join ${agents} ra on ra.id = r.agent_id
         where ${startRuns}::boolean and ${deliver}::boolean and ${threadId}::uuid is not null
           and r.org_id = ${input.orgId}::uuid and r.channel_id = ${input.channelId}::uuid
-          and r.thread_root_id = ${threadId}::uuid and r.status = 'waiting_approval' and not r.background
+          and r.thread_root_id = ${threadId}::uuid and not r.background
+          and (r.status = 'waiting_approval' or ${cardHolds(sql`r`)})
           and ra.archived_at is null
           and r.agent_id not in (select agent_id from answered)
           and r.agent_id not in (select agent_id from muted)
@@ -1184,12 +1231,12 @@ export async function insertMessageWithRuns(
         -- Same conditions as m (the message is written).
         update ${agentRuns} r set
           pending_message_ids = case
-            when r.status = 'running' and a.busy_mode = 'queue' and not ${steerNow}::boolean
+            when r.status = 'running' and (a.busy_mode = 'queue' or ${queueAfter}::boolean) and not ${steerNow}::boolean
               then r.pending_message_ids
             else array_append(r.pending_message_ids, ${id}::uuid)
           end,
           after_message_ids = case
-            when r.status = 'running' and a.busy_mode = 'queue' and not ${steerNow}::boolean
+            when r.status = 'running' and (a.busy_mode = 'queue' or ${queueAfter}::boolean) and not ${steerNow}::boolean
               then array_append(r.after_message_ids, ${id}::uuid)
             else r.after_message_ids
           end,
@@ -1500,6 +1547,11 @@ export async function postPersonMessage(
      */
     liveRef?: { artifactId: string; selection?: LiveAskSelection } | null;
     /**
+     * With `liveRef`: the message is a comment on that part of the file, which the agent it names carries out
+     * (docs/adr/doug-0152-comments-the-agent-carries-out.md). Stored as `meta.comment` ({ state: "open" }).
+     */
+    comment?: boolean;
+    /**
      * The web page open beside the conversation, sent from the browser extension
      * (docs/adr/doug-0078-browser-extension.md) or visual annotation mode (docs/adr/doug-0087-browser-annotation-mode.md):
      * checked and cut by `cleanPageRef`, stored as `meta.page`.
@@ -1547,6 +1599,10 @@ export async function postPersonMessage(
     throw new ValidationError("Only a message in a live file's conversation points at the file", "message.live_ref");
   }
   const liveRef = input.liveRef ? await liveRefFor(deps.db, orgId, channelId, input.liveRef) : null;
+  if (input.comment && !liveRef) {
+    throw new ValidationError("A comment points at part of a live file", "message.comment");
+  }
+  const comment = input.comment && liveRef ? OPEN_COMMENT : null;
   const page = input.page ? cleanPageRef(input.page) : null;
   // Only what the person typed in DougBot's own apps can say it came from their browser.
   const fromBrowser = input.fromBrowser === true && (input.origin ?? "app") === "app";
@@ -1575,6 +1631,7 @@ export async function postPersonMessage(
       ? {
           ...(input.meta ?? {}),
           ...(liveRef ? { liveRef } : {}),
+          ...(comment ? { comment } : {}),
           ...(page ? { page } : {}),
           ...(fromBrowser ? { fromBrowser: true } : {}),
           ...(replyTo ? { replyTo } : {}),

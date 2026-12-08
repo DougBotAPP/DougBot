@@ -3,6 +3,7 @@ import type { KeyWrapper } from "@dougbot/adapters";
 import { and, type Database, desc, type Executor, eq, inArray, isNull, lt, or, schema, sql } from "@dougbot/db";
 import { randomBase62 } from "../apps/urls";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { openSecret, type SealedSecret, sealSecret, sha256 } from "../crypto";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
 import { assertPublicHttpsUrl, type ResolveHost } from "../net-guard";
@@ -216,7 +217,7 @@ async function replaceChannels(
 const audit = (db: Executor, orgId: string, actorId: string, action: string, appId: string, details = {}) =>
   recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action,
     target: { type: "integration_app", id: appId },
     details,

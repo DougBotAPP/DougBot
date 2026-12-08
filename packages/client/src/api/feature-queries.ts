@@ -1120,6 +1120,21 @@ export const useSkills = (orgId: string, enabled = true) => {
   return useQuery({ queryKey: keys.skills(orgId), queryFn: () => api.skills.list(orgId), enabled, retry: false });
 };
 
+/**
+ * The skills the person's own computers have, read again each time it is asked for (`enabled`, the install dialog
+ * opening): a skill added there since shows. Each look reaches the computers, so never on focus. Older servers: none.
+ */
+export const useComputerSkills = (orgId: string, personal: boolean, enabled = true) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.computerSkills(orgId, personal),
+    queryFn: () => api.skills.computer?.(orgId, personal) ?? Promise.resolve({ computers: [] }),
+    enabled,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+};
+
 /** "Agentes melhoram as skills sozinhos" for the workspace; on when the server doesn't say (older servers). */
 export const useSkillSettings = (orgId: string, enabled = true) => {
   const api = useApi();
@@ -1240,6 +1255,7 @@ export function useSkillAction(orgId: string, { silent = false } = {}) {
             upload?: UploadOptions;
           }
         | { type: "importPicked"; url: string; paths: string[]; forAgentId?: string; personal?: boolean }
+        | { type: "importComputer"; machineId: string; folders: string[]; personal?: boolean }
         | { type: "create"; input: SkillInput }
         | { type: "update"; id: string; patch: SkillPatch }
         | { type: "reimport"; id: string }
@@ -1255,6 +1271,10 @@ export function useSkillAction(orgId: string, { silent = false } = {}) {
           return api.skills.import(orgId, action.input, action.upload);
         case "importPicked":
           return api.skills.importPicked(orgId, action.url, action.paths, action.forAgentId, action.personal);
+        case "importComputer":
+          return (
+            api.skills.importComputer?.(orgId, action.machineId, action.folders, action.personal) ?? Promise.resolve([])
+          );
         case "create":
           return api.skills.create(orgId, action.input);
         case "update":
@@ -1472,6 +1492,44 @@ export const useMachines = (orgId: string, enabled = true, pollMs: number | fals
     meta: { quiet: true },
   });
 };
+
+/** The person's own computers across their workspaces, and whether each is in this one (doug-0160). */
+export const useAccountMachines = (orgId: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.accountMachines(orgId),
+    queryFn: () => api.machines.accountMachines(orgId),
+    enabled,
+    retry: false,
+    meta: { quiet: true },
+  });
+};
+
+/** People's own computers from their other workspaces brought into this one. */
+export const useMachineLinks = (orgId: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.machineLinks(orgId),
+    queryFn: () => api.machines.links(orgId),
+    enabled,
+    retry: false,
+    meta: { quiet: true },
+  });
+};
+
+/** Brings (`link: true`) or takes out one of the person's own computers from another workspace. */
+export function useLinkMachine(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ machineId, link }: { machineId: string; link: boolean }) =>
+      link ? api.machines.link(orgId, machineId).then(() => undefined) : api.machines.unlink(orgId, machineId),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: keys.accountMachines(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.machineLinks(orgId) });
+    },
+  });
+}
 
 /**
  * Offline computers that agents wait for, and where they could move. While any is shown it refetches

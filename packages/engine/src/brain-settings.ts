@@ -54,6 +54,7 @@ import {
   planOpened,
 } from "./audience";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import {
   BRAIN_KINDS,
   BRAIN_NAMES,
@@ -80,7 +81,7 @@ import {
   sameLogins,
   sharesSignIns,
 } from "./machine-accounts";
-import { getMachine, type MachineRow, machineOnline, mayBeHome, publishMachineAgentsChanged } from "./machines";
+import { getMachine, type MachineRow, machineOnline, mayBeHomeFor, publishMachineAgentsChanged } from "./machines";
 import {
   agentMissionApproval,
   type CommandApproval,
@@ -627,7 +628,8 @@ async function candidateMachines(
     .filter(
       (m) =>
         (admin || m.kind !== "connected" || m.pairedByUserId === userId || m.id === current) &&
-        (mayBeHome(m) || m.id === current),
+        // Where workspaces have their own computer, a brought one only for whoever paired it (`mayBeHomeFor`).
+        (mayBeHomeFor(m, userId, false) || m.id === current),
     )
     .map((m) => ({ machineId: m.id, name: m.name, online: machineOnline(m), options: brainOptions(m) }));
 }
@@ -802,7 +804,7 @@ async function setPersonalBrain(
   const audit = (to: unknown) =>
     recordAudit(db, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: "agent.brain",
       target: { type: "agent", id: agent.id },
       details: { scope: "mine", from, to },
@@ -929,7 +931,7 @@ async function setPersonalBrain(
   if (moved) {
     await recordAudit(db, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: "account.moved",
       target: { type: "machine_account", id: account.id },
       details: { from: moved.id, to: agent.id, scope: "mine" },
@@ -938,7 +940,7 @@ async function setPersonalBrain(
   if (lent && accountChanged) {
     await recordAudit(db, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: "account.lent",
       target: { type: "machine_account", id: account.id },
       details: { agentId: agent.id, owner: account.createdBy, scope: "mine" },
@@ -1318,7 +1320,7 @@ export async function setAgentBrain(
   if (thinks) {
     await recordAudit(deps.db, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: "agent.brain",
       target: { type: "agent", id: agentId },
       details: {
@@ -1340,7 +1342,7 @@ export async function setAgentBrain(
   if (lentNow && account) {
     await recordAudit(deps.db, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: "account.lent",
       target: { type: "machine_account", id: account },
       details: { agentId, owner: planOwner },
@@ -1349,7 +1351,7 @@ export async function setAgentBrain(
   if (next.from) {
     await recordAudit(deps.db, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: "account.moved",
       target: { type: "machine_account", id: next.from.accountId },
       details: { from: next.from.agentId, to: agentId },
@@ -1541,7 +1543,7 @@ export async function takeBackPlan(
   for (const p of personal) {
     await recordAudit(deps.db, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: "account.taken_back",
       target: { type: "machine_account", id: accountId },
       details: { scope: "mine", lentBy: p.userId },
@@ -1550,7 +1552,7 @@ export async function takeBackPlan(
   for (const a of lent.filter((x) => ids.includes(x.id))) {
     await recordAudit(deps.db, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: "account.taken_back",
       target: { type: "machine_account", id: accountId },
       details: { agentId: a.id, lentBy: a.lentBy },
@@ -1642,7 +1644,7 @@ export async function setAccountServes(
   for (const id of changed.ids) {
     await recordAudit(deps.db, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: "account.serves",
       target: { type: "machine_account", id },
       details: { serves, agents: changed.agentIds },
@@ -1739,7 +1741,7 @@ export async function setStandInOrder(
   });
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: "account.stand_in_order",
     target: { type: "machine_account", id: ids[0] ?? userId },
     details: { accounts: ids, ...(levels.size ? { efforts: Object.fromEntries(levels) } : {}) },
@@ -1866,7 +1868,7 @@ export async function setMissionBrain(
     await recordMissionEvent(tx, mission, "brain_changed", { by: userId, ...details });
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: "mission.brain_changed",
       target: { type: "mission", id: mission.id },
       details,

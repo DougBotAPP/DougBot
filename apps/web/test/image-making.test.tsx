@@ -56,7 +56,8 @@ describe("a picture an agent makes", () => {
     await ev({ type: "agent.step", ...run, tool: "image_generation" });
     await settle(3);
     expect(making()?.getAttribute("role")).toBe("status");
-    expect(making()?.textContent).toBe("Criando a imagem…");
+    // What it makes, and the time so far ("0:00").
+    expect(making()?.textContent).toMatch(/^Criando a imagem…\d+:\d\d$/);
     // The line under the last message says it in words too (docs/adr/doug-0055-redesign-vidro.md).
     expect(document.querySelector(".vd-inl__text")?.textContent).toContain("riando uma imagem");
 

@@ -1,7 +1,9 @@
 /**
- * DougBot's welcome window: one's own server, or installing one (this computer or an always-on one); DougBot's own
- * server only as a quiet sign-in (docs/adr/doug-0060-animations.md, addendum 2026-12-05). Existing servers and
- * connect/pair links stay available; choosing one opens the main window there and closes this window.
+ * DougBot's welcome window (docs/adr/doug-0154-start-here.md): where this build carries the server, it starts on this
+ * computer at once ("Monte seu time de IA": name, email, Start), one's own server and DougBot's own one as quiet lines
+ * under it; adding a workspace, or a build without the server, asks where (one's own server, or installing one).
+ * Existing servers and connect/pair links stay available; choosing one opens the main window there and closes this
+ * window.
  */
 import {
   CLOUD_SERVER,
@@ -71,8 +73,12 @@ export function FirstRun({ start }: { start?: FirstScreen } = {}) {
   const [link, setLink] = useState<{ raw: string; parsed: ConnectLink | null; view: LinkView; typed?: boolean } | null>(
     null,
   );
-  // This build carries the server: "On this computer" is offered.
+  // This build carries the server: the window starts on this computer.
   const [canRunHere, setCanRunHere] = useState(false);
+  // Whether it does is read: until then the first screen waits, so the place question never flashes before Start.
+  const [localRead, setLocalRead] = useState(false);
+  // Shown again from the start: the first screen is made again, so it reads this computer's state anew.
+  const [fresh, setFresh] = useState(0);
   // The DougBot this computer runs (the app's, or one from the terminal): named as such, never by its address,
   // and its owner page opened directly while it waits for one.
   const [local, setLocal] = useState<LocalServerStatus | null>(null);
@@ -167,12 +173,13 @@ export function FirstRun({ start }: { start?: FirstScreen } = {}) {
       .welcomeMode()
       .then((mode) => {
         setAdding(mode === "add");
-        // No account left on the server the app runs, or it was just erased: straight to Run here's form, which
-        // makes the new owner.
+        // No account left on the server the app runs, or it was just erased: straight to the first screen's form,
+        // which makes the new owner.
         const at = screenRef.current;
         if (mode !== "owner" || at === "link" || at === "pair" || settingUp.current) return;
-        setTrail(["choose"]);
-        setScreen("here");
+        setTrail([]);
+        setScreen("choose");
+        setFresh((n) => n + 1);
       })
       .catch(() => setAdding(false));
     void host
@@ -189,8 +196,11 @@ export function FirstRun({ start }: { start?: FirstScreen } = {}) {
         setCanRunHere(s.bundled);
         setLocal(s);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setLocalRead(true));
   }, [host]);
+  // Starting on this computer is the first screen, as a new team's place, never when adding another workspace.
+  const startsHere = canRunHere && !adding;
   const own = ownAddresses(local?.run || local?.installed === "terminal" ? local : null);
 
   // A link waiting when the window opens, and any that arrives while it's open.
@@ -214,6 +224,7 @@ export function FirstRun({ start }: { start?: FirstScreen } = {}) {
     setTrail([]);
     setScreen("choose");
     setAddress("");
+    setFresh((n) => n + 1);
   });
 
   useEffect(() => {
@@ -232,8 +243,18 @@ export function FirstRun({ start }: { start?: FirstScreen } = {}) {
 
   return (
     <div className="dk-fr" data-screen={screen}>
-      <div className="dk-fr__body" key={screen}>
-        {screen === "choose" && (
+      <div className="dk-fr__body" key={`${screen}:${fresh}`}>
+        {screen === "choose" && localRead && startsHere && (
+          <RunHere
+            first={{ onConnect: () => go("connect"), onCloud: () => void finish(CLOUD_SERVER, "/login") }}
+            onBack={back}
+            onUse={finish}
+            onConfirm={confirm}
+            onLink={openLink}
+            onBusy={setSettingUp}
+          />
+        )}
+        {screen === "choose" && localRead && !startsHere && (
           <Choose
             adding={adding}
             cloudSignedIn={cloudSignedIn}
@@ -445,7 +466,7 @@ function Install({ onBack, onConnect }: { onBack: () => void; onConnect: () => v
       .catch(() => {});
   return (
     <>
-      <BackLink label={t("desktop.place.title")} onClick={onBack} />
+      <BackLink label={t("desktop.common.back")} onClick={onBack} />
       <h1 className="dk-fr__h1sm">{t("desktop.install.title")}</h1>
       <p className="dk-lead">{t("desktop.install.lead")}</p>
       <ol className="dk-fr__ways">
@@ -620,7 +641,7 @@ function Connect({
 
   return (
     <>
-      <BackLink label={t("desktop.place.title")} onClick={onBack} />
+      <BackLink label={t("desktop.common.back")} onClick={onBack} />
       <h1>{t("desktop.connect.title")}</h1>
       <p className="dk-lead">{t("desktop.connect.lead")}</p>
       <form className="dk-fr__form" onSubmit={onSubmit}>
@@ -748,12 +769,15 @@ function Connect({
  * already: open it.
  */
 function RunHere({
+  first,
   onBack,
   onUse,
   onConfirm,
   onLink,
   onBusy,
 }: {
+  /** The window's first screen: no way back, the form in the brand's frame, the other ways in as lines under it. */
+  first?: { onConnect: () => void; onCloud: () => void };
   onBack: () => void;
   onUse: (server: string) => Promise<void>;
   onConfirm: (server: string) => Promise<void>;
@@ -799,6 +823,7 @@ function RunHere({
       .catch(() => setAnswering(null));
   }, [host]);
   useEffect(read, [read]);
+  const backLink = first ? null : <BackLink label={t("desktop.common.back")} onClick={onBack} />;
   // Left mid-setup (a link arrived): the setup goes on in the app, and Esc works again on what shows.
   const busy = setup !== null;
   useEffect(() => {
@@ -820,8 +845,8 @@ function RunHere({
   if (!status || answering === undefined) {
     return (
       <>
-        <BackLink label={t("desktop.place.title")} onClick={onBack} />
-        <h1>{t("desktop.here.title")}</h1>
+        {backLink}
+        <h1>{t(first ? "desktop.start.title" : "desktop.here.title")}</h1>
         <p className="dk-fr__looking" aria-live="polite">
           <Spinner size={14} color="sky" />
         </p>
@@ -833,7 +858,7 @@ function RunHere({
   if (view.kind === "running") {
     return (
       <>
-        <BackLink label={t("desktop.place.title")} onClick={onBack} />
+        {backLink}
         <h1>{t("desktop.here.running")}</h1>
         <p className="dk-lead">{t("desktop.here.runningText")}</p>
         <div className="dk-fr__end" data-near>
@@ -848,7 +873,7 @@ function RunHere({
   if (view.kind === "stopped") {
     return (
       <>
-        <BackLink label={t("desktop.place.title")} onClick={onBack} />
+        {backLink}
         <h1>{t("desktop.here.notRunning")}</h1>
         <p className="dk-lead">{t("desktop.here.notRunningText", { path: shortPath(status.dir) })}</p>
         <CommandCopy command={terminalStartCommand(status.dir)} />
@@ -868,7 +893,8 @@ function RunHere({
       setSettleProblem(null);
       try {
         await host.settleOtherBuild(choice);
-        if (choice === "keep") onBack();
+        // Kept on the first screen: it reads this computer again (DougBot stopped here), the way in stays.
+        if (choice === "keep" && !first) onBack();
         else read();
       } catch (e) {
         setSettleProblem(e === "held" ? "held" : "failed");
@@ -878,7 +904,7 @@ function RunHere({
     };
     return (
       <>
-        <BackLink label={t("desktop.place.title")} onClick={onBack} />
+        {backLink}
         <h1 className="dk-fr__h1sm">{t("desktop.here.otherBuild")}</h1>
         <p className="dk-lead dk-fr__wide">{t("desktop.here.otherBuildText", { path: shortPath(status.dir) })}</p>
         {settleProblem && (
@@ -922,7 +948,7 @@ function RunHere({
     };
     return (
       <>
-        <BackLink label={t("desktop.place.title")} onClick={onBack} />
+        {backLink}
         <h1>{t("desktop.here.already")}</h1>
         {/* From the terminal, or the Docker install answering on this computer: how it runs, never its address. */}
         <p className="dk-lead">
@@ -990,59 +1016,93 @@ function RunHere({
     if (!view.ask || (nameOk && emailOk)) void start();
     else setTried(true);
   };
+  // What the form says first: why it asks again, or (a new owner, nothing special) the screen's own sentence.
+  const lead = !view.ask
+    ? t("desktop.here.again", { path: shortPath(status.dir) })
+    : status.keptDb
+      ? t("desktop.here.keptDb", { path: shortPath(status.keptDb) })
+      : ownerless(status)
+        ? t("desktop.here.ownerNone")
+        : status.erased
+          ? t("desktop.server.erased", { path: shortPath(status.erased) })
+          : t(first ? "desktop.start.lead" : "desktop.here.how");
+  const who = view.ask && (
+    <div className="dk-fr__who">
+      <Field label={t("desktop.here.name")} error={tried && !nameOk ? t("desktop.here.nameNeeded") : undefined}>
+        <Input autoFocus value={name} maxLength={100} autoComplete="name" onChange={(e) => setName(e.target.value)} />
+      </Field>
+      <Field label={t("desktop.here.email")} error={tried && !emailOk ? t("desktop.here.emailNeeded") : undefined}>
+        <Input
+          type="email"
+          inputMode="email"
+          value={email}
+          maxLength={254}
+          autoComplete="email"
+          spellCheck={false}
+          onChange={(e) => setEmail(e.target.value)}
+        />
+      </Field>
+    </div>
+  );
+  const usageRow = (
+    <PrefRow
+      title={t("desktop.here.usage")}
+      hint={hintFor(t, t("desktop.here.usage"), t("desktop.here.usageText"))}
+      htmlFor="here-usage"
+      end={<Switch id="here-usage" aria-describedby="here-usage-hint" checked={usage} onCheckedChange={setUsage} />}
+    />
+  );
+
+  // The window's first screen (docs/adr/doug-0154-start-here.md): the brand on the left, a new team's form on the
+  // right, and the other ways in as lines under Start. Reach from the phone and the team is Preferences' (it asks
+  // for Tailscale, which a first run shouldn't).
+  if (first) {
+    return (
+      <div className="dk-choose dk-start">
+        <div className="dk-choose__sky" aria-hidden="true">
+          <span className="dk-choose__hero">
+            <BrandFace size="xl" />
+            <span className="dk-choose__brand">DougBot</span>
+            <span className="dk-choose__where" data-place="install" data-kind={host.platform}>
+              <Icon name={placeIcon("install", true, host.platform)} size={18} />
+            </span>
+          </span>
+        </div>
+        <div className="dk-choose__main">
+          <h1>{t("desktop.start.title")}</h1>
+          <p className="dk-lead">{lead}</p>
+          <form className="dk-fr__here" onSubmit={submit} noValidate>
+            {who}
+            <div className="dk-card">{usageRow}</div>
+            <Button type="submit" variant="primary" className="dk-btn-lg dk-choose__go" autoFocus={!view.ask}>
+              {t("desktop.here.start")}
+              <Icon name="arrowRight" size={16} />
+            </Button>
+          </form>
+          <span className="dk-help dk-choose__more">
+            {t("desktop.start.haveServerAsk")}{" "}
+            <button type="button" className="ac-link dk-link" onClick={first.onConnect}>
+              {t("desktop.place.haveOneLink")}
+            </button>
+          </span>
+          <button type="button" className="ac-link dk-link dk-choose__account" onClick={first.onCloud}>
+            {t("desktop.place.haveAccount")}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <>
-      <BackLink label={t("desktop.place.title")} onClick={onBack} />
+      {backLink}
       <h1 className="dk-fr__h1sm">{t("desktop.here.title")}</h1>
-      <p className="dk-lead dk-fr__wide">
-        {!view.ask
-          ? t("desktop.here.again", { path: shortPath(status.dir) })
-          : status.keptDb
-            ? t("desktop.here.keptDb", { path: shortPath(status.keptDb) })
-            : ownerless(status)
-              ? t("desktop.here.ownerNone")
-              : status.erased
-                ? t("desktop.server.erased", { path: shortPath(status.erased) })
-                : t("desktop.here.how")}
-      </p>
+      <p className="dk-lead dk-fr__wide">{lead}</p>
       <form className="dk-fr__here" onSubmit={submit} noValidate>
-        {view.ask && (
-          <div className="dk-fr__who">
-            <Field label={t("desktop.here.name")} error={tried && !nameOk ? t("desktop.here.nameNeeded") : undefined}>
-              <Input
-                autoFocus
-                value={name}
-                maxLength={100}
-                autoComplete="name"
-                onChange={(e) => setName(e.target.value)}
-              />
-            </Field>
-            <Field
-              label={t("desktop.here.email")}
-              error={tried && !emailOk ? t("desktop.here.emailNeeded") : undefined}
-            >
-              <Input
-                type="email"
-                inputMode="email"
-                value={email}
-                maxLength={254}
-                autoComplete="email"
-                spellCheck={false}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </Field>
-          </div>
-        )}
+        {who}
         <div className="dk-card">
           <ReachRow tailnet={tailnet} on={reach} onChange={setReach} />
-          <PrefRow
-            title={t("desktop.here.usage")}
-            hint={hintFor(t, t("desktop.here.usage"), t("desktop.here.usageText"))}
-            htmlFor="here-usage"
-            end={
-              <Switch id="here-usage" aria-describedby="here-usage-hint" checked={usage} onCheckedChange={setUsage} />
-            }
-          />
+          {usageRow}
         </div>
         <p className="dk-fr__rest">
           <Avatar kind="agent" name="DougBot" appearance={{ color: "sky" }} size="md" framed={false} state="sleeping" />

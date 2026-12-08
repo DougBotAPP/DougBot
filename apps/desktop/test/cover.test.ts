@@ -51,6 +51,15 @@ test("Tailscale off over the server here: the Mac's app, Windows' icon by the cl
   expect(coverTailnet("mac", { state: "off", app: false })).toBe("tailnetUp");
   // Not read: its app.
   expect(coverTailnet("mac", null)).toBe("openTailscale");
+  // Connected here and the address still doesn't answer: never "connect Tailscale", on any system.
+  for (const platform of ["mac", "windows", "linux"] as const) {
+    expect(coverTailnet(platform, { state: "on", device: "ana-pc.tail1234.ts.net" })).toBe("tailnetDns");
+  }
+  for (const { cover } of [desktopEn, desktopPtBR]) {
+    expect(cover.tailnetSilent).toContain("{{device}}");
+    expect(cover.tailnetSilent).not.toBe(cover.tailnetOff);
+    expect(cover.tailnetDns).toMatch(/DNS/);
+  }
   // What follows "Connect Tailscale on this PC to open DougBot.": no sudo on Windows, the command elsewhere.
   for (const { cover } of [desktopEn, desktopPtBR]) {
     expect(cover.openTailscale).toBeTruthy();
@@ -159,26 +168,24 @@ describe("a page that shows but never said so", () => {
       "the page shows but never said it painted (app unseen, bridge unseen): the cover lifts",
     );
     // A refused page_ready is written there too.
-    expect(read(join(MAIN, "main-window.ts"))).toContain(
-      "cover.logLine(`page_ready refused: ",
-    );
+    expect(read(join(MAIN, "main-window.ts"))).toContain("cover.logLine(`page_ready refused: ");
   });
 
   test("the window wires it: a new document hasn't painted, a load that ends lifts a cover over a painted one", () => {
     const window = read(join(MAIN, "main-window.ts"));
-    expect(window).toMatch(/"did-navigate",[\s\S]*?cover\.newDocument\(\);/);
-    expect(window).toContain('contents.on("did-stop-loading", () => cover.loadSettled());');
+    expect(window).toMatch(/"did-navigate",[\s\S]*?state\.cover\.newDocument\(\);/);
+    expect(window).toContain('contents.on("did-stop-loading", () => state.cover.loadSettled());');
     const cover = read(join(MAIN, "cover.ts"));
-    const settled = cover.slice(cover.indexOf("export function loadSettled("));
-    expect(settled).toMatch(/if \(!documentPainted \|\| !shown\.since \|\| shown\.fading\) return;/);
+    const settled = cover.slice(cover.indexOf("loadSettled(): void {"));
+    expect(settled).toMatch(/if \(!this\.documentPainted \|\| !this\.shown\.since \|\| this\.shown\.fading\) return;/);
     // Only `page_ready` says the page painted, and only it clears the opening's marker.
     const ready = cover.slice(
-      cover.indexOf("export function pageReady("),
-      cover.indexOf("export function newDocument("),
+      cover.indexOf("pageReady(theme: unknown): void {"),
+      cover.indexOf("newDocument(): void {"),
     );
-    expect(ready).toContain("documentPainted = true;");
+    expect(ready).toContain("this.documentPainted = true;");
     expect(ready).toContain("rmSync(path, { force: true });");
-    expect(settled.slice(0, settled.indexOf("\n}\n"))).not.toContain("rmSync");
+    expect(settled.slice(0, settled.indexOf("\n  }\n"))).not.toContain("rmSync");
   });
 });
 
@@ -189,7 +196,7 @@ test("the cover and the window's ground follow the person's own theme, then the 
   expect(css).toMatch(/@media \(prefers-color-scheme: light\) \{\s*:root:not\(\[data-theme\]\) \.cover \{/);
   const cover = read(join(MAIN, "cover.ts"));
   // `page_ready` takes the site's choice and keeps it; the cover page gets it before it paints, its ground too.
-  expect(cover).toContain("export function pageReady(theme: unknown): void {\n  rememberTheme(theme);");
+  expect(cover).toContain("  pageReady(theme: unknown): void {\n    rememberTheme(theme);");
   expect(cover).toContain('register(\n    "cover_hide"');
   // The script runs where `<html>` doesn't exist yet and sets it once parsed; where it exists, at once.
   const script = themeScript("light");
@@ -306,15 +313,17 @@ describe("what the cover keeps of a theme and of a page that never painted", () 
 
   test("a retry clears the web cache and nothing the person signed in with or typed", () => {
     const cover = read(join(MAIN, "cover.ts"));
-    // `cover_retry` with `fresh` empties the HTTP cache of the default session and the service worker's copies of
-    // the built files (Cache Storage), and only that.
-    expect(cover).toContain("session.clearCache()");
+    // `cover_retry` with `fresh` empties the HTTP cache of the window's own session and the service worker's copies of
+    // the built files (Cache Storage), and only that (ADR doug-0156).
+    expect(cover).toMatch(/sessionOf\(partition\)[\s\S]*?session\.clearCache\(\)/);
     expect(cover.match(/clearStorageData\(/g)).toHaveLength(1);
     expect(cover).toContain('clearStorageData({ storages: ["cachestorage"] })');
     expect(cover).not.toMatch(/clearData|cookies\.(remove|set)|clearAuthCache|clearHostResolverCache/);
     const retry = cover.slice(cover.indexOf('"cover_retry"'), cover.indexOf('register("cover_server"'));
     expect(retry).toContain("const fresh = args.fresh === true;");
-    expect(retry).toMatch(/if \(fresh\) \{\s+clearHttpCache\(loadAgain\);\s+return;/);
+    expect(retry).toMatch(
+      /if \(fresh\) \{\s+clearHttpCache\(\(\) => cover\.loadAgain\(\), cover\.owner\.partition\);\s+return;/,
+    );
     // Only the cover asks it, and the log says why (80 characters at most).
     expect(retry).toContain("args.why.length <= 80");
     expect(cover).toContain("const only = [LABEL] as const;");

@@ -12,7 +12,7 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "download",
         heading: "Pobierz aplikację",
         blocks: [
-          "[Pobierz aplikację agentes.chat](/download) na Maca, PC lub komputer z Linuksem i otwórz ją. Wybierz **Na własnym serwerze**, naciśnij **Kontynuuj na moim serwerze**, a potem **Uruchom agentes.chat na tym urządzeniu (komputer)**.",
+          "[Pobierz aplikację agentes.chat](/download) na Maca, PC lub komputer z Linuksem i otwórz ją. W **Zbuduj swój zespół AI.** wpisz imię i e-mail, a potem naciśnij **Zacznij**: agentes.chat uruchomi się na tym komputerze. Zatrzymuje się, gdy komputer usypia albo się wyłącza, a twoje rutyny zatrzymują się razem z nim. Żeby agenci pracowali o każdej porze, [zainstaluj go na serwerze](/help/install-on-a-server).",
         ],
       },
       {
@@ -625,6 +625,9 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             list: [
               "**Claude** (claude.ai, Claude Desktop i telefon): w **Customize › Connectors** kliknij **+ Add**, potem **Add custom connector**, nazwij go agentes.chat, wklej adres i kliknij **Continue**. Wybierz **Sign in now**, kliknij **Add** i autoryzuj. W planach Team i Enterprise konektor dodaje Owner organizacji Claude w Organization settings › Connectors, a każda osoba klika **Connect** w Customize › Connectors. Darmowy plan Claude mieści jeden własny konektor.",
+              '**Claude Desktop bez konektora:** w `claude_desktop_config.json` dodaj `"agentes": { "command": "npx", "args": ["-y", "mcp-remote", "<adres>"] }` w `mcpServers` i otwórz aplikację ponownie (wymaga Node.js). Logowanie otwiera się w przeglądarce.',
+              "**Gemini** (gemini.google.com): otwórz tryb deweloperski pod `gemini.google.com/devmode`, kliknij **+ Create new**, wklej adres w **MCP Server URL**, zostaw sekret pusty, zaakceptuj ostrzeżenie, kliknij **Connect** i zaloguj się.",
+              "**Gemini CLI:** uruchom `gemini mcp add --transport http agentes <adres>`, potem wpisz `/mcp auth agentes` i zaloguj się.",
               "**Claude Code:** uruchom `claude mcp add --transport http --scope user agentes <adres>`, potem wpisz `/mcp`, wybierz agentes i **Authenticate**. Tylko dla bieżącego folderu pomiń `--scope user`.",
               "**Cursor:** **Dodaj do Cursora** w **Ustawienia › Aplikacje AI** albo adres w `~/.cursor/mcp.json`. Cursor poprosi o zalogowanie przy pierwszym użyciu.",
               '**VS Code:** **Dodaj do VS Code** albo adres w `.vscode/mcp.json` z `"type": "http"`.',
@@ -646,8 +649,15 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
               "`list_channels`: kanały, które czytasz.",
               "`read_conversation`: ostatnie wiadomości kanału, wątku albo zadania.",
               "`list_recent_tasks`: zadania wysłane przez ciebie z aplikacji i to, czym agenci zajmują się teraz.",
+              "`list_tasks`: zadania z tablicy przestrzeni roboczej, które widzisz, według statusu, agenta lub słowa.",
+              "`create_task`: tworzy zadanie na tablicy, przypisane do agenta, który może od razu zacząć nad nim pracę. Tylko z dostępem **Czytanie i wysyłanie zadań agentom**.",
+              "`steer_task`: wysyła agentowi nową instrukcję w trakcie pracy, czytaną od razu albo w jego następnej turze. Tylko z dostępem **Czytanie i wysyłanie zadań agentom**.",
+              "`cancel_task`: zatrzymuje trwającą pracę, jak przycisk Zatrzymaj. Tylko z dostępem **Czytanie i wysyłanie zadań agentom**.",
+              "`list_files`: pliki z Dysku, które widzisz, według słowa, folderu lub agenta.",
+              "`read_file`: tekst pliku z Dysku: dokumentu, tabeli, raportu.",
             ],
           },
+          "Kiedy agent pracuje, odpowiedź mówi, co robi teraz: jakiego narzędzia używa, ile kroków już zrobił i ile zatwierdzeń i pytań czeka na kogoś. Aplikacja czyta też dwa zasoby, `dougbot://agents` i `dougbot://channels`, i oferuje dwie gotowe prośby: `ask_bot` (wysyła agentowi instrukcję) i `daily_briefing` (podsumowanie dnia agentów).",
           "Aplikacja działa jako ty i widzi tylko to, co widzisz ty. Nigdy nie zatwierdza działań agentów: gdy agent zatrzymuje się, żeby poprosić o zatwierdzenie, odpowiedź mówi o tym i zawiera link, a decyzję podejmuje człowiek w agentes.chat. Nie zmienia też ustawień, członków ani uprawnień.",
         ],
       },

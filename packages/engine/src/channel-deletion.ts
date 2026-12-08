@@ -3,6 +3,7 @@ import { and, type Database, type Executor, eq, inArray, isNull, schema, sql } f
 import type { AgentDeletionDeps } from "./agent-deletion";
 import { ARTIFACT_TRASH_DAYS } from "./artifacts";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { caches } from "./cache";
 import { stopRun } from "./cancel";
 import { NotFoundError, ValidationError } from "./errors";
@@ -77,7 +78,7 @@ export async function deleteChannel(
     if (!(await markChannelDeleted(tx, orgId, channelId))) throw new NotFoundError("Channel not found");
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "channel.deleted",
       target: { type: "channel", id: channelId },
       details: { name: channel.name, visibility: channel.visibility },

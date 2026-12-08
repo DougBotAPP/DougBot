@@ -8,6 +8,7 @@
  */
 import { and, eq, schema } from "@dougbot/db";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { UUID } from "../authority";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
 import { publishVaultChanged } from "../events";
@@ -123,7 +124,7 @@ export async function saveSecretRequestToVault(
       await recordPersonUse(tx, { orgId, itemId: item.id, userId, action: "edit" });
       await recordAudit(tx, {
         orgId,
-        actor: { type: "person", id: userId },
+        ...actingFor(userId),
         action: "vault.item_changed",
         target: { type: "vault_item", id: item.id },
         details: { kind, title: updated.title, scope, fields: ["secret"], requestId },
@@ -157,7 +158,7 @@ export async function saveSecretRequestToVault(
     await recordPersonUse(tx, { orgId, itemId: id, userId, action: "create" });
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: "vault.item_created",
       target: { type: "vault_item", id },
       details: { kind, title: created.title, scope, requestId },

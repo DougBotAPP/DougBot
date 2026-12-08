@@ -89,6 +89,13 @@ describe("brain settings", () => {
       contextWindow: 1_050_000,
     });
     expect(normalizeBrainModel("codex", "gpt-6-astra")).toBe("gpt-6-astra");
+    for (const model of ["gpt-6.2-astra", "gpt-6.2-sol"]) {
+      expect(brainModelOptions("codex").find((o) => o.value === model)).toMatchObject({
+        modelId: model,
+        contextWindow: 1_050_000,
+      });
+      expect(normalizeBrainModel("codex", model)).toBe(model);
+    }
     // An alias the plan leaves out, or "Automático", is its main model; the value stays an alias.
     expect(brainModelLabel("claude_code", "opus", "zai")).toBe("GLM-5.3");
     expect(brainModelLabel("claude_code", "auto", "minimax")).toBe("MiniMax M3.1 Flash");

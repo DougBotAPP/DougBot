@@ -23,6 +23,7 @@ import {
 import { latestText, previewBody } from "../src/lib/message-body";
 import { localMeta, replyOf } from "../src/lib/reply";
 import { buildTimeline } from "../src/lib/timeline";
+import { mediaModelFacts } from "../src/media/types";
 
 /** The words these helpers say, as the app's pt-BR has them. */
 const WORDS: Record<string, string> = {
@@ -267,5 +268,37 @@ describe("a message of only files, wherever a line of it shows", () => {
     expect(textOrMedia(t, "olha", { artifacts: [{ id: "a", title: "praia.png" }] })).toBe("olha");
     const n = { kind: "dm" as const, latest: { text: "praia.png", media: "photo" as const } };
     expect(noticeLine(n, (kind) => mediaWord(t, kind))).toBe("📷 Foto");
+  });
+});
+
+describe("a model's line in the picker (the Zim Studio's)", () => {
+  test("new, what it's best at and its price at its defaults: a video's for its default length", () => {
+    const video = {
+      id: "magi-2",
+      kind: "video" as const,
+      label: "MAGI-2",
+      description: "Sand.ai",
+      bestFor: " Diálogo e som ",
+      isNew: true,
+      qualities: ["1080p"],
+      defaultQuality: "1080p",
+      aspects: ["16:9"],
+      durations: { min: 4, max: 30, default: 5 },
+      audio: "always" as const,
+      prices: { "1080p": { perSecond: true, credits: 106, silentCredits: 106 } },
+    };
+    expect(mediaModelFacts(video)).toEqual({ isNew: true, bestFor: "Diálogo e som", price: 530, seconds: 5 });
+    const image = {
+      id: "seedream-5-5",
+      kind: "image" as const,
+      label: "Seedream 5.5",
+      description: "",
+      qualities: ["1K", "2K"],
+      defaultQuality: "2K",
+      aspects: ["1:1"],
+      prices: { "1K": 19, "2K": 33 },
+    };
+    // An older catalog says neither: no mark, no words, still its price.
+    expect(mediaModelFacts(image)).toEqual({ isNew: false, bestFor: null, price: 33, seconds: null });
   });
 });

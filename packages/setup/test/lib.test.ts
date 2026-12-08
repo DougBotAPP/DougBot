@@ -104,6 +104,7 @@ import {
   testflightOf,
   theEnd,
   upsertEnv,
+  upstreamFolderProblem,
   versionAtLeast,
   WHATSAPP_GATEWAY_IMAGE,
   wayIn,
@@ -912,6 +913,36 @@ describe("Docker", () => {
       error: "The app refused its configuration: AGENTES_SECRET is required. PUBLIC_URL: Invalid URL.",
     });
     expect(diagnoseAppLogs('{"level":"info","msg":"starting agentes.chat"}')).toBeNull();
+  });
+
+  test("a database the original project migrated is said as such, with a folder of DougBot's own as the way out", () => {
+    const refusal = (reason: string) =>
+      JSON.stringify({
+        level: "error",
+        msg: "refusing to migrate: the database's migrations don't match this build",
+        reason,
+      });
+    const ahead = refusal(
+      "The database has 403 migrations that share migrations up to 0280_outbox_last_error_status with this build, then differ from 0281_task_thread_conversations on: it was migrated by another build (such as agentes.chat or a fork) using the same data folder, not by a newer version of this one.",
+    );
+    const sameLength = refusal(
+      "Migration 0281_task_thread_conversations was changed after it was applied (the database has another version of it).",
+    );
+    for (const logs of [ahead, sameLength]) {
+      expect(diagnoseAppLogs(logs)).toMatchObject({ check: "database.other_build" });
+      expect(diagnoseAppLogs(logs)?.fix).toContain("--dir ~/dougbot");
+    }
+    // A database a newer DougBot migrated isn't another project's.
+    expect(
+      diagnoseAppLogs(refusal("it was migrated by a newer version. Deploy that version (or newer) instead.")),
+    ).toBeNull();
+  });
+
+  test("a folder the original project made is left as it is", () => {
+    const problem = upstreamFolderProblem("/home/ana/agentes");
+    expect(problem.check).toBe("folder.upstream");
+    expect(problem.error).toContain("/home/ana/agentes is an install of the original project");
+    expect(problem.fix).toContain("Nothing here was changed");
   });
 });
 

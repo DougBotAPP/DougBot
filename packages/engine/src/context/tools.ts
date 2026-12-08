@@ -677,7 +677,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
     {
       name: "remember",
       description:
-        'Save on your own: general preferences and a lasting fact about the company, its people or its systems (host/port/user/key path: a note). Cite basis (person_said/found), write as a fact ("Ana wants short answers"), not an order; skip one-offs. Not here: a rule for how to do one task goes in its skill (create_skill/update_skill), how you got something working in save_how_to. "Don\'t do X / do Y": preference with replacement (everywhere: true if global). Lasting send/permission rules: kind rule. "Everyone, remember…": for: "team". Never secrets.',
+        'Save on your own: general preferences and a lasting fact about the company, its people or its systems (host/port/user/key path: a note). Cite basis (person_said/found), write as a fact ("Ana wants short answers"), not an order; skip one-offs. A rule for one task goes in its skill (create_skill/update_skill), how you got something working in save_how_to. "Don\'t do X / do Y": preference with replacement (everywhere: true if global). Lasting send/permission rules: kind rule. "Everyone, remember…": for: "team". Never secrets.',
       scope: "memory:write",
       inputSchema: {
         type: "object",

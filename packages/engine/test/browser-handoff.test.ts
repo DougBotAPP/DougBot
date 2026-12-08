@@ -156,6 +156,18 @@ const post = (body: string) =>
   postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body });
 const runs = () => f.db.select().from(schema.agentRuns);
 const handoffs = () => f.db.select().from(schema.browserHandoffs);
+/** A quote of the help card, where it shows: it reaches the run that asked (docs/adr/doug-0152-task-scoped-cards.md). */
+const quoteHandoffCard = async (body: string) => {
+  const card = (await f.db.select().from(schema.messages)).find(
+    (m) => (m.meta as { browserHandoff?: unknown }).browserHandoff,
+  );
+  if (!card) throw new Error("no handoff card");
+  return postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+    body,
+    ...(card.threadId ? { threadId: card.threadId } : {}),
+    replyTo: card.id,
+  });
+};
 const deps = () => ({ db: f.db, pubsub: f.pubsub });
 /** A run of the agent in another conversation, for this person's message there. */
 async function runFor(userId: string) {
@@ -307,14 +319,11 @@ describe("browser_ask_person", () => {
 
   test("the run that asked restarting its browser after a person wrote meanwhile never hears of that request later", async () => {
     await start();
-    const ask = await post("@dev sign in please");
+    await post("@dev sign in please");
     await drainOutbox(f.db, f.handlers);
     const [h] = await handoffs();
-    // "reinicia o navegador" in its thread: the run stops waiting on the request and reads it.
-    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
-      body: "reinicia o navegador",
-      threadId: ask.id,
-    });
+    // "reinicia o navegador" in its thread, quoting its card: the run stops waiting on the request and reads it.
+    await quoteHandoffCard("reinicia o navegador");
     await stopChecksSettled();
     await drainOutbox(f.db, f.handlers);
     const run = (await runs()).find((r) => r.id === h?.runId);
@@ -526,14 +535,11 @@ describe("browser_ask_person", () => {
 
   test("a person's message woke the asking run and it ended: the next run's browser call waits on the open help", async () => {
     await start();
-    const ask = await post("@dev sign in please");
+    await post("@dev sign in please");
     await drainOutbox(f.db, f.handlers);
     const [h] = await handoffs();
-    // No judge: the message only wakes the run; it answers and ends, the help stays open.
-    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
-      body: "which account?",
-      threadId: ask.id,
-    });
+    // No judge: the message, quoting the card, only wakes the run; it answers and ends, the help stays open.
+    await quoteHandoffCard("which account?");
     await drainOutbox(f.db, f.handlers);
     expect((await runs())[0]?.status).toBe("done");
     expect((await handoffs())[0]?.status).toBe("pending");

@@ -1,6 +1,7 @@
 import { and, type Database, eq, isNull, schema } from "@dougbot/db";
 import { requireAgentManager } from "../agents";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { caches } from "../cache";
 import type { CliAccess } from "../tools/run-policy";
 import { cliSessionOn } from "./on";
@@ -62,7 +63,7 @@ export async function setCliSession(
       .where(and(eq(schema.agents.orgId, orgId), eq(schema.agents.id, agentId)));
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "agent.cli_session_changed",
       target: { type: "agent", id: agentId },
       details: { on, access },

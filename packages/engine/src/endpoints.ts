@@ -11,6 +11,7 @@ import {
   type ToolSpec,
 } from "@dougbot/providers";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { caches } from "./cache";
 import { NotFoundError, ValidationError } from "./errors";
 import type { ModelGateway } from "./gateway";
@@ -257,7 +258,7 @@ export async function updateEndpointModels(
     .where(where);
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "credential.models_changed",
     target: { type: "credential", id: credentialId },
     details: { provider: "custom", label: row.label, models: next.models.map((m) => m.id) },

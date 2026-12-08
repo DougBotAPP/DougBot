@@ -308,7 +308,9 @@ export async function handoffReplyIntent(
 
 /**
  * A person's message reached a run that waits (not for its computer). Per
- * kind of wait:
+ * kind of wait (a card holds only its own task, docs/adr/doug-0152-task-scoped-cards.md:
+ * a person's message reaches a run parked on a card only when it quotes the card or
+ * the run, `holdsMessages`; anything else gets a run of its own):
  *
  * - Help in the browser it asked for: the judge reads whether the message
  *   says it's done or that they couldn't; then the help ends that way (the
@@ -321,8 +323,8 @@ export async function handoffReplyIntent(
  * - Approvals and secrets: `held`. Text never grants or decides them; the
  *   card does. Such a run takes no new messages at all (`holdsMessages`,
  *   they get a run of their own), and steering never asks here for one.
- * - A question to people: null (the message already answered it, on insert, or, for one person and from
- *   someone else, left for a run of its own: `holdsMessages`).
+ * - A question to people: null (a quote of its card already answered it, on insert; any other message was
+ *   left for a run of its own: `holdsMessages`).
  * - A mission's own wait, its computer: null (read when it resumes).
  *
  * Null: nothing to do; the message stays queued, read when the run resumes.

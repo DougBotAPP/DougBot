@@ -3,6 +3,7 @@ import { channelTopic, type RealtimeEvent } from "@dougbot/adapters";
 import { and, eq, rowsOf, schema, sql } from "@dougbot/db";
 import type { ModelRequest } from "@dougbot/providers";
 import {
+  asPersonRequest,
   canceledBy,
   canceledBySql,
   cancelRun,
@@ -122,7 +123,9 @@ describe("who or what stopped a run, as its row keeps it", () => {
 
 describe("a person's stop", () => {
   test("their name on the stop, the notice and the live event; no agent, no cause", async () => {
-    const { run, reply, events } = await stoppedWhileWriting((id) => cancelRun(deps(), f.owner.id, f.org.id, id));
+    const { run, reply, events } = await stoppedWhileWriting((id) =>
+      asPersonRequest(f.owner.id, () => cancelRun(deps(), f.owner.id, f.org.id, id)),
+    );
     expect(run).toMatchObject({ status: "canceled", error: `canceled_by:${f.owner.id}` });
     expect(reply?.meta.canceled).toEqual({ byUserId: f.owner.id, text: "Lendo os logs." });
     expect(reply?.body).toBe("Lendo os logs.\n\n_Stopped by ana._");

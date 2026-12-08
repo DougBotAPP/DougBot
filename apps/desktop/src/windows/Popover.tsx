@@ -414,6 +414,14 @@ export function Popover() {
     void (current ? host.openExternal(current) : host.showWindow("welcome")).catch(() => {});
     void host.hideWindow("popover").catch(() => {});
   };
+  /** One more window on the server in front, beside the others (ADR doug-0156). */
+  const openNewWindow = () => {
+    if (current) void host.chooseServer(current, undefined, { newWindow: true }).catch(() => {});
+    void host.hideWindow("popover").catch(() => {});
+  };
+  // The servers open in windows now, by name: one, or all of them side by side (ADR doug-0156).
+  const shownNames =
+    (list.open?.length ?? 0) > 1 ? joinNames((list.open ?? []).map(serverName), t) : current && serverName(current);
   const openPrefs = (tab?: string) => {
     if (tab) writePref("prefsTab", tab);
     void host.showWindow("prefs").catch(() => {});
@@ -549,6 +557,11 @@ export function Popover() {
       >
         {t("desktop.tray.open")}
       </MenuRow>
+      {current && (
+        <MenuRow icon="layers" onClick={openNewWindow}>
+          {t("desktop.tray.newWindow")}
+        </MenuRow>
+      )}
       <MenuRow
         icon="settings"
         onClick={() => openPrefs(update.state.available ? "updates" : undefined)}
@@ -649,7 +662,7 @@ export function Popover() {
               <header className="dk-ph">
                 <BrandFace size="md" />
                 <span className="dk-ph__text">
-                  <b>{current ? serverName(current) : t("desktop.tray.label")}</b>
+                  <b>{shownNames || t("desktop.tray.label")}</b>
                   <small>
                     {counts.waiting > 0
                       ? t("desktop.tray.waiting", { count: counts.waiting })
@@ -682,9 +695,7 @@ export function Popover() {
               <span className="dk-ph__text">
                 <b>{machine}</b>
                 <small>
-                  {[current && serverName(current), t("desktop.orgCount", { count: homes.length })]
-                    .filter(Boolean)
-                    .join(" · ")}
+                  {[shownNames, t("desktop.orgCount", { count: homes.length })].filter(Boolean).join(" · ")}
                 </small>
               </span>
             </header>

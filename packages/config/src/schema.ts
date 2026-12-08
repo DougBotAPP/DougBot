@@ -1121,6 +1121,19 @@ export const envVars = {
     section: "Connectors",
     secret: true,
   },
+  LIVE_VOICE_GEMINI_KEY: {
+    schema: z.string().optional(),
+    description:
+      "The server's Gemini key for Gemini Live, optional (docs/adr/doug-0157-gemini-live-voice.md): a workspace that picks Gemini Live as its call voice and has no Gemini key of its own calls on it, billed to the agent's budget like any model call. The apps' audio goes through this server to Google; the key never leaves this server. Unset (default): Gemini Live only on a workspace's own Gemini key.",
+    section: "Connectors",
+    secret: true,
+  },
+  GEMINI_LIVE_MODEL: {
+    schema: z.string().min(1).optional(),
+    description:
+      "The Gemini Live model calls use (docs/adr/doug-0157-gemini-live-voice.md), optional: a native audio model of Google's Live API, by its id. Unset (default): `gemini-2.5-flash-native-audio-preview-12-2025`.",
+    section: "Connectors",
+  },
   HOUSE_AI_DEEPSEEK_KEY: {
     schema: z.string().optional(),
     description:
@@ -2114,6 +2127,13 @@ export const envVars = {
       "Where the daily stall-and-noise report goes, one address or several separated by commas: for each workspace, where agents stopped although someone waited on them and where they acted for nothing, over the previous UTC day and against the 7 days before it. Workspace names and counts only, never what anyone wrote. Needs email (`MILLIONSEND_API_KEY` or `SMTP_URL`). Unset (default): no report. `bun run report:autonomy` prints the same table at any time.",
     section: "Operator",
     example: "ops@example.com",
+  },
+  AUDIT_CHECKPOINT_SINK_URL: {
+    schema: z.url({ protocol: /^https$/ }).optional(),
+    description:
+      "Where each workspace's daily audit checkpoint also goes (docs/adr/doug-0152-auditable-ai-governance.md): a POST of JSON with the workspace, the chain's last place and hash, the time, the Ed25519 signature and the server's public key, so a copy lives where this server can't rewrite it (an object-locked bucket's gateway, a mailer, a notary). Ids and hashes only, never what a row says. Unset (default): checkpoints stay in the database alone.",
+    section: "Operator",
+    example: "https://audit-sink.example.com/checkpoints",
   },
   BILLING_URL: {
     schema: z.url({ protocol: /^https$/ }).optional(),

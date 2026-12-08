@@ -14,6 +14,7 @@ import type {
 import { createsRoutinesFor } from "@dougbot/client/lib/audience";
 import type { RunStatus } from "@dougbot/client/lib/calendar";
 import { pausedFix, type RoutineFix, runPixels } from "@dougbot/client/lib/routine-view";
+import { matchesRoutineKind } from "@dougbot/client/lib/routines";
 import type { IconName } from "@/ui";
 import { defaultRule, fromApiRule, onceAt, onceRule, type RecurrenceRule, toApiRule } from "./rule";
 
@@ -93,6 +94,9 @@ export { everyMinutes } from "@dougbot/client/lib/cron-words";
 
 export const STATUS_FILTERS = ["all", "active", "paused", "event"] as const;
 export type StatusFilter = (typeof STATUS_FILTERS)[number];
+/** Todas, Rotinas, Tarefas únicas, Concluídas (docs/adr/doug-0153-one-off-scheduled-tasks.md). */
+export const KIND_FILTERS = ["all", "recurring", "once", "done"] as const;
+export type KindFilter = (typeof KIND_FILTERS)[number];
 
 export interface RoutineSections<T> {
   /** "No ar" (or "Pausadas" when that is the filter). */
@@ -111,16 +115,18 @@ export interface RoutineSections<T> {
  */
 export function routineSections<T extends Routine>(
   list: readonly T[],
-  filter: { status: StatusFilter; agentId: string | null; query: string },
+  filter: { status: StatusFilter; kind?: KindFilter; agentId: string | null; query: string },
   whenOf: (r: T) => string,
 ): RoutineSections<T> {
+  const kind = filter.kind ?? "all";
   const query = filter.query.trim().toLowerCase();
   const shown = list.filter(
     (r) =>
       (!filter.agentId || r.agentId === filter.agentId) &&
       (!query || `${r.name} ${r.prompt ?? ""} ${whenOf(r)}`.toLowerCase().includes(query)),
   );
-  const current = shown.filter((r) => !isDoneOnce(r));
+  const current =
+    kind === "done" ? [] : shown.filter((r) => !isDoneOnce(r) && matchesRoutineKind(r, kind === "all" ? "all" : kind));
   const byStatus = (r: T) =>
     filter.status === "all" ||
     (filter.status === "active" && r.active) ||
@@ -129,14 +135,14 @@ export function routineSections<T extends Routine>(
   return {
     live: current.filter((r) => byStatus(r) && !isPaused(r)),
     paused: current.filter((r) => byStatus(r) && isPaused(r)),
-    done: shown.filter(isDoneOnce),
+    done: kind === "all" || kind === "once" || kind === "done" ? shown.filter(isDoneOnce) : [],
     counts: {
       all: current.length,
       active: current.filter((r) => r.active).length,
       paused: current.filter(isPaused).length,
       event: current.filter(isEventDriven).length,
     },
-    filtered: Boolean(filter.agentId) || query.length > 0 || filter.status !== "all",
+    filtered: Boolean(filter.agentId) || query.length > 0 || filter.status !== "all" || kind !== "all",
   };
 }
 

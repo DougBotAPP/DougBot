@@ -33,6 +33,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentComputersCard } from "@/components/AgentComputer";
+import { AccountComputersCard } from "@/components/computer/CrossMachine";
 import { HelpLink } from "@/components/HelpLink";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { HostComputerCard } from "@/components/Machines";
@@ -163,6 +164,8 @@ export function DevicesSection({ start }: { start?: ConnectStart | null }) {
             )}
           </EmptyState>
         ))}
+      {/* The person's own computers from their other workspaces (docs/adr/doug-0160-cross-machine-agent-channels.md). */}
+      <AccountComputersCard />
       {edition === "selfhost" && (
         <>
           <HostComputerCard onlyOff />

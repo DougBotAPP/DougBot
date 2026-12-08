@@ -243,7 +243,7 @@ describe("the live file's page", () => {
     });
     await settle(6);
     await waitFor(() => expect(editor().dataset.following).toBe(""));
-    expect(screen().getByText("João saiu do arquivo.")).toBeTruthy();
+    await waitFor(() => expect(screen().getByText("João saiu do arquivo.")).toBeTruthy());
   });
 
   test("the line under the title: who made it, edited when (the versions); sharing is the header's Share alone", async () => {
