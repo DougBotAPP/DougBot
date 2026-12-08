@@ -5,6 +5,7 @@ import {
   type RosterMember,
   useAiStatus,
   useApi,
+  useChannelMembers,
   useChannels,
   useLeaveChannel,
   useMuteChannel,
@@ -12,6 +13,7 @@ import {
 } from "@dougbot/client";
 import { WORK_TICK_MS, workLine, workLineText } from "@dougbot/client/lib/agent-work";
 import { listsAgent, opensDetails } from "@dougbot/client/lib/audience";
+import { agentComputer } from "@dougbot/client/lib/channel-machines";
 import { errorText } from "@dougbot/client/lib/errors";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { useHeldWhile } from "@dougbot/client/lib/hold";
@@ -84,6 +86,12 @@ export function ChannelMembersSheet({ channelId, channelName }: { channelId: str
   const meId = useMeId();
   const c = useColors();
   const roster = useRoster(orgId, channelId);
+  // The computer each agent works on, said only when the conversation's agents span several (doug-0160 §3).
+  const machineMembers = useChannelMembers(orgId, channelId).data;
+  const computerText = (id: string) => {
+    const m = agentComputer(machineMembers, id);
+    return m ? t("crossMachine.worksOn", { name: m.name }) : null;
+  };
   const routing = useAiStatus(orgId).data?.routing;
   const channels = useChannels(orgId).data;
   const channel = channels?.find((x) => x.id === channelId);
@@ -138,7 +146,7 @@ export function ChannelMembersSheet({ channelId, channelName }: { channelId: str
     if (w.kind === "person") return lineOf(t, w, routing);
     const a = presence.agent(w.id);
     const why = a ? agentWhyKey(a.presence, a.noAi) : null;
-    if (!a || !why) return [workText(w.id), lineOf(t, w, routing)].filter(Boolean).join("\n");
+    if (!a || !why) return [workText(w.id), computerText(w.id) ?? lineOf(t, w, routing)].filter(Boolean).join("\n");
     const own = liveLine(a.noAi ? null : a.status?.status, now);
     const under = agentMemberLine(workText(w.id), own && agentStatusShort(t, own, i18n.language), why);
     return under?.work ?? (under?.line ? lineText(under.line) : t(`presence.agentWhy.${why}`));

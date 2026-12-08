@@ -1,5 +1,6 @@
 import { and, eq, isNull, schema } from "@dougbot/db";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { ConflictError, NotFoundError } from "./errors";
 import { adminsOf } from "./notification-producers";
 import { type NotificationDeps, notify, resolveNotifications } from "./notifications";
@@ -75,7 +76,7 @@ export async function askAdmins(deps: NotificationDeps, actorId: string, orgId: 
   });
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "admin.ask",
     target: { type: "organization", id: orgId },
     details: { ...ask },

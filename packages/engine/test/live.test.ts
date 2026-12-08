@@ -241,8 +241,13 @@ describe("receipts when no new run starts", () => {
     const [run] = await f.db.select().from(schema.agentRuns);
     expect(run?.status).toBe("waiting_input");
     const events = f.listen(f.general.id);
-    // Asked in the channel, the question is there too: the answer is the next message there.
-    const answer = await post(f, "staging @dev");
+    // Asked in the channel, the question is there too: a quote of its card answers it
+    // (docs/adr/doug-0152-task-scoped-cards.md).
+    const [q] = await f.db.select().from(schema.agentQuestions);
+    const answer = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "staging @dev",
+      replyTo: q?.messageId ?? "",
+    });
     expect(typeof answer.meta.answersQuestionId).toBe("string");
     expect(await receiptOf(f, answer.id)).toMatchObject({
       pickedBy: [f.agent.id],

@@ -20,6 +20,11 @@ const click = async (el: Element) => {
   await act(async () => fireEvent.click(el));
   await settle(4);
 };
+/** "Nunca perguntar" asks why first (docs/adr/doug-0152-auditable-ai-governance.md): the reason written, then saved. */
+const giveReason = async (dialog: HTMLElement, why = "Só rascunha posts que uma pessoa publica") => {
+  await act(async () => fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: why } }));
+  await click(within(dialog).getByRole("button", { name: "Salvar e nunca perguntar" }));
+};
 const section = () => screen().getByRole("region", { name: "Pedidos de autorização" });
 const updates = (state: ReturnType<typeof seedState>) =>
   state.calls.filter((c) => c.method === "agents.update").map((c) => c.args[2]);
@@ -43,7 +48,11 @@ describe("Aprovações on an agent's page", () => {
     // Nothing to confirm with: no footer, only the choices and the way out.
     expect(within(dialog).queryByRole("button", { name: /Salvar|Confirmar|Cancelar/ })).toBeNull();
     await click(options[2] as HTMLElement);
-    expect(updates(state)).toEqual([{ approvalsLevel: "never" }]);
+    expect(updates(state)).toEqual([]);
+    await giveReason(dialog);
+    expect(updates(state)).toEqual([
+      { approvalsLevel: "never", neverAskReason: "Só rascunha posts que uma pessoa publica" },
+    ]);
     expect(screen().queryByRole("dialog", { name: "Pedidos de autorização" })).toBeNull();
     expect(within(section()).getByRole("button", { name: /Pedidos de autorização/ }).textContent).toBe(
       "Pedidos de autorizaçãoNunca perguntar",
@@ -86,13 +95,15 @@ describe("Aprovações on an agent's page", () => {
     await click(within(section()).getByRole("button", { name: /Pedidos de autorização/ }));
     const dialog = screen().getByRole("dialog", { name: "Pedidos de autorização" });
     await click(within(dialog).getByRole("radio", { name: /Nunca perguntar/ }));
+    await giveReason(dialog);
     // Every failed write says so once, from the app's own handler: the card adds no second toast.
     expect(screen().getAllByText("Algo deu errado. Tente de novo.")).toHaveLength(1);
-    expect(
-      within(screen().getByRole("dialog", { name: "Pedidos de autorização" }))
-        .getByRole("radio", { name: /Só o arriscado/ })
-        .getAttribute("aria-checked"),
-    ).toBe("true");
+    // The dialog stays with the reason written, to send again; the saved level is the one before.
+    const open = screen().getByRole("dialog", { name: "Pedidos de autorização" });
+    expect((within(open).getByRole("textbox") as HTMLTextAreaElement).value).toBe(
+      "Só rascunha posts que uma pessoa publica",
+    );
+    expect(state.agents.find((a) => a.id === ADA_ID)?.approvalsLevel ?? "risky").not.toBe("never");
   });
 
   test("worst case: a 60-character name, an agent that never asks, in German: every word is on the screen", async () => {

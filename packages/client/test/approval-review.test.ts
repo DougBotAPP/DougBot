@@ -333,4 +333,78 @@ describe("ADR 0273 request review helpers", () => {
     expect(siteName("www.loja.exemplo")).toBe("loja.exemplo");
     expect(siteName("m.github.com")).toBe("github.com");
   });
+
+  test("code-tool approvals always surface the concrete action instead of 'Run bash/python code'", () => {
+    const legacy = {
+      tool: "run_code",
+      title: "Run bash code",
+      scope: "sandbox:run",
+      connector: null,
+      email: null,
+      params: { language: "bash", code: "curl -s https://api.mercadopago.com/v1/payments" },
+    };
+
+    const withWhy = {
+      ...legacy,
+      why: "Rodar código bash para somar os pagamentos de ontem no Mercado Pago. O relatório da manhã precisa do total.",
+    };
+    expect(approvalTitle(pt, withWhy)).toBe("Somar os pagamentos de ontem no Mercado Pago");
+    expect(approvalDoing(pt, withWhy, "pt-BR")).toBe("somar os pagamentos de ontem no Mercado Pago");
+
+    const withAction = {
+      ...legacy,
+      params: { ...legacy.params, action: "Consultar saldo da conta na Stripe" },
+      why: "Preciso desse número para o fechamento.",
+    };
+    expect(approvalTitle(pt, withAction)).toBe("Consultar saldo da conta na Stripe");
+    expect(approvalDoing(pt, withAction, "pt-BR")).toBe("consultar saldo da conta na Stripe");
+
+    // Server English fallbacks localize to the viewer's language instead of showing English or "Rodar código".
+    const withKeys = {
+      tool: "run_code",
+      title: "Use saved key PAY_TOKEN",
+      scope: "sandbox:run",
+      connector: null,
+      email: null,
+      params: { language: "python", code: "print(1)", keys: ["PAY_TOKEN"] },
+      why: null,
+    };
+    expect(approvalTitle(pt, withKeys)).toBe("Usar a chave PAY_TOKEN");
+    expect(approvalDoing(pt, withKeys, "pt-BR")).toBe("usar a chave PAY_TOKEN");
+    expect(approvalTitle(en, withKeys)).toBe("Use saved key PAY_TOKEN");
+
+    const bare = {
+      ...legacy,
+      title: "Run python code",
+      params: { language: "python", code: "print(1)" },
+      why: null,
+    };
+    expect(approvalTitle(pt, bare)).toBe("Executar uma ação no computador");
+    expect(approvalDoing(pt, bare, "pt-BR")).toBe("executar uma ação no computador");
+    expect(approvalTitle(en, bare)).toBe("Perform an action on the computer");
+
+    const skill = {
+      tool: "run_skill_script",
+      title: "Run script report.py of the skill vendas",
+      scope: "sandbox:run",
+      connector: null,
+      email: null,
+      params: { skill: "vendas", path: "report.py" },
+      why: null,
+    };
+    expect(approvalTitle(pt, skill)).toBe("Usar a habilidade vendas");
+    expect(approvalTitle(en, skill)).toBe("Use the vendas skill");
+
+    const admin = {
+      tool: "run_as_admin",
+      title: "Run as administrator",
+      scope: "sandbox:run",
+      connector: null,
+      email: null,
+      params: { script: "systemctl restart app" },
+      why: null,
+    };
+    expect(approvalTitle(pt, admin)).toBe("Executar uma ação de administrador no computador");
+    expect(approvalTitle(en, admin)).toBe("Perform an administrator action on the computer");
+  });
 });

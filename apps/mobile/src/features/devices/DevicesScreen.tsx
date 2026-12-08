@@ -18,6 +18,7 @@ import { Gap, SettingsPage } from "../settings/parts";
 import { firstUseCopy } from "../shared/first-use";
 import { useColors } from "../shared/hooks";
 import { Loaded } from "../shared/parts";
+import { AccountComputers } from "./AccountComputers";
 import { DevicePortrait, JoinRequestCard, StatusLine } from "./parts";
 import { useDevices } from "./queries";
 
@@ -101,6 +102,7 @@ export function DevicesScreen() {
         </GroupedList>
         <HostComputerOff />
         <AgentComputers />
+        <AccountComputers />
       </Locked>
       <Gap />
       <GroupedList>

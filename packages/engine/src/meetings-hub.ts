@@ -21,6 +21,7 @@ import {
   sql,
 } from "@dougbot/db";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { runPerson } from "./authority";
 import {
   type CalendarActor,
@@ -437,7 +438,7 @@ export async function updateMeetingHubRules(
     });
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: "meeting.rules_updated",
     target: { type: "meeting_calendar_rules", id: userId },
     details: { autoJoinMode: next.autoJoinMode, leadMinutes: next.leadMinutes },
@@ -1365,7 +1366,7 @@ export async function scheduleMeeting(deps: MeetingHubDeps, input: ScheduleMeeti
   const row = await upsertEvent(deps, input.orgId, input.userId, provider, ev, undefined, at);
   await recordAudit(deps.db, {
     orgId: input.orgId,
-    actor: { type: "person", id: input.userId },
+    ...actingFor(input.userId),
     action: "meeting.scheduled",
     target: { type: "meeting_scheduled_event", id: row.id },
     runId: input.runId ?? undefined,
@@ -1465,7 +1466,7 @@ export async function updateScheduledMeeting(
   }
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: "meeting.rescheduled",
     target: { type: "meeting_scheduled_event", id: row.id },
     runId: options.runId ?? undefined,
@@ -1514,7 +1515,7 @@ export async function cancelScheduledMeeting(
   await deps.db.delete(schema.meetingScheduledEvents).where(eq(schema.meetingScheduledEvents.id, row.id));
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: "meeting.canceled",
     target: { type: "meeting_scheduled_event", id: row.id },
     runId: options.runId ?? undefined,
@@ -1542,7 +1543,7 @@ export async function setScheduledEventAutoJoin(
     .returning();
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: "meeting.auto_join_set",
     target: { type: "meeting_scheduled_event", id: row.id },
     details: { override },

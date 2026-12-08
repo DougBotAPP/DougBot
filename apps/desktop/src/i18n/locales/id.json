@@ -138,6 +138,7 @@
       "stopped": "{{agent}} berhenti menggunakan aplikasi Anda"
     },
     "open": "Buka DougBot",
+    "newWindow": "Jendela baru",
     "prefs": "Preferensi…",
     "quit": "Keluar dari DougBot",
     "pausedFor1h": "Dijeda selama 1 jam",
@@ -198,6 +199,11 @@
     "addTitle": "Tambah ruang kerja",
     "addLead": "Yang sudah kamu punya tetap di sini, masing-masing dengan login sendiri.",
     "addCloud": "Buat ruang kerja di DougBot"
+  },
+  "start": {
+    "title": "Bangun tim AI-mu.",
+    "lead": "Agenmu bekerja di {{device}} ini, gratis, selama ia menyala.",
+    "haveServerAsk": "Sudah punya server?"
   },
   "place": {
     "title": "Di mana DougBot-mu?",
@@ -369,6 +375,7 @@
     "hereTailnet": "Berjalan di sini · di jaringan Tailscale-mu",
     "open": "Buka",
     "openNow": "Buka sekarang",
+    "openNewWindow": "Buka di jendela baru",
     "add": "Tambah server…",
     "manage": "Kelola server…",
     "more": "Lainnya untuk {{host}}",
@@ -959,6 +966,8 @@
     "tailnetOff": "Hubungkan Tailscale di {{device}} ini untuk membuka DougBot.",
     "tailnetUp": "Di terminal: sudo tailscale up",
     "tailnetTray": "Buka dari ikonnya di dekat jam.",
+    "tailnetSilent": "Tailscale sudah terhubung, tetapi DougBot belum merespons di alamatnya di {{device}} ini · mencoba lagi…",
+    "tailnetDns": "Pastikan pengaturan DNS Tailscale aktif di preferensinya.",
     "onlyHere": "Pakai hanya di {{device}} ini",
     "start": "Jalankan",
     "copy": "Salin detail",
@@ -988,6 +997,7 @@
     "quit": "Keluar dari DougBot",
     "servers": "Server",
     "file": "File",
+    "newWindow": "Jendela baru",
     "newChannel": "Kanal baru",
     "newAgent": "Agen baru",
     "search": "Cari atau tanya…",

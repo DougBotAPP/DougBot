@@ -284,7 +284,13 @@ function HowItWorks({ agent, onOpen }: { agent: Agent; onOpen: (tab: AgentTab, s
         description={t("approvalsLevel.lead", { name: shownName(agent.name) })}
         value={level}
         saving={update.isPending}
-        onChoose={(next) => update.mutate({ approvalsLevel: next }, { onSuccess: () => setAsks(false) })}
+        onChoose={(next, neverAskReason) =>
+          update.mutate(
+            { approvalsLevel: next, ...(neverAskReason ? { neverAskReason } : {}) },
+            { onSuccess: () => setAsks(false) },
+          )
+        }
+        askReason={!agent.neverAskReasonSet}
       />
       {picking && <ModelPickerDialog agent={agent} onClose={() => setPicking(false)} />}
     </section>

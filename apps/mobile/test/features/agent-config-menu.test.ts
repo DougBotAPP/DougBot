@@ -154,7 +154,7 @@ describe("agent profile grouped menu and sub-screens", () => {
     );
     expect(flat("app/(app)/routines/index.tsx")).toContain("RoutinesScreen agentId={isSafeId(agent) ? agent : null}");
     expect(flat("src/features/routines/RoutinesScreen.tsx")).toContain(
-      "routineSections(list, { status, agentId, query: q }, whenText)",
+      "routineSections(list, { status, kind, agentId, query: q }, whenText)",
     );
     expect(flat("src/features/routines/RoutinesScreen.tsx")).toContain(
       'agentId ? { pathname: "/routines/new", params: { agent: agentId } } : "/routines/new"',

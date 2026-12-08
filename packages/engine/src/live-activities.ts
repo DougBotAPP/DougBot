@@ -17,6 +17,7 @@ import {
   sql,
 } from "@dougbot/db";
 import { botDoAgente, corDoBot } from "@dougbot/ui/brand/dougbot-time";
+import { approvalActionTitle } from "./approval-action-title";
 import { ForbiddenError, NotFoundError } from "./errors";
 import { getMembership } from "./organizations";
 import { pushLocale, pushStrings } from "./push-messages";
@@ -391,7 +392,12 @@ export async function liveSummary(
     } else if (approval.length > 0 || run.status === "waiting_approval") {
       // An approval is decided in the app, never from the lock screen: its title says what, a tap opens it.
       const [row] = await db
-        .select({ title: approvals.title })
+        .select({
+          tool: approvals.tool,
+          title: approvals.title,
+          why: approvals.why,
+          params: approvals.params,
+        })
         .from(approvals)
         .where(
           and(
@@ -401,7 +407,10 @@ export async function liveSummary(
           ),
         )
         .limit(1);
-      if (row) detail = clip(row.title, DETAIL_MAX);
+      if (row) {
+        const lang = input.locale.toLowerCase().startsWith("pt") ? "pt" : "en";
+        detail = clip(approvalActionTitle(row, lang), DETAIL_MAX);
+      }
     }
   } else if (phase === "done") {
     const { items } = await runProof(db, { orgId: input.orgId, id: run.id, channelId: run.channelId });

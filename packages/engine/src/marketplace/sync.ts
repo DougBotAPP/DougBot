@@ -1,6 +1,7 @@
 import { and, type Database, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import { editsAgent } from "../audience";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { caches } from "../cache";
 import { insertContextItem, looksLikeSecret } from "../context/items";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
@@ -238,7 +239,7 @@ export async function publishMarketplaceListingVersion(
 
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "marketplace.version_published",
     target: { type: "marketplace_listing", id: updated.id },
     details: {

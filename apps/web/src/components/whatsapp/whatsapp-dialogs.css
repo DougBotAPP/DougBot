@@ -167,3 +167,19 @@
   max-height: 240px;
   overflow: auto;
 }
+
+/* A WhatsApp group's autopilot (docs/adr/doug-0161-whatsapp-group-autopilot.md). */
+.wa-group__note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+.wa-group__channel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-h-md);
+  color: var(--ink2);
+  overflow-wrap: anywhere;
+}

@@ -2,6 +2,7 @@ import { and, type Database, eq, schema } from "@dougbot/db";
 import { isAutoModel, isKnownModel, parseCustomModel } from "@dougbot/providers";
 import { type Agent, getAgent } from "../agents";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import {
   type AgentBrainSummary,
   type AgentBrainView,
@@ -227,7 +228,7 @@ export async function setWhatsAppBrain(
     .returning();
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: "whatsapp.brain_changed",
     target: { type: "whatsapp_account", id: row.id },
     details: { agentId: agent.id, from: whatsappBrainOf(row.brain), to: next },
@@ -248,7 +249,7 @@ export async function clearWhatsAppBrain(
     await deps.db.update(schema.whatsappAccounts).set({ brain: null }).where(eq(schema.whatsappAccounts.id, row.id));
     await recordAudit(deps.db, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: "whatsapp.brain_changed",
       target: { type: "whatsapp_account", id: row.id },
       details: { agentId: agent.id, from: whatsappBrainOf(row.brain), to: null },

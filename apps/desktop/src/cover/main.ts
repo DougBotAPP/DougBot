@@ -378,13 +378,18 @@ function showHere(
     ]);
   } else {
     const onlyHere: [string, () => void] = [fill(words.onlyHere), useOnlyHere];
+    const copy: [string, () => void] = [words.copy, copyDiagnostics];
     const next = coverTailnet(platform, tailnet);
-    if (next === "openTailscale") {
+    if (next === "tailnetDns") {
+      // Connected, and the address still doesn't answer: what to look at, and the details to send.
+      say(`${fill(words.tailnetSilent)} ${words.tailnetDns}`);
+      buttons([onlyHere, copy]);
+    } else if (next === "openTailscale") {
       say(fill(words.tailnetOff));
       buttons([[words.openTailscale, () => void invoke("tailscale_open", { page: "app" }).catch(() => {})], onlyHere]);
     } else {
       say(`${fill(words.tailnetOff)} ${words[next]}`);
-      buttons([onlyHere]);
+      buttons([onlyHere, copy]);
     }
   }
 }

@@ -410,7 +410,7 @@ describe("an approval card's layout", () => {
       ascending(at(item, ["<View style={styles.itemTitle}>", "<WhereLine", "<View style={styles.itemActs}>"])),
     ).toBe(true);
     expect(item.slice(0, item.indexOf("<View style={styles.itemActs}>"))).not.toContain("numberOfLines");
-    expect(item).toContain("<Spans inline={parseInline(own.why)} />");
+    expect(item).toContain("<Spans inline={parseInline(ownWhy)} />");
     expect(cards).not.toContain("flexBasis: 160");
   });
 

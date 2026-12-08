@@ -292,7 +292,7 @@ describe("Configurações → Skills", () => {
     expect((within(dialog).getByRole("button", { name: "Instalar" }) as HTMLButtonElement).disabled).toBe(true);
     // The way out is a button: the GitHub tab, which reads only the skill's folder.
     await click(within(dialog).getByRole("button", { name: "Usar um link do GitHub" }));
-    expect(within(dialog).getByRole("tab", { name: "Link do GitHub" }).getAttribute("aria-selected")).toBe("true");
+    expect(within(dialog).getByRole("tab", { name: "GitHub" }).getAttribute("aria-selected")).toBe("true");
     await pickTab(within(dialog).getByRole("tab", { name: "Enviar .zip" }));
 
     await pick("skill.zip", 4);
@@ -361,6 +361,124 @@ describe("Configurações → Skills", () => {
     await click(within(dialog).getByRole("button", { name: "Instalar" }));
     await settle(6);
     expect(state.calls.find((c) => c.method === "skills.create")?.args[1]).toMatchObject({ name: "Deploy seguro" });
+  });
+
+  test("Instalar habilidade › Do computador: the computer's new skills come checked, one click installs them", async () => {
+    const state = seedState();
+    const api = createFakeApi(state);
+    const asked: unknown[][] = [];
+    api.skills.computer = async (orgId, personal) => {
+      asked.push(["computer", orgId, personal ?? false]);
+      return {
+        computers: [
+          {
+            id: "00000000-0000-4000-8000-00000000c001",
+            name: "Mac da Ana",
+            os: "darwin",
+            state: "ready",
+            skills: [
+              {
+                folder: ".claude/skills/notas",
+                cli: "claude",
+                name: "notas",
+                description: "Anota as reuniões do jeito do time.",
+              },
+              {
+                folder: ".codex/skills/review",
+                cli: "codex",
+                name: "review",
+                description: "Revisa um pull request.",
+                replaces: "installed",
+              },
+              {
+                folder: ".codex/skills/quebrada",
+                cli: "codex",
+                name: "quebrada",
+                description: "",
+                problem: { code: "skill.no_frontmatter", message: "no frontmatter" },
+              },
+            ],
+          },
+          {
+            id: "00000000-0000-4000-8000-00000000c002",
+            name: "Notebook",
+            os: "linux",
+            state: "offline",
+            skills: [],
+          },
+        ],
+      };
+    };
+    api.skills.importComputer = async (orgId, machineId, folders) => {
+      asked.push(["import", orgId, machineId, folders]);
+      return [await api.skills.create(orgId, { name: "notas", description: "x", body: "# x" })];
+    };
+    const { section } = await settings(state, api);
+    await click(within(section()).getByRole("button", { name: "Instalar habilidade" }));
+    await settle(4);
+    const dialog = screen().getByRole("dialog", { name: "Instalar habilidade" });
+    // Opens on the computer's tab: its skills, the new one checked, the installed one not, the broken one with why.
+    expect(within(dialog).getByRole("tab", { name: "Computador" }).getAttribute("aria-selected")).toBe("true");
+    expect(dialog.textContent).toContain(
+      "Habilidades do Claude Code e do Codex no Mac da Ana. As novas já vêm marcadas.",
+    );
+    expect(within(dialog).getByRole("checkbox", { name: /notas/ }).getAttribute("aria-checked")).toBe("true");
+    expect(
+      within(dialog)
+        .getByRole("checkbox", { name: /review/ })
+        .getAttribute("aria-checked"),
+    ).toBe("false");
+    expect(dialog.textContent).toContain("Substitui a habilidade review já instalada");
+    expect(
+      within(dialog)
+        .getByRole("checkbox", { name: /quebrada/ })
+        .hasAttribute("disabled"),
+    ).toBe(true);
+    expect(dialog.textContent).toContain("Não dá para instalar. O SKILL.md precisa de um bloco no topo");
+    await click(within(dialog).getByRole("button", { name: "Instalar" }));
+    await settle(6);
+    expect(asked.find((a) => a[0] === "import")).toEqual([
+      "import",
+      ORG_ID,
+      "00000000-0000-4000-8000-00000000c001",
+      [".claude/skills/notas"],
+    ]);
+    expect(screen().queryByRole("dialog", { name: "Instalar habilidade" })).toBeNull();
+  });
+
+  test("Instalar habilidade › Do computador: a computer that is off says so and looks again; none, no tab", async () => {
+    const state = seedState();
+    const api = createFakeApi(state);
+    let looks = 0;
+    api.skills.computer = async () => {
+      looks += 1;
+      return {
+        computers: [
+          { id: "00000000-0000-4000-8000-00000000c002", name: "Notebook", os: "linux", state: "offline", skills: [] },
+        ],
+      };
+    };
+    const { section } = await settings(state, api);
+    await click(within(section()).getByRole("button", { name: "Instalar habilidade" }));
+    await settle(4);
+    let dialog = screen().getByRole("dialog", { name: "Instalar habilidade" });
+    // Nothing new to bring: the dialog stays on the link, the computer's tab beside it.
+    expect(within(dialog).getByRole("tab", { name: "GitHub" }).getAttribute("aria-selected")).toBe("true");
+    await pickTab(within(dialog).getByRole("tab", { name: "Computador" }));
+    expect(dialog.textContent).toContain("O Notebook está desligado. Ligue, abra o app nele e procure de novo.");
+    expect(within(dialog).getByRole("button", { name: "Instalar" }).hasAttribute("disabled")).toBe(true);
+    await click(within(dialog).getByRole("button", { name: "Procurar de novo" }));
+    await settle(4);
+    expect(looks).toBe(2);
+    await click(within(dialog).getByRole("button", { name: "Cancelar" }));
+    await settle(2);
+
+    api.skills.computer = async () => ({ computers: [] });
+    state.calls.length = 0;
+    await click(within(section()).getByRole("button", { name: "Instalar habilidade" }));
+    await settle(4);
+    dialog = screen().getByRole("dialog", { name: "Instalar habilidade" });
+    expect(within(dialog).queryByRole("tab", { name: "Computador" })).toBeNull();
   });
 
   test("Instalar skill: a repository holding several skills lists them to pick; GitHub's refusals in words", async () => {

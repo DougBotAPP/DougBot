@@ -3,7 +3,8 @@
  * QR code's link, a teammate's. The welcome window shows them, with the server in large type, and nothing changes
  * before the person confirms there. The main process keeps only the newest link until the window takes it
  * (`takeLink`), and passes nothing it didn't check is one of ours. A connector's sign-in that the browser hands back
- * (`dougbot://desktop/connectors/oauth`) goes to the main window instead, which finishes it with its own session. A
+ * (`dougbot://desktop/connectors/oauth`) goes to the window of the server whose workspace it names instead (with
+ * several open side by side, docs/adr/doug-0156-desktop-multi-server-windows.md), which finishes it with its own session. A
  * pair link (`dougbot://pair?server=&link=`, the web's "Open the DougBot app") goes there too, rebuilt from its two
  * checked fields: the window asks the server who made the link (`pairLinkInfo`) and pairs this computer only after the
  * person confirms there, and then the link's maker still lets it in on the web.
@@ -18,6 +19,7 @@ import { buildLocalAppPageUrl, parseLocalAppLink } from "./local-apps/link";
 import { isHere } from "./local-server";
 import { agentsHere, originOf } from "./servers";
 import { emitTo } from "./windows";
+import { list as workspacesList } from "./workspaces";
 
 /** This app's own scheme; links only this app reads are made with it. */
 export const SCHEME = "dougbot";
@@ -51,6 +53,26 @@ export function connectorPage(url: URL, site: URL): URL | null {
     if (key === "org" || key === "state" || key === "code" || key === "error") page.searchParams.append(key, value);
   }
   return page;
+}
+
+/**
+ * Which server a connector's return finishes on: the one whose workspaces hold its `org` (as the app last read them),
+ * else the server of the window in front (`current`). The page there finishes it with that server's own session.
+ */
+export function connectorServer(
+  url: URL,
+  current: string | null,
+  servers: ReadonlyArray<{ server: string; orgs: ReadonlyArray<{ id: string }> }>,
+): string | null {
+  const org = url.searchParams.get("org");
+  const owner = org ? servers.find((s) => s.orgs.some((o) => o.id === org)) : undefined;
+  if (owner) return owner.server;
+  if (!current) return null;
+  try {
+    return new URL(current).origin;
+  } catch {
+    return null;
+  }
 }
 
 /** A pair link's two fields: the server's origin and the code as the server stores it (`ABCDEFGH`). */
@@ -170,12 +192,13 @@ export async function receive(urls: readonly string[]): Promise<void> {
     }
     return;
   }
-  // On the server open now, where the window is signed in: its state is that person's there.
+  // On the server of the workspace it names (its window, made when none shows it), where that window is signed in:
+  // its state is that person's there.
   if (isConnectorReturn(url)) {
-    const site = hooks.mainPageUrl();
+    const server = connectorServer(url, hooks.mainPageUrl(), workspacesList());
     let target: URL | null = null;
     try {
-      target = site ? connectorPage(url, new URL(site)) : null;
+      target = server ? connectorPage(url, new URL(server)) : null;
     } catch {
       target = null;
     }

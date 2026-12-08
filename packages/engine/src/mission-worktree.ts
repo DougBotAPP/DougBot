@@ -2,6 +2,7 @@ import { MISSION_WORKTREE_PROTOCOL, parseMissionWorktreeEnsured } from "@dougbot
 import { and, desc, type Executor, eq, inArray, schema, sql } from "@dougbot/db";
 import { getAgentCached } from "./agents";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { ConflictError } from "./errors";
 import { publishUserEvent } from "./events";
 import { cutTextEnd } from "./format";
@@ -814,7 +815,7 @@ export async function retryMissionWorktree(deps: MissionDeps, userId: string, or
   }
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: "mission.worktree_retried",
     target: { type: "mission", id: row.id },
     details: { fresh },

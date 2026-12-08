@@ -118,6 +118,11 @@ struct DougTalkIntent: AppIntent {
 
   init() {}
 
+  /// A control set up for one agent (docs/adr/doug-0155-iphone-action-button-dictation.md).
+  init(agent: DougAgentEntity?) {
+    self.agent = agent
+  }
+
   @MainActor
   func perform() async throws -> some IntentResult {
     DougTalk.press(mode: nil, agent: agent)
@@ -140,11 +145,29 @@ struct DougDictateIntent: AppIntent {
 
   init() {}
 
+  /// A control set up for one agent (docs/adr/doug-0155-iphone-action-button-dictation.md).
+  init(agent: DougAgentEntity?) {
+    self.agent = agent
+  }
+
   @MainActor
   func perform() async throws -> some IntentResult {
     DougTalk.press(mode: "dictate", agent: agent)
     return .result()
   }
+}
+
+/// What a control asks when it is set up in Control Center, on the Lock Screen or as the Action Button (iOS 18): which
+/// agent it talks or dictates to. Left empty, it follows the choice in Atalhos (docs/adr/doug-0155-iphone-action-button-dictation.md).
+@available(iOS 18.0, *)
+struct DougControlAgentIntent: ControlConfigurationIntent {
+  static let title = LocalizedStringResource("talk.agent", defaultValue: "Agent", table: "DougTalk")
+  static let isDiscoverable = false
+
+  @Parameter(title: LocalizedStringResource("talk.agent", defaultValue: "Agent", table: "DougTalk"))
+  var agent: DougAgentEntity?
+
+  init() {}
 }
 
 #if compiler(>=6.2)

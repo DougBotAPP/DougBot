@@ -193,6 +193,7 @@ const ELSEWHERE = new Set([
   "interrupt_agent",
   "retry_thread",
   "schedule_reminder",
+  "schedule_once",
   "cancel_reminder",
   "schedule_action",
   "create_routine",
@@ -224,8 +225,10 @@ const ELSEWHERE = new Set([
   // A client of the installation's own portal, with its contacts and its link (docs/adr/doug-0031).
   "portal_clients",
   "portal_archive",
-  // A message to someone outside, as a WhatsApp number (docs/adr/doug-0004-whatsapp-bridge.md).
+  // A message to someone outside, as a WhatsApp number (docs/adr/doug-0004-whatsapp-bridge.md), or a poll in a group
+  // (docs/adr/doug-0161-whatsapp-group-autopilot.md).
   "whatsapp_send",
+  "whatsapp_send_poll",
   // Native macOS automation on a connected Mac (docs/adr/doug-0100-vps-to-mac-direct-bridge.md): interactive runs only.
   "mac_open_app",
   "mac_run_shortcut",
@@ -346,6 +349,7 @@ const READS = new Set([
   "whatsapp_conversations",
   "whatsapp_read",
   "whatsapp_search",
+  "whatsapp_group_info",
   "history_search",
   "history_read",
   "t3_status",
@@ -449,6 +453,8 @@ const INTERNAL_BY_NAME: Readonly<Record<string, InternalArea>> = {
   generate_video: "media",
   // Leaving a reply suggestion inside a WhatsApp chat sends nothing to WhatsApp (docs/adr/doug-0141-whatsapp-suggest-mode.md).
   whatsapp_suggest: "whatsapp",
+  // Who answers one WhatsApp conversation, for the person behind the run (the app's own switch): sends nothing.
+  whatsapp_agent: "whatsapp",
 };
 
 /** Built-in scopes of internal changes (`issues:write` → issues…). */
@@ -715,7 +721,7 @@ const WHY_PROPERTY: JsonSchema = {
   minLength: WHY_MIN_CHARS,
   maxLength: WHY_MAX_CHARS,
   description:
-    "For the people deciding, on the card: their language, plain words, no code or tool names. First one sentence under 80 characters saying what this does (the card's title: \"Check yesterday's sales in Mercado Pago.\"), then what you found and why.",
+    "For the people deciding, on the card: their language, plain words, no code or tool names. Open with one sentence under 80 characters naming the concrete real-world action (\"Check yesterday's sales in Mercado Pago.\"), then what you found and why — never say 'run Bash/Python/Node code' or 'run a script'.",
 };
 
 /** Whether a tool's own schema already has a `why` (then it is the tool's, never stripped). */

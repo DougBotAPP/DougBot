@@ -3,6 +3,7 @@ import { type Database, eq, schema } from "@dougbot/db";
 import { getAgent, getAgentCached } from "./agents";
 import { managesAgent } from "./audience";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import type { WorkspaceComputer } from "./context";
 import { checkDeviceUse, noteDeviceInUse, pickDevice, seenAgo, waitHint, workspaceDevices } from "./device-resolve";
 import { ForbiddenError, NotFoundError } from "./errors";
@@ -137,7 +138,7 @@ export async function updateSandboxSettings(
     .onConflictDoUpdate({ target: orgSandboxSettings.orgId, set: { ...next, updatedAt: new Date() } });
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "sandbox.settings_updated",
     target: { type: "organization", id: orgId },
     details: { ...next },

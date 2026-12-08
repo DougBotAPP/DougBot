@@ -17,6 +17,11 @@ export const CURTAIN = {
   exitMs: 640,
   /** Cross-fade duration when Reduce Motion is enabled (ms). */
   reducedExitMs: 220,
+  /**
+   * A button outside the app is waiting (docs/adr/doug-0155-iphone-action-button-dictation.md): the curtain leaves at
+   * once, in a short fade, so the dictation the person pressed for is what they see.
+   */
+  hurryExitMs: 120,
   /** Soft handover fade from solid native #B8FA32 into the gradient curtain surface (ms). */
   handoverMs: 360,
   /** Delay after JS mounts before Doug blinks once cleanly on stage (ms). */
@@ -28,6 +33,23 @@ export const CURTAIN = {
   /** Doug head size (pt), matching `expo-splash-screen` `imageWidth`. */
   splashHead: 88,
 } as const;
+
+/** When the curtain starts leaving after `ready`, and how long it takes. */
+export function curtainExit(input: {
+  reduced: boolean;
+  morph: boolean;
+  /** A press of a button outside the app waits behind it. */
+  hurry: boolean;
+  sinceMount: number;
+  sinceReady: number;
+}): { waitMs: number; exitMs: number } {
+  if (input.hurry) return { waitMs: 0, exitMs: CURTAIN.hurryExitMs };
+  if (input.reduced) return { waitMs: 0, exitMs: CURTAIN.reducedExitMs };
+  return {
+    waitMs: Math.max(0, CURTAIN.minMs - input.sinceMount, CURTAIN.settleMs - input.sinceReady),
+    exitMs: input.morph ? 1050 : CURTAIN.exitMs,
+  };
+}
 
 export interface CurtainFrame {
   /** Static height of the curtain container (`screenHeight + CURTAIN.heroRadius`), never animated. */

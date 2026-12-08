@@ -32,6 +32,7 @@ import { publishChannelEvent } from "./events";
 import { cutText } from "./format";
 import { checkGuardrailPause, formatGuardrailPauseMessage } from "./guardrails";
 import type { Judge } from "./judge";
+import { agentMachines, machineWords, type TeamMachine } from "./machine-channels";
 import { machineOnline } from "./machines";
 import { getMessage, insertMessage, type Message, type MessageView, withMessageDetails } from "./messages";
 import { CONSULT_REPORT_RULES, type Notice } from "./notices";
@@ -124,6 +125,23 @@ const ASYNC_WAIT = "async:";
 export type AgentConsultationRow = typeof agentConsultations.$inferSelect;
 
 const refuse = (content: string): ToolOutput => ({ content, isError: true });
+
+/**
+ * Which computer takes a consultation or a hand-off (docs/adr/doug-0160-cross-machine-agent-channels.md §2): always in
+ * the result's data; in its words only when it is another computer than the caller's, so a split across computers
+ * says who has which part where.
+ */
+async function targetComputer(ctx: Pick<ToolContext, "db" | "orgId" | "agentId">, targetId: string, handle: string) {
+  const byAgent = await agentMachines(ctx.db, ctx.orgId, [ctx.agentId, targetId]).catch(
+    () => new Map<string, TeamMachine>(),
+  );
+  const machine = byAgent.get(targetId) ?? null;
+  const elsewhere = !!machine && byAgent.get(ctx.agentId)?.id !== machine.id;
+  return {
+    machine: machine ? { id: machine.id, name: machine.name, os: machine.os, online: machine.online } : null,
+    note: elsewhere && machine ? ` @${handle} works on ${machineWords(machine)}.` : "",
+  };
+}
 
 /** No one pauses on this consultation: its answer comes as a notice. */
 export const isAsyncConsultation = (c: Pick<AgentConsultationRow, "waitId">) => c.waitId.startsWith(ASYNC_WAIT);
@@ -322,11 +340,17 @@ export function createAskAgentToolSource(
         agentId: ctx.agentId,
         consultedAgentId: target.id,
       });
+      const computer = await targetComputer(ctx, target.id, handle);
       return {
-        content: between
-          ? `Asked @${handle}. Your answer goes back once @${handle} has answered, together with it: do your own part now, then end your turn saying what you asked.`
-          : `Asked @${handle}. Its answer will reach you as a message in this conversation, even after this turn ends. Meanwhile do what you can yourself and tell the person what you asked and what you found so far; if there's nothing else to do now, say so and end your turn.`,
-        data: { consultation: { id: created.id, agentId: target.id } },
+        content: `${
+          between
+            ? `Asked @${handle}. Your answer goes back once @${handle} has answered, together with it: do your own part now, then end your turn saying what you asked.`
+            : `Asked @${handle}. Its answer will reach you as a message in this conversation, even after this turn ends. Meanwhile do what you can yourself and tell the person what you asked and what you found so far; if there's nothing else to do now, say so and end your turn.`
+        }${computer.note}`,
+        data: {
+          consultation: { id: created.id, agentId: target.id },
+          ...(computer.machine ? { machine: computer.machine } : {}),
+        },
       };
     },
   };
@@ -618,13 +642,17 @@ function createTellAgentTool(deps: { pubsub?: PubSub; ai?: AiCheck; judge?: Judg
           : inDm
             ? `Handed to @${handle}. Your answer goes back once @${handle} is done, together with what came of it: do your own part now, then end your turn saying what you handed on.`
             : `Handed to @${handle}; it's on it, and the people here can see that. What comes of it reaches you here by itself once everything you handed off this turn is back. Tell the people in a line who has it, without promising a time, then do your own part or end your turn.`;
+      const computer = await targetComputer(ctx, target.id, handle);
       return {
-        content: waitsForRoom
-          ? `${handed} @${handle} hasn't started yet: its computer is full, so your note waits and starts once there's room. It isn't lost: don't send it again.`
-          : handed,
+        content: `${
+          waitsForRoom
+            ? `${handed} @${handle} hasn't started yet: its computer is full, so your note waits and starts once there's room. It isn't lost: don't send it again.`
+            : handed
+        }${computer.note}`,
         data: {
           agentNote: { messageId: sent.message.id, agentId: target.id },
           consultation: { id: sent.consultationId, agentId: target.id },
+          ...(computer.machine ? { machine: computer.machine } : {}),
         },
       };
     },

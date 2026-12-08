@@ -107,6 +107,7 @@ case "$*" in
   "compose up"* | "compose --profile"*)
     echo "$* | profiles=\${COMPOSE_PROFILES-$(line COMPOSE_PROFILES)} domain=\${DOMAIN-$(line DOMAIN)} url=\${PUBLIC_URL-$(line PUBLIC_URL)}" >>"${log}" ;;
 ${o.docker ?? ""}
+  "compose ps -q --status running") echo app-id ;;
 esac
 `,
       { mode: 0o755 },
@@ -421,25 +422,49 @@ test("running the installer again from a domain to this machine only removes Cad
   for (const up of ups) expect(up).toEndWith("| profiles= domain= url=http://localhost:3000");
 }, 60_000);
 
-test("a folder the original project left runs DougBot's image, downloaded fresh, never the project's", async () => {
+test("a folder the original project left is never changed: DougBot goes in a folder of its own", async () => {
   const upstream = "services:\n  postgres:\n    image: x\n  agentes:\n    image: ghcr.io/agentes-chat/agentes:latest\n";
-  const compose = readFileSync(COMPOSE, "utf8");
-  const run = await runAgain(
-    "PUBLIC_URL=http://localhost:3000\nCOMPOSE_PROFILES=\nAGENTES_IMAGE=ghcr.io/agentes-chat/agentes:latest\nDOUGBOT_IMAGE=ghcr.io/agentes-chat/agentes:latest\n",
-    ["--network", "local"],
-    {
-      first: `require("node:fs").writeFileSync("docker-compose.yml", ${JSON.stringify(upstream)});\n`,
-      fetch: `async (url) => new Response(String(url).endsWith("docker-compose.yml") ? ${JSON.stringify(compose)} : "{}")`,
-    },
-  );
+  const env =
+    "PUBLIC_URL=http://localhost:3000\nCOMPOSE_PROFILES=\nAGENTES_IMAGE=ghcr.io/agentes-chat/agentes:latest\n";
+  const run = await runAgain(env, ["--network", "local"], {
+    first: `require("node:fs").writeFileSync("docker-compose.yml", ${JSON.stringify(upstream)});\n`,
+  });
+  expect(run.code).toBe(1);
+  expect(run.out).toContain("is an install of the original project (github.com/agentes-chat/agentes-chat)");
+  expect(run.out).toContain("run the installer again without --dir");
+  // Neither its .env nor Docker touched: agentes.chat keeps running as it is.
+  expect(run.env).toBe(`DOUGBOT_SECRET=secret\nPOSTGRES_PASSWORD=password\n${env}`);
+  expect(run.calls.filter((call) => call.startsWith("compose"))).toEqual([]);
+}, 60_000);
+
+test("another program on port 3000 (agentes.chat beside it): DougBot takes the next free port", async () => {
+  // Port 3000 held in the setup's own process, as the original project's app holds it on the machine.
+  const hold = `const held = require("node:net").createServer();
+await new Promise((done) => { held.once("error", done); held.listen(3000, done); });
+held.unref();
+`;
+  const run = await runAgain("COMPOSE_PROFILES=\n", ["--network", "local"], {
+    first: hold,
+    docker: `  "compose ps -q --status running") ;;`,
+  });
   expect(run.code).toBe(0);
-  expect(run.out).toContain("runs the original project's image, not DougBot's");
-  expect(run.env).toContain("DOUGBOT_IMAGE=ghcr.io/dougbotapp/dougbot:latest");
-  expect(run.env).not.toMatch(/^DOUGBOT_IMAGE=.*agentes-chat/m);
-  // The app's image downloaded before it starts, so an old `:latest` in Docker's cache never runs again.
-  const pull = run.calls.indexOf("compose pull --quiet dougbot");
-  expect(pull).toBeGreaterThanOrEqual(0);
-  expect(pull).toBeLessThan(run.calls.findIndex((call) => call.startsWith("compose up")));
+  const port = /^HOST_PORT=(\d+)$/m.exec(run.env)?.[1];
+  expect(Number(port)).toBeGreaterThan(3000);
+  expect(run.env).toContain(`PUBLIC_URL=http://localhost:${port}`);
+  expect(run.out.replace(/\s+/g, " ")).toContain(`DougBot goes on port ${port}`);
+}, 60_000);
+
+test("a second run whose own app holds port 3000 keeps it", async () => {
+  const hold = `const held = require("node:net").createServer();
+await new Promise((done) => { held.once("error", done); held.listen(3000, done); });
+held.unref();
+`;
+  const run = await runAgain("PUBLIC_URL=http://localhost:3000\nCOMPOSE_PROFILES=\n", ["--network", "local"], {
+    first: hold,
+  });
+  expect(run.code).toBe(0);
+  expect(run.env).not.toContain("HOST_PORT=");
+  expect(run.env).toContain("PUBLIC_URL=http://localhost:3000");
 }, 60_000);
 
 /** What `fetch` of a domain with no certificate throws, and what Caddy's log says about why. */

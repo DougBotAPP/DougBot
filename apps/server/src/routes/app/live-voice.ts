@@ -48,10 +48,11 @@ const SessionParams = OrgParams.extend({ sessionId: z.uuid() });
 const View = z
   .object({
     state: z.enum(["off", "ok"]).openapi({ description: "`ok`: calls and Ouvir work in this workspace." }),
-    engine: z
-      .enum(["house", "gpt-live"])
-      .openapi({ description: "The voice calls use here now: the house voice (credits) or GPT-Live (the key)." }),
-    chosenEngine: z.enum(["house", "gpt-live"]).nullable().openapi({
+    engine: z.enum(["house", "gpt-live", "gemini"]).openapi({
+      description:
+        "The voice calls use here now: the house voice (credits), GPT-Live (the key) or Gemini Live (a Gemini key).",
+    }),
+    chosenEngine: z.enum(["house", "gpt-live", "gemini"]).nullable().openapi({
       description: "What the workspace picked; null: the default (the house voice where the server has it).",
     }),
     gptLiveKey: z
@@ -95,6 +96,14 @@ const View = z
           .openapi({ description: "With the wallet: its credits; null when it didn't answer." }),
       })
       .openapi({ description: "GPT-Live's payer (docs/adr/doug-0135-doug-wallet.md §8.3)." }),
+    gemini: z
+      .object({
+        paidBy: z.enum(["own", "platform", "none"]).openapi({
+          description: "Whose key Gemini Live calls on: the workspace's Gemini key, the server's, or none.",
+        }),
+      })
+      .nullable()
+      .openapi({ description: "Gemini Live, where this server offers it (docs/adr/doug-0157-gemini-live-voice.md)." }),
     hint: z
       .string()
       .nullable()
@@ -171,7 +180,15 @@ const Session = z
       id: z.uuid(),
       ticket: z.string().openapi({ description: "Opens the relay socket once, within a minute." }),
       path: z.string().openapi({ description: "The relay socket's path on this server (`?ticket=`)." }),
-      sampleRate: z.number().int().openapi({ description: "The audio both ways: 16-bit mono PCM at this rate." }),
+      engine: z.enum(["house", "gemini"]).optional().openapi({ description: "The voice the relay carries." }),
+      sampleRate: z.number().int().openapi({
+        description: "The voice's audio, and the microphone's unless `inputSampleRate` says: 16-bit mono PCM.",
+      }),
+      inputSampleRate: z
+        .number()
+        .int()
+        .optional()
+        .openapi({ description: "The microphone's rate when it differs (Gemini Live: 16000)." }),
       voice: z.string(),
       maxSeconds: z.number().int(),
       minSeconds: z.number().int(),
@@ -256,10 +273,10 @@ export function liveVoiceRoutes(deps: AppDeps) {
       security,
       summary: "Pick the voice of calls, Ouvir and samples here",
       description:
-        "Needs `configure`. `house`: the house voice, paid by the minute in credits (422 `live_voice.no_house` where the server has none). `gpt-live`: the workspace's own GPT-Live key. Null: the default.",
+        "Needs `configure`. `house`: the house voice, paid by the minute in credits (422 `live_voice.no_house` where the server has none). `gpt-live`: the workspace's own GPT-Live key. `gemini`: Gemini Live on the workspace's Gemini key or the server's (422 `live_voice.no_gemini` where the server has none, `live_voice.no_gemini_key` without a key). Null: the default.",
       request: {
         params: OrgParams,
-        body: body(z.object({ engine: z.enum(["house", "gpt-live"]).nullable() })),
+        body: body(z.object({ engine: z.enum(["house", "gpt-live", "gemini"]).nullable() })),
       },
       responses: { 200: json(View), ...errors },
     }),
@@ -378,7 +395,7 @@ export function liveVoiceRoutes(deps: AppDeps) {
       security,
       summary: "Open a voice session: the house voice through this server, or GPT-Live from the app's WebRTC offer",
       description:
-        "The workspace's engine decides (docs/adr/doug-0036-house-voice.md). On the house voice, with `relay` in `transports`: a ticket for the relay socket, the session paid by the minute in credits (422 `live_voice.no_credits`, `live_voice.month_limit`). On GPT-Live without `sdp`: `{ transport: \"offer\" }`, and the app starts again with its offer. An app that only carries WebRTC, on a workspace on the house voice without a GPT-Live key: 422 `live_voice.update_app`. `call`: an agent's voice in a voice room, opened by the room's host. `agent`: a call with one agent from its conversation (`channelId`), the agent working behind its voice. `listen`: a message told, in its agent's voice, as a colleague would tell it. `sample`: a voice saying hello. The agent's budget and the person's limit are checked first; the session is billed by the second when it ends.",
+        "The workspace's engine decides (docs/adr/doug-0036-house-voice.md). On the house voice, with `relay` in `transports`: a ticket for the relay socket, the session paid by the minute in credits (422 `live_voice.no_credits`, `live_voice.month_limit`). On Gemini Live (docs/adr/doug-0157-gemini-live-voice.md), with `relay`: a ticket the same way, the microphone at `inputSampleRate`, billed by the token on the workspace's Gemini key or the server's (422 `live_voice.no_gemini_key`); an app that only carries WebRTC and has no GPT-Live key: 422 `live_voice.gemini_app`. On GPT-Live without `sdp`: `{ transport: \"offer\" }`, and the app starts again with its offer. An app that only carries WebRTC, on a workspace on the house voice without a GPT-Live key: 422 `live_voice.update_app`. `call`: an agent's voice in a voice room, opened by the room's host. `agent`: a call with one agent from its conversation (`channelId`), the agent working behind its voice. `listen`: a message told, in its agent's voice, as a colleague would tell it. `sample`: a voice saying hello. The agent's budget and the person's limit are checked first; the session is billed by the second when it ends.",
       request: {
         params: OrgParams,
         body: body(

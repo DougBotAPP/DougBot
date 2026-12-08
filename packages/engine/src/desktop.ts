@@ -10,6 +10,7 @@ import {
 } from "@dougbot/adapters";
 import { and, type Database, eq, gt, inArray, isNull, schema } from "@dougbot/db";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import {
   agentUsesScreen,
   BROWSER_HANDOFF_TOPIC,
@@ -278,7 +279,7 @@ export async function auditStream(db: Database, s: Stream) {
         : "desktop.watched";
   await recordAudit(db, {
     orgId: s.orgId,
-    actor: { type: "person", id: s.userId },
+    ...actingFor(s.userId),
     action,
     target: { type: "agent", id: s.agentId },
     details: {
@@ -504,7 +505,7 @@ export async function desktopPicture(
     pictureAudits.set(audited, true);
     await recordAudit(db, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: "desktop.watched",
       target: { type: "agent", id: agentId },
       details: { machineId: served.machineId, picture: true, seconds: 0, ...scopeDetail },

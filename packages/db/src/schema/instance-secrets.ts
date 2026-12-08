@@ -5,7 +5,8 @@ import { users } from "./auth";
 /**
  * Secrets of the whole installation, sealed like provider keys (ADR 0007), that its owner adds in Settings: the
  * TypeSafe key for Jev (ADR 0073), the GIPHY key for GIFs (ADR 0091), the speech provider's key (ADR 0100) and the
- * GitHub App made from Settings (ADR 0156; its `key_hint` is the app's public slug). Not a tenant's, so no `org_id`.
+ * GitHub App made from Settings (ADR 0156; its `key_hint` is the app's public slug), and the audit trail's
+ * Ed25519 signing key, made by the server itself (docs/adr/doug-0152-auditable-ai-governance.md). Not a tenant's, so no `org_id`.
  * They travel with backups and open only with the same `AGENTES_SECRET`.
  */
 export const instanceSecrets = pgTable(
@@ -20,5 +21,7 @@ export const instanceSecrets = pgTable(
     updatedBy: text().references(() => users.id, { onDelete: "set null" }),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [check("instance_secrets_name", sql`${t.name} in ('typesafe', 'giphy', 'speech', 'github_app')`)],
+  (t) => [
+    check("instance_secrets_name", sql`${t.name} in ('typesafe', 'giphy', 'speech', 'github_app', 'audit_signing')`),
+  ],
 );

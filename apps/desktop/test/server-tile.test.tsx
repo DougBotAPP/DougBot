@@ -167,7 +167,10 @@ test("Sign in by address: what it finds on the Tailscale network by Tailscale's 
         </I18nextProvider>,
       ),
     );
-    await act(async () => button("My server")?.click());
+    // The first screen starts here: one's own server is the line under Start (docs/adr/doug-0154-start-here.md).
+    for (let i = 0; i < 300 && !el.querySelector("form.dk-fr__here"); i++) {
+      await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+    }
     await act(async () => button("Sign in by its address")?.click());
     // Each found server shows as soon as its own check answers: both, then.
     for (let i = 0; i < 100 && el.querySelectorAll(".dk-fr__foundrow").length < 2; i++) {

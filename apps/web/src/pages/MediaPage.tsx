@@ -16,12 +16,14 @@ import {
   mediaDropTarget,
   mediaMissing,
   mediaModeFor,
+  mediaModelFacts,
   mediaModeSpec,
   mediaModes,
   mediaPrice,
   mediaRequestFiles,
   mediaServiceMode,
   mediaUnreached,
+  modelBrand,
   NO_MEDIA_FILES,
   pickMediaMode,
   useDriveMediaRef,
@@ -32,6 +34,7 @@ import {
   useUploadMediaRef,
 } from "@dougbot/client";
 import { errorText, isGone } from "@dougbot/client/lib/errors";
+import { dayLabel } from "@dougbot/client/lib/format";
 import {
   Button,
   Dialog,
@@ -40,18 +43,21 @@ import {
   EmptyState,
   Field,
   FormStack,
+  GroupHeading,
   Icon,
   PageHeader,
   Segmented,
   Select,
+  Spinner,
   Switch,
   Textarea,
+  Tip,
 } from "@dougbot/ui";
-import { useSearch } from "@tanstack/react-router";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
-import { ArtifactCard } from "@/components/artifacts/ArtifactCard";
+import { useArtifactViewer } from "@/components/artifacts/artifact-viewer-context";
 import { ErrorState, LoadingCards } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { PackPicker, PackTrust, useTopupReturnHere } from "@/components/wallet/PackPicker";
@@ -71,7 +77,7 @@ export function MediaPage() {
   const { org } = useOrg();
   const overview = useMediaOverview(org.id);
   const [buying, setBuying] = useState(false);
-  const search = useSearch({ strict: false }) as { topup?: string };
+  const search = useSearch({ strict: false }) as { topup?: string; ref?: string; refKind?: "image" | "video" };
   const fmt = (n: number) => n.toLocaleString(i18n.language);
   // Back from Mercado Pago: said once, then `?topup` leaves the address (the same as Doug Wallet's page).
   const { pending } = useTopupReturnHere(search.topup, "/org/$orgId/media");
@@ -123,7 +129,12 @@ export function MediaPage() {
       )}
       {data && (
         <div className="media-layout">
-          <MediaForm models={data.models} balance={data.balance} />
+          <MediaForm
+            models={data.models}
+            balance={data.balance}
+            onTopUp={data.canTopUp ? () => setBuying(true) : undefined}
+            from={search.ref ? { id: search.ref, kind: search.refKind ?? "image" } : undefined}
+          />
           <MediaGallery models={data.models} />
         </div>
       )}
@@ -163,12 +174,24 @@ function withPending(files: MediaFileSet, pending: PendingFile[]): MediaFileSet 
   return next;
 }
 
-function MediaForm({ models, balance }: { models: MediaModel[]; balance: number }) {
+function MediaForm({
+  models,
+  balance,
+  from,
+  onTopUp,
+}: {
+  models: MediaModel[];
+  balance: number;
+  /** Opens the top-up, where the person may buy credits. */
+  onTopUp?: () => void;
+  /** A Drive file brought from the chat ("Usar na Mídia"): it goes in as the first reference. */
+  from?: { id: string; kind: MediaGenKind };
+}) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const api = useApi();
   const toast = useToast();
-  const [kind, setKind] = useState<MediaGenKind>("image");
+  const [kind, setKind] = useState<MediaGenKind>(from?.kind ?? "image");
   const ofKind = models.filter((m) => m.kind === kind);
   const [modelId, setModelId] = useState<string | undefined>(undefined);
   const model = ofKind.find((m) => m.id === modelId) ?? ofKind[0];
@@ -182,6 +205,7 @@ function MediaForm({ models, balance }: { models: MediaModel[]; balance: number 
   const [pending, setPending] = useState<PendingFile[]>([]);
   const [over, setOver] = useState(false);
   const [library, setLibrary] = useState<MediaFileTarget | "refs" | null>(null);
+  const promptRef = useRef<HTMLTextAreaElement>(null);
   const upload = useUploadMediaRef(org.id);
   const fromDrive = useDriveMediaRef(org.id);
   const generate = useGenerateMedia(org.id);
@@ -230,6 +254,17 @@ function MediaForm({ models, balance }: { models: MediaModel[]; balance: number 
   const short = price !== null && price > balance;
   const fmt = (n: number) => n.toLocaleString(i18n.language);
   const why = pending.length ? "uploading" : (missing ?? (prompt.trim() ? null : "prompt"));
+  /** A model's line in the picker: new, what it's best at, its price at its defaults. */
+  const modelLine = (m: MediaModel) => {
+    const f = mediaModelFacts(m);
+    const cost =
+      f.price === null
+        ? null
+        : f.seconds !== null
+          ? t("mediaGen.modelPriceVideo", { price: fmt(f.price), seconds: f.seconds })
+          : t("mediaGen.modelPriceImage", { price: fmt(f.price) });
+    return [f.isNew ? t("mediaGen.isNew") : null, f.bestFor, cost].filter(Boolean).join(" · ") || undefined;
+  };
 
   // What the drop and paste handlers read: the latest choice, files and uploads, set as they change.
   const now = useRef({ model, q, mode, spec, files, pending });
@@ -252,11 +287,16 @@ function MediaForm({ models, balance }: { models: MediaModel[]; balance: number 
     setQuality(value);
     choose(model, value, mode);
   };
+  // The files stay: a picture goes from the references to the first frame and back, only what the new kind can't
+  // take at all is left out.
   const switchKind = (next: MediaGenKind) => {
+    const nextModel = models.find((m) => m.kind === next);
+    const nextQuality = nextModel?.defaultQuality;
+    const { files: held } = now.current;
+    const pictures = held.images.length > 0 || Boolean(held.firstFrame || held.lastFrame);
     setKind(next);
     setModelId(undefined);
-    setMode("text");
-    setFiles(NO_MEDIA_FILES);
+    choose(nextModel, nextQuality, (pictures && mediaModeFor(nextModel, nextQuality, "image")) || "text");
   };
 
   const place = (target: MediaFileTarget, item: MediaRefFile) =>
@@ -396,6 +436,31 @@ function MediaForm({ models, balance }: { models: MediaModel[]; balance: number 
       () => api.artifacts.fileUrl(org.id, g.artifactId),
     );
   };
+  // "Usar na Mídia" from a reply: the file goes where its kind goes, once, and leaves the address.
+  const navigate = useNavigate();
+  const brought = useRef(false);
+  // Once, on arrival: what the form holds after that is the person's, so only the arrival is a dependency.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per arrival
+  useEffect(() => {
+    if (!from || brought.current) return;
+    brought.current = true;
+    const { model: m, q: mq } = now.current;
+    // A clip lands in a mode that takes one ("Vídeo por texto" takes nothing), as a dropped one does.
+    if (m?.kind === "video" && !mediaDropTarget(now.current.spec, now.current.files, from.kind)) {
+      const next = mediaModeFor(m, mq, from.kind);
+      if (next) choose(m, mq, next);
+    }
+    const where = mediaDropTarget(now.current.spec, now.current.files, from.kind);
+    void navigate({ to: "/org/$orgId/media", params: { orgId: org.id }, search: {}, replace: true });
+    if (!where) return;
+    void send(
+      where,
+      from.kind,
+      t(from.kind === "image" ? "mediaGen.image" : "mediaGen.video"),
+      () => fromDrive.mutateAsync(from.id),
+      () => api.artifacts.fileUrl(org.id, from.id),
+    );
+  }, [from]);
   const libraryKinds: MediaRefKind[] =
     library === null
       ? []
@@ -427,7 +492,7 @@ function MediaForm({ models, balance }: { models: MediaModel[]; balance: number 
         onSuccess: (r) =>
           toast.show(
             r.generation.status === "failed"
-              ? (r.generation.error ?? t("mediaGen.failed"))
+              ? t("mediaGen.failed")
               : t(kind === "image" ? "mediaGen.startedImage" : "mediaGen.startedVideo"),
           ),
         onError: (error) => toast.show(errorText(t, error, i18n.language)),
@@ -474,7 +539,12 @@ function MediaForm({ models, balance }: { models: MediaModel[]; balance: number 
             options={ofKind.map((m) => ({
               value: m.id,
               label: m.label,
-              leading: <ModelMark id={m.id} label={m.label} />,
+              // No empty slot before a name whose maker has no mark.
+              ...(modelBrand(m.id, m.label) ? { leading: <ModelMark id={m.id} label={m.label} /> } : {}),
+              // The Zim Studio's picker: what each is best at and what it costs, read while comparing, the whole note
+              // behind its ⓘ.
+              description: modelLine(m),
+              ...(m.description ? { hint: m.description } : {}),
             }))}
           />
         </Field>
@@ -495,8 +565,22 @@ function MediaForm({ models, balance }: { models: MediaModel[]; balance: number 
           onReorder={reorder}
           onLibrary={setLibrary}
         />
-        <Field label={t("mediaGen.prompt")} example={t("mediaGen.promptExample")}>
-          <Textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={4} maxLength={4000} />
+        <Field
+          label={t("mediaGen.prompt")}
+          labelAside={
+            <span className="media-form__count">
+              {t("mediaGen.ofMax", { n: fmt(Array.from(prompt).length), max: fmt(PROMPT_MAX) })}
+            </span>
+          }
+        >
+          <Textarea
+            ref={promptRef}
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+            rows={4}
+            maxLength={PROMPT_MAX}
+            placeholder={t("mediaGen.promptExample")}
+          />
         </Field>
         <div className="media-form__row">
           <Field label={t("mediaGen.quality")}>
@@ -508,7 +592,11 @@ function MediaForm({ models, balance }: { models: MediaModel[]; balance: number 
           </Field>
           {!clipDecides && (
             <Field label={t("mediaGen.aspect")}>
-              <Select value={a} onValueChange={setAspect} options={aspects.map((v) => ({ value: v, label: v }))} />
+              <Select
+                value={a}
+                onValueChange={setAspect}
+                options={aspects.map((v) => ({ value: v, label: v, leading: <AspectShape ratio={v} /> }))}
+              />
             </Field>
           )}
           {kind === "video" && !clipDecides && (
@@ -529,18 +617,36 @@ function MediaForm({ models, balance }: { models: MediaModel[]; balance: number 
         )}
       </FormStack>
       <div className="media-form__foot">
-        {why && <p className="media-form__why">{t(`mediaGen.missing.${why}`)}</p>}
+        {/* What stops Gerar, with what fixes it: the prompt's field, or the top-up. */}
+        {(why || short) && (
+          <div className="media-form__why ac-actline">
+            <span>
+              {why
+                ? t(`mediaGen.missing.${why}`)
+                : t("mediaGen.short", { price: fmt(price ?? 0), balance: fmt(balance) })}
+            </span>
+            {!why && onTopUp ? (
+              <Button size="sm" icon="plus" onClick={onTopUp}>
+                {t("mediaGen.topup.button")}
+              </Button>
+            ) : why === "prompt" ? (
+              <div className="ac-acts">
+                <Button size="sm" variant="ghost" onClick={() => promptRef.current?.focus()}>
+                  {t("mediaGen.writePrompt")}
+                </Button>
+              </div>
+            ) : null}
+          </div>
+        )}
         <div className="media-form__go">
-          <span className={short ? "media-form__price media-form__price--short" : "media-form__price"}>
+          <span className="media-form__price">
             {quoting
               ? t("mediaGen.quoting")
               : needsQuote && quote.isError
                 ? t("mediaGen.quoteFailed")
-                : price === null
-                  ? ""
-                  : short
-                    ? t("mediaGen.short", { price: fmt(price), balance: fmt(balance) })
-                    : t("mediaGen.price", { price: fmt(price) })}
+                : price !== null && !short
+                  ? t("mediaGen.leaves", { balance: fmt(balance), left: fmt(balance - price) })
+                  : ""}
           </span>
           <Button
             variant="primary"
@@ -548,7 +654,11 @@ function MediaForm({ models, balance }: { models: MediaModel[]; balance: number 
             disabled={!model || why !== null || short || quoting || generate.isPending}
             onClick={submit}
           >
-            {generate.isPending ? t("mediaGen.generating") : t("mediaGen.generate")}
+            {generate.isPending
+              ? t("mediaGen.generating")
+              : price !== null && !quoting
+                ? t("mediaGen.generateFor", { price: fmt(price) })
+                : t("mediaGen.generate")}
           </Button>
         </div>
       </div>
@@ -562,70 +672,216 @@ function MediaForm({ models, balance }: { models: MediaModel[]; balance: number 
   );
 }
 
+/** The service's limit on a prompt (`MAX_PROMPT` in Zim Mídia's catalog). */
+const PROMPT_MAX = 4000;
+
+/**
+ * An aspect drawn as its shape beside the numbers, as the Zim Studio's picker does: the longer side fills the box, so
+ * 21:9 reads wider than 16:9 before it's read.
+ */
+function AspectShape({ ratio }: { ratio: string }) {
+  const [w, h] = ratio.split(":").map(Number);
+  if (!w || !h) return null;
+  const scale = 13 / Math.max(w, h);
+  return (
+    <svg className="media-aspect" viewBox="0 0 14 14" aria-hidden="true">
+      <rect
+        x={(14 - w * scale) / 2}
+        y={(14 - h * scale) / 2}
+        width={w * scale}
+        height={h * scale}
+        rx={1.5}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.25}
+      />
+    </svg>
+  );
+}
+
 /** A generation's name as a reference: its prompt, whole (the caption wraps it). */
 function fileTitleOf(g: MediaGenerationView): string {
   return g.prompt.replace(/\s+/g, " ").trim() || g.id;
 }
 
+type GalleryKind = "all" | MediaGenKind;
+
+/**
+ * What was made, the Zim Studio's gallery: one size of tile for every state (ready, on its way, failed), grouped by
+ * day, newest first, with who sees it and which kind on the toolbar.
+ */
 function MediaGallery({ models }: { models: MediaModel[] }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const [scope, setScope] = useState<"mine" | "all">("mine");
+  const [shown, setShown] = useState<GalleryKind>("all");
   const list = useMediaGenerations(org.id, scope === "mine");
-  const label = (id: string) => models.find((m) => m.id === id)?.label ?? id;
+  const items = (list.data ?? []).filter((g) => shown === "all" || g.kind === shown);
+  const days: { label: string; items: MediaGenerationView[] }[] = [];
+  for (const g of items) {
+    const label = dayLabel(t, i18n.language, g.createdAt);
+    const last = days.at(-1);
+    if (last?.label === label) last.items.push(g);
+    else days.push({ label, items: [g] });
+  }
   return (
     <section className="media-gallery" aria-label={t("mediaGen.gallery")}>
-      <Segmented
-        label={t("mediaGen.gallery")}
-        value={scope}
-        onValueChange={setScope}
-        options={[
-          { value: "mine", label: t("mediaGen.mine") },
-          { value: "all", label: t("mediaGen.all") },
-        ]}
-      />
+      <div className="media-gallery__bar">
+        <Segmented
+          label={t("mediaGen.gallery")}
+          value={scope}
+          onValueChange={setScope}
+          options={[
+            { value: "mine", label: t("mediaGen.mine") },
+            { value: "all", label: t("mediaGen.all") },
+          ]}
+        />
+        <Segmented
+          label={t("mediaGen.kind")}
+          value={shown}
+          onValueChange={setShown}
+          options={[
+            { value: "all", label: t("mediaGen.shownAll") },
+            { value: "image", label: t("mediaGen.images") },
+            { value: "video", label: t("mediaGen.videos") },
+          ]}
+        />
+      </div>
       {list.isLoading && <LoadingCards count={2} />}
       {list.isError && <ErrorState error={list.error} onRetry={() => void list.refetch()} />}
-      {list.data && list.data.length === 0 && (
-        <EmptyState title={t("mediaGen.empty.title")}>{t("mediaGen.empty.text")}</EmptyState>
+      {list.data && items.length === 0 && (
+        <EmptyState icon="image" title={t("mediaGen.empty.title")}>
+          {t("mediaGen.empty.text")}
+        </EmptyState>
       )}
-      {list.data && list.data.length > 0 && (
-        <ul className="media-grid">
-          {list.data.map((g) => (
-            <GenerationItem key={g.id} g={g} label={label(g.model)} />
+      {days.length > 0 && (
+        <div className="ac-groups">
+          {days.map((day) => (
+            <section key={day.label} className="media-day" aria-label={day.label}>
+              <GroupHeading title={day.label} count={day.items.length} level={3} />
+              <ul className="media-grid">
+                {day.items.map((g) => (
+                  <GenerationItem key={g.id} g={g} model={models.find((m) => m.id === g.model)} />
+                ))}
+              </ul>
+            </section>
           ))}
-        </ul>
+        </div>
       )}
     </section>
   );
 }
 
-function GenerationItem({ g, label }: { g: MediaGenerationView; label: string }) {
+/** "0:42", "3:05": how long a generation has been on its way, said again every second. */
+function useElapsed(since: string, on: boolean): string {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!on) return;
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [on]);
+  const s = Math.max(0, Math.floor((now - Date.parse(since)) / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/** The service's refusal in the reader's words: its own text is English and carries a request id nobody reads. */
+const refusedByService = (error: string | null) => Boolean(error && /refus|policy|violat|moderat|safety/i.test(error));
+
+/** One generation: its tile (the picture, the clip, or where it stands) and what it was asked, under it. */
+function GenerationItem({ g, model }: { g: MediaGenerationView; model: MediaModel | undefined }) {
   const { t, i18n } = useTranslation();
+  const { org } = useOrg();
+  const api = useApi();
+  const toast = useToast();
+  const viewer = useArtifactViewer();
+  const again = useGenerateMedia(org.id);
+  const [gone, setGone] = useState(false);
+  const elapsed = useElapsed(g.createdAt, g.status === "running");
+  const ratio = g.options.aspect?.replace(":", " / ") ?? "1 / 1";
   const facts = [
-    label,
     g.options.quality,
     g.kind === "video" && g.options.seconds ? t("mediaGen.secondsValue", { count: g.options.seconds }) : null,
-    t("mediaGen.credits", { count: g.credits, formatted: g.credits.toLocaleString(i18n.language) }),
   ]
     .filter(Boolean)
     .join(" · ");
+  const retry = () =>
+    again.mutate(
+      { model: g.model, prompt: g.prompt, ...g.options, clientId: crypto.randomUUID() },
+      {
+        onSuccess: () => toast.show(t(g.kind === "image" ? "mediaGen.startedImage" : "mediaGen.startedVideo")),
+        onError: (error) => toast.show(errorText(t, error, i18n.language)),
+      },
+    );
+  const url = g.artifactId ? api.artifacts.fileUrl(org.id, g.artifactId) : null;
   return (
     <li className="media-item">
-      {g.status === "succeeded" && g.artifactId ? (
-        <ArtifactCard artifact={{ id: g.artifactId, version: 1 }} />
+      {g.status === "succeeded" && g.artifactId && url && !gone ? (
+        <Tip button look="ac-msg__tip media-tip" tip={g.prompt}>
+          <button
+            type="button"
+            className="media-tile media-tile--ready"
+            style={{ "--tile-ratio": ratio } as React.CSSProperties}
+            aria-label={t("mediaGen.open", { name: fileTitleOf(g) })}
+            onClick={() => g.artifactId && viewer.open(g.artifactId)}
+          >
+            {g.kind === "image" ? (
+              <img src={url} alt="" loading="lazy" onError={() => setGone(true)} />
+            ) : (
+              <video
+                src={`${url}#t=0.1`}
+                muted
+                playsInline
+                preload="metadata"
+                tabIndex={-1}
+                onError={() => setGone(true)}
+              />
+            )}
+            {g.kind === "video" && (
+              <span className="media-tile__badge" aria-hidden="true">
+                <Icon name="video" size={16} />
+                {g.options.seconds ? t("mediaGen.secondsValue", { count: g.options.seconds }) : null}
+              </span>
+            )}
+          </button>
+        </Tip>
       ) : (
-        <div className={`media-item__state media-item__state--${g.status}`} role="status">
-          <Icon name={g.status === "failed" ? "alert" : g.kind === "video" ? "video" : "image"} size={16} />
-          <span>
-            {g.status === "failed"
-              ? (g.error ?? t("mediaGen.failed"))
-              : t(g.kind === "video" ? "mediaGen.runningVideo" : "mediaGen.runningImage")}
-          </span>
+        <div
+          className={`media-tile media-tile--${gone ? "gone" : g.status}`}
+          style={{ "--tile-ratio": ratio } as React.CSSProperties}
+          role="status"
+        >
+          {g.status === "running" ? (
+            <>
+              <Spinner size={20} />
+              <span className="media-tile__title">
+                {t(g.kind === "video" ? "mediaGen.runningVideo" : "mediaGen.runningImage")}
+              </span>
+              <span className="media-tile__time">{elapsed}</span>
+            </>
+          ) : g.status === "failed" ? (
+            <>
+              <Icon name="alert" size={20} />
+              <span className="media-tile__title">
+                {t(refusedByService(g.error) ? "mediaGen.refused" : "mediaGen.failedTitle")}
+              </span>
+              <span className="media-tile__line">{t("mediaGen.creditsBack")}</span>
+              <Button size="sm" icon="refresh" loading={again.isPending} onClick={retry}>
+                {t("common.retry")}
+              </Button>
+            </>
+          ) : (
+            <>
+              <Icon name="trash" size={20} />
+              <span className="media-tile__line">{t("mediaGen.fileGone")}</span>
+            </>
+          )}
         </div>
       )}
       <p className="media-item__prompt">{g.prompt}</p>
-      <p className="media-item__facts">{facts}</p>
+      <p className="media-item__facts ac-iconline">
+        <ModelMark id={g.model} label={model?.label ?? ""} />
+        <span>{[model?.label, facts].filter(Boolean).join(" · ")}</span>
+      </p>
     </li>
   );
 }

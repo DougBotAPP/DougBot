@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
+  bigint,
   boolean,
   foreignKey,
   index,
@@ -155,16 +156,59 @@ export const auditLog = pgTable(
     /** A tool call's: `done`, `failed`, `refused` or `pending` (waiting for a person). Null for the rest. */
     outcome: text().$type<AuditOutcome>(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    /**
+     * The workspace's hash chain (docs/adr/doug-0152-auditable-ai-governance.md): its place from 1, the hash of the row
+     * before it and its own (`audit-chain.ts`). Null only on rows written before the chain, until `chainBackfill`.
+     * Made by `EXTRA_COLUMNS`.
+     */
+    seq: bigint({ mode: "number" }),
+    prevHash: text(),
+    hash: text(),
+    /** The bulk operation it belongs to (`withAuditOperation`), folded into one line by the reader. */
+    operationId: uuid(),
+    /** What set the change off (`AuditCause`): a message, an approval, a routine, a run, a job, a sync or a request. */
+    cause: jsonb().$type<AuditCause>(),
   },
   // The reader pages newest first by id (UUIDv7, so in time order): one index for the whole log, one per actor.
   (t) => [
     index().on(t.orgId, t.createdAt),
     index().on(t.orgId, t.id),
     index().on(t.orgId, t.actorType, t.actorId, t.id),
+    uniqueIndex("audit_log_org_seq").on(t.orgId, t.seq),
+    index("audit_log_operation").on(t.orgId, t.operationId),
   ],
 );
 
 export type AuditOutcome = "done" | "failed" | "refused" | "pending";
+
+export interface AuditCause {
+  type: "message" | "approval" | "routine" | "run" | "job" | "sync" | "request";
+  id: string | null;
+}
+
+/**
+ * A workspace's chain head signed with the server's own Ed25519 key, daily (docs/adr/doug-0152-auditable-ai-governance.md):
+ * what the rows can't say about themselves, kept outside them. Made by `EXTRA_COLUMNS`.
+ */
+export const auditCheckpoints = pgTable(
+  "audit_checkpoints",
+  {
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    seq: bigint({ mode: "number" }).notNull(),
+    hash: text().notNull(),
+    signedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    /** Base64 Ed25519 signature over `checkpointMessage` (`audit-chain.ts`). */
+    signature: text().notNull(),
+    /** The public key's fingerprint, so a rotated key still checks the checkpoints it signed. */
+    keyId: text().notNull(),
+  },
+  (t) => [index().on(t.orgId, t.seq)],
+);
 
 export const artifactKindEnum = pgEnum("artifact_kind", [
   "document",

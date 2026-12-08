@@ -681,7 +681,7 @@ describe("install.sh", () => {
     expect(real.changes).toEqual([`sudo sh ${SCRIPT} --lang en --computer=yes`]);
     // An install of this user's keeps its folder: as root, the default is /opt/dougbot.
     const installed = await plan(user, ["--computer", "yes"], {
-      before: '/bin/mkdir -p "$HOME/agentes" && : > "$HOME/agentes/.env"',
+      before: '/bin/mkdir -p "$HOME/agentes" && : > "$HOME/agentes/.env" && : > "$HOME/agentes/docker-compose.yml"',
     });
     expect(installed.out).toContain(`$ sudo sh ${SCRIPT} --dir ${installed.home}/agentes --lang en --computer yes\n`);
     const noSudo = await plan({ ...user, sudo: false }, ["--computer", "yes"], { real: true });

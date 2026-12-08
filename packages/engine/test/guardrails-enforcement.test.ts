@@ -100,7 +100,11 @@ async function world(level: ApprovalsLevel = "risky") {
   calls.length = 0;
   f = await setup({ toolSources: [guard] });
   await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "*" }]);
-  if (level !== "risky") await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { approvalsLevel: level });
+  if (level !== "risky")
+    await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, {
+      approvalsLevel: level,
+      ...(level === "never" ? { neverAskReason: "Test workspace" } : {}),
+    });
   return f;
 }
 

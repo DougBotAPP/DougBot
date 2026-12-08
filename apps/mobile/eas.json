@@ -25,6 +25,11 @@
       "env": {
         "APP_VARIANT": "preview"
       },
+      "ios": {
+        "env": {
+          "DOUGBOT_APPLE_TARGETS": "1"
+        }
+      },
       "android": {
         "buildType": "apk"
       }
@@ -46,6 +51,11 @@
       "autoIncrement": true,
       "env": {
         "APP_VARIANT": "production"
+      },
+      "ios": {
+        "env": {
+          "DOUGBOT_APPLE_TARGETS": "1"
+        }
       },
       "android": {
         "resourceClass": "large",

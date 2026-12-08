@@ -12,13 +12,17 @@ import {
 import { managesAgent } from "@dougbot/client/lib/audience";
 import { errorText } from "@dougbot/client/lib/errors";
 import {
-  DEFAULT_HOUSE_VOICE,
+  agentVoiceOf,
+  GEMINI_VOICE_CATALOG,
+  geminiVoiceInfo,
   HOUSE_VOICE_CATALOG,
   houseVoiceInfo,
   LIVE_VOICE_CATALOG,
   type LiveVoiceInfo,
   liveVoiceInfo,
   liveVoiceLabel,
+  VOICE_FIELD,
+  voiceLabelOf as voiceLabel,
 } from "@dougbot/client/lib/live-voices";
 import {
   Button,
@@ -35,6 +39,7 @@ import {
   Segmented,
   Textarea,
 } from "@dougbot/ui";
+import { Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
@@ -49,9 +54,10 @@ import { PhoneLineCard } from "./PhoneLineCard";
 import { type VoicePreviewLike, voiceRefused } from "./preview";
 
 /*
- * Configurações › Voz (ADR doug-0006): which voice calls use (the house voice paid in credits, or GPT-Live on the
- * workspace's OpenAI key, docs/adr/doug-0036-house-voice.md), the house voice's monthly limit, the GPT-Live key in the
- * same rows as the other keys (`GifKeyCard`), and each agent's voice with a sample to hear it.
+ * Configurações › Voz (ADR doug-0006): which voice calls use (the house voice paid in credits, GPT-Live on the
+ * workspace's OpenAI key, docs/adr/doug-0036-house-voice.md, or Gemini Live on a Gemini key,
+ * docs/adr/doug-0157-gemini-live-voice.md), the house voice's monthly limit, the GPT-Live key in the same rows as the
+ * other keys (`GifKeyCard`), and each agent's voice with a sample to hear it.
  */
 
 const OPENAI_KEYS = "https://platform.openai.com/api-keys";
@@ -74,8 +80,11 @@ export function LiveVoiceCard() {
   if (!view) return null;
   const engine: LiveVoiceEngine = view.engine ?? "gpt-live";
   const house = engine === "house";
-  const walletPays = !house && wallet?.paidBy === "wallet";
-  const ownKeyNote = !house && wallet?.paidBy === "own";
+  const gemini = engine === "gemini";
+  /** The audio goes through this server: GPT-Live's key rows don't apply. */
+  const relayed = house || gemini;
+  const walletPays = !relayed && wallet?.paidBy === "wallet";
+  const ownKeyNote = !relayed && wallet?.paidBy === "own";
   const on = view.state === "ok" || walletPays;
   const close = () => {
     setSteps(false);
@@ -154,7 +163,7 @@ export function LiveVoiceCard() {
           }
         />
         <List>
-          {view.house && <EngineRow engine={engine} editable={view.editable} />}
+          {(view.house || view.gemini) && <EngineRow engine={engine} editable={view.editable} />}
           {house && view.house && (
             <MonthlyLimitRow
               key={view.house.monthlyCredits ?? "none"}
@@ -163,7 +172,9 @@ export function LiveVoiceCard() {
               editable={view.editable}
             />
           )}
-          {house ? null : walletPays && wallet ? (
+          {gemini ? (
+            view.gemini?.paidBy === "none" && <GeminiKeyMissing />
+          ) : house ? null : walletPays && wallet ? (
             <div className="ac-list__row jev__body">
               <WalletPaysLine service={wallet} onOwnKey={!steps && view.editable ? () => setSteps(true) : undefined} />
               {steps && keySteps}
@@ -205,7 +216,7 @@ export function LiveVoiceCard() {
             </>
           )}
         </List>
-        {!house && !walletPays && <CardFooter>{t("liveVoice.settings.price")}</CardFooter>}
+        {!relayed && !walletPays && <CardFooter>{t("liveVoice.settings.price")}</CardFooter>}
         <Dialog
           open={removing}
           onOpenChange={setRemoving}
@@ -243,7 +254,21 @@ export function LiveVoiceCard() {
   );
 }
 
-/** Which voice calls use here: the house voice, paid in credits, or GPT-Live on the workspace's key. */
+/** Gemini Live is picked and no key pays it: where a Gemini key is added. */
+function GeminiKeyMissing() {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  return (
+    <div className="ac-list__row jev__body">
+      <span className="small muted">{t("liveVoice.settings.geminiNoKey")}</span>
+      <Link className="small" to="/org/$orgId/ai" params={{ orgId: org.id }} search={{}}>
+        {t("liveVoice.settings.geminiAddKey")}
+      </Link>
+    </div>
+  );
+}
+
+/** Which voice calls use here: the house voice, paid in credits, GPT-Live on the workspace's key, or Gemini Live. */
 function EngineRow({ engine, editable }: { engine: LiveVoiceEngine; editable: boolean }) {
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -251,16 +276,25 @@ function EngineRow({ engine, editable }: { engine: LiveVoiceEngine; editable: bo
   const set = useSetLiveVoiceEngine(org.id);
   const [error, setError] = useState<string | null>(null);
   const house = view?.house;
+  const geminiPaidBy = view?.gemini?.paidBy ?? "none";
   const hint =
-    engine === "house"
-      ? house?.balance == null
-        ? t("liveVoice.settings.houseNoWallet", { perMinute: house?.perMinute ?? 0 })
-        : t("liveVoice.settings.houseCredits", {
-            perMinute: house.perMinute,
-            balance: house.balance,
-            minutes: Math.floor(house.balance / Math.max(1, house.perMinute)),
-          })
-      : t("liveVoice.settings.gptLiveHint");
+    engine === "gemini"
+      ? t(
+          geminiPaidBy === "own"
+            ? "liveVoice.settings.geminiOwn"
+            : geminiPaidBy === "platform"
+              ? "liveVoice.settings.geminiPlatform"
+              : "liveVoice.settings.geminiNoKey",
+        )
+      : engine === "house"
+        ? house?.balance == null
+          ? t("liveVoice.settings.houseNoWallet", { perMinute: house?.perMinute ?? 0 })
+          : t("liveVoice.settings.houseCredits", {
+              perMinute: house.perMinute,
+              balance: house.balance,
+              minutes: Math.floor(house.balance / Math.max(1, house.perMinute)),
+            })
+        : t("liveVoice.settings.gptLiveHint");
   return (
     <div className="ac-list__row jev__body">
       <span className="list-col">
@@ -276,8 +310,9 @@ function EngineRow({ engine, editable }: { engine: LiveVoiceEngine; editable: bo
               set.mutate(next, { onError: (e) => setError(errorText(t, e)) });
             }}
             options={[
-              { value: "house", label: t("liveVoice.settings.house") },
-              { value: "gpt-live", label: t("liveVoice.settings.gptLive") },
+              ...(view?.house ? [{ value: "house" as const, label: t("liveVoice.settings.house") }] : []),
+              { value: "gpt-live" as const, label: t("liveVoice.settings.gptLive") },
+              ...(view?.gemini ? [{ value: "gemini" as const, label: t("liveVoice.settings.gemini") }] : []),
             ]}
           />
         </Locked>
@@ -470,9 +505,10 @@ function VoiceChoice({ agent, size }: { agent: Agent; size?: "sm" }) {
   const live = useLiveVoiceActions();
   const describe = useVoiceWords();
   const [open, setOpen] = useState(false);
-  const house = useLiveVoice(org.id).data?.engine === "house";
-  const pending = update.isPending ? (house ? update.variables?.houseVoice : update.variables?.voice) : undefined;
-  const chosen = pending ?? (house ? (agent.houseVoice ?? DEFAULT_HOUSE_VOICE) : (agent.voice ?? "marin"));
+  const engine = useLiveVoice(org.id).data?.engine ?? "gpt-live";
+  const field = VOICE_FIELD[engine];
+  const pending = update.isPending ? update.variables?.[field] : undefined;
+  const chosen = pending ?? agentVoiceOf(agent, engine);
   const label = voiceLabel(chosen);
   const mayEdit = managesAgent(agent) || agent.ownerUserId === me.user.id;
   return (
@@ -491,20 +527,26 @@ function VoiceChoice({ agent, size }: { agent: Agent; size?: "sm" }) {
       {open && live && (
         <VoicePicker
           agent={agent}
-          house={house}
+          engine={engine}
           current={chosen}
           preview={live.preview}
           mayEdit={mayEdit}
           onClose={() => setOpen(false)}
           onPick={(voice) => {
             setOpen(false);
-            if (voice !== chosen) update.mutate(house ? { houseVoice: voice } : { voice });
+            if (voice !== chosen) update.mutate({ [field]: voice });
           }}
         />
       )}
     </>
   );
 }
+
+const PICKER_LEAD = {
+  house: "liveVoice.settings.pickerLeadHouse",
+  "gpt-live": "liveVoice.settings.pickerLead",
+  gemini: "liveVoice.settings.pickerLeadGemini",
+} as const satisfies Record<LiveVoiceEngine, string>;
 
 /** "Português · Brasileiro · Feminina": a voice's language (in the app's language), accent and how it sounds. */
 function useVoiceWords() {
@@ -520,6 +562,12 @@ function useVoiceWords() {
     (voice: string) => {
       const own = houseVoiceInfo(voice);
       if (own) return t(own.presentation === "feminine" ? "liveVoice.voices.feminine" : "liveVoice.voices.masculine");
+      const google = geminiVoiceInfo(voice);
+      if (google)
+        return [
+          t(`liveVoice.voices.trait.${google.trait}`),
+          t(google.presentation === "feminine" ? "liveVoice.voices.feminine" : "liveVoice.voices.masculine"),
+        ].join(" · ");
       const info = liveVoiceInfo(voice);
       if (!info) return "";
       const lang = names?.of(info.lang) ?? info.lang;
@@ -537,9 +585,6 @@ function useVoiceWords() {
 
 type VoiceFilter = "all" | "feminine" | "masculine";
 
-/** A voice's name as shown: the house voice's own label, a GPT-Live voice's capitalized id. */
-const voiceLabel = (voice: string) => houseVoiceInfo(voice)?.label ?? liveVoiceLabel(voice);
-
 const ACCENT = {
   australian: "liveVoice.voices.accent.australian",
   british: "liveVoice.voices.accent.british",
@@ -556,7 +601,7 @@ const ACCENT = {
  */
 function VoicePicker({
   agent,
-  house,
+  engine,
   current,
   preview,
   mayEdit,
@@ -564,8 +609,8 @@ function VoicePicker({
   onPick,
 }: {
   agent: Agent;
-  /** The house voice's own voices instead of GPT-Live's. */
-  house: boolean;
+  /** Whose voices: the house voice's and Gemini Live's are their own, apart from GPT-Live's. */
+  engine: LiveVoiceEngine;
   current: string;
   preview: VoicePreviewLike;
   mayEdit: boolean;
@@ -585,18 +630,20 @@ function VoicePicker({
   const lang = i18n.language.slice(0, 2);
   const voices = useMemo(
     () =>
-      (house
+      (engine === "house"
         ? [...HOUSE_VOICE_CATALOG]
-        : [...LIVE_VOICE_CATALOG].sort((a, b) => Number(b.lang === lang) - Number(a.lang === lang))
+        : engine === "gemini"
+          ? [...GEMINI_VOICE_CATALOG]
+          : [...LIVE_VOICE_CATALOG].sort((a, b) => Number(b.lang === lang) - Number(a.lang === lang))
       ).filter((v) => filter === "all" || v.presentation === filter),
-    [house, lang, filter],
+    [engine, lang, filter],
   );
   return (
     <Dialog
       open
       onOpenChange={(open) => !open && onClose()}
       title={t("liveVoice.settings.voiceOf", { name: agent.name })}
-      description={t(house ? "liveVoice.settings.pickerLeadHouse" : "liveVoice.settings.pickerLead", {
+      description={t(PICKER_LEAD[engine], {
         name: agent.name,
       })}
       closeLabel={t("common.close")}
@@ -619,7 +666,10 @@ function VoicePicker({
             const name = voiceLabel(v.id);
             const phase = preview.isOn(agent.id, v.id) ? state.phase : "idle";
             const playing = phase === "connecting" || phase === "playing";
-            const instead = house ? null : (preview.fellBack(agent.id, v.id) ?? (voiceRefused(v.id) ? "marin" : null));
+            const instead =
+              engine !== "gpt-live"
+                ? null
+                : (preview.fellBack(agent.id, v.id) ?? (voiceRefused(v.id) ? "marin" : null));
             return (
               <div key={v.id} className="lv-voice" data-picked={picked === v.id || undefined}>
                 <button

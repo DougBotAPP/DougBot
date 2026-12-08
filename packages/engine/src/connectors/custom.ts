@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { BlobStore } from "@dougbot/adapters";
 import { and, asc, type Database, type Executor, eq, inArray, isNull, like, schema, sql } from "@dougbot/db";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { caches } from "../cache";
 import { queueConnectionCheck } from "../connection-check";
 import { type ConnectorEventId, connectorEventsOf } from "../connector-triggers";
@@ -585,7 +586,7 @@ export async function storeCustomConnection(
     }
     await recordAudit(deps.db, {
       orgId: input.orgId,
-      actor: { type: "person", id: input.actorId },
+      ...actingFor(input.actorId),
       action: "connector.custom_reconnected",
       target: { type: "connector_connection", id: row.id },
       details: {
@@ -635,7 +636,7 @@ export async function storeCustomConnection(
         if (!row) throw new Error("connection insert returned nothing");
         await recordAudit(tx, {
           orgId: input.orgId,
-          actor: { type: "person", id: input.actorId },
+          ...actingFor(input.actorId),
           action: "connector.custom_connected",
           target: { type: "connector_connection", id: row.id },
           details: {
@@ -1118,7 +1119,7 @@ export async function saveCustomTools(
       .where(eq(connectorConnections.id, c.id));
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "connector.custom_tools_classified",
       target: { type: "connector_connection", id: c.id },
       details: {

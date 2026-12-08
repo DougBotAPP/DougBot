@@ -1644,8 +1644,12 @@ img.ac-logo__mark {
   border-radius: var(--r-outer);
 }
 /* Fields of one line and plated buttons: pills, their words 16 (12 when small) from the round ends. A field of
-   several lines is never a pill: its round ends would cut the text, so it keeps the textarea's 16. */
-:where([data-theme] :is(.ac-input:not(textarea), .ac-select__trigger, .ac-btn:not(.ac-btn--icon):not(.ac-btn--glyph))) {
+   several lines is never a pill: its round ends would cut the text, so it keeps the textarea's 16. A code's box
+   (CodeInput) is as tall as it is wide, where round ends make an oval: it keeps the kit's radius for its height. */
+:where(
+  [data-theme]
+    :is(.ac-input:not(textarea, .ac-code__box), .ac-select__trigger, .ac-btn:not(.ac-btn--icon):not(.ac-btn--glyph))
+) {
   border-radius: 999px;
 }
 :where([data-theme] :is(.ac-textarea, textarea.ac-input)) {

@@ -14,8 +14,47 @@ export const APP_WINDOWS: readonly WindowLabel[] = ["popover", "welcome", "prefs
 export const MAIN_LABEL = "main";
 export const COVER_LABEL = "main-cover";
 
+/**
+ * A server window of several open side by side (docs/adr/doug-0156-desktop-multi-server-windows.md): each is
+ * `main:<id>` and its cover `main-cover:<id>`, by the server window's own web contents id, so no window's page
+ * replaces another's in the registry. The bare `main` and `main-cover` stay labels of the same kind.
+ */
+export type ServerWindowLabel = typeof MAIN_LABEL | `${typeof MAIN_LABEL}:${number}`;
+export type CoverLabel = typeof COVER_LABEL | `${typeof COVER_LABEL}:${number}`;
+
 /** Every label a page may be in. */
-export type PageLabel = WindowLabel | typeof MAIN_LABEL | typeof COVER_LABEL;
+export type PageLabel = WindowLabel | ServerWindowLabel | CoverLabel;
+
+/** The label of the server window whose web contents is `id`. */
+export const mainLabelFor = (id: number): ServerWindowLabel => `${MAIN_LABEL}:${id}`;
+/** The label of the cover over the server window whose web contents is `id`. */
+export const coverLabelFor = (id: number): CoverLabel => `${COVER_LABEL}:${id}`;
+
+const numbered = (label: string, base: string): boolean =>
+  label === base || (label.startsWith(`${base}:`) && /^\d+$/.test(label.slice(base.length + 1)));
+
+/** Whether `label` is a server window's (any of the ones open). */
+export const isMainLabel = (label: string | null | undefined): label is ServerWindowLabel =>
+  typeof label === "string" && numbered(label, MAIN_LABEL);
+/** Whether `label` is a cover's (over any server window). */
+export const isCoverLabel = (label: string | null | undefined): label is CoverLabel =>
+  typeof label === "string" && numbered(label, COVER_LABEL);
+
+/** The kind a label is of, for the tables: a server window's or a cover's numbered label reads as the bare one. */
+export function baseLabel(label: PageLabel): WindowLabel | typeof MAIN_LABEL | typeof COVER_LABEL {
+  if (isMainLabel(label)) return MAIN_LABEL;
+  if (isCoverLabel(label)) return COVER_LABEL;
+  return label as WindowLabel;
+}
+
+/** The server window a numbered label (`main:<id>`, `main-cover:<id>`) names; null for a bare one or any other. */
+export function windowIdOf(label: string | null | undefined): number | null {
+  if (typeof label !== "string") return null;
+  const at = label.indexOf(":");
+  if (at < 0) return null;
+  const id = Number(label.slice(at + 1));
+  return Number.isInteger(id) && id >= 0 ? id : null;
+}
 
 /** The commands each app window may call. */
 export const WINDOW_COMMANDS: Readonly<Record<WindowLabel, readonly string[]>> = {
@@ -42,6 +81,8 @@ export const WINDOW_COMMANDS: Readonly<Record<WindowLabel, readonly string[]>> =
     "set_tray_state",
     "tray_visible",
     "servers_get",
+    // "New window" on the server in front (docs/adr/doug-0156-desktop-multi-server-windows.md).
+    "server_choose",
     "workspaces_get",
     "autostart_set",
     "show_window",

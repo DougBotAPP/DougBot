@@ -1,5 +1,4 @@
 import { afterEach, expect, test } from "bun:test";
-import { type RealtimeEvent, userTopic } from "@dougbot/adapters";
 import { and, eq, schema } from "@dougbot/db";
 import { systemText } from "@dougbot/providers";
 import {
@@ -168,7 +167,7 @@ test("'Aprovar tudo' decides exactly the items it listed: one joining during the
   expect(open.filter((n) => n.doneAt === null)).toHaveLength(1);
 });
 
-test("a request asked later in the same conversation joins the open card, live; another thread gets its own", async () => {
+test("a request another task asks later in the same conversation gets a card of its own (docs/adr/doug-0152-task-scoped-cards.md)", async () => {
   f = await setup({
     toolSources: [goals],
     reply: (_req, call) =>
@@ -178,41 +177,30 @@ test("a request asked later in the same conversation joins the open card, live; 
           ? { chunks: ["Dezembro."], toolUses: [{ name: "goal_upsert", input: { month: "2026-12", why: WHY } }] }
           : { chunks: ["Janeiro."], toolUses: [{ name: "goal_upsert", input: { month: "2027-01", why: WHY } }] },
   });
-  const events = f.listen(f.general.id);
-  const heard: RealtimeEvent[] = [];
-  f.pubsub.subscribe(userTopic(f.org.id, f.owner.id), (e) => heard.push(e as RealtimeEvent));
   const post = (body: string, threadId?: string) =>
     postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body, threadId });
   const ask = await post("@dev grava a meta de novembro");
   await drainOutbox(f.db, f.handlers);
   const [card] = await cardsOf();
   if (!card) throw new Error("no card");
-  events.length = 0;
-  heard.length = 0;
 
-  // A reply under the request is the same conversation: its request joins the card.
+  // A reply under the request, while its card waits, is another task: its request gets its own card, and the first
+  // card keeps only its own run's request.
   await post("@dev e a de dezembro", ask.id);
   await drainOutbox(f.db, f.handlers);
-  expect(await cardsOf()).toHaveLength(1);
-  const joined = events.find((e) => e.type === "approval.created");
-  expect((joined as { approval?: { messageId: string } } | undefined)?.approval?.messageId).toBe(card.id);
-  const posted = events.filter((e) => e.type === "message.created") as { message?: { meta?: object } }[];
-  expect(posted.some((e) => "approvalId" in (e.message?.meta ?? {}))).toBe(false);
-  // The decider's notification for the card took the new request (no second one).
-  const upserted = heard.filter((e) => e.type === "notification.upserted");
-  expect(upserted.length).toBeGreaterThan(0);
-  const inbox = await f.db
-    .select()
-    .from(schema.notifications)
-    .where(and(eq(schema.notifications.kind, "approval"), eq(schema.notifications.userId, f.owner.id)));
-  expect(inbox).toHaveLength(1);
-  expect(inbox[0]?.count).toBe(2);
+  const cards = await cardsOf();
+  expect(cards).toHaveLength(2);
+  const rows = await f.db.select().from(schema.approvals).orderBy(schema.approvals.createdAt);
+  expect(rows).toHaveLength(2);
+  expect(rows[0]?.messageId).toBe(card.id);
+  expect(rows[1]?.messageId).not.toBe(card.id);
+  expect(rows[0]?.runId).not.toBe(rows[1]?.runId);
 
-  // Another thread is another conversation: its own card.
+  // Another thread is another conversation: its own card too.
   const other = await post("Planejamento de janeiro");
   await post("@dev agora a de janeiro", other.id);
   await drainOutbox(f.db, f.handlers);
-  expect(await cardsOf()).toHaveLength(2);
+  expect(await cardsOf()).toHaveLength(3);
 });
 
 test("decided items stay on the card; once nothing waits, the next request opens a new card", async () => {

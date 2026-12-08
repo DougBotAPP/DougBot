@@ -741,18 +741,19 @@ describe("agent questions (ask_user)", () => {
       "O estorno no Mercado Pago eu faço pelo painel deles, o que você preferir.",
     );
     expect(card.querySelector(".q-card__body b, .q-card__body strong")?.textContent).toBe("você");
-    expect([...card.querySelectorAll(".q-card__choice")].map((b) => b.textContent)).toEqual([
+    expect([...card.querySelectorAll(".q-card__choice[data-choice]")].map((b) => b.textContent)).toEqual([
       "AEstorna R$ 20 e responde",
       "BSó responde, sem estorno",
       "CEstorna os R$ 60",
     ]);
-    // None of the request card's parts: kind, band, field, keys hint, footer.
+    // None of the request card's parts: kind, band, keys hint, footer.
     expect(card.querySelector(".rq__kind, .ac-approval__sky, .rq__foot, .rq__keys")).toBeNull();
-    expect(within(card).queryByRole("button", { name: "Outra resposta" })).toBeNull();
     expect(card.textContent).not.toContain("Pergunta");
-    // The hint stands outside the card's border.
+    // An answer in words is given on the card itself (docs/adr/doug-0152-task-scoped-cards.md): its last row.
+    expect(within(card).getByRole("button", { name: "Outra resposta" })).toBeTruthy();
+    // The hint stands outside the card's border, and says only a quote answers it in the chat.
     const hint = card.parentElement?.querySelector(":scope > .q-card__hint");
-    expect(hint?.textContent).toBe("Ou responda no chat abaixo");
+    expect(hint?.textContent).toBe("Responda aqui no cartão ou cite esta pergunta no chat");
     expect(card.contains(hint as Node)).toBe(false);
     // A letter picks, as a number does.
     within(card).getByRole("button", { name: "Pular" }).focus();
@@ -801,6 +802,47 @@ describe("agent questions (ask_user)", () => {
     await settle(4);
     expect(state.calls.find((c) => c.method === "questions.dismiss")?.args).toEqual([ORG_ID, "q-calm-skip"]);
     expect(screen().getByRole("group", { name: "Pergunta de Ada" }).textContent).toContain("Você pulou esta pergunta.");
+  });
+
+  test("calm chat: a question is answered in words on the card itself (docs/adr/doug-0152-task-scoped-cards.md)", async () => {
+    const state = seedState();
+    const org = state.me?.organizations[0];
+    if (org) org.showActivity = false;
+    const question = {
+      id: "q-calm-words",
+      agentId: ADA_ID,
+      channelId: ENG_ID,
+      threadId: null,
+      messageId: "msg-q-calm-words",
+      text: "Qual ambiente?",
+      choices: null,
+      status: "open",
+      answer: null,
+      answeredByUserId: null,
+    };
+    state.messages.push({
+      id: "msg-q-calm-words",
+      channelId: ENG_ID,
+      threadId: null,
+      author: { type: "agent", id: ADA_ID },
+      body: "",
+      mentionedAgentIds: [],
+      agentRunId: "r-q-calm-words",
+      meta: { question },
+      createdAt: new Date().toISOString(),
+    });
+    await go(`c/${ENG_ID}`, state);
+    await settle();
+    const card = screen().getByRole("group", { name: "Pergunta de Ada" });
+    await click(within(card).getByRole("button", { name: "Responder" }));
+    await type(within(card).getByRole("textbox", { name: "Sua resposta" }), "staging");
+    await click(within(card).getByRole("button", { name: "Enviar" }));
+    await settle(4);
+    expect(state.calls.find((c) => c.method === "questions.answer")?.args).toEqual([
+      ORG_ID,
+      "q-calm-words",
+      { text: "staging" },
+    ]);
   });
 
   test("the question shows once: its card, not its text above it too", async () => {

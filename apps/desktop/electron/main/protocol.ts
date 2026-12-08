@@ -175,16 +175,19 @@ export function installProtocol(options: ProtocolOptions = {}): void {
 }
 
 /**
- * What the default session does for the app's own pages and for nothing else: the development server's pages get the
- * dev CSP in their headers (the packed pages get theirs from `answer`); a remote page's headers are never touched.
- * Permissions: the page of a server (or of the app) may use the microphone and camera (voice messages, calls), the
- * clipboard's write, full screen, notifications and the pointer lock; nothing else is granted to any page.
+ * What a session does for the app's own pages and for nothing else: the development server's pages get the dev CSP in
+ * their headers (the packed pages get theirs from `answer`); a remote page's headers are never touched. Permissions:
+ * the page of a server (or of the app) may use the microphone and camera (voice messages, calls), the clipboard's
+ * write, full screen, notifications and the pointer lock; nothing else is granted to any page. The default session's,
+ * and the same on every session a server window loads in (sessions.ts).
  */
-export function hardenSession(isServerPage: (url: string) => boolean): void {
-  const { session } = api();
+export function hardenSession(
+  isServerPage: (url: string) => boolean,
+  target: import("electron").Session = api().session.defaultSession,
+): void {
   const dev = devUrl();
   if (dev) {
-    session.defaultSession.webRequest.onHeadersReceived({ urls: [`${dev}/*`] }, (details, callback) => {
+    target.webRequest.onHeadersReceived({ urls: [`${dev}/*`] }, (details, callback) => {
       callback({ responseHeaders: { ...details.responseHeaders, "Content-Security-Policy": [DEV_CSP] } });
     });
   }
@@ -198,8 +201,8 @@ export function hardenSession(isServerPage: (url: string) => boolean): void {
   ]);
   const allowed = (permission: string, url: string): boolean =>
     granted.has(permission) && (isAppPage(url) || isServerPage(url));
-  session.defaultSession.setPermissionRequestHandler((contents, permission, callback) => {
+  target.setPermissionRequestHandler((contents, permission, callback) => {
     callback(allowed(permission, contents.getURL()));
   });
-  session.defaultSession.setPermissionCheckHandler((_contents, permission, origin) => allowed(permission, origin));
+  target.setPermissionCheckHandler((_contents, permission, origin) => allowed(permission, origin));
 }

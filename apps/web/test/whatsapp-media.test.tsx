@@ -147,3 +147,16 @@ describe("WhatsApp media in the web conversation", () => {
     expect(voice).toContainEqual(["width", "296px"]);
   });
 });
+
+describe("the conversation's header", () => {
+  test("a narrow conversation (beside the CRM panel) sends its controls to a line of their own, never breaking the name letter by letter", async () => {
+    const css = await builtCss("src/pages/whatsapp.css");
+    const head = declarations(css, ".wa-conv__head");
+    expect(head).toContainEqual(["flex-wrap", "wrap"]);
+    const face = declarations(css, ".wa-conv__face");
+    const flex = face.find(([p]) => p === "flex")?.[1] ?? "";
+    // The build writes `1 1 12rem` as `12rem`: it grows and shrinks from a basis, never a fixed width.
+    expect(flex).toMatch(/^(1 1 )?\d+(\.\d+)?rem$/);
+    expect(face).toContainEqual(["min-width", "0"]);
+  });
+});

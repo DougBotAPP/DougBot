@@ -6,7 +6,7 @@
  * order is the window's first: `bootEarly` (the server list and the server here, in memory), the session's policy, the
  * main window and its cover, and only then `bootLate` (the runners, the host sync, the workspaces, the login item).
  */
-import { app, ipcMain, session } from "electron";
+import { app, ipcMain } from "electron";
 import { migrateLoginItem, refreshLoginItem, startedAtLogin } from "./autostart";
 import { bootInfo } from "./boot-info";
 import { registerCommands } from "./commands";
@@ -25,6 +25,7 @@ import * as prepare from "./prepare";
 import { registerLinkHandler } from "./protocol-client";
 import { runners, setOwnServer } from "./runners";
 import * as servers from "./servers";
+import { sessionFor, setIsHereForSessions } from "./sessions";
 import { installShell, prepareSession } from "./shell";
 import { setAppVersion } from "./version";
 import * as workspaces from "./workspaces";
@@ -39,6 +40,8 @@ export function bootEarly(): BootResult {
   servers.load();
   setOwnServer(local.answeringLoopback);
   workspaces.setIsHere(local.isHere);
+  // The server here keeps the default session at any of its addresses (sessions.ts).
+  setIsHereForSessions(local.isHere);
   local.setHostSync(hostSync);
   local.load();
   const atLogin = startedAtLogin(process.argv, reopened);
@@ -123,7 +126,7 @@ void app
     // The connection to the server the window opens is started before the window is: DNS, TCP and TLS are done by the
     // time its page is asked for.
     const site = servers.current();
-    if (site) session.defaultSession.preconnect({ url: site.origin, numSockets: 4 });
+    if (site) sessionFor(site.origin).preconnect({ url: site.origin, numSockets: 4 });
     prepareSession();
     // The main window and its cover come first; the servers' and the runners' work follows without waiting for them.
     // A link that opened the app (its own arguments on Windows and Linux, `open-url` on a Mac) waits for the windows.

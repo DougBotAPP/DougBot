@@ -35,12 +35,12 @@ describe("ADR 0273 decided request card folding and request-only bubble on phone
     const cards = src("features/chat/cards.tsx");
     const single = cards.slice(cards.indexOf("function ApprovalAsk("), cards.indexOf("// ── Question"));
     expect(single).toContain("const decided = Boolean(answer);");
-    expect(single).toContain('lead={decided ? "" : (approvalWords(a) ?? "")}');
+    expect(single).toContain('lead={decided ? "" : (approvalLeadRest(a, title) ?? "")}');
     expect(single).toContain("preview={preview}");
 
     const secret = src("features/chat/SecretCard.tsx");
     expect(secret).toContain('refused: r.status === "declined"');
-    expect(secret).toContain('lead={pending ? r.purpose : ""}');
+    expect(secret).toContain('lead={pending ? secretPurpose(r) : ""}');
     expect(secret).toContain("heading={{");
   });
 

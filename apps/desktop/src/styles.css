@@ -749,8 +749,10 @@ body[data-window="popover"] {
   outline: 2px solid var(--agent2);
   outline-offset: 2px;
 }
-/* "Onde fica o seu workspace?": the team's sky on the left, the choice on the right, the window's whole height. */
-.dk-fr[data-screen="choose"] .dk-fr__body {
+/* "Onde fica o seu workspace?" and the first screen's start: the team's sky on the left, the choice or the form on
+   the right, the window's whole height. By what the body holds, not the screen: the first screen's other states
+   (already running, setting up) keep the body's padding. */
+.dk-fr__body:has(> .dk-choose) {
   padding: 0;
 }
 .dk-choose {
@@ -814,6 +816,16 @@ body[data-window="popover"] {
   margin-top: 24px;
   font-size: 12.5px;
   color: var(--muted);
+}
+/* The first screen's start (docs/adr/doug-0154-start-here.md): the form keeps its own height in the middle of the
+   column, so the lines under Start stay right under it; its fields 16 apart, as every form's. */
+.dk-start .dk-fr__here {
+  flex: none;
+  margin-top: 20px;
+  gap: 16px;
+}
+.dk-start .dk-choose__go {
+  margin-top: 0;
 }
 
 .dk-fr__back {

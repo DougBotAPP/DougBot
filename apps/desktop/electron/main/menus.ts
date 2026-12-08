@@ -12,6 +12,7 @@
 import type { MenuItemConstructorOptions } from "electron";
 import { api } from "./api";
 import { isHere, phase } from "./local-server";
+import { currentServerWindow, openServerOrigins } from "./main-ref";
 import { systemNotify } from "./notify";
 import { isMac } from "./paths";
 import { runners } from "./runners";
@@ -45,9 +46,20 @@ export const MAX_ITEMS = 60;
 
 // ───────────────────────────── state the menus show ─────────────────────────────
 
-let zoomAt: number | null = null;
+/**
+ * Each server window's own zoom and organizations, by its web contents id (docs/adr/doug-0156-desktop-multi-server-windows.md):
+ * the menu bar shows the ones of the window in front, and a choice there acts on that window. `NO_WINDOW` holds them
+ * while no window is open (the zoom kept from the last run, before its window is made).
+ */
+export const NO_WINDOW = -1;
+const zoomByWindow = new Map<number, number>();
+const orgsByWindow = new Map<number, Array<[string, string]>>();
 let labelsNow: Record<string, string> = {};
-let orgsNow: Array<[string, string]> = [];
+
+/** The window the menus speak to now: the one in front, else the last to come forward. */
+const windowNow = (): number => currentServerWindow()?.webContentsId ?? NO_WINDOW;
+const orgsOf = (window: number = windowNow()): Array<[string, string]> =>
+  orgsByWindow.get(window) ?? orgsByWindow.get(NO_WINDOW) ?? [];
 
 /** What a choice does (`menu-actions.ts`); nothing until the entry says. */
 let choose: (id: string) => void = () => {};
@@ -70,23 +82,46 @@ export function onLabels(listener: (next: Record<string, string>) => void): void
 /** The labels the popover sent last (empty before it did). */
 export const labels = (): Record<string, string> => ({ ...labelsNow });
 
-/** An organization's name from the site's last list (the Go menu's). */
-export const orgName = (id: string): string | null => orgsNow.find(([org]) => org === id)?.[1] ?? null;
+/** An organization's name from the site's last lists (the Go menu's): the window in front's first, then any window's. */
+export function orgName(id: string): string | null {
+  const mine = orgsOf().find(([org]) => org === id)?.[1];
+  if (mine) return mine;
+  for (const orgs of orgsByWindow.values()) {
+    const found = orgs.find(([org]) => org === id)?.[1];
+    if (found) return found;
+  }
+  return null;
+}
 
-/** The zoom kept from last time (window-state.ts): applied when the window is made. */
-export function restoreZoom(step: number): number {
+/** The zoom kept from last time (window-state.ts): applied when `window` is made. */
+export function restoreZoom(step: number, window: number = windowNow()): number {
   const at = Math.min(Math.max(0, Math.floor(step)), ZOOM_STEPS.length - 1);
-  zoomAt = at;
+  zoomByWindow.set(window, at);
   return ZOOM_STEPS[at] ?? 1;
 }
 
-export const currentZoom = (): number => ZOOM_STEPS[zoomAt ?? BASE_ZOOM] ?? 1;
+const zoomStepOf = (window: number): number => zoomByWindow.get(window) ?? zoomByWindow.get(NO_WINDOW) ?? BASE_ZOOM;
 
-/** One step in or out (`by` ±1), or back to 100% (`by` 0). Returns the new scale. */
-export function stepZoom(by: number): number {
-  const next = by === 0 ? BASE_ZOOM : Math.min(Math.max((zoomAt ?? BASE_ZOOM) + by, 0), ZOOM_STEPS.length - 1);
-  zoomAt = next;
+/** The zoom of `window` (the one in front when none is named). */
+export const currentZoom = (window: number = windowNow()): number => ZOOM_STEPS[zoomStepOf(window)] ?? 1;
+
+/** One step in or out (`by` ±1), or back to 100% (`by` 0), for `window`. Returns the new scale. */
+export function stepZoom(by: number, window: number = windowNow()): number {
+  const next = by === 0 ? BASE_ZOOM : Math.min(Math.max(zoomStepOf(window) + by, 0), ZOOM_STEPS.length - 1);
+  zoomByWindow.set(window, next);
   return ZOOM_STEPS[next] ?? 1;
+}
+
+/** A server window came to the front: the menu bar shows its organizations. */
+export function windowFocused(_window: number): void {
+  rebuild();
+}
+
+/** A server window closed for good: its zoom and organizations go, and the menu bar shows the next one's. */
+export function windowClosed(window: number): void {
+  zoomByWindow.delete(window);
+  orgsByWindow.delete(window);
+  rebuild();
 }
 
 /** The page's own call for `fn` (a fixed id, its arguments quoted as JSON): a script, never a command the page can make. */
@@ -114,11 +149,11 @@ export function setLabels(next: unknown): void {
   rebuild();
 }
 
-/** The site's organizations (`this_mac` `orgs`, already checked), for the Go menu; whether they changed. */
-export function setOrgs(orgs: ReadonlyArray<{ id: string; name: string }>): boolean {
+/** One window's site's organizations (`this_mac` `orgs`, already checked), for the Go menu; whether they changed. */
+export function setOrgs(orgs: ReadonlyArray<{ id: string; name: string }>, window: number = windowNow()): boolean {
   const next = orgs.map((o): [string, string] => [o.id, o.name]);
-  if (JSON.stringify(next) === JSON.stringify(orgsNow)) return false;
-  orgsNow = next;
+  if (JSON.stringify(next) === JSON.stringify(orgsByWindow.get(window) ?? [])) return false;
+  orgsByWindow.set(window, next);
   rebuild();
   return true;
 }
@@ -168,14 +203,15 @@ export function hereState(now: string): { state: string; up: boolean } {
 }
 
 /**
- * "Servers › DougBot on this Mac ›" (ADR 0158): its state, Open (✓ when the window is on it), then Restart, Stop for an
- * hour and Stop until Start, or Start now.
+ * "Servers › DougBot on this Mac ›" (ADR 0158): its state, Open (✓ when a window is on it) and Open in a new window,
+ * then Restart, Stop for an hour and Stop until Start, or Start now.
  */
-function hereMenu(l: Say, name: string, n: number, current: boolean): Template {
+function hereMenu(l: Say, name: string, n: number, open: boolean): Template {
   const { state, up } = hereState(phase());
   const submenu: Template[] = [
     { label: l(state), enabled: false },
-    { label: l("serverOpen"), type: "checkbox", checked: current, click: () => choose(`server:${n}`) },
+    { label: l("serverOpen"), type: "checkbox", checked: open, click: () => choose(`server:${n}`) },
+    { label: l("serverOpenNewWindow"), click: () => choose(`serverNew:${n}`) },
     { type: "separator" },
   ];
   if (up) {
@@ -190,22 +226,34 @@ function hereMenu(l: Say, name: string, n: number, current: boolean): Template {
   return { label: name, submenu };
 }
 
-/** "Servers ›": the servers this app opens (✓ the one open now), then Add a server… and Manage servers…. */
-export function serversMenu(l: Say = say(labelsNow)): Template {
+/**
+ * "Servers ›": the servers this app opens (✓ each one a window shows now: a click brings that window forward, or opens
+ * the server in the window in front), "Open in a new window ›" with each of them beside the others, then Add a
+ * server… and Manage servers…. `open`: the servers some window shows (docs/adr/doug-0156-desktop-multi-server-windows.md).
+ */
+export function serversMenu(l: Say = say(labelsNow), open: ReadonlySet<string> = openServerOrigins()): Template {
   const file = servers.get();
   const submenu: Template[] = [];
+  const named: Array<[string, number]> = [];
   file.servers.forEach((server, n) => {
     // Named as everywhere else in the app: DougBot, the server here by what it is, any other by its host.
     const here = isHere(server) ? l("serverTitle") : null;
     const name = serverName(server, "DougBot", here);
-    const current = file.current === server;
+    named.push([name, n]);
+    const shown = open.has(server) || (open.size === 0 && file.current === server);
     if (here !== null) {
-      submenu.push(hereMenu(l, name, n, current));
+      submenu.push(hereMenu(l, name, n, shown));
       return;
     }
-    submenu.push({ label: name, type: "checkbox", checked: current, click: () => choose(`server:${n}`) });
+    submenu.push({ label: name, type: "checkbox", checked: shown, click: () => choose(`server:${n}`) });
   });
-  if (file.servers.length > 0) submenu.push({ type: "separator" });
+  if (file.servers.length > 0) {
+    submenu.push({
+      label: l("serversNewWindow"),
+      submenu: named.map(([name, n]) => ({ label: name, click: () => choose(`serverNew:${n}`) })),
+    });
+    submenu.push({ type: "separator" });
+  }
   submenu.push(item("app:serversAdd", l("serversAdd")), item("app:servers", l("serversManage")));
   return { label: l("servers"), submenu };
 }
@@ -246,6 +294,8 @@ export function appMenuTemplate(
   const file: Template = {
     label: l("file"),
     submenu: [
+      own("newWindow", "CmdOrCtrl+Alt+N"),
+      sep,
       site("newChannel"),
       site("newAgent"),
       sep,
@@ -321,7 +371,7 @@ export function rebuild(): void {
       "Based on agentes.chat by Codari Global, LLC\nCopyright © 2026 Codari Global, LLC and contributors\nAGPL-3.0-only, with no warranty",
   });
   Menu.setApplicationMenu(
-    Menu.buildFromTemplate(appMenuTemplate(labelsNow, orgsNow, runners.anyPaired(), app.getName())),
+    Menu.buildFromTemplate(appMenuTemplate(labelsNow, orgsOf(), runners.anyPaired(), app.getName())),
   );
 }
 
@@ -387,14 +437,18 @@ export function check(items: unknown, depth = 0, count: { n: number } = { n: 0 }
   return out;
 }
 
-/** The right-click menu as Electron's template: each choice is `ctx:<token>:<id>`. */
-export function contextTemplate(token: number, items: readonly ContextItem[]): Template[] {
+/**
+ * The right-click menu as Electron's template: each choice is `ctx:<token>:<id>`, or `ctx@<window>:<token>:<id>` with
+ * the asking page's window (its web contents id), so the choice goes back to that page alone.
+ */
+export function contextTemplate(token: number, items: readonly ContextItem[], source?: number): Template[] {
+  const prefix = source === undefined ? "ctx:" : `ctx@${source}:`;
   return items.map((entry): Template => {
     if (entry.type === "item") {
-      return { label: entry.label, enabled: !entry.disabled, click: () => choose(`ctx:${token}:${entry.id}`) };
+      return { label: entry.label, enabled: !entry.disabled, click: () => choose(`${prefix}${token}:${entry.id}`) };
     }
     if (entry.type === "header") return { label: entry.label, enabled: false };
-    if (entry.type === "submenu") return { label: entry.label, submenu: contextTemplate(token, entry.items) };
+    if (entry.type === "submenu") return { label: entry.label, submenu: contextTemplate(token, entry.items, source) };
     return { type: "separator" };
   });
 }
@@ -405,9 +459,9 @@ export const goodToken = (token: unknown): token is number =>
 
 /** For tests. */
 export function resetMenus(): void {
-  zoomAt = null;
+  zoomByWindow.clear();
+  orgsByWindow.clear();
   labelsNow = {};
-  orgsNow = [];
   shown = null;
   choose = () => {};
   onChanged = () => {};

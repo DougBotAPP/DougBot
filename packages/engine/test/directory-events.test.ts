@@ -209,10 +209,15 @@ describe("what runs cached while a transaction was open goes with its commit", (
     const ctx = await devRun(f, "põe o dev no vendas");
     const key = `${f.org.id}:${channel.id}`;
     const transaction = f.db.transaction.bind(f.db);
+    let simulated = false;
     f.db.transaction = (async (run: (tx: never) => Promise<unknown>) =>
       transaction(async (tx) => {
         const out = await run(tx as never);
-        caches.channelMembers.set(key, ["as it was"]);
+        // Only during the tool's own transaction, before post-commit invalidation (not later audit_log transactions).
+        if (!simulated) {
+          simulated = true;
+          caches.channelMembers.set(key, ["as it was"]);
+        }
         return out;
       })) as typeof f.db.transaction;
     const tools = createToolGateway({ sources: [createWorkspaceToolSource({ pubsub: f.pubsub })] });

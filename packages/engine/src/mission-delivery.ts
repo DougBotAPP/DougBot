@@ -1,5 +1,6 @@
 import { and, desc, type Executor, eq, rowsOf, schema, sql } from "@dougbot/db";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
 import { publishMessageCreated, publishUserEvent } from "./events";
 import { cutText } from "./format";
@@ -385,7 +386,7 @@ export async function acceptDelivery(
   if (!claimed) throw new ConflictError("This delivery was already answered", "mission.delivery_decided");
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: "mission.delivery_accepted",
     target: { type: "mission", id: mission.id },
     details: { deliveryId: row.id, saveToWiki: input.saveToWiki === true },
@@ -426,7 +427,7 @@ export async function requestDeliveryChanges(
   if (!claimed) throw new ConflictError("This delivery was already answered", "mission.delivery_decided");
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: "mission.delivery_changes",
     target: { type: "mission", id: mission.id },
     details: { deliveryId: row.id, chars: note.length },

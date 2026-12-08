@@ -96,3 +96,13 @@ Approval and secret request cards read consistently on web and phone:
    with the author name (where the look shows names) and asked time on its top row, and hiding the row's separate header
    (`Message` `cardHead` on web; `askAlone` + `agentFrame` in mobile `MessageRow`). On web, unlayered card bubble rules
    in `over-pages.css` override layered styles cleanly (`cascade-layers-css.test.ts`).
+
+## Addendum 2026-12-08: a secret's why is read whole
+
+A secret request's why is not cut at three lines, on the web (`.rq[data-ask-kind="secret"] .rq__why`) or the phone
+(`AskCard`'s lead for `kind: "secret"`). It is the only place that says what the password or code unlocks (a payment's
+amount, which account), and `request_secret` already caps it at 300 characters. An approval's why keeps the three
+lines. The site the server adds in brackets at the end of the why (for a notification or a push, which show only the
+why) is left out on the card, which names the site under its title (`secretPurpose` in
+`packages/client/src/lib/secret-requests.ts`). A code's boxes (`CodeInput`) keep the kit's radius in the glass instead of
+the one-line field's pill, which drew them as ovals.

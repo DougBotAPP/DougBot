@@ -12,7 +12,7 @@ export const helpJa: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "download",
         heading: "アプリをダウンロード",
         blocks: [
-          "Mac、PC、Linux のコンピューター向けに [agentes.chat アプリをダウンロード](/download)して開きます。**自分のサーバーで** を選び、**自分のサーバーで続ける** を押してから、**このコンピューターでagentes.chatを動かす** を押します。",
+          "Mac、PC、Linux のコンピューター向けに [agentes.chat アプリをダウンロード](/download)して開きます。**AIチームをつくろう。** で名前とメールアドレスを入力し、**始める** を押すと、agentes.chat がこのコンピューターで動き始めます。コンピューターがスリープしたり電源が切れたりすると止まり、ルーティンも一緒に止まります。エージェントにいつでも働いてもらうには、[サーバーにインストール](/help/install-on-a-server)してください。",
         ],
       },
       {
@@ -629,6 +629,9 @@ export const helpJa: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             list: [
               "**Claude** (claude.ai、Claude Desktop、スマートフォン): **カスタマイズ › コネクタ** で **+ 追加**、続けて **カスタムコネクタを追加** をクリックし、名前を agentes.chat にしてアドレスを貼り付け、**続ける** をクリックします。**今すぐログイン** を選び、**追加** をクリックして認可します。Team と Enterprise のプランでは、Claude の組織のオーナーが 組織設定 › コネクタ でコネクタを追加し、各自が カスタマイズ › コネクタ で **接続** をクリックします。Claude の無料プランでは、カスタムコネクタを1つまで追加できます。",
+              '**コネクタを使わない Claude Desktop：** `claude_desktop_config.json` の `mcpServers` に `"agentes": { "command": "npx", "args": ["-y", "mcp-remote", "<address>"] }` を追加し、アプリを開き直します（Node.js が必要）。サインインはブラウザで開きます。',
+              "**Gemini**（gemini.google.com）：`gemini.google.com/devmode` で開発者モードを開き、**+ Create new** をクリックし、**MCP Server URL** にアドレスを貼り付け、シークレットは空のまま、注意事項に同意して **Connect** をクリックし、サインインします。",
+              "**Gemini CLI：** `gemini mcp add --transport http agentes <address>` を実行し、`/mcp auth agentes` と入力してサインインします。",
               "**Claude Code:** `claude mcp add --transport http --scope user agentes <address>` を実行し、`/mcp` と入力して agentes を選び、**Authenticate** を選びます。今のフォルダだけで使う場合は `--scope user` を外してください。",
               "**Cursor:** **設定 › AIアプリ** の **Cursorに追加** を使うか、`~/.cursor/mcp.json` にアドレスを書きます。初めて使うときに Cursor がログインを求めます。",
               '**VS Code:** **VS Codeに追加** を使うか、`.vscode/mcp.json` に `"type": "http"` と一緒にアドレスを書きます。',
@@ -650,8 +653,15 @@ export const helpJa: Partial<Record<HelpSlug, HelpDocument>> = {
               "`list_channels`: あなたが読めるチャンネル。",
               "`read_conversation`: チャンネル、スレッド、タスクの最近のメッセージ。",
               "`list_recent_tasks`: あなたがアプリから送ったタスクと、エージェントが今していること。",
+              "`list_tasks`: あなたが見られるワークスペースのボードのタスク。ステータス、エージェント、キーワードで絞り込めます。",
+              "`create_task`: ボードにタスクを作り、エージェントに割り当てます。エージェントはすぐに取りかかれます。**エージェントへのタスクの閲覧と送信** のアクセスがある場合のみ使えます。",
+              "`steer_task`: 作業中のエージェントに新しい指示を送ります。今すぐ読むか、次のターンで読むかを選べます。**エージェントへのタスクの閲覧と送信** のアクセスがある場合のみ使えます。",
+              "`cancel_task`: 進行中の作業を止めます。停止ボタンと同じです。**エージェントへのタスクの閲覧と送信** のアクセスがある場合のみ使えます。",
+              "`list_files`: あなたが見られるドライブのファイル。キーワード、フォルダー、エージェントで絞り込めます。",
+              "`read_file`: ドライブのファイルのテキスト：ドキュメント、表、レポートなど。",
             ],
           },
+          "エージェントが作業している間、返信には今していること（使っているツール、これまでのステップ数、誰かを待っている承認と質問の数）が入ります。アプリは 2 つのリソース `dougbot://agents` と `dougbot://channels` も読めて、2 つの用意されたお願い `ask_bot`（エージェントに指示を送る）と `daily_briefing`（エージェントの一日のまとめ）も使えます。",
           "アプリはあなたとして動き、あなたに見えるものしか見えません。エージェントの操作を承認することはありません。エージェントが止まって承認を求めたときは、返信にそのことがリンク付きで書かれ、agentes.chat で人が判断します。設定、メンバー、権限を変えることもできません。",
         ],
       },

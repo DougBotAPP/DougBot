@@ -13,6 +13,7 @@ import { and, type Database, eq, inArray, isNull, lt, or, rowsOf, schema, sql } 
 import { insertAnchored, joinInstructions, mergeInstructions } from "./agent-twins-merge";
 import { ownsOrManagesAgent } from "./audience";
 import { recordAudit } from "./audit";
+import { actingFor, runAutomatically, withAuditOperation } from "./audit-chain";
 import { invalidateOrg } from "./cache";
 import { type CarryDeps, carrySkill, connectionIn } from "./carry";
 import { insertContextItem, isAccess, memoryReach, normalizeSubject } from "./context/items";
@@ -165,7 +166,7 @@ export async function linkTwins(db: Database, actorId: string | null, agentIds: 
     for (const r of rows) {
       await recordAudit(tx, {
         orgId: r.orgId,
-        actor: actorId ? { type: "person", id: actorId } : { type: "system", id: null },
+        ...actingFor(actorId),
         action: "agent.twin_linked",
         target: { type: "agent", id: r.id },
         details: { twinId, copies: ids.length },
@@ -255,7 +256,7 @@ export async function unlinkTwin(db: Database, actorId: string | null, agentId: 
     }
     await recordAudit(tx, {
       orgId: a.orgId,
-      actor: actorId ? { type: "person", id: actorId } : { type: "system", id: null },
+      ...actingFor(actorId),
       action: "agent.twin_unlinked",
       target: { type: "agent", id: agentId },
       details: { twinId: a.twinId },
@@ -387,7 +388,8 @@ export async function joinTwin(
   if (!mayManage(there, other, userId)) throw new ForbiddenError();
   if (isRightHandRow(a) || isRightHandRow(other)) throw new ValidationError("The right hand is each workspace's own");
   await linkTwins(db, userId, [a.id, other.id]);
-  await syncAgentTwins(deps, a.id).catch(() => undefined);
+  // The join is the person's; the sync it sets off is the system's, on their behalf (ADR doug-0152).
+  await syncAgentTwins(deps, a.id, { onBehalfOfUserId: userId }).catch(() => undefined);
   return agentTwinView(db, userId, orgId, agentId);
 }
 
@@ -443,9 +445,14 @@ async function fingerprintOf(db: Database, ids: string[]): Promise<string> {
 }
 
 /** Syncs the group `agentId` is in, if any (after a person changed it, so they see it right away). */
-export async function syncAgentTwins(deps: TwinDeps, agentId: string) {
+export async function syncAgentTwins(deps: TwinDeps, agentId: string, by: SyncBy = {}) {
   const [a] = await deps.db.select({ twinId: agents.twinId }).from(agents).where(eq(agents.id, agentId));
-  return a?.twinId ? syncTwins(deps, a.twinId) : null;
+  return a?.twinId ? syncTwins(deps, a.twinId, by) : null;
+}
+
+/** Who a sync acts for: the person whose click set it off; else (the workers' tick) the group's creator. */
+export interface SyncBy {
+  onBehalfOfUserId?: string | null;
 }
 
 /** Every group with something new since its last sync (the workers' tick). */
@@ -460,7 +467,19 @@ export async function syncAllTwins(deps: TwinDeps): Promise<number> {
  * Brings every copy of one group to the same training. Under a lease (one worker at a time, on any replica); skipped
  * when nothing changed since the last sync.
  */
-export async function syncTwins(deps: TwinDeps, twinId: string): Promise<TwinSyncResult | null> {
+export function syncTwins(deps: TwinDeps, twinId: string, by: SyncBy = {}): Promise<TwinSyncResult | null> {
+  // Always automatic work, whoever calls it: its rows are the system's, never a person's (ADR doug-0152; the
+  // 2026-11-17 loop named the group's creator for every row). `runAutomatically` lets the test guard see it.
+  return runAutomatically(
+    {
+      cause: { type: "sync", id: twinId },
+      ...(by.onBehalfOfUserId !== undefined ? { onBehalfOfUserId: by.onBehalfOfUserId } : {}),
+    },
+    () => syncTwinsNow(deps, twinId),
+  );
+}
+
+async function syncTwinsNow(deps: TwinDeps, twinId: string): Promise<TwinSyncResult | null> {
   const { db } = deps;
   const now = new Date();
   const [twin] = await db
@@ -1076,6 +1095,16 @@ async function syncScopes(
       : base.scopes,
   );
   let changed = 0;
+  // What each copy gained and lost, by workspace: one audit row per copy, one operation per workspace (doug-0152).
+  type Grant = { connectionId: string | null; scope: string };
+  const log = new Map<string, Map<string, { added: Grant[]; removed: Grant[] }>>();
+  const logOf = (to: Member) => {
+    const org = log.get(to.agent.orgId) ?? new Map<string, { added: Grant[]; removed: Grant[] }>();
+    log.set(to.agent.orgId, org);
+    const entry = org.get(to.agent.id) ?? { added: [], removed: [] };
+    org.set(to.agent.id, entry);
+    return entry;
+  };
   // A connection of one workspace as another's (null: it can't come), asked once per sync.
   const mapped = new Map<string, string | null>();
   const connectionFor = async (connectionId: string, orgId: string) => {
@@ -1114,6 +1143,7 @@ async function syncScopes(
       if (give.length > 0) {
         await grantScopes(db, to.agent.orgId, to.agent.id, give, actor);
         for (const g of give) has.add(keyOf(g.connectionId, g.scope));
+        logOf(to).added.push(...give);
         changed += give.length;
       }
       for (const key of change.removed) {
@@ -1131,9 +1161,26 @@ async function syncScopes(
             ),
           );
         has.delete(keyOf(g.connectionId, g.scope));
+        logOf(to).removed.push(g);
         changed++;
       }
     }
+  }
+  for (const [orgId, copies] of log) {
+    await withAuditOperation(
+      db,
+      { orgId, kind: "sync", summary: `Twin sync changed what ${copies.size} agents may use`, ...actingFor(actor) },
+      async () => {
+        for (const [agentId, { added, removed }] of copies)
+          await recordAudit(db, {
+            orgId,
+            ...actingFor(actor),
+            action: "agent.access_changed",
+            target: { type: "agent", id: agentId },
+            details: { via: "twin_sync", added, removed },
+          });
+      },
+    );
   }
   // What each copy holds now: the next sync's base.
   const after = await db

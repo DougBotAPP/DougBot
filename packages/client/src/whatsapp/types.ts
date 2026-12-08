@@ -447,3 +447,47 @@ export interface WhatsAppInstructionsDraft {
   /** The whole instructions with the direction in them. */
   instructions: string;
 }
+
+/** A WhatsApp group's autopilot (docs/adr/doug-0161-whatsapp-group-autopilot.md). */
+export type WhatsAppGroupAutopilotMode = "off" | "suggest" | "reply_only" | "autopilot";
+export type WhatsAppGroupTriggerMode = "mention" | "session" | "always";
+export type WhatsAppGroupSenderPolicy = "team_only" | "allowlist" | "anyone";
+
+export interface WhatsAppGroupConfig {
+  chatId: string;
+  accountId: string;
+  /** False: the group follows the number's default (its agent answers when called, without tools). */
+  configured: boolean;
+  autopilotMode: WhatsAppGroupAutopilotMode;
+  triggerMode: WhatsAppGroupTriggerMode;
+  senderPolicy: WhatsAppGroupSenderPolicy;
+  allowedSenderJids: string[];
+  agentId: string | null;
+  linkedChannelId: string | null;
+  instructions: string;
+  quietMinutes: number | null;
+  updatedAt: string | null;
+  canEdit: boolean;
+}
+
+export type WhatsAppGroupConfigInput = Partial<
+  Pick<
+    WhatsAppGroupConfig,
+    "autopilotMode" | "triggerMode" | "senderPolicy" | "allowedSenderJids" | "agentId" | "quietMinutes"
+  > & { instructions: string | null }
+>;
+
+export interface WhatsAppGroupInfo {
+  supported: boolean;
+  subject: string;
+  description: string;
+  participants: {
+    jid: string;
+    lid: string | null;
+    phone: string | null;
+    isAdmin: boolean;
+    isSuperAdmin: boolean;
+    member: { userId: string; name: string } | null;
+  }[];
+  config: WhatsAppGroupConfig;
+}

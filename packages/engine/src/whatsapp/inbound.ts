@@ -31,6 +31,15 @@ import {
   whatsappMedia,
 } from "./accounts";
 import { pickAutoReplyRule } from "./auto-reply";
+import {
+  groupAnswerer,
+  groupConfigOf,
+  groupSenderAllowed,
+  groupTriggered,
+  keepPollVote,
+  resolveGroupSenderMember,
+  WHATSAPP_GROUP_AUTOPILOT_JOB,
+} from "./groups";
 import { probeAudioFacts, withAudioMetadata } from "./media";
 import { hearWhatsAppAudio, type WhatsAppHearDeps } from "./transcribe";
 
@@ -610,6 +619,14 @@ async function apply(deps: InboundDeps, account: WhatsAppAccountRow, event: What
         if (!changed) return null;
         return { chatId: changed };
       }
+      // A vote changes its poll the same way: kept on it by who voted (docs/adr/doug-0161-whatsapp-group-autopilot.md).
+      if (event.message.kind === "poll_vote") {
+        const vote = event.message.pollVote;
+        if (!vote) return null;
+        const voter = event.message.fromMe ? "me" : bareJid(event.message.sender) || bareJid(event.message.chat);
+        const changed = await keepPollVote(db, account.id, { pollId: vote.pollId, voter, selected: vote.selected });
+        return changed ? { chatId: changed } : null;
+      }
       // Status updates ("stories") and channels aren't conversations.
       if (event.message.chat.endsWith("@broadcast") || event.message.chat.endsWith("@newsletter")) return null;
       // What this number sends in a group tells its hidden id there (also the agent's own messages, stored before
@@ -645,7 +662,40 @@ async function apply(deps: InboundDeps, account: WhatsAppAccountRow, event: What
       }
       const fresh = Date.now() - event.message.at.getTime() < WHATSAPP_AGENT_FRESH_MS;
       let answers = !event.message.group;
-      if (event.message.group) {
+      // A group with its own settings decides by them (docs/adr/doug-0161-whatsapp-group-autopilot.md); one without
+      // keeps doug-0007's way below, untouched.
+      const groupConfig = event.message.group ? await groupConfigOf(db, stored.chatId) : null;
+      let groupJob: { kind: string; payload: Record<string, unknown> } | null = null;
+      if (groupConfig) {
+        answers = false;
+        const answerer = groupAnswerer(groupConfig, account);
+        const [chat] = await db
+          .select({ until: schema.whatsappChats.agentSessionUntil })
+          .from(schema.whatsappChats)
+          .where(eq(schema.whatsappChats.id, stored.chatId));
+        const open = !!chat?.until && chat.until.getTime() > event.message.at.getTime();
+        const live = groupConfig.autopilotMode !== "off" && !!answerer && !event.message.fromMe && fresh;
+        const called = live ? await callsAgent(db, { ...account, agentId: answerer }, event.message) : false;
+        if (called || (open && groupConfig.triggerMode !== "mention")) {
+          await db
+            .update(schema.whatsappChats)
+            .set({
+              agentSessionUntil: new Date(event.message.at.getTime() + WHATSAPP_GROUP_SESSION_MINUTES * 60_000),
+            })
+            .where(eq(schema.whatsappChats.id, stored.chatId));
+        }
+        if (live && groupTriggered(groupConfig.triggerMode, { called, sessionOpen: open })) {
+          // Who wrote is checked by code, never by the name their phone gives (`resolveGroupSenderMember`).
+          const member = await resolveGroupSenderMember(db, account.orgId, { jid: event.message.sender });
+          if (groupSenderAllowed(groupConfig, { member, jid: event.message.sender })) {
+            answers = true;
+            groupJob =
+              groupConfig.autopilotMode === "autopilot"
+                ? { kind: WHATSAPP_GROUP_AUTOPILOT_JOB, payload: { called } }
+                : { kind: WHATSAPP_AGENT_JOB, payload: {} };
+          }
+        }
+      } else if (event.message.group) {
         // Any message keeps an open conversation going; a call opens one. Past it, the agent waits to be called.
         const [chat] = await db
           .select({ until: schema.whatsappChats.agentSessionUntil })
@@ -703,7 +753,27 @@ async function apply(deps: InboundDeps, account: WhatsAppAccountRow, event: What
         fresh && !event.message.group ? await answerByRule(deps, account, stored.chatId, event.message) : null;
       // A welcome is no answer to what they wrote: the agent still gives one, where it may.
       const agentMay = rule === null || (rule === "welcome" && account.autoReply?.aiFallback !== false);
-      if (stored.messageId && answers && fresh && agentMay && (await someoneAnswers(db, account, stored.chatId))) {
+      if (stored.messageId && groupJob) {
+        await enqueue(db, {
+          orgId: account.orgId,
+          kind: groupJob.kind,
+          payload: { chatId: stored.chatId, messageId: stored.messageId, ...groupJob.payload },
+          dedupeKey: `${groupJob.kind}:${stored.messageId}`,
+          runAt: new Date(
+            Date.now() +
+              account.agentWaitSeconds * 1000 +
+              Math.floor(Math.random() * Math.min(WHATSAPP_AGENT_JITTER_MS, account.agentWaitSeconds * 500)),
+          ),
+          maxAttempts: WHATSAPP_AGENT_ATTEMPTS,
+        });
+      } else if (
+        !groupConfig &&
+        stored.messageId &&
+        answers &&
+        fresh &&
+        agentMay &&
+        (await someoneAnswers(db, account, stored.chatId))
+      ) {
         await enqueue(db, {
           orgId: account.orgId,
           kind: WHATSAPP_AGENT_JOB,

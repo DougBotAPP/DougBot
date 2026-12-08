@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { and, eq, isNull, schema } from "@dougbot/db";
 import {
+  allowAuditPurge,
   CURSOR_CALLBACK,
   pinnedLookup,
   purgeApps,
@@ -436,6 +437,17 @@ describe("consent", () => {
       brand: "claude",
       reservedNameWarning: false,
     });
+    // Gemini's connector comes back to Google's own hosts (docs/adr/doug-0158-external-ai-mcp-workflow.md).
+    expect(await show("https://gemini.google.com/mcp/oauth/callback", "Gemini")).toMatchObject({
+      displayKind: "https",
+      brand: "gemini",
+      host: "gemini.google.com",
+      reservedNameWarning: false,
+    });
+    expect(await show("https://app.example.com/cb", "Gemini")).toMatchObject({
+      brand: null,
+      reservedNameWarning: true,
+    });
   });
 
   test("allow gives a code with iss, deny gives access_denied, a second answer is 409 and revokes nothing", async () => {
@@ -804,7 +816,10 @@ describe("what ends a connection", () => {
   test("deleting the workspace takes its grants with it", async () => {
     const { b, orgId } = await owner();
     await connectApp(t, b, orgId);
-    await t.db.delete(schema.organizations).where(eq(schema.organizations.id, orgId));
+    await t.db.transaction(async (tx) => {
+      await allowAuditPurge(tx, "test");
+      await tx.delete(schema.organizations).where(eq(schema.organizations.id, orgId));
+    });
     expect(await t.db.select().from(schema.appGrants)).toEqual([]);
     expect(await t.db.select().from(schema.appTokens)).toEqual([]);
   });

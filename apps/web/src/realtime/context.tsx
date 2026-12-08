@@ -44,6 +44,7 @@ import {
   cacheDmRead,
   cacheMessage,
   cacheMessageActions,
+  cacheMessageComment,
   cacheMessageMeta,
   cacheMessageWork,
   cachePinned,
@@ -908,6 +909,9 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
       // Someone reacted: the pills under that message change for everyone.
       if (event.type === "message.reactions")
         applyReactions(qc, orgId, event.messageId, event.reactions, playAgentReaction);
+      // A comment on a live file was carried out or opened again (doug-0152): its mark, here and on the file.
+      if (event.type === "message.comment")
+        cacheMessageComment(qc, orgId, event.channelId, event.messageId, event.comment);
       // "Nova sessão" here (docs/adr/doug-0056-conversation-sessions.md): everyone's screen moves to the new session, and
       // "Sessões anteriores" gets the summary of the one it closed once written.
       if (event.type === "conversation.session")

@@ -2,13 +2,14 @@ import type {
   Artifact,
   ArtifactAuthor,
   ArtifactDetail,
+  FileComment,
   FileConversationRoot,
   LiveKind,
   LiveRef,
   LiveSelection,
   ThreadInfo,
 } from "@dougbot/client";
-import { fileConversationOf, useArtifact, useThreadMessages } from "@dougbot/client";
+import { fileConversationOf, useArtifact, useSetFileComment, useThreadMessages } from "@dougbot/client";
 import { KIND_ICON } from "@dougbot/client/lib/artifacts";
 import { artifactPlace } from "@dougbot/client/lib/drive";
 import { joinNames } from "@dougbot/client/lib/format";
@@ -84,6 +85,51 @@ export function LiveRefLine({ liveRef }: { liveRef: LiveRef }) {
         {where}
       </span>
     </button>
+  );
+}
+
+/**
+ * A comment on the file (doug-0152), under its line about the part it points at: open, or who carried it out, and
+ * "Resolver" / "Reabrir" for whoever writes here.
+ */
+export function FileCommentMark({
+  channelId,
+  messageId,
+  comment,
+  readOnly,
+}: {
+  channelId: string;
+  messageId: string;
+  comment: FileComment;
+  readOnly?: boolean;
+}) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const dir = useDirectory(org.id);
+  const set = useSetFileComment(org.id, channelId);
+  const done = comment.state === "done";
+  const by = comment.doneBy;
+  const name = !by ? null : by.type === "agent" ? dir.anyAgent(by.id)?.name : dir.memberById.get(by.id)?.name;
+  const words = !done
+    ? t("live.conversation.comment.open")
+    : name
+      ? t("live.conversation.comment.done", { name })
+      : t("live.conversation.comment.resolved");
+  return (
+    <div className="lf-comment ac-iconline" data-state={comment.state}>
+      <Icon name={done ? "check" : "message"} size={14} />
+      <span className="lf-comment__words">{words}</span>
+      {!readOnly && (
+        <button
+          type="button"
+          className="ac-link lf-comment__act"
+          disabled={set.isPending}
+          onClick={() => set.mutate({ messageId, state: done ? "open" : "done" })}
+        >
+          {done ? t("live.conversation.comment.reopen") : t("live.conversation.comment.resolve")}
+        </button>
+      )}
+    </div>
   );
 }
 

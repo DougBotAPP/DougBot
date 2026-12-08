@@ -668,6 +668,10 @@ export const Agent = z
       description:
         "A generation above this many credits waits for a person's approval (ADR doug-0011); null: never asks.",
     }),
+    mediaImageVia: z.enum(["wallet", "codex", "antigravity"]).openapi({
+      description:
+        "Where its `generate_image` draws (docs/adr/doug-0159-images-from-a-plan.md): credits, a ChatGPT plan or a Gemini plan.",
+    }),
     voice: z
       .string()
       .optional()
@@ -678,6 +682,11 @@ export const Agent = z
         "Its house voice (docs/adr/doug-0036-house-voice.md): the one picked, or one like its GPT-Live voice.",
     }),
     houseVoiceChosen: z.boolean().optional().openapi({ description: "A person picked its house voice." }),
+    geminiVoice: z.string().optional().openapi({
+      description:
+        "Its Gemini Live voice (docs/adr/doug-0157-gemini-live-voice.md): the one picked, or one like its GPT-Live voice.",
+    }),
+    geminiVoiceChosen: z.boolean().optional().openapi({ description: "A person picked its Gemini Live voice." }),
     liveCallNotes: z
       .string()
       .nullable()
@@ -691,6 +700,10 @@ export const Agent = z
     busyMessageMode: BusyMessageMode.nullable().optional().openapi({
       description:
         "Per-agent busy-message mode override (docs/adr/doug-0091-steer-like-lab.md). Null follows the workspace's `busyMessageMode`.",
+    }),
+    neverAskReasonSet: z.boolean().optional().openapi({
+      description:
+        'Whether it has a written reason to act without asking (docs/adr/doug-0152-auditable-ai-governance.md, part 2): "never" needs one.',
     }),
     builtin: z.enum(["right_hand"]).nullable().openapi({
       description:

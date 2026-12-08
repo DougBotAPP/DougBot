@@ -88,7 +88,7 @@ export const traitKey = (trait: keyof typeof TRAIT_ICON, personal: boolean) =>
  */
 export function approvalTitleText(
   t: TFunction,
-  a: Pick<Approval, "tool" | "title" | "params" | "email"> & Partial<Pick<Approval, "connector">>,
+  a: Pick<Approval, "tool" | "title" | "params" | "email"> & Partial<Pick<Approval, "connector" | "scope" | "why">>,
 ) {
   return approvalTitle(t, a);
 }

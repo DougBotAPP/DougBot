@@ -1,6 +1,7 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, asc, type Database, type Executor, eq, inArray, rowsOf, type SQL, schema, sql } from "@dougbot/db";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishUserEvent } from "./events";
 import { can, requireActiveMembership } from "./organizations";
@@ -144,7 +145,7 @@ export async function moveInQueue(
     const moved = rows[from] as (typeof rows)[number];
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: "issue.queue_changed",
       target: { type: "issue", id: move.taskId },
       details: { number: moved.number, assignee, from: from + 1, to: at + 1 },

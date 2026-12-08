@@ -9,6 +9,7 @@ import {
 } from "@dougbot/adapters";
 import { and, type Database, eq, gte, isNull, schema } from "@dougbot/db";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { openSecret, sealSecret } from "./crypto";
 import { ForbiddenError, MisconfiguredError, ValidationError } from "./errors";
 import type { MachineCaller } from "./machine-hub";
@@ -211,7 +212,7 @@ export function createFixedIp(deps: FixedIpDeps) {
     }
     await recordAudit(deps.db, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: "fixed_ip.changed",
       target: { type: "fixed_ip", id: orgId },
       details: { on, status },

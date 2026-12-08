@@ -5,6 +5,7 @@ import type { AppLocale } from "@dougbot/i18n/locale";
 import { checkRoutine, giveApps, type ProposedRoutine, suggestAgentAi } from "../agent-proposals";
 import { type Agent, createAgent, freeHandle, NEW_AGENT_DEFAULTS, takenHandles } from "../agents";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { setAgentBrain } from "../brain-settings";
 import { invalidateOrg } from "../cache";
 import { addChannelMember, CHANNEL_NAME_PATTERN, createChannel, joinChannel, unarchiveChannel } from "../channels";
@@ -442,7 +443,7 @@ async function houseSkill(db: Database, userId: string, orgId: string, slug: str
   if (!row) throw new Error("skill write returned nothing");
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: had ? "skill.restored" : "skill.created",
     target: { type: "skill", id: row.id },
     details: { name: slug, via },
