@@ -959,6 +959,43 @@ export const envVars = {
       "Doug Wallet through DougBot (docs/adr/doug-0135-doug-wallet.md): a server without `ZIM_MEDIA_URL` and `ZIM_MEDIA_SECRET` reaches the credit wallet and the paid services that aren't an agent's brain (images and videos, the fixed IP, and the house services as DougBot adds them) through DougBot's wallet relay, paid by each workspace in credits. The server registers there on first use, no account needed, sending its `PUBLIC_URL` and version; what a wallet-paid service needs then passes through DougBot's site to its provider, which keeps only what each call cost. Default: `https://dougbot.app/api/wallet-relay/v1` with `NODE_ENV=production` (the image, the installer's compose file, the desktop app); `off` otherwise, so a test or a development server registers nowhere unless this is set. `off` turns it off (no wallet, as before).",
     section: "Connectors",
   },
+  MARKETPLACE_FEED_URL: {
+    schema: z
+      .union([
+        z.literal("off"),
+        z
+          .url()
+          .refine((u) => u.startsWith("https://"), "must be an https URL")
+          .transform((u) => new URL(u).origin),
+      ])
+      .default("https://dougbot.app"),
+    description:
+      "The Marketplace's catalog over the internet (docs/adr/doug-0151-marketplace-feed.md): every hour this server reads the bots and skills DougBot's site serves at `/api/marketplace-feed/v1/feed`, checks the feed's signature (`MARKETPLACE_FEED_PUBLIC_KEY`) and offers them in every workspace's Marketplace beside the ones built in, so a new item shows up with no update of this server; an item installed with automatic updates takes its new versions the same way. Workspaces send their own listings there to be reviewed. The request carries nothing of this server's but its address when a listing is sent. Default: DougBot's own site with `NODE_ENV=production`; `off` otherwise, so a test or a development server reads nothing unless this is set. `off`: only the built-in catalog and this server's own listings.",
+    section: "Connectors",
+    example: "https://dougbot.app",
+  },
+  MARKETPLACE_FEED_PUBLIC_KEY: {
+    schema: z.string().min(40).optional(),
+    description:
+      "The Ed25519 public key (SPKI, base64) the Marketplace feed must be signed with (docs/adr/doug-0151-marketplace-feed.md). Unset (default): DougBot's own, built in. A fork that serves its own feed (`MARKETPLACE_FEED_URL`) sets the key of its `MARKETPLACE_FEED_SIGNING_KEY`.",
+    section: "Connectors",
+  },
+  MARKETPLACE_FEED_SERVE: {
+    schema: z
+      .stringbool()
+      .transform((on) => (on ? "on" : "off") as "on" | "off")
+      .default("off"),
+    description:
+      "Serves the Marketplace feed at `/api/marketplace-feed/v1` for every other server (docs/adr/doug-0151-marketplace-feed.md): the items approved through the operator API's review (`/api/operator/v1/review/marketplace-feed/*`), signed with `MARKETPLACE_FEED_SIGNING_KEY`, and the queue of listings other servers send. DougBot's own site. This server's own workspaces read the feed from its database.",
+    section: "Connectors",
+  },
+  MARKETPLACE_FEED_SIGNING_KEY: {
+    schema: z.string().min(40).optional(),
+    description:
+      "The Ed25519 private key (PKCS#8, base64) the served Marketplace feed is signed with (`MARKETPLACE_FEED_SERVE=on`, docs/adr/doug-0151-marketplace-feed.md). Its public key is the one every server checks (`MARKETPLACE_FEED_PUBLIC_KEY`). Never logged. Unset: the feed answers 503 `feed_unsigned`.",
+    section: "Connectors",
+    secret: true,
+  },
   WALLET_RELAY_SERVE: {
     schema: z
       .stringbool()

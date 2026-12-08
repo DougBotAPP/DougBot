@@ -105,6 +105,8 @@ export async function createTestServer(
     desktopFetch?: typeof fetch;
     /** Fake registry and GitHub for the owner's update button. */
     updateFetch?: typeof fetch;
+    /** The Marketplace feed's server as this one reaches it (docs/adr/doug-0151-marketplace-feed.md). */
+    marketplaceFeedFetch?: typeof fetch;
     /** Fake mail adapters (Composio, IMAP); absent = no email connectors. */
     mail?: MailAdapters;
     /** Fake database driver (ADR 0039); absent = no database connector. */
@@ -310,6 +312,7 @@ export async function createTestServer(
         gitProxy: engine.gitProxy,
         desktopFetch: options.desktopFetch,
         updateFetch: options.updateFetch,
+        marketplaceFeedFetch: options.marketplaceFeedFetch,
         browserLive: engine.browserLive,
         router: engine.router,
         streams: engine.streams,

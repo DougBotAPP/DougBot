@@ -4,17 +4,20 @@ import { Button, ChipButton, Dialog, DialogBody, DialogFooter } from "@dougbot/u
 import { useOrg } from "@/components/org-context";
 import { Markdown } from "@/lib/markdown";
 import { useToast } from "@/lib/toast";
-import { DeleteListingButton, Facts } from "./parts";
+import { DeleteListingButton, Facts, FeedSend } from "./parts";
 import { useMarketplaceError, useMarketplaceWords } from "./words";
 
 /** A skill's whole text and the bots that bring it, its bots to pick one click away. */
 export function SkillDetailDialog({
   skill,
+  canSendToFeed = false,
   onClose,
   onSend,
   onBot,
 }: {
   skill: MarketplaceSkillView;
+  /** This server reads the shared feed, so this workspace's own listing can go to every server (doug-0151). */
+  canSendToFeed?: boolean;
   onClose: () => void;
   onSend: () => void;
   /** One of the bots that bring it, to see its own details. */
@@ -68,6 +71,7 @@ export function SkillDetailDialog({
     >
       <DialogBody className="mp-detail">
         <Facts item={skill} />
+        {canSendToFeed && skill.canDelete && skill.source === "listing" && <FeedSend item={skill} />}
         {skill.usedByBots.length > 0 && (
           <span className="mp-chips">
             <span className="mp-card__meta">{w.includedIn}</span>

@@ -140,6 +140,17 @@ export function useDeleteMarketplaceListing(orgId: string) {
   });
 }
 
+/** Sends a listing to every DougBot server's Marketplace, once the feed's reviewers approve it. */
+export function useSendMarketplaceToFeed(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    meta: { silent: true },
+    mutationFn: (listingId: string) => api.marketplace.sendToFeed(orgId, listingId),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: keys.marketplace(orgId) }),
+  });
+}
+
 export function usePublishMarketplaceVersion(orgId: string) {
   const api = useApi();
   const qc = useQueryClient();

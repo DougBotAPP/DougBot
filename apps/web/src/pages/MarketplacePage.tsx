@@ -248,6 +248,7 @@ export function MarketplacePage({
           key={bot.id}
           bot={bot}
           canImport={data.permissions.canImportBots}
+          canSendToFeed={data.permissions.canSendToFeed ?? false}
           onClose={() => setBot(null)}
         />
       )}
@@ -255,6 +256,7 @@ export function MarketplacePage({
         <SkillDetailDialog
           key={skill.id}
           skill={skill}
+          canSendToFeed={data?.permissions.canSendToFeed ?? false}
           onClose={() => setSkill(null)}
           onSend={() => {
             setSkill(null);

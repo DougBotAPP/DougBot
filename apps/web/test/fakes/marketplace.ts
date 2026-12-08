@@ -565,6 +565,13 @@ export function createFakeMarketplace(
       }
       return clone(summaryOf(skill, "skill"));
     },
+    sendToFeed: async (orgId, listingId) => {
+      log("marketplace.sendToFeed", orgId, listingId);
+      await enter();
+      const item = [...fake.bots, ...fake.skills].find((x) => x.id === `listing-${listingId}`);
+      if (!item) throw gone();
+      return { state: "pending", version: item.version, note: null, sentAt: ctx.now().toISOString() };
+    },
     deleteListing: async (orgId, listingId) => {
       log("marketplace.deleteListing", orgId, listingId);
       await enter();

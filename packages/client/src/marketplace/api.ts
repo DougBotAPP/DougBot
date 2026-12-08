@@ -10,6 +10,7 @@ import type {
   MarketplaceBotPublishPreview,
   MarketplaceCatalogQuery,
   MarketplaceCatalogView,
+  MarketplaceFeedSubmission,
   MarketplaceListingSummary,
   MarketplaceOrgSyncResult,
   MarketplaceOriginView,
@@ -42,6 +43,8 @@ export interface MarketplaceApi {
     input?: PublishMarketplaceVersionInput,
   ): Promise<MarketplaceListingSummary>;
   deleteListing(orgId: string, listingId: string): Promise<void>;
+  /** Sends a listing to every DougBot server, through the feed's review (docs/adr/doug-0151-marketplace-feed.md). */
+  sendToFeed(orgId: string, listingId: string): Promise<MarketplaceFeedSubmission>;
   syncAgent(orgId: string, agentId: string): Promise<MarketplaceAgentSyncResult>;
   syncSkill(orgId: string, skillId: string): Promise<MarketplaceSkillSyncResult>;
   syncAll(orgId: string): Promise<MarketplaceOrgSyncResult>;
@@ -84,6 +87,8 @@ export function createMarketplaceApi(request: Requester): MarketplaceApi {
     publishSkill: (orgId, input) => request<MarketplaceListingSummary>(`${base(orgId)}/publish/skill`, { json: input }),
     publishVersion: (orgId, listingId, input = {}) =>
       request<MarketplaceListingSummary>(`${base(orgId)}/listings/${enc(listingId)}/versions`, { json: input }),
+    sendToFeed: (orgId, listingId) =>
+      request<MarketplaceFeedSubmission>(`${base(orgId)}/listings/${enc(listingId)}/feed`, { json: {} }),
     deleteListing: (orgId, listingId) =>
       request<void>(`${base(orgId)}/listings/${enc(listingId)}`, { method: "DELETE" }),
     syncAgent: (orgId, agentId) =>

@@ -6,6 +6,7 @@ import type { MarketplacePartHashes } from "./marketplace-stamp";
 import { skills } from "./skills";
 import { organizations } from "./tenancy";
 
+export * from "./marketplace-feed";
 export * from "./marketplace-stamp";
 
 /**
@@ -44,6 +45,21 @@ export interface MarketplaceSkillPayload {
   metadata?: Record<string, unknown>;
 }
 
+/** A listing's last submission to the Marketplace feed, as the feed answered (docs/adr/doug-0151-marketplace-feed.md). */
+export interface MarketplaceFeedSubmissionState {
+  /** The submission's id on the feed's server. */
+  id: string;
+  state: "pending" | "approved" | "rejected" | "superseded";
+  /** The listing's version that was sent. */
+  version: number;
+  /** The feed item, once one was approved. */
+  itemId: string | null;
+  /** What the reviewer said, when they did. */
+  note: string | null;
+  sentAt: string;
+  checkedAt: string;
+}
+
 export const marketplaceListings = pgTable(
   "marketplace_listings",
   {
@@ -69,6 +85,13 @@ export const marketplaceListings = pgTable(
     installCount: integer().notNull().default(0),
     version: integer().notNull().default(1),
     releaseHash: text().notNull().default(""),
+    /**
+     * The key this listing goes to the Marketplace feed with (docs/adr/doug-0151-marketplace-feed.md): made on its first
+     * submission, sent again with every later version. Never leaves this server but to the feed.
+     */
+    feedKey: text(),
+    /** Where its last submission to the feed stands. */
+    feedSubmission: jsonb().$type<MarketplaceFeedSubmissionState | null>(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },

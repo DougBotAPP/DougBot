@@ -103,6 +103,7 @@ describe("marketplace catalog", () => {
       expect(bot.handle).toMatch(/^[a-z0-9_-]+$/);
     }
     expect(catalogPt.permissions).toEqual({
+      canSendToFeed: false,
       canImportBots: true,
       canInstallTeamSkills: true,
       canPublish: true,
@@ -135,6 +136,7 @@ describe("marketplace catalog", () => {
     const memberCatalog = await listMarketplaceCatalog(f.db, member.id, f.org.id);
     expect(memberCatalog.editableAgents.map((a) => a.id)).toEqual([memberAgent.id]);
     expect(memberCatalog.permissions).toEqual({
+      canSendToFeed: false,
       canImportBots: true,
       canInstallTeamSkills: false,
       canPublish: true,
