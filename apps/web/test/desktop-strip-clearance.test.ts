@@ -16,9 +16,9 @@ describe("pages outside the workspace clear the desktop drag strip", () => {
   for (const selector of TOP_LINES) {
     test(selector, () => {
       const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(
-        ([, head]) => head.includes("data-desktop") && head.includes(selector),
+        ([, head]) => (head ?? "").includes("data-desktop") && (head ?? "").includes(selector),
       );
-      expect(rules.some(([, , body]) => /(top|padding-top)\s*:[^;]*--titlebar-h/.test(body))).toBe(true);
+      expect(rules.some(([, , body]) => /(top|padding-top)\s*:[^;]*--titlebar-h/.test(body ?? ""))).toBe(true);
     });
   }
 });
