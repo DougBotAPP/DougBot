@@ -3922,6 +3922,10 @@
       "onlyMe": "Ubah ke Hanya saya",
       "done": "Sekarang hanya kamu yang memakai paket ini."
     },
+    "whatsappNeeds": {
+      "giveBack": "Kembalikan ke agen",
+      "givenBack": "Agen kembali membalas percakapan ini."
+    },
     "teamWatch": {
       "sign_in_other": "Login {{names}} sudah berakhir.",
       "connector_other": "{{names}} perlu dihubungkan ulang.",
@@ -4037,6 +4041,8 @@
       "routineWaitingPlan": "<b>{{name}}</b> menunggu paketnya direset untuk menjalankan rutinitas",
       "planResetUnknown": "{{plan}} tidak memberi tahu kapan batasnya direset. Pekerjaan <b>{{name}}</b> masih menunggu.",
       "aiLimit": "Akun <b>{{name}}</b> Anda mencapai batasnya. Agen yang memakainya berhenti.",
+      "whatsappNeedsPerson": "<b>{{name}}</b> menyerahkan percakapan WhatsApp dengan <b>{{chat}}</b> kepada Anda",
+      "whatsappUnanswered": "<b>{{name}}</b> tidak bisa membalas <b>{{chat}}</b> di WhatsApp",
       "catchUpClosed_other": "<b>{{name}}</b> kembali dan melewati {{count}} percakapan yang tidak perlu dijawab",
       "catchUpClosedAsker": "<b>{{name}}</b> tidak menjawab di {{label}}: {{who}} sudah menanganinya",
       "catchUpClosedAskerAny": "<b>{{name}}</b> tidak menjawab: {{who}} sudah menanganinya",

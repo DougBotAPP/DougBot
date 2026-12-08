@@ -3915,6 +3915,10 @@
       "onlyMe": "改为仅我自己",
       "done": "现在只有你使用这个套餐。"
     },
+    "whatsappNeeds": {
+      "giveBack": "交还给智能体",
+      "givenBack": "智能体会重新回复这个对话。"
+    },
     "teamWatch": {
       "sign_in_other": "{{names}} 的登录已失效。",
       "connector_other": "{{names}} 需要重新连接。",
@@ -4029,6 +4033,8 @@
       "routineWaitingPlan": "<b>{{name}}</b> 正在等待套餐额度重置后运行例行工作",
       "planResetUnknown": "{{plan}} 没有说明额度何时重置。<b>{{name}}</b> 的工作仍在等待。",
       "aiLimit": "你的账号 <b>{{name}}</b> 已达上限。使用它的智能体已停止。",
+      "whatsappNeedsPerson": "<b>{{name}}</b> 把与 <b>{{chat}}</b> 的 WhatsApp 对话交给了你",
+      "whatsappUnanswered": "<b>{{name}}</b> 无法在 WhatsApp 上回复 <b>{{chat}}</b>",
       "catchUpClosed_other": "<b>{{name}}</b> 已恢复，并跳过了 {{count}} 个无需回复的对话",
       "catchUpClosedAsker": "<b>{{name}}</b> 没有在 {{label}} 中回复：{{who}} 已经处理好了",
       "catchUpClosedAskerAny": "<b>{{name}}</b> 没有回复：{{who}} 已经处理好了",

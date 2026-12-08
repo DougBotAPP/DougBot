@@ -1133,7 +1133,7 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
       await answerWhatsAppChat(
         deps.whatsapp,
         { chatId: String(job.payload.chatId), messageId: String(job.payload.messageId) },
-        { finalAttempt: ctx.finalAttempt },
+        { finalAttempt: ctx.finalAttempt, late: job.payload.late === true },
       );
     },
     [WHATSAPP_GROUP_AUTOPILOT_JOB]: async (job) => {

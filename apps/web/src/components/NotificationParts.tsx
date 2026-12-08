@@ -187,6 +187,8 @@ type WhatKey =
   | "routineWaitingPlan"
   | "planResetUnknown"
   | "aiLimit"
+  | "whatsappNeedsPerson"
+  | "whatsappUnanswered"
   | "catchUpClosed"
   | "catchUpClosedAsker"
   | "catchUpClosedAskerAny"
@@ -365,6 +367,12 @@ export function Headline({
       return k("planResetUnknown", { name, plan: n.latest.title ?? "" });
     case "ai_limit":
       return k("aiLimit", { name: n.latest.title ?? "" });
+    // A WhatsApp conversation waits on a person (docs/adr/doug-0002-whatsapp-agent.md, addendum 2026-12-08).
+    case "whatsapp_needs_person":
+      return k(n.latest.reason === "failed" ? "whatsappUnanswered" : "whatsappNeedsPerson", {
+        name,
+        chat: n.source.label ?? "WhatsApp",
+      });
     case "catch_up_closed":
       return k("catchUpClosed", { name, count: n.count });
     case "catch_up_closed_asker": {

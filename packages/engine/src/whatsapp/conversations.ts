@@ -18,6 +18,7 @@ import type { ArtifactDeps } from "../artifacts";
 import { sniffImage } from "../avatars";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
 import { createCard } from "../kanban";
+import { resolveWhatsAppNeedsPerson } from "../notification-producers";
 import {
   accountToken,
   gatewayForAccount,
@@ -601,11 +602,7 @@ export async function sendWhatsAppText(
       .where(and(eq(schema.whatsappMessages.accountId, accountId), eq(schema.whatsappMessages.waId, sent.id)));
   }
   // A person took the conversation: the number's agent stays quiet in it for a while (`whatsappAgentState`).
-  await deps.db
-    .update(schema.whatsappChats)
-    .set({ personAt: new Date(), needsPerson: false, agentNote: "", suggestion: null })
-    .where(eq(schema.whatsappChats.id, stored.chatId));
-  await publishWhatsAppChanged(deps, account, { chatId: stored.chatId });
+  await personWrote(deps, account, stored.chatId);
   return { chatId: stored.chatId };
 }
 
@@ -701,10 +698,7 @@ export async function retryWhatsAppMessage(
           sql`(${schema.whatsappChats.lastAt} is null or ${schema.whatsappChats.lastAt} <= ${at.toISOString()}::timestamptz)`,
         ),
       );
-    await deps.db
-      .update(schema.whatsappChats)
-      .set({ personAt: new Date(), needsPerson: false, agentNote: "", suggestion: null })
-      .where(eq(schema.whatsappChats.id, asked.chatId));
+    await personWrote(deps, account, asked.chatId, { quiet: true });
   }
   await publishWhatsAppChanged(deps, account, { chatId: asked.chatId });
   return { id: asked.id, chatId: asked.chatId, status: "sent" };
@@ -816,11 +810,7 @@ export async function sendWhatsAppFile(
           .put(messageId, { path: ready.path })
           .catch(() => undefined);
       }
-      await deps.db
-        .update(schema.whatsappChats)
-        .set({ personAt: new Date(), needsPerson: false, agentNote: "", suggestion: null })
-        .where(eq(schema.whatsappChats.id, stored.chatId));
-      await publishWhatsAppChanged(deps, account, { chatId: stored.chatId });
+      await personWrote(deps, account, stored.chatId);
       return { chatId: stored.chatId, kind, why, messageId: messageId ?? null };
     } finally {
       await ready.done();
@@ -938,11 +928,7 @@ export async function sendWhatsAppSticker(
       .set({ sentByUserId: userId })
       .where(and(eq(schema.whatsappMessages.accountId, accountId), eq(schema.whatsappMessages.waId, sent.id)));
   }
-  await deps.db
-    .update(schema.whatsappChats)
-    .set({ personAt: new Date(), needsPerson: false, agentNote: "", suggestion: null })
-    .where(eq(schema.whatsappChats.id, stored.chatId));
-  await publishWhatsAppChanged(deps, account, { chatId: stored.chatId });
+  await personWrote(deps, account, stored.chatId);
   return { chatId: stored.chatId };
 }
 
@@ -1614,13 +1600,22 @@ export async function listWhatsAppChatMedia(
   return { items: await messageViews(deps, account, rows) };
 }
 
-/** A person took the conversation: the number's agent stays quiet in it for a while. */
-async function personWrote(deps: WhatsAppDeps, account: WhatsAppAccountRow, chatId: string) {
+/**
+ * A person took the conversation: the number's agent stays quiet in it for a while (`whatsappAgentState`), and a
+ * notice that it waited on a person is settled. `quiet`: the caller tells the apps itself.
+ */
+async function personWrote(
+  deps: WhatsAppDeps,
+  account: WhatsAppAccountRow,
+  chatId: string,
+  options: { quiet?: boolean } = {},
+) {
   await deps.db
     .update(schema.whatsappChats)
     .set({ personAt: new Date(), needsPerson: false, agentNote: "", suggestion: null })
     .where(eq(schema.whatsappChats.id, chatId));
-  await publishWhatsAppChanged(deps, account, { chatId });
+  await resolveWhatsAppNeedsPerson(deps, account.orgId, chatId).catch(() => {});
+  if (!options.quiet) await publishWhatsAppChanged(deps, account, { chatId });
 }
 
 /** Where a person sends from: the number, connected, and the conversation. */

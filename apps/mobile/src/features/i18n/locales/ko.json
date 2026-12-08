@@ -1087,6 +1087,8 @@
       "routine_paused_other": "루틴 일시 중지됨",
       "routine_stalled_other": "루틴이 컴퓨터를 기다리는 중",
       "agent_unreached_other": "루틴이 에이전트를 부르지 못했어요",
+      "whatsapp_needs_person_other": "{{names}}이(가) {{chat}}와의 대화를 넘겨드렸어요",
+      "whatsapp_unanswered_other": "{{names}}이(가) WhatsApp에서 {{chat}}에게 답하지 못했어요",
       "routine_waiting_plan_other": "루틴이 요금제 한도 초기화를 기다리는 중",
       "plan_reset_unknown_other": "{{plan}}이(가) 한도 초기화 시점을 알려 주지 않았어요",
       "catch_up_closed_other": "{{names}}이(가) 답할 필요가 없었던 대화 {{count}}개를 건너뛰었어요",

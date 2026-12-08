@@ -10270,6 +10270,12 @@
   "notifications.planServes.done": {
     "value": "Only you use this plan now."
   },
+  "notifications.whatsappNeeds.giveBack": {
+    "value": "Give it back to the agent"
+  },
+  "notifications.whatsappNeeds.givenBack": {
+    "value": "The agent answers this conversation again."
+  },
   "notifications.teamWatch.sign_in": {
     "value": {
       "one": "The sign-in for {{names}} ended.",
@@ -10614,6 +10620,12 @@
   },
   "notifications.what.aiLimit": {
     "value": "Your account <b>{{name}}</b> reached its limit. The agents on it stopped."
+  },
+  "notifications.what.whatsappNeedsPerson": {
+    "value": "<b>{{name}}</b> handed the WhatsApp conversation with <b>{{chat}}</b> to you"
+  },
+  "notifications.what.whatsappUnanswered": {
+    "value": "<b>{{name}}</b> couldn't answer <b>{{chat}}</b> on WhatsApp"
   },
   "notifications.what.catchUpClosed": {
     "value": {
