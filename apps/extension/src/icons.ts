@@ -1,0 +1,63 @@
+/*
+ * The panel's icons: drawn lines on a 24 grid, in the words' color (`currentColor`), never type glyphs, which every
+ * system draws its own way (docs/adr/doug-0079-person-browser.md, addendum 2026-12-08).
+ */
+
+const PATHS = {
+  send: ["M12 19V5", "M5.5 11.5 12 5l6.5 6.5"],
+  stop: [],
+  mark: ["M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z"],
+  open: [
+    "M14 4h6v6",
+    "M20 4l-8.5 8.5",
+    "M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10",
+  ],
+  down: ["M7 10l5 5 5-5"],
+  right: ["M10 7l5 5-5 5"],
+  check: ["M5 12.5l4.5 4.5L19 7.5"],
+  summary: ["M5 7h14", "M5 12h14", "M5 17h9"],
+  fill: ["M4 20h4L19 9l-4-4L4 16v4Z", "M13.5 6.5l4 4"],
+  table: ["M4 9.5h16", "M10 9.5V19", "M6 5h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z"],
+  settings: ["M4 7h9", "M17 7h3", "M4 17h3", "M11 17h9", "M15 5v4", "M9 15v4"],
+  globe: [
+    "M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z",
+    "M4 12h16",
+    "M12 4c2.2 2.2 3.3 4.9 3.3 8s-1.1 5.8-3.3 8c-2.2-2.2-3.3-4.9-3.3-8S9.8 6.2 12 4Z",
+  ],
+} as const;
+
+export type IconName = keyof typeof PATHS;
+
+const NS = "http://www.w3.org/2000/svg";
+
+export function icon(name: IconName, size = 16): SVGSVGElement {
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("width", String(size));
+  svg.setAttribute("height", String(size));
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("class", `icon icon--${name}`);
+  if (name === "stop") {
+    const r = document.createElementNS(NS, "rect");
+    for (const [k, v] of Object.entries({ x: "7", y: "7", width: "10", height: "10", rx: "2", fill: "currentColor" }))
+      r.setAttribute(k, v);
+    svg.append(r);
+    return svg;
+  }
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "1.8");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  for (const d of PATHS[name]) {
+    const p = document.createElementNS(NS, "path");
+    p.setAttribute("d", d);
+    svg.append(p);
+  }
+  if (name === "mark") {
+    const c = document.createElementNS(NS, "circle");
+    for (const [k, v] of Object.entries({ cx: "12", cy: "10", r: "2.4" })) c.setAttribute(k, v);
+    svg.append(c);
+  }
+  return svg;
+}

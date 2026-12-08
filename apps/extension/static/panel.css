@@ -34,10 +34,16 @@
 :root {
   --control-h: 40px;
   --control-r: 12px;
+  --card-r: 14px;
+  --card-bg: var(--db-vidro-cartao), var(--db-palco-2);
+  --card-edge: 0 0 0 1px var(--db-vidro-borda), var(--db-vidro-brilho);
+  --ease: var(--db-saida);
 }
 /* On the body: Chrome puts its own font on an extension page's body, over anything set higher. */
 body {
   font: 14px / 20px var(--db-f-texto);
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "cv11", "ss01";
 }
 * {
   box-sizing: border-box;
@@ -48,6 +54,10 @@ body {
   height: 100%;
   background: var(--db-palco);
   color: var(--db-texto);
+}
+/* The panel's ground: a quiet light of the brand from the top, under everything. */
+body.panel {
+  background: radial-gradient(120% 42% at 50% -8%, var(--db-verde-suave), transparent 62%), var(--db-palco);
 }
 #root {
   display: flex;
@@ -62,18 +72,36 @@ iframe {
   width: 100%;
   border: 0;
 }
+.icon {
+  display: block;
+  flex: none;
+}
+
+/* ── Connect and sign in ── */
 .view {
   display: flex;
   flex-direction: column;
-  padding: 24px 16px;
+  margin: auto 0;
+  padding: 32px 16px;
+}
+.view::before {
+  content: "";
+  width: 48px;
+  height: 48px;
+  margin-bottom: 16px;
+  border-radius: 30%;
+  background: url("icons/icon-128.png") center / cover;
+  box-shadow:
+    0 10px 28px -8px var(--db-verde-luz),
+    0 0 0 1px var(--db-vidro-borda);
 }
 h1 {
   margin: 0 0 8px;
-  font: 700 18px / 24px var(--db-f-titulo);
-  letter-spacing: -0.01em;
+  font: 700 22px / 28px var(--db-f-titulo);
+  letter-spacing: -0.02em;
 }
 .lead {
-  margin: 0 0 16px;
+  margin: 0 0 24px;
   color: var(--db-texto-2);
 }
 label {
@@ -90,6 +118,14 @@ input {
   background: var(--db-palco-2);
   color: var(--db-texto);
   font: inherit;
+  transition:
+    border-color 0.15s var(--ease),
+    box-shadow 0.15s var(--ease);
+}
+input:focus {
+  border-color: var(--db-verde-acento);
+  box-shadow: 0 0 0 3px var(--db-verde-suave);
+  outline: none;
 }
 .note {
   margin: 4px 0 0;
@@ -108,6 +144,15 @@ button {
   font: inherit;
   font-weight: 600;
   cursor: pointer;
+  transition:
+    background-color 0.15s var(--ease),
+    color 0.15s var(--ease),
+    box-shadow 0.15s var(--ease),
+    transform 0.15s var(--ease),
+    filter 0.15s var(--ease);
+}
+button:active {
+  transform: translateY(1px);
 }
 .view > button {
   margin-top: 16px;
@@ -122,13 +167,22 @@ button.small {
   font-size: 13px;
 }
 .primary {
-  background: var(--db-verde);
+  background: var(--db-verde-botao);
   color: var(--db-verde-tinta);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 6px 16px -8px var(--db-verde-luz);
+}
+.primary:hover {
+  filter: brightness(1.05);
 }
 .secondary {
-  background: var(--db-palco-3);
+  background: var(--db-chapa);
   color: var(--db-texto);
   box-shadow: inset 0 0 0 1px var(--db-vidro-borda);
+}
+.secondary:hover {
+  background: var(--db-palco-4);
 }
 /* The house link: ink, 600, a quiet underline (the kit's `.ac-link`). */
 .view > .link {
@@ -148,50 +202,72 @@ input:focus-visible {
   outline: 2px solid var(--db-verde-acento);
   outline-offset: 2px;
 }
-/* The bar over the app: the words, then its buttons beside them while they fit, under them otherwise. */
+
+/* ── The bars: what an agent does in this browser, and offers. A card under the page, its buttons beside the words
+ * while they fit, under them otherwise. ── */
 .bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  padding: 8px 16px;
-  border-bottom: 1px solid var(--db-vidro-borda);
-  background: var(--db-palco-2);
+  gap: 8px 12px;
+  margin: 8px 12px 0;
+  padding: 8px 8px 8px 12px;
+  border-radius: var(--card-r);
+  background: var(--card-bg);
+  box-shadow: var(--card-edge);
   font-size: 13px;
   line-height: 18px;
+  flex: none;
+  animation: db-rise 0.24s var(--ease);
 }
 .bar[hidden] {
   display: none;
 }
 .bar__dot {
+  position: relative;
   width: 8px;
   height: 8px;
   border-radius: 999px;
   flex: none;
   background: var(--db-texto-2);
+  color: var(--db-texto-2);
+}
+.bar__dot::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: inherit;
+  background: currentColor;
+  opacity: 0.22;
+  animation: db-pulse 1.8s var(--ease) infinite;
 }
 .bar[data-tone="working"] .bar__dot {
-  background: #d97706;
-  box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.22);
+  background: var(--db-atencao);
+  color: var(--db-atencao);
 }
 .bar[data-tone="waiting"] .bar__dot {
-  background: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.24);
+  background: var(--db-azul);
+  color: var(--db-azul);
 }
 .bar[data-tone="neutral"] .bar__dot {
-  background: #22c55e;
-  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.2);
+  background: var(--db-verde-acento);
+  color: var(--db-verde-acento);
+}
+.bar[data-tone="neutral"] .bar__dot::after {
+  animation: none;
 }
 /* Its words at their whole width first: when they don't fit on one line, they take the row and the buttons go under. */
 .bar__text {
   flex: 1 1 auto;
   min-width: 0;
+  font-weight: 500;
 }
 .bar__actions {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 button.icon-btn {
   width: 32px;
@@ -199,62 +275,172 @@ button.icon-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 14px;
+  color: var(--db-texto-2);
+}
+button.icon-btn:hover {
+  color: var(--db-texto);
 }
 
-/* ── The working panel (docs/adr/doug-0079-person-browser.md, addendum 2026-12-07): one column, nothing heavy. ── */
+/* ── The working panel (docs/adr/doug-0079-person-browser.md, addenda 2026-12-07 and 2026-12-08): one column. ── */
 .head {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 48px;
+  height: 56px;
   padding: 0 12px;
   border-bottom: 1px solid var(--db-vidro-borda);
+  background: var(--db-vidro-leve);
+  backdrop-filter: var(--db-desfoque);
   flex: none;
 }
-/* An agent's face: its initial on its color, the Doug on the brand's green. */
+/* An agent's face: its photo, the Doug's mark, else its initial on its color. */
 .face {
   --face: var(--db-texto-2);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: none;
+  overflow: hidden;
   border-radius: 30%;
   background: var(--face);
   color: #fff;
   font-weight: 700;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
 }
 .face--brand {
   background: var(--db-verde);
   color: var(--db-verde-tinta);
 }
+.face--photo {
+  background: var(--db-palco-3);
+}
+.face__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
 .face--s {
-  width: 24px;
-  height: 24px;
-  font-size: 12px;
+  width: 28px;
+  height: 28px;
+  font-size: 13px;
 }
 .face--l {
-  width: 48px;
-  height: 48px;
-  font-size: 22px;
+  width: 64px;
+  height: 64px;
+  font-size: 28px;
+  border-radius: 30%;
 }
-/* "Nesta aba": the page the agent works on. */
+/* The agent picker: its name as the head's title, Chrome's own list on a click. */
+.pick-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  margin: 0;
+  color: var(--db-texto-2);
+}
+.pick-wrap > .icon {
+  position: absolute;
+  right: 8px;
+  pointer-events: none;
+}
+.pick {
+  min-width: 0;
+  max-width: 100%;
+  height: 32px;
+  padding: 0 28px 0 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--db-texto);
+  font: 700 15px / 20px var(--db-f-titulo);
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  appearance: none;
+  cursor: pointer;
+  transition: background-color 0.15s var(--ease);
+}
+.pick:hover {
+  background: var(--db-chapa);
+}
+.pick option {
+  background: var(--db-palco-2);
+  color: var(--db-texto);
+  font: 500 14px / 20px var(--db-f-texto);
+}
+.pick-wrap--org {
+  margin-left: auto;
+  max-width: 40%;
+}
+.pick--org {
+  color: var(--db-texto-2);
+  font: 500 13px / 18px var(--db-f-texto);
+  letter-spacing: 0;
+}
+.head__open {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  color: var(--db-texto-2);
+  text-decoration: none;
+  transition:
+    background-color 0.15s var(--ease),
+    color 0.15s var(--ease);
+}
+.pick-wrap--org + .head__open {
+  margin-left: 0;
+}
+.head__open:hover {
+  background: var(--db-chapa);
+  color: var(--db-texto);
+}
+.conn {
+  margin: 8px 12px 0;
+  padding: 8px 12px;
+  border-radius: var(--card-r);
+  background: var(--db-chapa-leve);
+  color: var(--db-texto-2);
+  font-size: 12px;
+  line-height: 16px;
+}
+.conn[hidden],
+.status[hidden],
+.marks[hidden] {
+  display: none;
+}
+/* "Nesta aba": the page the agent works on, a card under the head. */
 .here {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 16px;
-  border-bottom: 1px solid var(--db-vidro-borda);
+  gap: 12px;
+  margin: 12px 12px 0;
+  padding: 8px 12px 8px 8px;
+  border-radius: var(--card-r);
+  background: var(--card-bg);
+  box-shadow: var(--card-edge);
   flex: none;
+}
+.here__tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--db-chapa-leve);
+  box-shadow: inset 0 0 0 1px var(--db-vidro-borda);
+  color: var(--db-texto-2);
 }
 .here__icon {
   width: 16px;
   height: 16px;
-  flex: none;
   border-radius: 4px;
-}
-.here__icon--blank {
-  background: var(--db-palco-3);
 }
 .here__text {
   display: flex;
@@ -267,62 +453,15 @@ button.icon-btn {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+.here__title--quiet {
+  color: var(--db-texto-2);
+  font-weight: 500;
+}
 .here__host {
   color: var(--db-texto-2);
   font-size: 12px;
   line-height: 16px;
   overflow-wrap: anywhere;
-}
-.pick {
-  min-width: 0;
-  height: 32px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--db-texto);
-  font: 600 14px / 20px var(--db-f-texto);
-  cursor: pointer;
-}
-.pick:hover {
-  background: var(--db-palco-2);
-}
-.pick--org {
-  margin-left: auto;
-  max-width: 40%;
-  color: var(--db-texto-2);
-  font-weight: 500;
-  font-size: 13px;
-}
-.head__open {
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  color: var(--db-texto-2);
-  text-decoration: none;
-}
-.pick--org + .head__open {
-  margin-left: 0;
-}
-.head__open:hover {
-  background: var(--db-palco-2);
-  color: var(--db-texto);
-}
-.conn {
-  padding: 6px 16px;
-  background: var(--db-palco-2);
-  color: var(--db-texto-2);
-  font-size: 12px;
-  line-height: 16px;
-}
-.conn[hidden],
-.status[hidden],
-.marks[hidden] {
-  display: none;
 }
 .chat {
   flex: 1;
@@ -330,81 +469,138 @@ button.icon-btn {
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 16px 12px;
+  gap: 12px;
+  padding: 16px;
+  container-type: inline-size;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
 }
+.chat:hover {
+  scrollbar-color: var(--db-linha-2) transparent;
+}
+
+/* The first look: the agent, one line about it, and the usual work in one click. */
 .empty {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  margin: auto 4px 0;
+  align-items: center;
+  margin: auto 0;
+  padding: 8px 0;
+  text-align: center;
+  animation: db-rise 0.4s var(--ease);
+}
+.empty__face {
+  position: relative;
+  display: inline-flex;
+}
+.empty__face::before {
+  content: "";
+  position: absolute;
+  inset: -20px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--db-verde-luz), transparent);
+  opacity: 0.55;
+  filter: blur(8px);
+  z-index: -1;
+}
+.empty .face--l {
+  box-shadow:
+    0 12px 32px -12px var(--db-verde-luz),
+    0 0 0 1px var(--db-vidro-borda);
 }
 .empty__title {
-  margin: 8px 0 0;
-  font: 700 18px / 24px var(--db-f-titulo);
+  margin: 16px 0 4px;
+  font: 700 22px / 28px var(--db-f-titulo);
+  letter-spacing: -0.02em;
 }
 .empty__lead {
-  margin: 0 0 8px;
+  max-width: 300px;
+  margin: 0 0 24px;
   color: var(--db-texto-2);
   font-size: 13px;
   line-height: 19px;
 }
 .suggests {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 8px;
   align-self: stretch;
 }
+@container (width < 280px) {
+  .suggests {
+    grid-template-columns: 1fr;
+  }
+}
 .suggest {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: flex-start;
   gap: 12px;
-  min-height: 40px;
-  padding: 8px 12px;
-  border-radius: 12px;
-  background: var(--db-palco-2);
-  box-shadow: inset 0 0 0 1px var(--db-vidro-borda);
+  height: auto;
+  min-height: 96px;
+  padding: 12px;
+  border-radius: var(--card-r);
+  background: var(--card-bg);
+  box-shadow: var(--card-edge);
   color: var(--db-texto);
-  font: 500 14px / 20px var(--db-f-texto);
+  font: 600 13px / 18px var(--db-f-texto);
   text-align: left;
 }
 .suggest:hover {
-  background: var(--db-palco-3);
+  box-shadow:
+    0 0 0 1px var(--db-verde-luz),
+    var(--db-sombra);
+  transform: translateY(-1px);
+}
+.suggest:active {
+  transform: none;
 }
 .suggest__glyph {
-  width: 16px;
-  flex: none;
-  color: var(--db-texto-2);
-  text-align: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--db-verde-suave);
+  color: var(--db-verde-acento);
 }
+.suggest__label {
+  overflow-wrap: anywhere;
+}
+
 /* The agent's face and name over the first of its messages in a row. */
 .who {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 4px;
+  margin-bottom: 8px;
+}
+.who .face--s {
+  width: 24px;
+  height: 24px;
+  font-size: 12px;
 }
 .who__name {
-  font-weight: 600;
-  font-size: 13px;
-  line-height: 18px;
+  font: 700 13px / 18px var(--db-f-titulo);
 }
-/* The run's steps: live while it works, one line when it ends. */
+/* The run's steps: a card with its line while it works, one line when it ends. */
 .trail {
   align-self: stretch;
-  padding: 8px 12px;
-  border-radius: 12px;
-  background: var(--db-palco-2);
-  box-shadow: inset 0 0 0 1px var(--db-vidro-borda);
+  padding: 12px;
+  border-radius: var(--card-r);
+  background: var(--card-bg);
+  box-shadow: var(--card-edge);
   font-size: 13px;
   line-height: 18px;
+  animation: db-rise 0.24s var(--ease);
 }
 .trail__head {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--db-texto-2);
+  color: var(--db-texto);
+  font-weight: 600;
 }
 .ring {
   width: 12px;
@@ -421,12 +617,12 @@ button.icon-btn {
   }
 }
 .trail__steps {
-  margin: 8px 0 0;
+  margin: 12px 0 0;
   padding: 0;
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
 }
 .trail__steps:empty {
   display: none;
@@ -435,42 +631,49 @@ button.icon-btn {
   position: relative;
   padding-left: 20px;
   overflow-wrap: anywhere;
+  animation: db-rise 0.24s var(--ease);
+}
+/* The line between the steps' dots. */
+.trail__steps li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: calc(0.5lh + 6px);
+  bottom: -10px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--db-linha);
 }
 .trail__steps li::before {
   content: "";
   position: absolute;
-  left: 3px;
+  left: 2px;
   top: calc(0.5lh - 4px);
   width: 8px;
   height: 8px;
   border-radius: 50%;
   background: var(--db-verde-acento);
+  box-shadow: 0 0 0 3px var(--db-verde-suave);
   animation: db-breathe 1.4s ease-in-out infinite;
 }
 .trail__steps li.done {
   color: var(--db-texto-2);
 }
 .trail__steps li.done::before {
-  content: "✓";
-  left: 0;
-  top: 0;
-  width: 14px;
-  height: auto;
-  background: none;
+  background: var(--db-linha-3);
+  box-shadow: none;
   animation: none;
-  color: var(--db-texto-2);
-  font-size: 12px;
-  text-align: center;
 }
 .trail--done {
   align-self: flex-start;
   padding: 0;
   background: none;
   box-shadow: none;
+  animation: none;
 }
 .trail--done .trail__steps {
   display: none;
-  margin: 4px 0 0;
+  margin: 8px 0 4px;
   padding-left: 4px;
 }
 .trail--done.trail--open .trail__steps {
@@ -481,26 +684,34 @@ button.icon-btn {
   align-items: center;
   gap: 8px;
   height: 32px;
-  padding: 0 8px;
-  margin-left: -8px;
+  padding: 0 8px 0 4px;
+  margin-left: -4px;
   border-radius: 10px;
   background: transparent;
   color: var(--db-texto-2);
   font: 500 13px / 18px var(--db-f-texto);
 }
 .trail__toggle:hover {
-  background: var(--db-palco-2);
+  background: var(--db-chapa);
   color: var(--db-texto);
 }
 .trail__mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--db-verde-suave);
   color: var(--db-verde-acento);
 }
 .trail__mark--stop {
+  background: var(--db-chapa);
   color: var(--db-texto-2);
-  font-size: 9px;
 }
 .trail__chev {
-  transition: transform 0.15s ease;
+  display: inline-flex;
+  transition: transform 0.15s var(--ease);
 }
 .trail--open .trail__chev {
   transform: rotate(90deg);
@@ -508,14 +719,17 @@ button.icon-btn {
 .msg {
   max-width: 88%;
   padding: 8px 12px;
-  border-radius: 14px;
+  border-radius: 18px;
   font-size: 14px;
-  line-height: 20px;
+  line-height: 21px;
   overflow-wrap: anywhere;
+  animation: db-rise 0.24s var(--ease);
 }
 .msg--me {
   align-self: flex-end;
+  border-bottom-right-radius: 6px;
   background: var(--db-palco-3);
+  box-shadow: inset 0 0 0 1px var(--db-vidro-borda);
   white-space: pre-wrap;
 }
 .msg--agent {
@@ -523,12 +737,13 @@ button.icon-btn {
   padding-left: 0;
   padding-right: 0;
   max-width: 100%;
+  border-radius: 0;
 }
 .msg--pending {
   opacity: 0.7;
 }
 .msg--failed {
-  outline: 1px solid var(--db-erro);
+  box-shadow: inset 0 0 0 1px var(--db-erro);
   cursor: pointer;
 }
 .msg p,
@@ -544,27 +759,32 @@ button.icon-btn {
 .msg ol {
   padding-left: 20px;
 }
+.msg strong {
+  font-weight: 650;
+}
 .msg code,
 .msg pre {
-  font:
-    12px / 18px ui-monospace,
-    SFMono-Regular,
-    Menlo,
-    monospace;
-  background: var(--db-palco-2);
+  font: 12px / 18px var(--db-f-codigo);
+  background: var(--db-chapa);
   border-radius: 6px;
 }
 .msg code {
   padding: 1px 4px;
 }
 .msg pre {
-  padding: 8px;
+  padding: 8px 12px;
   overflow-x: auto;
   white-space: pre;
+}
+.msg pre code {
+  padding: 0;
+  background: none;
 }
 .msg .md-table {
   margin: 0 0 8px;
   overflow-x: auto;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px var(--db-vidro-borda);
 }
 .msg table {
   border-collapse: collapse;
@@ -574,25 +794,30 @@ button.icon-btn {
 }
 .msg th,
 .msg td {
-  padding: 4px 8px;
-  border-bottom: 1px solid var(--db-linha-2);
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--db-vidro-borda);
   text-align: left;
   vertical-align: top;
 }
+.msg tr:last-child td {
+  border-bottom: 0;
+}
 .msg th {
   font-weight: 600;
+  background: var(--db-chapa-leve);
 }
 .msg a {
   color: inherit;
+  font-weight: 600;
   text-decoration: underline;
-  text-decoration-color: var(--db-linha-2);
+  text-decoration-color: var(--db-linha-3);
   text-underline-offset: 3px;
 }
 .status {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 16px;
+  padding: 8px 16px;
   color: var(--db-texto-2);
   font-size: 12px;
   line-height: 16px;
@@ -617,28 +842,60 @@ button.icon-btn {
     opacity: 0.35;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .status__dot,
-  .ring,
-  .trail__steps li::before {
-    animation: none;
+@keyframes db-pulse {
+  0% {
+    transform: scale(0.6);
+    opacity: 0.35;
+  }
+  100% {
+    transform: scale(1.6);
+    opacity: 0;
   }
 }
+@keyframes db-rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bar,
+  .bar__dot::after,
+  .empty,
+  .trail,
+  .trail__steps li,
+  .trail__steps li::before,
+  .msg,
+  .marks,
+  .ring,
+  .status__dot {
+    animation: none;
+  }
+  .suggest:hover {
+    transform: none;
+  }
+}
+
+/* The composer: a card floating over the conversation's foot, the words on top, the tools and send under them
+ * (the app's composer: 20 = 12 + 8). */
 .composer {
   flex: none;
-  padding: 8px 12px 12px;
+  padding: 4px 12px 12px;
 }
 .marks {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 6px;
-  padding: 6px 10px;
-  border-radius: 10px;
-  background: var(--db-palco-2);
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  border-radius: var(--card-r);
+  background: var(--db-verde-suave);
+  color: var(--db-texto);
   font-size: 12px;
   line-height: 16px;
+  font-weight: 500;
+  animation: db-rise 0.2s var(--ease);
 }
 .marks .link {
   height: auto;
@@ -648,17 +905,24 @@ button.icon-btn {
   font-weight: 600;
   font-size: 12px;
   text-decoration: underline;
+  text-decoration-color: var(--db-linha-3);
   text-underline-offset: 3px;
 }
-/* The composer: the words on top, the tools and send under them (the app's composer: 18 = 10 + 8). */
 .box {
   display: flex;
   flex-direction: column;
   gap: 4px;
   padding: 8px;
-  border: 1px solid var(--db-linha-2);
-  border-radius: 18px;
-  background: var(--db-palco-2);
+  border-radius: 20px;
+  background: var(--card-bg);
+  box-shadow: var(--card-edge), var(--db-sombra);
+  transition: box-shadow 0.2s var(--ease);
+}
+.box:focus-within {
+  box-shadow:
+    0 0 0 1px var(--db-verde-luz),
+    0 0 0 4px var(--db-verde-suave),
+    var(--db-sombra);
 }
 .row {
   display: flex;
@@ -680,16 +944,34 @@ button.icon-btn {
   resize: none;
   outline: none;
 }
+.input::placeholder {
+  color: var(--db-texto-3);
+}
 .tool,
 .send {
   height: 32px;
   padding: 0;
   flex: none;
   border-radius: 10px;
-  font-size: 15px;
 }
 .send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 32px;
+  background: var(--db-verde-botao);
+  color: var(--db-verde-tinta);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 6px 14px -6px var(--db-verde-luz);
+}
+.send:hover {
+  filter: brightness(1.05);
+}
+.send[data-stop="1"] {
+  background: var(--db-texto);
+  color: var(--db-palco);
+  box-shadow: none;
 }
 .tool {
   display: inline-flex;
@@ -700,27 +982,15 @@ button.icon-btn {
   color: var(--db-texto-2);
   font: 500 13px / 18px var(--db-f-texto);
 }
-
 .tool:hover {
-  background: var(--db-palco-3);
+  background: var(--db-chapa);
   color: var(--db-texto);
 }
 .tool[data-on="1"],
 .tool[data-on="1"]:hover {
-  background: var(--db-verde);
-  color: var(--db-verde-tinta);
-}
-.send {
-  background: var(--db-verde);
-  color: var(--db-verde-tinta);
-}
-.send[data-stop="1"] {
-  background: var(--db-texto);
-  color: var(--db-palco);
-  font-size: 11px;
-}
-.box:focus-within {
-  border-color: var(--db-verde-acento);
+  background: var(--db-verde-suave);
+  color: var(--db-verde-acento);
+  box-shadow: inset 0 0 0 1px var(--db-verde-luz);
 }
 .input:focus-visible {
   outline: none;

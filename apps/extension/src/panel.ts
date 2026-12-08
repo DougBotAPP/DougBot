@@ -12,6 +12,7 @@ import {
   myOrgs,
   type Org,
 } from "./api";
+import { icon } from "./icons";
 import { type Live, type LiveEvent, openLive } from "./live";
 import { renderMarkdown } from "./markdown";
 import { cleanAnnotations, cleanViewport, originPattern, PAGE_MAX, type PageAnnotation, tabInfo } from "./protocol";
@@ -191,17 +192,36 @@ const FACE_COLORS: Record<string, string> = {
   graphite: "#5f6670",
 };
 
-/** An agent's face: its initial on its color (the Doug on the brand's green). */
+const isDoug = (a: Agent) => a.builtin === "right_hand" || a.handle === "doug";
+
+/** Where an agent's photo is, on its server (`photo` may be a path there). */
+function photoOf(a: Agent): string | null {
+  const photo = a.photo?.trim();
+  if (!photo || !api) return null;
+  if (/^https?:\/\//.test(photo)) return photo;
+  return photo.startsWith("/") ? `${api.origin}${photo}` : null;
+}
+
+/** An agent's face: its photo, the Doug's own mark, else its initial on its color. */
 function face(a: Agent, size: "s" | "m" | "l"): HTMLElement {
-  const node = el(
-    "span",
-    { className: `face face--${size}`, ariaHidden: "true" },
-    (a.name.trim()[0] ?? "?").toUpperCase(),
-  );
+  const initial = (a.name.trim()[0] ?? "?").toUpperCase();
+  const node = el("span", { className: `face face--${size}`, ariaHidden: "true" });
   const look = a.appearance?.color;
   const color = look ? (FACE_COLORS[look] ?? (/^#[0-9a-f]{6}$/i.test(look) ? look : undefined)) : undefined;
-  if (color && !(a.builtin === "right_hand" || a.handle === "doug")) node.style.setProperty("--face", color);
+  if (color && !isDoug(a)) node.style.setProperty("--face", color);
   else node.classList.add("face--brand");
+  const photo = photoOf(a) ?? (isDoug(a) ? chrome.runtime.getURL("icons/icon-128.png") : null);
+  if (!photo) {
+    node.textContent = initial;
+    return node;
+  }
+  const img = el("img", { className: "face__img", src: photo, alt: "", decoding: "async" });
+  img.addEventListener("error", () => {
+    img.remove();
+    node.textContent = initial;
+  });
+  node.classList.add("face--photo");
+  node.append(img);
   return node;
 }
 
@@ -213,17 +233,23 @@ async function drawHere() {
   const info = tabInfo(tab);
   if (!info) {
     box.replaceChildren(
-      el("span", { className: "here__icon here__icon--blank", ariaHidden: "true" }),
-      el("span", { className: "here__text" }, el("span", { className: "here__title" }, t("panelHereNone"))),
+      el("span", { className: "here__tile" }, icon("globe", 16)),
+      el(
+        "span",
+        { className: "here__text" },
+        el("span", { className: "here__title here__title--quiet" }, t("panelHereNone")),
+      ),
     );
     return;
   }
-  const icon = tab?.favIconUrl?.startsWith("http")
-    ? el("img", { className: "here__icon", src: tab.favIconUrl, alt: "" })
-    : el("span", { className: "here__icon here__icon--blank", ariaHidden: "true" });
-  icon.addEventListener("error", () => icon.replaceWith(el("span", { className: "here__icon here__icon--blank" })));
+  const tile = el("span", { className: "here__tile" });
+  if (tab?.favIconUrl?.startsWith("http")) {
+    const img = el("img", { className: "here__icon", src: tab.favIconUrl, alt: "" });
+    img.addEventListener("error", () => img.replaceWith(icon("globe", 16)));
+    tile.append(img);
+  } else tile.append(icon("globe", 16));
   box.replaceChildren(
-    icon,
+    tile,
     el(
       "span",
       { className: "here__text" },
@@ -240,26 +266,26 @@ function emptyState(a: Agent): HTMLElement {
     ui.input.value = text;
     void sendMessage();
   };
-  const suggestion = (glyph: string, label: string, onclick: () => void) =>
+  const suggestion = (glyph: Parameters<typeof icon>[0], label: string, onclick: () => void) =>
     el(
       "button",
       { type: "button", className: "suggest", onclick },
-      el("span", { className: "suggest__glyph", ariaHidden: "true" }, glyph),
-      el("span", {}, label),
+      el("span", { className: "suggest__glyph" }, icon(glyph, 16)),
+      el("span", { className: "suggest__label" }, label),
     );
   return el(
     "div",
     { className: "empty" },
-    face(a, "l"),
+    el("span", { className: "empty__face" }, face(a, "l")),
     el("p", { className: "empty__title" }, t("panelHello", a.name)),
     el("p", { className: "empty__lead" }, t("panelHelloLead")),
     el(
       "div",
       { className: "suggests" },
-      suggestion("≡", t("panelTrySummary"), ask(t("panelTrySummaryAsk"))),
-      suggestion("✎", t("panelTryFill"), ask(t("panelTryFillAsk"))),
-      suggestion("▦", t("panelTryTable"), ask(t("panelTryTableAsk"))),
-      suggestion("◎", t("panelTryMark"), () => void toggleMarking()),
+      suggestion("summary", t("panelTrySummary"), ask(t("panelTrySummaryAsk"))),
+      suggestion("fill", t("panelTryFill"), ask(t("panelTryFillAsk"))),
+      suggestion("table", t("panelTryTable"), ask(t("panelTryTableAsk"))),
+      suggestion("mark", t("panelTryMark"), () => void toggleMarking()),
     ),
   );
 }
@@ -315,17 +341,23 @@ function drawShell(orgs: Org[], org: Org, list: Agent[]) {
     void openChat(startSeq);
   };
   ui.headFace = agent ? face(agent, "s") : el("span", { className: "face face--s" });
-  const head = el("header", { className: "head" }, ui.headFace, pickAgent);
+  const head = el(
+    "header",
+    { className: "head" },
+    ui.headFace,
+    el("label", { className: "pick-wrap" }, pickAgent, icon("down", 14)),
+  );
   if (orgs.length > 1) {
-    const pickOrg = el("select", { className: "pick pick--org" });
+    const pickOrg = el("select", { className: "pick pick--org", title: t("panelWorkspace") });
     for (const o of orgs) pickOrg.append(el("option", { value: o.id, selected: o.id === org.id }, o.name));
     pickOrg.onchange = async () => {
       await savePrefs({ ...(await prefs()), orgId: pickOrg.value });
       void start();
     };
-    head.append(pickOrg);
+    head.append(el("label", { className: "pick-wrap pick-wrap--org" }, pickOrg, icon("down", 14)));
   }
-  const openApp = el("a", { className: "head__open", target: "_blank", title: t("panelOpenApp") }, "↗");
+  const openApp = el("a", { className: "head__open", target: "_blank", title: t("panelOpenApp") }, icon("open", 16));
+  openApp.setAttribute("aria-label", t("panelOpenApp"));
   openApp.addEventListener("click", (e) => {
     e.preventDefault();
     if (api && orgId)
@@ -351,7 +383,7 @@ function drawShell(orgs: Org[], org: Org, list: Agent[]) {
   ui.markButton = el(
     "button",
     { type: "button", className: "tool", title: t("panelMarkHint"), onclick: () => void toggleMarking() },
-    el("span", { className: "tool__glyph", ariaHidden: "true" }, "◎"),
+    icon("mark", 16),
     el("span", {}, t("panelMark")),
   );
   const composer = el(
@@ -616,10 +648,10 @@ function endTrail(stopped = false) {
     el(
       "span",
       { className: stopped ? "trail__mark trail__mark--stop" : "trail__mark", ariaHidden: "true" },
-      stopped ? "■" : "✓",
+      icon(stopped ? "stop" : "check", 14),
     ),
     el("span", {}, label),
-    el("span", { className: "trail__chev", ariaHidden: "true" }, "›"),
+    el("span", { className: "trail__chev" }, icon("right", 14)),
   );
   toggle.setAttribute("aria-expanded", "false");
   toggle.onclick = () => {
@@ -642,8 +674,9 @@ function drawSendButton() {
   const b = ui.send;
   if (!b) return;
   const stop = state.working && !(ui.input?.value.trim() ?? "");
-  b.textContent = stop ? "■" : "↑";
+  b.replaceChildren(icon(stop ? "stop" : "send", stop ? 16 : 18));
   b.title = stop ? t("panelStop") : t("panelSend");
+  b.setAttribute("aria-label", b.title);
   b.dataset.stop = stop ? "1" : "";
 }
 

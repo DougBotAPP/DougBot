@@ -168,3 +168,10 @@ may be requested"). The checks above had granted it up front, so they never took
 Checked in a real side panel with nothing granted by hand: the setup page's button opened the panel, a request sent
 from that tab asked to use it, Allow turned into "Doug está usando suas abas", the agent opened Wikipedia in that same
 tab and answered, Marcar started on the site, and the toolbar icon opened the panel on a site and on the setup page.
+
+## Addendum 2026-12-08: the panel's look
+
+The panel reads as the product, not a form: drawn icons (`apps/extension/src/icons.ts`) in place of type glyphs, the
+agent's photo or the Doug's own mark as its face, the page and the agent's work as cards under the head, a first look
+with the usual work as four tiles, the run's steps on a line, and the composer as a card over the conversation's foot.
+Only the identity's tokens (`dougbot-tokens.css`) and the fonts already packed; the kit's heights and radii hold.
