@@ -103,26 +103,51 @@ struct DougDictateWidget: Widget {
   }
 }
 
+/// The button a control draws: the agent it was set up for, else the one chosen in Atalhos, else its title.
+@available(iOS 18.0, *)
+private struct ControlFace: View {
+  let agent: DougAgentEntity?
+  let title: LocalizedStringKey
+  let symbol: String
+
+  var body: some View {
+    Label {
+      if let name = agent?.name ?? DougTalk.config?.agentName {
+        Text(name)
+      } else {
+        Text(title, tableName: "DougTalk")
+      }
+    } icon: {
+      Image(systemName: symbol)
+    }
+  }
+}
+
+/// Controls (iOS 18): Control Center, the Lock Screen and the Action Button's Controls list them by app, under these
+/// names (docs/adr/doug-0155-iphone-action-button-dictation.md). Each may be set up for one agent; left empty it follows
+/// Atalhos. Pressing Dictate again while it records sends the message (the app's `pressWhileDictating`).
 @available(iOS 18.0, *)
 struct DougTalkControl: ControlWidget {
   var body: some ControlWidgetConfiguration {
-    StaticControlConfiguration(kind: "DougTalkControl") {
-      ControlWidgetButton(action: DougTalkIntent()) {
-        Label { Text("talk.title", tableName: "DougTalk") } icon: { Image(systemName: "waveform") }
+    AppIntentControlConfiguration(kind: "DougTalkControl", intent: DougControlAgentIntent.self) { configuration in
+      ControlWidgetButton(action: DougTalkIntent(agent: configuration.agent)) {
+        ControlFace(agent: configuration.agent, title: "talk.title", symbol: "waveform")
       }
     }
-    .displayName(LocalizedStringResource("talk.title", defaultValue: "Talk to Agent", table: "DougTalk"))
+    .displayName(LocalizedStringResource("control.talk", defaultValue: "Talk to DougBot", table: "DougTalk"))
+    .description(LocalizedStringResource("talk.description", defaultValue: "Opens the conversation with the agent already listening.", table: "DougTalk"))
   }
 }
 
 @available(iOS 18.0, *)
 struct DougDictateControl: ControlWidget {
   var body: some ControlWidgetConfiguration {
-    StaticControlConfiguration(kind: "DougDictateControl") {
-      ControlWidgetButton(action: DougDictateIntent()) {
-        Label { Text("dictate.title", tableName: "DougTalk") } icon: { Image(systemName: "mic.fill") }
+    AppIntentControlConfiguration(kind: "DougDictateControl", intent: DougControlAgentIntent.self) { configuration in
+      ControlWidgetButton(action: DougDictateIntent(agent: configuration.agent)) {
+        ControlFace(agent: configuration.agent, title: "dictate.title", symbol: "mic.fill")
       }
     }
-    .displayName(LocalizedStringResource("dictate.title", defaultValue: "Dictate to Agent", table: "DougTalk"))
+    .displayName(LocalizedStringResource("control.dictate", defaultValue: "Dictate to DougBot", table: "DougTalk"))
+    .description(LocalizedStringResource("control.dictateDescription", defaultValue: "Starts a voice message to your agent. Press again to send it.", table: "DougTalk"))
   }
 }

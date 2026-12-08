@@ -3,8 +3,10 @@ import {
   cancelReminder,
   clearRoutineBrain,
   continueRoutineUsagePause,
+  createMcpEventSubscription,
   createReminderFromApp,
   createRoutine,
+  deleteMcpEventSubscription,
   deleteRoutine,
   describeRule,
   describeWhen,
@@ -13,6 +15,7 @@ import {
   getRoutineView,
   HOOK_METHODS,
   HOOK_OUTCOMES,
+  listMcpEventSubscriptions,
   listMyReminders,
   listRoutineRuns,
   listRoutines,
@@ -29,6 +32,7 @@ import {
   ROUTINE_REPORT,
   type RoutineDeps,
   readSchedule,
+  reconnectMcpEventSubscription,
   removeRoutineHookSecret,
   requirePermission,
   routineHookView,
@@ -42,6 +46,7 @@ import {
   setRoutineBrain,
   stopRoutineRun,
   takeOverRoutine,
+  updateMcpEventSubscription,
   updateRoutine,
 } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
@@ -473,6 +478,52 @@ const Hook = z
 
 const RoutineParams = OrgParams.extend({ routineId: z.uuid() });
 
+// An MCP event routine's subscriptions (docs/adr/doug-0159-mcp-events.md).
+const McpEventFilterSchema = z
+  .object({
+    equals: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])).optional(),
+    contains: z.record(z.string(), z.string()).optional(),
+  })
+  .openapi("McpEventFilter", {
+    description:
+      "Every entry must match: `equals` a value at a dotted path of the notification's params, `contains` a text in it (any case). Paths start at `params`, or at `item` for a polled tool's items.",
+  });
+const McpEventSubscriptionSchema = z
+  .object({
+    id: z.uuid(),
+    routineId: z.uuid(),
+    connectionId: z.uuid(),
+    connectionName: z.string(),
+    method: z.string().openapi({ description: "The notification's method, `*` for any, or a prefix ending in `/*`." }),
+    resourceUri: z
+      .string()
+      .nullable()
+      .openapi({ description: "With `notifications/resources/updated`: the resource watched." }),
+    filter: McpEventFilterSchema.nullable(),
+    pollTool: z.string().nullable().openapi({ description: "Polled instead: a read-only tool called every interval." }),
+    pollIntervalSeconds: z.number().int().nullable(),
+    active: z.boolean(),
+    listening: z
+      .boolean()
+      .openapi({ description: "Its stream is open now, or its poll ran in the last two intervals." }),
+    lastConnectedAt: z.string().nullable(),
+    lastEventAt: z.string().nullable(),
+    lastError: z.string().nullable(),
+  })
+  .openapi("McpEventSubscription");
+const McpEventSubscriptionInputSchema = z
+  .object({
+    connectionId: z.uuid(),
+    method: z.string().min(1).max(200).optional(),
+    resourceUri: z.string().max(2048).nullable().optional(),
+    filter: McpEventFilterSchema.nullable().optional(),
+    pollTool: z.string().min(1).max(128).nullable().optional(),
+    pollIntervalSeconds: z.number().int().nullable().optional(),
+    active: z.boolean().optional(),
+  })
+  .openapi("McpEventSubscriptionInput");
+const McpEventSubscriptionParams = RoutineParams.extend({ subscriptionId: z.uuid() });
+
 const RoutineBrainInputSchema = z
   .object({
     brain: z
@@ -566,12 +617,23 @@ export function routineRoutes(deps: AppDeps) {
             locale: z.string().max(10).optional().openapi({
               description: "Ignored (kept for older clients): descriptions are English; the app words the rule itself.",
             }),
+            allowOnce: z.boolean().optional().openapi({
+              description:
+                'A single moment ("hoje às 17h") is an answer too: `once` with its instant, for a one-off task.',
+            }),
           }),
         ),
       },
       responses: {
         200: json(
           z.union([
+            z.object({
+              ok: z.literal(true),
+              once: z.literal(true),
+              at: z.string().openapi({ description: "The moment (ISO 8601), only with `allowOnce`." }),
+              description: z.string(),
+              timezone: z.string(),
+            }),
             z.object({
               ok: z.literal(true),
               cron: z.string(),
@@ -594,11 +656,11 @@ export function routineRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const { orgId } = c.req.valid("param");
-      const { phrase, timezone } = c.req.valid("json");
+      const { phrase, timezone, allowOnce } = c.req.valid("json");
       // Membership is the gate for this org's schedule reader (a model call): a
       // supplied timezone otherwise skips the only path that checked it.
       await requirePermission(db, c.get("user").id, orgId, "read");
-      return c.json(await parseScheduleForOrg(routines, c.get("user").id, orgId, phrase, timezone), 200);
+      return c.json(await parseScheduleForOrg(routines, c.get("user").id, orgId, phrase, timezone, { allowOnce }), 200);
     },
   );
 
@@ -1136,6 +1198,92 @@ export function routineRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, routineId } = c.req.valid("param");
       return c.json(await getRoutineBrain(brainDeps(), c.get("user").id, orgId, routineId), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/routines/{routineId}/mcp-events",
+      tags,
+      security,
+      summary: "An MCP event routine's subscriptions, each with whether it listens now and its last error",
+      request: { params: RoutineParams },
+      responses: { 200: json(z.object({ subscriptions: z.array(McpEventSubscriptionSchema) })), ...errors },
+    }),
+    async (c) => {
+      const { orgId, routineId } = c.req.valid("param");
+      return c.json({ subscriptions: await listMcpEventSubscriptions(db, c.get("user").id, orgId, routineId) }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/routines/{routineId}/mcp-events",
+      tags,
+      security,
+      summary: "Subscribe the routine to a connected MCP server's notifications, or poll one of its read-only tools",
+      description:
+        "Refused (400): `mcp_events.not_mcp_routine`, `mcp_events.connection_not_found`, `mcp_events.agent_cannot_read` (the routine's agent has no read access to the server), `mcp_events.method`, `mcp_events.resource_invalid`, `mcp_events.filter_invalid`, `mcp_events.poll_tool_not_read`, `mcp_events.poll_interval`, `mcp_events.too_many` (10 per routine). Audited as `routine.mcp_event_subscribed`.",
+      request: { params: RoutineParams, body: body(McpEventSubscriptionInputSchema) },
+      responses: { 201: json(McpEventSubscriptionSchema), ...errors },
+    }),
+    async (c) => {
+      const { orgId, routineId } = c.req.valid("param");
+      return c.json(await createMcpEventSubscription(db, c.get("user").id, orgId, routineId, c.req.valid("json")), 201);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "patch",
+      path: "/organizations/{orgId}/routines/{routineId}/mcp-events/{subscriptionId}",
+      tags,
+      security,
+      summary: "Change a subscription (checked as when it was made)",
+      request: { params: McpEventSubscriptionParams, body: body(McpEventSubscriptionInputSchema.partial()) },
+      responses: { 200: json(McpEventSubscriptionSchema), ...errors },
+    }),
+    async (c) => {
+      const { orgId, subscriptionId } = c.req.valid("param");
+      return c.json(
+        await updateMcpEventSubscription(db, c.get("user").id, orgId, subscriptionId, c.req.valid("json")),
+        200,
+      );
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "delete",
+      path: "/organizations/{orgId}/routines/{routineId}/mcp-events/{subscriptionId}",
+      tags,
+      security,
+      summary: "Stop listening: the subscription is removed",
+      request: { params: McpEventSubscriptionParams },
+      responses: { 204: noContent[204], ...errors },
+    }),
+    async (c) => {
+      const { orgId, subscriptionId } = c.req.valid("param");
+      await deleteMcpEventSubscription(db, c.get("user").id, orgId, subscriptionId);
+      return c.body(null, 204);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/routines/{routineId}/mcp-events/{subscriptionId}/reconnect",
+      tags,
+      security,
+      summary: "Reconnect now: the last error cleared, the stream opened again (or the poll run) at the next tick",
+      request: { params: McpEventSubscriptionParams },
+      responses: { 200: json(McpEventSubscriptionSchema), ...errors },
+    }),
+    async (c) => {
+      const { orgId, subscriptionId } = c.req.valid("param");
+      return c.json(await reconnectMcpEventSubscription(db, c.get("user").id, orgId, subscriptionId), 200);
     },
   );
 

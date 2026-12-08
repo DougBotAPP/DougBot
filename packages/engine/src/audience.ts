@@ -2,6 +2,7 @@ import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, inArray, isNull, type SQL, schema, sql } from "@dougbot/db";
 import { type Agent, getAgent } from "./agents";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { isComputerBrain } from "./brains/types";
 import { caches } from "./cache";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
@@ -618,7 +619,7 @@ export async function audienceChanged(
   const planOwner = await planOwnerOf(db, orgId, after);
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "agent.audience_changed",
     target: { type: "agent", id: after.id },
     details: { from, to, ...(planOwner ? { planOwner } : {}), ...(via ? { via } : {}) },
@@ -820,7 +821,7 @@ export async function setAgentEditors(
     if (row) {
       await recordAudit(tx, {
         orgId,
-        actor: { type: "person", id: actorId },
+        ...actingFor(actorId),
         action: "agent.editors_changed",
         target: { type: "agent", id: agentId },
         details: { from: editorsOf(agent), to: editorsOf(row) },

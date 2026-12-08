@@ -158,4 +158,18 @@ describe("the glass's rules in every stylesheet", () => {
     expect(body?.body).toMatch(/font-feature-settings\s*:/);
     expect(body?.body).not.toContain("tnum");
   });
+
+  test("a code's boxes are never pills: a one-line field's round ends draw a box as tall as wide as an oval", () => {
+    // ADR 0273 addendum 2026-12-08: the glass rounds one-line fields fully, and `CodeInput`'s boxes are fields.
+    const pills = sheets.flatMap(({ path, css }) =>
+      rulesOf(css)
+        .filter(
+          ({ selector, body }) => /\.ac-input(?![\w-])/.test(selector) && /border-radius\s*:\s*(999|9999)px/.test(body),
+        )
+        .map(({ selector }) => ({ path, selector })),
+    );
+    expect(pills.length).toBeGreaterThan(0);
+    for (const pill of pills)
+      expect(pill).toEqual({ path: pill.path, selector: expect.stringContaining(".ac-code__box") });
+  });
 });

@@ -17,6 +17,7 @@ import {
 } from "@dougbot/db";
 import { enqueueAccountContact } from "./account-contacts";
 import { recordAudit } from "./audit";
+import { actingFor, allowAuditPurge } from "./audit-chain";
 import { orgMessageCount } from "./billing-link";
 import { caches } from "./cache";
 import { stopOrgWork } from "./cancel";
@@ -309,7 +310,7 @@ export async function closeForDeletion(
   const due = dueAt.toISOString();
   await recordAudit(tx, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "organization.deletion_scheduled",
     target: { type: "organization", id: orgId },
     details: { dueAt: due, via },
@@ -435,7 +436,7 @@ export async function restoreWorkspace(
       .where(eq(organizations.id, orgId));
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "organization.deletion_canceled",
       target: { type: "organization", id: orgId },
       details: { dueAt: dueAt.toISOString() },
@@ -577,6 +578,8 @@ export async function purgeWorkspace(deps: PurgeDeps, orgId: string, options: { 
       .from(githubAppInstallations)
       .where(eq(githubAppInstallations.orgId, orgId));
     // ponytail: one cascading delete; batch it by table if a workspace's delete ever outlives the job's renewed lease.
+    // Its audit trail goes with it: the only deletion the append-only trigger lets through (docs/adr/doug-0152).
+    await allowAuditPurge(tx, "workspace_deleted");
     await tx.delete(organizations).where(eq(organizations.id, orgId));
     return { computers, installs, requestedBy: row.requestedBy, via };
   });

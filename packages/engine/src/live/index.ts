@@ -27,6 +27,15 @@ export {
   writeCheckpoint,
 } from "./checkpoints";
 export {
+  type FileComment,
+  type FileCommentState,
+  fileCommentLine,
+  fileCommentOf,
+  OPEN_COMMENT,
+  setFileComment,
+  settleRunComments,
+} from "./comments";
+export {
   admitFileAgents,
   conversationFileId,
   ensureFileConversation,

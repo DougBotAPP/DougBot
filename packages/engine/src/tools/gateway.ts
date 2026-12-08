@@ -12,6 +12,7 @@ import { and, desc, eq, inArray, isNotNull, isNull, or, schema, sql } from "@dou
 import { ADMIN_TOOL } from "../admin-commands";
 import { auditsCall, callSubject, callTitle, recordToolCall, type ToolCallSubject } from "../agent-audit";
 import { getAgentCached } from "../agents";
+import { approvalActionTitle } from "../approval-action-title";
 import { editedFields, editNote } from "../approval-drafts";
 import {
   COMMAND_RULE_TOOL,
@@ -43,11 +44,26 @@ import { diagnosisOf } from "../connectors/mcp-recovery";
 import { answersAgentsOnly, consultationOrigin } from "../consultations";
 import { recordOutcome } from "../context/outcomes";
 import { sha256 } from "../crypto";
+import {
+  asksForAccess,
+  CATALOG_MASKED_AUDIT,
+  catalogEntryOf,
+  catalogLineage,
+  catalogToolNote,
+  getDataCatalog,
+  maskCatalogResult,
+} from "../data-catalog";
 import { provenReadOnly } from "../databases/guard";
 import { errorNumber, isUnexpectedError, ToolOffError } from "../errors";
 import { cutMarked, cutText, pgSafeJson, pgSafeText } from "../format";
 import { mergeReposOfCall, recordMergeDone, reposOfGithubCall } from "../git/repos";
-import { GUARDRAIL_AUDIT_ACTIONS, GUARDRAIL_REFUSALS, getGuardrailsConfig } from "../guardrails";
+import {
+  formatGuardrailPauseMessage,
+  GUARDRAIL_AUDIT_ACTIONS,
+  GUARDRAIL_REFUSALS,
+  getGuardrailsConfig,
+  guardrailPauseOf,
+} from "../guardrails";
 import {
   checkDomainPolicy,
   checkOutboundPolicy,
@@ -58,6 +74,7 @@ import {
   shouldScanToolForDlp,
 } from "../guardrails-dlp";
 import { HIDDEN_INSTRUCTIONS_CUE, hiddenHostsOf } from "../hidden-instructions";
+import { oneOffTaskOf } from "../once-tasks";
 import { recordRead } from "../outbound";
 import { ownerOnlyPerson, personalLostNote } from "../personal-use";
 import { PAYMENT_REFUSED, paymentStepOf, takePurchasePermit } from "../purchases";
@@ -353,6 +370,13 @@ export function aheadRefusal(tool: ToolDefinition, input: Record<string, unknown
   }
   return null;
 }
+
+/**
+ * Built-in sends a person may approve ahead for a one-off task they set up (`schedule_once`,
+ * docs/adr/doug-0153-one-off-scheduled-tasks.md): the exact message, to the exact recipient, for that one run. A
+ * recurring routine's run still can't make them (`toolPolicy`): only `run_approved_action` of the approved call does.
+ */
+export const ONE_OFF_AHEAD: ReadonlySet<string> = new Set(["whatsapp_send"]);
 
 /** Hash an approval is bound to: tool, scope, connection and the exact parameters. */
 export const actionHash = (action: {
@@ -713,18 +737,24 @@ export function createToolGateway(deps: {
     known?: Map<string, ToolDefinition>,
     heldBack?: string[],
   ): Promise<ToolDefinition[]> {
-    const [keys, all, level, decides] = await Promise.all([
+    const [keys, all, level, decides, catalog] = await Promise.all([
       grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId),
       known ?? allTools(ctx),
       effectiveApprovalsLevel(ctx.db, ctx, authority),
       creatorDecides(ctx, authority),
+      getDataCatalog(ctx.db, ctx.orgId),
     ]);
     const hand = await rightHandRoutine(ctx, authority, level);
     return [...all.values()]
       .filter((t) => isAllowed(accessWithNeeds(keys, t).state))
       .flatMap((t) => {
         const decision = policyFor(authority, t, level, decides, hand);
-        if (decision.action !== "refuse") return [asListed(t, decision, unaskedAtNever(level, t, authority))];
+        if (decision.action !== "refuse") {
+          const listed = asListed(t, decision, unaskedAtNever(level, t, authority));
+          // The source's own words from the data catalog (docs/adr/doug-0152-data-foundation.md).
+          const note = catalogToolNote(catalogEntryOf(catalog, t.connectionId));
+          return [note ? { ...listed, description: `${listed.description}${note}` } : listed];
+        }
         heldBack?.push(t.name);
         return [];
       })
@@ -783,13 +813,37 @@ export function createToolGateway(deps: {
   }
 
   /** A connector's call counts toward its usage (ADR 0103), whatever it returned. `approvalsGiven` 1: an approved one. */
+  /**
+   * A confidential or sensitive source's answer, masked before any model reads it (docs/adr/doug-0152-data-foundation.md):
+   * the shown content too, and the audit says what was found, never the data.
+   */
+  async function maskedByCatalog(tool: ToolDefinition, output: ToolOutput, ctx: ToolContext): Promise<ToolOutput> {
+    if (!tool.connectionId) return output;
+    const entry = catalogEntryOf(await getDataCatalog(ctx.db, ctx.orgId), tool.connectionId);
+    const masked = await maskCatalogResult(ctx.db, ctx.orgId, entry, output.content);
+    if (masked.findings.length === 0) return output;
+    const shownContent =
+      output.shownContent === undefined
+        ? undefined
+        : (await maskCatalogResult(ctx.db, ctx.orgId, entry, output.shownContent)).text;
+    await recordAudit(ctx.db, {
+      orgId: ctx.orgId,
+      actor: { type: "agent", id: ctx.agentId },
+      action: CATALOG_MASKED_AUDIT,
+      target: { type: "tool", id: tool.name },
+      details: { tool: tool.name, data: catalogLineage(entry), findings: masked.findings },
+      runId: ctx.runId || null,
+    }).catch(() => {});
+    return { ...output, content: masked.text, ...(shownContent === undefined ? {} : { shownContent }) };
+  }
+
   async function run(
     tool: ToolDefinition,
     input: Record<string, unknown>,
     ctx: ToolContext,
     approvalsGiven = 0,
   ): Promise<ToolOutput> {
-    const output = await outputOf(tool, input, ctx);
+    const output = await maskedByCatalog(tool, await outputOf(tool, input, ctx), ctx);
     if (tool.connector) {
       const { orgId, agentId } = ctx;
       const errors = output.isError ? 1 : 0;
@@ -880,10 +934,14 @@ export function createToolGateway(deps: {
     if (!tool)
       return no(`No tool named "${request.tool}": use its exact name (a big connector's find_tools gives it).`);
     const input = takeWhy(tool.inputSchema, request.input).input;
-    const refusal = aheadRefusal(tool, input);
+    const oneOffSend = request.oneOff === true && ONE_OFF_AHEAD.has(tool.name) && isBuiltIn(tool);
+    const refusal = oneOffSend ? null : aheadRefusal(tool, input);
     if (refusal) return no(refusal);
     const actions = tool.actions?.(input) ?? [];
-    if (toolKind(tool).kind !== "external" || (actions.length > 0 && actions.every((a) => actionLevel(a) === "read"))) {
+    if (
+      !oneOffSend &&
+      (toolKind(tool).kind !== "external" || (actions.length > 0 && actions.every((a) => actionLevel(a) === "read")))
+    ) {
       return no("This doesn't ask a person at its time: there is nothing to approve ahead.");
     }
     const access = accessWithNeeds(await freshGrantedKeys(ctx.db, ctx.orgId, ctx.agentId), tool);
@@ -898,6 +956,9 @@ export function createToolGateway(deps: {
     if (carriesCredential(input)) return no(CREDENTIAL_REFUSAL);
     const check = await checkToolCall(tool, input, ctx);
     if (!check.ok) return no(check.message);
+    // A one-off send meets the workspace's guardrails now, as the person sets it up, and again when it goes out.
+    const forced = oneOffSend ? await oneOffGuardrails(ctx, tool, input) : null;
+    if (forced && "refused" in forced) return no(forced.refused);
     const slot = await request.slot();
     const [owner, origin, workOrigin, level] = await Promise.all([
       ownerOf(ctx),
@@ -905,8 +966,9 @@ export function createToolGateway(deps: {
       ctx.runId ? workHomePlace(ctx.db, ctx.orgId, ctx.runId) : null,
       effectiveApprovalsLevel(ctx.db, ctx, authority),
     ]);
-    // An agent that never asks: nothing waits for approval, so the stored call is the run's to do at its time.
-    const unasked = unaskedAtNever(level, tool, authority);
+    // An agent that never asks: nothing waits for approval, so the stored call is the run's to do at its time. Not
+    // when the workspace says a person approves it (DLP, a mandatory approval): then a card, now.
+    const unasked = unaskedAtNever(level, tool, authority) && !forced?.asks;
     const described = tool.describe?.(input) ?? { title: tool.name, detail: canonicalJson(input) };
     const connectionId = tool.connectionId ?? null;
     const [approval] = await ctx.db
@@ -956,6 +1018,79 @@ export function createToolGateway(deps: {
       await countToolCall(ctx.db, { orgId, agentId, connector: tool.connector, approvalsAsked: 1 });
     }
     return { ok: true, approval };
+  }
+
+  /**
+   * Whether this routine run is a one-off task's (a person set it up, `trigger_type` `once`) and a person approved
+   * this exact call ahead for its slot, not run yet (`aheadFor`): only then may its run make a send no routine makes.
+   */
+  async function oneOffAheadApproved(
+    ctx: ToolContext,
+    authority: RunAuthority | null,
+    tool: ToolDefinition,
+    input: Record<string, unknown>,
+    level: ApprovalsLevel,
+  ) {
+    if (authority?.kind !== "routine" || !authority.brief || !UUID.test(authority.brief.routineId)) return false;
+    if (!(await oneOffTaskOf(ctx.db, ctx.orgId, authority.brief.routineId))) return false;
+    const hash = actionHash({
+      tool: tool.name,
+      scope: tool.scope,
+      connectionId: tool.connectionId ?? null,
+      params: takeWhy(tool.inputSchema, input).input,
+    });
+    return (await aheadFor(ctx, authority.brief, hash, level))?.status === "approved";
+  }
+
+  /**
+   * The workspace's guardrails for a one-off send approved ahead (docs/adr/doug-0153-one-off-scheduled-tasks.md),
+   * checked as the person sets it up: the kill switch, the recipients it allows and DLP refuse it then, not silently
+   * at its time; DLP set to ask and a mandatory approval make a card even for an agent that never asks. `asks`: null
+   * when nothing does.
+   */
+  async function oneOffGuardrails(
+    ctx: ToolContext,
+    tool: ToolDefinition,
+    input: Record<string, unknown>,
+  ): Promise<{ refused: string } | { asks: boolean }> {
+    const guardrails = await getGuardrailsConfig(ctx.db, ctx.orgId);
+    const pause = guardrailPauseOf(guardrails, { agentId: ctx.agentId, personWaiting: false });
+    if (pause) return { refused: `${formatGuardrailPauseMessage(pause)} ${GUARDRAIL_NOTE}` };
+    if (guardrails.outbound.emailDomainsMode !== "off" || guardrails.outbound.whatsappMode !== "off") {
+      const verdict = checkOutboundPolicy(tool.name, tool.scope, input, guardrails.outbound);
+      if (!verdict.allowed) {
+        return {
+          refused: `Blocked by the workspace's recipient policy: ${verdict.reason ?? "that recipient is not allowed"}. ${GUARDRAIL_NOTE}`,
+        };
+      }
+    }
+    let asks = false;
+    if (guardrails.dlp.mode !== "off" && shouldScanToolForDlp(tool, guardrails.dlp.scope, true)) {
+      const scan = scanDlpInput(input, guardrails.dlp);
+      if (scan.matched) {
+        const found = scan.findings.map((f) => `${f.detector}(${f.count})`).join(", ");
+        // Redacting would change the words the person approves: a one-off send is refused instead.
+        if (guardrails.dlp.mode === "block" || guardrails.dlp.mode === "redact") {
+          return {
+            refused: `Blocked by the workspace's DLP policy: sensitive data detected (${found}). Remove it and try again. ${GUARDRAIL_NOTE}`,
+          };
+        }
+        asks = true;
+      }
+    }
+    const mandatory = matchesMandatoryApproval(
+      {
+        name: tool.name,
+        scope: tool.scope,
+        connectionId: tool.connectionId ?? null,
+        connector: null,
+        sensitive: tool.sensitive,
+        opensPullRequest: tool.opensPullRequest,
+      },
+      input,
+      guardrails.requireApproval,
+    );
+    return { asks: asks || mandatory.matched };
   }
 
   /**
@@ -1324,6 +1459,7 @@ export function createToolGateway(deps: {
           reason: outcome === "done" ? null : shown(output.shownContent ?? output.content),
           approvalId: approval.id,
           personalOf: tool.ownerUserId ?? null,
+          data: catalogLineage(catalogEntryOf(await getDataCatalog(ctx.db, ctx.orgId), tool.connectionId)),
         });
       }
     }
@@ -1349,9 +1485,14 @@ export function createToolGateway(deps: {
       // An action approved ahead, by its id (`run_approved_action`): its stored call goes the way a direct call
       // does, with its reason, so the approval it meets below is the one a person gave for this run.
       const named = all.get(call.name);
+      /** The stored call is a one-off send a person approved ahead (`ONE_OFF_AHEAD`). */
+      let approvedOneOff = false;
       if (named?.name === RUN_APPROVED_ACTION && isBuiltIn(named)) {
         const stored = await storedAhead(ctx, call.input.id);
-        if (stored) call = { ...call, name: stored.tool, input: { why: stored.why, ...stored.params } };
+        if (stored) {
+          call = { ...call, name: stored.tool, input: { why: stored.why, ...stored.params } };
+          approvedOneOff = ONE_OFF_AHEAD.has(stored.tool);
+        }
       }
       let directoryTool: ToolDefinition | undefined;
       let unknownInDirectory: string | null = null;
@@ -1456,23 +1597,27 @@ export function createToolGateway(deps: {
         if (!tool) return Promise.resolve();
         const kind = toolKind(tool).kind;
         if (!auditsCall(kind, tool, outcome)) return Promise.resolve();
-        return recordToolCall(ctx.db, {
-          orgId: ctx.orgId,
-          agentId: ctx.agentId,
-          runId: ctx.runId || null,
-          channelId: actionChannel || null,
-          authority,
-          tool: tool.name,
-          kind,
-          connector: tool.connectorLabel ?? null,
-          title: callTitle(tool, auditedInput()),
-          input: auditedInput(),
-          outcome,
-          approvalRules: approvedBy,
-          unasked: unasked && outcome !== "refused",
-          personalOf: tool.ownerUserId ?? null,
-          ...extra,
-        });
+        const at = tool;
+        return getDataCatalog(ctx.db, ctx.orgId).then((catalog) =>
+          recordToolCall(ctx.db, {
+            orgId: ctx.orgId,
+            agentId: ctx.agentId,
+            runId: ctx.runId || null,
+            channelId: actionChannel || null,
+            authority,
+            tool: at.name,
+            kind,
+            connector: at.connectorLabel ?? null,
+            title: callTitle(at, auditedInput()),
+            input: auditedInput(),
+            outcome,
+            approvalRules: approvedBy,
+            unasked: unasked && outcome !== "refused",
+            personalOf: at.ownerUserId ?? null,
+            data: catalogLineage(catalogEntryOf(catalog, at.connectionId)),
+            ...extra,
+          }),
+        );
       };
       /**
        * `outcome`: what the audit says; none for a call that never really was one (a malformed input). `ran`: the
@@ -1565,19 +1710,27 @@ export function createToolGateway(deps: {
       const builtIn = isBuiltIn(tool);
       const decides = level === "risky" && (await creatorDecides(ctx, authority));
       // A call that only looks is judged as at the default level: an agent that always asks asks for changes.
-      const decision = policyFor(
+      const policyDecision = policyFor(
         authority,
         tool,
         tool.looksOnly?.(call.input) ? DEFAULT_APPROVALS_LEVEL : level,
         decides,
         await rightHandRoutine(ctx, authority, level),
       );
-      if (decision.action === "refuse") {
+      // A one-off task's send its creator approved ahead for this very run goes the way an approved call goes (the
+      // approval below is the one they gave); without that approval, it stays refused like any routine's.
+      const oneOffAllowed =
+        policyDecision.action === "refuse" &&
+        approvedOneOff &&
+        isBuiltIn(tool) &&
+        (await oneOffAheadApproved(ctx, authority, tool, call.input, level));
+      if (policyDecision.action === "refuse" && !oneOffAllowed) {
         return finish(
-          { content: decision.reason, isError: true, data: { code: "tool.not_allowed", refusal: "policy" } },
+          { content: policyDecision.reason, isError: true, data: { code: "tool.not_allowed", refusal: "policy" } },
           "refused",
         );
       }
+      const decision: PolicyDecision = oneOffAllowed ? { action: "approve" } : policyDecision;
       // A directory's search lists only tools the agent already holds; each real tool is checked on its own.
       if (tool !== directoryTool) {
         const granted = await freshGrantedKeys(ctx.db, ctx.orgId, ctx.agentId);
@@ -1748,7 +1901,11 @@ export function createToolGateway(deps: {
        * The workspace holds this call for a person: nothing lifts that ("Aprovar sempre", a routine's own job, a
        * standing rule, a merge allowed alone, "Nunca perguntar"), and its card offers no "Aprovar sempre".
        */
-      const forced = dlpAsks ?? mandatoryAsks;
+      // A source the data catalog classifies sensitive: a person approves every access (docs/adr/doug-0152-data-foundation.md).
+      const catalogAsks = asksForAccess(catalogEntryOf(await getDataCatalog(ctx.db, ctx.orgId), tool.connectionId))
+        ? "The workspace's data catalog classifies this source as sensitive: a person approves every access."
+        : null;
+      const forced = dlpAsks ?? mandatoryAsks ?? catalogAsks;
       if (forced) {
         approves = true;
         unasked = false;
@@ -1980,7 +2137,10 @@ export function createToolGateway(deps: {
             connectionId,
             params: call.input,
             actionHash: actionHash({ tool: tool.name, scope: tool.scope, connectionId, params: call.input }),
-            title: cutMarked(described.title, 300),
+            title: cutMarked(
+              approvalActionTitle({ tool: tool.name, title: described.title, why, params: call.input }),
+              300,
+            ),
             detail: cutMarked(described.detail ?? "", APPROVAL_DETAIL_CHARS),
             why,
             origin: authority ? approvalOrigin(authority) : null,

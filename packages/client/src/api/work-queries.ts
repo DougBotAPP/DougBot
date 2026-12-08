@@ -19,6 +19,7 @@ import type {
   IssuePatch,
   IssueProjectRef,
   IssueStatus,
+  McpEventSubscriptionInput,
   Routine,
   RoutineBrain,
   RoutineBrainInput,
@@ -407,6 +408,39 @@ export const useRoutineHook = (orgId: string, id: string | null) => {
   });
 };
 
+/** An MCP event routine's subscriptions (doug-0159), refreshed every 15 s while shown: whether each one listens. */
+export const useRoutineMcpEvents = (orgId: string, id: string | null) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.routineMcpEvents(orgId, id ?? ""),
+    queryFn: () => api.routines.mcpEvents(orgId, id ?? ""),
+    enabled: Boolean(id),
+    refetchInterval: 15_000,
+  });
+};
+
+/** Add, change, remove or reconnect one of a routine's MCP event subscriptions. */
+export function useRoutineMcpEventAction(orgId: string, id: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (
+      action:
+        | { kind: "add"; input: McpEventSubscriptionInput }
+        | { kind: "update"; subscriptionId: string; patch: Partial<McpEventSubscriptionInput> }
+        | { kind: "remove"; subscriptionId: string }
+        | { kind: "reconnect"; subscriptionId: string },
+    ): Promise<void> => {
+      if (action.kind === "add") await api.routines.addMcpEvent(orgId, id, action.input);
+      else if (action.kind === "update")
+        await api.routines.updateMcpEvent(orgId, id, action.subscriptionId, action.patch);
+      else if (action.kind === "remove") await api.routines.removeMcpEvent(orgId, id, action.subscriptionId);
+      else await api.routines.reconnectMcpEvent(orgId, id, action.subscriptionId);
+    },
+    onSettled: () => void qc.invalidateQueries({ queryKey: keys.routineMcpEvents(orgId, id) }),
+  });
+}
+
 /**
  * A new address, a new signing secret (its `secret` shown once) or none, and Testar ("Ligar e testar" on a routine
  * turned off, since a test needs it on).
@@ -475,11 +509,18 @@ export function useWebhookSetupAction(orgId: string, provider: WebhookProvider) 
   });
 }
 
-export const useScheduleParse = (orgId: string, phrase: string, enabled: boolean, timezone?: string) => {
+export const useScheduleParse = (
+  orgId: string,
+  phrase: string,
+  enabled: boolean,
+  timezone?: string,
+  /** A single moment is an answer too (the one-off task's box). */
+  allowOnce = false,
+) => {
   const api = useApi();
   return useQuery({
-    queryKey: ["org", orgId, "routines", "parse", phrase, timezone ?? ""] as const,
-    queryFn: () => api.routines.parseSchedule(orgId, phrase, timezone),
+    queryKey: ["org", orgId, "routines", "parse", phrase, timezone ?? "", allowOnce] as const,
+    queryFn: () => api.routines.parseSchedule(orgId, phrase, timezone, allowOnce ? { allowOnce } : undefined),
     enabled,
     placeholderData: (prev) => prev,
     staleTime: Number.POSITIVE_INFINITY,

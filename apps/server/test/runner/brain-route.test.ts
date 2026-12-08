@@ -6,19 +6,26 @@ import {
   GEMINI_ROUTE_PROTOCOL,
   MACHINE_OPS,
   MACHINE_PROTOCOL_VERSION,
+  PLAN_IMAGE_PROTOCOL,
   ROUTE_PROTOCOL,
 } from "@dougbot/adapters/machine-protocol";
 import { BrainManager } from "../../runner/brain";
 import {
+  AGY_IMAGE_AGENT,
   AGY_ROUTE_AGENT,
   agyRouteAnswer,
   agyRouteArgs,
+  CODEX_IMAGE_OFF,
   CODEX_ROUTE_OFF,
   claudeRouteAnswer,
   claudeRouteArgs,
+  codexImageArgs,
   codexRouteArgs,
   jsonInText,
   newestLuna,
+  pictureInEvents,
+  pictureType,
+  planImagePrompt,
   routeWithPlan,
 } from "../../runner/brain-route";
 import { handleRequest, NEW_WORK_OPS, OP_ROUTES } from "../../runner/handlers";
@@ -413,3 +420,62 @@ test.if(posix)("a Gemini route needs an account, and refuses the CLIs that have 
   expect(await errorCode(() => routeWithPlan({ ...req, account: ACCOUNT }, { platform: "win32" }))).toBe("not_allowed");
   expect(await errorCode(() => routeWithPlan({ ...req, kind: "grok" } as BrainRouteRequest, {}))).toBe("bad_request");
 });
+
+test("pictures on a plan (protocol 82): Codex with its image tool alone, Gemini with generate_image alone", () => {
+  expect(MACHINE_PROTOCOL_VERSION).toBeGreaterThanOrEqual(PLAN_IMAGE_PROTOCOL);
+  const args = codexImageArgs({ lastFile: "/tmp/last" });
+  expect(CODEX_IMAGE_OFF).not.toContain("image_generation");
+  for (const feature of CODEX_IMAGE_OFF) expect(args).toContain(feature);
+  expect(args.slice(args.indexOf("--enable"), args.indexOf("--enable") + 2)).toEqual(["--enable", "image_generation"]);
+  expect(args).toContain("--ephemeral");
+  expect(args).not.toContain("--output-schema");
+  const agy = agyRouteArgs({ prompt: "p", image: true });
+  expect(agy[agy.indexOf("--agent") + 1]).toBe(AGY_IMAGE_AGENT);
+  expect(agy).toContain("--sandbox");
+  expect(agyRouteArgs({ prompt: "p" })).not.toContain("--dangerously-skip-permissions");
+  expect(planImagePrompt("a green cube", "16:9")).toContain("Aspect ratio 16:9.");
+  expect(planImagePrompt("a green cube")).toContain("<description>\na green cube\n</description>");
+  expect(pictureType(Buffer.from("not a picture at all"))).toBeNull();
+  expect(pictureInEvents(`${JSON.stringify({ item: { type: "imageGeneration", savedPath: "/x/ig.png" } })}\n`)).toEqual(
+    {
+      path: "/x/ig.png",
+    },
+  );
+});
+
+test.skipIf(!posix)("Codex draws a picture on its plan: answered inline, taken out of its folder", async () => {
+  const { home, deps, codex } = folders();
+  const reply = await routeWithPlan(
+    request({ kind: "codex", account: ACCOUNT, prompt: "a green cube", schema: {}, image: { aspect: "1:1" } }),
+    deps,
+  );
+  if ("busy" in reply) throw new Error("busy");
+  expect(reply.image?.contentType).toBe("image/png");
+  expect(Buffer.from(reply.image?.base64 ?? "", "base64").byteLength).toBeGreaterThan(40);
+  expect(reply.usage.input).toBe(500);
+  expect(readdirSync(path.join(home, "generated_images", "01a17ab8-bb80-7d22-b98e-b2ad4ec03ce9"))).toEqual([]);
+  const image = codex().find((l) => l.image);
+  expect(String(image?.prompt)).toContain("Aspect ratio 1:1.");
+  // No model lookup: the plan's own default draws.
+  expect(codex().filter((l) => (l.args as string[] | undefined)?.[0] === "debug")).toHaveLength(0);
+});
+
+test.skipIf(!posix)(
+  "a plan that draws nothing says why; Claude draws no pictures; a bad aspect is refused",
+  async () => {
+    const { deps } = folders();
+    const err = await routeWithPlan(
+      request({ kind: "codex", account: ACCOUNT, prompt: "NO_PICTURE", schema: {}, image: {} }),
+      deps,
+    ).catch((e: unknown) => e);
+    expect(String((err as Error).message)).toContain("image limit");
+    expect(await errorCode(() => routeWithPlan(request({ kind: "claude_code", schema: {}, image: {} }), deps))).toBe(
+      "bad_request",
+    );
+    expect(
+      await errorCode(() =>
+        routeWithPlan(request({ kind: "codex", schema: {}, image: { aspect: "wide; rm -rf" } }), deps),
+      ),
+    ).toBe("bad_request");
+  },
+);

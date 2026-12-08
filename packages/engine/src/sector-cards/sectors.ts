@@ -1,6 +1,7 @@
 import type { ApprovalPortal } from "@dougbot/adapters";
 import { and, type Database, desc, eq, gt, inArray, lte, schema, sql } from "@dougbot/db";
 import type { AgendaTone } from "@dougbot/ui/blocks/spec";
+import { approvalActionTitle } from "../approval-action-title";
 import { portalColumnOf, portalToSchedule } from "../approval-portal";
 import { listApprovals } from "../approvals";
 import { listProposals } from "../context/proposals";
@@ -10,7 +11,7 @@ import { taskSeenSql } from "../task-access";
 import { listVideoReviews } from "../video-reviews";
 import { whatsappAgentState } from "../whatsapp/agent";
 import { CALENDAR_EVENTS, type CalendarReader, type DayEvent, dayBounds } from "./google-calendar";
-import type { CardWords } from "./words";
+import { type CardWords, cardLang } from "./words";
 
 /**
  * Each sector the right hand brings as a card (docs/adr/doug-0020-doug-sector-cards.md §2), read in code from stored
@@ -259,6 +260,8 @@ async function approvals(q: SectorInput): Promise<SectorCard | null> {
   if (list.length === 0) return null;
   const w = q.words;
   const newest = list[0];
+  const oldest = list.at(-1);
+  const oldestTitle = oldest ? approvalActionTitle(oldest, cardLang(q.locale)) : "";
   return {
     sector: "approvals",
     title: w.approvals,
@@ -268,7 +271,7 @@ async function approvals(q: SectorInput): Promise<SectorCard | null> {
     spec: {
       parts: [
         source("approvals", w.approvals, w.waitingCount(list.length)),
-        text(w.approvalsText(list.length, cutText(list.at(-1)?.title ?? "", 120))),
+        text(w.approvalsText(list.length, cutText(oldestTitle, 120))),
         actions([{ label: w.approvalsOpen, primary: true, open: { place: "approvals" } }]),
       ],
     },

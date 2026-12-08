@@ -280,15 +280,28 @@ describe("search filters (ADR 0123)", () => {
       ])
       .returning();
     for (const r of rows) await indexSource(deps(f), { orgId: f.org.id, kind: "message", sourceId: r.id });
-    const client = (f.db as unknown as { $client: { query: Query } }).$client;
+    const client = (f.db as unknown as { $client: { query: Query; transaction: Transaction } }).$client;
     const query = client.query.bind(client);
+    const transaction = client.transaction.bind(client);
     const seen: { sql: string; params?: unknown[] }[] = [];
-    client.query = (sql, params, opts) => {
-      seen.push({ sql, params });
-      return query(sql, params, opts);
-    };
+    const spy =
+      (run: Query): Query =>
+      (sql, params, opts) => {
+        seen.push({ sql, params });
+        return run(sql, params, opts);
+      };
+    client.query = spy(query);
+    // The search runs in a transaction of its own, under `statement_timeout` (ADR 0167): its queries are the
+    // transaction's.
+    client.transaction = (callback) =>
+      transaction((tx) => {
+        const watched = spy(tx.query.bind(tx));
+        // The transaction is frozen: the callback gets one like it, with the watched `query`.
+        return callback(Object.defineProperty(Object.create(tx), "query", { value: watched }));
+      });
     const hits = await searchForUser(deps(f), f.owner.id, f.org.id, { text: "", messages: { authorType: "person" } });
     client.query = query;
+    client.transaction = transaction;
     expect(bodies(hits)).toEqual(["now"]);
     const search = seen.find((s) => s.sql.includes("search_documents"));
     const plan = (await query(`explain (analyze, costs off) ${search?.sql}`, search?.params)) as {
@@ -302,3 +315,4 @@ describe("search filters (ADR 0123)", () => {
 });
 
 type Query = (sql: string, params?: unknown[], opts?: unknown) => Promise<unknown>;
+type Transaction = (callback: (tx: { query: Query }) => Promise<unknown>) => Promise<unknown>;

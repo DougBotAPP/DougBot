@@ -22,6 +22,7 @@ import {
 } from "@dougbot/db";
 import { getAgentCached, workspaceHomeId } from "../agents";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { isChannelMember } from "../channels";
 import { answersAgentsOnly, consultationOrigin } from "../consultations";
 import { openPersonAgentDm } from "../dms";
@@ -397,7 +398,7 @@ export async function noteComputerTaken(
   if (input.audit) {
     await recordAudit(deps.db, {
       orgId: input.orgId,
-      actor: { type: "person", id: input.actorId },
+      ...actingFor(input.actorId),
       action: "desktop.control_taken",
       target: { type: "agent", id: input.agentId },
       details: input.audit,
@@ -1507,7 +1508,9 @@ export async function waitIfPersonInControl(
     const from = open.runId;
     if (from && (await runIsLive(db, ctx.orgId, from))) {
       return {
-        content: `${busy} Try again later. In your reply say someone is using your screen and that handing it back lets you go on; never that you can't open it.`,
+        // Another task of the agent waits on that screen (docs/adr/doug-0152-task-scoped-cards.md): only the screen is
+        // taken, so this task goes on with everything else.
+        content: `${busy} Try again later. Your other tools still work: go on with whatever doesn't need the ${SCREENS[open.screen].what}. In your reply say someone is using your screen and that handing it back lets you go on; never that you can't open it.`,
         isError: true,
       };
     }

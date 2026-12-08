@@ -152,6 +152,7 @@ export const desktopEn = {
       stopped: "{{agent}} stopped using your apps",
     },
     open: "Open DougBot",
+    newWindow: "New window",
     prefs: "Preferences…",
     quit: "Quit DougBot",
     pausedFor1h: "Paused for 1 hour",
@@ -213,6 +214,13 @@ export const desktopEn = {
     addLead: "The ones you have stay here, each with its own sign-in.",
     /** Adding a workspace with DougBot's own server signed in here: a new one there, as the quiet line. */
     addCloud: "Create a workspace on DougBot",
+  },
+  /** The first screen where this build carries the server (docs/adr/doug-0154-start-here.md): a new team here. */
+  start: {
+    title: "Build your AI team.",
+    lead: "Your agents work on this {{device}}, free, while it's on.",
+    /** Under Start: one's own server instead, its link `place.haveOneLink`. */
+    haveServerAsk: "Have a server already?",
   },
   /**
    * The first screen (FirstRun.tsx, docs/adr/doug-0060-animations.md addendum 2026-12-05): one's own server or
@@ -415,6 +423,7 @@ export const desktopEn = {
     hereTailnet: "Runs here · on your Tailscale network",
     open: "Open",
     openNow: "Open now",
+    openNewWindow: "Open in a new window",
     add: "Add a server…",
     manage: "Manage servers…",
     more: "More for {{host}}",
@@ -1073,6 +1082,10 @@ export const desktopEn = {
     tailnetOff: "Connect Tailscale on this {{device}} to open DougBot.",
     tailnetUp: "In the terminal: sudo tailscale up",
     tailnetTray: "Open it from its icon by the clock.",
+    /** Tailscale is connected here, and the server's Tailscale address still doesn't answer. */
+    tailnetSilent:
+      "Tailscale is connected, but DougBot doesn't answer at its address on this {{device}} yet · trying again…",
+    tailnetDns: "Check that Tailscale's DNS setting is on in its preferences.",
     onlyHere: "Use only on this {{device}}",
     start: "Start it",
     copy: "Copy details",
@@ -1104,6 +1117,7 @@ export const desktopEn = {
     quit: "Quit DougBot",
     servers: "Servers",
     file: "File",
+    newWindow: "New window",
     newChannel: "New channel",
     newAgent: "New agent",
     search: "Search or ask…",

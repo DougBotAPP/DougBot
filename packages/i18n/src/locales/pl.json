@@ -2669,7 +2669,14 @@
       "monthlyNone": "Bez limitu",
       "spent": "Zużyte w tym miesiącu: {{spent}} z {{limit}} kredytów.",
       "spentNoLimit": "Zużyte w tym miesiącu: {{spent}} kredytów. Rozmowy zatrzymują się dopiero, gdy skończy się saldo.",
-      "pickerLeadHouse": "Posłuchaj każdego głosu jako {{name}} i wybierz. Każda próbka kosztuje jeden lub dwa kredyty."
+      "pickerLeadHouse": "Posłuchaj każdego głosu jako {{name}} i wybierz. Każda próbka kosztuje jeden lub dwa kredyty.",
+      "gemini": "Gemini Live",
+      "geminiOwn": "Głos Google z kluczem Gemini tego workspace’u. Rozliczany za token z budżetu każdego agenta.",
+      "geminiPlatform": "Głos Google z własnym kluczem Gemini tej instalacji. Rozliczany za token z budżetu każdego agenta.",
+      "geminiNoKey": "Gemini Live potrzebuje klucza Gemini. Dodaj klucz albo wybierz inny głos.",
+      "geminiAddKey": "Dodaj klucz Gemini",
+      "geminiPhone": "Gemini Live dzwoni ze strony i z aplikacji na komputer. Z telefonu rozmowy idą przez GPT-Live, gdy jest do niego klucz.",
+      "pickerLeadGemini": "Posłuchaj każdego głosu jako {{name}} i wybierz jeden. Każda próbka to krótka sesja Gemini Live."
     },
     "phoneLine": {
       "title": "Połączenia telefoniczne",
@@ -2720,6 +2727,15 @@
         "brazilian": "Brazylijski",
         "filipino": "Filipiński",
         "southernUs": "Południe USA"
+      },
+      "trait": {
+        "breezy": "Swobodny",
+        "informative": "Rzeczowy",
+        "excitable": "Pobudzony",
+        "firm": "Stanowczy",
+        "youthful": "Młodzieńczy",
+        "upbeat": "Pogodny",
+        "bright": "Jasny"
       }
     },
     "errors": {
@@ -2742,7 +2758,10 @@
       "noHouse": "Głos domowy nie jest tu dostępny.",
       "badLimit": "Limit to całkowita liczba kredytów.",
       "agentForbidden": "Nie możesz tutaj rozmawiać z tym agentem.",
-      "tooManyAgents": "W rozmowie może być najwyżej 5 agentów."
+      "tooManyAgents": "W rozmowie może być najwyżej 5 agentów.",
+      "noGemini": "Gemini Live nie jest tu dostępny.",
+      "noGeminiKey": "Gemini Live potrzebuje klucza Gemini w tego workspace’u.",
+      "geminiApp": "Rozmowy tutaj używają Gemini Live. Zadzwoń ze strony lub z aplikacji na komputer."
     }
   },
   "missions": {
@@ -10822,7 +10841,7 @@
     "skipFailed": "Nie udało się pominąć pytania. Spróbuj ponownie.",
     "dismissed": "Pytanie pominięte przez: {{name}}.",
     "dismissedByYou": "Pominięto to pytanie.",
-    "orAnswerInChat": "Albo odpowiedz w czacie poniżej"
+    "answerHere": "Odpowiedz tutaj na karcie lub zacytuj to pytanie na czacie"
   },
   "approval": {
     "expiredChip": "Wygasło · {{when}}",
@@ -11045,9 +11064,13 @@
       "unapproved": "Nikt nie zatwierdził tego na czas, więc nic nie zrobiono."
     },
     "titles": {
-      "run_code": "Uruchom kod {{language}}",
+      "run_code": "Wykonać działanie na komputerze",
+      "run_as_admin": "Wykonać działanie administratora na komputerze",
+      "run_code_keys": "Użyć zapisanego klucza {{keys}}",
+      "run_code_push": "Wysłać zmiany do repozytorium",
+      "run_code_github": "Zaktualizować GitHub bezpośrednio",
       "upload_file": "Wyślij {{path}} na Drive",
-      "run_skill_script": "Uruchom skrypt {{path}} umiejętności {{skill}}",
+      "run_skill_script": "Użyć umiejętności {{skill}}",
       "post_message": "Opublikuj na #{{channel}}",
       "request_permission": "Włącz: {{permission}}",
       "delete_branches_one": "Usuń {{count}} gałąź w {{repo}}",
@@ -13840,6 +13863,10 @@
       "label": "Publikowanie",
       "description": "Publikowanie na koncie, ze zdjęciami lub filmem z Drive. Usunięcie posta wymaga zatwierdzenia."
     },
+    "x_dm_write": {
+      "label": "Wysyłanie wiadomości prywatnych",
+      "description": "Przygotowanie wiadomości prywatnej z konta do jednej osoby. Każda jest kartą, która wychodzi dopiero, gdy ktoś naciśnie Wyślij."
+    },
     "threads_posts_read": {
       "label": "Czytanie postów",
       "description": "Czytanie postów konta, odpowiedzi, wzmianek i wyników."
@@ -14806,6 +14833,16 @@
     }
   },
   "routines": {
+    "sleeps": {
+      "title": "Rutyny zatrzymują się, gdy ten komputer śpi",
+      "text": "Serwer, który jest zawsze włączony, pozwala agentom pracować dniem i nocą.",
+      "here": "Ten komputer",
+      "hereState": "Zatrzymuje się w uśpieniu",
+      "server": "Serwer",
+      "serverState": "Zawsze włączony",
+      "move": "Przenieś na serwer",
+      "later": "Nie teraz"
+    },
     "filters": "Filtruj rutyny",
     "agentFilter": "Agent",
     "ai": {
@@ -15377,6 +15414,9 @@
       "portal": {
         "adjust_requested": "Klient poprosił o zmiany w portalu",
         "post_approved": "Post zatwierdzony w portalu"
+      },
+      "mcp": {
+        "event": "Serwer MCP wysłał zdarzenie"
       }
     },
     "when": {
@@ -15426,7 +15466,16 @@
         "when_past": "Ten moment już minął.",
         "when_nonexistent": "Ta godzina nie istnieje w tej strefie czasowej (zmiana czasu).",
         "when_unreadable": "Nie udało się ustalić kiedy. Spróbuj „jutro o 9:00”."
-      }
+      },
+      "type": {
+        "label": "Rodzaj",
+        "once": "Zadanie jednorazowe",
+        "recurring": "Rutyna cykliczna"
+      },
+      "onceWhen": "Kiedy",
+      "oncePlaceholder": "Np. jutro o 17:00",
+      "onceRepeats": "To się powtarza. Wybierz Rutyna cykliczna.",
+      "newOnce": "Nowe zadanie jednorazowe"
     },
     "copyName": "{{name}} (kopia)",
     "state": {
@@ -15591,7 +15640,57 @@
     },
     "pausedRunningToast": "Rutyna wstrzymana. Trwające uruchomienie też zostało zatrzymane.",
     "deleteBodyRunning": "Przestanie działać i zniknie z listy, a trwające uruchomienie też się zatrzyma. Wcześniejsze uruchomienia zostaną w historii.",
-    "detailsHidden": "Widzą to tylko twórca, właściciel agenta, osoby, które mogą edytować agenta, administratorzy i osoby w rozmowie."
+    "detailsHidden": "Widzą to tylko twórca, właściciel agenta, osoby, które mogą edytować agenta, administratorzy i osoby w rozmowie.",
+    "onceChip": "Zadanie jednorazowe",
+    "recurringChip": "Cykliczne",
+    "kindLabel": "Rodzaj",
+    "kind": {
+      "all": "Wszystkie",
+      "recurring": "Rutyny",
+      "once": "Zadania jednorazowe",
+      "done": "Gotowe"
+    },
+    "mcpEvents": {
+      "title": "Zdarzenia serwerów MCP",
+      "intro": "Agent zaczyna, gdy połączony serwer MCP wyśle coś pasującego. To, co wysyła serwer, trafia do agenta jako treść z zewnątrz, nigdy jako polecenie.",
+      "afterSave": "Najpierw zapisz rutynę. Potem wybierz serwer MCP, na który czeka.",
+      "hidden": "Tylko osoby zarządzające tą rutyną widzą serwery, na które czeka.",
+      "empty": "Ta rutyna nie czeka jeszcze na żaden serwer MCP.",
+      "noServers": "Nie połączono jeszcze żadnego serwera MCP. Połącz jeden w ustawieniach konektorów.",
+      "server": "Serwer MCP",
+      "mode": "Czekaj na",
+      "modes": {
+        "notifications": "Powiadomienia",
+        "resource": "Zmiana zasobu",
+        "poll": "Sprawdzane narzędzie"
+      },
+      "method": "Powiadomienie",
+      "methodHint": "Nazwa powiadomienia, na przykład notifications/message. Nazwa kończąca się na /* obejmuje wszystkie powiadomienia pod nią, a * obejmuje wszystkie.",
+      "resource": "Adres zasobu",
+      "pollTool": "Narzędzie, które tylko czyta",
+      "pollEvery": "Sprawdzaj co (minuty)",
+      "filter": "Filtr (opcjonalny)",
+      "filterHint": "JSON z equals (wartość pod ścieżką zdarzenia) lub contains (tekst w niej). Każdy wpis musi pasować.",
+      "filterInvalid": "Ten filtr nie jest poprawnym JSON.",
+      "add": "Dodaj",
+      "listening": "Nasłuchuje",
+      "waiting": "Jeszcze nie nasłuchuje",
+      "lastEvent": "Ostatnie zdarzenie {{when}}",
+      "polls": "{{tool}} co {{minutes}} min",
+      "reconnect": "Połącz ponownie",
+      "remove": "Usuń",
+      "errors": {
+        "agentCannotRead": "Agent rutyny nie może czytać tego serwera MCP. Najpierw daj mu dostęp do odczytu.",
+        "pollToolNotRead": "Wybierz narzędzie tego serwera MCP, które tylko czyta.",
+        "method": "Powiadomienie wygląda jak notifications/message, notifications/* lub *.",
+        "resourceInvalid": "Zasób to adres taki jak file:///report.md.",
+        "filterInvalid": "Tego filtra nie można użyć. Sprawdź jego ścieżki i wartości.",
+        "pollInterval": "Sprawdzaj od co minutę do raz dziennie.",
+        "tooMany": "Rutyna czeka najwyżej na 10 serwerów.",
+        "connectionNotFound": "Ten serwer MCP nie jest już połączony.",
+        "notMcpRoutine": "Ta rutyna nie startuje od zdarzeń MCP."
+      }
+    }
   },
   "filters": {
     "clear": "Wyczyść: {{name}}",
@@ -15988,7 +16087,8 @@
     "editLinkNote": "Ta umiejętność pochodzi z linku: „Aktualizuj z linku” zastąpi to, co tu zmienisz.",
     "newVersion": "Zapisanie tworzy nową wersję.",
     "tab": {
-      "github": "Link do GitHuba",
+      "github": "GitHub",
+      "computer": "Komputer",
       "zip": "Prześlij .zip",
       "write": "Napisz"
     },
@@ -16041,6 +16141,14 @@
     "zipNotZip": "{{name}} to nie .zip. Wyślij folder skilla skompresowany do .zip.",
     "zipFromChat": "{{name}}, z pliku {{file}} wysłanego w rozmowie",
     "zipMissing": "Wybierz plik .zip.",
+    "computerLooking": "Szukam umiejętności na Twoim komputerze…",
+    "computerLead": "Umiejętności Claude Code i Codex na {{computer}}. Nowe są już zaznaczone.",
+    "computerPick": "Komputer",
+    "computerNone": "{{computer}} nie ma umiejętności Claude Code ani Codex.",
+    "computerOffline": "{{computer}} jest offline. Włącz go, otwórz na nim aplikację i poszukaj ponownie.",
+    "computerOutdated": "Zaktualizuj aplikację na {{computer}}, aby przenieść jego umiejętności.",
+    "computerSystem": "{{computer}} działa w trybie systemowym i nie ma osobistych umiejętności.",
+    "computerAgain": "Szukaj ponownie",
     "name": "Nazwa",
     "description": "Kiedy używać",
     "descriptionHelp": "Jedno zdanie: agent czyta je, aby zdecydować, czy otworzyć umiejętność.",
@@ -18767,6 +18875,7 @@
       "get_users": "Wyświetl osoby",
       "list_documents": "Wyświetl dokumenty",
       "send_message": "Wyślij wiadomość",
+      "send_direct_message": "Wyślij wiadomość prywatną",
       "post_message": "Opublikuj wiadomość",
       "schedule_message": "Zaplanuj wiadomość",
       "updates_slack_message": "Edytuj wiadomość",
@@ -19328,7 +19437,8 @@
       "list_videos": "Lista filmów",
       "get_creator_info": "Pokaż opcje publikacji",
       "get_post_status": "Pokaż stan przesyłania",
-      "upload_draft": "Wyślij do wersji roboczych"
+      "upload_draft": "Wyślij do wersji roboczych",
+      "schedule_once": "Zaplanuj zadanie jednorazowe"
     }
   },
   "toolReview": {
@@ -20331,7 +20441,17 @@
       "metaUnsupported": "Numer korzystający z oficjalnego API Meta nie może tego zrobić.",
       "noPix": "Najpierw dodaj klucz Pix w ustawieniach numeru.",
       "shortcutTaken": "Inna szybka odpowiedź używa już tego skrótu.",
-      "voiceUnavailable": "Głos jest teraz niedostępny. Spróbuj ponownie za chwilę."
+      "voiceUnavailable": "Głos jest teraz niedostępny. Spróbuj ponownie za chwilę.",
+      "suggestionStale": "Ta sugestia została już wysłana lub zmieniona."
+    },
+    "agentMail": {
+      "off": "Skrzynki pocztowe agentów nie są tu włączone.",
+      "exists": "Ten agent ma już skrzynkę pocztową.",
+      "invalidAddress": "Użyj liter, cyfr, łączników lub podkreśleń, maksymalnie 32.",
+      "addressTaken": "Ten adres jest zajęty. Spróbuj innego.",
+      "none": "Ten agent nie ma skrzynki pocztowej.",
+      "messageNotFound": "Tego e-maila już tu nie ma.",
+      "attachmentNotFound": "Tego załącznika już tu nie ma."
     },
     "bugReport": {
       "inviteInvalid": "Ten link z zaproszeniem już nie działa. Poproś o nowy.",
@@ -20513,7 +20633,8 @@
       "editorOnly": "Zmienić rutynę może tylko osoba, która ją utworzyła, właściciel agenta, ktoś, kto może edytować agenta, albo administrator.",
       "widgetFixed": "Ta rutyna aktualizuje widżet. Zmień ją z poziomu widżetu.",
       "modelUnavailable": "Ten model API nie ma jeszcze skonfigurowanego klucza w tej przestrzeni roboczej.",
-      "invalidKey": "Wybierz ważny klucz API dla tego modelu w tej przestrzeni roboczej."
+      "invalidKey": "Wybierz ważny klucz API dla tego modelu w tej przestrzeni roboczej.",
+      "onceInPast": "Ta godzina już minęła. Wybierz nową, zanim włączysz je ponownie."
     },
     "run": {
       "notContinuable": "Tej odpowiedzi nie można już kontynuować.",
@@ -20658,7 +20779,10 @@
       "nameTaken": "Umiejętność o nazwie {{name}} już istnieje. Wybierz inną nazwę.",
       "runNoSteps": "Ta odpowiedź nie ma kroków do zapisania jako umiejętność.",
       "duplicateInput": "Dwie zmienne mają tę samą nazwę ({{name}}).",
-      "stepRequired": "Inny wybrany krok zależy od tego kroku."
+      "stepRequired": "Inny wybrany krok zależy od tego kroku.",
+      "computerTooLarge": "Folder tej umiejętności ma ponad {{maxMb}} MB. Wyślij go jako .zip lub link GitHub.",
+      "computerGone": "Tej umiejętności nie ma już na komputerze. Poszukaj ponownie.",
+      "computerSystem": "Komputer w trybie systemowym nie ma osobistych umiejętności do przeniesienia."
     },
     "agentGroup": {
       "notFound": "Ten dział już nie istnieje.",
@@ -21820,7 +21944,8 @@
         "step3": "Wybierz Sign in now, kliknij Add i autoryzuj na stronie, która się otworzy.",
         "phone": "Po dodaniu na komputerze pojawi się też na telefonie.",
         "team": "W planach Team i Enterprise konektor dodaje Owner organizacji Claude w Organization settings › Connectors. Potem każda osoba klika Connect w Customize › Connectors.",
-        "free": "Darmowy plan Claude ma miejsce na jeden własny konektor."
+        "free": "Darmowy plan Claude ma miejsce na jeden własny konektor.",
+        "desktop": "Claude Desktop bez konektora: wklej to do <code>claude_desktop_config.json</code> i otwórz aplikację ponownie (wymaga Node.js)."
       },
       "claudeCode": {
         "step1": "Uruchom w terminalu:",
@@ -21893,6 +22018,12 @@
         "raycastPro": "Tylko w Raycast Pro.",
         "visualStudio": "Visual Studio 2022 17.14 lub nowszy, z GitHub Copilot.",
         "continueAgent": "Działa tylko w trybie Agent."
+      },
+      "featured": "Polecane",
+      "starter": {
+        "title": "Po połączeniu spróbuj poprosić:",
+        "prompt": "Użyj DougBot, aby poprosić @{{handle}} o podsumowanie bieżącej pracy, i poczekaj na odpowiedź.",
+        "anyAgent": "Użyj DougBot, aby wypisać moich agentów i poprosić właściwego o podsumowanie bieżącej pracy."
       }
     },
     "consent": {
@@ -21968,7 +22099,13 @@
       }
     },
     "via": "przez {{name}}",
-    "viaTip": "Wysłane przez {{person}} za pomocą połączonej aplikacji {{name}}"
+    "viaTip": "Wysłane przez {{person}} za pomocą połączonej aplikacji {{name}}",
+    "useIn": {
+      "row": "Używaj w Claude lub Gemini",
+      "title": "Używaj {{name}} w Claude lub Gemini",
+      "text": "Połącz DougBot ze swoją aplikacją AI raz. Potem proś stamtąd @{{handle}} o zadania, a odpowiedź wróci do ciebie.",
+      "all": "Wszystkie aplikacje AI"
+    }
   },
   "audit": {
     "filters": "Pokaż",
@@ -22210,6 +22347,59 @@
       "approve": "Dane wrażliwe wysłane do zatwierdzenia",
       "block": "Zablokowane z powodu danych wrażliwych",
       "redact": "Dane wrażliwe zamaskowane przed wysłaniem"
+    },
+    "actor": {
+      "system": "System",
+      "systemFor": "System, w imieniu: {{person}}",
+      "routine": "Rutyna {{name}}",
+      "routineFor": "Rutyna {{name}}, w imieniu: {{person}}",
+      "agentFor": "{{name}} w imieniu: {{person}}",
+      "why": "Dlaczego system to zrobił",
+      "fullName": "Pełna nazwa",
+      "cause": {
+        "message": "po wiadomości",
+        "approval": "po zatwierdzeniu",
+        "routine": "przez rutynę",
+        "run": "podczas pracy agenta",
+        "job": "zadanie automatyczne",
+        "sync": "synchronizacja między kopiami agenta",
+        "request": "na prośbę"
+      }
+    },
+    "operation": {
+      "kind": {
+        "duplicate_cleanup": "Porządki systemu: usunięto zduplikowane kopie (wiersze: {{n}})",
+        "sync": "Automatyczna synchronizacja (wiersze: {{n}})",
+        "bulk_change": "Zmiana zbiorcza (wiersze: {{n}})"
+      },
+      "other": "{{summary}} (wiersze: {{n}})",
+      "open": "Zobacz wiersze ({{n}})",
+      "showing": "Wiersze z: {{name}}",
+      "back": "Cała aktywność"
+    },
+    "annotation": {
+      "marker": "Poprawione",
+      "title": "Dodano poprawkę {{when}}",
+      "twinLoop": "Te wiersze zapisała automatyczna synchronizacja między kopiami agenta w kilku przestrzeniach roboczych, a nie wskazana osoba. Od 12 do 17 listopada 2026 działała w pętli, przenosząc jedno połączenie tam i z powrotem. 17 listopada porządki usunęły zduplikowane kopie. Wskazana osoba była tylko właścicielem tych agentów."
+    },
+    "integrity": {
+      "check": "Sprawdź integralność",
+      "hint": "Sprawdza, że żaden wpis nie został zmieniony ani usunięty od zapisania",
+      "failed": "Nie udało się teraz sprawdzić. Spróbuj za chwilę.",
+      "empty": "Nie ma jeszcze wpisów do sprawdzenia.",
+      "whole": "Nienaruszone. Sprawdzone wpisy: {{n}}, do nr {{head}}.",
+      "recent": "Najnowsze wpisy są nienaruszone: od nr {{from}} do nr {{head}}, sprawdzono {{n}}.",
+      "checkAll": "Sprawdź wszystkie wpisy",
+      "broken": "Przerwa przy wpisie nr {{seq}}.",
+      "why": {
+        "missing": "Brakuje wpisu.",
+        "prev_hash": "Wpis nie następuje już po poprzednim.",
+        "hash": "Wpis zmieniono po zapisaniu."
+      },
+      "checkpoints": "Zgodne podpisane punkty kontrolne: {{good}} z {{total}}.",
+      "unchained": "Wpisy jeszcze do powiązania: {{n}} (w ciągu godziny).",
+      "seq": "Wpis nr",
+      "hash": "Hash"
     }
   },
   "personalMode": {
@@ -22952,6 +23142,10 @@
     "desktop_screenshot": {
       "label": "Zrób zrzut ekranu pulpitu",
       "description": "Zapisuje obraz pulpitu agenta w jego folderze."
+    },
+    "schedule_once": {
+      "label": "Zaplanuj zadanie jednorazowe",
+      "description": "Planuje coś do zrobienia raz o określonej porze: wiadomość do współpracownika, na kanał lub na WhatsAppie."
     }
   },
   "browser": {
@@ -24540,6 +24734,11 @@
       "monthlyHint": "Ile ten agent może wydać w miesiącu na generowanie mediów. 0 wyłącza.",
       "askAbove": "Proś o zatwierdzenie powyżej",
       "askAboveHint": "Droższe generowanie staje się prośbą o zatwierdzenie na czacie. Puste: nigdy nie prosi.",
+      "via": "Twórz obrazy za pomocą",
+      "viaHint": "Kredyty z Portfela albo subskrypcja ChatGPT (Codex) lub Gemini zalogowana na połączonym komputerze w Kontach AI. Z subskrypcją obrazy nie zużywają kredytów, tylko limity planu.",
+      "viaWallet": "Kredyty z Portfela",
+      "viaCodex": "Subskrypcja ChatGPT (Codex)",
+      "viaGemini": "Subskrypcja Gemini",
       "never": "Nigdy nie prosi",
       "spent": "Wykorzystano {{spent}} z {{monthly}} kredytów w tym miesiącu"
     }
@@ -25133,7 +25332,20 @@
       "aboutLine": "Pokaż w pliku: {{what}} ({{where}})",
       "untitled": "Plik bez nazwy",
       "ask": "Poproś: {{name}}",
-      "ask_female": "Poproś: {{name}}"
+      "ask_female": "Poproś: {{name}}",
+      "comment": {
+        "button": "Skomentuj",
+        "placeholder": "Poproś tu o zmianę",
+        "who": "{{name}} wprowadzi zmianę",
+        "send": "Wyślij",
+        "cancel": "Anuluj",
+        "failed": "Komentarz nie został wysłany. Spróbuj ponownie.",
+        "open": "Otwarty komentarz",
+        "done": "Zrobione przez {{name}}",
+        "resolved": "Rozwiązane",
+        "resolve": "Rozwiąż",
+        "reopen": "Otwórz ponownie"
+      }
     },
     "office": {
       "loading": "Otwieranie pliku…",
@@ -26279,7 +26491,12 @@
       "policies": "Reguły",
       "approvals": "Zgody",
       "access": "Dostęp i limity",
-      "activity": "Aktywność"
+      "activity": "Aktywność",
+      "inventory": "Inwentarz",
+      "reviews": "Przeglądy",
+      "incidents": "Incydenty",
+      "evidence": "Audyt",
+      "data": "Dane"
     },
     "readOnly": "Widzisz te ustawienia. Zmienić je może osoba, która konfiguruje przestrzeń roboczą.",
     "save": "Zapisz",
@@ -26572,6 +26789,132 @@
       "forbidden": "Nadzór może otworzyć tylko osoba, która konfiguruje przestrzeń roboczą, zarządza agentami, czyta historię lub zatwierdza działania.",
       "agentPauseForbidden": "Wstrzymać tego agenta może tylko osoba, która nim zarządza.",
       "invalid": "Niektóre wpisy są nieprawidłowe. Sprawdź listy i spróbuj ponownie."
+    },
+    "data": {
+      "title": "Data Foundation: 15 protokołów",
+      "lead": "Tak teraz działa w tym workspace każdy protokół zarządzania danymi. Liczby aktywności obejmują ostatnie {{days}} dni.",
+      "status": {
+        "active": "Aktywny",
+        "partial": "Częściowy",
+        "gap": "Do skonfigurowania"
+      },
+      "summary": {
+        "cataloged": "Źródła w katalogu",
+        "catalogedValue": "{{cataloged}} z {{sources}}"
+      },
+      "protocols": {
+        "catalog": {
+          "name": "Katalog danych",
+          "how": "Każde źródło, które czytają agenci, z jego domeną i osobą, która za nie odpowiada.",
+          "facts": "{{cataloged}} z {{sources}} źródeł w katalogu, {{owned}} z osobą odpowiedzialną"
+        },
+        "dictionary": {
+          "name": "MDM / Słownik danych",
+          "how": "Terminy każdego źródła i ich znaczenie, czytane przez agentów razem z narzędziami źródła.",
+          "facts": "{{described}} opisanych źródeł, {{terms}} terminów"
+        },
+        "classification": {
+          "name": "Klasyfikacja danych",
+          "how": "Publiczne, wewnętrzne, poufne lub wrażliwe, stosowana przy każdym wywołaniu.",
+          "facts": "{{classified}} z {{sources}} źródeł sklasyfikowanych"
+        },
+        "lgpd": {
+          "name": "LGPD",
+          "how": "Dane osobowe (CPF, CNPJ, karty, PIX, e-mail, telefon) są wykrywane i maskowane lub wstrzymywane, zanim wyjdą na zewnątrz.",
+          "facts": "{{masked}} zamaskowanych źródeł, {{detections}} wykryć DLP"
+        },
+        "rbac": {
+          "name": "Profile dostępu (RBAC)",
+          "how": "Role dla ludzi, a dla każdego agenta tylko te połączenia i uprawnienia, które dostał.",
+          "facts": "{{roles}} ról, {{agents}} agentów"
+        },
+        "masking": {
+          "name": "Maskowanie",
+          "how": "Poufne źródła docierają do agentów zamaskowane, a DLP może maskować to, co wychodzi.",
+          "facts": "{{masked}} zamaskowanych źródeł, {{maskedAnswers}} zamaskowanych odpowiedzi"
+        },
+        "lineage": {
+          "name": "Pochodzenie danych / Śledzenie",
+          "how": "Każde wywołanie zapisuje swój przebieg, osobę za nim, narzędzie i skatalogowane źródło, które odczytało.",
+          "facts": "{{toolCalls}} zapisanych wywołań, {{traced}} ze źródłem"
+        },
+        "auditTrail": {
+          "name": "Ślad audytu",
+          "how": "Kto co zrobił, kiedy i w czyim imieniu, z eksportem do CSV lub JSON.",
+          "facts": "{{audit}} wpisów"
+        },
+        "quality": {
+          "name": "Jakość danych",
+          "how": "Każda dostawa jest sprawdzana pod kątem celu i dowodu. Własną jakość źródła mierzy się u źródła.",
+          "facts": "Zarejestrowane incydenty: {{incidents}}"
+        },
+        "versioning": {
+          "name": "Wersjonowanie danych",
+          "how": "Skille, dokumenty i pliki zachowują swoje wersje. Rekordy źródła są wersjonowane u źródła.",
+          "facts": "{{skillRevisions}} wersji skilli"
+        },
+        "retention": {
+          "name": "Retencja danych",
+          "how": "Jak długo każde źródło przechowuje swoje dane, zapisane w katalogu.",
+          "facts": "{{retained}} z {{sources}} źródeł z retencją"
+        },
+        "accessApproval": {
+          "name": "Zatwierdzanie dostępu",
+          "how": "Wrażliwe źródła i wybrane przez ciebie akcje czekają na zatwierdzenie przez osobę.",
+          "facts": "{{approvals}} próśb o zatwierdzenie, {{sensitive}} wrażliwych źródeł"
+        },
+        "observability": {
+          "name": "Obserwowalność",
+          "how": "Praca, która się nie udała, utknęła albo nie mogła ruszyć, otwiera incydent z osobą odpowiedzialną.",
+          "facts": "{{incidents}} incydentów, {{open}} otwartych"
+        },
+        "cybersecurity": {
+          "name": "Cyberbezpieczeństwo",
+          "how": "Szyfrowane klucze, odizolowane komputery, dozwolone domeny i wykrywanie stron z ukrytymi instrukcjami.",
+          "facts": "{{promptInjections}} wykrytych ukrytych instrukcji, {{refusals}} wywołań zatrzymanych przez guardrails"
+        },
+        "agentGovernance": {
+          "name": "Zarządzanie agentami i modelami",
+          "how": "Co każdy agent może sprawdzać, tworzyć i uruchamiać, z zatwierdzeniami, budżetami i wyłącznikiem.",
+          "facts": "{{agents}} agentów"
+        }
+      },
+      "catalog": {
+        "title": "Katalog danych",
+        "lead": "Każde źródło czytane przez agentów: jego domena, kto za nie odpowiada, co zawiera i jego klasyfikacja. Poufne źródła docierają do agentów zamaskowane. Wrażliwe przy każdym dostępie czekają dodatkowo na osobę.",
+        "empty": "Brak połączonych aplikacji i baz danych. Połącz jedną i skataloguj ją tutaj.",
+        "uncataloged": "Nieskatalogowane",
+        "kindConnection": "Połączona aplikacja",
+        "kindDatabase": "Baza danych",
+        "edit": "Katalog",
+        "domain": "Domena",
+        "domainPlaceholder": "Finanse, Umowy, Marketplace…",
+        "owner": "Osoba odpowiedzialna",
+        "nobody": "Jeszcze nikt",
+        "classification": "Klasyfikacja",
+        "classes": {
+          "none": "Niesklasyfikowane",
+          "publica": "Publiczne",
+          "interna": "Wewnętrzne",
+          "confidencial": "Poufne",
+          "sensivel": "Wrażliwe"
+        },
+        "classText": {
+          "publica": "Każdy może to zobaczyć. Agenci czytają to bez zmian.",
+          "interna": "Dla zespołu. Agenci czytają to bez zmian.",
+          "confidencial": "Dane osobowe w odpowiedziach są maskowane, zanim przeczyta je jakikolwiek agent.",
+          "sensivel": "Zamaskowane, a każdy dostęp czeka na zatwierdzenie przez osobę."
+        },
+        "retention": "Retencja u źródła (dni)",
+        "retentionText": "Jak długo źródło przechowuje te dane. Zapisane tutaj i stosowane przez źródło.",
+        "description": "Co zawiera",
+        "dictionary": "Słownik",
+        "dictionaryText": "Jeden termin w wierszu, w formie termin: znaczenie. Agenci czytają go razem z narzędziami źródła.",
+        "dictionaryPlaceholder": "wartość umowy: łączna wartość umowy, wraz z aneksami",
+        "termsCount": "Słownik: {{count}}",
+        "retentionShort": "Retencja: {{days}} dni",
+        "saved": "Katalog zapisany."
+      }
     }
   },
   "meetings": {
@@ -26981,7 +27324,8 @@
       "here_few": "{{count}} czekają tu na ciebie",
       "here_many": "{{count}} czeka tu na ciebie",
       "here_other": "{{count}} czeka tu na ciebie",
-      "see": "Zobacz"
+      "see": "Zobacz",
+      "working": "w toku: {{count}}"
     }
   },
   "threads": {
@@ -29126,5 +29470,230 @@
       "without": "Bez AI agenci nie odpowiadają.",
       "later": "Nie teraz"
     }
+  },
+  "aiGov": {
+    "errors": {
+      "forbidden": "Mogą to zrobić tylko właściciele i administratorzy.",
+      "neverAskReasonRequired": "Napisz, dlaczego ten agent nigdy nie pyta przed działaniem.",
+      "reviewOpen": "Przegląd dostępów jest już otwarty. Najpierw go dokończ.",
+      "reviewClosed": "Ten przegląd jest już zamknięty.",
+      "reviewUndecided": "Zachowaj lub odbierz każdy dostęp przed zamknięciem przeglądu.",
+      "cutElsewhere": "Ten dostęp zmienia się na stronie agenta.",
+      "unanswered": "Odpowiedz na wszystkie pytania, aby zapisać ocenę."
+    },
+    "neverAsk": {
+      "reason": "Dlaczego nigdy nie pyta",
+      "reasonHint": "Zostaje jako zapis tego wyjątku. Audytorzy go czytają.",
+      "reasonPlaceholder": "Przykład: tylko szkicuje posty, które publikuje człowiek",
+      "save": "Zapisz i nigdy nie pytaj"
+    },
+    "notice": {
+      "assessmentNew": "{{name}} nie ma jeszcze oceny wpływu",
+      "assessmentNewMany": "Agenci bez oceny wpływu: {{count}}",
+      "assessmentReach": "{{name}} sięga teraz dalej. Przejrzyj jego ocenę wpływu.",
+      "assessmentOverdue": "Ocena wpływu {{name}} wymaga przeglądu",
+      "accessReviewOpen": "Przegląd dostępów {{period}} jest otwarty. Zostaw lub odbierz to, czego może używać każdy agent."
+    },
+    "classes": {
+      "email": "E-mail",
+      "files": "Pliki",
+      "calendar": "Kalendarz",
+      "finance": "Finanse",
+      "customer_data": "Dane klientów",
+      "code": "Kod źródłowy",
+      "web": "Internet",
+      "messaging": "Wiadomości",
+      "analytics": "Statystyki",
+      "tasks": "Zadania",
+      "credentials": "Hasła i klucze",
+      "database": "Bazy danych",
+      "other": "Inne dane"
+    },
+    "tier": {
+      "low": "Niskie ryzyko",
+      "medium": "Średnie ryzyko",
+      "high": "Wysokie ryzyko",
+      "unassessed": "Bez oceny"
+    },
+    "credential": {
+      "own_key": "Klucz workspace",
+      "platform": "Klucz serwera",
+      "plan": "Subskrypcja",
+      "computer_sign_in": "Logowanie komputera"
+    },
+    "brain": {
+      "api": "AI przez klucz",
+      "computer": "Na komputerze",
+      "plan": "Konto w subskrypcji"
+    },
+    "inventory": {
+      "title": "Systemy AI",
+      "lead": "Każdy agent, jego AI, do czego sięga i jego ryzyko.",
+      "empty": "Jeszcze nie ma agentów.",
+      "noData": "Nie sięga do połączonych danych",
+      "overdue": "Przegląd po terminie",
+      "reachGrew": "Zasięg się zwiększył"
+    },
+    "assess": {
+      "start": "Oceń",
+      "again": "Oceń ponownie",
+      "title": "Oceń: {{name}}",
+      "lead": "Zaznacz, co dotyczy tego agenta. Ryzyko wynika z odpowiedzi.",
+      "save": "Zapisz ocenę",
+      "saved": "{{name}}: {{tier}}."
+    },
+    "card": {
+      "provider": "Dostawca",
+      "model": "Model",
+      "brain": "Działa",
+      "credential": "Opłacane z",
+      "owner": "Odpowiedzialny",
+      "noOwner": "Nikt",
+      "approvals": "Pyta przed działaniem",
+      "tier": "Ryzyko",
+      "lastReview": "Ostatni przegląd",
+      "never": "Nigdy",
+      "neverAskReason": "Nigdy nie pyta, bo: {{reason}}",
+      "neverAskNoReason": "Nigdy nie pyta i nie ma zapisanego powodu.",
+      "reach": "Do czego sięga",
+      "noReach": "Brak własnych połączeń i narzędzi.",
+      "revoked": "Rozłączone",
+      "builtin": "Narzędzia wbudowane",
+      "history": "Zmiany",
+      "noHistory": "Brak zapisanych zmian.",
+      "openAgent": "Otwórz ustawienia agenta"
+    },
+    "questions": {
+      "external_contact": "Pisze do osób spoza zespołu, na przykład klientów lub dostawców",
+      "personal_data": "Czyta dane osobowe klientów lub innych osób",
+      "sensitive_data": "Przetwarza dane wrażliwe, na przykład zdrowotne, dokumenty lub dane bankowe",
+      "moves_money": "Może przelewać pieniądze lub coś kupować",
+      "decides_about_people": "Jego praca decyduje o czymś dotyczącym osoby, na przykład o zatrudnieniu, kredycie lub cenie",
+      "acts_unattended": "Pracuje sam, bez nikogo za zadaniem",
+      "changes_production": "Zmienia kod lub działające systemy albo usuwa dane",
+      "publishes_publicly": "Publikuje w imieniu firmy",
+      "no_human_review": "To, co robi, trafia do ludzi, zanim ktoś na to spojrzy"
+    },
+    "oversight": {
+      "title": "Nadzór człowieka",
+      "lead": "Jaką część wrażliwej pracy każdego agenta zdecydował człowiek.",
+      "empty": "Brak wrażliwych działań w tych miesiącach.",
+      "counts": "Człowiek zdecydował {{decided}} z {{sensitive}} w ciągu {{months}} mies.",
+      "neverAsk": "Agenci, którzy nigdy nie pytają",
+      "noReason": "Brak zapisanego powodu",
+      "exception": "Wyjątek"
+    },
+    "flows": {
+      "title": "Dane do dostawców AI",
+      "lead": "Którzy dostawcy obsłużyli których agentów i do jakich danych ci agenci sięgają. To nie jest zapis tego, co wysłano.",
+      "empty": "Brak wywołań AI w tych miesiącach.",
+      "calls": "Wywołania: {{calls}}, agenci: {{agents}}",
+      "reachable": "Agenci, którzy z niego korzystali, sięgają do: {{classes}}"
+    },
+    "reviews": {
+      "title": "Przeglądy dostępów",
+      "lead": "Każdy dostęp agenta, zachowany lub odebrany przez tego, kto nim zarządza.",
+      "cadence": "Otwieraj przegląd",
+      "every": {
+        "manual": "Tylko ręcznie",
+        "monthly": "Co miesiąc",
+        "quarterly": "Co kwartał",
+        "halfYearly": "Co pół roku",
+        "yearly": "Co roku"
+      },
+      "empty": "Jeszcze nie ma przeglądów.",
+      "progress": "Zdecydowano {{decided}} z {{items}}, odebrano {{cut}}",
+      "status": {
+        "open": "Otwarty",
+        "done": "Zamknięty"
+      },
+      "see": "Zobacz",
+      "openNow": "Otwórz przegląd teraz",
+      "reviewTitle": "Przegląd {{period}}",
+      "reviewLead": "Zachowaj to, czego agent nadal potrzebuje. Odebranie od razu usuwa dostęp.",
+      "noItems": "Żaden agent nie ma dostępów.",
+      "items": "Dostępy do przeglądu",
+      "builtin": "Wbudowane: {{scope}}",
+      "cutElsewhere": "Zmienia się na stronie agenta",
+      "decision": {
+        "keep": "Zachowany",
+        "cut": "Odebrany"
+      },
+      "keep": "Zachowaj",
+      "cut": "Odbierz",
+      "close": "Zamknij przegląd",
+      "closed": "Przegląd zamknięty."
+    },
+    "incidents": {
+      "title": "Rejestr incydentów",
+      "lead": "Co poszło nie tak z AI, dlaczego, co to naprawiło i co zapobiega powtórce.",
+      "empty": "Brak zapisanych incydentów.",
+      "system": "Zapisane przez serwer",
+      "links": "Powiązane wpisy: {{links}}",
+      "severity": {
+        "low": "Niska",
+        "medium": "Średnia",
+        "high": "Wysoka",
+        "critical": "Krytyczna"
+      },
+      "status": {
+        "open": "Otwarty",
+        "mitigated": "Opanowany",
+        "closed": "Zamknięty"
+      },
+      "edit": "Edytuj",
+      "file": "Zapisz incydent",
+      "saved": "Incydent zapisany.",
+      "filed": "Incydent dodany.",
+      "editTitle": "Edytuj incydent",
+      "fileTitle": "Dodaj incydent",
+      "fields": {
+        "title": "Co się stało",
+        "severity": "Waga",
+        "status": "Stan",
+        "cause": "Przyczyna",
+        "fix": "Naprawa",
+        "prevention": "Zapobieganie"
+      },
+      "save": "Zapisz"
+    }
+  },
+  "evidence": {
+    "title": "Dowody do audytu",
+    "lead": "Każdy zapis, o który prosi audytor ISO/IEC 42001, w jednym podpisanym pliku.",
+    "from": "Od",
+    "to": "Do",
+    "generate": "Utwórz pakiet",
+    "invalid": "Koniec jest przed początkiem.",
+    "tooLong": "Najwyżej {{days}} dni na pakiet.",
+    "integrity": {
+      "title": "Integralność dziennika",
+      "ok": "Sprawdzono: brak zmian w {{checked}} wierszach.",
+      "broken": "Łańcuch przerywa się w wierszu {{seq}}."
+    },
+    "controls": {
+      "title": "Mapa zabezpieczeń",
+      "lead": "Co produkt dowodzi dla każdego zabezpieczenia i co pozostaje po stronie organizacji."
+    },
+    "support": {
+      "product": "Produkt to dowodzi",
+      "shared": "Wspólnie z organizacją",
+      "organization": "Po stronie organizacji"
+    },
+    "orgDuty": "Organizacja: {{duty}}"
+  },
+  "crossMachine": {
+    "channelLabel": "Komputery w tej rozmowie",
+    "online": "połączony",
+    "offline": "niepołączony",
+    "worksOn": "Pracuje na {{name}}",
+    "linkedBadge": "z innej przestrzeni roboczej",
+    "linksTitle": "Twoje komputery w innych przestrzeniach roboczych",
+    "linksHint": "Przenieś tu komputer połączony w innej twojej przestrzeni roboczej, żeby ta widziała go i jego stan.",
+    "linksBring": "Przenieś tutaj",
+    "linksRemove": "Usuń stąd",
+    "linksFrom": "Z {{workspace}}",
+    "linksFailed": "Nie udało się zmienić. Spróbuj ponownie.",
+    "sameWorkspace": "Ten komputer jest już w tej przestrzeni roboczej."
   }
 }

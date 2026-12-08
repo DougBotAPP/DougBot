@@ -12,6 +12,7 @@
  */
 import { and, type Database, eq, inArray, isNull, rowsOf, schema, sql } from "@dougbot/db";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { CRAFT_KINDS } from "./context/items";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { can, getMembership } from "./organizations";
@@ -303,7 +304,7 @@ export async function setSeparateOperation(
     );
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: "organization.separate_operation_changed",
     target: { type: "organization", id: orgId },
     details: {

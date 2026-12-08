@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNull, like, ne, or, schema, sql } from "@dougbot/db";
 import { deletedHandle, requireAgentManager } from "./agents";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { invalidateOrg } from "./cache";
 import { stopOrgWork } from "./cancel";
 import { demoteChannelAgentPolicies } from "./channel-policies";
@@ -181,7 +182,7 @@ export async function eraseAgent(deps: AgentDeletionDeps, actorId: string, orgId
       .returning({ id: channels.id });
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "agent.deleted",
       target: { type: "agent", id: agentId },
       details: { name: agent.name, handle: agent.handle },

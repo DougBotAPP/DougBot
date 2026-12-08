@@ -2,6 +2,7 @@ import { and, asc, type Database, type Executor, eq, inArray, isNull, schema, sq
 import { getAgent } from "./agents";
 import { managesAgent, REACH_COLUMNS } from "./audience";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { ForbiddenError, NotFoundError } from "./errors";
 import { can, getMembership, type Membership, requirePermission } from "./organizations";
 
@@ -137,7 +138,7 @@ export async function addRoutineOwnActions(
   await tx.update(routines).set({ ownActions }).where(eq(routines.id, at.routineId));
   await recordAudit(tx, {
     orgId: at.orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "routine.own_actions_added",
     target: { type: "routine", id: at.routineId },
     details: { before: row.ownActions, after: ownActions },
@@ -290,7 +291,7 @@ export async function removeApprovalRule(
     if (!gone) throw new NotFoundError("Rule not found");
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: RULE_REMOVED_AUDIT,
       target: { type: "agent", id: agentId },
       details: {

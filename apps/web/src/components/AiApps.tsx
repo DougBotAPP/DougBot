@@ -1,6 +1,12 @@
 import type { AppAccess, AppsList, ConnectedApp, Me, PersonalToken, PersonalTokenInput } from "@dougbot/client";
 import { ApiError, keys, useAppActions, useApps, useMe } from "@dougbot/client";
-import { APP_CLIENT_GROUPS, APP_CLIENTS, type AppClient, type GuideStep } from "@dougbot/client/lib/app-clients";
+import {
+  APP_CLIENT_GROUPS,
+  APP_CLIENTS,
+  type AppClient,
+  type GuideStep,
+  starterPrompt,
+} from "@dougbot/client/lib/app-clients";
 import { appFacts, appMark, isAppsEmpty, newlyConnected, tokenFacts } from "@dougbot/client/lib/apps";
 import { errorCode, errorText, REAUTH_SIGN_IN } from "@dougbot/client/lib/errors";
 import { can } from "@dougbot/client/lib/permissions";
@@ -30,6 +36,7 @@ import {
   Tabs,
 } from "@dougbot/ui";
 import { useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { HelpLink } from "@/components/HelpLink";
@@ -369,15 +376,21 @@ export function ConnectAppDialog({
   seen,
   onClose,
   onToken,
+  initial = null,
+  handle = null,
 }: {
   serverUrl: string;
   seen: string[];
   onClose: () => void;
   onToken: () => void;
+  /** An app already picked, as an agent's "Use in Claude or Gemini" opens it. */
+  initial?: string | null;
+  /** The agent the starter prompt asks for, when opened from its page. */
+  handle?: string | null;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const [client, setClient] = useState<string | null>(null);
+  const [client, setClient] = useState<string | null>(initial);
   const [known] = useState(() => new Set(seen));
   const [since, setSince] = useState(0);
   const [watching, setWatching] = useState(false);
@@ -430,6 +443,7 @@ export function ConnectAppDialog({
                       </span>
                       <span className="ac-mediarow__head">
                         <b className="apps-client__name">{nameOf(c)}</b>
+                        {c.featured && <Chip tone="info">{t("apps.dialog.featured")}</Chip>}
                       </span>
                       <span className="ac-mediarow__end">
                         <Icon name="chevronRight" size={16} className="apps-client__go" />
@@ -457,6 +471,7 @@ export function ConnectAppDialog({
         ) : (
           <>
             <ClientSteps client={picked} url={serverUrl} onToken={onToken} />
+            {picked.featured && <StarterPrompt handle={handle} />}
             {timedOut ? (
               <div className="apps-watch apps-watch--late">
                 <span className="small muted">{t("apps.dialog.timeout")}</span>
@@ -500,6 +515,97 @@ export function ConnectAppDialog({
           )}
         </DialogFooter>
       )}
+    </Dialog>
+  );
+}
+
+/** What to ask first once connected (docs/adr/doug-0158-external-ai-mcp-workflow.md): one line to copy into the app. */
+function StarterPrompt({ handle }: { handle?: string | null }) {
+  const { t } = useTranslation();
+  return (
+    <div className="apps-field apps-starter">
+      <span className="small muted">{t("apps.dialog.starter.title")}</span>
+      <CommandBlock command={starterPrompt(t, handle)} />
+    </div>
+  );
+}
+
+/**
+ * An agent's "Use in Claude or Gemini" (docs/adr/doug-0158-external-ai-mcp-workflow.md): the two recommended apps, then
+ * that app's steps with a first request naming the agent. The rest of the apps stay in Settings › AI apps.
+ */
+export function UseInAiDialog({ name, handle, onClose }: { name: string; handle: string; onClose: () => void }) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const list = useApps(org.id, false);
+  const [client, setClient] = useState<string | null>(null);
+  const featured = APP_CLIENTS.filter((c) => c.featured && c.group === "chat");
+  if (client && list.data)
+    return (
+      <ConnectAppDialog
+        serverUrl={list.data.serverUrl}
+        seen={list.data.apps.map((a) => a.id)}
+        initial={client}
+        handle={handle}
+        onClose={onClose}
+        onToken={onClose}
+      />
+    );
+  return (
+    <Dialog
+      open
+      onOpenChange={(o) => !o && onClose()}
+      title={t("apps.useIn.title", { name })}
+      description={t("apps.useIn.text", { handle })}
+      closeLabel={t("common.close")}
+      width={560}
+      className="apps-connect"
+    >
+      <DialogBody className="apps-connect__body">
+        {list.isError && !list.data ? (
+          <ErrorState error={list.error} onRetry={() => void list.refetch()} />
+        ) : !list.data ? (
+          <LoadingList count={2} />
+        ) : (
+          <>
+            <div className="apps-field">
+              <span className="small muted">{t("apps.server")}</span>
+              <CommandBlock command={list.data.serverUrl} copied={t("apps.serverCopied")} />
+            </div>
+            <div className="apps-clients">
+              {featured.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  className="apps-client ac-mediarow ac-mediarow--row"
+                  onClick={() => setClient(c.id)}
+                >
+                  <span className="ac-mediarow__face">
+                    <ClientMark mark={c.mark} />
+                  </span>
+                  <span className="ac-mediarow__head">
+                    <b className="apps-client__name">{c.name}</b>
+                  </span>
+                  <span className="ac-mediarow__end">
+                    <Icon name="chevronRight" size={16} className="apps-client__go" />
+                  </span>
+                  <span className="ac-mediarow__body small muted">
+                    {c.site ?? t(`apps.dialog.clientText.${c.kind ?? "other"}`)}
+                  </span>
+                </button>
+              ))}
+            </div>
+            <StarterPrompt handle={handle} />
+          </>
+        )}
+      </DialogBody>
+      <DialogFooter>
+        <Button asChild>
+          <Link to="/org/$orgId/settings/$section" params={{ orgId: org.id, section: "apps" }} onClick={onClose}>
+            {t("apps.useIn.all")}
+          </Link>
+        </Button>
+      </DialogFooter>
     </Dialog>
   );
 }

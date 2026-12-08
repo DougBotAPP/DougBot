@@ -10,7 +10,7 @@ import type { OnboardingStepId } from "../lib/onboarding";
 import type { Permission } from "../lib/permissions";
 import type { Seat } from "../lib/seat";
 import type { AudienceChoice } from "../lib/who-sees";
-import type { LiveRef } from "../live/types";
+import type { FileComment, LiveRef } from "../live/types";
 import type { MarketplaceOriginView } from "../marketplace/types";
 
 /** Whether a person owns the workspace (ADR 0085); what anyone may do comes from their roles (`OrgRole`). */
@@ -527,6 +527,8 @@ export interface Instance {
    * (`web_map`), and multi-page crawling (`web_crawl`). Absent or false when disabled or on an older server.
    */
   firecrawlLocal?: boolean;
+  /** This server runs inside a person's own computer, so its agents stop while it sleeps (doug-0154). */
+  personalComputer?: boolean;
   /** Where the house's texts stand here. Absent: a server never given them, or an older one. */
   houseTexts?: HouseTexts;
 }
@@ -1258,6 +1260,8 @@ export interface Agent {
   mediaMonthlyCredits?: number;
   /** A generation above this many credits waits for approval; null: never asks. */
   mediaAskAbove?: number | null;
+  /** Where its `generate_image` draws (docs/adr/doug-0159-images-from-a-plan.md). */
+  mediaImageVia?: "wallet" | "codex" | "antigravity";
   /** Its voice on calls and when it tells a message (ADR doug-0006); absent from a server without live voice. */
   voice?: string;
   /** A person picked its voice (else it is the one its id gives). */
@@ -1265,6 +1269,9 @@ export interface Agent {
   /** Its house voice (docs/adr/doug-0036-house-voice.md); absent from a server without it. */
   houseVoice?: string;
   houseVoiceChosen?: boolean;
+  /** Its Gemini Live voice (docs/adr/doug-0157-gemini-live-voice.md); absent from a server without it. */
+  geminiVoice?: string;
+  geminiVoiceChosen?: boolean;
   /** How it behaves on voice calls, on top of the base and the workspace's notes. */
   liveCallNotes?: string | null;
   /** Its autonomy brakes (ADR 0131); absent from an older server (the defaults). */
@@ -1273,6 +1280,8 @@ export interface Agent {
   approvalsLevel?: ApprovalsLevel;
   /** Whether that level is its own choice; false: it follows the workspace's. Absent from an older server. */
   approvalsLevelOwn?: boolean;
+  /** Whether a reason for "Nunca perguntar" is written (docs/adr/doug-0152-auditable-ai-governance.md, part 2). */
+  neverAskReasonSet?: boolean;
   /** Per-agent busy-message mode override (`steer` | `queue`), or null to inherit the workspace default. */
   busyMessageMode?: BusyMessageMode | null;
   /**
@@ -1493,10 +1502,14 @@ export interface AgentInput {
   /** Media generation's monthly credits and approval threshold (ADR doug-0011); who manages agents. */
   mediaMonthlyCredits?: number;
   mediaAskAbove?: number | null;
+  /** Where its `generate_image` draws (docs/adr/doug-0159-images-from-a-plan.md). */
+  mediaImageVia?: "wallet" | "codex" | "antigravity";
   /** Its voice (ADR doug-0006); null: the one its id gives. Its owner or an admin. */
   voice?: string | null;
   /** Its house voice (docs/adr/doug-0036-house-voice.md); null: one like its GPT-Live voice. */
   houseVoice?: string | null;
+  /** Its Gemini Live voice (docs/adr/doug-0157-gemini-live-voice.md); null: one like its GPT-Live voice. */
+  geminiVoice?: string | null;
   /** How it behaves on voice calls (doug-0006 §11); null clears. Its owner or an admin. */
   liveCallNotes?: string | null;
   /** The Autonomia it starts with (the last setup's, ADR 0094): only an admin or its own owner sends it. */
@@ -1505,6 +1518,8 @@ export interface AgentInput {
   brakes?: Partial<AgentBrakes>;
   /** How much it asks before acting (ADR 0173), as its own choice; null follows the workspace's again. */
   approvalsLevel?: ApprovalsLevel | null;
+  /** Why it never asks: required with "never" when none is written yet (doug-0152 part 2). */
+  neverAskReason?: string | null;
   /** Per-agent busy-message mode override (docs/adr/doug-0091-steer-like-lab.md); null follows the workspace's. */
   busyMessageMode?: BusyMessageMode | null;
   /**
@@ -2034,6 +2049,47 @@ export type AuthorType = "person" | "agent";
 export interface ChannelMember {
   type: AuthorType;
   id: string;
+  /**
+   * Agents: the computer it works on (docs/adr/doug-0160-cross-machine-agent-channels.md); null: none. Absent from an
+   * older server.
+   */
+  machine?: ChannelMemberMachine | null;
+}
+
+/** The computer a channel's agent works on. */
+export interface ChannelMemberMachine {
+  id: string;
+  name: string;
+  os: string;
+  online: boolean;
+  /** Another workspace's computer brought in under the same account. */
+  linked: boolean;
+}
+
+/** One of the person's own connected computers in any of their workspaces (`GET /account/machines`). */
+export interface AccountMachine {
+  id: string;
+  name: string;
+  os: string;
+  online: boolean;
+  orgId: string;
+  orgName: string;
+  /** `native`: this workspace's; `linked`: brought in already; `available`: can be brought in. */
+  state: "native" | "linked" | "available";
+}
+
+/** A person's own computer from another workspace brought into this one. */
+export interface MachineLink {
+  id: string;
+  machineId: string;
+  name: string;
+  os: string;
+  online: boolean;
+  sourceOrgId: string;
+  sourceOrgName: string;
+  ownerUserId: string;
+  canRemove: boolean;
+  createdAt: string;
 }
 
 export interface Message {
@@ -2361,6 +2417,8 @@ export type ChannelEvent =
     }
   /** Someone reacted or took it back: the message's reactions now (replace). */
   | { type: "message.reactions"; channelId: string; messageId: string; reactions: ReactionCount[] }
+  /** A comment on a live file was carried out or opened again (doug-0152): its `meta.comment` now (replace). */
+  | { type: "message.comment"; channelId: string; threadId: string | null; messageId: string; comment: FileComment }
   /** A vote came in or the poll closed (ADR 0113). */
   | { type: "poll.updated"; channelId: string; poll: Poll }
   /** Someone changed what a live block shows, for everyone (ADR 0113): keep the newest `rev`. */
@@ -5214,7 +5272,8 @@ export type RoutineEvent =
   | "calendar.event_starting_soon"
   | "calendar.event_ended"
   | "portal.adjust_requested"
-  | "portal.post_approved";
+  | "portal.post_approved"
+  | "mcp.event";
 
 /**
  * The rule as the API sends it: monthly/yearly positions are in `byWeekday`
@@ -5315,6 +5374,46 @@ export interface RoutineHook {
   signed: boolean;
   methods: RoutineHookMethod[];
   calls: RoutineHookCall[];
+}
+
+/**
+ * What an MCP event subscription keeps (docs/adr/doug-0159-mcp-events.md): `equals` a value at a dotted path of the
+ * notification's params, `contains` a text there (any case). Every entry must match.
+ */
+export interface McpEventFilter {
+  equals?: Record<string, string | number | boolean | null>;
+  contains?: Record<string, string>;
+}
+
+/** `GET …/routines/{id}/mcp-events`: one subscription of an MCP event routine and how it is doing. */
+export interface McpEventSubscription {
+  id: string;
+  routineId: string;
+  connectionId: string;
+  connectionName: string;
+  /** The notification's method, `*` for any, or a prefix ending in `/*`. */
+  method: string;
+  resourceUri: string | null;
+  filter: McpEventFilter | null;
+  /** Polled instead: a read-only tool called every `pollIntervalSeconds`. */
+  pollTool: string | null;
+  pollIntervalSeconds: number | null;
+  active: boolean;
+  /** Its stream is open now, or its poll ran lately. */
+  listening: boolean;
+  lastConnectedAt: string | null;
+  lastEventAt: string | null;
+  lastError: string | null;
+}
+
+export interface McpEventSubscriptionInput {
+  connectionId: string;
+  method?: string;
+  resourceUri?: string | null;
+  filter?: McpEventFilter | null;
+  pollTool?: string | null;
+  pollIntervalSeconds?: number | null;
+  active?: boolean;
 }
 
 /** A service whose webhook brings routine events (`EVENT_WEBHOOK`). */
@@ -5583,8 +5682,12 @@ export type RoutinePatch = Partial<Omit<RoutineInput, "name">> & {
 
 /** Natural language → cron, in the workspace time zone (the backend decides). */
 export type ScheduleParse =
-  | { ok: true; cron: string; description: string; timezone: string }
-  | { ok: false; error: string };
+  | { ok: true; cron: string; description: string; timezone: string; once?: undefined }
+  | { ok: false; error: string; code?: string };
+/** `parse-schedule` with `allowOnce`: a single moment ("hoje às 17h") is an answer too, for a one-off task. */
+export type ScheduleOrOnceParse =
+  | ScheduleParse
+  | { ok: true; once: true; at: string; description: string; timezone: string };
 
 export type Recurrence = "none" | "weekdays" | "weekly" | "monthly";
 
@@ -5898,6 +6001,32 @@ export interface SkillChoice {
   description: string;
   /** A skill of this name is installed (it becomes a new version of it) or was removed (it comes back, on for nobody). */
   replaces?: "installed" | "removed";
+}
+
+/**
+ * A skill folder of one of the person's computers (docs/adr/doug-0153-skills-from-the-computer.md). `cli`: the
+ * folder it's in (`~/.claude/skills`, `~/.codex/skills`, `~/.agents/skills`). `problem`: why it can't be installed.
+ */
+export interface ComputerSkill {
+  folder: string;
+  cli: "claude" | "codex" | "agents";
+  name: string;
+  description: string;
+  replaces?: "installed" | "removed";
+  problem?: { code: string; message: string; params?: Record<string, unknown> };
+}
+
+/**
+ * One of the person's own computers and the skills its CLIs have. `state`: `ready` (listed now), `offline`,
+ * `outdated` (its app is too old to bring skills), `system` (system mode: no person's skills there).
+ */
+export interface SkillComputer {
+  id: string;
+  name: string;
+  os: string;
+  state: "ready" | "offline" | "outdated" | "system";
+  skills: ComputerSkill[];
+  truncated?: boolean;
 }
 
 /** A skill a GitHub link holds that can't be installed: its folder and the server's refusal. */
@@ -8208,6 +8337,12 @@ export type NotificationKind =
    */
   | "team_watch"
   /**
+   * AI governance (docs/adr/doug-0152-auditable-ai-governance.md, part 2): `latest.reason` `assessment_new`,
+   * `assessment_reach` (an agent's reach grew) and `assessment_overdue` with `source.agentId` and the agent in
+   * `latest.title`, or `access_review_open` with the review's period in `latest.title`.
+   */
+  | "ai_governance"
+  /**
    * A company asked for DougBot on the installation's page (`source.companyRequestId`, the company in `source.label`,
    * `latest.title` the company and `latest.text` the person): the installation's owner, waiting. Never the form.
    */
@@ -8377,6 +8512,8 @@ export interface NotificationLatest {
   names?: string[];
   /** `join_request` from a member's suggestion (ADR 0090): who suggested. */
   suggestedBy?: string;
+  /** `ai_governance` `assessment_new_many`: the agents it told of, named in `names` (ADR doug-0152). */
+  agentIds?: string[];
   /** `computer_disk_full`: the share of the disk in use (0 to 1) and the GB left. */
   diskUse?: number;
   diskFreeGb?: number;
@@ -8445,7 +8582,11 @@ export type AuditOutcome = "done" | "failed" | "refused" | "pending";
 export interface AuditRow {
   id: string;
   at: string;
-  actor: { type: "person" | "agent" | "system"; id: string | null; name: string | null };
+  /**
+   * Who acted: `person` only for what someone did by hand; work a job, a sync or a routine did for them is `system`,
+   * `routine` or `agent` with `onBehalfOf` (docs/adr/doug-0152-auditable-ai-governance.md).
+   */
+  actor: { type: AuditActorType; id: string | null; name: string | null };
   action: string;
   target: { type: string; id: string | null };
   /**
@@ -8462,6 +8603,38 @@ export interface AuditRow {
   approval: { id: string; status: string; decidedBy: { id: string; name: string | null } | null } | null;
   /** The secret the call waited for (`request_secret`), as it stands now. */
   secret: { id: string; status: "pending" | "delivered" | "declined" | "expired" | "canceled" } | null;
+  /** Its place in the workspace's hash chain and its hash; null on rows from before the chain. */
+  seq: number | null;
+  hash: string | null;
+  /** The bulk operation it belongs to. */
+  operationId: string | null;
+  /** An `audit.operation` line: what it was and how many rows it holds (`AuditQuery.operation` opens them). */
+  operation: { kind: string; summary: string; count: number } | null;
+  /** What set it off. */
+  cause: AuditCause | null;
+  /** Corrections appended later that cover this row. */
+  annotations: { id: string; at: string; note: string; key: string | null }[];
+}
+
+export type AuditActorType = "person" | "agent" | "system" | "routine";
+
+export interface AuditCause {
+  type: "message" | "approval" | "routine" | "run" | "job" | "sync" | "request";
+  id: string | null;
+}
+
+/** `GET …/audit/integrity`: the workspace's hash chain walked and its signed checkpoints checked. */
+export interface AuditIntegrity {
+  ok: boolean;
+  checked: number;
+  /** Where the walk began: 1 for the whole chain, later when only the latest rows were checked. */
+  fromSeq: number;
+  headSeq: number;
+  headHash: string | null;
+  firstBreak?: { seq: number; why: "missing" | "prev_hash" | "hash" };
+  checkpoints: { seq: number; ok: boolean; signedAt: string }[];
+  unchained: number;
+  publicKey: string | null;
 }
 
 export interface AuditPage {
@@ -8470,7 +8643,9 @@ export interface AuditPage {
 }
 
 export interface AuditQuery {
-  actorType?: "person" | "agent" | "system";
+  actorType?: AuditActorType;
+  /** A bulk operation's id: its rows, unfolded. */
+  operation?: string;
   actorId?: string;
   /** An agent's id: what it did, and what people applied from its cards. */
   via?: string;
@@ -8490,6 +8665,48 @@ export interface AuditQuery {
 /** What the audit's export takes (`GET …/audit/export`, administrators): the list's filters and a format. */
 export interface AuditExportQuery extends AuditQuery {
   format?: "csv" | "json";
+}
+
+// ── Evidence for an ISO/IEC 42001 audit (docs/adr/doug-0152-auditable-ai-governance.md, part 3) ──
+
+/** How much of a control the product's own records evidence. */
+export type EvidenceSupport = "product" | "shared" | "organization";
+
+/** A control of the map, in the reader's words where the server has them (the title stays the standard's). */
+export interface EvidenceControl {
+  standard: string;
+  id: string;
+  title: string;
+  support: EvidenceSupport;
+  /** The pack's files that evidence it. */
+  evidence: string[];
+  how: string;
+  orgDuty: string | null;
+  /** Every file it points at is filled on this server. */
+  evidenced: boolean;
+}
+
+/** The trail's hash-chain check (`verifyAuditChain`), its checkpoints checked with the server's key. */
+export interface EvidenceIntegrity {
+  available: true;
+  ok: boolean;
+  checked: number;
+  headSeq: number;
+  headHash: string | null;
+  firstBreak?: { seq: number; why: string };
+  checkpoints: { seq: number; ok: boolean; signedAt: string }[];
+  /** Rows not chained yet (the next tick chains them). */
+  unchained: number;
+  /** The key checkpoints and the pack are checked with (PEM). */
+  publicKey: string | null;
+}
+
+/** `GET …/audit/evidence`: the control map, the integrity and what the pack can't fill here. */
+export interface AuditEvidence {
+  controls: EvidenceControl[];
+  integrity: EvidenceIntegrity;
+  unavailable: string[];
+  maxDays: number;
 }
 
 // ── Guardrails and governance (docs/adr/doug-0136-guardrails-and-governance.md) ──
@@ -8704,6 +8921,82 @@ export interface DlpTestResult {
   findings: DlpFinding[];
   /** The text as `redact` would send it. */
   redacted: string;
+}
+
+// ── The data catalog and the Data Foundation (docs/adr/doug-0152-data-foundation.md) ──
+
+/** Protocol 3: public, internal, confidential (answers masked) or sensitive (masked, and a person approves each call). */
+export type DataClassification = "publica" | "interna" | "confidencial" | "sensivel";
+export type DataSourceKind = "connection" | "database";
+
+export interface DataDictionaryTerm {
+  term: string;
+  meaning: string;
+}
+
+export interface DataCatalogEntry {
+  kind: DataSourceKind;
+  sourceId: string;
+  domain: string;
+  ownerUserId: string | null;
+  classification: DataClassification | null;
+  description: string;
+  dictionary: DataDictionaryTerm[];
+  retentionDays: number | null;
+  updatedAt: string;
+  updatedByUserId: string | null;
+}
+
+/** A shared connection or a database agents read, with its entry (null: not cataloged yet). */
+export interface DataSource {
+  kind: DataSourceKind;
+  sourceId: string;
+  label: string;
+  service: string;
+  entry: DataCatalogEntry | null;
+}
+
+/** `PUT …/governance/data-catalog/{kind}/{sourceId}`: only what is sent changes; `null` clears. */
+export interface DataCatalogPatch {
+  domain?: string;
+  ownerUserId?: string | null;
+  classification?: DataClassification | null;
+  description?: string;
+  dictionary?: DataDictionaryTerm[];
+  retentionDays?: number | null;
+}
+
+export type DataFoundationProtocol =
+  | "catalog"
+  | "dictionary"
+  | "classification"
+  | "lgpd"
+  | "rbac"
+  | "masking"
+  | "lineage"
+  | "auditTrail"
+  | "quality"
+  | "versioning"
+  | "retention"
+  | "accessApproval"
+  | "observability"
+  | "cybersecurity"
+  | "agentGovernance";
+
+export interface DataFoundationItem {
+  protocol: DataFoundationProtocol;
+  number: number;
+  status: "active" | "partial" | "gap";
+  facts: Record<string, number | string>;
+}
+
+/** `GET …/governance/data-foundation`: the 15 protocols against the workspace now. */
+export interface DataFoundationReport {
+  items: DataFoundationItem[];
+  sources: number;
+  cataloged: number;
+  windowDays: number;
+  generatedAt: string;
 }
 
 /** `done`: "Concluídas", what I marked done in the last 30 days, the latest first (not counted). */
@@ -10743,7 +11036,7 @@ export interface PhoneLine {
 
 export type PhoneEngine = "gpt-live" | "qwen";
 
-export type LiveVoiceEngine = "house" | "gpt-live";
+export type LiveVoiceEngine = "house" | "gpt-live" | "gemini";
 
 /**
  * The house AI (docs/adr/doug-0047-house-ai.md): DeepSeek on the server's key, the last stand-in of the Doug and the
@@ -10810,6 +11103,11 @@ export interface LiveVoice {
     perMinute: number | null;
     balance: number | null;
   };
+  /**
+   * Gemini Live where the server offers it (docs/adr/doug-0157-gemini-live-voice.md): whose key it calls on, the
+   * workspace's Gemini key, the server's, or none. Null or absent: not offered here.
+   */
+  gemini?: { paidBy: "own" | "platform" | "none" } | null;
   /** The key's last 4 characters, for who configures the workspace. */
   hint: string | null;
   editable: boolean;
@@ -10880,13 +11178,21 @@ export interface LiveSession {
   minSeconds: number;
 }
 
-/** A house voice session (docs/adr/doug-0036-house-voice.md): its relay socket's ticket, once, within a minute. */
+/**
+ * A session whose audio goes through the server (the house voice, docs/adr/doug-0036-house-voice.md, or Gemini Live,
+ * docs/adr/doug-0157-gemini-live-voice.md): its relay socket's ticket, once, within a minute.
+ */
 export interface HouseLiveSession {
   transport: "relay";
   id: string;
   ticket: string;
   path: string;
+  /** The voice the relay carries; absent from an older server: the house voice. */
+  engine?: "house" | "gemini";
+  /** The voice's audio, and the microphone's unless `inputSampleRate` says. */
   sampleRate: number;
+  /** The microphone's rate when it differs from the voice's (Gemini Live hears 16 kHz). */
+  inputSampleRate?: number;
   voice: string;
   maxSeconds: number;
   minSeconds: number;

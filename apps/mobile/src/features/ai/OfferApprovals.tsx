@@ -121,7 +121,7 @@ export function OfferApprovals({ card }: { card: ApprovalsCard }) {
     );
   }
   const titles = rows
-    .map((a) => a?.title)
+    .map((a) => (a ? approvalTitleText(t, a) : ""))
     .filter(Boolean)
     .join(", ");
   return (

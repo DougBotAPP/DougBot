@@ -154,6 +154,7 @@ import {
   testflightOf,
   theEnd,
   upsertEnv,
+  upstreamFolderProblem,
   versionAtLeast,
   wayBefore,
   wayIn,
@@ -788,6 +789,10 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
   // Inside the installer's frame, the folder and Docker were its last lines.
   if (found) ui.note(t().ui.found(found, dir));
   else if (!ui.inherited) ui.note(t().ui.settingUp(dir));
+  // The original project's folder stays as it is: before any question, and before .env is written.
+  if (composeFile && namesUpstreamImage(readOrNull(join(dir, composeFile)))) {
+    throw new SetupError(upstreamFolderProblem(dir));
+  }
 
   const mac = process.platform === "darwin";
   const machine: ThisMachine = {
@@ -812,6 +817,10 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
   if (dockerCheck && "label" in dockerCheck && !ui.inherited) ui.ok(dockerCheck.label);
   // A sign-in's container an earlier run left behind (killed, a lost session): its link would still add this server.
   if (dockerCheck && "label" in dockerCheck && !opts.dryRun) await exec("docker", removeLogin(), 30_000);
+  // Another program on 3000, often the original project installed beside this one: DougBot takes the next free port
+  // instead of failing at `docker compose up` (docs/adr/doug-0044, addendum 2026-12-08).
+  const hostPort = image ? null : await freeHostPort(content, composeFile);
+  if (hostPort) ui.note(t().ui.portMoved(hostPort));
 
   // A dry run asks nothing: it lists what the real run would ask.
   const ask = ui.canAsk;
@@ -849,8 +858,9 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
   const legacy = composeFile !== null && appServiceOf(readOrNull(join(dir, composeFile))) === LEGACY_APP_SERVICE;
   Object.assign(entries, legacyEntries(content, legacy));
   Object.assign(entries, ownImageEntries(content));
+  if (hostPort) entries.HOST_PORT = hostPort;
   const hostname = opts.hostname ?? tailnetHostname(content, legacy);
-  const port = envValue(content, "HOST_PORT") || "3000";
+  const port = hostPort ?? (envValue(content, "HOST_PORT") || "3000");
   // What people reach it by now, put back if a domain's certificate or Tailscale doesn't come.
   const before = wayBefore(content);
   // Tailscale chosen where it isn't the way in yet: a run stopped from here says how to go on without it.
@@ -910,7 +920,7 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
     domain ??= kept;
     if (!domain && !opts.dryRun) throw new SetupError(missing);
   }
-  const way = wayIn(content, network, domain);
+  const way = wayIn(hostPort ? upsertEnv(content ?? "", { HOST_PORT: hostPort }) : content, network, domain);
   Object.assign(entries, way.entries);
   const stop = stopCommand(content, way.profile);
 
@@ -1353,11 +1363,8 @@ async function testSmtp(ui: Ui, url: string): Promise<Problem | null> {
 async function ensureComposeFile(ui: Ui, dir: string, file: string | null, network: Network) {
   const service = network === "tailscale" ? "tailscale" : network === "domain" ? "caddy" : null;
   const content = file ? readFileSync(join(dir, file), "utf8") : null;
-  // A compose file of the original project runs its image, not DougBot's: always replaced, settings stay in .env.
-  const upstream = namesUpstreamImage(content);
-  if (upstream) ui.note(t().ui.upstreamCompose(file as string));
-  if (file && !upstream && (!service || new RegExp(`^ {2}${service}:`, "m").test(content ?? ""))) return;
-  if (file && !upstream) {
+  if (file && (!service || new RegExp(`^ {2}${service}:`, "m").test(content ?? ""))) return;
+  if (file) {
     const outdated = {
       check: "compose",
       error: t().ui.outdatedError(file, String(service)),
@@ -1798,6 +1805,20 @@ const portTaken = (port: number) =>
     );
     probe.listen(port, () => probe.close(() => resolve(false)));
   });
+
+/**
+ * The port DougBot takes when .env sets none and another program holds 3000, the first free one above it; null keeps
+ * 3000. This folder's own app holding it (a second run) keeps its port.
+ */
+async function freeHostPort(content: string | null, composeFile: string | null): Promise<string | null> {
+  if (envValue(content, "HOST_PORT") || !(await portTaken(3000))) return null;
+  if (composeFile) {
+    const ours = await exec("docker", ["compose", "ps", "-q", "--status", "running"], 20_000);
+    if (ours.code === 0 && ours.stdout.trim()) return null;
+  }
+  for (let port = 3001; port < 3100; port++) if (!(await portTaken(port))) return String(port);
+  return null;
+}
 
 let known: Promise<string | null> | undefined;
 

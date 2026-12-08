@@ -1655,6 +1655,13 @@ html:not([data-pointer]) .member-row--add:focus-visible {
 .ac-link.when-asks:hover {
   color: var(--ink);
 }
+/* "Nunca perguntar"'s reason under the choices (docs/adr/doug-0152-auditable-ai-governance.md, part 2). */
+.never-ask {
+  display: flex;
+  flex-direction: column;
+  gap: var(--form-gap);
+  margin-top: var(--space-4);
+}
 .scope-row {
   display: flex;
   align-items: flex-start;
@@ -4663,6 +4670,12 @@ html:not([data-pointer]) .skill-file--open:focus-visible {
 /* In a button, a one-color mark takes the button's ink (a primary button's light one included). */
 .ac-btn > .connector-icon > .connector-icon__mark {
   background: currentColor;
+}
+/* Instalar skill › Do computador: reading the computer's skills again. */
+.skill-looking {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 .skill-hidden {
   display: flex;

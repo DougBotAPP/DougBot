@@ -64,10 +64,12 @@ test("no guide runs the setup with npx: the way in is the installer", () => {
     ...[...new Glob("packages/i18n/src/help/pages.*.ts").scanSync(REPO)].sort(),
   ];
   for (const file of guides) {
-    // npx may run other people's tools (the MCP inspector), never this setup.
+    // npx may run other people's tools (the MCP inspector, mcp-remote), never this setup.
     const npx = read(file)
       .split("\n")
-      .filter((line) => /\bnpx\b/.test(line) && !line.includes("@modelcontextprotocol/"));
+      .filter(
+        (line) => /\bnpx\b/.test(line) && !line.includes("@modelcontextprotocol/") && !line.includes("mcp-remote"),
+      );
     expect([file, npx]).toEqual([file, []]);
   }
   expect(flat(read("packages/setup/README.md"))).toContain("This package isn't published to npm.");

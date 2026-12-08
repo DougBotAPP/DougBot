@@ -47,7 +47,7 @@ describe("native shell performance & vibrancy guards (Electron)", () => {
     expect(src).toContain('win.on("swipe"');
     expect(src).toContain("navigationHistory");
     // The page's own sizes are told once per zoom and full-screen pair: the same again tells nothing.
-    expect(src).toMatch(/lastFit\.zoom === next\.zoom && lastFit\.full === next\.full/);
+    expect(src).toMatch(/lastFit\.zoom === next\.zoom && state\.lastFit\.full === next\.full/);
   });
 
   test("ui-windows.ts: the popover has the system's popover vibrancy, always active, and is made hidden shortly after start", () => {
@@ -263,8 +263,8 @@ describe("native shell performance & vibrancy guards (Electron)", () => {
   test("the app opens its first window without waiting for anything of the disk it can do later", () => {
     const shell = readSrc("electron/main/shell.ts");
     const first = shell.slice(shell.indexOf("export function openFirstWindows"));
-    // The main window is opened with `void`: the call doesn't wait for its page.
-    expect(first).toContain("void main.open(page)");
+    // The server windows are opened with `void`: the call doesn't wait for their pages (ADR doug-0156).
+    expect(first).toContain("void main.openAtStart(page)");
     expect(first).not.toMatch(/\bawait\b/);
   });
 });

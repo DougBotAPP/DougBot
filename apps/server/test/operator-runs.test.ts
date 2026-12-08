@@ -115,9 +115,11 @@ const BODY = {
   ship: "@dev canary-ship it",
 };
 
-/** Posts in #general; unless `answered` is false, the jobs it queued run (the agent answers). */
-async function post(as: Browser, body: string, answered = true) {
-  const res = await as(`/api/app/organizations/${org.orgId}/channels/${org.channelId}/messages`, { json: { body } });
+/** Posts in #general (quoting `replyTo`); unless `answered` is false, the jobs it queued run (the agent answers). */
+async function post(as: Browser, body: string, answered = true, replyTo?: string) {
+  const res = await as(`/api/app/organizations/${org.orgId}/channels/${org.channelId}/messages`, {
+    json: replyTo ? { body, replyTo } : { body },
+  });
   expect(res.status).toBe(201);
   const { id } = (await res.json()) as { id: string };
   if (answered) await t.drain();
@@ -182,10 +184,13 @@ beforeAll(async () => {
     { connectionId: null, scope: "test:write" },
   ]);
 
-  // A mention answered with a tool; a question the person answers in the conversation; a message naming nobody.
+  // A mention answered with a tool; a question the person answers by quoting its card
+  // (docs/adr/doug-0152-task-scoped-cards.md); a message naming nobody.
   sent.look = await post(owner, BODY.look);
   sent.ask = await post(owner, BODY.ask);
-  sent.answer = await post(owner, BODY.answer);
+  const [card] = await t.db.select({ messageId: schema.agentQuestions.messageId }).from(schema.agentQuestions);
+  if (!card?.messageId) throw new Error("no question card");
+  sent.answer = await post(owner, BODY.answer, true, card.messageId);
   sent.plain = await post(owner, BODY.plain);
   // A second message while the agent's run for the first hasn't started: that run takes both.
   sent.first = await post(owner, BODY.first, false);
@@ -842,7 +847,7 @@ test("a conversation's timeline: messages by who and how long, decisions, runs a
     edited: false,
     deleted: false,
   });
-  expect(mine(sent.answer)).toMatchObject({ length: BODY.answer.length, flags: ["answersQuestionId"] });
+  expect(mine(sent.answer)).toMatchObject({ length: BODY.answer.length, flags: ["replyTo", "answersQuestionId"] });
   expect(mine(sent.blocked)).toMatchObject({ length: BODY.blocked.length, mentionedAgentIds: [org.agentId] });
   const look = await runOf(sent.look);
   expect(mine(String(look.replyMessageId))).toMatchObject({

@@ -19,6 +19,7 @@ import {
   sql,
 } from "@dougbot/db";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { inviteLinkToken, safeEqual, sha256 } from "./crypto";
 import {
   emailCrew,
@@ -970,7 +971,7 @@ export async function approveJoinRequest(
     }
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "join_request.approved",
       target: { type: "join_request", id: row.id },
       details: { roleIds: given, channelIds, agentIds, joined: approval.outcome === "joined" },
@@ -1048,7 +1049,7 @@ export async function denyJoinRequest(
       .where(eq(requests.id, row.id));
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "join_request.denied",
       target: { type: "join_request", id: row.id },
       details: { withReason: why !== null },
@@ -1204,7 +1205,7 @@ export async function createInviteLink(
   if (!link) throw new Error("invite link insert returned nothing");
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "invite_link.created",
     target: { type: "invite_link", id },
     details: linkDetails(link),
@@ -1257,7 +1258,7 @@ export async function editInviteLink(
   if (!link) throw new NotFoundError("Invitation link not found");
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "invite_link.changed",
     target: { type: "invite_link", id: linkId },
     details: linkDetails(link),
@@ -1283,7 +1284,7 @@ export async function renewInviteLink(db: Database, actorId: string, orgId: stri
   if (!link) throw new NotFoundError("Invitation link not found");
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "invite_link.renewed",
     target: { type: "invite_link", id: linkId },
     details: { expiresAt: expiresAt.toISOString() },
@@ -1415,7 +1416,7 @@ export async function suggestPerson(
     if (!saved) throw new Error("join request insert returned nothing");
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "join_request.suggested",
       target: { type: "join_request", id: saved.id },
       details: { emailDomain: email.split("@")[1] ?? "" },
@@ -1514,7 +1515,7 @@ export async function turnOffInviteLink(deps: Deps, actorId: string, orgId: stri
       .returning({ id: requests.id });
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "invite_link.turned_off",
       target: { type: "invite_link", id: linkId },
       details: { closed: rows.length },

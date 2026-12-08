@@ -18,6 +18,7 @@ import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { AgentWorkLine } from "@/components/AgentWorkLine";
 import { ChannelPinsButton } from "@/components/ChannelPins";
+import { AgentComputerBadge } from "@/components/computer/CrossMachine";
 import { useNow } from "@/components/missions/MissionBits";
 import { useOrg } from "@/components/org-context";
 import { StatusLine } from "@/components/Presence";
@@ -377,6 +378,7 @@ function AgentRow({ agent, channelId, busy }: { agent: Agent; channelId: string;
           <span className="members-side__name">
             <span className="members-side__label">{shownName(agent.name)}</span>
             {doing && <PixelSpinner size={14} color={colorOf(agent)} label={doing} className="members-side__spin" />}
+            <AgentComputerBadge channelId={channelId} agentId={agent.id} />
           </span>
           {under?.work ? (
             <AgentWorkLine line={under.work} className="members-side__line" />

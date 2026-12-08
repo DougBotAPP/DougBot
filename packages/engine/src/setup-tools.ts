@@ -1156,7 +1156,7 @@ function rightHandCards(deps: { pubsub?: PubSub }): ToolDefinition[] {
     {
       name: OFFER_APPROVALS_TOOL,
       description:
-        "Show the approvals waiting for this person (an agent's merge, deploy, email…) as one card in this conversation: they approve or refuse each there, as themselves. Use it when they ask what waits for them or to approve something. You never decide one yourself.",
+        "Show the approvals waiting for this person (an agent's merge, deploy, email…) as one card in this conversation: they approve or refuse each there, as themselves. Use it when they ask what waits for them or to approve something. When summarizing what waits, always name the concrete action each agent wants to take, never say 'run Bash/Python/Node code' or 'run a script'. You never decide one yourself.",
       scope: SETUP_SCOPE,
       inputSchema: {
         type: "object",
@@ -1192,6 +1192,20 @@ function rightHandCards(deps: { pubsub?: PubSub }): ToolDefinition[] {
             forUserId,
             params: { approvalIds: waiting.map((a) => a.id), why: str(input.why).trim() },
           };
+          const agentRows = await ctx.db
+            .select({ id: schema.agents.id, name: schema.agents.name })
+            .from(schema.agents)
+            .where(
+              and(
+                eq(schema.agents.orgId, ctx.orgId),
+                inArray(schema.agents.id, [...new Set(waiting.map((a) => a.agentId))]),
+              ),
+            );
+          const agentNames = new Map(agentRows.map((a) => [a.id, a.name]));
+          const items = waiting.map((a) => {
+            const who = agentNames.get(a.agentId);
+            return who ? `${who}: ${a.title}` : a.title;
+          });
           // No titles in the body: in a channel everyone reads it (and its notifications), while each viewer's card
           // shows only the approvals they may see.
           const messageId = await postCard(deps, ctx, at, `Approvals waiting: ${waiting.length}`, {
@@ -1199,7 +1213,7 @@ function rightHandCards(deps: { pubsub?: PubSub }): ToolDefinition[] {
             actionCard: card,
           });
           return {
-            content: `Posted ${waiting.length} approval${waiting.length > 1 ? "s" : ""} on a card: ${waiting.map((a) => a.title).join("; ")}. They decide each there; nothing is decided yet.`,
+            content: `Posted ${waiting.length} approval${waiting.length > 1 ? "s" : ""} on a card: ${items.join("; ")}. Tell the person the concrete action each agent wants to do (never say "run Bash/Python/Node code" or "run a script"). They decide each there; nothing is decided yet.`,
             data: { actionCard: { messageId } },
           };
         } catch (error) {

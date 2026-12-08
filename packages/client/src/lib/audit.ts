@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import type { AuditQuery, AuditRow } from "../api/types";
+import type { AuditIntegrity, AuditQuery, AuditRow } from "../api/types";
 import { serviceKey, toolActivity } from "./activity";
 import { approvalTitle } from "./approval-words";
 import { billingHoldOf } from "./billing";
@@ -94,10 +94,81 @@ const GUARDRAIL_ACTIONS = ["policies_updated", "pause_changed", "agent_pause_cha
 /** The audit action the Tool Gateway writes for a page that hid instructions for agents (ADR 0117 addendum). */
 export const PROMPT_INJECTION_ACTION = "guardrail.prompt_injection";
 
-/** Who did it, by name; null for the system (its sentence stands alone). */
-export function auditActorName(t: TFunction, row: AuditRow): string | null {
-  if (row.actor.type === "system") return null;
-  return row.actor.name ?? t("audit.removed");
+/** The longest a name or a title is shown on a line; the whole of it is in the row's detail (ADR doug-0152). */
+export const AUDIT_NAME_MAX = 80;
+
+/** A name or a title cut at `AUDIT_NAME_MAX` characters, with an ellipsis; whole when it fits. */
+export function auditCut(text: string, max = AUDIT_NAME_MAX): string {
+  const chars = [...text];
+  return chars.length > max
+    ? `${chars
+        .slice(0, max - 1)
+        .join("")
+        .trimEnd()}…`
+    : text;
+}
+
+/**
+ * Who did it, always said (docs/adr/doug-0152-auditable-ai-governance.md): "Sistema", "Rotina Resumo", "Ada em nome de
+ * Ana" (a change an agent, the system or a routine made for someone; an agent's tool call says who asked under its
+ * line instead).
+ */
+export function auditActorName(t: TFunction, row: AuditRow): string {
+  const person = row.onBehalfOf ? auditCut(row.onBehalfOf.name ?? t("audit.removed")) : null;
+  const forSomeone = person && row.action !== TOOL_CALL;
+  if (row.actor.type === "system") return forSomeone ? t("audit.actor.systemFor", { person }) : t("audit.actor.system");
+  if (row.actor.type === "routine") {
+    const name = auditCut(row.actor.name ?? t("audit.removed"));
+    return forSomeone ? t("audit.actor.routineFor", { name, person }) : t("audit.actor.routine", { name });
+  }
+  const name = auditCut(row.actor.name ?? t("audit.removed"));
+  if (row.actor.type === "agent" && forSomeone) return t("audit.actor.agentFor", { name, person });
+  return name;
+}
+
+/** Why the system acted, said under its line: what set it off, and the reason it wrote (cut; whole in the detail). */
+export function auditSystemReason(t: TFunction, row: AuditRow): string | null {
+  if (row.actor.type === "person" || row.action === TOOL_CALL) return null;
+  const reason = auditStr(row.details.reason);
+  const cause = row.cause ? t(`audit.actor.cause.${row.cause.type}`) : null;
+  const parts = [cause, reason ? auditCut(reason) : null].filter(Boolean);
+  return parts.length ? parts.join(" · ") : null;
+}
+
+/** An operation's line (`audit.operation`): "Limpeza do sistema: 403 linhas". */
+export function auditOperationText(t: TFunction, row: AuditRow): string | null {
+  const op = row.operation;
+  if (!op) return null;
+  const known = OPERATION_KINDS.find((k) => k === op.kind);
+  return known
+    ? t(`audit.operation.kind.${known}`, { n: op.count })
+    : t("audit.operation.other", { summary: auditCut(op.summary), n: op.count });
+}
+
+/** The operations the apps have words for; any other reads as its summary. */
+const OPERATION_KINDS = ["duplicate_cleanup", "sync", "bulk_change"] as const;
+
+/** A correction over a row, in the reader's words where it is a known one; else its note as written. */
+export function auditAnnotationText(t: TFunction, a: AuditRow["annotations"][number]): string {
+  if (a.key?.startsWith("twin-loop-2026-11-17")) return t("audit.annotation.twinLoop");
+  return a.note;
+}
+
+/** What "Verificar integridade" found, in words. */
+export function auditIntegrityText(t: TFunction, r: AuditIntegrity): { ok: boolean; lines: string[] } {
+  const lines: string[] = [];
+  if (r.headSeq === 0) lines.push(t("audit.integrity.empty"));
+  else if (r.firstBreak) {
+    lines.push(t("audit.integrity.broken", { seq: r.firstBreak.seq }));
+    lines.push(t(`audit.integrity.why.${r.firstBreak.why}`));
+  } else if (r.fromSeq > 1) lines.push(t("audit.integrity.recent", { n: r.checked, from: r.fromSeq, head: r.headSeq }));
+  else lines.push(t("audit.integrity.whole", { n: r.checked, head: r.headSeq }));
+  if (r.checkpoints.length) {
+    const good = r.checkpoints.filter((c) => c.ok).length;
+    lines.push(t("audit.integrity.checkpoints", { good, total: r.checkpoints.length }));
+  }
+  if (r.unchained > 0) lines.push(t("audit.integrity.unchained", { n: r.unchained }));
+  return { ok: r.ok, lines };
 }
 
 const PORTAL_CLIENT_AUDIT: Record<string, "made" | "renamed" | "hidden" | "shown" | "color" | "logo" | "logoRemoved"> =
@@ -192,11 +263,11 @@ export function auditPhrase(t: TFunction, row: AuditRow, locale?: string): strin
   });
 }
 
-/** The sentence in two parts, so the name can be drawn bold: `name` null for the system. */
+/** The sentence in two parts, so the name can be drawn bold. An operation's line is its own text. */
 export function auditSentence(t: TFunction, row: AuditRow, locale: string): { name: string | null; text: string } {
   const name = auditActorName(t, row);
-  const text = auditPhrase(t, row, locale);
-  return { name, text: name ? lowerFirst(text, locale) : text };
+  const text = auditOperationText(t, row) ?? auditPhrase(t, row, locale);
+  return { name, text: lowerFirst(text, locale) };
 }
 
 /** The Vault's actions (ADR 0144), each with a sentence of its own. */
@@ -299,20 +370,26 @@ function auditCallTitle(t: TFunction, row: AuditRow) {
   return approvalTitle(t, { tool: row.target.id ?? "", title, params, connector: label ? serviceKey(label) : null });
 }
 
-/** What the row is about in its own words (the call's title in the person's words, a change's name). */
-export const auditHint = (t: TFunction, row: AuditRow) =>
+/** What the row is about in its own words (the call's title in the person's words, a change's name), whole. */
+export const auditHintFull = (t: TFunction, row: AuditRow) =>
   (row.action === TOOL_CALL ? auditCallTitle(t, row) : auditStr(row.details.title)) ??
   auditStr(row.details.name) ??
   auditStr(row.details.label) ??
   auditStr(row.details.subject) ??
   auditStr(row.details.email);
 
+/** The same, cut at `AUDIT_NAME_MAX` for a line (an 822-character label once filled a screen). */
+export const auditHint = (t: TFunction, row: AuditRow) => {
+  const hint = auditHintFull(t, row);
+  return hint ? auditCut(hint) : null;
+};
+
 /** Where it happened: "#geral", "conversa privada". */
 export function auditWhere(t: TFunction, row: AuditRow) {
   const c = row.channel;
   if (!c) return null;
   if (c.kind === "dm") return t("audit.where.dm");
-  return `#${c.name}`;
+  return `#${auditCut(c.name)}`;
 }
 
 /** The routine behind a call, by name. */
@@ -322,11 +399,11 @@ export const auditRoutine = (row: AuditRow) => auditStr((row.details.routine as 
 export function auditBehind(t: TFunction, row: AuditRow) {
   const behind = auditStr(row.details.behind);
   if (behind === "person" && row.onBehalfOf) {
-    return t("audit.behind.person", { name: row.onBehalfOf.name ?? t("audit.removed") });
+    return t("audit.behind.person", { name: auditCut(row.onBehalfOf.name ?? t("audit.removed")) });
   }
   if (behind === "routine") {
     const name = auditRoutine(row);
-    return name ? t("audit.behind.routine", { name }) : t("audit.behind.routineAny");
+    return name ? t("audit.behind.routine", { name: auditCut(name) }) : t("audit.behind.routineAny");
   }
   if (behind === "unattended") return t("audit.behind.unattended");
   return null;

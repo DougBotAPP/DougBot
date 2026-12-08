@@ -3,6 +3,7 @@ import { BRAND_NAME } from "@dougbot/i18n/brand";
 import { getAgent } from "./agents";
 import { managesAgent, REACH_COLUMNS } from "./audience";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { BROWSER_SCOPE, BROWSER_TOOL_INFO, BROWSER_TOOLS, DESKTOP_SCOPE, DESKTOP_TOOL_INFO } from "./browser/types";
 import { caches } from "./cache";
 import { queueConnectionCheck } from "./connection-check";
@@ -100,6 +101,7 @@ export const BUILTIN_TOOLS: Record<string, string[]> = {
   ],
   "schedule:write": [
     "schedule_reminder",
+    "schedule_once",
     "create_routine",
     "list_routines",
     "update_routine",
@@ -287,6 +289,10 @@ export const BUILTIN_TOOL_INFO: Record<string, { label: string; description: str
   schedule_reminder: {
     label: "Create reminder",
     description: "Schedules a reminder in this conversation, for the person asking.",
+  },
+  schedule_once: {
+    label: "Schedule one-off task",
+    description: "Schedules something done once at a set time: a message to a colleague, a channel or WhatsApp.",
   },
   create_routine: {
     label: "Create routine",
@@ -783,7 +789,7 @@ export async function setAgentAccess(
     }
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "agent.access_changed",
       target: { type: "agent", id: agentId },
       details: {

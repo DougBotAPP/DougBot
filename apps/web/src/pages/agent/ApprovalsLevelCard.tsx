@@ -44,7 +44,13 @@ export function ApprovalsLevelCard() {
         description={t("approvalsLevel.lead", { name: agent.name })}
         value={level}
         saving={update.isPending}
-        onChoose={(next) => update.mutate({ approvalsLevel: next }, { onSuccess: () => setOpen(false) })}
+        onChoose={(next, neverAskReason) =>
+          update.mutate(
+            { approvalsLevel: next, ...(neverAskReason ? { neverAskReason } : {}) },
+            { onSuccess: () => setOpen(false) },
+          )
+        }
+        askReason={!agent.neverAskReasonSet}
       />
     </Card>
   );

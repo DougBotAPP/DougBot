@@ -18,6 +18,7 @@ import {
   unreachedNote,
   unreachedPeople,
 } from "./messages";
+import { oneOffDmRecipient } from "./once-tasks";
 import { enqueue } from "./outbox";
 import { runReadOutsideById } from "./outside";
 import { actingRoutineOfCall, personBehindCall } from "./requester";
@@ -437,7 +438,13 @@ export function createChatToolSource(deps: {
             return { content: `Several people match: ${names}. Ask which one.`, isError: true };
           }
           const to = matches[0] as (typeof matches)[number];
-          if (creator && to.userId !== creator) {
+          // A one-off task may also write to the one person its creator named when setting it up, checked again
+          // now (docs/adr/doug-0153-one-off-scheduled-tasks.md); a recurring routine never reaches anyone else.
+          const named =
+            routine && creator && to.userId !== creator
+              ? await oneOffDmRecipient(ctx.db, ctx.orgId, routine.routineId)
+              : null;
+          if (creator && to.userId !== creator && to.userId !== named) {
             return {
               content:
                 "A routine's background work sends a DM only to the person who set it up. Put what others should hear in hand_off.",

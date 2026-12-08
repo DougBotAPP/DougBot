@@ -4,6 +4,7 @@ import { AUTO_MODEL, isAutoModel, parseCustomModel } from "@dougbot/providers";
 import { type Agent, getAgent } from "./agents";
 import { managesRoutinesOf, ownsOrManagesAgent } from "./audience";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import {
   type AgentBrainSummary,
   type AgentBrainView,
@@ -605,7 +606,7 @@ export async function setRoutineBrain(
     .returning();
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: "routine.brain_changed",
     target: { type: "routine", id: row.id },
     details: { agentId: agent.id, from, to: next },
@@ -630,7 +631,7 @@ export async function clearRoutineBrain(
       .where(eq(schema.routines.id, row.id));
     await recordAudit(deps.db, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: "routine.brain_changed",
       target: { type: "routine", id: row.id },
       details: { agentId: agent.id, from, to: null },

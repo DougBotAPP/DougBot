@@ -1,4 +1,5 @@
 import type { AppNotification, MediaKind, NotificationEvent } from "../api/types";
+import { cleanNotificationApprovalTitle, isCodeApprovalTitle } from "./approval-lead";
 import { mediaKindOf } from "./media";
 import { channelOf, isSnoozed } from "./notifications";
 
@@ -64,7 +65,11 @@ export function noticeLine(
   const media = mediaKindOf(n.latest.media);
   // A picture's text is only its file's name.
   if (media === "voice" || media === "photo") return mediaWord(media);
-  const [first, second] = TITLED.has(n.kind) ? [n.latest.title, n.latest.text] : [n.latest.text, n.latest.title];
+  const title =
+    n.kind === "approval" && isCodeApprovalTitle(n.latest.title)
+      ? cleanNotificationApprovalTitle(n.latest.title, n.latest.text)
+      : n.latest.title;
+  const [first, second] = TITLED.has(n.kind) ? [title, n.latest.text] : [n.latest.text, title];
   return (first ?? second ?? "") || (media ? mediaWord(media) : "");
 }
 

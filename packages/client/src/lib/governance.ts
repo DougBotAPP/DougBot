@@ -1,4 +1,6 @@
 import type {
+  DataClassification,
+  DataDictionaryTerm,
   DlpDetectorId,
   DlpMode,
   DlpScope,
@@ -92,3 +94,46 @@ export const neverAskAgentsCount = (overview: Pick<GovernanceOverview, "agentLev
 /** The agents whose approvals level is their own, apart from the workspace's default. */
 export const overrideAgentsCount = (overview: Pick<GovernanceOverview, "agentLevels"> | null | undefined): number =>
   overview?.agentLevels.filter((a) => a.approvalsLevelOwn).length ?? 0;
+
+// ── The data catalog (docs/adr/doug-0152-data-foundation.md) ──
+
+/** From open to closed: the order the screens offer them. */
+export const DATA_CLASSIFICATIONS = [
+  "publica",
+  "interna",
+  "confidencial",
+  "sensivel",
+] as const satisfies readonly DataClassification[];
+
+/** The server's caps on a dictionary (`DATA_CATALOG_LIMITS`, packages/engine/src/data-catalog.ts). */
+const DICTIONARY = { terms: 60, term: 80, meaning: 300 } as const;
+
+/**
+ * A dictionary as typed: one term per line, `term: meaning` (or `term = meaning`), the first separator splitting it.
+ * Empty lines dropped, each term once (the first), cut to what the server keeps.
+ */
+export function dictionaryOf(text: string): DataDictionaryTerm[] {
+  const seen = new Set<string>();
+  const out: DataDictionaryTerm[] = [];
+  for (const line of text.split("\n")) {
+    const at = line.search(/[:=]/);
+    const term = (at < 0 ? line : line.slice(0, at)).trim().slice(0, DICTIONARY.term);
+    const meaning = (at < 0 ? "" : line.slice(at + 1)).trim().slice(0, DICTIONARY.meaning);
+    const key = term.toLowerCase();
+    if (!term || seen.has(key)) continue;
+    seen.add(key);
+    out.push({ term, meaning });
+    if (out.length === DICTIONARY.terms) break;
+  }
+  return out;
+}
+
+/** A dictionary back into the text its field holds. */
+export const formatDictionary = (terms: DataDictionaryTerm[]) =>
+  terms.map((t) => (t.meaning ? `${t.term}: ${t.meaning}` : t.term)).join("\n");
+
+/** The retention field's days: a whole number from 1 to 3650, or none. */
+export function retentionOf(text: string): number | null {
+  const n = Number(text.trim());
+  return text.trim() && Number.isInteger(n) && n >= 1 && n <= 3650 ? n : null;
+}

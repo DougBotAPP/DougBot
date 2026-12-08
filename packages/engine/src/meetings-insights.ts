@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { MEETING_TERMINAL_STATES, type MeetingPlatform } from "@dougbot/adapters";
 import { and, type Database, desc, eq, inArray, schema, sql } from "@dougbot/db";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { requireChannelAccess } from "./channels";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { createIssue } from "./issues";
@@ -603,7 +604,7 @@ export async function sendMeetingActionItemToProject(
   if (outcome.created) {
     await recordAudit(deps.db, {
       orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: "meeting.action_item_sent",
       target: { type: "issue", id: outcome.issueId },
       channelId: checked.channelId,

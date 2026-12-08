@@ -329,6 +329,13 @@
   }
 }
 
+/* Words an open comment points at (doug-0152): underlined in the brand's lime, a click opens the comment. */
+.lf-doc__comment {
+  background: color-mix(in srgb, var(--db-verde-acento, var(--ok)) 22%, transparent);
+  border-bottom: 2px solid color-mix(in srgb, var(--db-verde-acento, var(--ok)) 80%, transparent);
+  cursor: pointer;
+}
+
 /* ── Others writing ─────────────────────────────────────────────────────────────────────────────────────────────── */
 
 /* Someone's caret: a bar in their color, their name on a flag over it. */
@@ -400,6 +407,34 @@
 }
 .lf-doc__ask-btn .ac-avatar {
   flex: none;
+}
+
+/* "Comentar" on a selection (doug-0152): a glass card over its first line, the agent who makes the change, the words,
+   Cancelar and Enviar at its end. */
+.lf-doc__commentbox {
+  position: absolute;
+  z-index: var(--z-lifted);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: min(360px, calc(100vw - 2 * var(--page-x, var(--space-4))));
+  padding: var(--space-3);
+  border-radius: var(--radius-lg);
+  transform: translateY(calc(-100% - var(--space-2)));
+  font-family: var(--font-sans);
+  font-style: normal;
+}
+.lf-doc__commentbox-who {
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+.lf-doc__commentbox-who .ac-avatar {
+  flex: none;
+}
+.lf-doc__commentbox-acts {
+  justify-content: flex-end;
 }
 
 /* ── Narrow ─────────────────────────────────────────────────────────────────────────────────────────────────────── */

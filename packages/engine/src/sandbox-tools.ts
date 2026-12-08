@@ -24,6 +24,7 @@ import {
 import { and, eq, isNull, schema } from "@dougbot/db";
 import { ADMIN_DOOR, ADMIN_DOOR_MISSING, ADMIN_TOOL, adminDoorMissing, adminTicket } from "./admin-commands";
 import { getAgentCached } from "./agents";
+import { approvalActionTitle } from "./approval-action-title";
 import { DRAFT_INPUT, FOLDER_INPUT, fileLanded, SHARED_DRIVE_INPUT } from "./artifact-tools";
 import {
   ARTIFACT_LIMITS,
@@ -285,6 +286,15 @@ const failed = (error: unknown): ToolOutput => ({
  * held the command for them (`approval_needed`); the call then waits for their decision (ADR 0053 §3). Where
  * every call asks anyway (the organization's setting), the gateway's own required `why` stands instead.
  */
+const ACTION_PROP = {
+  action: {
+    type: "string",
+    maxLength: 120,
+    description:
+      "Short plain-language action for people, in their language (e.g. 'Somar os pagamentos de ontem no Mercado Pago'), never 'run Bash/Python/Node code' or a script name. Include whenever asking for approval or using Vault keys.",
+  },
+} as const;
+
 const whyAsks = (requireApproval: boolean) =>
   requireApproval
     ? {}
@@ -293,7 +303,7 @@ const whyAsks = (requireApproval: boolean) =>
           type: "string",
           maxLength: WHY_MAX_CHARS,
           description:
-            "Only when the computer said a person approves this first: your reason, for them (what you found, why it's needed). The call then waits for their decision.",
+            "Only when the computer said a person approves this first: open with one short sentence naming the concrete real-world action in the person's language (never say 'run Bash/Python/Node code' or 'run a script'), then what you found and why it's needed. The call then waits for their decision.",
         },
       };
 
@@ -717,11 +727,15 @@ export function createSandboxToolSource(
       properties: {
         script: { type: "string", minLength: 1, maxLength: SANDBOX_LIMITS.codeChars },
         timeout_seconds: { type: "integer", minimum: 1, maximum: maxTimeout },
+        ...ACTION_PROP,
       },
       required: ["script"],
       additionalProperties: false,
     },
-    describe: (input) => ({ title: "Run as administrator", detail: str(input.script).slice(0, 2000) }),
+    describe: (input) => ({
+      title: approvalActionTitle({ tool: ADMIN_TOOL, why: str(input.why), params: input }),
+      detail: str(input.script).slice(0, 2000),
+    }),
     async execute(input, ctx) {
       if (!ctx.approved || !ctx.approvedBy)
         return { content: "Not run: a person approves every administrator command on its card.", isError: true };
@@ -958,6 +972,7 @@ export function createSandboxToolSource(
           code: { type: "string", minLength: 1, maxLength: SANDBOX_LIMITS.codeChars },
           timeout_seconds: { type: "integer", minimum: 1, maximum: maxTimeout },
           ...computerProp(devices),
+          ...ACTION_PROP,
           ...(deps.vault
             ? {
                 keys: {
@@ -974,11 +989,10 @@ export function createSandboxToolSource(
         required: ["language", "code"],
         additionalProperties: false,
       },
-      describe: (input) => {
-        const keys = runKeysOf(input.keys);
-        const named = Array.isArray(keys) && keys.length > 0 ? ` with ${keys.join(", ")}` : "";
-        return { title: `Run ${str(input.language)} code${named}`, detail: str(input.code).slice(0, 500) };
-      },
+      describe: (input) => ({
+        title: approvalActionTitle({ tool: "run_code", why: str(input.why), params: input }),
+        detail: str(input.code).slice(0, 500),
+      }),
       rememberCommand: (input) => (str(input.language) === "bash" ? str(input.code).trim() : null),
       async execute(input, ctx) {
         try {
@@ -1391,13 +1405,14 @@ export function createSandboxToolSource(
           args: { type: "array", items: { type: "string", maxLength: 500 }, maxItems: 20 },
           timeout_seconds: { type: "integer", minimum: 1, maximum: maxTimeout },
           ...computerProp(devices),
+          ...ACTION_PROP,
           ...whyAsks(requireApproval),
         },
         required: ["skill", "path"],
         additionalProperties: false,
       },
       describe: (input) => ({
-        title: `Run script ${str(input.path)} of the skill ${str(input.skill)}`,
+        title: approvalActionTitle({ tool: "run_skill_script", why: str(input.why), params: input }),
         detail: Array.isArray(input.args) ? input.args.map(String).join(" ").slice(0, 500) : undefined,
       }),
       async execute(input, ctx) {

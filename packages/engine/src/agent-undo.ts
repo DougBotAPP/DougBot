@@ -4,6 +4,7 @@ import { actionsFor, actionView, describeAction, publishMessageActions, UNDO_WIN
 import { getAgent } from "./agents";
 import { editsAgent, managesAgent } from "./audience";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { caches } from "./cache";
 import { addChannelMember, archiveChannel, removeChannelMember, unarchiveChannel } from "./channels";
 import { ConflictError, ForbiddenError, NotFoundError } from "./errors";
@@ -682,7 +683,7 @@ async function toggle(deps: AgentUndoDeps, userId: string, orgId: string, id: st
     .where(eq(agentActions.id, a.id));
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: direction === "undo" ? "agent_action.undone" : "agent_action.redone",
     target: { type: "agent_action", id: a.id },
     details: { kind: a.kind, targetType: a.targetType, targetId: a.targetId, agentId: a.agentId },

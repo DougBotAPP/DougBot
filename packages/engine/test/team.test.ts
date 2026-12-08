@@ -71,10 +71,10 @@ test("a big team is only a count with a pointer to find_agent", () => {
   // Who owns it first, beside the roster (doug-0142 §3), then a question or the work, and what comes of either comes
   // back by itself (ADR 0095).
   expect(text).toContain(
-    "Before you ask one or hand it work, call `find_agent` with what you need, even when you think you know who: it says who owns it, what each one can do and whom you can reach here (in a channel, only its members).",
+    "Before you ask one or hand it work, call `find_agent` with what you need, even when you think you know who: it says who owns it, what each one can do and whom you can reach here.",
   );
   expect(text).toContain(
-    "Then ask with `ask_agent` for an answer you need, or hand the whole job with `tell_agent` to the agent that owns it, with everything it needs, instead of saying you can't or sending the person to it. Either way the call returns at once and what comes of it reaches you here by itself.",
+    "Then `ask_agent` for an answer, or `tell_agent` to hand its owner the whole job with what it needs, instead of saying you can't or sending the person to it. What comes of either reaches you here by itself",
   );
 });
 

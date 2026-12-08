@@ -111,7 +111,7 @@
   },
   "org": {
     "noneTitle": "Nie należysz jeszcze do żadnej przestrzeni roboczej",
-    "noneSubtitle": "Poproś kogoś z zespołu o zaproszenie albo utwórz przestrzeń roboczą na stronie.",
+    "noneSubtitle": "Poproś kogoś z zespołu o zaproszenie albo uruchom DougBot na własnym serwerze.",
     "openSite": "Otwórz stronę",
     "signOut": "Wyloguj się"
   },

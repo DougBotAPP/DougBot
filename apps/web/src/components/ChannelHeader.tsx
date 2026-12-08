@@ -11,6 +11,7 @@ import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { ChannelPinsButton } from "@/components/ChannelPins";
 import { ConversationPill } from "@/components/ConversationPill";
+import { ChannelComputers } from "@/components/computer/CrossMachine";
 
 const LazyQueueButton = lazy(() => import("@/components/ComputerQueue").then((m) => ({ default: m.QueueButton })));
 
@@ -130,6 +131,8 @@ export function ChannelHeader({
           />
         </div>
         <div className="channel__acts">
+          {/* Its agents' computers, when they work on two or more (docs/adr/doug-0160-cross-machine-agent-channels.md). */}
+          {isMember && <ChannelComputers channelId={channel.id} />}
           {queueMachine && (
             <Suspense fallback={null}>
               <LazyQueueButton machineId={queueMachine} />

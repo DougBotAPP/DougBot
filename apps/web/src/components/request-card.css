@@ -226,6 +226,13 @@
   -webkit-line-clamp: 3;
   overflow: hidden;
 }
+/* A secret's why is read whole (ADR 0273 addendum 2026-12-08): it is the only place that says what the code or password
+   unlocks (a payment's amount, the account), and the tool caps it at 300 characters. */
+.rq[data-ask-kind="secret"] .rq__why {
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+}
 /* An icon line (`.ac-iconline`): the icon stays on the first line's capitals when the words wrap. */
 .rq__warning {
   gap: 6px;
@@ -1389,9 +1396,10 @@ html[data-shape="lab"] .connect-card__btn:disabled {
 
 /*
  * Calm chat's question card (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): the question
- * in bold with a × that skips it, what it found in muted type, the choices as lettered rows, and under the card, outside
- * it, that the composer answers it too. No kind, no band, no field, no keys hint, no footer. 16 inside, its corner the
- * rows' plus that 16.
+ * in bold with a × that skips it, what it found in muted type, the choices as lettered rows, a last row that opens a
+ * field to answer in words on the card, and under the card, outside it, that a quote of it in the chat answers it too
+ * (docs/adr/doug-0152-task-scoped-cards.md). No kind, no band, no keys hint, no footer. 16 inside, its corner the rows'
+ * plus that 16.
  */
 .q-card-wrap {
   max-width: var(--msg-card-w);
@@ -1525,6 +1533,27 @@ html[data-shape="lab"][data-theme="light"] .q-card__letter {
     inset 0 1px 0 #ffffff,
     inset 0 0 0 1px rgba(15, 24, 34, 0.1),
     0 1px 3px -1px rgba(24, 36, 48, 0.16);
+}
+/* "Outra resposta": the choices' last row, or the only one without choices; a step under the list. */
+.q-card__other {
+  margin-top: var(--space-3);
+}
+.q-card__choices + .q-card__other {
+  margin-top: var(--space-2);
+}
+.q-card__other .q-card__letter {
+  color: var(--muted);
+}
+.q-card__write {
+  margin: var(--space-3) 0 0;
+}
+.q-card__write .rq__field {
+  margin: 0;
+}
+.q-card__write-actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
 }
 .q-card .rq__error {
   margin: var(--space-2) 0 0;

@@ -450,15 +450,12 @@ describe("a run held by a decision takes nothing new: the agent stays responsive
     expect(all[0]?.status).toBe("waiting_input");
     expect(all[0]?.pendingMessageIds).toEqual([]);
     expect(all[1]?.triggerMessageId).toBe(more.id);
-    expect(events.find((e) => e.type === "agent.run.redispatched")).toMatchObject({
-      runId: held.id,
-      newRunId: all[1]?.id,
-      messageIds: [more.id],
-    });
-    expect(await handedOn(held.id)).toEqual([["held", all[1]?.id ?? null]]);
+    // Never queued on the held run (docs/adr/doug-0152-task-scoped-cards.md): it starts its own run at once.
+    expect(events.find((e) => e.type === "agent.run.redispatched")).toBeUndefined();
+    expect(await handedOn(held.id)).toEqual([]);
   });
 
-  test("waiting on a person's answer: a message still goes to that run", async () => {
+  test("waiting on a person's answer: a notice or an agent's message still goes to that run, a person's never", async () => {
     f = await setup();
     await post("@dev prepara o deploy");
     const [run] = await runs();
@@ -473,6 +470,25 @@ describe("a run held by a decision takes nothing new: the agent stays responsive
     };
     expect(await holdsMessages(f.db, { ...run, status: "waiting_input", transcript })).toBe(false);
     expect(await holdsMessages(f.db, { ...run, status: "running" })).toBe(false);
+    // A person's message is answered on the card or by quoting it (docs/adr/doug-0152-task-scoped-cards.md).
+    const [question] = await f.db
+      .insert(schema.agentQuestions)
+      .values({
+        orgId: run.orgId,
+        runId: run.id,
+        agentId: run.agentId,
+        channelId: run.channelId,
+        toolUseId: "t1",
+        text: "Qual ambiente?",
+        expiresAt: new Date(Date.now() + 3_600_000),
+      })
+      .returning();
+    const asked = {
+      ...transcript,
+      pending: { calls: [{ toolUseId: "t1", name: "ask_user", questionId: question?.id ?? "" }] },
+    };
+    expect(await holdsMessages(f.db, { ...run, status: "waiting_input", transcript: asked }, f.owner.id)).toBe(true);
+    expect(await holdsMessages(f.db, { ...run, status: "waiting_input", transcript: asked })).toBe(false);
   });
 
   test("a run that pauses on an approval hands on what it hadn't read yet", async () => {

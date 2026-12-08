@@ -3,6 +3,7 @@ import { and, type Database, desc, type Executor, eq, gt, inArray, isNull, rowsO
 import { getAgentCached } from "./agents";
 import { managesAgent, REACH_COLUMNS } from "./audience";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { messageRoot } from "./authority";
 import { routineBriefOfRun } from "./background";
 import { eligibleChannelAgents, type RunTrigger, startOrJoinRun, takeConsultation } from "./dispatch";
@@ -576,7 +577,7 @@ export async function continueStretch(
     }
     await recordAudit(tx, {
       orgId: message.orgId,
-      actor: { type: "person", id: userId },
+      ...actingFor(userId),
       action: "stretch.continued",
       target: { type: "message", id: message.id },
       details: { stretchId: card.stretchId, newStretchId: stretchId, runs: started },

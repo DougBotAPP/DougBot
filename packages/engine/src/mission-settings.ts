@@ -2,6 +2,7 @@ import { and, eq, schema, sql } from "@dougbot/db";
 import { getAgent } from "./agents";
 import { managesAgent } from "./audience";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { caches } from "./cache";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import {
@@ -105,7 +106,7 @@ export async function removeCommandRule(
   if (!removed) throw new NotFoundError("That rule isn't allowed in this mission", "mission.rule_not_found");
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: "mission.command_rule_removed",
     target: { type: "mission", id: mission.id },
     details: { ruleId, rule: removed.rule },
@@ -139,7 +140,7 @@ export async function setMissionResumeTasks(
       await recordMissionEvent(tx, mission, "resume_tasks", { by: userId, to: value });
       await recordAudit(tx, {
         orgId,
-        actor: { type: "person", id: userId },
+        ...actingFor(userId),
         action: "mission.resume_tasks",
         target: { type: "mission", id: mission.id },
         details: { from: mission.resumeTasks, to: value },
@@ -178,7 +179,7 @@ export async function setAgentMissionApproval(
   caches.agents.delete(`${orgId}:${agentId}`);
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: userId },
+    ...actingFor(userId),
     action: "agent.mission_command_approval",
     target: { type: "agent", id: agentId },
     details: { from, to: value, ...options.audit },

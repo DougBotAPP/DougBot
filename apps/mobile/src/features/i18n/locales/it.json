@@ -49,6 +49,7 @@
     "startDictate": "Detta un messaggio",
     "turnOnVoice": "Attiva la voce",
     "starting": "Chiamo {{name}}",
+    "dictating": "Dettatura per {{name}}",
     "signInTitle": "Accedi per parlare con il tuo agente",
     "signInBody": "La conversazione inizia appena accedi.",
     "bar": {
@@ -61,12 +62,14 @@
     },
     "ios": {
       "title": "Su questo iPhone",
-      "action": "Tasto Azione",
-      "actionSteps": "Nelle Impostazioni dell’iPhone apri Tasto Azione, scegli Comando rapido e tocca Parla con l’agente o Detta all’agente.",
+      "control": "Tasto Azione",
+      "controlSteps": "Nelle Impostazioni dell’iPhone apri Tasto Azione, scegli Controlli e tocca Detta a DougBot. Premi una volta per registrare e di nuovo per inviare. iOS 18 o successivo.",
+      "action": "Tasto Azione con un comando rapido",
+      "actionSteps": "Nelle Impostazioni dell’iPhone apri Tasto Azione, scegli Comando rapido e tocca Detta a DougBot o Parla con DougBot.",
       "lock": "Tasto della schermata di blocco",
       "lockSteps": "Tieni premuta la schermata di blocco, tocca Personalizza, togli uno dei tasti in basso, tocca + e scegli Comando rapido. iOS 18 o successivo.",
       "siri": "Con Siri",
-      "siriSteps": "Di’: Parla con il mio agente in DougBot.",
+      "siriSteps": "Di’: Parla con il mio agente in DougBot. Oppure: Detta al mio agente in DougBot.",
       "backTap": "Retro dell’iPhone",
       "backTapSteps": "Nelle Impostazioni dell’iPhone apri Accessibilità, Tocco, Tocco posteriore e scegli il comando.",
       "openApp": "Apri l’app Comandi rapidi",
@@ -75,6 +78,10 @@
     "stop": {
       "confirm": {
         "title": "Vuoi parlare con {{name}}?",
+        "body": "Un link ha aperto questa schermata. Il microfono resta spento finché non tocchi il tasto."
+      },
+      "confirmDictate": {
+        "title": "Dettare a {{name}}?",
         "body": "Un link ha aperto questa schermata. Il microfono resta spento finché non tocchi il tasto."
       },
       "off": {
@@ -100,6 +107,10 @@
       "dictateOff": {
         "title": "I messaggi vocali sono disattivati in questo workspace",
         "body": "Puoi ancora scrivere a {{name}}."
+      },
+      "dictateLimit": {
+        "title": "È tanto audio per oggi",
+        "body": "Scrivi a {{name}} e riprova domani."
       },
       "micBlocked": {
         "title": "Il microfono è bloccato",

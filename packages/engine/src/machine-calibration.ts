@@ -10,6 +10,7 @@ import {
 } from "@dougbot/adapters";
 import { and, type Database, desc, eq, schema } from "@dougbot/db";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { type MachineCaller, MachineRequestError } from "./machine-hub";
 import { getMachine, MachineOfflineError, type MachineRow } from "./machines";
@@ -303,7 +304,7 @@ export async function startMachineCalibration(
   }
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "machine.calibrate",
     target: { type: "machine", id: machine.id },
     details: { area: input.area, mode: input.mode },
@@ -474,7 +475,7 @@ export async function applyCalibrationLevel(
   });
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "machine.calibration_applied",
     target: { type: "machine", id: machine.id },
     details: { level, ...limits },
@@ -497,7 +498,7 @@ export async function undoCalibrationLevel(deps: Deps, actorId: string, orgId: s
   });
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: "machine.calibration_undone",
     target: { type: "machine", id: machine.id },
     details: { ...row.previousLimits },

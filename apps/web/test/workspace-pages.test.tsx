@@ -122,6 +122,37 @@ describe("Aprovações", () => {
     expect(action.querySelector(".ap-exact__tech pre")?.textContent).toBe(code);
   });
 
+  test("legacy code-runner approval strips runner prefix and never prints 'rodar código' or 'Run bash code'", async () => {
+    const state = seedState();
+    const merge = state.approvals[0];
+    if (!merge) throw new Error("no approval");
+    state.approvals = [
+      {
+        ...merge,
+        id: "ap-legacy-bash",
+        tool: "run_code",
+        scope: "sandbox:run",
+        title: "Run bash code",
+        connector: null,
+        why: "Rodar código bash para atualizar o estoque no ERP. O pedido chegou agora.",
+        params: {
+          code: "curl -X POST https://erp.example.com",
+          language: "bash",
+          action: "Atualizar o estoque no ERP",
+        },
+      },
+    ];
+    await go("approvals", state);
+    const legacyReview = document.querySelector(".ap-review") as HTMLElement;
+    expect(legacyReview.querySelector(".ap-review__title")?.textContent).toBe("Atualizar o estoque no ERP");
+    expect(row("ap-legacy-bash").querySelector(".ap-li__line")?.textContent).toBe(
+      "Ada quer atualizar o estoque no ERP",
+    );
+    expect(legacyReview.querySelector(".ap-review__why")?.textContent).toBe("O pedido chegou agora.");
+    expect(document.body.textContent?.toLowerCase()).not.toContain("rodar código");
+    expect(document.body.textContent).not.toContain("Run bash code");
+  });
+
   test("simple screens: no technical details, a code action's keys in words, a failed one says what to do", async () => {
     const state = seedState();
     const org = state.me?.organizations[0];

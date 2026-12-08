@@ -3,6 +3,7 @@ import { and, type Database, desc, type Executor, eq, inArray, isNull, rowsOf, s
 import { isCustomModel, isKnownModel } from "@dougbot/providers";
 import { canTalkTo, managesRoutinesOf, speakerFor } from "./audience";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { nextCronTime } from "./cron";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishListChanged, publishRoutineRuns } from "./events";
@@ -331,7 +332,7 @@ export async function setRonda(
         .where(eq(routines.id, existing.id));
       await recordAudit(db, {
         orgId,
-        actor: { type: "person", id: actorId },
+        ...actingFor(actorId),
         action: "routine.updated",
         target: { type: "routine", id: existing.id },
         details: { agentId, ronda: "off", level: "off" },
@@ -380,7 +381,7 @@ export async function setRonda(
   }
   await recordAudit(db, {
     orgId,
-    actor: { type: "person", id: actorId },
+    ...actingFor(actorId),
     action: existing ? "routine.updated" : "routine.created",
     target: { type: "routine", id: routineId },
     details: { agentId, ronda: effectiveSchedule, level: nextLevel },

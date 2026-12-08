@@ -17,6 +17,7 @@ import {
 } from "@dougbot/db";
 import { getAgentCached } from "./agents";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { consultedFor } from "./consultations";
 import { isAgentOnlyDm } from "./dms";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
@@ -674,7 +675,7 @@ export async function activateDeliveredSecret(
     await enqueue(tx, job);
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: row.requestedForUserId },
+      ...actingFor(row.requestedForUserId),
       action: reply.superseded ? "secret.superseded" : "secret.delivered",
       target: { type: "agent", id: row.agentId },
       details: {
@@ -727,7 +728,7 @@ export async function declineSecret(
     await enqueueSecretDiscard(tx, updated);
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "secret.declined",
       target: { type: "agent", id: row.agentId },
       details: { requestId: row.id, name: secretLabelOf(row) },
@@ -977,7 +978,7 @@ async function removeSecret(
     }
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "secret.removed",
       target: { type: "agent", id: agentId },
       details: { name: secretLabelOf({ label: null, site: null, name }), machineId },

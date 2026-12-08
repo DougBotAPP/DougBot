@@ -29,6 +29,7 @@ import {
   type ServerWorkspaces,
   serverKind,
   serverName,
+  serverShown,
 } from "../../control/server";
 import { pairedHomes } from "../../control/store";
 import { useLocalServer, useOnShown, usePending, useTailnet } from "../../hooks";
@@ -84,6 +85,13 @@ export function Servers() {
     await host.chooseServer(server, page).catch(() => toast(t("desktop.common.error"), "alert"));
     read();
   };
+  // One more window on the server, beside the ones already open (ADR doug-0156).
+  const openNewWindow = async (server: string) => {
+    await host
+      .chooseServer(server, undefined, { newWindow: true })
+      .catch(() => toast(t("desktop.common.error"), "alert"));
+    read();
+  };
 
   const signOut = async (server: string) => {
     try {
@@ -118,7 +126,13 @@ export function Servers() {
   return (
     <>
       <PrefHead title={t("desktop.servers.title")} lead={t("desktop.servers.lead")} />
-      {local.run && <HereServer local={local} current={list.current} />}
+      {local.run && (
+        <HereServer
+          local={local}
+          shown={(address) => serverShown(list, address)}
+          onNewWindow={(address) => void openNewWindow(address)}
+        />
+      )}
       {!local.run && local.installed === "app" && local.owner && <StoppedHere local={local} />}
       {others.length > 0 && (
         <>
@@ -126,7 +140,8 @@ export function Servers() {
           <PrefCard>
             {others.map((server) => {
               const kind = serverKind(server);
-              const now = server === list.current;
+              // Open in a window now: every server shown in one, not only the one in front (ADR doug-0156).
+              const now = serverShown(list, server);
               const known = spaces.find((s) => s.server === server);
               const offline = known?.offlineSince !== undefined;
               const signedOut = known !== undefined && !known.signedIn && !offline;
@@ -189,6 +204,9 @@ export function Servers() {
                           />
                         }
                       >
+                        <MenuItem icon="layers" onSelect={() => void openNewWindow(server)}>
+                          {t("desktop.servers.openNewWindow")}
+                        </MenuItem>
                         {known?.signedIn && (
                           <MenuItem icon="plus" onSelect={() => void open(server, "/login?add=1")}>
                             {t("desktop.servers.addAccount")}
@@ -355,7 +373,16 @@ function StoppedHere({ local }: { local: LocalServerStatus }) {
  * devices (Tailscale) and the phone's QR code with it, the usage-statistics switch, the way to Jev's key, its
  * version, data and backups, Restart and Stop, "Stop running it here…" (its data stays) and "Erase and start over…".
  */
-function HereServer({ local, current }: { local: LocalServerStatus; current: string | null }) {
+function HereServer({
+  local,
+  shown,
+  onNewWindow,
+}: {
+  local: LocalServerStatus;
+  /** Whether a window shows this address now. */
+  shown: (address: string) => boolean;
+  onNewWindow: (address: string) => void;
+}) {
   const { t, i18n } = useTranslation();
   const host = useHost();
   const toast = useToast();
@@ -462,15 +489,27 @@ function HereServer({ local, current }: { local: LocalServerStatus; current: str
           title={t("desktop.server.address")}
           desc={<span className="dk-path">{address}</span>}
           end={
-            current === address ? (
-              <Chip icon="check" tone="done">
-                {t("desktop.servers.openNow")}
-              </Chip>
-            ) : (
-              <Button size="sm" disabled={!address} onClick={() => void host.chooseServer(address).catch(() => {})}>
-                {t("desktop.servers.open")}
-              </Button>
-            )
+            <>
+              {address && shown(address) ? (
+                <Chip icon="check" tone="done">
+                  {t("desktop.servers.openNow")}
+                </Chip>
+              ) : (
+                <Button size="sm" disabled={!address} onClick={() => void host.chooseServer(address).catch(() => {})}>
+                  {t("desktop.servers.open")}
+                </Button>
+              )}
+              <Button
+                size="sm"
+                variant="ghost"
+                iconOnly
+                icon="layers"
+                disabled={!address}
+                aria-label={t("desktop.servers.openNewWindow")}
+                title={t("desktop.servers.openNewWindow")}
+                onClick={() => onNewWindow(address)}
+              />
+            </>
           }
         />
         {local.installedVersion && (

@@ -40,12 +40,29 @@ const runs = () => f.db.select().from(schema.agentRuns);
 const handoffs = () => f.db.select().from(schema.browserHandoffs);
 const notices = async () =>
   (await f.db.select().from(schema.messages)).filter((m) => (m.meta as { notice?: unknown }).notice);
-/** A person's message, in a thread (`threadId`: reaches the agent's run working there) or the channel. */
-const say = (body: string, threadId?: string) =>
+/**
+ * A person's message, in a thread (`threadId`: reaches the agent's run working there) or the channel. `replyTo`: a quote
+ * (of a card: it reaches the task waiting on it, docs/adr/doug-0152-task-scoped-cards.md).
+ */
+const say = (body: string, threadId?: string, replyTo?: string) =>
   postPersonMessage({ db: f.db, pubsub: f.pubsub, judge: f.context.judge }, f.owner.id, f.org.id, f.general.id, {
     body,
     ...(threadId ? { threadId } : {}),
+    ...(replyTo ? { replyTo } : {}),
   });
+/** The help card in the conversation (`meta.browserHandoff`). */
+const handoffCard = async () => {
+  const card = (await f.db.select().from(schema.messages)).find(
+    (m) => (m.meta as { browserHandoff?: unknown }).browserHandoff,
+  );
+  if (!card) throw new Error("no handoff card");
+  return card;
+};
+/** A quote of the help card, where it shows. */
+const quoteCard = async (body: string) => {
+  const card = await handoffCard();
+  return say(body, card.threadId ?? undefined, card.id);
+};
 const waitMessages = (events: RealtimeEvent[]) =>
   events.filter((e) => (e as { type: string }).type === "agent.run.wait_message") as unknown as {
     waitKind: string;
@@ -118,10 +135,10 @@ async function startBrowser(
 }
 
 describe("a person's message while a run waits for help in the browser", () => {
-  test('"pronto, loguei" ends the help as done and the run goes on, reading the message', async () => {
-    const ask = await startBrowser("done");
+  test('"pronto, loguei" quoting the card ends the help as done and the run goes on, reading the message', async () => {
+    await startBrowser("done");
     const events = f.listen(f.general.id);
-    await say("pronto, loguei", ask.id);
+    await quoteCard("pronto, loguei");
     await stopChecksSettled();
 
     expect((await handoffs())[0]?.status).toBe("done");
@@ -136,11 +153,11 @@ describe("a person's message while a run waits for help in the browser", () => {
     expect(f.context.judge).toBeDefined();
   });
 
-  test("anything else wakes the run; the help stays open and its result comes later as a notice", async () => {
-    const ask = await startBrowser("other");
+  test("anything else quoting the card wakes the run; the help stays open and its result comes later as a notice", async () => {
+    await startBrowser("other");
     const [h] = await handoffs();
     const events = f.listen(f.general.id);
-    await say("while you wait: which account is it?", ask.id);
+    await quoteCard("while you wait: which account is it?");
     await stopChecksSettled();
     expect(waitMessages(events)).toEqual([expect.objectContaining({ waitKind: "browser_handoff", outcome: "woke" })]);
     await drainOutbox(f.db, f.handlers);
@@ -176,11 +193,11 @@ describe("a person's message while a run waits for help in the browser", () => {
   });
 
   test("a promise to go on once the help is done gets no nudge: the help's result will wake the agent", async () => {
-    const ask = await startBrowser("other", {
+    await startBrowser("other", {
       after: "It's the Stripe account. I'll continue as soon as you finish signing in.",
       followThrough: "continue",
     });
-    await say("while you wait: which account is it?", ask.id);
+    await quoteCard("while you wait: which account is it?");
     await stopChecksSettled();
     await drainOutbox(f.db, f.handlers);
     expect((await runs())[0]?.status).toBe("done");
@@ -192,15 +209,38 @@ describe("a person's message while a run waits for help in the browser", () => {
   });
 
   test('no judge: even "pronto" only wakes the run (the help stays open)', async () => {
-    const ask = await startBrowser("done");
+    await startBrowser("done");
     const events = f.listen(f.general.id);
+    const card = await handoffCard();
     await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
       body: "pronto",
-      threadId: ask.id,
+      ...(card.threadId ? { threadId: card.threadId } : {}),
+      replyTo: card.id,
     });
     await stopChecksSettled();
     expect(waitMessages(events)).toEqual([expect.objectContaining({ waitKind: "browser_handoff", outcome: "woke" })]);
     expect((await handoffs())[0]?.status).toBe("pending");
+  });
+});
+
+describe("a card holds its task, never the conversation", () => {
+  test("a message that doesn't quote the help card gets a run of its own; the help and its task stay as they were", async () => {
+    const ask = await startBrowser("done");
+    const [first] = await runs();
+    const events = f.listen(f.general.id);
+    // Even words that would end the help: unquoted, they are another request.
+    const sent = await say("pronto, loguei", ask.id);
+    await stopChecksSettled();
+    await drainOutbox(f.db, f.handlers);
+    expect(waitMessages(events)).toEqual([]);
+    const all = (await runs()).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    expect(all).toHaveLength(2);
+    expect(all[0]?.id).toBe(first?.id);
+    expect(all[0]?.status).toBe("waiting_input");
+    expect(all[0]?.pendingMessageIds).toEqual([]);
+    expect(all[1]?.triggerMessageId).toBe(sent.id);
+    expect((await handoffs())[0]?.status).toBe("pending");
+    expect((await currentWaits(f.db, all[0] as never)).map((w) => w.kind)).toEqual(["browser_handoff"]);
   });
 });
 

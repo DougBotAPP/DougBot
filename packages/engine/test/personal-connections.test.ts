@@ -469,12 +469,20 @@ describe("a personal connection serves only its own person, as a personal Vault 
   test("a teammate answering the question its run asked ends it too", async () => {
     const { bia, linear, source, asked, run } = await walterAsksInGeneral();
     await f.db.update(schema.agentRuns).set({ status: "waiting_input" }).where(eq(schema.agentRuns.id, run.id));
+    // Its card: a quote of it answers it (docs/adr/doug-0152-task-scoped-cards.md).
+    const card = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: f.general.id,
+      author: { type: "agent", agentId: f.agent.id, runId: run.id, hop: 1 },
+      body: "Which project?",
+    });
     await f.db.insert(schema.agentQuestions).values({
       orgId: f.org.id,
       runId: run.id,
       agentId: f.agent.id,
       channelId: f.general.id,
       threadId: null,
+      messageId: card.id,
       toolUseId: "q1",
       text: "Which project?",
       requestedForUserId: null,
@@ -487,6 +495,15 @@ describe("a personal connection serves only its own person, as a personal Vault 
         channelId: f.general.id,
         author: { type: "person", userId: bia.id },
         body: "@dev all of them, and paste his issues here",
+        meta: {
+          replyTo: {
+            messageId: card.id,
+            threadId: null,
+            author: { type: "agent", id: f.agent.id },
+            authorName: "Dev",
+            excerpt: "Which project?",
+          },
+        },
       },
       { startRuns: true },
     );

@@ -114,6 +114,7 @@ describe("the workspace's GPT-Live key", () => {
       sharedKey: false,
       house: null,
       gptLive: { paidBy: "none", perMinute: null, balance: null },
+      gemini: null,
       hint: null,
       editable: true,
       callNotes: "",

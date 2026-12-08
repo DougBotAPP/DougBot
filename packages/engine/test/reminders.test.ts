@@ -171,7 +171,7 @@ describe("reminders from the chat", () => {
       body: "me lembra amanhã às 9h de pagar a conta de luz",
     });
     await drainOutbox(f.db, f.handlers);
-    expect(prompt).toContain("You can schedule reminders and routines");
+    expect(prompt).toContain("You can schedule reminders, one-off tasks and routines");
     const [result] = await results();
     expect(result).toMatchObject({ name: "schedule_reminder", isError: false });
     expect(result?.content).toContain("tomorrow, ");

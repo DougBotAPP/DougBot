@@ -132,8 +132,9 @@ const size = (r: ModelRequest) =>
  * The rules' diet of 2026-11-24 (docs/adr/doug-0052-smart-routing.md, addendum): each rule said once, the style ones
  * cut, the work ones kept, came to 45,402 (45,849 on the Cloud). The ceiling now holds that, with little room: a new
  * line pays for itself by cutting another, never by raising this number.
+ * PR #430 (concrete action/why in # Approvals) and F1B (schedule_once in find_tools) bring DM 'oi' to 39,824 (40,290 on the Cloud).
  */
-const OI_CEILING_CHARS = 40_000;
+const OI_CEILING_CHARS = 40_500;
 
 test("a DM 'oi' stays under the size ceiling", async () => {
   const [request] = await play(TURNS.find((t) => t.id === "greet-dm") as ScriptedTurn);

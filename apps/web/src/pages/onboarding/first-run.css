@@ -434,7 +434,6 @@ html:not([data-pointer]) .frun__tpl:focus-visible {
 .frun__pick-head {
   width: 100%;
   display: flex;
-  align-items: center;
   gap: var(--space-2);
 }
 

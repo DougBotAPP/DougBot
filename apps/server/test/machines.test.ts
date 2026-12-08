@@ -134,7 +134,7 @@ test("where each workspace gets its own computer the agents read so, and one wit
   expect(runCode?.description).not.toContain("connect one");
 });
 
-test("a server that gives each workspace its own computer lets people bring theirs as targets, never homes; that computer still enrolls", async () => {
+test("a server that gives each workspace its own computer lets people make their own brought computer a home; that computer still enrolls", async () => {
   t = await createTestServer({
     env: { ALLOW_SIGNUP: "true", MACHINE_PROVISIONING: "external", OPERATOR_API_TOKEN: "o".repeat(40) },
   });
@@ -144,7 +144,8 @@ test("a server that gives each workspace its own computer lets people bring thei
   const api = (path: string, init?: Parameters<typeof owner>[1]) =>
     owner(`/api/app/organizations/${orgId}${path}`, init);
 
-  // Someone's own computer connects through the usual code; booted as the Cloud boots, it can't be an agent's home.
+  // Someone's own computer connects through the usual code; booted as the Cloud boots, whoever paired it may still
+  // make it their agent's home (docs/adr/doug-0160-cross-machine-agent-channels.md §1).
   const brought = await pairComputer(t, api, { ...RUNNER, exec: true }, { name: "Build box" });
   applyBootSwitches(t.config);
   try {
@@ -152,8 +153,8 @@ test("a server that gives each workspace its own computer lets people bring thei
       method: "PUT",
       json: { machineId: brought.machineId },
     });
-    expect(home.status).toBe(403);
-    expect(((await home.json()) as { error: { code: string } }).error.code).toBe("device.not_home");
+    expect(home.status).toBe(200);
+    expect(await home.json()).toMatchObject({ kind: "machine", machineId: brought.machineId });
   } finally {
     applyBootSwitches(testConfig());
   }

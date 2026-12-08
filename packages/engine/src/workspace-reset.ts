@@ -3,6 +3,7 @@ import { and, type Database, eq, isNotNull, isNull, lte, notInArray, rowsOf, sch
 import { type AgentDeletionDeps, eraseAgent } from "./agent-deletion";
 import { unlinkTwin } from "./agent-twins";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { invalidateOrg } from "./cache";
 import { ForbiddenError } from "./errors";
 import { publishAgentsChanged, publishChannelsChanged, publishListChanged, publishOrgEvent } from "./events";
@@ -85,6 +86,8 @@ export const RESET_KEEPS = [
   "composio_usage",
   "composio_usage_days",
   "audit_log",
+  // The audit trail's signed checkpoints (docs/adr/doug-0152-auditable-ai-governance.md): they sign the kept trail.
+  "audit_checkpoints",
   "operator_events",
   "outbox",
   // This instance's own (docs/adr/0201-resetting-a-workspace.md, addendum 2026-11-20): the live voice's key (a
@@ -111,6 +114,13 @@ export const RESET_KEEPS = [
   "user_blocks",
   // External meeting usage and STT ledger (docs/adr/doug-0126-meeting-bot.md): quotas survive workspace resets.
   "meeting_usage",
+  // The AI management system's evidence (docs/adr/doug-0152-auditable-ai-governance.md, part 2): impact assessments,
+  // access reviews and the incident register outlive a reset, as the audit trail they point at does.
+  "ai_impact_assessments",
+  "access_reviews",
+  "access_review_items",
+  "ai_incidents",
+  "ai_incident_audit_links",
 ] as const;
 
 /**
@@ -149,6 +159,8 @@ export const RESET_TOMBSTONES = ["agents", "right_hand_seats"] as const;
  * `MESSAGE_BATCH` at a time and then whatever came meanwhile.
  */
 export const RESET_ERASES = [
+  // Another workspace's computers brought in (docs/adr/doug-0160-cross-machine-agent-channels.md): the owner brings them again.
+  "account_machine_links",
   "integration_app_channels",
   "agent_actions",
   "agent_budget_periods",
@@ -285,6 +297,10 @@ export const RESET_ERASES = [
   // Activities and agents' requests to connect a service.
   "block_actions",
   "connection_requests",
+  // MCP events (docs/adr/doug-0159-mcp-events.md): a routine's subscriptions to a connected server go with the
+  // routines, and the apps' open sessions with what they had subscribed to.
+  "mcp_event_subscriptions",
+  "mcp_sessions",
   "live_activities",
   "live_voice_rooms",
   "media_generations",
@@ -311,6 +327,8 @@ export const RESET_ERASES = [
   "video_review_rounds",
   "video_review_versions",
   "video_reviews",
+  // A group's autopilot settings (docs/adr/doug-0161-whatsapp-group-autopilot.md), before the chats they belong to.
+  "whatsapp_group_configs",
   "whatsapp_messages",
   "whatsapp_chats",
   "whatsapp_quick_replies",
@@ -389,7 +407,7 @@ export async function requestReset(db: Database, actorId: string, orgId: string)
     const startedAt = row?.at ?? new Date();
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "organization.reset_requested",
       target: { type: "organization", id: orgId },
     });
@@ -516,7 +534,7 @@ export async function resetWorkspace(deps: ResetDeps, orgId: string, { messageBa
       .where(eq(organizations.id, orgId));
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "organization.reset",
       target: { type: "organization", id: orgId },
       details: { agents: live.length },

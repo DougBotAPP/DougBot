@@ -1,5 +1,6 @@
 import { type Database, type Executor, eq, schema } from "@dougbot/db";
 import { recordAudit } from "./audit";
+import { actingFor } from "./audit-chain";
 import { caches } from "./cache";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { can, getMembership, type Membership } from "./organizations";
@@ -156,7 +157,7 @@ export async function setCommonInstructions(
       });
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "organization.common_instructions_updated",
       target: { type: "organization", id: orgId },
       details: { chars: clean.length, empty: clean.length === 0 },

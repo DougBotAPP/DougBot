@@ -559,10 +559,12 @@ describe("waiting for a device", () => {
     // The give-up job is queued for the day after.
     const [job] = await f.db.select().from(schema.outbox).where(eq(schema.outbox.kind, "device.wait_expired"));
     expect(job?.payload).toMatchObject({ runId: run.id, waitId: card.waitId });
-    // A person's message takes the run on: the wait doesn't hold it.
+    // The card holds its task (docs/adr/doug-0152-task-scoped-cards.md): a person's message quoting it takes the run
+    // on; any other gets a run of its own, and the card stays.
     const [held] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, run.id));
     if (!held) throw new Error("no run");
-    expect(await holdsMessages(f.db, held, f.owner.id)).toBe(false);
+    expect(await holdsMessages(f.db, held, f.owner.id, true)).toBe(false);
+    expect(await holdsMessages(f.db, held, f.owner.id)).toBe(true);
     expect((await currentWaits(f.db, held)).map((x: { kind: string }) => x.kind)).toEqual(["device"]);
 
     // A report with the phone still busy wakes nobody; once ready and free (or given back to this run by a person

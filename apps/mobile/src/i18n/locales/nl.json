@@ -109,7 +109,7 @@
   },
   "org": {
     "noneTitle": "Je zit nog niet in een werkruimte",
-    "noneSubtitle": "Vraag iemand van je team om een uitnodiging, of maak de werkruimte aan op de website.",
+    "noneSubtitle": "Vraag iemand in je team om een uitnodiging, of draai DougBot op een eigen server.",
     "openSite": "De website openen",
     "signOut": "Uitloggen"
   },

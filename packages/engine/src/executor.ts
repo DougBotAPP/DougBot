@@ -56,8 +56,9 @@ import { agentsDmReads, readerOfRun } from "./agents-dm-reads";
 import { clearAiLimit, noteAiLimit } from "./ai-limits";
 import { type AgentAi, agentAiState, noAiReasonOf, ownNotSignedIn } from "./ai-status";
 import { answerMeta, runAnswerCards } from "./answer-cards";
-import { heldBehind, markNotRun, notRunAfter, notRunText, wakeLine } from "./approval-order";
+import { markNotRun, notRunAfter, notRunText } from "./approval-order";
 import { deciderName, publishApproval } from "./approvals";
+import { asRunWork } from "./audit-chain";
 import { accountablePerson, fedByRoutine, fromApp, personOfMessage, runAuthority } from "./authority";
 import { AUTO_CONTINUE_MAX, lastToolsSucceeded, mayContinueAlone, triggerRequester } from "./auto-continue";
 import {
@@ -314,6 +315,7 @@ import {
   kickKeyLine,
   rateLimited,
 } from "./key-line";
+import { settleRunComments } from "./live/comments";
 import { carriesLiveFile } from "./live/tools";
 import { answerNoTurn, deliverLive, listenLiveSteering, renderSteered, type SteeredText } from "./live-steer";
 import {
@@ -489,6 +491,7 @@ import { billingHold, standingErrorDetail, standingRefusal } from "./standing";
 import { unansweredNote, withoutSteerNote } from "./steer-framing";
 import { personAskedLately, rerootRun, runStretchOf } from "./stretch";
 import { isStuck, noteStep, STUCK_END_NOTE, STUCK_END_REPLY_NOTE, STUCK_NOTE, type StuckState } from "./stuck";
+import { isT3Tool } from "./t3-code/tools";
 import { archivedAgentsPrompt, FIND_AGENT_TOOL, renamedAgentsPrompt, teammateMeans } from "./team";
 import { linkRunChecks, runChecksForReply } from "./team-actions";
 import { carriesCredential, cliErrorWords, maskCredentials, maskCredentialsExcept, scrubSignIns } from "./tool-detail";
@@ -1571,7 +1574,8 @@ export async function executeRun(deps: EngineDeps, runId: string, options: RunJo
   const heartbeat = setInterval(() => void beat(), RUN_HEARTBEAT_MS);
   const steerGate = { close: () => {} };
   try {
-    return await executeRunInner(deps, runId, options, prof, abort.signal, steerGate);
+    // Its rows name the agent or routine that acted, not the system (docs/adr/doug-0152-auditable-ai-governance.md §3).
+    return await asRunWork(deps.db, runId, () => executeRunInner(deps, runId, options, prof, abort.signal, steerGate));
   } finally {
     steerGate.close();
     clearInterval(heartbeat);
@@ -1788,9 +1792,6 @@ async function executeRunInner(
       // Decided while the computer turn that asked still runs: its job resumes the run when that turn ends
       // (`suspendedByBridge`), so the brain's session never takes two turns at once.
       if (stored?.pending?.calls.some((c) => c.inTurn) && (await runJobElsewhere(db, run.id, options.jobId))) return;
-      // Its approved actions go in the order they were asked on their card: behind another run's request still
-      // waiting or not done yet, it keeps waiting, and that request settling wakes it (`approval-order.ts`).
-      if (await heldBehind(db, run.id)) return;
       const resumed = await transitionRun(
         db,
         run.id,
@@ -2054,6 +2055,11 @@ async function executeRunInner(
       await markConsultationsHandledForRun(db, run, finishedTriggerMeta, transcript?.consumedConsultationIds ?? [], [
         ...readIds,
       ]).catch(() => {});
+    }
+    // Comments on a live file it was woken by or read (docs/adr/doug-0152-comments-the-agent-carries-out.md): done when
+    // the run changed the file.
+    if (status === "done" && String(channelRow?.kind) === "file") {
+      await settleRunComments({ db, pubsub: deps.pubsub }, run, [run.triggerMessageId, ...readIds]).catch(() => []);
     }
     if (status === "failed" && error && !standingErrorDetail(error))
       await reportRunFailure({ db, pubsub: deps.pubsub }, run, error, failCause);
@@ -3138,6 +3144,7 @@ async function executeRunInner(
             : {}),
           ...(deps.blockSpec ? { blockSpec: deps.blockSpec } : {}),
           choices: choicesApply && tools.some((t) => t.name === ASK_CHOICES_TOOL),
+          t3Code: granted.some((t) => isT3Tool(t.name) && !t.connectionId),
           // "What you can do" names the loaded groups: it waits for the judge.
           capabilities: Promise.resolve(judging).then(async () =>
             [
@@ -3557,8 +3564,6 @@ async function executeRunInner(
     const moot = transcript.mootRequests ?? {};
     /** Calls nobody decided: withdrawn as moot. Only those leave it free to stay quiet. */
     let mootCalls = 0;
-    /** Its requests settled here: the agent's runs waiting behind them on their card go next (`wakeLine`). */
-    const settled: Approval[] = [];
     for (const call of transcript.pending.calls) {
       let result = call.result;
       const mootText = moot[call.questionId ?? call.secretRequestId ?? call.waitId ?? call.approvalId ?? ""];
@@ -3608,8 +3613,7 @@ async function executeRunInner(
           byPerson = true;
           deciders.add(decider);
         }
-        if (approval) settled.push(approval);
-        // Approved before a request asked ahead of it on its card was refused or expired: it doesn't run.
+        // Approved before a request its run asked ahead of it on its card was refused or expired: it doesn't run.
         const before = approval?.status === "approved" && !approval.executedAt ? await notRunAfter(db, approval) : null;
         if (approval && before) {
           result = { content: notRunText(before), isError: true };
@@ -3648,7 +3652,6 @@ async function executeRunInner(
       });
     }
     if (blocks.length > 0) transcript.messages.push({ role: "user", content: blocks });
-    await wakeLine(db, settled).catch(() => {});
     if (bridgedLines.length > 0) {
       resumeText = `What a person decided on your waiting call${bridgedLines.length > 1 ? "s" : ""}:\n${bridgedLines.join("\n")}`;
     }

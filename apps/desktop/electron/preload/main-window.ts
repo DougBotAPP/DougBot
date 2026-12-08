@@ -63,6 +63,9 @@ if (info) {
       workspaces: true,
       appIcon: true,
       localApps: true,
+      // Each server in a window of its own, side by side (docs/adr/doug-0156-desktop-multi-server-windows.md):
+      // another server's workspace opens in its own window, and the page may ask for a new window.
+      serverWindows: true,
       renderer: info.renderer,
       system: info.system,
       engine: "electron",

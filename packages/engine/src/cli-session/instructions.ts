@@ -1,6 +1,7 @@
 import { and, type Database, eq, rowsOf, schema, sql } from "@dougbot/db";
 import { editsAgentSql } from "../audience";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { accountablePerson, runAuthorityById } from "../authority";
 import type { BrainTool } from "../brains/types";
 import { caches } from "../cache";
@@ -21,7 +22,7 @@ export const INSTRUCTIONS_EDITED = "agent.instructions_changed";
 export const instructionsTool = (): BrainTool => ({
   name: EDIT_INSTRUCTIONS,
   description:
-    "Edit your own instructions in place, the file of your lasting rules (organized by heading, each rule once). `old_text`: text that appears exactly once, replaced by `new_text` (empty to remove it); no `old_text`: `new_text` added at the end. Use it when a person gives you a lasting rule for how you work in general, or changes one; facts and preferences go to memory (remember), a rule for how one task is done to its skill, how you got something working to save_how_to. Only for a person who may edit you; the change is shown to them and can be undone.",
+    "Edit your own instructions in place, the file of your lasting rules (organized by heading, each rule once). `old_text`: text that appears exactly once, replaced by `new_text` (empty removes it); no `old_text`: `new_text` added at the end. Use it for a person's lasting rule for how you work in general, new or changed. Facts and preferences: remember; one task's rule: its skill; a method that worked: save_how_to. Only for a person who may edit you; they see the change and can undo it.",
   inputSchema: {
     type: "object",
     properties: {
@@ -138,7 +139,7 @@ export async function undoInstructionsEdit(db: Database, actorId: string, orgId:
       .where(and(eq(schema.agents.orgId, orgId), eq(schema.agents.id, agentId)));
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: actorId },
+      ...actingFor(actorId),
       action: "agent.instructions_restored",
       target: { type: "agent", id: agentId },
       details: { edit: auditId },

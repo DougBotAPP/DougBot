@@ -2,6 +2,7 @@ import type { TFunction } from "i18next";
 import type { Approval, ApprovalCoverView, ApprovalRule, CardDelegate } from "../api/types";
 import { serviceKey } from "./activity";
 import { aheadPhase, approvalAction, emailTitleWords, sqlReadsTarget } from "./approval-kind";
+import { CODE_APPROVAL_TOOLS, codeApprovalAction, heldCommandKind, isCodeApprovalTitle } from "./approval-lead";
 import { humanize } from "./custom-tools";
 import { formatShortDate, formatTime, isUuid, lowerFirst, relativeDay } from "./format";
 import { agentGrammar } from "./grammar";
@@ -20,9 +21,7 @@ const BRANCH_PUSH = "request_branch_push";
 
 /** The app's own tools whose approval title it says in the person's language (`approval.titles.*`). */
 const OWN_TITLES = new Set([
-  "run_code",
   "upload_file",
-  "run_skill_script",
   "post_message",
   "request_permission",
   "delete_branches",
@@ -184,6 +183,25 @@ function wordedTitle(t: TFunction, approval: TitledApproval): string | null {
   const inner = innerTool(approval);
   if (inner) return toolName(t, partsOf(inner), inner);
   const p = approval.params ?? {};
+  if (CODE_APPROVAL_TOOLS.has(approval.tool) || isCodeApprovalTitle(approval.title)) {
+    const action = codeApprovalAction(approval);
+    if (action) return action;
+    const held = heldCommandKind(approval.why);
+    if (held === "merge" || held === "deploy" || held === "rollback" || held === "delete" || held === "publish") {
+      return t(`approval.titles.action.${held}`);
+    }
+    if (held === "push") return t("approval.titles.run_code_push");
+    if (held === "github") return t("approval.titles.run_code_github");
+    const keys = Array.isArray(p.keys)
+      ? p.keys.filter((k): k is string => typeof k === "string" && k.trim().length > 0).map((k) => k.trim())
+      : [];
+    if (keys.length > 0) return t("approval.titles.run_code_keys", { keys: keys.join(", ") });
+    if (approval.tool === "run_skill_script" && say(p.skill)) {
+      return t("approval.titles.run_skill_script", { skill: say(p.skill) });
+    }
+    if (approval.tool === "run_as_admin") return t("approval.titles.run_as_admin");
+    return t("approval.titles.run_code");
+  }
   if (OWN_TITLES.has(approval.tool))
     return t(`approval.titles.${approval.tool}`, {
       language: say(p.language),

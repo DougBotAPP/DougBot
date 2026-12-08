@@ -125,13 +125,14 @@ export interface Host {
    * sign-in page opens in the person's browser. Nothing else opens.
    */
   openExternal(url: string): Promise<void>;
-  /** The servers this app opens, and the one open now (`servers.json`). */
+  /** The servers this app opens, the one last chosen (`servers.json`) and the ones a window shows now. */
   servers(): Promise<ServerList>;
   /**
-   * Opens the main window on `server`, which joins the list and becomes the one open now; on `page` when
-   * given (`/login`, `/signup`, a link's handover or owner page).
+   * Brings the window on `server` forward, or opens one on it beside the others (it joins the list and becomes the one
+   * last chosen); on `page` when given (`/login`, `/signup`, a link's handover or owner page). `newWindow`: another
+   * window even when one shows it (docs/adr/doug-0156-desktop-multi-server-windows.md).
    */
-  chooseServer(server: string, page?: string): Promise<void>;
+  chooseServer(server: string, page?: string, options?: { newWindow?: boolean }): Promise<void>;
   /** Every server's workspaces, as the app last read them with each one's session (ADR 0154). */
   workspaces(): Promise<ServerWorkspaces[]>;
   /** The app read the workspaces again and something changed. */

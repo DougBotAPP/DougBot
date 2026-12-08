@@ -36,6 +36,12 @@ test("its audit rows read as a change to the agent, with the agent's own verbs",
     outcome: null,
     approval: null,
     secret: null,
+    seq: null,
+    hash: null,
+    operationId: null,
+    operation: null,
+    cause: null,
+    annotations: [],
   });
   const verb = (action: string) => auditSentence(t, row(action), "pt-BR").text;
   expect(verb("agent.instructions_changed")).toContain("audit.change.verb.changed");

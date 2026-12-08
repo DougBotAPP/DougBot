@@ -1,14 +1,18 @@
 import {
   canAccessGovernance,
+  DATA_CATALOG_LIMITS,
   ForbiddenError,
   GUARDRAIL_LIMITS,
+  getDataFoundation,
   getGovernanceOverview,
   getGuardrailsConfig,
+  listDataSources,
   listOrgApprovalRules,
   removeOrgApprovalRule,
   requirePermission,
   scanDlpText,
   setAgentPaused,
+  setDataCatalogEntry,
   setWorkspacePause,
   updateGuardrailPolicies,
 } from "@dougbot/engine";
@@ -134,6 +138,68 @@ const GovernanceOverviewSchema = z
     ),
   })
   .openapi("GovernanceOverview");
+
+// The data catalog and the 15 Data Foundation protocols (docs/adr/doug-0152-data-foundation.md).
+const DataClassification = z.enum(["publica", "interna", "confidencial", "sensivel"]).openapi("DataClassification", {
+  description:
+    "`confidencial`: answers masked before any model reads them. `sensivel`: masked, and every call waits for a person.",
+});
+const DataSourceKind = z.enum(["connection", "database"]).openapi("DataSourceKind");
+const DataDictionaryTerm = z.object({
+  term: z.string().max(DATA_CATALOG_LIMITS.term),
+  meaning: z.string().max(DATA_CATALOG_LIMITS.meaning),
+});
+const DataCatalogEntrySchema = z
+  .object({
+    kind: DataSourceKind,
+    sourceId: z.string(),
+    domain: z.string(),
+    ownerUserId: z.string().nullable(),
+    classification: DataClassification.nullable(),
+    description: z.string(),
+    dictionary: z.array(DataDictionaryTerm),
+    retentionDays: z.number().nullable(),
+    updatedAt: z.string(),
+    updatedByUserId: z.string().nullable(),
+  })
+  .openapi("DataCatalogEntry");
+const DataSourceSchema = z
+  .object({
+    kind: DataSourceKind,
+    sourceId: z.string(),
+    label: z.string(),
+    service: z.string(),
+    entry: DataCatalogEntrySchema.nullable(),
+  })
+  .openapi("DataSource");
+const DataCatalogPatchSchema = z
+  .object({
+    domain: z.string().max(DATA_CATALOG_LIMITS.domain).optional(),
+    ownerUserId: z.string().min(1).nullable().optional(),
+    classification: DataClassification.nullable().optional(),
+    description: z.string().max(DATA_CATALOG_LIMITS.description).optional(),
+    dictionary: z.array(DataDictionaryTerm).max(DATA_CATALOG_LIMITS.terms).optional(),
+    retentionDays: z.number().int().min(1).max(DATA_CATALOG_LIMITS.retentionDays).nullable().optional(),
+  })
+  .strict()
+  .openapi("DataCatalogPatch");
+const DataFoundationSchema = z
+  .object({
+    items: z.array(
+      z.object({
+        protocol: z.string(),
+        number: z.number(),
+        status: z.enum(["active", "partial", "gap"]),
+        facts: z.record(z.string(), z.union([z.number(), z.string()])),
+      }),
+    ),
+    sources: z.number(),
+    cataloged: z.number(),
+    windowDays: z.number(),
+    generatedAt: z.string(),
+  })
+  .openapi("DataFoundation");
+const SourceParams = z.object({ orgId: z.string(), kind: DataSourceKind, sourceId: z.string() });
 
 // Request bodies: shapes and bounds only; `updateGuardrailPolicies` normalizes the entries and holds the limits.
 const entries = (max: number, length: number) => z.array(z.string().max(length)).max(max);
@@ -370,6 +436,48 @@ export function governanceRoutes(deps: AppDeps) {
       // Off still shows what it would find: the tester is how a person tries the detectors before turning them on.
       const result = scanDlpText(text, merged.mode === "off" ? { ...merged, mode: "redact" } : merged);
       return c.json(result, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/governance/data-foundation",
+      tags,
+      security,
+      summary: "The 15 Data Foundation protocols against the workspace now: each one's status and facts",
+      request: { params: OrgParams },
+      responses: { 200: json(DataFoundationSchema), ...errors },
+    }),
+    async (c) => c.json(await getDataFoundation(db, c.get("user").id, c.req.valid("param").orgId), 200),
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/governance/data-catalog",
+      tags,
+      security,
+      summary: "The workspace's data sources (shared connections and databases), each with its catalog entry",
+      request: { params: OrgParams },
+      responses: { 200: json(z.object({ sources: z.array(DataSourceSchema) })), ...errors },
+    }),
+    async (c) => c.json({ sources: await listDataSources(db, c.get("user").id, c.req.valid("param").orgId) }, 200),
+  );
+
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/organizations/{orgId}/governance/data-catalog/{kind}/{sourceId}",
+      tags,
+      security,
+      summary: "Catalog one source: domain, responsible person, classification, dictionary and retention (admins)",
+      request: { params: SourceParams, body: body(DataCatalogPatchSchema) },
+      responses: { 200: json(DataCatalogEntrySchema), ...errors },
+    }),
+    async (c) => {
+      const { orgId, kind, sourceId } = c.req.valid("param");
+      return c.json(await setDataCatalogEntry(db, c.get("user").id, orgId, kind, sourceId, c.req.valid("json")), 200);
     },
   );
 

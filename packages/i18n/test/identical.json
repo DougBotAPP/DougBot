@@ -414,10 +414,12 @@
       "bugReport.pullRequest",
       "lab.apps",
       "integrations.badge",
-      "ronda.sectors.whatsapp",
       "ronda.sectors.mail",
       "meetings.hub.tabs.insights",
-      "meetings.hub.schedule.minutes"
+      "meetings.hub.schedule.minutes",
+      "audit.integrity.hash",
+      "governance.data.protocols.lgpd.name",
+      "liveVoice.settings.gemini"
     ],
     "es": [
       "wallet.title",
@@ -787,6 +789,9 @@
       "integrations.colorOf",
       "crm.fields.email",
       "meetings.hub.schedule.minutes",
+      "audit.integrity.hash",
+      "governance.data.protocols.lgpd.name",
+      "liveVoice.settings.gemini",
       "mediaGen.videos"
     ],
     "fr": [
@@ -1419,9 +1424,20 @@
       "meetings.hub.schedule.minutes",
       "media.word.photo",
       "usageViews.cache.byAgent",
+      "governance.tabs.evidence",
+      "audit.actor.routine",
+      "audit.integrity.hash",
+      "governance.tabs.incidents",
+      "aiGov.classes.messaging",
+      "aiGov.oversight.exception",
+      "aiGov.incidents.fields.cause",
+      "governance.data.protocols.lgpd.name",
+      "liveVoice.settings.gemini",
       "mediaGen.images"
     ],
     "de": [
+      "skills.computerPick",
+      "skills.tab.computer",
       "wallet.title",
       "chat.youtube.on",
       "chat.youtube.site",
@@ -2011,9 +2027,17 @@
       "crm.fields.domain",
       "crm.whatsappPanel.pickBoard",
       "usageViews.cache.byAgent",
+      "governance.tabs.evidence",
+      "audit.actor.system",
+      "audit.actor.routine",
+      "audit.integrity.hash",
+      "governance.data.protocols.lgpd.name",
+      "liveVoice.settings.gemini",
       "mediaGen.videos"
     ],
     "it": [
+      "skills.computerPick",
+      "skills.tab.computer",
       "wallet.title",
       "chat.youtube.on",
       "chat.youtube.site",
@@ -2497,9 +2521,18 @@
       "integrations.badge",
       "crm.fields.email",
       "meetings.hub.schedule.minutes",
-      "media.word.file"
+      "media.word.file",
+      "governance.tabs.evidence",
+      "audit.actor.routine",
+      "audit.integrity.hash",
+      "aiGov.classes.email",
+      "governance.data.protocols.lgpd.name",
+      "governance.data.catalog.kindDatabase",
+      "liveVoice.settings.gemini"
     ],
     "nl": [
+      "skills.computerPick",
+      "skills.tab.computer",
       "wallet.title",
       "chat.youtube.on",
       "chat.youtube.site",
@@ -3272,7 +3305,18 @@
       "crm.fields.segment",
       "crm.contactsCount",
       "usageViews.cache.byAgent",
-      "usageViews.cache.byModel"
+      "usageViews.cache.byModel",
+      "governance.tabs.evidence",
+      "audit.actor.routine",
+      "audit.integrity.hash",
+      "aiGov.classes.database",
+      "aiGov.card.model",
+      "aiGov.reviews.status.open",
+      "aiGov.incidents.fields.status",
+      "governance.tabs.data",
+      "governance.data.protocols.lgpd.name",
+      "governance.data.catalog.kindDatabase",
+      "liveVoice.settings.gemini"
     ],
     "ja": [
       "wallet.title",
@@ -3520,7 +3564,9 @@
       "places.widgets.kind.whatsapp",
       "places.settings.devTag",
       "bugReport.pullRequest",
-      "crm.fields.whatsappJid"
+      "crm.fields.whatsappJid",
+      "governance.data.protocols.lgpd.name",
+      "liveVoice.settings.gemini"
     ],
     "ko": [
       "wallet.title",
@@ -3761,7 +3807,9 @@
       "places.widgets.kind.whatsapp",
       "places.settings.devTag",
       "bugReport.pullRequest",
-      "crm.fields.whatsappJid"
+      "crm.fields.whatsappJid",
+      "governance.data.protocols.lgpd.name",
+      "liveVoice.settings.gemini"
     ],
     "zh-Hans": [
       "wallet.title",
@@ -3991,7 +4039,9 @@
       "places.settings.devTag",
       "portal.typesLower.reel",
       "bugReport.pullRequest",
-      "crm.fields.whatsappJid"
+      "crm.fields.whatsappJid",
+      "governance.data.protocols.lgpd.name",
+      "liveVoice.settings.gemini"
     ],
     "id": [
       "wallet.title",
@@ -4413,7 +4463,14 @@
       "crm.edit",
       "calibration.levelLabel",
       "media.word.file",
-      "usageViews.cache.byModel"
+      "usageViews.cache.byModel",
+      "governance.tabs.evidence",
+      "audit.integrity.hash",
+      "aiGov.card.model",
+      "aiGov.incidents.fields.status",
+      "governance.tabs.data",
+      "governance.data.protocols.lgpd.name",
+      "liveVoice.settings.gemini"
     ],
     "tr": [
       "wallet.title",
@@ -4698,7 +4755,12 @@
       "bugReport.pullRequest",
       "bugReport.plan",
       "lab.review.video",
-      "usageViews.cache.byModel"
+      "usageViews.cache.byModel",
+      "audit.integrity.hash",
+      "aiGov.card.model",
+      "aiGov.card.tier",
+      "governance.data.protocols.lgpd.name",
+      "liveVoice.settings.gemini"
     ],
     "pl": [
       "wallet.title",
@@ -5102,7 +5164,12 @@
       "bugReport.plan",
       "onboarding.first.agents",
       "usageViews.cache.byAgent",
-      "usageViews.cache.byModel"
+      "usageViews.cache.byModel",
+      "audit.actor.system",
+      "audit.integrity.hash",
+      "aiGov.card.model",
+      "governance.data.protocols.lgpd.name",
+      "liveVoice.settings.gemini"
     ],
     "ru": [
       "wallet.title",
@@ -5344,7 +5411,9 @@
       "places.widgets.kind.whatsapp",
       "places.settings.devTag",
       "bugReport.pullRequest",
-      "crm.fields.email"
+      "crm.fields.email",
+      "governance.data.protocols.lgpd.name",
+      "liveVoice.settings.gemini"
     ]
   },
   "mobile-base": {

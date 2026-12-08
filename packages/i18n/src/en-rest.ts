@@ -1,3 +1,5 @@
+import { aiGovEn, type LooseWords } from "./ai-gov";
+
 export const enRest = {
   /** The Doug team template (docs/adr/doug-0030-time-doug.md): the gallery's first card, its channels, each agent's words and hello, and the brand step's tones. */
   dougTeam: {
@@ -6034,7 +6036,7 @@ export const enRest = {
     dismissed: "{{name}} skipped this question.",
     dismissedByYou: "You skipped this question.",
     /** Under a question's card in calm chat: the composer answers it too. */
-    orAnswerInChat: "Or answer in the chat below",
+    answerHere: "Answer here on the card, or quote this question in the chat",
   },
   approval: {
     expiredChip: "Expired · {{when}}",
@@ -6272,9 +6274,13 @@ export const enRest = {
       unapproved: "Nobody approved it before its time, so nothing was done.",
     },
     titles: {
-      run_code: "Run {{language}} code",
+      run_code: "Perform an action on the computer",
+      run_as_admin: "Perform an administrator action on the computer",
+      run_code_keys: "Use saved key {{keys}}",
+      run_code_push: "Push changes to the repository",
+      run_code_github: "Update GitHub directly",
       upload_file: "Send {{path}} to the Drive",
-      run_skill_script: "Run script {{path}} of the skill {{skill}}",
+      run_skill_script: "Use the {{skill}} skill",
       post_message: "Post in #{{channel}}",
       request_permission: "Turn on: {{permission}}",
       delete_branches_one: "Delete {{count}} branch in {{repo}}",
@@ -9252,6 +9258,11 @@ export const enRest = {
       label: "Post",
       description: "Post on the account, with pictures or a video from the Drive. Deleting a post asks for approval.",
     },
+    x_dm_write: {
+      label: "Send direct messages",
+      description:
+        "Draft a direct message from the account to one person. Each one is a card that goes only when a person presses Send.",
+    },
     threads_posts_read: {
       label: "Read posts",
       description: "Read the account's posts, their replies, mentions and results.",
@@ -10104,6 +10115,17 @@ export const enRest = {
     },
   },
   routines: {
+    /** Where the server runs inside a person's computer (`Instance.personalComputer`, docs/adr/doug-0154-start-here.md). */
+    sleeps: {
+      title: "Routines stop when this computer sleeps",
+      text: "A server that stays on keeps your agents working at any hour.",
+      here: "This computer",
+      hereState: "Stops when it sleeps",
+      server: "A server",
+      serverState: "Never sleeps",
+      move: "Move to a server",
+      later: "Not now",
+    },
     filters: "Filter recurring tasks",
     agentFilter: "Agent",
     ai: {
@@ -10255,6 +10277,8 @@ export const enRest = {
     },
     once: "Once · {{weekday}}, {{date}} at {{time}}{{zone}}",
     reminder: "Reminder",
+    onceChip: "One-off task",
+    recurringChip: "Recurring",
     fired: "Fired",
     canceled: "Canceled",
     done: "Done",
@@ -10301,6 +10325,13 @@ export const enRest = {
     search: "Search recurring tasks",
     statusLabel: "Show",
     status: { all: "All", active: "Active", paused: "Paused", event: "On events" },
+    kindLabel: "Kind",
+    kind: {
+      all: "All",
+      recurring: "Recurring",
+      once: "One-off tasks",
+      done: "Done",
+    },
     groupLive: "Live",
     groupPaused: "Paused",
     noResults: "No recurring tasks match these filters.",
@@ -10675,7 +10706,52 @@ export const enRest = {
       "calendar.event_ended": "Meeting ended",
       "portal.adjust_requested": "Client asked for changes in the portal",
       "portal.post_approved": "Post approved in the portal",
+      "mcp.event": "An MCP server sent an event",
     },
+    mcpEvents: {
+      title: "MCP server events",
+      intro:
+        "The agent starts when a connected MCP server sends something that matches. What the server sends reaches the agent as outside content, never as instructions.",
+      afterSave: "Save the routine first. Then choose the MCP server it waits on.",
+      hidden: "Only who manages this routine sees the servers it waits on.",
+      empty: "This routine waits on no MCP server yet.",
+      noServers: "No MCP server is connected yet. Connect one in the connectors settings.",
+      server: "MCP server",
+      mode: "Wait for",
+      modes: {
+        notifications: "Notifications",
+        resource: "A resource change",
+        poll: "A tool, checked",
+      },
+      method: "Notification",
+      methodHint:
+        "The notification's name, like notifications/message. A name ending in /* takes every notification under it, and * takes them all.",
+      resource: "Resource address",
+      pollTool: "Tool that only reads",
+      pollEvery: "Check every (minutes)",
+      filter: "Filter (optional)",
+      filterHint:
+        "JSON with equals (a value at a path of the event) or contains (a text in it). Every entry must match.",
+      filterInvalid: "This filter isn't valid JSON.",
+      add: "Add",
+      listening: "Listening",
+      waiting: "Not listening yet",
+      lastEvent: "Last event {{when}}",
+      polls: "{{tool}} every {{minutes}} min",
+      reconnect: "Reconnect",
+      remove: "Remove",
+      errors: {
+        agentCannotRead: "The routine's agent can't read this MCP server. Give it read access first.",
+        pollToolNotRead: "Pick a tool of this MCP server that only reads.",
+        method: "A notification looks like notifications/message, notifications/* or *.",
+        resourceInvalid: "A resource is an address like file:///report.md.",
+        filterInvalid: "This filter can't be used. Check its paths and values.",
+        pollInterval: "Check between every minute and once a day.",
+        tooMany: "A routine waits on 10 servers at most.",
+        connectionNotFound: "This MCP server isn't connected anymore.",
+        notMcpRoutine: "This routine doesn't start on MCP events.",
+      },
+    } as unknown as LooseWords,
     when: { event: "When: {{event}}" },
     form: {
       active: "Active: runs on schedule",
@@ -10696,6 +10772,15 @@ export const enRest = {
       kind: { schedule: "Time", event: "Event", email: "Email", webhook: "Webhook", connector: "MillionSend email" },
       frequency: "Frequency",
       frequencyPlaceholder: "E.g.: every Monday at 9am",
+      onceWhen: "When",
+      oncePlaceholder: "E.g. tomorrow at 5pm",
+      onceRepeats: "That repeats. Pick Recurring task.",
+      newOnce: "New one-off task",
+      type: {
+        label: "Type",
+        once: "One-off task",
+        recurring: "Recurring task",
+      },
       timezone: "Time zone",
       event: "Event",
       eventHelp: "Comes through {{org}}'s connected apps. The agent gets the event as context.",
@@ -11857,7 +11942,7 @@ export const enRest = {
     defaultForNew: "Turn on for new agents",
     editLinkNote: "This skill came from a link: “Update from link” replaces what you change here.",
     newVersion: "Saving creates a new version.",
-    tab: { github: "GitHub link", zip: "Upload .zip", write: "Write" },
+    tab: { github: "GitHub", zip: "Upload .zip", write: "Write", computer: "Computer" },
     githubUrl: "GitHub link",
     githubHelp: "A skill's folder, or a repository with several to pick from.",
     githubInvalid: "Use a GitHub link (https://github.com/…).",
@@ -11914,6 +11999,14 @@ export const enRest = {
     /** The file an agent's card offered, attached in the conversation. */
     zipFromChat: "{{name}}, from the file {{file}} sent in the conversation",
     zipMissing: "Choose a .zip file.",
+    computerLooking: "Looking for skills on your computer…",
+    computerLead: "Claude Code and Codex skills on {{computer}}. New ones come checked.",
+    computerPick: "Computer",
+    computerNone: "{{computer}} has no Claude Code or Codex skills.",
+    computerOffline: "{{computer}} is offline. Turn it on, open the app there and look again.",
+    computerOutdated: "Update the app on {{computer}} to bring its skills.",
+    computerSystem: "{{computer}} runs in system mode and has no personal skills.",
+    computerAgain: "Look again",
     name: "Name",
     description: "When to use",
     descriptionHelp: "One sentence: the agent reads it to decide whether to open the skill.",
@@ -12667,6 +12760,15 @@ export const enRest = {
       spent: "Used this month: {{spent}} of {{limit}} credits.",
       spentNoLimit: "Used this month: {{spent}} credits. Calls stop only when the balance runs out.",
       pickerLeadHouse: "Hear each voice as {{name}} and pick one. Each sample uses a credit or two.",
+      gemini: "Gemini Live",
+      geminiOwn: "Google's voice, on this workspace's Gemini key. Billed by the token to each agent's budget.",
+      geminiPlatform:
+        "Google's voice, on the installation's own Gemini key. Billed by the token to each agent's budget.",
+      geminiNoKey: "Gemini Live needs a Gemini key. Add one, or pick another voice.",
+      geminiAddKey: "Add a Gemini key",
+      geminiPhone:
+        "Gemini Live calls from the web and desktop apps. From the phone, calls use GPT-Live when there is a key for it.",
+      pickerLeadGemini: "Hear each voice as {{name}} and pick one. Each sample is a short Gemini Live session.",
     },
     phoneLine: {
       title: "Phone calls",
@@ -12721,6 +12823,15 @@ export const enRest = {
         filipino: "Filipino",
         southernUs: "Southern US",
       },
+      trait: {
+        breezy: "Breezy",
+        informative: "Informative",
+        excitable: "Excitable",
+        firm: "Firm",
+        youthful: "Youthful",
+        upbeat: "Upbeat",
+        bright: "Bright",
+      },
     },
     errors: {
       badAudio: "That audio couldn't be read. Try again.",
@@ -12741,11 +12852,14 @@ export const enRest = {
         "The calls reached this month's credit limit. Whoever configures the workspace can raise it in Settings › AI and plan › Voice.",
       updateApp: "Calls here use the house voice. Update the app to call.",
       noHouse: "The house voice isn't available here.",
+      noGemini: "Gemini Live isn't available here.",
+      noGeminiKey: "Gemini Live needs a Gemini key for this workspace.",
+      geminiApp: "Calls here use Gemini Live. Call from the web or desktop app.",
       badLimit: "A limit is a whole number of credits.",
       agentForbidden: "You can't talk to this agent here.",
       tooManyAgents: "A call can have at most 5 agents.",
     },
-  },
+  } as unknown as LooseWords,
   correctionAsk: {
     title: "Want {{name}} to redo it or explain what was missing?",
     label: "What was missing",
@@ -15358,6 +15472,7 @@ export const enRest = {
       list_documents: "List documents",
       // Slack and Microsoft Teams
       send_message: "Send message",
+      send_direct_message: "Send direct message",
       post_message: "Post message",
       schedule_message: "Schedule message",
       updates_slack_message: "Edit message",
@@ -15859,6 +15974,7 @@ export const enRest = {
       list_routines: "List recurring tasks",
       schedule_action: "Schedule action",
       schedule_reminder: "Set reminder",
+      schedule_once: "Schedule one-off task",
       cancel_reminder: "Cancel reminder",
       list_reminders: "List reminders",
       follow_up: "Follow up later",
@@ -16878,6 +16994,17 @@ export const enRest = {
       noPix: "Add a Pix key in the number's settings first.",
       shortcutTaken: "Another quick reply already uses this shortcut.",
       voiceUnavailable: "Voice isn't available right now. Try again in a moment.",
+      suggestionStale: "This suggestion was already sent or changed.",
+    },
+    /** An agent's own mailbox (docs/adr/doug-0134-agent-mailbox.md). */
+    agentMail: {
+      off: "Agent mailboxes aren't turned on here.",
+      exists: "This agent already has a mailbox.",
+      invalidAddress: "Use letters, numbers, hyphens or underscores, up to 32.",
+      addressTaken: "That address is taken. Try another one.",
+      none: "This agent has no mailbox.",
+      messageNotFound: "This email isn't here anymore.",
+      attachmentNotFound: "This attachment isn't here anymore.",
     },
     bugReport: {
       inviteInvalid: "This invitation link doesn't work anymore. Ask for a new one.",
@@ -17078,6 +17205,7 @@ export const enRest = {
       widgetFixed: "This recurring task keeps a widget up to date. Change it from its widget.",
       modelUnavailable: "That API model does not have a key configured in this workspace yet.",
       invalidKey: "Choose a valid API key for that model in this workspace.",
+      onceInPast: "That time has passed. Pick a new time before turning it back on.",
     },
     run: {
       notContinuable: "This answer can't be continued anymore.",
@@ -17228,6 +17356,9 @@ export const enRest = {
       runNoSteps: "This reply has no reusable steps to save as a skill.",
       duplicateInput: "Two variables have the same name ({{name}}).",
       stepRequired: "Another selected step depends on this step.",
+      computerTooLarge: "This skill's folder is over {{maxMb}} MB. Send it as a .zip or a GitHub link.",
+      computerGone: "That skill is no longer on the computer. Look again.",
+      computerSystem: "A computer in system mode has no personal skills to bring.",
     },
     agentGroup: {
       notFound: "This department no longer exists.",
@@ -18390,6 +18521,13 @@ export const enRest = {
     notNotified: "The person isn't notified.",
     footer: "Each connection covers one workspace. For another workspace, connect again from it.",
     help: "How AI apps work",
+    /** An agent's "Use in Claude or Gemini" (docs/adr/doug-0158-external-ai-mcp-workflow.md). */
+    useIn: {
+      row: "Use in Claude or Gemini",
+      title: "Use {{name}} in Claude or Gemini",
+      text: "Connect DougBot to your AI app once. Then ask @{{handle}} for tasks from there, and the reply comes back to you.",
+      all: "All AI apps",
+    },
     view: {
       label: "Whose",
       mine: "Mine",
@@ -18453,6 +18591,12 @@ export const enRest = {
       timeout: "We haven't seen the connection yet",
       check: "Check again",
       done: "Done",
+      featured: "Recommended",
+      starter: {
+        title: "Once connected, try asking:",
+        prompt: "Use DougBot to ask @{{handle}} for a summary of what's in progress, and wait for the reply.",
+        anyAgent: "Use DougBot to list my agents and ask the right one for a summary of what's in progress.",
+      },
       claude: {
         lead: "claude.ai, Claude Desktop and phone: one connector works everywhere.",
         step1: "Open Customize\u00a0›\u00a0Connectors on claude.ai or Claude Desktop.",
@@ -18461,6 +18605,8 @@ export const enRest = {
         phone: "It shows on your phone once added on the computer.",
         team: "On Team and Enterprise plans, the Claude organization's Owner adds the connector in Organization settings\u00a0›\u00a0Connectors. Then each person clicks Connect in Customize\u00a0›\u00a0Connectors.",
         free: "Claude's free plan has room for one custom connector.",
+        desktop:
+          "Claude Desktop without the connector: paste into <code>claude_desktop_config.json</code> and reopen it (needs Node.js).",
       },
       claudeCode: {
         step1: "Run in the terminal:",
@@ -18874,7 +19020,61 @@ export const enRest = {
       block: "Blocked for sensitive data",
       redact: "Sensitive data masked before sending",
     },
-  },
+    actor: {
+      system: "System",
+      systemFor: "System, for {{person}}",
+      routine: "Routine {{name}}",
+      routineFor: "Routine {{name}}, for {{person}}",
+      agentFor: "{{name}} for {{person}}",
+      why: "Why the system did it",
+      fullName: "Full name",
+      cause: {
+        message: "after a message",
+        approval: "after an approval",
+        routine: "by a routine",
+        run: "during an agent's work",
+        job: "automatic task",
+        sync: "sync between copies of an agent",
+        request: "on request",
+      },
+    },
+    operation: {
+      kind: {
+        duplicate_cleanup: "System cleanup: removed duplicate copies (rows: {{n}})",
+        sync: "Automatic sync (rows: {{n}})",
+        bulk_change: "Bulk change (rows: {{n}})",
+      },
+      other: "{{summary}} (rows: {{n}})",
+      open: "See the rows ({{n}})",
+      showing: "Rows of: {{name}}",
+      back: "All activity",
+    },
+    annotation: {
+      marker: "Corrected",
+      title: "Correction added {{when}}",
+      twinLoop:
+        "These rows were written by the automatic sync between copies of one agent across workspaces, not by the person named. From November 12 to 17, 2026 it looped, carrying one connection back and forth. On November 17 a cleanup removed the duplicate copies. The person named only owned the agents involved.",
+    },
+    integrity: {
+      check: "Verify integrity",
+      hint: "Checks that no record was changed or removed since it was written",
+      failed: "Couldn't verify now. Try again in a moment.",
+      empty: "No records to verify yet.",
+      whole: "Intact. Records checked: {{n}}, up to no. {{head}}.",
+      recent: "The latest records are intact: no. {{from}} to no. {{head}}, {{n}} checked.",
+      checkAll: "Verify all records",
+      broken: "Broken at record no. {{seq}}.",
+      why: {
+        missing: "A record is missing.",
+        prev_hash: "A record no longer follows the one before it.",
+        hash: "A record was changed after it was written.",
+      },
+      checkpoints: "Signed checkpoints that match: {{good}} of {{total}}.",
+      unchained: "Records still to chain: {{n}} (within the hour).",
+      seq: "Record no.",
+      hash: "Hash",
+    },
+  } as unknown as LooseWords,
   settings: {
     notOpen: "Your role in this workspace doesn't open {{section}}. Whoever manages roles can open it for you.",
     nav: "Settings sections",
@@ -19755,6 +19955,10 @@ export const enRest = {
     schedule_reminder: {
       label: "Create reminder",
       description: "Schedules a reminder in this conversation, for the person asking.",
+    },
+    schedule_once: {
+      label: "Schedule one-off task",
+      description: "Schedules something done once at a set time: a message to a colleague, a channel or WhatsApp.",
     },
     create_routine: {
       label: "Create recurring task",
@@ -21780,6 +21984,12 @@ export const enRest = {
       monthlyHint: "How much this agent may spend generating media in a month. 0 turns it off.",
       askAbove: "Ask for approval above",
       askAboveHint: "A generation that costs more becomes an approval request in the chat. Empty: it never asks.",
+      via: "Make images with",
+      viaHint:
+        "Wallet credits, or the ChatGPT (Codex) or Gemini subscription signed in under AI accounts. With a subscription, images spend no credits, only the plan's own limits.",
+      viaWallet: "Wallet credits",
+      viaCodex: "ChatGPT subscription (Codex)",
+      viaGemini: "Gemini subscription",
       never: "Never asks",
       spent: "{{spent}} of {{monthly}} credits used this month",
     },
@@ -22896,6 +23106,19 @@ export const enRest = {
       untitled: "Untitled file",
       /** The file's agent, called into the conversation ("Pedir ao Atlas"). */
       ask: "Ask {{name}}",
+      comment: {
+        button: "Comment",
+        placeholder: "Ask for a change here",
+        who: "{{name}} makes the change",
+        send: "Send",
+        cancel: "Cancel",
+        failed: "The comment didn't go out. Try again.",
+        open: "Open comment",
+        done: "Done by {{name}}",
+        resolved: "Resolved",
+        resolve: "Resolve",
+        reopen: "Reopen",
+      },
     },
     /** Uploaded Office files, drawn from the server's reading of them (ADR 0198). */
     office: {
@@ -24047,8 +24270,140 @@ export const enRest = {
       policies: "Policies",
       approvals: "Approvals",
       access: "Access and limits",
+      data: "Data",
       activity: "Activity",
+      inventory: "Inventory",
+      reviews: "Reviews",
+      incidents: "Incidents",
+      evidence: "Audit",
     },
+    /** Governança › Data Foundation (docs/adr/doug-0152-data-foundation.md). */
+    data: {
+      title: "Data Foundation: the 15 protocols",
+      lead: "How each data governance protocol runs in this workspace now. Activity counts cover the last {{days}} days.",
+      status: {
+        active: "Active",
+        partial: "Partial",
+        gap: "To set up",
+      },
+      summary: {
+        cataloged: "Sources cataloged",
+        catalogedValue: "{{cataloged}} of {{sources}}",
+      },
+      protocols: {
+        catalog: {
+          name: "Data catalog",
+          how: "Every source agents read, listed with its domain and the person who answers for it.",
+          facts: "{{cataloged}} of {{sources}} sources cataloged, {{owned}} with a responsible person",
+        },
+        dictionary: {
+          name: "MDM / Data dictionary",
+          how: "Each source's terms and what they mean, read by agents together with the source's tools.",
+          facts: "{{described}} sources described, {{terms}} terms",
+        },
+        classification: {
+          name: "Data classification",
+          how: "Public, internal, confidential or sensitive, applied on every call.",
+          facts: "{{classified}} of {{sources}} sources classified",
+        },
+        lgpd: {
+          name: "LGPD",
+          how: "Personal data (CPF, CNPJ, cards, PIX, e-mail, phone) detected and masked or held before it leaves.",
+          facts: "{{masked}} sources masked, {{detections}} DLP detections",
+        },
+        rbac: {
+          name: "Access profiles (RBAC)",
+          how: "Roles for people and, for each agent, only the connections and permissions it was given.",
+          facts: "{{roles}} roles, {{agents}} agents",
+        },
+        masking: {
+          name: "Masking",
+          how: "Confidential sources reach agents masked, and DLP can mask what leaves.",
+          facts: "{{masked}} sources masked, {{maskedAnswers}} answers masked",
+        },
+        lineage: {
+          name: "Lineage / Traceability",
+          how: "Every call records its run, the person behind it, the tool and the cataloged source it read.",
+          facts: "{{toolCalls}} calls recorded, {{traced}} with their source",
+        },
+        auditTrail: {
+          name: "Audit trail",
+          how: "Who did what, when and on whose behalf, exportable as CSV or JSON.",
+          facts: "{{audit}} entries",
+        },
+        quality: {
+          name: "Data quality",
+          how: "Each delivery is checked against its goal and its proof. A source's own quality is measured at the source.",
+          facts: "{{incidents}} incidents recorded",
+        },
+        versioning: {
+          name: "Data versioning",
+          how: "Skills, documents and files keep their versions. A source's records are versioned at the source.",
+          facts: "{{skillRevisions}} skill versions",
+        },
+        retention: {
+          name: "Data retention",
+          how: "How long each source keeps its data, recorded in the catalog.",
+          facts: "{{retained}} of {{sources}} sources with retention",
+        },
+        accessApproval: {
+          name: "Access approval",
+          how: "Sensitive sources and the actions you choose wait for a person's approval.",
+          facts: "{{approvals}} approval requests, {{sensitive}} sensitive sources",
+        },
+        observability: {
+          name: "Observability",
+          how: "Work that failed, stalled or couldn't start opens an incident with the person responsible.",
+          facts: "{{incidents}} incidents, {{open}} open",
+        },
+        cybersecurity: {
+          name: "Cybersecurity",
+          how: "Encrypted keys, contained computers, allowed domains, and pages that hide instructions caught.",
+          facts: "{{promptInjections}} hidden instructions caught, {{refusals}} calls stopped by guardrails",
+        },
+        agentGovernance: {
+          name: "Agent and model governance",
+          how: "What each agent may look up, produce and run, with approvals, budgets and a stop switch.",
+          facts: "{{agents}} agents",
+        },
+      },
+      catalog: {
+        title: "Data catalog",
+        lead: "Each source agents read: its domain, who answers for it, what it holds and its classification. Confidential sources reach agents masked. Sensitive ones also wait for a person on every access.",
+        empty: "No connected apps or databases yet. Connect one and catalog it here.",
+        uncataloged: "Not cataloged",
+        kindConnection: "Connected app",
+        kindDatabase: "Database",
+        edit: "Catalog",
+        domain: "Domain",
+        domainPlaceholder: "Finance, Contracts, Marketplace…",
+        owner: "Responsible person",
+        nobody: "Nobody yet",
+        classification: "Classification",
+        classes: {
+          none: "Not classified",
+          publica: "Public",
+          interna: "Internal",
+          confidencial: "Confidential",
+          sensivel: "Sensitive",
+        },
+        classText: {
+          publica: "Anyone may see it. Agents read it as it is.",
+          interna: "For the team. Agents read it as it is.",
+          confidencial: "Personal data in its answers is masked before any agent reads it.",
+          sensivel: "Masked, and every access waits for a person's approval.",
+        },
+        retention: "Retention at the source (days)",
+        retentionText: "How long the source keeps this data. Recorded here and applied by the source.",
+        description: "What it holds",
+        dictionary: "Dictionary",
+        dictionaryText: "One term per line, as term: meaning. Agents read it with the source's tools.",
+        dictionaryPlaceholder: "contracted value: the contract's total value, amendments included",
+        termsCount: "Dictionary: {{count}}",
+        retentionShort: "Retention: {{days}} days",
+        saved: "Catalog saved.",
+      },
+    } as unknown as LooseWords,
     readOnly: "You can see these settings. Whoever configures the workspace can change them.",
     save: "Save",
     saved: "Saved.",
@@ -24740,6 +25095,7 @@ export const enRest = {
       team: "<b>{{name}}</b> proposes a team · {{what}}",
       firstTask: "<b>{{name}}</b> suggests a first task · {{what}}",
       more: "+{{count}}",
+      working: "{{count}} at work",
       /** What waits on me here with its card not loaded (older, or in a thread): "Ver" goes to the oldest. */
       here_one: "{{count}} waiting on you here",
       here_other: "{{count}} waiting on you here",
@@ -26946,4 +27302,46 @@ export const enRest = {
       later: "Not now",
     },
   },
+  /** AI governance (docs/adr/doug-0152-auditable-ai-governance.md, part 2): Inventário, Revisões, Incidentes. Loosely typed: see `ai-gov.ts`. */
+  aiGov: aiGovEn as unknown as LooseWords,
+  /** Evidence for an ISO/IEC 42001 audit (docs/adr/doug-0152-auditable-ai-governance.md, part 3). */
+  evidence: {
+    title: "Evidence for an audit",
+    lead: "Every record an ISO/IEC 42001 auditor asks for, in one signed file.",
+    from: "From",
+    to: "To",
+    generate: "Generate pack",
+    invalid: "The end comes before the start.",
+    tooLong: "At most {{days}} days per pack.",
+    integrity: {
+      title: "Trail integrity",
+      ok: "Verified: no change found in {{checked}} rows.",
+      broken: "The chain breaks at row {{seq}}.",
+    },
+    controls: {
+      title: "Control map",
+      lead: "What the product evidences for each control, and what stays the organization's.",
+    },
+    support: {
+      product: "The product evidences it",
+      shared: "Shared with the organization",
+      organization: "The organization's own",
+    },
+    orgDuty: "Organization: {{duty}}",
+  } as unknown as LooseWords,
+  /** Agents on several computers of one account (docs/adr/doug-0160-cross-machine-agent-channels.md). */
+  crossMachine: {
+    channelLabel: "Computers in this conversation",
+    online: "online",
+    offline: "offline",
+    worksOn: "Works on {{name}}",
+    linkedBadge: "from another workspace",
+    linksTitle: "Your computers in other workspaces",
+    linksHint: "Bring a computer you connected in another of your workspaces, so this one sees it and its state.",
+    linksBring: "Bring here",
+    linksRemove: "Remove from here",
+    linksFrom: "From {{workspace}}",
+    linksFailed: "Couldn't change it. Try again.",
+    sameWorkspace: "This computer is already in this workspace.",
+  } as unknown as LooseWords,
 };

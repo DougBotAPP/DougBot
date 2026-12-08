@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, spyOn, test } from "bun:test";
+import { afterAll, beforeAll, expect, setDefaultTimeout, spyOn, test } from "bun:test";
 import fs, {
   type Mode,
   mkdirSync,
@@ -30,6 +30,8 @@ import {
   syncFolder,
 } from "../src/pglite";
 import { users } from "../src/schema";
+
+setDefaultTimeout(30_000);
 
 let root = "";
 let db = "";

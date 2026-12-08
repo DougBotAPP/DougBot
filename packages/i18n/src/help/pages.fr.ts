@@ -12,7 +12,7 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "download",
         heading: "Téléchargez l'application",
         blocks: [
-          "[Téléchargez l'application agentes.chat](/download) pour votre Mac, PC ou ordinateur Linux et ouvrez-la. Choisissez **Sur votre propre serveur**, appuyez sur **Continuer sur mon serveur**, puis sur **Faire tourner agentes.chat sur ce poste**.",
+          "[Téléchargez l'application agentes.chat](/download) pour votre Mac, PC ou ordinateur Linux et ouvrez-la. Sur **Montez votre équipe d'IA.**, saisissez votre nom et votre e-mail puis appuyez sur **Commencer** : agentes.chat démarre sur cet ordinateur. Il s'arrête quand l'ordinateur se met en veille ou s'éteint, et vos routines s'arrêtent avec lui. Pour que vos agents travaillent à toute heure, [installez-le sur un serveur](/help/install-on-a-server).",
         ],
       },
       {
@@ -633,6 +633,9 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             list: [
               "**Claude** (claude.ai, Claude Desktop et mobile) : dans **Personnaliser › Connecteurs** (Customize › Connectors), cliquez sur **+ Ajouter**, puis sur **Ajouter un connecteur personnalisé** (Add custom connector), nommez-le agentes.chat, collez l’adresse et cliquez sur **Continuer**. Choisissez **Se connecter maintenant** (Sign in now), cliquez sur **Ajouter** et autorisez. Avec les abonnements Team et Enterprise, le propriétaire de l’organisation Claude ajoute le connecteur dans Paramètres de l’organisation › Connecteurs, puis chaque personne clique sur **Connecter** dans Personnaliser › Connecteurs. L’abonnement gratuit de Claude permet un connecteur personnalisé.",
+              '**Claude Desktop sans le connecteur :** dans `claude_desktop_config.json`, ajoutez `"agentes": { "command": "npx", "args": ["-y", "mcp-remote", "<adresse>"] }` sous `mcpServers` et rouvrez l’app (Node.js requis). La connexion s’ouvre dans le navigateur.',
+              "**Gemini** (gemini.google.com) : ouvrez son mode développeur sur `gemini.google.com/devmode`, cliquez sur **+ Create new**, collez l’adresse dans **MCP Server URL**, laissez le secret vide, acceptez l’avertissement, cliquez sur **Connect** et connectez-vous.",
+              "**Gemini CLI :** lancez `gemini mcp add --transport http agentes <adresse>`, puis tapez `/mcp auth agentes` et connectez-vous.",
               "**Claude Code :** exécutez `claude mcp add --transport http --scope user agentes <adresse>`, puis tapez `/mcp`, choisissez agentes et **Authenticate**. Pour le dossier courant uniquement, retirez `--scope user`.",
               "**Cursor :** **Ajouter à Cursor** dans **Paramètres › Applications d'IA**, ou l’adresse dans `~/.cursor/mcp.json`. Cursor vous demande de vous connecter à la première utilisation.",
               '**VS Code :** **Ajouter à VS Code**, ou l’adresse dans `.vscode/mcp.json` avec `"type": "http"`.',
@@ -654,8 +657,15 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
               "`list_channels` : les canaux que vous lisez.",
               "`read_conversation` : les messages récents d’un canal, d’un fil ou d’une tâche.",
               "`list_recent_tasks` : les tâches que vous avez envoyées depuis des apps et ce que font les agents en ce moment.",
+              "`list_tasks` : les tâches du tableau de l’espace de travail que vous voyez, par statut, agent ou mot.",
+              "`create_task` : crée une tâche sur le tableau, assignée à un agent qui peut s’y mettre tout de suite. Uniquement avec l’accès **Lire et confier des tâches aux agents**.",
+              "`steer_task` : envoie une nouvelle consigne à un agent en plein travail, lue maintenant ou à son tour suivant. Uniquement avec l’accès **Lire et confier des tâches aux agents**.",
+              "`cancel_task` : arrête un travail en cours, comme le bouton Arrêter. Uniquement avec l’accès **Lire et confier des tâches aux agents**.",
+              "`list_files` : les fichiers du Drive que vous voyez, par mot, dossier ou agent.",
+              "`read_file` : le texte d’un fichier du Drive : un document, un tableau, un rapport.",
             ],
           },
+          "Pendant que l’agent travaille, la réponse dit ce qu’il fait en ce moment : l’outil utilisé, le nombre d’étapes déjà faites et combien d’approbations et de questions attendent quelqu’un. L’app lit aussi deux ressources, `dougbot://agents` et `dougbot://channels`, et propose deux demandes prêtes : `ask_bot` (envoie une consigne à un agent) et `daily_briefing` (un résumé de la journée des agents).",
           "L’app agit en votre nom et ne voit que ce que vous voyez. Elle n’approuve jamais les actions des agents : quand un agent s’arrête pour demander une approbation, la réponse l’indique avec un lien, et une personne décide dans agentes.chat. Elle ne modifie pas non plus les paramètres, les membres ou les permissions.",
         ],
       },
