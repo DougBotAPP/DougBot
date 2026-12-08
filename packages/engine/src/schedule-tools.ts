@@ -836,7 +836,7 @@ const ROUTINE_MODEL_SCHEMA = {
   type: "string",
   maxLength: 200,
   description:
-    'Optional API model override for this routine\'s runs to save tokens on simple checks (e.g. "claude-haiku-5-5", "gpt-6.1-sol", "auto"), or "agent" on update_routine to go back to the agent\'s own AI. Omit unless the person asked for a lighter/specific model.',
+    'Optional API model override for this routine\'s runs to save tokens on simple checks (e.g. "claude-haiku-5-5", "gpt-6.2-sol", "auto"), or "agent" on update_routine to go back to the agent\'s own AI. Omit unless the person asked for a lighter/specific model.',
 } as const;
 
 const COOLDOWN_SCHEMA = {

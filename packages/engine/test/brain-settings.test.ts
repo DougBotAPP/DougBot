@@ -73,19 +73,19 @@ describe("brain settings", () => {
     expect(brainModelId("claude_code", "fable")).toBe("claude-fable-5-2");
     expect(brainModelLabel("claude_code", "fable")).toBe("Fable 5.2");
     expect(brainModelOptions("codex").every((o) => o.modelId?.startsWith("gpt"))).toBe(true);
-    // Codex offers the catalog's OpenAI rows; GPT-6.1 Sol stays its default.
+    // Codex offers the catalog's OpenAI rows, GPT-6.2 first; GPT-6.2 Sol is its default.
     expect(brainModelOptions("codex").map((o) => o.label)).toEqual([
+      "GPT-6.2 Astra",
+      "GPT-6.2 Sol",
       "GPT-6 Astra",
       "GPT-6.1 Sol",
       "GPT-6.1 Terra",
       "GPT-6 Sol",
       "GPT-6 Luna",
-      "GPT-6.2 Astra",
-      "GPT-6.2 Sol",
     ]);
     expect(brainModelOptions("codex")[0]).toMatchObject({
-      value: "gpt-6-astra",
-      modelId: "gpt-6-astra",
+      value: "gpt-6.2-astra",
+      modelId: "gpt-6.2-astra",
       contextWindow: 1_050_000,
     });
     expect(normalizeBrainModel("codex", "gpt-6-astra")).toBe("gpt-6-astra");
@@ -137,7 +137,7 @@ describe("brain settings", () => {
     expect(() => normalizeBrainModel("codex", "rm -rf /")).toThrow();
     expect(() => normalizeBrainModel("model", "opus")).toThrow();
     expect(defaultBrainModel("claude_code")).toBe("sonnet");
-    expect(defaultBrainModel("codex")).toBe("gpt-6.1-sol");
+    expect(defaultBrainModel("codex")).toBe("gpt-6.2-sol");
     expect(defaultBrainModel("model")).toBeNull();
     expect(brainModelId("claude_code", "opus")).toBe("claude-opus-5-5");
     expect(brainModelId("claude_code", null)).toBe("claude-sonnet-5-5");

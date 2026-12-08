@@ -856,10 +856,10 @@ export async function standInAccount(
 
 /**
  * The model each brain runs when it thinks in another brain's place (ADR doug-0003, addendum 2026-11-14): ChatGPT's
- * GPT-6.1 Sol and Gemini 4 Hydrogen; any other, its default. In its own brain's place, the agent's own model.
+ * GPT-6.2 Sol and Gemini 4 Hydrogen; any other, its default. In its own brain's place, the agent's own model.
  */
 export const STAND_IN_MODELS: Partial<Record<BrainKind, string>> = {
-  codex: "gpt-6.1-sol",
+  codex: "gpt-6.2-sol",
   antigravity: "gemini-4-hydrogen-medium",
 };
 
