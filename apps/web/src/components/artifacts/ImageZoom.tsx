@@ -81,7 +81,8 @@ export function ImageZoom({
   const swipeRef = useRef(onSwipe);
   swipeRef.current = onSwipe;
   const wheelSwiped = useRef<WheelSwipe>(WHEEL_SWIPE_START);
-  const [lensOn, setLensOn] = useState(() => storage.get(STORAGE_KEYS.imageLens) !== "0");
+  // The lens is the person's choice: off until they press the magnifier, never on by itself.
+  const [lensOn, setLensOn] = useState(() => storage.get(STORAGE_KEYS.imageLens) === "1");
   const hover = useMatchMedia(HOVER);
   const pointers = useRef(new Map<number, Point>());
   const gesture = useRef<{
