@@ -55857,6 +55857,51 @@
   "mediaGen.useInMedia": {
     "value": "Use in Media"
   },
+  "mediaGen.viewerActions": {
+    "value": "Picture actions"
+  },
+  "mediaGen.viewerVary": {
+    "value": "Vary"
+  },
+  "mediaGen.viewerEdit": {
+    "value": "Edit"
+  },
+  "mediaGen.viewerToVideo": {
+    "value": "Make a video"
+  },
+  "mediaGen.viewerDetails": {
+    "value": "Details"
+  },
+  "mediaGen.viewerHideDetails": {
+    "value": "Close details"
+  },
+  "mediaGen.viewerPrompt": {
+    "value": "Prompt"
+  },
+  "mediaGen.viewerCopyPrompt": {
+    "value": "Copy prompt"
+  },
+  "mediaGen.viewerPromptCopied": {
+    "value": "Prompt copied"
+  },
+  "mediaGen.viewerModel": {
+    "value": "Model"
+  },
+  "mediaGen.viewerFormat": {
+    "value": "Format"
+  },
+  "mediaGen.viewerLength": {
+    "value": "Length"
+  },
+  "mediaGen.viewerCost": {
+    "value": "Cost"
+  },
+  "mediaGen.viewerStrip": {
+    "value": "Other pictures"
+  },
+  "mediaGen.viewerNotGenerated": {
+    "value": "This file wasn't made in Media."
+  },
   "mediaGen.generateFor": {
     "value": "Generate · {{price}} credits"
   },
