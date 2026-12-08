@@ -10017,7 +10017,7 @@
     "skipFailed": "Soru atlanamadı. Tekrar deneyin.",
     "dismissed": "{{name}} bu soruyu atladı.",
     "dismissedByYou": "Bu soruyu atladınız.",
-    "orAnswerInChat": "Ya da aşağıdaki sohbette yanıtla"
+    "answerHere": "Buradan, kartta yanıtla ya da bu soruyu sohbette alıntıla"
   },
   "approval": {
     "expiredChip": "Süresi doldu · {{when}}",
@@ -25436,6 +25436,7 @@
       "team": "<b>{{name}}</b> bir ekip öneriyor · {{what}}",
       "firstTask": "<b>{{name}}</b> ilk görevi öneriyor · {{what}}",
       "more": "+{{count}}",
+      "working": "{{count}} devam ediyor",
       "here_one": "Burada sizi bekleyen {{count}} şey var",
       "here_other": "Burada sizi bekleyen {{count}} şey var",
       "see": "Gör"

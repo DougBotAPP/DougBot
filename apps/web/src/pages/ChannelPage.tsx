@@ -707,8 +707,12 @@ const useSecond = (active: boolean) => useSyncExternalStore(active ? secondClock
 /** Defers secondary queries until after the channel timeline settles its first paint. */
 const SecondaryReadyContext = createContext(false);
 
-/** Live statuses of a run still at work on its conversation (a new message steers into it). */
-const WORKING: ReadonlySet<string> = new Set(["thinking", "queued", "running", "waiting_approval"]);
+/**
+ * Live statuses of a run still at work on its conversation (a new message steers into it). A run held on a card
+ * (an approval, a question) isn't one: a message that doesn't quote the card starts a run of its own, so its
+ * "pensando…" shows at once (docs/adr/doug-0152-task-scoped-cards.md).
+ */
+const WORKING: ReadonlySet<string> = new Set(["thinking", "queued", "running"]);
 
 /** The sidebar of a DM with an agent, as its header's toggle reads it. */
 export interface DmSideControl {
@@ -5417,6 +5421,13 @@ function ActivityBar({
             {asks.length > 1 && (
               <span className="ac-typing__more">{t("ask.bar.more", { count: asks.length - 1 })}</span>
             )}
+            {/* A card holds only its own task (docs/adr/doug-0152-task-scoped-cards.md): the others at work here
+                still show beside it. */}
+            {working.length > 0 && (
+              <span className="ac-typing__more" data-working="">
+                {t("ask.bar.working", { count: working.length })}
+              </span>
+            )}
             <span className="ac-typing__sep" aria-hidden="true" />
             <button type="button" className="ac-typing__see" onClick={() => onSeeAsk(ask.id)}>
               {t("ask.bar.see")}
@@ -5439,6 +5450,11 @@ function ActivityBar({
             <span className="ac-typing__text">
               <b>{t("ask.bar.here", { count: waiting.length })}</b>
             </span>
+            {working.length > 0 && (
+              <span className="ac-typing__more" data-working="">
+                {t("ask.bar.working", { count: working.length })}
+              </span>
+            )}
             <span className="ac-typing__sep" aria-hidden="true" />
             <button type="button" className="ac-typing__see" onClick={() => onSeeWaiting(away)}>
               {t("ask.bar.see")}

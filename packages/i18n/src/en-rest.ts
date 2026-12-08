@@ -6033,7 +6033,7 @@ export const enRest = {
     dismissed: "{{name}} skipped this question.",
     dismissedByYou: "You skipped this question.",
     /** Under a question's card in calm chat: the composer answers it too. */
-    orAnswerInChat: "Or answer in the chat below",
+    answerHere: "Answer here on the card, or quote this question in the chat",
   },
   approval: {
     expiredChip: "Expired · {{when}}",
@@ -24707,6 +24707,7 @@ export const enRest = {
       team: "<b>{{name}}</b> proposes a team · {{what}}",
       firstTask: "<b>{{name}}</b> suggests a first task · {{what}}",
       more: "+{{count}}",
+      working: "{{count}} at work",
       /** What waits on me here with its card not loaded (older, or in a thread): "Ver" goes to the oldest. */
       here_one: "{{count}} waiting on you here",
       here_other: "{{count}} waiting on you here",

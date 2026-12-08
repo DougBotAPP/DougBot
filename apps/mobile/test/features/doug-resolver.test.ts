@@ -70,7 +70,7 @@ describe("every language the phone speaks", () => {
       "actionCard.connect_app.asked",
       "actionCard.connect_app.expired",
       "actionCard.connect_app.connector",
-      "question.orAnswerInChat",
+      "question.answerHere",
       "mobile.activity.kind.admin_ask_connector",
       "chat.body.first_task_ask",
       "taskManager.tasks_other",

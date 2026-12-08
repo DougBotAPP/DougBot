@@ -10049,7 +10049,7 @@
     "skipFailed": "Die Frage konnte nicht übersprungen werden. Versuch es noch einmal.",
     "dismissed": "{{name}} hat diese Frage übersprungen.",
     "dismissedByYou": "Du hast diese Frage übersprungen.",
-    "orAnswerInChat": "Oder antworte unten im Chat"
+    "answerHere": "Antworte hier auf der Karte oder zitiere diese Frage im Chat"
   },
   "approval": {
     "expiredChip": "Abgelaufen · {{when}}",
@@ -25506,6 +25506,7 @@
       "team": "<b>{{name}}</b> schlägt ein Team vor · {{what}}",
       "firstTask": "<b>{{name}}</b> schlägt eine erste Aufgabe vor · {{what}}",
       "more": "+{{count}}",
+      "working": "{{count}} in Arbeit",
       "here_one": "{{count}} wartet hier auf dich",
       "here_other": "{{count}} warten hier auf dich",
       "see": "Ansehen"

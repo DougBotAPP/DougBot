@@ -1806,32 +1806,33 @@ function Chat({
   // 2026-12-04).
   const busyWork = shownMessages.find((m) => m.author.type === "agent" && m.longWork && workKeepsBusy(m.longWork));
   const longBusy = Boolean(busyWork);
-  // The working line's words and what it does, for the timeline's last row (`WorkRow`).
-  const workLine: ComponentProps<typeof WorkingLine> | null =
-    member && !awayAsk && !waitingFirst
-      ? {
-          runs,
-          busy: longBusy,
-          busyAgentId: busyWork?.author.id ?? null,
-          consults: lineConsults,
-          typing,
-          plans,
-          onSeeConsult: (id: string) => {
-            const c = consultData?.find((x) => x.id === id);
-            const localAsk = c ? askForConsult(waitingAsks, c.consultedAgentId, c.consultedRunId) : null;
-            if (localAsk && jumpToMessage(localAsk.ask.messageId)) return;
-            router.push(consultationHref(id, channelId));
-          },
-          onOpenBrowser: (agentId: string) => {
-            // The agent's browser card opens in the conversation (at the end), not another screen.
-            toggleBrowser(agentId, true);
-            toEnd();
-          },
-          stop: lineStop,
-          onIdea: () => setReplyAt(Date.now()),
-          rest: returns.length > 0 ? <ReturnLine returns={returns} onOpen={openReturns} /> : null,
-        }
-      : null;
+  // The working line's words and what it does, for the timeline's last row (`WorkRow`). It stays beside a waiting
+  // card's bar (`AskBar`, `WaitingHereBar`): a card holds only its own task, so the others' work still shows
+  // (docs/adr/doug-0152-task-scoped-cards.md).
+  const workLine: ComponentProps<typeof WorkingLine> | null = member
+    ? {
+        runs,
+        busy: longBusy,
+        busyAgentId: busyWork?.author.id ?? null,
+        consults: lineConsults,
+        typing,
+        plans,
+        onSeeConsult: (id: string) => {
+          const c = consultData?.find((x) => x.id === id);
+          const localAsk = c ? askForConsult(waitingAsks, c.consultedAgentId, c.consultedRunId) : null;
+          if (localAsk && jumpToMessage(localAsk.ask.messageId)) return;
+          router.push(consultationHref(id, channelId));
+        },
+        onOpenBrowser: (agentId: string) => {
+          // The agent's browser card opens in the conversation (at the end), not another screen.
+          toggleBrowser(agentId, true);
+          toEnd();
+        },
+        stop: lineStop,
+        onIdea: () => setReplyAt(Date.now()),
+        rest: returns.length > 0 ? <ReturnLine returns={returns} onOpen={openReturns} /> : null,
+      }
+    : null;
   // "Buscar nesta conversa" (as the web's header search): on the timeline, not in a thread.
   const searchPlace = isThread
     ? null
@@ -3527,8 +3528,8 @@ function Chat({
                   <CallVoiceBar channelId={channelId} />
                   {banner && !org?.deletion ? <NoAiBanner banner={banner} /> : null}
                   <UnavailableLines notices={notices} />
-                  {/* Who is working, right above the composer (as on the web), while they work; a request waiting out
-                    of view takes the line, with "Ver" (and the working line's stop while one agent works). */}
+                  {/* A request waiting out of view, right above the composer (as on the web), with "Ver" (and the
+                    working line's stop while one agent works); the working line stays in the timeline beside it. */}
                   {member && awayAsk ? (
                     <AskBar
                       away={awayAsk}

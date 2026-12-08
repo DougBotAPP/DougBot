@@ -215,6 +215,14 @@ test("a GIF or a sticker alone answers no agent's question; words do", async () 
   const ask = await post({ body: "@dev qual ambiente?" });
   const [run] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, ask.id));
   if (!run) throw new Error("no run");
+  // Its card in the thread: a quote of it answers it (docs/adr/doug-0152-task-scoped-cards.md).
+  const card = await insertMessage(f.db, {
+    orgId: f.org.id,
+    channelId: f.general.id,
+    threadId: ask.id,
+    author: { type: "agent", agentId: f.agent.id, runId: run.id, hop: 1 },
+    body: "Staging or production?",
+  });
   const [question] = await f.db
     .insert(schema.agentQuestions)
     .values({
@@ -223,6 +231,7 @@ test("a GIF or a sticker alone answers no agent's question; words do", async () 
       agentId: f.agent.id,
       channelId: f.general.id,
       threadId: ask.id,
+      messageId: card.id,
       toolUseId: "toolu_1",
       text: "Staging or production?",
       expiresAt: new Date(Date.now() + 3_600_000),
@@ -236,10 +245,10 @@ test("a GIF or a sticker alone answers no agent's question; words do", async () 
         .from(schema.agentQuestions)
         .where(eq(schema.agentQuestions.id, question?.id ?? ""))
     )[0];
-  const gif = await post({ body: "", threadId: ask.id, media: { kind: "gif", id: "fakeThinking1" } });
+  const gif = await post({ body: "", threadId: ask.id, replyTo: card.id, media: { kind: "gif", id: "fakeThinking1" } });
   expect(gif.meta.answersQuestionId).toBeUndefined();
   expect((await stored())?.status).toBe("open");
-  const words = await post({ body: "staging", threadId: ask.id });
+  const words = await post({ body: "staging", threadId: ask.id, replyTo: card.id });
   expect(words.meta.answersQuestionId).toBe(question?.id);
   expect(await stored()).toMatchObject({ status: "answered", answer: "staging" });
 });

@@ -600,25 +600,6 @@ export function QuestionCard({ question }: { question: AgentQuestion }) {
       {error}
     </p>
   ) : null;
-  // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): its words, lettered
-  // choices and a ×; the composer answers it in words (`afterReplyAnswered`).
-  if (mine && calmChat(org))
-    return (
-      <CalmQuestion
-        id={question.id}
-        agentId={question.agentId}
-        runId={question.runId ?? null}
-        label={t("question.group", { agent: name })}
-        text={current.text}
-        choices={choices}
-        busy={busy}
-        picking={picking}
-        onPick={pick}
-        skipping={skip.isPending}
-        onSkip={() => skip.mutate()}
-        error={errorLine}
-      />
-    );
   const field = writing && (
     <div className="rq__field">
       <Textarea
@@ -639,6 +620,41 @@ export function QuestionCard({ question }: { question: AgentQuestion }) {
       />
     </div>
   );
+  // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): its words, lettered
+  // choices and a ×, and a row that opens the same field here. A message in the chat answers it only when it quotes
+  // the card (docs/adr/doug-0152-task-scoped-cards.md): anything else is a new request beside the waiting task.
+  if (mine && calmChat(org))
+    return (
+      <CalmQuestion
+        id={question.id}
+        agentId={question.agentId}
+        runId={question.runId ?? null}
+        label={t("question.group", { agent: name })}
+        text={current.text}
+        choices={choices}
+        busy={busy}
+        picking={picking}
+        onPick={pick}
+        skipping={skip.isPending}
+        onSkip={() => skip.mutate()}
+        error={errorLine}
+        write={{
+          open: writing,
+          field,
+          reopen,
+          onOpen: () => setWriting(true),
+          onSend: send,
+          canSend: Boolean(text.trim()) && !tooLong && !busy,
+          sending: answer.isPending && "text" in answer.variables,
+          onCancel: () => {
+            setWriting(false);
+            setText("");
+            setError(null);
+            requestAnimationFrame(() => reopen.current?.focus());
+          },
+        }}
+      />
+    );
   return (
     <RequestCard
       id={question.id}
@@ -722,10 +738,24 @@ export function QuestionCard({ question }: { question: AgentQuestion }) {
   );
 }
 
+/** The calm card's own answer in words: the row that opens the field, the field, and its send and cancel. */
+type CalmWrite = {
+  open: boolean;
+  field: ReactNode;
+  reopen: RefObject<HTMLButtonElement | null>;
+  onOpen: () => void;
+  onSend: () => void;
+  canSend: boolean;
+  sending: boolean;
+  onCancel: () => void;
+};
+
 /**
  * An open question in calm chat: the question in bold, what it found under it, a × that skips it, the choices as
- * lettered rows (1 to 9, or their letter, pick while the focus is in the card) and, outside the card, that the composer
- * answers it too. Registered as a request like `RequestCard`, so the bar brings it back when it leaves the screen.
+ * lettered rows (1 to 9, or their letter, pick while the focus is in the card), a last row that opens a field to answer
+ * in words on the card itself and, outside the card, that a quote of it in the chat answers it too (a message that
+ * doesn't quote it starts a task of its own, docs/adr/doug-0152-task-scoped-cards.md). Registered as a request like
+ * `RequestCard`, so the bar brings it back when it leaves the screen.
  */
 function CalmQuestion({
   id,
@@ -740,6 +770,7 @@ function CalmQuestion({
   skipping,
   onSkip,
   error,
+  write,
 }: {
   id: string;
   agentId: string;
@@ -753,6 +784,7 @@ function CalmQuestion({
   skipping: boolean;
   onSkip: () => void;
   error: ReactNode;
+  write: CalmWrite;
 }) {
   const { t } = useTranslation();
   const root = useRef<HTMLDivElement>(null);
@@ -821,9 +853,42 @@ function CalmQuestion({
             ))}
           </ul>
         )}
+        {write.open ? (
+          <form
+            className="q-card__write"
+            onSubmit={(e) => {
+              e.preventDefault();
+              write.onSend();
+            }}
+          >
+            {write.field}
+            <div className="q-card__write-actions">
+              <Button type="submit" variant="primary" size="sm" disabled={!write.canSend} loading={write.sending}>
+                {t("channel.send")}
+              </Button>
+              <Button variant="ghost" size="sm" disabled={busy} onClick={write.onCancel}>
+                {t("common.cancel")}
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <button
+            ref={write.reopen}
+            type="button"
+            className="q-card__choice q-card__other"
+            data-write=""
+            disabled={busy}
+            onClick={write.onOpen}
+          >
+            <span className="q-card__letter" aria-hidden="true">
+              <Icon name="reply" size={14} />
+            </span>
+            <span className="q-card__choice-text">{t(choices.length > 0 ? "ask.otherAnswer" : "question.answer")}</span>
+          </button>
+        )}
         {error}
       </div>
-      <p className="q-card__hint">{t("question.orAnswerInChat")}</p>
+      <p className="q-card__hint">{t("question.answerHere")}</p>
     </div>
   );
 }

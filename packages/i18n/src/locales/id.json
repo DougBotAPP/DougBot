@@ -9711,7 +9711,7 @@
     "skipFailed": "Tidak dapat melewati pertanyaan. Coba lagi.",
     "dismissed": "{{name}} melewati pertanyaan ini.",
     "dismissedByYou": "Kamu melewati pertanyaan ini.",
-    "orAnswerInChat": "Atau jawab di obrolan di bawah"
+    "answerHere": "Jawab di kartu ini, atau kutip pertanyaan ini di obrolan"
   },
   "approval": {
     "expiredChip": "Kedaluwarsa · {{when}}",
@@ -24887,6 +24887,7 @@
       "team": "<b>{{name}}</b> mengusulkan tim · {{what}}",
       "firstTask": "<b>{{name}}</b> menyarankan tugas pertama · {{what}}",
       "more": "+{{count}}",
+      "working": "{{count}} sedang dikerjakan",
       "here_other": "{{count}} menunggumu di sini",
       "see": "Lihat"
     }

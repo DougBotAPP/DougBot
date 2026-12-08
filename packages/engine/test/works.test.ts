@@ -1936,8 +1936,18 @@ test("a work's question that names no one is its asker's: another person's reply
   );
   expect(resumes).toEqual([]);
   expect((await runs()).some((r) => r.triggerMessageId === hers.id)).toBe(true);
-  // The asker answering in the origin chat answers the question and queues the work to resume.
-  await ask("sim, pode aplicar", undefined, f.owner.id);
+  // The asker quoting its card in the origin chat answers the question and queues the work to resume
+  // (docs/adr/doug-0152-task-scoped-cards.md).
+  const [card] = await f.db
+    .select()
+    .from(schema.messages)
+    .where(eq(schema.messages.id, question?.messageId ?? ""));
+  if (!card) throw new Error("no question card");
+  await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, {
+    body: "sim, pode aplicar",
+    ...(card.threadId ? { threadId: card.threadId } : {}),
+    replyTo: card.id,
+  });
   const [answered] = await f.db
     .select()
     .from(schema.agentQuestions)

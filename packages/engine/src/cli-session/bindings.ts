@@ -69,6 +69,9 @@ export async function boundSession(
           and r.brain_session_id = ${row.sessionId} and r.id <> ${where.runId}::uuid
           and (r.work_id is not null or r.status in ('queued', 'running', 'waiting_input', 'waiting_approval'))) as busy`),
   );
+  // In use by another run, a waiting one included (a run parked on a card resumes its own session later): this run
+  // starts a session of its own at once, never waiting behind it, and two turns never write one session
+  // (docs/adr/doug-0152-task-scoped-cards.md).
   if (blocked?.boundary || blocked?.busy) return null;
   if (where.threadRootId) {
     const [used] = rowsOf<{ used: boolean }>(

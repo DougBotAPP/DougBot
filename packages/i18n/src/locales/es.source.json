@@ -24537,8 +24537,8 @@
   "question.dismissedByYou": {
     "value": "You skipped this question."
   },
-  "question.orAnswerInChat": {
-    "value": "Or answer in the chat below"
+  "question.answerHere": {
+    "value": "Answer here on the card, or quote this question in the chat"
   },
   "approval.expiredChip": {
     "value": "Expired · {{when}}"
@@ -61715,6 +61715,9 @@
   },
   "ask.bar.more": {
     "value": "+{{count}}"
+  },
+  "ask.bar.working": {
+    "value": "{{count}} at work"
   },
   "ask.bar.here": {
     "value": {

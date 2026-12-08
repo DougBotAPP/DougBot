@@ -25,7 +25,6 @@ import {
   type DraftField,
   editableDrafts,
 } from "./approval-drafts";
-import { resumeHeldRuns, wakeLine } from "./approval-order";
 import { addApprovalRules, addRoutineOwnActions, type RememberedKind, rememberedKindOf } from "./approval-rules";
 import { queueApprovalsDigest } from "./approvals-digest";
 import { ACCESS_COLUMNS, managesAgent, managesAgentSql, managesRoutinesOf, REACH_COLUMNS } from "./audience";
@@ -380,16 +379,20 @@ export async function approvalCardThreads(db: Executor, rows: Pick<Approval, "id
 }
 
 /**
- * The card an agent's new approval joins instead of posting its own: the one holding a pending request of the
- * same agent in the same conversation, as `heldHere` reads it: the run's conversation (`threadRootId`: a thread,
- * which for a run asked in the main timeline is its trigger, so a reply under it lands on its card), or the
- * main timeline for a card posted there. Each approval keeps its own row, hash and audit; only the card is shared.
+ * The card a run's new approval joins instead of posting its own: the one holding a pending request of the same run
+ * in the same conversation, as `heldHere` reads it: the run's conversation (`threadRootId`: a thread, which for a run
+ * asked in the main timeline is its trigger, so a reply under it lands on its card), or the main timeline for a card
+ * posted there. Each approval keeps its own row, hash and audit; only the card is shared. Never another run's card:
+ * a card holds its own task (docs/adr/doug-0152-task-scoped-cards.md), so deciding one task's requests never touches
+ * another's.
  */
 export async function openApprovalCard(
   db: Executor,
   at: {
     orgId: string;
     agentId: string;
+    /** The run that asks: only its own card is joined. */
+    runId: string;
     channelId: string;
     /** Where this approval's own card would go (null: the main timeline). */
     threadId: string | null;
@@ -406,6 +409,7 @@ export async function openApprovalCard(
       and(
         eq(approvals.orgId, at.orgId),
         eq(approvals.agentId, at.agentId),
+        eq(approvals.runId, at.runId),
         eq(approvals.status, "pending"),
         gt(approvals.expiresAt, now),
         ne(approvals.id, at.exceptId),
@@ -899,32 +903,49 @@ export function approvalTarget(params: Record<string, unknown>): string | null {
 }
 
 /**
- * The agent asked for the same action again in a later run (same tool, connection, card and target), as when it
- * reworded an email it was told to fix: its older requests still waiting on that card (`openApprovalCard` joined them:
- * one conversation) are canceled as replaced by `newer` (`supersededById`). Their runs read that, not a refusal, and may
- * end quietly (`mootRequests`). Two calls of one run, an action prepared ahead and an action naming no target are never
- * replaced. In the transaction that links `newer` to its card; then `publishApproval` each row returned.
+ * The agent asked for the same action again in a later run (same tool, connection, conversation and target), as when
+ * it reworded an email it was told to fix: its older requests still waiting in that conversation (the same run
+ * conversation, or their cards where `newer`'s is) are canceled as replaced by `newer` (`supersededById`). Their runs read
+ * that, not a refusal, and may end quietly (`mootRequests`). Each run has its own card
+ * (docs/adr/doug-0152-task-scoped-cards.md); only the very same action on the same target is replaced, never another
+ * task's request. Two calls of one run, an action prepared ahead and an action naming no target are never replaced. In
+ * the transaction that links `newer` to its card; then `publishApproval` each row returned.
  */
 export async function supersedeApprovals(tx: Executor, newer: Approval): Promise<Approval[]> {
   const target = approvalTarget(newer.params);
   if (!target || !newer.runId || !newer.messageId || newer.runAt) return [];
-  const older = await tx
-    .select()
-    .from(approvals)
-    .where(
-      and(
-        eq(approvals.orgId, newer.orgId),
-        eq(approvals.agentId, newer.agentId),
-        eq(approvals.tool, newer.tool),
-        newer.connectionId ? eq(approvals.connectionId, newer.connectionId) : isNull(approvals.connectionId),
-        eq(approvals.messageId, newer.messageId),
-        eq(approvals.status, "pending"),
-        isNull(approvals.runAt),
-        ne(approvals.id, newer.id),
-        ne(approvals.runId, newer.runId),
-        lt(approvals.createdAt, newer.createdAt),
-      ),
-    );
+  const [card] = await tx
+    .select({ channelId: messages.channelId, threadId: messages.threadId })
+    .from(messages)
+    .where(and(eq(messages.orgId, newer.orgId), eq(messages.id, newer.messageId)))
+    .limit(1);
+  if (!card) return [];
+  const older = (
+    await tx
+      .select({ row: approvals })
+      .from(approvals)
+      .innerJoin(messages, and(eq(messages.orgId, approvals.orgId), eq(messages.id, approvals.messageId)))
+      .where(
+        and(
+          eq(approvals.orgId, newer.orgId),
+          eq(approvals.agentId, newer.agentId),
+          eq(approvals.tool, newer.tool),
+          newer.connectionId ? eq(approvals.connectionId, newer.connectionId) : isNull(approvals.connectionId),
+          eq(messages.channelId, card.channelId),
+          // One conversation, as `openApprovalCard` reads it: the run's (`threadRootId`), or where the card shows.
+          or(
+            eq(approvals.threadRootId, newer.threadRootId),
+            card.threadId ? eq(messages.threadId, card.threadId) : isNull(messages.threadId),
+          ),
+          isNull(messages.deletedAt),
+          eq(approvals.status, "pending"),
+          isNull(approvals.runAt),
+          ne(approvals.id, newer.id),
+          ne(approvals.runId, newer.runId),
+          lt(approvals.createdAt, newer.createdAt),
+        ),
+      )
+  ).map((r) => r.row);
   const ids = older.filter((r) => approvalTarget(r.params) === target).map((r) => r.id);
   if (ids.length === 0) return [];
   const rows = await tx
@@ -937,7 +958,6 @@ export async function supersedeApprovals(tx: Executor, newer: Approval): Promise
     await enqueueResume(tx, row);
     await auditDecision(tx, row, null);
   }
-  await wakeLine(tx, rows);
   return rows;
 }
 
@@ -1128,9 +1148,6 @@ export async function decideApproval(
     }
     if (updated?.status === "refused") await settleAheadRoutine(tx, updated);
     if (updated) await auditDecision(tx, updated, expired ? null : actorId, always, via, edit?.changed);
-    // Not approved: what the agent asked after it on its card no longer waits for it. An approved one wakes them once
-    // its run has done it (`approval-order.ts`).
-    if (updated && updated.status !== "approved") await wakeLine(tx, [updated]);
     return expired ? { error: "This request has expired" as const, row: updated } : { row: updated };
   });
   if (outcome.row) await publishApproval(deps, outcome.row, "approval.decided");
@@ -1208,10 +1225,6 @@ export async function decideApprovals(
       if (row.runId) resumed.add(row.runId);
       out.push(updated);
     }
-    await wakeLine(
-      tx,
-      out.filter((r) => r.status !== "approved"),
-    );
     return out;
   });
   if (theirs) throw new ForbiddenError("Only the agent's owner or an admin can decide this");
@@ -1291,7 +1304,6 @@ export async function expireApprovals(deps: { db: Database; pubsub: PubSub }, no
       await enqueueResume(tx, row);
       await auditDecision(tx, row, null);
     }
-    await wakeLine(tx, rows);
     const lapsed = await tx
       .update(approvals)
       .set({ status: "expired" })
@@ -1308,8 +1320,6 @@ export async function expireApprovals(deps: { db: Database; pubsub: PubSub }, no
   });
   for (const row of expired) await publishApproval(deps, row, "approval.decided");
   await resolveStaleApprovalNotifications(deps).catch(() => {});
-  // The same minute's safety net for runs waiting their turn behind a request whose run ended (`approval-order.ts`).
-  await resumeHeldRuns(deps.db, now).catch(() => 0);
   return expired.length;
 }
 

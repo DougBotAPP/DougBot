@@ -10418,7 +10418,7 @@
     "skipFailed": "No se pudo omitir la pregunta. Inténtalo de nuevo.",
     "dismissed": "{{name}} omitió esta pregunta.",
     "dismissedByYou": "Omitiste esta pregunta.",
-    "orAnswerInChat": "O responde en el chat de abajo"
+    "answerHere": "Responde aquí en la tarjeta o cita esta pregunta en el chat"
   },
   "approval": {
     "expiredChip": "Vencida · {{when}}",
@@ -26146,6 +26146,7 @@
       "team": "<b>{{name}}</b> propone un equipo · {{what}}",
       "firstTask": "<b>{{name}}</b> sugiere una primera tarea · {{what}}",
       "more": "+{{count}}",
+      "working": "{{count}} en curso",
       "here_one": "{{count}} te espera aquí",
       "here_many": "{{count}} te esperan aquí",
       "here_other": "{{count}} te esperan aquí",

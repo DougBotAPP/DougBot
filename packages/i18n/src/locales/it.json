@@ -10446,7 +10446,7 @@
     "skipFailed": "Impossibile saltare la domanda. Riprova.",
     "dismissed": "{{name}} ha saltato questa domanda.",
     "dismissedByYou": "Hai saltato questa domanda.",
-    "orAnswerInChat": "Oppure rispondi nella chat qui sotto"
+    "answerHere": "Rispondi qui sulla scheda o cita questa domanda nella chat"
   },
   "approval": {
     "expiredChip": "Scaduta · {{when}}",
@@ -26290,6 +26290,7 @@
       "team": "<b>{{name}}</b> propone un team · {{what}}",
       "firstTask": "<b>{{name}}</b> suggerisce un primo compito · {{what}}",
       "more": "+{{count}}",
+      "working": "{{count}} in corso",
       "here_one": "{{count}} ti aspetta qui",
       "here_many": "{{count}} ti aspettano qui",
       "here_other": "{{count}} ti aspettano qui",
