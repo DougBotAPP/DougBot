@@ -124,6 +124,9 @@ import type {
   AuditPage,
   BatchInviteResult,
   BlockedPerson,
+  BlockPipelineApproveResult,
+  BlockPipelineExecuteResult,
+  BlockPipelinePlan,
   BlockState,
   BrainMachine,
   BrandInput,
@@ -2249,6 +2252,12 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         }),
       blockState: (orgId, id, version) =>
         request<BlockState>(`${org(orgId)}/blocks/${enc(id)}/state`, { query: { version } }),
+      blockPipelinePlan: (orgId, id, input) =>
+        request<BlockPipelinePlan>(`${org(orgId)}/blocks/${enc(id)}/pipeline/plan`, { json: input ?? {} }),
+      blockPipelineApprove: (orgId, id, input) =>
+        request<BlockPipelineApproveResult>(`${org(orgId)}/blocks/${enc(id)}/pipeline/approve`, { json: input }),
+      blockPipelineExecute: (orgId, id, input) =>
+        request<BlockPipelineExecuteResult>(`${org(orgId)}/blocks/${enc(id)}/pipeline/execute`, { json: input }),
       blockAct: (orgId, id, act) =>
         request<{ act: string; done: true; messageId: string | null }>(
           `${org(orgId)}/blocks/${enc(id)}/acts/${enc(act)}`,

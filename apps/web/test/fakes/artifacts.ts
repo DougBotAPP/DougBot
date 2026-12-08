@@ -19,9 +19,30 @@ import type {
   ArtifactFilters,
   ArtifactKind,
   ArtifactVersion,
+  BlockPipelineAction,
+  BlockPipelineAgentOption,
+  BlockPipelineClientOption,
+  BlockPipelineExecuteInput,
+  BlockPipelineFileOption,
+  BlockPipelineLinkedCard,
+  BlockPipelineListOption,
+  BlockPipelinePlan,
+  BlockState,
   DriveFolder,
 } from "@dougbot/client";
 import { ApiError } from "@dougbot/client";
+import {
+  type BlockSpec,
+  buildPipelineSteps,
+  classifyContentBlock,
+  compileBlockForPortalCard,
+  type PersistedPipelineExecution,
+  type PersistedPipelineState,
+  PIPELINE_STATE,
+  parseBlockSpec,
+  pipelineWords,
+  readPipelineState,
+} from "@dougbot/ui/blocks/spec";
 import { clone, type MockContext, MockNotFoundError, minutesAgo, mockId, perOrg } from "./context";
 
 interface Stored {
@@ -46,6 +67,56 @@ const openPoll = (id: string) => ({
   people: 1,
   votes: [],
 });
+
+/**
+ * What the fake server knows around a content block's next step (docs/adr/doug-0152-jev-content-pipeline.md): Gestão
+ * on or off, the person's right to assign work, the clients and their weeks, the producers, the cards and files.
+ * Tests change it with `configureMockPipeline` and put it back with `resetMockPipeline`.
+ */
+export interface MockPipelineSetup {
+  portalEnabled: boolean;
+  canAssignWork: boolean;
+  clients: BlockPipelineClientOption[];
+  listsByClient: Record<string, BlockPipelineListOption[]>;
+  /** The producers; absent: the workspace's agents. */
+  agents: BlockPipelineAgentOption[] | null;
+  /** The producer the plan suggests; absent: the first one. */
+  suggestedAgentId: string | null;
+  existingCards: BlockPipelineLinkedCard[];
+  attachableFiles: BlockPipelineFileOption[];
+  /** The card the block is already tied to (an art review after production). */
+  linkedCard: BlockPipelineLinkedCard | null;
+  source: "jev" | "llm" | "rules";
+  /** The next reads of the plan (and approvals) that fail before one answers. */
+  failures: number;
+  /** The task number a card made with a producer gets. */
+  taskNumber: number;
+}
+
+const pipelineDefaults = (): MockPipelineSetup => ({
+  portalEnabled: false,
+  canAssignWork: true,
+  clients: [],
+  listsByClient: {},
+  agents: null,
+  suggestedAgentId: null,
+  existingCards: [],
+  attachableFiles: [],
+  linkedCard: null,
+  source: "jev",
+  failures: 0,
+  taskNumber: 42,
+});
+
+let pipelineSetup = pipelineDefaults();
+
+export function configureMockPipeline(next: Partial<MockPipelineSetup>) {
+  pipelineSetup = { ...pipelineDefaults(), ...next };
+}
+
+export function resetMockPipeline() {
+  pipelineSetup = pipelineDefaults();
+}
 
 const editable = (kind: Artifact["kind"]) => kind === "document" || kind === "table" || kind === "file";
 
@@ -265,7 +336,233 @@ export function createMockArtifacts(
   };
   /** The server's page size. */
   const PAGE = 100;
-  return {
+
+  /** Each block's shared state the fake keeps (`blockState`, `setBlockState`, the pipeline's `_pipeline`). */
+  const blockStore = new Map<string, { state: Record<string, unknown>; rev: number }>();
+  const blockOf = (id: string, version: number) => {
+    const key = `${id}@${version}`;
+    let b = blockStore.get(key);
+    if (!b) {
+      b = { state: {}, rev: 0 };
+      blockStore.set(key, b);
+    }
+    return b;
+  };
+  /** The cards the fake made for a block, by id. */
+  const madeCards = new Map<string, BlockPipelineLinkedCard>();
+
+  const blockSpecOf = async (orgId: string, id: string, version: number) => {
+    const s = await find(orgId, id);
+    const v = s.versions.find((x) => x.version === version) ?? s.versions[s.versions.length - 1];
+    const content = v?.content;
+    if (content?.kind !== "block" || !content.spec) throw new ApiError(400, "pipeline.not_applicable", "Not a block");
+    return { spec: parseBlockSpec(content.spec) as BlockSpec, title: s.meta.title };
+  };
+  /** The block as the (possibly test-replaced) `blockState` reads it, with the pipeline the fake keeps beside it. */
+  const sharedBlock = async (orgId: string, id: string, version: number): Promise<BlockState> => {
+    const read = await self.blockState(orgId, id, version);
+    const pipe = blockOf(id, version).state[PIPELINE_STATE];
+    return pipe ? { ...read, state: { ...read.state, [PIPELINE_STATE]: pipe } } : read;
+  };
+  const writePipeline = async (
+    orgId: string,
+    id: string,
+    version: number,
+    change: (current: PersistedPipelineState | null) => PersistedPipelineState,
+  ): Promise<BlockState> => {
+    const before = await sharedBlock(orgId, id, version);
+    const next = change(readPipelineState(before.state));
+    const b = blockOf(id, version);
+    b.state = { ...b.state, [PIPELINE_STATE]: next };
+    b.rev = Math.max(b.rev, before.rev) + 1;
+    return { ...before, state: { ...before.state, [PIPELINE_STATE]: next }, rev: b.rev };
+  };
+  const failing = () => {
+    if (pipelineSetup.failures <= 0) return;
+    pipelineSetup.failures -= 1;
+    throw new ApiError(503, "pipeline.unavailable", "The next step is unavailable");
+  };
+
+  const planFor = async (orgId: string, id: string, version: number): Promise<BlockPipelinePlan> => {
+    const setup = pipelineSetup;
+    const { spec, title } = await blockSpecOf(orgId, id, version);
+    const block = await sharedBlock(orgId, id, version);
+    const persisted = readPipelineState(block.state);
+    const classified = classifyContentBlock(spec, title);
+    const compiled = compileBlockForPortalCard(spec, block.state, title, "pt-BR");
+    const w = pipelineWords("pt-BR");
+    const agents =
+      setup.agents ??
+      (await ctx.lookup.agents(orgId)).map((a) => ({
+        id: a.id,
+        name: a.name,
+        handle: a.handle,
+        role: a.role,
+        line: a.role,
+        houseTemplate: null,
+        look: null,
+      }));
+    const suggested = agents.find((a) => a.id === setup.suggestedAgentId) ?? agents[0] ?? null;
+    const usable = setup.portalEnabled && setup.canAssignWork && setup.clients.length > 0;
+    const client = setup.clients[0] ?? null;
+    const lists = client ? (setup.listsByClient[client.client] ?? []) : [];
+    const list = lists.find((l) => l.isCurrentWeek) ?? lists[0] ?? null;
+    const linkedCard = (persisted?.cardId ? madeCards.get(persisted.cardId) : undefined) ?? setup.linkedCard ?? null;
+    const stage = persisted?.stage ?? classified.initialStage;
+    const approved = !!persisted?.approvedAt;
+    let action: BlockPipelineAction;
+    if (classified.contentKind === "schedule" && usable) action = "batch_schedule_cards";
+    else if (stage === "review" && linkedCard && setup.attachableFiles.length > 0 && usable) action = "attach_to_card";
+    else if (linkedCard && linkedCard.filesCount > 0 && !persisted?.postId && usable) action = "send_to_client_portal";
+    else if (linkedCard && persisted?.cardId) action = "none";
+    else if (usable) action = suggested ? "handoff_and_card" : "create_card_only";
+    else action = suggested ? "handoff_agent_only" : "none";
+    const named = action === "handoff_and_card" || action === "handoff_agent_only";
+    const say = (a: BlockPipelineAction, name: string | null) =>
+      (w.actions[a] as (n?: string | number | null) => string)(name);
+    return {
+      artifactId: id,
+      version,
+      applicable: classified.applicable,
+      contentKind: classified.contentKind,
+      stage,
+      approved,
+      approvedAt: persisted?.approvedAt ?? null,
+      approvedByName: persisted?.approvedByName ?? null,
+      portalEnabled: setup.portalEnabled,
+      canAssignWork: setup.canAssignWork,
+      steps: buildPipelineSteps(
+        classified.contentKind,
+        classified.initialStage,
+        approved,
+        "pt-BR",
+        named ? suggested?.name : null,
+        persisted,
+      ),
+      recommendation: {
+        action,
+        agentId: named ? (suggested?.id ?? null) : null,
+        agentName: named ? (suggested?.name ?? null) : null,
+        agentHandle: named ? (suggested?.handle ?? null) : null,
+        client: usable ? (linkedCard?.client ?? client?.client ?? null) : null,
+        clientName: usable ? (client?.name ?? null) : null,
+        listId: usable ? (list?.id ?? null) : null,
+        listName: usable ? (list?.name ?? null) : null,
+        cardId: action === "attach_to_card" || action === "send_to_client_portal" ? (linkedCard?.id ?? null) : null,
+        headline: say(action, action === "batch_schedule_cards" ? null : (suggested?.name ?? null)),
+        reason: compiled.summary,
+        ctaLabel: say(action, null),
+        secondaryAction: action === "handoff_and_card" ? "create_card_only" : null,
+        secondaryLabel: action === "handoff_and_card" ? w.actions.create_card_only() : null,
+        source: setup.source,
+        confidence: 0.86,
+        latencyMs: 120,
+      },
+      cardPreview: {
+        title: compiled.title,
+        type: classified.portalType,
+        caption: compiled.caption,
+        descriptionPreview: compiled.description.slice(0, 280),
+        slidesCount: compiled.slidesCount,
+        scenesCount: compiled.scenesCount,
+        hasArtNotes: compiled.hasArtNotes,
+      },
+      linkedCard,
+      options: {
+        agents,
+        clients: setup.clients,
+        listsByClient: setup.listsByClient,
+        existingCards: linkedCard
+          ? [linkedCard, ...setup.existingCards.filter((c) => c.id !== linkedCard.id)]
+          : setup.existingCards,
+        attachableFiles: setup.attachableFiles,
+      },
+      persisted,
+    };
+  };
+
+  const executeFor = async (
+    orgId: string,
+    input: BlockPipelineExecuteInput,
+  ): Promise<Omit<PersistedPipelineExecution, "id" | "at" | "by" | "action" | "clientRequestId">> => {
+    const setup = pipelineSetup;
+    const portal = input.action !== "handoff_agent_only";
+    if (portal && (!setup.portalEnabled || !setup.canAssignWork))
+      throw new ApiError(403, "portal.off", "Gestão is not available here");
+    const agents = setup.agents ?? [];
+    const agent = input.agentId
+      ? (agents.find((a) => a.id === input.agentId) ??
+        (await ctx.lookup.agents(orgId)).find((a) => a.id === input.agentId) ??
+        null)
+      : null;
+    const lists = input.client ? (setup.listsByClient[input.client] ?? []) : [];
+    const list = input.listId ? lists.find((l) => l.id === input.listId) : undefined;
+    const listName = input.newListName ?? list?.name ?? null;
+    switch (input.action) {
+      case "handoff_and_card":
+      case "create_card_only": {
+        const cardId = mockId("card");
+        const taskNumber = agent ? setup.taskNumber : null;
+        const card: BlockPipelineLinkedCard = {
+          id: cardId,
+          client: input.client ?? "",
+          title: input.title ?? "",
+          type: "carousel",
+          state: agent ? "doing" : "todo",
+          listId: input.listId ?? null,
+          listName,
+          produceOn: input.produceOn ?? null,
+          date: input.postDate ?? null,
+          taskId: agent ? mockId("task") : null,
+          taskNumber,
+          memberIds: [],
+          filesCount: 0,
+          itemId: null,
+        };
+        madeCards.set(cardId, card);
+        return {
+          cardId,
+          client: card.client,
+          listId: card.listId,
+          listName,
+          taskId: card.taskId,
+          taskNumber,
+          agentId: agent?.id ?? null,
+          agentName: agent?.name ?? null,
+        };
+      }
+      case "attach_to_card": {
+        const card = (input.cardId ? madeCards.get(input.cardId) : undefined) ?? setup.linkedCard;
+        if (!card || card.id !== input.cardId) throw new MockNotFoundError("Card não encontrado.");
+        const files = input.artifactIds?.length ?? 0;
+        const next = { ...card, filesCount: card.filesCount + files };
+        madeCards.set(card.id, next);
+        return {
+          cardId: card.id,
+          client: card.client,
+          filesCount: files,
+          postId: input.sendToClient ? mockId("post") : null,
+        };
+      }
+      case "send_to_client_portal":
+        return { cardId: input.cardId ?? null, postId: mockId("post") };
+      case "handoff_agent_only":
+        return { agentId: agent?.id ?? null, agentName: agent?.name ?? null };
+      case "batch_schedule_cards": {
+        const createdCards = [1, 2, 3].map((n) => ({
+          cardId: mockId("card"),
+          title: `Post ${n}`,
+          listName,
+          agentName: agent?.name ?? null,
+        }));
+        return { cardId: createdCards[0]?.cardId ?? null, client: input.client ?? null, listName, createdCards };
+      }
+      default:
+        throw new ApiError(400, "pipeline.nothing", "Nothing to do for this step");
+    }
+  };
+
+  const self: ApiClient["artifacts"] = {
     list: async (orgId, filters = {}) => (await listed(orgId, filters)).slice(0, PAGE),
     page: async (orgId, filters = {}, cursor) => {
       const all = await listed(orgId, filters);
@@ -302,8 +599,97 @@ export function createMockArtifacts(
     },
     reply: async () => ({ id: mockId("msg") }),
     blockAct: async (_orgId, _id, act) => ({ act, done: true as const, messageId: null }),
-    blockState: async (_orgId, id, version) => ({ id, version, state: {}, changes: {}, rev: 0 }),
-    setBlockState: async (_orgId, id, version, values) => ({ id, version, state: values, changes: {}, rev: 1 }),
+    blockState: async (_orgId, id, version) => {
+      const b = blockOf(id, version);
+      return { id, version, state: { ...b.state }, changes: {}, rev: b.rev };
+    },
+    setBlockState: async (_orgId, id, version, values) => {
+      const b = blockOf(id, version);
+      b.state = { ...b.state, ...values };
+      b.rev = Math.max(1, b.rev + 1);
+      return { id, version, state: { ...b.state }, changes: {}, rev: b.rev };
+    },
+    blockPipelinePlan: async (orgId, id, input) => {
+      record("artifacts.blockPipelinePlan", orgId, id, input);
+      failing();
+      const s = await find(orgId, id);
+      return planFor(orgId, id, input?.version ?? s.meta.version);
+    },
+    blockPipelineApprove: async (orgId, id, input) => {
+      record("artifacts.blockPipelineApprove", orgId, id, input);
+      failing();
+      const { spec, title } = await blockSpecOf(orgId, id, input.version);
+      const classified = classifyContentBlock(spec, title);
+      if (!classified.applicable) throw new ApiError(400, "pipeline.not_applicable", "No content to move on");
+      const viewer = await ctx.lookup.me();
+      const block = await writePipeline(orgId, id, input.version, (current) => ({
+        ...(current ?? { executions: [] }),
+        contentKind: current?.contentKind ?? classified.contentKind,
+        stage: current?.stage ?? classified.initialStage,
+        approvedAt: ctx.now().toISOString(),
+        approvedBy: viewer?.user.id ?? "me",
+        approvedByName: viewer?.user.name ?? null,
+        approvedLabel: input.label ?? null,
+        awaitingNextStep: true,
+        lastSource: pipelineSetup.source,
+      }));
+      return { ok: true as const, block, plan: await planFor(orgId, id, input.version) };
+    },
+    blockPipelineExecute: async (orgId, id, input) => {
+      record("artifacts.blockPipelineExecute", orgId, id, input);
+      const before = readPipelineState((await sharedBlock(orgId, id, input.version)).state);
+      const again = before?.executions.find((e) => e.clientRequestId === input.clientRequestId);
+      if (again) {
+        const block = await sharedBlock(orgId, id, input.version);
+        return {
+          ok: true as const,
+          deduplicated: true,
+          execution: again,
+          block,
+          plan: await planFor(orgId, id, input.version),
+        };
+      }
+      const { spec, title } = await blockSpecOf(orgId, id, input.version);
+      const classified = classifyContentBlock(spec, title);
+      const done = await executeFor(orgId, input);
+      const viewer = await ctx.lookup.me();
+      const execution: PersistedPipelineExecution = {
+        id: mockId("exec"),
+        clientRequestId: input.clientRequestId,
+        action: input.action,
+        ...done,
+        at: ctx.now().toISOString(),
+        by: viewer?.user.id ?? "me",
+      };
+      const block = await writePipeline(orgId, id, input.version, (current) => {
+        const base = current ?? { contentKind: classified.contentKind, stage: classified.initialStage, executions: [] };
+        const keep = <K extends keyof PersistedPipelineState>(k: K, v: PersistedPipelineState[K] | undefined) =>
+          v === undefined || v === null ? base[k] : v;
+        return {
+          ...base,
+          approvedAt: base.approvedAt ?? execution.at,
+          approvedBy: base.approvedBy ?? execution.by,
+          awaitingNextStep: false,
+          cardId: keep("cardId", done.cardId),
+          client: keep("client", done.client),
+          listId: keep("listId", done.listId),
+          listName: keep("listName", done.listName),
+          taskId: keep("taskId", done.taskId),
+          taskNumber: keep("taskNumber", done.taskNumber),
+          agentId: keep("agentId", done.agentId),
+          agentName: keep("agentName", done.agentName),
+          postId: keep("postId", done.postId),
+          executions: [...base.executions, execution].slice(-20),
+        };
+      });
+      return {
+        ok: true as const,
+        deduplicated: false,
+        execution,
+        block,
+        plan: await planFor(orgId, id, input.version),
+      };
+    },
     drawBlock: async (_orgId, id, version, name, options) => ({
       id,
       version,
@@ -535,6 +921,7 @@ export function createMockArtifacts(
       return detail(orgId, s);
     },
   };
+  return self;
 }
 
 function seeds(): {

@@ -170,6 +170,12 @@ import type {
   BatchInviteResult,
   BillingFrom,
   BlockedPerson,
+  BlockPipelineApproveInput,
+  BlockPipelineApproveResult,
+  BlockPipelineExecuteInput,
+  BlockPipelineExecuteResult,
+  BlockPipelinePlan,
+  BlockPipelinePlanInput,
   BlockState,
   BrainEffort,
   BrainKind,
@@ -2906,6 +2912,20 @@ export interface ApiClient {
     blockAct(orgId: string, id: string, act: string): Promise<{ act: string; done: true; messageId: string | null }>;
     /** A block's state, the same for everyone (ADR 0113). */
     blockState(orgId: string, id: string, version: number): Promise<BlockState>;
+    /** A content block's next step (its stage, the suggested action and the choices), decided by the server. */
+    blockPipelinePlan(orgId: string, id: string, input?: BlockPipelinePlanInput): Promise<BlockPipelinePlan>;
+    /** A person approves a content block's work from one of its buttons; the block then asks for its next step. */
+    blockPipelineApprove(
+      orgId: string,
+      id: string,
+      input: BlockPipelineApproveInput,
+    ): Promise<BlockPipelineApproveResult>;
+    /** Does the next step a person confirmed (a card in Gestão, a hand-off, the client's approval), once per request. */
+    blockPipelineExecute(
+      orgId: string,
+      id: string,
+      input: BlockPipelineExecuteInput,
+    ): Promise<BlockPipelineExecuteResult>;
     /** Sets values in a block for everyone. */
     setBlockState(orgId: string, id: string, version: number, values: Record<string, unknown>): Promise<BlockState>;
     /** A random pick the server makes once, for everyone. */

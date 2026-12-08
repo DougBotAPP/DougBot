@@ -142,6 +142,7 @@ export * from "./connectors/presets";
 export * from "./connectors/request-headers";
 export * from "./connectors/server-icon";
 export * from "./consultations";
+export * from "./content-pipeline";
 export * from "./context";
 export * from "./context/backfill";
 export * from "./context/consolidate";

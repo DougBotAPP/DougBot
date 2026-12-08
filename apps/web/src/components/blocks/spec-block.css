@@ -2360,3 +2360,369 @@ button.sb-compare-side {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* A content block's next step (docs/adr/doug-0152-jev-content-pipeline.md): its steps, the next step Jev suggests once
+   someone approves it, and the card in Gestão it is tied to. Under the block, outside its cut. Each piece keeps its
+   height in a scrolling conversation (rule 16b). */
+.sb-pipe {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border-top: 1px solid var(--line);
+}
+.sb-pipe__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+.sb-pipe__stepper {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sb-pipe__step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--faint);
+}
+.sb-pipe__step + .sb-pipe__step::before {
+  content: "";
+  width: 12px;
+  height: 1px;
+  margin-right: 2px;
+  background: var(--line2);
+}
+.sb-pipe__step[data-status="done"] {
+  color: var(--muted);
+}
+.sb-pipe__step[data-status="current"] {
+  color: var(--ink);
+  font-weight: 600;
+}
+.sb-pipe__step small {
+  font-size: inherit;
+  font-weight: 400;
+  color: var(--muted);
+}
+.sb-pipe__num {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-full);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--line2);
+}
+.sb-pipe__step[data-status="done"] .sb-pipe__num {
+  color: var(--ink);
+}
+/* The current step is lime glass in both themes, its number in the ink that reads on it (rule 37). */
+.sb-pipe__step[data-status="current"] .sb-pipe__num {
+  background: var(--vd-green, var(--ink));
+  box-shadow: var(--vd-green-shadow, none);
+  color: var(--vd-on-green, var(--on-ink, var(--bg)));
+}
+.sb-pipe__end {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+.sb-pipe__badge,
+.sb-pipe__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 24px;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-full);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--line2);
+  overflow-wrap: anywhere;
+}
+.sb-pipe__pill {
+  font-weight: 500;
+  color: var(--muted);
+}
+.sb-pipe__pill[data-tone="format"] {
+  color: var(--ink);
+  font-weight: 600;
+}
+.sb-pipe__badge[data-tone="sent"] {
+  background: var(--vd-green, var(--ink));
+  box-shadow: none;
+  color: var(--vd-on-green, var(--on-ink, var(--bg)));
+}
+
+.sb-pipe__panel,
+.sb-pipe__linked {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-lg);
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1px var(--line2);
+  animation: sb-pipe-in 0.22s var(--ease-out, ease-out);
+}
+@keyframes sb-pipe-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sb-pipe__panel,
+  .sb-pipe__linked {
+    animation: none;
+  }
+}
+.sb-pipe__state {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-h-sm);
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--muted);
+}
+.sb-pipe__state > .sb-pipe__close {
+  margin-left: auto;
+}
+.sb-pipe__head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.sb-pipe__titles {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.sb-pipe__source,
+.sb-pipe__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: 11.5px;
+  line-height: 16px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.sb-pipe__headline {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 20px;
+  font-weight: 650;
+  color: var(--ink);
+}
+.sb-pipe__reason,
+.sb-pipe__note,
+.sb-pipe__snippet {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--muted);
+}
+.sb-pipe__snippet {
+  color: var(--ink);
+  white-space: pre-line;
+}
+.sb-pipe__close {
+  flex: none;
+}
+.sb-pipe__quiet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--muted);
+  background: var(--raised);
+}
+.sb-pipe__fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: var(--space-4) var(--space-3);
+  min-width: 0;
+}
+.sb-pipe__fields > * {
+  min-width: 0;
+}
+.sb-pipe__fields > .sb-pipe__files,
+.sb-pipe__fields > .sb-pipe__note {
+  grid-column: 1 / -1;
+}
+/* Every control on the panel is the toolbar's 32, a select and a button side by side alike (rule 7). */
+.sb-pipe .ac-input {
+  height: var(--control-h-sm);
+}
+.sb-pipe__inline {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.sb-pipe__inline > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.sb-pipe__inline > .ac-btn {
+  flex: none;
+}
+.sb-pipe__files {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.sb-pipe__files legend {
+  margin-bottom: var(--space-1);
+  padding: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.sb-pipe__file {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.sb-pipe__file > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sb-pipe__file > .ac-icon,
+.sb-pipe__file > svg {
+  flex: none;
+  color: var(--muted);
+}
+.sb-pipe__preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--line2);
+}
+.sb-pipe__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) 6px;
+  min-width: 0;
+}
+.sb-pipe__title {
+  font-weight: 600;
+}
+.sb-pipe__more {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+.sb-pipe__more-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  gap: var(--space-4) var(--space-3);
+  align-self: stretch;
+  min-width: 0;
+}
+.sb-pipe__acts {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  row-gap: var(--space-2);
+}
+.sb-pipe__acts > .ac-btn {
+  max-width: 100%;
+  height: auto;
+  min-height: var(--control-h-sm);
+  white-space: normal;
+  text-align: center;
+}
+.sb-pipe__linked-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.sb-pipe__linked-title {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 650;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.sb-pipe__linked-meta,
+.sb-pipe__linked-who {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--muted);
+}
+.sb-pipe__linked .sb-pipe__acts {
+  justify-content: flex-start;
+}
+
+/* A phone: the steps over the actions, and a lone main action the card's width (rule 23). */
+@media (max-width: 640px) {
+  .sb-pipe__end {
+    margin-left: 0;
+    width: 100%;
+  }
+  .sb-pipe__end > .ac-btn--primary,
+  .sb-pipe__acts > .ac-btn--primary {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+  .sb-pipe__inline {
+    flex-wrap: wrap;
+  }
+}

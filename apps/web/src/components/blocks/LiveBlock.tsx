@@ -432,7 +432,7 @@ export function LiveBlockCard({ id, version }: { id: string; version?: number })
       </header>
       {a.content.spec ? (
         <Suspense fallback={null}>
-          <LazySpecBlock id={a.id} version={a.shownVersion} spec={a.content.spec} agentId={agentId} />
+          <LazySpecBlock id={a.id} version={a.shownVersion} spec={a.content.spec} agentId={agentId} title={a.title} />
         </Suspense>
       ) : (
         <LiveBlock id={a.id} version={a.shownVersion} title={a.title} html={a.content.html ?? ""} agentId={agentId} />
