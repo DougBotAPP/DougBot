@@ -1729,12 +1729,16 @@ export const messagesQuery = (api: ApiClient, orgId: string, channelId: string) 
         const newer = await api.chat.messages(orgId, channelId, { after, limit: MESSAGES_PAGE, onCards });
         if (newer.length < MESSAGES_PAGE) {
           letOldChatsGo(client);
+          servedLists(client).add(`${orgId}:${channelId}`);
+          reopened(client).delete(`${orgId}:${channelId}`);
           const now = client.getQueryData<Message[]>(queryKey);
           return withLocalCopies(withNewer(now ?? start, newer), now, outbox.has, start);
         }
       }
       const read = await api.chat.messages(orgId, channelId, { limit: MESSAGES_PAGE, onCards });
       letOldChatsGo(client);
+      servedLists(client).add(`${orgId}:${channelId}`);
+      reopened(client).delete(`${orgId}:${channelId}`);
       if (session !== null && liveSession(client, orgId, channelId) === session)
         wholeReads(client).set(`${orgId}:${channelId}`, session);
       return withLocalCopies(read, client.getQueryData<Message[]>(queryKey), outbox.has, start);
@@ -1886,23 +1890,34 @@ export function usePrefetchRecent(
     const lastIds = new Map<string, string | null>();
     for (const c of channels.data ?? []) lastIds.set(c.id, c.lastMessage?.id ?? null);
     for (const d of dms.data ?? []) lastIds.set(d.channelId, d.lastMessage?.id ?? null);
-    const run = () => {
+    // One conversation at a time (docs/adr/doug-0154-mobile-chat-fast-scroll.md): five pages with their cards asked
+    // together took the connection from the first screen's own reads and the conversation the person opened.
+    let stopped = false;
+    const run = async () => {
       for (const id of ids) {
+        if (stopped) return;
         if (conversationKept(qc, orgId, id, lastIds.get(id) ?? null, whole)) continue;
         if (whole) prefetchConversation(qc, api, orgId, id);
-        else void qc.prefetchQuery(messagesQuery(api, orgId, id));
+        await qc.prefetchQuery(messagesQuery(api, orgId, id));
       }
     };
     const idle = globalThis as {
       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
       cancelIdleCallback?: (handle: number) => void;
     };
+    const start = () => void run();
     if (!idle.requestIdleCallback) {
-      const timer = setTimeout(run, 300);
-      return () => clearTimeout(timer);
+      const timer = setTimeout(start, 300);
+      return () => {
+        stopped = true;
+        clearTimeout(timer);
+      };
     }
-    const handle = idle.requestIdleCallback(run, { timeout: 2_000 });
-    return () => idle.cancelIdleCallback?.(handle);
+    const handle = idle.requestIdleCallback(start, { timeout: 2_000 });
+    return () => {
+      stopped = true;
+      idle.cancelIdleCallback?.(handle);
+    };
   }, [ready, enabled, orgId, count, whole, api, qc]);
 }
 
@@ -2069,7 +2084,7 @@ export async function catchUpChannel(
     .findAll({ queryKey: prefix, type: "active" })
     .flatMap(({ queryKey: [, , , , list, rootId] }) =>
       list === "messages"
-        ? [api.chat.messages(orgId, channelId, { limit: MESSAGES_PAGE, onCards: cardsInto(qc, orgId) })]
+        ? [newerThanKept(api, qc, orgId, channelId)]
         : list === "thread" && typeof rootId === "string"
           ? [
               api.chat.messages(orgId, channelId, {
@@ -2097,6 +2112,62 @@ export async function catchUpChannel(
   for (const threadId of new Set(added.flatMap((m) => m.threadId ?? []))) refreshRepliedThread(qc, orgId, threadId);
   return read;
 }
+
+/**
+ * What a channel's latest page lacks since it was read (docs/adr/doug-0154-mobile-chat-fast-scroll.md): what came
+ * after its newest message, less `NEWER_READ_MARGIN_MS`, never the whole page again. Opening a conversation read its
+ * page and then, once its events reached us, the same page with its cards a second time. A list with nothing kept, or
+ * whose gap is a page or more, is read whole. A message changed while the list wasn't listening is the list's own read
+ * to bring (`messagesQuery`, which a screen opening or the app coming back starts).
+ */
+async function newerThanKept(api: ApiClient, qc: QueryClient, orgId: string, channelId: string): Promise<Message[]> {
+  const onCards = cardsInto(qc, orgId);
+  const newest = newestKept(qc.getQueryData<Message[]>(keys.messages(orgId, channelId)));
+  if (!newest) return api.chat.messages(orgId, channelId, { limit: MESSAGES_PAGE, onCards });
+  const after = new Date(Date.parse(newest.createdAt) - NEWER_READ_MARGIN_MS).toISOString();
+  const newer = await api.chat.messages(orgId, channelId, { after, limit: MESSAGES_PAGE, onCards });
+  if (newer.length < MESSAGES_PAGE) return newer;
+  return api.chat.messages(orgId, channelId, { limit: MESSAGES_PAGE, onCards });
+}
+
+/**
+ * Lists of a channel read from the server by this query client (a whole page, or what came after one), as opposed to a
+ * copy brought back from the disk, which keeps only the newest `SNAPSHOT_MESSAGES`: a short copy is no conversation's
+ * start, a short page read is.
+ */
+const servedListSets = new WeakMap<QueryClient, Set<string>>();
+const servedLists = (qc: QueryClient) => {
+  const set = servedListSets.get(qc) ?? new Set<string>();
+  servedListSets.set(qc, set);
+  return set;
+};
+
+/** Whether a channel's latest page in the cache was read from the server (see `servedLists`). */
+export function messagesServed(qc: QueryClient, orgId: string, channelId: string): boolean {
+  return servedListSets.get(qc)?.has(`${orgId}:${channelId}`) ?? false;
+}
+
+/**
+ * A conversation shown again this soon after its last screen closed reads only what came after its newest message
+ * (`keptLive`), not the whole page again: going back and forth between the list and a chat read 100 messages with
+ * their cards each time. Past it, or after a reconnect (`catchUpWorkspace`), the page is read whole.
+ */
+export const REOPEN_NEWER_MS = 5 * 60_000;
+
+/** Conversations whose last screen closed, with when, while the list was current: `REOPEN_NEWER_MS`. */
+const leftSessions = new WeakMap<QueryClient, Map<string, number>>();
+const leftAt = (qc: QueryClient) => {
+  const map = leftSessions.get(qc) ?? new Map<string, number>();
+  leftSessions.set(qc, map);
+  return map;
+};
+/** Opened again within `REOPEN_NEWER_MS`: the close's own mark doesn't send its next read back to a whole page. */
+const reopenedSessions = new WeakMap<QueryClient, Set<string>>();
+const reopened = (qc: QueryClient) => {
+  const set = reopenedSessions.get(qc) ?? new Set<string>();
+  reopenedSessions.set(qc, set);
+  return set;
+};
 
 /** The screens open on each conversation (a thread beside its channel is a second one), per query client. */
 const openScreens = new WeakMap<QueryClient, Map<string, number>>();
@@ -2129,6 +2200,8 @@ export function openConversationIds(qc: QueryClient, orgId: string): string[] {
 export function catchUpWorkspace(qc: QueryClient, full: boolean): Promise<unknown> {
   const options = { cancelRefetch: false };
   const shown = workspaces.get(qc);
+  // Nothing was heard while the socket was down: a list kept from before reads whole when it shows again.
+  if (full) forgetKeptLists(qc, shown?.orgId ?? "");
   if (!shown) return full ? qc.invalidateQueries(undefined, options) : qc.refetchQueries({ type: "active" }, options);
   const { api, orgId } = shown;
   const open = new Set(openConversationIds(qc, orgId));
@@ -2161,9 +2234,20 @@ export function catchUpWorkspace(qc: QueryClient, full: boolean): Promise<unknow
  * not been marked invalidated since, allowing `messagesQuery` to read incrementally with `after`.
  */
 export function keptLive(qc: QueryClient, orgId: string, channelId: string): boolean {
+  const key = `${orgId}:${channelId}`;
   const session = liveSession(qc, orgId, channelId);
-  if (session === null || wholeReads(qc).get(`${orgId}:${channelId}`) !== session) return false;
-  return qc.getQueryState(keys.messages(orgId, channelId))?.isInvalidated === false;
+  if (session === null || wholeReads(qc).get(key) !== session) return false;
+  const state = qc.getQueryState(keys.messages(orgId, channelId));
+  if (!state) return false;
+  // Marked by its own close and opened again soon after: nothing else marked it since (`forgetKeptLists`).
+  return state.isInvalidated === false || reopened(qc).has(key);
+}
+
+/** A workspace's lists (every workspace's with no id) kept from before a gap (a reconnect): each reads whole next time. */
+function forgetKeptLists(qc: QueryClient, orgId: string) {
+  const ours = (k: string) => orgId === "" || k.startsWith(`${orgId}:`);
+  for (const map of [wholeReads(qc), leftAt(qc)]) for (const k of [...map.keys()]) if (ours(k)) map.delete(k);
+  for (const k of [...reopened(qc)]) if (ours(k)) reopened(qc).delete(k);
 }
 
 /**
@@ -2179,7 +2263,18 @@ export function openConversation(qc: QueryClient, orgId: string, channelId: stri
   counts.set(key, (counts.get(key) ?? 0) + 1);
   const sessions = openSessions.get(qc) ?? new Map<string, number>();
   openSessions.set(qc, sessions);
-  if (!sessions.has(key)) sessions.set(key, nextSession++);
+  if (!sessions.has(key)) {
+    const session = nextSession++;
+    sessions.set(key, session);
+    // Back within `REOPEN_NEWER_MS` of its last close, the list it left still current then: its next read asks only
+    // for what came after (`keptLive`).
+    const left = leftAt(qc).get(key);
+    leftAt(qc).delete(key);
+    if (left !== undefined && Date.now() - left < REOPEN_NEWER_MS) {
+      wholeReads(qc).set(key, session);
+      reopened(qc).add(key);
+    }
+  }
   let closed = false;
   return () => {
     if (closed) return;
@@ -2187,8 +2282,12 @@ export function openConversation(qc: QueryClient, orgId: string, channelId: stri
     const left = (counts.get(key) ?? 1) - 1;
     if (left > 0) return void counts.set(key, left);
     counts.delete(key);
+    // Current as it closes (read whole in this stay, nothing marked it since): kept for a quick return.
+    const current = keptLive(qc, orgId, channelId);
     sessions.delete(key);
     wholeReads(qc).delete(key);
+    reopened(qc).delete(key);
+    if (current) leftAt(qc).set(key, Date.now());
     const conversation = ["org", orgId, "channel", channelId];
     // A read still on its way would be joined by the next showing, which would take an answer older than itself.
     void qc.cancelQueries({ queryKey: conversation, predicate: (q) => q.getObserversCount() === 0 });
