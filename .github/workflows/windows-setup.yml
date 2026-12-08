@@ -20,13 +20,14 @@ permissions:
 
 jobs:
   setup:
-    name: Setup (${{ matrix.home }})
+    name: Setup (${{ matrix.home }} ${{ matrix.tag || 'latest' }})
     runs-on: windows-latest
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
         home: [plain, accents]
+        tag: ["", dougbot-desktop-v0.8.26]
     defaults:
       run:
         shell: bash
@@ -38,7 +39,7 @@ jobs:
       - name: Download and install the app
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag }}
+          TAG: ${{ inputs.tag || matrix.tag }}
         run: |
           mkdir -p dl
           gh release download ${TAG:+"$TAG"} -R "$GITHUB_REPOSITORY" -p '*_x64-setup.exe' -D dl
