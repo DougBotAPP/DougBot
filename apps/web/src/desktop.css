@@ -352,6 +352,11 @@ html[data-desktop] .auth__lang {
 html:is([data-desktop="mac"], [data-desktop="windows"]):not([data-fullscreen]) .onb__rail {
   padding-top: calc(var(--titlebar-h) + 8px);
 }
+/* The first run (first-run.css): its top line (the logo, the language, the account) starts under the drag strip, never
+   beside the Mac's buttons or under Windows' (the strip sits over the page, z-index 50, and takes their clicks). */
+html:is([data-desktop="mac"], [data-desktop="windows"]):not([data-fullscreen]) .frun__top {
+  padding-top: var(--titlebar-h);
+}
 /* The onboarding's step stays on the wordmark's line, 16px under the rail's padding (onboarding.css). A window
    narrow enough for the step bar keeps the phone's: the bar on top clears the buttons. */
 @media (min-width: 761px) {
