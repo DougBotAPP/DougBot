@@ -180,7 +180,7 @@ describe("each window may call every app command its code calls", () => {
       }
     }
     // What is about one window alone answers that one.
-    for (const command of ["cover_retry", "cover_hide", "cover_server", "cover_details"]) {
+    for (const command of ["cover_retry", "cover_hide", "cover_check_page", "cover_server", "cover_details"]) {
       expect(onlyOf(command)).toEqual(["main-cover"]);
     }
     for (const command of ["notch_reply", "notch_open", "notch_decide"]) expect(onlyOf(command)).toEqual(["notch"]);

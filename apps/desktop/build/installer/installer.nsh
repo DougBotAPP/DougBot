@@ -112,8 +112,39 @@ Function RemoveTauriInstall
 FunctionEnd
 !endif
 
+; The app's links (`dougbot://`, and `agenteschat://`, which servers and phone QR codes still emit): electron-builder's
+; NSIS ignores `protocols`, so the keys are written here, per user, over whatever another copy left (the Tauri app's
+; named an exe its update removes). Without them a browser can't hand a connector's sign-in back to the app. The app
+; writes the same keys at every start too (electron/main/protocol-client.ts).
+!macro dougbotSchemeOn SCHEME
+  DeleteRegKey HKCU "Software\Classes\${SCHEME}"
+  WriteRegStr HKCU "Software\Classes\${SCHEME}" "" "URL:${SCHEME}"
+  WriteRegStr HKCU "Software\Classes\${SCHEME}" "URL Protocol" ""
+  WriteRegStr HKCU "Software\Classes\${SCHEME}\shell\open\command" "" '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" "%1"'
+!macroend
+
+; On uninstall, only keys that still open this copy go (another copy may have taken the scheme since).
+!macro dougbotSchemeOff SCHEME
+  Push $R0
+  ReadRegStr $R0 HKCU "Software\Classes\${SCHEME}\shell\open\command" ""
+  ${If} $R0 == '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" "%1"'
+    DeleteRegKey HKCU "Software\Classes\${SCHEME}"
+  ${EndIf}
+  Pop $R0
+!macroend
+
+!macro customUnInstall
+  ; An update uninstalls the older copy first and writes the keys again right after: left as they are.
+  ${IfNot} ${isUpdated}
+    !insertmacro dougbotSchemeOff "dougbot"
+    !insertmacro dougbotSchemeOff "agenteschat"
+  ${EndIf}
+!macroend
+
 !macro customInstall
   StrCpy $BridgeExe "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+  !insertmacro dougbotSchemeOn "dougbot"
+  !insertmacro dougbotSchemeOn "agenteschat"
   ${If} $BridgeUpdate == "1"
     SetAutoClose true
   ${EndIf}
