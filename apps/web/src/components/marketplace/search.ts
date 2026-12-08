@@ -1,8 +1,10 @@
-import type { MarketplaceBotView, MarketplaceSkillView } from "@dougbot/client";
+import type { MarketplaceBotView, MarketplaceOperationView, MarketplaceSkillView } from "@dougbot/client";
 import { matchesWords } from "@dougbot/ui";
 
 /** What the search reads of an item, as the server's own search does. */
-const textOf = (item: MarketplaceBotView | MarketplaceSkillView) =>
+type Item = MarketplaceBotView | MarketplaceSkillView | MarketplaceOperationView;
+
+const textOf = (item: Item) =>
   [
     item.name,
     item.slug,
@@ -11,7 +13,8 @@ const textOf = (item: MarketplaceBotView | MarketplaceSkillView) =>
     item.category,
     ...item.tags,
     ...("handle" in item ? [item.handle, item.role, ...item.skills.flatMap((s) => [s.name, s.slug])] : []),
+    ...("members" in item ? item.members.flatMap((m) => [m.title, m.role, ...m.skills.map((s) => s.name)]) : []),
   ].join(" ");
 
-export const searchItems = <T extends MarketplaceBotView | MarketplaceSkillView>(items: T[], query: string): T[] =>
+export const searchItems = <T extends Item>(items: T[], query: string): T[] =>
   query.trim() ? items.filter((item) => matchesWords(textOf(item), query)) : items;

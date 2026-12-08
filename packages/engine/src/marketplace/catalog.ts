@@ -1,4 +1,5 @@
 import type { AgentAppearance } from "../appearance";
+import { OPERATIONS_PACK } from "./operations-seeds";
 import type { MarketplaceBundledSkill, MarketplaceCategory, MarketplaceKnowledgeItem } from "./types";
 
 /**
@@ -38,12 +39,12 @@ export interface BuiltinBotEntry {
   authorName: string;
 }
 
-interface LocalizedText {
+export interface LocalizedText {
   pt: string;
   en: string;
 }
 
-interface SkillSeed {
+export interface SkillSeed {
   slug: string;
   name: LocalizedText;
   summary: LocalizedText;
@@ -53,14 +54,14 @@ interface SkillSeed {
   tags: { pt: string[]; en: string[] };
 }
 
-interface KnowledgeSeed {
+export interface KnowledgeSeed {
   kind: MarketplaceKnowledgeItem["kind"];
   title: LocalizedText;
   content: LocalizedText;
   pinned?: boolean;
 }
 
-interface BotSeed {
+export interface BotSeed {
   slug: string;
   name: LocalizedText;
   handle: string;
@@ -1641,13 +1642,39 @@ How you work:
   },
 ];
 
+/** A curated operation in one language: its members point at the catalog's bots by slug. */
+export interface BuiltinOperationEntry {
+  id: string;
+  slug: string;
+  name: string;
+  summary: string;
+  description: string;
+  category: MarketplaceCategory;
+  tags: string[];
+  members: {
+    botId: string;
+    botSlug: string;
+    key: string;
+    title: string;
+    lead: boolean;
+    routines: { name: string; cron: string; prompt: string }[];
+  }[];
+  connectors: string[];
+  playbook: string;
+  authorName: string;
+}
+
+export const builtinOperationId = (slug: string) => `builtin-operation-${slug}`;
+
 export function catalogForLocale(locale?: string | null): {
   locale: CatalogLocale;
   skills: BuiltinSkillEntry[];
   bots: BuiltinBotEntry[];
+  operations: BuiltinOperationEntry[];
 } {
   const lang = normalizeCatalogLocale(locale);
-  const skills: BuiltinSkillEntry[] = SKILL_SEEDS.map((s) => ({
+  // An operation's bots and skills are curated entries like any (doug-0114, addendum 2026-12-07).
+  const skills: BuiltinSkillEntry[] = [...SKILL_SEEDS, ...OPERATIONS_PACK.skills].map((s) => ({
     id: builtinSkillId(s.slug),
     slug: s.slug,
     name: s.name[lang],
@@ -1659,7 +1686,7 @@ export function catalogForLocale(locale?: string | null): {
     authorName: AUTHOR_NAME,
   }));
   const bySlug = new Map(skills.map((s) => [s.slug, s]));
-  const bots: BuiltinBotEntry[] = BOT_SEEDS.map((b) => ({
+  const bots: BuiltinBotEntry[] = [...BOT_SEEDS, ...OPERATIONS_PACK.bots].map((b) => ({
     id: builtinBotId(b.slug),
     slug: b.slug,
     name: b.name[lang],
@@ -1692,5 +1719,25 @@ export function catalogForLocale(locale?: string | null): {
     }),
     authorName: AUTHOR_NAME,
   }));
-  return { locale: lang, skills, bots };
+  const operations: BuiltinOperationEntry[] = OPERATIONS_PACK.operations.map((o) => ({
+    id: builtinOperationId(o.slug),
+    slug: o.slug,
+    name: o.name[lang],
+    summary: o.summary[lang],
+    description: o.description[lang],
+    category: o.category,
+    tags: [...o.tags[lang]],
+    members: o.members.map((m) => ({
+      botId: builtinBotId(m.bot),
+      botSlug: m.bot,
+      key: m.key,
+      title: m.title[lang],
+      lead: m.lead === true,
+      routines: m.routines.map((r) => ({ name: r.name[lang], cron: r.cron, prompt: r.prompt[lang] })),
+    })),
+    connectors: [...o.connectors],
+    playbook: o.playbook[lang],
+    authorName: AUTHOR_NAME,
+  }));
+  return { locale: lang, skills, bots, operations };
 }
