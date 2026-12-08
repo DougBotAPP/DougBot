@@ -110,16 +110,20 @@ describe("the rail of pages, its icons straight on the window's ground", () => {
     expect(found).toEqual([]);
   });
 
-  test("the column stands on the page's top line, as far from the window's edge as from the page, and its clip never cuts a focus ring", () => {
+  test("the column has the same room on its four sides, its ends inside the page's top and bottom lines, and its clip never cuts a focus ring", () => {
     expect(last(TOP, ".lab-rail", "overflow")).toBe("hidden auto");
     const margin = sides(last(TOP, ".lab-rail", "margin"));
     const padding = sides(last(TOP, ".lab-rail", "padding"));
-    // What the box reaches out into the shell's gap and padding it takes back as padding, so the column stays put.
-    expect(margin.top + padding.top).toBe(0);
+    const air = pixels("var(--rail-air)");
+    // The box is as tall as the page and never taller (the desktop app's shell has no room over the page, under its
+    // title bar): the first and the last button stand the rail's own room inside the page's top and bottom lines.
+    // Against those lines the pages sat too high and the foot too low.
+    expect([margin.top, margin.bottom]).toEqual([0, 0]);
+    expect([padding.top, padding.bottom]).toEqual([air, air]);
+    // Sideways it reaches into the shell's gap and takes it back as padding, so the column stays put.
     expect(margin.left + padding.left).toBe(0);
     expect(margin.right).toBe(0);
-    expect(padding.left).toBe(pixels("var(--rail-air)"));
-    expect(padding.right).toBe(pixels("var(--rail-air)"));
+    expect([padding.left, padding.right]).toEqual([air, air]);
     for (const room of Object.values(padding)) expect(room).toBeGreaterThan(RING);
   });
 

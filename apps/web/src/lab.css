@@ -1263,12 +1263,14 @@ html:not([data-pointer]) .lab-side__more:focus-visible {
 }
 
 /* The rail of pages, right of the page: its icons straight on the window's ground, no pill around them (the owner,
-   8 December 2026: smaller and cleaner). One column of 32 buttons 4 apart, as far from the window's edge as from the
-   page (12), and only the page it is on shows a round lit lens. Its sizes are its own properties, which the row at the
-   drawer's foot sets back to the ones it has always had (`.lab-rail--inline`). Its box reaches past the column into
-   the shell's gap and padding (12 to the page, 4 over it, 8 under it): the clip that keeps a short window's rail inside
-   it never cuts a focus ring or the lens's shadow, and a window too short for the column scrolls it, with no thumb (a
-   strip of icons has no room for one). */
+   8 December 2026: smaller and cleaner). One column of 32 buttons 4 apart with the same room on its four sides (12):
+   from the page, from the window's edge, and inside the page's top and bottom lines, where its first and last buttons
+   stand (the owner, the same day: against those lines the pages sat too high and the foot too low). Only the page it
+   is on shows a round lit lens. Its sizes are its own properties, which the row at the drawer's foot sets back to the
+   ones it has always had (`.lab-rail--inline`). Its box is as tall as the page and reaches into the shell's gap beside
+   it, so that room is its padding: the clip that keeps a short window's rail inside it never cuts a focus ring or the
+   lens's shadow, and a window too short for the column scrolls it, with no thumb (a strip of icons has no room for
+   one). */
 .lab-rail {
   --rail-btn: var(--control-h-sm);
   --rail-icon: var(--control-icon-md);
@@ -1279,12 +1281,12 @@ html:not([data-pointer]) .lab-side__more:focus-visible {
   --rail-split: var(--space-4);
   flex: 0 0 calc(var(--rail-btn) + 2 * var(--rail-air));
   width: calc(var(--rail-btn) + 2 * var(--rail-air));
-  margin: calc(-1 * var(--space-1)) 0 calc(-1 * var(--space-2)) calc(-1 * var(--rail-air));
+  margin: 0 0 0 calc(-1 * var(--rail-air));
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   align-items: center;
-  padding: var(--space-1) var(--rail-air) calc(var(--space-1) + var(--space-2));
+  padding: var(--rail-air);
   overflow: hidden auto;
   scrollbar-width: none;
 }

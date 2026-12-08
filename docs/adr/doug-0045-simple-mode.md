@@ -417,17 +417,19 @@ holds and drops what was drawn around it. This replaces "in a round silver pill"
    16. The page the person is on keeps its round lit lens, which still slides.
 2. **The kit's small sizes.** One column of 32 buttons (`--control-h-sm`) with 18 icons (`--control-icon-md`), 4 apart,
    as far from the window's edge as from the page (12): the strip takes 56 of the window's width where it took 76, and
-   the page gets the 20. The sizes are the rail's own properties (`--rail-btn`, `--rail-icon`, `--rail-gap`,
-   `--rail-air` on `.lab-rail`), so the row at the foot of a narrow window's drawer keeps the sizes it had (40 and 20,
-   `.lab-rail--inline`) and the loading skeleton draws what the rail will (`ShellGhost.tsx`). That row no longer clips
-   itself: the clip cut the focus ring of its first and last buttons.
+   the page gets the 20. The column keeps that same 12 inside the page's top and bottom lines, where its first and last
+   buttons stand. The owner, on the built rail the same day: against those lines the pages sat too high and the foot too
+   low. The first icon starts where the pill's did. The sizes are the rail's own properties (`--rail-btn`,
+   `--rail-icon`, `--rail-gap`, `--rail-air` on `.lab-rail`), so the row at the foot of a narrow window's drawer keeps
+   the sizes it had (40 and 20, `.lab-rail--inline`) and the loading skeleton draws what the rail will
+   (`ShellGhost.tsx`). That row no longer clips itself: the clip cut the focus ring of its first and last buttons.
 3. **A touch screen wide enough for the column** keeps the 32 plates and puts them 12 apart, each one's target grown to
    44 around it (`@media (pointer: coarse)`): two targets touch and never overlap.
 4. **A window too short for the column scrolls it,** with no thumb, where the old rail cut its foot off: the
    notifications and the person's menu are always reached. A person who keeps every page on the rail (the addendum
-   above) meets it on a laptop: the 17 pages, "…" and the foot take 854 of height now, and took 1120 with nothing of
-   the foot in reach. The rail's box reaches into the shell's gap and padding, so its clip never cuts a focus ring or
-   the lens's shadow.
+   above) meets it on a laptop: the 17 pages, "…" and the foot take 862 of height now, and took 1120 with nothing of
+   the foot in reach. The rail's box is as tall as the page and reaches into the shell's gap beside it, the room around
+   the column being its padding, so its clip never cuts a focus ring or the lens's shadow.
 5. **Doug Wallet's balance** is the coin over the number, the column being one button wide, and as wide as its number
    needs (up to 8 past the column on each side). In the drawer's row it stays on one line.
 6. **The count on the bell** is a quiet grey plate held to the bell's corner, ringed off the icon in the ground's
