@@ -292,7 +292,8 @@ export const ARTIFACTS: Record<string, Record<string, unknown>> = {
       id: id(901),
       kind: "image",
       model: "nano-banana-pro",
-      prompt: "Xícara de chocolate quente com canela em pau sobre mesa de madeira, luz de fim de tarde, vapor subindo, foco raso",
+      prompt:
+        "Xícara de chocolate quente com canela em pau sobre mesa de madeira, luz de fim de tarde, vapor subindo, foco raso",
       quality: "2K",
       aspect: "4:5",
       seconds: null,
