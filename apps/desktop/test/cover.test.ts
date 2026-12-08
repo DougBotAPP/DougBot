@@ -168,9 +168,7 @@ describe("a page that shows but never said so", () => {
       "the page shows but never said it painted (app unseen, bridge unseen): the cover lifts",
     );
     // A refused page_ready is written there too.
-    expect(read(join(MAIN, "main-window.ts"))).toContain(
-      "cover.logLine(`page_ready refused: ",
-    );
+    expect(read(join(MAIN, "main-window.ts"))).toContain("cover.logLine(`page_ready refused: ");
   });
 
   test("the window wires it: a new document hasn't painted, a load that ends lifts a cover over a painted one", () => {
