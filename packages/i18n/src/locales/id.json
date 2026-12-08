@@ -23118,7 +23118,20 @@
       "aboutLine": "Tampilkan {{what}} ({{where}}) di file",
       "untitled": "File tanpa judul",
       "ask": "Tanya {{name}}",
-      "ask_female": "Tanya {{name}}"
+      "ask_female": "Tanya {{name}}",
+      "comment": {
+        "button": "Komentar",
+        "placeholder": "Minta perubahan di sini",
+        "who": "{{name}} membuat perubahannya",
+        "send": "Kirim",
+        "cancel": "Batal",
+        "failed": "Komentar tidak terkirim. Coba lagi.",
+        "open": "Komentar terbuka",
+        "done": "Diselesaikan oleh {{name}}",
+        "resolved": "Selesai",
+        "resolve": "Selesaikan",
+        "reopen": "Buka lagi"
+      }
     },
     "office": {
       "loading": "Membuka file…",

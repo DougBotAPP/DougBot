@@ -48,6 +48,7 @@ import {
 import { type EveryoneAnswer, everyoneShape, type Judge, personMentionAddressees } from "./judge";
 import { isLearnedLine, isMemoryReviewLine } from "./learned-words";
 import { PLATFORM_CAP } from "./limits";
+import { OPEN_COMMENT } from "./live/comments";
 import { admitFileAgents, type LiveAskSelection, type LiveRef, liveRefFor, liveRefOf } from "./live/conversation";
 import { isMediaAfterReply, isStickerMood, type MessageMedia, mediaOf, mediaSettings, type StickerMood } from "./media";
 import { type MessageMemory, memoriesFor } from "./message-memories";
@@ -1500,6 +1501,11 @@ export async function postPersonMessage(
      */
     liveRef?: { artifactId: string; selection?: LiveAskSelection } | null;
     /**
+     * With `liveRef`: the message is a comment on that part of the file, which the agent it names carries out
+     * (docs/adr/doug-0152-comments-the-agent-carries-out.md). Stored as `meta.comment` ({ state: "open" }).
+     */
+    comment?: boolean;
+    /**
      * The web page open beside the conversation, sent from the browser extension
      * (docs/adr/doug-0078-browser-extension.md) or visual annotation mode (docs/adr/doug-0087-browser-annotation-mode.md):
      * checked and cut by `cleanPageRef`, stored as `meta.page`.
@@ -1547,6 +1553,10 @@ export async function postPersonMessage(
     throw new ValidationError("Only a message in a live file's conversation points at the file", "message.live_ref");
   }
   const liveRef = input.liveRef ? await liveRefFor(deps.db, orgId, channelId, input.liveRef) : null;
+  if (input.comment && !liveRef) {
+    throw new ValidationError("A comment points at part of a live file", "message.comment");
+  }
+  const comment = input.comment && liveRef ? OPEN_COMMENT : null;
   const page = input.page ? cleanPageRef(input.page) : null;
   // Only what the person typed in DougBot's own apps can say it came from their browser.
   const fromBrowser = input.fromBrowser === true && (input.origin ?? "app") === "app";
@@ -1575,6 +1585,7 @@ export async function postPersonMessage(
       ? {
           ...(input.meta ?? {}),
           ...(liveRef ? { liveRef } : {}),
+          ...(comment ? { comment } : {}),
           ...(page ? { page } : {}),
           ...(fromBrowser ? { fromBrowser: true } : {}),
           ...(replyTo ? { replyTo } : {}),

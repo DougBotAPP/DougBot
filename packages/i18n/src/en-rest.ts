@@ -22863,6 +22863,19 @@ export const enRest = {
       untitled: "Untitled file",
       /** The file's agent, called into the conversation ("Pedir ao Atlas"). */
       ask: "Ask {{name}}",
+      comment: {
+        button: "Comment",
+        placeholder: "Ask for a change here",
+        who: "{{name}} makes the change",
+        send: "Send",
+        cancel: "Cancel",
+        failed: "The comment didn't go out. Try again.",
+        open: "Open comment",
+        done: "Done by {{name}}",
+        resolved: "Resolved",
+        resolve: "Resolve",
+        reopen: "Reopen",
+      },
     },
     /** Uploaded Office files, drawn from the server's reading of them (ADR 0198). */
     office: {

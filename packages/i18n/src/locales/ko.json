@@ -23009,7 +23009,20 @@
       "drop": "선택 영역 보내지 않기",
       "aboutLine": "파일에서 {{what}}({{where}}) 보기",
       "untitled": "제목 없는 파일",
-      "ask": "{{name}}에게 부탁하기"
+      "ask": "{{name}}에게 부탁하기",
+      "comment": {
+        "button": "댓글",
+        "placeholder": "여기에 변경을 요청하세요",
+        "who": "{{name}}이(가) 변경합니다",
+        "send": "보내기",
+        "cancel": "취소",
+        "failed": "댓글을 보내지 못했어요. 다시 시도하세요.",
+        "open": "열린 댓글",
+        "done": "{{name}}이(가) 완료함",
+        "resolved": "해결됨",
+        "resolve": "해결",
+        "reopen": "다시 열기"
+      }
     },
     "office": {
       "loading": "파일을 여는 중…",

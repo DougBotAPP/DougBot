@@ -314,6 +314,7 @@ import {
   kickKeyLine,
   rateLimited,
 } from "./key-line";
+import { settleRunComments } from "./live/comments";
 import { carriesLiveFile } from "./live/tools";
 import { answerNoTurn, deliverLive, listenLiveSteering, renderSteered, type SteeredText } from "./live-steer";
 import {
@@ -2051,6 +2052,11 @@ async function executeRunInner(
       await markConsultationsHandledForRun(db, run, finishedTriggerMeta, transcript?.consumedConsultationIds ?? [], [
         ...readIds,
       ]).catch(() => {});
+    }
+    // Comments on a live file it was woken by or read (docs/adr/doug-0152-comments-the-agent-carries-out.md): done when
+    // the run changed the file.
+    if (status === "done" && String(channelRow?.kind) === "file") {
+      await settleRunComments({ db, pubsub: deps.pubsub }, run, [run.triggerMessageId, ...readIds]).catch(() => []);
     }
     if (status === "failed" && error && !standingErrorDetail(error))
       await reportRunFailure({ db, pubsub: deps.pubsub }, run, error, failCause);

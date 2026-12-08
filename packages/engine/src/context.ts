@@ -55,6 +55,7 @@ import { instinctBlock, instinctModeOf } from "./instinct";
 import { type AppAuthor, appAuthorOf } from "./integrations/author";
 import { issueWorkBrief, issueWorkOf } from "./issue-work";
 import { openTasksBrief } from "./issues";
+import { fileCommentLine } from "./live/comments";
 import { fileConversationBrief, liveRefLine } from "./live/conversation";
 import { calibrationText } from "./machine-calibration";
 import type { MachineCaller } from "./machine-hub";
@@ -2359,7 +2360,7 @@ export function attachedLine(m: Pick<Message, "meta">): string {
   const files = list
     ? `\n(attached files: ${list}; open each with read_artifact before you answer about it; if one is unreadable to you, give the reason and way out the tool gave)`
     : "";
-  return `${files}${liveRefLine(m.meta)}${pageRefLine(m.meta)}${fromBrowserLine(m.meta)}`;
+  return `${files}${liveRefLine(m.meta)}${fileCommentLine(m.meta)}${pageRefLine(m.meta)}${fromBrowserLine(m.meta)}`;
 }
 
 /**

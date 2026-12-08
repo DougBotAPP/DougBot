@@ -25,6 +25,7 @@ import {
   postPersonMessage,
   requireChannelAccess,
   STICKER_MOODS,
+  setFileComment,
   ValidationError,
   withPersonFacts,
 } from "@dougbot/engine";
@@ -764,6 +765,10 @@ export function chatRoutes(deps: AppDeps) {
                 description:
                   "In a live file's conversation (ADR 0199): what you had selected in the file. Stored as `meta.liveRef` ({ artifactId, kind, title, selection? }) and shown as the message's `liveRef`. Only that conversation's own file (400 `message.live_ref`).",
               }),
+            comment: z.boolean().optional().openapi({
+              description:
+                "With `liveRef`: a comment on that part of the file, which the agent it names carries out in the file (docs/adr/doug-0152-comments-the-agent-carries-out.md). Stored as `meta.comment` ({ state: `open` }); it becomes `done` when the agent's run changes the file, or by `PUT …/messages/{messageId}/comment`. 400 `message.comment` without `liveRef`.",
+            }),
             page: z
               .object({
                 url: z.string().max(PAGE_LIMITS.url),
@@ -947,6 +952,43 @@ export function chatRoutes(deps: AppDeps) {
       );
       deps.wakeWorkers?.();
       return c.json(result, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/organizations/{orgId}/messages/{messageId}/comment",
+      tags,
+      security,
+      summary: "Resolves a comment on a live file, or opens it again",
+      description:
+        "A comment (`meta.comment`, docs/adr/doug-0152-comments-the-agent-carries-out.md) in a live file's conversation: `done` closes it, `open` opens it again. Whoever may write in that conversation. Everyone there hears `message.comment`. 404 `comment.not_found` for a message that isn't a comment or one you don't read.",
+      request: {
+        params: OrgParams.extend({ messageId: z.uuid() }),
+        body: body(z.object({ state: z.enum(["open", "done"]) })),
+      },
+      responses: {
+        200: json(
+          z.object({
+            state: z.enum(["open", "done"]),
+            doneAt: z.string().optional(),
+            doneBy: z.object({ type: z.enum(["agent", "person"]), id: z.string() }).optional(),
+          }),
+        ),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId, messageId } = c.req.valid("param");
+      const comment = await setFileComment(
+        { db, pubsub: adapters.pubsub },
+        c.get("user").id,
+        orgId,
+        messageId,
+        c.req.valid("json").state,
+      );
+      return c.json(comment, 200);
     },
   );
 

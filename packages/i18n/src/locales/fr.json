@@ -24460,7 +24460,20 @@
       "drop": "Ne pas envoyer la sélection",
       "aboutLine": "Afficher {{what}} ({{where}}) dans le fichier",
       "untitled": "Fichier sans titre",
-      "ask": "Demander à {{name}}"
+      "ask": "Demander à {{name}}",
+      "comment": {
+        "button": "Commenter",
+        "placeholder": "Demandez une modification ici",
+        "who": "{{name}} fait la modification",
+        "send": "Envoyer",
+        "cancel": "Annuler",
+        "failed": "Le commentaire n'est pas parti. Réessayez.",
+        "open": "Commentaire ouvert",
+        "done": "Fait par {{name}}",
+        "resolved": "Résolu",
+        "resolve": "Résoudre",
+        "reopen": "Rouvrir"
+      }
     },
     "office": {
       "loading": "Ouverture du fichier…",

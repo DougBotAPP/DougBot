@@ -4185,6 +4185,21 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       correct: async (orgId, messageId, body) => {
         log("chat.correct", orgId, messageId, body);
       },
+      setComment: async (orgId, messageId, state_) => {
+        log("chat.setComment", orgId, messageId, state_);
+        const message = state.messages.find((m) => m.id === messageId);
+        if (!message?.meta?.comment) throw new ApiError(404, "comment.not_found", "Comment not found");
+        const comment =
+          state_ === "done"
+            ? {
+                state: "done" as const,
+                doneAt: new Date().toISOString(),
+                doneBy: { type: "person" as const, id: state.me?.user.id ?? "" },
+              }
+            : { state: "open" as const };
+        message.meta = { ...message.meta, comment };
+        return comment;
+      },
       answerNow: async (orgId, messageId) => {
         log("chat.answerNow", orgId, messageId);
         if (state.answerNowError) throw state.answerNowError;
@@ -4314,6 +4329,11 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           };
         }
         if (input.attachments?.length) meta.artifacts = input.attachments.map((a) => ({ id: a, version: 1 }));
+        // A comment on a live file (doug-0152): the selection as sent, open.
+        if (input.comment && input.liveRef) {
+          meta.liveRef = { ...input.liveRef, kind: "document", title: "" };
+          meta.comment = { state: "open" };
+        }
         // Like the server (ADR 0091): a GIF looked up again (its size and title are the provider's), a sticker as sent.
         const media = input.media;
         if (media?.kind === "gif") {

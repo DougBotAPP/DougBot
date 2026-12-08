@@ -23187,7 +23187,20 @@
       "aboutLine": "在文件中显示{{what}}（{{where}}）",
       "untitled": "未命名文件",
       "ask": "询问 {{name}}",
-      "ask_female": "询问 {{name}}"
+      "ask_female": "询问 {{name}}",
+      "comment": {
+        "button": "评论",
+        "placeholder": "在这里提出修改",
+        "who": "{{name}} 来修改",
+        "send": "发送",
+        "cancel": "取消",
+        "failed": "评论没有发出。请重试。",
+        "open": "未解决的评论",
+        "done": "已由 {{name}} 完成",
+        "resolved": "已解决",
+        "resolve": "解决",
+        "reopen": "重新打开"
+      }
     },
     "office": {
       "loading": "正在打开文件…",

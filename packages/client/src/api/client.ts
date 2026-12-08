@@ -25,7 +25,7 @@ import type { AudienceChoice } from "../lib/who-sees";
 import type { WikiAccess } from "../lib/wiki";
 import type { WorkAreaAnswer } from "../lib/work-area";
 import type { LiveApi } from "../live/api";
-import type { LiveRefInput } from "../live/types";
+import type { FileComment, LiveRefInput } from "../live/types";
 import type { LocalAppsApi } from "../local-apps/api";
 import type { MarketplaceApi } from "../marketplace/api";
 import type { MediaApi } from "../media/types";
@@ -1765,6 +1765,11 @@ export interface ApiClient {
          */
         liveRef?: LiveRefInput;
         /**
+         * With `liveRef`: a comment on that part of the file, which the agent it names carries out
+         * (docs/adr/doug-0152-comments-the-agent-carries-out.md). The server stores `meta.comment`.
+         */
+        comment?: boolean;
+        /**
          * The web page open beside the conversation (docs/adr/doug-0078-browser-extension.md) or annotated visually
          * (docs/adr/doug-0087-browser-annotation-mode.md). The server stores `meta.page`; 400 `message.page` for an
          * address that isn't http or https.
@@ -1782,6 +1787,8 @@ export interface ApiClient {
      * no-AI card or the person's message. 409 `ai.still_missing` while there's still no AI.
      */
     answerNow(orgId: string, messageId: string): Promise<{ runs: { agentId: string; runId: string }[] }>;
+    /** "Resolver" / "Reabrir" a comment on a live file (doug-0152); everyone there hears `message.comment`. */
+    setComment(orgId: string, messageId: string, state: FileComment["state"]): Promise<FileComment>;
     /** The returns agents set in a conversation, still to come, the soonest first (`[]` while the server lacks it). */
     followUps(orgId: string, channelId: string): Promise<PendingReturn[]>;
     /**

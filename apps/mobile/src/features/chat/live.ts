@@ -19,6 +19,7 @@ import {
   cacheDmRead,
   cacheMessage,
   cacheMessageActions,
+  cacheMessageComment,
   cacheMessageMeta,
   cacheMessageWork,
   cachePinned,
@@ -290,6 +291,9 @@ function applyToCache(qc: QueryClient, orgId: string, channelId: string, event: 
       break;
     case "message.reactions":
       cacheReactions(qc, orgId, channelId, event.messageId, event.reactions);
+      break;
+    case "message.comment":
+      cacheMessageComment(qc, orgId, channelId, event.messageId, event.comment);
       break;
     case "poll.updated":
       qc.setQueryData(keys.poll(orgId, event.poll.id), event.poll);

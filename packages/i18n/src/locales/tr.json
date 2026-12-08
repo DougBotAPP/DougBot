@@ -23642,7 +23642,20 @@
       "drop": "Seçimi gönderme",
       "aboutLine": "Dosyada göster: {{what}} ({{where}})",
       "untitled": "Adsız dosya",
-      "ask": "{{name}} ajanına sor"
+      "ask": "{{name}} ajanına sor",
+      "comment": {
+        "button": "Yorum yap",
+        "placeholder": "Burada bir değişiklik iste",
+        "who": "Değişikliği {{name}} yapar",
+        "send": "Gönder",
+        "cancel": "İptal",
+        "failed": "Yorum gönderilemedi. Tekrar dene.",
+        "open": "Açık yorum",
+        "done": "{{name}} tarafından yapıldı",
+        "resolved": "Çözüldü",
+        "resolve": "Çöz",
+        "reopen": "Yeniden aç"
+      }
     },
     "office": {
       "loading": "Dosya açılıyor…",

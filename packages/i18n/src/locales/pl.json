@@ -25100,7 +25100,20 @@
       "aboutLine": "Pokaż w pliku: {{what}} ({{where}})",
       "untitled": "Plik bez nazwy",
       "ask": "Poproś: {{name}}",
-      "ask_female": "Poproś: {{name}}"
+      "ask_female": "Poproś: {{name}}",
+      "comment": {
+        "button": "Skomentuj",
+        "placeholder": "Poproś tu o zmianę",
+        "who": "{{name}} wprowadzi zmianę",
+        "send": "Wyślij",
+        "cancel": "Anuluj",
+        "failed": "Komentarz nie został wysłany. Spróbuj ponownie.",
+        "open": "Otwarty komentarz",
+        "done": "Zrobione przez {{name}}",
+        "resolved": "Rozwiązane",
+        "resolve": "Rozwiąż",
+        "reopen": "Otwórz ponownie"
+      }
     },
     "office": {
       "loading": "Otwieranie pliku…",
