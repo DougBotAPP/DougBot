@@ -76,3 +76,10 @@ asking, what they may make the agent do, and what may leave the workspace into a
 - An autopilot's channel is ordinary: its members see the trail, and archiving it makes the next turn open a new one.
 - The outbound recipient rules still read only addresses written into a tool's input. A send by conversation id is
   checked by approval and DLP, as before.
+
+## Addendum 2026-12-08: one agent button in a group's header
+
+On the web a group's header had two buttons that spoke of the agent: how it stands in this conversation and the
+group's autopilot. They are one: the autopilot is a row at the foot of the agent button's menu, which says where it
+stands and opens the same settings (`useGroupAutopilot` in `GroupAutopilotPanel.tsx`). A number with no agent has no
+such button, so its groups keep the autopilot's own button in the header.

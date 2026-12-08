@@ -28,11 +28,16 @@ export interface SearchFieldProps extends Omit<InputHTMLAttributes<HTMLInputElem
   clearLabel?: string;
   /** A key hint at the end while empty and not focused (a Kbd "/"). */
   shortcut?: ReactNode;
+  /**
+   * A control that stays at the field's end (the button of a filter's menu): an icon `Button`, drawn as far from the
+   * end as from the top and bottom. The × and the words stop before it.
+   */
+  end?: ReactNode;
 }
 
 /** The search box of every list: a field of the ruler with the search icon and, with text, a ×. Role `searchbox`. */
 export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(function SearchField(
-  { size = "md", onClear, clearLabel, shortcut, className, value, ...rest },
+  { size = "md", onClear, clearLabel, shortcut, end, className, value, ...rest },
   ref,
 ) {
   const filled = typeof value === "string" ? value.length > 0 : value !== undefined && value !== null;
@@ -99,6 +104,7 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(functi
           <Icon name="close" size={14} />
         </button>
       )}
+      {end && <span className="ac-searchfield__end">{end}</span>}
     </span>
   );
 });

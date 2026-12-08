@@ -130,8 +130,11 @@ export function MenuRadioGroup({
   label: ReactNode;
   value: string;
   onValueChange: (value: string) => void;
-  /** `leading`: a mark after the check (a presence badge). */
-  options: { value: string; label: ReactNode; leading?: ReactNode }[];
+  /**
+   * `leading`: a mark after the check (a presence badge). `hint`: quiet text at the row's end, before the check (how
+   * many a filter holds): every row keeps its check's room, so the hints end on one edge chosen or not.
+   */
+  options: { value: string; label: ReactNode; leading?: ReactNode; hint?: ReactNode }[];
 }) {
   return (
     <DropdownMenu.Group>
@@ -145,6 +148,7 @@ export function MenuRadioGroup({
               </span>
             )}
             <span className="ac-menu__label">{o.label}</span>
+            {o.hint !== undefined && o.hint !== null && <span className="ac-menu__hint">{o.hint}</span>}
             <svg className="ac-menu__check" viewBox="0 0 20 20" aria-hidden="true">
               <path d="m5.5 10.5 3 3 6-7" />
             </svg>

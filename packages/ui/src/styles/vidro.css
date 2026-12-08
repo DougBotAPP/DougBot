@@ -4372,8 +4372,8 @@ html[data-theme="light"]
     min-width: 44px;
     min-height: 44px;
   }
-  /* The composer's "+", dictation and voice, and a conversation's back arrow. */
-  [data-theme] :is(.ac-composer__plus, .ac-composer__mic).ac-btn,
+  /* The composer's "+", its own tool, dictation and voice, and a conversation's back arrow. */
+  [data-theme] :is(.ac-composer__plus, .ac-composer__mic, .ac-composer__tool > .ac-btn).ac-btn,
   [data-theme] .vd-voice {
     width: 44px;
     min-width: 44px;

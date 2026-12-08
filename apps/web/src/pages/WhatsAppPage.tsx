@@ -9,9 +9,7 @@ import {
   useUpdateWhatsApp,
   useWhatsApp,
   useWhatsAppChatAgent,
-  useWhatsAppChatContact,
   useWhatsAppChats,
-  useWhatsAppClients,
   useWhatsAppMessages,
   useWhatsAppOlderHistory,
   useWhatsAppQuickReplies,
@@ -42,15 +40,14 @@ import {
   DialogBody,
   DialogFooter,
   EmptyState,
+  GroupHeading,
   Icon,
-  InfoHint,
   Menu,
   MenuItem,
+  MenuRadioGroup,
   MenuSeparator,
   QrCode,
   SearchInput,
-  Segmented,
-  Select,
   Spinner,
   SwapLabel,
   type VoiceNotice,
@@ -62,10 +59,11 @@ import { ErrorState } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { useEmojiLabels } from "@/components/Reactions";
 import { AutoReplyDialog } from "@/components/whatsapp/AutoReplyDialog";
-import { ComposerExtras } from "@/components/whatsapp/ComposerExtras";
+import { placeTimes } from "@/components/whatsapp/bubble-times";
+import { useComposerExtras } from "@/components/whatsapp/ComposerExtras";
 import { ContactDossierPanel } from "@/components/whatsapp/ContactDossierPanel";
 import { fillQuickReply, quickReplyFor } from "@/components/whatsapp/composer-rules";
-import { GroupAutopilotButton } from "@/components/whatsapp/GroupAutopilotPanel";
+import { useGroupAutopilot } from "@/components/whatsapp/GroupAutopilotPanel";
 import { SuggestionCard } from "@/components/whatsapp/SuggestionCard";
 import { ConnectDialog, NewChatDialog, NumberDialog } from "@/components/whatsapp/WhatsAppDialogs";
 import { WhatsAppMark } from "@/components/whatsapp/WhatsAppMark";
@@ -101,71 +99,6 @@ function StatusDot({ status }: { status: WhatsAppAccount["status"] }) {
   return <span className="wa-dot" data-status={status} aria-hidden="true" />;
 }
 
-/**
- * Who the contact is (docs/adr/doug-0004-whatsapp-bridge.md, addendum 2026-11-15): a member of the team (their messages
- * go to their conversation with the number's agent, which answers with all it has), a client of the approval portal
- * (the answers read their own work), or someone outside.
- */
-function ContactWho({
-  account,
-  chatId,
-  member,
-  client,
-  w,
-}: {
-  account: WhatsAppAccount;
-  chatId: string;
-  member: string | null;
-  client: string | null;
-  w: WhatsAppWords;
-}) {
-  const { org } = useOrg();
-  const dir = useDirectory(org.id);
-  const clients = useWhatsAppClients(org.id);
-  const set = useWhatsAppChatContact(org.id, account.id);
-  const say = useWhatsAppError();
-  const toast = useToast();
-  const value = member ? `m:${member}` : client ? `c:${client}` : "none";
-  const people = [...dir.memberById.values()];
-  const options = [
-    { value: "none", label: w.who.none },
-    ...people.map((m) => ({ value: `m:${m.userId}`, label: w.who.member(m.name) })),
-    ...(clients.data?.clients ?? []).map((c) => ({ value: `c:${c}`, label: w.who.client(c) })),
-  ];
-  // One set before the lists load still shows as itself.
-  if (!options.some((o) => o.value === value)) {
-    options.push({ value, label: member ? w.who.member(member) : w.who.client(client ?? "") });
-  }
-  return (
-    <Select
-      className="wa-conv__who-is"
-      size="sm"
-      aria-label={w.who.label}
-      // A person's mark before who they are: on a phone the mark alone (whatsapp.css), so the contact's name and
-      // number read whole; the list keeps the words.
-      renderValue={(o) => (
-        <span className="wa-who-is__value">
-          <Icon name="person" size={16} />
-          <span className="wa-who-is__label">{o.label}</span>
-        </span>
-      )}
-      value={value}
-      disabled={set.isPending}
-      options={options}
-      onValueChange={(next) =>
-        set.mutate(
-          {
-            chatId,
-            member: next.startsWith("m:") ? next.slice(2) : null,
-            client: next.startsWith("c:") ? next.slice(2) : null,
-          },
-          { onError: (e) => toast.show(say(e), "error") },
-        )
-      }
-    />
-  );
-}
-
 const kindIconOf = (kind: string) => (kind in KIND_ICONS ? KIND_ICONS[kind as keyof typeof KIND_ICONS] : null);
 const kindName = (kind: string, w: WhatsAppWords) =>
   kind in w.kind ? w.kind[kind as keyof WhatsAppWords["kind"]] : w.kind.other;
@@ -173,19 +106,32 @@ const kindName = (kind: string, w: WhatsAppWords) =>
 /** The agent left it to a person. A server that doesn't say so apart tells it by where the agent stands. */
 const waitsForPerson = (chat: WhatsAppChat) => chat.needsPerson ?? chat.agent === "person";
 
-/** One conversation in the list. */
+/** What waits on the person: a conversation the agent left to them, or one with a reply ready to send. */
+const waitsOnPerson = (chat: WhatsAppChat) => waitsForPerson(chat) || Boolean(chat.suggestion);
+
+/** A count as a badge shows it. */
+const shownCount = (n: number) => (n > 99 ? "99+" : n);
+
+/** What the heading over a row already says of it: it waits on the person, a reply is ready, its contact waits. */
+type RowSaid = "turn" | "ready" | "awaiting";
+
+/**
+ * One conversation in the list. A row marks only what isn't the usual: no mark while the agent answers (a paused one
+ * keeps its mark), unread as the bold name and the count. `said`: what the heading over it already says, which the
+ * row doesn't say again.
+ */
 function ChatRow({
   chat,
   photo,
   active,
-  suggestMode,
+  said,
   onOpen,
   w,
 }: {
   chat: WhatsAppChat;
   photo: string | null;
   active: boolean;
-  suggestMode?: boolean;
+  said?: RowSaid;
   onOpen: () => void;
   w: WhatsAppWords;
 }) {
@@ -200,16 +146,6 @@ function ChatRow({
       <span className="wa-chat__text">
         <span className="wa-chat__top">
           <span className="wa-chat__name">{title}</span>
-          {chat.agent === "on" && (
-            <span
-              className="wa-chat__ai"
-              data-state="on"
-              title={suggestMode ? w.handoff.suggesting : w.handoff.active}
-              aria-hidden="true"
-            >
-              <Icon name="agent" size={14} />
-            </span>
-          )}
           {chat.agent === "quiet" && (
             <span
               className="wa-chat__ai"
@@ -242,24 +178,20 @@ function ChatRow({
             {kindIcon && <Icon name={kindIcon} size={14} />}
             <span className="wa-chat__words">{preview(chat.lastKind, chat.lastText, w)}</span>
           </span>
-          {waitsForPerson(chat) && (
+          {waitsForPerson(chat) && said !== "turn" && (
             <Chip className="wa-chat__turn" tone="waiting">
               {w.agent.yourTurn}
             </Chip>
           )}
-          {chat.suggestion && (
+          {chat.suggestion && said !== "ready" && (
             <Chip className="wa-chat__suggestion" tone="info" icon="sparkle">
               {w.suggestion.badge}
             </Chip>
           )}
-          {chat.awaitingReply && chat.unread === 0 && !waitsForPerson(chat) && !chat.suggestion && (
-            <Chip className="wa-chat__awaiting" tone="info">
-              {w.dossier.awaitingBadge}
-            </Chip>
+          {chat.awaitingReply && chat.unread === 0 && !waitsOnPerson(chat) && said !== "awaiting" && (
+            <span className="wa-chat__awaiting">{w.dossier.awaitingBadge}</span>
           )}
-          {chat.unread > 0 && (
-            <CountBadge className="wa-chat__count">{chat.unread > 99 ? "99+" : chat.unread}</CountBadge>
-          )}
+          {chat.unread > 0 && <CountBadge className="wa-chat__count">{shownCount(chat.unread)}</CountBadge>}
         </span>
         {rowTags.length > 0 && (
           <span className="wa-chat__tags">
@@ -600,7 +532,26 @@ function Viewer({
   );
 }
 
-/** One message as a bubble: ours on the right with its ticks, theirs on the left. */
+/**
+ * Who a bubble is from, to tell a run of one sender's messages: theirs by who wrote it, ours by who or what sent it
+ * (an automatic reply, an agent, a person in the app, the phone itself).
+ */
+const senderOf = (message: WhatsAppMessage) =>
+  message.fromMe
+    ? message.autoRule
+      ? "me:auto"
+      : message.sentByAgentId
+        ? `me:agent:${message.sentByAgentId}`
+        : message.sentByUserId
+          ? `me:user:${message.sentByUserId}`
+          : "me:phone"
+    : `them:${message.senderPhone ?? ""}:${message.senderName}`;
+
+/**
+ * One message as a bubble: ours on the right with its ticks, theirs on the left. `firstOfRun`: the first of its
+ * sender's run, the one that says who it is from (a group's sender, who or what sent ours); the ones after it are
+ * the same sender's and say only their time.
+ */
 function Bubble({
   message,
   fileUrl,
@@ -612,6 +563,7 @@ function Bubble({
   onTranscribe,
   transcribing,
   group,
+  firstOfRun,
   answered,
   author,
   w,
@@ -626,6 +578,7 @@ function Bubble({
   onTranscribe?: () => void;
   transcribing?: boolean;
   group: boolean;
+  firstOfRun: boolean;
   answered: WhatsAppMessage | undefined;
   author: string | undefined;
   w: WhatsAppWords;
@@ -634,6 +587,9 @@ function Bubble({
   const file = message.kind !== "text" && message.kind in KIND_ICONS;
   const failed = message.status === "failed";
   const tick = message.fromMe ? w.tick[message.status] : "";
+  const words = Boolean(message.body) && !saidByCard(message);
+  // Words alone (a quoted message over them at most): the time may share their last line (`placeTimes`).
+  const timeOnLine = words && !file && !message.pix && !failed && message.kind !== "deleted";
   const originTag = message.autoRule
     ? { kind: "auto", label: w.message.autoBadge }
     : message.sentByAgentId
@@ -652,8 +608,8 @@ function Bubble({
         aria-label={w.reply}
         onClick={onReply}
       />
-      <div className="wa-bubble">
-        {group && !message.fromMe && (
+      <div className="wa-bubble" data-time={timeOnLine ? "under" : undefined}>
+        {group && !message.fromMe && firstOfRun && (
           <span className="wa-bubble__who">{message.senderName || showPhone(message.senderPhone) || w.unknown}</span>
         )}
         {answered && <span className="wa-bubble__reply">{preview(answered.kind, answered.body, w)}</span>}
@@ -678,7 +634,7 @@ function Bubble({
           </span>
         )}
         {message.kind === "deleted" && <span className="wa-bubble__gone">{w.kind.deleted}</span>}
-        {message.body && !saidByCard(message) && <BubbleText text={message.body} />}
+        {words && <BubbleText text={message.body} room={timeOnLine} />}
         {failed && (
           <div className="wa-msg__failed" role="alert">
             <span className="wa-msg__failed-text">
@@ -693,12 +649,18 @@ function Bubble({
           </div>
         )}
         <span className="wa-bubble__meta">
-          {originTag && (
+          {/* An agent we know by name is its mark and its name: the "IA" tag stays for one we can't name. */}
+          {firstOfRun && originTag && !(originTag.kind === "ai" && author) && (
             <span className="wa-bubble__tag" data-kind={originTag.kind}>
               {originTag.label}
             </span>
           )}
-          {message.fromMe && author && <span className="wa-bubble__by">{w.sentBy(author)}</span>}
+          {firstOfRun && message.fromMe && author && (
+            <span className="wa-bubble__by" title={w.sentBy(author)}>
+              {message.sentByAgentId && !message.autoRule && <Icon name="agent" size={14} label={w.message.aiBadge} />}
+              {author}
+            </span>
+          )}
           <time dateTime={message.at}>{formatTime(i18n.language, message.at)}</time>
           {message.fromMe && (
             <span className="wa-tick" data-status={message.status} title={tick} role="img" aria-label={tick}>
@@ -944,6 +906,51 @@ function Conversation({
     addFiles([...event.dataTransfer.files]);
   };
 
+  const extras = useComposerExtras({
+    account,
+    chat,
+    chatId,
+    text,
+    onChangeText: (value) => {
+      onTextChange(value);
+      box.current?.focus();
+    },
+    connected,
+    showPixBar,
+    onShowPixBarChange,
+    w,
+  });
+  const autopilot = useGroupAutopilot(chatId, chat?.group ?? false);
+  // The bubbles' times find their place once the messages are drawn, and again when the column's width or the fonts
+  // change what fits on a line.
+  const bubbles = useRef<HTMLDivElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the messages are what is drawn in the list
+  useLayoutEffect(() => {
+    const list = bubbles.current;
+    if (!list) return;
+    placeTimes(list);
+    let live = true;
+    void document.fonts?.ready.then(() => {
+      if (live && list.isConnected) placeTimes(list);
+    });
+    if (typeof ResizeObserver === "undefined") {
+      return () => {
+        live = false;
+      };
+    }
+    let width = list.clientWidth;
+    const watch = new ResizeObserver(() => {
+      if (list.clientWidth === width) return;
+      width = list.clientWidth;
+      placeTimes(list);
+    });
+    watch.observe(list);
+    return () => {
+      live = false;
+      watch.disconnect();
+    };
+  }, [messages, chat?.group, dir.agentById, dir.memberById]);
+
   if (query.isError && !query.data) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
   const title = chat ? chatTitle(chat, w) : "";
   // The agent's own quiet time counts a pause in; a pause kept after it passed says nothing any more.
@@ -964,9 +971,15 @@ function Conversation({
         : chat.agent === "person"
           ? w.agent.yourTurn
           : w.handoff.off;
+  // Under a person's name, their number. How the agent stands here is said once, on its button at the header's end.
+  const phoneLine = chat && !chat.group && chat.name && chat.phone ? showPhone(chat.phone) : "";
   /** The header's name has a line under it: the face then lines up with the name, else it centers on it. */
-  const twoLines = Boolean(chat?.agent || (chat?.name && chat.phone));
+  const twoLines = Boolean(phoneLine);
+  const face = chat && (
+    <Avatar name={title} size="md" imageUrl={whatsappPhotoUrl(org.id, account.id, chat) ?? undefined} />
+  );
   let day = "";
+  let sender = "";
   const viewerItems = viewingId
     ? gallery.some((m) => m.id === viewingId)
       ? gallery
@@ -997,36 +1010,22 @@ function Conversation({
             aria-label={w.back}
             onClick={onBack}
           />
-          <span className={twoLines ? "wa-conv__face ac-faceline" : "wa-conv__face"}>
-            {chat && (
-              <Avatar name={title} size="md" imageUrl={whatsappPhotoUrl(org.id, account.id, chat) ?? undefined} />
-            )}
-            <span className="wa-conv__who">
-              <strong className={twoLines ? "wa-conv__name ac-captop" : "wa-conv__name"}>{title}</strong>
-              {chat?.agent ? (
-                <span className="wa-conv__phone" data-agent={chat.agent}>
-                  {chat.agent === "quiet" && pauseUntil
-                    ? w.agent.quiet(formatTime(i18n.language, pauseUntil))
-                    : chat.agent === "on" && suggestMode
-                      ? w.agent.suggesting
-                      : w.agent[chat.agent === "quiet" ? "on" : chat.agent]}
-                </span>
-              ) : (
-                chat?.name && chat.phone && <span className="wa-conv__phone">{showPhone(chat.phone)}</span>
-              )}
+          {twoLines ? (
+            <span className="wa-conv__face ac-faceline">
+              {face}
+              <span className="wa-conv__who">
+                <strong className="wa-conv__name ac-captop">{title}</strong>
+                <span className="wa-conv__phone">{phoneLine}</span>
+              </span>
             </span>
-          </span>
+          ) : (
+            // A name alone is the kit's MediaRow: its first line on the face's middle however many lines it takes.
+            <span className={face ? "wa-conv__face ac-mediarow" : "wa-conv__face"}>
+              {face && <span className="ac-mediarow__face">{face}</span>}
+              <strong className={face ? "wa-conv__name ac-mediarow__head" : "wa-conv__name"}>{title}</strong>
+            </span>
+          )}
           <div className="wa-conv__actions">
-            {chat?.group && <GroupAutopilotButton chatId={chatId} />}
-            {chat && !chat.group && !dossierOpen && (
-              <ContactWho
-                account={account}
-                chatId={chatId}
-                member={chat.member ?? null}
-                client={chat.client ?? null}
-                w={w}
-              />
-            )}
             {chat && !chat.group && (
               <Button
                 size="sm"
@@ -1038,6 +1037,18 @@ function Conversation({
                 {t("crm.whatsappPanel.title")}
               </Button>
             )}
+            {autopilot && !chat?.agent && (
+              // A number with no agent has no agent's button to hold it: the group's autopilot keeps its own.
+              <Button
+                size="sm"
+                variant="ghost"
+                icon="agent"
+                aria-label={`${autopilot.name}: ${autopilot.state}`}
+                onClick={autopilot.open}
+              >
+                {autopilot.state}
+              </Button>
+            )}
             {chat?.agent && (
               <Menu
                 align="end"
@@ -1046,7 +1057,8 @@ function Conversation({
                   <Button
                     className="wa-conv__handoff"
                     data-state={chat.agent}
-                    variant="default"
+                    // Answering is the usual: quiet. What isn't (a pause, off, a person's turn) stands out.
+                    variant={chat.agent === "on" ? "ghost" : "default"}
                     size="sm"
                     icon={
                       chat.agent === "on"
@@ -1132,6 +1144,14 @@ function Conversation({
                 >
                   {w.handoff.giveBack}
                 </MenuItem>
+                {autopilot && (
+                  <>
+                    <MenuSeparator />
+                    <MenuItem icon="settings" hint={autopilot.state} onSelect={autopilot.open}>
+                      {autopilot.name}
+                    </MenuItem>
+                  </>
+                )}
               </Menu>
             )}
             <Button
@@ -1152,7 +1172,7 @@ function Conversation({
               <Spinner />
             </span>
           ) : (
-            <div className="wa-conv__list">
+            <div className="wa-conv__list" ref={bubbles}>
               {query.hasNextPage ? (
                 <Button
                   className="wa-conv__older"
@@ -1188,8 +1208,12 @@ function Conversation({
                 const label = dayLabel(t, i18n.language, message.at);
                 const divider = label !== day;
                 day = label;
+                // A run is one sender's messages in a row, within a day.
+                const from = senderOf(message);
+                const firstOfRun = divider || from !== sender;
+                sender = from;
                 return (
-                  <div key={message.id} className="wa-conv__item">
+                  <div key={message.id} className="wa-conv__item" data-run={firstOfRun ? "first" : "next"}>
                     {divider && <DayDivider day={message.at}>{label}</DayDivider>}
                     <Bubble
                       message={message}
@@ -1214,6 +1238,7 @@ function Conversation({
                       }
                       transcribing={transcribeMessage.isPending && transcribeMessage.variables === message.id}
                       group={chat?.group ?? false}
+                      firstOfRun={firstOfRun}
                       answered={message.replyToId ? byId.get(message.replyToId) : undefined}
                       author={
                         message.sentByAgentId
@@ -1270,20 +1295,7 @@ function Conversation({
               w={w}
             />
           )}
-          <ComposerExtras
-            account={account}
-            chat={chat}
-            chatId={chatId}
-            text={text}
-            onChangeText={(value) => {
-              onTextChange(value);
-              box.current?.focus();
-            }}
-            connected={connected}
-            showPixBar={showPixBar}
-            onShowPixBarChange={onShowPixBarChange}
-            w={w}
-          />
+          {extras.panels}
           <Composer
             id={`wa-composer-${chatId}`}
             textareaRef={box}
@@ -1299,6 +1311,8 @@ function Conversation({
             placeholder={connected ? w.composer.placeholder : w.composer.offline}
             sendLabel={w.composer.send}
             attachLabel={w.composer.attach}
+            plusItems={extras.plusItems}
+            tool={extras.tool}
             onFiles={connected ? addFiles : undefined}
             emoji={{ ...emoji, button: w.stickers.button }}
             pickerLabels={{ dialog: w.stickers.button, tabs: w.stickers.tabs }}
@@ -1359,6 +1373,7 @@ function Conversation({
             }
           />
         </footer>
+        {autopilot?.dialog}
         {dropping && (
           <div className="wa-conv__drop" aria-hidden="true">
             <Icon name="attach" size={20} />
@@ -1413,6 +1428,9 @@ function readDossierPref(): boolean {
   }
   return window.innerWidth >= 1380;
 }
+
+/** The latest conversation first, as the server lists them. */
+const byLatest = (a: WhatsAppChat, b: WhatsAppChat) => (b.lastAt ?? "").localeCompare(a.lastAt ?? "");
 
 function matchesChatFilter(chat: WhatsAppChat, chatFilter: WhatsAppChatFilter): boolean {
   switch (chatFilter) {
@@ -1524,12 +1542,13 @@ export function WhatsAppPage({
     setCrmOpen((prev) => !prev);
   };
 
-  const chats = useWhatsAppChats(org.id, account?.mine ? account.id : null, {
+  const mine = account?.mine ? account.id : null;
+  const chats = useWhatsAppChats(org.id, mine, {
     q: debouncedQ || undefined,
     filter: chatFilter,
   });
   // Shares React Query cache with Conversation so deep-linked chats populate the dossier immediately.
-  const openMessages = useWhatsAppMessages(org.id, account?.mine ? account.id : null, chatId);
+  const openMessages = useWhatsAppMessages(org.id, mine, chatId);
 
   const all = chats.data?.pages.flatMap((page) => page.chats) ?? [];
   const needle = filter.trim().toLowerCase();
@@ -1545,6 +1564,34 @@ export function WhatsAppPage({
       (digits.length > 0 && Boolean(chat.phone?.includes(digits)))
     );
   });
+  /**
+   * With no search and no filter the list opens on what waits on the person, then every other conversation. The
+   * list comes a page at a time, the latest first, so an older conversation that waits may be past what is loaded:
+   * those are asked for apart, and only while the number's own counts say some are missing.
+   */
+  const plain = chatFilter === "all" && !needle && !debouncedQ;
+  const settled = plain && chats.data !== undefined;
+  const missesTurn = settled && (account?.needsPersonCount ?? 0) > all.filter(waitsForPerson).length;
+  const missesReady = settled && (account?.suggestionsCount ?? 0) > all.filter((chat) => chat.suggestion).length;
+  const turn = useWhatsAppChats(org.id, missesTurn ? mine : null, { filter: "needs_person" });
+  const ready = useWhatsAppChats(org.id, missesReady ? mine : null, { filter: "suggestions" });
+  const loadedIds = new Set(all.map((chat) => chat.id));
+  // A server that doesn't know a filter answers with every conversation: only what waits is taken from it. What
+  // the loaded pages don't hold is older than all of them, so it goes after theirs, each conversation once.
+  const beyond = plain
+    ? [
+        ...new Map(
+          [
+            ...(turn.data?.pages.flatMap((page) => page.chats) ?? []).filter(waitsForPerson),
+            ...(ready.data?.pages.flatMap((page) => page.chats) ?? []).filter((chat) => Boolean(chat.suggestion)),
+          ]
+            .filter((chat) => !loadedIds.has(chat.id))
+            .map((chat) => [chat.id, chat]),
+        ).values(),
+      ].sort(byLatest)
+    : [];
+  const waitingRows = plain ? [...shown.filter(waitsOnPerson), ...beyond] : [];
+  const restRows = waitingRows.length > 0 ? shown.filter((chat) => !waitsOnPerson(chat)) : shown;
 
   if (overview.isError && !overview.data) {
     return <ErrorState error={overview.error} onRetry={() => void overview.refetch()} />;
@@ -1587,70 +1634,143 @@ export function WhatsAppPage({
   const waiting = account.status !== "connected";
   const activeChat = chatId ? (openMessages.data?.pages[0]?.chat ?? all.find((c) => c.id === chatId) ?? null) : null;
   const showDossier = dossierOpen && !crmOpen && Boolean(activeChat) && account.mine;
-  const filtered = Boolean(needle) || chatFilter !== "all";
+  const filterOn = chatFilter !== "all";
+  // How many conversations a filter holds, where the number tells it. Its count of unread is of messages, which is
+  // not what "Não lidas" lists: beside the other two it would read as conversations.
+  const filterCount = (key: WhatsAppChatFilter) =>
+    key === "suggestions"
+      ? (account.suggestionsCount ?? 0)
+      : key === "needs_person"
+        ? (account.needsPersonCount ?? 0)
+        : 0;
+  // Over a filtered list: how many conversations it holds, where that is known (all of them loaded, or the number's
+  // own count of them).
+  const listed =
+    !chats.hasNextPage && chats.data !== undefined
+      ? shown.length
+      : !needle && (chatFilter === "suggestions" || chatFilter === "needs_person")
+        ? filterCount(chatFilter)
+        : undefined;
+  const canNew = account.mine && account.status === "connected";
+  const canSwitchAgent = account.manage && Boolean(account.agentId);
+  const canAutoReply = account.manage && account.autoReply !== undefined;
+  // One number and nothing to do with it: its name is a title, not a button that opens one line.
+  const numberMenu = accounts.length > 1 || canNew || canSwitchAgent || canAutoReply || account.manage || manage;
+  const numberName = (
+    <>
+      <WhatsAppMark size={20} />
+      <span className="wa-side__number-name">{account.label}</span>
+    </>
+  );
+  const row = (chat: WhatsAppChat, said?: RowSaid) => (
+    <ChatRow
+      key={chat.id}
+      chat={chat}
+      photo={whatsappPhotoUrl(org.id, account.id, chat)}
+      active={chat.id === chatId}
+      said={said}
+      onOpen={() => onPick({ account: account.id, chat: chat.id })}
+      w={w}
+    />
+  );
+  // A filter's name over its list says of every row what the row's own mark would.
+  const filterSays: RowSaid | undefined =
+    chatFilter === "needs_person"
+      ? "turn"
+      : chatFilter === "suggestions"
+        ? "ready"
+        : chatFilter === "awaiting_reply"
+          ? "awaiting"
+          : undefined;
+  const moreChats = chats.hasNextPage && (!needle || answered) && (
+    <Button
+      className="wa-side__more"
+      variant="ghost"
+      size="sm"
+      loading={chats.isFetchingNextPage}
+      onClick={() => void chats.fetchNextPage()}
+    >
+      {w.loadMoreChats}
+    </Button>
+  );
+  const grouped = waitingRows.length > 0;
   return (
     <div className="wa" data-open={chatId ? "chat" : "list"} data-dossier={showDossier ? "open" : undefined}>
       <aside className="wa-side" aria-label={w.title}>
         <header className="wa-side__head">
+          {/* The number is the column's title: its name says where the person is, and its menu holds the other
+              numbers and what is done with this one. */}
           <h1 className="wa-side__title">
-            <WhatsAppMark size={20} />
-            {w.title}
-          </h1>
-          <Menu
-            align="end"
-            label={w.more}
-            trigger={<Button variant="ghost" size="sm" iconOnly icon="more" aria-label={w.more} />}
-          >
-            {account.mine && account.status === "connected" && (
-              <MenuItem icon="edit" onSelect={() => setDialog("newChat")}>
-                {w.newChat}
-              </MenuItem>
-            )}
-            {account.manage && account.agentId && (
-              <MenuItem
-                icon="agent"
-                onSelect={() =>
-                  update.mutate(
-                    { accountId: account.id, agentOn: !account.agentOn },
-                    {
-                      onSuccess: (saved) => toast.show(saved.agentOn ? w.agent.turnedOn : w.agent.turnedOff),
-                      onError: (e) => toast.show(say(e), "error"),
-                    },
-                  )
+            <span className="ac-visually-hidden">{w.title}</span>
+            {numberMenu ? (
+              <Menu
+                className="wa-number-menu"
+                align="start"
+                label={w.numberMenu}
+                trigger={
+                  <button type="button" className="wa-side__number" aria-label={`${w.account}: ${account.label}`}>
+                    {numberName}
+                    <Icon name="chevronDown" size={16} />
+                  </button>
                 }
               >
-                {account.agentOn ? w.agent.turnOff : w.agent.turnOn}
-              </MenuItem>
+                {accounts.map((a) => (
+                  <MenuItem
+                    key={a.id}
+                    leading={<StatusDot status={a.status} />}
+                    description={a.status === "connected" ? showPhone(a.phone) : w.status[a.status]}
+                    current={a.id === account.id}
+                    onSelect={() => {
+                      if (a.id !== account.id) onPick({ account: a.id });
+                    }}
+                  >
+                    {a.label}
+                  </MenuItem>
+                ))}
+                {(canNew || canSwitchAgent || canAutoReply || account.manage || manage) && <MenuSeparator />}
+                {canNew && (
+                  <MenuItem icon="edit" onSelect={() => setDialog("newChat")}>
+                    {w.newChat}
+                  </MenuItem>
+                )}
+                {canSwitchAgent && (
+                  <MenuItem
+                    icon="agent"
+                    onSelect={() =>
+                      update.mutate(
+                        { accountId: account.id, agentOn: !account.agentOn },
+                        {
+                          onSuccess: (saved) => toast.show(saved.agentOn ? w.agent.turnedOn : w.agent.turnedOff),
+                          onError: (e) => toast.show(say(e), "error"),
+                        },
+                      )
+                    }
+                  >
+                    {account.agentOn ? w.agent.turnOff : w.agent.turnOn}
+                  </MenuItem>
+                )}
+                {canAutoReply && (
+                  <MenuItem icon="bolt" onSelect={() => setDialog("autoReply")}>
+                    {w.autoReplyMenu}
+                  </MenuItem>
+                )}
+                {account.manage && (
+                  <MenuItem icon="settings" onSelect={() => setDialog("settings")}>
+                    {w.manage}
+                  </MenuItem>
+                )}
+                {manage && (
+                  <MenuItem icon="plus" onSelect={() => setDialog("connect")}>
+                    {w.connectAnother}
+                  </MenuItem>
+                )}
+              </Menu>
+            ) : (
+              <span className="wa-side__number">{numberName}</span>
             )}
-            {account.manage && account.autoReply !== undefined && (
-              <MenuItem icon="bolt" onSelect={() => setDialog("autoReply")}>
-                {w.autoReplyMenu}
-              </MenuItem>
-            )}
-            {account.manage && (
-              <MenuItem icon="settings" onSelect={() => setDialog("settings")}>
-                {w.manage}
-              </MenuItem>
-            )}
-            {manage && (
-              <MenuItem icon="plus" onSelect={() => setDialog("connect")}>
-                {w.connectAnother}
-              </MenuItem>
-            )}
-          </Menu>
+          </h1>
         </header>
         <div className="wa-side__tools">
-          <Select
-            aria-label={w.account}
-            value={account.id}
-            onValueChange={(id) => onPick({ account: id })}
-            options={accounts.map((a) => ({
-              value: a.id,
-              label: a.label,
-              description: a.status === "connected" ? showPhone(a.phone) : w.status[a.status],
-              leading: <StatusDot status={a.status} />,
-            }))}
-          />
           <SearchInput
             value={filter}
             // As long as the server takes a search.
@@ -1658,61 +1778,36 @@ export function WhatsAppPage({
             onChange={(e) => setFilter(e.target.value)}
             placeholder={w.search}
             aria-label={w.search}
+            end={
+              <Menu
+                align="end"
+                label={w.filters.label}
+                trigger={
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    iconOnly
+                    icon="filter"
+                    aria-label={filterOn ? `${w.filters.label}: ${w.filters[chatFilter]}` : w.filters.label}
+                    title={w.filters.label}
+                    data-on={filterOn ? "" : undefined}
+                  />
+                }
+              >
+                <MenuRadioGroup
+                  label={w.filters.label}
+                  value={chatFilter}
+                  onValueChange={(key) => setChatFilter(key as WhatsAppChatFilter)}
+                  options={CHAT_FILTERS.map((key) => ({
+                    value: key,
+                    label: w.filters[key],
+                    hint: filterCount(key) > 0 ? shownCount(filterCount(key)) : undefined,
+                  }))}
+                />
+              </Menu>
+            }
           />
-          {/* biome-ignore lint/a11y/useSemanticElements: compact horizontal filter chip strip */}
-          <div className="wa-filters" role="group" aria-label={w.filters.label}>
-            {CHAT_FILTERS.map((key) => {
-              const badge =
-                key === "suggestions"
-                  ? (account.suggestionsCount ?? 0)
-                  : key === "needs_person"
-                    ? (account.needsPersonCount ?? 0)
-                    : key === "unread"
-                      ? (account.unreadCount ?? 0)
-                      : 0;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  className="wa-filter"
-                  data-active={chatFilter === key || undefined}
-                  aria-pressed={chatFilter === key}
-                  onClick={() => setChatFilter(key)}
-                >
-                  <span>{w.filters[key]}</span>
-                  {badge > 0 && <CountBadge>{badge > 99 ? "99+" : badge}</CountBadge>}
-                </button>
-              );
-            })}
-          </div>
         </div>
-        {account.manage && !waiting && account.teamDoug !== undefined && (
-          <div className="wa-side__doug ac-actline">
-            <span className="ac-hintline">
-              <span>{w.doug.ask}</span>
-              <InfoHint name={w.doug.about}>{w.doug.hint}</InfoHint>
-            </span>
-            <Segmented
-              size="sm"
-              label={w.doug.ask}
-              value={account.teamDoug ? "yes" : "no"}
-              disabled={update.isPending}
-              options={[
-                { value: "yes", label: w.doug.yes },
-                { value: "no", label: w.doug.no },
-              ]}
-              onValueChange={(v) =>
-                update.mutate(
-                  { accountId: account.id, teamDoug: v === "yes" },
-                  {
-                    onSuccess: (saved) => toast.show(saved.teamDoug ? w.doug.on : w.doug.off),
-                    onError: (e) => toast.show(say(e), "error"),
-                  },
-                )
-              }
-            />
-          </div>
-        )}
         {waiting && (
           <div className="wa-side__notice" role="status">
             <StatusDot status={account.status} />
@@ -1724,7 +1819,7 @@ export function WhatsAppPage({
             )}
           </div>
         )}
-        <div className="wa-side__list">
+        <div className="wa-side__list" data-groups={grouped || filterOn ? "" : undefined}>
           {!account.mine ? (
             <EmptyState size="inline" title={w.empty.notMineTitle}>
               {w.empty.notMineText}
@@ -1735,34 +1830,63 @@ export function WhatsAppPage({
             <span className="wa-side__wait" role="status">
               <Spinner />
             </span>
+          ) : grouped ? (
+            <>
+              {/* What waits on the person first: a conversation the agent left to them, or a reply ready to send. */}
+              <section className="wa-group" aria-labelledby="wa-group-waiting">
+                <GroupHeading id="wa-group-waiting" title={w.sections.waiting} count={waitingRows.length} />
+                <div className="wa-group__rows">{waitingRows.map((chat) => row(chat, "turn"))}</div>
+                {(turn.hasNextPage || ready.hasNextPage) && (
+                  <Button
+                    className="wa-side__more"
+                    variant="ghost"
+                    size="sm"
+                    loading={turn.isFetchingNextPage || ready.isFetchingNextPage}
+                    onClick={() => {
+                      if (turn.hasNextPage) void turn.fetchNextPage();
+                      if (ready.hasNextPage) void ready.fetchNextPage();
+                    }}
+                  >
+                    {w.loadMoreChats}
+                  </Button>
+                )}
+              </section>
+              {(restRows.length > 0 || moreChats) && (
+                <section className="wa-group" aria-labelledby="wa-group-rest">
+                  <GroupHeading id="wa-group-rest" title={w.sections.rest} />
+                  <div className="wa-group__rows">{restRows.map((chat) => row(chat))}</div>
+                  {moreChats}
+                </section>
+              )}
+            </>
+          ) : filterOn ? (
+            // A filter stays said over what it left, with the way out of it.
+            <section className="wa-group" aria-labelledby="wa-group-filter">
+              <GroupHeading
+                id="wa-group-filter"
+                title={w.filters[chatFilter]}
+                count={listed}
+                aside={
+                  <Button variant="link" onClick={() => setChatFilter("all")}>
+                    {w.filters.clear}
+                  </Button>
+                }
+              />
+              {shown.length === 0 ? (
+                <EmptyState size="inline" title={w.empty.noMatch} />
+              ) : (
+                <div className="wa-group__rows">{shown.map((chat) => row(chat, filterSays))}</div>
+              )}
+              {moreChats}
+            </section>
           ) : shown.length === 0 ? (
-            <EmptyState size="inline" title={filtered ? w.empty.noMatch : w.empty.noChatsTitle}>
-              {filtered ? undefined : w.empty.noChatsText}
+            <EmptyState size="inline" title={needle ? w.empty.noMatch : w.empty.noChatsTitle}>
+              {needle ? undefined : w.empty.noChatsText}
             </EmptyState>
           ) : (
             <>
-              {shown.map((chat) => (
-                <ChatRow
-                  key={chat.id}
-                  chat={chat}
-                  photo={whatsappPhotoUrl(org.id, account.id, chat)}
-                  active={chat.id === chatId}
-                  suggestMode={account.agentMode === "suggest"}
-                  onOpen={() => onPick({ account: account.id, chat: chat.id })}
-                  w={w}
-                />
-              ))}
-              {chats.hasNextPage && (!needle || answered) && (
-                <Button
-                  className="wa-side__more"
-                  variant="ghost"
-                  size="sm"
-                  loading={chats.isFetchingNextPage}
-                  onClick={() => void chats.fetchNextPage()}
-                >
-                  {w.loadMoreChats}
-                </Button>
-              )}
+              <div className="wa-group__rows">{shown.map((chat) => row(chat))}</div>
+              {moreChats}
             </>
           )}
         </div>
@@ -1845,8 +1969,11 @@ export function WhatsAppPage({
   );
 }
 
-/** A message's words with the addresses in it as links, opened in a new tab (the same rule as the phone's). */
-function BubbleText({ text }: { text: string }) {
+/**
+ * A message's words with the addresses in it as links, opened in a new tab (the same rule as the phone's). `room`: a
+ * bubble whose time may share the words' last line keeps the time's room after them (`placeTimes` sizes it).
+ */
+function BubbleText({ text, room }: { text: string; room?: boolean }) {
   const parts = useMemo(() => linkParts(text), [text]);
   return (
     <span className="wa-bubble__text">
@@ -1866,6 +1993,7 @@ function BubbleText({ text }: { text: string }) {
           part.text
         ),
       )}
+      {room && <span className="wa-bubble__room" aria-hidden="true" />}
     </span>
   );
 }

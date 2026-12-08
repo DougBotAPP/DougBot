@@ -7649,6 +7649,11 @@ html:not([data-pointer]) .ac-react:focus-visible {
 .ac-composer__tools:empty {
   display: none;
 }
+/* The box's own tool (a menu of what an AI writes here): its button is one of the bar's, the span around it draws
+   nothing. */
+.ac-composer__tool {
+  display: contents;
+}
 /* In the column the height comes from the text (Composer measures it); `flex: 1` from the row layout above would
    pin it to its minimum. */
 .ac-composer textarea {
@@ -10465,7 +10470,7 @@ html:not([data-pointer]) .ac-grouphead__title > button:focus-visible {
   min-width: 0;
   height: 100%;
   margin: 0;
-  padding: 0 36px 0 36px;
+  padding: 0 calc(36px + var(--end-room, 0px)) 0 36px;
   border: 0;
   border-radius: inherit;
   background: transparent;
@@ -10482,7 +10487,7 @@ html:not([data-pointer]) .ac-grouphead__title > button:focus-visible {
 /* The end's room is the × or the "/" hint's: while neither shows, the words take it ("Buscar arquivos" whole at 320). */
 .ac-searchfield:not(:has(> .ac-searchfield__clear, > .ac-searchfield__hint)) .ac-searchfield__input,
 .ac-searchfield:focus-within:not(:has(> .ac-searchfield__clear)) .ac-searchfield__input {
-  padding-right: var(--control-px-sm);
+  padding-right: calc(var(--control-px-sm) + var(--end-room, 0px));
 }
 .ac-toolbar .ac-searchfield__icon,
 .ac-searchfield--sm .ac-searchfield__icon {
@@ -10499,7 +10504,7 @@ html:not([data-pointer]) .ac-grouphead__title > button:focus-visible {
 }
 .ac-searchfield__hint {
   position: absolute;
-  right: 10px;
+  right: calc(10px + var(--end-room, 0px));
   top: 50%;
   transform: translateY(-50%);
   display: inline-flex;
@@ -10529,7 +10534,7 @@ html:not([data-pointer]) .ac-grouphead__title > button:focus-visible {
 .ac-searchfield__clear {
   --in: calc((var(--tool-h, var(--control-h-md)) - 22px) / 2);
   position: absolute;
-  right: var(--in);
+  right: calc(var(--in) + var(--end-room, 0px));
   top: 50%;
   transform: translateY(-50%);
   display: inline-grid;
@@ -10548,6 +10553,32 @@ html:not([data-pointer]) .ac-grouphead__title > button:focus-visible {
 html:not([data-pointer]) .ac-searchfield__clear:focus-visible {
   outline: none;
   box-shadow: var(--field-ring);
+}
+/* A control that stays at the field's end (a filter menu's button): as far from the end as from the top and bottom
+   (`--end-in`), its corner the field's less that room. `--end-room` is what it takes from the words, the × and the
+   key hint, which all stop before it. */
+.ac-searchfield:has(> .ac-searchfield__end) {
+  --end-in: 4px;
+  --end-room: calc(var(--tool-h, var(--control-h-md)) - var(--end-in));
+}
+.ac-searchfield__end {
+  position: absolute;
+  inset-block: var(--end-in);
+  right: var(--end-in);
+  display: flex;
+}
+.ac-searchfield__end > .ac-btn {
+  width: calc(var(--tool-h, var(--control-h-md)) - var(--end-in) * 2);
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  border-radius: calc(var(--tool-r, var(--control-r-md)) - var(--end-in));
+}
+/* A filter that is narrowing the list keeps its button lit, so a list shorter than usual says why. */
+.ac-searchfield__end > .ac-btn[data-on] {
+  background: var(--plate);
+  color: var(--ink);
 }
 
 .ac-filtertoggle {
@@ -11059,9 +11090,10 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
   .ac-chipfield__input {
     font-size: 16px;
   }
-  /* The "/" hint doesn't show here (below): an empty field's words take its room. */
+  /* The "/" hint doesn't show here (below): an empty field's words take its room, never the room of a control that
+     stays at the field's end. */
   .ac-searchfield:not(:has(> .ac-searchfield__clear)) .ac-searchfield__input {
-    padding-right: var(--control-px-sm);
+    padding-right: calc(var(--control-px-sm) + var(--end-room, 0px));
   }
   /* No keyboard hints: a button's keys (its `kbd` or a key among its words), the send button's, a search field's,
      the palette's and a menu's. */
