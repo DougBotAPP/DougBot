@@ -70,7 +70,7 @@ describe("the door the pages knock on checks every call against its window", () 
             ? COVER_COMMANDS.includes(command)
             : label === MAIN_LABEL
               ? false
-              : (WINDOW_COMMANDS[label] ?? []).includes(command);
+              : ((WINDOW_COMMANDS as Readonly<Record<string, readonly string[]>>)[label] ?? []).includes(command);
         if (listed) continue;
         // Never run: the table says no before the command is looked at.
         await expect(dispatch(command, {}, label)).rejects.toBe(`${command} not allowed for ${label}`);

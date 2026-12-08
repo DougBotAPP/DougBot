@@ -341,8 +341,20 @@ export const thisMac = {
    * The window goes to a server of the app's list on its own first page (its sign-in when the app has no session
    * there). An app without it refuses: the caller falls back to the app's servers window.
    */
-  openServer: (server: string) => invoke<unknown>({ kind: "openServer", server }),
+  openServer: (server: string, options?: { newWindow?: boolean }) =>
+    invoke<unknown>({ kind: "openServer", server, ...(options?.newWindow ? { newWindow: true } : {}) }),
+  /** One more window of the app on this page's server, beside this one (ADR doug-0156). An older app refuses it. */
+  newWindow: () => invoke<unknown>({ kind: "newWindow" }),
 };
+
+/**
+ * The app keeps a window per server, several open at once (`serverWindows` in `window.__agentesDesktop`, ADR
+ * doug-0156): a workspace of another server opens in that server's own window and this one stays where it is. An older
+ * app moves this window there instead.
+ */
+export const desktopServerWindows = () =>
+  inDesktopApp() &&
+  (window as { __agentesDesktop?: { serverWindows?: unknown } }).__agentesDesktop?.serverWindows === true;
 
 /** The app lists every server's workspaces (`workspaces` in `window.__agentesDesktop`, ADR 0154); older apps don't. */
 export const desktopListsWorkspaces = () =>

@@ -15,7 +15,7 @@ import { register } from "./ipc";
 import * as island from "./island";
 import { type AppExit, beginQuit, reopen } from "./lifecycle";
 import * as localApps from "./local-apps";
-import { mainWindow } from "./main-ref";
+import { allServerWindows, openServerOrigins } from "./main-ref";
 import * as main from "./main-window";
 import * as menuActions from "./menu-actions";
 import * as menus from "./menus";
@@ -24,6 +24,7 @@ import { takeNoticeClick } from "./notify";
 import { inspectorBuild, isMac } from "./paths";
 import { hardenSession, installProtocol } from "./protocol";
 import * as servers from "./servers";
+import * as sessions from "./sessions";
 import * as tray from "./tray";
 import * as ui from "./ui-windows";
 import * as windowState from "./window-state";
@@ -39,7 +40,10 @@ export function windowHooks(): Partial<AppHooks> {
     ready: (started) => openFirstWindows(started),
     resizePage: ui.resizePage,
     mainPageUrl: main.pageUrl,
-    showUrl: main.showUrl,
+    showUrl: (url, options) => main.showUrl(url, options),
+    openOrigins: () => [...openServerOrigins()],
+    serverMoved: main.serverMoved,
+    serverRemoved: main.serverRemoved,
     openLocalApp: (orgId, appId) => localApps.openLocalAppWindow({ orgId, appId }),
     openMain: (page) => {
       if (page) {
@@ -58,14 +62,14 @@ export function windowHooks(): Partial<AppHooks> {
       ui.present(name);
     },
     prepareToLeave: () => {
-      // The main window's place is kept and every window hides at once; the children then stop in peace.
+      // Every server window's place is kept and every window hides at once; the children then stop in peace.
       cover.dispose();
-      const win = mainWindow();
-      if (win) windowState.remember(win, false);
+      const shown = allServerWindows();
+      for (const entry of shown) windowState.remember(entry.window, false, Date.now(), entry.serverOrigin);
       windowState.flushNow();
       main.setLeaving();
       ui.setLeaving();
-      win?.hide();
+      for (const entry of shown) entry.window.hide();
       notch.window()?.hide();
       ui.hideAll();
       localApps.closeAllLocalAppWindows();
@@ -146,16 +150,23 @@ export function installShell(): void {
   });
 }
 
-/** Once the app is ready: the session's policy, the pages' scheme, the facts the main window's page reads, and what it shows first. */
+/** Once the app is ready: the sessions' policy, the pages' scheme, the facts the server windows' pages read, and what they show first. */
 export function prepareSession(): void {
   installProtocol({ theme: () => cover.savedTheme() });
-  hardenSession((url) => {
+  const isServerPage = (url: string) => {
     try {
       return servers.get().servers.includes(new URL(url).origin);
     } catch {
       return false;
     }
+  };
+  // Every session a server window loads in gets the same policy and downloads: the default one now, a server's own
+  // partition when its first window is made (docs/adr/doug-0156-desktop-multi-server-windows.md).
+  sessions.setSessionPreparer((target) => {
+    hardenSession(isServerPage, target);
+    main.wireDownloads(target);
   });
+  sessions.prepare(sessions.DEFAULT_PARTITION);
   graphics.publishFacts();
   precompute();
   // The main window's page may ask for them the moment it starts: in memory, no disk and no program.
@@ -185,7 +196,8 @@ export function openFirstWindows(started: BootResult): void {
     } catch {
       page = null;
     }
-    void main.open(page).catch(() => {});
+    // Every server that had a window at the last quit opens again, side by side; the one last chosen in front.
+    void main.openAtStart(page).catch(() => {});
   }
   if (resume) ui.present(resume.window);
   // The last opening with the graphics card never painted: this one draws without it, and Preferences says so (when it

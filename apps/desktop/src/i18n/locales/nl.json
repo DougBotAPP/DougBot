@@ -140,6 +140,7 @@
       "stopped": "{{agent}} gebruikt je apps niet meer"
     },
     "open": "DougBot openen",
+    "newWindow": "Nieuw venster",
     "prefs": "Voorkeuren…",
     "quit": "DougBot afsluiten",
     "pausedFor1h": "1 uur gepauzeerd",
@@ -372,6 +373,7 @@
     "hereTailnet": "Draait hier · op je Tailscale-netwerk",
     "open": "Openen",
     "openNow": "Nu open",
+    "openNewWindow": "Openen in nieuw venster",
     "add": "Een server toevoegen…",
     "manage": "Servers beheren…",
     "more": "Meer voor {{host}}",
@@ -994,6 +996,7 @@
     "quit": "DougBot afsluiten",
     "servers": "Servers",
     "file": "Archief",
+    "newWindow": "Nieuw venster",
     "newChannel": "Nieuw kanaal",
     "newAgent": "Nieuwe agent",
     "search": "Zoeken of vragen…",

@@ -88,7 +88,7 @@ test("the cover and the window's ground follow the person's own theme, then the 
   expect(css).toMatch(/@media \(prefers-color-scheme: light\) \{\s*:root:not\(\[data-theme\]\) \.cover \{/);
   const cover = read(join(MAIN, "cover.ts"));
   // `page_ready` takes the site's choice and keeps it; the cover page gets it before it paints, its ground too.
-  expect(cover).toContain("export function pageReady(theme: unknown): void {\n  rememberTheme(theme);");
+  expect(cover).toContain("  pageReady(theme: unknown): void {\n    rememberTheme(theme);");
   expect(cover).toContain('register(\n    "cover_hide"');
   // The script runs where `<html>` doesn't exist yet and sets it once parsed; where it exists, at once.
   const script = themeScript("light");
@@ -205,12 +205,14 @@ describe("what the cover keeps of a theme and of a page that never painted", () 
 
   test("a retry clears the web cache and nothing the person signed in with or typed", () => {
     const cover = read(join(MAIN, "cover.ts"));
-    // `cover_retry` with `fresh` empties the HTTP cache of the default session, and only that.
-    expect(cover).toContain(".session.defaultSession.clearCache()");
+    // `cover_retry` with `fresh` empties the HTTP cache of the window's own session, and only that (ADR doug-0156).
+    expect(cover).toMatch(/sessionOf\(partition\)\s*\.clearCache\(\)/);
     expect(cover).not.toMatch(/clearStorageData|clearData|cookies\.(remove|set)|clearAuthCache|clearHostResolverCache/);
     const retry = cover.slice(cover.indexOf('"cover_retry"'), cover.indexOf('register("cover_server"'));
     expect(retry).toContain("const fresh = args.fresh === true;");
-    expect(retry).toMatch(/if \(fresh\) \{\s+clearHttpCache\(loadAgain\);\s+return;/);
+    expect(retry).toMatch(
+      /if \(fresh\) \{\s+clearHttpCache\(\(\) => cover\.loadAgain\(\), cover\.owner\.partition\);\s+return;/,
+    );
     // Only the cover asks it, and the log says why (80 characters at most).
     expect(retry).toContain("args.why.length <= 80");
     expect(cover).toContain("const only = [LABEL] as const;");
