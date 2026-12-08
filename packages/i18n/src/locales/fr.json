@@ -23874,6 +23874,11 @@
       "monthlyHint": "Ce que cet agent peut dépenser en génération de médias sur un mois. 0 le désactive.",
       "askAbove": "Demander une approbation au-delà de",
       "askAboveHint": "Une génération plus chère devient une demande d'approbation dans le chat. Vide : il ne demande jamais.",
+      "via": "Créer des images avec",
+      "viaHint": "Les crédits du Portefeuille, ou l’abonnement ChatGPT (Codex) ou Gemini connecté sur un ordinateur dans Comptes d’IA. Avec un abonnement, les images ne coûtent aucun crédit, seulement les limites du forfait.",
+      "viaWallet": "Crédits du Portefeuille",
+      "viaCodex": "Abonnement ChatGPT (Codex)",
+      "viaGemini": "Abonnement Gemini",
       "never": "Ne demande jamais",
       "spent": "{{spent}} sur {{monthly}} crédits utilisés ce mois-ci"
     }

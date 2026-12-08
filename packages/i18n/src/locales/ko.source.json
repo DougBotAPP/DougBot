@@ -55725,6 +55725,21 @@
   "mediaGen.agent.askAboveHint": {
     "value": "A generation that costs more becomes an approval request in the chat. Empty: it never asks."
   },
+  "mediaGen.agent.via": {
+    "value": "Make images with"
+  },
+  "mediaGen.agent.viaHint": {
+    "value": "Wallet credits, or the ChatGPT (Codex) or Gemini subscription signed in under AI accounts. With a subscription, images spend no credits, only the plan's own limits."
+  },
+  "mediaGen.agent.viaWallet": {
+    "value": "Wallet credits"
+  },
+  "mediaGen.agent.viaCodex": {
+    "value": "ChatGPT subscription (Codex)"
+  },
+  "mediaGen.agent.viaGemini": {
+    "value": "Gemini subscription"
+  },
   "mediaGen.agent.never": {
     "value": "Never asks"
   },

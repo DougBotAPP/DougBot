@@ -71,6 +71,13 @@ import { isPersonalWorkspace } from "./workspace-mode";
 
 const { agents, connectorConnections, importItems, machines, organizationMembers, providerCredentials } = schema;
 
+/**
+ * Where an agent's `generate_image` draws (docs/adr/doug-0159-images-from-a-plan.md): the workspace's credits
+ * (`wallet`, ADR doug-0011), or a ChatGPT (`codex`) or Gemini (`antigravity`) plan signed in on a connected computer.
+ */
+export const MEDIA_IMAGE_VIAS = ["wallet", "codex", "antigravity"] as const;
+export type MediaImageVia = (typeof MEDIA_IMAGE_VIAS)[number];
+
 export type Agent = typeof agents.$inferSelect;
 
 export const HANDLE_PATTERN = /^[a-z0-9][a-z0-9_-]{1,31}$/;
@@ -127,6 +134,8 @@ export interface AgentInput {
   mediaMonthlyCredits?: number;
   /** A generation priced above this many credits waits for a person's approval (ADR doug-0011); null: never asks. */
   mediaAskAbove?: number | null;
+  /** Where its `generate_image` draws (docs/adr/doug-0159-images-from-a-plan.md): one of `MEDIA_IMAGE_VIAS`. */
+  mediaImageVia?: MediaImageVia;
   /** Its voice on calls and when it tells a message (ADR doug-0006): one of `LIVE_VOICES`; null: picked from its id. */
   voice?: string | null;
   /** Its autonomy brakes (ADR 0131), stored as `autonomySettings` reads them. */
@@ -207,6 +216,9 @@ export async function validateAgentFields(db: Database, orgId: string, input: Pa
     )
   ) {
     throw new ValidationError("mediaMonthlyCredits must be a whole number from 0");
+  }
+  if (input.mediaImageVia !== undefined && !MEDIA_IMAGE_VIAS.includes(input.mediaImageVia)) {
+    throw new ValidationError(`mediaImageVia must be one of ${MEDIA_IMAGE_VIAS.join(", ")}`);
   }
   if (
     input.mediaAskAbove != null &&
@@ -1079,6 +1091,10 @@ export const agentView = (a: Agent) => ({
   /** What its media generation may spend (ADR doug-0011). */
   mediaMonthlyCredits: a.mediaMonthlyCredits,
   mediaAskAbove: a.mediaAskAbove ?? null,
+  /** Where its `generate_image` draws (docs/adr/doug-0159-images-from-a-plan.md). */
+  mediaImageVia: (MEDIA_IMAGE_VIAS.includes(a.mediaImageVia as MediaImageVia)
+    ? a.mediaImageVia
+    : "wallet") as MediaImageVia,
   /** Its voice on calls (ADR doug-0006): the one picked, or the one its id gives. */
   voice: liveVoiceFor(a.id, a.voice),
   /** Whether a person picked it (else it follows `liveVoiceFor`). */

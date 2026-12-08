@@ -24507,6 +24507,11 @@
       "monthlyHint": "Ile ten agent może wydać w miesiącu na generowanie mediów. 0 wyłącza.",
       "askAbove": "Proś o zatwierdzenie powyżej",
       "askAboveHint": "Droższe generowanie staje się prośbą o zatwierdzenie na czacie. Puste: nigdy nie prosi.",
+      "via": "Twórz obrazy za pomocą",
+      "viaHint": "Kredyty z Portfela albo subskrypcja ChatGPT (Codex) lub Gemini zalogowana na połączonym komputerze w Kontach AI. Z subskrypcją obrazy nie zużywają kredytów, tylko limity planu.",
+      "viaWallet": "Kredyty z Portfela",
+      "viaCodex": "Subskrypcja ChatGPT (Codex)",
+      "viaGemini": "Subskrypcja Gemini",
       "never": "Nigdy nie prosi",
       "spent": "Wykorzystano {{spent}} z {{monthly}} kredytów w tym miesiącu"
     }

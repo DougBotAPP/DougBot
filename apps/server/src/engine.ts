@@ -662,6 +662,8 @@ export function buildEngine(o: EngineOptions) {
     egressUpstream: (orgId) => fixedIp.upstream(orgId),
     egressUpstreamFailed: (orgId) => void fixedIp.failing(orgId).catch(() => undefined),
   });
+  // An agent's pictures drawn on a ChatGPT or Gemini plan go through the computers (docs/adr/doug-0159).
+  media.machines = machineHub;
   // Live files (ADR 0196): the documents this process hosts, for people's sockets and for agents' tools, which may run
   // in any process. A change crosses processes through the database and pub/sub, so it names this one (`replicaId`).
   const liveDeps: LiveDeps = {

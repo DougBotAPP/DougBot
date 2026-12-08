@@ -365,6 +365,12 @@ export const agents = pgTable(
     mediaMonthlyCredits: integer().notNull().default(5000),
     mediaAskAbove: integer().default(500),
     /**
+     * Where its `generate_image` draws (docs/adr/doug-0159-images-from-a-plan.md): `wallet` (credits, ADR doug-0011),
+     * `codex` (a ChatGPT plan's own image tool) or `antigravity` (a Gemini plan's), on a computer where its account or
+     * its owner's is signed in. Created by `EXTRA_COLUMNS`.
+     */
+    mediaImageVia: text().notNull().default("wallet"),
+    /**
      * Its voice on calls and when it tells a message (ADR doug-0006): one of `LIVE_VOICES`. Null: one picked from its id
      * (`liveVoiceFor`). Created by `EXTRA_COLUMNS`.
      */

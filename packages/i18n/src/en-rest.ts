@@ -21747,6 +21747,12 @@ export const enRest = {
       monthlyHint: "How much this agent may spend generating media in a month. 0 turns it off.",
       askAbove: "Ask for approval above",
       askAboveHint: "A generation that costs more becomes an approval request in the chat. Empty: it never asks.",
+      via: "Make images with",
+      viaHint:
+        "Wallet credits, or the ChatGPT (Codex) or Gemini subscription signed in under AI accounts. With a subscription, images spend no credits, only the plan's own limits.",
+      viaWallet: "Wallet credits",
+      viaCodex: "ChatGPT subscription (Codex)",
+      viaGemini: "Gemini subscription",
       never: "Never asks",
       spent: "{{spent}} of {{monthly}} credits used this month",
     },

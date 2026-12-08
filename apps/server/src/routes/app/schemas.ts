@@ -668,6 +668,10 @@ export const Agent = z
       description:
         "A generation above this many credits waits for a person's approval (ADR doug-0011); null: never asks.",
     }),
+    mediaImageVia: z.enum(["wallet", "codex", "antigravity"]).openapi({
+      description:
+        "Where its `generate_image` draws (docs/adr/doug-0159-images-from-a-plan.md): credits, a ChatGPT plan or a Gemini plan.",
+    }),
     voice: z
       .string()
       .optional()

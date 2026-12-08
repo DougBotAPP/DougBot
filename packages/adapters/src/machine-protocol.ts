@@ -7,7 +7,7 @@ import type { MergeDone } from "./command-policy";
  */
 
 /** Bumped on breaking changes; the server refuses runners older than `MIN_RUNNER_PROTOCOL`. */
-export const MACHINE_PROTOCOL_VERSION = 81;
+export const MACHINE_PROTOCOL_VERSION = 82;
 export const MIN_RUNNER_PROTOCOL = 1;
 /** Protocol 76 (ADR doug-0100): native macOS automation ops (`mac.*`) and macOS ScreenSurface desktop use. */
 export const MAC_AUTOMATION_PROTOCOL = 76;
@@ -983,6 +983,17 @@ export const COMPUTER_USE_STOP_PROTOCOL = 80;
  * agent's worker. An older runner refuses such a turn.
  */
 export const OWN_SIGN_INS_PROTOCOL = 81;
+/**
+ * From this protocol on (docs/adr/doug-0159-images-from-a-plan.md): `brain.route` with `image` makes one picture on a
+ * ChatGPT plan (`kind: "codex"`, Codex's own image tool) or a Gemini plan (`kind: "antigravity"`, the Antigravity CLI's
+ * `generate_image`), with every other tool off, in a temporary folder, and answers it inline (`image`), at most
+ * `PLAN_IMAGE_MAX_BYTES`. An older runner would read it as a plain route: the server never sends it one.
+ */
+export const PLAN_IMAGE_PROTOCOL = 82;
+/** The largest picture a plan's `brain.route` answers inline. */
+export const PLAN_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+/** How long a plan may take to draw one picture. */
+export const PLAN_IMAGE_TIMEOUT_MS = 240_000;
 /** How long a stopped agent's screen and browser commands are refused (a person can always ask it again later). */
 export const COMPUTER_USE_STOP_MS = 10 * 60_000;
 /** How recently an agent must have used the screen or a browser to be listed as using it. */
@@ -2879,6 +2890,12 @@ export interface BrainRouteRequest {
   effort?: string;
   /** How long the CLI may take, up to `ROUTE_TIMEOUT_MAX_MS`; absent: `ROUTE_TIMEOUT_MS`. */
   timeoutMs?: number;
+  /**
+   * `PLAN_IMAGE_PROTOCOL`: draw one picture from `prompt` instead of answering in `schema`'s shape (Codex or Gemini
+   * only; `schema` is then ignored and `timeoutMs` goes up to `PLAN_IMAGE_TIMEOUT_MS`). `aspect`: such as `1:1`,
+   * `16:9`, `9:16`, said to the model in words.
+   */
+  image?: { aspect?: string };
 }
 
 /** The Claude Code models a `brain.route` may ask for. */
@@ -2896,6 +2913,8 @@ export type BrainRouteReply =
       /** Every input token it read (cache included); `cacheRead` and `cacheWrite` say how much was cache. */
       usage: { input: number; output: number; cacheRead: number; cacheWrite: number };
       durationMs: number;
+      /** `PLAN_IMAGE_PROTOCOL`, a request with `image`: the picture it made (`json` is then empty). */
+      image?: { base64: string; contentType: string };
     }
   | { busy: true };
 

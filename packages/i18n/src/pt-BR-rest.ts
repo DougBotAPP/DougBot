@@ -21645,6 +21645,12 @@ export const ptBRRest = {
       monthlyHint: "Quanto este agente pode gastar gerando mídia num mês. 0 desliga.",
       askAbove: "Pedir autorização acima de",
       askAboveHint: "Uma geração mais cara que isso vira um pedido de autorização no chat. Em branco, nunca pede.",
+      via: "Gerar imagens com",
+      viaHint:
+        "Créditos da Carteira, ou a assinatura do ChatGPT (Codex) ou do Gemini conectada num computador em Contas de IA. Com uma assinatura, as imagens não gastam créditos, só os limites do plano.",
+      viaWallet: "Créditos da Carteira",
+      viaCodex: "Assinatura do ChatGPT (Codex)",
+      viaGemini: "Assinatura do Gemini",
       never: "Nunca pede",
       spent: "{{spent}} de {{monthly}} créditos usados este mês",
     },

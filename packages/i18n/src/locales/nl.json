@@ -23299,6 +23299,11 @@
       "monthlyHint": "Hoeveel deze agent per maand aan media mag uitgeven. 0 zet het uit.",
       "askAbove": "Om goedkeuring vragen boven",
       "askAboveHint": "Iets wat meer kost wordt een goedkeuringsverzoek in de chat. Leeg: vraagt nooit.",
+      "via": "Afbeeldingen maken met",
+      "viaHint": "Credits uit de Wallet, of het ChatGPT- (Codex) of Gemini-abonnement dat is aangemeld op een verbonden computer bij AI-accounts. Met een abonnement kosten afbeeldingen geen credits, alleen de limieten van het abonnement.",
+      "viaWallet": "Wallet-credits",
+      "viaCodex": "ChatGPT-abonnement (Codex)",
+      "viaGemini": "Gemini-abonnement",
       "never": "Vraagt nooit",
       "spent": "{{spent}} van {{monthly}} credits gebruikt deze maand"
     }

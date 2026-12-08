@@ -493,6 +493,8 @@ export const EXTRA_COLUMNS = [
   // Media generation paid in credits (ADR doug-0011, `schema/media.ts`).
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "media_monthly_credits" integer NOT NULL DEFAULT 5000`,
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "media_ask_above" integer DEFAULT 500`,
+  // Where its `generate_image` draws (docs/adr/doug-0159-images-from-a-plan.md): the wallet, or a ChatGPT or Gemini plan.
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "media_image_via" text NOT NULL DEFAULT 'wallet'`,
   `CREATE TABLE IF NOT EXISTS "media_generations" (
     "id" uuid PRIMARY KEY,
     "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
