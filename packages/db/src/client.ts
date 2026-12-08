@@ -306,6 +306,28 @@ export const EXTRA_COLUMNS = [
     "created_at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS "whatsapp_quick_replies_org_account" ON "whatsapp_quick_replies" ("org_id", "account_id")`,
+  // A WhatsApp group's autopilot, opted into one group at a time (docs/adr/doug-0161-whatsapp-group-autopilot.md).
+  `CREATE TABLE IF NOT EXISTS "whatsapp_group_configs" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "account_id" uuid NOT NULL REFERENCES "whatsapp_accounts"("id") ON DELETE CASCADE,
+    "chat_id" uuid NOT NULL REFERENCES "whatsapp_chats"("id") ON DELETE CASCADE,
+    "autopilot_mode" text NOT NULL DEFAULT 'off',
+    "trigger_mode" text NOT NULL DEFAULT 'mention',
+    "sender_policy" text NOT NULL DEFAULT 'team_only',
+    "allowed_sender_jids" jsonb NOT NULL DEFAULT '[]'::jsonb,
+    "agent_id" uuid REFERENCES "agents"("id") ON DELETE SET NULL,
+    "linked_channel_id" uuid REFERENCES "channels"("id") ON DELETE SET NULL,
+    "instructions" text,
+    "quiet_minutes" integer,
+    "relayed_until" timestamptz,
+    "updated_by_user_id" text REFERENCES "users"("id") ON DELETE SET NULL,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "updated_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "whatsapp_group_configs_chat" ON "whatsapp_group_configs" ("chat_id")`,
+  `CREATE INDEX IF NOT EXISTS "whatsapp_group_configs_org" ON "whatsapp_group_configs" ("org_id")`,
+  `CREATE INDEX IF NOT EXISTS "whatsapp_group_configs_channel" ON "whatsapp_group_configs" ("linked_channel_id")`,
   // Live voice: calls with agents and messages told by voice (ADR doug-0006).
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "voice" text`,
   `CREATE TABLE IF NOT EXISTS "live_voice_keys" (

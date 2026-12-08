@@ -47,6 +47,8 @@ import type {
   WhatsAppChatPage,
   WhatsAppChatSuggestion,
   WhatsAppFileSent,
+  WhatsAppGroupConfig,
+  WhatsAppGroupInfo,
   WhatsAppInstructionsDraft,
   WhatsAppMessage,
   WhatsAppMessagePage,
@@ -1468,6 +1470,15 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           `${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/contact`,
           { method: "PUT", json: input },
         ),
+      groupConfig: (orgId, chatId) =>
+        request<WhatsAppGroupConfig>(`${org(orgId)}/whatsapp/chats/${enc(chatId)}/group-config`),
+      setGroupConfig: (orgId, chatId, input) =>
+        request<WhatsAppGroupConfig>(`${org(orgId)}/whatsapp/chats/${enc(chatId)}/group-config`, {
+          method: "PUT",
+          json: input,
+        }),
+      groupInfo: (orgId, chatId) =>
+        request<WhatsAppGroupInfo>(`${org(orgId)}/whatsapp/chats/${enc(chatId)}/group-info`),
       clients: (orgId) => request<{ clients: string[] }>(`${org(orgId)}/whatsapp/clients`),
       voices: (orgId) => request<WhatsAppVoices>(`${org(orgId)}/whatsapp/voices`),
       brain: (orgId, accountId) => request<WhatsAppBrain>(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/brain`),

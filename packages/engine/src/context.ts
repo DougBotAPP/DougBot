@@ -123,6 +123,7 @@ import { type ApprovalsLevel, effectiveApprovalsLevel } from "./tools/run-policy
 import { lostAskedAfter, lostInvitationsBlock } from "./unmade-claims";
 import { neutralizeUntrusted, untrustedBlock } from "./untrusted";
 import { waitingOnPerson, waitingOnPersonBlock } from "./waiting";
+import { whatsappGroupLine } from "./whatsapp/group-line";
 import { workBrief } from "./works";
 import { workspaceMode } from "./workspace-mode";
 
@@ -2403,7 +2404,7 @@ export function attachedLine(m: Pick<Message, "meta">): string {
   const files = list
     ? `\n(attached files: ${list}; open each with read_artifact before you answer about it; if one is unreadable to you, give the reason and way out the tool gave)`
     : "";
-  return `${files}${liveRefLine(m.meta)}${pageRefLine(m.meta)}${fromBrowserLine(m.meta)}`;
+  return `${files}${liveRefLine(m.meta)}${pageRefLine(m.meta)}${fromBrowserLine(m.meta)}${whatsappGroupLine(m.meta)}`;
 }
 
 /**

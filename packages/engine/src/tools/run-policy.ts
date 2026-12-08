@@ -225,8 +225,10 @@ const ELSEWHERE = new Set([
   // A client of the installation's own portal, with its contacts and its link (docs/adr/doug-0031).
   "portal_clients",
   "portal_archive",
-  // A message to someone outside, as a WhatsApp number (docs/adr/doug-0004-whatsapp-bridge.md).
+  // A message to someone outside, as a WhatsApp number (docs/adr/doug-0004-whatsapp-bridge.md), or a poll in a group
+  // (docs/adr/doug-0161-whatsapp-group-autopilot.md).
   "whatsapp_send",
+  "whatsapp_send_poll",
   // Native macOS automation on a connected Mac (docs/adr/doug-0100-vps-to-mac-direct-bridge.md): interactive runs only.
   "mac_open_app",
   "mac_run_shortcut",
@@ -347,6 +349,7 @@ const READS = new Set([
   "whatsapp_conversations",
   "whatsapp_read",
   "whatsapp_search",
+  "whatsapp_group_info",
   "history_search",
   "history_read",
   "t3_status",

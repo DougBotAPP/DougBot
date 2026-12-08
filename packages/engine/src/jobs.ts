@@ -170,6 +170,8 @@ import { transcribeVoiceClip, VOICE_JOB, type VoiceDeps } from "./voice";
 import { saveWaitlistContact } from "./waitlist";
 import { answerWhatsAppChat, type WhatsAppAgentDeps } from "./whatsapp/agent";
 import { mirrorAgentReply } from "./whatsapp/contacts";
+import { groupAutopilotJob, mirrorGroupAgentReply } from "./whatsapp/group-autopilot";
+import { WHATSAPP_GROUP_AUTOPILOT_JOB } from "./whatsapp/groups";
 import { WHATSAPP_AGENT_JOB } from "./whatsapp/inbound";
 import { checkInWork, followUpWork, WORK_CHECK_IN_JOB, WORK_FOLLOW_UP_JOB } from "./works";
 import {
@@ -762,6 +764,13 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
             deps.log?.warn("WhatsApp mirror failed", { messageId: message.id, error: String(error) }),
           );
         }
+        // A WhatsApp group's autopilot answered in the group's channel: its words go back to the group
+        // (docs/adr/doug-0161-whatsapp-group-autopilot.md).
+        if (deps.whatsapp && where?.kind === "channel" && where.visibility === "private") {
+          await mirrorGroupAgentReply(deps.whatsapp, message).catch((error: unknown) =>
+            deps.log?.warn("WhatsApp group mirror failed", { messageId: message.id, error: String(error) }),
+          );
+        }
         // A notice is for its own agent (`deliverNotice` starts or joins its run), a no-AI card says why
         // its agent didn't answer, and an action card waits for a person's click: nobody else chimes in.
         // The brakes' digest and loop stop (ADR 0131) are for a person too.
@@ -1126,6 +1135,9 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
         { chatId: String(job.payload.chatId), messageId: String(job.payload.messageId) },
         { finalAttempt: ctx.finalAttempt },
       );
+    },
+    [WHATSAPP_GROUP_AUTOPILOT_JOB]: async (job) => {
+      await groupAutopilotJob(deps.whatsapp, job.payload);
     },
     // The person asked for changes is told in their WhatsApp conversation (doug-0012 §11).
     [ROUND_NOTIFY_JOB]: async (job, ctx) => {
