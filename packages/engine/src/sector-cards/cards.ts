@@ -428,6 +428,12 @@ export async function runBlockAct(
         chatId,
         false,
       );
+    } else if (row.kind === "whatsapp_is_me") {
+      // "É você?" (docs/adr/doug-0043-doug-on-whatsapp.md, addendum 2026-12-08): the contact becomes the person asked.
+      const { answerWhoThisIs } = await import("../whatsapp/ask-member");
+      await answerWhoThisIs(deps, userId, orgId, row.payload);
+    } else if (row.kind === "whatsapp_not_me") {
+      // "Não": nothing to run, and the contact is never asked about again.
     } else throw new ValidationError("Unknown action");
   } catch (error) {
     await release();
