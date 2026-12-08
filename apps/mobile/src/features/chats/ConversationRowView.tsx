@@ -1,4 +1,4 @@
-import { useAiLimits, usePrefetchMessages } from "@dougbot/client";
+import { type AiLimit, useAiLimits, usePrefetchMessages } from "@dougbot/client";
 import { threadWorkState, threadWorkTone, threadWorkWord, workTime } from "@dougbot/client/lib/agent-work";
 import { formatInt } from "@dougbot/client/lib/format";
 import { previewBody } from "@dougbot/client/lib/message-body";
@@ -65,8 +65,14 @@ export const ConversationRowView = memo(function ConversationRowView({
   pinned = false,
   holdActions,
   divider = false,
+  aiLimits: aiLimitsProp,
 }: {
   row: ConversationRow;
+  /**
+   * The workspace's AI accounts at their limit, read once by the list and handed to every row, so a long list holds
+   * one query rather than one per row. Left out, the row reads them itself.
+   */
+  aiLimits?: readonly AiLimit[];
   live?: boolean;
   /** A thin line over it, from its words' edge: every row of a list but its first (the owner's reference). */
   divider?: boolean;
@@ -99,7 +105,9 @@ export const ConversationRowView = memo(function ConversationRowView({
   const presenceOf = usePresenceOf();
   const { org } = useOrg();
   const avatar = COMPACT_AVATAR;
-  const aiLimits = useAiLimits(org?.id ?? "").data?.alerts;
+  // Read here only when the list didn't hand them over (the hook still runs, idle, to keep the hooks' order).
+  const aiLimitsQuery = useAiLimits(org?.id ?? "", aiLimitsProp === undefined && Boolean(org?.id));
+  const aiLimits = aiLimitsProp !== undefined ? aiLimitsProp : aiLimitsQuery.data?.alerts;
   // The second line's size, grown by the person's text size (`useConvoPreview`).
   const PREVIEW = useConvoPreview();
   const lastText = (last: LastLine | null) => {
