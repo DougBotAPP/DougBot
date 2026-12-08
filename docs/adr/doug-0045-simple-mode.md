@@ -405,3 +405,41 @@ and the person may change it.
    padrão").
 3. **WhatsApp in sight is one rule** (`whatsappShown`, `packages/client/src/lib/whatsapp-shown.ts`): the rail,
    Ferramentas, the full sidebar's places and the phone read it.
+
+## Addendum 2026-12-08: the conversations, cleaner
+
+The owner asked for a cleaner conversations bar and chose, among drawn directions, the one built here
+(`apps/web/src/components/lab/LabShell.tsx`, `apps/web/src/lab.css`). Nothing new is read or stored: the same lists,
+pins and categories (`SidebarView`), drawn with less.
+
+1. **One line for the workspace.** The switcher, a quiet "+" (a message, a group, an agent, a category) and the
+   collapse toggle share the first line. The lime "+" of the addendum of 2026-12-03 (§3) is gone, and so is the list's
+   gear: its "Nova categoria" moved into the "+", and its "Equipe" was already a page of the rail.
+2. **Tabs as words.** Todas, Não lidas and the person's categories are words on one row, the chosen one in the strong
+   tone and heavier, the unread count a plain number. Each word keeps the width its bold self takes (`TabWord`), so
+   choosing one never moves the others. The sliding underline of 2026-12-03 (§4, `.lab-side__tab-indicator`) and the
+   row's hairline are gone. The strip scrolls sideways with a fade on the side that has more and keeps the chosen tab
+   whole in sight. An open category's "…" (Editar, Excluir) stands at the row's end, and a right click on a category's
+   tab opens the same.
+3. **The search is a glyph.** It ends the tabs' row and opens the field in the tabs' place, the same button turning
+   into its "×" so the pointer never moves. A search looks through every conversation, whatever tab was open, with the
+   filter by kind inside the field. Esc and "×" close it, clear it and give the focus back to the glyph.
+4. **The Doug in a line.** Alone and larger on top of Todas as before, now a row like the others: its name, the time,
+   what it last said (its role while it has said nothing) and its count.
+5. **The pinned are faces.** On Todas at rest the pinned conversations leave the list and stand as a strip of faces
+   under the Doug, five to a row at the default width, in the order of the pins (agents, people, groups), each with its
+   unread count on its corner. A face says its name on hover and keyboard focus and keeps the row's menu on a right
+   click, the menu key and a held finger, and the arrows, Home and End walk the strip. The cost, accepted: a pinned
+   conversation shows no last line and no time there. Wherever a name is being looked for (the search, a filter, Não
+   lidas, a category) the pinned are rows again, on top, closed by one hairline. The collapsed bar keeps the same order:
+   the Doug, the pinned, the rest.
+6. **A row says less.** A face, the name as people write it (`shownName`), the time, one last line and the count at
+   that line's end. No role tag beside the name (an agent with nothing said yet shows its role as its line), no pin
+   glyph, and a presence dot only on a person who is around: an agent's row shows none. A count that doesn't call the
+   person (a group with no mention of them) is a quiet grey.
+7. **One edge on each side** (ui-polish 68, geometry rule `sideedge`): the workspace's mark, the first tab's word and
+   every face start `--side-in` inside the card, and the glyphs and the times end as far from its other side.
+
+The phone app and the site's own Conversas in a phone's browser (`HomeRoster`) are unchanged: this bar shows on a wide
+window, collapsed as a column of faces, and as the desktop app's drawer in a narrow window. Held by
+`apps/web/test/lab-side.test.tsx`, `lab-shape.test.tsx`, `lab-glass-css.test.ts` and `qa-polish-css.test.ts`.

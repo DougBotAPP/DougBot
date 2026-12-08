@@ -1055,7 +1055,6 @@ export const enBoot = {
         question: "Asked a question",
       },
     },
-    listOptions: "List options",
     rowOptions: "Options for {{name}}",
     conversations: "Conversations",
     folders: {

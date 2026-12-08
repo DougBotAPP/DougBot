@@ -1061,7 +1061,6 @@
         "question": "Zadał pytanie"
       }
     },
-    "listOptions": "Opcje listy",
     "rowOptions": "Opcje dla {{name}}",
     "conversations": "Rozmowy",
     "folders": {
