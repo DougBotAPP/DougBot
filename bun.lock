@@ -12,7 +12,7 @@
     },
     "apps/desktop": {
       "name": "@dougbot/desktop",
-      "version": "0.8.25",
+      "version": "0.8.26",
       "dependencies": {
         "electron-updater": "6.8.11",
         "koffi": "3.3.5",
@@ -44,7 +44,7 @@
     },
     "apps/extension": {
       "name": "@dougbot/extension",
-      "version": "0.2.1",
+      "version": "0.2.2",
     },
     "apps/mobile": {
       "name": "@dougbot/mobile",
@@ -63,6 +63,7 @@
         "@expo-google-fonts/jetbrains-mono": "^0.4.1",
         "@expo-google-fonts/manrope": "^0.4.3",
         "@expo/metro-runtime": "~58.0.18",
+        "@expo/ui": "~58.1.0",
         "@legendapp/list": "3.7.3",
         "@noble/ciphers": "^2.4.0",
         "@noble/curves": "^2.4.0",
@@ -806,6 +807,8 @@
     "@expo/spawn-async": ["@expo/spawn-async@1.8.0", "", { "dependencies": { "cross-spawn": "^7.0.6" } }, "sha512-eb9xxd/LbuEGSdua4NumCu/McVB9EM+F/JxB9pWgnERw4HQ9XyTNH1KapG6oqLWR8TuRK2LQfzJlmNi94CVobw=="],
 
     "@expo/sudo-prompt": ["@expo/sudo-prompt@9.3.2", "", {}, "sha512-HHQigo3rQWKMDzYDLkubN5WQOYXJJE2eNqIQC2axC2iO3mHdwnIR7FgZVvHWtBwAdzBgAP0ECp8KqS8TiMKvgw=="],
+
+    "@expo/ui": ["@expo/ui@58.1.0", "", { "dependencies": { "sf-symbols-typescript": "^2.1.0" }, "peerDependencies": { "@babel/core": "*", "expo": "*", "react": "*", "react-dom": "*", "react-native": "*", "react-native-worklets": "*" }, "optionalPeers": ["@babel/core", "react-dom", "react-native-worklets"] }, "sha512-+HuRP3ZLMR0ThaZUeNzRca4+oxZ6Y4QN7sLWu2zFuGHcGZL27WsCkXAvtkUUSlW/BZTGj2EeA412NuTwFUyZcw=="],
 
     "@expo/xcpretty": ["@expo/xcpretty@4.4.7", "", { "dependencies": { "@babel/code-frame": "^7.20.0", "chalk": "^4.1.0", "js-yaml": "^4.1.0" }, "bin": { "excpretty": "build/cli.js" } }, "sha512-EbxYllZ7/ozONVZd425cm4XnolfW+AmSFT5aP7Jdno6oc3WrYQcHz2CO20z/2rwWwYgztmV2PXvYH+BQ8YFjqg=="],
 

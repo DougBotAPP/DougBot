@@ -23,7 +23,7 @@ test("the conversation's bar is the system's: native buttons from one list, a st
   expect(titles.length).toBe(3);
   expect(chat.match(/buttons=\{barButtons\}/g)?.length).toBe(titles.length);
   expect(chat).toContain("const barButtons = barActions.length;");
-  expect(chat).toContain("<PushedHeader title={pill ?? title} glass actions={barActions} />");
+  expect(chat).toContain("<PushedHeader title={pill ?? title} glass actions={barActionsShown} />");
   // "+" (a new session) and "···" alone (the redesign): the call is the composer's, the agent's tasks and computer its profile's.
   expect(chat).toContain('sf: "plus"');
   expect(chat).toContain('sf: "ellipsis"');

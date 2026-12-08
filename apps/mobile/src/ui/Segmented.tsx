@@ -8,6 +8,7 @@ import { glassLook } from "./glass-look";
 import { haptics } from "./haptics";
 import { Icon } from "./Icon";
 import { TOOL_H, TOUCH } from "./rhythm";
+import { NATIVE_SEGMENTED, SegmentedNative } from "./SegmentedNative";
 import { systemText } from "./Text";
 import { useTheme } from "./theme";
 import { CHROME_MAX_SCALE, weights } from "./type-scale";
@@ -39,7 +40,32 @@ const PAGE_RADIUS = 16;
  * A segmented control (the redesign's `.seg`): a recessed glass well track, the selected segment an elevated luminous
  * lens; the plate glides via spring physics to a new choice. Rims are directional per-side borders, never shadows.
  */
-export function Segmented({ items, value, onChange, wide = false, size }: SegmentedProps) {
+export function Segmented(props: SegmentedProps) {
+  const { items, value, onChange, wide } = props;
+  // Words alone across the whole width: on iOS the system's own control (doug-0070's addendum 2026-12-07). Counts,
+  // icons, drawn labels and segments sized to their words keep ours, which the system's can't show.
+  const words: string[] = [];
+  for (const item of items) if (typeof item.label === "string" && !item.count && !item.icon) words.push(item.label);
+  if (NATIVE_SEGMENTED && wide === true && words.length === items.length) {
+    return (
+      <SegmentedNative
+        labels={words}
+        index={Math.max(
+          0,
+          items.findIndex((item) => item.key === value),
+        )}
+        onIndex={(n) => {
+          const picked = items[n];
+          if (picked && picked.key !== value) onChange(picked.key);
+        }}
+      />
+    );
+  }
+  return <OwnSegmented {...props} />;
+}
+
+/** The app's own segmented control: Android, the board, and what the system's can't show. */
+function OwnSegmented({ items, value, onChange, wide = false, size }: SegmentedProps) {
   const page = size === "page";
   const height = page ? PAGE_H : TOOL_H;
   const radius = page ? PAGE_RADIUS : RADIUS;

@@ -144,6 +144,11 @@ Type (the email pane, 7 December 2026)
     chip's size, and one line of words beside a 32 button sits on its middle. `apps/web/test/vidro-rules.test.ts`
     holds the first.
 
+Native first on the iPhone (7 December 2026)
+66. Where iOS has the control, the phone uses it: a field, a menu, a switch, a segmented control. A new one is a
+    `*.ios.tsx` beside an Android file of the same name, never an import of `@expo/ui` from a shared file, and an
+    action picked in a system menu runs after `MENU_GONE_MS`. `apps/mobile/test/features/native-ios.test.ts` holds it.
+
 No machine words
 53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing
     (`::block[…]`) never shows (`withoutStrayDirectives`), and a schedule is said by the apps in the reader's words
