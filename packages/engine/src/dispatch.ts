@@ -232,7 +232,8 @@ export async function startOrJoinRun(
       const after =
         run.status === "running" &&
         message.meta?.steerNow !== true &&
-        (await effectiveBusyMessageModeInTx(tx, message.orgId, agentId)) === "queue";
+        (message.meta?.queueAfter === true ||
+          (await effectiveBusyMessageModeInTx(tx, message.orgId, agentId)) === "queue");
       if (!(await queueOnRun(tx, run.id, message.id, { after }))) break;
       if (run.waitingForComputer && message.hop >= 1) {
         // An agent's message keeps its depth: the run's replies carry its hop, so the hop limit still holds.

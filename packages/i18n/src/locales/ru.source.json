@@ -67052,5 +67052,32 @@
   },
   "chat.youtube.site": {
     "value": "YouTube"
+  },
+  "apps.dialog.featured": {
+    "value": "Recommended"
+  },
+  "apps.dialog.claude.desktop": {
+    "value": "Claude Desktop without the connector: paste into <code>claude_desktop_config.json</code> and reopen it (needs Node.js)."
+  },
+  "apps.dialog.starter.title": {
+    "value": "Once connected, try asking:"
+  },
+  "apps.dialog.starter.prompt": {
+    "value": "Use DougBot to ask @{{handle}} for a summary of what's in progress, and wait for the reply."
+  },
+  "apps.dialog.starter.anyAgent": {
+    "value": "Use DougBot to list my agents and ask the right one for a summary of what's in progress."
+  },
+  "apps.useIn.row": {
+    "value": "Use in Claude or Gemini"
+  },
+  "apps.useIn.title": {
+    "value": "Use {{name}} in Claude or Gemini"
+  },
+  "apps.useIn.text": {
+    "value": "Connect DougBot to your AI app once. Then ask @{{handle}} for tasks from there, and the reply comes back to you."
+  },
+  "apps.useIn.all": {
+    "value": "All AI apps"
   }
 }

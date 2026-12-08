@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { and, eq, schema } from "@dougbot/db";
-import { APP_TOOL_NAMES, openWaits, sha256 } from "@dougbot/engine";
+import { APP_TOOL_NAMES, APP_WRITE_TOOL_NAMES, openWaits, sha256 } from "@dougbot/engine";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { callTool, connectApp, mcp, token } from "./ai-apps";
@@ -158,11 +158,11 @@ describe("protocol", () => {
     expect(init.result.instructions).not.toMatch(DIRECTIVE);
   });
 
-  test("a read-only grant doesn't list send_to_agent", async () => {
+  test("a read-only grant doesn't list send_to_agent or the other write tools", async () => {
     const { b, orgId } = await setup();
     const app = await connectApp(t, b, orgId, { access: "read" });
     expect((await listTools(app.access)).map((x) => x.name)).toEqual(
-      APP_TOOL_NAMES.filter((n) => n !== "send_to_agent"),
+      APP_TOOL_NAMES.filter((n) => !(APP_WRITE_TOOL_NAMES as readonly string[]).includes(n)),
     );
   });
 
@@ -421,8 +421,14 @@ describe("tools", () => {
     const { b, orgId } = await setup();
     const app = await connectApp(t, b, orgId);
     const sent = (await callTool(t, app.access, "send_to_agent", { agent: "dev", message: "hi", wait_seconds: 1 }))
-      .structuredContent as { task_id: string; status: string; poll_after_seconds: number; activity: null };
-    expect([sent.status, sent.poll_after_seconds, sent.activity]).toEqual(["still_running", 5, null]);
+      .structuredContent as {
+      task_id: string;
+      status: string;
+      poll_after_seconds: number;
+      activity: { pending_approval_count: number; pending_question_count: number };
+    };
+    expect([sent.status, sent.poll_after_seconds]).toEqual(["still_running", 5]);
+    expect(sent.activity).toMatchObject({ pending_approval_count: 0, pending_question_count: 0 });
     const run = () =>
       t.db
         .update(schema.agentRuns)

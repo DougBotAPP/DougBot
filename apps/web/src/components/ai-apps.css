@@ -264,3 +264,9 @@ html:not([data-pointer]) .apps-client:focus-visible {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+
+/* The first request to copy once connected, under a featured app's steps (docs/adr/doug-0158-external-ai-mcp-workflow.md). */
+.apps-starter {
+  gap: 4px;
+  margin-top: var(--space-3);
+}

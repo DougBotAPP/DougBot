@@ -20612,7 +20612,8 @@
         "step3": "Wähle Sign in now, klicke auf Add und bestätige auf der Seite, die sich öffnet.",
         "phone": "Er erscheint auf deinem Handy, sobald er am Computer hinzugefügt ist.",
         "team": "Bei Team- und Enterprise-Abos fügt der Owner der Claude-Organisation den Konnektor unter Organization settings › Connectors hinzu. Danach klickt jede Person unter Customize › Connectors auf Connect.",
-        "free": "Das kostenlose Claude-Abo hat Platz für einen eigenen Konnektor."
+        "free": "Das kostenlose Claude-Abo hat Platz für einen eigenen Konnektor.",
+        "desktop": "Claude Desktop ohne den Konnektor: Füge das in <code>claude_desktop_config.json</code> ein und öffne die App neu (braucht Node.js)."
       },
       "claudeCode": {
         "step1": "Im Terminal ausführen:",
@@ -20685,6 +20686,12 @@
         "raycastPro": "Nur mit Raycast Pro.",
         "visualStudio": "Visual Studio 2022 17.14 oder neuer, mit GitHub Copilot.",
         "continueAgent": "Funktioniert nur im Modus Agent."
+      },
+      "featured": "Empfohlen",
+      "starter": {
+        "title": "Nach dem Verbinden probier diese Bitte aus:",
+        "prompt": "Nutze DougBot, um @{{handle}} um eine Zusammenfassung der laufenden Arbeit zu bitten, und warte auf die Antwort.",
+        "anyAgent": "Nutze DougBot, um meine Agenten aufzulisten und den passenden um eine Zusammenfassung der laufenden Arbeit zu bitten."
       }
     },
     "consent": {
@@ -20760,7 +20767,13 @@
       }
     },
     "via": "via {{name}}",
-    "viaTip": "Gesendet von {{person}} über {{name}}, eine verbundene App"
+    "viaTip": "Gesendet von {{person}} über {{name}}, eine verbundene App",
+    "useIn": {
+      "row": "In Claude oder Gemini nutzen",
+      "title": "{{name}} in Claude oder Gemini nutzen",
+      "text": "Verbinde DougBot einmal mit deiner KI-App. Danach bittest du @{{handle}} von dort um Aufgaben, und die Antwort kommt zu dir zurück.",
+      "all": "Alle KI-Apps"
+    }
   },
   "audit": {
     "filters": "Anzeigen",

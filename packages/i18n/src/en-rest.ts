@@ -18430,6 +18430,13 @@ export const enRest = {
     notNotified: "The person isn't notified.",
     footer: "Each connection covers one workspace. For another workspace, connect again from it.",
     help: "How AI apps work",
+    /** An agent's "Use in Claude or Gemini" (docs/adr/doug-0158-external-ai-mcp-workflow.md). */
+    useIn: {
+      row: "Use in Claude or Gemini",
+      title: "Use {{name}} in Claude or Gemini",
+      text: "Connect DougBot to your AI app once. Then ask @{{handle}} for tasks from there, and the reply comes back to you.",
+      all: "All AI apps",
+    },
     view: {
       label: "Whose",
       mine: "Mine",
@@ -18493,6 +18500,12 @@ export const enRest = {
       timeout: "We haven't seen the connection yet",
       check: "Check again",
       done: "Done",
+      featured: "Recommended",
+      starter: {
+        title: "Once connected, try asking:",
+        prompt: "Use DougBot to ask @{{handle}} for a summary of what's in progress, and wait for the reply.",
+        anyAgent: "Use DougBot to list my agents and ask the right one for a summary of what's in progress.",
+      },
       claude: {
         lead: "claude.ai, Claude Desktop and phone: one connector works everywhere.",
         step1: "Open Customize\u00a0›\u00a0Connectors on claude.ai or Claude Desktop.",
@@ -18501,6 +18514,8 @@ export const enRest = {
         phone: "It shows on your phone once added on the computer.",
         team: "On Team and Enterprise plans, the Claude organization's Owner adds the connector in Organization settings\u00a0›\u00a0Connectors. Then each person clicks Connect in Customize\u00a0›\u00a0Connectors.",
         free: "Claude's free plan has room for one custom connector.",
+        desktop:
+          "Claude Desktop without the connector: paste into <code>claude_desktop_config.json</code> and reopen it (needs Node.js).",
       },
       claudeCode: {
         step1: "Run in the terminal:",

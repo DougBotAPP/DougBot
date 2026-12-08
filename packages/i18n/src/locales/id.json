@@ -20062,7 +20062,8 @@
         "step3": "Pilih Sign in now, klik Add, lalu beri izin di halaman yang terbuka.",
         "phone": "Konektor muncul di ponselmu setelah ditambahkan di komputer.",
         "team": "Di paket Team dan Enterprise, Owner organisasi Claude menambahkan konektor di Organization settings › Connectors. Lalu setiap orang mengklik Connect di Customize › Connectors.",
-        "free": "Paket gratis Claude punya ruang untuk satu konektor kustom."
+        "free": "Paket gratis Claude punya ruang untuk satu konektor kustom.",
+        "desktop": "Claude Desktop tanpa konektor: tempel ini di <code>claude_desktop_config.json</code> lalu buka ulang aplikasinya (perlu Node.js)."
       },
       "claudeCode": {
         "step1": "Jalankan di terminal:",
@@ -20135,6 +20136,12 @@
         "raycastPro": "Hanya di Raycast Pro.",
         "visualStudio": "Visual Studio 2022 17.14 atau lebih baru, dengan GitHub Copilot.",
         "continueAgent": "Hanya berfungsi di mode Agent."
+      },
+      "featured": "Disarankan",
+      "starter": {
+        "title": "Setelah terhubung, coba minta:",
+        "prompt": "Pakai DougBot untuk meminta @{{handle}} ringkasan pekerjaan yang sedang berjalan, lalu tunggu balasannya.",
+        "anyAgent": "Pakai DougBot untuk menampilkan agen saya dan minta agen yang paling cocok meringkas pekerjaan yang sedang berjalan."
       }
     },
     "consent": {
@@ -20210,7 +20217,13 @@
       }
     },
     "via": "via {{name}}",
-    "viaTip": "Dikirim oleh {{person}} lewat {{name}}, aplikasi yang terhubung"
+    "viaTip": "Dikirim oleh {{person}} lewat {{name}}, aplikasi yang terhubung",
+    "useIn": {
+      "row": "Pakai di Claude atau Gemini",
+      "title": "Pakai {{name}} di Claude atau Gemini",
+      "text": "Hubungkan DougBot ke aplikasi AI kamu sekali saja. Setelah itu, minta tugas ke @{{handle}} dari sana, dan balasannya kembali ke kamu.",
+      "all": "Semua aplikasi AI"
+    }
   },
   "audit": {
     "filters": "Tampilkan",

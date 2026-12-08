@@ -21256,7 +21256,8 @@
         "step3": "Choisissez Se connecter maintenant, cliquez sur Ajouter et autorisez sur la page qui s'ouvre.",
         "phone": "Il apparaît sur votre téléphone une fois ajouté sur l'ordinateur.",
         "team": "Avec les abonnements Team et Enterprise, le propriétaire de l'organisation Claude ajoute le connecteur dans Paramètres de l'organisation › Connecteurs. Ensuite, chaque personne clique sur Connecter dans Personnaliser › Connecteurs.",
-        "free": "L'abonnement gratuit de Claude permet un seul connecteur personnalisé."
+        "free": "L'abonnement gratuit de Claude permet un seul connecteur personnalisé.",
+        "desktop": "Claude Desktop sans le connecteur : collez ceci dans <code>claude_desktop_config.json</code> et rouvrez l’app (Node.js requis)."
       },
       "claudeCode": {
         "step1": "Exécutez dans le terminal :",
@@ -21329,6 +21330,12 @@
         "raycastPro": "Uniquement avec Raycast Pro.",
         "visualStudio": "Visual Studio 2022 17.14 ou plus récent, avec GitHub Copilot.",
         "continueAgent": "Fonctionne uniquement en mode Agent."
+      },
+      "featured": "Recommandé",
+      "starter": {
+        "title": "Une fois connecté, essayez de demander :",
+        "prompt": "Utilise DougBot pour demander à @{{handle}} un résumé de ce qui est en cours, et attends la réponse.",
+        "anyAgent": "Utilise DougBot pour lister mes agents et demander au plus indiqué un résumé de ce qui est en cours."
       }
     },
     "consent": {
@@ -21404,7 +21411,13 @@
       }
     },
     "via": "via {{name}}",
-    "viaTip": "Envoyé par {{person}} via {{name}}, une app connectée"
+    "viaTip": "Envoyé par {{person}} via {{name}}, une app connectée",
+    "useIn": {
+      "row": "Utiliser dans Claude ou Gemini",
+      "title": "Utiliser {{name}} dans Claude ou Gemini",
+      "text": "Connectez DougBot à votre app d’IA une seule fois. Ensuite, demandez des tâches à @{{handle}} depuis là-bas, et la réponse vous revient.",
+      "all": "Toutes les apps d’IA"
+    }
   },
   "audit": {
     "filters": "Afficher",

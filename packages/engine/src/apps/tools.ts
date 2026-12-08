@@ -37,6 +37,7 @@ import { listWorkingRuns } from "../working";
 import type { AppPrincipal } from "./grants";
 import { type APP_MANAGE_TOOL_NAMES, registerManageTools } from "./manage-tools";
 import { type AppScope, appsUrls } from "./urls";
+import { registerAppPrompts, registerAppResources, registerWorkflowTools, taskActivity } from "./workflow";
 
 const { agentRuns, appSends, approvals, messages, users, agents, channels } = schema;
 
@@ -65,6 +66,7 @@ export interface AppsToolDeps {
   onRefused?: (error: Error) => void;
 }
 
+/** Every tool a `write` connection lists, in order: ADR 0119's six, then the daily-work ones (doug-0158). */
 export const APP_TOOL_NAMES = [
   "send_to_agent",
   "wait_for_reply",
@@ -72,7 +74,17 @@ export const APP_TOOL_NAMES = [
   "list_channels",
   "read_conversation",
   "list_recent_tasks",
+  // The daily-work tools (`workflow.ts`), listed here so no module cycle decides the order.
+  "list_tasks",
+  "create_task",
+  "steer_task",
+  "cancel_task",
+  "list_files",
+  "read_file",
 ] as const;
+
+/** The tools that act (`write` scope): a read connection lists every other one. */
+export const APP_WRITE_TOOL_NAMES = ["send_to_agent", "create_task", "steer_task", "cancel_task"] as const;
 
 const WAIT_MAX_S = 45;
 const NO_RUN_AFTER_MS = 10_000;
@@ -362,7 +374,9 @@ async function waitForTask(
   ] as const;
   if (seconds > 0 && (slots.some(([key, max]) => (waits.get(key) ?? 0) >= max) || waitsTotal >= WAITS_PER_PROCESS)) {
     const state = await taskState(deps, p, message, await runFor(deps.db, message, agentId));
-    return state.status === "still_running" ? { ...state, retry_after_seconds: 5 } : state;
+    return state.status === "still_running"
+      ? { ...state, retry_after_seconds: 5, activity: await taskActivity(deps.db, p.orgId, state.run ?? null) }
+      : state;
   }
   if (seconds > 0) {
     for (const [key] of slots) waits.set(key, (waits.get(key) ?? 0) + 1);
@@ -379,7 +393,9 @@ async function waitForTask(
       const state = await taskState(deps, p, message, await runFor(deps.db, message, agentId));
       const left = deadline - Date.now();
       if (state.status !== "still_running" || left <= 0 || signal?.aborted) {
-        return state.status === "still_running" ? { ...state, poll_after_seconds: 5, activity: null } : state;
+        return state.status === "still_running"
+          ? { ...state, poll_after_seconds: 5, activity: await taskActivity(deps.db, p.orgId, state.run ?? null) }
+          : state;
       }
       await new Promise<void>((resolve) => {
         const timer = setTimeout(resolve, Math.min(RECHECK_MS, left));
@@ -417,6 +433,7 @@ async function taskOutput(
   const { run, ...rest } = state as typeof state & { run?: RunRow };
   return {
     task_id: message.id,
+    run_id: run?.id ?? null,
     ...rest,
     agent: agent ? { id: agent.id, name: agent.name, handle: agent.handle } : null,
     channel: channel ? { id: channel.id, name: channel.kind === "dm" ? null : channel.name, kind: channel.kind } : null,
@@ -460,7 +477,7 @@ export function appsInstructions(p: AppPrincipal) {
     `DougBot is a workspace where people and AI agents work together. This connection acts as ${p.personName} in the workspace "${p.orgName}".`,
     `Messages sent here are posted as ${p.personName} and marked as sent through ${p.app.name}.`,
     "Agents may stop to ask for approval of sensitive actions. Approvals are decided by people inside DougBot, and no tool here can approve, deny or change permissions.",
-    "Ids come from list_agents, list_channels and earlier results.",
+    "Ids come from list_agents, list_channels and earlier results. Running work is steered with steer_task and stopped with cancel_task.",
   ]
     .join(" ")
     .slice(0, 900);
@@ -576,6 +593,17 @@ const SEND_LIMITS = [
   { limit: 500, windowMs: 86_400_000 },
 ];
 
+/** One send of the person's from apps (a message, a steer, a task started), refused past the limits. */
+async function spendSend(deps: AppsToolDeps, p: AppPrincipal) {
+  for (const [i, rule] of SEND_LIMITS.entries()) {
+    const r = await deps.rateLimiter.consume(`mcp:send:${i}:${p.userId}:${p.orgId}`, rule);
+    if (!r.allowed)
+      throw new AppToolError("Too many messages sent from apps. Try again later.", {
+        retry_after: Math.max(1, Math.ceil((r.resetAt.getTime() - Date.now()) / 1000)),
+      });
+  }
+}
+
 async function resolveAgent(deps: AppsToolDeps, p: AppPrincipal, ref: string) {
   const handle = ref.replace(/^@/, "").toLowerCase();
   const agent = (await listAgents(deps.db, p.userId, p.orgId)).find(
@@ -648,13 +676,7 @@ export function buildAppsMcpServer(deps: AppsToolDeps, p: AppPrincipal, version:
       openWorld: true,
     },
     async (args, signal) => {
-      for (const [i, rule] of SEND_LIMITS.entries()) {
-        const r = await deps.rateLimiter.consume(`mcp:send:${i}:${p.userId}:${p.orgId}`, rule);
-        if (!r.allowed)
-          throw new AppToolError("Too many messages sent from apps. Try again later.", {
-            retry_after: Math.max(1, Math.ceil((r.resetAt.getTime() - Date.now()) / 1000)),
-          });
-      }
+      await spendSend(deps, p);
       const agent = await resolveAgent(deps, p, args.agent);
       const membership = await getMembership(deps.db, p.userId, p.orgId);
       if (!canTalkTo(agent, p.userId, speakerOf(membership))) throw await audienceError(deps.db, agent);
@@ -950,7 +972,21 @@ export function buildAppsMcpServer(deps: AppsToolDeps, p: AppPrincipal, version:
     },
   );
 
+  registerWorkflowTools(deps, p, tool, {
+    fail: (message, extra) => new AppToolError(message, extra),
+    link: (channelId, messageId) => linkTo(deps, p.orgId, channelId, messageId),
+    resolveAgent: (ref) => resolveAgent(deps, p, ref),
+    page,
+    offset: decodeCursor,
+    cursorAt: encodeCursor,
+    spendSend: () => spendSend(deps, p),
+    readableTask: (taskId) => readableTask(deps, p, taskId),
+    agentOfTask: (message) => agentOfTask(deps, p, message),
+    runFor: (message, agentId) => runFor(deps.db, message, agentId),
+  });
   registerManageTools(deps, p, tool);
+  registerAppResources(server, deps, p);
+  registerAppPrompts(server, p);
   return server;
 }
 

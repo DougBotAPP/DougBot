@@ -814,6 +814,9 @@ export async function insertMessageWithRuns(
   const cardless = origin !== "app";
   const answers = deliver && person && (quotedMessageId !== null || cardless);
   const steerNow = input.meta?.steerNow === true;
+  // Held for the turn after the running one whatever the agent's busy mode: an AI app's `steer_task` with
+  // `mode: "queue"` (docs/adr/doug-0158-external-ai-mcp-workflow.md). Written by the server, never by a client.
+  const queueAfter = input.meta?.queueAfter === true;
   // Agents the person only referenced (`classifyAddressees`): mentioned, but no run and no steering.
   const referenced = `{${(person ? referencedOf(input.meta ?? {}) : []).filter((v) => UUID.test(v)).join(",")}}`;
   // A quote reply to an agent's message is for that agent (`replyRefFor` wrote it, never the client).
@@ -1227,12 +1230,12 @@ export async function insertMessageWithRuns(
         -- Same conditions as m (the message is written).
         update ${agentRuns} r set
           pending_message_ids = case
-            when r.status = 'running' and a.busy_mode = 'queue' and not ${steerNow}::boolean
+            when r.status = 'running' and (a.busy_mode = 'queue' or ${queueAfter}::boolean) and not ${steerNow}::boolean
               then r.pending_message_ids
             else array_append(r.pending_message_ids, ${id}::uuid)
           end,
           after_message_ids = case
-            when r.status = 'running' and a.busy_mode = 'queue' and not ${steerNow}::boolean
+            when r.status = 'running' and (a.busy_mode = 'queue' or ${queueAfter}::boolean) and not ${steerNow}::boolean
               then array_append(r.after_message_ids, ${id}::uuid)
             else r.after_message_ids
           end,

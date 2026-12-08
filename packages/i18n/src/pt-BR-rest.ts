@@ -18344,6 +18344,13 @@ export const ptBRRest = {
     notNotified: "A pessoa não é avisada.",
     footer: "Cada conexão vale para um workspace. Para outro workspace, conecte de novo a partir dele.",
     help: "Como funcionam os apps de IA",
+    /** An agent's "Use in Claude or Gemini" (docs/adr/doug-0158-external-ai-mcp-workflow.md). */
+    useIn: {
+      row: "Usar no Claude ou Gemini",
+      title: "Usar {{name}} no Claude ou no Gemini",
+      text: "Conecte o DougBot ao seu app de IA uma vez. Depois, peça tarefas a @{{handle}} de lá, e a resposta volta para você.",
+      all: "Todos os apps de IA",
+    },
     view: {
       label: "De quem",
       mine: "Meus",
@@ -18407,6 +18414,12 @@ export const ptBRRest = {
       timeout: "Ainda não vimos a conexão",
       check: "Verificar de novo",
       done: "Concluir",
+      featured: "Recomendado",
+      starter: {
+        title: "Depois de conectar, experimente pedir:",
+        prompt: "Use o DougBot para pedir a @{{handle}} um resumo do que está em andamento e espere a resposta.",
+        anyAgent: "Use o DougBot para listar meus agentes e pedir ao mais indicado um resumo do que está em andamento.",
+      },
       claude: {
         lead: "claude.ai, Claude Desktop e celular: um conector serve para todos.",
         step1:
@@ -18417,6 +18430,8 @@ export const ptBRRest = {
         phone: "Ele aparece no celular depois de adicionado no computador.",
         team: "Em planos Team e Enterprise, o dono da organização no Claude adiciona o conector em Configurações da organização\u00a0›\u00a0Conectores. Depois cada pessoa clica em Conectar em Personalizar\u00a0›\u00a0Conectores.",
         free: "No plano grátis do Claude, cabe um conector personalizado.",
+        desktop:
+          "Claude Desktop sem o conector: cole em <code>claude_desktop_config.json</code> e reabra o app (precisa do Node.js).",
       },
       claudeCode: {
         step1: "Rode no terminal:",
