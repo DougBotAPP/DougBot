@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { createHash, generateKeyPairSync, sign as edSign, verify as edVerify } from "node:crypto";
+import { createHash, sign as edSign, verify as edVerify, generateKeyPairSync } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -72,8 +72,10 @@ const unzipped = (bytes: Uint8Array) => {
 describe("the control map", () => {
   test("every evidence key is a file of the pack; a control the product supports has evidence", () => {
     for (const c of CONTROLS) {
-      for (const k of c.evidence) expect({ id: c.id, file: EVIDENCE_FILES[k] }).toEqual({ id: c.id, file: expect.any(String) });
-      if (c.support === "product") expect({ id: c.id, evidence: c.evidence.length > 0 }).toEqual({ id: c.id, evidence: true });
+      for (const k of c.evidence)
+        expect({ id: c.id, file: EVIDENCE_FILES[k] }).toEqual({ id: c.id, file: expect.any(String) });
+      if (c.support === "product")
+        expect({ id: c.id, evidence: c.evidence.length > 0 }).toEqual({ id: c.id, evidence: true });
       if (c.support === "organization") expect({ id: c.id, evidence: c.evidence }).toEqual({ id: c.id, evidence: [] });
       if (c.support !== "product") expect({ id: c.id, duty: !!c.orgDuty }).toEqual({ id: c.id, duty: true });
     }
@@ -94,7 +96,9 @@ describe("the control map", () => {
   test("the Statement of Applicability has one row per control and leaves applicability to the organization", () => {
     const soa = statementOfApplicability("pt-BR");
     expect(soa.csv.trim().split("\r\n")).toHaveLength(CONTROLS.length + 1);
-    expect(soa.markdown).toContain("| ISO/IEC 42001:2023 | A.2.4 | Review of the AI policy | A confirmar | organização |");
+    expect(soa.markdown).toContain(
+      "| ISO/IEC 42001:2023 | A.2.4 | Review of the AI policy | A confirmar | organização |",
+    );
     expect(statementOfApplicability("en").markdown).toContain("To confirm");
   });
 });
@@ -124,17 +128,34 @@ describe("the evidence pack", () => {
     expect(manifest.files.map((f) => f.path).sort()).toEqual(expected.filter((p) => !p.startsWith("manifest")).sort());
     for (const f of manifest.files) {
       const bytes = files.get(f.path) as Uint8Array;
-      expect({ path: f.path, sha256: createHash("sha256").update(bytes).digest("hex") }).toEqual({ path: f.path, sha256: f.sha256 });
+      expect({ path: f.path, sha256: createHash("sha256").update(bytes).digest("hex") }).toEqual({
+        path: f.path,
+        sha256: f.sha256,
+      });
       expect(bytes.length).toBe(f.bytes);
     }
-    expect(pack.manifestSha256).toBe(createHash("sha256").update(files.get("manifest.json") as Uint8Array).digest("hex"));
+    expect(pack.manifestSha256).toBe(
+      createHash("sha256")
+        .update(files.get("manifest.json") as Uint8Array)
+        .digest("hex"),
+    );
 
-    expect(pack.unavailable.sort()).toEqual(
-      ["access-reviews", "audit-integrity", "impact-assessments", "incidents", "inventory", "oversight", "provider-data-flows"].sort(),
+    expect([...pack.unavailable].sort() as string[]).toEqual(
+      [
+        "access-reviews",
+        "audit-integrity",
+        "impact-assessments",
+        "incidents",
+        "inventory",
+        "oversight",
+        "provider-data-flows",
+      ].sort(),
     );
     expect(JSON.parse(text("inventory.json"))).toEqual({ available: false, note: "Não disponível neste servidor." });
     expect(text("README.md")).toContain("não tem chave de assinatura");
-    expect(text("README.md")).toContain("`inventory.json`: O inventário de IA: um cartão por agente. Não disponível neste servidor.");
+    expect(text("README.md")).toContain(
+      "`inventory.json`: O inventário de IA: um cartão por agente. Não disponível neste servidor.",
+    );
     expect(text("README.md")).toContain("Ana (`user-1`)");
     expect(JSON.parse(text("manifest.sig"))).toMatchObject({ signed: false, keyId: null, signature: null });
     expect(pack.signed).toBe(false);
@@ -160,7 +181,9 @@ describe("the evidence pack", () => {
     const { files, text } = unzipped(pack.bytes);
     const sig = JSON.parse(text("manifest.sig")) as { signature: string; publicKey: string; keyId: string };
     expect(sig.keyId).toBe("key-1");
-    expect(edVerify(null, files.get("manifest.json") as Uint8Array, sig.publicKey, Buffer.from(sig.signature, "base64"))).toBe(true);
+    expect(
+      edVerify(null, files.get("manifest.json") as Uint8Array, sig.publicKey, Buffer.from(sig.signature, "base64")),
+    ).toBe(true);
     expect(JSON.parse(text("audit-integrity.json"))).toMatchObject({ available: true, ok: true, checked: 3 });
     expect(pack.unavailable).not.toContain("audit-integrity");
     expect(text("README.md")).toContain("by key `key-1`");

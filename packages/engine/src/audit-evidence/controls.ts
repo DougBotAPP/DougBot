@@ -68,7 +68,10 @@ export const CONTROLS: readonly Control[] = [
       en: "Guardrails turn parts of a policy into enforced rules; every change to them is in the history.",
       "pt-BR": "As proteções tornam partes de uma política regras aplicadas; cada mudança nelas está no histórico.",
     },
-    orgDuty: { en: "Write, approve and publish the AI policy.", "pt-BR": "Escrever, aprovar e publicar a política de IA." },
+    orgDuty: {
+      en: "Write, approve and publish the AI policy.",
+      "pt-BR": "Escrever, aprovar e publicar a política de IA.",
+    },
   },
   org("A.2.3", "Alignment with other organizational policies", {
     en: "Align the AI policy with the other policies.",
@@ -204,7 +207,10 @@ export const CONTROLS: readonly Control[] = [
   org(
     "A.6.1.3",
     "Processes for responsible AI system design and development",
-    { en: "Define the design and development processes.", "pt-BR": "Definir os processos de projeto e desenvolvimento." },
+    {
+      en: "Define the design and development processes.",
+      "pt-BR": "Definir os processos de projeto e desenvolvimento.",
+    },
     { verify: true },
   ),
   org("A.6.2.2", "AI system requirements and specification", {
@@ -274,10 +280,15 @@ export const CONTROLS: readonly Control[] = [
     },
   },
   // A.7 Data for AI systems
-  org("A.7.2", "Data for development and enhancement of AI system", {
-    en: "Manage data used to develop or improve AI systems; agents here use providers' models.",
-    "pt-BR": "Gerir dados usados para desenvolver ou melhorar IA; aqui os agentes usam modelos de provedores.",
-  }, { verify: true }),
+  org(
+    "A.7.2",
+    "Data for development and enhancement of AI system",
+    {
+      en: "Manage data used to develop or improve AI systems; agents here use providers' models.",
+      "pt-BR": "Gerir dados usados para desenvolver ou melhorar IA; aqui os agentes usam modelos de provedores.",
+    },
+    { verify: true },
+  ),
   org("A.7.3", "Acquisition of data", {
     en: "Document how data is acquired.",
     "pt-BR": "Documentar como os dados são obtidos.",
@@ -489,4 +500,5 @@ export const CONTROLS: readonly Control[] = [
 ];
 
 /** A control's words in a locale the map carries (Portuguese for any `pt`, else English). */
-export const controlLocale = (locale: string): "en" | "pt-BR" => (locale.toLowerCase().startsWith("pt") ? "pt-BR" : "en");
+export const controlLocale = (locale: string): "en" | "pt-BR" =>
+  locale.toLowerCase().startsWith("pt") ? "pt-BR" : "en";

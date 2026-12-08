@@ -24270,7 +24270,8 @@
       "policies": "规则",
       "approvals": "批准",
       "access": "访问与限额",
-      "activity": "活动"
+      "activity": "活动",
+      "evidence": "审计"
     },
     "readOnly": "你可以查看这些设置。配置工作区的人可以更改。",
     "save": "保存",
@@ -26957,5 +26958,31 @@
       "without": "没有 AI，智能体不会回复。",
       "later": "暂时不用"
     }
+  },
+  "evidence": {
+    "title": "审计证据",
+    "lead": "ISO/IEC 42001 审核员要求的所有记录，打包在一个签名文件中。",
+    "from": "从",
+    "to": "到",
+    "generate": "生成证据包",
+    "invalid": "结束日期早于开始日期。",
+    "tooLong": "每个证据包最多 {{days}} 天。",
+    "integrity": {
+      "title": "记录完整性",
+      "unavailable": "此处尚未记录。",
+      "ok": "已验证：{{checked}} 行中没有发现改动。",
+      "broken": "链条在第 {{seq}} 行断开。"
+    },
+    "controls": {
+      "title": "控制项对照",
+      "lead": "产品能为每个控制项提供的证据，以及组织自己的部分。"
+    },
+    "support": {
+      "product": "产品提供证据",
+      "shared": "与组织共担",
+      "organization": "组织自己的部分"
+    },
+    "notFilled": "此处尚未记录",
+    "orgDuty": "组织：{{duty}}"
   }
 }

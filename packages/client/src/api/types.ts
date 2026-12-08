@@ -8476,6 +8476,44 @@ export interface AuditExportQuery extends AuditQuery {
   format?: "csv" | "json";
 }
 
+// ── Evidence for an ISO/IEC 42001 audit (docs/adr/doug-0152-auditable-ai-governance.md, part 3) ──
+
+/** How much of a control the product's own records evidence. */
+export type EvidenceSupport = "product" | "shared" | "organization";
+
+/** A control of the map, in the reader's words where the server has them (the title stays the standard's). */
+export interface EvidenceControl {
+  standard: string;
+  id: string;
+  title: string;
+  support: EvidenceSupport;
+  /** The pack's files that evidence it. */
+  evidence: string[];
+  how: string;
+  orgDuty: string | null;
+  /** Every file it points at is filled on this server. */
+  evidenced: boolean;
+}
+
+/** The trail's hash-chain check; `available: false` until this server keeps the chain. */
+export interface AuditIntegrity {
+  available: boolean;
+  ok?: boolean;
+  checked?: number;
+  headSeq?: number | null;
+  headHash?: string | null;
+  firstBreak?: { seq: number; why: string };
+  checkpoints?: { seq: number; ok: boolean }[];
+}
+
+/** `GET …/audit/evidence`: the control map, the integrity and what the pack can't fill here. */
+export interface AuditEvidence {
+  controls: EvidenceControl[];
+  integrity: AuditIntegrity;
+  unavailable: string[];
+  maxDays: number;
+}
+
 // ── Guardrails and governance (docs/adr/doug-0136-guardrails-and-governance.md) ──
 // The shapes of `packages/engine/src/guardrails.ts`, `guardrails-dlp.ts` and `approval-rules.ts`.
 

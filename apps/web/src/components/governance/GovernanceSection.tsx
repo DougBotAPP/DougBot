@@ -8,18 +8,19 @@ import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { AccessAndLimitsTab } from "./AccessAndLimitsTab";
 import { ApprovalsTab } from "./ApprovalsTab";
+import { AuditPackTab } from "./AuditPackTab";
 import { OverviewTab, RecentEvents } from "./OverviewTab";
 import { PoliciesTab } from "./PoliciesTab";
 import "./governance.css";
 
-export const GOVERNANCE_TABS = ["overview", "policies", "approvals", "access", "activity"] as const;
+export const GOVERNANCE_TABS = ["overview", "policies", "approvals", "access", "activity", "evidence"] as const;
 export type GovernanceTab = (typeof GOVERNANCE_TABS)[number];
 
 const isGovernanceTab = (v: unknown): v is GovernanceTab => GOVERNANCE_TABS.includes(v as GovernanceTab);
 
 /**
  * Settings › Governança (docs/adr/doug-0136-guardrails-and-governance.md): one place for what agents may do here, the
- * workspace's kill switch and what the guardrails stopped. The settings page draws its title and lead; the five tabs are
+ * workspace's kill switch and what the guardrails stopped. The settings page draws its title and lead; the six tabs are
  * this section's own, opened on `?tab=` when a link names one. The server decides who reads and who changes each part
  * (`canEdit`, `canPause`, `canManageAgents`…): the tabs only follow what the overview says.
  */
@@ -46,7 +47,11 @@ export function GovernanceSection() {
         value={tab}
         onValueChange={setTab}
         label={t("settings.section.governance")}
-        items={GOVERNANCE_TABS.map((id) => ({ value: id, label: t(`governance.tabs.${id}`) }))}
+        // The evidence for an audit only for who may export the audit (docs/adr/doug-0152-auditable-ai-governance.md).
+        items={GOVERNANCE_TABS.filter((id) => id !== "evidence" || data.canViewAudit).map((id) => ({
+          value: id,
+          label: t(`governance.tabs.${id}`),
+        }))}
       >
         <TabPanel value={tab}>
           {tab === "overview" && <OverviewTab overview={data} onTabChange={setTab} />}
@@ -59,6 +64,7 @@ export function GovernanceSection() {
               {data.canViewAudit ? <AuditSection /> : <RecentEvents events={data.recentEvents} />}
             </div>
           )}
+          {tab === "evidence" && data.canViewAudit && <AuditPackTab />}
         </TabPanel>
       </Tabs>
     </div>

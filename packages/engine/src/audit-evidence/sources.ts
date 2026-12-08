@@ -310,8 +310,16 @@ export function createEvidenceSources(
             eq(approvals.orgId, orgId),
             ne(approvals.status, "pending"),
             or(
-              and(isNotNull(approvals.decidedAt), gte(approvals.decidedAt, range.from), lt(approvals.decidedAt, range.to)),
-              and(sql`${approvals.decidedAt} is null`, gte(approvals.createdAt, range.from), lt(approvals.createdAt, range.to)),
+              and(
+                isNotNull(approvals.decidedAt),
+                gte(approvals.decidedAt, range.from),
+                lt(approvals.decidedAt, range.to),
+              ),
+              and(
+                sql`${approvals.decidedAt} is null`,
+                gte(approvals.createdAt, range.from),
+                lt(approvals.createdAt, range.to),
+              ),
             ),
           ),
         )

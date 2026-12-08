@@ -23792,6 +23792,7 @@ export const ptBRRest = {
       approvals: "Aprovações",
       access: "Acesso e limites",
       activity: "Atividade",
+      evidence: "Auditoria",
     },
     readOnly: "Você vê estas configurações. Quem configura o workspace pode mudá-las.",
     save: "Salvar",
@@ -26659,5 +26660,32 @@ export const ptBRRest = {
       without: "Sem uma IA, os agentes não respondem.",
       later: "Agora não",
     },
+  },
+  /** Evidence for an ISO/IEC 42001 audit (docs/adr/doug-0152-auditable-ai-governance.md, part 3). */
+  evidence: {
+    title: "Evidências para auditoria",
+    lead: "Todo registro que um auditor da ISO/IEC 42001 pede, num arquivo assinado.",
+    from: "De",
+    to: "Até",
+    generate: "Gerar pacote",
+    invalid: "O fim vem antes do início.",
+    tooLong: "No máximo {{days}} dias por pacote.",
+    integrity: {
+      title: "Integridade da trilha",
+      unavailable: "Ainda não registrado aqui.",
+      ok: "Verificada: nenhuma mudança em {{checked}} linhas.",
+      broken: "A cadeia se rompe na linha {{seq}}.",
+    },
+    controls: {
+      title: "Mapa de controles",
+      lead: "O que o produto evidencia em cada controle, e o que fica com a organização.",
+    },
+    support: {
+      product: "O produto evidencia",
+      shared: "Compartilhado com a organização",
+      organization: "Da organização",
+    },
+    notFilled: "Ainda não registrado aqui",
+    orgDuty: "Organização: {{duty}}",
   },
 } satisfies LocaleStrings;

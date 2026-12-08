@@ -25596,7 +25596,8 @@
       "policies": "Regole",
       "approvals": "Approvazioni",
       "access": "Accesso e limiti",
-      "activity": "Attività"
+      "activity": "Attività",
+      "evidence": "Audit"
     },
     "readOnly": "Vedi queste impostazioni. Chi configura lo spazio di lavoro può cambiarle.",
     "save": "Salva",
@@ -28390,5 +28391,31 @@
       "without": "Senza un'IA, gli agenti non rispondono.",
       "later": "Non ora"
     }
+  },
+  "evidence": {
+    "title": "Evidenze per un audit",
+    "lead": "Ogni registrazione che un auditor ISO/IEC 42001 chiede, in un file firmato.",
+    "from": "Dal",
+    "to": "Al",
+    "generate": "Genera pacchetto",
+    "invalid": "La fine viene prima dell'inizio.",
+    "tooLong": "Al massimo {{days}} giorni per pacchetto.",
+    "integrity": {
+      "title": "Integrità del registro",
+      "unavailable": "Non ancora registrato qui.",
+      "ok": "Verificato: nessuna modifica in {{checked}} righe.",
+      "broken": "La catena si rompe alla riga {{seq}}."
+    },
+    "controls": {
+      "title": "Mappa dei controlli",
+      "lead": "Cosa il prodotto dimostra per ogni controllo, e cosa resta all'organizzazione."
+    },
+    "support": {
+      "product": "Il prodotto lo dimostra",
+      "shared": "Condiviso con l'organizzazione",
+      "organization": "Dell'organizzazione"
+    },
+    "notFilled": "Non ancora registrato qui",
+    "orgDuty": "Organizzazione: {{duty}}"
   }
 }

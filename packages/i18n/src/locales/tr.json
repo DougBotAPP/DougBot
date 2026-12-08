@@ -24746,7 +24746,8 @@
       "policies": "Kurallar",
       "approvals": "Onaylar",
       "access": "Erişim ve sınırlar",
-      "activity": "Etkinlik"
+      "activity": "Etkinlik",
+      "evidence": "Denetim"
     },
     "readOnly": "Bu ayarları görebilirsiniz. Çalışma alanını yapılandıranlar değiştirebilir.",
     "save": "Kaydet",
@@ -27469,5 +27470,31 @@
       "without": "Yapay zeka olmadan ajanlar yanıt vermez.",
       "later": "Şimdi değil"
     }
+  },
+  "evidence": {
+    "title": "Denetim için kanıtlar",
+    "lead": "Bir ISO/IEC 42001 denetçisinin istediği her kayıt, imzalı tek bir dosyada.",
+    "from": "Başlangıç",
+    "to": "Bitiş",
+    "generate": "Paket oluştur",
+    "invalid": "Bitiş, başlangıçtan önce.",
+    "tooLong": "Paket başına en fazla {{days}} gün.",
+    "integrity": {
+      "title": "Kayıt bütünlüğü",
+      "unavailable": "Burada henüz kaydedilmiyor.",
+      "ok": "Doğrulandı: {{checked}} satırda değişiklik yok.",
+      "broken": "Zincir {{seq}}. satırda kopuyor."
+    },
+    "controls": {
+      "title": "Kontrol haritası",
+      "lead": "Ürünün her kontrol için kanıtladığı ve kuruluşa kalan."
+    },
+    "support": {
+      "product": "Ürün kanıtlıyor",
+      "shared": "Kuruluşla paylaşılan",
+      "organization": "Kuruluşun kendi işi"
+    },
+    "notFilled": "Burada henüz kaydedilmiyor",
+    "orgDuty": "Kuruluş: {{duty}}"
   }
 }

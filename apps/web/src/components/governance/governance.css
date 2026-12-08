@@ -203,3 +203,11 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* Auditoria (docs/adr/doug-0152-auditable-ai-governance.md): the pack's two days side by side while they fit. */
+.gov-period {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--form-gap);
+  min-width: 0;
+}

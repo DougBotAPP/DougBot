@@ -2853,6 +2853,38 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       // Settings › Governance (docs/adr/doug-0136-guardrails-and-governance.md), with the server's permission rules.
       auditExportUrl: (orgId, query = {}) =>
         `/api/app/orgs/${orgId}/audit/export?format=${query.format ?? "csv"}${query.guardrailsOnly ? "&guardrailsOnly=true" : ""}`,
+      // The evidence for an audit (docs/adr/doug-0152-auditable-ai-governance.md): no chain nor part 2 records here.
+      auditEvidence: async (orgId) => {
+        log("orgs.auditEvidence", orgId);
+        return {
+          controls: [
+            {
+              standard: "ISO/IEC 42001:2023",
+              id: "A.6.2.8",
+              title: "AI system recording of event logs",
+              support: "product" as const,
+              evidence: ["audit-trail.csv", "audit-integrity.json"],
+              how: "The audit trail, append-only, with a hash chain anyone can verify.",
+              orgDuty: null,
+              evidenced: false,
+            },
+            {
+              standard: "ISO/IEC 42001:2023",
+              id: "A.2.3",
+              title: "Alignment with other organizational policies",
+              support: "organization" as const,
+              evidence: [],
+              how: "Nothing in the product evidences this.",
+              orgDuty: "Align the AI policy with the other policies.",
+              evidenced: false,
+            },
+          ],
+          integrity: { available: false },
+          unavailable: ["audit-integrity.json", "inventory.json"],
+          maxDays: 397,
+        };
+      },
+      auditEvidencePackUrl: (orgId, { from, to }) => `/api/app/orgs/${orgId}/audit/evidence-pack?from=${from}&to=${to}`,
       governance: async (orgId) => {
         log("orgs.governance", orgId);
         const config = guardrailsOf();
