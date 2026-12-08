@@ -258,6 +258,31 @@ describe("Tailscale", () => {
     expect(t.cliEnv(false, true)).toEqual([]);
   });
 
+  test("the tool where it installs itself, then on the PATH: another drive or folder on Windows still finds it", () => {
+    // Program Files on another drive, and Tailscale's own folder on Path (quoted, with a trailing slash).
+    const win = t.cliPlaces(true, false, {
+      ProgramFiles: "D:\\Program Files",
+      Path: 'C:\\Windows\\system32;"E:\\Apps\\Tailscale\\";relative\\dir;',
+    });
+    expect(win.slice(0, 2)).toEqual([
+      "D:\\Program Files\\Tailscale\\tailscale.exe",
+      "C:\\Program Files\\Tailscale\\tailscale.exe",
+    ]);
+    expect(win).toContain("E:\\Apps\\Tailscale\\tailscale.exe");
+    expect(win).toContain("C:\\Windows\\system32\\tailscale.exe");
+    // A relative folder never: it would find a tool by the app's working folder.
+    expect(win.some((p) => p.startsWith("relative"))).toBe(false);
+    // Elsewhere the fixed places first, then PATH's absolute folders, each once.
+    const linux = t.cliPlaces(false, false, { PATH: "/usr/bin:/snap/bin:./bin" });
+    expect(linux).toEqual([
+      "/usr/bin/tailscale",
+      "/usr/local/bin/tailscale",
+      "/usr/sbin/tailscale",
+      "/snap/bin/tailscale",
+    ]);
+    expect(t.cliPlaces(false, true, {})[0]).toBe("/Applications/Tailscale.app/Contents/MacOS/Tailscale");
+  });
+
   test("HTTPS on 443 unless something else is there", () => {
     const target = "http://127.0.0.1:4310";
     const device = "ana-mac.tail1234.ts.net";

@@ -29,18 +29,39 @@ const isFile = (path: string): boolean => {
   }
 };
 
-/** The tool at the places it installs itself. */
-export function cli(): string | null {
-  const fixed = isMac()
+/**
+ * Where the tool may be: the places it installs itself, then the folders of this computer's own PATH (Windows'
+ * installer adds its folder there, also when Program Files is on another drive or Tailscale went to a folder of its
+ * own). `env` is this process's environment, never a page's.
+ */
+export function cliPlaces(windows: boolean, mac: boolean, env: NodeJS.ProcessEnv): string[] {
+  const sep = windows ? "\\" : "/";
+  const fixed = mac
     ? [
         "/Applications/Tailscale.app/Contents/MacOS/Tailscale",
         "/usr/local/bin/tailscale",
         "/opt/homebrew/bin/tailscale",
       ]
-    : isWindows()
-      ? ["C:\\Program Files\\Tailscale\\tailscale.exe"]
+    : windows
+      ? [env.ProgramW6432, env.ProgramFiles, "C:\\Program Files"]
+          .filter((dir): dir is string => !!dir)
+          .map((dir) => `${dir.replace(/[\\/]+$/, "")}\\Tailscale\\tailscale.exe`)
       : ["/usr/bin/tailscale", "/usr/local/bin/tailscale", "/usr/sbin/tailscale"];
-  return fixed.find(isFile) ?? null;
+  // Windows names it Path, and splits it with ";".
+  const path = (windows ? (env.Path ?? env.PATH) : env.PATH) ?? "";
+  const onPath = path
+    .split(windows ? ";" : ":")
+    .map((dir) => dir.trim().replace(/^"(.*)"$/, "$1"))
+    // Only absolute folders: a relative one would find a tool by the app's working folder.
+    .filter((dir) => (windows ? /^[a-z]:[\\/]/i.test(dir) : dir.startsWith("/")))
+    .map((dir) => `${dir.replace(/[\\/]+$/, "")}${sep}${windows ? "tailscale.exe" : "tailscale"}`);
+  const all = [...fixed, ...onPath];
+  return all.filter((place, i) => all.indexOf(place) === i);
+}
+
+/** The tool at the places it installs itself, else on this computer's PATH. */
+export function cli(): string | null {
+  return cliPlaces(isWindows(), isMac(), process.env).find(isFile) ?? null;
 }
 
 /**

@@ -1073,6 +1073,10 @@ export const desktopEn = {
     tailnetOff: "Connect Tailscale on this {{device}} to open DougBot.",
     tailnetUp: "In the terminal: sudo tailscale up",
     tailnetTray: "Open it from its icon by the clock.",
+    /** Tailscale is connected here, and the server's Tailscale address still doesn't answer. */
+    tailnetSilent:
+      "Tailscale is connected, but DougBot doesn't answer at its address on this {{device}} yet · trying again…",
+    tailnetDns: "Check that Tailscale's DNS setting is on in its preferences.",
     onlyHere: "Use only on this {{device}}",
     start: "Start it",
     copy: "Copy details",

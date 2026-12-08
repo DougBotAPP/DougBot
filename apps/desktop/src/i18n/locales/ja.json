@@ -959,6 +959,8 @@
     "tailnetOff": "DougBotを開くには、この{{device}}でTailscaleを接続してください。",
     "tailnetUp": "ターミナルで: sudo tailscale up",
     "tailnetTray": "時計の横のアイコンから開いてください。",
+    "tailnetSilent": "Tailscaleは接続されていますが、この{{device}}のDougBotがそのアドレスでまだ応答しません · 再試行中…",
+    "tailnetDns": "Tailscaleの設定でDNSがオンになっているか確認してください。",
     "onlyHere": "この{{device}}でのみ使う",
     "start": "起動する",
     "copy": "詳細をコピー",

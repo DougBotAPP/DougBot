@@ -1032,6 +1032,10 @@ export const desktopPtBR = {
     tailnetOff: "Conecte o Tailscale neste {{device}} para abrir o DougBot.",
     tailnetUp: "No terminal: sudo tailscale up",
     tailnetTray: "Abra pelo ícone perto do relógio.",
+    /** Tailscale is connected here, and the server's Tailscale address still doesn't answer. */
+    tailnetSilent:
+      "O Tailscale está conectado, mas o DougBot ainda não responde no endereço dele neste {{device}} · tentando de novo…",
+    tailnetDns: "Confira se o DNS do Tailscale está ligado nas preferências dele.",
     onlyHere: "Usar só neste {{device}}",
     start: "Iniciar",
     copy: "Copiar os detalhes",
