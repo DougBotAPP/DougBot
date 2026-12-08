@@ -49,6 +49,7 @@
     "startDictate": "Mesaj dikte et",
     "turnOnVoice": "Sesi aç",
     "starting": "{{name}} aranıyor",
+    "dictating": "{{name}} için dikte ediliyor",
     "signInTitle": "Ajanınla konuşmak için giriş yap",
     "signInBody": "Giriş yaptığında sohbet başlar.",
     "bar": {
@@ -61,12 +62,14 @@
     },
     "ios": {
       "title": "Bu iPhone’da",
-      "action": "Eylem düğmesi",
-      "actionSteps": "iPhone Ayarları’nda Eylem düğmesini aç, Kestirme’yi seç ve Ajanla konuş ya da Ajana dikte et’e dokun.",
+      "control": "Eylem düğmesi",
+      "controlSteps": "iPhone Ayarları’nda Eylem düğmesini aç, Denetimler’i seç ve DougBot'a dikte et’e dokun. Kaydetmek için bir kez, göndermek için tekrar bas. iOS 18 veya sonrası.",
+      "action": "Kestirmeyle Eylem düğmesi",
+      "actionSteps": "iPhone Ayarları’nda Eylem düğmesini aç, Kestirme’yi seç ve DougBot'a dikte et ya da DougBot ile konuş’a dokun.",
       "lock": "Kilit ekranı düğmesi",
       "lockSteps": "Kilit ekranını basılı tut, Özelleştir’e dokun, alttaki düğmelerden birini kaldır, +’ya dokun ve Kestirme’yi seç. iOS 18 veya sonrası.",
       "siri": "Siri ile",
-      "siriSteps": "Şunu söyle: DougBot ile ajanımla konuş.",
+      "siriSteps": "Şunu söyle: DougBot ile ajanımla konuş. Ya da: DougBot ile ajanıma dikte et.",
       "backTap": "iPhone’un arkası",
       "backTapSteps": "iPhone Ayarları’nda Erişilebilirlik, Dokunma, Arkaya Dokunma’yı aç ve kestirmeyi seç.",
       "openApp": "Kestirmeler uygulamasını aç",
@@ -75,6 +78,10 @@
     "stop": {
       "confirm": {
         "title": "{{name}} ile konuşulsun mu?",
+        "body": "Bu ekranı bir bağlantı açtı. Düğmeye dokunana kadar mikrofonun kapalı."
+      },
+      "confirmDictate": {
+        "title": "{{name}} için dikte edilsin mi?",
         "body": "Bu ekranı bir bağlantı açtı. Düğmeye dokunana kadar mikrofonun kapalı."
       },
       "off": {
@@ -100,6 +107,10 @@
       "dictateOff": {
         "title": "Bu çalışma alanında sesli mesajlar kapalı",
         "body": "{{name}} için yine de yazabilirsin."
+      },
+      "dictateLimit": {
+        "title": "Bugün için çok fazla ses",
+        "body": "{{name}} için yaz ve yarın tekrar dene."
       },
       "micBlocked": {
         "title": "Mikrofon engellendi",

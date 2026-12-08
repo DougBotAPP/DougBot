@@ -113,9 +113,13 @@ export function ShortcutsPage() {
   );
 }
 
-const IOS_STEPS = ["action", "lock", "siri", "backTap"] as const;
+/**
+ * Where each iPhone button is set up: the phone's own places, in order. The Action Button first, both ways
+ * (docs/adr/doug-0155-iphone-action-button-dictation.md): iOS 18's control (pressed again, it sends what it recorded),
+ * then a shortcut, for older iPhones or a Shortcuts automation.
+ */
+const IOS_STEPS = ["control", "action", "lock", "siri", "backTap"] as const;
 
-/** Where each iPhone button is set up: the phone's own places, in order. */
 function IosSteps() {
   const { t } = useTranslation();
   return (

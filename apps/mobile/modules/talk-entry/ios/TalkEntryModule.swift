@@ -57,6 +57,10 @@ public class TalkEntryModule: Module {
         for name in ["doug.talk.config", "doug.talk.key"] { defaults.removeObject(forKey: name) }
       }
       WidgetCenter.shared.reloadAllTimelines()
+      // The controls show the chosen agent's name too (docs/adr/doug-0155-iphone-action-button-dictation.md).
+      #if canImport(WidgetKit)
+        if #available(iOS 18.0, *) { ControlCenter.shared.reloadAllControls() }
+      #endif
       // The app's own target holds the shortcuts; a pod can't import it.
       if let bridge = NSClassFromString("DougTalkBridge") as? NSObject.Type {
         let refresh = NSSelectorFromString("refresh")
