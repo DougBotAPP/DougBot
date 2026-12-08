@@ -13365,6 +13365,16 @@
     }
   },
   "routines": {
+    "sleeps": {
+      "title": "这台电脑睡眠时，例行任务会停止",
+      "text": "一台一直开着的服务器让你的智能体昼夜工作。",
+      "here": "这台电脑",
+      "hereState": "睡眠时停止",
+      "server": "一台服务器",
+      "serverState": "一直开着",
+      "move": "迁到服务器",
+      "later": "以后再说"
+    },
     "filters": "筛选例行工作",
     "agentFilter": "智能体",
     "ai": {

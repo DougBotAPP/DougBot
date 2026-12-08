@@ -39,6 +39,11 @@ export interface AppDeps {
    * apps show, the tools it turns off, the agents it leaves out, the onboarding's words. Null: the shared behavior.
    */
   client?: ClientOverrides | null;
+  /**
+   * This server runs inside a person's own computer: native mode, the desktop app's or the native install's, which
+   * listens on loopback (docs/adr/doug-0154-start-here.md). Its agents stop while that computer sleeps or is off.
+   */
+  personalComputer?: boolean;
   /** Firecrawl Local on this server (docs/adr/doug-0113-firecrawl-local.md); absent or null: none. */
   firecrawlLocal?: { readonly url: string } | null;
   /** This server's own source archive, when it offers it (docs/adr/doug-0125-source-offer.md); else null. */

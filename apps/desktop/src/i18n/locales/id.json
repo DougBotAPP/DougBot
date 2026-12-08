@@ -199,6 +199,11 @@
     "addLead": "Yang sudah kamu punya tetap di sini, masing-masing dengan login sendiri.",
     "addCloud": "Buat ruang kerja di DougBot"
   },
+  "start": {
+    "title": "Bangun tim AI-mu.",
+    "lead": "Agenmu bekerja di {{device}} ini, gratis, selama ia menyala.",
+    "haveServerAsk": "Sudah punya server?"
+  },
   "place": {
     "title": "Di mana DougBot-mu?",
     "lead": "Agenmu bekerja di mana pun ia berada. Bisa diubah nanti.",

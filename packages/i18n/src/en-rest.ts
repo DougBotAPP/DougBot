@@ -10103,6 +10103,17 @@ export const enRest = {
     },
   },
   routines: {
+    /** Where the server runs inside a person's computer (`Instance.personalComputer`, docs/adr/doug-0154-start-here.md). */
+    sleeps: {
+      title: "Routines stop when this computer sleeps",
+      text: "A server that stays on keeps your agents working at any hour.",
+      here: "This computer",
+      hereState: "Stops when it sleeps",
+      server: "A server",
+      serverState: "Never sleeps",
+      move: "Move to a server",
+      later: "Not now",
+    },
     filters: "Filter recurring tasks",
     agentFilter: "Agent",
     ai: {

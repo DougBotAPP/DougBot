@@ -214,6 +214,13 @@ export const desktopEn = {
     /** Adding a workspace with DougBot's own server signed in here: a new one there, as the quiet line. */
     addCloud: "Create a workspace on DougBot",
   },
+  /** The first screen where this build carries the server (docs/adr/doug-0154-start-here.md): a new team here. */
+  start: {
+    title: "Build your AI team.",
+    lead: "Your agents work on this {{device}}, free, while it's on.",
+    /** Under Start: one's own server instead, its link `place.haveOneLink`. */
+    haveServerAsk: "Have a server already?",
+  },
   /**
    * The first screen (FirstRun.tsx, docs/adr/doug-0060-animations.md addendum 2026-12-05): one's own server or
    * installing one, free; a quiet line signs in on DougBot's own server, which takes invited people only.

@@ -12,7 +12,7 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "download",
         heading: "Pobierz aplikację",
         blocks: [
-          "[Pobierz aplikację agentes.chat](/download) na Maca, PC lub komputer z Linuksem i otwórz ją. Wybierz **Na własnym serwerze**, naciśnij **Kontynuuj na moim serwerze**, a potem **Uruchom agentes.chat na tym urządzeniu (komputer)**.",
+          "[Pobierz aplikację agentes.chat](/download) na Maca, PC lub komputer z Linuksem i otwórz ją. W **Zbuduj swój zespół AI.** wpisz imię i e-mail, a potem naciśnij **Zacznij**: agentes.chat uruchomi się na tym komputerze. Zatrzymuje się, gdy komputer usypia albo się wyłącza, a twoje rutyny zatrzymują się razem z nim. Żeby agenci pracowali o każdej porze, [zainstaluj go na serwerze](/help/install-on-a-server).",
         ],
       },
       {

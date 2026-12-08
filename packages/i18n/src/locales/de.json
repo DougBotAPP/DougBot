@@ -13800,6 +13800,16 @@
     }
   },
   "routines": {
+    "sleeps": {
+      "title": "Routinen stoppen, wenn dieser Computer schläft",
+      "text": "Ein Server, der immer an ist, lässt deine Agenten Tag und Nacht arbeiten.",
+      "here": "Dieser Computer",
+      "hereState": "Stoppt im Ruhezustand",
+      "server": "Ein Server",
+      "serverState": "Immer an",
+      "move": "Auf einen Server umziehen",
+      "later": "Nicht jetzt"
+    },
     "filters": "Routinen filtern",
     "agentFilter": "Agent",
     "ai": {

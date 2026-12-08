@@ -202,6 +202,11 @@
     "addLead": "Zaten sahip olduklarınız, her biri kendi girişiyle burada kalır.",
     "addCloud": "DougBot'te çalışma alanı oluştur"
   },
+  "start": {
+    "title": "Yapay zekâ ekibini kur.",
+    "lead": "Ajanların bu {{device}} üzerinde, ücretsiz, açık olduğu sürece çalışır.",
+    "haveServerAsk": "Zaten bir sunucun var mı?"
+  },
   "place": {
     "title": "DougBot’un nerede?",
     "lead": "Ajanlarınız onun bulunduğu yerde çalışır. Daha sonra değiştirebilirsiniz.",

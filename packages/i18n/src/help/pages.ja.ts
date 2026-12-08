@@ -12,7 +12,7 @@ export const helpJa: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "download",
         heading: "アプリをダウンロード",
         blocks: [
-          "Mac、PC、Linux のコンピューター向けに [agentes.chat アプリをダウンロード](/download)して開きます。**自分のサーバーで** を選び、**自分のサーバーで続ける** を押してから、**このコンピューターでagentes.chatを動かす** を押します。",
+          "Mac、PC、Linux のコンピューター向けに [agentes.chat アプリをダウンロード](/download)して開きます。**AIチームをつくろう。** で名前とメールアドレスを入力し、**始める** を押すと、agentes.chat がこのコンピューターで動き始めます。コンピューターがスリープしたり電源が切れたりすると止まり、ルーティンも一緒に止まります。エージェントにいつでも働いてもらうには、[サーバーにインストール](/help/install-on-a-server)してください。",
         ],
       },
       {

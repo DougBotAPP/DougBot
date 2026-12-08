@@ -13745,6 +13745,16 @@
     }
   },
   "routines": {
+    "sleeps": {
+      "title": "Bu bilgisayar uykuya geçince rutinler durur",
+      "text": "Hep açık bir sunucu, ajanlarını gece gündüz çalıştırır.",
+      "here": "Bu bilgisayar",
+      "hereState": "Uykuda durur",
+      "server": "Bir sunucu",
+      "serverState": "Hep açık",
+      "move": "Sunucuya taşı",
+      "later": "Şimdi değil"
+    },
     "filters": "Rutinleri filtrele",
     "agentFilter": "Ajan",
     "ai": {

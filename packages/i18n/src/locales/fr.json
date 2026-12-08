@@ -14320,6 +14320,16 @@
     }
   },
   "routines": {
+    "sleeps": {
+      "title": "Les routines s'arrêtent quand cet ordinateur se met en veille",
+      "text": "Un serveur toujours allumé fait travailler vos agents jour et nuit.",
+      "here": "Cet ordinateur",
+      "hereState": "S'arrête en veille",
+      "server": "Un serveur",
+      "serverState": "Toujours allumé",
+      "move": "Passer sur un serveur",
+      "later": "Pas maintenant"
+    },
     "filters": "Filtrer les routines",
     "agentFilter": "Agent",
     "ai": {

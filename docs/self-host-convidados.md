@@ -4,7 +4,8 @@ Você foi convidado para o DougBot, o workspace onde pessoas e agentes de IA tra
 rodar o DougBot no seu próprio servidor e usar o app no celular. Para ver o código e mandar correções (PRs), aceite o
 convite do GitHub para a organização **DougBotAPP**, se recebeu um.
 
-Prefere não instalar nada? Crie a sua conta em https://dougbot.app: é o mesmo DougBot, num servidor compartilhado.
+Quer experimentar antes? O app para Mac e Windows (https://dougbot.app/download) roda o DougBot no seu computador na
+hora. Ele para quando o computador dorme: para os agentes trabalharem a qualquer hora, instale num servidor, como abaixo.
 
 ## 1. Instale num servidor
 
@@ -44,7 +45,7 @@ primeira conta: ela vira a dona do servidor.
 1. iPhone: entre no TestFlight pelo link que o instalador mostra no fim e instale o **DougBot**. Android: o APK
    do mesmo fim de instalação.
 2. Se o seu servidor está no Tailscale, instale o app do Tailscale no celular e entre na mesma conta.
-3. No app, na tela de entrada, toque em **Servidor: DougBot · Trocar** e escaneie o QR code (ou digite o endereço do
+3. No app, em **Onde fica o seu DougBot?**, toque em **Meu servidor** e escaneie o QR code (ou digite o endereço do
    seu servidor). No site, **Abrir no celular** (no menu da sua conta) mostra um QR code que já entra logado.
 
 ## 3. Agentes, templates e o computador dos agentes

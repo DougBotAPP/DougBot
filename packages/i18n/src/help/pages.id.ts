@@ -12,7 +12,7 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "download",
         heading: "Unduh aplikasinya",
         blocks: [
-          "[Unduh aplikasi agentes.chat](/download) untuk Mac, PC, atau komputer Linux-mu, lalu buka. Pilih **Di server sendiri**, tekan **Lanjut di server saya**, lalu **Jalankan agentes.chat di komputer ini**.",
+          "[Unduh aplikasi agentes.chat](/download) untuk Mac, PC, atau komputer Linux-mu, lalu buka. Di **Bangun tim AI-mu.**, ketik nama dan emailmu lalu tekan **Mulai**: agentes.chat mulai berjalan di komputer ini. Ia berhenti saat komputer tidur atau mati, dan rutinitasmu ikut berhenti. Agar agenmu bekerja kapan saja, [pasang di server](/help/install-on-a-server).",
         ],
       },
       {

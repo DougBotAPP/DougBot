@@ -77,8 +77,8 @@ main() {
       --native)
         die "$(pick "This installer can't run DougBot without Docker yet (--native)." \
           "Este instalador ainda não roda o DougBot sem Docker (--native).")" \
-          "$(pick "On a Mac, the DougBot app runs it without Docker (Use your own server, then Run DougBot on this Mac). Or use Docker: Docker Desktop, OrbStack or Colima on a Mac. On Linux, this installer sets it up." \
-            "No Mac, o app do DougBot roda sem Docker (abra o app e escolha rodar o DougBot neste Mac). Ou use o Docker: Docker Desktop, OrbStack ou Colima no Mac. No Linux, este instalador prepara tudo.")"
+          "$(pick "On a Mac or Windows, the DougBot app runs it without Docker: open the app and it starts on that computer. Or use Docker: Docker Desktop, OrbStack or Colima on a Mac. On Linux, this installer sets it up." \
+            "No Mac e no Windows, o app do DougBot roda sem Docker: abra o app e ele começa naquele computador. Ou use o Docker: Docker Desktop, OrbStack ou Colima no Mac. No Linux, este instalador prepara tudo.")"
         ;;
       --dir)
         [ "$n" -gt 0 ] || die "$(pick "--dir needs a folder, like --dir /srv/dougbot." \

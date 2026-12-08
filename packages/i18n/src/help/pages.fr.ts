@@ -12,7 +12,7 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "download",
         heading: "Téléchargez l'application",
         blocks: [
-          "[Téléchargez l'application agentes.chat](/download) pour votre Mac, PC ou ordinateur Linux et ouvrez-la. Choisissez **Sur votre propre serveur**, appuyez sur **Continuer sur mon serveur**, puis sur **Faire tourner agentes.chat sur ce poste**.",
+          "[Téléchargez l'application agentes.chat](/download) pour votre Mac, PC ou ordinateur Linux et ouvrez-la. Sur **Montez votre équipe d'IA.**, saisissez votre nom et votre e-mail puis appuyez sur **Commencer** : agentes.chat démarre sur cet ordinateur. Il s'arrête quand l'ordinateur se met en veille ou s'éteint, et vos routines s'arrêtent avec lui. Pour que vos agents travaillent à toute heure, [installez-le sur un serveur](/help/install-on-a-server).",
         ],
       },
       {

@@ -214,6 +214,11 @@ export const desktopPtBR = {
     addLead: "Os que você já tem continuam aqui, cada um com o seu login.",
     addCloud: "Criar um workspace no DougBot",
   },
+  start: {
+    title: "Monte seu time de IA.",
+    lead: "Seus agentes trabalham neste {{device}}, de graça, enquanto ele estiver ligado.",
+    haveServerAsk: "Já tem um servidor?",
+  },
   place: {
     title: "Onde fica o seu DougBot?",
     lead: "Seus agentes trabalham onde ele estiver. Dá para mudar depois.",

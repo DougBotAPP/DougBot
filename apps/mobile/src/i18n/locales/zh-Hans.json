@@ -108,7 +108,7 @@
   },
   "org": {
     "noneTitle": "你还没有加入工作区",
-    "noneSubtitle": "请团队成员邀请你，或在网站上创建工作区。",
+    "noneSubtitle": "请团队成员邀请你，或在你自己的服务器上运行 DougBot。",
     "openSite": "打开网站",
     "signOut": "退出登录"
   },

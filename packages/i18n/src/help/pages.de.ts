@@ -12,7 +12,7 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "download",
         heading: "Lade die App herunter",
         blocks: [
-          "[Lade die agentes.chat-App herunter](/download), für deinen Mac, PC oder Linux-Computer, und öffne sie. Wähle **Auf deinem eigenen Server**, drück **Weiter mit meinem Server** und dann **agentes.chat auf diesem Computer ausführen**.",
+          "[Lade die agentes.chat-App herunter](/download), für deinen Mac, PC oder Linux-Computer, und öffne sie. Gib bei **Stell dein KI-Team zusammen.** deinen Namen und deine E-Mail ein und drück **Los geht's**: agentes.chat startet auf diesem Computer. Es hält an, wenn der Computer schläft oder ausgeht, und deine Routinen halten mit an. Damit deine Agenten zu jeder Stunde arbeiten, [installiere es auf einem Server](/help/install-on-a-server).",
         ],
       },
       {

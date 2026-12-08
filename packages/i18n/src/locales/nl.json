@@ -13900,6 +13900,16 @@
     }
   },
   "routines": {
+    "sleeps": {
+      "title": "Routines stoppen als deze computer slaapt",
+      "text": "Een server die altijd aan staat, laat je agents dag en nacht werken.",
+      "here": "Deze computer",
+      "hereState": "Stopt in slaapstand",
+      "server": "Een server",
+      "serverState": "Altijd aan",
+      "move": "Naar een server verhuizen",
+      "later": "Niet nu"
+    },
     "filters": "Routines filteren",
     "agentFilter": "Agent",
     "ai": {

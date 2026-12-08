@@ -159,6 +159,7 @@ import { CommandBlock } from "@/components/machine-bits";
 import { useOrg } from "@/components/org-context";
 import { RoutineReachWarnings } from "@/components/RoutineReachWarnings";
 import { RoutineTemplateSelect } from "@/components/RoutineTemplates";
+import { SleepsNotice } from "@/components/SleepsNotice";
 import { useComputerEdition, useNamesComputers } from "@/components/WorkspaceComputer";
 import { ZoneSelect } from "@/components/ZoneSelect";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -439,6 +440,8 @@ export function RoutinesPage({
             )
           }
         />
+        {/* Once there are routines on a server that runs on this computer: they stop when it sleeps (doug-0154). */}
+        {Boolean(routines.data?.length) && <SleepsNotice />}
         {routines.isLoading && <LoadingCards count={3} />}
         {routines.isError && !routines.data && (
           <ErrorState error={routines.error} onRetry={() => void routines.refetch()} />

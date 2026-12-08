@@ -12,7 +12,7 @@ export const helpIt: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "download",
         heading: "Scarica l'app",
         blocks: [
-          "[Scarica l'app di agentes.chat](/download) per il tuo Mac, PC o computer Linux e aprila. Scegli **Sul tuo server**, premi **Continua sul mio server** e poi **Esegui agentes.chat su questo computer**.",
+          "[Scarica l'app di agentes.chat](/download) per il tuo Mac, PC o computer Linux e aprila. In **Crea il tuo team di IA.**, scrivi il tuo nome e la tua email e premi **Inizia**: agentes.chat parte su questo computer. Si ferma quando il computer va in stop o si spegne, e le tue routine si fermano con lui. Perché i tuoi agenti lavorino a qualsiasi ora, [installalo su un server](/help/install-on-a-server).",
         ],
       },
       {
