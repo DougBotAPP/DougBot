@@ -26,6 +26,7 @@ import {
   useTheme,
   useToast,
 } from "@/ui";
+import { SwipeBackHost } from "@/ui/android/SwipeBackHost";
 import { Stage } from "@/ui/Stage";
 
 /**
@@ -45,15 +46,23 @@ function stagedLayout({
 }: {
   children: ReactElement;
   route: { name: string };
-  options: { presentation?: string };
+  options: { presentation?: string; gestureEnabled?: boolean };
 }) {
-  if (OWN_STAGE.has(route.name) || (options.presentation && options.presentation !== "card")) return children;
-  return (
+  const card = !options.presentation || options.presentation === "card";
+  const needsStage = !OWN_STAGE.has(route.name) && card;
+  // Android's edge swipe back (the iPhone's interactive pop) on every pushed card, a conversation and an agent's
+  // profile included: they draw their own stage, but they are pushed like any other. Not the tabs, sheets, modals or
+  // a screen that turned the gesture off.
+  const canSwipeBack = route.name !== "(tabs)" && options.gestureEnabled !== false && card;
+  const page = needsStage ? (
     <View style={styles.staged}>
       <Stage />
       {children}
     </View>
+  ) : (
+    children
   );
+  return <SwipeBackHost enabled={canSwipeBack}>{page}</SwipeBackHost>;
 }
 
 /** A link straight to a pushed screen or a sheet still has the tabs under it (the back button works). */
