@@ -1,6 +1,7 @@
 import { bareJid, isGroupJid, jidPhone, type WhatsAppGroupInfo } from "@dougbot/adapters";
 import { and, type Database, eq, inArray, isNotNull, isNull, or, schema, sql } from "@dougbot/db";
 import { recordAudit } from "../audit";
+import { actingFor } from "../audit-chain";
 import { caches } from "../cache";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { publishChannelsChanged } from "../events";
@@ -370,7 +371,8 @@ export async function setWhatsAppGroupConfig(
   }
   await recordAudit(deps.db, {
     orgId,
-    actor: { type: "person", id: userId },
+    // Also from an agent's tool, inside automatic work (`whatsapp_group_rules`).
+    ...actingFor(userId),
     action: "whatsapp.group_config_set",
     target: { type: "whatsapp_chat", id: chat.id },
     details: {

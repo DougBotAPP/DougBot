@@ -3,8 +3,10 @@ import { createFakeWhatsAppGateway } from "@dougbot/adapters";
 import { and, eq, schema } from "@dougbot/db";
 import {
   answerWhatsAppChat,
+  askWhoThisIs,
   clearWhatsAppBrain,
   clientWorkFor,
+  confirmWhoThisIs,
   createWhatsAppAccount,
   createWhatsAppToolSource,
   draftWhatsAppInstructions,
@@ -12,16 +14,20 @@ import {
   getWhatsAppBrain,
   handleWhatsAppEvent,
   insertMessage,
+  memberNamedLike,
   mirrorAgentReply,
   openPersonAgentDm,
   parseInstructionsDraft,
   postPersonMessage,
+  runBlockAct,
   setWhatsAppBrain,
   setWhatsAppContact,
   skillsForChat,
   type ToolContext,
   updateWhatsAppAccount,
   WHATSAPP_AGENT_JOB,
+  WHATSAPP_ASK_MEMBER_JOB,
+  WHATSAPP_LINK_CONFIRM_JOB,
   type WhatsAppAgentDeps,
   whatsappAgentPrompt,
   whatsappAgentState,
@@ -263,6 +269,10 @@ describe("the bridge: the agent in the workspace reads and writes WhatsApp", () 
       "whatsapp_agent",
       "whatsapp_send",
       "whatsapp_send_poll",
+      "whatsapp_link_me",
+      "whatsapp_contact_member",
+      "whatsapp_number_rules",
+      "whatsapp_group_rules",
     ]);
     const byName = new Map(tools.map((t) => [t.name, t]));
     const list = await byName.get("whatsapp_conversations")?.execute({}, ctx);
@@ -740,5 +750,199 @@ describe("a new direction for the number's instructions (addendum 2026-11-17)", 
     expect(parseInstructionsDraft('{"instructions": ""}')).toBeNull();
     expect(parseInstructionsDraft("{quebrado")).toBeNull();
     expect(parseInstructionsDraft(null)).toBeNull();
+  });
+});
+
+describe("who you are and the rules, by talking (doug-0043 addendum 2026-12-08)", () => {
+  const ctxFor = (over: Partial<ToolContext> = {}): ToolContext => ({
+    db: f.db,
+    orgId: f.org.id,
+    agentId: f.agent.id,
+    runId: "",
+    channelId: f.general.id,
+    threadRootId: "",
+    triggerMessageId: "",
+    ...over,
+  });
+  /** A run a person's message in the app started. */
+  const runBy = async (userId: string): Promise<ToolContext> => {
+    const trigger = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: f.general.id,
+      author: { type: "person", userId },
+      body: "muda as regras do WhatsApp",
+    });
+    const [run] = await f.db
+      .insert(schema.agentRuns)
+      .values({
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        channelId: f.general.id,
+        threadRootId: trigger.id,
+        triggerMessageId: trigger.id,
+        trigger: "mention",
+        hop: 1,
+        status: "running",
+      })
+      .returning();
+    return ctxFor({ runId: run?.id ?? "", threadRootId: trigger.id, triggerMessageId: trigger.id });
+  };
+  const toolOf = async (deps: WhatsAppAgentDeps, ctx: ToolContext, name: string) => {
+    const found = (await createWhatsAppToolSource(deps).tools(ctx)).find((t) => t.name === name);
+    if (!found) throw new Error(`no ${name}`);
+    return found;
+  };
+  const fromAna = (id: string, body: string, chat = ANA) => ({
+    event: "Message",
+    data: {
+      Info: { Chat: chat, Sender: ANA, IsFromMe: false, ID: id, PushName: "Ana", Timestamp: new Date().toISOString() },
+      Message: { conversation: body },
+    },
+    instanceId: "instance-1",
+  });
+
+  test("a code from the app, sent from the person's own WhatsApp, links that conversation to them once", async () => {
+    f = await setup({ reply });
+    const { deps, gateway, post } = await number();
+    const ctx = await runBy(f.owner.id);
+    const linkMe = await toolOf(deps, ctx, "whatsapp_link_me");
+    expect(linkMe.sensitive).toBeFalsy();
+    // Nobody behind the run: no code.
+    expect((await linkMe.execute({}, ctxFor({ runId: Bun.randomUUIDv7() }))).isError).toBe(true);
+    const made = await linkMe.execute({}, ctx);
+    const code = /DOUG-[A-Z0-9]{6}/.exec(made.content)?.[0];
+    if (!code) throw new Error("no code");
+    expect(made.content).toContain("+5511911112222");
+
+    await post(fromAna("CODE1", `oi, meu código é ${code.toLowerCase()}`));
+    const [chat] = await f.db.select().from(schema.whatsappChats).where(eq(schema.whatsappChats.jid, ANA));
+    expect(chat?.memberUserId).toBe(f.owner.id);
+    // Answered on WhatsApp, and nobody else answers that message.
+    expect(gateway.last("send")?.text).toStartWith("Pronto");
+    const [stored] = await f.db.select().from(schema.whatsappMessages).where(eq(schema.whatsappMessages.waId, "CODE1"));
+    const jobs = await f.db.select().from(schema.outbox).where(eq(schema.outbox.kind, WHATSAPP_AGENT_JOB));
+    expect(jobs.some((j) => j.payload.messageId === stored?.id)).toBe(false);
+    const audit = await f.db.select().from(schema.auditLog).where(eq(schema.auditLog.action, "whatsapp.contact_set"));
+    expect(audit.at(-1)?.details).toMatchObject({ by: "code", to: { member: f.owner.id } });
+
+    // Used once: the same code again links nobody.
+    await setWhatsAppContact(deps, f.owner.id, f.org.id, chat?.accountId ?? "", chat?.id ?? "", { member: null });
+    await post(fromAna("CODE2", code));
+    const [after] = await f.db.select().from(schema.whatsappChats).where(eq(schema.whatsappChats.jid, ANA));
+    expect(after?.memberUserId).toBeNull();
+  });
+
+  test("the rules of a number and of a group change by talking, as the person, with the app's own checks", async () => {
+    f = await setup({ reply });
+    const { deps, account, post } = await number();
+    const ctx = await runBy(f.owner.id);
+    const numberRules = await toolOf(deps, ctx, "whatsapp_number_rules");
+    const read = await numberRules.execute({}, ctx);
+    expect(read.content).toContain('On "Comercial"');
+    const changed = await numberRules.execute({ instructions: "Fale sempre em português.", quietMinutes: 10 }, ctx);
+    expect(changed.isError).toBeFalsy();
+    const [row] = await f.db.select().from(schema.whatsappAccounts).where(eq(schema.whatsappAccounts.id, account.id));
+    expect([row?.instructions, row?.agentQuietMinutes]).toEqual(["Fale sempre em português.", 10]);
+
+    // A member who doesn't manage connectors changes nothing.
+    const rui = await addMember(f.db, f.org.id, "member", "Rui");
+    await updateWhatsAppAccount(deps, f.owner.id, f.org.id, account.id, { people: [f.owner.id, rui.id] });
+    const ruiCtx = await runBy(rui.id);
+    expect((await numberRules.execute({ agentOn: false }, ruiCtx)).isError).toBe(true);
+
+    const GROUP = "120363000000000001@g.us";
+    await post(fromAna("G1", "bom dia", GROUP));
+    const [group] = await f.db.select().from(schema.whatsappChats).where(eq(schema.whatsappChats.jid, GROUP));
+    if (!group) throw new Error("no group");
+    const groupRules = await toolOf(deps, ctx, "whatsapp_group_rules");
+    expect((await groupRules.execute({ conversation: group.id }, ctx)).content).toContain("default");
+    const set = await groupRules.execute(
+      { conversation: group.id, mode: "reply_only", trigger: "always", instructions: "Responda prazos." },
+      ctx,
+    );
+    expect(set.isError).toBeFalsy();
+    const [config] = await f.db
+      .select()
+      .from(schema.whatsappGroupConfigs)
+      .where(eq(schema.whatsappGroupConfigs.chatId, group.id));
+    expect([config?.autopilotMode, config?.triggerMode, config?.instructions]).toEqual([
+      "reply_only",
+      "always",
+      "Responda prazos.",
+    ]);
+    expect((await groupRules.execute({ conversation: group.id, mode: "off" }, ruiCtx)).isError).toBe(true);
+
+    // Who another contact is goes through a person's approval in the app.
+    expect((await toolOf(deps, ctx, "whatsapp_contact_member")).sensitive).toBe(true);
+  });
+
+  test("a member's first message from their phone: the Doug asks them in the app, and a yes notes it", async () => {
+    f = await setup({ reply });
+    const { deps, gateway, post } = await number();
+    const withDrive = { ...deps, artifacts: f.artifactDeps };
+    await f.db.update(schema.users).set({ name: "Bruno Souza" }).where(eq(schema.users.id, f.owner.id));
+    const BRUNO = "5511933334444@s.whatsapp.net";
+    await post({
+      event: "Message",
+      data: {
+        Info: {
+          Chat: BRUNO,
+          Sender: BRUNO,
+          IsFromMe: false,
+          ID: "G-1",
+          PushName: "Bruno",
+          Timestamp: new Date().toISOString(),
+        },
+        Message: { conversation: "oi doug" },
+      },
+      instanceId: "instance-1",
+    });
+    const [chat] = await f.db.select().from(schema.whatsappChats).where(eq(schema.whatsappChats.jid, BRUNO));
+    if (!chat) throw new Error("no chat");
+    const queued = await f.db.select().from(schema.outbox).where(eq(schema.outbox.kind, WHATSAPP_ASK_MEMBER_JOB));
+    expect(queued.map((j) => j.payload.chatId)).toEqual([chat.id]);
+    // Nothing is said on WhatsApp before the yes.
+    const sentBefore = gateway.last("send");
+
+    expect(await askWhoThisIs(withDrive, { chatId: chat.id })).toEqual({ asked: f.owner.id });
+    const [act] = await f.db
+      .select()
+      .from(schema.blockActions)
+      .where(and(eq(schema.blockActions.kind, "whatsapp_is_me"), eq(schema.blockActions.forUserId, f.owner.id)));
+    if (!act) throw new Error("no question");
+    const [question] = await f.db
+      .select()
+      .from(schema.messages)
+      .where(eq(schema.messages.channelId, (await openPersonAgentDm(f.db, f.org.id, f.owner.id, f.agent.id)).id));
+    expect(question?.body).toContain("+5511933334444");
+    expect(gateway.last("send")).toBe(sentBefore);
+    // Asked once.
+    expect(await askWhoThisIs(withDrive, { chatId: chat.id })).toEqual({ asked: null });
+
+    // Someone else can't answer for them.
+    const rui = await addMember(f.db, f.org.id, "member", "Rui");
+    await expect(
+      runBlockAct({ ...f.artifactDeps, pubsub: f.pubsub }, rui.id, f.org.id, act.artifactId, "yes"),
+    ).rejects.toThrow();
+    await runBlockAct({ ...f.artifactDeps, pubsub: f.pubsub }, f.owner.id, f.org.id, act.artifactId, "yes");
+    const [linked] = await f.db.select().from(schema.whatsappChats).where(eq(schema.whatsappChats.id, chat.id));
+    expect(linked?.memberUserId).toBe(f.owner.id);
+    const [confirm] = await f.db.select().from(schema.outbox).where(eq(schema.outbox.kind, WHATSAPP_LINK_CONFIRM_JOB));
+    await confirmWhoThisIs(deps, confirm?.payload ?? {});
+    expect(gateway.last("send")?.text).toStartWith("Pronto, Bruno");
+  });
+
+  test("whose name a WhatsApp shows: the whole name, else a first name only one person has", () => {
+    const people = [
+      { userId: "a", name: "Bruno Souza" },
+      { userId: "b", name: "Ana Lima" },
+      { userId: "c", name: "Ana Prado" },
+    ];
+    expect(memberNamedLike(people, "Bruno")).toBe("a");
+    expect(memberNamedLike(people, "bruno souza 🚀")).toBe("a");
+    expect(memberNamedLike(people, "Ana Prado")).toBe("c");
+    expect(memberNamedLike(people, "Ana")).toBeNull();
+    expect(memberNamedLike(people, "Zé")).toBeNull();
+    expect(memberNamedLike(people, "Loja do Bairro")).toBeNull();
   });
 });
