@@ -49,6 +49,13 @@ $oldProc = Start-Process $oldExe -PassThru
 Start-Sleep 8
 Write-Host "old app still running before the update: $(-not $oldProc.HasExited)"
 
+# Which program opened the app's links before (the Tauri app wrote its own exe there, or nothing did).
+function SchemeCommand($scheme) {
+  $k = "HKCU:\Software\Classes\$scheme\shell\open\command"
+  if (Test-Path $k) { return (Get-ItemProperty $k).'(default)' } else { return $null }
+}
+Write-Host "dougbot:// before the update: $(SchemeCommand 'dougbot')"
+
 # The update.
 $start = Get-Date
 # Not -Wait: it waits for the whole tree, and the app the installer opens again is in it.
@@ -81,4 +88,21 @@ Start-Sleep 20
 $running = @(Get-Process DougBot -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $newExe })
 if ($running.Count -eq 0) { Fail "the new app ended within 20 s" }
 Write-Host "ok: the new app runs from $newExe, the old install ($oldDirNow) is gone"
+
+# The app's links open the new app: a connector's sign-in comes back from the browser through `dougbot://` (the
+# installer and the app both write the keys; electron-builder's NSIS never did, so the browser had nothing to open).
+foreach ($scheme in @("dougbot", "agenteschat")) {
+  $command = SchemeCommand $scheme
+  Write-Host "${scheme}:// after the update: $command"
+  if ($command -ne "`"$newExe`" `"%1`"") { Fail "${scheme}:// opens $command, not the new app" }
+  if ($null -eq (Get-ItemProperty "HKCU:\Software\Classes\$scheme").'URL Protocol') { Fail "${scheme} has no URL Protocol value" }
+}
+# And the system really opens it with one: the app closed, a link starts it.
+Get-Process | Where-Object { $_.Path -like "$newDir*" } | Stop-Process -Force -ErrorAction SilentlyContinue
+Start-Sleep 3
+Start-Process "dougbot://open"
+$deadline = (Get-Date).AddSeconds(60)
+while (-not (Get-Process DougBot -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $newExe }) -and (Get-Date) -lt $deadline) { Start-Sleep 1 }
+if (-not (Get-Process DougBot -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $newExe })) { Fail "a dougbot:// link did not open the app" }
+Write-Host "ok: a dougbot:// link opens $newExe"
 Get-Process | Where-Object { $_.Path -like "$newDir*" } | Stop-Process -Force -ErrorAction SilentlyContinue
