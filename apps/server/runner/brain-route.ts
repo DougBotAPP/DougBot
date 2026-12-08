@@ -60,7 +60,10 @@ import { type ChildProcess, spawn } from "./spawn";
  * same reason a turn or a task starting on a sign-in stops the route running there first.
  *
  * On a Claude sign-in several agents share, root runs it as that sign-in's user (`RouteDeps.shared`): no worker holds
- * the sign-in, and with no tools the CLI has nothing to delegate.
+ * the sign-in, and with no tools the CLI has nothing to delegate. There it is never `busy`: that sign-in already runs
+ * its agents' CLIs side by side, either because its refreshes were found safe to share or because each CLI starts only
+ * after a refresh under way (`ClaudeSharedLogin`, `refreshOver` in `account-brains.ts`), and the route starts the same
+ * way. Refusing it while any of those agents had a process open made it busy all day on a busy team.
  */
 
 /** Only an effort named in the protocol goes on a command line. */
@@ -290,6 +293,8 @@ export async function routeWithPlan(req: BrainRouteRequest, deps: RouteDeps): Pr
   if (signIn === "missing") throw new RunnerError("not_found", "That account isn't on this computer anymore");
   const home = signIn?.home ?? null;
   const key = signInKey(req.kind, home);
+  // A shared sign-in takes one more CLI beside its agents' (see above): no wait, and nothing a turn must stop first.
+  if (deps.shared) return await route(req, deps, home, key);
   const open = req.kind === "codex" ? deps.codexApp : deps.brains;
   const cli = req.kind === "codex" ? "codex" : "claude";
   const task = deps.tasks?.runningTasks().some((t) => t.executor === cli && (t.account ?? null) === account);

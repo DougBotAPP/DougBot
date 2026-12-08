@@ -85,3 +85,9 @@ that works all day, as the right hand does, keeps its sign-in busy all day: ever
 handoff, and the conversation stayed with nobody. Now `busy` goes on down the same line as any other miss: the
 person's stand-in accounts, the workspace's key, the house AI. Only when none of them answers is the answer
 `WhatsAppAgentBusy` and tried again later (`thinkOnceTracked` in `packages/engine/src/whatsapp/agent.ts`).
+
+On a Claude sign-in several agents share (system mode), the computer no longer answers `busy` at all. That sign-in
+already runs its agents' CLIs side by side, safe because its refreshes were validated as shareable or because each CLI
+starts only after a refresh under way, and the route starts the same way (`routeWithPlan` in
+`apps/server/runner/brain-route.ts`). The one-process-per-sign-in rule stays for an agent's own sign-in, where two CLIs
+would race on its refresh token.

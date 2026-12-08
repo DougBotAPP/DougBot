@@ -274,6 +274,28 @@ test.skipIf(!posix)("busy while that sign-in has a process open or another route
   );
 });
 
+test.skipIf(!posix)("a sign-in several agents share is never busy: its route starts beside their CLIs", async () => {
+  const { home, tmp, deps, claude } = folders();
+  const brains = { holds: () => true };
+  const tasks = { runningTasks: () => [{ executor: "claude", account: ACCOUNT }] };
+  let launches = 0;
+  const shared = {
+    home,
+    dir: tmp,
+    launch: async () => {
+      launches++;
+      return { command: [process.execPath, FAKE_CLAUDE], env: { ...process.env }, cwd: tmp };
+    },
+  };
+  const slow = routeWithPlan(request({ prompt: "SLOW_ROUTE" }), { ...deps, brains, tasks, shared, timeoutMs: 400 });
+  // Its agents' processes open, a task on it and another route under way: it answers all the same.
+  const reply = await routeWithPlan(request(), { ...deps, brains, tasks, shared });
+  expect(reply).not.toHaveProperty("busy");
+  expect(await errorCode(() => slow)).toBe("internal");
+  expect(launches).toBe(2);
+  expect(claude().filter((l) => l.route)).toHaveLength(2);
+});
+
 test.skipIf(!posix)("killed past its time, with what it started; an answer that isn't JSON fails", async () => {
   const { deps } = folders();
   const started = Date.now();
