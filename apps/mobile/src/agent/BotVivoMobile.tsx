@@ -42,6 +42,7 @@ import {
   Canvas,
   Circle,
   Group,
+  ImageFormat,
   LinearGradient,
   Path,
   RadialGradient,
@@ -53,13 +54,25 @@ import {
   vec,
 } from "@shopify/react-native-skia";
 import { memo, useEffect, useId, useMemo, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { Image, PixelRatio, Platform, StyleSheet, View } from "react-native";
 import Animated, { useAnimatedStyle, useDerivedValue, useSharedValue } from "react-native-reanimated";
 import { SvgXml } from "react-native-svg";
 import { useReducedMotion, useTheme } from "@/ui/theme";
+import { avatarBitmapKey, avatarPixelSize, rasterizeBotAvatarUri, setAvatarRasterizer } from "./bot-bitmap-cache";
 import { type BotTier, botBudgetPriority, joinMobileBotBudget } from "./bot-budget";
+
 import { useBotClock } from "./bot-clock";
 import { useLivePaused } from "./live";
+
+// Still avatars on Android are drawn once by Skia into a PNG and shown by one Image (see bot-bitmap-cache.ts).
+setAvatarRasterizer((xml, px) => {
+  const svg = Skia.SVG.MakeFromString(xml);
+  const surface = Skia.Surface.Make(px, px);
+  if (!svg || !surface) return null;
+  surface.getCanvas().drawSvg(svg, px, px);
+  surface.flush();
+  return surface.makeImageSnapshot().encodeToBase64(ImageFormat.PNG, 100) || null;
+});
 
 /** Below this size (inline mentions, tiny 14-18 pt receipts), bots stay crisp static kit SVGs. */
 export const MIN_LIVE_SIZE = 20;
@@ -791,6 +804,19 @@ export const BotVivoMobile = memo(function BotVivoMobile({
   }
 
   const xml = cachedKitSvg(spec, estado, size, claro, id);
+  if (Platform.OS === "android") {
+    // One native ImageView instead of 20 to 40 RNSVG views; every instance of the same bot shares the bitmap.
+    const px = avatarPixelSize(size, PixelRatio.get());
+    const bitmapKey = avatarBitmapKey(spec, estado, px, claro);
+    const uri = rasterizeBotAvatarUri(bitmapKey, xml, px);
+    if (uri) {
+      return (
+        <View style={{ width: size, height: size }} pointerEvents="none">
+          <Image source={{ uri }} style={{ width: size, height: size }} fadeDuration={0} resizeMode="contain" />
+        </View>
+      );
+    }
+  }
   return (
     <View style={{ width: size, height: size }} pointerEvents="none">
       <SvgXml xml={xml} width={size} height={size} />
