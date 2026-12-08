@@ -175,3 +175,11 @@ The panel reads as the product, not a form: drawn icons (`apps/extension/src/ico
 agent's photo or the Doug's own mark as its face, the page and the agent's work as cards under the head, a first look
 with the usual work as four tiles, the run's steps on a line, and the composer as a card over the conversation's foot.
 Only the identity's tokens (`dougbot-tokens.css`) and the fonts already packed; the kit's heights and radii hold.
+
+## Addendum 2026-12-09: DougBot's glass, laid out as a chat app
+
+The owner found the panel of the addendum above did not read as DougBot. It now takes the app's own glass, the dark
+values of `vidro.css` (docs/adr/doug-0055-redesign-vidro.md) with its grain, dark as the app opens, and a chat app's
+layout: the agent as the app's header pill, a first look with one question and the usual work as chips, the person's
+words in the app's graphite bubble and the agent's answer at the column's width, what the agent does and asks as a
+glass card over the composer, and the page it works on as the composer's first line, a chip as an attachment would be.

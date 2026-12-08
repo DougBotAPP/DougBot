@@ -16,7 +16,7 @@ import { icon } from "./icons";
 import { type Live, type LiveEvent, openLive } from "./live";
 import { renderMarkdown } from "./markdown";
 import { cleanAnnotations, cleanViewport, originPattern, PAGE_MAX, type PageAnnotation, tabInfo } from "./protocol";
-import { el, followTheme, SERVER_KEY, savedServer, setupForm, t } from "./setup";
+import { el, SERVER_KEY, savedServer, setupForm, t } from "./setup";
 import { X_ORIGINS, X_REPLY_KEY, type XReplySent } from "./x-replies";
 
 /*
@@ -29,7 +29,8 @@ import { X_ORIGINS, X_REPLY_KEY, type XReplySent } from "./x-replies";
 
 const root = document.getElementById("root") as HTMLElement;
 document.documentElement.lang = chrome.i18n.getUILanguage();
-followTheme();
+// DougBot's own look, its dark glass, as the app opens (docs/adr/doug-0055-redesign-vidro.md).
+document.documentElement.dataset.theme = "dark";
 
 /** The tab this panel belongs to (`panel.html?tab=<id>`, background.ts). */
 const tabParam = Number(new URLSearchParams(location.search).get("tab"));
@@ -225,38 +226,26 @@ function face(a: Agent, size: "s" | "m" | "l"): HTMLElement {
   return node;
 }
 
-/** "Nesta aba": the page the agent works on, kept up to date as the tab moves. */
+/** "Nesta aba": the page the agent works on, a chip in the composer, kept up to date as the tab moves. */
 async function drawHere() {
   const box = ui.here;
   if (!box || tabId === undefined) return;
   const tab = await chrome.tabs.get(tabId).catch(() => undefined);
   const info = tabInfo(tab);
+  const tile = el("span", { className: "here__tile" });
   if (!info) {
-    box.replaceChildren(
-      el("span", { className: "here__tile" }, icon("globe", 16)),
-      el(
-        "span",
-        { className: "here__text" },
-        el("span", { className: "here__title here__title--quiet" }, t("panelHereNone")),
-      ),
-    );
+    tile.append(icon("globe", 14));
+    box.title = t("panelHereNone");
+    box.replaceChildren(tile, el("span", { className: "here__title here__title--quiet" }, t("panelHereChrome")));
     return;
   }
-  const tile = el("span", { className: "here__tile" });
   if (tab?.favIconUrl?.startsWith("http")) {
     const img = el("img", { className: "here__icon", src: tab.favIconUrl, alt: "" });
-    img.addEventListener("error", () => img.replaceWith(icon("globe", 16)));
+    img.addEventListener("error", () => img.replaceWith(icon("globe", 14)));
     tile.append(img);
-  } else tile.append(icon("globe", 16));
-  box.replaceChildren(
-    tile,
-    el(
-      "span",
-      { className: "here__text" },
-      el("span", { className: "here__title" }, info.title || host(info.url)),
-      el("span", { className: "here__host" }, `${t("panelHere")} · ${host(info.url)}`),
-    ),
-  );
+  } else tile.append(icon("globe", 14));
+  box.title = `${t("panelHere")} · ${info.url}`;
+  box.replaceChildren(tile, el("span", { className: "here__title" }, info.title || host(info.url)));
 }
 
 /** What a first look offers: the usual browser work in one click. */
@@ -277,7 +266,7 @@ function emptyState(a: Agent): HTMLElement {
     "div",
     { className: "empty" },
     el("span", { className: "empty__face" }, face(a, "l")),
-    el("p", { className: "empty__title" }, t("panelHello", a.name)),
+    el("p", { className: "empty__title" }, t("panelHelp")),
     el("p", { className: "empty__lead" }, t("panelHelloLead")),
     el(
       "div",
@@ -344,8 +333,7 @@ function drawShell(orgs: Org[], org: Org, list: Agent[]) {
   const head = el(
     "header",
     { className: "head" },
-    ui.headFace,
-    el("label", { className: "pick-wrap" }, pickAgent, icon("down", 14)),
+    el("label", { className: "who-pill" }, ui.headFace, pickAgent, icon("down", 14)),
   );
   if (orgs.length > 1) {
     const pickOrg = el("select", { className: "pick pick--org", title: t("panelWorkspace") });
@@ -386,22 +374,27 @@ function drawShell(orgs: Org[], org: Org, list: Agent[]) {
     icon("mark", 16),
     el("span", {}, t("panelMark")),
   );
-  const composer = el(
-    "div",
-    { className: "composer" },
-    ui.marks,
-    el(
-      "div",
-      { className: "box" },
-      ui.input,
-      el("div", { className: "row" }, ui.markButton, el("span", { className: "row__gap" }), ui.send),
-    ),
-  );
   ui.here = el("div", { className: "here" });
   ui.xBar = el("div", { className: "bar", hidden: true } as Partial<HTMLDivElement>);
   const agentBar = el("div", { className: "bar bar--agent", hidden: true } as Partial<HTMLDivElement>);
   agentBar.setAttribute("role", "status");
-  show(head, ui.here, ui.xBar, agentBar, ui.conn, ui.list, composer);
+  // As a chat app's: the conversation, then what the agent does and asks right over the composer, the page it works
+  // on as the composer's first line.
+  const composer = el(
+    "div",
+    { className: "composer" },
+    ui.xBar,
+    agentBar,
+    ui.marks,
+    el(
+      "div",
+      { className: "box" },
+      ui.here,
+      ui.input,
+      el("div", { className: "row" }, ui.markButton, el("span", { className: "row__gap" }), ui.send),
+    ),
+  );
+  show(head, ui.conn, ui.list, composer);
   void drawHere();
   void drawXOffer();
   drawSendButton();

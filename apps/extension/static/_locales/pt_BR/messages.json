@@ -455,6 +455,12 @@
   "panelHereNone": {
     "message": "Uma página do Chrome. Abra um site nesta aba."
   },
+  "panelHelp": {
+    "message": "Como posso ajudar nesta página?"
+  },
+  "panelHereChrome": {
+    "message": "Página do Chrome"
+  },
   "panelHello": {
     "message": "Oi! Sou o $NAME$.",
     "placeholders": {
