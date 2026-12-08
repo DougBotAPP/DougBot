@@ -39,6 +39,7 @@ import { previewBody } from "@dougbot/client/lib/message-body";
 import { can, makesAgents } from "@dougbot/client/lib/permissions";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { badgeCount, looksUnread } from "@dougbot/client/lib/unread";
+import { whatsappShown, whatsappWaiting } from "@dougbot/client/lib/whatsapp-shown";
 import {
   Avatar,
   Button,
@@ -1089,10 +1090,8 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
     decisions > 0 ? t("lab.review.waitingDecisions", { count: decisions }) : "",
   ].filter(Boolean);
   const whatsapp = useWhatsApp(orgId).data;
-  const whatsappShown = !!whatsapp?.on && shown("whatsapp") && (whatsapp.manage || whatsapp.accounts.length > 0);
-  const whatsappCount = whatsappShown
-    ? (whatsapp.accounts ?? []).reduce((n, a) => n + (a.unreadCount ?? 0) + (a.needsPersonCount ?? 0), 0)
-    : 0;
+  const whatsappHere = whatsappShown(whatsapp) && shown("whatsapp");
+  const whatsappCount = whatsappHere ? whatsappWaiting(whatsapp) : 0;
   const unread = useNotificationCount(orgId).data?.unread ?? 0;
   const railRef = useRef<HTMLElement>(null);
   const mainGroupRef = useRef<HTMLDivElement>(null);
@@ -1101,7 +1100,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
   const mainLens = useSlidingIndicator(mainGroupRef, railSelector, "y", !inline && !compact, [
     hiddenTools.length,
     portalOn,
-    whatsappShown,
+    whatsappHere,
   ]);
   const endLens = useSlidingIndicator(endGroupRef, railSelector, "y", !inline && !compact, [unread]);
   if (!inline && compact) return null;
@@ -1119,7 +1118,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
     ...(portalOn ? page("portal", "/org/$orgId/portal", "approve", t("shell.portal")) : []),
     // The owner, 27 November 2026: Tarefas, WhatsApp and Apps on the rail, Drive and Equipe under "…".
     ...page("issues", "/org/$orgId/issues", "issues", t("shell.issues")),
-    ...(whatsappShown
+    ...(whatsappHere
       ? [
           {
             id: "whatsapp",
