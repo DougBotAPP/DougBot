@@ -1,7 +1,9 @@
 import { BlurView } from "expo-blur";
 import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
-import type { ReactNode } from "react";
+import type { ComponentRef, ReactNode, RefObject } from "react";
 import { Platform, type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
+import { useAndroidBlurTarget } from "./android/BlurContext";
+import { androidGlassIntensity, androidGlassOverlay, androidGpuBlurSupported } from "./android/glass-android";
 import { CALM } from "./calm";
 import { useTheme } from "./theme";
 
@@ -23,6 +25,11 @@ export interface GlassProps {
   tint?: string;
   /** Where there is no blur (Android, `solid`): this fill instead of the theme's opaque glass. */
   opaque?: string;
+  /**
+   * Android 12+: the `BlurTargetView` to blur, a sibling of this glass, never an ancestor. By default the one the
+   * nearest `AndroidBlurTargetProvider` gives; null for none (a frosted surface).
+   */
+  blurTarget?: RefObject<ComponentRef<typeof View> | null> | null;
   children?: ReactNode;
 }
 
@@ -30,8 +37,9 @@ export interface GlassProps {
 export const liquidHere = Platform.OS === "ios" && isLiquidGlassAvailable();
 
 /**
- * The design system's glass (bars, sheets, toasts): a real blur under the theme's glass tint on iOS; an
- * opaque surface on Android, where blur is slow and weak.
+ * The design system's glass (bars, sheets, toasts): a real blur under the theme's glass tint on iOS; on Android 12+
+ * the GPU's blur of a sibling `BlurTargetView` (`AndroidBlurTargetProvider`) under a translucent fill and a directional
+ * rim, and where there is no target to read (inside a `<Modal>`, before Android 12) a frosted surface with that rim.
  */
 export function Glass({
   style,
@@ -43,9 +51,11 @@ export function Glass({
   interactive = true,
   tint,
   opaque,
+  blurTarget: blurTargetProp,
   children,
 }: GlassProps) {
   const { colors, scheme } = useTheme();
+  const contextBlurTarget = useAndroidBlurTarget();
   // The web is only the visual board (`prancha/`): it draws the iPhone's blur with the browser's own.
   if (!solid && Platform.OS === "web")
     return (
@@ -61,6 +71,45 @@ export function Glass({
         {children}
       </View>
     );
+  if (!solid && Platform.OS === "android") {
+    const effectiveTarget = blurTargetProp === undefined ? contextBlurTarget : blurTargetProp;
+    const overlay = androidGlassOverlay(scheme, liquid, tint);
+    if (androidGpuBlurSupported(Platform.OS, Platform.Version) && effectiveTarget)
+      return (
+        <View style={[{ overflow: "hidden" }, style]}>
+          <BlurView
+            blurMethod="dimezisBlurViewSdk31Plus"
+            blurTarget={effectiveTarget}
+            intensity={androidGlassIntensity(intensity, liquid)}
+            tint={scheme === "dark" ? "dark" : "light"}
+            style={StyleSheet.absoluteFill}
+          />
+          <View pointerEvents="none" style={[StyleSheet.absoluteFill, overlay]} />
+          {children}
+        </View>
+      );
+    // No target to read (a `<Modal>`'s window, Android before 12): frosted, with the rim. A given `opaque` (a sheet's
+    // veil, a bar's own fill) keeps its fill alone, with no rim around a full-screen scrim.
+    return (
+      <View
+        style={[
+          opaque !== undefined
+            ? { backgroundColor: opaque }
+            : {
+                backgroundColor: overlay.backgroundColor,
+                borderWidth: overlay.borderWidth,
+                borderTopColor: overlay.borderTopColor,
+                borderLeftColor: overlay.borderLeftColor,
+                borderRightColor: overlay.borderRightColor,
+                borderBottomColor: overlay.borderBottomColor,
+              },
+          style,
+        ]}
+      >
+        {children}
+      </View>
+    );
+  }
   // Solid while the app keeps still (`CALM`): no blur or Liquid Glass view of our own to compose.
   if (solid || CALM || Platform.OS !== "ios")
     return (
