@@ -91,3 +91,24 @@ already runs its agents' CLIs side by side, safe because its refreshes were vali
 starts only after a refresh under way, and the route starts the same way (`routeWithPlan` in
 `apps/server/runner/brain-route.ts`). The one-process-per-sign-in rule stays for an agent's own sign-in, where two CLIs
 would race on its refresh token.
+
+## Addendum 2026-12-08: a failure never hands the conversation over, and a person is told once
+
+An AI that couldn't answer (every try of the job failed, or the answer came back empty twice) used to hand the
+conversation to its people for good: `needs_person` set, the agent silent there until someone gave it back by hand,
+and nobody told unless a routine watched `whatsapp.needs_person`. A provider's bad minute became a conversation that
+stayed with nobody.
+
+Now a failure is not a handoff. The job's last try queues one more, `WHATSAPP_AGENT_LATE_MS` (5 minutes) later and
+inside a group call's 30 minutes, keyed by the message so it is queued once. The conversation stays the agent's
+throughout: the contact's next message is answered as ever. Why it failed is kept in `agent_note` for whoever looks.
+Only when that later try fails too are the number's people told. Handoffs the agent chooses (`handoff`), the daily
+limit (`limit`) and the group's data guard (`dlp`) still leave the conversation to a person, as before, and now tell
+them too.
+
+The notice is one notification per conversation, `whatsapp_needs_person`: waiting, the agent as actor, its
+`latest.reason` `handoff` or `failed`. It goes to the number's people, else to who manages connectors, in the inbox,
+on the phone and as a push, and it opens the conversation. Inbox rows of a handoff carry "Devolver ao agente". It
+settles itself when a person answers there (`personWrote` in `whatsapp/conversations.ts`), when the conversation is
+given back (`setWhatsAppChatAgent`), or when the agent answers. The routine event `whatsapp.needs_person` still fires
+on a handoff for whatever routine watches it, but no routine is needed to hear of one.

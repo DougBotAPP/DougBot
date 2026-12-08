@@ -1858,3 +1858,41 @@ export async function notifyAppCreated(
     latest: { title: input.app, created: { [input.kind]: 1 } },
   });
 }
+
+// ── WhatsApp (docs/adr/doug-0002-whatsapp-agent.md, addendum 2026-12-08) ──────────────────────────────────────────
+
+const whatsappNeedsPersonGroup = (chatId: string) => `whatsapp_needs_person:${chatId}`;
+
+/**
+ * A number's agent needs a person in one conversation: it handed it over (`handoff`), or its AI couldn't answer even
+ * tried again later (`failed`). One notice per conversation while it waits, opening it; the number's people hear it,
+ * else who manages connectors.
+ */
+export async function notifyWhatsAppNeedsPerson(
+  deps: NotificationDeps,
+  input: {
+    orgId: string;
+    accountId: string;
+    people: readonly string[];
+    chatId: string;
+    chatName: string;
+    agentId: string;
+    reason: "handoff" | "failed";
+  },
+) {
+  await notify(deps, {
+    orgId: input.orgId,
+    userIds: input.people.length > 0 ? input.people : await adminsOf(deps, input.orgId, "manage_connectors"),
+    kind: "whatsapp_needs_person",
+    groupKey: whatsappNeedsPersonGroup(input.chatId),
+    waiting: true,
+    actor: { type: "agent", id: input.agentId },
+    source: { accountId: input.accountId, chatId: input.chatId, label: input.chatName },
+    latest: { title: input.chatName, reason: input.reason },
+  });
+}
+
+/** Someone answered in the conversation, gave it back, or the agent answered: nothing waits there any more. */
+export async function resolveWhatsAppNeedsPerson(deps: NotificationDeps, orgId: string, chatId: string) {
+  await resolveNotifications(deps, orgId, { groupKey: whatsappNeedsPersonGroup(chatId) });
+}

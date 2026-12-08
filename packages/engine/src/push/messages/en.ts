@@ -30,6 +30,10 @@ export interface PushStrings {
   planResetUnknownBody: (agent: string) => string;
   aiLimitTitle: (account: string) => string;
   aiLimitBody: string;
+  /** `whatsapp_needs_person`: the agent's name; the conversation's in the body. */
+  whatsappNeedsPersonTitle: (agent: string) => string;
+  whatsappHandedBody: (chat: string) => string;
+  whatsappFailedBody: (chat: string) => string;
   walletLowTitle: (credits: number) => string;
   walletLowBody: string;
   walletEmptyTitle: string;
@@ -161,6 +165,9 @@ export const en: PushStrings = {
   planResetUnknownBody: (a) => `${a}'s work is still waiting.`,
   aiLimitTitle: (a) => `Your account ${a} reached its limit`,
   aiLimitBody: "Your agents on it stopped. Change their AI or add a backup account.",
+  whatsappNeedsPersonTitle: (a) => `${a} needs you on WhatsApp`,
+  whatsappHandedBody: (c) => `It handed the conversation with ${c} to you.`,
+  whatsappFailedBody: (c) => `It couldn't answer ${c}, even trying again. Answer there, or give it back.`,
   walletLowTitle: (n) => `Your Doug Wallet credits are running low (${n} left)`,
   walletLowBody: "Calls, images and the rest keep working while there is balance. Top-ups are on the Wallet page.",
   walletEmptyTitle: "Your Doug Wallet credits ran out",

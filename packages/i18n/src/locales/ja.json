@@ -3901,6 +3901,10 @@
       "onlyMe": "自分だけに変更",
       "done": "このプランは今あなただけが使います。"
     },
+    "whatsappNeeds": {
+      "giveBack": "エージェントに戻す",
+      "givenBack": "エージェントがこの会話への返信を再開しました。"
+    },
     "teamWatch": {
       "sign_in_other": "{{names}}のサインインが切れました。",
       "connector_other": "{{names}}の再接続が必要です。",
@@ -4015,6 +4019,8 @@
       "routineWaitingPlan": "<b>{{name}}</b>はルーティンを実行するため、プランのリセットを待っています",
       "planResetUnknown": "{{plan}}は上限がいつリセットされるかを伝えませんでした。<b>{{name}}</b>の作業はまだ待機中です。",
       "aiLimit": "アカウント <b>{{name}}</b> が上限に達しました。このアカウントのエージェントが止まっています。",
+      "whatsappNeedsPerson": "<b>{{name}}</b> が <b>{{chat}}</b> との WhatsApp の会話をあなたに引き継ぎました",
+      "whatsappUnanswered": "<b>{{name}}</b> は WhatsApp で <b>{{chat}}</b> に返信できませんでした",
       "catchUpClosed_other": "<b>{{name}}</b>が再開し、返信が不要だった会話{{count}}件をスキップしました",
       "catchUpClosedAsker": "<b>{{name}}</b>は{{label}}で返信しませんでした。{{who}}がすでに対応済みです",
       "catchUpClosedAskerAny": "<b>{{name}}</b>は返信しませんでした。{{who}}がすでに対応済みです",

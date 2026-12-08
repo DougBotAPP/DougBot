@@ -33,6 +33,7 @@ export type AppHref =
   | `/routines/${string}`
   | `/settings/computers/${string}`
   | `/settings/devices/${string}`
+  | `/whatsapp/chat?account=${string}&chat=${string}`
   | `/settings/skills/${string}`
   | `/memory/${string}`
   | `/consultation/${string}?channel=${string}`
@@ -148,6 +149,9 @@ export interface PushPayload {
   boardId?: unknown;
   cardId?: unknown;
   artifactId?: unknown;
+  /** A WhatsApp number and its conversation (`whatsapp_needs_person`). */
+  accountId?: unknown;
+  chatId?: unknown;
   /** An `admin_ask`'s reason, a word of the server's list: what is asked opens where it is done. */
   reason?: unknown;
 }
@@ -176,6 +180,9 @@ const PUSH_IDS = [
   // A device's notifications (`device.*`): the phone, and the join or access request.
   "phoneId",
   "requestId",
+  // A WhatsApp conversation (`whatsapp_needs_person`).
+  "accountId",
+  "chatId",
 ] as const;
 
 /** A push as the notification it names, from the ids it carried (checked), so it opens where its inbox row opens. */
@@ -335,6 +342,11 @@ export function notificationHref(
   if (n.kind === "plan_lent") return "/ai-accounts";
   // An account of theirs at its limit (ADR doug-0003, addendum 2026-11-27): their AI accounts and the backup order.
   if (n.kind === "ai_limit") return "/ai-accounts";
+  // A WhatsApp conversation waits on a person (docs/adr/doug-0002, addendum 2026-12-08): that conversation.
+  if (n.kind === "whatsapp_needs_person")
+    return isSafeId(s.accountId) && isSafeId(s.chatId)
+      ? `/whatsapp/chat?account=${s.accountId}&chat=${s.chatId}`
+      : null;
   if (n.kind === "plan_serves") return "/usage";
   // What the right hand found (ADR 0177 §1) opens where it is fixed: the AI accounts, the agent whose budget it is,
   // the computer, the connections. A cause this build doesn't know has no screen here or on the web.

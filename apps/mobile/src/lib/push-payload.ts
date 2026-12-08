@@ -37,6 +37,9 @@ const FIELDS = [
   // A device's notifications: the phone it is about, and the join or access request.
   "phoneId",
   "requestId",
+  // A WhatsApp conversation (`whatsapp_needs_person`): opens it.
+  "accountId",
+  "chatId",
   // An `admin_ask`'s reason (a listed word): an app to connect opens Conectores (docs/adr/doug-0039).
   "reason",
   // A live block whose buttons the notification carries (docs/adr/doug-0021-lock-screen.md): a press names it.

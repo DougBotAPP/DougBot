@@ -1087,6 +1087,8 @@
       "routine_paused_other": "例行工作已暂停",
       "routine_stalled_other": "例行工作正在等待电脑",
       "agent_unreached_other": "一项例行工作无法呼叫智能体",
+      "whatsapp_needs_person_other": "{{names}} 把与 {{chat}} 的对话交给了你",
+      "whatsapp_unanswered_other": "{{names}} 无法在 WhatsApp 上回复 {{chat}}",
       "routine_waiting_plan_other": "例行工作正在等待套餐额度重置",
       "plan_reset_unknown_other": "{{plan}} 没有说明额度何时重置",
       "catch_up_closed_other": "{{names}} 跳过了 {{count}} 个无需回复的对话",
