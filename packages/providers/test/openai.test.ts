@@ -259,6 +259,8 @@ describe("OpenAI adapter (Responses API, scripted transport)", () => {
     };
     expect(await effortOf("gpt-6-luna")).toEqual({ effort: "none" });
     expect(await effortOf("gpt-6.1-sol")).toEqual({ effort: "low" });
+    expect(await effortOf("gpt-6.2-astra")).toEqual({ effort: "low" });
+    expect(await effortOf("gpt-6.2-sol")).toEqual({ effort: "low" });
   });
 
   test("a broken stream reports the output received so far", async () => {
