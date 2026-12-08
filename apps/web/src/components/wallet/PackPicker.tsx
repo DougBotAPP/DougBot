@@ -2,7 +2,7 @@ import { highlightedPack, packBonus, useMediaTopup, useMediaTopupStatus, type Wa
 import { errorText } from "@dougbot/client/lib/errors";
 import { cx, Icon } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
-import { forwardRef, useEffect, useRef } from "react";
+import { forwardRef, useEffect, useRef, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useToast } from "@/lib/toast";
 import { useOrg } from "../org-context";
@@ -12,8 +12,28 @@ import "./wallet.css";
  * The one way to add credits (docs/adr/doug-0135-doug-wallet.md §9): the packs side by side, their credits, price and
  * bonus against the base price, "Mais escolhido" on the one the catalog highlights; a pack picked goes straight to
  * Mercado Pago's checkout, which comes back to `returnTo` with `?topup=<id>` (`useTopupReturn` says how it went). Doug
- * Wallet's page shows it inline, the Mídia page in its dialog.
+ * Wallet's page shows it inline, the Mídia page in its dialog. The checkout opens in another tab (or, in the desktop
+ * app, the browser), so this window watches the top-up it opened too (`startedHere`), as the phone app does: the credit
+ * shows here as soon as Mercado Pago confirms, and asking for its status is what makes the server look it up.
  */
+
+/** The top-up this window opened, per workspace: watched by `useTopupReturnHere` until Mercado Pago answers. */
+const startedHere = new Map<string, string>();
+const startedListeners = new Set<() => void>();
+function setStartedHere(orgId: string, topupId: string | null) {
+  if (topupId) startedHere.set(orgId, topupId);
+  else startedHere.delete(orgId);
+  for (const l of startedListeners) l();
+}
+function useStartedHere(orgId: string): string | null {
+  return useSyncExternalStore(
+    (l) => {
+      startedListeners.add(l);
+      return () => startedListeners.delete(l);
+    },
+    () => startedHere.get(orgId) ?? null,
+  );
+}
 
 type Pack = WalletView["packs"][number];
 
@@ -41,9 +61,10 @@ export const PackPicker = forwardRef<
     // Opened at the click, so the browser doesn't block it; the checkout's address fills it once the server answers.
     const tab = window.open("about:blank", "_blank");
     buy.mutate(returnTo ? { pack: pack.id, returnTo } : pack.id, {
-      onSuccess: ({ checkoutUrl }) => {
+      onSuccess: ({ topup, checkoutUrl }) => {
         if (tab) tab.location.href = checkoutUrl;
         else window.location.href = checkoutUrl;
+        setStartedHere(org.id, topup.id);
         onStarted?.();
       },
       onError: (error) => {
@@ -123,11 +144,17 @@ export function useTopupReturn(topupId: string | null, clear: () => void): { pen
   return { pending: Boolean(topupId) && status === "pending" };
 }
 
-/** `useTopupReturn` for a page whose route takes `?topup`: drops it from the address once said. */
+/**
+ * `useTopupReturn` for a page whose route takes `?topup`: drops it from the address once said. Without `?topup`, the
+ * top-up this window opened (`startedHere`), forgotten once said.
+ */
 export function useTopupReturnHere(topupId: string | undefined, to: "/org/$orgId/wallet" | "/org/$orgId/media") {
   const { org } = useOrg();
   const navigate = useNavigate();
-  return useTopupReturn(topupId ?? null, () => {
-    void navigate({ to, params: { orgId: org.id }, search: {}, replace: true });
+  const started = useStartedHere(org.id);
+  const watched = topupId ?? started;
+  return useTopupReturn(watched, () => {
+    if (started === watched) setStartedHere(org.id, null);
+    if (topupId) void navigate({ to, params: { orgId: org.id }, search: {}, replace: true });
   });
 }
