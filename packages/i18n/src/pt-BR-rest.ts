@@ -5904,7 +5904,7 @@ export const ptBRRest = {
     dismissed: "{{name}} pulou esta pergunta.",
     dismissedByYou: "Você pulou esta pergunta.",
     /** Under a question's card in calm chat: the composer answers it too. */
-    orAnswerInChat: "Ou responda no chat abaixo",
+    answerHere: "Responda aqui no cartão ou cite esta pergunta no chat",
   },
   approval: {
     expiredChip: "Expirou · {{when}}",
@@ -24489,6 +24489,7 @@ export const ptBRRest = {
       team: "<b>{{name}}</b> propõe um time · {{what}}",
       firstTask: "<b>{{name}}</b> sugere uma primeira tarefa · {{what}}",
       more: "+{{count}}",
+      working: "{{count}} em andamento",
       /** What waits on me here with its card not loaded (older, or in a thread): "Ver" goes to the oldest. */
       here_one: "{{count}} esperando você aqui",
       here_other: "{{count}} esperando você aqui",

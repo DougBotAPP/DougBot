@@ -10107,7 +10107,7 @@
     "skipFailed": "De vraag kon niet worden overgeslagen. Probeer het opnieuw.",
     "dismissed": "{{name}} heeft deze vraag overgeslagen.",
     "dismissedByYou": "Je hebt deze vraag overgeslagen.",
-    "orAnswerInChat": "Of antwoord hieronder in de chat"
+    "answerHere": "Antwoord hier op de kaart of citeer deze vraag in de chat"
   },
   "approval": {
     "expiredChip": "Verlopen · {{when}}",
@@ -25674,6 +25674,7 @@
       "team": "<b>{{name}}</b> stelt een team voor · {{what}}",
       "firstTask": "<b>{{name}}</b> stelt een eerste taak voor · {{what}}",
       "more": "+{{count}}",
+      "working": "{{count}} bezig",
       "here_one": "{{count}} wacht hier op jou",
       "here_other": "{{count}} wachten hier op jou",
       "see": "Bekijken"

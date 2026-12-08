@@ -67,7 +67,7 @@ describe("the work behind a reply: a card for long work, one quiet line for a qu
     expect(source("../ai/OfferCard.tsx")).toContain('{t("actionCard.connect_app.connector")}');
     const cards = source("cards.tsx");
     expect(cards).toContain("{choiceLetter(i)}");
-    expect(cards).toContain('{t("question.orAnswerInChat")}');
+    expect(cards).toContain('{t("question.answerHere")}');
     expect(cards).toContain('accessibilityLabel={t("question.skip")}');
   });
 

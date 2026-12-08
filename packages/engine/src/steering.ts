@@ -40,8 +40,10 @@ export const ROUTE_RELEASED_JOB = "message.route_released";
  *    the message from the run (`releaseFromRun`) and hand it to `ROUTE_RELEASED_JOB`. No small-model triage runs for
  *    DMs, `@mentions`, quotes, or `steer: "now"`.
  * 4. Deliver directly:
- *    - Held wait (`holdsMessages`): hand on to a new run (`handOnMessages`) so the open card stays untouched.
- *    - Wait (`waits.ts`: browser handoff, consultation): classify intent (`onMessageWhileWaiting`).
+ *    - Held wait (`holdsMessages`): hand on to a new run (`handOnMessages`) so the open card stays untouched. For a
+ *      person's message that doesn't quote the run, every card holds (docs/adr/doug-0152-task-scoped-cards.md).
+ *    - Wait (`waits.ts`: a quoted browser handoff, device or connection card; a consultation): classify intent
+ *      (`onMessageWhileWaiting`).
  *    - Computer/brain wait (not usage wait): bump `frontOfLine` or re-enqueue `agent_run.execute`.
  *    - Running turn:
  *      - `now` ("Parar e mandar"): deliver live `urgent: true` on computer brains (only falling back to `stopToSend`
@@ -114,7 +116,8 @@ export async function afterSteered(deps: SteeringDeps, input: SteeredInput) {
       });
     }
     // A quote of another of its runs at work here: that run reads it (docs/adr/doug-0038-parallel-work.md).
-    if (!now && (await toQuotedSibling(deps, active, message))) continue;
+    const quotedRun = await quotedRunId(deps.db, message).catch(() => null);
+    if (!now && (await toQuotedSibling(deps, active, message, quotedRun))) continue;
 
     const agent = await getAgentCached(deps.db, orgId, active.agentId);
     const mode = await effectiveBusyMessageMode(deps.db, orgId, agent);
@@ -123,7 +126,9 @@ export async function afterSteered(deps: SteeringDeps, input: SteeredInput) {
       !active.waitingMachineId &&
       !brainWait &&
       (active.status === "waiting_input" || active.status === "waiting_approval");
-    const holds = waiting && (await holdsMessages(deps.db, active, userId));
+    // A card holds its task, never the conversation (docs/adr/doug-0152-task-scoped-cards.md): a message that doesn't
+    // quote this run is another request, in a run of its own.
+    const holds = waiting && (await holdsMessages(deps.db, active, userId, quotedRun === active.id));
     const shared = deps.judge ? await sharedConversation(deps.db, input, active).catch(() => null) : null;
 
     // The task stops for the message to be read when a computer brain cannot accept an urgent live steer.
@@ -148,19 +153,7 @@ export async function afterSteered(deps: SteeringDeps, input: SteeredInput) {
         return;
       }
       if (waiting) {
-        const waited = await onMessageWhileWaiting(deps, active, message).catch(() => null);
-        if (waited) {
-          await publishChannelEvent(deps.pubsub, {
-            type: "agent.run.wait_message",
-            channelId,
-            threadId,
-            runId,
-            agentId: active.agentId,
-            messageId: message.id,
-            waitKind: waited.waitKind,
-            outcome: waited.outcome,
-          });
-        }
+        await toWaitingRun(deps, active, message);
         return;
       }
       // Parked waiting for its computer: look again now. Back (or never really away): the run resumes and reads this
@@ -245,9 +238,13 @@ export async function afterSteered(deps: SteeringDeps, input: SteeredInput) {
  * A message that quotes another of the agent's runs at work in this conversation (its reply, or what it was asked)
  * moves to that run (docs/adr/doug-0038-parallel-work.md). False: it quotes nothing such, or it could not move.
  */
-async function toQuotedSibling(deps: SteeringDeps, run: AgentRun, message: Message): Promise<boolean> {
+async function toQuotedSibling(
+  deps: SteeringDeps,
+  run: AgentRun,
+  message: Message,
+  quoted: string | null,
+): Promise<boolean> {
   if (!run.pendingMessageIds.includes(message.id) && !run.afterMessageIds.includes(message.id)) return false;
-  const quoted = await quotedRunId(deps.db, message).catch(() => null);
   if (!quoted || quoted === run.id) return false;
   const sibling = (await siblingRuns(deps.db, run).catch(() => [])).find((s) => s.run.id === quoted)?.run;
   if (!sibling || !(await moveToSibling(deps.db, deps.pubsub, run, sibling, message).catch(() => false))) return false;
@@ -268,11 +265,37 @@ async function handToSibling(deps: SteeringDeps, run: AgentRun, message: Message
     agentId: run.agentId,
     messageId: message.id,
   });
+  // Waiting on a card the quote may move (a handoff, a device, a connection: `holdsMessages` lets it through): the
+  // wait reads it now, as when the quote reached that run first.
+  if (
+    (run.status === "waiting_input" || run.status === "waiting_approval") &&
+    !run.waitingMachineId &&
+    !(run.transcript as { waitingForBrain?: unknown } | null)?.waitingForBrain
+  ) {
+    await toWaitingRun(deps, run, message);
+    return;
+  }
   if (run.status !== "running") return;
   const agent = await getAgentCached(deps.db, run.orgId, run.agentId);
   if (!agent || runBrainOf(run, agent) === "model") return;
   const mode = await effectiveBusyMessageMode(deps.db, run.orgId, agent);
   if (mode === "steer") await deliverLiveResult(deps, run, { messageId: message.id, urgent: false }).catch(() => false);
+}
+
+/** A message reached a run waiting on something it may move (`onMessageWhileWaiting`); the app hears what it did. */
+async function toWaitingRun(deps: SteeringDeps, run: AgentRun, message: Message) {
+  const waited = await onMessageWhileWaiting(deps, run, message).catch(() => null);
+  if (!waited) return;
+  await publishChannelEvent(deps.pubsub, {
+    type: "agent.run.wait_message",
+    channelId: message.channelId,
+    threadId: replyThreadOf(run),
+    runId: run.id,
+    agentId: run.agentId,
+    messageId: message.id,
+    waitKind: waited.waitKind,
+    outcome: waited.outcome,
+  });
 }
 
 /**

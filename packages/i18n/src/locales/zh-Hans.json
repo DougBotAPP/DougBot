@@ -9694,7 +9694,7 @@
     "skipFailed": "无法跳过此问题，请重试。",
     "dismissed": "{{name}}跳过了此问题。",
     "dismissedByYou": "你跳过了此问题。",
-    "orAnswerInChat": "或在下方聊天中回答"
+    "answerHere": "在此卡片上回答，或在聊天中引用这个问题"
   },
   "approval": {
     "expiredChip": "已过期 · {{when}}",
@@ -24956,6 +24956,7 @@
       "team": "<b>{{name}}</b> 提议了一个团队 · {{what}}",
       "firstTask": "<b>{{name}}</b> 建议了第一个任务 · {{what}}",
       "more": "+{{count}}",
+      "working": "{{count}} 个进行中",
       "here_other": "这里有 {{count}} 件事等你处理",
       "see": "查看"
     }

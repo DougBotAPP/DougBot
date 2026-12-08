@@ -114,9 +114,11 @@ describe("request_connection", () => {
     // The give-up job is queued for its end.
     const [job] = await f.db.select().from(schema.outbox).where(eq(schema.outbox.kind, "connection.request_expired"));
     expect(job?.payload).toEqual({ requestId: request.id });
-    // A person's message still reaches the run: the wait doesn't hold it.
+    // The card holds its task (docs/adr/doug-0152-task-scoped-cards.md): a person's quote of it reaches the run; any
+    // other message gets a run of its own.
     const held = await runNow(run.id);
-    expect(await holdsMessages(f.db, held, f.owner.id)).toBe(false);
+    expect(await holdsMessages(f.db, held, f.owner.id, true)).toBe(false);
+    expect(await holdsMessages(f.db, held, f.owner.id)).toBe(true);
     expect((await currentWaits(f.db, held)).map((w) => w.kind)).toEqual(["connection"]);
 
     await connectGithub();
@@ -127,6 +129,55 @@ describe("request_connection", () => {
     expect((await cardOf())?.params.request).toMatchObject({ state: "connected", resumed: true });
     // It ended: the day's end finds nothing to end.
     expect(await expireConnectionRequest({ db: f.db }, request.id)).toBe(false);
+  });
+
+  test("another request while the Connect card waits gets a run of its own; the card and its task stay", async () => {
+    await world();
+    const run = await runOf("@dev list the open github issues");
+    expect(run.status).toBe("waiting_input");
+    // In the task's own thread, and in the channel naming the agent: neither touches the waiting task.
+    const inThread = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "@dev e quantas PRs abertas temos?",
+      threadId: run.triggerMessageId,
+    });
+    await drainOutbox(f.db, f.handlers);
+    const [other] = await f.db
+      .select()
+      .from(schema.agentRuns)
+      .where(eq(schema.agentRuns.triggerMessageId, inThread.id));
+    expect(other?.id).toBeDefined();
+    expect(other?.id).not.toBe(run.id);
+    const waiting = await runNow(run.id);
+    expect(waiting.status).toBe("waiting_input");
+    expect(waiting.pendingMessageIds).toEqual([]);
+    expect((await currentWaits(f.db, waiting)).map((w) => w.kind)).toEqual(["connection"]);
+    expect((await requestOf()).state).toBe("waiting");
+    expect((await cardOf())?.params.request).toMatchObject({ state: "waiting" });
+    // Connected later: the first task goes on by itself.
+    await connectGithub();
+    await drainOutbox(f.db, f.handlers);
+    expect((await runNow(run.id)).status).toBe("done");
+    expect(await agentReplies()).toContain("Listed the open issues.");
+  });
+
+  test("a quote of the Connect card reaches its waiting task", async () => {
+    await world();
+    const run = await runOf("@dev list the open github issues");
+    const rows = await f.db.select().from(schema.messages).where(eq(schema.messages.channelId, f.general.id));
+    const card = rows.find((m) => (m.meta.actionCard as { kind?: string } | undefined)?.kind === "connect_app");
+    if (!card) throw new Error("no card");
+    const quote = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "use o token que já está no cofre",
+      threadId: card.threadId ?? undefined,
+      replyTo: card.id,
+    });
+    const runs = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, quote.id));
+    expect(runs).toEqual([]);
+    expect(quote.meta.steeredRunIds).toEqual([run.id]);
+    // It reads the quote now; the card stays open for the connection itself.
+    await drainOutbox(f.db, f.handlers);
+    expect((await runNow(run.id)).status).toBe("done");
+    expect((await requestOf()).state).toBe("waiting");
   });
 
   test("a service already connected and given needs no card", async () => {

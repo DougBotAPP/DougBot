@@ -68,15 +68,16 @@ async function twoAsks(second: string) {
   return { rows, runs, events };
 }
 
-test("asked again in a later turn for the same email: the older request is replaced on the same card and its run ends quietly", async () => {
+test("asked again in a later turn for the same email: the older request is replaced and its run ends quietly", async () => {
   const { rows, runs, events } = await twoAsks(EMAIL);
   const [old, fresh] = rows;
   if (!old || !fresh) throw new Error("two requests expected");
   expect(old.status).toBe("canceled");
   expect(old.supersededById).toBe(fresh.id);
   expect(fresh.status).toBe("pending");
-  // One card: the new request joined the old one's before replacing it.
-  expect(fresh.messageId).toBe(old.messageId);
+  // Each task has its own card (docs/adr/doug-0152-task-scoped-cards.md): the same action in the same conversation is
+  // still replaced.
+  expect(fresh.messageId).not.toBe(old.messageId);
   // The card heard the old one end, said as replaced.
   const decided = events.find((e) => e.type === "approval.decided") as
     | { approval?: { id: string; supersededById: string | null } }

@@ -9635,7 +9635,7 @@
     "skipFailed": "質問をスキップできませんでした。もう一度お試しください。",
     "dismissed": "{{name}}がこの質問をスキップしました。",
     "dismissedByYou": "この質問をスキップしました。",
-    "orAnswerInChat": "または下のチャットで回答"
+    "answerHere": "このカードで回答するか、チャットでこの質問を引用してください"
   },
   "approval": {
     "expiredChip": "期限切れ · {{when}}",
@@ -24786,6 +24786,7 @@
       "team": "<b>{{name}}</b>がチームを提案しています · {{what}}",
       "firstTask": "<b>{{name}}</b>が最初のタスクを提案しています · {{what}}",
       "more": "+{{count}}",
+      "working": "作業中: {{count}}",
       "here_other": "ここであなたの対応待ち{{count}}件",
       "see": "見る"
     }

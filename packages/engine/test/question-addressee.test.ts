@@ -46,13 +46,20 @@ const setupRoom = async () => {
   return { bia };
 };
 
-const say = async (userId: string, body: string, threadId?: string) => {
+const say = async (userId: string, body: string, threadId?: string, replyTo?: string) => {
   const message = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, userId, f.org.id, f.general.id, {
     body,
     threadId,
+    ...(replyTo ? { replyTo } : {}),
   });
   await drainOutbox(f.db, f.handlers);
   return message;
+};
+
+/** A quote of the open question's card: how a reply answers it (docs/adr/doug-0152-task-scoped-cards.md). */
+const answerByQuote = async (userId: string, body: string, threadId?: string) => {
+  const [q] = await questions();
+  return say(userId, body, threadId, q?.messageId ?? undefined);
 };
 
 const ask = (input: Record<string, unknown>) => `@dev ask: ${JSON.stringify(input)}`;
@@ -91,18 +98,20 @@ describe("a question for one person", () => {
     expect(await countWaitingThreads(f.db, bia.id, f.org.id)).toBe(1);
     expect(await countWaitingThreads(f.db, f.owner.id, f.org.id)).toBe(0);
 
-    // Replying in the thread doesn't answer it either, unless it is them.
-    await say(f.owner.id, "acho que foi sexta", root.id);
+    // Quoting it in the thread doesn't answer it either, unless it is them.
+    await answerByQuote(f.owner.id, "acho que foi sexta", root.id);
     expect((await questions())[0]?.status).toBe("open");
-    await say(bia.id, "foi sexta", root.id);
+    await answerByQuote(bia.id, "foi sexta", root.id);
     expect((await questions())[0]).toMatchObject({ status: "answered", answer: "foi sexta", answeredByUserId: bia.id });
     expect(await countWaitingThreads(f.db, bia.id, f.org.id)).toBe(0);
   });
 
-  test("in a channel's main timeline, their plain reply answers it", async () => {
+  test("in a channel's main timeline, their quote of the card answers it; a plain message doesn't", async () => {
     const { bia } = await setupRoom();
     await say(f.owner.id, ask({ question: "Qual foi o combinado?", person: "bia" }));
-    await say(bia.id, "foi sexta");
+    await say(bia.id, "bom dia, pessoal");
+    expect((await questions())[0]?.status).toBe("open");
+    await answerByQuote(bia.id, "foi sexta");
     expect((await questions())[0]).toMatchObject({ status: "answered", answer: "foi sexta" });
   });
 
@@ -155,8 +164,8 @@ describe("a question for one person", () => {
     expect(runs.find((r) => r.triggerMessageId === said.id)?.status).toBe("done");
     expect((await questions())[0]).toMatchObject({ status: "open", requestedForUserId: bia.id });
 
-    // Theirs still goes to the waiting run.
-    await say(bia.id, "foi sexta", root.id);
+    // Their quote of the card still goes to the waiting run.
+    await answerByQuote(bia.id, "foi sexta", root.id);
     expect((await questions())[0]).toMatchObject({ status: "answered", answeredByUserId: bia.id });
     expect((await f.db.select().from(schema.agentRuns)).every((r) => r.status === "done")).toBe(true);
   });

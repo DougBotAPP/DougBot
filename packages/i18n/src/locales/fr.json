@@ -10430,7 +10430,7 @@
     "skipFailed": "Impossible de passer la question. Réessayez.",
     "dismissed": "{{name}} a passé cette question.",
     "dismissedByYou": "Vous avez passé cette question.",
-    "orAnswerInChat": "Ou répondez dans le chat ci-dessous"
+    "answerHere": "Répondez ici sur la carte, ou citez cette question dans le chat"
   },
   "approval": {
     "expiredChip": "Expirée · {{when}}",
@@ -26279,6 +26279,7 @@
       "team": "<b>{{name}}</b> propose une équipe · {{what}}",
       "firstTask": "<b>{{name}}</b> suggère une première tâche · {{what}}",
       "more": "+{{count}}",
+      "working": "{{count}} en cours",
       "here_one": "{{count}} vous attend ici",
       "here_many": "{{count}} vous attendent ici",
       "here_other": "{{count}} vous attendent ici",
