@@ -101,3 +101,14 @@ export function glassHeaderOptions(scheme: Scheme, os: string, version: string |
       : null),
   };
 }
+
+/**
+ * A pushed screen's animation. With the system's Reduce Motion on, a short cross-fade. Otherwise Android runs
+ * react-native-screens' native iOS-style push (the new screen slides in over the old one, which drifts behind it)
+ * instead of its flat default, and iOS and the web slide from the right.
+ */
+export function stackPushAnimation(os: string, lightMotion: boolean): "fade" | "ios_from_right" | "slide_from_right" {
+  if (!lightMotion) return "fade";
+  if (os === "android") return "ios_from_right";
+  return "slide_from_right";
+}
