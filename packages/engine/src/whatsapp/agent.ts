@@ -743,7 +743,8 @@ async function onTheKey(deps: Pick<WhatsAppAgentDeps, "db" | "models">, agent: A
  * one order (`whatsappStandIns`); (c) the workspace's API key (`onTheKey`); (d) the house AI where the workspace has
  * it on (docs/adr/doug-0047-house-ai.md); (e) nothing: it throws, and the caller
  * hands the conversation to its people (`handOver`). Answers the plan's JSON or the model's text, for the caller to
- * check; usage is recorded either way. Throws `WhatsAppAgentBusy` while its own plan's account is taken.
+ * check; usage is recorded either way. Its own plan's account taken (`busy`) is no failure: the rest of the line is
+ * asked at once, and `WhatsAppAgentBusy` is thrown only when none of it answers.
  */
 async function thinkOnceTracked(
   deps: Pick<WhatsAppAgentDeps, "db" | "models" | "machines">,
@@ -828,16 +829,20 @@ async function thinkOnceTracked(
         effort: agent.brainEffort,
       };
       const own = await routeOnce(deps, agent, seat, input).catch((error: Error) => error);
-      if (own === "busy") throw new WhatsAppAgentBusy();
-      if (own !== "away" && !(own instanceof Error)) {
+      if (own === "busy") {
+        // Its plan is at work for the agent itself, which can last the whole day: the next in line answers now, and
+        // only when none can does the answer wait for the plan (`WhatsAppAgentBusy`, tried again by the job).
+        why = new WhatsAppAgentBusy();
+      } else if (own !== "away" && !(own instanceof Error)) {
         clearProviderFailure(ownKey);
         return { raw: own.json, usedKey: ownKey };
+      } else {
+        if (own instanceof Error) {
+          const cause = classifyTurnFailure(own);
+          if (PROVIDER_COOLDOWN_CAUSES.has(cause)) noteProviderFailure(ownKey, cause);
+        }
+        why = own instanceof Error ? own : new Error("the agent's computer isn't answering");
       }
-      if (own instanceof Error) {
-        const cause = classifyTurnFailure(own);
-        if (PROVIDER_COOLDOWN_CAUSES.has(cause)) noteProviderFailure(ownKey, cause);
-      }
-      why = own instanceof Error ? own : new Error("the agent's computer isn't answering");
     }
   } else {
     why = plan

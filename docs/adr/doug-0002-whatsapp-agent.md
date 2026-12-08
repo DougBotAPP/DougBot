@@ -76,3 +76,18 @@ key, through the Model Gateway. Only with none of them does the conversation go 
 The order and what each step checks are in ADR doug-0003, addendum 2026-11-20, item 8. The hidden `brain_fallback`
 switch is no longer read here. After the key, where the workspace turned it on, the house AI answers last
 (docs/adr/doug-0047-house-ai.md).
+
+## Addendum 2026-12-08: a busy plan is no reason to wait
+
+The agent's own plan answering `busy` (its sign-in has a process open: a turn, or the one kept after it) used to make
+the job wait and try again, three times in about three minutes, and then hand the conversation to its people. An agent
+that works all day, as the right hand does, keeps its sign-in busy all day: every call on its number ended in a
+handoff, and the conversation stayed with nobody. Now `busy` goes on down the same line as any other miss: the
+person's stand-in accounts, the workspace's key, the house AI. Only when none of them answers is the answer
+`WhatsAppAgentBusy` and tried again later (`thinkOnceTracked` in `packages/engine/src/whatsapp/agent.ts`).
+
+On a Claude sign-in several agents share (system mode), the computer no longer answers `busy` at all. That sign-in
+already runs its agents' CLIs side by side, safe because its refreshes were validated as shareable or because each CLI
+starts only after a refresh under way, and the route starts the same way (`routeWithPlan` in
+`apps/server/runner/brain-route.ts`). The one-process-per-sign-in rule stays for an agent's own sign-in, where two CLIs
+would race on its refresh token.
