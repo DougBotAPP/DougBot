@@ -14,6 +14,7 @@ import {
   type Message,
   type MessageMedia,
   type MessagePin,
+  messagesServed,
   type ReceiptsState,
   type ReplyRef,
   type RunConsultation,
@@ -274,6 +275,7 @@ import { stickerRowsOnScreen } from "./media";
 import { insertRef, refQuery } from "./mentions";
 import { NoAiBanner } from "./NoAiBanner";
 import { endsOnNoAiCard, noAiBanner } from "./no-ai-banner";
+import { atConversationStart, olderStep } from "./older-pages";
 import { PinnedLines, PinsSheet } from "./PinsSheet";
 import { PickContext, type PickOffer } from "./pick-context";
 import { usePullInfo } from "./pull-info";
@@ -292,6 +294,7 @@ import {
   type Unseen,
   unseenBelow,
 } from "./scroll";
+import { composerRepins, createEndLanding, keepRowData, unmeasuredAfter } from "./scroll-end";
 import { ALL_ID, FIRST_ID, freshSession, headerSession, heldRuns, inSessionView, sessionFloor } from "./sessions";
 import {
   ChannelOptions,
@@ -419,6 +422,11 @@ const OFFER_DONE = "done";
 const FREEZE_AFTER_MS = 450;
 /** The list shows by itself after this even if it never said it was placed (ms). */
 const SHOW_LIST_MS = 700;
+/**
+ * The same when the conversation opened with its messages already kept (a cache, the copy from the disk): the rows are
+ * there to place at once, and the skeleton held a conversation the person had just seen (ms).
+ */
+const SHOW_KEPT_LIST_MS = 250;
 /** Going to a pinned message: at most this many older pages loaded looking for it. */
 const SEEK_MAX_PAGES = 10;
 /** How long the message gone to stays lit. */
@@ -574,6 +582,8 @@ function Chat({
 
   // ── Messages ──
   const top = useMessages(orgId, channelId, readable && !isThread);
+  // Read from the server by this app, not a copy from the disk (redrawn with every change of `top`).
+  const topServed = messagesServed(useQueryClient(), orgId, channelId);
   const threadMessages = useThreadMessages(orgId, isThread && readable ? channelId : undefined, threadId ?? "");
   const channelThreads = useChannelThreads(orgId, channelId, "all", readable && !isThread);
   // Every thread with replies is a link under its root (as on the web): agents asked in the
@@ -984,6 +994,25 @@ function Chat({
   // up nothing moves (the scroll is never taken): the round button at the top right counts what arrived below (in
   // red when it mentions me) and goes back to the end, and a "Novas" line marks the first of it.
   const listRef = useRef<LegendListRef>(null);
+  // Going to the latest message lands there (docs/adr/doug-0154-mobile-chat-fast-scroll.md): far away it goes without
+  // animation, and rows measured on the way take the list back to the end for a moment (`createEndLanding`). An animated
+  // scroll aimed at guessed heights fell short, the list gave it up and the button came back mid-conversation.
+  const [endLanding] = useState(() =>
+    createEndLanding({
+      metrics: () => {
+        const state = listRef.current?.getState();
+        if (!state) return null;
+        const keys = state.data.map((r: Row) => r.key);
+        return {
+          distanceFromEnd: state.distanceFromEnd,
+          scrollLength: state.scrollLength,
+          unmeasuredAhead: unmeasuredAfter(keys, state.end, state.sizes),
+        };
+      },
+      scrollToEnd: (animated) => void listRef.current?.scrollToEnd({ animated }),
+      landed: () => setAtEnd(true),
+    }),
+  );
   // The person dragging the list, a new hold on their place (see "Keeping the place") and the app moving it on
   // purpose (sending, the pill, a pin): each lets go of a held place.
   const dragging = useRef(false);
@@ -1014,13 +1043,28 @@ function Chat({
   // Whether the whole conversation fits on screen: then nothing is below, and no "go to the latest" shows.
   const [listHeight, setListHeight] = useState(0);
   const [contentHeight, setContentHeight] = useState(0);
-  const onListLayout = useCallback((e: LayoutChangeEvent) => setListHeight(e.nativeEvent.layout.height), []);
-  const onContentSize = useCallback((_w: number, h: number) => setContentHeight(h), []);
+  // Rows measured and the list's frame changing size while a trip to the end lands take it back there.
+  const onListLayout = useCallback(
+    (e: LayoutChangeEvent) => {
+      setListHeight(e.nativeEvent.layout.height);
+      endLanding.grew();
+    },
+    [endLanding],
+  );
+  const onContentSize = useCallback(
+    (_w: number, h: number) => {
+      setContentHeight(h);
+      endLanding.grew();
+    },
+    [endLanding],
+  );
   const fits = listHeight > 0 && contentHeight > 0 && contentHeight <= listHeight + 1;
   atEndRef.current = atEnd;
   // Held at the start of a long message someone else wrote (see "Reading from the top"), or where "Ver mais" opened
   // one: the list doesn't follow the end until the person gets there, sends, or takes the pill.
   const [readHold, setReadHold] = useState(false);
+  const readHoldRef = useRef(readHold);
+  readHoldRef.current = readHold;
   // The messages "Ver mais" opened in place: they stay open while the screen lives (rows unmount off screen).
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
   const openedMessages = useMemo<OpenedMessages>(
@@ -1090,10 +1134,13 @@ function Chat({
     // Going to the end (a send, the round button) leaves nothing waiting to be read from the top: the room may have
     // shrunk since (the dock grew), and a reply that fit would be taken for a tall one as my message lands.
     toReadRef.current = null;
+    // Following the end again before the trip starts: the list's `maintainScrollAtEnd` is back on in the render this
+    // asks for, the frame before the scroll.
+    readHoldRef.current = false;
     setReadHold(false);
-    setAtEnd(true);
-    requestAnimationFrame(() => void listRef.current?.scrollToEnd({ animated: true }));
-  }, [letGo]);
+    // Seen only once there: the button stays until the list lands.
+    endLanding.start();
+  }, [letGo, endLanding]);
 
   // "Ver" on the requests' line: the list goes to the request and stays there. It stops following the end, as
   // when reading a long message from its top, so a reply streaming in doesn't pull it back down; reaching the end,
@@ -1167,13 +1214,31 @@ function Chat({
   const inFront = useAppActive();
   // A reply in one of its threads counts in the conversation's mark and is no message of this list: read again on it.
   const threadReplies = useThreadActivity(orgId, channelId);
+  // The mark waits for the conversation's own first read (docs/adr/doug-0154-mobile-chat-fast-scroll.md): a write moves
+  // the server's read cache on, and the screen's other reads, on their way as it opens, were then answered from the
+  // database instead of memory. A read that fails or hangs past its ask-again ends the wait like one that lands.
+  const firstReadOn = isThread
+    ? threadMessages.isFetching && !threadMessages.isFetchedAfterMount
+    : top.isFetching && !top.isFetchedAfterMount;
   // biome-ignore lint/correctness/useExhaustiveDependencies: a thread's reply marks the conversation read again
   useEffect(() => {
-    if (peeking || !focused || !inFront || !member || !postedNow) return;
+    if (peeking || !focused || !inFront || !member || !postedNow || firstReadOn) return;
     const mark = readMark(channelId, threadId);
     if (mark.kind === "thread") markThreadRead(mark.id);
     else markRead(mark.id);
-  }, [peeking, focused, inFront, markRead, markThreadRead, channelId, threadId, member, postedNow, threadReplies]);
+  }, [
+    peeking,
+    focused,
+    inFront,
+    markRead,
+    markThreadRead,
+    channelId,
+    threadId,
+    member,
+    postedNow,
+    threadReplies,
+    firstReadOn,
+  ]);
 
   // ── Older pages (channel view) ──
   // The row above the oldest message shows a page loading and, when one didn't come, the way to ask again (`OlderRow`):
@@ -1185,13 +1250,16 @@ function Chat({
   const fetchingOlder = useRef(false);
   // The current session's earliest stretch: older pages stop there (the screen shows the current session only).
   const floor = sessionFloor(session.current);
-  const fetchOlder = useCallback(() => {
-    if (isThread || olderDone || fetchingOlder.current || !top.data) return;
+  const fetchOlder = useCallback((): boolean => {
+    if (isThread || olderDone || fetchingOlder.current || !top.data) return false;
     const oldest = older[0] ?? top.data[0];
-    if (!oldest || top.data.length < MESSAGES_PAGE || (floor && oldest.createdAt <= floor)) {
-      setOlderDone(true);
-      return;
-    }
+    // A short copy from the disk is no start: the page read from the server says (`olderStep`).
+    const step = olderStep(
+      { length: top.data.length, served: topServed, page: MESSAGES_PAGE },
+      Boolean(oldest && floor && oldest.createdAt <= floor),
+    );
+    if (step === "start") setOlderDone(true);
+    if (step !== "fetch" || !oldest) return false;
     fetchingOlder.current = true;
     setLoadingOlder(true);
     setOlderFailed(false);
@@ -1206,7 +1274,8 @@ function Chat({
         fetchingOlder.current = false;
         setLoadingOlder(false);
       });
-  }, [api, orgId, channelId, isThread, olderDone, top.data, older, floor]);
+    return true;
+  }, [api, orgId, channelId, isThread, olderDone, top.data, topServed, older, floor]);
   // The list's own asks (reaching the top, a layout) stop after a page failed: without a connection they would ask
   // again at every layout. "Try again" on the row asks again.
   const loadOlder = useCallback(() => {
@@ -1726,10 +1795,7 @@ function Chat({
       seekPressed.current = false;
       return;
     }
-    if (!loadingOlder) {
-      seekPages.current += 1;
-      fetchOlder();
-    }
+    if (!loadingOlder && fetchOlder()) seekPages.current += 1;
   }, [
     seek,
     seekReady,
@@ -2453,7 +2519,12 @@ function Chat({
     [isThread, linkThreads, replying, meId, onLongPress, sheetMenu, onRetry, onQuote, markAt, receipt, seenId, seenBy],
   );
 
-  const renderItem = useCallback(
+  // What a row does when pressed, and whether it is new enough to rise in (read once, as it mounts), through functions
+  // that never change: only what rows show is handed to the list (`rowData`).
+  const resendRow = useLatest(onResend);
+  const freshRow = useLatest(isFresh);
+  const calm = calmChat(org);
+  const drawRow = useCallback(
     ({ item, index }: { item: Row; index: number }) => {
       switch (item.kind) {
         case "day":
@@ -2485,7 +2556,7 @@ function Chat({
           const agentId = item.run ? item.run.agentId : item.handoff.agentId;
           return (
             <Animated.View
-              entering={isFresh(item.key) ? ENTER : undefined}
+              entering={freshRow(item.key) ? ENTER : undefined}
               style={[styles.browserRow, { paddingLeft: quiet, marginTop: rhythm.turn }]}
             >
               {item.run ? (
@@ -2507,7 +2578,7 @@ function Chat({
         }
         case "draft":
           return (
-            <Animated.View entering={isFresh(item.key) ? ENTER : undefined}>
+            <Animated.View entering={freshRow(item.key) ? ENTER : undefined}>
               <MessageRow
                 message={item.message}
                 grouped={item.grouped}
@@ -2521,7 +2592,7 @@ function Chat({
         case "image":
           return (
             <Animated.View
-              entering={isFresh(item.key) ? ENTER : undefined}
+              entering={freshRow(item.key) ? ENTER : undefined}
               style={[styles.browserRow, { paddingLeft: quiet, marginTop: rhythm.turn }]}
             >
               <ImageMaking color={agentLook(dir.agentById.get(item.run.agentId)).color} />
@@ -2530,7 +2601,7 @@ function Chat({
         case "message":
           // A consulted agent's words no message of its asker quotes: its question's pair row in their place (hidden in calm chat).
           if (item.standIn)
-            return calmChat(org) ? null : (
+            return calm ? null : (
               <ConsultPairRow
                 askerId={item.standIn.agentId}
                 channelId={item.message.channelId}
@@ -2558,7 +2629,7 @@ function Chat({
                 reply whose words were drawn as they were written takes their place still. */}
               <Animated.View
                 entering={
-                  isFresh(item.key) && !draftedRuns.current.has(item.message.agentRunId ?? "") ? ENTER : undefined
+                  freshRow(item.key) && !draftedRuns.current.has(item.message.agentRunId ?? "") ? ENTER : undefined
                 }
                 style={item.message.id === flashId ? { backgroundColor: c.sunken } : undefined}
               >
@@ -2594,7 +2665,7 @@ function Chat({
                     receipt={receipt}
                     mine={item.message.author.id === meId}
                     connectInline={connectInline}
-                    onRetry={onResend}
+                    onRetry={resendRow}
                   />
                 ) : null}
                 {item.message.id === offerAt ? (
@@ -2611,13 +2682,13 @@ function Chat({
       quiet,
       meId,
       channelId,
-      isFresh,
+      freshRow,
       openBrowsers,
       toggleBrowser,
       receiptId,
       receipt,
       connectInline,
-      onResend,
+      resendRow,
       consultFolds,
       flashId,
       c.sunken,
@@ -2628,9 +2699,47 @@ function Chat({
       menuOf,
       offerAt,
       dir,
-      org,
+      calm,
     ],
   );
+  // The list is handed one render function for good (it calls the latest `drawRow`) and, as `extraData`, the values
+  // its rows show: it redraws the mounted rows when one of them changes, never because a function was made anew (a
+  // render function as `extraData` redrew every row each time a query on the screen settled). Every value `drawRow` and
+  // `rowOf` draw with is here; the functions they call on a press never change (`useLatest`, `useCallback` with none).
+  const renderItem = useLatest(drawRow);
+  const rowDataRef = useRef<Record<string, unknown> | null>(null);
+  const rowData = keepRowData(rowDataRef.current, {
+    when,
+    rhythm,
+    quiet,
+    meId,
+    channelId,
+    openBrowsers,
+    receiptId,
+    receipt,
+    connectInline,
+    consultFolds,
+    flashId,
+    sunken: c.sunken,
+    receipts,
+    canReply,
+    menuOf,
+    offerAt,
+    dir,
+    calm,
+    isThread,
+    linkThreads,
+    replying,
+    markAt,
+    seenId,
+    seenBy,
+    toggleBrowser,
+    onReply,
+    sheetMenu,
+    onRetry,
+    onQuote,
+  });
+  rowDataRef.current = rowData;
 
   // Pushes about this conversation stay quiet while it is on screen (no banner, no buzz), and so does the island.
   useEffect(() => {
@@ -2812,10 +2921,12 @@ function Chat({
   const [composerHeight, setComposerHeight] = useState(0);
   // Read while laying out the box: at the conversation's end and following it (not held where the person reads).
   const followingEnd = useRef(true);
-  followingEnd.current = atEnd && !readHold;
+  followingEnd.current = atEnd && !readHoldRef.current;
   const onComposerBoxLayout = (e: LayoutChangeEvent) => {
     const height = e.nativeEvent.layout.height;
-    const grew = boxHeight.current > 0 && height > boxHeight.current + 0.5;
+    // Its first measure counts too: the list placed itself before the box had a height, its last message under it.
+    const first = boxHeight.current === 0;
+    const grew = composerRepins(boxHeight.current, height, followingEnd.current);
     boxHeight.current = height;
     endInset.value = height + pillsRoom;
     setComposerHeight(height);
@@ -2824,12 +2935,13 @@ function Chat({
     // still scrolling down (a sent message landing as an agent starts thinking) is left short, the dock over its last
     // lines. Two frames on, once the inset is in, only a list left short goes on to the end: the one place that does,
     // since a second scroll over the list's own shift jumped.
-    if (grew && followingEnd.current)
+    if (grew)
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
           const state = listRef.current?.getState();
+          // The first measure as the conversation opens: straight there, no scroll seen.
           if (followingEnd.current && state && state.distanceFromEnd > END_SLACK)
-            void listRef.current?.scrollToEnd({ animated: true });
+            void listRef.current?.scrollToEnd({ animated: !first });
         }),
       );
   };
@@ -2853,7 +2965,9 @@ function Chat({
   // is one, already holds that room). iOS's automatic inset made keyboard moves land short at the end.
   const hasPin = pinned !== null;
   // The conversation's first message is loaded (a thread loads whole): what sits above it can show.
-  const atStart = isThread || olderDone || (top.data?.length ?? 0) < MESSAGES_PAGE;
+  const atStart =
+    isThread ||
+    atConversationStart({ length: top.data?.length ?? 0, served: topServed, page: MESSAGES_PAGE }, olderDone);
   const olderCount = older.length;
   const listPad = useMemo(
     () => (hasPin ? styles.listPad : [styles.listPad, { paddingTop: headerHeight + 8 }]),
@@ -2881,9 +2995,10 @@ function Chat({
   const watchList = useAskWatch(asks, { frame: () => listFrame.current, insets: askInsets, drawn: askDrawn });
   const onListScroll = useCallback(() => {
     watchList();
+    endLanding.scrolled();
     const state = listRef.current?.getState();
     if (state) setFar(screenAboveEnd(state.distanceFromEnd, state.scrollLength));
-  }, [watchList]);
+  }, [watchList, endLanding]);
 
   // The list shows once it sits at the end (no frame of it placing itself), as Bluesky's and Expensify's do; from
   // a little opacity, not none, so the glass inside rows keeps drawing.
@@ -2897,11 +3012,12 @@ function Chat({
     setPlaced(true);
     watchList();
   }, [listShown, watchList]);
+  const [openedKept] = useState(() => (isThread ? threadMessages.data : top.data) !== undefined);
   useEffect(() => {
     if (!showList) return;
-    const timer = setTimeout(revealList, SHOW_LIST_MS);
+    const timer = setTimeout(revealList, openedKept ? SHOW_KEPT_LIST_MS : SHOW_LIST_MS);
     return () => clearTimeout(timer);
-  }, [showList, revealList]);
+  }, [showList, revealList, openedKept]);
 
   // Whether the list follows the end (its own intent: kept through a drag's momentum and while a scroll to the end
   // lands, released by reading up, rearmed back near the end): the "new messages" button shows otherwise.
@@ -2912,8 +3028,12 @@ function Chat({
     // A new list opens at the end (initialScrollAtEnd); only changes count from here, so the button never
     // flashes on open.
     setAtEnd(true);
-    return state.listen("isFollowingEnd", setAtEnd);
-  }, [showList]);
+    // While a trip to the end lands, the list letting go of the end on its way is no news: the button stays put until
+    // the trip lands (`endLanding.landed`) or the person takes the list.
+    return state.listen("isFollowingEnd", (following) => {
+      if (following || !endLanding.landing()) setAtEnd(following);
+    });
+  }, [showList, endLanding]);
 
   // ── Pulling past the end ──
   // Past the latest message a pull opens who or where this is (`EndPull.tsx`): the agent's information, or the group's.
@@ -3096,7 +3216,9 @@ function Chat({
     dragging.current = true;
     showDay();
     listDragged.value = true;
-  }, [showDay, listDragged]);
+    // The person took the list: a trip to the end stops where it is.
+    endLanding.cancel();
+  }, [showDay, listDragged, endLanding]);
   const onScrollSettled = useCallback(() => {
     releaseAtEnd();
     hideDay();
@@ -3366,9 +3488,8 @@ function Chat({
                                           getItemType={rowType}
                                           renderItem={renderItem}
                                           // The list redraws mounted rows only when this changes: what a row shows beyond its
-                                          // message (the thread link that loads after it, a held state) lives in `renderItem`'s
-                                          // dependencies.
-                                          extraData={renderItem}
+                                          // message (the thread link that loads after it, a held state), never a function.
+                                          extraData={rowData}
                                           // Until a row of a kind (`rowType`) is measured, it is taken for this tall: about
                                           // a message's average, so opening a long conversation corrects few places.
                                           estimatedItemSize={ESTIMATED_ROW}

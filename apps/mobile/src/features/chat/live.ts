@@ -71,6 +71,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
 import { clearChannelStreams, publishChannelStreams } from "@/agent/bot-live-state";
 import { onSessionEvent } from "../sessions/session-summary";
 import { useConnection, useMeId } from "../shared/hooks";
+import { watchActiveRuns } from "./runs-check";
 import { withContinued } from "./turn";
 
 /**
@@ -448,13 +449,11 @@ export function useChatLive(orgId: string, channelId: string, enabled: boolean):
         })
         .catch(() => {});
     };
-    check();
     // The conversation's lists are read again by the provider's `refreshAll`, with every other: asking here too would
     // throw that read away and start it over.
     const off = connection?.onReconnect(check);
-    const offSubscribed = connection?.onSubscribed((id) => {
-      if (id !== channelId) return;
-      check();
+    // Once on opening, not twice: the subscription's confirmation asks (`watchActiveRuns`).
+    const offSubscribed = watchActiveRuns(connection, channelId, check, () => {
       const before = stateRef.current.receipts;
       void catchUpChannel(api, qc, orgId, channelId).then((read) => {
         if (!alive) return;
@@ -467,7 +466,7 @@ export function useChatLive(orgId: string, channelId: string, enabled: boolean):
     return () => {
       alive = false;
       off?.();
-      offSubscribed?.();
+      offSubscribed();
     };
   }, [api, connection, enabled, orgId, channelId, qc]);
 
