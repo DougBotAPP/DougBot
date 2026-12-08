@@ -39,5 +39,6 @@ export const mediaGenerations = pgTable(
   (t) => [
     index("media_generations_org").on(t.orgId, t.createdAt),
     index("media_generations_agent").on(t.agentId, t.createdAt),
+    index("media_generations_artifact").on(t.artifactId),
   ],
 );

@@ -9,6 +9,10 @@ export interface MediaModel {
   kind: MediaGenKind;
   label: string;
   description: string;
+  /** What it's best at, a few words for the picker's line (the service's, when it says). */
+  bestFor?: string;
+  /** Just added to the catalog: the picker marks it, as the Zim Studio does. */
+  isNew?: boolean;
   qualities: string[];
   defaultQuality: string;
   aspects: string[];
@@ -131,6 +135,24 @@ export interface MediaApi {
   /** `returnTo`: the page of this workspace the checkout comes back to (`/org/{orgId}/…`); else the Mídia page. */
   topup(orgId: string, pack: string, returnTo?: string): Promise<{ topup: MediaTopup; checkoutUrl: string }>;
   topupStatus(orgId: string, id: string): Promise<{ topup: MediaTopup; balance: number }>;
+}
+
+/**
+ * What a model's line in a picker says besides its name (the Zim Studio's): new or not, what it's best at, and its
+ * price at its own defaults (a video's for its default length). Each app puts it in its words.
+ */
+export function mediaModelFacts(model: MediaModel): {
+  isNew: boolean;
+  bestFor: string | null;
+  price: number | null;
+  seconds: number | null;
+} {
+  return {
+    isNew: model.isNew === true,
+    bestFor: model.bestFor?.trim() || null,
+    price: mediaPrice(model, {}),
+    seconds: model.kind === "video" ? (model.durations?.default ?? 5) : null,
+  };
 }
 
 /** The price of a request, the service's arithmetic (half to even, at least 10); null when it doesn't fit the model. */

@@ -26,6 +26,7 @@ import {
   drawBlock,
   FILE_BATCH_MAX,
   fileArtifacts,
+  generationOfArtifact,
   getArtifact,
   getBlockState,
   getChoices,
@@ -356,7 +357,26 @@ export const Choices = z
   })
   .openapi("Choices");
 
+/** The generation a picture or a video came from (ADR doug-0011): its id, model and how it was asked. */
+const MediaGenerationFact = z
+  .object({
+    id: z.uuid(),
+    kind: z.enum(["image", "video"]),
+    model: z.string(),
+    prompt: z.string(),
+    quality: z.string().nullable(),
+    aspect: z.string().nullable(),
+    seconds: z.number().nullable(),
+    credits: z.number(),
+    agentId: z.uuid().nullable(),
+    createdAt: z.string(),
+  })
+  .openapi("MediaGenerationFact");
+
 export const ArtifactDetail = Artifact.extend({
+  generation: MediaGenerationFact.nullable().optional().openapi({
+    description: "The media generation that made this file, when one did.",
+  }),
   shownVersion: z.number(),
   content: Content,
   versioned: z.boolean().openapi({
@@ -690,10 +710,13 @@ export function artifactRoutes(deps: AppDeps) {
       const { orgId, artifactId } = c.req.valid("param");
       const { version } = c.req.valid("query");
       const userId = c.get("user").id;
-      return c.json(
-        await withFacts(userId, orgId, await getArtifact(artifacts(), person(userId), orgId, artifactId, version)),
-        200,
+      const found = await withFacts(
+        userId,
+        orgId,
+        await getArtifact(artifacts(), person(userId), orgId, artifactId, version),
       );
+      const generation = found.content.kind === "file" ? await generationOfArtifact(db, orgId, artifactId) : null;
+      return c.json({ ...found, ...(generation ? { generation } : {}) }, 200);
     },
   );
 

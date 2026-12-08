@@ -5,6 +5,7 @@ import { Button, Icon } from "@dougbot/ui";
 import { createContext, lazy, Suspense, useContext } from "react";
 import { useTranslation } from "react-i18next";
 import { ImageSet, useMaybeArtifactViewer } from "@/components/artifacts/ArtifactViewer";
+import { GenerationStrip } from "@/components/artifacts/GenerationStrip";
 import { useChannelActions } from "@/components/channel-actions";
 
 const LazyArtifactCard = lazy(() =>
@@ -67,6 +68,8 @@ export function PickedFiles({ message, refs }: { message: Message; refs: Artifac
           )}
         </div>
       </ImageSet>
+      {/* A lone generated picture or video carries its model, its price and "Usar na Mídia" (ADR doug-0011). */}
+      {refs.length === 1 && refs[0] && !refs[0].deleted && <GenerationStrip artifact={refs[0]} />}
       {options && open && actions && (
         <div className="pick-acts">
           <Button

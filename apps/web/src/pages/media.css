@@ -739,3 +739,16 @@ html:not([data-pointer]) .media-library__item:focus-visible {
 .ac-form > .media-input:not(:has(> :not([hidden]))) {
   display: none;
 }
+
+/* The prompt's count beside its label, and an aspect's shape before its numbers (the Zim Studio's picker). */
+.media-form__count {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.media-aspect {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--muted);
+}

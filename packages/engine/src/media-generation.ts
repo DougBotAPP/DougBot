@@ -13,7 +13,14 @@ import {
 } from "@dougbot/adapters";
 import { and, type Database, eq, gte, isNull, lt, ne, or, schema, sql } from "@dougbot/db";
 import { getAgentCached } from "./agents";
-import { type ArtifactActor, type ArtifactDeps, createFileArtifact, storedFileOfArtifact } from "./artifacts";
+import {
+  type ArtifactActor,
+  type ArtifactDeps,
+  createFileArtifact,
+  fileArtifacts,
+  storedFileOfArtifact,
+} from "./artifacts";
+import { folderAtPath } from "./drive-folders";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
 import { publishMessageCreated } from "./events";
 import { insertMessage, messageView } from "./messages";
@@ -40,7 +47,9 @@ export const MEDIA_POLL_JOB = "media.poll";
 
 /** How long `generate_image` waits for the picture inside the call before it hands the rest to `media.poll`. */
 const IMAGE_WAIT_MS = 150_000;
-const POLL_EVERY_MS = 4_000;
+// Measured 2026-12-08: Nano Banana 2.1 at 2K finished in the service 34 s after the ask and reached the Drive 3.7 s
+// later, most of that this wait between looks. The service asks its provider again on a look past 1 s.
+const POLL_EVERY_MS = 1_500;
 /** The job's rhythm while the service says a generation is running, and when it stops asking. */
 const JOB_EVERY_MS = 10_000;
 const JOB_GIVE_UP_MS = 60 * 60_000;
@@ -564,8 +573,9 @@ async function saveFile(deps: MediaDeps, zim: ZimMedia, row: MediaRow, options: 
     }.${ext}`,
     contentType: file.contentType,
     bytes: file.bytes,
-    note: `${row.model} · ${row.credits} créditos`,
+    note: `${row.model} · ${row.credits} créditos · geração ${row.id}`,
   });
+  await fileInMediaFolder(deps, actor, row, artifact.id);
   const [done] = await deps.db
     .update(mediaGenerations)
     .set({ status: "succeeded", artifactId: artifact.id, finishedAt: new Date() })
@@ -584,6 +594,64 @@ async function saveFile(deps: MediaDeps, zim: ZimMedia, row: MediaRow, options: 
     );
   }
   return done ?? row;
+}
+
+/** Where generations land in the Drive: one folder per kind under "Mídia", made the first time. */
+export const MEDIA_FOLDERS: Record<"image" | "video", string> = { image: "Mídia/Imagens", video: "Mídia/Vídeos" };
+
+/**
+ * Files a new generation in its kind's folder. A folder that can't be made or a file that can't be moved (a person
+ * without "upload files", a name taken by something else) leaves the file where it was saved: the generation is never
+ * lost over where it sits.
+ */
+async function fileInMediaFolder(deps: MediaDeps, actor: ArtifactActor, row: MediaRow, artifactId: string) {
+  try {
+    const folder = await folderAtPath(deps.artifacts, actor, row.orgId, MEDIA_FOLDERS[row.kind], { create: true });
+    if (folder?.id) await fileArtifacts(deps.artifacts, actor, row.orgId, [artifactId], folder.id);
+  } catch {
+    // Kept where it was saved.
+  }
+}
+
+/** What a Drive file made by a generation says of it: its id, its model and how it was asked. */
+export interface MediaGenerationFact {
+  id: string;
+  kind: "image" | "video";
+  model: string;
+  prompt: string;
+  quality: string | null;
+  aspect: string | null;
+  seconds: number | null;
+  credits: number;
+  agentId: string | null;
+  createdAt: string;
+}
+
+/** The generation a Drive file came from, or null for a file no generation made. */
+export async function generationOfArtifact(
+  db: Database,
+  orgId: string,
+  artifactId: string,
+): Promise<MediaGenerationFact | null> {
+  const [row] = await db
+    .select()
+    .from(mediaGenerations)
+    .where(and(eq(mediaGenerations.orgId, orgId), eq(mediaGenerations.artifactId, artifactId)))
+    .limit(1);
+  if (!row) return null;
+  const o = row.options as Partial<MediaRow["options"]>;
+  return {
+    id: row.id,
+    kind: row.kind,
+    model: row.model,
+    prompt: row.prompt,
+    quality: o.quality ?? null,
+    aspect: o.aspect ?? null,
+    seconds: row.kind === "video" ? (o.seconds ?? null) : null,
+    credits: row.credits,
+    agentId: row.agentId,
+    createdAt: row.createdAt.toISOString(),
+  };
 }
 
 /** The agent's message with its file (or why there's none), in the conversation it asked from. */
@@ -804,7 +872,7 @@ function mediaTool(
         },
         ...(kind === "video"
           ? {
-              seconds: { type: "integer", minimum: 1, maximum: 30 },
+              seconds: { type: "integer", minimum: 1, maximum: 60 },
               audio: { type: "boolean", description: "With sound (default) or silent, where the model offers both." },
               opening_image_id: { type: "string", description: "A Drive picture the video starts from." },
               closing_image_id: {
@@ -937,7 +1005,7 @@ function mediaTool(
         }
         if (kind === "video") {
           return {
-            content: `The video is being generated (${row.credits} credits). It will be posted in this conversation when it's ready, usually in one to five minutes. Don't call this again for the same video.`,
+            content: `The video is being generated (${row.credits} credits, generation id ${row.id}). It will be posted in this conversation when it's ready, usually in one to five minutes, and saved to the Drive in "${MEDIA_FOLDERS.video}". Don't call this again for the same video.`,
           };
         }
         // An image: wait for it here, so it comes with the reply.
@@ -960,7 +1028,7 @@ function mediaTool(
           };
         // Settled here, the job that follows it finds it done and posts nothing.
         return {
-          content: `Image generated and saved to the Drive (${done.credits} credits); it's attached to your reply. Drive file id: ${done.artifactId}.`,
+          content: `Image generated and saved to the Drive in "${MEDIA_FOLDERS.image}" (${done.credits} credits); it's attached to your reply, shown large with its model and price, so don't describe or link it again. Generation id: ${done.id}. Drive file id: ${done.artifactId} (pass it in \`reference_ids\` or \`opening_image_id\` to make a variation or a video from it).`,
           data: { artifact: { id: done.artifactId, version: 1, title: fileTitle("image", done.prompt) } },
         };
       } catch (error) {

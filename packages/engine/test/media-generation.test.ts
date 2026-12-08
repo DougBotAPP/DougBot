@@ -10,8 +10,10 @@ import {
   forgetMediaCatalog,
   GENERATE_IMAGE_TOOL,
   GENERATE_VIDEO_TOOL,
+  generationOfArtifact,
   inputsRefusal,
   listMediaGenerations,
+  MEDIA_FOLDERS,
   MEDIA_POLL_JOB,
   type MediaDeps,
   mediaPollHandler,
@@ -379,6 +381,29 @@ describe("the agents' tools", () => {
     expect(fake.calls.length).toBe(1);
     expect(fake.calls[0]!.key).toBe(`run:${c.runId}:${c.toolUseId}`);
     expect(fake.state.balance).toBe(10_000 - 15);
+  });
+
+  test("the image is filed in Mídia/Imagens and keeps its generation, whose id the agent is told", async () => {
+    const fake = fakeZim();
+    const c = ctx();
+    const image = await tool(fake.zim, GENERATE_IMAGE_TOOL, c);
+    const out = await image.execute({ model: "gpt-image-2-5", prompt: "a blue kite", aspect: "1:1" }, c);
+    const artifact = out.data?.artifact as { id: string };
+    const [row] = await f.db
+      .select()
+      .from(schema.mediaGenerations)
+      .where(eq(schema.mediaGenerations.artifactId, artifact.id));
+    expect(out.content).toContain(`Generation id: ${row!.id}`);
+    expect(out.content).toContain(MEDIA_FOLDERS.image);
+    const [file] = await f.db.select().from(schema.artifacts).where(eq(schema.artifacts.id, artifact.id));
+    const [folder] = await f.db.select().from(schema.driveFolders).where(eq(schema.driveFolders.id, file!.folderId!));
+    expect(folder?.name).toBe("Imagens");
+    const [parent] = await f.db.select().from(schema.driveFolders).where(eq(schema.driveFolders.id, folder!.parentId!));
+    expect(parent?.name).toBe("Mídia");
+    const fact = await generationOfArtifact(f.db, f.org.id, artifact.id);
+    expect(fact).toMatchObject({ id: row!.id, kind: "image", model: "gpt-image-2-5", prompt: "a blue kite" });
+    expect(fact?.seconds).toBeNull();
+    expect(await generationOfArtifact(f.db, f.org.id, crypto.randomUUID())).toBeNull();
   });
 
   test("a video returns at once and the job posts it in the conversation when it's ready", async () => {

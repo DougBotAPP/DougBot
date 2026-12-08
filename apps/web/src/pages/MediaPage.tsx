@@ -16,6 +16,7 @@ import {
   mediaDropTarget,
   mediaMissing,
   mediaModeFor,
+  mediaModelFacts,
   mediaModeSpec,
   mediaModes,
   mediaPrice,
@@ -47,7 +48,7 @@ import {
   Switch,
   Textarea,
 } from "@dougbot/ui";
-import { useSearch } from "@tanstack/react-router";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
@@ -71,7 +72,7 @@ export function MediaPage() {
   const { org } = useOrg();
   const overview = useMediaOverview(org.id);
   const [buying, setBuying] = useState(false);
-  const search = useSearch({ strict: false }) as { topup?: string };
+  const search = useSearch({ strict: false }) as { topup?: string; ref?: string; refKind?: "image" | "video" };
   const fmt = (n: number) => n.toLocaleString(i18n.language);
   // Back from Mercado Pago: said once, then `?topup` leaves the address (the same as Doug Wallet's page).
   const { pending } = useTopupReturnHere(search.topup, "/org/$orgId/media");
@@ -123,7 +124,11 @@ export function MediaPage() {
       )}
       {data && (
         <div className="media-layout">
-          <MediaForm models={data.models} balance={data.balance} />
+          <MediaForm
+            models={data.models}
+            balance={data.balance}
+            from={search.ref ? { id: search.ref, kind: search.refKind ?? "image" } : undefined}
+          />
           <MediaGallery models={data.models} />
         </div>
       )}
@@ -163,12 +168,21 @@ function withPending(files: MediaFileSet, pending: PendingFile[]): MediaFileSet 
   return next;
 }
 
-function MediaForm({ models, balance }: { models: MediaModel[]; balance: number }) {
+function MediaForm({
+  models,
+  balance,
+  from,
+}: {
+  models: MediaModel[];
+  balance: number;
+  /** A Drive file brought from the chat ("Usar na Mídia"): it goes in as the first reference. */
+  from?: { id: string; kind: MediaGenKind };
+}) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const api = useApi();
   const toast = useToast();
-  const [kind, setKind] = useState<MediaGenKind>("image");
+  const [kind, setKind] = useState<MediaGenKind>(from?.kind ?? "image");
   const ofKind = models.filter((m) => m.kind === kind);
   const [modelId, setModelId] = useState<string | undefined>(undefined);
   const model = ofKind.find((m) => m.id === modelId) ?? ofKind[0];
@@ -230,6 +244,17 @@ function MediaForm({ models, balance }: { models: MediaModel[]; balance: number 
   const short = price !== null && price > balance;
   const fmt = (n: number) => n.toLocaleString(i18n.language);
   const why = pending.length ? "uploading" : (missing ?? (prompt.trim() ? null : "prompt"));
+  /** A model's line in the picker: new, what it's best at, its price at its defaults. */
+  const modelLine = (m: MediaModel) => {
+    const f = mediaModelFacts(m);
+    const cost =
+      f.price === null
+        ? null
+        : f.seconds !== null
+          ? t("mediaGen.modelPriceVideo", { price: fmt(f.price), seconds: f.seconds })
+          : t("mediaGen.modelPriceImage", { price: fmt(f.price) });
+    return [f.isNew ? t("mediaGen.isNew") : null, f.bestFor, cost].filter(Boolean).join(" · ") || undefined;
+  };
 
   // What the drop and paste handlers read: the latest choice, files and uploads, set as they change.
   const now = useRef({ model, q, mode, spec, files, pending });
@@ -396,6 +421,31 @@ function MediaForm({ models, balance }: { models: MediaModel[]; balance: number 
       () => api.artifacts.fileUrl(org.id, g.artifactId),
     );
   };
+  // "Usar na Mídia" from a reply: the file goes where its kind goes, once, and leaves the address.
+  const navigate = useNavigate();
+  const brought = useRef(false);
+  // Once, on arrival: what the form holds after that is the person's, so only the arrival is a dependency.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per arrival
+  useEffect(() => {
+    if (!from || brought.current) return;
+    brought.current = true;
+    const { model: m, q: mq } = now.current;
+    // A clip lands in a mode that takes one ("Vídeo por texto" takes nothing), as a dropped one does.
+    if (m?.kind === "video" && !mediaDropTarget(now.current.spec, now.current.files, from.kind)) {
+      const next = mediaModeFor(m, mq, from.kind);
+      if (next) choose(m, mq, next);
+    }
+    const where = mediaDropTarget(now.current.spec, now.current.files, from.kind);
+    void navigate({ to: "/org/$orgId/media", params: { orgId: org.id }, search: {}, replace: true });
+    if (!where) return;
+    void send(
+      where,
+      from.kind,
+      t(from.kind === "image" ? "mediaGen.image" : "mediaGen.video"),
+      () => fromDrive.mutateAsync(from.id),
+      () => api.artifacts.fileUrl(org.id, from.id),
+    );
+  }, [from]);
   const libraryKinds: MediaRefKind[] =
     library === null
       ? []
@@ -475,6 +525,10 @@ function MediaForm({ models, balance }: { models: MediaModel[]; balance: number 
               value: m.id,
               label: m.label,
               leading: <ModelMark id={m.id} label={m.label} />,
+              // The Zim Studio's picker: what each is best at and what it costs, read while comparing, the whole note
+              // behind its ⓘ.
+              description: modelLine(m),
+              ...(m.description ? { hint: m.description } : {}),
             }))}
           />
         </Field>
@@ -495,8 +549,16 @@ function MediaForm({ models, balance }: { models: MediaModel[]; balance: number 
           onReorder={reorder}
           onLibrary={setLibrary}
         />
-        <Field label={t("mediaGen.prompt")} example={t("mediaGen.promptExample")}>
-          <Textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={4} maxLength={4000} />
+        <Field
+          label={t("mediaGen.prompt")}
+          labelAside={
+            <span className="media-form__count">
+              {t("mediaGen.ofMax", { n: fmt(Array.from(prompt).length), max: fmt(PROMPT_MAX) })}
+            </span>
+          }
+          example={t("mediaGen.promptExample")}
+        >
+          <Textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={4} maxLength={PROMPT_MAX} />
         </Field>
         <div className="media-form__row">
           <Field label={t("mediaGen.quality")}>
@@ -508,7 +570,11 @@ function MediaForm({ models, balance }: { models: MediaModel[]; balance: number 
           </Field>
           {!clipDecides && (
             <Field label={t("mediaGen.aspect")}>
-              <Select value={a} onValueChange={setAspect} options={aspects.map((v) => ({ value: v, label: v }))} />
+              <Select
+                value={a}
+                onValueChange={setAspect}
+                options={aspects.map((v) => ({ value: v, label: v, leading: <AspectShape ratio={v} /> }))}
+              />
             </Field>
           )}
           {kind === "video" && !clipDecides && (
@@ -540,7 +606,7 @@ function MediaForm({ models, balance }: { models: MediaModel[]; balance: number 
                   ? ""
                   : short
                     ? t("mediaGen.short", { price: fmt(price), balance: fmt(balance) })
-                    : t("mediaGen.price", { price: fmt(price) })}
+                    : ""}
           </span>
           <Button
             variant="primary"
@@ -548,7 +614,11 @@ function MediaForm({ models, balance }: { models: MediaModel[]; balance: number 
             disabled={!model || why !== null || short || quoting || generate.isPending}
             onClick={submit}
           >
-            {generate.isPending ? t("mediaGen.generating") : t("mediaGen.generate")}
+            {generate.isPending
+              ? t("mediaGen.generating")
+              : price !== null && !short && !quoting
+                ? t("mediaGen.generateFor", { price: fmt(price) })
+                : t("mediaGen.generate")}
           </Button>
         </div>
       </div>
@@ -559,6 +629,33 @@ function MediaForm({ models, balance }: { models: MediaModel[]; balance: number 
         onPick={pickFromLibrary}
       />
     </section>
+  );
+}
+
+/** The service's limit on a prompt (`MAX_PROMPT` in Zim Mídia's catalog). */
+const PROMPT_MAX = 4000;
+
+/**
+ * An aspect drawn as its shape beside the numbers, as the Zim Studio's picker does: the longer side fills the box, so
+ * 21:9 reads wider than 16:9 before it's read.
+ */
+function AspectShape({ ratio }: { ratio: string }) {
+  const [w, h] = ratio.split(":").map(Number);
+  if (!w || !h) return null;
+  const scale = 13 / Math.max(w, h);
+  return (
+    <svg className="media-aspect" viewBox="0 0 14 14" aria-hidden="true">
+      <rect
+        x={(14 - w * scale) / 2}
+        y={(14 - h * scale) / 2}
+        width={w * scale}
+        height={h * scale}
+        rx={1.5}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.25}
+      />
+    </svg>
   );
 }
 

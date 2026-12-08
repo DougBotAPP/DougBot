@@ -4905,6 +4905,22 @@ export interface ArtifactDetail extends Artifact {
   content: ArtifactContent;
   /** It keeps versions (a history, "Enviar nova versão"): false for a snapshot such as a screenshot (ADR 0019). */
   versioned?: boolean;
+  /** The media generation that made this picture or video (ADR doug-0011), when one did. */
+  generation?: MediaGenerationFact | null;
+}
+
+/** A Drive file's generation: its id (the Zim Mídia service's), its model and how it was asked. */
+export interface MediaGenerationFact {
+  id: string;
+  kind: "image" | "video";
+  model: string;
+  prompt: string;
+  quality: string | null;
+  aspect: string | null;
+  seconds: number | null;
+  credits: number;
+  agentId: string | null;
+  createdAt: string;
 }
 
 /** `message.meta.artifacts`: what the agent created or changed in that reply. */
