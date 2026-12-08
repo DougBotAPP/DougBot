@@ -1123,6 +1123,7 @@ export const enBoot = {
     notFoundTitle: "Page not found",
     notFoundText: "The address doesn't exist or has changed.",
     goHome: "Back to start",
+    lightSwitch: "Turn on the light",
     noOrgTitle: "You're not part of this workspace",
     noOrgText: "Ask someone there for an invitation.",
     noOrgBack: "Back to your workspaces",

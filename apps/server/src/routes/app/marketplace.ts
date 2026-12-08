@@ -11,11 +11,13 @@ import {
   publishSkillToMarketplace,
   setMarketplaceAgentAutoUpdate,
   setMarketplaceSkillAutoUpdate,
+  submitListingToFeed,
   syncMarketplaceAgent,
   syncMarketplaceSkill,
   syncOrgMarketplaceInstalls,
 } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
+import { marketplaceFeedSourceOf } from "../../marketplace-feed";
 import {
   type AppDeps,
   body,
@@ -73,6 +75,18 @@ const MarketplaceBotReference = z
   })
   .openapi("MarketplaceBotReference");
 
+const MarketplaceFeedSubmission = z
+  .object({
+    state: z.enum(["pending", "approved", "rejected", "superseded"]),
+    version: z.number().int().openapi({ description: "The listing's version that was sent." }),
+    note: z.string().nullable().openapi({ description: "What the reviewer said, when they did." }),
+    sentAt: z.string(),
+  })
+  .openapi("MarketplaceFeedSubmission", {
+    description:
+      "Where this workspace's listing stands on its way to every DougBot server (docs/adr/doug-0151-marketplace-feed.md).",
+  });
+
 const MarketplaceBotView = z
   .object({
     id: z.string(),
@@ -89,7 +103,7 @@ const MarketplaceBotView = z
     knowledge: z.array(MarketplaceKnowledgeItem),
     skills: z.array(MarketplaceBundledSkill),
     authorName: z.string(),
-    source: z.enum(["builtin", "listing"]),
+    source: z.enum(["builtin", "listing", "feed"]),
     visibility: z.enum(["curated", "org", "public"]),
     version: z.number().int(),
     installed: z.boolean(),
@@ -98,6 +112,7 @@ const MarketplaceBotView = z
     updateAvailable: z.boolean(),
     canPublishVersion: z.boolean(),
     sourceAgentId: z.uuid().nullable().optional(),
+    feed: MarketplaceFeedSubmission.nullable().optional(),
     installCount: z.number(),
     canDelete: z.boolean(),
     createdAt: z.string().nullable(),
@@ -115,7 +130,7 @@ const MarketplaceSkillView = z
     category: z.string(),
     tags: z.array(z.string()),
     authorName: z.string(),
-    source: z.enum(["builtin", "listing"]),
+    source: z.enum(["builtin", "listing", "feed"]),
     visibility: z.enum(["curated", "org", "public"]),
     version: z.number().int(),
     installed: z.boolean(),
@@ -124,6 +139,7 @@ const MarketplaceSkillView = z
     updateAvailable: z.boolean(),
     canPublishVersion: z.boolean(),
     sourceSkillId: z.uuid().nullable().optional(),
+    feed: MarketplaceFeedSubmission.nullable().optional(),
     assignedAgentIds: z.array(z.uuid()),
     installCount: z.number(),
     usedByBots: z.array(MarketplaceBotReference),
@@ -148,6 +164,10 @@ const MarketplaceEditableAgent = z
 
 const MarketplacePermissions = z
   .object({
+    canSendToFeed: z
+      .boolean()
+      .optional()
+      .openapi({ description: "Whether this server reads the Marketplace feed, so a listing can go to every server." }),
     canImportBots: z.boolean(),
     canInstallTeamSkills: z.boolean(),
     canPublish: z.boolean(),
@@ -330,6 +350,8 @@ export function marketplaceRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
   app.use("/organizations/*", requireSession(deps.auth));
 
+  const feedSource = marketplaceFeedSourceOf(deps.config, deps.extras?.marketplaceFeedFetch);
+
   const marketplaceDeps = (): MarketplaceDeps => {
     const blobs = deps.extras?.artifacts?.blobs;
     if (!blobs) throw new Error("storage is not configured on this server");
@@ -361,7 +383,10 @@ export function marketplaceRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId } = c.req.valid("param");
       const query = c.req.valid("query");
-      const catalog = await listMarketplaceCatalog(db, c.get("user").id, orgId, query);
+      const catalog = await listMarketplaceCatalog(db, c.get("user").id, orgId, {
+        ...query,
+        feed: feedSource !== null,
+      });
       return c.json(catalog, 200);
     },
   );
@@ -554,6 +579,25 @@ export function marketplaceRoutes(deps: AppDeps) {
       const { orgId, listingId } = c.req.valid("param");
       await deleteMarketplaceListing(db, c.get("user").id, orgId, listingId);
       return c.body(null, 204);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/marketplace/listings/{listingId}/feed",
+      tags,
+      security,
+      summary: "Send a workspace listing to every DougBot server, through the Marketplace feed's review",
+      description:
+        "Its publisher or an agent manager (docs/adr/doug-0151-marketplace-feed.md). The listing goes to the feed's review queue; once a person there approves it, every server that reads the feed offers it, and its later versions follow it there by themselves. 400 `marketplace_feed.off` on a server that reads no feed.",
+      request: { params: ListingParams },
+      responses: { 200: json(MarketplaceFeedSubmission, "Where the submission stands"), ...errors },
+    }),
+    async (c) => {
+      const { orgId, listingId } = c.req.valid("param");
+      const sent = await submitListingToFeed({ db }, feedSource, c.get("user").id, orgId, listingId);
+      return c.json({ state: sent.state, version: sent.version, note: sent.note, sentAt: sent.sentAt }, 200);
     },
   );
 

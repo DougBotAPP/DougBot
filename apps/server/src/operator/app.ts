@@ -15,6 +15,7 @@ import { registerOperatorJobs } from "./jobs";
 import { registerOperatorLimits } from "./limits";
 import { registerOperatorLookups } from "./lookups";
 import { registerOperatorMachines } from "./machines";
+import { registerOperatorMarketplaceFeed } from "./marketplace-feed";
 import { registerOperatorOrgs } from "./orgs";
 import { registerOperatorPeople } from "./people";
 import { registerOperatorRuns } from "./runs";
@@ -79,6 +80,8 @@ export function createOperatorApp(deps: OperatorDeps, token: string, readToken?:
   registerOperatorOrgs(api, deps);
   registerOperatorStanding(api, deps);
   registerOperatorLimits(api, deps);
+  // Before the events' `/review/{kind}/{id}`, which its two-word paths would otherwise match.
+  registerOperatorMarketplaceFeed(api, deps);
   registerOperatorEvents(api, deps);
   registerOperatorMachines(api, deps);
   registerOperatorAccess(api, deps);
@@ -97,7 +100,7 @@ export function createOperatorApp(deps: OperatorDeps, token: string, readToken?:
       title: "DougBot operator API",
       version: deps.version,
       description:
-        "Workspace and account lookups, what a run did and why a message started one or none, what a workspace connected, recorded, asked and scheduled, what a person was notified of and reaches, the messages no run answered, the job queue, the emails queued to an address and what model calls spent, workspace standing, billing holds and limits (ADR 0079), the events feed and review blocks, the workspaces' computers from an external provisioner, who may sign up (the waiting list and early-access invitations, ADR 0078), how new Claude sign-ins for all agents are made (ADR 0150), how connectors are used (ADR 0103) and which installations use DougBot's connector relay and cut one off (docs/adr/doug-0072-connectors-via-dougbot.md), for the people who run this instance (ADR 0056).",
+        "Workspace and account lookups, what a run did and why a message started one or none, what a workspace connected, recorded, asked and scheduled, what a person was notified of and reaches, the messages no run answered, the job queue, the emails queued to an address and what model calls spent, workspace standing, billing holds and limits (ADR 0079), the events feed and review blocks, the workspaces' computers from an external provisioner, who may sign up (the waiting list and early-access invitations, ADR 0078), how new Claude sign-ins for all agents are made (ADR 0150), how connectors are used (ADR 0103) and which installations use DougBot's connector relay and cut one off (docs/adr/doug-0072-connectors-via-dougbot.md), the Marketplace feed's review (docs/adr/doug-0151-marketplace-feed.md), for the people who run this instance (ADR 0056).",
     },
     servers: [{ url: OPERATOR_API_PREFIX }],
     security: [{ operator: [] }],

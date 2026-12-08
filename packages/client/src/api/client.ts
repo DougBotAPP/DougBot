@@ -549,6 +549,7 @@ import type {
   WorkspacePauseInput,
   XcodeFixView,
   XReplies,
+  YouTubeVideo,
 } from "./types";
 
 /**
@@ -1513,6 +1514,15 @@ export interface ApiClient {
       models: Model[];
       defaultModel: string;
       /** Absent on an older server. */
+      planModels?: Partial<Record<string, readonly PlanModel[]>>;
+    }>;
+    /**
+     * "Atualizar modelos" (docs/adr/doug-0150-youtube-cards.md §5): the lists read again now, then `models()`'s answer.
+     * 429 `rate_limited` past a few a minute; 404 on an older server.
+     */
+    refreshModels?(): Promise<{
+      models: Model[];
+      defaultModel: string;
       planModels?: Partial<Record<string, readonly PlanModel[]>>;
     }>;
     credentials(orgId: string): Promise<Credential[]>;
@@ -3638,6 +3648,14 @@ export interface ApiClient {
   gifs?: {
     /** Free text (`q`), a category, or neither (what is trending), at the workspace's rating. */
     search(orgId: string, query: GifQuery): Promise<GifPage>;
+  };
+  /**
+   * A YouTube link's card (docs/adr/doug-0150-youtube-cards.md): the video's title and channel through our server
+   * (members; 404 for a video YouTube doesn't show; 429 past the cards' pictures allowance). Its picture is
+   * `youtubePictureUrl` (`lib/youtube.ts`).
+   */
+  youtube?: {
+    video(orgId: string, videoId: string): Promise<YouTubeVideo>;
   };
   /**
    * AI apps (ADR 0119): the consent page an app's sign-in opens (`/autorizar?req=`), and Settings → AI apps. A

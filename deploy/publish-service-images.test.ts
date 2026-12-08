@@ -64,7 +64,7 @@ function machine(fails = "") {
 }
 
 describe("deploy/publish-service-images.sh", () => {
-  test("with no names it publishes backup, speech and the meeting bot's two as DougBot's, for both platforms", () => {
+  test("with no names it publishes backup, speech, the meeting bot's two and the WhatsApp gateway as DougBot's, for both platforms", () => {
     const m = machine();
     const { code, builds, out } = m.run("publish-service-images.sh");
     expect(code).toBe(0);
@@ -73,8 +73,9 @@ describe("deploy/publish-service-images.sh", () => {
       "deploy/speech",
       "deploy/meeting-egress",
       "deploy/meeting-bot",
+      "deploy/whatsapp",
     ]);
-    for (const name of ["backup", "speech"]) {
+    for (const name of ["backup", "speech", "whatsapp"]) {
       const call = builds.find((b) => b.endsWith(`deploy/${name}`)) as string;
       expect(call).toContain("--platform linux/amd64,linux/arm64");
       expect(call).toContain(`-t ghcr.io/dougbotapp/${name}:doug-${m.commit} -t ghcr.io/dougbotapp/${name}:latest`);
@@ -95,7 +96,7 @@ describe("deploy/publish-service-images.sh", () => {
 
   test("one that fails keeps the others going, and the run fails naming it", () => {
     const { code, builds, out } = machine("speech").run("publish-service-images.sh");
-    expect(builds).toHaveLength(4);
+    expect(builds).toHaveLength(5);
     expect(code).toBe(1);
     expect(out).toContain("not published: speech");
   });

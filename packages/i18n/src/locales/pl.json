@@ -1132,6 +1132,7 @@
     "notFoundTitle": "Nie znaleziono strony",
     "notFoundText": "Ten adres nie istnieje albo się zmienił.",
     "goHome": "Wróć na start",
+    "lightSwitch": "Włącz światło",
     "noOrgTitle": "Nie należysz do tej przestrzeni roboczej",
     "noOrgText": "Poproś kogoś stamtąd o zaproszenie.",
     "noOrgBack": "Wróć do swoich przestrzeni roboczych",
@@ -16702,7 +16703,10 @@
       "undo": "Cofnij",
       "saved": "{{agent}} myśli teraz z {{model}}.",
       "readOnly": "Model agenta zmieniają tylko administratorzy i jego właściciel.",
-      "workspaceSaved": "Twoja rozmowa z {{name}} znowu myśli z AI workspace'u."
+      "workspaceSaved": "Twoja rozmowa z {{name}} znowu myśli z AI workspace'u.",
+      "refresh": "Odśwież modele",
+      "refreshing": "Odświeżanie…",
+      "refreshed": "Lista modeli zaktualizowana."
     },
     "title": "Kto myśli",
     "auto": {
@@ -28261,6 +28265,12 @@
     "retry": {
       "next": "Dostawca niedostępny · ponowna próba za {{seconds}} s (próba {{attempt}})",
       "trying": "Dostawca niedostępny · ponawianie (próba {{attempt}}, od {{elapsed}})"
+    },
+    "youtube": {
+      "video": "Film z YouTube",
+      "play": "Odtwórz {{title}}",
+      "on": "YouTube · {{channel}}",
+      "site": "YouTube"
     }
   },
   "contextMenu": {

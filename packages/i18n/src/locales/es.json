@@ -1100,6 +1100,7 @@
     "notFoundTitle": "Página no encontrada",
     "notFoundText": "La dirección no existe o cambió.",
     "goHome": "Volver al inicio",
+    "lightSwitch": "Encender la luz",
     "noOrgTitle": "No formas parte de este espacio de trabajo",
     "noOrgText": "Pide una invitación a alguien de ahí.",
     "noOrgBack": "Volver a tus espacios de trabajo",
@@ -16112,7 +16113,10 @@
       "undo": "Deshacer",
       "saved": "{{agent}} ahora piensa con {{model}}.",
       "readOnly": "Solo los administradores y el dueño del agente cambian su modelo.",
-      "workspaceSaved": "Tu conversación con {{name}} vuelve a pensar con la IA del workspace."
+      "workspaceSaved": "Tu conversación con {{name}} vuelve a pensar con la IA del workspace.",
+      "refresh": "Actualizar modelos",
+      "refreshing": "Actualizando…",
+      "refreshed": "Lista de modelos actualizada."
     },
     "title": "Quién piensa",
     "auto": {
@@ -27412,6 +27416,12 @@
     "retry": {
       "next": "Proveedor no disponible · reintentando en {{seconds}} s (intento {{attempt}})",
       "trying": "Proveedor no disponible · reintentando (intento {{attempt}}, desde hace {{elapsed}})"
+    },
+    "youtube": {
+      "video": "Video de YouTube",
+      "play": "Ver {{title}}",
+      "on": "YouTube · {{channel}}",
+      "site": "YouTube"
     }
   },
   "contextMenu": {

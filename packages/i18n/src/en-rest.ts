@@ -13438,6 +13438,9 @@ export const enRest = {
       connect: "Connect an AI",
       applies: "Applies from the next reply.",
       more: "More options",
+      refresh: "Refresh models",
+      refreshing: "Refreshing…",
+      refreshed: "Model list updated.",
       undo: "Undo",
       saved: "{{agent}} now thinks with {{model}}.",
       readOnly: "Only admins and the agent's owner change its model.",
@@ -25241,6 +25244,13 @@ export const enRest = {
     working: "In the background",
   },
   chat: {
+    /** A YouTube link's card (docs/adr/doug-0150-youtube-cards.md). */
+    youtube: {
+      video: "YouTube video",
+      play: "Play {{title}}",
+      on: "YouTube · {{channel}}",
+      site: "YouTube",
+    },
     speedFallback: {
       text: "ChatGPT refused Fast speed on this account or model, so this reply came at standard speed.",
       action: "Open agent",

@@ -24,7 +24,7 @@ export const MarketplaceOrigin = z
   .object({
     itemKey: z.string(),
     listingId: z.string().nullable(),
-    source: z.enum(["builtin", "listing"]),
+    source: z.enum(["builtin", "listing", "feed"]),
     sourceName: z.string(),
     authorName: z.string(),
     visibility: z.enum(["curated", "org", "public"]),

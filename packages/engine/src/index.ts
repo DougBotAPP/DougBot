@@ -679,4 +679,5 @@ export * from "./workspace-mode";
 export * from "./workspace-reset";
 export * from "./workspace-tools";
 export * from "./x-replies";
+export * from "./youtube";
 export * from "./zip";

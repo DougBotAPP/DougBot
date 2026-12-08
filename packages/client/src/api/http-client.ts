@@ -60,6 +60,7 @@ import type {
   WaitingList,
   WorkspaceBoot,
   WorkspaceLimits,
+  YouTubeVideo,
 } from "./types";
 
 const org = (orgId: string) => `/api/app/organizations/${enc(orgId)}`;
@@ -245,6 +246,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       former: async (orgId) => (await request<{ agents: FormerAgent[] }>(`${org(orgId)}/former-agents`)).agents,
       statuses: async (orgId) => (await request<{ agents: AgentStatus[] }>(`${org(orgId)}/agent-status`)).agents,
       models: () => request<{ models: Model[]; defaultModel: string }>("/api/app/models"),
+      refreshModels: () => request<{ models: Model[]; defaultModel: string }>("/api/app/models/refresh", { json: {} }),
       aiStatus: (orgId) => request<AiStatus>(`${org(orgId)}/ai-status`),
       usage: async (orgId) => {
         const res = await nullOn(403, () => request<{ usage: AgentUsage[] }>(`${org(orgId)}/usage`));
@@ -364,6 +366,9 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
     }),
     whatsapp: lazyNamespace(loadFeatures, "whatsapp"),
     gifs: lazyNamespace(loadFeatures, "gifs"),
+    youtube: {
+      video: (orgId, videoId) => request<YouTubeVideo>(`${org(orgId)}/youtube/${enc(videoId)}`),
+    },
     reminders: lazyNamespace(loadFeatures, "reminders"),
     roles: lazyNamespace(loadFeatures, "roles"),
     agentGroups: lazyNamespace(loadFeatures, "agentGroups"),

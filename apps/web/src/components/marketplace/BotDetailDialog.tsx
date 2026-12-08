@@ -24,7 +24,7 @@ import { useOrg } from "@/components/org-context";
 import { Markdown } from "@/lib/markdown";
 import { useToast } from "@/lib/toast";
 import { useBotImported } from "./hooks";
-import { DeleteListingButton, Facts, faceOf } from "./parts";
+import { DeleteListingButton, Facts, FeedSend, faceOf } from "./parts";
 import { useMarketplaceError, useMarketplaceWords } from "./words";
 
 type Tab = "instructions" | "knowledge" | "skills";
@@ -33,10 +33,13 @@ type Tab = "instructions" | "knowledge" | "skills";
 export function BotDetailDialog({
   bot,
   canImport,
+  canSendToFeed = false,
   onClose,
 }: {
   bot: MarketplaceBotView;
   canImport: boolean;
+  /** This server reads the shared feed, so this workspace's own listing can go to every server (doug-0151). */
+  canSendToFeed?: boolean;
   onClose: () => void;
 }) {
   const { i18n } = useTranslation();
@@ -121,6 +124,7 @@ export function BotDetailDialog({
     >
       <DialogBody className="mp-detail">
         <Facts item={bot} />
+        {canSendToFeed && bot.canDelete && bot.source === "listing" && <FeedSend item={bot} />}
         <Tabs<Tab>
           value={tab}
           onValueChange={setTab}

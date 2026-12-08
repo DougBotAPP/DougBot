@@ -1041,6 +1041,7 @@
     "notFoundTitle": "Halaman tidak ditemukan",
     "notFoundText": "Alamat ini tidak ada atau sudah berubah.",
     "goHome": "Kembali ke awal",
+    "lightSwitch": "Nyalakan lampu",
     "noOrgTitle": "Kamu bukan anggota ruang kerja ini",
     "noOrgText": "Minta undangan ke seseorang di sana.",
     "noOrgBack": "Kembali ke ruang kerjamu",
@@ -15138,7 +15139,10 @@
       "undo": "Urungkan",
       "saved": "{{agent}} sekarang berpikir dengan {{model}}.",
       "readOnly": "Hanya admin dan pemilik agen yang bisa mengganti modelnya.",
-      "workspaceSaved": "Percakapanmu dengan {{name}} kembali berpikir dengan AI workspace."
+      "workspaceSaved": "Percakapanmu dengan {{name}} kembali berpikir dengan AI workspace.",
+      "refresh": "Perbarui model",
+      "refreshing": "Memperbarui…",
+      "refreshed": "Daftar model diperbarui."
     },
     "title": "Siapa yang berpikir",
     "auto": {
@@ -26074,6 +26078,12 @@
     "retry": {
       "next": "Penyedia tidak tersedia · mencoba lagi dalam {{seconds}} dtk (percobaan {{attempt}})",
       "trying": "Penyedia tidak tersedia · mencoba lagi (percobaan {{attempt}}, selama {{elapsed}})"
+    },
+    "youtube": {
+      "video": "Video YouTube",
+      "play": "Putar {{title}}",
+      "on": "YouTube · {{channel}}",
+      "site": "YouTube"
     }
   },
   "contextMenu": {
