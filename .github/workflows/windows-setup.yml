@@ -1,7 +1,7 @@
 name: Windows setup
 
 # "Run DougBot on this computer" in the published Windows app, on a real Windows (windows-latest): the release's x64
-# installer installs silently, the app opens in a home of its own, and the welcome window's setup runs to its end
+# installer is unpacked as it installs, the app opens in a home of its own, and the welcome window's setup runs to its end
 # (apps/desktop/scripts/setup-check.ts), once in a plain home and once in a home named like a person with accents and
 # a space. On failure it prints what the app's "Copy details" copies. On demand (with a release tag) and on a push to a
 # branch named qa/setup-windows*. It writes nothing and reads no secret.
@@ -44,8 +44,9 @@ jobs:
           gh release download ${TAG:+"$TAG"} -R "$GITHUB_REPOSITORY" -p '*_x64-setup.exe' -D dl
           ls -l dl
           installer=$(ls dl/*_x64-setup.exe | head -1)
-          "$installer" /S '/D=C:\DougBotApp'
-          for i in $(seq 1 90); do test -f /c/DougBotApp/DougBot.exe && break; sleep 2; done
+          # The files the installer would put in place (its silent run opens the app and never hands back).
+          7z x -y -odl/nsis "$installer" > /dev/null
+          7z x -y -o'C:\DougBotApp' dl/nsis/\$PLUGINSDIR/app-64.7z > /dev/null
           ls /c/DougBotApp /c/DougBotApp/resources
       - name: Set up DougBot on this computer
         run: |
