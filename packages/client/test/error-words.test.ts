@@ -407,6 +407,9 @@ const PLAIN_LINE = new Set([
   "email_not_verified",
   // The report dialog only sends a reason of its list.
   "report.reason",
+  // The evidence pack's period picker refuses both before asking (docs/adr/doug-0152-auditable-ai-governance.md).
+  "evidence.range_invalid",
+  "evidence.range_too_long",
   "browser.closed",
   "refused",
   "stopped",
