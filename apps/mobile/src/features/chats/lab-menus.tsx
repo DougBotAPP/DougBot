@@ -30,7 +30,7 @@ export const categoryHref = ({ id, key }: { id?: string; key?: ConversationKey }
  * Editar (its name and conversations, `CategoryEditScreen`) and Excluir. The person's own pins and categories
  * (`SidebarView.pins`, `.folders`), the same on every device. The Doug stays pinned: his row offers no pin.
  */
-export function useLabMenus(dougId: string | undefined) {
+export function useLabMenus(dougId: string | undefined, onToggleMute?: (channelId: string, muted: boolean) => void) {
   const { t } = useTranslation();
   const orgId = useOrgId();
   const sheet = useSheet();
@@ -115,6 +115,17 @@ export function useLabMenus(dougId: string | undefined) {
               symbol: "folder.badge.minus" as const,
               label: t("lab.folders.takeOut", { name: inFolder.name }),
               run: () => setFolders((all) => moveToFolder(all, key, null)),
+            },
+          ]
+        : []),
+      ...(r.kind === "channel" && onToggleMute
+        ? [
+            {
+              key: "mute",
+              icon: "mute" as const,
+              symbol: r.muted ? ("bell" as const) : ("bell.slash" as const),
+              label: t(r.muted ? "mobile.chats.swipe.unmute" : "mobile.chats.swipe.mute"),
+              run: () => onToggleMute(r.channelId, !r.muted),
             },
           ]
         : []),

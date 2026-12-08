@@ -4,9 +4,11 @@ import { join } from "node:path";
 import {
   ANDROID_GLASS_INTENSITY,
   ANDROID_GPU_BLUR_MIN_SDK,
+  ANDROID_LIVE_BLUR,
   androidGlassIntensity,
   androidGlassOverlay,
   androidGpuBlurSupported,
+  androidLiveBlurEnabled,
 } from "../src/ui/android/glass-android";
 
 /** Android 12+ glass: the GPU's blur of a sibling `BlurTargetView`, a frosted surface where there is none. */
@@ -29,6 +31,9 @@ describe("androidGpuBlurSupported", () => {
     expect(androidGpuBlurSupported("ios", "26.0")).toBe(false);
     expect(androidGpuBlurSupported("ios", 35)).toBe(false);
     expect(androidGpuBlurSupported("web", 99)).toBe(false);
+    expect(ANDROID_LIVE_BLUR).toBe(false);
+    expect(androidLiveBlurEnabled("android", 35)).toBe(false);
+    expect(androidLiveBlurEnabled("ios", 35)).toBe(false);
   });
 });
 
@@ -86,8 +91,9 @@ describe("androidGlassOverlay", () => {
 });
 
 describe("wiring", () => {
-  test("Glass blurs a sibling target on Android 12+ and keeps the calm switch", () => {
+  test("Glass gates live blur via androidLiveBlurEnabled on Android 12+ and keeps the calm switch", () => {
     const glass = read("src/ui/Glass.tsx");
+    expect(glass).toContain("androidLiveBlurEnabled(Platform.OS, Platform.Version)");
     expect(glass).toContain('blurMethod="dimezisBlurViewSdk31Plus"');
     expect(glass).toContain("blurTarget={effectiveTarget}");
     expect(glass).toContain("useAndroidBlurTarget()");
@@ -104,6 +110,7 @@ describe("wiring", () => {
 
   test("TabScreen puts the content in a BlurTargetView and the top bar and foot beside it", () => {
     const tab = read("src/features/shell/TabScreen.tsx");
+    expect(tab).toContain("const gpuBlur = androidLiveBlurEnabled(Platform.OS, Platform.Version);");
     expect(tab).toContain("useRegisterActiveTabBlurTarget(gpuBlur ? blurTargetRef : null, focused)");
     const target = tab.indexOf("<BlurTargetView ref={blurTargetRef}");
     const close = tab.indexOf("</BlurTargetView>");
@@ -125,6 +132,7 @@ describe("wiring", () => {
 
   test("AndroidBlurScope never nests the overlay inside its target", () => {
     const scope = read("src/ui/android/BlurContext.tsx");
+    expect(scope).toContain("androidLiveBlurEnabled(Platform.OS, Platform.Version)");
     const close = scope.indexOf("</BlurTargetView>");
     expect(scope.indexOf("{overlay}")).toBeGreaterThan(close);
     expect(scope).toContain("useSyncExternalStore");

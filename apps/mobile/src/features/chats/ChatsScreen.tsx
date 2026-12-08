@@ -8,8 +8,10 @@ import {
   useMe,
   useMuteChannel,
   usePortalOverview,
+  usePrefetchMessages,
   useServerUpdate,
 } from "@dougbot/client";
+import { WORK_TICK_MS } from "@dougbot/client/lib/agent-work";
 import { canTalk } from "@dougbot/client/lib/audience";
 import { FOLDER_LIMIT } from "@dougbot/client/lib/lab-list";
 import { waitingComputerByAgent } from "@dougbot/client/lib/machine-outages";
@@ -18,6 +20,7 @@ import { rightHandOf } from "@dougbot/client/lib/right-hand";
 import { labShape } from "@dougbot/client/lib/simple-mode";
 import { WORKING_POLL_MS } from "@dougbot/client/lib/working";
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
+import { type KitFaceSpec, kitFaceSpec } from "@dougbot/ui/brand/bot-kit";
 import { LegendList, type LegendListRef, type LegendListRenderItemProps } from "@legendapp/list/react-native";
 import { useQueryClient } from "@tanstack/react-query";
 import { BlurTargetView } from "expo-blur";
@@ -35,10 +38,13 @@ import {
 } from "react-native";
 import Animated, { useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { warmBotAvatarBitmaps } from "@/agent/BotVivoMobile";
 import { LivePause } from "@/agent/live";
+import { botDoAgente } from "@/brand/bots";
 import { DB_FONTES } from "@/brand/tokens";
 import { useOrg } from "@/providers/org";
 import {
+  COMPACT_AVATAR,
   Filters,
   GroupedRow,
   PULL_TINT,
@@ -48,9 +54,11 @@ import {
   SwipeRow,
   TabFoot,
   Text,
+  useConvoPreview,
   useTheme,
 } from "@/ui";
 import { AndroidBlurTargetProvider, useRegisterActiveTabBlurTarget } from "@/ui/android/BlurContext";
+import { androidLiveBlurEnabled } from "@/ui/android/glass-android";
 import { liquidHere } from "@/ui/Glass";
 import { glassInk } from "@/ui/glass-look";
 import { useEntranceStyle } from "@/ui/motion/light";
@@ -73,7 +81,8 @@ import { useMachineOutages } from "../outages/queries";
 import { usePortalOn } from "../portal/hooks";
 import type { SearchFilter } from "../search/logic";
 import { SearchResults } from "../search/SearchResults";
-import { useColors, useDirectory, useOrgId, usePullRefresh } from "../shared/hooks";
+import { useColors, useDirectory, useNow, useOrgId, usePullRefresh, useWhen } from "../shared/hooks";
+import { agentLook } from "../shared/logic";
 import { useConversations, useHiddenAgents, useWorkingNow } from "../shared/queries";
 import { SectionErrorBoundary } from "../shared/SectionErrorBoundary";
 import { SheetHostProvider } from "../shared/SheetHost";
@@ -81,6 +90,7 @@ import { useTabHeader } from "../shared/tabHeader";
 import { searchTabShown } from "../shell/places";
 import { TabScreen, TabTop, TitleRow, tabHeaderHeight, tabRootEnd } from "../shell/TabScreen";
 import { useTabPlaces } from "../shell/useTabPlaces";
+import { usePresenceOf } from "../status/hooks";
 import { ConversationRowView } from "./ConversationRowView";
 import { buildChatsVirtualItems, type ChatsVirtualItem, chatsItemKey, getChatsItemType } from "./chats-list-items";
 import { DeletingNotice } from "./DeletingNotice";
@@ -104,6 +114,7 @@ import {
 import { PinnedDougCard } from "./PinnedDougCard";
 import { shouldShowPinnedDoug } from "./pinned-doug";
 import { usePins } from "./pins";
+import { type ChatsRowEnv, ChatsRowEnvContext } from "./row-env";
 import { TodayStrip } from "./TodayStrip";
 import { UpdateHero, UpdateHeroChangelog } from "./UpdateHero";
 import { dismissUpdateHero, resolveUpdateHero } from "./update-hero";
@@ -133,8 +144,8 @@ const ALL_TAB = "all";
 const UNREAD_TAB = "unread";
 /** No AI account at its limit: one array for every row, so a memoized row never sees a new one for nothing. */
 const NO_LIMITS: readonly AiLimit[] = [];
-/** Android 12 (API 31) is where the system blurs a view behind another one (`BlurTargetView`). */
-const BLUR_TARGETS = Platform.OS === "android" && Number(Platform.Version) >= 31;
+/** Android 12 (API 31) is where the system blurs a view behind another one (`BlurTargetView`), when `ANDROID_LIVE_BLUR` is enabled. */
+const BLUR_TARGETS = androidLiveBlurEnabled(Platform.OS, Platform.Version);
 
 export function ChatsScreen() {
   return (
@@ -189,8 +200,9 @@ function Home() {
     failed: portal.isError,
   });
   const archived = useArchivedChannels(orgId).data?.length ?? 0;
-  const menus = useCategoryMenus();
   const mute = useMuteChannel(orgId);
+  const toggleMute = useCallback((channelId: string, muted: boolean) => mute.mutate({ channelId, muted }), [mute]);
+  const menus = useCategoryMenus(toggleMute);
   // The workspace's AI accounts at their limit, read once here for every row (one query, not one per row).
   const aiLimits = useAiLimits(orgId).data?.alerts ?? NO_LIMITS;
 
@@ -224,7 +236,7 @@ function Home() {
   // chips over the list (the owner, 29 November 2026).
   // Modo Dev and a personal workspace keep the sections below.
   const lab = labShape(org);
-  const labMenus = useLabMenus(pinnedId);
+  const labMenus = useLabMenus(pinnedId, toggleMute);
   const labSource = useLabSource();
   const pinnedRow = pinnedId
     ? (allRows.find(
@@ -646,219 +658,377 @@ function Home() {
   const androidPull = useDougRefresh(
     <RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} tintColor={PULL_TINT} />,
   );
+
+  // Hoist shared row lookups and timers once here so recycled LegendList rows mount zero query observers.
+  const when = useWhen();
+  const presenceOf = usePresenceOf();
+  const now = useNow(WORK_TICK_MS);
+  const preview = useConvoPreview();
+  const prefetch = usePrefetchMessages(orgId);
+  const channelById = useMemo(() => new Map((allChannels ?? []).map((ch) => [ch.id, ch])), [allChannels]);
+  const rowEnv = useMemo<ChatsRowEnv>(
+    () => ({
+      org: org ?? null,
+      dir,
+      presenceOf,
+      when,
+      channelById,
+      now,
+      aiLimits,
+      prefetch,
+      t,
+      language: i18n.language,
+      colors: c,
+      scheme,
+      preview,
+    }),
+    [org, dir, presenceOf, when, channelById, now, aiLimits, prefetch, t, i18n.language, c, scheme, preview],
+  );
+
+  // Pre-warm static agent bitmaps off the scroll path so first scroll hits warm Glide/LRU entries.
+  useEffect(() => {
+    if (Platform.OS !== "android" || !androidList || dir.agents.length === 0) return;
+    const specs: KitFaceSpec[] = [];
+    for (const a of dir.agents) {
+      const look = agentLook(a);
+      if (look.photo) continue;
+      specs.push(
+        kitFaceSpec(
+          botDoAgente({
+            name: look.name,
+            handle: look.handle,
+            role: look.role,
+            builtin: look.builtin,
+            id: look.id ?? look.color,
+            look: look.shape
+              ? { shape: look.shape, color: look.color, eyes: look.eyes, accessory: look.accessory }
+              : null,
+          }),
+        ),
+      );
+    }
+    return warmBotAvatarBitmaps(specs, COMPACT_AVATAR, scheme === "light");
+  }, [androidList, dir.agents, scheme]);
+
+  const lastScrollYRef = useRef(0);
+  const scrollCap = showHero ? 240 : 24;
+  const scrollFloor = showHero ? -240 : 0;
   const onListScroll = useCallback(
     (e: NativeSyntheticEvent<NativeScrollEvent>) => {
       // A finite number only: a list hands a `NaN` offset for a frame as it settles (as `useTabScroll`).
+      // Clamp & deduplicate writes so scrolling past the header hairline threshold stays silent to Reanimated.
       const y = e?.nativeEvent?.contentOffset?.y;
-      scrollY.value = typeof y === "number" && Number.isFinite(y) ? y : 0;
+      const finite = typeof y === "number" && Number.isFinite(y) ? y : 0;
+      const clamped = finite < scrollFloor ? scrollFloor : finite > scrollCap ? scrollCap : finite;
+      if (clamped === lastScrollYRef.current) return;
+      lastScrollYRef.current = clamped;
+      scrollY.value = clamped;
     },
-    [scrollY],
+    [scrollY, scrollCap, scrollFloor],
   );
   const searching = Boolean(query.trim());
-  const virtualItems: ChatsVirtualItem[] =
-    androidList && !searching
-      ? buildChatsVirtualItems({
-          unreadSplit,
-          labList,
-          sections,
-          others,
-          archived,
-          collapsed,
-          lab,
-          pinsChosen: pins.chosen,
-          pinnedId,
-          openFolder,
-          unreadOnly,
-          showPinnedDoug,
-        })
-      : [];
-  const renderVirtualItem = ({ item }: LegendListRenderItemProps<ChatsVirtualItem>) => {
-    switch (item.type) {
-      case "unread-header":
-        return (
-          <View style={styles.unreadHead}>
-            <RNText
-              accessibilityRole="header"
-              maxFontSizeMultiplier={1.3}
-              style={[styles.unreadLabel, { color: ink.ink3 }]}
-            >
-              {unreadWords.unread.toUpperCase()}
-            </RNText>
-            <View style={[styles.unreadCountPill, { backgroundColor: unreadPillBg }]}>
-              <RNText maxFontSizeMultiplier={1.2} style={[styles.unreadCountText, { color: unreadPillInk }]}>
-                {String(item.count)}
+  const virtualItems: ChatsVirtualItem[] = useMemo(
+    () =>
+      androidList && !searching
+        ? buildChatsVirtualItems({
+            unreadSplit,
+            labList,
+            sections,
+            others,
+            archived,
+            collapsed,
+            lab,
+            pinsChosen: pins.chosen,
+            pinnedId,
+            openFolder,
+            unreadOnly,
+            showPinnedDoug,
+          })
+        : [],
+    [
+      androidList,
+      searching,
+      unreadSplit,
+      labList,
+      sections,
+      others,
+      archived,
+      collapsed,
+      lab,
+      pins.chosen,
+      pinnedId,
+      openFolder,
+      unreadOnly,
+      showPinnedDoug,
+    ],
+  );
+  const agentStatesRef = useRef(agentStates);
+  agentStatesRef.current = agentStates;
+  const virtualActionsRef = useRef({
+    toggle,
+    categoryMenu: menus.categoryMenu,
+    sectionTitle,
+    seeAllLabel,
+    openFolder,
+  });
+  virtualActionsRef.current = { toggle, categoryMenu: menus.categoryMenu, sectionTitle, seeAllLabel, openFolder };
+  const listExtraData = useMemo(
+    () => ({ agentStates, collapsed, clientsHere, folders: labMenus.folders }),
+    [agentStates, collapsed, clientsHere, labMenus.folders],
+  );
+  const renderVirtualItem = useCallback(
+    ({ item }: LegendListRenderItemProps<ChatsVirtualItem>) => {
+      switch (item.type) {
+        case "unread-header":
+          return (
+            <View style={styles.unreadHead}>
+              <RNText
+                accessibilityRole="header"
+                maxFontSizeMultiplier={1.3}
+                style={[styles.unreadLabel, { color: ink.ink3 }]}
+              >
+                {unreadWords.unread.toUpperCase()}
               </RNText>
+              <View style={[styles.unreadCountPill, { backgroundColor: unreadPillBg }]}>
+                <RNText maxFontSizeMultiplier={1.2} style={[styles.unreadCountText, { color: unreadPillInk }]}>
+                  {String(item.count)}
+                </RNText>
+              </View>
             </View>
-          </View>
-        );
-      case "section-header": {
-        if (item.kind === "all") return <SectionLabel text={unreadWords.all} />;
-        if (item.kind === "others")
+          );
+        case "section-header": {
+          const { toggle: toggleSection, categoryMenu, sectionTitle: titleOf } = virtualActionsRef.current;
+          if (item.kind === "all") return <SectionLabel text={unreadWords.all} />;
+          if (item.kind === "others")
+            return (
+              <CollapsibleSection
+                title={t(modeKey(org, "shell.otherChannels"))}
+                count={item.count}
+                collapsed={item.collapsed}
+                onToggle={() => toggleSection(OTHER_CHANNELS)}
+              >
+                {null}
+              </CollapsibleSection>
+            );
+          const s = item.block;
+          if (!s) return null;
+          const hold = s.categoryId ? categoryMenu(s.categoryId, s.name ?? "") : undefined;
+          // The section's header alone: its rows follow as items of their own.
           return (
             <CollapsibleSection
-              title={t(modeKey(org, "shell.otherChannels"))}
-              count={item.count}
+              title={titleOf(s)}
+              count={s.total}
               collapsed={item.collapsed}
-              onToggle={() => toggle(OTHER_CHANNELS)}
+              onToggle={() => toggleSection(s.key)}
+              panel
+              {...(hold
+                ? { menu: { label: t("channelCategories.options", { name: s.name ?? "" }), onPress: hold } }
+                : {})}
             >
               {null}
             </CollapsibleSection>
           );
-        const s = item.block;
-        if (!s) return null;
-        const hold = s.categoryId ? menus.categoryMenu(s.categoryId, s.name ?? "") : undefined;
-        // The section's header alone: its rows follow as items of their own.
-        return (
-          <CollapsibleSection
-            title={sectionTitle(s)}
-            count={s.total}
-            collapsed={item.collapsed}
-            onToggle={() => toggle(s.key)}
-            panel
-            {...(hold
-              ? { menu: { label: t("channelCategories.options", { name: s.name ?? "" }), onPress: hold } }
-              : {})}
-          >
-            {null}
-          </CollapsibleSection>
-        );
-      }
-      case "row":
-        return rowOf(item.row, item.live, item.pinned, item.divider);
-      case "see-all": {
-        const s = item.block;
-        if (item.kind === "section" && s)
+        }
+        case "row":
+          // No key and no SwipeRow on Android recycled rows: LegendList pools native row views; long press holds Pin/Mute.
           return (
-            <SeeAllRow
-              label={seeAllLabel(s)}
-              onPress={() => openKindList(s.categoryId ? categoryListKind(s.categoryId) : (s.key as ListKind))}
+            <ConversationRowView
+              row={item.row}
+              live={item.live}
+              divider={item.divider}
+              agent={agentStatesRef.current.get(item.row.key)}
+              pinned={item.pinned}
+              onHold={openRowMenu}
+              holdLabel={holdLabel}
+              holdActions={holdActions}
+              aiLimits={aiLimits}
+              {...(item.row.kind === "dm" && !item.row.channelId ? { onStart: startDm } : {})}
             />
           );
-        if (item.kind === "archived")
+        case "see-all": {
+          const { seeAllLabel: seeAllOf, openFolder: folder } = virtualActionsRef.current;
+          const s = item.block;
+          if (item.kind === "section" && s)
+            return (
+              <SeeAllRow
+                label={seeAllOf(s)}
+                onPress={() => openKindList(s.categoryId ? categoryListKind(s.categoryId) : (s.key as ListKind))}
+              />
+            );
+          if (item.kind === "archived")
+            return (
+              <SeeAllRow
+                label={t("channel.archivedCount", { count: item.count ?? 0 })}
+                onPress={() => router.push("/archived-channels")}
+              />
+            );
+          return folder ? (
+            <SeeAllRow label={t("lab.folders.edit")} onPress={() => router.push(categoryHref({ id: folder.id }))} />
+          ) : null;
+        }
+        case "other-channel":
           return (
-            <SeeAllRow
-              label={t("channel.archivedCount", { count: item.count ?? 0 })}
-              onPress={() => router.push("/archived-channels")}
+            <GroupedRow
+              icon="lock"
+              label={`#${item.channel.name}`}
+              onPress={() => router.push(chatHref(item.channel.id))}
             />
           );
-        return openFolder ? (
-          <SeeAllRow label={t("lab.folders.edit")} onPress={() => router.push(categoryHref({ id: openFolder.id }))} />
-        ) : null;
+        case "empty-folder":
+          return (
+            <Text variant="small" tone="faint" style={styles.folderEmpty}>
+              {item.folder ? t("lab.folders.empty") : t("lab.noUnread")}
+            </Text>
+          );
       }
-      case "other-channel":
-        return (
-          <GroupedRow
-            icon="lock"
-            label={`#${item.channel.name}`}
-            onPress={() => router.push(chatHref(item.channel.id))}
-          />
-        );
-      case "empty-folder":
-        return (
-          <Text variant="small" tone="faint" style={styles.folderEmpty}>
-            {item.folder ? t("lab.folders.empty") : t("lab.noUnread")}
-          </Text>
-        );
-    }
-  };
+    },
+    [
+      t,
+      org,
+      unreadWords,
+      ink.ink3,
+      unreadPillBg,
+      unreadPillInk,
+      openRowMenu,
+      holdLabel,
+      holdActions,
+      aiLimits,
+      startDm,
+    ],
+  );
   // The page's search: a large title's field of its own under it, else the field beside the small title.
   const androidSearchField = !(lab && searchTabShown(liquidHere, places.length));
-  const androidHeader = (
-    <>
-      <Animated.View style={headIn}>
-        {showHero && heroModel ? (
-          <>
-            <UpdateHero
-              model={heroModel}
-              scrollY={scrollY}
-              notesOpen={notesOpen}
-              paused={notesOpen}
-              onToggleNotes={() => setNotesOpen((prev) => !prev)}
-              onDismiss={dismissHero}
-            />
-            {todayStripNode}
-          </>
-        ) : (
-          todayStripNode
-        )}
-        <TitleRow
-          title={t("mobile.vidro.place.chats")}
-          large={lab}
-          {...(!lab ? { find: { query, onQuery: setQuery, chips: searchChips } } : {})}
-          search={androidSearchField && !lab}
-        />
-        {lab && androidSearchField ? (
-          <View style={styles.searchUnder}>
-            <SearchField
-              value={query}
-              onChangeText={setQuery}
-              placeholder={t("mobile.vidro.search")}
-              onCancel={() => setQuery("")}
-              returnKeyType="search"
-              autoCorrect={false}
-              autoCapitalize="none"
-            />
-            {searching ? <View style={styles.searchChips}>{searchChips}</View> : null}
-          </View>
-        ) : null}
-        {searching ? undefined : labChips}
-      </Animated.View>
-      <Animated.View style={bodyIn}>
-        {searching ? (
-          <SearchResults q={query.trim()} filter={kind} />
-        ) : (
-          <>
-            <SetupNotice />
-            {lab ? null : <HouseTextsNotice />}
-            {lab ? null : <OutageNotices />}
-            {lab ? null : <AiLimitNotices />}
-            {list.stale ? <HomeServerNotice retry={list.refetch} /> : null}
-            {lab ? null : (
-              <SectionErrorBoundary component="HomeWidgets" screen="/">
-                <HomeWidgets />
-              </SectionErrorBoundary>
-            )}
-            {showPinnedDoug && pinnedRow ? (
-              <PinnedDougCard
-                row={pinnedRow}
-                agent={agentStates.get(pinnedRow.key)}
-                onStart={startDm}
-                onHold={openRowMenu}
-                holdLabel={holdLabel}
+  const androidHeader = useMemo(
+    () => (
+      <>
+        <Animated.View style={headIn}>
+          {showHero && heroModel ? (
+            <>
+              <UpdateHero
+                model={heroModel}
+                scrollY={scrollY}
+                notesOpen={notesOpen}
+                paused={notesOpen}
+                onToggleNotes={() => setNotesOpen((prev) => !prev)}
+                onDismiss={dismissHero}
               />
-            ) : null}
-          </>
-        )}
-      </Animated.View>
-    </>
+              {todayStripNode}
+            </>
+          ) : (
+            todayStripNode
+          )}
+          <TitleRow
+            title={t("mobile.vidro.place.chats")}
+            large={lab}
+            {...(!lab ? { find: { query, onQuery: setQuery, chips: searchChips } } : {})}
+            search={androidSearchField && !lab}
+          />
+          {lab && androidSearchField ? (
+            <View style={styles.searchUnder}>
+              <SearchField
+                value={query}
+                onChangeText={setQuery}
+                placeholder={t("mobile.vidro.search")}
+                onCancel={() => setQuery("")}
+                returnKeyType="search"
+                autoCorrect={false}
+                autoCapitalize="none"
+              />
+              {searching ? <View style={styles.searchChips}>{searchChips}</View> : null}
+            </View>
+          ) : null}
+          {searching ? undefined : labChips}
+        </Animated.View>
+        <Animated.View style={bodyIn}>
+          {searching ? (
+            <SearchResults q={query.trim()} filter={kind} />
+          ) : (
+            <>
+              <SetupNotice />
+              {lab ? null : <HouseTextsNotice />}
+              {lab ? null : <OutageNotices />}
+              {lab ? null : <AiLimitNotices />}
+              {list.stale ? <HomeServerNotice retry={list.refetch} /> : null}
+              {lab ? null : (
+                <SectionErrorBoundary component="HomeWidgets" screen="/">
+                  <HomeWidgets />
+                </SectionErrorBoundary>
+              )}
+              {showPinnedDoug && pinnedRow ? (
+                <PinnedDougCard
+                  row={pinnedRow}
+                  agent={agentStates.get(pinnedRow.key)}
+                  onStart={startDm}
+                  onHold={openRowMenu}
+                  holdLabel={holdLabel}
+                />
+              ) : null}
+            </>
+          )}
+        </Animated.View>
+      </>
+    ),
+    [
+      headIn,
+      showHero,
+      heroModel,
+      scrollY,
+      notesOpen,
+      dismissHero,
+      todayStripNode,
+      t,
+      lab,
+      query,
+      searchChips,
+      androidSearchField,
+      searching,
+      labChips,
+      bodyIn,
+      kind,
+      list.stale,
+      list.refetch,
+      showPinnedDoug,
+      pinnedRow,
+      agentStates,
+      startDm,
+      openRowMenu,
+      holdLabel,
+    ],
+  );
+  const listContentStyle = useMemo(
+    () => ({
+      paddingTop: tabHeaderHeight(safe.top),
+      paddingBottom: tabRootEnd(Platform.OS, safe.bottom) + (foot?.height ?? 0),
+    }),
+    [safe.top, safe.bottom, foot?.height],
   );
   const androidBody = (
     <>
       <Stage />
       <LivePause paused={!focused}>
-        <SectionErrorBoundary component="ChatsList" screen="/">
-          <LegendList
-            ref={listRef}
-            data={virtualItems}
-            renderItem={renderVirtualItem}
-            keyExtractor={chatsItemKey}
-            getItemType={getChatsItemType}
-            estimatedItemSize={76}
-            drawDistance={450}
-            recycleItems
-            extraData={agentStates}
-            ListHeaderComponent={androidHeader}
-            onScroll={onListScroll}
-            scrollEventThrottle={16}
-            refreshControl={androidPull.refreshControl}
-            keyboardDismissMode="on-drag"
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={{
-              paddingTop: tabHeaderHeight(safe.top),
-              paddingBottom: tabRootEnd(Platform.OS, safe.bottom) + (foot?.height ?? 0),
-            }}
-          />
-        </SectionErrorBoundary>
+        <ChatsRowEnvContext.Provider value={rowEnv}>
+          <SectionErrorBoundary component="ChatsList" screen="/">
+            <LegendList
+              ref={listRef}
+              data={virtualItems}
+              renderItem={renderVirtualItem}
+              keyExtractor={chatsItemKey}
+              getItemType={getChatsItemType}
+              estimatedItemSize={76}
+              drawDistance={450}
+              recycleItems
+              maintainVisibleContentPosition={false}
+              extraData={listExtraData}
+              ListHeaderComponent={androidHeader}
+              onScroll={onListScroll}
+              scrollEventThrottle={16}
+              refreshControl={androidPull.refreshControl}
+              keyboardDismissMode="on-drag"
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={listContentStyle}
+            />
+          </SectionErrorBoundary>
+        </ChatsRowEnvContext.Provider>
       </LivePause>
     </>
   );

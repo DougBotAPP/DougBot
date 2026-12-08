@@ -6,10 +6,12 @@ import {
   avatarBitmapCount,
   avatarBitmapKey,
   avatarPixelSize,
+  cachedAvatarSource,
   clearAvatarBitmaps,
   createLruCache,
   MAX_AVATAR_BITMAP_CACHE,
   MAX_AVATAR_BITMAP_PX,
+  peekBotAvatarUri,
   rasterizeBotAvatarUri,
   setAvatarRasterizer,
   withSvgDimensions,
@@ -167,17 +169,40 @@ describe("rasterizeBotAvatarUri", () => {
     for (let i = 0; i < MAX_AVATAR_BITMAP_CACHE + 20; i++) rasterizeBotAvatarUri(`k${i}`, xml, 32);
     expect(avatarBitmapCount()).toBe(MAX_AVATAR_BITMAP_CACHE);
   });
+
+  test("peekBotAvatarUri reads hits without drawing, and cachedAvatarSource keeps object identity until cleared", () => {
+    setAvatarRasterizer(() => "AA==");
+    expect(peekBotAvatarUri("peek-1")).toBeUndefined();
+    const uri = rasterizeBotAvatarUri("peek-1", xml, 48);
+    expect(uri).toBe("data:image/png;base64,AA==");
+    if (!uri) throw new Error("expected bitmap uri");
+    expect(peekBotAvatarUri("peek-1")).toBe(uri);
+    const srcA = cachedAvatarSource(uri);
+    const srcB = cachedAvatarSource(uri);
+    expect(srcA).toBe(srcB);
+    clearAvatarBitmaps();
+    expect(peekBotAvatarUri("peek-1")).toBeUndefined();
+    expect(cachedAvatarSource(uri)).not.toBe(srcA);
+  });
 });
 
 describe("BotVivoMobile on Android", () => {
   const file = src("agent/BotVivoMobile.tsx");
 
-  test("a still avatar is one Image with no fade, falling back to SvgXml", () => {
+  test("a still avatar renders one Glide ExpoImage with zero fade and peeks cache before SVG generation", () => {
+    expect(file).toContain('from "expo-image"');
     expect(file).toContain('Platform.OS === "android"');
     expect(file).toContain("avatarPixelSize(size, PixelRatio.get())");
     expect(file).toContain("avatarBitmapKey(spec, estado, px, claro)");
+    expect(file).toContain("peekBotAvatarUri(bitmapKey)");
     expect(file).toContain("rasterizeBotAvatarUri(bitmapKey, xml, px)");
-    expect(file).toMatch(/<Image\s+source=\{\{ uri \}\}[^>]*fadeDuration=\{0\}/);
+    expect(file.indexOf("peekBotAvatarUri(bitmapKey)")).toBeLessThan(
+      file.indexOf("cachedKitSvg(spec, estado, size, claro, id)"),
+    );
+    expect(file).toMatch(/<ExpoImage[\s\S]*source=\{cachedAvatarSource\(uri\)\}[\s\S]*recyclingKey=\{bitmapKey\}/);
+    expect(file).toContain('cachePolicy="memory"');
+    expect(file).toContain("transition={0}");
+    expect(file).not.toContain("fadeDuration");
     expect(file).toContain("setAvatarRasterizer(");
     expect(file).toContain("<SvgXml xml={xml} width={size} height={size} />");
   });

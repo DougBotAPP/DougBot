@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import { Platform, Pressable, type PressableProps, StyleSheet, type TextStyle, View } from "react-native";
 import { DB_FONTES } from "../brand/tokens";
 import { Icon } from "./Icon";
@@ -115,7 +115,7 @@ export const CONVO_MAX_SCALE = 2;
  * state on line 2, hairlines inset to the text column at 80, 76pt tall with a one-line preview. Unread: bold name,
  * darker time and preview. Conversas, Atividade and Agentes use it.
  */
-export function ListRow({
+export const ListRow = memo(function ListRow({
   leading,
   avatarBadge,
   title,
@@ -153,17 +153,17 @@ export function ListRow({
   const titleLine = compact
     ? textLineOf("title", convoScale, CONVO_NAME).height
     : textLineOf("title", fontScale).height;
+  const rowStyle = [
+    styles.row,
+    compact ? styles.compactRow : null,
+    background ? { backgroundColor: background } : null,
+  ];
   return (
     <Pressable
       {...press}
       {...(ANDROID ? { android_ripple: scheme === "dark" ? LIST_RIPPLE.dark : LIST_RIPPLE.light } : {})}
-      style={({ pressed }) => [
-        styles.row,
-        compact ? styles.compactRow : null,
-        background ? { backgroundColor: background } : null,
-        // On Android the ripple is the press; the fill too would land a frame later over it.
-        pressed && !ANDROID && { backgroundColor: c.sunken },
-      ]}
+      // On Android the native ripple draws press feedback directly; avoid allocating a per-press style callback.
+      style={ANDROID ? rowStyle : ({ pressed }) => [...rowStyle, pressed && { backgroundColor: c.sunken }]}
     >
       {/* A hairline between rows, inset to the words' column; a conversation's at its own column (16 + 56 + 12). */}
       {divider ? (
@@ -251,7 +251,7 @@ export function ListRow({
       {chevron ? <Icon name="right" size={15} color={c.faint} /> : null}
     </Pressable>
   );
-}
+});
 
 const styles = StyleSheet.create({
   row: {

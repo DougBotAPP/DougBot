@@ -54,3 +54,12 @@ Android gets native speed, gestures and glass; `CALM = true` stays and keeps pro
 - A class reached only by reflection outside the kept packages can break under R8; it gets a keep rule in the plugin.
 - React Native Gesture Handler 3's swipeable exposes only its horizontal activation offset (`dragOffsetFromLeft`,
   `dragOffsetFromRight`), not a vertical fail offset; the wider horizontal slop does that job.
+
+## Addendum (2026-12-08 — Scroll Telemetry, Build 42)
+
+Real-device testing of Build 42 showed idle frames drop from ~160 to 0 and RAM drop from 646 MB to 432 MB, while
+scroll frame times regressed from 77 ms (87% janky) to ~100 ms (100% janky). Mounting 5–6 live
+`dimezisBlurViewSdk31Plus` `BlurView`s forced `eightbitlab.BlurView` to re-record the full `BlurTargetView` view tree
+on every scroll frame. `ANDROID_LIVE_BLUR = false` now gates live per-frame blur off over scrolling lists so Android
+chrome uses translucent frosted fills with directional specular bevels (`0 ms/frame`), while `BlurTargetView` wiring
+remains intact for tests and future opt-in.

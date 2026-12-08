@@ -1,0 +1,129 @@
+import { describe, expect, mock, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { AgentStatus, AiStatus, Person } from "@dougbot/client";
+import type { TFunction } from "i18next";
+import { ANDROID_LIVE_BLUR, androidLiveBlurEnabled } from "../src/ui/android/glass-android";
+
+const kept = new Map<string, string>();
+mock.module("expo-secure-store", () => ({
+  getItem: (key: string) => kept.get(key) ?? null,
+  setItem: (key: string, value: string) => void kept.set(key, value),
+  getItemAsync: async (key: string) => kept.get(key) ?? null,
+  setItemAsync: async (key: string, value: string) => void kept.set(key, value),
+  deleteItemAsync: async (key: string) => void kept.delete(key),
+}));
+mock.module("expo-constants", () => ({ default: {} }));
+mock.module("react-native", () => ({
+  AppState: { currentState: "active", addEventListener: () => ({ remove: () => undefined }) },
+}));
+mock.module("@/providers/org", () => ({ useOrg: () => ({ orgId: "o1" }) }));
+mock.module("@/providers/realtime", () => ({ useRealtime: () => ({ connection: null }) }));
+mock.module("@/ui", () => ({
+  haptics: { light: () => undefined },
+  rememberAgentLooks: () => undefined,
+  useTheme: () => ({ colors: {} }),
+  useToast: () => () => undefined,
+}));
+
+const { presenceOf } = await import("../src/features/status/hooks");
+
+const src = (rel: string) => readFileSync(join(import.meta.dir, "../src", rel), "utf8");
+
+describe("Android Conversas scroll-performance invariants", () => {
+  test("live GPU blur is disabled over scrolling lists on every Android SDK version", () => {
+    expect(ANDROID_LIVE_BLUR).toBe(false);
+    for (const v of [28, 30, 31, 33, 34, 35, 36]) {
+      expect(androidLiveBlurEnabled("android", v)).toBe(false);
+    }
+    expect(androidLiveBlurEnabled("ios", 35)).toBe(false);
+    expect(androidLiveBlurEnabled("web", 99)).toBe(false);
+  });
+
+  test("presenceOf module cache keeps the exact same object reference per org & inputs and invalidates on change", () => {
+    const t = ((k: string) => k) as unknown as TFunction;
+    const people: Person[] = [{ userId: "u1", presence: "online", status: null } as unknown as Person];
+    const agents: AgentStatus[] = [
+      { agentId: "a1", working: false, status: null, work: null } as unknown as AgentStatus,
+    ];
+    const ai = { agents: [] } as unknown as AiStatus;
+
+    const first = presenceOf("org-scroll-1", people, agents, ai, t, "pt-BR");
+    const second = presenceOf("org-scroll-1", people, agents, ai, t, "pt-BR");
+    expect(second).toBe(first);
+    expect(first.person("u1")?.presence).toBe("online");
+    expect(first.agent("a1")).not.toBeNull();
+
+    // Changing any input rebuilds the cache entry.
+    const nextPeople = [...people];
+    expect(presenceOf("org-scroll-1", nextPeople, agents, ai, t, "pt-BR")).not.toBe(first);
+    const reloaded = presenceOf("org-scroll-1", people, agents, ai, t, "en");
+    expect(reloaded).not.toBe(first);
+    expect(presenceOf("org-scroll-2", people, agents, ai, t, "en")).not.toBe(reloaded);
+  });
+
+  test("ChatsScreen hoists row env, memoizes LegendList inputs, deduplicates scrollY, and pools rows without key/SwipeRow", () => {
+    const chats = src("features/chats/ChatsScreen.tsx");
+    expect(chats).toContain("<ChatsRowEnvContext.Provider value={rowEnv}>");
+    expect(chats).toContain("const virtualItems: ChatsVirtualItem[] = useMemo(");
+    expect(chats).toContain("const renderVirtualItem = useCallback(");
+    expect(chats).toContain("const androidHeader = useMemo(");
+    expect(chats).toContain("const listContentStyle = useMemo(");
+    expect(chats).toContain("if (clamped === lastScrollYRef.current) return;");
+    expect(chats).toContain("maintainVisibleContentPosition={false}");
+    expect(chats).toContain("warmBotAvatarBitmaps(");
+
+    const rowCase = chats.slice(chats.indexOf('case "row":'), chats.indexOf('case "see-all":'));
+    expect(rowCase).toContain("<ConversationRowView");
+    expect(rowCase).not.toContain("key={");
+    expect(rowCase).not.toContain("<SwipeRow");
+  });
+
+  test("ConversationRowView & Face reuse ChatsRowEnvContext with zero redundant query hooks in PresentAgentFace", () => {
+    const row = src("features/chats/ConversationRowView.tsx");
+    expect(row).toContain("useChatsRowEnv()");
+    expect(row).toContain("ConversationRowCore");
+    expect(row).toContain("ConversationRowStandalone");
+    // Inside ConversationRowCore, thread and agent work use the hoisted env instead of calling useNow/useAgentWorkLine.
+    const core = row.slice(row.indexOf("function ConversationRowCore("), row.indexOf("function RowTrigger("));
+    expect(core).not.toContain("useAgentWorkLine(");
+    expect(core).not.toContain("useNow(");
+    expect(core).not.toContain("useDirectory(");
+    expect(core).not.toContain("usePresenceOf(");
+    expect(core).not.toContain("useAiLimits(");
+
+    const face = src("features/shared/Face.tsx");
+    expect(face).toContain("useChatsRowEnv()");
+    expect(face).toContain("export const Face = memo(");
+    expect(face).toContain("export const AgentFace = memo(");
+    const presentCore = face.slice(
+      face.indexOf("function PresentAgentFaceCore("),
+      face.indexOf("export function agentBadgeInset("),
+    );
+    // PresentAgentFace already has shown?.presence — it must pass it directly to WithPresence, not via Badged.
+    expect(presentCore).toContain("<WithPresence");
+    expect(presentCore).not.toContain("<Badged");
+  });
+
+  test("PresenceBadge uses native Views (no Svg except dashed, no borderWidth) and ListRow is memoized without Android press fn", () => {
+    const badge = src("ui/PresenceBadge.tsx");
+    expect(badge).toContain("export const PresenceBadge = memo(");
+    expect(badge).toContain("export const WithPresence = memo(");
+    expect(badge).not.toContain("borderWidth:");
+    // Only the dashed ("hidden") fallback renders <Svg.
+    expect(badge.match(/<Svg\b/g)?.length).toBe(1);
+
+    const listRow = src("ui/ListRow.tsx");
+    expect(listRow).toContain("export const ListRow = memo(");
+    expect(listRow).toContain("ANDROID ? rowStyle : ({ pressed }) =>");
+  });
+
+  test("BotVivoMobile never imports RN Image (Fresco) and uses cached Glide ExpoImage sources", () => {
+    const bot = src("agent/BotVivoMobile.tsx");
+    expect(bot).not.toMatch(/import\s*\{[^}]*\bImage\b[^}]*\}\s*from\s*"react-native"/);
+    expect(bot).toContain('import { Image as ExpoImage } from "expo-image";');
+    expect(bot).toContain("peekBotAvatarUri(bitmapKey)");
+    expect(bot).toContain("cachedAvatarSource(uri)");
+    expect(bot).toContain("export function warmBotAvatarBitmaps(");
+  });
+});

@@ -3,7 +3,7 @@ import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
 import type { ComponentRef, ReactNode, RefObject } from "react";
 import { Platform, type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
 import { useAndroidBlurTarget } from "./android/BlurContext";
-import { androidGlassIntensity, androidGlassOverlay, androidGpuBlurSupported } from "./android/glass-android";
+import { androidGlassIntensity, androidGlassOverlay, androidLiveBlurEnabled } from "./android/glass-android";
 import { CALM } from "./calm";
 import { useTheme } from "./theme";
 
@@ -74,7 +74,7 @@ export function Glass({
   if (!solid && Platform.OS === "android") {
     const effectiveTarget = blurTargetProp === undefined ? contextBlurTarget : blurTargetProp;
     const overlay = androidGlassOverlay(scheme, liquid, tint);
-    if (androidGpuBlurSupported(Platform.OS, Platform.Version) && effectiveTarget)
+    if (androidLiveBlurEnabled(Platform.OS, Platform.Version) && effectiveTarget)
       return (
         <View style={[{ overflow: "hidden" }, style]}>
           <BlurView

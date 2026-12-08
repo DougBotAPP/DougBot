@@ -10,7 +10,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { Platform, type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
-import { androidGpuBlurSupported } from "./glass-android";
+import { androidLiveBlurEnabled } from "./glass-android";
 
 /** What an Android `BlurView` blurs: a `BlurTargetView` beside it, never one it sits inside (that draws itself). */
 export type BlurTargetRef = RefObject<ComponentRef<typeof View> | null>;
@@ -92,7 +92,7 @@ export function AndroidBlurScope({
   children?: ReactNode;
 }) {
   const targetRef = useRef<ComponentRef<typeof View> | null>(null);
-  if (Platform.OS === "android" && enabled && androidGpuBlurSupported(Platform.OS, Platform.Version))
+  if (Platform.OS === "android" && enabled && androidLiveBlurEnabled(Platform.OS, Platform.Version))
     return (
       <View style={style}>
         <BlurTargetView ref={targetRef} style={styles.fill}>

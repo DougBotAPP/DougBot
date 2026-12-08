@@ -180,6 +180,7 @@ import {
   useToast,
 } from "@/ui";
 import { AndroidBlurTargetProvider } from "@/ui/android/BlurContext";
+import { androidLiveBlurEnabled } from "@/ui/android/glass-android";
 import { ComposerFloat, createComposerFloat, PILLS_ROOM } from "@/ui/Composer";
 import { useLightMotion } from "@/ui/motion/light";
 import { router } from "@/ui/navigation";
@@ -438,8 +439,8 @@ const SHOW_KEPT_LIST_MS = 250;
 export const ANDROID_KEPT_LIST_MS = 60;
 /** How long the list takes to fade in once placed: shorter on Android, where the fade read as a delay (ms). */
 const LIST_FADE_MS = Platform.OS === "android" ? 90 : 160;
-/** Android 12 (API 31) and later blur a view's sibling through `RenderEffect` (`expo-blur`'s `BlurTargetView`). */
-const ANDROID_BLUR = Platform.OS === "android" && Number(Platform.Version) >= 31;
+/** Android 12 (API 31) and later blur a view's sibling through `RenderEffect` (`expo-blur`'s `BlurTargetView`), when `ANDROID_LIVE_BLUR` is enabled. */
+const ANDROID_BLUR = androidLiveBlurEnabled(Platform.OS, Platform.Version);
 /** Going to a pinned message: at most this many older pages loaded looking for it. */
 const SEEK_MAX_PAGES = 10;
 /** How long the message gone to stays lit. */

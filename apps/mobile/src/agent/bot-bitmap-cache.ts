@@ -110,16 +110,33 @@ export type AvatarRasterizer = (xml: string, px: number) => string | null;
 
 let rasterizer: AvatarRasterizer | null = null;
 const bitmaps = createLruCache<string, string | null>(MAX_AVATAR_BITMAP_CACHE);
+const sources = createLruCache<string, { uri: string }>(MAX_AVATAR_BITMAP_CACHE);
 
 /** Hands in the Skia drawing (null takes it away). Called once by the component that loads Skia. */
 export function setAvatarRasterizer(next: AvatarRasterizer | null): void {
   rasterizer = next;
   bitmaps.clear();
+  sources.clear();
 }
 
 /** Empties the bitmap cache (tests, a theme or memory change). */
 export function clearAvatarBitmaps(): void {
   bitmaps.clear();
+  sources.clear();
+}
+
+/** Reads an already-rasterized bitmap URI without triggering SVG generation or Skia drawing. */
+export function peekBotAvatarUri(cacheKey: string): string | null | undefined {
+  return bitmaps.get(cacheKey);
+}
+
+/** Returns a stable `{ uri }` object identity per data URI so recycled `<Image>` views avoid source churn. */
+export function cachedAvatarSource(uri: string): { uri: string } {
+  const hit = sources.get(uri);
+  if (hit) return hit;
+  const next = { uri };
+  sources.set(uri, next);
+  return next;
 }
 
 /** How many bitmaps (and remembered misses) are kept now. */

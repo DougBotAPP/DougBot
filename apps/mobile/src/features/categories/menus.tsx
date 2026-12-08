@@ -29,7 +29,7 @@ export interface RowAction {
  * DM) and a channel's "Mover para…" (only where `movesChannel`), and a category header's Renomear, Categorias and
  * Nova categoria (admins; undefined otherwise, so the header has no long press at all).
  */
-export function useCategoryMenus() {
+export function useCategoryMenus(onToggleMute?: (channelId: string, muted: boolean) => void) {
   const { t } = useTranslation();
   const orgId = useOrgId();
   const { org } = useOrg();
@@ -52,7 +52,7 @@ export function useCategoryMenus() {
   const rowActions = (r: ConversationRow): RowAction[] => {
     const channel = r.kind === "channel" ? channels.find((c) => c.id === r.channelId) : undefined;
     const pin = r.kind === "channel" ? { kind: "channels" as const, id: r.channelId } : null;
-    if (!pin || !channel) return [];
+    if (r.kind !== "channel" || !pin || !channel) return [];
     const pinned = pins.isPinned(pin.kind, pin.id);
     return [
       {
@@ -70,6 +70,17 @@ export function useCategoryMenus() {
               symbol: "folder" as const,
               label: t("channelCategories.move"),
               run: () => router.push(categoryHrefs.pick(channel.id)),
+            },
+          ]
+        : []),
+      ...(onToggleMute
+        ? [
+            {
+              key: "mute" as const,
+              icon: "mute" as const,
+              symbol: r.muted ? ("bell" as const) : ("bell.slash" as const),
+              label: t(r.muted ? "mobile.chats.swipe.unmute" : "mobile.chats.swipe.mute"),
+              run: () => onToggleMute(r.channelId, !r.muted),
             },
           ]
         : []),

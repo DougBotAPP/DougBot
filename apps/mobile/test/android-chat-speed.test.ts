@@ -31,7 +31,7 @@ describe("Android conversation opening", () => {
 describe("Android glass over the conversation", () => {
   test("the stage and messages sit in a blur target, the composer and the day outside it", () => {
     expect(chat).toContain('import { BlurTargetView } from "expo-blur";');
-    expect(chat).toContain('Platform.OS === "android" && Number(Platform.Version) >= 31');
+    expect(chat).toContain("const ANDROID_BLUR = androidLiveBlurEnabled(Platform.OS, Platform.Version);");
     expect(chat).toMatch(/<BlurTargetView ref=\{targetRef\} style=\{styles\.grow\}>\s*<ChatBackdrop/);
     const open = chat.indexOf("<ChatBlurTarget on={ANDROID_BLUR}");
     const close = chat.indexOf("</ChatBlurTarget>");

@@ -3,7 +3,7 @@ import { type BotKitState, resolveBotState } from "@dougbot/client/lib/bot-state
 import { isOutOfOffice } from "@dougbot/client/lib/presence";
 import { splitAtNames } from "@dougbot/client/lib/text";
 import type { Expression } from "@dougbot/ui/agent/engine";
-import { Fragment, type ReactNode } from "react";
+import { Fragment, memo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { type Gaze, wearsDougLogo } from "@/agent/AgentAvatar";
@@ -12,30 +12,14 @@ import type { AgentLookInput } from "@/agent/looks";
 import { type AgentMode, agentLayout, framedByDefault } from "@/agent/poses";
 import { AgentAvatar, PersonAvatar, WithPresence } from "@/ui";
 import { router } from "@/ui/navigation";
-import { usePresenceOf } from "../status/hooks";
-import { useDirectory } from "./hooks";
+import { useChatsRowEnv } from "../chats/row-env";
+import { type PresenceOf, usePresenceOf } from "../status/hooks";
+import { type Directory, useDirectory } from "./hooks";
 import { agentLook } from "./logic";
 import { usePersonPhoto } from "./photo";
 import { useSheetIfAny } from "./SheetHost";
 
-/**
- * A person's or an agent's face. Agents are living bodies; long lists pass
- * `live={false}` (a still frame). `presence`: its badge on the corner (ADR 0084), ringed in `ring` (the surface
- * behind; default the page's color).
- */
-export function Face({
-  who,
-  size,
-  mode = "idle",
-  estado,
-  channelId,
-  live = true,
-  framed,
-  presence = false,
-  dot = true,
-  ring,
-  radius,
-}: {
+interface FaceProps {
   who: { type: string; id: string | null } | null | undefined;
   size: number;
   mode?: AgentMode;
@@ -50,30 +34,57 @@ export function Face({
   ring?: string;
   /** The tile's corner (default 30% of the side, see AgentAvatar). */
   radius?: number | undefined;
-}) {
-  const dir = useDirectory();
-  const member = who?.type !== "agent" && who?.id ? dir.memberById.get(who.id) : undefined;
-  const photo = usePersonPhoto(member ? (member.avatarUrl ?? member.image) : null);
-  if (who?.type === "agent")
+}
+
+/**
+ * A person's or an agent's face. Agents are living bodies; long lists pass
+ * `live={false}` (a still frame). `presence`: its badge on the corner (ADR 0084), ringed in `ring` (the surface
+ * behind; default the page's color).
+ */
+export const Face = memo(function Face(props: FaceProps) {
+  const rowEnv = useChatsRowEnv();
+  const { radius } = props;
+  if (props.who?.type === "agent")
     return (
       <AgentFace
-        agentId={who.id}
-        size={size}
-        mode={mode}
-        estado={estado}
-        channelId={channelId}
-        live={live}
-        framed={framed}
-        presence={presence}
-        dot={dot}
-        ring={ring}
+        agentId={props.who.id}
+        size={props.size}
+        mode={props.mode}
+        estado={props.estado}
+        channelId={props.channelId}
+        live={props.live}
+        framed={props.framed}
+        presence={props.presence}
+        dot={props.dot}
+        ring={props.ring}
         radius={radius}
       />
     );
+  if (rowEnv) return <FaceCore {...props} dir={rowEnv.dir} presenceOf={rowEnv.presenceOf} />;
+  return <FaceStandalone {...props} />;
+});
+
+function FaceStandalone(props: FaceProps) {
+  const dir = useDirectory();
+  return <FaceCore {...props} dir={dir} />;
+}
+
+function FaceCore({
+  who,
+  size,
+  presence = false,
+  dot = true,
+  ring,
+  radius,
+  dir,
+  presenceOf: givenPresence,
+}: FaceProps & { dir: Directory; presenceOf?: PresenceOf }) {
+  const member = who?.type !== "agent" && who?.id ? dir.memberById.get(who.id) : undefined;
+  const photo = usePersonPhoto(member ? (member.avatarUrl ?? member.image) : null);
   const face = <PersonAvatar name={dir.nameOf(who) || "?"} size={size} photo={photo} radius={radius} />;
   if (!presence || !who?.id || !dot) return face;
   return (
-    <Badged who={{ type: who.type, id: who.id }} size={size} ring={ring} inset={0}>
+    <Badged who={{ type: who.type, id: who.id }} size={size} ring={ring} inset={0} presenceOf={givenPresence}>
       {face}
     </Badged>
   );
@@ -105,23 +116,7 @@ export function OpensAgent({ agentId, children }: { agentId: string; children: R
   );
 }
 
-/** An agent by id (its look from the directory); reads live run state (`botStateIn`) and celebration (`terminou`). */
-export function AgentFace({
-  agentId,
-  size,
-  mode = "idle",
-  estado,
-  channelId,
-  live = true,
-  framed,
-  presence = false,
-  dot = true,
-  ring,
-  gaze,
-  expression,
-  bodyless,
-  radius,
-}: {
+interface AgentFaceProps {
   agentId: string | null | undefined;
   size: number;
   mode?: AgentMode;
@@ -144,8 +139,38 @@ export function AgentFace({
   bodyless?: boolean | undefined;
   /** The tile's corner (default 30% of the side, see AgentAvatar). */
   radius?: number | undefined;
-}) {
+}
+
+/** An agent by id (its look from the directory); reads live run state (`botStateIn`) and celebration (`terminou`). */
+export const AgentFace = memo(function AgentFace(props: AgentFaceProps) {
+  const rowEnv = useChatsRowEnv();
+  if (rowEnv) return <AgentFaceCore {...props} dir={rowEnv.dir} presenceOf={rowEnv.presenceOf} />;
+  return <AgentFaceStandalone {...props} />;
+});
+
+function AgentFaceStandalone(props: AgentFaceProps) {
   const dir = useDirectory();
+  return <AgentFaceCore {...props} dir={dir} />;
+}
+
+function AgentFaceCore({
+  agentId,
+  size,
+  mode = "idle",
+  estado,
+  channelId,
+  live = true,
+  framed,
+  presence = false,
+  dot = true,
+  ring,
+  gaze,
+  expression,
+  bodyless,
+  radius,
+  dir,
+  presenceOf: givenPresence,
+}: AgentFaceProps & { dir: Directory; presenceOf?: PresenceOf }) {
   const look = agentLook(agentId ? dir.anyAgent(agentId) : undefined);
   const liveState = useAgentLiveBotState(agentId, channelId);
   const runState =
@@ -153,7 +178,23 @@ export function AgentFace({
   const finished = liveState === "terminou";
   const moment = { gaze, expression, bodyless, radius };
   if (presence && agentId)
-    return (
+    return givenPresence ? (
+      <PresentAgentFaceCore
+        agentId={agentId}
+        look={look}
+        size={size}
+        mode={mode}
+        estado={estado}
+        runState={runState}
+        finished={finished}
+        live={live}
+        framed={framed}
+        dot={dot}
+        ring={ring}
+        moment={moment}
+        presenceOf={givenPresence}
+      />
+    ) : (
       <PresentAgentFace
         agentId={agentId}
         look={look}
@@ -186,20 +227,7 @@ export function AgentFace({
   );
 }
 
-function PresentAgentFace({
-  agentId,
-  look,
-  size,
-  mode,
-  estado,
-  runState,
-  finished,
-  live,
-  framed,
-  dot,
-  ring,
-  moment,
-}: {
+interface PresentAgentFaceProps {
   agentId: string;
   look: AgentLookInput;
   size: number;
@@ -217,8 +245,29 @@ function PresentAgentFace({
     bodyless?: boolean | undefined;
     radius?: number | undefined;
   };
-}) {
-  const shown = usePresenceOf().agent(agentId);
+}
+
+function PresentAgentFace(props: PresentAgentFaceProps) {
+  const of = usePresenceOf();
+  return <PresentAgentFaceCore {...props} presenceOf={of} />;
+}
+
+function PresentAgentFaceCore({
+  agentId,
+  look,
+  size,
+  mode,
+  estado,
+  runState,
+  finished,
+  live,
+  framed,
+  dot,
+  ring,
+  moment,
+  presenceOf: of,
+}: PresentAgentFaceProps & { presenceOf: PresenceOf }) {
+  const shown = of.agent(agentId);
   const status = shown?.status?.status;
   const asleep = mode === "idle" && isOutOfOffice(status);
   const resolved = resolveBotState({
@@ -232,13 +281,13 @@ function PresentAgentFace({
     asleep,
   });
   return (
-    <Badged
-      who={{ type: "agent", id: agentId }}
+    <WithPresence
       size={size}
-      ring={ring}
+      presence={shown?.presence}
       inset={agentBadgeInset(look, size, framed)}
       corner={wearsDougLogo(look) ? "top" : "bottom"}
       dot={dot}
+      {...(ring !== undefined ? { ring } : {})}
     >
       <AgentAvatar
         agent={look}
@@ -252,7 +301,7 @@ function PresentAgentFace({
         {...(moment.bodyless ? { bodyless: true } : {})}
         radius={moment.radius}
       />
-    </Badged>
+    </WithPresence>
   );
 }
 
@@ -268,6 +317,48 @@ export function agentBadgeInset(look: AgentLookInput, size: number, framed?: boo
 
 /** A face with its presence (people's from the people, agents' from their work); none while it loads. */
 function Badged({
+  who,
+  size,
+  ring,
+  inset,
+  corner = "bottom",
+  dot = true,
+  presenceOf: givenPresence,
+  children,
+}: {
+  who: { type: string; id: string };
+  size: number;
+  ring: string | undefined;
+  inset: number;
+  corner?: "bottom" | "top";
+  dot?: boolean;
+  presenceOf?: PresenceOf;
+  children: ReactNode;
+}) {
+  if (givenPresence) {
+    const presence =
+      who.type === "agent" ? givenPresence.agent(who.id)?.presence : givenPresence.person(who.id)?.presence;
+    return (
+      <WithPresence
+        size={size}
+        presence={presence}
+        inset={inset}
+        corner={corner}
+        dot={dot}
+        {...(ring !== undefined ? { ring } : {})}
+      >
+        {children}
+      </WithPresence>
+    );
+  }
+  return (
+    <BadgedWithHook who={who} size={size} ring={ring} inset={inset} corner={corner} dot={dot}>
+      {children}
+    </BadgedWithHook>
+  );
+}
+
+function BadgedWithHook({
   who,
   size,
   ring,

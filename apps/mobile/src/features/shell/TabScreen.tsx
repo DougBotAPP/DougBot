@@ -30,7 +30,7 @@ import { uiThreadCaught } from "@/lib/ui-thread-errors";
 import { useOrg } from "@/providers/org";
 import { Count, type HeaderAction, Icon, PersonAvatar, TabFoot, useReducedMotion, useTheme } from "@/ui";
 import { AndroidBlurTargetProvider, useRegisterActiveTabBlurTarget } from "@/ui/android/BlurContext";
-import { androidGpuBlurSupported } from "@/ui/android/glass-android";
+import { androidLiveBlurEnabled } from "@/ui/android/glass-android";
 import { DougLogo } from "@/ui/DougLogo";
 import { Glass, liquidHere } from "@/ui/Glass";
 import { androidGlassBarTint, barTint, focusRim, glassInk, glassLook } from "@/ui/glass-look";
@@ -641,7 +641,7 @@ export function TabScreen({
   // Android 12+: the content goes inside a `BlurTargetView` and the top bar and the foot beside it, reading it, so
   // their glass blurs what scrolls under them on the GPU; the focused tab also lends it to the bottom tab bar
   // (`ActiveTabBlurHost`). A glass inside the target reads none (`AndroidBlurTargetProvider value={null}`).
-  const gpuBlur = androidGpuBlurSupported(Platform.OS, Platform.Version);
+  const gpuBlur = androidLiveBlurEnabled(Platform.OS, Platform.Version);
   const blurTargetRef = useRef<ComponentRef<typeof View> | null>(null);
   useRegisterActiveTabBlurTarget(gpuBlur ? blurTargetRef : null, focused);
   const scene = (

@@ -1,12 +1,19 @@
-import { type AiLimit, useAiLimits, usePrefetchMessages } from "@dougbot/client";
-import { threadWorkState, threadWorkTone, threadWorkWord, workTime } from "@dougbot/client/lib/agent-work";
+import { type AiLimit, type Channel, useAiLimits, useChannels, usePrefetchMessages } from "@dougbot/client";
+import {
+  threadWorkState,
+  threadWorkTone,
+  threadWorkWord,
+  WORK_TICK_MS,
+  workLine,
+  workTime,
+} from "@dougbot/client/lib/agent-work";
 import { formatInt } from "@dougbot/client/lib/format";
 import { previewBody } from "@dougbot/client/lib/message-body";
 import { agentFaceWord } from "@dougbot/client/lib/presence";
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
 import { LinearGradient } from "expo-linear-gradient";
 import { Link } from "expo-router";
-import { memo, type ReactNode } from "react";
+import { memo, type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, Text as RNText, StyleSheet, View } from "react-native";
 import { DB_FONTES, dbTokens } from "@/brand/tokens";
@@ -16,6 +23,7 @@ import { COMPACT_AVATAR, CONVO_MAX_SCALE, LineIcon, ListRow, PixelOrbit, Text, u
 import { glassBox, glassInk, glassLook } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
 import { PressScale } from "@/ui/PressScale";
+import type { AppColors, Scheme } from "@/ui/palette";
 import { useTheme } from "@/ui/theme";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { workTitle } from "../agents/work";
@@ -27,9 +35,10 @@ import { botColor } from "../shared/bot-color";
 import { AgentFace, Face } from "../shared/Face";
 import { useColors, useDirectory, useNow, useWhen } from "../shared/hooks";
 import { agentLook, displayCase } from "../shared/logic";
-import { useAgentWorkLine, usePresenceOf } from "../status/hooks";
+import { usePresenceOf } from "../status/hooks";
 import { agentDmWorkDisplay, type ConversationRow, type LastLine, rowBadge, threadRowLines } from "./logic";
 import { ChannelFace, RowFace } from "./RowFace";
+import { type ChatsRowEnv, useChatsRowEnv } from "./row-env";
 import { type PauseReason, rowStatus, stoppedByLimit } from "./row-status";
 
 export { ChannelFace };
@@ -52,21 +61,10 @@ const ORBIT = 16;
  * (ADR 0084; no status emoji in the list); an agent's doesn't, its row says in words what it does. An agent with a
  * line says it in place of its last message. No hairlines: the rows stand apart by their air (`ListRow` `compact`).
  */
-export const ConversationRowView = memo(function ConversationRowView({
-  row: r,
-  live = false,
-  agent,
-  onHold,
-  holdLabel,
-  onStart,
-  meta,
-  fresh = false,
-  onOpen,
-  pinned = false,
-  holdActions,
-  divider = false,
-  aiLimits: aiLimitsProp,
-}: {
+const NO_CHANNELS: Channel[] = [];
+const NO_LIMITS: readonly AiLimit[] = [];
+
+export interface ConversationRowProps {
   row: ConversationRow;
   /**
    * The workspace's AI accounts at their limit, read once by the list and handed to every row, so a long list holds
@@ -94,22 +92,86 @@ export const ConversationRowView = memo(function ConversationRowView({
   onOpen?: () => void;
   /** The long press's actions for iOS's own menu under the preview (`onHold`'s sheet elsewhere). */
   holdActions?: (row: ConversationRow) => RowAction[];
-}) {
+}
+
+export const ConversationRowView = memo(function ConversationRowView(props: ConversationRowProps) {
+  const env = useChatsRowEnv();
+  return env ? <ConversationRowCore {...props} env={env} /> : <ConversationRowStandalone {...props} />;
+});
+
+function ConversationRowStandalone(props: ConversationRowProps) {
+  const { aiLimits: aiLimitsProp } = props;
   const { t, i18n } = useTranslation();
   const dir = useDirectory();
-  const c = useColors();
-  // The redesign (rule 12): work under way reads in the brand's green, as words.
+  const colors = useColors();
   const { scheme } = useTheme();
-  const liveInk = glassInk(scheme).green;
   const when = useWhen();
   const presenceOf = usePresenceOf();
   const { org } = useOrg();
-  const avatar = COMPACT_AVATAR;
+  const orgId = org?.id ?? "";
+  const channels = useChannels(orgId).data ?? NO_CHANNELS;
+  const channelById = useMemo(() => new Map(channels.map((ch) => [ch.id, ch])), [channels]);
+  const now = useNow(WORK_TICK_MS);
   // Read here only when the list didn't hand them over (the hook still runs, idle, to keep the hooks' order).
   const aiLimitsQuery = useAiLimits(org?.id ?? "", aiLimitsProp === undefined && Boolean(org?.id));
-  const aiLimits = aiLimitsProp !== undefined ? aiLimitsProp : aiLimitsQuery.data?.alerts;
-  // The second line's size, grown by the person's text size (`useConvoPreview`).
-  const PREVIEW = useConvoPreview();
+  const aiLimits = aiLimitsProp !== undefined ? aiLimitsProp : (aiLimitsQuery.data?.alerts ?? NO_LIMITS);
+  const preview = useConvoPreview();
+  const prefetch = usePrefetchMessages(orgId);
+  const env = useMemo<ChatsRowEnv>(
+    () => ({
+      org,
+      dir,
+      presenceOf,
+      when,
+      channelById,
+      now,
+      aiLimits,
+      prefetch,
+      t,
+      language: i18n.language,
+      colors,
+      scheme,
+      preview,
+    }),
+    [org, dir, presenceOf, when, channelById, now, aiLimits, prefetch, t, i18n.language, colors, scheme, preview],
+  );
+  return <ConversationRowCore {...props} aiLimits={aiLimits} env={env} />;
+}
+
+const ConversationRowCore = memo(function ConversationRowCore({
+  row: r,
+  live = false,
+  agent,
+  onHold,
+  holdLabel,
+  onStart,
+  meta,
+  fresh = false,
+  onOpen,
+  pinned = false,
+  holdActions,
+  divider = false,
+  aiLimits: aiLimitsProp,
+  env,
+}: ConversationRowProps & { env: ChatsRowEnv }) {
+  const {
+    t,
+    language,
+    dir,
+    colors: c,
+    scheme,
+    when,
+    presenceOf,
+    org,
+    channelById,
+    now,
+    preview: PREVIEW,
+    prefetch,
+  } = env;
+  // The redesign (rule 12): work under way reads in the brand's green, as words.
+  const liveInk = glassInk(scheme).green;
+  const avatar = COMPACT_AVATAR;
+  const aiLimits = aiLimitsProp ?? env.aiLimits;
   const lastText = (last: LastLine | null) => {
     if (!last) return { who: "", text: "" };
     const who = last.name || (last.author ? dir.nameOf(last.author) : "");
@@ -155,7 +217,20 @@ export const ConversationRowView = memo(function ConversationRowView({
       : null;
   // Its work for me, workspace-wide (ADR 0084 addendum): whom it helps, where, what waits on me, how long.
   // A routine at work keeps the last message as subtitle; only the working face shows.
-  const work = useAgentWorkLine(dmDisplay?.showWorkLine && r.kind === "dm" ? r.with.id : null);
+  const work =
+    dmDisplay?.showWorkLine && r.kind === "dm"
+      ? workLine(
+          t,
+          language,
+          agentShown?.work ?? null,
+          {
+            agentName: (id) => dir.agentById.get(id)?.name,
+            channelName: (id) => channelById.get(id)?.name,
+            here: null,
+          },
+          now,
+        )
+      : null;
   const working = dmDisplay ? dmDisplay.faceWorking : r.kind === "channel" || away ? false : r.working;
   const subtitleWorking = dmDisplay ? dmDisplay.subtitleWorking : working;
   const showAgentLine = dmDisplay ? dmDisplay.showAgentLine : working;
@@ -207,15 +282,14 @@ export const ConversationRowView = memo(function ConversationRowView({
   const orbitColor = agentLook(orbitAgent ? dir.agentById.get(orbitAgent) : undefined).color;
 
   // A thread's work, as the chip under its root says it: one state, and how long (ADR 0084 addendum).
-  const now = useNow(60_000);
   const threadState = r.kind === "thread" && !r.closed ? threadWorkState(r) : null;
   let line: ReactNode = null;
   let label: string;
   if (r.kind === "thread" && threadState) {
-    const word = threadWorkWord(t, threadState, { at: r.laterAt, locale: i18n.language, now });
+    const word = threadWorkWord(t, threadState, { at: r.laterAt, locale: language, now });
     const tone = threadWorkTone(threadState);
     // A return says when it comes, never for how long.
-    const held = threadState === "later" ? null : workTime(i18n.language, r.since, now);
+    const held = threadState === "later" ? null : workTime(language, r.since, now);
     label = [word, held].filter(Boolean).join(" · ");
     line = (
       <View style={styles.work}>
@@ -431,7 +505,7 @@ export const ConversationRowView = memo(function ConversationRowView({
     );
   } else if (status?.kind === "paused") {
     label = pausedWords(t, status.reason, status.computer);
-    line = <PausedTag text={label} />;
+    line = <PausedTag text={label} scheme={scheme} />;
   } else if (status?.kind === "ok" && statusLine?.text) {
     label = statusLine.text;
     line = (
@@ -453,7 +527,6 @@ export const ConversationRowView = memo(function ConversationRowView({
   };
   // The finger down on a conversation already asks for its messages: they are on their way (or here) by the time
   // its screen slides in. A thread loads its own replies; a page asked for a moment ago isn't asked for again.
-  const prefetch = usePrefetchMessages(org?.id ?? "");
   const warm = () => {
     if (org && r.channelId && r.kind !== "thread" && r.kind !== "mission") prefetch(r.channelId);
   };
@@ -501,7 +574,9 @@ export const ConversationRowView = memo(function ConversationRowView({
       divider={divider}
       unread={r.unread > 0}
       leading={leading}
-      avatarBadge={badgeOnAvatar ? <UnreadPill value={badge} mention={mention} /> : null}
+      avatarBadge={
+        badgeOnAvatar ? <UnreadPill value={badge} mention={mention} scheme={scheme} language={language} /> : null
+      }
       title={name}
       titleRole={agentRole}
       time={meta ?? (r.at ? when.short(r.at) : null)}
@@ -529,15 +604,17 @@ export const ConversationRowView = memo(function ConversationRowView({
                     : "mobile.activityNow.kind.approval",
               )
             }
+            scheme={scheme}
             onPress={() => (status.href ? router.push(status.href) : open())}
           />
         ) : status?.kind === "progress" ? (
           <ProgressMeter
             percent={status.percent}
             color={botColor(agentLook(orbitAgent ? dir.agentById.get(orbitAgent) : undefined))}
+            colors={c}
           />
         ) : status?.kind === "ok" ? (
-          <OkMark />
+          <OkMark label={t("mobile.chats.ok")} scheme={scheme} />
         ) : null
       }
     />
@@ -613,8 +690,7 @@ export function pausedWords(
 }
 
 /** An agent that stopped: its reason in the attention's amber, a thin edge around it, in place of its last line. */
-function PausedTag({ text }: { text: string }) {
-  const { scheme } = useTheme();
+function PausedTag({ text, scheme }: { text: string; scheme: Scheme }) {
   const amber = dbTokens(scheme).atencao;
   return (
     <View style={[statusStyles.tag, { borderColor: `${amber}66`, backgroundColor: `${amber}14` }]}>
@@ -633,8 +709,7 @@ function PausedTag({ text }: { text: string }) {
  * What waits on you, as a small button at the row's right: its word and an arrow out ("Publicar ↗"), on the kit's clear
  * glass (its bevel, no shadow), a small control's 30 with the kit's corner (30% of it).
  */
-function ActionPill({ label, onPress }: { label: string; onPress: () => void }) {
-  const { scheme } = useTheme();
+function ActionPill({ label, scheme, onPress }: { label: string; scheme: Scheme; onPress: () => void }) {
   const glass = glassLook(scheme, "clear");
   return (
     <PressScale
@@ -663,8 +738,7 @@ const ACTION_H = 30;
 const ACTION_RADIUS = 9;
 
 /** How far a planned work is: a thin bar in the agent's color and its percent in mono. */
-function ProgressMeter({ percent, color }: { percent: number; color: string }) {
-  const { colors: c } = useTheme();
+function ProgressMeter({ percent, color, colors: c }: { percent: number; color: string; colors: AppColors }) {
   return (
     <View style={statusStyles.progress} accessibilityLabel={`${percent}%`}>
       <View style={[statusStyles.track, { backgroundColor: c.line }]}>
@@ -678,15 +752,13 @@ function ProgressMeter({ percent, color }: { percent: number; color: string }) {
 }
 
 /** All is well: "OK" in mono, the brand's green as words. */
-function OkMark() {
-  const { t } = useTranslation();
-  const { scheme } = useTheme();
+function OkMark({ label, scheme }: { label: string; scheme: Scheme }) {
   return (
     <RNText
       maxFontSizeMultiplier={CHROME_MAX_SCALE}
       style={[statusStyles.mono, statusStyles.ok, { color: glassInk(scheme).green }]}
     >
-      {t("mobile.chats.ok")}
+      {label}
     </RNText>
   );
 }
@@ -713,10 +785,18 @@ const statusStyles = StyleSheet.create({
  * How many are unread, the redesign's pill (`.n`): Inter 11 bold in a 19-point pill, the lime with near-black figures on
  * the dark stage, green glass with deep green figures on the light one; a mention keeps the red. Up to 99, then "99+".
  */
-function UnreadPill({ value, mention }: { value: number; mention: boolean }) {
-  const { scheme } = useTheme();
-  const { i18n } = useTranslation();
-  const label = value > 99 ? `${formatInt(i18n.language, 99)}+` : formatInt(i18n.language, value);
+function UnreadPill({
+  value,
+  mention,
+  scheme,
+  language,
+}: {
+  value: number;
+  mention: boolean;
+  scheme: Scheme;
+  language: string;
+}) {
+  const label = value > 99 ? `${formatInt(language, 99)}+` : formatInt(language, value);
   const light = scheme === "light" && !mention;
   return (
     <View

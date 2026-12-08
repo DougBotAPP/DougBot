@@ -1,19 +1,20 @@
 import { useRoster } from "@dougbot/client";
 import { groupFaces } from "@dougbot/client/lib/group-faces";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 import { COMPACT_AVATAR } from "@/ui";
 import { AgentFace, Face } from "../shared/Face";
 import { GroupPhoto } from "../shared/GroupPhoto";
-import { useDirectory, useOrgId } from "../shared/hooks";
+import { type Directory, useDirectory, useOrgId } from "../shared/hooks";
 import type { ConversationRow } from "./logic";
+import { useChatsRowEnv } from "./row-env";
 
 /**
  * A conversation's face on Conversas (the owner, 4 December 2026: no square behind it, as the web's list): an agent's
  * own body alone (moving while it works, asking while it waits on you) with its presence badge on its corner, ringed in
  * the page's color (rule 40); a person's photo with theirs; a group's photo or two of its faces, with none.
  */
-export function RowFace({
+export const RowFace = memo(function RowFace({
   row,
   live,
   mode,
@@ -48,13 +49,31 @@ export function RowFace({
     );
   if (row.kind === "channel") return <ChannelFace channelId={row.channelId} icon={row.icon} size={COMPACT_AVATAR} />;
   return null;
-}
+});
 
 /**
  * A group's face on its row (the redesign's `.pair`): its photo, else two of its agents, read from the group's roster;
  * the "#" tile while that loads and for a group with fewer than two agents. Also the search's results.
  */
-export function ChannelFace({
+export const ChannelFace = memo(function ChannelFace({
+  channelId,
+  icon,
+  size,
+}: {
+  channelId: string | null;
+  icon: string | null | undefined;
+  size: number;
+}) {
+  const rowEnv = useChatsRowEnv();
+  if (rowEnv) {
+    return (
+      <ChannelFaceCore orgId={rowEnv.org?.id ?? ""} dir={rowEnv.dir} channelId={channelId} icon={icon} size={size} />
+    );
+  }
+  return <ChannelFaceStandalone channelId={channelId} icon={icon} size={size} />;
+});
+
+function ChannelFaceStandalone({
   channelId,
   icon,
   size,
@@ -65,6 +84,22 @@ export function ChannelFace({
 }) {
   const orgId = useOrgId();
   const dir = useDirectory();
+  return <ChannelFaceCore orgId={orgId} dir={dir} channelId={channelId} icon={icon} size={size} />;
+}
+
+const ChannelFaceCore = memo(function ChannelFaceCore({
+  orgId,
+  dir,
+  channelId,
+  icon,
+  size,
+}: {
+  orgId: string;
+  dir: Directory;
+  channelId: string | null;
+  icon: string | null | undefined;
+  size: number;
+}) {
   const roster = useRoster(orgId, channelId ?? "", Boolean(channelId) && !icon);
   // Two of its agents, else the "#": never one face alone nor a person's (`groupFaces`).
   const faces = useMemo(
@@ -76,4 +111,4 @@ export function ChannelFace({
     [roster.data, icon, dir.agentById],
   );
   return <GroupPhoto icon={icon} size={size} faces={faces} />;
-}
+});

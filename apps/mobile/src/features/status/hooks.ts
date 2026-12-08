@@ -23,6 +23,7 @@ import {
   isOutOfOffice,
   type LIMIT_ICON,
 } from "@dougbot/client/lib/presence";
+import type { TFunction } from "i18next";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useDirectory, useMeId, useNow, useOrgId } from "../shared/hooks";
@@ -51,30 +52,58 @@ export interface AgentShown {
   noAi: boolean;
 }
 
+type PresenceInputs = [
+  orgId: string,
+  people: ReturnType<typeof usePeople>["data"],
+  agents: ReturnType<typeof useAgentStatuses>["data"],
+  ai: ReturnType<typeof useAiStatus>["data"],
+  t: TFunction,
+  language: string,
+];
+
+const presences = new Map<string, { inputs: PresenceInputs; presence: PresenceOf }>();
+
+function buildPresence([, peopleData, agentsData, aiData, t, language]: PresenceInputs): PresenceOf {
+  const byUser = new Map((peopleData ?? []).map((p) => [p.userId, p]));
+  const byAgent = new Map((agentsData ?? []).map((a) => [a.agentId, a]));
+  return {
+    person: (userId) => {
+      const p = byUser.get(userId);
+      return p ? { presence: p.presence, status: p.status } : null;
+    },
+    agent: (agentId) => {
+      if (!agentsData) return null;
+      const status = byAgent.get(agentId);
+      const { presence, noAi } = agentFaceOf(status, aiStateOf(aiData, agentId));
+      // Without an AI it does nothing: no line either.
+      const line = !noAi && status?.status ? agentStatusText(t, status.status, language) : null;
+      return { presence, work: status?.work ?? null, line, status, noAi };
+    },
+  };
+}
+
+/**
+ * One `PresenceOf` per workspace and data: mirrors `directoryOf` so every row and face in a scrolling list shares
+ * the same lookup maps without rebuilding `Map`s on every mount or recycle.
+ */
+export function presenceOf(...inputs: PresenceInputs): PresenceOf {
+  const kept = presences.get(inputs[0]);
+  if (kept?.inputs.every((value, i) => value === inputs[i])) return kept.presence;
+  const presence = buildPresence(inputs);
+  presences.set(inputs[0], { inputs, presence });
+  return presence;
+}
+
 export function usePresenceOf(): PresenceOf {
   const orgId = useOrgId();
   const { t, i18n } = useTranslation();
   const people = usePeople(orgId);
   const agents = useAgentStatuses(orgId);
   const ai = useAiStatus(orgId);
-  return useMemo(() => {
-    const byUser = new Map((people.data ?? []).map((p) => [p.userId, p]));
-    const byAgent = new Map((agents.data ?? []).map((a) => [a.agentId, a]));
-    return {
-      person: (userId) => {
-        const p = byUser.get(userId);
-        return p ? { presence: p.presence, status: p.status } : null;
-      },
-      agent: (agentId) => {
-        if (!agents.data) return null;
-        const status = byAgent.get(agentId);
-        const { presence, noAi } = agentFaceOf(status, aiStateOf(ai.data, agentId));
-        // Without an AI it does nothing: no line either.
-        const line = !noAi && status?.status ? agentStatusText(t, status.status, i18n.language) : null;
-        return { presence, work: status?.work ?? null, line, status, noAi };
-      },
-    };
-  }, [people.data, agents.data, ai.data, t, i18n.language]);
+  return useMemo(
+    () => presenceOf(orgId, people.data, agents.data, ai.data, t, i18n.language),
+    [orgId, people.data, agents.data, ai.data, t, i18n.language],
+  );
 }
 
 /**

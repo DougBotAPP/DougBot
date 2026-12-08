@@ -164,7 +164,15 @@ describe("Android's virtualized Conversas", () => {
     expect(chats).toMatch(/<LegendList[\s\S]*recycleItems[\s\S]*\/>/);
     expect(chats).toContain("getItemType={getChatsItemType}");
     expect(chats).toContain("drawDistance={450}");
+    expect(chats).toContain("const BLUR_TARGETS = androidLiveBlurEnabled(Platform.OS, Platform.Version);");
+    expect(chats).toContain("<ChatsRowEnvContext.Provider value={rowEnv}>");
+    expect(chats).toContain("maintainVisibleContentPosition={false}");
     expect(chats).toContain('Platform.OS === "android"');
+    // Recycled rows in LegendList omit `key=` and SwipeRow so native row views pool cleanly across scroll.
+    const rowCase = chats.slice(chats.indexOf('case "row":'), chats.indexOf('case "see-all":'));
+    expect(rowCase).toContain("<ConversationRowView");
+    expect(rowCase).not.toContain("key={");
+    expect(rowCase).not.toContain("<SwipeRow");
     // The top bar and the foot are beside what the glass blurs, never inside it.
     expect(chats).toMatch(/<\/BlurTargetView>[\s\S]*<TabTop y=\{scrollY\} paused=\{!focused\} \/>/);
     // The row reads the limits itself only when not handed them.

@@ -16,6 +16,19 @@ export function androidGpuBlurSupported(os: string, version: string | number): b
   return Number.isFinite(level) && level >= ANDROID_GPU_BLUR_MIN_SDK;
 }
 
+/**
+ * Whether Android mounts live `BlurView` (`dimezisBlurViewSdk31Plus`) reading a scrolling `BlurTargetView`.
+ * Measured on-device telemetry (Build 42): 5–6 live BlurViews re-drawing a scrolling `LegendList` `BlurTargetView`
+ * every frame pushed scroll frame times from 77 ms to ~100 ms (100% janky). Off by default so scrolling chrome
+ * renders translucent frosted fills with directional specular bevels at 0 ms/frame.
+ */
+export const ANDROID_LIVE_BLUR = false;
+
+/** Whether live GPU blur is active on this Android runtime (`ANDROID_LIVE_BLUR` and API 31+). */
+export function androidLiveBlurEnabled(os: string, version: string | number): boolean {
+  return ANDROID_LIVE_BLUR && androidGpuBlurSupported(os, version);
+}
+
 /** The blur's floor and ceiling on Android: under 18 the glass reads as a smudge, over 65 as a grey slab. */
 export const ANDROID_GLASS_INTENSITY = { min: 18, max: 65, fallback: 40 } as const;
 
@@ -48,10 +61,10 @@ export function androidGlassOverlay(scheme: Scheme, liquid: boolean, tint?: stri
   const fill =
     scheme === "dark"
       ? liquid
-        ? "rgba(28, 30, 29, 0.38)"
-        : "rgba(20, 22, 21, 0.52)"
+        ? "rgba(22, 24, 23, 0.88)"
+        : "rgba(18, 20, 19, 0.92)"
       : liquid
-        ? "rgba(248, 249, 247, 0.46)"
-        : "rgba(243, 245, 242, 0.62)";
+        ? "rgba(246, 248, 245, 0.88)"
+        : "rgba(240, 243, 239, 0.93)";
   return { backgroundColor: tint ?? fill, ...look.rim, borderWidth: look.rimWidth };
 }

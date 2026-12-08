@@ -53,12 +53,20 @@ import {
   usePathValue,
   vec,
 } from "@shopify/react-native-skia";
+import { Image as ExpoImage } from "expo-image";
 import { memo, useEffect, useId, useMemo, useRef, useState } from "react";
-import { Image, PixelRatio, Platform, StyleSheet, View } from "react-native";
+import { PixelRatio, Platform, StyleSheet, View } from "react-native";
 import Animated, { useAnimatedStyle, useDerivedValue, useSharedValue } from "react-native-reanimated";
 import { SvgXml } from "react-native-svg";
 import { useReducedMotion, useTheme } from "@/ui/theme";
-import { avatarBitmapKey, avatarPixelSize, rasterizeBotAvatarUri, setAvatarRasterizer } from "./bot-bitmap-cache";
+import {
+  avatarBitmapKey,
+  avatarPixelSize,
+  cachedAvatarSource,
+  peekBotAvatarUri,
+  rasterizeBotAvatarUri,
+  setAvatarRasterizer,
+} from "./bot-bitmap-cache";
 import { type BotTier, botBudgetPriority, joinMobileBotBudget } from "./bot-budget";
 
 import { useBotClock } from "./bot-clock";
@@ -815,23 +823,71 @@ export const BotVivoMobile = memo(function BotVivoMobile({
     return <BotLiveLayer spec={spec} estado={estado} size={size} seed={seed} claro={claro} tier={activeTier} id={id} />;
   }
 
-  const xml = cachedKitSvg(spec, estado, size, claro, id);
   if (Platform.OS === "android") {
-    // One native ImageView instead of 20 to 40 RNSVG views; every instance of the same bot shares the bitmap.
+    // One Glide ImageView instead of 20 to 40 RNSVG views (and zero Fresco pool); check cache before building XML.
     const px = avatarPixelSize(size, PixelRatio.get());
     const bitmapKey = avatarBitmapKey(spec, estado, px, claro);
-    const uri = rasterizeBotAvatarUri(bitmapKey, xml, px);
+    let uri = peekBotAvatarUri(bitmapKey);
+    if (uri === undefined) {
+      const xml = cachedKitSvg(spec, estado, size, claro, id);
+      uri = rasterizeBotAvatarUri(bitmapKey, xml, px);
+    }
     if (uri) {
       return (
         <View style={{ width: size, height: size }} pointerEvents="none">
-          <Image source={{ uri }} style={{ width: size, height: size }} fadeDuration={0} resizeMode="contain" />
+          <ExpoImage
+            source={cachedAvatarSource(uri)}
+            recyclingKey={bitmapKey}
+            cachePolicy="memory"
+            transition={0}
+            contentFit="contain"
+            style={{ width: size, height: size }}
+          />
         </View>
       );
     }
   }
+  const xml = cachedKitSvg(spec, estado, size, claro, id);
   return (
     <View style={{ width: size, height: size }} pointerEvents="none">
       <SvgXml xml={xml} width={size} height={size} />
     </View>
   );
 });
+
+const WARM_BATCH = 3;
+
+/**
+ * Pre-populates static Android bot bitmaps in small idle slices after interactions settle so the first scroll
+ * hits pre-rasterized Glide/LRU entries instead of drawing PNGs synchronously on the JS thread.
+ */
+export function warmBotAvatarBitmaps(specs: readonly KitFaceSpec[], size: number, claro: boolean): () => void {
+  if (Platform.OS !== "android" || specs.length === 0) return () => undefined;
+  const px = avatarPixelSize(size, PixelRatio.get());
+  let cancelled = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let index = 0;
+
+  const step = () => {
+    if (cancelled) return;
+    let drawn = 0;
+    while (index < specs.length && drawn < WARM_BATCH) {
+      const spec = specs[index++];
+      if (!spec) continue;
+      const key = avatarBitmapKey(spec, "ok", px, claro);
+      if (peekBotAvatarUri(key) !== undefined) continue;
+      const xml = cachedKitSvg(spec, "ok", size, claro, "warm");
+      rasterizeBotAvatarUri(key, xml, px);
+      drawn++;
+    }
+    if (!cancelled && index < specs.length) {
+      timer = setTimeout(step, 16);
+    }
+  };
+
+  timer = setTimeout(step, 120);
+  return () => {
+    cancelled = true;
+    if (timer !== null) clearTimeout(timer);
+  };
+}
