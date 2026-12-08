@@ -138,6 +138,7 @@
       "stopped": "{{agent}}이(가) 앱 사용을 멈췄어요"
     },
     "open": "DougBot 열기",
+    "newWindow": "새 창",
     "prefs": "환경설정…",
     "quit": "DougBot 종료",
     "pausedFor1h": "1시간 동안 일시 중지됨",
@@ -369,6 +370,7 @@
     "hereTailnet": "여기서 실행 · 내 Tailscale 네트워크",
     "open": "열기",
     "openNow": "지금 열기",
+    "openNewWindow": "새 창에서 열기",
     "add": "서버 추가…",
     "manage": "서버 관리…",
     "more": "{{host}} 더 보기",
@@ -988,6 +990,7 @@
     "quit": "DougBot 종료",
     "servers": "서버",
     "file": "파일",
+    "newWindow": "새 창",
     "newChannel": "새 채널",
     "newAgent": "새 에이전트",
     "search": "검색 또는 질문…",

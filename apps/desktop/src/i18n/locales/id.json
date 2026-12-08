@@ -138,6 +138,7 @@
       "stopped": "{{agent}} berhenti menggunakan aplikasi Anda"
     },
     "open": "Buka DougBot",
+    "newWindow": "Jendela baru",
     "prefs": "Preferensi…",
     "quit": "Keluar dari DougBot",
     "pausedFor1h": "Dijeda selama 1 jam",
@@ -369,6 +370,7 @@
     "hereTailnet": "Berjalan di sini · di jaringan Tailscale-mu",
     "open": "Buka",
     "openNow": "Buka sekarang",
+    "openNewWindow": "Buka di jendela baru",
     "add": "Tambah server…",
     "manage": "Kelola server…",
     "more": "Lainnya untuk {{host}}",
@@ -988,6 +990,7 @@
     "quit": "Keluar dari DougBot",
     "servers": "Server",
     "file": "File",
+    "newWindow": "Jendela baru",
     "newChannel": "Kanal baru",
     "newAgent": "Agen baru",
     "search": "Cari atau tanya…",

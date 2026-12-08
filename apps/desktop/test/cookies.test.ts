@@ -10,10 +10,12 @@ import {
   isLoopbackHost,
   removeWhere,
   setCookieJar,
+  setCookieJarFor,
 } from "../electron/main/cookies";
 import { resetHooks } from "../electron/main/hooks";
 import { configurePaths } from "../electron/main/paths";
 import * as servers from "../electron/main/servers";
+import { partitionFor, resetSessions, setIsHereForSessions } from "../electron/main/sessions";
 
 const MAIN = join(import.meta.dir, "../electron/main");
 const read = (file: string) => readFileSync(join(MAIN, file), "utf8");
@@ -22,24 +24,29 @@ const read = (file: string) => readFileSync(join(MAIN, file), "utf8");
 // `ns_window()`, reached from the cookie reader, which ran every time the workspaces were asked. A web view out of its
 // window at that moment took the whole app down. Electron's session answers on its own, with no window and no native call.
 describe("the cookies are the default session's, read and removed without a window", () => {
-  test("they are Electron's default session's jar: no partition of its own, anywhere in the app", () => {
+  // A server on another loopback port has a session of its own (docs/adr/doug-0156-desktop-multi-server-windows.md):
+  // only `sessions.ts` names one, from the origin, and every other file asks it for the session a server's pages use.
+  test("they are Electron's default session's jar: a partition only where sessions.ts names it", () => {
     const cookies = read("cookies.ts");
     expect(cookies).toContain("session.defaultSession.cookies");
-    for (const file of readdirSync(MAIN).filter((f) => f.endsWith(".ts"))) {
+    for (const file of readdirSync(MAIN).filter((f) => f.endsWith(".ts") && f !== "sessions.ts")) {
       const source = read(file);
       expect({ file, partition: /fromPartition|partition:\s*["'`]/.test(source) }).toEqual({ file, partition: false });
     }
+    expect(read("sessions.ts")).toContain("session.fromPartition(partition)");
     // Reading and removing go through the jar, never through a window's web contents or a native call.
     expect(cookies).not.toMatch(/webContents|getNativeWindowHandle|koffi|BrowserWindow/);
   });
 
-  // The default store is the main window's own only while that window is built without a store of its own.
-  test("the main window, its cover and the app's windows use that session: none asks for another", () => {
-    for (const file of ["main-window.ts", "cover.ts", "ui-windows.ts", "notch.ts"]) {
-      const source = read(file);
-      expect(source).not.toMatch(/partition|session:\s|incognito|fromPartition/);
+  // The app's own windows never ask for a session; a server window takes the one `sessions.ts` names for its server.
+  test("the app's windows use the default session, and a server window only the one its server's origin names", () => {
+    for (const file of ["ui-windows.ts", "notch.ts"]) {
+      expect(read(file)).not.toMatch(/partition|session:\s|incognito|fromPartition/);
     }
-    expect(read("main-window.ts")).toContain("session.defaultSession");
+    for (const file of ["main-window.ts", "cover.ts"]) {
+      expect(read(file)).not.toMatch(/session:\s|incognito|fromPartition/);
+    }
+    expect(read("main-window.ts")).toContain("sessions.partitionFor(origin)");
   });
 });
 
@@ -156,13 +163,36 @@ describe("a server on this computer keeps its cookies when it leaves the list or
       JSON.stringify({ current: "https://a.example.com", servers: ["https://a.example.com", "http://127.0.0.1:4310"] }),
     );
     configurePaths({ home, platform: "darwin", env: {}, resources: null });
+    // 4310 is the server here: it keeps the default session, whose cookies are shared by port.
+    setIsHereForSessions((origin) => origin === "http://127.0.0.1:4310");
     servers.load();
   });
   afterEach(() => {
     configurePaths(null);
     resetHooks();
     setCookieJar(null);
+    resetSessions();
     rmSync(home, { recursive: true, force: true });
+  });
+
+  test("another server on this computer has a jar of its own, and its cookies go with it (ADR doug-0156)", async () => {
+    writeFileSync(
+      join(home, "Library", "Application Support", "app.dougbot.desktop", "servers.json"),
+      JSON.stringify({ current: "https://a.example.com", servers: ["https://a.example.com", "http://127.0.0.1:5173"] }),
+    );
+    servers.load();
+    const { removed } = jarWith([SESSION("a.example.com", true)]);
+    const own: string[] = [];
+    setCookieJarFor(partitionFor("http://127.0.0.1:5173"), {
+      get: async () => [SESSION("127.0.0.1")],
+      remove: async (address: string, name: string) => {
+        own.push(`${address} ${name}`);
+      },
+    });
+    await servers.removeServer("http://127.0.0.1:5173");
+    expect(own).toEqual(["http://127.0.0.1/ session-127.0.0.1"]);
+    expect(removed).toEqual([]);
+    setCookieJarFor(partitionFor("http://127.0.0.1:5173"), null);
   });
 
   test("removing the loopback server deletes no cookie (they are shared by port), a public one's go", async () => {

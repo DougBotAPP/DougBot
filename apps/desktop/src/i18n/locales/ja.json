@@ -138,6 +138,7 @@
       "stopped": "{{agent}}はアプリの使用をやめました"
     },
     "open": "DougBotを開く",
+    "newWindow": "新規ウインドウ",
     "prefs": "環境設定…",
     "quit": "DougBotを終了",
     "pausedFor1h": "1時間一時停止中",
@@ -369,6 +370,7 @@
     "hereTailnet": "ここで実行 · Tailscaleネットワーク上",
     "open": "開く",
     "openNow": "今すぐ開く",
+    "openNewWindow": "新しいウインドウで開く",
     "add": "サーバーを追加…",
     "manage": "サーバーを管理…",
     "more": "{{host}}のその他の操作",
@@ -988,6 +990,7 @@
     "quit": "DougBotを終了",
     "servers": "サーバー",
     "file": "ファイル",
+    "newWindow": "新規ウインドウ",
     "newChannel": "新しいチャンネル",
     "newAgent": "新しいエージェント",
     "search": "検索または質問…",

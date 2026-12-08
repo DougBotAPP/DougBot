@@ -16,6 +16,7 @@ import { hooks } from "./hooks";
 import { goodId, hasControl, takeChars } from "./ids";
 import { homeDir } from "./paths";
 import { agentsHere, CLOUD_SERVER, onServersChanged, get as serversGet } from "./servers";
+import { partitionFor } from "./sessions";
 import { emit } from "./windows";
 
 /** How often every server is asked. */
@@ -128,13 +129,15 @@ export function parseAccounts(body: unknown): ListedAccount[] {
 export function news(
   before: readonly ServerWorkspaces[],
   after: readonly ServerWorkspaces[],
-  open: string | null,
+  open: string | ReadonlySet<string> | null,
 ): Array<[string, Org, number]> {
-  if (open === null) return [];
+  // The servers some window shows (each window's page tells its own news): none open, nothing is told.
+  const shown: ReadonlySet<string> = typeof open === "string" ? new Set([open]) : (open ?? new Set());
+  if (shown.size === 0) return [];
   const told: Array<[string, Org, number]> = [];
   // The account the window is on at a server; null from a server that names none.
   const on = (s: ServerWorkspaces) => s.accounts?.find((a) => a.current)?.userId ?? null;
-  for (const now of after.filter((s) => s.server !== open && s.signedIn)) {
+  for (const now of after.filter((s) => !shown.has(s.server) && s.signedIn)) {
     const then = before.find((s) => s.server === now.server && s.signedIn);
     if (!then) continue;
     // The window moved to another account there: its workspaces are another person's, not news.
@@ -454,23 +457,40 @@ export function stop(): void {
   state.wake?.();
 }
 
-/** Every server of the list asked once; new unread notifications on a server not open in the window are told. */
+/**
+ * The servers whose news their own window tells (its page, notifications included): every server some window shows
+ * (docs/adr/doug-0156-desktop-multi-server-windows.md), and the page of the window in front.
+ */
+export function shownServers(openOrigins: readonly string[], page: string | null): Set<string> {
+  const shown = new Set(openOrigins);
+  if (page) {
+    try {
+      shown.add(new URL(page).origin);
+    } catch {
+      // Not an address: nothing more.
+    }
+  }
+  return shown;
+}
+
+/** Every server of the list asked once; new unread notifications on a server no window shows are told. */
 async function refresh(): Promise<void> {
   const file = serversGet();
-  const open = (() => {
-    const page = hooks.mainPageUrl();
-    if (!page) return null;
-    try {
-      return new URL(page).origin;
-    } catch {
-      return null;
-    }
-  })();
+  const open = shownServers(hooks.openOrigins(), hooks.mainPageUrl());
   const logos = new Map(state.logos);
   const before = list();
   const next: ServerWorkspaces[] = [];
-  // Read once for every server.
-  const windowCookies = await readAll();
+  // Read once for every session (the default one, and a server's own on this computer's loopback, sessions.ts).
+  const jars = new Map<string, Promise<Awaited<ReturnType<typeof readAll>>>>();
+  const cookiesOf = (server: string) => {
+    const partition = partitionFor(server);
+    let read = jars.get(partition);
+    if (!read) {
+      read = readAll(server);
+      jars.set(partition, read);
+    }
+    return read;
+  };
   for (const server of file.servers) {
     let url: URL;
     try {
@@ -478,6 +498,7 @@ async function refresh(): Promise<void> {
     } catch {
       continue;
     }
+    const windowCookies = await cookiesOf(server);
     const cookie = cookieHeader(windowCookies.filter((c) => sentTo(c, url)).map((c) => [c.name, c.value] as const));
     const here = isHereProbe(server);
     const agents = agentsHere(server, here) && !(await servedHere(homeDir(), server));

@@ -7,8 +7,13 @@
  * `/desktop/sign-in` and `/desktop/signed-in` (apps/server desktop-sign-in.ts). What the site may ask of this computer
  * is `this_mac` (see `thisMac`).
  *
+ * Several may be open at once, each on its own server, side by side (docs/adr/doug-0156-desktop-multi-server-windows.md):
+ * each window has its own cover, its own page state and its own server, and every call of a page is answered for the
+ * window it came from (`BrowserWindow.fromWebContents(event.sender)`), never for "the" window. They all live in this
+ * one process, so `servers.json`, the runners, the tray and the Dock are never raced by a second app.
+ *
  * The rules (where a navigation goes, what a request may hold, how often a notification shows) are plain functions;
- * the window is made in `open`.
+ * a window is made in `open`.
  */
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -19,11 +24,12 @@ import type {
   IpcMainInvokeEvent,
   Notification as SystemNotification,
 } from "electron";
+import { isMainLabel, mainLabelFor, type ServerWindowLabel } from "../shared/commands";
 import { api } from "./api";
 import * as appIcon from "./app-icon";
 import * as cover from "./cover";
 import { servedHere } from "./discover";
-import { setBadge } from "./dock";
+import { forgetWindow, setBadge, setWindowBadge, totals } from "./dock";
 import * as hostSync from "./host-sync";
 import { goodId } from "./ids";
 import { register, respond } from "./ipc";
@@ -31,16 +37,30 @@ import * as island from "./island";
 import { beginQuit } from "./lifecycle";
 import * as localApps from "./local-apps";
 import * as local from "./local-server";
-import { mainFocused, mainWindow, setMainWindow } from "./main-ref";
+import {
+  addServerWindow,
+  allServerWindows,
+  currentServerWindow,
+  mainFocused,
+  mainWindow,
+  noteFocused,
+  removeServerWindow,
+  type ServerWindowEntry,
+  serverWindowFor,
+  serverWindowForOrigin,
+  setServerOrigin,
+} from "./main-ref";
 import * as menus from "./menus";
 import { takeNoticeClick } from "./notify";
 import { appRoot, homeDir, inspectorBuild, isLinux, isMac } from "./paths";
 import * as servers from "./servers";
+import * as sessions from "./sessions";
 import * as ui from "./ui-windows";
 import * as windowState from "./window-state";
 import { emitTo, labelOf, pageOf, registerPage, unregisterPage } from "./windows";
 import * as workspaces from "./workspaces";
 
+/** The kind of label every server window's is (`main:<id>`; `isMainLabel`). */
 export const LABEL = "main";
 
 /** The site sends social sign-in here: it must open in the browser, never in the window. */
@@ -136,12 +156,15 @@ export function route(url: URL, site: URL): Route {
   }
 }
 
-/** The server the window loads: the one open now (`servers.json`); null before the first run chose one. */
+/** The server last chosen (`servers.json`): the one a new window opens when nothing names one; null before the first run chose one. */
 export const site = (): URL | null => servers.current();
 
-/** The route for `url` against the server open now; with none, nothing stays in the window. */
-export function routeNow(url: URL): Route {
-  const current = site();
+/**
+ * The route for `url` in the window on `origin` (that window's own server, never the one another window shows);
+ * with no origin, against the server last chosen; with neither, nothing stays in the window.
+ */
+export function routeNow(url: URL, origin?: string | null): Route {
+  const current = origin ? parseUrl(origin) : site();
   return current ? route(url, current) : outsideOrDrop(url);
 }
 
@@ -224,15 +247,14 @@ function quarantine(path: string): void {
   );
 }
 
-let downloadsWired = false;
-
-function wireDownloads(): void {
-  if (downloadsWired) return;
-  downloadsWired = true;
-  const { app, session } = api();
-  session.defaultSession.on("will-download", (_event, item, contents) => {
-    // The main window's downloads only: the app's own pages download nothing.
-    if (labelOf(contents) !== LABEL) return;
+/**
+ * A session's downloads (each session a server window loads in, `sessions.ts` `prepare`): the server windows' only, from
+ * whichever is open; the app's own pages download nothing.
+ */
+export function wireDownloads(target: import("electron").Session): void {
+  const { app } = api();
+  target.on("will-download", (_event, item, contents) => {
+    if (!isMainLabel(labelOf(contents))) return;
     const path = downloadTarget(app.getPath("downloads"), item.getFilename(), existsSync);
     if (!path) {
       item.cancel();
@@ -310,9 +332,14 @@ export function checked(raw: unknown): Request {
       return { kind: "workspaces" };
     case "addWorkspace":
       return { kind: "addWorkspace" };
-    // A server of the app's list: only its origin.
+    // A server of the app's list: only its origin, and whether it opens in another window even when one shows it.
     case "openServer":
-      return { kind: "openServer", server: server() };
+      return raw.newWindow === true
+        ? { kind: "openServer", server: server(), newWindow: true }
+        : { kind: "openServer", server: server() };
+    // Another window on the asking page's own server, beside it (docs/adr/doug-0156-desktop-multi-server-windows.md).
+    case "newWindow":
+      return { kind: "newWindow" };
     // A workspace of another server of the app's list: only its origin and the workspace's id.
     case "openWorkspace": {
       const out: Request = { kind: "openWorkspace", server: server(), orgId: org() };
@@ -540,27 +567,48 @@ export function workspaceNotice(title: string, body: string, url: string): void 
   if (page) showNotice(title, body, page, null);
 }
 
-// ───────────────────────────── the window ─────────────────────────────
+// ───────────────────────────── the windows ─────────────────────────────
 
-let lastFit: { zoom: number; full: boolean } | null = null;
+/** What a window's navigations remember: the status of the page it loaded last, and whether its first load is under way. */
+export interface NavState {
+  lastStatus: number | null;
+  /**
+   * The window's first page is loading (from `loadURL` until that navigation starts, or the call ends): the engine says
+   * it starts after the window is made and its cover attached, and it is not "a page loading again".
+   */
+  making: boolean;
+}
+
+/** One server window as this module keeps it: the registry's entry, its cover and its page's own state. */
+interface Held extends NavState {
+  entry: ServerWindowEntry;
+  cover: cover.CoverView;
+  lastFit: { zoom: number; full: boolean } | null;
+}
+
+const held = new Map<number, Held>();
+/** The rules' own state, for the tests that run them without a window. */
+const loose: NavState = { lastStatus: null, making: false };
 let leaving = false;
-let lastStatus: number | null = null;
-/**
- * The window's first page is loading (from `loadURL` until that navigation starts, or the call ends): the engine says it
- * starts after the window is made and its cover attached, and it is not "a page loading again".
- */
-let making = false;
+/** The first window of this run marks the opening (cover.ts `opening`); the ones after it are no opening. */
+let openedOnce = false;
 
-/** The status of the page that loaded last (`did-navigate`), for `cover.siteLoaded`; null until this page's own answer. */
-export const loadStatus = (): number | null => lastStatus;
+const heldOf = (win: BrowserWindow | null | undefined): Held | null => {
+  if (!win || win.isDestroyed()) return null;
+  return held.get(win.webContents.id) ?? null;
+};
+const heldNow = (): Held | null => heldOf(mainWindow());
+
+/** The status of the page that loaded last in the window in front (`did-navigate`), for `cover.siteLoaded`; null until that page's own answer. */
+export const loadStatus = (state: NavState = heldNow() ?? loose): number | null => state.lastStatus;
 
 /** A page answered: its status. */
-export function pageAnswered(status: number): void {
-  lastStatus = status;
+export function pageAnswered(status: number, state: NavState = loose): void {
+  state.lastStatus = status;
 }
 
 /**
- * A navigation of the window's top frame starts: whether the cover covers it. The status of the page before is
+ * A navigation of a window's top frame starts: whether the cover covers it. The status of the page before is
  * forgotten (the new page answers with its own), and the first navigation of a window just made is never "a page
  * loading again". The engine says a navigation starts before this window's own rules have refused it (`will-navigate`
  * comes next): the cover is for a page that will load, never for one sent to the browser or dropped.
@@ -568,11 +616,12 @@ export function pageAnswered(status: number): void {
 export function coverForNavigation(
   details: { isMainFrame: boolean; isSameDocument: boolean; url: string },
   routeOf: (url: URL) => Route = routeNow,
+  state: NavState = loose,
 ): boolean {
   if (!details.isMainFrame || details.isSameDocument) return false;
-  lastStatus = null;
-  if (making) {
-    making = false;
+  state.lastStatus = null;
+  if (state.making) {
+    state.making = false;
     return false;
   }
   const target = parseUrl(details.url);
@@ -582,19 +631,18 @@ export function coverForNavigation(
 }
 
 /** For tests: a window is being made (`loadURL` asked, its navigation not started). */
-export function setMaking(on: boolean): void {
-  making = on;
+export function setMaking(on: boolean, state: NavState = loose): void {
+  state.making = on;
 }
 
-/** The app is leaving: the window's close really closes. */
+/** The app is leaving: the windows' close really closes. */
 export function setLeaving(): void {
   leaving = true;
 }
 
-/** The window comes to the front (restored if it was minimized). */
-export function front(): void {
-  const win = mainWindow();
-  if (!win) throw "window not found";
+/** `win` (the window in front, or the last to come forward, when none is named) comes to the front, restored if it was minimized. */
+export function front(win: BrowserWindow | null = mainWindow()): void {
+  if (!win || win.isDestroyed()) throw "window not found";
   if (win.isMinimized()) win.restore();
   win.show();
   if (isMac()) api().app.focus({ steal: true });
@@ -602,15 +650,15 @@ export function front(): void {
 }
 
 /**
- * Tells the page the zoom (`--app-zoom`: its title bar stays 48pt and level with the window's buttons) and whether the
- * window is full screen (no room kept for the buttons then). The same pair again tells nothing (`LAST_FIT`).
+ * Tells a window's page its zoom (`--app-zoom`: its title bar stays 48pt and level with the window's buttons) and whether
+ * the window is full screen (no room kept for the buttons then). The same pair again tells nothing.
  */
-export function fitPage(force = false): void {
-  const win = mainWindow();
-  if (!win) return;
-  const next = { zoom: menus.currentZoom(), full: win.isFullScreen() };
-  if (!force && lastFit && lastFit.zoom === next.zoom && lastFit.full === next.full) return;
-  lastFit = next;
+export function fitPage(force = false, win: BrowserWindow | null = mainWindow()): void {
+  const state = heldOf(win);
+  if (!win || !state) return;
+  const next = { zoom: menus.currentZoom(win.webContents.id), full: win.isFullScreen() };
+  if (!force && state.lastFit && state.lastFit.zoom === next.zoom && state.lastFit.full === next.full) return;
+  state.lastFit = next;
   void win.webContents
     .executeJavaScript(
       `document.documentElement.style.setProperty('--app-zoom','${next.zoom}');document.documentElement.toggleAttribute('data-fullscreen',${next.full});`,
@@ -618,11 +666,22 @@ export function fitPage(force = false): void {
     .catch(() => {});
 }
 
-/** The address the window shows now; null while it has none (no window, or its cover only). */
+const pageOfWindow = (win: BrowserWindow): string | null => {
+  const url = win.isDestroyed() ? "" : win.webContents.getURL();
+  return url && url !== "about:blank" ? url : null;
+};
+
+/** The address the window in front (or the last to come forward) shows now; null while it has none (no window, or its cover only). */
 export function pageUrl(): string | null {
   const win = mainWindow();
-  const url = win?.webContents.getURL();
-  return url && url !== "about:blank" ? url : null;
+  return win ? pageOfWindow(win) : null;
+}
+
+/** The addresses every server window shows now. */
+export function pageUrls(): string[] {
+  return allServerWindows()
+    .map((entry) => pageOfWindow(entry.window))
+    .filter((url): url is string => url !== null);
 }
 
 const ignoreAbort = (error: unknown): void => {
@@ -630,57 +689,125 @@ const ignoreAbort = (error: unknown): void => {
   if (!/ERR_ABORTED/.test(String(error))) throw error;
 };
 
+/** How a page opens: `newWindow` makes another window for it even when one shows its server already. */
+export interface OpenOptions {
+  newWindow?: boolean;
+}
+
 /**
- * The window on `url`, a page of a server in the list, which becomes the one open now. Another server than the page
- * shows, or a page whose fragment carries a one-time secret (the router keeps fragments in its history), loads as a
- * whole page.
+ * What opening `url` does, given the windows open (a plain function, so the rule reads as one): `focus` the window that
+ * shows its server already (`load` when the page must load whole: another server than its page shows, or a fragment
+ * that carries a one-time secret, which the router would keep in its history; `move` when the site's router can go
+ * there in place), or `make` a new one, beside the others: no window shows that server, or `newWindow` asks for one.
  */
-export async function showUrl(input: string | URL): Promise<void> {
+export function openPlan(
+  url: URL,
+  windowOrigin: string | null,
+  windowPage: string | null,
+  options: OpenOptions = {},
+): { kind: "make" } | { kind: "focus"; load: boolean } {
+  if (options.newWindow || windowOrigin === null) return { kind: "make" };
+  const showing = windowPage ? parseUrl(windowPage) : null;
+  const load = !showing || !sameSite(showing, url) || url.hash !== "";
+  return { kind: "focus", load };
+}
+
+/**
+ * A window on `url`, a page of a server in the list, which becomes the server last chosen: the window that shows that
+ * server already comes to the front (and goes there), or, when none does (or `newWindow` asks), a new window opens on it,
+ * beside the ones already open. Never another window's server is replaced.
+ */
+export async function showUrl(input: string | URL, options: OpenOptions = {}): Promise<void> {
   const asked = typeof input === "string" ? parseUrl(input) : input;
   if (!asked) throw "not a URL";
   const url = local.pageForPeople(asked);
   const origin = url.origin;
   if (!servers.get().servers.includes(origin)) throw "not a server of this app";
   if (site()?.origin !== origin) servers.choose(origin);
-  const win = mainWindow();
-  if (win) {
-    const showing = parseUrl(win.webContents.getURL());
-    if (!showing || !sameSite(showing, url) || url.hash !== "") {
-      await win.webContents.loadURL(url.href).catch(ignoreAbort);
-      front();
-      return;
-    }
+  const existing = serverWindowForOrigin(origin);
+  const plan = openPlan(url, existing?.serverOrigin ?? null, existing ? pageOfWindow(existing.window) : null, options);
+  if (plan.kind === "make" || !existing) {
+    make(url, origin);
+    return;
   }
-  await open(url);
+  if (plan.load) {
+    await existing.window.webContents.loadURL(url.href).catch(ignoreAbort);
+  } else {
+    const js = goInPage(url);
+    if (js) void existing.window.webContents.executeJavaScript(js).catch(() => {});
+  }
+  front(existing.window);
 }
 
-/** The server here left the address `old` (its port was taken): a window still on it goes to the server open now, shown or not, so it never stays on whatever answers at the old port. */
+/** File › New window, and the site's own ask: another window on `server` (the one in front's when none is named). */
+export async function openNewWindow(server: string | null): Promise<void> {
+  const origin = server ?? currentServerWindow()?.serverOrigin ?? site()?.origin ?? null;
+  if (!origin) throw "no server chosen yet";
+  const url = parseUrl(origin);
+  if (!url) throw "not a URL";
+  await showUrl(url, { newWindow: true });
+}
+
+/** A server's address `old` is known by `next` now (servers.ts `replace`): the windows on it are that server's still. */
+export function serverMoved(old: string, next: string): void {
+  for (const entry of allServerWindows()) if (entry.serverOrigin === old) setServerOrigin(entry.webContentsId, next);
+}
+
+/** The server here left the address `old` (its port was taken): a window still on it goes to its server's new address, shown or not, so it never stays on whatever answers at the old port. */
 export function followMove(old: string): void {
-  const win = mainWindow();
-  const showing = parseUrl(win?.webContents.getURL() ?? "");
-  const target = site();
-  if (win && showing && showing.origin === old && target) void win.webContents.loadURL(target.href).catch(() => {});
+  for (const entry of allServerWindows()) {
+    const showing = parseUrl(pageOfWindow(entry.window) ?? "");
+    if (!showing || showing.origin !== old) continue;
+    const target = entry.serverOrigin !== old ? parseUrl(entry.serverOrigin) : site();
+    if (target) void entry.window.webContents.loadURL(target.href).catch(() => {});
+  }
 }
 
-/** Hides the window (no server is left to open). */
+/** A server left the list: its windows close, but the last window, which goes to the server last chosen or hides when none is left. */
+export async function serverRemoved(origin: string): Promise<void> {
+  const next = site();
+  for (const entry of allServerWindows()) {
+    if (entry.serverOrigin !== origin) continue;
+    if (allServerWindows().length > 1) {
+      entry.window.destroy();
+      continue;
+    }
+    if (next && serverWindowForOrigin(next.origin) === null) {
+      setServerOrigin(entry.webContentsId, next.origin);
+      await entry.window.webContents.loadURL(next.href).catch(() => {});
+    } else entry.window.hide();
+  }
+}
+
+/** Hides every server window (no server is left to open). */
 export function hideMain(): void {
-  mainWindow()?.hide();
+  for (const entry of allServerWindows()) entry.window.hide();
 }
 
-function placeSettings(): { x?: number; y?: number; width: number; height: number } {
+function placeSettings(origin: string): { x?: number; y?: number; width: number; height: number } {
   const { screen } = api();
-  return windowState.placeOn(
-    windowState.load(),
-    screen.getAllDisplays().map((d) => d.workArea),
-    { width: MAIN_WIDTH, height: MAIN_HEIGHT },
-  );
+  const areas = screen.getAllDisplays().map((d) => d.workArea);
+  const place = windowState.placeOn(windowState.forServer(windowState.load(), origin), areas, {
+    width: MAIN_WIDTH,
+    height: MAIN_HEIGHT,
+  });
+  // Beside the windows already open, never exactly over one of them.
+  const others = allServerWindows()
+    .filter((entry) => !entry.window.isMinimized?.())
+    .map((entry) => {
+      const [x = 0, y = 0] = entry.window.getPosition();
+      const [width = MAIN_WIDTH, height = MAIN_HEIGHT] = entry.window.getContentSize();
+      return { x, y, width, height };
+    });
+  return windowState.cascade(place, others, areas);
 }
 
-/** The window's options: the platform's own look. */
+/** The window's options: the platform's own look, and the session its server's pages load in. */
 export function windowOptions(
   place: { x?: number; y?: number; width: number; height: number },
   dark: boolean,
   platform: NodeJS.Platform = process.platform,
+  partition: string = sessions.DEFAULT_PARTITION,
 ): import("electron").BrowserWindowConstructorOptions {
   const common: import("electron").BrowserWindowConstructorOptions = {
     title: "DougBot",
@@ -700,6 +827,8 @@ export function windowOptions(
       v8CacheOptions: "bypassHeatCheck",
       devTools: inspectorBuild(),
       spellcheck: true,
+      // The default session for every server but one on this computer's loopback beside the server here (sessions.ts).
+      ...(partition !== sessions.DEFAULT_PARTITION ? { partition } : {}),
     },
   };
   if (platform === "darwin") {
@@ -718,73 +847,111 @@ export function windowOptions(
   return { ...common, ...(platform === "win32" ? { frame: false } : {}), backgroundColor: backdrop(dark) };
 }
 
-/** Shows the window (made on first use), on `url` when given (a page of the server open now). */
-export async function open(url?: URL | null): Promise<void> {
-  const target = site();
-  if (!target) throw "no server chosen yet";
+/**
+ * Shows a window on `url` (a page of the server last chosen when it is one), or on that server: the window that shows
+ * it comes forward, made on first use. Already open, it never reloads (where the person was, drafts, scroll stay): only
+ * the route moves.
+ */
+export async function open(url?: URL | null, options: OpenOptions = {}): Promise<void> {
+  const origin = url && servers.get().servers.includes(url.origin) ? url.origin : (site()?.origin ?? null);
+  if (!origin) throw "no server chosen yet";
+  const target = parseUrl(origin) as URL;
   const wanted = url && sameSite(url, target) ? url : null;
-  // Already open: never a reload (where the person was, drafts, scroll stay), only the route moves.
-  const existing = mainWindow();
+  const existing = options.newWindow ? null : serverWindowForOrigin(origin);
   if (existing) {
     const js = wanted ? goInPage(wanted) : null;
-    if (js) void existing.webContents.executeJavaScript(js).catch(() => {});
-    front();
+    if (js) void existing.window.webContents.executeJavaScript(js).catch(() => {});
+    front(existing.window);
     return;
   }
-  make(wanted ?? target);
+  make(wanted ?? target, origin);
 }
 
-/** The window, with its cover over it, loading `start`: the first thing the app does once it is ready. */
-function make(start: URL): void {
+/** A new window on `origin`, with its own cover over it, loading `start`. The first one is the first thing the app does once it is ready. */
+function make(start: URL, origin: string): void {
   const { BrowserWindow, nativeTheme } = api();
   const dark = cover.savedTheme() ? cover.savedTheme() === "dark" : nativeTheme.shouldUseDarkColors;
-  const saved = windowState.load();
-  const win = new BrowserWindow(windowOptions(placeSettings(), dark));
-  setMainWindow(win);
+  const saved = windowState.forServer(windowState.load(), origin);
+  const partition = sessions.partitionFor(origin);
+  // The session's policy and downloads before its first page asks for anything.
+  sessions.prepare(partition);
+  const win = new BrowserWindow(windowOptions(placeSettings(origin), dark, process.platform, partition));
   const contents = win.webContents;
+  const id = contents.id;
+  const label = mainLabelFor(id);
+  const entry = addServerWindow({ window: win, webContentsId: id, label, serverOrigin: origin, partition });
+  const own = cover.createCover({
+    id,
+    window: win,
+    site: () => parseUrl(serverWindowFor({ id })?.serverOrigin ?? origin),
+    partition,
+  });
+  const state: Held = { entry, cover: own, lastFit: null, lastStatus: null, making: false };
+  held.set(id, state);
   // Before the page loads: its preload asks who it is at once.
-  registerPage(LABEL, contents);
-  lastFit = null;
-  lastStatus = null;
-  wireDownloads();
-  wirePage(win);
-  wireWindow(win);
+  registerPage(label, contents);
+  wirePage(win, state);
+  wireWindow(win, state);
+  rememberOpen();
   // The server's page starts loading before anything else is made around it.
   // `making` holds across the navigation's own start (an event of its own, after this function ends) and goes with it.
-  making = true;
+  state.making = true;
   void contents
     .loadURL(start.href)
     .catch(() => {})
     .finally(() => {
-      making = false;
+      state.making = false;
     });
-  if (saved.zoom !== null) contents.setZoomFactor(menus.restoreZoom(saved.zoom));
+  if (saved.zoom !== null) contents.setZoomFactor(menus.restoreZoom(saved.zoom, id));
   // A new window starts with the bundle's icon on Windows and Linux: the person's pick (ADR 0179).
   appIcon.show();
-  const coverReady = cover.attach();
-  cover.opening();
+  const coverReady = own.attach();
+  // The app's opening is the first window's: the ones after it are no opening.
+  if (!openedOnce) {
+    openedOnce = true;
+    cover.opening();
+  }
   let revealed = false;
   const reveal = () => {
     if (revealed || win.isDestroyed()) return;
     revealed = true;
     if (saved.maximized) win.maximize();
-    cover.syncBounds();
+    own.syncBounds();
     win.show();
-    front();
-    cover.revealed();
+    front(win);
+    own.revealed();
   };
   void coverReady.then(reveal, reveal);
 }
 
-function wirePage(win: BrowserWindow): void {
+/** The servers some window shows, kept so the next start opens them all again (not while the app is leaving). */
+function rememberOpen(): void {
+  if (leaving) return;
+  servers.setOpen(allServerWindows().map((entry) => entry.serverOrigin));
+}
+
+/** The route of `url` in the window `state` holds: against that window's own server. */
+const routeIn = (state: Held) => (url: URL) => routeNow(url, state.entry.serverOrigin);
+
+function wirePage(win: BrowserWindow, state: Held): void {
   const contents = win.webContents;
+  const routeOf = routeIn(state);
   contents.setWindowOpenHandler(({ url }) => {
-    // `target="_blank"`, ⌘-click and window.open: a page of the server moves the window there; anything else opens in
-    // the browser. Never a second app window.
+    // `target="_blank"`, ⌘-click and window.open: a page of the window's server moves the window there; anything else
+    // opens in the browser. Never a window the site makes.
     const target = parseUrl(url);
     if (!target) return { action: "deny" };
-    if (routeNow(target) === "stay" && (target.protocol === "http:" || target.protocol === "https:")) {
-      setImmediate(() => void open(target).catch(() => {}));
+    if (routeOf(target) === "stay" && (target.protocol === "http:" || target.protocol === "https:")) {
+      setImmediate(() => {
+        if (win.isDestroyed()) return;
+        const js = goInPage(target);
+        if (js) void contents.executeJavaScript(js).catch(() => {});
+        try {
+          front(win);
+        } catch {
+          // Closed meanwhile.
+        }
+      });
     } else {
       openOutside(target);
     }
@@ -796,7 +963,7 @@ function wirePage(win: BrowserWindow): void {
       event.preventDefault();
       return;
     }
-    const where = routeNow(target);
+    const where = routeOf(target);
     if (where === "stay") return;
     if (where === "front") {
       // Not from inside the navigation: the window's own thread is busy with it.
@@ -804,7 +971,7 @@ function wirePage(win: BrowserWindow): void {
         setImmediate(
           () =>
             void Promise.resolve()
-              .then(front)
+              .then(() => front(win))
               .catch(() => {}),
         );
       return;
@@ -822,18 +989,18 @@ function wirePage(win: BrowserWindow): void {
   });
   // A whole page loading again (⌘R, the system ended it, a full navigation): the cover, never a blank window.
   contents.on("did-start-navigation", (details) => {
-    if (coverForNavigation(details)) cover.show(0);
+    if (coverForNavigation(details, routeOf, state)) state.cover.show(0);
   });
   contents.on("did-navigate", (_event, _url, status) => {
-    pageAnswered(status);
-    // The page's own zoom goes with the window across servers.
-    const want = menus.currentZoom();
+    pageAnswered(status, state);
+    // The page's own zoom stays the window's across its loads.
+    const want = menus.currentZoom(contents.id);
     if (contents.getZoomFactor() !== want) contents.setZoomFactor(want);
   });
   contents.on("did-finish-load", () => {
     // The page's own sizes follow the zoom (desktop.css), and the bar knows about full screen.
-    fitPage(true);
-    cover.siteLoaded(lastStatus);
+    fitPage(true, win);
+    cover.siteLoaded(state.lastStatus);
   });
   // Pages of servers older than the app's own CSS still drag by their title bar.
   contents.on("dom-ready", () => {
@@ -849,7 +1016,7 @@ function wirePage(win: BrowserWindow): void {
   contents.on("render-process-gone", (_event, details) => {
     cover.logLine(`main renderer gone: ${details.reason} (exit ${details.exitCode})`);
     if (details.reason === "clean-exit" || contents.isDestroyed()) return;
-    cover.show(0);
+    state.cover.show(0);
     contents.reload();
   });
   // Windows and Linux have no menu bar of the app to zoom with: the keys do.
@@ -859,36 +1026,39 @@ function wirePage(win: BrowserWindow): void {
       const by = input.key === "=" || input.key === "+" ? 1 : input.key === "-" ? -1 : input.key === "0" ? 0 : null;
       if (by === null) return;
       event.preventDefault();
-      applyZoom(by);
+      applyZoom(by, win);
     });
   }
 }
 
-/** One zoom step (or back to 100%): the page, the kept place and the page's own sizes. */
-export function applyZoom(by: number): void {
-  const scale = menus.stepZoom(by);
-  mainWindow()?.webContents.setZoomFactor(scale);
+/** One zoom step (or back to 100%) of `win` (the one in front when none is named): its page, the kept place and the page's own sizes. */
+export function applyZoom(by: number, win: BrowserWindow | null = mainWindow()): void {
+  if (!win || win.isDestroyed()) return;
+  const scale = menus.stepZoom(by, win.webContents.id);
+  win.webContents.setZoomFactor(scale);
   const step = menus.ZOOM_STEPS.indexOf(scale);
   windowState.update((saved) => {
     saved.zoom = step >= 0 ? step : null;
   });
-  fitPage();
+  fitPage(false, win);
 }
 
-function wireWindow(win: BrowserWindow): void {
+function wireWindow(win: BrowserWindow, state: Held): void {
   const { nativeTheme } = api();
-  const remember = (throttle: boolean) => windowState.remember(win, throttle);
+  const id = state.entry.webContentsId;
+  const remember = (throttle: boolean) =>
+    windowState.remember(win, throttle, Date.now(), serverWindowFor({ id })?.serverOrigin ?? null);
   win.on("move", () => remember(true));
   win.on("resize", () => {
     remember(true);
     // Full screen in or out: the page's title bar keeps or drops the room for the buttons.
-    fitPage();
+    fitPage(false, win);
   });
   win.on("maximize", () => remember(false));
   win.on("unmaximize", () => remember(false));
-  win.on("enter-full-screen", () => fitPage());
-  win.on("leave-full-screen", () => fitPage());
-  win.on("focus", () => focused());
+  win.on("enter-full-screen", () => fitPage(false, win));
+  win.on("leave-full-screen", () => fitPage(false, win));
+  win.on("focus", () => focused(win));
   win.on("blur", () => {
     // Read there, a note the notch still holds goes now rather than at the next minute's read.
     if (island.holdsNote()) workspaces.trigger();
@@ -903,9 +1073,11 @@ function wireWindow(win: BrowserWindow): void {
   }
   win.on("close", (event) => {
     if (leaving) return;
-    // The window is made once and only hidden; quitting goes through "Quit".
-    event.preventDefault();
     remember(false);
+    // Another server window stays open: this one closes for good (its page, its cover and its counts go).
+    if (allServerWindows().some((entry) => entry.webContentsId !== id)) return;
+    // The last one is only hidden; quitting goes through "Quit".
+    event.preventDefault();
     // Some Linux desktops show no tray icon: there the window stays in reach, minimized. One that may be black (its page
     // arrived on the graphics card and never painted) quits instead, so opening the app again draws without the
     // graphics card (graphics.ts `decide`).
@@ -925,19 +1097,37 @@ function wireWindow(win: BrowserWindow): void {
     win.hide();
   });
   win.on("closed", () => {
-    cover.dispose();
-    unregisterPage(LABEL);
-    setMainWindow(null);
+    cover.removeCover(id);
+    unregisterPage(state.entry.label as ServerWindowLabel);
+    held.delete(id);
+    removeServerWindow(id);
+    menus.windowClosed(id);
+    // Its page's counts leave the badge: the other windows' stay.
+    if (forgetWindow(id)) {
+      const all = totals();
+      const next = mainWindow();
+      setBadgeNow(all.waiting, all.unread, next);
+    }
+    rememberOpen();
   });
   // The system's light or dark, for a person who follows it: a theme of their own keeps its ground.
-  nativeTheme.on("updated", () => {
+  const followTheme = () => {
     if (win.isDestroyed() || cover.savedTheme() !== null || isMac()) return;
     win.setBackgroundColor(backdrop(nativeTheme.shouldUseDarkColors));
-  });
+  };
+  nativeTheme.on("updated", followTheme);
+  win.once("closed", () => nativeTheme.removeListener("updated", followTheme));
 }
 
-/** The main window came to the front: the other servers' workspaces are read again. Its page stays as it was, even when a notification came meanwhile: only that notification's click opens its page. */
-export function focused(): void {
+/** A server window came to the front: the menus and links speak to it, its server is the one last chosen, and the other servers' workspaces are read again. Its page stays as it was, even when a notification came meanwhile: only that notification's click opens its page. */
+export function focused(win?: BrowserWindow | null): void {
+  const entry = win ? serverWindowFor(win.webContents) : null;
+  if (entry) {
+    noteFocused(entry.webContentsId);
+    if (site()?.origin !== entry.serverOrigin && servers.get().servers.includes(entry.serverOrigin))
+      servers.choose(entry.serverOrigin);
+    menus.windowFocused(entry.webContentsId);
+  }
   workspaces.onFocus();
   // Brought forward by a notification of the server here: the popover says what happened and how to fix it.
   if (takeNoticeClick()) {
@@ -949,13 +1139,34 @@ export function focused(): void {
   }
 }
 
-/** "Open the app": the main window on the server open now, or the first run while there is none. A setup whose window was closed comes back where it is (still running, or on the step that failed). */
+/** "Open the app": the window in front (or the server last chosen's), the others too when they were open at the last quit, or the first run while there is none. A setup whose window was closed comes back where it is (still running, or on the step that failed). */
 export async function openApp(): Promise<void> {
   if (servers.current() !== null && !ui.welcomeHidden()) {
+    const shown = currentServerWindow();
+    if (shown) {
+      front(shown.window);
+      return;
+    }
     await open(null).catch(() => {});
   } else {
     ui.present("welcome");
   }
+}
+
+/** At start: a window for each server that had one at the last quit, the one last chosen in front. */
+export async function openAtStart(page: URL | null): Promise<void> {
+  const first = page && servers.get().servers.includes(page.origin) ? page.origin : (site()?.origin ?? null);
+  const others = servers.get().open?.filter((origin) => origin !== first) ?? [];
+  for (const origin of others) {
+    const url = parseUrl(origin);
+    if (url && servers.get().servers.includes(origin)) await open(url).catch(() => {});
+  }
+  await open(page);
+}
+
+/** The badge's counts, every window's together, on the window in front or the popover (the taskbar's button on Windows). */
+function setBadgeNow(waiting: number, unread: number, win: BrowserWindow | null): void {
+  setBadge(waiting, unread, mainFocused(), win ?? ui.windowOf("popover"));
 }
 
 // ───────────────────────────── what the site may ask of this computer ─────────────────────────────
@@ -1038,25 +1249,31 @@ export interface BridgeEnv {
   actions: BridgeActions;
 }
 
+/**
+ * What the app answers by itself. `source` is the asking page's window (its web contents id): the badge, the Go menu
+ * and the cover's words are that window's own, never every window's.
+ */
 export interface BridgeActions {
-  badge(waiting: number, unread: number): void;
+  badge(waiting: number, unread: number, source: number): void;
   appIcon(request: Request): unknown;
-  orgs(orgs: Array<{ id: string; name: string }>, serverHere: boolean): void;
+  orgs(orgs: Array<{ id: string; name: string }>, serverHere: boolean, source: number): void;
   signIn(origin: string): Promise<void>;
   notify(request: Request, site: URL): void;
   island(origin: string, request: Request): void;
   servers(): void;
   workspaces(origin: string): Promise<unknown>;
-  coverNote(title: string, name: string): void;
+  coverNote(title: string, name: string, source: number): void;
   addWorkspace(): void;
   openWorkspace(request: Request): Promise<void>;
-  openServer(server: string): Promise<void>;
-  localApp?(request: Request): Promise<unknown>;
+  openServer(server: string, newWindow: boolean): Promise<void>;
+  newWindow(origin: string): Promise<void>;
+  localApp?(request: Request, origin: string): Promise<unknown>;
 }
 
 const realActions: BridgeActions = {
-  badge: (waitingCount, unreadCount) => {
-    setBadge(waitingCount, unreadCount, mainFocused(), mainWindow() ?? ui.windowOf("popover"));
+  // Each window's counts, added up: one window's page going never wipes another's.
+  badge: (waitingCount, unreadCount, source) => {
+    setWindowBadge(source, waitingCount, unreadCount, mainFocused(), mainWindow() ?? ui.windowOf("popover"));
   },
   appIcon: (request) => {
     if (request.agent !== undefined) {
@@ -1070,10 +1287,10 @@ const realActions: BridgeActions = {
     }
     return appIcon.kept();
   },
-  orgs: (orgs, serverHere) => {
+  orgs: (orgs, serverHere, source) => {
     // A new organization on the server here: this computer works for it within seconds. Signed in or a new workspace
     // anywhere: the workspaces are read again, so the app offers this computer to it at once.
-    if (menus.setOrgs(orgs)) {
+    if (menus.setOrgs(orgs, source)) {
       if (serverHere) hostSync.trigger();
       workspaces.trigger();
     }
@@ -1108,14 +1325,15 @@ const realActions: BridgeActions = {
     else if (workspaces.stale()) workspaces.trigger();
     return { servers: workspaces.list().filter((s) => s.server !== origin) };
   },
-  // A workspace switch loads next: the cover over that load says so (cover.ts `note`).
-  coverNote: (title, name) => cover.note(title, name),
+  // A workspace switch loads next: the cover over that window's load says so (cover.ts `note`).
+  coverNote: (title, name, source) => cover.coverOf(source)?.note(title, name),
   // "Add a workspace": the welcome window, in that mode.
   addWorkspace: () => {
     workspaces.setWelcomeMode("add");
     ui.present("welcome");
   },
-  // A workspace on another server of the list: the window goes there (already signed in, its cookies).
+  // A workspace on another server of the list: that server's own window goes there (already signed in, its cookies),
+  // made beside the asking one when none shows it; the asking window stays where it is.
   openWorkspace: async (request) => {
     // The page there moves the window to that account before it opens (`?as=`, ADR 0183).
     const account = typeof request.account === "string" ? `?as=${request.account}` : "";
@@ -1123,13 +1341,15 @@ const realActions: BridgeActions = {
     if (!url) throw "not a URL";
     await showUrl(url);
   },
-  // Another server of the list on its first page: its sign-in when the window has no session there.
-  openServer: async (server) => {
+  // Another server of the list on its first page: its sign-in when its window has no session there. `newWindow`: in a
+  // window of its own even when one shows it.
+  openServer: async (server, newWindow) => {
     const url = parseUrl(server);
     if (!url) throw "not a URL";
-    await showUrl(url);
+    await showUrl(url, { newWindow });
   },
-  localApp: async (request) => {
+  newWindow: (origin) => openNewWindow(origin),
+  localApp: async (request, origin) => {
     const orgId = String(request.orgId ?? "");
     const appId = String(request.appId ?? "");
     switch (request.kind) {
@@ -1137,6 +1357,7 @@ const realActions: BridgeActions = {
         await localApps.openLocalAppWindow({
           orgId,
           appId,
+          origin,
           title: typeof request.title === "string" ? request.title : undefined,
         });
         return {};
@@ -1181,11 +1402,13 @@ function emitToPopover(payload: unknown): boolean {
   return true;
 }
 
-/** Who is calling the main window's channels: the window it came from, and the page's own address. */
+/** Who is calling a server window's channels: the window it came from (its label and web contents id), and the page's own address. */
 export interface Caller {
   label: string | null;
   url: string;
   mainFrame: boolean;
+  /** The calling page's web contents id: the window the answer is about. */
+  id?: number;
 }
 
 /** The page's own server, when it is one of the app's (the window shows only those). */
@@ -1197,10 +1420,10 @@ export function pageOrigin(url: string, list: readonly string[]): string {
   return origin;
 }
 
-/** What every call of the main window must be: from the main window's own page, its top frame, on a server of the app's list. Throws the word; returns the page's origin. */
+/** What every call of a server window must be: from a server window's own page (any of the ones open), its top frame, on a server of the app's list. Throws the word; returns the page's origin. */
 export function verifiedCaller(caller: Caller, list: readonly string[]): string {
   // The site itself, not the cover that shares its window.
-  if (caller.label !== LABEL || !caller.mainFrame) throw "only the main window asks this";
+  if (!isMainLabel(caller.label) || !caller.mainFrame) throw "only the main window asks this";
   return pageOrigin(caller.url, list);
 }
 
@@ -1219,6 +1442,8 @@ export function verifiedCaller(caller: Caller, list: readonly string[]): string 
  */
 export async function thisMac(caller: Caller, raw: unknown, env: BridgeEnv = realEnv()): Promise<unknown> {
   const origin = verifiedCaller(caller, env.servers());
+  // The asking window: what it says of itself (its counts, its menu, its cover's words) is kept as its own.
+  const source = caller.id ?? -1;
   const request = checked(raw);
   const serverHere = env.isHere(origin);
   // The server here's pages count only while its own child answers there: another program can listen on its port while
@@ -1228,13 +1453,13 @@ export async function thisMac(caller: Caller, raw: unknown, env: BridgeEnv = rea
   // What the app itself answers (the popover isn't needed).
   switch (request.kind) {
     case "badge":
-      env.actions.badge(Number(request.waiting), Number(request.unread));
+      env.actions.badge(Number(request.waiting), Number(request.unread), source);
       return {};
     // The app icon picked on this computer (ADR 0179): kept by the app, for every server's pages.
     case "appIcon":
       return env.actions.appIcon(request);
     case "orgs":
-      env.actions.orgs(request.orgs as Array<{ id: string; name: string }>, serverHere);
+      env.actions.orgs(request.orgs as Array<{ id: string; name: string }>, serverHere, source);
       return {};
     case "signIn": {
       if (!serverHere) throw "not_here";
@@ -1257,7 +1482,7 @@ export async function thisMac(caller: Caller, raw: unknown, env: BridgeEnv = rea
     case "workspaces":
       return env.actions.workspaces(origin);
     case "coverNote":
-      env.actions.coverNote(String(request.title), String(request.name));
+      env.actions.coverNote(String(request.title), String(request.name), source);
       return {};
     case "addWorkspace":
       env.actions.addWorkspace();
@@ -1268,7 +1493,10 @@ export async function thisMac(caller: Caller, raw: unknown, env: BridgeEnv = rea
       return {};
     case "openServer":
       if (!env.servers().includes(String(request.server))) throw "not a server of this app";
-      await env.actions.openServer(String(request.server));
+      await env.actions.openServer(String(request.server), request.newWindow === true);
+      return {};
+    case "newWindow":
+      await env.actions.newWindow(origin);
       return {};
     case "localAppOpenWindow":
     case "localAppInstall":
@@ -1277,7 +1505,7 @@ export async function thisMac(caller: Caller, raw: unknown, env: BridgeEnv = rea
     case "localAppRemoveFromDesktop":
     case "localAppListInstalled":
     case "localAppCleanup":
-      return (await env.actions.localApp?.(request)) ?? {};
+      return (await env.actions.localApp?.(request, origin)) ?? {};
     default:
       break;
   }
@@ -1351,28 +1579,42 @@ export function resetMainWindow(): void {
   notices.on = true;
   notices.sent.length = 0;
   leaving = false;
-  lastFit = null;
-  lastStatus = null;
-  making = false;
+  openedOnce = false;
+  held.clear();
+  loose.lastStatus = null;
+  loose.making = false;
 }
 
 // ───────────────────────────── the main window's own channels ─────────────────────────────
 
-/** The main window's channels (`MAIN_COMMANDS`): six, each answered only for the main window's own page. */
+/**
+ * The server windows' channels (`MAIN_COMMANDS`): six, each answered only for a server window's own page, and each about
+ * the window it came from (`BrowserWindow.fromWebContents(event.sender)`), never the one in front: a click on one
+ * window's buttons never minimizes another.
+ */
 export function installChannels(): void {
-  const { ipcMain, Menu } = api();
+  const { ipcMain, Menu, BrowserWindow } = api();
   const callerOf = (event: IpcMainInvokeEvent): Caller => ({
     label: labelOf(event.sender),
     url: event.senderFrame?.url ?? "",
     mainFrame: event.senderFrame !== null && event.senderFrame === event.sender.mainFrame,
+    id: event.sender.id,
   });
   const verified = (event: IpcMainInvokeEvent): string => verifiedCaller(callerOf(event), servers.get().servers);
+  /** The asking page's own window. */
+  const windowOf = (event: IpcMainInvokeEvent): BrowserWindow => {
+    const window = BrowserWindow.fromWebContents(event.sender);
+    if (!window || window.isDestroyed() || !serverWindowFor(event.sender)) throw "window not found";
+    return window;
+  };
   ipcMain.handle("main:this_mac", (event, request) => respond(() => thisMac(callerOf(event), request)));
   ipcMain.handle("main:page_ready", (event, theme) =>
     respond(() => {
-      if (callerOf(event).label !== LABEL) throw "only the site says it painted";
+      if (!isMainLabel(callerOf(event).label)) throw "only the site says it painted";
       verified(event);
-      cover.pageReady(theme);
+      const own = cover.coverForContents(event.sender);
+      if (!own) throw "window not found";
+      own.pageReady(theme);
     }),
   );
   ipcMain.handle("main:context_menu", (event, payload) =>
@@ -1381,22 +1623,21 @@ export function installChannels(): void {
       const body = isRecord(payload) ? payload : {};
       if (!menus.goodToken(body.token)) throw "bad item";
       const items = menus.check(body.items);
-      const window = mainWindow();
-      if (!window) throw "window not found";
-      Menu.buildFromTemplate(menus.contextTemplate(body.token, items)).popup({ window });
+      const window = windowOf(event);
+      // The choice goes back to the page that asked, whichever window is in front by then.
+      Menu.buildFromTemplate(menus.contextTemplate(body.token, items, event.sender.id)).popup({ window });
     }),
   );
   ipcMain.handle("main:window_minimize", (event) =>
     respond(() => {
       verified(event);
-      mainWindow()?.minimize();
+      windowOf(event).minimize();
     }),
   );
   ipcMain.handle("main:window_toggle_maximize", (event) =>
     respond(() => {
       verified(event);
-      const win = mainWindow();
-      if (!win) return;
+      const win = windowOf(event);
       if (win.isMaximized()) win.unmaximize();
       else win.maximize();
     }),
@@ -1404,7 +1645,7 @@ export function installChannels(): void {
   ipcMain.handle("main:window_close", (event) =>
     respond(() => {
       verified(event);
-      mainWindow()?.close();
+      windowOf(event).close();
     }),
   );
 }
