@@ -1,7 +1,14 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { BackHandler, Modal, Platform, Pressable, Text as RNText, StyleSheet, View } from "react-native";
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import Animated, {
+  Easing,
+  ReduceMotion,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { DB_FONTES } from "../brand/tokens";
 import { Glass } from "./Glass";
@@ -9,6 +16,7 @@ import { glassInk, glassLook } from "./glass-look";
 import { haptics } from "./haptics";
 import { hintBackOr } from "./hints";
 import { Icon, type IconName } from "./Icon";
+import { useLightMotion } from "./motion/light";
 import { useReducedMotion, useTheme } from "./theme";
 import { CHROME_MAX_SCALE } from "./type-scale";
 
@@ -52,6 +60,11 @@ export function FloatingMenu({ open, onClose, anchor, topOffset, bottomOffset, g
   const { t } = useTranslation();
   const { scheme } = useTheme();
   const reducedMotion = useReducedMotion();
+  const lightMotion = useLightMotion();
+  // Android springs open and shut even while the app keeps still (`CALM`), unless the system's Reduce Motion is on.
+  const glide = Platform.OS === "android" && lightMotion;
+  const still = reducedMotion && !glide;
+  const reduceMotion = glide ? ReduceMotion.Never : ReduceMotion.System;
   const ink = glassInk(scheme);
   const [mounted, setMounted] = useState(open);
   const progress = useSharedValue(open ? 1 : 0);
@@ -93,13 +106,13 @@ export function FloatingMenu({ open, onClose, anchor, topOffset, bottomOffset, g
     if (open) {
       after.current = null;
       setMounted(true);
-      progress.value = reducedMotion ? 1 : withSpring(1, { mass: 1, damping: 22, stiffness: 360 });
+      progress.value = still ? 1 : withSpring(1, { mass: 1, damping: 22, stiffness: 360, reduceMotion });
     } else if (mounted) {
-      if (reducedMotion) {
+      if (still) {
         progress.value = 0;
         setMounted(false);
       } else {
-        progress.value = withTiming(0, { duration: 120, easing: EASE_OUT }, (done) => {
+        progress.value = withTiming(0, { duration: 120, easing: EASE_OUT, reduceMotion }, (done) => {
           if (done) scheduleOnRN(settle);
         });
       }
