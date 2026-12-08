@@ -69,6 +69,7 @@ import { LiveWave, RecordingDot, SlideHint } from "../voice/LiveWave";
 import { GlassRound, LockPill } from "../voice/useDictation";
 import { JumpButton, QuoteBlock, ReactionPill, ReplyBar, SwipeToReply, UploadBubble } from "./ChatParts";
 import { ExpressionPanel } from "./ExpressionPanel";
+import { GroupAutopilotButton } from "./GroupAutopilot";
 import {
   agentStoppable,
   chatTitle,
@@ -528,6 +529,7 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
             </RNText>
           ) : null}
         </View>
+        {group ? <GroupAutopilotButton orgId={orgId} chatId={chatId} /> : null}
         {phone ? (
           <Pressable
             onPress={() => openLink(`tel:+${phone}`)}

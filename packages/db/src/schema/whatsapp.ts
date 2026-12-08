@@ -315,3 +315,61 @@ export const whatsappQuickReplies = pgTable(
   },
   (t) => [index("whatsapp_quick_replies_org_account").on(t.orgId, t.accountId)],
 );
+
+/** What a group's agent does once it may speak (docs/adr/doug-0161-whatsapp-group-autopilot.md). */
+export const WHATSAPP_GROUP_AUTOPILOT_MODES = ["off", "suggest", "reply_only", "autopilot"] as const;
+export type WhatsAppGroupAutopilotMode = (typeof WHATSAPP_GROUP_AUTOPILOT_MODES)[number];
+/** When a group message reaches the agent: called, a 30-minute conversation after a call, or every message. */
+export const WHATSAPP_GROUP_TRIGGER_MODES = ["mention", "session", "always"] as const;
+export type WhatsAppGroupTriggerMode = (typeof WHATSAPP_GROUP_TRIGGER_MODES)[number];
+/** Whose group messages may reach the agent: verified members, members and listed addresses, or anyone. */
+export const WHATSAPP_GROUP_SENDER_POLICIES = ["team_only", "allowlist", "anyone"] as const;
+export type WhatsAppGroupSenderPolicy = (typeof WHATSAPP_GROUP_SENDER_POLICIES)[number];
+
+/**
+ * A group's autopilot, opted into one group at a time (docs/adr/doug-0161-whatsapp-group-autopilot.md). A group with no
+ * row behaves as doug-0007 says: the number's agent, without tools, when called.
+ */
+export const whatsappGroupConfigs = pgTable(
+  "whatsapp_group_configs",
+  {
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    accountId: uuid()
+      .notNull()
+      .references(() => whatsappAccounts.id, { onDelete: "cascade" }),
+    chatId: uuid()
+      .notNull()
+      .references(() => whatsappChats.id, { onDelete: "cascade" }),
+    autopilotMode: text().$type<WhatsAppGroupAutopilotMode>().notNull().default("off"),
+    triggerMode: text().$type<WhatsAppGroupTriggerMode>().notNull().default("mention"),
+    senderPolicy: text().$type<WhatsAppGroupSenderPolicy>().notNull().default("team_only"),
+    /** WhatsApp addresses (number or hidden id) allowed besides the verified members, for `allowlist`. */
+    allowedSenderJids: jsonb().$type<string[]>().notNull().default([]),
+    /** Who answers in this group; null: the number's agent. */
+    agentId: uuid().references(() => agents.id, { onDelete: "set null" }),
+    /**
+     * The workspace's private channel where `autopilot` runs, asks its approvals and keeps its trail; made on the
+     * first run. No foreign key in the schema: the channel table lives in another module (the DDL has one).
+     */
+    linkedChannelId: uuid(),
+    /** What the agent follows in this group alone (written by a person of the workspace). */
+    instructions: text(),
+    /** How long the agent stays quiet after a person writes from the number here; null: the number's own. */
+    quietMinutes: integer(),
+    /** The last group message an autopilot run already took (claimed by a compare-and-set, so two jobs never take one twice). */
+    relayedUntil: timestamp({ withTimezone: true }),
+    updatedByUserId: text().references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("whatsapp_group_configs_chat").on(t.chatId),
+    index("whatsapp_group_configs_org").on(t.orgId),
+    index("whatsapp_group_configs_channel").on(t.linkedChannelId),
+  ],
+);

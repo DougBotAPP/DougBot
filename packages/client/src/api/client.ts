@@ -74,6 +74,9 @@ import type {
   WhatsAppChatSuggestion,
   WhatsAppFileInput,
   WhatsAppFileSent,
+  WhatsAppGroupConfig,
+  WhatsAppGroupConfigInput,
+  WhatsAppGroupInfo,
   WhatsAppInstructionsDraft,
   WhatsAppMediaTab,
   WhatsAppMessage,
@@ -3458,6 +3461,11 @@ export interface ApiClient {
       chatId: string,
       input: { member: string | null; client: string | null },
     ): Promise<{ member: string | null; client: string | null }>;
+    /** A group's autopilot settings (docs/adr/doug-0161-whatsapp-group-autopilot.md). */
+    groupConfig?(orgId: string, chatId: string): Promise<WhatsAppGroupConfig>;
+    setGroupConfig?(orgId: string, chatId: string, input: WhatsAppGroupConfigInput): Promise<WhatsAppGroupConfig>;
+    /** A group's subject and members, each with the workspace member it is linked to. */
+    groupInfo?(orgId: string, chatId: string): Promise<WhatsAppGroupInfo>;
     /** The approval portal's clients a contact may be. */
     clients(orgId: string): Promise<{ clients: string[] }>;
     /** The voices a number's agent may speak in. */
