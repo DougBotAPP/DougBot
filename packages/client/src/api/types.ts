@@ -1265,6 +1265,9 @@ export interface Agent {
   /** Its house voice (docs/adr/doug-0036-house-voice.md); absent from a server without it. */
   houseVoice?: string;
   houseVoiceChosen?: boolean;
+  /** Its Gemini Live voice (docs/adr/doug-0157-gemini-live-voice.md); absent from a server without it. */
+  geminiVoice?: string;
+  geminiVoiceChosen?: boolean;
   /** How it behaves on voice calls, on top of the base and the workspace's notes. */
   liveCallNotes?: string | null;
   /** Its autonomy brakes (ADR 0131); absent from an older server (the defaults). */
@@ -1497,6 +1500,8 @@ export interface AgentInput {
   voice?: string | null;
   /** Its house voice (docs/adr/doug-0036-house-voice.md); null: one like its GPT-Live voice. */
   houseVoice?: string | null;
+  /** Its Gemini Live voice (docs/adr/doug-0157-gemini-live-voice.md); null: one like its GPT-Live voice. */
+  geminiVoice?: string | null;
   /** How it behaves on voice calls (doug-0006 §11); null clears. Its owner or an admin. */
   liveCallNotes?: string | null;
   /** The Autonomia it starts with (the last setup's, ADR 0094): only an admin or its own owner sends it. */
@@ -10731,7 +10736,7 @@ export interface PhoneLine {
 
 export type PhoneEngine = "gpt-live" | "qwen";
 
-export type LiveVoiceEngine = "house" | "gpt-live";
+export type LiveVoiceEngine = "house" | "gpt-live" | "gemini";
 
 /**
  * The house AI (docs/adr/doug-0047-house-ai.md): DeepSeek on the server's key, the last stand-in of the Doug and the
@@ -10798,6 +10803,11 @@ export interface LiveVoice {
     perMinute: number | null;
     balance: number | null;
   };
+  /**
+   * Gemini Live where the server offers it (docs/adr/doug-0157-gemini-live-voice.md): whose key it calls on, the
+   * workspace's Gemini key, the server's, or none. Null or absent: not offered here.
+   */
+  gemini?: { paidBy: "own" | "platform" | "none" } | null;
   /** The key's last 4 characters, for who configures the workspace. */
   hint: string | null;
   editable: boolean;
@@ -10868,13 +10878,21 @@ export interface LiveSession {
   minSeconds: number;
 }
 
-/** A house voice session (docs/adr/doug-0036-house-voice.md): its relay socket's ticket, once, within a minute. */
+/**
+ * A session whose audio goes through the server (the house voice, docs/adr/doug-0036-house-voice.md, or Gemini Live,
+ * docs/adr/doug-0157-gemini-live-voice.md): its relay socket's ticket, once, within a minute.
+ */
 export interface HouseLiveSession {
   transport: "relay";
   id: string;
   ticket: string;
   path: string;
+  /** The voice the relay carries; absent from an older server: the house voice. */
+  engine?: "house" | "gemini";
+  /** The voice's audio, and the microphone's unless `inputSampleRate` says. */
   sampleRate: number;
+  /** The microphone's rate when it differs from the voice's (Gemini Live hears 16 kHz). */
+  inputSampleRate?: number;
   voice: string;
   maxSeconds: number;
   minSeconds: number;

@@ -1,7 +1,14 @@
 import { createHash } from "node:crypto";
 import type { BlobStore, PubSub } from "@dougbot/adapters";
 import { and, type Database, eq, isNull, schema } from "@dougbot/db";
-import { HOUSE_VOICES, isHouseVoice, isLiveVoice, LIVE_VOICES } from "@dougbot/providers/live-voice";
+import {
+  GEMINI_VOICES,
+  HOUSE_VOICES,
+  isGeminiVoice,
+  isHouseVoice,
+  isLiveVoice,
+  LIVE_VOICES,
+} from "@dougbot/providers/live-voice";
 import { type Agent, getAgent } from "./agents";
 import { ownsOrManagesAgent } from "./audience";
 import { recordAudit } from "./audit";
@@ -270,7 +277,8 @@ export async function agentPhotoFile(
 /**
  * Its voice on calls and when it tells a message (ADR doug-0006): like its look, its owner or an admin picks it. Null
  * goes back to the one its id gives. `engine: "house"` sets its house voice instead (docs/adr/doug-0036-house-voice.md):
- * the two engines' voices are their own, and an agent keeps one of each.
+ * the engines' voices are their own, and an agent keeps one of each; `engine: "gemini"` sets its Gemini Live voice
+ * (docs/adr/doug-0157-gemini-live-voice.md).
  */
 export async function setAgentVoice(
   db: Database,
@@ -278,7 +286,7 @@ export async function setAgentVoice(
   orgId: string,
   agentId: string,
   voice: string | null,
-  options: { pubsub?: PubSub; engine?: "gpt-live" | "house" } = {},
+  options: { pubsub?: PubSub; engine?: "gpt-live" | "house" | "gemini" } = {},
 ): Promise<Agent> {
   const membership = await requirePermission(db, actorId, orgId, "read");
   const agent = await getAgent(db, orgId, agentId);
@@ -286,12 +294,14 @@ export async function setAgentVoice(
   if (!ownsOrManagesAgent(agent, actorId, membership)) {
     throw new ForbiddenError("Only the agent's owner or an admin can change its voice");
   }
-  const house = options.engine === "house";
-  if (voice !== null && (house ? !isHouseVoice(voice) : !isLiveVoice(voice)))
-    throw new ValidationError(`voice must be one of: ${(house ? HOUSE_VOICES : LIVE_VOICES).join(", ")}`);
+  const engine = options.engine ?? "gpt-live";
+  const valid = engine === "house" ? isHouseVoice : engine === "gemini" ? isGeminiVoice : isLiveVoice;
+  const listed = engine === "house" ? HOUSE_VOICES : engine === "gemini" ? GEMINI_VOICES : LIVE_VOICES;
+  if (voice !== null && !valid(voice)) throw new ValidationError(`voice must be one of: ${listed.join(", ")}`);
+  const column = engine === "house" ? { houseVoice: voice } : engine === "gemini" ? { geminiVoice: voice } : { voice };
   const [updated] = await db
     .update(agents)
-    .set({ ...(house ? { houseVoice: voice } : { voice }), updatedAt: new Date() })
+    .set({ ...column, updatedAt: new Date() })
     .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId)))
     .returning();
   if (!updated) throw new NotFoundError("Agent not found");
@@ -302,7 +312,11 @@ export async function setAgentVoice(
     actor: { type: "person", id: actorId },
     action: "agent.voice_changed",
     target: { type: "agent", id: agentId },
-    details: { from: house ? agent.houseVoice : agent.voice, to: voice, engine: house ? "house" : "gpt-live" },
+    details: {
+      from: engine === "house" ? agent.houseVoice : engine === "gemini" ? agent.geminiVoice : agent.voice,
+      to: voice,
+      engine,
+    },
   });
   await publishAgentsChanged(options.pubsub, orgId);
   return updated;

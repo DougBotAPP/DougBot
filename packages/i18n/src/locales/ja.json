@@ -2398,7 +2398,14 @@
       "monthlyNone": "上限なし",
       "spent": "今月の使用量: {{limit}}クレジット中{{spent}}。",
       "spentNoLimit": "今月の使用量: {{spent}}クレジット。残高がなくなるまで通話は止まりません。",
-      "pickerLeadHouse": "{{name}}として各音声を聞いて選んでください。試聴1回につき1〜2クレジットかかります。"
+      "pickerLeadHouse": "{{name}}として各音声を聞いて選んでください。試聴1回につき1〜2クレジットかかります。",
+      "gemini": "Gemini Live",
+      "geminiOwn": "Googleの音声を、このワークスペースのGeminiキーで使います。トークンごとに各エージェントの予算から支払われます。",
+      "geminiPlatform": "Googleの音声を、インストール先のGeminiキーで使います。トークンごとに各エージェントの予算から支払われます。",
+      "geminiNoKey": "Gemini LiveにはGeminiキーが必要です。キーを追加するか、別の音声を選んでください。",
+      "geminiAddKey": "Geminiキーを追加",
+      "geminiPhone": "Gemini Liveはウェブとデスクトップアプリから通話できます。スマートフォンからは、キーがあればGPT-Liveで通話します。",
+      "pickerLeadGemini": "{{name}}として各音声を聞いて、1つ選んでください。各サンプルは短いGemini Liveセッションです。"
     },
     "phoneLine": {
       "title": "電話",
@@ -2449,6 +2456,15 @@
         "brazilian": "ブラジル",
         "filipino": "フィリピン",
         "southernUs": "アメリカ南部"
+      },
+      "trait": {
+        "breezy": "軽やか",
+        "informative": "説明的",
+        "excitable": "はつらつ",
+        "firm": "しっかり",
+        "youthful": "若々しい",
+        "upbeat": "明るい",
+        "bright": "澄んだ"
       }
     },
     "errors": {
@@ -2471,7 +2487,10 @@
       "noHouse": "ここでは標準の音声を使えません。",
       "badLimit": "上限はクレジットの整数で指定します。",
       "agentForbidden": "ここではこのエージェントと話せません。",
-      "tooManyAgents": "通話に参加できるエージェントは最大5人です。"
+      "tooManyAgents": "通話に参加できるエージェントは最大5人です。",
+      "noGemini": "ここではGemini Liveを利用できません。",
+      "noGeminiKey": "Gemini Liveには、このワークスペースのGeminiキーが必要です。",
+      "geminiApp": "ここでの通話はGemini Liveを使います。ウェブかデスクトップアプリから通話してください。"
     }
   },
   "missions": {

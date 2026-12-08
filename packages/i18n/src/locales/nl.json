@@ -2499,7 +2499,14 @@
       "monthlyNone": "Geen limiet",
       "spent": "Deze maand gebruikt: {{spent}} van {{limit}} credits.",
       "spentNoLimit": "Deze maand gebruikt: {{spent}} credits. Gesprekken stoppen pas als het saldo op is.",
-      "pickerLeadHouse": "Luister naar elke stem als {{name}} en kies. Elk fragment kost een of twee credits."
+      "pickerLeadHouse": "Luister naar elke stem als {{name}} en kies. Elk fragment kost een of twee credits.",
+      "gemini": "Gemini Live",
+      "geminiOwn": "De stem van Google, met de Gemini-sleutel van deze workspace. Per token betaald uit het budget van elke agent.",
+      "geminiPlatform": "De stem van Google, met de eigen Gemini-sleutel van de installatie. Per token betaald uit het budget van elke agent.",
+      "geminiNoKey": "Gemini Live heeft een Gemini-sleutel nodig. Voeg er een toe of kies een andere stem.",
+      "geminiAddKey": "Gemini-sleutel toevoegen",
+      "geminiPhone": "Gemini Live belt vanaf de website en de desktopapp. Vanaf de telefoon gaan gesprekken via GPT-Live als daar een sleutel voor is.",
+      "pickerLeadGemini": "Hoor elke stem als {{name}} en kies er een. Elk voorbeeld is een korte Gemini Live-sessie."
     },
     "phoneLine": {
       "title": "Telefoongesprekken",
@@ -2550,6 +2557,15 @@
         "brazilian": "Braziliaans",
         "filipino": "Filipijns",
         "southernUs": "Zuidelijke VS"
+      },
+      "trait": {
+        "breezy": "Luchtig",
+        "informative": "Informatief",
+        "excitable": "Opgewonden",
+        "firm": "Stevig",
+        "youthful": "Jeugdig",
+        "upbeat": "Vrolijk",
+        "bright": "Helder"
       }
     },
     "errors": {
@@ -2572,7 +2588,10 @@
       "noHouse": "De huisstem is hier niet beschikbaar.",
       "badLimit": "Een limiet is een heel aantal credits.",
       "agentForbidden": "Je kunt hier niet met deze agent praten.",
-      "tooManyAgents": "Een gesprek kan hoogstens 5 agents hebben."
+      "tooManyAgents": "Een gesprek kan hoogstens 5 agents hebben.",
+      "noGemini": "Gemini Live is hier niet beschikbaar.",
+      "noGeminiKey": "Gemini Live heeft een Gemini-sleutel nodig in deze workspace.",
+      "geminiApp": "Gesprekken hier gaan via Gemini Live. Bel vanaf de website of de desktopapp."
     }
   },
   "missions": {

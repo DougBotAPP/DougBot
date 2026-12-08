@@ -379,6 +379,11 @@ export const agents = pgTable(
      */
     houseVoice: text(),
     /**
+     * Its Gemini Live voice (docs/adr/doug-0157-gemini-live-voice.md): one of `GEMINI_VOICES`. Null: one that sounds like
+     * its GPT-Live voice (`geminiVoiceFor`). Created by `EXTRA_COLUMNS`.
+     */
+    geminiVoice: text(),
+    /**
      * The most context its model reads, in tokens (`200000`, `400000`, `1000000`; validated in code): the API
      * brain compacts past it, Claude Code and Codex compact there too. Null = the model's own window.
      */
@@ -506,10 +511,11 @@ export const organizationSettings = pgTable("organization_settings", {
   liveCallNotes: text(),
   /**
    * The voice engine of calls, Ouvir and samples in the apps (docs/adr/doug-0036-house-voice.md): `house` (the house
-   * voice, paid in credits) or `gpt-live` (the workspace's own GPT-Live key). Null: the house voice where the server
-   * has it, else GPT-Live.
+   * voice, paid in credits), `gpt-live` (the workspace's own GPT-Live key) or `gemini` (Gemini Live on the workspace's
+   * Gemini key or the server's, docs/adr/doug-0157-gemini-live-voice.md). Null: the house voice where the server has it,
+   * else GPT-Live.
    */
-  liveVoiceEngine: text().$type<"house" | "gpt-live">(),
+  liveVoiceEngine: text().$type<"house" | "gpt-live" | "gemini">(),
   /** The most credits the house voice may spend in a month here; null: no limit but the wallet. */
   liveVoiceMonthlyCredits: integer(),
   /**

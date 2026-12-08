@@ -21,7 +21,7 @@ import {
   MODEL_CATALOG,
   parseCustomModel,
 } from "@dougbot/providers";
-import { houseVoiceFor, isLiveVoice, LIVE_VOICES, liveVoiceFor } from "@dougbot/providers/live-voice";
+import { geminiVoiceFor, houseVoiceFor, isLiveVoice, LIVE_VOICES, liveVoiceFor } from "@dougbot/providers/live-voice";
 import { isIdHandle } from "@dougbot/ui/names";
 import { type AgentAppearance, type AppearanceInput, setAgentAppearance } from "./appearance";
 import { dropAgentRules } from "./approval-rules";
@@ -1086,6 +1086,9 @@ export const agentView = (a: Agent) => ({
   /** Its house voice (docs/adr/doug-0036-house-voice.md): the one picked, or one that sounds like its GPT-Live voice. */
   houseVoice: houseVoiceFor(a.id, a.houseVoice, a.voice),
   houseVoiceChosen: a.houseVoice != null,
+  /** Its Gemini Live voice (docs/adr/doug-0157-gemini-live-voice.md): the one picked, or one like its GPT-Live voice. */
+  geminiVoice: geminiVoiceFor(a.id, a.geminiVoice, a.voice),
+  geminiVoiceChosen: a.geminiVoice != null,
   liveCallNotes: a.liveCallNotes ?? null,
   /** A built-in agent the product ships (ADR 0137): `right_hand`, the team's right hand. Null for the others. */
   builtin: a.builtin ?? null,

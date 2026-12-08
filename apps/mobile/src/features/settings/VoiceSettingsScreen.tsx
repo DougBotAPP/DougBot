@@ -13,14 +13,7 @@ import {
 import { managesAgent } from "@dougbot/client/lib/audience";
 import { settingsFrozen } from "@dougbot/client/lib/deletion";
 import { errorText } from "@dougbot/client/lib/errors";
-import {
-  DEFAULT_HOUSE_VOICE,
-  HOUSE_VOICE_CATALOG,
-  houseVoiceInfo,
-  LIVE_VOICE_CATALOG,
-  liveVoiceFor,
-  liveVoiceLabel,
-} from "@dougbot/client/lib/live-voices";
+import { agentVoiceOf, VOICE_FIELD, voiceLabelOf } from "@dougbot/client/lib/live-voices";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet, TextInput, View } from "react-native";
@@ -43,6 +36,7 @@ import { useColors, useErrorToast, useMeId } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
 import { errorHaptic, Loaded, successHaptic } from "../shared/parts";
 import { TextArea } from "../shared/TextArea";
+import { voiceOptions } from "../shared/voice-options";
 import { useWalletService } from "../wallet/hooks";
 import { priceWords, voiceWallet, WALLET_HREF } from "../wallet/logic";
 import { confirmAction, Gap, SettingsPage } from "./parts";
@@ -108,7 +102,9 @@ export function VoiceSettingsScreen() {
 
   const engine: LiveVoiceEngine = view.engine ?? "gpt-live";
   const house = engine === "house";
-  const wallet = voiceWallet(walletService, house);
+  const gemini = engine === "gemini";
+  // The house voice and Gemini Live carry their audio through the server: GPT-Live's key rows don't apply.
+  const wallet = voiceWallet(walletService, house || gemini);
   const on = view.state === "ok" || wallet === "pays";
   const walletPrice = walletService ? priceWords(t, walletService.price, i18n.language) : null;
   const editable = view.editable;
@@ -193,6 +189,14 @@ export function VoiceSettingsScreen() {
     });
   };
 
+  const geminiPaidBy = view.gemini?.paidBy ?? "none";
+  const geminiHint = `${t(
+    geminiPaidBy === "own"
+      ? "liveVoice.settings.geminiOwn"
+      : geminiPaidBy === "platform"
+        ? "liveVoice.settings.geminiPlatform"
+        : "liveVoice.settings.geminiNoKey",
+  )} ${t("liveVoice.settings.geminiPhone")}`;
   const houseHint =
     view.house?.balance == null
       ? t("liveVoice.settings.houseNoWallet", { perMinute: view.house?.perMinute ?? 0 })
@@ -221,29 +225,41 @@ export function VoiceSettingsScreen() {
           />
         </GroupedList>
 
-        {view.house ? (
+        {view.house || view.gemini ? (
           <>
             <GroupedHeader>{t("liveVoice.settings.engine")}</GroupedHeader>
             <GroupedList>
-              <GroupedRow
-                label={t("liveVoice.settings.house")}
-                checked={engine === "house"}
-                disabled={!editable || setEngine.isPending}
-                onPress={() => changeEngine("house")}
-              />
+              {view.house ? (
+                <GroupedRow
+                  label={t("liveVoice.settings.house")}
+                  checked={engine === "house"}
+                  disabled={!editable || setEngine.isPending}
+                  onPress={() => changeEngine("house")}
+                />
+              ) : null}
               <GroupedRow
                 label={t("liveVoice.settings.gptLive")}
                 checked={engine === "gpt-live"}
                 disabled={!editable || setEngine.isPending}
                 onPress={() => changeEngine("gpt-live")}
               />
+              {view.gemini ? (
+                <GroupedRow
+                  label={t("liveVoice.settings.gemini")}
+                  checked={gemini}
+                  disabled={!editable || setEngine.isPending}
+                  onPress={() => changeEngine("gemini")}
+                />
+              ) : null}
             </GroupedList>
             {engineError ? (
               <View style={styles.note}>
                 <Note icon="x">{engineError}</Note>
               </View>
             ) : (
-              <GroupedFooter>{house ? houseHint : t("liveVoice.settings.gptLiveHint")}</GroupedFooter>
+              <GroupedFooter>
+                {house ? houseHint : gemini ? geminiHint : t("liveVoice.settings.gptLiveHint")}
+              </GroupedFooter>
             )}
           </>
         ) : null}
@@ -315,7 +331,7 @@ export function VoiceSettingsScreen() {
           </>
         ) : null}
 
-        {!house ? (
+        {!house && !gemini ? (
           <>
             {wallet === "pays" ? null : <GroupedHeader>{t("settings.keyValue")}</GroupedHeader>}
             {wallet === "pays" ? null : (
@@ -452,7 +468,7 @@ export function VoiceSettingsScreen() {
             <GroupedHeader>{t("liveVoice.settings.voicesTitle")}</GroupedHeader>
             <GroupedList>
               {team.map((agent) => (
-                <AgentVoiceRow key={`${agent.id}-${engine}`} agent={agent} house={house} />
+                <AgentVoiceRow key={`${agent.id}-${engine}`} agent={agent} engine={engine} />
               ))}
             </GroupedList>
           </>
@@ -462,45 +478,27 @@ export function VoiceSettingsScreen() {
   );
 }
 
-function AgentVoiceRow({ agent, house }: { agent: Agent; house: boolean }) {
+function AgentVoiceRow({ agent, engine }: { agent: Agent; engine: LiveVoiceEngine }) {
   const { t, i18n } = useTranslation();
   const { orgId } = useOrg();
   const meId = useMeId();
   const failed = useErrorToast();
   const update = useUpdateAgent(orgId, agent.id);
   const mayEdit = managesAgent(agent) || (meId !== null && agent.ownerUserId === meId);
-  const pending = update.isPending ? (house ? update.variables?.houseVoice : update.variables?.voice) : undefined;
-  const current = pending ?? (house ? (agent.houseVoice ?? DEFAULT_HOUSE_VOICE) : liveVoiceFor(agent.id, agent.voice));
-  const label = house ? (houseVoiceInfo(current)?.label ?? current) : liveVoiceLabel(current);
+  const field = VOICE_FIELD[engine];
+  const pending = update.isPending ? update.variables?.[field] : undefined;
+  const current = pending ?? agentVoiceOf(agent, engine);
+  const label = voiceLabelOf(current);
 
   const choose = async () => {
     if (!mayEdit) return;
-    const lang = i18n.language.slice(0, 2);
-    const options = house
-      ? HOUSE_VOICE_CATALOG.map((v) => ({
-          key: v.id,
-          label: v.label,
-          sub: t(`liveVoice.voices.${v.presentation}`),
-        }))
-      : [...LIVE_VOICE_CATALOG]
-          .sort((a, b) => Number(b.lang === lang) - Number(a.lang === lang))
-          .map((v) => ({
-            key: v.id,
-            label: liveVoiceLabel(v.id),
-            sub: [t(`liveVoice.voices.${v.presentation}`), v.accent ? t(`liveVoice.voices.accent.${v.accent}`) : null]
-              .filter(Boolean)
-              .join(" · "),
-          }));
     const picked = await pickOne({
       title: t("liveVoice.settings.voiceOf", { name: agent.name }),
       value: current,
-      options,
+      options: voiceOptions(t, engine, i18n.language),
     });
     if (!picked || picked === current) return;
-    update.mutate(house ? { houseVoice: picked } : { voice: picked }, {
-      onSuccess: () => successHaptic(),
-      onError: failed,
-    });
+    update.mutate({ [field]: picked }, { onSuccess: () => successHaptic(), onError: failed });
   };
 
   return (
