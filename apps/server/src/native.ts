@@ -204,6 +204,18 @@ function lockFolder(dir: string): LockResult {
 const lockedMessage = (dir: string, pid: number) =>
   `Another agentes-server is using ${dir} (pid ${pid}). Stop it first, or use another folder (--data).`;
 
+const PARENT_CHECK_MS = 2000;
+
+/** Whether a process still runs (one we may not signal still does). */
+function parentAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
 /**
  * `--until-stdin-ends` (the desktop app on Windows, which has no SIGTERM): the end of stdin stops the server the
  * way SIGTERM does. The app closes it to stop the server, and it closes by itself when the app ends any other
@@ -219,6 +231,14 @@ function stopWhenStdinEnds(): { up: () => void } {
   };
   process.stdin.on("end", end).on("close", end).on("error", end);
   process.stdin.resume();
+  // The app that started it gone without its pipe closing here (seen on Windows: the server outlived the app and
+  // held the folder, so the next app's server couldn't start): its parent's end is the same request.
+  const parent = process.ppid;
+  if (parent > 1) {
+    setInterval(() => {
+      if (!parentAlive(parent)) end();
+    }, PARENT_CHECK_MS).unref();
+  }
   return {
     up: () => {
       up = true;
