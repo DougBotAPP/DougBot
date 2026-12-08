@@ -29,6 +29,7 @@ import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { useApi } from "@/api/context";
 import { openLivePage } from "@/components/live/open";
 import { SaveAsApp } from "@/components/local-apps/SaveAsApp";
 import { useOrg } from "@/components/org-context";
@@ -38,6 +39,7 @@ import { copyText } from "@/lib/context-menu";
 import { useToast } from "@/lib/toast";
 import { ArtifactMoreMenu, type DownloadFormat, useArtifactDownload, useDeleteArtifact } from "./ArtifactActions";
 import { useAuthorName, type ViewerItem } from "./ArtifactViewer";
+import { ImageLightbox } from "./ImageLightbox";
 import { useFileShare } from "./ShareDialog";
 import { UploadButton, useDriveUpload } from "./Upload";
 import { ArtifactContentView, TableEditor } from "./views";
@@ -48,12 +50,15 @@ export function ArtifactViewer({
   id,
   version,
   set,
+  details = false,
   onVersion,
   onMove,
   onClose,
 }: {
   id: string;
   version?: number | undefined;
+  /** A picture opens with its details beside it (Mídia). */
+  details?: boolean | undefined;
   /** The pictures it moves through (`ImageSet`): ‹ and › on the stage's sides, ← and →, a swipe, "2 de 4". */
   set?: ViewerItem[] | undefined;
   onVersion: (version: number | undefined) => void;
@@ -62,6 +67,7 @@ export function ArtifactViewer({
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
+  const api = useApi();
   const toast = useToast();
   const authorName = useAuthorName();
   const localAppsOn = useLocalAppsOn();
@@ -136,6 +142,15 @@ export function ArtifactViewer({
     if (active && active !== document.body && active.isConnected) return;
     const [ahead, back] = dir === 1 ? [nextRef, prevRef] : [prevRef, nextRef];
     (ahead.current ?? back.current)?.focus();
+  };
+  // A tile of the strip: straight to that one, the way the picture leaves following the order.
+  const jump = (item: ViewerItem) => {
+    const to = set?.findIndex((i) => i.id === item.id) ?? -1;
+    if (to < 0 || to === at) return;
+    flushSync(() => {
+      setMoved(to > at ? "next" : "prev");
+      onMove(item);
+    });
   };
   const moveRef = useRef(move);
   moveRef.current = move;
@@ -280,6 +295,63 @@ export function ArtifactViewer({
   );
   // On its way to its own page.
   if (liveId) return null;
+  // A picture or a clip opens as a gallery shows it, the file first (`ImageLightbox`).
+  if (image && a && a.content.kind === "file") {
+    const video = previewKind(a.content.contentType) === "video";
+    return (
+      <ImageLightbox
+        artifact={a}
+        picture={video ? null : api.artifacts.pictureUrl(org.id, a.id, { version: a.shownVersion, size: "view" })}
+        video={video}
+        details={details}
+        set={many ? set : undefined}
+        at={at}
+        viewerRef={viewerRef}
+        moved={moved}
+        prevRef={prevRef}
+        nextRef={nextRef}
+        onMove={move}
+        onJump={jump}
+        onDownload={download}
+        onShare={a.inDrive !== false ? () => share.open(a) : null}
+        onClose={onClose}
+        notes={
+          old && (
+            <div className="row lightbox__old" role="status">
+              <span className="small">{t("artifacts.viewing", { version: a.shownVersion, latest: a.version })}</span>
+              <Button size="sm" onClick={() => onVersion(undefined)}>
+                {t("artifacts.backToLatest")}
+              </Button>
+            </div>
+          )
+        }
+        content={
+          // A picture of the set starts afresh: fitted, its zoom gone.
+          <ArtifactContentView
+            key={a.id}
+            content={a.content}
+            title={a.title}
+            source={{ id: a.id, version: a.shownVersion, agentId: a.createdBy.id }}
+            onSwipe={many ? move : undefined}
+            onPull={onClose}
+          />
+        }
+        preload={set?.map((item, i) =>
+          Math.abs(i - at) <= PRELOAD_AHEAD ? (
+            <Preload key={item.id} item={item} bytes={item === prev || item === next} />
+          ) : null,
+        )}
+        versions={versioned && a.version > 1 ? <Versions artifact={a} onVersion={onVersion} /> : null}
+        more={<ArtifactMoreMenu artifact={a} onDelete={() => remover.ask(a)} />}
+        dialogs={
+          <>
+            {remover.dialog}
+            {share.dialog}
+          </>
+        }
+      />
+    );
+  }
   return (
     <DetailsDialog
       open

@@ -1433,7 +1433,8 @@
       "aiGov.incidents.fields.cause",
       "governance.data.protocols.lgpd.name",
       "liveVoice.settings.gemini",
-      "mediaGen.images"
+      "mediaGen.images",
+      "mediaGen.viewerFormat"
     ],
     "de": [
       "skills.computerPick",
@@ -2033,7 +2034,10 @@
       "audit.integrity.hash",
       "governance.data.protocols.lgpd.name",
       "liveVoice.settings.gemini",
-      "mediaGen.videos"
+      "mediaGen.videos",
+      "mediaGen.viewerDetails",
+      "mediaGen.viewerPrompt",
+      "mediaGen.viewerFormat"
     ],
     "it": [
       "skills.computerPick",
@@ -3316,7 +3320,10 @@
       "governance.tabs.data",
       "governance.data.protocols.lgpd.name",
       "governance.data.catalog.kindDatabase",
-      "liveVoice.settings.gemini"
+      "liveVoice.settings.gemini",
+      "mediaGen.viewerDetails",
+      "mediaGen.viewerPrompt",
+      "mediaGen.viewerModel"
     ],
     "ja": [
       "wallet.title",
@@ -4470,7 +4477,11 @@
       "aiGov.incidents.fields.status",
       "governance.tabs.data",
       "governance.data.protocols.lgpd.name",
-      "liveVoice.settings.gemini"
+      "liveVoice.settings.gemini",
+      "mediaGen.viewerEdit",
+      "mediaGen.viewerPrompt",
+      "mediaGen.viewerModel",
+      "mediaGen.viewerFormat"
     ],
     "tr": [
       "wallet.title",
@@ -4760,7 +4771,8 @@
       "aiGov.card.model",
       "aiGov.card.tier",
       "governance.data.protocols.lgpd.name",
-      "liveVoice.settings.gemini"
+      "liveVoice.settings.gemini",
+      "mediaGen.viewerModel"
     ],
     "pl": [
       "wallet.title",
@@ -5169,7 +5181,9 @@
       "audit.integrity.hash",
       "aiGov.card.model",
       "governance.data.protocols.lgpd.name",
-      "liveVoice.settings.gemini"
+      "liveVoice.settings.gemini",
+      "mediaGen.viewerModel",
+      "mediaGen.viewerFormat"
     ],
     "ru": [
       "wallet.title",

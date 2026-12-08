@@ -26,6 +26,7 @@ import {
   modelBrand,
   NO_MEDIA_FILES,
   pickMediaMode,
+  useArtifact,
   useDriveMediaRef,
   useGenerateMedia,
   useMediaGenerations,
@@ -57,7 +58,8 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
-import { useArtifactViewer } from "@/components/artifacts/artifact-viewer-context";
+import { useArtifactViewer, type ViewerItem } from "@/components/artifacts/artifact-viewer-context";
+import type { MediaMake } from "@/components/artifacts/ImageLightbox";
 import { ErrorState, LoadingCards } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { PackPicker, PackTrust, useTopupReturnHere } from "@/components/wallet/PackPicker";
@@ -77,8 +79,32 @@ export function MediaPage() {
   const { org } = useOrg();
   const overview = useMediaOverview(org.id);
   const [buying, setBuying] = useState(false);
-  const search = useSearch({ strict: false }) as { topup?: string; ref?: string; refKind?: "image" | "video" };
+  const search = useSearch({ strict: false }) as {
+    topup?: string;
+    ref?: string;
+    refKind?: "image" | "video";
+    make?: MediaMake;
+  };
   const fmt = (n: number) => n.toLocaleString(i18n.language);
+  // A file brought here (the chat's "Usar na Mídia", the viewer's Variar, Editar, Virar vídeo) starts the form afresh
+  // with it, and stays the form's after it leaves the address: brought again, even while here, it starts again.
+  const arrivalOf = (n: number) =>
+    search.ref
+      ? { id: search.ref, kind: search.refKind ?? "image", ...(search.make ? { make: search.make } : {}), n }
+      : null;
+  const [arrival, setArrival] = useState(() => arrivalOf(1));
+  const seen = useRef(search.ref ? `${search.ref}|${search.make ?? ""}` : "");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the address is what changes; arrivalOf reads it
+  useEffect(() => {
+    if (!search.ref) {
+      seen.current = "";
+      return;
+    }
+    const key = `${search.ref}|${search.make ?? ""}`;
+    if (key === seen.current) return;
+    seen.current = key;
+    setArrival((a) => arrivalOf((a?.n ?? 0) + 1));
+  }, [search.ref, search.refKind, search.make]);
   // Back from Mercado Pago: said once, then `?topup` leaves the address (the same as Doug Wallet's page).
   const { pending } = useTopupReturnHere(search.topup, "/org/$orgId/media");
 
@@ -130,10 +156,11 @@ export function MediaPage() {
       {data && (
         <div className="media-layout">
           <MediaForm
+            key={arrival?.n ?? 0}
             models={data.models}
             balance={data.balance}
             onTopUp={data.canTopUp ? () => setBuying(true) : undefined}
-            from={search.ref ? { id: search.ref, kind: search.refKind ?? "image" } : undefined}
+            from={arrival ?? undefined}
           />
           <MediaGallery models={data.models} />
         </div>
@@ -184,14 +211,17 @@ function MediaForm({
   balance: number;
   /** Opens the top-up, where the person may buy credits. */
   onTopUp?: () => void;
-  /** A Drive file brought from the chat ("Usar na Mídia"): it goes in as the first reference. */
-  from?: { id: string; kind: MediaGenKind };
+  /**
+   * A Drive file brought from the chat ("Usar na Mídia") or the viewer: it goes in as the first reference. `make`: a
+   * picture's same prompt again (`vary`), a change in words (`edit`), or a clip that starts on it (`video`).
+   */
+  from?: { id: string; kind: MediaGenKind; make?: MediaMake };
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const api = useApi();
   const toast = useToast();
-  const [kind, setKind] = useState<MediaGenKind>(from?.kind ?? "image");
+  const [kind, setKind] = useState<MediaGenKind>(from?.make === "video" ? "video" : (from?.kind ?? "image"));
   const ofKind = models.filter((m) => m.kind === kind);
   const [modelId, setModelId] = useState<string | undefined>(undefined);
   const model = ofKind.find((m) => m.id === modelId) ?? ofKind[0];
@@ -208,6 +238,21 @@ function MediaForm({
   const promptRef = useRef<HTMLTextAreaElement>(null);
   const upload = useUploadMediaRef(org.id);
   const fromDrive = useDriveMediaRef(org.id);
+  // "Variar": the picture's own prompt, model and shape, the picture itself as the reference.
+  const varied = useArtifact(org.id, from?.make === "vary" ? from.id : null).data?.generation;
+  const variedOnce = useRef(false);
+  useEffect(() => {
+    if (!varied || variedOnce.current) return;
+    variedOnce.current = true;
+    setPrompt(varied.prompt);
+    if (models.some((m) => m.id === varied.model && m.kind === "image")) setModelId(varied.model);
+    if (varied.quality) setQuality(varied.quality);
+    if (varied.aspect) setAspect(varied.aspect);
+  }, [varied, models]);
+  // Brought here to change it in words: the prompt waits for them.
+  useEffect(() => {
+    if (from?.make) promptRef.current?.focus();
+  }, [from?.make]);
   const generate = useGenerateMedia(org.id);
 
   // A choice the new model doesn't have falls back to its own default.
@@ -724,6 +769,10 @@ function MediaGallery({ models }: { models: MediaModel[] }) {
     if (last?.label === label) last.items.push(g);
     else days.push({ label, items: [g] });
   }
+  // A picture opens among the pictures shown, in their order, to move through them.
+  const pictures = items.flatMap((g) =>
+    g.kind === "image" && g.status === "succeeded" && g.artifactId ? [{ id: g.artifactId }] : [],
+  );
   return (
     <section className="media-gallery" aria-label={t("mediaGen.gallery")}>
       <div className="media-gallery__bar">
@@ -761,7 +810,7 @@ function MediaGallery({ models }: { models: MediaModel[] }) {
               <GroupHeading title={day.label} count={day.items.length} level={3} />
               <ul className="media-grid">
                 {day.items.map((g) => (
-                  <GenerationItem key={g.id} g={g} model={models.find((m) => m.id === g.model)} />
+                  <GenerationItem key={g.id} g={g} model={models.find((m) => m.id === g.model)} pictures={pictures} />
                 ))}
               </ul>
             </section>
@@ -788,7 +837,16 @@ function useElapsed(since: string, on: boolean): string {
 const refusedByService = (error: string | null) => Boolean(error && /refus|policy|violat|moderat|safety/i.test(error));
 
 /** One generation: its tile (the picture, the clip, or where it stands) and what it was asked, under it. */
-function GenerationItem({ g, model }: { g: MediaGenerationView; model: MediaModel | undefined }) {
+function GenerationItem({
+  g,
+  model,
+  pictures,
+}: {
+  g: MediaGenerationView;
+  model: MediaModel | undefined;
+  /** The pictures shown, a picture opening among them. */
+  pictures: ViewerItem[];
+}) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const api = useApi();
@@ -822,7 +880,12 @@ function GenerationItem({ g, model }: { g: MediaGenerationView; model: MediaMode
             className="media-tile media-tile--ready"
             style={{ "--tile-ratio": ratio } as React.CSSProperties}
             aria-label={t("mediaGen.open", { name: fileTitleOf(g) })}
-            onClick={() => g.artifactId && viewer.open(g.artifactId)}
+            onClick={() =>
+              g.artifactId &&
+              viewer.open(g.artifactId, undefined, g.kind === "image" && pictures.length > 1 ? pictures : undefined, {
+                details: true,
+              })
+            }
           >
             {g.kind === "image" ? (
               <img src={url} alt="" loading="lazy" onError={() => setGone(true)} />
