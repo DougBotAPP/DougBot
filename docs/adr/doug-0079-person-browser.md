@@ -182,4 +182,4 @@ The owner found the panel of the addendum above did not read as DougBot. It now 
 values of `vidro.css` (docs/adr/doug-0055-redesign-vidro.md) with its grain, dark as the app opens, and a chat app's
 layout: the agent as the app's header pill, a first look with one question and the usual work as chips, the person's
 words in the app's graphite bubble and the agent's answer at the column's width, what the agent does and asks as a
-glass card over the composer, and the page it works on as the composer's first line, a chip as an attachment would be.
+glass card over the composer. No line for the page: the panel belongs to its tab, so the page is the one beside it. Beside the agent's name, its AI, as the app's picker: Automático or a model the workspace can use (`GET …/models`), saved on the agent (`PATCH …/agents/{id}`) with a key of the model's provider; shown only for an agent on an API model this person may change, a computer's brain being changed in the app.

@@ -7,8 +7,10 @@ import {
   agentsOf,
   createApi,
   dmWith,
+  keysOf,
   type Message,
   messagesOf,
+  modelsOf,
   myOrgs,
   type Org,
 } from "./api";
@@ -175,10 +177,10 @@ const ui = {
   send: null as HTMLButtonElement | null,
   marks: null as HTMLElement | null,
   conn: null as HTMLElement | null,
-  here: null as HTMLElement | null,
   headFace: null as HTMLElement | null,
   markButton: null as HTMLButtonElement | null,
   xBar: null as HTMLElement | null,
+  modelPick: null as HTMLElement | null,
 };
 
 /** The agents' own colors (`AGENT_COLORS` in packages/tokens), as the panel paints a face. */
@@ -224,28 +226,6 @@ function face(a: Agent, size: "s" | "m" | "l"): HTMLElement {
   node.classList.add("face--photo");
   node.append(img);
   return node;
-}
-
-/** "Nesta aba": the page the agent works on, a chip in the composer, kept up to date as the tab moves. */
-async function drawHere() {
-  const box = ui.here;
-  if (!box || tabId === undefined) return;
-  const tab = await chrome.tabs.get(tabId).catch(() => undefined);
-  const info = tabInfo(tab);
-  const tile = el("span", { className: "here__tile" });
-  if (!info) {
-    tile.append(icon("globe", 14));
-    box.title = t("panelHereNone");
-    box.replaceChildren(tile, el("span", { className: "here__title here__title--quiet" }, t("panelHereChrome")));
-    return;
-  }
-  if (tab?.favIconUrl?.startsWith("http")) {
-    const img = el("img", { className: "here__icon", src: tab.favIconUrl, alt: "" });
-    img.addEventListener("error", () => img.replaceWith(icon("globe", 14)));
-    tile.append(img);
-  } else tile.append(icon("globe", 14));
-  box.title = `${t("panelHere")} · ${info.url}`;
-  box.replaceChildren(tile, el("span", { className: "here__title" }, info.title || host(info.url)));
 }
 
 /** What a first look offers: the usual browser work in one click. */
@@ -325,6 +305,7 @@ function drawShell(orgs: Org[], org: Org, list: Agent[]) {
     const nextFace = face(found, "s");
     ui.headFace?.replaceWith(nextFace);
     ui.headFace = nextFace;
+    void drawModelPick();
     const p = await prefs();
     await savePrefs({ ...p, agentId: { ...(p.agentId ?? {}), [orgId]: found.id } });
     void openChat(startSeq);
@@ -344,6 +325,9 @@ function drawShell(orgs: Org[], org: Org, list: Agent[]) {
     };
     head.append(el("label", { className: "pick-wrap pick-wrap--org" }, pickOrg, icon("down", 14)));
   }
+  ui.modelPick = el("span", { className: "model-pick", hidden: true } as Partial<HTMLSpanElement>);
+  head.append(ui.modelPick);
+  void drawModelPick();
   const openApp = el("a", { className: "head__open", target: "_blank", title: t("panelOpenApp") }, icon("open", 16));
   openApp.setAttribute("aria-label", t("panelOpenApp"));
   openApp.addEventListener("click", (e) => {
@@ -374,12 +358,10 @@ function drawShell(orgs: Org[], org: Org, list: Agent[]) {
     icon("mark", 16),
     el("span", {}, t("panelMark")),
   );
-  ui.here = el("div", { className: "here" });
   ui.xBar = el("div", { className: "bar", hidden: true } as Partial<HTMLDivElement>);
   const agentBar = el("div", { className: "bar bar--agent", hidden: true } as Partial<HTMLDivElement>);
   agentBar.setAttribute("role", "status");
-  // As a chat app's: the conversation, then what the agent does and asks right over the composer, the page it works
-  // on as the composer's first line.
+  // As a chat app's: the conversation, then what the agent does and asks right over the composer.
   const composer = el(
     "div",
     { className: "composer" },
@@ -389,16 +371,64 @@ function drawShell(orgs: Org[], org: Org, list: Agent[]) {
     el(
       "div",
       { className: "box" },
-      ui.here,
       ui.input,
       el("div", { className: "row" }, ui.markButton, el("span", { className: "row__gap" }), ui.send),
     ),
   );
   show(head, ui.conn, ui.list, composer);
-  void drawHere();
   void drawXOffer();
   drawSendButton();
   ui.input.focus();
+}
+
+/**
+ * The agent's AI beside its name, as the app's picker (`GET …/models`, `PATCH …/agents/{id}`): Automático or a model
+ * the workspace can use, kept on a key of the model's provider. Only for an agent on an API model that this person
+ * may change; a computer's brain is changed in the app.
+ */
+async function drawModelPick() {
+  const box = ui.modelPick;
+  const a = agent;
+  if (!box || !api || !orgId || !a) return;
+  box.hidden = true;
+  box.replaceChildren();
+  if (!a.canEdit || (a.brain?.kind && a.brain.kind !== "model")) return;
+  const models = await modelsOf(api, orgId).catch(() => null);
+  if (!models || agent !== a || models.length === 0) return;
+  const current = a.model || "auto";
+  const select = el("select", { className: "pick pick--model", title: t("panelModel") });
+  select.setAttribute("aria-label", t("panelModel"));
+  select.append(el("option", { value: "auto", selected: current === "auto" }, t("panelModelAuto")));
+  const providers = [...new Set(models.map((m) => m.provider))];
+  for (const provider of providers) {
+    const list = models.filter((m) => m.provider === provider);
+    const group: HTMLElement = providers.length > 1 ? el("optgroup", { label: provider }) : select;
+    for (const m of list) group.append(el("option", { value: m.id, selected: m.id === current }, m.label));
+    if (group !== select) select.append(group);
+  }
+  if (current !== "auto" && !models.some((m) => m.id === current))
+    select.append(el("option", { value: current, selected: true }, current));
+  let shown = current;
+  select.onchange = async () => {
+    const next = select.value;
+    const chosen = models.find((m) => m.id === next);
+    const keys = chosen ? await keysOf(api as NonNullable<typeof api>, orgId as string) : null;
+    const key = chosen && keys ? keys.find((k) => k.provider === chosen.provider) : undefined;
+    try {
+      await api?.send("PATCH", `/organizations/${orgId}/agents/${a.id}`, {
+        model: next,
+        ...(key ? { credentialId: key.id } : {}),
+      });
+      a.model = next;
+      shown = next;
+      select.title = t("panelModel");
+    } catch {
+      select.value = shown;
+      select.title = t("panelModelFailed");
+    }
+  };
+  box.replaceChildren(select, icon("down", 12));
+  box.hidden = false;
 }
 
 function fitInput() {
@@ -983,6 +1013,7 @@ async function followXReply(sent: XReplySent | undefined) {
   const nextFace = face(found, "s");
   ui.headFace?.replaceWith(nextFace);
   ui.headFace = nextFace;
+  void drawModelPick();
   void openChat(startSeq);
 }
 
@@ -1021,7 +1052,6 @@ chrome.tabs.onUpdated.addListener((updated, change, tab) => {
     });
   }
   if (updated !== tabId) return;
-  if (change.title !== undefined || change.url !== undefined || change.favIconUrl !== undefined) void drawHere();
   if (change.url !== undefined) void drawXOffer();
   if (change.url && marking.url && change.url !== marking.url && marking.annotations.length > 0) void clearMarks();
 });

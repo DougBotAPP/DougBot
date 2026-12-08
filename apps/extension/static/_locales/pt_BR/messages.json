@@ -417,6 +417,15 @@
   "panelWorkspace": {
     "message": "Espaço de trabalho"
   },
+  "panelModel": {
+    "message": "IA do agente"
+  },
+  "panelModelAuto": {
+    "message": "Automático"
+  },
+  "panelModelFailed": {
+    "message": "Não deu para trocar a IA. Tente de novo."
+  },
   "panelAgent": {
     "message": "Agente"
   },
@@ -449,17 +458,8 @@
   "panelMarkHint": {
     "message": "Marque pontos na página para o agente ver o que você quer dizer"
   },
-  "panelHere": {
-    "message": "Nesta aba"
-  },
-  "panelHereNone": {
-    "message": "Uma página do Chrome. Abra um site nesta aba."
-  },
   "panelHelp": {
     "message": "Como posso ajudar nesta página?"
-  },
-  "panelHereChrome": {
-    "message": "Página do Chrome"
   },
   "panelHello": {
     "message": "Oi! Sou o $NAME$.",

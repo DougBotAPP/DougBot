@@ -64,6 +64,33 @@ export interface Agent {
   builtin?: unknown;
   appearance?: { color?: string };
   photo?: string | null;
+  /** Its API model (`auto`: each run picks), when `brain.kind` is `model`; a computer's brain otherwise. */
+  model?: string | null;
+  brain?: { kind?: string } | null;
+  /** Whether this person may change it (its AI among the rest). */
+  canEdit?: boolean;
+}
+
+/** A model the workspace can use, as the app's picker lists it (`GET …/models`). */
+export interface ModelChoice {
+  id: string;
+  label: string;
+  provider: string;
+}
+
+export async function modelsOf(api: Api, orgId: string): Promise<ModelChoice[]> {
+  const out = await api.get<{ models: (ModelChoice & { available: boolean })[] }>(`/organizations/${orgId}/models`);
+  return (out.models ?? []).filter((m) => m.available).map(({ id, label, provider }) => ({ id, label, provider }));
+}
+
+/** The workspace's provider keys, to keep an agent on a key of its new model's provider. Null: not readable here. */
+export async function keysOf(api: Api, orgId: string): Promise<{ id: string; provider: string }[] | null> {
+  const out = await api
+    .get<{ credentials: { id: string; provider: string; revokedAt: string | null }[] }>(
+      `/organizations/${orgId}/credentials`,
+    )
+    .catch(() => null);
+  return out ? out.credentials.filter((c) => !c.revokedAt) : null;
 }
 
 export interface Message {
