@@ -361,9 +361,10 @@ describe("the door the pages knock on", () => {
   });
 
   test("the cover and the main window's tables", () => {
-    expect(COVER_COMMANDS).toHaveLength(13);
+    expect(COVER_COMMANDS).toHaveLength(14);
     expect(Object.keys(MAIN_COMMANDS)).toHaveLength(6);
     expect(capabilityAllows("main-cover", "cover_retry")).toBe(true);
+    expect(capabilityAllows("main-cover", "cover_check_page")).toBe(true);
     expect(capabilityAllows("main-cover", "runners_list")).toBe(false);
     expect(capabilityAllows("main", "this_mac")).toBe(false);
     for (const label of APP_WINDOWS) {
