@@ -13,7 +13,7 @@ import {
   type WhatsAppAccountRow,
   type WhatsAppDeps,
 } from "./accounts";
-import { whatsappAgentState } from "./agent";
+import { setWhatsAppChatAgent, whatsappAgentState } from "./agent";
 import { deliverWhatsAppText, WHATSAPP_TEXT_MAX, whatsappJidOf } from "./conversations";
 import { fetchWhatsAppFile, sendWhatsAppArtifact, WHATSAPP_FILE_KINDS, whatsappFileName } from "./files";
 import { storeWhatsAppMessage } from "./inbound";
@@ -160,7 +160,7 @@ function chatLine(account: WhatsAppAccountRow, chat: typeof schema.whatsappChats
     state === "person"
       ? `waiting for a person${chat.agentNote ? `: ${chat.agentNote}` : ""}`
       : state === "quiet"
-        ? "a person is handling it"
+        ? "a person is handling it (whatsapp_agent with `on` gives it back)"
         : state === "off"
           ? "agent off here"
           : state === "on"
@@ -700,6 +700,70 @@ function suggestTool(deps: WhatsAppToolDeps): ToolDefinition {
   };
 }
 
+/** A pause's longest through the tool: a week (the app allows a month). */
+const AGENT_PAUSE_MAX = 7 * 24 * 60;
+
+/**
+ * The number's agent on, off or paused in one conversation, for the person behind the run: the same switch the
+ * app's conversation has (`setWhatsAppChatAgent`, which checks that person is on the number). On clears whatever
+ * kept it quiet there (someone writing on the phone, a handoff, a pause); in a group it then answers once called.
+ */
+function agentTool(deps: WhatsAppToolDeps): ToolDefinition {
+  return {
+    name: "whatsapp_agent",
+    description:
+      'Turn the number\'s agent on, off, or pause it for a while in one WhatsApp conversation, when the person you work for asks ("ativa o agente nesse grupo", "deixa comigo essa conversa"). `on` gives the conversation back to the agent: it clears "a person is handling it" (someone wrote on the phone), a handoff or a pause; in a group the agent then answers whenever it is called. Sends nothing to WhatsApp.',
+    scope: "",
+    inputSchema: {
+      type: "object",
+      required: ["conversation", "mode"],
+      properties: {
+        conversation: { type: "string", description: "The conversation's id (from whatsapp_conversations)." },
+        mode: { type: "string", enum: ["on", "off", "pause"] },
+        minutes: {
+          type: "integer",
+          minimum: 1,
+          maximum: AGENT_PAUSE_MAX,
+          description: "With `pause`: for how long; then it is on again by itself.",
+        },
+      },
+      additionalProperties: false,
+    },
+    async execute(input, ctx) {
+      try {
+        const person = await runPerson(ctx.db, ctx.orgId, ctx.runId).catch(() => null);
+        if (!person) return { content: "Only a person can change who answers a conversation.", isError: true };
+        const found = await chatIn(ctx, await whatsappNumbersFor(ctx), str(input.conversation));
+        if (!found) return { content: "No such conversation on a number you may see.", isError: true };
+        const { chat, account } = found;
+        const mode = str(input.mode);
+        if (mode !== "on" && mode !== "off" && mode !== "pause") {
+          return { content: "Say `on`, `off` or `pause`.", isError: true };
+        }
+        const minutes = mode === "pause" ? int(input.minutes, 60, AGENT_PAUSE_MAX) : null;
+        await setWhatsAppChatAgent(deps, person, ctx.orgId, account.id, chat.id, mode === "on", minutes);
+        const who = chat.name || phoneOf(chat.jid) || "the conversation";
+        const nobody = whatsappAgentState(account, chat).state === null;
+        const after =
+          mode === "on" && nobody
+            ? " The number has no agent answering, so nobody answers there until one is set in the app."
+            : mode === "on" && chat.group
+              ? " In a group it answers when someone calls it (by name, a mention or a reply to it)."
+              : "";
+        const done =
+          mode === "on"
+            ? `The agent answers again in ${who} on "${account.label}".`
+            : mode === "pause"
+              ? `The agent is paused in ${who} on "${account.label}" for ${minutes} minutes.`
+              : `The agent is off in ${who} on "${account.label}" until someone turns it on.`;
+        return { content: `${done}${after}`, data: { whatsappChatId: chat.id } };
+      } catch (error) {
+        return failed(error);
+      }
+    },
+  };
+}
+
 /**
  * The WhatsApp tools for a run: listed only when the agent may see a number. A run nobody is behind (a routine) reads
  * and may leave reply suggestions (`whatsapp_suggest`); sending (`whatsapp_send`) needs a person behind the run as
@@ -714,7 +778,7 @@ export function createWhatsAppToolSource(deps: WhatsAppToolDeps | null): ToolSou
       if (numbers.length === 0) return [];
       const base = [listTool(), readTool(), searchTool(), openFileTool(deps), suggestTool(deps)];
       if (ctx.background) return base;
-      return [...base, sendTool(deps)];
+      return [...base, agentTool(deps), sendTool(deps)];
     },
   };
 }

@@ -449,6 +449,8 @@ const INTERNAL_BY_NAME: Readonly<Record<string, InternalArea>> = {
   generate_video: "media",
   // Leaving a reply suggestion inside a WhatsApp chat sends nothing to WhatsApp (docs/adr/doug-0141-whatsapp-suggest-mode.md).
   whatsapp_suggest: "whatsapp",
+  // Who answers one WhatsApp conversation, for the person behind the run (the app's own switch): sends nothing.
+  whatsapp_agent: "whatsapp",
 };
 
 /** Built-in scopes of internal changes (`issues:write` → issues…). */
