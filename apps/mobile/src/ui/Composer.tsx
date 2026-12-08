@@ -1,6 +1,7 @@
 import { joinDrafts, tooLongText, tooLongToSend } from "@dougbot/client/lib/message-length";
 import { applyFormat, FORMAT_KINDS, type FormatKind } from "@dougbot/ui/format";
 import { Canvas, Circle, Group, Path, Skia, vec } from "@shopify/react-native-skia";
+import { GlassView } from "expo-glass-effect";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -38,6 +39,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { PixelStop } from "@/agent/PixelMarks";
 import { showCaught } from "@/lib/caught";
 import { readValueSync, STORED, writeValueSync } from "@/lib/storage";
+import type { FloatingMenuGroup } from "./FloatingMenu";
 import { Glass } from "./Glass";
 import { glassLook } from "./glass-look";
 import { haptics } from "./haptics";
@@ -45,7 +47,9 @@ import { Icon, type IconName } from "./Icon";
 import { BottomEdgeGlow } from "./motion/BottomEdgeGlow";
 import { BOTTOM_GLOW_HALO_H } from "./motion/header-polish";
 import { SendPop, useSendPop } from "./motion/send-pop";
+import { NATIVE_FIELD, NativeField, type NativeFieldHandle } from "./NativeField";
 import { PressScale } from "./PressScale";
+import { SystemMenu } from "./SystemMenu";
 import { spliceWords } from "./splice-words";
 import { systemText } from "./Text";
 import { useTheme } from "./theme";
@@ -106,6 +110,11 @@ export interface ComposerProps {
   working?: ComposerWorking | null;
   /** The "+" for attachments and actions; left out where there are none (the agent's computer). */
   onPlus?: () => void;
+  /**
+   * What the "+" offers, in the system's own menu opened from the button itself (iOS's, Android's): a tap there no
+   * longer calls `onPlus` (docs/adr/doug-0070-native-chrome.md, addendum 2026-12-07). Kept the same between renders.
+   */
+  plusMenu?: readonly FloatingMenuGroup[];
   /**
    * Pills above the field while it is empty; tapping one puts its `text` (default: the `label`) in the field
    * ("Pedir revisão do Caio" fills "Pede para o Caio revisar antes").
@@ -322,6 +331,7 @@ export function Composer({
   onSend,
   working = null,
   onPlus,
+  plusMenu,
   suggestions,
   float,
   inputNativeID,
@@ -368,6 +378,9 @@ export function Composer({
   const [focused, setFocused] = useState(false);
   const [taught, setTaught] = useState(() => readValueSync(STORED.stopSendTaught) === "1");
   const input = useRef<TextInputInstance | null>(null);
+  // iOS 26's own field (`NATIVE_FIELD`): the words live in it too, and what the composer puts in goes through it.
+  const native = useRef<NativeFieldHandle | null>(null);
+  const focusField = () => (NATIVE_FIELD ? native.current?.focus() : input.current?.focus());
   const prefillAt = prefill?.at;
   // biome-ignore lint/correctness/useExhaustiveDependencies: once per request (its time), whatever the text
   useEffect(() => {
@@ -377,10 +390,11 @@ export function Composer({
     const next = prefill.join ? joinDrafts(handed, current) : current.trim() ? current : handed;
     // Words handed in put the caret at their end (a dictation goes after them); a field left as it was keeps its caret.
     if (next !== current) put(next);
-    input.current?.focus();
+    focusField();
   }, [prefillAt]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per request (its time)
   useEffect(() => {
-    if (focusAt) input.current?.focus();
+    if (focusAt) focusField();
   }, [focusAt]);
   const insertAt = insert?.at;
   const caretRef = useRef(caret);
@@ -392,7 +406,7 @@ export function Composer({
     const at = Math.min(caretRef.current, text.length);
     const next = spliceWords(text, at, words);
     put(next.text, next.caret);
-    input.current?.focus();
+    focusField();
   }, [insertAt]);
   const typed = text.trim().length > 0;
   const has = typed || sendEmpty;
@@ -415,6 +429,7 @@ export function Composer({
     setText(next);
     setCaret(at);
     setSelection({ start: at, end: at });
+    if (NATIVE_FIELD) native.current?.set(next, at);
   };
 
   const send = (how: SendHow) => {
@@ -460,6 +475,10 @@ export function Composer({
     setCaret(next.end);
     setRange({ start: next.start, end: next.end });
     setSelection({ start: next.start, end: next.end });
+    if (NATIVE_FIELD) {
+      native.current?.set(next.value, next.end);
+      native.current?.select(next.start, next.end);
+    }
   };
 
   const pick = (handle: string) => {
@@ -597,11 +616,18 @@ export function Composer({
           style={[
             styles.field,
             {
-              paddingLeft: (onPlus ? INSET : NO_PLUS_LEFT) - EDGE_BORDER,
+              paddingLeft: (onPlus || plusMenu ? INSET : NO_PLUS_LEFT) - EDGE_BORDER,
               paddingRight: INSET - EDGE_BORDER,
               borderWidth: EDGE_BORDER,
             },
-            focused ? { borderColor: colors.greenGlow } : scheme === "dark" ? DARK_COMPOSER_RIM : rim.rim,
+            // The system's glass draws its own edge: ours only around the app's surface.
+            NATIVE_FIELD
+              ? styles.noRim
+              : focused
+                ? { borderColor: colors.greenGlow }
+                : scheme === "dark"
+                  ? DARK_COMPOSER_RIM
+                  : rim.rim,
           ]}
         >
           {/*
@@ -609,18 +635,54 @@ export function Composer({
            * dictation's overlay holds the field, the words and "+" go invisible under it and the overlay draws no
            * surface: it sits on this same glass on every platform (iOS 26's Liquid Glass, the blur, Android's color).
            */}
-          <Glass liquid style={styles.fieldGlass} />
-          <BottomEdgeGlow insetFraction={0.1} impulse={sendPop.count} style={styles.fieldGlow} />
-          {/* The "+" button, inside the field at its start. */}
-          {onPlus ? (
+          {NATIVE_FIELD ? (
+            // iOS 26's own Liquid Glass, one view, as the system's Messages field (doug-0070's addendum 2026-12-07):
+            // the only glass the app keeps while everything else stays solid (doug-0147).
+            <GlassView
+              glassEffectStyle="regular"
+              isInteractive={false}
+              colorScheme={scheme}
+              style={styles.fieldGlass}
+            />
+          ) : (
+            <>
+              <Glass liquid style={styles.fieldGlass} />
+              <BottomEdgeGlow insetFraction={0.1} impulse={sendPop.count} style={styles.fieldGlow} />
+            </>
+          )}
+          {/* The "+" button, inside the field at its start: the system's menu opens from it when it has one. */}
+          {plusMenu && !holding ? (
+            <SystemMenu
+              groups={plusMenu}
+              style={styles.plusMenu}
+              label={t("mobile.a11y.attach")}
+              {...(onPlus ? { fallback: onPlus } : {})}
+            >
+              <View
+                // Inside iOS's menu the trigger speaks for itself; elsewhere the press around it does.
+                {...(Platform.OS === "ios"
+                  ? {
+                      accessible: true,
+                      accessibilityRole: "button" as const,
+                      accessibilityLabel: t("mobile.a11y.attach"),
+                    }
+                  : {})}
+                style={[styles.plus, NATIVE_FIELD && styles.clearWell]}
+              >
+                <View style={styles.center}>
+                  <Icon name="plus" size={NATIVE_FIELD ? 20 : 18} color={colors.ink2} />
+                </View>
+              </View>
+            </SystemMenu>
+          ) : onPlus || plusMenu ? (
             <PressScale
               to={0.9}
               onPress={onPlus}
-              disabled={holding}
+              disabled={holding || !onPlus}
               accessibilityRole="button"
               accessibilityLabel={t("mobile.a11y.attach")}
               hitSlop={BUTTON_HIT_SLOP}
-              style={[styles.plus, holding && styles.underOverlay]}
+              style={[styles.plus, NATIVE_FIELD && styles.clearWell, holding && styles.underOverlay]}
               {...(holding ? UNDER_OVERLAY_A11Y : {})}
             >
               <View style={styles.center}>
@@ -630,43 +692,67 @@ export function Composer({
           ) : null}
           {/* The placeholder is ours, on one line (cut with "…"): a long one wrapped and grew the empty field. */}
           <View style={[styles.inputBox, holding && styles.underOverlay]} {...(holding ? UNDER_OVERLAY_A11Y : {})}>
-            {!text ? (
-              <View style={styles.placeholder} pointerEvents="none">
-                <RNText
-                  numberOfLines={1}
+            {NATIVE_FIELD ? (
+              <NativeField
+                ref={native}
+                initial={text}
+                placeholder={placeholder}
+                color={colors.ink}
+                caret={colors.greenText}
+                scheme={scheme}
+                hidden={holding}
+                minHeight={SEND}
+                onChange={(next, echo) => {
+                  setText(next);
+                  if (!echo && next.trim()) onType?.(next);
+                }}
+                onSelection={(sel) => {
+                  setCaret(sel.end);
+                  setRange(sel);
+                }}
+                onFocusChange={setFocused}
+              />
+            ) : (
+              <>
+                {!text ? (
+                  <View style={styles.placeholder} pointerEvents="none">
+                    <RNText
+                      numberOfLines={1}
+                      maxFontSizeMultiplier={INPUT_MAX_SCALE}
+                      style={[placeholderText, { color: colors.faint }]}
+                    >
+                      {placeholder}
+                    </RNText>
+                  </View>
+                ) : null}
+                <TextInput
+                  ref={input}
+                  {...(inputNativeID ? { nativeID: inputNativeID } : {})}
+                  value={text}
+                  onChangeText={(next) => {
+                    setText(next);
+                    if (next.trim()) onType?.(next);
+                  }}
+                  {...(selection ? { selection } : {})}
+                  onSelectionChange={(e) => {
+                    setCaret(e.nativeEvent.selection.end);
+                    setRange(e.nativeEvent.selection);
+                    if (selection) setSelection(undefined);
+                  }}
+                  multiline
+                  textAlignVertical="center"
+                  // A browser's textarea starts two rows tall: one row, so a one-line field keeps its words on the
+                  // buttons' middle (the phones size it from the text already).
+                  {...(Platform.OS === "web" ? { numberOfLines: 1 } : {})}
+                  onFocus={() => setFocused(true)}
+                  onBlur={() => setFocused(false)}
+                  keyboardAppearance={scheme}
+                  accessibilityLabel={placeholder}
                   maxFontSizeMultiplier={INPUT_MAX_SCALE}
-                  style={[placeholderText, { color: colors.faint }]}
-                >
-                  {placeholder}
-                </RNText>
-              </View>
-            ) : null}
-            <TextInput
-              ref={input}
-              {...(inputNativeID ? { nativeID: inputNativeID } : {})}
-              value={text}
-              onChangeText={(next) => {
-                setText(next);
-                if (next.trim()) onType?.(next);
-              }}
-              {...(selection ? { selection } : {})}
-              onSelectionChange={(e) => {
-                setCaret(e.nativeEvent.selection.end);
-                setRange(e.nativeEvent.selection);
-                if (selection) setSelection(undefined);
-              }}
-              multiline
-              textAlignVertical="center"
-              // A browser's textarea starts two rows tall: one row, so a one-line field keeps its words on the
-              // buttons' middle (the phones size it from the text already).
-              {...(Platform.OS === "web" ? { numberOfLines: 1 } : {})}
-              onFocus={() => setFocused(true)}
-              onBlur={() => setFocused(false)}
-              keyboardAppearance={scheme}
-              accessibilityLabel={placeholder}
-              maxFontSizeMultiplier={INPUT_MAX_SCALE}
-              style={[inputText, styles.inputFill, linePad, { color: colors.ink }]}
-            />
+                  style={[inputText, styles.inputFill, linePad, { color: colors.ink }]}
+                />
+              </>
+            )}
           </View>
           {mediaButton ? (
             <Animated.View
@@ -992,6 +1078,12 @@ const styles = StyleSheet.create({
   inputBox: { flex: 1, minWidth: 0 },
   // Under the dictation's overlay: kept in place (the field keeps its height), not seen.
   underOverlay: { opacity: 0 },
+  // The system's glass draws its own edge (`NATIVE_FIELD`): the border keeps its width for the insets, unseen.
+  noRim: { borderColor: "transparent" },
+  // On the system's glass the "+" is its glyph alone, as in the system's own field.
+  clearWell: { backgroundColor: "transparent" },
+  // The system menu's host, the "+" button's size.
+  plusMenu: { width: SEND, height: SEND },
   inputFill: { flex: 0, width: "100%" },
   // Over the empty field's one line, centered on it.
   placeholder: { position: "absolute", left: 0, right: 0, bottom: 0, height: SEND, justifyContent: "center" },

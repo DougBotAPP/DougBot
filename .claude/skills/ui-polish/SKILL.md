@@ -148,6 +148,18 @@ Type (the email pane, 7 December 2026)
     chip's size, and one line of words beside a 32 button sits on its middle. `apps/web/test/vidro-rules.test.ts`
     holds the first.
 
+Native first on the iPhone (7 December 2026)
+66. Where iOS has the control, the phone uses it: a field, a menu, a switch, a segmented control. A new one is a
+    `*.ios.tsx` beside an Android file of the same name, never an import of `@expo/ui` from a shared file, and an
+    action picked in a system menu runs after `MENU_GONE_MS`. `apps/mobile/test/features/native-ios.test.ts` holds it.
+
+Light motion on the phone (7 December 2026)
+67. The phone keeps still (`CALM`); what moves is light motion alone (`apps/mobile/src/ui/motion/light.ts`): an
+    entrance is opacity and a rise of at most 12 points in at most 400 ms, a loop is a transform on the UI thread that
+    runs only while `loopRuns` holds (stopped the moment the app isn't `active`), and each says
+    `ReduceMotion.Never` and reads `useLightMotion` itself. Never a blur, a shader, a frame callback or a render per
+    frame for it. `apps/mobile/test/calm.test.ts` holds it.
+
 No machine words
 53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing
     (`::block[…]`) never shows (`withoutStrayDirectives`), and a schedule is said by the apps in the reader's words

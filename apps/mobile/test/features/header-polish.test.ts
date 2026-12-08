@@ -350,7 +350,7 @@ describe("frosted glass header bars (tab and chat)", () => {
     const chat = mobileFile("src/features/chat/ChatScreen.tsx");
     expect(chat).toContain("const iosBarHeight = useClearBarTop();");
     expect(chat).toContain('const headerHeight = peeking ? 0 : Platform.OS === "ios" ? iosBarHeight : barHeight;');
-    expect(chat).toContain("<PushedHeader title={pill ?? title} glass actions={barActions} />");
+    expect(chat).toContain("<PushedHeader title={pill ?? title} glass actions={barActionsShown} />");
     expect(chat).not.toContain("BlurView");
 
     const parts = mobileFile("src/features/shared/parts.tsx");

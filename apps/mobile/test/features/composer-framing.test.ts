@@ -84,7 +84,7 @@ describe("composer concentric framing, circular clearance, and centering", () =>
   test("symmetrical field insets, comfortable left margin without plus, and centered input/placeholder", () => {
     expect(noPlusLeft).toBeGreaterThanOrEqual(16);
     expect(noPlusLeft).toBeLessThanOrEqual(20);
-    expect(composer).toContain("paddingLeft: (onPlus ? INSET : NO_PLUS_LEFT) - EDGE_BORDER,");
+    expect(composer).toContain("paddingLeft: (onPlus || plusMenu ? INSET : NO_PLUS_LEFT) - EDGE_BORDER,");
     expect(composer).toContain("paddingRight: INSET - EDGE_BORDER,");
     expect(styleBlock("field")).toContain("paddingVertical: INSET - EDGE_BORDER");
 
