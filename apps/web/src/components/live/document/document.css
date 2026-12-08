@@ -331,8 +331,8 @@
 
 /* Words an open comment points at (doug-0152): underlined in the brand's lime, a click opens the comment. */
 .lf-doc__comment {
-  background: color-mix(in srgb, var(--vd-green) 22%, transparent);
-  border-bottom: 2px solid color-mix(in srgb, var(--vd-green) 80%, transparent);
+  background: color-mix(in srgb, var(--db-verde-acento, var(--ok)) 22%, transparent);
+  border-bottom: 2px solid color-mix(in srgb, var(--db-verde-acento, var(--ok)) 80%, transparent);
   cursor: pointer;
 }
 
