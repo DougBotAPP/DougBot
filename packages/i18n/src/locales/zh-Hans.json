@@ -1307,7 +1307,9 @@
       "storage": "存储",
       "storageSub": "文件存放的位置",
       "import": "导入和导出",
-      "importSub": "导入或导出工作区数据"
+      "importSub": "导入或导出工作区数据",
+      "cliMcps": "CLI 的 MCP 服务器",
+      "cliMcpsSub": "Claude Code、Codex 和 OpenCode 在每台电脑上加载的内容"
     },
     "widgets": {
       "title": "小组件",
@@ -4188,7 +4190,8 @@
       "generalPersonal": "关于你",
       "keysPersonal": "AI 和应用",
       "membersPersonal": "成员",
-      "governance": "护栏与治理"
+      "governance": "护栏与治理",
+      "mcps": "CLI 的 MCP 服务器"
     },
     "notOpen": "你在这个工作区的角色打不开 {{section}}。管理角色的人可以为你开放。",
     "nav": "设置分区",
@@ -4233,7 +4236,8 @@
       "connectorsPersonal": "你的应用和 MCP 服务器，连接一次即可供智能体使用。",
       "membersPersonal": "谁和你一起在这里。",
       "rolesPersonal": "这里每个人可以做什么。所有者可以做任何事。",
-      "governance": "智能体可以做什么、让它们停下的开关，以及它们尝试过的事。"
+      "governance": "智能体可以做什么、让它们停下的开关，以及它们尝试过的事。",
+      "mcps": "每个 CLI 在电脑上加载的 MCP 服务器，以及它们的来源。在这里关闭只对 DougBot 的轮次生效。"
     },
     "support": {
       "title": "联系支持",
@@ -18874,7 +18878,8 @@
       "accountMethodUnsupported": "这台电脑暂时无法用这种方式连接 Claude。请更新电脑上的 DougBot 程序，或使用 API 密钥。",
       "offline": "{{name}} 现在离线，等它恢复后再试。",
       "paused": "{{name}} 已暂停：恢复之前不会在上面开始新的工作。",
-      "timeout": "电脑没有及时响应，请重试。"
+      "timeout": "电脑没有及时响应，请重试。",
+      "mcpInvalid": "这个服务器这样无法添加。请检查各项。"
     },
     "github": {
       "repoMissing": "仓库 {{repo}} 在 GitHub 上是私有的或不存在。",
@@ -26957,5 +26962,108 @@
       "without": "没有 AI，智能体不会回复。",
       "later": "暂时不用"
     }
+  },
+  "cliMcps": {
+    "computer": "电脑",
+    "check": "检查状态",
+    "checking": "正在检查…",
+    "add": "添加 MCP",
+    "checkedAgo": "{{when}}检查过",
+    "neverChecked": "尚未检查",
+    "notInstalled": "这台电脑上未安装",
+    "servers": "服务器：{{count}}",
+    "group": {
+      "claudeAi": "来自你的 claude.ai 账号",
+      "claudeAiNote": "来自登录，而不是文件",
+      "manage": "在 claude.ai 管理",
+      "plugins": "来自插件",
+      "pluginsNote": "随插件开启",
+      "mac": "来自这台 Mac",
+      "windows": "来自这台电脑",
+      "computer": "来自这台电脑",
+      "project": "来自项目",
+      "empty": "{{file}} 中没有服务器。",
+      "builtIn": "来自 DougBot",
+      "builtInNote": "它自己的工具、浏览器和电脑会进入 DougBot 的每一轮，无需文件。"
+    },
+    "status": {
+      "connected": "已连接",
+      "needs_auth": "需要登录",
+      "failed": "未能连接",
+      "unchecked": "未检查",
+      "off": "此处已关闭",
+      "disabled": "在文件中已关闭"
+    },
+    "signIn": "登录",
+    "seeError": "查看错误",
+    "toggle": "在 DougBot 的轮次中使用 {{name}}",
+    "onOwnerOnly": "只有连接这台电脑的人才能重新开启。",
+    "state": {
+      "none": "这个工作区还没有连接电脑。",
+      "connect": "查看电脑",
+      "offline": "{{name}} 已离线。这是它最后发来的列表。",
+      "offlineEmpty": "{{name}} 已离线。它回来后列表会显示在这里。",
+      "outdated": "更新 {{name}} 上的 DougBot 应用，即可查看其 CLI 的服务器。",
+      "systemMode": "{{name}} 以单独的用户运行每个智能体，因此每个智能体的 CLI 服务器留在电脑上。",
+      "error": "无法读取 {{name}} 的列表。",
+      "readOnly": "只有连接 {{name}} 的人才能添加或移除服务器。",
+      "noCli": "{{name}} 上还没有编程 CLI。请在那里安装 Claude Code、Codex 或 OpenCode。"
+    },
+    "addDialog": {
+      "title": "添加 MCP 服务器",
+      "description": "它会写入 {{name}} 上所选每个 CLI 的文件。",
+      "name": "名称",
+      "nameExample": "例如：github",
+      "type": "类型",
+      "stdio": "命令",
+      "command": "命令",
+      "commandExample": "例如：{{command}}",
+      "url": "地址",
+      "urlExample": "例如：https://mcp.example.com/mcp",
+      "env": "环境变量",
+      "envExample": "每行一个 KEY=value",
+      "headers": "请求头",
+      "headersExample": "每行一个 名称: 值",
+      "secrets": "这些值留在电脑上，不会再在这里显示。",
+      "engines": "添加到",
+      "submit": "添加",
+      "adding": "正在添加…",
+      "done": "已添加到所有所选 CLI。",
+      "someFailed": "并未全部添加。请查看下方每个 CLI。",
+      "ok": "已添加",
+      "failed": "未添加"
+    },
+    "form": {
+      "nameRequired": "给服务器起个名字。",
+      "nameInvalid": "使用字母、数字、点、连字符和下划线，最多 64 个。",
+      "nameTaken": "所选 CLI 中已有同名服务器。",
+      "enginesRequired": "至少选择一个 CLI。",
+      "commandRequired": "输入命令。",
+      "commandInvalid": "命令中有未闭合的引号。",
+      "urlRequired": "输入地址。",
+      "urlInvalid": "地址以 http:// 或 https:// 开头。",
+      "envInvalid": "每行一个 KEY=value，键由字母、数字和 _ 组成。",
+      "headersInvalid": "每行一个 名称: 值，名称由字母、数字和连字符组成。"
+    },
+    "errorDialog": {
+      "title": "{{name}} 未能连接",
+      "description": "{{engine}} 在 {{computer}} 上的反馈。",
+      "none": "CLI 没有给出原因。"
+    },
+    "authDialog": {
+      "title": "登录 {{name}}",
+      "description": "登录会在 {{computer}} 上打开浏览器。在那里的终端运行这条命令，然后在这里检查状态。"
+    },
+    "removeDialog": {
+      "title": "移除 {{name}}？",
+      "description": "它会从 {{computer}} 上所选每个 CLI 的文件中移除。CLI 将在所有地方停止加载它，而不只是 DougBot。",
+      "engines": "移除自",
+      "removing": "正在移除…",
+      "someFailed": "并未全部移除。请查看下方每个 CLI。",
+      "ok": "已移除",
+      "failed": "未移除"
+    },
+    "fromComputer": "CLI 的 MCP 服务器",
+    "fromComputerSub": "它的编程 CLI 加载的内容，以及 DougBot 使用的内容"
   }
 }

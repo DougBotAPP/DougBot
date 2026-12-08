@@ -259,6 +259,8 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     "help.selfhost.install-on-a-server.sections.10.blocks.2",
     // A computer's performance card shows only on a Mac's page (docs/adr/doug-0076-computer-calibration.md).
     "calibration.",
+    // A computer's own servers are "From this Mac" only on a Mac (`osScopeLabel`, docs/adr/doug-0152-cli-mcps.md).
+    "cliMcps.group.mac",
     "wiki.import.howTo",
     "machines.download.step1",
     // The ask and the website's choice name the Mac with the PC and Linux words beside it.

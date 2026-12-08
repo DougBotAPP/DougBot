@@ -1389,7 +1389,9 @@
       "storage": "Archiviazione",
       "storageSub": "Dove sono conservati i file",
       "import": "Importa ed esporta",
-      "importSub": "Porta dentro o fuori i dati dello spazio di lavoro"
+      "importSub": "Porta dentro o fuori i dati dello spazio di lavoro",
+      "cliMcps": "Server MCP delle CLI",
+      "cliMcpsSub": "Cosa caricano Claude Code, Codex e OpenCode su ogni computer"
     },
     "widgets": {
       "title": "Widget",
@@ -4599,7 +4601,8 @@
       "generalPersonal": "Su di te",
       "keysPersonal": "IA e app",
       "membersPersonal": "Persone",
-      "governance": "Protezioni e governance"
+      "governance": "Protezioni e governance",
+      "mcps": "Server MCP delle CLI"
     },
     "notOpen": "Il tuo ruolo in questo spazio di lavoro non apre {{section}}. Chi gestisce i ruoli può aprirlo per te.",
     "nav": "Sezioni delle impostazioni",
@@ -4644,7 +4647,8 @@
       "connectorsPersonal": "Le tue app e i server MCP, collegati una volta per i tuoi agenti.",
       "membersPersonal": "Chi è qui con te.",
       "rolesPersonal": "Cosa può fare ogni persona qui. Chi è proprietario può fare tutto.",
-      "governance": "Cosa possono fare gli agenti, un interruttore per fermarli e cosa hanno tentato."
+      "governance": "Cosa possono fare gli agenti, un interruttore per fermarli e cosa hanno tentato.",
+      "mcps": "I server MCP che ogni CLI carica su un computer, e da dove vengono. Spegnerli qui vale solo nei turni di DougBot."
     },
     "support": {
       "title": "Contatta l'assistenza",
@@ -20048,7 +20052,8 @@
       "accountMethodUnsupported": "Questo computer non può ancora collegare Claude in questo modo. Aggiorna il programma DougBot che ha installato, oppure usa una chiave API.",
       "offline": "{{name}} è offline in questo momento. Riprova quando torna disponibile.",
       "paused": "{{name}} è in pausa: non parte nulla di nuovo finché non riprende.",
-      "timeout": "Il computer non ha risposto in tempo. Riprova."
+      "timeout": "Il computer non ha risposto in tempo. Riprova.",
+      "mcpInvalid": "Quel server non può entrare così. Controlla i campi."
     },
     "github": {
       "repoMissing": "Il repository {{repo}} è privato o non esiste su GitHub.",
@@ -28390,5 +28395,108 @@
       "without": "Senza un'IA, gli agenti non rispondono.",
       "later": "Non ora"
     }
+  },
+  "cliMcps": {
+    "computer": "Computer",
+    "check": "Verifica stato",
+    "checking": "Verifica in corso…",
+    "add": "Aggiungi MCP",
+    "checkedAgo": "verificato {{when}}",
+    "neverChecked": "non ancora verificato",
+    "notInstalled": "Non installato su questo computer",
+    "servers": "Server: {{count}}",
+    "group": {
+      "claudeAi": "Dal tuo account claude.ai",
+      "claudeAiNote": "vengono dall'accesso, non da un file",
+      "manage": "Gestisci su claude.ai",
+      "plugins": "Dai plugin",
+      "pluginsNote": "attivi con il loro plugin",
+      "mac": "Da questo Mac",
+      "windows": "Da questo PC",
+      "computer": "Da questo computer",
+      "project": "Dal progetto",
+      "empty": "Nessun server in {{file}}.",
+      "builtIn": "Da DougBot",
+      "builtInNote": "I suoi strumenti, il browser e il computer entrano in ogni turno di DougBot, senza file."
+    },
+    "status": {
+      "connected": "Connesso",
+      "needs_auth": "Serve l'accesso",
+      "failed": "Non si è connesso",
+      "unchecked": "Non verificato",
+      "off": "Spento qui",
+      "disabled": "Spento nel suo file"
+    },
+    "signIn": "Accedi",
+    "seeError": "Vedi l'errore",
+    "toggle": "Usa {{name}} nei turni di DougBot",
+    "onOwnerOnly": "Solo chi ha collegato questo computer lo riaccende.",
+    "state": {
+      "none": "Nessun computer è ancora collegato a questo spazio di lavoro.",
+      "connect": "Vedi i computer",
+      "offline": "{{name}} è offline. Questo è l'ultimo elenco che ha inviato.",
+      "offlineEmpty": "{{name}} è offline. Il suo elenco compare qui quando torna.",
+      "outdated": "Aggiorna l'app DougBot su {{name}} per vedere i server delle sue CLI.",
+      "systemMode": "{{name}} esegue ogni agente come utente a sé, quindi i server CLI di ogni agente restano sul computer.",
+      "error": "Non è stato possibile leggere l'elenco di {{name}}.",
+      "readOnly": "Solo chi ha collegato {{name}} aggiunge o rimuove server.",
+      "noCli": "Ancora nessuna CLI di codice su {{name}}. Installa lì Claude Code, Codex o OpenCode."
+    },
+    "addDialog": {
+      "title": "Aggiungi un server MCP",
+      "description": "Entra nel file di ogni CLI scelta su {{name}}.",
+      "name": "Nome",
+      "nameExample": "Per esempio: github",
+      "type": "Tipo",
+      "stdio": "Comando",
+      "command": "Comando",
+      "commandExample": "Per esempio: {{command}}",
+      "url": "Indirizzo",
+      "urlExample": "Per esempio: https://mcp.example.com/mcp",
+      "env": "Variabili d'ambiente",
+      "envExample": "Una CHIAVE=valore per riga",
+      "headers": "Intestazioni",
+      "headersExample": "Un Nome: valore per riga",
+      "secrets": "I valori restano sul computer e non compaiono più qui.",
+      "engines": "Aggiungi a",
+      "submit": "Aggiungi",
+      "adding": "Aggiunta in corso…",
+      "done": "Aggiunto a ogni CLI scelta.",
+      "someFailed": "Non aggiunto ovunque. Guarda ogni CLI qui sotto.",
+      "ok": "Aggiunto",
+      "failed": "Non aggiunto"
+    },
+    "form": {
+      "nameRequired": "Dai un nome al server.",
+      "nameInvalid": "Usa lettere, numeri, punti, trattini e trattini bassi, fino a 64.",
+      "nameTaken": "Una CLI scelta ha già un server con questo nome.",
+      "enginesRequired": "Scegli almeno una CLI.",
+      "commandRequired": "Scrivi il comando.",
+      "commandInvalid": "Nel comando è rimasta aperta una virgoletta.",
+      "urlRequired": "Scrivi l'indirizzo.",
+      "urlInvalid": "L'indirizzo inizia con http:// o https://.",
+      "envInvalid": "Una CHIAVE=valore per riga, la chiave con lettere, numeri e _.",
+      "headersInvalid": "Un Nome: valore per riga, il nome con lettere, numeri e trattini."
+    },
+    "errorDialog": {
+      "title": "{{name}} non si è connesso",
+      "description": "Cosa ha detto {{engine}} su {{computer}}.",
+      "none": "La CLI non ha dato un motivo."
+    },
+    "authDialog": {
+      "title": "Accedi a {{name}}",
+      "description": "L'accesso apre un browser su {{computer}}. Esegui questo in un terminale lì, poi verifica lo stato qui."
+    },
+    "removeDialog": {
+      "title": "Rimuovere {{name}}?",
+      "description": "Esce dal file di ogni CLI scelta su {{computer}}. La CLI smette di caricarlo ovunque, non solo in DougBot.",
+      "engines": "Rimuovi da",
+      "removing": "Rimozione…",
+      "someFailed": "Non rimosso ovunque. Guarda ogni CLI qui sotto.",
+      "ok": "Rimosso",
+      "failed": "Non rimosso"
+    },
+    "fromComputer": "Server MCP delle CLI",
+    "fromComputerSub": "Cosa caricano le sue CLI di codice, e cosa usa DougBot"
   }
 }

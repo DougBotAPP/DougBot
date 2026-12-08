@@ -1302,7 +1302,9 @@
       "storage": "저장소",
       "storageSub": "파일이 보관되는 곳",
       "import": "가져오기와 내보내기",
-      "importSub": "워크스페이스 데이터를 가져오거나 내보내기"
+      "importSub": "워크스페이스 데이터를 가져오거나 내보내기",
+      "cliMcps": "CLI의 MCP 서버",
+      "cliMcpsSub": "Claude Code, Codex, OpenCode가 컴퓨터마다 불러오는 것"
     },
     "widgets": {
       "title": "위젯",
@@ -4169,7 +4171,8 @@
       "generalPersonal": "나에 대해",
       "keysPersonal": "AI와 앱",
       "membersPersonal": "사람",
-      "governance": "가드레일과 거버넌스"
+      "governance": "가드레일과 거버넌스",
+      "mcps": "CLI의 MCP 서버"
     },
     "notOpen": "이 워크스페이스에서 내 역할로는 {{section}}을(를) 열 수 없어요. 역할을 관리하는 사람이 열어 줄 수 있어요.",
     "nav": "설정 섹션",
@@ -4214,7 +4217,8 @@
       "connectorsPersonal": "내 앱과 MCP 서버를 한 번 연결해 에이전트가 쓰게 해요.",
       "membersPersonal": "여기에 함께 있는 사람이에요.",
       "rolesPersonal": "여기 있는 사람마다 할 수 있는 일. 소유자는 모든 걸 할 수 있어요.",
-      "governance": "에이전트가 할 수 있는 일, 멈추는 스위치, 에이전트가 시도한 일."
+      "governance": "에이전트가 할 수 있는 일, 멈추는 스위치, 에이전트가 시도한 일.",
+      "mcps": "각 CLI가 컴퓨터에서 불러오는 MCP 서버와 그 출처입니다. 여기서 끄면 DougBot의 턴에만 적용됩니다."
     },
     "support": {
       "title": "지원팀에 연락",
@@ -18754,7 +18758,8 @@
       "accountMethodUnsupported": "이 컴퓨터에서는 아직 이 방식으로 Claude를 연결할 수 없어요. 컴퓨터의 DougBot 프로그램을 업데이트하거나 API 키를 쓰세요.",
       "offline": "{{name}}은(는) 지금 오프라인이에요. 돌아오면 다시 시도해 주세요.",
       "paused": "{{name}}이(가) 일시 중지됐어요: 다시 시작될 때까지 새 작업이 시작되지 않아요.",
-      "timeout": "컴퓨터가 제때 응답하지 않았어요. 다시 시도해 주세요."
+      "timeout": "컴퓨터가 제때 응답하지 않았어요. 다시 시도해 주세요.",
+      "mcpInvalid": "이대로는 그 서버를 추가할 수 없습니다. 항목을 확인하세요."
     },
     "github": {
       "repoMissing": "{{repo}} 저장소는 비공개이거나 GitHub에 없어요.",
@@ -26763,5 +26768,108 @@
       "without": "AI가 없으면 에이전트가 답하지 않아요.",
       "later": "나중에"
     }
+  },
+  "cliMcps": {
+    "computer": "컴퓨터",
+    "check": "상태 확인",
+    "checking": "확인 중…",
+    "add": "MCP 추가",
+    "checkedAgo": "{{when}} 확인",
+    "neverChecked": "아직 확인 안 함",
+    "notInstalled": "이 컴퓨터에 설치되지 않음",
+    "servers": "서버: {{count}}",
+    "group": {
+      "claudeAi": "내 claude.ai 계정에서",
+      "claudeAiNote": "파일이 아니라 로그인에서",
+      "manage": "claude.ai에서 관리",
+      "plugins": "플러그인에서",
+      "pluginsNote": "플러그인과 함께 켜짐",
+      "mac": "이 Mac에서",
+      "windows": "이 PC에서",
+      "computer": "이 컴퓨터에서",
+      "project": "프로젝트에서",
+      "empty": "{{file}}에 서버가 없습니다.",
+      "builtIn": "DougBot에서",
+      "builtInNote": "DougBot의 모든 턴에 자체 도구, 브라우저, 컴퓨터가 파일 없이 들어갑니다."
+    },
+    "status": {
+      "connected": "연결됨",
+      "needs_auth": "로그인 필요",
+      "failed": "연결 안 됨",
+      "unchecked": "확인 안 함",
+      "off": "여기서 꺼짐",
+      "disabled": "파일에서 꺼짐"
+    },
+    "signIn": "로그인",
+    "seeError": "오류 보기",
+    "toggle": "DougBot 턴에서 {{name}} 사용",
+    "onOwnerOnly": "이 컴퓨터를 연결한 사람만 다시 켤 수 있습니다.",
+    "state": {
+      "none": "이 워크스페이스에 연결된 컴퓨터가 아직 없습니다.",
+      "connect": "컴퓨터 보기",
+      "offline": "{{name}}이(가) 오프라인입니다. 마지막으로 보낸 목록입니다.",
+      "offlineEmpty": "{{name}}이(가) 오프라인입니다. 돌아오면 목록이 여기에 표시됩니다.",
+      "outdated": "CLI 서버를 보려면 {{name}}의 DougBot 앱을 업데이트하세요.",
+      "systemMode": "{{name}}은(는) 에이전트마다 별도 사용자로 실행하므로 각 에이전트의 CLI 서버는 컴퓨터에 남습니다.",
+      "error": "{{name}}의 목록을 읽지 못했습니다.",
+      "readOnly": "{{name}}을(를) 연결한 사람만 서버를 추가하거나 삭제할 수 있습니다.",
+      "noCli": "{{name}}에 아직 코딩 CLI가 없습니다. Claude Code, Codex 또는 OpenCode를 설치하세요."
+    },
+    "addDialog": {
+      "title": "MCP 서버 추가",
+      "description": "{{name}}에서 고른 각 CLI의 파일에 들어갑니다.",
+      "name": "이름",
+      "nameExample": "예: github",
+      "type": "유형",
+      "stdio": "명령",
+      "command": "명령",
+      "commandExample": "예: {{command}}",
+      "url": "주소",
+      "urlExample": "예: https://mcp.example.com/mcp",
+      "env": "환경 변수",
+      "envExample": "한 줄에 KEY=value 하나",
+      "headers": "헤더",
+      "headersExample": "한 줄에 이름: 값 하나",
+      "secrets": "값은 컴퓨터에 남고 여기에는 다시 표시되지 않습니다.",
+      "engines": "추가할 곳",
+      "submit": "추가",
+      "adding": "추가 중…",
+      "done": "고른 모든 CLI에 추가했습니다.",
+      "someFailed": "모든 곳에 추가되지는 않았습니다. 아래에서 CLI별로 확인하세요.",
+      "ok": "추가됨",
+      "failed": "추가 안 됨"
+    },
+    "form": {
+      "nameRequired": "서버 이름을 정하세요.",
+      "nameInvalid": "문자, 숫자, 마침표, 하이픈, 밑줄로 64자까지 쓰세요.",
+      "nameTaken": "고른 CLI에 같은 이름의 서버가 이미 있습니다.",
+      "enginesRequired": "CLI를 하나 이상 고르세요.",
+      "commandRequired": "명령을 입력하세요.",
+      "commandInvalid": "명령의 따옴표가 닫히지 않았습니다.",
+      "urlRequired": "주소를 입력하세요.",
+      "urlInvalid": "주소는 http:// 또는 https://로 시작합니다.",
+      "envInvalid": "한 줄에 KEY=value 하나, 키는 문자, 숫자, _로.",
+      "headersInvalid": "한 줄에 이름: 값 하나, 이름은 문자, 숫자, 하이픈으로."
+    },
+    "errorDialog": {
+      "title": "{{name}}이(가) 연결되지 않았습니다",
+      "description": "{{computer}}에서 {{engine}}이(가) 알려 준 내용입니다.",
+      "none": "CLI가 이유를 알려 주지 않았습니다."
+    },
+    "authDialog": {
+      "title": "{{name}}에 로그인",
+      "description": "로그인하면 {{computer}}에서 브라우저가 열립니다. 그곳 터미널에서 이것을 실행한 다음 여기서 상태를 확인하세요."
+    },
+    "removeDialog": {
+      "title": "{{name}}을(를) 삭제할까요?",
+      "description": "{{computer}}에서 고른 각 CLI의 파일에서 빠집니다. DougBot뿐 아니라 어디서도 불러오지 않게 됩니다.",
+      "engines": "삭제할 곳",
+      "removing": "삭제 중…",
+      "someFailed": "모든 곳에서 삭제되지는 않았습니다. 아래에서 CLI별로 확인하세요.",
+      "ok": "삭제됨",
+      "failed": "삭제 안 됨"
+    },
+    "fromComputer": "CLI의 MCP 서버",
+    "fromComputerSub": "코딩 CLI가 불러오는 것과 DougBot이 쓰는 것"
   }
 }

@@ -5,6 +5,8 @@ import {
   BRAIN_PROTOCOL,
   type BrainTurnRequest,
   brainTopic,
+  CLI_MCP_PROTOCOL,
+  type CliMcpTurnPolicy,
   CODEX_FOLDER_PROTOCOL,
   CODEX_WINDOWS_PROTOCOL,
   CURSOR_PROTOCOL,
@@ -142,6 +144,11 @@ export interface CodexBrainDeps {
   permissions?(turn: BrainTurn): Promise<BrainTurnRequest["permissions"] | undefined>;
   /** False for a background run: the runner keeps no Codex process for it after the turn. */
   keepAlive?: boolean;
+  /**
+   * Codex and OpenCode: the computer's own CLI servers for a `work` turn (docs/adr/doug-0152-cli-mcps.md), sent only
+   * to a runner at `CLI_MCP_PROTOCOL`, never on a `chat` or `plan` turn.
+   */
+  cliMcp?(turn: BrainTurn, machineId: string): Promise<CliMcpTurnPolicy | undefined>;
 }
 
 /** Events pushed by a callback, read as an async iterable. */
@@ -434,6 +441,12 @@ export class CodexBrain implements Brain {
     ]);
     // A kept-alive Codex lists our tools once, as its thread opens: the runner starts it again when a name is new.
     const toolNames = turn.tools.map((t) => t.name).sort();
+    const cliMcp =
+      (this.kind === "codex" || this.kind === "opencode") &&
+      (permissions?.mode ?? "work") === "work" &&
+      (status.protocol ?? 0) >= CLI_MCP_PROTOCOL
+        ? await this.deps.cliMcp?.(turn, session.machineId).catch(() => undefined)
+        : undefined;
     const request: BrainTurnRequest & { agent?: AgentScope } = {
       runId: turn.runId,
       kind: this.kind,
@@ -450,6 +463,7 @@ export class CodexBrain implements Brain {
       ...speedFields(status.protocol, turn),
       ...compactionFields(status.protocol, turn),
       ...(permissions ? { permissions } : {}),
+      ...(cliMcp ? { cliMcp } : {}),
       ...(this.deps.keepAlive === false ? { keepAlive: false } : {}),
       ...(freeTier ? { freeTier } : {}),
       ...(turn.personWaiting ? { personWaiting: true } : {}),

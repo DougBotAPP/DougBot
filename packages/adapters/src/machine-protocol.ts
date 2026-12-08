@@ -7,7 +7,7 @@ import type { MergeDone } from "./command-policy";
  */
 
 /** Bumped on breaking changes; the server refuses runners older than `MIN_RUNNER_PROTOCOL`. */
-export const MACHINE_PROTOCOL_VERSION = 81;
+export const MACHINE_PROTOCOL_VERSION = 82;
 export const MIN_RUNNER_PROTOCOL = 1;
 /** Protocol 76 (ADR doug-0100): native macOS automation ops (`mac.*`) and macOS ScreenSurface desktop use. */
 export const MAC_AUTOMATION_PROTOCOL = 76;
@@ -983,6 +983,174 @@ export const COMPUTER_USE_STOP_PROTOCOL = 80;
  * agent's worker. An older runner refuses such a turn.
  */
 export const OWN_SIGN_INS_PROTOCOL = 81;
+/**
+ * From this protocol on (docs/adr/doug-0152-cli-mcps.md): the coding CLIs' own MCP servers on the computer, for the
+ * apps' MCPs section. `cli_mcp.list` says which servers Claude Code, Codex and OpenCode load there and where each comes
+ * from (never a value of `env`, `headers` or a URL's query), `cli_mcp.add` and `cli_mcp.remove` write the computer's
+ * own config files, and a `brain.turn` of a `work` profile may carry `cliMcp`: the servers turned off for the
+ * workspace's turns there. An older runner gets none of them.
+ */
+export const CLI_MCP_PROTOCOL = 82;
+/** The CLIs whose MCP servers the apps list and manage. */
+export const CLI_MCP_ENGINES = ["claude", "codex", "opencode"] as const;
+export type CliMcpEngine = (typeof CLI_MCP_ENGINES)[number];
+/**
+ * Where a server comes from: `claude_ai` (the Claude account's connectors, no file), `plugin` (a Claude Code plugin),
+ * `user` (the computer's own config file) or `project` (a project's file, read only).
+ */
+export const CLI_MCP_SOURCES = ["claude_ai", "plugin", "user", "project"] as const;
+export type CliMcpSource = (typeof CLI_MCP_SOURCES)[number];
+export const CLI_MCP_STATUSES = ["connected", "needs_auth", "failed", "unchecked", "disabled"] as const;
+export type CliMcpStatus = (typeof CLI_MCP_STATUSES)[number];
+export const CLI_MCP_TRANSPORTS = ["stdio", "http", "sse"] as const;
+export type CliMcpTransport = (typeof CLI_MCP_TRANSPORTS)[number];
+/** Bounds on what a runner may say about the CLIs' servers. */
+export const CLI_MCP_LIMITS = { servers: 100, error: 400, name: 120, target: 300, id: 200 } as const;
+/** The only page a server's `manageUrl` may open: the Claude account's connectors. */
+export const CLI_MCP_MANAGE_PREFIX = "https://claude.ai/";
+
+/** One MCP server a CLI loads on this computer, as the apps may show it: no secret leaves the computer. */
+export interface CliMcpServer {
+  /** Stable within its engine: `claude.ai Linear`, `plugin:github:github`, or the config's name. */
+  id: string;
+  name: string;
+  source: CliMcpSource;
+  transport: CliMcpTransport;
+  /** The command (no token-like argument) or the URL (no userinfo, query or fragment). */
+  target: string;
+  status: CliMcpStatus;
+  /** A failure's words, with no token in them. */
+  error?: string;
+  /** `plugin`: the plugin's name. */
+  plugin?: string;
+  /** The command a person runs on the computer to sign the server in. */
+  authCommand?: string;
+  /** `claude_ai`: where the account's connectors are managed (only `https://claude.ai/…`). */
+  manageUrl?: string;
+  /** In the computer's own config file, so `cli_mcp.remove` can take it out. */
+  removable?: boolean;
+}
+
+/** One engine's servers: `installed` false when its CLI isn't on this computer. */
+export interface CliMcpEngineSnapshot {
+  engine: CliMcpEngine;
+  installed: boolean;
+  /** The config file it reads, as the person knows it (`~/.claude.json`). */
+  configPath?: string;
+  servers: CliMcpServer[];
+  /** ISO: when the statuses were last checked by running the CLI; absent: never. */
+  checkedAt?: string;
+}
+
+/** What `cli_mcp.list` answers. `supported` false: this computer can't list them (`unsupportedReason`). */
+export interface CliMcpSnapshot {
+  supported: boolean;
+  unsupportedReason?: "system_mode";
+  /** `darwin`, `linux`, `win32`…: the apps say "Deste Mac" or "Deste PC". */
+  platform?: string;
+  engines: CliMcpEngineSnapshot[];
+  /** ISO: when this snapshot was made. */
+  at: string;
+}
+
+/** A server to add to one or more CLIs' own config files. */
+export interface CliMcpAddInput {
+  name: string;
+  engines: CliMcpEngine[];
+  transport: CliMcpTransport;
+  /** `stdio`: the program and its arguments. */
+  command?: string;
+  args?: string[];
+  /** `http`/`sse`: the address. */
+  url?: string;
+  env?: Record<string, string>;
+  headers?: Record<string, string>;
+}
+
+/** A server to take out of the CLIs' own config files (a `user` one only). */
+export interface CliMcpRemoveInput {
+  name: string;
+  engines: CliMcpEngine[];
+}
+
+/** What each engine said to a write: `ok`, or why not (`error` with no secret). */
+export interface CliMcpWriteResult {
+  results: { engine: CliMcpEngine; ok: boolean; error?: string }[];
+  snapshot?: CliMcpSnapshot;
+}
+
+/**
+ * The workspace's turns on this computer (`brain.turn` of a `work` profile): `enabled` loads the computer's own CLI
+ * servers on them, less `disabled` (ids as `cli_mcp.list` gave them).
+ */
+export interface CliMcpTurnPolicy {
+  enabled: boolean;
+  disabled?: string[];
+}
+
+const pickOf = <T extends string>(list: readonly T[], v: unknown): T | undefined =>
+  typeof v === "string" && (list as readonly string[]).includes(v) ? (v as T) : undefined;
+const cutText = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
+
+/** A runner's `cli_mcp.list` answer, checked: enums known, sizes bounded, `manageUrl` only claude.ai's. */
+export function parseCliMcpSnapshot(raw: unknown): CliMcpSnapshot | null {
+  if (!isObject(raw) || typeof raw.supported !== "boolean") return null;
+  const engines: CliMcpEngineSnapshot[] = [];
+  const seen = new Set<string>();
+  for (const e of Array.isArray(raw.engines) ? raw.engines : []) {
+    if (!isObject(e)) continue;
+    const engine = pickOf(CLI_MCP_ENGINES, e.engine);
+    if (!engine || seen.has(engine)) continue;
+    seen.add(engine);
+    const servers: CliMcpServer[] = [];
+    for (const s of Array.isArray(e.servers) ? e.servers : []) {
+      if (servers.length >= CLI_MCP_LIMITS.servers) break;
+      if (!isObject(s)) continue;
+      const source = pickOf(CLI_MCP_SOURCES, s.source);
+      const status = pickOf(CLI_MCP_STATUSES, s.status) ?? "unchecked";
+      const transport = pickOf(CLI_MCP_TRANSPORTS, s.transport) ?? "stdio";
+      const id = cutText(s.id, CLI_MCP_LIMITS.id);
+      const name = cutText(s.name, CLI_MCP_LIMITS.name);
+      if (!source || !id || !name) continue;
+      const error = cutText(s.error, CLI_MCP_LIMITS.error);
+      const plugin = cutText(s.plugin, CLI_MCP_LIMITS.name);
+      const authCommand = cutText(s.authCommand, CLI_MCP_LIMITS.target);
+      const manageUrl = typeof s.manageUrl === "string" ? s.manageUrl : "";
+      servers.push({
+        id,
+        name,
+        source,
+        transport,
+        target: cutText(s.target, CLI_MCP_LIMITS.target),
+        status,
+        ...(error ? { error } : {}),
+        ...(plugin ? { plugin } : {}),
+        ...(authCommand ? { authCommand } : {}),
+        ...(manageUrl.startsWith(CLI_MCP_MANAGE_PREFIX) && manageUrl.length <= CLI_MCP_LIMITS.target
+          ? { manageUrl }
+          : {}),
+        ...(s.removable === true ? { removable: true } : {}),
+      });
+    }
+    const configPath = cutText(e.configPath, CLI_MCP_LIMITS.target);
+    engines.push({
+      engine,
+      installed: e.installed === true,
+      ...(configPath ? { configPath } : {}),
+      servers,
+      ...(typeof e.checkedAt === "string" && !Number.isNaN(Date.parse(e.checkedAt)) ? { checkedAt: e.checkedAt } : {}),
+    });
+  }
+  const platform = cutText(raw.platform, 20);
+  return {
+    supported: raw.supported,
+    ...(raw.unsupportedReason === "system_mode" ? { unsupportedReason: "system_mode" as const } : {}),
+    ...(platform ? { platform } : {}),
+    engines,
+    at: typeof raw.at === "string" && !Number.isNaN(Date.parse(raw.at)) ? raw.at : new Date().toISOString(),
+  };
+}
+
 /** How long a stopped agent's screen and browser commands are refused (a person can always ask it again later). */
 export const COMPUTER_USE_STOP_MS = 10 * 60_000;
 /** How recently an agent must have used the screen or a browser to be listed as using it. */
@@ -2690,6 +2858,11 @@ export interface BrainTurnRequest {
   /** Also load the machine owner's own MCP servers (default false: `--strict-mcp-config`; never in a `plan` turn). */
   personalMcp?: boolean;
   /**
+   * `CLI_MCP_PROTOCOL`, a `work` turn only (never `chat`, `plan` or a shared sign-in's): the computer's own CLI servers
+   * load on this turn, less the ones turned off for the workspace (docs/adr/doug-0152-cli-mcps.md). Absent: as before.
+   */
+  cliMcp?: CliMcpTurnPolicy;
+  /**
    * The turn's permission profile (ADR 0053 §3): `work` (default) edits and asks a person (or the server's
    * rules) for the rest; `plan` reads only. Codex honours it from `BRAIN_PROFILES_PROTOCOL` on.
    */
@@ -3436,6 +3609,10 @@ export type MachineRequest = (
       timeoutMs?: number;
     }
   | { op: "t3.stop" }
+  /** `CLI_MCP_PROTOCOL`: the coding CLIs' own MCP servers here; `check` runs the CLIs to read each one's state. */
+  | { op: "cli_mcp.list"; check?: boolean }
+  | ({ op: "cli_mcp.add" } & CliMcpAddInput)
+  | ({ op: "cli_mcp.remove" } & CliMcpRemoveInput)
 ) & {
   agent?: AgentScope;
   /** Protocol 34: a `browser.*` op in this browser profile's session instead of the agent's (ADR 0110). */
@@ -3531,6 +3708,9 @@ export const MACHINE_OPS: readonly MachineOp[] = [
   "t3.status",
   "t3.call",
   "t3.stop",
+  "cli_mcp.list",
+  "cli_mcp.add",
+  "cli_mcp.remove",
 ];
 
 /** One element inspected in the agent's browser at `(x, y)` (docs/adr/doug-0087-browser-annotation-mode.md). */
@@ -3756,6 +3936,9 @@ export interface MachineReplies {
   "t3.status": T3CodeStatusReply;
   "t3.call": T3CodeCallReply;
   "t3.stop": T3CodeStopReply;
+  "cli_mcp.list": { snapshot: CliMcpSnapshot };
+  "cli_mcp.add": CliMcpWriteResult;
+  "cli_mcp.remove": CliMcpWriteResult;
 }
 
 /** An element numbered on a `browser.capture` image: its ref and box (CSS pixels). */

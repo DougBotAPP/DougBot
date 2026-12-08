@@ -1386,7 +1386,9 @@
       "storage": "Almacenamiento",
       "storageSub": "Dónde se guardan los archivos",
       "import": "Importar y exportar",
-      "importSub": "Traer o llevar los datos del espacio de trabajo"
+      "importSub": "Traer o llevar los datos del espacio de trabajo",
+      "cliMcps": "Servidores MCP de las CLI",
+      "cliMcpsSub": "Lo que Claude Code, Codex y OpenCode cargan en cada ordenador"
     },
     "widgets": {
       "title": "Widgets",
@@ -4567,7 +4569,8 @@
       "generalPersonal": "Sobre ti",
       "keysPersonal": "IA y apps",
       "membersPersonal": "Personas",
-      "governance": "Límites y gobernanza"
+      "governance": "Límites y gobernanza",
+      "mcps": "Servidores MCP de las CLI"
     },
     "notOpen": "Tu rol en este espacio de trabajo no abre {{section}}. Quien administra los roles puede habilitarlo para ti.",
     "nav": "Secciones de la configuración",
@@ -4612,7 +4615,8 @@
       "connectorsPersonal": "Tus apps y servidores MCP, conectados una vez para tus agentes.",
       "membersPersonal": "Quién está aquí contigo.",
       "rolesPersonal": "Lo que cada persona de aquí puede hacer. Quien es propietario puede hacerlo todo.",
-      "governance": "Qué pueden hacer los agentes, un botón para detenerlos y lo que intentaron."
+      "governance": "Qué pueden hacer los agentes, un botón para detenerlos y lo que intentaron.",
+      "mcps": "Los servidores MCP que cada CLI carga en un ordenador, y de dónde vienen. Apagarlos aquí solo vale en los turnos de DougBot."
     },
     "support": {
       "title": "Contactar al soporte",
@@ -19960,7 +19964,8 @@
       "accountMethodUnsupported": "Esta computadora todavía no puede conectar Claude de esta forma. Actualiza el programa de DougBot en ella o usa una clave de API.",
       "offline": "{{name}} está desconectada ahora. Intenta de nuevo cuando vuelva.",
       "paused": "{{name}} está en pausa: nada nuevo empieza en ella hasta que se reanude.",
-      "timeout": "La computadora no respondió a tiempo. Intenta de nuevo."
+      "timeout": "La computadora no respondió a tiempo. Intenta de nuevo.",
+      "mcpInvalid": "Ese servidor no puede entrar así. Revisa sus campos."
     },
     "github": {
       "repoMissing": "El repositorio {{repo}} es privado o no existe en GitHub.",
@@ -28232,5 +28237,108 @@
       "without": "Sin una IA, los agentes no responden.",
       "later": "Ahora no"
     }
+  },
+  "cliMcps": {
+    "computer": "Ordenador",
+    "check": "Comprobar estado",
+    "checking": "Comprobando…",
+    "add": "Añadir MCP",
+    "checkedAgo": "comprobado {{when}}",
+    "neverChecked": "sin comprobar aún",
+    "notInstalled": "No instalado en este ordenador",
+    "servers": "Servidores: {{count}}",
+    "group": {
+      "claudeAi": "De tu cuenta de claude.ai",
+      "claudeAiNote": "vienen del inicio de sesión, no de un archivo",
+      "manage": "Gestionar en claude.ai",
+      "plugins": "De plugins",
+      "pluginsNote": "activos con su plugin",
+      "mac": "De este Mac",
+      "windows": "De este PC",
+      "computer": "De este ordenador",
+      "project": "Del proyecto",
+      "empty": "Ningún servidor en {{file}}.",
+      "builtIn": "De DougBot",
+      "builtInNote": "Sus propias herramientas, el navegador y el ordenador entran en cada turno de DougBot, sin archivo."
+    },
+    "status": {
+      "connected": "Conectado",
+      "needs_auth": "Pide iniciar sesión",
+      "failed": "No se conectó",
+      "unchecked": "Sin comprobar",
+      "off": "Apagado aquí",
+      "disabled": "Apagado en su archivo"
+    },
+    "signIn": "Iniciar sesión",
+    "seeError": "Ver el error",
+    "toggle": "Usar {{name}} en los turnos de DougBot",
+    "onOwnerOnly": "Solo quien conectó este ordenador lo vuelve a activar.",
+    "state": {
+      "none": "Aún no hay ningún ordenador conectado a este espacio de trabajo.",
+      "connect": "Ver los ordenadores",
+      "offline": "{{name}} está sin conexión. Esta es la última lista que envió.",
+      "offlineEmpty": "{{name}} está sin conexión. Su lista aparece aquí cuando vuelva.",
+      "outdated": "Actualiza la app de DougBot en {{name}} para ver los servidores de sus CLI.",
+      "systemMode": "{{name}} ejecuta cada agente como un usuario propio, así que los servidores de CLI de cada agente se quedan en el ordenador.",
+      "error": "No se pudo leer la lista de {{name}}.",
+      "readOnly": "Solo quien conectó {{name}} añade o quita servidores.",
+      "noCli": "Aún no hay CLI de código en {{name}}. Instala allí Claude Code, Codex u OpenCode."
+    },
+    "addDialog": {
+      "title": "Añadir un servidor MCP",
+      "description": "Entra en el archivo de cada CLI elegida en {{name}}.",
+      "name": "Nombre",
+      "nameExample": "Por ejemplo: github",
+      "type": "Tipo",
+      "stdio": "Comando",
+      "command": "Comando",
+      "commandExample": "Por ejemplo: {{command}}",
+      "url": "Dirección",
+      "urlExample": "Por ejemplo: https://mcp.example.com/mcp",
+      "env": "Variables de entorno",
+      "envExample": "Una CLAVE=valor por línea",
+      "headers": "Encabezados",
+      "headersExample": "Un Nombre: valor por línea",
+      "secrets": "Los valores se quedan en el ordenador y no vuelven a mostrarse aquí.",
+      "engines": "Añadir a",
+      "submit": "Añadir",
+      "adding": "Añadiendo…",
+      "done": "Añadido a todas las CLI elegidas.",
+      "someFailed": "No se añadió en todas. Mira cada CLI abajo.",
+      "ok": "Añadido",
+      "failed": "No añadido"
+    },
+    "form": {
+      "nameRequired": "Ponle un nombre al servidor.",
+      "nameInvalid": "Usa letras, números, puntos, guiones y guiones bajos, hasta 64.",
+      "nameTaken": "Una CLI elegida ya tiene un servidor con este nombre.",
+      "enginesRequired": "Elige al menos una CLI.",
+      "commandRequired": "Escribe el comando.",
+      "commandInvalid": "Quedó una comilla abierta en el comando.",
+      "urlRequired": "Escribe la dirección.",
+      "urlInvalid": "La dirección empieza por http:// o https://.",
+      "envInvalid": "Una CLAVE=valor por línea, la clave con letras, números y _.",
+      "headersInvalid": "Un Nombre: valor por línea, el nombre con letras, números y guiones."
+    },
+    "errorDialog": {
+      "title": "{{name}} no se conectó",
+      "description": "Lo que {{engine}} dijo en {{computer}}.",
+      "none": "La CLI no dio el motivo."
+    },
+    "authDialog": {
+      "title": "Iniciar sesión en {{name}}",
+      "description": "El inicio de sesión abre un navegador en {{computer}}. Ejecuta esto en una terminal allí y luego comprueba el estado aquí."
+    },
+    "removeDialog": {
+      "title": "¿Quitar {{name}}?",
+      "description": "Sale del archivo de cada CLI elegida en {{computer}}. La CLI deja de cargarlo en todas partes, no solo en DougBot.",
+      "engines": "Quitar de",
+      "removing": "Quitando…",
+      "someFailed": "No se quitó de todas. Mira cada CLI abajo.",
+      "ok": "Quitado",
+      "failed": "No quitado"
+    },
+    "fromComputer": "Servidores MCP de las CLI",
+    "fromComputerSub": "Lo que cargan sus CLI de código, y lo que usa DougBot"
   }
 }

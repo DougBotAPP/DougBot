@@ -31,6 +31,7 @@ import {
   codexThreadKey,
   shellScript,
 } from "./brain-codex";
+import { codexDisabledOverrides } from "./cli-mcp";
 import { CODEX_WINDOWS_CONFIG, codexLaunch } from "./codex-windows";
 import { runnerContained } from "./contained";
 import { killTree } from "./exec";
@@ -200,6 +201,8 @@ export function codexAppServerArgs(input: {
   contextTokens?: number;
   /** Windows: the sandbox, named (`CODEX_WINDOWS_CONFIG`). */
   windows?: boolean;
+  /** docs/adr/doug-0152-cli-mcps.md: the computer's own servers turned off (a `work` process only). */
+  mcpDisabled?: string[];
 }): string[] {
   return [
     "app-server",
@@ -211,6 +214,7 @@ export function codexAppServerArgs(input: {
     codexWritableRoots(input.writableRoots ?? []),
     ...(input.windows ? CODEX_WINDOWS_CONFIG.flatMap((c) => ["-c", c]) : []),
     ...codexContextOverride(input.contextTokens),
+    ...codexDisabledOverrides(input.mcpDisabled ?? []).flatMap((c) => ["-c", c]),
     ...(input.mcp
       ? [CODEX_DIRECT_MCP_CONFIG, ...codexBridgeOverrides({ runId: input.processId, ...input.mcp })].flatMap((o) => [
           "-c",
@@ -1069,6 +1073,8 @@ export class CodexAppServers implements CodexAppRunner {
       profile: input.profile ?? "work",
       // The context limit is the process's (`-c`): another one is another process.
       context: input.contextTokens ?? null,
+      // The computer's own servers turned off are the process's `-c` too (docs/adr/doug-0152-cli-mcps.md).
+      mcpOff: (input.profile ?? "work") === "work" ? [...(input.mcpDisabled ?? [])].sort() : [],
     };
   }
 
@@ -1160,6 +1166,7 @@ export class CodexAppServers implements CodexAppRunner {
       ...(input.writableRoots?.length ? { writableRoots: input.writableRoots } : {}),
       ...(input.contextTokens ? { contextTokens: input.contextTokens } : {}),
       ...(platform === "win32" ? { windows: true } : {}),
+      ...((input.profile ?? "work") === "work" && input.mcpDisabled?.length ? { mcpDisabled: input.mcpDisabled } : {}),
     });
     const brokenKey = `${opts.bin ?? "codex"}@${input.version}`;
     const launch = codexLaunch(args, {

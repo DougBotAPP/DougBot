@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { CommandProfile } from "@dougbot/adapters/command-policy";
-import type { AgentScope, BrainSteerReply } from "@dougbot/adapters/machine-protocol";
+import type { AgentScope, BrainSteerReply, CliMcpTurnPolicy } from "@dougbot/adapters/machine-protocol";
 import { isAccountId } from "@dougbot/adapters/machine-protocol";
 import { redactSecrets } from "@dougbot/adapters/secret-box";
 import { ACCOUNT_MISSING_MESSAGE, accountEnv, opencodeKeyOf, withoutSignIns } from "./accounts";
@@ -15,6 +15,7 @@ import {
   codexProfileOf,
   codexThreadKey,
 } from "./brain-codex";
+import { opencodeEnabledAcpServers } from "./cli-mcp";
 import { RunnerError } from "./errors";
 import { killTree } from "./exec";
 import { cliSpawn, envValue, OPENCODE_BIN } from "./executors";
@@ -92,6 +93,8 @@ export interface OpencodeBrainTurnRequest {
   keepAlive?: boolean;
   /** No account on a computer nobody connected: OpenCode's own free tier and nothing else (ADR 0132). */
   freeTier?: boolean;
+  /** docs/adr/doug-0152-cli-mcps.md: the computer's own servers on a `work` turn. */
+  cliMcp?: CliMcpTurnPolicy;
 }
 
 /** Where our session → OpenCode session ids live in the runner home. */
@@ -492,6 +495,11 @@ export interface OpencodeTurnInput {
   chat?: boolean;
   /** The turn's agent (for `brain.steer`). */
   agentId?: string;
+  /**
+   * docs/adr/doug-0152-cli-mcps.md, a `work` turn only: the computer's own OpenCode servers go with the session, less
+   * these turned off (absent: none of them, as before).
+   */
+  cliMcp?: { disabled: string[] };
 }
 
 export interface OpencodeTurnOptions {
@@ -818,6 +826,15 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
       ...(opts.socketPath ? { socketPath: opts.socketPath } : {}),
       runnerHome: opts.runnerHome,
     });
+    // The computer's own servers (docs/adr/doug-0152-cli-mcps.md): only on a `work` turn that asks for them.
+    const ownServers =
+      input.cliMcp && !input.chat && (input.profile ?? "work") === "work"
+        ? opencodeEnabledAcpServers(
+            input.cliMcp.disabled,
+            path.join(envValue(inherited, "XDG_CONFIG_HOME", platform) || path.join(home, ".config"), "opencode"),
+          )
+        : [];
+    const mcpServers = [bridge, ...ownServers];
 
     // A stored session is resumed; one OpenCode no longer has (or can't resume) starts over, with the context.
     const stored = opts.sessions.get(sessionKey);
@@ -830,7 +847,7 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
         conn.request<Record<string, unknown> | null>(resume, {
           sessionId: stored,
           cwd: input.cwd,
-          mcpServers: [bridge],
+          mcpServers,
         }),
       ).then(
         (r) => r ?? {},
@@ -846,9 +863,7 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
     } else if (stored) opts.sessions.delete(sessionKey);
     const fresh = !opened;
     if (fresh && !s.stopping) {
-      opened = await setup(
-        conn.request<Record<string, unknown> | null>("session/new", { cwd: input.cwd, mcpServers: [bridge] }),
-      );
+      opened = await setup(conn.request<Record<string, unknown> | null>("session/new", { cwd: input.cwd, mcpServers }));
       s.sessionId = str(opened?.sessionId) || null;
       if (!s.sessionId) throw new Error("OpenCode didn't start a session");
     }
@@ -1047,6 +1062,15 @@ export async function handleOpencodeBrainTurn(
       ...(freeTier ? { freeTier } : {}),
       ...(chat ? { chat } : {}),
       agentId: String(req.agent.id),
+      ...(!chat && codexProfileOf(req) === "work" && req.permissions?.mode !== "chat" && req.cliMcp?.enabled === true
+        ? {
+            cliMcp: {
+              disabled: Array.isArray(req.cliMcp.disabled)
+                ? req.cliMcp.disabled.filter((d): d is string => typeof d === "string")
+                : [],
+            },
+          }
+        : {}),
     },
     {
       sessions,

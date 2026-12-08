@@ -265,6 +265,10 @@ export const OP_ROUTES: Readonly<Record<MachineOp, "machine" | "agent">> = {
   "t3.status": "agent",
   "t3.call": "agent",
   "t3.stop": "agent",
+  // The computer owner's own CLI config files (docs/adr/doug-0152-cli-mcps.md): root's answer in system mode says so.
+  "cli_mcp.list": "machine",
+  "cli_mcp.add": "machine",
+  "cli_mcp.remove": "machine",
 };
 
 type AccessRequestOp = Extract<MachineRequest, { op: "access.request" }>;
@@ -431,6 +435,10 @@ export interface HandlerContext {
   calibrate?: (req: Extract<MachineRequest, { op: "machine.calibrate" }>) => MachineReplies["machine.calibrate"];
   /** `IPHONE_DEV_MODE_PROTOCOL`: opening Xcode on this Mac; without it the op answers `opened: false`. */
   xcodeOpen?: () => Promise<MachineReplies["xcode.open"]>;
+  /** `CLI_MCP_PROTOCOL`: the coding CLIs' own MCP servers (docs/adr/doug-0152-cli-mcps.md); absent: `unsupported`. */
+  cliMcpList?: (req: Extract<MachineRequest, { op: "cli_mcp.list" }>) => Promise<MachineReplies["cli_mcp.list"]>;
+  cliMcpAdd?: (req: Extract<MachineRequest, { op: "cli_mcp.add" }>) => Promise<MachineReplies["cli_mcp.add"]>;
+  cliMcpRemove?: (req: Extract<MachineRequest, { op: "cli_mcp.remove" }>) => Promise<MachineReplies["cli_mcp.remove"]>;
   /** `EGRESS_SHARE_PROTOCOL`: this computer's internet lent to its workspace's own computer (ADR 0237). */
   egressShare?: EgressShare;
   /** `EGRESS_PROXY_PROTOCOL`: this computer borrows a person's internet now, or no longer (ADR 0237). */
@@ -880,6 +888,19 @@ async function routeRequest(ctx: HandlerContext, req: MachineRequest, scope: Req
         fix: { kind: req.kind === "update" ? "update" : "select", state: "unsupported", step: 0 },
       }
     );
+  }
+  if (req.op === "cli_mcp.list" || req.op === "cli_mcp.add" || req.op === "cli_mcp.remove") {
+    const unsupported = () => new RunnerError("unsupported", "This runner doesn't manage the CLIs' MCP servers.");
+    if (req.op === "cli_mcp.list") {
+      if (!ctx.cliMcpList) throw unsupported();
+      return ctx.cliMcpList(req);
+    }
+    if (req.op === "cli_mcp.add") {
+      if (!ctx.cliMcpAdd) throw unsupported();
+      return ctx.cliMcpAdd(req);
+    }
+    if (!ctx.cliMcpRemove) throw unsupported();
+    return ctx.cliMcpRemove(req);
   }
   if (req.op === "clis.check") {
     if (!ctx.clisCheck) throw new RunnerError("bad_request", "This runner doesn't look up its programs on request");
@@ -1934,6 +1955,12 @@ function describeOp(req: MachineRequest): string {
       return `t3.call ${String(req.tool ?? "")}`;
     case "t3.stop":
       return "t3.stop";
+    case "cli_mcp.list":
+      return `cli_mcp.list${req.check ? " (check)" : ""}`;
+    case "cli_mcp.add":
+    case "cli_mcp.remove":
+      // The server's name and the CLIs, never its command, address, env or headers.
+      return `${req.op} ${String(req.name ?? "").slice(0, 64)} ${Array.isArray(req.engines) ? req.engines.join(",").slice(0, 40) : ""}`;
     default:
       return String((req as { op: unknown }).op);
   }

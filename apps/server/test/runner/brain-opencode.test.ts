@@ -949,3 +949,56 @@ async function waitFor(check: () => boolean, ms = 10_000) {
     await new Promise((r) => setTimeout(r, 20));
   }
 }
+
+test.skipIf(!posix)(
+  "docs/adr/doug-0152-cli-mcps.md: a work turn takes the computer's own OpenCode servers, less those turned off; plan and chat don't",
+  async () => {
+    process.env.FAKE_OPENCODE_VERSION = "2";
+    const root = tempDir("brain-opencode-mcp-");
+    dirs.push(root);
+    const { ctx } = turnContext(root);
+    const log = path.join(root, "opencode.log");
+    process.env.FAKE_OPENCODE_LOG = log;
+    const realXdg = process.env.XDG_CONFIG_HOME;
+    // The computer's own config folder, a temporary one (never the test machine's).
+    process.env.XDG_CONFIG_HOME = path.join(root, "owner-config");
+    mkdirSync(path.join(root, "owner-config", "opencode"), { recursive: true });
+    writeFileSync(
+      path.join(root, "owner-config", "opencode", "opencode.json"),
+      JSON.stringify({
+        mcp: {
+          fs: { type: "local", command: ["npx", "-y", "fs-mcp"] },
+          cut: { type: "remote", url: "https://cut.dev/mcp" },
+          off: { type: "local", command: ["x"], enabled: false },
+        },
+      }),
+    );
+    try {
+      const names = () =>
+        (
+          (logOf(log)
+            .filter((l) => l.method === "session/new")
+            .at(-1)?.params?.mcpServers ?? []) as { name: string }[]
+        ).map((s) => s.name);
+      await runTurn(ctx, turn({ cliMcp: { enabled: true, disabled: ["cut"] } }));
+      expect(names()).toEqual([CODEX_MCP_SERVER, "fs"]);
+      // A plan turn, and a turn that doesn't ask: our bridge alone, as before.
+      await runTurn(
+        ctx,
+        turn({
+          runId: run(2),
+          session: { id: "ses-plan", resume: false },
+          permissions: { mode: "plan" },
+          cliMcp: { enabled: true, disabled: [] },
+        }),
+      );
+      expect(names()).toEqual([CODEX_MCP_SERVER]);
+      await runTurn(ctx, turn({ runId: run(3), session: { id: "ses-none", resume: false } }));
+      expect(names()).toEqual([CODEX_MCP_SERVER]);
+    } finally {
+      if (realXdg === undefined) delete process.env.XDG_CONFIG_HOME;
+      else process.env.XDG_CONFIG_HOME = realXdg;
+    }
+  },
+  20_000,
+);

@@ -789,6 +789,7 @@
       "meetings.hub.schedule.minutes"
     ],
     "fr": [
+      "cliMcps.addDialog.type",
       "wallet.title",
       "chat.youtube.on",
       "chat.youtube.site",
@@ -1420,6 +1421,8 @@
       "usageViews.cache.byAgent"
     ],
     "de": [
+      "cliMcps.computer",
+      "cliMcps.addDialog.name",
       "wallet.title",
       "chat.youtube.on",
       "chat.youtube.site",
@@ -2011,6 +2014,7 @@
       "usageViews.cache.byAgent"
     ],
     "it": [
+      "cliMcps.computer",
       "wallet.title",
       "chat.youtube.on",
       "chat.youtube.site",
@@ -2497,6 +2501,10 @@
       "media.word.file"
     ],
     "nl": [
+      "cliMcps.computer",
+      "cliMcps.servers",
+      "cliMcps.addDialog.type",
+      "cliMcps.addDialog.headers",
       "wallet.title",
       "chat.youtube.on",
       "chat.youtube.site",

@@ -1,6 +1,7 @@
 import {
   type Adapters,
   type BrainTurnRequest,
+  type CliMcpEngine,
   createFfmpegImagePreview,
   createFfmpegLightCopy,
   createFfmpegVideoCopies,
@@ -34,6 +35,7 @@ import {
   CodexBrain,
   type ContextDeps,
   CursorBrain,
+  cliMcpPolicyForTurn,
   composioConnectorsOf,
   composioRelayForwardHandler,
   connectOverHttp,
@@ -1277,6 +1279,9 @@ export function buildEngine(o: EngineOptions) {
       },
     );
   };
+  // The computer's own CLI servers on a work turn, less those the workspace turned off (docs/adr/doug-0152-cli-mcps.md).
+  const cliMcpFor = (engine: CliMcpEngine) => (turn: { orgId: string }, machineId: string) =>
+    cliMcpPolicyForTurn(db, turn.orgId, machineId, engine);
   // A background run (a routine's) keeps no computer process alive after its turn.
   const brains: RunExecutorDeps["brains"] = {
     claude_code: (_agent, run, setup) =>
@@ -1288,6 +1293,7 @@ export function buildEngine(o: EngineOptions) {
         permissions: turnPermissions,
         keepAlive: !run.background,
         prepare: prepareCode,
+        cliMcp: cliMcpFor("claude"),
       }),
     codex: (_agent, run, setup) =>
       new CodexBrain({
@@ -1297,6 +1303,7 @@ export function buildEngine(o: EngineOptions) {
         permissions: turnPermissions,
         keepAlive: !run.background,
         prepare: prepareCode,
+        cliMcp: cliMcpFor("codex"),
       }),
     // ADR 0114: Cursor's CLI, one process per turn (nothing kept alive between turns).
     cursor: (_agent, _run, setup) =>
@@ -1315,6 +1322,7 @@ export function buildEngine(o: EngineOptions) {
         agent: agentScope,
         permissions: turnPermissions,
         prepare: prepareCode,
+        cliMcp: cliMcpFor("opencode"),
       }),
     // ADR 0142: Grok Build, one process per turn like Cursor's.
     grok: (_agent, _run, setup) =>

@@ -1304,7 +1304,9 @@
       "storage": "Penyimpanan",
       "storageSub": "Tempat file disimpan",
       "import": "Impor dan ekspor",
-      "importSub": "Bawa masuk atau keluar data ruang kerja"
+      "importSub": "Bawa masuk atau keluar data ruang kerja",
+      "cliMcps": "Server MCP CLI",
+      "cliMcpsSub": "Yang dimuat Claude Code, Codex, dan OpenCode di setiap komputer"
     },
     "widgets": {
       "title": "Widget",
@@ -4197,7 +4199,8 @@
       "generalPersonal": "Tentang kamu",
       "keysPersonal": "AI dan aplikasi",
       "membersPersonal": "Orang",
-      "governance": "Pembatas dan tata kelola"
+      "governance": "Pembatas dan tata kelola",
+      "mcps": "Server MCP CLI"
     },
     "notOpen": "Peranmu di ruang kerja ini tidak membuka {{section}}. Orang yang mengelola peran bisa membukanya untukmu.",
     "nav": "Bagian pengaturan",
@@ -4242,7 +4245,8 @@
       "connectorsPersonal": "Aplikasi dan server MCP-mu, dihubungkan sekali untuk agen-agenmu.",
       "membersPersonal": "Siapa yang ada di sini bersamamu.",
       "rolesPersonal": "Apa yang bisa dilakukan setiap orang di sini. Pemilik bisa melakukan semuanya.",
-      "governance": "Apa yang boleh dilakukan agen, satu tombol untuk menghentikannya, dan apa yang mereka coba."
+      "governance": "Apa yang boleh dilakukan agen, satu tombol untuk menghentikannya, dan apa yang mereka coba.",
+      "mcps": "Server MCP yang dimuat setiap CLI di komputer, dan asalnya. Mematikannya di sini hanya berlaku di giliran DougBot."
     },
     "support": {
       "title": "Hubungi dukungan",
@@ -18860,7 +18864,8 @@
       "accountMethodUnsupported": "Komputer ini belum bisa menghubungkan Claude dengan cara ini. Perbarui program DougBot di komputer ini, atau pakai kunci API.",
       "offline": "{{name}} sedang offline. Coba lagi setelah ia kembali.",
       "paused": "{{name}} dijeda: tidak ada yang baru dimulai di sana sampai dilanjutkan.",
-      "timeout": "Komputer tidak menjawab tepat waktu. Coba lagi."
+      "timeout": "Komputer tidak menjawab tepat waktu. Coba lagi.",
+      "mcpInvalid": "Server itu tidak bisa ditambahkan seperti ini. Periksa kolomnya."
     },
     "github": {
       "repoMissing": "Repositori {{repo}} privat atau tidak ada di GitHub.",
@@ -26874,5 +26879,108 @@
       "without": "Tanpa AI, agen tidak menjawab.",
       "later": "Nanti saja"
     }
+  },
+  "cliMcps": {
+    "computer": "Komputer",
+    "check": "Periksa status",
+    "checking": "Memeriksa…",
+    "add": "Tambah MCP",
+    "checkedAgo": "diperiksa {{when}}",
+    "neverChecked": "belum diperiksa",
+    "notInstalled": "Tidak terpasang di komputer ini",
+    "servers": "Server: {{count}}",
+    "group": {
+      "claudeAi": "Dari akun claude.ai kamu",
+      "claudeAiNote": "dari login, bukan dari berkas",
+      "manage": "Kelola di claude.ai",
+      "plugins": "Dari plugin",
+      "pluginsNote": "aktif bersama plugin-nya",
+      "mac": "Dari Mac ini",
+      "windows": "Dari PC ini",
+      "computer": "Dari komputer ini",
+      "project": "Dari proyek",
+      "empty": "Tidak ada server di {{file}}.",
+      "builtIn": "Dari DougBot",
+      "builtInNote": "Alat bawaannya, browser, dan komputer ikut di setiap giliran DougBot, tanpa berkas."
+    },
+    "status": {
+      "connected": "Terhubung",
+      "needs_auth": "Perlu masuk",
+      "failed": "Tidak terhubung",
+      "unchecked": "Belum diperiksa",
+      "off": "Mati di sini",
+      "disabled": "Mati di berkasnya"
+    },
+    "signIn": "Masuk",
+    "seeError": "Lihat galatnya",
+    "toggle": "Pakai {{name}} di giliran DougBot",
+    "onOwnerOnly": "Hanya yang menghubungkan komputer ini yang bisa menyalakannya lagi.",
+    "state": {
+      "none": "Belum ada komputer yang terhubung ke ruang kerja ini.",
+      "connect": "Lihat komputer",
+      "offline": "{{name}} sedang offline. Ini daftar terakhir yang dikirimnya.",
+      "offlineEmpty": "{{name}} sedang offline. Daftarnya muncul di sini saat kembali.",
+      "outdated": "Perbarui aplikasi DougBot di {{name}} untuk melihat server CLI-nya.",
+      "systemMode": "{{name}} menjalankan setiap agen sebagai pengguna tersendiri, jadi server CLI tiap agen tetap di komputer.",
+      "error": "Daftar dari {{name}} tidak bisa dibaca.",
+      "readOnly": "Hanya yang menghubungkan {{name}} yang bisa menambah atau menghapus server.",
+      "noCli": "Belum ada CLI kode di {{name}}. Pasang Claude Code, Codex, atau OpenCode di sana."
+    },
+    "addDialog": {
+      "title": "Tambah server MCP",
+      "description": "Server masuk ke berkas setiap CLI yang dipilih di {{name}}.",
+      "name": "Nama",
+      "nameExample": "Contoh: github",
+      "type": "Jenis",
+      "stdio": "Perintah",
+      "command": "Perintah",
+      "commandExample": "Contoh: {{command}}",
+      "url": "Alamat",
+      "urlExample": "Contoh: https://mcp.example.com/mcp",
+      "env": "Variabel lingkungan",
+      "envExample": "Satu KUNCI=nilai per baris",
+      "headers": "Header",
+      "headersExample": "Satu Nama: nilai per baris",
+      "secrets": "Nilainya tetap di komputer dan tidak tampil lagi di sini.",
+      "engines": "Tambahkan ke",
+      "submit": "Tambah",
+      "adding": "Menambahkan…",
+      "done": "Ditambahkan ke setiap CLI yang dipilih.",
+      "someFailed": "Tidak ditambahkan di semua. Lihat tiap CLI di bawah.",
+      "ok": "Ditambahkan",
+      "failed": "Tidak ditambahkan"
+    },
+    "form": {
+      "nameRequired": "Beri nama server.",
+      "nameInvalid": "Pakai huruf, angka, titik, tanda hubung, dan garis bawah, sampai 64.",
+      "nameTaken": "Salah satu CLI yang dipilih sudah punya server dengan nama ini.",
+      "enginesRequired": "Pilih setidaknya satu CLI.",
+      "commandRequired": "Ketik perintahnya.",
+      "commandInvalid": "Ada tanda kutip yang belum ditutup di perintah.",
+      "urlRequired": "Ketik alamatnya.",
+      "urlInvalid": "Alamat diawali http:// atau https://.",
+      "envInvalid": "Satu KUNCI=nilai per baris, kuncinya huruf, angka, dan _.",
+      "headersInvalid": "Satu Nama: nilai per baris, namanya huruf, angka, dan tanda hubung."
+    },
+    "errorDialog": {
+      "title": "{{name}} tidak terhubung",
+      "description": "Yang dikatakan {{engine}} di {{computer}}.",
+      "none": "CLI tidak memberi alasan."
+    },
+    "authDialog": {
+      "title": "Masuk ke {{name}}",
+      "description": "Login membuka browser di {{computer}}. Jalankan ini di terminal di sana, lalu periksa status di sini."
+    },
+    "removeDialog": {
+      "title": "Hapus {{name}}?",
+      "description": "Server keluar dari berkas tiap CLI yang dipilih di {{computer}}. CLI berhenti memuatnya di mana pun, tidak hanya di DougBot.",
+      "engines": "Hapus dari",
+      "removing": "Menghapus…",
+      "someFailed": "Tidak dihapus dari semua. Lihat tiap CLI di bawah.",
+      "ok": "Dihapus",
+      "failed": "Tidak dihapus"
+    },
+    "fromComputer": "Server MCP CLI",
+    "fromComputerSub": "Yang dimuat CLI kodenya, dan yang dipakai DougBot"
   }
 }

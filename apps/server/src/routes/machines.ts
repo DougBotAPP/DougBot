@@ -6,11 +6,16 @@ import {
   CALIBRATION_STATES,
   CLI_INSTALL_CAUSES,
   CLI_INSTALL_STATES,
+  CLI_MCP_ENGINES,
+  CLI_MCP_SOURCES,
+  CLI_MCP_STATUSES,
+  CLI_MCP_TRANSPORTS,
   INSTALLABLE_CLIS,
   limitIp,
 } from "@dougbot/adapters";
 import {
   ARTIFACT_LIMITS,
+  addMachineMcp,
   allowMachineTool,
   applyCalibrationLevel,
   askMachineCliInstall,
@@ -28,6 +33,7 @@ import {
   denyDeviceCode,
   getDeviceCode,
   getMachineCalibration,
+  getMachineMcps,
   hostComputerState,
   hostKey,
   listMachineOutages,
@@ -42,11 +48,13 @@ import {
   pollDeviceToken,
   receiveMachineUpload,
   reduceMachineAccess,
+  removeMachineMcp,
   renameMachine,
   restoreHostComputer,
   safeEqual,
   setAgentComputerTarget,
   setCalibrationArea,
+  setMachineMcpEnabled,
   setMachinePause,
   startDeviceCode,
   startLinkedDeviceCode,
@@ -743,6 +751,196 @@ export function machineAppRoutes(deps: AppDeps) {
     },
   );
 
+  // The coding CLIs' own MCP servers (docs/adr/doug-0152-cli-mcps.md).
+  const McpEngine = z.enum(CLI_MCP_ENGINES);
+  const McpServer = z
+    .object({
+      id: z.string(),
+      name: z.string(),
+      source: z.enum(CLI_MCP_SOURCES),
+      transport: z.enum(CLI_MCP_TRANSPORTS),
+      target: z.string().openapi({ description: "The command or address, with no secret in it." }),
+      status: z.enum(CLI_MCP_STATUSES),
+      error: z.string().optional(),
+      plugin: z.string().optional(),
+      authCommand: z.string().optional(),
+      manageUrl: z.string().optional(),
+      removable: z.boolean().optional(),
+    })
+    .openapi("CliMcpServer");
+  const McpSnapshot = z
+    .object({
+      supported: z.boolean(),
+      unsupportedReason: z.literal("system_mode").optional(),
+      platform: z.string().optional(),
+      engines: z.array(
+        z.object({
+          engine: McpEngine,
+          installed: z.boolean(),
+          configPath: z.string().optional(),
+          servers: z.array(McpServer),
+          checkedAt: z.string().optional(),
+        }),
+      ),
+      at: z.string(),
+    })
+    .openapi("CliMcpSnapshot");
+  const McpDisabled = z.object({
+    claude: z.array(z.string()).optional(),
+    codex: z.array(z.string()).optional(),
+    opencode: z.array(z.string()).optional(),
+  });
+  const McpView = z
+    .object({
+      machine: z.object({
+        id: z.string(),
+        name: z.string(),
+        os: z.string(),
+        kind: z.string(),
+        online: z.boolean(),
+        pairedByMe: z.boolean(),
+      }),
+      state: z.enum(["ready", "outdated", "offline", "system_mode", "error"]),
+      snapshot: McpSnapshot.nullable(),
+      disabled: McpDisabled,
+      can: z.object({ turnOff: z.boolean(), turnOn: z.boolean(), write: z.boolean() }),
+    })
+    .openapi("MachineMcpsView");
+  const McpWrite = z
+    .object({
+      results: z.array(z.object({ engine: McpEngine, ok: z.boolean(), error: z.string().optional() })),
+      snapshot: McpSnapshot.optional(),
+    })
+    .openapi("CliMcpWriteResult");
+  const mcpLimited = async (c: Parameters<typeof apiError>[0], userId: string, what: string) => {
+    const limit = await deps.adapters.rateLimiter.consume(`machine-mcp-${what}:user:${userId}`, MCP_LIMIT);
+    return limit.allowed ? null : apiError(c, 429, "rate_limited", "Too many tries. Try again in a few minutes.");
+  };
+  const mcpDescription =
+    "Anyone who may read the workspace. `state` says why the list may be the last one kept: `outdated` (the computer's app predates it), `offline`, `system_mode` (each agent is its own user there) or `error`.";
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/machines/{machineId}/mcps",
+      tags,
+      security,
+      summary: "The coding CLIs' own MCP servers on the computer",
+      description: `${mcpDescription} With \`check=1\` the computer runs each CLI's own list (slower).`,
+      request: { params: MachineParams, query: z.object({ check: z.enum(["0", "1"]).optional() }) },
+      responses: { 200: json(McpView), 429: errorResponse("Too many checks"), ...errors },
+    }),
+    async (c) => {
+      const { orgId, machineId } = c.req.valid("param");
+      const { check } = c.req.valid("query");
+      const userId = c.get("user").id;
+      if (check === "1") {
+        const limited = await mcpLimited(c, userId, "check");
+        if (limited) return limited;
+      }
+      return c.json(await getMachineMcps({ db, hub: hub() }, userId, orgId, machineId, { check: check === "1" }), 200);
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/machines/{machineId}/mcps/check",
+      tags,
+      security,
+      summary: "Check the state of each CLI's MCP servers on the computer now",
+      description: mcpDescription,
+      request: { params: MachineParams },
+      responses: { 200: json(McpView), 429: errorResponse("Too many checks"), ...errors },
+    }),
+    async (c) => {
+      const { orgId, machineId } = c.req.valid("param");
+      const userId = c.get("user").id;
+      const limited = await mcpLimited(c, userId, "check");
+      if (limited) return limited;
+      return c.json(await getMachineMcps({ db, hub: hub() }, userId, orgId, machineId, { check: true }), 200);
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/organizations/{orgId}/machines/{machineId}/mcps/toggle",
+      tags,
+      security,
+      summary: "Turn a CLI's MCP server on or off for the workspace's turns on the computer",
+      description:
+        "The computer's files stay as they are. Off: the person who connected it or an administrator. On: the person who connected it, or an administrator on the workspace's computers (403 `machine.not_owner`).",
+      request: {
+        params: MachineParams,
+        body: body(
+          z.object({ engine: McpEngine, serverId: z.string().min(1).max(200), enabled: z.boolean() }).strict(),
+        ),
+      },
+      responses: { 200: json(z.object({ disabled: McpDisabled })), ...errors },
+    }),
+    async (c) => {
+      const { orgId, machineId } = c.req.valid("param");
+      return c.json(await setMachineMcpEnabled({ db }, c.get("user").id, orgId, machineId, c.req.valid("json")), 200);
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/machines/{machineId}/mcps",
+      tags,
+      security,
+      summary: "Add an MCP server to the chosen CLIs' own files on the computer",
+      description:
+        "Only the person who connected the computer, or whoever configures the workspace on the server's own computer (403 `machine.not_owner`; 403 `machine.managed_access` on the workspace's own). Its env and header values are written on the computer and kept nowhere else.",
+      request: {
+        params: MachineParams,
+        body: body(
+          z
+            .object({
+              name: z.string().min(1).max(64),
+              engines: z.array(McpEngine).min(1).max(3),
+              transport: z.enum(CLI_MCP_TRANSPORTS),
+              command: z.string().max(1000).optional(),
+              args: z.array(z.string().max(1000)).max(50).optional(),
+              url: z.string().max(2000).optional(),
+              env: z.record(z.string().max(64), z.string().max(4000)).optional(),
+              headers: z.record(z.string().max(64), z.string().max(4000)).optional(),
+            })
+            .strict(),
+        ),
+      },
+      responses: { 200: json(McpWrite), 429: errorResponse("Too many changes"), ...errors, ...cliOffline },
+    }),
+    async (c) => {
+      const { orgId, machineId } = c.req.valid("param");
+      const userId = c.get("user").id;
+      const limited = await mcpLimited(c, userId, "write");
+      if (limited) return limited;
+      return c.json(await addMachineMcp({ db, hub: hub() }, userId, orgId, machineId, c.req.valid("json")), 200);
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/machines/{machineId}/mcps/remove",
+      tags,
+      security,
+      summary: "Remove an MCP server from the chosen CLIs' own files on the computer",
+      description: "Who may add. Only a server in the computer's own files (`removable`).",
+      request: {
+        params: MachineParams,
+        body: body(z.object({ name: z.string().min(1).max(64), engines: z.array(McpEngine).min(1).max(3) }).strict()),
+      },
+      responses: { 200: json(McpWrite), 429: errorResponse("Too many changes"), ...errors, ...cliOffline },
+    }),
+    async (c) => {
+      const { orgId, machineId } = c.req.valid("param");
+      const userId = c.get("user").id;
+      const limited = await mcpLimited(c, userId, "write");
+      if (limited) return limited;
+      return c.json(await removeMachineMcp({ db, hub: hub() }, userId, orgId, machineId, c.req.valid("json")), 200);
+    },
+  );
+
   const cliInstallDoc = {
     path: "/organizations/{orgId}/machines/{machineId}/cli-install",
     tags,
@@ -1298,6 +1496,8 @@ const HostSyncBody = z.object({
 const HOST_SYNC_LIMIT = { limit: 30, windowMs: 60_000 };
 /** Looks for a computer's programs, and installs of them, per person. */
 const CLI_LIMIT = { limit: 20, windowMs: 10 * 60_000 };
+/** A person's checks and writes of a computer's CLI servers: each runs every CLI there. */
+const MCP_LIMIT = { limit: 30, windowMs: 10 * 60_000 };
 
 /**
  * Looking up, confirming and denying connection codes, per person and per address (an office

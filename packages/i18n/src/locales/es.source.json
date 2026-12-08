@@ -66920,5 +66920,275 @@
   },
   "chat.youtube.site": {
     "value": "YouTube"
+  },
+  "settings.section.mcps": {
+    "value": "CLI MCP servers"
+  },
+  "settings.sectionText.mcps": {
+    "value": "The MCP servers each CLI loads on a computer, and where they come from. Turning one off here counts only in DougBot's turns."
+  },
+  "places.dev.cliMcps": {
+    "value": "CLI MCP servers"
+  },
+  "places.dev.cliMcpsSub": {
+    "value": "What Claude Code, Codex and OpenCode load on each computer"
+  },
+  "errors.machine.mcpInvalid": {
+    "value": "That server can't go in as it is. Check its fields."
+  },
+  "cliMcps.computer": {
+    "value": "Computer"
+  },
+  "cliMcps.check": {
+    "value": "Check status"
+  },
+  "cliMcps.checking": {
+    "value": "Checking…"
+  },
+  "cliMcps.add": {
+    "value": "Add MCP"
+  },
+  "cliMcps.checkedAgo": {
+    "value": "checked {{when}}"
+  },
+  "cliMcps.neverChecked": {
+    "value": "not checked yet"
+  },
+  "cliMcps.notInstalled": {
+    "value": "Not installed on this computer"
+  },
+  "cliMcps.servers": {
+    "value": "Servers: {{count}}"
+  },
+  "cliMcps.group.claudeAi": {
+    "value": "From your claude.ai account"
+  },
+  "cliMcps.group.claudeAiNote": {
+    "value": "from the sign-in, not from a file"
+  },
+  "cliMcps.group.manage": {
+    "value": "Manage on claude.ai"
+  },
+  "cliMcps.group.plugins": {
+    "value": "From plugins"
+  },
+  "cliMcps.group.pluginsNote": {
+    "value": "on with their plugin"
+  },
+  "cliMcps.group.mac": {
+    "value": "From this Mac"
+  },
+  "cliMcps.group.windows": {
+    "value": "From this PC"
+  },
+  "cliMcps.group.computer": {
+    "value": "From this computer"
+  },
+  "cliMcps.group.project": {
+    "value": "From the project"
+  },
+  "cliMcps.group.empty": {
+    "value": "No server in {{file}}."
+  },
+  "cliMcps.group.builtIn": {
+    "value": "From DougBot"
+  },
+  "cliMcps.group.builtInNote": {
+    "value": "Its own tools, the browser and the computer join every DougBot turn, with no file."
+  },
+  "cliMcps.status.connected": {
+    "value": "Connected"
+  },
+  "cliMcps.status.needs_auth": {
+    "value": "Needs sign-in"
+  },
+  "cliMcps.status.failed": {
+    "value": "Didn't connect"
+  },
+  "cliMcps.status.unchecked": {
+    "value": "Not checked"
+  },
+  "cliMcps.status.off": {
+    "value": "Off here"
+  },
+  "cliMcps.status.disabled": {
+    "value": "Off in its file"
+  },
+  "cliMcps.signIn": {
+    "value": "Sign in"
+  },
+  "cliMcps.seeError": {
+    "value": "See the error"
+  },
+  "cliMcps.toggle": {
+    "value": "Use {{name}} in DougBot's turns"
+  },
+  "cliMcps.onOwnerOnly": {
+    "value": "Only whoever connected this computer turns it back on."
+  },
+  "cliMcps.state.none": {
+    "value": "No computer is connected to this workspace yet."
+  },
+  "cliMcps.state.connect": {
+    "value": "See the computers"
+  },
+  "cliMcps.state.offline": {
+    "value": "{{name}} is offline. This is the last list it sent."
+  },
+  "cliMcps.state.offlineEmpty": {
+    "value": "{{name}} is offline. Its list shows here once it's back."
+  },
+  "cliMcps.state.outdated": {
+    "value": "Update the DougBot app on {{name}} to see its CLIs' servers."
+  },
+  "cliMcps.state.systemMode": {
+    "value": "{{name}} runs each agent as a user of its own, so each agent's CLI servers stay on the computer."
+  },
+  "cliMcps.state.error": {
+    "value": "Couldn't read the list from {{name}}."
+  },
+  "cliMcps.state.readOnly": {
+    "value": "Only whoever connected {{name}} adds or removes its servers."
+  },
+  "cliMcps.state.noCli": {
+    "value": "No coding CLI on {{name}} yet. Install Claude Code, Codex or OpenCode there."
+  },
+  "cliMcps.addDialog.title": {
+    "value": "Add an MCP server"
+  },
+  "cliMcps.addDialog.description": {
+    "value": "It goes into each chosen CLI's file on {{name}}."
+  },
+  "cliMcps.addDialog.name": {
+    "value": "Name"
+  },
+  "cliMcps.addDialog.nameExample": {
+    "value": "For example: github"
+  },
+  "cliMcps.addDialog.type": {
+    "value": "Type"
+  },
+  "cliMcps.addDialog.stdio": {
+    "value": "Command"
+  },
+  "cliMcps.addDialog.command": {
+    "value": "Command"
+  },
+  "cliMcps.addDialog.commandExample": {
+    "value": "For example: {{command}}"
+  },
+  "cliMcps.addDialog.url": {
+    "value": "Address"
+  },
+  "cliMcps.addDialog.urlExample": {
+    "value": "For example: https://mcp.example.com/mcp"
+  },
+  "cliMcps.addDialog.env": {
+    "value": "Environment variables"
+  },
+  "cliMcps.addDialog.envExample": {
+    "value": "One KEY=value per line"
+  },
+  "cliMcps.addDialog.headers": {
+    "value": "Headers"
+  },
+  "cliMcps.addDialog.headersExample": {
+    "value": "One Name: value per line"
+  },
+  "cliMcps.addDialog.secrets": {
+    "value": "The values stay on the computer and never show here again."
+  },
+  "cliMcps.addDialog.engines": {
+    "value": "Add to"
+  },
+  "cliMcps.addDialog.submit": {
+    "value": "Add"
+  },
+  "cliMcps.addDialog.adding": {
+    "value": "Adding…"
+  },
+  "cliMcps.addDialog.done": {
+    "value": "Added to every chosen CLI."
+  },
+  "cliMcps.addDialog.someFailed": {
+    "value": "Not added everywhere. See each CLI below."
+  },
+  "cliMcps.addDialog.ok": {
+    "value": "Added"
+  },
+  "cliMcps.addDialog.failed": {
+    "value": "Not added"
+  },
+  "cliMcps.form.nameRequired": {
+    "value": "Give the server a name."
+  },
+  "cliMcps.form.nameInvalid": {
+    "value": "Use letters, numbers, dots, hyphens and underscores, up to 64."
+  },
+  "cliMcps.form.nameTaken": {
+    "value": "A chosen CLI already has a server with this name."
+  },
+  "cliMcps.form.enginesRequired": {
+    "value": "Choose at least one CLI."
+  },
+  "cliMcps.form.commandRequired": {
+    "value": "Type the command."
+  },
+  "cliMcps.form.commandInvalid": {
+    "value": "A quote in the command was left open."
+  },
+  "cliMcps.form.urlRequired": {
+    "value": "Type the address."
+  },
+  "cliMcps.form.urlInvalid": {
+    "value": "The address starts with http:// or https://."
+  },
+  "cliMcps.form.envInvalid": {
+    "value": "One KEY=value per line, the key in letters, numbers and _."
+  },
+  "cliMcps.form.headersInvalid": {
+    "value": "One Name: value per line, the name in letters, numbers and hyphens."
+  },
+  "cliMcps.errorDialog.title": {
+    "value": "{{name}} didn't connect"
+  },
+  "cliMcps.errorDialog.description": {
+    "value": "What {{engine}} said on {{computer}}."
+  },
+  "cliMcps.errorDialog.none": {
+    "value": "The CLI gave no reason."
+  },
+  "cliMcps.authDialog.title": {
+    "value": "Sign in to {{name}}"
+  },
+  "cliMcps.authDialog.description": {
+    "value": "The sign-in opens a browser on {{computer}}. Run this in a terminal there, then check the status here."
+  },
+  "cliMcps.removeDialog.title": {
+    "value": "Remove {{name}}?"
+  },
+  "cliMcps.removeDialog.description": {
+    "value": "It leaves the file of each chosen CLI on {{computer}}. The CLI stops loading it everywhere, not only in DougBot."
+  },
+  "cliMcps.removeDialog.engines": {
+    "value": "Remove from"
+  },
+  "cliMcps.removeDialog.removing": {
+    "value": "Removing…"
+  },
+  "cliMcps.removeDialog.someFailed": {
+    "value": "Not removed everywhere. See each CLI below."
+  },
+  "cliMcps.removeDialog.ok": {
+    "value": "Removed"
+  },
+  "cliMcps.removeDialog.failed": {
+    "value": "Not removed"
+  },
+  "cliMcps.fromComputer": {
+    "value": "CLI MCP servers"
+  },
+  "cliMcps.fromComputerSub": {
+    "value": "What its coding CLIs load, and which DougBot uses"
   }
 }

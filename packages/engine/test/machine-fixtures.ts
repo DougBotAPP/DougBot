@@ -286,6 +286,8 @@ export function fakeRunner(hub: MachineHub, options: FakeRunnerOptions = {}) {
           return fail("pull_failed", error instanceof Error ? error.message : String(error));
         }
       }
+      case "cli_mcp.add":
+        return ok({ results: req.engines.map((engine) => ({ engine, ok: true })) });
     }
   };
   const socket = {

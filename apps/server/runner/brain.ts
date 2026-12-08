@@ -77,6 +77,7 @@ import {
   stallNote,
   stallWords,
 } from "./brain-silence";
+import { cachedClaudeAiIds, claudeDisabledToolsFor } from "./cli-mcp";
 import { cliSkillsOf, writeSkillsPlugin } from "./cli-skills";
 import { coAuthorLines } from "./co-authors";
 import { ownBranches } from "./command-gate";
@@ -1054,12 +1055,15 @@ export function repoInstructions(cwd: string): string {
  * whatever `personalMcp` says.
  * `delegated`: the same `plan` and `work` for a CLI whose tools the agent's worker serves.
  * `asksFirst`: the agent always asks (ADR 0173), so a `work` turn accepts no edit by itself: each reaches the prompt.
+ * `cliMcp` (docs/adr/doug-0152-cli-mcps.md): a `work` turn of the agent's own (never `chat`, `plan` or delegated) loads
+ * the computer's own CLI servers, its user settings only, less the tools of the servers turned off (these patterns).
  */
 export function brainProfileLaunch(
   mode: "plan" | "work" | "chat",
   personalMcp: boolean,
   delegated = false,
   asksFirst = false,
+  cliMcp?: readonly string[],
 ): Pick<
   ClaudeLaunch,
   | "strictMcp"
@@ -1100,6 +1104,20 @@ export function brainProfileLaunch(
       builtinTools: PLAN_BUILTIN_TOOLS,
     };
   }
+  if (cliMcp) {
+    return {
+      strictMcp: false,
+      promptTool: true,
+      permissionMode: asksFirst ? "default" : "acceptEdits",
+      ...(personalMcp
+        ? { disallowedTools: [...WEB_BUILTIN_TOOLS, ...cliMcp] }
+        : {
+            settingSources: "user",
+            builtinTools: BRAIN_BUILTIN_TOOLS,
+            ...(cliMcp.length ? { disallowedTools: [...cliMcp] } : {}),
+          }),
+    };
+  }
   return {
     strictMcp: !personalMcp,
     promptTool: true,
@@ -1110,6 +1128,32 @@ export function brainProfileLaunch(
       : { settingSources: "", builtinTools: BRAIN_BUILTIN_TOOLS }),
   };
 }
+
+/** The turn's `work` mode as the launch reads it (`permissions.mode` absent: `work`). */
+const workTurn = (req: BrainTurnRequest) => req.permissions?.mode !== "plan" && req.permissions?.mode !== "chat";
+
+/**
+ * The computer's own CLI servers for this turn (docs/adr/doug-0152-cli-mcps.md): only a `work` turn of the agent's own
+ * whose request turns them on; null otherwise (as before).
+ */
+export function cliMcpOf(
+  req: BrainTurnRequest,
+  mode: "plan" | "work" | "chat",
+  delegated: boolean,
+  runnerHome?: string,
+): ReturnType<typeof claudeDisabledToolsFor> | null {
+  if (mode !== "work" || delegated || req.cliMcp?.enabled !== true) return null;
+  const disabled = Array.isArray(req.cliMcp.disabled)
+    ? req.cliMcp.disabled.filter((d): d is string => typeof d === "string")
+    : [];
+  return claudeDisabledToolsFor(disabled, cachedClaudeAiIds(runnerHome));
+}
+
+/** What of `cliMcp` restarts a kept process: on, and the servers turned off, sorted. */
+const cliMcpSignature = (req: BrainTurnRequest, delegated: boolean) =>
+  workTurn(req) && !delegated && req.cliMcp?.enabled === true
+    ? [...(Array.isArray(req.cliMcp.disabled) ? req.cliMcp.disabled : [])].map(String).sort()
+    : null;
 
 /** Claude Code falls one size down when its model is overloaded or out of the plan: fable to opus, opus to sonnet. */
 export const fallbackModelFor = (model: string | undefined) =>
@@ -2760,6 +2804,8 @@ export class BrainManager {
       context: isContextTokens(req.contextTokens) ? req.contextTokens : null,
       // Its commits' lines are in its env (`co-authors.ts`): turned off or the agent renamed, a new one (resumed).
       coAuthors: coAuthorLines(ctx.agent),
+      // The computer's own CLI servers turned on or off for the workspace: a new one (resumed) with the new switches.
+      cliMcp: cliMcpSignature(req, ctx.delegated !== undefined),
     };
   }
 
@@ -3248,11 +3294,18 @@ export class BrainManager {
     const systemFile = path.join(dir, "system.txt");
     const mode = req.permissions?.mode === "plan" || req.permissions?.mode === "chat" ? req.permissions.mode : "work";
     const asks = mode === "work" ? turnAsks(req.permissions?.asks) : undefined;
-    const launch = brainProfileLaunch(mode, req.personalMcp === true, delegated !== undefined, asks === "always");
+    const cliMcp = cliMcpOf(req, mode, delegated !== undefined, this.opts.runnerHome);
+    const launch = brainProfileLaunch(
+      mode,
+      req.personalMcp === true,
+      delegated !== undefined,
+      asks === "always",
+      cliMcp?.disallowedTools,
+    );
     const system = typeof req.system === "string" ? req.system : "";
     const ranKey = ranKeyOf(req, session);
-    // A `chat` turn reads nothing of the folder, its CLAUDE.md included.
-    const withRepo = launch.settingSources === "" && mode !== "chat";
+    // A `chat` turn reads nothing of the folder, its CLAUDE.md included (nor does a CLI loading only user settings).
+    const withRepo = (launch.settingSources === "" || launch.settingSources === "user") && mode !== "chat";
     const keptSystem = this.keptSystemFile(ctx.agent.id, ranKey, cwd, withRepo);
     // Protocol 40: what holds for the conversation opens the session's first message instead (`turnPrompt`). The
     // checkout's instructions stay at the end of this text, under Claude Code's last cache breakpoint that sessions
@@ -3298,6 +3351,8 @@ export class BrainManager {
       : ctx.accountHome
         ? accountEnv("claude_code", ctx.accountHome, base)
         : base;
+    // Every account connector turned off for the workspace: none loads (docs/adr/doug-0152-cli-mcps.md).
+    if (cliMcp?.disableAllClaudeAi) env.ENABLE_CLAUDEAI_MCP_SERVERS = "false";
     const keyPlan = ctx.planKey ? planOf(ctx.planKey.provider) : undefined;
     const plan = keyPlan && planForTurn(keyPlan, req.model);
     if (plan && ctx.planKey) env[plan.claudeCode.tokenEnv] = ctx.planKey.key;
@@ -3402,6 +3457,7 @@ export class BrainManager {
             : req.personalMcp === true && mode !== "chat"
               ? {}
               : { env: accountSettingsEnv(undefined, model, process.env, true) }),
+          ...(cliMcp?.disabledMcpjsonServers.length ? { disabledMcpjsonServers: cliMcp.disabledMcpjsonServers } : {}),
         };
     writeFileSync(settingsFile, JSON.stringify(settings), { mode: fileMode });
     // Starting in one of its checkouts (`repos/owner/name`), the agent keeps its whole folder (its other checkouts).

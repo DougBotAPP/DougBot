@@ -414,6 +414,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
     localApps: lazyNamespace(loadFeatures, "localApps"),
     crm: lazyNamespace(loadFeatures, "crm"),
     calibration: lazyNamespace(loadFeatures, "calibration"),
+    cliMcps: lazyNamespace(loadFeatures, "cliMcps"),
     media: lazyNamespace(loadFeatures, "media"),
     wallet: lazyNamespace(loadFeatures, "wallet"),
     portal: lazyNamespace(loadFeatures, "portal", {

@@ -1,6 +1,7 @@
 import type { AppLocale } from "@dougbot/i18n/locale";
 import type { PlanModel } from "@dougbot/providers/plans";
 import type { CalibrationApi } from "../calibration/api";
+import type { CliMcpsApi } from "../cli-mcps/api";
 import type {
   ConversationSession,
   PhoneCall,
@@ -2355,6 +2356,8 @@ export interface ApiClient {
   crm: CrmApi;
   /** A computer's measurement and level (docs/adr/doug-0076-computer-calibration.md). */
   calibration: CalibrationApi;
+  /** A computer's coding CLIs' own MCP servers (docs/adr/doug-0152-cli-mcps.md). */
+  cliMcps: CliMcpsApi;
   /**
    * The approval portal (ADR 9001): the team's board per client and the send for a client's approval. Optional: a
    * client built before it has none. Every call answers 404 `portal.off` on a server without a portal

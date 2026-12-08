@@ -74,6 +74,8 @@ export const SIMPLE_SETTINGS_PARTS: Readonly<Record<string, string>> = {
   // Desenvolvedor is the mock's seven rows: the agents' logins and keys go with the connected apps, where the files
   // live with the plan, bringing agents in or out with the team.
   vault: "connectors",
+  // The MCP servers the computers' coding CLIs have (docs/adr/doug-0152-cli-mcps.md) sit with the workspace's own.
+  mcps: "connectors",
   storage: "usage",
   import: "members",
   skills: DEV_SETTINGS,
@@ -95,6 +97,7 @@ export const DEV_ROWS = [
   { id: "keys", section: "usage" },
   { id: "webhooks", to: "/routines" },
   { id: "computers", section: "devices" },
+  { id: "cliMcps", section: "mcps" },
   { id: "tools", section: "access" },
   { id: "history", section: "audit" },
   { id: "skills", section: "skills" },

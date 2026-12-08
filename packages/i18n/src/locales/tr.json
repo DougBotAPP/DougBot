@@ -1346,7 +1346,9 @@
       "storage": "Depolama",
       "storageSub": "Dosyaların saklandığı yer",
       "import": "İçe ve dışa aktar",
-      "importSub": "Çalışma alanının verilerini getir veya götür"
+      "importSub": "Çalışma alanının verilerini getir veya götür",
+      "cliMcps": "CLI'ların MCP sunucuları",
+      "cliMcpsSub": "Claude Code, Codex ve OpenCode'un her bilgisayarda yükledikleri"
     },
     "widgets": {
       "title": "Widget'lar",
@@ -4383,7 +4385,8 @@
       "generalPersonal": "Hakkınızda",
       "keysPersonal": "Yapay zeka ve uygulamalar",
       "membersPersonal": "Kişiler",
-      "governance": "Korkuluklar ve yönetişim"
+      "governance": "Korkuluklar ve yönetişim",
+      "mcps": "CLI'ların MCP sunucuları"
     },
     "notOpen": "Bu çalışma alanındaki rolünüz {{section}} bölümünü açmıyor. Rolleri yöneten kişi sizin için açabilir.",
     "nav": "Ayarlar bölümleri",
@@ -4428,7 +4431,8 @@
       "connectorsPersonal": "Uygulamalarınız ve MCP sunucularınız, ajanlarınız için bir kez bağlanır.",
       "membersPersonal": "Burada sizinle kimler var.",
       "rolesPersonal": "Buradaki her kişinin neler yapabileceği. Sahip her şeyi yapabilir.",
-      "governance": "Ajanların ne yapabileceği, onları durduran bir düğme ve neyi denedikleri."
+      "governance": "Ajanların ne yapabileceği, onları durduran bir düğme ve neyi denedikleri.",
+      "mcps": "Her CLI'ın bilgisayarda yüklediği MCP sunucuları ve nereden geldikleri. Burada kapatmak yalnızca DougBot turlarında geçerlidir."
     },
     "support": {
       "title": "Desteğe ulaş",
@@ -19336,7 +19340,8 @@
       "accountMethodUnsupported": "Bu bilgisayar Claude'u henüz bu şekilde bağlayamıyor. Üzerindeki DougBot programını güncelleyin ya da bir API anahtarı kullanın.",
       "offline": "{{name}} şu an çevrimdışı. Geri geldiğinde tekrar deneyin.",
       "paused": "{{name}} duraklatıldı: devam ettirilene kadar üzerinde yeni bir şey başlamaz.",
-      "timeout": "Bilgisayar zamanında yanıt vermedi. Tekrar deneyin."
+      "timeout": "Bilgisayar zamanında yanıt vermedi. Tekrar deneyin.",
+      "mcpInvalid": "Bu sunucu bu haliyle eklenemez. Alanlarını kontrol et."
     },
     "github": {
       "repoMissing": "{{repo}} deposu gizli ya da GitHub'da yok.",
@@ -27469,5 +27474,108 @@
       "without": "Yapay zeka olmadan ajanlar yanıt vermez.",
       "later": "Şimdi değil"
     }
+  },
+  "cliMcps": {
+    "computer": "Bilgisayar",
+    "check": "Durumu kontrol et",
+    "checking": "Kontrol ediliyor…",
+    "add": "MCP ekle",
+    "checkedAgo": "{{when}} kontrol edildi",
+    "neverChecked": "henüz kontrol edilmedi",
+    "notInstalled": "Bu bilgisayarda kurulu değil",
+    "servers": "Sunucular: {{count}}",
+    "group": {
+      "claudeAi": "claude.ai hesabından",
+      "claudeAiNote": "dosyadan değil, girişten gelir",
+      "manage": "claude.ai'de yönet",
+      "plugins": "Eklentilerden",
+      "pluginsNote": "eklentileriyle açık",
+      "mac": "Bu Mac'ten",
+      "windows": "Bu PC'den",
+      "computer": "Bu bilgisayardan",
+      "project": "Projeden",
+      "empty": "{{file}} içinde sunucu yok.",
+      "builtIn": "DougBot'tan",
+      "builtInNote": "Kendi araçları, tarayıcı ve bilgisayar her DougBot turuna dosyasız katılır."
+    },
+    "status": {
+      "connected": "Bağlı",
+      "needs_auth": "Giriş gerekiyor",
+      "failed": "Bağlanmadı",
+      "unchecked": "Kontrol edilmedi",
+      "off": "Burada kapalı",
+      "disabled": "Dosyasında kapalı"
+    },
+    "signIn": "Giriş yap",
+    "seeError": "Hatayı gör",
+    "toggle": "{{name}} sunucusunu DougBot turlarında kullan",
+    "onOwnerOnly": "Yeniden yalnızca bu bilgisayarı bağlayan kişi açabilir.",
+    "state": {
+      "none": "Bu çalışma alanına henüz bağlı bilgisayar yok.",
+      "connect": "Bilgisayarları gör",
+      "offline": "{{name}} çevrimdışı. Bu, gönderdiği son liste.",
+      "offlineEmpty": "{{name}} çevrimdışı. Döndüğünde listesi burada görünür.",
+      "outdated": "CLI sunucularını görmek için {{name}} üzerindeki DougBot uygulamasını güncelle.",
+      "systemMode": "{{name}} her ajanı ayrı bir kullanıcı olarak çalıştırır, bu yüzden her ajanın CLI sunucuları bilgisayarda kalır.",
+      "error": "{{name}} listesinin okunamadı.",
+      "readOnly": "Sunucuları yalnızca {{name}} bilgisayarını bağlayan kişi ekler veya kaldırır.",
+      "noCli": "{{name}} üzerinde henüz kod CLI'ı yok. Oraya Claude Code, Codex veya OpenCode kur."
+    },
+    "addDialog": {
+      "title": "MCP sunucusu ekle",
+      "description": "{{name}} üzerinde seçilen her CLI'ın dosyasına girer.",
+      "name": "Ad",
+      "nameExample": "Örneğin: github",
+      "type": "Tür",
+      "stdio": "Komut",
+      "command": "Komut",
+      "commandExample": "Örneğin: {{command}}",
+      "url": "Adres",
+      "urlExample": "Örneğin: https://mcp.example.com/mcp",
+      "env": "Ortam değişkenleri",
+      "envExample": "Satır başına bir ANAHTAR=değer",
+      "headers": "Üst bilgiler",
+      "headersExample": "Satır başına bir Ad: değer",
+      "secrets": "Değerler bilgisayarda kalır ve burada bir daha görünmez.",
+      "engines": "Ekleneceği yer",
+      "submit": "Ekle",
+      "adding": "Ekleniyor…",
+      "done": "Seçilen her CLI'a eklendi.",
+      "someFailed": "Her yere eklenmedi. Aşağıda her CLI'a bak.",
+      "ok": "Eklendi",
+      "failed": "Eklenmedi"
+    },
+    "form": {
+      "nameRequired": "Sunucuya bir ad ver.",
+      "nameInvalid": "Harf, rakam, nokta, kısa çizgi ve alt çizgi kullan, en fazla 64.",
+      "nameTaken": "Seçilen bir CLI'da bu adla bir sunucu zaten var.",
+      "enginesRequired": "En az bir CLI seç.",
+      "commandRequired": "Komutu yaz.",
+      "commandInvalid": "Komutta açık kalan bir tırnak var.",
+      "urlRequired": "Adresi yaz.",
+      "urlInvalid": "Adres http:// veya https:// ile başlar.",
+      "envInvalid": "Satır başına bir ANAHTAR=değer, anahtar harf, rakam ve _ ile.",
+      "headersInvalid": "Satır başına bir Ad: değer, ad harf, rakam ve kısa çizgiyle."
+    },
+    "errorDialog": {
+      "title": "{{name}} bağlanmadı",
+      "description": "{{engine}} uygulamasının {{computer}} üzerinde söyledikleri.",
+      "none": "CLI bir neden belirtmedi."
+    },
+    "authDialog": {
+      "title": "{{name}} sunucusuna giriş yap",
+      "description": "Giriş, {{computer}} üzerinde bir tarayıcı açar. Bunu oradaki bir terminalde çalıştır, sonra durumu burada kontrol et."
+    },
+    "removeDialog": {
+      "title": "{{name}} kaldırılsın mı?",
+      "description": "{{computer}} üzerinde seçilen her CLI'ın dosyasından çıkar. CLI onu yalnızca DougBot'ta değil, her yerde yüklemeyi bırakır.",
+      "engines": "Kaldırılacağı yer",
+      "removing": "Kaldırılıyor…",
+      "someFailed": "Her yerden kaldırılmadı. Aşağıda her CLI'a bak.",
+      "ok": "Kaldırıldı",
+      "failed": "Kaldırılmadı"
+    },
+    "fromComputer": "CLI'ların MCP sunucuları",
+    "fromComputerSub": "Kod CLI'larının yükledikleri ve DougBot'un kullandıkları"
   }
 }

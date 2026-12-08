@@ -8,6 +8,8 @@ import {
   type BrainTurnRequest,
   brainTopic,
   CLI_GIT_MISSING,
+  CLI_MCP_PROTOCOL,
+  type CliMcpTurnPolicy,
   CONTEXT_LIMIT_PROTOCOL,
   CONVERSATION_PROTOCOL,
   HANDOFF_PROTOCOL,
@@ -85,6 +87,11 @@ export interface ClaudeCodeBrainDeps {
   keepAlive?: boolean;
   /** Also load the machine owner's own MCP servers (default false: only our bridge). */
   personalMcp?: (turn: BrainTurn) => boolean | Promise<boolean>;
+  /**
+   * The computer's own CLI servers for a `work` turn (docs/adr/doug-0152-cli-mcps.md): sent only to a runner at
+   * `CLI_MCP_PROTOCOL` and never on a `chat` or `plan` turn. Undefined: none (as before).
+   */
+  cliMcp?: (turn: BrainTurn, machineId: string) => Promise<CliMcpTurnPolicy | undefined>;
   /**
    * The turn's permission profile (missions: their own plan/work, branch prefix and allowed rules; other
    * runs: `work`, whoever woke them, ADR 0109). A `plan` turn needs `BRAIN_PROFILES_PROTOCOL` (an older runner's plan
@@ -473,6 +480,10 @@ export function createClaudeCodeBrain(deps: ClaudeCodeBrainDeps): Brain {
           return;
         }
         const code = chat ? null : await (turn.code ?? deps.prepare?.(turn, io.signal))?.catch(() => null);
+        const cliMcp =
+          (permissions?.mode ?? "work") === "work" && (status?.protocol ?? 0) >= CLI_MCP_PROTOCOL
+            ? await deps.cliMcp?.(turn, session.machineId).catch(() => undefined)
+            : undefined;
         // A runner that takes the conversation apart reads it at the start of the session: the system text stays the
         // agent's, the same in each of its conversations (and its cached prefix with it).
         const apart = (status?.protocol ?? 0) >= CONVERSATION_PROTOCOL;
@@ -497,6 +508,7 @@ export function createClaudeCodeBrain(deps: ClaudeCodeBrainDeps): Brain {
             ? { skills: turn.skills }
             : {}),
           personalMcp: personalMcp && !chat,
+          ...(cliMcp ? { cliMcp } : {}),
           ...(permissions ? { permissions } : {}),
           ...accountFields(status?.protocol, turn),
           ...contextFields(status?.protocol, turn, "claude_code"),

@@ -92,6 +92,7 @@ import { ensureBrowserBindPolicy, prepareAgents } from "./browser-bind-policy";
 import { BrowserViews } from "./browser-views";
 import { Calibrator, type CalibratorOptions } from "./calibrate";
 import { CliInstaller, type CliInstallerOptions, gitBashPath } from "./cli-install";
+import { type CliMcpDeps, type CliMcpRuntime, createCliMcp } from "./cli-mcp";
 import { ComputerUseStops, computerUseOf } from "./computer-use";
 import {
   accessToStore,
@@ -200,6 +201,9 @@ import { appleToolchains, cachedToolchains, TOOLCHAINS_FILE, xcodeBlocked } from
 import { compareIdleCandidates } from "./work-hold";
 import { XcodeFixer, type XcodeFixOptions } from "./xcode-fix";
 
+/** Why a system-mode computer writes no CLI's file from the apps. */
+const CLI_MCP_SYSTEM =
+  "This computer runs each agent as its own user: its CLIs' MCP servers are set on the computer, by each user.";
 /**
  * The runner's long-lived core, shared by `agentes-runner start` (terminal,
  * OS service) and `agentes-runner app` (the desktop app's child, ADR 0036):
@@ -469,6 +473,8 @@ export interface DaemonOptions {
   cliInstall?: Partial<CliInstallerOptions>;
   /** Tests: how `machine.calibrate` measures. */
   calibrate?: Partial<CalibratorOptions>;
+  /** Tests: the files, programs and network `cli_mcp.*` uses (never the person's own). */
+  cliMcp?: Partial<CliMcpDeps>;
   /** Tests: proactive memory sampler overrides, or `false` to disable. */
   memoryPressure?: Partial<MemoryPressureOptions> | false;
 }
@@ -608,6 +614,7 @@ export class RunnerDaemon implements RequestObserver {
   private installer: CliInstaller | null = null;
   /** A measurement of this computer (`machine.calibrate`), made on its first request. */
   private calibration: Calibrator | null = null;
+  private cliMcpRuntime: CliMcpRuntime | null = null;
   /**
    * The PATH read again (app mode's `refreshPath`). On Windows before every look too: an app keeps the PATH it started
    * with, so a CLI installed since is found only through the registry.
@@ -1787,6 +1794,32 @@ export class RunnerDaemon implements RequestObserver {
       cliInstall: (req) => this.cliInstaller().handle(req),
       calibrate: (req) => this.calibrator().handle(req),
       xcodeOpen: () => this.iphoneSetup().open("xcode"),
+      // docs/adr/doug-0152-cli-mcps.md: the computer owner's CLI files; in system mode the agents' homes are their own.
+      cliMcpList: async (req) => {
+        if (config.mode === "system" || this.stored?.mode === "system") {
+          return {
+            snapshot: {
+              supported: false,
+              unsupportedReason: "system_mode",
+              platform: process.platform,
+              engines: [],
+              at: new Date().toISOString(),
+            },
+          };
+        }
+        return { snapshot: await this.cliMcp().list(req.check === true) };
+      },
+      cliMcpAdd: async (req) => {
+        if (config.mode === "system" || this.stored?.mode === "system")
+          throw new RunnerError("unsupported", CLI_MCP_SYSTEM);
+        const { op: _op, id: _id, agent: _agent, ...input } = req as typeof req & { id?: unknown };
+        return this.cliMcp().add(input);
+      },
+      cliMcpRemove: async (req) => {
+        if (config.mode === "system" || this.stored?.mode === "system")
+          throw new RunnerError("unsupported", CLI_MCP_SYSTEM);
+        return this.cliMcp().remove({ name: req.name, engines: req.engines });
+      },
       egressShare: this.egressShare,
       egressProxy: (on) => this.borrowEgress(on),
       egressUpstream: (upstream) => this.useFixedIp(upstream),
@@ -2598,6 +2631,12 @@ export class RunnerDaemon implements RequestObserver {
    * Measuring this computer from the apps (docs/adr/doug-0076-computer-calibration.md); a level's limits are the same
    * two the app's Preferences set, written the same way (`configSet`).
    */
+  /** The coding CLIs' own MCP servers here (`cli_mcp.*`), made on first use. */
+  cliMcp(): CliMcpRuntime {
+    this.cliMcpRuntime ??= createCliMcp({ runnerHome: this.opts.home, ...this.opts.cliMcp });
+    return this.cliMcpRuntime;
+  }
+
   calibrator(): Calibrator {
     this.calibration ??= new Calibrator({
       home: this.opts.home,

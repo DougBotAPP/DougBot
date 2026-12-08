@@ -1351,7 +1351,9 @@
       "storage": "Opslag",
       "storageSub": "Waar de bestanden staan",
       "import": "Importeren en exporteren",
-      "importSub": "Gegevens van de werkruimte binnenhalen of meenemen"
+      "importSub": "Gegevens van de werkruimte binnenhalen of meenemen",
+      "cliMcps": "MCP-servers van de CLI's",
+      "cliMcpsSub": "Wat Claude Code, Codex en OpenCode op elke computer laden"
     },
     "widgets": {
       "title": "Widgets",
@@ -4419,7 +4421,8 @@
       "generalPersonal": "Over jou",
       "keysPersonal": "AI en apps",
       "membersPersonal": "Mensen",
-      "governance": "Vangrails en governance"
+      "governance": "Vangrails en governance",
+      "mcps": "MCP-servers van de CLI's"
     },
     "notOpen": "Je rol in deze werkruimte opent {{section}} niet. Wie de rollen beheert, kan het voor je openzetten.",
     "nav": "Onderdelen van de instellingen",
@@ -4464,7 +4467,8 @@
       "connectorsPersonal": "Je apps en MCP-servers, één keer verbonden voor je agents.",
       "membersPersonal": "Wie hier met je is.",
       "rolesPersonal": "Wat ieder hier kan doen. Eigenaren kunnen alles.",
-      "governance": "Wat agents mogen doen, één knop om ze te stoppen en wat ze probeerden."
+      "governance": "Wat agents mogen doen, één knop om ze te stoppen en wat ze probeerden.",
+      "mcps": "De MCP-servers die elke CLI op een computer laadt, en waar ze vandaan komen. Hier uitzetten geldt alleen voor de beurten van DougBot."
     },
     "support": {
       "title": "Support bereiken",
@@ -19512,7 +19516,8 @@
       "accountMethodUnsupported": "Deze computer kan Claude nog niet op deze manier koppelen. Werk het DougBot-programma erop bij, of gebruik een API-sleutel.",
       "offline": "{{name}} is nu offline. Probeer het opnieuw zodra hij terug is.",
       "paused": "{{name}} is gepauzeerd: er start niets nieuws op tot hij wordt hervat.",
-      "timeout": "De computer antwoordde niet op tijd. Probeer het opnieuw."
+      "timeout": "De computer antwoordde niet op tijd. Probeer het opnieuw.",
+      "mcpInvalid": "Die server kan er zo niet in. Controleer de velden."
     },
     "github": {
       "repoMissing": "De repository {{repo}} is privé of bestaat niet op GitHub.",
@@ -27725,5 +27730,108 @@
       "without": "Zonder AI antwoorden de agents niet.",
       "later": "Niet nu"
     }
+  },
+  "cliMcps": {
+    "computer": "Computer",
+    "check": "Status controleren",
+    "checking": "Bezig met controleren…",
+    "add": "MCP toevoegen",
+    "checkedAgo": "gecontroleerd {{when}}",
+    "neverChecked": "nog niet gecontroleerd",
+    "notInstalled": "Niet geïnstalleerd op deze computer",
+    "servers": "Servers: {{count}}",
+    "group": {
+      "claudeAi": "Uit je claude.ai-account",
+      "claudeAiNote": "uit de aanmelding, niet uit een bestand",
+      "manage": "Beheren op claude.ai",
+      "plugins": "Uit plug-ins",
+      "pluginsNote": "aan met hun plug-in",
+      "mac": "Van deze Mac",
+      "windows": "Van deze pc",
+      "computer": "Van deze computer",
+      "project": "Uit het project",
+      "empty": "Geen server in {{file}}.",
+      "builtIn": "Van DougBot",
+      "builtInNote": "De eigen tools, de browser en de computer doen mee in elke beurt van DougBot, zonder bestand."
+    },
+    "status": {
+      "connected": "Verbonden",
+      "needs_auth": "Aanmelden nodig",
+      "failed": "Niet verbonden",
+      "unchecked": "Niet gecontroleerd",
+      "off": "Hier uit",
+      "disabled": "Uit in het bestand"
+    },
+    "signIn": "Aanmelden",
+    "seeError": "Fout bekijken",
+    "toggle": "{{name}} gebruiken in de beurten van DougBot",
+    "onOwnerOnly": "Alleen wie deze computer verbond, zet hem weer aan.",
+    "state": {
+      "none": "Er is nog geen computer met deze werkruimte verbonden.",
+      "connect": "Computers bekijken",
+      "offline": "{{name}} is offline. Dit is de laatste lijst die hij stuurde.",
+      "offlineEmpty": "{{name}} is offline. De lijst verschijnt hier zodra hij terug is.",
+      "outdated": "Werk de DougBot-app op {{name}} bij om de servers van de CLI's te zien.",
+      "systemMode": "{{name}} draait elke agent als eigen gebruiker, dus de CLI-servers van elke agent blijven op de computer.",
+      "error": "De lijst van {{name}} kon niet worden gelezen.",
+      "readOnly": "Alleen wie {{name}} verbond, voegt servers toe of verwijdert ze.",
+      "noCli": "Nog geen code-CLI op {{name}}. Installeer daar Claude Code, Codex of OpenCode."
+    },
+    "addDialog": {
+      "title": "MCP-server toevoegen",
+      "description": "Hij komt in het bestand van elke gekozen CLI op {{name}}.",
+      "name": "Naam",
+      "nameExample": "Bijvoorbeeld: github",
+      "type": "Type",
+      "stdio": "Opdracht",
+      "command": "Opdracht",
+      "commandExample": "Bijvoorbeeld: {{command}}",
+      "url": "Adres",
+      "urlExample": "Bijvoorbeeld: https://mcp.example.com/mcp",
+      "env": "Omgevingsvariabelen",
+      "envExample": "Eén SLEUTEL=waarde per regel",
+      "headers": "Headers",
+      "headersExample": "Eén Naam: waarde per regel",
+      "secrets": "De waarden blijven op de computer en verschijnen hier nooit meer.",
+      "engines": "Toevoegen aan",
+      "submit": "Toevoegen",
+      "adding": "Bezig met toevoegen…",
+      "done": "Toegevoegd aan elke gekozen CLI.",
+      "someFailed": "Niet overal toegevoegd. Bekijk elke CLI hieronder.",
+      "ok": "Toegevoegd",
+      "failed": "Niet toegevoegd"
+    },
+    "form": {
+      "nameRequired": "Geef de server een naam.",
+      "nameInvalid": "Gebruik letters, cijfers, punten, streepjes en underscores, tot 64.",
+      "nameTaken": "Een gekozen CLI heeft al een server met deze naam.",
+      "enginesRequired": "Kies minstens één CLI.",
+      "commandRequired": "Typ de opdracht.",
+      "commandInvalid": "Er staat een aanhalingsteken open in de opdracht.",
+      "urlRequired": "Typ het adres.",
+      "urlInvalid": "Het adres begint met http:// of https://.",
+      "envInvalid": "Eén SLEUTEL=waarde per regel, de sleutel in letters, cijfers en _.",
+      "headersInvalid": "Eén Naam: waarde per regel, de naam in letters, cijfers en streepjes."
+    },
+    "errorDialog": {
+      "title": "{{name}} kon niet verbinden",
+      "description": "Wat {{engine}} op {{computer}} meldde.",
+      "none": "De CLI gaf geen reden."
+    },
+    "authDialog": {
+      "title": "Aanmelden bij {{name}}",
+      "description": "Het aanmelden opent een browser op {{computer}}. Voer dit daar uit in een terminal en controleer daarna hier de status."
+    },
+    "removeDialog": {
+      "title": "{{name}} verwijderen?",
+      "description": "Hij verdwijnt uit het bestand van elke gekozen CLI op {{computer}}. De CLI laadt hem nergens meer, niet alleen in DougBot.",
+      "engines": "Verwijderen uit",
+      "removing": "Bezig met verwijderen…",
+      "someFailed": "Niet overal verwijderd. Bekijk elke CLI hieronder.",
+      "ok": "Verwijderd",
+      "failed": "Niet verwijderd"
+    },
+    "fromComputer": "MCP-servers van de CLI's",
+    "fromComputerSub": "Wat de code-CLI's laden, en wat DougBot gebruikt"
   }
 }

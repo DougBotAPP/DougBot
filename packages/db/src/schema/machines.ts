@@ -179,6 +179,9 @@ export interface MachineAccess {
  */
 export type MachineKind = "connected" | "host" | "managed";
 
+/** Per engine, the CLI servers turned off for the workspace's turns on a computer (docs/adr/doug-0152-cli-mcps.md). */
+export type MachineCliMcpDisabled = Partial<Record<"claude" | "codex" | "opencode", string[]>>;
+
 /** One runner socket that closed: when it opened and closed, and the close code and reason. */
 export interface MachineDisconnect {
   connectedAt: string;
@@ -316,6 +319,14 @@ export const machines = pgTable(
     egressWaitingAt: timestamp({ withTimezone: true }),
     /** Last time a run or a person wanted this computer (written at most every 30 s per server process). */
     wantedAt: timestamp({ withTimezone: true }),
+    /**
+     * The coding CLIs' own MCP servers turned off for the workspace's turns here, per engine (`claude`, `codex`,
+     * `opencode`), by the ids the runner lists (docs/adr/doug-0152-cli-mcps.md). The computer's files are never edited
+     * for it.
+     */
+    cliMcpDisabled: jsonb().$type<MachineCliMcpDisabled>().notNull().default({}),
+    /** The last `cli_mcp.list` the runner answered, checked (`parseCliMcpSnapshot`); null: never listed. */
+    cliMcpSnapshot: jsonb().$type<Record<string, unknown>>(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     deletedAt: timestamp({ withTimezone: true }),

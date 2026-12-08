@@ -99,6 +99,7 @@ import { ChannelLeadCard } from "@/components/ChannelLeadCard";
 import { CommonInstructionsCard } from "@/components/CommonInstructionsCard";
 import { CompanyRequestsSection } from "@/components/CompanyRequests";
 import { ConnectorsSection } from "@/components/Connectors";
+import { CliMcpsSection } from "@/components/cli-mcps/CliMcpsSection";
 import { DeleteWorkspaceDialog } from "@/components/DeleteWorkspace";
 import type { ConnectStart } from "@/components/devices/ConnectDialog";
 import { DevicePage } from "@/components/devices/DevicePage";
@@ -177,6 +178,7 @@ function Settings({
   role,
   tab,
   create,
+  machine,
 }: {
   /** The section a link names; none (`/settings`): Geral for who opens it, else their first one. */
   section?: SettingsSection;
@@ -204,6 +206,8 @@ function Settings({
   tab?: RoleTab;
   /** Cargos, with Criar cargo open (⌘K's "Criar cargo"). */
   create?: boolean;
+  /** MCPs das CLIs: the computer it opens on. */
+  machine?: string;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -358,6 +362,7 @@ function Settings({
       )}
       {current === "skills" && <SkillsSection install={install} connected={connected} skill={skill} agent={agent} />}
       {current === "storage" && <StorageSection />}
+      {current === "mcps" && <CliMcpsSection machineId={machine} />}
       {current === "devices" && (device ? <DevicePage path={device} /> : <DevicesSection start={connect} />)}
       {current === "usage" && (
         <>
