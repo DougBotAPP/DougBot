@@ -366,6 +366,8 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "live_voice_monthly_credits" integer`,
   `ALTER TABLE "live_voice_sessions" ADD COLUMN IF NOT EXISTS "engine" text NOT NULL DEFAULT 'gpt-live'`,
   `ALTER TABLE "live_voice_sessions" ADD COLUMN IF NOT EXISTS "credits" integer NOT NULL DEFAULT 0`,
+  // Gemini Live (docs/adr/doug-0157-gemini-live-voice.md): each agent's voice of it.
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "gemini_voice" text`,
   // Videos agents send for the team's review, their versions and the notes on them (docs/adr/doug-0007-video-review.md).
   `CREATE TABLE IF NOT EXISTS "video_reviews" (
     "id" uuid PRIMARY KEY,

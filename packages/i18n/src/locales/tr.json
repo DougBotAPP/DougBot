@@ -2484,7 +2484,14 @@
       "monthlyNone": "Sınır yok",
       "spent": "Bu ay kullanılan: {{limit}} kredinin {{spent}} kadarı.",
       "spentNoLimit": "Bu ay kullanılan: {{spent}} kredi. Aramalar yalnızca bakiye bitince durur.",
-      "pickerLeadHouse": "Her sesi {{name}} olarak dinleyin ve seçin. Her örnek bir iki kredi harcar."
+      "pickerLeadHouse": "Her sesi {{name}} olarak dinleyin ve seçin. Her örnek bir iki kredi harcar.",
+      "gemini": "Gemini Live",
+      "geminiOwn": "Bu çalışma alanının Gemini anahtarıyla Google'ın sesi. Her ajanın bütçesinden token başına ücretlendirilir.",
+      "geminiPlatform": "Kurulumun kendi Gemini anahtarıyla Google'ın sesi. Her ajanın bütçesinden token başına ücretlendirilir.",
+      "geminiNoKey": "Gemini Live bir Gemini anahtarı gerektirir. Bir tane ekleyin veya başka bir ses seçin.",
+      "geminiAddKey": "Gemini anahtarı ekle",
+      "geminiPhone": "Gemini Live web sitesinden ve masaüstü uygulamasından arar. Telefondan aramalar, anahtarı varsa GPT-Live kullanır.",
+      "pickerLeadGemini": "Her sesi {{name}} olarak dinleyin ve birini seçin. Her örnek kısa bir Gemini Live oturumudur."
     },
     "phoneLine": {
       "title": "Telefon aramaları",
@@ -2535,6 +2542,15 @@
         "brazilian": "Brezilya",
         "filipino": "Filipinler",
         "southernUs": "ABD Güneyi"
+      },
+      "trait": {
+        "breezy": "Ferah",
+        "informative": "Bilgilendirici",
+        "excitable": "Coşkulu",
+        "firm": "Kararlı",
+        "youthful": "Genç",
+        "upbeat": "Neşeli",
+        "bright": "Parlak"
       }
     },
     "errors": {
@@ -2557,7 +2573,10 @@
       "noHouse": "Varsayılan ses burada kullanılamıyor.",
       "badLimit": "Sınır tam sayı olarak kredi cinsindendir.",
       "agentForbidden": "Burada bu ajanla konuşamazsınız.",
-      "tooManyAgents": "Bir aramada en fazla 5 ajan olabilir."
+      "tooManyAgents": "Bir aramada en fazla 5 ajan olabilir.",
+      "noGemini": "Gemini Live burada kullanılamıyor.",
+      "noGeminiKey": "Gemini Live bu çalışma alanında bir Gemini anahtarı gerektirir.",
+      "geminiApp": "Buradaki aramalar Gemini Live kullanır. Web sitesinden veya masaüstü uygulamasından arayın."
     }
   },
   "missions": {

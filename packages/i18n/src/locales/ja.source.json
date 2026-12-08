@@ -6284,6 +6284,27 @@
   "liveVoice.settings.pickerLeadHouse": {
     "value": "Hear each voice as {{name}} and pick one. Each sample uses a credit or two."
   },
+  "liveVoice.settings.gemini": {
+    "value": "Gemini Live"
+  },
+  "liveVoice.settings.geminiOwn": {
+    "value": "Google's voice, on this workspace's Gemini key. Billed by the token to each agent's budget."
+  },
+  "liveVoice.settings.geminiPlatform": {
+    "value": "Google's voice, on the installation's own Gemini key. Billed by the token to each agent's budget."
+  },
+  "liveVoice.settings.geminiNoKey": {
+    "value": "Gemini Live needs a Gemini key. Add one, or pick another voice."
+  },
+  "liveVoice.settings.geminiAddKey": {
+    "value": "Add a Gemini key"
+  },
+  "liveVoice.settings.geminiPhone": {
+    "value": "Gemini Live calls from the web and desktop apps. From the phone, calls use GPT-Live when there is a key for it."
+  },
+  "liveVoice.settings.pickerLeadGemini": {
+    "value": "Hear each voice as {{name}} and pick one. Each sample is a short Gemini Live session."
+  },
   "liveVoice.phoneLine.title": {
     "value": "Phone calls"
   },
@@ -6419,6 +6440,27 @@
   "liveVoice.voices.accent.southernUs": {
     "value": "Southern US"
   },
+  "liveVoice.voices.trait.breezy": {
+    "value": "Breezy"
+  },
+  "liveVoice.voices.trait.informative": {
+    "value": "Informative"
+  },
+  "liveVoice.voices.trait.excitable": {
+    "value": "Excitable"
+  },
+  "liveVoice.voices.trait.firm": {
+    "value": "Firm"
+  },
+  "liveVoice.voices.trait.youthful": {
+    "value": "Youthful"
+  },
+  "liveVoice.voices.trait.upbeat": {
+    "value": "Upbeat"
+  },
+  "liveVoice.voices.trait.bright": {
+    "value": "Bright"
+  },
   "liveVoice.errors.badAudio": {
     "value": "That audio couldn't be read. Try again."
   },
@@ -6469,6 +6511,15 @@
   },
   "liveVoice.errors.noHouse": {
     "value": "The house voice isn't available here."
+  },
+  "liveVoice.errors.noGemini": {
+    "value": "Gemini Live isn't available here."
+  },
+  "liveVoice.errors.noGeminiKey": {
+    "value": "Gemini Live needs a Gemini key for this workspace."
+  },
+  "liveVoice.errors.geminiApp": {
+    "value": "Calls here use Gemini Live. Call from the web or desktop app."
   },
   "liveVoice.errors.badLimit": {
     "value": "A limit is a whole number of credits."

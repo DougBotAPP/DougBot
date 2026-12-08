@@ -374,6 +374,7 @@ export * from "./limits";
 export * from "./live";
 export * from "./live-activities";
 export * from "./live-voice";
+export * from "./live-voice-gemini";
 export * from "./live-voice-house";
 export * from "./live-voice-prompt";
 export * from "./live-voice-reply";

@@ -12711,6 +12711,15 @@ export const ptBRRest = {
       spent: "Usado este mês: {{spent}} de {{limit}} créditos.",
       spentNoLimit: "Usado este mês: {{spent}} créditos. As chamadas só param quando o saldo acaba.",
       pickerLeadHouse: "Ouça cada voz como {{name}} e escolha. Cada prévia gasta um ou dois créditos.",
+      gemini: "Gemini Live",
+      geminiOwn: "A voz do Google, com a chave Gemini deste workspace. Cobrada por token no orçamento de cada agente.",
+      geminiPlatform:
+        "A voz do Google, com a chave Gemini da própria instalação. Cobrada por token no orçamento de cada agente.",
+      geminiNoKey: "O Gemini Live precisa de uma chave Gemini. Adicione uma ou escolha outra voz.",
+      geminiAddKey: "Adicionar chave Gemini",
+      geminiPhone:
+        "O Gemini Live liga pelo site e pelo app de computador. Pelo celular, as chamadas usam o GPT-Live quando há chave para ele.",
+      pickerLeadGemini: "Ouça cada voz como {{name}} e escolha uma. Cada amostra é uma sessão curta do Gemini Live.",
     },
     phoneLine: {
       title: "Ligações por telefone",
@@ -12765,6 +12774,15 @@ export const ptBRRest = {
         filipino: "Das Filipinas",
         southernUs: "Sul dos EUA",
       },
+      trait: {
+        breezy: "Leve",
+        informative: "Informativa",
+        excitable: "Animada",
+        firm: "Firme",
+        youthful: "Jovem",
+        upbeat: "Alegre",
+        bright: "Clara",
+      },
     },
     errors: {
       badAudio: "Não deu para ler esse áudio. Tente de novo.",
@@ -12785,6 +12803,9 @@ export const ptBRRest = {
         "As chamadas chegaram ao limite de créditos deste mês. Quem configura o workspace pode aumentar em Ajustes › IA e plano › Voz.",
       updateApp: "As chamadas daqui usam a voz da casa. Atualize o app para ligar.",
       noHouse: "A voz da casa não está disponível aqui.",
+      noGemini: "O Gemini Live não está disponível aqui.",
+      noGeminiKey: "O Gemini Live precisa de uma chave Gemini neste workspace.",
+      geminiApp: "As chamadas daqui usam o Gemini Live. Ligue pelo site ou pelo app de computador.",
       badLimit: "O limite é um número inteiro de créditos.",
       agentForbidden: "Você não pode falar com este agente aqui.",
       tooManyAgents: "Uma chamada pode ter no máximo 5 agentes.",

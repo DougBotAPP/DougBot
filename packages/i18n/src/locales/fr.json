@@ -2578,7 +2578,14 @@
       "monthlyNone": "Sans limite",
       "spent": "Utilisé ce mois-ci : {{spent}} sur {{limit}} crédits.",
       "spentNoLimit": "Utilisé ce mois-ci : {{spent}} crédits. Les appels ne s’arrêtent que lorsque le solde est épuisé.",
-      "pickerLeadHouse": "Écoutez chaque voix comme {{name}} et choisissez. Chaque extrait coûte un ou deux crédits."
+      "pickerLeadHouse": "Écoutez chaque voix comme {{name}} et choisissez. Chaque extrait coûte un ou deux crédits.",
+      "gemini": "Gemini Live",
+      "geminiOwn": "La voix de Google, avec la clé Gemini de cet espace. Facturée au token sur le budget de chaque agent.",
+      "geminiPlatform": "La voix de Google, avec la clé Gemini de l'installation elle-même. Facturée au token sur le budget de chaque agent.",
+      "geminiNoKey": "Gemini Live a besoin d'une clé Gemini. Ajoutez-en une ou choisissez une autre voix.",
+      "geminiAddKey": "Ajouter une clé Gemini",
+      "geminiPhone": "Gemini Live appelle depuis le site et l'app de bureau. Depuis le téléphone, les appels passent par GPT-Live quand une clé existe pour lui.",
+      "pickerLeadGemini": "Écoutez chaque voix comme {{name}} et choisissez-en une. Chaque extrait est une courte session Gemini Live."
     },
     "phoneLine": {
       "title": "Appels téléphoniques",
@@ -2629,6 +2636,15 @@
         "brazilian": "Brésilien",
         "filipino": "Philippin",
         "southernUs": "Sud des États-Unis"
+      },
+      "trait": {
+        "breezy": "Légère",
+        "informative": "Pédagogue",
+        "excitable": "Enthousiaste",
+        "firm": "Ferme",
+        "youthful": "Juvénile",
+        "upbeat": "Enjouée",
+        "bright": "Lumineuse"
       }
     },
     "errors": {
@@ -2651,7 +2667,10 @@
       "noHouse": "La voix maison n’est pas disponible ici.",
       "badLimit": "Une limite est un nombre entier de crédits.",
       "agentForbidden": "Vous ne pouvez pas parler à cet agent ici.",
-      "tooManyAgents": "Un appel peut compter au maximum 5 agents."
+      "tooManyAgents": "Un appel peut compter au maximum 5 agents.",
+      "noGemini": "Gemini Live n'est pas disponible ici.",
+      "noGeminiKey": "Gemini Live a besoin d'une clé Gemini dans cet espace.",
+      "geminiApp": "Les appels ici passent par Gemini Live. Appelez depuis le site ou l'app de bureau."
     }
   },
   "missions": {

@@ -2400,7 +2400,14 @@
       "monthlyNone": "Tanpa batas",
       "spent": "Terpakai bulan ini: {{spent}} dari {{limit}} kredit.",
       "spentNoLimit": "Terpakai bulan ini: {{spent}} kredit. Panggilan hanya berhenti saat saldo habis.",
-      "pickerLeadHouse": "Dengarkan setiap suara sebagai {{name}} lalu pilih. Setiap contoh memakai satu atau dua kredit."
+      "pickerLeadHouse": "Dengarkan setiap suara sebagai {{name}} lalu pilih. Setiap contoh memakai satu atau dua kredit.",
+      "gemini": "Gemini Live",
+      "geminiOwn": "Suara Google, dengan kunci Gemini workspace ini. Ditagih per token dari anggaran setiap agen.",
+      "geminiPlatform": "Suara Google, dengan kunci Gemini milik instalasi ini sendiri. Ditagih per token dari anggaran setiap agen.",
+      "geminiNoKey": "Gemini Live butuh kunci Gemini. Tambahkan satu, atau pilih suara lain.",
+      "geminiAddKey": "Tambahkan kunci Gemini",
+      "geminiPhone": "Gemini Live menelepon dari web dan aplikasi desktop. Dari ponsel, panggilan memakai GPT-Live jika ada kuncinya.",
+      "pickerLeadGemini": "Dengarkan setiap suara sebagai {{name}} lalu pilih satu. Setiap contoh adalah sesi Gemini Live yang singkat."
     },
     "phoneLine": {
       "title": "Panggilan telepon",
@@ -2451,6 +2458,15 @@
         "brazilian": "Brasil",
         "filipino": "Filipina",
         "southernUs": "AS Selatan"
+      },
+      "trait": {
+        "breezy": "Santai",
+        "informative": "Informatif",
+        "excitable": "Bersemangat",
+        "firm": "Tegas",
+        "youthful": "Muda",
+        "upbeat": "Ceria",
+        "bright": "Jernih"
       }
     },
     "errors": {
@@ -2473,7 +2489,10 @@
       "noHouse": "Suara bawaan tidak tersedia di sini.",
       "badLimit": "Batas berupa bilangan bulat kredit.",
       "agentForbidden": "Anda tidak dapat berbicara dengan agen ini di sini.",
-      "tooManyAgents": "Satu panggilan maksimal dapat memiliki 5 agen."
+      "tooManyAgents": "Satu panggilan maksimal dapat memiliki 5 agen.",
+      "noGemini": "Gemini Live tidak tersedia di sini.",
+      "noGeminiKey": "Gemini Live butuh kunci Gemini di workspace ini.",
+      "geminiApp": "Panggilan di sini memakai Gemini Live. Telepon dari web atau aplikasi desktop."
     }
   },
   "missions": {

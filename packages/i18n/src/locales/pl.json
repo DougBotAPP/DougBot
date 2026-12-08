@@ -2669,7 +2669,14 @@
       "monthlyNone": "Bez limitu",
       "spent": "Zużyte w tym miesiącu: {{spent}} z {{limit}} kredytów.",
       "spentNoLimit": "Zużyte w tym miesiącu: {{spent}} kredytów. Rozmowy zatrzymują się dopiero, gdy skończy się saldo.",
-      "pickerLeadHouse": "Posłuchaj każdego głosu jako {{name}} i wybierz. Każda próbka kosztuje jeden lub dwa kredyty."
+      "pickerLeadHouse": "Posłuchaj każdego głosu jako {{name}} i wybierz. Każda próbka kosztuje jeden lub dwa kredyty.",
+      "gemini": "Gemini Live",
+      "geminiOwn": "Głos Google z kluczem Gemini tego workspace’u. Rozliczany za token z budżetu każdego agenta.",
+      "geminiPlatform": "Głos Google z własnym kluczem Gemini tej instalacji. Rozliczany za token z budżetu każdego agenta.",
+      "geminiNoKey": "Gemini Live potrzebuje klucza Gemini. Dodaj klucz albo wybierz inny głos.",
+      "geminiAddKey": "Dodaj klucz Gemini",
+      "geminiPhone": "Gemini Live dzwoni ze strony i z aplikacji na komputer. Z telefonu rozmowy idą przez GPT-Live, gdy jest do niego klucz.",
+      "pickerLeadGemini": "Posłuchaj każdego głosu jako {{name}} i wybierz jeden. Każda próbka to krótka sesja Gemini Live."
     },
     "phoneLine": {
       "title": "Połączenia telefoniczne",
@@ -2720,6 +2727,15 @@
         "brazilian": "Brazylijski",
         "filipino": "Filipiński",
         "southernUs": "Południe USA"
+      },
+      "trait": {
+        "breezy": "Swobodny",
+        "informative": "Rzeczowy",
+        "excitable": "Pobudzony",
+        "firm": "Stanowczy",
+        "youthful": "Młodzieńczy",
+        "upbeat": "Pogodny",
+        "bright": "Jasny"
       }
     },
     "errors": {
@@ -2742,7 +2758,10 @@
       "noHouse": "Głos domowy nie jest tu dostępny.",
       "badLimit": "Limit to całkowita liczba kredytów.",
       "agentForbidden": "Nie możesz tutaj rozmawiać z tym agentem.",
-      "tooManyAgents": "W rozmowie może być najwyżej 5 agentów."
+      "tooManyAgents": "W rozmowie może być najwyżej 5 agentów.",
+      "noGemini": "Gemini Live nie jest tu dostępny.",
+      "noGeminiKey": "Gemini Live potrzebuje klucza Gemini w tego workspace’u.",
+      "geminiApp": "Rozmowy tutaj używają Gemini Live. Zadzwoń ze strony lub z aplikacji na komputer."
     }
   },
   "missions": {

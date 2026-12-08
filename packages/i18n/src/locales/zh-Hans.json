@@ -2412,7 +2412,14 @@
       "monthlyNone": "不限",
       "spent": "本月已用：{{spent}} / {{limit}} 点。",
       "spentNoLimit": "本月已用：{{spent}} 点。只有余额用完时通话才会停止。",
-      "pickerLeadHouse": "以 {{name}} 的身份试听每个声音并选择。每次试听消耗一两个点数。"
+      "pickerLeadHouse": "以 {{name}} 的身份试听每个声音并选择。每次试听消耗一两个点数。",
+      "gemini": "Gemini Live",
+      "geminiOwn": "Google 的语音，使用此工作区的 Gemini 密钥。按 token 计入每个智能体的预算。",
+      "geminiPlatform": "Google 的语音，使用本次安装自己的 Gemini 密钥。按 token 计入每个智能体的预算。",
+      "geminiNoKey": "Gemini Live 需要 Gemini 密钥。请添加一个，或选择其他语音。",
+      "geminiAddKey": "添加 Gemini 密钥",
+      "geminiPhone": "Gemini Live 可在网页和桌面应用中通话。在手机上，有对应密钥时通话使用 GPT-Live。",
+      "pickerLeadGemini": "以 {{name}} 的身份试听每种语音并选择一种。每次试听都是一段简短的 Gemini Live 会话。"
     },
     "phoneLine": {
       "title": "电话",
@@ -2463,6 +2470,15 @@
         "brazilian": "巴西",
         "filipino": "菲律宾",
         "southernUs": "美国南部"
+      },
+      "trait": {
+        "breezy": "轻快",
+        "informative": "知性",
+        "excitable": "兴奋",
+        "firm": "坚定",
+        "youthful": "年轻",
+        "upbeat": "欢快",
+        "bright": "明亮"
       }
     },
     "errors": {
@@ -2485,7 +2501,10 @@
       "noHouse": "此处无法使用内置语音。",
       "badLimit": "上限须为整数点数。",
       "agentForbidden": "你无法在此与该智能体对话。",
-      "tooManyAgents": "一次通话最多只能有 5 个智能体。"
+      "tooManyAgents": "一次通话最多只能有 5 个智能体。",
+      "noGemini": "此处无法使用 Gemini Live。",
+      "noGeminiKey": "Gemini Live 需要此工作区的 Gemini 密钥。",
+      "geminiApp": "这里的通话使用 Gemini Live。请在网页或桌面应用中通话。"
     }
   },
   "missions": {

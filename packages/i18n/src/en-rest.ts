@@ -12684,6 +12684,15 @@ export const enRest = {
       spent: "Used this month: {{spent}} of {{limit}} credits.",
       spentNoLimit: "Used this month: {{spent}} credits. Calls stop only when the balance runs out.",
       pickerLeadHouse: "Hear each voice as {{name}} and pick one. Each sample uses a credit or two.",
+      gemini: "Gemini Live",
+      geminiOwn: "Google's voice, on this workspace's Gemini key. Billed by the token to each agent's budget.",
+      geminiPlatform:
+        "Google's voice, on the installation's own Gemini key. Billed by the token to each agent's budget.",
+      geminiNoKey: "Gemini Live needs a Gemini key. Add one, or pick another voice.",
+      geminiAddKey: "Add a Gemini key",
+      geminiPhone:
+        "Gemini Live calls from the web and desktop apps. From the phone, calls use GPT-Live when there is a key for it.",
+      pickerLeadGemini: "Hear each voice as {{name}} and pick one. Each sample is a short Gemini Live session.",
     },
     phoneLine: {
       title: "Phone calls",
@@ -12738,6 +12747,15 @@ export const enRest = {
         filipino: "Filipino",
         southernUs: "Southern US",
       },
+      trait: {
+        breezy: "Breezy",
+        informative: "Informative",
+        excitable: "Excitable",
+        firm: "Firm",
+        youthful: "Youthful",
+        upbeat: "Upbeat",
+        bright: "Bright",
+      },
     },
     errors: {
       badAudio: "That audio couldn't be read. Try again.",
@@ -12758,6 +12776,9 @@ export const enRest = {
         "The calls reached this month's credit limit. Whoever configures the workspace can raise it in Settings › AI and plan › Voice.",
       updateApp: "Calls here use the house voice. Update the app to call.",
       noHouse: "The house voice isn't available here.",
+      noGemini: "Gemini Live isn't available here.",
+      noGeminiKey: "Gemini Live needs a Gemini key for this workspace.",
+      geminiApp: "Calls here use Gemini Live. Call from the web or desktop app.",
       badLimit: "A limit is a whole number of credits.",
       agentForbidden: "You can't talk to this agent here.",
       tooManyAgents: "A call can have at most 5 agents.",

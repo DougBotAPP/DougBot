@@ -2398,7 +2398,14 @@
       "monthlyNone": "한도 없음",
       "spent": "이번 달 사용량: {{limit}} 크레딧 중 {{spent}}.",
       "spentNoLimit": "이번 달 사용량: {{spent}} 크레딧. 잔액이 떨어져야만 통화가 멈춥니다.",
-      "pickerLeadHouse": "{{name}}의 목소리로 각 음성을 들어 보고 고르세요. 미리 듣기마다 크레딧 1~2개가 듭니다."
+      "pickerLeadHouse": "{{name}}의 목소리로 각 음성을 들어 보고 고르세요. 미리 듣기마다 크레딧 1~2개가 듭니다.",
+      "gemini": "Gemini Live",
+      "geminiOwn": "이 워크스페이스의 Gemini 키로 쓰는 Google 음성입니다. 토큰 단위로 각 에이전트의 예산에서 청구됩니다.",
+      "geminiPlatform": "설치본 자체의 Gemini 키로 쓰는 Google 음성입니다. 토큰 단위로 각 에이전트의 예산에서 청구됩니다.",
+      "geminiNoKey": "Gemini Live에는 Gemini 키가 필요합니다. 키를 추가하거나 다른 음성을 고르세요.",
+      "geminiAddKey": "Gemini 키 추가",
+      "geminiPhone": "Gemini Live는 웹과 데스크톱 앱에서 통화합니다. 휴대폰에서는 키가 있으면 GPT-Live로 통화합니다.",
+      "pickerLeadGemini": "{{name}}의 목소리로 각 음성을 들어 보고 하나를 고르세요. 샘플마다 짧은 Gemini Live 세션입니다."
     },
     "phoneLine": {
       "title": "전화 통화",
@@ -2449,6 +2456,15 @@
         "brazilian": "브라질",
         "filipino": "필리핀",
         "southernUs": "미국 남부"
+      },
+      "trait": {
+        "breezy": "산뜻한",
+        "informative": "설명하는",
+        "excitable": "들뜬",
+        "firm": "단호한",
+        "youthful": "젊은",
+        "upbeat": "경쾌한",
+        "bright": "밝은"
       }
     },
     "errors": {
@@ -2471,7 +2487,10 @@
       "noHouse": "여기서는 기본 음성을 사용할 수 없습니다.",
       "badLimit": "한도는 크레딧의 정수여야 합니다.",
       "agentForbidden": "여기서는 이 에이전트와 대화할 수 없습니다.",
-      "tooManyAgents": "통화에는 에이전트를 최대 5명까지 초대할 수 있습니다."
+      "tooManyAgents": "통화에는 에이전트를 최대 5명까지 초대할 수 있습니다.",
+      "noGemini": "여기서는 Gemini Live를 쓸 수 없습니다.",
+      "noGeminiKey": "Gemini Live에는 이 워크스페이스의 Gemini 키가 필요합니다.",
+      "geminiApp": "여기 통화는 Gemini Live를 씁니다. 웹이나 데스크톱 앱에서 통화하세요."
     }
   },
   "missions": {
