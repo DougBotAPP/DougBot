@@ -50,7 +50,9 @@ export function useNoticeTitle(n: AppNotification) {
             ? `approval_cover_${n.latest.statusTo}`
             : n.kind === "admin_ask"
               ? `admin_ask_${n.latest.reason ?? "create_agents"}`
-              : n.kind;
+              : n.kind === "whatsapp_needs_person" && n.latest.reason === "failed"
+                ? "whatsapp_unanswered"
+                : n.kind;
   const device = deviceNoticeOf(n);
   const person = useNoticePerson(n);
   const orgName = useOrg().org?.name ?? "";
@@ -95,6 +97,8 @@ export function useNoticeTitle(n: AppNotification) {
                         // `plan_model_dropped`: the model that left the plan's list and what runs now.
                         model: n.latest.title ?? "",
                         runs: n.latest.nowModel ?? "",
+                        // `whatsapp_needs_person`: the WhatsApp conversation.
+                        chat: n.source.label ?? "WhatsApp",
                         // `catch_up_closed_asker`: who was credited.
                         who: n.latest.title ?? "",
                         // `usage_limit`: the limit (who decides only) and the share used.

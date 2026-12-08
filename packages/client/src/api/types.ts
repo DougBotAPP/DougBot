@@ -8441,6 +8441,12 @@ export type NotificationKind =
   | "computer_disk_full"
   /** ADR 0133: a computer has no Google Chrome for its agents' browsers (who connected it). `source.machineId`. */
   | "computer_no_chrome"
+  /**
+   * docs/adr/doug-0002-whatsapp-agent.md (addendum 2026-12-08): a WhatsApp number's agent needs a person in one
+   * conversation, handed over (`latest.reason` `handoff`) or unanswered by its AI (`failed`). Waiting, one per
+   * conversation; `source.accountId`, `source.chatId`, its name in `source.label`. Opens the conversation.
+   */
+  | "whatsapp_needs_person"
   /** ADR 0059 §8: someone else took control of the person's agent's desktop. Once a day per agent; `source.agentId`. */
   | "desktop_taken"
   /**
@@ -8627,8 +8633,10 @@ export interface NotificationSource {
   routineId?: string;
   /** `skill_update`: the skill. */
   skillId?: string;
-  /** `plan_lent`: the plan's account. */
+  /** `plan_lent`: the plan's account; `whatsapp_needs_person`: the WhatsApp number. */
   accountId?: string;
+  /** `whatsapp_needs_person`: the number's conversation. */
+  chatId?: string;
   /** `machine_connected`: the computer. */
   machineId?: string;
   /** Bring your own devices: the join or access request, and the phone. */

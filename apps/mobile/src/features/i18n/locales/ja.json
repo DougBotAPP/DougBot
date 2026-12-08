@@ -1087,6 +1087,8 @@
       "routine_paused_other": "ルーティンが一時停止しました",
       "routine_stalled_other": "ルーティンがコンピューターを待っています",
       "agent_unreached_other": "ルーティンがエージェントを呼び出せませんでした",
+      "whatsapp_needs_person_other": "{{names}} が {{chat}} との会話を引き継ぎました",
+      "whatsapp_unanswered_other": "{{names}} は WhatsApp で {{chat}} に返信できませんでした",
       "routine_waiting_plan_other": "ルーティンがプランのリセットを待っています",
       "plan_reset_unknown_other": "{{plan}}から上限のリセット時期の連絡がありませんでした",
       "catch_up_closed_other": "{{names}}が返信不要の会話{{count}}件をスキップしました",

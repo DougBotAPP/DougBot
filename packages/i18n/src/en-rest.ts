@@ -6339,6 +6339,7 @@ export const enRest = {
     /** Under `plan_model_dropped`: opens the agent's "Quem pensa". */
     planModelDropped: { choose: "Choose another model" },
     planServes: { onlyMe: "Switch to Only me", done: "Only you use this plan now." },
+    whatsappNeeds: { giveBack: "Give it back to the agent", givenBack: "The agent answers this conversation again." },
     /**
      * What the right hand found wrong (`team_watch`), by cause: the notice's headline, its stored text and its push.
      * `names`: what it is about, the first few by name, then "and 2 more". `count`: how many things in all.
@@ -6474,6 +6475,8 @@ export const enRest = {
       routineWaitingPlan: "<b>{{name}}</b> is waiting for its plan to reset to run a recurring task",
       planResetUnknown: "{{plan}} didn't say when its limit resets. <b>{{name}}</b>'s work is still waiting.",
       aiLimit: "Your account <b>{{name}}</b> reached its limit. The agents on it stopped.",
+      whatsappNeedsPerson: "<b>{{name}}</b> handed the WhatsApp conversation with <b>{{chat}}</b> to you",
+      whatsappUnanswered: "<b>{{name}}</b> couldn't answer <b>{{chat}}</b> on WhatsApp",
       catchUpClosed_one: "<b>{{name}}</b> is back and skipped {{count}} conversation that didn't need an answer",
       catchUpClosed_other: "<b>{{name}}</b> is back and skipped {{count}} conversations that didn't need an answer",
       catchUpClosedAsker: "<b>{{name}}</b> didn't answer in {{label}}: {{who}} already took care of it",

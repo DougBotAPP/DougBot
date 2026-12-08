@@ -4085,6 +4085,10 @@
       "onlyMe": "Yalnızca ben olarak değiştir",
       "done": "Artık bu planı yalnızca sen kullanıyorsun."
     },
+    "whatsappNeeds": {
+      "giveBack": "Ajana geri ver",
+      "givenBack": "Ajan bu konuşmayı yeniden yanıtlıyor."
+    },
     "teamWatch": {
       "sign_in_one": "{{names}} oturumu sona erdi.",
       "sign_in_other": "{{names}} oturumları sona erdi.",
@@ -4215,6 +4219,8 @@
       "routineWaitingPlan": "<b>{{name}}</b> bir rutini çalıştırmak için planının sıfırlanmasını bekliyor",
       "planResetUnknown": "{{plan}} sınırının ne zaman sıfırlanacağını söylemedi. <b>{{name}}</b> ajanının işi hâlâ bekliyor.",
       "aiLimit": "<b>{{name}}</b> hesabınız sınırına ulaştı. Bu hesaptaki ajanlar durdu.",
+      "whatsappNeedsPerson": "<b>{{name}}</b>, <b>{{chat}}</b> ile WhatsApp konuşmasını sana devretti",
+      "whatsappUnanswered": "<b>{{name}}</b>, WhatsApp'ta <b>{{chat}}</b> kişisine yanıt veremedi",
       "catchUpClosed_one": "<b>{{name}}</b> döndü ve yanıt gerektirmeyen {{count}} konuşmayı atladı",
       "catchUpClosed_other": "<b>{{name}}</b> döndü ve yanıt gerektirmeyen {{count}} konuşmayı atladı",
       "catchUpClosedAsker": "<b>{{name}}</b> {{label}} içinde yanıt vermedi: {{who}} bununla zaten ilgilendi",

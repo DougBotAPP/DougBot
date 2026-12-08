@@ -388,6 +388,9 @@ export const PUSH_PLACE_KEYS = [
   // A device and a request about it (bring your own devices): the apps open its page or the request.
   "phoneId",
   "requestId",
+  // A WhatsApp conversation (`whatsapp_needs_person`): the apps open it.
+  "accountId",
+  "chatId",
 ] as const;
 
 /** The in-app page a browser notification opens: the inbox, which opens the notification itself. */

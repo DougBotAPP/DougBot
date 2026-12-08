@@ -2688,6 +2688,18 @@
       "other": "A routine couldn't call an agent"
     }
   },
+  "activity.kind.whatsapp_needs_person": {
+    "value": {
+      "one": "{{names}} handed you the conversation with {{chat}}",
+      "other": "{{names}} handed you the conversation with {{chat}}"
+    }
+  },
+  "activity.kind.whatsapp_unanswered": {
+    "value": {
+      "one": "{{names}} couldn't answer {{chat}} on WhatsApp",
+      "other": "{{names}} couldn't answer {{chat}} on WhatsApp"
+    }
+  },
   "activity.kind.routine_waiting_plan": {
     "value": {
       "one": "Routine waiting for the plan to reset",

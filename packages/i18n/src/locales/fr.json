@@ -4254,6 +4254,10 @@
       "onlyMe": "Passer à Moi seul",
       "done": "Vous êtes désormais seul à utiliser ce forfait."
     },
+    "whatsappNeeds": {
+      "giveBack": "Rendre à l’agent",
+      "givenBack": "L’agent répond de nouveau à cette conversation."
+    },
     "teamWatch": {
       "sign_in_one": "La connexion de {{names}} a pris fin.",
       "sign_in_many": "Les connexions de {{names}} ont pris fin.",
@@ -4400,6 +4404,8 @@
       "routineWaitingPlan": "<b>{{name}}</b> attend la réinitialisation de son abonnement pour exécuter une routine",
       "planResetUnknown": "{{plan}} n'a pas indiqué quand sa limite se réinitialise. Le travail de <b>{{name}}</b> attend toujours.",
       "aiLimit": "Votre compte <b>{{name}}</b> a atteint sa limite. Les agents qui l’utilisent se sont arrêtés.",
+      "whatsappNeedsPerson": "<b>{{name}}</b> vous a passé la conversation WhatsApp avec <b>{{chat}}</b>",
+      "whatsappUnanswered": "<b>{{name}}</b> n’a pas pu répondre à <b>{{chat}}</b> sur WhatsApp",
       "catchUpClosed_one": "<b>{{name}}</b> est de retour et a sauté {{count}} conversation qui n'avait pas besoin de réponse",
       "catchUpClosed_many": "<b>{{name}}</b> est de retour et a sauté {{count}} conversations qui n'avaient pas besoin de réponse",
       "catchUpClosed_other": "<b>{{name}}</b> est de retour et a sauté {{count}} conversations qui n'avaient pas besoin de réponse",

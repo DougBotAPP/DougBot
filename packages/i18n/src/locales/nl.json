@@ -4119,6 +4119,10 @@
       "onlyMe": "Wijzig naar Alleen ik",
       "done": "Nu gebruik alleen jij dit abonnement."
     },
+    "whatsappNeeds": {
+      "giveBack": "Teruggeven aan de agent",
+      "givenBack": "De agent beantwoordt dit gesprek weer."
+    },
     "teamWatch": {
       "sign_in_one": "De aanmelding van {{names}} is beëindigd.",
       "sign_in_other": "De aanmeldingen van {{names}} zijn beëindigd.",
@@ -4250,6 +4254,8 @@
       "routineWaitingPlan": "<b>{{name}}</b> wacht tot zijn abonnement wordt gereset om een routine uit te voeren",
       "planResetUnknown": "{{plan}} heeft niet gezegd wanneer de limiet wordt gereset. Het werk van <b>{{name}}</b> wacht nog.",
       "aiLimit": "Je account <b>{{name}}</b> heeft zijn limiet bereikt. De agents erop zijn gestopt.",
+      "whatsappNeedsPerson": "<b>{{name}}</b> heeft het WhatsApp-gesprek met <b>{{chat}}</b> aan jou overgedragen",
+      "whatsappUnanswered": "<b>{{name}}</b> kon <b>{{chat}}</b> op WhatsApp niet antwoorden",
       "catchUpClosed_one": "<b>{{name}}</b> is terug en heeft {{count}} gesprek overgeslagen dat geen antwoord nodig had",
       "catchUpClosed_other": "<b>{{name}}</b> is terug en heeft {{count}} gesprekken overgeslagen die geen antwoord nodig hadden",
       "catchUpClosedAsker": "<b>{{name}}</b> heeft niet geantwoord in {{label}}: {{who}} heeft het al geregeld",
