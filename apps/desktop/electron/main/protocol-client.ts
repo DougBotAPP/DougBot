@@ -1,11 +1,15 @@
 /**
  * Making this copy of the app the one the system opens `dougbot://` (and the older `agenteschat://`) links with, where
- * the package doesn't do it. A `.deb`, a Mac's Info.plist and the Windows installer register the schemes themselves
- * (`electron-builder.yml` `protocols`); two copies don't:
+ * the package doesn't do it. A `.deb` and a Mac's Info.plist register the schemes themselves (`electron-builder.yml`
+ * `protocols`); these copies don't:
  *  - an AppImage, which installs nothing: its link handler is a launcher in the person's own applications folder,
  *    pointing at the AppImage file itself (never at its temporary mount, which is gone when the app quits) and written
  *    again when the file moves;
- *  - a copy run from the source (`electron .`), which the system knows by `process.execPath` and the app's folder.
+ *  - a copy run from the source (`electron .`), which the system knows by `process.execPath` and the app's folder;
+ *  - the Windows app: electron-builder's NSIS installer ignores `protocols`, so without this no browser could hand a
+ *    connector's sign-in back to the app (it stayed on the provider's "connected" page and the app's window waited).
+ *    The installer writes the keys too (build/installer/installer.nsh), and every start writes them again: a key left
+ *    by the Tauri app named an exe the move to Electron removed.
  * A copy a `.deb` installed is left to the `.deb`'s own launcher: this one never takes the schemes from it.
  */
 
@@ -62,9 +66,12 @@ export function launchCommand(
   defaultApp: boolean,
   execPath: string,
   root: string,
+  platform: NodeJS.Platform = process.platform,
 ): string[] | null {
   if (env.APPIMAGE) return [env.APPIMAGE];
   if (defaultApp) return [execPath, resolve(root)];
+  // The installed Windows app: its own exe (`"<exe>" "%1"`, as the installer writes it).
+  if (platform === "win32") return [execPath];
   return null;
 }
 
@@ -132,6 +139,7 @@ export function registerLinkHandler(): void {
     if (writeEntry(command, dataHome)) announce(dataHome);
     return;
   }
-  // From the source on a Mac or Windows: the system is told the program and its folder.
+  // From the source on a Mac or Windows, and the installed Windows app: the system is told the program (and the
+  // source's folder). On Windows this writes `HKCU\Software\Classes\<scheme>`, over a key another copy left.
   for (const scheme of SCHEMES) app.setAsDefaultProtocolClient(scheme, command[0], command.slice(1));
 }
