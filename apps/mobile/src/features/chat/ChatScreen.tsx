@@ -135,6 +135,7 @@ import Animated, {
   FadeInDown,
   FadeOut,
   Keyframe,
+  ReduceMotion,
   useAnimatedRef,
   useAnimatedStyle,
   useScrollViewOffset,
@@ -175,6 +176,7 @@ import {
   useToast,
 } from "@/ui";
 import { ComposerFloat, createComposerFloat, PILLS_ROOM } from "@/ui/Composer";
+import { useLightMotion } from "@/ui/motion/light";
 import { router } from "@/ui/navigation";
 import { headerMenuOf } from "@/ui/system-menu";
 import { openAgentInfo } from "../agents/AgentInfoSheet";
@@ -384,7 +386,11 @@ const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const ENTER = new Keyframe({
   0: { opacity: 0, transform: [{ translateY: MESSAGE_RISE }] },
   100: { opacity: 1, transform: [{ translateY: 0 }], easing: EASE_OUT },
-}).duration(MESSAGE_IN_MS);
+})
+  .duration(MESSAGE_IN_MS)
+  // Light motion (docs/adr/doug-0147-mobile-stability-first.md, addendum 2026-12-07): it runs while the app keeps
+  // still; `isFresh` asks the system's Reduce Motion itself.
+  .reduceMotion(ReduceMotion.Never);
 const FRESH_MS = 800;
 /** How close to the end a scroll has to stop for a list held at a long message's start to follow again. */
 const READ_RELEASE_PX = 24;
@@ -1140,7 +1146,7 @@ function Chat({
     prevKeysRef.current = rowKeys;
   }, [rowKeys]);
   // Less motion asked for: nothing rises in.
-  const stillRows = useReducedMotion();
+  const stillRows = !useLightMotion();
   const isFresh = useCallback(
     (key: string) => {
       const t0 = freshRef.current.get(key);

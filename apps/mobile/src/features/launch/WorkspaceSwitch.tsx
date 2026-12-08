@@ -6,6 +6,7 @@ import { StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
+  ReduceMotion,
   useAnimatedReaction,
   useAnimatedStyle,
   useDerivedValue,
@@ -18,11 +19,16 @@ import { scheduleOnRN } from "react-native-worklets";
 import { TAB_LOGO, TOP_GAP, TOP_ROW } from "@/features/shell/TabScreen";
 import { useOrg } from "@/providers/org";
 import { Text } from "@/ui";
+import { CALM } from "@/ui/calm";
+import { DougLogo } from "@/ui/DougLogo";
 import { DougFace } from "@/ui/motion/DougFace";
 import { DougWalkStage, type StageBox } from "@/ui/motion/DougWalkStage";
+import { playEntrance, useLightMotion } from "@/ui/motion/light";
+import { LIGHT } from "@/ui/motion/light-logic";
 import { VIDRO_ORB_REFRACT_SHADER, VIDRO_ORB_SHADER } from "@/ui/motion/vidro-lima";
 import { getVidroEffect } from "@/ui/motion/vidro-skia";
 import { useReducedMotion, useTheme } from "@/ui/theme";
+import { OrgAvatar } from "../shared/OrgAvatar";
 import { SectionErrorBoundary } from "../shared/SectionErrorBoundary";
 import { captureBackdropOnce, getAppBackdropRef } from "./backdrop-ref";
 import { CURTAIN, switchOrbFrame } from "./curtain";
@@ -49,7 +55,79 @@ export function WorkspaceSwitch() {
       setNote({ name: orgs.find((o) => o.id === orgId)?.name ?? "", at: Date.now() });
     last.current = orgId;
   }, [orgId, orgs]);
-  return note ? <SwitchCurtain key={note.at} name={note.name} onDone={() => setNote(null)} /> : null;
+  if (!note) return null;
+  // While the app keeps still (`CALM`), the light switch: no shader, no walk, no frame clock.
+  return CALM ? (
+    <SwitchLight key={note.at} name={note.name} onDone={() => setNote(null)} />
+  ) : (
+    <SwitchCurtain key={note.at} name={note.name} onDone={() => setNote(null)} />
+  );
+}
+
+/** How long the light switch holds the workspace's name before the pages come in. */
+const LIGHT_HOLD_MS = 650;
+const LIGHT_MARK = 56;
+const LIGHT_EASE = Easing.bezier(...LIGHT.ease);
+
+/**
+ * Switching workspaces while the app keeps still (docs/adr/doug-0147-mobile-stability-first.md, addendum 2026-12-07):
+ * a sheet of the stage's color with the workspace's mark and name fades in, holds a moment so it can be read, then
+ * fades as its words rise away and the new workspace's pages come in under it (`playEntrance`). Opacity and a small
+ * rise only, on the UI thread.
+ */
+function SwitchLight({ name, onDone }: { name: string; onDone: () => void }) {
+  const { t } = useTranslation();
+  const { colors: c } = useTheme();
+  const org = useOrg().org;
+  const light = useLightMotion();
+  const { height } = useWindowDimensions();
+  const shown = useSharedValue(0);
+  const away = useSharedValue(0);
+  const [leaving, setLeaving] = useState(false);
+  const done = useRef(onDone);
+  done.current = onDone;
+  useEffect(() => {
+    const finish = () => done.current();
+    shown.value = withTiming(1, { duration: LIGHT.fadeMs, easing: LIGHT_EASE, reduceMotion: ReduceMotion.Never });
+    const timer = setTimeout(() => {
+      setLeaving(true);
+      playEntrance();
+      away.value = 1;
+      shown.value = withTiming(
+        0,
+        { duration: LIGHT.enterMs, easing: LIGHT_EASE, reduceMotion: ReduceMotion.Never },
+        (finished) => {
+          if (finished) scheduleOnRN(finish);
+        },
+      );
+    }, LIGHT_HOLD_MS);
+    return () => {
+      clearTimeout(timer);
+      cancelAnimation(shown);
+    };
+  }, [shown, away]);
+  const sheet = useAnimatedStyle(() => ({ opacity: shown.value }));
+  // Its words come up into place, and leave upward.
+  const words = useAnimatedStyle(() => ({
+    opacity: shown.value,
+    transform: [{ translateY: light ? (1 - shown.value) * LIGHT.rise * (away.value ? -1 : 1) : 0 }],
+  }));
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents={leaving ? "none" : "auto"} accessibilityLiveRegion="polite">
+      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: c.bg }, sheet]} />
+      <Animated.View style={[styles.lightWords, { top: height * 0.4 - LIGHT_MARK / 2 }, words]}>
+        {org?.logo ? <OrgAvatar logo={org.logo} size={LIGHT_MARK} /> : <DougLogo size={LIGHT_MARK} />}
+        <Text variant="title" style={styles.center}>
+          {`${t("mobile.splash.switching")}…`}
+        </Text>
+        {name ? (
+          <Text variant="callout" tone="muted" style={styles.center}>
+            {t("mobile.splash.opening", { name })}
+          </Text>
+        ) : null}
+      </Animated.View>
+    </View>
+  );
 }
 
 function SwitchCurtain({ name, onDone }: { name: string; onDone: () => void }) {
@@ -280,5 +358,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   words: { position: "absolute", left: 24, right: 24, alignItems: "center", gap: 4 },
+  lightWords: { position: "absolute", left: 24, right: 24, alignItems: "center", gap: 6 },
   center: { textAlign: "center" },
 });
