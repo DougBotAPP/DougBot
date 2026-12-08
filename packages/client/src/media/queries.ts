@@ -20,6 +20,8 @@ export const mediaUnreached = (error: unknown) =>
 
 /** While one runs, the list asks again this often: the server checks it with the service and saves the file. */
 export const MEDIA_RUNNING_POLL_MS = 5_000;
+/** A picture is done in well under a minute: looked at more often, so it shows as soon as it's ready. */
+export const MEDIA_IMAGE_POLL_MS = 2_000;
 
 const mediaOf = (api: ApiClient) => {
   if (!api.media) throw new ApiError(404, "media.off", "This server has no media generation");
@@ -58,7 +60,11 @@ export const useMediaGenerations = (orgId: string, mine: boolean) => {
       return list.map((g) => byId.get(g.id) ?? g);
     },
     refetchInterval: (q) =>
-      q.state.data?.some((g: MediaGenerationView) => g.status === "running") ? MEDIA_RUNNING_POLL_MS : false,
+      q.state.data?.some((g: MediaGenerationView) => g.status === "running" && g.kind === "image")
+        ? MEDIA_IMAGE_POLL_MS
+        : q.state.data?.some((g: MediaGenerationView) => g.status === "running")
+          ? MEDIA_RUNNING_POLL_MS
+          : false,
     meta: { quiet: true },
   });
 };

@@ -61,6 +61,7 @@ import {
   replyDurationMs,
   replyLineText,
   replyLook,
+  replyShowsFiles,
   replySteps,
 } from "@dougbot/client/lib/reply-details";
 import { decidedBody, reviewDecisionOf } from "@dougbot/client/lib/review-decision";
@@ -573,6 +574,7 @@ function RowBody({
         durationMs: replyDurationMs(meta),
         delivered: m.local ? 0 : (calm ? calmProofOf : proofOf)(meta).length,
         stopped: Boolean(stopped || atLimit || providerCut),
+        showsFiles: replyShowsFiles(meta),
       })
     : "none";
   // The run's own steps under a card's "Passos" or the line: a background work's card shows its plan instead.
@@ -1230,7 +1232,7 @@ function RowBody({
             {phoneCall ? <PhoneCallCard call={phoneCall} /> : null}
             {/* Its tools after its words, what it changed and its cards: the same place live, kept and saved. Left
                 open, they come back open (`keptOpen`). */}
-            {kept ? (
+            {workLook === "none" ? null : kept ? (
               <TurnTools
                 items={opened?.lines ?? kept.items}
                 agentName={agent?.name ?? name}

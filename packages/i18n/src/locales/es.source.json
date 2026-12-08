@@ -55665,6 +55665,21 @@
   "mediaGen.generate": {
     "value": "Generate"
   },
+  "mediaGen.useInMedia": {
+    "value": "Use in Media"
+  },
+  "mediaGen.generateFor": {
+    "value": "Generate · {{price}} credits"
+  },
+  "mediaGen.isNew": {
+    "value": "New"
+  },
+  "mediaGen.modelPriceImage": {
+    "value": "{{price}} credits"
+  },
+  "mediaGen.modelPriceVideo": {
+    "value": "{{price}} credits for {{seconds}} s"
+  },
   "mediaGen.generating": {
     "value": "Sending…"
   },

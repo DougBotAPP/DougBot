@@ -16541,3 +16541,27 @@ html:not([data-pointer]) .composer-page--annotate:focus-visible {
   display: block;
   border-radius: var(--radius-agent);
 }
+
+/* Under a generated picture or video (`GenerationStrip`, ADR doug-0011): the model's mark and name, how it was made
+   and its price, then "Usar na Mídia", at the tile's width. */
+/* As wide as its words and its button, so "Usar na Mídia" stands beside the caption, never across the column. */
+.gen-strip {
+  width: fit-content;
+  max-width: min(100%, var(--msg-card-w));
+  margin-top: var(--space-2);
+}
+/* The words on the button's middle: padded to the small control's height, as a dialog's title beside its actions. */
+.gen-strip__what {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-block: calc((var(--control-h-sm) - 1lh) / 2);
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+.gen-strip__model {
+  font-weight: 600;
+}
+.gen-strip__facts {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
