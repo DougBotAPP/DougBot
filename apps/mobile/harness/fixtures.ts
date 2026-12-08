@@ -285,7 +285,22 @@ const file = (
 });
 
 export const ARTIFACTS: Record<string, Record<string, unknown>> = {
-  [POST_CACAU]: file(POST_CACAU, "Notas de cacau & canela.jpg", "image/jpeg", 412_000, { image: "cacau", ...PORTRAIT }),
+  // Made in Mídia: the picture viewer's Variar and its details sheet (the request, format and cost).
+  [POST_CACAU]: {
+    ...file(POST_CACAU, "Notas de cacau & canela.jpg", "image/jpeg", 412_000, { image: "cacau", ...PORTRAIT }),
+    generation: {
+      id: id(901),
+      kind: "image",
+      model: "nano-banana-pro",
+      prompt: "Xícara de chocolate quente com canela em pau sobre mesa de madeira, luz de fim de tarde, vapor subindo, foco raso",
+      quality: "2K",
+      aspect: "4:5",
+      seconds: null,
+      credits: 24,
+      agentId: "a-rosa",
+      createdAt: at(9, 18),
+    },
+  },
   [POST_CANELA]: file(POST_CANELA, "Cacau & canela.jpg", "image/jpeg", 398_000, { image: "canela", ...PORTRAIT }),
   [POST_INVERNO]: file(POST_INVERNO, "O inverno tem cheiro.jpg", "image/jpeg", 405_000, {
     image: "inverno",
