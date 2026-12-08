@@ -424,8 +424,10 @@ holds and drops what was drawn around it. This replaces "in a round silver pill"
 3. **A touch screen wide enough for the column** keeps the 32 plates and puts them 12 apart, each one's target grown to
    44 around it (`@media (pointer: coarse)`): two targets touch and never overlap.
 4. **A window too short for the column scrolls it,** with no thumb, where the old rail cut its foot off: the
-   notifications and the person's menu are always reached. The rail's box reaches into the shell's gap and padding, so
-   its clip never cuts a focus ring or the lens's shadow.
+   notifications and the person's menu are always reached. A person who keeps every page on the rail (the addendum
+   above) meets it on a laptop: the 17 pages, "…" and the foot take 854 of height now, and took 1120 with nothing of
+   the foot in reach. The rail's box reaches into the shell's gap and padding, so its clip never cuts a focus ring or
+   the lens's shadow.
 5. **Doug Wallet's balance** is the coin over the number, the column being one button wide, and as wide as its number
    needs (up to 8 past the column on each side). In the drawer's row it stays on one line.
 6. **The count on the bell** is a quiet grey plate held to the bell's corner, ringed off the icon in the ground's
