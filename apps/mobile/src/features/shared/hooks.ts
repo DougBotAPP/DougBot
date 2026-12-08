@@ -16,8 +16,9 @@ import { formerById } from "@dougbot/client/lib/directory";
 import { errorText } from "@dougbot/client/lib/errors";
 import { clockHour } from "@dougbot/client/lib/format";
 import { namesComputers } from "@dougbot/client/lib/machines";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
+import { AppState } from "react-native";
 import { useOrg } from "@/providers/org";
 import { useRealtime } from "@/providers/realtime";
 import { haptics, rememberAgentLooks, useTheme, useToast } from "@/ui";
@@ -66,6 +67,55 @@ export interface Directory {
   nameOf: (who: { type: string; id: string | null } | null | undefined) => string;
 }
 
+type DirectoryInputs = [
+  orgId: string,
+  agents: Agent[] | undefined,
+  former: Parameters<typeof formerById>[0],
+  members: Member[] | undefined,
+  agentsLoading: boolean,
+  membersLoading: boolean,
+];
+
+/** The last directory made per workspace, with what it was made from. */
+const directories = new Map<string, { inputs: DirectoryInputs; directory: Directory }>();
+
+function buildDirectory([, agents, former, members, agentsLoading, membersLoading]: DirectoryInputs): Directory {
+  // Every name in display case where it shows ("junin", "JUNIN" → "Junin"); what is stored stays as typed.
+  const shown = (agents ?? []).map((a) => {
+    const name = displayCase(a.name);
+    return name === a.name ? a : { ...a, name };
+  });
+  const agentById = new Map(shown.map((a) => [a.id, a]));
+  const gone = formerById(former);
+  const anyAgent = (id: string) => agentById.get(id) ?? gone.get(id);
+  const memberById = new Map((members ?? []).map((m) => [m.userId, m]));
+  const memberByHandle = new Map((members ?? []).filter((m) => m.handle).map((m) => [m.handle.toLowerCase(), m]));
+  return {
+    agents: shown.filter((a) => a.listed !== false),
+    agentById,
+    anyAgent,
+    memberById,
+    memberByHandle,
+    loading: agentsLoading || membersLoading,
+    nameOf: (who) => {
+      if (!who?.id) return "";
+      return who.type === "agent" ? (anyAgent(who.id)?.name ?? "") : (memberById.get(who.id)?.name ?? "");
+    },
+  };
+}
+
+/**
+ * One `Directory` per workspace and data: every row and face of a long list asks for it, and each used to build its
+ * own maps. The same lists (the query cache keeps their identity) give back the very same object.
+ */
+export function directoryOf(...inputs: DirectoryInputs): Directory {
+  const kept = directories.get(inputs[0]);
+  if (kept?.inputs.every((value, i) => value === inputs[i])) return kept.directory;
+  const directory = buildDirectory(inputs);
+  directories.set(inputs[0], { inputs, directory });
+  return directory;
+}
+
 /** Agents and people of the organization, by id. `agents` is what lists and pickers offer (`listed`); the lookups
  * also resolve an agent unlisted to me, whose messages and public card still show. */
 export function useDirectory(): Directory {
@@ -73,32 +123,10 @@ export function useDirectory(): Directory {
   const agents = useAllAgents(orgId);
   const former = useFormerAgents(orgId);
   const members = useMembers(orgId);
-  return useMemo(() => {
-    // Every name in display case where it shows ("junin", "JUNIN" → "Junin"); what is stored stays as typed.
-    const shown = (agents.data ?? []).map((a) => {
-      const name = displayCase(a.name);
-      return name === a.name ? a : { ...a, name };
-    });
-    const agentById = new Map(shown.map((a) => [a.id, a]));
-    const gone = formerById(former.data);
-    const anyAgent = (id: string) => agentById.get(id) ?? gone.get(id);
-    const memberById = new Map((members.data ?? []).map((m) => [m.userId, m]));
-    const memberByHandle = new Map(
-      (members.data ?? []).filter((m) => m.handle).map((m) => [m.handle.toLowerCase(), m]),
-    );
-    return {
-      agents: shown.filter((a) => a.listed !== false),
-      agentById,
-      anyAgent,
-      memberById,
-      memberByHandle,
-      loading: agents.isLoading || members.isLoading,
-      nameOf: (who) => {
-        if (!who?.id) return "";
-        return who.type === "agent" ? (anyAgent(who.id)?.name ?? "") : (memberById.get(who.id)?.name ?? "");
-      },
-    };
-  }, [agents.data, former.data, members.data, agents.isLoading, members.isLoading]);
+  return useMemo(
+    () => directoryOf(orgId, agents.data, former.data, members.data, agents.isLoading, members.isLoading),
+    [orgId, agents.data, former.data, members.data, agents.isLoading, members.isLoading],
+  );
 }
 
 /** Toasts and other places that only know an agent's id draw it from these looks (once, at the app's root). */
@@ -176,19 +204,118 @@ export function useWhen() {
   }, [t, locale]);
 }
 
+/** What `createClockHub` needs: timers, the time, and whether the app is in front. */
+export interface ClockHubDeps {
+  now: () => number;
+  setInterval: (fn: () => void, ms: number) => unknown;
+  clearInterval: (timer: unknown) => void;
+  /** Whether the app is in front now. */
+  active: () => boolean;
+  /** Hears the app coming to the front or leaving it; called once, on the first listener. */
+  watchActive: (listener: (active: boolean) => void) => void;
+}
+
+const DEFAULT_PACE = 30_000;
+
+const paceOf = (ms: number) => (Number.isFinite(ms) && ms > 0 ? ms : DEFAULT_PACE);
+
 /**
- * The current time, refreshed every `ms` (fuses, "expira em", clocks). A new `ms` reads it afresh in the render that
- * asks for it (`pacedClock`), so that render never shows the old pace's time.
+ * The time at each pace, shared by the whole app: one interval per pace however many rows read it (a hundred rows
+ * with "há 5 min" are one timer, not a hundred), none while the app is in the background, and the time read afresh
+ * when it comes back. A pace read by nobody keeps its last time; read again after a whole interval, it reads afresh,
+ * so the time a pace gives is never older than the pace (`pacedClock`).
+ */
+export function createClockHub(deps: ClockHubDeps) {
+  interface Pace {
+    clock: PacedClock;
+    listeners: Set<() => void>;
+    timer: unknown;
+  }
+  const paces = new Map<number, Pace>();
+  let watching = false;
+  let active = true;
+
+  const paceFor = (every: number): Pace => {
+    let pace = paces.get(every);
+    if (!pace) {
+      pace = { clock: pacedClock({ every: Number.NaN, now: 0 }, every, deps.now()), listeners: new Set(), timer: null };
+      paces.set(every, pace);
+    }
+    return pace;
+  };
+  const tell = (pace: Pace) => {
+    for (const listener of [...pace.listeners]) listener();
+  };
+  const stop = (pace: Pace) => {
+    if (pace.timer !== null) deps.clearInterval(pace.timer);
+    pace.timer = null;
+  };
+  const start = (every: number, pace: Pace) => {
+    if (pace.timer !== null || !active || pace.listeners.size === 0) return;
+    pace.timer = deps.setInterval(() => {
+      pace.clock = { every, now: deps.now() };
+      tell(pace);
+    }, every);
+  };
+  const setActive = (now: boolean) => {
+    if (now === active) return;
+    active = now;
+    for (const [every, pace] of paces) {
+      if (!active) stop(pace);
+      else if (pace.listeners.size > 0) {
+        pace.clock = { every, now: deps.now() };
+        start(every, pace);
+        tell(pace);
+      }
+    }
+  };
+
+  return {
+    read(ms: number): number {
+      const every = paceOf(ms);
+      const pace = paceFor(every);
+      const at = deps.now();
+      if (pace.listeners.size === 0 && at - pace.clock.now >= every) pace.clock = { every, now: at };
+      return pace.clock.now;
+    },
+    subscribe(ms: number, listener: () => void): () => void {
+      if (!watching) {
+        watching = true;
+        active = deps.active();
+        deps.watchActive(setActive);
+      }
+      const every = paceOf(ms);
+      const pace = paceFor(every);
+      pace.listeners.add(listener);
+      start(every, pace);
+      return () => {
+        pace.listeners.delete(listener);
+        if (pace.listeners.size === 0) stop(pace);
+      };
+    },
+    /** Intervals running now (for tests). */
+    running: () => [...paces.values()].filter((pace) => pace.timer !== null).length,
+  };
+}
+
+const clockHub = createClockHub({
+  now: () => Date.now(),
+  setInterval: (fn, ms) => setInterval(fn, ms),
+  clearInterval: (timer) => clearInterval(timer as ReturnType<typeof setInterval>),
+  active: () => AppState.currentState === "active",
+  watchActive: (listener) => {
+    AppState.addEventListener("change", (state) => listener(state === "active"));
+  },
+});
+
+/**
+ * The current time, refreshed every `ms` (fuses, "expira em", clocks), from the app's shared clock (`createClockHub`).
+ * A new `ms` reads that pace's time in the render that asks for it, never older than the pace (`pacedClock`).
  */
 export function useNow(ms = 30_000): number {
-  const [clock, setClock] = useState<PacedClock>(() => ({ every: ms, now: Date.now() }));
-  const paced = pacedClock(clock, ms, Date.now());
-  if (paced !== clock) setClock(paced);
-  useEffect(() => {
-    const timer = setInterval(() => setClock({ every: ms, now: Date.now() }), ms);
-    return () => clearInterval(timer);
-  }, [ms]);
-  return paced.now;
+  const subscribe = useCallback((listener: () => void) => clockHub.subscribe(ms, listener), [ms]);
+  const read = useCallback(() => clockHub.read(ms), [ms]);
+  return useSyncExternalStore(subscribe, read, read);
 }
 
 /**

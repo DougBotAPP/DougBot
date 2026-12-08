@@ -124,10 +124,13 @@ export function NoticeIsland() {
     return () => setIslandLive(false);
   }, [status]);
 
+  // The notices' clock runs only while one is up: an empty island never wakes the JS thread.
+  const ticking = snap.items.length > 0;
   useEffect(() => {
+    if (!ticking) return;
     const timer = setInterval(() => island.tick(TICK_MS), TICK_MS);
     return () => clearInterval(timer);
-  }, []);
+  }, [ticking]);
   useEffect(() => {
     island.pause("open", open);
     return () => island.pause("open", false);

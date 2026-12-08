@@ -5,41 +5,105 @@ import { STORAGE_PREFIX } from "@/config";
 /**
  * Small values the app remembers (theme, current organization, push token, collapsed sections), in SecureStore.
  * Reads never throw: a missing or unreadable value is `null`.
+ *
+ * Every SecureStore call is a trip to the system's keystore (on Android a Binder call, the keystore's crypto and a
+ * disk commit), and the synchronous ones hold the JS thread for all of it. So each value is read from the store once
+ * and kept in memory, every write lands in memory at once (a `readValueSync` in the same render sees it) and reaches
+ * the store later, off the hot path, one write after another per key so a later write never lands before an earlier.
  */
 const key = (name: string) => `${STORAGE_PREFIX}.${name}`;
 
-export async function readValue(name: string): Promise<string | null> {
-  try {
-    return await SecureStore.getItemAsync(key(name));
-  } catch {
-    return null;
-  }
+/** What `createCachedStorage` needs from a store: SecureStore's calls of the same names. */
+export interface StorageBackend {
+  getItem: (key: string) => string | null;
+  getItemAsync: (key: string) => Promise<string | null>;
+  setItemAsync: (key: string, value: string) => Promise<void>;
+  deleteItemAsync: (key: string) => Promise<void>;
+}
+
+export interface CachedStorage {
+  readSync: (key: string) => string | null;
+  read: (key: string) => Promise<string | null>;
+  /** Kept in memory at once; reaches the store in the background. */
+  writeSync: (key: string, value: string) => void;
+  /** Kept in memory at once; resolves once this write (and every earlier one of the key) reached the store. */
+  write: (key: string, value: string | null) => Promise<void>;
+  /** Every write still on its way. */
+  flush: () => Promise<void>;
+}
+
+/** A store read once per key and written behind, in order per key. Never throws: a failing store is a missing value. */
+export function createCachedStorage(backend: StorageBackend): CachedStorage {
+  const memory = new Map<string, string | null>();
+  const pending = new Map<string, Promise<void>>();
+
+  const persist = (k: string, value: string | null): Promise<void> => {
+    const before = pending.get(k) ?? Promise.resolve();
+    const next = before
+      .then(() => (value === null ? backend.deleteItemAsync(k) : backend.setItemAsync(k, value)))
+      .catch(() => {
+        // Storage unavailable: the app works without remembering.
+      });
+    pending.set(k, next);
+    void next.then(() => {
+      if (pending.get(k) === next) pending.delete(k);
+    });
+    return next;
+  };
+
+  return {
+    readSync(k) {
+      if (memory.has(k)) return memory.get(k) ?? null;
+      try {
+        const value = backend.getItem(k);
+        memory.set(k, value);
+        return value;
+      } catch {
+        return null;
+      }
+    },
+    async read(k) {
+      if (memory.has(k)) return memory.get(k) ?? null;
+      try {
+        const value = await backend.getItemAsync(k);
+        // A write while the store answered is newer than what it read.
+        if (!memory.has(k)) memory.set(k, value);
+        return memory.get(k) ?? null;
+      } catch {
+        return null;
+      }
+    },
+    writeSync(k, value) {
+      memory.set(k, value);
+      void persist(k, value);
+    },
+    write(k, value) {
+      memory.set(k, value);
+      return persist(k, value);
+    },
+    async flush() {
+      await Promise.all([...pending.values()]);
+    },
+  };
+}
+
+const stored = createCachedStorage(SecureStore);
+
+export function readValue(name: string): Promise<string | null> {
+  return stored.read(key(name));
 }
 
 export function readValueSync(name: string): string | null {
-  try {
-    return SecureStore.getItem(key(name));
-  } catch {
-    return null;
-  }
+  return stored.readSync(key(name));
 }
 
 /** `writeValue` at once, for a value read back in the same render (`readValueSync`). */
 export function writeValueSync(name: string, value: string): void {
-  try {
-    SecureStore.setItem(key(name), value);
-  } catch {
-    // Storage unavailable: the app works without remembering.
-  }
+  stored.writeSync(key(name), value);
 }
 
-export async function writeValue(name: string, value: string | null): Promise<void> {
-  try {
-    if (value === null) await SecureStore.deleteItemAsync(key(name));
-    else await SecureStore.setItemAsync(key(name), value);
-  } catch {
-    // Storage unavailable: the app works without remembering.
-  }
+export function writeValue(name: string, value: string | null): Promise<void> {
+  return stored.write(key(name), value);
 }
 
 /** Names of the remembered values (one place, so sign-out can clear them all). */
