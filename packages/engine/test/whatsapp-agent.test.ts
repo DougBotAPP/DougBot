@@ -456,7 +456,7 @@ describe("handing over", () => {
 });
 
 describe("an agent that thinks with a plan", () => {
-  test("its computer answers once with every tool off, on the model the agent uses; busy is tried again later", async () => {
+  test("its computer answers once with every tool off, on the model the agent uses; busy with nothing else is tried again later", async () => {
     f = await setup();
     const paired = await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, {
       name: "Servidor",
@@ -489,6 +489,8 @@ describe("an agent that thinks with a plan", () => {
       },
     } as unknown as NonNullable<WhatsAppAgentDeps["machines"]>;
     const { gateway, deps, hears } = await answering({ machines });
+    // No key of the workspace's to answer in its place: the answer waits for the plan.
+    await f.db.update(schema.providerCredentials).set({ revokedAt: new Date() });
     const job = await hears("oi");
     if (!job) throw new Error("no job queued");
     await expect(answerWhatsAppChat(deps, job)).rejects.toThrow("busy");
@@ -514,7 +516,7 @@ describe("never without an AI: the person's stand-in accounts, then the workspac
   const FIRST = "0193aaaa-bbbb-7ccc-8ddd-eeeeffff0012";
   const SECOND = "0193aaaa-bbbb-7ccc-8ddd-eeeeffff0013";
 
-  async function onPlan(online: (machineId: string) => boolean, house?: HouseAi) {
+  async function onPlan(online: (machineId: string) => boolean, house?: HouseAi, busy = false) {
     f = await setup({ reply: answerOf({ messages: ["Pela chave."] }), ...(house ? { house } : {}) });
     const pair = async (name: string) =>
       (await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, { name, ...RUNNER, exec: true }))
@@ -549,6 +551,7 @@ describe("never without an AI: the person's stand-in accounts, then the workspac
       }),
       call: async (id: string, request: Record<string, unknown>) => {
         asked.push({ ...request, machineId: id });
+        if (busy) return { busy: true };
         return {
           json: { action: "reply", messages: [`Por ${String(request.account)}.`], note: "" },
           usage: { input: 50, output: 5, cacheRead: 0, cacheWrite: 0 },
@@ -613,6 +616,17 @@ describe("never without an AI: the person's stand-in accounts, then the workspac
     await f.gateway.settledHouseCharges();
     const usage = await f.db.select().from(schema.usageRecords).where(eq(schema.usageRecords.billedTo, "house"));
     expect(charged).toEqual(usage.map((u) => u.id));
+  });
+
+  test("its own plan busy at its own work: the workspace's key answers at once, nothing waits", async () => {
+    // The plan of an agent that works all day is nearly always busy: waiting for it ended every call in a handoff.
+    const { gateway, deps, hears, asked } = await onPlan(() => true, undefined, true);
+    const job = await hears("oi");
+    if (!job) throw new Error("no job queued");
+    expect(await answerWhatsAppChat(deps, job)).toBe("reply");
+    expect(gateway.last("send")?.text).toBe("Pela chave.");
+    expect(asked.map((a) => a.account)).toEqual([OWN, FIRST, SECOND]);
+    expect(f.provider.calls).toHaveLength(1);
   });
 
   test("nothing can think: it stays quiet and, at its last try, hands the conversation to its people", async () => {
