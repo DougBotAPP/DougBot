@@ -12,11 +12,11 @@ const b = (rows: string[][], boldFirst = true): SheetPreview => ({
 
 const spain = [
   ["Prioridade", "Documento ou ação", "Quem", ""],
-  ["Hoje", "Confirmar protocolo e lista final", "Gabriel", ""],
+  ["Hoje", "Confirmar protocolo e lista final", "Bruno", ""],
   ["Hoje", "Passaportes completos", "Todos", ""],
   ["", "", "", ""],
   ["Hoje", "Cartões de embarque", "Ana", ""],
-  ["Urgente", "Antecedentes brasileiros", "Gabriel", ""],
+  ["Urgente", "Antecedentes brasileiros", "Bruno", ""],
   ["Feito", "Endereço na Espanha", "Ana", ""],
 ];
 
@@ -26,7 +26,7 @@ describe("sheetList", () => {
     expect(list.header).toEqual({ lead: "Prioridade", main: "Documento ou ação", rest: ["Quem"] });
     expect(list.hasLead).toBe(true);
     expect(list.rows.map((r) => [r.lead, r.main, r.rest])).toEqual([
-      ["Hoje", "Confirmar protocolo e lista final", ["Gabriel"]],
+      ["Hoje", "Confirmar protocolo e lista final", ["Bruno"]],
       ["Hoje", "Passaportes completos", ["Todos"]],
       ["Hoje", "Cartões de embarque", ["Ana"]],
     ]);
