@@ -59,7 +59,8 @@ export function useIssueFileEntries(issue: Issue, activity: IssueActivity[]): Is
 /**
  * "Anexos": every file of the task in a grid (the real preview, as in the Drive) or a list, with where each one
  * came from. "Adicionar arquivos", a drop or a paste here sends them as a comment of their own, so the
- * discussion and the history show who attached what. Empty, one way in: the kit's empty state with its one button
+ * discussion and the history show who attached what. Each file's × takes it off the task (it stays in the Drive,
+ * and the history says who took it off). Empty, one way in: the kit's empty state with its one button
  * (a drop and a paste still work anywhere on it), which also says files sent in the task's conversation land here.
  */
 export function IssueFiles({ issue, activity }: { issue: Issue; activity: IssueActivity[] }) {
@@ -94,6 +95,7 @@ export function IssueFiles({ issue, activity }: { issue: Issue; activity: IssueA
     );
   }, [doneIds]);
   const pick = () => picker.current?.click();
+  const remove = (id: string) => action.mutate({ type: "update", id: issue.id, patch: { removeFiles: [id] } });
   const empty = entries.length === 0 && adding.items.length === 0;
   return (
     <section
@@ -171,7 +173,7 @@ export function IssueFiles({ issue, activity }: { issue: Issue; activity: IssueA
           {view === "grid" ? (
             <div className="issue-files__grid">
               {entries.map((e) => (
-                <IssueFileTile key={e.id} entry={e} />
+                <IssueFileTile key={e.id} entry={e} onRemove={() => remove(e.id)} />
               ))}
               {adding.items.map((f) => (
                 <PendingTile key={f.key} file={f} onRemove={() => adding.remove(f.key)} />
@@ -180,7 +182,7 @@ export function IssueFiles({ issue, activity }: { issue: Issue; activity: IssueA
           ) : (
             <ul className="issue-files__list">
               {entries.map((e) => (
-                <IssueFileRow key={e.id} entry={e} />
+                <IssueFileRow key={e.id} entry={e} onRemove={() => remove(e.id)} />
               ))}
             </ul>
           )}
@@ -190,32 +192,43 @@ export function IssueFiles({ issue, activity }: { issue: Issue; activity: IssueA
   );
 }
 
-/** A saved file in the grid: its real preview, name and where it came from; a click opens the viewer. */
-function IssueFileTile({ entry }: { entry: IssueFileEntry }) {
+/** A saved file in the grid: its real preview, name and where it came from; a click opens the viewer, × takes it off. */
+function IssueFileTile({ entry, onRemove }: { entry: IssueFileEntry; onRemove: () => void }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const viewer = useArtifactViewer();
   const a = useArtifact(org.id, entry.id).data;
   return (
-    <button
-      type="button"
-      className="issue-file"
-      onClick={() => viewer.open(entry.id)}
-      aria-label={t("artifacts.open", { title: entry.title })}
-    >
-      <span className="issue-file__thumb">{a ? <DrivePreview artifact={a} /> : <Icon name="file" />}</span>
-      <span className="issue-file__text">
-        <span className="issue-file__name" title={entry.title}>
-          {entry.title}
+    <div className="issue-file" data-saved>
+      <button
+        type="button"
+        className="issue-file__open"
+        onClick={() => viewer.open(entry.id)}
+        aria-label={t("artifacts.open", { title: entry.title })}
+      >
+        <span className="issue-file__thumb">{a ? <DrivePreview artifact={a} /> : <Icon name="file" />}</span>
+        <span className="issue-file__text">
+          <span className="issue-file__name" title={entry.title}>
+            {entry.title}
+          </span>
+          <span className="issue-file__meta">{entry.origin}</span>
         </span>
-        <span className="issue-file__meta">{entry.origin}</span>
-      </span>
-    </button>
+      </button>
+      <button
+        type="button"
+        className="issue-file__remove"
+        aria-label={t("common.removeName", { name: entry.title })}
+        title={t("common.removeName", { name: entry.title })}
+        onClick={onRemove}
+      >
+        <Icon name="close" size={14} />
+      </button>
+    </div>
   );
 }
 
-/** A saved file in the list: small preview and name (opens it), where it came from, size, download. */
-function IssueFileRow({ entry }: { entry: IssueFileEntry }) {
+/** A saved file in the list: small preview and name (opens it), where it came from, size, download, ×. */
+function IssueFileRow({ entry, onRemove }: { entry: IssueFileEntry; onRemove: () => void }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const viewer = useArtifactViewer();
@@ -246,6 +259,15 @@ function IssueFileRow({ entry }: { entry: IssueFileEntry }) {
         title={t("artifacts.download")}
         disabled={!a}
         onClick={() => a && void download.save(a, undefined, a.shownVersion, a.content)}
+      />
+      <Button
+        size="sm"
+        variant="ghost"
+        iconOnly
+        icon="close"
+        aria-label={t("common.removeName", { name: entry.title })}
+        title={t("common.removeName", { name: entry.title })}
+        onClick={onRemove}
       />
     </li>
   );

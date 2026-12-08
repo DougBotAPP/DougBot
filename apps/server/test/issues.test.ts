@@ -284,3 +284,30 @@ test("issues API: several assignees, sent as the whole list; asking an agent put
     ["unassigned", me],
   ]);
 });
+
+test("a task's file taken off its attachments: gone from the task, kept in the Drive, said in the activity", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId, channelId } = await seedOrg(owner);
+  const api = (path: string, init?: Parameters<typeof owner>[1]) =>
+    owner(`/api/app/organizations/${orgId}${path}`, init);
+  const form = new FormData();
+  form.append("file", new File(["notas"], "briefing.txt", { type: "text/plain" }));
+  form.append("channelId", channelId);
+  const uploaded = await api("/artifacts/files", { method: "POST", body: form });
+  expect(uploaded.status).toBe(201);
+  const fileId = ((await uploaded.json()) as { id: string }).id;
+
+  const created = await api("/issues", { json: { title: "Post de sexta", attachmentIds: [fileId] } });
+  const issue = (await created.json()) as { id: string; artifacts: { id: string }[] };
+  expect(issue.artifacts.map((f) => f.id)).toEqual([fileId]);
+
+  const patched = await api(`/issues/${issue.id}`, { method: "PATCH", json: { removeFiles: [fileId] } });
+  expect(patched.status).toBe(200);
+  expect(((await patched.json()) as { artifacts: unknown[] }).artifacts).toEqual([]);
+  expect((await api(`/artifacts/${fileId}`)).status).toBe(200);
+  const activity = (await (await api(`/issues/${issue.id}/activity`)).json()) as {
+    activity: { event?: string }[];
+  };
+  expect(activity.activity.map((a) => a.event)).toContain("artifact_unlinked");
+});

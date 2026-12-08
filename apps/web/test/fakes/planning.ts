@@ -641,8 +641,19 @@ export function createMockPlanning(
         const i = await findIssue(orgId, id);
         const author = await me();
         const s = await columnsOf(orgId);
-        const { columnId, criteria, projectId, ...rest } = patch;
-        let change: Omit<IssuePatch, "columnId" | "criteria" | "projectId"> = rest;
+        const { columnId, criteria, projectId, removeFiles, ...rest } = patch;
+        let change: Omit<IssuePatch, "columnId" | "criteria" | "projectId" | "removeFiles"> = rest;
+        // As the server does: a file taken off leaves the task's Anexos, said once in the activity.
+        const gone = i.artifacts.filter((f) => removeFiles?.includes(f.id));
+        if (gone.length) {
+          i.artifacts = i.artifacts.filter((f) => !gone.includes(f));
+          await log(orgId, i, {
+            kind: "event",
+            author,
+            event: "files_removed",
+            text: `tirou ${gone.map((f) => f.title).join(", ")} dos anexos`,
+          });
+        }
         if (projectId !== undefined) i.project = (await store(orgId)).projects.find((p) => p.id === projectId) ?? null;
         // The whole list, as the backend takes it: an id keeps that criterion (and its check), none is a new one.
         if (criteria) {

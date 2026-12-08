@@ -2127,15 +2127,27 @@ html:not([data-pointer]) .issues-dest:focus-visible {
   font: inherit;
   text-align: left;
 }
-button.issue-file {
-  cursor: pointer;
+/* A saved file: the whole tile opens it (its button), the × beside it takes it off. */
+.issue-file[data-saved] {
   transition: box-shadow 0.2s var(--out);
 }
-button.issue-file:hover {
+.issue-file[data-saved]:has(.issue-file__open:hover) {
   box-shadow: var(--e2), var(--top);
 }
-html:not([data-pointer]) button.issue-file:focus-visible {
+html:not([data-pointer]) .issue-file[data-saved]:has(.issue-file__open:focus-visible) {
   box-shadow: var(--focus-ring);
+}
+.issue-file__open {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
   outline: none;
 }
 .issue-file[data-status="failed"] {
@@ -2252,7 +2264,7 @@ html:not([data-pointer]) .issue-files__add:focus-visible {
 }
 .issue-files__row {
   display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1.2fr) auto auto;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1.2fr) auto auto auto;
   align-items: center;
   gap: 12px;
   padding: 8px 0;
@@ -2261,7 +2273,7 @@ html:not([data-pointer]) .issue-files__add:focus-visible {
 .issue-files__row:last-child {
   border-bottom: 0;
 }
-/* Download reaches out by its plate: its icon ends on the hairline's edge, as the name starts on it. */
+/* The last button (×) reaches out by its plate: its icon ends on the hairline's edge, as the name starts on it. */
 .issue-files__row > .ac-btn--ghost:last-child {
   margin-inline-end: calc(-1 * var(--ghost-plate));
 }
@@ -2301,7 +2313,7 @@ html:not([data-pointer]) .issue-files__open:focus-visible {
 }
 @media (max-width: 640px) {
   .issue-files__row {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto auto;
   }
   .issue-files__from,
   .issue-files__size {
