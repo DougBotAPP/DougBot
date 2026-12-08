@@ -299,7 +299,7 @@ test("an agent that never asks sends from someone's own mailbox without a card; 
   const account = await imapAccount(m);
   await giveMail(m, account.id, "read_write", { allowedRecipients: ["@example.com"] });
   await f.db.update(schema.mailAccounts).set({ createdByUserId: bia.id }).where(eq(schema.mailAccounts.id, account.id));
-  await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { approvalsLevel: "never" });
+  await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { approvalsLevel: "never", neverAskReason: "Test workspace" });
   const send = async (to: string) =>
     m.tools.invoke(await runFor(caio.id), {
       toolUseId: `tu_${to}`,

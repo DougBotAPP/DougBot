@@ -58,6 +58,7 @@ import { feedbackRoutes, registerFeedbackFiles, registerFeedbackInbox } from "./
 import { fixedIpRoutes } from "./routes/app/fixed-ip";
 import { gifKeyRoutes } from "./routes/app/gif-key";
 import { gifRoutes } from "./routes/app/gifs";
+import { aiGovernanceRoutes } from "./routes/app/ai-governance";
 import { governanceRoutes } from "./routes/app/governance";
 import { houseAiRoutes } from "./routes/app/house-ai";
 import { instinctRoutes } from "./routes/app/instinct";
@@ -335,6 +336,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", personUsageRoutes(deps));
     api.route("/app", usageCapsRoutes(deps));
     api.route("/app", governanceRoutes(deps));
+    api.route("/app", aiGovernanceRoutes(deps));
     api.route("/app", teamWeekRoutes(deps));
     api.route("/app", sectorCardRoutes(deps));
     api.route("/app", kanbanRoutes(deps));

@@ -1,0 +1,68 @@
+import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
+import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
+
+/** Inventário, Revisões and Incidentes over the API (docs/adr/doug-0152-auditable-ai-governance.md, part 2). */
+
+setDefaultTimeout(60_000);
+let t: TestServer;
+afterEach(() => t.close());
+
+test("inventory, assessments, reviews and incidents: read by the governance hub, written by who may", async () => {
+  t = await createTestServer();
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId } = await seedOrg(owner);
+  const bia = await joinByInvitation(t, owner, orgId, "bia@example.com");
+  const org = `/api/app/organizations/${orgId}`;
+  const gov = `${org}/ai-governance`;
+  const ada = (await (await owner(`${org}/agents`, { json: { name: "Ada", handle: "ada" } })).json()) as { id: string };
+
+  // "Nunca perguntar" needs a reason.
+  const bare = await owner(`${org}/agents/${ada.id}`, { method: "PATCH", json: { approvalsLevel: "never" } });
+  expect(bare.status).toBe(400);
+  expect(((await bare.json()) as { error: { code: string } }).error.code).toBe("aiGov.neverAskReasonRequired");
+
+  const inventory = (await (await owner(`${gov}/inventory`)).json()) as {
+    systems: { agentId: string; riskTier: string }[];
+  };
+  expect(inventory.systems.find((s) => s.agentId === ada.id)?.riskTier).toBe("unassessed");
+  expect((await bia(`${gov}/inventory`)).status).toBe(403);
+
+  const card = (await (await owner(`${gov}/agents/${ada.id}`)).json()) as { history: { action: string }[] };
+  expect(card.history.some((h) => h.action === "agent.created")).toBe(true);
+
+  const questionnaire = (await (await owner(`${gov}/questionnaire`)).json()) as { questions: { id: string }[] };
+  const answers = Object.fromEntries(questionnaire.questions.map((q) => [q.id, q.id === "moves_money"]));
+  const saved = await owner(`${gov}/agents/${ada.id}/assessments`, { json: { answers } });
+  expect(saved.status).toBe(201);
+  expect(((await saved.json()) as { riskTier: string }).riskTier).toBe("medium");
+
+  const opened = await owner(`${gov}/access-reviews`, { json: {} });
+  expect(opened.status).toBe(201);
+  const review = (await opened.json()) as { id: string };
+  expect((await owner(`${gov}/access-reviews`, { json: {} })).status).toBe(409);
+  expect((await bia(`${gov}/access-reviews`, { json: {} })).status).toBe(403);
+  const detail = (await (await owner(`${gov}/access-reviews/${review.id}`)).json()) as { items: { id: string }[] };
+  for (const item of detail.items) {
+    expect(
+      (await owner(`${gov}/access-review-items/${item.id}`, { method: "PUT", json: { decision: "keep" } })).status,
+    ).toBe(200);
+  }
+  const closed = await owner(`${gov}/access-reviews/${review.id}/close`, { json: {} });
+  expect(((await closed.json()) as { status: string }).status).toBe("done");
+
+  expect((await owner(`${gov}/access-review-cadence`, { method: "PUT", json: { everyMonths: 5 } })).status).toBe(400);
+  const cadence = await owner(`${gov}/access-review-cadence`, { method: "PUT", json: { everyMonths: 6 } });
+  expect(((await cadence.json()) as { everyMonths: number }).everyMonths).toBe(6);
+
+  expect((await bia(`${gov}/incidents`, { json: { title: "x", severity: "low" } })).status).toBe(403);
+  const filed = await owner(`${gov}/incidents`, { json: { title: "Wrong reply", severity: "low", cause: "Bad brief" } });
+  expect(filed.status).toBe(201);
+  const incident = (await filed.json()) as { id: string };
+  const done = await owner(`${gov}/incidents/${incident.id}`, { method: "PATCH", json: { status: "closed" } });
+  expect(((await done.json()) as { status: string; closedAt: string | null }).closedAt).not.toBeNull();
+
+  const oversight = await owner(`${gov}/oversight?months=3`);
+  expect(((await oversight.json()) as { months: string[] }).months).toHaveLength(3);
+  expect((await owner(`${gov}/data-flows`)).status).toBe(200);
+});

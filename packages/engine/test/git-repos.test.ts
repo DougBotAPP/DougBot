@@ -242,7 +242,7 @@ describe('"Pode fazer merge sem perguntar": the GitHub connector', () => {
 
   test("an agent that never asks merges in any repository it may use, with the same audit line and receipt", async () => {
     const { github, ctx, merge } = await world();
-    await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { approvalsLevel: "never" });
+    await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { approvalsLevel: "never", neverAskReason: "Test workspace" });
     expect((await merge("acme/api", 9)).type).toBe("result");
     expect(github.calls.map((c) => [c.tool, c.args.pullNumber])).toEqual([["merge_pull_request", 9]]);
     expect(await f.db.select().from(schema.approvals)).toEqual([]);
@@ -295,7 +295,7 @@ describe('"Pode fazer merge sem perguntar": the GitHub connector', () => {
     await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { approvalsLevel: "always" });
     expect(await mergeReposOfCall(ctx)).toEqual([]);
     for (const approvalsLevel of ["never", "risky"] as const) {
-      await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { approvalsLevel });
+      await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { approvalsLevel, neverAskReason: "Test workspace" });
       expect(await mergeReposOfCall(ctx)).toEqual(["acme/app"]);
     }
   });

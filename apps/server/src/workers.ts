@@ -1,6 +1,7 @@
 import type { ApprovalPortal, ErrorReporter, LiveActivitySender, PubSub, SandboxLauncher } from "@dougbot/adapters";
 import { autovacuum, type Database, ensureMessagePartitions, schema } from "@dougbot/db";
 import {
+  aiGovernanceTick,
   type ArtifactDeps,
   autoLinkTwins,
   type BrowserLive,
@@ -300,6 +301,8 @@ export const WORKER_INTERVALS_MS = {
   rightHandRondas: 3600_000,
   /** Instinct mode's check-ins on questions left unanswered (docs/adr/doug-0080-instinct-mode.md). */
   instinctCheckIns: 3600_000,
+  /** Access reviews due on their cadence, impact assessments asked for and overdue (docs/adr/doug-0152-auditable-ai-governance.md, part 2). */
+  aiGovernance: 3600_000,
   /** Routing decisions' outcomes once their window passed, and judgments past 30 days (docs/adr/doug-0135-jev-outcomes.md). */
   jevOutcomes: 5 * 60_000,
   /** Time-based proactive routine events (calendar starting/ended, overdue tasks, stale/due-soon cards, unanswered WhatsApp). */
@@ -521,6 +524,11 @@ export function startWorkers(deps: WorkerDeps) {
   every("instinctCheckIns", WORKER_INTERVALS_MS.instinctCheckIns, async () => {
     const sent = await sweepInstinctCheckIns({ db, pubsub: deps.pubsub });
     if (sent > 0) log.info("instinct check-ins sent", { sent });
+  });
+
+  every("aiGovernance", WORKER_INTERVALS_MS.aiGovernance, async () => {
+    const done = await aiGovernanceTick({ db, pubsub: deps.pubsub });
+    if (done.opened > 0 || done.asked > 0 || done.overdue > 0) log.info("ai governance", done);
   });
 
   every("jevOutcomes", WORKER_INTERVALS_MS.jevOutcomes, async () => {

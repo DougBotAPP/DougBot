@@ -41,6 +41,7 @@ import {
   setAgentEditors,
   speakerFor,
 } from "./audience";
+import { cleanNeverAskReason, requireNeverAskReason } from "./ai-governance/never-ask";
 import { recordAudit } from "./audit";
 import { type AutonomySettings, autonomySettings, chosenAutonomy } from "./autonomy-settings";
 import { isComputerBrain } from "./brains/types";
@@ -133,6 +134,11 @@ export interface AgentInput {
   autonomyBrakes?: Partial<AutonomySettings>;
   /** How much it asks before acting (ADR 0173): its own choice; null follows the workspace's. */
   approvalsLevel?: ApprovalsLevel | null;
+  /**
+   * Why it may act without asking: required to set `approvalsLevel` "never" when none is stored
+   * (docs/adr/doug-0152-auditable-ai-governance.md, part 2). Kept when the level changes.
+   */
+  neverAskReason?: string | null;
   /** How messages arriving mid-turn are handled (docs/adr/doug-0091-steer-like-lab.md); null follows the workspace's. */
   busyMessageMode?: BusyMessageMode | null;
 }
@@ -321,7 +327,9 @@ export async function createAgent(
   options: { remember?: boolean; via?: string; pubsub?: PubSub } = {},
 ): Promise<Agent> {
   const membership = await requirePermission(db, actorId, orgId, "create_agents");
-  const { autonomy, audienceMode, audience, editors, appearance, setup, approvalsLevel, ...fields } = input;
+  const { autonomy, audienceMode, audience, editors, appearance, setup, approvalsLevel, ...given } = input;
+  const reason = cleanNeverAskReason(given.neverAskReason);
+  const fields = reason === undefined ? given : { ...given, neverAskReason: reason };
   // `create_agents` makes the creator's own agent (ADR 0085 §5): another owner, or none, is for who edits any agent.
   // So whoever gets this far may also set its Autonomia (ADR 0094): an admin or the new agent's owner.
   if (input.ownerUserId !== undefined && input.ownerUserId !== actorId && !can(membership, "manage_agents")) {
@@ -348,6 +356,8 @@ export async function createAgent(
   ) {
     throw new ForbiddenError("Only an admin can give an agent more than the workspace's default budget");
   }
+  // "Nunca perguntar" says why (docs/adr/doug-0152-auditable-ai-governance.md, part 2).
+  if (approvalsLevel === "never") requireNeverAskReason(reason, null);
   const values = await endpointModel(db, orgId, {
     ...fields,
     handle: fields.handle.toLowerCase(),
@@ -696,7 +706,11 @@ export async function updateAgent(
         };
   // A new owner always edits it: they leave its "Quem pode editar" (ADR 0085 addendum of 2026-11-17).
   const editors = owner ? { editorUserIds: sql`array_remove(${agents.editorUserIds}, ${owner}::text)` } : {};
-  const { approvalsLevel, ...stored } = input;
+  const { approvalsLevel, ...given } = input;
+  const reason = cleanNeverAskReason(given.neverAskReason);
+  const stored = reason === undefined ? given : { ...given, neverAskReason: reason };
+  // "Nunca perguntar" says why (docs/adr/doug-0152-auditable-ai-governance.md, part 2).
+  if (approvalsLevel === "never") requireNeverAskReason(reason, current.neverAskReason);
   const level = approvalsLevel === undefined ? {} : await approvalsLevelFields(db, orgId, approvalsLevel);
   // No-op detection (docs/adr/doug-0093-stable-cli-session.md): identical profile saves skip DB writes, audit,
   // cache invalidation and pubsub notifications so warm sessions and runners are never disturbed.
@@ -1099,6 +1113,11 @@ export const agentView = (a: Agent) => ({
   approvalsLevel: a.approvalsLevel,
   /** Whether that level is its own choice; false: it follows the workspace's. */
   approvalsLevelOwn: a.approvalsLevelOwn,
+  /**
+   * Whether it has a written reason to act without asking (docs/adr/doug-0152-auditable-ai-governance.md, part 2):
+   * the apps ask for one before "Nunca perguntar" only when it has none. The words are the governance hub's.
+   */
+  neverAskReasonSet: !!a.neverAskReason?.trim(),
   /** Per-agent busy-message override (`steer` | `queue`), or null to inherit the workspace default. */
   busyMessageMode: isBusyMessageMode(a.busyMessageMode) ? a.busyMessageMode : null,
   createdAt: a.createdAt,

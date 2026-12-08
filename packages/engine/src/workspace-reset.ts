@@ -111,6 +111,13 @@ export const RESET_KEEPS = [
   "user_blocks",
   // External meeting usage and STT ledger (docs/adr/doug-0126-meeting-bot.md): quotas survive workspace resets.
   "meeting_usage",
+  // The AI management system's evidence (docs/adr/doug-0152-auditable-ai-governance.md, part 2): impact assessments,
+  // access reviews and the incident register outlive a reset, as the audit trail they point at does.
+  "ai_impact_assessments",
+  "access_reviews",
+  "access_review_items",
+  "ai_incidents",
+  "ai_incident_audit_links",
 ] as const;
 
 /**
