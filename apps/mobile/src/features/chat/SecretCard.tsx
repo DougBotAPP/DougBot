@@ -4,6 +4,7 @@ import { secretAad } from "@dougbot/client/lib/secret-box";
 import {
   secretClosedBy,
   secretLabel,
+  secretPurpose,
   secretRefusalKey,
   secretValueProblem,
   siteHost,
@@ -205,7 +206,7 @@ export function SecretCard({ request }: { request: SecretRequest }) {
           mark: host ? <SiteIcon host={host} size={WHERE_MARK} /> : undefined,
         }}
         // The agent's words while it's asked; closed, the card keeps only what it was and how it ended.
-        lead={pending ? r.purpose : ""}
+        lead={pending ? secretPurpose(r) : ""}
         body={
           mine && pending ? (
             <Locked when={busy !== null} style={styles.body}>
