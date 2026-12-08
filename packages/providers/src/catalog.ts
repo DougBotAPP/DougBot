@@ -207,8 +207,38 @@ export const MODEL_CATALOG: Record<string, ModelInfo> = {
   // 2026-10-31, GPT-6 Astra 2026-11-09); cache writes at the 30-minute rate. Above 272K prompt tokens, input,
   // cached input and cache writes cost 2×, output 1.5×. Context windows from each model's page (2026-10-26,
   // Terra's 2026-10-31, Astra's 2026-11-09).
-  // OpenAI's flagship, 5× GPT-6.1 Sol's prices: no tier and no pick for routing or system tasks, so "Automático"
-  // never chooses it, people do.
+  // GPT-6.2 Astra and Sol (2026-12): $8 / $0.40 / $40 and Sol at 6.1 Sol's rates, the same 1,050,000-token window and
+  // 272K long-context rule; Codex lists both on ChatGPT (models_cache, codex-cli 0.172.0) and calls 6.1 Sol the
+  // previous generation, so 6.2 Sol is OpenAI's recommended model and Automático's medium tier.
+  // OpenAI's flagship: no tier and no pick for routing or system tasks, so "Automático" never chooses it, people do.
+  "gpt-6.2-astra": {
+    provider: "openai",
+    label: "GPT-6.2 Astra",
+    prices: { input: 8000, output: 40000, cacheRead: 400, cacheWrite: 10000 },
+    longContext: {
+      aboveInputTokens: 272_000,
+      prices: { input: 16000, output: 60000, cacheRead: 800, cacheWrite: 20000 },
+    },
+    contextWindow: 1_050_000,
+    serverSideFallback: false,
+    reasoning: true,
+  },
+  "gpt-6.2-sol": {
+    provider: "openai",
+    label: "GPT-6.2 Sol",
+    prices: { input: 2000, output: 10000, cacheRead: 100, cacheWrite: 2500 },
+    longContext: {
+      aboveInputTokens: 272_000,
+      prices: { input: 4000, output: 15000, cacheRead: 200, cacheWrite: 5000 },
+    },
+    contextWindow: 1_050_000,
+    serverSideFallback: false,
+    reasoning: true,
+    recommended: true,
+    tier: "medium",
+  },
+  // OpenAI's previous flagship, 5× GPT-6.1 Sol's prices: no tier and no pick for routing or system tasks, so
+  // "Automático" never chooses it, people do.
   "gpt-6-astra": {
     provider: "openai",
     label: "GPT-6 Astra",
@@ -232,8 +262,6 @@ export const MODEL_CATALOG: Record<string, ModelInfo> = {
     contextWindow: 1_050_000,
     serverSideFallback: false,
     reasoning: true,
-    recommended: true,
-    tier: "medium",
   },
   // No tier and no pick for routing or system tasks: "Automático" never chooses it, people do.
   "gpt-6.1-terra": {
