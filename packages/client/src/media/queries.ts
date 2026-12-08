@@ -152,6 +152,8 @@ export const useMediaTopup = (orgId: string) => {
   });
 };
 
+const TOPUP_ASKS = (35 * 60_000) / 4_000;
+
 /** A top-up back from Mercado Pago: checked until Mercado Pago says yes or no (the server asks it). */
 export const useMediaTopupStatus = (orgId: string, id: string | null) => {
   const api = useApi();
@@ -167,7 +169,9 @@ export const useMediaTopupStatus = (orgId: string, id: string | null) => {
       return r;
     },
     enabled: id !== null,
-    refetchInterval: (q) => (q.state.data?.topup.status === "pending" ? 4_000 : false),
+    // Every 4 s while pending, for as long as Mercado Pago's checkout lives (30 minutes) and a little more.
+    refetchInterval: (q) =>
+      q.state.data?.topup.status === "pending" && q.state.dataUpdateCount < TOPUP_ASKS ? 4_000 : false,
     retry: false,
   });
 };
