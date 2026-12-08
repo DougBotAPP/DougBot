@@ -17,6 +17,7 @@ import { lodiPrefsOf } from "../lib/right-hand-prefs";
 import { CLOUD_SERVER } from "../lib/server";
 import { type UnreadThreads, unreadThreadsOf } from "../lib/unread-threads";
 import { createLiveApi } from "../live/api";
+import type { FileComment } from "../live/types";
 import { createLocalAppsApi } from "../local-apps/api";
 import { createMarketplaceApi } from "../marketplace/api";
 import type { MediaGenerationView, MediaOverview, MediaRef, MediaTopup } from "../media/types";
@@ -891,6 +892,8 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         request<{ runs: { agentId: string; runId: string }[] }>(`${org(orgId)}/messages/${enc(messageId)}/answer-now`, {
           json: {},
         }),
+      setComment: (orgId, messageId, state) =>
+        request<FileComment>(`${org(orgId)}/messages/${enc(messageId)}/comment`, { method: "PUT", json: { state } }),
       followUps: async (orgId, channelId) =>
         (
           (await nullOn(404, () =>

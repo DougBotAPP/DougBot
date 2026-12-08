@@ -23058,7 +23058,20 @@
       "drop": "選択範囲を送らない",
       "aboutLine": "ファイルで{{what}}（{{where}}）を表示",
       "untitled": "無題のファイル",
-      "ask": "{{name}}に頼む"
+      "ask": "{{name}}に頼む",
+      "comment": {
+        "button": "コメント",
+        "placeholder": "ここへの変更を頼む",
+        "who": "{{name}}が変更します",
+        "send": "送信",
+        "cancel": "キャンセル",
+        "failed": "コメントを送れませんでした。もう一度お試しください。",
+        "open": "未解決のコメント",
+        "done": "{{name}}が対応済み",
+        "resolved": "解決済み",
+        "resolve": "解決",
+        "reopen": "再開"
+      }
     },
     "office": {
       "loading": "ファイルを開いています…",

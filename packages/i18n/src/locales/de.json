@@ -23753,7 +23753,20 @@
       "aboutLine": "{{what}} ({{where}}) in der Datei zeigen",
       "untitled": "Unbenannte Datei",
       "ask": "{{name}} fragen",
-      "ask_female": "{{name}} fragen"
+      "ask_female": "{{name}} fragen",
+      "comment": {
+        "button": "Kommentieren",
+        "placeholder": "Um eine Änderung bitten",
+        "who": "{{name}} nimmt die Änderung vor",
+        "send": "Senden",
+        "cancel": "Abbrechen",
+        "failed": "Der Kommentar wurde nicht gesendet. Versuche es erneut.",
+        "open": "Offener Kommentar",
+        "done": "Erledigt von {{name}}",
+        "resolved": "Erledigt",
+        "resolve": "Erledigen",
+        "reopen": "Wieder öffnen"
+      }
     },
     "office": {
       "loading": "Datei wird geöffnet…",

@@ -28,6 +28,7 @@ import {
   type ConnectionStatus,
   consultsIn,
   desktopTrailOf,
+  fileCommentOf,
   fileConversationOf,
   heldRowsIn,
   heldRunsOf,
@@ -383,7 +384,7 @@ import { useLeaveChannelWithUndo } from "@/components/LeaveChannelDialog";
 import { useUploadFailed } from "@/components/Limits";
 import { LiveCodeToggle } from "@/components/LiveCode";
 import { LoadingConversation } from "@/components/LoadingPrimitives";
-import { LiveQuoteBar, LiveRefLine } from "@/components/live/TalkBits";
+import { FileCommentMark, LiveQuoteBar, LiveRefLine } from "@/components/live/TalkBits";
 import { useFileTalk } from "@/components/live/talk";
 import { useMediaTabs } from "@/components/MediaPicker";
 import { MemberPickerRows, memberOf, type PickKey, useMemberRows } from "@/components/MemberPicker";
@@ -5990,6 +5991,7 @@ const TimelineRow = memo(function TimelineRow({
   const quoted = useMemo(() => replyOf(m.meta) ?? replyContext ?? null, [m.meta, replyContext]);
   // About part of a live file (ADR 0199): its line in the same place, opening that part in the file.
   const liveRef = useMemo(() => messageLiveRef(m), [m]);
+  const comment = useMemo(() => fileCommentOf(m.meta), [m.meta]);
   const page = useMemo(() => pageRefOf(m.meta), [m]);
   // A mission's cards (ADR 0029): the plan, a decision, a review; a report says where it ran.
   const missionPlan = m.author.type === "agent" ? missionPlanOf(meta) : null;
@@ -6320,6 +6322,9 @@ const TimelineRow = memo(function TimelineRow({
               {quoted && <QuotedMessage reply={quoted} />}
               {!calm && relay && <RelayQuote relay={relay} />}
               {liveRef && <LiveRefLine liveRef={liveRef} />}
+              {liveRef && comment && (
+                <FileCommentMark channelId={m.channelId} messageId={m.id} comment={comment} readOnly={readOnly} />
+              )}
               {page && <PageRefLine page={page} />}
             </>
           ) : undefined

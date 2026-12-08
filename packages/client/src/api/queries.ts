@@ -57,7 +57,7 @@ import type { TeamWeekAct } from "../lib/team-week";
 import { threadStartOf } from "../lib/threads";
 import { upsertMessage, withLocalCopies } from "../lib/timeline";
 import { listedText } from "../lib/voice";
-import { liveRefOf } from "../live/types";
+import { type FileComment, liveRefOf } from "../live/types";
 import type { RealtimeConnection } from "../realtime/connection";
 import { readUnknownMembers, setOrgDeletion } from "../realtime/machines";
 import {
@@ -4023,6 +4023,37 @@ export function cacheMessageActions(
     const list = data as Message[];
     if (!list.some((m) => m && m.id === messageId)) return data;
     return list.map((m) => (m.id === messageId ? { ...m, actions } : m));
+  });
+}
+
+/**
+ * `message.comment` (and "Resolver" / "Reabrir" optimistically, doug-0152): a comment's `meta.comment` in every cached
+ * list of that channel (timeline and threads). Replaces it.
+ */
+export function cacheMessageComment(
+  qc: ReturnType<typeof useQueryClient>,
+  orgId: string,
+  channelId: string,
+  messageId: string,
+  comment: FileComment,
+) {
+  qc.setQueriesData({ queryKey: ["org", orgId, "channel", channelId] }, (data: unknown) => {
+    if (!Array.isArray(data)) return data;
+    const list = data as Message[];
+    if (!list.some((m) => m && m.id === messageId)) return data;
+    return list.map((m) => (m.id === messageId ? { ...m, meta: { ...(m.meta ?? {}), comment } } : m));
+  });
+}
+
+/** "Resolver" / "Reabrir" a comment on a live file (doug-0152): the mark changes at once, the server's word wins. */
+export function useSetFileComment(orgId: string, channelId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ messageId, state }: { messageId: string; state: FileComment["state"] }) =>
+      api.chat.setComment(orgId, messageId, state),
+    onMutate: ({ messageId, state }) => cacheMessageComment(qc, orgId, channelId, messageId, { state }),
+    onSuccess: (comment, { messageId }) => cacheMessageComment(qc, orgId, channelId, messageId, comment),
   });
 }
 

@@ -23921,7 +23921,20 @@
       "aboutLine": "{{what}} ({{where}}) in het bestand tonen",
       "untitled": "Naamloos bestand",
       "ask": "Vraag het {{name}}",
-      "ask_female": "Vraag het {{name}}"
+      "ask_female": "Vraag het {{name}}",
+      "comment": {
+        "button": "Reageren",
+        "placeholder": "Vraag hier om een wijziging",
+        "who": "{{name}} voert de wijziging uit",
+        "send": "Versturen",
+        "cancel": "Annuleren",
+        "failed": "De opmerking is niet verstuurd. Probeer het opnieuw.",
+        "open": "Open opmerking",
+        "done": "Gedaan door {{name}}",
+        "resolved": "Opgelost",
+        "resolve": "Oplossen",
+        "reopen": "Heropenen"
+      }
     },
     "office": {
       "loading": "Bestand openen…",

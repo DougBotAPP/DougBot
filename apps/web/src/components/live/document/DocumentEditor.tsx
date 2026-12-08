@@ -4,7 +4,7 @@ import { errorText } from "@dougbot/client/lib/errors";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { type PeerUser, readPeerState } from "@dougbot/live/awareness";
 import { DOC_BODY } from "@dougbot/live/document";
-import { Button } from "@dougbot/ui";
+import { Button, Icon } from "@dougbot/ui";
 import { deleteSelection } from "prosemirror-commands";
 import { type Command, EditorState, NodeSelection, Selection, TextSelection } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
@@ -21,6 +21,7 @@ import { PeerFace, usePeerLooks } from "../peers";
 import { redoWith, richUndo, undoWith } from "../rich/undo";
 import { DrivePicker } from "../slides/DrivePicker";
 import { useFileAgentHere } from "../talk";
+import { CommentBox, useDocComments } from "./Comments";
 import {
   addDocColumn,
   addDocRow,
@@ -46,7 +47,17 @@ import { DocTitle } from "./DocTitle";
 import { ImageView } from "./image";
 import { docInputRules, pastedText } from "./input";
 import { docKeymap } from "./keys";
-import { blockIds, emptyHint, findBlock, findText, listNumbering, revealKey, revealLight } from "./plugins";
+import {
+  blockIds,
+  commentKey,
+  commentMarks,
+  emptyHint,
+  findBlock,
+  findText,
+  listNumbering,
+  revealKey,
+  revealLight,
+} from "./plugins";
 import { type DocCaretLook, docPresence } from "./presence";
 import { docSchema, N } from "./schema";
 import { DocToolbar, type TableAction } from "./Toolbar";
@@ -123,6 +134,8 @@ export interface DocStateOptions {
   look: (user: PeerUser) => DocCaretLook | null;
   /** The empty document's hint. */
   hint: () => string | undefined;
+  /** Marked words of an open comment were clicked (doug-0152): open it in the file's conversation. */
+  openComment?: (id: string) => void;
 }
 
 /**
@@ -151,6 +164,7 @@ export function docState(
       listNumbering(),
       emptyHint(options.hint),
       revealLight(),
+      commentMarks((id) => options.openComment?.(id)),
     ],
   });
 }
@@ -194,6 +208,8 @@ export function DocumentEditor(props: LiveEditorProps) {
   const [driveOpen, setDriveOpen] = useState(false);
   const [uploading, setUploading] = useState(0);
   const [bubble, setBubble] = useState<{ x: number; y: number } | null>(null);
+  const [commenting, setCommenting] = useState<{ selection: LiveSelection; at: { x: number; y: number } } | null>(null);
+  const comments = useDocComments(orgId, artifact);
   const [agents, setAgents] = useState<AgentCaret[]>([]);
   const agentHosts = useRef(new Map<number, HTMLElement>());
   const fileId = artifact.id;
@@ -221,6 +237,8 @@ export function DocumentEditor(props: LiveEditorProps) {
     canAsk,
     selectionKey: "",
     openLink: () => setLinkOpen(true),
+    comments,
+    openComment: (_id: string) => {},
   });
   useLayoutEffect(() => {
     latest.current.t = t;
@@ -228,7 +246,20 @@ export function DocumentEditor(props: LiveEditorProps) {
     latest.current.readOnly = readOnly;
     latest.current.onSelection = props.onSelection;
     latest.current.canAsk = canAsk;
+    latest.current.comments = comments;
+    // A comment's marked words open it in the conversation (the page's `?m=`); the same one again opens it again.
+    latest.current.openComment = (id: string) => {
+      if (props.search.m !== id) return props.onSearch({ m: id });
+      props.onSearch({ m: undefined });
+      requestAnimationFrame(() => props.onSearch({ m: id }));
+    };
   });
+
+  // The open comments' marks follow the conversation.
+  useEffect(() => {
+    const view = viewRef.current;
+    if (view) view.dispatch(view.state.tr.setMeta(commentKey, comments).setMeta("addToHistory", false));
+  }, [comments]);
 
   /** After every change: the toolbar's state, the selection for the conversation, "Ask Atlas" over it. */
   const tell = useCallback((view: EditorView) => {
@@ -339,6 +370,7 @@ export function DocumentEditor(props: LiveEditorProps) {
           return { name: look.name, color: look.color, onColor: look.onColor };
         },
         hint: () => latest.current.t("live.doc.placeholder"),
+        openComment: (id) => latest.current.openComment(id),
       }),
       editable: () => !latest.current.readOnly,
       nodeViews: { image: (node) => new ImageView(node, assetUrl, missing) },
@@ -576,13 +608,48 @@ export function DocumentEditor(props: LiveEditorProps) {
           <div className="wiki-page__body wiki-prose lf-doc__prose">
             <div ref={host} className="lf-doc__host" />
           </div>
-          {bubble && fileAgent && onAsk && (
+          {bubble && fileAgent && onAsk && !commenting && (
             <div className="lf-doc__ask ac-glass" style={{ left: bubble.x, top: bubble.y } as CSSProperties}>
+              {!readOnly && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="lf-doc__ask-btn"
+                  onMouseDown={keep}
+                  onClick={() => {
+                    const view = viewRef.current;
+                    const selection = view
+                      ? selectionOf(view.state, {
+                          text: t("live.doc.selection.text"),
+                          image: t("live.doc.selection.image"),
+                          table: t("live.doc.selection.table"),
+                        })
+                      : null;
+                    if (selection) setCommenting({ selection, at: bubble });
+                  }}
+                >
+                  <Icon name="message" size={16} />
+                  <span className="ac-btn__label">{t("live.conversation.comment.button")}</span>
+                </Button>
+              )}
               <Button size="sm" variant="ghost" className="lf-doc__ask-btn" onMouseDown={keep} onClick={() => onAsk()}>
                 <AgentAvatar agentId={fileAgent.id} name={fileAgent.name} size="xs" />
                 <span className="ac-btn__label">{t("live.conversation.ask", agentGrammar(fileAgent.name))}</span>
               </Button>
             </div>
+          )}
+          {commenting && fileAgent && (
+            <CommentBox
+              orgId={orgId}
+              artifact={artifact}
+              agent={fileAgent}
+              selection={commenting.selection}
+              at={commenting.at}
+              onClose={() => {
+                setCommenting(null);
+                viewRef.current?.focus();
+              }}
+            />
           )}
         </article>
       </div>

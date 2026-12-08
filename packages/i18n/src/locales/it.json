@@ -24512,7 +24512,20 @@
       "aboutLine": "Mostra {{what}} ({{where}}) nel file",
       "untitled": "File senza nome",
       "ask": "Chiedi a {{name}}",
-      "ask_female": "Chiedi a {{name}}"
+      "ask_female": "Chiedi a {{name}}",
+      "comment": {
+        "button": "Commenta",
+        "placeholder": "Chiedi una modifica qui",
+        "who": "{{name}} fa la modifica",
+        "send": "Invia",
+        "cancel": "Annulla",
+        "failed": "Il commento non è partito. Riprova.",
+        "open": "Commento aperto",
+        "done": "Fatto da {{name}}",
+        "resolved": "Risolto",
+        "resolve": "Risolvi",
+        "reopen": "Riapri"
+      }
     },
     "office": {
       "loading": "Apertura del file…",

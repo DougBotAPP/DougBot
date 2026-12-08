@@ -24368,7 +24368,20 @@
       "drop": "No enviar la selección",
       "aboutLine": "Mostrar {{what}} ({{where}}) en el archivo",
       "untitled": "Archivo sin título",
-      "ask": "Preguntar a {{name}}"
+      "ask": "Preguntar a {{name}}",
+      "comment": {
+        "button": "Comentar",
+        "placeholder": "Pide un cambio aquí",
+        "who": "{{name}} hace el cambio",
+        "send": "Enviar",
+        "cancel": "Cancelar",
+        "failed": "El comentario no se envió. Inténtalo de nuevo.",
+        "open": "Comentario abierto",
+        "done": "Hecho por {{name}}",
+        "resolved": "Resuelto",
+        "resolve": "Resolver",
+        "reopen": "Reabrir"
+      }
     },
     "office": {
       "loading": "Abriendo el archivo…",

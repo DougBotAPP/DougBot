@@ -10,7 +10,7 @@ import type { OnboardingStepId } from "../lib/onboarding";
 import type { Permission } from "../lib/permissions";
 import type { Seat } from "../lib/seat";
 import type { AudienceChoice } from "../lib/who-sees";
-import type { LiveRef } from "../live/types";
+import type { FileComment, LiveRef } from "../live/types";
 import type { MarketplaceOriginView } from "../marketplace/types";
 
 /** Whether a person owns the workspace (ADR 0085); what anyone may do comes from their roles (`OrgRole`). */
@@ -2365,6 +2365,8 @@ export type ChannelEvent =
     }
   /** Someone reacted or took it back: the message's reactions now (replace). */
   | { type: "message.reactions"; channelId: string; messageId: string; reactions: ReactionCount[] }
+  /** A comment on a live file was carried out or opened again (doug-0152): its `meta.comment` now (replace). */
+  | { type: "message.comment"; channelId: string; threadId: string | null; messageId: string; comment: FileComment }
   /** A vote came in or the poll closed (ADR 0113). */
   | { type: "poll.updated"; channelId: string; poll: Poll }
   /** Someone changed what a live block shows, for everyone (ADR 0113): keep the newest `rev`. */

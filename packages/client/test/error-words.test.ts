@@ -515,6 +515,11 @@ const PLAIN_LINE = new Set([
   "channel.file_conversation",
   "channel.task_conversation",
   "message.live_ref",
+  // A comment on a live file (doug-0152): the apps send one only with the selection, and offer Resolver only to who
+  // writes in the conversation, on a comment they see; a refusal of either is the app's fault, said plainly.
+  "comment.not_allowed",
+  "comment.not_found",
+  "message.comment",
   // Only an agent writes an SVG picture (ADR 0196 §8): the refusal goes back to its tool call, never to a person.
   "live.svg_invalid",
   // Only an agent names a project by a name that isn't one, and the pickers offer only projects that exist.

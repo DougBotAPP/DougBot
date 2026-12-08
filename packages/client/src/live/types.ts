@@ -173,6 +173,33 @@ export interface LiveRef {
   selection?: LiveSelection;
 }
 
+/**
+ * `meta.comment` (docs/adr/doug-0152-comments-the-agent-carries-out.md): a message of a file's conversation that is a
+ * comment on part of the file, open until the agent it names changes the file (or someone resolves it).
+ */
+export interface FileComment {
+  state: "open" | "done";
+  doneAt?: string;
+  /** The agent whose run changed the file, or the person who pressed "Resolver". */
+  doneBy?: { type: "agent" | "person"; id: string };
+}
+
+/** `meta.comment` when it reads right; null for any other message. */
+export function fileCommentOf(meta: Record<string, unknown> | null | undefined): FileComment | null {
+  const raw = meta?.comment;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const o = raw as Record<string, unknown>;
+  if (o.state !== "open" && o.state !== "done") return null;
+  const by = o.doneBy as Record<string, unknown> | undefined;
+  return {
+    state: o.state,
+    ...(typeof o.doneAt === "string" ? { doneAt: o.doneAt } : {}),
+    ...(by && (by.type === "agent" || by.type === "person") && typeof by.id === "string"
+      ? { doneBy: { type: by.type, id: by.id } }
+      : {}),
+  };
+}
+
 /** What a message in a file's conversation sends of its `liveRef`: the server adds the file's kind and title. */
 export interface LiveRefInput {
   artifactId: string;

@@ -57243,6 +57243,39 @@
   "live.conversation.ask": {
     "value": "Ask {{name}}"
   },
+  "live.conversation.comment.button": {
+    "value": "Comment"
+  },
+  "live.conversation.comment.placeholder": {
+    "value": "Ask for a change here"
+  },
+  "live.conversation.comment.who": {
+    "value": "{{name}} makes the change"
+  },
+  "live.conversation.comment.send": {
+    "value": "Send"
+  },
+  "live.conversation.comment.cancel": {
+    "value": "Cancel"
+  },
+  "live.conversation.comment.failed": {
+    "value": "The comment didn't go out. Try again."
+  },
+  "live.conversation.comment.open": {
+    "value": "Open comment"
+  },
+  "live.conversation.comment.done": {
+    "value": "Done by {{name}}"
+  },
+  "live.conversation.comment.resolved": {
+    "value": "Resolved"
+  },
+  "live.conversation.comment.resolve": {
+    "value": "Resolve"
+  },
+  "live.conversation.comment.reopen": {
+    "value": "Reopen"
+  },
   "live.office.loading": {
     "value": "Opening the file…"
   },

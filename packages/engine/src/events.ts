@@ -12,6 +12,7 @@ import type { BrowserHandoffView } from "./browser/handoff";
 import type { CalendarEventView, CalendarProposalView } from "./calendar";
 import type { FeedbackOfferView } from "./feedback-offers";
 import type { IssueActivityView, IssueView } from "./issues";
+import type { FileComment } from "./live/comments";
 import type { MachineTaskView } from "./machine-tasks";
 import { oneLine } from "./mail/text";
 import type { MeetingSegmentView, MeetingSessionView } from "./meetings";
@@ -687,6 +688,17 @@ export type ChannelEvent =
   | { type: "channel.read"; channelId: string; userId: string; lastReadAt: string }
   /** An agent saved something to memory from this person's message: its current memory marks. */
   | { type: "message.memories"; channelId: string; messageId: string; memories: MessageMemory[] }
+  /**
+   * A comment on a live file was carried out or opened again (docs/adr/doug-0152-comments-the-agent-carries-out.md):
+   * the message's `meta.comment` now (replace, don't merge).
+   */
+  | {
+      type: "message.comment";
+      channelId: string;
+      threadId: string | null;
+      messageId: string;
+      comment: FileComment;
+    }
   /**
    * Act with undo (ADR 0037 round 2): the receipts of an agent's message
    * changed (they were linked to it, or someone undid or redid one). `actions`
