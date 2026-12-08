@@ -139,15 +139,25 @@ export function flashButtonLabel(button: HTMLButtonElement, doneLabel: string, r
   }, 1_600);
 }
 
-export async function openSidePanelFromCurrentWindow(): Promise<boolean> {
-  try {
-    // The panel belongs to a tab (background.ts): the one in front of this window.
-    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-    if (tab?.id === undefined) return false;
-    void chrome.sidePanel.setOptions({ tabId: tab.id, path: `panel.html?tab=${tab.id}`, enabled: true });
-    await chrome.sidePanel.open({ tabId: tab.id });
-    return true;
-  } catch {
-    return false;
-  }
+/** The page's own tab (the setup and settings pages are tabs), known before any click. */
+let ownTabId: number | undefined;
+void chrome.tabs
+  .getCurrent()
+  .then((tab) => {
+    ownTabId = tab?.id;
+  })
+  .catch(() => undefined);
+
+/**
+ * Opens the panel on this page's tab. Chrome opens a panel only while the click still counts as the person's, so
+ * nothing is awaited before `open` (a tabs query first made the button do nothing).
+ */
+export function openSidePanelFromCurrentWindow(): Promise<boolean> {
+  const tabId = ownTabId;
+  if (tabId === undefined) return Promise.resolve(false);
+  void chrome.sidePanel.setOptions({ tabId, path: `panel.html?tab=${tabId}`, enabled: true });
+  return chrome.sidePanel.open({ tabId }).then(
+    () => true,
+    () => false,
+  );
 }
