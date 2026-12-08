@@ -1,3 +1,5 @@
+import { aiGovEn, type LooseWords } from "./ai-gov";
+
 export const enRest = {
   /** The Doug team template (docs/adr/doug-0030-time-doug.md): the gallery's first card, its channels, each agent's words and hello, and the brand step's tones. */
   dougTeam: {
@@ -24067,6 +24069,9 @@ export const enRest = {
       approvals: "Approvals",
       access: "Access and limits",
       activity: "Activity",
+      inventory: "Inventory",
+      reviews: "Reviews",
+      incidents: "Incidents",
     },
     readOnly: "You can see these settings. Whoever configures the workspace can change them.",
     save: "Save",
@@ -26965,4 +26970,6 @@ export const enRest = {
       later: "Not now",
     },
   },
+  /** AI governance (docs/adr/doug-0152-auditable-ai-governance.md, part 2): Inventário, Revisões, Incidentes. Loosely typed: see `ai-gov.ts`. */
+  aiGov: aiGovEn as unknown as LooseWords,
 };

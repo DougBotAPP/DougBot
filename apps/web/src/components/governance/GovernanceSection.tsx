@@ -8,19 +8,32 @@ import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { AccessAndLimitsTab } from "./AccessAndLimitsTab";
 import { ApprovalsTab } from "./ApprovalsTab";
+import { IncidentsTab } from "./IncidentsTab";
+import { InventoryTab } from "./InventoryTab";
 import { OverviewTab, RecentEvents } from "./OverviewTab";
 import { PoliciesTab } from "./PoliciesTab";
+import { ReviewsTab } from "./ReviewsTab";
 import "./governance.css";
 
-export const GOVERNANCE_TABS = ["overview", "policies", "approvals", "access", "activity"] as const;
+export const GOVERNANCE_TABS = [
+  "overview",
+  "policies",
+  "approvals",
+  "access",
+  "inventory",
+  "reviews",
+  "incidents",
+  "activity",
+] as const;
 export type GovernanceTab = (typeof GOVERNANCE_TABS)[number];
 
 const isGovernanceTab = (v: unknown): v is GovernanceTab => GOVERNANCE_TABS.includes(v as GovernanceTab);
 
 /**
  * Settings › Governança (docs/adr/doug-0136-guardrails-and-governance.md): one place for what agents may do here, the
- * workspace's kill switch and what the guardrails stopped. The settings page draws its title and lead; the five tabs are
- * this section's own, opened on `?tab=` when a link names one. The server decides who reads and who changes each part
+ * workspace's kill switch and what the guardrails stopped. The settings page draws its title and lead; the tabs are
+ * this section's own, opened on `?tab=` when a link names one. Inventário, Revisões and Incidentes are the AI
+ * management system's (docs/adr/doug-0152-auditable-ai-governance.md, part 2). The server decides who reads and who changes each part
  * (`canEdit`, `canPause`, `canManageAgents`…): the tabs only follow what the overview says.
  */
 export function GovernanceSection() {
@@ -53,6 +66,9 @@ export function GovernanceSection() {
           {tab === "policies" && <PoliciesTab overview={data} />}
           {tab === "approvals" && <ApprovalsTab overview={data} />}
           {tab === "access" && <AccessAndLimitsTab overview={data} />}
+          {tab === "inventory" && <InventoryTab />}
+          {tab === "reviews" && <ReviewsTab />}
+          {tab === "incidents" && <IncidentsTab />}
           {tab === "activity" && (
             <div className="gov__activity">
               {/* The full history for who reads it; anyone else keeps the guardrail events the overview carries. */}

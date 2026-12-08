@@ -28,6 +28,7 @@ import { actionRoutes } from "./routes/app/actions";
 import { agentImportRoutes } from "./routes/app/agent-imports";
 import { agentMailRoutes } from "./routes/app/agent-mail";
 import { agentRoutes } from "./routes/app/agents";
+import { aiGovernanceRoutes } from "./routes/app/ai-governance";
 import { answerRoutes } from "./routes/app/answers";
 import { approvalRoutes } from "./routes/app/approvals";
 import { appRoutes } from "./routes/app/apps";
@@ -335,6 +336,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", personUsageRoutes(deps));
     api.route("/app", usageCapsRoutes(deps));
     api.route("/app", governanceRoutes(deps));
+    api.route("/app", aiGovernanceRoutes(deps));
     api.route("/app", teamWeekRoutes(deps));
     api.route("/app", sectorCardRoutes(deps));
     api.route("/app", kanbanRoutes(deps));

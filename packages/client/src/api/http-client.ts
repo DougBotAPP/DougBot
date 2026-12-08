@@ -416,6 +416,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
     calibration: lazyNamespace(loadFeatures, "calibration"),
     media: lazyNamespace(loadFeatures, "media"),
     wallet: lazyNamespace(loadFeatures, "wallet"),
+    aiGovernance: lazyNamespace(loadFeatures, "aiGovernance"),
     portal: lazyNamespace(loadFeatures, "portal", {
       pictureUrl: (orgId, fileId) => `${base}${org(orgId)}/portal/pictures/${enc(fileId)}`,
       noteFileUrl: (orgId, noteId, fileId) => `${base}${org(orgId)}/portal/notes/${enc(noteId)}/files/${enc(fileId)}`,

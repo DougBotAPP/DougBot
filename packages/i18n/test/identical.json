@@ -1421,7 +1421,11 @@
       "media.word.photo",
       "usageViews.cache.byAgent",
       "audit.actor.routine",
-      "audit.integrity.hash"
+      "audit.integrity.hash",
+      "governance.tabs.incidents",
+      "aiGov.classes.messaging",
+      "aiGov.oversight.exception",
+      "aiGov.incidents.fields.cause"
     ],
     "de": [
       "wallet.title",
@@ -2503,7 +2507,8 @@
       "meetings.hub.schedule.minutes",
       "media.word.file",
       "audit.actor.routine",
-      "audit.integrity.hash"
+      "audit.integrity.hash",
+      "aiGov.classes.email"
     ],
     "nl": [
       "wallet.title",
@@ -3280,7 +3285,11 @@
       "usageViews.cache.byAgent",
       "usageViews.cache.byModel",
       "audit.actor.routine",
-      "audit.integrity.hash"
+      "audit.integrity.hash",
+      "aiGov.classes.database",
+      "aiGov.card.model",
+      "aiGov.reviews.status.open",
+      "aiGov.incidents.fields.status"
     ],
     "ja": [
       "wallet.title",
@@ -4422,7 +4431,9 @@
       "calibration.levelLabel",
       "media.word.file",
       "usageViews.cache.byModel",
-      "audit.integrity.hash"
+      "audit.integrity.hash",
+      "aiGov.card.model",
+      "aiGov.incidents.fields.status"
     ],
     "tr": [
       "wallet.title",
@@ -4708,7 +4719,9 @@
       "bugReport.plan",
       "lab.review.video",
       "usageViews.cache.byModel",
-      "audit.integrity.hash"
+      "audit.integrity.hash",
+      "aiGov.card.model",
+      "aiGov.card.tier"
     ],
     "pl": [
       "wallet.title",
@@ -5114,7 +5127,8 @@
       "usageViews.cache.byAgent",
       "usageViews.cache.byModel",
       "audit.actor.system",
-      "audit.integrity.hash"
+      "audit.integrity.hash",
+      "aiGov.card.model"
     ],
     "ru": [
       "wallet.title",

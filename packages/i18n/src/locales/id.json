@@ -24252,7 +24252,10 @@
       "policies": "Aturan",
       "approvals": "Persetujuan",
       "access": "Akses dan batas",
-      "activity": "Aktivitas"
+      "activity": "Aktivitas",
+      "inventory": "Inventaris",
+      "reviews": "Tinjauan",
+      "incidents": "Insiden"
     },
     "readOnly": "Kamu bisa melihat pengaturan ini. Yang mengatur ruang kerja bisa mengubahnya.",
     "save": "Simpan",
@@ -26924,6 +26927,186 @@
       "noPlan": "Tanpa langganan",
       "without": "Tanpa AI, agen tidak menjawab.",
       "later": "Nanti saja"
+    }
+  },
+  "aiGov": {
+    "errors": {
+      "forbidden": "Hanya pemilik dan admin yang bisa melakukan ini.",
+      "neverAskReasonRequired": "Tulis alasan agen ini tidak pernah bertanya sebelum bertindak.",
+      "reviewOpen": "Sudah ada tinjauan akses yang terbuka. Selesaikan dulu.",
+      "reviewClosed": "Tinjauan ini sudah ditutup.",
+      "reviewUndecided": "Pertahankan atau cabut setiap akses sebelum menutup tinjauan.",
+      "cutElsewhere": "Akses ini diubah di halaman agen.",
+      "unanswered": "Jawab semua pertanyaan untuk menyimpan penilaian."
+    },
+    "neverAsk": {
+      "reason": "Mengapa tidak pernah bertanya",
+      "reasonHint": "Disimpan sebagai catatan pengecualian ini. Auditor membacanya.",
+      "reasonPlaceholder": "Contoh: hanya membuat draf postingan yang diterbitkan seseorang",
+      "save": "Simpan dan jangan pernah bertanya"
+    },
+    "classes": {
+      "email": "Surel",
+      "files": "Berkas",
+      "calendar": "Kalender",
+      "finance": "Keuangan",
+      "customer_data": "Data pelanggan",
+      "code": "Kode sumber",
+      "web": "Internet",
+      "messaging": "Pesan",
+      "analytics": "Metrik",
+      "tasks": "Tugas",
+      "credentials": "Kata sandi dan kunci",
+      "database": "Basis data",
+      "other": "Data lain"
+    },
+    "tier": {
+      "low": "Risiko rendah",
+      "medium": "Risiko sedang",
+      "high": "Risiko tinggi",
+      "unassessed": "Belum dinilai"
+    },
+    "credential": {
+      "own_key": "Kunci workspace",
+      "platform": "Kunci server",
+      "plan": "Langganan",
+      "computer_sign_in": "Login komputer"
+    },
+    "brain": {
+      "api": "AI dengan kunci",
+      "computer": "Di komputer",
+      "plan": "Akun langganan"
+    },
+    "inventory": {
+      "title": "Sistem AI",
+      "lead": "Setiap agen, AI-nya, apa yang bisa dijangkau, dan risikonya.",
+      "empty": "Belum ada agen.",
+      "noData": "Tidak menjangkau data yang terhubung",
+      "overdue": "Tinjauan terlambat",
+      "reachGrew": "Jangkauannya bertambah"
+    },
+    "assess": {
+      "start": "Nilai",
+      "again": "Nilai lagi",
+      "title": "Nilai {{name}}",
+      "lead": "Centang yang berlaku untuk agen ini. Risikonya dihitung dari jawaban.",
+      "save": "Simpan penilaian",
+      "saved": "{{name}}: {{tier}}."
+    },
+    "card": {
+      "provider": "Penyedia",
+      "model": "Model",
+      "brain": "Berjalan",
+      "credential": "Dibayar dengan",
+      "owner": "Penanggung jawab",
+      "noOwner": "Tidak ada",
+      "approvals": "Bertanya sebelum bertindak",
+      "tier": "Risiko",
+      "lastReview": "Tinjauan terakhir",
+      "never": "Belum pernah",
+      "neverAskReason": "Tidak pernah bertanya karena: {{reason}}",
+      "neverAskNoReason": "Tidak pernah bertanya, tanpa alasan tertulis.",
+      "reach": "Yang bisa dijangkau",
+      "noReach": "Tidak ada koneksi atau alat sendiri.",
+      "revoked": "Terputus",
+      "builtin": "Alat bawaan",
+      "history": "Perubahan",
+      "noHistory": "Tidak ada perubahan tercatat.",
+      "openAgent": "Buka pengaturan agen"
+    },
+    "questions": {
+      "external_contact": "Menulis kepada orang di luar tim, seperti pelanggan atau pemasok",
+      "personal_data": "Membaca data pribadi pelanggan atau orang lain",
+      "sensitive_data": "Menangani data sensitif, seperti kesehatan, dokumen, atau data bank",
+      "moves_money": "Bisa memindahkan uang atau membeli barang",
+      "decides_about_people": "Pekerjaannya memutuskan sesuatu tentang seseorang, seperti perekrutan, kredit, atau harga",
+      "acts_unattended": "Bekerja sendiri, tanpa ada orang di balik tugasnya",
+      "changes_production": "Mengubah kode atau sistem yang berjalan, atau menghapus data",
+      "publishes_publicly": "Menerbitkan atas nama perusahaan",
+      "no_human_review": "Hasil kerjanya sampai ke orang sebelum ada yang melihatnya"
+    },
+    "oversight": {
+      "title": "Pengawasan manusia",
+      "lead": "Seberapa banyak pekerjaan sensitif tiap agen yang diputuskan seseorang.",
+      "empty": "Tidak ada tindakan sensitif dalam bulan-bulan ini.",
+      "counts": "Seseorang memutuskan {{decided}} dari {{sensitive}} dalam {{months}} bulan",
+      "neverAsk": "Agen yang tidak pernah bertanya",
+      "noReason": "Tanpa alasan tertulis",
+      "exception": "Pengecualian"
+    },
+    "flows": {
+      "title": "Data ke penyedia AI",
+      "lead": "Penyedia mana yang melayani agen mana, dan data yang bisa dijangkau agen-agen itu. Bukan catatan tentang apa yang dikirim.",
+      "empty": "Tidak ada panggilan AI dalam bulan-bulan ini.",
+      "calls": "{{calls}} panggilan dari {{agents}} agen",
+      "reachable": "Agen yang memakainya menjangkau: {{classes}}"
+    },
+    "reviews": {
+      "title": "Tinjauan akses",
+      "lead": "Setiap akses agen, dipertahankan atau dicabut oleh yang mengelolanya.",
+      "cadence": "Buka tinjauan",
+      "every": {
+        "manual": "Hanya manual",
+        "monthly": "Setiap bulan",
+        "quarterly": "Setiap kuartal",
+        "halfYearly": "Setiap enam bulan",
+        "yearly": "Setiap tahun"
+      },
+      "empty": "Belum ada tinjauan.",
+      "progress": "{{decided}} dari {{items}} diputuskan, {{cut}} dicabut",
+      "status": {
+        "open": "Terbuka",
+        "done": "Ditutup"
+      },
+      "see": "Lihat",
+      "openNow": "Buka tinjauan sekarang",
+      "reviewTitle": "Tinjauan {{period}}",
+      "reviewLead": "Pertahankan yang masih dibutuhkan agen. Mencabut langsung menghapus aksesnya.",
+      "noItems": "Tidak ada agen yang punya akses.",
+      "items": "Akses yang perlu ditinjau",
+      "builtin": "Bawaan: {{scope}}",
+      "cutElsewhere": "Diubah di halaman agen",
+      "decision": {
+        "keep": "Dipertahankan",
+        "cut": "Dicabut"
+      },
+      "keep": "Pertahankan",
+      "cut": "Cabut",
+      "close": "Tutup tinjauan",
+      "closed": "Tinjauan ditutup."
+    },
+    "incidents": {
+      "title": "Daftar insiden",
+      "lead": "Apa yang salah dengan AI, mengapa, apa yang memperbaikinya, dan apa yang mencegahnya terulang.",
+      "empty": "Tidak ada insiden tercatat.",
+      "system": "Dicatat oleh server",
+      "links": "{{links}} catatan tertaut",
+      "severity": {
+        "low": "Rendah",
+        "medium": "Sedang",
+        "high": "Tinggi",
+        "critical": "Kritis"
+      },
+      "status": {
+        "open": "Terbuka",
+        "mitigated": "Terkendali",
+        "closed": "Ditutup"
+      },
+      "edit": "Ubah",
+      "file": "Catat insiden",
+      "saved": "Insiden disimpan.",
+      "filed": "Insiden dicatat.",
+      "editTitle": "Ubah insiden",
+      "fileTitle": "Catat sebuah insiden",
+      "fields": {
+        "title": "Apa yang terjadi",
+        "severity": "Tingkat keparahan",
+        "status": "Status",
+        "cause": "Penyebab",
+        "fix": "Perbaikan",
+        "prevention": "Pencegahan"
+      },
+      "save": "Simpan"
     }
   }
 }

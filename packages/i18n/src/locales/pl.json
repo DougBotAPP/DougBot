@@ -26297,7 +26297,10 @@
       "policies": "Reguły",
       "approvals": "Zgody",
       "access": "Dostęp i limity",
-      "activity": "Aktywność"
+      "activity": "Aktywność",
+      "inventory": "Inwentarz",
+      "reviews": "Przeglądy",
+      "incidents": "Incydenty"
     },
     "readOnly": "Widzisz te ustawienia. Zmienić je może osoba, która konfiguruje przestrzeń roboczą.",
     "save": "Zapisz",
@@ -29143,6 +29146,186 @@
       "noPlan": "Bez subskrypcji",
       "without": "Bez AI agenci nie odpowiadają.",
       "later": "Nie teraz"
+    }
+  },
+  "aiGov": {
+    "errors": {
+      "forbidden": "Mogą to zrobić tylko właściciele i administratorzy.",
+      "neverAskReasonRequired": "Napisz, dlaczego ten agent nigdy nie pyta przed działaniem.",
+      "reviewOpen": "Przegląd dostępów jest już otwarty. Najpierw go dokończ.",
+      "reviewClosed": "Ten przegląd jest już zamknięty.",
+      "reviewUndecided": "Zachowaj lub odbierz każdy dostęp przed zamknięciem przeglądu.",
+      "cutElsewhere": "Ten dostęp zmienia się na stronie agenta.",
+      "unanswered": "Odpowiedz na wszystkie pytania, aby zapisać ocenę."
+    },
+    "neverAsk": {
+      "reason": "Dlaczego nigdy nie pyta",
+      "reasonHint": "Zostaje jako zapis tego wyjątku. Audytorzy go czytają.",
+      "reasonPlaceholder": "Przykład: tylko szkicuje posty, które publikuje człowiek",
+      "save": "Zapisz i nigdy nie pytaj"
+    },
+    "classes": {
+      "email": "E-mail",
+      "files": "Pliki",
+      "calendar": "Kalendarz",
+      "finance": "Finanse",
+      "customer_data": "Dane klientów",
+      "code": "Kod źródłowy",
+      "web": "Internet",
+      "messaging": "Wiadomości",
+      "analytics": "Statystyki",
+      "tasks": "Zadania",
+      "credentials": "Hasła i klucze",
+      "database": "Bazy danych",
+      "other": "Inne dane"
+    },
+    "tier": {
+      "low": "Niskie ryzyko",
+      "medium": "Średnie ryzyko",
+      "high": "Wysokie ryzyko",
+      "unassessed": "Bez oceny"
+    },
+    "credential": {
+      "own_key": "Klucz workspace",
+      "platform": "Klucz serwera",
+      "plan": "Subskrypcja",
+      "computer_sign_in": "Logowanie komputera"
+    },
+    "brain": {
+      "api": "AI przez klucz",
+      "computer": "Na komputerze",
+      "plan": "Konto w subskrypcji"
+    },
+    "inventory": {
+      "title": "Systemy AI",
+      "lead": "Każdy agent, jego AI, do czego sięga i jego ryzyko.",
+      "empty": "Jeszcze nie ma agentów.",
+      "noData": "Nie sięga do połączonych danych",
+      "overdue": "Przegląd po terminie",
+      "reachGrew": "Zasięg się zwiększył"
+    },
+    "assess": {
+      "start": "Oceń",
+      "again": "Oceń ponownie",
+      "title": "Oceń: {{name}}",
+      "lead": "Zaznacz, co dotyczy tego agenta. Ryzyko wynika z odpowiedzi.",
+      "save": "Zapisz ocenę",
+      "saved": "{{name}}: {{tier}}."
+    },
+    "card": {
+      "provider": "Dostawca",
+      "model": "Model",
+      "brain": "Działa",
+      "credential": "Opłacane z",
+      "owner": "Odpowiedzialny",
+      "noOwner": "Nikt",
+      "approvals": "Pyta przed działaniem",
+      "tier": "Ryzyko",
+      "lastReview": "Ostatni przegląd",
+      "never": "Nigdy",
+      "neverAskReason": "Nigdy nie pyta, bo: {{reason}}",
+      "neverAskNoReason": "Nigdy nie pyta i nie ma zapisanego powodu.",
+      "reach": "Do czego sięga",
+      "noReach": "Brak własnych połączeń i narzędzi.",
+      "revoked": "Rozłączone",
+      "builtin": "Narzędzia wbudowane",
+      "history": "Zmiany",
+      "noHistory": "Brak zapisanych zmian.",
+      "openAgent": "Otwórz ustawienia agenta"
+    },
+    "questions": {
+      "external_contact": "Pisze do osób spoza zespołu, na przykład klientów lub dostawców",
+      "personal_data": "Czyta dane osobowe klientów lub innych osób",
+      "sensitive_data": "Przetwarza dane wrażliwe, na przykład zdrowotne, dokumenty lub dane bankowe",
+      "moves_money": "Może przelewać pieniądze lub coś kupować",
+      "decides_about_people": "Jego praca decyduje o czymś dotyczącym osoby, na przykład o zatrudnieniu, kredycie lub cenie",
+      "acts_unattended": "Pracuje sam, bez nikogo za zadaniem",
+      "changes_production": "Zmienia kod lub działające systemy albo usuwa dane",
+      "publishes_publicly": "Publikuje w imieniu firmy",
+      "no_human_review": "To, co robi, trafia do ludzi, zanim ktoś na to spojrzy"
+    },
+    "oversight": {
+      "title": "Nadzór człowieka",
+      "lead": "Jaką część wrażliwej pracy każdego agenta zdecydował człowiek.",
+      "empty": "Brak wrażliwych działań w tych miesiącach.",
+      "counts": "Człowiek zdecydował {{decided}} z {{sensitive}} w ciągu {{months}} mies.",
+      "neverAsk": "Agenci, którzy nigdy nie pytają",
+      "noReason": "Brak zapisanego powodu",
+      "exception": "Wyjątek"
+    },
+    "flows": {
+      "title": "Dane do dostawców AI",
+      "lead": "Którzy dostawcy obsłużyli których agentów i do jakich danych ci agenci sięgają. To nie jest zapis tego, co wysłano.",
+      "empty": "Brak wywołań AI w tych miesiącach.",
+      "calls": "Wywołania: {{calls}}, agenci: {{agents}}",
+      "reachable": "Agenci, którzy z niego korzystali, sięgają do: {{classes}}"
+    },
+    "reviews": {
+      "title": "Przeglądy dostępów",
+      "lead": "Każdy dostęp agenta, zachowany lub odebrany przez tego, kto nim zarządza.",
+      "cadence": "Otwieraj przegląd",
+      "every": {
+        "manual": "Tylko ręcznie",
+        "monthly": "Co miesiąc",
+        "quarterly": "Co kwartał",
+        "halfYearly": "Co pół roku",
+        "yearly": "Co roku"
+      },
+      "empty": "Jeszcze nie ma przeglądów.",
+      "progress": "Zdecydowano {{decided}} z {{items}}, odebrano {{cut}}",
+      "status": {
+        "open": "Otwarty",
+        "done": "Zamknięty"
+      },
+      "see": "Zobacz",
+      "openNow": "Otwórz przegląd teraz",
+      "reviewTitle": "Przegląd {{period}}",
+      "reviewLead": "Zachowaj to, czego agent nadal potrzebuje. Odebranie od razu usuwa dostęp.",
+      "noItems": "Żaden agent nie ma dostępów.",
+      "items": "Dostępy do przeglądu",
+      "builtin": "Wbudowane: {{scope}}",
+      "cutElsewhere": "Zmienia się na stronie agenta",
+      "decision": {
+        "keep": "Zachowany",
+        "cut": "Odebrany"
+      },
+      "keep": "Zachowaj",
+      "cut": "Odbierz",
+      "close": "Zamknij przegląd",
+      "closed": "Przegląd zamknięty."
+    },
+    "incidents": {
+      "title": "Rejestr incydentów",
+      "lead": "Co poszło nie tak z AI, dlaczego, co to naprawiło i co zapobiega powtórce.",
+      "empty": "Brak zapisanych incydentów.",
+      "system": "Zapisane przez serwer",
+      "links": "Powiązane wpisy: {{links}}",
+      "severity": {
+        "low": "Niska",
+        "medium": "Średnia",
+        "high": "Wysoka",
+        "critical": "Krytyczna"
+      },
+      "status": {
+        "open": "Otwarty",
+        "mitigated": "Opanowany",
+        "closed": "Zamknięty"
+      },
+      "edit": "Edytuj",
+      "file": "Zapisz incydent",
+      "saved": "Incydent zapisany.",
+      "filed": "Incydent dodany.",
+      "editTitle": "Edytuj incydent",
+      "fileTitle": "Dodaj incydent",
+      "fields": {
+        "title": "Co się stało",
+        "severity": "Waga",
+        "status": "Stan",
+        "cause": "Przyczyna",
+        "fix": "Naprawa",
+        "prevention": "Zapobieganie"
+      },
+      "save": "Zapisz"
     }
   }
 }

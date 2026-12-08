@@ -18,7 +18,10 @@ test("an agent's approvals level: risky when made, changed by PATCH, never by a 
   const created = (await (await owner(`${org}/agents`, { json: { name: "Ada", handle: "ada" } })).json()) as Agent;
   expect(created.approvalsLevel).toBe("risky");
 
-  const patched = await owner(`${org}/agents/${created.id}`, { method: "PATCH", json: { approvalsLevel: "never" } });
+  const patched = await owner(`${org}/agents/${created.id}`, {
+    method: "PATCH",
+    json: { approvalsLevel: "never", neverAskReason: "Test workspace" },
+  });
   expect(patched.status).toBe(200);
   expect(((await patched.json()) as Agent).approvalsLevel).toBe("never");
   const list = (await (await owner(`${org}/agents`)).json()) as { agents: Agent[] };
@@ -65,7 +68,7 @@ test("the workspace's level: in its settings, set by who manages agents, followe
     403,
   );
   expect((await level(owner, { level: "sometimes" })).status).toBe(400);
-  const set = await level(owner, { level: "never" });
+  const set = await level(owner, { level: "never", neverAskReason: "Test workspace" });
   expect(set.status).toBe(200);
   expect(await set.json()).toEqual({ level: "never", ownAgents: 1 });
   expect(((await (await bia(`${org}/settings`)).json()) as { approvalsLevel: string }).approvalsLevel).toBe("never");

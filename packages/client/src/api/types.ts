@@ -1273,6 +1273,8 @@ export interface Agent {
   approvalsLevel?: ApprovalsLevel;
   /** Whether that level is its own choice; false: it follows the workspace's. Absent from an older server. */
   approvalsLevelOwn?: boolean;
+  /** Whether a reason for "Nunca perguntar" is written (docs/adr/doug-0152-auditable-ai-governance.md, part 2). */
+  neverAskReasonSet?: boolean;
   /** Per-agent busy-message mode override (`steer` | `queue`), or null to inherit the workspace default. */
   busyMessageMode?: BusyMessageMode | null;
   /**
@@ -1505,6 +1507,8 @@ export interface AgentInput {
   brakes?: Partial<AgentBrakes>;
   /** How much it asks before acting (ADR 0173), as its own choice; null follows the workspace's again. */
   approvalsLevel?: ApprovalsLevel | null;
+  /** Why it never asks: required with "never" when none is written yet (doug-0152 part 2). */
+  neverAskReason?: string | null;
   /** Per-agent busy-message mode override (docs/adr/doug-0091-steer-like-lab.md); null follows the workspace's. */
   busyMessageMode?: BusyMessageMode | null;
   /**
@@ -8191,6 +8195,12 @@ export type NotificationKind =
    * person's language. `source.agentId`, `machineId` or `accountId` when it is about one. Done once fixed.
    */
   | "team_watch"
+  /**
+   * AI governance (docs/adr/doug-0152-auditable-ai-governance.md, part 2): `latest.reason` `assessment_new`,
+   * `assessment_reach` (an agent's reach grew) and `assessment_overdue` with `source.agentId` and the agent in
+   * `latest.title`, or `access_review_open` with the review's period in `latest.title`.
+   */
+  | "ai_governance"
   /**
    * A company asked for DougBot on the installation's page (`source.companyRequestId`, the company in `source.label`,
    * `latest.title` the company and `latest.text` the person): the installation's owner, waiting. Never the form.

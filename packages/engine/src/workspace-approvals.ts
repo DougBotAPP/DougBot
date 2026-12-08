@@ -1,5 +1,6 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, count, type Database, type Executor, eq, isNull, schema } from "@dougbot/db";
+import { and, count, type Database, type Executor, eq, isNull, schema, sql } from "@dougbot/db";
+import { cleanNeverAskReason, requireNeverAskReason } from "./ai-governance/never-ask";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { caches } from "./cache";
@@ -39,13 +40,29 @@ export async function setWorkspaceApprovalsLevel(
   actorId: string,
   orgId: string,
   level: ApprovalsLevel,
-  options: { everyAgent?: boolean; pubsub?: PubSub } = {},
+  options: { everyAgent?: boolean; pubsub?: PubSub; neverAskReason?: string | null } = {},
 ): Promise<{ level: ApprovalsLevel; ownAgents: number }> {
   await requirePermission(db, actorId, orgId, "administrator");
   if (!APPROVALS_LEVELS.includes(level)) {
     throw new ValidationError(`approvalsLevel must be one of: ${APPROVALS_LEVELS.join(", ")}`);
   }
   const everyAgent = options.everyAgent === true;
+  const followers = and(
+    eq(agents.orgId, orgId),
+    isNull(agents.deletedAt),
+    everyAgent ? undefined : eq(agents.approvalsLevelOwn, false),
+  );
+  // "Nunca perguntar" says why for every agent it lands on (docs/adr/doug-0152-auditable-ai-governance.md, part 2):
+  // the reason given goes to those with none; with none given, each must already have one (Desfazer puts it back).
+  const reason = cleanNeverAskReason(options.neverAskReason);
+  if (level === "never" && !reason) {
+    const [missing] = await db
+      .select({ id: agents.id })
+      .from(agents)
+      .where(and(followers, sql`coalesce(trim(${agents.neverAskReason}), '') = ''`))
+      .limit(1);
+    if (missing) requireNeverAskReason(null, null);
+  }
   const changed = await db.transaction(async (tx) => {
     await tx
       .insert(organizationSettings)
@@ -54,23 +71,28 @@ export async function setWorkspaceApprovalsLevel(
         target: organizationSettings.orgId,
         set: { approvalsLevel: level, updatedAt: new Date() },
       });
+    if (level === "never" && reason) {
+      await tx
+        .update(agents)
+        .set({ neverAskReason: reason })
+        .where(and(followers, sql`coalesce(trim(${agents.neverAskReason}), '') = ''`));
+    }
     const rows = await tx
       .update(agents)
       .set({ approvalsLevel: level, approvalsLevelOwn: false, updatedAt: new Date() })
-      .where(
-        and(
-          eq(agents.orgId, orgId),
-          isNull(agents.deletedAt),
-          everyAgent ? undefined : eq(agents.approvalsLevelOwn, false),
-        ),
-      )
+      .where(followers)
       .returning({ id: agents.id });
     await recordAudit(tx, {
       orgId,
       ...actingFor(actorId),
       action: "organization.approvals_level",
       target: { type: "organization", id: orgId },
-      details: { approvalsLevel: level, everyAgent, agents: rows.length },
+      details: {
+        approvalsLevel: level,
+        everyAgent,
+        agents: rows.length,
+        ...(reason ? { neverAskReason: reason } : {}),
+      },
     });
     return rows;
   });

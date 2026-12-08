@@ -24151,7 +24151,10 @@
       "policies": "ルール",
       "approvals": "承認",
       "access": "アクセスと上限",
-      "activity": "アクティビティ"
+      "activity": "アクティビティ",
+      "inventory": "一覧",
+      "reviews": "見直し",
+      "incidents": "インシデント"
     },
     "readOnly": "この設定は閲覧できます。変更できるのはワークスペースを設定する人です。",
     "save": "保存",
@@ -26821,6 +26824,186 @@
       "noPlan": "サブスクリプションなし",
       "without": "AIがないと、エージェントは返信しません。",
       "later": "あとで"
+    }
+  },
+  "aiGov": {
+    "errors": {
+      "forbidden": "この操作はオーナーと管理者のみができます。",
+      "neverAskReasonRequired": "このエージェントが行動前に確認しない理由を書いてください。",
+      "reviewOpen": "アクセスの見直しがすでに開いています。先に完了してください。",
+      "reviewClosed": "この見直しはすでに完了しています。",
+      "reviewUndecided": "見直しを完了する前に、すべてのアクセスを残すか外すか決めてください。",
+      "cutElsewhere": "このアクセスはエージェントのページで変更します。",
+      "unanswered": "評価を保存するには、すべての質問に答えてください。"
+    },
+    "neverAsk": {
+      "reason": "確認しない理由",
+      "reasonHint": "この例外の記録として残ります。監査担当者が読みます。",
+      "reasonPlaceholder": "例: 人が公開する投稿の下書きだけを作る",
+      "save": "保存して確認しない"
+    },
+    "classes": {
+      "email": "メール",
+      "files": "ファイル",
+      "calendar": "カレンダー",
+      "finance": "財務",
+      "customer_data": "顧客データ",
+      "code": "コード",
+      "web": "ウェブ",
+      "messaging": "メッセージ",
+      "analytics": "分析",
+      "tasks": "タスク",
+      "credentials": "パスワードとキー",
+      "database": "データベース",
+      "other": "その他のデータ"
+    },
+    "tier": {
+      "low": "低リスク",
+      "medium": "中リスク",
+      "high": "高リスク",
+      "unassessed": "未評価"
+    },
+    "credential": {
+      "own_key": "ワークスペースのキー",
+      "platform": "サーバーのキー",
+      "plan": "サブスクリプション",
+      "computer_sign_in": "コンピューターのログイン"
+    },
+    "brain": {
+      "api": "キーで使うAI",
+      "computer": "コンピューター上",
+      "plan": "サブスクリプションのアカウント"
+    },
+    "inventory": {
+      "title": "AIシステム",
+      "lead": "各エージェントのAI、届く範囲、リスクです。",
+      "empty": "まだエージェントがいません。",
+      "noData": "接続されたデータには届きません",
+      "overdue": "見直しの期限切れ",
+      "reachGrew": "届く範囲が広がりました"
+    },
+    "assess": {
+      "start": "評価する",
+      "again": "もう一度評価する",
+      "title": "{{name}}を評価",
+      "lead": "このエージェントに当てはまるものをチェックしてください。リスクは回答から決まります。",
+      "save": "評価を保存",
+      "saved": "{{name}}: {{tier}}"
+    },
+    "card": {
+      "provider": "プロバイダー",
+      "model": "モデル",
+      "brain": "動作場所",
+      "credential": "支払い方法",
+      "owner": "責任者",
+      "noOwner": "なし",
+      "approvals": "行動前の確認",
+      "tier": "リスク",
+      "lastReview": "前回の見直し",
+      "never": "なし",
+      "neverAskReason": "確認しない理由: {{reason}}",
+      "neverAskNoReason": "確認せず、理由も書かれていません。",
+      "reach": "届く範囲",
+      "noReach": "独自の接続やツールはありません。",
+      "revoked": "切断済み",
+      "builtin": "組み込みツール",
+      "history": "変更履歴",
+      "noHistory": "記録された変更はありません。",
+      "openAgent": "エージェントの設定を開く"
+    },
+    "questions": {
+      "external_contact": "顧客や取引先など、チーム外の人に連絡する",
+      "personal_data": "顧客や他の人の個人データを読む",
+      "sensitive_data": "健康、書類、口座情報などの機微なデータを扱う",
+      "moves_money": "お金を動かしたり、物を買ったりできる",
+      "decides_about_people": "採用、与信、価格など、人について何かを決める仕事をする",
+      "acts_unattended": "タスクの後ろに誰もいない状態で単独で動く",
+      "changes_production": "コードや本番システムを変更したり、データを削除したりする",
+      "publishes_publicly": "会社の名前で公開する",
+      "no_human_review": "作ったものが、誰かが確認する前に人に届く"
+    },
+    "oversight": {
+      "title": "人による監督",
+      "lead": "各エージェントの機微な作業のうち、人が判断した割合です。",
+      "empty": "この期間に機微な操作はありません。",
+      "counts": "{{months}}か月で{{sensitive}}件中{{decided}}件を人が判断しました",
+      "neverAsk": "確認しないエージェント",
+      "noReason": "理由が書かれていません",
+      "exception": "例外"
+    },
+    "flows": {
+      "title": "AIプロバイダーへのデータ",
+      "lead": "どのプロバイダーがどのエージェントに使われたか、そのエージェントが届くデータです。送信内容の記録ではありません。",
+      "empty": "この期間にAIの呼び出しはありません。",
+      "calls": "{{agents}}エージェントから{{calls}}回の呼び出し",
+      "reachable": "利用したエージェントが届くデータ: {{classes}}"
+    },
+    "reviews": {
+      "title": "アクセスの見直し",
+      "lead": "エージェントが持つ各アクセスを、管理する人が残すか外すか決めます。",
+      "cadence": "見直しを開く頻度",
+      "every": {
+        "manual": "手動のみ",
+        "monthly": "毎月",
+        "quarterly": "四半期ごと",
+        "halfYearly": "半年ごと",
+        "yearly": "毎年"
+      },
+      "empty": "まだ見直しはありません。",
+      "progress": "{{items}}件中{{decided}}件決定、{{cut}}件外しました",
+      "status": {
+        "open": "進行中",
+        "done": "完了"
+      },
+      "see": "表示",
+      "openNow": "今すぐ見直しを開く",
+      "reviewTitle": "見直し {{period}}",
+      "reviewLead": "エージェントにまだ必要なものは残してください。外すとすぐにアクセスがなくなります。",
+      "noItems": "アクセスを持つエージェントはいません。",
+      "items": "見直すアクセス",
+      "builtin": "組み込み: {{scope}}",
+      "cutElsewhere": "エージェントのページで変更",
+      "decision": {
+        "keep": "残した",
+        "cut": "外した"
+      },
+      "keep": "残す",
+      "cut": "外す",
+      "close": "見直しを完了",
+      "closed": "見直しを完了しました。"
+    },
+    "incidents": {
+      "title": "インシデント記録",
+      "lead": "AIで何が起きたか、原因、解決したこと、再発を防ぐことを記録します。",
+      "empty": "記録されたインシデントはありません。",
+      "system": "サーバーが記録",
+      "links": "関連する記録: {{links}}件",
+      "severity": {
+        "low": "低",
+        "medium": "中",
+        "high": "高",
+        "critical": "重大"
+      },
+      "status": {
+        "open": "未対応",
+        "mitigated": "封じ込め済み",
+        "closed": "解決済み"
+      },
+      "edit": "編集",
+      "file": "インシデントを記録",
+      "saved": "インシデントを保存しました。",
+      "filed": "インシデントを記録しました。",
+      "editTitle": "インシデントを編集",
+      "fileTitle": "インシデントを記録",
+      "fields": {
+        "title": "起きたこと",
+        "severity": "重大度",
+        "status": "状況",
+        "cause": "原因",
+        "fix": "修正",
+        "prevention": "再発防止"
+      },
+      "save": "保存"
     }
   }
 }

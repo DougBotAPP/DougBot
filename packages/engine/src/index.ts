@@ -19,6 +19,7 @@ export * from "./agent-undo";
 export * from "./agent-work";
 export * from "./agents";
 export * from "./ai-accounts-analytics";
+export * from "./ai-governance";
 export * from "./ai-intent";
 export * from "./ai-limits";
 export * from "./ai-status";

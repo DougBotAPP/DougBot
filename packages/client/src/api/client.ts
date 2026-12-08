@@ -14,6 +14,7 @@ import type {
 import type { CrmApi } from "../crm/api";
 import type { DashboardsApi } from "../dashboards/api";
 import type { KanbanApi } from "../kanban/api";
+import type { AiGovernanceApi } from "../lib/ai-governance-types";
 import type { ChatPrefs } from "../lib/chat-look";
 import type { OnboardingStepId } from "../lib/onboarding";
 import type { PageAnnotation, PageRef, PageViewport } from "../lib/page-ref";
@@ -1286,7 +1287,7 @@ export interface ApiClient {
     /** The workspace's approvals level; `everyAgent` also clears every agent's own choice. */
     setApprovalsLevel(
       orgId: string,
-      input: { level: ApprovalsLevel; everyAgent?: boolean },
+      input: { level: ApprovalsLevel; everyAgent?: boolean; neverAskReason?: string },
     ): Promise<{ level: ApprovalsLevel; ownAgents: number }>;
     /** The workspace default busy-message mode (docs/adr/doug-0091-steer-like-lab.md). */
     setBusyMessageMode(orgId: string, input: { mode: BusyMessageMode }): Promise<{ mode: BusyMessageMode }>;
@@ -2374,6 +2375,8 @@ export interface ApiClient {
    * history. 404 `wallet.off` on a server without a wallet (`AuthConfig.wallet` null).
    */
   wallet?: WalletApi;
+  /** AI governance (docs/adr/doug-0152-auditable-ai-governance.md, part 2): inventory, reviews and incidents. */
+  aiGovernance?: AiGovernanceApi;
   portal?: {
     /** Every client with its counts per column, and how fresh the portal's side is. */
     overview(orgId: string): Promise<PortalOverview>;

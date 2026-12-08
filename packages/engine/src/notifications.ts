@@ -335,6 +335,14 @@ export const NOTIFICATION_KINDS = [
    * nothing of that cause is wrong.
    */
   "team_watch",
+  /**
+   * The AI management system asks for something (docs/adr/doug-0152-auditable-ai-governance.md, part 2):
+   * `latest.reason` `assessment_new` (an agent with no impact assessment) or `assessment_reach` (its reach grew), to
+   * who manages the agent; `assessment_overdue` (its review is due) and `access_review_open` (a review opened), to the
+   * owners. `source.agentId` with its name in `source.label` for the assessments; `latest.title` the agent's name or
+   * the review's period. Inbox only; one row per agent and reach, per assessment, per review.
+   */
+  "ai_governance",
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 

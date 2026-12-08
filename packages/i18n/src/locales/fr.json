@@ -25636,7 +25636,10 @@
       "policies": "Règles",
       "approvals": "Approbations",
       "access": "Accès et limites",
-      "activity": "Activité"
+      "activity": "Activité",
+      "inventory": "Inventaire",
+      "reviews": "Revues",
+      "incidents": "Incidents"
     },
     "readOnly": "Vous voyez ces réglages. Les personnes qui configurent l'espace de travail peuvent les modifier.",
     "save": "Enregistrer",
@@ -28431,6 +28434,186 @@
       "noPlan": "Sans abonnement",
       "without": "Sans IA, les agents ne répondent pas.",
       "later": "Pas maintenant"
+    }
+  },
+  "aiGov": {
+    "errors": {
+      "forbidden": "Seuls les propriétaires et les administrateurs peuvent le faire.",
+      "neverAskReasonRequired": "Écrivez pourquoi cet agent ne demande jamais avant d’agir.",
+      "reviewOpen": "Une revue des accès est déjà ouverte. Terminez-la d’abord.",
+      "reviewClosed": "Cette revue est déjà close.",
+      "reviewUndecided": "Gardez ou retirez chaque accès avant de clore la revue.",
+      "cutElsewhere": "Cet accès se modifie sur la page de l’agent.",
+      "unanswered": "Répondez à toutes les questions pour enregistrer l’évaluation."
+    },
+    "neverAsk": {
+      "reason": "Pourquoi il ne demande jamais",
+      "reasonHint": "Conservé comme trace de cette exception. Les auditeurs le lisent.",
+      "reasonPlaceholder": "Exemple : il ne fait que rédiger des posts qu’une personne publie",
+      "save": "Enregistrer et ne jamais demander"
+    },
+    "classes": {
+      "email": "E-mail",
+      "files": "Fichiers",
+      "calendar": "Agenda",
+      "finance": "Finances",
+      "customer_data": "Données clients",
+      "code": "Code source",
+      "web": "Internet",
+      "messaging": "Messages",
+      "analytics": "Statistiques",
+      "tasks": "Tâches",
+      "credentials": "Mots de passe et clés",
+      "database": "Bases de données",
+      "other": "Autres données"
+    },
+    "tier": {
+      "low": "Risque faible",
+      "medium": "Risque moyen",
+      "high": "Risque élevé",
+      "unassessed": "Non évalué"
+    },
+    "credential": {
+      "own_key": "Clé du workspace",
+      "platform": "Clé du serveur",
+      "plan": "Abonnement",
+      "computer_sign_in": "Connexion de l’ordinateur"
+    },
+    "brain": {
+      "api": "IA par clé",
+      "computer": "Sur un ordinateur",
+      "plan": "Compte d’abonnement"
+    },
+    "inventory": {
+      "title": "Systèmes d’IA",
+      "lead": "Chaque agent, son IA, ce qu’il atteint et son risque.",
+      "empty": "Aucun agent pour l’instant.",
+      "noData": "N’atteint aucune donnée connectée",
+      "overdue": "Revue en retard",
+      "reachGrew": "Sa portée a grandi"
+    },
+    "assess": {
+      "start": "Évaluer",
+      "again": "Réévaluer",
+      "title": "Évaluer {{name}}",
+      "lead": "Cochez ce qui est vrai pour cet agent. Le risque découle des réponses.",
+      "save": "Enregistrer l’évaluation",
+      "saved": "{{name}} : {{tier}}."
+    },
+    "card": {
+      "provider": "Fournisseur",
+      "model": "Modèle",
+      "brain": "Fonctionne",
+      "credential": "Payé avec",
+      "owner": "Responsable",
+      "noOwner": "Personne",
+      "approvals": "Demande avant d’agir",
+      "tier": "Risque",
+      "lastReview": "Dernière revue",
+      "never": "Jamais",
+      "neverAskReason": "Ne demande jamais parce que : {{reason}}",
+      "neverAskNoReason": "Ne demande jamais, sans raison écrite.",
+      "reach": "Ce qu’il atteint",
+      "noReach": "Aucune connexion ni outil propre.",
+      "revoked": "Déconnecté",
+      "builtin": "Outils intégrés",
+      "history": "Modifications",
+      "noHistory": "Aucune modification enregistrée.",
+      "openAgent": "Ouvrir les réglages de l’agent"
+    },
+    "questions": {
+      "external_contact": "Il écrit à des personnes hors de l’équipe, comme des clients ou des fournisseurs",
+      "personal_data": "Il lit des données personnelles de clients ou d’autres personnes",
+      "sensitive_data": "Il traite des données sensibles, comme la santé, des documents ou des coordonnées bancaires",
+      "moves_money": "Il peut déplacer de l’argent ou acheter des choses",
+      "decides_about_people": "Son travail décide quelque chose sur une personne, comme une embauche, un crédit ou un prix",
+      "acts_unattended": "Il travaille seul, sans personne derrière la tâche",
+      "changes_production": "Il modifie du code ou des systèmes en production, ou supprime des données",
+      "publishes_publicly": "Il publie au nom de l’entreprise",
+      "no_human_review": "Ce qu’il produit atteint des personnes avant que quelqu’un le regarde"
+    },
+    "oversight": {
+      "title": "Supervision humaine",
+      "lead": "La part du travail sensible de chaque agent décidée par une personne.",
+      "empty": "Aucune action sensible ces mois-ci.",
+      "counts": "Une personne a décidé {{decided}} sur {{sensitive}} en {{months}} mois",
+      "neverAsk": "Agents qui ne demandent jamais",
+      "noReason": "Aucune raison écrite",
+      "exception": "Exception"
+    },
+    "flows": {
+      "title": "Données vers les fournisseurs d’IA",
+      "lead": "Quels fournisseurs ont servi quels agents, et les données que ces agents atteignent. Ce n’est pas un relevé de ce qui a été envoyé.",
+      "empty": "Aucun appel à l’IA ces mois-ci.",
+      "calls": "{{calls}} appels de {{agents}} agents",
+      "reachable": "Les agents qui l’ont utilisé atteignent : {{classes}}"
+    },
+    "reviews": {
+      "title": "Revues des accès",
+      "lead": "Chaque accès d’un agent, gardé ou retiré par qui le gère.",
+      "cadence": "Ouvrir une revue",
+      "every": {
+        "manual": "Seulement à la main",
+        "monthly": "Chaque mois",
+        "quarterly": "Chaque trimestre",
+        "halfYearly": "Chaque semestre",
+        "yearly": "Chaque année"
+      },
+      "empty": "Aucune revue pour l’instant.",
+      "progress": "{{decided}} sur {{items}} décidés, {{cut}} retirés",
+      "status": {
+        "open": "Ouverte",
+        "done": "Close"
+      },
+      "see": "Voir",
+      "openNow": "Ouvrir une revue maintenant",
+      "reviewTitle": "Revue {{period}}",
+      "reviewLead": "Gardez ce dont l’agent a encore besoin. Retirer enlève l’accès tout de suite.",
+      "noItems": "Aucun agent n’a d’accès.",
+      "items": "Accès à revoir",
+      "builtin": "Intégré : {{scope}}",
+      "cutElsewhere": "Se modifie sur la page de l’agent",
+      "decision": {
+        "keep": "Gardé",
+        "cut": "Retiré"
+      },
+      "keep": "Garder",
+      "cut": "Retirer",
+      "close": "Clore la revue",
+      "closed": "Revue close."
+    },
+    "incidents": {
+      "title": "Registre des incidents",
+      "lead": "Ce qui a mal tourné avec l’IA, pourquoi, ce qui l’a corrigé et ce qui évite que ça recommence.",
+      "empty": "Aucun incident enregistré.",
+      "system": "Enregistré par le serveur",
+      "links": "{{links}} entrées liées",
+      "severity": {
+        "low": "Faible",
+        "medium": "Moyenne",
+        "high": "Élevée",
+        "critical": "Critique"
+      },
+      "status": {
+        "open": "Ouvert",
+        "mitigated": "Contenu",
+        "closed": "Clos"
+      },
+      "edit": "Modifier",
+      "file": "Enregistrer un incident",
+      "saved": "Incident enregistré.",
+      "filed": "Incident ajouté.",
+      "editTitle": "Modifier l’incident",
+      "fileTitle": "Ajouter un incident",
+      "fields": {
+        "title": "Ce qui s’est passé",
+        "severity": "Gravité",
+        "status": "État",
+        "cause": "Cause",
+        "fix": "Correction",
+        "prevention": "Prévention"
+      },
+      "save": "Enregistrer"
     }
   }
 }
