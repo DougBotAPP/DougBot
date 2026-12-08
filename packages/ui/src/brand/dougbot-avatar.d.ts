@@ -1,5 +1,7 @@
 /** Types for dougbot-avatar.js, the DougBot identity's avatar drawer (SVG by code, no images). */
 
+import type { FiguraLivre } from "./dougbot-avatares.js";
+
 export type DougBotNome = "doug" | "rosa" | "sony" | "mark" | "chess" | "kiara" | "junin";
 export type DougBotEstado = "ok" | "trabalhando" | "pedindo" | "terminou" | "dormindo";
 export type DougBotForma = "petala" | "monitor" | "quadrado" | "torre" | "moeda" | "hexagono" | "squircle";
@@ -41,6 +43,11 @@ export interface DougBotOpcoes {
    */
   material?: "vidro" | "preto" | "chapado";
   forma?: DougBotForma;
+  /**
+   * A free figure of the avatar kit (`dougbot-avatares.js`), drawn instead of `forma` by the kit (`kitFaceSpec`,
+   * `stillFaceSpec`). This SVG drawer doesn't know them and keeps drawing `forma`.
+   */
+  figura?: FiguraLivre;
   cor?: string;
   olhos?: DougBotOlhos;
   acessorio?: DougBotAcessorio;
