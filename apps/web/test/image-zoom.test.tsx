@@ -194,9 +194,7 @@ describe("the picture viewer's zoom", () => {
   test("the hover lens stays off until the magnifier is pressed, and can be switched off again", async () => {
     const { container, stage, bar } = await show(800, 2800);
     const hoverAt = () =>
-      act(async () =>
-        fireEvent.pointerMove(stage, { pointerId: 1, pointerType: "mouse", clientX: 600, clientY: 300 }),
-      );
+      act(async () => fireEvent.pointerMove(stage, { pointerId: 1, pointerType: "mouse", clientX: 600, clientY: 300 }));
     await hoverAt();
     expect(container.querySelector(".izoom__lens")).toBeNull();
     const lens = bar.getByRole("button", { name: "Lupa" });
