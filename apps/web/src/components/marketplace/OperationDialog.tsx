@@ -135,7 +135,14 @@ export function OperationDialog({
                 )}
                 {m.routines.map((r) => (
                   <p key={r.name} className="mp-card__meta">
-                    {r.name} · {proposedRoutineWhen(t, i18n.language, { rule: r.rule, cron: r.cron, schedule: r.cron })}
+                    {r.name} · {/* Installed routines run in the installer's zone, so the hour stands alone. */}
+                    {proposedRoutineWhen(
+                      t,
+                      i18n.language,
+                      { rule: r.rule, cron: r.cron, schedule: r.cron },
+                      undefined,
+                      false,
+                    )}
                   </p>
                 ))}
               </FoldRow>

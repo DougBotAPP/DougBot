@@ -242,4 +242,9 @@ export const proposedRoutineWhen = (
   locale: string,
   r: Pick<ProposedRoutine, "rule" | "cron" | "schedule">,
   now = new Date(),
-) => (r.rule ? ruleSentence(t, locale, fromApiRule(r.rule, toYmd(now)), now) : (cronSaid(t, r.cron) ?? r.schedule));
+  /** False when the routine will run in the reader's own zone, whatever zone the rule was read in. */
+  withZone = true,
+) =>
+  r.rule
+    ? ruleSentence(t, locale, fromApiRule(r.rule, toYmd(now)), now, withZone)
+    : (cronSaid(t, r.cron) ?? r.schedule);
