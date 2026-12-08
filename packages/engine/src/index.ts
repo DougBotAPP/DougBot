@@ -223,6 +223,8 @@ export * from "./cron";
 export * from "./crypto";
 export * from "./csv";
 export * from "./dashboards";
+export * from "./data-catalog";
+export * from "./data-foundation";
 export * from "./databases/connections";
 export * from "./databases/guard";
 export * from "./databases/identifiers";

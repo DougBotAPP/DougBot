@@ -219,6 +219,11 @@ import type {
   DatabaseConnection,
   DatabaseConnectionInput,
   DatabaseTable,
+  DataCatalogEntry,
+  DataCatalogPatch,
+  DataFoundationReport,
+  DataSource,
+  DataSourceKind,
   DeletionProofInput,
   DesktopPictureView,
   DesktopRelease,
@@ -1373,6 +1378,17 @@ export interface ApiClient {
     removeOrgApprovalRule(orgId: string, ruleId: string): Promise<{ agentId: string; ruleId: string }>;
     /** Reads a text with DLP, nothing recorded: the workspace's settings, or `dlp` being edited. */
     testDlp(orgId: string, input: DlpTestInput): Promise<DlpTestResult>;
+    /** The 15 Data Foundation protocols against the workspace (docs/adr/doug-0152-data-foundation.md). */
+    dataFoundation(orgId: string): Promise<DataFoundationReport>;
+    /** The sources agents read, each with its catalog entry. */
+    dataCatalog(orgId: string): Promise<{ sources: DataSource[] }>;
+    /** Catalogs one source (`configure`). */
+    setDataCatalogEntry(
+      orgId: string,
+      kind: DataSourceKind,
+      sourceId: string,
+      patch: DataCatalogPatch,
+    ): Promise<DataCatalogEntry>;
   };
   /** A workspace's roles (ADR 0085): every member reads them; who may manage roles changes those below theirs. */
   roles: {

@@ -8690,6 +8690,82 @@ export interface DlpTestResult {
   redacted: string;
 }
 
+// ── The data catalog and the Data Foundation (docs/adr/doug-0152-data-foundation.md) ──
+
+/** Protocol 3: public, internal, confidential (answers masked) or sensitive (masked, and a person approves each call). */
+export type DataClassification = "publica" | "interna" | "confidencial" | "sensivel";
+export type DataSourceKind = "connection" | "database";
+
+export interface DataDictionaryTerm {
+  term: string;
+  meaning: string;
+}
+
+export interface DataCatalogEntry {
+  kind: DataSourceKind;
+  sourceId: string;
+  domain: string;
+  ownerUserId: string | null;
+  classification: DataClassification | null;
+  description: string;
+  dictionary: DataDictionaryTerm[];
+  retentionDays: number | null;
+  updatedAt: string;
+  updatedByUserId: string | null;
+}
+
+/** A shared connection or a database agents read, with its entry (null: not cataloged yet). */
+export interface DataSource {
+  kind: DataSourceKind;
+  sourceId: string;
+  label: string;
+  service: string;
+  entry: DataCatalogEntry | null;
+}
+
+/** `PUT …/governance/data-catalog/{kind}/{sourceId}`: only what is sent changes; `null` clears. */
+export interface DataCatalogPatch {
+  domain?: string;
+  ownerUserId?: string | null;
+  classification?: DataClassification | null;
+  description?: string;
+  dictionary?: DataDictionaryTerm[];
+  retentionDays?: number | null;
+}
+
+export type DataFoundationProtocol =
+  | "catalog"
+  | "dictionary"
+  | "classification"
+  | "lgpd"
+  | "rbac"
+  | "masking"
+  | "lineage"
+  | "auditTrail"
+  | "quality"
+  | "versioning"
+  | "retention"
+  | "accessApproval"
+  | "observability"
+  | "cybersecurity"
+  | "agentGovernance";
+
+export interface DataFoundationItem {
+  protocol: DataFoundationProtocol;
+  number: number;
+  status: "active" | "partial" | "gap";
+  facts: Record<string, number | string>;
+}
+
+/** `GET …/governance/data-foundation`: the 15 protocols against the workspace now. */
+export interface DataFoundationReport {
+  items: DataFoundationItem[];
+  sources: number;
+  cataloged: number;
+  windowDays: number;
+  generatedAt: string;
+}
+
 /** `done`: "Concluídas", what I marked done in the last 30 days, the latest first (not counted). */
 export type NotificationFilter = "all" | "mentions" | "waiting" | "unread" | "reactions" | "done";
 

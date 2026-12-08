@@ -24746,7 +24746,132 @@
       "policies": "Kurallar",
       "approvals": "Onaylar",
       "access": "Erişim ve sınırlar",
+      "data": "Veri",
       "activity": "Etkinlik"
+    },
+    "data": {
+      "title": "Data Foundation: 15 protokol",
+      "lead": "Bu çalışma alanında her veri yönetişimi protokolü şu anda nasıl işliyor. Etkinlik sayıları son {{days}} günü kapsar.",
+      "status": {
+        "active": "Etkin",
+        "partial": "Kısmi",
+        "gap": "Kurulacak"
+      },
+      "summary": {
+        "cataloged": "Kataloglanan kaynaklar",
+        "catalogedValue": "{{sources}} kaynaktan {{cataloged}}"
+      },
+      "protocols": {
+        "catalog": {
+          "name": "Veri kataloğu",
+          "how": "Ajanların okuduğu her kaynak, alanı ve sorumlu kişisiyle birlikte listelenir.",
+          "facts": "{{sources}} kaynaktan {{cataloged}} kataloglandı, {{owned}} tanesinin sorumlusu var"
+        },
+        "dictionary": {
+          "name": "MDM / Veri sözlüğü",
+          "how": "Her kaynağın terimleri ve anlamları, ajanlar tarafından kaynağın araçlarıyla birlikte okunur.",
+          "facts": "{{described}} kaynak tanımlandı, {{terms}} terim"
+        },
+        "classification": {
+          "name": "Veri sınıflandırması",
+          "how": "Herkese açık, dahili, gizli veya hassas olarak her çağrıda uygulanır.",
+          "facts": "{{sources}} kaynaktan {{classified}} sınıflandırıldı"
+        },
+        "lgpd": {
+          "name": "LGPD",
+          "how": "Kişisel veriler (CPF, CNPJ, kartlar, PIX, e-posta, telefon) dışarı çıkmadan önce algılanır ve maskelenir veya tutulur.",
+          "facts": "{{masked}} kaynak maskelendi, {{detections}} DLP algılaması"
+        },
+        "rbac": {
+          "name": "Erişim profilleri (RBAC)",
+          "how": "Kişiler için roller, her ajan için ise yalnızca kendisine verilen bağlantılar ve izinler.",
+          "facts": "{{roles}} rol, {{agents}} ajan"
+        },
+        "masking": {
+          "name": "Maskeleme",
+          "how": "Gizli kaynaklar ajanlara maskelenmiş ulaşır, DLP ise dışarı çıkanı maskeleyebilir.",
+          "facts": "{{masked}} kaynak maskelendi, {{maskedAnswers}} yanıt maskelendi"
+        },
+        "lineage": {
+          "name": "Veri soyağacı / İzlenebilirlik",
+          "how": "Her çağrı çalıştırmasını, arkasındaki kişiyi, aracı ve okuduğu kataloglanmış kaynağı kaydeder.",
+          "facts": "{{toolCalls}} çağrı kaydedildi, {{traced}} tanesinin kaynağı var"
+        },
+        "auditTrail": {
+          "name": "Denetim kaydı",
+          "how": "Kim neyi ne zaman ve kimin adına yaptı, CSV veya JSON olarak dışa aktarılabilir.",
+          "facts": "{{audit}} kayıt"
+        },
+        "quality": {
+          "name": "Veri kalitesi",
+          "how": "Her teslimat hedefine ve kanıtına göre kontrol edilir. Bir kaynağın kendi kalitesi kaynakta ölçülür.",
+          "facts": "{{incidents}} olay açıldı"
+        },
+        "versioning": {
+          "name": "Veri sürümleme",
+          "how": "Skill'ler, belgeler ve dosyalar sürümlerini korur. Bir kaynağın kayıtları kaynakta sürümlenir.",
+          "facts": "{{skillRevisions}} skill sürümü"
+        },
+        "retention": {
+          "name": "Veri saklama",
+          "how": "Her kaynağın verisini ne kadar süre tuttuğu katalogda kayıtlıdır.",
+          "facts": "{{sources}} kaynaktan {{retained}} tanesinde saklama süresi var"
+        },
+        "accessApproval": {
+          "name": "Erişim onayı",
+          "how": "Hassas kaynaklar ve seçtiğiniz eylemler bir kişinin onayını bekler.",
+          "facts": "{{approvals}} onay isteği, {{sensitive}} hassas kaynak"
+        },
+        "observability": {
+          "name": "Gözlemlenebilirlik",
+          "how": "Başarısız olan, takılan veya başlayamayan iş, sorumlu kişiyle bir olay açar.",
+          "facts": "{{incidents}} olay, {{open}} açık"
+        },
+        "cybersecurity": {
+          "name": "Siber güvenlik",
+          "how": "Şifreli anahtarlar, yalıtılmış bilgisayarlar, izin verilen alan adları ve gizli talimat içeren sayfaların yakalanması.",
+          "facts": "{{promptInjections}} gizli talimat yakalandı, {{refusals}} çağrı guardrails tarafından durduruldu"
+        },
+        "agentGovernance": {
+          "name": "Ajan ve model yönetişimi",
+          "how": "Her ajanın neye bakabileceği, ne üretebileceği ve neyi çalıştırabileceği, onaylar, bütçeler ve bir durdurma anahtarıyla.",
+          "facts": "{{agents}} ajan"
+        }
+      },
+      "catalog": {
+        "title": "Veri kataloğu",
+        "lead": "Ajanların okuduğu her kaynak: alanı, sorumlusu, içeriği ve sınıflandırması. Gizli kaynaklar ajanlara maskelenmiş ulaşır. Hassas olanlar ise her erişimde ayrıca bir kişiyi bekler.",
+        "empty": "Henüz bağlı uygulama veya veritabanı yok. Birini bağlayın ve burada kataloglayın.",
+        "uncataloged": "Kataloglanmadı",
+        "edit": "Kataloğa ekle",
+        "domain": "Alan",
+        "domainPlaceholder": "Finans, Sözleşmeler, Pazaryeri…",
+        "owner": "Sorumlu kişi",
+        "nobody": "Henüz kimse yok",
+        "classification": "Sınıflandırma",
+        "classes": {
+          "none": "Sınıflandırılmadı",
+          "publica": "Herkese açık",
+          "interna": "Dahili",
+          "confidencial": "Gizli",
+          "sensivel": "Hassas"
+        },
+        "classText": {
+          "publica": "Herkes görebilir. Ajanlar olduğu gibi okur.",
+          "interna": "Ekip için. Ajanlar olduğu gibi okur.",
+          "confidencial": "Yanıtlarındaki kişisel veriler, herhangi bir ajan okumadan önce maskelenir.",
+          "sensivel": "Maskelenir ve her erişim bir kişinin onayını bekler."
+        },
+        "retention": "Kaynaktaki saklama süresi (gün)",
+        "retentionText": "Kaynağın bu veriyi ne kadar süre tuttuğu. Burada kaydedilir, uygulamayı kaynak yapar.",
+        "description": "İçeriği",
+        "dictionary": "Sözlük",
+        "dictionaryText": "Her satırda bir terim, terim: anlam biçiminde. Ajanlar bunu kaynağın araçlarıyla birlikte okur.",
+        "dictionaryPlaceholder": "sözleşme bedeli: ek protokoller dahil sözleşmenin toplam bedeli",
+        "termsCount": "Sözlük: {{count}}",
+        "retentionShort": "Saklama: {{days}} gün",
+        "saved": "Katalog kaydedildi."
+      }
     },
     "readOnly": "Bu ayarları görebilirsiniz. Çalışma alanını yapılandıranlar değiştirebilir.",
     "save": "Kaydet",

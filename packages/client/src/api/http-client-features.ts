@@ -150,6 +150,9 @@ import type {
   CustomServer,
   DatabaseConnection,
   DatabaseTable,
+  DataCatalogEntry,
+  DataFoundationReport,
+  DataSource,
   DesktopPictureView,
   DesktopRelease,
   DesktopStatus,
@@ -641,6 +644,13 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           method: "DELETE",
         }),
       testDlp: (orgId, input) => request<DlpTestResult>(`${org(orgId)}/governance/dlp/test`, { json: input }),
+      dataFoundation: (orgId) => request<DataFoundationReport>(`${org(orgId)}/governance/data-foundation`),
+      dataCatalog: (orgId) => request<{ sources: DataSource[] }>(`${org(orgId)}/governance/data-catalog`),
+      setDataCatalogEntry: (orgId, kind, sourceId, patch) =>
+        request<DataCatalogEntry>(`${org(orgId)}/governance/data-catalog/${enc(kind)}/${enc(sourceId)}`, {
+          method: "PUT",
+          json: patch,
+        }),
     } satisfies Partial<HttpApi["orgs"]>,
     agents: {
       planUsage: (orgId, agentId) => request<AgentPlanUsage>(`${org(orgId)}/agents/${enc(agentId)}/usage`),

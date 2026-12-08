@@ -24201,7 +24201,132 @@
       "policies": "Aturan",
       "approvals": "Persetujuan",
       "access": "Akses dan batas",
+      "data": "Data",
       "activity": "Aktivitas"
+    },
+    "data": {
+      "title": "Data Foundation: 15 protokol",
+      "lead": "Cara setiap protokol tata kelola data berjalan di workspace ini sekarang. Jumlah aktivitas mencakup {{days}} hari terakhir.",
+      "status": {
+        "active": "Aktif",
+        "partial": "Sebagian",
+        "gap": "Perlu diatur"
+      },
+      "summary": {
+        "cataloged": "Sumber yang dikatalogkan",
+        "catalogedValue": "{{cataloged}} dari {{sources}}"
+      },
+      "protocols": {
+        "catalog": {
+          "name": "Katalog data",
+          "how": "Setiap sumber yang dibaca agen, lengkap dengan domainnya dan orang yang bertanggung jawab.",
+          "facts": "{{cataloged}} dari {{sources}} sumber dikatalogkan, {{owned}} punya penanggung jawab"
+        },
+        "dictionary": {
+          "name": "MDM / Kamus data",
+          "how": "Istilah tiap sumber dan artinya, dibaca agen bersama alat milik sumber itu.",
+          "facts": "{{described}} sumber dijelaskan, {{terms}} istilah"
+        },
+        "classification": {
+          "name": "Klasifikasi data",
+          "how": "Publik, internal, rahasia, atau sensitif, diterapkan di setiap panggilan.",
+          "facts": "{{classified}} dari {{sources}} sumber diklasifikasikan"
+        },
+        "lgpd": {
+          "name": "LGPD",
+          "how": "Data pribadi (CPF, CNPJ, kartu, PIX, email, telepon) dideteksi lalu disamarkan atau ditahan sebelum keluar.",
+          "facts": "{{masked}} sumber disamarkan, {{detections}} deteksi DLP"
+        },
+        "rbac": {
+          "name": "Profil akses (RBAC)",
+          "how": "Peran untuk orang dan, untuk tiap agen, hanya koneksi dan izin yang diberikan kepadanya.",
+          "facts": "{{roles}} peran, {{agents}} agen"
+        },
+        "masking": {
+          "name": "Penyamaran",
+          "how": "Sumber rahasia sampai ke agen dalam keadaan disamarkan, dan DLP bisa menyamarkan apa yang keluar.",
+          "facts": "{{masked}} sumber disamarkan, {{maskedAnswers}} jawaban disamarkan"
+        },
+        "lineage": {
+          "name": "Lineage / Keterlacakan",
+          "how": "Setiap panggilan mencatat prosesnya, orang di baliknya, alat, dan sumber terkatalog yang dibacanya.",
+          "facts": "{{toolCalls}} panggilan tercatat, {{traced}} dengan sumbernya"
+        },
+        "auditTrail": {
+          "name": "Jejak audit",
+          "how": "Siapa melakukan apa, kapan, dan atas nama siapa, bisa diekspor sebagai CSV atau JSON.",
+          "facts": "{{audit}} entri"
+        },
+        "quality": {
+          "name": "Kualitas data",
+          "how": "Setiap hasil diperiksa terhadap tujuan dan buktinya. Kualitas bawaan sebuah sumber diukur di sumbernya.",
+          "facts": "{{incidents}} insiden dibuka"
+        },
+        "versioning": {
+          "name": "Versi data",
+          "how": "Skill, dokumen, dan file menyimpan versinya. Catatan sebuah sumber diberi versi di sumbernya.",
+          "facts": "{{skillRevisions}} versi skill"
+        },
+        "retention": {
+          "name": "Retensi data",
+          "how": "Berapa lama tiap sumber menyimpan datanya, dicatat di katalog.",
+          "facts": "{{retained}} dari {{sources}} sumber dengan retensi"
+        },
+        "accessApproval": {
+          "name": "Persetujuan akses",
+          "how": "Sumber sensitif dan tindakan yang kamu pilih menunggu persetujuan seseorang.",
+          "facts": "{{approvals}} permintaan persetujuan, {{sensitive}} sumber sensitif"
+        },
+        "observability": {
+          "name": "Observabilitas",
+          "how": "Pekerjaan yang gagal, macet, atau tidak bisa dimulai membuka insiden dengan orang yang bertanggung jawab.",
+          "facts": "{{incidents}} insiden, {{open}} terbuka"
+        },
+        "cybersecurity": {
+          "name": "Keamanan siber",
+          "how": "Kunci terenkripsi, komputer terisolasi, domain yang diizinkan, dan halaman dengan instruksi tersembunyi terdeteksi.",
+          "facts": "{{promptInjections}} instruksi tersembunyi terdeteksi, {{refusals}} panggilan dihentikan oleh guardrails"
+        },
+        "agentGovernance": {
+          "name": "Tata kelola agen dan model",
+          "how": "Apa yang boleh dicari, dibuat, dan dijalankan tiap agen, dengan persetujuan, anggaran, dan tombol berhenti.",
+          "facts": "{{agents}} agen"
+        }
+      },
+      "catalog": {
+        "title": "Katalog data",
+        "lead": "Setiap sumber yang dibaca agen: domainnya, siapa yang bertanggung jawab, isinya, dan klasifikasinya. Sumber rahasia sampai ke agen dalam keadaan disamarkan. Sumber sensitif juga menunggu seseorang di setiap akses.",
+        "empty": "Belum ada aplikasi atau database yang terhubung. Hubungkan satu dan katalogkan di sini.",
+        "uncataloged": "Belum dikatalogkan",
+        "edit": "Katalogkan",
+        "domain": "Ranah",
+        "domainPlaceholder": "Keuangan, Kontrak, Marketplace…",
+        "owner": "Penanggung jawab",
+        "nobody": "Belum ada",
+        "classification": "Klasifikasi",
+        "classes": {
+          "none": "Belum diklasifikasikan",
+          "publica": "Publik",
+          "interna": "Intern",
+          "confidencial": "Rahasia",
+          "sensivel": "Sensitif"
+        },
+        "classText": {
+          "publica": "Siapa saja boleh melihatnya. Agen membacanya apa adanya.",
+          "interna": "Untuk tim. Agen membacanya apa adanya.",
+          "confidencial": "Data pribadi dalam jawabannya disamarkan sebelum dibaca agen mana pun.",
+          "sensivel": "Disamarkan, dan setiap akses menunggu persetujuan seseorang."
+        },
+        "retention": "Retensi di sumber (hari)",
+        "retentionText": "Berapa lama sumber menyimpan data ini. Dicatat di sini dan diterapkan oleh sumbernya.",
+        "description": "Isinya",
+        "dictionary": "Kamus",
+        "dictionaryText": "Satu istilah per baris, dalam bentuk istilah: arti. Agen membacanya bersama alat milik sumber.",
+        "dictionaryPlaceholder": "nilai kontrak: total nilai kontrak, termasuk addendum",
+        "termsCount": "Kamus: {{count}}",
+        "retentionShort": "Retensi: {{days}} hari",
+        "saved": "Katalog disimpan."
+      }
     },
     "readOnly": "Kamu bisa melihat pengaturan ini. Yang mengatur ruang kerja bisa mengubahnya.",
     "save": "Simpan",

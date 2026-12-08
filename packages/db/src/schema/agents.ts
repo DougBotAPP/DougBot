@@ -721,6 +721,12 @@ export const organizationSettings = pgTable("organization_settings", {
    * (`packages/engine/src/guardrails.ts`); `{}` = the defaults. Created by `EXTRA_COLUMNS`.
    */
   guardrails: jsonb().$type<Record<string, unknown>>().notNull().default({}),
+  /**
+   * The workspace's data catalog (docs/adr/doug-0152-data-foundation.md): each data source's domain, responsible
+   * person, classification, dictionary and retention, by source. Read through `normalizeDataCatalog`
+   * (`packages/engine/src/data-catalog.ts`); `{}` = nothing cataloged. Created by `EXTRA_COLUMNS`.
+   */
+  dataCatalog: jsonb().$type<Record<string, unknown>>().notNull().default({}),
   updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
 

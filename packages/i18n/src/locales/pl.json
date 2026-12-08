@@ -26246,7 +26246,132 @@
       "policies": "Reguły",
       "approvals": "Zgody",
       "access": "Dostęp i limity",
+      "data": "Dane",
       "activity": "Aktywność"
+    },
+    "data": {
+      "title": "Data Foundation: 15 protokołów",
+      "lead": "Tak teraz działa w tym workspace każdy protokół zarządzania danymi. Liczby aktywności obejmują ostatnie {{days}} dni.",
+      "status": {
+        "active": "Aktywny",
+        "partial": "Częściowy",
+        "gap": "Do skonfigurowania"
+      },
+      "summary": {
+        "cataloged": "Źródła w katalogu",
+        "catalogedValue": "{{cataloged}} z {{sources}}"
+      },
+      "protocols": {
+        "catalog": {
+          "name": "Katalog danych",
+          "how": "Każde źródło, które czytają agenci, z jego domeną i osobą, która za nie odpowiada.",
+          "facts": "{{cataloged}} z {{sources}} źródeł w katalogu, {{owned}} z osobą odpowiedzialną"
+        },
+        "dictionary": {
+          "name": "MDM / Słownik danych",
+          "how": "Terminy każdego źródła i ich znaczenie, czytane przez agentów razem z narzędziami źródła.",
+          "facts": "{{described}} opisanych źródeł, {{terms}} terminów"
+        },
+        "classification": {
+          "name": "Klasyfikacja danych",
+          "how": "Publiczne, wewnętrzne, poufne lub wrażliwe, stosowana przy każdym wywołaniu.",
+          "facts": "{{classified}} z {{sources}} źródeł sklasyfikowanych"
+        },
+        "lgpd": {
+          "name": "LGPD",
+          "how": "Dane osobowe (CPF, CNPJ, karty, PIX, e-mail, telefon) są wykrywane i maskowane lub wstrzymywane, zanim wyjdą na zewnątrz.",
+          "facts": "{{masked}} zamaskowanych źródeł, {{detections}} wykryć DLP"
+        },
+        "rbac": {
+          "name": "Profile dostępu (RBAC)",
+          "how": "Role dla ludzi, a dla każdego agenta tylko te połączenia i uprawnienia, które dostał.",
+          "facts": "{{roles}} ról, {{agents}} agentów"
+        },
+        "masking": {
+          "name": "Maskowanie",
+          "how": "Poufne źródła docierają do agentów zamaskowane, a DLP może maskować to, co wychodzi.",
+          "facts": "{{masked}} zamaskowanych źródeł, {{maskedAnswers}} zamaskowanych odpowiedzi"
+        },
+        "lineage": {
+          "name": "Pochodzenie danych / Śledzenie",
+          "how": "Każde wywołanie zapisuje swój przebieg, osobę za nim, narzędzie i skatalogowane źródło, które odczytało.",
+          "facts": "{{toolCalls}} zapisanych wywołań, {{traced}} ze źródłem"
+        },
+        "auditTrail": {
+          "name": "Ślad audytu",
+          "how": "Kto co zrobił, kiedy i w czyim imieniu, z eksportem do CSV lub JSON.",
+          "facts": "{{audit}} wpisów"
+        },
+        "quality": {
+          "name": "Jakość danych",
+          "how": "Każda dostawa jest sprawdzana pod kątem celu i dowodu. Własną jakość źródła mierzy się u źródła.",
+          "facts": "{{incidents}} otwartych incydentów"
+        },
+        "versioning": {
+          "name": "Wersjonowanie danych",
+          "how": "Skille, dokumenty i pliki zachowują swoje wersje. Rekordy źródła są wersjonowane u źródła.",
+          "facts": "{{skillRevisions}} wersji skilli"
+        },
+        "retention": {
+          "name": "Retencja danych",
+          "how": "Jak długo każde źródło przechowuje swoje dane, zapisane w katalogu.",
+          "facts": "{{retained}} z {{sources}} źródeł z retencją"
+        },
+        "accessApproval": {
+          "name": "Zatwierdzanie dostępu",
+          "how": "Wrażliwe źródła i wybrane przez ciebie akcje czekają na zatwierdzenie przez osobę.",
+          "facts": "{{approvals}} próśb o zatwierdzenie, {{sensitive}} wrażliwych źródeł"
+        },
+        "observability": {
+          "name": "Obserwowalność",
+          "how": "Praca, która się nie udała, utknęła albo nie mogła ruszyć, otwiera incydent z osobą odpowiedzialną.",
+          "facts": "{{incidents}} incydentów, {{open}} otwartych"
+        },
+        "cybersecurity": {
+          "name": "Cyberbezpieczeństwo",
+          "how": "Szyfrowane klucze, odizolowane komputery, dozwolone domeny i wykrywanie stron z ukrytymi instrukcjami.",
+          "facts": "{{promptInjections}} wykrytych ukrytych instrukcji, {{refusals}} wywołań zatrzymanych przez guardrails"
+        },
+        "agentGovernance": {
+          "name": "Zarządzanie agentami i modelami",
+          "how": "Co każdy agent może sprawdzać, tworzyć i uruchamiać, z zatwierdzeniami, budżetami i wyłącznikiem.",
+          "facts": "{{agents}} agentów"
+        }
+      },
+      "catalog": {
+        "title": "Katalog danych",
+        "lead": "Każde źródło czytane przez agentów: jego domena, kto za nie odpowiada, co zawiera i jego klasyfikacja. Poufne źródła docierają do agentów zamaskowane. Wrażliwe przy każdym dostępie czekają dodatkowo na osobę.",
+        "empty": "Brak połączonych aplikacji i baz danych. Połącz jedną i skataloguj ją tutaj.",
+        "uncataloged": "Nieskatalogowane",
+        "edit": "Katalog",
+        "domain": "Domena",
+        "domainPlaceholder": "Finanse, Umowy, Marketplace…",
+        "owner": "Osoba odpowiedzialna",
+        "nobody": "Jeszcze nikt",
+        "classification": "Klasyfikacja",
+        "classes": {
+          "none": "Niesklasyfikowane",
+          "publica": "Publiczne",
+          "interna": "Wewnętrzne",
+          "confidencial": "Poufne",
+          "sensivel": "Wrażliwe"
+        },
+        "classText": {
+          "publica": "Każdy może to zobaczyć. Agenci czytają to bez zmian.",
+          "interna": "Dla zespołu. Agenci czytają to bez zmian.",
+          "confidencial": "Dane osobowe w odpowiedziach są maskowane, zanim przeczyta je jakikolwiek agent.",
+          "sensivel": "Zamaskowane, a każdy dostęp czeka na zatwierdzenie przez osobę."
+        },
+        "retention": "Retencja u źródła (dni)",
+        "retentionText": "Jak długo źródło przechowuje te dane. Zapisane tutaj i stosowane przez źródło.",
+        "description": "Co zawiera",
+        "dictionary": "Słownik",
+        "dictionaryText": "Jeden termin w wierszu, w formie termin: znaczenie. Agenci czytają go razem z narzędziami źródła.",
+        "dictionaryPlaceholder": "wartość umowy: łączna wartość umowy, wraz z aneksami",
+        "termsCount": "Słownik: {{count}}",
+        "retentionShort": "Retencja: {{days}} dni",
+        "saved": "Katalog zapisany."
+      }
     },
     "readOnly": "Widzisz te ustawienia. Zmienić je może osoba, która konfiguruje przestrzeń roboczą.",
     "save": "Zapisz",

@@ -24270,7 +24270,132 @@
       "policies": "规则",
       "approvals": "批准",
       "access": "访问与限额",
+      "data": "数据",
       "activity": "活动"
+    },
+    "data": {
+      "title": "Data Foundation:15 项协议",
+      "lead": "这里显示每项数据治理协议在当前工作区中的运行情况。活动数据统计最近 {{days}} 天。",
+      "status": {
+        "active": "已启用",
+        "partial": "部分启用",
+        "gap": "待设置"
+      },
+      "summary": {
+        "cataloged": "已编入目录的数据源",
+        "catalogedValue": "{{sources}} 个中的 {{cataloged}} 个"
+      },
+      "protocols": {
+        "catalog": {
+          "name": "数据目录",
+          "how": "列出智能体读取的每个数据源,以及它所属的领域和负责人。",
+          "facts": "{{sources}} 个数据源中已编目 {{cataloged}} 个,其中 {{owned}} 个有负责人"
+        },
+        "dictionary": {
+          "name": "MDM / 数据字典",
+          "how": "每个数据源的术语及其含义,智能体会连同该数据源的工具一起读取。",
+          "facts": "已描述 {{described}} 个数据源,共 {{terms}} 个术语"
+        },
+        "classification": {
+          "name": "数据分类",
+          "how": "公开、内部、机密或敏感,每次调用都会应用。",
+          "facts": "{{sources}} 个数据源中已分类 {{classified}} 个"
+        },
+        "lgpd": {
+          "name": "LGPD",
+          "how": "个人数据(CPF、CNPJ、银行卡、PIX、邮箱、电话)在外发前会被识别,并做脱敏或拦截。",
+          "facts": "已脱敏 {{masked}} 个数据源,DLP 检测 {{detections}} 次"
+        },
+        "rbac": {
+          "name": "访问配置(RBAC)",
+          "how": "为成员分配角色,每个智能体只拥有被授予的连接和权限。",
+          "facts": "{{roles}} 个角色,{{agents}} 个智能体"
+        },
+        "masking": {
+          "name": "脱敏",
+          "how": "机密数据源以脱敏形式提供给智能体,DLP 还能对外发内容做脱敏。",
+          "facts": "已脱敏 {{masked}} 个数据源,{{maskedAnswers}} 条回答已脱敏"
+        },
+        "lineage": {
+          "name": "数据血缘 / 可追溯",
+          "how": "每次调用都会记录其运行、背后的人、使用的工具以及读取的已编目数据源。",
+          "facts": "已记录 {{toolCalls}} 次调用,其中 {{traced}} 次有数据源"
+        },
+        "auditTrail": {
+          "name": "审计日志",
+          "how": "谁在何时、代表谁做了什么,可导出为 CSV 或 JSON。",
+          "facts": "{{audit}} 条记录"
+        },
+        "quality": {
+          "name": "数据质量",
+          "how": "每次交付都会对照目标和证明进行检查。数据源自身的质量在数据源处衡量。",
+          "facts": "已创建 {{incidents}} 个事件"
+        },
+        "versioning": {
+          "name": "数据版本管理",
+          "how": "技能、文档和文件会保留各自的版本。数据源的记录在数据源处进行版本管理。",
+          "facts": "{{skillRevisions}} 个技能版本"
+        },
+        "retention": {
+          "name": "数据保留",
+          "how": "每个数据源保留数据的时长,记录在目录中。",
+          "facts": "{{sources}} 个数据源中有 {{retained}} 个设置了保留期"
+        },
+        "accessApproval": {
+          "name": "访问审批",
+          "how": "敏感数据源和你选定的操作需要等待成员审批。",
+          "facts": "{{approvals}} 个审批请求,{{sensitive}} 个敏感数据源"
+        },
+        "observability": {
+          "name": "可观测性",
+          "how": "失败、卡住或无法启动的工作,会创建事件并指派负责人。",
+          "facts": "{{incidents}} 个事件,{{open}} 个未关闭"
+        },
+        "cybersecurity": {
+          "name": "网络安全",
+          "how": "密钥加密、计算机隔离、允许的域名,并能发现暗藏指令的网页。",
+          "facts": "发现 {{promptInjections}} 条隐藏指令,{{refusals}} 次调用被 guardrails 拦截"
+        },
+        "agentGovernance": {
+          "name": "智能体与模型治理",
+          "how": "每个智能体可以查询、产出和运行什么,配有审批、预算和紧急停止开关。",
+          "facts": "{{agents}} 个智能体"
+        }
+      },
+      "catalog": {
+        "title": "数据目录",
+        "lead": "智能体读取的每个数据源:所属领域、负责人、内容和分类。机密数据源以脱敏形式提供给智能体。敏感数据源每次访问还需等待成员批准。",
+        "empty": "还没有连接任何应用或数据库。连接一个,并在这里编目。",
+        "uncataloged": "未编目",
+        "edit": "编目",
+        "domain": "领域",
+        "domainPlaceholder": "财务、合同、市场…",
+        "owner": "负责人",
+        "nobody": "暂无",
+        "classification": "分类",
+        "classes": {
+          "none": "未分类",
+          "publica": "公开",
+          "interna": "内部",
+          "confidencial": "机密",
+          "sensivel": "敏感"
+        },
+        "classText": {
+          "publica": "任何人都可以查看。智能体按原样读取。",
+          "interna": "供团队使用。智能体按原样读取。",
+          "confidencial": "回答中的个人数据会在任何智能体读取前脱敏。",
+          "sensivel": "已脱敏,每次访问都需等待成员批准。"
+        },
+        "retention": "数据源保留期(天)",
+        "retentionText": "数据源保留这些数据的时长。在此记录,由数据源执行。",
+        "description": "包含内容",
+        "dictionary": "字典",
+        "dictionaryText": "每行一个术语,格式为 术语: 含义。智能体会连同数据源的工具一起读取。",
+        "dictionaryPlaceholder": "合同金额: 合同总金额,含补充协议",
+        "termsCount": "字典:{{count}}",
+        "retentionShort": "保留期:{{days}} 天",
+        "saved": "目录已保存。"
+      }
     },
     "readOnly": "你可以查看这些设置。配置工作区的人可以更改。",
     "save": "保存",

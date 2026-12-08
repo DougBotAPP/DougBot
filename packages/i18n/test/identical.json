@@ -417,7 +417,8 @@
       "ronda.sectors.whatsapp",
       "ronda.sectors.mail",
       "meetings.hub.tabs.insights",
-      "meetings.hub.schedule.minutes"
+      "meetings.hub.schedule.minutes",
+      "governance.data.protocols.lgpd.name"
     ],
     "es": [
       "wallet.title",
@@ -786,7 +787,8 @@
       "integrations.color",
       "integrations.colorOf",
       "crm.fields.email",
-      "meetings.hub.schedule.minutes"
+      "meetings.hub.schedule.minutes",
+      "governance.data.protocols.lgpd.name"
     ],
     "fr": [
       "wallet.title",
@@ -1417,7 +1419,8 @@
       "crm.contactsCount",
       "meetings.hub.schedule.minutes",
       "media.word.photo",
-      "usageViews.cache.byAgent"
+      "usageViews.cache.byAgent",
+      "governance.data.protocols.lgpd.name"
     ],
     "de": [
       "wallet.title",
@@ -2008,7 +2011,8 @@
       "crm.fields.tags",
       "crm.fields.domain",
       "crm.whatsappPanel.pickBoard",
-      "usageViews.cache.byAgent"
+      "usageViews.cache.byAgent",
+      "governance.data.protocols.lgpd.name"
     ],
     "it": [
       "wallet.title",
@@ -2494,7 +2498,8 @@
       "integrations.badge",
       "crm.fields.email",
       "meetings.hub.schedule.minutes",
-      "media.word.file"
+      "media.word.file",
+      "governance.data.protocols.lgpd.name"
     ],
     "nl": [
       "wallet.title",
@@ -3269,7 +3274,9 @@
       "crm.fields.segment",
       "crm.contactsCount",
       "usageViews.cache.byAgent",
-      "usageViews.cache.byModel"
+      "usageViews.cache.byModel",
+      "governance.tabs.data",
+      "governance.data.protocols.lgpd.name"
     ],
     "ja": [
       "wallet.title",
@@ -3517,7 +3524,8 @@
       "places.widgets.kind.whatsapp",
       "places.settings.devTag",
       "bugReport.pullRequest",
-      "crm.fields.whatsappJid"
+      "crm.fields.whatsappJid",
+      "governance.data.protocols.lgpd.name"
     ],
     "ko": [
       "wallet.title",
@@ -3758,7 +3766,8 @@
       "places.widgets.kind.whatsapp",
       "places.settings.devTag",
       "bugReport.pullRequest",
-      "crm.fields.whatsappJid"
+      "crm.fields.whatsappJid",
+      "governance.data.protocols.lgpd.name"
     ],
     "zh-Hans": [
       "wallet.title",
@@ -3988,7 +3997,8 @@
       "places.settings.devTag",
       "portal.typesLower.reel",
       "bugReport.pullRequest",
-      "crm.fields.whatsappJid"
+      "crm.fields.whatsappJid",
+      "governance.data.protocols.lgpd.name"
     ],
     "id": [
       "wallet.title",
@@ -4410,7 +4420,9 @@
       "crm.edit",
       "calibration.levelLabel",
       "media.word.file",
-      "usageViews.cache.byModel"
+      "usageViews.cache.byModel",
+      "governance.tabs.data",
+      "governance.data.protocols.lgpd.name"
     ],
     "tr": [
       "wallet.title",
@@ -4695,7 +4707,8 @@
       "bugReport.pullRequest",
       "bugReport.plan",
       "lab.review.video",
-      "usageViews.cache.byModel"
+      "usageViews.cache.byModel",
+      "governance.data.protocols.lgpd.name"
     ],
     "pl": [
       "wallet.title",
@@ -5099,7 +5112,8 @@
       "bugReport.plan",
       "onboarding.first.agents",
       "usageViews.cache.byAgent",
-      "usageViews.cache.byModel"
+      "usageViews.cache.byModel",
+      "governance.data.protocols.lgpd.name"
     ],
     "ru": [
       "wallet.title",
@@ -5341,7 +5355,8 @@
       "places.widgets.kind.whatsapp",
       "places.settings.devTag",
       "bugReport.pullRequest",
-      "crm.fields.email"
+      "crm.fields.email",
+      "governance.data.protocols.lgpd.name"
     ]
   },
   "mobile-base": {

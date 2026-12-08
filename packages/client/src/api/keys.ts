@@ -143,6 +143,9 @@ export const keys = {
   /** Settings › Governance (docs/adr/doug-0136-guardrails-and-governance.md); the rules list sits under it. */
   governance: (orgId: string) => ["org", orgId, "governance"] as const,
   orgApprovalRules: (orgId: string) => ["org", orgId, "governance", "approval-rules"] as const,
+  /** The data catalog and the 15 protocols (docs/adr/doug-0152-data-foundation.md), under the overview's key. */
+  dataFoundation: (orgId: string) => ["org", orgId, "governance", "data-foundation"] as const,
+  dataCatalog: (orgId: string) => ["org", orgId, "governance", "data-catalog"] as const,
   agentUsageCaps: (orgId: string, agentId: string) => ["org", orgId, "usage-caps", "agent", agentId] as const,
   /** Uso › Pessoas and a person's month (ADR 0141); one invalidation refreshes both. */
   peopleUsage: (orgId: string, period: object = {}) => ["org", orgId, "people-usage", period] as const,

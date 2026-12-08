@@ -203,3 +203,18 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* Data Foundation (docs/adr/doug-0152-data-foundation.md): each protocol's number before its words. */
+.gov-protocols__number {
+  flex: 0 0 auto;
+  width: 28px;
+  color: var(--muted);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A source's form opens under its row, the row's full width. */
+.gov-catalog__form {
+  flex: 1 1 100%;
+  padding-top: var(--space-2);
+}

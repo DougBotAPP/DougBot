@@ -25452,7 +25452,132 @@
       "policies": "Reglas",
       "approvals": "Aprobaciones",
       "access": "Acceso y límites",
+      "data": "Datos",
       "activity": "Actividad"
+    },
+    "data": {
+      "title": "Data Foundation: los 15 protocolos",
+      "lead": "Cómo funciona ahora cada protocolo de gobernanza de datos en este espacio de trabajo. Los conteos de actividad cubren los últimos {{days}} días.",
+      "status": {
+        "active": "Activo",
+        "partial": "Parcial",
+        "gap": "Por configurar"
+      },
+      "summary": {
+        "cataloged": "Fuentes catalogadas",
+        "catalogedValue": "{{cataloged}} de {{sources}}"
+      },
+      "protocols": {
+        "catalog": {
+          "name": "Catálogo de datos",
+          "how": "Cada fuente que leen los agentes, con su dominio y la persona que responde por ella.",
+          "facts": "{{cataloged}} de {{sources}} fuentes catalogadas, {{owned}} con persona responsable"
+        },
+        "dictionary": {
+          "name": "MDM / Diccionario de datos",
+          "how": "Los términos de cada fuente y lo que significan, que los agentes leen junto con las herramientas de la fuente.",
+          "facts": "{{described}} fuentes descritas, {{terms}} términos"
+        },
+        "classification": {
+          "name": "Clasificación de datos",
+          "how": "Pública, interna, confidencial o sensible, aplicada en cada llamada.",
+          "facts": "{{classified}} de {{sources}} fuentes clasificadas"
+        },
+        "lgpd": {
+          "name": "LGPD",
+          "how": "Los datos personales (CPF, CNPJ, tarjetas, PIX, correo, teléfono) se detectan y se enmascaran o se retienen antes de salir.",
+          "facts": "{{masked}} fuentes enmascaradas, {{detections}} detecciones de DLP"
+        },
+        "rbac": {
+          "name": "Perfiles de acceso (RBAC)",
+          "how": "Roles para las personas y, para cada agente, solo las conexiones y los permisos que se le dieron.",
+          "facts": "{{roles}} roles, {{agents}} agentes"
+        },
+        "masking": {
+          "name": "Enmascaramiento",
+          "how": "Las fuentes confidenciales llegan enmascaradas a los agentes, y el DLP puede enmascarar lo que sale.",
+          "facts": "{{masked}} fuentes enmascaradas, {{maskedAnswers}} respuestas enmascaradas"
+        },
+        "lineage": {
+          "name": "Linaje / Trazabilidad",
+          "how": "Cada llamada registra su ejecución, la persona detrás, la herramienta y la fuente catalogada que leyó.",
+          "facts": "{{toolCalls}} llamadas registradas, {{traced}} con su fuente"
+        },
+        "auditTrail": {
+          "name": "Registro de auditoría",
+          "how": "Quién hizo qué, cuándo y en nombre de quién, exportable en CSV o JSON.",
+          "facts": "{{audit}} entradas"
+        },
+        "quality": {
+          "name": "Calidad de datos",
+          "how": "Cada entrega se revisa contra su objetivo y su prueba. La calidad propia de una fuente se mide en la fuente.",
+          "facts": "{{incidents}} incidentes abiertos"
+        },
+        "versioning": {
+          "name": "Versionado de datos",
+          "how": "Las skills, los documentos y los archivos conservan sus versiones. Los registros de una fuente se versionan en la fuente.",
+          "facts": "{{skillRevisions}} versiones de skills"
+        },
+        "retention": {
+          "name": "Retención de datos",
+          "how": "Cuánto tiempo conserva cada fuente sus datos, anotado en el catálogo.",
+          "facts": "{{retained}} de {{sources}} fuentes con retención"
+        },
+        "accessApproval": {
+          "name": "Aprobación de acceso",
+          "how": "Las fuentes sensibles y las acciones que elijas esperan la aprobación de una persona.",
+          "facts": "{{approvals}} solicitudes de aprobación, {{sensitive}} fuentes sensibles"
+        },
+        "observability": {
+          "name": "Observabilidad",
+          "how": "El trabajo que falló, se detuvo o no pudo empezar abre un incidente con la persona responsable.",
+          "facts": "{{incidents}} incidentes, {{open}} abiertos"
+        },
+        "cybersecurity": {
+          "name": "Ciberseguridad",
+          "how": "Claves cifradas, computadoras aisladas, dominios permitidos y páginas con instrucciones ocultas detectadas.",
+          "facts": "{{promptInjections}} instrucciones ocultas detectadas, {{refusals}} llamadas detenidas por guardrails"
+        },
+        "agentGovernance": {
+          "name": "Gobernanza de agentes y modelos",
+          "how": "Lo que cada agente puede consultar, producir y ejecutar, con aprobaciones, presupuestos y un interruptor de parada.",
+          "facts": "{{agents}} agentes"
+        }
+      },
+      "catalog": {
+        "title": "Catálogo de datos",
+        "lead": "Cada fuente que leen los agentes: su dominio, quién responde por ella, qué contiene y su clasificación. Las fuentes confidenciales llegan enmascaradas a los agentes. Las sensibles, además, esperan a una persona en cada acceso.",
+        "empty": "Aún no hay apps ni bases de datos conectadas. Conecta una y cataloga aquí.",
+        "uncataloged": "Sin catalogar",
+        "edit": "Catalogar",
+        "domain": "Dominio",
+        "domainPlaceholder": "Finanzas, Contratos, Marketplace…",
+        "owner": "Persona responsable",
+        "nobody": "Nadie todavía",
+        "classification": "Clasificación",
+        "classes": {
+          "none": "Sin clasificar",
+          "publica": "Pública",
+          "interna": "Interna",
+          "confidencial": "Confidencial",
+          "sensivel": "Sensible"
+        },
+        "classText": {
+          "publica": "Cualquiera puede verla. Los agentes la leen tal cual.",
+          "interna": "Para el equipo. Los agentes la leen tal cual.",
+          "confidencial": "Los datos personales en sus respuestas se enmascaran antes de que cualquier agente los lea.",
+          "sensivel": "Enmascarada, y cada acceso espera la aprobación de una persona."
+        },
+        "retention": "Retención en la fuente (días)",
+        "retentionText": "Cuánto tiempo conserva la fuente estos datos. Se anota aquí y la fuente la aplica.",
+        "description": "Qué contiene",
+        "dictionary": "Diccionario",
+        "dictionaryText": "Un término por línea, como término: significado. Los agentes lo leen con las herramientas de la fuente.",
+        "dictionaryPlaceholder": "valor contratado: el valor total del contrato, con adendas incluidas",
+        "termsCount": "Diccionario: {{count}}",
+        "retentionShort": "Retención: {{days}} días",
+        "saved": "Catálogo guardado."
+      }
     },
     "readOnly": "Puedes ver esta configuración. Quien configura el espacio de trabajo puede cambiarla.",
     "save": "Guardar",
