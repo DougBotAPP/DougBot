@@ -186,6 +186,7 @@ import {
   liveLook,
   replyCardDone,
   replyDurationMs,
+  replyShowsFiles,
   replyLineText,
   replyLook,
   replySteps,
@@ -6095,6 +6096,7 @@ const TimelineRow = memo(function TimelineRow({
           durationMs: replyDurationMs(m.meta),
           delivered,
           stopped: Boolean(stopped.canceled || atLimit || providerCut),
+          showsFiles: replyShowsFiles(m.meta),
         })
       : "none";
   // The run's own steps under a card's "Passos" or the line: a background work's card shows its plan instead.
@@ -6720,7 +6722,7 @@ const TimelineRow = memo(function TimelineRow({
               {m.author.type === "agent" && !m.local && <HiddenInstructionsLine message={m} />}
               {m.author.type === "agent" && !m.local && <HouseAwayLine message={m} />}
               {/* Its tools after its words and what it changed: the same place live, kept and saved. */}
-              {keptShown && keptSteps && seenLive ? (
+              {keptShown && keptSteps && seenLive && look !== "none" ? (
                 <Suspense fallback={null}>
                   <LazyLiveTools
                     work={keptSteps}
@@ -6732,7 +6734,7 @@ const TimelineRow = memo(function TimelineRow({
                 </Suspense>
               ) : null}
               {/* A question to another agent (in their DM) carries the asking run: its work shows on that run's reply. */}
-              {workShown && savedShown && replyRun && (
+              {workShown && savedShown && replyRun && look !== "none" && (
                 <Suspense fallback={null}>
                   <LazySavedTools
                     runId={replyRun}

@@ -62,7 +62,7 @@ export const LONG_REPLY_MS = 60_000;
  *   card: how it stands, its steps folded, its actions, what it delivered;
  * - `line`: a quick reply's single quiet line ("Feito · 2 passos ›"), opening its steps in place;
  * - `shown`: the steps under the reply, as before, for a person who turned them on (`showActivity`);
- * - `none`: nothing to show.
+ * - `none`: nothing to show, also a reply whose files are its delivery (`showsFiles`).
  * Decided from what the app already holds, so every app reads it the same. In calm chat (`calmChat`, the addendum of
  * 2026-12-04) only background work still at work or in line is a `card`; everything else is `none`.
  */
@@ -77,12 +77,19 @@ export interface ReplyLookInput extends ReplyWorkInput {
   delivered?: number;
   /** Its run was stopped or cut short: its stopped line says how it ended, so no "Pronto" card. */
   stopped?: boolean;
+  /**
+   * The reply shows what it made as cards (`meta.artifacts`: a picture, a video, a file): that is the delivery, so a
+   * run with nothing else to tell needs no "O que ele fez" card under it.
+   */
+  showsFiles?: boolean;
 }
 
 export function replyLook(org: Pick<OrgSummary, "showActivity"> | null | undefined, input: ReplyLookInput): ReplyLook {
   // Calm chat (addendum 2026-12-04): the reply speaks for itself. Only background work still at work keeps its line.
   if (calmChat(org)) return input.longWork && !replyWorkOver(input.longWork) ? "card" : "none";
   if (input.longWork) return "card";
+  // A picture or a video the reply shows is the delivery itself: no steps and no card under it (unless it stopped).
+  if (input.showsFiles && !input.delivered && !input.stopped) return "none";
   const work = replyWork(org, input);
   if (work === "shown") return "shown";
   if (input.stopped) return work === "folded" ? "line" : "none";
@@ -131,3 +138,9 @@ export function replyLineText(
 /** A finished reply's card title: "Pronto em 40 s", "Pronto em 7 min". */
 export const replyCardDone = (t: TFunction, ms: number | null) =>
   ms === null ? t("work.card.ready") : t("work.card.done", { duration: formatDuration(t, ms) });
+
+/** Whether a reply shows files it made as cards (`meta.artifacts`), the delivery `replyLook`'s `showsFiles` reads. */
+export function replyShowsFiles(meta: unknown): boolean {
+  const files = meta && typeof meta === "object" ? (meta as { artifacts?: unknown }).artifacts : null;
+  return Array.isArray(files) && files.length > 0;
+}

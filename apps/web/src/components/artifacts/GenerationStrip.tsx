@@ -20,7 +20,8 @@ export function GenerationStrip({ artifact }: { artifact: ArtifactRef }) {
   // The catalog only for the model's name: the cached overview, never asked for a file no generation made.
   const models = useMediaOverview(org.id, Boolean(g)).data?.models;
   if (!g) return null;
-  const label = models?.find((m) => m.id === g.model)?.label ?? g.model;
+  // Never the catalog's id ("seedream-5-5"): the name once the catalog is here, the maker's mark alone before.
+  const label = models?.find((m) => m.id === g.model)?.label ?? null;
   const facts = [
     g.quality,
     g.aspect,
@@ -30,8 +31,8 @@ export function GenerationStrip({ artifact }: { artifact: ArtifactRef }) {
   return (
     <div className="gen-strip ac-actline">
       <span className="gen-strip__what ac-iconline">
-        <ModelMark id={g.model} label={label} />
-        <span className="gen-strip__model">{label}</span>
+        <ModelMark id={g.model} label={label ?? ""} />
+        {label && <span className="gen-strip__model">{label}</span>}
         <span className="gen-strip__facts">{facts.join(" · ")}</span>
       </span>
       <Button
