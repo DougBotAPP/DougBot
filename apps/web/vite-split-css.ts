@@ -515,27 +515,36 @@ function rewriteCriticalGrain(ruleRaw: string, deferredExtra: string[]): string 
 /**
  * Splits a built initial CSS bundle into `app-critical-*.css` (including all `@font-face` rules so late stylesheet
  * injection never invalidates Chromium's `CSSFontSelector` for an artificial late LCP, plus critical/boot rules and
- * `--vd-grain:none`) and an async `app-deferred-*.css` carrying only unused `@keyframes`, desktop `--vd-grain`, and
- * offscreen/secondary route rules.
+ * `--vd-grain:none`) and an async `app-deferred-*.css` carrying every style rule of the bundle in its own order (the
+ * critical ones again), unused `@keyframes` and desktop `--vd-grain`.
+ *
+ * Why the critical rules come again: two files reorder the cascade. A rule of a page (`arrival.css`) left in the
+ * deferred file would come after a kit rule kept in the critical one (vidro.css's `:where([data-theme] .ac-card)`), and
+ * putting the page's rules in a layer to hold them under it makes them lose to every unlayered rule, whatever their
+ * specificity (a dialog's card showed its edge again). With the whole sequence in the deferred file, once it loads the
+ * cascade is the bundle's own: the critical file only paints the first frame. No layer is added.
  */
 export function splitCriticalCss(css: string): { critical: string; deferred: string } {
   const keyframes = new Map<string, string[]>();
   const deferredExtra: string[] = [];
 
-  function walkNested(nodes: CssNode[]): { crit: string[]; def: string[] } {
+  /** `crit`: what paints the first frame; `all`: every style rule in order, the critical ones as `crit` has them. */
+  function walk(nodes: CssNode[], top: boolean): { crit: string[]; all: string[]; fontsDef: string[] } {
     const crit: string[] = [];
-    const def: string[] = [];
+    const all: string[] = [];
+    const fontsDef: string[] = [];
 
     for (const node of nodes) {
       if (node.kind === "stmt") {
         crit.push(node.raw);
-        if (node.header.startsWith("@layer")) def.push(node.raw);
+        if (node.header.startsWith("@layer")) all.push(node.raw);
         continue;
       }
 
       const h = node.header;
       if (h.startsWith("@font-face")) {
-        crit.push(node.raw);
+        if (!top || /Inter Variable/i.test(node.body)) crit.push(node.raw);
+        else fontsDef.push(node.raw);
       } else if (h.startsWith("@property")) {
         crit.push(node.raw);
       } else if (h.startsWith("@keyframes") || h.startsWith("@-webkit-keyframes")) {
@@ -545,10 +554,9 @@ export function splitCriticalCss(css: string): { critical: string; deferred: str
           if (list) list.push(node.raw);
           else keyframes.set(name, [node.raw]);
         } else {
-          def.push(node.raw);
+          all.push(node.raw);
         }
       } else if (
-        h === "@layer base" ||
         h.startsWith("@layer ") ||
         h.startsWith("@media") ||
         h.startsWith("@supports") ||
@@ -556,98 +564,28 @@ export function splitCriticalCss(css: string): { critical: string; deferred: str
         h.startsWith("@starting-style")
       ) {
         if (h === "@media print" || h.startsWith("@media print ")) {
-          def.push(node.raw);
+          all.push(node.raw);
           continue;
         }
-        const inner = walkNested(parseCssBlocks(node.body));
+        const inner = walk(parseCssBlocks(node.body), false);
         if (inner.crit.length > 0) crit.push(`${h}{${inner.crit.join("")}}`);
-        if (inner.def.length > 0) def.push(`${h}{${inner.def.join("")}}`);
+        if (inner.all.length > 0) all.push(`${h}{${inner.all.join("")}}`);
       } else if (isCriticalSelector(h)) {
-        crit.push(rewriteCriticalGrain(node.raw, deferredExtra));
+        const rule = rewriteCriticalGrain(node.raw, deferredExtra);
+        crit.push(rule);
+        all.push(rule);
       } else {
-        def.push(node.raw);
+        all.push(node.raw);
       }
     }
 
-    return { crit, def };
+    return { crit, all, fontsDef };
   }
 
-  const topNodes = parseCssBlocks(css);
-  const hasLayerBase = topNodes.some(
-    (n) => n.header === "@layer base" || (n.kind === "stmt" && /^@layer\b/.test(n.header) && /\bbase\b/.test(n.header)),
-  );
+  // A layer statement (`@layer base;`) stays where the bundle had it, in both files.
+  const { crit, all, fontsDef } = walk(parseCssBlocks(css), true);
 
-  const critTop: string[] = [];
-  const defTop: string[] = [];
-  const zone1Crit: string[] = [];
-  const zone1Def: string[] = [];
-  const crit: string[] = [];
-  const def: string[] = [];
-  let seenLayerBase = false;
-
-  for (const node of topNodes) {
-    if (node.kind === "stmt") {
-      if (hasLayerBase && /^@layer\b/.test(node.header) && /\bbase\b/.test(node.header)) {
-        seenLayerBase = true;
-        continue;
-      }
-      critTop.push(node.raw);
-      if (node.header.startsWith("@layer")) defTop.push(node.raw);
-      continue;
-    }
-
-    const h = node.header;
-    if (h.startsWith("@font-face")) {
-      if (/Inter Variable/i.test(node.body)) {
-        critTop.push(node.raw);
-      } else {
-        defTop.push(node.raw);
-      }
-    } else if (h.startsWith("@property")) {
-      critTop.push(node.raw);
-    } else if (h.startsWith("@keyframes") || h.startsWith("@-webkit-keyframes")) {
-      const name = h.slice(h.indexOf(" ") + 1).trim();
-      if (name) {
-        const list = keyframes.get(name);
-        if (list) list.push(node.raw);
-        else keyframes.set(name, [node.raw]);
-      } else {
-        def.push(node.raw);
-      }
-    } else if (h === "@layer base" || h.startsWith("@layer ")) {
-      seenLayerBase = true;
-      const inner = walkNested(parseCssBlocks(node.body));
-      if (inner.crit.length > 0) crit.push(`${h}{${inner.crit.join("")}}`);
-      if (inner.def.length > 0) def.push(`${h}{${inner.def.join("")}}`);
-    } else if (
-      h.startsWith("@media") ||
-      h.startsWith("@supports") ||
-      h.startsWith("@container") ||
-      h.startsWith("@starting-style")
-    ) {
-      if (h === "@media print" || h.startsWith("@media print ")) {
-        (hasLayerBase && !seenLayerBase ? zone1Def : def).push(node.raw);
-        continue;
-      }
-      const inner = walkNested(parseCssBlocks(node.body));
-      const critTarget = hasLayerBase && !seenLayerBase ? zone1Crit : crit;
-      const defTarget = hasLayerBase && !seenLayerBase ? zone1Def : def;
-      if (inner.crit.length > 0) critTarget.push(`${h}{${inner.crit.join("")}}`);
-      if (inner.def.length > 0) defTarget.push(`${h}{${inner.def.join("")}}`);
-    } else if (isCriticalSelector(h)) {
-      const critTarget = hasLayerBase && !seenLayerBase ? zone1Crit : crit;
-      critTarget.push(rewriteCriticalGrain(node.raw, deferredExtra));
-    } else {
-      const defTarget = hasLayerBase && !seenLayerBase ? zone1Def : def;
-      defTarget.push(node.raw);
-    }
-  }
-
-  const layerDecl = hasLayerBase ? "@layer base,boot-deferred;" : "";
-  const z1CritBlock = zone1Crit.length > 0 ? `@layer boot-deferred{${zone1Crit.join("")}}` : "";
-  const z1DefBlock = zone1Def.length > 0 ? `@layer boot-deferred{${zone1Def.join("")}}` : "";
-
-  let criticalCss = `${layerDecl}${critTop.join("")}${z1CritBlock}${crit.join("")}`;
+  let criticalCss = crit.join("");
 
   const usedKeyframes: string[] = [];
   const deferredKeyframes: string[] = [];
@@ -661,7 +599,7 @@ export function splitCriticalCss(css: string): { critical: string; deferred: str
   }
   criticalCss += usedKeyframes.join("");
 
-  const deferredCss = `${layerDecl}${defTop.join("")}${z1DefBlock}${def.join("")}${deferredKeyframes.join("")}${deferredExtra.join("")}`;
+  const deferredCss = `${fontsDef.join("")}${all.join("")}${deferredKeyframes.join("")}${deferredExtra.join("")}`;
   return { critical: criticalCss, deferred: deferredCss };
 }
 

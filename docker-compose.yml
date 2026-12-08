@@ -239,8 +239,9 @@ services:
     # WhatsApp Web session and posts its events to the app, which stores the conversations. On with whatsapp in
     # COMPOSE_PROFILES, WHATSAPP_GATEWAY_URL=http://whatsapp:8080, WHATSAPP_HOOK_URL=http://dougbot:3000 and a
     # WHATSAPP_GATEWAY_KEY of your own. No port is published: only the app reaches it, its own admin page included.
-    # There is no image to pull: build one from its source and name it in WHATSAPP_GATEWAY_IMAGE.
-    image: "${WHATSAPP_GATEWAY_IMAGE:-evolution-go:local}"
+    # DougBot's image, built from deploy/whatsapp (docs/adr/doug-0001-whatsapp-numbers.md, addendum 2026-12-07);
+    # WHATSAPP_GATEWAY_IMAGE names another.
+    image: "${WHATSAPP_GATEWAY_IMAGE:-ghcr.io/dougbotapp/whatsapp:latest}"
     profiles: ["whatsapp"]
     environment:
       SERVER_PORT: "8080"

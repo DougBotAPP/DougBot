@@ -1,4 +1,7 @@
 export * from "./catalog";
+export * from "./feed";
+export * from "./feed-client";
+export * from "./feed-serve";
 export * from "./origin";
 export * from "./parts";
 export * from "./service";

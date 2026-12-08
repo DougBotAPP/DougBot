@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import DougBot from "../src/brand/dougbot-avatar.js";
-import { botDoAgente, CORES_LIVRES, corDoBot, lookDoBot } from "../src/brand/dougbot-time";
+import { botDoAgente, CORES_LIVRES, corDoBot, FIGURAS_SEM_OFICIO, lookDoBot } from "../src/brand/dougbot-time";
 
 describe("which DougBot an agent is (brand/dougbot-time.ts)", () => {
   test("the team's names and handles are the identity's bots; the Doug BOSS is the Doug", () => {
@@ -28,6 +28,33 @@ describe("which DougBot an agent is (brand/dougbot-time.ts)", () => {
       // The same agent, the same bot, every time.
       expect(botDoAgente({ name: handle, handle, role })).toEqual(bot);
     }
+  });
+  test("a trade the six forms don't cover: the kit's free figure for it, never the bare squircle", () => {
+    const cases: [string, string, string | undefined, string][] = [
+      ["clara", "Agenda e lembretes", "squircle", "calendario"],
+      ["duda", "Contas e gastos", "moeda", ""],
+      ["gabi", "Estudos", "squircle", "lampada"],
+      ["rui", "Clientes", "squircle", "maleta"],
+      ["leo", "Treino", "squircle", "chama"],
+      ["mel", "Alimentação", "squircle", "xicara"],
+      ["lu", "Escrita e ideias", "squircle", "balao"],
+      ["casa-rosa", "Casa e compras", "squircle", "casa"],
+      ["vic", "Viagens", "squircle", "pino"],
+      ["bia", "Base de respostas", "squircle", "lupa"],
+      ["sac", "Atendimento", "squircle", "sino"],
+      ["paula", "Revisão", "squircle", ""],
+    ];
+    for (const [handle, role, forma, figura] of cases) {
+      const bot = botDoAgente({ name: handle, handle, role });
+      expect([handle, bot.forma]).toEqual([handle, forma as never]);
+      if (figura) expect([handle, bot.figura]).toEqual([handle, figura as never]);
+      else if (bot.forma === "squircle") expect(FIGURAS_SEM_OFICIO).toContain(bot.figura as never);
+      else expect(bot.figura).toBeUndefined();
+    }
+    // No trade at all: a steady figure by its handle, never the drawer's squircle alone.
+    const supera = botDoAgente({ name: "Supera", handle: "supera" });
+    expect(FIGURAS_SEM_OFICIO).toContain(supera.figura as never);
+    expect(botDoAgente({ name: "Supera", handle: "supera" })).toEqual(supera);
   });
   test("a look with a form draws as picked: form, color, eyes and accessory; the Doug stays the Doug", () => {
     const who = { name: "Mila", handle: "mila", role: "Social media" };

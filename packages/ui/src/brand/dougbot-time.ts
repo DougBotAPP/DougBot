@@ -4,8 +4,9 @@
  * 1. `BOTS_DO_TIME`: an agent whose name or handle is one of these is that bot of the identity (its form, color, eyes
  *    and detail are the package's). The Doug is the bot's head in the piece of green glass, the only green one.
  * 2. Every other agent gets a "free" bot, the same on every screen: its form from its trade (`OFICIOS`, read in its
- *    role, handle and name, first match wins), its color from `CORES_LIVRES` and its eyes from its handle's hash.
- *    Never green, never a mouth.
+ *    role, handle and name, first match wins), else a free figure of the kit from its trade (`FIGURAS_DOS_OFICIOS`),
+ *    else one of `FIGURAS_SEM_OFICIO` by its handle's hash; its color from `CORES_LIVRES` and its eyes from its
+ *    handle's hash. Never green, never a mouth, never the drawer's bare squircle (docs/adr/doug-0083-bot-alive.md).
  */
 import type { AgentAccessory, AgentAppearance, AgentEyes } from "@dougbot/tokens/look";
 import { gradientOf } from "../agent/engine.js";
@@ -16,6 +17,7 @@ import DougBot, {
   type DougBotOlhos,
   type DougBotOpcoes,
 } from "./dougbot-avatar.js";
+import type { FiguraLivre } from "./dougbot-avatares.js";
 
 /** Names and handles (lowercase, no accents) that are a bot of the identity. */
 export const BOTS_DO_TIME: Record<string, DougBotNome> = {
@@ -43,6 +45,44 @@ export const OFICIOS: { forma: DougBotForma; palavras: RegExp }[] = [
     forma: "quadrado",
     palavras: /marketing|social|tr[aá]fego|m[ií]dia|copy|conte[uú]do|instagram|an[uú]nc|campanh|redes/,
   },
+  // Household money, after the trades above so an agent they already named keeps its face.
+  { forma: "moeda", palavras: /\bcontas\b|\bgastos?\b|despesa|boleto/ },
+];
+
+/**
+ * The trades the six forms above don't cover → the kit's free figure drawn for them. Read after `OFICIOS`, so an agent
+ * one of those trades already names keeps its face. First match wins: the more specific trades come first.
+ */
+export const FIGURAS_DOS_OFICIOS: { figura: FiguraLivre; palavras: RegExp }[] = [
+  { figura: "calendario", palavras: /agenda|calend|lembret|horario|compromisso|reuniao|reunioes/ },
+  { figura: "lampada", palavras: /estud|\baula|aprend|ensin|professor|tutor|\bcurso|escola|faculdade/ },
+  { figura: "chama", palavras: /treino|academia|fitness|exercic|esporte|corrida/ },
+  { figura: "xicara", palavras: /aliment|refeic|cozinh|culinar|nutri|dieta|cardapio/ },
+  { figura: "balao", palavras: /escrita|escrev|redac|ideia|\bnotas?\b|anotac/ },
+  { figura: "casa", palavras: /\bcasa\b|imove|domestic|condominio|mudanca/ },
+  { figura: "pino", palavras: /viage|turism|passage|hotel|entrega|logistic|pedido|estoque/ },
+  { figura: "lupa", palavras: /base de respostas|\bfaq\b|duvida|conhecimento/ },
+  { figura: "sino", palavras: /atendiment|\bsac\b|aviso|alerta|notifica/ },
+  { figura: "cadeado", palavras: /seguranc|senha|privacidade|juridic|contrato/ },
+  { figura: "nuvem", palavras: /\bdados\b|planilha|relatorio|metrica/ },
+  { figura: "foguete", palavras: /\blanc|startup|produto/ },
+  { figura: "trofeu", palavras: /\bvendas?\b|vendedor|\bmetas?\b/ },
+  { figura: "maleta", palavras: /client|comercial|proposta|negocia|\bcrm\b|parceri/ },
+  { figura: "coracao", palavras: /relacionament|famil|amig|saude|bem.estar|pessoal/ },
+  { figura: "camera", palavras: /\bfotos?\b|camera|galeria/ },
+  { figura: "gato", palavras: /\bpets?\b|animal|cachorro|gato/ },
+];
+
+/** A free agent with no trade the rules know: one of these, by its handle's hash (no trade's own figure). */
+export const FIGURAS_SEM_OFICIO: readonly FiguraLivre[] = [
+  "estrela",
+  "diamante",
+  "foguete",
+  "nuvem",
+  "lampada",
+  "coracao",
+  "balao",
+  "gato",
 ];
 
 /** The free colors (turquoise and fuchsia) and two of their own lighter tones: none of them green. */
@@ -60,6 +100,10 @@ const OLHOS: DougBotOlhos[] = ["pilula", "largo", "meia", "ponto"];
  * team. For what must draw each bot ahead of time (the emails' pictures).
  */
 export const FORMAS_LIVRES: readonly DougBotForma[] = [...new Set(OFICIOS.map((o) => o.forma)), "squircle"];
+/** Every free figure `botDoAgente` may answer (drawn over the `squircle` form, which the SVG drawer keeps). */
+export const FIGURAS_LIVRES: readonly FiguraLivre[] = [
+  ...new Set([...FIGURAS_DOS_OFICIOS.map((o) => o.figura), ...FIGURAS_SEM_OFICIO]),
+];
 export const OLHOS_LIVRES: readonly DougBotOlhos[] = OLHOS;
 
 const plain = (s: string) =>
@@ -150,10 +194,17 @@ export function botDoAgente(a: AgenteParaBot): DougBotOpcoes {
   }
   if (time) return { bot: time };
   const texto = plain(`${a.role ?? ""} ${handle.replace(/[-_]/g, " ")} ${nome}`);
-  const forma = OFICIOS.find((o) => o.palavras.test(texto))?.forma ?? "squircle";
+  const forma = OFICIOS.find((o) => o.palavras.test(texto))?.forma;
   const h = hash(handle || nome);
+  // No form of the six trades: a free figure of the kit, by its trade or else by its hash, over the drawer's squircle
+  // (the SVG drawer and the emails' pictures still draw `forma`).
+  const figura = forma
+    ? undefined
+    : (FIGURAS_DOS_OFICIOS.find((o) => o.palavras.test(texto))?.figura ??
+      FIGURAS_SEM_OFICIO[(h >>> 8) % FIGURAS_SEM_OFICIO.length]);
   return {
-    forma,
+    forma: forma ?? "squircle",
+    ...(figura ? { figura } : {}),
     cor: CORES_LIVRES[h % CORES_LIVRES.length],
     olhos: OLHOS[(h >>> 4) % OLHOS.length],
     sorriso: false,

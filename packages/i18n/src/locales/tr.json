@@ -1069,6 +1069,7 @@
     "notFoundTitle": "Sayfa bulunamadı",
     "notFoundText": "Adres yok ya da değişti.",
     "goHome": "Başlangıca dön",
+    "lightSwitch": "Işığı aç",
     "noOrgTitle": "Bu çalışma alanının üyesi değilsiniz",
     "noOrgText": "Oradaki birinden davet isteyin.",
     "noOrgBack": "Çalışma alanlarınıza dönün",
@@ -15548,7 +15549,10 @@
       "undo": "Geri al",
       "saved": "{{agent}} artık {{model}} ile düşünüyor.",
       "readOnly": "Modeli yalnızca yöneticiler ve ajanın sahibi değiştirebilir.",
-      "workspaceSaved": "{{name}} ile sohbetin yeniden çalışma alanının yapay zekâsıyla düşünüyor."
+      "workspaceSaved": "{{name}} ile sohbetin yeniden çalışma alanının yapay zekâsıyla düşünüyor.",
+      "refresh": "Modelleri yenile",
+      "refreshing": "Yenileniyor…",
+      "refreshed": "Model listesi güncellendi."
     },
     "title": "Düşünen yapay zeka",
     "auto": {
@@ -26657,6 +26661,12 @@
     "retry": {
       "next": "Sağlayıcı kullanılamıyor · {{seconds}} sn sonra yeniden deneniyor ({{attempt}}. deneme)",
       "trying": "Sağlayıcı kullanılamıyor · yeniden deneniyor ({{attempt}}. deneme, {{elapsed}} süredir)"
+    },
+    "youtube": {
+      "video": "YouTube videosu",
+      "play": "{{title}} oynat",
+      "on": "YouTube · {{channel}}",
+      "site": "YouTube"
     }
   },
   "contextMenu": {

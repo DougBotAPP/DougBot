@@ -47,7 +47,9 @@ export function opcoesDoBot(bot: DougBotOpcoes, classico = false): OpcoesDoAvata
     return { bot: bot.bot, classico, forma: undefined, cor: undefined, olho: undefined, acessorio: undefined };
   }
   const forma = bot.forma ?? "squircle";
-  const figura = classico ? forma : FIGURA_DA_FORMA[forma];
+  // A free figure (`botDoAgente` for an agent the six trades don't name) is the kit's own; the classic drawing keeps
+  // the drawer's form.
+  const figura = classico ? forma : (bot.figura ?? FIGURA_DA_FORMA[forma]);
   return {
     bot: undefined,
     classico: false,

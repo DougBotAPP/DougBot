@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, or, schema, sql } from "@dougbot/db";
+import { and, desc, eq, gte, inArray, isNull, or, schema, sql } from "@dougbot/db";
 import { type AgentActionParams, recordAgentActions } from "./agent-actions";
 import { routineRow, routineSnapshot } from "./agent-undo";
 import { agentsByHandle, currentHandles, getAgentCached } from "./agents";
@@ -9,7 +9,7 @@ import { runAuthorityById } from "./authority";
 import { cardPlace } from "./consultations";
 import { getChannelCached } from "./context";
 import { schedulesOf } from "./context/summaries";
-import { ForbiddenError } from "./errors";
+import { ForbiddenError, NotFoundError } from "./errors";
 import { cutText, stringsOf } from "./format";
 import { watchesFor } from "./mail/watches";
 import { relayedRefusal, relayedRequest } from "./requester";
@@ -36,8 +36,10 @@ import {
   type RoutineTrigger,
   type RoutineTriggerInput,
   type RoutineView,
+  remindersCancelledBy,
   routineTimezone,
   runRoutineNow,
+  updateReminder,
   updateRoutine,
 } from "./routines";
 import { timezoneName } from "./rrule";
@@ -179,6 +181,92 @@ const noRequester: ToolOutput = {
     "Only a person's request can schedule or change routines and reminders, and no person is behind this run (a routine's report or an agent's own message started it). To come back to this work yourself within a day, use follow_up.",
   isError: true,
 };
+
+/** How far back "the person said when" is looked for: their messages and answers of the last two days. */
+const SAID_WINDOW_MS = 2 * 24 * 3600_000;
+
+/** Text as compared for "the person said it": no accents, case or punctuation. */
+const plainWords = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+
+/**
+ * Whether the person behind the run said these words (issue #414: "me lembra de pagar o aluguel" got a reminder on a
+ * date nobody gave). A reminder's time is the person's: their words where they said when, found in their own recent
+ * messages or answers to an agent's question, or a time this agent agreed with them in its own message in this
+ * conversation; never a time the agent picked while setting it.
+ */
+export async function personSaidWhen(ctx: ToolContext, personId: string, words: string): Promise<boolean> {
+  const wanted = plainWords(words);
+  if (!wanted) return false;
+  const since = new Date(Date.now() - SAID_WINDOW_MS);
+  const [said, answered] = await Promise.all([
+    ctx.db
+      .select({ text: schema.messages.body })
+      .from(schema.messages)
+      .where(
+        and(
+          eq(schema.messages.orgId, ctx.orgId),
+          gte(schema.messages.createdAt, since),
+          isNull(schema.messages.deletedAt),
+          or(
+            and(eq(schema.messages.authorType, "person"), eq(schema.messages.authorUserId, personId)),
+            // A time this agent agreed to with them in this conversation ("vou te mandar até sexta").
+            and(
+              eq(schema.messages.authorType, "agent"),
+              eq(schema.messages.authorAgentId, ctx.agentId),
+              eq(schema.messages.channelId, ctx.channelId),
+            ),
+          ),
+        ),
+      )
+      .orderBy(desc(schema.messages.createdAt))
+      .limit(50),
+    ctx.db
+      .select({ text: schema.agentQuestions.answer })
+      .from(schema.agentQuestions)
+      .where(
+        and(
+          eq(schema.agentQuestions.orgId, ctx.orgId),
+          eq(schema.agentQuestions.answeredByUserId, personId),
+          gte(schema.agentQuestions.answeredAt, since),
+        ),
+      )
+      .orderBy(desc(schema.agentQuestions.answeredAt))
+      .limit(20),
+  ]);
+  return [...said, ...answered].some((r) => r.text && ` ${plainWords(r.text)} `.includes(` ${wanted} `));
+}
+
+/** The refusal of a time the person never gave: ask them, never pick one. */
+const UNSAID_TIME: ToolOutput = {
+  content:
+    "The person never said when: their messages here have no day or time for this. Never pick one yourself. Ask them (ask_user) for the day and time, then call again with their words in `said`.",
+  isError: true,
+};
+
+/**
+ * `schedule_reminder`'s check of its time: `said` (else `when`, unless it is an ISO date only code wrote) must be the
+ * person's own words. Null when they are; the refusal otherwise.
+ */
+async function unsaidTime(ctx: ToolContext, personId: string, input: Record<string, unknown>) {
+  const words = str(input.said).trim() || (ISO_WHEN.test(str(input.when).trim()) ? "" : str(input.when));
+  return words && (await personSaidWhen(ctx, personId, words)) ? null : UNSAID_TIME;
+}
+
+/** An ISO 8601 date and time, which a person rarely types: the agent wrote it, so it needs `said`. */
+const ISO_WHEN = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/;
+
+/** Most reminders one `cancel_reminder` call cancels (a person's pending ones are listed 50 at most). */
+const MAX_CANCELLED_AT_ONCE = 50;
+
+/** The ids a `cancel_reminder` call names: `ids`, else its one `id`. */
+const cancelIds = (input: Record<string, unknown>) =>
+  Array.isArray(input.ids) ? [...new Set(stringsOf(input.ids))] : str(input.id) ? [str(input.id)] : [];
 
 /**
  * Events a routine can wait for instead of polling (mail comes through an email trigger, it needs a mailbox; a
@@ -626,7 +714,7 @@ const summaryOf = async (ctx: ToolContext, r: RoutineView) => {
 /**
  * Scheduling from the chat (scope `schedule:write`, on by default):
  * `schedule_reminder`, `create_routine`, `list_routines`, `update_routine`,
- * `delete_routine`, `run_routine_now`, `list_reminders`, `cancel_reminder`.
+ * `delete_routine`, `run_routine_now`, `list_reminders`, `cancel_reminder` (several at once only on the person's yes).
  * Everything belongs to the person who asked, in their time zone, in this
  * conversation; reminders are one-off routines, so they show in Routines.
  * A routine is the agent's background work (ADR 0053): it speaks only by
@@ -672,29 +760,66 @@ export function createScheduleToolSource(deps: Omit<RoutineDeps, "db">): ToolSou
     {
       name: "schedule_reminder",
       description:
-        'Schedule a one-off reminder in this conversation: at that time you post "Reminder: …" mentioning the person (the app shows it as a reminder in their language). `when` is what the person said, in their words and language ("amanhã às 9h", "tomorrow at 9am", "in 2 hours"), read in their time zone, or ISO 8601. Write `message` in the person\'s language. Set ask_agent when, at that time, you should do something (not just remind); for a connected app\'s action then (a post, a message to send), use schedule_action instead, so the person approves it now and not at that time. If the time is ambiguous, ask with ask_user first.',
+        'Schedule a one-off reminder in this conversation: at that time you post "Reminder: …" mentioning the person (the app shows it as a reminder in their language). `when` is what the person said, in their words and language ("amanhã às 9h", "tomorrow at 9am", "in 2 hours"), read in their time zone, or ISO 8601; `said` is their exact words where they said when, copied from their message. The time is always theirs: when they gave no day or time, or only a day, ask with ask_user first and never pick one yourself (not even a default hour). To change a reminder they already have (another time or text), give its id from list_reminders in `replaces`: it changes in place, never a second one. Write `message` in the person\'s language. Set ask_agent when, at that time, you should do something (not just remind); for a connected app\'s action then (a post, a message to send), use schedule_action instead, so the person approves it now and not at that time.',
       scope: SCHEDULE_SCOPE,
       inputSchema: {
         type: "object",
         properties: {
           when: { type: "string", minLength: 1, maxLength: 120 },
+          said: {
+            type: "string",
+            minLength: 1,
+            maxLength: 200,
+            description: 'The person\'s exact words where they said when ("amanhã às 9h", "para 10h").',
+          },
           message: { type: "string", minLength: 1, maxLength: 2000 },
           for: { type: "string", maxLength: 64, description: "@handle of someone else in this conversation" },
           ask_agent: { type: "boolean" },
+          replaces: {
+            type: "string",
+            minLength: 36,
+            maxLength: 36,
+            description: "The id of the person's reminder to change (from list_reminders), instead of a new one",
+          },
         },
-        required: ["when", "message"],
+        required: ["message"],
         additionalProperties: false,
       },
       async execute(input, ctx) {
         try {
           const requester = await requesterOf(ctx);
           if (!requester) return noRequester;
+          const replaces = str(input.replaces);
+          if (!str(input.when).trim() && !replaces) return UNSAID_TIME;
+          const unsaid = str(input.when).trim() ? await unsaidTime(ctx, requester, input) : null;
+          if (unsaid) return unsaid;
           const timezone = await routineTimezone(ctx.db, requester, ctx.orgId);
           const reader = deps.context ? schedulesOf(deps.context) : null;
-          const when = await parseWhen(reader, { orgId: ctx.orgId, text: str(input.when), timezone });
-          if (!when.ok) {
+          const when = str(input.when).trim()
+            ? await parseWhen(reader, { orgId: ctx.orgId, text: str(input.when), timezone })
+            : null;
+          if (when && !when.ok) {
             return { content: `${when.error} Ask the person (ask_user) for a clear date and time.`, isError: true };
           }
+          const by = { runId: ctx.runId, channelId: ctx.channelId };
+          if (replaces) {
+            const r = await updateReminder(
+              routineDeps(ctx),
+              requester,
+              ctx.orgId,
+              replaces,
+              {
+                ...(when?.ok ? { at: { at: when.at, timezone: when.timezone, description: when.description } } : {}),
+                ...(str(input.message).trim() !== "" ? { message: str(input.message) } : {}),
+              },
+              by,
+            );
+            return {
+              content: `Changed reminder ${r.id}: now ${r.description}: ${r.message}. No other reminder was made. Confirm it to the person with that day, date, time and time zone, in their language.`,
+              data: { reminder: { id: r.id, at: r.at } },
+            };
+          }
+          if (!when?.ok) return UNSAID_TIME;
           let forUserId: string | undefined;
           const handle = str(input.for).replace(/^@/, "").trim().toLowerCase();
           if (handle) {
@@ -1163,20 +1288,79 @@ export function createScheduleToolSource(deps: Omit<RoutineDeps, "db">): ToolSou
     },
     {
       name: "cancel_reminder",
-      description: "Cancel one of the asking person's reminders (by id from list_reminders).",
+      description:
+        'Cancel the asking person\'s reminders (ids from list_reminders). One they named ("cancela o lembrete do João"): its `id`. Several, or all of them ("apaga todos os meus lembretes"): every id in `ids` at once, even when only one is left, with what each says in `labels`: the person confirms them on one card first, and nothing is cancelled until they do. Never cancel them one by one.',
       scope: SCHEDULE_SCOPE,
+      // Several at once is a delete the person confirms (issue #414: "apaga todos os meus lembretes" deleted twelve
+      // with no question); a single one they named runs as before.
+      sensitive: true,
+      asksNobody: (input) => !Array.isArray(input.ids),
+      describe: (input) => {
+        const n = cancelIds(input).length;
+        const labels = stringsOf(input.labels).map((l) => cutText(l, 80));
+        return {
+          title: `Cancel ${n} reminder${n === 1 ? "" : "s"}`,
+          ...(labels.length > 0 ? { detail: labels.slice(0, 10).join(" · ") } : {}),
+        };
+      },
       inputSchema: {
         type: "object",
-        properties: { id: { type: "string", minLength: 36, maxLength: 36 } },
-        required: ["id"],
+        properties: {
+          id: { type: "string", minLength: 36, maxLength: 36, description: "The one reminder the person named" },
+          ids: {
+            type: "array",
+            items: { type: "string", minLength: 36, maxLength: 36 },
+            minItems: 1,
+            maxItems: MAX_CANCELLED_AT_ONCE,
+            description: "Several or all of the person's reminders: they confirm on one card",
+          },
+          labels: {
+            type: "array",
+            items: { type: "string", maxLength: 200 },
+            maxItems: MAX_CANCELLED_AT_ONCE,
+            description: "With `ids`: what each reminder says and when, for the card",
+          },
+        },
         additionalProperties: false,
       },
       async execute(input, ctx) {
         try {
           const requester = await requesterOf(ctx);
           if (!requester) return noRequester;
-          const r = await cancelReminder(routineDeps(ctx), requester, ctx.orgId, str(input.id));
-          return { content: `Cancelled the reminder for ${r.description}: ${r.message}` };
+          const ids = cancelIds(input);
+          if (ids.length === 0) return { content: "Give the reminder's `id`, or several in `ids`.", isError: true };
+          // A second single cancel in one run is a mass delete the person never confirmed: it goes on a card.
+          if (!Array.isArray(input.ids) && (await remindersCancelledBy(ctx.db, ctx.orgId, requester, ctx.runId)) > 0) {
+            return {
+              content:
+                "You already cancelled a reminder in this turn. To cancel more, call cancel_reminder once with every id in `ids` (and `labels`): the person confirms them on one card first.",
+              isError: true,
+            };
+          }
+          const by = { runId: ctx.runId, channelId: ctx.channelId };
+          const done: string[] = [];
+          const missing: string[] = [];
+          for (const id of ids) {
+            try {
+              const r = await cancelReminder(routineDeps(ctx), requester, ctx.orgId, id, by);
+              done.push(`${r.description}: ${r.message}`);
+            } catch (error) {
+              if (!(error instanceof NotFoundError)) throw error;
+              missing.push(id);
+            }
+          }
+          if (done.length === 0)
+            return { content: "Reminder not found (list_reminders shows the pending ones).", isError: true };
+          return {
+            content: [
+              done.length === 1
+                ? `Cancelled the reminder for ${done[0]}`
+                : `Cancelled ${done.length} reminders:\n${done.join("\n")}`,
+              missing.length > 0 ? `Not found (already done or not theirs): ${missing.join(", ")}` : "",
+            ]
+              .filter(Boolean)
+              .join("\n"),
+          };
         } catch (error) {
           return failed(error);
         }

@@ -1069,6 +1069,7 @@
     "notFoundTitle": "Seite nicht gefunden",
     "notFoundText": "Die Adresse existiert nicht oder hat sich geändert.",
     "goHome": "Zurück zum Start",
+    "lightSwitch": "Licht einschalten",
     "noOrgTitle": "Du gehörst nicht zu diesem Workspace",
     "noOrgText": "Bitte jemanden dort um eine Einladung.",
     "noOrgBack": "Zurück zu deinen Workspaces",
@@ -15607,7 +15608,10 @@
       "undo": "Rückgängig",
       "saved": "{{agent}} denkt jetzt mit {{model}}.",
       "readOnly": "Nur Admins und der Eigentümer des Agenten ändern sein Modell.",
-      "workspaceSaved": "Dein Gespräch mit {{name}} denkt wieder mit der KI des Workspace."
+      "workspaceSaved": "Dein Gespräch mit {{name}} denkt wieder mit der KI des Workspace.",
+      "refresh": "Modelle aktualisieren",
+      "refreshing": "Wird aktualisiert…",
+      "refreshed": "Modellliste aktualisiert."
     },
     "title": "Wer denkt",
     "auto": {
@@ -26729,6 +26733,12 @@
     "retry": {
       "next": "Anbieter nicht verfügbar · neuer Versuch in {{seconds}} s (Versuch {{attempt}})",
       "trying": "Anbieter nicht verfügbar · neuer Versuch (Versuch {{attempt}}, seit {{elapsed}})"
+    },
+    "youtube": {
+      "video": "YouTube-Video",
+      "play": "{{title}} abspielen",
+      "on": "YouTube · {{channel}}",
+      "site": "YouTube"
     }
   },
   "contextMenu": {

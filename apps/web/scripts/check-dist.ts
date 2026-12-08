@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { brotliDecompressSync, gunzipSync, zstdDecompressSync } from "node:zlib";
 
 const ROOT_MARKER_RE = /getElementById\(\s*["'`]root["'`]\s*\)|\bcreateRoot\b/;
 const SCREEN_FORBIDDEN_CODE_RE = /\b(?:createRoot|RouterProvider)\b|getElementById\(\s*["'`]root["'`]\s*\)/;
@@ -92,10 +93,32 @@ function resolveImportPath(fromRel: string, specifier: string): string | null {
   return resolved;
 }
 
+const PRECOMPRESSED_DECODERS: ReadonlyArray<readonly [string, (buf: Uint8Array) => Buffer]> = [
+  [".zst", zstdDecompressSync],
+  [".br", brotliDecompressSync],
+  [".gz", gunzipSync],
+];
+
+function checkPrecompressedCopies(distDir: string, relPath: string, rawBytes: Buffer, problems: string[]) {
+  for (const [ext, decompress] of PRECOMPRESSED_DECODERS) {
+    const gzPath = join(distDir, `${relPath}${ext}`);
+    if (!existsSync(gzPath)) continue;
+    try {
+      const decoded = decompress(readFileSync(gzPath));
+      if (Buffer.compare(decoded, rawBytes) !== 0) {
+        problems.push(`${relPath}${ext} does not match ${relPath} on disk.`);
+      }
+    } catch {
+      problems.push(`${relPath}${ext} failed to decompress.`);
+    }
+  }
+}
+
 /**
  * Verifies a built `apps/web/dist` directory on disk, independent of Vite plugins, so broken HTML
- * (missing module scripts, missing stylesheets, missing asset references, import cycles back to an
- * entry chunk, or `/screen.html` pulling in the main web app) fails the build before packaging.
+ * (missing module scripts, missing stylesheets, missing asset references, stale precompressed HTML,
+ * import cycles back to an entry chunk, or `/screen.html` pulling in the main web app) fails the build
+ * before packaging.
  */
 export function checkWebDist(distDir: string): string[] {
   const problems: string[] = [];
@@ -110,7 +133,9 @@ export function checkWebDist(distDir: string): string[] {
       continue;
     }
 
-    const html = readFileSync(join(distDir, page.html), "utf8");
+    const rawBytes = readFileSync(join(distDir, page.html));
+    checkPrecompressedCopies(distDir, page.html, rawBytes, problems);
+    const html = rawBytes.toString("utf8");
     const { scripts, stylesheets, modulepreloads } = pageTags(html);
     const assetScripts = scripts.filter((src) => src.startsWith("/assets/"));
     const assetSheets = stylesheets.filter((href) => href.startsWith("/assets/"));

@@ -1,4 +1,4 @@
-import { type ConversationSession, inCurrentSession } from "@dougbot/client";
+import { type ConversationSession, heldRunsOf, inCurrentSession } from "@dougbot/client";
 
 /**
  * Nova sessão (the pencil at the conversation's top right, docs/adr/doug-0057-redesign-vidro-celular.md): a fresh session with
@@ -167,8 +167,7 @@ export function sessionFloor(current: Pick<ConversationSession, "startedAt" | "s
 }
 
 /** The runs that stayed in the session before the pencil: their working lines don't follow into the new one. */
-export const heldRuns = (current: Pick<ConversationSession, "heldRunIds"> | null | undefined): ReadonlySet<string> =>
-  new Set(current?.heldRunIds ?? []);
+export const heldRuns = heldRunsOf;
 
 /** The earlier sessions, for "Sessões anteriores": every one but the current, newest first. */
 export const earlierSessions = (sessions: readonly ChatSession[]) =>

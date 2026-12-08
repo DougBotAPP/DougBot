@@ -1074,6 +1074,7 @@
     "notFoundTitle": "Pagina niet gevonden",
     "notFoundText": "Het adres bestaat niet of is veranderd.",
     "goHome": "Terug naar start",
+    "lightSwitch": "Licht aandoen",
     "noOrgTitle": "Je hoort niet bij deze werkruimte",
     "noOrgText": "Vraag iemand daar om een uitnodiging.",
     "noOrgBack": "Terug naar je werkruimtes",
@@ -15721,7 +15722,10 @@
       "undo": "Ongedaan maken",
       "saved": "{{agent}} denkt nu met {{model}}.",
       "readOnly": "Alleen beheerders en de eigenaar van de agent wijzigen het model.",
-      "workspaceSaved": "Je gesprek met {{name}} denkt weer met de AI van de workspace."
+      "workspaceSaved": "Je gesprek met {{name}} denkt weer met de AI van de workspace.",
+      "refresh": "Modellen vernieuwen",
+      "refreshing": "Vernieuwen…",
+      "refreshed": "Modellenlijst bijgewerkt."
     },
     "title": "Wie denkt",
     "auto": {
@@ -26907,6 +26911,12 @@
     "retry": {
       "next": "Provider niet beschikbaar · opnieuw over {{seconds}} s (poging {{attempt}})",
       "trying": "Provider niet beschikbaar · opnieuw proberen (poging {{attempt}}, al {{elapsed}})"
+    },
+    "youtube": {
+      "video": "YouTube-video",
+      "play": "{{title}} afspelen",
+      "on": "YouTube · {{channel}}",
+      "site": "YouTube"
     }
   },
   "contextMenu": {
