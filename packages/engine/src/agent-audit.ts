@@ -22,7 +22,7 @@ import { readableChannelIds } from "./channels";
 import { othersLabel } from "./connectors/personal";
 import { serverUrlShown } from "./connectors/presets";
 import { cutText } from "./format";
-import { can, requirePermission } from "./organizations";
+import { can, type Membership, requirePermission } from "./organizations";
 import { MAKE_KEY_TOOL, REQUEST_SECRET_TOOL } from "./secrets";
 import { taskSeenSql } from "./task-access";
 import { redactCredentials as masked } from "./tool-detail";
@@ -413,6 +413,31 @@ async function hiddenFrom(db: Database, orgId: string, userId: string, rows: Aud
   return hidden;
 }
 
+/**
+ * The conversations whose words this reader is shown in the trail, of `channelIds`: every one for an administrator
+ * (null), else those they read and the public channels, as `hiddenFrom` decides for a tool call (ADR 0151). The
+ * evidence pack's approvals go by it too (docs/adr/doug-0152-auditable-ai-governance.md).
+ */
+export async function auditChannelsShown(
+  db: Database,
+  membership: Membership,
+  orgId: string,
+  userId: string,
+  channelIds: readonly string[],
+): Promise<Set<string> | null> {
+  if (can(membership, "administrator")) return null;
+  const places = [...new Set(channelIds)];
+  if (!places.length) return new Set();
+  const [read, open] = await Promise.all([
+    readableChannelIds(db, orgId, userId, places),
+    db
+      .select({ id: channels.id })
+      .from(channels)
+      .where(and(inArray(channels.id, places), eq(channels.kind, "channel"), eq(channels.visibility, "public"))),
+  ]);
+  return new Set([...read, ...open.map((c) => c.id)]);
+}
+
 /** Rows that carry a custom server's address: `view_audit` is not `manage_connectors`, so it leaves as its origin. */
 const CUSTOM_SERVER_ACTIONS: readonly string[] = ["connector.custom_connected", "connector.custom_reconnected"];
 
@@ -488,6 +513,38 @@ export async function listAudit(
     .orderBy(desc(auditLog.id))
     .limit(limit + 1);
   const page = found.slice(0, limit);
+  const rows = await auditRowsShown(db, membership, actorId, orgId, page);
+  // Reading the trail is on the trail (ADR doug-0152): every page past the first, once per page.
+  if (filter.before && options.recordRead !== false) {
+    await recordAudit(db, {
+      orgId,
+      ...actingFor(actorId),
+      action: "audit.read",
+      target: { type: "audit_log", id: null },
+      details: { filters: filtersShown(filter), count: rows.length },
+    });
+  }
+  return {
+    // A page can come back shorter than `limit` when a search matched only what this reader isn't shown; `next`
+    // still follows the rows read, so paging goes on past them.
+    rows: q ? rows.filter((r) => matchesShown(r, q)) : rows,
+    next: found.length > limit ? (page.at(-1)?.id ?? null) : null,
+  };
+}
+
+/**
+ * Audit rows as one reader is shown them: names, hidden titles (ADR 0151), someone else's own connection
+ * (`othersOwn`), masked inputs and server addresses. The one way rows leave the trail for a person, shared by
+ * `listAudit`, the evidence pack's histories and an AI system card's history (docs/adr/doug-0152-auditable-ai-governance.md).
+ * `membership` is the reader's, already checked for `view_audit` (or the governance reader's right).
+ */
+export async function auditRowsShown(
+  db: Database,
+  membership: Membership,
+  actorId: string,
+  orgId: string,
+  page: AuditLogRow[],
+): Promise<AuditRow[]> {
   const hidden = can(membership, "administrator") ? new Set<string>() : await hiddenFrom(db, orgId, actorId, page);
   // A call in someone else's personal connection keeps only that it happened, for admins too.
   for (const r of page)
@@ -565,7 +622,7 @@ export async function listAudit(
   const names: Record<string, Map<string, string>> = { agent: agentName, person: userName, routine: routineName };
   const nameOf = (type: string, id: string | null) => (id ? (names[type]?.get(id) ?? null) : null);
 
-  const rows: AuditRow[] = page.map((r) => ({
+  return page.map((r) => ({
     id: r.id,
     at: r.createdAt.toISOString(),
     actor: { type: r.actorType as AuditActorType, id: r.actorId, name: nameOf(r.actorType, r.actorId) },
@@ -628,22 +685,6 @@ export async function listAudit(
       .filter((a) => a.id !== r.id && annotationCovers(a, r))
       .map((a) => ({ id: a.id, at: a.at, note: a.note, key: a.key })),
   }));
-  // Reading the trail is on the trail (ADR doug-0152): every page past the first, once per page.
-  if (filter.before && options.recordRead !== false) {
-    await recordAudit(db, {
-      orgId,
-      ...actingFor(actorId),
-      action: "audit.read",
-      target: { type: "audit_log", id: null },
-      details: { filters: filtersShown(filter), count: rows.length },
-    });
-  }
-  return {
-    // A page can come back shorter than `limit` when a search matched only what this reader isn't shown; `next`
-    // still follows the rows read, so paging goes on past them.
-    rows: q ? rows.filter((r) => matchesShown(r, q)) : rows,
-    next: found.length > limit ? (page.at(-1)?.id ?? null) : null,
-  };
 }
 
 // ── Exporting it ──────────────────────────────────────────────────────────

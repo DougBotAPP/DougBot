@@ -18819,6 +18819,8 @@ export const ptBRRest = {
       failed: "Não deu para verificar agora. Tente de novo daqui a pouco.",
       empty: "Ainda não há registros para verificar.",
       whole: "Íntegra. Registros conferidos: {{n}}, até o nº {{head}}.",
+      recent: "Os registros mais recentes estão íntegros: do nº {{from}} ao nº {{head}}, {{n}} conferidos.",
+      checkAll: "Verificar todos os registros",
       broken: "Quebra no registro nº {{seq}}.",
       why: {
         missing: "Falta um registro.",

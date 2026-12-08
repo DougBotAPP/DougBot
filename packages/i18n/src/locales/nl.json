@@ -21117,6 +21117,8 @@
       "failed": "Controleren lukt nu niet. Probeer het zo opnieuw.",
       "empty": "Nog geen records om te controleren.",
       "whole": "Intact. Gecontroleerde records: {{n}}, tot nr. {{head}}.",
+      "recent": "De nieuwste records zijn intact: nr. {{from}} tot nr. {{head}}, {{n}} gecontroleerd.",
+      "checkAll": "Alle records controleren",
       "broken": "Breuk bij record nr. {{seq}}.",
       "why": {
         "missing": "Er ontbreekt een record.",
@@ -27796,6 +27798,13 @@
       "reasonHint": "Bewaard als vastlegging van deze uitzondering. Auditors lezen het.",
       "reasonPlaceholder": "Voorbeeld: hij maakt alleen concepten van berichten die iemand publiceert",
       "save": "Opslaan en nooit vragen"
+    },
+    "notice": {
+      "assessmentNew": "{{name}} heeft nog geen impactbeoordeling",
+      "assessmentNewMany": "Agents zonder impactbeoordeling: {{count}}",
+      "assessmentReach": "{{name}} bereikt nu meer. Herzie de impactbeoordeling.",
+      "assessmentOverdue": "De impactbeoordeling van {{name}} moet herzien worden",
+      "accessReviewOpen": "De toegangsreview {{period}} is open. Houd of schrap wat elke agent mag gebruiken."
     },
     "classes": {
       "email": "E-mail",

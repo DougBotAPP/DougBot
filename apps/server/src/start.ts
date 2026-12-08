@@ -1135,6 +1135,8 @@ async function boot(
   log.info(worker ? "running jobs only, answering /api/health alone (SERVER_ROLE=worker)" : "listening", {
     url: `http://${config.HOST}:${config.PORT}`,
   });
+  // Listening first: the audit trail's one-time chaining runs behind it (doug-0152).
+  void prepareAuditTrail(database.db, log).catch((error) => log.error("audit trail preparation failed", { error }));
   const operator = worker
     ? null
     : serveOperatorApi({
@@ -1299,14 +1301,21 @@ export async function prepareDatabase(database: DatabaseHandle, log: Logger, mig
   // The Doug team's material out of rows made before it was kept by reference (docs/adr/doug-0063-protected-house-material.md).
   const protectedNow = await protectHouseMaterial(database.db);
   if (protectedNow.agents + protectedNow.skills > 0) log.info("house material kept by reference", protectedNow);
-  // The audit trail's chain over rows written before it, and the correction of the 2026-11-17 twin loop, each once
-  // (docs/adr/doug-0152-auditable-ai-governance.md).
-  const chained = await chainEveryBackfill(database.db);
+}
+
+/**
+ * The audit trail's chain over rows written before it, then the correction of the 2026-11-17 twin loop, each once
+ * (docs/adr/doug-0152-auditable-ai-governance.md). Run after the server listens, in the background: a long trail
+ * takes a while, and nothing waits on it. Rows written meanwhile chain on the head as usual and the older rows are
+ * chained after them under the same lock, so the workspace still has one chain (`chainBackfill`).
+ */
+export async function prepareAuditTrail(db: DatabaseHandle["db"], log: Logger) {
+  const chained = await chainEveryBackfill(db);
   if (chained > 0) log.info("audit rows chained", { rows: chained });
-  const annotated = await annotateTwinLoop(database.db);
+  const annotated = await annotateTwinLoop(db);
   if (annotated > 0) log.info("audit trail annotated: 2026-11-17 twin loop", { workspaces: annotated });
   // ...and filed once in each such workspace's AI incident register, linked to those annotations.
-  const filed = await fileTwinLoopIncidents(database.db);
+  const filed = await fileTwinLoopIncidents(db);
   if (filed > 0) log.info("AI incident filed: 2026-11-17 twin loop", { workspaces: filed });
 }
 

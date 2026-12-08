@@ -15,7 +15,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { cardSendsMail } from "../lib/action-card-mail";
 import { moveInGroups } from "../lib/agent-groups";
-import { type LevelsBefore, levelsBefore } from "../lib/approvals-level";
+import { type LevelsBefore, levelsBefore, undoNeedsReason } from "../lib/approvals-level";
 import { artifactRefs } from "../lib/artifacts";
 import { newerBlockState, stateChanges, stateForPage } from "../lib/blocks";
 import type { ChatPrefs } from "../lib/chat-look";
@@ -2769,6 +2769,16 @@ export function useChangeWhenAsks(orgId: string) {
 export function undoWhenAsksMutation(api: ApiClient, qc: QueryClient, orgId: string) {
   return mutationOptions({
     mutationFn: async ({ before, everyAgent }: { before: LevelsBefore; everyAgent?: boolean }) => {
+      // Checked before any change, so Undo never stops halfway: "Nunca perguntar" put back needs the reason each agent
+      // kept (the server keeps it when the level changes; docs/adr/doug-0152-auditable-ai-governance.md).
+      const agents = await qc.ensureQueryData({ queryKey: keys.agents(orgId), queryFn: () => api.agents.list(orgId) });
+      if (undoNeedsReason(before, agents, everyAgent)) {
+        throw new ApiError(
+          400,
+          "aiGov.neverAskReasonRequired",
+          'Say why this agent may act without asking before choosing "Never ask"',
+        );
+      }
       if (everyAgent) await api.orgs.setApprovalsLevel(orgId, { level: before.workspace });
       const saved: Agent[] = [];
       // ponytail: one request per agent that had its own choice, a batch call if workspaces with many appear.
@@ -3299,10 +3309,13 @@ export function useAuditRow(orgId: string, id: string): AuditRow | null {
   return null;
 }
 
-/** "Verificar integridade": asked only when pressed (it walks the whole chain), never kept stale. */
+/**
+ * "Verificar integridade": asked only when pressed, never kept stale. The latest rows by default; `{ full: true }`
+ * walks the whole chain (docs/adr/doug-0152-auditable-ai-governance.md).
+ */
 export function useAuditIntegrity(orgId: string) {
   const api = useApi();
-  return useMutation({ mutationFn: () => api.orgs.auditIntegrity(orgId) });
+  return useMutation({ mutationFn: (options?: { full?: boolean }) => api.orgs.auditIntegrity(orgId, options) });
 }
 
 /** Configurações › Uso: every plan account by computer and the API per agent (ADR 0063). */

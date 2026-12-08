@@ -4,7 +4,7 @@ import { linkTwins } from "./agent-twins";
 import { type Agent, createAgent, NEW_AGENT_DEFAULTS, takenHandles } from "./agents";
 import { ownsOrManagesAgent } from "./audience";
 import { recordAudit } from "./audit";
-import { actingFor } from "./audit-chain";
+import { actingFor, lockAuditChains } from "./audit-chain";
 import { caches } from "./cache";
 import {
   aadFor,
@@ -526,6 +526,9 @@ async function carryConnection(
       }
     }
     const who = actingFor(actorId);
+    // Two workspaces' logs in one transaction: their locks in a fixed order (doug-0152), so a carry each way at once
+    // can't deadlock.
+    await lockAuditChains(tx, [target.orgId, source.orgId]);
     await recordAudit(tx, {
       orgId: target.orgId,
       ...who,

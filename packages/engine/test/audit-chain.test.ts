@@ -6,13 +6,18 @@ import {
   allowAuditPurge,
   annotateAudit,
   annotateTwinLoop,
+  asPersonRequest,
+  asRunWork,
   auditAnnotations,
   auditSigningKey,
+  byHand,
+  cancelMailboxApprovals,
   chainBackfill,
   createLocalKeyWrapper,
   fileTwinLoopIncidents,
   recordAudit,
   runAutomatically,
+  setWorkspaceApprovalsLevel,
   signCheckpoints,
   TWIN_LOOP_NOTE,
   twinLoopIncident,
@@ -122,6 +127,51 @@ describe("the chain", () => {
   });
 });
 
+describe("the boot's chaining behind the server", () => {
+  test("rows written while older ones wait still make one chain, the older after them", async () => {
+    f = await setup();
+    // Older rows, written before the chain (as a server upgraded mid-trail has), and newer ones chained meanwhile.
+    await f.db.insert(schema.auditLog).values(
+      [1, 2, 3].map((i) => ({
+        orgId: f.org.id,
+        actorType: "person",
+        actorId: f.owner.id,
+        action: "test.old",
+        targetType: "organization",
+        targetId: f.org.id,
+        details: { i },
+      })),
+    );
+    const before = (await verifyAuditChain(f.db, f.org.id)).headSeq;
+    // Concurrently: the backfill and new writes (both take the workspace's lock).
+    await Promise.all([
+      chainBackfill(f.db, f.org.id),
+      change(f, "test.new", { i: 1 }),
+      change(f, "test.new", { i: 2 }),
+    ]);
+    await change(f, "test.new", { i: 3 });
+    const whole = await verifyAuditChain(f.db, f.org.id);
+    expect(whole).toMatchObject({ ok: true, unchained: 0, fromSeq: 1 });
+    expect(whole.headSeq).toBe(before + 6);
+    expect(whole.checked).toBe(whole.headSeq);
+  });
+
+  test("a check walks the latest rows unless the whole chain is asked for", async () => {
+    f = await setup();
+    for (let i = 0; i < 6; i++) await change(f, "test.change", { i });
+    const all = await verifyAuditChain(f.db, f.org.id);
+    const recent = await verifyAuditChain(f.db, f.org.id, { recent: 3 });
+    expect(recent).toMatchObject({ ok: true, checked: 3, fromSeq: all.headSeq - 2, headSeq: all.headSeq });
+    // A change before the stretch is not seen by it, and is by the whole walk.
+    await f.db.transaction(async (tx) => {
+      await allowAuditPurge(tx, "test");
+      await tx.delete(schema.auditLog).where(and(eq(schema.auditLog.orgId, f.org.id), eq(schema.auditLog.seq, 2)));
+    });
+    expect((await verifyAuditChain(f.db, f.org.id, { recent: 3 })).ok).toBe(true);
+    expect((await verifyAuditChain(f.db, f.org.id)).firstBreak).toEqual({ seq: 2, why: "missing" });
+  });
+});
+
 describe("checkpoints", () => {
   test("the head is signed with the server's key and checked against the chain", async () => {
     f = await setup();
@@ -185,6 +235,111 @@ describe("who acted", () => {
       onBehalfOfUserId: "u1",
     });
   });
+
+  test("by hand only in the person's own request: a job holding their id acts on their behalf", () => {
+    const job = { cause: { type: "job" as const, id: "account.delete" } };
+    const system = { actor: { type: "system" as const, id: null }, onBehalfOfUserId: "u1" };
+    // A job cancelling with the deleted person's id (deleteAccount → cancelMailboxApprovals): never their own act.
+    expect(runAutomatically(job, () => byHand("u1", () => actingFor("u1")))).toEqual(system);
+    // A job run inline from a request is not that request.
+    expect(asPersonRequest("u1", () => runAutomatically(job, () => byHand("u1", () => actingFor("u1"))))).toEqual(
+      system,
+    );
+    // Their own request reaching automatic work: theirs.
+    expect(runAutomatically(job, () => asPersonRequest("u1", () => byHand("u1", () => actingFor("u1"))))).toEqual({
+      actor: { type: "person", id: "u1" },
+    });
+    // Someone else's request is no hand of theirs.
+    expect(runAutomatically(job, () => asPersonRequest("u2", () => byHand("u1", () => actingFor("u1"))))).toEqual(
+      system,
+    );
+  });
+
+  test("an account's deletion job cancels its approvals as the system on the person's behalf", async () => {
+    f = await setup();
+    const [conn] = await f.db
+      .insert(schema.connectorConnections)
+      .values({
+        orgId: f.org.id,
+        connector: "gmail",
+        label: "Gmail",
+        toolPrefix: "gmail",
+        serverUrl: "https://gmail.example.com/mcp",
+        authType: "none",
+        ownerUserId: f.owner.id,
+      })
+      .returning();
+    await f.db.insert(schema.approvals).values({
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      channelId: f.general.id,
+      threadRootId: crypto.randomUUID(),
+      toolUseId: "toolu_1",
+      tool: "gmail_send",
+      scope: "",
+      params: {},
+      actionHash: "hash",
+      title: "Send",
+      connectionId: conn!.id,
+      requestedByUserId: f.owner.id,
+      expiresAt: new Date(Date.now() + 3600_000),
+    });
+    await runAutomatically({ cause: { type: "job", id: "account.delete" } }, () =>
+      f.db.transaction((tx) => cancelMailboxApprovals(tx, f.org.id, f.owner.id, f.owner.id)),
+    );
+    const [row] = await f.db.select().from(schema.auditLog).where(eq(schema.auditLog.action, "approval.canceled"));
+    expect(row).toMatchObject({ actorType: "system", onBehalfOfUserId: f.owner.id });
+  });
+});
+
+test("a run's rows name its agent, a routine's run its routine, on the person's behalf", async () => {
+  f = await setup();
+  const run = async () => {
+    const [row] = await f.db
+      .insert(schema.agentRuns)
+      .values({
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        channelId: f.general.id,
+        threadRootId: crypto.randomUUID(),
+        triggerMessageId: crypto.randomUUID(),
+        trigger: "mention",
+        hop: 1,
+      })
+      .returning();
+    return row!.id;
+  };
+  const job = { cause: { type: "job" as const, id: "j1" } };
+  const plain = await run();
+  expect(await runAutomatically(job, () => asRunWork(f.db, plain, async () => actingFor(f.owner.id)))).toEqual({
+    actor: { type: "agent", id: f.agent.id },
+    onBehalfOfUserId: f.owner.id,
+  });
+  const [routine] = await f.db
+    .insert(schema.routines)
+    .values({
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      name: "Ronda",
+      prompt: "Olhe.",
+      target: { type: "channel", channelId: f.general.id },
+      triggerType: "schedule",
+      timezone: "UTC",
+      createdByUserId: f.owner.id,
+    })
+    .returning();
+  const background = await run();
+  await f.db
+    .insert(schema.routineRuns)
+    .values({ orgId: f.org.id, routineId: routine!.id, at: new Date(), trigger: "schedule", agentRunId: background });
+  expect(await runAutomatically(job, () => asRunWork(f.db, background, async () => actingFor(null)))).toEqual({
+    actor: { type: "routine", id: routine!.id },
+    onBehalfOfUserId: null,
+  });
+  // Executed inline, outside automatic work: as it is.
+  expect(await asRunWork(f.db, plain, async () => actingFor(f.owner.id))).toEqual({
+    actor: { type: "person", id: f.owner.id },
+  });
 });
 
 describe("operations and annotations", () => {
@@ -213,6 +368,24 @@ describe("operations and annotations", () => {
     const head = rows.find((r) => r.action === "audit.operation");
     expect(head?.details).toMatchObject({ kind: "duplicate_cleanup", count: 3 });
     expect(new Set(rows.map((r) => r.operationId)).size).toBe(1);
+  });
+
+  test("a workspace's approvals level for every agent is one operation, a row on each agent", async () => {
+    f = await setup();
+    await setWorkspaceApprovalsLevel(f.db, f.owner.id, f.org.id, "always", { everyAgent: true });
+    const rows = await f.db
+      .select()
+      .from(schema.auditLog)
+      .where(and(eq(schema.auditLog.orgId, f.org.id), eq(schema.auditLog.action, "agent.updated")));
+    expect(rows.length).toBeGreaterThan(0);
+    const ops = new Set(rows.map((r) => r.operationId));
+    expect(ops.size).toBe(1);
+    const [op] = await f.db
+      .select()
+      .from(schema.auditLog)
+      .where(and(eq(schema.auditLog.action, "audit.operation"), eq(schema.auditLog.targetId, [...ops][0] ?? "")));
+    expect(op?.details).toMatchObject({ kind: "bulk_change", count: rows.length });
+    expect(op).toMatchObject({ actorType: "person", actorId: f.owner.id });
   });
 
   test("an annotation covers its rows and is written once per key", async () => {

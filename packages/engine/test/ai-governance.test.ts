@@ -56,11 +56,13 @@ async function connect(connector: string, label = connector) {
 
 const answers = (yes: string[] = []) => Object.fromEntries(IMPACT_QUESTION_IDS.map((id) => [id, yes.includes(id)]));
 
-const noticesOf = (userId: string) =>
-  f.db
-    .select()
-    .from(schema.notifications)
-    .where(and(eq(schema.notifications.userId, userId), eq(schema.notifications.kind, "ai_governance")));
+const noticesOf = async (userId: string) =>
+  (
+    await f.db
+      .select()
+      .from(schema.notifications)
+      .where(and(eq(schema.notifications.userId, userId), eq(schema.notifications.kind, "ai_governance")))
+  ).map((n) => ({ ...n, latest: n.latest as { reason?: string; names?: string[]; title?: string } }));
 
 describe("impact assessment scoring", () => {
   test("the tier is the code's, the same every time", () => {
@@ -143,6 +145,47 @@ describe("impact assessments", () => {
     ]);
   });
 
+  test("several agents without one are one notice per person; a later one its own; a closed workspace none", async () => {
+    f = await setup();
+    const make = (handle: string) =>
+      f.db
+        .insert(schema.agents)
+        .values({
+          orgId: f.org.id,
+          name: handle,
+          handle,
+          role: "r",
+          instructions: "i",
+          model: f.agent.model,
+          ownerUserId: f.owner.id,
+        })
+        .returning();
+    await make("ana");
+    await make("bia");
+    await aiGovernanceTick(deps());
+    await aiGovernanceTick(deps());
+    const first = (await noticesOf(f.owner.id)).filter((n) => n.latest.reason?.startsWith("assessment_new"));
+    expect(first.map((n) => n.latest.reason)).toEqual(["assessment_new_many"]);
+    expect(first[0]?.latest.names?.length).toBeGreaterThanOrEqual(3);
+    // An agent made later: its own notice, none of the others again.
+    const [later] = await make("caio");
+    await aiGovernanceTick(deps());
+    const after = (await noticesOf(f.owner.id)).filter((n) => n.latest.reason?.startsWith("assessment_new"));
+    expect(after.map((n) => n.latest.reason).sort()).toEqual(["assessment_new", "assessment_new_many"]);
+    expect(after.find((n) => n.latest.reason === "assessment_new")?.source.agentId).toBe(later?.id);
+
+    // A workspace closed for deletion is asked nothing.
+    const told = (await noticesOf(f.owner.id)).length;
+    await f.db
+      .update(schema.organizations)
+      .set({ deletionDueAt: new Date() })
+      .where(eq(schema.organizations.id, f.org.id));
+    await make("dora");
+    await make("edu");
+    await aiGovernanceTick(deps());
+    expect((await noticesOf(f.owner.id)).length).toBe(told);
+  });
+
   test("a review past its date is a notice to the owners", async () => {
     f = await setup();
     await saveImpactAssessment(f.db, f.owner.id, f.org.id, f.agent.id, { answers: answers(), reviewEveryDays: 30 });
@@ -181,6 +224,36 @@ describe("access reviews", () => {
     await expect(
       decideAccessReviewItem(f.db, f.owner.id, f.org.id, stripeItem?.id ?? "", "keep"),
     ).rejects.toMatchObject({ code: "aiGov.reviewClosed" });
+  });
+
+  test("cut takes off that grant alone: later grants, who granted the rest and unknown scopes are left as they were", async () => {
+    f = await setup();
+    const stripe = await connect("stripe");
+    // A scope the catalog no longer has, held from before: it never stops a cut of another grant.
+    await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "legacy:gone" }], f.owner.id);
+    const review = await openAccessReview(deps(), f.owner.id, f.org.id);
+    // Granted after the review opened, by someone else: kept untouched by the cut.
+    const github = await connect("github");
+    const before = await f.db.select().from(schema.agentScopes).where(eq(schema.agentScopes.agentId, f.agent.id));
+    const item = (await getAccessReview(f.db, f.owner.id, f.org.id, review.id)).items.find(
+      (i) => i.connectionId === stripe.id,
+    );
+    const admin = await addMember(f.db, f.org.id, "admin");
+    await decideAccessReviewItem(f.db, admin.id, f.org.id, item?.id ?? "", "cut");
+    const after = await f.db.select().from(schema.agentScopes).where(eq(schema.agentScopes.agentId, f.agent.id));
+    expect(after.map((g) => g.id).sort()).toEqual(
+      before
+        .filter((g) => g.connectionId !== stripe.id)
+        .map((g) => g.id)
+        .sort(),
+    );
+    expect(after.some((g) => g.connectionId === github.id)).toBe(true);
+    expect(after.find((g) => g.scope === "legacy:gone")?.grantedByUserId).toBe(f.owner.id);
+    // Cut again (already gone) is recorded as cut, nothing else changes.
+    await decideAccessReviewItem(f.db, admin.id, f.org.id, item?.id ?? "", "cut");
+    expect(
+      (await f.db.select().from(schema.agentScopes).where(eq(schema.agentScopes.agentId, f.agent.id))).length,
+    ).toBe(after.length);
   });
 
   test("opened on the workspace's cadence by the tick, once per period; 0 opens none", async () => {
@@ -241,6 +314,14 @@ describe("human oversight and never ask", () => {
     await f.db.update(schema.agents).set({ neverAskReason: null }).where(eq(schema.agents.id, f.agent.id));
     out = await humanOversight(f.db, f.owner.id, f.org.id);
     expect(out.neverAsk[0]).toMatchObject({ exception: true, reason: null });
+    // Resent unchanged (a form saving the whole agent): no new choice, not refused.
+    await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { approvalsLevel: "never", name: "Renamed" });
+    // A reason it has can't be wiped while it never asks.
+    await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { neverAskReason: "Sandbox only" });
+    await expect(
+      updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { approvalsLevel: "never", neverAskReason: "  " }),
+    ).rejects.toMatchObject({ code: "aiGov.neverAskReasonRequired" });
+    await f.db.update(schema.agents).set({ neverAskReason: null }).where(eq(schema.agents.id, f.agent.id));
 
     // The workspace's level: a reason reaches the agents it lands on with none.
     await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { approvalsLevel: null });

@@ -643,7 +643,10 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
             limit: query.limit,
           },
         }),
-      auditIntegrity: (orgId) => request<AuditIntegrity>(`${org(orgId)}/audit/integrity`),
+      auditIntegrity: (orgId, options) =>
+        request<AuditIntegrity>(`${org(orgId)}/audit/integrity`, {
+          query: { full: options?.full ? "true" : undefined },
+        }),
       auditEvidence: (orgId, locale) => request<AuditEvidence>(`${org(orgId)}/audit/evidence`, { query: { locale } }),
       governance: (orgId) => request<GovernanceOverview>(`${org(orgId)}/governance`),
       updateGuardrailPolicies: (orgId, patch) =>

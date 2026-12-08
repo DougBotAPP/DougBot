@@ -39,21 +39,61 @@ export interface AutomaticWork {
   cause: AuditCause;
   /** Who rows written inside it name when they act for a person; default the system. */
   actor?: { type: "system" | "routine" | "agent"; id: string | null };
+  /**
+   * The person this work acts for, when it is known up front: a sync a person's click set off is on their behalf, never
+   * on the behalf of whoever the code passes along as its user (the group's creator). Default: the user the row names.
+   */
+  onBehalfOfUserId?: string | null;
 }
 
 const automatic = new AsyncLocalStorage<AutomaticWork>();
 
-/** Runs `fn` as work nobody did by hand: the outbox's jobs, the workers' ticks, syncs, routines. */
+/** The signed-in person whose own HTTP request this code serves (`asPersonRequest`, set by the app's session check). */
+const ownRequests = new AsyncLocalStorage<{ userId: string }>();
+
+/**
+ * Runs `fn` as work nobody did by hand: the outbox's jobs, the workers' ticks, syncs, routines. Started inside a
+ * person's request (a job run inline), it is no longer that request: `byHand` won't treat it as theirs.
+ */
 export function runAutomatically<T>(work: AutomaticWork, fn: () => T): T {
-  return automatic.run(work, fn);
+  return automatic.run(work, () => ownRequests.exit(fn));
+}
+
+/** Runs `fn` as the signed-in person's own request: the app's HTTP session middleware (`requireSession`). */
+export function asPersonRequest<T>(userId: string, fn: () => T): T {
+  return ownRequests.run({ userId }, fn);
 }
 
 /**
- * Runs `fn` as a person's own action even where an automatic context is still in scope: a stop a person pressed
- * reaches the run that a job is executing, and its row is theirs (docs/adr/doug-0152-auditable-ai-governance.md §3).
+ * Runs `fn` as `personId`'s own action even where an automatic context is still in scope (a stop a person pressed
+ * reaches the run a job is executing, and its row is theirs), but only inside that person's own HTTP request
+ * (`asPersonRequest`). Anywhere else (a job holding a person's id, such as the account deletion's cancellations) it
+ * runs as it is, so `actingFor` inside it gives the automatic actor on their behalf
+ * (docs/adr/doug-0152-auditable-ai-governance.md §3).
  */
-export function byHand<T>(fn: () => T): T {
-  return automatic.exit(fn);
+export function byHand<T>(personId: string, fn: () => T): T {
+  return ownRequests.getStore()?.userId === personId ? automatic.exit(fn) : fn();
+}
+
+/**
+ * Runs an agent's run inside the automatic work around it with the run's real actor (doug-0152 §3): a routine's
+ * background run acts as that routine, any other run as its agent, either one on behalf of the person `actingFor`
+ * names, the run itself as the cause. Outside automatic work (a run executed inline, as tests do) it runs as it is.
+ */
+export async function asRunWork<T>(db: Executor, runId: string, fn: () => Promise<T>): Promise<T> {
+  const work = automatic.getStore();
+  if (!work) return fn();
+  const [run] = await db
+    .select({ agentId: schema.agentRuns.agentId, routineId: schema.routineRuns.routineId })
+    .from(schema.agentRuns)
+    .leftJoin(schema.routineRuns, eq(schema.routineRuns.agentRunId, schema.agentRuns.id))
+    .where(eq(schema.agentRuns.id, runId))
+    .limit(1);
+  if (!run) return fn();
+  const actor = run.routineId
+    ? ({ type: "routine", id: run.routineId } as const)
+    : ({ type: "agent", id: run.agentId } as const);
+  return runAutomatically({ ...work, cause: { type: "run", id: runId }, actor }, fn);
 }
 
 /** The automatic work this code runs in, if any. */
@@ -68,7 +108,10 @@ export function automaticWork(): AutomaticWork | undefined {
 export function actingFor(userId: string | null | undefined): Pick<AuditEntry, "actor" | "onBehalfOfUserId"> {
   const work = automatic.getStore();
   if (!work) return userId ? { actor: { type: "person", id: userId } } : { actor: { type: "system", id: null } };
-  return { actor: work.actor ?? { type: "system", id: null }, onBehalfOfUserId: userId ?? null };
+  return {
+    actor: work.actor ?? { type: "system", id: null },
+    onBehalfOfUserId: work.onBehalfOfUserId !== undefined ? work.onBehalfOfUserId : (userId ?? null),
+  };
 }
 
 const underTest = () => process.env.NODE_ENV === "test";
@@ -88,7 +131,7 @@ export function attributed(entry: AuditEntry): AuditEntry {
   return {
     ...entry,
     actor: work.actor ?? { type: "system", id: null },
-    onBehalfOfUserId: entry.onBehalfOfUserId ?? entry.actor.id,
+    onBehalfOfUserId: entry.onBehalfOfUserId ?? work.onBehalfOfUserId ?? entry.actor.id,
     cause,
   };
 }
@@ -186,11 +229,18 @@ export interface ChainedFields {
   createdAt: Date;
 }
 
+/**
+ * A `uuid` column's value as Postgres gives it back: lower-case. `z.uuid()` takes capitals from a route's path, and a
+ * row hashed with them would never verify (docs/adr/doug-0152-auditable-ai-governance.md).
+ */
+export const uuidCase = (id: string) => id.toLowerCase();
+
 /** Hex SHA-256 of the row's fields and the hash before it. */
 export function auditRowHash(row: ChainedFields, prevHash: string): string {
   const text = auditCanonicalJson({
-    id: row.id,
-    orgId: row.orgId,
+    // The `uuid` columns come back lower-case whatever case they were written in: hashed as stored (ADR doug-0152).
+    id: uuidCase(row.id),
+    orgId: uuidCase(row.orgId),
     seq: row.seq,
     actorType: row.actorType,
     actorId: row.actorId ?? null,
@@ -198,11 +248,11 @@ export function auditRowHash(row: ChainedFields, prevHash: string): string {
     targetType: row.targetType,
     targetId: row.targetId ?? null,
     details: row.details ?? {},
-    runId: row.runId ?? null,
-    channelId: row.channelId ?? null,
+    runId: row.runId ? uuidCase(row.runId) : null,
+    channelId: row.channelId ? uuidCase(row.channelId) : null,
     onBehalfOfUserId: row.onBehalfOfUserId ?? null,
     outcome: row.outcome ?? null,
-    operationId: row.operationId ?? null,
+    operationId: row.operationId ? uuidCase(row.operationId) : null,
     cause: row.cause ?? null,
     // Milliseconds: what both drivers read back from a timestamp.
     createdAt: row.createdAt.toISOString(),
@@ -213,7 +263,19 @@ export function auditRowHash(row: ChainedFields, prevHash: string): string {
 
 /** Takes the workspace's chain lock for the rest of the transaction. */
 export async function lockAuditChain(tx: Executor, orgId: string) {
-  await tx.execute(sql`select pg_advisory_xact_lock(${AUDIT_CHAIN_LOCK}::int, hashtext(${orgId}))`);
+  // One key per workspace whatever case its id came in (`uuidCase`).
+  await tx.execute(sql`select pg_advisory_xact_lock(${AUDIT_CHAIN_LOCK}::int, hashtext(${uuidCase(orgId)}))`);
+}
+
+/**
+ * Takes several workspaces' chain locks at once, always in the same order (their ids, lower case), so two
+ * transactions that audit the same workspaces never wait on each other crosswise
+ * (docs/adr/doug-0152-auditable-ai-governance.md). A transaction that writes audit rows for more than one workspace
+ * calls this before its first one. Inside a transaction, audit rows go through that transaction, never the pool: a
+ * second connection would wait for the lock this one holds until it ends, and it never ends.
+ */
+export async function lockAuditChains(tx: Executor, orgIds: string[]) {
+  for (const orgId of [...new Set(orgIds.map(uuidCase))].sort()) await lockAuditChain(tx, orgId);
 }
 
 /** The workspace's last chained row, read under its lock. */
@@ -254,6 +316,7 @@ const BACKFILL_BATCH = 1000;
  * with how many earlier rows it took in. Returns how many rows it chained.
  */
 export async function chainBackfill(db: Database, orgId: string): Promise<number> {
+  orgId = uuidCase(orgId);
   let total = 0;
   let started = false;
   for (;;) {
@@ -485,6 +548,8 @@ export interface AuditIntegrity {
   ok: boolean;
   /** Rows checked. */
   checked: number;
+  /** Where the walk began: 1 for the whole chain, later for a recent stretch (`recent`). */
+  fromSeq: number;
   headSeq: number;
   headHash: string | null;
   firstBreak?: { seq: number; why: ChainBreakWhy };
@@ -499,6 +564,12 @@ export interface AuditIntegrity {
 const VERIFY_BATCH = 2000;
 
 /**
+ * How many of the latest rows a check walks unless the whole chain is asked for (docs/adr/doug-0152-auditable-ai-governance.md):
+ * a click never walks a long trail synchronously; the daily checkpoints cover what lies before.
+ */
+export const AUDIT_INTEGRITY_RECENT = 5000;
+
+/**
  * Walks the workspace's chain (or `fromSeq`…`toSeq` of it): each place present, each row's `prev_hash` the hash
  * before it, each hash recomputed. A row deleted leaves a gap (`missing`); one changed fails its hash; the tail cut off
  * fails the checkpoints that signed it. Checkpoints are checked with this server's key (`publicKey` when given).
@@ -506,13 +577,16 @@ const VERIFY_BATCH = 2000;
 export async function verifyAuditChain(
   db: Database,
   orgId: string,
-  range: { fromSeq?: number; toSeq?: number } = {},
+  range: { fromSeq?: number; toSeq?: number; recent?: number } = {},
   options: { publicKey?: string | null } = {},
 ): Promise<AuditIntegrity> {
   const { auditLog } = schema;
+  orgId = uuidCase(orgId);
   const head = await auditChainHead(db, orgId);
   const headSeq = head?.seq ?? 0;
-  const fromSeq = Math.max(1, range.fromSeq ?? 1);
+  // `recent`: only the last so many rows up to the end of the range (when no start is given).
+  const end = Math.min(range.toSeq ?? headSeq, headSeq);
+  const fromSeq = Math.max(1, range.fromSeq ?? (range.recent ? end - range.recent + 1 : 1));
   const toSeq = Math.min(range.toSeq ?? headSeq, headSeq);
   let prev = GENESIS_HASH;
   if (fromSeq > 1) {
@@ -579,6 +653,7 @@ export async function verifyAuditChain(
   return {
     ok: !firstBreak && checkpoints.every((c) => c.ok),
     checked,
+    fromSeq,
     headSeq,
     headHash: head?.hash ?? null,
     ...(firstBreak ? { firstBreak } : {}),

@@ -347,10 +347,17 @@ function IntegrityResult({ state }: { state: ReturnType<typeof useAuditIntegrity
     );
   if (!state.data) return null;
   const said = auditIntegrityText(t, state.data);
+  // Only the latest rows were walked (doug-0152): the whole chain on request.
+  const partial = state.data.fromSeq > 1;
   return (
     <p className={`audit__integrity ac-iconline${said.ok ? "" : " audit__integrity--broken"}`} role="status">
       <Icon name={said.ok ? "check" : "alert"} size={16} />
       <span>{said.lines.join(" ")}</span>
+      {partial && (
+        <Button size="sm" variant="ghost" loading={state.isPending} onClick={() => state.mutate({ full: true })}>
+          {t("audit.integrity.checkAll")}
+        </Button>
+      )}
     </p>
   );
 }

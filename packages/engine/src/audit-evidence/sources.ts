@@ -1,5 +1,5 @@
 import { and, asc, type Database, eq, gte, inArray, isNotNull, lt, ne, or, schema, sql } from "@dougbot/db";
-import { auditCsv, collectAudit } from "../agent-audit";
+import { auditChannelsShown, auditCsv, auditRowsShown, collectAudit } from "../agent-audit";
 import type {
   AccessReviewItemView,
   AccessReviewSummary,
@@ -211,20 +211,22 @@ export function createEvidenceSources(
   const inRange = (column: typeof auditLog.createdAt, range: EvidenceRange) =>
     and(gte(column, range.from), lt(column, range.to));
   const history = async (orgId: string, range: EvidenceRange, where: ReturnType<typeof or>) => {
-    await requirePermission(db, ctx.actorId, orgId, "view_audit");
+    const membership = await requirePermission(db, ctx.actorId, orgId, "view_audit");
     const rows = await db
       .select()
       .from(auditLog)
       .where(and(eq(auditLog.orgId, orgId), inRange(auditLog.createdAt, range), where))
       .orderBy(asc(auditLog.id))
       .limit(EVIDENCE_LIST_MAX);
-    return rows.map(
+    // Shaped as the audit reader shows them to this reader: one set of rules for every way out of the trail.
+    const shown = await auditRowsShown(db, membership, ctx.actorId, orgId, rows);
+    return shown.map(
       (r): HistoryRow => ({
         id: r.id,
-        at: r.createdAt.toISOString(),
+        at: r.at,
         action: r.action,
-        actor: { type: r.actorType, id: r.actorId },
-        target: { type: r.targetType, id: r.targetId },
+        actor: { type: r.actor.type, id: r.actor.id },
+        target: r.target,
         details: r.details,
       }),
     );
@@ -244,7 +246,7 @@ export function createEvidenceSources(
         ),
       ),
     approvals: async (orgId, range) => {
-      await requirePermission(db, ctx.actorId, orgId, "view_audit");
+      const membership = await requirePermission(db, ctx.actorId, orgId, "view_audit");
       const rows = await db
         .select({
           a: approvals,
@@ -276,22 +278,34 @@ export function createEvidenceSources(
         )
         .orderBy(asc(approvals.createdAt))
         .limit(EVIDENCE_LIST_MAX);
-      return rows.map(({ a, agentName, deciderName, connectionOwner }) => ({
-        id: a.id,
-        askedAt: a.createdAt.toISOString(),
-        decidedAt: iso(a.decidedAt),
-        status: a.status,
-        agentId: a.agentId,
-        agentName,
-        tool: a.tool,
-        // Someone else's own connection keeps its words to itself, as in the audit reader: the tool stands for them.
-        title: connectionOwner && connectionOwner !== ctx.actorId ? a.tool : a.title,
-        decidedByUserId: a.decidedByUserId,
-        decidedByName: deciderName,
-        reason: a.reason,
-        origin: typeof a.origin?.kind === "string" ? a.origin.kind : null,
-        executedAt: iso(a.executedAt),
-      }));
+      // Where the reader isn't shown a conversation's words in the trail, its approvals' words stay there too.
+      const seen = await auditChannelsShown(
+        db,
+        membership,
+        orgId,
+        ctx.actorId,
+        rows.map((r) => r.a.channelId),
+      );
+      return rows.map(({ a, agentName, deciderName, connectionOwner }) => {
+        // Someone else's own connection keeps its words to itself, as in the audit reader (`othersOwn` keeps
+        // neither title nor reason): the tool stands for them.
+        const kept = (connectionOwner && connectionOwner !== ctx.actorId) || (seen && !seen.has(a.channelId));
+        return {
+          id: a.id,
+          askedAt: a.createdAt.toISOString(),
+          decidedAt: iso(a.decidedAt),
+          status: a.status,
+          agentId: a.agentId,
+          agentName,
+          tool: a.tool,
+          title: kept ? a.tool : a.title,
+          decidedByUserId: a.decidedByUserId,
+          decidedByName: deciderName,
+          reason: kept ? null : a.reason,
+          origin: typeof a.origin?.kind === "string" ? a.origin.kind : null,
+          executedAt: iso(a.executedAt),
+        };
+      });
     },
     auditTrail: async (orgId, range) => {
       const { rows, truncated } = await collectAudit(

@@ -161,7 +161,8 @@ export function auditIntegrityText(t: TFunction, r: AuditIntegrity): { ok: boole
   else if (r.firstBreak) {
     lines.push(t("audit.integrity.broken", { seq: r.firstBreak.seq }));
     lines.push(t(`audit.integrity.why.${r.firstBreak.why}`));
-  } else lines.push(t("audit.integrity.whole", { n: r.checked, head: r.headSeq }));
+  } else if (r.fromSeq > 1) lines.push(t("audit.integrity.recent", { n: r.checked, from: r.fromSeq, head: r.headSeq }));
+  else lines.push(t("audit.integrity.whole", { n: r.checked, head: r.headSeq }));
   if (r.checkpoints.length) {
     const good = r.checkpoints.filter((c) => c.ok).length;
     lines.push(t("audit.integrity.checkpoints", { good, total: r.checkpoints.length }));

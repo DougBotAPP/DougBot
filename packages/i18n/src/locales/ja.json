@@ -20354,6 +20354,8 @@
       "failed": "今は確認できませんでした。少ししてからもう一度お試しください。",
       "empty": "確認する記録はまだありません。",
       "whole": "問題なし。確認した記録：{{n}}、No. {{head}} まで。",
+      "recent": "最新の記録は完全です：第 {{from}} 条から第 {{head}} 条まで、{{n}} 件を確認。",
+      "checkAll": "すべての記録を確認",
       "broken": "記録 No. {{seq}} で途切れています。",
       "why": {
         "missing": "記録が欠けています。",
@@ -26842,6 +26844,13 @@
       "reasonHint": "この例外の記録として残ります。監査担当者が読みます。",
       "reasonPlaceholder": "例: 人が公開する投稿の下書きだけを作る",
       "save": "保存して確認しない"
+    },
+    "notice": {
+      "assessmentNew": "{{name}} にはまだ影響評価がありません",
+      "assessmentNewMany": "影響評価のないエージェント: {{count}}",
+      "assessmentReach": "{{name}} のアクセス範囲が広がりました。影響評価を見直してください。",
+      "assessmentOverdue": "{{name}} の影響評価の見直し時期です",
+      "accessReviewOpen": "アクセスレビュー {{period}} が始まりました。各エージェントが使えるものを残すか外してください。"
     },
     "classes": {
       "email": "メール",

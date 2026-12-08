@@ -32,6 +32,14 @@ export const aiGovEn = {
     reasonPlaceholder: "Example: it only drafts posts a person publishes",
     save: "Save and never ask",
   },
+  /** The inbox's `ai_governance` notices, by `latest.reason` (`aiGovernanceNotice` in @dougbot/client). */
+  notice: {
+    assessmentNew: "{{name}} has no impact assessment yet",
+    assessmentNewMany: "Agents without an impact assessment: {{count}}",
+    assessmentReach: "{{name}} reaches more now. Review its impact assessment.",
+    assessmentOverdue: "The impact assessment of {{name}} is due for review",
+    accessReviewOpen: "Access review {{period}} is open. Keep or cut what each agent may use.",
+  },
   classes: {
     email: "Email",
     files: "Files",
@@ -212,6 +220,13 @@ export const aiGovPtBR = {
     reasonHint: "Fica como registro desta exceção. Auditores leem.",
     reasonPlaceholder: "Exemplo: só rascunha posts que uma pessoa publica",
     save: "Salvar e nunca perguntar",
+  },
+  notice: {
+    assessmentNew: "{{name}} ainda não tem avaliação de impacto",
+    assessmentNewMany: "Agentes sem avaliação de impacto: {{count}}",
+    assessmentReach: "{{name}} alcança mais agora. Revise a avaliação de impacto.",
+    assessmentOverdue: "A avaliação de impacto de {{name}} venceu e precisa de revisão",
+    accessReviewOpen: "A revisão de acessos {{period}} abriu. Mantenha ou corte o que cada agente pode usar.",
   },
   classes: {
     email: "E-mail",

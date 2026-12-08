@@ -20468,6 +20468,8 @@
       "failed": "现在无法验证。请稍后再试。",
       "empty": "还没有可验证的记录。",
       "whole": "完整。已检查记录：{{n}}，直到第 {{head}} 条。",
+      "recent": "最新的记录完整：第 {{from}} 条到第 {{head}} 条，已检查 {{n}} 条。",
+      "checkAll": "检查全部记录",
       "broken": "在第 {{seq}} 条记录处断开。",
       "why": {
         "missing": "缺少一条记录。",
@@ -27028,6 +27030,13 @@
       "reasonHint": "会作为这项例外的记录保存。审计人员会阅读。",
       "reasonPlaceholder": "例如: 它只起草由人发布的帖子",
       "save": "保存并从不询问"
+    },
+    "notice": {
+      "assessmentNew": "{{name}} 还没有影响评估",
+      "assessmentNewMany": "没有影响评估的智能体：{{count}}",
+      "assessmentReach": "{{name}} 现在能访问更多内容。请复查它的影响评估。",
+      "assessmentOverdue": "{{name}} 的影响评估需要复查",
+      "accessReviewOpen": "访问审查 {{period}} 已开始。请保留或撤销每个智能体可用的内容。"
     },
     "classes": {
       "email": "邮件",

@@ -4,7 +4,8 @@
  * past its date is a notice to the owners: a notice, never a block.
  */
 
-import { and, type Database, desc, eq, isNull, schema } from "@dougbot/db";
+import { createHash } from "node:crypto";
+import { and, type Database, desc, eq, isNull, like, or, schema } from "@dougbot/db";
 import { agentManagerIds, managesAgent, REACH_COLUMNS } from "../audience";
 import { recordAudit } from "../audit";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
@@ -13,7 +14,7 @@ import { requirePermission } from "../organizations";
 import { requireGovernanceReader } from "./access";
 import { aiInventoryOf, loadAgentReach } from "./inventory";
 
-const { agents, aiImpactAssessments, organizationMembers } = schema;
+const { agents, aiImpactAssessments, notifications, organizationMembers } = schema;
 
 /**
  * The questionnaire: yes or no each, its weight in the score. Its words are the apps' (`aiGov.questions.<id>`); a
@@ -194,17 +195,24 @@ export async function askForAssessments(
   let asked = 0;
   let overdue = 0;
   let owners: string[] | null = null;
+  // Agents with no assessment yet, by who manages them: told together (`askForNew`).
+  const unassessed = new Map<string, { agentId: string; name: string }[]>();
   for (const s of systems) {
     const source = { agentId: s.agentId, label: s.name };
-    if (!s.assessment || s.assessment.reachGrew) {
-      const reason = s.assessment ? "assessment_reach" : "assessment_new";
+    if (!s.assessment) {
+      for (const userId of await agentManagerIds(db, orgId, s.agentId)) {
+        const list = unassessed.get(userId) ?? [];
+        list.push({ agentId: s.agentId, name: s.name });
+        unassessed.set(userId, list);
+      }
+    } else if (s.assessment.reachGrew) {
       const sent = await notify(deps, {
         orgId,
         userIds: await agentManagerIds(db, orgId, s.agentId),
         kind: "ai_governance",
-        groupKey: s.assessment ? `ai-gov:reach:${s.agentId}:${s.reach.hash}` : `ai-gov:new:${s.agentId}`,
+        groupKey: `ai-gov:reach:${s.agentId}:${s.reach.hash}`,
         source,
-        latest: { reason, title: s.name },
+        latest: { reason: "assessment_reach", title: s.name },
       });
       if (sent.length) asked++;
     }
@@ -221,5 +229,69 @@ export async function askForAssessments(
       if (sent.length) overdue++;
     }
   }
+  for (const [userId, agentsOf] of unassessed) asked += await askForNew(deps, orgId, userId, agentsOf);
   return { asked, overdue };
+}
+
+/** The group key of one agent's `assessment_new`, and the prefix of a batch's. */
+const NEW_KEY = "ai-gov:new:";
+const NEW_MANY_KEY = "ai-gov:new-many:";
+
+/**
+ * Tells one person of the agents they manage that have no impact assessment and haven't been told of: one at a
+ * time as each is made (`assessment_new`, the agent's own key), several at once as one notice (`assessment_new_many`,
+ * "N agentes sem avaliação de impacto", keyed by the agents it names). The first tick after deploy, or a team made at
+ * once, is one line per person and workspace, never one per agent (docs/adr/doug-0152-auditable-ai-governance.md).
+ * Returns how many notices it sent.
+ */
+async function askForNew(
+  deps: NotificationDeps,
+  orgId: string,
+  userId: string,
+  agentsOf: { agentId: string; name: string }[],
+): Promise<number> {
+  const { db } = deps;
+  const told = new Set<string>();
+  const before = await db
+    .select({ groupKey: notifications.groupKey, latest: notifications.latest })
+    .from(notifications)
+    .where(
+      and(
+        eq(notifications.orgId, orgId),
+        eq(notifications.userId, userId),
+        eq(notifications.kind, "ai_governance"),
+        or(like(notifications.groupKey, `${NEW_KEY}%`), like(notifications.groupKey, `${NEW_MANY_KEY}%`)),
+      ),
+    );
+  for (const n of before) {
+    if (n.groupKey.startsWith(NEW_KEY)) told.add(n.groupKey.slice(NEW_KEY.length));
+    const ids = (n.latest as { agentIds?: unknown }).agentIds;
+    if (Array.isArray(ids)) for (const id of ids) if (typeof id === "string") told.add(id);
+  }
+  const pending = agentsOf.filter((a) => !told.has(a.agentId));
+  if (pending.length === 0) return 0;
+  const [first] = pending;
+  if (pending.length === 1 && first) {
+    const sent = await notify(deps, {
+      orgId,
+      userIds: [userId],
+      kind: "ai_governance",
+      groupKey: `${NEW_KEY}${first.agentId}`,
+      source: { agentId: first.agentId, label: first.name },
+      latest: { reason: "assessment_new", title: first.name },
+    });
+    return sent.length ? 1 : 0;
+  }
+  const agentIds = pending.map((a) => a.agentId).sort();
+  const key = createHash("sha256").update(agentIds.join(",")).digest("hex").slice(0, 32);
+  const sent = await notify(deps, {
+    orgId,
+    userIds: [userId],
+    kind: "ai_governance",
+    groupKey: `${NEW_MANY_KEY}${key}`,
+    source: {},
+    // `names` says how many ("N agentes"); `agentIds` what it told of, so none of them is told again.
+    latest: { reason: "assessment_new_many", title: first?.name ?? "", names: pending.map((a) => a.name), agentIds },
+  });
+  return sent.length ? 1 : 0;
 }

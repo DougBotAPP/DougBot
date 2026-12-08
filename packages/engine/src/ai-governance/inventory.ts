@@ -8,8 +8,10 @@
 import { createHash } from "node:crypto";
 import { and, type Database, desc, type Executor, eq, inArray, isNull, schema } from "@dougbot/db";
 import { modelInfo } from "@dougbot/providers";
+import { auditRowsShown } from "../agent-audit";
 import { ACCESS_COLUMNS, listsAgentTo } from "../audience";
 import { NotFoundError } from "../errors";
+import type { Membership } from "../organizations";
 import { type ApprovalsLevel, DEFAULT_APPROVALS_LEVEL } from "../tools/run-policy";
 import { requireGovernanceReader } from "./access";
 import {
@@ -384,33 +386,34 @@ export async function aiSystemCard(
   if (!row || !listsAgentTo(row, actorId, membership)) throw new NotFoundError("Agent not found");
   const [summary] = await summaries(db, orgId, [row], now);
   if (!summary) throw new NotFoundError("Agent not found");
-  return { ...summary, history: await agentHistory(db, orgId, agentId) };
+  return { ...summary, history: await agentHistory(db, { actorId, membership }, orgId, agentId) };
 }
 
-/** The trail's rows whose target is the agent, newest first, with the person's name where a person acted. */
-export async function agentHistory(db: Executor, orgId: string, agentId: string, limit = AI_HISTORY_LIMIT) {
+/**
+ * The trail's rows whose target is the agent, newest first, as the audit reader shows them to this reader
+ * (`auditRowsShown`: someone else's own connection, masked inputs; docs/adr/doug-0152-auditable-ai-governance.md).
+ */
+export async function agentHistory(
+  db: Database,
+  reader: { actorId: string; membership: Membership },
+  orgId: string,
+  agentId: string,
+  limit = AI_HISTORY_LIMIT,
+) {
   const rows = await db
-    .select({
-      id: auditLog.id,
-      at: auditLog.createdAt,
-      action: auditLog.action,
-      actorType: auditLog.actorType,
-      actorId: auditLog.actorId,
-      actorName: users.name,
-      details: auditLog.details,
-    })
+    .select()
     .from(auditLog)
-    .leftJoin(users, eq(users.id, auditLog.actorId))
     .where(and(eq(auditLog.orgId, orgId), eq(auditLog.targetType, "agent"), eq(auditLog.targetId, agentId)))
     .orderBy(desc(auditLog.id))
     .limit(limit);
-  return rows.map((r) => ({
+  const shown = await auditRowsShown(db, reader.membership, reader.actorId, orgId, rows);
+  return shown.map((r) => ({
     id: r.id,
-    at: r.at.toISOString(),
+    at: r.at,
     action: r.action,
-    actorType: r.actorType,
-    actorId: r.actorId,
-    actorName: r.actorName ?? null,
+    actorType: r.actor.type,
+    actorId: r.actor.id,
+    actorName: r.actor.name,
     details: r.details,
   }));
 }

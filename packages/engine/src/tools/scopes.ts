@@ -482,6 +482,11 @@ export async function setAgentScopes(
   caches.scopes.delete(`${orgId}:${agentId}`);
 }
 
+/** Forgets an agent's cached grants after a change made outside this file (an access review's cut, doug-0152). */
+export function forgetAgentScopes(orgId: string, agentId: string) {
+  caches.scopes.delete(`${orgId}:${agentId}`);
+}
+
 /** Adds grants without permission checks: for internal setup (new agents, tests). */
 export async function grantScopes(
   db: Executor,

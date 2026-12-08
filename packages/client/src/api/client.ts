@@ -1364,7 +1364,7 @@ export interface ApiClient {
     /** Where the audit's export downloads from (administrators): the same filters, as CSV or JSON. */
     auditExportUrl(orgId: string, query?: AuditExportQuery): string;
     /** Whether the audit trail is whole (docs/adr/doug-0152): its chain walked, its checkpoints checked. */
-    auditIntegrity(orgId: string): Promise<AuditIntegrity>;
+    auditIntegrity(orgId: string, options?: { full?: boolean }): Promise<AuditIntegrity>;
     /** The control map and the trail's integrity, for whoever exports the audit (ADR doug-0152). */
     auditEvidence(orgId: string, locale?: string): Promise<AuditEvidence>;
     /** Where the evidence pack for a period downloads from (a ZIP; `from`/`to` as `YYYY-MM-DD`). */

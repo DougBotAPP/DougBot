@@ -1,8 +1,8 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, count, type Database, type Executor, eq, isNull, schema, sql } from "@dougbot/db";
+import { and, count, type Database, type Executor, eq, isNull, ne, schema, sql } from "@dougbot/db";
 import { cleanNeverAskReason, requireNeverAskReason } from "./ai-governance/never-ask";
 import { recordAudit } from "./audit";
-import { actingFor } from "./audit-chain";
+import { actingFor, withAuditOperation } from "./audit-chain";
 import { caches } from "./cache";
 import { ValidationError } from "./errors";
 import { publishAgentsChanged } from "./events";
@@ -53,13 +53,14 @@ export async function setWorkspaceApprovalsLevel(
     everyAgent ? undefined : eq(agents.approvalsLevelOwn, false),
   );
   // "Nunca perguntar" says why for every agent it lands on (docs/adr/doug-0152-auditable-ai-governance.md, part 2):
-  // the reason given goes to those with none; with none given, each must already have one (Desfazer puts it back).
+  // the reason given goes to those with none; with none given, each that isn't on it already must have one (Desfazer
+  // puts it back; one on it before reasons existed is no new choice).
   const reason = cleanNeverAskReason(options.neverAskReason);
   if (level === "never" && !reason) {
     const [missing] = await db
       .select({ id: agents.id })
       .from(agents)
-      .where(and(followers, sql`coalesce(trim(${agents.neverAskReason}), '') = ''`))
+      .where(and(followers, ne(agents.approvalsLevel, "never"), sql`coalesce(trim(${agents.neverAskReason}), '') = ''`))
       .limit(1);
     if (missing) requireNeverAskReason(null, null);
   }
@@ -81,7 +82,24 @@ export async function setWorkspaceApprovalsLevel(
       .update(agents)
       .set({ approvalsLevel: level, approvalsLevelOwn: false, updatedAt: new Date() })
       .where(followers)
-      .returning({ id: agents.id });
+      .returning({ id: agents.id, name: agents.name });
+    // One change of many agents: a row on each agent's own history, folded into one operation with the workspace's row
+    // (docs/adr/doug-0152-auditable-ai-governance.md).
+    const who = actingFor(actorId);
+    await withAuditOperation(
+      tx,
+      { orgId, kind: "bulk_change", summary: `Approvals level ${level} for ${rows.length} agents`, ...who },
+      async () => {
+        for (const row of rows)
+          await recordAudit(tx, {
+            orgId,
+            ...who,
+            action: "agent.updated",
+            target: { type: "agent", id: row.id },
+            details: { name: row.name, changed: ["approvalsLevel"], approvalsLevel: level, via: "workspace" },
+          });
+      },
+    );
     await recordAudit(tx, {
       orgId,
       ...actingFor(actorId),

@@ -1,5 +1,6 @@
 import type { schema } from "@dougbot/db";
 import {
+  AUDIT_INTEGRITY_RECENT,
   AUDIT_PAGE_MAX,
   AUDIT_QUERY_MAX,
   auditSigningKey,
@@ -82,6 +83,10 @@ const AuditIntegrity = z
   .object({
     ok: z.boolean(),
     checked: z.number().int(),
+    fromSeq: z
+      .number()
+      .int()
+      .openapi({ description: "Where the walk began: 1 for the whole chain, later for the latest rows alone." }),
     headSeq: z.number().int(),
     headHash: z.string().nullable(),
     firstBreak: z
@@ -218,6 +223,10 @@ export function auditRoutes(deps: AppDeps) {
         query: z.object({
           fromSeq: z.coerce.number().int().min(1).optional(),
           toSeq: z.coerce.number().int().min(1).optional(),
+          full: z
+            .enum(["true", "false"])
+            .optional()
+            .openapi({ description: "The whole chain; without it, the latest rows alone (`AUDIT_INTEGRITY_RECENT`)." }),
         }),
       },
       responses: { 200: json(AuditIntegrity), ...errors },
@@ -231,7 +240,10 @@ export function auditRoutes(deps: AppDeps) {
         keyWrapper,
         keyWrappers: [keyWrapper, ...deps.adapters.legacyKeyWrappers],
       });
-      return c.json(await verifyAuditChain(db, orgId, c.req.valid("query"), { publicKey: key.publicKey }), 200);
+      // Bounded unless the whole chain is asked for (doug-0152): a click never walks a long trail at once.
+      const { full, ...range } = c.req.valid("query");
+      const recent = full === "true" ? undefined : AUDIT_INTEGRITY_RECENT;
+      return c.json(await verifyAuditChain(db, orgId, { ...range, recent }, { publicKey: key.publicKey }), 200);
     },
   );
 

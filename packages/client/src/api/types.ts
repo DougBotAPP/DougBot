@@ -8371,6 +8371,8 @@ export interface NotificationLatest {
   names?: string[];
   /** `join_request` from a member's suggestion (ADR 0090): who suggested. */
   suggestedBy?: string;
+  /** `ai_governance` `assessment_new_many`: the agents it told of, named in `names` (ADR doug-0152). */
+  agentIds?: string[];
   /** `computer_disk_full`: the share of the disk in use (0 to 1) and the GB left. */
   diskUse?: number;
   diskFreeGb?: number;
@@ -8484,6 +8486,8 @@ export interface AuditCause {
 export interface AuditIntegrity {
   ok: boolean;
   checked: number;
+  /** Where the walk began: 1 for the whole chain, later when only the latest rows were checked. */
+  fromSeq: number;
   headSeq: number;
   headHash: string | null;
   firstBreak?: { seq: number; why: "missing" | "prev_hash" | "hash" };

@@ -2835,6 +2835,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         return {
           ok: true,
           checked: rows.length,
+          fromSeq: 1,
           headSeq: rows.length,
           headHash: null,
           checkpoints: [],
@@ -2896,6 +2897,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
             available: true as const,
             ok: true,
             checked: 42,
+            fromSeq: 1,
             headSeq: 42,
             headHash: "ab",
             checkpoints: [],

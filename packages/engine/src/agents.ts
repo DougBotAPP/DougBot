@@ -710,8 +710,13 @@ export async function updateAgent(
   const { approvalsLevel, ...given } = input;
   const reason = cleanNeverAskReason(given.neverAskReason);
   const stored = reason === undefined ? given : { ...given, neverAskReason: reason };
-  // "Nunca perguntar" says why (docs/adr/doug-0152-auditable-ai-governance.md, part 2).
-  if (approvalsLevel === "never") requireNeverAskReason(reason, current.neverAskReason);
+  // "Nunca perguntar" says why when it is chosen (docs/adr/doug-0152-auditable-ai-governance.md, part 2). An agent
+  // already on it (set before reasons existed, or resent by a form) isn't refused, but its reason can't be wiped.
+  if (approvalsLevel === "never" && current.approvalsLevel !== "never") {
+    requireNeverAskReason(reason, current.neverAskReason);
+  } else if (reason === null && (approvalsLevel ?? current.approvalsLevel) === "never" && current.neverAskReason) {
+    requireNeverAskReason(null, null);
+  }
   const level = approvalsLevel === undefined ? {} : await approvalsLevelFields(db, orgId, approvalsLevel);
   // No-op detection (docs/adr/doug-0093-stable-cli-session.md): identical profile saves skip DB writes, audit,
   // cache invalidation and pubsub notifications so warm sessions and runners are never disturbed.

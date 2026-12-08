@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, setDefaultTimeout, test } from "bun:test";
 import { verify } from "node:crypto";
-import { and, type DatabaseHandle, eq, schema } from "@dougbot/db";
+import { and, eq, schema } from "@dougbot/db";
 import { aiIncidentsOf, readZip } from "@dougbot/engine";
 import { createLogger } from "../src/logger";
-import { prepareDatabase } from "../src/start";
+import { prepareAuditTrail } from "../src/start";
 import { browser, createTestServer, seedOrg, signUp, type TestServer } from "./harness";
 
 // docs/adr/doug-0152-auditable-ai-governance.md, part 3, fed by parts 1 and 2.
@@ -149,9 +149,9 @@ test("boot: the 2026-11-17 twin loop is annotated, then filed once in the regist
     targetId: "x",
     createdAt: new Date("2026-11-14T10:00:00Z"),
   });
-  const handle = { db: t.db, client: null } as unknown as DatabaseHandle;
-  await prepareDatabase(handle, createLogger("error"), false);
-  await prepareDatabase(handle, createLogger("error"), false);
+  // Behind the listening server since doug-0152's review: the trail's one-time work, run twice, does it once.
+  await prepareAuditTrail(t.db, createLogger("error"));
+  await prepareAuditTrail(t.db, createLogger("error"));
 
   const annotations = await t.db
     .select({ id: schema.auditLog.id })

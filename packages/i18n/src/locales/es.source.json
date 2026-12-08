@@ -51002,6 +51002,12 @@
   "audit.integrity.whole": {
     "value": "Intact. Records checked: {{n}}, up to no. {{head}}."
   },
+  "audit.integrity.recent": {
+    "value": "The latest records are intact: no. {{from}} to no. {{head}}, {{n}} checked."
+  },
+  "audit.integrity.checkAll": {
+    "value": "Verify all records"
+  },
   "audit.integrity.broken": {
     "value": "Broken at record no. {{seq}}."
   },
@@ -67073,6 +67079,21 @@
   },
   "aiGov.neverAsk.save": {
     "value": "Save and never ask"
+  },
+  "aiGov.notice.assessmentNew": {
+    "value": "{{name}} has no impact assessment yet"
+  },
+  "aiGov.notice.assessmentNewMany": {
+    "value": "Agents without an impact assessment: {{count}}"
+  },
+  "aiGov.notice.assessmentReach": {
+    "value": "{{name}} reaches more now. Review its impact assessment."
+  },
+  "aiGov.notice.assessmentOverdue": {
+    "value": "The impact assessment of {{name}} is due for review"
+  },
+  "aiGov.notice.accessReviewOpen": {
+    "value": "Access review {{period}} is open. Keep or cut what each agent may use."
   },
   "aiGov.classes.email": {
     "value": "Email"

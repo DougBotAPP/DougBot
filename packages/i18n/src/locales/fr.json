@@ -21648,6 +21648,8 @@
       "failed": "Impossible de vérifier pour l'instant. Réessayez dans un moment.",
       "empty": "Aucun enregistrement à vérifier pour l'instant.",
       "whole": "Intègre. Enregistrements vérifiés : {{n}}, jusqu'au n° {{head}}.",
+      "recent": "Les enregistrements les plus récents sont intacts : du n° {{from}} au n° {{head}}, {{n}} vérifiés.",
+      "checkAll": "Vérifier tous les enregistrements",
       "broken": "Rupture à l'enregistrement n° {{seq}}.",
       "why": {
         "missing": "Un enregistrement manque.",
@@ -28452,6 +28454,13 @@
       "reasonHint": "Conservé comme trace de cette exception. Les auditeurs le lisent.",
       "reasonPlaceholder": "Exemple : il ne fait que rédiger des posts qu’une personne publie",
       "save": "Enregistrer et ne jamais demander"
+    },
+    "notice": {
+      "assessmentNew": "{{name}} n'a pas encore d'évaluation d'impact",
+      "assessmentNewMany": "Agents sans évaluation d'impact : {{count}}",
+      "assessmentReach": "{{name}} a maintenant plus d'accès. Revois son évaluation d'impact.",
+      "assessmentOverdue": "L'évaluation d'impact de {{name}} est à revoir",
+      "accessReviewOpen": "La revue des accès {{period}} est ouverte. Garde ou retire ce que chaque agent peut utiliser."
     },
     "classes": {
       "email": "E-mail",

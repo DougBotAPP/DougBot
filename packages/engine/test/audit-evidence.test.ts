@@ -173,6 +173,7 @@ describe("the evidence pack", () => {
         available: true,
         ok: true,
         checked: 3,
+        fromSeq: 1,
         headSeq: 3,
         headHash: "ab",
         checkpoints: [],

@@ -21664,6 +21664,8 @@
       "failed": "Impossibile verificare ora. Riprova tra poco.",
       "empty": "Ancora nessun record da verificare.",
       "whole": "Integro. Record controllati: {{n}}, fino al n. {{head}}.",
+      "recent": "I record più recenti sono integri: dal n. {{from}} al n. {{head}}, {{n}} controllati.",
+      "checkAll": "Verifica tutti i record",
       "broken": "Rottura al record n. {{seq}}.",
       "why": {
         "missing": "Manca un record.",
@@ -28461,6 +28463,13 @@
       "reasonHint": "Resta come traccia di questa eccezione. I revisori la leggono.",
       "reasonPlaceholder": "Esempio: scrive solo bozze di post che una persona pubblica",
       "save": "Salva e non chiedere mai"
+    },
+    "notice": {
+      "assessmentNew": "{{name}} non ha ancora una valutazione d'impatto",
+      "assessmentNewMany": "Agenti senza valutazione d'impatto: {{count}}",
+      "assessmentReach": "{{name}} ora raggiunge di più. Rivedi la sua valutazione d'impatto.",
+      "assessmentOverdue": "La valutazione d'impatto di {{name}} va rivista",
+      "accessReviewOpen": "La revisione degli accessi {{period}} è aperta. Mantieni o togli ciò che ogni agente può usare."
     },
     "classes": {
       "email": "Email",

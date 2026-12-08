@@ -21576,6 +21576,8 @@
       "failed": "No se pudo verificar ahora. Inténtalo de nuevo en un momento.",
       "empty": "Aún no hay registros que verificar.",
       "whole": "Íntegro. Registros comprobados: {{n}}, hasta el n.º {{head}}.",
+      "recent": "Los registros más recientes están íntegros: del n.º {{from}} al n.º {{head}}, {{n}} revisados.",
+      "checkAll": "Verificar todos los registros",
       "broken": "Rotura en el registro n.º {{seq}}.",
       "why": {
         "missing": "Falta un registro.",
@@ -28303,6 +28305,13 @@
       "reasonHint": "Queda como registro de esta excepción. Los auditores lo leen.",
       "reasonPlaceholder": "Ejemplo: solo redacta publicaciones que una persona publica",
       "save": "Guardar y nunca preguntar"
+    },
+    "notice": {
+      "assessmentNew": "{{name}} aún no tiene evaluación de impacto",
+      "assessmentNewMany": "Agentes sin evaluación de impacto: {{count}}",
+      "assessmentReach": "{{name}} ahora alcanza más. Revisa su evaluación de impacto.",
+      "assessmentOverdue": "La evaluación de impacto de {{name}} debe revisarse",
+      "accessReviewOpen": "La revisión de accesos {{period}} está abierta. Mantén o quita lo que cada agente puede usar."
     },
     "classes": {
       "email": "Correo",

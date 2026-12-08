@@ -20941,6 +20941,8 @@
       "failed": "Şu anda doğrulanamadı. Birazdan tekrar dene.",
       "empty": "Henüz doğrulanacak kayıt yok.",
       "whole": "Sağlam. Denetlenen kayıt: {{n}}, {{head}} numaraya kadar.",
+      "recent": "En son kayıtlar sağlam: {{from}} numaradan {{head}} numaraya, {{n}} kontrol edildi.",
+      "checkAll": "Tüm kayıtları doğrula",
       "broken": "{{seq}} numaralı kayıtta kopukluk.",
       "why": {
         "missing": "Bir kayıt eksik.",
@@ -27540,6 +27542,13 @@
       "reasonHint": "Bu istisnanın kaydı olarak saklanır. Denetçiler okur.",
       "reasonPlaceholder": "Örnek: yalnızca bir kişinin yayımladığı gönderilerin taslağını yazar",
       "save": "Kaydet ve hiç sorma"
+    },
+    "notice": {
+      "assessmentNew": "{{name}} için henüz etki değerlendirmesi yok",
+      "assessmentNewMany": "Etki değerlendirmesi olmayan ajanlar: {{count}}",
+      "assessmentReach": "{{name}} artık daha fazlasına erişiyor. Etki değerlendirmesini gözden geçir.",
+      "assessmentOverdue": "{{name}} için etki değerlendirmesinin gözden geçirilme zamanı geldi",
+      "accessReviewOpen": "Erişim incelemesi {{period}} açıldı. Her ajanın kullanabileceklerini koru ya da kaldır."
     },
     "classes": {
       "email": "E-posta",

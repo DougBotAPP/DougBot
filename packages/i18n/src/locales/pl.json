@@ -22250,6 +22250,8 @@
       "failed": "Nie udało się teraz sprawdzić. Spróbuj za chwilę.",
       "empty": "Nie ma jeszcze wpisów do sprawdzenia.",
       "whole": "Nienaruszone. Sprawdzone wpisy: {{n}}, do nr {{head}}.",
+      "recent": "Najnowsze wpisy są nienaruszone: od nr {{from}} do nr {{head}}, sprawdzono {{n}}.",
+      "checkAll": "Sprawdź wszystkie wpisy",
       "broken": "Przerwa przy wpisie nr {{seq}}.",
       "why": {
         "missing": "Brakuje wpisu.",
@@ -29164,6 +29166,13 @@
       "reasonHint": "Zostaje jako zapis tego wyjątku. Audytorzy go czytają.",
       "reasonPlaceholder": "Przykład: tylko szkicuje posty, które publikuje człowiek",
       "save": "Zapisz i nigdy nie pytaj"
+    },
+    "notice": {
+      "assessmentNew": "{{name}} nie ma jeszcze oceny wpływu",
+      "assessmentNewMany": "Agenci bez oceny wpływu: {{count}}",
+      "assessmentReach": "{{name}} sięga teraz dalej. Przejrzyj jego ocenę wpływu.",
+      "assessmentOverdue": "Ocena wpływu {{name}} wymaga przeglądu",
+      "accessReviewOpen": "Przegląd dostępów {{period}} jest otwarty. Zostaw lub odbierz to, czego może używać każdy agent."
     },
     "classes": {
       "email": "E-mail",

@@ -18916,6 +18916,8 @@ export const enRest = {
       failed: "Couldn't verify now. Try again in a moment.",
       empty: "No records to verify yet.",
       whole: "Intact. Records checked: {{n}}, up to no. {{head}}.",
+      recent: "The latest records are intact: no. {{from}} to no. {{head}}, {{n}} checked.",
+      checkAll: "Verify all records",
       broken: "Broken at record no. {{seq}}.",
       why: {
         missing: "A record is missing.",

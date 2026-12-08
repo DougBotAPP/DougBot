@@ -1,8 +1,8 @@
 /**
  * Access reviews (docs/adr/doug-0152-auditable-ai-governance.md, part 2): every so many months (quarterly unless the
  * workspace says otherwise, `organization_settings.access_review_every_months`) a review opens with one item per grant
- * an agent holds; a person keeps or cuts each one. Cut removes the grant through `setAgentScopes`, the same door as
- * the agent's page; every decision is an audit row with the person as actor.
+ * an agent holds; a person keeps or cuts each one. Cut deletes exactly that grant, under the item's row lock, with
+ * the permission deciding needs; every decision is an audit row with the person as actor.
  */
 
 import { and, asc, type Database, desc, type Executor, eq, inArray, isNull, schema, sql } from "@dougbot/db";
@@ -11,7 +11,8 @@ import { recordAudit } from "../audit";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { type NotificationDeps, notify } from "../notifications";
 import { isRightHand } from "../right-hand";
-import { listAgentScopes, mailConnectionIds, type ScopeGrant, setAgentScopes } from "../tools/scopes";
+import { openOrg } from "../standing";
+import { forgetAgentScopes, mailConnectionIds } from "../tools/scopes";
 import { requireGovernanceAdmin, requireGovernanceReader } from "./access";
 import { workspaceOwnerIds } from "./assessments";
 import { type AiConnectionGrant, loadAgentReach } from "./inventory";
@@ -202,7 +203,9 @@ export async function openDueAccessReviews(deps: NotificationDeps, now = new Dat
     .selectDistinct({ orgId: agentScopes.orgId })
     .from(agentScopes)
     .innerJoin(agents, and(eq(agents.orgId, agentScopes.orgId), eq(agents.id, agentScopes.agentId)))
-    .where(and(isNull(agents.deletedAt), isNull(agents.archivedAt)));
+    // A workspace closed for deletion, held or suspended is asked nothing (docs/adr/doug-0152-auditable-ai-governance.md).
+    .innerJoin(schema.organizations, eq(schema.organizations.id, agentScopes.orgId))
+    .where(and(isNull(agents.deletedAt), isNull(agents.archivedAt), openOrg));
   let opened = 0;
   for (const { orgId } of orgs) {
     const everyMonths = await accessReviewCadence(db, orgId);
@@ -314,7 +317,7 @@ export async function getAccessReview(
 }
 
 /**
- * Keeps or cuts one grant of an open review: who manages its agent. Cut takes the grant off through `setAgentScopes`
+ * Keeps or cuts one grant of an open review: who manages its agent. Cut deletes that one grant and no other
  * (a grant already gone is recorded as cut); the right hand's grants and mailboxes' or databases' are changed on the
  * agent's page (`aiGov.cutElsewhere`). One audit row per decision.
  */
@@ -343,24 +346,37 @@ export async function decideAccessReviewItem(
   }
   const own = await mailConnectionIds(db, orgId, [item.connectionId]);
   const cuttable = !isRightHand(agent) && !(item.connectionId && own.has(item.connectionId));
-  if (decision === "cut") {
-    if (!cuttable) throw new ValidationError("Change this one on the agent's page", "aiGov.cutElsewhere");
-    const before = await listAgentScopes(db, orgId, item.agentId);
-    const same = (g: ScopeGrant) => g.connectionId === item.connectionId && g.scope === item.scope;
-    // The grants it keeps were granted before and are passed back as they are: only the one cut is checked out.
-    if (before.some(same)) {
-      await setAgentScopes(
-        db,
-        actorId,
-        orgId,
-        item.agentId,
-        before.filter((g) => !same(g)),
-        async () => null,
-      );
-    }
-  }
+  if (decision === "cut" && !cuttable)
+    throw new ValidationError("Change this one on the agent's page", "aiGov.cutElsewhere");
   const decidedAt = new Date();
   await db.transaction(async (tx) => {
+    // The item is locked first, so two decisions on it never cross (docs/adr/doug-0152-auditable-ai-governance.md).
+    const [locked] = await tx
+      .select({ id: accessReviewItems.id })
+      .from(accessReviewItems)
+      .where(eq(accessReviewItems.id, itemId))
+      .for("update");
+    if (!locked) throw new NotFoundError("Review item not found");
+    // Closed meanwhile: nothing changes.
+    if ((await reviewRow(tx, orgId, item.reviewId)).status !== "open")
+      throw new ConflictError("This review is closed", "aiGov.reviewClosed");
+    let removed = 0;
+    if (decision === "cut") {
+      // Cut takes off exactly this grant: the agent's other grants stay as they are, never rewritten or checked
+      // against today's catalog, and the decider needs only what deciding needs (doug-0152, part 2).
+      const gone = await tx
+        .delete(agentScopes)
+        .where(
+          and(
+            eq(agentScopes.orgId, orgId),
+            eq(agentScopes.agentId, item.agentId),
+            item.connectionId ? eq(agentScopes.connectionId, item.connectionId) : isNull(agentScopes.connectionId),
+            eq(agentScopes.scope, item.scope),
+          ),
+        )
+        .returning({ id: agentScopes.id });
+      removed = gone.length;
+    }
     await tx
       .update(accessReviewItems)
       .set({ decision, decidedBy: actorId, decidedAt })
@@ -377,9 +393,12 @@ export async function decideAccessReviewItem(
         connectionId: item.connectionId,
         scope: item.scope,
         decision,
+        // Whether a grant was there to take off (one already gone is recorded as cut all the same).
+        ...(decision === "cut" ? { removed: removed > 0 } : {}),
       },
     });
   });
+  if (decision === "cut") forgetAgentScopes(orgId, item.agentId);
   return {
     id: item.id,
     agentId: item.agentId,

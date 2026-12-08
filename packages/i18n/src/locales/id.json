@@ -20454,6 +20454,8 @@
       "failed": "Belum bisa memeriksa sekarang. Coba lagi sebentar lagi.",
       "empty": "Belum ada catatan untuk diperiksa.",
       "whole": "Utuh. Catatan diperiksa: {{n}}, sampai no. {{head}}.",
+      "recent": "Catatan terbaru utuh: no. {{from}} sampai no. {{head}}, {{n}} diperiksa.",
+      "checkAll": "Periksa semua catatan",
       "broken": "Putus di catatan no. {{seq}}.",
       "why": {
         "missing": "Ada catatan yang hilang.",
@@ -26945,6 +26947,13 @@
       "reasonHint": "Disimpan sebagai catatan pengecualian ini. Auditor membacanya.",
       "reasonPlaceholder": "Contoh: hanya membuat draf postingan yang diterbitkan seseorang",
       "save": "Simpan dan jangan pernah bertanya"
+    },
+    "notice": {
+      "assessmentNew": "{{name}} belum punya penilaian dampak",
+      "assessmentNewMany": "Agen tanpa penilaian dampak: {{count}}",
+      "assessmentReach": "{{name}} kini menjangkau lebih banyak. Tinjau penilaian dampaknya.",
+      "assessmentOverdue": "Penilaian dampak {{name}} perlu ditinjau",
+      "accessReviewOpen": "Tinjauan akses {{period}} dibuka. Pertahankan atau cabut yang boleh dipakai tiap agen."
     },
     "classes": {
       "email": "Surel",

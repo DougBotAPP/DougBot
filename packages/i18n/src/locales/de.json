@@ -21004,6 +21004,8 @@
       "failed": "Prüfen geht gerade nicht. Versuche es gleich noch einmal.",
       "empty": "Noch keine Einträge zu prüfen.",
       "whole": "Intakt. Geprüfte Einträge: {{n}}, bis Nr. {{head}}.",
+      "recent": "Die neuesten Einträge sind intakt: Nr. {{from}} bis Nr. {{head}}, {{n}} geprüft.",
+      "checkAll": "Alle Einträge prüfen",
       "broken": "Bruch bei Eintrag Nr. {{seq}}.",
       "why": {
         "missing": "Ein Eintrag fehlt.",
@@ -27612,6 +27614,13 @@
       "reasonHint": "Bleibt als Nachweis dieser Ausnahme. Prüfer lesen es.",
       "reasonPlaceholder": "Beispiel: Er entwirft nur Beiträge, die eine Person veröffentlicht",
       "save": "Speichern und nie fragen"
+    },
+    "notice": {
+      "assessmentNew": "{{name}} hat noch keine Folgenabschätzung",
+      "assessmentNewMany": "Agenten ohne Folgenabschätzung: {{count}}",
+      "assessmentReach": "{{name}} erreicht jetzt mehr. Prüfe die Folgenabschätzung.",
+      "assessmentOverdue": "Die Folgenabschätzung von {{name}} muss geprüft werden",
+      "accessReviewOpen": "Die Zugriffsprüfung {{period}} ist offen. Behalte oder entziehe, was jeder Agent nutzen darf."
     },
     "classes": {
       "email": "E-Mail",

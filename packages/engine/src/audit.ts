@@ -8,6 +8,8 @@ import {
   GENESIS_HASH,
   isTransaction,
   lockAuditChain,
+  lockAuditChains,
+  uuidCase,
 } from "./audit-chain";
 
 export interface AuditEntry {
@@ -37,7 +39,13 @@ export interface AuditEntry {
  * is held until the caller's transaction ends, so write audit rows late in a long transaction.
  */
 export async function recordAudit(db: Executor, input: AuditEntry) {
-  const entry = attributed(input);
+  // The `uuid` columns as Postgres stores them, so the hash covers what is read back (`uuidCase`, ADR doug-0152).
+  const entry = attributed({
+    ...input,
+    orgId: uuidCase(input.orgId),
+    runId: input.runId ? uuidCase(input.runId) : input.runId,
+    channelId: input.channelId ? uuidCase(input.channelId) : input.channelId,
+  });
   // Through JSON once: what the hash covers is what `jsonb` gives back (no `undefined`, dates as strings).
   const details = JSON.parse(JSON.stringify(entry.details ?? {})) as Record<string, unknown>;
   const operationId = currentAuditOperation();
@@ -82,6 +90,11 @@ export async function auditEveryOrg(
   details: Record<string, unknown>,
 ) {
   const orgs = await tx.select({ id: schema.organizations.id }).from(schema.organizations);
+  // Every workspace's lock, taken in a fixed order before the first row (doug-0152): never crosswise with another.
+  await lockAuditChains(
+    tx,
+    orgs.map((o) => o.id),
+  );
   for (const org of orgs) {
     await recordAudit(tx, { orgId: org.id, actor, action, target: { type: "instance_secret", id: secret }, details });
   }
