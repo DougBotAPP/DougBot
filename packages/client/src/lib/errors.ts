@@ -180,6 +180,7 @@ const KNOWN = {
   "device.share_connected_only": "errors.device.shareConnectedOnly",
   "device.not_home": "errors.device.notHome",
   "machine.not_found": "errors.machine.notFound",
+  "machine_link.same_workspace": "crossMachine.sameWorkspace",
   "machine.name_required": "errors.machine.nameRequired",
   "account.method_unsupported": "errors.machine.accountMethodUnsupported",
   "machine.pairing_invalid": "errors.machine.pairingInvalid",

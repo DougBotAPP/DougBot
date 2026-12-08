@@ -2039,6 +2039,47 @@ export type AuthorType = "person" | "agent";
 export interface ChannelMember {
   type: AuthorType;
   id: string;
+  /**
+   * Agents: the computer it works on (docs/adr/doug-0160-cross-machine-agent-channels.md); null: none. Absent from an
+   * older server.
+   */
+  machine?: ChannelMemberMachine | null;
+}
+
+/** The computer a channel's agent works on. */
+export interface ChannelMemberMachine {
+  id: string;
+  name: string;
+  os: string;
+  online: boolean;
+  /** Another workspace's computer brought in under the same account. */
+  linked: boolean;
+}
+
+/** One of the person's own connected computers in any of their workspaces (`GET /account/machines`). */
+export interface AccountMachine {
+  id: string;
+  name: string;
+  os: string;
+  online: boolean;
+  orgId: string;
+  orgName: string;
+  /** `native`: this workspace's; `linked`: brought in already; `available`: can be brought in. */
+  state: "native" | "linked" | "available";
+}
+
+/** A person's own computer from another workspace brought into this one. */
+export interface MachineLink {
+  id: string;
+  machineId: string;
+  name: string;
+  os: string;
+  online: boolean;
+  sourceOrgId: string;
+  sourceOrgName: string;
+  ownerUserId: string;
+  canRemove: boolean;
+  createdAt: string;
 }
 
 export interface Message {

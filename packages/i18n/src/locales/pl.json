@@ -29150,5 +29150,19 @@
       "without": "Bez AI agenci nie odpowiadają.",
       "later": "Nie teraz"
     }
+  },
+  "crossMachine": {
+    "channelLabel": "Komputery w tej rozmowie",
+    "online": "połączony",
+    "offline": "niepołączony",
+    "worksOn": "Pracuje na {{name}}",
+    "linkedBadge": "z innej przestrzeni roboczej",
+    "linksTitle": "Twoje komputery w innych przestrzeniach roboczych",
+    "linksHint": "Przenieś tu komputer połączony w innej twojej przestrzeni roboczej, żeby ta widziała go i jego stan.",
+    "linksBring": "Przenieś tutaj",
+    "linksRemove": "Usuń stąd",
+    "linksFrom": "Z {{workspace}}",
+    "linksFailed": "Nie udało się zmienić. Spróbuj ponownie.",
+    "sameWorkspace": "Ten komputer jest już w tej przestrzeni roboczej."
   }
 }

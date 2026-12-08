@@ -26820,5 +26820,19 @@
       "without": "AI가 없으면 에이전트가 답하지 않아요.",
       "later": "나중에"
     }
+  },
+  "crossMachine": {
+    "channelLabel": "이 대화의 컴퓨터",
+    "online": "온라인",
+    "offline": "오프라인",
+    "worksOn": "{{name}}에서 작업",
+    "linkedBadge": "다른 워크스페이스에서",
+    "linksTitle": "다른 워크스페이스에 있는 내 컴퓨터",
+    "linksHint": "다른 워크스페이스에서 연결한 컴퓨터를 가져오면 이 워크스페이스에서도 상태를 볼 수 있어요.",
+    "linksBring": "여기로 가져오기",
+    "linksRemove": "여기서 빼기",
+    "linksFrom": "{{workspace}}에서",
+    "linksFailed": "바꾸지 못했어요. 다시 시도해 주세요.",
+    "sameWorkspace": "이 컴퓨터는 이미 이 워크스페이스에 있어요."
   }
 }

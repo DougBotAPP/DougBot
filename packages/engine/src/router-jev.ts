@@ -113,6 +113,7 @@ export function createJevRouterStrategy(options: {
           role: c.role || null,
           about: c.about || null,
           can: c.can ?? null,
+          ...(c.machine ? { computer: c.machine } : {}),
         })),
       };
       const questions: Record<string, unknown> = {
@@ -135,6 +136,7 @@ export function createJevRouterStrategy(options: {
               role: c.role || null,
               about: c.about || null,
               can: c.can ?? null,
+              ...(c.machine ? { computer: c.machine } : {}),
             },
             question: `Should \`agent\` reply to \`latest_message\`? ${whoFor()} Yes when the message speaks to this agent, even when what it asks needs another agent: it can ask that one. When it speaks to no agent in particular, yes when it asks this agent or anyone something its role and what it \`can\` do cover, or follows up on a conversation this agent was just part of (see \`agent_just_talking\`). Also yes when it speaks to all the agents or the whole room ("everyone", "all of you", "gente", "vocês", "agentes") and each one has its own answer about itself (its name, its own usage limit, its status): then every agent should reply. No when it speaks to another agent, even when it names this one as someone to ask, involve or hand over to; when it is for a person; when it is a greeting or small talk not to this agent; and when it speaks to no agent in particular and this agent can't actually help with it, or it is about an app or tool (Sentry, GitHub, the Drive…) that is not in its \`can\`: it has no access to it.`,
           },
@@ -168,7 +170,7 @@ export function createJevRouterStrategy(options: {
         const criteria: Record<string, string> = {};
         for (const c of input.candidates)
           criteria[c.handle] =
-            `${c.name}${c.role ? `, ${c.role}` : ""}${c.about ? `: ${cutText(c.about, 200)}` : ""}${c.can ? ` (can use: ${c.can})` : ""}`;
+            `${c.name}${c.role ? `, ${c.role}` : ""}${c.about ? `: ${cutText(c.about, 200)}` : ""}${c.can ? ` (can use: ${c.can})` : ""}${c.machine ? ` (works on ${c.machine})` : ""}`;
         criteria[NONE] = "No agent should reply.";
         questions.best_agent = {
           type: "choice",

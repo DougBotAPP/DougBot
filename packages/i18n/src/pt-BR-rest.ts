@@ -26721,4 +26721,20 @@ export const ptBRRest = {
       later: "Agora não",
     },
   },
+  /** Agents on several computers of one account (docs/adr/doug-0160-cross-machine-agent-channels.md). */
+  crossMachine: {
+    channelLabel: "Computadores nesta conversa",
+    online: "ligado",
+    offline: "desligado",
+    worksOn: "Trabalha em {{name}}",
+    linkedBadge: "de outro workspace",
+    linksTitle: "Seus computadores em outros workspaces",
+    linksHint:
+      "Traga um computador que você conectou em outro workspace seu, para este ver o computador e como ele está.",
+    linksBring: "Trazer para cá",
+    linksRemove: "Tirar daqui",
+    linksFrom: "De {{workspace}}",
+    linksFailed: "Não deu para mudar. Tente de novo.",
+    sameWorkspace: "Este computador já é deste workspace.",
+  },
 } satisfies LocaleStrings;

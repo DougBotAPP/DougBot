@@ -28438,5 +28438,19 @@
       "without": "Sans IA, les agents ne répondent pas.",
       "later": "Pas maintenant"
     }
+  },
+  "crossMachine": {
+    "channelLabel": "Ordinateurs dans cette conversation",
+    "online": "en ligne",
+    "offline": "hors ligne",
+    "worksOn": "Travaille sur {{name}}",
+    "linkedBadge": "d'un autre espace de travail",
+    "linksTitle": "Vos ordinateurs dans d'autres espaces de travail",
+    "linksHint": "Amenez un ordinateur connecté dans un autre de vos espaces de travail, pour que celui-ci le voie avec son état.",
+    "linksBring": "Amener ici",
+    "linksRemove": "Retirer d'ici",
+    "linksFrom": "De {{workspace}}",
+    "linksFailed": "Impossible de le modifier. Réessayez.",
+    "sameWorkspace": "Cet ordinateur fait déjà partie de cet espace de travail."
   }
 }

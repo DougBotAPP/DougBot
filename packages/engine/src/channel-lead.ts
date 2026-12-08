@@ -5,6 +5,7 @@ import { recordAudit } from "./audit";
 import { caches } from "./cache";
 import { channelPoliciesOf, type OrgChannelLeadMode } from "./channel-policies";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
+import { MULTI_MACHINE_LEAD_LINE } from "./machine-channels";
 import { can, getMembership, requirePermission } from "./organizations";
 import { isRightHand, rightHandId } from "./right-hand";
 
@@ -22,6 +23,13 @@ export const CHANNEL_LEAD_PROMPT = [
   "- Do not repeat work another member is already doing; handle directly only what is simple or clearly yours.",
   "- Consolidate delegated results into one clear, direct answer for the person.",
 ].join("\n");
+
+/**
+ * The lead's guidance for this turn: with the channel's agents on two or more computers, also to split big work across
+ * them in parallel (docs/adr/doug-0160-cross-machine-agent-channels.md §2).
+ */
+export const channelLeadPrompt = (spansComputers: boolean) =>
+  spansComputers ? `${CHANNEL_LEAD_PROMPT}\n${MULTI_MACHINE_LEAD_LINE}` : CHANNEL_LEAD_PROMPT;
 
 /** The cache key `setChannelLeadMode` and `updateOrgSettings` drop when the mode changes. */
 export const channelLeadModeCacheKey = (orgId: string) => `${orgId}:channel-lead`;

@@ -92,6 +92,7 @@ import type {
   AccountDeletionPlan,
   AccountLoginStart,
   AccountLoginStatus,
+  AccountMachine,
   ActiveRun,
   AdminAsk,
   Agent,
@@ -317,6 +318,7 @@ import type {
   MachineAccessReduce,
   MachineAccount,
   MachineAccountKind,
+  MachineLink,
   MachineOutages,
   MachinePause,
   MachineTask,
@@ -2033,6 +2035,14 @@ export interface ApiClient {
     desktopLatest(target: string, arch: string): Promise<DesktopRelease | null>;
     /** Offline computers that agents wait for, and where they could move. */
     outages(orgId: string): Promise<MachineOutages>;
+    /** The person's own computers in every workspace they are in, and whether each is in this one (doug-0160). */
+    accountMachines(orgId: string): Promise<AccountMachine[]>;
+    /** People's own computers from their other workspaces brought into this one. */
+    links(orgId: string): Promise<MachineLink[]>;
+    /** Brings one of your own computers from another workspace into this one. */
+    link(orgId: string, machineId: string): Promise<MachineLink>;
+    /** Takes a brought computer out of this workspace (its owner or an administrator). */
+    unlink(orgId: string, machineId: string): Promise<void>;
     /** A computer's line: the turns working on it and the runs waiting for room, in order. */
     queue(orgId: string, machineId: string): Promise<ComputerQueue>;
     /** Moves waiting agents off an offline computer (their waiting runs follow where they can). */

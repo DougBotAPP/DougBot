@@ -27014,5 +27014,19 @@
       "without": "没有 AI，智能体不会回复。",
       "later": "暂时不用"
     }
+  },
+  "crossMachine": {
+    "channelLabel": "这个对话里的电脑",
+    "online": "在线",
+    "offline": "离线",
+    "worksOn": "在 {{name}} 上工作",
+    "linkedBadge": "来自另一个工作区",
+    "linksTitle": "你在其他工作区的电脑",
+    "linksHint": "把你在其他工作区连接的电脑带到这里，这个工作区就能看到它和它的状态。",
+    "linksBring": "带到这里",
+    "linksRemove": "从这里移除",
+    "linksFrom": "来自 {{workspace}}",
+    "linksFailed": "无法更改。请再试一次。",
+    "sameWorkspace": "这台电脑已经在这个工作区里了。"
   }
 }
