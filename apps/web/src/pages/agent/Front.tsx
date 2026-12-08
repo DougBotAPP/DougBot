@@ -2,9 +2,12 @@ import type { Agent } from "@dougbot/client";
 import {
   addDm,
   useAgentAccess,
+  useAgentBrain,
   useAgentDetail,
+  useAiStatus,
   useApi,
   useChannels,
+  useModels,
   useProposals,
   useRuns,
   useTeam,
@@ -18,7 +21,7 @@ import { usageShown } from "@dougbot/client/lib/plan-usage";
 import { agentFaceWord, agentStatusText } from "@dougbot/client/lib/presence";
 import { pendingOnAgent } from "@dougbot/client/lib/proposals";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
-import { labShape } from "@dougbot/client/lib/simple-mode";
+import { exactAi, labShape } from "@dougbot/client/lib/simple-mode";
 import { supervisorOf } from "@dougbot/client/lib/team-views";
 import { excerpt } from "@dougbot/client/lib/text";
 import {
@@ -461,6 +464,11 @@ function Facts({
     <BrainIcon kind={thinks.kind} size={14} />
   ) : null;
   const picksAi = viewer !== "member";
+  // The effort beside a chosen model, as the simple page says it (`exactAi`); only who picks the AI reads it.
+  const brain = useAgentBrain(org.id, agent.id, picksAi && !underBlocks).data;
+  const models = useModels().data?.models ?? [];
+  const status = useAiStatus(org.id).data;
+  const effort = exactAi(agent, { t, models, ...(status ? { status } : {}), effort: brain?.effort ?? null }).effort;
   const [picking, setPicking] = useState(false);
   const openPanel = useOpenAgentPanel();
 
@@ -516,9 +524,16 @@ function Facts({
           onOpen={picksAi ? () => setPicking(true) : undefined}
           openLabel={t("aiPanel.change")}
         >
-          <span className="agf-chip" title={thinks.text === thinks.short ? undefined : thinks.text}>
-            {mark}
-            {thinks.short}
+          <span className="agf-chips">
+            <span className="agf-chip" title={thinks.text === thinks.short ? undefined : thinks.text}>
+              {mark}
+              {thinks.short}
+            </span>
+            {effort && (
+              <span className="agf-chip">
+                {t("simpleMode.ai.effort", { effort: t(`agentPage.work.brain.effortsLower.${effort}`) })}
+              </span>
+            )}
           </span>
         </FactRow>
       )}
