@@ -33,7 +33,12 @@ describe("marketplace routes", () => {
       bots: { id: string; slug: string }[];
       skills: { id: string; slug: string }[];
       editableAgents: { id: string; handle: string; isRightHand: boolean }[];
-      permissions: { canImportBots: boolean; canInstallTeamSkills: boolean; canPublish: boolean };
+      permissions: {
+        canImportBots: boolean;
+        canInstallTeamSkills: boolean;
+        canPublish: boolean;
+        canSendToFeed: boolean;
+      };
     };
     expect(catalog.bots).toHaveLength(12);
     expect(catalog.operations.length).toBeGreaterThan(0);
@@ -42,6 +47,7 @@ describe("marketplace routes", () => {
       canImportBots: true,
       canInstallTeamSkills: true,
       canPublish: true,
+      canSendToFeed: false,
     });
 
     // POST bot import (1-click) and second import handle collision.
