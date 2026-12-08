@@ -617,7 +617,7 @@ const CSV_HEADER = [
  * One CSV cell: a text a spreadsheet would read as a formula (`=`, `+`, `-`, `@`, tab, carriage return first) gets a
  * leading `'`, then RFC 4180 quoting where a comma, quote or line break needs it.
  */
-function csvCell(value: unknown): string {
+export function csvCell(value: unknown): string {
   let text = value === null || value === undefined ? "" : String(value);
   if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
@@ -628,7 +628,8 @@ const detailText = (row: AuditRow, key: string) => {
   return typeof v === "string" ? v : "";
 };
 
-function auditCsv(rows: AuditRow[]): string {
+/** Rows as the export's CSV (also the evidence pack's trail, docs/adr/doug-0152-auditable-ai-governance.md). */
+export function auditCsv(rows: AuditRow[]): string {
   const lines = rows.map((r) =>
     [
       r.id,
@@ -654,6 +655,27 @@ function auditCsv(rows: AuditRow[]): string {
 }
 
 /**
+ * Up to `max` rows newest first, read page by page through `listAudit` (so with its permission and masking), and
+ * whether more were left out.
+ */
+export async function collectAudit(
+  db: Database,
+  actorId: string,
+  orgId: string,
+  filter: Omit<AuditFilter, "before" | "limit">,
+  max: number,
+): Promise<{ rows: AuditRow[]; truncated: boolean }> {
+  const rows: AuditRow[] = [];
+  let before: string | undefined;
+  do {
+    const page = await listAudit(db, actorId, orgId, { ...filter, before, limit: AUDIT_PAGE_MAX });
+    rows.push(...page.rows);
+    before = page.next ?? undefined;
+  } while (before && rows.length < max);
+  return { rows: rows.slice(0, max), truncated: rows.length > max || before !== undefined };
+}
+
+/**
  * The audit log as a file, newest first, at most `AUDIT_EXPORT_MAX` rows. Read page by page through `listAudit`, so
  * the file holds exactly what its reader is shown there: the same permission, hidden titles, others' own connections
  * and masked secrets.
@@ -665,14 +687,7 @@ export async function exportAudit(
   filter: Omit<AuditFilter, "before" | "limit"> = {},
   format: AuditExportFormat = "csv",
 ): Promise<{ filename: string; contentType: string; body: string }> {
-  const rows: AuditRow[] = [];
-  let before: string | undefined;
-  do {
-    const page = await listAudit(db, actorId, orgId, { ...filter, before, limit: AUDIT_PAGE_MAX });
-    rows.push(...page.rows);
-    before = page.next ?? undefined;
-  } while (before && rows.length < AUDIT_EXPORT_MAX);
-  const kept = rows.slice(0, AUDIT_EXPORT_MAX);
+  const { rows: kept } = await collectAudit(db, actorId, orgId, filter, AUDIT_EXPORT_MAX);
   const name = `audit-${orgId.slice(0, 8)}`;
   if (format === "json") {
     return {
