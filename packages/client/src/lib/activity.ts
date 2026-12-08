@@ -223,6 +223,7 @@ const BUILTIN: Record<string, ActivityKind> = {
   person_browser: "browsing",
   person_browser_read: "browsing",
   person_browser_do: "browsing",
+  person_browser_hand_over: "browsing",
   // Finding which apps can be connected, and a command as the computer's administrator (docs/adr/doug-0064-admin-commands.md).
   apps_catalog: "findingTools",
   run_as_admin: "runningCommandAny",
@@ -235,6 +236,7 @@ const BUILTIN: Record<string, ActivityKind> = {
   // A piece sent to the team's review and its brief (docs/adr/doug-0015-team-work-review.md).
   send_for_review: "requestingReview",
   set_review_brief: "requestingReview",
+  find_reviews: "readingIssues",
   // The video studio: its styles shown as a card, the house's sound bank, and an edit's timeline beside the review.
   present_video_templates: "showingVideoStyles",
   search_audio_bank: "findingSounds",

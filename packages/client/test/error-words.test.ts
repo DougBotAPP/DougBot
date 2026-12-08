@@ -427,6 +427,9 @@ const PLAIN_LINE = new Set([
   "artifact.not_picture",
   // Only an agent marks a file a draft, and only its own (docs/adr/doug-0036-drive-folders.md): its tool call reads it.
   "drive.draft_forbidden",
+  // Only an agent changes a reminder in place (`schedule_reminder` with `replaces`, issue #414): its tool call reads it.
+  "reminder.has_action",
+  "reminder.nothing_to_change",
   // The companies' request form (`/empresas`) checks these fields before it sends, in Portuguese as the server says
   // them, and the team's list offers only its own steps; the list words a client code refused itself
   // (`companies.list.codeTaken`, `codeInvalid`).
@@ -522,6 +525,8 @@ const PLAIN_LINE = new Set([
   "avatar.portrait",
   // An agent's photo is picked, cropped square and sent by the app as a JPEG, PNG or WebP well under the limit: a
   // refusal is a fault of the app, not a choice the person can fix.
+  // An agent's mailbox opens only the folders the app lists (docs/adr/doug-0134-agent-mailbox.md).
+  "agent_mail.folder",
   "agent_photo.empty",
   "agent_photo.file",
   "agent_photo.too_large",

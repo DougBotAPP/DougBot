@@ -12971,6 +12971,10 @@
       "label": "Posten",
       "description": "Op het account posten, met afbeeldingen of een video uit de Drive. Een post verwijderen vraagt om goedkeuring."
     },
+    "x_dm_write": {
+      "label": "Directe berichten sturen",
+      "description": "Een direct bericht van het account aan één persoon opstellen. Elk bericht is een kaart die pas verstuurd wordt als iemand op Versturen drukt."
+    },
     "threads_posts_read": {
       "label": "Posts lezen",
       "description": "De posts van het account lezen, met reacties, vermeldingen en resultaten."
@@ -17718,6 +17722,7 @@
       "get_users": "Mensen weergeven",
       "list_documents": "Documenten weergeven",
       "send_message": "Bericht sturen",
+      "send_direct_message": "Direct bericht sturen",
       "post_message": "Bericht posten",
       "schedule_message": "Bericht plannen",
       "updates_slack_message": "Bericht bewerken",
@@ -19220,7 +19225,17 @@
       "metaUnsupported": "Een nummer op de officiële API van Meta kan dit niet.",
       "noPix": "Voeg eerst een Pix-sleutel toe in de instellingen van het nummer.",
       "shortcutTaken": "Een ander snel antwoord gebruikt deze snelkoppeling al.",
-      "voiceUnavailable": "Spraak is nu niet beschikbaar. Probeer het zo meteen opnieuw."
+      "voiceUnavailable": "Spraak is nu niet beschikbaar. Probeer het zo meteen opnieuw.",
+      "suggestionStale": "Deze suggestie is al verstuurd of gewijzigd."
+    },
+    "agentMail": {
+      "off": "Mailboxen voor agenten staan hier niet aan.",
+      "exists": "Deze agent heeft al een mailbox.",
+      "invalidAddress": "Gebruik letters, cijfers, koppeltekens of underscores, maximaal 32.",
+      "addressTaken": "Dat adres is al in gebruik. Probeer een ander.",
+      "none": "Deze agent heeft geen mailbox.",
+      "messageNotFound": "Deze e-mail is er niet meer.",
+      "attachmentNotFound": "Deze bijlage is er niet meer."
     },
     "bugReport": {
       "inviteInvalid": "Deze uitnodigingslink werkt niet meer. Vraag een nieuwe aan.",

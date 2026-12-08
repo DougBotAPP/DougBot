@@ -13395,6 +13395,10 @@
       "label": "Pubblicare",
       "description": "Pubblicare sull'account, con immagini o un video dal Drive. Eliminare un post chiede l'approvazione."
     },
+    "x_dm_write": {
+      "label": "Inviare messaggi diretti",
+      "description": "Scrivere la bozza di un messaggio diretto dall'account a una persona. Ognuno è una scheda che parte solo quando qualcuno preme Invia."
+    },
     "threads_posts_read": {
       "label": "Leggere i post",
       "description": "Leggere i post dell'account, le risposte, le menzioni e i risultati."
@@ -18225,6 +18229,7 @@
       "get_users": "Elenca persone",
       "list_documents": "Elenca documenti",
       "send_message": "Invia messaggio",
+      "send_direct_message": "Invia messaggio diretto",
       "post_message": "Pubblica messaggio",
       "schedule_message": "Programma messaggio",
       "updates_slack_message": "Modifica messaggio",
@@ -19756,7 +19761,17 @@
       "metaUnsupported": "Un numero sull'API ufficiale di Meta non può farlo.",
       "noPix": "Aggiungi prima una chiave Pix nelle impostazioni del numero.",
       "shortcutTaken": "Un'altra risposta rapida usa già questa scorciatoia.",
-      "voiceUnavailable": "La voce non è disponibile in questo momento. Riprova tra poco."
+      "voiceUnavailable": "La voce non è disponibile in questo momento. Riprova tra poco.",
+      "suggestionStale": "Questo suggerimento è già stato inviato o modificato."
+    },
+    "agentMail": {
+      "off": "Le caselle di posta degli agenti non sono attive qui.",
+      "exists": "Questo agente ha già una casella di posta.",
+      "invalidAddress": "Usa lettere, numeri, trattini o trattini bassi, fino a 32.",
+      "addressTaken": "Questo indirizzo è già in uso. Provane un altro.",
+      "none": "Questo agente non ha una casella di posta.",
+      "messageNotFound": "Questa email non c'è più.",
+      "attachmentNotFound": "Questo allegato non c'è più."
     },
     "bugReport": {
       "inviteInvalid": "Questo link di invito non funziona più. Chiedine uno nuovo.",

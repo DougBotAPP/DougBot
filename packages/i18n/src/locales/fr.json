@@ -13372,6 +13372,10 @@
       "label": "Publier",
       "description": "Publier sur le compte, avec des images ou une vidéo du Drive. Supprimer un post demande une approbation."
     },
+    "x_dm_write": {
+      "label": "Envoyer des messages privés",
+      "description": "Rédiger un message privé du compte à une personne. Chacun est une carte qui ne part que lorsqu'une personne appuie sur Envoyer."
+    },
     "threads_posts_read": {
       "label": "Lire les posts",
       "description": "Lire les posts du compte, leurs réponses, les mentions et les résultats."
@@ -18209,6 +18213,7 @@
       "get_users": "Lister les personnes",
       "list_documents": "Lister les documents",
       "send_message": "Envoyer un message",
+      "send_direct_message": "Envoyer un message privé",
       "post_message": "Publier un message",
       "schedule_message": "Programmer un message",
       "updates_slack_message": "Modifier un message",
@@ -19740,7 +19745,17 @@
       "metaUnsupported": "Un numéro sur l'API officielle de Meta ne peut pas faire cela.",
       "noPix": "Ajoutez d'abord une clé Pix dans les paramètres du numéro.",
       "shortcutTaken": "Une autre réponse rapide utilise déjà ce raccourci.",
-      "voiceUnavailable": "La voix n'est pas disponible pour le moment. Réessayez dans un instant."
+      "voiceUnavailable": "La voix n'est pas disponible pour le moment. Réessayez dans un instant.",
+      "suggestionStale": "Cette suggestion a déjà été envoyée ou modifiée."
+    },
+    "agentMail": {
+      "off": "Les boîtes mail des agents ne sont pas activées ici.",
+      "exists": "Cet agent a déjà une boîte mail.",
+      "invalidAddress": "Utilisez des lettres, des chiffres, des tirets ou des tirets bas, 32 au maximum.",
+      "addressTaken": "Cette adresse est déjà prise. Essayez-en une autre.",
+      "none": "Cet agent n'a pas de boîte mail.",
+      "messageNotFound": "Cet e-mail n'est plus là.",
+      "attachmentNotFound": "Cette pièce jointe n'est plus là."
     },
     "bugReport": {
       "inviteInvalid": "Ce lien d'invitation ne fonctionne plus. Demandez-en un nouveau.",

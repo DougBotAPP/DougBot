@@ -488,6 +488,7 @@ import { billingHold, standingErrorDetail, standingRefusal } from "./standing";
 import { unansweredNote, withoutSteerNote } from "./steer-framing";
 import { personAskedLately, rerootRun, runStretchOf } from "./stretch";
 import { isStuck, noteStep, STUCK_END_NOTE, STUCK_END_REPLY_NOTE, STUCK_NOTE, type StuckState } from "./stuck";
+import { isT3Tool } from "./t3-code/tools";
 import { archivedAgentsPrompt, FIND_AGENT_TOOL, renamedAgentsPrompt, teammateMeans } from "./team";
 import { linkRunChecks, runChecksForReply } from "./team-actions";
 import { carriesCredential, cliErrorWords, maskCredentials, maskCredentialsExcept, scrubSignIns } from "./tool-detail";
@@ -3135,6 +3136,7 @@ async function executeRunInner(
             : {}),
           ...(deps.blockSpec ? { blockSpec: deps.blockSpec } : {}),
           choices: choicesApply && tools.some((t) => t.name === ASK_CHOICES_TOOL),
+          t3Code: granted.some((t) => isT3Tool(t.name) && !t.connectionId),
           // "What you can do" names the loaded groups: it waits for the judge.
           capabilities: Promise.resolve(judging).then(async () =>
             [

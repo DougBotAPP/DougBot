@@ -12825,6 +12825,10 @@
       "label": "Paylaşma",
       "description": "Drive'dan görseller veya bir videoyla hesapta paylaşır. Gönderi silmek onay ister."
     },
+    "x_dm_write": {
+      "label": "Doğrudan mesaj gönder",
+      "description": "Hesaptan bir kişiye doğrudan mesaj taslağı yazar. Her biri, biri Gönder'e bastığında giden bir karttır."
+    },
     "threads_posts_read": {
       "label": "Gönderileri okuma",
       "description": "Hesabın gönderilerini, yanıtlarını, bahsetmelerini ve sonuçlarını okur."
@@ -17542,6 +17546,7 @@
       "get_users": "Kişileri listele",
       "list_documents": "Belgeleri listele",
       "send_message": "Mesaj gönder",
+      "send_direct_message": "Doğrudan mesaj gönder",
       "post_message": "Mesaj paylaş",
       "schedule_message": "Mesaj zamanla",
       "updates_slack_message": "Mesajı düzenle",
@@ -19044,7 +19049,17 @@
       "metaUnsupported": "Meta resmi API kullanan bir numara bunu yapamaz.",
       "noPix": "Önce numara ayarlarından bir Pix anahtarı ekleyin.",
       "shortcutTaken": "Başka bir hızlı yanıt bu kısayolu zaten kullanıyor.",
-      "voiceUnavailable": "Ses şu anda kullanılamıyor. Birazdan tekrar deneyin."
+      "voiceUnavailable": "Ses şu anda kullanılamıyor. Birazdan tekrar deneyin.",
+      "suggestionStale": "Bu öneri zaten gönderildi veya değişti."
+    },
+    "agentMail": {
+      "off": "Ajan posta kutuları burada açık değil.",
+      "exists": "Bu ajanın zaten bir posta kutusu var.",
+      "invalidAddress": "En fazla 32 harf, rakam, kısa çizgi veya alt çizgi kullanın.",
+      "addressTaken": "Bu adres kullanılıyor. Başka bir tane deneyin.",
+      "none": "Bu ajanın posta kutusu yok.",
+      "messageNotFound": "Bu e-posta artık burada değil.",
+      "attachmentNotFound": "Bu ek artık burada değil."
     },
     "bugReport": {
       "inviteInvalid": "Bu davet bağlantısı artık çalışmıyor. Yenisini isteyin.",

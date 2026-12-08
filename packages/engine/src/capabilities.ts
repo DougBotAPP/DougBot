@@ -272,13 +272,13 @@ function fullGuidance(names: ReadonlySet<string>, loaded: ReadonlySet<string>, n
   if (keep) out.push(keep);
   if (names.has("save_how_to") && names.has("run_code")) {
     out.push(
-      "- A script you will run again goes in `scripts/` in your folder (in the shared folder instead, when your computer has one, if other agents will use it); next time, find it there and reuse it.",
+      "- A script you'll rerun goes in `scripts/` in your folder (or the shared folder, when your computer has one and other agents will use it); reuse it from there next time.",
     );
   }
   if (names.has("product_help")) out.push(productHelpGuidance(names.has("offer_open_page")));
   if (names.has("update_skill")) {
     out.push(
-      "- A skill you used was wrong, missed a step or hit a pitfall: fix it with `update_skill` before your turn ends, in its language (only skills you used).",
+      "- A skill you used was wrong, missed a step or hit a pitfall: fix it with `update_skill` before your turn ends, in its language.",
     );
   }
   // One line for both: every DM's prompt carries it (the size ceiling in turns-eval.test.ts).
@@ -290,7 +290,7 @@ function fullGuidance(names: ReadonlySet<string>, loaded: ReadonlySet<string>, n
   } else if (make) out.push(`- ${make}Never a repository or your CLI's own skills folder (~/.claude/skills…).`);
   if (names.has("request_settings_change")) {
     out.push(
-      "- A skill, a channel or another setting of your own you lack: ask with `request_settings_change`, a card a person approves. Never steps by hand, never a can't.",
+      "- A skill, channel or other setting of your own you lack: `request_settings_change`, a card a person approves. Never by hand, never a can't.",
     );
   }
   if (loaded.has("file_artifacts")) {
@@ -318,7 +318,7 @@ function compactGuidance(names: ReadonlySet<string>, loaded: ReadonlySet<string>
   if (delegation) out.push(delegation);
   if (loaded.has("create_artifact"))
     out.push(
-      `- ${DELIVERABLE_RULE} PDF or Word: create_artifact (\`document\`, its card has "Download PDF")${names.has("upload_file") ? "; a visual piece: HTML to Chrome PDF + upload_file" : ""}.`,
+      `- PDF or Word: create_artifact (\`document\`, its card has "Download PDF")${names.has("upload_file") ? "; a visual piece: HTML to Chrome PDF + upload_file" : ""}.`,
     );
   if (loaded.has("show_block")) out.push(SHOW_BLOCK_GUIDANCE);
   if (loaded.has("run_code"))
@@ -330,7 +330,7 @@ function compactGuidance(names: ReadonlySet<string>, loaded: ReadonlySet<string>
   if (names.has("vault_list")) out.push(noComputer ? VAULT_LIST_GUIDANCE : VAULT_GUIDANCE);
   if (loaded.has("schedule_reminder"))
     out.push(
-      "- Reminders: schedule_reminder (once, in the asker's time zone); routines: create_routine (recurring; `channel` posts there). An existing routine changes with list_routines + update_routine, also when described as how you handle what it does; never say it can't. Confirm the time in the tool's words; ask first (ask_user) when missing or ambiguous, never pick one; a changed reminder is `replaces`, never a second. A routine speaks only on news (`report` when_new); `always` when they want a report every time.",
+      "- Reminders: schedule_reminder (once, the asker's time zone); routines: create_routine (recurring; `channel` posts there). Change one with list_routines + update_routine, also when described as how you handle it; never say it can't. Confirm the time in the tool's words; ask_user when missing or ambiguous, never pick one; a changed reminder is `replaces`, never a second. A routine speaks only on news (`report` when_new); `always` for a report every time.",
     );
   if (loaded.has("keep_running")) out.push(KEEP_RUNNING_GUIDANCE);
   if (loaded.has("schedule_action"))
@@ -373,7 +373,7 @@ export const DELIVERABLE_RULE = "Work to keep is a file (# Follow through), with
 
 /** When a live block fits better than Markdown (ADR 0113), said only where `show_block` is offered. */
 export const SHOW_BLOCK_GUIDANCE =
-  "- Drafting an email, WhatsApp, LinkedIn, Instagram or Slack message to review or send, or presenting an A/B or before/after comparison, a checklist or a post-meeting action list: call `show_block` (`channel_draft`, `compare`, `checklist`, `meeting_actions`) with 1-2 short intro lines instead of raw Markdown headers (Para:/De:/Assunto:).";
+  "- A message draft to review or send (email, WhatsApp, LinkedIn, Instagram, Slack), an A/B or before/after, a checklist or post-meeting actions: `show_block` (`channel_draft`, `compare`, `checklist`, `meeting_actions`) with 1-2 intro lines, never Markdown headers (Para:/De:/Assunto:).";
 
 /**
  * The cards that ask, by the words `# Approvals` and `# Security & data` use for them (a question card, an approval
@@ -410,7 +410,7 @@ function delegationLine(names: ReadonlySet<string>, compact: boolean): string {
   ]
     .filter(Boolean)
     .join(" or ");
-  return `- Another agent's specialty or service: ${find}${how}; never back to whoever asked you, never by @mention.`;
+  return `- Another agent's specialty or service: ${find}${how}, never by @mention.`;
 }
 
 /**

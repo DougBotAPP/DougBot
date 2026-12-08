@@ -9214,6 +9214,11 @@ export const ptBRRest = {
       label: "Postar",
       description: "Postar na conta, com fotos ou um vídeo do Drive. Apagar um post pede aprovação.",
     },
+    x_dm_write: {
+      label: "Enviar mensagens diretas",
+      description:
+        "Redigir uma mensagem direta da conta para uma pessoa. Cada uma é um cartão que só vai quando alguém aperta Enviar.",
+    },
     threads_posts_read: {
       label: "Ler posts",
       description: "Ler os posts da conta, as respostas, menções e resultados.",
@@ -15355,6 +15360,7 @@ export const ptBRRest = {
       get_users: "Listar pessoas",
       list_documents: "Listar documentos",
       send_message: "Enviar mensagem",
+      send_direct_message: "Enviar mensagem direta",
       post_message: "Publicar mensagem",
       schedule_message: "Agendar mensagem",
       updates_slack_message: "Editar mensagem",
@@ -16857,6 +16863,17 @@ export const ptBRRest = {
       noPix: "Cadastre antes uma chave Pix nas configurações do número.",
       shortcutTaken: "Outra resposta rápida já usa este atalho.",
       voiceUnavailable: "A voz não está disponível agora. Tente de novo daqui a pouco.",
+      suggestionStale: "Esta sugestão já foi enviada ou mudou.",
+    },
+    /** An agent's own mailbox (docs/adr/doug-0134-agent-mailbox.md). */
+    agentMail: {
+      off: "As caixas de e-mail dos agentes não estão ligadas aqui.",
+      exists: "Este agente já tem uma caixa de e-mail.",
+      invalidAddress: "Use letras, números, hífens ou sublinhados, até 32.",
+      addressTaken: "Esse endereço já está em uso. Tente outro.",
+      none: "Este agente não tem caixa de e-mail.",
+      messageNotFound: "Este e-mail não está mais aqui.",
+      attachmentNotFound: "Este anexo não está mais aqui.",
     },
     bugReport: {
       inviteInvalid: "Este convite não vale mais. Peça um novo.",

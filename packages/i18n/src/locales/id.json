@@ -12456,6 +12456,10 @@
       "label": "Posting",
       "description": "Posting di akun, dengan gambar atau video dari Drive. Menghapus postingan meminta persetujuan."
     },
+    "x_dm_write": {
+      "label": "Kirim pesan langsung",
+      "description": "Menyusun draf pesan langsung dari akun ke satu orang. Setiap pesan berupa kartu yang baru terkirim saat seseorang menekan Kirim."
+    },
     "threads_posts_read": {
       "label": "Baca postingan",
       "description": "Baca postingan akun, balasannya, sebutan, dan hasilnya."
@@ -17097,6 +17101,7 @@
       "get_users": "Daftar orang",
       "list_documents": "Daftar dokumen",
       "send_message": "Kirim pesan",
+      "send_direct_message": "Kirim pesan langsung",
       "post_message": "Posting pesan",
       "schedule_message": "Jadwalkan pesan",
       "updates_slack_message": "Ubah pesan",
@@ -18568,7 +18573,17 @@
       "metaUnsupported": "Nomor dengan API resmi Meta tidak dapat melakukan ini.",
       "noPix": "Tambahkan kunci Pix di pengaturan nomor terlebih dahulu.",
       "shortcutTaken": "Balasan cepat lain sudah menggunakan pintasan ini.",
-      "voiceUnavailable": "Suara tidak tersedia saat ini. Coba lagi sebentar lagi."
+      "voiceUnavailable": "Suara tidak tersedia saat ini. Coba lagi sebentar lagi.",
+      "suggestionStale": "Saran ini sudah dikirim atau diubah."
+    },
+    "agentMail": {
+      "off": "Kotak surat agen tidak diaktifkan di sini.",
+      "exists": "Agen ini sudah punya kotak surat.",
+      "invalidAddress": "Gunakan huruf, angka, tanda hubung, atau garis bawah, maksimal 32.",
+      "addressTaken": "Alamat itu sudah dipakai. Coba alamat lain.",
+      "none": "Agen ini tidak punya kotak surat.",
+      "messageNotFound": "Email ini sudah tidak ada.",
+      "attachmentNotFound": "Lampiran ini sudah tidak ada."
     },
     "bugReport": {
       "inviteInvalid": "Tautan undangan ini tidak berfungsi lagi. Minta yang baru.",

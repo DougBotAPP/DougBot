@@ -13839,6 +13839,10 @@
       "label": "Publikowanie",
       "description": "Publikowanie na koncie, ze zdjęciami lub filmem z Drive. Usunięcie posta wymaga zatwierdzenia."
     },
+    "x_dm_write": {
+      "label": "Wysyłanie wiadomości prywatnych",
+      "description": "Przygotowanie wiadomości prywatnej z konta do jednej osoby. Każda jest kartą, która wychodzi dopiero, gdy ktoś naciśnie Wyślij."
+    },
     "threads_posts_read": {
       "label": "Czytanie postów",
       "description": "Czytanie postów konta, odpowiedzi, wzmianek i wyników."
@@ -18766,6 +18770,7 @@
       "get_users": "Wyświetl osoby",
       "list_documents": "Wyświetl dokumenty",
       "send_message": "Wyślij wiadomość",
+      "send_direct_message": "Wyślij wiadomość prywatną",
       "post_message": "Opublikuj wiadomość",
       "schedule_message": "Zaplanuj wiadomość",
       "updates_slack_message": "Edytuj wiadomość",
@@ -20330,7 +20335,17 @@
       "metaUnsupported": "Numer korzystający z oficjalnego API Meta nie może tego zrobić.",
       "noPix": "Najpierw dodaj klucz Pix w ustawieniach numeru.",
       "shortcutTaken": "Inna szybka odpowiedź używa już tego skrótu.",
-      "voiceUnavailable": "Głos jest teraz niedostępny. Spróbuj ponownie za chwilę."
+      "voiceUnavailable": "Głos jest teraz niedostępny. Spróbuj ponownie za chwilę.",
+      "suggestionStale": "Ta sugestia została już wysłana lub zmieniona."
+    },
+    "agentMail": {
+      "off": "Skrzynki pocztowe agentów nie są tu włączone.",
+      "exists": "Ten agent ma już skrzynkę pocztową.",
+      "invalidAddress": "Użyj liter, cyfr, łączników lub podkreśleń, maksymalnie 32.",
+      "addressTaken": "Ten adres jest zajęty. Spróbuj innego.",
+      "none": "Ten agent nie ma skrzynki pocztowej.",
+      "messageNotFound": "Tego e-maila już tu nie ma.",
+      "attachmentNotFound": "Tego załącznika już tu nie ma."
     },
     "bugReport": {
       "inviteInvalid": "Ten link z zaproszeniem już nie działa. Poproś o nowy.",

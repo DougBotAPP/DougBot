@@ -12880,6 +12880,10 @@
       "label": "Posten",
       "description": "Auf dem Konto posten, mit Bildern oder einem Video aus dem Drive. Einen Beitrag löschen fragt nach Freigabe."
     },
+    "x_dm_write": {
+      "label": "Direktnachrichten senden",
+      "description": "Eine Direktnachricht vom Konto an eine Person entwerfen. Jede ist eine Karte, die erst rausgeht, wenn jemand auf Senden drückt."
+    },
     "threads_posts_read": {
       "label": "Beiträge lesen",
       "description": "Die Beiträge des Kontos, ihre Antworten, Erwähnungen und Ergebnisse lesen."
@@ -17605,6 +17609,7 @@
       "get_users": "Personen auflisten",
       "list_documents": "Dokumente auflisten",
       "send_message": "Nachricht senden",
+      "send_direct_message": "Direktnachricht senden",
       "post_message": "Nachricht posten",
       "schedule_message": "Nachricht planen",
       "updates_slack_message": "Nachricht bearbeiten",
@@ -19107,7 +19112,17 @@
       "metaUnsupported": "Eine Nummer mit der offiziellen API von Meta kann das nicht.",
       "noPix": "Füge zuerst einen Pix-Schlüssel in den Einstellungen der Nummer hinzu.",
       "shortcutTaken": "Eine andere Schnellantwort verwendet dieses Kürzel bereits.",
-      "voiceUnavailable": "Die Sprachfunktion ist gerade nicht verfügbar. Versuche es gleich noch einmal."
+      "voiceUnavailable": "Die Sprachfunktion ist gerade nicht verfügbar. Versuche es gleich noch einmal.",
+      "suggestionStale": "Dieser Vorschlag wurde schon gesendet oder geändert."
+    },
+    "agentMail": {
+      "off": "Postfächer für Agenten sind hier nicht eingeschaltet.",
+      "exists": "Dieser Agent hat schon ein Postfach.",
+      "invalidAddress": "Verwende Buchstaben, Ziffern, Bindestriche oder Unterstriche, höchstens 32.",
+      "addressTaken": "Diese Adresse ist schon vergeben. Versuche eine andere.",
+      "none": "Dieser Agent hat kein Postfach.",
+      "messageNotFound": "Diese E-Mail ist nicht mehr da.",
+      "attachmentNotFound": "Dieser Anhang ist nicht mehr da."
     },
     "bugReport": {
       "inviteInvalid": "Dieser Einladungslink funktioniert nicht mehr. Bitte um einen neuen.",
