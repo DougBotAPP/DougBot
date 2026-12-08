@@ -648,7 +648,7 @@ export function Composer({
             />
           ) : (
             <>
-              <Glass liquid style={styles.fieldGlass} />
+              <Glass liquid intensity={55} style={styles.fieldGlass} />
               <BottomEdgeGlow insetFraction={0.1} impulse={sendPop.count} style={styles.fieldGlow} />
             </>
           )}
