@@ -1,6 +1,6 @@
 import type { ArtifactRef } from "@dougbot/client";
 import { useArtifact, useMediaOverview } from "@dougbot/client";
-import { Button } from "@dougbot/ui";
+import { Button, Skeleton } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
@@ -20,7 +20,7 @@ export function GenerationStrip({ artifact }: { artifact: ArtifactRef }) {
   // The catalog only for the model's name: the cached overview, never asked for a file no generation made.
   const models = useMediaOverview(org.id, Boolean(g)).data?.models;
   if (!g) return null;
-  // Never the catalog's id ("seedream-5-5"): the name once the catalog is here, the maker's mark alone before.
+  // Never the catalog's id ("seedream-5-5"): the name once the catalog is here, a bar where it will be before.
   const label = models?.find((m) => m.id === g.model)?.label ?? null;
   const facts = [
     g.quality,
@@ -32,23 +32,26 @@ export function GenerationStrip({ artifact }: { artifact: ArtifactRef }) {
     <div className="gen-strip ac-actline">
       <span className="gen-strip__what ac-iconline">
         <ModelMark id={g.model} label={label ?? ""} />
-        {label && <span className="gen-strip__model">{label}</span>}
+        {label ? <span className="gen-strip__model">{label}</span> : !models && <Skeleton shape="line" width={96} />}
         <span className="gen-strip__facts">{facts.join(" · ")}</span>
       </span>
-      <Button
-        size="sm"
-        variant="ghost"
-        icon="sparkle"
-        onClick={() =>
-          void navigate({
-            to: "/org/$orgId/media",
-            params: { orgId: org.id },
-            search: { ref: artifact.id, refKind: g.kind },
-          })
-        }
-      >
-        {t("mediaGen.useInMedia")}
-      </Button>
+      {/* A ghost in a row of actions: its words on the caption's edge when it goes under it. */}
+      <div className="ac-acts">
+        <Button
+          size="sm"
+          variant="ghost"
+          icon="sparkle"
+          onClick={() =>
+            void navigate({
+              to: "/org/$orgId/media",
+              params: { orgId: org.id },
+              search: { ref: artifact.id, refKind: g.kind },
+            })
+          }
+        >
+          {t("mediaGen.useInMedia")}
+        </Button>
+      </div>
     </div>
   );
 }

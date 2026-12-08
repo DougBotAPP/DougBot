@@ -791,7 +791,8 @@
       "meetings.hub.schedule.minutes",
       "audit.integrity.hash",
       "governance.data.protocols.lgpd.name",
-      "liveVoice.settings.gemini"
+      "liveVoice.settings.gemini",
+      "mediaGen.videos"
     ],
     "fr": [
       "wallet.title",
@@ -1431,7 +1432,8 @@
       "aiGov.oversight.exception",
       "aiGov.incidents.fields.cause",
       "governance.data.protocols.lgpd.name",
-      "liveVoice.settings.gemini"
+      "liveVoice.settings.gemini",
+      "mediaGen.images"
     ],
     "de": [
       "skills.computerPick",
@@ -2030,7 +2032,8 @@
       "audit.actor.routine",
       "audit.integrity.hash",
       "governance.data.protocols.lgpd.name",
-      "liveVoice.settings.gemini"
+      "liveVoice.settings.gemini",
+      "mediaGen.videos"
     ],
     "it": [
       "skills.computerPick",

@@ -14491,6 +14491,9 @@
   "files.imageMaking": {
     "value": "Making the image…"
   },
+  "files.videoMaking": {
+    "value": "Making the video…"
+  },
   "files.pdfFrame": {
     "value": "PDF: {{title}}"
   },
@@ -55883,6 +55886,42 @@
   },
   "mediaGen.failed": {
     "value": "The generation failed. The credits went back."
+  },
+  "mediaGen.imageFailed": {
+    "value": "The image didn't work. The credits went back."
+  },
+  "mediaGen.videoFailed": {
+    "value": "The video didn't work. The credits went back."
+  },
+  "mediaGen.failedTitle": {
+    "value": "It didn't work"
+  },
+  "mediaGen.refused": {
+    "value": "The service refused this request"
+  },
+  "mediaGen.creditsBack": {
+    "value": "The credits went back"
+  },
+  "mediaGen.fileGone": {
+    "value": "The file was deleted"
+  },
+  "mediaGen.open": {
+    "value": "Open {{name}}"
+  },
+  "mediaGen.shownAll": {
+    "value": "All"
+  },
+  "mediaGen.images": {
+    "value": "Images"
+  },
+  "mediaGen.videos": {
+    "value": "Videos"
+  },
+  "mediaGen.writePrompt": {
+    "value": "Write"
+  },
+  "mediaGen.leaves": {
+    "value": "Balance {{balance}} → {{left}} left"
   },
   "mediaGen.gallery": {
     "value": "Generations"
