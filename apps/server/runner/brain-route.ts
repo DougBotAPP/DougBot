@@ -1,5 +1,15 @@
 import type { EventEmitter } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -7,6 +17,8 @@ import {
   type BrainRouteRequest,
   isAccountId,
   isAccountKind,
+  PLAN_IMAGE_MAX_BYTES,
+  PLAN_IMAGE_TIMEOUT_MS,
   ROUTE_EFFORTS,
   ROUTE_LIMITS,
   ROUTE_MODELS,
@@ -53,11 +65,12 @@ import { type ChildProcess, spawn } from "./spawn";
 
 /** Only an effort named in the protocol goes on a command line. */
 const effortOf = (req: BrainRouteRequest) => ROUTE_EFFORTS.find((e) => e === req.effort);
-/** The time the request asks for, within the protocol's most. */
-const timeoutOf = (req: BrainRouteRequest) =>
-  typeof req.timeoutMs === "number" && req.timeoutMs > 0
-    ? Math.min(req.timeoutMs, ROUTE_TIMEOUT_MAX_MS)
-    : ROUTE_TIMEOUT_MS;
+/** The time the request asks for, within the protocol's most (a picture's own, `PLAN_IMAGE_TIMEOUT_MS`). */
+const timeoutOf = (req: BrainRouteRequest) => {
+  const most = req.image ? PLAN_IMAGE_TIMEOUT_MS : ROUTE_TIMEOUT_MAX_MS;
+  if (typeof req.timeoutMs === "number" && req.timeoutMs > 0) return Math.min(req.timeoutMs, most);
+  return req.image ? PLAN_IMAGE_TIMEOUT_MS : ROUTE_TIMEOUT_MS;
+};
 
 /** Claude Code's argv for a route; the prompt goes on standard input. */
 export function claudeRouteArgs(o: {
@@ -253,9 +266,17 @@ export async function routeWithPlan(req: BrainRouteRequest, deps: RouteDeps): Pr
   if (typeof req.prompt !== "string" || !req.prompt.trim() || req.prompt.length > ROUTE_LIMITS.prompt) {
     throw new RunnerError("bad_request", "prompt must be a string of at most 32000 characters");
   }
-  const schema = JSON.stringify(req.schema ?? null);
-  if (!isRecord(req.schema) || schema.length > ROUTE_LIMITS.schema) {
-    throw new RunnerError("bad_request", "schema must be a JSON object");
+  if (req.image !== undefined) {
+    if (!isRecord(req.image)) throw new RunnerError("bad_request", "image must be an object");
+    if (req.kind === "claude_code") throw new RunnerError("bad_request", "Claude plans draw no pictures");
+    if (req.image.aspect !== undefined && !(typeof req.image.aspect === "string" && ASPECT.test(req.image.aspect))) {
+      throw new RunnerError("bad_request", "aspect must look like 16:9");
+    }
+  } else {
+    const schema = JSON.stringify(req.schema ?? null);
+    if (!isRecord(req.schema) || schema.length > ROUTE_LIMITS.schema) {
+      throw new RunnerError("bad_request", "schema must be a JSON object");
+    }
   }
   const account = req.account ?? null;
   if (account !== null && !isAccountId(account)) throw new RunnerError("bad_request", "Invalid account id");
@@ -295,6 +316,7 @@ async function route(req: BrainRouteRequest, deps: RouteDeps, home: string | nul
   }
   const dir = mkdtempSync(path.join(deps.tmpDir ?? os.tmpdir(), "agentes-route-"));
   try {
+    if (req.image) return await codexImage(req, { ...deps, dir, home });
     return req.kind === "codex"
       ? await codexRoute(req, { ...deps, dir, home, key })
       : await claudeRoute(req, { ...deps, dir, home });
@@ -364,6 +386,177 @@ async function codexRoute(req: BrainRouteRequest, o: RouteDeps & { dir: string; 
   return { json, model, usage: codexRouteUsage(run.stdout), durationMs: Date.now() - started };
 }
 
+// ── Pictures on a plan (`PLAN_IMAGE_PROTOCOL`, docs/adr/doug-0159-images-from-a-plan.md) ──────────────────────
+
+/** An aspect the request may name. */
+const ASPECT = /^\d{1,2}:\d{1,2}$/;
+const PICTURE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".webp"]);
+
+/** What the model reads: the picture asked for, nothing else to do. The description is the agent's own words. */
+export function planImagePrompt(prompt: string, aspect?: string): string {
+  const shape = aspect ? ` Aspect ratio ${aspect}.` : "";
+  return [
+    "Make exactly one image with your image generation tool from the description below, then stop.",
+    `Don't ask questions, don't write files, don't run commands, don't describe the image back.${shape}`,
+    "",
+    "<description>",
+    prompt,
+    "</description>",
+  ].join("\n");
+}
+
+/** Codex features a picture turns off: everything `CODEX_ROUTE_OFF` turns off but its own image tool. */
+export const CODEX_IMAGE_OFF = CODEX_ROUTE_OFF.filter((f) => f !== "image_generation");
+
+/** Codex's argv for a picture; the prompt goes on standard input (`-`). */
+export function codexImageArgs(o: { lastFile: string }): string[] {
+  return [
+    "exec",
+    "--json",
+    "--ephemeral",
+    "--ignore-user-config",
+    "--skip-git-repo-check",
+    "-s",
+    "read-only",
+    "-c",
+    'model_reasoning_effort="low"',
+    ...CODEX_IMAGE_OFF.flatMap((feature) => ["--disable", feature]),
+    "--enable",
+    "image_generation",
+    "-o",
+    o.lastFile,
+    "-",
+  ];
+}
+
+/** The picture's type from its first bytes; null when it is none the Drive shows. */
+export function pictureType(bytes: Uint8Array): string | null {
+  const b = bytes;
+  if (b.length < 12) return null;
+  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "image/png";
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  const tag = (from: number) => String.fromCharCode(...b.subarray(from, from + 4));
+  if (tag(0) === "RIFF" && tag(8) === "WEBP") return "image/webp";
+  return null;
+}
+
+/** Pictures under `root` (a few levels down) changed since `since`, newest first. */
+export function picturesSince(root: string, since: number, depth = 6): string[] {
+  const found: { file: string; at: number }[] = [];
+  const walk = (dir: string, left: number) => {
+    let names: string[];
+    try {
+      names = readdirSync(dir);
+    } catch {
+      return;
+    }
+    for (const name of names) {
+      const file = path.join(dir, name);
+      let st: ReturnType<typeof statSync>;
+      try {
+        st = statSync(file);
+      } catch {
+        continue;
+      }
+      if (st.isDirectory()) {
+        if (left > 0) walk(file, left - 1);
+      } else if (st.isFile() && PICTURE_EXTENSIONS.has(path.extname(name).toLowerCase()) && st.mtimeMs >= since) {
+        found.push({ file, at: st.mtimeMs });
+      }
+    }
+  };
+  walk(root, depth);
+  return found.sort((a, b) => b.at - a.at).map((f) => f.file);
+}
+
+/** A picture named in the CLI's JSON events: a saved path, or the image itself (`result`, base64). */
+export function pictureInEvents(stdout: string): { path?: string; base64?: string } | null {
+  for (const line of stdout.split("\n").reverse()) {
+    let ev: unknown;
+    try {
+      ev = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    const item = isRecord(ev) && isRecord(ev.item) ? ev.item : null;
+    if (!item || !/image/i.test(String(item.type ?? ""))) continue;
+    for (const key of ["savedPath", "saved_path", "path"]) {
+      const v = item[key];
+      if (typeof v === "string" && PICTURE_EXTENSIONS.has(path.extname(v).toLowerCase())) return { path: v };
+    }
+    if (typeof item.result === "string" && item.result.length > 100) return { base64: item.result };
+  }
+  return null;
+}
+
+/** The first picture of `files` the Drive shows, read and checked; removed from where the CLI kept it. */
+function takePicture(files: string[], made?: { path?: string; base64?: string } | null) {
+  if (made?.base64) {
+    const bytes = Buffer.from(made.base64, "base64");
+    const contentType = pictureType(bytes);
+    if (contentType && bytes.byteLength <= PLAN_IMAGE_MAX_BYTES) return { base64: made.base64, contentType };
+  }
+  for (const file of made?.path ? [made.path, ...files] : files) {
+    let bytes: Buffer;
+    try {
+      if (statSync(file).size > PLAN_IMAGE_MAX_BYTES) {
+        throw new RunnerError("too_large", "The picture is larger than a reply carries");
+      }
+      bytes = readFileSync(file);
+    } catch (error) {
+      if (error instanceof RunnerError) throw error;
+      continue;
+    }
+    const contentType = pictureType(bytes);
+    if (!contentType) continue;
+    try {
+      unlinkSync(file);
+    } catch {
+      // kept where the CLI put it
+    }
+    return { base64: bytes.toString("base64"), contentType };
+  }
+  return null;
+}
+
+/**
+ * One picture on a ChatGPT plan: `codex exec` with only its image tool on, in an empty folder. Codex keeps what it
+ * draws in `$CODEX_HOME/generated_images/…` (its events may also name it); the newest picture there since the start is
+ * the answer, taken out of that folder. One route per sign-in at a time, so no other turn draws there meanwhile.
+ */
+async function codexImage(req: BrainRouteRequest, o: RouteDeps & { dir: string; home: string | null }) {
+  const env = withoutContainers(o.home ? accountEnv("codex", o.home) : process.env);
+  const codexHome = env.CODEX_HOME ?? path.join(env.HOME ?? os.homedir(), ".codex");
+  const lastFile = path.join(o.dir, "last.txt");
+  const started = Date.now();
+  const run = await runCli(o.codexCommand ?? ["codex"], codexImageArgs({ lastFile }), {
+    cwd: o.dir,
+    env,
+    input: planImagePrompt(req.prompt, req.image?.aspect),
+    timeoutMs: o.timeoutMs ?? timeoutOf(req),
+    signal: o.signal,
+  });
+  // A clock a little behind the file system's: a second of slack.
+  const files = picturesSince(path.join(codexHome, "generated_images"), started - 1000);
+  const image = takePicture(files, pictureInEvents(run.stdout));
+  if (!image) throw new RunnerError("internal", `Codex made no picture${planImageWhy(run.stdout) ?? run.why(started)}`);
+  return { json: {}, model: "codex", usage: codexRouteUsage(run.stdout), durationMs: Date.now() - started, image };
+}
+
+/** Why a plan drew nothing, when its events say (a plan's image limit, a refusal), in its own words, short. */
+function planImageWhy(stdout: string): string | null {
+  for (const line of stdout.split("\n").reverse()) {
+    try {
+      const ev = JSON.parse(line) as { type?: unknown; error?: { message?: unknown }; message?: unknown };
+      const said = ev.type === "turn.failed" ? ev.error?.message : ev.type === "error" ? ev.message : undefined;
+      if (typeof said === "string" && said.trim()) return `: ${said.trim().slice(0, 300)}`;
+    } catch {
+      // not an event
+    }
+  }
+  return null;
+}
+
 /** The CLIs a route runs (`GEMINI_ROUTE_PROTOCOL` added Antigravity's). */
 const ROUTE_KINDS = ["claude_code", "codex", "antigravity"] as const;
 
@@ -383,11 +576,27 @@ const agyRouteAgent = () =>
     "",
   ].join("\n");
 
+/** The agent a Gemini picture runs as: its image tool alone, no commands, never a subagent, no MCP server. */
+export const AGY_IMAGE_AGENT = "agenteschat-image";
+const agyImageAgent = () =>
+  [
+    "---",
+    `name: ${AGY_IMAGE_AGENT}`,
+    "description: Draws one picture.",
+    "tools: [generate_image]",
+    "mainAgent: true",
+    "subagent: false",
+    "commandExecutionPolicy: off",
+    "---",
+    "Make exactly one image with generate_image from the description you get. Never read or write other files, run commands, browse or start other agents.",
+    "",
+  ].join("\n");
+
 /** A Gemini model as `agy models` names it (`gemini-4-hydrogen-medium`); anything else answers with the account's default. */
 const AGY_MODEL = /^[a-z0-9][a-z0-9.-]{1,79}$/;
 
 /** `agy`'s argv for a route: the prompt is an argument (`-p` reads no standard input). */
-export function agyRouteArgs(o: { prompt: string; model?: string; effort?: string }): string[] {
+export function agyRouteArgs(o: { prompt: string; model?: string; effort?: string; image?: boolean }): string[] {
   return [
     "-p",
     o.prompt,
@@ -395,8 +604,10 @@ export function agyRouteArgs(o: { prompt: string; model?: string; effort?: strin
     "stream-json",
     "--sandbox",
     "--disable-slash-commands",
+    // A picture's agent has its image tool alone, which print mode would otherwise stop to ask about.
+    ...(o.image ? ["--dangerously-skip-permissions"] : []),
     "--agent",
-    AGY_ROUTE_AGENT,
+    o.image ? AGY_IMAGE_AGENT : AGY_ROUTE_AGENT,
     ...(o.model ? ["--model", o.model] : []),
     // A model whose slug names its level (`…-low`) takes no effort of its own.
     ...(o.effort && !(o.model && /-(?:low|medium|high|xhigh)$/.test(o.model)) ? ["--effort", o.effort] : []),
@@ -467,12 +678,41 @@ async function agyRoute(req: BrainRouteRequest, deps: RouteDeps, account: string
     const home = path.join(dir, "home");
     const cwd = path.join(dir, "work");
     placeAgySignIn(home, held);
-    const agent = path.join(home, ".gemini", "config", "agents", AGY_ROUTE_AGENT, "agent.md");
+    const agentName = req.image ? AGY_IMAGE_AGENT : AGY_ROUTE_AGENT;
+    const agent = path.join(home, ".gemini", "config", "agents", agentName, "agent.md");
     mkdirSync(path.dirname(agent), { recursive: true, mode: 0o700 });
-    writeFileSync(agent, agyRouteAgent(), { mode: 0o600 });
+    writeFileSync(agent, req.image ? agyImageAgent() : agyRouteAgent(), { mode: 0o600 });
     mkdirSync(cwd, { mode: 0o700 });
     const model = typeof req.model === "string" && AGY_MODEL.test(req.model) ? req.model : undefined;
     const started = Date.now();
+    if (req.image) {
+      // Its home and folder are this picture's alone: whatever it saved is in `dir`.
+      const run = await runCli(
+        deps.agyCommand ?? [AGY_BIN],
+        agyRouteArgs({
+          prompt: planImagePrompt(req.prompt, req.image.aspect),
+          image: true,
+          ...(model ? { model } : {}),
+        }),
+        {
+          cwd,
+          env: accountEnv("antigravity", home, withoutContainers(process.env)),
+          input: "",
+          timeoutMs: deps.timeoutMs ?? timeoutOf(req),
+          signal: deps.signal,
+        },
+      );
+      const image = takePicture(picturesSince(dir, started - 1000, 10));
+      if (!image) throw new RunnerError("internal", `Gemini made no picture${run.why(started)}`);
+      const said = agyRouteAnswer(`${run.stdout}`, model);
+      return {
+        json: {},
+        model: (said?.model ?? model ?? "gemini").slice(0, 100),
+        usage: said?.usage ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        durationMs: Date.now() - started,
+        image,
+      };
+    }
     const run = await runCli(
       deps.agyCommand ?? [AGY_BIN],
       agyRouteArgs({

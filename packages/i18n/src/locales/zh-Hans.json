@@ -22644,6 +22644,11 @@
       "monthlyHint": "这个智能体每月可用于生成媒体的积分。0 表示关闭。",
       "askAbove": "超过此值时请求审批",
       "askAboveHint": "更贵的生成会在聊天中变成审批请求。留空则从不请求。",
+      "via": "生成图片使用",
+      "viaHint": "钱包积分，或在「AI 账号」中已登录到连接电脑的 ChatGPT（Codex）或 Gemini 订阅。使用订阅时，图片不消耗积分，只占用套餐自身的额度。",
+      "viaWallet": "钱包积分",
+      "viaCodex": "ChatGPT 订阅（Codex）",
+      "viaGemini": "Gemini 订阅",
       "never": "从不请求",
       "spent": "本月已用 {{spent}} / {{monthly}} 积分"
     }

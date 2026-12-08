@@ -1258,6 +1258,8 @@ export interface Agent {
   mediaMonthlyCredits?: number;
   /** A generation above this many credits waits for approval; null: never asks. */
   mediaAskAbove?: number | null;
+  /** Where its `generate_image` draws (docs/adr/doug-0159-images-from-a-plan.md). */
+  mediaImageVia?: "wallet" | "codex" | "antigravity";
   /** Its voice on calls and when it tells a message (ADR doug-0006); absent from a server without live voice. */
   voice?: string;
   /** A person picked its voice (else it is the one its id gives). */
@@ -1493,6 +1495,8 @@ export interface AgentInput {
   /** Media generation's monthly credits and approval threshold (ADR doug-0011); who manages agents. */
   mediaMonthlyCredits?: number;
   mediaAskAbove?: number | null;
+  /** Where its `generate_image` draws (docs/adr/doug-0159-images-from-a-plan.md). */
+  mediaImageVia?: "wallet" | "codex" | "antigravity";
   /** Its voice (ADR doug-0006); null: the one its id gives. Its owner or an admin. */
   voice?: string | null;
   /** Its house voice (docs/adr/doug-0036-house-voice.md); null: one like its GPT-Live voice. */

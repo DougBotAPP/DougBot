@@ -23916,6 +23916,11 @@
       "monthlyHint": "Quanto questo agente può spendere in un mese per generare media. 0 lo disattiva.",
       "askAbove": "Chiedi l'approvazione sopra",
       "askAboveHint": "Una generazione più costosa diventa una richiesta di approvazione nella chat. Vuoto: non chiede mai.",
+      "via": "Crea immagini con",
+      "viaHint": "Crediti del Portafoglio, oppure l’abbonamento ChatGPT (Codex) o Gemini collegato su un computer in Account IA. Con un abbonamento le immagini non consumano crediti, solo i limiti del piano.",
+      "viaWallet": "Crediti del Portafoglio",
+      "viaCodex": "Abbonamento ChatGPT (Codex)",
+      "viaGemini": "Abbonamento Gemini",
       "never": "Non chiede mai",
       "spent": "{{spent}} di {{monthly}} crediti usati questo mese"
     }

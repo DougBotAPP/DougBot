@@ -22467,6 +22467,11 @@
       "monthlyHint": "이 에이전트가 한 달 동안 미디어 생성에 쓸 수 있는 양이에요. 0이면 꺼져요.",
       "askAbove": "이 금액을 넘으면 승인 요청",
       "askAboveHint": "이보다 비싼 생성은 채팅에서 승인 요청이 돼요. 비워 두면 요청하지 않아요.",
+      "via": "이미지 생성에 사용",
+      "viaHint": "지갑 크레딧, 또는 AI 계정에서 연결된 컴퓨터에 로그인한 ChatGPT(Codex)나 Gemini 구독. 구독을 쓰면 이미지에 크레딧이 들지 않고 요금제 한도만 씁니다.",
+      "viaWallet": "지갑 크레딧",
+      "viaCodex": "ChatGPT 구독(Codex)",
+      "viaGemini": "Gemini 구독",
       "never": "요청 안 함",
       "spent": "이번 달 {{monthly}} 크레딧 중 {{spent}} 사용"
     }

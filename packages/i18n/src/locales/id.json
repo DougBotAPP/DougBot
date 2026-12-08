@@ -22575,6 +22575,11 @@
       "monthlyHint": "Berapa banyak yang boleh dipakai agen ini untuk membuat media dalam sebulan. 0 mematikannya.",
       "askAbove": "Minta persetujuan di atas",
       "askAboveHint": "Pembuatan yang lebih mahal menjadi permintaan persetujuan di chat. Kosong: tidak pernah meminta.",
+      "via": "Buat gambar dengan",
+      "viaHint": "Kredit Dompet, atau langganan ChatGPT (Codex) atau Gemini yang masuk di komputer terhubung di Akun AI. Dengan langganan, gambar tidak memakai kredit, hanya batas paket itu sendiri.",
+      "viaWallet": "Kredit Dompet",
+      "viaCodex": "Langganan ChatGPT (Codex)",
+      "viaGemini": "Langganan Gemini",
       "never": "Tidak pernah meminta",
       "spent": "{{spent}} dari {{monthly}} kredit terpakai bulan ini"
     }

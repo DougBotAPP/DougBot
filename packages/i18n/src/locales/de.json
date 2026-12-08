@@ -23163,6 +23163,11 @@
       "monthlyHint": "Wie viel dieser Agent im Monat für Medien ausgeben darf. 0 schaltet es ab.",
       "askAbove": "Freigabe anfragen ab",
       "askAboveHint": "Eine teurere Erstellung wird zu einer Freigabeanfrage im Chat. Leer: Es wird nie gefragt.",
+      "via": "Bilder erstellen mit",
+      "viaHint": "Wallet-Credits oder das ChatGPT- (Codex) bzw. Gemini-Abo, das auf einem verbundenen Computer unter KI-Konten angemeldet ist. Mit einem Abo kosten Bilder keine Credits, nur die Limits des Plans.",
+      "viaWallet": "Wallet-Credits",
+      "viaCodex": "ChatGPT-Abo (Codex)",
+      "viaGemini": "Gemini-Abo",
       "never": "Fragt nie",
       "spent": "{{spent}} von {{monthly}} Credits in diesem Monat verbraucht"
     }

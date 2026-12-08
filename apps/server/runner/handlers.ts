@@ -1867,7 +1867,7 @@ function describeOp(req: MachineRequest): string {
       return `brain.steer ${String(req.runId ?? "")} (${Array.isArray(req.messages) ? req.messages.length : 0} messages)`;
     case "brain.route":
       // Never the prompt: other people's messages.
-      return `brain.route (${String(req.kind ?? "")}${req.account ? ", an account" : ""})`;
+      return `brain.route (${String(req.kind ?? "")}${req.account ? ", an account" : ""}${req.image ? ", a picture" : ""})`;
     case "brain.prewarm":
       return `brain.prewarm ${String(req.session ?? "").slice(0, 8)}`;
     case "git.sync": {

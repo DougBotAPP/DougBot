@@ -23773,6 +23773,11 @@
       "monthlyHint": "Cuánto puede gastar este agente generando medios en un mes. 0 lo desactiva.",
       "askAbove": "Pedir aprobación por encima de",
       "askAboveHint": "Una generación más cara se convierte en una solicitud de aprobación en el chat. Vacío: nunca pide.",
+      "via": "Crear imágenes con",
+      "viaHint": "Créditos de la Cartera, o la suscripción de ChatGPT (Codex) o de Gemini conectada en un ordenador en Cuentas de IA. Con una suscripción, las imágenes no gastan créditos, solo los límites del plan.",
+      "viaWallet": "Créditos de la Cartera",
+      "viaCodex": "Suscripción de ChatGPT (Codex)",
+      "viaGemini": "Suscripción de Gemini",
       "never": "Nunca pide",
       "spent": "{{spent}} de {{monthly}} créditos usados este mes"
     }

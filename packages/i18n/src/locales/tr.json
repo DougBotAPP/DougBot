@@ -23094,6 +23094,11 @@
       "monthlyHint": "Bu ajanın bir ayda medya oluşturmaya ne kadar harcayabileceği. 0 kapatır.",
       "askAbove": "Şunun üstünde onay iste",
       "askAboveHint": "Daha pahalı bir oluşturma sohbette onay isteğine dönüşür. Boşsa hiç sormaz.",
+      "via": "Görselleri şununla oluştur",
+      "viaHint": "Cüzdan kredileri ya da Yapay zeka hesaplarında bağlı bir bilgisayarda oturum açılmış ChatGPT (Codex) veya Gemini aboneliği. Abonelikle görseller kredi harcamaz, yalnızca planın kendi sınırlarını kullanır.",
+      "viaWallet": "Cüzdan kredileri",
+      "viaCodex": "ChatGPT aboneliği (Codex)",
+      "viaGemini": "Gemini aboneliği",
       "never": "Hiç sormaz",
       "spent": "Bu ay {{monthly}} krediden {{spent}} kullanıldı"
     }
