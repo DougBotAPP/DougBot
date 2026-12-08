@@ -200,6 +200,10 @@ const BUILTIN: Record<string, ActivityKind> = {
   whatsapp_suggest: "readingWhatsApp",
   whatsapp_group_info: "readingWhatsApp",
   whatsapp_agent: "readingWhatsApp",
+  whatsapp_link_me: "readingWhatsApp",
+  whatsapp_contact_member: "readingWhatsApp",
+  whatsapp_number_rules: "readingWhatsApp",
+  whatsapp_group_rules: "readingWhatsApp",
   whatsapp_send: "sendingWhatsApp",
   whatsapp_send_poll: "sendingWhatsApp",
   // The workspace's boards, Quadros (docs/adr/doug-0050-boards.md).

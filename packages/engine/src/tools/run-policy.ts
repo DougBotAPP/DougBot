@@ -455,6 +455,11 @@ const INTERNAL_BY_NAME: Readonly<Record<string, InternalArea>> = {
   whatsapp_suggest: "whatsapp",
   // Who answers one WhatsApp conversation, for the person behind the run (the app's own switch): sends nothing.
   whatsapp_agent: "whatsapp",
+  // A person's own WhatsApp code, and the rules of a number or a group, changed as the person behind the run with the
+  // app's own checks (docs/adr/doug-0043-doug-on-whatsapp.md, addendum 2026-12-08): send nothing to WhatsApp.
+  whatsapp_link_me: "whatsapp",
+  whatsapp_number_rules: "whatsapp",
+  whatsapp_group_rules: "whatsapp",
 };
 
 /** Built-in scopes of internal changes (`issues:write` → issues…). */
