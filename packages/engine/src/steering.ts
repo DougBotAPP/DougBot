@@ -120,7 +120,7 @@ export async function afterSteered(deps: SteeringDeps, input: SteeredInput) {
     if (!now && (await toQuotedSibling(deps, active, message, quotedRun))) continue;
 
     const agent = await getAgentCached(deps.db, orgId, active.agentId);
-    const mode = await effectiveBusyMessageMode(deps.db, orgId, agent);
+    const mode = message.meta?.queueAfter === true ? "queue" : await effectiveBusyMessageMode(deps.db, orgId, agent);
     const computer = active.status === "running" && !!agent && runBrainOf(active, agent) !== "model";
     const waiting =
       !active.waitingMachineId &&
@@ -278,7 +278,7 @@ async function handToSibling(deps: SteeringDeps, run: AgentRun, message: Message
   if (run.status !== "running") return;
   const agent = await getAgentCached(deps.db, run.orgId, run.agentId);
   if (!agent || runBrainOf(run, agent) === "model") return;
-  const mode = await effectiveBusyMessageMode(deps.db, run.orgId, agent);
+  const mode = message.meta?.queueAfter === true ? "queue" : await effectiveBusyMessageMode(deps.db, run.orgId, agent);
   if (mode === "steer") await deliverLiveResult(deps, run, { messageId: message.id, urgent: false }).catch(() => false);
 }
 

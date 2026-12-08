@@ -260,6 +260,10 @@ const BRAND_HOSTS: Record<string, string> = {
   "www.cursor.com": "cursor",
   "vscode.dev": "vscode",
   "insiders.vscode.dev": "vscode",
+  // Google's Gemini app and AI Studio: their connectors return to, or publish their client document on, these hosts
+  // (docs/adr/doug-0158-external-ai-mcp-workflow.md). Gemini CLI signs in from this computer and stays "loopback".
+  "gemini.google.com": "gemini",
+  "aistudio.google.com": "gemini",
 };
 
 /** Names an unverified app may not take without a warning, and the hosts that own each. */
@@ -268,6 +272,7 @@ const RESERVED: [word: string, hosts: string[]][] = [
   ["chatgpt", ["chatgpt.com", "openai.com"]],
   ["openai", ["chatgpt.com", "openai.com"]],
   ["cursor", ["cursor.com", "www.cursor.com"]],
+  ["gemini", ["gemini.google.com", "aistudio.google.com"]],
   ["agentes", []],
 ];
 

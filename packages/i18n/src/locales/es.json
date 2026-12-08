@@ -21165,7 +21165,8 @@
         "step3": "Elige Iniciar sesión ahora, haz clic en Agregar y autoriza en la página que se abre.",
         "phone": "Aparece en tu teléfono una vez agregado en la computadora.",
         "team": "En los planes Team y Enterprise, el Propietario de la organización de Claude agrega el conector en Configuración de la organización › Conectores. Luego cada persona hace clic en Conectar en Personalizar › Conectores.",
-        "free": "El plan gratuito de Claude tiene lugar para un conector personalizado."
+        "free": "El plan gratuito de Claude tiene lugar para un conector personalizado.",
+        "desktop": "Claude Desktop sin el conector: pega esto en <code>claude_desktop_config.json</code> y vuelve a abrir la app (requiere Node.js)."
       },
       "claudeCode": {
         "step1": "Ejecuta en la terminal:",
@@ -21238,6 +21239,12 @@
         "raycastPro": "Solo en Raycast Pro.",
         "visualStudio": "Visual Studio 2022 17.14 o más reciente, con GitHub Copilot.",
         "continueAgent": "Funciona solo en el modo Agent."
+      },
+      "featured": "Recomendado",
+      "starter": {
+        "title": "Cuando esté conectado, prueba a pedir:",
+        "prompt": "Usa DougBot para pedirle a @{{handle}} un resumen de lo que está en curso y espera la respuesta.",
+        "anyAgent": "Usa DougBot para listar mis agentes y pedirle al más indicado un resumen de lo que está en curso."
       }
     },
     "consent": {
@@ -21313,7 +21320,13 @@
       }
     },
     "via": "via {{name}}",
-    "viaTip": "Enviado por {{person}} a través de {{name}}, una app conectada"
+    "viaTip": "Enviado por {{person}} a través de {{name}}, una app conectada",
+    "useIn": {
+      "row": "Usar en Claude o Gemini",
+      "title": "Usar a {{name}} en Claude o Gemini",
+      "text": "Conecta DougBot a tu app de IA una vez. Después, pídele tareas a @{{handle}} desde allí, y la respuesta te llega de vuelta.",
+      "all": "Todas las apps de IA"
+    }
   },
   "audit": {
     "filters": "Mostrar",

@@ -19943,7 +19943,8 @@
         "step3": "「今すぐログイン」を選び、「追加」をクリックして、開いたページで承認します。",
         "phone": "コンピューターで追加すると、スマートフォンにも表示されます。",
         "team": "TeamプランとEnterpriseプランでは、Claude組織のオーナーが「組織設定 › コネクタ」でコネクタを追加します。その後、各自が「カスタマイズ › コネクタ」で「接続」をクリックします。",
-        "free": "Claudeの無料プランでは、カスタムコネクタを1つ追加できます。"
+        "free": "Claudeの無料プランでは、カスタムコネクタを1つ追加できます。",
+        "desktop": "コネクタを使わない Claude Desktop：これを <code>claude_desktop_config.json</code> に貼り付けてアプリを開き直します（Node.js が必要）。"
       },
       "claudeCode": {
         "step1": "ターミナルで実行:",
@@ -20016,6 +20017,12 @@
         "raycastPro": "Raycast Proのみ。",
         "visualStudio": "Visual Studio 2022 17.14以降とGitHub Copilotが必要です。",
         "continueAgent": "Agentモードでのみ動作します。"
+      },
+      "featured": "おすすめ",
+      "starter": {
+        "title": "接続したら、こう頼んでみましょう：",
+        "prompt": "DougBot を使って @{{handle}} に進行中の作業のまとめを頼み、返事を待って。",
+        "anyAgent": "DougBot でエージェントの一覧を出し、ふさわしいエージェントに進行中の作業のまとめを頼んで。"
       }
     },
     "consent": {
@@ -20091,7 +20098,13 @@
       }
     },
     "via": "{{name}}経由",
-    "viaTip": "{{person}}が接続済みアプリ{{name}}から送信"
+    "viaTip": "{{person}}が接続済みアプリ{{name}}から送信",
+    "useIn": {
+      "row": "Claude や Gemini で使う",
+      "title": "{{name}} を Claude や Gemini で使う",
+      "text": "DougBot を一度だけ AI アプリに接続します。あとはそこから @{{handle}} に作業を頼めば、返事がそのアプリに届きます。",
+      "all": "すべての AI アプリ"
+    }
   },
   "audit": {
     "filters": "表示",

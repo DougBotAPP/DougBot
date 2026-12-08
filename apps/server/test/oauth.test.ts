@@ -436,6 +436,17 @@ describe("consent", () => {
       brand: "claude",
       reservedNameWarning: false,
     });
+    // Gemini's connector comes back to Google's own hosts (docs/adr/doug-0158-external-ai-mcp-workflow.md).
+    expect(await show("https://gemini.google.com/mcp/oauth/callback", "Gemini")).toMatchObject({
+      displayKind: "https",
+      brand: "gemini",
+      host: "gemini.google.com",
+      reservedNameWarning: false,
+    });
+    expect(await show("https://app.example.com/cb", "Gemini")).toMatchObject({
+      brand: null,
+      reservedNameWarning: true,
+    });
   });
 
   test("allow gives a code with iss, deny gives access_denied, a second answer is 409 and revokes nothing", async () => {

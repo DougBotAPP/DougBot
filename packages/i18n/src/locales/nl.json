@@ -20706,7 +20706,8 @@
         "step3": "Kies Sign in now, klik op Add en geef toestemming op de pagina die opent.",
         "phone": "Hij verschijnt op je telefoon zodra hij op de computer is toegevoegd.",
         "team": "Bij Team- en Enterprise-abonnementen voegt de Owner van de Claude-organisatie de connector toe in Organization settings › Connectors. Daarna klikt iedereen op Connect in Customize › Connectors.",
-        "free": "Het gratis abonnement van Claude heeft ruimte voor één eigen connector."
+        "free": "Het gratis abonnement van Claude heeft ruimte voor één eigen connector.",
+        "desktop": "Claude Desktop zonder de connector: plak dit in <code>claude_desktop_config.json</code> en open de app opnieuw (Node.js nodig)."
       },
       "claudeCode": {
         "step1": "Voer uit in de terminal:",
@@ -20779,6 +20780,12 @@
         "raycastPro": "Alleen op Raycast Pro.",
         "visualStudio": "Visual Studio 2022 17.14 of nieuwer, met GitHub Copilot.",
         "continueAgent": "Werkt alleen in de modus Agent."
+      },
+      "featured": "Aanbevolen",
+      "starter": {
+        "title": "Probeer na het verbinden te vragen:",
+        "prompt": "Gebruik DougBot om @{{handle}} te vragen om een samenvatting van wat er loopt, en wacht op het antwoord.",
+        "anyAgent": "Gebruik DougBot om mijn agents op te sommen en de juiste om een samenvatting van wat er loopt te vragen."
       }
     },
     "consent": {
@@ -20854,7 +20861,13 @@
       }
     },
     "via": "via {{name}}",
-    "viaTip": "Verstuurd door {{person}} via {{name}}, een gekoppelde app"
+    "viaTip": "Verstuurd door {{person}} via {{name}}, een gekoppelde app",
+    "useIn": {
+      "row": "Gebruiken in Claude of Gemini",
+      "title": "{{name}} gebruiken in Claude of Gemini",
+      "text": "Verbind DougBot één keer met je AI-app. Vraag daarna vanuit die app taken aan @{{handle}}, en het antwoord komt bij je terug.",
+      "all": "Alle AI-apps"
+    }
   },
   "audit": {
     "filters": "Toon",

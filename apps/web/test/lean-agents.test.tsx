@@ -127,3 +127,32 @@ describe("Painel de IA", () => {
     );
   });
 });
+
+describe("an agent in Claude or Gemini (docs/adr/doug-0158-external-ai-mcp-workflow.md)", () => {
+  test("Mais ações → Usar no Claude ou Gemini: the address, the two apps, a first request with its @", async () => {
+    await go(`agents/${ADA_ID}`);
+    const trigger = screen().getAllByRole("button", { name: "Mais ações" })[0] as HTMLElement;
+    trigger.focus();
+    await act(async () => {
+      fireEvent.keyDown(trigger, { key: "Enter" });
+      fireEvent.keyUp(trigger, { key: "Enter" });
+    });
+    await settle(2);
+    await click(within(screen().getByRole("menu")).getByRole("menuitem", { name: "Usar no Claude ou Gemini" }));
+    await settle(6);
+    const dialog = screen().getByRole("dialog");
+    expect(within(dialog).getByRole("heading", { name: "Usar Ada no Claude ou no Gemini" })).toBeTruthy();
+    const names = [...dialog.querySelectorAll(".apps-client__name")].map((n) => n.textContent);
+    expect(names).toEqual(["Claude", "Gemini"]);
+    expect(dialog.textContent).toContain("/mcp");
+    expect(dialog.textContent).toContain("@ada");
+    expect(within(dialog).getByRole("link", { name: "Todos os apps de IA" }).getAttribute("href")).toBe(
+      `/org/${ORG_ID}/settings/apps`,
+    );
+    // Picking one opens its steps with the same first request.
+    await click(within(dialog).getByRole("button", { name: /^Gemini/ }));
+    const steps = screen().getByRole("dialog");
+    expect(within(steps).getByRole("heading", { name: "Gemini" })).toBeTruthy();
+    expect(steps.textContent).toContain("Use o DougBot para pedir a @ada");
+  });
+});

@@ -20057,7 +20057,8 @@
         "step3": "选择“立即登录”，点击“添加”，然后在打开的页面上授权。",
         "phone": "在电脑上添加后，手机上也会显示。",
         "team": "在 Team 和 Enterprise 套餐中，由 Claude 组织的所有者在 组织设置 › 连接器 中添加连接器。然后每个人在 自定义 › 连接器 中点击“连接”。",
-        "free": "Claude 免费套餐可以添加一个自定义连接器。"
+        "free": "Claude 免费套餐可以添加一个自定义连接器。",
+        "desktop": "不用连接器的 Claude Desktop：把这段粘贴到 <code>claude_desktop_config.json</code>，然后重新打开应用（需要 Node.js）。"
       },
       "claudeCode": {
         "step1": "在终端中运行：",
@@ -20130,6 +20131,12 @@
         "raycastPro": "仅限 Raycast Pro。",
         "visualStudio": "需要 Visual Studio 2022 17.14 或更新版本，以及 GitHub Copilot。",
         "continueAgent": "仅在 Agent 模式下可用。"
+      },
+      "featured": "推荐",
+      "starter": {
+        "title": "连接后，试着这样问：",
+        "prompt": "用 DougBot 请 @{{handle}} 总结一下正在进行的工作，并等待回复。",
+        "anyAgent": "用 DougBot 列出我的智能体，并请最合适的那个总结一下正在进行的工作。"
       }
     },
     "consent": {
@@ -20205,7 +20212,13 @@
       }
     },
     "via": "通过 {{name}}",
-    "viaTip": "由 {{person}} 通过已连接的应用 {{name}} 发送"
+    "viaTip": "由 {{person}} 通过已连接的应用 {{name}} 发送",
+    "useIn": {
+      "row": "在 Claude 或 Gemini 中使用",
+      "title": "在 Claude 或 Gemini 中使用 {{name}}",
+      "text": "把 DougBot 连接到你的 AI 应用一次。之后就能在那里请 @{{handle}} 做事，回复也会回到你那里。",
+      "all": "所有 AI 应用"
+    }
   },
   "audit": {
     "filters": "显示",

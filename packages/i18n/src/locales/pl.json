@@ -21839,7 +21839,8 @@
         "step3": "Wybierz Sign in now, kliknij Add i autoryzuj na stronie, która się otworzy.",
         "phone": "Po dodaniu na komputerze pojawi się też na telefonie.",
         "team": "W planach Team i Enterprise konektor dodaje Owner organizacji Claude w Organization settings › Connectors. Potem każda osoba klika Connect w Customize › Connectors.",
-        "free": "Darmowy plan Claude ma miejsce na jeden własny konektor."
+        "free": "Darmowy plan Claude ma miejsce na jeden własny konektor.",
+        "desktop": "Claude Desktop bez konektora: wklej to do <code>claude_desktop_config.json</code> i otwórz aplikację ponownie (wymaga Node.js)."
       },
       "claudeCode": {
         "step1": "Uruchom w terminalu:",
@@ -21912,6 +21913,12 @@
         "raycastPro": "Tylko w Raycast Pro.",
         "visualStudio": "Visual Studio 2022 17.14 lub nowszy, z GitHub Copilot.",
         "continueAgent": "Działa tylko w trybie Agent."
+      },
+      "featured": "Polecane",
+      "starter": {
+        "title": "Po połączeniu spróbuj poprosić:",
+        "prompt": "Użyj DougBot, aby poprosić @{{handle}} o podsumowanie bieżącej pracy, i poczekaj na odpowiedź.",
+        "anyAgent": "Użyj DougBot, aby wypisać moich agentów i poprosić właściwego o podsumowanie bieżącej pracy."
       }
     },
     "consent": {
@@ -21987,7 +21994,13 @@
       }
     },
     "via": "przez {{name}}",
-    "viaTip": "Wysłane przez {{person}} za pomocą połączonej aplikacji {{name}}"
+    "viaTip": "Wysłane przez {{person}} za pomocą połączonej aplikacji {{name}}",
+    "useIn": {
+      "row": "Używaj w Claude lub Gemini",
+      "title": "Używaj {{name}} w Claude lub Gemini",
+      "text": "Połącz DougBot ze swoją aplikacją AI raz. Potem proś stamtąd @{{handle}} o zadania, a odpowiedź wróci do ciebie.",
+      "all": "Wszystkie aplikacje AI"
+    }
   },
   "audit": {
     "filters": "Pokaż",

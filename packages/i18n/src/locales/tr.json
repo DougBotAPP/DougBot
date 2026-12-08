@@ -20530,7 +20530,8 @@
         "step3": "Sign in now'ı seçin, Add'e tıklayın ve açılan sayfada yetki verin.",
         "phone": "Bilgisayarda eklendikten sonra telefonunuzda da görünür.",
         "team": "Team ve Enterprise planlarında bağlayıcıyı Claude organizasyonunun Owner'ı Organization settings › Connectors bölümünden ekler. Ardından her kişi Customize › Connectors bölümünde Connect'e tıklar.",
-        "free": "Claude'un ücretsiz planında bir özel bağlayıcıya yer var."
+        "free": "Claude'un ücretsiz planında bir özel bağlayıcıya yer var.",
+        "desktop": "Bağlayıcı olmadan Claude Desktop: Bunu <code>claude_desktop_config.json</code> dosyasına yapıştırıp uygulamayı yeniden aç (Node.js gerekir)."
       },
       "claudeCode": {
         "step1": "Terminalde çalıştırın:",
@@ -20603,6 +20604,12 @@
         "raycastPro": "Yalnızca Raycast Pro'da.",
         "visualStudio": "Visual Studio 2022 17.14 veya daha yenisi, GitHub Copilot ile.",
         "continueAgent": "Yalnızca Agent modunda çalışır."
+      },
+      "featured": "Önerilen",
+      "starter": {
+        "title": "Bağlandıktan sonra şunu iste:",
+        "prompt": "DougBot ile @{{handle}} ajanından devam eden işlerin özetini iste ve yanıtı bekle.",
+        "anyAgent": "DougBot ile ajanlarımı listele ve en uygun olandan devam eden işlerin özetini iste."
       }
     },
     "consent": {
@@ -20678,7 +20685,13 @@
       }
     },
     "via": "{{name}} aracılığıyla",
-    "viaTip": "{{person}} tarafından, bağlı bir uygulama olan {{name}} üzerinden gönderildi"
+    "viaTip": "{{person}} tarafından, bağlı bir uygulama olan {{name}} üzerinden gönderildi",
+    "useIn": {
+      "row": "Claude veya Gemini’de kullan",
+      "title": "{{name}} ajanını Claude veya Gemini’de kullan",
+      "text": "DougBot’u yapay zekâ uygulamana bir kez bağla. Sonra oradan @{{handle}} ajanına görev ver, yanıt sana geri gelsin.",
+      "all": "Tüm yapay zekâ uygulamaları"
+    }
   },
   "audit": {
     "filters": "Göster",
