@@ -1262,40 +1262,53 @@ html:not([data-pointer]) .lab-side__more:focus-visible {
   font-size: 12px;
 }
 
-/* The rail of pages, right of the page: few pages in a round specular glass pill, as the full app's dock was. */
+/* The rail of pages, right of the page: its icons straight on the window's ground, no pill around them (the owner,
+   8 December 2026: smaller and cleaner). One column of 32 buttons 4 apart, as far from the window's edge as from the
+   page (12), and only the page it is on shows a round lit lens. Its sizes are its own properties, which the row at the
+   drawer's foot sets back to the ones it has always had (`.lab-rail--inline`). Its box reaches past the column into
+   the shell's gap and padding (12 to the page, 4 over it, 8 under it): the clip that keeps a short window's rail inside
+   it never cuts a focus ring or the lens's shadow, and a window too short for the column scrolls it, with no thumb (a
+   strip of icons has no room for one). */
 .lab-rail {
-  flex: 0 0 64px;
-  width: 64px;
+  --rail-btn: var(--control-h-sm);
+  --rail-icon: var(--control-icon-md);
+  --rail-gap: var(--space-1);
+  --rail-air: var(--space-3);
+  --rail-dot: 6px;
+  --rail-dot-at: 5px;
+  --rail-split: var(--space-4);
+  flex: 0 0 calc(var(--rail-btn) + 2 * var(--rail-air));
+  width: calc(var(--rail-btn) + 2 * var(--rail-air));
+  margin: calc(-1 * var(--space-1)) 0 calc(-1 * var(--space-2)) calc(-1 * var(--rail-air));
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   align-items: center;
-  padding: 0 2px 4px;
-  overflow: hidden;
+  padding: var(--space-1) var(--rail-air) calc(var(--space-1) + var(--space-2));
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+.lab-rail::-webkit-scrollbar {
+  display: none;
 }
 .lab-rail__group {
   position: relative;
-  box-sizing: border-box;
+  flex: none;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding: 8px;
-  border: 1px solid transparent;
-  border-radius: 999px;
-  background:
-    var(--lab-glass-bg) padding-box,
-    var(--lab-glass-rim) border-box;
-  -webkit-backdrop-filter: blur(var(--lab-glass-blur)) saturate(140%);
-  backdrop-filter: blur(var(--lab-glass-blur)) saturate(140%);
-  box-shadow: var(--lab-glass-shadow);
+  gap: var(--rail-gap);
+}
+/* The pages and the foot are told apart by the room between them alone: never less than 16, in a short window too. */
+.lab-rail__group:not(.lab-rail__end) {
+  margin-bottom: var(--rail-split);
 }
 .lab-rail__lens {
   position: absolute;
   top: 0;
-  left: 8px;
-  width: 40px;
-  height: var(--lens-h, 40px);
+  left: 0;
+  width: var(--rail-btn);
+  height: var(--lens-h, var(--rail-btn));
   border-radius: 999px;
   background: var(--lab-lens-bg);
   box-shadow: var(--lab-lens-shadow);
@@ -1316,10 +1329,15 @@ html:not([data-pointer]) .lab-side__more:focus-visible {
 .lab-rail__button {
   position: relative;
   z-index: 1;
-  width: 40px;
-  height: 40px;
+  flex: none;
+  width: var(--rail-btn);
+  height: var(--rail-btn);
   border-radius: 999px;
   text-decoration: none;
+}
+.lab-rail__button > .ac-icon {
+  width: var(--rail-icon);
+  height: var(--rail-icon);
 }
 .lab-rail__button:hover {
   background: var(--lab-lens-hover-bg);
@@ -1341,36 +1359,52 @@ html:not([data-pointer]) :is(.lab-rail__button, .lab-side__filter, .lab-side__ne
   outline: none;
   box-shadow: var(--focus-ring);
 }
-.lab-rail__dot {
+/* Something waits in a page: a dot on its icon's corner. The usage button's dot (`RailUsage`) stands in the same
+   place, in its level's colour (below). */
+.lab-rail__dot,
+.lab-usage-one__dot {
   position: absolute;
-  top: 8px;
-  right: 8px;
-  width: 8px;
-  height: 8px;
+  top: var(--rail-dot-at);
+  right: var(--rail-dot-at);
+  width: var(--rail-dot);
+  height: var(--rail-dot);
   border-radius: 999px;
+}
+.lab-rail__dot {
   background: var(--agent);
 }
-.lab-rail__count {
+/* How many notifications are unread, on the bell's corner: the quiet grey plate of a conversation's count that calls
+   nobody (`.lab-side__face-count--quiet`), ringed off the icon in the ground's colour. On the kit's own plate
+   (`--sunken`, see-through in the glass) it was a number with nothing behind it, across the bell's lines. In the
+   drawer's row it is the sidebar's lime pill, as every count in a sidebar (vidro.css), and takes only its place here. */
+.lab-rail__count.ac-count {
   position: absolute;
-  top: 2px;
-  right: 2px;
+  top: var(--rail-count-y, -2px);
+  right: var(--rail-count-x, -3px);
   min-width: 16px;
   height: 16px;
   padding: 0 4px;
+  background: color-mix(in srgb, var(--ink) 16%, var(--lab-pane));
+  color: var(--ink);
   font-size: 10px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  box-shadow: 0 0 0 2px var(--lab-ground);
 }
-/* Doug Wallet's balance right above the bottom pill and outside it (RailWallet.tsx, the owner's marked screenshot of
-   4 December 2026): a coin and the number on one line, the rail's own colours, hover and focus. The free space goes
-   above it, so the pill stays where it was, 8 under it. */
+/* Doug Wallet's balance right above the foot's buttons (RailWallet.tsx, the owner's marked screenshot of 4 December
+   2026), in the rail's own colours, hover and focus: the coin over the number, since the column is one button wide
+   (8 December 2026), and as wide as its number needs, up to 8 past the column on each side. The free space goes above
+   it, so the foot stays at the bottom, one gap under it. */
 .lab-rail__button.lab-rail-wallet {
-  flex: none;
   width: auto;
-  max-width: 100%;
-  height: 32px;
+  min-width: var(--rail-btn);
+  max-width: calc(100% + 2 * var(--space-2));
+  height: auto;
   margin-top: auto;
-  margin-bottom: var(--space-2);
+  margin-bottom: var(--rail-gap);
+  flex-direction: column;
   gap: var(--space-1);
-  padding-inline: var(--space-2);
+  padding: var(--space-1);
   font-size: 12px;
   font-weight: 600;
   line-height: 1;
@@ -1393,70 +1427,22 @@ html:not([data-pointer]) :is(.lab-rail__button, .lab-side__filter, .lab-side__ne
 .lab-rail__button.lab-rail-wallet[data-alert="empty"] {
   color: var(--danger);
 }
+/* In the drawer's row it keeps one line, the coin then the number, before the foot's buttons. */
 .lab-rail--inline .lab-rail__button.lab-rail-wallet {
+  max-width: 100%;
+  height: var(--control-h-sm);
   margin: 0 0 0 auto;
   align-self: center;
+  flex-direction: row;
+  padding: 0 var(--space-2);
 }
 .lab-rail--inline .lab-rail-wallet + .lab-rail__end {
   margin-left: 0;
 }
-/* Every AI connected, over the person's face (RailUsage.tsx), as the lab draws them: the maker's logo inside a 34
-   ring, a window's arc (what is left) 4.5 inside the one around it, green while there is room, amber under 30% left,
-   red under 10% left and at the limit; an AI that tells no windows, its logo in the bare track. */
-.lab-usage__ring {
-  position: absolute;
-  inset: 3px;
-  width: 34px;
-  height: 34px;
-  transform: rotate(-90deg);
-  pointer-events: none;
-}
-.lab-usage__track {
-  stroke: currentColor;
-  opacity: 0.15;
-}
-.lab-usage__arc {
-  stroke: var(--ok);
-  transition: stroke-dasharray 0.3s;
-}
-.lab-usage__arc[data-level="almost"] {
-  stroke: var(--warn);
-}
-.lab-usage__arc:is([data-level="critical"], [data-level="limited"]) {
-  stroke: var(--danger);
-}
-.lab-usage__count {
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-@media (prefers-reduced-motion: reduce) {
-  .lab-usage__arc {
-    transition: none;
-  }
-}
-/* The Mídia credits under the rings, as the lab's credits button: the mark over a compact count. */
-.lab-rail__button.lab-usage-credits {
-  height: auto;
-  min-height: 40px;
-  flex-direction: column;
-  gap: 4px;
-  padding-block: 6px;
-}
-.lab-usage-credits__count {
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-}
-.lab-usage-credits__count[data-level="critical"] {
-  color: var(--danger);
-}
-/* Its card, left of the rail and level with the ring's foot, laid out as the lab's: a heading, then each AI (its
-   logo, its name, and a row per window: name, a bar of what is left with the even pace's mark, what is left, when it
-   renews) on columns every AI shares; an AI with no windows says why on one line and its value at the end. */
+/* The usage's card (`RailUsage`), left of the rail and level with its button's foot, laid out as the lab's: a heading,
+   then each AI (its logo, its name, and a row per window: name, a bar of what is left with the even pace's mark, what
+   is left, when it renews) on columns every AI shares; an AI with no windows says why on one line and its value at the
+   end. */
 .ac-popover.lab-usage__card {
   display: grid;
   gap: 8px;
@@ -1672,29 +1658,49 @@ html:not([data-pointer]) :is(.lab-rail__button, .lab-side__filter, .lab-side__ne
     transition: opacity var(--dur-fast) linear;
   }
 }
-/* The phone's drawer: the pages as one row at its foot. */
+/* The drawer of a narrow window: the pages as one row at its foot, at the sizes that row has always had (40 buttons,
+   their icons 20). It wraps, so it clips nothing: a clip here cut the focus ring of its first and last buttons. */
 .lab-rail--inline {
+  --rail-btn: var(--control-h-md);
+  --rail-icon: var(--control-icon-lg);
+  --rail-gap: 6px;
+  --rail-dot: 8px;
+  --rail-dot-at: 8px;
+  --rail-count-y: 2px;
+  --rail-count-x: 2px;
+  --rail-split: 0px;
   flex: none;
   width: auto;
+  margin: 0;
   flex-direction: row;
   gap: 8px;
   padding: 8px 0 0;
   border-top: 1px solid var(--lab-hair);
   flex-wrap: wrap;
+  overflow: visible;
 }
 .lab-rail--inline .lab-rail__group {
+  flex: 0 1 auto;
   flex-direction: row;
   flex-wrap: wrap;
-  gap: 6px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  box-shadow: none;
 }
 .lab-rail--inline .lab-rail__end {
   margin-left: auto;
+}
+/* A touch screen wide enough for the column (a tablet): its buttons keep their 32 and stand 12 apart, each one's target
+   grown to a finger's 44 around it, so two targets touch and never overlap (the kit's rule for a small button). */
+@media (pointer: coarse) {
+  .lab-rail:not(.lab-rail--inline) {
+    --rail-gap: var(--space-3);
+  }
+  .lab-rail:not(.lab-rail--inline) .lab-rail__button::after {
+    content: "";
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: max(100%, var(--touch-target));
+    height: max(100%, var(--touch-target));
+    translate: -50% -50%;
+  }
 }
 
 /* ── The conversation's header (the lab's): the pill, the sessions, how it thinks ── */
@@ -2216,14 +2222,9 @@ html[data-shape="lab"] .ac-menu .ac-menu__item:is(:hover, [data-highlighted]) .a
   color: var(--ink);
 }
 
-/* The usage's one button (`RailUsage`): a dot of the tightest AI's colour on its corner when one runs low. */
+/* The usage's one button (`RailUsage`): a dot of the tightest AI's colour on its corner when one runs low, where and
+   as large as the rail's own dot (`.lab-rail__dot`). */
 .lab-usage-one__dot {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  width: 8px;
-  height: 8px;
-  border-radius: 999px;
   background: var(--warn);
 }
 .lab-usage-one__dot:is([data-level="critical"], [data-level="limited"]) {

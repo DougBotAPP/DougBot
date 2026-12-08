@@ -501,8 +501,6 @@ html[data-desktop] .ac-menu__reaction--more > .ac-icon:last-child {
   padding: 32px max(24px, calc((100% - 680px) / 2));
 }
 .shell-ghost .lab-rail__button {
-  width: 40px;
-  height: 40px;
   cursor: default;
 }
 .shell-ghost--plain {
@@ -537,7 +535,6 @@ html[data-desktop] .ac-menu__reaction--more > .ac-icon:last-child {
 /* Native macOS vibrancy (NSVisualEffectView behind the transparent WKWebView) replaces costly per-panel CSS blurs
    on scrolling/typing surfaces, while preserving `content-visibility: auto` on messages and pausing idle breathing. */
 html[data-desktop="mac"][data-shape] .shell .sidebar.lab-side,
-html[data-desktop="mac"][data-shape] .shell .lab-rail__group,
 html[data-desktop="mac"][data-shape] .shell .channel__header.lab-head,
 html[data-desktop="mac"][data-theme] .ac-composer,
 html[data-desktop="mac"][data-theme] .ac-composer__plus,

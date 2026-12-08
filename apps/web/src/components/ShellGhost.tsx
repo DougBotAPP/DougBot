@@ -115,14 +115,14 @@ export function ShellGhost() {
           <span className="lab-rail__group">
             {RAIL_PAGES.map((id) => (
               <span key={id} className="lab-rail__button">
-                <Skeleton shape="circle" width={20} height={20} />
+                <Skeleton shape="circle" width="var(--rail-icon)" height="var(--rail-icon)" />
               </span>
             ))}
           </span>
           <span className="lab-rail__group lab-rail__end">
             {RAIL_END.map((id) => (
               <span key={id} className="lab-rail__button">
-                <Skeleton shape="circle" width={20} height={20} />
+                <Skeleton shape="circle" width="var(--rail-icon)" height="var(--rail-icon)" />
               </span>
             ))}
           </span>
