@@ -63,7 +63,11 @@ async function evaluate(target: Target, expression: string): Promise<unknown> {
       );
     };
     socket.send(
-      JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } }),
+      JSON.stringify({
+        id: 1,
+        method: "Runtime.evaluate",
+        params: { expression, awaitPromise: true, returnByValue: true },
+      }),
     );
   });
 }
@@ -137,7 +141,9 @@ try {
     const read = await evaluate(welcome, "window.__setupCheck");
     if (read && typeof read === "object") state = read as typeof state;
   }
-  console.log(`setup: ${state.state}${state.why ? ` (${state.why})` : ""} after ${((Date.now() - started) / 1000).toFixed(0)} s`);
+  console.log(
+    `setup: ${state.state}${state.why ? ` (${state.why})` : ""} after ${((Date.now() - started) / 1000).toFixed(0)} s`,
+  );
   ok = state.state === "done";
   for (const page of await pages(port)) {
     const text = await evaluate(
