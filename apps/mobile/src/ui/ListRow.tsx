@@ -19,6 +19,16 @@ const DOT_GAP = 10;
 export const LIST_INSET = SIDE + LIST_AVATAR + GAP;
 
 const IOS = Platform.OS === "ios";
+const ANDROID = Platform.OS === "android";
+
+/**
+ * Android's own ripple under the finger, drawn by the system on the touch's first frame (the pressed fill waits for
+ * JavaScript, a beat late on a busy list). Inside the row's bounds, never over its words; the fill stays for iOS.
+ */
+export const LIST_RIPPLE = {
+  dark: { color: "rgba(255, 255, 255, 0.08)", foreground: false },
+  light: { color: "rgba(0, 0, 0, 0.06)", foreground: false },
+} as const;
 
 /**
  * A row's second line on the app's type ruler: the `small` variant (15/20 on iOS, the subhead; Android its 14/20 body
@@ -126,7 +136,7 @@ export function ListRow({
   smallTime = false,
   ...press
 }: ListRowProps) {
-  const { colors: c } = useTheme();
+  const { colors: c, scheme } = useTheme();
   const fontScale = useFontScale();
   const appScale = useTextScale();
   const convoPreview = useConvoPreview();
@@ -146,11 +156,13 @@ export function ListRow({
   return (
     <Pressable
       {...press}
+      {...(ANDROID ? { android_ripple: scheme === "dark" ? LIST_RIPPLE.dark : LIST_RIPPLE.light } : {})}
       style={({ pressed }) => [
         styles.row,
         compact ? styles.compactRow : null,
         background ? { backgroundColor: background } : null,
-        pressed && { backgroundColor: c.sunken },
+        // On Android the ripple is the press; the fill too would land a frame later over it.
+        pressed && !ANDROID && { backgroundColor: c.sunken },
       ]}
     >
       {/* A hairline between rows, inset to the words' column; a conversation's at its own column (16 + 56 + 12). */}
