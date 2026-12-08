@@ -61,6 +61,7 @@ import { interpolateQuickReply, pickAutoReplyRule } from "./auto-reply";
 import { whatsappBrainOf, whatsappThinker } from "./brain";
 import { clientWorkFor, relayToMember } from "./contacts";
 import { seeWhatsAppFiles, type WhatsAppFilesDeps } from "./files";
+import { groupAgentState, groupAnswerer, groupConfigOf, screenGroupOutbound } from "./groups";
 import { humanizeWhatsAppText } from "./humanize";
 import {
   storeWhatsAppMessage,
@@ -903,6 +904,19 @@ async function latestMessage(deps: Pick<WhatsAppDeps, "db">, chatId: string) {
   return row ?? null;
 }
 
+/** Whether the number said something in the conversation after this message (the agent or a person on the phone). */
+async function answeredSince(deps: Pick<WhatsAppDeps, "db">, chatId: string, messageId: string) {
+  const messages = schema.whatsappMessages;
+  const [trigger] = await deps.db.select({ at: messages.at }).from(messages).where(eq(messages.id, messageId));
+  if (!trigger) return true;
+  const [later] = await deps.db
+    .select({ id: messages.id })
+    .from(messages)
+    .where(and(eq(messages.chatId, chatId), eq(messages.fromMe, true), gt(messages.at, trigger.at)))
+    .limit(1);
+  return !!later;
+}
+
 async function load(deps: Pick<WhatsAppDeps, "db">, chatId: string) {
   const [chat] = await deps.db.select().from(schema.whatsappChats).where(eq(schema.whatsappChats.id, chatId));
   if (!chat) return null;
@@ -967,6 +981,8 @@ export type WhatsAppAgentOutcome =
   | "reply"
   /** Suggest mode saved a reply inside the conversation for a person to review and click to send. */
   | "suggested"
+  /** A group reply the workspace's DLP kept in the app (docs/adr/doug-0161-whatsapp-group-autopilot.md). */
+  | "dlp_blocked"
   /** A member wrote: it went to their conversation with the agent, which answers there (`whatsapp/contacts.ts`). */
   | "relayed";
 
@@ -987,6 +1003,16 @@ export async function answerWhatsAppChat(
     const found = await load(deps, input.chatId);
     if (!found) return "gone" as const;
     if (!gatewayOrNull(deps, found.account) || found.account.status !== "connected") return "not_on" as const;
+    // A group with its own settings (docs/adr/doug-0161-whatsapp-group-autopilot.md): its mode, quiet and trigger;
+    // the autopilot answers through its own job, never here.
+    const config = found.chat.group ? await groupConfigOf(deps.db, found.chat.id) : null;
+    if (config) {
+      if (config.autopilotMode === "off" || config.autopilotMode === "autopilot") return "not_on" as const;
+      if (groupAgentState(found.account, found.chat, config, now()) !== "on") return "not_on" as const;
+      // A busy group keeps talking after the call: only an answer from the number since then makes it stale.
+      if (await answeredSince(deps, input.chatId, input.messageId)) return "stale" as const;
+      return { ...found, config };
+    }
     const latest = await latestMessage(deps, input.chatId);
     if (!latest || latest.id !== input.messageId || latest.fromMe) return "stale" as const;
     if (whatsappAgentState(found.account, found.chat, now()).state !== "on") return "not_on" as const;
@@ -994,11 +1020,11 @@ export async function answerWhatsAppChat(
     if (found.chat.group && !(found.chat.agentSessionUntil && found.chat.agentSessionUntil > now())) {
       return "not_on" as const;
     }
-    return found;
+    return { ...found, config: null };
   };
   const found = await standing();
   if (typeof found === "string") return found;
-  const { account } = found;
+  const { account, config } = found;
   // Someone who left the workspace, or whose account is blocked, is no member here any more: the number's own rule
   // answers them, never a conversation in the app (docs/adr/doug-0043-doug-on-whatsapp.md).
   const chat =
@@ -1008,7 +1034,11 @@ export async function answerWhatsAppChat(
   const gateway = gatewayOrNull(deps, account);
   // A member on a number with the Doug on for the team talks with the Doug (docs/adr/doug-0043-doug-on-whatsapp.md);
   // anyone else with the number's agent.
-  const answererId = teamDougHere(account, chat) ? await rightHandId(deps.db, account.orgId) : account.agentId;
+  const answererId = config
+    ? groupAnswerer(config, account)
+    : teamDougHere(account, chat)
+      ? await rightHandId(deps.db, account.orgId)
+      : account.agentId;
   if (!gateway || !answererId) return "not_on";
   const agent = await getAgent(deps.db, account.orgId, answererId);
   if (!agent || agent.archivedAt) return "no_agent";
@@ -1036,7 +1066,9 @@ export async function answerWhatsAppChat(
   if (await checkGuardrailPause(deps.db, account.orgId, { agentId: agent.id, personWaiting: false })) {
     return "guardrail_paused";
   }
-  const suggestMode = !teamDougHere(account, chat) && account.agentMode === "suggest";
+  const suggestMode = config
+    ? config.autopilotMode === "suggest"
+    : !teamDougHere(account, chat) && account.agentMode === "suggest";
   if (!suggestMode) {
     const day = new Date(now().getTime() - 24 * 3600_000);
     const [inChat, onNumber] = await Promise.all([
@@ -1088,7 +1120,20 @@ export async function answerWhatsAppChat(
         work: await clientWorkFor(deps, account.orgId, chat.portalClient, now()).catch(() => ""),
       }
     : null;
-  const asked = { workspace: org?.name ?? "", agent, account, chat, lines, now: now(), ...knowledge, client };
+  // The group's own instructions follow the number's (written by someone who manages connectors).
+  const instructed = config?.instructions
+    ? { ...account, instructions: `${account.instructions}\n\n## In this group\n${config.instructions}`.trim() }
+    : account;
+  const asked = {
+    workspace: org?.name ?? "",
+    agent,
+    account: instructed,
+    chat,
+    lines,
+    now: now(),
+    ...knowledge,
+    client,
+  };
   // A plan's route takes a bounded prompt; an API model reads it all (a plan standing in for it, the bounded one).
   const routePrompt = fitWhatsAppPrompt(asked, ROUTE_LIMITS.prompt);
   const prompt = thinker.brain === "model" ? whatsappAgentPrompt(asked) : routePrompt;
@@ -1143,6 +1188,20 @@ export async function answerWhatsAppChat(
     return "suggested";
   }
 
+  // Everything said in a group is read by people outside the workspace: the workspace's DLP, and always the
+  // identifiers and payment data, before it leaves (docs/adr/doug-0161-whatsapp-group-autopilot.md).
+  if (chat.group && answer.messages.length > 0) {
+    const screened: string[] = [];
+    for (const text of answer.messages) {
+      const out = await screenGroupOutbound(deps.db, account, chat.id, text, { agentId: agent.id });
+      if (out.text === null) {
+        await handOver(deps, account, chat.id, "dlp");
+        return "dlp_blocked";
+      }
+      screened.push(out.text);
+    }
+    answer.messages = screened;
+  }
   const token = await accountToken(deps, account);
   // Read before answering, as a person would: the other side's ticks turn blue, and nothing here stays unread.
   if (chat.unread > 0) {

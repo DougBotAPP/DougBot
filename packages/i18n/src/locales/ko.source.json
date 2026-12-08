@@ -24537,9 +24537,6 @@
   "question.dismissedByYou": {
     "value": "You skipped this question."
   },
-  "question.orAnswerInChat": {
-    "value": "Or answer in the chat below"
-  },
   "approval.expiredChip": {
     "value": "Expired · {{when}}"
   },
@@ -67943,5 +67940,287 @@
   },
   "evidence.orgDuty": {
     "value": "Organization: {{duty}}"
+  },
+  "liveVoice.settings.gemini": {
+    "value": "Gemini Live"
+  },
+  "liveVoice.settings.geminiOwn": {
+    "value": "Google's voice, on this workspace's Gemini key. Billed by the token to each agent's budget."
+  },
+  "liveVoice.settings.geminiPlatform": {
+    "value": "Google's voice, on the installation's own Gemini key. Billed by the token to each agent's budget."
+  },
+  "liveVoice.settings.geminiNoKey": {
+    "value": "Gemini Live needs a Gemini key. Add one, or pick another voice."
+  },
+  "liveVoice.settings.geminiAddKey": {
+    "value": "Add a Gemini key"
+  },
+  "liveVoice.settings.geminiPhone": {
+    "value": "Gemini Live calls from the web and desktop apps. From the phone, calls use GPT-Live when there is a key for it."
+  },
+  "liveVoice.settings.pickerLeadGemini": {
+    "value": "Hear each voice as {{name}} and pick one. Each sample is a short Gemini Live session."
+  },
+  "liveVoice.voices.trait.breezy": {
+    "value": "Breezy"
+  },
+  "liveVoice.voices.trait.informative": {
+    "value": "Informative"
+  },
+  "liveVoice.voices.trait.excitable": {
+    "value": "Excitable"
+  },
+  "liveVoice.voices.trait.firm": {
+    "value": "Firm"
+  },
+  "liveVoice.voices.trait.youthful": {
+    "value": "Youthful"
+  },
+  "liveVoice.voices.trait.upbeat": {
+    "value": "Upbeat"
+  },
+  "liveVoice.voices.trait.bright": {
+    "value": "Bright"
+  },
+  "liveVoice.errors.noGemini": {
+    "value": "Gemini Live isn't available here."
+  },
+  "liveVoice.errors.noGeminiKey": {
+    "value": "Gemini Live needs a Gemini key for this workspace."
+  },
+  "liveVoice.errors.geminiApp": {
+    "value": "Calls here use Gemini Live. Call from the web or desktop app."
+  },
+  "question.answerHere": {
+    "value": "Answer here on the card, or quote this question in the chat"
+  },
+  "routines.onceChip": {
+    "value": "One-off task"
+  },
+  "routines.recurringChip": {
+    "value": "Recurring"
+  },
+  "routines.kindLabel": {
+    "value": "Kind"
+  },
+  "routines.kind.all": {
+    "value": "All"
+  },
+  "routines.kind.recurring": {
+    "value": "Recurring"
+  },
+  "routines.kind.once": {
+    "value": "One-off tasks"
+  },
+  "routines.kind.done": {
+    "value": "Done"
+  },
+  "routines.event.mcp.event": {
+    "value": "An MCP server sent an event"
+  },
+  "routines.mcpEvents.title": {
+    "value": "MCP server events"
+  },
+  "routines.mcpEvents.intro": {
+    "value": "The agent starts when a connected MCP server sends something that matches. What the server sends reaches the agent as outside content, never as instructions."
+  },
+  "routines.mcpEvents.afterSave": {
+    "value": "Save the routine first. Then choose the MCP server it waits on."
+  },
+  "routines.mcpEvents.hidden": {
+    "value": "Only who manages this routine sees the servers it waits on."
+  },
+  "routines.mcpEvents.empty": {
+    "value": "This routine waits on no MCP server yet."
+  },
+  "routines.mcpEvents.noServers": {
+    "value": "No MCP server is connected yet. Connect one in the connectors settings."
+  },
+  "routines.mcpEvents.server": {
+    "value": "MCP server"
+  },
+  "routines.mcpEvents.mode": {
+    "value": "Wait for"
+  },
+  "routines.mcpEvents.modes.notifications": {
+    "value": "Notifications"
+  },
+  "routines.mcpEvents.modes.resource": {
+    "value": "A resource change"
+  },
+  "routines.mcpEvents.modes.poll": {
+    "value": "A tool, checked"
+  },
+  "routines.mcpEvents.method": {
+    "value": "Notification"
+  },
+  "routines.mcpEvents.methodHint": {
+    "value": "The notification's name, like notifications/message. A name ending in /* takes every notification under it, and * takes them all."
+  },
+  "routines.mcpEvents.resource": {
+    "value": "Resource address"
+  },
+  "routines.mcpEvents.pollTool": {
+    "value": "Tool that only reads"
+  },
+  "routines.mcpEvents.pollEvery": {
+    "value": "Check every (minutes)"
+  },
+  "routines.mcpEvents.filter": {
+    "value": "Filter (optional)"
+  },
+  "routines.mcpEvents.filterHint": {
+    "value": "JSON with equals (a value at a path of the event) or contains (a text in it). Every entry must match."
+  },
+  "routines.mcpEvents.filterInvalid": {
+    "value": "This filter isn't valid JSON."
+  },
+  "routines.mcpEvents.add": {
+    "value": "Add"
+  },
+  "routines.mcpEvents.listening": {
+    "value": "Listening"
+  },
+  "routines.mcpEvents.waiting": {
+    "value": "Not listening yet"
+  },
+  "routines.mcpEvents.lastEvent": {
+    "value": "Last event {{when}}"
+  },
+  "routines.mcpEvents.polls": {
+    "value": "{{tool}} every {{minutes}} min"
+  },
+  "routines.mcpEvents.reconnect": {
+    "value": "Reconnect"
+  },
+  "routines.mcpEvents.remove": {
+    "value": "Remove"
+  },
+  "routines.mcpEvents.errors.agentCannotRead": {
+    "value": "The routine's agent can't read this MCP server. Give it read access first."
+  },
+  "routines.mcpEvents.errors.pollToolNotRead": {
+    "value": "Pick a tool of this MCP server that only reads."
+  },
+  "routines.mcpEvents.errors.method": {
+    "value": "A notification looks like notifications/message, notifications/* or *."
+  },
+  "routines.mcpEvents.errors.resourceInvalid": {
+    "value": "A resource is an address like file:///report.md."
+  },
+  "routines.mcpEvents.errors.filterInvalid": {
+    "value": "This filter can't be used. Check its paths and values."
+  },
+  "routines.mcpEvents.errors.pollInterval": {
+    "value": "Check between every minute and once a day."
+  },
+  "routines.mcpEvents.errors.tooMany": {
+    "value": "A routine waits on 10 servers at most."
+  },
+  "routines.mcpEvents.errors.connectionNotFound": {
+    "value": "This MCP server isn't connected anymore."
+  },
+  "routines.mcpEvents.errors.notMcpRoutine": {
+    "value": "This routine doesn't start on MCP events."
+  },
+  "routines.form.type.label": {
+    "value": "Type"
+  },
+  "routines.form.type.once": {
+    "value": "One-off task"
+  },
+  "routines.form.type.recurring": {
+    "value": "Recurring task"
+  },
+  "routines.form.onceWhen": {
+    "value": "When"
+  },
+  "routines.form.oncePlaceholder": {
+    "value": "E.g. tomorrow at 5pm"
+  },
+  "routines.form.onceRepeats": {
+    "value": "That repeats. Pick Recurring task."
+  },
+  "routines.form.newOnce": {
+    "value": "New one-off task"
+  },
+  "toolNames.label.schedule_once": {
+    "value": "Schedule one-off task"
+  },
+  "errors.routine.onceInPast": {
+    "value": "That time has passed. Pick a new time before turning it back on."
+  },
+  "builtinTools.schedule_once.label": {
+    "value": "Schedule one-off task"
+  },
+  "builtinTools.schedule_once.description": {
+    "value": "Schedules something done once at a set time: a message to a colleague, a channel or WhatsApp."
+  },
+  "ask.bar.working": {
+    "value": "{{count}} at work"
+  },
+  "apps.dialog.featured": {
+    "value": "Recommended"
+  },
+  "apps.dialog.claude.desktop": {
+    "value": "Claude Desktop without the connector: paste into <code>claude_desktop_config.json</code> and reopen it (needs Node.js)."
+  },
+  "apps.dialog.starter.title": {
+    "value": "Once connected, try asking:"
+  },
+  "apps.dialog.starter.prompt": {
+    "value": "Use DougBot to ask @{{handle}} for a summary of what's in progress, and wait for the reply."
+  },
+  "apps.dialog.starter.anyAgent": {
+    "value": "Use DougBot to list my agents and ask the right one for a summary of what's in progress."
+  },
+  "apps.useIn.row": {
+    "value": "Use in Claude or Gemini"
+  },
+  "apps.useIn.title": {
+    "value": "Use {{name}} in Claude or Gemini"
+  },
+  "apps.useIn.text": {
+    "value": "Connect DougBot to your AI app once. Then ask @{{handle}} for tasks from there, and the reply comes back to you."
+  },
+  "apps.useIn.all": {
+    "value": "All AI apps"
+  },
+  "crossMachine.channelLabel": {
+    "value": "Computers in this conversation"
+  },
+  "crossMachine.online": {
+    "value": "online"
+  },
+  "crossMachine.offline": {
+    "value": "offline"
+  },
+  "crossMachine.worksOn": {
+    "value": "Works on {{name}}"
+  },
+  "crossMachine.linkedBadge": {
+    "value": "from another workspace"
+  },
+  "crossMachine.linksTitle": {
+    "value": "Your computers in other workspaces"
+  },
+  "crossMachine.linksHint": {
+    "value": "Bring a computer you connected in another of your workspaces, so this one sees it and its state."
+  },
+  "crossMachine.linksBring": {
+    "value": "Bring here"
+  },
+  "crossMachine.linksRemove": {
+    "value": "Remove from here"
+  },
+  "crossMachine.linksFrom": {
+    "value": "From {{workspace}}"
+  },
+  "crossMachine.linksFailed": {
+    "value": "Couldn't change it. Try again."
+  },
+  "crossMachine.sameWorkspace": {
+    "value": "This computer is already in this workspace."
   }
 }

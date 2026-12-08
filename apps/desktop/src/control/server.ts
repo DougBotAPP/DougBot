@@ -6,7 +6,13 @@ export interface ServerList {
   /** Where the main window opens; null until the first run chose one. */
   current: string | null;
   servers: string[];
+  /** The servers a window shows now, side by side (docs/adr/doug-0156-desktop-multi-server-windows.md); older apps say none. */
+  open?: string[];
 }
+
+/** Whether a window shows `server` now: one of the open ones, or, from an older app that names none, the one open. */
+export const serverShown = (list: ServerList, server: string): boolean =>
+  list.open ? list.open.includes(server) : list.current === server;
 
 /** A workspace of a server, as the app read it with that server's session (`workspaces.ts`, ADR 0154). */
 export interface ServerWorkspace {

@@ -22,6 +22,7 @@ import { demoteChannelAgentPolicies } from "./channel-policies";
 import { ConflictError, ForbiddenError, isUniqueViolation, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent, publishChannelsChanged, publishOrgEvent, publishUserEvent } from "./events";
 import { followsThreadSql, threadReadAtSql } from "./follows";
+import { agentMachines } from "./machine-channels";
 import { landedAfterSql } from "./message-place";
 import {
   type PreviewMediaKind,
@@ -974,9 +975,21 @@ export async function listChannelMembers(db: Database, actorId: string, orgId: s
     .from(channelMembers)
     .leftJoin(agents, eq(agents.id, channelMembers.agentId))
     .where(and(eq(channelMembers.orgId, orgId), eq(channelMembers.channelId, channelId), isNull(agents.archivedAt)));
-  return rows.map((r) =>
-    r.userId ? { type: "person" as const, id: r.userId } : { type: "agent" as const, id: r.agentId ?? "" },
+  // The computer each agent works on (docs/adr/doug-0160-cross-machine-agent-channels.md §3).
+  const machineOf = await agentMachines(
+    db,
+    orgId,
+    rows.flatMap((r) => (r.agentId ? [r.agentId] : [])),
   );
+  return rows.map((r) => {
+    if (r.userId) return { type: "person" as const, id: r.userId };
+    const m = r.agentId ? machineOf.get(r.agentId) : undefined;
+    return {
+      type: "agent" as const,
+      id: r.agentId ?? "",
+      machine: m ? { id: m.id, name: m.name, os: m.os, online: m.online, linked: m.linked } : null,
+    };
+  });
 }
 
 /** Whether at least one active agent belongs to this conversation (channel or DM). */

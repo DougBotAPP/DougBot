@@ -1119,10 +1119,12 @@ export async function postPauseCards(tx: Executor, run: AgentRun, requests: Paus
             threadId: await consultationCardThread(tx, run.orgId, run.id, approval.threadRootId),
           }
         : home;
-    // Several requests of the agent in one conversation share one card: this one joins it, live.
+    // Several requests of one run in one conversation share one card: this one joins it, live. Another run's card is
+    // never joined (docs/adr/doug-0152-task-scoped-cards.md).
     const joined = await openApprovalCard(tx, {
       orgId: run.orgId,
       agentId: run.agentId,
+      runId: run.id,
       channelId: to.channelId,
       threadId: to.threadId,
       threadRootId: approval.threadRootId,

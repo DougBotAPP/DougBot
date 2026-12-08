@@ -1267,6 +1267,9 @@ export interface Agent {
   /** Its house voice (docs/adr/doug-0036-house-voice.md); absent from a server without it. */
   houseVoice?: string;
   houseVoiceChosen?: boolean;
+  /** Its Gemini Live voice (docs/adr/doug-0157-gemini-live-voice.md); absent from a server without it. */
+  geminiVoice?: string;
+  geminiVoiceChosen?: boolean;
   /** How it behaves on voice calls, on top of the base and the workspace's notes. */
   liveCallNotes?: string | null;
   /** Its autonomy brakes (ADR 0131); absent from an older server (the defaults). */
@@ -1503,6 +1506,8 @@ export interface AgentInput {
   voice?: string | null;
   /** Its house voice (docs/adr/doug-0036-house-voice.md); null: one like its GPT-Live voice. */
   houseVoice?: string | null;
+  /** Its Gemini Live voice (docs/adr/doug-0157-gemini-live-voice.md); null: one like its GPT-Live voice. */
+  geminiVoice?: string | null;
   /** How it behaves on voice calls (doug-0006 §11); null clears. Its owner or an admin. */
   liveCallNotes?: string | null;
   /** The Autonomia it starts with (the last setup's, ADR 0094): only an admin or its own owner sends it. */
@@ -2042,6 +2047,47 @@ export type AuthorType = "person" | "agent";
 export interface ChannelMember {
   type: AuthorType;
   id: string;
+  /**
+   * Agents: the computer it works on (docs/adr/doug-0160-cross-machine-agent-channels.md); null: none. Absent from an
+   * older server.
+   */
+  machine?: ChannelMemberMachine | null;
+}
+
+/** The computer a channel's agent works on. */
+export interface ChannelMemberMachine {
+  id: string;
+  name: string;
+  os: string;
+  online: boolean;
+  /** Another workspace's computer brought in under the same account. */
+  linked: boolean;
+}
+
+/** One of the person's own connected computers in any of their workspaces (`GET /account/machines`). */
+export interface AccountMachine {
+  id: string;
+  name: string;
+  os: string;
+  online: boolean;
+  orgId: string;
+  orgName: string;
+  /** `native`: this workspace's; `linked`: brought in already; `available`: can be brought in. */
+  state: "native" | "linked" | "available";
+}
+
+/** A person's own computer from another workspace brought into this one. */
+export interface MachineLink {
+  id: string;
+  machineId: string;
+  name: string;
+  os: string;
+  online: boolean;
+  sourceOrgId: string;
+  sourceOrgName: string;
+  ownerUserId: string;
+  canRemove: boolean;
+  createdAt: string;
 }
 
 export interface Message {
@@ -5224,7 +5270,8 @@ export type RoutineEvent =
   | "calendar.event_starting_soon"
   | "calendar.event_ended"
   | "portal.adjust_requested"
-  | "portal.post_approved";
+  | "portal.post_approved"
+  | "mcp.event";
 
 /**
  * The rule as the API sends it: monthly/yearly positions are in `byWeekday`
@@ -5325,6 +5372,46 @@ export interface RoutineHook {
   signed: boolean;
   methods: RoutineHookMethod[];
   calls: RoutineHookCall[];
+}
+
+/**
+ * What an MCP event subscription keeps (docs/adr/doug-0159-mcp-events.md): `equals` a value at a dotted path of the
+ * notification's params, `contains` a text there (any case). Every entry must match.
+ */
+export interface McpEventFilter {
+  equals?: Record<string, string | number | boolean | null>;
+  contains?: Record<string, string>;
+}
+
+/** `GET …/routines/{id}/mcp-events`: one subscription of an MCP event routine and how it is doing. */
+export interface McpEventSubscription {
+  id: string;
+  routineId: string;
+  connectionId: string;
+  connectionName: string;
+  /** The notification's method, `*` for any, or a prefix ending in `/*`. */
+  method: string;
+  resourceUri: string | null;
+  filter: McpEventFilter | null;
+  /** Polled instead: a read-only tool called every `pollIntervalSeconds`. */
+  pollTool: string | null;
+  pollIntervalSeconds: number | null;
+  active: boolean;
+  /** Its stream is open now, or its poll ran lately. */
+  listening: boolean;
+  lastConnectedAt: string | null;
+  lastEventAt: string | null;
+  lastError: string | null;
+}
+
+export interface McpEventSubscriptionInput {
+  connectionId: string;
+  method?: string;
+  resourceUri?: string | null;
+  filter?: McpEventFilter | null;
+  pollTool?: string | null;
+  pollIntervalSeconds?: number | null;
+  active?: boolean;
 }
 
 /** A service whose webhook brings routine events (`EVENT_WEBHOOK`). */
@@ -5593,8 +5680,12 @@ export type RoutinePatch = Partial<Omit<RoutineInput, "name">> & {
 
 /** Natural language → cron, in the workspace time zone (the backend decides). */
 export type ScheduleParse =
-  | { ok: true; cron: string; description: string; timezone: string }
-  | { ok: false; error: string };
+  | { ok: true; cron: string; description: string; timezone: string; once?: undefined }
+  | { ok: false; error: string; code?: string };
+/** `parse-schedule` with `allowOnce`: a single moment ("hoje às 17h") is an answer too, for a one-off task. */
+export type ScheduleOrOnceParse =
+  | ScheduleParse
+  | { ok: true; once: true; at: string; description: string; timezone: string };
 
 export type Recurrence = "none" | "weekdays" | "weekly" | "monthly";
 
@@ -10943,7 +11034,7 @@ export interface PhoneLine {
 
 export type PhoneEngine = "gpt-live" | "qwen";
 
-export type LiveVoiceEngine = "house" | "gpt-live";
+export type LiveVoiceEngine = "house" | "gpt-live" | "gemini";
 
 /**
  * The house AI (docs/adr/doug-0047-house-ai.md): DeepSeek on the server's key, the last stand-in of the Doug and the
@@ -11010,6 +11101,11 @@ export interface LiveVoice {
     perMinute: number | null;
     balance: number | null;
   };
+  /**
+   * Gemini Live where the server offers it (docs/adr/doug-0157-gemini-live-voice.md): whose key it calls on, the
+   * workspace's Gemini key, the server's, or none. Null or absent: not offered here.
+   */
+  gemini?: { paidBy: "own" | "platform" | "none" } | null;
   /** The key's last 4 characters, for who configures the workspace. */
   hint: string | null;
   editable: boolean;
@@ -11080,13 +11176,21 @@ export interface LiveSession {
   minSeconds: number;
 }
 
-/** A house voice session (docs/adr/doug-0036-house-voice.md): its relay socket's ticket, once, within a minute. */
+/**
+ * A session whose audio goes through the server (the house voice, docs/adr/doug-0036-house-voice.md, or Gemini Live,
+ * docs/adr/doug-0157-gemini-live-voice.md): its relay socket's ticket, once, within a minute.
+ */
 export interface HouseLiveSession {
   transport: "relay";
   id: string;
   ticket: string;
   path: string;
+  /** The voice the relay carries; absent from an older server: the house voice. */
+  engine?: "house" | "gemini";
+  /** The voice's audio, and the microphone's unless `inputSampleRate` says. */
   sampleRate: number;
+  /** The microphone's rate when it differs from the voice's (Gemini Live hears 16 kHz). */
+  inputSampleRate?: number;
   voice: string;
   maxSeconds: number;
   minSeconds: number;

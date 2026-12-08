@@ -2398,7 +2398,14 @@
       "monthlyNone": "한도 없음",
       "spent": "이번 달 사용량: {{limit}} 크레딧 중 {{spent}}.",
       "spentNoLimit": "이번 달 사용량: {{spent}} 크레딧. 잔액이 떨어져야만 통화가 멈춥니다.",
-      "pickerLeadHouse": "{{name}}의 목소리로 각 음성을 들어 보고 고르세요. 미리 듣기마다 크레딧 1~2개가 듭니다."
+      "pickerLeadHouse": "{{name}}의 목소리로 각 음성을 들어 보고 고르세요. 미리 듣기마다 크레딧 1~2개가 듭니다.",
+      "gemini": "Gemini Live",
+      "geminiOwn": "이 워크스페이스의 Gemini 키로 쓰는 Google 음성입니다. 토큰 단위로 각 에이전트의 예산에서 청구됩니다.",
+      "geminiPlatform": "설치본 자체의 Gemini 키로 쓰는 Google 음성입니다. 토큰 단위로 각 에이전트의 예산에서 청구됩니다.",
+      "geminiNoKey": "Gemini Live에는 Gemini 키가 필요합니다. 키를 추가하거나 다른 음성을 고르세요.",
+      "geminiAddKey": "Gemini 키 추가",
+      "geminiPhone": "Gemini Live는 웹과 데스크톱 앱에서 통화합니다. 휴대폰에서는 키가 있으면 GPT-Live로 통화합니다.",
+      "pickerLeadGemini": "{{name}}의 목소리로 각 음성을 들어 보고 하나를 고르세요. 샘플마다 짧은 Gemini Live 세션입니다."
     },
     "phoneLine": {
       "title": "전화 통화",
@@ -2449,6 +2456,15 @@
         "brazilian": "브라질",
         "filipino": "필리핀",
         "southernUs": "미국 남부"
+      },
+      "trait": {
+        "breezy": "산뜻한",
+        "informative": "설명하는",
+        "excitable": "들뜬",
+        "firm": "단호한",
+        "youthful": "젊은",
+        "upbeat": "경쾌한",
+        "bright": "밝은"
       }
     },
     "errors": {
@@ -2471,7 +2487,10 @@
       "noHouse": "여기서는 기본 음성을 사용할 수 없습니다.",
       "badLimit": "한도는 크레딧의 정수여야 합니다.",
       "agentForbidden": "여기서는 이 에이전트와 대화할 수 없습니다.",
-      "tooManyAgents": "통화에는 에이전트를 최대 5명까지 초대할 수 있습니다."
+      "tooManyAgents": "통화에는 에이전트를 최대 5명까지 초대할 수 있습니다.",
+      "noGemini": "여기서는 Gemini Live를 쓸 수 없습니다.",
+      "noGeminiKey": "Gemini Live에는 이 워크스페이스의 Gemini 키가 필요합니다.",
+      "geminiApp": "여기 통화는 Gemini Live를 씁니다. 웹이나 데스크톱 앱에서 통화하세요."
     }
   },
   "missions": {
@@ -9630,7 +9649,7 @@
     "skipFailed": "질문을 건너뛸 수 없습니다. 다시 시도해 주세요.",
     "dismissed": "{{name}}님이 이 질문을 건너뛰었습니다.",
     "dismissedByYou": "이 질문을 건너뛰었습니다.",
-    "orAnswerInChat": "또는 아래 채팅에서 답하기"
+    "answerHere": "이 카드에서 답하거나 채팅에서 이 질문을 인용하세요"
   },
   "approval": {
     "expiredChip": "만료됨 · {{when}}",
@@ -13826,6 +13845,9 @@
       "portal": {
         "adjust_requested": "포털에서 클라이언트가 수정을 요청함",
         "post_approved": "포털에서 게시물 승인됨"
+      },
+      "mcp": {
+        "event": "MCP 서버가 이벤트를 보냈어요"
       }
     },
     "when": {
@@ -13875,7 +13897,16 @@
         "when_past": "이미 지난 시점이에요.",
         "when_nonexistent": "이 시간대에는 존재하지 않는 시간이에요(서머타임).",
         "when_unreadable": "시점을 이해하지 못했어요. “내일 오전 9시”처럼 입력해 보세요."
-      }
+      },
+      "type": {
+        "label": "종류",
+        "once": "한 번만 하는 작업",
+        "recurring": "반복 루틴"
+      },
+      "onceWhen": "실행 시점",
+      "oncePlaceholder": "예: 내일 오후 5시",
+      "onceRepeats": "반복되는 일정이에요. 반복 루틴을 선택하세요.",
+      "newOnce": "새 한 번만 하는 작업"
     },
     "copyName": "{{name}}(사본)",
     "state": {
@@ -14022,7 +14053,57 @@
     },
     "pausedRunningToast": "루틴을 일시 중지했어요. 진행 중이던 실행도 중지됐어요.",
     "deleteBodyRunning": "더 이상 실행되지 않고 목록에서 사라지며, 진행 중인 실행도 중지돼요. 지난 실행 기록은 그대로 남아요.",
-    "detailsHidden": "만든 사람, 에이전트 소유자, 에이전트를 편집할 수 있는 사람, 관리자, 대화에 참여한 사람만 볼 수 있어요."
+    "detailsHidden": "만든 사람, 에이전트 소유자, 에이전트를 편집할 수 있는 사람, 관리자, 대화에 참여한 사람만 볼 수 있어요.",
+    "onceChip": "한 번만 하는 작업",
+    "recurringChip": "반복",
+    "kindLabel": "종류",
+    "kind": {
+      "all": "전체",
+      "recurring": "루틴",
+      "once": "한 번만 하는 작업",
+      "done": "완료"
+    },
+    "mcpEvents": {
+      "title": "MCP 서버 이벤트",
+      "intro": "연결된 MCP 서버가 조건에 맞는 것을 보내면 에이전트가 시작해요. 서버가 보낸 내용은 외부 콘텐츠로 에이전트에게 전달되며, 지시로 다뤄지지 않아요.",
+      "afterSave": "먼저 루틴을 저장하세요. 그다음 기다릴 MCP 서버를 고르세요.",
+      "hidden": "이 루틴을 관리하는 사람만 기다리는 서버를 볼 수 있어요.",
+      "empty": "이 루틴은 아직 어떤 MCP 서버도 기다리지 않아요.",
+      "noServers": "아직 연결된 MCP 서버가 없어요. 커넥터 설정에서 하나 연결하세요.",
+      "server": "MCP 서버",
+      "mode": "기다릴 것",
+      "modes": {
+        "notifications": "알림",
+        "resource": "리소스 변경",
+        "poll": "주기적으로 확인하는 도구"
+      },
+      "method": "알림 이름",
+      "methodHint": "알림의 이름이에요(예: notifications/message). /*로 끝나는 이름은 그 아래 모든 알림을, *는 모든 알림을 받아요.",
+      "resource": "리소스 주소",
+      "pollTool": "읽기만 하는 도구",
+      "pollEvery": "확인 간격(분)",
+      "filter": "필터(선택)",
+      "filterHint": "equals(이벤트 경로의 값) 또는 contains(포함된 텍스트)를 쓴 JSON이에요. 모든 항목이 맞아야 해요.",
+      "filterInvalid": "이 필터는 올바른 JSON이 아니에요.",
+      "add": "추가",
+      "listening": "수신 중",
+      "waiting": "아직 수신하지 않음",
+      "lastEvent": "마지막 이벤트 {{when}}",
+      "polls": "{{tool}} {{minutes}}분마다",
+      "reconnect": "다시 연결",
+      "remove": "삭제",
+      "errors": {
+        "agentCannotRead": "루틴의 에이전트가 이 MCP 서버를 읽을 수 없어요. 먼저 읽기 권한을 주세요.",
+        "pollToolNotRead": "이 MCP 서버에서 읽기만 하는 도구를 고르세요.",
+        "method": "알림은 notifications/message, notifications/* 또는 * 같은 형태예요.",
+        "resourceInvalid": "리소스는 file:///report.md 같은 주소예요.",
+        "filterInvalid": "이 필터는 쓸 수 없어요. 경로와 값을 확인하세요.",
+        "pollInterval": "확인 간격은 1분마다부터 하루 한 번까지예요.",
+        "tooMany": "루틴 하나는 최대 10개 서버를 기다려요.",
+        "connectionNotFound": "이 MCP 서버는 더 이상 연결되어 있지 않아요.",
+        "notMcpRoutine": "이 루틴은 MCP 이벤트로 시작하지 않아요."
+      }
+    }
   },
   "filters": {
     "clear": "{{name}} 지우기",
@@ -17570,7 +17651,8 @@
       "list_videos": "동영상 목록",
       "get_creator_info": "게시 옵션 보기",
       "get_post_status": "업로드 상태 보기",
-      "upload_draft": "임시 보관함에 보내기"
+      "upload_draft": "임시 보관함에 보내기",
+      "schedule_once": "한 번만 하는 작업 예약"
     }
   },
   "toolReview": {
@@ -18672,7 +18754,8 @@
       "editorOnly": "루틴을 만든 사람, 에이전트 소유자, 에이전트를 편집할 수 있는 사람 또는 관리자만 바꿀 수 있어요.",
       "widgetFixed": "이 루틴은 위젯을 최신으로 유지해요. 위젯에서 바꾸세요.",
       "modelUnavailable": "그 API 모델의 키가 아직 이 워크스페이스에 설정되어 있지 않아요.",
-      "invalidKey": "이 워크스페이스에서 그 모델에 사용할 유효한 API 키를 선택해 주세요."
+      "invalidKey": "이 워크스페이스에서 그 모델에 사용할 유효한 API 키를 선택해 주세요.",
+      "onceInPast": "그 시간은 지났어요. 다시 켜기 전에 새 시간을 선택하세요."
     },
     "run": {
       "notContinuable": "이 답변은 더 이상 이어서 할 수 없어요.",
@@ -19946,7 +20029,8 @@
         "step3": "지금 로그인을 선택하고 추가를 클릭한 다음, 열리는 페이지에서 승인하세요.",
         "phone": "컴퓨터에서 추가하면 휴대폰에도 표시돼요.",
         "team": "Team 및 Enterprise 요금제에서는 Claude 조직의 소유자가 조직 설정 › 커넥터에서 커넥터를 추가해요. 그런 다음 각자 사용자 지정 › 커넥터에서 연결을 클릭해요.",
-        "free": "Claude 무료 요금제에서는 사용자 지정 커넥터를 하나 추가할 수 있어요."
+        "free": "Claude 무료 요금제에서는 사용자 지정 커넥터를 하나 추가할 수 있어요.",
+        "desktop": "커넥터 없이 Claude Desktop 사용: 이 내용을 <code>claude_desktop_config.json</code>에 붙여 넣고 앱을 다시 여세요(Node.js 필요)."
       },
       "claudeCode": {
         "step1": "터미널에서 실행하세요:",
@@ -20019,6 +20103,12 @@
         "raycastPro": "Raycast Pro에서만 돼요.",
         "visualStudio": "Visual Studio 2022 17.14 이상과 GitHub Copilot이 필요해요.",
         "continueAgent": "Agent 모드에서만 작동해요."
+      },
+      "featured": "추천",
+      "starter": {
+        "title": "연결한 뒤 이렇게 요청해 보세요:",
+        "prompt": "DougBot으로 @{{handle}}에게 진행 중인 작업 요약을 요청하고 답을 기다려 줘.",
+        "anyAgent": "DougBot으로 내 에이전트 목록을 보고, 알맞은 에이전트에게 진행 중인 작업 요약을 요청해 줘."
       }
     },
     "consent": {
@@ -20094,7 +20184,13 @@
       }
     },
     "via": "{{name}} 경유",
-    "viaTip": "{{person}}님이 연결된 앱 {{name}}을(를) 통해 보냄"
+    "viaTip": "{{person}}님이 연결된 앱 {{name}}을(를) 통해 보냄",
+    "useIn": {
+      "row": "Claude 또는 Gemini에서 사용",
+      "title": "Claude 또는 Gemini에서 {{name}} 사용",
+      "text": "DougBot을 AI 앱에 한 번만 연결하세요. 그다음 그곳에서 @{{handle}}에게 작업을 요청하면 답이 다시 돌아옵니다.",
+      "all": "모든 AI 앱"
+    }
   },
   "audit": {
     "filters": "표시",
@@ -21119,6 +21215,10 @@
     "desktop_screenshot": {
       "label": "데스크톱 스크린샷 찍기",
       "description": "에이전트 데스크톱 이미지를 에이전트 폴더에 저장해요."
+    },
+    "schedule_once": {
+      "label": "한 번만 하는 작업 예약",
+      "description": "정해진 시간에 한 번만 할 일을 예약해요. 동료, 채널 또는 WhatsApp으로 보내는 메시지 등이요."
     }
   },
   "browser": {
@@ -25017,7 +25117,8 @@
       "firstTask": "<b>{{name}}</b>가 첫 작업을 제안해요 · {{what}}",
       "more": "+{{count}}",
       "here_other": "여기서 내 확인을 기다리는 항목 {{count}}개",
-      "see": "보기"
+      "see": "보기",
+      "working": "작업 중 {{count}}"
     }
   },
   "threads": {
@@ -27212,5 +27313,19 @@
       "organization": "조직의 몫"
     },
     "orgDuty": "조직: {{duty}}"
+  },
+  "crossMachine": {
+    "channelLabel": "이 대화의 컴퓨터",
+    "online": "온라인",
+    "offline": "오프라인",
+    "worksOn": "{{name}}에서 작업",
+    "linkedBadge": "다른 워크스페이스에서",
+    "linksTitle": "다른 워크스페이스에 있는 내 컴퓨터",
+    "linksHint": "다른 워크스페이스에서 연결한 컴퓨터를 가져오면 이 워크스페이스에서도 상태를 볼 수 있어요.",
+    "linksBring": "여기로 가져오기",
+    "linksRemove": "여기서 빼기",
+    "linksFrom": "{{workspace}}에서",
+    "linksFailed": "바꾸지 못했어요. 다시 시도해 주세요.",
+    "sameWorkspace": "이 컴퓨터는 이미 이 워크스페이스에 있어요."
   }
 }

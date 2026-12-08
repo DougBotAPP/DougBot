@@ -3,9 +3,14 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { LOCALES } from "@dougbot/i18n/locale";
 import appConfig from "../../app.config";
+import { featureKeysEn } from "../../src/features/i18n/keys.en";
+import { featureKeysPtBR } from "../../src/features/i18n/keys.pt-BR";
+import { CURTAIN, curtainExit } from "../../src/features/launch/curtain";
 import {
+  cachedDm,
   DEFAULT_TALK,
   keptAgent,
+  pressWhileDictating,
   TALK_AGENTS_MAX,
   TALK_WAIT_MS,
   type TalkAgent,
@@ -14,6 +19,8 @@ import {
   talkConfig,
   talkFromUrl,
   talkGoal,
+  talkPlan,
+  talkReady,
   talkSettingsFrom,
   talkUrl,
   withWorkspaceAgents,
@@ -26,7 +33,14 @@ import {
   trustTalk,
   waitingTalk,
 } from "../../src/features/shortcuts/pending";
-import { DICTATION_WAIT_MS, requestDictation, takeDictation } from "../../src/features/voice/dictation-request";
+import {
+  DICTATION_WAIT_MS,
+  dictatingNow,
+  holdDictation,
+  requestDictation,
+  sendDictation,
+  takeDictation,
+} from "../../src/features/voice/dictation-request";
 
 /** "Falar com o agente" from outside the app (docs/adr/doug-0126-talk-from-the-button.md). */
 
@@ -153,6 +167,100 @@ describe("what is in the way", () => {
   });
 });
 
+/** The Action Button's dictation (docs/adr/doug-0155-iphone-action-button-dictation.md). */
+describe("a dictation press", () => {
+  const known = { here: true, agents: true, settings: true, voice: true, allowed: true } as const;
+  test("waits for neither live voice nor a call", () => {
+    expect(talkReady({ ...known, mode: "dictate", voice: false })).toBe(true);
+    expect(talkReady({ ...known, mode: "dictate", allowed: false })).toBe(false);
+    expect(talkReady({ ...known, mode: "voice", voice: false })).toBe(false);
+    expect(talkReady({ ...known, mode: "voice", allowed: false })).toBe(true);
+    expect(talkReady({ ...known, mode: "dictate", here: false })).toBe(false);
+    expect(talkReady({ ...known, mode: "dictate", settings: false })).toBe(false);
+  });
+
+  const ok = { mode: "dictate", agent: "ok", voice: null, dictation: true, allowed: true, mic: "granted" } as const;
+  test("says an allowance used up before the conversation opens", () => {
+    expect(talkPlan(ok)).toEqual({ mode: "dictate", block: null });
+    expect(talkPlan({ ...ok, allowed: false })).toEqual({ mode: "dictate", block: "dictate-limit" });
+    // Unknown (an older server, a failed read): the conversation's microphone checks again.
+    expect(talkPlan({ ...ok, allowed: null }).block).toBeNull();
+    // What a person solves first still comes first.
+    expect(talkPlan({ ...ok, allowed: false, agent: "locked" }).block).toBe("agent-locked");
+    expect(talkPlan({ ...ok, allowed: false, dictation: false }).block).toBe("dictate-off");
+  });
+
+  test("a voice press records instead where the call can't start", () => {
+    const voice = { ...ok, mode: "voice" } as const;
+    expect(talkPlan({ ...voice, voice: "ok" })).toEqual({ mode: "voice", block: null });
+    expect(talkPlan({ ...voice, voice: "off" })).toEqual({ mode: "dictate", block: null });
+    expect(talkPlan({ ...voice, voice: "off", allowed: false })).toEqual({ mode: "dictate", block: "dictate-limit" });
+    // Voice messages off or unknown too: said, with its ways out.
+    expect(talkPlan({ ...voice, voice: "off", dictation: false })).toEqual({ mode: "voice", block: "voice-off" });
+    expect(talkPlan({ ...voice, voice: "off", dictation: null })).toEqual({ mode: "voice", block: "voice-off" });
+    // The default press stays voice: the fallback is the plan's, never a changed choice.
+    expect(DEFAULT_TALK.mode).toBe("voice");
+  });
+
+  test("opens the DM the phone already has, with no round trip", () => {
+    const dms = [
+      { channelId: "c-person", with: { type: "person", id: "a1" } },
+      { channelId: "c-a1", with: { type: "agent", id: "a1" } },
+    ];
+    expect(cachedDm(dms, "a1")).toBe("c-a1");
+    expect(cachedDm(dms, "a2")).toBeNull();
+    expect(cachedDm(undefined, "a1")).toBeNull();
+  });
+
+  test("pressed again while recording sends it; another agent's sends it and starts there", () => {
+    const now = { channelId: "c1", agentId: "a1" };
+    const press = { mode: "dictate", agentId: null, trusted: true } as const;
+    expect(pressWhileDictating(null, press)).toBe("start");
+    expect(pressWhileDictating(now, press)).toBe("send");
+    expect(pressWhileDictating(now, { ...press, agentId: "a1" })).toBe("send");
+    expect(pressWhileDictating(now, { ...press, agentId: "a2" })).toBe("send-then-start");
+    expect(pressWhileDictating({ ...now, agentId: null }, { ...press, agentId: "a2" })).toBe("send");
+    // A call, or a link nobody vouches for, never ends a take.
+    expect(pressWhileDictating(now, { ...press, mode: "voice" })).toBe("start");
+    expect(pressWhileDictating(now, { ...press, trusted: false })).toBe("start");
+  });
+
+  test("the take recording now is sent once, and forgotten when it ends", async () => {
+    expect(sendDictation()).toBe(false);
+    let sent = 0;
+    const end = holdDictation("c1", "a1", () => {
+      sent++;
+      return Promise.resolve(true);
+    });
+    expect(dictatingNow()).toEqual({ channelId: "c1", agentId: "a1" });
+    const done = sendDictation();
+    expect(done).not.toBe(false);
+    expect(await done).toBe(true);
+    expect(sent).toBe(1);
+    // A later take's registration isn't cleared by an earlier one ending.
+    const later = holdDictation("c2", null, () => false);
+    end();
+    expect(dictatingNow()?.channelId).toBe("c2");
+    expect(sendDictation()).toBe(false);
+    later();
+    expect(dictatingNow()).toBeNull();
+  });
+
+  test("a cold start with a press waiting lifts the splash at once", () => {
+    expect(curtainExit({ reduced: false, morph: true, hurry: true, sinceMount: 0, sinceReady: 0 })).toEqual({
+      waitMs: 0,
+      exitMs: CURTAIN.hurryExitMs,
+    });
+    expect(curtainExit({ reduced: true, morph: false, hurry: false, sinceMount: 0, sinceReady: 0 }).exitMs).toBe(
+      CURTAIN.reducedExitMs,
+    );
+    expect(curtainExit({ reduced: false, morph: false, hurry: false, sinceMount: 0, sinceReady: 0 }).waitMs).toBe(
+      CURTAIN.minMs,
+    );
+    expect(CURTAIN.hurryExitMs).toBeLessThan(CURTAIN.reducedExitMs);
+  });
+});
+
 describe("what the phone keeps", () => {
   test("unreadable choices are the default", () => {
     expect(talkSettingsFrom(null)).toEqual(DEFAULT_TALK);
@@ -238,6 +346,83 @@ describe("what the build carries", () => {
         const swift = key.replace("${applicationName}", "\\(.applicationName)").replace("${agent}", "\\(\\.$agent)");
         expect(provider).toContain(swift);
       }
+  });
+
+  test("the app has its own group, never borrowed from another plugin", () => {
+    const { withAppGroup } = require(join(APP, "plugins/with-talk-shortcuts")) as {
+      withAppGroup(e: Record<string, unknown>, id?: string): Record<string, unknown>;
+    };
+    const key = "com.apple.security.application-groups";
+    expect(withAppGroup({}, "app.dougbot")).toEqual({ [key]: ["group.app.dougbot"] });
+    expect(withAppGroup({ [key]: ["group.other"] }, "app.dougbot")[key]).toEqual(["group.other", "group.app.dougbot"]);
+    const once = withAppGroup({ [key]: ["group.app.dougbot"] }, "app.dougbot");
+    expect(once[key]).toEqual(["group.app.dougbot"]);
+    expect(withAppGroup({}, undefined)).toEqual({});
+  });
+
+  test("TestFlight and App Store builds carry the controls and widgets", () => {
+    const eas = JSON.parse(read("eas.json")) as {
+      build: Record<string, { ios?: { env?: Record<string, string> } }>;
+    };
+    for (const profile of ["preview", "production"])
+      expect(eas.build[profile]?.ios?.env?.DOUGBOT_APPLE_TARGETS).toBe("1");
+  });
+
+  test("the controls are set up per agent, reloaded with the choice, and listed under the app's name", () => {
+    const widgets = read("targets/live-activity/DougTalkWidgets.swift");
+    for (const kind of ["DougTalkControl", "DougDictateControl"])
+      expect(widgets).toContain(`AppIntentControlConfiguration(kind: "${kind}", intent: DougControlAgentIntent.self)`);
+    expect(widgets).not.toContain("StaticControlConfiguration");
+    expect(widgets).toContain("DougDictateIntent(agent: configuration.agent)");
+    expect(read("targets/live-activity/DougTalkIntents.swift")).toContain(
+      "struct DougControlAgentIntent: ControlConfigurationIntent",
+    );
+    expect(read("modules/talk-entry/ios/TalkEntryModule.swift")).toContain("ControlCenter.shared.reloadAllControls()");
+    const strings = catalog("targets/live-activity/DougTalk.xcstrings").strings;
+    for (const key of ["control.talk", "control.dictate", "control.dictateDescription"])
+      expect(strings[key]).toBeDefined();
+    const shortcuts = read("plugins/talk-shortcuts/DougTalkShortcuts.swift");
+    expect(shortcuts).toContain('"control.dictate"');
+  });
+
+  test("the steps name both Action Button paths and Siri's dictation, in English, Portuguese and Spanish", () => {
+    const ios = (code: string) => {
+      const tree =
+        code === "en"
+          ? featureKeysEn
+          : code === "pt-BR"
+            ? featureKeysPtBR
+            : (JSON.parse(read(`src/features/i18n/locales/${code}.json`)) as typeof featureKeysEn);
+      return tree.shortcuts;
+    };
+    const words = {
+      en: { control: "Dictate to DougBot", talk: "Talk to DougBot", siri: "Dictate to my agent in DougBot" },
+      "pt-BR": { control: "Ditar para DougBot", talk: "Falar com DougBot", siri: "Ditar para meu agente no DougBot" },
+      es: { control: "Dictar a DougBot", talk: "Hablar con DougBot", siri: "Dictar a mi agente en DougBot" },
+    };
+    const xc = catalog("targets/live-activity/DougTalk.xcstrings").strings["control.dictate"]?.localizations as Record<
+      string,
+      { stringUnit: { value: string } }
+    >;
+    for (const [code, w] of Object.entries(words)) {
+      const s = ios(code);
+      expect(s.ios.controlSteps).toContain(w.control);
+      expect(s.ios.actionSteps).toContain(w.control);
+      expect(s.ios.actionSteps).toContain(w.talk);
+      expect(s.ios.siriSteps).toContain(w.siri);
+      expect(s.dictating).toContain("{{name}}");
+      expect(s.stop.confirmDictate.title).toContain("{{name}}");
+      expect(s.stop.dictateLimit.body).toContain("{{name}}");
+      // What the steps name is what the iPhone lists.
+      expect(xc[code]?.stringUnit.value).toBe(w.control);
+    }
+    expect(ios("es").dictating).toBe("Dictando a {{name}}");
+    expect(ios("pt-BR").dictating).toBe("Ditando para {{name}}");
+    expect(ios("en").dictating).toBe("Dictating to {{name}}");
+    // The control first, then the shortcut, on the page that lists them.
+    expect(read("src/features/shortcuts/ShortcutsPage.tsx")).toContain(
+      'const IOS_STEPS = ["control", "action", "lock", "siri", "backTap"] as const;',
+    );
   });
 
   test("the app's side and the intents name the same stored keys", () => {

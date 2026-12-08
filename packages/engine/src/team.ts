@@ -28,6 +28,7 @@ import { capabilityKeys, summarizeScopes } from "./capabilities";
 import { channelAudienceSql } from "./channels";
 import { agentDesktopUseStatus } from "./desktop/status";
 import { cutText, editDistance } from "./format";
+import { agentMachines, machineWords, type TeamMachine } from "./machine-channels";
 import type { MachineCaller, MachineStatus } from "./machine-hub";
 import { parseMentionHandles } from "./messages";
 import { requirePermission } from "./organizations";
@@ -153,6 +154,8 @@ type Teammate = Pick<
   | "reportsToAgentId"
   | "groupId"
 > & {
+  /** The computer it works on (docs/adr/doug-0160-cross-machine-agent-channels.md); absent or null: none. */
+  machineId?: string | null;
   /** Its department's name (`groupId`'s), read with the row: null when it is in none. */
   groupName: string | null;
 };
@@ -181,6 +184,7 @@ export function loadTeam(db: Database, orgId: string): Promise<Teammate[]> {
         autonomyBrakes: agents.autonomyBrakes,
         reportsToAgentId: agents.reportsToAgentId,
         groupId: agents.groupId,
+        machineId: agents.machineId,
         groupName: agentGroups.name,
       })
       .from(agents)
@@ -318,8 +322,14 @@ export async function teammateMeans(
  * `@handle (role, department: X)` for the prompt, each part left out when the agent has none: who to ask often
  * depends on which part of the workspace it sits in, and the sector is what a person names ("fala com o de Vendas").
  */
-const whoLine = (a: Teammate) => {
-  const parts = [a.role, a.groupName ? `department: ${a.groupName}` : ""].filter(Boolean);
+const whoLine = (a: Teammate, machines?: ReadonlyMap<string, Pick<TeamMachine, "name">>) => {
+  // Only the computer's name here, never its state: this block is cached, "# Your teammates now" says how it is.
+  const computer = machines?.get(a.id)?.name;
+  const parts = [
+    a.role,
+    a.groupName ? `department: ${a.groupName}` : "",
+    computer ? `computer: ${computer.replace(/[(),\n]/g, " ")}` : "",
+  ].filter(Boolean);
   return `@${a.handle}${parts.length ? ` (${parts.join(", ")})` : ""}`;
 };
 
@@ -340,14 +350,17 @@ export function teamPrompt(
   /** The requester as the audience rule reads them (`speakerFor`). */
   talks: Speaker,
   personal = false,
+  /** The computer each agent works on (`agentMachines`): named beside it when the team spans several. */
+  machines?: ReadonlyMap<string, Pick<TeamMachine, "id" | "name">>,
 ) {
   const others = teammatesFor(team, selfId, requester, skip, talks);
   if (others.length === 0) return "";
+  const spread = new Set([...(machines?.values() ?? [])].map((m) => m.id)).size >= 2 ? machines : undefined;
   const where = personal ? "work for this person" : "work in this organization";
   const lines =
     others.length > TEAM_IN_PROMPT
       ? `${others.length} other agents ${where}.`
-      : `Other agents ${personal ? "of this person" : "in this organization"}: ${others.map(whoLine).join(", ")}.`;
+      : `Other agents ${personal ? "of this person" : "in this organization"}: ${others.map((a) => whoLine(a, spread)).join(", ")}.`;
   return `# ${personal ? "Your fellow agents" : "Your team"}\n${lines} Before you ask one or hand it work, call \`${FIND_AGENT_TOOL}\` with what you need, even when you think you know who: it says who owns it, what each one can do and whom you can reach here. Then \`ask_agent\` for an answer, or \`tell_agent\` to hand its owner the whole job with what it needs, instead of saying you can't or sending the person to it. What comes of either reaches you here by itself; never send a bare acknowledgement back.`;
 }
 
@@ -376,23 +389,50 @@ export function createFindAgentToolSource(deps: { machines?: Pick<MachineCaller,
   const tool: ToolDefinition = {
     name: FIND_AGENT_TOOL,
     description:
-      "Find the organization's other agents: who knows or can do something (e.g. deploys, finance, design), what each one can do, who is responsible for it and whether it is busy now. Leave `query` empty to list them all. To ask one, use ask_agent.",
+      "Find the organization's other agents: who knows or can do something (e.g. deploys, finance, design), what each one can do, who is responsible for it, whether it is busy now and which computer it works on. Leave `query` empty to list them all; `machine` keeps the agents on one computer. To ask one, use ask_agent.",
     scope: "",
     inputSchema: {
       type: "object",
       properties: {
         query: { type: "string", maxLength: 200, description: "What you need, e.g. 'staging deploy' or 'invoices'." },
+        machine: {
+          type: "string",
+          maxLength: 80,
+          description: "Only agents working on this computer (its name or the start of it), e.g. 'notebook'.",
+        },
+        online_only: { type: "boolean", description: "Only agents whose computer is online now." },
       },
       additionalProperties: false,
     },
-    describe: (input) => ({ title: "Find agents", detail: String(input.query ?? "") }),
+    describe: (input) => ({
+      title: "Find agents",
+      detail: [input.query, input.machine].filter((v) => typeof v === "string" && v).join(" · "),
+    }),
     async execute(input, ctx) {
       const { db } = ctx;
       const person = await personBehindCall(ctx);
       const talks = await speakerFor(db, ctx.orgId, person);
-      const team = (await loadTeam(db, ctx.orgId)).filter(
+      const everyone = (await loadTeam(db, ctx.orgId)).filter(
         (a) => a.id !== ctx.agentId && findsAgent(a, person, viaAgent(talks)),
       );
+      const machineAsked = typeof input.machine === "string" ? input.machine.trim().toLowerCase() : "";
+      const onlineOnly = input.online_only === true;
+      const machineOf =
+        machineAsked || onlineOnly || everyone.some((a) => a.machineId)
+          ? await agentMachines(
+              db,
+              ctx.orgId,
+              everyone.map((a) => a.id),
+            )
+          : new Map<string, TeamMachine>();
+      // A computer named or "online only": the agents on it, as the person said it ("o do notebook").
+      const team = everyone.filter((a) => {
+        const m = machineOf.get(a.id);
+        if (machineAsked && !(m && (m.name.toLowerCase().startsWith(machineAsked) || m.id === machineAsked)))
+          return false;
+        return !onlineOnly || m?.online === true;
+      });
+      const spread = new Set([...machineOf.values()].map((m) => m.id)).size >= 2 || Boolean(machineAsked);
       const query = words(String(input.query ?? ""));
       const scored = team
         .map((a) => {
@@ -405,6 +445,12 @@ export function createFindAgentToolSource(deps: { machines?: Pick<MachineCaller,
         .sort((x, y) => y.score - x.score)
         .slice(0, 10);
       if (scored.length === 0) {
+        if ((machineAsked || onlineOnly) && team.length === 0 && everyone.length > 0) {
+          const names = [...new Set([...machineOf.values()].map((m) => `"${m.name}"`))];
+          return {
+            content: `No agent works on ${machineAsked ? `a computer called "${String(input.machine).trim()}"` : "an online computer"} now.${names.length ? ` The team's computers: ${names.join(", ")}.` : ""}`,
+          };
+        }
         return {
           content:
             team.length === 0
@@ -442,6 +488,7 @@ export function createFindAgentToolSource(deps: { machines?: Pick<MachineCaller,
           turnStartedAt: stats.turnStartedAt,
           waitingFor: stats.waitingFor,
           lastActivityAt: stats.lastActivityAt,
+          machine: machineOf.get(a.id) ?? null,
         };
       });
       const content = scored
@@ -464,6 +511,7 @@ export function createFindAgentToolSource(deps: { machines?: Pick<MachineCaller,
             `@${a.handle}: ${a.name}${a.role ? `, ${a.role}` : ""}${presenceNote(statusOf.get(a.id))}`,
             statBits ? `  State: ${statBits}` : "",
             `  Can: ${summarizeScopes(scopes.filter((s) => s.agentId === a.id).map((s) => s.scope))}`,
+            spread && machineOf.get(a.id) ? `  Works on: ${machineWords(machineOf.get(a.id) as TeamMachine)}` : "",
             a.groupName ? `  Department: ${a.groupName}` : "",
             owner ? `  Responsible person: ${owner}` : "",
             about ? `  About: ${about.length > 240 ? `${cutText(about, 237)}…` : about}` : "",
@@ -513,12 +561,15 @@ export async function teammatesNowPrompt(
 ): Promise<string> {
   const ids = listed.map((a) => a.id);
   if (ids.length === 0) return "";
-  const [ai, presence, personal] = await Promise.all([
+  const [ai, presence, personal, machines] = await Promise.all([
     agentAiStates(deps, orgId, ids),
     loadAgentStatuses(deps.db, orgId, new Date(), ids),
     isPersonalWorkspace(deps.db, orgId),
+    agentMachines(deps.db, orgId, ids).catch(() => new Map<string, TeamMachine>()),
   ]);
   const presenceOf = new Map(presence.map((s) => [s.agentId, s]));
+  // Where each works is said only when they span several computers (docs/adr/doug-0160-cross-machine-agent-channels.md).
+  const spread = new Set([...machines.values()].map((m) => m.id)).size >= 2;
   const lines = listed.flatMap((a) => {
     const s = presenceOf.get(a.id);
     if (!s) return [];
@@ -536,7 +587,8 @@ export async function teammatesNowPrompt(
               : s.presence === "busy"
                 ? `${presenceWords(s)} (answers when called)`
                 : "has an AI, answers when called";
-    return [`- @${a.handle}: ${now}`];
+    const computer = spread ? machines.get(a.id) : undefined;
+    return [`- @${a.handle}: ${now}${computer ? `; on ${machineWords(computer)}` : ""}`];
   });
   if (lines.length === 0) return "";
   return `# ${personal ? "Your fellow agents now" : "Your teammates now"}\n${lines.join("\n")}\nThis is how they are now: it outweighs what older messages here say about them (a "no AI connected" card stays in the history after the agent gets one).`;

@@ -81,7 +81,7 @@ import {
   sameLogins,
   sharesSignIns,
 } from "./machine-accounts";
-import { getMachine, type MachineRow, machineOnline, mayBeHome, publishMachineAgentsChanged } from "./machines";
+import { getMachine, type MachineRow, machineOnline, mayBeHomeFor, publishMachineAgentsChanged } from "./machines";
 import {
   agentMissionApproval,
   type CommandApproval,
@@ -628,7 +628,8 @@ async function candidateMachines(
     .filter(
       (m) =>
         (admin || m.kind !== "connected" || m.pairedByUserId === userId || m.id === current) &&
-        (mayBeHome(m) || m.id === current),
+        // Where workspaces have their own computer, a brought one only for whoever paired it (`mayBeHomeFor`).
+        (mayBeHomeFor(m, userId, false) || m.id === current),
     )
     .map((m) => ({ machineId: m.id, name: m.name, online: machineOnline(m), options: brainOptions(m) }));
 }

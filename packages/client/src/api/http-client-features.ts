@@ -60,6 +60,8 @@ import type {
   WhatsAppChatPage,
   WhatsAppChatSuggestion,
   WhatsAppFileSent,
+  WhatsAppGroupConfig,
+  WhatsAppGroupInfo,
   WhatsAppInstructionsDraft,
   WhatsAppMessage,
   WhatsAppMessagePage,
@@ -76,6 +78,7 @@ import type {
   AccountDeletionPlan,
   AccountLoginStart,
   AccountLoginStatus,
+  AccountMachine,
   Agent,
   AgentAccess,
   AgentAction,
@@ -232,12 +235,14 @@ import type {
   Machine,
   MachineAccess,
   MachineAccount,
+  MachineLink,
   MachineOutages,
   MachinePause,
   MachineTask,
   MailAccount,
   MailFolder,
   MailProviders,
+  McpEventSubscription,
   Memory,
   MemoryReviewSettings,
   MessageCard,
@@ -314,7 +319,7 @@ import type {
   RunSkillDraft,
   RunStep,
   SandboxSettings,
-  ScheduleParse,
+  ScheduleOrOnceParse,
   ScopeGrant,
   SearchFilterInput,
   SearchHit,
@@ -1499,6 +1504,15 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           `${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/contact`,
           { method: "PUT", json: input },
         ),
+      groupConfig: (orgId, chatId) =>
+        request<WhatsAppGroupConfig>(`${org(orgId)}/whatsapp/chats/${enc(chatId)}/group-config`),
+      setGroupConfig: (orgId, chatId, input) =>
+        request<WhatsAppGroupConfig>(`${org(orgId)}/whatsapp/chats/${enc(chatId)}/group-config`, {
+          method: "PUT",
+          json: input,
+        }),
+      groupInfo: (orgId, chatId) =>
+        request<WhatsAppGroupInfo>(`${org(orgId)}/whatsapp/chats/${enc(chatId)}/group-info`),
       clients: (orgId) => request<{ clients: string[] }>(`${org(orgId)}/whatsapp/clients`),
       voices: (orgId) => request<WhatsAppVoices>(`${org(orgId)}/whatsapp/voices`),
       brain: (orgId, accountId) => request<WhatsAppBrain>(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/brain`),
@@ -2024,6 +2038,13 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         (await nullOn(404, () => request<DesktopRelease>("/api/desktop/latest", { query: { target, arch } }))) ??
         (await nullOn(404, () => cloud<DesktopRelease>("/api/desktop/latest", { query: { target, arch } }))),
       outages: (orgId) => request<MachineOutages>(`${org(orgId)}/machines/outages`),
+      accountMachines: async (orgId) =>
+        (await request<{ machines: AccountMachine[] }>("/api/app/account/machines", { query: { orgId } })).machines,
+      links: async (orgId) => (await request<{ links: MachineLink[] }>(`${org(orgId)}/machine-links`)).links,
+      link: async (orgId, machineId) =>
+        (await request<{ link: MachineLink }>(`${org(orgId)}/machine-links`, { json: { machineId } })).link,
+      unlink: (orgId, machineId) =>
+        request<void>(`${org(orgId)}/machine-links/${enc(machineId)}`, { method: "DELETE" }),
       queue: (orgId, machineId) => request<ComputerQueue>(`${org(orgId)}/machines/${enc(machineId)}/queue`),
       moveAgents: (orgId, machineId, input) =>
         request<MoveAgentsResult>(`${org(orgId)}/machines/${enc(machineId)}/move-agents`, { json: input }),
@@ -2758,8 +2779,10 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
     })(),
     routines: {
       list: async (orgId) => (await request<{ routines: Routine[] }>(`${org(orgId)}/routines`)).routines,
-      parseSchedule: (orgId, phrase, timezone) =>
-        request<ScheduleParse>(`${org(orgId)}/routines/parse-schedule`, { json: { phrase, timezone } }),
+      parseSchedule: (orgId, phrase, timezone, options) =>
+        request<ScheduleOrOnceParse>(`${org(orgId)}/routines/parse-schedule`, {
+          json: { phrase, timezone, ...(options?.allowOnce ? { allowOnce: true } : {}) },
+        }),
       create: (orgId, input) => request<Routine>(`${org(orgId)}/routines`, { json: input }),
       setActive: (orgId, id, active) =>
         request<Routine>(`${org(orgId)}/routines/${enc(id)}`, { method: "PATCH", json: { active } }),
@@ -2783,6 +2806,22 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         request<{ secret: string; hook: RoutineHook }>(`${org(orgId)}/routines/${enc(id)}/hook/secret`, { json: {} }),
       removeHookSecret: (orgId, id) =>
         request<RoutineHook>(`${org(orgId)}/routines/${enc(id)}/hook/secret`, { method: "DELETE" }),
+      mcpEvents: async (orgId, id) =>
+        (await request<{ subscriptions: McpEventSubscription[] }>(`${org(orgId)}/routines/${enc(id)}/mcp-events`))
+          .subscriptions,
+      addMcpEvent: (orgId, id, input) =>
+        request<McpEventSubscription>(`${org(orgId)}/routines/${enc(id)}/mcp-events`, { json: input }),
+      updateMcpEvent: (orgId, id, subscriptionId, patch) =>
+        request<McpEventSubscription>(`${org(orgId)}/routines/${enc(id)}/mcp-events/${enc(subscriptionId)}`, {
+          method: "PATCH",
+          json: patch,
+        }),
+      removeMcpEvent: (orgId, id, subscriptionId) =>
+        request<void>(`${org(orgId)}/routines/${enc(id)}/mcp-events/${enc(subscriptionId)}`, { method: "DELETE" }),
+      reconnectMcpEvent: (orgId, id, subscriptionId) =>
+        request<McpEventSubscription>(`${org(orgId)}/routines/${enc(id)}/mcp-events/${enc(subscriptionId)}/reconnect`, {
+          json: {},
+        }),
       testHook: (orgId, id) =>
         request<{ runId: string | null; hook: RoutineHook }>(`${org(orgId)}/routines/${enc(id)}/hook/test`, {
           json: {},

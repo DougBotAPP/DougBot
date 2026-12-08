@@ -259,8 +259,10 @@ describe("the bridge: the agent in the workspace reads and writes WhatsApp", () 
       "whatsapp_search",
       "whatsapp_open_file",
       "whatsapp_suggest",
+      "whatsapp_group_info",
       "whatsapp_agent",
       "whatsapp_send",
+      "whatsapp_send_poll",
     ]);
     const byName = new Map(tools.map((t) => [t.name, t]));
     const list = await byName.get("whatsapp_conversations")?.execute({}, ctx);

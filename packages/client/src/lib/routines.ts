@@ -386,3 +386,25 @@ export function routineBrainSummary(
     kind: brain.kind,
   };
 }
+
+/**
+ * Rotinas' first filter (docs/adr/doug-0153-one-off-scheduled-tasks.md): what repeats, or what happens once (a
+ * one-off task, a reminder). `all`: both.
+ */
+export type RoutineKindFilter = "all" | "recurring" | "once";
+
+export const ROUTINE_KIND_FILTERS: readonly RoutineKindFilter[] = ["all", "recurring", "once"];
+
+/** Whether it happens once (a one-off task or a reminder) or repeats (a schedule, an event, mail, a webhook). */
+export const routineKindOf = (r: Pick<Routine, "trigger">): Exclude<RoutineKindFilter, "all"> =>
+  r.trigger.type === "once" ? "once" : "recurring";
+
+/** A one-off task: once, and not a plain reminder or a widget's refresh (those carry their own label). */
+export const isOnceTask = (r: Pick<Routine, "trigger" | "target">) =>
+  r.trigger.type === "once" &&
+  !(r.target.type === "conversation" && r.target.reminder === true) &&
+  r.target.type !== "widget";
+
+/** Whether a routine shows under a kind filter. */
+export const matchesRoutineKind = (r: Pick<Routine, "trigger">, kind: RoutineKindFilter) =>
+  kind === "all" || routineKindOf(r) === kind;

@@ -195,6 +195,8 @@ export const keys = {
   hostComputer: (orgId: string) => ["org", orgId, "machines", "host"] as const,
   /** Offline computers agents wait for (under `machines`: a machines refetch refreshes it too). */
   machineOutages: (orgId: string) => ["org", orgId, "machines", "outages"] as const,
+  accountMachines: (orgId: string) => ["org", orgId, "machines", "account"] as const,
+  machineLinks: (orgId: string) => ["org", orgId, "machines", "links"] as const,
   /** A computer's line (under `machines`); `computer.queue` org events refetch it. */
   machineQueue: (orgId: string, machineId: string) => ["org", orgId, "machines", "queue", machineId] as const,
   /** The workspace's own computer on its way (ADR 0056 §10); `machine.provisioning` events set it. */
@@ -250,6 +252,7 @@ export const keys = {
   routineBrain: (orgId: string, id: string) => ["org", orgId, "routines", "brain", id] as const,
   routineRuns: (orgId: string, id: string) => ["org", orgId, "routines", "runs", id] as const,
   routineHook: (orgId: string, id: string) => ["org", orgId, "routines", "hook", id] as const,
+  routineMcpEvents: (orgId: string, id: string) => ["org", orgId, "routines", "mcp-events", id] as const,
   webhookSetup: (orgId: string, provider: string) => ["org", orgId, "routines", "webhook", provider] as const,
   calendar: (orgId: string) => ["org", orgId, "calendar"] as const,
   calendarRange: (orgId: string, from: string) => ["org", orgId, "calendar", from] as const,
@@ -333,6 +336,8 @@ export const keys = {
   whatsappStickers: (orgId: string, accountId: string) => ["org", orgId, "whatsapp", accountId, "stickers"] as const,
   whatsappVoices: (orgId: string) => ["org", orgId, "whatsapp", "voices"] as const,
   whatsappClients: (orgId: string) => ["org", orgId, "whatsapp", "clients"] as const,
+  whatsappGroupConfig: (orgId: string, chatId: string) => ["org", orgId, "whatsapp", "group-config", chatId] as const,
+  whatsappGroupInfo: (orgId: string, chatId: string) => ["org", orgId, "whatsapp", "group-info", chatId] as const,
   whatsappBrain: (orgId: string, accountId: string) => ["org", orgId, "whatsapp", accountId, "brain"] as const,
   whatsappMessages: (orgId: string, accountId: string, chatId: string) =>
     ["org", orgId, "whatsapp", accountId, "chats", chatId] as const,

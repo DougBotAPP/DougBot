@@ -123,6 +123,10 @@ export function replyPolicyFor(
   if (options.answerOwed) return { mayPass: false, background: false };
   // Catching up after a usage pause (`catch-up.ts`): someone else may have answered it meanwhile.
   if (options.catchUp || options.moot) return { mayPass: true, background: false };
+  // A WhatsApp group's autopilot heard a message nobody addressed to it, or watches every message: it stays quiet when
+  // it has nothing to add (docs/adr/doug-0161-whatsapp-group-autopilot.md). Only the server writes that meta.
+  const group = trigger?.meta?.whatsappGroup as { mayPass?: unknown } | undefined;
+  if (group?.mayPass === true) return { mayPass: true, background: false };
   const notice = trigger?.meta?.notice as { kind?: unknown; refs?: { report?: unknown } } | undefined;
   if (typeof notice?.kind === "string" && INFORMING_NOTICES.has(notice.kind))
     return { mayPass: true, background: false };

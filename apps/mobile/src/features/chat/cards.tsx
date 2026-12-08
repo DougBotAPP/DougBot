@@ -825,8 +825,9 @@ export function QuestionCard({ question }: { question: AgentQuestion }) {
       />
     );
   }
-  // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): its words, lettered choices
-  // and a ×, as on the web; the composer answers it in words.
+  // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): its words, lettered choices,
+  // a ×, and a row that opens the free answer's sheet, as on the web. A message in the chat answers it only when it
+  // quotes the card (docs/adr/doug-0152-task-scoped-cards.md): anything else is a new request beside the waiting task.
   if (calm)
     return (
       <CalmQuestion
@@ -838,6 +839,7 @@ export function QuestionCard({ question }: { question: AgentQuestion }) {
         skipping={skipping}
         onPick={(choice) => void answer({ choice })}
         onSkip={skip}
+        onWrite={write}
       />
     );
   return (
@@ -915,8 +917,9 @@ export function QuestionCard({ question }: { question: AgentQuestion }) {
 
 /**
  * An open question in calm chat: the question in bold with a × that skips it, what it found in muted words, the
- * choices as lettered rows, and under the card, outside it, that the composer answers it too. It tells the
- * conversation where it is while it waits, as `AskCard` does.
+ * choices as lettered rows, a last row that answers in words on the card (its sheet), and under the card, outside it,
+ * that a quote of it in the chat answers it too (docs/adr/doug-0152-task-scoped-cards.md). It tells the conversation
+ * where it is while it waits, as `AskCard` does.
  */
 function CalmQuestion({
   id,
@@ -927,6 +930,7 @@ function CalmQuestion({
   skipping,
   onPick,
   onSkip,
+  onWrite,
 }: {
   id: string;
   text: string;
@@ -936,6 +940,7 @@ function CalmQuestion({
   skipping: boolean;
   onPick: (choice: string) => void;
   onSkip: () => void;
+  onWrite: () => void;
 }) {
   const { t } = useTranslation();
   const c = useColors();
@@ -1001,9 +1006,28 @@ function CalmQuestion({
             ))}
           </View>
         ) : null}
+        <Pressable
+          disabled={busy}
+          onPress={onWrite}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: busy }}
+          style={({ pressed }) => [
+            { backgroundColor: card.choiceBg, borderColor: card.choiceBorder },
+            styles.qChoice,
+            choices.length === 0 && styles.qOther,
+            pressed && { backgroundColor: c.sunken },
+          ]}
+        >
+          <View style={[styles.qLetter, { backgroundColor: card.letterBg, borderColor: card.letterBorder }]}>
+            <Icon name="replyTo" size={14} color={c.muted} />
+          </View>
+          <Text variant="callout" tone="ink" style={styles.optText}>
+            {t(choices.length > 0 ? "ask.otherAnswer" : "question.answer")}
+          </Text>
+        </Pressable>
       </View>
       <Text variant="footnote" tone="muted" style={styles.qHint}>
-        {t("question.orAnswerInChat")}
+        {t("question.answerHere")}
       </Text>
     </View>
   );
@@ -1140,6 +1164,8 @@ const styles = StyleSheet.create({
   qTitle: { flex: 1, fontWeight: "600" },
   qSkip: { width: 24, height: 24, alignItems: "center", justifyContent: "center" },
   qChoices: { gap: 8, marginTop: 4 },
+  // The free answer's row: after the choices by the card's gap, alone 4 more like the list.
+  qOther: { marginTop: 4 },
   qChoice: {
     flexDirection: "row",
     alignItems: "center",

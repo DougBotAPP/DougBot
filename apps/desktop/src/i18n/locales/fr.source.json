@@ -365,6 +365,9 @@
   "tray.open": {
     "value": "Open DougBot"
   },
+  "tray.newWindow": {
+    "value": "New window"
+  },
   "tray.prefs": {
     "value": "Preferences…"
   },
@@ -970,6 +973,9 @@
   },
   "servers.openNow": {
     "value": "Open now"
+  },
+  "servers.openNewWindow": {
+    "value": "Open in a new window"
   },
   "servers.add": {
     "value": "Add a server…"
@@ -2587,6 +2593,9 @@
   },
   "menu.file": {
     "value": "File"
+  },
+  "menu.newWindow": {
+    "value": "New window"
   },
   "menu.newChannel": {
     "value": "New channel"

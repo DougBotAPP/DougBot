@@ -144,6 +144,7 @@
       "stopped": "{{agent}} przestał(a) używać Twoich aplikacji"
     },
     "open": "Otwórz DougBot",
+    "newWindow": "Nowe okno",
     "prefs": "Preferencje…",
     "quit": "Zakończ DougBot",
     "pausedFor1h": "Wstrzymano na 1 godzinę",
@@ -378,6 +379,7 @@
     "hereTailnet": "Działa tutaj · w twojej sieci Tailscale",
     "open": "Otwórz",
     "openNow": "Otwórz teraz",
+    "openNewWindow": "Otwórz w nowym oknie",
     "add": "Dodaj serwer…",
     "manage": "Zarządzaj serwerami…",
     "more": "Więcej dla {{host}}",
@@ -1008,6 +1010,7 @@
     "quit": "Zakończ DougBot",
     "servers": "Serwery",
     "file": "Plik",
+    "newWindow": "Nowe okno",
     "newChannel": "Nowy kanał",
     "newAgent": "Nowy agent",
     "search": "Szukaj lub zapytaj…",

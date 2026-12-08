@@ -9,9 +9,12 @@
  * it is: the pages compare a rejection with `"cancelled"`, `"held"`, `"link_expired"`…
  */
 import {
+  baseLabel,
   CHANNELS,
   COVER_COMMANDS,
   COVER_LABEL,
+  isCoverLabel,
+  isMainLabel,
   MAIN_LABEL,
   type PageLabel,
   WINDOW_COMMANDS,
@@ -21,7 +24,7 @@ import { isAppPage } from "./protocol";
 import { labelOf } from "./windows";
 
 export interface CommandContext {
-  /** The window the call came from. */
+  /** The window the call came from (a cover's own numbered label names the server window it covers). */
   label: PageLabel;
 }
 
@@ -50,11 +53,12 @@ export const hasCommand = (name: string): boolean => commands.has(name);
 /** The names registered (tests read them against the capabilities). */
 export const registeredCommands = (): string[] => [...commands.keys()];
 
-/** Whether `label`'s capability lists `name` (the main window has none: it speaks on channels of its own). */
+/** Whether `label`'s capability lists `name` (a server window has none: it speaks on channels of its own). */
 export function capabilityAllows(label: PageLabel, name: string): boolean {
-  if (label === COVER_LABEL) return COVER_COMMANDS.includes(name);
-  if (label === MAIN_LABEL) return false;
-  return (WINDOW_COMMANDS[label as WindowLabel] ?? []).includes(name);
+  const kind = baseLabel(label);
+  if (kind === COVER_LABEL) return COVER_COMMANDS.includes(name);
+  if (kind === MAIN_LABEL) return false;
+  return (WINDOW_COMMANDS[kind as WindowLabel] ?? []).includes(name);
 }
 
 /** What a thrown value says, as the plain string a page reads. */
@@ -70,7 +74,8 @@ export async function dispatch(name: string, args: unknown, label: PageLabel | n
   const entry = commands.get(name);
   if (!entry) throw `unknown command: ${name}`;
   if (!capabilityAllows(label, name)) throw `${name} not allowed for ${label}`;
-  if (entry.only && !entry.only.includes(label)) throw "only the app's own windows ask this";
+  if (entry.only && !entry.only.includes(label) && !entry.only.includes(baseLabel(label)))
+    throw "only the app's own windows ask this";
   const given = args && typeof args === "object" && !Array.isArray(args) ? (args as Record<string, unknown>) : {};
   return entry.handler(given, { label });
 }
@@ -154,7 +159,7 @@ export function installIpc(
   );
   ipcMain.handle(CHANNELS.coverInvoke, (event, name, args) => {
     const label = labelOf(event.sender);
-    return label === COVER_LABEL && fromAppPage(event)
+    return isCoverLabel(label) && fromAppPage(event)
       ? answerFor(String(name), args, label)
       : { ok: false, error: "unknown window" };
   });
@@ -163,7 +168,7 @@ export function installIpc(
   });
   ipcMain.on(CHANNELS.bootInfo, (event) => {
     // The facts are for the main window's page only (a server's page, in its top frame); no other window reads them.
-    event.returnValue = labelOf(event.sender) === MAIN_LABEL && fromWebPage(event) ? bootInfo() : null;
+    event.returnValue = isMainLabel(labelOf(event.sender)) && fromWebPage(event) ? bootInfo() : null;
   });
   ipcMain.on(CHANNELS.resize, (event, width, height) => {
     if (!fromAppPage(event)) return;

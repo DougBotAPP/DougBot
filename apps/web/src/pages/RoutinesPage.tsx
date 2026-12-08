@@ -31,6 +31,7 @@ import {
   useRoutines,
   useRuleDescribe,
   useRuleParse,
+  useScheduleParse,
   useSetRoutineBrain,
 } from "@dougbot/client";
 import { approvalTitle, ownActionName, routineVaultKey, splitOwnActions } from "@dougbot/client/lib/approval-words";
@@ -81,8 +82,10 @@ import {
   browserTimezone,
   hookCurl,
   isRefusedHookCall,
+  matchesRoutineKind,
   routineBrainSummary,
   routineHookUrl,
+  routineKindOf,
   timezoneName,
 } from "@dougbot/client/lib/routines";
 import { shownNamesIn } from "@dougbot/client/lib/shown-name";
@@ -155,6 +158,7 @@ import { EventWebhookSetup } from "@/components/EventWebhookSetup";
 import { useActorFilterOptions, useFilterCopy } from "@/components/filters";
 import { ErrorState, LoadingCards, LoadingList } from "@/components/Loading";
 import { SwitchComputerDialog } from "@/components/MachineOutages";
+import { McpEventPanel } from "@/components/McpEventPanel";
 import { CommandBlock } from "@/components/machine-bits";
 import { useOrg } from "@/components/org-context";
 import { RoutineReachWarnings } from "@/components/RoutineReachWarnings";
@@ -197,6 +201,7 @@ export const ROUTINE_EVENTS: RoutineEvent[] = [
   "calendar.event_ended",
   "portal.adjust_requested",
   "portal.post_approved",
+  "mcp.event",
 ];
 
 /** Started by something happening (an event, an email, a webhook call), not by the clock. */
@@ -296,9 +301,15 @@ function useLook() {
   };
 }
 
-import { ROUTINE_STATUSES, type RoutineStatusFilter, type RoutinesSearchState } from "./routines-search";
+import {
+  ROUTINE_KINDS,
+  ROUTINE_STATUSES,
+  type RoutineKindTab,
+  type RoutineStatusFilter,
+  type RoutinesSearchState,
+} from "./routines-search";
 
-export { ROUTINE_STATUSES, type RoutineStatusFilter, type RoutinesSearchState };
+export { ROUTINE_KINDS, ROUTINE_STATUSES, type RoutineKindTab, type RoutineStatusFilter, type RoutinesSearchState };
 
 const parseAgents = (agent?: string) => (agent ? agent.split(",").filter(Boolean) : []);
 
@@ -320,6 +331,7 @@ export function RoutinesPage({
   const [openId, setOpenId] = useOpenParam();
   const [showDone, setShowDoneState] = useState(() => Boolean(urlSearch?.done));
   const [status, setStatusState] = useState<RoutineStatusFilter>(() => urlSearch?.status ?? "all");
+  const [kind, setKindState] = useState<RoutineKindTab>(() => urlSearch?.kind ?? "all");
   const [q, setQState] = useState(() => urlSearch?.q ?? "");
   const list = routines.data ?? [];
   // After the directory: who may create hangs on the agents they own.
@@ -331,19 +343,25 @@ export function RoutinesPage({
   const [agents, setAgentsState] = useState<string[]>(() => parseAgents(urlSearch?.agent));
   const hasUrlSearch = Boolean(urlSearch);
   const urlStatus = urlSearch?.status ?? "all";
+  const urlKind = urlSearch?.kind ?? "all";
   const urlQ = urlSearch?.q ?? "";
   const urlAgent = urlSearch?.agent;
   const urlDone = Boolean(urlSearch?.done);
   useEffect(() => {
     if (!hasUrlSearch) return;
     setStatusState(urlStatus);
+    setKindState(urlKind);
     setQState(urlQ);
     setAgentsState(parseAgents(urlAgent));
     setShowDoneState(urlDone);
-  }, [hasUrlSearch, urlStatus, urlQ, urlAgent, urlDone]);
+  }, [hasUrlSearch, urlStatus, urlKind, urlQ, urlAgent, urlDone]);
   const setStatus = (next: RoutineStatusFilter) => {
     setStatusState(next);
     onSearchChange?.({ status: next });
+  };
+  const setKind = (next: RoutineKindTab) => {
+    setKindState(next);
+    onSearchChange?.({ kind: next });
   };
   const setQ = (next: string) => {
     setQState(next);
@@ -364,7 +382,8 @@ export function RoutinesPage({
     setAgentsState([]);
     setQState("");
     setStatusState("all");
-    onSearchChange?.({ agent: undefined, q: undefined, status: undefined });
+    setKindState("all");
+    onSearchChange?.({ agent: undefined, q: undefined, status: undefined, kind: undefined });
   };
   const copy = useFilterCopy();
   const agentOptions = useActorFilterOptions().filter((o) => o.value.startsWith("agent:"));
@@ -374,8 +393,16 @@ export function RoutinesPage({
     (agents.length === 0 || agents.includes(`agent:${r.agentId}`)) &&
     (!query || `${r.name} ${r.prompt ?? ""} ${when(r)}`.toLowerCase().includes(query));
   const shown = list.filter(matches);
-  const current = shown.filter((r) => !isDoneOnce(r));
+  const unfinished = shown.filter((r) => !isDoneOnce(r));
   const done = shown.filter(isDoneOnce);
+  // One-off tasks apart from routines that repeat (docs/adr/doug-0153-one-off-scheduled-tasks.md).
+  const kindCounts = {
+    all: unfinished.length + done.length,
+    recurring: unfinished.filter((r) => matchesRoutineKind(r, "recurring")).length,
+    once: unfinished.filter((r) => matchesRoutineKind(r, "once")).length,
+    done: done.length,
+  };
+  const current = kind === "done" ? [] : unfinished.filter((r) => matchesRoutineKind(r, kind === "all" ? "all" : kind));
   const counts = {
     all: current.length,
     active: current.filter((r) => r.active).length,
@@ -391,7 +418,7 @@ export function RoutinesPage({
   const paused = current.filter((r) => byStatus(r) && isPaused(r));
   const open = list.find((r) => r.id === openId) ?? null;
   const toggleOpen = (id: string) => setOpenId(openId === id ? null : id);
-  const filtered = agents.length > 0 || query.length > 0 || status !== "all";
+  const filtered = agents.length > 0 || query.length > 0 || status !== "all" || kind !== "all";
   // "N" opens "New routine" (not while typing), for who may make one.
   useEffect(() => {
     if (!mayCreate) return;
@@ -483,15 +510,27 @@ export function RoutinesPage({
               }
             >
               <Segmented
-                label={t("routines.statusLabel")}
-                value={status}
-                onValueChange={setStatus}
-                options={(["all", "active", "paused", "event"] as const).map((v) => ({
+                label={t("routines.kindLabel")}
+                value={kind}
+                onValueChange={setKind}
+                options={ROUTINE_KINDS.map((v) => ({
                   value: v,
-                  label: t(`routines.status.${v}`),
-                  count: counts[v],
+                  label: t(`routines.kind.${v}`),
+                  count: kindCounts[v],
                 }))}
               />
+              {kind !== "done" && (
+                <Segmented
+                  label={t("routines.statusLabel")}
+                  value={status}
+                  onValueChange={setStatus}
+                  options={(["all", "active", "paused", "event"] as const).map((v) => ({
+                    value: v,
+                    label: t(`routines.status.${v}`),
+                    count: counts[v],
+                  }))}
+                />
+              )}
               <FilterBar
                 label={t("routines.filters")}
                 clearText={copy.clearAll}
@@ -520,12 +559,12 @@ export function RoutinesPage({
             <div className="ac-groups">
               {group(status === "paused" ? t("routines.groupPaused") : t("routines.groupLive"), live)}
               {group(t("routines.groupPaused"), paused)}
-              {live.length === 0 && paused.length === 0 && filtered && (
+              {live.length === 0 && paused.length === 0 && filtered && !(kind === "done" && done.length > 0) && (
                 <EmptyState size="panel" actions={<Button onClick={clearFilters}>{copy.clearAll}</Button>}>
                   {t("routines.noResults")}
                 </EmptyState>
               )}
-              {done.length > 0 && status === "all" && (
+              {done.length > 0 && status === "all" && (kind === "all" || kind === "once") && (
                 <section className="routines-group" aria-label={t("routines.done")}>
                   <GroupHeading
                     title={
@@ -554,6 +593,23 @@ export function RoutinesPage({
                       ))}
                     </div>
                   )}
+                </section>
+              )}
+              {kind === "done" && done.length > 0 && (
+                <section className="routines-group" aria-label={t("routines.done")}>
+                  <GroupHeading title={t("routines.done")} count={done.length} />
+                  <div className="routines-list">
+                    {done.map((r) => (
+                      <RoutineRow
+                        key={r.id}
+                        routine={r}
+                        now={now}
+                        selected={r.id === openId}
+                        onOpen={() => toggleOpen(r.id)}
+                        onEdit={() => setOpenId(r.id)}
+                      />
+                    ))}
+                  </div>
                 </section>
               )}
             </div>
@@ -896,6 +952,11 @@ function RoutineRow({
           {reminder && (
             <Chip icon="bell" className="routine-row__chip">
               {t("routines.reminder")}
+            </Chip>
+          )}
+          {!widget && !reminder && (
+            <Chip icon={routineKindOf(r) === "once" ? "clock" : "repeat"} className="routine-row__chip">
+              {t(routineKindOf(r) === "once" ? "routines.onceChip" : "routines.recurringChip")}
             </Chip>
           )}
           {ownAiSummary && (
@@ -1501,6 +1562,15 @@ function RoutineDetails({ routine: r, now, onClose }: { routine: Routine; now: D
             {r.trigger.type === "event" && eventWebhook(r.trigger.event) && !done && (
               <DetailsSection title={t("routines.form.event")}>
                 <EventWebhookSetup provider={eventWebhook(r.trigger.event) ?? "github"} />
+              </DetailsSection>
+            )}
+            {r.trigger.type === "event" && r.trigger.event === "mcp.event" && (
+              <DetailsSection title={t("routines.mcpEvents.title")}>
+                {r.canManage ? (
+                  <McpEventPanel routine={r} />
+                ) : (
+                  <p className="small muted">{t("routines.mcpEvents.hidden")}</p>
+                )}
               </DetailsSection>
             )}
             {r.trigger.type === "webhook" && (
@@ -2634,7 +2704,35 @@ function RoutineDialog({
   }, [target, channels.data]);
   const typed = useDeferredValue(phrase.trim());
   const once = rule.freq === "once";
-  const parsed = useRuleParse(org.id, typed, open && kind === "schedule" && phraseTyped && typed.length > 0, zone);
+  const oneOff = kind === "schedule" && once;
+  const parsed = useRuleParse(
+    org.id,
+    typed,
+    open && kind === "schedule" && !once && phraseTyped && typed.length > 0,
+    zone,
+  );
+  // A one-off task's phrase ("amanhã às 17h") is read as one moment (docs/adr/doug-0153-one-off-scheduled-tasks.md).
+  const parsedOnce = useScheduleParse(org.id, typed, open && oneOff && phraseTyped && typed.length > 0, zone, true);
+  const onceAt = parsedOnce.data?.ok && parsedOnce.data.once ? parsedOnce.data.at : null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: apply each new moment once
+  useEffect(() => {
+    if (onceAt && phraseTyped) setRule((r) => onceRule(onceAt, r.timezone));
+  }, [onceAt]);
+  /** "Tarefa única" or "Rotina recorrente": the first choice of a new one. */
+  const pickTaskType = (next: "once" | "recurring") => {
+    if (next === (oneOff ? "once" : "recurring")) return;
+    setPhrase("");
+    setPhraseTyped(false);
+    setKind("schedule");
+    if (next === "once") {
+      setTemplate(undefined);
+      setReport("always");
+      setRule((r) => onceRule(new Date(Date.now() + HOUR_MS).toISOString(), r.timezone));
+    } else {
+      setReport(routine?.report ?? "when_new");
+      setRule((r) => ruleOf(routine?.trigger.type === "once" ? undefined : routine, r.timezone));
+    }
+  };
   // A phrase the server understood fills the picker (one source of truth: the rule).
   const parsedRule = parsed.data?.ok ? parsed.data.rule : null;
   // biome-ignore lint/correctness/useExhaustiveDependencies: apply each new parse once
@@ -2666,7 +2764,11 @@ function RoutineDialog({
   const upcoming = info?.nextRuns.length
     ? info.nextRuns.slice(0, 3).map((iso) => runLabel(i18n.language, iso, rule.timezone))
     : upcomingLabels(i18n.language, rule);
-  const phraseFailed = phraseTyped && typed.length > 0 && parsed.data?.ok === false;
+  const onceRepeats = oneOff && parsedOnce.data?.ok === true && !parsedOnce.data.once;
+  const phraseFailed =
+    phraseTyped &&
+    typed.length > 0 &&
+    (oneOff ? parsedOnce.data?.ok === false || onceRepeats : parsed.data?.ok === false);
   const shownZone = zone;
   const scheduleOk =
     kind === "event" ||
@@ -2675,7 +2777,7 @@ function RoutineDialog({
       ? Boolean(connector.connectionId)
       : kind === "email"
         ? Boolean(email.accountId)
-        : once || !phraseFailed);
+        : (once && !oneOff) || !phraseFailed);
   const targetValue = (): RoutineTargetInput =>
     target === TARGET_DM
       ? { type: "dm" }
@@ -2768,12 +2870,14 @@ function RoutineDialog({
       : null;
   // Only a phrase that wasn't understood says something here; the sentence above already says what was.
   const phraseError = () => {
-    if (phraseFailed && parsed.data && !parsed.data.ok) {
+    if (onceRepeats && phraseTyped) return t("routines.form.onceRepeats");
+    const answer = oneOff ? parsedOnce.data : parsed.data;
+    if (phraseFailed && answer && !answer.ok) {
       const tt = t as unknown as (k: string, o: Record<string, unknown>) => string;
-      const code = parsed.data.code;
+      const code = answer.code;
       return code
-        ? tt(`routines.form.parseError.${code.replace(/\./g, "_")}`, { defaultValue: parsed.data.error })
-        : parsed.data.error;
+        ? tt(`routines.form.parseError.${code.replace(/\./g, "_")}`, { defaultValue: answer.error })
+        : answer.error;
     }
     return undefined;
   };
@@ -2866,7 +2970,13 @@ function RoutineDialog({
     <Dialog
       open={open}
       onOpenChange={(o) => !o && onClose()}
-      title={part ? t(part === "when" ? "routines.panel.when" : "routines.panel.where") : t("routines.new")}
+      title={
+        part
+          ? t(part === "when" ? "routines.panel.when" : "routines.panel.where")
+          : editing
+            ? t("routines.new")
+            : t(oneOff ? "routines.form.newOnce" : "routines.new")
+      }
       closeLabel={t("common.close")}
       unsaved={unsaved}
       width={560}
@@ -2881,7 +2991,21 @@ function RoutineDialog({
         <Locked when={action.isPending}>
           <DialogBody>
             {!part && agents.length === 0 && <p className="small muted">{t("routines.form.noAgents")}</p>}
-            {!editing && (
+            {shows("when") &&
+              (!editing || routine?.trigger.type === "schedule" || routine?.trigger.type === "once") && (
+                <Field label={t("routines.form.type.label")} group>
+                  <Segmented
+                    label={t("routines.form.type.label")}
+                    value={oneOff ? "once" : "recurring"}
+                    onValueChange={pickTaskType}
+                    options={[
+                      { value: "once" as const, label: t("routines.form.type.once") },
+                      { value: "recurring" as const, label: t("routines.form.type.recurring") },
+                    ]}
+                  />
+                </Field>
+              )}
+            {!editing && !oneOff && (
               <RoutineTemplateSelect
                 value={template?.value}
                 onPick={(o) => (ownWords(prompt, template) ? setReplacing(o) : applyTemplate(o))}
@@ -2939,22 +3063,24 @@ function RoutineDialog({
             )}
             {shows("when") && (
               <>
-                <Field label={t("routines.form.when")} group>
-                  <Segmented
-                    label={t("routines.form.when")}
-                    value={kind}
-                    onValueChange={setKind}
-                    options={[
-                      { value: "schedule" as const, label: t("routines.form.kind.schedule") },
-                      { value: "event" as const, label: t("routines.form.kind.event") },
-                      ...(hasMail ? [{ value: "email" as const, label: t("routines.form.kind.email") }] : []),
-                      ...(hasMillionSend
-                        ? [{ value: "connector" as const, label: t("routines.form.kind.connector") }]
-                        : []),
-                      { value: "webhook" as const, label: t("routines.form.kind.webhook") },
-                    ]}
-                  />
-                </Field>
+                {!oneOff && (
+                  <Field label={t("routines.form.when")} group>
+                    <Segmented
+                      label={t("routines.form.when")}
+                      value={kind}
+                      onValueChange={setKind}
+                      options={[
+                        { value: "schedule" as const, label: t("routines.form.kind.schedule") },
+                        { value: "event" as const, label: t("routines.form.kind.event") },
+                        ...(hasMail ? [{ value: "email" as const, label: t("routines.form.kind.email") }] : []),
+                        ...(hasMillionSend
+                          ? [{ value: "connector" as const, label: t("routines.form.kind.connector") }]
+                          : []),
+                        { value: "webhook" as const, label: t("routines.form.kind.webhook") },
+                      ]}
+                    />
+                  </Field>
+                )}
                 {kind === "email" && <EmailTriggerFields value={email} onChange={setEmail} agentId={agentId} />}
                 {kind === "connector" && (
                   <ConnectorTriggerFields value={connector} onChange={setConnector} agentId={agentId} />
@@ -3014,12 +3140,16 @@ function RoutineDialog({
                 )}
                 {kind === "schedule" && (
                   <>
-                    {!once && (
-                      <Field label={t("routines.form.frequency")} id="nr-when" error={phraseError()}>
+                    {(!once || oneOff) && (
+                      <Field
+                        label={t(oneOff ? "routines.form.onceWhen" : "routines.form.frequency")}
+                        id="nr-when"
+                        error={phraseError()}
+                      >
                         <Input
                           value={phrase}
                           onChange={(e) => typePhrase(e.target.value)}
-                          placeholder={t("recurrence.phrasePlaceholder")}
+                          placeholder={t(oneOff ? "routines.form.oncePlaceholder" : "recurrence.phrasePlaceholder")}
                         />
                       </Field>
                     )}
@@ -3056,6 +3186,13 @@ function RoutineDialog({
                 {kind === "event" && eventWebhook(event) && (
                   <EventWebhookSetup provider={eventWebhook(event) ?? "github"} />
                 )}
+                {kind === "event" &&
+                  event === "mcp.event" &&
+                  (routine?.trigger.type === "event" && routine.trigger.event === "mcp.event" ? (
+                    <McpEventPanel routine={routine} />
+                  ) : (
+                    <p className="small muted">{t("routines.mcpEvents.afterSave")}</p>
+                  ))}
                 {busy && (
                   <p className="routine-note small ac-iconline" role="status">
                     <Icon name="computer" size={14} />
@@ -3066,24 +3203,26 @@ function RoutineDialog({
             )}
             {!part && (
               <>
-                <Field
-                  label={t("routines.form.report")}
-                  group
-                  hint={{
-                    name: t("common.about", { label: t("routines.form.report") }),
-                    text: t("routines.report.hint"),
-                  }}
-                >
-                  <Segmented
+                {!oneOff && (
+                  <Field
                     label={t("routines.form.report")}
-                    value={report}
-                    onValueChange={setReport}
-                    options={(["always", "when_new"] as const).map((v) => ({
-                      value: v,
-                      label: t(`routines.report.${v}`),
-                    }))}
-                  />
-                </Field>
+                    group
+                    hint={{
+                      name: t("common.about", { label: t("routines.form.report") }),
+                      text: t("routines.report.hint"),
+                    }}
+                  >
+                    <Segmented
+                      label={t("routines.form.report")}
+                      value={report}
+                      onValueChange={setReport}
+                      options={(["always", "when_new"] as const).map((v) => ({
+                        value: v,
+                        label: t(`routines.report.${v}`),
+                      }))}
+                    />
+                  </Field>
+                )}
                 {chosenAgent && (
                   <Field label={t("routines.ai.label")} group>
                     <Segmented
@@ -3391,6 +3530,8 @@ function VaultKeys({ routine }: { routine: Routine }) {
     </DetailsSection>
   );
 }
+
+const HOUR_MS = 60 * 60 * 1000;
 
 /** A one-off routine's moment as a rule ("Uma vez", that day and time in its zone). */
 function onceRule(at: string, timezone: string): RecurrenceRule {

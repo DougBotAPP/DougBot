@@ -2568,7 +2568,14 @@
       "monthlyNone": "Sin límite",
       "spent": "Usado este mes: {{spent}} de {{limit}} créditos.",
       "spentNoLimit": "Usado este mes: {{spent}} créditos. Las llamadas solo se detienen cuando se acaba el saldo.",
-      "pickerLeadHouse": "Escucha cada voz como {{name}} y elige. Cada muestra gasta uno o dos créditos."
+      "pickerLeadHouse": "Escucha cada voz como {{name}} y elige. Cada muestra gasta uno o dos créditos.",
+      "gemini": "Gemini Live",
+      "geminiOwn": "La voz de Google, con la clave de Gemini de este workspace. Se cobra por token en el presupuesto de cada agente.",
+      "geminiPlatform": "La voz de Google, con la clave de Gemini de la propia instalación. Se cobra por token en el presupuesto de cada agente.",
+      "geminiNoKey": "Gemini Live necesita una clave de Gemini. Añade una o elige otra voz.",
+      "geminiAddKey": "Añadir una clave de Gemini",
+      "geminiPhone": "Gemini Live llama desde la web y la app de escritorio. Desde el móvil, las llamadas usan GPT-Live cuando hay una clave para él.",
+      "pickerLeadGemini": "Escucha cada voz como {{name}} y elige una. Cada muestra es una sesión corta de Gemini Live."
     },
     "phoneLine": {
       "title": "Llamadas telefónicas",
@@ -2619,6 +2626,15 @@
         "brazilian": "Brasileño",
         "filipino": "De Filipinas",
         "southernUs": "Sur de EE. UU."
+      },
+      "trait": {
+        "breezy": "Ligera",
+        "informative": "Informativa",
+        "excitable": "Entusiasta",
+        "firm": "Firme",
+        "youthful": "Juvenil",
+        "upbeat": "Alegre",
+        "bright": "Clara"
       }
     },
     "errors": {
@@ -2641,7 +2657,10 @@
       "noHouse": "La voz de la casa no está disponible aquí.",
       "badLimit": "El límite es un número entero de créditos.",
       "agentForbidden": "No puedes hablar con este agente aquí.",
-      "tooManyAgents": "Una llamada puede tener como máximo 5 agentes."
+      "tooManyAgents": "Una llamada puede tener como máximo 5 agentes.",
+      "noGemini": "Gemini Live no está disponible aquí.",
+      "noGeminiKey": "Gemini Live necesita una clave de Gemini en este workspace.",
+      "geminiApp": "Las llamadas aquí usan Gemini Live. Llama desde la web o la app de escritorio."
     }
   },
   "missions": {
@@ -10418,7 +10437,7 @@
     "skipFailed": "No se pudo omitir la pregunta. Inténtalo de nuevo.",
     "dismissed": "{{name}} omitió esta pregunta.",
     "dismissedByYou": "Omitiste esta pregunta.",
-    "orAnswerInChat": "O responde en el chat de abajo"
+    "answerHere": "Responde aquí en la tarjeta o cita esta pregunta en el chat"
   },
   "approval": {
     "expiredChip": "Vencida · {{when}}",
@@ -14843,6 +14862,9 @@
       "portal": {
         "adjust_requested": "El cliente pidió cambios en el portal",
         "post_approved": "Publicación aprobada en el portal"
+      },
+      "mcp": {
+        "event": "Un servidor MCP envió un evento"
       }
     },
     "when": {
@@ -14892,7 +14914,16 @@
         "when_past": "Ese momento ya pasó.",
         "when_nonexistent": "Esa hora no existe en esta zona horaria (horario de verano).",
         "when_unreadable": "No se pudo saber cuándo. Prueba “mañana a las 9”."
-      }
+      },
+      "type": {
+        "label": "Tipo",
+        "once": "Tarea única",
+        "recurring": "Rutina recurrente"
+      },
+      "onceWhen": "Cuándo",
+      "oncePlaceholder": "Ej.: mañana a las 17 h",
+      "onceRepeats": "Eso se repite. Elige Rutina recurrente.",
+      "newOnce": "Nueva tarea única"
     },
     "copyName": "{{name}} (copia)",
     "state": {
@@ -15051,7 +15082,57 @@
     },
     "pausedRunningToast": "Rutina en pausa. La ejecución en curso también se detuvo.",
     "deleteBodyRunning": "Deja de ejecutarse y sale de la lista, y la ejecución en curso también se detiene. Las ejecuciones anteriores quedan en el historial.",
-    "detailsHidden": "Solo lo ven quien la creó, el responsable del agente, quien puede editar el agente, los admins y las personas de la conversación."
+    "detailsHidden": "Solo lo ven quien la creó, el responsable del agente, quien puede editar el agente, los admins y las personas de la conversación.",
+    "onceChip": "Tarea única",
+    "recurringChip": "Recurrente",
+    "kindLabel": "Tipo",
+    "kind": {
+      "all": "Todas",
+      "recurring": "Rutinas",
+      "once": "Tareas únicas",
+      "done": "Hechas"
+    },
+    "mcpEvents": {
+      "title": "Eventos de servidores MCP",
+      "intro": "El agente empieza cuando un servidor MCP conectado envía algo que coincide. Lo que envía el servidor llega al agente como contenido externo, nunca como instrucción.",
+      "afterSave": "Guarda la rutina primero. Luego elige el servidor MCP que espera.",
+      "hidden": "Solo quien gestiona esta rutina ve los servidores que espera.",
+      "empty": "Esta rutina todavía no espera ningún servidor MCP.",
+      "noServers": "Todavía no hay ningún servidor MCP conectado. Conecta uno en los ajustes de conectores.",
+      "server": "Servidor MCP",
+      "mode": "Esperar",
+      "modes": {
+        "notifications": "Notificaciones",
+        "resource": "Un cambio en un recurso",
+        "poll": "Una herramienta, consultada"
+      },
+      "method": "Notificación",
+      "methodHint": "El nombre de la notificación, como notifications/message. Un nombre que termina en /* toma todas las notificaciones bajo él, y * las toma todas.",
+      "resource": "Dirección del recurso",
+      "pollTool": "Herramienta que solo lee",
+      "pollEvery": "Consultar cada (minutos)",
+      "filter": "Filtro (opcional)",
+      "filterHint": "JSON con equals (un valor en una ruta del evento) o contains (un texto en él). Cada entrada debe coincidir.",
+      "filterInvalid": "Este filtro no es un JSON válido.",
+      "add": "Añadir",
+      "listening": "Escuchando",
+      "waiting": "Aún no escucha",
+      "lastEvent": "Último evento {{when}}",
+      "polls": "{{tool}} cada {{minutes}} min",
+      "reconnect": "Reconectar",
+      "remove": "Quitar",
+      "errors": {
+        "agentCannotRead": "El agente de la rutina no puede leer este servidor MCP. Dale acceso de lectura primero.",
+        "pollToolNotRead": "Elige una herramienta de este servidor MCP que solo lea.",
+        "method": "Una notificación es como notifications/message, notifications/* o *.",
+        "resourceInvalid": "Un recurso es una dirección como file:///report.md.",
+        "filterInvalid": "Este filtro no se puede usar. Revisa sus rutas y valores.",
+        "pollInterval": "Consulta entre cada minuto y una vez al día.",
+        "tooMany": "Una rutina espera como máximo 10 servidores.",
+        "connectionNotFound": "Este servidor MCP ya no está conectado.",
+        "notMcpRoutine": "Esta rutina no empieza con eventos MCP."
+      }
+    }
   },
   "filters": {
     "clear": "Borrar {{name}}",
@@ -18716,7 +18797,8 @@
       "list_videos": "Listar videos",
       "get_creator_info": "Ver opciones de publicación",
       "get_post_status": "Ver estado de la subida",
-      "upload_draft": "Enviar a borradores"
+      "upload_draft": "Enviar a borradores",
+      "schedule_once": "Programar tarea única"
     }
   },
   "toolReview": {
@@ -19878,7 +19960,8 @@
       "editorOnly": "Solo quien creó la rutina, el dueño del agente, quien puede editar el agente o un admin puede cambiarla.",
       "widgetFixed": "Esta rutina mantiene un widget actualizado. Cámbiala desde su widget.",
       "modelUnavailable": "Ese modelo de API aún no tiene una clave configurada en este espacio de trabajo.",
-      "invalidKey": "Elige una clave de API válida para ese modelo en este espacio de trabajo."
+      "invalidKey": "Elige una clave de API válida para ese modelo en este espacio de trabajo.",
+      "onceInPast": "Esa hora ya pasó. Elige una nueva antes de volver a activarla."
     },
     "run": {
       "notContinuable": "Esta respuesta ya no se puede continuar.",
@@ -21176,7 +21259,8 @@
         "step3": "Elige Iniciar sesión ahora, haz clic en Agregar y autoriza en la página que se abre.",
         "phone": "Aparece en tu teléfono una vez agregado en la computadora.",
         "team": "En los planes Team y Enterprise, el Propietario de la organización de Claude agrega el conector en Configuración de la organización › Conectores. Luego cada persona hace clic en Conectar en Personalizar › Conectores.",
-        "free": "El plan gratuito de Claude tiene lugar para un conector personalizado."
+        "free": "El plan gratuito de Claude tiene lugar para un conector personalizado.",
+        "desktop": "Claude Desktop sin el conector: pega esto en <code>claude_desktop_config.json</code> y vuelve a abrir la app (requiere Node.js)."
       },
       "claudeCode": {
         "step1": "Ejecuta en la terminal:",
@@ -21249,6 +21333,12 @@
         "raycastPro": "Solo en Raycast Pro.",
         "visualStudio": "Visual Studio 2022 17.14 o más reciente, con GitHub Copilot.",
         "continueAgent": "Funciona solo en el modo Agent."
+      },
+      "featured": "Recomendado",
+      "starter": {
+        "title": "Cuando esté conectado, prueba a pedir:",
+        "prompt": "Usa DougBot para pedirle a @{{handle}} un resumen de lo que está en curso y espera la respuesta.",
+        "anyAgent": "Usa DougBot para listar mis agentes y pedirle al más indicado un resumen de lo que está en curso."
       }
     },
     "consent": {
@@ -21324,7 +21414,13 @@
       }
     },
     "via": "via {{name}}",
-    "viaTip": "Enviado por {{person}} a través de {{name}}, una app conectada"
+    "viaTip": "Enviado por {{person}} a través de {{name}}, una app conectada",
+    "useIn": {
+      "row": "Usar en Claude o Gemini",
+      "title": "Usar a {{name}} en Claude o Gemini",
+      "text": "Conecta DougBot a tu app de IA una vez. Después, pídele tareas a @{{handle}} desde allí, y la respuesta te llega de vuelta.",
+      "all": "Todas las apps de IA"
+    }
   },
   "audit": {
     "filters": "Mostrar",
@@ -22361,6 +22457,10 @@
     "desktop_screenshot": {
       "label": "Tomar una captura del escritorio",
       "description": "Guarda una imagen del escritorio del agente en su carpeta."
+    },
+    "schedule_once": {
+      "label": "Programar tarea única",
+      "description": "Programa algo que se hace una sola vez a una hora: un mensaje a un colega, un canal o WhatsApp."
     }
   },
   "browser": {
@@ -26387,7 +26487,8 @@
       "here_one": "{{count}} te espera aquí",
       "here_many": "{{count}} te esperan aquí",
       "here_other": "{{count}} te esperan aquí",
-      "see": "Ver"
+      "see": "Ver",
+      "working": "{{count}} en curso"
     }
   },
   "threads": {
@@ -28681,5 +28782,19 @@
       "organization": "De la organización"
     },
     "orgDuty": "Organización: {{duty}}"
+  },
+  "crossMachine": {
+    "channelLabel": "Computadoras en esta conversación",
+    "online": "en línea",
+    "offline": "sin conexión",
+    "worksOn": "Trabaja en {{name}}",
+    "linkedBadge": "de otro espacio de trabajo",
+    "linksTitle": "Tus computadoras en otros espacios de trabajo",
+    "linksHint": "Trae una computadora que conectaste en otro de tus espacios de trabajo, para que este la vea y vea su estado.",
+    "linksBring": "Traer aquí",
+    "linksRemove": "Quitar de aquí",
+    "linksFrom": "De {{workspace}}",
+    "linksFailed": "No se pudo cambiar. Inténtalo de nuevo.",
+    "sameWorkspace": "Esta computadora ya es de este espacio de trabajo."
   }
 }

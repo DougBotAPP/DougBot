@@ -140,6 +140,7 @@
       "stopped": "{{agent}} uygulamalarınızı kullanmayı bıraktı"
     },
     "open": "DougBot'i aç",
+    "newWindow": "Yeni pencere",
     "prefs": "Tercihler…",
     "quit": "DougBot'ten çık",
     "pausedFor1h": "1 saatliğine duraklatıldı",
@@ -372,6 +373,7 @@
     "hereTailnet": "Burada çalışıyor · Tailscale ağınızda",
     "open": "Aç",
     "openNow": "Şu an açık",
+    "openNewWindow": "Yeni pencerede aç",
     "add": "Sunucu ekle…",
     "manage": "Sunucuları yönet…",
     "more": "{{host}} için diğer seçenekler",
@@ -996,6 +998,7 @@
     "quit": "DougBot'ten çık",
     "servers": "Sunucular",
     "file": "Dosya",
+    "newWindow": "Yeni pencere",
     "newChannel": "Yeni kanal",
     "newAgent": "Yeni ajan",
     "search": "Ara veya sor…",

@@ -1121,6 +1121,19 @@ export const envVars = {
     section: "Connectors",
     secret: true,
   },
+  LIVE_VOICE_GEMINI_KEY: {
+    schema: z.string().optional(),
+    description:
+      "The server's Gemini key for Gemini Live, optional (docs/adr/doug-0157-gemini-live-voice.md): a workspace that picks Gemini Live as its call voice and has no Gemini key of its own calls on it, billed to the agent's budget like any model call. The apps' audio goes through this server to Google; the key never leaves this server. Unset (default): Gemini Live only on a workspace's own Gemini key.",
+    section: "Connectors",
+    secret: true,
+  },
+  GEMINI_LIVE_MODEL: {
+    schema: z.string().min(1).optional(),
+    description:
+      "The Gemini Live model calls use (docs/adr/doug-0157-gemini-live-voice.md), optional: a native audio model of Google's Live API, by its id. Unset (default): `gemini-2.5-flash-native-audio-preview-12-2025`.",
+    section: "Connectors",
+  },
   HOUSE_AI_DEEPSEEK_KEY: {
     schema: z.string().optional(),
     description:

@@ -7,12 +7,17 @@ import {
   CHAT_KEPT_MS,
   CHATS_KEPT,
   catchUpChannel,
+  catchUpWorkspace,
   createHttpApi,
   createRequester,
   createSnapshot,
   keys,
+  MESSAGES_PAGE,
   type Message,
   messagesQuery,
+  messagesServed,
+  openConversation,
+  REOPEN_NEWER_MS,
 } from "../src/index";
 import { LiveQueryClient } from "../src/lib/live-query-client";
 
@@ -223,4 +228,135 @@ test("only so many conversations stay: the one read longest ago goes, never one 
   ]);
   off();
   qc.clear();
+});
+
+/** An API whose message reads are recorded with what they asked (`after` or a whole page) and answered from `server`. */
+function recordingApi(server: () => Message[]) {
+  const asked: { after?: string; limit?: number }[] = [];
+  const api = {
+    chat: {
+      messages: async (_o: string, _c: string, options: { after?: string; limit?: number } = {}) => {
+        asked.push({ after: options.after, limit: options.limit });
+        const all = server();
+        return options.after ? all.filter((m) => m.createdAt > (options.after as string)) : all;
+      },
+    },
+  } as unknown as ApiClient;
+  return { api, asked };
+}
+
+test("opening a conversation reads its page once: the socket's catch-up asks only for what came after it", async () => {
+  const qc = new QueryClient();
+  const key = keys.messages("o1", "c1");
+  let server = [msg("old")];
+  const { api, asked } = recordingApi(() => server);
+  const close = openConversation(qc, "o1", "c1");
+  const off = new QueryObserver(qc, messagesQuery(api, "o1", "c1")).subscribe(() => {});
+  // The subscription is confirmed while the page is on its way; an answer posted in between comes after.
+  const caught = catchUpChannel(api, qc, "o1", "c1");
+  server = [msg("old"), later("new")];
+  await caught;
+  expect(asked.map((a) => (a.after ? "after" : "page"))).toEqual(["page", "after"]);
+  expect(qc.getQueryData<Message[]>(key)?.map((m) => m.id)).toEqual(["old", "new"]);
+  off();
+  close();
+  qc.clear();
+});
+
+test("a catch-up whose gap is a page or more reads the page whole", async () => {
+  const qc = new QueryClient();
+  const many = Array.from({ length: MESSAGES_PAGE }, (_, i) =>
+    msg(`n-${i}`, { createdAt: new Date(Date.parse("2026-11-08T22:00:00.000Z") + i * 1000).toISOString() }),
+  );
+  qc.setQueryData(keys.messages("o1", "c1"), [msg("old")]);
+  const { api, asked } = recordingApi(() => [msg("old"), ...many]);
+  const off = new QueryObserver(qc, { ...messagesQuery(api, "o1", "c1"), staleTime: Infinity }).subscribe(() => {});
+  await catchUpChannel(api, qc, "o1", "c1");
+  expect(asked.map((a) => (a.after ? "after" : "page"))).toEqual(["after", "page"]);
+  off();
+  qc.clear();
+});
+
+test("a conversation left and opened again moments later reads only what came after; after a reconnect, whole", async () => {
+  const qc = new QueryClient();
+  const key = keys.messages("o1", "c1");
+  let server = [msg("old")];
+  const { api, asked } = recordingApi(() => server);
+  const shown = () => new QueryObserver(qc, messagesQuery(api, "o1", "c1")).subscribe(() => {});
+  let close = openConversation(qc, "o1", "c1");
+  let off = shown();
+  await until(() => qc.getQueryState(key)?.fetchStatus === "idle" && asked.length === 1);
+  off();
+  close();
+  // Its close still marks it: the next showing reads.
+  expect(qc.getQueryState(key)?.isInvalidated).toBe(true);
+  server = [msg("old"), later("new")];
+  close = openConversation(qc, "o1", "c1");
+  off = shown();
+  await until(() => asked.length === 2 && qc.getQueryState(key)?.fetchStatus === "idle");
+  expect(asked[1]?.after).toBeDefined();
+  expect(qc.getQueryData<Message[]>(key)?.map((m) => m.id)).toEqual(["old", "new"]);
+  off();
+  close();
+  // The socket came back after a gap: nothing kept from before counts.
+  await catchUpWorkspace(qc, true);
+  close = openConversation(qc, "o1", "c1");
+  off = shown();
+  await until(() => asked.length === 3 && qc.getQueryState(key)?.fetchStatus === "idle");
+  expect(asked[2]?.after).toBeUndefined();
+  off();
+  close();
+  qc.clear();
+});
+
+test("past the window, a conversation opened again reads its page whole", async () => {
+  const qc = new QueryClient();
+  const key = keys.messages("o1", "c1");
+  const { api, asked } = recordingApi(() => [msg("old")]);
+  let close = openConversation(qc, "o1", "c1");
+  let off = new QueryObserver(qc, messagesQuery(api, "o1", "c1")).subscribe(() => {});
+  await until(() => asked.length === 1 && qc.getQueryState(key)?.fetchStatus === "idle");
+  off();
+  const realNow = Date.now;
+  close();
+  Date.now = () => realNow() + REOPEN_NEWER_MS + 1;
+  try {
+    close = openConversation(qc, "o1", "c1");
+  } finally {
+    Date.now = realNow;
+  }
+  off = new QueryObserver(qc, messagesQuery(api, "o1", "c1")).subscribe(() => {});
+  await until(() => asked.length === 2 && qc.getQueryState(key)?.fetchStatus === "idle");
+  expect(asked[1]?.after).toBeUndefined();
+  off();
+  close();
+  qc.clear();
+});
+
+test("a list brought back from the disk is not the server's: a short copy is no conversation's start until a page is read", async () => {
+  const saved = new QueryClient();
+  saved.setQueryData(["me"], { user: { id: "u1" }, organizations: [] });
+  const { api } = recordingApi(() => [msg("old")]);
+  await saved.prefetchQuery(messagesQuery(api, "o1", "c1"));
+  expect(messagesServed(saved, "o1", "c1")).toBe(true);
+  let text: string | null = null;
+  const storage = {
+    read: async () => text,
+    write: async (v: string) => {
+      text = v;
+    },
+    remove: async () => {},
+  };
+  await createSnapshot(saved, storage).flush();
+  const next = new QueryClient();
+  expect(await createSnapshot(next, storage, { revalidate: "stale" }).restore()).toBe(true);
+  expect(next.getQueryData<Message[]>(keys.messages("o1", "c1"))?.map((m) => m.id)).toEqual(["old"]);
+  // Restored with its age: not marked to read again at once.
+  expect(next.getQueryState(keys.messages("o1", "c1"))?.isInvalidated).toBe(false);
+  expect(messagesServed(next, "o1", "c1")).toBe(false);
+  // Saved a moment ago, it is still fresh by its age: the screen reads it once it shows (here, asked outright).
+  await next.fetchQuery({ ...messagesQuery(api, "o1", "c1"), staleTime: 0 });
+  expect(messagesServed(next, "o1", "c1")).toBe(true);
+  saved.clear();
+  next.clear();
 });

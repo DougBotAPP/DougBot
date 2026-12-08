@@ -204,7 +204,10 @@ test("the next wake lands there too: an answer to its question comes back at the
   const root = await thread();
   await say("@dev continue no canal, fora dessa thread", root.id);
   await drainOutbox(f.db, f.handlers);
-  await say("a 2");
+  // Its card is at the top level now: a quote of it answers it (docs/adr/doug-0152-task-scoped-cards.md).
+  const [card] = await f.db.select().from(schema.agentQuestions);
+  if (!card?.messageId) throw new Error("no question card");
+  await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, { body: "a 2", replyTo: card.messageId });
   await drainOutbox(f.db, f.handlers);
   expect((await agentPosts()).at(-1)).toMatchObject({ body: "Começando pela loja 2.", threadId: null });
 });

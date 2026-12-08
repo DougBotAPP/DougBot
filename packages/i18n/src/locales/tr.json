@@ -2484,7 +2484,14 @@
       "monthlyNone": "Sınır yok",
       "spent": "Bu ay kullanılan: {{limit}} kredinin {{spent}} kadarı.",
       "spentNoLimit": "Bu ay kullanılan: {{spent}} kredi. Aramalar yalnızca bakiye bitince durur.",
-      "pickerLeadHouse": "Her sesi {{name}} olarak dinleyin ve seçin. Her örnek bir iki kredi harcar."
+      "pickerLeadHouse": "Her sesi {{name}} olarak dinleyin ve seçin. Her örnek bir iki kredi harcar.",
+      "gemini": "Gemini Live",
+      "geminiOwn": "Bu çalışma alanının Gemini anahtarıyla Google'ın sesi. Her ajanın bütçesinden token başına ücretlendirilir.",
+      "geminiPlatform": "Kurulumun kendi Gemini anahtarıyla Google'ın sesi. Her ajanın bütçesinden token başına ücretlendirilir.",
+      "geminiNoKey": "Gemini Live bir Gemini anahtarı gerektirir. Bir tane ekleyin veya başka bir ses seçin.",
+      "geminiAddKey": "Gemini anahtarı ekle",
+      "geminiPhone": "Gemini Live web sitesinden ve masaüstü uygulamasından arar. Telefondan aramalar, anahtarı varsa GPT-Live kullanır.",
+      "pickerLeadGemini": "Her sesi {{name}} olarak dinleyin ve birini seçin. Her örnek kısa bir Gemini Live oturumudur."
     },
     "phoneLine": {
       "title": "Telefon aramaları",
@@ -2535,6 +2542,15 @@
         "brazilian": "Brezilya",
         "filipino": "Filipinler",
         "southernUs": "ABD Güneyi"
+      },
+      "trait": {
+        "breezy": "Ferah",
+        "informative": "Bilgilendirici",
+        "excitable": "Coşkulu",
+        "firm": "Kararlı",
+        "youthful": "Genç",
+        "upbeat": "Neşeli",
+        "bright": "Parlak"
       }
     },
     "errors": {
@@ -2557,7 +2573,10 @@
       "noHouse": "Varsayılan ses burada kullanılamıyor.",
       "badLimit": "Sınır tam sayı olarak kredi cinsindendir.",
       "agentForbidden": "Burada bu ajanla konuşamazsınız.",
-      "tooManyAgents": "Bir aramada en fazla 5 ajan olabilir."
+      "tooManyAgents": "Bir aramada en fazla 5 ajan olabilir.",
+      "noGemini": "Gemini Live burada kullanılamıyor.",
+      "noGeminiKey": "Gemini Live bu çalışma alanında bir Gemini anahtarı gerektirir.",
+      "geminiApp": "Buradaki aramalar Gemini Live kullanır. Web sitesinden veya masaüstü uygulamasından arayın."
     }
   },
   "missions": {
@@ -10017,7 +10036,7 @@
     "skipFailed": "Soru atlanamadı. Tekrar deneyin.",
     "dismissed": "{{name}} bu soruyu atladı.",
     "dismissedByYou": "Bu soruyu atladınız.",
-    "orAnswerInChat": "Ya da aşağıdaki sohbette yanıtla"
+    "answerHere": "Buradan, kartta yanıtla ya da bu soruyu sohbette alıntıla"
   },
   "approval": {
     "expiredChip": "Süresi doldu · {{when}}",
@@ -14314,6 +14333,9 @@
       "portal": {
         "adjust_requested": "Müşteri portalda değişiklik istedi",
         "post_approved": "Gönderi portalda onaylandı"
+      },
+      "mcp": {
+        "event": "Bir MCP sunucusu bir olay gönderdi"
       }
     },
     "when": {
@@ -14363,7 +14385,16 @@
         "when_past": "Bu an çoktan geçti.",
         "when_nonexistent": "Bu saat bu saat diliminde yok (yaz saati).",
         "when_unreadable": "Ne zaman olduğu anlaşılamadı. “yarın saat 9'da” gibi deneyin."
-      }
+      },
+      "type": {
+        "label": "Tür",
+        "once": "Tek seferlik görev",
+        "recurring": "Tekrarlanan rutin"
+      },
+      "onceWhen": "Ne zaman",
+      "oncePlaceholder": "Örn. yarın 17.00'de",
+      "onceRepeats": "Bu tekrarlanıyor. Tekrarlanan rutin'i seçin.",
+      "newOnce": "Yeni tek seferlik görev"
     },
     "copyName": "{{name}} (kopya)",
     "state": {
@@ -14516,7 +14547,57 @@
     },
     "pausedRunningToast": "Rutin duraklatıldı. Süren çalıştırma da durdu.",
     "deleteBodyRunning": "Çalışmayı bırakır ve listeden çıkar, süren çalıştırma da durur. Geçmiş çalıştırmalar geçmişte kalır.",
-    "detailsHidden": "Bunu yalnızca oluşturan kişi, ajanın sahibi, ajanı düzenleyebilenler, yöneticiler ve konuşmadaki kişiler görür."
+    "detailsHidden": "Bunu yalnızca oluşturan kişi, ajanın sahibi, ajanı düzenleyebilenler, yöneticiler ve konuşmadaki kişiler görür.",
+    "onceChip": "Tek seferlik görev",
+    "recurringChip": "Tekrarlanan",
+    "kindLabel": "Tür",
+    "kind": {
+      "all": "Tümü",
+      "recurring": "Rutinler",
+      "once": "Tek seferlik görevler",
+      "done": "Tamamlananlar"
+    },
+    "mcpEvents": {
+      "title": "MCP sunucusu olayları",
+      "intro": "Bağlı bir MCP sunucusu eşleşen bir şey gönderdiğinde ajan başlar. Sunucunun gönderdiği, ajana dışarıdan gelen içerik olarak ulaşır, asla talimat olarak değil.",
+      "afterSave": "Önce rutini kaydedin. Sonra beklediği MCP sunucusunu seçin.",
+      "hidden": "Beklediği sunucuları yalnızca bu rutini yönetenler görür.",
+      "empty": "Bu rutin henüz hiçbir MCP sunucusunu beklemiyor.",
+      "noServers": "Henüz bağlı bir MCP sunucusu yok. Bağlayıcı ayarlarından bir tane bağlayın.",
+      "server": "MCP sunucusu",
+      "mode": "Beklenecek",
+      "modes": {
+        "notifications": "Bildirimler",
+        "resource": "Bir kaynak değişikliği",
+        "poll": "Kontrol edilen bir araç"
+      },
+      "method": "Bildirim",
+      "methodHint": "Bildirimin adı, örneğin notifications/message. /* ile biten bir ad altındaki her bildirimi alır, * ise hepsini alır.",
+      "resource": "Kaynak adresi",
+      "pollTool": "Yalnızca okuyan araç",
+      "pollEvery": "Kontrol sıklığı (dakika)",
+      "filter": "Filtre (isteğe bağlı)",
+      "filterHint": "equals (olayın bir yolundaki değer) veya contains (içindeki bir metin) içeren JSON. Her girdi eşleşmelidir.",
+      "filterInvalid": "Bu filtre geçerli bir JSON değil.",
+      "add": "Ekle",
+      "listening": "Dinliyor",
+      "waiting": "Henüz dinlemiyor",
+      "lastEvent": "Son olay {{when}}",
+      "polls": "{{tool}} her {{minutes}} dk",
+      "reconnect": "Yeniden bağlan",
+      "remove": "Kaldır",
+      "errors": {
+        "agentCannotRead": "Rutinin ajanı bu MCP sunucusunu okuyamıyor. Önce ona okuma erişimi verin.",
+        "pollToolNotRead": "Bu MCP sunucusunun yalnızca okuyan bir aracını seçin.",
+        "method": "Bir bildirim notifications/message, notifications/* veya * gibidir.",
+        "resourceInvalid": "Kaynak, file:///report.md gibi bir adrestir.",
+        "filterInvalid": "Bu filtre kullanılamaz. Yollarını ve değerlerini kontrol edin.",
+        "pollInterval": "Her dakika ile günde bir kez arasında kontrol edin.",
+        "tooMany": "Bir rutin en fazla 10 sunucuyu bekler.",
+        "connectionNotFound": "Bu MCP sunucusu artık bağlı değil.",
+        "notMcpRoutine": "Bu rutin MCP olaylarıyla başlamaz."
+      }
+    }
   },
   "filters": {
     "clear": "Temizle: {{name}}",
@@ -18121,7 +18202,8 @@
       "list_videos": "Videoları listele",
       "get_creator_info": "Paylaşım seçeneklerini gör",
       "get_post_status": "Yükleme durumunu gör",
-      "upload_draft": "Taslaklara gönder"
+      "upload_draft": "Taslaklara gönder",
+      "schedule_once": "Tek seferlik görev planla"
     }
   },
   "toolReview": {
@@ -19254,7 +19336,8 @@
       "editorOnly": "Rutini yalnızca oluşturan kişi, ajanın sahibi, ajanı düzenleyebilen biri veya bir yönetici değiştirebilir.",
       "widgetFixed": "Bu rutin bir widget'ı güncel tutar. Widget'ından değiştirin.",
       "modelUnavailable": "Bu çalışma alanında o API modeli için henüz bir anahtar yapılandırılmadı.",
-      "invalidKey": "Bu çalışma alanında o model için geçerli bir API anahtarı seçin."
+      "invalidKey": "Bu çalışma alanında o model için geçerli bir API anahtarı seçin.",
+      "onceInPast": "O saat geçti. Yeniden açmadan önce yeni bir saat seçin."
     },
     "run": {
       "notContinuable": "Bu yanıta artık devam edilemez.",
@@ -20541,7 +20624,8 @@
         "step3": "Sign in now'ı seçin, Add'e tıklayın ve açılan sayfada yetki verin.",
         "phone": "Bilgisayarda eklendikten sonra telefonunuzda da görünür.",
         "team": "Team ve Enterprise planlarında bağlayıcıyı Claude organizasyonunun Owner'ı Organization settings › Connectors bölümünden ekler. Ardından her kişi Customize › Connectors bölümünde Connect'e tıklar.",
-        "free": "Claude'un ücretsiz planında bir özel bağlayıcıya yer var."
+        "free": "Claude'un ücretsiz planında bir özel bağlayıcıya yer var.",
+        "desktop": "Bağlayıcı olmadan Claude Desktop: Bunu <code>claude_desktop_config.json</code> dosyasına yapıştırıp uygulamayı yeniden aç (Node.js gerekir)."
       },
       "claudeCode": {
         "step1": "Terminalde çalıştırın:",
@@ -20614,6 +20698,12 @@
         "raycastPro": "Yalnızca Raycast Pro'da.",
         "visualStudio": "Visual Studio 2022 17.14 veya daha yenisi, GitHub Copilot ile.",
         "continueAgent": "Yalnızca Agent modunda çalışır."
+      },
+      "featured": "Önerilen",
+      "starter": {
+        "title": "Bağlandıktan sonra şunu iste:",
+        "prompt": "DougBot ile @{{handle}} ajanından devam eden işlerin özetini iste ve yanıtı bekle.",
+        "anyAgent": "DougBot ile ajanlarımı listele ve en uygun olandan devam eden işlerin özetini iste."
       }
     },
     "consent": {
@@ -20689,7 +20779,13 @@
       }
     },
     "via": "{{name}} aracılığıyla",
-    "viaTip": "{{person}} tarafından, bağlı bir uygulama olan {{name}} üzerinden gönderildi"
+    "viaTip": "{{person}} tarafından, bağlı bir uygulama olan {{name}} üzerinden gönderildi",
+    "useIn": {
+      "row": "Claude veya Gemini’de kullan",
+      "title": "{{name}} ajanını Claude veya Gemini’de kullan",
+      "text": "DougBot’u yapay zekâ uygulamana bir kez bağla. Sonra oradan @{{handle}} ajanına görev ver, yanıt sana geri gelsin.",
+      "all": "Tüm yapay zekâ uygulamaları"
+    }
   },
   "audit": {
     "filters": "Göster",
@@ -21714,6 +21810,10 @@
     "desktop_screenshot": {
       "label": "Masaüstünün ekran görüntüsünü al",
       "description": "Ajanın masaüstünün görüntüsünü kendi klasörüne kaydeder."
+    },
+    "schedule_once": {
+      "label": "Tek seferlik görev planla",
+      "description": "Belirli bir saatte bir kez yapılacak bir şeyi planlar: bir iş arkadaşına, bir kanala veya WhatsApp'a mesaj."
     }
   },
   "browser": {
@@ -25676,7 +25776,8 @@
       "more": "+{{count}}",
       "here_one": "Burada sizi bekleyen {{count}} şey var",
       "here_other": "Burada sizi bekleyen {{count}} şey var",
-      "see": "Gör"
+      "see": "Gör",
+      "working": "{{count}} devam ediyor"
     }
   },
   "threads": {
@@ -27918,5 +28019,19 @@
       "organization": "Kuruluşun kendi işi"
     },
     "orgDuty": "Kuruluş: {{duty}}"
+  },
+  "crossMachine": {
+    "channelLabel": "Bu konuşmadaki bilgisayarlar",
+    "online": "çevrimiçi",
+    "offline": "çevrimdışı",
+    "worksOn": "{{name}} üzerinde çalışıyor",
+    "linkedBadge": "başka bir çalışma alanından",
+    "linksTitle": "Diğer çalışma alanlarındaki bilgisayarlarınız",
+    "linksHint": "Diğer çalışma alanlarınızdan birinde bağladığınız bir bilgisayarı buraya getirin, bu çalışma alanı onu ve durumunu görsün.",
+    "linksBring": "Buraya getir",
+    "linksRemove": "Buradan kaldır",
+    "linksFrom": "{{workspace}} alanından",
+    "linksFailed": "Değiştirilemedi. Tekrar deneyin.",
+    "sameWorkspace": "Bu bilgisayar zaten bu çalışma alanında."
   }
 }

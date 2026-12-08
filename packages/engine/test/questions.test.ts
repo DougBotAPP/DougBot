@@ -159,12 +159,16 @@ describe("ask_user", () => {
     expect((await inbox()).items.filter((n) => n.kind === "agent_question")).toEqual([]);
   });
 
-  test("the next message in the channel answers it, without starting another run", async () => {
+  test("a quote of the question's card answers it, without starting another run", async () => {
     f = await setup({ askUser: true, reply });
     await post("@dev deploy it");
     await drainOutbox(f.db, f.handlers);
-    const answer = await post("production, por favor");
-    expect(answer.meta.answersQuestionId).toBe((await questions())[0]?.id);
+    const [q] = await questions();
+    const answer = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "production, por favor",
+      replyTo: q?.messageId ?? "",
+    });
+    expect(answer.meta.answersQuestionId).toBe(q?.id);
     await drainOutbox(f.db, f.handlers);
     expect((await runs()).map((r) => r.status)).toEqual(["done"]);
     expect((await questions())[0]).toMatchObject({ status: "answered", answer: "production, por favor" });
@@ -177,7 +181,32 @@ describe("ask_user", () => {
     ]);
   });
 
-  test("a quote of another agent answers the question only when it names the agent that asked", async () => {
+  test("a message that doesn't quote the card is another request: a run of its own, and the question stays open", async () => {
+    f = await setup({ askUser: true, reply });
+    await post("@dev deploy it");
+    await drainOutbox(f.db, f.handlers);
+    const [asking] = await runs();
+    // In the channel naming the agent, and in a DM-like thread reply: neither answers the card.
+    const other = await post("@dev e quantos usuários temos hoje?");
+    expect(other.meta.answersQuestionId).toBeUndefined();
+    await drainOutbox(f.db, f.handlers);
+    const all = (await runs()).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    expect(all).toHaveLength(2);
+    expect(all[0]?.id).toBe(asking?.id);
+    expect(all[0]?.status).toBe("waiting_input");
+    expect(all[0]?.pendingMessageIds).toEqual([]);
+    expect(all[1]?.triggerMessageId).toBe(other.id);
+    expect(all[1]?.status).toBe("done");
+    expect((await questions())[0]).toMatchObject({ status: "open", answer: null });
+    // The card still answers it, and the first task goes on.
+    await answerQuestion({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, (await questions())[0]?.id ?? "", {
+      choice: "staging",
+    });
+    await drainOutbox(f.db, f.handlers);
+    expect((await runs()).every((r) => r.status === "done")).toBe(true);
+  });
+
+  test("a quote of another agent's message never answers the question; a quote of its card does", async () => {
     f = await setup({ askUser: true, reply });
     await post("@dev deploy it");
     await drainOutbox(f.db, f.handlers);
@@ -195,26 +224,51 @@ describe("ask_user", () => {
       author: { type: "agent", agentId: theo.id, runId: null, hop: 1, stretchId: null },
       body: "Staging está livre agora.",
     });
-    const quote = (body: string) =>
-      postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body, replyTo: said.id });
-    const toTheo = await quote("valeu, e o banco?");
-    expect(toTheo.meta.answersQuestionId).toBeUndefined();
-    const toDev = await quote("@dev vai de staging, como o Theo disse");
-    expect(toDev.meta.answersQuestionId).toBe((await questions())[0]?.id);
+    const quote = (body: string, replyTo: string) =>
+      postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body, replyTo });
+    expect((await quote("valeu, e o banco?", said.id)).meta.answersQuestionId).toBeUndefined();
+    expect((await quote("@dev vai de staging, como o Theo disse", said.id)).meta.answersQuestionId).toBeUndefined();
+    const [q] = await questions();
+    expect((await quote("staging", q?.messageId ?? "")).meta.answersQuestionId).toBe(q?.id);
   });
 
-  test("in a DM the question and the answer stay in the main timeline", async () => {
+  test("in a DM the question and the answer stay in the main timeline; only the card or its quote answers it", async () => {
     f = await setup({ askUser: true, reply });
     const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
     await post("deploy it", undefined, dm.id);
     await drainOutbox(f.db, f.handlers);
-    expect((await questions())[0]?.threadId).toBeNull();
-    await post("staging", undefined, dm.id);
+    const [q] = await questions();
+    expect(q?.threadId).toBeNull();
+    // Unquoted: a new request beside the waiting one.
+    const other = await post("e o changelog?", undefined, dm.id);
+    expect(other.meta.answersQuestionId).toBeUndefined();
     await drainOutbox(f.db, f.handlers);
-    expect((await runs()).map((r) => r.status)).toEqual(["done"]); // the answer started no new DM run
+    expect((await runs()).map((r) => r.status).sort()).toEqual(["done", "waiting_input"]);
+    expect((await questions())[0]?.status).toBe("open");
+    const answer = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, dm.id, {
+      body: "staging",
+      replyTo: q?.messageId ?? "",
+    });
+    expect(answer.meta.answersQuestionId).toBe(q?.id);
+    await drainOutbox(f.db, f.handlers);
+    expect((await runs()).map((r) => r.status)).toEqual(["done", "done"]); // the answer started no new DM run
     const timeline = await listMessages(f.db, f.owner.id, f.org.id, dm.id);
-    expect(timeline.map((m) => m.body)).toEqual(["deploy it", "Qual ambiente?", "staging", "Ok: staging"]);
     expect(timeline.every((m) => m.threadId === null)).toBe(true);
+    expect(timeline.map((m) => m.body)).toContain("Ok: staging");
+  });
+
+  test("where no card shows (relayed from WhatsApp), the person's next words still answer it", async () => {
+    f = await setup({ askUser: true, reply });
+    const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+    await post("deploy it", undefined, dm.id);
+    await drainOutbox(f.db, f.handlers);
+    const answer = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, dm.id, {
+      body: "staging",
+      origin: "whatsapp",
+    });
+    expect(answer.meta.answersQuestionId).toBe((await questions())[0]?.id);
+    await drainOutbox(f.db, f.handlers);
+    expect((await runs()).map((r) => r.status)).toEqual(["done"]);
   });
 
   test("a simple request is answered directly; the prompt tells when to ask, the tool what not to ask", async () => {

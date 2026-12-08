@@ -22,6 +22,7 @@ import {
   claimStuckPhoneSetups,
   clearOldOutboxPayloads,
   consolidateRunAt,
+  createMcpEventManager,
   createOutboxPump,
   type DesktopControl,
   enqueue,
@@ -78,6 +79,7 @@ import {
   purgeDeletedWikiPages,
   purgeJudgments,
   purgeLiveActivities,
+  purgeMcpSessions,
   purgeTelegramUpdates,
   queueApprovalDigests,
   reapRoutineRuns,
@@ -314,6 +316,8 @@ export const WORKER_INTERVALS_MS = {
   portalTasks: 20_000,
   /** Telegram bots on a server the internet doesn't reach: `getUpdates` (ADR 0170 §5). */
   telegramPoll: 30_000,
+  /** MCP servers' event streams kept open and their leases renewed, and due polls run (docs/adr/doug-0159). */
+  mcpEvents: 10_000,
   /** Long-lived tokens of our own connectors renewed before they end (Threads). */
   connectorTokens: 12 * 3600_000,
   /** What Telegram bots heard past 30 days. */
@@ -450,7 +454,11 @@ export function startWorkers(deps: WorkerDeps) {
     }
   });
 
-  every("apps", WORKER_INTERVALS_MS.apps, () => purgeApps(db));
+  // With the apps' sessions on `/mcp` past their end (doug-0159).
+  every("apps", WORKER_INTERVALS_MS.apps, async () => {
+    await purgeApps(db);
+    await purgeMcpSessions(db);
+  });
   const errors = deps.errors;
   if (errors) {
     every("phoneSetups", WORKER_INTERVALS_MS.phoneSetups, async () => {
@@ -744,6 +752,17 @@ export function startWorkers(deps: WorkerDeps) {
       await signCheckpoints(db, { ...checkpoints, log: (line, data) => log.warn(line, data) });
     });
   }
+  // Connected MCP servers' notifications for the routines listening to them (docs/adr/doug-0159-mcp-events.md): each
+  // stream held by one replica under a lease renewed here, and the polls that are due.
+  const mcpEvents = connectors
+    ? createMcpEventManager({
+        ...connectors,
+        owner: `mcp-events-${workerId}`,
+        log,
+        onEvent: () => void ticks.get("outbox")?.(),
+      })
+    : null;
+  if (mcpEvents) every("mcpEvents", WORKER_INTERVALS_MS.mcpEvents, async () => void (await mcpEvents.tick()));
 
   every("wikiPurge", WORKER_INTERVALS_MS.wikiPurge, async () => {
     const purged = await purgeDeletedWikiPages(db);
@@ -923,6 +942,7 @@ export function startWorkers(deps: WorkerDeps) {
       offWake();
       offCancel();
       for (const timer of timers) clearInterval(timer);
+      void mcpEvents?.stop().catch(() => {});
     },
     /** Long jobs (agents' runs, routines…) running here now. */
     longInFlight: () => outboxPump.longInFlight(),

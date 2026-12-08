@@ -2499,7 +2499,14 @@
       "monthlyNone": "Geen limiet",
       "spent": "Deze maand gebruikt: {{spent}} van {{limit}} credits.",
       "spentNoLimit": "Deze maand gebruikt: {{spent}} credits. Gesprekken stoppen pas als het saldo op is.",
-      "pickerLeadHouse": "Luister naar elke stem als {{name}} en kies. Elk fragment kost een of twee credits."
+      "pickerLeadHouse": "Luister naar elke stem als {{name}} en kies. Elk fragment kost een of twee credits.",
+      "gemini": "Gemini Live",
+      "geminiOwn": "De stem van Google, met de Gemini-sleutel van deze workspace. Per token betaald uit het budget van elke agent.",
+      "geminiPlatform": "De stem van Google, met de eigen Gemini-sleutel van de installatie. Per token betaald uit het budget van elke agent.",
+      "geminiNoKey": "Gemini Live heeft een Gemini-sleutel nodig. Voeg er een toe of kies een andere stem.",
+      "geminiAddKey": "Gemini-sleutel toevoegen",
+      "geminiPhone": "Gemini Live belt vanaf de website en de desktopapp. Vanaf de telefoon gaan gesprekken via GPT-Live als daar een sleutel voor is.",
+      "pickerLeadGemini": "Hoor elke stem als {{name}} en kies er een. Elk voorbeeld is een korte Gemini Live-sessie."
     },
     "phoneLine": {
       "title": "Telefoongesprekken",
@@ -2550,6 +2557,15 @@
         "brazilian": "Braziliaans",
         "filipino": "Filipijns",
         "southernUs": "Zuidelijke VS"
+      },
+      "trait": {
+        "breezy": "Luchtig",
+        "informative": "Informatief",
+        "excitable": "Opgewonden",
+        "firm": "Stevig",
+        "youthful": "Jeugdig",
+        "upbeat": "Vrolijk",
+        "bright": "Helder"
       }
     },
     "errors": {
@@ -2572,7 +2588,10 @@
       "noHouse": "De huisstem is hier niet beschikbaar.",
       "badLimit": "Een limiet is een heel aantal credits.",
       "agentForbidden": "Je kunt hier niet met deze agent praten.",
-      "tooManyAgents": "Een gesprek kan hoogstens 5 agents hebben."
+      "tooManyAgents": "Een gesprek kan hoogstens 5 agents hebben.",
+      "noGemini": "Gemini Live is hier niet beschikbaar.",
+      "noGeminiKey": "Gemini Live heeft een Gemini-sleutel nodig in deze workspace.",
+      "geminiApp": "Gesprekken hier gaan via Gemini Live. Bel vanaf de website of de desktopapp."
     }
   },
   "missions": {
@@ -10107,7 +10126,7 @@
     "skipFailed": "De vraag kon niet worden overgeslagen. Probeer het opnieuw.",
     "dismissed": "{{name}} heeft deze vraag overgeslagen.",
     "dismissedByYou": "Je hebt deze vraag overgeslagen.",
-    "orAnswerInChat": "Of antwoord hieronder in de chat"
+    "answerHere": "Antwoord hier op de kaart of citeer deze vraag in de chat"
   },
   "approval": {
     "expiredChip": "Verlopen · {{when}}",
@@ -14469,6 +14488,9 @@
       "portal": {
         "adjust_requested": "Klant vroeg om wijzigingen in het portaal",
         "post_approved": "Post goedgekeurd in het portaal"
+      },
+      "mcp": {
+        "event": "Een MCP-server stuurde een gebeurtenis"
       }
     },
     "when": {
@@ -14518,7 +14540,16 @@
         "when_past": "Dat moment is al voorbij.",
         "when_nonexistent": "Dat tijdstip bestaat niet in deze tijdzone (zomertijd).",
         "when_unreadable": "Kon niet bepalen wanneer. Probeer “morgen om 9:00”."
-      }
+      },
+      "type": {
+        "label": "Soort",
+        "once": "Eenmalige taak",
+        "recurring": "Terugkerende routine"
+      },
+      "onceWhen": "Wanneer",
+      "oncePlaceholder": "Bijv. morgen om 17.00 uur",
+      "onceRepeats": "Dat herhaalt zich. Kies Terugkerende routine.",
+      "newOnce": "Nieuwe eenmalige taak"
     },
     "copyName": "{{name}} (kopie)",
     "state": {
@@ -14671,7 +14702,57 @@
     },
     "pausedRunningToast": "Routine gepauzeerd. De lopende run is ook gestopt.",
     "deleteBodyRunning": "Hij stopt met draaien en verdwijnt uit de lijst, en de lopende run stopt ook. Eerdere runs blijven in de geschiedenis.",
-    "detailsHidden": "Alleen de maker, de eigenaar van de agent, wie de agent mag bewerken, beheerders en de mensen in het gesprek zien dit."
+    "detailsHidden": "Alleen de maker, de eigenaar van de agent, wie de agent mag bewerken, beheerders en de mensen in het gesprek zien dit.",
+    "onceChip": "Eenmalige taak",
+    "recurringChip": "Terugkerend",
+    "kindLabel": "Soort",
+    "kind": {
+      "all": "Alle",
+      "recurring": "Routines",
+      "once": "Eenmalige taken",
+      "done": "Klaar"
+    },
+    "mcpEvents": {
+      "title": "Gebeurtenissen van MCP-servers",
+      "intro": "De agent start wanneer een verbonden MCP-server iets stuurt dat past. Wat de server stuurt, bereikt de agent als inhoud van buiten, nooit als instructie.",
+      "afterSave": "Sla de routine eerst op. Kies daarna de MCP-server waarop ze wacht.",
+      "hidden": "Alleen wie deze routine beheert, ziet de servers waarop ze wacht.",
+      "empty": "Deze routine wacht nog op geen enkele MCP-server.",
+      "noServers": "Er is nog geen MCP-server verbonden. Verbind er een in de instellingen van de connectors.",
+      "server": "MCP-server",
+      "mode": "Wachten op",
+      "modes": {
+        "notifications": "Meldingen",
+        "resource": "Een wijziging van een bron",
+        "poll": "Een gecontroleerd hulpmiddel"
+      },
+      "method": "Melding",
+      "methodHint": "De naam van de melding, zoals notifications/message. Een naam die eindigt op /* neemt elke melding eronder, en * neemt ze allemaal.",
+      "resource": "Adres van de bron",
+      "pollTool": "Hulpmiddel dat alleen leest",
+      "pollEvery": "Controleren elke (minuten)",
+      "filter": "Filter (optioneel)",
+      "filterHint": "JSON met equals (een waarde op een pad van de gebeurtenis) of contains (een tekst erin). Elk item moet passen.",
+      "filterInvalid": "Dit filter is geen geldige JSON.",
+      "add": "Toevoegen",
+      "listening": "Luistert",
+      "waiting": "Luistert nog niet",
+      "lastEvent": "Laatste gebeurtenis {{when}}",
+      "polls": "{{tool}} elke {{minutes}} min",
+      "reconnect": "Opnieuw verbinden",
+      "remove": "Verwijderen",
+      "errors": {
+        "agentCannotRead": "De agent van de routine kan deze MCP-server niet lezen. Geef hem eerst leestoegang.",
+        "pollToolNotRead": "Kies een hulpmiddel van deze MCP-server dat alleen leest.",
+        "method": "Een melding ziet eruit als notifications/message, notifications/* of *.",
+        "resourceInvalid": "Een bron is een adres zoals file:///report.md.",
+        "filterInvalid": "Dit filter kan niet worden gebruikt. Controleer de paden en waarden.",
+        "pollInterval": "Controleer tussen elke minuut en eenmaal per dag.",
+        "tooMany": "Een routine wacht op hoogstens 10 servers.",
+        "connectionNotFound": "Deze MCP-server is niet meer verbonden.",
+        "notMcpRoutine": "Deze routine start niet bij MCP-gebeurtenissen."
+      }
+    }
   },
   "filters": {
     "clear": "{{name}} wissen",
@@ -18297,7 +18378,8 @@
       "list_videos": "Video's tonen",
       "get_creator_info": "Postopties bekijken",
       "get_post_status": "Uploadstatus bekijken",
-      "upload_draft": "Naar concepten sturen"
+      "upload_draft": "Naar concepten sturen",
+      "schedule_once": "Eenmalige taak plannen"
     }
   },
   "toolReview": {
@@ -19430,7 +19512,8 @@
       "editorOnly": "Alleen wie de routine maakte, de eigenaar van de agent, wie de agent mag bewerken of een beheerder kan hem wijzigen.",
       "widgetFixed": "Deze routine houdt een widget bij. Wijzig hem via de widget.",
       "modelUnavailable": "Voor dat API-model is nog geen sleutel ingesteld in deze werkruimte.",
-      "invalidKey": "Kies een geldige API-sleutel voor dat model in deze werkruimte."
+      "invalidKey": "Kies een geldige API-sleutel voor dat model in deze werkruimte.",
+      "onceInPast": "Dat tijdstip is voorbij. Kies een nieuw tijdstip voordat je hem weer aanzet."
     },
     "run": {
       "notContinuable": "Dit antwoord kan niet meer voortgezet worden.",
@@ -20717,7 +20800,8 @@
         "step3": "Kies Sign in now, klik op Add en geef toestemming op de pagina die opent.",
         "phone": "Hij verschijnt op je telefoon zodra hij op de computer is toegevoegd.",
         "team": "Bij Team- en Enterprise-abonnementen voegt de Owner van de Claude-organisatie de connector toe in Organization settings › Connectors. Daarna klikt iedereen op Connect in Customize › Connectors.",
-        "free": "Het gratis abonnement van Claude heeft ruimte voor één eigen connector."
+        "free": "Het gratis abonnement van Claude heeft ruimte voor één eigen connector.",
+        "desktop": "Claude Desktop zonder de connector: plak dit in <code>claude_desktop_config.json</code> en open de app opnieuw (Node.js nodig)."
       },
       "claudeCode": {
         "step1": "Voer uit in de terminal:",
@@ -20790,6 +20874,12 @@
         "raycastPro": "Alleen op Raycast Pro.",
         "visualStudio": "Visual Studio 2022 17.14 of nieuwer, met GitHub Copilot.",
         "continueAgent": "Werkt alleen in de modus Agent."
+      },
+      "featured": "Aanbevolen",
+      "starter": {
+        "title": "Probeer na het verbinden te vragen:",
+        "prompt": "Gebruik DougBot om @{{handle}} te vragen om een samenvatting van wat er loopt, en wacht op het antwoord.",
+        "anyAgent": "Gebruik DougBot om mijn agents op te sommen en de juiste om een samenvatting van wat er loopt te vragen."
       }
     },
     "consent": {
@@ -20865,7 +20955,13 @@
       }
     },
     "via": "via {{name}}",
-    "viaTip": "Verstuurd door {{person}} via {{name}}, een gekoppelde app"
+    "viaTip": "Verstuurd door {{person}} via {{name}}, een gekoppelde app",
+    "useIn": {
+      "row": "Gebruiken in Claude of Gemini",
+      "title": "{{name}} gebruiken in Claude of Gemini",
+      "text": "Verbind DougBot één keer met je AI-app. Vraag daarna vanuit die app taken aan @{{handle}}, en het antwoord komt bij je terug.",
+      "all": "Alle AI-apps"
+    }
   },
   "audit": {
     "filters": "Toon",
@@ -21890,6 +21986,10 @@
     "desktop_screenshot": {
       "label": "Screenshot van het bureaublad maken",
       "description": "Bewaart een afbeelding van het bureaublad van de agent in diens map."
+    },
+    "schedule_once": {
+      "label": "Eenmalige taak plannen",
+      "description": "Plant iets dat één keer op een vast tijdstip gebeurt: een bericht aan een collega, een kanaal of WhatsApp."
     }
   },
   "browser": {
@@ -25914,7 +26014,8 @@
       "more": "+{{count}}",
       "here_one": "{{count}} wacht hier op jou",
       "here_other": "{{count}} wachten hier op jou",
-      "see": "Bekijken"
+      "see": "Bekijken",
+      "working": "{{count}} bezig"
     }
   },
   "threads": {
@@ -28174,5 +28275,19 @@
       "organization": "Van de organisatie"
     },
     "orgDuty": "Organisatie: {{duty}}"
+  },
+  "crossMachine": {
+    "channelLabel": "Computers in dit gesprek",
+    "online": "verbonden",
+    "offline": "niet verbonden",
+    "worksOn": "Werkt op {{name}}",
+    "linkedBadge": "uit een andere werkruimte",
+    "linksTitle": "Je computers in andere werkruimtes",
+    "linksHint": "Haal een computer die je in een andere werkruimte van je hebt verbonden hierheen, zodat deze hem en zijn status ziet.",
+    "linksBring": "Hierheen halen",
+    "linksRemove": "Hier weghalen",
+    "linksFrom": "Uit {{workspace}}",
+    "linksFailed": "Kon het niet wijzigen. Probeer het opnieuw.",
+    "sameWorkspace": "Deze computer hoort al bij deze werkruimte."
   }
 }

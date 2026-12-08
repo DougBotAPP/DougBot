@@ -1,7 +1,9 @@
-import { bareJid, type WhatsAppMessage } from "@dougbot/adapters";
+import { bareJid, WHATSAPP_POLL_OPTIONS_MAX, type WhatsAppMessage } from "@dougbot/adapters";
 import { and, desc, eq, inArray, isNotNull, lt, ne, or, schema, sql } from "@dougbot/db";
 import { type ArtifactDeps, createFileArtifact, fileForModel } from "../artifacts";
 import { runPerson } from "../authority";
+import { oneOffTaskOf } from "../once-tasks";
+import { actingRoutineOfCall } from "../requester";
 import { stepOutcomeOf } from "../step-outcome";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
 import { untrustedBlock } from "../untrusted";
@@ -16,6 +18,7 @@ import {
 import { setWhatsAppChatAgent, whatsappAgentState } from "./agent";
 import { deliverWhatsAppText, WHATSAPP_TEXT_MAX, whatsappJidOf } from "./conversations";
 import { fetchWhatsAppFile, sendWhatsAppArtifact, WHATSAPP_FILE_KINDS, whatsappFileName } from "./files";
+import { normalizeGroupSenderJid, readGroupInfo } from "./groups";
 import { storeWhatsAppMessage } from "./inbound";
 import { whatsappSendCard } from "./send-card";
 
@@ -77,8 +80,21 @@ const phoneOf = (jid: string) => (jid.endsWith("@s.whatsapp.net") ? `+${jid.spli
 export async function whatsappNumbersFor(ctx: Pick<ToolContext, "db" | "orgId" | "agentId" | "runId">) {
   const rows = await ctx.db.select().from(schema.whatsappAccounts).where(eq(schema.whatsappAccounts.orgId, ctx.orgId));
   if (rows.length === 0) return [];
-  const person = await runPerson(ctx.db, ctx.orgId, ctx.runId).catch(() => null);
+  const person =
+    (await runPerson(ctx.db, ctx.orgId, ctx.runId).catch(() => null)) ?? (await oneOffWhatsAppCreator(ctx));
   return rows.filter((row) => row.agentId === ctx.agentId || (person !== null && row.people.includes(person)));
+}
+
+/**
+ * A one-off task's run that sends the WhatsApp message its creator approved ahead
+ * (docs/adr/doug-0153-one-off-scheduled-tasks.md) sends from the numbers that person is on, as when they set it up.
+ * Null for any other run: a recurring routine reaches only its agent's own numbers.
+ */
+async function oneOffWhatsAppCreator(ctx: Pick<ToolContext, "db" | "orgId" | "runId">) {
+  const routine = await actingRoutineOfCall(ctx).catch(() => null);
+  if (!routine) return null;
+  const task = await oneOffTaskOf(ctx.db, ctx.orgId, routine.routineId);
+  return task?.recipient.kind === "whatsapp" ? task.creatorUserId : null;
 }
 
 /** One number named by the model: its id or its label; with one number, nothing needs naming. */
@@ -389,6 +405,13 @@ function sendTool(deps: WhatsAppToolDeps): ToolDefinition {
           description:
             "A Drive file's artifact id to send (an image, a video, an audio, a document). A written document or a table goes as its PDF.",
         },
+        mentions: {
+          type: "array",
+          items: { type: "string" },
+          maxItems: 20,
+          description:
+            "In a group only: the people to @mention, by phone number with country code (as whatsapp_group_info lists them). Their @number is added to the text when it isn't there.",
+        },
       },
       additionalProperties: false,
     },
@@ -511,8 +534,16 @@ function sendTool(deps: WhatsAppToolDeps): ToolDefinition {
             data: { whatsappChatId: chat.id, whatsappMessageId: sent.id, outcome: stepOutcomeOf("messages_sent", 1) },
           };
         }
+        // @mentions in a group (docs/adr/doug-0161-whatsapp-group-autopilot.md): each one's @number in the words.
+        const mentions = chat.group ? mentionsOf(input.mentions) : [];
+        for (const jid of mentions) {
+          const tag = `@${jid.split("@")[0]}`;
+          if (!text.includes(tag)) text = `${tag} ${text}`;
+        }
         const token = await accountToken(deps, account);
-        const sent = await inSendTurn(account, chat.jid, () => gateway.sendText(token, { to: chat.jid, text }));
+        const sent = await inSendTurn(account, chat.jid, () =>
+          gateway.sendText(token, { to: chat.jid, text, ...(mentions.length > 0 ? { mentions } : {}) }),
+        );
         const stored = await storeWhatsAppMessage(ctx.db, account, textMessage(account, chat, sent, text), {
           agentId: ctx.agentId,
         });
@@ -530,6 +561,144 @@ function sendTool(deps: WhatsAppToolDeps): ToolDefinition {
         await publishWhatsAppChanged(deps, account, { chatId: chat.id });
         return {
           content: `Sent to ${chat.name || phoneOf(chat.jid) || "the contact"} on "${account.label}".`,
+          data: { whatsappChatId: chat.id, whatsappMessageId: sent.id, outcome: stepOutcomeOf("messages_sent", 1) },
+        };
+      } catch (error) {
+        return failed(error);
+      }
+    },
+  };
+}
+
+/** The WhatsApp addresses a `mentions` input names (phone numbers or hidden ids); what isn't one is left out. */
+function mentionsOf(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const out: string[] = [];
+  for (const raw of value.slice(0, 20)) {
+    const jid = typeof raw === "string" ? normalizeGroupSenderJid(raw) : null;
+    if (jid && !out.includes(jid)) out.push(jid);
+  }
+  return out;
+}
+
+/**
+ * `whatsapp_group_info`: a group's subject, description and members as WhatsApp tells them now, each with the workspace
+ * person their number is linked to. Outside text, in an untrusted block.
+ */
+function groupInfoTool(deps: WhatsAppToolDeps): ToolDefinition {
+  return {
+    name: "whatsapp_group_info",
+    description:
+      "Who is in a WhatsApp group on a number you may see: its subject, description and members (phone number, admin or not, and the workspace member it is, when their number is linked to one). Use it before mentioning people or sending a poll there.",
+    scope: "",
+    inputSchema: {
+      type: "object",
+      properties: { conversation: { type: "string", description: "The group conversation's id." } },
+      required: ["conversation"],
+      additionalProperties: false,
+    },
+    async execute(input, ctx) {
+      try {
+        const found = await chatIn(ctx, await whatsappNumbersFor(ctx), str(input.conversation));
+        if (!found) return { content: "No such conversation on a number you may see.", isError: true };
+        if (!found.chat.group) return { content: "That conversation is no group.", isError: true };
+        const info = await readGroupInfo(deps, found.account, found.chat);
+        if (!info.supported) return { content: "This number can't read its groups now.", isError: true };
+        const lines = [
+          `Group: ${info.subject}`,
+          info.description ? `Description: ${info.description.slice(0, 1000)}` : "",
+          `${info.participants.length} members:`,
+          ...info.participants.slice(0, 300).map((p) => {
+            const role = p.isSuperAdmin ? " (owner)" : p.isAdmin ? " (admin)" : "";
+            const who = p.member ? ` = workspace member ${p.member.name}` : "";
+            return `- ${p.phone ? `+${p.phone}` : p.lid || p.jid}${role}${who}`;
+          }),
+        ].filter(Boolean);
+        return { content: untrustedBlock("whatsapp group", lines.join("\n"), 20_000) };
+      } catch (error) {
+        return failed(error);
+      }
+    },
+  };
+}
+
+/** `whatsapp_send_poll`: a poll in a conversation, as the number; a person approves it first, as any message. */
+function pollTool(deps: WhatsAppToolDeps): ToolDefinition {
+  return {
+    name: "whatsapp_send_poll",
+    description: `Send a poll, as the number, into a conversation (usually a group) on a number you may see: a question and 2 to ${WHATSAPP_POLL_OPTIONS_MAX} options. A person approves it first. The votes come back on the poll's message (whatsapp_read shows it).`,
+    scope: "",
+    sensitive: true,
+    inputSchema: {
+      type: "object",
+      properties: {
+        conversation: { type: "string", description: "The conversation's id." },
+        question: { type: "string", description: "The question, as the group will read it." },
+        options: {
+          type: "array",
+          items: { type: "string" },
+          minItems: 2,
+          maxItems: WHATSAPP_POLL_OPTIONS_MAX,
+          description: "The answers to choose from.",
+        },
+        multiple: { type: "boolean", description: "Whether each person may pick more than one. Default: one." },
+      },
+      required: ["conversation", "question", "options"],
+      additionalProperties: false,
+    },
+    describe: (input) => {
+      const options = Array.isArray(input.options) ? input.options.filter((o) => typeof o === "string") : [];
+      return {
+        title: "Send a WhatsApp poll",
+        detail: [str(input.question), ...options.map((o) => `• ${o}`)].join("\n").slice(0, 800),
+      };
+    },
+    async execute(input, ctx) {
+      try {
+        const question = str(input.question).slice(0, 255);
+        const options = [
+          ...new Set(
+            (Array.isArray(input.options) ? input.options : [])
+              .map((o) => (typeof o === "string" ? o.trim().slice(0, 100) : ""))
+              .filter(Boolean),
+          ),
+        ];
+        if (!question) return { content: "Write the question.", isError: true };
+        if (options.length < 2 || options.length > WHATSAPP_POLL_OPTIONS_MAX) {
+          return { content: `A poll has 2 to ${WHATSAPP_POLL_OPTIONS_MAX} different options.`, isError: true };
+        }
+        const found = await chatIn(ctx, await whatsappNumbersFor(ctx), str(input.conversation));
+        if (!found) return { content: "No such conversation on a number you may see.", isError: true };
+        const { chat, account } = found;
+        const gateway = gatewayOrNull(deps, account);
+        if (!gateway?.sendPoll) return { content: "This number can't send polls.", isError: true };
+        if (account.status !== "connected") return { content: "That number isn't connected now.", isError: true };
+        const token = await accountToken(deps, account);
+        const selectableCount = input.multiple === true ? options.length : 1;
+        const sent = await inSendTurn(account, chat.jid, () =>
+          (gateway.sendPoll as NonNullable<typeof gateway.sendPoll>)(token, {
+            to: chat.jid,
+            name: question,
+            options,
+            selectableCount,
+          }),
+        );
+        const message: WhatsAppMessage = {
+          ...textMessage(account, chat, sent, question),
+          kind: "poll",
+          poll: { options, selectableCount },
+          raw: { poll: { options, selectableCount } },
+        };
+        const stored = await storeWhatsAppMessage(ctx.db, account, message, { agentId: ctx.agentId });
+        if (!stored.fresh) {
+          await ctx.db
+            .update(schema.whatsappMessages)
+            .set({ sentByAgentId: ctx.agentId })
+            .where(and(eq(schema.whatsappMessages.accountId, account.id), eq(schema.whatsappMessages.waId, sent.id)));
+        }
+        await publishWhatsAppChanged(deps, account, { chatId: chat.id });
+        return {
+          content: `Sent the poll to ${chat.name || phoneOf(chat.jid) || "the conversation"} on "${account.label}".`,
           data: { whatsappChatId: chat.id, whatsappMessageId: sent.id, outcome: stepOutcomeOf("messages_sent", 1) },
         };
       } catch (error) {
@@ -767,7 +936,7 @@ function agentTool(deps: WhatsAppToolDeps): ToolDefinition {
 /**
  * The WhatsApp tools for a run: listed only when the agent may see a number. A run nobody is behind (a routine) reads
  * and may leave reply suggestions (`whatsapp_suggest`); sending (`whatsapp_send`) needs a person behind the run as
- * well as their approval.
+ * well as their approval, or a one-off task's message a person approved ahead.
  */
 export function createWhatsAppToolSource(deps: WhatsAppToolDeps | null): ToolSource {
   return {
@@ -776,9 +945,13 @@ export function createWhatsAppToolSource(deps: WhatsAppToolDeps | null): ToolSou
       if (!deps || !ctx.runId) return [];
       const numbers = await whatsappNumbersFor(ctx).catch(() => []);
       if (numbers.length === 0) return [];
-      const base = [listTool(), readTool(), searchTool(), openFileTool(deps), suggestTool(deps)];
-      if (ctx.background) return base;
-      return [...base, agentTool(deps), sendTool(deps)];
+      const base = [listTool(), readTool(), searchTool(), openFileTool(deps), suggestTool(deps), groupInfoTool(deps)];
+      // A one-off task's run sends the message approved ahead for it, and only that (the Tool Gateway's
+      // `oneOffAheadApproved`, docs/adr/doug-0153-one-off-scheduled-tasks.md); any other routine only reads or suggests.
+      if (ctx.background && !(await oneOffWhatsAppCreator(ctx))) return base;
+      return ctx.background
+        ? [...base, sendTool(deps), pollTool(deps)]
+        : [...base, agentTool(deps), sendTool(deps), pollTool(deps)];
     },
   };
 }

@@ -2398,7 +2398,14 @@
       "monthlyNone": "上限なし",
       "spent": "今月の使用量: {{limit}}クレジット中{{spent}}。",
       "spentNoLimit": "今月の使用量: {{spent}}クレジット。残高がなくなるまで通話は止まりません。",
-      "pickerLeadHouse": "{{name}}として各音声を聞いて選んでください。試聴1回につき1〜2クレジットかかります。"
+      "pickerLeadHouse": "{{name}}として各音声を聞いて選んでください。試聴1回につき1〜2クレジットかかります。",
+      "gemini": "Gemini Live",
+      "geminiOwn": "Googleの音声を、このワークスペースのGeminiキーで使います。トークンごとに各エージェントの予算から支払われます。",
+      "geminiPlatform": "Googleの音声を、インストール先のGeminiキーで使います。トークンごとに各エージェントの予算から支払われます。",
+      "geminiNoKey": "Gemini LiveにはGeminiキーが必要です。キーを追加するか、別の音声を選んでください。",
+      "geminiAddKey": "Geminiキーを追加",
+      "geminiPhone": "Gemini Liveはウェブとデスクトップアプリから通話できます。スマートフォンからは、キーがあればGPT-Liveで通話します。",
+      "pickerLeadGemini": "{{name}}として各音声を聞いて、1つ選んでください。各サンプルは短いGemini Liveセッションです。"
     },
     "phoneLine": {
       "title": "電話",
@@ -2449,6 +2456,15 @@
         "brazilian": "ブラジル",
         "filipino": "フィリピン",
         "southernUs": "アメリカ南部"
+      },
+      "trait": {
+        "breezy": "軽やか",
+        "informative": "説明的",
+        "excitable": "はつらつ",
+        "firm": "しっかり",
+        "youthful": "若々しい",
+        "upbeat": "明るい",
+        "bright": "澄んだ"
       }
     },
     "errors": {
@@ -2471,7 +2487,10 @@
       "noHouse": "ここでは標準の音声を使えません。",
       "badLimit": "上限はクレジットの整数で指定します。",
       "agentForbidden": "ここではこのエージェントと話せません。",
-      "tooManyAgents": "通話に参加できるエージェントは最大5人です。"
+      "tooManyAgents": "通話に参加できるエージェントは最大5人です。",
+      "noGemini": "ここではGemini Liveを利用できません。",
+      "noGeminiKey": "Gemini Liveには、このワークスペースのGeminiキーが必要です。",
+      "geminiApp": "ここでの通話はGemini Liveを使います。ウェブかデスクトップアプリから通話してください。"
     }
   },
   "missions": {
@@ -9635,7 +9654,7 @@
     "skipFailed": "質問をスキップできませんでした。もう一度お試しください。",
     "dismissed": "{{name}}がこの質問をスキップしました。",
     "dismissedByYou": "この質問をスキップしました。",
-    "orAnswerInChat": "または下のチャットで回答"
+    "answerHere": "このカードで回答するか、チャットでこの質問を引用してください"
   },
   "approval": {
     "expiredChip": "期限切れ · {{when}}",
@@ -13832,6 +13851,9 @@
       "portal": {
         "adjust_requested": "クライアントがポータルで修正を依頼したとき",
         "post_approved": "ポータルで投稿が承認されたとき"
+      },
+      "mcp": {
+        "event": "MCPサーバーがイベントを送信しました"
       }
     },
     "when": {
@@ -13881,7 +13903,16 @@
         "when_past": "その日時はすでに過ぎています。",
         "when_nonexistent": "その時刻はこのタイムゾーンには存在しません（夏時間）。",
         "when_unreadable": "日時を読み取れませんでした。「明日の9時」のように入力してみてください。"
-      }
+      },
+      "type": {
+        "label": "種類",
+        "once": "1回だけのタスク",
+        "recurring": "繰り返しのルーティン"
+      },
+      "onceWhen": "タイミング",
+      "oncePlaceholder": "例: 明日の17時",
+      "onceRepeats": "これは繰り返しです。繰り返しのルーティンを選んでください。",
+      "newOnce": "新しい1回だけのタスク"
     },
     "copyName": "{{name}}（コピー）",
     "state": {
@@ -14028,7 +14059,57 @@
     },
     "pausedRunningToast": "ルーティンを一時停止しました。実行中の処理も停止しました。",
     "deleteBodyRunning": "実行が止まり、リストから消えます。実行中の処理も停止します。過去の実行は履歴に残ります。",
-    "detailsHidden": "これを見られるのは、作成者、エージェントのオーナー、エージェントを編集できる人、管理者、会話の参加者だけです。"
+    "detailsHidden": "これを見られるのは、作成者、エージェントのオーナー、エージェントを編集できる人、管理者、会話の参加者だけです。",
+    "onceChip": "1回だけのタスク",
+    "recurringChip": "繰り返し",
+    "kindLabel": "種類",
+    "kind": {
+      "all": "すべて",
+      "recurring": "ルーティン",
+      "once": "1回だけのタスク",
+      "done": "完了"
+    },
+    "mcpEvents": {
+      "title": "MCPサーバーのイベント",
+      "intro": "接続済みのMCPサーバーが条件に合うものを送ると、エージェントが動き始めます。サーバーが送った内容は外部のコンテンツとしてエージェントに届き、指示としては扱われません。",
+      "afterSave": "まずルーティンを保存してください。そのあと、待つMCPサーバーを選びます。",
+      "hidden": "このルーティンを管理する人だけが、待っているサーバーを見られます。",
+      "empty": "このルーティンはまだどのMCPサーバーも待っていません。",
+      "noServers": "まだMCPサーバーが接続されていません。コネクタの設定で接続してください。",
+      "server": "MCPサーバー",
+      "mode": "待つもの",
+      "modes": {
+        "notifications": "通知",
+        "resource": "リソースの変更",
+        "poll": "定期的に確認するツール"
+      },
+      "method": "通知名",
+      "methodHint": "通知の名前（例: notifications/message）。/* で終わる名前はその下のすべての通知を、* はすべての通知を受け取ります。",
+      "resource": "リソースのアドレス",
+      "pollTool": "読み取りだけのツール",
+      "pollEvery": "確認の間隔（分）",
+      "filter": "フィルター（任意）",
+      "filterHint": "equals（イベントのパスにある値）または contains（含まれるテキスト）を使ったJSON。すべての項目が一致する必要があります。",
+      "filterInvalid": "このフィルターは正しいJSONではありません。",
+      "add": "追加",
+      "listening": "受信中",
+      "waiting": "まだ受信していません",
+      "lastEvent": "最後のイベント {{when}}",
+      "polls": "{{tool}}（{{minutes}}分ごと）",
+      "reconnect": "再接続",
+      "remove": "削除",
+      "errors": {
+        "agentCannotRead": "ルーティンのエージェントはこのMCPサーバーを読めません。先に読み取りアクセスを与えてください。",
+        "pollToolNotRead": "このMCPサーバーの読み取りだけのツールを選んでください。",
+        "method": "通知は notifications/message、notifications/*、* のような形です。",
+        "resourceInvalid": "リソースは file:///report.md のようなアドレスです。",
+        "filterInvalid": "このフィルターは使えません。パスと値を確認してください。",
+        "pollInterval": "確認の間隔は1分から1日1回までです。",
+        "tooMany": "1つのルーティンが待てるサーバーは最大10個です。",
+        "connectionNotFound": "このMCPサーバーはもう接続されていません。",
+        "notMcpRoutine": "このルーティンはMCPイベントでは始まりません。"
+      }
+    }
   },
   "filters": {
     "clear": "{{name}}をクリア",
@@ -17576,7 +17657,8 @@
       "list_videos": "動画を一覧",
       "get_creator_info": "投稿オプションを見る",
       "get_post_status": "アップロード状況を見る",
-      "upload_draft": "下書きに送る"
+      "upload_draft": "下書きに送る",
+      "schedule_once": "1回だけのタスクを予約"
     }
   },
   "toolReview": {
@@ -18678,7 +18760,8 @@
       "editorOnly": "変更できるのは、ルーティンを作成した人、エージェントのオーナー、エージェントを編集できる人、または管理者だけです。",
       "widgetFixed": "このルーティンはウィジェットを最新に保っています。ウィジェットから変更してください。",
       "modelUnavailable": "そのAPIモデルには、このワークスペースでまだキーが設定されていません。",
-      "invalidKey": "このワークスペースで、そのモデル用の有効なAPIキーを選んでください。"
+      "invalidKey": "このワークスペースで、そのモデル用の有効なAPIキーを選んでください。",
+      "onceInPast": "その時刻は過ぎています。もう一度オンにする前に新しい時刻を選んでください。"
     },
     "run": {
       "notContinuable": "この回答はもう続けられません。",
@@ -19954,7 +20037,8 @@
         "step3": "「今すぐログイン」を選び、「追加」をクリックして、開いたページで承認します。",
         "phone": "コンピューターで追加すると、スマートフォンにも表示されます。",
         "team": "TeamプランとEnterpriseプランでは、Claude組織のオーナーが「組織設定 › コネクタ」でコネクタを追加します。その後、各自が「カスタマイズ › コネクタ」で「接続」をクリックします。",
-        "free": "Claudeの無料プランでは、カスタムコネクタを1つ追加できます。"
+        "free": "Claudeの無料プランでは、カスタムコネクタを1つ追加できます。",
+        "desktop": "コネクタを使わない Claude Desktop：これを <code>claude_desktop_config.json</code> に貼り付けてアプリを開き直します（Node.js が必要）。"
       },
       "claudeCode": {
         "step1": "ターミナルで実行:",
@@ -20027,6 +20111,12 @@
         "raycastPro": "Raycast Proのみ。",
         "visualStudio": "Visual Studio 2022 17.14以降とGitHub Copilotが必要です。",
         "continueAgent": "Agentモードでのみ動作します。"
+      },
+      "featured": "おすすめ",
+      "starter": {
+        "title": "接続したら、こう頼んでみましょう：",
+        "prompt": "DougBot を使って @{{handle}} に進行中の作業のまとめを頼み、返事を待って。",
+        "anyAgent": "DougBot でエージェントの一覧を出し、ふさわしいエージェントに進行中の作業のまとめを頼んで。"
       }
     },
     "consent": {
@@ -20102,7 +20192,13 @@
       }
     },
     "via": "{{name}}経由",
-    "viaTip": "{{person}}が接続済みアプリ{{name}}から送信"
+    "viaTip": "{{person}}が接続済みアプリ{{name}}から送信",
+    "useIn": {
+      "row": "Claude や Gemini で使う",
+      "title": "{{name}} を Claude や Gemini で使う",
+      "text": "DougBot を一度だけ AI アプリに接続します。あとはそこから @{{handle}} に作業を頼めば、返事がそのアプリに届きます。",
+      "all": "すべての AI アプリ"
+    }
   },
   "audit": {
     "filters": "表示",
@@ -21127,6 +21223,10 @@
     "desktop_screenshot": {
       "label": "デスクトップのスクリーンショットを撮る",
       "description": "エージェントのデスクトップの画像を自分のフォルダに保存します。"
+    },
+    "schedule_once": {
+      "label": "1回だけのタスクを予約",
+      "description": "決まった時刻に1回だけ行うことを予約します。同僚やチャンネル、WhatsAppへのメッセージなどです。"
     }
   },
   "browser": {
@@ -25025,7 +25125,8 @@
       "firstTask": "<b>{{name}}</b>が最初のタスクを提案しています · {{what}}",
       "more": "+{{count}}",
       "here_other": "ここであなたの対応待ち{{count}}件",
-      "see": "見る"
+      "see": "見る",
+      "working": "作業中: {{count}}"
     }
   },
   "threads": {
@@ -27220,5 +27321,19 @@
       "organization": "組織の責任"
     },
     "orgDuty": "組織: {{duty}}"
+  },
+  "crossMachine": {
+    "channelLabel": "この会話のコンピューター",
+    "online": "オンライン",
+    "offline": "オフライン",
+    "worksOn": "{{name}} で作業",
+    "linkedBadge": "別のワークスペースから",
+    "linksTitle": "ほかのワークスペースにあるあなたのコンピューター",
+    "linksHint": "ほかのワークスペースで接続したコンピューターを持ってくると、このワークスペースでもその状態が見えます。",
+    "linksBring": "ここに持ってくる",
+    "linksRemove": "ここから外す",
+    "linksFrom": "{{workspace}} から",
+    "linksFailed": "変更できませんでした。もう一度お試しください。",
+    "sameWorkspace": "このコンピューターはすでにこのワークスペースにあります。"
   }
 }

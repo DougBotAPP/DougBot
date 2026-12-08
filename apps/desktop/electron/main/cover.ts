@@ -7,7 +7,8 @@
  *
  * It is a `WebContentsView` laid over the site's own web contents, as large as the window, with the `cover` preload,
  * and it is *closed* once it has faded: its page, its timers and its process memory go until the next whole load
- * (`show` makes it again).
+ * (`show` makes it again). Each server window has a cover of its own (`CoverView`, by the window's web contents id),
+ * which speaks of that window's server alone (docs/adr/doug-0156-desktop-multi-server-windows.md).
  *
  * A page that never paints while its server answers (seen on macOS: the web cache left it stuck, and only clearing it
  * brought the site back) is never left as a blank window: the cover loads it again, then again with that cache cleared
@@ -17,19 +18,20 @@
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { WebContentsView } from "electron";
+import type { BrowserWindow, WebContentsView } from "electron";
+import { COVER_LABEL, type CoverLabel, coverLabelFor, windowIdOf } from "../shared/commands";
 import { api } from "./api";
 import { GPU_LOADED, GPU_LOADING, marker, PENDING_FILE } from "./graphics";
 import { register } from "./ipc";
 import { answersWithin, isHere } from "./local-server";
-import { mainFocused, mainWindow } from "./main-ref";
+import { currentServerWindow, serverWindowFor } from "./main-ref";
 import { appConfigDir, appLogDir, appRoot, inspectorBuild } from "./paths";
 import { appPage, SCHEME } from "./protocol";
-import * as servers from "./servers";
+import { sessionOf } from "./sessions";
 import { appVersion } from "./version";
 import { registerPage, unregisterPage } from "./windows";
 
-export const LABEL = "main-cover";
+export const LABEL = COVER_LABEL;
 
 /** The splash when the app opens stays at least this long, even when the site is ready sooner: the intro's length (the tile's pop and the start of the Doug's walk, packages/ui motion/doug-walk.ts) and a beat; a page ready sooner sends him flying into his place (`FADE_LONG_MS`). */
 export const OPENING_MS = 600;
@@ -62,10 +64,6 @@ interface Shown {
   /** `hide` told the cover's page to fade and its timers are stopped: the page is on its way out and inert until `show` wakes it again. */
   fading: boolean;
 }
-
-const shown: Shown = { since: null, generation: 0, note: null, longExit: false, fading: false };
-let view: WebContentsView | null = null;
-let followSize: (() => void) | null = null;
 
 // ───────────────────────────── the theme ─────────────────────────────
 
@@ -167,47 +165,320 @@ export function windowDetails(details: string, server: string, log: string): str
 
 // ───────────────────────────── the page ─────────────────────────────
 
-const site = (): URL | null => servers.current();
-
-/** The site, from its server again (a first load that never arrived leaves nothing to reload). */
-export function loadAgain(): void {
-  const window = mainWindow();
-  const target = site();
-  if (window && target) void window.webContents.loadURL(target.href).catch(() => {});
-}
-
-/** Empties the web cache (on disk and in memory), never the cookies or the sites' storage, then runs `then`. */
-export function clearHttpCache(then: () => void): void {
-  void api()
-    .session.defaultSession.clearCache()
+/** Empties the web cache of `partition`'s session (on disk and in memory), never the cookies or the sites' storage, then runs `then`. */
+export function clearHttpCache(then: () => void, partition = ""): void {
+  void sessionOf(partition)
+    .clearCache()
     .catch(() => {})
     .then(then);
 }
 
-/** The main window was just made: when the last opening never painted, its web cache goes first (the site is asked for again once it is gone), and this opening is marked until the site paints. */
-export function opening(): void {
-  const path = pendingPath();
-  if (existsSync(path)) {
-    logLine("the last opening never painted: clearing the web cache");
-    clearHttpCache(loadAgain);
-  }
-  try {
-    mkdirSync(appConfigDir(), { recursive: true });
-    writeFileSync(path, marker());
-  } catch {
-    // The folder is read-only: no marker.
-  }
+/** The part of a server window a cover covers. */
+export type CoverWindow = Pick<
+  BrowserWindow,
+  "isDestroyed" | "isFocused" | "getContentSize" | "contentView" | "on" | "removeListener"
+> & { webContents: Pick<BrowserWindow["webContents"], "focus" | "isDestroyed" | "loadURL"> };
+
+/** What a cover knows of the window it covers. */
+export interface CoverOwner {
+  /** The server window's own web contents id: the cover's label is `main-cover:<id>`. */
+  id: number;
+  window: CoverWindow;
+  /** The server this window is on now. */
+  site(): URL | null;
+  /** The session partition its pages load in (the web cache a retry clears). */
+  partition: string;
 }
 
-/** The site, once it painted its first screen (apps/web `pageReady`). */
-export function pageReady(theme: unknown): void {
-  rememberTheme(theme);
-  const path = pendingPath();
-  if (existsSync(path)) rmSync(path, { force: true });
-  hide();
-}
+const covers = new Map<number, CoverView>();
 
-// ───────────────────────────── the cover's view ─────────────────────────────
+/** The cover over one server window: its view, made on each whole load and closed once it faded. */
+export class CoverView {
+  readonly owner: CoverOwner;
+  readonly label: CoverLabel;
+  private readonly shown: Shown = { since: null, generation: 0, note: null, longExit: false, fading: false };
+  private view: WebContentsView | null = null;
+  private followSize: (() => void) | null = null;
+
+  constructor(owner: CoverOwner) {
+    this.owner = owner;
+    this.label = coverLabelFor(owner.id);
+  }
+
+  private window(): CoverWindow | null {
+    const window = this.owner.window;
+    return window.isDestroyed() ? null : window;
+  }
+
+  private focused(): boolean {
+    return this.window()?.isFocused() ?? false;
+  }
+
+  /** The site, from its server again (a first load that never arrived leaves nothing to reload). */
+  loadAgain(): void {
+    const window = this.window();
+    const target = this.owner.site();
+    if (window && target) void window.webContents.loadURL(target.href).catch(() => {});
+  }
+
+  /** This window's site, once it painted its first screen (apps/web `pageReady`). */
+  pageReady(theme: unknown): void {
+    rememberTheme(theme);
+    const path = pendingPath();
+    if (existsSync(path)) rmSync(path, { force: true });
+    this.hide();
+  }
+
+  private makeView(): WebContentsView | null {
+    const window = this.window();
+    if (!window) return null;
+    const { WebContentsView } = api();
+    const made = new WebContentsView({
+      webPreferences: {
+        preload: join(appRoot(), "out", "preload", "cover.cjs"),
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        webSecurity: true,
+        devTools: inspectorBuild(),
+        backgroundThrottling: false,
+      },
+    });
+    setBackdrop(made, false);
+    registerPage(this.label, made.webContents);
+    made.webContents.on("will-navigate", (event, url) => {
+      if (!isCoverPage(url)) event.preventDefault();
+    });
+    made.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    const own = savedTheme();
+    if (own)
+      made.webContents.on("dom-ready", () => void made.webContents.executeJavaScript(themeScript(own)).catch(() => {}));
+    window.contentView.addChildView(made);
+    const fit = () => {
+      if (window.isDestroyed() || made.webContents.isDestroyed()) return;
+      const [width, height] = window.getContentSize();
+      made.setBounds({ x: 0, y: 0, width: width ?? 0, height: height ?? 0 });
+    };
+    fit();
+    const fitEvents = ["resize", "maximize", "unmaximize", "enter-full-screen", "leave-full-screen", "show"] as const;
+    for (const event of fitEvents) window.on(event as "resize", fit);
+    this.followSize = () => {
+      for (const event of fitEvents) window.removeListener(event as "resize", fit);
+    };
+    void made.webContents.loadURL(appPage("cover.html")).catch(() => {});
+    this.view = made;
+    return made;
+  }
+
+  /** Takes the view away and frees its page, its timers and its process memory. */
+  private closeView(): void {
+    const closing = this.view;
+    this.view = null;
+    this.shown.fading = false;
+    this.followSize?.();
+    this.followSize = null;
+    if (!closing) return;
+    const window = this.window();
+    // Return focus to the site before detaching the overlay view so AppKit/Chromium never dispatches focus to a dying view.
+    if (window && this.focused() && !window.webContents.isDestroyed()) {
+      try {
+        window.webContents.focus();
+      } catch {
+        // Window closing.
+      }
+    }
+    try {
+      closing.setVisible(false);
+      closing.setBounds({ x: 0, y: 0, width: 0, height: 0 });
+    } catch {
+      // Already torn down.
+    }
+    try {
+      if (window) {
+        const children = window.contentView.children;
+        if (!Array.isArray(children) || children.includes(closing)) {
+          window.contentView.removeChildView(closing);
+        }
+      }
+    } catch {
+      // Already off the window.
+    }
+    unregisterPage(this.label, closing.webContents);
+    if (!closing.webContents.isDestroyed()) {
+      try {
+        closing.webContents.stop?.();
+      } catch {
+        // Ignore stop errors while closing.
+      }
+      // Defer WebContents destruction by one tick so AppKit finishes focus/layout unwinding first.
+      setImmediate(() => {
+        if (!closing.webContents.isDestroyed()) {
+          try {
+            closing.webContents.close();
+          } catch {
+            // Already closed.
+          }
+        }
+      });
+    }
+  }
+
+  /** Tears down the live view when its window closes or the app quits. */
+  dispose(): void {
+    this.shown.since = null;
+    this.shown.generation += 1;
+    this.closeView();
+  }
+
+  /** Adds the cover to the freshly made window, showing (the splash), and settles once cover.html finishes loading (or after a short fallback). */
+  attach(): Promise<void> {
+    const current = this.view && !this.view.webContents.isDestroyed() ? this.view : this.makeView();
+    const shown = this.shown;
+    shown.since = { at: Date.now(), min: OPENING_MS };
+    shown.generation += 1;
+    shown.longExit = true;
+    shown.fading = false;
+    const generation = shown.generation;
+    if (!current || current.webContents.isDestroyed() || !current.webContents.isLoading()) return Promise.resolve();
+    return new Promise((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        current.webContents.removeListener?.("did-finish-load", onLoaded);
+        current.webContents.removeListener?.("did-fail-load", done);
+        resolve();
+      };
+      const onLoaded = () => {
+        // Start the minimum intro window once cover.html has actually painted/loaded frame 1.
+        if (shown.generation === generation && shown.since && !shown.fading) {
+          shown.since.at = Date.now();
+        }
+        done();
+      };
+      const timer = setTimeout(done, 250);
+      timer.unref?.();
+      current.webContents.once("did-finish-load", onLoaded);
+      current.webContents.once("did-fail-load", done);
+    });
+  }
+
+  /** Keeps the cover sized to its window's current content area (e.g. right after maximize before show). */
+  syncBounds(): void {
+    const window = this.window();
+    const view = this.view;
+    if (!view || view.webContents.isDestroyed() || !window) return;
+    const [width, height] = window.getContentSize();
+    view.setBounds({ x: 0, y: 0, width: width ?? 0, height: height ?? 0 });
+  }
+
+  /** Syncs the opening animation clock to the instant the window becomes visible. */
+  revealed(): void {
+    if (!this.shown.since || this.shown.fading) return;
+    this.shown.since.at = Date.now();
+    const current = this.view;
+    if (!current || current.webContents.isDestroyed()) return;
+    const run = () => void current.webContents.executeJavaScript("window.__coverStart?.()").catch(() => {});
+    if (current.webContents.isLoading()) current.webContents.once("dom-ready", run);
+    else run();
+  }
+
+  /** The site says a workspace switch loads next (`this_mac` `coverNote`): the cover that shows over that load says these words ("Switching workspace", where to) and plays the switch. */
+  note(title: string, line: string): void {
+    this.shown.note = { words: { title, line }, at: Date.now() };
+  }
+
+  /** Covers the site now (it is loading a whole page again), for at least `minMs`. Already covering (the splash, when the first load starts), it keeps whatever minimum is left. */
+  show(minMs: number): void {
+    const shown = this.shown;
+    const now = Date.now();
+    const left = shown.since ? Math.max(0, shown.since.min - (now - shown.since.at)) : 0;
+    const was = shown.since !== null;
+    // Shown again while it was fading out (a reload, a navigation): its page is faded and its timers are stopped, so it
+    // needs `__coverShown` as much as a cover that was never there; `generation` already cancels the pending close.
+    const wasFading = shown.fading;
+    shown.fading = false;
+    shown.generation += 1;
+    shown.since = { at: now, min: Math.max(minMs, left) };
+    // A switch's words count once, for a load soon after the site said them.
+    const words = shown.note && now - shown.note.at < NOTE_FRESH_MS ? shown.note.words : null;
+    shown.note = null;
+    if (!was || wasFading) shown.longExit = words !== null;
+    const current = this.view && !this.view.webContents.isDestroyed() ? this.view : this.makeView();
+    if (!current) return;
+    setBackdrop(current, false);
+    if (!was || wasFading) {
+      // The words as JSON: data for the cover's page, never script. A page still loading takes them once it has.
+      const call = `window.__coverShown?.(${JSON.stringify(words)})`;
+      const run = () => void current.webContents.executeJavaScript(call).catch(() => {});
+      if (current.webContents.isLoading()) current.webContents.once("dom-ready", run);
+      else run();
+    }
+    // Whatever became of its size while it was hidden, it shows as large as the window.
+    const window = this.window();
+    if (window) {
+      const [width, height] = window.getContentSize();
+      current.setBounds({ x: 0, y: 0, width: width ?? 0, height: height ?? 0 });
+    }
+    current.setVisible(true);
+    // Typing goes to what shows, not to the page loading behind it.
+    if (this.focused()) current.webContents.focus();
+  }
+
+  /** The site painted: the cover fades, then closes its web contents to reclaim the memory. */
+  hide(): void {
+    const shown = this.shown;
+    const current = shown.since;
+    if (!current) return;
+    const fade = shown.longExit ? FADE_LONG_MS : FADE_MS;
+    const wait = Math.max(0, current.min - (Date.now() - current.at));
+    const generation = shown.generation;
+    setTimeout(() => {
+      if (shown.generation !== generation) return;
+      const closing = this.view;
+      if (closing && !closing.webContents.isDestroyed()) {
+        shown.fading = true;
+        setBackdrop(closing, true);
+        void closing.webContents.executeJavaScript("window.__coverFade?.()").catch(() => {});
+      }
+      setTimeout(
+        () => {
+          if (shown.generation !== generation) return; // shown again meanwhile
+          shown.since = null;
+          this.closeView();
+        },
+        closing ? fade : 0,
+      );
+    }, wait);
+  }
+
+  /** Whether the cover is on screen (a test, the fit). */
+  covering(): boolean {
+    return this.shown.since !== null;
+  }
+
+  /**
+   * The server here answers now at the address the window opens (local-server.ts: it came up, or Tailscale shares it
+   * again). The window opens with the app, before that server is up: its first load was refused and left nothing to
+   * reload, and the cover's own checks then find the server up and wait for a page that never comes, so while the site
+   * hasn't painted, the window asks for it again.
+   */
+  async serverHereReady(): Promise<void> {
+    if (!this.shown.since) return; // the site painted already
+    const target = this.owner.site();
+    if (!target) return;
+    const origin = target.origin;
+    if (!isHere(origin) || !(await answersWithin(origin, 0))) return;
+    this.loadAgain();
+  }
+
+  /** The server here can't start while a page of it is on screen: the cover comes back over it (Try again, Copy details), and loads the page again once it answers. */
+  overServerHere(): void {
+    const target = this.owner.site();
+    if (target && isHere(target.origin)) this.show(0);
+  }
+}
 
 function setBackdrop(target: WebContentsView, transparent: boolean): void {
   const { nativeTheme } = api();
@@ -217,300 +488,127 @@ function setBackdrop(target: WebContentsView, transparent: boolean): void {
   );
 }
 
-function makeView(): WebContentsView | null {
-  const window = mainWindow();
-  if (!window || window.isDestroyed()) return null;
-  const { WebContentsView } = api();
-  const made = new WebContentsView({
-    webPreferences: {
-      preload: join(appRoot(), "out", "preload", "cover.cjs"),
-      sandbox: true,
-      contextIsolation: true,
-      nodeIntegration: false,
-      webSecurity: true,
-      devTools: inspectorBuild(),
-      backgroundThrottling: false,
-    },
-  });
-  setBackdrop(made, false);
-  registerPage(LABEL, made.webContents);
-  made.webContents.on("will-navigate", (event, url) => {
-    if (!isCoverPage(url)) event.preventDefault();
-  });
-  made.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-  const own = savedTheme();
-  if (own)
-    made.webContents.on("dom-ready", () => void made.webContents.executeJavaScript(themeScript(own)).catch(() => {}));
-  window.contentView.addChildView(made);
-  const fit = () => {
-    if (window.isDestroyed() || made.webContents.isDestroyed()) return;
-    const [width, height] = window.getContentSize();
-    made.setBounds({ x: 0, y: 0, width: width ?? 0, height: height ?? 0 });
-  };
-  fit();
-  const fitEvents = ["resize", "maximize", "unmaximize", "enter-full-screen", "leave-full-screen", "show"] as const;
-  for (const event of fitEvents) window.on(event as "resize", fit);
-  followSize = () => {
-    for (const event of fitEvents) window.removeListener(event as "resize", fit);
-  };
-  void made.webContents.loadURL(appPage("cover.html")).catch(() => {});
-  view = made;
-  return made;
-}
-
 const isCoverPage = (url: string): boolean =>
   url === appPage("cover.html") || url.startsWith(`${SCHEME}://app/cover.html`);
 
-/** Takes the view away and frees its page, its timers and its process memory. */
-function closeView(): void {
-  const closing = view;
-  view = null;
-  shown.fading = false;
-  followSize?.();
-  followSize = null;
-  if (!closing) return;
-  const window = mainWindow();
-  // Return focus to the site before detaching the overlay view so AppKit/Chromium never dispatches focus to a dying view.
-  if (window && !window.isDestroyed() && mainFocused() && !window.webContents.isDestroyed()) {
-    try {
-      window.webContents.focus();
-    } catch {
-      // Window closing.
-    }
-  }
-  try {
-    closing.setVisible(false);
-    closing.setBounds({ x: 0, y: 0, width: 0, height: 0 });
-  } catch {
-    // Already torn down.
-  }
-  try {
-    if (window && !window.isDestroyed()) {
-      const children = window.contentView.children;
-      if (!Array.isArray(children) || children.includes(closing)) {
-        window.contentView.removeChildView(closing);
-      }
-    }
-  } catch {
-    // Already off the window.
-  }
-  unregisterPage(LABEL, closing.webContents);
-  if (!closing.webContents.isDestroyed()) {
-    try {
-      closing.webContents.stop?.();
-    } catch {
-      // Ignore stop errors while closing.
-    }
-    // Defer WebContents destruction by one tick so AppKit finishes focus/layout unwinding first.
-    setImmediate(() => {
-      if (!closing.webContents.isDestroyed()) {
-        try {
-          closing.webContents.close();
-        } catch {
-          // Already closed.
-        }
-      }
+/** A server window was made: its own cover, over it alone. */
+export function createCover(owner: CoverOwner): CoverView {
+  covers.get(owner.id)?.dispose();
+  const made = new CoverView(owner);
+  covers.set(owner.id, made);
+  return made;
+}
+
+/** The cover over the server window whose web contents is `id`. */
+export const coverOf = (id: number): CoverView | null => covers.get(id) ?? null;
+
+/** The cover a cover's page speaks for, by its own label (`main-cover:<id>`; the bare label is the current window's). */
+export function coverOfLabel(label: string): CoverView | null {
+  const id = windowIdOf(label);
+  if (id !== null) return coverOf(id);
+  const current = currentServerWindow();
+  return current ? coverOf(current.webContentsId) : null;
+}
+
+/** A server window closed for good: its cover goes with it. */
+export function removeCover(id: number): void {
+  const cover = covers.get(id);
+  covers.delete(id);
+  cover?.dispose();
+}
+
+/** Every cover goes (the app is leaving). */
+export function dispose(): void {
+  for (const cover of covers.values()) cover.dispose();
+}
+
+/** The cover over `contents`' server window, when it is one. */
+export function coverForContents(contents: { readonly id: number }): CoverView | null {
+  const entry = serverWindowFor(contents);
+  return entry ? coverOf(entry.webContentsId) : null;
+}
+
+/** The last opening never painted: the web cache goes and every window loads again. And this opening is marked until a site paints. */
+export function opening(): void {
+  const path = pendingPath();
+  if (existsSync(path)) {
+    logLine("the last opening never painted: clearing the web cache");
+    clearHttpCache(() => {
+      for (const cover of covers.values()) cover.loadAgain();
     });
   }
-}
-
-/** Tears down any live cover view when the main window closes or the app quits. */
-export function dispose(): void {
-  shown.since = null;
-  shown.generation += 1;
-  closeView();
-}
-
-/** Adds the cover to the freshly made main window, showing (the splash), and settles once cover.html finishes loading (or after a short fallback). */
-export function attach(): Promise<void> {
-  const current = view && !view.webContents.isDestroyed() ? view : makeView();
-  shown.since = { at: Date.now(), min: OPENING_MS };
-  shown.generation += 1;
-  shown.longExit = true;
-  shown.fading = false;
-  const generation = shown.generation;
-  if (!current || current.webContents.isDestroyed() || !current.webContents.isLoading()) return Promise.resolve();
-  return new Promise((resolve) => {
-    let settled = false;
-    const done = () => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      current.webContents.removeListener?.("did-finish-load", onLoaded);
-      current.webContents.removeListener?.("did-fail-load", done);
-      resolve();
-    };
-    const onLoaded = () => {
-      // Start the minimum intro window once cover.html has actually painted/loaded frame 1.
-      if (shown.generation === generation && shown.since && !shown.fading) {
-        shown.since.at = Date.now();
-      }
-      done();
-    };
-    const timer = setTimeout(done, 250);
-    timer.unref?.();
-    current.webContents.once("did-finish-load", onLoaded);
-    current.webContents.once("did-fail-load", done);
-  });
-}
-
-/** Keeps the cover sized to the main window's current content area (e.g. right after maximize before show). */
-export function syncBounds(): void {
-  const window = mainWindow();
-  if (!view || view.webContents.isDestroyed() || !window || window.isDestroyed()) return;
-  const [width, height] = window.getContentSize();
-  view.setBounds({ x: 0, y: 0, width: width ?? 0, height: height ?? 0 });
-}
-
-/** Syncs the opening animation clock to the instant the main window becomes visible. */
-export function revealed(): void {
-  if (!shown.since || shown.fading) return;
-  shown.since.at = Date.now();
-  const current = view;
-  if (!current || current.webContents.isDestroyed()) return;
-  const run = () => void current.webContents.executeJavaScript("window.__coverStart?.()").catch(() => {});
-  if (current.webContents.isLoading()) current.webContents.once("dom-ready", run);
-  else run();
-}
-
-/** The site says a workspace switch loads next (`this_mac` `coverNote`): the cover that shows over that load says these words ("Switching workspace", where to) and plays the switch. */
-export function note(title: string, line: string): void {
-  shown.note = { words: { title, line }, at: Date.now() };
-}
-
-/** Covers the site now (it is loading a whole page again), for at least `minMs`. Already covering (the splash, when the first load starts), it keeps whatever minimum is left. */
-export function show(minMs: number): void {
-  const now = Date.now();
-  const left = shown.since ? Math.max(0, shown.since.min - (now - shown.since.at)) : 0;
-  const was = shown.since !== null;
-  // Shown again while it was fading out (a reload, a navigation): its page is faded and its timers are stopped, so it
-  // needs `__coverShown` as much as a cover that was never there; `generation` already cancels the pending close.
-  const wasFading = shown.fading;
-  shown.fading = false;
-  shown.generation += 1;
-  shown.since = { at: now, min: Math.max(minMs, left) };
-  // A switch's words count once, for a load soon after the site said them.
-  const words = shown.note && now - shown.note.at < NOTE_FRESH_MS ? shown.note.words : null;
-  shown.note = null;
-  if (!was || wasFading) shown.longExit = words !== null;
-  const current = view && !view.webContents.isDestroyed() ? view : makeView();
-  if (!current) return;
-  setBackdrop(current, false);
-  if (!was || wasFading) {
-    // The words as JSON: data for the cover's page, never script. A page still loading takes them once it has.
-    const call = `window.__coverShown?.(${JSON.stringify(words)})`;
-    const run = () => void current.webContents.executeJavaScript(call).catch(() => {});
-    if (current.webContents.isLoading()) current.webContents.once("dom-ready", run);
-    else run();
+  try {
+    mkdirSync(appConfigDir(), { recursive: true });
+    writeFileSync(path, marker());
+  } catch {
+    // The folder is read-only: no marker.
   }
-  // Whatever became of its size while it was hidden, it shows as large as the window.
-  const window = mainWindow();
-  if (window) {
-    const [width, height] = window.getContentSize();
-    current.setBounds({ x: 0, y: 0, width: width ?? 0, height: height ?? 0 });
-  }
-  current.setVisible(true);
-  // Typing goes to what shows, not to the page loading behind it.
-  if (mainFocused()) current.webContents.focus();
 }
 
-/** The site painted: the cover fades, then closes its web contents to reclaim the memory. */
-export function hide(): void {
-  const current = shown.since;
-  if (!current) return;
-  const fade = shown.longExit ? FADE_LONG_MS : FADE_MS;
-  const wait = Math.max(0, current.min - (Date.now() - current.at));
-  const generation = shown.generation;
-  setTimeout(() => {
-    if (shown.generation !== generation) return;
-    const closing = view;
-    if (closing && !closing.webContents.isDestroyed()) {
-      shown.fading = true;
-      setBackdrop(closing, true);
-      void closing.webContents.executeJavaScript("window.__coverFade?.()").catch(() => {});
-    }
-    setTimeout(
-      () => {
-        if (shown.generation !== generation) return; // shown again meanwhile
-        shown.since = null;
-        closeView();
-      },
-      closing ? fade : 0,
-    );
-  }, wait);
-}
-
-/**
- * The server here answers now at the address the window opens (local-server.ts: it came up, or Tailscale shares it
- * again). The window opens with the app, before that server is up: its first load was refused and left nothing to
- * reload, and the cover's own checks then find the server up and wait for a page that never comes, so while the site
- * hasn't painted, the window asks for it again.
- */
+/** The server here answers now: every window on it that hasn't painted asks for it again. */
 export async function serverHereReady(): Promise<void> {
-  if (!shown.since) return; // the site painted already
-  const target = site();
-  if (!target) return;
-  const origin = target.origin;
-  if (!isHere(origin) || !(await answersWithin(origin, 0))) return;
-  loadAgain();
+  await Promise.all([...covers.values()].map((cover) => cover.serverHereReady()));
 }
 
-/** The server here can't start while a page of it is on screen: the cover comes back over it (Try again, Copy details), and loads the page again once it answers. */
+/** The server here can't start: every window on it is covered. */
 export function overServerHere(): void {
-  const target = site();
-  if (target && isHere(target.origin)) show(0);
+  for (const cover of covers.values()) cover.overServerHere();
 }
 
-/** Whether the cover is on screen (a test, the fit). */
-export const covering = (): boolean => shown.since !== null;
+/** Whether any window's cover is on screen. */
+export const covering = (): boolean => [...covers.values()].some((cover) => cover.covering());
 
 // ───────────────────────────── the cover's commands ─────────────────────────────
 
-/** Registers the cover's own commands, which answer the cover alone. */
+/** Registers the cover's own commands, which answer the cover alone, each about the window it covers. */
 export function registerCommands(details: () => string): void {
   const only = [LABEL] as const;
+  const mine = (label: string): CoverView => {
+    const cover = coverOfLabel(label);
+    if (!cover) throw "no site";
+    return cover;
+  };
   register(
     "cover_retry",
-    async (args) => {
-      const window = mainWindow();
-      if (!window) throw "no site";
+    async (args, { label }) => {
+      const cover = mine(label);
       // A first load that never arrived leaves nothing to reload: go to the server again.
-      const target = site();
+      const target = cover.owner.site();
       if (!target) throw "no server chosen";
       const fresh = args.fresh === true;
       const why = typeof args.why === "string" && args.why.length <= 80 ? args.why : null;
       if (why) logLine(`${why}: loading again${fresh ? " with the web cache cleared" : ""}`);
       if (fresh) {
-        clearHttpCache(loadAgain);
+        clearHttpCache(() => cover.loadAgain(), cover.owner.partition);
         return;
       }
-      await window.webContents.loadURL(target.href).catch((error: unknown) => {
+      await cover.owner.window.webContents.loadURL(target.href).catch((error: unknown) => {
         // A load that a newer one replaced is not a failure.
         if (!/ERR_ABORTED/.test(String(error))) throw error instanceof Error ? error.message : String(error);
       });
     },
     only,
   );
-  register("cover_server", () => site()?.origin ?? null, only);
+  register("cover_server", (_args, { label }) => coverOfLabel(label)?.owner.site()?.origin ?? null, only);
   register(
     "cover_details",
-    () => {
+    (_args, { label }) => {
       let log = "";
       try {
         log = readFileSync(join(appLogDir(), "window.log"), "utf8");
       } catch {
         log = "";
       }
-      return windowDetails(details(), site()?.origin ?? "", log);
+      return windowDetails(details(), coverOfLabel(label)?.owner.site()?.origin ?? "", log);
     },
     only,
   );
   // The person chose to see the page as it is ("Mostrar assim mesmo"), after it didn't open.
   register(
     "cover_hide",
-    () => {
+    (_args, { label }) => {
       logLine("the page never painted: shown as it is, by hand");
-      hide();
+      coverOfLabel(label)?.hide();
     },
     only,
   );
@@ -518,11 +616,6 @@ export function registerCommands(details: () => string): void {
 
 /** For tests. */
 export function resetCover(): void {
-  shown.since = null;
-  shown.generation = 0;
-  shown.note = null;
-  shown.longExit = false;
-  shown.fading = false;
-  view = null;
-  followSize = null;
+  for (const cover of covers.values()) cover.dispose();
+  covers.clear();
 }

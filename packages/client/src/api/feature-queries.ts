@@ -1493,6 +1493,44 @@ export const useMachines = (orgId: string, enabled = true, pollMs: number | fals
   });
 };
 
+/** The person's own computers across their workspaces, and whether each is in this one (doug-0160). */
+export const useAccountMachines = (orgId: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.accountMachines(orgId),
+    queryFn: () => api.machines.accountMachines(orgId),
+    enabled,
+    retry: false,
+    meta: { quiet: true },
+  });
+};
+
+/** People's own computers from their other workspaces brought into this one. */
+export const useMachineLinks = (orgId: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.machineLinks(orgId),
+    queryFn: () => api.machines.links(orgId),
+    enabled,
+    retry: false,
+    meta: { quiet: true },
+  });
+};
+
+/** Brings (`link: true`) or takes out one of the person's own computers from another workspace. */
+export function useLinkMachine(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ machineId, link }: { machineId: string; link: boolean }) =>
+      link ? api.machines.link(orgId, machineId).then(() => undefined) : api.machines.unlink(orgId, machineId),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: keys.accountMachines(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.machineLinks(orgId) });
+    },
+  });
+}
+
 /**
  * Offline computers that agents wait for, and where they could move. While any is shown it refetches
  * every 30 s (and on focus); `machine.status` / `machine.agents_moved` events refresh it too.

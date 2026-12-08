@@ -418,7 +418,8 @@
       "meetings.hub.tabs.insights",
       "meetings.hub.schedule.minutes",
       "audit.integrity.hash",
-      "governance.data.protocols.lgpd.name"
+      "governance.data.protocols.lgpd.name",
+      "liveVoice.settings.gemini"
     ],
     "es": [
       "wallet.title",
@@ -789,7 +790,8 @@
       "crm.fields.email",
       "meetings.hub.schedule.minutes",
       "audit.integrity.hash",
-      "governance.data.protocols.lgpd.name"
+      "governance.data.protocols.lgpd.name",
+      "liveVoice.settings.gemini"
     ],
     "fr": [
       "wallet.title",
@@ -1428,7 +1430,8 @@
       "aiGov.classes.messaging",
       "aiGov.oversight.exception",
       "aiGov.incidents.fields.cause",
-      "governance.data.protocols.lgpd.name"
+      "governance.data.protocols.lgpd.name",
+      "liveVoice.settings.gemini"
     ],
     "de": [
       "skills.computerPick",
@@ -2026,7 +2029,8 @@
       "audit.actor.system",
       "audit.actor.routine",
       "audit.integrity.hash",
-      "governance.data.protocols.lgpd.name"
+      "governance.data.protocols.lgpd.name",
+      "liveVoice.settings.gemini"
     ],
     "it": [
       "skills.computerPick",
@@ -2520,7 +2524,8 @@
       "audit.integrity.hash",
       "aiGov.classes.email",
       "governance.data.protocols.lgpd.name",
-      "governance.data.catalog.kindDatabase"
+      "governance.data.catalog.kindDatabase",
+      "liveVoice.settings.gemini"
     ],
     "nl": [
       "skills.computerPick",
@@ -3307,7 +3312,8 @@
       "aiGov.incidents.fields.status",
       "governance.tabs.data",
       "governance.data.protocols.lgpd.name",
-      "governance.data.catalog.kindDatabase"
+      "governance.data.catalog.kindDatabase",
+      "liveVoice.settings.gemini"
     ],
     "ja": [
       "wallet.title",
@@ -3556,7 +3562,8 @@
       "places.settings.devTag",
       "bugReport.pullRequest",
       "crm.fields.whatsappJid",
-      "governance.data.protocols.lgpd.name"
+      "governance.data.protocols.lgpd.name",
+      "liveVoice.settings.gemini"
     ],
     "ko": [
       "wallet.title",
@@ -3798,7 +3805,8 @@
       "places.settings.devTag",
       "bugReport.pullRequest",
       "crm.fields.whatsappJid",
-      "governance.data.protocols.lgpd.name"
+      "governance.data.protocols.lgpd.name",
+      "liveVoice.settings.gemini"
     ],
     "zh-Hans": [
       "wallet.title",
@@ -4029,7 +4037,8 @@
       "portal.typesLower.reel",
       "bugReport.pullRequest",
       "crm.fields.whatsappJid",
-      "governance.data.protocols.lgpd.name"
+      "governance.data.protocols.lgpd.name",
+      "liveVoice.settings.gemini"
     ],
     "id": [
       "wallet.title",
@@ -4457,7 +4466,8 @@
       "aiGov.card.model",
       "aiGov.incidents.fields.status",
       "governance.tabs.data",
-      "governance.data.protocols.lgpd.name"
+      "governance.data.protocols.lgpd.name",
+      "liveVoice.settings.gemini"
     ],
     "tr": [
       "wallet.title",
@@ -4746,7 +4756,8 @@
       "audit.integrity.hash",
       "aiGov.card.model",
       "aiGov.card.tier",
-      "governance.data.protocols.lgpd.name"
+      "governance.data.protocols.lgpd.name",
+      "liveVoice.settings.gemini"
     ],
     "pl": [
       "wallet.title",
@@ -5154,7 +5165,8 @@
       "audit.actor.system",
       "audit.integrity.hash",
       "aiGov.card.model",
-      "governance.data.protocols.lgpd.name"
+      "governance.data.protocols.lgpd.name",
+      "liveVoice.settings.gemini"
     ],
     "ru": [
       "wallet.title",
@@ -5397,7 +5409,8 @@
       "places.settings.devTag",
       "bugReport.pullRequest",
       "crm.fields.email",
-      "governance.data.protocols.lgpd.name"
+      "governance.data.protocols.lgpd.name",
+      "liveVoice.settings.gemini"
     ]
   },
   "mobile-base": {

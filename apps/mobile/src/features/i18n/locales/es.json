@@ -49,6 +49,7 @@
     "startDictate": "Dictar un mensaje",
     "turnOnVoice": "Activar la voz",
     "starting": "Llamando a {{name}}",
+    "dictating": "Dictando a {{name}}",
     "signInTitle": "Inicia sesión para hablar con tu agente",
     "signInBody": "La conversación empieza en cuanto inicies sesión.",
     "bar": {
@@ -61,12 +62,14 @@
     },
     "ios": {
       "title": "En este iPhone",
-      "action": "Botón de acción",
-      "actionSteps": "En los Ajustes del iPhone, abre Botón de acción, elige Atajo y toca Hablar con el agente o Dictar al agente.",
+      "control": "Botón de acción",
+      "controlSteps": "En los Ajustes del iPhone, abre Botón de acción, elige Controles y toca Dictar a DougBot. Púlsalo una vez para grabar y otra para enviar. iOS 18 o posterior.",
+      "action": "Botón de acción con un atajo",
+      "actionSteps": "En los Ajustes del iPhone, abre Botón de acción, elige Atajo y toca Dictar a DougBot o Hablar con DougBot.",
       "lock": "Botón de la pantalla bloqueada",
       "lockSteps": "Mantén pulsada la pantalla bloqueada, toca Personalizar, quita uno de los botones de abajo, toca + y elige Atajo. iOS 18 o posterior.",
       "siri": "Con Siri",
-      "siriSteps": "Di: Hablar con mi agente en DougBot.",
+      "siriSteps": "Di: Hablar con mi agente en DougBot. O: Dictar a mi agente en DougBot.",
       "backTap": "Parte trasera del iPhone",
       "backTapSteps": "En los Ajustes del iPhone, abre Accesibilidad, Tocar, Tocar atrás y elige el atajo.",
       "openApp": "Abrir la app Atajos",
@@ -75,6 +78,10 @@
     "stop": {
       "confirm": {
         "title": "¿Hablar con {{name}}?",
+        "body": "Un enlace abrió esta pantalla. El micrófono sigue apagado hasta que toques el botón."
+      },
+      "confirmDictate": {
+        "title": "¿Dictar a {{name}}?",
         "body": "Un enlace abrió esta pantalla. El micrófono sigue apagado hasta que toques el botón."
       },
       "off": {
@@ -100,6 +107,10 @@
       "dictateOff": {
         "title": "Los mensajes de voz están desactivados en este espacio",
         "body": "Aún puedes escribir a {{name}}."
+      },
+      "dictateLimit": {
+        "title": "Es mucho audio por hoy",
+        "body": "Escribe a {{name}} e inténtalo de nuevo mañana."
       },
       "micBlocked": {
         "title": "El micrófono está bloqueado",

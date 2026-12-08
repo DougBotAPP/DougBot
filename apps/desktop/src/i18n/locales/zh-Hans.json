@@ -138,6 +138,7 @@
       "stopped": "{{agent}} 已停止使用你的应用"
     },
     "open": "打开 DougBot",
+    "newWindow": "新建窗口",
     "prefs": "偏好设置…",
     "quit": "退出 DougBot",
     "pausedFor1h": "已暂停 1 小时",
@@ -369,6 +370,7 @@
     "hereTailnet": "在这里运行 · 在你的 Tailscale 网络上",
     "open": "打开",
     "openNow": "立即打开",
+    "openNewWindow": "在新窗口中打开",
     "add": "添加服务器…",
     "manage": "管理服务器…",
     "more": "{{host}} 的更多选项",
@@ -990,6 +992,7 @@
     "quit": "退出 DougBot",
     "servers": "服务器",
     "file": "文件",
+    "newWindow": "新建窗口",
     "newChannel": "新建频道",
     "newAgent": "新建智能体",
     "search": "搜索或提问…",

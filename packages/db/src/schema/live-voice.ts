@@ -52,16 +52,18 @@ export const liveVoiceSessions = pgTable(
     costNanoUsd: bigint({ mode: "number" }).notNull().default(0),
     /**
      * Where its audio goes (docs/adr/doug-0036-house-voice.md): `gpt-live` (OpenAI over WebRTC, the workspace's key) or
-     * `house` (the house voice, relayed by this server, paid in credits).
+     * `house` (the house voice, relayed by this server, paid in credits) or `gemini` (Gemini Live, relayed by this
+     * server, docs/adr/doug-0157-gemini-live-voice.md).
      */
-    engine: text().$type<"gpt-live" | "house">().notNull().default("gpt-live"),
+    engine: text().$type<"gpt-live" | "house" | "gemini">().notNull().default("gpt-live"),
     /** `house`: the credits it was charged, once it ended. */
     credits: integer().notNull().default(0),
     /**
      * Who pays it (docs/adr/doug-0135-doug-wallet.md §8.3): `own` (the workspace's GPT-Live key or the owner's OpenAI
-     * speech key) or `wallet` (GPT-Live on the house key, or the house voice, paid in credits).
+     * speech key; Gemini Live on the workspace's Gemini key), `wallet` (GPT-Live on the house key, or the house voice,
+     * paid in credits) or `platform` (Gemini Live on the server's `LIVE_VOICE_GEMINI_KEY`).
      */
-    paidBy: text().$type<"own" | "wallet">().notNull().default("own"),
+    paidBy: text().$type<"own" | "wallet" | "platform">().notNull().default("own"),
   },
   (t) => [index().on(t.orgId, t.startedAt), index().on(t.userId, t.startedAt)],
 );

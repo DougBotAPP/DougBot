@@ -13,6 +13,7 @@ import {
   generateWhatsAppDossier,
   getWhatsAppBrain,
   getWhatsAppChatDetails,
+  getWhatsAppGroupConfig,
   listWhatsAppAccounts,
   listWhatsAppChatMedia,
   listWhatsAppChats,
@@ -37,6 +38,7 @@ import {
   sendWhatsAppVoiceText,
   setWhatsAppBrain,
   setWhatsAppContact,
+  setWhatsAppGroupConfig,
   simulateWhatsAppReply,
   suggestWhatsAppReply,
   transcribeWhatsAppMessage,
@@ -51,6 +53,9 @@ import {
   WHATSAPP_DIRECTION_AUDIO_MAX_BYTES,
   WHATSAPP_DIRECTION_MAX,
   WHATSAPP_FORWARD_MAX,
+  WHATSAPP_GROUP_ALLOWLIST_MAX,
+  WHATSAPP_GROUP_INSTRUCTIONS_MAX,
+  WHATSAPP_GROUP_QUIET_MAX,
   WHATSAPP_INSTRUCTIONS_MAX,
   WHATSAPP_LABEL_MAX,
   WHATSAPP_MEDIA_TABS,
@@ -61,6 +66,7 @@ import {
   WhatsAppAgentBusy,
   type WhatsAppAgentDeps,
   whatsappChatPhoto,
+  whatsappGroupInfo,
   whatsappMessageFileOnDisk,
   whatsappMessageThumb,
   whatsappPortalClients,
@@ -1167,6 +1173,113 @@ export function whatsappRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, accountId, chatId } = c.req.valid("param");
       return c.json(await setWhatsAppContact(wa, c.get("user").id, orgId, accountId, chatId, c.req.valid("json")), 200);
+    },
+  );
+
+  // A WhatsApp group's autopilot (docs/adr/doug-0161-whatsapp-group-autopilot.md).
+  const GroupChatParams = OrgParams.extend({ chatId: z.uuid().openapi({ param: { name: "chatId", in: "path" } }) });
+  const GroupConfig = z
+    .object({
+      chatId: z.string(),
+      accountId: z.string(),
+      configured: z.boolean(),
+      autopilotMode: z.enum(["off", "suggest", "reply_only", "autopilot"]),
+      triggerMode: z.enum(["mention", "session", "always"]),
+      senderPolicy: z.enum(["team_only", "allowlist", "anyone"]),
+      allowedSenderJids: z.array(z.string()),
+      agentId: z.string().nullable(),
+      linkedChannelId: z.string().nullable(),
+      instructions: z.string(),
+      quietMinutes: z.number().int().nullable(),
+      updatedAt: z.string().nullable(),
+      canEdit: z.boolean(),
+    })
+    .openapi("WhatsAppGroupConfig");
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/whatsapp/chats/{chatId}/group-config",
+      tags,
+      security,
+      summary: "A WhatsApp group's autopilot settings (the number's people, or who manages connectors)",
+      description:
+        "`configured: false`: the group follows the number's default (its agent answers when called, without tools). 400 for a conversation that is no group.",
+      request: { params: GroupChatParams },
+      responses: { 200: json(GroupConfig), ...errors },
+    }),
+    async (c) => {
+      const { orgId, chatId } = c.req.valid("param");
+      return c.json(await getWhatsAppGroupConfig(wa, c.get("user").id, orgId, chatId), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/organizations/{orgId}/whatsapp/chats/{chatId}/group-config",
+      tags,
+      security,
+      summary: "Set a WhatsApp group's autopilot (who manages connectors)",
+      description:
+        "`autopilotMode`: `off` (the agent stays out of the group), `suggest` (a reply waits for a person's click), `reply_only` (answers without tools) or `autopilot` (a run with the agent's tools in the group's private channel, approvals asked there). `triggerMode`: `mention`, `session` (called, then 30 quiet minutes) or `always`. `senderPolicy`: `team_only` (only senders whose number a member linked to themselves), `allowlist` or `anyone`; anything but `team_only` runs under the integration ceiling. Fields left out stay. Audited as `whatsapp.group_config_set`.",
+      request: {
+        params: GroupChatParams,
+        body: body(
+          z.object({
+            autopilotMode: z.enum(["off", "suggest", "reply_only", "autopilot"]).optional(),
+            triggerMode: z.enum(["mention", "session", "always"]).optional(),
+            senderPolicy: z.enum(["team_only", "allowlist", "anyone"]).optional(),
+            allowedSenderJids: z.array(z.string().max(80)).max(WHATSAPP_GROUP_ALLOWLIST_MAX).optional(),
+            agentId: z.uuid().nullable().optional(),
+            instructions: z.string().max(WHATSAPP_GROUP_INSTRUCTIONS_MAX).nullable().optional(),
+            quietMinutes: z.number().int().min(0).max(WHATSAPP_GROUP_QUIET_MAX).nullable().optional(),
+          }),
+        ),
+      },
+      responses: { 200: json(GroupConfig), ...errors },
+    }),
+    async (c) => {
+      const { orgId, chatId } = c.req.valid("param");
+      return c.json(await setWhatsAppGroupConfig(wa, c.get("user").id, orgId, chatId, c.req.valid("json")), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/whatsapp/chats/{chatId}/group-info",
+      tags,
+      security,
+      summary: "A WhatsApp group's subject, description and members, each with the workspace member it is linked to",
+      description:
+        "`supported: false`: the number can't read its groups (not connected, or Meta's Cloud API). A member is someone whose own conversation on a workspace number was linked to them; WhatsApp's names never count.",
+      request: { params: GroupChatParams },
+      responses: {
+        200: json(
+          z.object({
+            supported: z.boolean(),
+            subject: z.string(),
+            description: z.string(),
+            participants: z.array(
+              z.object({
+                jid: z.string(),
+                lid: z.string().nullable(),
+                phone: z.string().nullable(),
+                isAdmin: z.boolean(),
+                isSuperAdmin: z.boolean(),
+                member: z.object({ userId: z.string(), name: z.string() }).nullable(),
+              }),
+            ),
+            config: GroupConfig,
+          }),
+        ),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId, chatId } = c.req.valid("param");
+      return c.json(await whatsappGroupInfo(wa, c.get("user").id, orgId, chatId), 200);
     },
   );
 

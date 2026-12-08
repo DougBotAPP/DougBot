@@ -39,6 +39,7 @@ import { cutText, hasQuestionMark, wordCount } from "./format";
 import type { ModelGateway } from "./gateway";
 import { appAuthorOf } from "./integrations/author";
 import { PLATFORM_CAP } from "./limits";
+import { agentMachines, machineWords, type TeamMachine } from "./machine-channels";
 import type { MachineCaller } from "./machine-hub";
 import { AGENT_CHIME_IN_MAX_HOP, getMessage, type Message, type ReplyRef } from "./messages";
 import { ACTIVE_RUN_STATUSES } from "./run-inbox";
@@ -70,6 +71,11 @@ export interface RoutingCandidate {
   about: string;
   /** What its granted scopes let it do ("Files (Drive), GitHub"), so "should it answer" weighs whether it can help. */
   can?: string;
+  /**
+   * The computer it works on (`computer "Notebook" (Windows, online)`), set only when the channel's agents work on
+   * two or more: "roda no meu notebook" goes to the one there (docs/adr/doug-0160-cross-machine-agent-channels.md).
+   */
+  machine?: string;
 }
 
 /** A message as the router reads it. */
@@ -422,7 +428,7 @@ export function routerPrompt(input: RoutingInput) {
   const agentsText = input.candidates
     .map(
       (c) =>
-        `- @${c.handle}: ${c.name}${c.role ? `, ${c.role}` : ""}${c.about ? `. ${c.about}` : ""}${c.can ? ` Can use: ${c.can}.` : ""}`,
+        `- @${c.handle}: ${c.name}${c.role ? `, ${c.role}` : ""}${c.about ? `. ${c.about}` : ""}${c.can ? ` Can use: ${c.can}.` : ""}${c.machine ? ` Works on ${c.machine}.` : ""}`,
     )
     .join("\n");
   const line = (m: RoutingLine) => `[${m.author}${m.names?.length ? `, names ${m.names.join(", ")}` : ""}]: ${m.body}`;
@@ -1058,6 +1064,18 @@ export async function routeMessage(
       granted.filter((g) => g.agentId === c.agentId),
       orgApps,
     );
+  }
+  // Which computer each works on, said only when they span several (docs/adr/doug-0160-cross-machine-agent-channels.md).
+  const machineOf = await agentMachines(
+    db,
+    message.orgId,
+    candidates.map((c) => c.agentId),
+  ).catch(() => new Map<string, TeamMachine>());
+  if (new Set([...machineOf.values()].map((m) => m.id)).size >= 2) {
+    for (const c of candidates) {
+      const m = machineOf.get(c.agentId);
+      if (m) c.machine = machineWords(m);
+    }
   }
 
   const [channel] = await db

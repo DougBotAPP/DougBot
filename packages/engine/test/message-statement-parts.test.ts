@@ -47,10 +47,11 @@ test("a message's statement holds the parts that can find rows for it, and only 
   }
   expect(agent).toContain("'message.posted'");
 
-  // A person's message in the channel's timeline: it may answer a question and reach or start runs, never a
-  // thread's mission, work or state.
+  // A person's message in the channel's timeline: it may reach or start runs, never a thread's mission, work or
+  // state. Quoting nothing in the app, it answers no question: only a quote of the card does
+  // (docs/adr/doug-0152-task-scoped-cards.md).
   const root = await statementOf({ author: person, body: "Bom dia" }, true);
-  expect(root).toContain('"agent_questions"');
+  expect(root).not.toContain('"agent_questions"');
   expect(root).toContain("waiting_input");
   for (const table of ['"missions"', '"agent_works"', '"message_client_ids"', '"threads"']) {
     expect(root).not.toContain(table);
@@ -61,9 +62,22 @@ test("a message's statement holds the parts that can find rows for it, and only 
     await f.db.execute(sql`select id from messages where org_id = ${f.org.id}::uuid and body = 'Bom dia'`),
   );
   const reply = await statementOf({ author: person, body: "Respondendo", threadId: first?.id, clientId: "c-1" }, true);
-  for (const table of ['"agent_questions"', '"missions"', '"agent_works"', '"message_client_ids"', '"threads"']) {
+  for (const table of ['"missions"', '"agent_works"', '"message_client_ids"', '"threads"']) {
     expect(reply).toContain(table);
   }
+
+  // A quote may answer the question its card asks; a message from a surface with no cards (WhatsApp) may too.
+  const quote = {
+    messageId: first?.id ?? "",
+    threadId: null,
+    author: { type: "person" as const, id: f.owner.id },
+    authorName: "Owner",
+    excerpt: "Bom dia",
+  };
+  const quoted = await statementOf({ author: person, body: "Sim", meta: { replyTo: quote } }, true);
+  expect(quoted).toContain('"agent_questions"');
+  const cardless = await statementOf({ author: person, body: "Sim, pode", origin: "whatsapp" }, true);
+  expect(cardless).toContain('"agent_questions"');
 
   // Naming someone brings in who is named.
   const named = await statementOf({ author: person, body: "@dev olha isso" }, true);

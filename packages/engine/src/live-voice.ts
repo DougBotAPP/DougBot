@@ -2,13 +2,21 @@ import { type KeyWrapper, MAX_NOTIFY_BYTES, type PubSub, type ZimMedia } from "@
 import { and, asc, type Database, desc, eq, inArray, isNull, lt, or, schema, sql } from "@dougbot/db";
 import {
   CREDIT_NANO_USD,
+  DEFAULT_GEMINI_VOICE,
   DEFAULT_HOUSE_VOICE,
   DEFAULT_LIVE_VOICE,
+  GEMINI_LIVE_MODEL,
+  GEMINI_LIVE_URL,
+  GEMINI_VOICE_INPUT_SAMPLE_RATE,
+  GEMINI_VOICE_OUTPUT_SAMPLE_RATE,
+  geminiVoiceCostForSeconds,
+  geminiVoiceFor,
   HOUSE_VOICE_ENGINE,
   HOUSE_VOICE_MODEL,
   HOUSE_VOICE_SAMPLE_RATE,
   HOUSE_VOICE_URL,
   houseVoiceFor,
+  isGeminiVoice,
   isHouseVoice,
   isLiveVoice,
   LIVE_VOICE_API,
@@ -29,11 +37,13 @@ import { addChannelMember, channelHasAgent, channelIncludesAgent, requireChannel
 import { commonInstructionsForOrg, groupInstructionsForAgent } from "./common-instructions";
 import { zoneOf } from "./context";
 import { teamMemoryForPrompt } from "./context/tools";
+import { decryptCredential, defaultCredentials, providerKeyOf } from "./credentials";
 import { openSecret, sealSecret } from "./crypto";
 import { agentInstructions, houseAwayText, houseInstructions } from "./doug-team/protected";
 import { ConflictError, ForbiddenError, NotFoundError, TooManyError, ValidationError } from "./errors";
 import { publishUserEvent } from "./events";
 import { assertLiveVoiceAllowed, recordLiveVoiceUsage } from "./gateway";
+import { geminiSession } from "./live-voice-gemini";
 import { type HouseSessionSetup, houseOpening, houseSession, type LiveDialectEvent } from "./live-voice-house";
 import {
   agentCallInstructions,
@@ -126,6 +136,19 @@ export interface HouseVoiceDeps {
 }
 
 /**
+ * Gemini Live here (docs/adr/doug-0157-gemini-live-voice.md): a workspace's own Gemini key first, else the server's.
+ * Its socket is opened by this server, like the house voice's, so no key reaches an app.
+ */
+export interface GeminiVoiceDeps {
+  /** The server's key (`LIVE_VOICE_GEMINI_KEY`); null: only workspaces' own Gemini keys. */
+  apiKey: string | null;
+  /** The model (`GEMINI_LIVE_MODEL`); absent: `GEMINI_LIVE_MODEL`'s default. */
+  model?: string | null;
+  /** A socket to the Live API, with the key in its headers. */
+  open: OpenHouseSocket;
+}
+
+/**
  * GPT-Live on the house's OpenAI key, paid by the workspace's Doug Wallet (docs/adr/doug-0135-doug-wallet.md §8.3):
  * on a server that reaches the wallet itself, `apiKey` and the wallet's charges; on a relay server, `relay`.
  */
@@ -148,6 +171,8 @@ export interface LiveVoiceDeps {
    * socket to the model opens. Absent: calls use the workspace's GPT-Live key only.
    */
   house?: HouseVoiceDeps | null;
+  /** Gemini Live (docs/adr/doug-0157-gemini-live-voice.md); absent: no Gemini Live on this server. */
+  gemini?: GeminiVoiceDeps | null;
   /** GPT-Live paid by the wallet (docs/adr/doug-0135-doug-wallet.md §8.3); absent: only keys of the workspace's own. */
   gptLiveWallet?: GptLiveWalletDeps | null;
   /**
@@ -238,6 +263,8 @@ export interface LiveVoiceView {
   house: HouseVoiceView | null;
   /** Who pays GPT-Live here (docs/adr/doug-0135-doug-wallet.md §8.3). */
   gptLive: GptLiveView;
+  /** Gemini Live, where this server offers it (docs/adr/doug-0157-gemini-live-voice.md): whose key it calls on. */
+  gemini: GeminiView | null;
   /** Its last 4 characters, for who configures the workspace. */
   hint: string | null;
   editable: boolean;
@@ -261,14 +288,18 @@ export async function liveVoiceView(deps: LiveVoiceDeps, userId: string, orgId: 
   const shared = row ? null : await sharedKeyOf(deps);
   const house = await houseHere(deps);
   const gptLive = await gptLiveView(deps, orgId, Boolean(row || shared));
+  const gemini = deps.gemini ? { paidBy: await geminiKeySource(deps, orgId) } : null;
   return {
-    state: engine === "house" || gptLive.paidBy !== "none" ? "ok" : "off",
+    state: (engine === "house" ? true : engine === "gemini" ? gemini?.paidBy !== "none" : gptLive.paidBy !== "none")
+      ? "ok"
+      : "off",
     engine,
     chosenEngine: (await chosenEngineOf(deps, orgId)) ?? null,
     gptLiveKey: Boolean(row || shared),
     sharedKey: Boolean(shared),
     house: house ? await houseView(deps, orgId) : null,
     gptLive,
+    gemini,
     hint: editable ? (row?.hint ?? shared?.hint ?? null) : null,
     editable,
     callNotes: settings?.notes ?? "",
@@ -295,6 +326,54 @@ export interface GptLiveView {
   perMinute: number | null;
   balance: number | null;
 }
+
+export interface GeminiView {
+  /** `own`: the workspace's Gemini key; `platform`: the server's (`LIVE_VOICE_GEMINI_KEY`); `none`: no key. */
+  paidBy: "own" | "platform" | "none";
+}
+
+// ─── Gemini Live: whose key (docs/adr/doug-0157-gemini-live-voice.md) ────────
+
+/** The workspace's Gemini key as its calls take it (its default for the provider, else its newest), still sealed. */
+async function geminiCredentialRow(deps: LiveVoiceDeps, orgId: string) {
+  const [rows, defaults] = await Promise.all([
+    deps.db
+      .select({
+        id: schema.providerCredentials.id,
+        provider: schema.providerCredentials.provider,
+        revokedAt: schema.providerCredentials.revokedAt,
+      })
+      .from(schema.providerCredentials)
+      .where(and(eq(schema.providerCredentials.orgId, orgId), eq(schema.providerCredentials.provider, "gemini")))
+      .orderBy(asc(schema.providerCredentials.createdAt)),
+    defaultCredentials(deps.db, orgId),
+  ]);
+  return providerKeyOf(rows, defaults, "gemini");
+}
+
+/** Whose key Gemini Live calls on here, without opening it. */
+async function geminiKeySource(deps: LiveVoiceDeps, orgId: string): Promise<GeminiView["paidBy"]> {
+  if (!deps.gemini) return "none";
+  if (await geminiCredentialRow(deps, orgId)) return "own";
+  return deps.gemini.apiKey ? "platform" : "none";
+}
+
+/** Who pays a Gemini Live session, and its key (never leaves this server). */
+export type GeminiPayer = { paidBy: "own" | "platform"; key: string };
+
+/**
+ * Gemini Live's key: the workspace's own Gemini key, else the server's (`LIVE_VOICE_GEMINI_KEY`). Throws
+ * `live_voice.no_gemini_key` with neither.
+ */
+export async function geminiKey(deps: LiveVoiceDeps, orgId: string): Promise<GeminiPayer> {
+  const row = deps.gemini ? await geminiCredentialRow(deps, orgId) : null;
+  const own = row ? await decryptCredential(deps.db, deps.keyWrappers, orgId, row.id).catch(() => null) : null;
+  if (own?.apiKey) return { paidBy: "own", key: own.apiKey };
+  if (deps.gemini?.apiKey) return { paidBy: "platform", key: deps.gemini.apiKey };
+  throw new ValidationError("This workspace has no Gemini key for Gemini Live", "live_voice.no_gemini_key");
+}
+
+const geminiModel = (deps: LiveVoiceDeps) => deps.gemini?.model || GEMINI_LIVE_MODEL;
 
 /** The house voice when it is served here now; null otherwise. */
 async function houseHere(deps: LiveVoiceDeps): Promise<HouseVoiceDeps | null> {
@@ -348,7 +427,7 @@ async function chosenEngineOf(deps: LiveVoiceDeps, orgId: string): Promise<LiveV
     .select({ engine: schema.organizationSettings.liveVoiceEngine })
     .from(schema.organizationSettings)
     .where(eq(schema.organizationSettings.orgId, orgId));
-  return s?.engine === "house" || s?.engine === "gpt-live" ? s.engine : null;
+  return s?.engine === "house" || s?.engine === "gpt-live" || s?.engine === "gemini" ? s.engine : null;
 }
 
 /**
@@ -359,6 +438,8 @@ async function chosenEngineOf(deps: LiveVoiceDeps, orgId: string): Promise<LiveV
  */
 export async function liveVoiceEngineOf(deps: LiveVoiceDeps, orgId: string): Promise<LiveVoiceEngine> {
   const chosen = await chosenEngineOf(deps, orgId);
+  // Gemini Live is only ever picked, never the default; on a server that no longer offers it, the default applies.
+  if (chosen === "gemini" && deps.gemini) return "gemini";
   if (chosen === "gpt-live" || !(await houseHere(deps))) return "gpt-live";
   if (chosen === "house") return "house";
   return (await gptLiveOwnKey(deps, orgId)) ? "gpt-live" : "house";
@@ -397,7 +478,7 @@ async function houseView(deps: LiveVoiceDeps, orgId: string): Promise<HouseVoice
   };
 }
 
-/** Picks the voice of calls here (`configure`): the house voice, GPT-Live, or null for the default. */
+/** Picks the voice of calls here (`configure`): the house voice, GPT-Live, Gemini Live, or null for the default. */
 export async function setLiveVoiceEngine(
   deps: LiveVoiceDeps,
   userId: string,
@@ -407,6 +488,11 @@ export async function setLiveVoiceEngine(
   await requirePermission(deps.db, userId, orgId, "configure");
   if (engine === "house" && !(await houseHere(deps)))
     throw new ValidationError("This server has no house voice", "live_voice.no_house");
+  if (engine === "gemini") {
+    if (!deps.gemini) throw new ValidationError("This server has no Gemini Live", "live_voice.no_gemini");
+    if ((await geminiKeySource(deps, orgId)) === "none")
+      throw new ValidationError("This workspace has no Gemini key for Gemini Live", "live_voice.no_gemini_key");
+  }
   await deps.db
     .insert(schema.organizationSettings)
     .values({ orgId, liveVoiceEngine: engine })
@@ -632,6 +718,8 @@ interface Watch {
   timers: ReturnType<typeof setTimeout>[];
   /** Runs once when the session ends (a call with one agent: its summary). */
   onEnd?: () => Promise<void>;
+  /** Gemini Live: what the model reported it cost, and whether the session ever started. */
+  gemini?: { costNanoUsd: number; reported: boolean; started: boolean };
 }
 /** This process's sessions in progress: their sideband and timers. */
 const watching = new Map<string, Watch>();
@@ -671,6 +759,7 @@ async function settle(deps: LiveVoiceDeps, id: string, reason: string, reported?
   const counted = reported ?? watch?.seconds ?? null;
   const seconds = Math.min(max, counted ?? clockSeconds(row.startedAt, at));
   if (row.engine === "house") return settleHouse(deps, row, seconds, reason, at);
+  if (row.engine === "gemini") return settleGemini(deps, row, seconds, reason, at, watch?.gemini ?? null);
   if (row.paidBy === "wallet") return settleWalletGptLive(deps, row, seconds, reason, at);
   const billed = row.providerSessionId ? seconds : 0;
   const cost = row.providerSessionId ? liveVoiceCost(billed) : 0;
@@ -683,6 +772,42 @@ async function settle(deps: LiveVoiceDeps, id: string, reason: string, reported?
   await recordLiveVoiceUsage(
     deps.db,
     { orgId: row.orgId, agentId: row.agentId, personId: row.userId, model: LIVE_VOICE_MODEL, costNanoUsd: cost },
+    at,
+  );
+}
+
+/**
+ * A Gemini Live session ended (docs/adr/doug-0157-gemini-live-voice.md): what the model reported it cost, by the token,
+ * becomes one usage row on the key that paid it; one that never reported (a socket that dropped, a session this process
+ * lost) is estimated from its seconds. A session that never started costs nothing.
+ */
+async function settleGemini(
+  deps: LiveVoiceDeps,
+  row: typeof liveVoiceSessions.$inferSelect,
+  seconds: number,
+  reason: string,
+  at: Date,
+  reported: Watch["gemini"] | null,
+) {
+  const started = reported ? reported.started : seconds > 0;
+  const billed = started ? seconds : 0;
+  const cost = !started ? 0 : reported?.reported ? reported.costNanoUsd : geminiVoiceCostForSeconds(billed);
+  const [ended] = await deps.db
+    .update(liveVoiceSessions)
+    .set({ endedAt: at, endReason: reason, seconds: billed, costNanoUsd: cost })
+    .where(and(eq(liveVoiceSessions.id, row.id), isNull(liveVoiceSessions.endedAt)))
+    .returning({ id: liveVoiceSessions.id });
+  if (!ended || cost === 0) return;
+  await recordLiveVoiceUsage(
+    deps.db,
+    {
+      orgId: row.orgId,
+      agentId: row.agentId,
+      personId: row.userId,
+      model: geminiModel(deps),
+      costNanoUsd: cost,
+      provider: "gemini",
+    },
     at,
   );
 }
@@ -1150,22 +1275,24 @@ export async function startLiveSession(deps: LiveVoiceDeps, userId: string, orgI
   void sweepLiveVoiceSessions(deps, orgId).catch(() => {});
   const engine = await liveVoiceEngineOf(deps, orgId);
   const relay = Boolean(input.transports?.includes("relay"));
-  const house = engine === "house" && relay;
-  if (engine === "house" && !relay) {
-    // An app that only carries WebRTC (a phone build from before the house voice): GPT-Live if the workspace has a key
-    // or the wallet pays for it.
+  const relayed = engine !== "gpt-live" && relay ? engine : null;
+  if (engine !== "gpt-live" && !relay) {
+    // An app that only carries WebRTC (a phone build from before the house voice, or the phone on Gemini Live): GPT-Live
+    // if the workspace has a key or the wallet pays for it.
     const ready = deps.gptLiveWallet
       ? await deps.gptLiveWallet.wallet.ready(orgId, "gpt-live").catch(() => null)
       : null;
     if (!(await gptLiveOwnKey(deps, orgId)) && ready !== "ready" && ready !== "empty")
-      throw new ValidationError("Update the app to call with the house voice", "live_voice.update_app");
+      throw engine === "gemini"
+        ? new ValidationError("This app can't call with Gemini Live", "live_voice.gemini_app")
+        : new ValidationError("Update the app to call with the house voice", "live_voice.update_app");
   }
   // The model's socket opens while the rest is read: it takes a second to be ready. Only with the house key here: through
   // DougBot's wallet relay the relay bills from its socket's opening and needs the session's ids, known only later
   // (docs/adr/doug-0135-doug-wallet.md §8.2), so there it opens when the app comes, as before.
-  const warm = house && deps.house?.apiKey ? warmModel(deps.house) : null;
+  const warm = relayed === "house" && deps.house?.apiKey ? warmModel(deps.house) : null;
   try {
-    return await openLiveSession(deps, userId, orgId, input, house, warm);
+    return await openLiveSession(deps, userId, orgId, input, relayed, warm);
   } catch (error) {
     warm?.close();
     throw error;
@@ -1177,13 +1304,14 @@ async function openLiveSession(
   userId: string,
   orgId: string,
   input: StartLiveSession,
-  house: boolean,
+  /** The voice the audio goes through this server for (the house voice or Gemini Live); null: GPT-Live over WebRTC. */
+  relayed: "house" | "gemini" | null,
   warm: WarmModel | null,
 ) {
-  if (!house && !input.sdp) return { transport: "offer" as const };
+  if (!relayed && !input.sdp) return { transport: "offer" as const };
   // What every kind of session needs, read at once: the person waits for all of it before the call can open.
   const [payer, [{ open } = { open: 0 }], org, person, zone] = await Promise.all([
-    house ? null : openKey(deps, orgId),
+    relayed ? null : openKey(deps, orgId),
     deps.db
       .select({ open: sql<number>`count(*)::int` })
       .from(liveVoiceSessions)
@@ -1315,7 +1443,31 @@ async function openLiveSession(
   }
 
   await assertLiveVoiceAllowed(deps.db, orgId, agent, userId);
-  if (house) {
+  if (relayed === "gemini") {
+    const geminiVoice =
+      input.kind === "sample" && isGeminiVoice(input.voice)
+        ? input.voice
+        : agent
+          ? geminiVoiceFor(agent.id, agent.geminiVoice, agent.voice)
+          : DEFAULT_GEMINI_VOICE;
+    return startGeminiSession(deps, userId, orgId, {
+      kind: input.kind,
+      agentId: agent?.id ?? null,
+      channelId,
+      messageId,
+      callId: input.kind === "call" ? (input.roomId ?? null) : null,
+      voice: geminiVoice,
+      setup: {
+        instructions,
+        voice: geminiVoice,
+        language: input.language ?? null,
+        delegate: input.kind === "agent" || input.kind === "call",
+        speakFirst: input.kind !== "call",
+      },
+      brain,
+    });
+  }
+  if (relayed === "house") {
     const houseVoice =
       input.kind === "sample" && isHouseVoice(input.voice)
         ? input.voice
@@ -1613,10 +1765,14 @@ export async function keepLiveVoices(deps: LiveVoiceDeps, orgId: string, agentId
 
 /**
  * Checks that this workspace can open an agent voice now: on the house voice, credits for at least a minute and room
- * under the monthly limit; on GPT-Live, a key.
+ * under the monthly limit; on GPT-Live and Gemini Live, a key.
  */
 async function assertRoomVoiceReady(deps: LiveVoiceDeps, orgId: string) {
   const engine = await liveVoiceEngineOf(deps, orgId);
+  if (engine === "gemini") {
+    await geminiKey(deps, orgId);
+    return;
+  }
   if (engine === "house") {
     const house = await houseHere(deps);
     if (!house) throw new ValidationError("This server has no house voice", "live_voice.no_house");
@@ -2567,6 +2723,9 @@ export const HOUSE_RELAY_PATH = "/api/live-voice/relay";
 const RELAY_TICKET_MS = 60_000;
 
 interface PendingRelay {
+  /** The voice it is for: the house voice, or Gemini Live with its key (docs/adr/doug-0157-gemini-live-voice.md). */
+  engine: "house" | "gemini";
+  gemini?: { key: string; model: string; open: OpenHouseSocket };
   sessionId: string;
   orgId: string;
   userId: string;
@@ -2706,6 +2865,7 @@ async function startHouseSession(
   if (!row) throw new Error("live voice session not stored");
   const ticket = Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString("base64url");
   pendingRelays.set(ticketHash(ticket), {
+    engine: "house",
     sessionId: row.id,
     orgId,
     userId,
@@ -2732,7 +2892,91 @@ async function startHouseSession(
     id: row.id,
     ticket,
     path: HOUSE_RELAY_PATH,
+    engine: "house" as const,
     sampleRate: HOUSE_VOICE_SAMPLE_RATE,
+    voice: input.voice,
+    maxSeconds,
+    minSeconds: 0,
+  };
+}
+
+/**
+ * A Gemini Live session (docs/adr/doug-0157-gemini-live-voice.md): its row and a ticket for the app's relay socket, as
+ * the house voice's, on the workspace's Gemini key or the server's. The model's socket opens when the app's comes. It
+ * lasts the kind's own limit; its cost is billed by the token when it ends.
+ */
+async function startGeminiSession(
+  deps: LiveVoiceDeps,
+  userId: string,
+  orgId: string,
+  input: {
+    kind: StartLiveSession["kind"];
+    agentId: string | null;
+    channelId: string | null;
+    messageId: string | null;
+    callId: string | null;
+    voice: string;
+    setup: HouseSessionSetup;
+    brain: AgentBrain | null;
+  },
+) {
+  const gemini = deps.gemini;
+  if (!gemini) throw new ValidationError("This server has no Gemini Live", "live_voice.no_gemini");
+  const payer = await geminiKey(deps, orgId);
+  const maxSeconds = LIVE_VOICE_MAX_SECONDS[input.kind];
+  for (const [hash, p] of pendingRelays)
+    if (p.expires < Date.now()) {
+      pendingRelays.delete(hash);
+      p.warm?.close();
+    }
+  const [row] = await deps.db
+    .insert(liveVoiceSessions)
+    .values({
+      orgId,
+      userId,
+      kind: input.kind,
+      agentId: input.agentId,
+      channelId: input.channelId,
+      messageId: input.messageId,
+      callId: input.callId,
+      voice: input.voice,
+      engine: "gemini",
+      paidBy: payer.paidBy,
+      startedAt: now(deps),
+    })
+    .returning();
+  if (!row) throw new Error("live voice session not stored");
+  const ticket = Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString("base64url");
+  pendingRelays.set(ticketHash(ticket), {
+    engine: "gemini",
+    gemini: { key: payer.key, model: geminiModel(deps), open: gemini.open },
+    sessionId: row.id,
+    orgId,
+    userId,
+    kind: input.kind,
+    setup: input.setup,
+    brain: input.brain,
+    maxSeconds,
+    expires: Date.now() + RELAY_TICKET_MS,
+    warm: null,
+  });
+  // Never opened: settled with nothing to pay.
+  unref(
+    setTimeout(() => {
+      const hash = ticketHash(ticket);
+      if (pendingRelays.get(hash)?.sessionId !== row.id) return;
+      pendingRelays.delete(hash);
+      void settle(deps, row.id, "never_opened").catch(() => {});
+    }, RELAY_TICKET_MS + 5000),
+  );
+  return {
+    transport: "relay" as const,
+    id: row.id,
+    ticket,
+    path: HOUSE_RELAY_PATH,
+    engine: "gemini" as const,
+    sampleRate: GEMINI_VOICE_OUTPUT_SAMPLE_RATE,
+    inputSampleRate: GEMINI_VOICE_INPUT_SAMPLE_RATE,
     voice: input.voice,
     maxSeconds,
     minSeconds: 0,
@@ -2770,6 +3014,7 @@ export function openHouseRelay(
   const hash = ticketHash(ticket);
   const pending = pendingRelays.get(hash);
   pendingRelays.delete(hash);
+  if (pending?.engine === "gemini") return pending.expires < Date.now() ? null : openGeminiRelay(deps, pending, client);
   const house = deps.house;
   if (!pending || pending.expires < Date.now() || !house) {
     pending?.warm?.close();
@@ -2911,6 +3156,154 @@ export function openHouseRelay(
   };
 }
 
+/** How many times one Gemini Live session's socket is opened again (its `goAway`, a drop) before the call ends. */
+const GEMINI_MAX_RESUMES = 20;
+
+/**
+ * The app's relay socket for a Gemini Live session (docs/adr/doug-0157-gemini-live-voice.md): the model's socket opens
+ * with the session's key, `geminiSession` translates both ways, and a call with one agent runs its brain here, as the
+ * house voice's does. When the model asks to be reconnected (`goAway`) or its socket drops, a new one resumes the same
+ * session by its latest handle while the app's socket stays open.
+ */
+function openGeminiRelay(deps: LiveVoiceDeps, pending: PendingRelay, client: RelayClient) {
+  if (!pending.gemini) return null;
+  const gemini: NonNullable<PendingRelay["gemini"]> = pending.gemini;
+  const { sessionId: id, setup, brain, maxSeconds, kind, orgId } = pending;
+
+  let upstream: SidebandSocket | null = null;
+  /** Which socket is the current one: an old one's late messages and close are ignored. */
+  let generation = 0;
+  let resumes = 0;
+  let ended = false;
+  let activeMs = 0;
+  let lastTick = Date.now();
+  const watch: Watch = { socket: null, seconds: 0, timers: [] };
+  watching.set(id, watch);
+
+  const call = brain ? agentCall(deps, id, brain, (event) => session.command(event as never)) : null;
+  const session = geminiSession(
+    { ...setup, model: gemini.model },
+    {
+      upstream: (message) => upstream?.send(JSON.stringify(message)),
+      event: (event: LiveDialectEvent) => {
+        if (!ended) client.text(JSON.stringify(event));
+        call?.event(event);
+        if (event.type === "session.closed") finish(event.reason ?? "closed");
+      },
+      audio: (pcm) => {
+        if (!ended) client.binary(pcm);
+      },
+      reconnect: () => {
+        if (resumes < GEMINI_MAX_RESUMES) connect(true);
+      },
+    },
+  );
+  watch.socket = {
+    send: (data) => {
+      try {
+        session.command(JSON.parse(data));
+      } catch {}
+    },
+    close: () => upstream?.close(),
+  };
+
+  const tick = () => {
+    const at = Date.now();
+    if (session.started() && !(kind === "call" && session.muted())) activeMs += at - lastTick;
+    lastTick = at;
+    watch.seconds = Math.round(activeMs / 1000);
+  };
+  const ticker = setInterval(tick, 1000);
+  watch.timers.push(unref(ticker as unknown as ReturnType<typeof setTimeout>));
+  watch.timers.push(unref(setTimeout(() => session.command({ type: "session.close" }), maxSeconds * 1000)));
+  if (call && brain) {
+    const startedAt = Date.now();
+    watch.onEnd = () => {
+      logTimings(deps, id, "gemini", call.timings());
+      return postCallSummary(deps, brain, id, call.lines(), startedAt);
+    };
+    const idle = setInterval(() => {
+      call.tellTime();
+      if (call.idleFor() > AGENT_CALL_IDLE_MS) session.command({ type: "session.close" });
+    }, 30_000);
+    watch.timers.push(unref(idle as unknown as ReturnType<typeof setTimeout>));
+  }
+
+  function finish(reason: string) {
+    if (ended) return;
+    tick();
+    ended = true;
+    generation++;
+    const seconds = watch.seconds;
+    const cost = session.cost();
+    watch.gemini = { costNanoUsd: cost.costNanoUsd, reported: cost.reported, started: session.started() };
+    try {
+      upstream?.close();
+    } catch {}
+    try {
+      client.close();
+    } catch {}
+    void settle(deps, id, reason, seconds).catch(() => {});
+  }
+
+  /** Opens the model's socket: the session's first, or a new one resuming it. */
+  function connect(resuming: boolean) {
+    const mine = ++generation;
+    const old = upstream;
+    upstream = null;
+    try {
+      old?.close();
+    } catch {}
+    if (resuming) resumes++;
+    upstream = gemini.open(
+      GEMINI_LIVE_URL,
+      gemini.key,
+      {
+        open: () => {
+          if (mine === generation) session.open();
+        },
+        message: (data) => {
+          if (mine === generation) session.fromModel(data);
+        },
+        close: () => {
+          if (mine !== generation || ended) return;
+          upstream = null;
+          if (resumes < GEMINI_MAX_RESUMES && session.suspend()) {
+            connect(true);
+            return;
+          }
+          client.text(JSON.stringify({ type: "session.closed", reason: "connection_lost" }));
+          finish("connection_lost");
+        },
+      },
+      { orgId, sessionId: id, maxSeconds },
+    );
+  }
+
+  try {
+    connect(false);
+  } catch {
+    finish("unavailable");
+    return null;
+  }
+
+  return {
+    /** From the app: a command, or its microphone (PCM16 at 16 kHz). */
+    message(data: string | Uint8Array) {
+      if (ended) return;
+      if (typeof data === "string") {
+        try {
+          session.command(JSON.parse(data));
+        } catch {}
+      } else session.audioIn(data);
+    },
+    /** The app's socket closed. */
+    close() {
+      finish("ended");
+    },
+  };
+}
+
 /**
  * What a house voice session through DougBot's wallet relay tells the relay when the app mutes or unmutes a call's
  * microphone (docs/adr/doug-0135-doug-wallet.md §8.2): the relay bills a call's muted spans as this site does only when
@@ -2922,6 +3315,26 @@ export function relayMuteFrame(relayed: boolean, kind: string, command: { type?:
   if (command.type === "session.input_audio.unmute") return JSON.stringify({ type: RELAY_UNMUTE });
   return null;
 }
+
+/**
+ * A Bun WebSocket to Gemini's Live API (docs/adr/doug-0157-gemini-live-voice.md), with the key in its `x-goog-api-key`
+ * header, never in the address (which ends up in logs). Its messages may come as binary frames: read as text.
+ */
+export const bunGeminiSocket: OpenHouseSocket = (url, apiKey, on) => {
+  const ws = new WebSocket(url, { headers: { "x-goog-api-key": apiKey } } as unknown as string[]);
+  ws.binaryType = "arraybuffer";
+  ws.onopen = () => on.open();
+  ws.onmessage = (e) =>
+    on.message(typeof e.data === "string" ? e.data : new TextDecoder().decode(e.data as ArrayBuffer));
+  ws.onclose = () => on.close();
+  ws.onerror = () => {};
+  return {
+    send: (data) => {
+      if (ws.readyState === WebSocket.OPEN) ws.send(data);
+    },
+    close: () => ws.close(),
+  };
+};
 
 /** A Bun WebSocket to the house voice's model, with the key in its headers (Bun's own option). */
 export const bunHouseSocket: OpenHouseSocket = (url, apiKey, on) => {

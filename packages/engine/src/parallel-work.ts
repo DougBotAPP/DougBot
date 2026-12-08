@@ -152,7 +152,8 @@ export async function moveToSibling(
       const after =
         target?.status === "running" &&
         message.meta?.steerNow !== true &&
-        (await effectiveBusyMessageModeInTx(tx, to.orgId, to.agentId)) === "queue";
+        (message.meta?.queueAfter === true ||
+          (await effectiveBusyMessageModeInTx(tx, to.orgId, to.agentId)) === "queue");
       if (!(await queueOnRun(tx, to.id, message.id, { after }))) throw new NotMoved();
       await steeredInto(tx, message, from.id, to.id);
       return true;

@@ -13,6 +13,12 @@ export interface AheadRequest {
   why: string;
   /** Makes or finds the run it is for, called only once the call passed every check. */
   slot(): Promise<{ routineId: string; runAt: Date }>;
+  /**
+   * For a one-off task (`schedule_once`, docs/adr/doug-0153-one-off-scheduled-tasks.md): a built-in send that a
+   * routine's run may never make (`ONE_OFF_AHEAD`) may be approved ahead for that one run, checked now against the
+   * workspace's guardrails.
+   */
+  oneOff?: boolean;
 }
 
 /** `scheduled`: the agent never asks (ADR 0173), so nobody approves it: what the agent reads instead of waiting. */

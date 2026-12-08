@@ -71,6 +71,7 @@ import {
 import { getOrgSettings } from "./management";
 import { getMessage, insertMessageWithRuns, messageView, replyExcerpt } from "./messages";
 import { resolveRoutinePaused } from "./notification-producers";
+import { deliverOnceExact, type OnceDelivery, type OnceRecipient } from "./once-tasks";
 import { can, getMembership, requirePermission } from "./organizations";
 import { PermanentJobError } from "./outbox";
 import { maySql } from "./permissions";
@@ -120,7 +121,7 @@ import {
   type ScheduleRule,
 } from "./rrule";
 import { providerFailure } from "./runs";
-import { describeWhen, parseSchedule, readSchedule, type ScheduleParse } from "./schedule";
+import { describeWhen, parseSchedule, parseScheduleOrOnce, readSchedule, type ScheduleOrOnceParse } from "./schedule";
 import { deliverSectorCards, type SectorCardDeps } from "./sector-cards/cards";
 import { assertCanWork, closedRefusal, deletionPending, orgStanding, standingRefusal } from "./standing";
 import { alwaysAsks } from "./tools/gateway";
@@ -164,7 +165,20 @@ export type RoutineTarget =
    * `reminder`: at the time the agent just posts "Reminder: …" mentioning
    * `forUserId` (no run); otherwise the agent is asked, as in any routine.
    */
-  | { type: "conversation"; channelId: string; threadId: string | null; reminder?: boolean; forUserId?: string }
+  | {
+      type: "conversation";
+      channelId: string;
+      threadId: string | null;
+      reminder?: boolean;
+      forUserId?: string;
+      /**
+       * A one-off task's own recipient (docs/adr/doug-0153-one-off-scheduled-tasks.md): who the person who set it
+       * up named at that time. Its run may send that one DM or post there; the server checks it again when it fires.
+       */
+      recipient?: OnceRecipient;
+      /** A one-off task's delivery: `send_exact` posts `prompt` word for word with no run; `run_agent` asks the agent. */
+      delivery?: OnceDelivery;
+    }
   /**
    * Redoes a widget in place (ADR 0135 §4): its runs speak only through `update_widget`. Its schedule, instructions
    * and name follow the widget (`syncWidgetRoutine`); people change them from the widget, never here.
@@ -204,6 +218,11 @@ export const ROUTINE_EVENTS = [
   /** Approval portal proactive events (ADR doug-0089). */
   "portal.adjust_requested",
   "portal.post_approved",
+  /**
+   * A notification from a connected MCP server (docs/adr/doug-0159-mcp-events.md): only through the routine's
+   * `mcp_event_subscriptions`, which say which server and which notifications.
+   */
+  "mcp.event",
 ] as const;
 export type RoutineEvent = (typeof ROUTINE_EVENTS)[number];
 /**
@@ -568,7 +587,7 @@ function triggerOf(
   if (r.triggerType === "once") {
     return {
       type: "once",
-      at: (r.nextRunAt ?? r.lastRunAt ?? r.createdAt).toISOString(),
+      at: (r.nextRunAt ?? r.onceAt ?? r.lastRunAt ?? r.createdAt).toISOString(),
       timezone: r.timezone ?? "UTC",
       description: r.description ?? "",
     };
@@ -1269,8 +1288,11 @@ export async function parseScheduleForOrg(
   orgId: string,
   phrase: string,
   timezone?: string | null,
-): Promise<ScheduleParse> {
+  /** A single moment is an answer too (the one-off task's box): `once` with its instant. */
+  options: { allowOnce?: boolean } = {},
+): Promise<ScheduleOrOnceParse> {
   const zone = await routineTimezone(deps.db, actorId, orgId, timezone);
+  if (options.allowOnce) return parseScheduleOrOnce(readerOf(deps), { orgId, phrase, timezone: zone });
   return parseSchedule(readerOf(deps), { orgId, phrase, timezone: zone });
 }
 
@@ -1292,6 +1314,7 @@ async function resolveTrigger(
     description: null as string | null,
     event: null as string | null,
     rule: null as Record<string, unknown> | null,
+    onceAt: null as Date | null,
   };
   // The picker's "once": a one-off at its first day and time (a time skipped by DST moves forward).
   if (trigger.type === "schedule" && (trigger.rule?.freq as string | undefined) === "once") {
@@ -1347,7 +1370,14 @@ async function resolveTrigger(
     const timezone = await routineTimezone(deps.db, actorId, orgId, trigger.timezone ?? keepZone);
     // English, for the model and as a fallback; the app shows `at` in its own words.
     const description = describeWhen(at, timezone);
-    return { ...none, triggerType: "once", timezone, description, nextRunAt: at as Date | null };
+    return {
+      ...none,
+      triggerType: "once",
+      timezone,
+      description,
+      onceAt: at as Date | null,
+      nextRunAt: at as Date | null,
+    };
   }
   if (trigger.type === "email") {
     if (!trigger.accountId) throw new ValidationError("Pick a mailbox", "routine.mail_account_not_found");
@@ -1388,7 +1418,7 @@ export async function requireRoutineManager(db: Database, actorId: string, orgId
  * accountable for what it says there) can post in it. `creatorId` null: the creator is gone (the routine
  * pauses when it fires).
  */
-async function checkTarget(
+export async function checkTarget(
   db: Database,
   orgId: string,
   agentId: string,
@@ -2002,8 +2032,17 @@ export async function updateRoutine(
       : triggerType === "schedule"
         ? nextRoutineTime({ ...current, ...set } as RoutineRow, new Date())
         : triggerType === "once"
-          ? (set.nextRunAt ?? current.nextRunAt)
+          ? patch.trigger !== undefined
+            ? (set.nextRunAt ?? null)
+            : !current.active
+              ? // Turned back on: its own moment again, never a time already past (docs/adr/doug-0153-one-off-scheduled-tasks.md).
+                onceResumeAt(current)
+              : current.nextRunAt
           : null;
+    // A one-off task paused keeps its moment for when it is turned back on.
+    if (triggerType === "once" && !active && patch.trigger === undefined && !current.onceAt && current.nextRunAt) {
+      set.onceAt = current.nextRunAt;
+    }
   }
   const hooks = patch.trigger?.type === "webhook" || patch.trigger?.type === "connector" ? hooksOf(deps) : null;
   const changed = Object.keys(set).filter((k) => k !== "nextRunAt") as (keyof typeof set)[];
@@ -2312,10 +2351,23 @@ export async function setRoutineActive(
   const waitsOn = active ? await connectorOf(deps.db, current.id) : null;
   const refusal = waitsOn ? await connectorRefusal(deps.db, current, waitsOn.connectionId) : null;
   if (refusal) throw refusal;
-  const nextRunAt = active && current.triggerType === "schedule" ? nextRoutineTime(current, new Date()) : null;
+  const nextRunAt = !active
+    ? null
+    : current.triggerType === "schedule"
+      ? nextRoutineTime(current, new Date())
+      : current.triggerType === "once"
+        ? onceResumeAt(current)
+        : null;
   const [row] = await deps.db
     .update(routines)
-    .set({ active, nextRunAt, updatedAt: new Date(), ...(active ? { pausedReason: null, failuresInRow: 0 } : {}) })
+    .set({
+      active,
+      nextRunAt,
+      // A one-off keeps its moment while paused (`once_at`): `next_run_at` is cleared.
+      ...(current.triggerType === "once" && !current.onceAt && current.nextRunAt ? { onceAt: current.nextRunAt } : {}),
+      updatedAt: new Date(),
+      ...(active ? { pausedReason: null, failuresInRow: 0 } : {}),
+    })
     .where(eq(routines.id, id))
     .returning();
   if (!active) {
@@ -2332,6 +2384,21 @@ export async function setRoutineActive(
   await publishListChanged(deps.pubsub, orgId, "routines");
   const [view] = await views(deps.db, row ? [row] : [], actorId, deps.hooks);
   return view as RoutineView;
+}
+
+/**
+ * When a paused one-off task fires once it is turned back on: its own moment, while that is still ahead
+ * (docs/adr/doug-0153-one-off-scheduled-tasks.md). One whose moment passed (or that already ran) is refused: a one-off
+ * never fires late by surprise; the person picks a new time.
+ */
+function onceResumeAt(r: RoutineRow): Date {
+  const at = r.onceAt ?? r.nextRunAt;
+  if (!at || at.getTime() <= Date.now()) {
+    throw new ValidationError("Its time has passed: pick a new time", "routine.once_in_past", {
+      at: at?.toISOString() ?? null,
+    });
+  }
+  return at;
 }
 
 /**
@@ -2459,9 +2526,11 @@ export async function listRoutineRuns(
 /**
  * How far past its slot a routine may fire, in seconds, by its cron's shape. Interval routines all share the top of
  * the hour, so they spread over minutes (always under their interval, so no slot is skipped); a routine at a set
- * hour keeps to its minute.
+ * hour keeps to its minute. A one-off fires on its moment (any offset modulo 1 is 0): "às 17h" is 17:00, not
+ * 17:00:59 (docs/adr/doug-0153-one-off-scheduled-tasks.md).
  */
 const fireSpread = sql`case
+  when ${routines.triggerType} = 'once' then 1
   when split_part(${routines.cron}, ' ', 1) = '*/15' then 180
   when split_part(${routines.cron}, ' ', 1) = '*/30' then 300
   when split_part(${routines.cron}, ' ', 1) ~ '^[0-9]+$'
@@ -2644,7 +2713,12 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
     if (routine.triggerType === "once") {
       await db
         .update(routines)
-        .set({ active: true, nextRunAt: new Date(cap.blocked.resetsAt), updatedAt: new Date() })
+        .set({
+          active: true,
+          nextRunAt: new Date(cap.blocked.resetsAt),
+          onceAt: new Date(cap.blocked.resetsAt),
+          updatedAt: new Date(),
+        })
         .where(eq(routines.id, routine.id));
     }
     if (skipped && run.event?.type === "email.received") await releaseRoutineEmails(deps, run.id);
@@ -2727,6 +2801,20 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
     }
     await ran();
     await afterRoutineRunEnded(deps, { ...ref, status: "reported", code: "reminder_sent", event: null });
+    return;
+  }
+
+  // A one-off task that sends its words as they are (docs/adr/doug-0153-one-off-scheduled-tasks.md): no run, the
+  // recipient checked again now.
+  if (once && target.type === "conversation" && target.delivery === "send_exact") {
+    const sent = await deliverOnceExact(
+      { db, pubsub: deps.pubsub },
+      { routine, run, agentId: agent.id, creator, creatorMembership: membership, target },
+    );
+    if ("pause" in sent) return paused(sent.pause);
+    if ("skip" in sent) return skip(sent.skip);
+    await ran();
+    await afterRoutineRunEnded(deps, { ...ref, status: "reported", code: "once_sent", event: null });
     return;
   }
 
@@ -2996,16 +3084,18 @@ export interface ReminderView {
 }
 
 const reminderView = (r: RoutineRow): ReminderView => {
-  const t = targetOf(r) as Extract<RoutineTarget, { type: "conversation" }>;
+  // Any one-off: a reminder or ask in a conversation, or a task made in Rotinas that reports in a channel or a DM.
+  const t = targetOf(r);
+  const conversation = t.type === "conversation" ? t : null;
   return {
     id: r.id,
     message: r.prompt,
     at: r.nextRunAt?.toISOString() ?? null,
     timezone: r.timezone ?? "UTC",
     description: r.description ?? "",
-    forUserId: t.forUserId ?? r.createdByUserId ?? "",
-    channelId: t.channelId,
-    threadId: t.threadId,
+    forUserId: conversation?.forUserId ?? r.createdByUserId ?? "",
+    channelId: conversation?.channelId ?? (t.type === "channel" ? t.channelId : ""),
+    threadId: conversation?.threadId ?? null,
     done: !r.active,
   };
 };
@@ -3064,8 +3154,11 @@ export async function createReminder(
       target: target as unknown as Record<string, unknown>,
       triggerType: "once",
       access: "act",
+      // Asked to do it at that time: that run reports, every time (a one-off has nothing to compare with).
+      report: "always",
       timezone: input.timezone,
       description: input.description,
+      onceAt: input.at,
       nextRunAt: input.at,
       createdByUserId: requesterId,
     })
@@ -3078,7 +3171,108 @@ export async function createReminder(
     target: { type: "routine", id: row.id },
     details: { agentId: agent.id, trigger: "once", via: "agent" },
   });
+  // Rotinas and the calendar show it at once.
+  await publishListChanged(deps.pubsub, orgId, "routines");
   return reminderView(row);
+}
+
+/** Longest text of a one-off task: its message (`send_exact`) or its instructions (`run_agent`). */
+export const MAX_ONCE_TASK_TEXT = 10_000;
+
+/**
+ * A one-off scheduled task (docs/adr/doug-0153-one-off-scheduled-tasks.md): done once at `at`, never again, set up by
+ * any member who may post where it was asked (not only who manages the agent's routines: it repeats nothing). It
+ * reports in the conversation it was asked in, every time (`report` `always`), and names its recipient now: a person
+ * in a DM, a channel, or a WhatsApp conversation (whose message is approved ahead, `schedule_once`). `send_exact`
+ * posts `text` word for word with no run; `run_agent` asks the agent to do `text` then.
+ */
+export async function createOnceTask(
+  deps: RoutineDeps,
+  requesterId: string,
+  orgId: string,
+  input: {
+    agentId: string;
+    channelId: string;
+    threadId: string | null;
+    at: Date;
+    timezone: string;
+    title: string;
+    text: string;
+    recipient?: OnceRecipient | null;
+    delivery: OnceDelivery;
+  },
+  now = new Date(),
+): Promise<RoutineView> {
+  const { db } = deps;
+  const membership = await requirePermission(db, requesterId, orgId, "post");
+  const agent = await getAgent(db, orgId, input.agentId);
+  if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
+  if (!canTalkTo(agent, requesterId, speakerOf(membership))) throw await audienceError(db, agent);
+  const text = input.text.trim().slice(0, MAX_ONCE_TASK_TEXT);
+  if (!text) throw new ValidationError("Say what to do or send", "once.text_required");
+  if (Number.isNaN(input.at.getTime()) || input.at.getTime() <= now.getTime()) {
+    throw new ValidationError("That time has already passed.", "when.past");
+  }
+  if (input.at.getTime() - now.getTime() > MAX_REMINDER_AHEAD_MS) {
+    throw new ValidationError("At most a year ahead", "when.too_far");
+  }
+  const timezone = await routineTimezone(db, requesterId, orgId, input.timezone);
+  const conversation = { type: "conversation" as const, channelId: input.channelId, threadId: input.threadId };
+  await checkTarget(db, orgId, agent.id, conversation, requesterId);
+  const recipient = input.recipient ?? null;
+  if (recipient?.kind === "dm" && !(await getMembership(db, recipient.userId, orgId))) {
+    throw new ValidationError("That person isn't in this workspace", "once.recipient_not_member");
+  }
+  if (recipient?.kind === "channel") {
+    await checkTarget(db, orgId, agent.id, { type: "channel", channelId: recipient.channelId }, requesterId);
+  }
+  // A WhatsApp message leaves only through its tool, approved ahead for that run: never posted by the server itself.
+  if (recipient?.kind === "whatsapp" && input.delivery === "send_exact") {
+    throw new ValidationError("A WhatsApp message goes out through its approval", "once.whatsapp_needs_approval");
+  }
+  const target: RoutineTarget = {
+    ...conversation,
+    reminder: false,
+    delivery: input.delivery,
+    ...(recipient ? { recipient } : {}),
+  };
+  const name = input.title.trim().slice(0, 120) || routineNameOf(text) || "Task";
+  const [row] = await db
+    .insert(routines)
+    .values({
+      orgId,
+      agentId: agent.id,
+      name,
+      prompt: text,
+      target: target as unknown as Record<string, unknown>,
+      triggerType: "once",
+      access: "act",
+      // It happens once: its run tells how it went, never "only when there is news".
+      report: "always",
+      timezone,
+      description: describeWhen(input.at, timezone, now),
+      onceAt: input.at,
+      nextRunAt: input.at,
+      createdByUserId: requesterId,
+    })
+    .returning();
+  if (!row) throw new Error("one-off task insert returned nothing");
+  await recordAudit(db, {
+    orgId,
+    actor: { type: "person", id: requesterId },
+    action: "routine.created",
+    target: { type: "routine", id: row.id },
+    details: {
+      agentId: agent.id,
+      trigger: "once",
+      via: "agent",
+      delivery: input.delivery,
+      ...(recipient ? { recipient: recipient.kind } : {}),
+    },
+  });
+  await publishListChanged(deps.pubsub, orgId, "routines");
+  const [view] = await views(db, [row], requesterId, deps.hooks);
+  return view as RoutineView;
 }
 
 /**
@@ -3168,6 +3362,7 @@ export async function cancelReminder(
     .returning();
   if (!row) throw new NotFoundError("Reminder not found");
   await cancelRoutineAhead(deps, orgId, id, requesterId);
+  await publishListChanged(deps.pubsub, orgId, "routines");
   await recordAudit(db, {
     orgId,
     ...actingFor(requesterId),
@@ -3229,7 +3424,12 @@ export async function updateReminder(
     .update(routines)
     .set({
       ...(change.at
-        ? { nextRunAt: change.at.at, timezone: change.at.timezone, description: change.at.description }
+        ? {
+            nextRunAt: change.at.at,
+            onceAt: change.at.at,
+            timezone: change.at.timezone,
+            description: change.at.description,
+          }
         : {}),
       ...(message ? { prompt: message, name: message.split("\n")[0]?.slice(0, 60) ?? "" } : {}),
       updatedAt: now,

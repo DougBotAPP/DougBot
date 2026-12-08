@@ -6035,7 +6035,7 @@ export const enRest = {
     dismissed: "{{name}} skipped this question.",
     dismissedByYou: "You skipped this question.",
     /** Under a question's card in calm chat: the composer answers it too. */
-    orAnswerInChat: "Or answer in the chat below",
+    answerHere: "Answer here on the card, or quote this question in the chat",
   },
   approval: {
     expiredChip: "Expired · {{when}}",
@@ -10265,6 +10265,8 @@ export const enRest = {
     },
     once: "Once · {{weekday}}, {{date}} at {{time}}{{zone}}",
     reminder: "Reminder",
+    onceChip: "One-off task",
+    recurringChip: "Recurring",
     fired: "Fired",
     canceled: "Canceled",
     done: "Done",
@@ -10311,6 +10313,13 @@ export const enRest = {
     search: "Search recurring tasks",
     statusLabel: "Show",
     status: { all: "All", active: "Active", paused: "Paused", event: "On events" },
+    kindLabel: "Kind",
+    kind: {
+      all: "All",
+      recurring: "Recurring",
+      once: "One-off tasks",
+      done: "Done",
+    },
     groupLive: "Live",
     groupPaused: "Paused",
     noResults: "No recurring tasks match these filters.",
@@ -10685,6 +10694,51 @@ export const enRest = {
       "calendar.event_ended": "Meeting ended",
       "portal.adjust_requested": "Client asked for changes in the portal",
       "portal.post_approved": "Post approved in the portal",
+      "mcp.event": "An MCP server sent an event",
+    },
+    mcpEvents: {
+      title: "MCP server events",
+      intro:
+        "The agent starts when a connected MCP server sends something that matches. What the server sends reaches the agent as outside content, never as instructions.",
+      afterSave: "Save the routine first. Then choose the MCP server it waits on.",
+      hidden: "Only who manages this routine sees the servers it waits on.",
+      empty: "This routine waits on no MCP server yet.",
+      noServers: "No MCP server is connected yet. Connect one in the connectors settings.",
+      server: "MCP server",
+      mode: "Wait for",
+      modes: {
+        notifications: "Notifications",
+        resource: "A resource change",
+        poll: "A tool, checked",
+      },
+      method: "Notification",
+      methodHint:
+        "The notification's name, like notifications/message. A name ending in /* takes every notification under it, and * takes them all.",
+      resource: "Resource address",
+      pollTool: "Tool that only reads",
+      pollEvery: "Check every (minutes)",
+      filter: "Filter (optional)",
+      filterHint:
+        "JSON with equals (a value at a path of the event) or contains (a text in it). Every entry must match.",
+      filterInvalid: "This filter isn't valid JSON.",
+      add: "Add",
+      listening: "Listening",
+      waiting: "Not listening yet",
+      lastEvent: "Last event {{when}}",
+      polls: "{{tool}} every {{minutes}} min",
+      reconnect: "Reconnect",
+      remove: "Remove",
+      errors: {
+        agentCannotRead: "The routine's agent can't read this MCP server. Give it read access first.",
+        pollToolNotRead: "Pick a tool of this MCP server that only reads.",
+        method: "A notification looks like notifications/message, notifications/* or *.",
+        resourceInvalid: "A resource is an address like file:///report.md.",
+        filterInvalid: "This filter can't be used. Check its paths and values.",
+        pollInterval: "Check between every minute and once a day.",
+        tooMany: "A routine waits on 10 servers at most.",
+        connectionNotFound: "This MCP server isn't connected anymore.",
+        notMcpRoutine: "This routine doesn't start on MCP events.",
+      },
     },
     when: { event: "When: {{event}}" },
     form: {
@@ -10706,6 +10760,15 @@ export const enRest = {
       kind: { schedule: "Time", event: "Event", email: "Email", webhook: "Webhook", connector: "MillionSend email" },
       frequency: "Frequency",
       frequencyPlaceholder: "E.g.: every Monday at 9am",
+      onceWhen: "When",
+      oncePlaceholder: "E.g. tomorrow at 5pm",
+      onceRepeats: "That repeats. Pick Recurring task.",
+      newOnce: "New one-off task",
+      type: {
+        label: "Type",
+        once: "One-off task",
+        recurring: "Recurring task",
+      },
       timezone: "Time zone",
       event: "Event",
       eventHelp: "Comes through {{org}}'s connected apps. The agent gets the event as context.",
@@ -12685,6 +12748,15 @@ export const enRest = {
       spent: "Used this month: {{spent}} of {{limit}} credits.",
       spentNoLimit: "Used this month: {{spent}} credits. Calls stop only when the balance runs out.",
       pickerLeadHouse: "Hear each voice as {{name}} and pick one. Each sample uses a credit or two.",
+      gemini: "Gemini Live",
+      geminiOwn: "Google's voice, on this workspace's Gemini key. Billed by the token to each agent's budget.",
+      geminiPlatform:
+        "Google's voice, on the installation's own Gemini key. Billed by the token to each agent's budget.",
+      geminiNoKey: "Gemini Live needs a Gemini key. Add one, or pick another voice.",
+      geminiAddKey: "Add a Gemini key",
+      geminiPhone:
+        "Gemini Live calls from the web and desktop apps. From the phone, calls use GPT-Live when there is a key for it.",
+      pickerLeadGemini: "Hear each voice as {{name}} and pick one. Each sample is a short Gemini Live session.",
     },
     phoneLine: {
       title: "Phone calls",
@@ -12739,6 +12811,15 @@ export const enRest = {
         filipino: "Filipino",
         southernUs: "Southern US",
       },
+      trait: {
+        breezy: "Breezy",
+        informative: "Informative",
+        excitable: "Excitable",
+        firm: "Firm",
+        youthful: "Youthful",
+        upbeat: "Upbeat",
+        bright: "Bright",
+      },
     },
     errors: {
       badAudio: "That audio couldn't be read. Try again.",
@@ -12759,6 +12840,9 @@ export const enRest = {
         "The calls reached this month's credit limit. Whoever configures the workspace can raise it in Settings › AI and plan › Voice.",
       updateApp: "Calls here use the house voice. Update the app to call.",
       noHouse: "The house voice isn't available here.",
+      noGemini: "Gemini Live isn't available here.",
+      noGeminiKey: "Gemini Live needs a Gemini key for this workspace.",
+      geminiApp: "Calls here use Gemini Live. Call from the web or desktop app.",
       badLimit: "A limit is a whole number of credits.",
       agentForbidden: "You can't talk to this agent here.",
       tooManyAgents: "A call can have at most 5 agents.",
@@ -15878,6 +15962,7 @@ export const enRest = {
       list_routines: "List recurring tasks",
       schedule_action: "Schedule action",
       schedule_reminder: "Set reminder",
+      schedule_once: "Schedule one-off task",
       cancel_reminder: "Cancel reminder",
       list_reminders: "List reminders",
       follow_up: "Follow up later",
@@ -17108,6 +17193,7 @@ export const enRest = {
       widgetFixed: "This recurring task keeps a widget up to date. Change it from its widget.",
       modelUnavailable: "That API model does not have a key configured in this workspace yet.",
       invalidKey: "Choose a valid API key for that model in this workspace.",
+      onceInPast: "That time has passed. Pick a new time before turning it back on.",
     },
     run: {
       notContinuable: "This answer can't be continued anymore.",
@@ -18423,6 +18509,13 @@ export const enRest = {
     notNotified: "The person isn't notified.",
     footer: "Each connection covers one workspace. For another workspace, connect again from it.",
     help: "How AI apps work",
+    /** An agent's "Use in Claude or Gemini" (docs/adr/doug-0158-external-ai-mcp-workflow.md). */
+    useIn: {
+      row: "Use in Claude or Gemini",
+      title: "Use {{name}} in Claude or Gemini",
+      text: "Connect DougBot to your AI app once. Then ask @{{handle}} for tasks from there, and the reply comes back to you.",
+      all: "All AI apps",
+    },
     view: {
       label: "Whose",
       mine: "Mine",
@@ -18486,6 +18579,12 @@ export const enRest = {
       timeout: "We haven't seen the connection yet",
       check: "Check again",
       done: "Done",
+      featured: "Recommended",
+      starter: {
+        title: "Once connected, try asking:",
+        prompt: "Use DougBot to ask @{{handle}} for a summary of what's in progress, and wait for the reply.",
+        anyAgent: "Use DougBot to list my agents and ask the right one for a summary of what's in progress.",
+      },
       claude: {
         lead: "claude.ai, Claude Desktop and phone: one connector works everywhere.",
         step1: "Open Customize\u00a0›\u00a0Connectors on claude.ai or Claude Desktop.",
@@ -18494,6 +18593,8 @@ export const enRest = {
         phone: "It shows on your phone once added on the computer.",
         team: "On Team and Enterprise plans, the Claude organization's Owner adds the connector in Organization settings\u00a0›\u00a0Connectors. Then each person clicks Connect in Customize\u00a0›\u00a0Connectors.",
         free: "Claude's free plan has room for one custom connector.",
+        desktop:
+          "Claude Desktop without the connector: paste into <code>claude_desktop_config.json</code> and reopen it (needs Node.js).",
       },
       claudeCode: {
         step1: "Run in the terminal:",
@@ -19842,6 +19943,10 @@ export const enRest = {
     schedule_reminder: {
       label: "Create reminder",
       description: "Schedules a reminder in this conversation, for the person asking.",
+    },
+    schedule_once: {
+      label: "Schedule one-off task",
+      description: "Schedules something done once at a set time: a message to a colleague, a channel or WhatsApp.",
     },
     create_routine: {
       label: "Create recurring task",
@@ -24951,6 +25056,7 @@ export const enRest = {
       team: "<b>{{name}}</b> proposes a team · {{what}}",
       firstTask: "<b>{{name}}</b> suggests a first task · {{what}}",
       more: "+{{count}}",
+      working: "{{count}} at work",
       /** What waits on me here with its card not loaded (older, or in a thread): "Ver" goes to the oldest. */
       here_one: "{{count}} waiting on you here",
       here_other: "{{count}} waiting on you here",
@@ -27183,5 +27289,20 @@ export const enRest = {
       organization: "The organization's own",
     },
     orgDuty: "Organization: {{duty}}",
+  } as unknown as LooseWords,
+  /** Agents on several computers of one account (docs/adr/doug-0160-cross-machine-agent-channels.md). */
+  crossMachine: {
+    channelLabel: "Computers in this conversation",
+    online: "online",
+    offline: "offline",
+    worksOn: "Works on {{name}}",
+    linkedBadge: "from another workspace",
+    linksTitle: "Your computers in other workspaces",
+    linksHint: "Bring a computer you connected in another of your workspaces, so this one sees it and its state.",
+    linksBring: "Bring here",
+    linksRemove: "Remove from here",
+    linksFrom: "From {{workspace}}",
+    linksFailed: "Couldn't change it. Try again.",
+    sameWorkspace: "This computer is already in this workspace.",
   } as unknown as LooseWords,
 };

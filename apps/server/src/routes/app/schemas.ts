@@ -682,6 +682,11 @@ export const Agent = z
         "Its house voice (docs/adr/doug-0036-house-voice.md): the one picked, or one like its GPT-Live voice.",
     }),
     houseVoiceChosen: z.boolean().optional().openapi({ description: "A person picked its house voice." }),
+    geminiVoice: z.string().optional().openapi({
+      description:
+        "Its Gemini Live voice (docs/adr/doug-0157-gemini-live-voice.md): the one picked, or one like its GPT-Live voice.",
+    }),
+    geminiVoiceChosen: z.boolean().optional().openapi({ description: "A person picked its Gemini Live voice." }),
     liveCallNotes: z
       .string()
       .nullable()

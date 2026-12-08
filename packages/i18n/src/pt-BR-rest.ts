@@ -5905,7 +5905,7 @@ export const ptBRRest = {
     dismissed: "{{name}} pulou esta pergunta.",
     dismissedByYou: "Você pulou esta pergunta.",
     /** Under a question's card in calm chat: the composer answers it too. */
-    orAnswerInChat: "Ou responda no chat abaixo",
+    answerHere: "Responda aqui no cartão ou cite esta pergunta no chat",
   },
   approval: {
     expiredChip: "Expirou · {{when}}",
@@ -10235,6 +10235,8 @@ export const ptBRRest = {
     },
     once: "Uma vez · {{weekday}}, {{date}} às {{time}}{{zone}}",
     reminder: "Lembrete",
+    onceChip: "Tarefa única",
+    recurringChip: "Recorrente",
     fired: "Disparado",
     canceled: "Cancelado",
     done: "Concluídos",
@@ -10281,6 +10283,13 @@ export const ptBRRest = {
     search: "Buscar tarefas que se repetem",
     statusLabel: "Mostrar",
     status: { all: "Todas", active: "Ativas", paused: "Pausadas", event: "Por evento" },
+    kindLabel: "Tipo",
+    kind: {
+      all: "Todas",
+      recurring: "Rotinas",
+      once: "Tarefas únicas",
+      done: "Concluídas",
+    },
     groupLive: "No ar",
     groupPaused: "Pausadas",
     noResults: "Nenhuma tarefa que se repete com esses filtros.",
@@ -10657,6 +10666,51 @@ export const ptBRRest = {
       "calendar.event_ended": "Reunião acabou",
       "portal.adjust_requested": "Cliente pediu ajuste no portal",
       "portal.post_approved": "Post aprovado no portal",
+      "mcp.event": "Um servidor MCP mandou um evento",
+    },
+    mcpEvents: {
+      title: "Eventos de servidores MCP",
+      intro:
+        "O agente começa quando um servidor MCP conectado manda algo que combina. O que o servidor manda chega ao agente como conteúdo de fora, nunca como instrução.",
+      afterSave: "Salve a rotina primeiro. Depois escolha o servidor MCP que ela espera.",
+      hidden: "Só quem gerencia esta rotina vê os servidores que ela espera.",
+      empty: "Esta rotina ainda não espera nenhum servidor MCP.",
+      noServers: "Nenhum servidor MCP conectado ainda. Conecte um nas configurações de conectores.",
+      server: "Servidor MCP",
+      mode: "Esperar por",
+      modes: {
+        notifications: "Notificações",
+        resource: "Mudança num recurso",
+        poll: "Uma ferramenta, consultada",
+      },
+      method: "Notificação",
+      methodHint:
+        "O nome da notificação, como notifications/message. Um nome que termina em /* pega todas as notificações abaixo dele, e * pega todas.",
+      resource: "Endereço do recurso",
+      pollTool: "Ferramenta que só lê",
+      pollEvery: "Consultar a cada (minutos)",
+      filter: "Filtro (opcional)",
+      filterHint:
+        "JSON com equals (um valor num caminho do evento) ou contains (um texto nele). Cada item precisa combinar.",
+      filterInvalid: "Este filtro não é um JSON válido.",
+      add: "Adicionar",
+      listening: "Ouvindo",
+      waiting: "Ainda não está ouvindo",
+      lastEvent: "Último evento {{when}}",
+      polls: "{{tool}} a cada {{minutes}} min",
+      reconnect: "Reconectar",
+      remove: "Remover",
+      errors: {
+        agentCannotRead: "O agente da rotina não lê esse servidor MCP. Dê acesso de leitura a ele primeiro.",
+        pollToolNotRead: "Escolha uma ferramenta desse servidor MCP que só lê.",
+        method: "Uma notificação é como notifications/message, notifications/* ou *.",
+        resourceInvalid: "Um recurso é um endereço como file:///report.md.",
+        filterInvalid: "Este filtro não pode ser usado. Confira os caminhos e os valores.",
+        pollInterval: "Consulte entre a cada minuto e uma vez por dia.",
+        tooMany: "Uma rotina espera no máximo 10 servidores.",
+        connectionNotFound: "Esse servidor MCP não está mais conectado.",
+        notMcpRoutine: "Esta rotina não começa por eventos MCP.",
+      },
     },
     when: { event: "Quando: {{event}}" },
     form: {
@@ -10684,6 +10738,15 @@ export const ptBRRest = {
       },
       frequency: "Frequência",
       frequencyPlaceholder: "Ex.: toda segunda às 9h",
+      onceWhen: "Quando",
+      oncePlaceholder: "Ex.: amanhã às 17h",
+      onceRepeats: "Isso se repete. Escolha Rotina recorrente.",
+      newOnce: "Nova tarefa única",
+      type: {
+        label: "Tipo",
+        once: "Tarefa única",
+        recurring: "Rotina recorrente",
+      },
       timezone: "Fuso horário",
       event: "Evento",
       eventHelp: "Vem pelos apps conectados da {{org}}. O agente recebe o evento como contexto.",
@@ -12711,6 +12774,15 @@ export const ptBRRest = {
       spent: "Usado este mês: {{spent}} de {{limit}} créditos.",
       spentNoLimit: "Usado este mês: {{spent}} créditos. As chamadas só param quando o saldo acaba.",
       pickerLeadHouse: "Ouça cada voz como {{name}} e escolha. Cada prévia gasta um ou dois créditos.",
+      gemini: "Gemini Live",
+      geminiOwn: "A voz do Google, com a chave Gemini deste workspace. Cobrada por token no orçamento de cada agente.",
+      geminiPlatform:
+        "A voz do Google, com a chave Gemini da própria instalação. Cobrada por token no orçamento de cada agente.",
+      geminiNoKey: "O Gemini Live precisa de uma chave Gemini. Adicione uma ou escolha outra voz.",
+      geminiAddKey: "Adicionar chave Gemini",
+      geminiPhone:
+        "O Gemini Live liga pelo site e pelo app de computador. Pelo celular, as chamadas usam o GPT-Live quando há chave para ele.",
+      pickerLeadGemini: "Ouça cada voz como {{name}} e escolha uma. Cada amostra é uma sessão curta do Gemini Live.",
     },
     phoneLine: {
       title: "Ligações por telefone",
@@ -12765,6 +12837,15 @@ export const ptBRRest = {
         filipino: "Das Filipinas",
         southernUs: "Sul dos EUA",
       },
+      trait: {
+        breezy: "Leve",
+        informative: "Informativa",
+        excitable: "Animada",
+        firm: "Firme",
+        youthful: "Jovem",
+        upbeat: "Alegre",
+        bright: "Clara",
+      },
     },
     errors: {
       badAudio: "Não deu para ler esse áudio. Tente de novo.",
@@ -12785,6 +12866,9 @@ export const ptBRRest = {
         "As chamadas chegaram ao limite de créditos deste mês. Quem configura o workspace pode aumentar em Ajustes › IA e plano › Voz.",
       updateApp: "As chamadas daqui usam a voz da casa. Atualize o app para ligar.",
       noHouse: "A voz da casa não está disponível aqui.",
+      noGemini: "O Gemini Live não está disponível aqui.",
+      noGeminiKey: "O Gemini Live precisa de uma chave Gemini neste workspace.",
+      geminiApp: "As chamadas daqui usam o Gemini Live. Ligue pelo site ou pelo app de computador.",
       badLimit: "O limite é um número inteiro de créditos.",
       agentForbidden: "Você não pode falar com este agente aqui.",
       tooManyAgents: "Uma chamada pode ter no máximo 5 agentes.",
@@ -15861,6 +15945,7 @@ export const ptBRRest = {
       list_routines: "Listar tarefas que se repetem",
       schedule_action: "Agendar ação",
       schedule_reminder: "Criar lembrete",
+      schedule_once: "Agendar tarefa única",
       cancel_reminder: "Cancelar lembrete",
       list_reminders: "Listar lembretes",
       follow_up: "Voltar ao assunto depois",
@@ -17084,6 +17169,7 @@ export const ptBRRest = {
       widgetFixed: "Esta tarefa que se repete mantém um widget atualizado. Mude pelo widget.",
       modelUnavailable: "Esse modelo de API ainda não tem chave configurada neste espaço.",
       invalidKey: "Escolha uma chave de API válida para esse modelo neste espaço.",
+      onceInPast: "Esse horário já passou. Escolha um novo antes de ligar de novo.",
     },
     run: {
       notContinuable: "Esta resposta não pode mais ser continuada.",
@@ -18336,6 +18422,13 @@ export const ptBRRest = {
     notNotified: "A pessoa não é avisada.",
     footer: "Cada conexão vale para um workspace. Para outro workspace, conecte de novo a partir dele.",
     help: "Como funcionam os apps de IA",
+    /** An agent's "Use in Claude or Gemini" (docs/adr/doug-0158-external-ai-mcp-workflow.md). */
+    useIn: {
+      row: "Usar no Claude ou Gemini",
+      title: "Usar {{name}} no Claude ou no Gemini",
+      text: "Conecte o DougBot ao seu app de IA uma vez. Depois, peça tarefas a @{{handle}} de lá, e a resposta volta para você.",
+      all: "Todos os apps de IA",
+    },
     view: {
       label: "De quem",
       mine: "Meus",
@@ -18399,6 +18492,12 @@ export const ptBRRest = {
       timeout: "Ainda não vimos a conexão",
       check: "Verificar de novo",
       done: "Concluir",
+      featured: "Recomendado",
+      starter: {
+        title: "Depois de conectar, experimente pedir:",
+        prompt: "Use o DougBot para pedir a @{{handle}} um resumo do que está em andamento e espere a resposta.",
+        anyAgent: "Use o DougBot para listar meus agentes e pedir ao mais indicado um resumo do que está em andamento.",
+      },
       claude: {
         lead: "claude.ai, Claude Desktop e celular: um conector serve para todos.",
         step1:
@@ -18409,6 +18508,8 @@ export const ptBRRest = {
         phone: "Ele aparece no celular depois de adicionado no computador.",
         team: "Em planos Team e Enterprise, o dono da organização no Claude adiciona o conector em Configurações da organização\u00a0›\u00a0Conectores. Depois cada pessoa clica em Conectar em Personalizar\u00a0›\u00a0Conectores.",
         free: "No plano grátis do Claude, cabe um conector personalizado.",
+        desktop:
+          "Claude Desktop sem o conector: cole em <code>claude_desktop_config.json</code> e reabra o app (precisa do Node.js).",
       },
       claudeCode: {
         step1: "Rode no terminal:",
@@ -19727,6 +19828,10 @@ export const ptBRRest = {
     schedule_reminder: {
       label: "Criar lembrete",
       description: "Agenda um lembrete nesta conversa, para quem pediu.",
+    },
+    schedule_once: {
+      label: "Agendar tarefa única",
+      description: "Agenda algo feito uma vez só, num horário: uma mensagem para um colega, um canal ou o WhatsApp.",
     },
     create_routine: {
       label: "Criar tarefa que se repete",
@@ -24734,6 +24839,7 @@ export const ptBRRest = {
       team: "<b>{{name}}</b> propõe um time · {{what}}",
       firstTask: "<b>{{name}}</b> sugere uma primeira tarefa · {{what}}",
       more: "+{{count}}",
+      working: "{{count}} em andamento",
       /** What waits on me here with its card not loaded (older, or in a thread): "Ver" goes to the oldest. */
       here_one: "{{count}} esperando você aqui",
       here_other: "{{count}} esperando você aqui",
@@ -26931,5 +27037,21 @@ export const ptBRRest = {
       organization: "Da organização",
     },
     orgDuty: "Organização: {{duty}}",
+  } as LocaleStrings,
+  /** Agents on several computers of one account (docs/adr/doug-0160-cross-machine-agent-channels.md). */
+  crossMachine: {
+    channelLabel: "Computadores nesta conversa",
+    online: "ligado",
+    offline: "desligado",
+    worksOn: "Trabalha em {{name}}",
+    linkedBadge: "de outro workspace",
+    linksTitle: "Seus computadores em outros workspaces",
+    linksHint:
+      "Traga um computador que você conectou em outro workspace seu, para este ver o computador e como ele está.",
+    linksBring: "Trazer para cá",
+    linksRemove: "Tirar daqui",
+    linksFrom: "De {{workspace}}",
+    linksFailed: "Não deu para mudar. Tente de novo.",
+    sameWorkspace: "Este computador já é deste workspace.",
   } as LocaleStrings,
 } satisfies LocaleStrings;

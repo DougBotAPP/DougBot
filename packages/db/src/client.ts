@@ -306,6 +306,28 @@ export const EXTRA_COLUMNS = [
     "created_at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS "whatsapp_quick_replies_org_account" ON "whatsapp_quick_replies" ("org_id", "account_id")`,
+  // A WhatsApp group's autopilot, opted into one group at a time (docs/adr/doug-0161-whatsapp-group-autopilot.md).
+  `CREATE TABLE IF NOT EXISTS "whatsapp_group_configs" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "account_id" uuid NOT NULL REFERENCES "whatsapp_accounts"("id") ON DELETE CASCADE,
+    "chat_id" uuid NOT NULL REFERENCES "whatsapp_chats"("id") ON DELETE CASCADE,
+    "autopilot_mode" text NOT NULL DEFAULT 'off',
+    "trigger_mode" text NOT NULL DEFAULT 'mention',
+    "sender_policy" text NOT NULL DEFAULT 'team_only',
+    "allowed_sender_jids" jsonb NOT NULL DEFAULT '[]'::jsonb,
+    "agent_id" uuid REFERENCES "agents"("id") ON DELETE SET NULL,
+    "linked_channel_id" uuid REFERENCES "channels"("id") ON DELETE SET NULL,
+    "instructions" text,
+    "quiet_minutes" integer,
+    "relayed_until" timestamptz,
+    "updated_by_user_id" text REFERENCES "users"("id") ON DELETE SET NULL,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "updated_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "whatsapp_group_configs_chat" ON "whatsapp_group_configs" ("chat_id")`,
+  `CREATE INDEX IF NOT EXISTS "whatsapp_group_configs_org" ON "whatsapp_group_configs" ("org_id")`,
+  `CREATE INDEX IF NOT EXISTS "whatsapp_group_configs_channel" ON "whatsapp_group_configs" ("linked_channel_id")`,
   // Live voice: calls with agents and messages told by voice (ADR doug-0006).
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "voice" text`,
   `CREATE TABLE IF NOT EXISTS "live_voice_keys" (
@@ -366,6 +388,8 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "live_voice_monthly_credits" integer`,
   `ALTER TABLE "live_voice_sessions" ADD COLUMN IF NOT EXISTS "engine" text NOT NULL DEFAULT 'gpt-live'`,
   `ALTER TABLE "live_voice_sessions" ADD COLUMN IF NOT EXISTS "credits" integer NOT NULL DEFAULT 0`,
+  // Gemini Live (docs/adr/doug-0157-gemini-live-voice.md): each agent's voice of it.
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "gemini_voice" text`,
   // Videos agents send for the team's review, their versions and the notes on them (docs/adr/doug-0007-video-review.md).
   `CREATE TABLE IF NOT EXISTS "video_reviews" (
     "id" uuid PRIMARY KEY,
@@ -1657,6 +1681,8 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "routines" ADD COLUMN IF NOT EXISTS "brain" jsonb`,
   // An event routine's cooldown (docs/adr/doug-0128-finite-routines-and-cooldown.md).
   `ALTER TABLE "routines" ADD COLUMN IF NOT EXISTS "cooldown_minutes" integer`,
+  // A one-off task's moment, kept through a pause (docs/adr/doug-0153-one-off-scheduled-tasks.md).
+  `ALTER TABLE "routines" ADD COLUMN IF NOT EXISTS "once_at" timestamptz`,
   // Common instructions across all agents and agent groups (docs/adr/doug-0086-common-agent-instructions.md).
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "common_instructions" text NOT NULL DEFAULT ''`,
   `ALTER TABLE "agent_groups" ADD COLUMN IF NOT EXISTS "instructions" text NOT NULL DEFAULT ''`,
@@ -2424,6 +2450,58 @@ export const EXTRA_COLUMNS = [
     CONSTRAINT "ai_incident_audit_links_target" CHECK ("audit_id" is not null or "operation_id" is not null)
   )`,
   `CREATE INDEX IF NOT EXISTS "ai_incident_audit_links_incident_id_index" ON "ai_incident_audit_links" ("incident_id")`,
+  // MCP events (docs/adr/doug-0159-mcp-events.md): routines listening to a connected MCP server, and the stateful
+  // sessions of AI apps on this server's own `/mcp` (`schema/mcp-events.ts`).
+  `CREATE TABLE IF NOT EXISTS "mcp_event_subscriptions" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "connection_id" uuid NOT NULL REFERENCES "connector_connections"("id") ON DELETE cascade,
+    "routine_id" uuid NOT NULL REFERENCES "routines"("id") ON DELETE cascade,
+    "method" text NOT NULL DEFAULT '*',
+    "resource_uri" text,
+    "filter" jsonb,
+    "poll_tool" text,
+    "poll_interval_seconds" integer,
+    "poll_cursor" text,
+    "poll_due_at" timestamp with time zone,
+    "active" boolean NOT NULL DEFAULT true,
+    "last_event_id" text,
+    "lease_owner" text,
+    "lease_until" timestamp with time zone,
+    "last_connected_at" timestamp with time zone,
+    "last_event_at" timestamp with time zone,
+    "last_error" text,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS "mcp_event_subscriptions_org_id_routine_id_index" ON "mcp_event_subscriptions" ("org_id", "routine_id")`,
+  `CREATE INDEX IF NOT EXISTS "mcp_event_subscriptions_connection_id_active_index" ON "mcp_event_subscriptions" ("connection_id", "active")`,
+  `CREATE TABLE IF NOT EXISTS "mcp_sessions" (
+    "id" text PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "grant_id" uuid NOT NULL REFERENCES "app_grants"("id") ON DELETE cascade,
+    "user_id" text NOT NULL REFERENCES "users"("id") ON DELETE cascade,
+    "scopes" jsonb NOT NULL DEFAULT '[]'::jsonb,
+    "subscribed_uris" jsonb NOT NULL DEFAULT '[]'::jsonb,
+    "last_event_id" text,
+    "expires_at" timestamp with time zone NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS "mcp_sessions_grant_id_index" ON "mcp_sessions" ("grant_id")`,
+  `CREATE INDEX IF NOT EXISTS "mcp_sessions_expires_at_index" ON "mcp_sessions" ("expires_at")`,
+  // A person's own computer from another workspace brought into this one (docs/adr/doug-0160-cross-machine-agent-channels.md).
+  `CREATE TABLE IF NOT EXISTS "account_machine_links" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "source_org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "source_machine_id" uuid NOT NULL REFERENCES "machines"("id") ON DELETE CASCADE,
+    "owner_user_id" text NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+    "label" text,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    CONSTRAINT "account_machine_links_org_machine" UNIQUE ("org_id", "source_machine_id"),
+    CONSTRAINT "account_machine_links_other_org" CHECK ("org_id" <> "source_org_id")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "account_machine_links_owner_idx" ON "account_machine_links" ("owner_user_id")`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

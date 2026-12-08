@@ -75,6 +75,9 @@ import type {
   WhatsAppChatSuggestion,
   WhatsAppFileInput,
   WhatsAppFileSent,
+  WhatsAppGroupConfig,
+  WhatsAppGroupConfigInput,
+  WhatsAppGroupInfo,
   WhatsAppInstructionsDraft,
   WhatsAppMediaTab,
   WhatsAppMessage,
@@ -93,6 +96,7 @@ import type {
   AccountDeletionPlan,
   AccountLoginStart,
   AccountLoginStatus,
+  AccountMachine,
   ActiveRun,
   AdminAsk,
   Agent,
@@ -325,6 +329,7 @@ import type {
   MachineAccessReduce,
   MachineAccount,
   MachineAccountKind,
+  MachineLink,
   MachineOutages,
   MachinePause,
   MachineTask,
@@ -334,6 +339,8 @@ import type {
   MailFolder,
   MailImapInput,
   MailProviders,
+  McpEventSubscription,
+  McpEventSubscriptionInput,
   Me,
   Member,
   Memory,
@@ -464,7 +471,7 @@ import type {
   SandboxSettings,
   SandboxSettingsInput,
   SaveRunSkillInput,
-  ScheduleParse,
+  ScheduleOrOnceParse,
   ScopeGrant,
   ScreenKind,
   SearchFilterInput,
@@ -2066,6 +2073,14 @@ export interface ApiClient {
     desktopLatest(target: string, arch: string): Promise<DesktopRelease | null>;
     /** Offline computers that agents wait for, and where they could move. */
     outages(orgId: string): Promise<MachineOutages>;
+    /** The person's own computers in every workspace they are in, and whether each is in this one (doug-0160). */
+    accountMachines(orgId: string): Promise<AccountMachine[]>;
+    /** People's own computers from their other workspaces brought into this one. */
+    links(orgId: string): Promise<MachineLink[]>;
+    /** Brings one of your own computers from another workspace into this one. */
+    link(orgId: string, machineId: string): Promise<MachineLink>;
+    /** Takes a brought computer out of this workspace (its owner or an administrator). */
+    unlink(orgId: string, machineId: string): Promise<void>;
     /** A computer's line: the turns working on it and the runs waiting for room, in order. */
     queue(orgId: string, machineId: string): Promise<ComputerQueue>;
     /** Moves waiting agents off an offline computer (their waiting runs follow where they can). */
@@ -2689,7 +2704,12 @@ export interface ApiClient {
   routines: {
     list(orgId: string): Promise<Routine[]>;
     /** `timezone`: IANA zone to read the phrase in (default: the person's own, then the org's). */
-    parseSchedule(orgId: string, phrase: string, timezone?: string): Promise<ScheduleParse>;
+    parseSchedule(
+      orgId: string,
+      phrase: string,
+      timezone?: string,
+      options?: { allowOnce?: boolean },
+    ): Promise<ScheduleOrOnceParse>;
     create(orgId: string, input: RoutineInput): Promise<Routine>;
     setActive(orgId: string, id: string, active: boolean): Promise<Routine>;
     runNow(orgId: string, id: string): Promise<Routine>;
@@ -2717,6 +2737,18 @@ export interface ApiClient {
     /** A new signing secret, shown this once. */
     newHookSecret(orgId: string, id: string): Promise<{ secret: string; hook: RoutineHook }>;
     removeHookSecret(orgId: string, id: string): Promise<RoutineHook>;
+    /** An MCP event routine's subscriptions (doug-0159). */
+    mcpEvents(orgId: string, id: string): Promise<McpEventSubscription[]>;
+    addMcpEvent(orgId: string, id: string, input: McpEventSubscriptionInput): Promise<McpEventSubscription>;
+    updateMcpEvent(
+      orgId: string,
+      id: string,
+      subscriptionId: string,
+      patch: Partial<McpEventSubscriptionInput>,
+    ): Promise<McpEventSubscription>;
+    removeMcpEvent(orgId: string, id: string, subscriptionId: string): Promise<void>;
+    /** Reconnect now: the last error cleared, listening again at the next tick. */
+    reconnectMcpEvent(orgId: string, id: string, subscriptionId: string): Promise<McpEventSubscription>;
     /** "Testar": a sample call; the agent is told it is a test. */
     testHook(orgId: string, id: string): Promise<{ runId: string | null; hook: RoutineHook }>;
     /** Whether GitHub's or Sentry's webhook works here, and where and with what to set it up. */
@@ -3495,6 +3527,11 @@ export interface ApiClient {
       chatId: string,
       input: { member: string | null; client: string | null },
     ): Promise<{ member: string | null; client: string | null }>;
+    /** A group's autopilot settings (docs/adr/doug-0161-whatsapp-group-autopilot.md). */
+    groupConfig?(orgId: string, chatId: string): Promise<WhatsAppGroupConfig>;
+    setGroupConfig?(orgId: string, chatId: string, input: WhatsAppGroupConfigInput): Promise<WhatsAppGroupConfig>;
+    /** A group's subject and members, each with the workspace member it is linked to. */
+    groupInfo?(orgId: string, chatId: string): Promise<WhatsAppGroupInfo>;
     /** The approval portal's clients a contact may be. */
     clients(orgId: string): Promise<{ clients: string[] }>;
     /** The voices a number's agent may speak in. */

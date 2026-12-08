@@ -6,12 +6,15 @@ import { decidesAgentApprovals } from "./approval-rules";
 import { cancelAheadApproval, cancelableAhead } from "./approvals";
 import { canTalkTo, speakerFor } from "./audience";
 import { runAuthorityById } from "./authority";
+import { findMember } from "./chat-tools";
 import { cardPlace } from "./consultations";
 import { getChannelCached } from "./context";
 import { schedulesOf } from "./context/summaries";
 import { ForbiddenError, NotFoundError } from "./errors";
 import { cutText, stringsOf } from "./format";
 import { watchesFor } from "./mail/watches";
+import { ONCE_DELIVERIES, type OnceDelivery, type OnceRecipient } from "./once-tasks";
+import { getMembership } from "./organizations";
 import { relayedRefusal, relayedRequest } from "./requester";
 import { isRightHand } from "./right-hand";
 import { ROUTINE_REPORT, routineReportOf } from "./routine-brief";
@@ -20,6 +23,7 @@ import { HOOK_METHODS, routineHookKeys } from "./routine-hooks";
 import { vaultAction, vaultKeyOf } from "./routine-keys";
 import {
   cancelReminder,
+  createOnceTask,
   createReminder,
   createRoutine,
   deleteRoutine,
@@ -27,6 +31,7 @@ import {
   finishRoutineFromRun,
   listOrgRoutines,
   listReminders,
+  MAX_ONCE_TASK_TEXT,
   missingEventSource,
   ROUTINE_EVENTS,
   type RoutineDeps,
@@ -273,7 +278,8 @@ const cancelIds = (input: Record<string, unknown>) =>
  * webhook call through a webhook trigger, it needs an address).
  */
 const TOOL_EVENTS: readonly RoutineEvent[] = ROUTINE_EVENTS.filter(
-  (e) => e !== "email.received" && e !== "webhook.received",
+  // An MCP server's notifications need a subscription that names the server (docs/adr/doug-0159-mcp-events.md).
+  (e) => e !== "email.received" && e !== "webhook.received" && e !== "mcp.event",
 );
 
 /** What each event means, for the model and its answers (English). */
@@ -303,6 +309,7 @@ const EVENT_WORDS: Record<RoutineEvent, string> = {
   "calendar.event_ended": "a calendar event ends",
   "portal.adjust_requested": "a client requests adjustments on a portal post",
   "portal.post_approved": "a client approves a portal post",
+  "mcp.event": "a connected MCP server sends a notification its subscription matches",
 };
 
 /** The zone a routine's times are read in (schedules and one-offs have their own). */
@@ -441,6 +448,10 @@ function routineLine(r: RoutineView, where: string, handle: string | null, promp
  */
 const isRoutine = (r: RoutineView) =>
   r.trigger.type !== "once" && !(r.target.type === "conversation" && r.target.reminder) && r.target.type !== "widget";
+
+/** A one-off task (`schedule_once`, or one made in Rotinas): once, not a plain reminder, not a widget's. */
+const isOnceTask = (r: RoutineView) =>
+  r.trigger.type === "once" && !(r.target.type === "conversation" && r.target.reminder) && r.target.type !== "widget";
 
 /**
  * Conversations whose routines' instructions a run nobody is behind may see: public
@@ -606,8 +617,98 @@ export const SCHEDULE_INPUT = {
   minLength: 1,
   maxLength: 300,
   description:
-    'When it runs, in the workspace\'s time zone: words in any language ("dias úteis às 9h") or a 5-field cron expression ("0 9 * * 1-5"). Cron always works.',
+    'When it repeats, in the workspace\'s time zone: words in any language ("dias úteis às 9h") or a 5-field cron expression ("0 9 * * 1-5"). For a one-time task at a specific date and time ("hoje às 17h", "sexta 14h"), use schedule_once, never create_routine with a cron.',
 };
+
+/** What `schedule_once` reads as a time that repeats, which is a routine's: any language the apps speak, and cron. */
+const REPEATS =
+  /\b(every|each|daily|weekly|monthly|yearly|weekdays|todo|toda|todos|todas|cada|diariamente|semanalmente|mensalmente|anualmente|tous|chaque|jeden|jede|jeder|täglich|ogni|elke|iedere|her)\b/i;
+const CRON_LIKE = /^\s*[\d*/,-]+\s+[\d*/,-]+\s+[\d*/,?LW-]+\s+[\d*/,A-Za-z-]+\s+[\d*/,?A-Za-z#L-]+\s*$/;
+
+/** The refusal of a repeating time in `schedule_once`: that is a routine. */
+const REPEATING_ONCE: ToolOutput = {
+  content:
+    "That time repeats: schedule_once is for a single date and time. For something that repeats, use create_routine (if the person may manage this agent's routines). If they meant just once, call again with that one day and time.",
+  isError: true,
+};
+
+/** A `recipient` of `schedule_once`, resolved to ids now (checked again by the server when it fires). */
+async function onceRecipientFrom(
+  ctx: ToolContext,
+  requester: string,
+  raw: Record<string, unknown> | undefined,
+): Promise<OnceRecipient | null | ToolOutput> {
+  if (!raw) return null;
+  const kind = str(raw.kind);
+  if (kind === "dm") {
+    const who = str(raw.user).trim();
+    if (!who) return { content: "Say who the DM is for (`user`: their @handle, name or email).", isError: true };
+    // Their user id, as the directory gives it; else a handle, name or email.
+    if (await getMembership(ctx.db, who, ctx.orgId).catch(() => null)) return { kind: "dm", userId: who };
+    const matches = await findMember(ctx, who);
+    if (matches.length === 0) return { content: `No one called "${who}" in this workspace.`, isError: true };
+    if (matches.length > 1) {
+      const names = matches.map((m) => (m.handle ? `${m.name} (@${m.handle})` : m.name)).join(", ");
+      return { content: `Several people match: ${names}. Ask which one.`, isError: true };
+    }
+    return { kind: "dm", userId: (matches[0] as { userId: string }).userId };
+  }
+  if (kind === "channel") {
+    const named = str(raw.channel).trim();
+    if (!named) return { content: "Say which channel (`channel`: its name, like #geral).", isError: true };
+    if (UUID_RE.test(named)) return { kind: "channel", channelId: named };
+    const found = await channelTarget(ctx, requester, named);
+    return { kind: "channel", channelId: found.target.channelId };
+  }
+  if (kind === "whatsapp") {
+    const chatId = str(raw.chat_id).trim();
+    const phone = str(raw.phone).trim();
+    if (!chatId && !phone) {
+      return { content: "Say which WhatsApp conversation (`chat_id`) or phone number (`phone`).", isError: true };
+    }
+    return {
+      kind: "whatsapp",
+      ...(chatId ? { chatId } : { phone }),
+      ...(str(raw.number).trim() ? { number: str(raw.number).trim() } : {}),
+    };
+  }
+  return { content: 'Say the recipient\'s `kind`: "dm", "channel" or "whatsapp".', isError: true };
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A one-off task's recipient in words, for the agent to confirm. */
+async function recipientText(ctx: ToolContext, r: OnceRecipient) {
+  if (r.kind === "dm") {
+    const [m] = await ctx.db
+      .select({ handle: schema.organizationMembers.handle })
+      .from(schema.organizationMembers)
+      .where(and(eq(schema.organizationMembers.orgId, ctx.orgId), eq(schema.organizationMembers.userId, r.userId)));
+    return m?.handle ? `@${m.handle} by DM` : "that person by DM";
+  }
+  if (r.kind === "channel") {
+    const channel = await getChannelCached(ctx.db, ctx.orgId, r.channelId);
+    return channel?.name ? `#${channel.name}` : "that channel";
+  }
+  return "that WhatsApp conversation";
+}
+
+/** `schedule_once`'s recipient, as the model writes it. */
+const ONCE_RECIPIENT_SCHEMA = {
+  type: "object",
+  description:
+    'Who it is for, named by the person: {"kind":"dm","user":"@john"} (a colleague, in your DM with them), {"kind":"channel","channel":"#geral"}, or {"kind":"whatsapp","chat_id":"…"} / {"kind":"whatsapp","phone":"+5511…","number":"…"}. Left out: it is done here, in this conversation.',
+  properties: {
+    kind: { type: "string", enum: ["dm", "channel", "whatsapp"] },
+    user: { type: "string", maxLength: 200, description: "dm: their @handle, name, email or user id" },
+    channel: { type: "string", maxLength: 100, description: "channel: its name (with or without #) or id" },
+    chat_id: { type: "string", maxLength: 64, description: "whatsapp: the conversation's id" },
+    phone: { type: "string", maxLength: 32, description: "whatsapp: a phone number with its country code" },
+    number: { type: "string", maxLength: 100, description: "whatsapp: which of your numbers sends it" },
+  },
+  required: ["kind"],
+  additionalProperties: false,
+} as const;
 
 const TRIGGER_SCHEMA = {
   type: "object",
@@ -760,7 +861,7 @@ export function createScheduleToolSource(deps: Omit<RoutineDeps, "db">): ToolSou
     {
       name: "schedule_reminder",
       description:
-        'Schedule a one-off reminder in this conversation: at that time you post "Reminder: …" mentioning the person (the app shows it as a reminder in their language). `when` is what the person said, in their words and language ("amanhã às 9h", "tomorrow at 9am", "in 2 hours"), read in their time zone, or ISO 8601; `said` is their exact words where they said when, copied from their message. The time is always theirs: when they gave no day or time, or only a day, ask with ask_user first and never pick one yourself (not even a default hour). To change a reminder they already have (another time or text), give its id from list_reminders in `replaces`: it changes in place, never a second one. Write `message` in the person\'s language. Set ask_agent when, at that time, you should do something (not just remind); for a connected app\'s action then (a post, a message to send), use schedule_action instead, so the person approves it now and not at that time.',
+        'Schedule a one-off reminder in this conversation: at that time you post "Reminder: …" mentioning the person (the app shows it as a reminder in their language). `when` is what the person said, in their words and language ("amanhã às 9h", "tomorrow at 9am", "in 2 hours"), read in their time zone, or ISO 8601; `said` is their exact words where they said when, copied from their message. The time is always theirs: when they gave no day or time, or only a day, ask with ask_user first and never pick one yourself (not even a default hour). To change a reminder they already have (another time or text), give its id from list_reminders in `replaces`: it changes in place, never a second one. Write `message` in the person\'s language. Set ask_agent when, at that time, you should do something (not just remind); for a connected app\'s action then (a post, a message to send), use schedule_action instead, so the person approves it now and not at that time. A message to someone else at a set time (a colleague, a channel, a WhatsApp contact) is schedule_once.',
       scope: SCHEDULE_SCOPE,
       inputSchema: {
         type: "object",
@@ -846,6 +947,135 @@ export function createScheduleToolSource(deps: Omit<RoutineDeps, "db">): ToolSou
           return {
             content: `Scheduled reminder ${r.id} for ${when.description}. Confirm it to the person with that day, date, time and time zone, in their language; call it a reminder and say it shows in the calendar.`,
             data: { reminder: { id: r.id, at: r.at } },
+          };
+        } catch (error) {
+          return failed(error);
+        }
+      },
+    },
+    {
+      name: "schedule_once",
+      description:
+        'Schedule a one-off task: something done ONCE at a set date and time, never again ("envie uma mensagem pro John às 17h", "amanhã às 9h posta no #geral que…", "sexta 14h me manda o resumo"). Use it, never create_routine, whenever the person wants it a single time: a routine repeats. `at` is when, in the person\'s time zone: their words ("hoje às 17h", "amanhã às 9:30", "tomorrow at 5pm") or ISO 8601; a time that repeats ("toda segunda") is refused (that is create_routine); when they gave no time, ask first (ask_user), never pick one. `recipient` is who it is for (a colleague by DM, a channel, a WhatsApp conversation); left out, it is done here. `delivery_mode` "send_exact" (the default with a recipient) sends `message` word for word at that time, with no run: write the message itself, as the recipient will read it, in their language. "run_agent" (the default without one) runs you then with `instructions`. A WhatsApp message is approved now, on a card (unless you never ask), and goes out by itself at that time. Any member who may post here can schedule one; it shows in Rotinas as a one-off task and is cancelled with cancel_reminder (ids from list_reminders).',
+      scope: SCHEDULE_SCOPE,
+      inputSchema: {
+        type: "object",
+        properties: {
+          title: {
+            type: "string",
+            minLength: 1,
+            maxLength: 120,
+            description: "What it is, 2 to 6 words, in the person's language",
+          },
+          at: { type: "string", minLength: 1, maxLength: 120 },
+          message: {
+            type: "string",
+            minLength: 1,
+            maxLength: MAX_ONCE_TASK_TEXT,
+            description: "send_exact: the exact words that go out",
+          },
+          instructions: {
+            type: "string",
+            minLength: 1,
+            maxLength: MAX_ONCE_TASK_TEXT,
+            description: "run_agent: what you do at that time",
+          },
+          recipient: ONCE_RECIPIENT_SCHEMA,
+          delivery_mode: { type: "string", enum: ONCE_DELIVERIES },
+        },
+        required: ["title", "at"],
+        additionalProperties: false,
+      },
+      async execute(input, ctx) {
+        try {
+          const requester = await requesterOf(ctx);
+          if (!requester) return noRequester;
+          // It speaks to someone at its time on the person's word: never set up from words relayed in (ADR 0250).
+          if (await relayedRequest(ctx)) return relayedRefusal();
+          const said = str(input.at).trim();
+          if (CRON_LIKE.test(said) || REPEATS.test(said)) return REPEATING_ONCE;
+          const timezone = await routineTimezone(ctx.db, requester, ctx.orgId);
+          const reader = deps.context ? schedulesOf(deps.context) : null;
+          const when = await parseWhen(reader, { orgId: ctx.orgId, text: said, timezone });
+          if (!when.ok) {
+            return { content: `${when.error} Ask the person (ask_user) for one clear date and time.`, isError: true };
+          }
+          const recipient = await onceRecipientFrom(ctx, requester, input.recipient as Record<string, unknown>);
+          if (recipient && "content" in recipient) return recipient;
+          const asked = str(input.delivery_mode) as OnceDelivery | "";
+          const delivery: OnceDelivery =
+            recipient?.kind === "whatsapp" ? "run_agent" : asked || (recipient ? "send_exact" : "run_agent");
+          const message = str(input.message).trim();
+          const instructions = str(input.instructions).trim();
+          const title = str(input.title).trim();
+          const conv = await conversationOf(ctx);
+          const base = { agentId: ctx.agentId, ...conv, at: when.at, timezone: when.timezone, title };
+          if (recipient?.kind === "whatsapp") {
+            if (!message) return { content: "Write the WhatsApp message itself in `message`.", isError: true };
+            if (!ctx.prepareAhead) return { content: "Approving ahead isn't available on this path.", isError: true };
+            const args: Record<string, unknown> = recipient.chatId
+              ? { conversation: recipient.chatId, text: message }
+              : { phone: recipient.phone, ...(recipient.number ? { number: recipient.number } : {}), text: message };
+            const why = cutText(
+              `One-off task «${title}»: this WhatsApp message goes out ${when.description}, as the person asked.`,
+              WHY_MAX_CHARS,
+            );
+            const prepared = await ctx.prepareAhead({
+              tool: "whatsapp_send",
+              input: args,
+              why,
+              oneOff: true,
+              slot: async () => {
+                const task = await createOnceTask(routineDeps(ctx), requester, ctx.orgId, {
+                  ...base,
+                  text: `${instructions || title}\n\nAt this time, send the WhatsApp message approved ahead for this run with run_approved_action (its id is listed below), then hand off whether it went out.`,
+                  recipient,
+                  delivery: "run_agent",
+                });
+                return { routineId: task.id, runAt: when.at };
+              },
+            });
+            if (!prepared.ok) return { content: prepared.message, isError: true };
+            if (prepared.scheduled) return { content: prepared.scheduled };
+            return {
+              content: `Waiting for a person to approve «${prepared.approval.title}» ahead: once approved it goes out by itself ${when.description}.`,
+              waitForApproval: prepared.approval,
+            };
+          }
+          const text = delivery === "send_exact" ? message || instructions : instructions || message;
+          if (!text) {
+            return {
+              content:
+                delivery === "send_exact"
+                  ? "Write the exact words that go out in `message`."
+                  : "Say what you do at that time in `instructions`.",
+              isError: true,
+            };
+          }
+          const task = await createOnceTask(routineDeps(ctx), requester, ctx.orgId, {
+            ...base,
+            text,
+            recipient,
+            delivery,
+          });
+          const row = await routineRow(ctx.db, ctx.orgId, task.id);
+          if (row) {
+            await recordAgentActions(ctx.db, ctx, [
+              {
+                kind: "routine.created",
+                target: { type: "routine", id: task.id, title: task.name },
+                params: { name: task.name, active: task.active, report: task.report, ...whenParams(task.trigger) },
+                after: routineSnapshot(row),
+              },
+            ]);
+          }
+          const what =
+            delivery === "send_exact"
+              ? `it sends that message word for word${recipient ? ` to ${await recipientText(ctx, recipient)}` : " here"}`
+              : `you do it then${recipient ? `, for ${await recipientText(ctx, recipient)}` : ""}, and tell how it went here`;
+          return {
+            content: `Scheduled one-off task ${task.id} "${task.name}" for ${when.description}: ${what}. It happens once and never repeats (not a routine). Confirm it to the person with that day, date, time and time zone, in their language, and say they can cancel it in Rotinas.`,
+            data: { routine: { id: task.id }, once: { at: when.at.toISOString(), delivery } },
           };
         } catch (error) {
           return failed(error);
@@ -976,6 +1206,12 @@ export function createScheduleToolSource(deps: Omit<RoutineDeps, "db">): ToolSou
         properties: {
           agent: { type: "string", maxLength: 40, description: 'An agent\'s handle (@atlas), or "all"' },
           id: { type: "string", minLength: 36, maxLength: 36 },
+          kind: {
+            type: "string",
+            enum: ["recurring", "once", "all"],
+            description:
+              '"recurring" (default): routines that repeat; "once": one-off tasks (schedule_once); "all": both. Plain reminders are list_reminders\'.',
+          },
         },
         additionalProperties: false,
       },
@@ -1009,9 +1245,10 @@ export function createScheduleToolSource(deps: Omit<RoutineDeps, "db">): ToolSou
           }
           const mineOnly = agentId === ctx.agentId;
           const talks = await speakerFor(ctx.db, ctx.orgId, person);
+          const kind = str(input.kind) || "recurring";
           const list = (await listOrgRoutines(ctx.db, ctx.orgId, { agentId, viewerId: person })).filter(
             (r) =>
-              isRoutine(r) &&
+              (kind === "once" ? isOnceTask(r) : kind === "all" ? isRoutine(r) || isOnceTask(r) : isRoutine(r)) &&
               (!str(input.id) || r.id === str(input.id)) &&
               // Another agent's routines only when the person behind this run may talk to it.
               (r.agentId === ctx.agentId ||

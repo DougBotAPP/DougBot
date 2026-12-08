@@ -2400,7 +2400,14 @@
       "monthlyNone": "Tanpa batas",
       "spent": "Terpakai bulan ini: {{spent}} dari {{limit}} kredit.",
       "spentNoLimit": "Terpakai bulan ini: {{spent}} kredit. Panggilan hanya berhenti saat saldo habis.",
-      "pickerLeadHouse": "Dengarkan setiap suara sebagai {{name}} lalu pilih. Setiap contoh memakai satu atau dua kredit."
+      "pickerLeadHouse": "Dengarkan setiap suara sebagai {{name}} lalu pilih. Setiap contoh memakai satu atau dua kredit.",
+      "gemini": "Gemini Live",
+      "geminiOwn": "Suara Google, dengan kunci Gemini workspace ini. Ditagih per token dari anggaran setiap agen.",
+      "geminiPlatform": "Suara Google, dengan kunci Gemini milik instalasi ini sendiri. Ditagih per token dari anggaran setiap agen.",
+      "geminiNoKey": "Gemini Live butuh kunci Gemini. Tambahkan satu, atau pilih suara lain.",
+      "geminiAddKey": "Tambahkan kunci Gemini",
+      "geminiPhone": "Gemini Live menelepon dari web dan aplikasi desktop. Dari ponsel, panggilan memakai GPT-Live jika ada kuncinya.",
+      "pickerLeadGemini": "Dengarkan setiap suara sebagai {{name}} lalu pilih satu. Setiap contoh adalah sesi Gemini Live yang singkat."
     },
     "phoneLine": {
       "title": "Panggilan telepon",
@@ -2451,6 +2458,15 @@
         "brazilian": "Brasil",
         "filipino": "Filipina",
         "southernUs": "AS Selatan"
+      },
+      "trait": {
+        "breezy": "Santai",
+        "informative": "Informatif",
+        "excitable": "Bersemangat",
+        "firm": "Tegas",
+        "youthful": "Muda",
+        "upbeat": "Ceria",
+        "bright": "Jernih"
       }
     },
     "errors": {
@@ -2473,7 +2489,10 @@
       "noHouse": "Suara bawaan tidak tersedia di sini.",
       "badLimit": "Batas berupa bilangan bulat kredit.",
       "agentForbidden": "Anda tidak dapat berbicara dengan agen ini di sini.",
-      "tooManyAgents": "Satu panggilan maksimal dapat memiliki 5 agen."
+      "tooManyAgents": "Satu panggilan maksimal dapat memiliki 5 agen.",
+      "noGemini": "Gemini Live tidak tersedia di sini.",
+      "noGeminiKey": "Gemini Live butuh kunci Gemini di workspace ini.",
+      "geminiApp": "Panggilan di sini memakai Gemini Live. Telepon dari web atau aplikasi desktop."
     }
   },
   "missions": {
@@ -9711,7 +9730,7 @@
     "skipFailed": "Tidak dapat melewati pertanyaan. Coba lagi.",
     "dismissed": "{{name}} melewati pertanyaan ini.",
     "dismissedByYou": "Kamu melewati pertanyaan ini.",
-    "orAnswerInChat": "Atau jawab di obrolan di bawah"
+    "answerHere": "Jawab di kartu ini, atau kutip pertanyaan ini di obrolan"
   },
   "approval": {
     "expiredChip": "Kedaluwarsa · {{when}}",
@@ -13930,6 +13949,9 @@
       "portal": {
         "adjust_requested": "Klien meminta revisi di portal",
         "post_approved": "Postingan disetujui di portal"
+      },
+      "mcp": {
+        "event": "Server MCP mengirim peristiwa"
       }
     },
     "when": {
@@ -13979,7 +14001,16 @@
         "when_past": "Waktu itu sudah lewat.",
         "when_nonexistent": "Waktu itu tidak ada di zona waktu ini (pergantian waktu musim panas).",
         "when_unreadable": "Waktunya tidak terbaca. Coba “besok pukul 9 pagi”."
-      }
+      },
+      "type": {
+        "label": "Jenis",
+        "once": "Tugas sekali jalan",
+        "recurring": "Rutinitas berulang"
+      },
+      "onceWhen": "Kapan",
+      "oncePlaceholder": "Mis. besok jam 17.00",
+      "onceRepeats": "Itu berulang. Pilih Rutinitas berulang.",
+      "newOnce": "Tugas sekali jalan baru"
     },
     "copyName": "{{name}} (salinan)",
     "state": {
@@ -14126,7 +14157,57 @@
     },
     "pausedRunningToast": "Rutinitas dijeda. Proses yang sedang berjalan juga dihentikan.",
     "deleteBodyRunning": "Rutinitas ini berhenti berjalan dan hilang dari daftar, dan proses yang sedang berjalan juga dihentikan. Proses sebelumnya tetap ada di riwayat.",
-    "detailsHidden": "Hanya pembuatnya, pemilik agen, yang bisa mengedit agen, admin, dan orang di percakapan itu yang melihat ini."
+    "detailsHidden": "Hanya pembuatnya, pemilik agen, yang bisa mengedit agen, admin, dan orang di percakapan itu yang melihat ini.",
+    "onceChip": "Tugas sekali jalan",
+    "recurringChip": "Berulang",
+    "kindLabel": "Jenis",
+    "kind": {
+      "all": "Semua",
+      "recurring": "Rutinitas",
+      "once": "Tugas sekali jalan",
+      "done": "Selesai"
+    },
+    "mcpEvents": {
+      "title": "Peristiwa server MCP",
+      "intro": "Agen mulai saat server MCP yang terhubung mengirim sesuatu yang cocok. Apa yang dikirim server sampai ke agen sebagai konten luar, bukan sebagai instruksi.",
+      "afterSave": "Simpan rutinitas dulu. Lalu pilih server MCP yang ditunggunya.",
+      "hidden": "Hanya yang mengelola rutinitas ini yang melihat server yang ditunggunya.",
+      "empty": "Rutinitas ini belum menunggu server MCP mana pun.",
+      "noServers": "Belum ada server MCP yang terhubung. Hubungkan satu di pengaturan konektor.",
+      "server": "Server MCP",
+      "mode": "Tunggu",
+      "modes": {
+        "notifications": "Notifikasi",
+        "resource": "Perubahan sumber daya",
+        "poll": "Alat yang diperiksa"
+      },
+      "method": "Nama notifikasi",
+      "methodHint": "Nama notifikasi, seperti notifications/message. Nama yang berakhir dengan /* mengambil semua notifikasi di bawahnya, dan * mengambil semuanya.",
+      "resource": "Alamat sumber daya",
+      "pollTool": "Alat yang hanya membaca",
+      "pollEvery": "Periksa setiap (menit)",
+      "filter": "Filter (opsional)",
+      "filterHint": "JSON dengan equals (nilai di suatu jalur peristiwa) atau contains (teks di dalamnya). Setiap entri harus cocok.",
+      "filterInvalid": "Filter ini bukan JSON yang valid.",
+      "add": "Tambah",
+      "listening": "Mendengarkan",
+      "waiting": "Belum mendengarkan",
+      "lastEvent": "Peristiwa terakhir {{when}}",
+      "polls": "{{tool}} setiap {{minutes}} mnt",
+      "reconnect": "Hubungkan ulang",
+      "remove": "Hapus",
+      "errors": {
+        "agentCannotRead": "Agen rutinitas tidak bisa membaca server MCP ini. Beri akses baca dulu.",
+        "pollToolNotRead": "Pilih alat dari server MCP ini yang hanya membaca.",
+        "method": "Notifikasi berbentuk seperti notifications/message, notifications/* atau *.",
+        "resourceInvalid": "Sumber daya adalah alamat seperti file:///report.md.",
+        "filterInvalid": "Filter ini tidak bisa dipakai. Periksa jalur dan nilainya.",
+        "pollInterval": "Periksa antara setiap menit dan sekali sehari.",
+        "tooMany": "Satu rutinitas menunggu paling banyak 10 server.",
+        "connectionNotFound": "Server MCP ini tidak terhubung lagi.",
+        "notMcpRoutine": "Rutinitas ini tidak dimulai oleh peristiwa MCP."
+      }
+    }
   },
   "filters": {
     "clear": "Hapus {{name}}",
@@ -17676,7 +17757,8 @@
       "list_videos": "Daftar video",
       "get_creator_info": "Lihat opsi posting",
       "get_post_status": "Lihat status unggahan",
-      "upload_draft": "Kirim ke draf"
+      "upload_draft": "Kirim ke draf",
+      "schedule_once": "Jadwalkan tugas sekali jalan"
     }
   },
   "toolReview": {
@@ -18778,7 +18860,8 @@
       "editorOnly": "Hanya pembuat rutinitas, pemilik agen, yang bisa mengedit agen, atau Admin yang bisa mengubahnya.",
       "widgetFixed": "Rutinitas ini menjaga widget tetap terbaru. Ubah dari widget-nya.",
       "modelUnavailable": "Model API tersebut belum memiliki kunci yang diatur di ruang kerja ini.",
-      "invalidKey": "Pilih kunci API yang valid untuk model tersebut di ruang kerja ini."
+      "invalidKey": "Pilih kunci API yang valid untuk model tersebut di ruang kerja ini.",
+      "onceInPast": "Waktu itu sudah lewat. Pilih waktu baru sebelum menyalakannya lagi."
     },
     "run": {
       "notContinuable": "Jawaban ini sudah tidak bisa dilanjutkan.",
@@ -20054,7 +20137,8 @@
         "step3": "Pilih Sign in now, klik Add, lalu beri izin di halaman yang terbuka.",
         "phone": "Konektor muncul di ponselmu setelah ditambahkan di komputer.",
         "team": "Di paket Team dan Enterprise, Owner organisasi Claude menambahkan konektor di Organization settings › Connectors. Lalu setiap orang mengklik Connect di Customize › Connectors.",
-        "free": "Paket gratis Claude punya ruang untuk satu konektor kustom."
+        "free": "Paket gratis Claude punya ruang untuk satu konektor kustom.",
+        "desktop": "Claude Desktop tanpa konektor: tempel ini di <code>claude_desktop_config.json</code> lalu buka ulang aplikasinya (perlu Node.js)."
       },
       "claudeCode": {
         "step1": "Jalankan di terminal:",
@@ -20127,6 +20211,12 @@
         "raycastPro": "Hanya di Raycast Pro.",
         "visualStudio": "Visual Studio 2022 17.14 atau lebih baru, dengan GitHub Copilot.",
         "continueAgent": "Hanya berfungsi di mode Agent."
+      },
+      "featured": "Disarankan",
+      "starter": {
+        "title": "Setelah terhubung, coba minta:",
+        "prompt": "Pakai DougBot untuk meminta @{{handle}} ringkasan pekerjaan yang sedang berjalan, lalu tunggu balasannya.",
+        "anyAgent": "Pakai DougBot untuk menampilkan agen saya dan minta agen yang paling cocok meringkas pekerjaan yang sedang berjalan."
       }
     },
     "consent": {
@@ -20202,7 +20292,13 @@
       }
     },
     "via": "via {{name}}",
-    "viaTip": "Dikirim oleh {{person}} lewat {{name}}, aplikasi yang terhubung"
+    "viaTip": "Dikirim oleh {{person}} lewat {{name}}, aplikasi yang terhubung",
+    "useIn": {
+      "row": "Pakai di Claude atau Gemini",
+      "title": "Pakai {{name}} di Claude atau Gemini",
+      "text": "Hubungkan DougBot ke aplikasi AI kamu sekali saja. Setelah itu, minta tugas ke @{{handle}} dari sana, dan balasannya kembali ke kamu.",
+      "all": "Semua aplikasi AI"
+    }
   },
   "audit": {
     "filters": "Tampilkan",
@@ -21227,6 +21323,10 @@
     "desktop_screenshot": {
       "label": "Ambil tangkapan layar desktop",
       "description": "Menyimpan gambar desktop agen di foldernya."
+    },
+    "schedule_once": {
+      "label": "Jadwalkan tugas sekali jalan",
+      "description": "Menjadwalkan sesuatu yang dikerjakan sekali pada waktu tertentu: pesan ke rekan, kanal, atau WhatsApp."
     }
   },
   "browser": {
@@ -25126,7 +25226,8 @@
       "firstTask": "<b>{{name}}</b> menyarankan tugas pertama · {{what}}",
       "more": "+{{count}}",
       "here_other": "{{count}} menunggumu di sini",
-      "see": "Lihat"
+      "see": "Lihat",
+      "working": "{{count}} sedang dikerjakan"
     }
   },
   "threads": {
@@ -27323,5 +27424,19 @@
       "organization": "Milik organisasi"
     },
     "orgDuty": "Organisasi: {{duty}}"
+  },
+  "crossMachine": {
+    "channelLabel": "Komputer di percakapan ini",
+    "online": "aktif",
+    "offline": "tidak aktif",
+    "worksOn": "Bekerja di {{name}}",
+    "linkedBadge": "dari ruang kerja lain",
+    "linksTitle": "Komputer Anda di ruang kerja lain",
+    "linksHint": "Bawa komputer yang Anda hubungkan di ruang kerja Anda yang lain, agar ruang kerja ini melihatnya dan kondisinya.",
+    "linksBring": "Bawa ke sini",
+    "linksRemove": "Hapus dari sini",
+    "linksFrom": "Dari {{workspace}}",
+    "linksFailed": "Tidak bisa diubah. Coba lagi.",
+    "sameWorkspace": "Komputer ini sudah ada di ruang kerja ini."
   }
 }
