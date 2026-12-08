@@ -235,5 +235,9 @@ server running.
 - **A folder already converted says why.** The boot guard's refusal of another lineage's database (`other_build`, or
   `changed` when both have the same number of migrations) is read from the app's log (`diagnoseAppLogs`) and said with
   its fix: stop it, install with `--dir ~/dougbot`, and how to put the original project's compose file back.
-- **Not done:** carrying a workspace from the original project's database into DougBot's. Two servers can run side by
-  side; the second one asks for another port when the first holds 3000 (`portBusy`).
+- **Side by side, on a port of its own.** With no `HOST_PORT` in `.env` and another program on 3000 (the original
+  project's app, often), the setup takes the first free port above it, writes it with the local address and says so
+  (`freeHostPort` in `cli.ts`); a folder whose own app holds 3000 keeps it. Caddy and Tailscale reach the app inside
+  Compose's network, so only the machine's port moves. Ports 80 and 443 can't be shared: a domain on both servers is
+  still refused with the program that holds them (`portBusy`).
+- **Not done:** carrying a workspace from the original project's database into DougBot's.

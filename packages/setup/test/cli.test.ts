@@ -107,6 +107,7 @@ case "$*" in
   "compose up"* | "compose --profile"*)
     echo "$* | profiles=\${COMPOSE_PROFILES-$(line COMPOSE_PROFILES)} domain=\${DOMAIN-$(line DOMAIN)} url=\${PUBLIC_URL-$(line PUBLIC_URL)}" >>"${log}" ;;
 ${o.docker ?? ""}
+  "compose ps -q --status running") echo app-id ;;
 esac
 `,
       { mode: 0o755 },
@@ -434,6 +435,36 @@ test("a folder the original project left is never changed: DougBot goes in a fol
   // Neither its .env nor Docker touched: agentes.chat keeps running as it is.
   expect(run.env).toBe(`DOUGBOT_SECRET=secret\nPOSTGRES_PASSWORD=password\n${env}`);
   expect(run.calls.filter((call) => call.startsWith("compose"))).toEqual([]);
+}, 60_000);
+
+test("another program on port 3000 (agentes.chat beside it): DougBot takes the next free port", async () => {
+  // Port 3000 held in the setup's own process, as the original project's app holds it on the machine.
+  const hold = `const held = require("node:net").createServer();
+await new Promise((done) => { held.once("error", done); held.listen(3000, done); });
+held.unref();
+`;
+  const run = await runAgain("COMPOSE_PROFILES=\n", ["--network", "local"], {
+    first: hold,
+    docker: `  "compose ps -q --status running") ;;`,
+  });
+  expect(run.code).toBe(0);
+  const port = /^HOST_PORT=(\d+)$/m.exec(run.env)?.[1];
+  expect(Number(port)).toBeGreaterThan(3000);
+  expect(run.env).toContain(`PUBLIC_URL=http://localhost:${port}`);
+  expect(run.out.replace(/\s+/g, " ")).toContain(`DougBot goes on port ${port}`);
+}, 60_000);
+
+test("a second run whose own app holds port 3000 keeps it", async () => {
+  const hold = `const held = require("node:net").createServer();
+await new Promise((done) => { held.once("error", done); held.listen(3000, done); });
+held.unref();
+`;
+  const run = await runAgain("PUBLIC_URL=http://localhost:3000\nCOMPOSE_PROFILES=\n", ["--network", "local"], {
+    first: hold,
+  });
+  expect(run.code).toBe(0);
+  expect(run.env).not.toContain("HOST_PORT=");
+  expect(run.env).toContain("PUBLIC_URL=http://localhost:3000");
 }, 60_000);
 
 /** What `fetch` of a domain with no certificate throws, and what Caddy's log says about why. */
