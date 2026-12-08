@@ -30,6 +30,7 @@ import {
   whatsappFiles,
   whatsappMedia,
 } from "./accounts";
+import { queueWhoThisIs } from "./ask-member";
 import { pickAutoReplyRule } from "./auto-reply";
 import {
   groupAnswerer,
@@ -40,6 +41,7 @@ import {
   resolveGroupSenderMember,
   WHATSAPP_GROUP_AUTOPILOT_JOB,
 } from "./groups";
+import { claimWhatsAppLinkCode } from "./link-me";
 import { probeAudioFacts, withAudioMetadata } from "./media";
 import { hearWhatsAppAudio, type WhatsAppHearDeps } from "./transcribe";
 
@@ -725,6 +727,18 @@ async function apply(deps: InboundDeps, account: WhatsAppAccountRow, event: What
           .where(eq(schema.whatsappChats.id, stored.chatId));
         return { chatId: stored.chatId };
       }
+      // A person's code from the app says this WhatsApp is theirs (`whatsapp/link-me.ts`): linked and answered, it
+      // goes to nobody else.
+      if (
+        !event.message.group &&
+        fresh &&
+        event.message.text &&
+        (await claimWhatsAppLinkCode(deps, account, stored.chatId, event.message.text))
+      ) {
+        return { chatId: stored.chatId };
+      }
+      // A contact nobody marked, writing for the first time: is it one of the number's people? (`ask-member.ts`)
+      if (!event.message.group && fresh) await queueWhoThisIs(db, account, stored.chatId);
       if (
         account.provider === "meta" &&
         event.message.kind === "audio" &&

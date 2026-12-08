@@ -3,6 +3,7 @@ import { and, desc, eq, inArray, isNotNull, lt, ne, or, schema, sql } from "@dou
 import { type ArtifactDeps, createFileArtifact, fileForModel } from "../artifacts";
 import { runPerson } from "../authority";
 import { oneOffTaskOf } from "../once-tasks";
+import { listMembers } from "../organizations";
 import { actingRoutineOfCall } from "../requester";
 import { stepOutcomeOf } from "../step-outcome";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
@@ -12,14 +13,17 @@ import {
   gatewayOrNull,
   inSendTurn,
   publishWhatsAppChanged,
+  updateWhatsAppAccount,
   type WhatsAppAccountRow,
   type WhatsAppDeps,
 } from "./accounts";
 import { setWhatsAppChatAgent, whatsappAgentState } from "./agent";
+import { setWhatsAppContact } from "./contacts";
 import { deliverWhatsAppText, WHATSAPP_TEXT_MAX, whatsappJidOf } from "./conversations";
 import { fetchWhatsAppFile, sendWhatsAppArtifact, WHATSAPP_FILE_KINDS, whatsappFileName } from "./files";
-import { normalizeGroupSenderJid, readGroupInfo } from "./groups";
+import { getWhatsAppGroupConfig, normalizeGroupSenderJid, readGroupInfo, setWhatsAppGroupConfig } from "./groups";
 import { storeWhatsAppMessage } from "./inbound";
+import { makeWhatsAppLinkCode, WHATSAPP_LINK_CODE_MINUTES } from "./link-me";
 import { whatsappSendCard } from "./send-card";
 
 /**
@@ -933,6 +937,246 @@ function agentTool(deps: WhatsAppToolDeps): ToolDefinition {
   };
 }
 
+/** The person behind the run, for a tool that changes settings as them; null in a run nobody is behind. */
+const personOf = (ctx: ToolContext) => runPerson(ctx.db, ctx.orgId, ctx.runId).catch(() => null);
+const NO_PERSON =
+  "Only a person can change this: the run must be someone's request (a message of theirs in the app, their own WhatsApp, or a team group where they are recognized).";
+
+/**
+ * `whatsapp_link_me` (docs/adr/doug-0043-doug-on-whatsapp.md, addendum 2026-12-08): a one-use code for the person
+ * behind the run; sent from their WhatsApp to any of the workspace's numbers, it says that WhatsApp is theirs.
+ */
+function linkMeTool(): ToolDefinition {
+  return {
+    name: "whatsapp_link_me",
+    description: `When the person you work for wants their own WhatsApp recognized as them ("liga meu WhatsApp", "esse número sou eu"): makes a one-use code they send from their WhatsApp to one of the workspace's numbers. Once sent, what they write there counts as them, in one-to-one chats and in team groups. The code lasts ${WHATSAPP_LINK_CODE_MINUTES} minutes. Tell them the code and the number exactly as given.`,
+    scope: "",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    async execute(_input, ctx) {
+      try {
+        const person = await personOf(ctx);
+        if (!person) return { content: NO_PERSON, isError: true };
+        const numbers = (
+          await ctx.db
+            .select({ label: schema.whatsappAccounts.label, phone: schema.whatsappAccounts.phone })
+            .from(schema.whatsappAccounts)
+            .where(and(eq(schema.whatsappAccounts.orgId, ctx.orgId), eq(schema.whatsappAccounts.status, "connected")))
+        ).filter((n) => n.phone);
+        if (numbers.length === 0) return { content: "The workspace has no connected WhatsApp number.", isError: true };
+        const { code } = await makeWhatsAppLinkCode(ctx.db, ctx.orgId, person);
+        const where = numbers.map((n) => `+${n.phone} (${n.label})`).join(", ");
+        return {
+          content: `Code: ${code}. They send it, as a message, from their own WhatsApp to ${numbers.length > 1 ? "any of " : ""}${where}, within ${WHATSAPP_LINK_CODE_MINUTES} minutes; the number answers when it is done. Never send the code anywhere yourself.`,
+        };
+      } catch (error) {
+        return failed(error);
+      }
+    },
+  };
+}
+
+/** A member named by the model: their id, email or name (one only). */
+async function memberNamed(ctx: ToolContext, named: string) {
+  const low = named.toLowerCase();
+  const members = await listMembers(ctx.db, ctx.orgId);
+  const exact = members.filter((m) => m.userId === named || m.email.toLowerCase() === low);
+  if (exact.length === 1) return exact[0];
+  const byName = members.filter((m) => m.name.toLowerCase() === low || m.name.toLowerCase().startsWith(`${low} `));
+  return byName.length === 1 ? byName[0] : null;
+}
+
+/**
+ * `whatsapp_contact_member`: which workspace member a one-to-one contact is, or none, as the app's "Quem é este
+ * contato" sets it (`setWhatsAppContact`: the person themselves, or someone who manages members). Sensitive: it makes
+ * what that WhatsApp writes count as the member, so a person approves it in the app.
+ */
+function contactMemberTool(deps: WhatsAppToolDeps): ToolDefinition {
+  return {
+    name: "whatsapp_contact_member",
+    description:
+      'Say which workspace member a one-to-one WhatsApp contact is ("esse é o Rui do time"), or that it is nobody of the team (`member`: "none"). Once linked, what that WhatsApp writes counts as the member: with their rights in team groups, and in their own conversation with you. A person approves it in the app. For the person you work for themselves, whatsapp_link_me needs no approval.',
+    scope: "",
+    sensitive: true,
+    inputSchema: {
+      type: "object",
+      required: ["conversation", "member"],
+      properties: {
+        conversation: {
+          type: "string",
+          description: "The one-to-one conversation's id (from whatsapp_conversations).",
+        },
+        member: { type: "string", description: 'The member\'s name, email or id, or "none".' },
+      },
+      additionalProperties: false,
+    },
+    async execute(input, ctx) {
+      try {
+        const person = await personOf(ctx);
+        if (!person) return { content: NO_PERSON, isError: true };
+        const found = await chatIn(ctx, await whatsappNumbersFor(ctx), str(input.conversation));
+        if (!found) return { content: "No such conversation on a number you may see.", isError: true };
+        const named = str(input.member);
+        const member = named.toLowerCase() === "none" ? null : await memberNamed(ctx, named);
+        if (named.toLowerCase() !== "none" && !member) {
+          return { content: `No single member matches "${named}": use their email.`, isError: true };
+        }
+        await setWhatsAppContact(deps, person, ctx.orgId, found.account.id, found.chat.id, {
+          member: member?.userId ?? null,
+        });
+        const who = found.chat.name || phoneOf(found.chat.jid) || "The contact";
+        return {
+          content: member ? `${who} is now ${member.name}, of the team.` : `${who} is no member of the team now.`,
+          data: { whatsappChatId: found.chat.id },
+        };
+      } catch (error) {
+        return failed(error);
+      }
+    },
+  };
+}
+
+const AGENT_MODES = ["auto", "suggest"] as const;
+
+/**
+ * `whatsapp_number_rules`: how the agent behaves on a number, read or changed by the person behind the run, as the
+ * number's settings in the app (`updateWhatsAppAccount`: who manages connectors).
+ */
+function numberRulesTool(deps: WhatsAppToolDeps): ToolDefinition {
+  return {
+    name: "whatsapp_number_rules",
+    description:
+      "Read or change how the agent behaves on a WhatsApp number, when the person you work for asks: its instructions (the whole text: read first, then send it back changed), whether its agent answers, whether it answers by itself or only suggests, whether team members who write to it talk with the Doug, and how long it stays quiet after a person writes from the phone. With nothing to change, it reads them. Only someone who manages connectors changes them.",
+    scope: "",
+    inputSchema: {
+      type: "object",
+      properties: {
+        number: { type: "string", description: "The number's label or phone; with one number, nothing." },
+        instructions: { type: "string", description: "The number's whole new instructions." },
+        agentOn: { type: "boolean", description: "Whether its agent answers on it." },
+        mode: {
+          type: "string",
+          enum: [...AGENT_MODES],
+          description: "auto: answers by itself; suggest: a person sends.",
+        },
+        teamDoug: { type: "boolean", description: "Whether team members who write to it talk with the Doug." },
+        quietMinutes: { type: "integer", minimum: 0, description: "Quiet after a person writes from the phone." },
+      },
+      additionalProperties: false,
+    },
+    async execute(input, ctx) {
+      try {
+        const person = await personOf(ctx);
+        if (!person) return { content: NO_PERSON, isError: true };
+        const picked = pickNumber(await whatsappNumbersFor(ctx), str(input.number));
+        if (picked.length !== 1) {
+          return {
+            content: picked.length === 0 ? "No such number you may see." : "Say which number (its label).",
+            isError: true,
+          };
+        }
+        let account = picked[0] as WhatsAppAccountRow;
+        const patch = {
+          ...(typeof input.instructions === "string" ? { instructions: input.instructions } : {}),
+          ...(typeof input.agentOn === "boolean" ? { agentOn: input.agentOn } : {}),
+          ...(input.mode === "auto" || input.mode === "suggest" ? { agentMode: input.mode as "auto" | "suggest" } : {}),
+          ...(typeof input.teamDoug === "boolean" ? { teamDoug: input.teamDoug } : {}),
+          ...(typeof input.quietMinutes === "number" ? { agentStyle: { quietMinutes: input.quietMinutes } } : {}),
+        };
+        const changed = Object.keys(patch).length > 0;
+        if (changed) {
+          await updateWhatsAppAccount(deps, person, ctx.orgId, account.id, patch);
+          const [row] = await ctx.db
+            .select()
+            .from(schema.whatsappAccounts)
+            .where(eq(schema.whatsappAccounts.id, account.id));
+          if (row) account = row;
+        }
+        const lines = [
+          `${changed ? "Changed. Now, on" : "On"} "${account.label}"${account.phone ? ` (+${account.phone})` : ""}:`,
+          `- its agent answers: ${account.agentOn && account.agentId ? "yes" : "no"}`,
+          `- mode: ${account.agentMode === "suggest" ? "suggests, a person sends" : "answers by itself"}`,
+          `- team members talk with the Doug: ${account.teamDoug ? "yes" : "no"}`,
+          `- quiet after a person writes from the phone: ${account.agentQuietMinutes} minutes`,
+          "- instructions:",
+          account.instructions || "(none)",
+        ];
+        return { content: lines.join("\n") };
+      } catch (error) {
+        return failed(error);
+      }
+    },
+  };
+}
+
+/**
+ * `whatsapp_group_rules`: a group's autopilot (docs/adr/doug-0161-whatsapp-group-autopilot.md), read or changed by the
+ * person behind the run, as the group's panel in the app (`setWhatsAppGroupConfig`: who manages connectors).
+ */
+function groupRulesTool(deps: WhatsAppToolDeps): ToolDefinition {
+  return {
+    name: "whatsapp_group_rules",
+    description:
+      'Read or change how the agent behaves in one WhatsApp group, when the person you work for asks ("fica sempre ligado nesse grupo", "aqui só responde quando chamarem"). mode: off (stays out), suggest, reply_only (answers without tools), autopilot (works with its tools, its work and approvals in a private channel of the app). trigger: mention (when called), session (called, then 30 quiet minutes), always (every message; it may stay quiet). senders: team_only (members recognized by their linked WhatsApp), allowlist (members and listed numbers), anyone (outsiders\' requests need approvals in the app). instructions: the group\'s whole text (read first). With nothing to change, it reads them. Only someone who manages connectors changes them.',
+    scope: "",
+    inputSchema: {
+      type: "object",
+      required: ["conversation"],
+      properties: {
+        conversation: { type: "string", description: "The group conversation's id." },
+        mode: { type: "string", enum: [...schema.WHATSAPP_GROUP_AUTOPILOT_MODES] },
+        trigger: { type: "string", enum: [...schema.WHATSAPP_GROUP_TRIGGER_MODES] },
+        senders: { type: "string", enum: [...schema.WHATSAPP_GROUP_SENDER_POLICIES] },
+        allowed: {
+          type: "array",
+          items: { type: "string" },
+          description: "With allowlist: the numbers allowed besides the members, with the country code.",
+        },
+        instructions: { type: "string", description: "The group's whole new instructions; empty clears them." },
+        quietMinutes: { type: "integer", minimum: 0, description: "Quiet after a person writes from the number." },
+      },
+      additionalProperties: false,
+    },
+    async execute(input, ctx) {
+      try {
+        const person = await personOf(ctx);
+        if (!person) return { content: NO_PERSON, isError: true };
+        const found = await chatIn(ctx, await whatsappNumbersFor(ctx), str(input.conversation));
+        if (!found) return { content: "No such conversation on a number you may see.", isError: true };
+        if (!found.chat.group) return { content: "That conversation is no group.", isError: true };
+        const oneOf = <T extends string>(list: readonly T[], v: unknown) =>
+          typeof v === "string" && (list as readonly string[]).includes(v) ? (v as T) : undefined;
+        const mode = oneOf(schema.WHATSAPP_GROUP_AUTOPILOT_MODES, input.mode);
+        const trigger = oneOf(schema.WHATSAPP_GROUP_TRIGGER_MODES, input.trigger);
+        const senders = oneOf(schema.WHATSAPP_GROUP_SENDER_POLICIES, input.senders);
+        const patch = {
+          ...(mode ? { autopilotMode: mode } : {}),
+          ...(trigger ? { triggerMode: trigger } : {}),
+          ...(senders ? { senderPolicy: senders } : {}),
+          ...(Array.isArray(input.allowed) ? { allowedSenderJids: input.allowed.map(String) } : {}),
+          ...(typeof input.instructions === "string" ? { instructions: input.instructions } : {}),
+          ...(typeof input.quietMinutes === "number" ? { quietMinutes: input.quietMinutes } : {}),
+        };
+        const changed = Object.keys(patch).length > 0;
+        const view = changed
+          ? await setWhatsAppGroupConfig(deps, person, ctx.orgId, found.chat.id, patch)
+          : await getWhatsAppGroupConfig(deps, person, ctx.orgId, found.chat.id);
+        const lines = [
+          `${changed ? "Changed. Now, in" : "In"} the group "${found.chat.name || "(no name)"}":`,
+          view.configured
+            ? `- mode: ${view.autopilotMode}; trigger: ${view.triggerMode}; senders: ${view.senderPolicy}${view.senderPolicy === "allowlist" ? ` (${view.allowedSenderJids.length} numbers)` : ""}`
+            : "- default: the number's agent answers when called, without tools",
+          `- quiet after a person writes from the number: ${view.quietMinutes ?? "the number's own"}`,
+          "- instructions:",
+          view.instructions || "(none)",
+        ];
+        return { content: lines.join("\n"), data: { whatsappChatId: found.chat.id } };
+      } catch (error) {
+        return failed(error);
+      }
+    },
+  };
+}
+
 /**
  * The WhatsApp tools for a run: listed only when the agent may see a number. A run nobody is behind (a routine) reads
  * and may leave reply suggestions (`whatsapp_suggest`); sending (`whatsapp_send`) needs a person behind the run as
@@ -951,7 +1195,18 @@ export function createWhatsAppToolSource(deps: WhatsAppToolDeps | null): ToolSou
       if (ctx.background && !(await oneOffWhatsAppCreator(ctx))) return base;
       return ctx.background
         ? [...base, sendTool(deps), pollTool(deps)]
-        : [...base, agentTool(deps), sendTool(deps), pollTool(deps)];
+        : [
+            ...base,
+            agentTool(deps),
+            sendTool(deps),
+            pollTool(deps),
+            // Who a contact is and the rules of the numbers and groups, changed as the person behind the run
+            // (docs/adr/doug-0043-doug-on-whatsapp.md, addendum 2026-12-08).
+            linkMeTool(),
+            contactMemberTool(deps),
+            numberRulesTool(deps),
+            groupRulesTool(deps),
+          ];
     },
   };
 }
