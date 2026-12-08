@@ -1029,7 +1029,6 @@
         "question": "Hizo una pregunta"
       }
     },
-    "listOptions": "Opciones de la lista",
     "rowOptions": "Opciones de {{name}}",
     "conversations": "Conversaciones",
     "folders": {

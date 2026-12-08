@@ -322,6 +322,7 @@ export const SELF_TESTED = [
   "bubbletop",
   "loosehit",
   "undertabs",
+  "sideedge",
 ];
 
 /** Rules about a desktop layout only (panes floating beside the conversation, a toolbar's one row): a phone has none. */

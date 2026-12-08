@@ -10,8 +10,15 @@ const rule = (css: string, selector: string) => {
   return css.slice(from, css.indexOf("}", from));
 };
 
-test("a sidebar row's role gives way before the agent's name loses a letter", () => {
-  expect(rule(read("apps/web/src/lab.css"), ".lab-side__row-tag")).toMatch(/flex: 0 \d{6,} auto/);
+test("a sidebar row has no role tag to squeeze the agent's name: beside it only its time, which holds", () => {
+  const css = read("apps/web/src/lab.css");
+  // The role was a tag beside the name, cut to "Líder do QG de Tr…" and taking the name's room. Since 8 December 2026
+  // it is the row's own line while nothing was said, never a tag.
+  expect(css).not.toContain("lab-side__row-tag");
+  expect(rule(css, "\n.lab-side__row-time")).toContain("flex: none");
+  expect(rule(css, "\n.lab-side__row-name")).toMatch(
+    /flex: 0 1 auto;[\s\S]*min-width: 0;[\s\S]*text-overflow: ellipsis/,
+  );
 });
 
 test("an empty board's thumbnail has no dashed cut-out", () => {

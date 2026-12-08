@@ -2320,6 +2320,47 @@
       }
     },
     /**
+     * The conversations sidebar keeps one edge on each side (ui-polish 71): what starts a line of it (the workspace's
+     * mark, the first tab's word or the open search's glyph, the Doug's face, the first pinned face, every row's face)
+     * starts on one left edge, and what ends one (the last glyph of the workspace's line and of the tabs', every time)
+     * ends on one right edge, within 1px of where most of them stand. A time that stepped aside for its row's "…" (a
+     * touch screen shows it always) is `timeedge`'s alone, and the collapsed rail is one centred column.
+     */
+    sideedge(out) {
+      for (const side of document.querySelectorAll(".lab-side:not(.lab-side--rail)")) {
+        if (!seen(side)) continue;
+        const all = (selector) => [...side.querySelectorAll(selector)].filter(seen);
+        const tabs = side.querySelector(".lab-side__tablist");
+        const lastGlyph = (line) => all(`${line} > .ac-btn--icon`).at(-1)?.querySelector(".ac-icon");
+        const starts = [
+          ...all(".lab-side__org-mark"),
+          // The tabs scroll sideways: only a strip at rest has its first word on the edge.
+          ...(tabs && tabs.scrollLeft < 1 ? all(".lab-side__tablist > :first-child .lab-side__tab-word") : []),
+          ...all(".lab-side__tabs > .lab-side__search > .ac-icon"),
+          ...all(":is(.lab-side__doug, .lab-side__row) > .lab-side__face"),
+          ...all(".lab-side__pins > li:first-child .lab-side__face"),
+        ];
+        const ends = [
+          lastGlyph(".lab-side__top"),
+          lastGlyph(".lab-side__tabs"),
+          ...all(".lab-side__row-time").filter((t) => parseFloat(style(t).marginRight) < 1),
+        ].filter((el) => el && seen(el));
+        for (const [part, edge, els] of [
+          ["start", "left", starts],
+          ["end", "right", ends],
+        ]) {
+          if (els.length < 2) continue;
+          const at = els.map((el) => el.getBoundingClientRect()[edge]);
+          const line = [...at].sort((a, b) => a - b)[Math.floor(at.length / 2)];
+          els.forEach((el, i) => {
+            const px = at[i] - line;
+            if (Math.abs(px) > 1)
+              out.push({ rule: "sideedge", node: el, el: sig(el), box: sig(side), part, px: +px.toFixed(1) });
+          });
+        }
+      }
+    },
+    /**
      * What opens in a side pane (the side panel, an aside, a split's column) takes the pane's width: a box in it that
      * holds the view's cards, sections or lists sets no px max-width, whether or not it binds at this width. The pane
      * sizes its view: a split's column grows with the window, so a page's reading width that fits it at 1280 leaves the
