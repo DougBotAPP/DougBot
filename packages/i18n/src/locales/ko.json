@@ -24203,7 +24203,8 @@
       "inventory": "목록",
       "reviews": "검토",
       "incidents": "사고",
-      "evidence": "감사"
+      "evidence": "감사",
+      "data": "데이터"
     },
     "readOnly": "이 설정을 볼 수 있어요. 워크스페이스를 설정하는 사람이 바꿀 수 있어요.",
     "save": "저장",
@@ -24496,6 +24497,132 @@
       "forbidden": "워크스페이스를 설정하거나, 에이전트를 관리하거나, 기록을 보거나, 작업을 승인하는 사람만 거버넌스를 열 수 있어요.",
       "agentPauseForbidden": "이 에이전트를 관리하는 사람만 일시 중지할 수 있어요.",
       "invalid": "올바르지 않은 항목이 있어요. 목록을 확인하고 다시 시도해 주세요."
+    },
+    "data": {
+      "title": "Data Foundation: 15가지 프로토콜",
+      "lead": "이 워크스페이스에서 각 데이터 거버넌스 프로토콜이 지금 어떻게 돌아가는지 보여줘요. 활동 수치는 최근 {{days}}일 기준이에요.",
+      "status": {
+        "active": "활성",
+        "partial": "일부",
+        "gap": "설정 필요"
+      },
+      "summary": {
+        "cataloged": "카탈로그에 등록된 소스",
+        "catalogedValue": "{{sources}}개 중 {{cataloged}}개"
+      },
+      "protocols": {
+        "catalog": {
+          "name": "데이터 카탈로그",
+          "how": "에이전트가 읽는 모든 소스를 도메인, 책임자와 함께 보여줘요.",
+          "facts": "소스 {{sources}}개 중 {{cataloged}}개 등록, {{owned}}개는 책임자 지정"
+        },
+        "dictionary": {
+          "name": "MDM / 데이터 사전",
+          "how": "각 소스의 용어와 뜻을 에이전트가 소스의 도구와 함께 읽어요.",
+          "facts": "소스 {{described}}개 설명, 용어 {{terms}}개"
+        },
+        "classification": {
+          "name": "데이터 분류",
+          "how": "공개, 내부, 기밀, 민감 중 하나로 모든 호출에 적용해요.",
+          "facts": "소스 {{sources}}개 중 {{classified}}개 분류됨"
+        },
+        "lgpd": {
+          "name": "LGPD",
+          "how": "개인 데이터(CPF, CNPJ, 카드, PIX, 이메일, 전화번호)를 찾아내 밖으로 나가기 전에 마스킹하거나 보류해요.",
+          "facts": "소스 {{masked}}개 마스킹, DLP 탐지 {{detections}}건"
+        },
+        "rbac": {
+          "name": "접근 프로필(RBAC)",
+          "how": "사람에게는 역할을, 에이전트마다 받은 연결과 권한만 부여해요.",
+          "facts": "역할 {{roles}}개, 에이전트 {{agents}}개"
+        },
+        "masking": {
+          "name": "마스킹",
+          "how": "기밀 소스는 마스킹된 채로 에이전트에게 전달되고, DLP는 밖으로 나가는 내용도 마스킹할 수 있어요.",
+          "facts": "소스 {{masked}}개 마스킹, 답변 {{maskedAnswers}}건 마스킹"
+        },
+        "lineage": {
+          "name": "리니지 / 추적성",
+          "how": "모든 호출에 실행 기록, 담당한 사람, 도구, 읽은 카탈로그 소스가 남아요.",
+          "facts": "호출 {{toolCalls}}건 기록, 소스 확인 {{traced}}건"
+        },
+        "auditTrail": {
+          "name": "감사 기록",
+          "how": "누가 언제 누구를 대신해 무엇을 했는지 남기고, CSV나 JSON으로 내보낼 수 있어요.",
+          "facts": "항목 {{audit}}개"
+        },
+        "quality": {
+          "name": "데이터 품질",
+          "how": "납품물마다 목표와 증빙에 비춰 확인해요. 소스 자체의 품질은 소스에서 측정해요.",
+          "facts": "기록된 인시던트 {{incidents}}건"
+        },
+        "versioning": {
+          "name": "데이터 버전 관리",
+          "how": "스킬, 문서, 파일은 버전이 남아요. 소스의 레코드는 소스에서 버전을 관리해요.",
+          "facts": "스킬 버전 {{skillRevisions}}개"
+        },
+        "retention": {
+          "name": "데이터 보존",
+          "how": "각 소스가 데이터를 보관하는 기간을 카탈로그에 기록해요.",
+          "facts": "소스 {{sources}}개 중 {{retained}}개에 보존 기간 있음"
+        },
+        "accessApproval": {
+          "name": "접근 승인",
+          "how": "민감한 소스와 직접 고른 작업은 사람의 승인을 기다려요.",
+          "facts": "승인 요청 {{approvals}}건, 민감 소스 {{sensitive}}개"
+        },
+        "observability": {
+          "name": "관측 가능성",
+          "how": "실패했거나 멈췄거나 시작하지 못한 작업은 담당자와 함께 인시던트로 열려요.",
+          "facts": "인시던트 {{incidents}}건, 진행 중 {{open}}건"
+        },
+        "cybersecurity": {
+          "name": "사이버 보안",
+          "how": "암호화된 키, 격리된 컴퓨터, 허용된 도메인, 숨은 지시가 담긴 페이지 탐지.",
+          "facts": "숨은 지시 {{promptInjections}}건 탐지, guardrails가 막은 호출 {{refusals}}건"
+        },
+        "agentGovernance": {
+          "name": "에이전트 및 모델 거버넌스",
+          "how": "각 에이전트가 조회하고 만들고 실행할 수 있는 범위를 승인, 예산, 중지 스위치로 관리해요.",
+          "facts": "에이전트 {{agents}}개"
+        }
+      },
+      "catalog": {
+        "title": "데이터 카탈로그",
+        "lead": "에이전트가 읽는 각 소스의 도메인, 책임자, 내용, 분류예요. 기밀 소스는 마스킹되어 에이전트에게 전달돼요. 민감 소스는 접근할 때마다 사람의 승인도 기다려요.",
+        "empty": "연결된 앱이나 데이터베이스가 아직 없어요. 하나 연결해서 여기서 등록해 보세요.",
+        "uncataloged": "미등록",
+        "kindConnection": "연결된 앱",
+        "kindDatabase": "데이터베이스",
+        "edit": "등록",
+        "domain": "도메인",
+        "domainPlaceholder": "재무, 계약, 마켓플레이스…",
+        "owner": "책임자",
+        "nobody": "아직 없음",
+        "classification": "분류",
+        "classes": {
+          "none": "미분류",
+          "publica": "공개",
+          "interna": "내부",
+          "confidencial": "기밀",
+          "sensivel": "민감"
+        },
+        "classText": {
+          "publica": "누구나 볼 수 있어요. 에이전트는 그대로 읽어요.",
+          "interna": "팀용이에요. 에이전트는 그대로 읽어요.",
+          "confidencial": "답변에 담긴 개인 데이터는 에이전트가 읽기 전에 마스킹돼요.",
+          "sensivel": "마스킹되고, 접근할 때마다 사람의 승인을 기다려요."
+        },
+        "retention": "소스의 보존 기간(일)",
+        "retentionText": "소스가 이 데이터를 보관하는 기간이에요. 여기에 기록하고 적용은 소스가 해요.",
+        "description": "담고 있는 내용",
+        "dictionary": "사전",
+        "dictionaryText": "한 줄에 용어 하나, 용어: 뜻 형식으로 적어요. 에이전트가 소스의 도구와 함께 읽어요.",
+        "dictionaryPlaceholder": "계약 금액: 추가 계약을 포함한 계약 총액",
+        "termsCount": "사전: {{count}}개",
+        "retentionShort": "보존: {{days}}일",
+        "saved": "카탈로그를 저장했어요."
+      }
     }
   },
   "meetings": {

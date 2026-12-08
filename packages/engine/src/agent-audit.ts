@@ -152,6 +152,8 @@ export async function recordToolCall(
     about?: ToolCallSubject | null;
     /** A call in a person's own connection: that person, the only one whose audit log shows what it asked. */
     personalOf?: string | null;
+    /** The cataloged data source it read or wrote (lineage, docs/adr/doug-0152-data-foundation.md): ids and words. */
+    data?: Record<string, unknown> | null;
   },
 ) {
   // A secret's variable-style name is the agent's own: people read its label (the call's title), never this.
@@ -183,6 +185,7 @@ export async function recordToolCall(
       ...(call.unasked ? { approvalsLevel: "never" } : {}),
       ...(call.about ? { about: call.about } : {}),
       ...(call.personalOf ? { personalOf: call.personalOf } : {}),
+      ...(call.data ? { data: call.data } : {}),
     },
     runId: call.runId,
     channelId: call.channelId,

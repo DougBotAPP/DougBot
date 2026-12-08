@@ -60276,6 +60276,255 @@
   "governance.tabs.activity": {
     "value": "Activity"
   },
+  "governance.tabs.data": {
+    "value": "Data"
+  },
+  "governance.data.title": {
+    "value": "Data Foundation: the 15 protocols"
+  },
+  "governance.data.lead": {
+    "value": "How each data governance protocol runs in this workspace now. Activity counts cover the last {{days}} days."
+  },
+  "governance.data.status.active": {
+    "value": "Active"
+  },
+  "governance.data.status.partial": {
+    "value": "Partial"
+  },
+  "governance.data.status.gap": {
+    "value": "To set up"
+  },
+  "governance.data.summary.cataloged": {
+    "value": "Sources cataloged"
+  },
+  "governance.data.summary.catalogedValue": {
+    "value": "{{cataloged}} of {{sources}}"
+  },
+  "governance.data.protocols.catalog.name": {
+    "value": "Data catalog"
+  },
+  "governance.data.protocols.catalog.how": {
+    "value": "Every source agents read, listed with its domain and the person who answers for it."
+  },
+  "governance.data.protocols.catalog.facts": {
+    "value": "{{cataloged}} of {{sources}} sources cataloged, {{owned}} with a responsible person"
+  },
+  "governance.data.protocols.dictionary.name": {
+    "value": "MDM / Data dictionary"
+  },
+  "governance.data.protocols.dictionary.how": {
+    "value": "Each source's terms and what they mean, read by agents together with the source's tools."
+  },
+  "governance.data.protocols.dictionary.facts": {
+    "value": "{{described}} sources described, {{terms}} terms"
+  },
+  "governance.data.protocols.classification.name": {
+    "value": "Data classification"
+  },
+  "governance.data.protocols.classification.how": {
+    "value": "Public, internal, confidential or sensitive, applied on every call."
+  },
+  "governance.data.protocols.classification.facts": {
+    "value": "{{classified}} of {{sources}} sources classified"
+  },
+  "governance.data.protocols.lgpd.name": {
+    "value": "LGPD"
+  },
+  "governance.data.protocols.lgpd.how": {
+    "value": "Personal data (CPF, CNPJ, cards, PIX, e-mail, phone) detected and masked or held before it leaves."
+  },
+  "governance.data.protocols.lgpd.facts": {
+    "value": "{{masked}} sources masked, {{detections}} DLP detections"
+  },
+  "governance.data.protocols.rbac.name": {
+    "value": "Access profiles (RBAC)"
+  },
+  "governance.data.protocols.rbac.how": {
+    "value": "Roles for people and, for each agent, only the connections and permissions it was given."
+  },
+  "governance.data.protocols.rbac.facts": {
+    "value": "{{roles}} roles, {{agents}} agents"
+  },
+  "governance.data.protocols.masking.name": {
+    "value": "Masking"
+  },
+  "governance.data.protocols.masking.how": {
+    "value": "Confidential sources reach agents masked, and DLP can mask what leaves."
+  },
+  "governance.data.protocols.masking.facts": {
+    "value": "{{masked}} sources masked, {{maskedAnswers}} answers masked"
+  },
+  "governance.data.protocols.lineage.name": {
+    "value": "Lineage / Traceability"
+  },
+  "governance.data.protocols.lineage.how": {
+    "value": "Every call records its run, the person behind it, the tool and the cataloged source it read."
+  },
+  "governance.data.protocols.lineage.facts": {
+    "value": "{{toolCalls}} calls recorded, {{traced}} with their source"
+  },
+  "governance.data.protocols.auditTrail.name": {
+    "value": "Audit trail"
+  },
+  "governance.data.protocols.auditTrail.how": {
+    "value": "Who did what, when and on whose behalf, exportable as CSV or JSON."
+  },
+  "governance.data.protocols.auditTrail.facts": {
+    "value": "{{audit}} entries"
+  },
+  "governance.data.protocols.quality.name": {
+    "value": "Data quality"
+  },
+  "governance.data.protocols.quality.how": {
+    "value": "Each delivery is checked against its goal and its proof. A source's own quality is measured at the source."
+  },
+  "governance.data.protocols.quality.facts": {
+    "value": "{{incidents}} incidents recorded"
+  },
+  "governance.data.protocols.versioning.name": {
+    "value": "Data versioning"
+  },
+  "governance.data.protocols.versioning.how": {
+    "value": "Skills, documents and files keep their versions. A source's records are versioned at the source."
+  },
+  "governance.data.protocols.versioning.facts": {
+    "value": "{{skillRevisions}} skill versions"
+  },
+  "governance.data.protocols.retention.name": {
+    "value": "Data retention"
+  },
+  "governance.data.protocols.retention.how": {
+    "value": "How long each source keeps its data, recorded in the catalog."
+  },
+  "governance.data.protocols.retention.facts": {
+    "value": "{{retained}} of {{sources}} sources with retention"
+  },
+  "governance.data.protocols.accessApproval.name": {
+    "value": "Access approval"
+  },
+  "governance.data.protocols.accessApproval.how": {
+    "value": "Sensitive sources and the actions you choose wait for a person's approval."
+  },
+  "governance.data.protocols.accessApproval.facts": {
+    "value": "{{approvals}} approval requests, {{sensitive}} sensitive sources"
+  },
+  "governance.data.protocols.observability.name": {
+    "value": "Observability"
+  },
+  "governance.data.protocols.observability.how": {
+    "value": "Work that failed, stalled or couldn't start opens an incident with the person responsible."
+  },
+  "governance.data.protocols.observability.facts": {
+    "value": "{{incidents}} incidents, {{open}} open"
+  },
+  "governance.data.protocols.cybersecurity.name": {
+    "value": "Cybersecurity"
+  },
+  "governance.data.protocols.cybersecurity.how": {
+    "value": "Encrypted keys, contained computers, allowed domains, and pages that hide instructions caught."
+  },
+  "governance.data.protocols.cybersecurity.facts": {
+    "value": "{{promptInjections}} hidden instructions caught, {{refusals}} calls stopped by guardrails"
+  },
+  "governance.data.protocols.agentGovernance.name": {
+    "value": "Agent and model governance"
+  },
+  "governance.data.protocols.agentGovernance.how": {
+    "value": "What each agent may look up, produce and run, with approvals, budgets and a stop switch."
+  },
+  "governance.data.protocols.agentGovernance.facts": {
+    "value": "{{agents}} agents"
+  },
+  "governance.data.catalog.title": {
+    "value": "Data catalog"
+  },
+  "governance.data.catalog.lead": {
+    "value": "Each source agents read: its domain, who answers for it, what it holds and its classification. Confidential sources reach agents masked. Sensitive ones also wait for a person on every access."
+  },
+  "governance.data.catalog.empty": {
+    "value": "No connected apps or databases yet. Connect one and catalog it here."
+  },
+  "governance.data.catalog.uncataloged": {
+    "value": "Not cataloged"
+  },
+  "governance.data.catalog.kindConnection": {
+    "value": "Connected app"
+  },
+  "governance.data.catalog.kindDatabase": {
+    "value": "Database"
+  },
+  "governance.data.catalog.edit": {
+    "value": "Catalog"
+  },
+  "governance.data.catalog.domain": {
+    "value": "Domain"
+  },
+  "governance.data.catalog.domainPlaceholder": {
+    "value": "Finance, Contracts, Marketplace…"
+  },
+  "governance.data.catalog.owner": {
+    "value": "Responsible person"
+  },
+  "governance.data.catalog.nobody": {
+    "value": "Nobody yet"
+  },
+  "governance.data.catalog.classification": {
+    "value": "Classification"
+  },
+  "governance.data.catalog.classes.none": {
+    "value": "Not classified"
+  },
+  "governance.data.catalog.classes.publica": {
+    "value": "Public"
+  },
+  "governance.data.catalog.classes.interna": {
+    "value": "Internal"
+  },
+  "governance.data.catalog.classes.confidencial": {
+    "value": "Confidential"
+  },
+  "governance.data.catalog.classes.sensivel": {
+    "value": "Sensitive"
+  },
+  "governance.data.catalog.classText.publica": {
+    "value": "Anyone may see it. Agents read it as it is."
+  },
+  "governance.data.catalog.classText.interna": {
+    "value": "For the team. Agents read it as it is."
+  },
+  "governance.data.catalog.classText.confidencial": {
+    "value": "Personal data in its answers is masked before any agent reads it."
+  },
+  "governance.data.catalog.classText.sensivel": {
+    "value": "Masked, and every access waits for a person's approval."
+  },
+  "governance.data.catalog.retention": {
+    "value": "Retention at the source (days)"
+  },
+  "governance.data.catalog.retentionText": {
+    "value": "How long the source keeps this data. Recorded here and applied by the source."
+  },
+  "governance.data.catalog.description": {
+    "value": "What it holds"
+  },
+  "governance.data.catalog.dictionary": {
+    "value": "Dictionary"
+  },
+  "governance.data.catalog.dictionaryText": {
+    "value": "One term per line, as term: meaning. Agents read it with the source's tools."
+  },
+  "governance.data.catalog.dictionaryPlaceholder": {
+    "value": "contracted value: the contract's total value, amendments included"
+  },
+  "governance.data.catalog.termsCount": {
+    "value": "Dictionary: {{count}}"
+  },
+  "governance.data.catalog.retentionShort": {
+    "value": "Retention: {{days}} days"
+  },
+  "governance.data.catalog.saved": {
+    "value": "Catalog saved."
+  },
   "governance.readOnly": {
     "value": "You can see these settings. Whoever configures the workspace can change them."
   },

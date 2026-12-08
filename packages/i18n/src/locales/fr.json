@@ -25696,7 +25696,8 @@
       "inventory": "Inventaire",
       "reviews": "Revues",
       "incidents": "Incidents",
-      "evidence": "Audit"
+      "evidence": "Audit",
+      "data": "Données"
     },
     "readOnly": "Vous voyez ces réglages. Les personnes qui configurent l'espace de travail peuvent les modifier.",
     "save": "Enregistrer",
@@ -25989,6 +25990,132 @@
       "forbidden": "Seules les personnes qui configurent l'espace de travail, gèrent les agents, lisent l'historique ou approuvent les actions peuvent ouvrir Gouvernance.",
       "agentPauseForbidden": "Seules les personnes qui gèrent cet agent peuvent le mettre en pause.",
       "invalid": "Certaines entrées ne sont pas valides. Vérifiez les listes et réessayez."
+    },
+    "data": {
+      "title": "Data Foundation : les 15 protocoles",
+      "lead": "Comment chaque protocole de gouvernance des données fonctionne maintenant dans cet espace de travail. Les compteurs d'activité couvrent les {{days}} derniers jours.",
+      "status": {
+        "active": "Actif",
+        "partial": "Partiel",
+        "gap": "À configurer"
+      },
+      "summary": {
+        "cataloged": "Sources cataloguées",
+        "catalogedValue": "{{cataloged}} sur {{sources}}"
+      },
+      "protocols": {
+        "catalog": {
+          "name": "Catalogue de données",
+          "how": "Chaque source lue par les agents, avec son domaine et la personne qui en répond.",
+          "facts": "{{cataloged}} sources cataloguées sur {{sources}}, {{owned}} avec une personne responsable"
+        },
+        "dictionary": {
+          "name": "MDM / Dictionnaire de données",
+          "how": "Les termes de chaque source et leur sens, lus par les agents avec les outils de la source.",
+          "facts": "{{described}} sources décrites, {{terms}} termes"
+        },
+        "classification": {
+          "name": "Classification des données",
+          "how": "Publique, interne, confidentielle ou sensible, appliquée à chaque appel.",
+          "facts": "{{classified}} sources classifiées sur {{sources}}"
+        },
+        "lgpd": {
+          "name": "LGPD",
+          "how": "Les données personnelles (CPF, CNPJ, cartes, PIX, e-mail, téléphone) sont détectées puis masquées ou retenues avant de sortir.",
+          "facts": "{{masked}} sources masquées, {{detections}} détections DLP"
+        },
+        "rbac": {
+          "name": "Profils d'accès (RBAC)",
+          "how": "Des rôles pour les personnes et, pour chaque agent, seulement les connexions et les autorisations reçues.",
+          "facts": "{{roles}} rôles, {{agents}} agents"
+        },
+        "masking": {
+          "name": "Masquage",
+          "how": "Les sources confidentielles parviennent masquées aux agents, et le DLP peut masquer ce qui sort.",
+          "facts": "{{masked}} sources masquées, {{maskedAnswers}} réponses masquées"
+        },
+        "lineage": {
+          "name": "Lignage / Traçabilité",
+          "how": "Chaque appel enregistre son exécution, la personne derrière, l'outil et la source cataloguée qu'il a lue.",
+          "facts": "{{toolCalls}} appels enregistrés, {{traced}} avec leur source"
+        },
+        "auditTrail": {
+          "name": "Journal d'audit",
+          "how": "Qui a fait quoi, quand et pour le compte de qui, exportable en CSV ou JSON.",
+          "facts": "{{audit}} entrées"
+        },
+        "quality": {
+          "name": "Qualité des données",
+          "how": "Chaque livraison est vérifiée par rapport à son objectif et à sa preuve. La qualité propre d'une source se mesure à la source.",
+          "facts": "{{incidents}} incidents enregistrés"
+        },
+        "versioning": {
+          "name": "Versionnage des données",
+          "how": "Les skills, documents et fichiers gardent leurs versions. Les enregistrements d'une source sont versionnés à la source.",
+          "facts": "{{skillRevisions}} versions de skills"
+        },
+        "retention": {
+          "name": "Conservation des données",
+          "how": "Combien de temps chaque source garde ses données, consigné dans le catalogue.",
+          "facts": "{{retained}} sources sur {{sources}} avec conservation"
+        },
+        "accessApproval": {
+          "name": "Approbation d'accès",
+          "how": "Les sources sensibles et les actions que vous choisissez attendent l'approbation d'une personne.",
+          "facts": "{{approvals}} demandes d'approbation, {{sensitive}} sources sensibles"
+        },
+        "observability": {
+          "name": "Observabilité",
+          "how": "Un travail qui a échoué, calé ou n'a pas pu démarrer ouvre un incident avec la personne responsable.",
+          "facts": "{{incidents}} incidents, {{open}} ouverts"
+        },
+        "cybersecurity": {
+          "name": "Cybersécurité",
+          "how": "Clés chiffrées, ordinateurs cloisonnés, domaines autorisés et pages aux instructions cachées détectées.",
+          "facts": "{{promptInjections}} instructions cachées détectées, {{refusals}} appels arrêtés par les guardrails"
+        },
+        "agentGovernance": {
+          "name": "Gouvernance des agents et des modèles",
+          "how": "Ce que chaque agent peut consulter, produire et exécuter, avec approbations, budgets et un interrupteur d'arrêt.",
+          "facts": "Agents : {{agents}}"
+        }
+      },
+      "catalog": {
+        "title": "Catalogue de données",
+        "lead": "Chaque source lue par les agents : son domaine, qui en répond, ce qu'elle contient et sa classification. Les sources confidentielles parviennent masquées aux agents. Les sensibles attendent en plus une personne à chaque accès.",
+        "empty": "Aucune application ni base de données connectée pour l'instant. Connectez-en une et cataloguez-la ici.",
+        "uncataloged": "Non cataloguée",
+        "kindConnection": "App connectée",
+        "kindDatabase": "Base de données",
+        "edit": "Cataloguer",
+        "domain": "Domaine",
+        "domainPlaceholder": "Finance, Contrats, Marketplace…",
+        "owner": "Personne responsable",
+        "nobody": "Personne pour l'instant",
+        "classification": "Niveau de classification",
+        "classes": {
+          "none": "Non classifiée",
+          "publica": "Publique",
+          "interna": "Interne",
+          "confidencial": "Confidentielle",
+          "sensivel": "Sensible"
+        },
+        "classText": {
+          "publica": "Tout le monde peut la voir. Les agents la lisent telle quelle.",
+          "interna": "Pour l'équipe. Les agents la lisent telle quelle.",
+          "confidencial": "Les données personnelles de ses réponses sont masquées avant qu'un agent les lise.",
+          "sensivel": "Masquée, et chaque accès attend l'approbation d'une personne."
+        },
+        "retention": "Conservation à la source (jours)",
+        "retentionText": "Combien de temps la source garde ces données. Consigné ici et appliqué par la source.",
+        "description": "Ce qu'elle contient",
+        "dictionary": "Dictionnaire",
+        "dictionaryText": "Un terme par ligne, sous la forme terme : sens. Les agents le lisent avec les outils de la source.",
+        "dictionaryPlaceholder": "valeur contractée : la valeur totale du contrat, avenants inclus",
+        "termsCount": "Dictionnaire : {{count}}",
+        "retentionShort": "Conservation : {{days}} jours",
+        "saved": "Catalogue enregistré."
+      }
     }
   },
   "meetings": {

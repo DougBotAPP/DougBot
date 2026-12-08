@@ -3033,6 +3033,42 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         };
         return fakeDlpScan(input.text, dlp);
       },
+      // The data catalog (docs/adr/doug-0152-data-foundation.md): nothing cataloged, every protocol as it starts.
+      dataFoundation: async (orgId) => {
+        log("orgs.dataFoundation", orgId);
+        const protocols = [
+          "catalog",
+          "dictionary",
+          "classification",
+          "lgpd",
+          "rbac",
+          "masking",
+          "lineage",
+          "auditTrail",
+          "quality",
+          "versioning",
+          "retention",
+          "accessApproval",
+          "observability",
+          "cybersecurity",
+          "agentGovernance",
+        ] as const;
+        return {
+          items: protocols.map((protocol, i) => ({ protocol, number: i + 1, status: "gap" as const, facts: {} })),
+          sources: 0,
+          cataloged: 0,
+          windowDays: 30,
+          generatedAt: new Date(0).toISOString(),
+        };
+      },
+      dataCatalog: async (orgId) => {
+        log("orgs.dataCatalog", orgId);
+        return { sources: [] };
+      },
+      setDataCatalogEntry: async (orgId, kind, sourceId, patch) => {
+        log("orgs.setDataCatalogEntry", orgId, kind, sourceId, patch);
+        throw new ApiError(404, "data_catalog.source_not_found", "Data source not found");
+      },
     },
     // Groups of agents (ADR 0083), with the server's order rules; every change answers with all of them.
     agentGroups: {

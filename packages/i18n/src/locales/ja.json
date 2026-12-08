@@ -24211,7 +24211,8 @@
       "inventory": "一覧",
       "reviews": "見直し",
       "incidents": "インシデント",
-      "evidence": "監査"
+      "evidence": "監査",
+      "data": "データ"
     },
     "readOnly": "この設定は閲覧できます。変更できるのはワークスペースを設定する人です。",
     "save": "保存",
@@ -24504,6 +24505,132 @@
       "forbidden": "ガバナンスを開けるのは、ワークスペースを設定する人、エージェントを管理する人、履歴を読める人、操作を承認する人だけです。",
       "agentPauseForbidden": "一時停止できるのはこのエージェントを管理する人だけです。",
       "invalid": "無効な項目があります。一覧を確認して、もう一度お試しください。"
+    },
+    "data": {
+      "title": "Data Foundation:15のプロトコル",
+      "lead": "このワークスペースで各データガバナンスのプロトコルがいまどう動いているかを示します。アクティビティ数は直近{{days}}日分です。",
+      "status": {
+        "active": "有効",
+        "partial": "一部",
+        "gap": "要設定"
+      },
+      "summary": {
+        "cataloged": "カタログ化したソース",
+        "catalogedValue": "{{sources}}件中{{cataloged}}件"
+      },
+      "protocols": {
+        "catalog": {
+          "name": "データカタログ",
+          "how": "エージェントが読むすべてのソースを、ドメインと責任者つきで一覧にします。",
+          "facts": "{{sources}}件中{{cataloged}}件のソースをカタログ化、{{owned}}件に責任者あり"
+        },
+        "dictionary": {
+          "name": "MDM / データ辞書",
+          "how": "各ソースの用語とその意味を、ソースのツールと一緒にエージェントが読みます。",
+          "facts": "{{described}}件のソースを記述、用語は{{terms}}件"
+        },
+        "classification": {
+          "name": "データ分類",
+          "how": "公開、社内、機密、センシティブのいずれかを、呼び出しのたびに適用します。",
+          "facts": "{{sources}}件中{{classified}}件のソースを分類済み"
+        },
+        "lgpd": {
+          "name": "LGPD",
+          "how": "個人データ(CPF、CNPJ、カード、PIX、メール、電話)を検出し、外に出る前にマスクまたは保留します。",
+          "facts": "{{masked}}件のソースをマスク、DLP検出は{{detections}}件"
+        },
+        "rbac": {
+          "name": "アクセスプロファイル(RBAC)",
+          "how": "人にはロールを、各エージェントには付与された接続と権限だけを割り当てます。",
+          "facts": "ロール{{roles}}件、エージェント{{agents}}件"
+        },
+        "masking": {
+          "name": "マスキング",
+          "how": "機密ソースはマスクされた状態でエージェントに届き、DLPは外に出る内容もマスクできます。",
+          "facts": "{{masked}}件のソースをマスク、回答{{maskedAnswers}}件をマスク"
+        },
+        "lineage": {
+          "name": "リネージ / トレーサビリティ",
+          "how": "すべての呼び出しに、実行、担当した人、ツール、読んだカタログ済みソースを記録します。",
+          "facts": "呼び出し{{toolCalls}}件を記録、ソース付きは{{traced}}件"
+        },
+        "auditTrail": {
+          "name": "監査証跡",
+          "how": "誰がいつ、誰の代わりに何をしたかを記録し、CSVまたはJSONで書き出せます。",
+          "facts": "{{audit}}件"
+        },
+        "quality": {
+          "name": "データ品質",
+          "how": "納品物ごとに、目標と根拠に照らして確認します。ソース自体の品質はソース側で測ります。",
+          "facts": "記録されたインシデント{{incidents}}件"
+        },
+        "versioning": {
+          "name": "データのバージョン管理",
+          "how": "スキル、ドキュメント、ファイルはバージョンを保持します。ソースのレコードはソース側で管理します。",
+          "facts": "スキルのバージョン{{skillRevisions}}件"
+        },
+        "retention": {
+          "name": "データ保持",
+          "how": "各ソースがデータを保持する期間を、カタログに記録します。",
+          "facts": "{{sources}}件中{{retained}}件のソースに保持期間あり"
+        },
+        "accessApproval": {
+          "name": "アクセス承認",
+          "how": "センシティブなソースと、選んだアクションは、人の承認を待ちます。",
+          "facts": "承認リクエスト{{approvals}}件、センシティブなソース{{sensitive}}件"
+        },
+        "observability": {
+          "name": "オブザーバビリティ",
+          "how": "失敗、停止、開始できなかった作業は、責任者つきのインシデントになります。",
+          "facts": "インシデント{{incidents}}件、未解決{{open}}件"
+        },
+        "cybersecurity": {
+          "name": "サイバーセキュリティ",
+          "how": "暗号化キー、隔離されたコンピューター、許可ドメイン、指示を隠したページの検出。",
+          "facts": "隠された指示を{{promptInjections}}件検出、guardrailsが止めた呼び出しは{{refusals}}件"
+        },
+        "agentGovernance": {
+          "name": "エージェントとモデルのガバナンス",
+          "how": "各エージェントが調べて、作って、実行できる範囲を、承認、予算、停止スイッチで管理します。",
+          "facts": "エージェント{{agents}}件"
+        }
+      },
+      "catalog": {
+        "title": "データカタログ",
+        "lead": "エージェントが読む各ソースのドメイン、責任者、内容、分類です。機密ソースはマスクされてエージェントに届きます。センシティブなソースは、アクセスのたびに人の承認も待ちます。",
+        "empty": "接続されたアプリやデータベースはまだありません。接続して、ここでカタログ化しましょう。",
+        "uncataloged": "未カタログ",
+        "kindConnection": "接続済みアプリ",
+        "kindDatabase": "データベース",
+        "edit": "カタログ化",
+        "domain": "ドメイン",
+        "domainPlaceholder": "財務、契約、マーケットプレイス…",
+        "owner": "責任者",
+        "nobody": "まだいません",
+        "classification": "分類",
+        "classes": {
+          "none": "未分類",
+          "publica": "公開",
+          "interna": "社内",
+          "confidencial": "機密",
+          "sensivel": "センシティブ"
+        },
+        "classText": {
+          "publica": "誰でも見られます。エージェントはそのまま読みます。",
+          "interna": "チーム向けです。エージェントはそのまま読みます。",
+          "confidencial": "回答に含まれる個人データは、エージェントが読む前にマスクされます。",
+          "sensivel": "マスクされ、アクセスのたびに人の承認を待ちます。"
+        },
+        "retention": "ソース側の保持期間(日)",
+        "retentionText": "ソースがこのデータを保持する期間です。ここに記録し、適用はソースが行います。",
+        "description": "保有する内容",
+        "dictionary": "辞書",
+        "dictionaryText": "1行に1語、用語: 意味 の形式で入力します。エージェントはソースのツールと一緒に読みます。",
+        "dictionaryPlaceholder": "契約額: 追加契約を含む契約の総額",
+        "termsCount": "辞書:{{count}}件",
+        "retentionShort": "保持期間:{{days}}日",
+        "saved": "カタログを保存しました。"
+      }
     }
   },
   "meetings": {

@@ -737,6 +737,12 @@ export const organizationSettings = pgTable("organization_settings", {
    * quarterly, 0 never on their own. Created by `EXTRA_COLUMNS`.
    */
   accessReviewEveryMonths: integer(),
+  /**
+   * The workspace's data catalog (docs/adr/doug-0152-data-foundation.md): each data source's domain, responsible
+   * person, classification, dictionary and retention, by source. Read through `normalizeDataCatalog`
+   * (`packages/engine/src/data-catalog.ts`); `{}` = nothing cataloged. Created by `EXTRA_COLUMNS`.
+   */
+  dataCatalog: jsonb().$type<Record<string, unknown>>().notNull().default({}),
   updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
 

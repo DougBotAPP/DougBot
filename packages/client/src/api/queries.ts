@@ -113,6 +113,8 @@ import type {
   CompanyRequest,
   CompanyRequestInvite,
   CompanyRequestStatus,
+  DataCatalogPatch,
+  DataSourceKind,
   DeletionProofInput,
   DirectMessage,
   DlpTestInput,
@@ -3352,6 +3354,33 @@ export const useGovernanceOverview = (orgId: string, enabled = true) => {
   const api = useApi();
   return useQuery({ queryKey: keys.governance(orgId), queryFn: () => api.orgs.governance(orgId), enabled });
 };
+
+/** The 15 Data Foundation protocols against the workspace (docs/adr/doug-0152-data-foundation.md). */
+export const useDataFoundation = (orgId: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({ queryKey: keys.dataFoundation(orgId), queryFn: () => api.orgs.dataFoundation(orgId), enabled });
+};
+
+/** The sources agents read, each with its catalog entry. */
+export const useDataCatalog = (orgId: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({ queryKey: keys.dataCatalog(orgId), queryFn: () => api.orgs.dataCatalog(orgId), enabled });
+};
+
+/** Catalogs one source; the catalog, the protocols and the audit read again. */
+export function useSetDataCatalogEntry(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ kind, sourceId, patch }: { kind: DataSourceKind; sourceId: string; patch: DataCatalogPatch }) =>
+      api.orgs.setDataCatalogEntry(orgId, kind, sourceId, patch),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.dataCatalog(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.dataFoundation(orgId) });
+      void qc.invalidateQueries({ queryKey: auditPrefix(orgId) });
+    },
+  });
+}
 
 /** Saves a change to the policies; the overview takes the config the server answered with. */
 export function useUpdateGuardrailPolicies(orgId: string) {

@@ -25095,7 +25095,8 @@
       "inventory": "Inventaris",
       "reviews": "Controles",
       "incidents": "Incidenten",
-      "evidence": "Audit"
+      "evidence": "Audit",
+      "data": "Data"
     },
     "readOnly": "Je ziet deze instellingen. Wie de werkruimte configureert, kan ze wijzigen.",
     "save": "Opslaan",
@@ -25388,6 +25389,132 @@
       "forbidden": "Alleen wie de werkruimte configureert, agents beheert, de geschiedenis leest of acties goedkeurt, kan Toezicht openen.",
       "agentPauseForbidden": "Alleen wie deze agent beheert, kan hem pauzeren.",
       "invalid": "Sommige items zijn niet geldig. Controleer de lijsten en probeer het opnieuw."
+    },
+    "data": {
+      "title": "Data Foundation: de 15 protocollen",
+      "lead": "Zo werkt elk dataprotocol voor datagovernance nu in deze workspace. De activiteitsaantallen gaan over de laatste {{days}} dagen.",
+      "status": {
+        "active": "Actief",
+        "partial": "Gedeeltelijk",
+        "gap": "In te stellen"
+      },
+      "summary": {
+        "cataloged": "Gecatalogiseerde bronnen",
+        "catalogedValue": "{{cataloged}} van {{sources}}"
+      },
+      "protocols": {
+        "catalog": {
+          "name": "Datacatalogus",
+          "how": "Elke bron die agents lezen, met het domein en de persoon die ervoor verantwoordelijk is.",
+          "facts": "{{cataloged}} van {{sources}} bronnen gecatalogiseerd, {{owned}} met een verantwoordelijke"
+        },
+        "dictionary": {
+          "name": "MDM / Datawoordenboek",
+          "how": "De termen van elke bron en wat ze betekenen, door agents gelezen samen met de tools van de bron.",
+          "facts": "{{described}} bronnen beschreven, {{terms}} termen"
+        },
+        "classification": {
+          "name": "Dataclassificatie",
+          "how": "Openbaar, intern, vertrouwelijk of gevoelig, bij elke aanroep toegepast.",
+          "facts": "{{classified}} van {{sources}} bronnen geclassificeerd"
+        },
+        "lgpd": {
+          "name": "LGPD",
+          "how": "Persoonsgegevens (CPF, CNPJ, kaarten, PIX, e-mail, telefoon) worden herkend en gemaskeerd of tegengehouden voordat ze vertrekken.",
+          "facts": "{{masked}} bronnen gemaskeerd, {{detections}} DLP-detecties"
+        },
+        "rbac": {
+          "name": "Toegangsprofielen (RBAC)",
+          "how": "Rollen voor mensen en per agent alleen de verbindingen en rechten die hij kreeg.",
+          "facts": "{{roles}} rollen, {{agents}} agents"
+        },
+        "masking": {
+          "name": "Maskering",
+          "how": "Vertrouwelijke bronnen bereiken agents gemaskeerd, en DLP kan maskeren wat vertrekt.",
+          "facts": "{{masked}} bronnen gemaskeerd, {{maskedAnswers}} antwoorden gemaskeerd"
+        },
+        "lineage": {
+          "name": "Lineage / Traceerbaarheid",
+          "how": "Elke aanroep legt zijn run vast, de persoon erachter, de tool en de gecatalogiseerde bron die hij las.",
+          "facts": "{{toolCalls}} aanroepen vastgelegd, {{traced}} met hun bron"
+        },
+        "auditTrail": {
+          "name": "Auditlog",
+          "how": "Wie wat deed, wanneer en namens wie, exporteerbaar als CSV of JSON.",
+          "facts": "{{audit}} items"
+        },
+        "quality": {
+          "name": "Datakwaliteit",
+          "how": "Elke oplevering wordt gecontroleerd op haar doel en haar bewijs. De eigen kwaliteit van een bron wordt bij de bron gemeten.",
+          "facts": "{{incidents}} incidenten vastgelegd"
+        },
+        "versioning": {
+          "name": "Dataversiebeheer",
+          "how": "Skills, documenten en bestanden houden hun versies bij. De records van een bron worden bij de bron van versies voorzien.",
+          "facts": "{{skillRevisions}} skillversies"
+        },
+        "retention": {
+          "name": "Databewaring",
+          "how": "Hoe lang elke bron haar gegevens bewaart, vastgelegd in de catalogus.",
+          "facts": "{{retained}} van {{sources}} bronnen met bewaartermijn"
+        },
+        "accessApproval": {
+          "name": "Toegangsgoedkeuring",
+          "how": "Gevoelige bronnen en de acties die je kiest wachten op goedkeuring van een persoon.",
+          "facts": "{{approvals}} goedkeuringsverzoeken, {{sensitive}} gevoelige bronnen"
+        },
+        "observability": {
+          "name": "Waarneembaarheid",
+          "how": "Werk dat mislukte, vastliep of niet kon starten opent een incident met de verantwoordelijke persoon.",
+          "facts": "{{incidents}} incidenten, {{open}} open"
+        },
+        "cybersecurity": {
+          "name": "Cyberveiligheid",
+          "how": "Versleutelde sleutels, afgeschermde computers, toegestane domeinen en pagina's met verborgen instructies worden opgespoord.",
+          "facts": "{{promptInjections}} verborgen instructies opgespoord, {{refusals}} aanroepen gestopt door guardrails"
+        },
+        "agentGovernance": {
+          "name": "Agent- en modelgovernance",
+          "how": "Wat elke agent mag opzoeken, maken en uitvoeren, met goedkeuringen, budgetten en een stopschakelaar.",
+          "facts": "Aantal agents: {{agents}}"
+        }
+      },
+      "catalog": {
+        "title": "Datacatalogus",
+        "lead": "Elke bron die agents lezen: het domein, wie ervoor verantwoordelijk is, wat erin zit en de classificatie. Vertrouwelijke bronnen bereiken agents gemaskeerd. Gevoelige wachten bij elke toegang ook op een persoon.",
+        "empty": "Nog geen verbonden apps of databases. Verbind er een en catalogiseer hem hier.",
+        "uncataloged": "Niet gecatalogiseerd",
+        "kindConnection": "Gekoppelde app",
+        "kindDatabase": "Database",
+        "edit": "Catalogiseren",
+        "domain": "Domein",
+        "domainPlaceholder": "Financiën, Contracten, Marketplace…",
+        "owner": "Verantwoordelijke",
+        "nobody": "Nog niemand",
+        "classification": "Classificatie",
+        "classes": {
+          "none": "Niet geclassificeerd",
+          "publica": "Openbaar",
+          "interna": "Intern",
+          "confidencial": "Vertrouwelijk",
+          "sensivel": "Gevoelig"
+        },
+        "classText": {
+          "publica": "Iedereen mag het zien. Agents lezen het zoals het is.",
+          "interna": "Voor het team. Agents lezen het zoals het is.",
+          "confidencial": "Persoonsgegevens in de antwoorden worden gemaskeerd voordat een agent ze leest.",
+          "sensivel": "Gemaskeerd, en elke toegang wacht op goedkeuring van een persoon."
+        },
+        "retention": "Bewaartermijn bij de bron (dagen)",
+        "retentionText": "Hoe lang de bron deze gegevens bewaart. Hier vastgelegd en door de bron toegepast.",
+        "description": "Wat erin zit",
+        "dictionary": "Woordenboek",
+        "dictionaryText": "Eén term per regel, als term: betekenis. Agents lezen het met de tools van de bron.",
+        "dictionaryPlaceholder": "contractwaarde: de totale waarde van het contract, inclusief addenda",
+        "termsCount": "Woordenboek: {{count}}",
+        "retentionShort": "Bewaartermijn: {{days}} dagen",
+        "saved": "Catalogus opgeslagen."
+      }
     }
   },
   "meetings": {

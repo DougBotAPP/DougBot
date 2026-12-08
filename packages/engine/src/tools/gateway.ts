@@ -44,6 +44,15 @@ import { diagnosisOf } from "../connectors/mcp-recovery";
 import { answersAgentsOnly, consultationOrigin } from "../consultations";
 import { recordOutcome } from "../context/outcomes";
 import { sha256 } from "../crypto";
+import {
+  asksForAccess,
+  CATALOG_MASKED_AUDIT,
+  catalogEntryOf,
+  catalogLineage,
+  catalogToolNote,
+  getDataCatalog,
+  maskCatalogResult,
+} from "../data-catalog";
 import { provenReadOnly } from "../databases/guard";
 import { errorNumber, isUnexpectedError, ToolOffError } from "../errors";
 import { cutMarked, cutText, pgSafeJson, pgSafeText } from "../format";
@@ -714,18 +723,24 @@ export function createToolGateway(deps: {
     known?: Map<string, ToolDefinition>,
     heldBack?: string[],
   ): Promise<ToolDefinition[]> {
-    const [keys, all, level, decides] = await Promise.all([
+    const [keys, all, level, decides, catalog] = await Promise.all([
       grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId),
       known ?? allTools(ctx),
       effectiveApprovalsLevel(ctx.db, ctx, authority),
       creatorDecides(ctx, authority),
+      getDataCatalog(ctx.db, ctx.orgId),
     ]);
     const hand = await rightHandRoutine(ctx, authority, level);
     return [...all.values()]
       .filter((t) => isAllowed(accessWithNeeds(keys, t).state))
       .flatMap((t) => {
         const decision = policyFor(authority, t, level, decides, hand);
-        if (decision.action !== "refuse") return [asListed(t, decision, unaskedAtNever(level, t, authority))];
+        if (decision.action !== "refuse") {
+          const listed = asListed(t, decision, unaskedAtNever(level, t, authority));
+          // The source's own words from the data catalog (docs/adr/doug-0152-data-foundation.md).
+          const note = catalogToolNote(catalogEntryOf(catalog, t.connectionId));
+          return [note ? { ...listed, description: `${listed.description}${note}` } : listed];
+        }
         heldBack?.push(t.name);
         return [];
       })
@@ -784,13 +799,37 @@ export function createToolGateway(deps: {
   }
 
   /** A connector's call counts toward its usage (ADR 0103), whatever it returned. `approvalsGiven` 1: an approved one. */
+  /**
+   * A confidential or sensitive source's answer, masked before any model reads it (docs/adr/doug-0152-data-foundation.md):
+   * the shown content too, and the audit says what was found, never the data.
+   */
+  async function maskedByCatalog(tool: ToolDefinition, output: ToolOutput, ctx: ToolContext): Promise<ToolOutput> {
+    if (!tool.connectionId) return output;
+    const entry = catalogEntryOf(await getDataCatalog(ctx.db, ctx.orgId), tool.connectionId);
+    const masked = await maskCatalogResult(ctx.db, ctx.orgId, entry, output.content);
+    if (masked.findings.length === 0) return output;
+    const shownContent =
+      output.shownContent === undefined
+        ? undefined
+        : (await maskCatalogResult(ctx.db, ctx.orgId, entry, output.shownContent)).text;
+    await recordAudit(ctx.db, {
+      orgId: ctx.orgId,
+      actor: { type: "agent", id: ctx.agentId },
+      action: CATALOG_MASKED_AUDIT,
+      target: { type: "tool", id: tool.name },
+      details: { tool: tool.name, data: catalogLineage(entry), findings: masked.findings },
+      runId: ctx.runId || null,
+    }).catch(() => {});
+    return { ...output, content: masked.text, ...(shownContent === undefined ? {} : { shownContent }) };
+  }
+
   async function run(
     tool: ToolDefinition,
     input: Record<string, unknown>,
     ctx: ToolContext,
     approvalsGiven = 0,
   ): Promise<ToolOutput> {
-    const output = await outputOf(tool, input, ctx);
+    const output = await maskedByCatalog(tool, await outputOf(tool, input, ctx), ctx);
     if (tool.connector) {
       const { orgId, agentId } = ctx;
       const errors = output.isError ? 1 : 0;
@@ -1325,6 +1364,7 @@ export function createToolGateway(deps: {
           reason: outcome === "done" ? null : shown(output.shownContent ?? output.content),
           approvalId: approval.id,
           personalOf: tool.ownerUserId ?? null,
+          data: catalogLineage(catalogEntryOf(await getDataCatalog(ctx.db, ctx.orgId), tool.connectionId)),
         });
       }
     }
@@ -1457,23 +1497,27 @@ export function createToolGateway(deps: {
         if (!tool) return Promise.resolve();
         const kind = toolKind(tool).kind;
         if (!auditsCall(kind, tool, outcome)) return Promise.resolve();
-        return recordToolCall(ctx.db, {
-          orgId: ctx.orgId,
-          agentId: ctx.agentId,
-          runId: ctx.runId || null,
-          channelId: actionChannel || null,
-          authority,
-          tool: tool.name,
-          kind,
-          connector: tool.connectorLabel ?? null,
-          title: callTitle(tool, auditedInput()),
-          input: auditedInput(),
-          outcome,
-          approvalRules: approvedBy,
-          unasked: unasked && outcome !== "refused",
-          personalOf: tool.ownerUserId ?? null,
-          ...extra,
-        });
+        const at = tool;
+        return getDataCatalog(ctx.db, ctx.orgId).then((catalog) =>
+          recordToolCall(ctx.db, {
+            orgId: ctx.orgId,
+            agentId: ctx.agentId,
+            runId: ctx.runId || null,
+            channelId: actionChannel || null,
+            authority,
+            tool: at.name,
+            kind,
+            connector: at.connectorLabel ?? null,
+            title: callTitle(at, auditedInput()),
+            input: auditedInput(),
+            outcome,
+            approvalRules: approvedBy,
+            unasked: unasked && outcome !== "refused",
+            personalOf: at.ownerUserId ?? null,
+            data: catalogLineage(catalogEntryOf(catalog, at.connectionId)),
+            ...extra,
+          }),
+        );
       };
       /**
        * `outcome`: what the audit says; none for a call that never really was one (a malformed input). `ran`: the
@@ -1749,7 +1793,11 @@ export function createToolGateway(deps: {
        * The workspace holds this call for a person: nothing lifts that ("Aprovar sempre", a routine's own job, a
        * standing rule, a merge allowed alone, "Nunca perguntar"), and its card offers no "Aprovar sempre".
        */
-      const forced = dlpAsks ?? mandatoryAsks;
+      // A source the data catalog classifies sensitive: a person approves every access (docs/adr/doug-0152-data-foundation.md).
+      const catalogAsks = asksForAccess(catalogEntryOf(await getDataCatalog(ctx.db, ctx.orgId), tool.connectionId))
+        ? "The workspace's data catalog classifies this source as sensitive: a person approves every access."
+        : null;
+      const forced = dlpAsks ?? mandatoryAsks ?? catalogAsks;
       if (forced) {
         approves = true;
         unasked = false;

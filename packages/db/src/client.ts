@@ -2113,6 +2113,9 @@ export const EXTRA_COLUMNS = [
   // Workspace guardrails and governance: the kill switch, domain and recipient policies, mandatory approvals and DLP
   // (docs/adr/doug-0136-guardrails-and-governance.md).
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "guardrails" jsonb NOT NULL DEFAULT '{}'::jsonb`,
+  // The workspace's data catalog: domain, responsible person, classification, dictionary and retention per data
+  // source (docs/adr/doug-0152-data-foundation.md).
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "data_catalog" jsonb NOT NULL DEFAULT '{}'::jsonb`,
   // Doug Wallet (docs/adr/doug-0135-doug-wallet.md §5, §6, §9): the wallet relay's installations on dougbot.app, this
   // installation's identity there, the metered calls not yet charged, and the services a workspace switched off.
   `CREATE TABLE IF NOT EXISTS "wallet_relay_installations" (

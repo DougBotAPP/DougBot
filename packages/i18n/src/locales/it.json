@@ -25707,7 +25707,8 @@
       "inventory": "Inventario",
       "reviews": "Revisioni",
       "incidents": "Incidenti",
-      "evidence": "Audit"
+      "evidence": "Audit",
+      "data": "Dati"
     },
     "readOnly": "Vedi queste impostazioni. Chi configura lo spazio di lavoro può cambiarle.",
     "save": "Salva",
@@ -26000,6 +26001,132 @@
       "forbidden": "Solo chi configura lo spazio di lavoro, gestisce gli agenti, legge la cronologia o approva le azioni può aprire Controllo.",
       "agentPauseForbidden": "Solo chi gestisce questo agente può metterlo in pausa.",
       "invalid": "Alcune voci non sono valide. Controlla gli elenchi e riprova."
+    },
+    "data": {
+      "title": "Data Foundation: i 15 protocolli",
+      "lead": "Come funziona ora ogni protocollo di governance dei dati in questo workspace. I conteggi di attività coprono gli ultimi {{days}} giorni.",
+      "status": {
+        "active": "Attivo",
+        "partial": "Parziale",
+        "gap": "Da configurare"
+      },
+      "summary": {
+        "cataloged": "Fonti catalogate",
+        "catalogedValue": "{{cataloged}} su {{sources}}"
+      },
+      "protocols": {
+        "catalog": {
+          "name": "Catalogo dati",
+          "how": "Ogni fonte letta dagli agenti, con il suo dominio e la persona che ne risponde.",
+          "facts": "{{cataloged}} fonti catalogate su {{sources}}, {{owned}} con una persona responsabile"
+        },
+        "dictionary": {
+          "name": "MDM / Dizionario dei dati",
+          "how": "I termini di ogni fonte e il loro significato, letti dagli agenti insieme agli strumenti della fonte.",
+          "facts": "{{described}} fonti descritte, {{terms}} termini"
+        },
+        "classification": {
+          "name": "Classificazione dei dati",
+          "how": "Pubblica, interna, riservata o sensibile, applicata a ogni chiamata.",
+          "facts": "{{classified}} fonti classificate su {{sources}}"
+        },
+        "lgpd": {
+          "name": "LGPD",
+          "how": "I dati personali (CPF, CNPJ, carte, PIX, e-mail, telefono) vengono rilevati e mascherati o trattenuti prima di uscire.",
+          "facts": "{{masked}} fonti mascherate, {{detections}} rilevamenti DLP"
+        },
+        "rbac": {
+          "name": "Profili di accesso (RBAC)",
+          "how": "Ruoli per le persone e, per ogni agente, solo le connessioni e i permessi che ha ricevuto.",
+          "facts": "{{roles}} ruoli, {{agents}} agenti"
+        },
+        "masking": {
+          "name": "Mascheramento",
+          "how": "Le fonti riservate arrivano mascherate agli agenti, e il DLP può mascherare ciò che esce.",
+          "facts": "{{masked}} fonti mascherate, {{maskedAnswers}} risposte mascherate"
+        },
+        "lineage": {
+          "name": "Lineage / Tracciabilità",
+          "how": "Ogni chiamata registra la sua esecuzione, la persona dietro, lo strumento e la fonte catalogata che ha letto.",
+          "facts": "{{toolCalls}} chiamate registrate, {{traced}} con la loro fonte"
+        },
+        "auditTrail": {
+          "name": "Registro di audit",
+          "how": "Chi ha fatto cosa, quando e per conto di chi, esportabile in CSV o JSON.",
+          "facts": "{{audit}} voci"
+        },
+        "quality": {
+          "name": "Qualità dei dati",
+          "how": "Ogni consegna viene verificata rispetto al suo obiettivo e alla sua prova. La qualità propria di una fonte si misura alla fonte.",
+          "facts": "{{incidents}} incidenti registrati"
+        },
+        "versioning": {
+          "name": "Versionamento dei dati",
+          "how": "Skill, documenti e file mantengono le loro versioni. I record di una fonte sono versionati alla fonte.",
+          "facts": "{{skillRevisions}} versioni di skill"
+        },
+        "retention": {
+          "name": "Conservazione dei dati",
+          "how": "Per quanto tempo ogni fonte conserva i suoi dati, indicato nel catalogo.",
+          "facts": "{{retained}} fonti su {{sources}} con conservazione"
+        },
+        "accessApproval": {
+          "name": "Approvazione degli accessi",
+          "how": "Le fonti sensibili e le azioni che scegli aspettano l'approvazione di una persona.",
+          "facts": "{{approvals}} richieste di approvazione, {{sensitive}} fonti sensibili"
+        },
+        "observability": {
+          "name": "Osservabilità",
+          "how": "Il lavoro fallito, bloccato o mai partito apre un incidente con la persona responsabile.",
+          "facts": "{{incidents}} incidenti, {{open}} aperti"
+        },
+        "cybersecurity": {
+          "name": "Cybersicurezza",
+          "how": "Chiavi cifrate, computer isolati, domini consentiti e pagine con istruzioni nascoste rilevate.",
+          "facts": "{{promptInjections}} istruzioni nascoste rilevate, {{refusals}} chiamate fermate dai guardrail"
+        },
+        "agentGovernance": {
+          "name": "Governance di agenti e modelli",
+          "how": "Cosa ogni agente può consultare, produrre ed eseguire, con approvazioni, budget e un interruttore di arresto.",
+          "facts": "{{agents}} agenti"
+        }
+      },
+      "catalog": {
+        "title": "Catalogo dati",
+        "lead": "Ogni fonte letta dagli agenti: il suo dominio, chi ne risponde, cosa contiene e la sua classificazione. Le fonti riservate arrivano mascherate agli agenti. Quelle sensibili aspettano anche una persona a ogni accesso.",
+        "empty": "Ancora nessuna app o database collegato. Collegane uno e catalogalo qui.",
+        "uncataloged": "Non catalogata",
+        "kindConnection": "App collegata",
+        "kindDatabase": "Database",
+        "edit": "Cataloga",
+        "domain": "Dominio",
+        "domainPlaceholder": "Finanza, Contratti, Marketplace…",
+        "owner": "Persona responsabile",
+        "nobody": "Ancora nessuno",
+        "classification": "Classificazione",
+        "classes": {
+          "none": "Non classificata",
+          "publica": "Pubblica",
+          "interna": "Interna",
+          "confidencial": "Riservata",
+          "sensivel": "Sensibile"
+        },
+        "classText": {
+          "publica": "Chiunque può vederla. Gli agenti la leggono così com'è.",
+          "interna": "Per il team. Gli agenti la leggono così com'è.",
+          "confidencial": "I dati personali nelle sue risposte vengono mascherati prima che un agente li legga.",
+          "sensivel": "Mascherata, e ogni accesso aspetta l'approvazione di una persona."
+        },
+        "retention": "Conservazione alla fonte (giorni)",
+        "retentionText": "Per quanto tempo la fonte conserva questi dati. Indicata qui e applicata dalla fonte.",
+        "description": "Cosa contiene",
+        "dictionary": "Dizionario",
+        "dictionaryText": "Un termine per riga, come termine: significato. Gli agenti lo leggono con gli strumenti della fonte.",
+        "dictionaryPlaceholder": "valore contrattuale: il valore totale del contratto, addendum inclusi",
+        "termsCount": "Dizionario: {{count}}",
+        "retentionShort": "Conservazione: {{days}} giorni",
+        "saved": "Catalogo salvato."
+      }
     }
   },
   "meetings": {

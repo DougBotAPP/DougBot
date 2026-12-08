@@ -9,6 +9,7 @@ import { useOrg } from "@/components/org-context";
 import { AccessAndLimitsTab } from "./AccessAndLimitsTab";
 import { ApprovalsTab } from "./ApprovalsTab";
 import { AuditPackTab } from "./AuditPackTab";
+import { DataFoundationTab } from "./DataFoundationTab";
 import { IncidentsTab } from "./IncidentsTab";
 import { InventoryTab } from "./InventoryTab";
 import { OverviewTab, RecentEvents } from "./OverviewTab";
@@ -21,6 +22,7 @@ export const GOVERNANCE_TABS = [
   "policies",
   "approvals",
   "access",
+  "data",
   "inventory",
   "reviews",
   "incidents",
@@ -33,10 +35,10 @@ const isGovernanceTab = (v: unknown): v is GovernanceTab => GOVERNANCE_TABS.incl
 
 /**
  * Settings › Governança (docs/adr/doug-0136-guardrails-and-governance.md): one place for what agents may do here, the
- * workspace's kill switch and what the guardrails stopped. The settings page draws its title and lead; the tabs are
+ * workspace's kill switch and what the guardrails stopped. The settings page draws its title and lead; the ten tabs are
  * this section's own, opened on `?tab=` when a link names one. Inventário, Revisões and Incidentes are the AI
- * management system's, and Auditoria its evidence pack (docs/adr/doug-0152-auditable-ai-governance.md, parts 2 and 3).
- * The server decides who reads and who changes each part
+ * management system's, Auditoria its evidence pack (docs/adr/doug-0152-auditable-ai-governance.md, parts 2 and 3), and
+ * Dados the Data Foundation (docs/adr/doug-0152-data-foundation.md). The server decides who reads and who changes each part
  * (`canEdit`, `canPause`, `canManageAgents`…): the tabs only follow what the overview says.
  */
 export function GovernanceSection() {
@@ -73,6 +75,7 @@ export function GovernanceSection() {
           {tab === "policies" && <PoliciesTab overview={data} />}
           {tab === "approvals" && <ApprovalsTab overview={data} />}
           {tab === "access" && <AccessAndLimitsTab overview={data} />}
+          {tab === "data" && <DataFoundationTab overview={data} />}
           {tab === "inventory" && <InventoryTab />}
           {tab === "reviews" && <ReviewsTab />}
           {tab === "incidents" && <IncidentsTab />}
