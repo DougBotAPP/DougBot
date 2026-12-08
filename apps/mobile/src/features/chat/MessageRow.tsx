@@ -59,9 +59,9 @@ import { replyOf } from "@dougbot/client/lib/reply";
 import {
   replyCardDone,
   replyDurationMs,
-  replyShowsFiles,
   replyLineText,
   replyLook,
+  replyShowsFiles,
   replySteps,
 } from "@dougbot/client/lib/reply-details";
 import { decidedBody, reviewDecisionOf } from "@dougbot/client/lib/review-decision";

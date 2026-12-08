@@ -186,9 +186,9 @@ import {
   liveLook,
   replyCardDone,
   replyDurationMs,
-  replyShowsFiles,
   replyLineText,
   replyLook,
+  replyShowsFiles,
   replySteps,
 } from "@dougbot/client/lib/reply-details";
 import { reviewDecisionOf } from "@dougbot/client/lib/review-decision";
