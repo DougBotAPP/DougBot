@@ -240,6 +240,7 @@ export function SidebarSetupDialog({ open, onClose }: { open: boolean; onClose: 
                   aria-label={`${t("contextMenu.moveUp")}: ${t(`shell.${id}`)}`}
                   data-move
                   disabled={i === 0}
+                  data-idle={i === 0 || undefined}
                   onClick={(e) => tools.put(moveShownTool(tools.order, shown, id, -1), e.currentTarget)}
                 />
                 <Button
@@ -250,6 +251,7 @@ export function SidebarSetupDialog({ open, onClose }: { open: boolean; onClose: 
                   aria-label={`${t("contextMenu.moveDown")}: ${t(`shell.${id}`)}`}
                   data-move
                   disabled={i === shown.length - 1}
+                  data-idle={i === shown.length - 1 || undefined}
                   onClick={(e) => tools.put(moveShownTool(tools.order, shown, id, 1), e.currentTarget)}
                 />
               </span>
@@ -283,6 +285,7 @@ export function SidebarSetupDialog({ open, onClose }: { open: boolean; onClose: 
                   icon="chevronUp"
                   aria-label={`${t("contextMenu.moveUp")}: ${sectionName(t, id, personal)}`}
                   disabled={i === 0}
+                  data-idle={i === 0 || undefined}
                   onClick={() => moveShownSection(id, -1)}
                 />
                 <Button
@@ -292,6 +295,7 @@ export function SidebarSetupDialog({ open, onClose }: { open: boolean; onClose: 
                   icon="chevronDown"
                   aria-label={`${t("contextMenu.moveDown")}: ${sectionName(t, id, personal)}`}
                   disabled={i === shownSections.length - 1}
+                  data-idle={i === shownSections.length - 1 || undefined}
                   onClick={() => moveShownSection(id, 1)}
                 />
               </span>

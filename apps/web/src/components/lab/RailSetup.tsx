@@ -50,6 +50,9 @@ export function RailSetupDialog({
           {rows.map((p) => {
             const on = barIds.includes(p.id);
             const at = shownOnBar.indexOf(p.id);
+            // An arrow shows only where it moves something: a page under "…" has no place on the bar to change.
+            const up = on && at > 0;
+            const down = on && at < shownOnBar.length - 1;
             return (
               <li key={p.id} className="sidebar-setup__row" data-page={p.id}>
                 <span className="settings-row__icon" aria-hidden="true">
@@ -74,7 +77,8 @@ export function RailSetupDialog({
                     iconOnly
                     icon="chevronUp"
                     aria-label={`${t("contextMenu.moveUp")}: ${p.label}`}
-                    disabled={!on || at <= 0}
+                    disabled={!up}
+                    data-idle={!up || undefined}
                     onClick={() => save((rail) => moveRailPage(rail, barIds, p.id, -1))}
                   />
                   <Button
@@ -83,7 +87,8 @@ export function RailSetupDialog({
                     iconOnly
                     icon="chevronDown"
                     aria-label={`${t("contextMenu.moveDown")}: ${p.label}`}
-                    disabled={!on || at === shownOnBar.length - 1}
+                    disabled={!down}
+                    data-idle={!down || undefined}
                     onClick={() => save((rail) => moveRailPage(rail, barIds, p.id, 1))}
                   />
                 </span>
