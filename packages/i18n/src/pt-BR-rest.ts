@@ -10711,7 +10711,7 @@ export const ptBRRest = {
         connectionNotFound: "Esse servidor MCP não está mais conectado.",
         notMcpRoutine: "Esta rotina não começa por eventos MCP.",
       },
-    },
+    } as LocaleStrings,
     when: { event: "Quando: {{event}}" },
     form: {
       active: "Ativa: dispara nos horários",
@@ -12873,7 +12873,7 @@ export const ptBRRest = {
       agentForbidden: "Você não pode falar com este agente aqui.",
       tooManyAgents: "Uma chamada pode ter no máximo 5 agentes.",
     },
-  },
+  } as LocaleStrings,
   correctionAsk: {
     title: "Quer que {{name}} refaça ou explique o que faltou?",
     label: "O que faltou",
@@ -18965,7 +18965,7 @@ export const ptBRRest = {
       seq: "Registro nº",
       hash: "Hash",
     },
-  },
+  } as LocaleStrings,
   settings: {
     notOpen: "{{section}} não abre com o seu cargo neste workspace. Quem gerencia os cargos pode liberar para você.",
     nav: "Seções das configurações",

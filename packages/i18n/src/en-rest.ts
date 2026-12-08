@@ -10739,7 +10739,7 @@ export const enRest = {
         connectionNotFound: "This MCP server isn't connected anymore.",
         notMcpRoutine: "This routine doesn't start on MCP events.",
       },
-    },
+    } as unknown as LooseWords,
     when: { event: "When: {{event}}" },
     form: {
       active: "Active: runs on schedule",
@@ -12847,7 +12847,7 @@ export const enRest = {
       agentForbidden: "You can't talk to this agent here.",
       tooManyAgents: "A call can have at most 5 agents.",
     },
-  },
+  } as unknown as LooseWords,
   correctionAsk: {
     title: "Want {{name}} to redo it or explain what was missing?",
     label: "What was missing",
@@ -19062,7 +19062,7 @@ export const enRest = {
       seq: "Record no.",
       hash: "Hash",
     },
-  },
+  } as unknown as LooseWords,
   settings: {
     notOpen: "Your role in this workspace doesn't open {{section}}. Whoever manages roles can open it for you.",
     nav: "Settings sections",
