@@ -179,6 +179,7 @@ import {
   useTheme,
   useToast,
 } from "@/ui";
+import { AndroidBlurTargetProvider } from "@/ui/android/BlurContext";
 import { ComposerFloat, createComposerFloat, PILLS_ROOM } from "@/ui/Composer";
 import { useLightMotion } from "@/ui/motion/light";
 import { router } from "@/ui/navigation";
@@ -3634,142 +3635,149 @@ function Chat({
                 <ChatSkeleton look={rowLook} top={hasPin ? 0 : headerHeight} bottom={composerHeight} />
               ) : null}
             </ChatBlurTarget>
-            {/* The floating day, outside the blur's target so its glass samples the messages under it. */}
-            {loading ? null : <DatePill day={topDay} shown={dayShown} top={hasPin ? 8 : headerHeight + 8} />}
-            {/* No greeting card over the messages (the redesign: nothing floats over the conversation): what arrived
-              since the last visit is marked in the timeline by the quiet "Novas" line. */}
-            {peeking ? null : (
-              <KeyboardStickyView offset={{ opened: lift }} style={styles.composerDock} pointerEvents="box-none">
-                {pullFace ? (
-                  <ChatEndPullRing pull={endPull} face={pullFace.face} color={pullFace.color} label={pullFace.label} />
-                ) : null}
-                {/* Right above the composer and its working line, in the same dock: it rides the keyboard with them and
+            <AndroidBlurTargetProvider value={ANDROID_BLUR ? chatBlurTargetRef : null}>
+              {/* The floating day, outside the blur's target so its glass samples the messages under it. */}
+              {loading ? null : <DatePill day={topDay} shown={dayShown} top={hasPin ? 8 : headerHeight + 8} />}
+              {/* No greeting card over the messages (the redesign: nothing floats over the conversation): what arrived
+                since the last visit is marked in the timeline by the quiet "Novas" line. */}
+              {peeking ? null : (
+                <KeyboardStickyView offset={{ opened: lift }} style={styles.composerDock} pointerEvents="box-none">
+                  {pullFace ? (
+                    <ChatEndPullRing
+                      pull={endPull}
+                      face={pullFace.face}
+                      color={pullFace.color}
+                      label={pullFace.label}
+                    />
+                  ) : null}
+                  {/* Right above the composer and its working line, in the same dock: it rides the keyboard with them and
                   moves with the box in the same frame when the field grows a line (placed from the box's measured
                   height it came a render later). */}
-                {showList &&
-                !fits &&
-                (readHold || (!atEnd && (far || unseen.messages > 0 || unseen.working.length > 0))) ? (
-                  <View style={styles.jumpAt} pointerEvents="box-none">
-                    <ToLatest unseen={unseen} onPress={toEnd} />
-                  </View>
-                ) : null}
-                {/* The "@" picker and the suggestion pills, right above the box and outside it: the box's height insets
+                  {showList &&
+                  !fits &&
+                  (readHold || (!atEnd && (far || unseen.messages > 0 || unseen.working.length > 0))) ? (
+                    <View style={styles.jumpAt} pointerEvents="box-none">
+                      <ToLatest unseen={unseen} onPress={toEnd} />
+                    </View>
+                  ) : null}
+                  {/* The "@" picker and the suggestion pills, right above the box and outside it: the box's height insets
                   the list, and these come and go with each key typed. */}
-                <View style={styles.float} pointerEvents="box-none">
-                  <ComposerFloat slot={composerFloat} />
-                </View>
-                <View
-                  ref={composerRef}
-                  onLayout={onComposerBoxLayout}
-                  style={[styles.composer, { paddingBottom: bottomPad }]}
-                >
-                  {/* The conversation fades under the box: no hard edge above it. */}
-                  <LinearGradient
-                    pointerEvents="none"
-                    colors={[withOpacity(c.bg, 0), withOpacity(c.bg, 0.9), c.bg]}
-                    locations={[0, 0.3, 1]}
-                    style={StyleSheet.absoluteFill}
-                  />
-                  <Connection status={realtime} />
-                  {/* A call with this agent, had here (its bar at the top is on every other screen). */}
-                  <CallVoiceBar channelId={channelId} />
-                  {banner && !org?.deletion ? <NoAiBanner banner={banner} /> : null}
-                  <UnavailableLines notices={notices} />
-                  {/* A request waiting out of view, right above the composer (as on the web), with "Ver" (and the
+                  <View style={styles.float} pointerEvents="box-none">
+                    <ComposerFloat slot={composerFloat} />
+                  </View>
+                  <View
+                    ref={composerRef}
+                    onLayout={onComposerBoxLayout}
+                    style={[styles.composer, { paddingBottom: bottomPad }]}
+                  >
+                    {/* The conversation fades under the box: no hard edge above it. */}
+                    <LinearGradient
+                      pointerEvents="none"
+                      colors={[withOpacity(c.bg, 0), withOpacity(c.bg, 0.9), c.bg]}
+                      locations={[0, 0.3, 1]}
+                      style={StyleSheet.absoluteFill}
+                    />
+                    <Connection status={realtime} />
+                    {/* A call with this agent, had here (its bar at the top is on every other screen). */}
+                    <CallVoiceBar channelId={channelId} />
+                    {banner && !org?.deletion ? <NoAiBanner banner={banner} /> : null}
+                    <UnavailableLines notices={notices} />
+                    {/* A request waiting out of view, right above the composer (as on the web), with "Ver" (and the
                     working line's stop while one agent works); the working line stays in the timeline beside it. */}
-                  {member && awayAsk ? (
-                    <AskBar
-                      away={awayAsk}
-                      onSee={seeAsk}
-                      runs={runs}
-                      consults={lineConsults}
-                      canStop={canStop}
-                      onStop={stopRun}
-                      about={aboutRun}
-                    />
-                  ) : null}
-                  {member && waitingFirst ? (
-                    <WaitingHereBar
-                      count={waitingHere.length}
-                      agentId={waitingFirst.asker?.type === "agent" ? waitingFirst.asker.id : null}
-                      onSee={seeWaiting}
-                    />
-                  ) : null}
-                  {member && activeLongWorks.length > 0 ? (
-                    <ActiveWorkStrip
-                      works={activeLongWorks}
-                      onJump={(id) => {
-                        jumpToMessage(id);
-                      }}
-                    />
-                  ) : null}
-                  {/* The working line is in the timeline (the redesign's `.inline-live`, `WorkRow`), not over the
-                    composer. */}
-                  {org?.deletion ? (
-                    // Being deleted, it reads as ever and takes no message, nor anyone joining (ADR 0088 §7).
-                    <Text variant="footnote" tone="muted" style={styles.readOnly}>
-                      {t("deleting.composer")}
-                    </Text>
-                  ) : member && dmAgent && !canTalk(dmAgent) ? (
-                    <AgentLocked agent={dmAgent} />
-                  ) : member && channel?.can?.post === false ? (
-                    // The channel's exceptions keep me from sending here (ADR 0134): reading stays open.
-                    <Text variant="footnote" tone="muted" style={styles.readOnly}>
-                      {t("channel.perms.readOnlyComposer")}
-                    </Text>
-                  ) : member ? (
-                    <ChatComposer
-                      placeholder={placeholder}
-                      onSend={sendFromField}
-                      working={working}
-                      // GIFs and stickers live in the "+", with the photos: the field only sends.
-                      onPlus={plusFromField}
-                      plusMenu={plusMenuGroups}
-                      media={null}
-                      draftKey={threadId ? `${channelId}:${threadId}` : channelId}
-                      inputNativeID={COMPOSER_INPUT_ID}
-                      {...(suggestions.length > 0 ? { suggestions } : {})}
-                      float={composerFloat}
-                      mentionAt={refQuery}
-                      insertMention={insertRef}
-                      prefill={prefill ?? captionBack}
-                      focusAt={replyAt}
-                      banner={composerBanner}
-                      sendEmpty={pending.length > 0}
-                      {...(canAttach ? { onLongAsFile: longFromField } : {})}
-                      mention={mentionCard}
-                      onType={onType}
-                      orgId={orgId}
-                      channelId={channelId}
-                      agentId={dmAgentId}
-                      threadId={threadId ?? null}
-                      authorId={meId ?? null}
-                      voiceOn={voiceOn}
-                      prepareVoiceSend={prepareVoiceFromField}
-                      onVoiceSent={voiceSentFromField}
-                      liveVoice={controls.liveVoice ? liveVoice : null}
-                      // Where neither live voice nor voice messages are active on a callable chat, show why voice is off.
-                      {...(!controls.liveVoice && controls.callable && !voiceOn ? { voiceOff: voiceOffHint } : {})}
-                    />
-                  ) : (
-                    <>
-                      {admin ? (
-                        <Text variant="footnote" tone="muted" style={styles.readOnly}>
-                          {t("channel.adminReading")}
-                        </Text>
-                      ) : null}
-                      <Button
-                        variant="primary"
-                        wide
-                        label={t("mobile.chat.join")}
-                        disabled={join.isPending}
-                        onPress={() => join.mutate()}
+                    {member && awayAsk ? (
+                      <AskBar
+                        away={awayAsk}
+                        onSee={seeAsk}
+                        runs={runs}
+                        consults={lineConsults}
+                        canStop={canStop}
+                        onStop={stopRun}
+                        about={aboutRun}
                       />
-                    </>
-                  )}
-                </View>
-              </KeyboardStickyView>
-            )}
+                    ) : null}
+                    {member && waitingFirst ? (
+                      <WaitingHereBar
+                        count={waitingHere.length}
+                        agentId={waitingFirst.asker?.type === "agent" ? waitingFirst.asker.id : null}
+                        onSee={seeWaiting}
+                      />
+                    ) : null}
+                    {member && activeLongWorks.length > 0 ? (
+                      <ActiveWorkStrip
+                        works={activeLongWorks}
+                        onJump={(id) => {
+                          jumpToMessage(id);
+                        }}
+                      />
+                    ) : null}
+                    {/* The working line is in the timeline (the redesign's `.inline-live`, `WorkRow`), not over the
+                    composer. */}
+                    {org?.deletion ? (
+                      // Being deleted, it reads as ever and takes no message, nor anyone joining (ADR 0088 §7).
+                      <Text variant="footnote" tone="muted" style={styles.readOnly}>
+                        {t("deleting.composer")}
+                      </Text>
+                    ) : member && dmAgent && !canTalk(dmAgent) ? (
+                      <AgentLocked agent={dmAgent} />
+                    ) : member && channel?.can?.post === false ? (
+                      // The channel's exceptions keep me from sending here (ADR 0134): reading stays open.
+                      <Text variant="footnote" tone="muted" style={styles.readOnly}>
+                        {t("channel.perms.readOnlyComposer")}
+                      </Text>
+                    ) : member ? (
+                      <ChatComposer
+                        placeholder={placeholder}
+                        onSend={sendFromField}
+                        working={working}
+                        // GIFs and stickers live in the "+", with the photos: the field only sends.
+                        onPlus={plusFromField}
+                        plusMenu={plusMenuGroups}
+                        media={null}
+                        draftKey={threadId ? `${channelId}:${threadId}` : channelId}
+                        inputNativeID={COMPOSER_INPUT_ID}
+                        {...(suggestions.length > 0 ? { suggestions } : {})}
+                        float={composerFloat}
+                        mentionAt={refQuery}
+                        insertMention={insertRef}
+                        prefill={prefill ?? captionBack}
+                        focusAt={replyAt}
+                        banner={composerBanner}
+                        sendEmpty={pending.length > 0}
+                        {...(canAttach ? { onLongAsFile: longFromField } : {})}
+                        mention={mentionCard}
+                        onType={onType}
+                        orgId={orgId}
+                        channelId={channelId}
+                        agentId={dmAgentId}
+                        threadId={threadId ?? null}
+                        authorId={meId ?? null}
+                        voiceOn={voiceOn}
+                        prepareVoiceSend={prepareVoiceFromField}
+                        onVoiceSent={voiceSentFromField}
+                        liveVoice={controls.liveVoice ? liveVoice : null}
+                        // Where neither live voice nor voice messages are active on a callable chat, show why voice is off.
+                        {...(!controls.liveVoice && controls.callable && !voiceOn ? { voiceOff: voiceOffHint } : {})}
+                      />
+                    ) : (
+                      <>
+                        {admin ? (
+                          <Text variant="footnote" tone="muted" style={styles.readOnly}>
+                            {t("channel.adminReading")}
+                          </Text>
+                        ) : null}
+                        <Button
+                          variant="primary"
+                          wide
+                          label={t("mobile.chat.join")}
+                          disabled={join.isPending}
+                          onPress={() => join.mutate()}
+                        />
+                      </>
+                    )}
+                  </View>
+                </KeyboardStickyView>
+              )}
+            </AndroidBlurTargetProvider>
           </KeyboardGestureArea>
           <FloatingMenu
             open={menu === "agent" && Boolean(dmAgentId)}
@@ -4103,7 +4111,7 @@ function ChatBlurTarget({
   return (
     <BlurTargetView ref={targetRef} style={styles.grow}>
       <ChatBackdrop accent={accent} />
-      {children}
+      <AndroidBlurTargetProvider value={null}>{children}</AndroidBlurTargetProvider>
     </BlurTargetView>
   );
 }

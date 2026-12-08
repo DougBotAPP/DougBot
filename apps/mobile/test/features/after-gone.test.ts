@@ -53,7 +53,9 @@ test("the sheet is gone when its slide out ends, finished or cut short, unless i
   expect(sheet).toContain("if (!openRef.current) {");
   expect(sheet).not.toContain("if (done) runOnJS(setMounted)(false);");
   // A drag can't take a sheet that is sliding out, and a sheet back on screen before its modal went isn't gone.
-  expect(sheet).toContain("onMoveShouldSetPanResponder: (_e, g) => openRef.current &&");
+  expect(sheet).toContain("live.value = 1;");
+  expect(sheet).toContain("live.value = 0;");
+  expect(sheet).toContain("if (live.value !== 1) return;");
   expect(sheet).toContain("if (goneTimer.current) clearTimeout(goneTimer.current);");
   const host = source("features/shared/SheetHost.tsx");
   expect(host).toContain("afterGone.opened();");

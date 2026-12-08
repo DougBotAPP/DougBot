@@ -50,6 +50,7 @@ import {
   Text,
   useTheme,
 } from "@/ui";
+import { AndroidBlurTargetProvider, useRegisterActiveTabBlurTarget } from "@/ui/android/BlurContext";
 import { liquidHere } from "@/ui/Glass";
 import { glassInk } from "@/ui/glass-look";
 import { useEntranceStyle } from "@/ui/motion/light";
@@ -639,6 +640,7 @@ function Home() {
   // A press on the tab already on show takes the list back to the top, as the tab's page does.
   useScrollToTop(listRef as never);
   const blurTargetRef = useRef<ComponentRef<typeof View>>(null);
+  useRegisterActiveTabBlurTarget(BLUR_TARGETS && androidList ? blurTargetRef : null, focused);
   const headIn = useEntranceStyle(0, focused);
   const bodyIn = useEntranceStyle(1, focused);
   const androidPull = useDougRefresh(
@@ -866,25 +868,27 @@ function Home() {
     <View style={styles.root}>
       {BLUR_TARGETS ? (
         <BlurTargetView ref={blurTargetRef} style={styles.root}>
-          {androidBody}
+          <AndroidBlurTargetProvider value={null}>{androidBody}</AndroidBlurTargetProvider>
         </BlurTargetView>
       ) : (
         <View ref={blurTargetRef} style={styles.root}>
           {androidBody}
         </View>
       )}
-      {showHero ? null : (
-        <SectionErrorBoundary component="PullDoug" screen="/" silent>
-          <PullDoug
-            y={scrollY}
-            top={tabHeaderHeight(safe.top)}
-            refreshing={androidPull.refreshing}
-            done={androidPull.done}
-          />
-        </SectionErrorBoundary>
-      )}
-      <TabTop y={scrollY} paused={!focused} />
-      {foot?.node}
+      <AndroidBlurTargetProvider value={BLUR_TARGETS ? blurTargetRef : null}>
+        {showHero ? null : (
+          <SectionErrorBoundary component="PullDoug" screen="/" silent>
+            <PullDoug
+              y={scrollY}
+              top={tabHeaderHeight(safe.top)}
+              refreshing={androidPull.refreshing}
+              done={androidPull.done}
+            />
+          </SectionErrorBoundary>
+        )}
+        <TabTop y={scrollY} paused={!focused} />
+        {foot?.node}
+      </AndroidBlurTargetProvider>
     </View>
   );
 

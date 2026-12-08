@@ -39,7 +39,7 @@ export const liquidHere = Platform.OS === "ios" && isLiquidGlassAvailable();
 /**
  * The design system's glass (bars, sheets, toasts): a real blur under the theme's glass tint on iOS; on Android 12+
  * the GPU's blur of a sibling `BlurTargetView` (`AndroidBlurTargetProvider`) under a translucent fill and a directional
- * rim, and where there is no target to read (inside a `<Modal>`, before Android 12) a frosted surface with that rim.
+ * rim, and where there is no target to read (inside a Modal, before Android 12) a frosted surface with that rim.
  */
 export function Glass({
   style,
@@ -88,7 +88,7 @@ export function Glass({
           {children}
         </View>
       );
-    // No target to read (a `<Modal>`'s window, Android before 12): frosted, with the rim. A given `opaque` (a sheet's
+    // No target to read (a Modal's window, Android before 12): frosted, with the rim. A given `opaque` (a sheet's
     // veil, a bar's own fill) keeps its fill alone, with no rim around a full-screen scrim.
     return (
       <View

@@ -4,6 +4,7 @@ import { AndroidGlassTabBar } from "@/features/shell/AndroidGlassTabBar";
 import { HIDDEN_TAB_ROUTES, PLACES, SEARCH_TAB_ROUTE } from "@/features/shell/places";
 import { useTabPlaces } from "@/features/shell/useTabPlaces";
 import { useTheme } from "@/ui";
+import { ActiveTabBlurHost } from "@/ui/android/BlurContext";
 import { stageLook } from "@/ui/glass-look";
 
 /**
@@ -16,7 +17,14 @@ export default function AndroidTabsLayout() {
   const { scheme } = useTheme();
   const tabs = useTabPlaces();
   const stage = stageLook(scheme).base;
-  const renderTabBar = useCallback((props: BottomTabBarProps) => <AndroidGlassTabBar {...props} tabs={tabs} />, [tabs]);
+  const renderTabBar = useCallback(
+    (props: BottomTabBarProps) => (
+      <ActiveTabBlurHost>
+        <AndroidGlassTabBar {...props} tabs={tabs} />
+      </ActiveTabBlurHost>
+    ),
+    [tabs],
+  );
   return (
     <Tabs
       screenOptions={{

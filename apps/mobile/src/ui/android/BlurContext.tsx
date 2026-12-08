@@ -17,7 +17,7 @@ export type BlurTargetRef = RefObject<ComponentRef<typeof View> | null>;
 
 /**
  * The `BlurTargetView` the glass here may blur. Null inside the target itself (a glass in the content would blur its
- * own parent) and across a `<Modal>`, which is another window the target can't be read from: there `Glass` stays a
+ * own parent) and across a Modal, which is another window the target can't be read from: there `Glass` stays a
  * frosted surface.
  */
 export const AndroidBlurTargetContext = createContext<BlurTargetRef | null>(null);
