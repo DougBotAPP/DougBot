@@ -137,6 +137,27 @@ describe("an agent's page in simple mode", () => {
     );
   });
 
+  test("Gemini on a computer: the model's name without its level, and the level in its slug as the effort", () => {
+    // The CLI runs the slug's level and never the stored effort, so "medium" stored beside a `-high` slug reads high.
+    const ai = exactAi(agent({ brain: { kind: "antigravity", model: "gemini-4-neon-high" } }), { t, effort: "medium" });
+    expect(ai).toMatchObject({ model: "Gemini 4 Neon", effort: "high" });
+    const listed = exactAi(agent({ brain: { kind: "antigravity", model: "gemini-3.8-flash-low" } }), {
+      t,
+      models: [{ id: "gemini-3.8-flash", label: "Gemini 3.8 Flash" } as Model],
+      effort: "high",
+    });
+    expect(listed).toMatchObject({ model: "Gemini 3.8 Flash", effort: "low" });
+  });
+
+  test("on a key, a name that is only a number without its AI stays whole", () => {
+    const ai = exactAi(agent({ model: "gemini-4-neon", brain: { kind: "model", model: null } }), {
+      t,
+      models: [{ id: "gemini-4-neon", label: "Gemini 4 Neon", provider: "gemini" } as Model],
+      effort: "high",
+    });
+    expect(ai.model).toBe("Gemini 4 Neon");
+  });
+
   test("on a plan or a key with no model chosen: no model named, and no effort (Automático picks both)", () => {
     // `answered` as an older server still sends it: what Automático picked is never read.
     const older = (brain: Record<string, unknown>) => agent({ brain } as unknown as Parameters<typeof agent>[0]);

@@ -1,3 +1,4 @@
+import { geminiLevelOf, slugLabel } from "@dougbot/providers/plans";
 import type { TFunction } from "i18next";
 import type { Agent, AiStatus, Model, OrgSummary } from "../api/types";
 import { type EffortLevel, effortOf } from "./brain-advanced";
@@ -137,18 +138,30 @@ export function exactAi(
   const brain = agent.brain;
   if (brain && brain.kind !== "model") {
     const chosen = brain.model && !isAuto(brain.model) ? brain.model : null;
+    // Gemini on a computer: the level is in the slug (`gemini-4-neon-high`) and is the one that runs, so the model is
+    // named without it ("Gemini 4 Neon") and the effort is that level, not the stored one the CLI never reads.
+    const gemini = chosen && brain.kind === "antigravity" ? geminiLevelOf(chosen) : null;
+    if (gemini) {
+      return {
+        ai: planLabel(t, planOfAccount({ kind: brain.kind, provider: brain.provider ?? null })),
+        model: models.find((m) => m.id === gemini.base)?.label ?? slugLabel(gemini.base),
+        effort: effortOf(brain.kind, gemini.level),
+      };
+    }
     return {
       ai: planLabel(t, planOfAccount({ kind: brain.kind, provider: brain.provider ?? null })),
-      model: chosen,
+      model: chosen ? (models.find((m) => m.id === chosen)?.label ?? chosen) : null,
       effort: chosen ? effortOf(brain.kind, effort) : null,
     };
   }
   const auto = isAuto(agent.model);
   const maker = brain?.maker ?? autoMakerOf(status, agent.id) ?? apiProviderOf(agent.model, models);
   const ai = maker ? providerLabel(maker) : t("brain.auto.label");
-  // "Claude Opus 5.5" beside "IA Claude" reads as "Modelo Opus 5.5": the AI is said once.
+  // "Claude Opus 5.5" beside "IA Claude" reads as "Modelo Opus 5.5": the AI is said once. A name that is only a
+  // number without it ("Gemini 4 Neon" → "4 Neon") keeps it whole.
   const full = models.find((m) => m.id === agent.model)?.label ?? agent.model;
-  const label = full.startsWith(`${ai} `) ? full.slice(ai.length + 1) : full;
+  const rest = full.startsWith(`${ai} `) ? full.slice(ai.length + 1) : null;
+  const label = rest && !/^\d/.test(rest) ? rest : full;
   return {
     ai,
     model: auto ? null : label,
