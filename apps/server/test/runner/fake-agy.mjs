@@ -132,7 +132,14 @@ if (args[0] === "acp" && args[1] === "--login") {
     process.exit(1);
   }
   mkdirSync(dir, { recursive: true });
-  const token = { access_token: "fake-access", refresh_token: "fake-refresh", token_type: "Bearer", home: env.HOME };
+  // `id_token_email`: the Google account, beside the tokens, as 1.5.x keeps it.
+  const token = {
+    access_token: "fake-access",
+    refresh_token: "fake-refresh",
+    token_type: "Bearer",
+    home: env.HOME,
+    id_token_email: "ana@example.com",
+  };
   writeFileSync(
     keychain ?? (env.FAKE_AGY_KEYRING ? keyring : auth),
     JSON.stringify(code.includes("ineligible") ? { ...token, ineligible: true } : token),

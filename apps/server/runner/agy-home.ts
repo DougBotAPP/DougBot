@@ -215,6 +215,17 @@ export function agySignInOf(home: string): AgySignIn | null {
   });
 }
 
+/**
+ * Which Google account the home's sign-in is: the CLI writes it beside the tokens as `id_token_email` (Antigravity CLI
+ * 1.5.x, read off a sign-in file 2026-12-08). Only that word is read, never a token; nothing when the file says none.
+ * Without it every Gemini login looked like any other, and one account signed in again became "Gemini 2".
+ */
+export function agyIdentity(home: string): { email?: string } {
+  const file = readSmallJson(path.join(home, AGY_SIGN_IN_FILE), MAX_SIGN_IN_CHARS);
+  const email = isObject(file) ? file.id_token_email : undefined;
+  return typeof email === "string" && email.length <= 254 && /^[^\s@]+@[^\s@]+$/.test(email) ? { email } : {};
+}
+
 /** A copy of that sign-in in another home: its settings first, then its file. */
 export function placeAgySignIn(home: string, signIn: AgySignIn) {
   writeAgySettings(home, signIn.type, signIn.gcp);

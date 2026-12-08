@@ -27,6 +27,7 @@ import {
   AGY_SIGN_IN_FILE,
   type AgySignIn,
   agyAuthOf,
+  agyIdentity,
   agyKeepsFileToken,
   agyMcpConfig,
   agyRuntimeDir,
@@ -225,7 +226,18 @@ test("the CLI's words: its models, its sign-in status, its sign-in link and its 
   const signedOut =
     "Fetching available models...\nError: Please sign in to view available models. Launch the CLI without arguments to sign in.\n";
   expect(parseAgyStatus(1, signedOut, null)).toEqual({ loggedIn: false });
-  expect(parseAgyStatus(0, "Fetching available models...\n", null)).toEqual({ loggedIn: false });
+  const ineligible =
+    "Error: Eligibility check failed: account not eligible. Please log out (/logout) and log back in (/login).\n";
+  expect(parseAgyStatus(1, ineligible, null)).toEqual({ loggedIn: false });
+  // Words that say nothing of the sign-in leave the account as it was: read as signed out, a working account went out
+  // until its next look, and its owner connected it again as "Gemini 2".
+  expect(parseAgyStatus(0, "Fetching available models...\n", null)).toEqual({ loggedIn: false, statusUnknown: true });
+  const busy = "Fetching available models...\nError: rpc error: code = Unavailable desc = 503 Service Unavailable\n";
+  expect(parseAgyStatus(1, busy, null)).toEqual({ loggedIn: false, statusUnknown: true });
+  expect(parseAgyStatus(1, "Error: dial tcp: lookup cloudcode-pa.googleapis.com: i/o timeout\n", null)).toEqual({
+    loggedIn: false,
+    statusUnknown: true,
+  });
   const login =
     "Open this link in a browser to log in with Google:\r\n\r\n  https://accounts.google.com/o/oauth2/auth?client_id=agy&state=s1\r\n\r\nThen paste the authorization code";
   expect(parseAgyLoginUrl(login)).toBe("https://accounts.google.com/o/oauth2/auth?client_id=agy&state=s1");
@@ -666,14 +678,39 @@ test.skipIf(!posix)(
     const aad = accountCodeAad(id, ORG);
     await m.code(id, aad, await sealSecret(begun.publicKey as string, "4/0AbCdEf-code", aad));
     await waitFor(() => m.status(id).state !== "waiting", 5000);
-    // `agy models` lists its models split by a tab: signed in.
+    // `agy models` lists its models split by a tab: signed in, as the Google account its sign-in file names.
     expect(m.status(id)).toMatchObject({
       state: "done",
-      account: { kind: "antigravity", loggedIn: true, provider: "enterprise" },
+      account: { kind: "antigravity", loggedIn: true, provider: "enterprise", email: "ana@example.com" },
     });
+    // Removed, its folder goes; never `/logout`, which may end that Google account's other logins here too.
+    const log = path.join(home, "agy.log");
+    process.env.FAKE_AGY_LOG = log;
+    expect(await m.remove("antigravity", id)).toBe(true);
+    expect(existsSync(path.join(home, "accounts", "antigravity", id))).toBe(false);
+    const ran = existsSync(log) ? readFileSync(log, "utf8") : "";
+    expect(ran).not.toContain("/logout");
   },
   20_000,
 );
+
+test("which Google account a Gemini sign-in is: the CLI's `id_token_email` beside its tokens, nothing else", () => {
+  const root = tempDir("agy-who-");
+  dirs.push(root);
+  const write = (name: string, v: unknown) => {
+    const home = path.join(root, name);
+    mkdirSync(path.dirname(path.join(home, AGY_SIGN_IN_FILE)), { recursive: true });
+    writeFileSync(path.join(home, AGY_SIGN_IN_FILE), typeof v === "string" ? v : JSON.stringify(v));
+    return home;
+  };
+  // As 1.5.x writes it: the tokens nested, the way it signed in, the email.
+  const real = { token: TOKEN, auth_method: "personal", id_token_email: "Joao@Example.com" };
+  expect(agyIdentity(write("real", real))).toEqual({ email: "Joao@Example.com" });
+  expect(agyIdentity(write("none", TOKEN))).toEqual({});
+  expect(agyIdentity(write("odd", { ...real, id_token_email: "not an email" }))).toEqual({});
+  expect(agyIdentity(write("broken", "{"))).toEqual({});
+  expect(agyIdentity(path.join(root, "nothing"))).toEqual({});
+});
 
 test("off Linux the checks a sign-in passes: the CLI's version, its file in the home, its log line for the switch", () => {
   expect(["agy 1.5.16", "1.5.18", "agy 2.0.0", "1.10.0"].map(agyKeepsFileToken)).toEqual([true, true, true, true]);
@@ -882,6 +919,7 @@ test.skipIf(!posix)(
       id: ACCOUNT,
       kind: "antigravity" as const,
       loggedIn: true,
+      email: "ana@example.com",
       shared: true,
       authMethod: "cli_login" as const,
     };
@@ -904,7 +942,11 @@ test.skipIf(!posix)(
     m.probeUsage([ACCOUNT]);
     await waitFor(() => statSync(path.join(dir, AGY_SIGN_IN_FILE)).size === 0, 5000);
     const grant = (await m.grant("antigravity", ACCOUNT)) ?? undefined;
-    expect(grant).toEqual({ kind: "agy_auth", auth: { ...TOKEN, home: dir }, type: "oauth-personal" });
+    expect(grant).toEqual({
+      kind: "agy_auth",
+      auth: { ...TOKEN, home: dir, id_token_email: "ana@example.com" },
+      type: "oauth-personal",
+    });
     await waitFor(() => m.snapshot()?.[0]?.usage !== undefined, 5000);
     delete process.env.FAKE_AGY_REFRESH_MS;
     const worker = (n: number, given: typeof grant) => {

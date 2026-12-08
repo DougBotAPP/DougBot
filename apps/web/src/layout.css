@@ -1908,6 +1908,28 @@ html:not([data-pointer]) .artifact-tile:has(.artifact-tile__open:focus-visible) 
   --tile-w: 320px;
   --tile-cover: 180px;
 }
+/* A spreadsheet alone in a message is read, not glanced at: the message's width, as tall as its rows
+   (`SheetListCover`), which lay out as a table while there is room and as a list on a phone. */
+.artifact-cards > .artifact-tile[data-kind="spreadsheet"]:only-child {
+  --tile-w: var(--msg-card-w);
+}
+.artifact-cards > .artifact-tile[data-kind="spreadsheet"]:only-child .artifact-tile__cover {
+  height: auto;
+}
+/* Its rows reach the cover's top corner, so Download and More sit on the name's line instead, off the words. */
+.artifact-cards > .artifact-tile[data-kind="spreadsheet"]:only-child .artifact-tile__acts {
+  top: auto;
+  bottom: var(--space-2);
+}
+/* The name keeps clear of them: two buttons, or More alone on a phone. */
+.artifact-cards > .artifact-tile[data-kind="spreadsheet"]:only-child .artifact-tile__foot {
+  padding-right: 96px;
+}
+.artifact-cards
+  > .artifact-tile[data-kind="spreadsheet"]:only-child:has(.artifact-tile__acts > :only-child)
+  .artifact-tile__foot {
+  padding-right: 56px;
+}
 /* "+ N files" after the first tiles, a tile of their size: it opens the viewer on the rest. */
 .artifact-tile--more {
   align-self: stretch;

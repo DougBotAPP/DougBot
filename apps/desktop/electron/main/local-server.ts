@@ -331,11 +331,12 @@ export async function stopPid(pid: number, graceMs: number, gone: () => boolean)
     }
     return;
   }
-  // Closing the pipe is the request.
+  // Closing the pipe is the request. A server this app didn't start (left by an app that ended) has no pipe here,
+  // and nothing else asks it on Windows: waiting would only delay the kill.
   const pipe = stopPipes.get(pid);
   forgetPipe(pid);
   pipe?.end();
-  await waitUntilGone(graceMs, 100);
+  if (pipe) await waitUntilGone(graceMs, 100);
   if (!gone()) {
     await new Promise<void>((resolve) =>
       execFile("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true }, () => resolve()),
@@ -357,26 +358,56 @@ function pidIn(file: string): number | null {
 /** The pid `server.json` names: the server writes it once it listens, in the folder only this person can write. */
 const readyPid = (folder: Folder): number | null => pidIn(folder.ready());
 
-/** A server that `file` names and that still runs (its own command line names `native.js`), with that line. Unix only. */
-function liveServer(file: string): { pid: number; line: string } | null {
-  if (isWindows()) return null;
-  const pid = pidIn(file);
-  if (pid === null || pid === process.pid || !pidAlive(pid)) return null;
+/**
+ * A process's command line: `ps` on a Mac and Linux, CIM through PowerShell on Windows (about a second there, so
+ * only where the app is about to stop or wait on a server, never in the status it polls).
+ */
+function commandLine(pid: number): string | null {
   try {
-    const line = execFileSync("ps", ["-o", "command=", "-p", String(pid)], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    });
-    return line.includes("native.js") ? { pid, line } : null;
+    if (!isWindows()) {
+      return execFileSync("ps", ["-o", "command=", "-p", String(pid)], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      });
+    }
+    return execFileSync(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        `(Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}').CommandLine`,
+      ],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 10_000, windowsHide: true },
+    );
   } catch {
     return null;
   }
 }
 
+/**
+ * A server that `file` names and that still runs (its own command line names `native.js`), with that line.
+ * `slowOk`: Windows reads it too (see `commandLine`); without it, Windows answers null as before.
+ */
+function liveServer(file: string, slowOk = true): { pid: number; line: string } | null {
+  if (isWindows() && !slowOk) return null;
+  const pid = pidIn(file);
+  if (pid === null || pid === process.pid || !pidAlive(pid)) return null;
+  const line = commandLine(pid);
+  return line?.includes("native.js") ? { pid, line } : null;
+}
+
+/** Whether a command line names `folder` (Windows paths compare without case, and either slash). */
+export function namesFolder(line: string, folder: string, windows: boolean): boolean {
+  if (!windows) return line.includes(folder);
+  const plain = (text: string) => text.replaceAll("/", "\\").toLowerCase();
+  return plain(line).includes(plain(folder));
+}
+
 /** A server of this folder that `file` names and that still runs: its own command line names `native.js` and this folder. */
-function folderServer(folder: Folder, file: string): number | null {
-  const live = liveServer(file);
-  return live?.line.includes(folder.path) ? live.pid : null;
+function folderServer(folder: Folder, file: string, slowOk = true): number | null {
+  const live = liveServer(file, slowOk);
+  return live && namesFolder(live.line, folder.path, isWindows()) ? live.pid : null;
 }
 
 /**
@@ -788,7 +819,7 @@ export function status(welcome: boolean): LocalServerStatus {
   const pub = configured ? originOf(configured) : null;
   const reach = pub?.startsWith("https://") ?? false;
   const ready = readReady(f);
-  const serving = welcome && kind === "terminal" && folderServer(f, f.ready()) !== null;
+  const serving = welcome && kind === "terminal" && folderServer(f, f.ready(), false) !== null;
   // Only while its own server holds the port: anything else listening there must never see the claim.
   let claim: string | null = null;
   if (serving) {
