@@ -165,9 +165,24 @@ function themeChoice(): "light" | "dark" | "system" {
   return saved === "light" || saved === "system" ? saved : "dark";
 }
 
-/** `pageReady` once the screen just rendered is on the glass (two frames on): a first screen's mount effect. */
+/**
+ * A window that gives the page no frames (a system that counts it as covered or hidden) never runs the two frames:
+ * `pageReady` goes this long after anyway, or the app's cover would stay over a page that is there.
+ */
+export const PAINT_FALLBACK_MS = 1000;
+
+/** `pageReady` once the screen just rendered is on the glass (two frames on, or `PAINT_FALLBACK_MS`): a first screen's mount effect. Once. */
 export function pageReadyAfterPaint() {
-  if (inDesktopApp()) requestAnimationFrame(() => requestAnimationFrame(pageReady));
+  if (!inDesktopApp()) return;
+  let sent = false;
+  const send = () => {
+    if (sent) return;
+    sent = true;
+    clearTimeout(fallback);
+    pageReady();
+  };
+  const fallback = setTimeout(send, PAINT_FALLBACK_MS);
+  requestAnimationFrame(() => requestAnimationFrame(send));
 }
 
 /** How long the cover waits, once the first screen painted, for its first data before it goes anyway. */
