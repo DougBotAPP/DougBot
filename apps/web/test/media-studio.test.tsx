@@ -68,7 +68,7 @@ describe("a generated picture in the chat", () => {
     const created = await api.artifacts.create(ORG_ID, {
       title: "Imagem: um cão em Paris",
       channelId: ENG_ID,
-      content: { kind: "markdown", markdown: "-" },
+      content: { kind: "document", markdown: "-" },
     });
     const base = await api.artifacts.get(ORG_ID, created.id);
     api.artifacts.get = async () =>
