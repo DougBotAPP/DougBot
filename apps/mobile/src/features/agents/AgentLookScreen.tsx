@@ -35,6 +35,8 @@ import { useColors, useDirectory, useErrorToast, useMeId, useOrgId } from "../sh
 import {
   AGENT_COLORS,
   AGENT_EYES,
+  AGENT_FIGURES,
+  AGENT_MATERIALS,
   AGENT_SHAPES,
   type AgentAccessory,
   type AgentColor,
@@ -127,7 +129,9 @@ function AgentLookForm({ agent, rightHand, canEditLook }: { agent: Agent; rightH
     (look.color !== initialLook.color ||
       look.eyes !== initialLook.eyes ||
       look.accessory !== initialLook.accessory ||
-      look.shape !== initialLook.shape);
+      look.shape !== initialLook.shape ||
+      look.figure !== initialLook.figure ||
+      look.material !== initialLook.material);
 
   const changed = nameChanged || handleChanged || roleChanged || lookChanged;
   const valid = (!canEditLook || (name.trim().length > 0 && handleOk)) && !update.isPending;
@@ -142,9 +146,11 @@ function AgentLookForm({ agent, rightHand, canEditLook }: { agent: Agent; rightH
 
   const pickLook = (patch: Partial<FullLook>) => {
     tapHaptic();
+    // A material alone keeps the bot the agent is (a team's bot stays that bot); any other part picks its form too.
+    const materialOnly = Object.keys(patch).every((k) => k === "material");
     setLook((prev) => ({
       ...prev,
-      shape: prev.shape ?? fallbackShape,
+      ...(materialOnly ? {} : { shape: prev.shape ?? fallbackShape }),
       ...patch,
     }));
   };
@@ -273,6 +279,8 @@ function AgentLookForm({ agent, rightHand, canEditLook }: { agent: Agent; rightH
       eyes: look.eyes,
       ...(look.accessory !== "none" ? { accessory: look.accessory } : { accessory: undefined }),
       ...(look.shape ? { shape: look.shape } : {}),
+      ...(look.figure ? { figure: look.figure } : { figure: undefined }),
+      ...(look.material ? { material: look.material } : {}),
       name: name.trim() || agent.name,
       handle: handle || agent.handle,
       ...(role.trim() ? { role: role.trim() } : {}),
@@ -446,8 +454,60 @@ export function LookPickers({
     if (isHexColor(cleaned)) onPick({ color: cleaned.toLowerCase() as AgentColor });
   };
 
+  // What every tile draws besides the part it offers: the form or figure picked, the color, the eyes.
+  const drawn = {
+    color: look.color,
+    eyes: look.eyes,
+    shape: activeShape,
+    ...(look.figure ? { figure: look.figure } : {}),
+  };
+  const nowMaterial = look.material ?? "vidro";
   return (
     <>
+      <GroupedHeader>{t("look.material")}</GroupedHeader>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.choiceRow}
+        accessibilityRole="radiogroup"
+        accessibilityLabel={t("look.material")}
+      >
+        {AGENT_MATERIALS.map((material) => {
+          const selected = nowMaterial === material;
+          return (
+            <PressScale
+              key={material}
+              to={0.95}
+              disabled={disabled}
+              accessibilityRole="radio"
+              accessibilityLabel={t(`look.materials.${material}`)}
+              accessibilityState={{ checked: selected }}
+              onPress={() => onPick({ material })}
+              style={[
+                styles.choiceTile,
+                {
+                  backgroundColor: c.raised,
+                  borderColor: selected ? c.ink : c.line,
+                },
+              ]}
+              contentStyle={styles.choiceTileInner}
+            >
+              <AgentAvatar
+                agent={{
+                  ...drawn,
+                  ...(look.accessory !== "none" ? { accessory: look.accessory } : {}),
+                  material,
+                }}
+                size={44}
+              />
+              <Text variant="footnote" tone={selected ? "ink" : "muted"} numberOfLines={1}>
+                {t(`look.materials.${material}`)}
+              </Text>
+            </PressScale>
+          );
+        })}
+      </ScrollView>
+
       <GroupedHeader>{`${t("look.color")} · ${t(`look.colors.${colorKey(look.color)}`)}`}</GroupedHeader>
       <View
         style={[styles.card, { backgroundColor: c.raised, borderColor: c.line }]}
@@ -538,7 +598,7 @@ export function LookPickers({
         accessibilityLabel={t("look.shape")}
       >
         {AGENT_SHAPES.map((shape) => {
-          const selected = activeShape === shape;
+          const selected = !look.figure && activeShape === shape;
           return (
             <PressScale
               key={shape}
@@ -547,7 +607,7 @@ export function LookPickers({
               accessibilityRole="radio"
               accessibilityLabel={t(`look.shapes.${shape}`)}
               accessibilityState={{ checked: selected }}
-              onPress={() => onPick({ shape })}
+              onPress={() => onPick({ shape, figure: undefined })}
               style={[
                 styles.choiceTile,
                 {
@@ -569,6 +629,44 @@ export function LookPickers({
               />
               <Text variant="footnote" tone={selected ? "ink" : "muted"} numberOfLines={1}>
                 {t(`look.shapes.${shape}`)}
+              </Text>
+            </PressScale>
+          );
+        })}
+        {AGENT_FIGURES.map((figure) => {
+          const selected = look.figure === figure;
+          return (
+            <PressScale
+              key={figure}
+              to={0.95}
+              disabled={disabled}
+              accessibilityRole="radio"
+              accessibilityLabel={t(`look.figures.${figure}`)}
+              accessibilityState={{ checked: selected }}
+              // Older apps draw a look by its `shape` alone: the bare form keeps them on its color and eyes.
+              onPress={() => onPick({ shape: "squircle", figure })}
+              style={[
+                styles.choiceTile,
+                {
+                  backgroundColor: c.raised,
+                  borderColor: selected ? c.ink : c.line,
+                },
+              ]}
+              contentStyle={styles.choiceTileInner}
+            >
+              <AgentAvatar
+                agent={{
+                  color: look.color,
+                  eyes: look.eyes,
+                  ...(look.accessory !== "none" ? { accessory: look.accessory } : {}),
+                  shape: "squircle",
+                  figure,
+                }}
+                size={44}
+                live={false}
+              />
+              <Text variant="footnote" tone={selected ? "ink" : "muted"} numberOfLines={1}>
+                {t(`look.figures.${figure}`)}
               </Text>
             </PressScale>
           );
@@ -603,7 +701,7 @@ export function LookPickers({
               ]}
               contentStyle={styles.choiceTileInner}
             >
-              <AgentAvatar agent={{ color: look.color, eyes, shape: activeShape }} size={44} live={false} />
+              <AgentAvatar agent={{ ...drawn, eyes }} size={44} live={false} />
               <Text variant="footnote" tone={selected ? "ink" : "muted"} numberOfLines={1}>
                 {t(`look.eyesNames.${eyes}`)}
               </Text>
@@ -645,11 +743,7 @@ export function LookPickers({
                   <Icon name="x" size={20} color={c.muted} />
                 </View>
               ) : (
-                <AgentAvatar
-                  agent={{ color: look.color, eyes: look.eyes, accessory, shape: activeShape }}
-                  size={44}
-                  live={false}
-                />
+                <AgentAvatar agent={{ ...drawn, accessory }} size={44} live={false} />
               )}
               <Text variant="footnote" tone={selected ? "ink" : "muted"} numberOfLines={1}>
                 {t(`look.accessories.${accessory}`)}

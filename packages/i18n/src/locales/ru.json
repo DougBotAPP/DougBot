@@ -27662,6 +27662,34 @@
       "moeda": "Монета",
       "hexagono": "Шестиугольник"
     },
+    "material": "Материал",
+    "materials": {
+      "vidro": "Стекло",
+      "pelucia": "Плюш",
+      "chapado": "Плоский"
+    },
+    "figures": {
+      "balao": "Облачко",
+      "lampada": "Лампочка",
+      "foguete": "Ракета",
+      "nuvem": "Облако",
+      "cadeado": "Замок",
+      "trofeu": "Кубок",
+      "lupa": "Лупа",
+      "engrenagem": "Шестерёнка",
+      "casa": "Дом",
+      "calendario": "Календарь",
+      "camera": "Камера",
+      "coracao": "Сердце",
+      "estrela": "Звезда",
+      "gato": "Кот",
+      "xicara": "Чашка",
+      "maleta": "Портфель",
+      "chama": "Пламя",
+      "diamante": "Алмаз",
+      "pino": "Булавка",
+      "sino": "Колокольчик"
+    },
     "eyesNames": {
       "round": "Круглые",
       "dots": "Точки",

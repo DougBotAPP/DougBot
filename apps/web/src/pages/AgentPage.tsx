@@ -330,7 +330,8 @@ function AgentProfile({
   const ownerFirst = agent.ownerUserId ? (dir.memberById.get(agent.ownerUserId)?.name.split(/\s+/)[0] ?? null) : null;
   const lookText = (l: Look) =>
     [
-      ...(l.shape ? [t(`look.shapes.${l.shape}`)] : []),
+      ...(l.figure ? [t(`look.figures.${l.figure}`)] : l.shape ? [t(`look.shapes.${l.shape}`)] : []),
+      ...(l.material ? [t(`look.materials.${l.material}`)] : []),
       t(`look.colors.${colorKey(l.color)}`),
       t(`look.eyesNames.${l.eyes}`),
       ...(l.accessory !== "none" ? [t(`look.accessories.${l.accessory}`)] : []),

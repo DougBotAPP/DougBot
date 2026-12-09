@@ -510,6 +510,35 @@ export const AgentAppearance = z
       .enum(["squircle", "quadrado", "petala", "monitor", "torre", "moeda", "hexagono"])
       .optional()
       .openapi({ description: "The DougBot's form; set, the bot draws as picked (color, eyes, accessory)." }),
+    figure: z
+      .enum([
+        "balao",
+        "lampada",
+        "foguete",
+        "nuvem",
+        "cadeado",
+        "trofeu",
+        "lupa",
+        "engrenagem",
+        "casa",
+        "calendario",
+        "camera",
+        "coracao",
+        "estrela",
+        "gato",
+        "xicara",
+        "maleta",
+        "chama",
+        "diamante",
+        "pino",
+        "sino",
+      ])
+      .optional()
+      .openapi({ description: "A free figure of the avatar kit, drawn instead of `shape`." }),
+    material: z
+      .enum(["vidro", "pelucia", "chapado"])
+      .optional()
+      .openapi({ description: "The body's material: glass (the default), plush or flat." }),
   })
   .openapi("AgentAppearance");
 

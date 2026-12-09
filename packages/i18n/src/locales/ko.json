@@ -25488,6 +25488,34 @@
       "moeda": "동전",
       "hexagono": "육각형"
     },
+    "material": "소재",
+    "materials": {
+      "vidro": "유리",
+      "pelucia": "봉제",
+      "chapado": "플랫"
+    },
+    "figures": {
+      "balao": "말풍선",
+      "lampada": "전구",
+      "foguete": "로켓",
+      "nuvem": "구름",
+      "cadeado": "자물쇠",
+      "trofeu": "트로피",
+      "lupa": "돋보기",
+      "engrenagem": "톱니바퀴",
+      "casa": "집",
+      "calendario": "달력",
+      "camera": "카메라",
+      "coracao": "하트",
+      "estrela": "별",
+      "gato": "고양이",
+      "xicara": "컵",
+      "maleta": "서류 가방",
+      "chama": "불꽃",
+      "diamante": "다이아몬드",
+      "pino": "핀",
+      "sino": "종"
+    },
     "eyesNames": {
       "round": "동그란 눈",
       "dots": "점 눈",

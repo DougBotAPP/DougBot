@@ -27045,6 +27045,34 @@
       "moeda": "Pièce",
       "hexagono": "Hexagone"
     },
+    "material": "Matière",
+    "materials": {
+      "vidro": "Verre",
+      "pelucia": "Peluche",
+      "chapado": "Plat"
+    },
+    "figures": {
+      "balao": "Bulle",
+      "lampada": "Ampoule",
+      "foguete": "Fusée",
+      "nuvem": "Nuage",
+      "cadeado": "Cadenas",
+      "trofeu": "Trophée",
+      "lupa": "Loupe",
+      "engrenagem": "Engrenage",
+      "casa": "Maison",
+      "calendario": "Calendrier",
+      "camera": "Appareil photo",
+      "coracao": "Cœur",
+      "estrela": "Étoile",
+      "gato": "Chat",
+      "xicara": "Tasse",
+      "maleta": "Mallette",
+      "chama": "Flamme",
+      "diamante": "Diamant",
+      "pino": "Épingle",
+      "sino": "Cloche"
+    },
     "eyesNames": {
       "round": "Ronds",
       "dots": "Points",

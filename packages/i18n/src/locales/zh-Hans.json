@@ -25666,6 +25666,34 @@
       "moeda": "硬币",
       "hexagono": "六边形"
     },
+    "material": "材质",
+    "materials": {
+      "vidro": "玻璃",
+      "pelucia": "毛绒",
+      "chapado": "扁平"
+    },
+    "figures": {
+      "balao": "对话气泡",
+      "lampada": "灯泡",
+      "foguete": "火箭",
+      "nuvem": "云",
+      "cadeado": "挂锁",
+      "trofeu": "奖杯",
+      "lupa": "放大镜",
+      "engrenagem": "齿轮",
+      "casa": "房子",
+      "calendario": "日历",
+      "camera": "相机",
+      "coracao": "爱心",
+      "estrela": "星星",
+      "gato": "猫",
+      "xicara": "杯子",
+      "maleta": "公文包",
+      "chama": "火焰",
+      "diamante": "钻石",
+      "pino": "图钉",
+      "sino": "铃铛"
+    },
     "eyesNames": {
       "round": "圆眼",
       "dots": "豆豆眼",

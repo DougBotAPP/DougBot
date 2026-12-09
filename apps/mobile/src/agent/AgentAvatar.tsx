@@ -145,9 +145,17 @@ function AgentAvatarView({
         role: agent.role,
         builtin: agent.builtin,
         id: agent.id ?? agent.color,
-        look: agent.shape
-          ? { shape: agent.shape, color: agent.color, eyes: agent.eyes, accessory: agent.accessory }
-          : null,
+        look:
+          agent.shape || agent.figure || agent.material
+            ? {
+                shape: agent.shape,
+                figure: agent.figure,
+                material: agent.material,
+                color: agent.color,
+                eyes: agent.eyes,
+                accessory: agent.accessory,
+              }
+            : null,
       }),
     [
       agent.name,
@@ -158,6 +166,8 @@ function AgentAvatarView({
       agent.id,
       agent.color,
       agent.shape,
+      agent.figure,
+      agent.material,
       agent.eyes,
       agent.accessory,
     ],
@@ -197,7 +207,14 @@ function AgentAvatarView({
           ]}
         />
       ) : (
-        <BotVivoMobile spec={spec} estado={estado} size={size} seedKey={seedKey} live={live} />
+        <BotVivoMobile
+          spec={spec}
+          estado={estado}
+          size={size}
+          seedKey={seedKey}
+          live={live}
+          material={bot.materialDoKit}
+        />
       )}
     </View>
   );
@@ -225,6 +242,8 @@ export const AgentAvatar = memo(
     a.agent.builtin === b.agent.builtin &&
     a.agent.photo === b.agent.photo &&
     a.agent.shape === b.agent.shape &&
+    a.agent.figure === b.agent.figure &&
+    a.agent.material === b.agent.material &&
     a.agent.eyes === b.agent.eyes &&
     a.agent.accessory === b.agent.accessory,
 );

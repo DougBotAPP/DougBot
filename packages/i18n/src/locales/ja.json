@@ -25496,6 +25496,34 @@
       "moeda": "コイン",
       "hexagono": "六角形"
     },
+    "material": "素材",
+    "materials": {
+      "vidro": "ガラス",
+      "pelucia": "ぬいぐるみ",
+      "chapado": "フラット"
+    },
+    "figures": {
+      "balao": "吹き出し",
+      "lampada": "電球",
+      "foguete": "ロケット",
+      "nuvem": "雲",
+      "cadeado": "南京錠",
+      "trofeu": "トロフィー",
+      "lupa": "虫めがね",
+      "engrenagem": "歯車",
+      "casa": "家",
+      "calendario": "カレンダー",
+      "camera": "カメラ",
+      "coracao": "ハート",
+      "estrela": "星",
+      "gato": "猫",
+      "xicara": "カップ",
+      "maleta": "ブリーフケース",
+      "chama": "炎",
+      "diamante": "ダイヤモンド",
+      "pino": "ピン",
+      "sino": "ベル"
+    },
     "eyesNames": {
       "round": "まる",
       "dots": "ドット",

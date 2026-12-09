@@ -419,7 +419,8 @@
       "meetings.hub.schedule.minutes",
       "audit.integrity.hash",
       "governance.data.protocols.lgpd.name",
-      "liveVoice.settings.gemini"
+      "liveVoice.settings.gemini",
+      "look.material"
     ],
     "es": [
       "wallet.title",
@@ -792,7 +793,8 @@
       "audit.integrity.hash",
       "governance.data.protocols.lgpd.name",
       "liveVoice.settings.gemini",
-      "mediaGen.videos"
+      "mediaGen.videos",
+      "look.material"
     ],
     "fr": [
       "wallet.title",
@@ -2037,7 +2039,8 @@
       "mediaGen.videos",
       "mediaGen.viewerDetails",
       "mediaGen.viewerPrompt",
-      "mediaGen.viewerFormat"
+      "mediaGen.viewerFormat",
+      "look.material"
     ],
     "it": [
       "agentFront.account",

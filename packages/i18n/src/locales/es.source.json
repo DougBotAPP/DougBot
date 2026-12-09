@@ -63267,6 +63267,78 @@
   "look.shapes.hexagono": {
     "value": "Hexagon"
   },
+  "look.material": {
+    "value": "Material"
+  },
+  "look.materials.vidro": {
+    "value": "Glass"
+  },
+  "look.materials.pelucia": {
+    "value": "Plush"
+  },
+  "look.materials.chapado": {
+    "value": "Flat"
+  },
+  "look.figures.balao": {
+    "value": "Bubble"
+  },
+  "look.figures.lampada": {
+    "value": "Light bulb"
+  },
+  "look.figures.foguete": {
+    "value": "Rocket"
+  },
+  "look.figures.nuvem": {
+    "value": "Raincloud"
+  },
+  "look.figures.cadeado": {
+    "value": "Padlock"
+  },
+  "look.figures.trofeu": {
+    "value": "Trophy"
+  },
+  "look.figures.lupa": {
+    "value": "Magnifier"
+  },
+  "look.figures.engrenagem": {
+    "value": "Gear"
+  },
+  "look.figures.casa": {
+    "value": "House"
+  },
+  "look.figures.calendario": {
+    "value": "Calendar"
+  },
+  "look.figures.camera": {
+    "value": "Camera"
+  },
+  "look.figures.coracao": {
+    "value": "Heart"
+  },
+  "look.figures.estrela": {
+    "value": "Star"
+  },
+  "look.figures.gato": {
+    "value": "Cat"
+  },
+  "look.figures.xicara": {
+    "value": "Cup"
+  },
+  "look.figures.maleta": {
+    "value": "Briefcase"
+  },
+  "look.figures.chama": {
+    "value": "Flame"
+  },
+  "look.figures.diamante": {
+    "value": "Diamond"
+  },
+  "look.figures.pino": {
+    "value": "Pin"
+  },
+  "look.figures.sino": {
+    "value": "Bell"
+  },
   "look.eyesNames.round": {
     "value": "Round"
   },

@@ -1777,7 +1777,12 @@ function NewAgentFlow({
                 </span>
                 <span className="small muted">
                   {[
-                    ...(look.shape ? [t(`look.shapes.${look.shape}`)] : []),
+                    ...(look.figure
+                      ? [t(`look.figures.${look.figure}`)]
+                      : look.shape
+                        ? [t(`look.shapes.${look.shape}`)]
+                        : []),
+                    ...(look.material ? [t(`look.materials.${look.material}`)] : []),
                     t(`look.colors.${colorKey(look.color)}`),
                     t(`look.eyesNames.${look.eyes}`),
                     ...(look.accessory !== "none" ? [t(`look.accessories.${look.accessory}`)] : []),

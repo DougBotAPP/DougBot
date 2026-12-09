@@ -313,6 +313,8 @@ export function registerManageTools(deps: AppsToolDeps, p: AppPrincipal, tool: R
           ...(look
             ? {
                 appearance: {
+                  // What the tool doesn't name (a form, a figure, a material picked in the app) stays as it was.
+                  ...now,
                   color: args.avatar_color ?? now?.color ?? AGENT_LOOK.colors[0],
                   eyes: args.avatar_eyes ?? now?.eyes ?? AGENT_LOOK.eyes[0],
                   accessory: args.avatar_accessory ?? now?.accessory ?? "none",

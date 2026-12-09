@@ -26412,6 +26412,34 @@
       "moeda": "Munt",
       "hexagono": "Zeshoek"
     },
+    "material": "Materiaal",
+    "materials": {
+      "vidro": "Glas",
+      "pelucia": "Pluche",
+      "chapado": "Vlak"
+    },
+    "figures": {
+      "balao": "Tekstballon",
+      "lampada": "Gloeilamp",
+      "foguete": "Raket",
+      "nuvem": "Wolk",
+      "cadeado": "Hangslot",
+      "trofeu": "Trofee",
+      "lupa": "Vergrootglas",
+      "engrenagem": "Tandwiel",
+      "casa": "Huis",
+      "calendario": "Kalender",
+      "camera": "Fototoestel",
+      "coracao": "Hart",
+      "estrela": "Ster",
+      "gato": "Kat",
+      "xicara": "Kopje",
+      "maleta": "Aktetas",
+      "chama": "Vlam",
+      "diamante": "Diamant",
+      "pino": "Punaise",
+      "sino": "Bel"
+    },
     "eyesNames": {
       "round": "Rond",
       "dots": "Stippen",

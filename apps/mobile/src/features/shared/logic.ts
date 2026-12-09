@@ -6,6 +6,7 @@
 
 import { isFeminineName } from "@dougbot/client/lib/grammar";
 import { plainLine } from "@dougbot/client/lib/markdown";
+import { AGENT_FIGURES, AGENT_MATERIALS, type AgentFigure, type AgentMaterial } from "@dougbot/tokens/look";
 import { type AgentColorName, isHexColor } from "@dougbot/ui/agent/engine";
 
 /** The preset colors; a custom "#rrggbb" ("Personalizar") is a color too. */
@@ -34,6 +35,8 @@ export const ALL_ACCESSORIES: readonly AgentAccessory[] = [...AGENT_ACCESSORIES,
 /** The DougBot's forms (the web's `AGENT_SHAPES`): a look with one draws as picked. */
 export const AGENT_SHAPES = ["squircle", "quadrado", "petala", "monitor", "torre", "moeda", "hexagono"] as const;
 export type AgentShape = (typeof AGENT_SHAPES)[number];
+/** The kit's free figures and the body's materials: one list for every app (`@dougbot/tokens/look`). */
+export { AGENT_FIGURES, AGENT_MATERIALS, type AgentFigure, type AgentMaterial };
 
 export interface AgentLook {
   color: AgentColor;
@@ -47,6 +50,10 @@ export interface AgentLook {
   builtin?: string | null;
   photo?: string | null;
   shape?: AgentShape;
+  /** A free figure of the kit, drawn instead of `shape`. */
+  figure?: AgentFigure;
+  /** The body's material (glass, plush or flat). */
+  material?: AgentMaterial;
 }
 
 const pick = <T extends string>(list: readonly T[], v: unknown): T | undefined =>
@@ -75,6 +82,8 @@ export function agentLook(
   const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const accessory = pick(ALL_ACCESSORIES, o.accessory);
   const shape = pick(AGENT_SHAPES, o.shape);
+  const figure = pick(AGENT_FIGURES, o.figure);
+  const material = pick(AGENT_MATERIALS, o.material);
   const text = (v: unknown) => (typeof v === "string" && v ? v : undefined);
   const id = text(agent?.id);
   const name = text(agent?.name);
@@ -93,6 +102,8 @@ export function agentLook(
     ...(builtin ? { builtin } : {}),
     ...(photo ? { photo } : {}),
     ...(shape ? { shape } : {}),
+    ...(figure ? { figure } : {}),
+    ...(material ? { material } : {}),
   };
 }
 
