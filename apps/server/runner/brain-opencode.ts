@@ -6,7 +6,12 @@ import type { CommandProfile } from "@dougbot/adapters/command-policy";
 import type { AgentScope, BrainSteerReply, CliMcpTurnPolicy } from "@dougbot/adapters/machine-protocol";
 import { isAccountId } from "@dougbot/adapters/machine-protocol";
 import { redactSecrets } from "@dougbot/adapters/secret-box";
-import { OPENCODE_DEFAULT_MODEL, OPENCODE_KEY_PROVIDERS, opencodeKeyReaches } from "@dougbot/providers/plans";
+import {
+  OPENCODE_DEFAULT_MODEL,
+  OPENCODE_GO_DEFAULT_MODEL,
+  OPENCODE_KEY_PROVIDERS,
+  opencodeKeyReaches,
+} from "@dougbot/providers/plans";
 import { ACCOUNT_MISSING_MESSAGE, accountEnv, opencodeKeyOf, withoutSignIns } from "./accounts";
 import { ACP_METHOD_NOT_FOUND, ACP_PROTOCOL_VERSION, AcpConnection, AcpError } from "./acp";
 import {
@@ -22,6 +27,7 @@ import { killTree } from "./exec";
 import { cliSpawn, envValue, OPENCODE_BIN } from "./executors";
 import { CODEX_MCP_ENV, CODEX_MCP_SERVER, redactDeep } from "./mcp";
 import { resolveForAgent } from "./paths";
+import { fetchPlanKeyUsage } from "./plan-usage";
 import type { Spawn } from "./scope-gate";
 import { agentSecrets } from "./secrets";
 import { type ChildProcess, spawn } from "./spawn";
@@ -524,6 +530,45 @@ export interface OpencodeTurnOptions {
   platform?: NodeJS.Platform;
   silenceMs?: number;
   exitGraceMs?: number;
+  /** Tests: the key's own usage endpoint, read to know whether an OpenCode key has the Go plan. */
+  fetch?: typeof fetch;
+}
+
+/** How long an account's Go check holds: a key that buys Go later is seen within the half hour. */
+export const OPENCODE_GO_CHECK_MS = 30 * 60_000;
+/** The Go check is a shortcut, not the turn: a slow endpoint keeps the default instead of holding the answer. */
+export const OPENCODE_GO_PROBE_MS = 2_500;
+
+/** Per account: whether its key's own usage endpoint answered (an active Go subscription), and when that was read. */
+const goKeys = new Map<string, { go: boolean; at: number }>();
+
+/**
+ * The model a key's turn runs when the agent chose none ("Automático"): a Go key runs the plan's everyday Go model,
+ * never a Zen model billed from the key's balance or its free tier; a Zen-only key keeps OpenCode's own default. The
+ * key's usage endpoint (`plans.ts` `usage`) is the only place that says whether the workspace has Go: a 200 with the
+ * plan's windows means yes, a refused key means no, and an unreachable endpoint keeps the default. Read once per
+ * account and held for `OPENCODE_GO_CHECK_MS`; never with the key in the result or an error.
+ */
+export async function opencodeKeyDefault(
+  accountId: string,
+  key: string | undefined,
+  opts: { fetch?: typeof fetch; now?: number; timeoutMs?: number } = {},
+): Promise<string> {
+  if (!key) return OPENCODE_DEFAULT_MODEL;
+  const now = opts.now ?? Date.now();
+  const seen = goKeys.get(accountId);
+  if (seen && now - seen.at < OPENCODE_GO_CHECK_MS) {
+    return seen.go ? OPENCODE_GO_DEFAULT_MODEL : OPENCODE_DEFAULT_MODEL;
+  }
+  const usage = await fetchPlanKeyUsage("opencode", key, {
+    ...(opts.fetch ? { fetch: opts.fetch } : {}),
+    timeoutMs: opts.timeoutMs ?? OPENCODE_GO_PROBE_MS,
+    now,
+  }).catch(() => null);
+  // `backoff` (429) says nothing of the subscription: it takes the same default and is asked again later.
+  const go = usage !== null && usage !== "backoff";
+  goKeys.set(accountId, { go, at: now });
+  return go ? OPENCODE_GO_DEFAULT_MODEL : OPENCODE_DEFAULT_MODEL;
 }
 
 /** The session key: per account and folder (a resumed OpenCode session keeps the folder it started in). */
@@ -623,8 +668,14 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
   const key = input.account?.key;
   const freeTier = Boolean(input.freeTier && !input.account);
   // A key's or the free tier's turn with no model chosen runs one it can reach, never the CLI's pick among every
-  // provider it lists.
-  const model = input.model || (key || freeTier ? OPENCODE_DEFAULT_MODEL : undefined);
+  // provider it lists. A Go key's "Automático" runs a Go model (`opencodeKeyDefault`), not a Zen one.
+  const model =
+    input.model ||
+    (key && input.account
+      ? await opencodeKeyDefault(input.account.id, key, { ...(opts.fetch ? { fetch: opts.fetch } : {}) })
+      : freeTier
+        ? OPENCODE_DEFAULT_MODEL
+        : undefined);
   if (key && model && !opencodeKeyReaches(model)) {
     return fail(
       "opencode_failed",

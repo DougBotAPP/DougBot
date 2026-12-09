@@ -1145,6 +1145,65 @@ test("a stopped turn's note speaks on for the turns it took in, and the archive 
   expect((await notes(f, "plan_limit_wait"))[0]?.meta.usageWait).toMatchObject({ canceled: true, reason: "archived" });
 });
 
+test("the right hand at its plan's limit waits for the reset instead of failing as no AI", async () => {
+  f = await setup({ reply: () => ({ chunks: ["pela API"] }) });
+  const deps = { db: f.db, pubsub: f.pubsub, publicUrl: "https://agentes.chat" };
+  const { machineId } = await pairMachine(deps, f.owner.id, f.org.id, { name: "Box", ...RUNNER, exec: true });
+  const accountId = crypto.randomUUID();
+  const resetsAt = later(3600_000).toISOString();
+  await f.db.insert(schema.machineAccounts).values({
+    id: accountId,
+    orgId: f.org.id,
+    machineId,
+    createdBy: f.owner.id,
+    serves: "everyone",
+    kind: "claude_code",
+    label: "Claude",
+  });
+  await f.db
+    .update(schema.agents)
+    .set({ builtin: RIGHT_HAND, machineId, brain: "claude_code", brainModel: "sonnet", brainAccountId: accountId })
+    .where(eq(schema.agents.id, f.agent.id));
+  await f.db
+    .update(schema.machineAccounts)
+    .set({
+      usage: {
+        windows: [{ kind: "five_hour", usedPercent: 100, resetsAt }],
+        source: "turn",
+        at: new Date().toISOString(),
+      } as never,
+    })
+    .where(eq(schema.machineAccounts.id, accountId));
+  // Nothing stands in for it: no workspace key, no other account of the order.
+  await f.db.delete(schema.providerCredentials);
+  await post(f, "@dev oi");
+  const { brain } = scripted(() => [{ type: "done", text: "ok" }]);
+  await drainOutbox(
+    f.db,
+    createJobHandlers({
+      ...f.jobDeps,
+      brains: { claude_code: () => brain },
+      machines: {
+        status: async (id) => ({
+          ...statusOf(id),
+          protocol: MACHINE_PROTOCOL_VERSION,
+          executors: { claude: { version: "9.9.9", loggedIn: true }, detectedAt: new Date().toISOString() },
+        }),
+      },
+    }),
+  );
+  const [run] = await runs(f);
+  // A limit with a reset is a wait, not the "no AI" card: the note names the plan and when it answers again.
+  expect(run?.status).toBe("waiting_input");
+  expect(run?.error).toBeNull();
+  expect(await notes(f, "no_ai")).toHaveLength(0);
+  expect((await notes(f, "plan_limit_wait"))[0]?.meta.usageWait).toMatchObject({
+    code: "plan_limit",
+    runId: run?.id,
+    resetsAt,
+  });
+});
+
 test("the right hand's Don't run it at a person's word: the turns the note took in are its stop too", async () => {
   f = await setup({ rightHand: true, reply: () => ({ chunks: ["pela API"] }) });
   await computerAgent(f);

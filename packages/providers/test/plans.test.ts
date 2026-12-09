@@ -10,6 +10,7 @@ import {
   learnedPlanModels,
   learnPlanModels,
   modelLimitOf,
+  ownLimitsModel,
   PLAN_ALIASES,
   PLAN_FORBIDDEN_TEXT,
   PLAN_IDS,
@@ -419,4 +420,20 @@ test("before this process has read the plan's live list, no model counts as drop
 console.log(JSON.stringify([droppedPlanModel("opencode", "glm-9"), droppedPlanModel("opencode", "hy3")]));`;
   const run = Bun.spawnSync([process.execPath, "-e", code]);
   expect(run.stdout.toString().trim()).toBe("[null,null]");
+});
+
+describe("an OpenCode key's limits", () => {
+  test("each model keeps its own limit: a free model at its cap never holds a Go one", () => {
+    // The account is a key (`zen`), not a coding plan; its models are OpenCode's own `provider/model` ids.
+    expect(ownLimitsModel("zen", "opencode/big-pickle")).toEqual({
+      id: "opencode/big-pickle",
+      label: "big-pickle",
+    });
+    expect(ownLimitsModel("zen", "opencode-go/deepseek-v4.1-flash")?.id).toBe("opencode-go/deepseek-v4.1-flash");
+    // "Automático" is not a model, and an alias belongs to Claude Code's plans.
+    expect(ownLimitsModel("zen", "auto")).toBeNull();
+    expect(ownLimitsModel("zen", "sonnet")).toBeNull();
+    expect(ownLimitsModel(undefined, "opencode/big-pickle")).toBeNull();
+    expect(ownLimitsModel("opencode", "minimax-m3")?.id).toBe("minimax-m3");
+  });
 });

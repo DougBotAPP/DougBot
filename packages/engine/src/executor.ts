@@ -4947,6 +4947,25 @@ async function executeRunInner(
       standInUsed = rightHandKey;
       return "fallback";
     }
+    // The plan's limit: nothing about the computer, the run waits for the plan in its own session. Every account of
+    // the order limited too: until the first of them resets, and its next claim starts on its agent's own account.
+    // The right hand waits too when nothing stands in for it: a limit with a reset is not "no AI", and the note says
+    // when it answers again (ADR 0137 §7 stands in first, above).
+    if (u.code === "plan_limit") {
+      const all = next && !next.plan && next.chain > 1 ? next : null;
+      if (all && t.accountMove && !onlyThisComputer) await leaveMovedAccount();
+      const resetsAt = [u.resetsAt, all?.resetsAt]
+        .filter((at): at is string => Boolean(at))
+        .sort((a, b) => Date.parse(a) - Date.parse(b))[0];
+      await waitForUsage({
+        code: "plan_limit",
+        message: u.message,
+        ...(resetsAt ? { resetsAt } : {}),
+        ...(u.scope ? { scope: u.scope } : {}),
+        ...(all ? { chain: all.chain } : {}),
+      });
+      return "waited";
+    }
     if (isRightHand(agent) && u.code !== "busy" && !u.queued) {
       const ownModel = u.scope ? ownLimitsModel(plan.account?.provider, plan.model) : null;
       const line = rightHandNoAiReason(u.code, ownModel ? u.scope : undefined);
@@ -4968,23 +4987,6 @@ async function executeRunInner(
     if (!onlyThisComputer && NO_AI_CODES.has(u.code)) {
       await failNoAi(noAiReasonOf(u.code), ownNotSignedIn(u.code, from, plan.account).own);
       return "failed";
-    }
-    // The plan's limit: nothing about the computer, the run waits for the plan in its own session. Every account of
-    // the order limited too: until the first of them resets, and its next claim starts on its agent's own account.
-    if (u.code === "plan_limit") {
-      const all = next && !next.plan && next.chain > 1 ? next : null;
-      if (all && t.accountMove && !onlyThisComputer) await leaveMovedAccount();
-      const resetsAt = [u.resetsAt, all?.resetsAt]
-        .filter((at): at is string => Boolean(at))
-        .sort((a, b) => Date.parse(a) - Date.parse(b))[0];
-      await waitForUsage({
-        code: "plan_limit",
-        message: u.message,
-        ...(resetsAt ? { resetsAt } : {}),
-        ...(u.scope ? { scope: u.scope } : {}),
-        ...(all ? { chain: all.chain } : {}),
-      });
-      return "waited";
     }
     // Past its early drops' limit, a wait for that computer would send the turn again on every reconnect, forever.
     // For background work, pause with bounded recovery + backoff while still fresh instead of failing prematurely.
@@ -5683,10 +5685,15 @@ async function executeRunInner(
     error: BrainFailure,
   ): Promise<Pick<BrainUnavailability, "scope" | "resetsAt">> => {
     const account = plan.account;
-    const ownModel = ownLimitsModel(account?.provider, plan.model);
-    if (!account || !ownModel) return error.resetsAt ? { resetsAt: error.resetsAt } : {};
+    if (!account) return error.resetsAt ? { resetsAt: error.resetsAt } : {};
     const stored = await storedPlanUsage(db, run.orgId, machineId, plan.kind, account.id).catch(() => null);
-    const found = refusalScope(account.provider, plan.model, error.message, stored);
+    // "Automático" on an OpenCode key: the model it ran is the runner's own choice, so the limit belongs to the one
+    // that last answered with the key (`usage.answered`), never to the whole account.
+    const chosen = ownLimitsModel(account.provider, plan.model) ? plan.model : undefined;
+    const limitValue = chosen ?? (account.provider === "zen" ? stored?.answered : undefined);
+    const ownModel = ownLimitsModel(account.provider, limitValue);
+    if (!ownModel) return error.resetsAt ? { resetsAt: error.resetsAt } : {};
+    const found = refusalScope(account.provider, limitValue, error.message, stored);
     const resetsAt = error.resetsAt ?? (found.scope === "account" ? undefined : found.resetsAt);
     if (found.scope === "account") {
       notePlanLimit(machineId, plan.kind, resetsAt, Date.now(), account.id);
@@ -7168,7 +7175,9 @@ async function executeRunInner(
             clearProviderFailure(accountFailureKey(planMachine, turnPlan.kind, account?.id));
             // Its alert on its owner's screen goes too (ADR doug-0003, addendum 2026-11-27).
             if (account) later(() => clearAiLimit({ db, pubsub: deps.pubsub }, run.orgId, account.id));
-            const ownModel = ownLimitsModel(account?.provider, turnPlan.model);
+            const ownModel =
+              ownLimitsModel(account?.provider, turnPlan.model) ??
+              (account?.provider === "zen" && usage?.model ? ownLimitsModel("zen", usage.model) : null);
             if (account && ownModel)
               later(async () => {
                 const forgot = await forgetModelLimit(db, run.orgId, account.id, ownModel.id);
