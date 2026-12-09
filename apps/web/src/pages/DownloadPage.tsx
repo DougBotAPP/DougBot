@@ -1,6 +1,6 @@
 import { instanceQuery, useDesktopLatest } from "@dougbot/client";
 import { formatBytes } from "@dougbot/client/lib/files";
-import { downloadHref, phoneOf } from "@dougbot/client/lib/machines";
+import { latestDownloadHref, phoneOf } from "@dougbot/client/lib/machines";
 import { PHONE_STORES } from "@dougbot/client/lib/phone-stores";
 import { appPairsWith, serverHost } from "@dougbot/client/lib/server";
 import { Button, DougMark, Icon, Logo, ProviderLogo, Segmented } from "@dougbot/ui";
@@ -67,7 +67,7 @@ export function DownloadPage({ initial, initialArm }: { initial?: InstallSystem;
             {release ? (
               <>
                 <Button asChild size="lg" variant="primary">
-                  <a href={downloadHref(release.url, origin)} download>
+                  <a href={latestDownloadHref(release, origin)} download>
                     <Icon name="download" />
                     {t("devices.downloadFor", { system: name })}
                   </a>

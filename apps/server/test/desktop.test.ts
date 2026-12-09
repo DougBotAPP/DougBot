@@ -145,6 +145,49 @@ test("latest: the newest desktop-v* release with its dmg and checksum, cached, o
   expect(preflight.headers.get("access-control-allow-origin")).toBe("*");
 });
 
+test("download/latest: a link with no version brings the newest build whenever it is opened", async () => {
+  const deb = (v: string) => [
+    asset(`DougBot_${v}_amd64.deb`),
+    asset(`DougBot_${v}_amd64.deb.sha256`),
+    asset(`DougBot_${v}_amd64.AppImage`),
+    asset(`DougBot_${v}_amd64.AppImage.sha256`),
+  ];
+  // 0.4.0 was a Mac-only build: Linux's newest is 0.3.0.
+  const github = fakeGithub([
+    release("0.4.0"),
+    release("0.3.0", { assets: deb("0.3.0") }),
+    release("0.2.0", { assets: deb("0.2.0") }),
+  ]);
+  t = await createTestServer({
+    env: { DESKTOP_RELEASES_TOKEN: "ghp_test", DESKTOP_DOWNLOADS_REPO: "off" },
+    desktopFetch: github.fetch,
+  });
+  const latest = (await (await server().app.request("/api/desktop/latest?target=linux&arch=x86_64")).json()) as {
+    latestUrl: string;
+    appImage: { latestUrl: string };
+  };
+  // What a person's button points at: no version in it.
+  expect(latest.latestUrl).toBe("http://localhost:3000/api/desktop/download/latest?target=linux&arch=x86_64");
+  expect(latest.appImage.latestUrl).toBe(`${latest.latestUrl}&file=appimage`);
+  const open = async (url: string) => {
+    const res = await server().app.request(url.replace("http://localhost:3000", ""));
+    return { status: res.status, location: res.headers.get("location"), cache: res.headers.get("cache-control") };
+  };
+  expect(await open(latest.latestUrl)).toEqual({
+    status: 302,
+    location: "http://localhost:3000/api/desktop/download/0.3.0/DougBot_0.3.0_amd64.deb",
+    cache: "no-store",
+  });
+  expect((await open(latest.appImage.latestUrl)).location).toBe(
+    "http://localhost:3000/api/desktop/download/0.3.0/DougBot_0.3.0_amd64.AppImage",
+  );
+  expect((await open("/api/desktop/download/latest?target=darwin&arch=aarch64")).location).toBe(
+    "http://localhost:3000/api/desktop/download/0.4.0/agentes_0.4.0_universal.dmg",
+  );
+  expect((await open("/api/desktop/download/latest?target=freebsd&arch=x64")).status).toBe(404);
+  expect((await open("/api/desktop/download/latest?target=windows&arch=x64")).status).toBe(404);
+});
+
 test("update: Tauri's format for signed builds, 204 when the release has no updater bundle", async () => {
   const signed = release("0.3.0", {
     assets: [

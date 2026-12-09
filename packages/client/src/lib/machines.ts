@@ -310,6 +310,13 @@ export function pausedByText(
 /** The download link as given, or on `origin` when the server sends a path. */
 export const downloadHref = (url: string, origin = "") => (/^https?:\/\//.test(url) ? url : `${origin}${url}`);
 
+/**
+ * A download button's link to a desktop build: the one with no version in it when the server gives one, so it brings
+ * the newest build whenever it is clicked (a page left open, a link passed on), else the release's own.
+ */
+export const latestDownloadHref = (file: { url: string; latestUrl?: string | null }, origin = "") =>
+  downloadHref(file.latestUrl || file.url, origin);
+
 /** The systems the desktop app runs on (`window.__agentesDesktop.platform` on the site, `{{device}}` in the copy). */
 export type Platform = "mac" | "windows" | "linux";
 

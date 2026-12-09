@@ -1,5 +1,5 @@
 import type { DesktopRelease } from "@dougbot/client";
-import { downloadHref, platformOf } from "@dougbot/client/lib/machines";
+import { latestDownloadHref, platformOf } from "@dougbot/client/lib/machines";
 import { Button, Icon } from "@dougbot/ui";
 import { type CSSProperties, useLayoutEffect, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
@@ -337,7 +337,7 @@ export function InstallSteps({ build, release }: { build: InstallBuild; release:
   const appImage = release?.appImage;
   // The server's link may be a path of its own: the file and the line that runs it come from this address.
   const appImageHref =
-    appImage && downloadHref(appImage.url, typeof window === "undefined" ? "" : window.location.origin);
+    appImage && latestDownloadHref(appImage, typeof window === "undefined" ? "" : window.location.origin);
   return (
     <>
       <ol className="ist">

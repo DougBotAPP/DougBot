@@ -520,6 +520,10 @@ export type DownloadMirror = ReturnType<typeof createDownloadMirror>;
 export type DesktopReleases = ReturnType<typeof createDesktopReleases>;
 export type NativeReleases = ReturnType<typeof createNativeReleases>;
 
+/** `/api/desktop/download/latest` for a build, as `/desktop/latest` was asked for it. */
+export const latestDownloadPath = (target: string, arch: string | undefined) =>
+  `/api/desktop/download/latest?target=${encodeURIComponent(target)}${arch ? `&arch=${encodeURIComponent(arch)}` : ""}`;
+
 /** Light limits: the app checks every 6 hours; downloads are people clicking. */
 const LATEST_LIMIT = { limit: 60, windowMs: 60_000 };
 const DOWNLOAD_LIMIT = { limit: 20, windowMs: 60_000 };
@@ -534,8 +538,12 @@ const Latest = z
     notes: z.string(),
     publishedAt: z.string(),
     minVersion: z.string().optional().openapi({ description: 'Below this the app says "Atualize para continuar".' }),
+    latestUrl: z.string().optional().openapi({
+      description:
+        "A link with no version in it (`/api/desktop/download/latest`): it downloads whichever build is newest when it is opened. What a person's download button points at, so a page left open or a link passed on never hands out an older build.",
+    }),
     appImage: z
-      .object({ url: z.string(), sha256: z.string() })
+      .object({ url: z.string(), sha256: z.string(), latestUrl: z.string().optional() })
       .optional()
       .openapi({ description: "Linux only: the AppImage, for a distribution that takes no deb. It updates itself." }),
     legacy: z.object({ version: z.string(), url: z.string(), sha256: z.string() }).optional().openapi({
@@ -623,11 +631,22 @@ export function registerDesktopRoutes(
       // A Mac below macOS 13 can't run the newest build: the last one that it can, when it is another release.
       const old =
         platform === "darwin" && !tauriRelease ? await releases.latest("darwin-tauri").catch(() => null) : null;
+      // The link a person's button takes: resolved when it is opened (an installed Tauri app keeps its own release).
+      const always = tauriRelease ? null : latestDownloadPath(target, arch);
       return c.json(
         {
           ...latest,
           url: `${base}${latest.url}`,
-          ...(appImage ? { appImage: { ...appImage, url: `${base}${appImage.url}` } } : {}),
+          ...(always ? { latestUrl: `${base}${always}` } : {}),
+          ...(appImage
+            ? {
+                appImage: {
+                  ...appImage,
+                  url: `${base}${appImage.url}`,
+                  ...(always ? { latestUrl: `${base}${always}&file=appimage` } : {}),
+                },
+              }
+            : {}),
           ...(old && old.version !== latest.version
             ? { legacy: { version: old.version, url: `${base}${old.url}`, sha256: old.sha256 } }
             : {}),
@@ -670,6 +689,21 @@ export function registerDesktopRoutes(
       },
       200,
     );
+  });
+
+  // The newest build's download, whatever it is when the link is opened: a page left open for days, a link passed on
+  // in a chat or an email, and the buttons on the site always bring the newest version (never the one the page was
+  // loaded with). A redirect to the version's own link, so the file keeps its name and the mirror serves it.
+  api.get("/desktop/download/latest", async (c) => {
+    const ip = requestLimitIp(c.req.raw.headers, deps.config.TRUSTED_PROXIES);
+    const limit = await rateLimiter.consume(`desktop-download-latest:${ip}`, LATEST_LIMIT);
+    if (!limit.allowed) return apiError(c, 429, "rate_limited", "Too many requests. Try again in a minute.");
+    c.header("cache-control", "no-store");
+    const platform = desktopTarget(c.req.query("target"), c.req.query("arch"));
+    const release = platform ? await releases.latest(platform).catch(() => null) : null;
+    const file = c.req.query("file") === "appimage" ? release?.appImage : release;
+    if (!file) return apiError(c, 404, "desktop.no_release", "No desktop build for this computer yet");
+    return c.redirect(`${base}${file.url}`, 302);
   });
 
   registerDownload(api, deps, "desktop", releases, mirror);

@@ -6599,6 +6599,8 @@ export interface DesktopRelease {
   version: string;
   /** Download link (`/api/desktop/download/{version}/{file}`), relative or absolute. */
   url: string;
+  /** The link with no version (`/api/desktop/download/latest?…`): the newest build when it is opened. Older servers have none. */
+  latestUrl?: string | null;
   sha256: string;
   notes?: string | null;
   publishedAt: string;
@@ -6606,7 +6608,7 @@ export interface DesktopRelease {
   /** Bytes, when the server knows it. */
   size?: number | null;
   /** Linux only: the AppImage, for a distribution that takes no deb (it runs as it is and updates itself). */
-  appImage?: { url: string; sha256: string } | null;
+  appImage?: { url: string; sha256: string; latestUrl?: string | null } | null;
   /** Mac only: the last build that opens below macOS 13 (the newest needs 13). */
   legacy?: { version: string; url: string; sha256: string } | null;
 }
