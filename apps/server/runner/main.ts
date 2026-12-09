@@ -29,6 +29,7 @@ import {
   TOOL_NAMES,
 } from "./access";
 import { type AgentUser, AgentUsers, agentGid, denySchedulers, systemLauncher } from "./agent-users";
+import { autoUpdateRefusal, updateScript } from "./auto-update";
 import {
   allowFolder,
   boxApplies,
@@ -75,6 +76,7 @@ import {
   writeConfig,
 } from "./config";
 import { TOKEN_REFUSED_EXIT } from "./connection";
+import { runnerContained } from "./contained";
 import { runControl } from "./control";
 import {
   configFromGrant,
@@ -300,6 +302,28 @@ const HOST_COMPUTER_NOTE =
 const managedMessage = (stored: StoredConfig | null) =>
   stored?.managedBy === "desktop" ? DESKTOP_MANAGED : stored?.managedBy === "host" ? HOST_MANAGED : null;
 
+/**
+ * A start under its service takes the server's bundle when it differs (docs/adr/doug-0164-runner-updates-itself.md) and
+ * exits with `RESTART_EXIT` for the service to start it; null goes on. Inside a box the file is read-only: its launcher
+ * did this before entering it.
+ */
+async function updateAtStart(home: string, server: string): Promise<number | null> {
+  if (runnerContained()) return null;
+  const script = thisRunner()[1];
+  const refusal = autoUpdateRefusal({
+    env: process.env,
+    stored: storedOrNull(home),
+    compiled: runningCompiled(),
+    script,
+  });
+  if (refusal !== null || !script) return null;
+  const outcome = await updateScript({ server, script });
+  if (outcome.kind === "failed") log(`the server's runner wasn't taken (${outcome.why}): this one starts`);
+  if (outcome.kind !== "updated") return null;
+  log("took the server's runner: restarting into it");
+  return RESTART_EXIT;
+}
+
 function storedOrNull(home = runnerHome()): StoredConfig | null {
   try {
     return readStoredConfig(home);
@@ -490,6 +514,9 @@ async function start(): Promise<number> {
     console.error(`This runtime has no WebSocket client (${process.version}). Use Node.js 22 or newer, or Bun.`);
     return 1;
   }
+  // The server's bundle first, outside any box (docs/adr/doug-0164-runner-updates-itself.md): a new one restarts into it.
+  const updated = await updateAtStart(home, config.server);
+  if (updated !== null) return updated;
   // In a box where this computer can have one (docs/adr/doug-0108-contained-runner-everywhere.md): this process is then
   // the box's launcher and ends with the runner inside it. Anywhere else it goes on, as it always did.
   const boxed = await enterBox({

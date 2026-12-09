@@ -4257,6 +4257,12 @@ export type ServerFrame =
        * a reconnect may be sent again. Absent (older servers): sent again it would run twice.
        */
       mcpOnce?: boolean;
+      /**
+       * The runner bundle this server hands out (`/runner/<name>.mjs`, its SHA-256 in hex). A runner installed with
+       * the terminal's command that runs another restarts into it at a stopping point
+       * (docs/adr/doug-0164-runner-updates-itself.md). Absent where the server has no bundle (development, tests).
+       */
+      runner?: { sha256: string };
     }
   | ({ type: "request"; id: string } & MachineRequest)
   | { type: "cancel"; id: string }
