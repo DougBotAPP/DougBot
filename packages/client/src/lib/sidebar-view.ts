@@ -71,6 +71,118 @@ export function togglePin(pins: SidebarPins, kind: PinKind, id: string): Sidebar
   return { ...pins, [kind]: [id, ...list] };
 }
 
+/** A pins list by its key's first letter, and back: `a:<agent id>`, `p:<user id>`, `c:<channel id>`. */
+const KIND_OF_LETTER: Record<string, PinKind> = { a: "agents", p: "people", c: "channels" };
+const LETTER_OF_KIND = { agents: "a", people: "p", channels: "c" } as const;
+
+/** A pinned conversation's key, as the lab's rows and a category's items name it (`ConversationKey`, lab-list.ts). */
+export const pinKey = (kind: PinKind, id: string) => `${LETTER_OF_KIND[kind]}:${id}`;
+
+/** The pins list and the id a conversation's key names; null for anything else. */
+export function pinOfKey(key: string): { kind: PinKind; id: string } | null {
+  const kind = key.charAt(1) === ":" ? KIND_OF_LETTER[key.charAt(0)] : undefined;
+  return kind && key.length > 2 ? { kind, id: key.slice(2) } : null;
+}
+
+/** What a change to the strip of pinned faces gives: the pins and their order, saved together. */
+export interface PinsChange {
+  pins: SidebarPins;
+  pinOrder: string[];
+}
+
+/**
+ * What is pinned, as keys in the order the strip of faces shows them (docs/adr/doug-0045-simple-mode.md, addendum
+ * 2026-12-08, "the pinned faces, moved by hand"): the ones the person gave a place (`order`, `SidebarView.pinOrder`),
+ * in that order, after any with no place yet, which stand in the kinds' order (agents, people, groups, each as its
+ * list has them: the newest pin first). With no order saved that is the whole strip, as it was before one could be
+ * given. A key of something not pinned holds no place.
+ */
+export function pinnedOrder(pins: SidebarPins, order: readonly string[] = []): string[] {
+  const all = [
+    ...pins.agents.map((id) => pinKey("agents", id)),
+    ...pins.people.map((id) => pinKey("people", id)),
+    ...pins.channels.map((id) => pinKey("channels", id)),
+  ];
+  const pinned = new Set(all);
+  const placed = [...new Set(order)].filter((key) => pinned.has(key));
+  const has = new Set(placed);
+  return [...all.filter((key) => !has.has(key)), ...placed];
+}
+
+/** The pins and their order for a strip that shows these keys: every one placed, each list in the strip's order. */
+function pinsInOrder(keys: readonly string[]): PinsChange {
+  const pins: SidebarPins = { agents: [], channels: [], people: [] };
+  for (const key of keys) {
+    const pin = pinOfKey(key);
+    if (pin) pins[pin.kind].push(pin.id);
+  }
+  return { pins, pinOrder: [...keys] };
+}
+
+const within = (n: number, min: number, max: number) => Math.max(min, Math.min(max, Math.trunc(n) || 0));
+
+/**
+ * A pinned conversation moved to `to`, its place in the strip once it is there (0 first). Null when it isn't pinned
+ * or is there already. From then on every pin has a place of its own.
+ */
+export function movePin(pins: SidebarPins, order: readonly string[], key: string, to: number): PinsChange | null {
+  const now = pinnedOrder(pins, order);
+  const from = now.indexOf(key);
+  const at = within(to, 0, now.length - 1);
+  if (from < 0 || from === at) return null;
+  const rest = now.filter((k) => k !== key);
+  return pinsInOrder([...rest.slice(0, at), key, ...rest.slice(at)]);
+}
+
+/**
+ * A conversation pinned at `to`, its place in the strip once it is there: `"full"` when its list already holds the
+ * limit, and one that is pinned already is moved (`movePin`). Null for a key that names no conversation.
+ */
+export function pinAt(
+  pins: SidebarPins,
+  order: readonly string[],
+  key: string,
+  to: number,
+): PinsChange | "full" | null {
+  const pin = pinOfKey(key);
+  if (!pin) return null;
+  if (pins[pin.kind].includes(pin.id)) return movePin(pins, order, key, to);
+  if (pins[pin.kind].length >= SIDEBAR_PIN_LIMIT) return "full";
+  const now = pinnedOrder(pins, order);
+  const at = within(to, 0, now.length);
+  return pinsInOrder([...now.slice(0, at), key, ...now.slice(at)]);
+}
+
+/**
+ * A conversation off the pinned, the others where they are: the saved order is kept as it was less this one, so a
+ * strip nobody arranged stays one. Null when it isn't pinned.
+ */
+export function unpinKey(pins: SidebarPins, order: readonly string[], key: string): PinsChange | null {
+  const pin = pinOfKey(key);
+  if (!pin || !pins[pin.kind].includes(pin.id)) return null;
+  return {
+    pins: { ...pins, [pin.kind]: pins[pin.kind].filter((id) => id !== pin.id) },
+    pinOrder: order.filter((k) => k !== key),
+  };
+}
+
+/**
+ * A place among the faces the strip shows, as a place among every pin (what `movePin` and `pinAt` take): the strip
+ * leaves out a pin with no conversation to show (a person never written to, an agent out of reach), which keeps its
+ * place all the same. `to` is where `key` stands among the faces shown once it is there: before the face that then
+ * follows it, else after the last one shown.
+ */
+export function placeAmong(order: readonly string[], shown: readonly string[], key: string, to: number): number {
+  const others = order.filter((k) => k !== key);
+  const faces = shown.filter((k) => k !== key);
+  const next = faces[within(to, 0, faces.length)];
+  const before = next === undefined ? -1 : others.indexOf(next);
+  if (before >= 0) return before;
+  const last = faces[faces.length - 1];
+  const after = last === undefined ? -1 : others.indexOf(last);
+  return after >= 0 ? after + 1 : others.length;
+}
+
 /**
  * A section's rows split into its pinned ones (`top`, in the pins' order) and the rest (in theirs). A pin puts an
  * agent on top of its own setor (or of the agents in none), never out of it: a setor holds its agents whoever put
@@ -91,11 +203,24 @@ export function unpinAgents(view: SidebarView, ids: readonly string[]): SidebarV
   return { ...view, pins: { ...view.pins, agents } };
 }
 
-/** `view` with the agent pinned again at `at` among the pinned agents (Desfazer after a move took its pin off). */
+/**
+ * `view` with the agent pinned again at `at` among the pinned agents (Desfazer after a move took its pin off). In a
+ * strip the person arranged it goes back beside the agent it stood next to: the place it still holds in the order,
+ * else before the pinned agent after it, else after the one before it.
+ */
 export function repinAgent(view: SidebarView, id: string, at: number): SidebarView {
   const pins = view.pins;
   if (!pins || pins.agents.includes(id) || pins.agents.length >= SIDEBAR_PIN_LIMIT) return view;
-  return { ...view, pins: { ...pins, agents: [...pins.agents.slice(0, at), id, ...pins.agents.slice(at)] } };
+  const back = { ...view, pins: { ...pins, agents: [...pins.agents.slice(0, at), id, ...pins.agents.slice(at)] } };
+  const order = view.pinOrder ?? [];
+  const key = pinKey("agents", id);
+  if (order.includes(key)) return back;
+  const after = pins.agents[at];
+  const before = pins.agents[at - 1];
+  const next = after === undefined ? -1 : order.indexOf(pinKey("agents", after));
+  const last = before === undefined ? -1 : order.indexOf(pinKey("agents", before));
+  const place = next >= 0 ? next : last >= 0 ? last + 1 : -1;
+  return place < 0 ? back : { ...back, pinOrder: [...order.slice(0, place), key, ...order.slice(place)] };
 }
 
 /**

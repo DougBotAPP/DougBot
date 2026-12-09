@@ -16,6 +16,7 @@ import {
 import { fetchWebPicture } from "./live/web-pictures";
 import { assertPublicHttpsUrl, outboundFetch, privateServerAllowed, type ResolveHost } from "./net-guard";
 import { outboundRefusal } from "./outbound";
+import { longPageText, type PageHeading, type PagePick, pageHeadings, pagePart, picksPart } from "./page-parts";
 import { stepOutcomeOf } from "./step-outcome";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { withoutTrailingSlashes } from "./url-text";
@@ -105,6 +106,8 @@ export interface WebToolDeps {
   browser?: BrowserPageReader | null;
   fetch?: Fetch;
   resolveHost?: ResolveHost;
+  /** Pages read moments ago, for the parts asked next (default: this source's own). */
+  readPages?: ReadPages;
   /** Tests: how long a crawl waits for its pages (default `CRAWL_MAX_MS`). */
   crawlMaxMs?: number;
   /**
@@ -285,6 +288,7 @@ type Paid = { model: string; costNanoUsd: number };
 
 export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
   const http = deps.fetch ?? ((url: string, init?: RequestInit) => fetch(url, init));
+  const readPages = deps.readPages ?? new ReadPages();
   /** `open`, through the organization's lending computer first when one lends now. */
   const lentFirst = async (orgId: string, open: Fetch): Promise<Fetch> => {
     const lent = await deps.lent?.(orgId).catch(() => null);
@@ -494,7 +498,13 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
     description: fetchDescription(Boolean(deps.firecrawl)),
     inputSchema: {
       type: "object",
-      properties: { url: { type: "string", minLength: 1, maxLength: 2048, description: "Full address (https://…)." } },
+      properties: {
+        url: { type: "string", minLength: 1, maxLength: 2048, description: "Full address (https://…)." },
+        // How to use them is said by the answer that shows a long page's map (`longPageText`).
+        section: { type: "string" },
+        find: { type: "string" },
+        lines: { type: "string", description: '"120-180"' },
+      },
       required: ["url"],
       additionalProperties: false,
     },
@@ -504,34 +514,75 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
         .replace(/^http:\/\//i, "https://");
       const refused = await outboundRefusal(ctx, asked);
       if (refused) return refused;
-      if (deps.firecrawlLocal) return fetchLocalFirst(asked, ctx);
-      const page = await getPage(asked, ctx);
-      await record(ctx, "fetch");
-      // Never for an address the guard refused: Firecrawl would open it from its own network.
-      const cloud =
-        !(page.ok === false && page.guarded) && (!page.ok || thinPage(page.body)) ? await hostedFirecrawl(ctx) : null;
-      if (cloud) {
-        const scraped = await scrape(cloud, page.ok ? page.url : asked, ctx);
-        if (scraped.ok) {
-          await recordAt(ctx, cloud, FIRECRAWL_SCRAPE_NANO_USD);
-          return {
-            content: scraped.text,
-            data: {
-              url: scraped.url,
-              status: scraped.status,
-              via: "firecrawl",
-              ...paidData(cloud),
-              ...hiddenData([page.ok ? page.hidden : null, scraped.hidden]),
-            },
-          };
-        }
-        if (scraped.billed) await recordAt(ctx, cloud, FIRECRAWL_SCRAPE_NANO_USD);
-        if (!page.ok) return { content: `${page.text} (${scraped.text})`, isError: true, data: { url: asked } };
-      }
-      if (!page.ok) return { content: page.text, isError: true, data: { url: asked } };
-      return { content: page.text, data: { url: page.url, status: page.status, ...hiddenData([page.hidden]) } };
+      const pick = pickOf(input);
+      // A part of a page read moments ago is read from it: no second request, no second Firecrawl credit.
+      const kept = picksPart(pick) ? readPages.get(ctx.orgId, asked) : null;
+      if (kept) return keptAnswer(kept, pick);
+      const answer = await readPage(asked, ctx);
+      const read = answer.data?.read as KeptPage | undefined;
+      if (!read) return answer;
+      const { read: _kept, ...data } = answer.data ?? {};
+      readPages.set(ctx.orgId, [asked, read.url], read);
+      return { ...answer, content: pageAnswer(read, pick).text, data };
     },
   };
+
+  /** A page as `web_fetch` answers it: whole when it fits, else its start and its map, or the part asked for. */
+  function pageAnswer(read: KeptPage, pick: PagePick): { text: string; found: boolean } {
+    if (picksPart(pick)) {
+      return pagePart({ url: read.url, text: read.body, headings: read.headings, pick, budget: MAX_PAGE_CHARS });
+    }
+    const text = longPageText({
+      url: read.url,
+      text: read.body,
+      headings: read.headings,
+      budget: MAX_PAGE_CHARS,
+      extra: read.media,
+    });
+    return { text, found: true };
+  }
+
+  function keptAnswer(read: KeptPage, pick: PagePick): ToolOutput {
+    const part = pageAnswer(read, pick);
+    return {
+      content: part.text,
+      data: { url: read.url, status: read.status, kept: true, ...(read.via ? { via: read.via } : {}) },
+    };
+  }
+
+  /** One read of a page, its whole text kept in `data.read` for `execute` to answer from and keep. */
+  async function readPage(asked: string, ctx: ToolContext): Promise<ToolOutput> {
+    if (deps.firecrawlLocal) return fetchLocalFirst(asked, ctx);
+    const page = await getPage(asked, ctx);
+    await record(ctx, "fetch");
+    // Never for an address the guard refused: Firecrawl would open it from its own network.
+    const cloud =
+      !(page.ok === false && page.guarded) && (!page.ok || thinPage(page.body)) ? await hostedFirecrawl(ctx) : null;
+    if (cloud) {
+      const scraped = await scrape(cloud, page.ok ? page.url : asked, ctx);
+      if (scraped.ok) {
+        await recordAt(ctx, cloud, FIRECRAWL_SCRAPE_NANO_USD);
+        return {
+          content: "",
+          data: {
+            url: scraped.url,
+            status: scraped.status,
+            via: "firecrawl",
+            ...paidData(cloud),
+            ...hiddenData([page.ok ? page.hidden : null, scraped.hidden]),
+            read: scrapedRead(scraped, "firecrawl"),
+          },
+        };
+      }
+      if (scraped.billed) await recordAt(ctx, cloud, FIRECRAWL_SCRAPE_NANO_USD);
+      if (!page.ok) return { content: `${page.text} (${scraped.text})`, isError: true, data: { url: asked } };
+    }
+    if (!page.ok) return { content: page.text, isError: true, data: { url: asked } };
+    return {
+      content: "",
+      data: { url: page.url, status: page.status, ...hiddenData([page.hidden]), read: fetchedRead(page) },
+    };
+  }
 
   /**
    * One GET through the public-URL guard on every hop, at most `MAX_BYTES`, as text. A redirect's target needs no
@@ -592,14 +643,13 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
       if (!res.ok) return { ok: false, text: `${at.host} answered ${res.status} for ${at.pathname}.` };
       const media = markup ? extractPageMedia(markup.html, at.toString()) : [];
       const mediaBlock = media.length > 0 ? `\n\nMedia found on page:\n${media.map((u) => `- ${u}`).join("\n")}` : "";
-      const mainBudget = Math.max(2000, MAX_PAGE_CHARS - mediaBlock.length);
-      const mainText = cutText(text.trim() || "(the page is empty)", mainBudget);
       return {
         ok: true,
         status: res.status,
         url: at.toString(),
         body: text,
-        text: `Page: ${at.toString()}\n${mainText}${mediaBlock}`,
+        headings: pageHeadings(text, markup?.html),
+        media: mediaBlock,
         hidden: screened.report,
       };
     }
@@ -614,7 +664,10 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
   async function fetchLocalFirst(asked: string, ctx: ToolContext): Promise<ToolOutput> {
     const answer = (page: PageRead, why: string[] = []): ToolOutput =>
       page.ok
-        ? { content: page.text, data: { url: page.url, status: page.status, ...hiddenData([page.hidden]) } }
+        ? {
+            content: "",
+            data: { url: page.url, status: page.status, ...hiddenData([page.hidden]), read: fetchedRead(page) },
+          }
         : {
             content: why.length > 0 ? `${page.text} (${why.join("; ")})` : page.text,
             isError: true,
@@ -646,8 +699,15 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
       if (scraped.ok) {
         const hidden = hiddenData([page?.ok ? page.hidden : null, scraped.hidden]);
         return {
-          content: scraped.text,
-          data: { url: scraped.url, status: scraped.status, via: at.via, ...paidData(at), ...hidden },
+          content: "",
+          data: {
+            url: scraped.url,
+            status: scraped.status,
+            via: at.via,
+            ...paidData(at),
+            ...hidden,
+            read: scrapedRead(scraped, at.via),
+          },
         };
       }
       why.push(`${at.label}: ${scraped.text}`);
@@ -752,7 +812,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
     if (!got.ok) return { ok: false, text: got.text, billed: false };
     const read = scrapedPage(got.body.data, url);
     if (!read.ok) return { ok: false, text: read.text, billed: true };
-    return { ...read, text: `Page: ${read.url}\n${cutText(read.text, MAX_PAGE_CHARS)}` };
+    return read;
   }
 
   /** An agent's address for a map or a crawl: checked as `web_fetch` checks its own, or why it can't be opened. */
@@ -1161,8 +1221,102 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
 
 /** One page read by this server's own GET. */
 type PageRead =
-  | { ok: true; text: string; body: string; url: string; status: number; hidden: HiddenInstructions }
+  | {
+      ok: true;
+      body: string;
+      url: string;
+      status: number;
+      headings: PageHeading[];
+      /** The page's pictures and videos, as the line that ends its first answer. */
+      media: string;
+      hidden: HiddenInstructions;
+    }
   | { ok: false; text: string; guarded?: true };
+
+/** A page read whole, kept a while for its parts (ADR 0109, addendum 2026-12-09). */
+interface KeptPage {
+  url: string;
+  status: number;
+  body: string;
+  headings: PageHeading[];
+  media: string;
+  via?: string;
+}
+
+const fetchedRead = (page: Extract<PageRead, { ok: true }>): KeptPage => ({
+  url: page.url,
+  status: page.status,
+  body: page.body,
+  headings: page.headings,
+  media: page.media,
+});
+
+const scrapedRead = (page: { url: string; status: number; text: string }, via: string): KeptPage => ({
+  url: page.url,
+  status: page.status,
+  body: page.text,
+  headings: pageHeadings(page.text),
+  media: "",
+  via,
+});
+
+const pickOf = (input: Record<string, unknown>): PagePick => {
+  const word = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
+  return { section: word(input.section), find: word(input.find), lines: word(input.lines) };
+};
+
+/** How long a page read is kept for its parts, and how much this server keeps of them at once. */
+const KEPT_PAGE_MS = 15 * 60_000;
+const KEPT_PAGE_CHARS = 600_000;
+const KEPT_PAGES_CHARS = 12_000_000;
+
+/**
+ * Pages read in this process, by workspace and address, for the parts asked next. Another server process reads the
+ * page again: a part is never wrong for want of it, only slower. Oldest out first, by count of characters kept.
+ */
+export class ReadPages {
+  private readonly entries = new Map<string, { page: KeptPage; until: number }>();
+  private chars = 0;
+  constructor(
+    private readonly ttlMs = KEPT_PAGE_MS,
+    private readonly maxChars = KEPT_PAGES_CHARS,
+    private readonly now = () => Date.now(),
+  ) {}
+
+  get(orgId: string, url: string): KeptPage | null {
+    const key = `${orgId} ${url}`;
+    const hit = this.entries.get(key);
+    if (!hit) return null;
+    if (hit.until < this.now()) {
+      this.drop(key);
+      return null;
+    }
+    this.entries.delete(key);
+    this.entries.set(key, hit);
+    return hit.page;
+  }
+
+  set(orgId: string, urls: string[], page: KeptPage) {
+    const kept = page.body.length > KEPT_PAGE_CHARS ? { ...page, body: page.body.slice(0, KEPT_PAGE_CHARS) } : page;
+    for (const url of new Set(urls)) {
+      const key = `${orgId} ${url}`;
+      this.drop(key);
+      this.entries.set(key, { page: kept, until: this.now() + this.ttlMs });
+      this.chars += kept.body.length;
+    }
+    for (const [key] of this.entries) {
+      if (this.chars <= this.maxChars) break;
+      this.drop(key);
+    }
+  }
+
+  private drop(key: string) {
+    const hit = this.entries.get(key);
+    if (!hit) return;
+    this.entries.delete(key);
+    this.chars -= hit.page.body.length;
+  }
+}
 
 /** A Firecrawl to ask: where, with which key, and what one page costs (nothing on this server's own). */
 interface Firecrawl {

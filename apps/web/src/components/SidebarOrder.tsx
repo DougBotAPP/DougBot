@@ -130,10 +130,13 @@ export function useSectionOrder(orgId: string, personal = false, teamFirst = fal
           onDragEnd={end}
           onClick={(e) => {
             const r = e.currentTarget.getBoundingClientRect();
-            openContextMenu(r.right, r.bottom, [
-              { kind: "header", label: sectionName(t, id, personal) },
-              ...entries(id),
-            ]);
+            openContextMenu(
+              r.right,
+              r.bottom,
+              [{ kind: "header", label: sectionName(t, id, personal) }, ...entries(id)],
+              undefined,
+              e.currentTarget,
+            );
           }}
         >
           <Icon name="grip" size={14} />
