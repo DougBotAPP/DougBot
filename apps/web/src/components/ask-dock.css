@@ -5,6 +5,7 @@
  * the options go under what it asks, starting their line, never the words onto two lines.
  */
 .ask-dock {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -70,4 +71,40 @@
 }
 .ask-dock__close {
   flex: none;
+}
+/*
+ * The card whole over the dock while the mouse rests on the request (AskPeek): the kit's floating layer (`.ac-glass`,
+ * nearly opaque, so the conversation never reads through), the dock's width at most a card's, 8 above it, scrolling
+ * inside past what the conversation can spare. The copy keeps its parts and loses its own plate: the layer is its plate.
+ */
+.ask-peek {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  z-index: 5;
+  box-sizing: border-box;
+  width: min(100%, 560px);
+  max-height: min(60vh, 520px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: 16px;
+}
+.ask-peek > .rq,
+.ask-peek > .q-card {
+  margin: 0;
+  max-width: none;
+  background: none;
+  box-shadow: none;
+  transform: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ask-peek {
+    animation: ask-peek-in 120ms ease-out;
+  }
+}
+@keyframes ask-peek-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
 }

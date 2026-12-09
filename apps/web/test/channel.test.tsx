@@ -457,6 +457,47 @@ describe("Grupo", () => {
     ]);
   });
 
+  test("the mouse resting on the docked request shows its card whole above the dock, answered from there", async () => {
+    const { state } = await open();
+    await settle(2);
+    const dock = document.querySelector(".ask-dock") as HTMLElement;
+    const head = dock.querySelector(".ask-dock__head") as HTMLElement;
+    // Passing over opens nothing; resting does.
+    await act(async () => fireEvent.pointerOver(head, { pointerType: "mouse" }));
+    expect(dock.querySelector(".ask-peek")).toBeNull();
+    await act(async () => new Promise((r) => setTimeout(r, 300)));
+    const peek = dock.querySelector(".ask-peek") as HTMLElement;
+    expect(peek).not.toBeNull();
+    // The card itself, drawn again: its title and buttons, no second registration or ids.
+    expect(peek.textContent).toContain("Fazer um merge");
+    expect(peek.querySelector("[data-ask-id]")).toBeNull();
+    expect(peek.querySelector("[id]")).toBeNull();
+    // A press there presses the card's own button.
+    const approve = [...peek.querySelectorAll("button")].find((b) => b.textContent?.includes("Aprovar merge"));
+    expect(approve).toBeTruthy();
+    await act(async () => fireEvent.click(approve as HTMLElement));
+    await settle(4);
+    expect(state.calls.find((c) => c.method === "approvals.approve")?.args).toEqual([ORG_ID, "ap-merge", undefined]);
+  });
+
+  test("a press in the peek that opens a field (a refusal's why) goes on in the card, in the conversation", async () => {
+    await open();
+    await settle(2);
+    const dock = document.querySelector(".ask-dock") as HTMLElement;
+    await act(async () =>
+      fireEvent.pointerOver(dock.querySelector(".ask-dock__head") as HTMLElement, { pointerType: "mouse" }),
+    );
+    await act(async () => new Promise((r) => setTimeout(r, 300)));
+    const peek = dock.querySelector(".ask-peek") as HTMLElement;
+    const refuse = [...peek.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Recusar");
+    await act(async () => fireEvent.click(refuse as HTMLElement));
+    await act(async () => new Promise((r) => setTimeout(r, 50)));
+    const card = screen().getByRole("group", { name: "Pedido de autorização" });
+    expect(card.querySelector(".ap-refuse textarea")).not.toBeNull();
+    expect(dock.querySelector(".ask-peek")).toBeNull();
+    expect(card.classList.contains("rq--flash")).toBe(true);
+  });
+
   test("a request in the conversation: approve calls the API, the card stays and says who approved; events update it", async () => {
     const r0 = await open();
     const { state, socket } = r0;
