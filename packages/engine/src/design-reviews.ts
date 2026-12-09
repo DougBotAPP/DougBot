@@ -231,7 +231,7 @@ function sendDesignTool(deps: VideoReviewDeps): ToolDefinition {
   return {
     name: SEND_DESIGN_FOR_REVIEW_TOOL,
     description:
-      'Send a design piece you made (a post, a carousel, a cover, a thumbnail) for the team\'s review: they see the slides, pin notes on a point of a slide, can open the piece in the editor and fix things by hand (move, resize, rewrite, swap a photo), and approve it or ask for changes; the answer comes back to this conversation with every note, its slide and point, and the page to work from. `pages`: the slides as pictures (PNG or JPG at the final size), in order, uploaded here first with `upload_file`. `source_artifact_id`: the HTML the slides were drawn from, so people can edit it: one file, every photo, logo and font inlined as data: URLs (nothing loaded by address), each slide a `<section class="slide">` (or `data-slide`) at its final size, and each thing someone may want to move or change marked `data-layer="Name"` (title, photo, logo, button...). For the next version after changes were asked, pass its `review_id`: never open a second review for the same piece. `note` says in a line what it is or what changed. Then post the link this answers with to the people who review, in your reply.',
+      'Send a design piece you made (a post, a carousel, a cover, a thumbnail) for the team\'s review: they see the slides, pin notes on a point of a slide, can open the piece in the editor and fix things by hand (move, resize, rewrite, swap a photo), and approve it or ask for changes; the answer comes back to this conversation with every note, its slide and point, and the page to work from. `pages`: the slides as pictures (PNG or JPG at the final size), one file per slide, in order, uploaded here first with `upload_file` (attach: false); never one sheet with every slide side by side. `source_artifact_id`: the HTML the slides were drawn from, so people can edit it: one file, every photo, logo and font inlined as data: URLs (nothing loaded by address), each slide a `<section class="slide">` (or `data-slide`) at its final size, and each thing someone may want to move or change marked `data-layer="Name"` (title, photo, logo, button...). For the next version after changes were asked, pass its `review_id`: never open a second review for the same piece. `note` says in a line what it is or what changed. Then post the link this answers with to the people who review, in your reply: the conversation shows it as the post itself (the client\'s profile, the slides to swipe, Aprovar and Pedir ajuste), so the slides need no other file on the reply. When someone asked you for the piece (a person or another agent), give them the link: whoever passes the piece on posts that same link.',
     scope: "",
     inputSchema: {
       type: "object",
@@ -285,7 +285,8 @@ function sendDesignTool(deps: VideoReviewDeps): ToolDefinition {
         return {
           content:
             `${sent.created ? "In review" : `Version ${sent.review.version} in review`}: "${sent.review.title}" ` +
-            `(review_id ${sent.review.id}). Link: ${sent.link}`,
+            `(review_id ${sent.review.id}). Link: ${sent.link}\n` +
+            "Post this link where the piece is delivered (and give it to whoever asked for it, to pass on): the conversation shows it as the post, slides and all.",
           data: { reviewId: sent.review.id, version: sent.review.version },
         };
       } catch (error) {

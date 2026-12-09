@@ -206,6 +206,13 @@ export interface VideoReviewSummary {
   cover: string | null;
   /** Which version `cover` belongs to (so clients can request its slide 1 preview); null for videos or no pictures. */
   coverVersion: number | null;
+  /** How many slides `coverVersion` has: the apps show a design piece as the post it becomes, one slide after another. */
+  pageCount: number;
+  /**
+   * Whose post it is, as the apps draw it: the Gestão client's name and Instagram handle when the piece is for one,
+   * else the client the agent named (no handle); null: nobody named.
+   */
+  account: { name: string; handle: string | null } | null;
   agent: { id: string; name: string; handle: string } | null;
   /** A person of the team who sent it from a task (docs/adr/doug-0012-editor-delivery.md); null: an agent did. */
   sender: { id: string; name: string } | null;
@@ -966,6 +973,29 @@ async function summaries(db: Database, orgId: string, ids?: string[], newest = 2
     versions
       .filter((v) => v.reviewId === reviewId && (v.pages ?? []).length > 0)
       .sort((a, b) => b.version - a.version)[0];
+  // The Gestão client a piece is for, by the id the board calls it (`portalClient`): its name and Instagram handle.
+  const portalIds = [
+    ...new Set(rows.flatMap((r) => (r.review.portalClient ? [r.review.portalClient.toLowerCase()] : []))),
+  ];
+  const profiles = portalIds.length
+    ? await db
+        .select({
+          client: schema.portalClients.client,
+          name: schema.portalClients.name,
+          handle: schema.portalClients.handle,
+        })
+        .from(schema.portalClients)
+        .where(
+          and(eq(schema.portalClients.orgId, orgId), inArray(sql`lower(${schema.portalClients.client})`, portalIds)),
+        )
+    : [];
+  const accountOf = (review: typeof videoReviews.$inferSelect) => {
+    const id = review.portalClient?.toLowerCase();
+    const profile = id ? profiles.find((p) => p.client.toLowerCase() === id) : undefined;
+    const handle = profile?.handle?.trim().replace(/^@+/, "") || null;
+    const name = profile?.name.trim() || review.client.trim();
+    return name || handle ? { name, handle } : null;
+  };
   const open = await db
     .select({ reviewId: videoReviewNotes.reviewId, version: videoReviewNotes.version })
     .from(videoReviewNotes)
@@ -987,6 +1017,8 @@ async function summaries(db: Database, orgId: string, ids?: string[], newest = 2
       artifactId: versions.find((v) => v.reviewId === review.id && v.version === review.version)?.artifactId ?? null,
       cover: coverEntry?.pages?.[0]?.artifactId ?? null,
       coverVersion: coverEntry?.version ?? null,
+      pageCount: coverEntry?.pages?.length ?? 0,
+      account: accountOf(review),
       agent: review.agentId && agentName ? { id: review.agentId, name: agentName, handle: agentHandle ?? "" } : null,
       sender: review.senderUserId ? { id: review.senderUserId, name: senderName ?? "" } : null,
       taskId: review.taskId,

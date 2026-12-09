@@ -136,6 +136,11 @@ const Summary = z
     coverVersion: z.number().int().nullable().openapi({
       description: "The version number `cover` belongs to, for requesting its slide 1 preview.",
     }),
+    pageCount: z.number().int().openapi({ description: "How many slides `coverVersion` has; 0 for a video." }),
+    account: z.object({ name: z.string(), handle: z.string().nullable() }).nullable().openapi({
+      description:
+        "Whose post a piece is: the Gestão client's name and Instagram handle, else the client named; null: none.",
+    }),
     agent: z.object({ id: z.uuid(), name: z.string(), handle: z.string() }).nullable(),
     sender: Who.nullable().openapi({
       description:

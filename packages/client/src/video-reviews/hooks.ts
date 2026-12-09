@@ -47,6 +47,20 @@ export function useVideoReview(orgId: string, reviewId: string) {
   });
 }
 
+/**
+ * A review read once, for what a card in a conversation shows beside the list's summary (a design piece's caption):
+ * no poll of its own, the open Revisor keeps its own.
+ */
+export function useVideoReviewOnce(orgId: string, reviewId: string, enabled = true) {
+  const api = useApi();
+  return useQuery({
+    queryKey: reviewKeys.one(orgId, reviewId),
+    queryFn: () => reviewsOf(api).get(orgId, reviewId),
+    enabled: enabled && Boolean(orgId) && Boolean(reviewId) && Boolean(api.videoReviews),
+    staleTime: 60_000,
+  });
+}
+
 function useReviewChange<I, O>(orgId: string, reviewId: string, run: (api: ApiClient, input: I) => Promise<O>) {
   const api = useApi();
   const qc = useQueryClient();

@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { schema } from "@dougbot/db";
 import { createFileArtifact, sendDesignForReview } from "@dougbot/engine";
 import { browser, createTestServer, seedOrg, signUp, type TestServer } from "./harness";
 
@@ -34,7 +35,13 @@ test("a person reads the slides and the page, notes a slide's point and saves an
   const listed = (await (await b(`/api/app/organizations/${orgId}/video-reviews`)).json()) as {
     reviews: { id: string; medium: string; cover: string | null }[];
   };
-  expect(listed.reviews[0]).toMatchObject({ id: review.id, medium: "design", cover: slide.id });
+  expect(listed.reviews[0]).toMatchObject({
+    id: review.id,
+    medium: "design",
+    cover: slide.id,
+    pageCount: 1,
+    account: null,
+  });
 
   const picture = await b(`${base}/versions/1/pages/1`);
   expect(picture.status).toBe(200);
@@ -67,6 +74,49 @@ test("a person reads the slides and the page, notes a slide's point and saves an
   const stranger = browser(t);
   expect((await stranger(`${base}/versions/1/source`)).status).toBe(401);
   expect((await stranger(`${base}/versions/1/pages/1`)).status).toBe(401);
+});
+
+test("a piece shows as its post: its slides counted, the Gestão client's name and Instagram handle as the profile", async () => {
+  t = await createTestServer();
+  const b = browser(t);
+  await signUp(b, "ana@example.com");
+  const { orgId, channelId, agentId } = await seedOrg(b);
+  const deps = t.engine.videoReviews;
+  await deps.db
+    .insert(schema.portalClients)
+    .values({ orgId, client: "elmx", name: "ELMX Capital", handle: "@elmxcapital" });
+  const actor = { type: "agent" as const, agentId, channelId, runId: null };
+  const slides = await Promise.all(
+    ["01.png", "02.png", "03.png"].map((name) =>
+      createFileArtifact(deps.artifacts, actor, orgId, {
+        title: name,
+        name,
+        bytes: PNG,
+        contentType: "image/png",
+        channelId,
+      }),
+    ),
+  );
+  const run = { orgId, agentId, runId: crypto.randomUUID(), channelId, threadRootId: "", triggerMessageId: "" };
+  const forClient = await sendDesignForReview(deps, run, {
+    pages: slides.map((s) => s.id),
+    title: "Carrossel",
+    portalClient: "ELMX",
+  });
+  // A client named by the agent alone has no handle; nobody named: the apps say an Instagram user.
+  const named = await sendDesignForReview(deps, run, { pages: [slides[0]?.id ?? ""], title: "Post", client: "Aurora" });
+  const nobody = await sendDesignForReview(deps, run, { pages: [slides[0]?.id ?? ""], title: "Capa" });
+
+  const { reviews } = (await (await b(`/api/app/organizations/${orgId}/video-reviews`)).json()) as {
+    reviews: { id: string; pageCount: number; account: { name: string; handle: string | null } | null }[];
+  };
+  const of = (id: string) => reviews.find((r) => r.id === id);
+  expect(of(forClient.review.id)).toMatchObject({
+    pageCount: 3,
+    account: { name: "ELMX Capital", handle: "elmxcapital" },
+  });
+  expect(of(named.review.id)).toMatchObject({ pageCount: 1, account: { name: "Aurora", handle: null } });
+  expect(of(nobody.review.id)).toMatchObject({ pageCount: 1, account: null });
 });
 
 test("a person sends their own piece from Revisão: uploaded to a group, opened there, theirs to send again", async () => {
