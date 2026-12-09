@@ -138,7 +138,12 @@ function UpdateRow({
       <p className="updates__body">{words.body}</p>
       {words.example && <q className="updates__example">{words.example}</q>}
       {entry.where && (
-        <Button size="sm" variant="link" className="updates__try ac-link--muted" onClick={() => onTry(entry.where ?? "")}>
+        <Button
+          size="sm"
+          variant="link"
+          className="updates__try ac-link--muted"
+          onClick={() => onTry(entry.where ?? "")}
+        >
           {w.try}
           <Icon name="chevronRight" size={14} />
         </Button>
