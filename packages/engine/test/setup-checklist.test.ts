@@ -3,7 +3,16 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Database, eq, schema, sql } from "@dougbot/db";
 import { createTestDatabase } from "@dougbot/db/testing";
-import { agentView, confirmSetupStep, createAgent, createOrganization, NotFoundError, newSetup, setupOf } from "../src";
+import {
+  agentView,
+  closeSetup,
+  confirmSetupStep,
+  createAgent,
+  createOrganization,
+  NotFoundError,
+  newSetup,
+  setupOf,
+} from "../src";
 import { addMember, addUser } from "./fixtures";
 
 // A new agent's setup checklist (ADR 0155 §2): every new agent starts with one, whichever way it was made; its owner
@@ -108,6 +117,20 @@ describe("setup checklist", () => {
     expect(await stored(w.db, leo.id)).toEqual({ role: null, done: ["who", "how", "where"] });
     await expect(confirmSetupStep(w.db, w.member.id, w.org.id, leo.id, "apps")).rejects.toBeInstanceOf(NotFoundError);
     expect(await stored(w.db, leo.id)).toEqual({ role: null, done: ["who", "how", "where"] });
+  });
+
+  test("closing keeps the steps as they were; its owner or a manager may, another member and the right hand can't", async () => {
+    const w = await workspace();
+    const leo = await createAgent(w.db, w.owner.id, w.org.id, { name: "Leo", handle: "leo" }, MODEL);
+    await expect(closeSetup(w.db, w.member.id, w.org.id, leo.id)).rejects.toBeInstanceOf(NotFoundError);
+    expect(await stored(w.db, leo.id)).toEqual({ role: null, done: ["who", "how"] });
+    await closeSetup(w.db, w.admin.id, w.org.id, leo.id);
+    await closeSetup(w.db, w.admin.id, w.org.id, leo.id);
+    expect(await stored(w.db, leo.id)).toEqual({ role: null, done: ["who", "how"], closed: true });
+    expect(setupOf({ role: null, done: [], closed: true })).toEqual({ role: null, done: [], closed: true });
+    expect(setupOf({ role: null, done: [], closed: "yes" })).toEqual({ role: null, done: [] });
+    const [lodi] = await w.db.select().from(schema.agents).where(eq(schema.agents.builtin, "right_hand"));
+    await expect(closeSetup(w.db, w.owner.id, w.org.id, lodi?.id ?? "")).rejects.toBeInstanceOf(NotFoundError);
   });
 
   test("an agent made before the checklist keeps none", async () => {

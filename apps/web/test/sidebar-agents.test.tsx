@@ -431,6 +431,8 @@ describe("Fixar no topo", () => {
     const canais = section("Grupos");
     expect(canais.querySelector("a.sidebar__item")?.getAttribute("title")).toBe("#eng");
     expect(canais.querySelector(".sidebar__pins-end")).not.toBeNull();
+    // The hairline is drawn, never said (ui-polish rule 77).
+    expect(within(canais).queryAllByRole("separator")).toHaveLength(0);
     expect(views(state).at(-1)).toMatchObject({ pins: { channels: [ENG_ID] } });
     await rightClick(eng());
     await pick("Tirar do topo");

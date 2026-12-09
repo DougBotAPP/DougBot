@@ -6839,6 +6839,8 @@ export const enRest = {
     reportsTo: "Reports to",
     reportsToNobody: "Nobody",
     ai: "AI",
+    /** Where the agent's AI runs: the account it is signed in as ("Gemini (edit@zim…)"). */
+    account: "Account",
     today: "Today",
     todayNone: "Nothing today yet.",
     /** A task of today that ended: "delivered at 3:10 PM". */

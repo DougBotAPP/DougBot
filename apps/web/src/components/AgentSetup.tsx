@@ -7,6 +7,7 @@ import {
   useAiStatus,
   useApi,
   useCatalog,
+  useCloseSetup,
   useConfirmSetup,
   useCredentials,
   useModels,
@@ -218,7 +219,7 @@ export function AgentSetupIntro({ agent }: { agent: Agent }) {
               : t("agentSetup.greeting", { ...g, person })}
             {hello && ` ${/[.!?…]$/.test(hello) ? hello : `${hello}.`}`}
             {asked && ` ${t("agentSetup.asked", { what: asked })}`}
-            {asks && ` ${t("agentSetup.lead")}`}
+            {asks && !agent.setup?.closed && ` ${t("agentSetup.lead")}`}
           </p>
         </div>
       </MessageText>
@@ -241,6 +242,7 @@ export function AgentSetupCard({ agent, place }: { agent: Agent; place: "dm" | "
   const items = useConnectedById();
   const [open, setOpen] = useState<AgentSetupStep | null>(null);
   const burstRef = useRef<HTMLCanvasElement>(null);
+  const closeSetup = useCloseSetup(org.id, agent.id);
   const g = agentGrammar(agent.name);
   const role = setupRole(agent.setup);
   const next = nextStep(steps, done);
@@ -248,7 +250,8 @@ export function AgentSetupCard({ agent, place }: { agent: Agent; place: "dm" | "
     t(`agentSetup.say.${step}`, agentGrammar(agent.name)),
   );
 
-  if (steps.length === 0 || (place === "profile" && all)) return null;
+  // Closed by a person (ADR 0155 §2, addendum 2026-12-08): it never asks again, on its page or in its chat.
+  if (steps.length === 0 || agent.setup?.closed || (place === "profile" && all)) return null;
 
   const names = (list: AccessResource[]) =>
     namesText(
@@ -318,6 +321,7 @@ export function AgentSetupCard({ agent, place }: { agent: Agent; place: "dm" | "
       total={counted.length}
       place={place}
       burstRef={burstRef}
+      onClose={() => closeSetup.mutate()}
       band={
         inChat && (
           <SetupBand
@@ -422,6 +426,7 @@ export function SetupCardView({
   foot,
   band,
   burstRef,
+  onClose,
   children,
 }: {
   title: string;
@@ -430,6 +435,8 @@ export function SetupCardView({
   place: "dm" | "profile";
   rows: SetupCardRow[];
   foot?: ReactNode;
+  /** Closes the card for good (ADR 0155 §2, addendum 2026-12-08); none: it has no close. */
+  onClose?: () => void;
   /** On top of the card: a new agent's sky in its chat (`SetupBand`, ADR 0164). */
   band?: ReactNode;
   burstRef?: RefObject<HTMLCanvasElement | null>;
@@ -443,6 +450,17 @@ export function SetupCardView({
       <div className="setup-cl__head">
         <b>{title}</b>
         <small>{t("agentSetup.count", { done, total })}</small>
+        {onClose && (
+          <Button
+            className="setup-cl__close"
+            variant="ghost"
+            size="sm"
+            iconOnly
+            icon="close"
+            aria-label={t("common.close")}
+            onClick={onClose}
+          />
+        )}
       </div>
       <div className="setup-cl__meter" aria-hidden="true">
         {rows

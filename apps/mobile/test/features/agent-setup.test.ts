@@ -65,7 +65,10 @@ test("its greeting as the web's: its own role, no help asked over a card all don
   expect(card).toContain("const asked = role || own ? null : askedLine(agent.instructions);");
   // It asks for help only while something is left, latched once the checklist is read.
   expect(card).toContain("if (asks === null && progress.ready) setAsks(!progress.all);");
-  expect(card).toContain('asks ? t("agentSetup.lead") : null');
+  expect(card).toContain('asks && !agent.setup?.closed ? t("agentSetup.lead") : null');
+  // Closed by a person (ADR 0155 §2, addendum 2026-12-08): the card never shows again, and it has a close.
+  expect(card).toContain("agent.setup?.closed ||");
+  expect(card).toContain("onClose={() => closeSetup.mutate()}");
   // "Agora não" to apps on Lodi's card is the team's.
   expect(card).toContain('dir.agents.find(isRightHand)?.setup?.done.includes("apps")');
   // No article before the workspace's name ("de Acme"): the app can't know its gender.

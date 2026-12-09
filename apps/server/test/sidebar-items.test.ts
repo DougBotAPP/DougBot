@@ -73,6 +73,7 @@ test("a stored sidebar view is never trusted as is: known orders only, each pin 
     hiddenAgents: [],
     folders: [],
     rail: null,
+    pinOrder: [],
   });
   expect(
     sidebarViewOf({
@@ -87,10 +88,23 @@ test("a stored sidebar view is never trusted as is: known orders only, each pin 
     hiddenAgents: [],
     folders: [],
     rail: null,
+    pinOrder: [],
   });
   // The old default every view saved reads as the latest message first (doug-0014); the arranged order is kept.
   expect(sidebarViewOf({ agentSort: "workspace" }).agentSort).toBe("recent");
   expect(sidebarViewOf({ agentSort: "arranged" }).agentSort).toBe("arranged");
+});
+
+test("the pins' own order (doug-0045's addendum of 2026-12-08): each key once, only of what is pinned", () => {
+  const pins = { agents: ["a1", "a2"], channels: ["c1"], people: ["u1"] };
+  expect(
+    sidebarViewOf({ pins, pinOrder: ["p:u1", "a:a2", "p:u1", "c:gone", "x:a1", "a1", 7, "c:c1", "a:a1"] }).pinOrder,
+  ).toEqual(["p:u1", "a:a2", "c:c1", "a:a1"]);
+  // One that names only some of the pins is kept as it is: the apps put the others before it.
+  expect(sidebarViewOf({ pins, pinOrder: ["c:c1"] }).pinOrder).toEqual(["c:c1"]);
+  // Nothing saved as pinned (day one), or no list at all: no order.
+  expect(sidebarViewOf({ pins: null, pinOrder: ["a:a1"] }).pinOrder).toEqual([]);
+  expect(sidebarViewOf({ pins, pinOrder: "a:a1" }).pinOrder).toEqual([]);
 });
 
 test("the rail's pages (doug-0045's addendum of 2026-12-08): page ids once each, in the person's order", () => {
@@ -337,6 +351,7 @@ test("the sidebar view: each person's own, per workspace, beside the tools' plac
     hiddenAgents: [],
     folders: [],
     rail: null,
+    pinOrder: [],
   });
   await owner(sidebar, { method: "PATCH", json: { item: "wiki", place: "always" } });
   const mine = {
@@ -346,6 +361,7 @@ test("the sidebar view: each person's own, per workspace, beside the tools' plac
     hiddenAgents: ["agent-2"],
     folders: [{ id: "f1", name: "Clientes", items: ["c:channel-3", "a:agent-3"] }],
     rail: ["home", "whatsapp", "drive"],
+    pinOrder: ["c:channel-2", "a:agent-1", "c:channel-1"],
   };
   const saved = await put({ view: mine });
   expect(saved.status).toBe(200);
@@ -364,11 +380,27 @@ test("the sidebar view: each person's own, per workspace, beside the tools' plac
   expect((await put({ view: { ...mine, agentSort: "workspace" } })).status).toBe(200);
   expect(await view()).toEqual({ ...mine, agentSort: "recent" });
   await put({ view: mine });
-  // An older app knows neither the hidden agents nor the categories: a pin it saves keeps both as they were.
-  const { hiddenAgents: _hidden, folders: _folders, rail: _rail, ...older } = mine;
+  // An older app knows neither the hidden agents nor the categories, the rail or the pins' order: a pin it saves
+  // keeps them as they were.
+  const { hiddenAgents: _hidden, folders: _folders, rail: _rail, pinOrder: _order, ...older } = mine;
   const pinned = { ...mine.pins, people: ["user-1"] };
   expect((await put({ view: { ...older, pins: pinned } })).status).toBe(200);
   expect(await view()).toEqual({ ...mine, pins: pinned });
+  // What it takes off loses its place in the order, the rest keep theirs.
+  const fewer = { ...mine.pins, channels: ["channel-1"] };
+  expect((await put({ view: { ...older, pins: fewer } })).status).toBe(200);
+  expect(await view()).toEqual({ ...mine, pins: fewer, pinOrder: ["a:agent-1", "c:channel-1"] });
+  await put({ view: mine });
+  // An app that knows the order changes it, and a key of nothing pinned is never kept; a list longer than every pin
+  // is refused.
+  const turned = ["a:agent-1", "c:channel-1", "c:channel-2"];
+  expect((await put({ view: { ...mine, pinOrder: [...turned, "p:user-9"] } })).status).toBe(200);
+  expect(await view()).toEqual({ ...mine, pinOrder: turned });
+  expect((await put({ view: { ...mine, pinOrder: [] } })).status).toBe(200);
+  expect(await view()).toEqual({ ...mine, pinOrder: [] });
+  const tooMany = Array.from({ length: 16 }, (_, i) => `a:agent-${i}`);
+  expect((await put({ view: { ...mine, pinOrder: tooMany } })).status).toBe(400);
+  await put({ view: mine });
   // An app that knows them still empties them on purpose.
   expect((await put({ view: { ...mine, hiddenAgents: [], folders: [] } })).status).toBe(200);
   expect(await view()).toEqual({ ...mine, hiddenAgents: [], folders: [] });
@@ -388,6 +420,7 @@ test("the sidebar view: each person's own, per workspace, beside the tools' plac
     hiddenAgents: [],
     folders: [],
     rail: null,
+    pinOrder: [],
   });
 });
 

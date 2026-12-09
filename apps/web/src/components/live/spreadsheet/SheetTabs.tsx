@@ -88,9 +88,10 @@ export function SheetTabs(props: SheetTabsProps) {
         ]
       : [];
 
-  const openMenu = (tab: SheetTab, x: number, y: number) => {
+  /** `opener`: the tab the keys were on when they opened it, which gets them back when the menu closes. */
+  const openMenu = (tab: SheetTab, x: number, y: number, opener?: HTMLElement) => {
     const list = entries(tab);
-    if (list.length) openContextMenu(x, y, list);
+    if (list.length) openContextMenu(x, y, list, undefined, opener);
   };
 
   /** Where a tab dropped at `x` lands in the order. */
@@ -136,7 +137,7 @@ export function SheetTabs(props: SheetTabsProps) {
     if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) {
       e.preventDefault();
       const r = e.currentTarget.getBoundingClientRect();
-      openMenu(tab, r.left, r.top);
+      openMenu(tab, r.left, r.top, e.currentTarget);
       return;
     }
     if (e.key === "F2" && props.editable) {

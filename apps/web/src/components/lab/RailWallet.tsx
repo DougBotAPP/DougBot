@@ -40,6 +40,7 @@ export function RailWallet({ inline = false }: { inline?: boolean }) {
       data-inline={inline || undefined}
       aria-label={label}
       data-rail-label={label}
+      data-no-tip=""
     >
       <span className="lab-rail-wallet__coin" aria-hidden="true" />
       <span className="lab-rail-wallet__count">{compactCredits(view.balance, i18n.language)}</span>

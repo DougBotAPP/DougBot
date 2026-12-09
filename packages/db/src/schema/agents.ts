@@ -254,6 +254,8 @@ export const agents = pgTable(
       hello?: string;
       starter?: string;
       apps?: Record<string, "read" | "write">;
+      /** ADR 0155 §2, addendum 2026-12-08: a person closed the checklist; it never shows again. */
+      closed?: true;
     }>(),
     /**
      * Its computer (ADR 0025): the connected machine it works on; null = none yet (the workspace's own computer
