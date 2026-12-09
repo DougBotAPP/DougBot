@@ -994,6 +994,10 @@
       "find": "搜索对话",
       "inOther": "在 {{name}} 中"
     },
+    "sectors": {
+      "rest": "其他会话",
+      "edit": "编辑部门"
+    },
     "review": {
       "video": "视频",
       "design": "设计稿",

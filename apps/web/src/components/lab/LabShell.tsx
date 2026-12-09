@@ -12,6 +12,9 @@
 import type { Agent, Channel, DirectMessage, Member, SidebarFolder } from "@dougbot/client";
 import {
   RECENT_PREFETCH,
+  runningAgents,
+  useAgentGroups,
+  useAgentStatuses,
   useAllAgents,
   useChannels,
   useDms,
@@ -28,6 +31,7 @@ import { formatTime } from "@dougbot/client/lib/format";
 import { GROUP_MARK } from "@dougbot/client/lib/group-faces";
 import {
   addFolder,
+  bySector,
   type ConversationKey,
   chatList,
   deleteFolder,
@@ -36,6 +40,10 @@ import {
   type Listed,
   moveToFolder,
   renameFolder,
+  sectorFolders,
+  sectorOfTab,
+  sectorsWith,
+  sectorTab,
   setFolderItems,
 } from "@dougbot/client/lib/lab-list";
 import { previewBody } from "@dougbot/client/lib/message-body";
@@ -66,6 +74,7 @@ import {
   MenuRadioGroup,
   MenuSeparator,
   MenuSub,
+  RoleMark,
   Skeleton,
   TIP_GAP,
   TIP_HOLD_MS,
@@ -96,12 +105,14 @@ import { useDecisionsCount } from "@/hooks/useDecisionsCount";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useAgentPresence, usePersonPresence } from "@/hooks/usePresence";
 import { useSidebarPins } from "@/hooks/useSidebarPins";
+import { type SectionId, useSidebarSections } from "@/hooks/useSidebarSections";
 import { useUnreadTitle } from "@/hooks/useUnreadTitle";
 import { useAfterBoot } from "@/lib/after-boot";
 import { type MenuEntry, openContextMenu } from "@/lib/context-menu";
 import { inDesktopApp } from "@/lib/desktop-env";
 import { entityMenu } from "@/lib/entity-menu";
 import { markOpen } from "@/lib/perf";
+import { useStreams } from "@/realtime/context";
 import { AgentAvatar } from "../AgentAvatar";
 import { useLocalAppsWords } from "../local-apps/words";
 import { useMarketplaceWords } from "../marketplace/words";
@@ -221,6 +232,10 @@ export function LabSidebar() {
   const newAgent = useNewAgent();
   const { view, setView, toggle, order, move, pinAt, unpin, hasRoom } = useSidebarPins();
   const folders = view.folders ?? [];
+  // The team's sectors (agent groups, ADR 0083): tabs after Não lidas and, on Todas, parts of the list that close
+  // (issue #486). The same for everyone; a closed one stays closed for this person (`useSidebarSections`).
+  const groups = useAgentGroups(orgId).data ?? [];
+  const parts = useSidebarSections(me.user.id, orgId);
   const setFolders = (change: (now: SidebarFolder[]) => SidebarFolder[]) =>
     setView((now) => ({ ...now, folders: change(now.folders ?? []) }));
   // A search looks through every conversation, whatever tab was open: the tabs are out of sight while it is, and the
@@ -229,7 +244,7 @@ export function LabSidebar() {
   const openFolder =
     searching || tab === "all" || tab === "unread" ? null : (folders.find((f) => f.id === tab) ?? null);
   const unreadOnly = !searching && tab === "unread";
-  const folderNames = folders.map((f) => f.name).join("\n");
+  const folderNames = [...groups, ...folders].map((f) => f.name).join("\n");
   // Past the width the tabs scroll sideways: a soft fade on the side that has more, so no tab ends cut hard.
   const tabsRef = useRef<HTMLDivElement>(null);
   const [tabsMore, setTabsMore] = useState({ start: false, end: false });
@@ -346,6 +361,13 @@ export function LabSidebar() {
       channel: c,
     }));
 
+  // A sector's tab and part only where the person sees one of its agents. A sector's tab gone (deleted, or its agents
+  // hidden) falls back to Todas, as a category's does.
+  const sectors = sectorsWith(groups, agentRows);
+  const shownSectorId = searching ? null : sectorOfTab(tab);
+  const openSector = shownSectorId ? (sectors.find((g) => g.id === shownSectorId) ?? null) : null;
+  const atWork = useAtWork(orgId);
+
   const q = query.trim().toLocaleLowerCase(i18n.language);
   const ofKind = (r: Row) =>
     kind === "all" ||
@@ -362,21 +384,58 @@ export function LabSidebar() {
   const pinnedKeys = new Set<string>(order);
   // One list as WhatsApp's (the owner, 29 November 2026): the Doug alone and large on top of Todas, then the pinned,
   // then everything by its last message, newest first, with no sections. A category is a tab: its rows alone.
-  const doug = !unreadOnly && !openFolder ? rows.find((r) => r.doug) : undefined;
+  const doug = !unreadOnly && !openFolder && !openSector ? rows.find((r) => r.doug) : undefined;
   const listed = chatList(
     rows.filter((r) => r !== doug),
     pinnedKeys,
-    folders,
-    openFolder?.id ?? null,
+    openSector ? sectorFolders([openSector]) : folders,
+    openFolder?.id ?? (openSector ? sectorTab(openSector.id) : null),
   );
   // On Todas at rest the pinned are a strip of faces under the Doug, out of the list (the owner, 8 December 2026).
   // Wherever a name is being looked for (a search, a filter, Não lidas, a category) they are rows again, on top,
   // closed by one hairline where others follow.
-  const stripOn = !unreadOnly && !openFolder && !q && kind === "all";
+  const stripOn = !unreadOnly && !openFolder && !openSector && !q && kind === "all";
   const apart = pinsApart(listed, pinnedKeys);
   const strip = stripOn ? apart.pinned : [];
   const inList = stripOn ? apart.rest : listed;
   const pinnedOnTop = stripOn || apart.rest.length === 0 ? 0 : apart.pinned.length;
+  // Todas at rest in the team's sectors, each a part that closes, then every other conversation in one more (issue
+  // #486). A long team's sectors start closed, as the full sidebar's did; closed, a part still says who works and how
+  // much is unread in it. With no sector (or all of them pinned) the list stays one list.
+  const grouped = stripOn ? bySector(inList, sectors) : null;
+  const inParts = grouped !== null && grouped.sectors.length > 0;
+  const partsOpen = agentRows.length <= 12;
+  const partIds: SectionId[] = [...sectors.map((g) => `group:${g.id}` as const), "lab:rest"];
+  const managesAgents = can(org, "manage_agents");
+  const partEntries = (label: string): MenuEntry[] => [
+    { kind: "header", label },
+    {
+      kind: "item",
+      id: "parts-close",
+      label: t("sidebarAgents.collapseAll"),
+      icon: "chevronUp",
+      run: () => parts.setAll(partIds, false),
+    },
+    {
+      kind: "item",
+      id: "parts-open",
+      label: t("sidebarAgents.expandAll"),
+      icon: "chevronDown",
+      run: () => parts.setAll(partIds, true),
+    },
+    ...(managesAgents
+      ? ([
+          { kind: "separator" },
+          {
+            kind: "item",
+            id: "sectors-edit",
+            label: t("lab.sectors.edit"),
+            icon: "layers",
+            run: () => void navigate({ to: "/org/$orgId/team", params: { orgId }, search: { view: "sectors" } }),
+          },
+        ] satisfies MenuEntry[])
+      : []),
+  ];
   // The faces the strip shows, and a place among them as a place among every pin: one with no conversation to show
   // keeps its own (`placeAmong`).
   const shownPins = strip.map((r) => r.key);
@@ -715,13 +774,32 @@ export function LabSidebar() {
             data-more-start={tabsMore.start || undefined}
             data-more-end={tabsMore.end || undefined}
           >
-            <button type="button" role="tab" aria-selected={!unreadOnly && !openFolder} onClick={() => setTab("all")}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={!unreadOnly && !openFolder && !openSector}
+              onClick={() => setTab("all")}
+            >
               <TabWord>{t("lab.all")}</TabWord>
             </button>
             <button type="button" role="tab" aria-selected={unreadOnly} onClick={() => setTab("unread")}>
               <TabWord>{t("lab.unread")}</TabWord>
               {unreadCount > 0 && <span className="lab-side__tab-count">{badgeCount(unreadCount)}</span>}
             </button>
+            {/* The team's sectors, each a tab of its own with its mark: its agents alone, newest first. */}
+            {sectors.map((g) => (
+              <button
+                key={g.id}
+                type="button"
+                role="tab"
+                aria-selected={openSector?.id === g.id}
+                onClick={() => setTab(sectorTab(g.id))}
+                {...entityMenu(() => partEntries(g.name))}
+              >
+                <RoleMark color={g.color ?? "graphite"} icon={g.icon ?? "person"} size={16} />
+                <TabWord>{g.name}</TabWord>
+              </button>
+            ))}
             {/* The person's categories, each a tab of its own: the list filtered to it, still newest first. */}
             {folders.map((f) => (
               <button
@@ -784,7 +862,36 @@ export function LabSidebar() {
             77). */}
         {stripOn && <PinnedStrip rows={strip} onPrefetch={prefetch} entries={renderEntries} />}
         {stripOn && inList.length > 0 && <div className="lab-side__sep" />}
-        {inList.length > 0 && (
+        {inParts &&
+          grouped.sectors.map(({ sector: g, rows: inSector }) => (
+            <ListPart
+              key={g.id}
+              id={`group:${g.id}`}
+              label={g.name}
+              mark={<RoleMark color={g.color ?? "graphite"} icon={g.icon ?? "person"} size={16} />}
+              rows={inSector}
+              open={parts.isOpen(`group:${g.id}`, partsOpen)}
+              onToggle={() => parts.toggle(`group:${g.id}`, partsOpen)}
+              atWork={atWork}
+              entries={() => partEntries(g.name)}
+            >
+              {inSector.map(rowOf)}
+            </ListPart>
+          ))}
+        {inParts && grouped.rest.length > 0 && (
+          <ListPart
+            id="lab:rest"
+            label={t("lab.sectors.rest")}
+            rows={grouped.rest}
+            open={parts.isOpen("lab:rest")}
+            onToggle={() => parts.toggle("lab:rest")}
+            atWork={atWork}
+            entries={() => partEntries(t("lab.sectors.rest"))}
+          >
+            {grouped.rest.map(rowOf)}
+          </ListPart>
+        )}
+        {!inParts && inList.length > 0 && (
           <ul className="lab-side__list lab-side__list--all">
             {inList.flatMap((r, i) =>
               i === pinnedOnTop && i > 0
@@ -969,6 +1076,90 @@ function FolderFace({ row: r }: { row: Row }) {
  * The pinned apart from the rest, each in the place it keeps: as they were pinned (agents, then people, then groups),
  * never by who spoke last, since a face with no name beside it is found by where it stands.
  */
+/**
+ * Who of the team works now: a run this tab hears, or the agents' list the rows' faces already read (no poll of its
+ * own). Joined as words, so a new read that says the same draws nothing again.
+ */
+function useAtWork(orgId: string): ReadonlySet<string> {
+  const heard = useStreams((st) => [...runningAgents(st)].sort().join());
+  const listed = (useAgentStatuses(orgId, false).data ?? [])
+    .flatMap((s) => (s.working || s.work?.state === "working" ? [s.agentId] : []))
+    .sort()
+    .join();
+  return useMemo(() => new Set(`${heard},${listed}`.split(",").filter(Boolean)), [heard, listed]);
+}
+
+/**
+ * A part of Todas that closes (a sector, or the other conversations): its head, a chevron, the sector's mark, its name
+ * and how many are in it, then its rows. Closed, the head says what would be missed (the faces of who works in it, its
+ * unread) and the conversation open now stays in sight, as the full sidebar's did (issue #486). Its right click and
+ * menu key close or open every part, and take who manages agents to the sectors.
+ */
+function ListPart({
+  id,
+  label,
+  mark,
+  rows,
+  open,
+  onToggle,
+  atWork,
+  entries,
+  children,
+}: {
+  id: SectionId;
+  label: string;
+  mark?: ReactNode;
+  rows: readonly Row[];
+  open: boolean;
+  onToggle: () => void;
+  atWork: ReadonlySet<string>;
+  entries: () => MenuEntry[];
+  children: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const bodyId = `lab-part-${id.replace(":", "-")}`;
+  const unread = rows.reduce((n, r) => n + r.unread, 0);
+  const calls = rows.some((r) => r.unread > 0 && r.calls);
+  const working = rows.filter((r) => r.agent && atWork.has(r.agent.id));
+  return (
+    <section className="lab-side__part" data-open={open || undefined} aria-label={label}>
+      <div className="lab-side__part-head" {...entityMenu(entries)}>
+        <button
+          type="button"
+          className="lab-side__part-toggle"
+          aria-expanded={open}
+          aria-controls={bodyId}
+          onClick={onToggle}
+        >
+          <Icon name="chevronDown" size={14} className="lab-side__part-chevron" />
+          {mark}
+          <span className="lab-side__part-name">{label}</span>
+          <span className="lab-side__part-count">{rows.length}</span>
+        </button>
+        {!open && working.length > 0 && (
+          <span
+            className="lab-side__part-faces"
+            role="img"
+            aria-label={t("sidebarAgents.working", { count: working.length })}
+          >
+            {working.slice(0, 3).map((r) => (
+              <AgentAvatar key={r.key} agentId={r.agent?.id ?? ""} name={r.name} size="xs" />
+            ))}
+          </span>
+        )}
+        {!open && unread > 0 && (
+          <CountBadge className={cx("lab-side__part-unread", !calls && "lab-side__face-count--quiet")}>
+            {badgeCount(unread)}
+          </CountBadge>
+        )}
+      </div>
+      <ul id={bodyId} className="lab-side__list lab-side__list--all lab-side__part-body">
+        {children}
+      </ul>
+    </section>
+  );
+}
+
 function pinsApart<T extends Listed>(listed: readonly T[], pinned: ReadonlySet<string>): { pinned: T[]; rest: T[] } {
   const place = new Map([...pinned].map((key, i) => [key, i]));
   return {

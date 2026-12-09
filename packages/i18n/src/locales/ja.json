@@ -989,6 +989,10 @@
       "find": "会話を検索",
       "inOther": "{{name}} 内"
     },
+    "sectors": {
+      "rest": "その他の会話",
+      "edit": "部門を編集"
+    },
     "review": {
       "video": "動画",
       "design": "デザイン",

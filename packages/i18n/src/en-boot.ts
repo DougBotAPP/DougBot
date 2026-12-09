@@ -1077,6 +1077,11 @@ export const enBoot = {
       find: "Search conversations",
       inOther: "In {{name}}",
     },
+    /** The team's sectors in the conversations (issue #486): the part of every other conversation, and the way to the sectors. */
+    sectors: {
+      rest: "Other conversations",
+      edit: "Edit sectors",
+    },
     review: {
       video: "Video",
       design: "Piece",

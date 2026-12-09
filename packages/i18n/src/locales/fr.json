@@ -1053,6 +1053,10 @@
       "find": "Rechercher une conversation",
       "inOther": "Dans {{name}}"
     },
+    "sectors": {
+      "rest": "Autres conversations",
+      "edit": "Modifier les secteurs"
+    },
     "review": {
       "video": "Vidéo",
       "design": "Visuel",

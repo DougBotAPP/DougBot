@@ -1943,11 +1943,13 @@
       for (const head of document.querySelectorAll(
         ".ac-grouphead,h2,h3,h4,[role=heading],[class*='head'],[class*='title']",
       )) {
-        // Not a list's heading: a page's or a dialog's head, a disclosure (its own button), a menu's heading (on its
-        // items' words by design), or words in a card or in rendered text.
+        // Not a list's heading: a page's or a dialog's head, a disclosure (its own button, or a head led by one with
+        // what it hides summed up beside it: the lab sidebar's parts, issue #486), a menu's heading (on its items'
+        // words by design), or words in a card or in rendered text.
         if (
           !seen(head) ||
           head.matches(".ac-pagehead,.ac-dialog__head,button,a") ||
+          head.firstElementChild?.matches("button[aria-expanded]") ||
           head.closest("svg,.md,[class*='card'],.ac-menu,.ac-popover,[role=menu],[role=listbox]")
         )
           continue;

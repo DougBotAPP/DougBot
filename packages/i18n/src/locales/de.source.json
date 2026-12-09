@@ -2594,6 +2594,12 @@
   "lab.folders.inOther": {
     "value": "In {{name}}"
   },
+  "lab.sectors.rest": {
+    "value": "Other conversations"
+  },
+  "lab.sectors.edit": {
+    "value": "Edit sectors"
+  },
   "lab.review.video": {
     "value": "Video"
   },

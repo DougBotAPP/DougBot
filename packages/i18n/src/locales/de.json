@@ -1019,6 +1019,10 @@
       "find": "Unterhaltungen suchen",
       "inOther": "In {{name}}"
     },
+    "sectors": {
+      "rest": "Weitere Unterhaltungen",
+      "edit": "Bereiche bearbeiten"
+    },
     "review": {
       "video": "Video",
       "design": "Entwurf",
