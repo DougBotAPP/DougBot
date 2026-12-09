@@ -161,6 +161,8 @@
     "plusHour": "+1 小时",
     "updateTitle": "版本 {{version}} 已可用",
     "updateSee": "查看新功能",
+    "updateNoticeTitle": "DougBot {{version}} 来了",
+    "updateNoticeBody": "打开 DougBot，几秒即可完成更新。",
     "requiredTitle": "请更新以继续使用",
     "requiredBody": "此版本的应用对服务器来说太旧了。",
     "refusedTitle": "{{org}} 已断开这台 {{device}}",

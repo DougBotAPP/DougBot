@@ -164,6 +164,8 @@
     "plusHour": "+1 uur",
     "updateTitle": "Versie {{version}} is beschikbaar",
     "updateSee": "Bekijk wat er nieuw is",
+    "updateNoticeTitle": "DougBot {{version}} is er",
+    "updateNoticeBody": "Open DougBot om in seconden bij te werken.",
     "requiredTitle": "Werk bij om verder te gaan",
     "requiredBody": "Deze versie van de app is te oud voor de server.",
     "refusedTitle": "{{org}} heeft deze {{device}} losgekoppeld",

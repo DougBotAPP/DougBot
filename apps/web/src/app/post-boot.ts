@@ -3,6 +3,7 @@ import { installHoverPill } from "@dougbot/ui/motion/hover-pill";
 import type { AnyRouter } from "@tanstack/react-router";
 import type { i18n as I18n } from "i18next";
 import { startAppIcon } from "@/lib/app-icon";
+import { listenForAppUpdates } from "@/lib/app-update";
 import {
   checkAppVersion,
   createVersionWatch,
@@ -23,6 +24,7 @@ export function startPostBoot({ i18n, toasts, router }: { i18n: I18n; toasts: To
   installSounds();
   startAppIcon();
   downloadToasts(i18n.t, toasts.show);
+  listenForAppUpdates();
 
   const versionWatch = startVersionWatch(
     createVersionWatch({
