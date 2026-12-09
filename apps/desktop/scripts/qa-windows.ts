@@ -606,13 +606,51 @@ const TOP_STRIP = `(() => {
       const box = el.getBoundingClientRect();
       return box.width > 0 && box.height > 0 && box.y < 48 && box.x + box.width > innerWidth - 200;
     })
-    .map((el) => ({
-      tag: el.tagName,
-      label: (el.getAttribute('aria-label') || el.textContent || '').replace(/s+/g, ' ').trim().slice(0, 40),
-      x: Math.round(el.getBoundingClientRect().x),
-      w: Math.round(el.getBoundingClientRect().width),
-    }));
-  return { buttons, under, strip: { display: strip ? getComputedStyle(strip).display : null, zIndex: buttonsFirst }, interactive, innerWidth, innerHeight };
+    .map((el) => {
+      const box = el.getBoundingClientRect();
+      return {
+        tag: el.tagName,
+        label: (el.getAttribute('aria-label') || el.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 40),
+        x: Math.round(box.x),
+        y: Math.round(box.y),
+        w: Math.round(box.width),
+        h: Math.round(box.height),
+      };
+    });
+  // Sobreposição ao pixel entre os controles da página e os três botões da janela.
+  const overlap = interactive
+    .map((it) => {
+      let covered = 0;
+      for (const b of buttons) {
+        const w = Math.max(0, Math.min(it.x + it.w, b.x + b.w) - Math.max(it.x, b.x));
+        const h = Math.max(0, Math.min(it.y + it.h, b.y + b.h) - Math.max(it.y, b.y));
+        covered += w * h;
+      }
+      return { label: it.label, coveredPct: Math.round((covered / Math.max(1, it.w * it.h)) * 100) };
+    })
+    .filter((o) => o.coveredPct > 0);
+  // A faixa morta: a barra de arrasto cobre os 48px do topo na largura toda; um ponto longe dos botoes ainda acha a
+  // faixa em vez da pagina?
+  const samples = [120, 320, 520, 720].map((x) => {
+    const at = document.elementFromPoint(x, 24);
+    return { x, tag: at ? at.tagName : null, cls: at ? String(at.className).slice(0, 60) : null };
+  });
+  const stripBox = strip ? strip.getBoundingClientRect() : null;
+  return {
+    buttons,
+    under,
+    strip: {
+      display: strip ? getComputedStyle(strip).display : null,
+      zIndex: buttonsFirst,
+      pointerEvents: strip ? getComputedStyle(strip).pointerEvents : null,
+      box: stripBox ? { x: Math.round(stripBox.x), y: Math.round(stripBox.y), w: Math.round(stripBox.width), h: Math.round(stripBox.height) } : null,
+    },
+    interactive,
+    overlap,
+    samples,
+    innerWidth,
+    innerHeight,
+  };
 })()`;
 
 /** Roda um cenário; se ele lançar, fica registrado como falha com o erro, e os outros seguem. */
@@ -758,11 +796,15 @@ async function scenarioTitleBar(site: Target): Promise<void> {
   const width = Number(look?.innerWidth ?? vp?.width ?? 0);
   const inCorner = buttons.length === 3 && buttons.every((b) => Number(b.x) >= width - 160 && Number(b.y) < 60);
   const order = buttons.map((b) => String(b.label ?? "")).join(",");
+  const overlaps = (top?.overlap as Array<{ label: string; coveredPct: number }> | undefined) ?? [];
+  const overlapText = overlaps.map((o) => `"${o.label}" ${o.coveredPct}%`).join(", ") || "nenhuma";
+  const stripSamples = (top?.samples as Array<{ x: number; tag: string | null; cls: string | null }> | undefined) ?? [];
+  const samplesText = stripSamples.map((sm) => `${sm.x}px→${sm.tag}:${sm.cls}`).join(", ") || "?";
   end(
     r,
     buttons.length === 3 && inCorner,
     buttons.length === 3
-      ? `3 botões (${order}) ${inCorner ? "no canto direito" : "fora do canto direito"}; ${String(look?.dragRegions ?? 0)} áreas de arrasto; plataforma ${String(look?.platform)}; embaixo: ${covered.map((u) => `${u.tag}"${u.label}"`).join(", ") || "nada"}`
+      ? `3 botões (${order}) ${inCorner ? "no canto direito" : "fora do canto direito"}; ${String(look?.dragRegions ?? 0)} áreas de arrasto; embaixo: ${covered.map((u) => `${u.tag}"${u.label}"`).join(", ") || "nada"}; sobreposição: ${overlapText}; faixa morta: ${samplesText}`
       : `${buttons.length} botão(ões) da janela; winbtns ${String(look?.winbtnsPresent)}`,
     { look, top, covered },
   );
@@ -921,7 +963,7 @@ const CONTENT = `(() => {
   const skeleton = document.querySelectorAll('.ac-skeleton, [class*="skeleton"], .boot__ghost i, .sk').length;
   const errorBox = document.querySelector('.boot__box, [role="alert"], .error-state, .ac-empty--error');
   const root = document.getElementById('root');
-  const text = (document.body && document.body.innerText || '').replace(/s+/g, ' ').trim();
+  const text = (document.body && document.body.innerText || '').replace(/\\s+/g, ' ').trim();
   return {
     href: location.href,
     path: location.pathname,
@@ -929,7 +971,7 @@ const CONTENT = `(() => {
     textLength: text.length,
     text: text.slice(0, 300),
     skeleton,
-    error: errorBox ? (errorBox.textContent || '').replace(/s+/g, ' ').trim().slice(0, 200) : null,
+    error: errorBox ? (errorBox.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 200) : null,
     hasTitlebar: !!document.querySelector('.titlebar'),
     hasShell: !!document.querySelector('.shell'),
   };
