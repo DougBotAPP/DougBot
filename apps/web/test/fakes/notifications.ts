@@ -92,6 +92,9 @@ export function createFakeNotifications(
           asker: n.actors[0] ?? null,
           source: structuredClone(n.source),
           question: (n.kind === "agent_question" ? n.latest.text : n.latest.title) ?? n.latest.text ?? "",
+          // A routine's alert (doug-0165) carries why and by when, as `listWaiting` gives them.
+          ...(n.kind === "routine_alert" && n.latest.text ? { detail: n.latest.text } : {}),
+          ...(n.kind === "routine_alert" && n.latest.dueAt ? { dueAt: n.latest.dueAt } : {}),
           since: n.createdAt,
         }));
       return { items, count: items.length };

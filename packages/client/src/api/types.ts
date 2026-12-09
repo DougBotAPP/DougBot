@@ -8317,6 +8317,7 @@ export type NotificationKind =
   | "mission_stopped"
   /** ADR 0053: the agent told people what a routine found. Opens its message (`source.channelId`, `messageId`). */
   | "routine_finished"
+  | "routine_alert"
   /** A routine's failure streak began (one per streak; the next good run resolves it). Opens it in Rotinas. */
   | "routine_failed"
   /** ADR 0097: an agent's run in a conversation failed for good (`latest.reason` coded). Opens that conversation. */
@@ -8650,6 +8651,8 @@ export interface NotificationLatest {
   /** A body the server wrote: `text` in the reader's language by `latestText`. */
   meta?: PreviewMeta;
   /** Issue title, the approval's action title, the topic's question. */
+  /** `routine_alert`: when what the routine found must be dealt with (ISO 8601), only when it has a deadline. */
+  dueAt?: string;
   title?: string;
   /** Reactions: distinct emojis (≤ 5) and my message's snippet. */
   emojis?: string[];
@@ -9192,6 +9195,9 @@ export interface WaitingItem {
   source: NotificationSource;
   /** What is asked, in one line. */
   question: string;
+  /** `routine_alert` (doug-0165): why it matters, in the agent's words, and its deadline when it has one. */
+  detail?: string;
+  dueAt?: string;
   since: string;
 }
 

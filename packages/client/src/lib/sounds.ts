@@ -46,6 +46,7 @@ const BY_KIND: Partial<Record<NotificationKind, SoundName>> = {
   agent_reply: "reply",
   mission_finished: "done",
   routine_finished: "done",
+  routine_alert: "attention",
   mission_stopped: "error",
   routine_failed: "error",
   run_failed: "error",

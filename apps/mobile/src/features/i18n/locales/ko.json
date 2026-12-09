@@ -1077,6 +1077,7 @@
       "approval_other": "{{names}}이(가) 승인을 요청해요",
       "mission_finished_other": "미션 완료",
       "mission_stopped_other": "미션 중지됨",
+      "routine_alert_other": "{{names}}이(가) 확인할 일을 찾았어요",
       "routine_finished_other": "루틴 완료",
       "routine_failed_other": "루틴 실패",
       "run_failed_other": "마치지 못했어요",

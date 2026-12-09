@@ -85,6 +85,9 @@ const Notification = z
     latest: z.object({
       text: z.string().optional(),
       title: z.string().optional(),
+      dueAt: z.string().optional().openapi({
+        description: "`routine_alert`: when what the routine found must be dealt with, when it has a deadline.",
+      }),
       emojis: z.array(z.string()).optional(),
       quote: z.string().optional(),
       statusFrom: z.string().optional(),

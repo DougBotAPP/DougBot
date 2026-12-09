@@ -10,6 +10,14 @@ const WaitingItem = z
     asker: z.object({ type: z.enum(["user", "agent"]), id: z.string() }).nullable(),
     source: NotificationSource,
     question: z.string().openapi({ description: "What is asked, in one line." }),
+    detail: z
+      .string()
+      .optional()
+      .openapi({ description: "`routine_alert`: why it matters, in the agent's words (doug-0165)." }),
+    dueAt: z
+      .string()
+      .optional()
+      .openapi({ description: "`routine_alert`: when it must be dealt with, when it has a deadline." }),
     since: z.string(),
   })
   .openapi("WaitingItem");

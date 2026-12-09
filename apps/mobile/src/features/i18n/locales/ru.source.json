@@ -2640,6 +2640,12 @@
       "other": "Mission stopped"
     }
   },
+  "activity.kind.routine_alert": {
+    "value": {
+      "one": "{{names}} found something for you",
+      "other": "{{names}} found something for you"
+    }
+  },
   "activity.kind.routine_finished": {
     "value": {
       "one": "Routine finished",

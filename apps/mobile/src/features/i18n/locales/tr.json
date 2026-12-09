@@ -1121,6 +1121,8 @@
       "mission_finished_other": "Misyon bitti",
       "mission_stopped_one": "Misyon durdu",
       "mission_stopped_other": "Misyon durdu",
+      "routine_alert_one": "{{names}} senin için bir şey buldu",
+      "routine_alert_other": "{{names}} senin için bir şey buldu",
       "routine_finished_one": "Rutin bitti",
       "routine_finished_other": "Rutin bitti",
       "routine_failed_one": "Rutin başarısız oldu",

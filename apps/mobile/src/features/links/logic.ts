@@ -329,7 +329,12 @@ export function notificationHref(
   if (n.kind === "computer_ready") return computerReadyHref(ai);
   // A change someone sent to whoever decides (ADR 0137) is decided on its card in the row: the DM it came from is theirs.
   if (n.kind === "change_request") return null;
-  if (ROUTINE_TROUBLE.has(n.kind) || (n.kind === "routine_finished" && !s.messageId && !s.threadId))
+  // What a routine found (doug-0165) opens the routine, like the web.
+  if (
+    ROUTINE_TROUBLE.has(n.kind) ||
+    n.kind === "routine_alert" ||
+    (n.kind === "routine_finished" && !s.messageId && !s.threadId)
+  )
     return routineHref(s.routineId);
   // Asking for one more browser profile: the agent's page, where its browsers are (or Devices without an agent id).
   if (n.kind === "browser_profile_request") return isSafeId(s.agentId) ? `/agent/${s.agentId}` : "/settings/devices";

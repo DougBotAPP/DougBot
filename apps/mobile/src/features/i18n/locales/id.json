@@ -1077,6 +1077,7 @@
       "approval_other": "{{names}} meminta persetujuan",
       "mission_finished_other": "Misi selesai",
       "mission_stopped_other": "Misi dihentikan",
+      "routine_alert_other": "{{names}} menemukan sesuatu untuk kamu",
       "routine_finished_other": "Rutinitas selesai",
       "routine_failed_other": "Rutinitas gagal",
       "run_failed_other": "Tidak bisa selesai",

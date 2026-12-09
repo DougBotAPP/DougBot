@@ -1121,6 +1121,8 @@
       "mission_finished_other": "Missionen abgeschlossen",
       "mission_stopped_one": "Mission gestoppt",
       "mission_stopped_other": "Missionen gestoppt",
+      "routine_alert_one": "{{names}} hat etwas für dich gefunden",
+      "routine_alert_other": "{{names}} haben etwas für dich gefunden",
       "routine_finished_one": "Routine abgeschlossen",
       "routine_finished_other": "Routinen abgeschlossen",
       "routine_failed_one": "Routine fehlgeschlagen",
