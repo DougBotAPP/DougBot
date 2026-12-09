@@ -260,7 +260,10 @@ async function quit(run: Run): Promise<boolean> {
   for (let attempt = 0; attempt < 30 && !asked; attempt++) {
     for (const page of await pages(run.port)) {
       if (page.url.startsWith(url)) continue;
-      const label = await evaluate(page, "window.__dougbotElectron && window.__dougbotElectron.window");
+      // A page listed a moment ago may be gone by now (the cover closes once it has faded): it isn't the popover.
+      const label = await evaluate(page, "window.__dougbotElectron && window.__dougbotElectron.window").catch(
+        () => null,
+      );
       if (label !== "popover") continue;
       const answer = await evaluate(
         page,
