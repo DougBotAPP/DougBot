@@ -6,12 +6,15 @@ import { type AccessibilityActionEvent, Platform, StyleSheet, View } from "react
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   cancelAnimation,
+  Easing,
   type SharedValue,
   useAnimatedReaction,
   useAnimatedStyle,
   useDerivedValue,
   useSharedValue,
+  withSequence,
   withSpring,
+  withTiming,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { useTheme } from "@/ui";
@@ -37,7 +40,6 @@ import {
   pushedSize,
   pushStarts,
   revealOf,
-  SPRING_CLOSE_H,
   SPRING_CLOSE_W,
   SPRING_H,
   SPRING_POS,
@@ -132,7 +134,6 @@ export function EdgePicker({
   const [height, setHeight] = useState(0);
   const frame = useRef<ComponentRef<typeof View>>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const bumpTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pickTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const shown = useRef(start);
   const pickRef = useRef(onPick);
@@ -144,7 +145,7 @@ export function EdgePicker({
 
   useEffect(
     () => () => {
-      for (const timer of [closeTimer, bumpTimer, pickTimer]) if (timer.current) clearTimeout(timer.current);
+      for (const timer of [closeTimer, pickTimer]) if (timer.current) clearTimeout(timer.current);
     },
     [],
   );
@@ -177,14 +178,16 @@ export function EdgePicker({
     holdOpen();
     isOpen.value = 0;
     setOpen(false);
-    w.value = spring(CLOSE_BUMP.w, SPRING_W);
-    h.value = spring(CLOSE_BUMP.h, SPRING_CLOSE_H);
-    if (bumpTimer.current) clearTimeout(bumpTimer.current);
-    bumpTimer.current = setTimeout(() => {
-      if (isOpen.value) return;
-      w.value = spring(0, SPRING_CLOSE_W);
-      h.value = spring(0, SPRING_H);
-    }, CLOSE_BUMP_MS);
+    // The whole close runs on the UI thread: the conversation swapping in keeps the JS thread busy, and a timer
+    // there left the bump standing at the edge until it was done.
+    if (reduced) {
+      w.value = 0;
+      h.value = 0;
+    } else {
+      const bump = { duration: CLOSE_BUMP_MS, easing: Easing.out(Easing.cubic) };
+      w.value = withSequence(withTiming(CLOSE_BUMP.w, bump), withSpring(0, SPRING_CLOSE_W));
+      h.value = withSequence(withTiming(CLOSE_BUMP.h, bump), withSpring(0, SPRING_H));
+    }
     const i = middleIndex(pos.value, agentsRef.current.length);
     if (i === shown.current) return;
     shown.current = i;
@@ -194,7 +197,7 @@ export function EdgePicker({
     // The pill shrinks to the bump first: the conversation swapping in place remounts this screen.
     if (pickTimer.current) clearTimeout(pickTimer.current);
     pickTimer.current = setTimeout(() => pickRef.current(agent.id), PICK_AFTER_MS);
-  }, [holdOpen, isOpen, w, h, pos, spring]);
+  }, [holdOpen, isOpen, w, h, pos, reduced]);
 
   const closeLater = useCallback(() => {
     holdOpen();

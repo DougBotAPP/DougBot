@@ -38,7 +38,6 @@ export const CLOSE_BUMP_MS = 170;
  * the pill is nearly the bump, so the screen remounting in place takes no visible pill with it.
  */
 export const PICK_AFTER_MS = 90;
-export const SPRING_CLOSE_H = { stiffness: 420, damping: 24, mass: 1 };
 export const SPRING_CLOSE_W = { stiffness: 300, damping: 30, mass: 1 };
 /** The bump a touch at the edge shows before it moves, and the pill's size while it is pulled. */
 export const TOUCH_BUMP = { w: 8, h: 30 };
