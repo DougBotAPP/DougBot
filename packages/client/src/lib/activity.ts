@@ -229,6 +229,7 @@ const BUILTIN: Record<string, ActivityKind> = {
   person_browser: "browsing",
   person_browser_read: "browsing",
   person_browser_do: "browsing",
+  person_browser_task: "browsing",
   person_browser_hand_over: "browsing",
   // Finding which apps can be connected, and a command as the computer's administrator (docs/adr/doug-0064-admin-commands.md).
   apps_catalog: "findingTools",

@@ -405,6 +405,7 @@ const CORE_TOOLS: ReadonlySet<string> = new Set([
   "web_task",
   // The person's own browser (docs/adr/doug-0079-person-browser.md): offered only while their DougBot panel is open
   // beside the page, so in hand from the first turn when it is.
+  "person_browser_task",
   "person_browser_read",
   "person_browser_do",
   "person_browser_hand_over",

@@ -16,6 +16,7 @@ import {
   type ToolContext,
   type WebTaskDeps,
 } from "../src";
+import { browserSurface } from "../src/browser/surface";
 import { type Fixture, setup } from "./fixtures";
 
 /** The Doug's `web_task` (docs/adr/doug-0062-doug-server-browser.md): a navigator plans, the screen layer runs. */
@@ -262,4 +263,35 @@ test("a page that hides orders from the navigator: the Doug's result names its s
   const out = await tool?.execute({ task: "Look at the page" }, ctx);
   expect(out?.data).toMatchObject({ hiddenInstructions: { host: "shop.test" } });
   expect(nav.calls[0]?.prompt).toContain("[marker removed]");
+});
+
+test("the navigator runs on a place another tool gives, any agent, and names it in the answer", async () => {
+  f = await setup();
+  const shop = fakeShop();
+  const nav = fakeNavigator(['{"steps":[{"do":"click","target":"e1"}]}', '{"done":"The blue mug costs R$ 10,00."}']);
+  const src = source({ gateway: nav.gateway });
+  const ctx = await runOf(f.agent.id);
+  let looked = 0;
+  const out = await src.navigator.run(
+    ctx,
+    { task: "Find the blue mug's price", url: "https://shop.test/", contact: null },
+    {
+      surface: (onLook) =>
+        browserSurface({
+          link: shop.link,
+          onLook: (o) => {
+            looked++;
+            onLook(o);
+          },
+        }),
+      scope: "person:test",
+      where: "the person's browser",
+      dismiss: false,
+    },
+  );
+  expect(out.content).toContain("R$ 10,00");
+  expect(out.content).toContain("in the person's browser");
+  expect(shop.commands).toContain("click @e1");
+  expect(looked).toBeGreaterThan(0);
+  expect(await src.navigator.ready(f.org.id)).toBe(true);
 });

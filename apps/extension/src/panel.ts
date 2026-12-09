@@ -1262,6 +1262,7 @@ function onChannelEvent(event: LiveEvent) {
 /** What the agent does now, in a few words: its own line before the call, else the step's label. */
 /** Tools a step names in the person's words (the rest show no line of their own: no tool names on this screen). */
 const STEP_TOOLS = new Set([
+  "person_browser_task",
   "person_browser_read",
   "person_browser_do",
   "person_browser_hand_over",

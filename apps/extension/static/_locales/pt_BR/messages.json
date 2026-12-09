@@ -515,6 +515,9 @@
   "step_person_browser_do": {
     "message": "Agindo na página"
   },
+  "step_person_browser_task": {
+    "message": "Navegando no modo Automático"
+  },
   "step_person_browser_hand_over": {
     "message": "Esperando você na página"
   },

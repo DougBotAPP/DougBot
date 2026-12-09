@@ -515,6 +515,9 @@
   "step_person_browser_do": {
     "message": "Working on the page"
   },
+  "step_person_browser_task": {
+    "message": "Browsing on Automatic"
+  },
   "step_person_browser_hand_over": {
     "message": "Waiting for you on the page"
   },

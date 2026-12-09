@@ -217,3 +217,10 @@ extension's own, where Chrome asks once; the grant holds for the panel, and the 
 - The agent's cursor on the page: before each click, fill or hover, the panel tells the page where the agent points
   (`onPoint` in `tab-driver.ts`, `mode: "cursor"` in `page-status.ts`), and a Doug-green arrow with what it is doing
   glides there, click-through, in its own closed top-layer host.
+- The fast navigator with Jev is the default way in: `person_browser_task {task, url?, contact?}` does a whole task in
+  the person's tab in one call. `web_task`'s navigator loop plans each round on OpenRouter's `NAVIGATOR_MODELS`
+  (doug-0062), Jev finds and checks each target, and the steps run on `personTabSurface` with `dismiss: false`
+  (`Navigator`/`NavigatorPlace` in `web-task.ts`). It is offered first while the navigator answers for the workspace
+  (`navigatorReady`: its own OpenRouter key, else its Doug Wallet, doug-0135 §8.5), and the panel's mode applies to
+  its steps as to `person_browser_do`'s. The person never sees a model's name: the panel says "Navegando no modo
+  Automático".

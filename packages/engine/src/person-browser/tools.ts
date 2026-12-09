@@ -23,6 +23,7 @@ import { createReadDeliveries, readAsDelta } from "../screen/read-delivery";
 import type { JsonSchema } from "../tools/json-schema";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
 import { contactForPlan, type VaultDeps } from "../vault";
+import type { Navigator } from "../web-task";
 import {
   callTab,
   TAB_ACT_MS,
@@ -45,7 +46,14 @@ export interface PersonBrowserDeps {
   now?: () => number;
   /** The Vault (ADR 0144 §12): a `fill_contact` step fills a saved contact. Without it, those steps are refused. */
   vault?: VaultDeps;
+  /**
+   * The fast navigator with Jev (docs/adr/doug-0079-person-browser.md, addendum 2026-12-09): `person_browser_task`
+   * does a whole task in the person's tab, offered while the navigator answers for the workspace. Absent: not offered.
+   */
+  navigator?: Navigator | null;
 }
+
+const TASK_MAX = 2000;
 
 const VERBS: readonly ScreenVerb[] = [
   "open",
@@ -254,6 +262,68 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
     };
   }
 
+  const taskTool: ToolDefinition = {
+    name: "person_browser_task",
+    description: `The default way to do web work in the person's own browser: write the whole task in words (the site, what to find, fill or click, what to bring back) and it is done there in one call, fast, each step found and checked on the page, and you get the answer. ${WHOSE} It stops at a sign-in, a code or a captcha and says so: hand the tab over with person_browser_hand_over, then call it again. Use person_browser_do only for a step you already know by its number, and person_browser_read to look. It never pays, deletes, publishes or sends anything unless your task says exactly that. When a form asks for the person's name, company, tax id, email, phone or address, look in vault_list (kind "contact") first and give that contact's id in \`contact\`.`,
+    inputSchema: {
+      type: "object",
+      properties: {
+        task: {
+          type: "string",
+          description: "The task in words, with everything it needs, in the person's language.",
+          maxLength: TASK_MAX,
+        },
+        url: { type: "string", description: "Where to start (https://…), when you know it.", maxLength: 2048 },
+        contact: {
+          type: "string",
+          description: "A Vault contact's id (from vault_list) whose details the task's forms are filled with.",
+          maxLength: 64,
+        },
+      },
+      required: ["task"],
+      additionalProperties: false,
+    },
+    scope: BROWSER_SCOPE,
+    readsOutside: true,
+    describe: (input) => ({
+      title: "Do a task in the person's browser",
+      detail: String(input.task ?? "").slice(0, 600),
+    }),
+    execute: async (input, ctx) => {
+      const navigator = deps.navigator;
+      if (!navigator) return { content: "Use person_browser_do: this server has no navigator.", isError: true };
+      const task = typeof input.task === "string" ? input.task.trim() : "";
+      if (!task) return { content: "Write the task (`task`).", isError: true };
+      if (task.length > TASK_MAX) return { content: `The task has at most ${TASK_MAX} characters.`, isError: true };
+      const url = typeof input.url === "string" && input.url.trim() ? input.url.trim() : null;
+      if (url && !/^https?:\/\//i.test(url)) return { content: "`url` is an http or https address.", isError: true };
+      const contact = typeof input.contact === "string" && input.contact.trim() ? input.contact.trim() : null;
+      const linked = await linkFor(ctx);
+      if (!linked.ok) return { content: linked.text, isError: true };
+      const out = await navigator.run(
+        ctx,
+        { task, url, contact },
+        {
+          surface: (onLook) =>
+            personTabSurface({
+              link: linked.link,
+              onLook: (o) => {
+                seen.remember(linked.key, o);
+                onLook(o);
+              },
+            }),
+          scope: `person:${linked.key}`,
+          where: "the person's browser",
+          // A dialog in the person's own browser may be theirs: never closed on a guess.
+          dismiss: false,
+        },
+      );
+      // The page moved under the task: the next read gives it whole.
+      delivered.forget(ctx.runId, linked.key);
+      return { ...out, data: { ...(out.data ?? {}), personBrowser: true } };
+    },
+  };
+
   const definitions: ToolDefinition[] = [
     {
       name: "person_browser_read",
@@ -401,8 +471,13 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
       if (!link) return [];
       // The person's mode, said where the agent plans: a final click waits for their yes, or doesn't.
       const note = link.mode === "auto" ? MODE_AUTO : MODE_APPROVE;
-      return definitions.map((t) =>
-        t.name === "person_browser_do" ? { ...t, description: `${t.description} ${note}` } : t,
+      // The navigator with Jev is the default way in, offered while it answers for the workspace (its key or wallet).
+      const navigator = deps.navigator;
+      const task = navigator && (await navigator.ready(ctx.orgId).catch(() => false)) ? [taskTool] : [];
+      return [...task, ...definitions].map((t) =>
+        t.name === "person_browser_do" || t.name === "person_browser_task"
+          ? { ...t, description: `${t.description} ${note}` }
+          : t,
       );
     },
   };

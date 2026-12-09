@@ -19,6 +19,7 @@ import {
   runPlan,
   type ScreenObservation,
   type ScreenStep,
+  type ScreenSurface,
   type ScreenVerb,
   screenStepOf,
   type TargetCache,
@@ -64,6 +65,29 @@ export interface WebTaskDeps {
   now?: () => number;
   /** The Vault (ADR 0144 §12): a saved contact the task's forms are filled from. Without it, `contact` is refused. */
   vault?: VaultDeps;
+}
+
+/**
+ * Where a navigator task runs besides `web_task`'s own browsers: the person's tab beside their DougBot panel
+ * (docs/adr/doug-0079-person-browser.md, addendum 2026-12-09) gives its surface, its target cache scope and its words.
+ */
+export interface NavigatorPlace {
+  surface: (onLook: (o: ScreenObservation) => void) => ScreenSurface;
+  scope: string;
+  /** How the answer names it ("the person's browser"). */
+  where: string;
+  /** `false`: a dialog there is never closed on a guess (the person's own browser). */
+  dismiss?: false;
+}
+
+/** The navigator as a service for another tool source: whether it answers for a workspace, and a task on a place. */
+export interface Navigator {
+  ready(orgId: string): Promise<boolean>;
+  run(
+    ctx: ToolContext,
+    input: { task: string; url: string | null; contact: string | null },
+    place: NavigatorPlace,
+  ): Promise<ToolOutput>;
 }
 
 export const WEB_TASK_TOOL = "web_task";
@@ -182,7 +206,7 @@ const webUrl = (url: string | undefined) => {
   }
 };
 
-export function createWebTaskToolSource(deps: WebTaskDeps): ToolSource {
+export function createWebTaskToolSource(deps: WebTaskDeps): ToolSource & { navigator: Navigator } {
   const now = deps.now ?? Date.now;
   const targets = deps.targets ?? createTargetCache();
 
@@ -245,21 +269,20 @@ export function createWebTaskToolSource(deps: WebTaskDeps): ToolSource {
     task: string,
     startUrl: string | null,
     contact: string | null,
+    place?: NavigatorPlace,
   ): Promise<ToolOutput> {
-    const browser = await browserFor(ctx);
+    const browser = place ? { ok: true as const, ...place } : await browserFor(ctx);
     if (!browser.ok) return { content: browser.text, isError: true };
     const started = now();
     const personId = await personBehindCall(ctx).catch(() => null);
     let page: ScreenObservation | null = null;
     // Pages the task looked at that hid instructions for agents (ADR 0117, addendum).
     const screened = createLookScreen();
-    const surface = browserSurface({
-      link: browser.link,
-      onLook: (o) => {
-        page = o;
-        screened.look(o);
-      },
-    });
+    const onLook = (o: ScreenObservation) => {
+      page = o;
+      screened.look(o);
+    };
+    const surface = "link" in browser ? browserSurface({ link: browser.link, onLook }) : browser.surface(onLook);
     /** A page's words for a model: disguised markers out too, inside the envelope that takes the rest. */
     const pageBlock = (label: string, text: string, max: number) =>
       untrustedBlock(label, screenPageText(page?.url, text).text, max);
@@ -350,6 +373,7 @@ export function createWebTaskToolSource(deps: WebTaskDeps): ToolSource {
             before: page,
             vision,
             now,
+            ...(place?.dismiss === false ? { dismiss: false } : {}),
             ...(contact ? { contact: () => contactForPlan(deps.vault, ctx, contact) } : {}),
           },
           plan,
@@ -432,8 +456,20 @@ export function createWebTaskToolSource(deps: WebTaskDeps): ToolSource {
     },
   };
 
+  const navigator: Navigator = {
+    ready: (orgId) => deps.gateway.navigatorReady(orgId),
+    async run(ctx, input, place) {
+      if (input.contact) {
+        const usable = await contactForPlan(deps.vault, ctx, input.contact);
+        if (typeof usable === "string") return { content: usable, isError: true };
+      }
+      return run(ctx, input.task, input.url, input.contact, place);
+    },
+  };
+
   return {
     name: "web_task",
+    navigator,
     async tools(ctx) {
       // The Doug's alone: other agents have their own browser on their computer.
       if (!isRightHand(await getAgentCached(ctx.db, ctx.orgId, ctx.agentId))) return [];

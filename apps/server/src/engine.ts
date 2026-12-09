@@ -431,6 +431,16 @@ export function buildEngine(o: EngineOptions) {
             key: relayModels.key,
           }
         : null,
+    // On a `direct` server the server's navigator key is paid by each workspace's wallet (doug-0135 §8.5, addendum
+    // 2026-12-09): the extension's and the Doug's navigator run on Doug · Automático without a key of the workspace's.
+    navigatorWallet:
+      dougWallet && walletCharges && config.NAVIGATOR_OPENROUTER_KEY
+        ? {
+            ready: async (orgId) => (await dougWallet.ready(orgId, "navigator")) === "ready",
+            charge: ({ orgId, costNanoUsd, key }) =>
+              walletCharges.charge({ wallet: orgId, service: "navigator", costNanoUsd, key }),
+          }
+        : null,
     onBudgetThreshold: async (e) => {
       await notifyOwnerOnBudget(adapters.pubsub, db)(e);
       await queueBudgetEmail(db, config.PUBLIC_URL, e);
@@ -1144,7 +1154,13 @@ export function buildEngine(o: EngineOptions) {
         : []),
       // The person's own Chrome beside their DougBot panel (docs/adr/doug-0079-person-browser.md): only while it is
       // open, and only in a run that person is behind.
-      createPersonBrowserToolSource({ pubsub: adapters.pubsub, judge: context.judge, vision, vault }),
+      createPersonBrowserToolSource({
+        pubsub: adapters.pubsub,
+        judge: context.judge,
+        vision,
+        vault,
+        navigator: webTask.navigator,
+      }),
       // Git through our proxy (ADR 0024): connected machines clone and push through the runner's `git.sync`
       // (only our credential reaches the machine; nothing global changes there).
       createGitToolSource({

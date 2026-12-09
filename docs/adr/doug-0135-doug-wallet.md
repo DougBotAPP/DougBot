@@ -861,3 +861,13 @@ with "Recarregar" (straight to the packs) for who may; the phone's entry on Uso 
 "Recarregar" row, except on the iPhone app, which adds no credits (§9) and shows the state alone. The out-of-credits
 words that still sent people to the Mídia page (a call's minute, the reserve AI's price, the agents' note on a refused
 generation) now name Doug Wallet.
+
+## Addendum 2026-12-09: the navigator on a `direct` server's key is the wallet's
+
+Before this, a `direct` server's `NAVIGATOR_OPENROUTER_KEY` came first and was the server's own expense (`billed_to`
+`org`), so DougBot's own workspaces had the navigator only with an OpenRouter key of their own. Now, where the server
+reaches the wallet itself and has that key (`navigatorWallet` in the Model Gateway), the order is the table's (§8): the
+workspace's own OpenRouter key first, then the server's key while the workspace's wallet is `ready` for `navigator`.
+Each call of the second way is `billed_to` `wallet` and charged what its usage row says it cost (OpenRouter's reported
+cost), keyed by that row, as Jev's and the reserve AI's direct calls are (after the call, on `ready`, never held). A
+server without a wallet of its own keeps the old order: its key is its own.
