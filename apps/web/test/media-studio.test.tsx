@@ -101,11 +101,73 @@ describe("a generated picture in the chat", () => {
     });
     const { router } = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
     await settle(12);
-    const strip = document.querySelector(".gen-strip");
-    expect(strip?.textContent).toContain("Seedream 5.5");
-    expect(strip?.textContent).toContain("2K · 16:9 · 33 créditos");
+    // The picture in its frame, the foot saying the model, how it was made and the price, large.
+    const foot = document.querySelector(".gen-card__foot");
+    expect(foot?.querySelector(".gen-card__model")?.textContent).toBe("Seedream 5.5");
+    expect(foot?.querySelector(".gen-card__facts")?.textContent).toBe("Imagem · 16:9 · 2K");
+    expect(foot?.querySelector(".gen-card__cost strong")?.textContent).toBe("33");
+    expect(foot?.querySelector(".gen-card__cost span")?.textContent).toBe("créditos");
     await act(async () => fireEvent.click(screen().getByRole("button", { name: ptBR.mediaGen.useInMedia })));
     await settle(4);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/media`);
+  });
+});
+
+describe("pictures a reply holds the place of", () => {
+  test("several are one card: a gallery with its count and dots, the credits summed, the Doug while one is made", async () => {
+    const state = seedState({ authConfig: { wallet: "direct", zimMedia: true } });
+    const api = withMedia(createFakeApi(state));
+    const ids = ["g-1", "g-2", "g-3"];
+    const made = await api.artifacts.create(ORG_ID, {
+      title: "Imagem",
+      channelId: ENG_ID,
+      content: { kind: "document", markdown: "-" },
+    });
+    (api.media as unknown as { generation: MediaApi["generation"] }).generation = async (_org, id) => ({
+      id,
+      kind: "image",
+      model: "seedream-5-5",
+      prompt: "um cão em Paris",
+      options: { quality: "2K", aspect: "16:9" },
+      credits: 33,
+      // The last one is still being made.
+      status: id === "g-3" ? "running" : "succeeded",
+      error: null,
+      userId: null,
+      agentId: ATLAS_ID,
+      artifactId: id === "g-3" ? null : made.id,
+      createdAt: new Date().toISOString(),
+      finishedAt: null,
+    });
+    state.messages.push({
+      id: "m-gens",
+      channelId: ENG_ID,
+      threadId: null,
+      author: { type: "agent", id: ATLAS_ID },
+      body: "Gerando três:",
+      mentionedAgentIds: [],
+      agentRunId: "r-gens",
+      meta: { generations: ids.map((id) => ({ id, kind: "image", aspect: "16:9" })) },
+      createdAt: new Date().toISOString(),
+    });
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+    await settle(12);
+    const cards = document.querySelectorAll(".gen-card");
+    expect(cards.length).toBe(1);
+    const card = cards[0] as HTMLElement;
+    expect(card.style.getPropertyValue("--gen-ratio")).toBe(String(16 / 9));
+    expect(card.querySelectorAll(".gen-card__slide").length).toBe(3);
+    expect(card.querySelector(".gen-card__count")?.textContent).toBe("1 / 3");
+    expect(card.querySelectorAll(".gen-card__dots button").length).toBe(3);
+    expect(card.querySelector(".gen-card__arrow--prev")?.hasAttribute("disabled")).toBe(true);
+    // The whole request's price, and how many it made.
+    expect(card.querySelector(".gen-card__cost strong")?.textContent).toBe("99");
+    expect(card.querySelector(".gen-card__facts")?.textContent).toBe("3 imagens · 16:9 · 2K");
+    // The one still being made is the Doug in its slide, its words said to a screen reader.
+    expect(card.querySelectorAll(".gen-card__wait").length).toBe(1);
+    expect(card.querySelector(".gen-card__wait")?.textContent).toBe("Gerando sua imagem");
+    await act(async () => fireEvent.click(card.querySelector(".gen-card__arrow--next") as HTMLElement));
+    await settle(2);
+    expect(card.querySelector(".gen-card__count")?.textContent).toBe("2 / 3");
   });
 });

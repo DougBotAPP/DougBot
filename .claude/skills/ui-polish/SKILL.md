@@ -196,6 +196,9 @@ The conversations sidebar (the owner's pass of 8 December 2026, docs/adr/doug-00
     `apps/web/test/lab-side.test.tsx` holds it.
 73. A count the sidebar restyles is written under the sidebar's own class: the glass paints every sidebar count with
     three classes' weight, and a lighter rule loses in what ships. `apps/web/test/lab-glass-css.test.ts` holds it.
+74. A generated picture or video shows in its frame, `GenCard` (web and phone): model, facts, credits and "Usar na Mídia"
+    under it, one card for a message's generations. `apps/web/test/media-studio.test.tsx` and
+    `apps/mobile/test/features/gen-card.test.ts` hold it.
 
 No machine words
 53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing

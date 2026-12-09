@@ -119,6 +119,7 @@ import { TrailCard } from "../browser/TrailCard";
 import { DeviceWait } from "../devices/DeviceWait";
 import { deviceWaitOf } from "../devices/logic";
 import { WaitToolOffAction } from "../devices/ToolOneClick";
+import { GenerationsInReply } from "../files/GenerationsInReply";
 import { MessageFiles } from "../files/MessageFiles";
 import { consultationHref, routineHref } from "../links/logic";
 import { DecisionCard, MissionCard, PlanCard, ReviewCard, SetupFailedCard } from "../missions/cards";
@@ -1221,6 +1222,8 @@ function RowBody({
                   : {})}
               />
             ) : null}
+            {/* What it is still making holds its place, then is the file (ADR doug-0011). */}
+            {isAgent ? <GenerationsInReply message={m} /> : null}
             {/* What it delivered (docs/adr/doug-0040-proof-on-delivery.md); with the work folded it ends the fold's line
                 instead, under the tools (ADR doug-0046): one quiet line under a reply, never two. */}
             {isAgent && (calm || workLook !== "card") ? <ProofLine message={m} /> : null}

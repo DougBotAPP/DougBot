@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
 import { ApiError } from "../api/http";
@@ -86,6 +86,28 @@ export const useMediaGeneration = (orgId: string, id: string) => {
           : MEDIA_RUNNING_POLL_MS
         : false,
     meta: { quiet: true },
+  });
+};
+
+/**
+ * Every generation one reply holds the place of, in its order (the reply's card shows them as one gallery, with their
+ * credits summed): each asked again while it runs, as `useMediaGeneration`, sharing its cache.
+ */
+export const useMediaGenerationsOf = (orgId: string, ids: readonly string[]) => {
+  const api = useApi();
+  return useQueries({
+    queries: ids.map((id) => ({
+      queryKey: mediaKeys.generation(orgId, id),
+      queryFn: () => mediaOf(api).generation(orgId, id),
+      refetchInterval: (q: { state: { data?: MediaGenerationView } }) =>
+        q.state.data?.status === "running"
+          ? q.state.data.kind === "image"
+            ? MEDIA_IMAGE_POLL_MS
+            : MEDIA_RUNNING_POLL_MS
+          : false,
+      meta: { quiet: true },
+    })),
+    combine: (results) => results.map((r) => r.data),
   });
 };
 
