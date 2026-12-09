@@ -149,12 +149,13 @@ export function isSkillPayload(
   return "slug" in payload && "body" in payload && !("handle" in payload);
 }
 
+/** Who signs a listing when the publisher names no one: the person who published it, else their workspace. */
 export async function defaultAuthorName(db: Database, actorId: string, orgId: string): Promise<string> {
   const [[org], [user]] = await Promise.all([
     db.select({ name: organizations.name }).from(organizations).where(eq(organizations.id, orgId)),
     db.select({ name: users.name }).from(users).where(eq(users.id, actorId)),
   ]);
-  return org?.name?.trim() || user?.name?.trim() || "Workspace";
+  return user?.name?.trim() || org?.name?.trim() || "Workspace";
 }
 
 async function nextListingSlug(db: Database, orgId: string, kind: "bot" | "skill", base: string): Promise<string> {
@@ -273,6 +274,9 @@ export async function listMarketplaceCatalog(
           .where(inArray(marketplaceInstalls.itemKey, publicKeys))
           .groupBy(marketplaceInstalls.itemKey)
       : [];
+
+  // A listing this server already shows that went to the feed isn't shown twice, unless it was installed from there.
+  const ownFeedIds = new Set(listings.flatMap((l) => (l.feedSubmission?.itemId ? [l.feedSubmission.itemId] : [])));
 
   const visibleAgentIds = new Set(
     activeAgents.filter((a) => seesAgentDetails(a, actorId, membership)).map((a) => a.id),
@@ -408,6 +412,7 @@ export async function listMarketplaceCatalog(
       installedBotAgent.get(itemId) ??
       visibleAgentsForOrigin.find((a) => a.marketplaceSource?.itemKey === itemId)?.id ??
       null;
+    if (ownFeedIds.has(item.id) && installedAgentId === null) continue;
     const origin = installedAgentId ? botOrigins.get(installedAgentId) : undefined;
     allBots.push({
       id: itemId,
@@ -528,6 +533,7 @@ export async function listMarketplaceCatalog(
   for (const item of feedItems) {
     if (item.kind !== "skill" || !isSkillPayload(item.payload)) continue;
     const itemId = feedItemKey(item.id);
+    if (ownFeedIds.has(item.id) && !installedSkillByItem.has(itemId)) continue;
     const slug = item.payload.slug;
     const matched = skillBySlug.get(slug);
     const installedSkillId = matched?.id ?? installedSkillByItem.get(itemId) ?? null;

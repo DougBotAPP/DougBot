@@ -56,7 +56,8 @@ export function FeedSend({ item }: { item: MarketplaceBotView | MarketplaceSkill
             loading={send.isPending}
             onClick={() =>
               send.mutate(item.id.replace(/^listing-/, ""), {
-                onSuccess: () => toast.show(w.feed.sent(item.name)),
+                onSuccess: (sent) =>
+                  toast.show(sent.state === "approved" ? w.feed.live(item.name) : w.feed.sent(item.name)),
                 onError: (e) => toast.show(say(e), "error"),
               })
             }

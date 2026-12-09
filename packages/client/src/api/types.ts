@@ -535,6 +535,8 @@ export interface Instance {
    * (`web_map`), and multi-page crawling (`web_crawl`). Absent or false when disabled or on an older server.
    */
   firecrawlLocal?: boolean;
+  /** Listings here can go to DougBot's shared Marketplace, on every server (doug-0151). Absent: an older server. */
+  marketplaceFeed?: boolean;
   /** This server runs inside a person's own computer, so its agents stop while it sleeps (doug-0154). */
   personalComputer?: boolean;
   /** Where the house's texts stand here. Absent: a server never given them, or an older one. */

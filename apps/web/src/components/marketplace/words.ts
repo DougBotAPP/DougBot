@@ -234,6 +234,11 @@ const en = {
     visibility: "Who can see it",
     org: "This workspace only",
     public: "Everyone on this server",
+    everywhere: "Every DougBot server",
+    everywhereNote: (author: string) =>
+      `It goes to DougBot's shared Marketplace and shows up for everyone, on every server, signed "${author}". Anyone can import it.`,
+    author: "Signed by",
+    authorExample: "Your name, or how you want to be credited",
     done: (name: string) => `${name} is in the Marketplace`,
   },
   feed: {
@@ -247,6 +252,8 @@ const en = {
       note ? `Not accepted for every server: ${note}` : "Not accepted for every server.",
     newer: (version: number) => `Version ${version} isn't on every server yet.`,
     sent: (name: string) => `${name} went to review.`,
+    live: (name: string) => `${name} is on every DougBot server.`,
+    notSent: (name: string, why: string) => `${name} is on this server, but didn't reach every server: ${why}`,
   },
   errors: {
     "marketplace_feed.off": "This server reads no shared Marketplace.",
@@ -485,6 +492,11 @@ const ptBR: typeof en = {
     visibility: "Quem pode ver",
     org: "Apenas este workspace",
     public: "Público na instância",
+    everywhere: "Todos os servidores DougBot",
+    everywhereNote: (author) =>
+      `Vai para o Marketplace compartilhado do DougBot e aparece para todo mundo, em todos os servidores, assinado "${author}". Qualquer pessoa pode importar.`,
+    author: "Assinado por",
+    authorExample: "Seu nome, ou como quer aparecer nos créditos",
     done: (name) => `${name} está no Marketplace`,
   },
   feed: {
@@ -498,6 +510,8 @@ const ptBR: typeof en = {
       note ? `Não foi aceito para todos os servidores: ${note}` : "Não foi aceito para todos os servidores.",
     newer: (version) => `A versão ${version} ainda não está em todos os servidores.`,
     sent: (name) => `${name} foi para análise.`,
+    live: (name) => `${name} está em todos os servidores DougBot.`,
+    notSent: (name, why) => `${name} está neste servidor, mas não chegou a todos os servidores: ${why}`,
   },
   errors: {
     "marketplace_feed.off": "Este servidor não lê o Marketplace compartilhado.",

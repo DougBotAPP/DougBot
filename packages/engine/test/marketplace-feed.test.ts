@@ -105,6 +105,27 @@ describe("the feed's signature", () => {
 });
 
 describe("a listing on its way to every server", () => {
+  test("with automatic review it is live at once; an item a person withdrew waits for one again", async () => {
+    f = await setup();
+    const auto: MarketplaceFeedSource = { kind: "local", review: "auto" };
+    const { agent, listing } = await publishedBot(f);
+
+    const sent = await submitListingToFeed({ db: f.db }, auto, f.owner.id, f.org.id, listing.id);
+    expect(sent.state).toBe("approved");
+    expect(await listFeedSubmissions(f.db)).toHaveLength(0);
+    const [item] = (await buildFeedBody(f.db)).items;
+    expect(item?.authorName).toBe(listing.authorName);
+    if (!item) throw new Error("no item");
+
+    // A person takes it down: its author's next version doesn't put it back on its own.
+    await setFeedItemState(f.db, item.id, "withdrawn");
+    await updateAgent(f.db, f.owner.id, f.org.id, agent.id, { instructions: "Answer within ten minutes." });
+    const next = await publishMarketplaceListingVersion(f.db, f.owner.id, f.org.id, listing.id);
+    const again = await submitListingToFeed({ db: f.db }, auto, f.owner.id, f.org.id, next.id);
+    expect(again.state).toBe("pending");
+    expect((await buildFeedBody(f.db)).items).toHaveLength(0);
+  });
+
   test("sent, reviewed, read by the servers, installed, and its next version reaches the install", async () => {
     f = await setup();
     const deps = mpDeps(f);

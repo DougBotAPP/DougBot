@@ -26,12 +26,20 @@ export const FEED_PENDING_MAX = 500;
 /** Author names that only the reviewers give, never a submission. */
 const RESERVED_AUTHORS = new Set(["dougbot", "doug bot"]);
 
+/**
+ * How a submission reaches the feed: `auto`, live at once once its checks pass (a person can still withdraw it);
+ * `people`, held for a reviewer (`MARKETPLACE_FEED_REVIEW`, docs/adr/doug-0151-marketplace-feed.md, addendum 2026-12-09).
+ */
+export type FeedReview = "auto" | "people";
+
 export interface FeedSubmissionInput {
   /** The publisher's key: the same one sends the item's later versions. */
   key: string;
   content: unknown;
   /** The sending server's address, as it says it. */
   fromUrl?: string | null;
+  /** Default `people`. */
+  review?: FeedReview;
 }
 
 export interface FeedSubmissionStatus {
@@ -100,6 +108,11 @@ export async function receiveFeedSubmission(db: Database, input: FeedSubmissionI
       })
       .returning({ id: submissions.id });
     if (!row) throw new Error("feed submission insert returned nothing");
+    // An item a person withdrew comes back only through a person: its next version waits for review.
+    if (input.review === "auto" && live?.state !== "withdrawn") {
+      const approved = await approveIn(tx, row.id, null);
+      return { id: row.id, state: "approved", itemId: approved.itemId, note: null, version: approved.version } as const;
+    }
     return { id: row.id, state: "pending", itemId: live?.id ?? null, note: null, version: live?.version ?? null };
   });
 }
@@ -215,42 +228,44 @@ export async function approveFeedSubmission(
   id: string,
   note?: string | null,
 ): Promise<{ itemId: string; version: number }> {
-  return db.transaction(async (tx) => {
-    const s = await pendingSubmission(tx, id);
-    const content = {
-      kind: s.kind,
-      slug: s.slug,
-      name: s.name,
-      summary: s.summary,
-      description: s.description,
-      category: s.category,
-      tags: s.tags,
-      locale: s.locale,
-      authorName: s.authorName,
-      payload: s.payload,
-    };
-    const now = new Date();
-    const [item] = await tx
-      .insert(items)
-      .values({ keyHash: s.keyHash, ...content, releaseHash: s.releaseHash, version: 1, publishedAt: now })
-      .onConflictDoUpdate({
-        target: items.keyHash,
-        set: {
-          ...content,
-          releaseHash: s.releaseHash,
-          version: sql`${items.version} + 1`,
-          state: "live",
-          updatedAt: now,
-        },
-      })
-      .returning({ id: items.id, version: items.version });
-    if (!item) throw new Error("feed item upsert returned nothing");
-    await tx
-      .update(submissions)
-      .set({ state: "approved", itemId: item.id, note: note?.trim() || null, reviewedAt: now })
-      .where(eq(submissions.id, id));
-    return { itemId: item.id, version: item.version };
-  });
+  return db.transaction((tx) => approveIn(tx, id, note));
+}
+
+async function approveIn(tx: Database, id: string, note: string | null | undefined) {
+  const s = await pendingSubmission(tx, id);
+  const content = {
+    kind: s.kind,
+    slug: s.slug,
+    name: s.name,
+    summary: s.summary,
+    description: s.description,
+    category: s.category,
+    tags: s.tags,
+    locale: s.locale,
+    authorName: s.authorName,
+    payload: s.payload,
+  };
+  const now = new Date();
+  const [item] = await tx
+    .insert(items)
+    .values({ keyHash: s.keyHash, ...content, releaseHash: s.releaseHash, version: 1, publishedAt: now })
+    .onConflictDoUpdate({
+      target: items.keyHash,
+      set: {
+        ...content,
+        releaseHash: s.releaseHash,
+        version: sql`${items.version} + 1`,
+        state: "live",
+        updatedAt: now,
+      },
+    })
+    .returning({ id: items.id, version: items.version });
+  if (!item) throw new Error("feed item upsert returned nothing");
+  await tx
+    .update(submissions)
+    .set({ state: "approved", itemId: item.id, note: note?.trim() || null, reviewedAt: now })
+    .where(eq(submissions.id, id));
+  return { itemId: item.id, version: item.version };
 }
 
 /** Refuses a submission, with what its publisher is told. */

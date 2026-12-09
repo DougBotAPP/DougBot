@@ -49,3 +49,28 @@ read-only token can't reach. An approval bumps the item's version and makes the 
 - The signing key lives only on DougBot's site. Changing it needs a new `MARKETPLACE_FEED_PUBLIC_KEY` on every server
   or a new built-in default, so it is kept in the vault and never rotated casually.
 - The feed is public: what it holds was approved to be seen by anyone.
+
+## Addendum 2026-12-09: live at once, signed by the person, one step
+
+The review queue had no screen anyone opened, so nothing sent ever reached the feed. The owner asked that any person,
+on DougBot's own servers or their own, can put a bot or a skill in the shared Marketplace and have it show up for
+everyone, with their name and what it does.
+
+- **Automatic review by default.** `MARKETPLACE_FEED_REVIEW` (`auto`, the default; `people` keeps the queue above): a
+  submission that passes `checkFeedContent` (sizes, no secrets, no reserved author) is approved in the same
+  transaction (`receiveFeedSubmission` with `review`), and the signed copy the site keeps for a minute is dropped, so
+  the next read has it. A person still withdraws any item through the operator API, and a withdrawn item's next
+  version waits for a person: an author can't put back what was taken down. The rate limits per address stay.
+- **Seen soon.** The sending server makes its own read of the feed due at once (`feedReadSoon` after an approved send);
+  every other server reads it within the hour, whatever version it runs, as long as it reads the feed at all.
+- **The person's name.** A listing published without an author is signed with the publisher's name, the workspace's
+  only when the person has none (`defaultAuthorName`). The publish dialog shows "Assinado por" with it, editable; the
+  cards show "Por …" beside the description.
+- **One step.** "Quem pode ver" offers "Todos os servidores DougBot" where the server reads the feed
+  (`GET /api/instance` `marketplaceFeed`): published public here, then sent. If the feed doesn't answer, the listing
+  stays here and its details send it again.
+- **Not twice.** A workspace that sees the listing itself doesn't also see the feed's copy of it, unless it installed
+  that copy.
+
+Automatic updates still follow a new version of an item to its installs (§ above). With no person in between, an
+author's later version reaches those installs as their first did; withdrawing the item stops that.
