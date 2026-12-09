@@ -45,6 +45,9 @@ export function AgentPanel({
   const [picked, setPicked] = useState<{ tab: AgentTab | undefined; section?: AgentSection }>(() =>
     brainAt ? { tab: "settings", section: "brain" } : { tab: shown },
   );
+  useEffect(() => {
+    if (shown === undefined) setPicked({ tab: undefined });
+  }, [shown]);
   const [closeRequest, setCloseRequest] = useState(0);
   const request = () => setCloseRequest((n) => n + 1);
   useEscClose(request);
@@ -84,8 +87,12 @@ export function AgentPanel({
             section={picked.tab === shown ? picked.section : undefined}
             {...(brainAt ? { brainAt } : { item })}
             onNavigate={(next, section) => {
-              setPicked({ tab: next, section });
-              if (next !== shown) onTab(next);
+              if (next === shown) {
+                setPicked({ tab: next, section });
+              } else {
+                if (next !== undefined) setPicked({ tab: next, section });
+                onTab(next);
+              }
             }}
             onClose={onClose}
             closeRequest={closeRequest}

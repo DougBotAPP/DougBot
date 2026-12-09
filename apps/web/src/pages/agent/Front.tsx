@@ -130,6 +130,8 @@ function AgentFrontFull({
     openComputer(agent.id);
     clearAsked(null);
   }, [asked, clearAsked, openComputer, agent.id]);
+  const unified = !showsAdvanced(org);
+  const rightHand = isRightHand(agent);
   const moreMenu = (
     <Menu
       align="end"
@@ -146,10 +148,12 @@ function AgentFrontFull({
           {t("agent.openIn", { channel: home.name })}
         </MenuItem>
       )}
-      <MenuItem icon="book" onSelect={() => onOpen("memory")}>
-        {t("agent.viewMemory")}
-      </MenuItem>
-      {viewer !== "member" && (
+      {!unified && (
+        <MenuItem icon="book" onSelect={() => onOpen("memory")}>
+          {t("agent.viewMemory")}
+        </MenuItem>
+      )}
+      {!unified && viewer !== "member" && (
         <MenuItem icon="routines" onSelect={() => onOpen("activity")}>
           {t("agent.viewRuns")}
         </MenuItem>
@@ -169,12 +173,19 @@ function AgentFrontFull({
           {t("apps.useIn.row")}
         </MenuItem>
       )}
-      <MenuItem icon="settings" onSelect={() => onOpen("settings")}>
-        {t("agentFront.settings")}
-      </MenuItem>
-      {canPublish && (
+      {!unified && (
+        <MenuItem icon="settings" onSelect={() => onOpen("settings")}>
+          {t("agentFront.settings")}
+        </MenuItem>
+      )}
+      {!unified && canPublish && (
         <MenuItem icon="sparkle" onSelect={() => setPublishing(true)}>
           {marketplace.publishing.fromBotButton}
+        </MenuItem>
+      )}
+      {unified && viewer === "admin" && !rightHand && (
+        <MenuItem icon="archive" danger onSelect={() => onOpen("settings", "danger")}>
+          {t("agentPage.settings.danger")}
         </MenuItem>
       )}
     </Menu>
@@ -189,7 +200,7 @@ function AgentFrontFull({
   );
   // The lab's compact profile (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26); Modo Dev keeps this page
   // (an agent's page follows the choice, `showsAdvanced`, whatever the shell).
-  if (!showsAdvanced(org))
+  if (unified)
     return (
       <>
         <LabProfile agent={agent} viewer={viewer} onOpen={onOpen} dir={dir} menu={moreMenu} panel={panel} />
