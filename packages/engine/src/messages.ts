@@ -1562,6 +1562,11 @@ export async function postPersonMessage(
      * 2026-12-07): stored as `meta.fromBrowser`, read by the agent as "do this turn's web work in their browser".
      */
     fromBrowser?: boolean;
+    /**
+     * The panel's QA mode (docs/adr/doug-0079-person-browser.md, addendum 2026-12-09): only with `fromBrowser`, stored
+     * as `meta.qa`, read by the agent as "test what this names in their browser, then report" (`qaModeLine`).
+     */
+    qa?: boolean;
     /** How it reached the server (ADR 0250): `app` by default, for what the person typed in DougBot's own apps. */
     origin?: "app" | "mcp" | "surface" | "whatsapp" | "portal";
   },
@@ -1606,6 +1611,7 @@ export async function postPersonMessage(
   const page = input.page ? cleanPageRef(input.page) : null;
   // Only what the person typed in DougBot's own apps can say it came from their browser.
   const fromBrowser = input.fromBrowser === true && (input.origin ?? "app") === "app";
+  const qa = fromBrowser && input.qa === true;
   const clientId = normalizeClientId(input.clientId);
   // A resend found before the judge call (no cost again); a resend racing the first send is caught by the insert.
   const resent = clientId ? await sentWithClientId(deps.db, orgId, userId, clientId) : null;
@@ -1634,6 +1640,7 @@ export async function postPersonMessage(
           ...(comment ? { comment } : {}),
           ...(page ? { page } : {}),
           ...(fromBrowser ? { fromBrowser: true } : {}),
+          ...(qa ? { qa: true } : {}),
           ...(replyTo ? { replyTo } : {}),
           ...(files ? { artifacts: files } : {}),
           ...(media ? { media } : {}),

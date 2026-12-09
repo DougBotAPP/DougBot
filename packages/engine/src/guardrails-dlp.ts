@@ -419,6 +419,7 @@ export const DLP_OUTBOUND_TOOLS: ReadonlySet<string> = new Set([
   "desktop_do",
   "web_task",
   "person_browser_do",
+  "person_browser_task",
   "web_fetch",
   "open_pull_request",
 ]);
@@ -834,6 +835,7 @@ const BROWSER_ACTS = new Set([
   "desktop_do",
   "web_task",
   "person_browser_do",
+  "person_browser_task",
 ]);
 const FINANCIAL_TOOLS = new Set(["purchase_check", "generate_image", "generate_video", "phone_call"]);
 const MONEY_WORDS = /payment|pay_|_pay|billing|invoice|charge|transfer|refund|payout|checkout|subscription|pix/;

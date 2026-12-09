@@ -51,6 +51,7 @@ import { isAgentOnlyDm } from "./dms";
 import { DOUG_RIGHT_HAND } from "./doug-team";
 import { agentInstructions, HOUSE_SECRECY, houseAwayBlock, houseInstructions } from "./doug-team/protected";
 import { cutText, stringsOf } from "./format";
+import { handedToYou, handedToYouBlock } from "./handed-to-you";
 import { instinctBlock, instinctModeOf } from "./instinct";
 import { type AppAuthor, appAuthorOf } from "./integrations/author";
 import { issueWorkBrief, issueWorkOf } from "./issue-work";
@@ -80,6 +81,7 @@ import { openRequestsBlock, openRequestsOf } from "./open-requests";
 import { fromBrowserLine, pageRefLine } from "./page-ref";
 import { alongsideHere } from "./parallel-work";
 import { parkedOnBlock } from "./parked-asks";
+import { qaModeLine } from "./qa-mode";
 import { isQuickAck } from "./quick-ack";
 import { reachNote, reachOf } from "./reach";
 import {
@@ -1166,6 +1168,15 @@ export async function buildRunContext(
   const behindName = behind ? (names.get(behind) ?? (await userNameOf(db, behind)) ?? "a person") : null;
   // `ask_user` reaches them only where its card goes (`consultedFor`): none when this agent answers agents only for them.
   const asksBehind = !!behind && !!(await consultationOrigin(db, run.orgId, run.id));
+  // What other agents handed this agent for this person, in their own conversation (ADR 0034 addendum 2026-12-09).
+  const handedToYouText =
+    workedFor && !options.routine && !background
+      ? handedToYouBlock(
+          await handedToYou(db, { orgId: run.orgId, agentId: agent.id, runId: run.id, personId: workedFor }).catch(
+            () => [],
+          ),
+        )
+      : null;
   const workElsewhere = collapseRepeats(
     actionRows
       .filter((r) => r.elsewhere)
@@ -1440,6 +1451,7 @@ export async function buildRunContext(
           },
         ]
       : []),
+    ...(handedToYouText ? [{ found: true, text: handedToYouText }] : []),
     ...(workElsewhere.length > 0
       ? [
           {
@@ -2419,7 +2431,7 @@ export function attachedLine(m: Pick<Message, "meta">): string {
   const files = list
     ? `\n(attached files: ${list}; open each with read_artifact before you answer about it; if one is unreadable to you, give the reason and way out the tool gave)`
     : "";
-  return `${files}${liveRefLine(m.meta)}${fileCommentLine(m.meta)}${pageRefLine(m.meta)}${fromBrowserLine(m.meta)}${whatsappGroupLine(m.meta)}`;
+  return `${files}${liveRefLine(m.meta)}${fileCommentLine(m.meta)}${pageRefLine(m.meta)}${fromBrowserLine(m.meta)}${qaModeLine(m.meta)}${whatsappGroupLine(m.meta)}`;
 }
 
 /**

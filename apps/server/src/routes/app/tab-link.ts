@@ -53,7 +53,12 @@ export function tabLinkRoutes(deps: AppDeps) {
       request: {
         params: OrgParams,
         body: body(
-          z.object({ linkId: LinkId, allowed: z.boolean(), mode: z.enum(["approve", "auto"]).default("approve") }),
+          z.object({
+            linkId: LinkId,
+            allowed: z.boolean(),
+            mode: z.enum(["approve", "auto"]).default("approve"),
+            driver: z.enum(["doug", "agent"]).optional(),
+          }),
         ),
       },
       responses: { ...noContent, ...errors },

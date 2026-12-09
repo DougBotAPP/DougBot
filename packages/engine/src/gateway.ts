@@ -82,6 +82,19 @@ export interface ModelGatewayDeps {
    * workspace's wallet. Absent: no such way.
    */
   navigatorRelay?: NavigatorRelay | null;
+  /**
+   * On a `direct` server, the workspace's Doug Wallet pays the navigator on the server's key
+   * (docs/adr/doug-0135-doug-wallet.md §8.5, addendum 2026-12-09): the workspace's own OpenRouter key goes first, then
+   * the server's while the wallet is ready, each call charged what OpenRouter reported. Absent: the server's key is the
+   * server's own expense, first.
+   */
+  navigatorWallet?: NavigatorWallet | null;
+  /**
+   * The server's Inception key (`INCEPTION_API_KEY`): Mercury as the navigator's first model, with the least thinking
+   * (docs/adr/doug-0062-doug-server-browser.md, addendum 2026-12-09). Paid by the workspace's wallet where
+   * `navigatorWallet` is set, as the server's OpenRouter key is. Absent: no Mercury.
+   */
+  navigatorInceptionKey?: string | null;
   now?: () => Date;
   /** Embeddings for search (optional: without it search is full-text only). */
   embeddings?: GatewayEmbeddings;
@@ -106,6 +119,14 @@ export interface NavigatorRelay {
   baseURL(orgId: string): string;
   /** The installation's credentials at the relay, sent as the call's API key. */
   key(): Promise<string>;
+}
+
+/** The workspace's wallet paying the server's navigator key on a `direct` server (doug-0135 §8.5). */
+export interface NavigatorWallet {
+  /** Whether the workspace's wallet pays it now (`DougWallet.ready(orgId, "navigator")` is `ready`). */
+  ready(orgId: string): Promise<boolean>;
+  /** One call's charge (`WalletCharges.charge`, service `navigator`); `key` is its usage row, so a repeat is ignored. */
+  charge(input: { orgId: string; costNanoUsd: number; key: string }): Promise<void>;
 }
 
 export interface GatewayEmbeddings {
@@ -344,6 +365,8 @@ export function createModelGateway(deps: ModelGatewayDeps) {
     house?: true;
     /** A house key at DougBot's wallet relay (doug-0135 §8.5): `endpoint` is the relay, and its calls the wallet's. */
     relayed?: true;
+    /** The server's navigator key paid by the workspace's wallet on a `direct` server (doug-0135 §8.5). */
+    walletPaid?: true;
   };
   const label = (provider: string) => (PROVIDERS as Record<string, { label: string }>)[provider]?.label ?? provider;
   const noKey = (provider: string) =>
@@ -454,9 +477,11 @@ export function createModelGateway(deps: ModelGatewayDeps) {
    * the workspace's OpenRouter key (never a platform key), else DougBot's wallet relay paid by the workspace's wallet.
    */
   const navigatorKeyFor = async (orgId: string): Promise<Key> => {
-    if (deps.navigatorKey) return { apiKey: deps.navigatorKey, credentialId: null };
+    const paidKey = deps.navigatorWallet ? deps.navigatorKey : null;
+    if (deps.navigatorKey && !paidKey) return { apiKey: deps.navigatorKey, credentialId: null };
     const own = await workspaceOpenRouterKey(orgId);
     if (own) return own;
+    if (paidKey && (await walletPaysNavigator(orgId))) return { apiKey: paidKey, credentialId: null, walletPaid: true };
     const relay = deps.navigatorRelay;
     if (relay && (await relay.ready(orgId).catch(() => false)))
       return {
@@ -467,12 +492,37 @@ export function createModelGateway(deps: ModelGatewayDeps) {
       };
     throw noKey("openrouter");
   };
+  /** Mercury on the server's Inception key: its own expense, or the workspace's wallet while it is ready. */
+  const inceptionKeyFor = async (orgId: string): Promise<Key> => {
+    const apiKey = deps.navigatorInceptionKey;
+    if (apiKey && !deps.navigatorWallet) return { apiKey, credentialId: null };
+    if (apiKey && (await walletPaysNavigator(orgId))) return { apiKey, credentialId: null, walletPaid: true };
+    throw noKey("inception");
+  };
   const navigatorSource = async (orgId: string): Promise<"server" | "workspace" | "wallet" | null> => {
-    if (deps.navigatorKey) return "server";
+    if (deps.navigatorInceptionKey && !deps.navigatorWallet) return "server";
+    const paidKey = deps.navigatorWallet ? deps.navigatorKey : null;
+    if (deps.navigatorKey && !paidKey) return "server";
     if (await workspaceOpenRouterKey(orgId).catch(() => null)) return "workspace";
+    if ((paidKey || deps.navigatorInceptionKey) && (await walletPaysNavigator(orgId))) return "wallet";
     const relay = deps.navigatorRelay;
     if (relay && (await relay.ready(orgId).catch(() => false))) return "wallet";
     return null;
+  };
+  const walletPaysNavigator = (orgId: string) =>
+    deps.navigatorWallet ? deps.navigatorWallet.ready(orgId).catch(() => false) : Promise.resolve(false);
+  /** A wallet-paid navigator call's charge: what the usage row says it cost, keyed by that row. */
+  const navigatorCharge = async (orgId: string, recordId: string, costNanoUsd: number) => {
+    if (!deps.navigatorWallet || costNanoUsd <= 0) return;
+    // A lost charge is served unbilled: said in the log with its row, so it can be charged by hand.
+    await deps.navigatorWallet.charge({ orgId, costNanoUsd, key: recordId }).catch((error: unknown) =>
+      deps.log?.warn("navigator wallet charge failed", {
+        orgId,
+        usageRecordId: recordId,
+        costNanoUsd,
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
   };
   const workspaceOpenRouterKey = async (orgId: string): Promise<Key | null> => {
     const defaultId = await orgDefaultCredentialId(orgId, "openrouter");
@@ -929,14 +979,19 @@ export function createModelGateway(deps: ModelGatewayDeps) {
       // Every agent has a budget: its own, else the organization's default.
       const budgeted = await withEffectiveBudget(db, row);
       const navigator = call.navigator;
-      if (navigator && !isOpenRouterModel(navigator.model))
-        throw new ValidationError(`The navigator runs on OpenRouter models, not ${navigator.model}`);
+      const mercury = navigator ? modelProvider(navigator.model) === "inception" : false;
+      if (navigator && !mercury && !isOpenRouterModel(navigator.model))
+        throw new ValidationError(`The navigator runs on OpenRouter models or Mercury, not ${navigator.model}`);
       // The navigator's call: the agent's budget at the navigator's model, never the agent's own key.
       const agent = navigator ? { ...budgeted, model: navigator.model, credentialId: null } : budgeted;
       const providerId = modelProvider(agent.model);
       if (!providerId) throw new ValidationError(`Model ${agent.model} is not in the catalog`);
       const provider = providerFor(providerId);
-      const key = navigator ? await navigatorKeyFor(agent.orgId) : await agentKey(agent, providerId);
+      const key = !navigator
+        ? await agentKey(agent, providerId)
+        : mercury
+          ? await inceptionKeyFor(agent.orgId)
+          : await navigatorKeyFor(agent.orgId);
       const info = await infoFor(agent.orgId, agent.model);
 
       const request: ModelRequest = {
@@ -945,7 +1000,8 @@ export function createModelGateway(deps: ModelGatewayDeps) {
         messages: call.messages,
         maxTokens: capOf(call.maxTokens, info),
         tools: call.tools,
-        ...(call.effort ? { effort: call.effort } : {}),
+        // Mercury plans a round with no thinking: about half a second, every word the answer's.
+        ...(call.effort ? { effort: call.effort } : mercury ? { effort: "none" as const } : {}),
         ...(call.cacheTtl ? { cacheTtl: call.cacheTtl } : {}),
         ...(call.notes ? { notes: call.notes } : {}),
         signal: call.signal,
@@ -1011,6 +1067,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
         const usage = error instanceof ProviderError ? await partialUsage(error, provider, request, key) : null;
         let actual = 0;
         let houseRecord: string | null = null;
+        let paidRecord: string | null = null;
         await db.transaction(async (tx) => {
           if (usage) {
             const record = await recordUsage(tx, {
@@ -1025,14 +1082,20 @@ export function createModelGateway(deps: ModelGatewayDeps) {
               requestedModel: agent.model,
               usage,
               partial: true,
-              ...(key.house ? { billedTo: "house" as const } : key.relayed ? { billedTo: "wallet" as const } : {}),
+              ...(key.house
+                ? { billedTo: "house" as const }
+                : key.relayed || key.walletPaid
+                  ? { billedTo: "wallet" as const }
+                  : {}),
             });
             actual = record.cost;
             if (key.house) houseRecord = record.id;
+            if (key.walletPaid) paidRecord = record.id;
           }
           await settle(tx, reservation, actual, agent);
         });
         if (houseRecord && usage) await houseCharge(agent, houseRecord, usage);
+        if (paidRecord) await navigatorCharge(agent.orgId, paidRecord, actual);
         if (personId && usage)
           await addPersonSpend(db, { orgId: agent.orgId, personId, amountNanoUsd: actual, at: now() });
         if (usage) await recordUsageCapActivity(db, agent.orgId, agent.id, { now: now(), log: deps.log });
@@ -1051,9 +1114,14 @@ export function createModelGateway(deps: ModelGatewayDeps) {
         model: result.model,
         usage: result.usage,
         reportedCost: result.costNanoUsd,
-        ...(key.house ? { billedTo: "house" as const } : key.relayed ? { billedTo: "wallet" as const } : {}),
+        ...(key.house
+          ? { billedTo: "house" as const }
+          : key.relayed || key.walletPaid
+            ? { billedTo: "wallet" as const }
+            : {}),
       });
       if (key.house && deps.house) await houseCharge(agent, record.id, result.usage);
+      if (key.walletPaid) await navigatorCharge(agent.orgId, record.id, record.cost);
       await checkThresholds(agent, spent, record.cost);
       if (personId && personSpent !== null)
         await personSpendAdded(

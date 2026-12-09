@@ -464,12 +464,18 @@ function effortRefusal(error: unknown): { wanted: string; supported: string[] } 
 /** What each endpoint said it takes, per `${baseURL}|${model}`: learned once, so the refusal costs one turn, not every. */
 const effortSupport = new Map<string, readonly string[]>();
 
-function toBody(request: ModelRequest, compatible: boolean) {
+function toBody(request: ModelRequest, compatible: boolean, id?: string) {
   const claude = !compatible && isClaude(request.model);
   const reasoning = compatible ? undefined : reasoningFor(request.effort, modelInfo(request.model));
   // A workspace endpoint (#432): Chat Completions' own `reasoning_effort`, which OpenAI, vLLM, LiteLLM and most gateways
   // take. `none` is left out, since not every model can turn thinking off, and so is a request with no effort.
-  const reasoningEffort = compatible && request.effort && request.effort !== "none" ? request.effort : undefined;
+  // Inception's Mercury turns thinking off with its own word, `instant`.
+  const reasoningEffort =
+    compatible && request.effort === "none" && id === "inception"
+      ? "instant"
+      : compatible && request.effort && request.effort !== "none"
+        ? request.effort
+        : undefined;
   return {
     model: request.model,
     messages: toMessages(request, claude),
@@ -627,7 +633,7 @@ export function createOpenRouterProvider(
           fetch: options.fetch,
         });
         // An effort the endpoint refused before goes out already mapped, so only the first turn pays for learning it.
-        const body = toBody(request, compatible !== undefined) as unknown as Record<string, unknown>;
+        const body = toBody(request, compatible !== undefined, compatible?.id) as unknown as Record<string, unknown>;
         const supportKey = compatible ? `${compatible.baseURL}|${request.model}` : undefined;
         const support = supportKey ? effortSupport.get(supportKey) : undefined;
         const asked = typeof body.reasoning_effort === "string" ? body.reasoning_effort : undefined;

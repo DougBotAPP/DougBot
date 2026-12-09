@@ -176,6 +176,7 @@ import {
   type MailDeps,
   type McpConnect,
   MEDIA_POLL_JOB,
+  MERCURY_NAVIGATOR,
   type MediaDeps,
   type MeetingDeps,
   type MeetingHubDeps,
@@ -343,7 +344,7 @@ export function buildEngine(o: EngineOptions) {
           // The reserve AI (§8.5).
           "house-ai": () => Boolean(config.HOUSE_AI_DEEPSEEK_KEY),
           // The navigator of `web_task` (§8.5).
-          navigator: () => Boolean(config.NAVIGATOR_OPENROUTER_KEY),
+          navigator: () => Boolean(config.NAVIGATOR_OPENROUTER_KEY || config.INCEPTION_API_KEY),
           // Speech to text on the environment's engines (§8.6).
           speech: () => speechEnvEngines.length > 0,
           // The WhatsApp agent's voice notes (§8.6).
@@ -424,12 +425,23 @@ export function buildEngine(o: EngineOptions) {
     // The Doug's navigator (docs/adr/doug-0062-doug-server-browser.md): the server's OpenRouter key for it, else the
     // workspace's, else, on a server on DougBot's wallet relay, the relay paid by the workspace's wallet (doug-0135 §8.5).
     navigatorKey: config.NAVIGATOR_OPENROUTER_KEY ?? null,
+    navigatorInceptionKey: config.INCEPTION_API_KEY ?? null,
     navigatorRelay:
       dougWallet && relayModels
         ? {
             ready: async (orgId) => (await dougWallet.ready(orgId, "navigator")) === "ready",
             baseURL: (orgId) => relayModels.baseURL("navigator", orgId),
             key: relayModels.key,
+          }
+        : null,
+    // On a `direct` server the server's navigator key is paid by each workspace's wallet (doug-0135 §8.5, addendum
+    // 2026-12-09): the extension's and the Doug's navigator run on Doug · Automático without a key of the workspace's.
+    navigatorWallet:
+      dougWallet && walletCharges && (config.NAVIGATOR_OPENROUTER_KEY || config.INCEPTION_API_KEY)
+        ? {
+            ready: async (orgId) => (await dougWallet.ready(orgId, "navigator")) === "ready",
+            charge: ({ orgId, costNanoUsd, key }) =>
+              walletCharges.charge({ wallet: orgId, service: "navigator", costNanoUsd, key }),
           }
         : null,
     onBudgetThreshold: async (e) => {
@@ -801,7 +813,8 @@ export function buildEngine(o: EngineOptions) {
     serverBrowser: o.serverBrowser ?? null,
     seatLink: (ctx) => browserTools.seatLink(ctx),
     vault,
-    models: config.NAVIGATOR_MODELS.split(","),
+    // Mercury first where the server has Inception's key, then OpenRouter's list (doug-0062, addendum 2026-12-09).
+    models: [...(config.INCEPTION_API_KEY ? [MERCURY_NAVIGATOR] : []), ...config.NAVIGATOR_MODELS.split(",")],
   });
   // The reserve AI and the navigator at the wallet relay and on the wallet's page (docs/adr/doug-0135-doug-wallet.md
   // §8.5, §9): the relay serves each with its house key; the navigator is the workspace's own with an OpenRouter key of
@@ -1147,7 +1160,13 @@ export function buildEngine(o: EngineOptions) {
         : []),
       // The person's own Chrome beside their DougBot panel (docs/adr/doug-0079-person-browser.md): only while it is
       // open, and only in a run that person is behind.
-      createPersonBrowserToolSource({ pubsub: adapters.pubsub, judge: context.judge, vision, vault }),
+      createPersonBrowserToolSource({
+        pubsub: adapters.pubsub,
+        judge: context.judge,
+        vision,
+        vault,
+        navigator: webTask.navigator,
+      }),
       // Git through our proxy (ADR 0024): connected machines clone and push through the runner's `git.sync`
       // (only our credential reaches the machine; nothing global changes there).
       createGitToolSource({

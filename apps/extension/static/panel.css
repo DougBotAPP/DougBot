@@ -31,19 +31,113 @@
   font-weight: 200 800;
   src: url("fonts/manrope-latin-wght-normal.woff2") format("woff2-variations");
 }
+/* The glass of the app (docs/adr/doug-0055-redesign-vidro.md, vidro.css), its dark values: the panel is DougBot's own
+ * look in the person's theme, laid out as a chat app's (docs/adr/doug-0079-person-browser.md, addendum 2026-12-09). */
 :root {
+  color-scheme: dark;
+  --vd-ground: #070807;
+  --vd-base: #0c0d0c;
+  --vd-ink: #f2f3ef;
+  --vd-ink-2: rgba(242, 243, 239, 0.7);
+  --vd-ink-3: rgba(242, 243, 239, 0.56);
+  --vd-hair: rgba(255, 255, 255, 0.07);
+  --vd-accent: #c5ff52;
+  --vd-glass: linear-gradient(
+    160deg,
+    rgba(232, 236, 240, 0.1),
+    rgba(255, 255, 255, 0.025) 40%,
+    rgba(255, 255, 255, 0.015) 60%,
+    rgba(210, 216, 222, 0.06)
+  );
+  --vd-rim: linear-gradient(
+    140deg,
+    rgba(255, 255, 255, 0.6),
+    rgba(190, 196, 204, 0.16) 22%,
+    rgba(255, 255, 255, 0.03) 50%,
+    rgba(170, 178, 186, 0.12) 72%,
+    rgba(255, 255, 255, 0.35)
+  );
+  --vd-shadow: 0 24px 48px -20px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --vd-pill: rgba(255, 255, 255, 0.06);
+  --vd-pill-hover: rgba(255, 255, 255, 0.1);
+  --vd-pill-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --vd-green: linear-gradient(135deg, #e2ff8f, #c5ff52 35%, #9cfa05 70%, #84e407);
+  --vd-on-green: #0a0a0a;
+  --vd-green-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 10px 24px -10px rgba(156, 250, 5, 0.6);
+  --vd-mine: #232524;
+  --vd-on-mine: #f2f3ef;
+  --vd-hair-2: rgba(255, 255, 255, 0.16);
+  --vd-bubble: linear-gradient(160deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0.035) 100%);
+  --vd-bubble-edge: inset 0 1px 0 rgba(255, 255, 255, 0.11), inset 0 0 0 1px rgba(255, 255, 255, 0.085);
+  --vd-ground-art:
+    radial-gradient(600px 400px at 0 0, rgba(156, 250, 5, 0.035), transparent 70%),
+    radial-gradient(500px 400px at 100% 55%, rgba(200, 206, 214, 0.1), transparent 70%),
+    radial-gradient(500px 300px at 40% 110%, rgba(170, 176, 184, 0.08), transparent 70%);
   --control-h: 40px;
-  --control-r: 12px;
-  --card-r: 14px;
-  --card-bg: var(--db-vidro-cartao), var(--db-palco-2);
-  --card-edge: 0 0 0 1px var(--db-vidro-borda), var(--db-vidro-brilho);
-  --ease: var(--db-saida);
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+/* The app's light glass (vidro.css's `[data-theme="light"]`): ice ground, white glass, the deep lime for small words. */
+[data-theme="light"] {
+  color-scheme: light;
+  --vd-ground: #eef0ec;
+  --vd-base: #f6f7f4;
+  --vd-ink: #0d0e0c;
+  --vd-ink-2: rgba(13, 14, 12, 0.74);
+  --vd-ink-3: rgba(13, 14, 12, 0.62);
+  --vd-hair: rgba(13, 14, 12, 0.08);
+  --vd-hair-2: rgba(13, 14, 12, 0.16);
+  --vd-accent: #367300;
+  --vd-glass: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.92),
+    rgba(255, 255, 255, 0.6) 45%,
+    rgba(246, 248, 250, 0.72)
+  );
+  --vd-rim: linear-gradient(
+    140deg,
+    #fff 0%,
+    rgba(255, 255, 255, 0.95) 18%,
+    rgba(190, 198, 206, 0.7) 38%,
+    rgba(255, 255, 255, 0.5) 55%,
+    rgba(170, 178, 186, 0.75) 78%,
+    #fff 100%
+  );
+  --vd-shadow: inset 0 2px 0 #fff, inset 0 0 14px rgba(255, 255, 255, 0.6), 0 14px 30px -16px rgba(20, 24, 16, 0.22);
+  --vd-pill: linear-gradient(160deg, rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0.3) 55%, rgba(255, 255, 255, 0.55));
+  --vd-pill-hover: linear-gradient(160deg, #fff, rgba(255, 255, 255, 0.7));
+  --vd-pill-shadow:
+    inset 0 1.5px 0 #fff, inset 0 0 0 1.5px rgba(255, 255, 255, 0.95), inset 0 0 10px rgba(255, 255, 255, 0.55),
+    0 0 0 0.5px rgba(13, 14, 12, 0.12), 0 8px 16px -10px rgba(13, 14, 12, 0.3);
+  --vd-green: linear-gradient(160deg, rgba(214, 255, 110, 0.85), rgba(156, 250, 5, 0.55) 55%, rgba(190, 255, 70, 0.75));
+  --vd-on-green: #173a00;
+  --vd-green-shadow:
+    inset 0 1.5px 0 #fff, inset 0 0 0 1.5px rgba(255, 255, 255, 0.85), inset 0 0 12px rgba(255, 255, 255, 0.5),
+    0 0 0 0.5px rgba(80, 150, 0, 0.35), 0 10px 22px -12px rgba(110, 200, 0, 0.6);
+  --vd-mine: linear-gradient(160deg, rgba(214, 255, 120, 0.5), rgba(156, 250, 5, 0.2) 60%, rgba(200, 255, 110, 0.38));
+  --vd-on-mine: #0d0e0c;
+  --vd-bubble: linear-gradient(180deg, #fff, #fbfcfa);
+  --vd-bubble-edge: inset 0 0 0 1px rgba(13, 14, 12, 0.1);
+  --vd-ground-art:
+    radial-gradient(600px 400px at 0 0, rgba(156, 250, 5, 0.07), transparent 70%),
+    radial-gradient(500px 400px at 100% 55%, rgba(210, 214, 220, 0.45), transparent 70%),
+    radial-gradient(500px 300px at 40% 110%, rgba(200, 206, 214, 0.45), transparent 70%);
+}
+[data-theme="light"] .marks {
+  background: rgba(156, 250, 5, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(54, 115, 0, 0.25);
+}
+[data-theme="light"] .tool[data-on="1"],
+[data-theme="light"] .tool[data-on="1"]:hover {
+  background: rgba(156, 250, 5, 0.18);
+  box-shadow: inset 0 0 0 1px rgba(54, 115, 0, 0.35);
+}
+[data-theme="light"] .bar[data-tone] .bar__dot {
+  box-shadow: 0 0 0 3px rgba(54, 115, 0, 0.16);
 }
 /* On the body: Chrome puts its own font on an extension page's body, over anything set higher. */
 body {
   font: 14px / 20px var(--db-f-texto);
   -webkit-font-smoothing: antialiased;
-  font-feature-settings: "cv11", "ss01";
 }
 * {
   box-sizing: border-box;
@@ -52,12 +146,8 @@ html,
 body {
   margin: 0;
   height: 100%;
-  background: var(--db-palco);
-  color: var(--db-texto);
-}
-/* The panel's ground: a quiet light of the brand from the top, under everything. */
-body.panel {
-  background: radial-gradient(120% 42% at 50% -8%, var(--db-verde-suave), transparent 62%), var(--db-palco);
+  color: var(--vd-ink);
+  background: url("vidro-grain.png"), var(--vd-ground-art), var(--vd-ground);
 }
 #root {
   display: flex;
@@ -76,8 +166,17 @@ iframe {
   display: block;
   flex: none;
 }
+/* The app's glass: a translucent gradient over the ground's base, the rim as a gradient border, an inner highlight. */
+.glass {
+  border: 1.5px solid transparent;
+  background:
+    var(--vd-glass) padding-box,
+    linear-gradient(var(--vd-base), var(--vd-base)) padding-box,
+    var(--vd-rim) border-box;
+  box-shadow: var(--vd-shadow);
+}
 
-/* ── Connect and sign in ── */
+/* ── Connect and sign in: the app's first-run look, centered ── */
 .view {
   display: flex;
   flex-direction: column;
@@ -86,23 +185,24 @@ iframe {
 }
 .view::before {
   content: "";
-  width: 48px;
-  height: 48px;
-  margin-bottom: 16px;
+  align-self: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 24px;
   border-radius: 30%;
   background: url("icons/icon-128.png") center / cover;
-  box-shadow:
-    0 10px 28px -8px var(--db-verde-luz),
-    0 0 0 1px var(--db-vidro-borda);
+  box-shadow: 0 12px 32px -10px rgba(156, 250, 5, 0.55);
 }
 h1 {
   margin: 0 0 8px;
-  font: 700 22px / 28px var(--db-f-titulo);
+  font: 800 24px / 30px var(--db-f-titulo);
   letter-spacing: -0.02em;
+  text-align: center;
 }
 .lead {
   margin: 0 0 24px;
-  color: var(--db-texto-2);
+  color: var(--vd-ink-2);
+  text-align: center;
 }
 label {
   margin-bottom: 4px;
@@ -112,20 +212,19 @@ label {
 }
 input {
   height: var(--control-h);
-  padding: 0 12px;
-  border: 1px solid var(--db-linha-2);
-  border-radius: var(--control-r);
-  background: var(--db-palco-2);
-  color: var(--db-texto);
+  padding: 0 16px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+  color: var(--vd-ink);
   font: inherit;
-  transition:
-    border-color 0.15s var(--ease),
-    box-shadow 0.15s var(--ease);
 }
 input:focus {
-  border-color: var(--db-verde-acento);
-  box-shadow: 0 0 0 3px var(--db-verde-suave);
   outline: none;
+  box-shadow:
+    var(--vd-pill-shadow),
+    0 0 0 3px rgba(197, 255, 82, 0.18);
 }
 .note {
   margin: 4px 0 0;
@@ -138,21 +237,20 @@ input:focus {
 }
 button {
   height: var(--control-h);
-  padding: 0 16px;
+  padding: 0 20px;
   border: 0;
-  border-radius: var(--control-r);
+  border-radius: 12px;
   font: inherit;
   font-weight: 600;
   cursor: pointer;
   transition:
     background-color 0.15s var(--ease),
     color 0.15s var(--ease),
-    box-shadow 0.15s var(--ease),
-    transform 0.15s var(--ease),
-    filter 0.15s var(--ease);
+    filter 0.15s var(--ease),
+    transform 0.15s var(--ease);
 }
 button:active {
-  transform: translateY(1px);
+  transform: scale(0.97);
 }
 .view > button {
   margin-top: 16px;
@@ -161,141 +259,121 @@ button:active {
   margin-top: 8px;
 }
 button.small {
-  height: 32px;
-  padding: 0 12px;
   border-radius: 10px;
+  height: 32px;
+  padding: 0 14px;
   font-size: 13px;
 }
 .primary {
-  background: var(--db-verde-botao);
-  color: var(--db-verde-tinta);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.45),
-    0 6px 16px -8px var(--db-verde-luz);
+  background: var(--vd-green);
+  color: var(--vd-on-green);
+  box-shadow: var(--vd-green-shadow);
 }
 .primary:hover {
-  filter: brightness(1.05);
+  filter: brightness(1.06);
 }
 .secondary {
-  background: var(--db-chapa);
-  color: var(--db-texto);
-  box-shadow: inset 0 0 0 1px var(--db-vidro-borda);
+  background: var(--vd-pill);
+  color: var(--vd-ink);
+  box-shadow: var(--vd-pill-shadow);
 }
 .secondary:hover {
-  background: var(--db-palco-4);
+  background: var(--vd-pill-hover);
 }
 /* The house link: ink, 600, a quiet underline (the kit's `.ac-link`). */
 .view > .link {
-  align-self: flex-start;
+  align-self: center;
   height: auto;
   margin-top: 16px;
   padding: 0;
   background: none;
-  color: var(--db-texto);
+  color: var(--vd-ink);
   font-weight: 600;
   text-decoration: underline;
-  text-decoration-color: var(--db-linha-2);
+  text-decoration-color: var(--vd-ink-3);
   text-underline-offset: 3px;
 }
 button:focus-visible,
-input:focus-visible {
-  outline: 2px solid var(--db-verde-acento);
+input:focus-visible,
+a:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--vd-accent);
   outline-offset: 2px;
 }
 
-/* ── The bars: what an agent does in this browser, and offers. A card under the page, its buttons beside the words
- * while they fit, under them otherwise. ── */
-.bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  margin: 8px 12px 0;
-  padding: 8px 8px 8px 12px;
-  border-radius: var(--card-r);
-  background: var(--card-bg);
-  box-shadow: var(--card-edge);
-  font-size: 13px;
-  line-height: 18px;
-  flex: none;
-  animation: db-rise 0.24s var(--ease);
-}
-.bar[hidden] {
-  display: none;
-}
-.bar__dot {
+/* ── The head: the agent as the app's header pill, the app beside it ── */
+.head {
+  container-type: inline-size;
   position: relative;
-  width: 8px;
-  height: 8px;
-  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  padding: 0 12px 0 16px;
   flex: none;
-  background: var(--db-texto-2);
-  color: var(--db-texto-2);
 }
-.bar__dot::after {
+/* The app's conversation head: the face, then the name (Manrope 800) over the AI it thinks with, no pills. */
+.head__face {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+/* Available: the app's presence dot past the face's corner, in a ring of the ground. */
+.head__face::after {
   content: "";
   position: absolute;
-  inset: -4px;
-  border-radius: inherit;
-  background: currentColor;
-  opacity: 0.22;
-  animation: db-pulse 1.8s var(--ease) infinite;
+  right: -2px;
+  bottom: -2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--vd-accent);
+  box-shadow: 0 0 0 2px var(--vd-ground);
 }
-.bar[data-tone="working"] .bar__dot {
-  background: var(--db-atencao);
-  color: var(--db-atencao);
-}
-.bar[data-tone="waiting"] .bar__dot {
-  background: var(--db-azul);
-  color: var(--db-azul);
-}
-.bar[data-tone="neutral"] .bar__dot {
-  background: var(--db-verde-acento);
-  color: var(--db-verde-acento);
-}
-.bar[data-tone="neutral"] .bar__dot::after {
-  animation: none;
-}
-/* Its words at their whole width first: when they don't fit on one line, they take the row and the buttons go under. */
-.bar__text {
-  flex: 1 1 auto;
-  min-width: 0;
-  font-weight: 500;
-}
-.bar__actions {
+.head__who {
   display: flex;
-  flex: none;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
 }
-button.icon-btn {
-  width: 32px;
-  padding: 0;
+.who-pick {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  color: var(--db-texto-2);
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--vd-ink);
+  font: 800 15px / 20px var(--db-f-titulo);
+  letter-spacing: -0.02em;
+  cursor: pointer;
 }
-button.icon-btn:hover {
-  color: var(--db-texto);
+.who-pick__name {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-
-/* ── The working panel (docs/adr/doug-0079-person-browser.md, addenda 2026-12-07 and 2026-12-08): one column. ── */
-.head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 56px;
-  padding: 0 12px;
-  border-bottom: 1px solid var(--db-vidro-borda);
-  background: var(--db-vidro-leve);
-  backdrop-filter: var(--db-desfoque);
+.who-pick > .icon {
   flex: none;
+  color: var(--vd-ink-3);
+}
+.who-pick:hover > .icon,
+.who-pick[aria-expanded="true"] > .icon {
+  color: var(--vd-ink);
+}
+.who-pick:focus-visible,
+.model-pick:focus-visible {
+  outline: 2px solid var(--vd-accent);
+  outline-offset: 2px;
+  border-radius: 6px;
 }
 /* An agent's face: its photo, the Doug's mark, else its initial on its color. */
 .face {
-  --face: var(--db-texto-2);
+  --face: #5f6670;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -305,14 +383,13 @@ button.icon-btn:hover {
   background: var(--face);
   color: #fff;
   font-weight: 700;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
 }
 .face--brand {
   background: var(--db-verde);
   color: var(--db-verde-tinta);
 }
 .face--photo {
-  background: var(--db-palco-3);
+  background: var(--vd-base);
 }
 .face__img {
   width: 100%;
@@ -320,427 +397,294 @@ button.icon-btn:hover {
   object-fit: cover;
 }
 .face--s {
-  width: 28px;
-  height: 28px;
-  font-size: 13px;
+  border-radius: 8px;
+  width: 32px;
+  height: 32px;
+  font-size: 14px;
+}
+.face--m {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  font-size: 15px;
 }
 .face--l {
-  width: 64px;
-  height: 64px;
-  font-size: 28px;
-  border-radius: 30%;
+  width: 56px;
+  height: 56px;
+  font-size: 24px;
 }
-/* The agent picker: its name as the head's title, Chrome's own list on a click. */
-.pick-wrap {
+.head__ws {
+  max-width: 100%;
+  font: 500 12px / 16px var(--db-f-texto);
+  color: var(--vd-ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The agent's AI as a pill in the head: the maker's mark, the model, its effort quieter; the picker on a click. */
+.model-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 0 1 auto;
+  height: 32px;
+  margin-left: auto;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+  color: var(--vd-ink);
+  font: 600 12px / 16px var(--db-f-texto);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.model-pick[hidden] {
+  display: none;
+}
+.model-pick:disabled {
+  cursor: default;
+}
+.model-pick:not(:disabled):hover,
+.model-pick[aria-expanded="true"] {
+  background: var(--vd-pill-hover);
+}
+.model-pick__model {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.model-pick__effort {
+  flex: none;
+  color: var(--vd-ink-2);
+  font-weight: 500;
+}
+.model-pick > .icon--down {
+  flex: none;
+  color: var(--vd-ink-3);
+}
+.model-pick + .head__acts {
+  margin-left: 0;
+}
+.head__who {
+  flex: 0 4 auto;
+  min-width: 64px;
+}
+/* The name keeps its room first: the AI pill gives way before it (its model's words, then its effort). */
+.model-pick {
+  flex: 0 1 auto;
+  min-width: 52px;
+}
+.head__acts {
+  flex: none;
+}
+/* A narrow panel: the pill's chevron goes first, then its second word (the title keeps it), never the model. */
+@container (max-width: 440px) {
+  .head {
+    gap: 8px;
+    padding-left: 12px;
+  }
+  .model-pick > .icon--down {
+    display: none;
+  }
+}
+@container (max-width: 420px) {
+  .model-pick__effort {
+    display: none;
+  }
+}
+.logo {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+/* The head's actions, right: Nova sessão, Sessões anteriores, the app. Glyph boxes 8 apart (ui-polish rule 8). */
+.head__acts {
   position: relative;
   display: inline-flex;
   align-items: center;
-  min-width: 0;
-  margin: 0;
-  color: var(--db-texto-2);
-}
-.pick-wrap > .icon {
-  position: absolute;
-  right: 8px;
-  pointer-events: none;
-}
-.pick {
-  min-width: 0;
-  max-width: 100%;
-  height: 32px;
-  padding: 0 28px 0 8px;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: var(--db-texto);
-  font: 700 15px / 20px var(--db-f-titulo);
-  letter-spacing: -0.01em;
-  text-overflow: ellipsis;
-  appearance: none;
-  cursor: pointer;
-  transition: background-color 0.15s var(--ease);
-}
-.pick:hover {
-  background: var(--db-chapa);
-}
-.pick option {
-  background: var(--db-palco-2);
-  color: var(--db-texto);
-  font: 500 14px / 20px var(--db-f-texto);
-}
-.pick-wrap--org {
+  gap: 8px;
+  flex: none;
   margin-left: auto;
-  max-width: 40%;
 }
-.pick--org {
-  color: var(--db-texto-2);
-  font: 500 13px / 18px var(--db-f-texto);
-  letter-spacing: 0;
-}
+.head__btn,
 .head__open {
-  margin-left: auto;
   display: inline-flex;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
   align-items: center;
   justify-content: center;
   flex: none;
   width: 32px;
   height: 32px;
   border-radius: 10px;
-  color: var(--db-texto-2);
+  background: none;
+  color: var(--vd-ink-2);
   text-decoration: none;
-  transition:
-    background-color 0.15s var(--ease),
-    color 0.15s var(--ease);
+  transition: color 0.15s var(--ease);
 }
-.pick-wrap--org + .head__open {
-  margin-left: 0;
-}
+.head__btn:hover,
+.head__btn[aria-expanded="true"],
 .head__open:hover {
-  background: var(--db-chapa);
-  color: var(--db-texto);
+  color: var(--vd-ink);
 }
 .conn {
-  margin: 8px 12px 0;
-  padding: 8px 12px;
-  border-radius: var(--card-r);
-  background: var(--db-chapa-leve);
-  color: var(--db-texto-2);
+  margin: 0 12px 8px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: var(--vd-pill);
+  color: var(--vd-ink-2);
   font-size: 12px;
   line-height: 16px;
+  text-align: center;
 }
 .conn[hidden],
 .status[hidden],
-.marks[hidden] {
+.marks[hidden],
+.bar[hidden] {
   display: none;
 }
-/* "Nesta aba": the page the agent works on, a card under the head. */
-.here {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 12px 12px 0;
-  padding: 8px 12px 8px 8px;
-  border-radius: var(--card-r);
-  background: var(--card-bg);
-  box-shadow: var(--card-edge);
-  flex: none;
-}
-.here__tile {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-  background: var(--db-chapa-leve);
-  box-shadow: inset 0 0 0 1px var(--db-vidro-borda);
-  color: var(--db-texto-2);
-}
-.here__icon {
-  width: 16px;
-  height: 16px;
-  border-radius: 4px;
-}
-.here__text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.here__title {
-  font-size: 13px;
-  line-height: 18px;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-.here__title--quiet {
-  color: var(--db-texto-2);
-  font-weight: 500;
-}
-.here__host {
-  color: var(--db-texto-2);
-  font-size: 12px;
-  line-height: 16px;
-  overflow-wrap: anywhere;
-}
+
+/* ── The conversation ── */
 .chat {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 16px;
-  container-type: inline-size;
+  gap: 16px;
+  padding: 8px 16px 16px;
   scrollbar-width: thin;
   scrollbar-color: transparent transparent;
 }
 .chat:hover {
-  scrollbar-color: var(--db-linha-2) transparent;
+  scrollbar-color: var(--vd-hair-2) transparent;
 }
-
-/* The first look: the agent, one line about it, and the usual work in one click. */
+/* The first look, as a chat app's: the agent, one question, the usual work as chips. */
 .empty {
   display: flex;
   flex-direction: column;
   align-items: center;
   margin: auto 0;
-  padding: 8px 0;
   text-align: center;
   animation: db-rise 0.4s var(--ease);
 }
-.empty__face {
-  position: relative;
-  display: inline-flex;
-}
-.empty__face::before {
-  content: "";
-  position: absolute;
-  inset: -20px;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, var(--db-verde-luz), transparent);
-  opacity: 0.55;
-  filter: blur(8px);
-  z-index: -1;
-}
 .empty .face--l {
-  box-shadow:
-    0 12px 32px -12px var(--db-verde-luz),
-    0 0 0 1px var(--db-vidro-borda);
+  box-shadow: 0 14px 36px -12px rgba(156, 250, 5, 0.55);
 }
 .empty__title {
-  margin: 16px 0 4px;
-  font: 700 22px / 28px var(--db-f-titulo);
+  margin: 20px 0 8px;
+  font: 800 22px / 28px var(--db-f-titulo);
   letter-spacing: -0.02em;
 }
 .empty__lead {
-  max-width: 300px;
+  max-width: 280px;
   margin: 0 0 24px;
-  color: var(--db-texto-2);
+  color: var(--vd-ink-3);
   font-size: 13px;
   line-height: 19px;
 }
 .suggests {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 8px;
-  align-self: stretch;
-}
-@container (width < 280px) {
-  .suggests {
-    grid-template-columns: 1fr;
-  }
 }
 .suggest {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 12px;
-  height: auto;
-  min-height: 96px;
-  padding: 12px;
-  border-radius: var(--card-r);
-  background: var(--card-bg);
-  box-shadow: var(--card-edge);
-  color: var(--db-texto);
-  font: 600 13px / 18px var(--db-f-texto);
-  text-align: left;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px 0 12px;
+  border-radius: 10px;
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+  color: var(--vd-ink);
+  font: 500 13px / 18px var(--db-f-texto);
 }
 .suggest:hover {
-  box-shadow:
-    0 0 0 1px var(--db-verde-luz),
-    var(--db-sombra);
-  transform: translateY(-1px);
-}
-.suggest:active {
-  transform: none;
+  background: var(--vd-pill-hover);
 }
 .suggest__glyph {
   display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-  background: var(--db-verde-suave);
-  color: var(--db-verde-acento);
-}
-.suggest__label {
-  overflow-wrap: anywhere;
-}
-
-/* The agent's face and name over the first of its messages in a row. */
-.who {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-.who .face--s {
-  width: 24px;
-  height: 24px;
-  font-size: 12px;
-}
-.who__name {
-  font: 700 13px / 18px var(--db-f-titulo);
-}
-/* The run's steps: a card with its line while it works, one line when it ends. */
-.trail {
-  align-self: stretch;
-  padding: 12px;
-  border-radius: var(--card-r);
-  background: var(--card-bg);
-  box-shadow: var(--card-edge);
-  font-size: 13px;
-  line-height: 18px;
-  animation: db-rise 0.24s var(--ease);
-}
-.trail__head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--db-texto);
-  font-weight: 600;
-}
-.ring {
-  width: 12px;
-  height: 12px;
-  flex: none;
-  border: 2px solid var(--db-linha-2);
-  border-top-color: var(--db-verde-acento);
-  border-radius: 50%;
-  animation: db-spin 0.9s linear infinite;
-}
-@keyframes db-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-.trail__steps {
-  margin: 12px 0 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.trail__steps:empty {
-  display: none;
-}
-.trail__steps li {
-  position: relative;
-  padding-left: 20px;
-  overflow-wrap: anywhere;
-  animation: db-rise 0.24s var(--ease);
-}
-/* The line between the steps' dots. */
-.trail__steps li:not(:last-child)::after {
-  content: "";
-  position: absolute;
-  left: 5px;
-  top: calc(0.5lh + 6px);
-  bottom: -10px;
-  width: 2px;
-  border-radius: 1px;
-  background: var(--db-linha);
-}
-.trail__steps li::before {
-  content: "";
-  position: absolute;
-  left: 2px;
-  top: calc(0.5lh - 4px);
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--db-verde-acento);
-  box-shadow: 0 0 0 3px var(--db-verde-suave);
-  animation: db-breathe 1.4s ease-in-out infinite;
-}
-.trail__steps li.done {
-  color: var(--db-texto-2);
-}
-.trail__steps li.done::before {
-  background: var(--db-linha-3);
-  box-shadow: none;
-  animation: none;
-}
-.trail--done {
-  align-self: flex-start;
-  padding: 0;
-  background: none;
-  box-shadow: none;
-  animation: none;
-}
-.trail--done .trail__steps {
-  display: none;
-  margin: 8px 0 4px;
-  padding-left: 4px;
-}
-.trail--done.trail--open .trail__steps {
-  display: flex;
-}
-.trail__toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 32px;
-  padding: 0 8px 0 4px;
-  margin-left: -4px;
-  border-radius: 10px;
-  background: transparent;
-  color: var(--db-texto-2);
-  font: 500 13px / 18px var(--db-f-texto);
-}
-.trail__toggle:hover {
-  background: var(--db-chapa);
-  color: var(--db-texto);
-}
-.trail__mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 999px;
-  background: var(--db-verde-suave);
-  color: var(--db-verde-acento);
-}
-.trail__mark--stop {
-  background: var(--db-chapa);
-  color: var(--db-texto-2);
-}
-.trail__chev {
-  display: inline-flex;
-  transition: transform 0.15s var(--ease);
-}
-.trail--open .trail__chev {
-  transform: rotate(90deg);
+  color: var(--vd-ink-2);
 }
 .msg {
-  max-width: 88%;
-  padding: 8px 12px;
-  border-radius: 18px;
+  max-width: 85%;
   font-size: 14px;
   line-height: 21px;
   overflow-wrap: anywhere;
   animation: db-rise 0.24s var(--ease);
 }
+/* The person's own words: the app's graphite bubble on the right. */
 .msg--me {
   align-self: flex-end;
-  border-bottom-right-radius: 6px;
-  background: var(--db-palco-3);
-  box-shadow: inset 0 0 0 1px var(--db-vidro-borda);
+  padding: 10px 14px;
+  border-radius: 14px 14px 4px 14px;
+  background: var(--vd-mine);
+  box-shadow: var(--vd-pill-shadow);
+  color: var(--vd-on-mine);
   white-space: pre-wrap;
 }
+/* The agent's, as the app draws it: the face in its own column with its presence dot, the words in a bordered card. */
 .msg--agent {
-  align-self: flex-start;
-  padding-left: 0;
-  padding-right: 0;
+  align-self: stretch;
   max-width: 100%;
-  border-radius: 0;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  column-gap: 8px;
+  align-items: start;
+}
+.msg--more {
+  margin-top: -8px;
+}
+.msg__face {
+  position: relative;
+  width: 32px;
+  height: 32px;
+}
+.msg__dot {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--vd-accent);
+  box-shadow: 0 0 0 2px var(--vd-ground);
+}
+.msg__card {
+  justify-self: start;
+  max-width: 100%;
+  min-width: 0;
+  padding: 10px 14px 12px;
+  border-radius: 16px;
+  background: var(--vd-bubble);
+  box-shadow: var(--vd-bubble-edge);
+}
+.msg__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+  margin-bottom: 2px;
+}
+.msg__name {
+  font: 800 14px / 20px var(--db-f-titulo);
+  color: var(--vd-ink);
+}
+.msg__meta {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--vd-ink-2);
+}
+.msg__body > :last-child {
+  margin-bottom: 0;
 }
 .msg--pending {
-  opacity: 0.7;
+  opacity: 0.6;
 }
 .msg--failed {
   box-shadow: inset 0 0 0 1px var(--db-erro);
@@ -750,7 +694,7 @@ button.icon-btn:hover {
 .msg ul,
 .msg ol,
 .msg pre {
-  margin: 0 0 8px;
+  margin: 0 0 10px;
 }
 .msg > :last-child {
   margin-bottom: 0;
@@ -759,20 +703,26 @@ button.icon-btn:hover {
 .msg ol {
   padding-left: 20px;
 }
+.msg li + li {
+  margin-top: 4px;
+}
 .msg strong {
   font-weight: 650;
+  color: var(--vd-ink);
 }
 .msg code,
 .msg pre {
   font: 12px / 18px var(--db-f-codigo);
-  background: var(--db-chapa);
+  background: var(--vd-pill);
   border-radius: 6px;
 }
 .msg code {
-  padding: 1px 4px;
+  padding: 1px 5px;
 }
 .msg pre {
-  padding: 8px 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  box-shadow: var(--vd-pill-shadow);
   overflow-x: auto;
   white-space: pre;
 }
@@ -781,10 +731,10 @@ button.icon-btn:hover {
   background: none;
 }
 .msg .md-table {
-  margin: 0 0 8px;
+  margin: 0 0 10px;
   overflow-x: auto;
-  border-radius: 10px;
-  box-shadow: inset 0 0 0 1px var(--db-vidro-borda);
+  border-radius: 12px;
+  box-shadow: var(--vd-pill-shadow);
 }
 .msg table {
   border-collapse: collapse;
@@ -795,7 +745,7 @@ button.icon-btn:hover {
 .msg th,
 .msg td {
   padding: 8px 12px;
-  border-bottom: 1px solid var(--db-vidro-borda);
+  border-bottom: 1px solid var(--vd-hair);
   text-align: left;
   vertical-align: top;
 }
@@ -804,125 +754,322 @@ button.icon-btn:hover {
 }
 .msg th {
   font-weight: 600;
-  background: var(--db-chapa-leve);
+  background: var(--vd-pill);
 }
 .msg a {
-  color: inherit;
+  color: var(--vd-ink);
   font-weight: 600;
   text-decoration: underline;
-  text-decoration-color: var(--db-linha-3);
+  text-decoration-color: var(--vd-ink-3);
   text-underline-offset: 3px;
+}
+/* The run's steps: a glass bubble while it works, one quiet line when it ends ("✓ Feito · 2 passos ›"). */
+.trail {
+  align-self: stretch;
+  margin-left: 40px;
+  padding: 4px;
+  border-radius: 16px;
+  background: var(--vd-bubble);
+  box-shadow: var(--vd-bubble-edge);
+  font-size: 13px;
+  line-height: 18px;
+  animation: db-rise 0.24s var(--ease);
+}
+/* The work's name: its state, the request, the count of steps, the chevron. */
+.trail__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 8px;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--vd-ink);
+  font: 600 13px / 18px var(--db-f-texto);
+  text-align: left;
+}
+.trail__head:hover {
+  background: var(--vd-pill);
+}
+.trail__mark {
+  display: inline-flex;
+  flex: none;
+  color: var(--vd-accent);
+}
+.trail__mark--stop {
+  color: var(--vd-ink-3);
+}
+.trail__title {
+  flex: 1;
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.trail__count {
+  flex: none;
+  color: var(--vd-ink-3);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.trail__chev {
+  display: inline-flex;
+  flex: none;
+  color: var(--vd-ink-3);
+  transition: transform 0.15s var(--ease);
+}
+.trail--open .trail__chev {
+  transform: rotate(90deg);
+}
+/* Each step a sub-task hung from the work by one line, as a task list's tree. */
+.trail__steps {
+  display: none;
+  margin: 0;
+  padding: 2px 8px 6px 15px;
+  list-style: none;
+  flex-direction: column;
+  gap: 6px;
+}
+.trail--open .trail__steps:not(:empty) {
+  display: flex;
+}
+.trail__steps li {
+  --branch: color-mix(in srgb, var(--vd-accent) 45%, transparent);
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding-left: 16px;
+  color: var(--vd-ink);
+}
+.trail__steps li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: -6px;
+  width: 10px;
+  height: calc(0.5lh + 6px);
+  border-left: 1.5px solid var(--branch);
+  border-bottom: 1.5px solid var(--branch);
+  border-bottom-left-radius: 6px;
+}
+.trail__steps li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: -6px;
+  border-left: 1.5px solid var(--branch);
+}
+.trail__step {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.trail__steps li.done .trail__step {
+  color: var(--vd-ink-2);
+}
+.trail__state {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 16px;
+  height: 1lh;
+  color: var(--vd-accent);
+}
+.ring {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  border: 2px solid var(--vd-hair-2);
+  border-top-color: var(--vd-accent);
+  border-radius: 50%;
+  animation: db-spin 0.9s linear infinite;
+}
+.ring--s {
+  width: 10px;
+  height: 10px;
+  border-width: 1.5px;
 }
 .status {
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 8px 16px;
-  color: var(--db-texto-2);
+  color: var(--vd-ink-2);
   font-size: 12px;
   line-height: 16px;
   flex: none;
-}
-.status > span:last-child {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .status__dot {
   width: 8px;
   height: 8px;
   flex: none;
   border-radius: 999px;
-  background: var(--db-verde);
+  background: var(--vd-accent);
   animation: db-breathe 1.4s ease-in-out infinite;
 }
-@keyframes db-breathe {
-  50% {
-    opacity: 0.35;
-  }
-}
-@keyframes db-pulse {
-  0% {
-    transform: scale(0.6);
-    opacity: 0.35;
-  }
-  100% {
-    transform: scale(1.6);
-    opacity: 0;
-  }
-}
-@keyframes db-rise {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .bar,
-  .bar__dot::after,
-  .empty,
-  .trail,
-  .trail__steps li,
-  .trail__steps li::before,
-  .msg,
-  .marks,
-  .ring,
-  .status__dot {
-    animation: none;
-  }
-  .suggest:hover {
-    transform: none;
-  }
-}
 
-/* The composer: a card floating over the conversation's foot, the words on top, the tools and send under them
- * (the app's composer: 20 = 12 + 8). */
+/* ── The foot: what the agent does and asks, then the composer ── */
 .composer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   flex: none;
-  padding: 4px 12px 12px;
+  padding: 0 12px 12px;
+}
+/* What an agent does or asks in this browser: a glass card over the composer, the dot on the words' first line and the
+ * buttons under the words, from their edge. */
+.bar {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr);
+  align-items: start;
+  gap: 8px 10px;
+  padding: 10px 10px 10px 14px;
+  border: 1.5px solid transparent;
+  border-radius: 14px;
+  background:
+    var(--vd-glass) padding-box,
+    linear-gradient(var(--vd-base), var(--vd-base)) padding-box,
+    var(--vd-rim) border-box;
+  box-shadow: var(--vd-shadow);
+  font-size: 13px;
+  line-height: 18px;
+  animation: db-rise 0.24s var(--ease);
+}
+.bar__dot {
+  margin-top: calc(0.5lh - 4px);
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--vd-ink-3);
+}
+.bar[data-tone="working"] .bar__dot {
+  background: var(--vd-accent);
+  box-shadow: 0 0 0 3px rgba(197, 255, 82, 0.2);
+  animation: db-breathe 1.4s ease-in-out infinite;
+}
+.bar[data-tone="waiting"] .bar__dot {
+  background: var(--vd-accent);
+  box-shadow: 0 0 0 3px rgba(197, 255, 82, 0.2);
+}
+.bar[data-tone="neutral"] .bar__dot {
+  background: var(--vd-ink-2);
+}
+.bar__text {
+  min-width: 0;
+  color: var(--vd-ink);
+  font-weight: 500;
+}
+.bar__actions {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.bar__actions:empty {
+  display: none;
+}
+/* While an agent works: the words and two icons (the mode, Parar) on one line. */
+/* While agents may work: one low glass pill, its words on one line and the two round icons at its end, 4 from it. */
+.bar--line {
+  grid-template-columns: 8px minmax(0, 1fr) auto;
+  align-items: center;
+  min-height: 36px;
+  padding: 4px 4px 4px 14px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  line-height: 16px;
+}
+.bar--line .bar__text {
+  font-weight: 400;
+  color: var(--vd-ink-2);
+}
+.bar--line .bar__text strong {
+  font-weight: 700;
+  color: var(--vd-ink);
+}
+.bar--line button.icon-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+}
+.bar--line .bar__dot {
+  width: 6px;
+  height: 6px;
+}
+.bar--line[data-tone="working"] .bar__dot {
+  background: var(--vd-accent);
+}
+.bar--line .bar__dot {
+  margin-top: 0;
+}
+.bar--line .bar__actions {
+  grid-column: 3;
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+.bar button.icon-btn.icon-btn--on {
+  color: var(--vd-accent);
+}
+button.icon-btn {
+  width: 32px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--vd-ink-2);
+}
+button.icon-btn:hover {
+  color: var(--vd-ink);
 }
 .marks {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 8px;
-  padding: 8px 12px;
-  border-radius: var(--card-r);
-  background: var(--db-verde-suave);
-  color: var(--db-texto);
+  padding: 8px 8px 8px 14px;
+  border-radius: 12px;
+  background: rgba(197, 255, 82, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(197, 255, 82, 0.22);
   font-size: 12px;
   line-height: 16px;
   font-weight: 500;
   animation: db-rise 0.2s var(--ease);
 }
 .marks .link {
-  height: auto;
-  padding: 0;
-  background: none;
-  color: var(--db-texto);
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--vd-pill);
+  color: var(--vd-ink);
   font-weight: 600;
   font-size: 12px;
-  text-decoration: underline;
-  text-decoration-color: var(--db-linha-3);
-  text-underline-offset: 3px;
 }
+/* The composer: the app's glass bar. */
 .box {
   display: flex;
   flex-direction: column;
   gap: 4px;
   padding: 8px;
-  border-radius: 20px;
-  background: var(--card-bg);
-  box-shadow: var(--card-edge), var(--db-sombra);
-  transition: box-shadow 0.2s var(--ease);
+  border: 1.5px solid transparent;
+  border-radius: 16px;
+  background:
+    var(--vd-glass) padding-box,
+    linear-gradient(var(--vd-base), var(--vd-base)) padding-box,
+    var(--vd-rim) border-box;
+  box-shadow: var(--vd-shadow);
 }
 .box:focus-within {
   box-shadow:
-    0 0 0 1px var(--db-verde-luz),
-    0 0 0 4px var(--db-verde-suave),
-    var(--db-sombra);
+    var(--vd-shadow),
+    0 0 0 3px rgba(197, 255, 82, 0.14);
 }
 .row {
   display: flex;
@@ -932,74 +1079,578 @@ button.icon-btn:hover {
 .row__gap {
   flex: 1;
 }
+/* The field over its mirror: the same box and letters, so each marked @ sits right under its own words. */
+.input-wrap {
+  position: relative;
+}
+.input-mirror {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  padding: 6px 6px 0;
+  font: 15px / 22px var(--db-f-texto);
+  color: transparent;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  pointer-events: none;
+}
+.input-mention {
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--vd-accent) 28%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--vd-accent) 28%, transparent);
+  color: transparent;
+}
 .input {
+  position: relative;
+  scrollbar-width: none;
   width: 100%;
   min-height: 40px;
   max-height: 160px;
-  padding: 4px 4px 0;
+  padding: 6px 6px 0;
   border: 0;
   background: transparent;
-  color: var(--db-texto);
-  font: 14px / 20px var(--db-f-texto);
+  color: var(--vd-ink);
+  font: 15px / 22px var(--db-f-texto);
   resize: none;
   outline: none;
 }
 .input::placeholder {
-  color: var(--db-texto-3);
-}
-.tool,
-.send {
-  height: 32px;
-  padding: 0;
-  flex: none;
-  border-radius: 10px;
-}
-.send {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  background: var(--db-verde-botao);
-  color: var(--db-verde-tinta);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.45),
-    0 6px 14px -6px var(--db-verde-luz);
-}
-.send:hover {
-  filter: brightness(1.05);
-}
-.send[data-stop="1"] {
-  background: var(--db-texto);
-  color: var(--db-palco);
-  box-shadow: none;
-}
-.tool {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0 10px 0 8px;
-  background: transparent;
-  color: var(--db-texto-2);
-  font: 500 13px / 18px var(--db-f-texto);
-}
-.tool:hover {
-  background: var(--db-chapa);
-  color: var(--db-texto);
-}
-.tool[data-on="1"],
-.tool[data-on="1"]:hover {
-  background: var(--db-verde-suave);
-  color: var(--db-verde-acento);
-  box-shadow: inset 0 0 0 1px var(--db-verde-luz);
+  color: var(--vd-ink-3);
 }
 .input:focus-visible {
   outline: none;
 }
-.pick:focus-visible,
-.suggest:focus-visible,
-.trail__toggle:focus-visible,
-.tool:focus-visible,
-.head__open:focus-visible {
-  outline: 2px solid var(--db-verde-acento);
-  outline-offset: 2px;
+/* Marcar: a small tool, 28 high, its words at 12. */
+.tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 10px 0 8px;
+  flex: none;
+  border-radius: 8px;
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+  color: var(--vd-ink-2);
+  font: 500 12px / 16px var(--db-f-texto);
+}
+.tool:hover {
+  background: var(--vd-pill-hover);
+  color: var(--vd-ink);
+}
+.tool[data-on="1"],
+.tool[data-on="1"]:hover {
+  background: rgba(197, 255, 82, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(197, 255, 82, 0.35);
+  color: var(--vd-accent);
+}
+/* Send: the app's round green button. */
+.send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  flex: none;
+  background: var(--vd-green);
+  color: var(--vd-on-green);
+  box-shadow: var(--vd-green-shadow);
+}
+.send:hover {
+  filter: brightness(1.06);
+}
+.send[data-stop="1"] {
+  background: var(--vd-ink);
+  color: var(--vd-ground);
+  box-shadow: none;
+}
+
+/* The microphone's own page (mic.html): the connect view's column, centered. */
+.page-mic .view {
+  width: 100%;
+  max-width: 420px;
+  margin: auto;
+}
+/* The microphone beside send, a quiet round button. */
+.mic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  flex: none;
+  background: transparent;
+  color: var(--vd-ink-2);
+}
+.mic:hover {
+  background: var(--vd-pill);
+  color: var(--vd-ink);
+}
+.mic[hidden],
+.tool[hidden],
+.input[hidden],
+.rec[hidden] {
+  display: none;
+}
+/* Recording: the take's line takes the composer, discard on the left, the live wave and its time, send on the right. */
+.rec {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+}
+.rec__cancel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  flex: none;
+  border-radius: 8px;
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+  color: var(--vd-ink-2);
+}
+.rec__cancel:hover {
+  color: var(--vd-ink);
+}
+.rec__dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--db-erro);
+  animation: db-breathe 1.2s ease-in-out infinite;
+}
+.rec__wave {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  overflow: hidden;
+}
+.rec__wave > i {
+  flex: none;
+  width: 3px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--vd-ink-2);
+  transition: height 0.1s linear;
+}
+.rec__time {
+  flex: none;
+  color: var(--vd-ink-2);
+  font: 500 12px / 16px var(--db-f-codigo);
+  font-variant-numeric: tabular-nums;
+}
+.box--rec .row__gap {
+  display: none;
+}
+.box--rec .row {
+  min-height: 36px;
+}
+/* A voice message: the microphone before its words (or its length while its words are on the way). */
+.msg--voice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  white-space: normal;
+}
+.msg--voice > .icon {
+  margin-top: calc(0.5lh - 7px);
+  color: var(--vd-ink-3);
+}
+.msg--voice.msg--failed {
+  flex-wrap: wrap;
+}
+.msg__why {
+  flex-basis: 100%;
+  color: var(--db-erro);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+@keyframes db-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes db-breathe {
+  50% {
+    opacity: 0.4;
+  }
+}
+@keyframes db-rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .empty,
+  .msg,
+  .trail,
+  .bar,
+  .bar__dot,
+  .marks,
+  .ring,
+  .status__dot,
+  .rec__dot {
+    animation: none;
+  }
+}
+
+/* The head's menus (agents, AI, sessions): glass, 4 around the rows and 2 between (ui-polish rules 12 and 39). */
+.menu {
+  position: absolute;
+  top: 48px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: min(300px, calc(100vw - 24px));
+  max-height: min(460px, calc(100vh - 140px));
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 4px;
+  border: 1.5px solid transparent;
+  border-radius: 16px;
+  background:
+    var(--vd-glass) padding-box,
+    linear-gradient(var(--vd-base), var(--vd-base)) padding-box,
+    var(--vd-rim) border-box;
+  box-shadow: var(--vd-shadow);
+  animation: menu-in 0.14s var(--ease);
+}
+.menu:hover {
+  scrollbar-width: thin;
+}
+.menu--right {
+  right: 12px;
+}
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+.menu__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--vd-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.menu__row[hidden] {
+  display: none;
+}
+.menu__row--two {
+  min-height: 48px;
+}
+.menu__row:hover,
+.menu__row.is-active,
+.menu__row:focus-visible {
+  outline: none;
+  background: var(--vd-pill-hover);
+}
+.menu__row[aria-checked="true"] {
+  background: var(--vd-pill);
+}
+.menu__row > .icon--check {
+  flex: none;
+  margin-left: auto;
+  color: var(--vd-accent);
+}
+.menu__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.menu__label {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.menu__sub {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--vd-ink-2);
+  overflow-wrap: anywhere;
+}
+.menu__ws {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px 10px;
+  margin-bottom: 2px;
+  border-bottom: 1px solid var(--vd-hair);
+}
+.menu__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding: 6px 8px 2px;
+  border-top: 1px solid var(--vd-hair);
+  font-size: 12px;
+  color: var(--vd-ink-2);
+}
+.menu__head:first-child {
+  margin-top: 0;
+  border-top: 0;
+}
+.menu__search {
+  flex: none;
+  height: 32px;
+  margin: 2px 0 4px;
+  padding: 0 10px;
+  border: 1px solid var(--vd-hair);
+  border-radius: 10px;
+  background: var(--vd-pill);
+  color: var(--vd-ink);
+  font: 500 13px / 18px var(--db-f-texto);
+}
+.menu__search:focus {
+  outline: 2px solid var(--vd-accent);
+  outline-offset: -1px;
+}
+.menu__none {
+  margin: 0;
+  padding: 6px 8px 10px;
+  font-size: 13px;
+  color: var(--vd-ink-2);
+}
+.menu__seg {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  margin: 2px 4px 4px;
+  border-radius: 10px;
+  background: var(--vd-pill);
+}
+.menu__segbtn {
+  flex: 1;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--vd-ink-2);
+  font: 600 12px / 16px var(--db-f-texto);
+  cursor: pointer;
+}
+.menu__segbtn[aria-pressed="true"] {
+  background: var(--vd-base);
+  color: var(--vd-ink);
+  box-shadow: var(--vd-pill-shadow);
+}
+.menu__mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: var(--vd-pill);
+  box-shadow: inset 0 0 0 1px var(--vd-hair);
+}
+.menu__mark > .logo {
+  width: 14px;
+  height: 14px;
+}
+.menu__head > .logo {
+  width: 12px;
+  height: 12px;
+}
+.face--org {
+  background: var(--vd-pill);
+  color: var(--vd-ink);
+  box-shadow: inset 0 0 0 1px var(--vd-hair);
+}
+.session-note {
+  margin: 8px 0;
+  font-size: 12px;
+  text-align: center;
+  color: var(--vd-ink-2);
+}
+
+/* Connecting: the Doug floats and its glow breathes, three dots after the words; still under reduced motion. */
+.connecting {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  padding: 24px;
+}
+.connecting__face {
+  display: inline-flex;
+  border-radius: 22px;
+  animation:
+    connecting-float 2.4s var(--ease) infinite,
+    connecting-glow 2.4s var(--ease) infinite;
+}
+.connecting__face > img {
+  display: block;
+  width: 72px;
+  height: 72px;
+  border-radius: 22px;
+}
+.connecting__text {
+  display: inline-flex;
+  align-items: baseline;
+  margin: 0;
+  font-size: 14px;
+  color: var(--vd-ink-2);
+}
+.connecting__dots {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: 4px;
+}
+.connecting__dots > i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: connecting-dot 1.2s ease-in-out infinite;
+}
+.connecting__dots > i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.connecting__dots > i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes connecting-float {
+  50% {
+    transform: translateY(-6px);
+  }
+}
+@keyframes connecting-glow {
+  0%,
+  100% {
+    box-shadow: 0 8px 24px rgba(197, 255, 82, 0.12);
+  }
+  50% {
+    box-shadow: 0 14px 36px rgba(197, 255, 82, 0.38);
+  }
+}
+@keyframes connecting-dot {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .connecting__face,
+  .connecting__dots > i {
+    animation: none;
+  }
+}
+/* A switch at the end of a menu row (Modo claro). */
+.switch {
+  position: relative;
+  flex: none;
+  width: 32px;
+  height: 20px;
+  margin-left: auto;
+  border-radius: 10px;
+  background: var(--vd-hair-2, rgba(127, 127, 127, 0.3));
+  transition: background 0.15s var(--ease);
+}
+.switch__knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  transition: transform 0.15s var(--ease);
+}
+.switch[data-on="true"] {
+  background: var(--vd-accent);
+}
+.switch[data-on="true"] > .switch__knob {
+  transform: translateX(12px);
+}
+.menu--more {
+  width: max-content;
+  min-width: 200px;
+  max-width: calc(100vw - 24px);
+}
+.menu--more .menu__row > .icon:first-child {
+  flex: none;
+  color: var(--vd-ink-2);
+}
+.menu--more .menu__row > .icon--right {
+  flex: none;
+  margin-left: auto;
+  color: var(--vd-ink-3);
+}
+/* The Doug's mark beside "Doug Automático": its app icon, square in the logo's box. */
+.logo--doug {
+  border-radius: 4px;
+}
+/* The "@" list: over the composer, in its flow, as wide as it. */
+/* The @ list: every agent, one line each, about five in sight and the rest a scroll away. */
+.menu--mention {
+  position: static;
+  width: auto;
+  max-height: 196px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.menu--mention .menu__row {
+  min-height: 36px;
+  padding: 6px 8px;
+}
+.menu--mention .face--s {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  font-size: 12px;
+}
+.menu--mention .menu__text {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.menu__handle {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--vd-ink-3);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.face--bot {
+  background: none;
+  overflow: visible;
+}
+.menu--mention[hidden] {
+  display: none;
 }

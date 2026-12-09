@@ -609,6 +609,13 @@ export const envVars = {
     section: "Agents",
     secret: true,
   },
+  INCEPTION_API_KEY: {
+    schema: z.string().optional(),
+    description:
+      "Inception key for Mercury, optional (docs/adr/doug-0062-doug-server-browser.md, addendum 2026-12-09): the navigator's first model, with no thinking, before NAVIGATOR_MODELS. Where this server reaches Doug Wallet itself, each call is paid by the workspace's wallet. Never sent to a browser.",
+    section: "Agents",
+    secret: true,
+  },
   NAVIGATOR_MODELS: {
     schema: z
       .string()

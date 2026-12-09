@@ -114,7 +114,7 @@ export async function purchaseRuleCovers(
 /** Buttons and tasks that pay: a click on one needs an approved purchase of the run. */
 const PAYS =
   /\b(finalizar (a )?compra|finalizar (o )?pedido|fechar (o )?pedido|concluir (a )?compra|confirmar (a )?compra|confirmar (o )?pagamento|confirmar (o )?pedido|comprar agora|pagar( agora| com)?|efetuar (o )?pagamento|place (your )?order|buy now|pay now|complete (the )?(purchase|order|payment)|confirm (the )?(purchase|payment|order)|submit (the )?order|finalizar pago|comprar ya|pagar ahora)\b/i;
-/** The same, said as a task (`web_task`): buying, ordering or paying something. */
+/** The same, said as a task (`web_task`, `person_browser_task`): buying, ordering or paying something. */
 const BUYS = /\b(compr[aeo]r?|compre|pag[aeo]r?|pague|fazer (o )?pedido|buy|purchase|order|pay for|checkout)\b/i;
 
 /**
@@ -122,7 +122,7 @@ const BUYS = /\b(compr[aeo]r?|compre|pag[aeo]r?|pague|fazer (o )?pedido|buy|purc
  * paying button, or a `web_task` that buys. Typing, reading and opening pay nothing.
  */
 export function paymentStepOf(tool: string, input: Record<string, unknown>): string | null {
-  if (tool === "web_task") {
+  if (tool === "web_task" || tool === "person_browser_task") {
     const task = str(input.task);
     return BUYS.test(task) ? task.slice(0, 160) : null;
   }

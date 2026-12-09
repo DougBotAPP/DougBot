@@ -1,3 +1,4 @@
+import { loadLanguage, reloadOnLanguageChange } from "./lang";
 import { originPattern, serverOrigin } from "./protocol";
 import { SERVER_KEY, type WorkerSnapshot } from "./settings";
 import { el, followTheme, t } from "./setup";
@@ -12,6 +13,8 @@ import { brandHeader, createStatusRelay, openSidePanelFromCurrentWindow } from "
 const root = document.getElementById("root") as HTMLElement;
 document.documentElement.lang = chrome.i18n.getUILanguage();
 document.title = `DougBot — ${t("onboardingPage")}`;
+await loadLanguage();
+reloadOnLanguageChange();
 followTheme();
 
 let editingServer = false;
@@ -25,6 +28,11 @@ window.addEventListener("focus", () => relay.send({ type: "refresh" }));
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) relay.send({ type: "refresh" });
 });
+// A sign-in finished in another window, or with this tab left open beside it, never fires those: look again while
+// the person still shows as signed out.
+setInterval(() => {
+  if (!document.hidden && relay.snapshot()?.connection === "signed-out") relay.send({ type: "refresh" });
+}, 3000);
 
 function hostOf(url: string | null): string {
   if (!url) return "";

@@ -4,6 +4,7 @@
  * extension's origin, which the server accepts for the extensions named in `BROWSER_EXTENSION_IDS`. No app in a frame:
  * the panel is its own small screen for working in the browser.
  */
+import type { ConversationSession } from "../../../packages/client/src/conversation/types";
 
 export class ApiError extends Error {
   constructor(
@@ -60,10 +61,69 @@ export interface Agent {
   id: string;
   name: string;
   handle: string;
+  /** What it does in the team ("Gerente da operação"), shown beside its name. */
+  role?: string | null;
   canTalk?: boolean;
   builtin?: unknown;
   appearance?: { color?: string };
   photo?: string | null;
+  /** Its API model (`auto`: each run picks), when `brain.kind` is `model`; a computer's brain otherwise. */
+  model?: string | null;
+  /** `maker`: on Automático, the API maker its models come from (whose logo the app shows beside it). */
+  brain?: { kind?: string; maker?: string } | null;
+  /** Whether this person may change it (its AI among the rest). */
+  canEdit?: boolean;
+}
+
+/** An agent's AI as the app's picker reads it (`GET …/agents/{id}/brain`, the `AgentBrain` schema). */
+export interface AgentBrain {
+  brain: string;
+  model: string | null;
+  effectiveModel?: string | null;
+  effort?: string | null;
+  canEdit?: boolean;
+  options?: {
+    kind: string;
+    available: boolean;
+    defaultModel?: string | null;
+    models: { value: string; label: string; recommended?: boolean }[];
+  }[];
+}
+
+export async function brainOf(api: Api, orgId: string, agentId: string): Promise<AgentBrain> {
+  return api.get<AgentBrain>(`/organizations/${orgId}/agents/${agentId}/brain`);
+}
+
+/** Changes a computer brain's model or effort (`PUT …/brain`), as the app's `modelPickerSave` does. */
+export async function setBrain(
+  api: Api,
+  orgId: string,
+  agentId: string,
+  body: { brain: string; model?: string | null; effort?: string },
+): Promise<void> {
+  await api.send("PUT", `/organizations/${orgId}/agents/${agentId}/brain`, body);
+}
+
+/** A model the workspace can use, as the app's picker lists it (`GET …/models`). */
+export interface ModelChoice {
+  id: string;
+  label: string;
+  provider: string;
+}
+
+export async function modelsOf(api: Api, orgId: string): Promise<ModelChoice[]> {
+  const out = await api.get<{ models: (ModelChoice & { available: boolean })[] }>(`/organizations/${orgId}/models`);
+  return (out.models ?? []).filter((m) => m.available).map(({ id, label, provider }) => ({ id, label, provider }));
+}
+
+/** The workspace's provider keys, to keep an agent on a key of its new model's provider. Null: not readable here. */
+export async function keysOf(api: Api, orgId: string): Promise<{ id: string; provider: string }[] | null> {
+  const out = await api
+    .get<{ credentials: { id: string; provider: string; revokedAt: string | null }[] }>(
+      `/organizations/${orgId}/credentials`,
+    )
+    .catch(() => null);
+  return out ? out.credentials.filter((c) => !c.revokedAt) : null;
 }
 
 export interface Message {
@@ -98,6 +158,24 @@ export async function messagesOf(api: Api, orgId: string, channelId: string, lim
     `/organizations/${orgId}/channels/${channelId}/messages?limit=${limit}`,
   );
   return (out.messages ?? []).filter((m) => !m.threadId);
+}
+
+/** A conversation's sessions, current first (docs/adr/doug-0056-conversation-sessions.md). */
+export async function sessionsOf(api: Api, orgId: string, channelId: string): Promise<ConversationSession[]> {
+  const out = await api.get<{ sessions: ConversationSession[] }>(
+    `/organizations/${orgId}/channels/${channelId}/sessions`,
+  );
+  return out.sessions ?? [];
+}
+
+/** "Nova sessão": the agent starts from zero here, its memory stays. */
+export async function newSession(api: Api, orgId: string, channelId: string): Promise<void> {
+  await api.send("POST", `/organizations/${orgId}/channels/${channelId}/sessions`, {});
+}
+
+/** Brings an earlier session back as the current one (`null` is the conversation's first). */
+export async function reopenSession(api: Api, orgId: string, channelId: string, id: string | null): Promise<void> {
+  await api.send("PUT", `/organizations/${orgId}/channels/${channelId}/sessions/current`, { id: id ?? "first" });
 }
 
 export async function socketTicket(api: Api, orgId: string): Promise<string> {

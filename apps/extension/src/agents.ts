@@ -9,7 +9,7 @@ import {
   type ToPanelPort,
 } from "./settings";
 import { el, t } from "./setup";
-import { capture, finalStep, forgetTab, look, perform, type TabAction } from "./tab-driver";
+import { capture, devtools, finalStep, forgetTab, look, onPoint, perform, type TabAction } from "./tab-driver";
 
 /*
  * Agents acting in the person's tabs (docs/adr/doug-0079-person-browser.md), the panel's side.
@@ -20,15 +20,18 @@ import { capture, finalStep, forgetTab, look, perform, type TabAction } from "./
 
 export interface AgentCall {
   agent: { id: string; name: string };
-  op: "ask" | "look" | "act" | "capture" | "handoff";
+  op: "ask" | "look" | "act" | "capture" | "handoff" | "devtools";
   action?: TabAction & { kind: string };
+  /** `devtools`: only requests and console lines containing this; `bodies`: the answers of data requests too. */
+  filter?: string;
+  bodies?: boolean;
   /** `handoff`: what the person should do before Continuar. */
   message?: string;
   settle?: boolean;
 }
 
 export type CallReply =
-  | { ok: true; allowed?: boolean; look?: unknown; image?: unknown; done?: boolean }
+  | { ok: true; allowed?: boolean; look?: unknown; image?: unknown; done?: boolean; devtools?: unknown }
   | { ok: false; error: string; code?: "stopped" | "refused" | "no_tab" | "busy" | "declined" };
 
 export type { AgentMode };
@@ -41,8 +44,20 @@ export function callOf(v: unknown): AgentCall | null {
   const c = v as Record<string, unknown>;
   const agent = c.agent as Record<string, unknown> | undefined;
   if (!agent || typeof agent.id !== "string" || typeof agent.name !== "string") return null;
-  if (c.op !== "ask" && c.op !== "look" && c.op !== "act" && c.op !== "capture" && c.op !== "handoff") return null;
+  if (
+    c.op !== "ask" &&
+    c.op !== "look" &&
+    c.op !== "act" &&
+    c.op !== "capture" &&
+    c.op !== "handoff" &&
+    c.op !== "devtools"
+  )
+    return null;
   const out: AgentCall = { agent: { id: agent.id, name: agent.name.slice(0, 80) }, op: c.op };
+  if (c.op === "devtools") {
+    if (typeof c.filter === "string" && c.filter.trim()) out.filter = c.filter.trim().slice(0, 200);
+    out.bodies = c.bodies === true;
+  }
   if (c.op === "handoff") {
     const message = typeof c.message === "string" ? c.message.trim().slice(0, 300) : "";
     if (!message) return null;
@@ -77,9 +92,44 @@ async function workerRpc<T = { ok: boolean; error?: string }>(
   return res as T;
 }
 
+/** The glide's length, as `.c`'s transition in content/page-status.ts: quick, the click landing as it arrives. */
+const CURSOR_GLIDE_MS = 160;
+
+const PRESSES = new Set<TabAction["kind"]>(["click", "double_click", "right_click", "check", "uncheck"]);
+
+/** The words beside the agent's cursor on the page, by what it is about to do there. */
+const CURSOR_WORDS: Partial<Record<TabAction["kind"], string>> = {
+  click: "cursorClick",
+  double_click: "cursorClick",
+  right_click: "cursorClick",
+  check: "cursorClick",
+  uncheck: "cursorClick",
+  hover: "cursorHover",
+  fill: "cursorFill",
+  type: "cursorType",
+};
+
 export function createAgents(deps: Deps) {
+  // The agent's cursor glides to each point before the click lands there, so the person sees where it goes.
+  onPoint(async (tabId, at, kind) => {
+    await workerRpc("page-status", {
+      tabId,
+      payload: {
+        mode: "cursor",
+        x: at.x,
+        y: at.y,
+        label: t(CURSOR_WORDS[kind] ?? "cursorClick"),
+        press: PRESSES.has(kind),
+      },
+    });
+    await new Promise((r) => setTimeout(r, CURSOR_GLIDE_MS));
+  });
+
   let allowed = false;
-  let mode: AgentMode = "approve";
+  // "Automático" lets agents in without asking (docs/adr/doug-0079-person-browser.md, addendum 2026-12-09), until the
+  // person says Parar: from then on the next agent asks again, so a stop is never undone by the agent itself.
+  let stoppedByPerson = false;
+  let mode: AgentMode = "auto";
   let currentWorking: string | null = null;
   let currentAnnotate: { tabId: number | null; count: number } = { tabId: null, count: 0 };
 
@@ -131,10 +181,11 @@ export function createAgents(deps: Deps) {
   };
   connectWorker();
 
-  const show = (tone: "neutral" | "working" | "waiting", text: string, ...actions: HTMLElement[]) => {
+  const show = (tone: "neutral" | "working" | "waiting", text: string | Node, ...actions: HTMLElement[]) => {
     const b = deps.bar();
     if (!b) return;
     b.dataset.tone = tone;
+    b.classList.remove("bar--line");
     const dot = el("span", { className: "bar__dot" });
     b.replaceChildren(
       dot,
@@ -151,21 +202,6 @@ export function createAgents(deps: Deps) {
       b.replaceChildren();
     }
   };
-
-  const settingsButton = () =>
-    el(
-      "button",
-      {
-        type: "button",
-        className: "secondary small icon-btn",
-        title: t("settingsPage"),
-        onclick: () => void chrome.runtime.openOptionsPage(),
-      },
-      icon("settings", 16),
-    );
-
-  const stopButton = () =>
-    el("button", { type: "button", className: "secondary small", onclick: () => void stop() }, t("agentStop"));
 
   /** The mode, as a button that switches it: "Aprovar envios" ⇄ "Automático". */
   const modeButton = () =>
@@ -185,8 +221,42 @@ export function createAgents(deps: Deps) {
       t(mode === "approve" ? "modeApprove" : "modeAuto"),
     );
 
-  const rest = (tone: "neutral" | "working", text: () => string) => {
-    resting = () => show(tone, text(), modeButton(), stopButton(), settingsButton());
+  /** The mode and Parar as two icons on the words' line: the bar stays one line while the agent works. */
+  const modeIcon = () => {
+    const hint = t(mode === "approve" ? "modeApproveHint" : "modeAutoHint");
+    const b = el(
+      "button",
+      {
+        type: "button",
+        className: `secondary small icon-btn${mode === "auto" ? " icon-btn--on" : ""}`,
+        title: `${t(mode === "approve" ? "modeApprove" : "modeAuto")}: ${hint}`,
+        onclick: () => {
+          mode = mode === "approve" ? "auto" : "approve";
+          void chrome.storage.local.set({ [AGENT_MODE_KEY]: mode });
+          deps.changed();
+          resting?.();
+        },
+      },
+      icon(mode === "approve" ? "approve" : "auto", 16),
+    );
+    b.setAttribute("aria-label", t(mode === "approve" ? "modeApprove" : "modeAuto"));
+    return b;
+  };
+  const stopIcon = () => {
+    const b = el(
+      "button",
+      { type: "button", className: "secondary small icon-btn", title: t("agentStop"), onclick: () => void stop() },
+      icon("stop", 16),
+    );
+    b.setAttribute("aria-label", t("agentStop"));
+    return b;
+  };
+
+  const rest = (tone: "neutral" | "working", text: () => string | Node) => {
+    resting = () => {
+      show(tone, text(), modeIcon(), stopIcon());
+      deps.bar()?.classList.add("bar--line");
+    };
     resting();
   };
 
@@ -194,7 +264,8 @@ export function createAgents(deps: Deps) {
   const workingStatus = (name: string) => ({
     mode: "working" as const,
     agentName: name,
-    statusText: t("agentWorking", name),
+    // The notch says the name in bold, then only what it does: "Doug ● is using your tabs."
+    statusText: t("agentOnTabs"),
     stopText: t("agentStop"),
   });
 
@@ -204,7 +275,13 @@ export function createAgents(deps: Deps) {
     if (tabId !== undefined) {
       void workerRpc("page-status", { tabId, payload: workingStatus(name) }).catch(() => undefined);
     }
-    rest("working", () => t("agentWorking", name));
+    // One short line on a glass pill: "Doug is working in auto mode", the name in bold, the two icons beside it.
+    rest("working", () => {
+      const words = t(mode === "approve" ? "agentWorkingApprove" : "agentWorkingAuto", name);
+      return words.startsWith(name)
+        ? el("span", {}, el("strong", {}, name), words.slice(name.length))
+        : el("span", {}, words);
+    });
     if (idle) clearTimeout(idle);
     idle = setTimeout(() => {
       if (!allowed) return;
@@ -213,7 +290,7 @@ export function createAgents(deps: Deps) {
       if (tabId !== undefined) {
         void workerRpc("page-status", { tabId, payload: { mode: "clear" } }).catch(() => undefined);
       }
-      rest("neutral", () => t("agentAllowed"));
+      rest("neutral", () => t("agentAllowedShort"));
     }, 15_000);
   };
 
@@ -267,6 +344,7 @@ export function createAgents(deps: Deps) {
 
   async function stop(notifyWorker = true) {
     allowed = false;
+    stoppedByPerson = true;
     currentWorking = null;
     if (idle) clearTimeout(idle);
     if (pendingApproval) pendingApproval.finish(false);
@@ -283,8 +361,22 @@ export function createAgents(deps: Deps) {
     deps.changed();
   }
 
+  /** The person's yes, given by Allow or, in "Automático", by the mode itself. */
+  function allow() {
+    ensureDebuggerDetachListener();
+    allowed = true;
+    stoppedByPerson = false;
+    postToWorker({ type: "agent-state", allowed: true, workingAgent: null });
+    deps.changed();
+    rest("neutral", () => t("agentAllowedShort"));
+  }
+
   function ask(name: string): Promise<CallReply> {
     if (allowed) return Promise.resolve({ ok: true, allowed: true });
+    if (mode === "auto" && !stoppedByPerson) {
+      allow();
+      return Promise.resolve({ ok: true, allowed: true });
+    }
     pendingAsk?.({ ok: false, error: "asked again", code: "refused" });
     return new Promise((resolve) => {
       pendingAsk = resolve;
@@ -303,11 +395,7 @@ export function createAgents(deps: Deps) {
             // Chrome takes "debugger" only as an install-time permission (never an optional one), so Allow is the
             // person's yes inside the extension: nothing to ask Chrome, and nothing that can fail silently.
             onclick: () => {
-              ensureDebuggerDetachListener();
-              allowed = true;
-              postToWorker({ type: "agent-state", allowed: true, workingAgent: null });
-              deps.changed();
-              rest("neutral", () => t("agentAllowed"));
+              allow();
               answer({ ok: true, allowed: true });
             },
           },
@@ -383,10 +471,10 @@ export function createAgents(deps: Deps) {
     });
   };
 
-  async function attach(tabId: number) {
+  async function attach(tabId: number, agent: { id: string; name: string }) {
     if (attached.has(tabId)) return;
     ensureDebuggerDetachListener();
-    await workerRpc("attach", { tabId });
+    await workerRpc("attach", { tabId, agent: { id: agent.id, name: agent.name } });
     attached.add(tabId);
   }
 
@@ -423,13 +511,16 @@ export function createAgents(deps: Deps) {
       if (!url) return { ok: false, error: "only http and https addresses open in the person's browser" };
       working(call.agent.name, tabId);
       await openPlain(tabId, url);
-      await attach(tabId);
+      await attach(tabId, call.agent);
       return { ok: true, ...(call.settle ? { look: await look(tabId) } : {}) };
     }
-    await attach(tabId);
+    await attach(tabId, call.agent);
     working(call.agent.name, tabId);
     if (call.op === "look") return { ok: true, look: await look(tabId) };
     if (call.op === "capture") return { ok: true, image: await capture(tabId) };
+    if (call.op === "devtools") {
+      return { ok: true, devtools: await devtools(tabId, { filter: call.filter, bodies: call.bodies }) };
+    }
     if (call.op === "handoff") {
       // The person's turn on the page (a sign-in, a code): the tab comes to the front and waits for Continuar.
       await chrome.tabs.update(tabId, { active: true }).catch(() => undefined);
@@ -461,6 +552,10 @@ export function createAgents(deps: Deps) {
   }
 
   return {
+    /** The person asked for something new: in "Automático" the next agent comes in again without an Allow. */
+    personAsked() {
+      stoppedByPerson = false;
+    },
     get allowed() {
       return allowed;
     },

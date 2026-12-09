@@ -20,7 +20,7 @@ export interface TokenPrices {
 export interface ProviderInfo {
   label: string;
   /** The API it speaks, which picks its adapter (`createModelProviders`). */
-  protocol: "anthropic" | "openai" | "gemini" | "openrouter" | "commandcode" | "opendesign" | "custom";
+  protocol: "anthropic" | "openai" | "gemini" | "openrouter" | "commandcode" | "opendesign" | "custom" | "chat";
   /** Replaces the SDK's default host. */
   baseURL?: string;
   /**
@@ -71,6 +71,9 @@ export const PROVIDERS = {
   commandcode: { label: "Command Code", protocol: "commandcode" },
   // GLM-5.3 Flash over Anthropic Messages, the rest over Chat Completions (`opendesign.ts`, ADR 0186).
   opendesign: { label: "OpenDesign", protocol: "opendesign" },
+  // Inception's Mercury over plain Chat Completions: the navigator's first model on the server's key
+  // (docs/adr/doug-0062-doug-server-browser.md, addendum 2026-12-09), never an agent's.
+  inception: { label: "Inception", protocol: "chat", baseURL: "https://api.inceptionlabs.ai/v1" },
   // A workspace's own endpoint (ADR 0146): its address, API style and models live on its credential (`custom.ts`).
   custom: { label: "Other provider", protocol: "custom" },
 } as const satisfies Record<string, ProviderInfo>;
@@ -675,6 +678,18 @@ export const MODEL_CATALOG: Record<string, ModelInfo> = {
     maxOutputTokens: 132_000,
     efforts: OPENDESIGN_EFFORTS,
     serverSideFallback: false,
+  },
+  // Inception's list prices (2026-12-09, $0.20 in and $0.70 out per million; launch prices are half): errs high.
+  // The navigator's alone: no picker offers it.
+  "mercury-3": {
+    provider: "inception",
+    pick: false,
+    label: "Mercury 3",
+    prices: { input: 200, output: 700, cacheRead: 200, cacheWrite: 200 },
+    contextWindow: 128_000,
+    maxOutputTokens: 16_384,
+    serverSideFallback: false,
+    structuredOutput: false,
   },
   "opendesign:deepseek-v4-flash": {
     provider: "opendesign",

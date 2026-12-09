@@ -18,6 +18,10 @@ import { recordEvent } from "./diagnostics";
  */
 
 const STORAGE_KEY = "dougbotAgentGroups";
+/** The brand's green, so the tabs an agent holds read as DougBot's at a glance. */
+const GROUP_COLOR = "green";
+/** The person's own tabs an agent moved into its group, put back loose when it lets them go. */
+const LENT_KEY = "dougbotLentGrouped";
 const groups = new Set<number>();
 const agentGroups = new Map<string, number>();
 let sharedGroupId: number | undefined;
@@ -118,7 +122,7 @@ async function refreshSharedTitle(groupId: number) {
   const tabs = await chrome.tabs.query({ groupId }).catch(() => []);
   if (tabs.length === 0) return;
   const title = formatGroupTitle("shared", null, tabs.length);
-  await chrome.tabGroups.update(groupId, { title, color: "purple" }).catch(() => undefined);
+  await chrome.tabGroups.update(groupId, { title, color: GROUP_COLOR }).catch(() => undefined);
 }
 
 /**
@@ -170,7 +174,7 @@ export async function groupAgentTab(
     groups.add(groupId);
     save();
     await chrome.tabGroups
-      .update(groupId, { title: formatGroupTitle("agent", agent.name, 1), color: "purple" })
+      .update(groupId, { title: formatGroupTitle("agent", agent.name, 1), color: GROUP_COLOR })
       .catch(() => undefined);
     await keepFirst(windowId);
     await collapseUnlessActive(groupId);
@@ -237,4 +241,41 @@ export function installGroupingListeners() {
   });
 
   void restore();
+}
+
+async function lentGrouped(): Promise<number[]> {
+  const stored = await chrome.storage.local.get(LENT_KEY).catch((): Record<string, unknown> => ({}));
+  const list = stored[LENT_KEY];
+  return Array.isArray(list) ? list.filter((id): id is number => typeof id === "number") : [];
+}
+
+/**
+ * A tab of the person's that an agent starts using goes into the DougBot group of its window, so the tab strip shows
+ * which tabs the agent holds. A tab already in one of the person's own groups stays where they put it.
+ */
+export async function groupLentTab(tabId: number, agent: { id: string; name: string }): Promise<void> {
+  await restore();
+  const tab = await chrome.tabs.get(tabId).catch(() => undefined);
+  if (!tab || tab.windowId === undefined) return;
+  if (tab.groupId !== undefined && tab.groupId !== chrome.tabGroups.TAB_GROUP_ID_NONE) return;
+  const groupId = await groupAgentTab(tabId, tab.windowId, agent);
+  if (groupId === chrome.tabGroups.TAB_GROUP_ID_NONE) return;
+  const list = await lentGrouped();
+  if (!list.includes(tabId)) {
+    await chrome.storage.local.set({ [LENT_KEY]: [...list, tabId] }).catch(() => undefined);
+  }
+}
+
+/** Puts the person's tabs back out of the DougBot group once the agent lets them go (one tab, or all of them). */
+export async function ungroupLentTabs(tabId?: number): Promise<void> {
+  const list = await lentGrouped();
+  const going = tabId === undefined ? list : list.filter((id) => id === tabId);
+  if (!going.length) return;
+  for (const id of going) {
+    const tab = await chrome.tabs.get(id).catch(() => undefined);
+    if (tab?.groupId !== undefined && groups.has(tab.groupId)) await chrome.tabs.ungroup([id]).catch(() => undefined);
+  }
+  const left = list.filter((id) => !going.includes(id));
+  await chrome.storage.local.set({ [LENT_KEY]: left }).catch(() => undefined);
+  if (sharedGroupId !== undefined) await refreshSharedTitle(sharedGroupId);
 }

@@ -91,3 +91,16 @@ hands one to another agent for want of a computer; every "no computer" refusal (
 - No live view of the server's browser yet: people see the steps' result, not the page.
 - Profiles under `/tmp` go with the container; one kept on a volume stays until it is removed by hand (a deleted
   workspace's profiles included).
+
+## Addendum 2026-12-09: Mercury on Inception's own API
+
+OpenRouter lists `inception/mercury-2.5` with no provider serving it, so every navigator turn fell to the next model.
+Mercury now comes from Inception itself: the provider `inception` (plain Chat Completions at
+`https://api.inceptionlabs.ai/v1`, `createOpenRouterProvider`'s compatible mode) and the catalog row `mercury-3` at its
+list prices, offered to no picker. With `INCEPTION_API_KEY` the server puts `MERCURY_NAVIGATOR` before
+`NAVIGATOR_MODELS`. Its calls go with no thinking (`effort: "none"`, sent as Mercury's `reasoning_effort: "instant"`):
+measured with the navigator's prompt, about 0.4 s and 30 output tokens a round, against 0.9 to 2 s and 400 to 1,100
+reasoning tokens at `low`. The key is the server's: its own expense, or, where the server reaches Doug Wallet itself,
+the workspace's wallet while it is ready (doug-0135 §8.5, addendum 2026-12-09). A model with no key for the workspace
+hands the round to the next one (`navigate` in `web-task.ts`), so a workspace with its own OpenRouter key and an empty
+wallet still navigates.

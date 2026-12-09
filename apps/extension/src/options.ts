@@ -1,3 +1,4 @@
+import { loadLanguage, reloadOnLanguageChange } from "./lang";
 import { originPattern, serverOrigin } from "./protocol";
 import {
   AGENT_GROUP_COLLAPSE_KEY,
@@ -29,7 +30,9 @@ import {
  */
 
 const root = document.getElementById("root") as HTMLElement;
-document.documentElement.lang = chrome.i18n.getUILanguage();
+await loadLanguage();
+reloadOnLanguageChange();
+document.documentElement.lang ||= chrome.i18n.getUILanguage();
 document.title = `DougBot — ${t("settingsPage")}`;
 followTheme();
 
