@@ -13,7 +13,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * task stays as it was (docs/adr/doug-0152-task-scoped-cards.md: a card holds its task, never the conversation).
  *
  * - Always: an approval, a secret, a mission's own wait (a blocking decision, a review), long work paused near a limit
- *   (ADR 0118). Text never decides those; the card does.
+ *   (ADR 0118). Text never decides those; the card does, or the person's own yes or no in words through another run's
+ *   `decide_approvals` (docs/adr/doug-0162-approvals-in-words.md), which is why their message gets a run of its own.
  * - A person's message (`from`): also any card a person answers on the card itself: a question (`ask_user`), help in
  *   the browser or on the computer, a device (`wait_for_device`), an app to connect (`request_connection`). Unless it
  *   quotes this run (`quoted`: the card, or another message of the run), the person is asking something else; their
