@@ -20,6 +20,7 @@ import {
   BUSINESSES,
   budgetPercent,
   CLI_ACCESS_LEVELS,
+  can,
   cancelUsageQueue,
   canTalkTo,
   canViewCost,
@@ -1663,7 +1664,7 @@ export function agentRoutes(deps: AppDeps) {
       security,
       summary: 'The team templates ("See team templates"), in your language',
       description:
-        "The business types, in a team's workspace; in a personal one, the areas of the person's life instead, whose agents live in their DM with the person and make no channel (ADR 0159). Any template's id can be used in either mode. The Doug team (docs/adr/doug-0030-time-doug.md) is not one of them: it needs a screen of its own, so `?with=doug` gives it apart, in `doug`, with each of its agents to check or uncheck.",
+        "The business types, in a team's workspace; in a personal one, the areas of the person's life instead, whose agents live in their DM with the person and make no channel (ADR 0159). Any template's id can be used in either mode. The Doug team (docs/adr/doug-0030-time-doug.md) is not one of them: it needs a screen of its own, so `?with=doug` gives it apart, in `doug`, with each of its agents to check or uncheck. With `?with=doug` any member reads it (the Marketplace shows it to everyone), and `templates` is empty for who may not create agents.",
       request: {
         params: OrgParams,
         query: z.object({
@@ -1697,14 +1698,17 @@ export function agentRoutes(deps: AppDeps) {
       const { locale, with: ask } = c.req.valid("query");
       const userId = c.get("user").id;
       const context = deps.extras?.context;
+      // The Doug team is seen by every member, in the Marketplace too (docs/adr/doug-0051-team-by-business.md, addendum
+      // 2026-12-09); the gallery and making a team stay with who may create agents.
+      const creates = can(await requirePermission(db, userId, orgId, "read"), "create_agents");
       // While the team is away it is asked after again now, for whoever tries again, without holding them long. The
       // gallery waits for the same try: the first run reads both at once, and one answered before the texts open would
       // offer basic teams beside the Doug team itself (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md).
-      if (dougTeamTrouble() && (ask === "doug" || !(await isPersonalWorkspace(db, orgId)))) {
-        await requirePermission(db, userId, orgId, "create_agents");
+      if (dougTeamTrouble() && creates && (ask === "doug" || !(await isPersonalWorkspace(db, orgId)))) {
         await Promise.race([retryDougTeam(), Bun.sleep(DOUG_RETRY_WAIT_MS)]);
       }
-      const templates = await listTeamTemplates({ db, context }, userId, orgId, locale);
+      const templates =
+        creates || ask !== "doug" ? await listTeamTemplates({ db, context }, userId, orgId, locale) : [];
       if (ask !== "doug") return c.json({ templates }, 200);
       // Without the team's texts (`DOUG_TEAM_TEXTS`, docs/adr/doug-0063-protected-house-material.md) it is not offered,
       // and a server that should have them says why (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md).
