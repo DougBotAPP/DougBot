@@ -583,7 +583,7 @@ export interface NavState {
 interface Held extends NavState {
   entry: ServerWindowEntry;
   cover: cover.CoverView;
-  lastFit: { zoom: number; full: boolean } | null;
+  lastFit: { zoom: number; full: boolean; maximized: boolean } | null;
 }
 
 const held = new Map<number, Held>();
@@ -655,21 +655,27 @@ export function front(win: BrowserWindow | null = mainWindow()): void {
   win.focus();
 }
 
+/** Script injected into a server window to keep its zoom, full-screen and real maximized state in sync with Electron. */
+export const fitPageScript = (zoom: number, full: boolean, maximized: boolean): string =>
+  `document.documentElement.style.setProperty('--app-zoom','${zoom}');document.documentElement.toggleAttribute('data-fullscreen',${full});document.documentElement.setAttribute('data-maximized','${maximized ? "true" : "false"}');window.dispatchEvent(new Event('agentes:window-maximized'));`;
+
 /**
- * Tells a window's page its zoom (`--app-zoom`: its title bar stays 48pt and level with the window's buttons) and whether
- * the window is full screen (no room kept for the buttons then). The same pair again tells nothing.
+ * Tells a window's page its zoom (`--app-zoom`: its title bar stays 48pt and level with the window's buttons),
+ * whether the window is full screen (no room kept for the buttons then), and its real maximized state (so a window
+ * shrunk to fit a 1024×768 screen never reads as maximized). The same triple again tells nothing.
  */
 export function fitPage(force = false, win: BrowserWindow | null = mainWindow()): void {
   const state = heldOf(win);
   if (!win || !state) return;
-  const next = { zoom: menus.currentZoom(win.webContents.id), full: win.isFullScreen() };
-  if (!force && state.lastFit && state.lastFit.zoom === next.zoom && state.lastFit.full === next.full) return;
+  const next = {
+    zoom: menus.currentZoom(win.webContents.id),
+    full: win.isFullScreen(),
+    maximized: win.isMaximized(),
+  };
+  const sameFit = state.lastFit && state.lastFit.zoom === next.zoom && state.lastFit.full === next.full;
+  if (!force && sameFit && state.lastFit?.maximized === next.maximized) return;
   state.lastFit = next;
-  void win.webContents
-    .executeJavaScript(
-      `document.documentElement.style.setProperty('--app-zoom','${next.zoom}');document.documentElement.toggleAttribute('data-fullscreen',${next.full});`,
-    )
-    .catch(() => {});
+  void win.webContents.executeJavaScript(fitPageScript(next.zoom, next.full, next.maximized)).catch(() => {});
 }
 
 /** Tells the renderer whether its window is hidden (tray/minimized) so infinite animations pause cleanly. */
@@ -1079,8 +1085,14 @@ function wireWindow(win: BrowserWindow, state: Held): void {
     // Full screen in or out: the page's title bar keeps or drops the room for the buttons.
     fitPage(false, win);
   });
-  win.on("maximize", () => remember(false));
-  win.on("unmaximize", () => remember(false));
+  win.on("maximize", () => {
+    remember(false);
+    fitPage(false, win);
+  });
+  win.on("unmaximize", () => {
+    remember(false);
+    fitPage(false, win);
+  });
   win.on("enter-full-screen", () => fitPage(false, win));
   win.on("leave-full-screen", () => fitPage(false, win));
   win.on("focus", () => focused(win));
