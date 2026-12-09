@@ -131,9 +131,6 @@ export const keepWhole = (fact: string) => fact.replace(/ /g, "\u00a0");
 /** A row's id as the server writes it (a UUID): a value that means nothing to a person. */
 export const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
-/** Words written with `<code>` tags, as plain text where the tags can't be drawn. */
-export const stripCodeTags = (words: string) => words.replace(/<\/?code>/g, "");
-
 /**
  * A sentence's first letter in lower case, to follow a "·" ("Trabalhando · preencheu um campo"). German keeps it: its
  * nouns are capitalized, so only a translator knows a lowercase form there. A name ("GitHub", "PDF") stays as it is.

@@ -17,9 +17,6 @@ export function updaterCommand(serverOrigin?: string | null): string {
   return `sudo curl -fsSL ${base}/install/doug-update.sh -o doug-update.sh && sudo sh doug-update.sh install`;
 }
 
-/** Default command when a server address isn't known yet (`/install/doug-update.sh`). */
-export const UPDATER_COMMAND = updaterCommand(CLOUD_SERVER);
-
 const short = (commit: string | null) => (commit ? commit.slice(0, 7) : "");
 
 /** The button shows while there is something to install or an update to follow. */

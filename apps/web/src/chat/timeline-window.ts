@@ -19,10 +19,15 @@ export interface WindowStartInput {
   focus?: readonly { index: number; before: number }[];
 }
 
-/** The index of the first row to mount. */
+/**
+ * The index of the first row to mount. Every focused row below the window at rest gets its rows before it, whatever the
+ * order of `focus` (one entry lowering the start must not hide another's rows before it).
+ */
 export function windowStart({ keys, limit, kept, focus = [] }: WindowStartInput): number {
-  let start = Math.max(0, keys.length - limit);
-  for (const f of focus) if (f.index >= 0 && f.index < start) start = Math.max(0, f.index - f.before);
+  const atRest = Math.max(0, keys.length - limit);
+  let start = atRest;
+  for (const f of focus)
+    if (f.index >= 0 && f.index < atRest) start = Math.min(start, Math.max(0, f.index - Math.max(0, f.before)));
   if (kept !== null) {
     const at = keys.indexOf(kept);
     if (at >= 0 && at < start) start = at;

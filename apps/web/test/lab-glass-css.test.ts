@@ -189,4 +189,42 @@ describe("lab glassmorphic surface, clearance and motion", () => {
     expect(last(desktopTop, ".dk-pop", "padding")).toBe("8px");
     expect(last(desktopTop, ".dk-pbody", "border-radius")).toBe("18px");
   });
+
+  test("built CSS keeps single frosted composer blur while eliminating double and hidden fixed-chrome blurs", async () => {
+    const css = await builtCss("src/styles.css");
+    const top = topLevel(css);
+    const desktop = atRule(css, "@media (min-width: 761px)");
+    const wide = atRule(css, "@media (min-width: 1280px)");
+
+    expect(last(top, 'html[data-shape="lab"] .shell .sidebar.lab-side', "backdrop-filter")).toBe("none");
+    expect(last(top, 'html[data-shape="lab"] .shell .sidebar.lab-side::before', "backdrop-filter")).toBe("none");
+    expect(last(top, 'html[data-shape="lab"] .shell .sidebar.lab-side::before', "content")).toBeUndefined();
+    expect(last(top, 'html[data-shape="lab"] .channel__header.lab-head', "backdrop-filter")).toBe("none");
+    expect(last(top, 'html[data-shape="lab"] .ac-composer', "backdrop-filter")).toBe("none");
+    expect(last(top, 'html[data-shape="lab"] .ac-composer::before', "backdrop-filter")).toMatch(
+      /^blur\(18px\)\s*saturate\(160%\)$/,
+    );
+    expect(
+      rules(top).some(
+        (r) =>
+          r.selectors.some((s) => s.includes("html[data-shape=lab]") && s.includes(".vd-inl")) &&
+          r.declarations.some(([p, v]) => p === "backdrop-filter" && v === "none"),
+      ),
+    ).toBe(true);
+    expect(
+      rules(desktop).some(
+        (r) =>
+          r.selectors.some((s) => s.includes("dm-side") && s.endsWith(":before")) &&
+          r.declarations.some(([p, v]) => p === "backdrop-filter" && v === "none"),
+      ),
+    ).toBe(true);
+    expect(
+      rules(wide).some(
+        (r) =>
+          r.selectors.some((s) => s.includes("thread-panel--docked") && s.endsWith(":before")) &&
+          r.declarations.some(([p, v]) => p === "backdrop-filter" && v === "none"),
+      ),
+    ).toBe(true);
+    expect(css).toContain(":not([data-shape=lab])");
+  });
 });

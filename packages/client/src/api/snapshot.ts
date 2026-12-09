@@ -379,5 +379,3 @@ export function createSnapshot(qc: QueryClient, storage: SnapshotStorage, option
     wipe,
   };
 }
-
-export type SnapshotController = ReturnType<typeof createSnapshot>;

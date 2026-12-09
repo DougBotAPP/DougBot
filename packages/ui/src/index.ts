@@ -583,7 +583,7 @@ export {
   zonedInstant,
 } from "./recurrence";
 export { fold, matchesWords } from "./search";
-export { IDLE_MS, lastInputAt, onSight, type Sight, sight, watchSight } from "./sight";
+export { IDLE_MS, lastInputAt, onSight, type Sight, sight, WINDOW_VISIBILITY_EVENT, watchSight } from "./sight";
 export { pixelBurst, pixelConfetti, sparkTones } from "./sky/burst";
 export { ditherCells, ditherSvg, ditherTones, ditherUrl } from "./sky/dither";
 export {

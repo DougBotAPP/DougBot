@@ -20,7 +20,15 @@ import { enqueue } from "./outbox";
 import { lineLocale } from "./requester";
 import { missStaleRoutineRun } from "./routine-firing";
 import { ACTIVE_RUN_STATUSES } from "./run-inbox";
-import { type AgentRun, addRunStep, INTERRUPTED_BY_RESTART, isTerminal, personStopOf, replyThreadOf } from "./runs";
+import {
+  type AgentRun,
+  addRunStep,
+  INTERRUPTED_BY_RESTART,
+  isTerminal,
+  personStopOf,
+  replyThreadOf,
+  STUCK_ERROR,
+} from "./runs";
 import { standingRefusal } from "./standing";
 import { withoutSteerNote } from "./steer-framing";
 import { USAGE_WAIT_CODES } from "./usage-pause";
@@ -58,6 +66,10 @@ const NON_RECOVERABLE_ERRORS = new Set([
   "agent_archived",
   "plan_limit",
   "usage_pause",
+  // The run's own verdict on itself (it went in circles, or ran out of turns): a mark a dropped turn left earlier in
+  // its transcript (`interruptedTurn`, `lastBrainError`, which an empty turn after a drop keeps) must not resume it.
+  STUCK_ERROR,
+  "too_many_tool_calls",
 ]);
 
 export interface RevisitOpenWorkOptions {
