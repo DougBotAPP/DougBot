@@ -1060,7 +1060,6 @@
         "question": "Задал вопрос"
       }
     },
-    "listOptions": "Параметры списка",
     "rowOptions": "Параметры: {{name}}",
     "conversations": "Беседы",
     "folders": {
@@ -4459,6 +4458,10 @@
       "onlyMe": "Сделать только для меня",
       "done": "Теперь этим планом пользуетесь только вы."
     },
+    "whatsappNeeds": {
+      "giveBack": "Вернуть агенту",
+      "givenBack": "Агент снова отвечает в этом разговоре."
+    },
     "teamWatch": {
       "sign_in_one": "Вход в {{names}} завершился.",
       "sign_in_few": "Входы в {{names}} завершились.",
@@ -4621,6 +4624,8 @@
       "routineWaitingPlan": "<b>{{name}}</b> ждёт обновления лимита своего тарифа, чтобы выполнить регулярную задачу",
       "planResetUnknown": "{{plan}} не сообщил, когда обновится лимит. Работа <b>{{name}}</b> всё ещё ждёт.",
       "aiLimit": "Ваш аккаунт <b>{{name}}</b> достиг лимита. Агенты на нём остановились.",
+      "whatsappNeedsPerson": "<b>{{name}}</b> передал вам разговор в WhatsApp с <b>{{chat}}</b>",
+      "whatsappUnanswered": "<b>{{name}}</b> не смог ответить <b>{{chat}}</b> в WhatsApp",
       "catchUpClosed_one": "<b>{{name}}</b> вернулся и пропустил {{count}} разговор, который не требовал ответа",
       "catchUpClosed_few": "<b>{{name}}</b> вернулся и пропустил {{count}} разговора, которые не требовали ответа",
       "catchUpClosed_many": "<b>{{name}}</b> вернулся и пропустил {{count}} разговоров, которые не требовали ответа",
@@ -24605,6 +24610,26 @@
     "short": "Стоит {{price}}, в кошельке {{balance}}",
     "generate": "Создать",
     "useInMedia": "Использовать в Медиа",
+    "making": "Создаётся",
+    "makingImage": "Создаём ваше изображение",
+    "makingVideo": "Создаём ваше видео",
+    "prevItem": "Назад",
+    "nextItem": "Далее",
+    "viewerActions": "Действия с изображением",
+    "viewerVary": "Варьировать",
+    "viewerEdit": "Изменить",
+    "viewerToVideo": "Сделать видео",
+    "viewerDetails": "Подробности",
+    "viewerHideDetails": "Закрыть подробности",
+    "viewerPrompt": "Запрос",
+    "viewerCopyPrompt": "Скопировать запрос",
+    "viewerPromptCopied": "Запрос скопирован",
+    "viewerModel": "Модель",
+    "viewerFormat": "Формат",
+    "viewerLength": "Длительность",
+    "viewerCost": "Стоимость",
+    "viewerStrip": "Другие изображения",
+    "viewerNotGenerated": "Этот файл создан не в Медиа.",
     "generateFor": "Создать · {{price}} кредитов",
     "isNew": "Новинка",
     "modelPriceImage": "{{price}} кредитов",

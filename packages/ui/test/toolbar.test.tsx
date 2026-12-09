@@ -210,3 +210,66 @@ describe("SearchField Escape", () => {
     expect(changes).toEqual([false]);
   });
 });
+
+describe("SearchField end", () => {
+  const filter = <Button variant="ghost" size="sm" iconOnly icon="filter" aria-label="Filtrar conversas" />;
+  const parts = (field: Element) => [...field.children].map((c) => c.getAttribute("class")?.split(" ").at(-1));
+
+  test("a control that stays at the field's end comes last, after the × of a field with text", () => {
+    const { container, getByRole, rerender } = render(
+      <SearchField aria-label="Buscar conversas" value="" onChange={() => {}} onClear={() => {}} end={filter} />,
+    );
+    const field = container.querySelector(".ac-searchfield") as HTMLElement;
+    expect(parts(field)).toEqual(["ac-searchfield__icon", "ac-searchfield__input", "ac-searchfield__end"]);
+    expect(
+      within(field.lastElementChild as HTMLElement).getByRole("button", { name: "Filtrar conversas" }),
+    ).toBeTruthy();
+    rerender(
+      <SearchField
+        aria-label="Buscar conversas"
+        value="ana"
+        onChange={() => {}}
+        onClear={() => {}}
+        clearLabel="Limpar"
+        end={filter}
+      />,
+    );
+    expect(parts(field)).toEqual([
+      "ac-searchfield__icon",
+      "ac-searchfield__input",
+      "ac-searchfield__clear",
+      "ac-searchfield__end",
+    ]);
+    // The × still clears, the filter's button is another one.
+    expect(getByRole("button", { name: "Limpar" })).not.toBe(getByRole("button", { name: "Filtrar conversas" }));
+  });
+
+  test("a field with nothing at its end has no box for it", () => {
+    const { container } = render(<SearchField aria-label="Buscar" value="" onChange={() => {}} />);
+    expect(container.querySelector(".ac-searchfield__end")).toBeNull();
+  });
+
+  test("it stands as far from the end as from the top and bottom, and the words, the × and the key hint stop before it", async () => {
+    const css = await Bun.file(new URL("../src/styles/components.css", import.meta.url).pathname).text();
+    const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("}")[0] ?? "";
+    const room = rule(".ac-searchfield:has(> .ac-searchfield__end)");
+    expect(room).toContain("--end-in: 4px;");
+    // What it takes from the field: its own width and the room after it.
+    expect(room).toContain("--end-room: calc(var(--tool-h, var(--control-h-md)) - var(--end-in));");
+    const end = rule(".ac-searchfield__end");
+    expect(end).toContain("inset-block: var(--end-in);");
+    expect(end).toContain("right: var(--end-in);");
+    const button = rule(".ac-searchfield__end > .ac-btn");
+    // A square as tall as the field less that room twice, its corner the field's less that room (rounded in rounded).
+    expect(button).toContain("width: calc(var(--tool-h, var(--control-h-md)) - var(--end-in) * 2);");
+    expect(button).toContain("height: 100%;");
+    expect(button).toContain("border-radius: calc(var(--tool-r, var(--control-r-md)) - var(--end-in));");
+    expect(rule(".ac-searchfield__input")).toContain("padding: 0 calc(36px + var(--end-room, 0px)) 0 36px;");
+    expect(rule(".ac-searchfield__clear")).toContain("right: calc(var(--in) + var(--end-room, 0px));");
+    expect(rule(".ac-searchfield__hint")).toContain("right: calc(10px + var(--end-room, 0px));");
+    // While neither the × nor the hint shows, the words take their room: never the end's.
+    expect(css).toMatch(
+      /\.ac-searchfield:focus-within:not\(:has\(> \.ac-searchfield__clear\)\) \.ac-searchfield__input \{\s*padding-right: calc\(var\(--control-px-sm\) \+ var\(--end-room, 0px\)\);/,
+    );
+  });
+});

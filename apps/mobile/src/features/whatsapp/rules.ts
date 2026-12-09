@@ -1,4 +1,5 @@
-import type { WhatsAppAccount, WhatsAppChat, WhatsAppMessage, WhatsAppOverview } from "@dougbot/client";
+import type { WhatsAppAccount, WhatsAppChat, WhatsAppMessage } from "@dougbot/client";
+import { type WhatsAppSenderFacts, whatsappSender } from "@dougbot/client/lib/whatsapp-runs";
 import type { WhatsAppWords } from "./words";
 
 export { linkParts, type TextPart } from "@dougbot/client/lib/text-links";
@@ -8,13 +9,8 @@ export { linkParts, type TextPart } from "@dougbot/client/lib/text-links";
  * unit-tested: whether the feature shows, where the first screen goes, and how a conversation and a message read.
  */
 
-/**
- * WhatsApp shows when the server has a gateway and the person has a number, or may connect the first one: the web's
- * rule for its sidebar.
- */
-export function whatsappShown(overview: Pick<WhatsAppOverview, "on" | "manage" | "accounts"> | undefined): boolean {
-  return Boolean(overview?.on) && Boolean(overview?.manage || (overview?.accounts.length ?? 0) > 0);
-}
+/** Whether WhatsApp shows: the same rule as the web's rail, sidebar and Ferramentas. */
+export { whatsappShown } from "@dougbot/client/lib/whatsapp-shown";
 
 /** Where WhatsApp opens: with a single number, straight on its conversations (null: the list of numbers). */
 export function onlyAccount(accounts: readonly WhatsAppAccount[]): string | null {
@@ -98,6 +94,60 @@ export function startsDay(messages: readonly Pick<WhatsAppMessage, "at">[], inde
   const older = messages[index + 1];
   if (!older) return complete;
   return dayKey(older.at) !== dayKey(here.at);
+}
+
+/**
+ * Whose name the phone writes over a message of ours ("Enviada por …"): the agent that wrote it, or a colleague.
+ * The reader's own, the phone's and an automatic reply carry no name.
+ */
+export function writerOf(
+  message: Pick<WhatsAppMessage, "fromMe" | "sentByAgentId" | "sentByUserId">,
+  me: string | null,
+): { type: "agent" | "person"; id: string } | null {
+  if (!message.fromMe) return null;
+  if (message.sentByAgentId) return { type: "agent", id: message.sentByAgentId };
+  if (message.sentByUserId && message.sentByUserId !== me) return { type: "person", id: message.sentByUserId };
+  return null;
+}
+
+/**
+ * Who a bubble is from on the phone, to tell a run of one sender's bubbles: theirs as the web tells them
+ * (`whatsappSender`), ours by whose name stands over them (`writerOf`). What carries no name here is one sender, so
+ * no run parts with nothing on the screen to say why.
+ */
+export function runSender(message: WhatsAppSenderFacts, group: boolean, me: string | null): string {
+  if (!message.fromMe) return whatsappSender(message, group);
+  const writer = writerOf(message, me);
+  return writer ? `me:${writer.type}:${writer.id}` : "me";
+}
+
+/** What a run is read with: whether the conversation is a group, who reads it, and whether all of it is loaded. */
+export interface RunContext {
+  group: boolean;
+  me: string | null;
+  complete: boolean;
+}
+
+/**
+ * Where the message at `index` stands in its run, in a list drawn latest first. A run is one sender's messages in a
+ * row within a day. Its `first` has the room over it and says who the run is from (a group's sender, who wrote
+ * ours), so a name is on the screen once per run: in the bubble, or on a plate over a sticker, which has none. Its
+ * `last` has the cut corner.
+ */
+export function runPlace(
+  messages: readonly (WhatsAppSenderFacts & Pick<WhatsAppMessage, "at">)[],
+  index: number,
+  run: RunContext,
+): { first: boolean; last: boolean } {
+  if (!messages[index]) return { first: false, last: false };
+  // Whether the message at `i` opens a run: nothing loaded before it, a new day, or another sender before it.
+  const opens = (i: number) => {
+    const at = messages[i];
+    const older = messages[i + 1];
+    if (!at || !older || startsDay(messages, i, run.complete)) return true;
+    return runSender(older, run.group, run.me) !== runSender(at, run.group, run.me);
+  };
+  return { first: opens(index), last: index === 0 || opens(index - 1) };
 }
 
 /** The list's filters, as WhatsApp's own row of them, and the conversations waiting for a person ("Sua vez"). */

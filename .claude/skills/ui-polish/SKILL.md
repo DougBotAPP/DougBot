@@ -34,7 +34,8 @@ Layout
 Alignment and spacing
 7. Controls side by side share one height. Shrink the taller one.
 8. Gaps between buttons are even and never zero: plated buttons 8 apart, icon buttons' plates 8 apart, header glyph boxes 32 and 8 apart. Header icon buttons get no plate on hover or press, only the icon colour changes.
-9. Faces, tiles and controls stay at least 8 from every row edge and divider, also inside a highlighted or bordered row. Top padding equals bottom, left equals right.
+9. Faces, tiles and controls stay at least 8 from every row edge and divider, also inside a highlighted or bordered row. Top padding equals bottom, left equals right, also when the button an end was left for isn't there (the end's padding follows `:has()` of it).
+9a. A page's sheet loads with its page alone: a piece of a page drawn elsewhere imports its own sheet. `apps/web/test/page-sheets-css.test.ts` holds it.
 10. Icons, ⓘ and count badges centre on the capitals' middle within 1 px (`.ac-iconline`, `0.5lh - var(--cap-mid)`), also inside a line of words. A face beside one line centres on it. Words right after an inline face share its baseline. Initials sit optically centred in their tile.
 11. A picture taller than 1.25 lines beside 2 or more lines: the first line's capitals start at its top (`.ac-captop`). A step badge beside a name and a subtitle centres on the whole two-line block.
 12. Menu rows are their kind's height, 2 apart, the menu's padding 4: a line 32, a name with its description 50, a row with a face 36 (40, 58 and 44 on touch). Every option in one select is the same height, a description line never makes one taller. A select never shows empty. A people select shows a small face.
@@ -159,6 +160,45 @@ Light motion on the phone (7 December 2026)
     runs only while `loopRuns` holds (stopped the moment the app isn't `active`), and each says
     `ReduceMotion.Never` and reads `useLightMotion` itself. Never a blur, a shader, a frame callback or a render per
     frame for it. `apps/mobile/test/calm.test.ts` holds it.
+
+A conversation's page (a WhatsApp number's, 8 December 2026)
+68. A tool stands where it is used, never on a row of its own over the content: a list's filter is one button at its
+    search's end (`SearchField`'s `end`, lit while a filter is on, each option's count as its hint), a composer's extra
+    tools are lines of its "+" menu (`plusItems`) with at most one before send (`tool`), two buttons that speak of one
+    thing are one button whose menu holds the other, and a choice made once stands among its settings. A column that
+    shows one of several (a number) is titled by it, its menu holding the others. Such a title is a block of words,
+    never a row (rule 4): its mark a glyph of the first line (`Icon inline`), its chevron in the end of its last
+    word, so a name as long as the product takes wraps across the column's whole width, never cut.
+    `packages/ui/test/toolbar.test.tsx`, `packages/ui/test/composer-format-bar.test.tsx`,
+    `packages/ui/test/components.test.tsx`, `apps/web/test/whatsapp-cockpit.test.tsx` and
+    `apps/web/test/whatsapp-media.test.tsx` hold it, and the cockpit's worst cases feed it to the geometry check.
+69. A conversation's header is an action line: its controls stand beside the name only while the name fits on one line
+    there, else on a row of their own under it, from its edge. A name alone is a MediaRow (its first line on the
+    face's middle however many lines it takes), a name with a line under it a face line, and a phone's way back
+    stands on the face's middle. `apps/web/test/whatsapp-media.test.tsx` holds it, and the cockpit's worst cases feed
+    it to the geometry check.
+70. In a run of one sender's bubbles who speaks is said once: a group's sender over the run's first bubble, who or
+    what sent ours beside that bubble's time (on the phone, "Enviada por" over it). One rule tells senders apart on
+    the web and the phone (`whatsappSender`): a group's member by number and name, as WhatsApp hides numbers, a
+    conversation with one person all theirs. A run parts only where the screen says who (the phone's `runSender`),
+    and the phone's sticker, with no bubble to write in, says it on a plate over it, as its time under it. Every
+    bubble keeps its time, on its words' last line where a room as wide as the time fits after them (`placeTimes`),
+    else under them. `apps/web/test/whatsapp-cockpit.test.tsx`, `apps/web/test/whatsapp-bubble-times.test.ts`,
+    `packages/client/test/whatsapp-runs.test.ts` and `apps/mobile/test/features/whatsapp-chat.test.ts` hold it.
+
+The conversations sidebar (the owner's pass of 8 December 2026, docs/adr/doug-0045-simple-mode.md addendum 2026-12-08)
+71. The sidebar has one edge on each side: the workspace's mark, the first tab's word and every face start on one
+    line, and the header's last glyph, the tabs' last glyph and the rows' times end on another. Geometry rule
+    `sideedge`.
+72. A face that stands for a conversation with no name beside it says the name on hover and on keyboard focus and
+    carries its unread count on its corner. Where it is the conversation's only place on the screen (the pinned
+    strip), it keeps the row's menu too: a right click, the menu key and a held finger.
+    `apps/web/test/lab-side.test.tsx` holds it.
+73. A count the sidebar restyles is written under the sidebar's own class: the glass paints every sidebar count with
+    three classes' weight, and a lighter rule loses in what ships. `apps/web/test/lab-glass-css.test.ts` holds it.
+74. A generated picture or video shows in its frame, `GenCard` (web and phone): model, facts, credits and "Usar na Mídia"
+    under it, one card for a message's generations. `apps/web/test/media-studio.test.tsx` and
+    `apps/mobile/test/features/gen-card.test.ts` hold it.
 
 No machine words
 53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing

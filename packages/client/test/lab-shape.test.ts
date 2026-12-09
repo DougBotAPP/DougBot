@@ -16,10 +16,10 @@ import { labShape } from "../src/lib/simple-mode";
 /* The lab's shape (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26). */
 
 describe("labShape", () => {
-  test("every workspace gets it by default, a team's and a personal one alike; Modo Dev keeps the full app", () => {
+  test("every workspace gets it, a team's and a personal one alike, Modo Dev too (one bar for everyone)", () => {
     expect(labShape({ chatPrefs: {} })).toBe(true);
     expect(labShape({ chatPrefs: { advanced: false } })).toBe(true);
-    expect(labShape({ chatPrefs: { advanced: true } })).toBe(false);
+    expect(labShape({ chatPrefs: { advanced: true } })).toBe(true);
   });
   test("a server from before the choice keeps everything as it was", () => {
     expect(labShape({})).toBe(false);

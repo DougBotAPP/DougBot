@@ -245,7 +245,8 @@ export function useIssueAction(orgId: string) {
 
 /**
  * A task with a patch's plain fields written in (a string, a number, a flag, or cleared), only those the task already
- * has in that shape: what changes the shape (assignees as ids, labels) waits for the server's answer.
+ * has in that shape: what changes the shape (assignees as ids, labels) waits for the server's answer. Files taken off
+ * (`removeFiles`) leave its `artifacts` too.
  */
 export function patchedIssue(issue: Issue, patch: IssuePatch): Issue {
   const next: Record<string, unknown> = { ...issue };
@@ -254,6 +255,11 @@ export function patchedIssue(issue: Issue, patch: IssuePatch): Issue {
     const now = (issue as unknown as Record<string, unknown>)[k];
     const plain = (x: unknown) => x === null || ["string", "number", "boolean"].includes(typeof x);
     if (plain(v) && plain(now)) next[k] = v;
+  }
+  // A file taken off leaves the Anexos at once: the activity's line waits for the server.
+  if (patch.removeFiles?.length) {
+    const gone = new Set(patch.removeFiles);
+    next.artifacts = issue.artifacts.filter((f) => !gone.has(f.id));
   }
   return next as unknown as Issue;
 }

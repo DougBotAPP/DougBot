@@ -169,6 +169,12 @@ import { makeLightCopy, REVIEW_LIGHT_JOB, type VideoReviewDeps } from "./video-r
 import { transcribeVoiceClip, VOICE_JOB, type VoiceDeps } from "./voice";
 import { saveWaitlistContact } from "./waitlist";
 import { answerWhatsAppChat, type WhatsAppAgentDeps } from "./whatsapp/agent";
+import {
+  askWhoThisIs,
+  confirmWhoThisIs,
+  WHATSAPP_ASK_MEMBER_JOB,
+  WHATSAPP_LINK_CONFIRM_JOB,
+} from "./whatsapp/ask-member";
 import { mirrorAgentReply } from "./whatsapp/contacts";
 import { groupAutopilotJob, mirrorGroupAgentReply } from "./whatsapp/group-autopilot";
 import { WHATSAPP_GROUP_AUTOPILOT_JOB } from "./whatsapp/groups";
@@ -1133,8 +1139,15 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
       await answerWhatsAppChat(
         deps.whatsapp,
         { chatId: String(job.payload.chatId), messageId: String(job.payload.messageId) },
-        { finalAttempt: ctx.finalAttempt },
+        { finalAttempt: ctx.finalAttempt, late: job.payload.late === true },
       );
+    },
+    // "É você?" in the app, and "Pronto" on WhatsApp after the yes (docs/adr/doug-0043-doug-on-whatsapp.md).
+    [WHATSAPP_ASK_MEMBER_JOB]: async (job) => {
+      if (deps.whatsapp) await askWhoThisIs(deps.whatsapp, job.payload);
+    },
+    [WHATSAPP_LINK_CONFIRM_JOB]: async (job) => {
+      if (deps.whatsapp) await confirmWhoThisIs(deps.whatsapp, job.payload);
     },
     [WHATSAPP_GROUP_AUTOPILOT_JOB]: async (job) => {
       await groupAutopilotJob(deps.whatsapp, job.payload);

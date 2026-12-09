@@ -5,7 +5,7 @@ setupDom();
 
 import type { ApiClient, WhatsAppAccount, WhatsAppChat, WhatsAppMessage } from "@dougbot/client";
 import { cleanup, within } from "@testing-library/react";
-import { builtCss, declarations } from "./built-css";
+import { atRule, builtCss, declarations, topLevel } from "./built-css";
 import { createFakeApi, ORG_ID, seedState } from "./fake-api";
 import { renderApp, settle } from "./render";
 
@@ -89,12 +89,12 @@ const MESSAGES = [
   }),
 ];
 
-async function go() {
+async function go(open: WhatsAppChat = chat) {
   const api = createFakeApi(seedState());
   const calls: Record<string, (...args: unknown[]) => Promise<unknown>> = {
     overview: async () => ({ on: true, manage: true, accounts: [account] }),
-    chats: async () => ({ chats: [chat], next: null }),
-    messages: async () => ({ messages: MESSAGES, next: null }),
+    chats: async () => ({ chats: [open], next: null }),
+    messages: async () => ({ chat: open, messages: MESSAGES, next: null }),
     stickers: async () => ({ stickers: [] }),
     read: async () => ({}),
   };
@@ -148,15 +148,90 @@ describe("WhatsApp media in the web conversation", () => {
   });
 });
 
-describe("the conversation's header", () => {
-  test("a narrow conversation (beside the CRM panel) sends its controls to a line of their own, never breaking the name letter by letter", async () => {
+describe("the column's title", () => {
+  test("a long number's name wraps across the column's whole width, the mark and the chevron glyphs of its lines: never cut", async () => {
     const css = await builtCss("src/pages/whatsapp.css");
-    const head = declarations(css, ".wa-conv__head");
+    const title = declarations(topLevel(css), ".wa-side__number");
+    // Rule 4 of ui-polish: as a row the mark held a column of its own and a long name was a sliver beside it, a word
+    // a line. A block of words gives every line the column's width.
+    expect(title.filter(([p]) => p === "display")).toEqual([["display", "block"]]);
+    expect(title).toContainEqual(["width", "fit-content"]);
+    expect(title).toContainEqual(["max-width", "100%"]);
+    expect(title).toContainEqual(["overflow-wrap", "anywhere"]);
+    // No ellipsis and no one-line name at any width: the name says which number this is.
+    const name = declarations(css, ".wa-side__number-name");
+    expect([...title, ...name].some(([p]) => ["text-overflow", "white-space", "overflow"].includes(p))).toBe(false);
+    expect([...title, ...name].some(([p]) => p.endsWith("line-clamp"))).toBe(false);
+    // The chevron stands in the name's own end, 8 after its last word, and takes no room in the line: it never starts
+    // a line alone, whatever the width.
+    expect(declarations(css, "button.wa-side__number > .wa-side__number-name")).toEqual([
+      ["padding-inline-end", "calc(var(--space-2) + var(--control-icon-sm))"],
+    ]);
+    expect(declarations(css, ".wa-side__number > .ac-icon:last-child")).toContainEqual([
+      "margin-inline-start",
+      "calc(-1 * var(--control-icon-sm))",
+    ]);
+  });
+});
+
+describe("the conversation's header", () => {
+  test("its controls sit beside the name only while it fits on one line there, else on a line of their own under it, from its edge", async () => {
+    const css = await builtCss("src/pages/whatsapp.css");
+    const wide = topLevel(css);
+    const head = declarations(wide, ".wa-conv__head");
     expect(head).toContainEqual(["flex-wrap", "wrap"]);
-    const face = declarations(css, ".wa-conv__face");
-    const flex = face.find(([p]) => p === "flex")?.[1] ?? "";
-    // The build writes `1 1 12rem` as `12rem`: it grows and shrinks from a basis, never a fixed width.
-    expect(flex).toMatch(/^(1 1 )?\d+(\.\d+)?rem$/);
+    // The name's block starts from its own one-line width (the build writes `1 1 auto` as `auto`), so a name that
+    // doesn't fit beside the controls sends them down and takes the row: never squeezed beside them, never broken
+    // letter by letter (a narrow conversation beside the CRM panel).
+    const face = declarations(wide, ".wa-conv__face");
+    expect(face.filter(([p]) => p === "flex")).toEqual([["flex", "auto"]]);
     expect(face).toContainEqual(["min-width", "0"]);
+    // The block grows to the row's end, so the controls need no auto margin: under the name they start at its edge.
+    const controls = declarations(wide, ".wa-conv__actions");
+    expect(controls).toContainEqual(["flex", "none"]);
+    expect(controls).toContainEqual(["max-width", "100%"]);
+    expect(controls.some(([p]) => p.startsWith("margin"))).toBe(false);
+  });
+
+  test("a long name wraps, on a phone too, its first line on the face's middle with the way back: never cut", async () => {
+    const css = await builtCss("src/pages/whatsapp.css");
+    const name = [".wa-conv__name", ".wa-conv__face.ac-mediarow>.wa-conv__name"].flatMap((s) => declarations(css, s));
+    expect(name).toContainEqual(["overflow-wrap", "anywhere"]);
+    // Rule 55 of ui-polish: no ellipsis and no one-line name at any width.
+    expect(name.some(([p]) => p === "text-overflow" || p === "white-space" || p === "overflow")).toBe(false);
+    // A name alone is the kit's MediaRow at the header's face: the first line of however many on the face's middle.
+    expect(declarations(css, ".wa-conv__face.ac-mediarow")).toContainEqual(["--mediarow-face", "var(--conv-face)"]);
+    const phone = atRule(css, "@media (max-width: 760px)");
+    expect(declarations(phone, ".wa-conv__back")).toContainEqual([
+      "margin-block-start",
+      "calc((var(--conv-face) - var(--control-h-sm)) / 2)",
+    ]);
+    expect(declarations(phone, ".wa-conv__back")).toContainEqual(["align-self", "flex-start"]);
+    // The way back and the name share the top row whatever the name's length, the controls take the row under them.
+    expect(declarations(phone, ".wa-conv__face")).toContainEqual(["flex", "1 1 0"]);
+    expect(declarations(phone, ".wa-conv__actions")).toContainEqual(["flex", "100%"]);
+  });
+
+  test("a name alone is a MediaRow with its face, a name with its number under it a face line", async () => {
+    await go();
+    const head = document.querySelector(".wa-conv__head") as HTMLElement;
+    // Marina has a name and a number: the name's capitals start at the face's top, the number goes under them.
+    const face = head.querySelector(".wa-conv__face") as HTMLElement;
+    expect(face.className).toBe("wa-conv__face ac-faceline");
+    expect(face.querySelector(".wa-conv__name")?.className).toBe("wa-conv__name ac-captop");
+    expect(face.querySelector(".wa-conv__phone")?.textContent).toContain("93333-4444");
+    cleanup();
+
+    // A group has its name alone: the face in the MediaRow's face box, the name its head, no line under it.
+    await go({ ...chat, group: true, phone: null, name: "Equipe de vendas" });
+    const group = document.querySelector(".wa-conv__head .wa-conv__face") as HTMLElement;
+    expect(group.className).toBe("wa-conv__face ac-mediarow");
+    expect([...group.children].map((c) => c.className)).toEqual([
+      "ac-mediarow__face",
+      "wa-conv__name ac-mediarow__head",
+    ]);
+    expect(group.querySelector(".ac-mediarow__face > .ac-avatar")).not.toBeNull();
+    expect(group.querySelector(".wa-conv__name")?.textContent).toBe("Equipe de vendas");
+    expect(group.querySelector(".wa-conv__phone")).toBeNull();
   });
 });

@@ -385,3 +385,93 @@ a widget over the list that is useful and each person's own. This replaces point
    agent's color.
 6. **A tool's app is a place**: an app named among a tool's words is where the action happens, said as each language
    says it ("Publicar no Instagram", `toolNames.on` in `toolName`), never one of its nouns ("Publicar instagram").
+
+## Addendum 2026-12-08: one bar for everyone, each person choosing its pages
+
+The owner, after a person on another server asked to keep WhatsApp in sight (issue #440): everyone gets the same bar,
+and the person may change it.
+
+1. **Modo Dev no longer changes the shell.** `labShape` is every person's, Modo Dev or not
+   (`packages/client/src/lib/workspace-shape.ts`); only a server from before the choice, which sends no `chatPrefs`,
+   keeps the full sidebar. Modo Dev keeps what is its own: Desenvolvedor in the settings, an agent's full page (the
+   lean front follows `showsAdvanced`, `pages/agent/Front.tsx`) and every page in the command menu. The full home's
+   widgets row and the renamed "Grupos" part were the full sidebar's alone and are no longer reached.
+2. **The rail is the person's.** Which pages stay on the rail and in what order is one more field of the saved
+   sidebar view, `SidebarView.rail` (`packages/engine/src/sidebar-items.ts`, at most `SIDEBAR_RAIL_LIMIT`, page ids
+   only; `null` is the default; a view sent without it keeps what was saved, so an older app never resets it).
+   Início always leads; the rest wait under "…". The rules are `packages/client/src/lib/rail-pages.ts` (`RAIL_PAGES`,
+   `RAIL_DEFAULT`, `railSplit`, `withRailPage`, `moveRailPage`); "Personalizar a barra lateral" at the foot of "…"
+   opens `components/lab/RailSetup.tsx` ("Sempre" or "Em Mais" per page, the arrows for the order, "Restaurar o
+   padrão").
+3. **WhatsApp in sight is one rule** (`whatsappShown`, `packages/client/src/lib/whatsapp-shown.ts`): the rail,
+   Ferramentas, the full sidebar's places and the phone read it.
+
+## Addendum 2026-12-08: the conversations, cleaner
+
+The owner asked for a cleaner conversations bar and chose, among drawn directions, the one built here
+(`apps/web/src/components/lab/LabShell.tsx`, `apps/web/src/lab.css`). Nothing new is read or stored: the same lists,
+pins and categories (`SidebarView`), drawn with less.
+
+1. **One line for the workspace.** The switcher, a quiet "+" (a message, a group, an agent, a category) and the
+   collapse toggle share the first line. The lime "+" of the addendum of 2026-12-03 (§3) is gone, and so is the list's
+   gear: its "Nova categoria" moved into the "+", and its "Equipe" was already a page of the rail.
+2. **Tabs as words.** Todas, Não lidas and the person's categories are words on one row, the chosen one in the strong
+   tone and heavier, the unread count a plain number. Each word keeps the width its bold self takes (`TabWord`), so
+   choosing one never moves the others. The sliding underline of 2026-12-03 (§4, `.lab-side__tab-indicator`) and the
+   row's hairline are gone. The strip scrolls sideways with a fade on the side that has more and keeps the chosen tab
+   whole in sight. An open category's "…" (Editar, Excluir) stands at the row's end, and a right click on a category's
+   tab opens the same.
+3. **The search is a glyph.** It ends the tabs' row and opens the field in the tabs' place, the same button turning
+   into its "×" so the pointer never moves. A search looks through every conversation, whatever tab was open, with the
+   filter by kind inside the field. Esc and "×" close it, clear it and give the focus back to the glyph.
+4. **The Doug in a line.** Alone and larger on top of Todas as before, now a row like the others: its name, the time,
+   what it last said (its role while it has said nothing) and its count.
+5. **The pinned are faces.** On Todas at rest the pinned conversations leave the list and stand as a strip of faces
+   under the Doug, five to a row at the default width, in the order of the pins (agents, people, groups), each with its
+   unread count on its corner. A face says its name on hover and keyboard focus and keeps the row's menu on a right
+   click, the menu key and a held finger, and the arrows, Home and End walk the strip. The cost, accepted: a pinned
+   conversation shows no last line and no time there. Wherever a name is being looked for (the search, a filter, Não
+   lidas, a category) the pinned are rows again, on top, closed by one hairline. The collapsed bar keeps the same order:
+   the Doug, the pinned, the rest.
+6. **A row says less.** A face, the name as people write it (`shownName`), the time, one last line and the count at
+   that line's end. No role tag beside the name (an agent with nothing said yet shows its role as its line), no pin
+   glyph, and a presence dot only on a person who is around: an agent's row shows none. A count that doesn't call the
+   person (a group with no mention of them) is a quiet grey.
+7. **One edge on each side** (ui-polish 71, geometry rule `sideedge`): the workspace's mark, the first tab's word and
+   every face start `--side-in` inside the card, and the glyphs and the times end as far from its other side.
+
+The phone app and the site's own Conversas in a phone's browser (`HomeRoster`) are unchanged: this bar shows on a wide
+window, collapsed as a column of faces, and as the desktop app's drawer in a narrow window. Held by
+`apps/web/test/lab-side.test.tsx`, `lab-shape.test.tsx`, `lab-glass-css.test.ts` and `qa-polish-css.test.ts`.
+
+## Addendum 2026-12-08: the rail of pages without its pill
+
+The owner, on a screenshot of the rail: smaller and cleaner. Of four drawn options the one chosen keeps what the rail
+holds and drops what was drawn around it. This replaces "in a round silver pill" and "in a pill of its own" of Addendum
+2026-11-26 and takes `.lab-rail__group` out of the chrome containers of Addendum 2026-12-03.
+
+1. **No pill.** The pages and the foot (usage, settings, notifications, the person) stand straight on the window's
+   ground, with no glass, border or shadow around either group. The room between the two tells them apart, never under
+   16. The page the person is on keeps its round lit lens, which still slides.
+2. **The kit's small sizes.** One column of 32 buttons (`--control-h-sm`) with 18 icons (`--control-icon-md`), 4 apart,
+   as far from the window's edge as from the page (12): the strip takes 56 of the window's width where it took 76, and
+   the page gets the 20. The column keeps that same 12 inside the page's top and bottom lines, where its first and last
+   buttons stand. The owner, on the built rail the same day: against those lines the pages sat too high and the foot too
+   low. The first icon starts where the pill's did. The sizes are the rail's own properties (`--rail-btn`,
+   `--rail-icon`, `--rail-gap`, `--rail-air` on `.lab-rail`), so the row at the foot of a narrow window's drawer keeps
+   the sizes it had (40 and 20, `.lab-rail--inline`) and the loading skeleton draws what the rail will
+   (`ShellGhost.tsx`). That row no longer clips itself: the clip cut the focus ring of its first and last buttons.
+3. **A touch screen wide enough for the column** keeps the 32 plates and puts them 12 apart, each one's target grown to
+   44 around it (`@media (pointer: coarse)`): two targets touch and never overlap.
+4. **A window too short for the column scrolls it,** with no thumb, where the old rail cut its foot off: the
+   notifications and the person's menu are always reached. A person who keeps every page on the rail (the addendum
+   above) meets it on a laptop: the 17 pages, "…" and the foot take 862 of height now, and took 1120 with nothing of
+   the foot in reach. The rail's box is as tall as the page and reaches into the shell's gap beside it, the room around
+   the column being its padding, so its clip never cuts a focus ring or the lens's shadow.
+5. **Doug Wallet's balance** is the coin over the number, the column being one button wide, and as wide as its number
+   needs (up to 8 past the column on each side). In the drawer's row it stays on one line.
+6. **The count on the bell** is a quiet grey plate held to the bell's corner, ringed off the icon in the ground's
+   colour. On the kit's own plate, see-through in the glass, it was a number across the bell's lines. In the drawer's
+   row it stays the sidebar's lime pill, as every count in a sidebar.
+
+`apps/web/test/lab-rail-css.test.ts` holds the numbers.

@@ -8,7 +8,7 @@ import { can, makesAgents } from "@dougbot/client/lib/permissions";
 import { settingsSectionNameKey } from "@dougbot/client/lib/personal-view";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { portalHere } from "@dougbot/client/lib/sidebar-items";
-import { labShape } from "@dougbot/client/lib/simple-mode";
+import { labShape, showsAdvanced } from "@dougbot/client/lib/simple-mode";
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
 import { Avatar, CommandPalette, Icon, type PaletteItem } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
@@ -203,7 +203,8 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
       { key: "search", to: "/org/$orgId/search", icon: "search" as const, label: t("shell.searchWorkspace") },
     ];
     for (const p of pages) {
-      if (lab && LAB_OUT.includes(p.key)) continue;
+      // Modo Dev keeps every page in the palette (addendum 2026-12-08: its bar is everyone's, its options its own).
+      if (lab && !showsAdvanced(org) && LAB_OUT.includes(p.key)) continue;
       list.push({
         key: `g:${p.key}`,
         group: goTo,

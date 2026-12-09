@@ -117,6 +117,7 @@ import { xRepliesRoutes } from "./routes/app/x-replies";
 import { composioRelayRoutes } from "./routes/composio-relay";
 import {
   createDesktopReleases,
+  createDownloadMirror,
   createElectronFeed,
   createNativeReleases,
   registerDesktopRoutes,
@@ -399,6 +400,9 @@ export function createApp(options: AppOptions) {
         repo: deps.config.DESKTOP_RELEASES_REPO,
         fetch: deps.extras?.desktopFetch,
       }),
+      deps.config.DESKTOP_DOWNLOADS_REPO === "off"
+        ? undefined
+        : createDownloadMirror({ repo: deps.config.DESKTOP_DOWNLOADS_REPO, fetch: deps.extras?.desktopFetch }),
     );
     registerNativeRoutes(
       api,

@@ -968,7 +968,6 @@
         "question": "質問しました"
       }
     },
-    "listOptions": "リストのオプション",
     "rowOptions": "{{name}}のオプション",
     "conversations": "会話",
     "folders": {
@@ -3903,6 +3902,10 @@
       "onlyMe": "自分だけに変更",
       "done": "このプランは今あなただけが使います。"
     },
+    "whatsappNeeds": {
+      "giveBack": "エージェントに戻す",
+      "givenBack": "エージェントがこの会話への返信を再開しました。"
+    },
     "teamWatch": {
       "sign_in_other": "{{names}}のサインインが切れました。",
       "connector_other": "{{names}}の再接続が必要です。",
@@ -4017,6 +4020,8 @@
       "routineWaitingPlan": "<b>{{name}}</b>はルーティンを実行するため、プランのリセットを待っています",
       "planResetUnknown": "{{plan}}は上限がいつリセットされるかを伝えませんでした。<b>{{name}}</b>の作業はまだ待機中です。",
       "aiLimit": "アカウント <b>{{name}}</b> が上限に達しました。このアカウントのエージェントが止まっています。",
+      "whatsappNeedsPerson": "<b>{{name}}</b> が <b>{{chat}}</b> との WhatsApp の会話をあなたに引き継ぎました",
+      "whatsappUnanswered": "<b>{{name}}</b> は WhatsApp で <b>{{chat}}</b> に返信できませんでした",
       "catchUpClosed_other": "<b>{{name}}</b>が再開し、返信が不要だった会話{{count}}件をスキップしました",
       "catchUpClosedAsker": "<b>{{name}}</b>は{{label}}で返信しませんでした。{{who}}がすでに対応済みです",
       "catchUpClosedAskerAny": "<b>{{name}}</b>は返信しませんでした。{{who}}がすでに対応済みです",
@@ -22616,6 +22621,26 @@
     "short": "{{price}} 必要ですが、残高は {{balance}} です",
     "generate": "生成",
     "useInMedia": "メディアで使う",
+    "making": "生成中",
+    "makingImage": "画像を生成中",
+    "makingVideo": "動画を生成中",
+    "prevItem": "前へ",
+    "nextItem": "次へ",
+    "viewerActions": "画像の操作",
+    "viewerVary": "バリエーション",
+    "viewerEdit": "編集",
+    "viewerToVideo": "動画にする",
+    "viewerDetails": "詳細",
+    "viewerHideDetails": "詳細を閉じる",
+    "viewerPrompt": "プロンプト",
+    "viewerCopyPrompt": "プロンプトをコピー",
+    "viewerPromptCopied": "プロンプトをコピーしました",
+    "viewerModel": "モデル",
+    "viewerFormat": "形式",
+    "viewerLength": "長さ",
+    "viewerCost": "費用",
+    "viewerStrip": "ほかの画像",
+    "viewerNotGenerated": "このファイルはメディアで作られていません。",
     "generateFor": "生成 · {{price}} クレジット",
     "isNew": "新着",
     "modelPriceImage": "{{price}} クレジット",

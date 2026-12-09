@@ -1,7 +1,11 @@
-import type { Agent, AppNotification, Member, NotificationActor, NotificationFilter } from "@dougbot/client";
 import {
+  type Agent,
+  type AppNotification,
   dropNotification,
   keys,
+  type Member,
+  type NotificationActor,
+  type NotificationFilter,
   useAiStatus,
   useApi,
   useApproval,
@@ -14,6 +18,7 @@ import {
   useNotifications,
   useTaskConversation,
   useThreadMessages,
+  useWhatsAppChatAgent,
 } from "@dougbot/client";
 import { approvalCardItems } from "@dougbot/client/lib/approval-card";
 import { cleanNotificationApprovalTitle, isCodeApprovalTitle } from "@dougbot/client/lib/approval-lead";
@@ -220,7 +225,8 @@ function sourceOf(t: TFunction, n: AppNotification, channelName: (id: string) =>
       [icon, label] = ["bulb", t("settings.section.usage")];
     else if (cause === "computer") [icon, label] = ["computer", t("notifications.source.machine")];
     else if (cause) [icon, label] = ["plug", t("settings.section.connectors")];
-  } else if (n.kind === "plan_lent" || n.kind === "plan_serves" || n.kind === "ai_limit")
+  } else if (n.kind === "whatsapp_needs_person") [icon, label] = ["phone", "WhatsApp"];
+  else if (n.kind === "plan_lent" || n.kind === "plan_serves" || n.kind === "ai_limit")
     [icon, label] = ["bulb", t("settings.section.usage")];
   else if (n.kind === "plan_model_dropped") [icon, label] = ["bulb", t("brain.title")];
   else if (n.kind === "browser_handoff") [icon, label] = ["globe", t("notifications.source.browser")];
@@ -633,6 +639,38 @@ function UnreachedAllow({ agentId, userId }: { agentId: string; userId: string }
   );
 }
 
+/**
+ * "Devolver ao agente" on a WhatsApp conversation the agent handed over (docs/adr/doug-0002-whatsapp-agent.md,
+ * addendum 2026-12-08): it answers there again. One its AI couldn't answer is still its own: nothing to give back.
+ */
+function WhatsAppGiveBack({ n }: { n: AppNotification }) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const toast = useToast();
+  const giveBack = useWhatsAppChatAgent(org.id, n.source.accountId ?? "");
+  const chatId = n.source.chatId;
+  if (!n.source.accountId || !chatId || n.doneAt || n.latest.reason === "failed") return null;
+  return (
+    <div className="nt-steprow">
+      <Button
+        size="sm"
+        loading={giveBack.isPending}
+        onClick={() =>
+          giveBack.mutate(
+            { chatId, on: true },
+            {
+              onSuccess: () => toast.show(t("notifications.whatsappNeeds.givenBack"), "success"),
+              onError: (error) => toast.show(errorText(t, error), "error"),
+            },
+          )
+        }
+      >
+        {t("notifications.whatsappNeeds.giveBack")}
+      </Button>
+    </div>
+  );
+}
+
 /** "Mudar para Só eu" on `plan_serves`: the person's plan serves only them again (ADR 0059 §3). */
 function PlanOnlyMe({ n }: { n: AppNotification }) {
   const { t } = useTranslation();
@@ -905,6 +943,7 @@ function Row({
             )}
             {n.kind === "plan_lent" && <PlanTakeBack n={n} />}
             {n.kind === "plan_serves" && <PlanOnlyMe n={n} />}
+            {n.kind === "whatsapp_needs_person" && <WhatsAppGiveBack n={n} />}
             {n.kind === "plan_model_dropped" && n.source.agentId && !n.doneAt && (
               <div className="nt-steprow">
                 <Button size="sm" onClick={() => h.onOpen(n)}>

@@ -1,3 +1,5 @@
+import { icon } from "./icons";
+import { webUrl } from "./protocol";
 import {
   AGENT_MODE_KEY,
   AGENTS_PORT,
@@ -159,7 +161,7 @@ export function createAgents(deps: Deps) {
         title: t("settingsPage"),
         onclick: () => void chrome.runtime.openOptionsPage(),
       },
-      "⚙",
+      icon("settings", 16),
     );
 
   const stopButton = () =>
@@ -298,20 +300,16 @@ export function createAgents(deps: Deps) {
           {
             type: "button",
             className: "primary small",
-            // Asked straight from the click (a request after an await is refused).
-            onclick: () =>
-              void chrome.permissions.request({ permissions: ["debugger"] }).then((granted) => {
-                if (!granted) {
-                  hide();
-                  return answer({ ok: true, allowed: false });
-                }
-                ensureDebuggerDetachListener();
-                allowed = true;
-                postToWorker({ type: "agent-state", allowed: true, workingAgent: null });
-                deps.changed();
-                rest("neutral", () => t("agentAllowed"));
-                answer({ ok: true, allowed: true });
-              }),
+            // Chrome takes "debugger" only as an install-time permission (never an optional one), so Allow is the
+            // person's yes inside the extension: nothing to ask Chrome, and nothing that can fail silently.
+            onclick: () => {
+              ensureDebuggerDetachListener();
+              allowed = true;
+              postToWorker({ type: "agent-state", allowed: true, workingAgent: null });
+              deps.changed();
+              rest("neutral", () => t("agentAllowed"));
+              answer({ ok: true, allowed: true });
+            },
           },
           t("allow"),
         ),
@@ -348,6 +346,28 @@ export function createAgents(deps: Deps) {
     }
     tabs.set(agent.id, tabId);
     return tabId;
+  }
+
+  async function isWebTab(tabId: number): Promise<boolean> {
+    const tab = await chrome.tabs.get(tabId).catch(() => null);
+    return /^https?:\/\//.test(tab?.url ?? tab?.pendingUrl ?? "");
+  }
+
+  /** Navigates without the debugger and waits for the load (at most 20 s). */
+  async function openPlain(tabId: number, url: string) {
+    await new Promise<void>((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        chrome.tabs.onUpdated.removeListener(onUpdated);
+        resolve();
+      };
+      const onUpdated = (id: number, change: { status?: string }) => {
+        if (id === tabId && change.status === "complete") done();
+      };
+      const timer = setTimeout(done, 20_000);
+      chrome.tabs.onUpdated.addListener(onUpdated);
+      void chrome.tabs.update(tabId, { url }).catch(done);
+    });
   }
 
   const hookedDetachEvents = new WeakSet<object>();
@@ -395,6 +415,17 @@ export function createAgents(deps: Deps) {
     if (call.op === "ask") return ask(call.agent.name);
     if (!allowed) return { ok: false, error: "the person stopped agents in this window", code: "stopped" };
     const tabId = await tabFor(call.agent);
+    const action0 = call.op === "act" ? (call.action as TabAction) : null;
+    if (action0?.kind === "open" && !(await isWebTab(tabId))) {
+      // The tab is a Chrome or extension page (the panel opened on the setup page, a new tab): Chrome lets no
+      // debugger in there, so the first address goes in through the tabs API and the work goes on from the site.
+      const url = webUrl(action0.url);
+      if (!url) return { ok: false, error: "only http and https addresses open in the person's browser" };
+      working(call.agent.name, tabId);
+      await openPlain(tabId, url);
+      await attach(tabId);
+      return { ok: true, ...(call.settle ? { look: await look(tabId) } : {}) };
+    }
     await attach(tabId);
     working(call.agent.name, tabId);
     if (call.op === "look") return { ok: true, look: await look(tabId) };

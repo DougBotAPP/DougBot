@@ -93,11 +93,7 @@ export function ShellGhost() {
             <Skeleton shape="block" width={24} height={24} className="shell-ghost__mark" />
             <Skeleton width={112} height={14} />
           </span>
-          <span className="lab-side__find">
-            <span className="lab-side__search" />
-            <span className="lab-side__new shell-ghost__new" />
-          </span>
-          <span className="lab-side__tabs shell-ghost__tabs">
+          <span className="lab-side__tabs">
             <Skeleton width={28} height={12} />
             <Skeleton width={52} height={12} />
           </span>
@@ -115,14 +111,14 @@ export function ShellGhost() {
           <span className="lab-rail__group">
             {RAIL_PAGES.map((id) => (
               <span key={id} className="lab-rail__button">
-                <Skeleton shape="circle" width={20} height={20} />
+                <Skeleton shape="circle" width="var(--rail-icon)" height="var(--rail-icon)" />
               </span>
             ))}
           </span>
           <span className="lab-rail__group lab-rail__end">
             {RAIL_END.map((id) => (
               <span key={id} className="lab-rail__button">
-                <Skeleton shape="circle" width={20} height={20} />
+                <Skeleton shape="circle" width="var(--rail-icon)" height="var(--rail-icon)" />
               </span>
             ))}
           </span>

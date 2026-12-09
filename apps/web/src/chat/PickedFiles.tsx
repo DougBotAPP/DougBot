@@ -1,12 +1,15 @@
 import type { ArtifactRef, Message } from "@dougbot/client";
+import { useArtifact } from "@dougbot/client";
 import { filesShown } from "@dougbot/client/lib/artifacts";
 import { offersOptions, pickOf, savedFilesOf } from "@dougbot/client/lib/file-pick";
 import { Button, Icon } from "@dougbot/ui";
 import { createContext, lazy, Suspense, useContext } from "react";
 import { useTranslation } from "react-i18next";
 import { ImageSet, useMaybeArtifactViewer } from "@/components/artifacts/ArtifactViewer";
-import { GenerationStrip } from "@/components/artifacts/GenerationStrip";
+import { GenCard } from "@/components/artifacts/GenCard";
+import { IMAGE_EXPECTED_MS } from "@/components/artifacts/ImageMaking";
 import { useChannelActions } from "@/components/channel-actions";
+import { useOrg } from "@/components/org-context";
 
 const LazyArtifactCard = lazy(() =>
   import("@/components/artifacts/ArtifactCard").then((m) => ({ default: m.ArtifactCard })),
@@ -25,6 +28,7 @@ export function PickedFiles({ message, refs }: { message: Message; refs: Artifac
   const { t } = useTranslation();
   const actions = useChannelActions();
   const viewer = useMaybeArtifactViewer();
+  const { org } = useOrg();
   const open = useContext(OpenPickContext) === message.id;
   // Options only when the agent marked the one it would use: several files alone are a delivery, shown as files.
   const options = message.author.type === "agent" && refs.length >= 2 && offersOptions(message.meta);
@@ -40,10 +44,28 @@ export function PickedFiles({ message, refs }: { message: Message; refs: Artifac
     if (first) viewer?.open(first.id, first.version, set);
   };
   const lone = refs.length === 1 && refs[0] && !refs[0].deleted ? refs[0] : null;
+  // A lone generated picture or video is in its frame, with its model, its price and "Usar na Mídia" (ADR doug-0011).
+  const made = useArtifact(org.id, lone ? lone.id : null, lone?.version).data?.generation;
   return (
     <>
-      {/* A lone file and its generation's caption share one width: the picture's, never the caption's. */}
-      <div className={lone ? "gen-pair" : "gen-pair gen-pair--off"}>
+      {lone && made ? (
+        <div className="artifact-cards">
+          <GenCard
+            slides={[
+              {
+                key: lone.id,
+                kind: made.kind,
+                state: "done",
+                since: Date.parse(made.createdAt),
+                expectedMs: IMAGE_EXPECTED_MS,
+                artifactId: lone.id,
+                version: lone.version ?? 1,
+                facts: made,
+              },
+            ]}
+          />
+        </div>
+      ) : (
         <ImageSet refs={refs}>
           <div className="artifact-cards" data-options={options || undefined}>
             {shown.map((r) =>
@@ -71,9 +93,7 @@ export function PickedFiles({ message, refs }: { message: Message; refs: Artifac
             )}
           </div>
         </ImageSet>
-        {/* A lone generated picture or video carries its model, its price and "Usar na Mídia" (ADR doug-0011). */}
-        {lone && <GenerationStrip artifact={lone} />}
-      </div>
+      )}
       {options && open && actions && (
         <div className="pick-acts">
           <Button

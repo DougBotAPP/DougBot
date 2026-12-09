@@ -36,6 +36,8 @@ export const OFFER_ACT_KINDS = new Set([
   "propose_move_kanban_card",
   "propose_create_task",
   "dismiss_proposal",
+  "whatsapp_is_me",
+  "whatsapp_not_me",
 ]);
 
 /** `meta.learned` on the line: `{ skillId, how }`. Such a line is silent: it notifies nobody and routes to nobody. */

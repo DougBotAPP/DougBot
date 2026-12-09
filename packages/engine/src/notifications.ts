@@ -165,6 +165,14 @@ export const NOTIFICATION_KINDS = [
    */
   "computer_no_chrome",
   /**
+   * A WhatsApp number's agent needs a person in one conversation (docs/adr/doug-0002-whatsapp-agent.md, addendum
+   * 2026-12-08): it handed it over (`latest.reason` `handoff`) or its AI couldn't answer, even tried again later
+   * (`failed`: the conversation stays the agent's). The number's people (else who manages connectors), waiting, one
+   * row per conversation (`source.accountId`, `source.chatId`, its name in `source.label`), the agent as actor;
+   * resolved when someone answers there, gives it back or the agent answers.
+   */
+  "whatsapp_needs_person",
+  /**
    * Someone other than the agent's owner took control of its desktop (ADR 0059 §8): its owner, once a day per agent,
    * the person as actor, `source.agentId` and its name in `source.label`. Inbox only (no category, no push).
    */
@@ -388,8 +396,10 @@ export interface NotificationSource {
   widgetId?: string;
   /** A skill of the library (`skill_update`). */
   skillId?: string;
-  /** A plan's account (`plan_lent`). */
+  /** A plan's account (`plan_lent`); a WhatsApp number (`whatsapp_needs_person`). */
   accountId?: string;
+  /** A WhatsApp conversation of `accountId` (`whatsapp_needs_person`). */
+  chatId?: string;
   /**
    * `device.join_request`: the computer asking to join (`POST …/devices/requests/{id}/approve`);
    * `device.access_request`: the agent's request to use a device (`POST …/devices/access-requests/{id}/decide`).

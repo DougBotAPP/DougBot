@@ -3,16 +3,16 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
+import type { MediaApi } from "@dougbot/client";
 import { keys } from "@dougbot/client";
-import { formatBytes } from "@dougbot/client/lib/files";
-import { keepWhole } from "@dougbot/client/lib/format";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { fileSaver } from "@/components/artifacts/ArtifactViewer";
 import { objectUrls } from "@/components/artifacts/FileView";
 import { ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
-// A message's pictures in the viewer: ‹ › on the stage's sides, ← →, "2 de 4" in the head, the head following.
+// A message's pictures in the viewer (`ImageLightbox`): ‹ › on the stage's sides, ← →, "2 de 4" on top, the strip at the
+// foot, and who made it following the picture shown.
 
 const STAGE = { w: 1200, h: 700 };
 const saved: { url: string; name: string }[] = [];
@@ -70,11 +70,19 @@ const png = (name: string, extra: number) =>
   });
 
 /** #eng with an agent's message carrying `files` (pictures and a zip, in that order), the channel open. */
-async function channelWith(files: File[]) {
+async function channelWith(
+  files: File[],
+  tweak?: (
+    state: ReturnType<typeof seedState>,
+    api: ReturnType<typeof createFakeApi>,
+    ids: Record<string, string>,
+  ) => void,
+) {
   const state = seedState();
   const api = createFakeApi(state);
   const ids: Record<string, string> = {};
   for (const f of files) ids[f.name] = (await api.artifacts.upload(ORG_ID, f)).id;
+  tweak?.(state, api, ids);
   state.messages.push({
     id: "m-shots",
     channelId: ENG_ID,
@@ -105,9 +113,10 @@ const openThumb = async (name: string) => {
   return screen().getByRole("dialog", { name });
 };
 const dialog = () => screen().getByRole("dialog");
-const place = () => dialog().querySelector(".artifact-sheet__place")?.textContent ?? null;
+const place = () => dialog().querySelector(".lightbox__place")?.textContent ?? null;
 const nav = (name: "Imagem anterior" | "Próxima imagem") => within(dialog()).queryByRole("button", { name });
-const title = () => dialog().querySelector(".ac-details__title")?.textContent;
+/** The dialog's name: the picture shown (its title is for screen readers, the picture speaks for itself). */
+const title = () => document.getElementById(dialog().getAttribute("aria-labelledby") ?? "")?.textContent;
 /** The picture shown has loaded at `w`×`h`: it is fitted to the 1200×700 stage. */
 const load = async (w = 3600, h = 600) => {
   const img = dialog().querySelector<HTMLImageElement>(".izoom__img");
@@ -132,14 +141,13 @@ describe("moving through a message's pictures in the viewer", () => {
     expect(next.getAttribute("title")).toBe("Próxima imagem");
   });
 
-  test("‹ › and ← → move, the head follows (name, size, Baixar), and the end's button leaves", async () => {
+  test("‹ › and ← → move, the viewer follows (name, place, Baixar), and the end's button leaves", async () => {
     const r = await channelWith(FOUR());
     await openThumb("tela-2.png");
     await click(nav("Próxima imagem") as HTMLElement);
     await settle(4);
     expect(title()).toBe("tela-3.png");
     expect(place()).toBe("3 de 4");
-    expect(dialog().querySelector(".ac-details__subtitle")?.textContent).toContain(keepWhole(formatBytes("pt-BR", 7)));
     await press("ArrowRight");
     expect(title()).toBe("tela-4.png");
     expect(place()).toBe("4 de 4");
@@ -157,7 +165,7 @@ describe("moving through a message's pictures in the viewer", () => {
     expect(title()).toBe("tela-1.png");
     expect(place()).toBe("1 de 4");
     expect(nav("Imagem anterior")).toBeNull();
-    expect(dialog().querySelector(".artifact-viewer")?.getAttribute("data-moved")).toBe("prev");
+    expect(dialog().querySelector(".lightbox__stage")?.getAttribute("data-moved")).toBe("prev");
   });
 
   test("the focus stays in the viewer: the button that runs out hands it to the other one", async () => {
@@ -237,20 +245,90 @@ describe("moving through a message's pictures in the viewer", () => {
     expect(scaleOf(img)).toBeCloseTo(1 / 3);
   });
 
-  test("on a phone's sheet, 2 de 4 leads the line under the title: no room beside it", async () => {
+  test("on a phone, 2 de 4 stays on top and Baixar is the screen's one wide button under the bar", async () => {
     const media = spyOn(window, "matchMedia").mockImplementation(
       (q: string) =>
-        ({ matches: q === "(max-width: 640px)", media: q, addEventListener() {}, removeEventListener() {} }) as never,
+        ({ matches: q === "(max-width: 760px)", media: q, addEventListener() {}, removeEventListener() {} }) as never,
     );
     try {
       await channelWith(FOUR());
       await openThumb("tela-2.png");
-      expect(place()).toBeNull();
-      expect(dialog().querySelector(".ac-details__subtitle")?.textContent).toStartWith("2 de 4 · Arquivo · ");
-      expect(nav("Próxima imagem")).toBeTruthy();
+      expect(place()).toBe("2 de 4");
+      const download = within(dialog()).getByRole("button", { name: "Baixar" });
+      expect(download.classList.contains("lightbox__download")).toBe(true);
+      expect(dialog().querySelector(".lightbox__bar")?.contains(download)).toBe(false);
     } finally {
       media.mockRestore();
     }
+  });
+
+  test("the strip at the foot opens any picture of the message straight away", async () => {
+    await channelWith(FOUR());
+    await openThumb("tela-1.png");
+    const strip = dialog().querySelector(".lightbox__strip") as HTMLElement;
+    const tiles = within(strip).getAllByRole("button");
+    expect(tiles).toHaveLength(4);
+    expect(tiles[0]?.getAttribute("aria-current")).toBe("true");
+    await click(tiles[3] as HTMLElement);
+    await settle(4);
+    expect(title()).toBe("tela-4.png");
+    expect(place()).toBe("4 de 4");
+    expect(dialog().querySelector(".lightbox__stage")?.getAttribute("data-moved")).toBe("next");
+  });
+
+  test("nothing over the picture by itself: the lens waits for the magnifier", async () => {
+    await channelWith(FOUR());
+    await openThumb("tela-1.png");
+    await load();
+    const stage = dialog().querySelector(".izoom__stage") as HTMLElement;
+    await act(async () =>
+      fireEvent.pointerMove(stage, { pointerId: 1, pointerType: "mouse", clientX: 600, clientY: 300 }),
+    );
+    expect(dialog().querySelector(".izoom__lens")).toBeNull();
+    expect(dialog().querySelector(".lightbox__info")).toBeNull();
+  });
+
+  test("a picture made in Mídia: Variar, Editar and Virar vídeo in the bar, ⓘ shows the request, model, format and cost", async () => {
+    await channelWith(FOUR(), (state, api, ids) => {
+      state.authConfig = { ...state.authConfig, zimMedia: true };
+      const seedream = { id: "seedream-5-5", kind: "image", label: "Seedream 5.5" };
+      api.media = {
+        overview: async () => ({ balance: 5000, models: [seedream], packs: [], canTopUp: false }),
+        generations: async () => [],
+      } as unknown as MediaApi;
+      const get = api.artifacts.get;
+      api.artifacts.get = async (orgId, id, version) => {
+        const a = await get(orgId, id, version);
+        if (id !== ids["tela-1.png"]) return a;
+        return {
+          ...a,
+          generation: {
+            id: "g-1",
+            kind: "image",
+            model: "seedream-5-5",
+            prompt: "Um pôr do sol sobre montanhas, luz quente, estilo editorial",
+            quality: "2K",
+            aspect: "16:9",
+            seconds: null,
+            credits: 12,
+            agentId: ATLAS_ID,
+            createdAt: new Date().toISOString(),
+          },
+        };
+      };
+    });
+    await openThumb("tela-1.png");
+    const bar = within(dialog()).getByRole("toolbar", { name: "Ações da imagem" });
+    for (const name of ["Variar", "Editar", "Virar vídeo", "Baixar"])
+      expect(within(bar).getByRole("button", { name })).toBeTruthy();
+    expect(dialog().querySelector(".lightbox__info")).toBeNull();
+    await click(within(bar).getByRole("button", { name: "Detalhes" }));
+    await settle(3);
+    const info = dialog().querySelector(".lightbox__info") as HTMLElement;
+    expect(info.querySelector(".lightbox__prompt")?.textContent).toContain("pôr do sol");
+    expect(info.textContent).toContain("Seedream 5.5");
+    expect(info.textContent).toContain("16:9 · 2K");
+    expect(within(info).getByRole("button", { name: "Copiar pedido" })).toBeTruthy();
   });
 
   test("Esc still closes the viewer", async () => {
@@ -273,6 +351,7 @@ describe("moving through a message's pictures in the viewer", () => {
     expect(nav("Próxima imagem")).toBeNull();
     await press("ArrowRight");
     expect(title()).toBe("tela-1.png");
-    expect(dialog().querySelector(".artifact-viewer")?.hasAttribute("data-moved")).toBe(false);
+    expect(dialog().querySelector(".lightbox__stage")?.hasAttribute("data-moved")).toBe(false);
+    expect(dialog().querySelector(".lightbox__strip")).toBeNull();
   });
 });

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
 import { ApiError } from "../api/http";
@@ -89,6 +89,28 @@ export const useMediaGeneration = (orgId: string, id: string) => {
   });
 };
 
+/**
+ * Every generation one reply holds the place of, in its order (the reply's card shows them as one gallery, with their
+ * credits summed): each asked again while it runs, as `useMediaGeneration`, sharing its cache.
+ */
+export const useMediaGenerationsOf = (orgId: string, ids: readonly string[]) => {
+  const api = useApi();
+  return useQueries({
+    queries: ids.map((id) => ({
+      queryKey: mediaKeys.generation(orgId, id),
+      queryFn: () => mediaOf(api).generation(orgId, id),
+      refetchInterval: (q: { state: { data?: MediaGenerationView } }) =>
+        q.state.data?.status === "running"
+          ? q.state.data.kind === "image"
+            ? MEDIA_IMAGE_POLL_MS
+            : MEDIA_RUNNING_POLL_MS
+          : false,
+      meta: { quiet: true },
+    })),
+    combine: (results) => results.map((r) => r.data),
+  });
+};
+
 /** What a reply holds the place of while it is made (`meta.generations`), as the server wrote it. */
 export function pendingGenerationsOf(meta: unknown): { id: string; kind: "image" | "video"; aspect?: string }[] {
   const list = meta && typeof meta === "object" ? (meta as { generations?: unknown }).generations : null;
@@ -152,6 +174,8 @@ export const useMediaTopup = (orgId: string) => {
   });
 };
 
+const TOPUP_ASKS = (35 * 60_000) / 4_000;
+
 /** A top-up back from Mercado Pago: checked until Mercado Pago says yes or no (the server asks it). */
 export const useMediaTopupStatus = (orgId: string, id: string | null) => {
   const api = useApi();
@@ -167,7 +191,9 @@ export const useMediaTopupStatus = (orgId: string, id: string | null) => {
       return r;
     },
     enabled: id !== null,
-    refetchInterval: (q) => (q.state.data?.topup.status === "pending" ? 4_000 : false),
+    // Every 4 s while pending, for as long as Mercado Pago's checkout lives (30 minutes) and a little more.
+    refetchInterval: (q) =>
+      q.state.data?.topup.status === "pending" && q.state.dataUpdateCount < TOPUP_ASKS ? 4_000 : false,
     retry: false,
   });
 };

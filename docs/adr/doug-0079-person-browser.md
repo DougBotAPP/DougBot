@@ -150,3 +150,28 @@ it navigated that tab with no new one; a marked spot was read back by the agent;
 restart showed "Reconectando…" for about 3 s and the next reply arrived live; at a store's sign-in it handed the tab
 over, and after the person signed in and tapped Continuar it read the open order. Recorded again on real sites
 (a public order form, Wikipedia, GitHub's sign-in).
+
+## Addendum 2026-12-08: the permissions come with the install
+
+The panel's Allow did nothing in a Chrome installed from the store: it asked Chrome for `debugger` as an optional
+permission, and Chrome refuses that one (`permissions.request` fails with "Only permissions specified in the manifest
+may be requested"). The checks above had granted it up front, so they never took that path.
+
+- `debugger` and every site (`host_permissions: ["<all_urls>"]`) are install-time permissions. Chrome names both in its
+  install prompt (an update that adds them waits for the person's yes in Chrome). Allow is the person's yes inside the
+  extension and asks Chrome for nothing. `apps/extension/test/manifest.test.ts` holds the manifest to it.
+- The setup page's "Abrir painel lateral" knows its tab before the click: a tabs query awaited first lost the click,
+  and Chrome opened no panel.
+- When the panel's tab is a Chrome or extension page (the setup page, a new tab), an agent's first `open` navigates it
+  with the tabs API, where Chrome lets no debugger in, and the work goes on from the site.
+
+Checked in a real side panel with nothing granted by hand: the setup page's button opened the panel, a request sent
+from that tab asked to use it, Allow turned into "Doug está usando suas abas", the agent opened Wikipedia in that same
+tab and answered, Marcar started on the site, and the toolbar icon opened the panel on a site and on the setup page.
+
+## Addendum 2026-12-08: the panel's look
+
+The panel reads as the product, not a form: drawn icons (`apps/extension/src/icons.ts`) in place of type glyphs, the
+agent's photo or the Doug's own mark as its face, the page and the agent's work as cards under the head, a first look
+with the usual work as four tiles, the run's steps on a line, and the composer as a card over the conversation's foot.
+Only the identity's tokens (`dougbot-tokens.css`) and the fonts already packed; the kit's heights and radii hold.

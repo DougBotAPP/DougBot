@@ -22,6 +22,7 @@ import {
   setWhatsAppChatAgent,
   updateWhatsAppAccount,
   WHATSAPP_AGENT_JOB,
+  WHATSAPP_AGENT_LATE_MS,
   type WhatsAppAgentAnswer,
   type WhatsAppAgentDeps,
   whatsappAgentState,
@@ -40,6 +41,11 @@ afterEach(() => {
 });
 
 const ANA = "5511999990000@s.whatsapp.net";
+/** The conversation's note as stored. */
+const storedNote = async () => (await f.db.select().from(schema.whatsappChats))[0]?.agentNote ?? "";
+/** The notices that a WhatsApp conversation waits on a person. */
+const needsOf = () =>
+  f.db.select().from(schema.notifications).where(eq(schema.notifications.kind, "whatsapp_needs_person"));
 const answerOf = (answer: Partial<WhatsAppAgentAnswer>) => () => ({
   chunks: [JSON.stringify({ action: "reply", messages: [], note: "", ...answer })],
 });
@@ -431,18 +437,42 @@ describe("handing over", () => {
     expect([(await chat())?.agent, (await chat())?.agentNote]).toEqual(["quiet", ""]);
   });
 
-  test("an AI account that doesn't answer is tried again, and on the last try the conversation goes to a person", async () => {
+  test("an AI that doesn't answer is tried again later, then its people hear it: the conversation stays the agent's", async () => {
     f = await setup({ reply: () => new Error("provider down") });
     const { gateway, deps, hears, chat } = await answering();
     const job = await hears("oi");
     if (!job) throw new Error("no job queued");
     await expect(answerWhatsAppChat(deps, job)).rejects.toThrow();
-    expect((await chat())?.agent).toBe("on");
     expect(await answerWhatsAppChat(deps, job, { finalAttempt: true })).toBe("failed");
-    expect((await chat())?.agent).toBe("person");
-    // Why it failed is kept for whoever opens the conversation.
-    expect((await chat())?.agentNote).toStartWith("failed: ");
+    // Never left to a person for a failure: one more try a few minutes later, nobody told yet.
+    expect((await chat())?.agent).toBe("on");
+    // Why it failed is kept for whoever looks (the apps show it only once the conversation waits on a person).
+    expect(await storedNote()).toStartWith("failed: ");
+    const later = (await f.db.select().from(schema.outbox).where(eq(schema.outbox.kind, WHATSAPP_AGENT_JOB))).find(
+      (j) => j.payload.late === true,
+    );
+    expect(later?.payload.messageId).toBe(job.messageId);
+    expect(later && later.nextAttemptAt.getTime() - Date.now()).toBeGreaterThan(WHATSAPP_AGENT_LATE_MS - 60_000);
+    expect(await needsOf()).toHaveLength(0);
+    // The later try fails too: its people hear it once, the conversation still the agent's.
+    expect(await answerWhatsAppChat(deps, job, { finalAttempt: true, late: true })).toBe("failed");
+    expect((await chat())?.agent).toBe("on");
+    const [notice] = await needsOf();
+    expect([notice?.userId, notice?.latest.reason, notice?.source.chatId]).toEqual([f.owner.id, "failed", job.chatId]);
     expect(gateway.calls.some((c) => c.op === "send")).toBe(false);
+  });
+
+  test("a handoff tells the number's people once; answering there settles it", async () => {
+    f = await setup({ reply: answerOf({ action: "handoff", messages: [], note: "Pediu reembolso" }) });
+    const { deps, account, hears } = await answering();
+    const job = await hears("quero meu dinheiro de volta");
+    if (!job) throw new Error("no job queued");
+    expect(await answerWhatsAppChat(deps, job)).toBe("handoff");
+    const [notice] = await needsOf();
+    expect([notice?.latest.reason, notice?.source.accountId, notice?.waiting]).toEqual(["handoff", account.id, true]);
+    expect(notice?.doneAt).toBeNull();
+    await sendWhatsAppText(deps, f.owner.id, f.org.id, account.id, { chatId: job.chatId, text: "Oi, é o Diego" });
+    expect((await needsOf())[0]?.doneAt).not.toBeNull();
   });
 
   test("an answer that isn't in the shape asked for sends nothing", async () => {
@@ -456,7 +486,7 @@ describe("handing over", () => {
 });
 
 describe("an agent that thinks with a plan", () => {
-  test("its computer answers once with every tool off, on the model the agent uses; busy is tried again later", async () => {
+  test("its computer answers once with every tool off, on the model the agent uses; busy with nothing else is tried again later", async () => {
     f = await setup();
     const paired = await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, {
       name: "Servidor",
@@ -489,6 +519,8 @@ describe("an agent that thinks with a plan", () => {
       },
     } as unknown as NonNullable<WhatsAppAgentDeps["machines"]>;
     const { gateway, deps, hears } = await answering({ machines });
+    // No key of the workspace's to answer in its place: the answer waits for the plan.
+    await f.db.update(schema.providerCredentials).set({ revokedAt: new Date() });
     const job = await hears("oi");
     if (!job) throw new Error("no job queued");
     await expect(answerWhatsAppChat(deps, job)).rejects.toThrow("busy");
@@ -514,7 +546,7 @@ describe("never without an AI: the person's stand-in accounts, then the workspac
   const FIRST = "0193aaaa-bbbb-7ccc-8ddd-eeeeffff0012";
   const SECOND = "0193aaaa-bbbb-7ccc-8ddd-eeeeffff0013";
 
-  async function onPlan(online: (machineId: string) => boolean, house?: HouseAi) {
+  async function onPlan(online: (machineId: string) => boolean, house?: HouseAi, busy = false) {
     f = await setup({ reply: answerOf({ messages: ["Pela chave."] }), ...(house ? { house } : {}) });
     const pair = async (name: string) =>
       (await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, { name, ...RUNNER, exec: true }))
@@ -549,6 +581,7 @@ describe("never without an AI: the person's stand-in accounts, then the workspac
       }),
       call: async (id: string, request: Record<string, unknown>) => {
         asked.push({ ...request, machineId: id });
+        if (busy) return { busy: true };
         return {
           json: { action: "reply", messages: [`Por ${String(request.account)}.`], note: "" },
           usage: { input: 50, output: 5, cacheRead: 0, cacheWrite: 0 },
@@ -615,14 +648,25 @@ describe("never without an AI: the person's stand-in accounts, then the workspac
     expect(charged).toEqual(usage.map((u) => u.id));
   });
 
-  test("nothing can think: it stays quiet and, at its last try, hands the conversation to its people", async () => {
+  test("its own plan busy at its own work: the workspace's key answers at once, nothing waits", async () => {
+    // The plan of an agent that works all day is nearly always busy: waiting for it ended every call in a handoff.
+    const { gateway, deps, hears, asked } = await onPlan(() => true, undefined, true);
+    const job = await hears("oi");
+    if (!job) throw new Error("no job queued");
+    expect(await answerWhatsAppChat(deps, job)).toBe("reply");
+    expect(gateway.last("send")?.text).toBe("Pela chave.");
+    expect(asked.map((a) => a.account)).toEqual([OWN, FIRST, SECOND]);
+    expect(f.provider.calls).toHaveLength(1);
+  });
+
+  test("nothing can think: it stays quiet, and its last try leaves the conversation the agent's", async () => {
     const { gateway, deps, hears, chat } = await onPlan(() => false);
     await f.db.update(schema.providerCredentials).set({ revokedAt: new Date() });
     const job = await hears("oi");
     if (!job) throw new Error("no job queued");
     await expect(answerWhatsAppChat(deps, job)).rejects.toThrow("isn't answering");
     expect(await answerWhatsAppChat(deps, job, { finalAttempt: true })).toBe("failed");
-    expect((await chat())?.agent).toBe("person");
+    expect((await chat())?.agent).toBe("on");
     expect(gateway.calls.some((c) => c.op === "send")).toBe(false);
   });
 });
@@ -799,16 +843,16 @@ describe("model failover and empty-turn retry (ADR doug-0094)", () => {
     expect(gateway.last("send")?.text).toBe("Oi! Tudo ótimo por aqui.");
   });
 
-  test("2nd consecutive empty answer hands over immediately without burning outbox retries", async () => {
+  test("2nd consecutive empty answer stops at once without burning outbox retries", async () => {
     f = await setup({ reply: () => ({ chunks: ["   "] }) });
     const { gateway, deps, hears, chat } = await answering();
     const job = await hears("oi");
     if (!job) throw new Error("no job queued");
-    // Even without finalAttempt, PermanentJobError hands over on the 2nd empty reply.
+    // Even without finalAttempt, PermanentJobError stops on the 2nd empty reply (tried once more later).
     expect(await answerWhatsAppChat(deps, job)).toBe("failed");
     expect(f.provider.calls).toHaveLength(2);
-    expect((await chat())?.agent).toBe("person");
-    expect((await chat())?.agentNote).toContain("empty_reply");
+    expect((await chat())?.agent).toBe("on");
+    expect(await storedNote()).toContain("empty_reply");
     expect(gateway.calls.some((c) => c.op === "send")).toBe(false);
   });
 

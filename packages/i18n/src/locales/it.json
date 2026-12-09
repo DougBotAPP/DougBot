@@ -1032,7 +1032,6 @@
         "question": "Ha fatto una domanda"
       }
     },
-    "listOptions": "Opzioni dell'elenco",
     "rowOptions": "Opzioni per {{name}}",
     "conversations": "Conversazioni",
     "folders": {
@@ -4276,6 +4275,10 @@
       "onlyMe": "Passa a Solo io",
       "done": "Ora solo tu usi questo piano."
     },
+    "whatsappNeeds": {
+      "giveBack": "Restituisci all’agente",
+      "givenBack": "L’agente risponde di nuovo a questa conversazione."
+    },
     "teamWatch": {
       "sign_in_one": "L'accesso di {{names}} è terminato.",
       "sign_in_many": "Gli accessi di {{names}} sono terminati.",
@@ -4423,6 +4426,8 @@
       "routineWaitingPlan": "<b>{{name}}</b> aspetta che il suo piano si azzeri per eseguire una routine",
       "planResetUnknown": "{{plan}} non ha detto quando si azzera il limite. Il lavoro di <b>{{name}}</b> è ancora in attesa.",
       "aiLimit": "Il tuo account <b>{{name}}</b> ha raggiunto il limite. Gli agenti su questo account si sono fermati.",
+      "whatsappNeedsPerson": "<b>{{name}}</b> ti ha passato la conversazione WhatsApp con <b>{{chat}}</b>",
+      "whatsappUnanswered": "<b>{{name}}</b> non è riuscito a rispondere a <b>{{chat}}</b> su WhatsApp",
       "catchUpClosed_one": "<b>{{name}}</b> è tornato e ha saltato {{count}} conversazione che non aveva bisogno di risposta",
       "catchUpClosed_many": "<b>{{name}}</b> è tornato e ha saltato {{count}} conversazioni che non avevano bisogno di risposta",
       "catchUpClosed_other": "<b>{{name}}</b> è tornato e ha saltato {{count}} conversazioni che non avevano bisogno di risposta",
@@ -24057,6 +24062,26 @@
     "short": "Costa {{price}}, il portafoglio ha {{balance}}",
     "generate": "Genera",
     "useInMedia": "Usa in Media",
+    "making": "In generazione",
+    "makingImage": "Sto generando la tua immagine",
+    "makingVideo": "Sto generando il tuo video",
+    "prevItem": "Precedente",
+    "nextItem": "Successivo",
+    "viewerActions": "Azioni sull’immagine",
+    "viewerVary": "Varia",
+    "viewerEdit": "Modifica",
+    "viewerToVideo": "Trasforma in video",
+    "viewerDetails": "Dettagli",
+    "viewerHideDetails": "Chiudi dettagli",
+    "viewerPrompt": "Richiesta",
+    "viewerCopyPrompt": "Copia richiesta",
+    "viewerPromptCopied": "Richiesta copiata",
+    "viewerModel": "Modello",
+    "viewerFormat": "Formato",
+    "viewerLength": "Durata",
+    "viewerCost": "Costo",
+    "viewerStrip": "Altre immagini",
+    "viewerNotGenerated": "Questo file non è stato creato in Media.",
     "generateFor": "Genera · {{price}} crediti",
     "isNew": "Nuovo",
     "modelPriceImage": "{{price}} crediti",

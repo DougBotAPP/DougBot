@@ -6,8 +6,8 @@ export const GHOST_NAMES = ["58%", "72%", "46%", "64%", "52%"];
 const GHOST_LINES = ["84%", "66%", "78%", "58%", "70%"];
 
 /**
- * The conversations still on their way: the Doug's tile and five rows shaped and spaced as the real ones (a 56 tile,
- * 44 faces in 60 rows), so what arrives takes their places without a jump.
+ * The conversations still on their way: the Doug's line and five rows shaped and spaced as the real ones (a 52 tile in
+ * a line of 68, 44 faces in rows of 60, the words on one edge), so what arrives takes their places without a jump.
  */
 export function ConversationsLoading() {
   const { t } = useTranslation();
@@ -22,11 +22,14 @@ export function ConversationsLoading() {
 export function ConversationsGhost() {
   return (
     <span className="lab-side__loading">
-      <span className="lab-side__doug lab-side__ghost-doug">
-        <Skeleton shape="block" width={56} height={56} className="lab-side__ghost-tile" />
-        <Skeleton width={48} />
+      <span className="lab-side__doug">
+        <Skeleton shape="block" width={52} height={52} className="lab-side__ghost-tile" />
+        <span className="lab-side__ghost-text">
+          <Skeleton width={56} />
+          <Skeleton width="76%" />
+        </span>
       </span>
-      <span className="lab-side__section">
+      <span className="lab-side__list">
         {GHOST_NAMES.map((name, i) => (
           <span key={name} className="lab-side__row">
             <Skeleton shape="circle" width={44} height={44} />

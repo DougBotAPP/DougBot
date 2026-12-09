@@ -332,6 +332,25 @@ export interface SidebarView {
    * id>`, one category per conversation.
    */
   folders: SidebarFolder[];
+  /**
+   * The pages the person keeps on the rail beside the conversations, in their order (docs/adr/doug-0045-simple-mode.md,
+   * addendum 2026-12-08): page ids the apps know (`RAIL_PAGES` in packages/client/src/lib/rail-pages.ts), the rest
+   * under "…". `null` until the person chooses: the apps' default.
+   */
+  rail: string[] | null;
+}
+
+/** At most this many pages on the rail, each id this long. */
+export const SIDEBAR_RAIL_LIMIT = 30;
+const RAIL_ID = /^[a-zA-Z][\w-]{0,39}$/;
+
+/** The rail's pages once each, ids the apps could know; anything else is never saved. */
+function railOf(raw: unknown): string[] | null {
+  if (!Array.isArray(raw)) return null;
+  return [...new Set(raw.filter((x): x is string => typeof x === "string" && RAIL_ID.test(x)))].slice(
+    0,
+    SIDEBAR_RAIL_LIMIT,
+  );
 }
 
 export interface SidebarFolder {
@@ -403,6 +422,7 @@ export function sidebarViewOf(raw: unknown): SidebarView {
     pins,
     hiddenAgents,
     folders: foldersOf(v.folders),
+    rail: railOf(v.rail),
   };
 }
 
@@ -418,26 +438,30 @@ export async function mySidebarView(db: Database, orgId: string, userId: string)
 
 /**
  * Replaces the person's sidebar view in this workspace; the tools' places and both orders stay. A field an older app
- * doesn't send (`hiddenAgents`, `folders`: it doesn't know them) keeps what was saved: pinning a conversation on an
- * older phone never empties the person's categories or the agents they hid (the owner's pass of 4 December 2026).
+ * doesn't send (`hiddenAgents`, `folders`, `rail`: it doesn't know them) keeps what was saved: pinning a conversation
+ * on an older phone never empties the person's categories, the agents they hid or their rail (the owner's pass of 4
+ * December 2026). `rail: null` sent on purpose goes back to the default.
  */
 export async function setMySidebarView(
   db: Database,
   orgId: string,
   userId: string,
   // `hiddenAgents` and `folders` may be left out and `agentSort` be the old default (older apps).
-  view: Omit<SidebarView, "hiddenAgents" | "agentSort" | "folders"> & {
+  view: Omit<SidebarView, "hiddenAgents" | "agentSort" | "folders" | "rail"> & {
     agentSort: AgentSort | typeof LEGACY_AGENT_SORT;
     hiddenAgents?: string[];
     folders?: SidebarFolder[];
+    rail?: string[] | null;
   },
 ): Promise<SidebarView> {
   await requirePermission(db, userId, orgId, "read");
-  const saved = view.hiddenAgents && view.folders ? null : await mySidebarView(db, orgId, userId);
+  const saved =
+    view.hiddenAgents && view.folders && view.rail !== undefined ? null : await mySidebarView(db, orgId, userId);
   const clean = sidebarViewOf({
     ...view,
     hiddenAgents: view.hiddenAgents ?? saved?.hiddenAgents,
     folders: view.folders ?? saved?.folders,
+    rail: view.rail === undefined ? saved?.rail : view.rail,
   });
   const items = organizationMembers.sidebarItems;
   await db

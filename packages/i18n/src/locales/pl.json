@@ -1061,7 +1061,6 @@
         "question": "Zadał pytanie"
       }
     },
-    "listOptions": "Opcje listy",
     "rowOptions": "Opcje dla {{name}}",
     "conversations": "Rozmowy",
     "folders": {
@@ -4468,6 +4467,10 @@
       "onlyMe": "Zmień na Tylko ja",
       "done": "Teraz tylko Ty używasz tego planu."
     },
+    "whatsappNeeds": {
+      "giveBack": "Oddaj agentowi",
+      "givenBack": "Agent znów odpowiada w tej rozmowie."
+    },
     "teamWatch": {
       "sign_in_one": "Logowanie do {{names}} wygasło.",
       "sign_in_few": "Logowania do {{names}} wygasły.",
@@ -4630,6 +4633,8 @@
       "routineWaitingPlan": "<b>{{name}}</b> czeka na odnowienie limitu planu, by uruchomić rutynę",
       "planResetUnknown": "{{plan}} nie podaje, kiedy odnowi się limit. Praca <b>{{name}}</b> nadal czeka.",
       "aiLimit": "Twoje konto <b>{{name}}</b> osiągnęło limit. Agenci na nim się zatrzymali.",
+      "whatsappNeedsPerson": "<b>{{name}}</b> przekazał Ci rozmowę na WhatsAppie z <b>{{chat}}</b>",
+      "whatsappUnanswered": "<b>{{name}}</b> nie zdołał odpowiedzieć <b>{{chat}}</b> na WhatsAppie",
       "catchUpClosed_one": "<b>{{name}}</b> wrócił i pominął {{count}} rozmowę, która nie wymagała odpowiedzi",
       "catchUpClosed_few": "<b>{{name}}</b> wrócił i pominął {{count}} rozmowy, które nie wymagały odpowiedzi",
       "catchUpClosed_many": "<b>{{name}}</b> wrócił i pominął {{count}} rozmów, które nie wymagały odpowiedzi",
@@ -24680,6 +24685,26 @@
     "short": "Kosztuje {{price}}, w portfelu jest {{balance}}",
     "generate": "Generuj",
     "useInMedia": "Użyj w Mediach",
+    "making": "Generowanie",
+    "makingImage": "Generuję twój obraz",
+    "makingVideo": "Generuję twój film",
+    "prevItem": "Poprzedni",
+    "nextItem": "Następny",
+    "viewerActions": "Działania na obrazie",
+    "viewerVary": "Wariant",
+    "viewerEdit": "Edytuj",
+    "viewerToVideo": "Zrób z tego wideo",
+    "viewerDetails": "Szczegóły",
+    "viewerHideDetails": "Zamknij szczegóły",
+    "viewerPrompt": "Polecenie",
+    "viewerCopyPrompt": "Kopiuj polecenie",
+    "viewerPromptCopied": "Skopiowano polecenie",
+    "viewerModel": "Model",
+    "viewerFormat": "Format",
+    "viewerLength": "Długość",
+    "viewerCost": "Koszt",
+    "viewerStrip": "Inne obrazy",
+    "viewerNotGenerated": "Ten plik nie powstał w Mediach.",
     "generateFor": "Generuj · {{price}} kredytów",
     "isNew": "Nowy",
     "modelPriceImage": "{{price}} kredytów",

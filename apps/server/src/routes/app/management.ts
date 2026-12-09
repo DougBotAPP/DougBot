@@ -67,6 +67,7 @@ import {
   SIDEBAR_ITEMS,
   SIDEBAR_PIN_LIMIT,
   SIDEBAR_PLACES,
+  SIDEBAR_RAIL_LIMIT,
   SIDEBAR_SECTIONS,
   type SidebarItem,
   START_PAGES,
@@ -1258,6 +1259,10 @@ export function managementRoutes(deps: AppDeps) {
           description:
             "Your own categories of conversations in the lab's sidebar, in order: each a name and its conversations as `a:<agent id>`, `p:<user id>` or `c:<channel id>`.",
         }),
+      rail: z.array(z.string().min(1).max(40)).max(SIDEBAR_RAIL_LIMIT).nullable().optional().openapi({
+        description:
+          'The pages you keep on the rail beside the conversations, in order (page ids such as `whatsapp` or `drive`); the rest wait under "…". `null` goes back to the default; left out, what you saved stays.',
+      }),
     })
     .openapi("SidebarView");
 

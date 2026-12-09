@@ -1029,7 +1029,6 @@
         "question": "Hizo una pregunta"
       }
     },
-    "listOptions": "Opciones de la lista",
     "rowOptions": "Opciones de {{name}}",
     "conversations": "Conversaciones",
     "folders": {
@@ -4246,6 +4245,10 @@
       "onlyMe": "Cambiar a Solo yo",
       "done": "Ahora solo tú usas este plan."
     },
+    "whatsappNeeds": {
+      "giveBack": "Devolver al agente",
+      "givenBack": "El agente vuelve a responder esta conversación."
+    },
     "teamWatch": {
       "sign_in_one": "El inicio de sesión de {{names}} terminó.",
       "sign_in_many": "Los inicios de sesión de {{names}} terminaron.",
@@ -4392,6 +4395,8 @@
       "routineWaitingPlan": "<b>{{name}}</b> espera que su plan se renueve para ejecutar una rutina",
       "planResetUnknown": "{{plan}} no dijo cuándo se renueva su límite. El trabajo de <b>{{name}}</b> sigue esperando.",
       "aiLimit": "Tu cuenta <b>{{name}}</b> llegó a su límite. Los agentes en ella se detuvieron.",
+      "whatsappNeedsPerson": "<b>{{name}}</b> te pasó la conversación de WhatsApp con <b>{{chat}}</b>",
+      "whatsappUnanswered": "<b>{{name}}</b> no pudo responder a <b>{{chat}}</b> en WhatsApp",
       "catchUpClosed_one": "<b>{{name}}</b> volvió y omitió {{count}} conversación que no necesitaba respuesta",
       "catchUpClosed_many": "<b>{{name}}</b> volvió y omitió {{count}} conversaciones que no necesitaban respuesta",
       "catchUpClosed_other": "<b>{{name}}</b> volvió y omitió {{count}} conversaciones que no necesitaban respuesta",
@@ -23914,6 +23919,26 @@
     "short": "Cuesta {{price}}, la billetera tiene {{balance}}",
     "generate": "Generar",
     "useInMedia": "Usar en Medios",
+    "making": "Generando",
+    "makingImage": "Generando tu imagen",
+    "makingVideo": "Generando tu video",
+    "prevItem": "Anterior",
+    "nextItem": "Siguiente",
+    "viewerActions": "Acciones de la imagen",
+    "viewerVary": "Variar",
+    "viewerEdit": "Editar",
+    "viewerToVideo": "Convertir en video",
+    "viewerDetails": "Detalles",
+    "viewerHideDetails": "Cerrar detalles",
+    "viewerPrompt": "Pedido",
+    "viewerCopyPrompt": "Copiar pedido",
+    "viewerPromptCopied": "Pedido copiado",
+    "viewerModel": "Modelo",
+    "viewerFormat": "Formato",
+    "viewerLength": "Duración",
+    "viewerCost": "Costo",
+    "viewerStrip": "Otras imágenes",
+    "viewerNotGenerated": "Este archivo no se generó en Medios.",
     "generateFor": "Generar · {{price}} créditos",
     "isNew": "Nuevo",
     "modelPriceImage": "{{price}} créditos",

@@ -973,7 +973,6 @@
         "question": "提了一个问题"
       }
     },
-    "listOptions": "列表选项",
     "rowOptions": "{{name}} 的选项",
     "conversations": "对话",
     "folders": {
@@ -3917,6 +3916,10 @@
       "onlyMe": "改为仅我自己",
       "done": "现在只有你使用这个套餐。"
     },
+    "whatsappNeeds": {
+      "giveBack": "交还给智能体",
+      "givenBack": "智能体会重新回复这个对话。"
+    },
     "teamWatch": {
       "sign_in_other": "{{names}} 的登录已失效。",
       "connector_other": "{{names}} 需要重新连接。",
@@ -4031,6 +4034,8 @@
       "routineWaitingPlan": "<b>{{name}}</b> 正在等待套餐额度重置后运行例行工作",
       "planResetUnknown": "{{plan}} 没有说明额度何时重置。<b>{{name}}</b> 的工作仍在等待。",
       "aiLimit": "你的账号 <b>{{name}}</b> 已达上限。使用它的智能体已停止。",
+      "whatsappNeedsPerson": "<b>{{name}}</b> 把与 <b>{{chat}}</b> 的 WhatsApp 对话交给了你",
+      "whatsappUnanswered": "<b>{{name}}</b> 无法在 WhatsApp 上回复 <b>{{chat}}</b>",
       "catchUpClosed_other": "<b>{{name}}</b> 已恢复，并跳过了 {{count}} 个无需回复的对话",
       "catchUpClosedAsker": "<b>{{name}}</b> 没有在 {{label}} 中回复：{{who}} 已经处理好了",
       "catchUpClosedAskerAny": "<b>{{name}}</b> 没有回复：{{who}} 已经处理好了",
@@ -22785,6 +22790,26 @@
     "short": "需要 {{price}}，钱包里有 {{balance}}",
     "generate": "生成",
     "useInMedia": "在媒体中使用",
+    "making": "生成中",
+    "makingImage": "正在生成你的图片",
+    "makingVideo": "正在生成你的视频",
+    "prevItem": "上一个",
+    "nextItem": "下一个",
+    "viewerActions": "图片操作",
+    "viewerVary": "变体",
+    "viewerEdit": "编辑",
+    "viewerToVideo": "做成视频",
+    "viewerDetails": "详情",
+    "viewerHideDetails": "关闭详情",
+    "viewerPrompt": "提示词",
+    "viewerCopyPrompt": "复制提示词",
+    "viewerPromptCopied": "已复制提示词",
+    "viewerModel": "模型",
+    "viewerFormat": "格式",
+    "viewerLength": "时长",
+    "viewerCost": "花费",
+    "viewerStrip": "其他图片",
+    "viewerNotGenerated": "此文件不是在媒体中生成的。",
     "generateFor": "生成 · {{price}} 积分",
     "isNew": "新",
     "modelPriceImage": "{{price}} 积分",

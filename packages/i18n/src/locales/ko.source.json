@@ -2543,9 +2543,6 @@
   "lab.home.reason.question": {
     "value": "Asked a question"
   },
-  "lab.listOptions": {
-    "value": "List options"
-  },
   "lab.rowOptions": {
     "value": "Options for {{name}}"
   },
@@ -10333,6 +10330,12 @@
   "notifications.planServes.done": {
     "value": "Only you use this plan now."
   },
+  "notifications.whatsappNeeds.giveBack": {
+    "value": "Give it back to the agent"
+  },
+  "notifications.whatsappNeeds.givenBack": {
+    "value": "The agent answers this conversation again."
+  },
   "notifications.teamWatch.sign_in": {
     "value": {
       "one": "The sign-in for {{names}} ended.",
@@ -10677,6 +10680,12 @@
   },
   "notifications.what.aiLimit": {
     "value": "Your account <b>{{name}}</b> reached its limit. The agents on it stopped."
+  },
+  "notifications.what.whatsappNeedsPerson": {
+    "value": "<b>{{name}}</b> handed the WhatsApp conversation with <b>{{chat}}</b> to you"
+  },
+  "notifications.what.whatsappUnanswered": {
+    "value": "<b>{{name}}</b> couldn't answer <b>{{chat}}</b> on WhatsApp"
   },
   "notifications.what.catchUpClosed": {
     "value": {
@@ -56173,6 +56182,66 @@
   },
   "mediaGen.useInMedia": {
     "value": "Use in Media"
+  },
+  "mediaGen.making": {
+    "value": "Generating"
+  },
+  "mediaGen.makingImage": {
+    "value": "Generating your image"
+  },
+  "mediaGen.makingVideo": {
+    "value": "Generating your video"
+  },
+  "mediaGen.prevItem": {
+    "value": "Previous"
+  },
+  "mediaGen.nextItem": {
+    "value": "Next"
+  },
+  "mediaGen.viewerActions": {
+    "value": "Picture actions"
+  },
+  "mediaGen.viewerVary": {
+    "value": "Vary"
+  },
+  "mediaGen.viewerEdit": {
+    "value": "Edit"
+  },
+  "mediaGen.viewerToVideo": {
+    "value": "Make a video"
+  },
+  "mediaGen.viewerDetails": {
+    "value": "Details"
+  },
+  "mediaGen.viewerHideDetails": {
+    "value": "Close details"
+  },
+  "mediaGen.viewerPrompt": {
+    "value": "Prompt"
+  },
+  "mediaGen.viewerCopyPrompt": {
+    "value": "Copy prompt"
+  },
+  "mediaGen.viewerPromptCopied": {
+    "value": "Prompt copied"
+  },
+  "mediaGen.viewerModel": {
+    "value": "Model"
+  },
+  "mediaGen.viewerFormat": {
+    "value": "Format"
+  },
+  "mediaGen.viewerLength": {
+    "value": "Length"
+  },
+  "mediaGen.viewerCost": {
+    "value": "Cost"
+  },
+  "mediaGen.viewerStrip": {
+    "value": "Other pictures"
+  },
+  "mediaGen.viewerNotGenerated": {
+    "value": "This file wasn't made in Media."
   },
   "mediaGen.generateFor": {
     "value": "Generate · {{price}} credits"

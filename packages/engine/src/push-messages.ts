@@ -150,6 +150,14 @@ function renderOne(locale: PushLocale, input: PushTextInput): { title: string; b
       return input.status === "empty"
         ? out(s.walletEmptyTitle, s.walletEmptyBody)
         : out(s.walletLowTitle(Math.max(0, Math.floor(input.credits ?? 0))), s.walletLowBody);
+    case "whatsapp_needs_person": {
+      // `title`: the conversation's name; `reason`: handed over, or its AI couldn't answer.
+      const chat = what || "WhatsApp";
+      return out(
+        s.whatsappNeedsPersonTitle(actor),
+        input.reason === "failed" ? s.whatsappFailedBody(chat) : s.whatsappHandedBody(chat),
+      );
+    }
     case "ai_limit":
       // `title`: the account's name.
       return out(s.aiLimitTitle(input.title?.trim() || "AI"), s.aiLimitBody);

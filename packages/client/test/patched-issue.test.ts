@@ -20,4 +20,9 @@ describe("a task changed on screen before the server answers", () => {
     const next = patchedIssue(issue, { assigneeIds: ["a"], assignees: ["a"] } as unknown as IssuePatch);
     expect(next).toEqual(issue);
   });
+  test("a file taken off leaves its attachments at once", () => {
+    const withFiles = { ...issue, artifacts: [{ id: "a1" }, { id: "a2" }] } as unknown as Issue;
+    const next = patchedIssue(withFiles, { removeFiles: ["a1"] });
+    expect(next.artifacts.map((f) => f.id)).toEqual(["a2"]);
+  });
 });

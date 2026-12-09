@@ -466,6 +466,7 @@ export type OpenTarget =
   | { to: "/org/$orgId/proposals" }
   | { to: "/org/$orgId/ai" }
   | { to: "/org/$orgId/wallet"; search?: { add: 1 } }
+  | { to: "/org/$orgId/whatsapp"; search: { account?: string; chat?: string } }
   | { to: "/org/$orgId/routines"; search?: { open: string } }
   | { to: "/org/$orgId/threads"; search: { tab: "missions" } }
   | { to: "/org/$orgId/settings/computers/$machineId"; params: { machineId: string } }
@@ -632,6 +633,9 @@ export function openTarget(
   // An account of theirs at its limit with agents stopped (ADR doug-0003, addendum 2026-11-27): Painel de IA, where
   // the agents' AI changes and the backup order is.
   if (n.kind === "ai_limit") return { to: "/org/$orgId/ai" };
+  // A WhatsApp conversation waits on a person (docs/adr/doug-0002-whatsapp-agent.md, addendum 2026-12-08): it.
+  if (n.kind === "whatsapp_needs_person")
+    return { to: "/org/$orgId/whatsapp", search: { account: s.accountId, chat: s.chatId } };
   // Someone gave an agent the person's plan: IA e uso, where their plans and the agents on them are.
   if (n.kind === "plan_lent" || n.kind === "plan_serves")
     return { to: "/org/$orgId/settings/$section", params: { section: "usage" } };

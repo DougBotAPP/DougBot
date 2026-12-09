@@ -68,3 +68,47 @@ off. On the phone, a switch at the top of the number's settings, saved with the 
   where they wrote last (two hours, `WHATSAPP_MIRROR_MS`).
 - The Doug's runs from WhatsApp count as the person's own in the app (budget, usage, audit), as any message of theirs.
 - A number with the Doug on for the team and the Doug as its agent behaves as before for members.
+
+## Addendum 2026-12-08: who you are and the rules, by talking
+
+Linking a phone to a member and changing how the agent behaves on WhatsApp were only screens. The workspace's people
+now do both in a conversation: in the app with the Doug, on WhatsApp in their own conversation with the number (a
+linked member reaches the Doug there, as above) or in a team group whose autopilot takes the team's members
+(doug-0161). Every change runs as the person behind the run; a run with nobody behind it (a routine, a client in a
+group) changes nothing.
+
+**Linking yourself takes a code** (`packages/engine/src/whatsapp/link-me.ts`). `whatsapp_link_me` gives the person a
+one-use code (`DOUG-XXXXXX`, 15 minutes, a row in `verifications`, a new code replacing their older one) and the
+numbers to send it to. The code sent from their phone in a one-to-one conversation with the number marks that
+contact as them (`member_user_id`), audited as `whatsapp.contact_set` with `by: "code"`, and is answered on WhatsApp;
+nobody else answers that message. It needs no approval: the code proves the app's session and the phone's number at
+once, which the screen's mark does not.
+
+**Or the Doug asks** (`packages/engine/src/whatsapp/ask-member.ts`). The first time a contact nobody marked writes to
+a number one to one, and the name its WhatsApp shows is one of the number's people (the whole name, else a first name
+only one of them has: `memberNamedLike`), the Doug asks that person in their conversation with it in the app: "the
+WhatsApp "Bruno" (+55…) just wrote to the number Comercial. Is it yours?", with Sim and Não (`block_actions`
+`whatsapp_is_me`/`whatsapp_not_me`, one choice, only that person presses). Sim marks the contact as them through
+`setWhatsAppContact`'s own rule and then says "Pronto" on WhatsApp (job `whatsapp.link_confirm`). The question goes
+to the app, never to WhatsApp: a "sim" typed on the phone would let anyone with the same name speak as them, while
+here WhatsApp proves the number and the app proves the person. Each conversation is asked about once (job
+`whatsapp.ask_member`, keyed by it), whatever the answer; a person who already has a WhatsApp on that number is not
+asked about another.
+
+**Linking someone else is sensitive.** `whatsapp_contact_member` marks a conversation as a member (or as no one)
+through `setWhatsAppContact`, with its rule (that member or who manages members), and asks a person in the app first,
+since it lets that phone speak as someone.
+
+**The rules.** `whatsapp_number_rules` reads and changes a number's instructions, agent on or off, auto or suggest,
+the Doug for the team and the quiet minutes after a person writes (`updateWhatsAppAccount`); `whatsapp_group_rules`
+reads and changes a group's autopilot, trigger, who may call it, allowed actions and instructions
+(`setWhatsAppGroupConfig`). Both keep the services' own check (`manage_connectors`), so a member who could not change
+them on the screen cannot by talking either; with nothing to change they only read.
+
+## Addendum 2026-12-08: on the web, the choice is among the number's settings
+
+The question stood over the conversations of a connected number, with Sim and Não, on every visit: one more line
+between a person and what they came to read, for a choice made once. On the web it is now a switch among the number's
+settings ("Configurar número", `NumberDialog`), "Falar com o Doug por este número", saved with the rest as on the
+phone (`PATCH …/whatsapp/accounts/{id}` with `teamDoug`, sent only when it changed). Who may change it and what it
+does are as before, and an older server that sends no `teamDoug` shows no switch.

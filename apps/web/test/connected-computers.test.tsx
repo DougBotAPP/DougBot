@@ -72,8 +72,7 @@ describe("uploaded files in the Drive", () => {
     await renderApp(`/org/${ORG_ID}/drive?artifact=${file.id}`, { api });
     await settle(8);
     const dialog = screen().getByRole("dialog", { name: "grafico.png" });
-    expect(dialog.textContent).toContain("Arquivo");
-    expect(dialog.querySelector(".ac-details__subtitle")?.textContent).toMatch(/7\s?(byte|B)/);
+    expect(dialog.querySelector(".lightbox__top")?.textContent).toMatch(/7\s?(byte|B)/);
     // The picture stays hidden (and nameless) until it has loaded and been fitted: its stage carries the name.
     const img = within(dialog).getByRole("group", { name: "Imagem: grafico.png" }).querySelector("img");
     // The viewer's light copy (2048 px at most); Baixar keeps the original.
@@ -189,7 +188,7 @@ describe("uploaded files in the Drive", () => {
     await click(open);
     await settle(4);
     const dialog = screen().getByRole("dialog", { name: long });
-    expect(dialog.querySelector(".ac-details__subtitle")?.textContent).toMatch(/7\s?(byte|B)/);
+    expect(dialog.querySelector(".lightbox__top")?.textContent).toMatch(/7\s?(byte|B)/);
   });
 
   test("SVG and other types are download-only; small text files show their text, read-only", async () => {
@@ -310,21 +309,23 @@ describe("uploaded files in the Drive", () => {
   });
 });
 
-test("a picture (an agent's screenshot): a big viewer, its details in the header, no file card, no versions", async () => {
+test("a picture (an agent's screenshot): the whole window, who made it on top, no file card, no versions", async () => {
   const api = createFakeApi(seedState());
   const file = await api.artifacts.upload(ORG_ID, png("tela.png"));
   await renderApp(`/org/${ORG_ID}/drive?artifact=${file.id}`, { api });
   await settle(8);
   const dialog = screen().getByRole("dialog", { name: "tela.png" });
-  expect(dialog.classList.contains("ac-details--xl")).toBe(true);
-  // The title, its icon and details on the bar with the buttons, the size among the details.
-  const bar = dialog.querySelector(".ac-details__bar") as HTMLElement;
-  expect(bar.querySelector(".ac-details__title")?.textContent).toBe("tela.png");
-  // Each fact whole (no-break spaces inside one): a narrow head breaks the line between facts.
-  expect(bar.querySelector(".ac-details__subtitle")?.textContent).toBe(
-    "Arquivo · Walter · sem\u00a0grupo · agora · 7\u00a0bytes",
-  );
+  expect(dialog.classList.contains("lightbox")).toBe(true);
+  // Who made it, when and how big on top, each fact whole (no-break spaces inside one).
+  const top = dialog.querySelector(".lightbox__top") as HTMLElement;
+  expect(top.querySelector(".lightbox__name")?.textContent).toBe("Walter");
+  expect(top.querySelector(".lightbox__when")?.textContent).toBe("agora · 7\u00a0bytes");
+  // Baixar leads the bar at its end; the details wait behind ⓘ, and a file no generation made says so there.
+  const bar = dialog.querySelector(".lightbox__bar") as HTMLElement;
   expect(within(bar).getByRole("button", { name: "Baixar" })).toBeTruthy();
+  expect(dialog.querySelector(".lightbox__info")).toBeNull();
+  await click(within(bar).getByRole("button", { name: "Detalhes" }));
+  expect(dialog.querySelector(".lightbox__info")?.textContent).toContain("Este arquivo não foi gerado na Mídia.");
   expect(dialog.querySelector(".file-view__head, .file-summary")).toBeNull();
   expect(within(dialog).queryByRole("button", { name: "Enviar nova versão" })).toBeNull();
   expect(within(dialog).queryByRole("navigation", { name: "Versões" })).toBeNull();

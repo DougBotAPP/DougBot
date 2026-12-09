@@ -1087,6 +1087,8 @@
       "routine_paused_other": "Rutinitas dijeda",
       "routine_stalled_other": "Rutinitas menunggu komputer",
       "agent_unreached_other": "Rutinitas tidak bisa memanggil agen",
+      "whatsapp_needs_person_other": "{{names}} menyerahkan percakapan dengan {{chat}} kepada Anda",
+      "whatsapp_unanswered_other": "{{names}} tidak bisa membalas {{chat}} di WhatsApp",
       "routine_waiting_plan_other": "Rutinitas menunggu paket direset",
       "plan_reset_unknown_other": "{{plan}} tidak menyebutkan kapan batasnya direset",
       "catch_up_closed_other": "{{names}} melewati {{count}} percakapan yang tidak perlu dijawab",

@@ -318,8 +318,10 @@ export function IssueDetails({
   }, [i.id]);
   const files = useIssueFileEntries(i, list);
   const [saved, flashSaved] = useSavedFlash();
-  // The files it was created with show under the description (prints, logs): the rest are in "Anexos".
-  const createdFiles = list.find((a) => a.event === "created")?.attachments ?? [];
+  // The files it was created with show under the description (prints, logs): the rest are in "Anexos". One taken off
+  // the task (its × in Anexos) leaves here too.
+  const linked = new Set(i.artifacts.map((f) => f.id));
+  const createdFiles = (list.find((a) => a.event === "created")?.attachments ?? []).filter((f) => linked.has(f.id));
   return (
     <div className="issue-details">
       <header className="issue-details__head">

@@ -998,7 +998,6 @@
         "question": "Hat eine Frage gestellt"
       }
     },
-    "listOptions": "Listenoptionen",
     "rowOptions": "Optionen für {{name}}",
     "conversations": "Unterhaltungen",
     "folders": {
@@ -4108,6 +4107,10 @@
       "onlyMe": "Auf Nur ich umstellen",
       "done": "Jetzt nutzt nur du dieses Abo."
     },
+    "whatsappNeeds": {
+      "giveBack": "Dem Agenten zurückgeben",
+      "givenBack": "Der Agent antwortet wieder in diesem Gespräch."
+    },
     "teamWatch": {
       "sign_in_one": "Die Anmeldung von {{names}} ist abgelaufen.",
       "sign_in_other": "Die Anmeldungen von {{names}} sind abgelaufen.",
@@ -4239,6 +4242,8 @@
       "routineWaitingPlan": "<b>{{name}}</b> wartet, bis sein Abo zurückgesetzt wird, um eine Routine auszuführen",
       "planResetUnknown": "{{plan}} hat nicht gesagt, wann das Limit zurückgesetzt wird. Die Arbeit von <b>{{name}}</b> wartet noch.",
       "aiLimit": "Dein Konto <b>{{name}}</b> hat sein Limit erreicht. Die Agenten darauf haben angehalten.",
+      "whatsappNeedsPerson": "<b>{{name}}</b> hat dir das WhatsApp-Gespräch mit <b>{{chat}}</b> übergeben",
+      "whatsappUnanswered": "<b>{{name}}</b> konnte <b>{{chat}}</b> auf WhatsApp nicht antworten",
       "catchUpClosed_one": "<b>{{name}}</b> ist zurück und hat {{count}} Unterhaltung übersprungen, die keine Antwort brauchte",
       "catchUpClosed_other": "<b>{{name}}</b> ist zurück und hat {{count}} Unterhaltungen übersprungen, die keine Antwort brauchten",
       "catchUpClosedAsker": "<b>{{name}}</b> hat in {{label}} nicht geantwortet: {{who}} hat sich schon darum gekümmert",
@@ -23304,6 +23309,26 @@
     "short": "Kostet {{price}}, im Guthaben sind {{balance}}",
     "generate": "Erstellen",
     "useInMedia": "In Medien verwenden",
+    "making": "Wird erstellt",
+    "makingImage": "Dein Bild wird erstellt",
+    "makingVideo": "Dein Video wird erstellt",
+    "prevItem": "Zurück",
+    "nextItem": "Weiter",
+    "viewerActions": "Bildaktionen",
+    "viewerVary": "Variieren",
+    "viewerEdit": "Bearbeiten",
+    "viewerToVideo": "Video daraus machen",
+    "viewerDetails": "Details",
+    "viewerHideDetails": "Details schließen",
+    "viewerPrompt": "Prompt",
+    "viewerCopyPrompt": "Prompt kopieren",
+    "viewerPromptCopied": "Prompt kopiert",
+    "viewerModel": "Modell",
+    "viewerFormat": "Format",
+    "viewerLength": "Länge",
+    "viewerCost": "Kosten",
+    "viewerStrip": "Weitere Bilder",
+    "viewerNotGenerated": "Diese Datei wurde nicht in Medien erstellt.",
     "generateFor": "Erstellen · {{price}} Credits",
     "isNew": "Neu",
     "modelPriceImage": "{{price}} Credits",

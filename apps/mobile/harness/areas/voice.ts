@@ -126,7 +126,18 @@ export const VOICE_FIXTURES: Fixture[] = [
   get("/whatsapp", {
     on: true,
     manage: true,
-    accounts: [{ id: WA, label: "Estúdio", mine: true, status: "connected", phone: "5511999990000", agentId: null }],
+    accounts: [
+      {
+        id: WA,
+        label: "Estúdio",
+        mine: true,
+        status: "connected",
+        phone: "5511999990000",
+        agentId: null,
+        // The conversation reads the agent's quiet time from it: without it the screen doesn't open.
+        agentStyle: { waitSeconds: 20, pace: "natural", messages: 2, quietMinutes: 60 },
+      },
+    ],
   }),
   get(`/whatsapp/accounts/${ID}/chats`, { chats: [CHAT], next: null }),
   get(`/whatsapp/accounts/${ID}/chats/${ID}/messages`, { chat: CHAT, messages: MESSAGES, next: null }),

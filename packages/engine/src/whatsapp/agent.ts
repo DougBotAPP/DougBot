@@ -39,6 +39,7 @@ import type { ModelGateway } from "../gateway";
 import { checkGuardrailPause } from "../guardrails";
 import { houseThinker } from "../house-ai";
 import type { MachineCaller } from "../machine-hub";
+import { notifyWhatsAppNeedsPerson, resolveWhatsAppNeedsPerson } from "../notification-producers";
 import { can, getMembership, requireActiveMembership } from "../organizations";
 import { enqueue, PermanentJobError } from "../outbox";
 import { rightHandId } from "../right-hand";
@@ -743,7 +744,8 @@ async function onTheKey(deps: Pick<WhatsAppAgentDeps, "db" | "models">, agent: A
  * one order (`whatsappStandIns`); (c) the workspace's API key (`onTheKey`); (d) the house AI where the workspace has
  * it on (docs/adr/doug-0047-house-ai.md); (e) nothing: it throws, and the caller
  * hands the conversation to its people (`handOver`). Answers the plan's JSON or the model's text, for the caller to
- * check; usage is recorded either way. Throws `WhatsAppAgentBusy` while its own plan's account is taken.
+ * check; usage is recorded either way. Its own plan's account taken (`busy`) is no failure: the rest of the line is
+ * asked at once, and `WhatsAppAgentBusy` is thrown only when none of it answers.
  */
 async function thinkOnceTracked(
   deps: Pick<WhatsAppAgentDeps, "db" | "models" | "machines">,
@@ -828,16 +830,20 @@ async function thinkOnceTracked(
         effort: agent.brainEffort,
       };
       const own = await routeOnce(deps, agent, seat, input).catch((error: Error) => error);
-      if (own === "busy") throw new WhatsAppAgentBusy();
-      if (own !== "away" && !(own instanceof Error)) {
+      if (own === "busy") {
+        // Its plan is at work for the agent itself, which can last the whole day: the next in line answers now, and
+        // only when none can does the answer wait for the plan (`WhatsAppAgentBusy`, tried again by the job).
+        why = new WhatsAppAgentBusy();
+      } else if (own !== "away" && !(own instanceof Error)) {
         clearProviderFailure(ownKey);
         return { raw: own.json, usedKey: ownKey };
+      } else {
+        if (own instanceof Error) {
+          const cause = classifyTurnFailure(own);
+          if (PROVIDER_COOLDOWN_CAUSES.has(cause)) noteProviderFailure(ownKey, cause);
+        }
+        why = own instanceof Error ? own : new Error("the agent's computer isn't answering");
       }
-      if (own instanceof Error) {
-        const cause = classifyTurnFailure(own);
-        if (PROVIDER_COOLDOWN_CAUSES.has(cause)) noteProviderFailure(ownKey, cause);
-      }
-      why = own instanceof Error ? own : new Error("the agent's computer isn't answering");
     }
   } else {
     why = plan
@@ -927,13 +933,24 @@ async function load(deps: Pick<WhatsAppDeps, "db">, chatId: string) {
   return account ? { chat, account } : null;
 }
 
-/** The agent leaves the conversation to a person: it says nothing more here until someone gives it back. */
-async function handOver(deps: WhatsAppAgentDeps, account: WhatsAppAccountRow, chatId: string, note: string) {
+/**
+ * The agent leaves the conversation to a person: it says nothing more here until someone gives it back. Its people
+ * hear it once (`notifyWhatsAppNeedsPerson`), whatever routine watches for it besides.
+ */
+async function handOver(
+  deps: WhatsAppAgentDeps,
+  account: WhatsAppAccountRow,
+  chat: Pick<ChatRow, "id" | "name">,
+  agentId: string,
+  note: string,
+) {
+  const chatId = chat.id;
   await deps.db
     .update(schema.whatsappChats)
     .set({ needsPerson: true, agentNote: note.slice(0, 300), suggestion: null })
     .where(eq(schema.whatsappChats.id, chatId));
   await publishWhatsAppChanged(deps, account, { chatId });
+  await needsPerson(deps, account, chat, agentId, "handoff");
   await fireRoutineEvent(
     { db: deps.db },
     account.orgId,
@@ -955,6 +972,27 @@ async function handOver(deps: WhatsAppAgentDeps, account: WhatsAppAccountRow, ch
     },
   ).catch(() => 0);
 }
+
+/** The notice of a conversation that waits on a person; never undoes what caused it. */
+const needsPerson = (
+  deps: WhatsAppAgentDeps,
+  account: WhatsAppAccountRow,
+  chat: Pick<ChatRow, "id" | "name">,
+  agentId: string,
+  reason: "handoff" | "failed",
+) =>
+  notifyWhatsAppNeedsPerson(deps, {
+    orgId: account.orgId,
+    accountId: account.id,
+    people: account.people,
+    chatId: chat.id,
+    chatName: chat.name,
+    agentId,
+    reason,
+  }).catch(() => {});
+
+/** How long after a failed answer the agent tries once more, while a group's call still lasts (30 minutes). */
+export const WHATSAPP_AGENT_LATE_MS = 5 * 60_000;
 
 async function sentSince(deps: Pick<WhatsAppDeps, "db">, where: ReturnType<typeof eq>, since: Date) {
   const messages = schema.whatsappMessages;
@@ -990,12 +1028,13 @@ export type WhatsAppAgentOutcome =
  * Job `whatsapp.agent_reply`: the agent answers the conversation, if `messageId` is still its latest message
  * (a later one has its own job, so several messages in a row get one answer) and the agent is on there. Before
  * anything is sent the conversation is read again: a person who answered meanwhile, or a new message, stops it.
- * A brain that can't answer is tried again by the job's retries; on the last one the conversation goes to a person.
+ * A brain that can't answer is tried again by the job's retries, then once more `WHATSAPP_AGENT_LATE_MS` later
+ * (`late`); after that its people are told, and the conversation stays the agent's.
  */
 export async function answerWhatsAppChat(
   deps: WhatsAppAgentDeps,
   input: { chatId: string; messageId: string },
-  options: { finalAttempt?: boolean } = {},
+  options: { finalAttempt?: boolean; late?: boolean } = {},
 ): Promise<WhatsAppAgentOutcome> {
   const now = deps.now ?? (() => new Date());
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
@@ -1076,7 +1115,7 @@ export async function answerWhatsAppChat(
       sentSince(deps, eq(messages.accountId, account.id), day),
     ]);
     if (inChat >= WHATSAPP_AGENT_PER_CHAT || onNumber >= WHATSAPP_AGENT_PER_NUMBER) {
-      await handOver(deps, account, chat.id, "limit");
+      await handOver(deps, account, chat, agent.id, "limit");
       return "limit";
     }
   }
@@ -1151,9 +1190,26 @@ export async function answerWhatsAppChat(
     answer.messages = spokenLike(account, answer.messages);
   } catch (error) {
     if (!options.finalAttempt && !(error instanceof PermanentJobError)) throw error;
-    // Why, in the error's own words, for whoever opens the conversation: nothing of it goes to WhatsApp.
+    // An AI that couldn't answer is no reason to leave the conversation (docs/adr/doug-0002-whatsapp-agent.md,
+    // addendum 2026-12-08): it tries once more a little later, and the next message is answered as ever. Only when
+    // the later try fails too do the number's people hear it, the conversation still the agent's. Why, in the
+    // error's own words, is kept for whoever looks: nothing of it goes to WhatsApp.
     const why = error instanceof Error ? error.message.replace(/\s+/g, " ").trim() : "";
-    await handOver(deps, account, chat.id, why ? `failed: ${why}` : "failed");
+    await deps.db
+      .update(schema.whatsappChats)
+      .set({ agentNote: (why ? `failed: ${why}` : "failed").slice(0, 300) })
+      .where(eq(schema.whatsappChats.id, chat.id));
+    const later =
+      !options.late &&
+      (await enqueue(deps.db, {
+        orgId: account.orgId,
+        kind: WHATSAPP_AGENT_JOB,
+        payload: { chatId: chat.id, messageId: input.messageId, late: true },
+        dedupeKey: `whatsapp.agent_late:${input.messageId}`,
+        runAt: new Date(now().getTime() + WHATSAPP_AGENT_LATE_MS),
+        maxAttempts: WHATSAPP_AGENT_ATTEMPTS,
+      }));
+    if (!later) await needsPerson(deps, account, chat, agent.id, "failed");
     return "failed";
   }
   if (answer.action === "wait") {
@@ -1169,7 +1225,7 @@ export async function answerWhatsAppChat(
 
   if (suggestMode) {
     if (answer.action === "handoff" && answer.messages.length === 0) {
-      await handOver(deps, account, chat.id, answer.note || "handoff");
+      await handOver(deps, account, chat, agent.id, answer.note || "handoff");
       return "handoff";
     }
     // Zero gateway side effects in suggest mode: no read receipt, no typing indicator, no auto-send.
@@ -1195,7 +1251,7 @@ export async function answerWhatsAppChat(
     for (const text of answer.messages) {
       const out = await screenGroupOutbound(deps.db, account, chat.id, text, { agentId: agent.id });
       if (out.text === null) {
-        await handOver(deps, account, chat.id, "dlp");
+        await handOver(deps, account, chat, agent.id, "dlp");
         return "dlp_blocked";
       }
       screened.push(out.text);
@@ -1329,9 +1385,11 @@ export async function answerWhatsAppChat(
     }
   }
   if (answer.action === "handoff") {
-    await handOver(deps, account, chat.id, answer.note || "handoff");
+    await handOver(deps, account, chat, agent.id, answer.note || "handoff");
     return "handoff";
   }
+  // Answered: a notice of an earlier failure here has nothing left to wait on.
+  await resolveWhatsAppNeedsPerson(deps, account.orgId, chat.id).catch(() => {});
   return "reply";
 }
 
@@ -1405,6 +1463,7 @@ export async function setWhatsAppChatAgent(
           : { agentOff: true },
     )
     .where(eq(chats.id, chatId));
+  if (on) await resolveWhatsAppNeedsPerson(deps, orgId, chatId).catch(() => {});
   // A group waits to be called again: giving it back answers nothing there by itself.
   if (on && ((account.agentId && account.agentOn) || teamDougHere(account, chat)) && !chat.group) {
     const latest = await latestMessage(deps, chatId);

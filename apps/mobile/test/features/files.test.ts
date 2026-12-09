@@ -11,6 +11,8 @@ import {
   extensionOf,
   extLabel,
   fileInfo,
+  generationFacts,
+  makeParams,
   pageStep,
   resolveDownloadUrl,
   safeFileName,
@@ -20,6 +22,7 @@ import {
   utf8Bytes,
   videoClock,
   videoHeight,
+  viewerMakes,
   withExtension,
 } from "../../src/features/files/logic";
 import { clampZoomTranslate, containSize, doubleTapZoom, MAX_ZOOM, zoomAround } from "../../src/features/files/zoom";
@@ -201,7 +204,9 @@ describe("viewer", () => {
     expect(viewer).toContain(
       'files.length > 1 ? t("mobile.files.place", { index: index + 1, count: files.length }) : ""',
     );
-    expect(viewer).toContain("[place, author, savedWhen(savedAt(detail))].filter(Boolean)");
+    // The count is its own pill beside ×, as the web's gallery; the strip under the buttons jumps the same way.
+    expect(viewer).toContain("{keepWhole(place)}");
+    expect(viewer).toContain("onPress={() => turn(i)}");
     expect(viewer).toContain(
       '<Round icon="left" label={t("mobile.files.previous")} plate={SCRIM} onPress={() => turn(prev)} />',
     );
@@ -220,6 +225,48 @@ describe("viewer", () => {
     expect(ICONS.right).toEqual([{ t: "path", d: "m9 6 6 6-6 6" }]);
     // The close and ⋯ plates are light (they sit on the black above the picture); ‹ › sit on the picture.
     expect(src("features/files/ImageViewer.tsx")).toContain('const SCRIM = "rgba(0,0,0,0.45)";');
+  });
+
+  test("Variar, Editar and Virar vídeo: only for a picture with Mídia on, Variar only for one Mídia made", () => {
+    const made = {
+      id: "a1",
+      kind: "file",
+      title: "gato.png",
+      content: { kind: "file", name: "gato.png", contentType: "image/png", size: 10 },
+      generation: {
+        id: "g1",
+        kind: "image",
+        model: "nano-banana",
+        prompt: "um gato",
+        quality: "2k",
+        aspect: "1:1",
+        seconds: null,
+        credits: 12,
+        agentId: null,
+        createdAt: "2026-12-08T00:00:00Z",
+      },
+    } as unknown as ArtifactDetail;
+    const photo = { ...made, generation: null } as unknown as ArtifactDetail;
+    expect(viewerMakes(made, true)).toEqual(["vary", "edit", "video"]);
+    expect(viewerMakes(photo, true)).toEqual(["edit", "video"]);
+    expect(viewerMakes(made, false)).toEqual([]);
+    expect(
+      viewerMakes(
+        {
+          ...photo,
+          title: "nota.pdf",
+          content: { kind: "file", name: "nota.pdf", contentType: "application/pdf" },
+        } as never,
+        true,
+      ),
+    ).toEqual([]);
+    expect(makeParams("vary", made)).toEqual({ kind: "image", model: "nano-banana", prompt: "um gato" });
+    expect(makeParams("edit", made)).toEqual({ kind: "image", ref: "a1" });
+    expect(makeParams("video", photo)).toEqual({ kind: "video", ref: "a1" });
+    const g = made.generation as NonNullable<ArtifactDetail["generation"]>;
+    expect(generationFacts(g, "Nano Banana").map((f) => f.key)).toEqual(["model", "format", "cost"]);
+    expect(generationFacts(g, null).find((f) => f.key === "format")?.value).toBe("1:1 · 2k");
+    expect(generationFacts(g, null).some((f) => f.key === "model")).toBe(false);
   });
 
   test("zoom keeps the point under the fingers still and stays inside the picture", () => {
@@ -254,13 +301,18 @@ describe("a document's head", () => {
     expect(heading).not.toContain("numberOfLines={1}");
   });
 
-  test("a picture's head too: × and ⋯ on the first row, the name and its line on the row under them", () => {
+  test("a picture's head: who sent it (face, name, when · size), the count and ×; the actions live at the foot", () => {
     const viewer = readFileSync(join(import.meta.dir, "../../src/features/files/ImageViewer.tsx"), "utf8");
     const top = viewer.slice(viewer.indexOf("style={[styles.top,"), viewer.indexOf("</Chrome>"));
-    expect(top.indexOf('icon="more"')).toBeLessThan(top.indexOf("{info?.name"));
-    expect(top).toContain("numberOfLines={3}");
+    expect(top).toContain("<Face who={detail.createdBy}");
+    expect(top.indexOf("{author}")).toBeLessThan(top.indexOf('icon="x"'));
+    expect(top).not.toContain('icon="more"');
     expect(top).not.toContain("numberOfLines={1}");
-    expect(viewer).toContain('title: { flexBasis: "100%", gap: 2 }');
+    // The glass bar: icons alone, Salvar em Fotos the one wide button under it, the details a sheet.
+    expect(viewer).toContain('accessibilityRole="toolbar"');
+    expect(viewer).toContain('label={t("mobile.files.savePhotos")}');
+    expect(viewer).toContain("<Sheet open={details}");
+    expect(viewer).toContain("blurRadius={60}");
   });
 
   test("among files a picture is only the picture, two to a row; a file takes the row, its name whole", () => {
@@ -284,7 +336,9 @@ describe("a document's head", () => {
       /\]\s*\.map\(keepWhole\)\s*\.join\(" · "\)/,
     );
     const image = readFileSync(join(import.meta.dir, "../../src/features/files/ImageViewer.tsx"), "utf8");
-    expect(image).toContain('[place, author, savedWhen(savedAt(detail))].filter(Boolean).map(keepWhole).join(" · ")');
+    expect(image).toMatch(
+      /\[savedWhen\(savedAt\(detail\)\),[^\]]*\]\s*\.filter\(Boolean\)\s*\.map\(keepWhole\)\s*\.join\(" · "\)/,
+    );
   });
 
   test("a chart opened whole: × alone on the bar, its title on a row of its own under it, never cut", () => {

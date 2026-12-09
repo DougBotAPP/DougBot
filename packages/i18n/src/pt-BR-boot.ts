@@ -1042,7 +1042,6 @@ export const ptBRBoot = {
         question: "Fez uma pergunta",
       },
     },
-    listOptions: "Opções da lista",
     rowOptions: "Opções de {{name}}",
     conversations: "Conversas",
     folders: {
