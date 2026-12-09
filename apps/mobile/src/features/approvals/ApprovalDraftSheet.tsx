@@ -37,7 +37,7 @@ export function useMobileDraftButton(approval: Pick<Approval, "id" | "tool" | "e
     edited,
     blocked,
     label: t(`approval.draft.${kind}`),
-    holdLabel: kind === "publish" ? t("approval.draft.holdPublish") : t("approval.draft.holdSend"),
+    slideLabel: kind === "publish" ? t("approval.draft.slidePublish") : t("approval.draft.slideSend"),
   };
 }
 
@@ -76,7 +76,7 @@ function problemText(t: TFunction, problem: DraftProblem | undefined, entry: Dra
 
 /**
  * Editable preview + native solid bottom sheet for outbound approvals on mobile.
- * Keeping edits in the shared `approvalDrafts` store ensures Approve / HoldButton automatically submits them.
+ * Keeping edits in the shared `approvalDrafts` store ensures Approve / SlideButton automatically submits them.
  */
 export function ApprovalDraftPreview({
   approval,

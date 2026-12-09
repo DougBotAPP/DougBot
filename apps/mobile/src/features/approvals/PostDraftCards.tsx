@@ -6,7 +6,7 @@ import { type ComponentRef, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type AccessibilityActionEvent, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { openLink } from "@/lib/open-link";
-import { Button, HoldButton, haptics, IconButton, Text, useToast } from "@/ui";
+import { Button, haptics, IconButton, SlideButton, Text, useToast } from "@/ui";
 import { AskCard, useAskStore } from "../chat/asks";
 import { useColors, useOrgId } from "../shared/hooks";
 import { ApprovalDraftPreview, useMobileDraftButton } from "./ApprovalDraftSheet";
@@ -212,7 +212,7 @@ function PostDraftButtons({ approval: a }: { approval: Draft }) {
       },
     );
   return (
-    // Side by side, each half the row; a held button's longer words ("Segure para enviar") take a row of their own.
+    // Side by side, each half the row; a slide's longer words ("Deslize para enviar") take a row of their own.
     <View style={high ? styles.actsStacked : styles.acts}>
       <View style={high ? null : styles.act}>
         <Button
@@ -226,10 +226,11 @@ function PostDraftButtons({ approval: a }: { approval: Draft }) {
       </View>
       <View style={high ? null : styles.act}>
         {high ? (
-          <HoldButton
+          <SlideButton
             size="card"
-            label={verb === "post" ? t("approval.draft.holdPublish") : t("approval.draft.holdSend")}
-            disabled={busy || draft.blocked}
+            label={verb === "post" ? t("approval.draft.slidePublish") : t("approval.draft.slideSend")}
+            pending={busy}
+            disabled={draft.blocked}
             onConfirm={() => approve()}
           />
         ) : (

@@ -13,7 +13,7 @@ test("every button of the kit draws its label with the shared, uncapped text pro
   expect(label).toContain("allowFontScaling: true");
   expect(label).not.toContain("maxFontSizeMultiplier");
   expect(label).not.toContain("numberOfLines");
-  for (const file of ["ui/Button.tsx", "ui/HoldButton.tsx", "ui/RowAction.tsx"]) {
+  for (const file of ["ui/Button.tsx", "ui/HoldButton.tsx", "ui/SlideButton.tsx", "ui/RowAction.tsx"]) {
     const text = src(file);
     expect(text).toContain("{...BUTTON_LABEL}");
     // No cap, no single line, no shrinking on the label (the file has one text: the label).
@@ -27,6 +27,7 @@ test("every button of the kit draws its label with the shared, uncapped text pro
 test("a button grows with its words: a minimum height, never a fixed one", () => {
   expect(src("ui/Button.tsx")).toMatch(/minHeight: s\.height/);
   expect(src("ui/HoldButton.tsx")).toMatch(/minHeight: s\.height/);
+  expect(src("ui/SlideButton.tsx")).toMatch(/minHeight: s\.height/);
   const row = src("ui/RowAction.tsx");
   expect(row).toMatch(/row: \{ minHeight: 32 \}/);
   expect(row).not.toMatch(/row: \{ height:/);
