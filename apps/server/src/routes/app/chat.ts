@@ -891,6 +891,10 @@ export function chatRoutes(deps: AppDeps) {
               description:
                 "Sent from the DougBot panel in the person's own Chrome (docs/adr/doug-0079-person-browser.md, addendum 2026-12-07): stored as `meta.fromBrowser`, it tells the agents to do this turn's web work in that browser.",
             }),
+            qa: z.literal(true).optional().openapi({
+              description:
+                "The panel's QA mode (docs/adr/doug-0079-person-browser.md, addendum 2026-12-09), only with `fromBrowser`: stored as `meta.qa`, the agent tests what the message names in that browser and ends with a report.",
+            }),
           }),
         ),
       },

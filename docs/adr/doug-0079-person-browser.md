@@ -224,3 +224,8 @@ extension's own, where Chrome asks once; the grant holds for the panel, and the 
   (`navigatorReady`: its own OpenRouter key, else its Doug Wallet, doug-0135 §8.5), and the panel's mode applies to
   its steps as to `person_browser_do`'s. The person never sees a model's name: the panel says "Navegando no modo
   Automático".
+
+## Addendum 2026-12-09: who drives the tab, and QA mode
+
+- **Who drives.** The panel's AI menu puts "Doug Automático" first: the navigator with Jev drives the tab (`person_browser_task`). Picking a model there sets the agent's AI and lets it drive with its own steps. The panel sends the choice on its link (`driver`: `doug`, the default and absent, or `agent`), and `person_browser_task` is offered only on `doug`.
+- **QA mode.** A QA button in the panel's composer asks "what do you want me to test?" and sends the next message with `qa` (stored as `meta.qa`, only with `fromBrowser`). The agent reads `QA_MODE_NOTE` under it (`packages/engine/src/qa-mode.ts`): a break-it session built from public testing practice (exploratory tours and SFDIPOT, quick attacks, the Big List of Naughty Strings, W3C's Easy Checks), safety rules (never pay, send, delete, attack, or create real records without the person's word), one proven finding per root cause with a severity, a report written as a document (Drive, PDF download), and the offer to hand it to whoever fixes it as tasks. The button turns itself off once the request is sent, so the answer to that offer is a plain message.

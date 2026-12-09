@@ -730,5 +730,11 @@
   },
   "agentOnTabs": {
     "message": "está usando suas abas."
+  },
+  "panelQaHint": {
+    "message": "Modo QA: o agente testa o site no seu navegador e entrega um relatório"
+  },
+  "panelQaAsk": {
+    "message": "O que você quer que eu teste?"
   }
 }

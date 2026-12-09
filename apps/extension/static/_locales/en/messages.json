@@ -730,5 +730,11 @@
   },
   "agentOnTabs": {
     "message": "is using your tabs."
+  },
+  "panelQaHint": {
+    "message": "QA mode: the agent tests the site in your browser and hands you a report"
+  },
+  "panelQaAsk": {
+    "message": "What do you want me to test?"
   }
 }

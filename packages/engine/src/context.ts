@@ -80,6 +80,7 @@ import { openRequestsBlock, openRequestsOf } from "./open-requests";
 import { fromBrowserLine, pageRefLine } from "./page-ref";
 import { alongsideHere } from "./parallel-work";
 import { parkedOnBlock } from "./parked-asks";
+import { qaModeLine } from "./qa-mode";
 import { isQuickAck } from "./quick-ack";
 import { reachNote, reachOf } from "./reach";
 import {
@@ -2411,7 +2412,7 @@ export function attachedLine(m: Pick<Message, "meta">): string {
   const files = list
     ? `\n(attached files: ${list}; open each with read_artifact before you answer about it; if one is unreadable to you, give the reason and way out the tool gave)`
     : "";
-  return `${files}${liveRefLine(m.meta)}${fileCommentLine(m.meta)}${pageRefLine(m.meta)}${fromBrowserLine(m.meta)}${whatsappGroupLine(m.meta)}`;
+  return `${files}${liveRefLine(m.meta)}${fileCommentLine(m.meta)}${pageRefLine(m.meta)}${fromBrowserLine(m.meta)}${qaModeLine(m.meta)}${whatsappGroupLine(m.meta)}`;
 }
 
 /**

@@ -251,6 +251,7 @@ const ui = {
   headFace: null as HTMLElement | null,
   whoName: null as HTMLElement | null,
   markButton: null as HTMLButtonElement | null,
+  qaButton: null as HTMLButtonElement | null,
   mic: null as HTMLButtonElement | null,
   rec: null as HTMLElement | null,
   box: null as HTMLElement | null,
@@ -430,6 +431,14 @@ function drawShell(orgs: Org[], org: Org, list: Agent[]) {
     icon("mark", 14),
     el("span", {}, t("panelMark")),
   );
+  // QA mode (docs/adr/doug-0079-person-browser.md, addendum 2026-12-09): the next message is what to test.
+  ui.qaButton = el(
+    "button",
+    { type: "button", className: "tool", title: t("panelQaHint"), onclick: () => setQa(!qaOn) },
+    icon("qa", 14),
+    el("span", {}, "QA"),
+  );
+  ui.qaButton.setAttribute("aria-pressed", "false");
   ui.mic = el(
     "button",
     { type: "button", className: "mic", title: t("voiceRecord"), hidden: true, onclick: () => void startTake() },
@@ -444,7 +453,16 @@ function drawShell(orgs: Org[], org: Org, list: Agent[]) {
     "div",
     { className: "box" },
     ui.input,
-    el("div", { className: "row" }, ui.markButton, ui.rec, el("span", { className: "row__gap" }), ui.mic, ui.send),
+    el(
+      "div",
+      { className: "row" },
+      ui.markButton,
+      ui.qaButton,
+      ui.rec,
+      el("span", { className: "row__gap" }),
+      ui.mic,
+      ui.send,
+    ),
   );
   // As a chat app's: the conversation, then what the agent does and asks right over the composer.
   const composer = el("div", { className: "composer" }, ui.xBar, agentBar, ui.marks, mention, ui.box);
@@ -508,6 +526,7 @@ function drawTake(on: boolean) {
   ui.box?.classList.toggle("box--rec", on);
   if (ui.rec) ui.rec.hidden = !on;
   if (ui.markButton) ui.markButton.hidden = on;
+  if (ui.qaButton) ui.qaButton.hidden = on;
   if (ui.input) ui.input.hidden = on;
   if (ui.mic && on) ui.mic.hidden = true;
   if (!on) void drawMic();
@@ -1553,6 +1572,20 @@ async function pageOfTab(): Promise<Record<string, unknown> | null> {
   return page;
 }
 
+/** QA mode, on until the request is sent: the composer asks what to test, the message carries `qa`. */
+let qaOn = false;
+function setQa(on: boolean) {
+  qaOn = on;
+  if (ui.qaButton) {
+    ui.qaButton.dataset.on = on ? "1" : "";
+    ui.qaButton.setAttribute("aria-pressed", String(on));
+  }
+  if (ui.input) {
+    ui.input.placeholder = on ? t("panelQaAsk") : t("panelAsk");
+    if (on) ui.input.focus();
+  }
+}
+
 async function sendMessage() {
   const input = ui.input;
   if (!input || !api || !orgId || !channelId) return;
@@ -1569,12 +1602,15 @@ async function sendMessage() {
   fitInput();
   scrollDown(true);
   setWorking(true, null);
+  const qa = qaOn;
+  if (qa) setQa(false);
   const page = await pageOfTab();
   try {
     const m = await api.send<Message>("POST", `/organizations/${orgId}/channels/${channelId}/messages`, {
       body,
       clientId,
       fromBrowser: true,
+      ...(qa ? { qa: true } : {}),
       ...(page ? { page } : {}),
     });
     if (page?.annotations) await clearMarks();
