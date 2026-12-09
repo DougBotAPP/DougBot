@@ -763,9 +763,53 @@ export const httpsAdminUrl = (): string | null => inner.httpsUrl;
 
 // ───────────────────────────── status ─────────────────────────────
 
+/** Validates a display name read from the OS: non-empty, single-line, no control chars, at most 100 characters. */
+export function normalizeSystemName(raw: string | null | undefined): string | null {
+  if (typeof raw !== "string") return null;
+  const text = raw.replace(/\r?\n.*$/s, "").trim();
+  if (!text || Array.from(text).length > 100) return null;
+  for (const ch of text) {
+    const code = ch.codePointAt(0) ?? 0;
+    if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) return null;
+  }
+  return text;
+}
+
+/**
+ * Local PowerShell snippet that reads the current Windows account's FullName without admin rights or network calls
+ * (local SAM via `Get-LocalUser`, with local `Win32_UserAccount` fallback; UTF-8 output for accented names).
+ */
+export const WINDOWS_NAME_SCRIPT =
+  "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8;" +
+  "$u=$env:USERNAME;if(-not $u){exit 0};" +
+  "$n=(Get-LocalUser -Name $u -ErrorAction SilentlyContinue).FullName;" +
+  "if(-not $n){$n=(Get-CimInstance Win32_UserAccount -Filter 'LocalAccount=True' -ErrorAction SilentlyContinue|Where-Object{$_.Name -eq $u}|Select-Object -First 1).FullName};" +
+  "if($n){[Console]::Write($n)}";
+
+/** Reads the Windows user's full display name locally (no admin, no network, falls back to null). */
+export function readWindowsSystemName(
+  run: (
+    file: string,
+    args: readonly string[],
+    options: { encoding: "utf8"; stdio: ["ignore", "pipe", "ignore"]; timeout: number; windowsHide: boolean },
+  ) => string = execFileSync,
+): string | null {
+  try {
+    const out = run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", WINDOWS_NAME_SCRIPT], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 3000,
+      windowsHide: true,
+    });
+    return normalizeSystemName(out);
+  } catch {
+    return null;
+  }
+}
+
 /** The person's name on this computer, for the owner's name (the welcome window only). */
 function systemName(): string | null {
-  if (isWindows()) return null;
+  if (isWindows()) return readWindowsSystemName();
   try {
     let text: string;
     if (isMac()) {
@@ -779,7 +823,7 @@ function systemName(): string | null {
       }).trim();
       text = (line.split(":")[4] ?? "").split(",")[0]?.trim() ?? "";
     }
-    return text && Array.from(text).length <= 100 ? text : null;
+    return normalizeSystemName(text);
   } catch {
     return null;
   }
