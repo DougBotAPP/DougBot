@@ -29,6 +29,7 @@ export * from "./appearance";
 export * from "./approval-action-title";
 export * from "./approval-covers";
 export { type ApprovalDraft, type ApprovalEdits, DRAFT_FIELDS, isOutboundMessageTool } from "./approval-drafts";
+export * from "./approval-grants";
 export * from "./approval-portal";
 export * from "./approval-portal-clients";
 export * from "./approval-portal-embedded";
