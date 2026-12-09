@@ -1,5 +1,5 @@
 import { useDesktopLatest } from "@dougbot/client";
-import { downloadHref } from "@dougbot/client/lib/machines";
+import { latestDownloadHref } from "@dougbot/client/lib/machines";
 import { PHONE_STORES } from "@dougbot/client/lib/phone-stores";
 import { DOCS_SITE, MAUSBOT_SITE } from "@dougbot/i18n/docs";
 import { Avatar, BotFace, Button, type DougBotNome, type DougBotOpcoes, Icon, Logo, ProviderLogo } from "@dougbot/ui";
@@ -874,7 +874,7 @@ function DesktopWay({ system }: { system: Exclude<Way, "server"> }) {
       <div className="cl-way__get">
         <Button asChild variant="primary" size="lg">
           {release ? (
-            <a href={downloadHref(release.url, origin)} download>
+            <a href={latestDownloadHref(release, origin)} download>
               <Icon name="download" />
               {t("devices.downloadFor", { system: name })}
             </a>
