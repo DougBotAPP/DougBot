@@ -107,6 +107,27 @@
   "common.updateLater": {
     "value": "Later"
   },
+  "common.appUpdateTitle": {
+    "value": "DougBot {{version}} is here"
+  },
+  "common.appUpdateBody": {
+    "value": "Updates in seconds and reopens right where you were."
+  },
+  "common.appUpdateNow": {
+    "value": "Update now"
+  },
+  "common.appUpdateProgress": {
+    "value": "Downloading · {{percent}}%"
+  },
+  "common.appUpdateProgressSize": {
+    "value": "Downloading · {{size}} MB"
+  },
+  "common.appUpdateReopening": {
+    "value": "Reopening DougBot…"
+  },
+  "common.appUpdateFailed": {
+    "value": "The update didn't download. Check your internet and try again."
+  },
   "common.copy": {
     "value": "Copy"
   },

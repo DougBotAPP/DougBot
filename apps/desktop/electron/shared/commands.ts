@@ -106,6 +106,7 @@ export const WINDOW_COMMANDS: Readonly<Record<WindowLabel, readonly string[]>> =
     "disk_access",
     "privacy_open",
     "update_install",
+    "app_update_found",
   ],
   prefs: [
     "runners_list",

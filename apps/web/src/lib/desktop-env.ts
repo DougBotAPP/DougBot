@@ -338,6 +338,10 @@ export const thisMac = {
   revealFiles: () => invoke<unknown>({ kind: "files" }),
   /** A file the app downloaded, selected in its folder: `id` is the token the app gave the page for it (`downloadToasts`). */
   revealDownload: (id: string) => invoke<unknown>({ kind: "revealDownload", id }),
+  /** The app's own newer version, if its check found one (apps/desktop `app-update.ts`). */
+  appUpdate: () => invoke<{ update: { version: string; notes: string } | null }>({ kind: "appUpdate" }),
+  /** Downloads the app's newer version and reopens on it; `installing` false when there was nothing newer. */
+  installAppUpdate: () => invoke<{ installing: boolean }>({ kind: "installAppUpdate" }),
   /** The other servers' workspaces, as the app read them with each one's session (ADR 0154). */
   workspaces: () =>
     readWithin(invoke<{ servers: DesktopServerWorkspaces[] }>({ kind: "workspaces" })).then((r) => r.servers),

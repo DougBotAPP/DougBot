@@ -161,6 +161,8 @@
     "plusHour": "+1시간",
     "updateTitle": "버전 {{version}}을(를) 사용할 수 있어요",
     "updateSee": "새로운 기능 보기",
+    "updateNoticeTitle": "DougBot {{version}} 출시",
+    "updateNoticeBody": "DougBot을 열면 몇 초 만에 업데이트됩니다.",
     "requiredTitle": "계속하려면 업데이트하세요",
     "requiredBody": "이 앱 버전은 서버에 비해 너무 오래됐어요.",
     "refusedTitle": "{{org}}에서 이 {{device}}의 연결을 해제했어요",

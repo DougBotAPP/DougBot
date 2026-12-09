@@ -170,6 +170,8 @@
     "plusHour": "+1 godzina",
     "updateTitle": "Dostępna jest wersja {{version}}",
     "updateSee": "Zobacz nowości",
+    "updateNoticeTitle": "DougBot {{version}} już jest",
+    "updateNoticeBody": "Otwórz DougBota, aby zaktualizować w kilka sekund.",
     "requiredTitle": "Zaktualizuj, żeby działać dalej",
     "requiredBody": "Ta wersja aplikacji jest za stara dla serwera.",
     "refusedTitle": "{{org}} odłączyło to urządzenie ({{device}})",
