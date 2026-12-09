@@ -484,6 +484,7 @@ function endTake(send: boolean) {
 
 async function sendTake(blob: Blob, durationMs: number, peaks: number[]) {
   if (!api || !orgId || !channelId || durationMs < 600 || blob.size === 0) return;
+  agents.personAsked();
   const clientId = crypto.randomUUID();
   const node = el(
     "div",
@@ -883,6 +884,7 @@ async function sendMessage() {
   if (!input || !api || !orgId || !channelId) return;
   const body = input.value.trim();
   if (!body) return;
+  agents.personAsked();
   const clientId = crypto.randomUUID();
   const node = bubble(body, true);
   node.classList.add("msg--pending");

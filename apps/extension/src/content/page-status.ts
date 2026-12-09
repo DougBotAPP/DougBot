@@ -13,6 +13,9 @@
  *   is actively executing steps, and immediately restored whenever waiting for user approval or idle.
  */
 
+// The logo drawn by the app icons' drawer (docs/adr/doug-0010-doug-app-icons.md), never a hand-made copy of it.
+import { DOUG_LOGO_SVG } from "../../../../packages/ui/src/brand/doug-logo.gen";
+
 type PageStatusPayload =
   | { __dougbotPageStatus: 1; mode: "working"; agentName: string; statusText?: string; stopText?: string }
   | {
@@ -100,12 +103,10 @@ type PageStatusPayload =
       width: 22px;
       height: 22px;
       border-radius: 7px;
-      background: rgb(${GREEN});
+      overflow: hidden;
       box-shadow: 0 0 12px rgba(${GREEN}, 0.55);
-      display: grid;
-      place-items: center;
     }
-    .mark svg { display: block; }
+    .mark svg { display: block; width: 100%; height: 100%; }
     .brand {
       flex: none;
       font-size: 13px;
@@ -342,12 +343,11 @@ type PageStatusPayload =
     return btn;
   }
 
-  /** The DougBot mark: the app icon's face, drawn here so a page's CSS and network can't touch it. */
+  /** The DougBot mark: the official logo (the app icon's own drawing), inline so a page's CSS and network can't touch it. */
   function mark() {
     const box = document.createElement("span");
     box.className = "mark";
-    box.innerHTML =
-      '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><rect x="3" y="4" width="2.6" height="5.2" rx="1.3" fill="#0a0a0a"/><rect x="8.4" y="4" width="2.6" height="5.2" rx="1.3" fill="#0a0a0a"/></svg>';
+    box.innerHTML = DOUG_LOGO_SVG;
     return box;
   }
 

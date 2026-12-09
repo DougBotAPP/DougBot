@@ -187,3 +187,15 @@ glass card over the composer. No line for the page: the panel belongs to its tab
 (ADR 0100: `POST …/channels/{id}/voice`, shown only when `GET …/voice/allowed` says so), its words written by the
 server. Chrome shows no microphone prompt in a side panel, so the first take opens `mic.html`, a page of the
 extension's own, where Chrome asks once; the grant holds for the panel, and the page closes itself.
+
+## Addendum 2026-12-09: Automático by default, the tabs in a "Doug" group
+
+- "Automático" is the default mode. In it the panel lets an agent in without the Allow button: the person opened the
+  panel to have the work done. After the person's Parar, the next agent asks again with Allow. A new message or voice
+  take from the person in the panel lets agents back in without asking (`stoppedByPerson`, `personAsked` in
+  `agents.ts`). "Aprovar envios" stays one click away, and works as before.
+- A tab of the person's that an agent uses goes into a green tab group called "Doug" on the tab strip
+  (`groupLentTab` in `background/grouping.ts`). It leaves the group when the agent lets it go: Parar, or the panel
+  closing (`ungroupLentTabs`). A tab already in one of the person's own groups stays where they put it.
+- The notch on the page shows the official logo, drawn by the app icons' drawer (`DOUG_LOGO_SVG`), never a copy
+  made by hand.

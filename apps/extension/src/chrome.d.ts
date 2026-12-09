@@ -198,6 +198,7 @@ declare namespace chrome {
       groupId?: number;
       createProperties?: { windowId?: number };
     }): Promise<number>;
+    function ungroup(tabIds: number | number[]): Promise<void>;
     function create(p: {
       url?: string;
       index?: number;

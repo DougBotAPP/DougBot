@@ -79,7 +79,10 @@ async function workerRpc<T = { ok: boolean; error?: string }>(
 
 export function createAgents(deps: Deps) {
   let allowed = false;
-  let mode: AgentMode = "approve";
+  // "Automático" lets agents in without asking (docs/adr/doug-0079-person-browser.md, addendum 2026-12-09), until the
+  // person says Parar: from then on the next agent asks again, so a stop is never undone by the agent itself.
+  let stoppedByPerson = false;
+  let mode: AgentMode = "auto";
   let currentWorking: string | null = null;
   let currentAnnotate: { tabId: number | null; count: number } = { tabId: null, count: 0 };
 
@@ -267,6 +270,7 @@ export function createAgents(deps: Deps) {
 
   async function stop(notifyWorker = true) {
     allowed = false;
+    stoppedByPerson = true;
     currentWorking = null;
     if (idle) clearTimeout(idle);
     if (pendingApproval) pendingApproval.finish(false);
@@ -283,8 +287,22 @@ export function createAgents(deps: Deps) {
     deps.changed();
   }
 
+  /** The person's yes, given by Allow or, in "Automático", by the mode itself. */
+  function allow() {
+    ensureDebuggerDetachListener();
+    allowed = true;
+    stoppedByPerson = false;
+    postToWorker({ type: "agent-state", allowed: true, workingAgent: null });
+    deps.changed();
+    rest("neutral", () => t("agentAllowed"));
+  }
+
   function ask(name: string): Promise<CallReply> {
     if (allowed) return Promise.resolve({ ok: true, allowed: true });
+    if (mode === "auto" && !stoppedByPerson) {
+      allow();
+      return Promise.resolve({ ok: true, allowed: true });
+    }
     pendingAsk?.({ ok: false, error: "asked again", code: "refused" });
     return new Promise((resolve) => {
       pendingAsk = resolve;
@@ -303,11 +321,7 @@ export function createAgents(deps: Deps) {
             // Chrome takes "debugger" only as an install-time permission (never an optional one), so Allow is the
             // person's yes inside the extension: nothing to ask Chrome, and nothing that can fail silently.
             onclick: () => {
-              ensureDebuggerDetachListener();
-              allowed = true;
-              postToWorker({ type: "agent-state", allowed: true, workingAgent: null });
-              deps.changed();
-              rest("neutral", () => t("agentAllowed"));
+              allow();
               answer({ ok: true, allowed: true });
             },
           },
@@ -383,10 +397,10 @@ export function createAgents(deps: Deps) {
     });
   };
 
-  async function attach(tabId: number) {
+  async function attach(tabId: number, agent: { id: string; name: string }) {
     if (attached.has(tabId)) return;
     ensureDebuggerDetachListener();
-    await workerRpc("attach", { tabId });
+    await workerRpc("attach", { tabId, agent: { id: agent.id, name: agent.name } });
     attached.add(tabId);
   }
 
@@ -423,10 +437,10 @@ export function createAgents(deps: Deps) {
       if (!url) return { ok: false, error: "only http and https addresses open in the person's browser" };
       working(call.agent.name, tabId);
       await openPlain(tabId, url);
-      await attach(tabId);
+      await attach(tabId, call.agent);
       return { ok: true, ...(call.settle ? { look: await look(tabId) } : {}) };
     }
-    await attach(tabId);
+    await attach(tabId, call.agent);
     working(call.agent.name, tabId);
     if (call.op === "look") return { ok: true, look: await look(tabId) };
     if (call.op === "capture") return { ok: true, image: await capture(tabId) };
@@ -461,6 +475,10 @@ export function createAgents(deps: Deps) {
   }
 
   return {
+    /** The person asked for something new: in "Automático" the next agent comes in again without an Allow. */
+    personAsked() {
+      stoppedByPerson = false;
+    },
     get allowed() {
       return allowed;
     },

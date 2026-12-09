@@ -23,7 +23,8 @@ import {
 describe("extension settings parsers", () => {
   it("falls back to safe defaults on missing or invalid values", () => {
     expect(parseSettings({})).toEqual(DEFAULT_SETTINGS);
-    expect(parseAgentMode("bogus")).toBe("approve");
+    expect(parseAgentMode("bogus")).toBe("auto");
+    expect(parseAgentMode("approve")).toBe("approve");
     expect(parseAgentTabWindow("popup")).toBe("current");
     expect(parseAgentGrouping("invalid")).toBe("shared");
     expect(parseAgentGroupCollapse("always")).toBe("auto");
@@ -59,10 +60,10 @@ describe("extension settings parsers", () => {
 
 describe("formatGroupTitle", () => {
   it("formats shared and per-agent group labels", () => {
-    expect(formatGroupTitle("shared", "Ana", 1)).toBe("DougBot");
-    expect(formatGroupTitle("shared", "Ana", 3)).toBe("DougBot · 3");
-    expect(formatGroupTitle("agent", "Ana", 1)).toBe("DougBot · Ana");
-    expect(formatGroupTitle("agent", null, 2)).toBe("DougBot · 2");
+    expect(formatGroupTitle("shared", "Ana", 1)).toBe("Doug");
+    expect(formatGroupTitle("shared", "Ana", 3)).toBe("Doug");
+    expect(formatGroupTitle("agent", "Ana", 1)).toBe("Ana");
+    expect(formatGroupTitle("agent", null, 2)).toBe("Doug");
   });
 });
 
