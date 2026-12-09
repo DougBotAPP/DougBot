@@ -175,6 +175,76 @@ html:not([data-pointer]) .issues-stalled__title:focus-visible {
   }
 }
 
+/* ── The trash beside the search (IssueTrash) ──────────────────────────────── */
+/* The closed search's twin at rest: a round plate of the toolbar's height, the glyph in its middle. While a task moves
+   it says what letting go there does ("Excluir"), and under the card it turns the danger tone. */
+.issues-trash {
+  --trash-h: var(--tool-h, var(--control-h-sm));
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: var(--trash-h);
+  min-width: var(--trash-h);
+  padding: 0 calc((var(--trash-h) - 16px) / 2);
+  border-radius: calc(var(--trash-h) / 2);
+  background: var(--field-bg);
+  box-shadow: inset 0 0 0 1px var(--field-line);
+  color: var(--faint);
+  font-size: var(--control-fs-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    background-color 0.15s var(--out),
+    box-shadow 0.15s var(--out),
+    color 0.15s var(--out),
+    opacity 0.15s var(--out),
+    padding 0.3s var(--out),
+    transform 0.2s var(--out);
+}
+.issues-trash__icon {
+  flex: none;
+}
+.issues-trash__words {
+  max-width: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition:
+    max-width 0.3s var(--out),
+    margin 0.3s var(--out),
+    opacity 0.2s var(--out);
+}
+/* With its words it is a toolbar button's size (Projeto, Filtro beside it): their padding, their gap. */
+.issues-trash[data-moving] {
+  padding: 0 var(--control-px-sm);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 55%, transparent);
+}
+.issues-trash[data-moving] .issues-trash__words {
+  max-width: 12em;
+  margin-inline-start: 6px;
+  opacity: 1;
+}
+.issues-trash[data-drop-over] {
+  background: color-mix(in srgb, var(--danger) 16%, var(--field-bg));
+  box-shadow: inset 0 0 0 1px var(--danger);
+  color: var(--danger);
+  transform: scale(1.06);
+}
+/* A task I may not delete passes over it. */
+.issues-trash[data-refused] {
+  opacity: 0.4;
+}
+@media (prefers-reduced-motion: reduce) {
+  .issues-trash,
+  .issues-trash__words {
+    transition: none;
+  }
+  .issues-trash[data-drop-over] {
+    transform: none;
+  }
+}
+
 /* ── Toolbar end: "Exibição" and "Mais opções" ──────────────────────────── */
 /* The toolbar's own gap between its buttons. */
 .issues-tools {

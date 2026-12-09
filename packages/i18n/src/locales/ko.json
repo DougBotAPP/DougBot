@@ -12474,7 +12474,8 @@
       "steps_other": "단계 {{count}}개도 함께 사라져요.",
       "working": "{{name}}이(가) 이 작업을 멈춰요.",
       "confirm": "삭제",
-      "done": "작업 #{{number}}을(를) 삭제했어요."
+      "done": "작업 #{{number}}을(를) 삭제했어요.",
+      "trash": "작업을 여기로 끌어 오면 삭제돼요"
     },
     "assigneeFilter": "담당자",
     "priorityFilter": "우선순위",

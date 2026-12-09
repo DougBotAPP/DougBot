@@ -31453,6 +31453,9 @@
   "issues.delete.done": {
     "value": "Task #{{number}} deleted."
   },
+  "issues.delete.trash": {
+    "value": "Drag a task here to delete it"
+  },
   "issues.assigneeFilter": {
     "value": "Assignee"
   },

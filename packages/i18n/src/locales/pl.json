@@ -13961,7 +13961,8 @@
       "steps_other": "Jego {{count}} kroku też zniknie.",
       "working": "{{name}} przerywa pracę nad nim.",
       "confirm": "Usuń",
-      "done": "Usunięto zadanie #{{number}}."
+      "done": "Usunięto zadanie #{{number}}.",
+      "trash": "Przeciągnij tu zadanie, aby je usunąć"
     },
     "assigneeFilter": "Przypisana osoba",
     "priorityFilter": "Priorytet",

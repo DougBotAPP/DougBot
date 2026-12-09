@@ -13437,7 +13437,8 @@
       "steps_other": "Sus {{count}} pasos también se van.",
       "working": "{{name}} deja lo que está haciendo en ella.",
       "confirm": "Eliminar",
-      "done": "Tarea #{{number}} eliminada."
+      "done": "Tarea #{{number}} eliminada.",
+      "trash": "Arrastra una tarea hasta aquí para eliminarla"
     },
     "assigneeFilter": "Responsable",
     "priorityFilter": "Prioridad",

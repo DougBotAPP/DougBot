@@ -13087,7 +13087,8 @@
       "steps_other": "Zijn {{count}} stappen verdwijnen ook.",
       "working": "{{name}} stopt met het werk eraan.",
       "confirm": "Verwijderen",
-      "done": "Taak #{{number}} verwijderd."
+      "done": "Taak #{{number}} verwijderd.",
+      "trash": "Sleep een taak hierheen om hem te verwijderen"
     },
     "assigneeFilter": "Toegewezen aan",
     "priorityFilter": "Prioriteit",

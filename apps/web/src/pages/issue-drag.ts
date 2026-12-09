@@ -881,6 +881,8 @@ export function useIssueDrag<T extends { id: string }>(options: IssueDragOptions
     active: moving !== null,
     /** The group the moving card would land in. */
     over: moving?.to ?? null,
+    /** The item under the pointer, while one is (the keys' pick moves only among the groups). */
+    dragging: move?.kind === "drag" ? (itemOf(move.id) ?? null) : null,
     live,
     /** A card's `data-slot` in a group. */
     slot: (item: T, group: string) => slotKey(item.id, group, options.repeats),

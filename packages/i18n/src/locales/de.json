@@ -12996,7 +12996,8 @@
       "steps_other": "Ihre {{count}} Schritte verschwinden mit.",
       "working": "{{name}} hört mit der Arbeit daran auf.",
       "confirm": "Löschen",
-      "done": "Aufgabe #{{number}} gelöscht."
+      "done": "Aufgabe #{{number}} gelöscht.",
+      "trash": "Ziehe eine Aufgabe hierher, um sie zu löschen"
     },
     "assigneeFilter": "Zuständig",
     "priorityFilter": "Priorität",

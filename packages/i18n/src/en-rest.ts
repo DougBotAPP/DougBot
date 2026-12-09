@@ -9343,6 +9343,7 @@ export const enRest = {
       working: "{{name}} stops what it's doing on it.",
       confirm: "Delete",
       done: "Task #{{number}} deleted.",
+      trash: "Drag a task here to delete it",
     },
     assigneeFilter: "Assignee",
     priorityFilter: "Priority",

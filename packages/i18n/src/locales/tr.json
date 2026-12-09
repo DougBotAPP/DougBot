@@ -12941,7 +12941,8 @@
       "steps_other": "{{count}} adımı da silinir.",
       "working": "{{name}} bu görev üzerindeki işini bırakır.",
       "confirm": "Sil",
-      "done": "#{{number}} görevi silindi."
+      "done": "#{{number}} görevi silindi.",
+      "trash": "Silmek için bir görevi buraya sürükleyin"
     },
     "assigneeFilter": "Atanan",
     "priorityFilter": "Öncelik",

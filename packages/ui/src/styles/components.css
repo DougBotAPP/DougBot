@@ -10023,6 +10023,11 @@ html:not([data-pointer]) .ac-grouphead__title > button:focus-visible {
   flex: 0 1 280px;
   min-width: 0;
   display: flex;
+  /* The search and what stands right after it in its slot (`searchEnd`). */
+  gap: 8px;
+}
+.ac-toolbar__search > .ac-searchfield ~ * {
+  flex: none;
 }
 .ac-toolbar__search > .ac-searchfield {
   flex: 1;
@@ -10040,7 +10045,8 @@ html:not([data-pointer]) .ac-grouphead__title > button:focus-visible {
   }
   .ac-toolbar:not([data-stack]) > .ac-toolbar__search > .ac-searchfield {
     --closed: var(--tool-h, var(--control-h-md));
-    flex: none;
+    /* Open, as wide as its slot less what stands beside it there (Tarefas' trash): it gives way, never pushes out. */
+    flex: 0 1 auto;
     width: 100%;
     transition:
       width 420ms var(--vd-glide, cubic-bezier(0.3, 1.25, 0.45, 1)),
@@ -10387,9 +10393,11 @@ html:not([data-pointer]) .ac-grouphead__title > button:focus-visible {
     inset 0 0 0 1px var(--field-line),
     var(--field-ring);
 }
+/* `--search-glyph-x`: where a skin wants the glyph in an open field (doug.css). A skin sets this, never `left`: an
+   unlayered `left` would beat the closed search's centring below and put its glyph off the circle's middle. */
 .ac-searchfield__icon {
   position: absolute;
-  left: 12px;
+  left: var(--search-glyph-x, 12px);
   top: 50%;
   transform: translateY(-50%);
   color: var(--faint);
@@ -10425,7 +10433,7 @@ html:not([data-pointer]) .ac-grouphead__title > button:focus-visible {
 }
 .ac-toolbar .ac-searchfield__icon,
 .ac-searchfield--sm .ac-searchfield__icon {
-  left: 11px;
+  left: var(--search-glyph-x, 11px);
 }
 .ac-searchfield__input::placeholder {
   color: var(--faint);

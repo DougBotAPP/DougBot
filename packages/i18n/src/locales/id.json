@@ -12569,7 +12569,8 @@
       "steps_other": "{{count}} langkahnya ikut hilang.",
       "working": "{{name}} berhenti mengerjakannya.",
       "confirm": "Hapus",
-      "done": "Tugas #{{number}} dihapus."
+      "done": "Tugas #{{number}} dihapus.",
+      "trash": "Seret tugas ke sini untuk menghapusnya"
     },
     "assigneeFilter": "Penanggung jawab",
     "priorityFilter": "Prioritas",
