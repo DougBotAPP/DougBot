@@ -444,9 +444,11 @@ export const PLAN_FORBIDDEN_TEXT = /\bAPI Error:? 403\b/i;
 /**
  * OpenCode Go's 403 when the key's workspace has no active Go subscription: `Account.Disabled`, "An active OpenCode
  * Go subscription is required to use Go models." (its words in public reports, github.com/anomalyco/opencode issues
- * 49768 and 50873, 2026-09). Every model is refused alike, so no setting of one model helps.
+ * 49768 and 50873, 2026-09), and since 2026-12 a 403 `permission_error` "Your OpenCode Go subscription has ended." (read
+ * with a lapsed key on 2026-12-09). Every model is refused alike, so no setting of one model helps.
  */
-export const PLAN_INACTIVE_TEXT = /Account\.Disabled|active (?:OpenCode )?Go subscription/i;
+export const PLAN_INACTIVE_TEXT =
+  /Account\.Disabled|active (?:OpenCode )?Go subscription|Go subscription (?:has )?(?:ended|expired)/i;
 
 /**
  * What "Automático" runs for `value` (an alias, or `auto`) on a plan whose models have limits of their own: the model
