@@ -477,6 +477,16 @@ html[data-shape="lab"] :is(.lab-side__item, .lab-home__list > li) {
   contain-intrinsic-size: auto 60px;
 }
 
+/* On a phone the page fills the screen and keeps the glass's own paint (the grain, the sheen, the pane's tint), but not
+   its 40px backdrop blur: all that lies behind the page there is the still ground, which a blur leaves as it was, and
+   the blur was one more full-screen layer redrawn under every scrolled conversation. The composer keeps its own, the
+   one glass over moving words. */
+@media (max-width: 760px) {
+  html[data-shape="lab"] .shell__pages::before {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
 /* ── The shape: conversations, the page, the rail ── */
 @media (min-width: 761px) {
   html[data-shape="lab"] .shell {

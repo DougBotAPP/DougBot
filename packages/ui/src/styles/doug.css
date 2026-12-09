@@ -3169,10 +3169,15 @@ html[data-sight="idle"] .ac-avatar--bot[data-estado="ok"] > .ac-bot:not(.ac-bot-
   }
 }
 /* At work the body moves too (the owner's note): a light bob with a small sway, and the eyes blink now and then
-   while they scan. */
-.ac-bot[data-estado="trabalhando"] > svg {
-  transform-origin: 50% 85%;
-  animation: db-corpo 1.6s var(--dg-ease, ease-in-out) infinite;
+   while they scan. The bob moves the face's own box, not the SVG inside it: a transform animated on an HTML box gets
+   a compositor layer, the drawing is rasterized once and the GPU moves it, where a transform on the inline SVG root
+   repaints the drawing on every frame in some engines. Same box (the SVG fills it), same origin, same motion. The live
+   kit moves itself, a photo moves its picture and the logo is moved by its avatar (above). */
+@media (prefers-reduced-motion: no-preference) {
+  .ac-bot:not(.ac-bot--vivo, .ac-bot--photo, .ac-bot--logo)[data-estado="trabalhando"] {
+    transform-origin: 50% 85%;
+    animation: db-corpo 1.6s var(--dg-ease, ease-in-out) infinite;
+  }
 }
 @keyframes db-corpo {
   0%,
@@ -3206,7 +3211,7 @@ html[data-sight="idle"] .ac-avatar--bot[data-estado="ok"] > .ac-bot:not(.ac-bot-
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ac-bot[data-estado="trabalhando"] > svg,
+  .ac-bot[data-estado="trabalhando"],
   .ac-bot[data-estado="trabalhando"] .db-varre > rect {
     animation: none;
   }

@@ -1741,7 +1741,14 @@ function ChannelView({
   const scroller = useRef<HTMLElement>(null);
   // More than a screen above the end: the round button shows even with nothing new below. Never while pinned to
   // the end, so it stays gone while its own click glides down.
-  const [far, setFar] = useState(false);
+  const [far, setFarState] = useState(false);
+  // The last value asked for: a scroll that changes nothing schedules no render.
+  const farRef = useRef(false);
+  const setFar = (on: boolean) => {
+    if (farRef.current === on) return;
+    farRef.current = on;
+    setFarState(on);
+  };
   const measureFarMetrics = (gap: number, height: number) => setFar(!stick.current && screenAboveEnd(gap, height));
   const measureFar = (el: HTMLElement) =>
     measureFarMetrics(el.scrollHeight - el.scrollTop - el.clientHeight, el.clientHeight);
@@ -1866,6 +1873,80 @@ function ChannelView({
       }, 4100),
     ];
   };
+  /**
+   * The list moved: whether it is still pinned to the end, lets go, loads older pages or reads the answer. `at` is when
+   * the scroll came, so a scroll handled on the next frame still reads the gesture that made it.
+   */
+  const followScroll = (el: HTMLElement, at: number) => {
+    const top = el.scrollTop;
+    const height = el.clientHeight;
+    const total = el.scrollHeight;
+    const gap = total - top - height;
+    const previousTop = lastScrollTop.current;
+    lastScrollTop.current = top;
+    measureFarMetrics(gap, height);
+    // Only the person scrolling unpins (or loads older pages); layout changes never do.
+    const byPerson = at - lastGesture.current < GESTURE_MS;
+    // A drag selecting text past the top edge scrolls up too: the person is reading.
+    const upByPerson = at - lastUpGesture.current < GESTURE_MS || (byPerson && selectingIn(el));
+    if (byPerson) datePill.current?.poke();
+    if (byPerson && top < 240) loadOlder();
+    if (upByPerson && previousTop !== null && top < previousTop) {
+      letGo();
+      return;
+    }
+    const near = gap < NEAR_BOTTOM_PX;
+    if (!near && (!byPerson || Date.now() < autoScrollUntil.current)) return;
+    // Pinned again only when the person comes back down, not by layout.
+    const movedDown = previousTop !== null && top > previousTop;
+    if (near && !stick.current && !(byPerson && movedDown)) return;
+    stick.current = near;
+    if (near) clearUnseen();
+    // The person reached the end by themselves: the answer was read, the hold is over.
+    if (near && byPerson) {
+      markRead();
+      if (holdingRef.current) setHold(false);
+    }
+  };
+  // The newest `followScroll`, for a frame that runs after a render: never an older render's closures.
+  const followScrollRef = useRef(followScroll);
+  followScrollRef.current = followScroll;
+  // At most one read of the list's layout per frame. The first scroll after a quiet frame is followed at once (a
+  // gesture lets go of the end before anything can pull it back); more scrolls before the next frame keep only the
+  // last one, followed on that frame, and the frame after it gathers the next burst the same way.
+  const scrollGate = useRef<{ frame: number; el: HTMLElement | null; at: number }>({ frame: 0, el: null, at: 0 });
+  const closeScrollGate = () => {
+    const gate = scrollGate.current;
+    gate.frame = requestAnimationFrame(() => {
+      gate.frame = 0;
+      const el = gate.el;
+      gate.el = null;
+      if (!el) return;
+      closeScrollGate();
+      followScrollRef.current(el, gate.at);
+    });
+  };
+  const followScrollEvent = (el: HTMLElement) => {
+    const at = Date.now();
+    if (typeof requestAnimationFrame !== "function") return followScroll(el, at);
+    const gate = scrollGate.current;
+    if (gate.frame !== 0) {
+      gate.el = el;
+      gate.at = at;
+      return;
+    }
+    closeScrollGate();
+    followScroll(el, at);
+  };
+  useEffect(
+    () => () => {
+      const gate = scrollGate.current;
+      if (gate.frame !== 0) cancelAnimationFrame(gate.frame);
+      gate.frame = 0;
+      gate.el = null;
+    },
+    [],
+  );
   const openedAt = useRef(Date.now());
   // A new message came while the person was scrolled up and idle: go to it once the divider is drawn.
   const catchUp = useRef(false);
@@ -3255,39 +3336,7 @@ function ChannelView({
                               // On the list itself, not on a row: its scrollbar.
                               onPointerDown={(e) => (e.target === e.currentTarget ? markUpGesture() : markGesture())}
                               onKeyDown={(e) => (isScrollUpKey(e) ? markUpGesture() : markGesture())}
-                              onScroll={(e) => {
-                                const el = e.currentTarget;
-                                const top = el.scrollTop;
-                                const height = el.clientHeight;
-                                const total = el.scrollHeight;
-                                const gap = total - top - height;
-                                const previousTop = lastScrollTop.current;
-                                lastScrollTop.current = top;
-                                measureFarMetrics(gap, height);
-                                // Only the person scrolling unpins (or loads older pages); layout changes never do.
-                                const byPerson = Date.now() - lastGesture.current < GESTURE_MS;
-                                // A drag selecting text past the top edge scrolls up too: the person is reading.
-                                const upByPerson =
-                                  Date.now() - lastUpGesture.current < GESTURE_MS || (byPerson && selectingIn(el));
-                                if (byPerson) datePill.current?.poke();
-                                if (byPerson && top < 240) loadOlder();
-                                if (upByPerson && previousTop !== null && top < previousTop) {
-                                  letGo();
-                                  return;
-                                }
-                                const near = gap < NEAR_BOTTOM_PX;
-                                if (!near && (!byPerson || Date.now() < autoScrollUntil.current)) return;
-                                // Pinned again only when the person comes back down, not by layout.
-                                const movedDown = previousTop !== null && top > previousTop;
-                                if (near && !stick.current && !(byPerson && movedDown)) return;
-                                stick.current = near;
-                                if (near) clearUnseen();
-                                // The person reached the end by themselves: the answer was read, the hold is over.
-                                if (near && byPerson) {
-                                  markRead();
-                                  if (holdingRef.current) setHold(false);
-                                }
-                              }}
+                              onScroll={(e) => followScrollEvent(e.currentTarget)}
                             >
                               {/* Pushes short channels down, next to the composer. */}
                               <div className="channel__spacer" aria-hidden="true" />
