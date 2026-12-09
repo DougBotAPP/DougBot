@@ -1,6 +1,6 @@
-import { Button, brandName, Icon, subscribeBrand } from "@dougbot/ui";
+import { Button, brandName, Icon, Kbd, subscribeBrand, Tip } from "@dougbot/ui";
 import { useRouter } from "@tanstack/react-router";
-import { useEffect, useSyncExternalStore } from "react";
+import { type ReactElement, useEffect, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { desktopPlatform } from "@/lib/desktop";
 import { AgoraButton } from "./Agora";
@@ -8,6 +8,49 @@ import { WindowButtons } from "./DesktopWindow";
 import { useNavDrawer } from "./NavDrawer";
 import { openPalette, useSidebarCollapsed } from "./shell-events";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
+
+/** Platform-appropriate shortcut keys and ARIA shortcut string for title-bar back/forward navigation. */
+export function navShortcut(
+  platform: ReturnType<typeof desktopPlatform>,
+  direction: "back" | "forward",
+): { keys: readonly [string, string]; aria: string } {
+  const mac = platform === "mac";
+  if (direction === "back") {
+    return mac ? { keys: ["⌘", "["], aria: "Meta+[" } : { keys: ["Alt", "←"], aria: "Alt+ArrowLeft" };
+  }
+  return mac ? { keys: ["⌘", "]"], aria: "Meta+]" } : { keys: ["Alt", "→"], aria: "Alt+ArrowRight" };
+}
+
+/** Kit tooltip showing a label paired with its keyboard shortcut in `<Kbd>` pills (never a native `title`). */
+export function NavShortcutTip({
+  label,
+  keys,
+  children,
+}: {
+  label: string;
+  keys: readonly string[];
+  children: ReactElement;
+}) {
+  return (
+    <Tip
+      button
+      align="center"
+      look="ac-tip--title titlebar__tip"
+      tip={
+        <>
+          <span>{label}</span>
+          <span className="titlebar__tip-keys" aria-hidden="true">
+            {keys.map((k) => (
+              <Kbd key={k}>{k}</Kbd>
+            ))}
+          </span>
+        </>
+      }
+    >
+      {children}
+    </Tip>
+  );
+}
 
 /**
  * The desktop app's title bar (ADR 0036, in the glass of docs/adr/doug-0055-redesign-vidro.md): one strip of the
@@ -33,18 +76,20 @@ export function DesktopTitleBar() {
     ? t(drawer.open ? "shell.closeNav" : "shell.openNav")
     : t(collapsed ? "shell.expandNav" : "shell.collapseNav");
   const platform = desktopPlatform();
+  const mac = platform === "mac";
   const windows = platform === "windows";
-  const mod = windows ? "Alt" : "⌘";
+  const backShortcut = navShortcut(platform, "back");
+  const forwardShortcut = navShortcut(platform, "forward");
   // The search's keys as the window's own system says them: ⌘K on a Mac, Ctrl K elsewhere (the page's own guess reads
   // the engine, which can say Linux inside the Mac app's web view).
-  const searchKeys = platform === "mac" ? "⌘K" : "Ctrl K";
+  const searchKeys = mac ? "⌘K" : "Ctrl K";
 
-  // Back and forward: ⌘[ and ⌘] as in every Mac app, Alt+← and Alt+→ on Windows.
+  // Back and forward: ⌘[ and ⌘] on macOS, Alt+← and Alt+→ on Windows and Linux.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const back = windows ? e.altKey && e.key === "ArrowLeft" : e.metaKey && e.key === "[";
-      const forward = windows ? e.altKey && e.key === "ArrowRight" : e.metaKey && e.key === "]";
-      if (windows ? e.metaKey || e.ctrlKey || e.shiftKey : e.altKey || e.ctrlKey || e.shiftKey) return;
+      const back = mac ? e.metaKey && e.key === "[" : e.altKey && e.key === "ArrowLeft";
+      const forward = mac ? e.metaKey && e.key === "]" : e.altKey && e.key === "ArrowRight";
+      if (mac ? e.altKey || e.ctrlKey || e.shiftKey : e.metaKey || e.ctrlKey || e.shiftKey) return;
       if (back) router.history.back();
       else if (forward) router.history.forward();
       else return;
@@ -52,7 +97,7 @@ export function DesktopTitleBar() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [router, windows]);
+  }, [router, mac]);
 
   return (
     <header className="titlebar" data-tauri-drag-region="deep">
@@ -69,24 +114,30 @@ export function DesktopTitleBar() {
             aria-expanded={shown}
             onClick={inDrawer ? drawer.toggle : toggleSidebar}
           />
-          <Button
-            variant="ghost"
-            size="sm"
-            iconOnly
-            icon="chevronLeft"
-            aria-label={t("shell.titleBar.back")}
-            title={`${t("shell.titleBar.back")} (${mod}${windows ? "+←" : "["})`}
-            onClick={() => router.history.back()}
-          />
-          <Button
-            variant="ghost"
-            size="sm"
-            iconOnly
-            icon="chevronRight"
-            aria-label={t("shell.titleBar.forward")}
-            title={`${t("shell.titleBar.forward")} (${mod}${windows ? "+→" : "]"})`}
-            onClick={() => router.history.forward()}
-          />
+          <NavShortcutTip label={t("shell.titleBar.back")} keys={backShortcut.keys}>
+            <Button
+              variant="ghost"
+              size="sm"
+              iconOnly
+              icon="chevronLeft"
+              data-no-tip=""
+              aria-label={t("shell.titleBar.back")}
+              aria-keyshortcuts={backShortcut.aria}
+              onClick={() => router.history.back()}
+            />
+          </NavShortcutTip>
+          <NavShortcutTip label={t("shell.titleBar.forward")} keys={forwardShortcut.keys}>
+            <Button
+              variant="ghost"
+              size="sm"
+              iconOnly
+              icon="chevronRight"
+              data-no-tip=""
+              aria-label={t("shell.titleBar.forward")}
+              aria-keyshortcuts={forwardShortcut.aria}
+              onClick={() => router.history.forward()}
+            />
+          </NavShortcutTip>
           <AgoraButton below size="sm" className="titlebar__agora" />
         </div>
         <div className="titlebar__workspace">

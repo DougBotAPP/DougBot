@@ -173,6 +173,23 @@ html[data-desktop="windows"] .titlebar {
 .titlebar__nav > .ac-btn[aria-expanded="true"] {
   color: var(--vd-ink);
 }
+/* Title-bar navigation tooltip with shortcut pills (NavShortcutTip): high-contrast keys on the ink plate. */
+.titlebar__tip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.titlebar__tip-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.titlebar__tip .ac-kbd {
+  background: color-mix(in srgb, var(--on-ink, var(--bg)) 18%, transparent);
+  color: var(--on-ink, var(--bg));
+  opacity: 0.9;
+  box-shadow: none;
+}
 .titlebar__workspace {
   display: flex;
   min-width: 0;
