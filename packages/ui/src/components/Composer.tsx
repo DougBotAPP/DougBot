@@ -1148,6 +1148,10 @@ export function Composer({
       ? `${sendText} ↵`
       : undefined;
 
+  // What its buttons show, said on the box itself: the sheets read these attributes instead of a `:has()` over the
+  // buttons, which the engine checks again on every change inside the box.
+  const sendable = working !== undefined ? ready || stopMode || takeReady : ready || takeReady;
+  const micShown = Boolean((dictation && !disabled && !recording) || (hasMic && (!dictation || recording)));
   return (
     <>
       <RPopover.Root
@@ -1163,6 +1167,8 @@ export function Composer({
             className={cx("ac-composer", className)}
             data-trailing={trailing ? "" : undefined}
             data-typed={typed || undefined}
+            data-sendable={sendable || undefined}
+            data-mic={micShown || undefined}
             data-disabled={disabled || undefined}
             data-dragging={dragging || undefined}
             data-voice={recording ? rec.phase : undefined}
