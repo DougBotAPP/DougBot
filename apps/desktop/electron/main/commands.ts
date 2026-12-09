@@ -6,6 +6,7 @@
 import { stat } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 import type { LocalChoice } from "../shared/types";
+import * as appUpdate from "./app-update";
 import { autostartEnabled, setAutostart } from "./autostart";
 import * as deepLink from "./deep-link";
 import { discover } from "./discover";
@@ -16,7 +17,7 @@ import * as hostSync from "./host-sync";
 import { hasControlOrSpace, validHomeId } from "./ids";
 import { register } from "./ipc";
 import * as local from "./local-server";
-import { openServerOrigins } from "./main-ref";
+import { allServerWindows, openServerOrigins } from "./main-ref";
 import { systemNotify } from "./notify";
 import { archName, osName } from "./paths";
 import * as prepare from "./prepare";
@@ -174,6 +175,10 @@ export function registerCommands(): void {
   register("background_service_set", (args) => setBackgroundService(flag(args, "on")));
   register("update_install", () => updater.installUpdate());
   register("update_cancel", () => updater.cancelUpdate());
+  // The popover's check found a newer version: every server window shows its card (`app-update.ts`).
+  const pages = appUpdate.callServerPages(allServerWindows);
+  appUpdate.followInstalls(updater.watchUpdate, pages);
+  register("app_update_found", (args) => appUpdate.found(args.version, args.notes ?? "", pages), ["popover"]);
 
   // The servers this app opens.
   // The list, and the servers some window shows now (docs/adr/doug-0156-desktop-multi-server-windows.md).

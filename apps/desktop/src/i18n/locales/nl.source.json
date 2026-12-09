@@ -437,6 +437,12 @@
   "tray.updateSee": {
     "value": "See what's new"
   },
+  "tray.updateNoticeTitle": {
+    "value": "DougBot {{version}} is here"
+  },
+  "tray.updateNoticeBody": {
+    "value": "Open DougBot to update in seconds."
+  },
   "tray.requiredTitle": {
     "value": "Update to keep going"
   },

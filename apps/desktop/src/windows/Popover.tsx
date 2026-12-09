@@ -230,6 +230,24 @@ export function Popover() {
     };
   }, []);
 
+  // A newer version shows on every window's card (`electron/main/app-update.ts`); with no window showing it, the
+  // system's notification says it once per version, so nobody stays on an old app without knowing.
+  const latestVersion = update.state.available ? (update.state.latest?.version ?? null) : null;
+  const latestNotes = update.state.latest?.notes ?? "";
+  useEffect(() => {
+    if (!latestVersion) return;
+    void host
+      .appUpdateFound(latestVersion, latestNotes)
+      .then((notice) => {
+        if (notice)
+          void host.notify(
+            t("desktop.tray.updateNoticeTitle", { version: latestVersion }),
+            t("desktop.tray.updateNoticeBody"),
+          );
+      })
+      .catch(() => {});
+  }, [latestVersion, latestNotes, host, t]);
+
   // Preferences › Updates › "Install updates by itself, at night": the update the check found installs in the
   // night's window once no agent works on this Mac, with "Update and reopen"'s path (its rollback included). A
   // night's try is made once: one that fails or finds nothing waits for the next night.
