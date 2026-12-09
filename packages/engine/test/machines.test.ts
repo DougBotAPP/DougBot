@@ -1109,6 +1109,44 @@ describe("hub", () => {
     await expect(hubB.call(paired.machineId, { op: "list", path: "", depth: 1 })).rejects.toThrow(MachineOfflineError);
   });
 
+  test("docs/adr/doug-0152-cli-mcps.md: a CLI server's values reach the computer, never a `machine_rpc` row", async () => {
+    f = await setup({ machines: true });
+    const hubA = f.machineHub as MachineHub;
+    const hubB = createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId: "replica-b", rpcPollMs: 20 });
+    hubs.push(hubB);
+    const paired = await pair();
+    const runner = fakeRunner(hubA);
+    await runner.hello(paired.token);
+    const reply = await hubB.call(paired.machineId, {
+      op: "cli_mcp.add",
+      name: "web",
+      engines: ["claude"],
+      transport: "http",
+      url: "https://web.dev/mcp?key=q-secret-1",
+      headers: { Authorization: "Bearer hdr-secret-1" },
+    });
+    expect(reply.results).toEqual([{ engine: "claude", ok: true }]);
+    await hubB.call(paired.machineId, {
+      op: "cli_mcp.add",
+      name: "fs",
+      engines: ["codex"],
+      transport: "stdio",
+      command: "npx",
+      args: ["--token", "arg-secret-1"],
+      env: { FS_TOKEN: "env-secret-1" },
+    });
+    // The computer got every value.
+    const asked = JSON.stringify(runner.sent.filter((s) => s.type === "request" && s.op === "cli_mcp.add"));
+    for (const secret of ["q-secret-1", "hdr-secret-1", "arg-secret-1", "env-secret-1"])
+      expect(asked).toContain(secret);
+    // The rows keep the names only.
+    const rows = JSON.stringify(await f.db.select().from(schema.machineRpc));
+    for (const secret of ["q-secret-1", "hdr-secret-1", "arg-secret-1", "env-secret-1"])
+      expect(rows).not.toContain(secret);
+    expect(rows).toContain("https://web.dev/mcp");
+    expect(rows).toContain("FS_TOKEN");
+  });
+
   test("a row left online by a replica that died is offline once stale", async () => {
     f = await setup({ machines: true });
     const hub = f.machineHub as MachineHub;

@@ -5,6 +5,7 @@ import {
   BRAIN_PROFILES_PROTOCOL,
   BRAIN_PROTOCOL,
   brainTopic,
+  CLI_MCP_PROTOCOL,
   CONTEXT_LIMIT_PROTOCOL,
   CONVERSATION_PROTOCOL,
   createMemoryPubSub,
@@ -734,4 +735,31 @@ test("a CLI session's turn asks the runner to interrupt on cancel (protocol 68),
   expect(await sent(INTERRUPT_PROTOCOL, {})).toBeUndefined();
   expect(await sent(INTERRUPT_PROTOCOL - 1, { cliSession: true })).toBeUndefined();
   expect(await sent(INTERRUPT_PROTOCOL, { cliSession: true }, false)).toBeUndefined();
+});
+
+test("docs/adr/doug-0152-cli-mcps.md: a work turn carries the computer's servers policy, only to a runner that knows it", async () => {
+  const pubsub = createMemoryPubSub();
+  const asked: string[] = [];
+  const brainAt = (protocol: number) => {
+    const { hub, calls } = fakeHub(pubsub, { status: status({ protocol }) });
+    const brain = createClaudeCodeBrain({
+      hub,
+      pubsub,
+      agentScope: async (t) => ({ id: t.agentId, handle: "dev" }),
+      finalGraceMs: 20,
+      cliMcp: async (_t, machineId) => {
+        asked.push(machineId);
+        return { enabled: true, disabled: ["fs"] };
+      },
+    });
+    return { brain, calls };
+  };
+  const now = brainAt(CLI_MCP_PROTOCOL);
+  await collect(now.brain.run(turn(), io()));
+  expect(now.calls[0]?.request).toMatchObject({ cliMcp: { enabled: true, disabled: ["fs"] } });
+  expect(asked).toEqual([MACHINE]);
+  const old = brainAt(CLI_MCP_PROTOCOL - 1);
+  await collect(old.brain.run(turn(), io()));
+  expect((old.calls[0]?.request as { cliMcp?: unknown } | undefined)?.cliMcp).toBeUndefined();
+  expect(asked).toEqual([MACHINE]);
 });

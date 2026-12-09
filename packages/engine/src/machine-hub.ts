@@ -374,6 +374,8 @@ export function requestTimeoutMs(request: MachineRequest) {
   if (request.op === "phone.install") return 300_000;
   if (request.op.startsWith("phone.")) return 60_000;
   if (request.op.startsWith("mac.")) return 90_000;
+  // Each CLI's own `mcp list` and its servers' probes run at once, each within 25 s.
+  if (request.op.startsWith("cli_mcp.")) return 45_000;
   return 120_000;
 }
 
@@ -438,6 +440,11 @@ export function isNewWork(request: MachineRequest) {
     case "cli.install":
     // Its owner measuring it, or setting the limits a level asks for (docs/adr/doug-0076-computer-calibration.md).
     case "machine.calibrate":
+    // A person listing, adding, removing or matching the CLIs' own MCP servers (docs/adr/doug-0152-cli-mcps.md).
+    case "cli_mcp.list":
+    case "cli_mcp.add":
+    case "cli_mcp.remove":
+    case "cli_mcp.sync":
       return false;
     case "secret":
       return request.action !== "discard" && request.action !== "remove" && request.action !== "activate";
@@ -460,6 +467,33 @@ const pauseActive = (pause: { until: string | null } | null, now = Date.now()) =
 
 const pauseOf = (p: RunnerPause | undefined): { until: string | null; by: string | null } | null =>
   p?.paused ? { until: p.until ?? null, by: p.by ?? null } : null;
+
+/**
+ * A request as a `machine_rpc` row may keep it once the replica holding the socket has it: `cli_mcp.add`'s env and
+ * header values, arguments and the address's query are the computer's alone (docs/adr/doug-0152-cli-mcps.md), so the
+ * row keeps their names only. Null: nothing to take out.
+ */
+export function rpcRequestAtRest(request: MachineRequest): Record<string, unknown> | null {
+  if (request.op !== "cli_mcp.add") return null;
+  const names = (m: unknown) =>
+    m && typeof m === "object" ? Object.fromEntries(Object.keys(m).map((k) => [k, "•••"])) : undefined;
+  const address = (() => {
+    try {
+      const u = new URL(String(request.url ?? ""));
+      return `${u.protocol}//${u.host}${u.pathname}`;
+    } catch {
+      return undefined;
+    }
+  })();
+  const { env, headers, args, url, ...rest } = request;
+  return {
+    ...rest,
+    ...(env ? { env: names(env) } : {}),
+    ...(headers ? { headers: names(headers) } : {}),
+    ...(Array.isArray(args) ? { args: args.map(() => "•••") } : {}),
+    ...(url !== undefined ? { url: address ?? "•••" } : {}),
+  };
+}
 
 /** `machine_rpc` rows older than this are deleted (opportunistically). */
 export const MACHINE_RPC_KEEP_MS = 60 * 60_000;
@@ -1349,6 +1383,19 @@ export function createMachineHub(deps: MachineHubDeps) {
       .values({ orgId: machine.orgId, machineId: machine.id, request: request as unknown as Record<string, unknown> })
       .returning({ id: machineRpc.id });
     if (!rpc) throw new Error("machine_rpc insert returned nothing");
+    // Whatever happens to the call (answered, refused, never picked up), the row keeps no secret past it.
+    const atRest = rpcRequestAtRest(request);
+    const scrub = () =>
+      atRest
+        ? db
+            .update(machineRpc)
+            .set({ request: atRest })
+            .where(eq(machineRpc.id, rpc.id))
+            .then(
+              () => undefined,
+              () => undefined,
+            )
+        : Promise.resolve();
     let wake: (() => void) | null = null;
     const off = pubsub.subscribe(machineRpcReplyTopic(rpc.id), () => wake?.());
     const onAbort = () => {
@@ -1424,6 +1471,7 @@ export function createMachineHub(deps: MachineHubDeps) {
     } finally {
       off();
       options.signal?.removeEventListener("abort", onAbort);
+      await scrub();
     }
   }
 
@@ -1435,6 +1483,9 @@ export function createMachineHub(deps: MachineHubDeps) {
       .where(and(eq(machineRpc.id, rpcId), eq(machineRpc.status, "pending")))
       .returning();
     if (!row) return;
+    // Read once: what the computer alone keeps leaves the row before it is sent there.
+    const atRest = rpcRequestAtRest(row.request as unknown as MachineRequest);
+    if (atRest) await db.update(machineRpc).set({ request: atRest }).where(eq(machineRpc.id, rpcId));
     const conn = local.get(row.machineId);
     let reply: RpcReply;
     if (!conn) reply = { ok: false, error: { code: "offline", message: "offline" } };

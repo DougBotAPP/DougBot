@@ -23,6 +23,7 @@ export type SettingsSection =
   | "skills"
   | "storage"
   | "devices"
+  | "mcps"
   | "usage"
   | "billing"
   | "import"
@@ -58,6 +59,7 @@ export const SETTINGS_SECTION_IDS: readonly SettingsSection[] = [
   "access",
   "portal",
   "devices",
+  "mcps",
   "storage",
   "import",
   "audit",
@@ -88,7 +90,8 @@ export const RIGHT_HAND_SECTION = "right_hand";
  * `?request={id}&do=approve|deny` (a request to join, from the admins' email),
  * `?delete=1` (the dialog that deletes the workspace, from Geral or Sua conta), `?create=1` (Cargos' Criar cargo, from ⌘K), `?install={link}` (Skills, back from connecting GitHub
  * in Instalar skill: the link to read again, with `agent` when an agent's card opened it) and `?agent={id}`
- * (Auditoria filtered to that agent), `?tab=` (Governança's tab).
+ * (Auditoria filtered to that agent), `?tab=` (Governança's tab), `?machine={id}` (the computer whose CLIs' MCP servers
+ * open, docs/adr/doug-0152-cli-mcps.md).
  */
 export const settingsSearch = (
   search: Record<string, unknown>,
@@ -110,6 +113,8 @@ export const settingsSearch = (
   create?: 1;
   /** Governança: the tab it opens on (`overview`, `policies`, `approvals`, `access`, `activity`). */
   tab?: string;
+  /** MCPs das CLIs: the computer it opens on. */
+  machine?: string;
 } => ({
   connected: typeof search.connected === "string" ? search.connected : undefined,
   outcome: typeof search.outcome === "string" ? search.outcome : undefined,
@@ -125,4 +130,5 @@ export const settingsSearch = (
   person: typeof search.person === "string" ? search.person : undefined,
   create: search.create === undefined ? undefined : 1,
   tab: typeof search.tab === "string" ? search.tab : undefined,
+  machine: typeof search.machine === "string" ? search.machine : undefined,
 });

@@ -712,6 +712,10 @@
     "runRefused": "{{agent}} non ha risposto. {{reason}}",
     "runFailedNoReason": "{{agent}} non è riuscito a rispondere. Riprova.",
     "copyRunDetails": "Copia i dettagli",
+    "askDock": {
+      "see": "Vedi scheda",
+      "hint": "↑ dalla casella vuota per rispondere qui · 1–9 scelgono · Invio conferma · Esc torna"
+    },
     "retry": "Riprova",
     "retryOther": "Prova un altro modello",
     "retryWith": "Nuovo tentativo con {{model}}",
@@ -836,11 +840,7 @@
     "backOnline": "Di nuovo connesso",
     "sendingOffline": "parte quando torna la connessione",
     "endOfReply": "Fine della risposta",
-    "mentionSuggestions": "Suggerimenti di menzione",
-    "askDock": {
-      "see": "Vedi scheda",
-      "hint": "↑ dalla casella vuota per rispondere qui · 1–9 scelgono · Invio conferma · Esc torna"
-    }
+    "mentionSuggestions": "Suggerimenti di menzione"
   },
   "home": {
     "apps": {
@@ -1403,7 +1403,9 @@
       "storage": "Archiviazione",
       "storageSub": "Dove sono conservati i file",
       "import": "Importa ed esporta",
-      "importSub": "Porta dentro o fuori i dati dello spazio di lavoro"
+      "importSub": "Porta dentro o fuori i dati dello spazio di lavoro",
+      "cliMcps": "Server MCP delle CLI",
+      "cliMcpsSub": "Cosa caricano Claude Code, Codex e OpenCode su ogni computer"
     },
     "widgets": {
       "title": "Widget",
@@ -2694,12 +2696,12 @@
       "monthLimit": "Le chiamate hanno raggiunto il limite di crediti del mese. Chi configura il workspace può alzarlo in Impostazioni › IA e piano › Voce.",
       "updateApp": "Qui le chiamate usano la voce della casa. Aggiorna l’app per chiamare.",
       "noHouse": "La voce della casa non è disponibile qui.",
-      "badLimit": "Un limite è un numero intero di crediti.",
-      "agentForbidden": "Non puoi parlare con questo agente qui.",
-      "tooManyAgents": "Una chiamata può avere al massimo 5 agenti.",
       "noGemini": "Gemini Live non è disponibile qui.",
       "noGeminiKey": "Gemini Live ha bisogno di una chiave Gemini in questo workspace.",
-      "geminiApp": "Le chiamate qui usano Gemini Live. Chiama dal sito o dall'app desktop."
+      "geminiApp": "Le chiamate qui usano Gemini Live. Chiama dal sito o dall'app desktop.",
+      "badLimit": "Un limite è un numero intero di crediti.",
+      "agentForbidden": "Non puoi parlare con questo agente qui.",
+      "tooManyAgents": "Una chiamata può avere al massimo 5 agenti."
     }
   },
   "missions": {
@@ -4652,7 +4654,8 @@
       "generalPersonal": "Su di te",
       "keysPersonal": "IA e app",
       "membersPersonal": "Persone",
-      "governance": "Protezioni e governance"
+      "governance": "Protezioni e governance",
+      "mcps": "Server MCP delle CLI"
     },
     "notOpen": "Il tuo ruolo in questo spazio di lavoro non apre {{section}}. Chi gestisce i ruoli può aprirlo per te.",
     "nav": "Sezioni delle impostazioni",
@@ -4697,7 +4700,8 @@
       "connectorsPersonal": "Le tue app e i server MCP, collegati una volta per i tuoi agenti.",
       "membersPersonal": "Chi è qui con te.",
       "rolesPersonal": "Cosa può fare ogni persona qui. Chi è proprietario può fare tutto.",
-      "governance": "Cosa possono fare gli agenti, un interruttore per fermarli e cosa hanno tentato."
+      "governance": "Cosa possono fare gli agenti, un interruttore per fermarli e cosa hanno tentato.",
+      "mcps": "I server MCP che ogni CLI carica su un computer, e da dove vengono. Spegnerli qui vale solo nei turni di DougBot."
     },
     "support": {
       "title": "Contatta l'assistenza",
@@ -14556,6 +14560,8 @@
     },
     "once": "Una volta · {{weekday}} {{date}} alle {{time}}{{zone}}",
     "reminder": "Promemoria",
+    "onceChip": "Attività una tantum",
+    "recurringChip": "Ricorrente",
     "fired": "Scattato",
     "canceled": "Annullato",
     "done": "Fatto",
@@ -14605,6 +14611,13 @@
       "active": "Attive",
       "paused": "In pausa",
       "event": "Su eventi"
+    },
+    "kindLabel": "Tipo",
+    "kind": {
+      "all": "Tutte",
+      "recurring": "Routine",
+      "once": "Attività una tantum",
+      "done": "Fatte"
     },
     "groupLive": "Attive",
     "groupPaused": "In pausa",
@@ -14989,6 +15002,47 @@
         "event": "Un server MCP ha inviato un evento"
       }
     },
+    "mcpEvents": {
+      "title": "Eventi dei server MCP",
+      "intro": "L'agente parte quando un server MCP collegato invia qualcosa che corrisponde. Quello che il server invia arriva all'agente come contenuto esterno, mai come istruzione.",
+      "afterSave": "Salva prima la routine. Poi scegli il server MCP che aspetta.",
+      "hidden": "Solo chi gestisce questa routine vede i server che aspetta.",
+      "empty": "Questa routine non aspetta ancora nessun server MCP.",
+      "noServers": "Nessun server MCP è ancora collegato. Collegane uno nelle impostazioni dei connettori.",
+      "server": "Server MCP",
+      "mode": "Aspettare",
+      "modes": {
+        "notifications": "Notifiche",
+        "resource": "Una modifica a una risorsa",
+        "poll": "Uno strumento, consultato"
+      },
+      "method": "Notifica",
+      "methodHint": "Il nome della notifica, come notifications/message. Un nome che finisce con /* prende ogni notifica sotto di esso, e * le prende tutte.",
+      "resource": "Indirizzo della risorsa",
+      "pollTool": "Strumento che legge soltanto",
+      "pollEvery": "Consulta ogni (minuti)",
+      "filter": "Filtro (facoltativo)",
+      "filterHint": "JSON con equals (un valore in un percorso dell'evento) o contains (un testo al suo interno). Ogni voce deve corrispondere.",
+      "filterInvalid": "Questo filtro non è un JSON valido.",
+      "add": "Aggiungi",
+      "listening": "In ascolto",
+      "waiting": "Non ancora in ascolto",
+      "lastEvent": "Ultimo evento {{when}}",
+      "polls": "{{tool}} ogni {{minutes}} min",
+      "reconnect": "Ricollega",
+      "remove": "Rimuovi",
+      "errors": {
+        "agentCannotRead": "L'agente della routine non può leggere questo server MCP. Dagli prima l'accesso in lettura.",
+        "pollToolNotRead": "Scegli uno strumento di questo server MCP che legge soltanto.",
+        "method": "Una notifica è come notifications/message, notifications/* o *.",
+        "resourceInvalid": "Una risorsa è un indirizzo come file:///report.md.",
+        "filterInvalid": "Questo filtro non si può usare. Controlla i percorsi e i valori.",
+        "pollInterval": "Consulta tra ogni minuto e una volta al giorno.",
+        "tooMany": "Una routine aspetta al massimo 10 server.",
+        "connectionNotFound": "Questo server MCP non è più collegato.",
+        "notMcpRoutine": "Questa routine non parte con eventi MCP."
+      }
+    },
     "when": {
       "event": "Quando: {{event}}"
     },
@@ -15017,6 +15071,15 @@
       },
       "frequency": "Frequenza",
       "frequencyPlaceholder": "Es.: ogni lunedì alle 9",
+      "onceWhen": "Quando",
+      "oncePlaceholder": "Es.: domani alle 17",
+      "onceRepeats": "Questo si ripete. Scegli Routine ricorrente.",
+      "newOnce": "Nuova attività una tantum",
+      "type": {
+        "label": "Tipo",
+        "once": "Attività una tantum",
+        "recurring": "Routine ricorrente"
+      },
       "timezone": "Fuso orario",
       "event": "Evento",
       "eventHelp": "Arriva tramite i connettori di {{org}}. L'agente riceve l'evento come contesto.",
@@ -15036,16 +15099,7 @@
         "when_past": "Quel momento è già passato.",
         "when_nonexistent": "Quell'orario non esiste in questo fuso orario (ora legale).",
         "when_unreadable": "Non sono riuscito a capire quando. Prova con “domani alle 9”."
-      },
-      "type": {
-        "label": "Tipo",
-        "once": "Attività una tantum",
-        "recurring": "Routine ricorrente"
-      },
-      "onceWhen": "Quando",
-      "oncePlaceholder": "Es.: domani alle 17",
-      "onceRepeats": "Questo si ripete. Scegli Routine ricorrente.",
-      "newOnce": "Nuova attività una tantum"
+      }
     },
     "copyName": "{{name}} (copia)",
     "state": {
@@ -15204,57 +15258,7 @@
     },
     "pausedRunningToast": "Routine in pausa. Anche l'esecuzione in corso si è fermata.",
     "deleteBodyRunning": "Smette di essere eseguita ed esce dall'elenco, e si ferma anche l'esecuzione in corso. Le esecuzioni passate restano nella cronologia.",
-    "detailsHidden": "Lo vedono solo chi l'ha creata, il proprietario dell'agente, chi può modificare l'agente, gli admin e le persone nella conversazione.",
-    "onceChip": "Attività una tantum",
-    "recurringChip": "Ricorrente",
-    "kindLabel": "Tipo",
-    "kind": {
-      "all": "Tutte",
-      "recurring": "Routine",
-      "once": "Attività una tantum",
-      "done": "Fatte"
-    },
-    "mcpEvents": {
-      "title": "Eventi dei server MCP",
-      "intro": "L'agente parte quando un server MCP collegato invia qualcosa che corrisponde. Quello che il server invia arriva all'agente come contenuto esterno, mai come istruzione.",
-      "afterSave": "Salva prima la routine. Poi scegli il server MCP che aspetta.",
-      "hidden": "Solo chi gestisce questa routine vede i server che aspetta.",
-      "empty": "Questa routine non aspetta ancora nessun server MCP.",
-      "noServers": "Nessun server MCP è ancora collegato. Collegane uno nelle impostazioni dei connettori.",
-      "server": "Server MCP",
-      "mode": "Aspettare",
-      "modes": {
-        "notifications": "Notifiche",
-        "resource": "Una modifica a una risorsa",
-        "poll": "Uno strumento, consultato"
-      },
-      "method": "Notifica",
-      "methodHint": "Il nome della notifica, come notifications/message. Un nome che finisce con /* prende ogni notifica sotto di esso, e * le prende tutte.",
-      "resource": "Indirizzo della risorsa",
-      "pollTool": "Strumento che legge soltanto",
-      "pollEvery": "Consulta ogni (minuti)",
-      "filter": "Filtro (facoltativo)",
-      "filterHint": "JSON con equals (un valore in un percorso dell'evento) o contains (un testo al suo interno). Ogni voce deve corrispondere.",
-      "filterInvalid": "Questo filtro non è un JSON valido.",
-      "add": "Aggiungi",
-      "listening": "In ascolto",
-      "waiting": "Non ancora in ascolto",
-      "lastEvent": "Ultimo evento {{when}}",
-      "polls": "{{tool}} ogni {{minutes}} min",
-      "reconnect": "Ricollega",
-      "remove": "Rimuovi",
-      "errors": {
-        "agentCannotRead": "L'agente della routine non può leggere questo server MCP. Dagli prima l'accesso in lettura.",
-        "pollToolNotRead": "Scegli uno strumento di questo server MCP che legge soltanto.",
-        "method": "Una notifica è come notifications/message, notifications/* o *.",
-        "resourceInvalid": "Una risorsa è un indirizzo come file:///report.md.",
-        "filterInvalid": "Questo filtro non si può usare. Controlla i percorsi e i valori.",
-        "pollInterval": "Consulta tra ogni minuto e una volta al giorno.",
-        "tooMany": "Una routine aspetta al massimo 10 server.",
-        "connectionNotFound": "Questo server MCP non è più collegato.",
-        "notMcpRoutine": "Questa routine non parte con eventi MCP."
-      }
-    }
+    "detailsHidden": "Lo vedono solo chi l'ha creata, il proprietario dell'agente, chi può modificare l'agente, gli admin e le persone nella conversazione."
   },
   "filters": {
     "clear": "Cancella {{name}}",
@@ -15639,9 +15643,9 @@
     "newVersion": "Salvando si crea una nuova versione.",
     "tab": {
       "github": "GitHub",
-      "computer": "Computer",
       "zip": "Carica .zip",
-      "write": "Scrivi"
+      "write": "Scrivi",
+      "computer": "Computer"
     },
     "githubUrl": "Link GitHub",
     "githubHelp": "La cartella di una skill, o un repository con diverse skill tra cui scegliere.",
@@ -16342,13 +16346,13 @@
       "connect": "Collega un'IA",
       "applies": "Vale dalla prossima risposta.",
       "more": "Altre opzioni",
+      "refresh": "Aggiorna modelli",
+      "refreshing": "Aggiornamento…",
+      "refreshed": "Elenco dei modelli aggiornato.",
       "undo": "Annulla",
       "saved": "{{agent}} ora pensa con {{model}}.",
       "readOnly": "Solo gli admin e il proprietario dell'agente ne cambiano il modello.",
-      "workspaceSaved": "La tua conversazione con {{name}} torna a ragionare con l'IA del workspace.",
-      "refresh": "Aggiorna modelli",
-      "refreshing": "Aggiornamento…",
-      "refreshed": "Elenco dei modelli aggiornato."
+      "workspaceSaved": "La tua conversazione con {{name}} torna a ragionare con l'IA del workspace."
     },
     "title": "Chi pensa",
     "auto": {
@@ -18859,6 +18863,7 @@
       "list_routines": "Elenca routine",
       "schedule_action": "Programma azione",
       "schedule_reminder": "Imposta promemoria",
+      "schedule_once": "Pianifica attività una tantum",
       "cancel_reminder": "Annulla promemoria",
       "list_reminders": "Elenca promemoria",
       "follow_up": "Riprendi il discorso più tardi",
@@ -18933,8 +18938,7 @@
       "list_videos": "Elencare i video",
       "get_creator_info": "Vedere le opzioni di pubblicazione",
       "get_post_status": "Vedere lo stato del caricamento",
-      "upload_draft": "Inviare alle bozze",
-      "schedule_once": "Pianifica attività una tantum"
+      "upload_draft": "Inviare alle bozze"
     }
   },
   "toolReview": {
@@ -20207,7 +20211,8 @@
       "accountMethodUnsupported": "Questo computer non può ancora collegare Claude in questo modo. Aggiorna il programma DougBot che ha installato, oppure usa una chiave API.",
       "offline": "{{name}} è offline in questo momento. Riprova quando torna disponibile.",
       "paused": "{{name}} è in pausa: non parte nulla di nuovo finché non riprende.",
-      "timeout": "Il computer non ha risposto in tempo. Riprova."
+      "timeout": "Il computer non ha risposto in tempo. Riprova.",
+      "mcpInvalid": "Quel server non può entrare così. Controlla i campi."
     },
     "github": {
       "repoMissing": "Il repository {{repo}} è privato o non esiste su GitHub.",
@@ -21325,6 +21330,12 @@
     "notNotified": "La persona non riceve avvisi.",
     "footer": "Ogni collegamento vale per uno spazio di lavoro. Per un altro spazio di lavoro, collegala di nuovo da lì.",
     "help": "Come funzionano le app di IA",
+    "useIn": {
+      "row": "Usa in Claude o Gemini",
+      "title": "Usa {{name}} in Claude o Gemini",
+      "text": "Collega DougBot alla tua app di IA una volta. Poi chiedi compiti a @{{handle}} da lì, e la risposta torna a te.",
+      "all": "Tutte le app di IA"
+    },
     "view": {
       "label": "Di chi",
       "mine": "Mie",
@@ -21388,6 +21399,12 @@
       "timeout": "Non vediamo ancora il collegamento",
       "check": "Controlla di nuovo",
       "done": "Fatto",
+      "featured": "Consigliato",
+      "starter": {
+        "title": "Una volta collegato, prova a chiedere:",
+        "prompt": "Usa DougBot per chiedere a @{{handle}} un riepilogo di ciò che è in corso e aspetta la risposta.",
+        "anyAgent": "Usa DougBot per elencare i miei agenti e chiedere a quello giusto un riepilogo di ciò che è in corso."
+      },
       "claude": {
         "lead": "claude.ai, Claude Desktop e telefono: un solo connettore funziona ovunque.",
         "step1": "Apri Personalizza › Connettori su claude.ai o Claude Desktop.",
@@ -21469,12 +21486,6 @@
         "raycastPro": "Solo con Raycast Pro.",
         "visualStudio": "Visual Studio 2022 17.14 o più recente, con GitHub Copilot.",
         "continueAgent": "Funziona solo in modalità Agent."
-      },
-      "featured": "Consigliato",
-      "starter": {
-        "title": "Una volta collegato, prova a chiedere:",
-        "prompt": "Usa DougBot per chiedere a @{{handle}} un riepilogo di ciò che è in corso e aspetta la risposta.",
-        "anyAgent": "Usa DougBot per elencare i miei agenti e chiedere a quello giusto un riepilogo di ciò che è in corso."
       }
     },
     "consent": {
@@ -21550,13 +21561,7 @@
       }
     },
     "via": "tramite {{name}}",
-    "viaTip": "Inviato da {{person}} tramite {{name}}, un'app collegata",
-    "useIn": {
-      "row": "Usa in Claude o Gemini",
-      "title": "Usa {{name}} in Claude o Gemini",
-      "text": "Collega DougBot alla tua app di IA una volta. Poi chiedi compiti a @{{handle}} da lì, e la risposta torna a te.",
-      "all": "Tutte le app di IA"
-    }
+    "viaTip": "Inviato da {{person}} tramite {{name}}, un'app collegata"
   },
   "audit": {
     "filters": "Mostra",
@@ -22056,6 +22061,18 @@
   "usageViews": {
     "signedOut": "Disconnesso",
     "whose": "di {{name}}",
+    "cache": {
+      "title": "Cache dei prompt",
+      "about": "La parte di ciò che gli agenti inviano alla loro IA che il fornitore ha conservato dai messaggi precedenti. Costa meno e risponde più in fretta, quindi più è alta, meglio è.",
+      "rate": "{{percent}} letto dalla cache questo mese",
+      "counts": "{{read}} token letti dalla cache · {{written}} scritti al suo interno · {{fresh}} nuovi",
+      "by": "Mostra per",
+      "byAgent": "Agente",
+      "byModel": "Modello",
+      "prompt": "{{tokens}} token inviati",
+      "rowMeter": "Cache di {{name}}",
+      "noModel": "Modello non registrato"
+    },
     "serves": {
       "everyone": "Lo usano tutti",
       "onlyYou": "Lo usi solo tu",
@@ -22141,18 +22158,6 @@
       "oldSub": "Consumi di prima che l'account venisse registrato",
       "ofMonth": "{{percent}} del mese",
       "shareLabel": "{{source}}: {{percent}} del mese"
-    },
-    "cache": {
-      "title": "Cache dei prompt",
-      "about": "La parte di ciò che gli agenti inviano alla loro IA che il fornitore ha conservato dai messaggi precedenti. Costa meno e risponde più in fretta, quindi più è alta, meglio è.",
-      "rate": "{{percent}} letto dalla cache questo mese",
-      "counts": "{{read}} token letti dalla cache · {{written}} scritti al suo interno · {{fresh}} nuovi",
-      "by": "Mostra per",
-      "byAgent": "Agente",
-      "byModel": "Modello",
-      "prompt": "{{tokens}} token inviati",
-      "rowMeter": "Cache di {{name}}",
-      "noModel": "Modello non registrato"
     }
   },
   "budget": {
@@ -22351,6 +22356,10 @@
     "schedule_reminder": {
       "label": "Crea promemoria",
       "description": "Programma un promemoria in questa conversazione, per chi lo chiede."
+    },
+    "schedule_once": {
+      "label": "Pianifica attività una tantum",
+      "description": "Pianifica qualcosa da fare una sola volta a un'ora precisa: un messaggio a un collega, un canale o WhatsApp."
     },
     "create_routine": {
       "label": "Crea routine",
@@ -22587,10 +22596,6 @@
     "desktop_screenshot": {
       "label": "Fai uno screenshot del desktop",
       "description": "Salva un'immagine del desktop dell'agente nella sua cartella."
-    },
-    "schedule_once": {
-      "label": "Pianifica attività una tantum",
-      "description": "Pianifica qualcosa da fare una sola volta a un'ora precisa: un messaggio a un collega, un canale o WhatsApp."
     }
   },
   "browser": {
@@ -25883,12 +25888,138 @@
       "policies": "Regole",
       "approvals": "Approvazioni",
       "access": "Accesso e limiti",
+      "data": "Dati",
       "activity": "Attività",
       "inventory": "Inventario",
       "reviews": "Revisioni",
       "incidents": "Incidenti",
-      "evidence": "Audit",
-      "data": "Dati"
+      "evidence": "Audit"
+    },
+    "data": {
+      "title": "Data Foundation: i 15 protocolli",
+      "lead": "Come funziona ora ogni protocollo di governance dei dati in questo workspace. I conteggi di attività coprono gli ultimi {{days}} giorni.",
+      "status": {
+        "active": "Attivo",
+        "partial": "Parziale",
+        "gap": "Da configurare"
+      },
+      "summary": {
+        "cataloged": "Fonti catalogate",
+        "catalogedValue": "{{cataloged}} su {{sources}}"
+      },
+      "protocols": {
+        "catalog": {
+          "name": "Catalogo dati",
+          "how": "Ogni fonte letta dagli agenti, con il suo dominio e la persona che ne risponde.",
+          "facts": "{{cataloged}} fonti catalogate su {{sources}}, {{owned}} con una persona responsabile"
+        },
+        "dictionary": {
+          "name": "MDM / Dizionario dei dati",
+          "how": "I termini di ogni fonte e il loro significato, letti dagli agenti insieme agli strumenti della fonte.",
+          "facts": "{{described}} fonti descritte, {{terms}} termini"
+        },
+        "classification": {
+          "name": "Classificazione dei dati",
+          "how": "Pubblica, interna, riservata o sensibile, applicata a ogni chiamata.",
+          "facts": "{{classified}} fonti classificate su {{sources}}"
+        },
+        "lgpd": {
+          "name": "LGPD",
+          "how": "I dati personali (CPF, CNPJ, carte, PIX, e-mail, telefono) vengono rilevati e mascherati o trattenuti prima di uscire.",
+          "facts": "{{masked}} fonti mascherate, {{detections}} rilevamenti DLP"
+        },
+        "rbac": {
+          "name": "Profili di accesso (RBAC)",
+          "how": "Ruoli per le persone e, per ogni agente, solo le connessioni e i permessi che ha ricevuto.",
+          "facts": "{{roles}} ruoli, {{agents}} agenti"
+        },
+        "masking": {
+          "name": "Mascheramento",
+          "how": "Le fonti riservate arrivano mascherate agli agenti, e il DLP può mascherare ciò che esce.",
+          "facts": "{{masked}} fonti mascherate, {{maskedAnswers}} risposte mascherate"
+        },
+        "lineage": {
+          "name": "Lineage / Tracciabilità",
+          "how": "Ogni chiamata registra la sua esecuzione, la persona dietro, lo strumento e la fonte catalogata che ha letto.",
+          "facts": "{{toolCalls}} chiamate registrate, {{traced}} con la loro fonte"
+        },
+        "auditTrail": {
+          "name": "Registro di audit",
+          "how": "Chi ha fatto cosa, quando e per conto di chi, esportabile in CSV o JSON.",
+          "facts": "{{audit}} voci"
+        },
+        "quality": {
+          "name": "Qualità dei dati",
+          "how": "Ogni consegna viene verificata rispetto al suo obiettivo e alla sua prova. La qualità propria di una fonte si misura alla fonte.",
+          "facts": "{{incidents}} incidenti registrati"
+        },
+        "versioning": {
+          "name": "Versionamento dei dati",
+          "how": "Skill, documenti e file mantengono le loro versioni. I record di una fonte sono versionati alla fonte.",
+          "facts": "{{skillRevisions}} versioni di skill"
+        },
+        "retention": {
+          "name": "Conservazione dei dati",
+          "how": "Per quanto tempo ogni fonte conserva i suoi dati, indicato nel catalogo.",
+          "facts": "{{retained}} fonti su {{sources}} con conservazione"
+        },
+        "accessApproval": {
+          "name": "Approvazione degli accessi",
+          "how": "Le fonti sensibili e le azioni che scegli aspettano l'approvazione di una persona.",
+          "facts": "{{approvals}} richieste di approvazione, {{sensitive}} fonti sensibili"
+        },
+        "observability": {
+          "name": "Osservabilità",
+          "how": "Il lavoro fallito, bloccato o mai partito apre un incidente con la persona responsabile.",
+          "facts": "{{incidents}} incidenti, {{open}} aperti"
+        },
+        "cybersecurity": {
+          "name": "Cybersicurezza",
+          "how": "Chiavi cifrate, computer isolati, domini consentiti e pagine con istruzioni nascoste rilevate.",
+          "facts": "{{promptInjections}} istruzioni nascoste rilevate, {{refusals}} chiamate fermate dai guardrail"
+        },
+        "agentGovernance": {
+          "name": "Governance di agenti e modelli",
+          "how": "Cosa ogni agente può consultare, produrre ed eseguire, con approvazioni, budget e un interruttore di arresto.",
+          "facts": "{{agents}} agenti"
+        }
+      },
+      "catalog": {
+        "title": "Catalogo dati",
+        "lead": "Ogni fonte letta dagli agenti: il suo dominio, chi ne risponde, cosa contiene e la sua classificazione. Le fonti riservate arrivano mascherate agli agenti. Quelle sensibili aspettano anche una persona a ogni accesso.",
+        "empty": "Ancora nessuna app o database collegato. Collegane uno e catalogalo qui.",
+        "uncataloged": "Non catalogata",
+        "kindConnection": "App collegata",
+        "kindDatabase": "Database",
+        "edit": "Cataloga",
+        "domain": "Dominio",
+        "domainPlaceholder": "Finanza, Contratti, Marketplace…",
+        "owner": "Persona responsabile",
+        "nobody": "Ancora nessuno",
+        "classification": "Classificazione",
+        "classes": {
+          "none": "Non classificata",
+          "publica": "Pubblica",
+          "interna": "Interna",
+          "confidencial": "Riservata",
+          "sensivel": "Sensibile"
+        },
+        "classText": {
+          "publica": "Chiunque può vederla. Gli agenti la leggono così com'è.",
+          "interna": "Per il team. Gli agenti la leggono così com'è.",
+          "confidencial": "I dati personali nelle sue risposte vengono mascherati prima che un agente li legga.",
+          "sensivel": "Mascherata, e ogni accesso aspetta l'approvazione di una persona."
+        },
+        "retention": "Conservazione alla fonte (giorni)",
+        "retentionText": "Per quanto tempo la fonte conserva questi dati. Indicata qui e applicata dalla fonte.",
+        "description": "Cosa contiene",
+        "dictionary": "Dizionario",
+        "dictionaryText": "Un termine per riga, come termine: significato. Gli agenti lo leggono con gli strumenti della fonte.",
+        "dictionaryPlaceholder": "valore contrattuale: il valore totale del contratto, addendum inclusi",
+        "termsCount": "Dizionario: {{count}}",
+        "retentionShort": "Conservazione: {{days}} giorni",
+        "saved": "Catalogo salvato."
+      }
     },
     "readOnly": "Vedi queste impostazioni. Chi configura lo spazio di lavoro può cambiarle.",
     "save": "Salva",
@@ -26181,132 +26312,6 @@
       "forbidden": "Solo chi configura lo spazio di lavoro, gestisce gli agenti, legge la cronologia o approva le azioni può aprire Controllo.",
       "agentPauseForbidden": "Solo chi gestisce questo agente può metterlo in pausa.",
       "invalid": "Alcune voci non sono valide. Controlla gli elenchi e riprova."
-    },
-    "data": {
-      "title": "Data Foundation: i 15 protocolli",
-      "lead": "Come funziona ora ogni protocollo di governance dei dati in questo workspace. I conteggi di attività coprono gli ultimi {{days}} giorni.",
-      "status": {
-        "active": "Attivo",
-        "partial": "Parziale",
-        "gap": "Da configurare"
-      },
-      "summary": {
-        "cataloged": "Fonti catalogate",
-        "catalogedValue": "{{cataloged}} su {{sources}}"
-      },
-      "protocols": {
-        "catalog": {
-          "name": "Catalogo dati",
-          "how": "Ogni fonte letta dagli agenti, con il suo dominio e la persona che ne risponde.",
-          "facts": "{{cataloged}} fonti catalogate su {{sources}}, {{owned}} con una persona responsabile"
-        },
-        "dictionary": {
-          "name": "MDM / Dizionario dei dati",
-          "how": "I termini di ogni fonte e il loro significato, letti dagli agenti insieme agli strumenti della fonte.",
-          "facts": "{{described}} fonti descritte, {{terms}} termini"
-        },
-        "classification": {
-          "name": "Classificazione dei dati",
-          "how": "Pubblica, interna, riservata o sensibile, applicata a ogni chiamata.",
-          "facts": "{{classified}} fonti classificate su {{sources}}"
-        },
-        "lgpd": {
-          "name": "LGPD",
-          "how": "I dati personali (CPF, CNPJ, carte, PIX, e-mail, telefono) vengono rilevati e mascherati o trattenuti prima di uscire.",
-          "facts": "{{masked}} fonti mascherate, {{detections}} rilevamenti DLP"
-        },
-        "rbac": {
-          "name": "Profili di accesso (RBAC)",
-          "how": "Ruoli per le persone e, per ogni agente, solo le connessioni e i permessi che ha ricevuto.",
-          "facts": "{{roles}} ruoli, {{agents}} agenti"
-        },
-        "masking": {
-          "name": "Mascheramento",
-          "how": "Le fonti riservate arrivano mascherate agli agenti, e il DLP può mascherare ciò che esce.",
-          "facts": "{{masked}} fonti mascherate, {{maskedAnswers}} risposte mascherate"
-        },
-        "lineage": {
-          "name": "Lineage / Tracciabilità",
-          "how": "Ogni chiamata registra la sua esecuzione, la persona dietro, lo strumento e la fonte catalogata che ha letto.",
-          "facts": "{{toolCalls}} chiamate registrate, {{traced}} con la loro fonte"
-        },
-        "auditTrail": {
-          "name": "Registro di audit",
-          "how": "Chi ha fatto cosa, quando e per conto di chi, esportabile in CSV o JSON.",
-          "facts": "{{audit}} voci"
-        },
-        "quality": {
-          "name": "Qualità dei dati",
-          "how": "Ogni consegna viene verificata rispetto al suo obiettivo e alla sua prova. La qualità propria di una fonte si misura alla fonte.",
-          "facts": "{{incidents}} incidenti registrati"
-        },
-        "versioning": {
-          "name": "Versionamento dei dati",
-          "how": "Skill, documenti e file mantengono le loro versioni. I record di una fonte sono versionati alla fonte.",
-          "facts": "{{skillRevisions}} versioni di skill"
-        },
-        "retention": {
-          "name": "Conservazione dei dati",
-          "how": "Per quanto tempo ogni fonte conserva i suoi dati, indicato nel catalogo.",
-          "facts": "{{retained}} fonti su {{sources}} con conservazione"
-        },
-        "accessApproval": {
-          "name": "Approvazione degli accessi",
-          "how": "Le fonti sensibili e le azioni che scegli aspettano l'approvazione di una persona.",
-          "facts": "{{approvals}} richieste di approvazione, {{sensitive}} fonti sensibili"
-        },
-        "observability": {
-          "name": "Osservabilità",
-          "how": "Il lavoro fallito, bloccato o mai partito apre un incidente con la persona responsabile.",
-          "facts": "{{incidents}} incidenti, {{open}} aperti"
-        },
-        "cybersecurity": {
-          "name": "Cybersicurezza",
-          "how": "Chiavi cifrate, computer isolati, domini consentiti e pagine con istruzioni nascoste rilevate.",
-          "facts": "{{promptInjections}} istruzioni nascoste rilevate, {{refusals}} chiamate fermate dai guardrail"
-        },
-        "agentGovernance": {
-          "name": "Governance di agenti e modelli",
-          "how": "Cosa ogni agente può consultare, produrre ed eseguire, con approvazioni, budget e un interruttore di arresto.",
-          "facts": "{{agents}} agenti"
-        }
-      },
-      "catalog": {
-        "title": "Catalogo dati",
-        "lead": "Ogni fonte letta dagli agenti: il suo dominio, chi ne risponde, cosa contiene e la sua classificazione. Le fonti riservate arrivano mascherate agli agenti. Quelle sensibili aspettano anche una persona a ogni accesso.",
-        "empty": "Ancora nessuna app o database collegato. Collegane uno e catalogalo qui.",
-        "uncataloged": "Non catalogata",
-        "kindConnection": "App collegata",
-        "kindDatabase": "Database",
-        "edit": "Cataloga",
-        "domain": "Dominio",
-        "domainPlaceholder": "Finanza, Contratti, Marketplace…",
-        "owner": "Persona responsabile",
-        "nobody": "Ancora nessuno",
-        "classification": "Classificazione",
-        "classes": {
-          "none": "Non classificata",
-          "publica": "Pubblica",
-          "interna": "Interna",
-          "confidencial": "Riservata",
-          "sensivel": "Sensibile"
-        },
-        "classText": {
-          "publica": "Chiunque può vederla. Gli agenti la leggono così com'è.",
-          "interna": "Per il team. Gli agenti la leggono così com'è.",
-          "confidencial": "I dati personali nelle sue risposte vengono mascherati prima che un agente li legga.",
-          "sensivel": "Mascherata, e ogni accesso aspetta l'approvazione di una persona."
-        },
-        "retention": "Conservazione alla fonte (giorni)",
-        "retentionText": "Per quanto tempo la fonte conserva questi dati. Indicata qui e applicata dalla fonte.",
-        "description": "Cosa contiene",
-        "dictionary": "Dizionario",
-        "dictionaryText": "Un termine per riga, come termine: significato. Gli agenti lo leggono con gli strumenti della fonte.",
-        "dictionaryPlaceholder": "valore contrattuale: il valore totale del contratto, addendum inclusi",
-        "termsCount": "Dizionario: {{count}}",
-        "retentionShort": "Conservazione: {{days}} giorni",
-        "saved": "Catalogo salvato."
-      }
     }
   },
   "meetings": {
@@ -26708,11 +26713,11 @@
       "team": "<b>{{name}}</b> propone un team · {{what}}",
       "firstTask": "<b>{{name}}</b> suggerisce un primo compito · {{what}}",
       "more": "+{{count}}",
+      "working": "{{count}} in corso",
       "here_one": "{{count}} ti aspetta qui",
       "here_many": "{{count}} ti aspettano qui",
       "here_other": "{{count}} ti aspettano qui",
-      "see": "Vedi",
-      "working": "{{count}} in corso"
+      "see": "Vedi"
     }
   },
   "threads": {
@@ -27293,6 +27298,12 @@
     "working": "In background"
   },
   "chat": {
+    "youtube": {
+      "video": "Video di YouTube",
+      "play": "Guarda {{title}}",
+      "on": "YouTube · {{channel}}",
+      "site": "YouTube"
+    },
     "speedFallback": {
       "text": "ChatGPT ha rifiutato la velocità Rapida per questo account o modello, quindi questa risposta è arrivata a velocità standard.",
       "action": "Apri agente"
@@ -27324,6 +27335,10 @@
       "thinking": "Sta pensando…",
       "held": "In attesa di approvazione…",
       "said": "«{{text}}»"
+    },
+    "retry": {
+      "next": "Provider non disponibile · nuovo tentativo tra {{seconds}} s (tentativo {{attempt}})",
+      "trying": "Provider non disponibile · nuovo tentativo (tentativo {{attempt}}, da {{elapsed}})"
     },
     "consult": {
       "asking": "{{from}} sta chiedendo a {{to}}",
@@ -28009,16 +28024,6 @@
       "interrupted": "Interrotto da un riavvio del server. Chiedi di nuovo per continuare.",
       "step_limit": "Ho esaurito i passaggi prima di finire.",
       "stuck": "Mi sono bloccato e mi sono fermato prima di finire."
-    },
-    "retry": {
-      "next": "Provider non disponibile · nuovo tentativo tra {{seconds}} s (tentativo {{attempt}})",
-      "trying": "Provider non disponibile · nuovo tentativo (tentativo {{attempt}}, da {{elapsed}})"
-    },
-    "youtube": {
-      "video": "Video di YouTube",
-      "play": "Guarda {{title}}",
-      "on": "YouTube · {{channel}}",
-      "site": "YouTube"
     }
   },
   "contextMenu": {
@@ -28837,6 +28842,144 @@
       "without": "Senza un'IA, gli agenti non rispondono.",
       "later": "Non ora"
     }
+  },
+  "cliMcps": {
+    "computer": "Computer",
+    "check": "Verifica stato",
+    "checking": "Verifica in corso…",
+    "add": "Aggiungi MCP",
+    "checkedAgo": "verificato {{when}}",
+    "neverChecked": "non ancora verificato",
+    "notInstalled": "Non installato su questo computer",
+    "servers": "Server: {{count}}",
+    "group": {
+      "claudeAi": "Dal tuo account claude.ai",
+      "claudeAiNote": "vengono dall'accesso, non da un file",
+      "manage": "Gestisci su claude.ai",
+      "plugins": "Dai plugin",
+      "pluginsNote": "attivi con il loro plugin",
+      "mac": "Da questo Mac",
+      "windows": "Da questo PC",
+      "computer": "Da questo computer",
+      "project": "Dal progetto",
+      "empty": "Nessun server in {{file}}.",
+      "builtIn": "Da DougBot",
+      "builtInNote": "I suoi strumenti, il browser e il computer entrano in ogni turno di DougBot, senza file."
+    },
+    "status": {
+      "connected": "Connesso",
+      "needs_auth": "Serve l'accesso",
+      "failed": "Non si è connesso",
+      "unchecked": "Non verificato",
+      "off": "Spento qui",
+      "disabled": "Spento nel suo file"
+    },
+    "signIn": "Accedi",
+    "seeError": "Vedi l'errore",
+    "toggle": "Usa {{name}} nei turni di DougBot",
+    "onOwnerOnly": "Solo chi ha collegato questo computer lo riaccende.",
+    "state": {
+      "none": "Nessun computer è ancora collegato a questo spazio di lavoro.",
+      "connect": "Vedi i computer",
+      "offline": "{{name}} è offline. Questo è l'ultimo elenco che ha inviato.",
+      "offlineEmpty": "{{name}} è offline. Il suo elenco compare qui quando torna.",
+      "outdated": "Aggiorna l'app DougBot su {{name}} per vedere i server delle sue CLI.",
+      "systemMode": "{{name}} esegue ogni agente come utente a sé, quindi i server CLI di ogni agente restano sul computer.",
+      "error": "Non è stato possibile leggere l'elenco di {{name}}.",
+      "readOnly": "Solo chi ha collegato {{name}} aggiunge o rimuove server.",
+      "noCli": "Ancora nessuna CLI di codice su {{name}}. Installa lì Claude Code, Codex o OpenCode."
+    },
+    "addDialog": {
+      "title": "Aggiungi un server MCP",
+      "description": "Entra nel file di ogni CLI scelta su {{name}}.",
+      "name": "Nome",
+      "nameExample": "Per esempio: github",
+      "type": "Tipo",
+      "stdio": "Comando",
+      "command": "Comando",
+      "commandExample": "Per esempio: {{command}}",
+      "url": "Indirizzo",
+      "urlExample": "Per esempio: https://mcp.example.com/mcp",
+      "env": "Variabili d'ambiente",
+      "envExample": "Una CHIAVE=valore per riga",
+      "headers": "Intestazioni",
+      "headersExample": "Un Nome: valore per riga",
+      "secrets": "I valori restano sul computer e non compaiono più qui.",
+      "engines": "Aggiungi a",
+      "submit": "Aggiungi",
+      "adding": "Aggiunta in corso…",
+      "done": "Aggiunto a ogni CLI scelta.",
+      "someFailed": "Non aggiunto ovunque. Guarda ogni CLI qui sotto.",
+      "ok": "Aggiunto",
+      "failed": "Non aggiunto"
+    },
+    "form": {
+      "nameRequired": "Dai un nome al server.",
+      "nameInvalid": "Usa lettere, numeri, punti, trattini e trattini bassi, fino a 64.",
+      "nameTaken": "Una CLI scelta ha già un server con questo nome.",
+      "enginesRequired": "Scegli almeno una CLI.",
+      "commandRequired": "Scrivi il comando.",
+      "commandInvalid": "Nel comando è rimasta aperta una virgoletta.",
+      "urlRequired": "Scrivi l'indirizzo.",
+      "urlInvalid": "L'indirizzo inizia con http:// o https://.",
+      "envInvalid": "Una CHIAVE=valore per riga, la chiave con lettere, numeri e _.",
+      "headersInvalid": "Un Nome: valore per riga, il nome con lettere, numeri e trattini."
+    },
+    "errorDialog": {
+      "title": "{{name}} non si è connesso",
+      "description": "Cosa ha detto {{engine}} su {{computer}}.",
+      "none": "La CLI non ha dato un motivo."
+    },
+    "authDialog": {
+      "title": "Accedi a {{name}}",
+      "description": "L'accesso apre un browser su {{computer}}. Esegui questo in un terminale lì, poi verifica lo stato qui."
+    },
+    "removeDialog": {
+      "title": "Rimuovere {{name}}?",
+      "description": "Esce dal file di ogni CLI scelta su {{computer}}. La CLI smette di caricarlo ovunque, non solo in DougBot.",
+      "engines": "Rimuovi da",
+      "removing": "Rimozione…",
+      "someFailed": "Non rimosso ovunque. Guarda ogni CLI qui sotto.",
+      "ok": "Rimosso",
+      "failed": "Non rimosso"
+    },
+    "diff": {
+      "banner": "Configurazione diversa tra le CLI: {{names}}.",
+      "see": "Vedi differenze",
+      "badge": "Diverge",
+      "compare": "Confronta",
+      "title": "{{name}} differisce tra le CLI",
+      "description": "Confrontato direttamente su {{computer}}. I valori segreti non escono mai dal computer.",
+      "serverPick": "Server MCP",
+      "fields": {
+        "transport": "Tipo",
+        "command": "Comando",
+        "args": "Argomenti",
+        "url": "Indirizzo",
+        "url_query": "Parametri indirizzo",
+        "env_keys": "Variabili d’ambiente",
+        "env_values": "Valori variabili",
+        "header_keys": "Intestazioni",
+        "header_values": "Valori intestazioni",
+        "disabled_in_file": "Stato nel file"
+      },
+      "missingEnv": "Variabili mancanti: {{keys}}",
+      "missingHeaders": "Intestazioni mancanti: {{keys}}",
+      "valueGroup": "{{name}}: versione {{group}}",
+      "argsGroup": "Argomenti nascosti: versione {{group}}",
+      "queryGroup": "Parametri indirizzo: versione {{group}}",
+      "turnMixed": "Nei turni di DougBot: attivo in {{on}}, disattivo in {{off}}.",
+      "copyFrom": "Usa configurazione di",
+      "localOnly": "I segreti vengono copiati direttamente su {{computer}} e non passano mai dal server.",
+      "sync": "Allinea le altre CLI",
+      "syncing": "Allineamento…",
+      "done": "Configurazione allineata sulle altre CLI.",
+      "someFailed": "Non allineata ovunque. Vedi ogni CLI sotto.",
+      "ok": "Allineato",
+      "failed": "Non allineato"
+    },
+    "fromComputer": "Server MCP delle CLI",
+    "fromComputerSub": "Cosa caricano le sue CLI di codice, e cosa usa DougBot"
   },
   "aiGov": {
     "errors": {

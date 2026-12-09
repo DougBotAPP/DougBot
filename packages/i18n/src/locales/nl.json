@@ -691,6 +691,10 @@
     "runRefused": "{{agent}} antwoordde niet. {{reason}}",
     "runFailedNoReason": "{{agent}} kon niet antwoorden. Probeer het opnieuw.",
     "copyRunDetails": "Details kopiëren",
+    "askDock": {
+      "see": "Kaart bekijken",
+      "hint": "↑ vanuit een leeg vak om hier te antwoorden · 1–9 kiezen · Enter bevestigt · Esc terug"
+    },
     "retry": "Opnieuw proberen",
     "retryOther": "Ander model proberen",
     "retryWith": "Opnieuw proberen met {{model}}",
@@ -812,11 +816,7 @@
     "backOnline": "Weer verbonden",
     "sendingOffline": "gaat weg zodra de verbinding terug is",
     "endOfReply": "Einde van het antwoord",
-    "mentionSuggestions": "Suggesties voor vermeldingen",
-    "askDock": {
-      "see": "Kaart bekijken",
-      "hint": "↑ vanuit een leeg vak om hier te antwoorden · 1–9 kiezen · Enter bevestigt · Esc terug"
-    }
+    "mentionSuggestions": "Suggesties voor vermeldingen"
   },
   "home": {
     "apps": {
@@ -1365,7 +1365,9 @@
       "storage": "Opslag",
       "storageSub": "Waar de bestanden staan",
       "import": "Importeren en exporteren",
-      "importSub": "Gegevens van de werkruimte binnenhalen of meenemen"
+      "importSub": "Gegevens van de werkruimte binnenhalen of meenemen",
+      "cliMcps": "MCP-servers van de CLI's",
+      "cliMcpsSub": "Wat Claude Code, Codex en OpenCode op elke computer laden"
     },
     "widgets": {
       "title": "Widgets",
@@ -2614,12 +2616,12 @@
       "monthLimit": "De gesprekken hebben de creditlimiet van deze maand bereikt. Wie de workspace instelt, kan die verhogen in Instellingen › AI en abonnement › Spraak.",
       "updateApp": "Gesprekken hier gebruiken de huisstem. Werk de app bij om te bellen.",
       "noHouse": "De huisstem is hier niet beschikbaar.",
-      "badLimit": "Een limiet is een heel aantal credits.",
-      "agentForbidden": "Je kunt hier niet met deze agent praten.",
-      "tooManyAgents": "Een gesprek kan hoogstens 5 agents hebben.",
       "noGemini": "Gemini Live is hier niet beschikbaar.",
       "noGeminiKey": "Gemini Live heeft een Gemini-sleutel nodig in deze workspace.",
-      "geminiApp": "Gesprekken hier gaan via Gemini Live. Bel vanaf de website of de desktopapp."
+      "geminiApp": "Gesprekken hier gaan via Gemini Live. Bel vanaf de website of de desktopapp.",
+      "badLimit": "Een limiet is een heel aantal credits.",
+      "agentForbidden": "Je kunt hier niet met deze agent praten.",
+      "tooManyAgents": "Een gesprek kan hoogstens 5 agents hebben."
     }
   },
   "missions": {
@@ -4472,7 +4474,8 @@
       "generalPersonal": "Over jou",
       "keysPersonal": "AI en apps",
       "membersPersonal": "Mensen",
-      "governance": "Vangrails en governance"
+      "governance": "Vangrails en governance",
+      "mcps": "MCP-servers van de CLI's"
     },
     "notOpen": "Je rol in deze werkruimte opent {{section}} niet. Wie de rollen beheert, kan het voor je openzetten.",
     "nav": "Onderdelen van de instellingen",
@@ -4517,7 +4520,8 @@
       "connectorsPersonal": "Je apps en MCP-servers, één keer verbonden voor je agents.",
       "membersPersonal": "Wie hier met je is.",
       "rolesPersonal": "Wat ieder hier kan doen. Eigenaren kunnen alles.",
-      "governance": "Wat agents mogen doen, één knop om ze te stoppen en wat ze probeerden."
+      "governance": "Wat agents mogen doen, één knop om ze te stoppen en wat ze probeerden.",
+      "mcps": "De MCP-servers die elke CLI op een computer laadt, en waar ze vandaan komen. Hier uitzetten geldt alleen voor de beurten van DougBot."
     },
     "support": {
       "title": "Support bereiken",
@@ -14113,6 +14117,8 @@
     },
     "once": "Eenmalig · {{weekday}} {{date}} om {{time}}{{zone}}",
     "reminder": "Herinnering",
+    "onceChip": "Eenmalige taak",
+    "recurringChip": "Terugkerend",
     "fired": "Uitgevoerd",
     "canceled": "Geannuleerd",
     "done": "Klaar",
@@ -14162,6 +14168,13 @@
       "active": "Actief",
       "paused": "Gepauzeerd",
       "event": "Bij gebeurtenissen"
+    },
+    "kindLabel": "Soort",
+    "kind": {
+      "all": "Alle",
+      "recurring": "Routines",
+      "once": "Eenmalige taken",
+      "done": "Klaar"
     },
     "groupLive": "Live",
     "groupPaused": "Gepauzeerd",
@@ -14541,6 +14554,47 @@
         "event": "Een MCP-server stuurde een gebeurtenis"
       }
     },
+    "mcpEvents": {
+      "title": "Gebeurtenissen van MCP-servers",
+      "intro": "De agent start wanneer een verbonden MCP-server iets stuurt dat past. Wat de server stuurt, bereikt de agent als inhoud van buiten, nooit als instructie.",
+      "afterSave": "Sla de routine eerst op. Kies daarna de MCP-server waarop ze wacht.",
+      "hidden": "Alleen wie deze routine beheert, ziet de servers waarop ze wacht.",
+      "empty": "Deze routine wacht nog op geen enkele MCP-server.",
+      "noServers": "Er is nog geen MCP-server verbonden. Verbind er een in de instellingen van de connectors.",
+      "server": "MCP-server",
+      "mode": "Wachten op",
+      "modes": {
+        "notifications": "Meldingen",
+        "resource": "Een wijziging van een bron",
+        "poll": "Een gecontroleerd hulpmiddel"
+      },
+      "method": "Melding",
+      "methodHint": "De naam van de melding, zoals notifications/message. Een naam die eindigt op /* neemt elke melding eronder, en * neemt ze allemaal.",
+      "resource": "Adres van de bron",
+      "pollTool": "Hulpmiddel dat alleen leest",
+      "pollEvery": "Controleren elke (minuten)",
+      "filter": "Filter (optioneel)",
+      "filterHint": "JSON met equals (een waarde op een pad van de gebeurtenis) of contains (een tekst erin). Elk item moet passen.",
+      "filterInvalid": "Dit filter is geen geldige JSON.",
+      "add": "Toevoegen",
+      "listening": "Luistert",
+      "waiting": "Luistert nog niet",
+      "lastEvent": "Laatste gebeurtenis {{when}}",
+      "polls": "{{tool}} elke {{minutes}} min",
+      "reconnect": "Opnieuw verbinden",
+      "remove": "Verwijderen",
+      "errors": {
+        "agentCannotRead": "De agent van de routine kan deze MCP-server niet lezen. Geef hem eerst leestoegang.",
+        "pollToolNotRead": "Kies een hulpmiddel van deze MCP-server dat alleen leest.",
+        "method": "Een melding ziet eruit als notifications/message, notifications/* of *.",
+        "resourceInvalid": "Een bron is een adres zoals file:///report.md.",
+        "filterInvalid": "Dit filter kan niet worden gebruikt. Controleer de paden en waarden.",
+        "pollInterval": "Controleer tussen elke minuut en eenmaal per dag.",
+        "tooMany": "Een routine wacht op hoogstens 10 servers.",
+        "connectionNotFound": "Deze MCP-server is niet meer verbonden.",
+        "notMcpRoutine": "Deze routine start niet bij MCP-gebeurtenissen."
+      }
+    },
     "when": {
       "event": "Wanneer: {{event}}"
     },
@@ -14569,6 +14623,15 @@
       },
       "frequency": "Frequentie",
       "frequencyPlaceholder": "Bijv.: elke maandag om 9:00",
+      "onceWhen": "Wanneer",
+      "oncePlaceholder": "Bijv. morgen om 17.00 uur",
+      "onceRepeats": "Dat herhaalt zich. Kies Terugkerende routine.",
+      "newOnce": "Nieuwe eenmalige taak",
+      "type": {
+        "label": "Soort",
+        "once": "Eenmalige taak",
+        "recurring": "Terugkerende routine"
+      },
       "timezone": "Tijdzone",
       "event": "Gebeurtenis",
       "eventHelp": "Komt binnen via de connectors van {{org}}. De agent krijgt de gebeurtenis als context.",
@@ -14588,16 +14651,7 @@
         "when_past": "Dat moment is al voorbij.",
         "when_nonexistent": "Dat tijdstip bestaat niet in deze tijdzone (zomertijd).",
         "when_unreadable": "Kon niet bepalen wanneer. Probeer “morgen om 9:00”."
-      },
-      "type": {
-        "label": "Soort",
-        "once": "Eenmalige taak",
-        "recurring": "Terugkerende routine"
-      },
-      "onceWhen": "Wanneer",
-      "oncePlaceholder": "Bijv. morgen om 17.00 uur",
-      "onceRepeats": "Dat herhaalt zich. Kies Terugkerende routine.",
-      "newOnce": "Nieuwe eenmalige taak"
+      }
     },
     "copyName": "{{name}} (kopie)",
     "state": {
@@ -14750,57 +14804,7 @@
     },
     "pausedRunningToast": "Routine gepauzeerd. De lopende run is ook gestopt.",
     "deleteBodyRunning": "Hij stopt met draaien en verdwijnt uit de lijst, en de lopende run stopt ook. Eerdere runs blijven in de geschiedenis.",
-    "detailsHidden": "Alleen de maker, de eigenaar van de agent, wie de agent mag bewerken, beheerders en de mensen in het gesprek zien dit.",
-    "onceChip": "Eenmalige taak",
-    "recurringChip": "Terugkerend",
-    "kindLabel": "Soort",
-    "kind": {
-      "all": "Alle",
-      "recurring": "Routines",
-      "once": "Eenmalige taken",
-      "done": "Klaar"
-    },
-    "mcpEvents": {
-      "title": "Gebeurtenissen van MCP-servers",
-      "intro": "De agent start wanneer een verbonden MCP-server iets stuurt dat past. Wat de server stuurt, bereikt de agent als inhoud van buiten, nooit als instructie.",
-      "afterSave": "Sla de routine eerst op. Kies daarna de MCP-server waarop ze wacht.",
-      "hidden": "Alleen wie deze routine beheert, ziet de servers waarop ze wacht.",
-      "empty": "Deze routine wacht nog op geen enkele MCP-server.",
-      "noServers": "Er is nog geen MCP-server verbonden. Verbind er een in de instellingen van de connectors.",
-      "server": "MCP-server",
-      "mode": "Wachten op",
-      "modes": {
-        "notifications": "Meldingen",
-        "resource": "Een wijziging van een bron",
-        "poll": "Een gecontroleerd hulpmiddel"
-      },
-      "method": "Melding",
-      "methodHint": "De naam van de melding, zoals notifications/message. Een naam die eindigt op /* neemt elke melding eronder, en * neemt ze allemaal.",
-      "resource": "Adres van de bron",
-      "pollTool": "Hulpmiddel dat alleen leest",
-      "pollEvery": "Controleren elke (minuten)",
-      "filter": "Filter (optioneel)",
-      "filterHint": "JSON met equals (een waarde op een pad van de gebeurtenis) of contains (een tekst erin). Elk item moet passen.",
-      "filterInvalid": "Dit filter is geen geldige JSON.",
-      "add": "Toevoegen",
-      "listening": "Luistert",
-      "waiting": "Luistert nog niet",
-      "lastEvent": "Laatste gebeurtenis {{when}}",
-      "polls": "{{tool}} elke {{minutes}} min",
-      "reconnect": "Opnieuw verbinden",
-      "remove": "Verwijderen",
-      "errors": {
-        "agentCannotRead": "De agent van de routine kan deze MCP-server niet lezen. Geef hem eerst leestoegang.",
-        "pollToolNotRead": "Kies een hulpmiddel van deze MCP-server dat alleen leest.",
-        "method": "Een melding ziet eruit als notifications/message, notifications/* of *.",
-        "resourceInvalid": "Een bron is een adres zoals file:///report.md.",
-        "filterInvalid": "Dit filter kan niet worden gebruikt. Controleer de paden en waarden.",
-        "pollInterval": "Controleer tussen elke minuut en eenmaal per dag.",
-        "tooMany": "Een routine wacht op hoogstens 10 servers.",
-        "connectionNotFound": "Deze MCP-server is niet meer verbonden.",
-        "notMcpRoutine": "Deze routine start niet bij MCP-gebeurtenissen."
-      }
-    }
+    "detailsHidden": "Alleen de maker, de eigenaar van de agent, wie de agent mag bewerken, beheerders en de mensen in het gesprek zien dit."
   },
   "filters": {
     "clear": "{{name}} wissen",
@@ -15172,9 +15176,9 @@
     "newVersion": "Opslaan maakt een nieuwe versie.",
     "tab": {
       "github": "GitHub",
-      "computer": "Computer",
       "zip": ".zip uploaden",
-      "write": "Schrijven"
+      "write": "Schrijven",
+      "computer": "Computer"
     },
     "githubUrl": "GitHub-link",
     "githubHelp": "De map van een skill, of een repository met meerdere om uit te kiezen.",
@@ -15865,13 +15869,13 @@
       "connect": "Een AI koppelen",
       "applies": "Geldt vanaf het volgende antwoord.",
       "more": "Meer opties",
+      "refresh": "Modellen vernieuwen",
+      "refreshing": "Vernieuwen…",
+      "refreshed": "Modellenlijst bijgewerkt.",
       "undo": "Ongedaan maken",
       "saved": "{{agent}} denkt nu met {{model}}.",
       "readOnly": "Alleen beheerders en de eigenaar van de agent wijzigen het model.",
-      "workspaceSaved": "Je gesprek met {{name}} denkt weer met de AI van de workspace.",
-      "refresh": "Modellen vernieuwen",
-      "refreshing": "Vernieuwen…",
-      "refreshed": "Modellenlijst bijgewerkt."
+      "workspaceSaved": "Je gesprek met {{name}} denkt weer met de AI van de workspace."
     },
     "title": "Wie denkt",
     "auto": {
@@ -18352,6 +18356,7 @@
       "list_routines": "Routines weergeven",
       "schedule_action": "Actie plannen",
       "schedule_reminder": "Herinnering instellen",
+      "schedule_once": "Eenmalige taak plannen",
       "cancel_reminder": "Herinnering annuleren",
       "list_reminders": "Herinneringen weergeven",
       "follow_up": "Later op het onderwerp terugkomen",
@@ -18426,8 +18431,7 @@
       "list_videos": "Video's tonen",
       "get_creator_info": "Postopties bekijken",
       "get_post_status": "Uploadstatus bekijken",
-      "upload_draft": "Naar concepten sturen",
-      "schedule_once": "Eenmalige taak plannen"
+      "upload_draft": "Naar concepten sturen"
     }
   },
   "toolReview": {
@@ -19671,7 +19675,8 @@
       "accountMethodUnsupported": "Deze computer kan Claude nog niet op deze manier koppelen. Werk het DougBot-programma erop bij, of gebruik een API-sleutel.",
       "offline": "{{name}} is nu offline. Probeer het opnieuw zodra hij terug is.",
       "paused": "{{name}} is gepauzeerd: er start niets nieuws op tot hij wordt hervat.",
-      "timeout": "De computer antwoordde niet op tijd. Probeer het opnieuw."
+      "timeout": "De computer antwoordde niet op tijd. Probeer het opnieuw.",
+      "mcpInvalid": "Die server kan er zo niet in. Controleer de velden."
     },
     "github": {
       "repoMissing": "De repository {{repo}} is privé of bestaat niet op GitHub.",
@@ -20778,6 +20783,12 @@
     "notNotified": "De persoon krijgt geen melding.",
     "footer": "Elke koppeling geldt voor één werkruimte. Voor een andere werkruimte koppel je opnieuw vanuit die werkruimte.",
     "help": "Hoe AI-apps werken",
+    "useIn": {
+      "row": "Gebruiken in Claude of Gemini",
+      "title": "{{name}} gebruiken in Claude of Gemini",
+      "text": "Verbind DougBot één keer met je AI-app. Vraag daarna vanuit die app taken aan @{{handle}}, en het antwoord komt bij je terug.",
+      "all": "Alle AI-apps"
+    },
     "view": {
       "label": "Van wie",
       "mine": "Van mij",
@@ -20841,6 +20852,12 @@
       "timeout": "We zien de koppeling nog niet",
       "check": "Opnieuw controleren",
       "done": "Klaar",
+      "featured": "Aanbevolen",
+      "starter": {
+        "title": "Probeer na het verbinden te vragen:",
+        "prompt": "Gebruik DougBot om @{{handle}} te vragen om een samenvatting van wat er loopt, en wacht op het antwoord.",
+        "anyAgent": "Gebruik DougBot om mijn agents op te sommen en de juiste om een samenvatting van wat er loopt te vragen."
+      },
       "claude": {
         "lead": "claude.ai, Claude Desktop en telefoon: één connector werkt overal.",
         "step1": "Open Customize › Connectors op claude.ai of in Claude Desktop.",
@@ -20922,12 +20939,6 @@
         "raycastPro": "Alleen op Raycast Pro.",
         "visualStudio": "Visual Studio 2022 17.14 of nieuwer, met GitHub Copilot.",
         "continueAgent": "Werkt alleen in de modus Agent."
-      },
-      "featured": "Aanbevolen",
-      "starter": {
-        "title": "Probeer na het verbinden te vragen:",
-        "prompt": "Gebruik DougBot om @{{handle}} te vragen om een samenvatting van wat er loopt, en wacht op het antwoord.",
-        "anyAgent": "Gebruik DougBot om mijn agents op te sommen en de juiste om een samenvatting van wat er loopt te vragen."
       }
     },
     "consent": {
@@ -21003,13 +21014,7 @@
       }
     },
     "via": "via {{name}}",
-    "viaTip": "Verstuurd door {{person}} via {{name}}, een gekoppelde app",
-    "useIn": {
-      "row": "Gebruiken in Claude of Gemini",
-      "title": "{{name}} gebruiken in Claude of Gemini",
-      "text": "Verbind DougBot één keer met je AI-app. Vraag daarna vanuit die app taken aan @{{handle}}, en het antwoord komt bij je terug.",
-      "all": "Alle AI-apps"
-    }
+    "viaTip": "Verstuurd door {{person}} via {{name}}, een gekoppelde app"
   },
   "audit": {
     "filters": "Toon",
@@ -21505,6 +21510,18 @@
   "usageViews": {
     "signedOut": "Uitgelogd",
     "whose": "Van {{name}}",
+    "cache": {
+      "title": "Promptcache",
+      "about": "Het deel van wat agents naar hun AI sturen dat de aanbieder van eerdere berichten bewaarde. Het kost minder en antwoordt sneller, dus hoe hoger, hoe beter.",
+      "rate": "{{percent}} deze maand uit de cache gelezen",
+      "counts": "{{read}} tokens uit de cache gelezen · {{written}} erin geschreven · {{fresh}} nieuw",
+      "by": "Tonen per",
+      "byAgent": "Agent",
+      "byModel": "Model",
+      "prompt": "{{tokens}} tokens verzonden",
+      "rowMeter": "Cache van {{name}}",
+      "noModel": "Model niet vastgelegd"
+    },
     "serves": {
       "everyone": "Iedereen gebruikt het",
       "onlyYou": "Alleen jij gebruikt het",
@@ -21588,18 +21605,6 @@
       "oldSub": "Gebruik van voordat het account werd vastgelegd",
       "ofMonth": "{{percent}} van de maand",
       "shareLabel": "{{source}}: {{percent}} van de maand"
-    },
-    "cache": {
-      "title": "Promptcache",
-      "about": "Het deel van wat agents naar hun AI sturen dat de aanbieder van eerdere berichten bewaarde. Het kost minder en antwoordt sneller, dus hoe hoger, hoe beter.",
-      "rate": "{{percent}} deze maand uit de cache gelezen",
-      "counts": "{{read}} tokens uit de cache gelezen · {{written}} erin geschreven · {{fresh}} nieuw",
-      "by": "Tonen per",
-      "byAgent": "Agent",
-      "byModel": "Model",
-      "prompt": "{{tokens}} tokens verzonden",
-      "rowMeter": "Cache van {{name}}",
-      "noModel": "Model niet vastgelegd"
     }
   },
   "budget": {
@@ -21798,6 +21803,10 @@
     "schedule_reminder": {
       "label": "Herinnering maken",
       "description": "Plant een herinnering in dit gesprek, voor de vrager."
+    },
+    "schedule_once": {
+      "label": "Eenmalige taak plannen",
+      "description": "Plant iets dat één keer op een vast tijdstip gebeurt: een bericht aan een collega, een kanaal of WhatsApp."
     },
     "create_routine": {
       "label": "Routine maken",
@@ -22034,10 +22043,6 @@
     "desktop_screenshot": {
       "label": "Screenshot van het bureaublad maken",
       "description": "Bewaart een afbeelding van het bureaublad van de agent in diens map."
-    },
-    "schedule_once": {
-      "label": "Eenmalige taak plannen",
-      "description": "Plant iets dat één keer op een vast tijdstip gebeurt: een bericht aan een collega, een kanaal of WhatsApp."
     }
   },
   "browser": {
@@ -25271,12 +25276,138 @@
       "policies": "Regels",
       "approvals": "Goedkeuringen",
       "access": "Toegang en limieten",
+      "data": "Data",
       "activity": "Activiteit",
       "inventory": "Inventaris",
       "reviews": "Controles",
       "incidents": "Incidenten",
-      "evidence": "Audit",
-      "data": "Data"
+      "evidence": "Audit"
+    },
+    "data": {
+      "title": "Data Foundation: de 15 protocollen",
+      "lead": "Zo werkt elk dataprotocol voor datagovernance nu in deze workspace. De activiteitsaantallen gaan over de laatste {{days}} dagen.",
+      "status": {
+        "active": "Actief",
+        "partial": "Gedeeltelijk",
+        "gap": "In te stellen"
+      },
+      "summary": {
+        "cataloged": "Gecatalogiseerde bronnen",
+        "catalogedValue": "{{cataloged}} van {{sources}}"
+      },
+      "protocols": {
+        "catalog": {
+          "name": "Datacatalogus",
+          "how": "Elke bron die agents lezen, met het domein en de persoon die ervoor verantwoordelijk is.",
+          "facts": "{{cataloged}} van {{sources}} bronnen gecatalogiseerd, {{owned}} met een verantwoordelijke"
+        },
+        "dictionary": {
+          "name": "MDM / Datawoordenboek",
+          "how": "De termen van elke bron en wat ze betekenen, door agents gelezen samen met de tools van de bron.",
+          "facts": "{{described}} bronnen beschreven, {{terms}} termen"
+        },
+        "classification": {
+          "name": "Dataclassificatie",
+          "how": "Openbaar, intern, vertrouwelijk of gevoelig, bij elke aanroep toegepast.",
+          "facts": "{{classified}} van {{sources}} bronnen geclassificeerd"
+        },
+        "lgpd": {
+          "name": "LGPD",
+          "how": "Persoonsgegevens (CPF, CNPJ, kaarten, PIX, e-mail, telefoon) worden herkend en gemaskeerd of tegengehouden voordat ze vertrekken.",
+          "facts": "{{masked}} bronnen gemaskeerd, {{detections}} DLP-detecties"
+        },
+        "rbac": {
+          "name": "Toegangsprofielen (RBAC)",
+          "how": "Rollen voor mensen en per agent alleen de verbindingen en rechten die hij kreeg.",
+          "facts": "{{roles}} rollen, {{agents}} agents"
+        },
+        "masking": {
+          "name": "Maskering",
+          "how": "Vertrouwelijke bronnen bereiken agents gemaskeerd, en DLP kan maskeren wat vertrekt.",
+          "facts": "{{masked}} bronnen gemaskeerd, {{maskedAnswers}} antwoorden gemaskeerd"
+        },
+        "lineage": {
+          "name": "Lineage / Traceerbaarheid",
+          "how": "Elke aanroep legt zijn run vast, de persoon erachter, de tool en de gecatalogiseerde bron die hij las.",
+          "facts": "{{toolCalls}} aanroepen vastgelegd, {{traced}} met hun bron"
+        },
+        "auditTrail": {
+          "name": "Auditlog",
+          "how": "Wie wat deed, wanneer en namens wie, exporteerbaar als CSV of JSON.",
+          "facts": "{{audit}} items"
+        },
+        "quality": {
+          "name": "Datakwaliteit",
+          "how": "Elke oplevering wordt gecontroleerd op haar doel en haar bewijs. De eigen kwaliteit van een bron wordt bij de bron gemeten.",
+          "facts": "{{incidents}} incidenten vastgelegd"
+        },
+        "versioning": {
+          "name": "Dataversiebeheer",
+          "how": "Skills, documenten en bestanden houden hun versies bij. De records van een bron worden bij de bron van versies voorzien.",
+          "facts": "{{skillRevisions}} skillversies"
+        },
+        "retention": {
+          "name": "Databewaring",
+          "how": "Hoe lang elke bron haar gegevens bewaart, vastgelegd in de catalogus.",
+          "facts": "{{retained}} van {{sources}} bronnen met bewaartermijn"
+        },
+        "accessApproval": {
+          "name": "Toegangsgoedkeuring",
+          "how": "Gevoelige bronnen en de acties die je kiest wachten op goedkeuring van een persoon.",
+          "facts": "{{approvals}} goedkeuringsverzoeken, {{sensitive}} gevoelige bronnen"
+        },
+        "observability": {
+          "name": "Waarneembaarheid",
+          "how": "Werk dat mislukte, vastliep of niet kon starten opent een incident met de verantwoordelijke persoon.",
+          "facts": "{{incidents}} incidenten, {{open}} open"
+        },
+        "cybersecurity": {
+          "name": "Cyberveiligheid",
+          "how": "Versleutelde sleutels, afgeschermde computers, toegestane domeinen en pagina's met verborgen instructies worden opgespoord.",
+          "facts": "{{promptInjections}} verborgen instructies opgespoord, {{refusals}} aanroepen gestopt door guardrails"
+        },
+        "agentGovernance": {
+          "name": "Agent- en modelgovernance",
+          "how": "Wat elke agent mag opzoeken, maken en uitvoeren, met goedkeuringen, budgetten en een stopschakelaar.",
+          "facts": "Aantal agents: {{agents}}"
+        }
+      },
+      "catalog": {
+        "title": "Datacatalogus",
+        "lead": "Elke bron die agents lezen: het domein, wie ervoor verantwoordelijk is, wat erin zit en de classificatie. Vertrouwelijke bronnen bereiken agents gemaskeerd. Gevoelige wachten bij elke toegang ook op een persoon.",
+        "empty": "Nog geen verbonden apps of databases. Verbind er een en catalogiseer hem hier.",
+        "uncataloged": "Niet gecatalogiseerd",
+        "kindConnection": "Gekoppelde app",
+        "kindDatabase": "Database",
+        "edit": "Catalogiseren",
+        "domain": "Domein",
+        "domainPlaceholder": "Financiën, Contracten, Marketplace…",
+        "owner": "Verantwoordelijke",
+        "nobody": "Nog niemand",
+        "classification": "Classificatie",
+        "classes": {
+          "none": "Niet geclassificeerd",
+          "publica": "Openbaar",
+          "interna": "Intern",
+          "confidencial": "Vertrouwelijk",
+          "sensivel": "Gevoelig"
+        },
+        "classText": {
+          "publica": "Iedereen mag het zien. Agents lezen het zoals het is.",
+          "interna": "Voor het team. Agents lezen het zoals het is.",
+          "confidencial": "Persoonsgegevens in de antwoorden worden gemaskeerd voordat een agent ze leest.",
+          "sensivel": "Gemaskeerd, en elke toegang wacht op goedkeuring van een persoon."
+        },
+        "retention": "Bewaartermijn bij de bron (dagen)",
+        "retentionText": "Hoe lang de bron deze gegevens bewaart. Hier vastgelegd en door de bron toegepast.",
+        "description": "Wat erin zit",
+        "dictionary": "Woordenboek",
+        "dictionaryText": "Eén term per regel, als term: betekenis. Agents lezen het met de tools van de bron.",
+        "dictionaryPlaceholder": "contractwaarde: de totale waarde van het contract, inclusief addenda",
+        "termsCount": "Woordenboek: {{count}}",
+        "retentionShort": "Bewaartermijn: {{days}} dagen",
+        "saved": "Catalogus opgeslagen."
+      }
     },
     "readOnly": "Je ziet deze instellingen. Wie de werkruimte configureert, kan ze wijzigen.",
     "save": "Opslaan",
@@ -25569,132 +25700,6 @@
       "forbidden": "Alleen wie de werkruimte configureert, agents beheert, de geschiedenis leest of acties goedkeurt, kan Toezicht openen.",
       "agentPauseForbidden": "Alleen wie deze agent beheert, kan hem pauzeren.",
       "invalid": "Sommige items zijn niet geldig. Controleer de lijsten en probeer het opnieuw."
-    },
-    "data": {
-      "title": "Data Foundation: de 15 protocollen",
-      "lead": "Zo werkt elk dataprotocol voor datagovernance nu in deze workspace. De activiteitsaantallen gaan over de laatste {{days}} dagen.",
-      "status": {
-        "active": "Actief",
-        "partial": "Gedeeltelijk",
-        "gap": "In te stellen"
-      },
-      "summary": {
-        "cataloged": "Gecatalogiseerde bronnen",
-        "catalogedValue": "{{cataloged}} van {{sources}}"
-      },
-      "protocols": {
-        "catalog": {
-          "name": "Datacatalogus",
-          "how": "Elke bron die agents lezen, met het domein en de persoon die ervoor verantwoordelijk is.",
-          "facts": "{{cataloged}} van {{sources}} bronnen gecatalogiseerd, {{owned}} met een verantwoordelijke"
-        },
-        "dictionary": {
-          "name": "MDM / Datawoordenboek",
-          "how": "De termen van elke bron en wat ze betekenen, door agents gelezen samen met de tools van de bron.",
-          "facts": "{{described}} bronnen beschreven, {{terms}} termen"
-        },
-        "classification": {
-          "name": "Dataclassificatie",
-          "how": "Openbaar, intern, vertrouwelijk of gevoelig, bij elke aanroep toegepast.",
-          "facts": "{{classified}} van {{sources}} bronnen geclassificeerd"
-        },
-        "lgpd": {
-          "name": "LGPD",
-          "how": "Persoonsgegevens (CPF, CNPJ, kaarten, PIX, e-mail, telefoon) worden herkend en gemaskeerd of tegengehouden voordat ze vertrekken.",
-          "facts": "{{masked}} bronnen gemaskeerd, {{detections}} DLP-detecties"
-        },
-        "rbac": {
-          "name": "Toegangsprofielen (RBAC)",
-          "how": "Rollen voor mensen en per agent alleen de verbindingen en rechten die hij kreeg.",
-          "facts": "{{roles}} rollen, {{agents}} agents"
-        },
-        "masking": {
-          "name": "Maskering",
-          "how": "Vertrouwelijke bronnen bereiken agents gemaskeerd, en DLP kan maskeren wat vertrekt.",
-          "facts": "{{masked}} bronnen gemaskeerd, {{maskedAnswers}} antwoorden gemaskeerd"
-        },
-        "lineage": {
-          "name": "Lineage / Traceerbaarheid",
-          "how": "Elke aanroep legt zijn run vast, de persoon erachter, de tool en de gecatalogiseerde bron die hij las.",
-          "facts": "{{toolCalls}} aanroepen vastgelegd, {{traced}} met hun bron"
-        },
-        "auditTrail": {
-          "name": "Auditlog",
-          "how": "Wie wat deed, wanneer en namens wie, exporteerbaar als CSV of JSON.",
-          "facts": "{{audit}} items"
-        },
-        "quality": {
-          "name": "Datakwaliteit",
-          "how": "Elke oplevering wordt gecontroleerd op haar doel en haar bewijs. De eigen kwaliteit van een bron wordt bij de bron gemeten.",
-          "facts": "{{incidents}} incidenten vastgelegd"
-        },
-        "versioning": {
-          "name": "Dataversiebeheer",
-          "how": "Skills, documenten en bestanden houden hun versies bij. De records van een bron worden bij de bron van versies voorzien.",
-          "facts": "{{skillRevisions}} skillversies"
-        },
-        "retention": {
-          "name": "Databewaring",
-          "how": "Hoe lang elke bron haar gegevens bewaart, vastgelegd in de catalogus.",
-          "facts": "{{retained}} van {{sources}} bronnen met bewaartermijn"
-        },
-        "accessApproval": {
-          "name": "Toegangsgoedkeuring",
-          "how": "Gevoelige bronnen en de acties die je kiest wachten op goedkeuring van een persoon.",
-          "facts": "{{approvals}} goedkeuringsverzoeken, {{sensitive}} gevoelige bronnen"
-        },
-        "observability": {
-          "name": "Waarneembaarheid",
-          "how": "Werk dat mislukte, vastliep of niet kon starten opent een incident met de verantwoordelijke persoon.",
-          "facts": "{{incidents}} incidenten, {{open}} open"
-        },
-        "cybersecurity": {
-          "name": "Cyberveiligheid",
-          "how": "Versleutelde sleutels, afgeschermde computers, toegestane domeinen en pagina's met verborgen instructies worden opgespoord.",
-          "facts": "{{promptInjections}} verborgen instructies opgespoord, {{refusals}} aanroepen gestopt door guardrails"
-        },
-        "agentGovernance": {
-          "name": "Agent- en modelgovernance",
-          "how": "Wat elke agent mag opzoeken, maken en uitvoeren, met goedkeuringen, budgetten en een stopschakelaar.",
-          "facts": "Aantal agents: {{agents}}"
-        }
-      },
-      "catalog": {
-        "title": "Datacatalogus",
-        "lead": "Elke bron die agents lezen: het domein, wie ervoor verantwoordelijk is, wat erin zit en de classificatie. Vertrouwelijke bronnen bereiken agents gemaskeerd. Gevoelige wachten bij elke toegang ook op een persoon.",
-        "empty": "Nog geen verbonden apps of databases. Verbind er een en catalogiseer hem hier.",
-        "uncataloged": "Niet gecatalogiseerd",
-        "kindConnection": "Gekoppelde app",
-        "kindDatabase": "Database",
-        "edit": "Catalogiseren",
-        "domain": "Domein",
-        "domainPlaceholder": "Financiën, Contracten, Marketplace…",
-        "owner": "Verantwoordelijke",
-        "nobody": "Nog niemand",
-        "classification": "Classificatie",
-        "classes": {
-          "none": "Niet geclassificeerd",
-          "publica": "Openbaar",
-          "interna": "Intern",
-          "confidencial": "Vertrouwelijk",
-          "sensivel": "Gevoelig"
-        },
-        "classText": {
-          "publica": "Iedereen mag het zien. Agents lezen het zoals het is.",
-          "interna": "Voor het team. Agents lezen het zoals het is.",
-          "confidencial": "Persoonsgegevens in de antwoorden worden gemaskeerd voordat een agent ze leest.",
-          "sensivel": "Gemaskeerd, en elke toegang wacht op goedkeuring van een persoon."
-        },
-        "retention": "Bewaartermijn bij de bron (dagen)",
-        "retentionText": "Hoe lang de bron deze gegevens bewaart. Hier vastgelegd en door de bron toegepast.",
-        "description": "Wat erin zit",
-        "dictionary": "Woordenboek",
-        "dictionaryText": "Eén term per regel, als term: betekenis. Agents lezen het met de tools van de bron.",
-        "dictionaryPlaceholder": "contractwaarde: de totale waarde van het contract, inclusief addenda",
-        "termsCount": "Woordenboek: {{count}}",
-        "retentionShort": "Bewaartermijn: {{days}} dagen",
-        "saved": "Catalogus opgeslagen."
-      }
     }
   },
   "meetings": {
@@ -26092,10 +26097,10 @@
       "team": "<b>{{name}}</b> stelt een team voor · {{what}}",
       "firstTask": "<b>{{name}}</b> stelt een eerste taak voor · {{what}}",
       "more": "+{{count}}",
+      "working": "{{count}} bezig",
       "here_one": "{{count}} wacht hier op jou",
       "here_other": "{{count}} wachten hier op jou",
-      "see": "Bekijken",
-      "working": "{{count}} bezig"
+      "see": "Bekijken"
     }
   },
   "threads": {
@@ -26646,6 +26651,12 @@
     "working": "Op de achtergrond"
   },
   "chat": {
+    "youtube": {
+      "video": "YouTube-video",
+      "play": "{{title}} afspelen",
+      "on": "YouTube · {{channel}}",
+      "site": "YouTube"
+    },
     "speedFallback": {
       "text": "ChatGPT weigerde de snelheid Snel voor dit account of model, dus dit antwoord kwam op standaardsnelheid.",
       "action": "Agent openen"
@@ -26676,6 +26687,10 @@
       "thinking": "Denkt na…",
       "held": "Wacht op goedkeuring…",
       "said": "‘{{text}}’"
+    },
+    "retry": {
+      "next": "Provider niet beschikbaar · opnieuw over {{seconds}} s (poging {{attempt}})",
+      "trying": "Provider niet beschikbaar · opnieuw proberen (poging {{attempt}}, al {{elapsed}})"
     },
     "consult": {
       "asking": "{{from}} vraagt {{to}} iets",
@@ -27354,16 +27369,6 @@
       "interrupted": "Onderbroken door een herstart van de server. Vraag het opnieuw om verder te gaan.",
       "step_limit": "Mijn stappen waren op voordat ik klaar was.",
       "stuck": "Ik liep vast en stopte voordat ik klaar was."
-    },
-    "retry": {
-      "next": "Provider niet beschikbaar · opnieuw over {{seconds}} s (poging {{attempt}})",
-      "trying": "Provider niet beschikbaar · opnieuw proberen (poging {{attempt}}, al {{elapsed}})"
-    },
-    "youtube": {
-      "video": "YouTube-video",
-      "play": "{{title}} afspelen",
-      "on": "YouTube · {{channel}}",
-      "site": "YouTube"
     }
   },
   "contextMenu": {
@@ -28172,6 +28177,144 @@
       "without": "Zonder AI antwoorden de agents niet.",
       "later": "Niet nu"
     }
+  },
+  "cliMcps": {
+    "computer": "Computer",
+    "check": "Status controleren",
+    "checking": "Bezig met controleren…",
+    "add": "MCP toevoegen",
+    "checkedAgo": "gecontroleerd {{when}}",
+    "neverChecked": "nog niet gecontroleerd",
+    "notInstalled": "Niet geïnstalleerd op deze computer",
+    "servers": "Servers: {{count}}",
+    "group": {
+      "claudeAi": "Uit je claude.ai-account",
+      "claudeAiNote": "uit de aanmelding, niet uit een bestand",
+      "manage": "Beheren op claude.ai",
+      "plugins": "Uit plug-ins",
+      "pluginsNote": "aan met hun plug-in",
+      "mac": "Van deze Mac",
+      "windows": "Van deze pc",
+      "computer": "Van deze computer",
+      "project": "Uit het project",
+      "empty": "Geen server in {{file}}.",
+      "builtIn": "Van DougBot",
+      "builtInNote": "De eigen tools, de browser en de computer doen mee in elke beurt van DougBot, zonder bestand."
+    },
+    "status": {
+      "connected": "Verbonden",
+      "needs_auth": "Aanmelden nodig",
+      "failed": "Niet verbonden",
+      "unchecked": "Niet gecontroleerd",
+      "off": "Hier uit",
+      "disabled": "Uit in het bestand"
+    },
+    "signIn": "Aanmelden",
+    "seeError": "Fout bekijken",
+    "toggle": "{{name}} gebruiken in de beurten van DougBot",
+    "onOwnerOnly": "Alleen wie deze computer verbond, zet hem weer aan.",
+    "state": {
+      "none": "Er is nog geen computer met deze werkruimte verbonden.",
+      "connect": "Computers bekijken",
+      "offline": "{{name}} is offline. Dit is de laatste lijst die hij stuurde.",
+      "offlineEmpty": "{{name}} is offline. De lijst verschijnt hier zodra hij terug is.",
+      "outdated": "Werk de DougBot-app op {{name}} bij om de servers van de CLI's te zien.",
+      "systemMode": "{{name}} draait elke agent als eigen gebruiker, dus de CLI-servers van elke agent blijven op de computer.",
+      "error": "De lijst van {{name}} kon niet worden gelezen.",
+      "readOnly": "Alleen wie {{name}} verbond, voegt servers toe of verwijdert ze.",
+      "noCli": "Nog geen code-CLI op {{name}}. Installeer daar Claude Code, Codex of OpenCode."
+    },
+    "addDialog": {
+      "title": "MCP-server toevoegen",
+      "description": "Hij komt in het bestand van elke gekozen CLI op {{name}}.",
+      "name": "Naam",
+      "nameExample": "Bijvoorbeeld: github",
+      "type": "Type",
+      "stdio": "Opdracht",
+      "command": "Opdracht",
+      "commandExample": "Bijvoorbeeld: {{command}}",
+      "url": "Adres",
+      "urlExample": "Bijvoorbeeld: https://mcp.example.com/mcp",
+      "env": "Omgevingsvariabelen",
+      "envExample": "Eén SLEUTEL=waarde per regel",
+      "headers": "Headers",
+      "headersExample": "Eén Naam: waarde per regel",
+      "secrets": "De waarden blijven op de computer en verschijnen hier nooit meer.",
+      "engines": "Toevoegen aan",
+      "submit": "Toevoegen",
+      "adding": "Bezig met toevoegen…",
+      "done": "Toegevoegd aan elke gekozen CLI.",
+      "someFailed": "Niet overal toegevoegd. Bekijk elke CLI hieronder.",
+      "ok": "Toegevoegd",
+      "failed": "Niet toegevoegd"
+    },
+    "form": {
+      "nameRequired": "Geef de server een naam.",
+      "nameInvalid": "Gebruik letters, cijfers, punten, streepjes en underscores, tot 64.",
+      "nameTaken": "Een gekozen CLI heeft al een server met deze naam.",
+      "enginesRequired": "Kies minstens één CLI.",
+      "commandRequired": "Typ de opdracht.",
+      "commandInvalid": "Er staat een aanhalingsteken open in de opdracht.",
+      "urlRequired": "Typ het adres.",
+      "urlInvalid": "Het adres begint met http:// of https://.",
+      "envInvalid": "Eén SLEUTEL=waarde per regel, de sleutel in letters, cijfers en _.",
+      "headersInvalid": "Eén Naam: waarde per regel, de naam in letters, cijfers en streepjes."
+    },
+    "errorDialog": {
+      "title": "{{name}} kon niet verbinden",
+      "description": "Wat {{engine}} op {{computer}} meldde.",
+      "none": "De CLI gaf geen reden."
+    },
+    "authDialog": {
+      "title": "Aanmelden bij {{name}}",
+      "description": "Het aanmelden opent een browser op {{computer}}. Voer dit daar uit in een terminal en controleer daarna hier de status."
+    },
+    "removeDialog": {
+      "title": "{{name}} verwijderen?",
+      "description": "Hij verdwijnt uit het bestand van elke gekozen CLI op {{computer}}. De CLI laadt hem nergens meer, niet alleen in DougBot.",
+      "engines": "Verwijderen uit",
+      "removing": "Bezig met verwijderen…",
+      "someFailed": "Niet overal verwijderd. Bekijk elke CLI hieronder.",
+      "ok": "Verwijderd",
+      "failed": "Niet verwijderd"
+    },
+    "diff": {
+      "banner": "Verschillende instelling tussen CLI’s: {{names}}.",
+      "see": "Verschillen bekijken",
+      "badge": "Wijkt af",
+      "compare": "Vergelijken",
+      "title": "{{name}} verschilt per CLI",
+      "description": "Rechtstreeks vergeleken op {{computer}}. Geheime waarden verlaten de computer nooit.",
+      "serverPick": "MCP-server",
+      "fields": {
+        "transport": "Soort",
+        "command": "Opdracht",
+        "args": "Argumenten",
+        "url": "Adres",
+        "url_query": "Adresparameters",
+        "env_keys": "Omgevingsvariabelen",
+        "env_values": "Variabelewaarden",
+        "header_keys": "HTTP-headers",
+        "header_values": "Headerwaarden",
+        "disabled_in_file": "Bestandsstatus"
+      },
+      "missingEnv": "Ontbrekende variabelen: {{keys}}",
+      "missingHeaders": "Ontbrekende headers: {{keys}}",
+      "valueGroup": "{{name}}: versie {{group}}",
+      "argsGroup": "Verborgen argumenten: versie {{group}}",
+      "queryGroup": "Adresparameters: versie {{group}}",
+      "turnMixed": "In DougBot-beurten: aan bij {{on}}, uit bij {{off}}.",
+      "copyFrom": "Instelling gebruiken van",
+      "localOnly": "Geheimen worden rechtstreeks op {{computer}} gekopieerd en gaan nooit via de server.",
+      "sync": "Gelijkzetten in andere CLI’s",
+      "syncing": "Gelijkzetten…",
+      "done": "Instelling gelijkgezet in de andere CLI’s.",
+      "someFailed": "Niet overal gelijkgezet. Bekijk elke CLI hieronder.",
+      "ok": "Gelijkgezet",
+      "failed": "Niet gelijkgezet"
+    },
+    "fromComputer": "MCP-servers van de CLI's",
+    "fromComputerSub": "Wat de code-CLI's laden, en wat DougBot gebruikt"
   },
   "aiGov": {
     "errors": {

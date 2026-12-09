@@ -1434,6 +1434,8 @@ export const enBoot = {
       storageSub: "Where the files are kept",
       import: "Import and export",
       importSub: "Bring or take the workspace's data",
+      cliMcps: "CLI MCP servers",
+      cliMcpsSub: "What Claude Code, Codex and OpenCode load on each computer",
     },
     widgets: {
       title: "Widgets",

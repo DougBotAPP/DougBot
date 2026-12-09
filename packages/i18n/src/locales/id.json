@@ -669,6 +669,10 @@
     "runRefused": "{{agent}} tidak menjawab. {{reason}}",
     "runFailedNoReason": "{{agent}} tidak bisa menjawab. Coba lagi.",
     "copyRunDetails": "Salin detail",
+    "askDock": {
+      "see": "Lihat kartu",
+      "hint": "↑ dari kotak kosong untuk menjawab di sini · 1–9 memilih · Enter mengonfirmasi · Esc kembali"
+    },
     "retry": "Coba lagi",
     "retryOther": "Coba model lain",
     "retryWith": "Mencoba lagi dengan {{model}}",
@@ -784,11 +788,7 @@
     "backOnline": "Terhubung lagi",
     "sendingOffline": "terkirim saat koneksi kembali",
     "endOfReply": "Akhir balasan",
-    "mentionSuggestions": "Saran sebutan",
-    "askDock": {
-      "see": "Lihat kartu",
-      "hint": "↑ dari kotak kosong untuk menjawab di sini · 1–9 memilih · Enter mengonfirmasi · Esc kembali"
-    }
+    "mentionSuggestions": "Saran sebutan"
   },
   "home": {
     "apps": {
@@ -1318,7 +1318,9 @@
       "storage": "Penyimpanan",
       "storageSub": "Tempat file disimpan",
       "import": "Impor dan ekspor",
-      "importSub": "Bawa masuk atau keluar data ruang kerja"
+      "importSub": "Bawa masuk atau keluar data ruang kerja",
+      "cliMcps": "Server MCP CLI",
+      "cliMcpsSub": "Yang dimuat Claude Code, Codex, dan OpenCode di setiap komputer"
     },
     "widgets": {
       "title": "Widget",
@@ -2515,12 +2517,12 @@
       "monthLimit": "Panggilan sudah mencapai batas kredit bulan ini. Pengelola workspace dapat menaikkannya di Pengaturan › AI dan paket › Suara.",
       "updateApp": "Panggilan di sini memakai suara bawaan. Perbarui aplikasi untuk menelepon.",
       "noHouse": "Suara bawaan tidak tersedia di sini.",
-      "badLimit": "Batas berupa bilangan bulat kredit.",
-      "agentForbidden": "Anda tidak dapat berbicara dengan agen ini di sini.",
-      "tooManyAgents": "Satu panggilan maksimal dapat memiliki 5 agen.",
       "noGemini": "Gemini Live tidak tersedia di sini.",
       "noGeminiKey": "Gemini Live butuh kunci Gemini di workspace ini.",
-      "geminiApp": "Panggilan di sini memakai Gemini Live. Telepon dari web atau aplikasi desktop."
+      "geminiApp": "Panggilan di sini memakai Gemini Live. Telepon dari web atau aplikasi desktop.",
+      "badLimit": "Batas berupa bilangan bulat kredit.",
+      "agentForbidden": "Anda tidak dapat berbicara dengan agen ini di sini.",
+      "tooManyAgents": "Satu panggilan maksimal dapat memiliki 5 agen."
     }
   },
   "missions": {
@@ -4250,7 +4252,8 @@
       "generalPersonal": "Tentang kamu",
       "keysPersonal": "AI dan aplikasi",
       "membersPersonal": "Orang",
-      "governance": "Pembatas dan tata kelola"
+      "governance": "Pembatas dan tata kelola",
+      "mcps": "Server MCP CLI"
     },
     "notOpen": "Peranmu di ruang kerja ini tidak membuka {{section}}. Orang yang mengelola peran bisa membukanya untukmu.",
     "nav": "Bagian pengaturan",
@@ -4295,7 +4298,8 @@
       "connectorsPersonal": "Aplikasi dan server MCP-mu, dihubungkan sekali untuk agen-agenmu.",
       "membersPersonal": "Siapa yang ada di sini bersamamu.",
       "rolesPersonal": "Apa yang bisa dilakukan setiap orang di sini. Pemilik bisa melakukan semuanya.",
-      "governance": "Apa yang boleh dilakukan agen, satu tombol untuk menghentikannya, dan apa yang mereka coba."
+      "governance": "Apa yang boleh dilakukan agen, satu tombol untuk menghentikannya, dan apa yang mereka coba.",
+      "mcps": "Server MCP yang dimuat setiap CLI di komputer, dan asalnya. Mematikannya di sini hanya berlaku di giliran DougBot."
     },
     "support": {
       "title": "Hubungi dukungan",
@@ -13576,6 +13580,8 @@
     },
     "once": "Sekali · {{weekday}}, {{date}} pukul {{time}}{{zone}}",
     "reminder": "Pengingat",
+    "onceChip": "Tugas sekali jalan",
+    "recurringChip": "Berulang",
     "fired": "Terkirim",
     "canceled": "Dibatalkan",
     "done": "Selesai",
@@ -13626,6 +13632,13 @@
       "active": "Aktif",
       "paused": "Dijeda",
       "event": "Saat ada peristiwa"
+    },
+    "kindLabel": "Jenis",
+    "kind": {
+      "all": "Semua",
+      "recurring": "Rutinitas",
+      "once": "Tugas sekali jalan",
+      "done": "Selesai"
     },
     "groupLive": "Berjalan",
     "groupPaused": "Dijeda",
@@ -14002,6 +14015,47 @@
         "event": "Server MCP mengirim peristiwa"
       }
     },
+    "mcpEvents": {
+      "title": "Peristiwa server MCP",
+      "intro": "Agen mulai saat server MCP yang terhubung mengirim sesuatu yang cocok. Apa yang dikirim server sampai ke agen sebagai konten luar, bukan sebagai instruksi.",
+      "afterSave": "Simpan rutinitas dulu. Lalu pilih server MCP yang ditunggunya.",
+      "hidden": "Hanya yang mengelola rutinitas ini yang melihat server yang ditunggunya.",
+      "empty": "Rutinitas ini belum menunggu server MCP mana pun.",
+      "noServers": "Belum ada server MCP yang terhubung. Hubungkan satu di pengaturan konektor.",
+      "server": "Server MCP",
+      "mode": "Tunggu",
+      "modes": {
+        "notifications": "Notifikasi",
+        "resource": "Perubahan sumber daya",
+        "poll": "Alat yang diperiksa"
+      },
+      "method": "Nama notifikasi",
+      "methodHint": "Nama notifikasi, seperti notifications/message. Nama yang berakhir dengan /* mengambil semua notifikasi di bawahnya, dan * mengambil semuanya.",
+      "resource": "Alamat sumber daya",
+      "pollTool": "Alat yang hanya membaca",
+      "pollEvery": "Periksa setiap (menit)",
+      "filter": "Filter (opsional)",
+      "filterHint": "JSON dengan equals (nilai di suatu jalur peristiwa) atau contains (teks di dalamnya). Setiap entri harus cocok.",
+      "filterInvalid": "Filter ini bukan JSON yang valid.",
+      "add": "Tambah",
+      "listening": "Mendengarkan",
+      "waiting": "Belum mendengarkan",
+      "lastEvent": "Peristiwa terakhir {{when}}",
+      "polls": "{{tool}} setiap {{minutes}} mnt",
+      "reconnect": "Hubungkan ulang",
+      "remove": "Hapus",
+      "errors": {
+        "agentCannotRead": "Agen rutinitas tidak bisa membaca server MCP ini. Beri akses baca dulu.",
+        "pollToolNotRead": "Pilih alat dari server MCP ini yang hanya membaca.",
+        "method": "Notifikasi berbentuk seperti notifications/message, notifications/* atau *.",
+        "resourceInvalid": "Sumber daya adalah alamat seperti file:///report.md.",
+        "filterInvalid": "Filter ini tidak bisa dipakai. Periksa jalur dan nilainya.",
+        "pollInterval": "Periksa antara setiap menit dan sekali sehari.",
+        "tooMany": "Satu rutinitas menunggu paling banyak 10 server.",
+        "connectionNotFound": "Server MCP ini tidak terhubung lagi.",
+        "notMcpRoutine": "Rutinitas ini tidak dimulai oleh peristiwa MCP."
+      }
+    },
     "when": {
       "event": "Kapan: {{event}}"
     },
@@ -14030,6 +14084,15 @@
       },
       "frequency": "Frekuensi",
       "frequencyPlaceholder": "Misalnya: setiap Senin pukul 9 pagi",
+      "onceWhen": "Kapan",
+      "oncePlaceholder": "Mis. besok jam 17.00",
+      "onceRepeats": "Itu berulang. Pilih Rutinitas berulang.",
+      "newOnce": "Tugas sekali jalan baru",
+      "type": {
+        "label": "Jenis",
+        "once": "Tugas sekali jalan",
+        "recurring": "Rutinitas berulang"
+      },
       "timezone": "Zona waktu",
       "event": "Peristiwa",
       "eventHelp": "Datang lewat konektor {{org}}. Agen menerima peristiwa itu sebagai konteks.",
@@ -14049,16 +14112,7 @@
         "when_past": "Waktu itu sudah lewat.",
         "when_nonexistent": "Waktu itu tidak ada di zona waktu ini (pergantian waktu musim panas).",
         "when_unreadable": "Waktunya tidak terbaca. Coba “besok pukul 9 pagi”."
-      },
-      "type": {
-        "label": "Jenis",
-        "once": "Tugas sekali jalan",
-        "recurring": "Rutinitas berulang"
-      },
-      "onceWhen": "Kapan",
-      "oncePlaceholder": "Mis. besok jam 17.00",
-      "onceRepeats": "Itu berulang. Pilih Rutinitas berulang.",
-      "newOnce": "Tugas sekali jalan baru"
+      }
     },
     "copyName": "{{name}} (salinan)",
     "state": {
@@ -14205,57 +14259,7 @@
     },
     "pausedRunningToast": "Rutinitas dijeda. Proses yang sedang berjalan juga dihentikan.",
     "deleteBodyRunning": "Rutinitas ini berhenti berjalan dan hilang dari daftar, dan proses yang sedang berjalan juga dihentikan. Proses sebelumnya tetap ada di riwayat.",
-    "detailsHidden": "Hanya pembuatnya, pemilik agen, yang bisa mengedit agen, admin, dan orang di percakapan itu yang melihat ini.",
-    "onceChip": "Tugas sekali jalan",
-    "recurringChip": "Berulang",
-    "kindLabel": "Jenis",
-    "kind": {
-      "all": "Semua",
-      "recurring": "Rutinitas",
-      "once": "Tugas sekali jalan",
-      "done": "Selesai"
-    },
-    "mcpEvents": {
-      "title": "Peristiwa server MCP",
-      "intro": "Agen mulai saat server MCP yang terhubung mengirim sesuatu yang cocok. Apa yang dikirim server sampai ke agen sebagai konten luar, bukan sebagai instruksi.",
-      "afterSave": "Simpan rutinitas dulu. Lalu pilih server MCP yang ditunggunya.",
-      "hidden": "Hanya yang mengelola rutinitas ini yang melihat server yang ditunggunya.",
-      "empty": "Rutinitas ini belum menunggu server MCP mana pun.",
-      "noServers": "Belum ada server MCP yang terhubung. Hubungkan satu di pengaturan konektor.",
-      "server": "Server MCP",
-      "mode": "Tunggu",
-      "modes": {
-        "notifications": "Notifikasi",
-        "resource": "Perubahan sumber daya",
-        "poll": "Alat yang diperiksa"
-      },
-      "method": "Nama notifikasi",
-      "methodHint": "Nama notifikasi, seperti notifications/message. Nama yang berakhir dengan /* mengambil semua notifikasi di bawahnya, dan * mengambil semuanya.",
-      "resource": "Alamat sumber daya",
-      "pollTool": "Alat yang hanya membaca",
-      "pollEvery": "Periksa setiap (menit)",
-      "filter": "Filter (opsional)",
-      "filterHint": "JSON dengan equals (nilai di suatu jalur peristiwa) atau contains (teks di dalamnya). Setiap entri harus cocok.",
-      "filterInvalid": "Filter ini bukan JSON yang valid.",
-      "add": "Tambah",
-      "listening": "Mendengarkan",
-      "waiting": "Belum mendengarkan",
-      "lastEvent": "Peristiwa terakhir {{when}}",
-      "polls": "{{tool}} setiap {{minutes}} mnt",
-      "reconnect": "Hubungkan ulang",
-      "remove": "Hapus",
-      "errors": {
-        "agentCannotRead": "Agen rutinitas tidak bisa membaca server MCP ini. Beri akses baca dulu.",
-        "pollToolNotRead": "Pilih alat dari server MCP ini yang hanya membaca.",
-        "method": "Notifikasi berbentuk seperti notifications/message, notifications/* atau *.",
-        "resourceInvalid": "Sumber daya adalah alamat seperti file:///report.md.",
-        "filterInvalid": "Filter ini tidak bisa dipakai. Periksa jalur dan nilainya.",
-        "pollInterval": "Periksa antara setiap menit dan sekali sehari.",
-        "tooMany": "Satu rutinitas menunggu paling banyak 10 server.",
-        "connectionNotFound": "Server MCP ini tidak terhubung lagi.",
-        "notMcpRoutine": "Rutinitas ini tidak dimulai oleh peristiwa MCP."
-      }
-    }
+    "detailsHidden": "Hanya pembuatnya, pemilik agen, yang bisa mengedit agen, admin, dan orang di percakapan itu yang melihat ini."
   },
   "filters": {
     "clear": "Hapus {{name}}",
@@ -14614,9 +14618,9 @@
     "newVersion": "Menyimpan akan membuat versi baru.",
     "tab": {
       "github": "GitHub",
-      "computer": "Komputer",
       "zip": "Unggah .zip",
-      "write": "Tulis"
+      "write": "Tulis",
+      "computer": "Komputer"
     },
     "githubUrl": "Tautan GitHub",
     "githubHelp": "Folder sebuah skill, atau repositori berisi beberapa skill untuk dipilih.",
@@ -15278,13 +15282,13 @@
       "connect": "Hubungkan AI",
       "applies": "Berlaku mulai jawaban berikutnya.",
       "more": "Opsi lainnya",
+      "refresh": "Perbarui model",
+      "refreshing": "Memperbarui…",
+      "refreshed": "Daftar model diperbarui.",
       "undo": "Urungkan",
       "saved": "{{agent}} sekarang berpikir dengan {{model}}.",
       "readOnly": "Hanya admin dan pemilik agen yang bisa mengganti modelnya.",
-      "workspaceSaved": "Percakapanmu dengan {{name}} kembali berpikir dengan AI workspace.",
-      "refresh": "Perbarui model",
-      "refreshing": "Memperbarui…",
-      "refreshed": "Daftar model diperbarui."
+      "workspaceSaved": "Percakapanmu dengan {{name}} kembali berpikir dengan AI workspace."
     },
     "title": "Siapa yang berpikir",
     "auto": {
@@ -17731,6 +17735,7 @@
       "list_routines": "Daftar rutinitas",
       "schedule_action": "Jadwalkan aksi",
       "schedule_reminder": "Atur pengingat",
+      "schedule_once": "Jadwalkan tugas sekali jalan",
       "cancel_reminder": "Batalkan pengingat",
       "list_reminders": "Daftar pengingat",
       "follow_up": "Tindak lanjuti nanti",
@@ -17805,8 +17810,7 @@
       "list_videos": "Daftar video",
       "get_creator_info": "Lihat opsi posting",
       "get_post_status": "Lihat status unggahan",
-      "upload_draft": "Kirim ke draf",
-      "schedule_once": "Jadwalkan tugas sekali jalan"
+      "upload_draft": "Kirim ke draf"
     }
   },
   "toolReview": {
@@ -19019,7 +19023,8 @@
       "accountMethodUnsupported": "Komputer ini belum bisa menghubungkan Claude dengan cara ini. Perbarui program DougBot di komputer ini, atau pakai kunci API.",
       "offline": "{{name}} sedang offline. Coba lagi setelah ia kembali.",
       "paused": "{{name}} dijeda: tidak ada yang baru dimulai di sana sampai dilanjutkan.",
-      "timeout": "Komputer tidak menjawab tepat waktu. Coba lagi."
+      "timeout": "Komputer tidak menjawab tepat waktu. Coba lagi.",
+      "mcpInvalid": "Server itu tidak bisa ditambahkan seperti ini. Periksa kolomnya."
     },
     "github": {
       "repoMissing": "Repositori {{repo}} privat atau tidak ada di GitHub.",
@@ -20115,6 +20120,12 @@
     "notNotified": "Orang tersebut tidak diberi tahu.",
     "footer": "Setiap koneksi mencakup satu ruang kerja. Untuk ruang kerja lain, hubungkan lagi dari sana.",
     "help": "Cara kerja aplikasi AI",
+    "useIn": {
+      "row": "Pakai di Claude atau Gemini",
+      "title": "Pakai {{name}} di Claude atau Gemini",
+      "text": "Hubungkan DougBot ke aplikasi AI kamu sekali saja. Setelah itu, minta tugas ke @{{handle}} dari sana, dan balasannya kembali ke kamu.",
+      "all": "Semua aplikasi AI"
+    },
     "view": {
       "label": "Milik siapa",
       "mine": "Milikku",
@@ -20178,6 +20189,12 @@
       "timeout": "Kami belum melihat koneksinya",
       "check": "Periksa lagi",
       "done": "Selesai",
+      "featured": "Disarankan",
+      "starter": {
+        "title": "Setelah terhubung, coba minta:",
+        "prompt": "Pakai DougBot untuk meminta @{{handle}} ringkasan pekerjaan yang sedang berjalan, lalu tunggu balasannya.",
+        "anyAgent": "Pakai DougBot untuk menampilkan agen saya dan minta agen yang paling cocok meringkas pekerjaan yang sedang berjalan."
+      },
       "claude": {
         "lead": "claude.ai, Claude Desktop, dan ponsel: satu konektor berfungsi di mana saja.",
         "step1": "Buka Customize › Connectors di claude.ai atau Claude Desktop.",
@@ -20259,12 +20276,6 @@
         "raycastPro": "Hanya di Raycast Pro.",
         "visualStudio": "Visual Studio 2022 17.14 atau lebih baru, dengan GitHub Copilot.",
         "continueAgent": "Hanya berfungsi di mode Agent."
-      },
-      "featured": "Disarankan",
-      "starter": {
-        "title": "Setelah terhubung, coba minta:",
-        "prompt": "Pakai DougBot untuk meminta @{{handle}} ringkasan pekerjaan yang sedang berjalan, lalu tunggu balasannya.",
-        "anyAgent": "Pakai DougBot untuk menampilkan agen saya dan minta agen yang paling cocok meringkas pekerjaan yang sedang berjalan."
       }
     },
     "consent": {
@@ -20340,13 +20351,7 @@
       }
     },
     "via": "via {{name}}",
-    "viaTip": "Dikirim oleh {{person}} lewat {{name}}, aplikasi yang terhubung",
-    "useIn": {
-      "row": "Pakai di Claude atau Gemini",
-      "title": "Pakai {{name}} di Claude atau Gemini",
-      "text": "Hubungkan DougBot ke aplikasi AI kamu sekali saja. Setelah itu, minta tugas ke @{{handle}} dari sana, dan balasannya kembali ke kamu.",
-      "all": "Semua aplikasi AI"
-    }
+    "viaTip": "Dikirim oleh {{person}} lewat {{name}}, aplikasi yang terhubung"
   },
   "audit": {
     "filters": "Tampilkan",
@@ -20838,6 +20843,18 @@
   "usageViews": {
     "signedOut": "Sudah keluar",
     "whose": "Milik {{name}}",
+    "cache": {
+      "title": "Cache prompt",
+      "about": "Bagian dari yang dikirim agen ke AI mereka yang sudah disimpan penyedia dari pesan sebelumnya. Lebih murah dan lebih cepat menjawab, jadi makin tinggi makin baik.",
+      "rate": "{{percent}} dibaca dari cache bulan ini",
+      "counts": "{{read}} token dibaca dari cache · {{written}} ditulis ke sana · {{fresh}} baru",
+      "by": "Tampilkan menurut",
+      "byAgent": "Agen",
+      "byModel": "Model",
+      "prompt": "{{tokens}} token dikirim",
+      "rowMeter": "Cache {{name}}",
+      "noModel": "Model tidak tercatat"
+    },
     "serves": {
       "everyone": "Semua orang memakainya",
       "onlyYou": "Hanya kamu yang memakainya",
@@ -20925,18 +20942,6 @@
       "oldSub": "Pemakaian dari sebelum akun dicatat",
       "ofMonth": "{{percent}} dari bulan ini",
       "shareLabel": "{{source}}: {{percent}} dari bulan ini"
-    },
-    "cache": {
-      "title": "Cache prompt",
-      "about": "Bagian dari yang dikirim agen ke AI mereka yang sudah disimpan penyedia dari pesan sebelumnya. Lebih murah dan lebih cepat menjawab, jadi makin tinggi makin baik.",
-      "rate": "{{percent}} dibaca dari cache bulan ini",
-      "counts": "{{read}} token dibaca dari cache · {{written}} ditulis ke sana · {{fresh}} baru",
-      "by": "Tampilkan menurut",
-      "byAgent": "Agen",
-      "byModel": "Model",
-      "prompt": "{{tokens}} token dikirim",
-      "rowMeter": "Cache {{name}}",
-      "noModel": "Model tidak tercatat"
     }
   },
   "budget": {
@@ -21135,6 +21140,10 @@
     "schedule_reminder": {
       "label": "Buat pengingat",
       "description": "Menjadwalkan pengingat di percakapan ini, untuk orang yang meminta."
+    },
+    "schedule_once": {
+      "label": "Jadwalkan tugas sekali jalan",
+      "description": "Menjadwalkan sesuatu yang dikerjakan sekali pada waktu tertentu: pesan ke rekan, kanal, atau WhatsApp."
     },
     "create_routine": {
       "label": "Buat rutinitas",
@@ -21371,10 +21380,6 @@
     "desktop_screenshot": {
       "label": "Ambil tangkapan layar desktop",
       "description": "Menyimpan gambar desktop agen di foldernya."
-    },
-    "schedule_once": {
-      "label": "Jadwalkan tugas sekali jalan",
-      "description": "Menjadwalkan sesuatu yang dikerjakan sekali pada waktu tertentu: pesan ke rekan, kanal, atau WhatsApp."
     }
   },
   "browser": {
@@ -24488,12 +24493,138 @@
       "policies": "Aturan",
       "approvals": "Persetujuan",
       "access": "Akses dan batas",
+      "data": "Data",
       "activity": "Aktivitas",
       "inventory": "Inventaris",
       "reviews": "Tinjauan",
       "incidents": "Insiden",
-      "evidence": "Audit",
-      "data": "Data"
+      "evidence": "Audit"
+    },
+    "data": {
+      "title": "Data Foundation: 15 protokol",
+      "lead": "Cara setiap protokol tata kelola data berjalan di workspace ini sekarang. Jumlah aktivitas mencakup {{days}} hari terakhir.",
+      "status": {
+        "active": "Aktif",
+        "partial": "Sebagian",
+        "gap": "Perlu diatur"
+      },
+      "summary": {
+        "cataloged": "Sumber yang dikatalogkan",
+        "catalogedValue": "{{cataloged}} dari {{sources}}"
+      },
+      "protocols": {
+        "catalog": {
+          "name": "Katalog data",
+          "how": "Setiap sumber yang dibaca agen, lengkap dengan domainnya dan orang yang bertanggung jawab.",
+          "facts": "{{cataloged}} dari {{sources}} sumber dikatalogkan, {{owned}} punya penanggung jawab"
+        },
+        "dictionary": {
+          "name": "MDM / Kamus data",
+          "how": "Istilah tiap sumber dan artinya, dibaca agen bersama alat milik sumber itu.",
+          "facts": "{{described}} sumber dijelaskan, {{terms}} istilah"
+        },
+        "classification": {
+          "name": "Klasifikasi data",
+          "how": "Publik, internal, rahasia, atau sensitif, diterapkan di setiap panggilan.",
+          "facts": "{{classified}} dari {{sources}} sumber diklasifikasikan"
+        },
+        "lgpd": {
+          "name": "LGPD",
+          "how": "Data pribadi (CPF, CNPJ, kartu, PIX, email, telepon) dideteksi lalu disamarkan atau ditahan sebelum keluar.",
+          "facts": "{{masked}} sumber disamarkan, {{detections}} deteksi DLP"
+        },
+        "rbac": {
+          "name": "Profil akses (RBAC)",
+          "how": "Peran untuk orang dan, untuk tiap agen, hanya koneksi dan izin yang diberikan kepadanya.",
+          "facts": "{{roles}} peran, {{agents}} agen"
+        },
+        "masking": {
+          "name": "Penyamaran",
+          "how": "Sumber rahasia sampai ke agen dalam keadaan disamarkan, dan DLP bisa menyamarkan apa yang keluar.",
+          "facts": "{{masked}} sumber disamarkan, {{maskedAnswers}} jawaban disamarkan"
+        },
+        "lineage": {
+          "name": "Lineage / Keterlacakan",
+          "how": "Setiap panggilan mencatat prosesnya, orang di baliknya, alat, dan sumber terkatalog yang dibacanya.",
+          "facts": "{{toolCalls}} panggilan tercatat, {{traced}} dengan sumbernya"
+        },
+        "auditTrail": {
+          "name": "Jejak audit",
+          "how": "Siapa melakukan apa, kapan, dan atas nama siapa, bisa diekspor sebagai CSV atau JSON.",
+          "facts": "{{audit}} entri"
+        },
+        "quality": {
+          "name": "Kualitas data",
+          "how": "Setiap hasil diperiksa terhadap tujuan dan buktinya. Kualitas bawaan sebuah sumber diukur di sumbernya.",
+          "facts": "{{incidents}} insiden tercatat"
+        },
+        "versioning": {
+          "name": "Versi data",
+          "how": "Skill, dokumen, dan file menyimpan versinya. Catatan sebuah sumber diberi versi di sumbernya.",
+          "facts": "{{skillRevisions}} versi skill"
+        },
+        "retention": {
+          "name": "Retensi data",
+          "how": "Berapa lama tiap sumber menyimpan datanya, dicatat di katalog.",
+          "facts": "{{retained}} dari {{sources}} sumber dengan retensi"
+        },
+        "accessApproval": {
+          "name": "Persetujuan akses",
+          "how": "Sumber sensitif dan tindakan yang kamu pilih menunggu persetujuan seseorang.",
+          "facts": "{{approvals}} permintaan persetujuan, {{sensitive}} sumber sensitif"
+        },
+        "observability": {
+          "name": "Observabilitas",
+          "how": "Pekerjaan yang gagal, macet, atau tidak bisa dimulai membuka insiden dengan orang yang bertanggung jawab.",
+          "facts": "{{incidents}} insiden, {{open}} terbuka"
+        },
+        "cybersecurity": {
+          "name": "Keamanan siber",
+          "how": "Kunci terenkripsi, komputer terisolasi, domain yang diizinkan, dan halaman dengan instruksi tersembunyi terdeteksi.",
+          "facts": "{{promptInjections}} instruksi tersembunyi terdeteksi, {{refusals}} panggilan dihentikan oleh guardrails"
+        },
+        "agentGovernance": {
+          "name": "Tata kelola agen dan model",
+          "how": "Apa yang boleh dicari, dibuat, dan dijalankan tiap agen, dengan persetujuan, anggaran, dan tombol berhenti.",
+          "facts": "{{agents}} agen"
+        }
+      },
+      "catalog": {
+        "title": "Katalog data",
+        "lead": "Setiap sumber yang dibaca agen: domainnya, siapa yang bertanggung jawab, isinya, dan klasifikasinya. Sumber rahasia sampai ke agen dalam keadaan disamarkan. Sumber sensitif juga menunggu seseorang di setiap akses.",
+        "empty": "Belum ada aplikasi atau database yang terhubung. Hubungkan satu dan katalogkan di sini.",
+        "uncataloged": "Belum dikatalogkan",
+        "kindConnection": "Aplikasi terhubung",
+        "kindDatabase": "Basis data",
+        "edit": "Katalogkan",
+        "domain": "Ranah",
+        "domainPlaceholder": "Keuangan, Kontrak, Marketplace…",
+        "owner": "Penanggung jawab",
+        "nobody": "Belum ada",
+        "classification": "Klasifikasi",
+        "classes": {
+          "none": "Belum diklasifikasikan",
+          "publica": "Publik",
+          "interna": "Intern",
+          "confidencial": "Rahasia",
+          "sensivel": "Sensitif"
+        },
+        "classText": {
+          "publica": "Siapa saja boleh melihatnya. Agen membacanya apa adanya.",
+          "interna": "Untuk tim. Agen membacanya apa adanya.",
+          "confidencial": "Data pribadi dalam jawabannya disamarkan sebelum dibaca agen mana pun.",
+          "sensivel": "Disamarkan, dan setiap akses menunggu persetujuan seseorang."
+        },
+        "retention": "Retensi di sumber (hari)",
+        "retentionText": "Berapa lama sumber menyimpan data ini. Dicatat di sini dan diterapkan oleh sumbernya.",
+        "description": "Isinya",
+        "dictionary": "Kamus",
+        "dictionaryText": "Satu istilah per baris, dalam bentuk istilah: arti. Agen membacanya bersama alat milik sumber.",
+        "dictionaryPlaceholder": "nilai kontrak: total nilai kontrak, termasuk addendum",
+        "termsCount": "Kamus: {{count}}",
+        "retentionShort": "Retensi: {{days}} hari",
+        "saved": "Katalog disimpan."
+      }
     },
     "readOnly": "Kamu bisa melihat pengaturan ini. Yang mengatur ruang kerja bisa mengubahnya.",
     "save": "Simpan",
@@ -24786,132 +24917,6 @@
       "forbidden": "Hanya yang mengatur ruang kerja, mengelola agen, membaca riwayat, atau menyetujui tindakan yang bisa membuka Tata kelola.",
       "agentPauseForbidden": "Hanya yang mengelola agen ini yang bisa menjedanya.",
       "invalid": "Beberapa entri tidak valid. Periksa daftarnya lalu coba lagi."
-    },
-    "data": {
-      "title": "Data Foundation: 15 protokol",
-      "lead": "Cara setiap protokol tata kelola data berjalan di workspace ini sekarang. Jumlah aktivitas mencakup {{days}} hari terakhir.",
-      "status": {
-        "active": "Aktif",
-        "partial": "Sebagian",
-        "gap": "Perlu diatur"
-      },
-      "summary": {
-        "cataloged": "Sumber yang dikatalogkan",
-        "catalogedValue": "{{cataloged}} dari {{sources}}"
-      },
-      "protocols": {
-        "catalog": {
-          "name": "Katalog data",
-          "how": "Setiap sumber yang dibaca agen, lengkap dengan domainnya dan orang yang bertanggung jawab.",
-          "facts": "{{cataloged}} dari {{sources}} sumber dikatalogkan, {{owned}} punya penanggung jawab"
-        },
-        "dictionary": {
-          "name": "MDM / Kamus data",
-          "how": "Istilah tiap sumber dan artinya, dibaca agen bersama alat milik sumber itu.",
-          "facts": "{{described}} sumber dijelaskan, {{terms}} istilah"
-        },
-        "classification": {
-          "name": "Klasifikasi data",
-          "how": "Publik, internal, rahasia, atau sensitif, diterapkan di setiap panggilan.",
-          "facts": "{{classified}} dari {{sources}} sumber diklasifikasikan"
-        },
-        "lgpd": {
-          "name": "LGPD",
-          "how": "Data pribadi (CPF, CNPJ, kartu, PIX, email, telepon) dideteksi lalu disamarkan atau ditahan sebelum keluar.",
-          "facts": "{{masked}} sumber disamarkan, {{detections}} deteksi DLP"
-        },
-        "rbac": {
-          "name": "Profil akses (RBAC)",
-          "how": "Peran untuk orang dan, untuk tiap agen, hanya koneksi dan izin yang diberikan kepadanya.",
-          "facts": "{{roles}} peran, {{agents}} agen"
-        },
-        "masking": {
-          "name": "Penyamaran",
-          "how": "Sumber rahasia sampai ke agen dalam keadaan disamarkan, dan DLP bisa menyamarkan apa yang keluar.",
-          "facts": "{{masked}} sumber disamarkan, {{maskedAnswers}} jawaban disamarkan"
-        },
-        "lineage": {
-          "name": "Lineage / Keterlacakan",
-          "how": "Setiap panggilan mencatat prosesnya, orang di baliknya, alat, dan sumber terkatalog yang dibacanya.",
-          "facts": "{{toolCalls}} panggilan tercatat, {{traced}} dengan sumbernya"
-        },
-        "auditTrail": {
-          "name": "Jejak audit",
-          "how": "Siapa melakukan apa, kapan, dan atas nama siapa, bisa diekspor sebagai CSV atau JSON.",
-          "facts": "{{audit}} entri"
-        },
-        "quality": {
-          "name": "Kualitas data",
-          "how": "Setiap hasil diperiksa terhadap tujuan dan buktinya. Kualitas bawaan sebuah sumber diukur di sumbernya.",
-          "facts": "{{incidents}} insiden tercatat"
-        },
-        "versioning": {
-          "name": "Versi data",
-          "how": "Skill, dokumen, dan file menyimpan versinya. Catatan sebuah sumber diberi versi di sumbernya.",
-          "facts": "{{skillRevisions}} versi skill"
-        },
-        "retention": {
-          "name": "Retensi data",
-          "how": "Berapa lama tiap sumber menyimpan datanya, dicatat di katalog.",
-          "facts": "{{retained}} dari {{sources}} sumber dengan retensi"
-        },
-        "accessApproval": {
-          "name": "Persetujuan akses",
-          "how": "Sumber sensitif dan tindakan yang kamu pilih menunggu persetujuan seseorang.",
-          "facts": "{{approvals}} permintaan persetujuan, {{sensitive}} sumber sensitif"
-        },
-        "observability": {
-          "name": "Observabilitas",
-          "how": "Pekerjaan yang gagal, macet, atau tidak bisa dimulai membuka insiden dengan orang yang bertanggung jawab.",
-          "facts": "{{incidents}} insiden, {{open}} terbuka"
-        },
-        "cybersecurity": {
-          "name": "Keamanan siber",
-          "how": "Kunci terenkripsi, komputer terisolasi, domain yang diizinkan, dan halaman dengan instruksi tersembunyi terdeteksi.",
-          "facts": "{{promptInjections}} instruksi tersembunyi terdeteksi, {{refusals}} panggilan dihentikan oleh guardrails"
-        },
-        "agentGovernance": {
-          "name": "Tata kelola agen dan model",
-          "how": "Apa yang boleh dicari, dibuat, dan dijalankan tiap agen, dengan persetujuan, anggaran, dan tombol berhenti.",
-          "facts": "{{agents}} agen"
-        }
-      },
-      "catalog": {
-        "title": "Katalog data",
-        "lead": "Setiap sumber yang dibaca agen: domainnya, siapa yang bertanggung jawab, isinya, dan klasifikasinya. Sumber rahasia sampai ke agen dalam keadaan disamarkan. Sumber sensitif juga menunggu seseorang di setiap akses.",
-        "empty": "Belum ada aplikasi atau database yang terhubung. Hubungkan satu dan katalogkan di sini.",
-        "uncataloged": "Belum dikatalogkan",
-        "kindConnection": "Aplikasi terhubung",
-        "kindDatabase": "Basis data",
-        "edit": "Katalogkan",
-        "domain": "Ranah",
-        "domainPlaceholder": "Keuangan, Kontrak, Marketplace…",
-        "owner": "Penanggung jawab",
-        "nobody": "Belum ada",
-        "classification": "Klasifikasi",
-        "classes": {
-          "none": "Belum diklasifikasikan",
-          "publica": "Publik",
-          "interna": "Intern",
-          "confidencial": "Rahasia",
-          "sensivel": "Sensitif"
-        },
-        "classText": {
-          "publica": "Siapa saja boleh melihatnya. Agen membacanya apa adanya.",
-          "interna": "Untuk tim. Agen membacanya apa adanya.",
-          "confidencial": "Data pribadi dalam jawabannya disamarkan sebelum dibaca agen mana pun.",
-          "sensivel": "Disamarkan, dan setiap akses menunggu persetujuan seseorang."
-        },
-        "retention": "Retensi di sumber (hari)",
-        "retentionText": "Berapa lama sumber menyimpan data ini. Dicatat di sini dan diterapkan oleh sumbernya.",
-        "description": "Isinya",
-        "dictionary": "Kamus",
-        "dictionaryText": "Satu istilah per baris, dalam bentuk istilah: arti. Agen membacanya bersama alat milik sumber.",
-        "dictionaryPlaceholder": "nilai kontrak: total nilai kontrak, termasuk addendum",
-        "termsCount": "Kamus: {{count}}",
-        "retentionShort": "Retensi: {{days}} hari",
-        "saved": "Katalog disimpan."
-      }
     }
   },
   "meetings": {
@@ -25305,9 +25310,9 @@
       "team": "<b>{{name}}</b> mengusulkan tim · {{what}}",
       "firstTask": "<b>{{name}}</b> menyarankan tugas pertama · {{what}}",
       "more": "+{{count}}",
+      "working": "{{count}} sedang dikerjakan",
       "here_other": "{{count}} menunggumu di sini",
-      "see": "Lihat",
-      "working": "{{count}} sedang dikerjakan"
+      "see": "Lihat"
     }
   },
   "threads": {
@@ -25830,6 +25835,12 @@
     "working": "Di latar belakang"
   },
   "chat": {
+    "youtube": {
+      "video": "Video YouTube",
+      "play": "Putar {{title}}",
+      "on": "YouTube · {{channel}}",
+      "site": "YouTube"
+    },
     "speedFallback": {
       "text": "ChatGPT menolak kecepatan Cepat untuk akun atau model ini, jadi jawaban ini memakai kecepatan standar.",
       "action": "Buka agen"
@@ -25859,6 +25870,10 @@
       "thinking": "Berpikir…",
       "held": "Menunggu persetujuan…",
       "said": "“{{text}}”"
+    },
+    "retry": {
+      "next": "Penyedia tidak tersedia · mencoba lagi dalam {{seconds}} dtk (percobaan {{attempt}})",
+      "trying": "Penyedia tidak tersedia · mencoba lagi (percobaan {{attempt}}, selama {{elapsed}})"
     },
     "consult": {
       "asking": "{{from}} sedang bertanya ke {{to}}",
@@ -26517,16 +26532,6 @@
       "interrupted": "Terputus karena server dimulai ulang. Minta lagi untuk melanjutkan.",
       "step_limit": "Langkahku habis sebelum selesai.",
       "stuck": "Aku macet dan berhenti sebelum selesai."
-    },
-    "retry": {
-      "next": "Penyedia tidak tersedia · mencoba lagi dalam {{seconds}} dtk (percobaan {{attempt}})",
-      "trying": "Penyedia tidak tersedia · mencoba lagi (percobaan {{attempt}}, selama {{elapsed}})"
-    },
-    "youtube": {
-      "video": "Video YouTube",
-      "play": "Putar {{title}}",
-      "on": "YouTube · {{channel}}",
-      "site": "YouTube"
     }
   },
   "contextMenu": {
@@ -27321,6 +27326,144 @@
       "without": "Tanpa AI, agen tidak menjawab.",
       "later": "Nanti saja"
     }
+  },
+  "cliMcps": {
+    "computer": "Komputer",
+    "check": "Periksa status",
+    "checking": "Memeriksa…",
+    "add": "Tambah MCP",
+    "checkedAgo": "diperiksa {{when}}",
+    "neverChecked": "belum diperiksa",
+    "notInstalled": "Tidak terpasang di komputer ini",
+    "servers": "Server: {{count}}",
+    "group": {
+      "claudeAi": "Dari akun claude.ai kamu",
+      "claudeAiNote": "dari login, bukan dari berkas",
+      "manage": "Kelola di claude.ai",
+      "plugins": "Dari plugin",
+      "pluginsNote": "aktif bersama plugin-nya",
+      "mac": "Dari Mac ini",
+      "windows": "Dari PC ini",
+      "computer": "Dari komputer ini",
+      "project": "Dari proyek",
+      "empty": "Tidak ada server di {{file}}.",
+      "builtIn": "Dari DougBot",
+      "builtInNote": "Alat bawaannya, browser, dan komputer ikut di setiap giliran DougBot, tanpa berkas."
+    },
+    "status": {
+      "connected": "Terhubung",
+      "needs_auth": "Perlu masuk",
+      "failed": "Tidak terhubung",
+      "unchecked": "Belum diperiksa",
+      "off": "Mati di sini",
+      "disabled": "Mati di berkasnya"
+    },
+    "signIn": "Masuk",
+    "seeError": "Lihat galatnya",
+    "toggle": "Pakai {{name}} di giliran DougBot",
+    "onOwnerOnly": "Hanya yang menghubungkan komputer ini yang bisa menyalakannya lagi.",
+    "state": {
+      "none": "Belum ada komputer yang terhubung ke ruang kerja ini.",
+      "connect": "Lihat komputer",
+      "offline": "{{name}} sedang offline. Ini daftar terakhir yang dikirimnya.",
+      "offlineEmpty": "{{name}} sedang offline. Daftarnya muncul di sini saat kembali.",
+      "outdated": "Perbarui aplikasi DougBot di {{name}} untuk melihat server CLI-nya.",
+      "systemMode": "{{name}} menjalankan setiap agen sebagai pengguna tersendiri, jadi server CLI tiap agen tetap di komputer.",
+      "error": "Daftar dari {{name}} tidak bisa dibaca.",
+      "readOnly": "Hanya yang menghubungkan {{name}} yang bisa menambah atau menghapus server.",
+      "noCli": "Belum ada CLI kode di {{name}}. Pasang Claude Code, Codex, atau OpenCode di sana."
+    },
+    "addDialog": {
+      "title": "Tambah server MCP",
+      "description": "Server masuk ke berkas setiap CLI yang dipilih di {{name}}.",
+      "name": "Nama",
+      "nameExample": "Contoh: github",
+      "type": "Jenis",
+      "stdio": "Perintah",
+      "command": "Perintah",
+      "commandExample": "Contoh: {{command}}",
+      "url": "Alamat",
+      "urlExample": "Contoh: https://mcp.example.com/mcp",
+      "env": "Variabel lingkungan",
+      "envExample": "Satu KUNCI=nilai per baris",
+      "headers": "Header",
+      "headersExample": "Satu Nama: nilai per baris",
+      "secrets": "Nilainya tetap di komputer dan tidak tampil lagi di sini.",
+      "engines": "Tambahkan ke",
+      "submit": "Tambah",
+      "adding": "Menambahkan…",
+      "done": "Ditambahkan ke setiap CLI yang dipilih.",
+      "someFailed": "Tidak ditambahkan di semua. Lihat tiap CLI di bawah.",
+      "ok": "Ditambahkan",
+      "failed": "Tidak ditambahkan"
+    },
+    "form": {
+      "nameRequired": "Beri nama server.",
+      "nameInvalid": "Pakai huruf, angka, titik, tanda hubung, dan garis bawah, sampai 64.",
+      "nameTaken": "Salah satu CLI yang dipilih sudah punya server dengan nama ini.",
+      "enginesRequired": "Pilih setidaknya satu CLI.",
+      "commandRequired": "Ketik perintahnya.",
+      "commandInvalid": "Ada tanda kutip yang belum ditutup di perintah.",
+      "urlRequired": "Ketik alamatnya.",
+      "urlInvalid": "Alamat diawali http:// atau https://.",
+      "envInvalid": "Satu KUNCI=nilai per baris, kuncinya huruf, angka, dan _.",
+      "headersInvalid": "Satu Nama: nilai per baris, namanya huruf, angka, dan tanda hubung."
+    },
+    "errorDialog": {
+      "title": "{{name}} tidak terhubung",
+      "description": "Yang dikatakan {{engine}} di {{computer}}.",
+      "none": "CLI tidak memberi alasan."
+    },
+    "authDialog": {
+      "title": "Masuk ke {{name}}",
+      "description": "Login membuka browser di {{computer}}. Jalankan ini di terminal di sana, lalu periksa status di sini."
+    },
+    "removeDialog": {
+      "title": "Hapus {{name}}?",
+      "description": "Server keluar dari berkas tiap CLI yang dipilih di {{computer}}. CLI berhenti memuatnya di mana pun, tidak hanya di DougBot.",
+      "engines": "Hapus dari",
+      "removing": "Menghapus…",
+      "someFailed": "Tidak dihapus dari semua. Lihat tiap CLI di bawah.",
+      "ok": "Dihapus",
+      "failed": "Tidak dihapus"
+    },
+    "diff": {
+      "banner": "Konfigurasi berbeda antar-CLI: {{names}}.",
+      "see": "Lihat perbedaan",
+      "badge": "Berbeda",
+      "compare": "Bandingkan",
+      "title": "{{name}} berbeda di tiap CLI",
+      "description": "Dibandingkan langsung di {{computer}}. Nilai rahasia tidak pernah keluar dari komputer.",
+      "serverPick": "Peladen",
+      "fields": {
+        "transport": "Jenis",
+        "command": "Perintah",
+        "args": "Argumen",
+        "url": "Alamat",
+        "url_query": "Parameter alamat",
+        "env_keys": "Variabel lingkungan",
+        "env_values": "Nilai variabel",
+        "header_keys": "Tajuk",
+        "header_values": "Nilai tajuk",
+        "disabled_in_file": "Status di berkas"
+      },
+      "missingEnv": "Variabel kurang: {{keys}}",
+      "missingHeaders": "Tajuk kurang: {{keys}}",
+      "valueGroup": "{{name}}: versi {{group}}",
+      "argsGroup": "Argumen tersembunyi: versi {{group}}",
+      "queryGroup": "Parameter alamat: versi {{group}}",
+      "turnMixed": "Di giliran DougBot: aktif di {{on}}, mati di {{off}}.",
+      "copyFrom": "Pakai konfigurasi dari",
+      "localOnly": "Rahasia disalin langsung di {{computer}} dan tidak pernah lewat server.",
+      "sync": "Samakan di CLI lain",
+      "syncing": "Menyamakan…",
+      "done": "Konfigurasi disamakan di CLI lain.",
+      "someFailed": "Belum sama di semua. Lihat tiap CLI di bawah.",
+      "ok": "Disamakan",
+      "failed": "Tidak disamakan"
+    },
+    "fromComputer": "Server MCP CLI",
+    "fromComputerSub": "Yang dimuat CLI kodenya, dan yang dipakai DougBot"
   },
   "aiGov": {
     "errors": {

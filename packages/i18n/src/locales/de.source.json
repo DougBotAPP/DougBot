@@ -1814,6 +1814,12 @@
   "channel.copyRunDetails": {
     "value": "Copy details"
   },
+  "channel.askDock.see": {
+    "value": "See card"
+  },
+  "channel.askDock.hint": {
+    "value": "↑ from an empty box to answer here · 1–9 to choose · Enter to confirm · Esc to go back"
+  },
   "channel.retry": {
     "value": "Try again"
   },
@@ -3457,6 +3463,12 @@
   },
   "places.dev.importSub": {
     "value": "Bring or take the workspace's data"
+  },
+  "places.dev.cliMcps": {
+    "value": "CLI MCP servers"
+  },
+  "places.dev.cliMcpsSub": {
+    "value": "What Claude Code, Codex and OpenCode load on each computer"
   },
   "places.widgets.title": {
     "value": "Widgets"
@@ -6356,6 +6368,27 @@
   "liveVoice.settings.pickerLeadHouse": {
     "value": "Hear each voice as {{name}} and pick one. Each sample uses a credit or two."
   },
+  "liveVoice.settings.gemini": {
+    "value": "Gemini Live"
+  },
+  "liveVoice.settings.geminiOwn": {
+    "value": "Google's voice, on this workspace's Gemini key. Billed by the token to each agent's budget."
+  },
+  "liveVoice.settings.geminiPlatform": {
+    "value": "Google's voice, on the installation's own Gemini key. Billed by the token to each agent's budget."
+  },
+  "liveVoice.settings.geminiNoKey": {
+    "value": "Gemini Live needs a Gemini key. Add one, or pick another voice."
+  },
+  "liveVoice.settings.geminiAddKey": {
+    "value": "Add a Gemini key"
+  },
+  "liveVoice.settings.geminiPhone": {
+    "value": "Gemini Live calls from the web and desktop apps. From the phone, calls use GPT-Live when there is a key for it."
+  },
+  "liveVoice.settings.pickerLeadGemini": {
+    "value": "Hear each voice as {{name}} and pick one. Each sample is a short Gemini Live session."
+  },
   "liveVoice.phoneLine.title": {
     "value": "Phone calls"
   },
@@ -6491,6 +6524,27 @@
   "liveVoice.voices.accent.southernUs": {
     "value": "Southern US"
   },
+  "liveVoice.voices.trait.breezy": {
+    "value": "Breezy"
+  },
+  "liveVoice.voices.trait.informative": {
+    "value": "Informative"
+  },
+  "liveVoice.voices.trait.excitable": {
+    "value": "Excitable"
+  },
+  "liveVoice.voices.trait.firm": {
+    "value": "Firm"
+  },
+  "liveVoice.voices.trait.youthful": {
+    "value": "Youthful"
+  },
+  "liveVoice.voices.trait.upbeat": {
+    "value": "Upbeat"
+  },
+  "liveVoice.voices.trait.bright": {
+    "value": "Bright"
+  },
   "liveVoice.errors.badAudio": {
     "value": "That audio couldn't be read. Try again."
   },
@@ -6541,6 +6595,15 @@
   },
   "liveVoice.errors.noHouse": {
     "value": "The house voice isn't available here."
+  },
+  "liveVoice.errors.noGemini": {
+    "value": "Gemini Live isn't available here."
+  },
+  "liveVoice.errors.noGeminiKey": {
+    "value": "Gemini Live needs a Gemini key for this workspace."
+  },
+  "liveVoice.errors.geminiApp": {
+    "value": "Calls here use Gemini Live. Call from the web or desktop app."
   },
   "liveVoice.errors.badLimit": {
     "value": "A limit is a whole number of credits."
@@ -11215,6 +11278,9 @@
   "settings.section.governance": {
     "value": "Guardrails & governance"
   },
+  "settings.section.mcps": {
+    "value": "CLI MCP servers"
+  },
   "settings.notOpen": {
     "value": "Your role in this workspace doesn't open {{section}}. Whoever manages roles can open it for you."
   },
@@ -11331,6 +11397,9 @@
   },
   "settings.sectionText.governance": {
     "value": "What agents may do, one switch to stop them, and what they tried."
+  },
+  "settings.sectionText.mcps": {
+    "value": "The MCP servers each CLI loads on a computer, and where they come from. Turning one off here counts only in DougBot's turns."
   },
   "settings.support.title": {
     "value": "Reach support"
@@ -24627,6 +24696,9 @@
   "question.dismissedByYou": {
     "value": "You skipped this question."
   },
+  "question.answerHere": {
+    "value": "Answer here on the card, or quote this question in the chat"
+  },
   "approval.expiredChip": {
     "value": "Expired · {{when}}"
   },
@@ -33927,6 +33999,12 @@
   "routines.reminder": {
     "value": "Reminder"
   },
+  "routines.onceChip": {
+    "value": "One-off task"
+  },
+  "routines.recurringChip": {
+    "value": "Recurring"
+  },
   "routines.fired": {
     "value": "Fired"
   },
@@ -34058,6 +34136,21 @@
   },
   "routines.status.event": {
     "value": "On events"
+  },
+  "routines.kindLabel": {
+    "value": "Kind"
+  },
+  "routines.kind.all": {
+    "value": "All"
+  },
+  "routines.kind.recurring": {
+    "value": "Recurring"
+  },
+  "routines.kind.once": {
+    "value": "One-off tasks"
+  },
+  "routines.kind.done": {
+    "value": "Done"
   },
   "routines.groupLive": {
     "value": "Live"
@@ -34818,6 +34911,114 @@
   "routines.event.portal.post_approved": {
     "value": "Post approved in the portal"
   },
+  "routines.event.mcp.event": {
+    "value": "An MCP server sent an event"
+  },
+  "routines.mcpEvents.title": {
+    "value": "MCP server events"
+  },
+  "routines.mcpEvents.intro": {
+    "value": "The agent starts when a connected MCP server sends something that matches. What the server sends reaches the agent as outside content, never as instructions."
+  },
+  "routines.mcpEvents.afterSave": {
+    "value": "Save the routine first. Then choose the MCP server it waits on."
+  },
+  "routines.mcpEvents.hidden": {
+    "value": "Only who manages this routine sees the servers it waits on."
+  },
+  "routines.mcpEvents.empty": {
+    "value": "This routine waits on no MCP server yet."
+  },
+  "routines.mcpEvents.noServers": {
+    "value": "No MCP server is connected yet. Connect one in the connectors settings."
+  },
+  "routines.mcpEvents.server": {
+    "value": "MCP server"
+  },
+  "routines.mcpEvents.mode": {
+    "value": "Wait for"
+  },
+  "routines.mcpEvents.modes.notifications": {
+    "value": "Notifications"
+  },
+  "routines.mcpEvents.modes.resource": {
+    "value": "A resource change"
+  },
+  "routines.mcpEvents.modes.poll": {
+    "value": "A tool, checked"
+  },
+  "routines.mcpEvents.method": {
+    "value": "Notification"
+  },
+  "routines.mcpEvents.methodHint": {
+    "value": "The notification's name, like notifications/message. A name ending in /* takes every notification under it, and * takes them all."
+  },
+  "routines.mcpEvents.resource": {
+    "value": "Resource address"
+  },
+  "routines.mcpEvents.pollTool": {
+    "value": "Tool that only reads"
+  },
+  "routines.mcpEvents.pollEvery": {
+    "value": "Check every (minutes)"
+  },
+  "routines.mcpEvents.filter": {
+    "value": "Filter (optional)"
+  },
+  "routines.mcpEvents.filterHint": {
+    "value": "JSON with equals (a value at a path of the event) or contains (a text in it). Every entry must match."
+  },
+  "routines.mcpEvents.filterInvalid": {
+    "value": "This filter isn't valid JSON."
+  },
+  "routines.mcpEvents.add": {
+    "value": "Add"
+  },
+  "routines.mcpEvents.listening": {
+    "value": "Listening"
+  },
+  "routines.mcpEvents.waiting": {
+    "value": "Not listening yet"
+  },
+  "routines.mcpEvents.lastEvent": {
+    "value": "Last event {{when}}"
+  },
+  "routines.mcpEvents.polls": {
+    "value": "{{tool}} every {{minutes}} min"
+  },
+  "routines.mcpEvents.reconnect": {
+    "value": "Reconnect"
+  },
+  "routines.mcpEvents.remove": {
+    "value": "Remove"
+  },
+  "routines.mcpEvents.errors.agentCannotRead": {
+    "value": "The routine's agent can't read this MCP server. Give it read access first."
+  },
+  "routines.mcpEvents.errors.pollToolNotRead": {
+    "value": "Pick a tool of this MCP server that only reads."
+  },
+  "routines.mcpEvents.errors.method": {
+    "value": "A notification looks like notifications/message, notifications/* or *."
+  },
+  "routines.mcpEvents.errors.resourceInvalid": {
+    "value": "A resource is an address like file:///report.md."
+  },
+  "routines.mcpEvents.errors.filterInvalid": {
+    "value": "This filter can't be used. Check its paths and values."
+  },
+  "routines.mcpEvents.errors.pollInterval": {
+    "value": "Check between every minute and once a day."
+  },
+  "routines.mcpEvents.errors.tooMany": {
+    "value": "A routine waits on 10 servers at most."
+  },
+  "routines.mcpEvents.errors.connectionNotFound": {
+    "value": "This MCP server isn't connected anymore."
+  },
+  "routines.mcpEvents.errors.notMcpRoutine": {
+    "value": "This routine doesn't start on MCP events."
+  },
   "routines.when.event": {
     "value": "When: {{event}}"
   },
@@ -34886,6 +35087,27 @@
   },
   "routines.form.frequencyPlaceholder": {
     "value": "E.g.: every Monday at 9am"
+  },
+  "routines.form.onceWhen": {
+    "value": "When"
+  },
+  "routines.form.oncePlaceholder": {
+    "value": "E.g. tomorrow at 5pm"
+  },
+  "routines.form.onceRepeats": {
+    "value": "That repeats. Pick Recurring task."
+  },
+  "routines.form.newOnce": {
+    "value": "New one-off task"
+  },
+  "routines.form.type.label": {
+    "value": "Type"
+  },
+  "routines.form.type.once": {
+    "value": "One-off task"
+  },
+  "routines.form.type.recurring": {
+    "value": "Recurring task"
   },
   "routines.form.timezone": {
     "value": "Time zone"
@@ -36248,14 +36470,14 @@
   "skills.tab.github": {
     "value": "GitHub"
   },
-  "skills.tab.computer": {
-    "value": "Computer"
-  },
   "skills.tab.zip": {
     "value": "Upload .zip"
   },
   "skills.tab.write": {
     "value": "Write"
+  },
+  "skills.tab.computer": {
+    "value": "Computer"
   },
   "skills.githubUrl": {
     "value": "GitHub link"
@@ -40349,6 +40571,34 @@
   "connectors.tileSoon": {
     "value": "{{name}}, soon"
   },
+  "connectors.xReplies.name": "Replies on X",
+  "connectors.xReplies.description": "Reply to a post on X with @{{handle}} and an agent does the work.",
+  "connectors.xReplies.howTitle": "How it works",
+  "connectors.xReplies.how.1": "Reply on X. Reply to any post mentioning @{{handle}} with what you want, like “@{{handle}} summarize this”.",
+  "connectors.xReplies.how.2": "The extension sends it. DougBot for Chrome reads the post and the posts above it and sends them to the X agent. X posts your reply as usual.",
+  "connectors.xReplies.how.3": "The agent does the work. The answer waits in the X agent's chat, in DougBot's side panel. Nothing from DougBot shows on X.",
+  "connectors.xReplies.after": "Works for whoever has DougBot's Chrome extension, signed in to DougBot. No X account is connected.",
+  "connectors.xReplies.step1Title": "Add DougBot to Chrome",
+  "connectors.xReplies.step1Lead": "The extension reads a post on X when you reply with @{{handle}} and sends it to your X agent.",
+  "connectors.xReplies.step1.1": "Open DougBot's page on the Chrome Web Store",
+  "connectors.xReplies.step1.2": "Click Add to Chrome",
+  "connectors.xReplies.step1.3": "Open DougBot's side panel, sign in and allow X when it asks",
+  "connectors.xReplies.getExtension": "Get the extension",
+  "connectors.xReplies.next": "Next",
+  "connectors.xReplies.step2Title": "Add the X agent",
+  "connectors.xReplies.step2Lead": "X gets the posts you send it from X. DougBot adds it to this workspace.",
+  "connectors.xReplies.agentLine": "Does what you ask in a reply on X that mentions @{{handle}}",
+  "connectors.xReplies.check.1": "Gets each post you answer on X with @{{handle}}",
+  "connectors.xReplies.check.2": "Summarizes, translates, drafts replies, saves notes and sets reminders",
+  "connectors.xReplies.check.3": "Never posts on X: the answer waits in its chat",
+  "connectors.xReplies.add": "Add agent",
+  "connectors.xReplies.adding": "Adding…",
+  "connectors.xReplies.added": "X agent added. Reply to a post on X with @{{handle}}.",
+  "connectors.xReplies.cantSetUp": "Ask someone who creates agents in this workspace to set it up.",
+  "connectors.xReplies.openChat": "Open chat",
+  "connectors.xReplies.turnOff": "Turn off",
+  "connectors.xReplies.manage": "Manage",
+  "connectors.xReplies.rowDetail": "{{agent}} answers replies with @{{handle}} · through the Chrome extension",
   "connectors.otherTitle": {
     "value": "Another service"
   },
@@ -40412,6 +40662,7 @@
   "connectors.how.addressPassword": {
     "value": "Needs the database address and a password"
   },
+  "connectors.how.extension": "Through DougBot's Chrome extension",
   "connectors.how.composio": {
     "value": "Through Composio: you sign in on its page"
   },
@@ -43982,6 +44233,9 @@
   "toolNames.label.schedule_reminder": {
     "value": "Set reminder"
   },
+  "toolNames.label.schedule_once": {
+    "value": "Schedule one-off task"
+  },
   "toolNames.label.cancel_reminder": {
     "value": "Cancel reminder"
   },
@@ -46917,6 +47171,9 @@
   "errors.routine.invalidKey": {
     "value": "Choose a valid API key for that model in this workspace."
   },
+  "errors.routine.onceInPast": {
+    "value": "That time has passed. Pick a new time before turning it back on."
+  },
   "errors.run.notContinuable": {
     "value": "This answer can't be continued anymore."
   },
@@ -47193,6 +47450,9 @@
   "errors.machine.timeout": {
     "value": "The computer didn't answer in time. Try again."
   },
+  "errors.machine.mcpInvalid": {
+    "value": "That server can't go in as it is. Check its fields."
+  },
   "errors.github.repoMissing": {
     "value": "The repository {{repo}} is private or doesn't exist on GitHub."
   },
@@ -47235,15 +47495,6 @@
   "errors.skill.noFrontmatter": {
     "value": "The SKILL.md needs a block at the top with its name and description, between two --- lines."
   },
-  "errors.skill.computerTooLarge": {
-    "value": "This skill's folder is over {{maxMb}} MB. Send it as a .zip or a GitHub link."
-  },
-  "errors.skill.computerGone": {
-    "value": "That skill is no longer on the computer. Look again."
-  },
-  "errors.skill.computerSystem": {
-    "value": "A computer in system mode has no personal skills to bring."
-  },
   "errors.skill.bodyTooLong": {
     "value": "The SKILL.md is too long (max {{max}} characters)."
   },
@@ -47276,6 +47527,15 @@
   },
   "errors.skill.notASkillFile": {
     "value": "{{name}} isn't a skill. Send the skill's folder as a .zip, or its SKILL.md."
+  },
+  "errors.skill.computerTooLarge": {
+    "value": "This skill's folder is over {{maxMb}} MB. Send it as a .zip or a GitHub link."
+  },
+  "errors.skill.computerGone": {
+    "value": "That skill is no longer on the computer. Look again."
+  },
+  "errors.skill.computerSystem": {
+    "value": "A computer in system mode has no personal skills to bring."
   },
   "errors.agentGroup.notFound": {
     "value": "This department no longer exists."
@@ -50012,6 +50272,18 @@
   "apps.help": {
     "value": "How AI apps work"
   },
+  "apps.useIn.row": {
+    "value": "Use in Claude or Gemini"
+  },
+  "apps.useIn.title": {
+    "value": "Use {{name}} in Claude or Gemini"
+  },
+  "apps.useIn.text": {
+    "value": "Connect DougBot to your AI app once. Then ask @{{handle}} for tasks from there, and the reply comes back to you."
+  },
+  "apps.useIn.all": {
+    "value": "All AI apps"
+  },
   "apps.view.label": {
     "value": "Whose"
   },
@@ -50162,6 +50434,18 @@
   "apps.dialog.done": {
     "value": "Done"
   },
+  "apps.dialog.featured": {
+    "value": "Recommended"
+  },
+  "apps.dialog.starter.title": {
+    "value": "Once connected, try asking:"
+  },
+  "apps.dialog.starter.prompt": {
+    "value": "Use DougBot to ask @{{handle}} for a summary of what's in progress, and wait for the reply."
+  },
+  "apps.dialog.starter.anyAgent": {
+    "value": "Use DougBot to list my agents and ask the right one for a summary of what's in progress."
+  },
   "apps.dialog.claude.lead": {
     "value": "claude.ai, Claude Desktop and phone: one connector works everywhere."
   },
@@ -50182,6 +50466,9 @@
   },
   "apps.dialog.claude.free": {
     "value": "Claude's free plan has room for one custom connector."
+  },
+  "apps.dialog.claude.desktop": {
+    "value": "Claude Desktop without the connector: paste into <code>claude_desktop_config.json</code> and reopen it (needs Node.js)."
   },
   "apps.dialog.claudeCode.step1": {
     "value": "Run in the terminal:"
@@ -52249,6 +52536,12 @@
   },
   "builtinTools.schedule_reminder.description": {
     "value": "Schedules a reminder in this conversation, for the person asking."
+  },
+  "builtinTools.schedule_once.label": {
+    "value": "Schedule one-off task"
+  },
+  "builtinTools.schedule_once.description": {
+    "value": "Schedules something done once at a set time: a message to a colleague, a channel or WhatsApp."
   },
   "builtinTools.create_routine.label": {
     "value": "Create routine"
@@ -60510,11 +60803,23 @@
   "governance.tabs.access": {
     "value": "Access and limits"
   },
+  "governance.tabs.data": {
+    "value": "Data"
+  },
   "governance.tabs.activity": {
     "value": "Activity"
   },
-  "governance.tabs.data": {
-    "value": "Data"
+  "governance.tabs.inventory": {
+    "value": "Inventory"
+  },
+  "governance.tabs.reviews": {
+    "value": "Reviews"
+  },
+  "governance.tabs.incidents": {
+    "value": "Incidents"
+  },
+  "governance.tabs.evidence": {
+    "value": "Audit"
   },
   "governance.data.title": {
     "value": "Data Foundation: the 15 protocols"
@@ -62463,6 +62768,9 @@
   "ask.bar.more": {
     "value": "+{{count}}"
   },
+  "ask.bar.working": {
+    "value": "{{count}} at work"
+  },
   "ask.bar.here": {
     "value": {
       "one": "{{count}} waiting on you here",
@@ -63867,6 +64175,18 @@
   "work.working": {
     "value": "In the background"
   },
+  "chat.youtube.video": {
+    "value": "YouTube video"
+  },
+  "chat.youtube.play": {
+    "value": "Play {{title}}"
+  },
+  "chat.youtube.on": {
+    "value": "YouTube · {{channel}}"
+  },
+  "chat.youtube.site": {
+    "value": "YouTube"
+  },
   "chat.speedFallback.text": {
     "value": "ChatGPT refused Fast speed on this account or model, so this reply came at standard speed."
   },
@@ -64154,6 +64474,9 @@
   },
   "chat.notice.wakeSkippedCallable": {
     "value": "{{name}}'s settings don't let it call {{agents}} (another project, or not on its list of agents to call). Whoever looks after {{name}} can change that on the agent's page."
+  },
+  "chat.notice.retried": {
+    "value": "{{name}} asked to try again"
   },
   "chat.notice.github.comment": {
     "value": "{{who}} commented on PR #{{number}} ({{repo}}) on GitHub"
@@ -67690,64 +68013,353 @@
   "arrival.connect.later": {
     "value": "Not now"
   },
-  "chat.notice.retried": {
-    "value": "{{name}} asked to try again"
+  "cliMcps.computer": {
+    "value": "Computer"
   },
-  "channel.askDock.see": {
-    "value": "See card"
+  "cliMcps.check": {
+    "value": "Check status"
   },
-  "channel.askDock.hint": {
-    "value": "↑ from an empty box to answer here · 1–9 to choose · Enter to confirm · Esc to go back"
+  "cliMcps.checking": {
+    "value": "Checking…"
   },
-  "connectors.how.extension": "Through DougBot's Chrome extension",
-  "connectors.xReplies.name": "Replies on X",
-  "connectors.xReplies.description": "Reply to a post on X with @{{handle}} and an agent does the work.",
-  "connectors.xReplies.howTitle": "How it works",
-  "connectors.xReplies.how.1": "Reply on X. Reply to any post mentioning @{{handle}} with what you want, like “@{{handle}} summarize this”.",
-  "connectors.xReplies.how.2": "The extension sends it. DougBot for Chrome reads the post and the posts above it and sends them to the X agent. X posts your reply as usual.",
-  "connectors.xReplies.how.3": "The agent does the work. The answer waits in the X agent's chat, in DougBot's side panel. Nothing from DougBot shows on X.",
-  "connectors.xReplies.after": "Works for whoever has DougBot's Chrome extension, signed in to DougBot. No X account is connected.",
-  "connectors.xReplies.step1Title": "Add DougBot to Chrome",
-  "connectors.xReplies.step1Lead": "The extension reads a post on X when you reply with @{{handle}} and sends it to your X agent.",
-  "connectors.xReplies.step1.1": "Open DougBot's page on the Chrome Web Store",
-  "connectors.xReplies.step1.2": "Click Add to Chrome",
-  "connectors.xReplies.step1.3": "Open DougBot's side panel, sign in and allow X when it asks",
-  "connectors.xReplies.getExtension": "Get the extension",
-  "connectors.xReplies.next": "Next",
-  "connectors.xReplies.step2Title": "Add the X agent",
-  "connectors.xReplies.step2Lead": "X gets the posts you send it from X. DougBot adds it to this workspace.",
-  "connectors.xReplies.agentLine": "Does what you ask in a reply on X that mentions @{{handle}}",
-  "connectors.xReplies.check.1": "Gets each post you answer on X with @{{handle}}",
-  "connectors.xReplies.check.2": "Summarizes, translates, drafts replies, saves notes and sets reminders",
-  "connectors.xReplies.check.3": "Never posts on X: the answer waits in its chat",
-  "connectors.xReplies.add": "Add agent",
-  "connectors.xReplies.adding": "Adding…",
-  "connectors.xReplies.added": "X agent added. Reply to a post on X with @{{handle}}.",
-  "connectors.xReplies.cantSetUp": "Ask someone who creates agents in this workspace to set it up.",
-  "connectors.xReplies.openChat": "Open chat",
-  "connectors.xReplies.turnOff": "Turn off",
-  "connectors.xReplies.manage": "Manage",
-  "connectors.xReplies.rowDetail": "{{agent}} answers replies with @{{handle}} · through the Chrome extension",
-  "chat.youtube.video": {
-    "value": "YouTube video"
+  "cliMcps.add": {
+    "value": "Add MCP"
   },
-  "chat.youtube.play": {
-    "value": "Play {{title}}"
+  "cliMcps.checkedAgo": {
+    "value": "checked {{when}}"
   },
-  "chat.youtube.on": {
-    "value": "YouTube · {{channel}}"
+  "cliMcps.neverChecked": {
+    "value": "not checked yet"
   },
-  "chat.youtube.site": {
-    "value": "YouTube"
+  "cliMcps.notInstalled": {
+    "value": "Not installed on this computer"
   },
-  "governance.tabs.inventory": {
-    "value": "Inventory"
+  "cliMcps.servers": {
+    "value": "Servers: {{count}}"
   },
-  "governance.tabs.reviews": {
-    "value": "Reviews"
+  "cliMcps.group.claudeAi": {
+    "value": "From your claude.ai account"
   },
-  "governance.tabs.incidents": {
-    "value": "Incidents"
+  "cliMcps.group.claudeAiNote": {
+    "value": "from the sign-in, not from a file"
+  },
+  "cliMcps.group.manage": {
+    "value": "Manage on claude.ai"
+  },
+  "cliMcps.group.plugins": {
+    "value": "From plugins"
+  },
+  "cliMcps.group.pluginsNote": {
+    "value": "on with their plugin"
+  },
+  "cliMcps.group.mac": {
+    "value": "From this Mac"
+  },
+  "cliMcps.group.windows": {
+    "value": "From this PC"
+  },
+  "cliMcps.group.computer": {
+    "value": "From this computer"
+  },
+  "cliMcps.group.project": {
+    "value": "From the project"
+  },
+  "cliMcps.group.empty": {
+    "value": "No server in {{file}}."
+  },
+  "cliMcps.group.builtIn": {
+    "value": "From DougBot"
+  },
+  "cliMcps.group.builtInNote": {
+    "value": "Its own tools, the browser and the computer join every DougBot turn, with no file."
+  },
+  "cliMcps.status.connected": {
+    "value": "Connected"
+  },
+  "cliMcps.status.needs_auth": {
+    "value": "Needs sign-in"
+  },
+  "cliMcps.status.failed": {
+    "value": "Didn't connect"
+  },
+  "cliMcps.status.unchecked": {
+    "value": "Not checked"
+  },
+  "cliMcps.status.off": {
+    "value": "Off here"
+  },
+  "cliMcps.status.disabled": {
+    "value": "Off in its file"
+  },
+  "cliMcps.signIn": {
+    "value": "Sign in"
+  },
+  "cliMcps.seeError": {
+    "value": "See the error"
+  },
+  "cliMcps.toggle": {
+    "value": "Use {{name}} in DougBot's turns"
+  },
+  "cliMcps.onOwnerOnly": {
+    "value": "Only whoever connected this computer turns it back on."
+  },
+  "cliMcps.state.none": {
+    "value": "No computer is connected to this workspace yet."
+  },
+  "cliMcps.state.connect": {
+    "value": "See the computers"
+  },
+  "cliMcps.state.offline": {
+    "value": "{{name}} is offline. This is the last list it sent."
+  },
+  "cliMcps.state.offlineEmpty": {
+    "value": "{{name}} is offline. Its list shows here once it's back."
+  },
+  "cliMcps.state.outdated": {
+    "value": "Update the DougBot app on {{name}} to see its CLIs' servers."
+  },
+  "cliMcps.state.systemMode": {
+    "value": "{{name}} runs each agent as a user of its own, so each agent's CLI servers stay on the computer."
+  },
+  "cliMcps.state.error": {
+    "value": "Couldn't read the list from {{name}}."
+  },
+  "cliMcps.state.readOnly": {
+    "value": "Only whoever connected {{name}} adds or removes its servers."
+  },
+  "cliMcps.state.noCli": {
+    "value": "No coding CLI on {{name}} yet. Install Claude Code, Codex or OpenCode there."
+  },
+  "cliMcps.addDialog.title": {
+    "value": "Add an MCP server"
+  },
+  "cliMcps.addDialog.description": {
+    "value": "It goes into each chosen CLI's file on {{name}}."
+  },
+  "cliMcps.addDialog.name": {
+    "value": "Name"
+  },
+  "cliMcps.addDialog.nameExample": {
+    "value": "For example: github"
+  },
+  "cliMcps.addDialog.type": {
+    "value": "Type"
+  },
+  "cliMcps.addDialog.stdio": {
+    "value": "Command"
+  },
+  "cliMcps.addDialog.command": {
+    "value": "Command"
+  },
+  "cliMcps.addDialog.commandExample": {
+    "value": "For example: {{command}}"
+  },
+  "cliMcps.addDialog.url": {
+    "value": "Address"
+  },
+  "cliMcps.addDialog.urlExample": {
+    "value": "For example: https://mcp.example.com/mcp"
+  },
+  "cliMcps.addDialog.env": {
+    "value": "Environment variables"
+  },
+  "cliMcps.addDialog.envExample": {
+    "value": "One KEY=value per line"
+  },
+  "cliMcps.addDialog.headers": {
+    "value": "Headers"
+  },
+  "cliMcps.addDialog.headersExample": {
+    "value": "One Name: value per line"
+  },
+  "cliMcps.addDialog.secrets": {
+    "value": "The values stay on the computer and never show here again."
+  },
+  "cliMcps.addDialog.engines": {
+    "value": "Add to"
+  },
+  "cliMcps.addDialog.submit": {
+    "value": "Add"
+  },
+  "cliMcps.addDialog.adding": {
+    "value": "Adding…"
+  },
+  "cliMcps.addDialog.done": {
+    "value": "Added to every chosen CLI."
+  },
+  "cliMcps.addDialog.someFailed": {
+    "value": "Not added everywhere. See each CLI below."
+  },
+  "cliMcps.addDialog.ok": {
+    "value": "Added"
+  },
+  "cliMcps.addDialog.failed": {
+    "value": "Not added"
+  },
+  "cliMcps.form.nameRequired": {
+    "value": "Give the server a name."
+  },
+  "cliMcps.form.nameInvalid": {
+    "value": "Use letters, numbers, dots, hyphens and underscores, up to 64."
+  },
+  "cliMcps.form.nameTaken": {
+    "value": "A chosen CLI already has a server with this name."
+  },
+  "cliMcps.form.enginesRequired": {
+    "value": "Choose at least one CLI."
+  },
+  "cliMcps.form.commandRequired": {
+    "value": "Type the command."
+  },
+  "cliMcps.form.commandInvalid": {
+    "value": "A quote in the command was left open."
+  },
+  "cliMcps.form.urlRequired": {
+    "value": "Type the address."
+  },
+  "cliMcps.form.urlInvalid": {
+    "value": "The address starts with http:// or https://."
+  },
+  "cliMcps.form.envInvalid": {
+    "value": "One KEY=value per line, the key in letters, numbers and _."
+  },
+  "cliMcps.form.headersInvalid": {
+    "value": "One Name: value per line, the name in letters, numbers and hyphens."
+  },
+  "cliMcps.errorDialog.title": {
+    "value": "{{name}} didn't connect"
+  },
+  "cliMcps.errorDialog.description": {
+    "value": "What {{engine}} said on {{computer}}."
+  },
+  "cliMcps.errorDialog.none": {
+    "value": "The CLI gave no reason."
+  },
+  "cliMcps.authDialog.title": {
+    "value": "Sign in to {{name}}"
+  },
+  "cliMcps.authDialog.description": {
+    "value": "The sign-in opens a browser on {{computer}}. Run this in a terminal there, then check the status here."
+  },
+  "cliMcps.removeDialog.title": {
+    "value": "Remove {{name}}?"
+  },
+  "cliMcps.removeDialog.description": {
+    "value": "It leaves the file of each chosen CLI on {{computer}}. The CLI stops loading it everywhere, not only in DougBot."
+  },
+  "cliMcps.removeDialog.engines": {
+    "value": "Remove from"
+  },
+  "cliMcps.removeDialog.removing": {
+    "value": "Removing…"
+  },
+  "cliMcps.removeDialog.someFailed": {
+    "value": "Not removed everywhere. See each CLI below."
+  },
+  "cliMcps.removeDialog.ok": {
+    "value": "Removed"
+  },
+  "cliMcps.removeDialog.failed": {
+    "value": "Not removed"
+  },
+  "cliMcps.diff.banner": {
+    "value": "Different config across CLIs: {{names}}."
+  },
+  "cliMcps.diff.see": {
+    "value": "See differences"
+  },
+  "cliMcps.diff.badge": {
+    "value": "Diverges"
+  },
+  "cliMcps.diff.compare": {
+    "value": "Compare"
+  },
+  "cliMcps.diff.title": {
+    "value": "{{name}} differs across CLIs"
+  },
+  "cliMcps.diff.description": {
+    "value": "Compared directly on {{computer}}. Secret values never leave the computer."
+  },
+  "cliMcps.diff.serverPick": {
+    "value": "Server"
+  },
+  "cliMcps.diff.fields.transport": {
+    "value": "Type"
+  },
+  "cliMcps.diff.fields.command": {
+    "value": "Command"
+  },
+  "cliMcps.diff.fields.args": {
+    "value": "Arguments"
+  },
+  "cliMcps.diff.fields.url": {
+    "value": "Address"
+  },
+  "cliMcps.diff.fields.url_query": {
+    "value": "Address parameters"
+  },
+  "cliMcps.diff.fields.env_keys": {
+    "value": "Environment variables"
+  },
+  "cliMcps.diff.fields.env_values": {
+    "value": "Variable values"
+  },
+  "cliMcps.diff.fields.header_keys": {
+    "value": "Headers"
+  },
+  "cliMcps.diff.fields.header_values": {
+    "value": "Header values"
+  },
+  "cliMcps.diff.fields.disabled_in_file": {
+    "value": "File state"
+  },
+  "cliMcps.diff.missingEnv": {
+    "value": "Missing variables: {{keys}}"
+  },
+  "cliMcps.diff.missingHeaders": {
+    "value": "Missing headers: {{keys}}"
+  },
+  "cliMcps.diff.valueGroup": {
+    "value": "{{name}}: version {{group}}"
+  },
+  "cliMcps.diff.argsGroup": {
+    "value": "Hidden arguments: version {{group}}"
+  },
+  "cliMcps.diff.queryGroup": {
+    "value": "Address parameters: version {{group}}"
+  },
+  "cliMcps.diff.turnMixed": {
+    "value": "In DougBot turns: on in {{on}}, off in {{off}}."
+  },
+  "cliMcps.diff.copyFrom": {
+    "value": "Use config from"
+  },
+  "cliMcps.diff.localOnly": {
+    "value": "Secrets are copied directly on {{computer}} and never pass through the server."
+  },
+  "cliMcps.diff.sync": {
+    "value": "Match the other CLIs"
+  },
+  "cliMcps.diff.syncing": {
+    "value": "Syncing…"
+  },
+  "cliMcps.diff.done": {
+    "value": "Config matched across the other CLIs."
+  },
+  "cliMcps.diff.someFailed": {
+    "value": "Not matched everywhere. See each CLI below."
+  },
+  "cliMcps.diff.ok": {
+    "value": "Matched"
+  },
+  "cliMcps.diff.failed": {
+    "value": "Not matched"
+  },
+  "cliMcps.fromComputer": {
+    "value": "CLI MCP servers"
+  },
+  "cliMcps.fromComputerSub": {
+    "value": "What its coding CLIs load, and which DougBot uses"
   },
   "aiGov.errors.forbidden": {
     "value": "Only owners and administrators can do this."
@@ -68178,9 +68790,6 @@
   "aiGov.incidents.save": {
     "value": "Save"
   },
-  "governance.tabs.evidence": {
-    "value": "Audit"
-  },
   "evidence.title": {
     "value": "Evidence for an audit"
   },
@@ -68228,252 +68837,6 @@
   },
   "evidence.orgDuty": {
     "value": "Organization: {{duty}}"
-  },
-  "liveVoice.settings.gemini": {
-    "value": "Gemini Live"
-  },
-  "liveVoice.settings.geminiOwn": {
-    "value": "Google's voice, on this workspace's Gemini key. Billed by the token to each agent's budget."
-  },
-  "liveVoice.settings.geminiPlatform": {
-    "value": "Google's voice, on the installation's own Gemini key. Billed by the token to each agent's budget."
-  },
-  "liveVoice.settings.geminiNoKey": {
-    "value": "Gemini Live needs a Gemini key. Add one, or pick another voice."
-  },
-  "liveVoice.settings.geminiAddKey": {
-    "value": "Add a Gemini key"
-  },
-  "liveVoice.settings.geminiPhone": {
-    "value": "Gemini Live calls from the web and desktop apps. From the phone, calls use GPT-Live when there is a key for it."
-  },
-  "liveVoice.settings.pickerLeadGemini": {
-    "value": "Hear each voice as {{name}} and pick one. Each sample is a short Gemini Live session."
-  },
-  "liveVoice.voices.trait.breezy": {
-    "value": "Breezy"
-  },
-  "liveVoice.voices.trait.informative": {
-    "value": "Informative"
-  },
-  "liveVoice.voices.trait.excitable": {
-    "value": "Excitable"
-  },
-  "liveVoice.voices.trait.firm": {
-    "value": "Firm"
-  },
-  "liveVoice.voices.trait.youthful": {
-    "value": "Youthful"
-  },
-  "liveVoice.voices.trait.upbeat": {
-    "value": "Upbeat"
-  },
-  "liveVoice.voices.trait.bright": {
-    "value": "Bright"
-  },
-  "liveVoice.errors.noGemini": {
-    "value": "Gemini Live isn't available here."
-  },
-  "liveVoice.errors.noGeminiKey": {
-    "value": "Gemini Live needs a Gemini key for this workspace."
-  },
-  "liveVoice.errors.geminiApp": {
-    "value": "Calls here use Gemini Live. Call from the web or desktop app."
-  },
-  "question.answerHere": {
-    "value": "Answer here on the card, or quote this question in the chat"
-  },
-  "routines.onceChip": {
-    "value": "One-off task"
-  },
-  "routines.recurringChip": {
-    "value": "Recurring"
-  },
-  "routines.kindLabel": {
-    "value": "Kind"
-  },
-  "routines.kind.all": {
-    "value": "All"
-  },
-  "routines.kind.recurring": {
-    "value": "Recurring"
-  },
-  "routines.kind.once": {
-    "value": "One-off tasks"
-  },
-  "routines.kind.done": {
-    "value": "Done"
-  },
-  "routines.event.mcp.event": {
-    "value": "An MCP server sent an event"
-  },
-  "routines.mcpEvents.title": {
-    "value": "MCP server events"
-  },
-  "routines.mcpEvents.intro": {
-    "value": "The agent starts when a connected MCP server sends something that matches. What the server sends reaches the agent as outside content, never as instructions."
-  },
-  "routines.mcpEvents.afterSave": {
-    "value": "Save the routine first. Then choose the MCP server it waits on."
-  },
-  "routines.mcpEvents.hidden": {
-    "value": "Only who manages this routine sees the servers it waits on."
-  },
-  "routines.mcpEvents.empty": {
-    "value": "This routine waits on no MCP server yet."
-  },
-  "routines.mcpEvents.noServers": {
-    "value": "No MCP server is connected yet. Connect one in the connectors settings."
-  },
-  "routines.mcpEvents.server": {
-    "value": "MCP server"
-  },
-  "routines.mcpEvents.mode": {
-    "value": "Wait for"
-  },
-  "routines.mcpEvents.modes.notifications": {
-    "value": "Notifications"
-  },
-  "routines.mcpEvents.modes.resource": {
-    "value": "A resource change"
-  },
-  "routines.mcpEvents.modes.poll": {
-    "value": "A tool, checked"
-  },
-  "routines.mcpEvents.method": {
-    "value": "Notification"
-  },
-  "routines.mcpEvents.methodHint": {
-    "value": "The notification's name, like notifications/message. A name ending in /* takes every notification under it, and * takes them all."
-  },
-  "routines.mcpEvents.resource": {
-    "value": "Resource address"
-  },
-  "routines.mcpEvents.pollTool": {
-    "value": "Tool that only reads"
-  },
-  "routines.mcpEvents.pollEvery": {
-    "value": "Check every (minutes)"
-  },
-  "routines.mcpEvents.filter": {
-    "value": "Filter (optional)"
-  },
-  "routines.mcpEvents.filterHint": {
-    "value": "JSON with equals (a value at a path of the event) or contains (a text in it). Every entry must match."
-  },
-  "routines.mcpEvents.filterInvalid": {
-    "value": "This filter isn't valid JSON."
-  },
-  "routines.mcpEvents.add": {
-    "value": "Add"
-  },
-  "routines.mcpEvents.listening": {
-    "value": "Listening"
-  },
-  "routines.mcpEvents.waiting": {
-    "value": "Not listening yet"
-  },
-  "routines.mcpEvents.lastEvent": {
-    "value": "Last event {{when}}"
-  },
-  "routines.mcpEvents.polls": {
-    "value": "{{tool}} every {{minutes}} min"
-  },
-  "routines.mcpEvents.reconnect": {
-    "value": "Reconnect"
-  },
-  "routines.mcpEvents.remove": {
-    "value": "Remove"
-  },
-  "routines.mcpEvents.errors.agentCannotRead": {
-    "value": "The routine's agent can't read this MCP server. Give it read access first."
-  },
-  "routines.mcpEvents.errors.pollToolNotRead": {
-    "value": "Pick a tool of this MCP server that only reads."
-  },
-  "routines.mcpEvents.errors.method": {
-    "value": "A notification looks like notifications/message, notifications/* or *."
-  },
-  "routines.mcpEvents.errors.resourceInvalid": {
-    "value": "A resource is an address like file:///report.md."
-  },
-  "routines.mcpEvents.errors.filterInvalid": {
-    "value": "This filter can't be used. Check its paths and values."
-  },
-  "routines.mcpEvents.errors.pollInterval": {
-    "value": "Check between every minute and once a day."
-  },
-  "routines.mcpEvents.errors.tooMany": {
-    "value": "A routine waits on 10 servers at most."
-  },
-  "routines.mcpEvents.errors.connectionNotFound": {
-    "value": "This MCP server isn't connected anymore."
-  },
-  "routines.mcpEvents.errors.notMcpRoutine": {
-    "value": "This routine doesn't start on MCP events."
-  },
-  "routines.form.type.label": {
-    "value": "Type"
-  },
-  "routines.form.type.once": {
-    "value": "One-off task"
-  },
-  "routines.form.type.recurring": {
-    "value": "Recurring task"
-  },
-  "routines.form.onceWhen": {
-    "value": "When"
-  },
-  "routines.form.oncePlaceholder": {
-    "value": "E.g. tomorrow at 5pm"
-  },
-  "routines.form.onceRepeats": {
-    "value": "That repeats. Pick Recurring task."
-  },
-  "routines.form.newOnce": {
-    "value": "New one-off task"
-  },
-  "toolNames.label.schedule_once": {
-    "value": "Schedule one-off task"
-  },
-  "errors.routine.onceInPast": {
-    "value": "That time has passed. Pick a new time before turning it back on."
-  },
-  "builtinTools.schedule_once.label": {
-    "value": "Schedule one-off task"
-  },
-  "builtinTools.schedule_once.description": {
-    "value": "Schedules something done once at a set time: a message to a colleague, a channel or WhatsApp."
-  },
-  "ask.bar.working": {
-    "value": "{{count}} at work"
-  },
-  "apps.dialog.featured": {
-    "value": "Recommended"
-  },
-  "apps.dialog.claude.desktop": {
-    "value": "Claude Desktop without the connector: paste into <code>claude_desktop_config.json</code> and reopen it (needs Node.js)."
-  },
-  "apps.dialog.starter.title": {
-    "value": "Once connected, try asking:"
-  },
-  "apps.dialog.starter.prompt": {
-    "value": "Use DougBot to ask @{{handle}} for a summary of what's in progress, and wait for the reply."
-  },
-  "apps.dialog.starter.anyAgent": {
-    "value": "Use DougBot to list my agents and ask the right one for a summary of what's in progress."
-  },
-  "apps.useIn.row": {
-    "value": "Use in Claude or Gemini"
-  },
-  "apps.useIn.title": {
-    "value": "Use {{name}} in Claude or Gemini"
-  },
-  "apps.useIn.text": {
-    "value": "Connect DougBot to your AI app once. Then ask @{{handle}} for tasks from there, and the reply comes back to you."
-  },
-  "apps.useIn.all": {
-    "value": "All AI apps"
   },
   "crossMachine.channelLabel": {
     "value": "Computers in this conversation"

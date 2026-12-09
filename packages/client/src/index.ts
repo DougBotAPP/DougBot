@@ -25,6 +25,7 @@ export * from "./api/types";
 export * from "./api/work-queries";
 export * from "./browser";
 export * from "./calibration";
+export * from "./cli-mcps";
 export * from "./conversation/hooks";
 export * from "./conversation/types";
 export * from "./crm";

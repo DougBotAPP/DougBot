@@ -1422,6 +1422,8 @@ export const ptBRBoot = {
       storageSub: "Onde os arquivos ficam",
       import: "Importar e exportar",
       importSub: "Trazer ou levar os dados do workspace",
+      cliMcps: "MCPs das CLIs",
+      cliMcpsSub: "O que Claude Code, Codex e OpenCode carregam em cada computador",
     },
     widgets: {
       title: "Widgets",

@@ -669,6 +669,10 @@
     "runRefused": "{{agent}} 没有回复。{{reason}}",
     "runFailedNoReason": "{{agent}} 无法回复，请重试。",
     "copyRunDetails": "复制详情",
+    "askDock": {
+      "see": "查看卡片",
+      "hint": "在空输入框按 ↑ 在此回答 · 1–9 选择 · Enter 确认 · Esc 返回"
+    },
     "retry": "重试",
     "retryOther": "换个模型试试",
     "retryWith": "正在用 {{model}} 重试",
@@ -787,11 +791,7 @@
     "backOnline": "已重新连接",
     "sendingOffline": "恢复连接后发出",
     "endOfReply": "回复结束",
-    "mentionSuggestions": "提及建议",
-    "askDock": {
-      "see": "查看卡片",
-      "hint": "在空输入框按 ↑ 在此回答 · 1–9 选择 · Enter 确认 · Esc 返回"
-    }
+    "mentionSuggestions": "提及建议"
   },
   "home": {
     "apps": {
@@ -1321,7 +1321,9 @@
       "storage": "存储",
       "storageSub": "文件存放的位置",
       "import": "导入和导出",
-      "importSub": "导入或导出工作区数据"
+      "importSub": "导入或导出工作区数据",
+      "cliMcps": "CLI 的 MCP 服务器",
+      "cliMcpsSub": "Claude Code、Codex 和 OpenCode 在每台电脑上加载的内容"
     },
     "widgets": {
       "title": "小组件",
@@ -2527,12 +2529,12 @@
       "monthLimit": "通话已达到本月的点数上限。负责配置工作区的人可以在“设置 › AI 和套餐 › 语音”中调高。",
       "updateApp": "这里的通话使用内置语音。请更新应用后再拨打。",
       "noHouse": "此处无法使用内置语音。",
-      "badLimit": "上限须为整数点数。",
-      "agentForbidden": "你无法在此与该智能体对话。",
-      "tooManyAgents": "一次通话最多只能有 5 个智能体。",
       "noGemini": "此处无法使用 Gemini Live。",
       "noGeminiKey": "Gemini Live 需要此工作区的 Gemini 密钥。",
-      "geminiApp": "这里的通话使用 Gemini Live。请在网页或桌面应用中通话。"
+      "geminiApp": "这里的通话使用 Gemini Live。请在网页或桌面应用中通话。",
+      "badLimit": "上限须为整数点数。",
+      "agentForbidden": "你无法在此与该智能体对话。",
+      "tooManyAgents": "一次通话最多只能有 5 个智能体。"
     }
   },
   "missions": {
@@ -4241,7 +4243,8 @@
       "generalPersonal": "关于你",
       "keysPersonal": "AI 和应用",
       "membersPersonal": "成员",
-      "governance": "护栏与治理"
+      "governance": "护栏与治理",
+      "mcps": "CLI 的 MCP 服务器"
     },
     "notOpen": "你在这个工作区的角色打不开 {{section}}。管理角色的人可以为你开放。",
     "nav": "设置分区",
@@ -4286,7 +4289,8 @@
       "connectorsPersonal": "你的应用和 MCP 服务器，连接一次即可供智能体使用。",
       "membersPersonal": "谁和你一起在这里。",
       "rolesPersonal": "这里每个人可以做什么。所有者可以做任何事。",
-      "governance": "智能体可以做什么、让它们停下的开关，以及它们尝试过的事。"
+      "governance": "智能体可以做什么、让它们停下的开关，以及它们尝试过的事。",
+      "mcps": "每个 CLI 在电脑上加载的 MCP 服务器，以及它们的来源。在这里关闭只对 DougBot 的轮次生效。"
     },
     "support": {
       "title": "联系支持",
@@ -13578,6 +13582,8 @@
     },
     "once": "一次 · {{date}}（{{weekday}}）{{time}}{{zone}}",
     "reminder": "提醒",
+    "onceChip": "一次性任务",
+    "recurringChip": "重复",
     "fired": "已触发",
     "canceled": "已取消",
     "done": "已完成",
@@ -13627,6 +13633,13 @@
       "active": "运行中",
       "paused": "已暂停",
       "event": "事件触发"
+    },
+    "kindLabel": "类型",
+    "kind": {
+      "all": "全部",
+      "recurring": "例行工作",
+      "once": "一次性任务",
+      "done": "已完成"
     },
     "groupLive": "运行中",
     "groupPaused": "已暂停",
@@ -14001,6 +14014,47 @@
         "event": "MCP 服务器发送了一个事件"
       }
     },
+    "mcpEvents": {
+      "title": "MCP 服务器事件",
+      "intro": "当已连接的 MCP 服务器发送匹配的内容时，智能体开始工作。服务器发送的内容作为外部内容交给智能体，绝不作为指令。",
+      "afterSave": "请先保存例行任务。然后选择它要等待的 MCP 服务器。",
+      "hidden": "只有管理此例行任务的人能看到它等待的服务器。",
+      "empty": "此例行任务还没有等待任何 MCP 服务器。",
+      "noServers": "还没有连接 MCP 服务器。请在连接器设置中连接一个。",
+      "server": "MCP 服务器",
+      "mode": "等待",
+      "modes": {
+        "notifications": "通知",
+        "resource": "资源变更",
+        "poll": "定期检查的工具"
+      },
+      "method": "通知名称",
+      "methodHint": "通知的名称，例如 notifications/message。以 /* 结尾的名称会接收其下的所有通知，* 接收全部通知。",
+      "resource": "资源地址",
+      "pollTool": "只读工具",
+      "pollEvery": "检查间隔（分钟）",
+      "filter": "筛选（可选）",
+      "filterHint": "使用 equals（事件某路径上的值）或 contains（其中的文本）的 JSON。每一项都必须匹配。",
+      "filterInvalid": "此筛选不是有效的 JSON。",
+      "add": "添加",
+      "listening": "正在监听",
+      "waiting": "尚未监听",
+      "lastEvent": "最近事件 {{when}}",
+      "polls": "{{tool}} 每 {{minutes}} 分钟",
+      "reconnect": "重新连接",
+      "remove": "移除",
+      "errors": {
+        "agentCannotRead": "例行任务的智能体无法读取此 MCP 服务器。请先授予它读取权限。",
+        "pollToolNotRead": "请选择此 MCP 服务器中只读的工具。",
+        "method": "通知的形式如 notifications/message、notifications/* 或 *。",
+        "resourceInvalid": "资源是类似 file:///report.md 的地址。",
+        "filterInvalid": "无法使用此筛选。请检查其路径和值。",
+        "pollInterval": "检查间隔需在每分钟到每天一次之间。",
+        "tooMany": "一个例行任务最多等待 10 个服务器。",
+        "connectionNotFound": "此 MCP 服务器已不再连接。",
+        "notMcpRoutine": "此例行任务不会因 MCP 事件而开始。"
+      }
+    },
     "when": {
       "event": "时间：{{event}}"
     },
@@ -14029,6 +14083,15 @@
       },
       "frequency": "频率",
       "frequencyPlaceholder": "例如：每周一上午 9 点",
+      "onceWhen": "时间",
+      "oncePlaceholder": "例如：明天下午 5 点",
+      "onceRepeats": "这是重复的时间。请选择“重复的例行工作”。",
+      "newOnce": "新建一次性任务",
+      "type": {
+        "label": "类型",
+        "once": "一次性任务",
+        "recurring": "重复的例行工作"
+      },
       "timezone": "时区",
       "event": "事件",
       "eventHelp": "通过 {{org}} 的连接器传入。智能体会把事件作为上下文。",
@@ -14048,16 +14111,7 @@
         "when_past": "这个时间已经过去了。",
         "when_nonexistent": "这个时间在此时区中不存在（夏令时）。",
         "when_unreadable": "无法确定时间。试试“明天上午 9 点”。"
-      },
-      "type": {
-        "label": "类型",
-        "once": "一次性任务",
-        "recurring": "重复的例行工作"
-      },
-      "onceWhen": "时间",
-      "oncePlaceholder": "例如：明天下午 5 点",
-      "onceRepeats": "这是重复的时间。请选择“重复的例行工作”。",
-      "newOnce": "新建一次性任务"
+      }
     },
     "copyName": "{{name}}（副本）",
     "state": {
@@ -14204,57 +14258,7 @@
     },
     "pausedRunningToast": "例行工作已暂停。正在进行的运行也已停止。",
     "deleteBodyRunning": "它将停止运行并从列表中移除，正在进行的运行也会停止。过去的运行记录会保留在历史中。",
-    "detailsHidden": "只有创建者、智能体的负责人、能编辑该智能体的人、管理员和对话中的成员能看到这些。",
-    "onceChip": "一次性任务",
-    "recurringChip": "重复",
-    "kindLabel": "类型",
-    "kind": {
-      "all": "全部",
-      "recurring": "例行工作",
-      "once": "一次性任务",
-      "done": "已完成"
-    },
-    "mcpEvents": {
-      "title": "MCP 服务器事件",
-      "intro": "当已连接的 MCP 服务器发送匹配的内容时，智能体开始工作。服务器发送的内容作为外部内容交给智能体，绝不作为指令。",
-      "afterSave": "请先保存例行任务。然后选择它要等待的 MCP 服务器。",
-      "hidden": "只有管理此例行任务的人能看到它等待的服务器。",
-      "empty": "此例行任务还没有等待任何 MCP 服务器。",
-      "noServers": "还没有连接 MCP 服务器。请在连接器设置中连接一个。",
-      "server": "MCP 服务器",
-      "mode": "等待",
-      "modes": {
-        "notifications": "通知",
-        "resource": "资源变更",
-        "poll": "定期检查的工具"
-      },
-      "method": "通知名称",
-      "methodHint": "通知的名称，例如 notifications/message。以 /* 结尾的名称会接收其下的所有通知，* 接收全部通知。",
-      "resource": "资源地址",
-      "pollTool": "只读工具",
-      "pollEvery": "检查间隔（分钟）",
-      "filter": "筛选（可选）",
-      "filterHint": "使用 equals（事件某路径上的值）或 contains（其中的文本）的 JSON。每一项都必须匹配。",
-      "filterInvalid": "此筛选不是有效的 JSON。",
-      "add": "添加",
-      "listening": "正在监听",
-      "waiting": "尚未监听",
-      "lastEvent": "最近事件 {{when}}",
-      "polls": "{{tool}} 每 {{minutes}} 分钟",
-      "reconnect": "重新连接",
-      "remove": "移除",
-      "errors": {
-        "agentCannotRead": "例行任务的智能体无法读取此 MCP 服务器。请先授予它读取权限。",
-        "pollToolNotRead": "请选择此 MCP 服务器中只读的工具。",
-        "method": "通知的形式如 notifications/message、notifications/* 或 *。",
-        "resourceInvalid": "资源是类似 file:///report.md 的地址。",
-        "filterInvalid": "无法使用此筛选。请检查其路径和值。",
-        "pollInterval": "检查间隔需在每分钟到每天一次之间。",
-        "tooMany": "一个例行任务最多等待 10 个服务器。",
-        "connectionNotFound": "此 MCP 服务器已不再连接。",
-        "notMcpRoutine": "此例行任务不会因 MCP 事件而开始。"
-      }
-    }
+    "detailsHidden": "只有创建者、智能体的负责人、能编辑该智能体的人、管理员和对话中的成员能看到这些。"
   },
   "filters": {
     "clear": "清除 {{name}}",
@@ -14613,9 +14617,9 @@
     "newVersion": "保存会创建一个新版本。",
     "tab": {
       "github": "GitHub",
-      "computer": "电脑",
       "zip": "上传 .zip",
-      "write": "编写"
+      "write": "编写",
+      "computer": "电脑"
     },
     "githubUrl": "GitHub 链接",
     "githubHelp": "一个技能的文件夹，或包含多个技能可供选择的仓库。",
@@ -15294,13 +15298,13 @@
       "connect": "连接一个 AI",
       "applies": "从下一次回复起生效。",
       "more": "更多选项",
+      "refresh": "刷新模型",
+      "refreshing": "正在刷新…",
+      "refreshed": "模型列表已更新。",
       "undo": "撤销",
       "saved": "{{agent}} 现在使用 {{model}} 思考。",
       "readOnly": "只有管理员和智能体的所有者可以更改其模型。",
-      "workspaceSaved": "你与 {{name}} 的对话已回到工作区的 AI。",
-      "refresh": "刷新模型",
-      "refreshing": "正在刷新…",
-      "refreshed": "模型列表已更新。"
+      "workspaceSaved": "你与 {{name}} 的对话已回到工作区的 AI。"
     },
     "title": "思考方式",
     "auto": {
@@ -17745,6 +17749,7 @@
       "list_routines": "列出例行工作",
       "schedule_action": "安排操作",
       "schedule_reminder": "设置提醒",
+      "schedule_once": "安排一次性任务",
       "cancel_reminder": "取消提醒",
       "list_reminders": "列出提醒",
       "follow_up": "稍后跟进",
@@ -17819,8 +17824,7 @@
       "list_videos": "列出视频",
       "get_creator_info": "查看发布选项",
       "get_post_status": "查看上传状态",
-      "upload_draft": "发到草稿",
-      "schedule_once": "安排一次性任务"
+      "upload_draft": "发到草稿"
     }
   },
   "toolReview": {
@@ -19033,7 +19037,8 @@
       "accountMethodUnsupported": "这台电脑暂时无法用这种方式连接 Claude。请更新电脑上的 DougBot 程序，或使用 API 密钥。",
       "offline": "{{name}} 现在离线，等它恢复后再试。",
       "paused": "{{name}} 已暂停：恢复之前不会在上面开始新的工作。",
-      "timeout": "电脑没有及时响应，请重试。"
+      "timeout": "电脑没有及时响应，请重试。",
+      "mcpInvalid": "这个服务器这样无法添加。请检查各项。"
     },
     "github": {
       "repoMissing": "仓库 {{repo}} 在 GitHub 上是私有的或不存在。",
@@ -20129,6 +20134,12 @@
     "notNotified": "对方不会收到通知。",
     "footer": "每个连接只对应一个工作区。要连接其他工作区，请从那个工作区重新连接。",
     "help": "AI 应用是如何运作的",
+    "useIn": {
+      "row": "在 Claude 或 Gemini 中使用",
+      "title": "在 Claude 或 Gemini 中使用 {{name}}",
+      "text": "把 DougBot 连接到你的 AI 应用一次。之后就能在那里请 @{{handle}} 做事，回复也会回到你那里。",
+      "all": "所有 AI 应用"
+    },
     "view": {
       "label": "归属",
       "mine": "我的",
@@ -20192,6 +20203,12 @@
       "timeout": "还没有检测到连接",
       "check": "再次检查",
       "done": "完成",
+      "featured": "推荐",
+      "starter": {
+        "title": "连接后，试着这样问：",
+        "prompt": "用 DougBot 请 @{{handle}} 总结一下正在进行的工作，并等待回复。",
+        "anyAgent": "用 DougBot 列出我的智能体，并请最合适的那个总结一下正在进行的工作。"
+      },
       "claude": {
         "lead": "claude.ai、Claude Desktop 和手机：一个连接器到处可用。",
         "step1": "在 claude.ai 或 Claude Desktop 中打开 自定义 › 连接器。",
@@ -20273,12 +20290,6 @@
         "raycastPro": "仅限 Raycast Pro。",
         "visualStudio": "需要 Visual Studio 2022 17.14 或更新版本，以及 GitHub Copilot。",
         "continueAgent": "仅在 Agent 模式下可用。"
-      },
-      "featured": "推荐",
-      "starter": {
-        "title": "连接后，试着这样问：",
-        "prompt": "用 DougBot 请 @{{handle}} 总结一下正在进行的工作，并等待回复。",
-        "anyAgent": "用 DougBot 列出我的智能体，并请最合适的那个总结一下正在进行的工作。"
       }
     },
     "consent": {
@@ -20354,13 +20365,7 @@
       }
     },
     "via": "通过 {{name}}",
-    "viaTip": "由 {{person}} 通过已连接的应用 {{name}} 发送",
-    "useIn": {
-      "row": "在 Claude 或 Gemini 中使用",
-      "title": "在 Claude 或 Gemini 中使用 {{name}}",
-      "text": "把 DougBot 连接到你的 AI 应用一次。之后就能在那里请 @{{handle}} 做事，回复也会回到你那里。",
-      "all": "所有 AI 应用"
-    }
+    "viaTip": "由 {{person}} 通过已连接的应用 {{name}} 发送"
   },
   "audit": {
     "filters": "显示",
@@ -20852,6 +20857,18 @@
   "usageViews": {
     "signedOut": "已退出登录",
     "whose": "{{name}} 的",
+    "cache": {
+      "title": "提示缓存",
+      "about": "智能体发给 AI 的内容中，服务商从之前消息里保留下来的部分。它更便宜、回答更快，所以越高越好。",
+      "rate": "本月 {{percent}} 读自缓存",
+      "counts": "读自缓存 {{read}} 个 token · 写入 {{written}} 个 · 新增 {{fresh}} 个",
+      "by": "显示方式",
+      "byAgent": "智能体",
+      "byModel": "模型",
+      "prompt": "已发送 {{tokens}} 个 token",
+      "rowMeter": "{{name}} 的缓存",
+      "noModel": "未记录模型"
+    },
     "serves": {
       "everyone": "所有人可用",
       "onlyYou": "仅你可用",
@@ -20933,18 +20950,6 @@
       "oldSub": "记录账号之前的用量",
       "ofMonth": "本月的 {{percent}}",
       "shareLabel": "{{source}}：本月的 {{percent}}"
-    },
-    "cache": {
-      "title": "提示缓存",
-      "about": "智能体发给 AI 的内容中，服务商从之前消息里保留下来的部分。它更便宜、回答更快，所以越高越好。",
-      "rate": "本月 {{percent}} 读自缓存",
-      "counts": "读自缓存 {{read}} 个 token · 写入 {{written}} 个 · 新增 {{fresh}} 个",
-      "by": "显示方式",
-      "byAgent": "智能体",
-      "byModel": "模型",
-      "prompt": "已发送 {{tokens}} 个 token",
-      "rowMeter": "{{name}} 的缓存",
-      "noModel": "未记录模型"
     }
   },
   "budget": {
@@ -21143,6 +21148,10 @@
     "schedule_reminder": {
       "label": "创建提醒",
       "description": "在这个对话中为提出请求的人设置提醒。"
+    },
+    "schedule_once": {
+      "label": "安排一次性任务",
+      "description": "安排在指定时间只做一次的事：给同事、频道或 WhatsApp 发消息。"
     },
     "create_routine": {
       "label": "创建例行工作",
@@ -21379,10 +21388,6 @@
     "desktop_screenshot": {
       "label": "桌面截图",
       "description": "把智能体桌面的截图保存到它的文件夹中。"
-    },
-    "schedule_once": {
-      "label": "安排一次性任务",
-      "description": "安排在指定时间只做一次的事：给同事、频道或 WhatsApp 发消息。"
     }
   },
   "browser": {
@@ -24557,12 +24562,138 @@
       "policies": "规则",
       "approvals": "批准",
       "access": "访问与限额",
+      "data": "数据",
       "activity": "活动",
       "inventory": "清单",
       "reviews": "审查",
       "incidents": "事件",
-      "evidence": "审计",
-      "data": "数据"
+      "evidence": "审计"
+    },
+    "data": {
+      "title": "Data Foundation:15 项协议",
+      "lead": "这里显示每项数据治理协议在当前工作区中的运行情况。活动数据统计最近 {{days}} 天。",
+      "status": {
+        "active": "已启用",
+        "partial": "部分启用",
+        "gap": "待设置"
+      },
+      "summary": {
+        "cataloged": "已编入目录的数据源",
+        "catalogedValue": "{{sources}} 个中的 {{cataloged}} 个"
+      },
+      "protocols": {
+        "catalog": {
+          "name": "数据目录",
+          "how": "列出智能体读取的每个数据源,以及它所属的领域和负责人。",
+          "facts": "{{sources}} 个数据源中已编目 {{cataloged}} 个,其中 {{owned}} 个有负责人"
+        },
+        "dictionary": {
+          "name": "MDM / 数据字典",
+          "how": "每个数据源的术语及其含义,智能体会连同该数据源的工具一起读取。",
+          "facts": "已描述 {{described}} 个数据源,共 {{terms}} 个术语"
+        },
+        "classification": {
+          "name": "数据分类",
+          "how": "公开、内部、机密或敏感,每次调用都会应用。",
+          "facts": "{{sources}} 个数据源中已分类 {{classified}} 个"
+        },
+        "lgpd": {
+          "name": "LGPD",
+          "how": "个人数据(CPF、CNPJ、银行卡、PIX、邮箱、电话)在外发前会被识别,并做脱敏或拦截。",
+          "facts": "已脱敏 {{masked}} 个数据源,DLP 检测 {{detections}} 次"
+        },
+        "rbac": {
+          "name": "访问配置(RBAC)",
+          "how": "为成员分配角色,每个智能体只拥有被授予的连接和权限。",
+          "facts": "{{roles}} 个角色,{{agents}} 个智能体"
+        },
+        "masking": {
+          "name": "脱敏",
+          "how": "机密数据源以脱敏形式提供给智能体,DLP 还能对外发内容做脱敏。",
+          "facts": "已脱敏 {{masked}} 个数据源,{{maskedAnswers}} 条回答已脱敏"
+        },
+        "lineage": {
+          "name": "数据血缘 / 可追溯",
+          "how": "每次调用都会记录其运行、背后的人、使用的工具以及读取的已编目数据源。",
+          "facts": "已记录 {{toolCalls}} 次调用,其中 {{traced}} 次有数据源"
+        },
+        "auditTrail": {
+          "name": "审计日志",
+          "how": "谁在何时、代表谁做了什么,可导出为 CSV 或 JSON。",
+          "facts": "{{audit}} 条记录"
+        },
+        "quality": {
+          "name": "数据质量",
+          "how": "每次交付都会对照目标和证明进行检查。数据源自身的质量在数据源处衡量。",
+          "facts": "已记录 {{incidents}} 个事件"
+        },
+        "versioning": {
+          "name": "数据版本管理",
+          "how": "技能、文档和文件会保留各自的版本。数据源的记录在数据源处进行版本管理。",
+          "facts": "{{skillRevisions}} 个技能版本"
+        },
+        "retention": {
+          "name": "数据保留",
+          "how": "每个数据源保留数据的时长,记录在目录中。",
+          "facts": "{{sources}} 个数据源中有 {{retained}} 个设置了保留期"
+        },
+        "accessApproval": {
+          "name": "访问审批",
+          "how": "敏感数据源和你选定的操作需要等待成员审批。",
+          "facts": "{{approvals}} 个审批请求,{{sensitive}} 个敏感数据源"
+        },
+        "observability": {
+          "name": "可观测性",
+          "how": "失败、卡住或无法启动的工作,会创建事件并指派负责人。",
+          "facts": "{{incidents}} 个事件,{{open}} 个未关闭"
+        },
+        "cybersecurity": {
+          "name": "网络安全",
+          "how": "密钥加密、计算机隔离、允许的域名,并能发现暗藏指令的网页。",
+          "facts": "发现 {{promptInjections}} 条隐藏指令,{{refusals}} 次调用被 guardrails 拦截"
+        },
+        "agentGovernance": {
+          "name": "智能体与模型治理",
+          "how": "每个智能体可以查询、产出和运行什么,配有审批、预算和紧急停止开关。",
+          "facts": "{{agents}} 个智能体"
+        }
+      },
+      "catalog": {
+        "title": "数据目录",
+        "lead": "智能体读取的每个数据源:所属领域、负责人、内容和分类。机密数据源以脱敏形式提供给智能体。敏感数据源每次访问还需等待成员批准。",
+        "empty": "还没有连接任何应用或数据库。连接一个,并在这里编目。",
+        "uncataloged": "未编目",
+        "kindConnection": "已连接的应用",
+        "kindDatabase": "数据库",
+        "edit": "编目",
+        "domain": "领域",
+        "domainPlaceholder": "财务、合同、市场…",
+        "owner": "负责人",
+        "nobody": "暂无",
+        "classification": "分类",
+        "classes": {
+          "none": "未分类",
+          "publica": "公开",
+          "interna": "内部",
+          "confidencial": "机密",
+          "sensivel": "敏感"
+        },
+        "classText": {
+          "publica": "任何人都可以查看。智能体按原样读取。",
+          "interna": "供团队使用。智能体按原样读取。",
+          "confidencial": "回答中的个人数据会在任何智能体读取前脱敏。",
+          "sensivel": "已脱敏,每次访问都需等待成员批准。"
+        },
+        "retention": "数据源保留期(天)",
+        "retentionText": "数据源保留这些数据的时长。在此记录,由数据源执行。",
+        "description": "包含内容",
+        "dictionary": "字典",
+        "dictionaryText": "每行一个术语,格式为 术语: 含义。智能体会连同数据源的工具一起读取。",
+        "dictionaryPlaceholder": "合同金额: 合同总金额,含补充协议",
+        "termsCount": "字典:{{count}}",
+        "retentionShort": "保留期:{{days}} 天",
+        "saved": "目录已保存。"
+      }
     },
     "readOnly": "你可以查看这些设置。配置工作区的人可以更改。",
     "save": "保存",
@@ -24855,132 +24986,6 @@
       "forbidden": "只有配置工作区、管理智能体、查看历史记录或批准操作的人才能打开治理。",
       "agentPauseForbidden": "只有管理这个智能体的人才能暂停它。",
       "invalid": "有些条目无效。请检查列表后重试。"
-    },
-    "data": {
-      "title": "Data Foundation:15 项协议",
-      "lead": "这里显示每项数据治理协议在当前工作区中的运行情况。活动数据统计最近 {{days}} 天。",
-      "status": {
-        "active": "已启用",
-        "partial": "部分启用",
-        "gap": "待设置"
-      },
-      "summary": {
-        "cataloged": "已编入目录的数据源",
-        "catalogedValue": "{{sources}} 个中的 {{cataloged}} 个"
-      },
-      "protocols": {
-        "catalog": {
-          "name": "数据目录",
-          "how": "列出智能体读取的每个数据源,以及它所属的领域和负责人。",
-          "facts": "{{sources}} 个数据源中已编目 {{cataloged}} 个,其中 {{owned}} 个有负责人"
-        },
-        "dictionary": {
-          "name": "MDM / 数据字典",
-          "how": "每个数据源的术语及其含义,智能体会连同该数据源的工具一起读取。",
-          "facts": "已描述 {{described}} 个数据源,共 {{terms}} 个术语"
-        },
-        "classification": {
-          "name": "数据分类",
-          "how": "公开、内部、机密或敏感,每次调用都会应用。",
-          "facts": "{{sources}} 个数据源中已分类 {{classified}} 个"
-        },
-        "lgpd": {
-          "name": "LGPD",
-          "how": "个人数据(CPF、CNPJ、银行卡、PIX、邮箱、电话)在外发前会被识别,并做脱敏或拦截。",
-          "facts": "已脱敏 {{masked}} 个数据源,DLP 检测 {{detections}} 次"
-        },
-        "rbac": {
-          "name": "访问配置(RBAC)",
-          "how": "为成员分配角色,每个智能体只拥有被授予的连接和权限。",
-          "facts": "{{roles}} 个角色,{{agents}} 个智能体"
-        },
-        "masking": {
-          "name": "脱敏",
-          "how": "机密数据源以脱敏形式提供给智能体,DLP 还能对外发内容做脱敏。",
-          "facts": "已脱敏 {{masked}} 个数据源,{{maskedAnswers}} 条回答已脱敏"
-        },
-        "lineage": {
-          "name": "数据血缘 / 可追溯",
-          "how": "每次调用都会记录其运行、背后的人、使用的工具以及读取的已编目数据源。",
-          "facts": "已记录 {{toolCalls}} 次调用,其中 {{traced}} 次有数据源"
-        },
-        "auditTrail": {
-          "name": "审计日志",
-          "how": "谁在何时、代表谁做了什么,可导出为 CSV 或 JSON。",
-          "facts": "{{audit}} 条记录"
-        },
-        "quality": {
-          "name": "数据质量",
-          "how": "每次交付都会对照目标和证明进行检查。数据源自身的质量在数据源处衡量。",
-          "facts": "已记录 {{incidents}} 个事件"
-        },
-        "versioning": {
-          "name": "数据版本管理",
-          "how": "技能、文档和文件会保留各自的版本。数据源的记录在数据源处进行版本管理。",
-          "facts": "{{skillRevisions}} 个技能版本"
-        },
-        "retention": {
-          "name": "数据保留",
-          "how": "每个数据源保留数据的时长,记录在目录中。",
-          "facts": "{{sources}} 个数据源中有 {{retained}} 个设置了保留期"
-        },
-        "accessApproval": {
-          "name": "访问审批",
-          "how": "敏感数据源和你选定的操作需要等待成员审批。",
-          "facts": "{{approvals}} 个审批请求,{{sensitive}} 个敏感数据源"
-        },
-        "observability": {
-          "name": "可观测性",
-          "how": "失败、卡住或无法启动的工作,会创建事件并指派负责人。",
-          "facts": "{{incidents}} 个事件,{{open}} 个未关闭"
-        },
-        "cybersecurity": {
-          "name": "网络安全",
-          "how": "密钥加密、计算机隔离、允许的域名,并能发现暗藏指令的网页。",
-          "facts": "发现 {{promptInjections}} 条隐藏指令,{{refusals}} 次调用被 guardrails 拦截"
-        },
-        "agentGovernance": {
-          "name": "智能体与模型治理",
-          "how": "每个智能体可以查询、产出和运行什么,配有审批、预算和紧急停止开关。",
-          "facts": "{{agents}} 个智能体"
-        }
-      },
-      "catalog": {
-        "title": "数据目录",
-        "lead": "智能体读取的每个数据源:所属领域、负责人、内容和分类。机密数据源以脱敏形式提供给智能体。敏感数据源每次访问还需等待成员批准。",
-        "empty": "还没有连接任何应用或数据库。连接一个,并在这里编目。",
-        "uncataloged": "未编目",
-        "kindConnection": "已连接的应用",
-        "kindDatabase": "数据库",
-        "edit": "编目",
-        "domain": "领域",
-        "domainPlaceholder": "财务、合同、市场…",
-        "owner": "负责人",
-        "nobody": "暂无",
-        "classification": "分类",
-        "classes": {
-          "none": "未分类",
-          "publica": "公开",
-          "interna": "内部",
-          "confidencial": "机密",
-          "sensivel": "敏感"
-        },
-        "classText": {
-          "publica": "任何人都可以查看。智能体按原样读取。",
-          "interna": "供团队使用。智能体按原样读取。",
-          "confidencial": "回答中的个人数据会在任何智能体读取前脱敏。",
-          "sensivel": "已脱敏,每次访问都需等待成员批准。"
-        },
-        "retention": "数据源保留期(天)",
-        "retentionText": "数据源保留这些数据的时长。在此记录,由数据源执行。",
-        "description": "包含内容",
-        "dictionary": "字典",
-        "dictionaryText": "每行一个术语,格式为 术语: 含义。智能体会连同数据源的工具一起读取。",
-        "dictionaryPlaceholder": "合同金额: 合同总金额,含补充协议",
-        "termsCount": "字典:{{count}}",
-        "retentionShort": "保留期:{{days}} 天",
-        "saved": "目录已保存。"
-      }
     }
   },
   "meetings": {
@@ -25374,9 +25379,9 @@
       "team": "<b>{{name}}</b> 提议了一个团队 · {{what}}",
       "firstTask": "<b>{{name}}</b> 建议了第一个任务 · {{what}}",
       "more": "+{{count}}",
+      "working": "{{count}} 个进行中",
       "here_other": "这里有 {{count}} 件事等你处理",
-      "see": "查看",
-      "working": "{{count}} 个进行中"
+      "see": "查看"
     }
   },
   "threads": {
@@ -25897,6 +25902,12 @@
     "working": "后台进行中"
   },
   "chat": {
+    "youtube": {
+      "video": "YouTube 视频",
+      "play": "播放 {{title}}",
+      "on": "YouTube · {{channel}}",
+      "site": "YouTube"
+    },
     "speedFallback": {
       "text": "ChatGPT 拒绝了此账号或模型的快速模式，因此这条回复以标准速度发送。",
       "action": "打开智能体"
@@ -25926,6 +25937,10 @@
       "thinking": "思考中…",
       "held": "等待审批…",
       "said": "“{{text}}”"
+    },
+    "retry": {
+      "next": "服务商暂不可用 · {{seconds}} 秒后重试（第 {{attempt}} 次）",
+      "trying": "服务商暂不可用 · 正在重试（第 {{attempt}} 次，已 {{elapsed}}）"
     },
     "consult": {
       "asking": "{{from}} 正在询问 {{to}}",
@@ -26596,16 +26611,6 @@
       "interrupted": "因服务器重启而中断。请再问一次以继续。",
       "step_limit": "完成前步骤已用完。",
       "stuck": "我卡住了，在完成前停了下来。"
-    },
-    "retry": {
-      "next": "服务商暂不可用 · {{seconds}} 秒后重试（第 {{attempt}} 次）",
-      "trying": "服务商暂不可用 · 正在重试（第 {{attempt}} 次，已 {{elapsed}}）"
-    },
-    "youtube": {
-      "video": "YouTube 视频",
-      "play": "播放 {{title}}",
-      "on": "YouTube · {{channel}}",
-      "site": "YouTube"
     }
   },
   "contextMenu": {
@@ -27404,6 +27409,144 @@
       "without": "没有 AI，智能体不会回复。",
       "later": "暂时不用"
     }
+  },
+  "cliMcps": {
+    "computer": "电脑",
+    "check": "检查状态",
+    "checking": "正在检查…",
+    "add": "添加 MCP",
+    "checkedAgo": "{{when}}检查过",
+    "neverChecked": "尚未检查",
+    "notInstalled": "这台电脑上未安装",
+    "servers": "服务器：{{count}}",
+    "group": {
+      "claudeAi": "来自你的 claude.ai 账号",
+      "claudeAiNote": "来自登录，而不是文件",
+      "manage": "在 claude.ai 管理",
+      "plugins": "来自插件",
+      "pluginsNote": "随插件开启",
+      "mac": "来自这台 Mac",
+      "windows": "来自这台电脑",
+      "computer": "来自这台电脑",
+      "project": "来自项目",
+      "empty": "{{file}} 中没有服务器。",
+      "builtIn": "来自 DougBot",
+      "builtInNote": "它自己的工具、浏览器和电脑会进入 DougBot 的每一轮，无需文件。"
+    },
+    "status": {
+      "connected": "已连接",
+      "needs_auth": "需要登录",
+      "failed": "未能连接",
+      "unchecked": "未检查",
+      "off": "此处已关闭",
+      "disabled": "在文件中已关闭"
+    },
+    "signIn": "登录",
+    "seeError": "查看错误",
+    "toggle": "在 DougBot 的轮次中使用 {{name}}",
+    "onOwnerOnly": "只有连接这台电脑的人才能重新开启。",
+    "state": {
+      "none": "这个工作区还没有连接电脑。",
+      "connect": "查看电脑",
+      "offline": "{{name}} 已离线。这是它最后发来的列表。",
+      "offlineEmpty": "{{name}} 已离线。它回来后列表会显示在这里。",
+      "outdated": "更新 {{name}} 上的 DougBot 应用，即可查看其 CLI 的服务器。",
+      "systemMode": "{{name}} 以单独的用户运行每个智能体，因此每个智能体的 CLI 服务器留在电脑上。",
+      "error": "无法读取 {{name}} 的列表。",
+      "readOnly": "只有连接 {{name}} 的人才能添加或移除服务器。",
+      "noCli": "{{name}} 上还没有编程 CLI。请在那里安装 Claude Code、Codex 或 OpenCode。"
+    },
+    "addDialog": {
+      "title": "添加 MCP 服务器",
+      "description": "它会写入 {{name}} 上所选每个 CLI 的文件。",
+      "name": "名称",
+      "nameExample": "例如：github",
+      "type": "类型",
+      "stdio": "命令",
+      "command": "命令",
+      "commandExample": "例如：{{command}}",
+      "url": "地址",
+      "urlExample": "例如：https://mcp.example.com/mcp",
+      "env": "环境变量",
+      "envExample": "每行一个 KEY=value",
+      "headers": "请求头",
+      "headersExample": "每行一个 名称: 值",
+      "secrets": "这些值留在电脑上，不会再在这里显示。",
+      "engines": "添加到",
+      "submit": "添加",
+      "adding": "正在添加…",
+      "done": "已添加到所有所选 CLI。",
+      "someFailed": "并未全部添加。请查看下方每个 CLI。",
+      "ok": "已添加",
+      "failed": "未添加"
+    },
+    "form": {
+      "nameRequired": "给服务器起个名字。",
+      "nameInvalid": "使用字母、数字、点、连字符和下划线，最多 64 个。",
+      "nameTaken": "所选 CLI 中已有同名服务器。",
+      "enginesRequired": "至少选择一个 CLI。",
+      "commandRequired": "输入命令。",
+      "commandInvalid": "命令中有未闭合的引号。",
+      "urlRequired": "输入地址。",
+      "urlInvalid": "地址以 http:// 或 https:// 开头。",
+      "envInvalid": "每行一个 KEY=value，键由字母、数字和 _ 组成。",
+      "headersInvalid": "每行一个 名称: 值，名称由字母、数字和连字符组成。"
+    },
+    "errorDialog": {
+      "title": "{{name}} 未能连接",
+      "description": "{{engine}} 在 {{computer}} 上的反馈。",
+      "none": "CLI 没有给出原因。"
+    },
+    "authDialog": {
+      "title": "登录 {{name}}",
+      "description": "登录会在 {{computer}} 上打开浏览器。在那里的终端运行这条命令，然后在这里检查状态。"
+    },
+    "removeDialog": {
+      "title": "移除 {{name}}？",
+      "description": "它会从 {{computer}} 上所选每个 CLI 的文件中移除。CLI 将在所有地方停止加载它，而不只是 DougBot。",
+      "engines": "移除自",
+      "removing": "正在移除…",
+      "someFailed": "并未全部移除。请查看下方每个 CLI。",
+      "ok": "已移除",
+      "failed": "未移除"
+    },
+    "diff": {
+      "banner": "各 CLI 的配置存在差异：{{names}}。",
+      "see": "查看差异",
+      "badge": "存在差异",
+      "compare": "对比",
+      "title": "{{name}} 在不同 CLI 中配置不一致",
+      "description": "直接在 {{computer}} 上本地对比，密钥值绝不会离开电脑。",
+      "serverPick": "服务器",
+      "fields": {
+        "transport": "类型",
+        "command": "命令",
+        "args": "参数",
+        "url": "地址",
+        "url_query": "地址参数",
+        "env_keys": "环境变量",
+        "env_values": "变量值",
+        "header_keys": "请求头",
+        "header_values": "请求头值",
+        "disabled_in_file": "文件状态"
+      },
+      "missingEnv": "缺少变量：{{keys}}",
+      "missingHeaders": "缺少请求头：{{keys}}",
+      "valueGroup": "{{name}}：版本 {{group}}",
+      "argsGroup": "隐藏参数：版本 {{group}}",
+      "queryGroup": "地址参数：版本 {{group}}",
+      "turnMixed": "在 DougBot 回合中：{{on}} 已开启，{{off}} 已关闭。",
+      "copyFrom": "使用以下 CLI 的配置",
+      "localOnly": "密钥直接在 {{computer}} 上复制，不会经过服务器。",
+      "sync": "同步到其他 CLI",
+      "syncing": "正在同步…",
+      "done": "已将配置同步到其他 CLI。",
+      "someFailed": "未能同步到全部 CLI，请查看下方结果。",
+      "ok": "已同步",
+      "failed": "未同步"
+    },
+    "fromComputer": "CLI 的 MCP 服务器",
+    "fromComputerSub": "它的编程 CLI 加载的内容，以及 DougBot 使用的内容"
   },
   "aiGov": {
     "errors": {

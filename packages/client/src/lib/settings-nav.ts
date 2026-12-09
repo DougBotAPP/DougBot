@@ -19,6 +19,7 @@ export const SETTINGS_PARTS: Readonly<Record<string, string>> = {
   vault: "connectors",
   access: "connectors",
   integrations: "connectors",
+  mcps: "connectors",
 };
 
 /**

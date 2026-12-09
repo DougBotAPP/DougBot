@@ -669,6 +669,10 @@
     "runRefused": "{{agent}}は返信しませんでした。{{reason}}",
     "runFailedNoReason": "{{agent}}は返信できませんでした。もう一度お試しください。",
     "copyRunDetails": "詳細をコピー",
+    "askDock": {
+      "see": "カードを見る",
+      "hint": "空の入力欄で ↑ でここから回答 · 1–9 で選択 · Enter で確定 · Esc で戻る"
+    },
     "retry": "再試行",
     "retryOther": "別のモデルで試す",
     "retryWith": "{{model}} で再試行しています",
@@ -784,11 +788,7 @@
     "backOnline": "再接続しました",
     "sendingOffline": "接続が戻ると送信されます",
     "endOfReply": "返信の終わり",
-    "mentionSuggestions": "メンションの候補",
-    "askDock": {
-      "see": "カードを見る",
-      "hint": "空の入力欄で ↑ でここから回答 · 1–9 で選択 · Enter で確定 · Esc で戻る"
-    }
+    "mentionSuggestions": "メンションの候補"
   },
   "home": {
     "apps": {
@@ -1316,7 +1316,9 @@
       "storage": "ストレージ",
       "storageSub": "ファイルの保存先",
       "import": "インポートとエクスポート",
-      "importSub": "ワークスペースのデータを取り込む・持ち出す"
+      "importSub": "ワークスペースのデータを取り込む・持ち出す",
+      "cliMcps": "CLI の MCP サーバー",
+      "cliMcpsSub": "Claude Code、Codex、OpenCode が各コンピューターで読み込むもの"
     },
     "widgets": {
       "title": "ウィジェット",
@@ -2513,12 +2515,12 @@
       "monthLimit": "通話が今月のクレジット上限に達しました。ワークスペースの設定担当者が「設定 › AI とプラン › 音声」で引き上げられます。",
       "updateApp": "ここの通話は標準の音声を使います。通話するにはアプリを更新してください。",
       "noHouse": "ここでは標準の音声を使えません。",
-      "badLimit": "上限はクレジットの整数で指定します。",
-      "agentForbidden": "ここではこのエージェントと話せません。",
-      "tooManyAgents": "通話に参加できるエージェントは最大5人です。",
       "noGemini": "ここではGemini Liveを利用できません。",
       "noGeminiKey": "Gemini Liveには、このワークスペースのGeminiキーが必要です。",
-      "geminiApp": "ここでの通話はGemini Liveを使います。ウェブかデスクトップアプリから通話してください。"
+      "geminiApp": "ここでの通話はGemini Liveを使います。ウェブかデスクトップアプリから通話してください。",
+      "badLimit": "上限はクレジットの整数で指定します。",
+      "agentForbidden": "ここではこのエージェントと話せません。",
+      "tooManyAgents": "通話に参加できるエージェントは最大5人です。"
     }
   },
   "missions": {
@@ -4227,7 +4229,8 @@
       "generalPersonal": "あなたについて",
       "keysPersonal": "AIとアプリ",
       "membersPersonal": "メンバー",
-      "governance": "ガードレールとガバナンス"
+      "governance": "ガードレールとガバナンス",
+      "mcps": "CLI の MCP サーバー"
     },
     "notOpen": "このワークスペースでのあなたのロールでは{{section}}を開けません。ロールを管理している人が開けるようにできます。",
     "nav": "設定のセクション",
@@ -4272,7 +4275,8 @@
       "connectorsPersonal": "あなたのアプリとMCPサーバー。一度接続すればエージェントが使えます。",
       "membersPersonal": "ここで一緒にいる人。",
       "rolesPersonal": "ここで各メンバーができること。オーナーはすべてできます。",
-      "governance": "エージェントにできること、止めるためのスイッチ、そしてエージェントが試みたこと。"
+      "governance": "エージェントにできること、止めるためのスイッチ、そしてエージェントが試みたこと。",
+      "mcps": "各 CLI がコンピューターで読み込む MCP サーバーと、その出どころ。ここでオフにしても DougBot のターンだけに効きます。"
     },
     "support": {
       "title": "サポートに連絡",
@@ -13478,6 +13482,8 @@
     },
     "once": "1回のみ · {{date}}（{{weekday}}）{{time}}{{zone}}",
     "reminder": "リマインダー",
+    "onceChip": "1回だけのタスク",
+    "recurringChip": "繰り返し",
     "fired": "実行済み",
     "canceled": "キャンセル済み",
     "done": "完了",
@@ -13528,6 +13534,13 @@
       "active": "有効",
       "paused": "一時停止中",
       "event": "イベント時"
+    },
+    "kindLabel": "種類",
+    "kind": {
+      "all": "すべて",
+      "recurring": "ルーティン",
+      "once": "1回だけのタスク",
+      "done": "完了"
     },
     "groupLive": "稼働中",
     "groupPaused": "一時停止中",
@@ -13904,6 +13917,47 @@
         "event": "MCPサーバーがイベントを送信しました"
       }
     },
+    "mcpEvents": {
+      "title": "MCPサーバーのイベント",
+      "intro": "接続済みのMCPサーバーが条件に合うものを送ると、エージェントが動き始めます。サーバーが送った内容は外部のコンテンツとしてエージェントに届き、指示としては扱われません。",
+      "afterSave": "まずルーティンを保存してください。そのあと、待つMCPサーバーを選びます。",
+      "hidden": "このルーティンを管理する人だけが、待っているサーバーを見られます。",
+      "empty": "このルーティンはまだどのMCPサーバーも待っていません。",
+      "noServers": "まだMCPサーバーが接続されていません。コネクタの設定で接続してください。",
+      "server": "MCPサーバー",
+      "mode": "待つもの",
+      "modes": {
+        "notifications": "通知",
+        "resource": "リソースの変更",
+        "poll": "定期的に確認するツール"
+      },
+      "method": "通知名",
+      "methodHint": "通知の名前（例: notifications/message）。/* で終わる名前はその下のすべての通知を、* はすべての通知を受け取ります。",
+      "resource": "リソースのアドレス",
+      "pollTool": "読み取りだけのツール",
+      "pollEvery": "確認の間隔（分）",
+      "filter": "フィルター（任意）",
+      "filterHint": "equals（イベントのパスにある値）または contains（含まれるテキスト）を使ったJSON。すべての項目が一致する必要があります。",
+      "filterInvalid": "このフィルターは正しいJSONではありません。",
+      "add": "追加",
+      "listening": "受信中",
+      "waiting": "まだ受信していません",
+      "lastEvent": "最後のイベント {{when}}",
+      "polls": "{{tool}}（{{minutes}}分ごと）",
+      "reconnect": "再接続",
+      "remove": "削除",
+      "errors": {
+        "agentCannotRead": "ルーティンのエージェントはこのMCPサーバーを読めません。先に読み取りアクセスを与えてください。",
+        "pollToolNotRead": "このMCPサーバーの読み取りだけのツールを選んでください。",
+        "method": "通知は notifications/message、notifications/*、* のような形です。",
+        "resourceInvalid": "リソースは file:///report.md のようなアドレスです。",
+        "filterInvalid": "このフィルターは使えません。パスと値を確認してください。",
+        "pollInterval": "確認の間隔は1分から1日1回までです。",
+        "tooMany": "1つのルーティンが待てるサーバーは最大10個です。",
+        "connectionNotFound": "このMCPサーバーはもう接続されていません。",
+        "notMcpRoutine": "このルーティンはMCPイベントでは始まりません。"
+      }
+    },
     "when": {
       "event": "タイミング: {{event}}"
     },
@@ -13932,6 +13986,15 @@
       },
       "frequency": "頻度",
       "frequencyPlaceholder": "例: 毎週月曜の9時",
+      "onceWhen": "タイミング",
+      "oncePlaceholder": "例: 明日の17時",
+      "onceRepeats": "これは繰り返しです。繰り返しのルーティンを選んでください。",
+      "newOnce": "新しい1回だけのタスク",
+      "type": {
+        "label": "種類",
+        "once": "1回だけのタスク",
+        "recurring": "繰り返しのルーティン"
+      },
       "timezone": "タイムゾーン",
       "event": "イベント",
       "eventHelp": "{{org}}のコネクタ経由で届きます。エージェントはイベントをコンテキストとして受け取ります。",
@@ -13951,16 +14014,7 @@
         "when_past": "その日時はすでに過ぎています。",
         "when_nonexistent": "その時刻はこのタイムゾーンには存在しません（夏時間）。",
         "when_unreadable": "日時を読み取れませんでした。「明日の9時」のように入力してみてください。"
-      },
-      "type": {
-        "label": "種類",
-        "once": "1回だけのタスク",
-        "recurring": "繰り返しのルーティン"
-      },
-      "onceWhen": "タイミング",
-      "oncePlaceholder": "例: 明日の17時",
-      "onceRepeats": "これは繰り返しです。繰り返しのルーティンを選んでください。",
-      "newOnce": "新しい1回だけのタスク"
+      }
     },
     "copyName": "{{name}}（コピー）",
     "state": {
@@ -14107,57 +14161,7 @@
     },
     "pausedRunningToast": "ルーティンを一時停止しました。実行中の処理も停止しました。",
     "deleteBodyRunning": "実行が止まり、リストから消えます。実行中の処理も停止します。過去の実行は履歴に残ります。",
-    "detailsHidden": "これを見られるのは、作成者、エージェントのオーナー、エージェントを編集できる人、管理者、会話の参加者だけです。",
-    "onceChip": "1回だけのタスク",
-    "recurringChip": "繰り返し",
-    "kindLabel": "種類",
-    "kind": {
-      "all": "すべて",
-      "recurring": "ルーティン",
-      "once": "1回だけのタスク",
-      "done": "完了"
-    },
-    "mcpEvents": {
-      "title": "MCPサーバーのイベント",
-      "intro": "接続済みのMCPサーバーが条件に合うものを送ると、エージェントが動き始めます。サーバーが送った内容は外部のコンテンツとしてエージェントに届き、指示としては扱われません。",
-      "afterSave": "まずルーティンを保存してください。そのあと、待つMCPサーバーを選びます。",
-      "hidden": "このルーティンを管理する人だけが、待っているサーバーを見られます。",
-      "empty": "このルーティンはまだどのMCPサーバーも待っていません。",
-      "noServers": "まだMCPサーバーが接続されていません。コネクタの設定で接続してください。",
-      "server": "MCPサーバー",
-      "mode": "待つもの",
-      "modes": {
-        "notifications": "通知",
-        "resource": "リソースの変更",
-        "poll": "定期的に確認するツール"
-      },
-      "method": "通知名",
-      "methodHint": "通知の名前（例: notifications/message）。/* で終わる名前はその下のすべての通知を、* はすべての通知を受け取ります。",
-      "resource": "リソースのアドレス",
-      "pollTool": "読み取りだけのツール",
-      "pollEvery": "確認の間隔（分）",
-      "filter": "フィルター（任意）",
-      "filterHint": "equals（イベントのパスにある値）または contains（含まれるテキスト）を使ったJSON。すべての項目が一致する必要があります。",
-      "filterInvalid": "このフィルターは正しいJSONではありません。",
-      "add": "追加",
-      "listening": "受信中",
-      "waiting": "まだ受信していません",
-      "lastEvent": "最後のイベント {{when}}",
-      "polls": "{{tool}}（{{minutes}}分ごと）",
-      "reconnect": "再接続",
-      "remove": "削除",
-      "errors": {
-        "agentCannotRead": "ルーティンのエージェントはこのMCPサーバーを読めません。先に読み取りアクセスを与えてください。",
-        "pollToolNotRead": "このMCPサーバーの読み取りだけのツールを選んでください。",
-        "method": "通知は notifications/message、notifications/*、* のような形です。",
-        "resourceInvalid": "リソースは file:///report.md のようなアドレスです。",
-        "filterInvalid": "このフィルターは使えません。パスと値を確認してください。",
-        "pollInterval": "確認の間隔は1分から1日1回までです。",
-        "tooMany": "1つのルーティンが待てるサーバーは最大10個です。",
-        "connectionNotFound": "このMCPサーバーはもう接続されていません。",
-        "notMcpRoutine": "このルーティンはMCPイベントでは始まりません。"
-      }
-    }
+    "detailsHidden": "これを見られるのは、作成者、エージェントのオーナー、エージェントを編集できる人、管理者、会話の参加者だけです。"
   },
   "filters": {
     "clear": "{{name}}をクリア",
@@ -14516,9 +14520,9 @@
     "newVersion": "保存すると新しいバージョンが作成されます。",
     "tab": {
       "github": "GitHub",
-      "computer": "コンピューター",
       "zip": ".zipをアップロード",
-      "write": "書く"
+      "write": "書く",
+      "computer": "コンピューター"
     },
     "githubUrl": "GitHubのリンク",
     "githubHelp": "スキルのフォルダ、または複数のスキルから選べるリポジトリ。",
@@ -15179,13 +15183,13 @@
       "connect": "AIを接続",
       "applies": "次の返信から適用されます。",
       "more": "その他のオプション",
+      "refresh": "モデルを更新",
+      "refreshing": "更新中…",
+      "refreshed": "モデル一覧を更新しました。",
       "undo": "元に戻す",
       "saved": "{{agent}}は{{model}}で考えるようになりました。",
       "readOnly": "モデルを変更できるのは管理者とエージェントの所有者だけです。",
-      "workspaceSaved": "{{name}}とのあなたの会話は、ワークスペースのAIに戻りました。",
-      "refresh": "モデルを更新",
-      "refreshing": "更新中…",
-      "refreshed": "モデル一覧を更新しました。"
+      "workspaceSaved": "{{name}}とのあなたの会話は、ワークスペースのAIに戻りました。"
     },
     "title": "考えるAI",
     "auto": {
@@ -17631,6 +17635,7 @@
       "list_routines": "ルーティンを一覧表示",
       "schedule_action": "アクションをスケジュール",
       "schedule_reminder": "リマインダーを設定",
+      "schedule_once": "1回だけのタスクを予約",
       "cancel_reminder": "リマインダーをキャンセル",
       "list_reminders": "リマインダーを一覧表示",
       "follow_up": "あとでフォローアップ",
@@ -17705,8 +17710,7 @@
       "list_videos": "動画を一覧",
       "get_creator_info": "投稿オプションを見る",
       "get_post_status": "アップロード状況を見る",
-      "upload_draft": "下書きに送る",
-      "schedule_once": "1回だけのタスクを予約"
+      "upload_draft": "下書きに送る"
     }
   },
   "toolReview": {
@@ -18919,7 +18923,8 @@
       "accountMethodUnsupported": "このコンピューターでは、まだこの方法でClaudeを接続できません。コンピューターのDougBotプログラムを更新するか、APIキーを使ってください。",
       "offline": "{{name}}は現在オフラインです。戻ったらもう一度お試しください。",
       "paused": "{{name}}は一時停止中です。再開されるまで新しいものは始まりません。",
-      "timeout": "コンピューターが時間内に応答しませんでした。もう一度お試しください。"
+      "timeout": "コンピューターが時間内に応答しませんでした。もう一度お試しください。",
+      "mcpInvalid": "このままではそのサーバーを追加できません。項目を確認してください。"
     },
     "github": {
       "repoMissing": "リポジトリ{{repo}}は非公開か、GitHubに存在しません。",
@@ -20015,6 +20020,12 @@
     "notNotified": "相手には通知されません。",
     "footer": "1つの接続は1つのワークスペースが対象です。別のワークスペースの場合は、そのワークスペースから再度接続してください。",
     "help": "AIアプリのしくみ",
+    "useIn": {
+      "row": "Claude や Gemini で使う",
+      "title": "{{name}} を Claude や Gemini で使う",
+      "text": "DougBot を一度だけ AI アプリに接続します。あとはそこから @{{handle}} に作業を頼めば、返事がそのアプリに届きます。",
+      "all": "すべての AI アプリ"
+    },
     "view": {
       "label": "表示対象",
       "mine": "自分",
@@ -20078,6 +20089,12 @@
       "timeout": "まだ接続が確認できません",
       "check": "もう一度確認",
       "done": "完了",
+      "featured": "おすすめ",
+      "starter": {
+        "title": "接続したら、こう頼んでみましょう：",
+        "prompt": "DougBot を使って @{{handle}} に進行中の作業のまとめを頼み、返事を待って。",
+        "anyAgent": "DougBot でエージェントの一覧を出し、ふさわしいエージェントに進行中の作業のまとめを頼んで。"
+      },
       "claude": {
         "lead": "claude.ai、Claudeデスクトップ、スマートフォン: 1つのコネクタでどこでも使えます。",
         "step1": "claude.aiまたはClaudeデスクトップで「カスタマイズ › コネクタ」を開きます。",
@@ -20159,12 +20176,6 @@
         "raycastPro": "Raycast Proのみ。",
         "visualStudio": "Visual Studio 2022 17.14以降とGitHub Copilotが必要です。",
         "continueAgent": "Agentモードでのみ動作します。"
-      },
-      "featured": "おすすめ",
-      "starter": {
-        "title": "接続したら、こう頼んでみましょう：",
-        "prompt": "DougBot を使って @{{handle}} に進行中の作業のまとめを頼み、返事を待って。",
-        "anyAgent": "DougBot でエージェントの一覧を出し、ふさわしいエージェントに進行中の作業のまとめを頼んで。"
       }
     },
     "consent": {
@@ -20240,13 +20251,7 @@
       }
     },
     "via": "{{name}}経由",
-    "viaTip": "{{person}}が接続済みアプリ{{name}}から送信",
-    "useIn": {
-      "row": "Claude や Gemini で使う",
-      "title": "{{name}} を Claude や Gemini で使う",
-      "text": "DougBot を一度だけ AI アプリに接続します。あとはそこから @{{handle}} に作業を頼めば、返事がそのアプリに届きます。",
-      "all": "すべての AI アプリ"
-    }
+    "viaTip": "{{person}}が接続済みアプリ{{name}}から送信"
   },
   "audit": {
     "filters": "表示",
@@ -20738,6 +20743,18 @@
   "usageViews": {
     "signedOut": "ログアウト済み",
     "whose": "{{name}}の",
+    "cache": {
+      "title": "プロンプトキャッシュ",
+      "about": "エージェントがAIに送る内容のうち、プロバイダーが以前のメッセージから保持していた部分です。費用が安く応答も速いので、高いほど良好です。",
+      "rate": "今月は{{percent}}をキャッシュから読み取り",
+      "counts": "キャッシュから読み取り {{read}} トークン · 書き込み {{written}} · 新規 {{fresh}}",
+      "by": "表示の単位",
+      "byAgent": "エージェント",
+      "byModel": "モデル",
+      "prompt": "{{tokens}} トークン送信",
+      "rowMeter": "{{name}}のキャッシュ",
+      "noModel": "モデル未記録"
+    },
     "serves": {
       "everyone": "全員が使う",
       "onlyYou": "あなただけが使う",
@@ -20825,18 +20842,6 @@
       "oldSub": "アカウントが記録される前の使用量",
       "ofMonth": "月の{{percent}}",
       "shareLabel": "{{source}}: 月の{{percent}}"
-    },
-    "cache": {
-      "title": "プロンプトキャッシュ",
-      "about": "エージェントがAIに送る内容のうち、プロバイダーが以前のメッセージから保持していた部分です。費用が安く応答も速いので、高いほど良好です。",
-      "rate": "今月は{{percent}}をキャッシュから読み取り",
-      "counts": "キャッシュから読み取り {{read}} トークン · 書き込み {{written}} · 新規 {{fresh}}",
-      "by": "表示の単位",
-      "byAgent": "エージェント",
-      "byModel": "モデル",
-      "prompt": "{{tokens}} トークン送信",
-      "rowMeter": "{{name}}のキャッシュ",
-      "noModel": "モデル未記録"
     }
   },
   "budget": {
@@ -21035,6 +21040,10 @@
     "schedule_reminder": {
       "label": "リマインダーを作成",
       "description": "依頼した人のために、この会話でリマインダーを設定します。"
+    },
+    "schedule_once": {
+      "label": "1回だけのタスクを予約",
+      "description": "決まった時刻に1回だけ行うことを予約します。同僚やチャンネル、WhatsAppへのメッセージなどです。"
     },
     "create_routine": {
       "label": "ルーティンを作成",
@@ -21271,10 +21280,6 @@
     "desktop_screenshot": {
       "label": "デスクトップのスクリーンショットを撮る",
       "description": "エージェントのデスクトップの画像を自分のフォルダに保存します。"
-    },
-    "schedule_once": {
-      "label": "1回だけのタスクを予約",
-      "description": "決まった時刻に1回だけ行うことを予約します。同僚やチャンネル、WhatsAppへのメッセージなどです。"
     }
   },
   "browser": {
@@ -24387,12 +24392,138 @@
       "policies": "ルール",
       "approvals": "承認",
       "access": "アクセスと上限",
+      "data": "データ",
       "activity": "アクティビティ",
       "inventory": "一覧",
       "reviews": "見直し",
       "incidents": "インシデント",
-      "evidence": "監査",
-      "data": "データ"
+      "evidence": "監査"
+    },
+    "data": {
+      "title": "Data Foundation:15のプロトコル",
+      "lead": "このワークスペースで各データガバナンスのプロトコルがいまどう動いているかを示します。アクティビティ数は直近{{days}}日分です。",
+      "status": {
+        "active": "有効",
+        "partial": "一部",
+        "gap": "要設定"
+      },
+      "summary": {
+        "cataloged": "カタログ化したソース",
+        "catalogedValue": "{{sources}}件中{{cataloged}}件"
+      },
+      "protocols": {
+        "catalog": {
+          "name": "データカタログ",
+          "how": "エージェントが読むすべてのソースを、ドメインと責任者つきで一覧にします。",
+          "facts": "{{sources}}件中{{cataloged}}件のソースをカタログ化、{{owned}}件に責任者あり"
+        },
+        "dictionary": {
+          "name": "MDM / データ辞書",
+          "how": "各ソースの用語とその意味を、ソースのツールと一緒にエージェントが読みます。",
+          "facts": "{{described}}件のソースを記述、用語は{{terms}}件"
+        },
+        "classification": {
+          "name": "データ分類",
+          "how": "公開、社内、機密、センシティブのいずれかを、呼び出しのたびに適用します。",
+          "facts": "{{sources}}件中{{classified}}件のソースを分類済み"
+        },
+        "lgpd": {
+          "name": "LGPD",
+          "how": "個人データ(CPF、CNPJ、カード、PIX、メール、電話)を検出し、外に出る前にマスクまたは保留します。",
+          "facts": "{{masked}}件のソースをマスク、DLP検出は{{detections}}件"
+        },
+        "rbac": {
+          "name": "アクセスプロファイル(RBAC)",
+          "how": "人にはロールを、各エージェントには付与された接続と権限だけを割り当てます。",
+          "facts": "ロール{{roles}}件、エージェント{{agents}}件"
+        },
+        "masking": {
+          "name": "マスキング",
+          "how": "機密ソースはマスクされた状態でエージェントに届き、DLPは外に出る内容もマスクできます。",
+          "facts": "{{masked}}件のソースをマスク、回答{{maskedAnswers}}件をマスク"
+        },
+        "lineage": {
+          "name": "リネージ / トレーサビリティ",
+          "how": "すべての呼び出しに、実行、担当した人、ツール、読んだカタログ済みソースを記録します。",
+          "facts": "呼び出し{{toolCalls}}件を記録、ソース付きは{{traced}}件"
+        },
+        "auditTrail": {
+          "name": "監査証跡",
+          "how": "誰がいつ、誰の代わりに何をしたかを記録し、CSVまたはJSONで書き出せます。",
+          "facts": "{{audit}}件"
+        },
+        "quality": {
+          "name": "データ品質",
+          "how": "納品物ごとに、目標と根拠に照らして確認します。ソース自体の品質はソース側で測ります。",
+          "facts": "記録されたインシデント{{incidents}}件"
+        },
+        "versioning": {
+          "name": "データのバージョン管理",
+          "how": "スキル、ドキュメント、ファイルはバージョンを保持します。ソースのレコードはソース側で管理します。",
+          "facts": "スキルのバージョン{{skillRevisions}}件"
+        },
+        "retention": {
+          "name": "データ保持",
+          "how": "各ソースがデータを保持する期間を、カタログに記録します。",
+          "facts": "{{sources}}件中{{retained}}件のソースに保持期間あり"
+        },
+        "accessApproval": {
+          "name": "アクセス承認",
+          "how": "センシティブなソースと、選んだアクションは、人の承認を待ちます。",
+          "facts": "承認リクエスト{{approvals}}件、センシティブなソース{{sensitive}}件"
+        },
+        "observability": {
+          "name": "オブザーバビリティ",
+          "how": "失敗、停止、開始できなかった作業は、責任者つきのインシデントになります。",
+          "facts": "インシデント{{incidents}}件、未解決{{open}}件"
+        },
+        "cybersecurity": {
+          "name": "サイバーセキュリティ",
+          "how": "暗号化キー、隔離されたコンピューター、許可ドメイン、指示を隠したページの検出。",
+          "facts": "隠された指示を{{promptInjections}}件検出、guardrailsが止めた呼び出しは{{refusals}}件"
+        },
+        "agentGovernance": {
+          "name": "エージェントとモデルのガバナンス",
+          "how": "各エージェントが調べて、作って、実行できる範囲を、承認、予算、停止スイッチで管理します。",
+          "facts": "エージェント{{agents}}件"
+        }
+      },
+      "catalog": {
+        "title": "データカタログ",
+        "lead": "エージェントが読む各ソースのドメイン、責任者、内容、分類です。機密ソースはマスクされてエージェントに届きます。センシティブなソースは、アクセスのたびに人の承認も待ちます。",
+        "empty": "接続されたアプリやデータベースはまだありません。接続して、ここでカタログ化しましょう。",
+        "uncataloged": "未カタログ",
+        "kindConnection": "接続済みアプリ",
+        "kindDatabase": "データベース",
+        "edit": "カタログ化",
+        "domain": "ドメイン",
+        "domainPlaceholder": "財務、契約、マーケットプレイス…",
+        "owner": "責任者",
+        "nobody": "まだいません",
+        "classification": "分類",
+        "classes": {
+          "none": "未分類",
+          "publica": "公開",
+          "interna": "社内",
+          "confidencial": "機密",
+          "sensivel": "センシティブ"
+        },
+        "classText": {
+          "publica": "誰でも見られます。エージェントはそのまま読みます。",
+          "interna": "チーム向けです。エージェントはそのまま読みます。",
+          "confidencial": "回答に含まれる個人データは、エージェントが読む前にマスクされます。",
+          "sensivel": "マスクされ、アクセスのたびに人の承認を待ちます。"
+        },
+        "retention": "ソース側の保持期間(日)",
+        "retentionText": "ソースがこのデータを保持する期間です。ここに記録し、適用はソースが行います。",
+        "description": "保有する内容",
+        "dictionary": "辞書",
+        "dictionaryText": "1行に1語、用語: 意味 の形式で入力します。エージェントはソースのツールと一緒に読みます。",
+        "dictionaryPlaceholder": "契約額: 追加契約を含む契約の総額",
+        "termsCount": "辞書:{{count}}件",
+        "retentionShort": "保持期間:{{days}}日",
+        "saved": "カタログを保存しました。"
+      }
     },
     "readOnly": "この設定は閲覧できます。変更できるのはワークスペースを設定する人です。",
     "save": "保存",
@@ -24685,132 +24816,6 @@
       "forbidden": "ガバナンスを開けるのは、ワークスペースを設定する人、エージェントを管理する人、履歴を読める人、操作を承認する人だけです。",
       "agentPauseForbidden": "一時停止できるのはこのエージェントを管理する人だけです。",
       "invalid": "無効な項目があります。一覧を確認して、もう一度お試しください。"
-    },
-    "data": {
-      "title": "Data Foundation:15のプロトコル",
-      "lead": "このワークスペースで各データガバナンスのプロトコルがいまどう動いているかを示します。アクティビティ数は直近{{days}}日分です。",
-      "status": {
-        "active": "有効",
-        "partial": "一部",
-        "gap": "要設定"
-      },
-      "summary": {
-        "cataloged": "カタログ化したソース",
-        "catalogedValue": "{{sources}}件中{{cataloged}}件"
-      },
-      "protocols": {
-        "catalog": {
-          "name": "データカタログ",
-          "how": "エージェントが読むすべてのソースを、ドメインと責任者つきで一覧にします。",
-          "facts": "{{sources}}件中{{cataloged}}件のソースをカタログ化、{{owned}}件に責任者あり"
-        },
-        "dictionary": {
-          "name": "MDM / データ辞書",
-          "how": "各ソースの用語とその意味を、ソースのツールと一緒にエージェントが読みます。",
-          "facts": "{{described}}件のソースを記述、用語は{{terms}}件"
-        },
-        "classification": {
-          "name": "データ分類",
-          "how": "公開、社内、機密、センシティブのいずれかを、呼び出しのたびに適用します。",
-          "facts": "{{sources}}件中{{classified}}件のソースを分類済み"
-        },
-        "lgpd": {
-          "name": "LGPD",
-          "how": "個人データ(CPF、CNPJ、カード、PIX、メール、電話)を検出し、外に出る前にマスクまたは保留します。",
-          "facts": "{{masked}}件のソースをマスク、DLP検出は{{detections}}件"
-        },
-        "rbac": {
-          "name": "アクセスプロファイル(RBAC)",
-          "how": "人にはロールを、各エージェントには付与された接続と権限だけを割り当てます。",
-          "facts": "ロール{{roles}}件、エージェント{{agents}}件"
-        },
-        "masking": {
-          "name": "マスキング",
-          "how": "機密ソースはマスクされた状態でエージェントに届き、DLPは外に出る内容もマスクできます。",
-          "facts": "{{masked}}件のソースをマスク、回答{{maskedAnswers}}件をマスク"
-        },
-        "lineage": {
-          "name": "リネージ / トレーサビリティ",
-          "how": "すべての呼び出しに、実行、担当した人、ツール、読んだカタログ済みソースを記録します。",
-          "facts": "呼び出し{{toolCalls}}件を記録、ソース付きは{{traced}}件"
-        },
-        "auditTrail": {
-          "name": "監査証跡",
-          "how": "誰がいつ、誰の代わりに何をしたかを記録し、CSVまたはJSONで書き出せます。",
-          "facts": "{{audit}}件"
-        },
-        "quality": {
-          "name": "データ品質",
-          "how": "納品物ごとに、目標と根拠に照らして確認します。ソース自体の品質はソース側で測ります。",
-          "facts": "記録されたインシデント{{incidents}}件"
-        },
-        "versioning": {
-          "name": "データのバージョン管理",
-          "how": "スキル、ドキュメント、ファイルはバージョンを保持します。ソースのレコードはソース側で管理します。",
-          "facts": "スキルのバージョン{{skillRevisions}}件"
-        },
-        "retention": {
-          "name": "データ保持",
-          "how": "各ソースがデータを保持する期間を、カタログに記録します。",
-          "facts": "{{sources}}件中{{retained}}件のソースに保持期間あり"
-        },
-        "accessApproval": {
-          "name": "アクセス承認",
-          "how": "センシティブなソースと、選んだアクションは、人の承認を待ちます。",
-          "facts": "承認リクエスト{{approvals}}件、センシティブなソース{{sensitive}}件"
-        },
-        "observability": {
-          "name": "オブザーバビリティ",
-          "how": "失敗、停止、開始できなかった作業は、責任者つきのインシデントになります。",
-          "facts": "インシデント{{incidents}}件、未解決{{open}}件"
-        },
-        "cybersecurity": {
-          "name": "サイバーセキュリティ",
-          "how": "暗号化キー、隔離されたコンピューター、許可ドメイン、指示を隠したページの検出。",
-          "facts": "隠された指示を{{promptInjections}}件検出、guardrailsが止めた呼び出しは{{refusals}}件"
-        },
-        "agentGovernance": {
-          "name": "エージェントとモデルのガバナンス",
-          "how": "各エージェントが調べて、作って、実行できる範囲を、承認、予算、停止スイッチで管理します。",
-          "facts": "エージェント{{agents}}件"
-        }
-      },
-      "catalog": {
-        "title": "データカタログ",
-        "lead": "エージェントが読む各ソースのドメイン、責任者、内容、分類です。機密ソースはマスクされてエージェントに届きます。センシティブなソースは、アクセスのたびに人の承認も待ちます。",
-        "empty": "接続されたアプリやデータベースはまだありません。接続して、ここでカタログ化しましょう。",
-        "uncataloged": "未カタログ",
-        "kindConnection": "接続済みアプリ",
-        "kindDatabase": "データベース",
-        "edit": "カタログ化",
-        "domain": "ドメイン",
-        "domainPlaceholder": "財務、契約、マーケットプレイス…",
-        "owner": "責任者",
-        "nobody": "まだいません",
-        "classification": "分類",
-        "classes": {
-          "none": "未分類",
-          "publica": "公開",
-          "interna": "社内",
-          "confidencial": "機密",
-          "sensivel": "センシティブ"
-        },
-        "classText": {
-          "publica": "誰でも見られます。エージェントはそのまま読みます。",
-          "interna": "チーム向けです。エージェントはそのまま読みます。",
-          "confidencial": "回答に含まれる個人データは、エージェントが読む前にマスクされます。",
-          "sensivel": "マスクされ、アクセスのたびに人の承認を待ちます。"
-        },
-        "retention": "ソース側の保持期間(日)",
-        "retentionText": "ソースがこのデータを保持する期間です。ここに記録し、適用はソースが行います。",
-        "description": "保有する内容",
-        "dictionary": "辞書",
-        "dictionaryText": "1行に1語、用語: 意味 の形式で入力します。エージェントはソースのツールと一緒に読みます。",
-        "dictionaryPlaceholder": "契約額: 追加契約を含む契約の総額",
-        "termsCount": "辞書:{{count}}件",
-        "retentionShort": "保持期間:{{days}}日",
-        "saved": "カタログを保存しました。"
-      }
     }
   },
   "meetings": {
@@ -25204,9 +25209,9 @@
       "team": "<b>{{name}}</b>がチームを提案しています · {{what}}",
       "firstTask": "<b>{{name}}</b>が最初のタスクを提案しています · {{what}}",
       "more": "+{{count}}",
+      "working": "作業中: {{count}}",
       "here_other": "ここであなたの対応待ち{{count}}件",
-      "see": "見る",
-      "working": "作業中: {{count}}"
+      "see": "見る"
     }
   },
   "threads": {
@@ -25729,6 +25734,12 @@
     "working": "バックグラウンドで作業中"
   },
   "chat": {
+    "youtube": {
+      "video": "YouTube動画",
+      "play": "{{title}}を再生",
+      "on": "YouTube · {{channel}}",
+      "site": "YouTube"
+    },
     "speedFallback": {
       "text": "ChatGPTがこのアカウントまたはモデルでの高速を拒否したため、この返信は標準の速度で届きました。",
       "action": "エージェントを開く"
@@ -25758,6 +25769,10 @@
       "thinking": "考えています…",
       "held": "承認を待っています…",
       "said": "「{{text}}」"
+    },
+    "retry": {
+      "next": "プロバイダーが利用できません · {{seconds}} 秒後に再試行（{{attempt}} 回目）",
+      "trying": "プロバイダーが利用できません · 再試行中（{{attempt}} 回目、{{elapsed}}）"
     },
     "consult": {
       "asking": "{{from}}が{{to}}に質問しています",
@@ -26416,16 +26431,6 @@
       "interrupted": "サーバーの再起動で中断されました。続けるにはもう一度依頼してください。",
       "step_limit": "完了する前にステップを使い切りました。",
       "stuck": "行き詰まったため、完了前に停止しました。"
-    },
-    "retry": {
-      "next": "プロバイダーが利用できません · {{seconds}} 秒後に再試行（{{attempt}} 回目）",
-      "trying": "プロバイダーが利用できません · 再試行中（{{attempt}} 回目、{{elapsed}}）"
-    },
-    "youtube": {
-      "video": "YouTube動画",
-      "play": "{{title}}を再生",
-      "on": "YouTube · {{channel}}",
-      "site": "YouTube"
     }
   },
   "contextMenu": {
@@ -27218,6 +27223,144 @@
       "without": "AIがないと、エージェントは返信しません。",
       "later": "あとで"
     }
+  },
+  "cliMcps": {
+    "computer": "コンピューター",
+    "check": "状態を確認",
+    "checking": "確認中…",
+    "add": "MCP を追加",
+    "checkedAgo": "{{when}}に確認",
+    "neverChecked": "まだ確認していません",
+    "notInstalled": "このコンピューターには未インストール",
+    "servers": "サーバー: {{count}}",
+    "group": {
+      "claudeAi": "あなたの claude.ai アカウントから",
+      "claudeAiNote": "ファイルではなくログインから",
+      "manage": "claude.ai で管理",
+      "plugins": "プラグインから",
+      "pluginsNote": "プラグインと一緒にオン",
+      "mac": "この Mac から",
+      "windows": "この PC から",
+      "computer": "このコンピューターから",
+      "project": "プロジェクトから",
+      "empty": "{{file}} にサーバーはありません。",
+      "builtIn": "DougBot から",
+      "builtInNote": "DougBot の各ターンには、独自のツール、ブラウザ、コンピューターがファイルなしで入ります。"
+    },
+    "status": {
+      "connected": "接続済み",
+      "needs_auth": "ログインが必要",
+      "failed": "接続できませんでした",
+      "unchecked": "未確認",
+      "off": "ここでオフ",
+      "disabled": "ファイルでオフ"
+    },
+    "signIn": "ログイン",
+    "seeError": "エラーを見る",
+    "toggle": "DougBot のターンで {{name}} を使う",
+    "onOwnerOnly": "再びオンにできるのは、このコンピューターを接続した人だけです。",
+    "state": {
+      "none": "このワークスペースにはまだコンピューターが接続されていません。",
+      "connect": "コンピューターを見る",
+      "offline": "{{name}} はオフラインです。これは最後に送られてきた一覧です。",
+      "offlineEmpty": "{{name}} はオフラインです。戻ると一覧がここに表示されます。",
+      "outdated": "CLI のサーバーを見るには、{{name}} の DougBot アプリを更新してください。",
+      "systemMode": "{{name}} は各エージェントを専用ユーザーで動かすため、各エージェントの CLI サーバーはコンピューター上に残ります。",
+      "error": "{{name}} から一覧を読み取れませんでした。",
+      "readOnly": "サーバーの追加と削除は、{{name}} を接続した人だけができます。",
+      "noCli": "{{name}} にはまだコーディング CLI がありません。Claude Code、Codex、OpenCode のいずれかをインストールしてください。"
+    },
+    "addDialog": {
+      "title": "MCP サーバーを追加",
+      "description": "{{name}} で選んだ各 CLI のファイルに書き込まれます。",
+      "name": "名前",
+      "nameExample": "例: github",
+      "type": "種類",
+      "stdio": "コマンド",
+      "command": "コマンド",
+      "commandExample": "例: {{command}}",
+      "url": "アドレス",
+      "urlExample": "例: https://mcp.example.com/mcp",
+      "env": "環境変数",
+      "envExample": "1 行に 1 つ KEY=value",
+      "headers": "ヘッダー",
+      "headersExample": "1 行に 1 つ 名前: 値",
+      "secrets": "値はコンピューターに残り、ここには二度と表示されません。",
+      "engines": "追加先",
+      "submit": "追加",
+      "adding": "追加中…",
+      "done": "選んだすべての CLI に追加しました。",
+      "someFailed": "すべてには追加できませんでした。下で各 CLI を確認してください。",
+      "ok": "追加済み",
+      "failed": "追加できませんでした"
+    },
+    "form": {
+      "nameRequired": "サーバーに名前を付けてください。",
+      "nameInvalid": "英字、数字、ピリオド、ハイフン、アンダースコアで 64 文字まで。",
+      "nameTaken": "選んだ CLI に同じ名前のサーバーがすでにあります。",
+      "enginesRequired": "CLI を 1 つ以上選んでください。",
+      "commandRequired": "コマンドを入力してください。",
+      "commandInvalid": "コマンドの引用符が閉じていません。",
+      "urlRequired": "アドレスを入力してください。",
+      "urlInvalid": "アドレスは http:// か https:// で始まります。",
+      "envInvalid": "1 行に 1 つ KEY=value。キーは英字、数字、_ で。",
+      "headersInvalid": "1 行に 1 つ 名前: 値。名前は英字、数字、ハイフンで。"
+    },
+    "errorDialog": {
+      "title": "{{name}} に接続できませんでした",
+      "description": "{{computer}} で {{engine}} が返した内容。",
+      "none": "CLI は理由を返しませんでした。"
+    },
+    "authDialog": {
+      "title": "{{name}} にログイン",
+      "description": "ログインすると {{computer}} でブラウザが開きます。そこでターミナルからこれを実行し、ここで状態を確認してください。"
+    },
+    "removeDialog": {
+      "title": "{{name}} を削除しますか?",
+      "description": "{{computer}} で選んだ各 CLI のファイルから消えます。DougBot だけでなく、どこでも読み込まれなくなります。",
+      "engines": "削除元",
+      "removing": "削除中…",
+      "someFailed": "すべてからは削除できませんでした。下で各 CLI を確認してください。",
+      "ok": "削除済み",
+      "failed": "削除できませんでした"
+    },
+    "diff": {
+      "banner": "CLI間で設定が異なります: {{names}}。",
+      "see": "違いを見る",
+      "badge": "差分あり",
+      "compare": "比較",
+      "title": "{{name}} はCLI間で異なります",
+      "description": "{{computer}} 上で直接比較しました。秘密の値はコンピューターの外に出ません。",
+      "serverPick": "サーバー",
+      "fields": {
+        "transport": "種類",
+        "command": "コマンド",
+        "args": "引数",
+        "url": "アドレス",
+        "url_query": "アドレスパラメーター",
+        "env_keys": "環境変数",
+        "env_values": "変数の値",
+        "header_keys": "ヘッダー",
+        "header_values": "ヘッダーの値",
+        "disabled_in_file": "ファイルの状態"
+      },
+      "missingEnv": "不足している変数: {{keys}}",
+      "missingHeaders": "不足しているヘッダー: {{keys}}",
+      "valueGroup": "{{name}}: バージョン {{group}}",
+      "argsGroup": "非表示の引数: バージョン {{group}}",
+      "queryGroup": "アドレスパラメーター: バージョン {{group}}",
+      "turnMixed": "DougBotのターン: {{on}} でオン、{{off}} でオフ。",
+      "copyFrom": "設定のコピー元",
+      "localOnly": "秘密の値は {{computer}} 上で直接コピーされ、サーバーを経由しません。",
+      "sync": "他のCLIに揃える",
+      "syncing": "反映中…",
+      "done": "他のCLIに設定を揃えました。",
+      "someFailed": "すべてに反映できませんでした。下の各CLIを確認してください。",
+      "ok": "反映済み",
+      "failed": "反映失敗"
+    },
+    "fromComputer": "CLI の MCP サーバー",
+    "fromComputerSub": "コーディング CLI が読み込むものと、DougBot が使うもの"
   },
   "aiGov": {
     "errors": {

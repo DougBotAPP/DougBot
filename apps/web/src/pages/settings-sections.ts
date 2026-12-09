@@ -101,6 +101,8 @@ export const SETTINGS_SECTIONS: {
   },
   // Every member sees the devices and can connect one (ADR 0025): computers and the phones they reach.
   { id: "devices", icon: "computer", allowed: (o) => can(o, "read") },
+  // The MCP servers each computer's coding CLIs load, and which the workspace's turns use (docs/adr/doug-0152-cli-mcps.md).
+  { id: "mcps", icon: "code", allowed: (o) => can(o, "read") },
   { id: "storage", icon: "drive", allowed: (o) => can(o, "configure") },
   { id: "import", icon: "archiveBox", allowed: (o) => can(o, "create_agents") },
   // What agents did and people changed: only for who may see it (it shows everyone's work).

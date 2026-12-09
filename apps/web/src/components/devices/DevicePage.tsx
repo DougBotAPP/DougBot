@@ -317,6 +317,7 @@ function ComputerPage({ machineId }: { machineId: string }) {
   const [renaming, setRenaming] = useState<DeviceTarget | null>(null);
   const [removing, setRemoving] = useState<DeviceTarget | null>(null);
   const [connect, setConnect] = useState<ConnectStart | null>(null);
+  const navigate = useNavigate();
   if (devices.isLoading) return <LoadingList count={2} trailing />;
   if (devices.isError && !devices.data)
     return <ErrorState error={devices.error} onRetry={() => void devices.refetch()} />;
@@ -533,6 +534,22 @@ function ComputerPage({ machineId }: { machineId: string }) {
                   disabled={update.isPending}
                   onCheckedChange={(on) => save({ id: d.id, belongsToWorkspace: on })}
                 />
+              }
+            />
+          )}
+          {/* The MCP servers its coding CLIs load, and which the workspace's turns use (docs/adr/doug-0152-cli-mcps.md). */}
+          {!d.systemMode && (
+            <PrefRow
+              id="dv-pc-mcps"
+              icon="code"
+              label={t("cliMcps.fromComputer")}
+              status={t("cliMcps.fromComputerSub")}
+              onOpen={() =>
+                void navigate({
+                  to: "/org/$orgId/settings/$section",
+                  params: { orgId: org.id, section: "mcps" },
+                  search: { machine: d.id },
+                })
               }
             />
           )}

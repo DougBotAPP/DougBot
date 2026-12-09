@@ -1,4 +1,5 @@
 import { createCalibrationApi } from "../calibration/api";
+import { createCliMcpsApi } from "../cli-mcps/api";
 import type {
   ConversationSession,
   PhoneCall,
@@ -2409,6 +2410,7 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
     localApps: createLocalAppsApi(request),
     crm: createCrmApi(request, files),
     calibration: createCalibrationApi(request),
+    cliMcps: createCliMcpsApi(request),
     media: {
       overview: (orgId) => request<MediaOverview>(`${org(orgId)}/media`),
       generations: async (orgId, mine) =>

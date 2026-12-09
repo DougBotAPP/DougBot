@@ -48,6 +48,7 @@ import {
   carryClaudeSession,
   claudeBrainArgs,
   claudeCapabilities,
+  cliMcpOf,
   type DelegatedFrame,
   type DelegatedTurn,
   fallbackModelFor,
@@ -3766,3 +3767,45 @@ test.if(posix)(
     expect(sysText).toContain("- direcao-de-arte: Direção de arte para campanhas.");
   },
 );
+
+test("docs/adr/doug-0152-cli-mcps.md: a work turn that asks loads the computer's own servers, less those turned off", () => {
+  const base = {
+    session: SESSION(1),
+    resume: false,
+    systemFile: "/b/system.txt",
+    mcpConfigFile: "/b/mcp.json",
+    settingsFile: "/b/settings.json",
+  };
+  const at = (args: string[], flag: string) => args[args.indexOf(flag) + 1];
+  const off = ["mcp__fs__*", "mcp__fs"];
+  const work = claudeBrainArgs({ ...base, ...brainProfileLaunch("work", false, false, false, off) });
+  // The owner's user settings (their servers), never the checkout's; our built-in tools; the servers turned off denied.
+  expect(work).not.toContain("--strict-mcp-config");
+  expect(at(work, "--setting-sources")).toBe("user");
+  expect(at(work, "--tools")).toBe(BRAIN_BUILTIN_TOOLS.join(","));
+  expect(at(work, "--disallowedTools")).toBe("mcp__fs__*,mcp__fs");
+  expect(work).toContain("--permission-prompt-tool");
+  // Nothing turned off: no deny list.
+  expect(claudeBrainArgs({ ...base, ...brainProfileLaunch("work", false, false, false, []) })).not.toContain(
+    "--disallowedTools",
+  );
+  // With the owner's servers already: their web stays ours, and the ones turned off are denied too.
+  expect(brainProfileLaunch("work", true, false, false, off).disallowedTools).toEqual([
+    "WebFetch",
+    "WebSearch",
+    ...off,
+  ]);
+  // A plan or chat turn never loads them, whatever the request says.
+  expect(brainProfileLaunch("plan", false, false, false, off).strictMcp).toBe(true);
+  expect(brainProfileLaunch("chat", false, false, false, off).strictMcp).toBe(true);
+
+  const req = (over: Record<string, unknown>) => ({ op: "brain.turn", ...over }) as never;
+  expect(cliMcpOf(req({}), "work", false)).toBeNull();
+  expect(cliMcpOf(req({ cliMcp: { enabled: true, disabled: ["fs"] } }), "plan", false)).toBeNull();
+  expect(cliMcpOf(req({ cliMcp: { enabled: true, disabled: ["fs"] } }), "work", true)).toBeNull();
+  expect(cliMcpOf(req({ cliMcp: { enabled: true, disabled: ["fs", 3] } }), "work", false)).toEqual({
+    disallowedTools: ["mcp__fs__*", "mcp__fs"],
+    disabledMcpjsonServers: ["fs"],
+    disableAllClaudeAi: false,
+  });
+});
