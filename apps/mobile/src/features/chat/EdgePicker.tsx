@@ -29,6 +29,7 @@ import {
   middleIndex,
   OPEN_H,
   OPEN_W,
+  PICK_AFTER_MS,
   PUSH_CLOSE,
   pillCenter,
   pulledSize,
@@ -79,6 +80,7 @@ export function EdgePicker({
   agents,
   currentId,
   onPick,
+  onNear,
   top,
   composer,
   keyboard,
@@ -86,6 +88,8 @@ export function EdgePicker({
   agents: readonly EdgePickerAgent[];
   currentId: string;
   onPick: (agentId: string) => void;
+  /** The agent the wheel now shows in its middle, so its conversation loads before the pick. */
+  onNear?: (agentId: string) => void;
   /** Where the conversation's bar ends, from the screen's top. */
   top: number;
   /** The composer's height at the bottom. */
@@ -133,6 +137,8 @@ export function EdgePicker({
   const shown = useRef(start);
   const pickRef = useRef(onPick);
   pickRef.current = onPick;
+  const nearRef = useRef(onNear);
+  nearRef.current = onNear;
   const agentsRef = useRef(agents);
   agentsRef.current = agents;
 
@@ -185,9 +191,9 @@ export function EdgePicker({
     const agent = agentsRef.current[i];
     if (!agent) return;
     haptics.light();
-    // The pill goes back into the edge first: the conversation swapping in place remounts this screen.
+    // The pill shrinks to the bump first: the conversation swapping in place remounts this screen.
     if (pickTimer.current) clearTimeout(pickTimer.current);
-    pickTimer.current = setTimeout(() => pickRef.current(agent.id), CLOSE_BUMP_MS + 160);
+    pickTimer.current = setTimeout(() => pickRef.current(agent.id), PICK_AFTER_MS);
   }, [holdOpen, isOpen, w, h, pos, spring]);
 
   const closeLater = useCallback(() => {
@@ -195,16 +201,31 @@ export function EdgePicker({
     closeTimer.current = setTimeout(close, CLOSE_AFTER_MS);
   }, [holdOpen, close]);
 
+  // The neighbours' conversations load as the wheel opens, the middle one's as it turns.
+  const near = useCallback((i: number) => {
+    const list = agentsRef.current;
+    const agent = list[(i + list.length) % list.length];
+    if (agent && i !== shown.current) nearRef.current?.(agent.id);
+  }, []);
+
   const opened = useCallback(() => {
     setOpen(true);
     haptics.light();
-  }, []);
+    near(shown.current - 1);
+    near(shown.current + 1);
+  }, [near]);
 
-  const tick = useCallback(() => haptics.selection(), []);
+  const tick = useCallback(
+    (i: number) => {
+      haptics.selection();
+      near(i);
+    },
+    [near],
+  );
   useAnimatedReaction(
     () => middleIndex(pos.value, n),
     (now, before) => {
-      if (before !== null && now !== before && isOpen.value) scheduleOnRN(tick);
+      if (before !== null && now !== before && isOpen.value) scheduleOnRN(tick, now);
     },
   );
 
@@ -366,9 +387,19 @@ export function EdgePicker({
     }
     return { top: lo, height: span, width: EDGE_TOUCH_W };
   });
+  // The pill's body is this view, black, with the path's own corners (`edgePath`): the faces and their ground move
+  // in one layer, so a frame Skia draws late never shows them floating over the conversation.
   const wheelStyle = useAnimatedStyle(() => {
     const hh = Math.max(0, h.value);
-    return { top: center.value - hh / 2, height: hh, width: Math.max(0, w.value) };
+    const ww = Math.max(0, w.value);
+    const r = Math.max(0, Math.min(24, hh / 2, ww * 0.8));
+    return {
+      top: center.value - hh / 2,
+      height: hh,
+      width: ww,
+      borderTopLeftRadius: r,
+      borderBottomLeftRadius: r,
+    };
   });
   const lensStyle = useAnimatedStyle(() => {
     const reveal = revealOf(h.value);
@@ -406,9 +437,6 @@ export function EdgePicker({
       <Animated.View pointerEvents="none" style={[styles.grabber, grabberStyle]} />
       <Canvas pointerEvents="none" style={StyleSheet.flatten([styles.canvas, { height }])}>
         <Path path={shape} color={FRAME} />
-        {theme.scheme === "dark" ? (
-          <Path path={shape} color={HAIRLINE} style="stroke" strokeWidth={StyleSheet.hairlineWidth * 2} />
-        ) : null}
       </Canvas>
       <Animated.View pointerEvents="none" style={[styles.wheel, wheelStyle]}>
         <Animated.View style={[styles.lens, lensStyle]} />
@@ -416,6 +444,11 @@ export function EdgePicker({
           <WheelAgent key={a.id} agent={a} index={i} count={n} pos={pos} h={h} />
         ))}
       </Animated.View>
+      {theme.scheme === "dark" ? (
+        <Canvas pointerEvents="none" style={StyleSheet.flatten([styles.canvas, { height }])}>
+          <Path path={shape} color={HAIRLINE} style="stroke" strokeWidth={StyleSheet.hairlineWidth * 2} />
+        </Canvas>
+      ) : null}
       <GestureDetector gesture={gesture}>
         <Animated.View
           style={[styles.touch, touchStyle]}
@@ -471,13 +504,7 @@ function WheelAgent({
 const styles = StyleSheet.create({
   canvas: { position: "absolute", right: 0, top: 0, width: CANVAS_W },
   touch: { position: "absolute", right: 0 },
-  wheel: {
-    position: "absolute",
-    right: 0,
-    overflow: "hidden",
-    borderTopLeftRadius: 24,
-    borderBottomLeftRadius: 24,
-  },
+  wheel: { position: "absolute", right: 0, overflow: "hidden", backgroundColor: FRAME },
   lens: {
     position: "absolute",
     right: 9,

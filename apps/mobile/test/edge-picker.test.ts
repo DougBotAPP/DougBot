@@ -1,9 +1,12 @@
 import { expect, test } from "bun:test";
 import {
+  CLOSE_AFTER_MS,
+  CLOSE_BUMP_MS,
   edgePath,
   middleIndex,
   OPEN_H,
   OPEN_W,
+  PICK_AFTER_MS,
   PULL_OPEN,
   PUSH_CLOSE,
   pillCenter,
@@ -101,4 +104,10 @@ test("the wheel's agents keep one order: the right hand first, hidden ones left 
   ];
   const order = wheelAgents(agents, new Set(["b"]), (a) => a.right).map((a) => a.id);
   expect(order).toEqual(["doug", "a", "c"]);
+});
+
+test("the picked conversation opens almost at once, before the pill is back in the edge", () => {
+  expect(PICK_AFTER_MS).toBeLessThanOrEqual(120);
+  expect(PICK_AFTER_MS).toBeLessThan(CLOSE_BUMP_MS);
+  expect(CLOSE_AFTER_MS).toBeLessThanOrEqual(1000);
 });
