@@ -551,6 +551,40 @@ export function parseHere(text: string): HereFile {
   }
 }
 
+/** Summary of the last server child exit or startup failure (no secret, no free-form message). */
+export interface LastServerExit {
+  code: number | null;
+  signal: NodeJS.Signals | null;
+  reason: string;
+  at: string;
+}
+
+/** Classifies a server exit into a short safe reason word for diagnostics. */
+export function exitReason(onPurpose: boolean, timedOut: boolean, code: number | null, next: Next): string {
+  if (onPurpose) return "stopped";
+  if (timedOut) return "timed_out";
+  if (code === EXIT.PORT) return "port_taken";
+  if (code === EXIT.LOCKED) return "locked";
+  if (code === EXIT.UPGRADE) return "upgrade";
+  if (code === EXIT.OTHER_BUILD) return "other_build";
+  if (next.kind === "goBack") return "rolled_back";
+  if (next.kind === "giveUp") return "failed";
+  if (next.kind === "restart") return "restarted";
+  return "exited";
+}
+
+/** One secret-free summary line for "Copy details": state, last exit code/signal & reason, when, and restart count. */
+export function formatLifecycleSummary(phase: Phase, lastExit: LastServerExit | null, restarts: number): string {
+  if (!lastExit) return `lifecycle: state=${phase}, last_exit=none, restarts=${restarts}`;
+  const how =
+    lastExit.signal !== null
+      ? `signal ${lastExit.signal}`
+      : lastExit.code !== null
+        ? `code ${lastExit.code}`
+        : "unknown";
+  return `lifecycle: state=${phase}, last_exit=${how} (${lastExit.reason}) at ${lastExit.at}, restarts=${restarts}`;
+}
+
 interface Inner {
   here: HereFile;
   phase: Phase | null;
@@ -589,6 +623,10 @@ interface Inner {
   keptDb: string | null;
   /** The running server went away (crash, restart or backup) and open windows should recover once it answers again. */
   hadInterruption: boolean;
+  /** The last child exit or start failure, for diagnostics' summary line (no secret). */
+  lastExit: LastServerExit | null;
+  /** How many automatic restarts happened in this app run. */
+  restarts: number;
 }
 
 const fresh = (): Inner => ({
@@ -616,6 +654,8 @@ const fresh = (): Inner => ({
   otherBuild: false,
   keptDb: null,
   hadInterruption: false,
+  lastExit: null,
+  restarts: 0,
 });
 
 let inner: Inner = fresh();
@@ -967,6 +1007,7 @@ export function start(): void {
       await startNow();
     } catch (error) {
       note(`start: ${error instanceof Error ? error.message : String(error)}`);
+      inner.lastExit = { code: null, signal: null, reason: "start_failed", at: new Date().toISOString() };
       failedToStart();
     } finally {
       inner.launching = false;
@@ -1049,10 +1090,15 @@ async function watch(child: ChildProcess, generation: number, port: number, f: F
   const isCurrent = () => inner.generation === generation;
   let timedOut = false;
   // Set by the exit listener: read through an object, so the flow analysis doesn't take them for unchanged.
-  const exit: { code: number | null; done: boolean } = { code: null, done: false };
+  const exit: { code: number | null; signal: NodeJS.Signals | null; done: boolean } = {
+    code: null,
+    signal: null,
+    done: false,
+  };
   const done = new Promise<void>((resolve) => {
-    child.once("exit", (exitCode) => {
+    child.once("exit", (exitCode, exitSignal) => {
       exit.code = exitCode;
+      exit.signal = exitSignal;
       exit.done = true;
       resolve();
     });
@@ -1082,6 +1128,7 @@ async function watch(child: ChildProcess, generation: number, port: number, f: F
   }
   forgetPipe(pid);
   const code = exit.code;
+  const signal = exit.signal;
   if (!isCurrent()) return;
   inner.pid = null;
   inner.phase = "stopped";
@@ -1093,13 +1140,23 @@ async function watch(child: ChildProcess, generation: number, port: number, f: F
     while (inner.stops.length > 0 && now - (inner.stops[0] ?? now) > STOPS_WINDOW_MS) inner.stops.shift();
   }
   const next = nextAfter(inner.onPurpose, code, answered, inner.failed, inner.updateFrom);
+  inner.lastExit = {
+    code,
+    signal,
+    reason: exitReason(inner.onPurpose, timedOut, code, next),
+    at: new Date().toISOString(),
+  };
+  if (next.kind === "restart" || next.kind === "newPort" || next.kind === "upgrade" || next.kind === "goBack") {
+    inner.restarts += 1;
+  }
   // Starting again by itself is never "stopped": nobody has to start it.
   if (next.kind !== "nothing" && next.kind !== "giveUp" && next.kind !== "otherBuild") inner.phase = "restarting";
   if (answered) {
     // Its host homes pause until it answers again (the next sync starts them).
     void runners.rescan();
   }
-  if (code !== null) note(`agentes-server exited with ${code}`);
+  if (signal !== null) note(`agentes-server exited with signal ${signal}`);
+  else if (code !== null) note(`agentes-server exited with ${code}`);
   switch (next.kind) {
     case "nothing":
       setPhase("stopped");
@@ -2017,11 +2074,13 @@ export function diagnostics(): string {
     log = "";
   }
   const shown = s.phase.charAt(0).toUpperCase() + s.phase.slice(1);
+  const summary = formatLifecycleSummary(s.phase, inner.lastExit, inner.restarts);
   return (
     `DougBot app ${appVersion()} (${osName()} ${archName()})\n` +
     `server here: ${shown}, installed package version ${s.installedVersion ?? "unknown"}, ` +
     `internal server version ${s.serverVersion ?? "unknown"}, at ${s.publicUrl ?? ""}, ` +
-    `reach ${s.reach ? "on" : "off"}, usage statistics ${s.usage ? "on" : "off"}\n\n${lines}\n\n${log}`
+    `reach ${s.reach ? "on" : "off"}, usage statistics ${s.usage ? "on" : "off"}\n` +
+    `${summary}\n\n${lines}\n\n${log}`
   );
 }
 
