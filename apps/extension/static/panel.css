@@ -1255,6 +1255,7 @@ button.icon-btn:hover {
   min-height: 48px;
 }
 .menu__row:hover,
+.menu__row.is-active,
 .menu__row:focus-visible {
   outline: none;
   background: var(--vd-pill-hover);
@@ -1500,4 +1501,17 @@ button.icon-btn:hover {
   flex: none;
   margin-left: auto;
   color: var(--vd-ink-3);
+}
+/* The Doug's mark beside "Doug Automático": its app icon, square in the logo's box. */
+.logo--doug {
+  border-radius: 4px;
+}
+/* The "@" list: over the composer, in its flow, as wide as it. */
+.menu--mention {
+  position: static;
+  width: auto;
+  max-height: 232px;
+}
+.menu--mention[hidden] {
+  display: none;
 }

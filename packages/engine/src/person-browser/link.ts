@@ -44,9 +44,15 @@ export interface TabLink {
    * publish…) and asks the person; `auto`: agents do it all. The person's choice in the panel.
    */
   mode: TabMode;
+  /**
+   * Who drives the tab: `doug` (the default, absent) offers the navigator with Jev first, the panel's "Doug
+   * Automático"; `agent` is a model the person picked in the panel, which drives with its own steps.
+   */
+  driver?: TabDriver;
 }
 
 export type TabMode = "approve" | "auto";
+export type TabDriver = "doug" | "agent";
 
 /** What an agent asks of the panel. `agent` names who acts, for the panel's bar and the tab's group. */
 export type TabCall = { agent: { id: string; name: string } } & (
@@ -100,7 +106,12 @@ export async function setTabLink(
     await tx.insert(schema.verifications).values({
       id: randomUUID(),
       identifier,
-      value: JSON.stringify({ linkId: input.link.linkId, allowed: input.link.allowed, mode: input.link.mode }),
+      value: JSON.stringify({
+        linkId: input.link.linkId,
+        allowed: input.link.allowed,
+        mode: input.link.mode,
+        ...(input.link.driver === "agent" ? { driver: "agent" } : {}),
+      }),
       expiresAt: new Date(now + TAB_LINK_MS),
     });
   });
@@ -134,9 +145,14 @@ export async function tabLinkOf(
     .limit(1);
   if (!row) return null;
   try {
-    const v = JSON.parse(row.value) as { linkId?: unknown; allowed?: unknown; mode?: unknown };
+    const v = JSON.parse(row.value) as { linkId?: unknown; allowed?: unknown; mode?: unknown; driver?: unknown };
     return typeof v.linkId === "string"
-      ? { linkId: v.linkId, allowed: v.allowed === true, mode: v.mode === "auto" ? "auto" : "approve" }
+      ? {
+          linkId: v.linkId,
+          allowed: v.allowed === true,
+          mode: v.mode === "auto" ? "auto" : "approve",
+          ...(v.driver === "agent" ? { driver: "agent" as const } : {}),
+        }
       : null;
   } catch {
     return null;

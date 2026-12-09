@@ -473,7 +473,9 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
       const note = link.mode === "auto" ? MODE_AUTO : MODE_APPROVE;
       // The navigator with Jev is the default way in, offered while it answers for the workspace (its key or wallet).
       const navigator = deps.navigator;
-      const task = navigator && (await navigator.ready(ctx.orgId).catch(() => false)) ? [taskTool] : [];
+      // Only on "Doug Automático", the panel's default: a model the person picked there drives with its own steps.
+      const task =
+        link.driver !== "agent" && navigator && (await navigator.ready(ctx.orgId).catch(() => false)) ? [taskTool] : [];
       return [...task, ...definitions].map((t) =>
         t.name === "person_browser_do" || t.name === "person_browser_task"
           ? { ...t, description: `${t.description} ${note}` }

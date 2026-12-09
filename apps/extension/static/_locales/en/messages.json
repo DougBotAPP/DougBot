@@ -710,5 +710,25 @@
   },
   "cursorType": {
     "message": "Typing"
+  },
+  "panelDougAuto": {
+    "message": "Doug Automatic"
+  },
+  "panelDougAutoSub": {
+    "message": "The fastest way to use your browser"
+  },
+  "panelFindModel": {
+    "message": "Search models"
+  },
+  "panelModelAutoSub": {
+    "message": "$BRAIN$ picks the model",
+    "placeholders": {
+      "brain": {
+        "content": "$1"
+      }
+    }
+  },
+  "agentOnTabs": {
+    "message": "is using your tabs."
   }
 }

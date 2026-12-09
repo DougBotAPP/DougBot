@@ -17,9 +17,13 @@ afterEach(async () => {
   await current?.f.close();
 });
 
-async function personRun(mode: "approve" | "auto"): Promise<ToolContext> {
+async function personRun(mode: "approve" | "auto", driver?: "doug" | "agent"): Promise<ToolContext> {
   await grantScopes(v.f.db, v.f.org.id, v.dev.id, [{ connectionId: null, scope: "browser:use" }]);
-  await setTabLink(v.f.db, { orgId: v.f.org.id, userId: v.ana.id, link: { linkId: "l1", allowed: true, mode } });
+  await setTabLink(v.f.db, {
+    orgId: v.f.org.id,
+    userId: v.ana.id,
+    link: { linkId: "l1", allowed: true, mode, ...(driver ? { driver } : {}) },
+  });
   const run = await runAskedBy(v, v.dev.id, v.ana.id);
   const [row] = await v.f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, run.runId));
   if (!row) throw new Error("no run");
@@ -64,6 +68,17 @@ test("not offered when the navigator doesn't answer for the workspace, nor witho
   const none = await createPersonBrowserToolSource({ pubsub: v.f.pubsub }).tools(ctx);
   expect(none.map((t) => t.name)).not.toContain("person_browser_task");
   expect(none.map((t) => t.name)).toContain("person_browser_do");
+});
+
+test("a model the person picked in the panel drives with its own steps: no navigator then", async () => {
+  v = await vaultSetup();
+  const ctx = await personRun("auto", "agent");
+  const tools = await createPersonBrowserToolSource({
+    pubsub: v.f.pubsub,
+    navigator: fakeNavigator(true).navigator,
+  }).tools(ctx);
+  expect(tools.map((t) => t.name)).not.toContain("person_browser_task");
+  expect(tools.map((t) => t.name)).toContain("person_browser_do");
 });
 
 test("runs the task on the person's tab, keeping its dialogs", async () => {

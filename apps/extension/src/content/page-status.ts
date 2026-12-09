@@ -70,11 +70,12 @@ type PageStatusPayload =
       z-index: 2147483647;
       pointer-events: auto;
       max-width: calc(100vw - 24px);
-      animation: db-drop 260ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
+      animation: db-in 160ms ease-out both;
     }
-    @keyframes db-drop {
-      from { opacity: 0; transform: translate(-50%, -100%); }
-      to { opacity: 1; transform: translate(-50%, 0); }
+    /* It appears in place, never sliding: on every page the agent opens it would drop again. */
+    @keyframes db-in {
+      from { opacity: 0; }
+      to { opacity: 1; }
     }
     .notch {
       display: flex;
@@ -130,12 +131,13 @@ type PageStatusPayload =
       height: 7px;
       border-radius: 999px;
       background: rgb(${GREEN});
-      box-shadow: 0 0 0 3px rgba(${GREEN}, 0.2), 0 0 10px rgba(${GREEN}, 0.8);
-      animation: db-breathe 1.6s ease-in-out infinite alternate;
+      box-shadow: 0 0 0 0 rgba(${GREEN}, 0.6);
+      animation: db-pulse 1.4s ease-out infinite;
     }
-    @keyframes db-breathe {
-      from { opacity: 0.45; }
-      to { opacity: 1; }
+    /* The agent at work: a ring that grows from the dot and fades, the notch itself still. */
+    @keyframes db-pulse {
+      from { box-shadow: 0 0 0 0 rgba(${GREEN}, 0.6); }
+      to { box-shadow: 0 0 0 8px rgba(${GREEN}, 0); }
     }
     .ask {
       margin: 10px 8px 4px 0;
@@ -270,6 +272,25 @@ type PageStatusPayload =
         inset 0 0 44px rgba(${GREEN}, 0.55),
         inset 0 0 150px rgba(${GREEN}, 0.24);
     }
+    /* Pixels along the edges, over the glow: square dots of the Doug green, in steps that thin out inward. */
+    .glow--working::after,
+    .glow--approval::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: repeating-conic-gradient(rgba(${GREEN}, 0.6) 0 25%, transparent 0 50%) 0 0 / 8px 8px;
+      --edge-steps: #000 0 4px, rgba(0, 0, 0, 0.5) 4px 8px, rgba(0, 0, 0, 0.2) 8px 12px, transparent 12px;
+      -webkit-mask-image:
+        linear-gradient(to right, var(--edge-steps)),
+        linear-gradient(to left, var(--edge-steps)),
+        linear-gradient(to bottom, var(--edge-steps)),
+        linear-gradient(to top, var(--edge-steps));
+      mask-image:
+        linear-gradient(to right, var(--edge-steps)),
+        linear-gradient(to left, var(--edge-steps)),
+        linear-gradient(to bottom, var(--edge-steps)),
+        linear-gradient(to top, var(--edge-steps));
+    }
     @keyframes db-glow {
       from { opacity: 0.6; }
       to { opacity: 1; }
@@ -353,12 +374,13 @@ type PageStatusPayload =
   }
 
   /** The notch's top line: the mark, DougBot, a breathing dot and what is happening, then one control. */
-  function topRow(status: string, control?: HTMLElement) {
+  /** The mark, a bold name (the agent's while it works, else DougBot), the dot and the words. */
+  function topRow(status: string, control?: HTMLElement, name = "DougBot") {
     const row = document.createElement("div");
     row.className = "row";
     const brand = document.createElement("span");
     brand.className = "brand";
-    brand.textContent = "DougBot";
+    brand.textContent = name;
     const dot = document.createElement("span");
     dot.className = "dot";
     const text = document.createElement("span");
@@ -379,6 +401,14 @@ type PageStatusPayload =
   }
 
   function renderWorking(agentName: string, statusText: string, stopText: string) {
+    // Each step says it again: the notch already up keeps its place and only its words change, so it doesn't blink.
+    const up = currentMode === "working" ? shadow?.querySelector<HTMLElement>(".wrap .notch[role=status]") : null;
+    if (up) {
+      const words = up.querySelector(".status");
+      if (words && words.textContent !== statusText) words.textContent = statusText;
+      up.setAttribute("aria-label", `DougBot · ${agentName}`);
+      return;
+    }
     currentMode = "working";
     ensureMounted();
     setVignetteTone("working");
@@ -391,6 +421,7 @@ type PageStatusPayload =
       topRow(
         statusText,
         button("btn-secondary btn-stop", stopText, () => send({ stop: true })),
+        agentName,
       ),
     );
     mountNotch(notch);

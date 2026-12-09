@@ -710,5 +710,25 @@
   },
   "cursorType": {
     "message": "Digitando"
+  },
+  "panelDougAuto": {
+    "message": "Doug Automático"
+  },
+  "panelDougAutoSub": {
+    "message": "O jeito mais rápido de usar o navegador"
+  },
+  "panelFindModel": {
+    "message": "Buscar modelo"
+  },
+  "panelModelAutoSub": {
+    "message": "O $BRAIN$ escolhe o modelo",
+    "placeholders": {
+      "brain": {
+        "content": "$1"
+      }
+    }
+  },
+  "agentOnTabs": {
+    "message": "está usando suas abas."
   }
 }

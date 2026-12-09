@@ -249,7 +249,8 @@ export function createAgents(deps: Deps) {
   const workingStatus = (name: string) => ({
     mode: "working" as const,
     agentName: name,
-    statusText: t("agentWorking", name),
+    // The notch says the name in bold, then only what it does: "Doug ● is using your tabs."
+    statusText: t("agentOnTabs"),
     stopText: t("agentStop"),
   });
 
