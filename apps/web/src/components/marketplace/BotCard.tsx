@@ -57,6 +57,7 @@ export function BotCard({
           w.count.skills(bot.skills.length),
           w.count.knowledge(bot.knowledge.length),
           w.count.uses(bot.installCount),
+          ...(bot.authorName ? [w.by(bot.authorName)] : []),
         ].join(" · ")}
       </p>
       <Tags tags={bot.tags} />

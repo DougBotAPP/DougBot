@@ -495,6 +495,7 @@ export function createApp(options: AppOptions) {
         marketplaceFeedRoutes({
           db: deps.db,
           signingKey: deps.config.MARKETPLACE_FEED_SIGNING_KEY,
+          review: deps.config.MARKETPLACE_FEED_REVIEW,
           rateLimiter: deps.adapters.rateLimiter,
           trustedProxies: deps.config.TRUSTED_PROXIES,
           log,
