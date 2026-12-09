@@ -70,6 +70,7 @@ import { grantedScopeKeys, isAllowed, toolAccess } from "../tools/scopes";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
 import { holdForVaultContact } from "../vault/contact-ask";
 import type { VaultDeps } from "../vault/service";
+import { asksForWhatsAppWeb, isWhatsAppWeb, WHATSAPP_PAGE_FIRST, whatsappPageWay } from "../whatsapp/web-first";
 import { personCardPlace } from "../works";
 import { getBrowserProfile, runBrowserProfile } from "./profiles";
 import { agentBrowserStatus, browserUnavailableText } from "./status";
@@ -939,7 +940,13 @@ async function browserUrl(hub: MachineCaller, machineId: string, agent: { id: st
 }
 
 export function createBrowserHandoffToolSource(
-  deps: { pubsub?: PubSub; machines?: { hub: MachineCaller }; vault?: VaultDeps } = {},
+  deps: {
+    pubsub?: PubSub;
+    machines?: { hub: MachineCaller };
+    vault?: VaultDeps;
+    /** The server has a WhatsApp gateway: WhatsApp's QR code is scanned on its page, never on the agent's screen. */
+    whatsappPage?: boolean;
+  } = {},
 ): ToolSource {
   const hub = deps.machines?.hub;
   /** The computer a request goes to, or why it can't be asked there. */
@@ -969,11 +976,19 @@ export function createBrowserHandoffToolSource(
     },
   };
 
+  async function whatsappRefusal(ctx: ToolContext): Promise<ToolOutput | null> {
+    const way = await whatsappPageWay(ctx, Boolean(deps.whatsappPage)).catch(() => null);
+    return way ? { content: way, isError: true, data: { code: WHATSAPP_PAGE_FIRST } } : null;
+  }
+
   async function ask(screen: ScreenKind, input: Record<string, unknown>, ctx: ToolContext): Promise<ToolOutput> {
     const s = SCREENS[screen];
     const instructions = String(input.instructions ?? "").trim();
     if (!instructions) return { content: "Say what the person should do.", isError: true };
     if (namesOwnApp(instructions)) return { content: ownAppRefusal(ctx.orgId), isError: true };
+    // WhatsApp's sign-in (its QR code) belongs on the workspace's WhatsApp page (docs/adr/doug-0001-whatsapp-numbers.md).
+    const whatsapp = asksForWhatsAppWeb(instructions) ? await whatsappRefusal(ctx) : null;
+    if (whatsapp) return whatsapp;
     // The right hand's screen is the seat its run works in (ADR 0175), whose browser shows on its desktop.
     const person = await screenPersonOf(ctx.db, ctx);
     /** The person whose own seat it is: only they are asked onto it. Null for an agent's screen and the shared seat's. */
@@ -1019,6 +1034,8 @@ export function createBrowserHandoffToolSource(
       const agent = await getAgentCached(ctx.db, ctx.orgId, ctx.agentId);
       const url = agent && (await browserUrl(hub, place.machineId, { id: agent.id, handle: agent.handle }));
       if (url && namesOwnApp(url)) return { content: ownAppRefusal(ctx.orgId), isError: true };
+      const onWhatsApp = url && isWhatsAppWeb(url) ? await whatsappRefusal(ctx) : null;
+      if (onWhatsApp) return onWhatsApp;
     }
     const [run] = await ctx.db
       .select()

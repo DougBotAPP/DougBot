@@ -25,6 +25,7 @@ import {
   whatsappPhotoUrl,
 } from "@dougbot/client";
 import { formatClock } from "@dougbot/client/lib/format";
+import { mediaKindOf } from "@dougbot/client/lib/whatsapp-media-kind";
 import { useQueryClient } from "@tanstack/react-query";
 import * as Clipboard from "expo-clipboard";
 import * as DocumentPicker from "expo-document-picker";
@@ -1066,7 +1067,7 @@ const Bubble = memo(function Bubble({
   const [gone, setGone] = useState(false);
   const mine = m.fromMe;
   const album = row.type === "album";
-  const shape = album ? "album" : gone ? "row" : m.kind === "video" && m.file ? "video" : fileShape(m);
+  const shape = album ? "album" : gone ? "row" : mediaKindOf(m) === "video" && m.file ? "video" : fileShape(m);
   const { colors, scheme } = useTheme();
   // The redesign's glass: mine #232524 with its rim in dark, pale green glass in light; theirs the neutral glass.
   const glass = bubbleGlass(scheme, mine);

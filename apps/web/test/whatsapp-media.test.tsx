@@ -4,7 +4,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import type { ApiClient, WhatsAppAccount, WhatsAppChat, WhatsAppMessage } from "@dougbot/client";
-import { cleanup, within } from "@testing-library/react";
+import { act, cleanup, within } from "@testing-library/react";
 import { atRule, builtCss, declarations, topLevel } from "./built-css";
 import { createFakeApi, ORG_ID, seedState } from "./fake-api";
 import { renderApp, settle } from "./render";
@@ -87,6 +87,25 @@ const MESSAGES = [
   message("m-voice", "audio", { mimeType: "audio/ogg", fileName: null, seconds: 6 }, "2026-11-21T10:03:00.000Z", {
     wave: [10, 40, 80, 60, 20, 90, 30],
   }),
+  // Sent "as a file" (an iPhone's documents): a photo, a video and a PDF.
+  message(
+    "m-doc-jpg",
+    "document",
+    { mimeType: "image/jpeg", fileName: "IMG_1.JPG", seconds: null },
+    "2026-11-21T10:04:00.000Z",
+  ),
+  message(
+    "m-doc-mov",
+    "document",
+    { mimeType: "video/quicktime", fileName: "IMG_2.MOV", seconds: null },
+    "2026-11-21T10:05:00.000Z",
+  ),
+  message(
+    "m-doc-pdf",
+    "document",
+    { mimeType: "application/pdf", fileName: "Proposta.pdf", seconds: null },
+    "2026-11-21T10:06:00.000Z",
+  ),
 ];
 
 async function go(open: WhatsAppChat = chat) {
@@ -124,9 +143,13 @@ describe("WhatsApp media in the web conversation", () => {
 
   test("the photo and the video are whole, in their own shape; the video plays in the bubble with its controls", async () => {
     await go();
-    const photo = document.querySelector<HTMLImageElement>(".wa-bubble__pic > img");
-    expect(photo?.getAttribute("src")).toContain("/messages/m-photo/file");
-    const video = document.querySelector<HTMLVideoElement>("video.wa-bubble__video");
+    const photo = [...document.querySelectorAll<HTMLImageElement>(".wa-bubble__pic > img")].find((i) =>
+      i.getAttribute("src")?.includes("/messages/m-photo/file"),
+    );
+    expect(photo).toBeTruthy();
+    const video = [...document.querySelectorAll<HTMLVideoElement>("video.wa-bubble__video")].find((v) =>
+      v.getAttribute("src")?.includes("/messages/m-video/file"),
+    );
     expect(video?.hasAttribute("controls")).toBe(true);
     expect(video?.hasAttribute("playsinline")).toBe(true);
     expect(video?.getAttribute("preload")).toBe("metadata");
@@ -145,6 +168,26 @@ describe("WhatsApp media in the web conversation", () => {
     expect(media.find(([p]) => p === "max-width")?.[1]).not.toContain("%");
     const voice = declarations(css, ".wa-bubble__voice.ac-voice");
     expect(voice).toContainEqual(["width", "296px"]);
+  });
+
+  test("a photo and a video sent as documents show as WhatsApp shows them; a PDF stays a download", async () => {
+    await go();
+    const pictures = [...document.querySelectorAll<HTMLImageElement>(".wa-bubble__pic > img")].map((i) => i.src);
+    expect(pictures.some((src) => src.includes("/messages/m-doc-jpg/file"))).toBe(true);
+    const movie = [...document.querySelectorAll<HTMLVideoElement>("video.wa-bubble__video")].find((v) =>
+      v.src.includes("/messages/m-doc-mov/file"),
+    );
+    expect(movie?.hasAttribute("controls")).toBe(true);
+    const links = () => [...document.querySelectorAll<HTMLAnchorElement>("a.wa-bubble__file")];
+    expect(links().map((a) => a.textContent)).toEqual([expect.stringContaining("Proposta.pdf")]);
+    // A video this browser can't play is its download again, never "gone": the file is there.
+    act(() => {
+      movie?.dispatchEvent(new Event("error"));
+    });
+    await settle(2);
+    expect(
+      links().some((a) => a.textContent?.includes("IMG_2.MOV") && a.href.includes("/messages/m-doc-mov/file")),
+    ).toBe(true);
   });
 });
 

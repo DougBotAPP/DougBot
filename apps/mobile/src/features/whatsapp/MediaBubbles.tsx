@@ -1,4 +1,5 @@
 import { type WhatsAppMessage, whatsappFileUrl, whatsappThumbUrl } from "@dougbot/client";
+import { mediaKindOf } from "@dougbot/client/lib/whatsapp-media-kind";
 import { Image } from "expo-image";
 import { memo, useMemo, useState } from "react";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
@@ -187,7 +188,7 @@ export const AlbumGrid = memo(function AlbumGrid({
   return (
     <View style={[styles.grid, { width: MEDIA_W }]} accessibilityLabel={w.media.album(messages.length)}>
       {shown.map((m, i) => {
-        const video = m.kind === "video";
+        const video = mediaKindOf(m) === "video";
         const source = ownFile((base) =>
           video && m.thumb
             ? whatsappThumbUrl(orgId, accountId, m.id, base)

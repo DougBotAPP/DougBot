@@ -1,4 +1,5 @@
 import type { WhatsAppAccount, WhatsAppChat, WhatsAppMessage } from "@dougbot/client";
+import { mediaKindOf } from "@dougbot/client/lib/whatsapp-media-kind";
 import { type WhatsAppSenderFacts, whatsappSender } from "@dougbot/client/lib/whatsapp-runs";
 import type { WhatsAppWords } from "./words";
 
@@ -57,9 +58,11 @@ export function fileShape(message: Pick<WhatsAppMessage, "kind" | "file" | "medi
   if (message.kind === "text" || message.kind === "deleted") return null;
   // Nothing to fetch (WhatsApp told no file, or kept none): the row names it.
   if (!message.media || !message.file) return "row";
-  if (message.kind === "image") return "picture";
-  if (message.kind === "sticker") return "sticker";
-  if (message.kind === "audio") return "audio";
+  // A photo or a sound sent as a document shows as what it is (`mediaKindOf`).
+  const kind = mediaKindOf(message);
+  if (kind === "image") return "picture";
+  if (kind === "sticker") return "sticker";
+  if (kind === "audio") return "audio";
   return "row";
 }
 

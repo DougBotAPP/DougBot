@@ -27,6 +27,7 @@ import {
 import { formatBytes } from "@dougbot/client/lib/files";
 import { clockAt, dayLabel, formatTime } from "@dougbot/client/lib/format";
 import { linkParts } from "@dougbot/client/lib/text-links";
+import { documentAsMedia, mediaKindOf } from "@dougbot/client/lib/whatsapp-media-kind";
 import { whatsappSender } from "@dougbot/client/lib/whatsapp-runs";
 import {
   Avatar,
@@ -327,21 +328,25 @@ function FileView({
   transcribing?: boolean;
   w: WhatsAppWords;
 }) {
-  const [gone, setGone] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [transcriptOpen, setTranscriptOpen] = useState(true);
-  const kind = message.kind as keyof typeof KIND_ICONS;
+  // A photo, video or sound sent as a document shows as what it is (`mediaKindOf`); one this browser can't play is
+  // its download again, never "gone": the file is there.
+  const asMedia = documentAsMedia(message);
+  const gone = failed && !asMedia;
+  const kind = (asMedia && failed ? message.kind : mediaKindOf(message)) as keyof typeof KIND_ICONS;
   const name = message.media?.fileName ?? w.kind[kind as keyof WhatsAppWords["kind"]];
   if (message.file && !gone && (kind === "image" || kind === "sticker")) {
     return (
       <button type="button" className="wa-bubble__pic" data-kind={kind} aria-label={w.openPicture} onClick={onOpen}>
-        <img src={url} alt={name} loading="lazy" onError={() => setGone(true)} />
+        <img src={url} alt={name} loading="lazy" onError={() => setFailed(true)} />
       </button>
     );
   }
   if (message.file && !gone && kind === "audio") {
     return (
       <div className="wa-audio">
-        <WhatsAppVoice message={message} url={url} onGone={() => setGone(true)} />
+        <WhatsAppVoice message={message} url={url} onGone={() => setFailed(true)} />
         {message.body ? (
           <div className="wa-audio__words">
             <div className="wa-audio__words-head">
@@ -385,7 +390,7 @@ function FileView({
         controls
         playsInline
         preload="metadata"
-        onError={() => setGone(true)}
+        onError={() => setFailed(true)}
       />
     );
   }
@@ -419,7 +424,7 @@ function ViewerItem({
   thumbUrl?: string;
   w: WhatsAppWords;
 }) {
-  if (message.kind === "video") {
+  if (mediaKindOf(message) === "video") {
     return (
       // biome-ignore lint/a11y/useMediaCaption: a video someone sent has no captions to offer
       <video
@@ -474,7 +479,7 @@ function Viewer({
     <Dialog
       open
       onOpenChange={(open) => !open && onClose()}
-      title={kindName(item.kind, w)}
+      title={kindName(mediaKindOf(item), w)}
       subtitle={items.length > 1 ? w.lightbox.position(found + 1, items.length) : undefined}
       closeLabel={w.connectDialog.close}
       width={960}
@@ -750,7 +755,7 @@ function Conversation({
   );
   const byId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
   const gallery = useMemo(
-    () => messages.filter((m) => (m.kind === "image" || m.kind === "video") && m.file),
+    () => messages.filter((m) => (mediaKindOf(m) === "image" || mediaKindOf(m) === "video") && m.file),
     [messages],
   );
   const latestInboundId = useMemo(() => {
