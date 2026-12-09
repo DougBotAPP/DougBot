@@ -169,7 +169,11 @@ test("headed: maximized on the agent's display, no automation bars, the debuggin
   expect(args.some((a) => a.startsWith("--window-size"))).toBe(false);
   // Its windows' class is the dock's Browser's, so the dock shows them on Browser.
   expect(args).toContain("--class=agentes-browser");
-  expect(args.at(-1)).toBe("about:blank");
+  // On nothing, Chrome's own new tab: the desktop's wallpaper names the agent (docs/adr/doug-0163-agent-wallpaper.md).
+  expect(args.at(-1)).toBe("chrome://newtab/");
+  expect(chromeLaunchArgs(VERSION, "/p", "linux", null, true, "about:blank", 0, "/s/agentes-start.html").at(-1)).toBe(
+    "chrome://newtab/",
+  );
   expect(chromeLaunchArgs(VERSION, "/p", "linux", null, true, "https://shop.example/cart").at(-1)).toBe(
     "https://shop.example/cart",
   );

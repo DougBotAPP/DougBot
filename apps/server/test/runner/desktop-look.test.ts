@@ -21,11 +21,13 @@ import {
   lookFiles,
   lookId,
   lookSettings,
+  lookSvg,
   lookTheme,
   T3_CODE_WM_CLASS,
   TERMINAL_NOTE_ENV,
   t3Code,
 } from "../../runner/desktop-look";
+import { fitSize, textEms } from "../../runner/desktop-wallpaper";
 import { removeDirs, tempDir } from "./helpers";
 
 // Each case runs real shell scripts and waits on fake desktop processes: under a full-suite load they pass 5 s.
@@ -683,14 +685,73 @@ test("files that change come with a new LOOK_VERSION: desktops that have the loo
   const hash = createHash("sha256");
   for (const theme of ["orchis", "stock"] as const) {
     for (const dock of ["docklike", "panel"] as const) {
-      for (const f of lookFiles("/HOME", look({ theme, dock }))) hash.update(f.path).update(f.data);
+      for (const svg of [false, true]) {
+        for (const f of lookFiles("/HOME", look({ theme, dock, svg }))) hash.update(f.path).update(f.data);
+      }
     }
   }
   // Changed the look on purpose? Bump LOOK_VERSION and put the new hash here.
   expect({ version: LOOK_VERSION, files: hash.digest("hex").slice(0, 16) }).toEqual({
-    version: 10,
-    files: "af7b0242099781cf",
+    version: 11,
+    files: "7b5fa4e9a640b30a",
   });
+});
+
+test("the agent's own wallpaper where gdk-pixbuf reads SVG: whose computer, in its language; its bot, name, handle, role", () => {
+  const loader = "/usr/lib/x86_64-linux-gnu/gdk-pixbuf-2.0/2.10.0/loaders/libpixbufloader-svg.so";
+  expect(lookSvg((f) => f === loader)).toBe(true);
+  expect(lookSvg(() => false)).toBe(false);
+  const home = "/home/ag-01a142cb";
+  const bot = { role: "Atendimento <VIP>", look: { shape: "hexagono", color: "#ff5a8a", eyes: "wide" } };
+  const o = look({ svg: true, agent: { handle: "ada", name: 'Ada <&> "Ops"' }, bot });
+  expect(textOf(home, o, `${XFCONF}/xfce4-desktop.xml`)).toContain(
+    `<property name="last-image" type="string" value="${home}/.local/share/agentes/wallpaper.svg"/>`,
+  );
+  expect(paths(home, o)).not.toContain(".local/share/agentes/wallpaper.png");
+  const svg = textOf(home, o, ".local/share/agentes/wallpaper.svg");
+  // The desktop's size, shown 1:1 as the picture was; the signature cut from the look's picture.
+  expect(svg).toContain(`width="${DESKTOP_SIZE.width}" height="${DESKTOP_SIZE.height}"`);
+  const picture = /xlink:href="data:image\/png;base64,([^"]+)"/.exec(svg)?.[1] ?? "";
+  expect(Buffer.from(picture, "base64").equals(readFileSync(path.join(ASSETS, "desktop-wallpaper.png")))).toBe(true);
+  // The text is the markup's, whatever it holds.
+  expect(svg).toContain(">Ada &lt;&amp;&gt; &quot;Ops&quot;</text>");
+  expect(svg).toContain(">@ada  ·  Atendimento &lt;VIP&gt;</text>");
+  // Whose computer this is, in the responsible person's language (English when none is known).
+  expect(svg).toContain(">THIS COMPUTER BELONGS TO</text>");
+  const words = (locale: string) =>
+    textOf(home, look({ ...o, bot: { ...bot, locale } }), ".local/share/agentes/wallpaper.svg");
+  expect(words("pt-BR")).toContain(">ESSE É O COMPUTADOR DE</text>");
+  expect(words("ja")).toContain(">このコンピューターの持ち主</text>");
+  expect(words("pt-BR")).not.toContain("THIS COMPUTER BELONGS TO");
+  // Its bot in the color picked for it, the stage lit in it; a bot and its reflection.
+  expect(svg).toContain('fill="#ff5a8a"');
+  expect(svg).toContain("rgba(255,90,138,");
+  expect(svg.match(/viewBox="0 0 100 100"/g)).toHaveLength(2);
+  // Another look, another wallpaper (and look id): a desktop that runs gets it again.
+  expect(lookId(home, o)).not.toBe(
+    lookId(home, look({ ...o, bot: { ...bot, look: { ...bot.look, color: "#7a5cff" } } })),
+  );
+  // The team's right hand is the Doug, whatever its name: his green.
+  const doug = textOf(
+    home,
+    look({ svg: true, agent: { handle: "rh", name: "Ana" }, bot: { rightHand: true } }),
+    ".local/share/agentes/wallpaper.svg",
+  );
+  expect(doug).not.toBe(
+    textOf(home, look({ svg: true, agent: { handle: "rh", name: "Ana" } }), ".local/share/agentes/wallpaper.svg"),
+  );
+  // Without the loader, the picture as it is, with no name.
+  expect(paths(home, look())).toContain(".local/share/agentes/wallpaper.png");
+  expect(paths(home, look())).not.toContain(".local/share/agentes/wallpaper.svg");
+});
+
+test("the wallpaper's name fits the screen: 88 px for a short one, smaller as it grows, 28 px at least", () => {
+  expect(fitSize("Ada", 1040, 88, 28)).toBe(88);
+  const long = fitSize("Assistente de Atendimento ao Cliente", 1040, 88, 28);
+  expect(long).toBeLessThan(88);
+  expect(long * textEms("Assistente de Atendimento ao Cliente")).toBeLessThanOrEqual(1040);
+  expect(textEms("客服助理")).toBe(4);
+  expect(fitSize("W".repeat(200), 1040, 88, 28)).toBe(28);
 });
 
 test("the theme and the dock: what the computer has (Orchis with gdk-pixbuf's SVG loader; docklike's entry and module)", () => {

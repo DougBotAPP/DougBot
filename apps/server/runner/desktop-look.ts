@@ -8,6 +8,7 @@ import MARK_BASE64 from "./assets/desktop-mark.png.b64" with { type: "text" };
 import TERMINAL_BASE64 from "./assets/desktop-terminal.png.b64" with { type: "text" };
 import WALLPAPER_BASE64 from "./assets/desktop-wallpaper.png.b64" with { type: "text" };
 import KEEPER_SOURCE from "./desktop-keeper.py" with { type: "text" };
+import { type WallpaperBot, wallpaperSvg } from "./desktop-wallpaper";
 import { shQuote } from "./install-script";
 import { xmlEscape, xmlUnescape } from "./xml";
 
@@ -17,6 +18,9 @@ import { xmlEscape, xmlUnescape } from "./xml";
  * apps menu, then Browser, Files and Terminal with the look's own icons; Browser with Chrome's own where Chrome is
  * installed, since it opens the agent's Chrome; then T3 Code on a programmer's desktop, ADR 0058 §15 addendum
  * 2026-11-24), one workspace, no top panel and no desktop icons, Orchis's light theme where it is installed.
+ * Where gdk-pixbuf reads SVG, the wallpaper is the agent's own, its bot from its avatar and its name
+ * (`wallpaperSvg`), so its Chrome there opens on Chrome's own new tab rather than a page with its name
+ * (docs/adr/doug-0163-agent-wallpaper.md).
  *
  * - It is XFCE's own settings, written into the desktop session's HOME only (the agent's own home in system
  *   mode, `<agent folder>/.agentes/home` otherwise), by the agent's own process (`LOOK_SCRIPT`): never the
@@ -39,7 +43,7 @@ import { xmlEscape, xmlUnescape } from "./xml";
  */
 
 /** Bumped whenever what `lookFiles` writes changes. */
-export const LOOK_VERSION = 10;
+export const LOOK_VERSION = 11;
 
 /** Orchis's light theme (GTK and xfwm4), else GTK's Adwaita and xfwm4's Default. */
 export type LookTheme = "orchis" | "stock";
@@ -64,12 +68,19 @@ export const lookTheme = (exists: (path: string) => boolean): LookTheme =>
 export const lookDock = (exists: (path: string) => boolean): LookDock =>
   exists(DOCKLIKE) && DOCKLIKE_MODULES.some(exists) ? "docklike" : "panel";
 
+/** Whether xfdesktop can show an SVG wallpaper (the agent's own, with its name): gdk-pixbuf's SVG loader. */
+export const lookSvg = (exists: (path: string) => boolean) => SVG_LOADERS.some(exists);
+
 /** What a desktop's look depends on besides its HOME. */
 export interface LookOptions {
   theme: LookTheme;
   dock: LookDock;
-  /** The terminal's prompt and title show its name. */
+  /** The terminal's prompt and title show its name, and so does the wallpaper where it can (`svg`). */
   agent: Pick<AgentScope, "name" | "handle">;
+  /** gdk-pixbuf's SVG loader is installed (`lookSvg`): the wallpaper is the agent's own, its bot and name on it. */
+  svg?: boolean;
+  /** What draws its bot on that wallpaper, from the server's list of the computer's agents; none: from its name. */
+  bot?: WallpaperBot | null;
   /** The session's shell (`SHELL`): the prompt is bash's, so any other shell keeps its own. */
   shell: string;
   /** What Browser runs: this runner's `desktop-browser` with the desktop's socket (`desktop-browser.ts`). */
@@ -383,7 +394,7 @@ inactiveIndicatorStyle=5
 `;
 
 /** One workspace, the wallpaper zoomed (an image of the screen's size: 1:1) over the stage's tone (#0A0A0A), no icons. */
-const backdrop = (home: string) => `<?xml version="1.0" encoding="UTF-8"?>
+const backdrop = (home: string, wallpaper: string) => `<?xml version="1.0" encoding="UTF-8"?>
 
 <channel name="xfce4-desktop" version="1.0">
   <property name="last-settings-migration-version" type="uint" value="1"/>
@@ -401,7 +412,7 @@ const backdrop = (home: string) => `<?xml version="1.0" encoding="UTF-8"?>
             <value type="double" value="1.000000"/>
           </property>
           <property name="image-style" type="int" value="5"/>
-          <property name="last-image" type="string" value="${xmlEscape(`${home}/${LOOK_DIR}/wallpaper.png`)}"/>
+          <property name="last-image" type="string" value="${xmlEscape(`${home}/${LOOK_DIR}/${wallpaper}`)}"/>
         </property>
       </property>
     </property>
@@ -675,7 +686,7 @@ export function lookFiles(home: string, o: LookOptions): LookFile[] {
         ]);
   const files: [string, string | Buffer][] = [
     [`${XFCONF}/xfce4-panel.xml`, panel(home, o.dock, coding)],
-    [`${XFCONF}/xfce4-desktop.xml`, backdrop(home)],
+    [`${XFCONF}/xfce4-desktop.xml`, backdrop(home, o.svg ? "wallpaper.svg" : "wallpaper.png")],
     [`${XFCONF}/xfwm4.xml`, windowManager(o.theme)],
     [`${XFCONF}/xsettings.xml`, settings(o.theme)],
     [`${XFCONF}/xfce4-terminal.xml`, terminal(home, bash)],
@@ -700,7 +711,9 @@ export function lookFiles(home: string, o: LookOptions): LookFile[] {
     [KEEPER_FILE, KEEPER_SOURCE],
     [KEEPER_SETTINGS, keeperSettings()],
     [KEEPER_AUTOSTART, keeperAutostart(home)],
-    [`${LOOK_DIR}/wallpaper.png`, WALLPAPER],
+    o.svg
+      ? [`${LOOK_DIR}/wallpaper.svg`, wallpaperSvg({ ...o.agent, ...o.bot }, desktopName(o.agent))]
+      : [`${LOOK_DIR}/wallpaper.png`, WALLPAPER],
     [`${LOOK_DIR}/mark.png`, MARK],
     ...Object.entries(APP_ICONS).map(([name, data]): [string, Buffer] => [`${LOOK_DIR}/${name}`, data]),
   ];

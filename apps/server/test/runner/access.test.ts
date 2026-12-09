@@ -8,6 +8,7 @@ import {
   addFolder,
   allowedFor,
   checkFolder,
+  parseAgents,
   reduceAccess,
   refusedFolder,
   removeFolder,
@@ -303,4 +304,27 @@ test("pending requests: kept 24 h, expired ones come out with their decision", (
   expect(store.undelivered()).toEqual([{ requestId: "req-00000001", decision: "expired" }]);
   store.delivered(["req-00000001"]);
   expect(store.undelivered()).toEqual([]);
+});
+
+test("the agents' list keeps what draws each bot on its desktop's wallpaper, checked and cut (doug-0163)", () => {
+  const [ada, bad] = parseAgents([
+    {
+      id: "a",
+      handle: "ada",
+      name: "Ada",
+      role: "x".repeat(500),
+      rightHand: true,
+      look: { color: "#ff5a8a", shape: "hexagono", extra: 1 },
+    },
+    { id: "b", handle: "bo", name: "Bo", role: 7, rightHand: "yes", look: { shape: 3 } },
+  ]);
+  expect(ada).toEqual({
+    id: "a",
+    handle: "ada",
+    name: "Ada",
+    role: "x".repeat(120),
+    rightHand: true,
+    look: { color: "#ff5a8a", shape: "hexagono" },
+  });
+  expect(bad).toEqual({ id: "b", handle: "bo", name: "Bo" });
 });

@@ -747,6 +747,8 @@ export async function updateAgent(
   const machineRelevant =
     (stored.name !== undefined && !sameAgentValue(current.name, stored.name)) ||
     (handle !== undefined && handle !== current.handle) ||
+    // Its role draws its bot on its desktop's wallpaper and pins T3 Code on a programmer's dock (doug-0163).
+    (stored.role !== undefined && !sameAgentValue(current.role, stored.role)) ||
     (owner !== undefined && owner !== current.ownerUserId);
   let agent: Agent | undefined;
   try {

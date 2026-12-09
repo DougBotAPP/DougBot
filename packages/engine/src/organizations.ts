@@ -953,7 +953,8 @@ export async function setMyLocale(db: Database, userId: string, locale: UserLoca
     await tx.update(users).set({ locale, localeAuto: auto }).where(eq(users.id, userId));
     await enqueueAccountContact(tx, userId);
   });
-  // Runners render each agent's browser start page in its responsible person's language.
+  // Runners render each agent's browser start page and desktop wallpaper (doug-0163) in its responsible person's
+  // language.
   if (pubsub) {
     const orgs = await db.selectDistinct({ id: agents.orgId }).from(agents).where(eq(agents.ownerUserId, userId));
     const { publishMachineAgentsChanged } = await import("./machines");

@@ -209,3 +209,24 @@ export const XCODE_PROMPT: Record<AppLocale, string> = {
   pl: "DougBot chce użyć Xcode, aby połączyć iPhone'y.",
   ru: "DougBot хочет использовать Xcode, чтобы подключать iPhone.",
 };
+
+/**
+ * The line over the name on an agent's desktop wallpaper (doug-0163), in its responsible person's language: said
+ * before the name, so each language words it to stand above one (its owner, where the name can't follow).
+ */
+export const WALLPAPER_WORDS: Record<AppLocale, string> = {
+  en: "THIS COMPUTER BELONGS TO",
+  "pt-BR": "ESSE É O COMPUTADOR DE",
+  es: "ESTA ES LA COMPUTADORA DE",
+  fr: "VOICI L'ORDINATEUR DE",
+  de: "DAS IST DER COMPUTER VON",
+  it: "QUESTO È IL COMPUTER DI",
+  nl: "DIT IS DE COMPUTER VAN",
+  ja: "このコンピューターの持ち主",
+  ko: "이 컴퓨터의 주인",
+  "zh-Hans": "这台电脑的主人",
+  id: "INI KOMPUTER MILIK",
+  tr: "BU BİLGİSAYARIN SAHİBİ",
+  pl: "WŁAŚCICIEL TEGO KOMPUTERA",
+  ru: "ВЛАДЕЛЕЦ ЭТОГО КОМПЬЮТЕРА",
+};
