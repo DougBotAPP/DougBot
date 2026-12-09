@@ -32,6 +32,21 @@ export function setStopChildrenBeforeUpdate(stop: () => Promise<void>): void {
 /** Calls `stopChildrenBeforeUpdate` (exported for the entry's own quit and for the tests). */
 export const stopChildrenBeforeUpdate = (): Promise<void> => stopChildren();
 
+/** Who else follows a download besides Preferences: the server windows' card (`app-update.ts`). */
+export interface UpdateWatcher {
+  progress(transferred: number, total: number | null): void;
+  /** The download is whole and the app is about to close and open again. */
+  reopening(): void;
+}
+
+const watchers = new Set<UpdateWatcher>();
+
+/** Follows every install's progress; the returned function stops. */
+export function watchUpdate(watcher: UpdateWatcher): () => void {
+  watchers.add(watcher);
+  return () => watchers.delete(watcher);
+}
+
 let provided: UpdaterModule | null = null;
 
 /** For tests: stands in for `electron-updater` (which needs Electron); null puts the real one back. */
@@ -65,7 +80,17 @@ export function progressStep(transferred: number, total: number | null): number 
  * app again. Resolves false when there is nothing newer to install; rejects with "cancelled" when Cancel dropped the
  * check or the download.
  */
-export async function installUpdate(): Promise<boolean> {
+export function installUpdate(): Promise<boolean> {
+  // One install at a time: Preferences, the window's card and the night's install share the one under way.
+  running ??= install().finally(() => {
+    running = null;
+  });
+  return running;
+}
+
+let running: Promise<boolean> | null = null;
+
+async function install(): Promise<boolean> {
   cancelRequested = false;
   const { autoUpdater, CancellationToken } = await updater();
   const token = new CancellationToken();
@@ -77,6 +102,7 @@ export async function installUpdate(): Promise<boolean> {
     if (said === step) return;
     said = step;
     emitTo("prefs", PROGRESS_EVENT, [progress.transferred, total]);
+    for (const watcher of watchers) watcher.progress(progress.transferred, total);
   };
   autoUpdater.on("download-progress", onProgress);
   try {
@@ -99,6 +125,7 @@ export async function installUpdate(): Promise<boolean> {
     cancelToken = null;
   }
   // The new app starts the server here's new version; one started at login stays in the background.
+  for (const watcher of watchers) watcher.reopening();
   await stopChildren();
   autoUpdater.quitAndInstall(false, true);
   return true;
