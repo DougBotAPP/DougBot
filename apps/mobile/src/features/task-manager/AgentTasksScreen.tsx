@@ -11,8 +11,9 @@ import {
 import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, RefreshControl, StyleSheet, View } from "react-native";
-import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from "react-native-reanimated";
-import { EmptyState, haptics, Icon, SCREEN_X, SkeletonList, Text, useReducedMotion } from "@/ui";
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
+import { EmptyState, haptics, Icon, SCREEN_X, SkeletonList, Text } from "@/ui";
+import { useOpenMotion } from "@/ui/motion/light";
 import { router } from "@/ui/navigation";
 import { AgentFace, OpensAgent } from "../shared/Face";
 import { useColors, useDirectory, useNow, usePullRefresh } from "../shared/hooks";
@@ -47,11 +48,10 @@ function AgentTasks({ agentId, from }: { agentId: string; from: Place | null }) 
   const { stopping, stop } = useStopper();
   const { view, doneToday, query } = useAgentTasks(agentId, { here: from, stopping });
   const pull = usePullRefresh(query.refetch);
-  // Tasks that start or end while the person watches fade, and the rest slide into place; nothing moves with reduced
-  // motion.
-  const reduced = useReducedMotion();
-  const fade = reduced ? {} : { entering: FadeIn.duration(160), exiting: FadeOut.duration(120) };
-  const layout = reduced ? undefined : LinearTransition.duration(220);
+  // Tasks that start or end while the person watches fade, and the rest slide into place on the open spring.
+  const moves = useOpenMotion();
+  const fade = { entering: moves.in, exiting: moves.out };
+  const layout = moves.slide;
   const name = dir.nameOf({ type: "agent", id: agentId }) || t("channel.unknownAgent");
   const rows = view?.rows ?? [];
   const hidden = hiddenCount(query.data?.hidden, agentId);

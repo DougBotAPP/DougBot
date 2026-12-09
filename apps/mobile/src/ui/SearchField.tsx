@@ -9,9 +9,10 @@ import {
   type TextInputProps,
   View,
 } from "react-native";
-import Animated, { FadeInRight, FadeOutRight, LinearTransition } from "react-native-reanimated";
+import Animated from "react-native-reanimated";
 import { focusRim, glassLook } from "./glass-look";
 import { Icon } from "./Icon";
+import { useOpenMotion } from "./motion/light";
 import { searchCancelVisible } from "./searchMode";
 import { systemText } from "./Text";
 import { useTheme } from "./theme";
@@ -47,7 +48,8 @@ export function SearchField({
   onBlur,
   ...rest
 }: SearchFieldProps) {
-  const { colors, reducedMotion, scheme } = useTheme();
+  const { colors, scheme } = useTheme();
+  const open = useOpenMotion();
   const look = glassLook(scheme, raised ? "card" : "well");
   const [focused, setFocused] = useState(false);
   const rim = focused ? focusRim(scheme) : look.rim;
@@ -65,7 +67,7 @@ export function SearchField({
   return (
     <View style={{ flexDirection: "row", alignItems: "center" }}>
       <Animated.View
-        layout={reducedMotion ? undefined : LinearTransition.duration(220)}
+        layout={open.slide}
         style={{
           flex: 1,
           flexDirection: "row",
@@ -117,10 +119,7 @@ export function SearchField({
         ) : null}
       </Animated.View>
       {cancelShown ? (
-        <Animated.View
-          entering={reducedMotion ? undefined : FadeInRight.duration(220)}
-          exiting={reducedMotion ? undefined : FadeOutRight.duration(180)}
-        >
+        <Animated.View entering={open.fromEnd} exiting={open.toEnd}>
           <Pressable
             onPress={cancel}
             accessibilityRole="button"

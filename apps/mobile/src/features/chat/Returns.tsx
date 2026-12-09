@@ -5,8 +5,9 @@ import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, Text as RNText, StyleSheet, View } from "react-native";
-import Animated, { Easing, FadeIn, FadeOut } from "react-native-reanimated";
-import { Card, CHROME_MAX_SCALE, Icon, IconButton, Row, Text, useReducedMotion, useTheme, useToast } from "@/ui";
+import Animated from "react-native-reanimated";
+import { Card, CHROME_MAX_SCALE, Icon, IconButton, Row, Text, useTheme, useToast } from "@/ui";
+import { useOpenMotion } from "@/ui/motion/light";
 import { AgentFace, Face } from "../shared/Face";
 import { useDirectory, useNow, useOrgId } from "../shared/hooks";
 import { SheetTitle } from "../shared/PromptForm";
@@ -33,7 +34,7 @@ export function ReturnLine({ returns, onOpen }: { returns: PendingReturn[]; onOp
   const { t, i18n } = useTranslation();
   const dir = useDirectory();
   const { colors: c } = useTheme();
-  const reduced = useReducedMotion();
+  const fades = useOpenMotion();
   // "amanhã às 09:00" turns into "às 09:00" 12 h before.
   const now = useNow(60_000);
   // What the words have, what the sentence and her words take unshrunk (measured off the line): hers show only whole.
@@ -64,11 +65,7 @@ export function ReturnLine({ returns, onOpen }: { returns: PendingReturn[]; onOp
   ));
   return (
     <View style={styles.dock}>
-      <Animated.View
-        entering={reduced ? undefined : LINE_IN}
-        exiting={reduced ? undefined : LINE_OUT}
-        accessibilityLiveRegion="polite"
-      >
+      <Animated.View entering={fades.in} exiting={fades.out} accessibilityLiveRegion="polite">
         <Pressable
           onPress={onOpen}
           // 28 points tall, 44 to touch.
@@ -235,10 +232,6 @@ export function ReturnsSheet({
     </>
   );
 }
-
-const LINE_EASE = Easing.bezier(0.23, 1, 0.32, 1);
-const LINE_IN = FadeIn.duration(160).easing(LINE_EASE);
-const LINE_OUT = FadeOut.duration(120).easing(LINE_EASE);
 
 const styles = StyleSheet.create({
   // The working line's box (`LiveRows` `pill`), bare: no glass, no shadow, no sky, one line.

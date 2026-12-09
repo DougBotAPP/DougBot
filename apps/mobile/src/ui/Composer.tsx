@@ -26,8 +26,7 @@ import Animated, {
   cancelAnimation,
   Easing,
   type EntryExitAnimationFunction,
-  FadeIn,
-  FadeOut,
+  ReduceMotion,
   useAnimatedStyle,
   useDerivedValue,
   useSharedValue,
@@ -46,6 +45,7 @@ import { haptics } from "./haptics";
 import { Icon, type IconName } from "./Icon";
 import { BottomEdgeGlow } from "./motion/BottomEdgeGlow";
 import { BOTTOM_GLOW_HALO_H } from "./motion/header-polish";
+import { useLightMotion, useOpenMotion } from "./motion/light";
 import { SendPop, useSendPop } from "./motion/send-pop";
 import { NATIVE_FIELD, NativeField, type NativeFieldHandle } from "./NativeField";
 import { PressScale } from "./PressScale";
@@ -250,17 +250,19 @@ const RING_PATH = (() => {
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 /**
  * The send button comes in from 0.85 and fading, on the strong ease-out with no overshoot, and leaves the same way:
- * it shows dozens of times a conversation, so it is quick and plain. Reduced motion keeps only the fade.
+ * it shows dozens of times a conversation, so it is quick and plain. Light motion (doug-0147, addendum 2026-12-09):
+ * the system's Reduce Motion shows it at once.
  */
 const SEND_MS = 140;
+const SEND_TIMING = { duration: SEND_MS, easing: EASE_OUT, reduceMotion: ReduceMotion.Never };
 const SEND_FROM = 0.85;
 const SEND_IN: EntryExitAnimationFunction = () => {
   "worklet";
   return {
     initialValues: { opacity: 0, transform: [{ scale: SEND_FROM }] },
     animations: {
-      opacity: withTiming(1, { duration: SEND_MS, easing: EASE_OUT }),
-      transform: [{ scale: withTiming(1, { duration: SEND_MS, easing: EASE_OUT }) }],
+      opacity: withTiming(1, SEND_TIMING),
+      transform: [{ scale: withTiming(1, SEND_TIMING) }],
     },
   };
 };
@@ -269,13 +271,11 @@ const SEND_OUT: EntryExitAnimationFunction = () => {
   return {
     initialValues: { opacity: 1, transform: [{ scale: 1 }] },
     animations: {
-      opacity: withTiming(0, { duration: SEND_MS, easing: EASE_OUT }),
-      transform: [{ scale: withTiming(SEND_FROM, { duration: SEND_MS, easing: EASE_OUT }) }],
+      opacity: withTiming(0, SEND_TIMING),
+      transform: [{ scale: withTiming(SEND_FROM, SEND_TIMING) }],
     },
   };
 };
-const SEND_FADE_IN = FadeIn.duration(SEND_MS);
-const SEND_FADE_OUT = FadeOut.duration(SEND_MS);
 
 /** Where a composer's floating parts go when the screen draws them outside its measured box (`ComposerProps.float`). */
 export interface ComposerFloatSlot {
@@ -352,7 +352,9 @@ export function Composer({
   voiceOff = null,
 }: ComposerProps) {
   const theme = useTheme();
-  const { colors, reducedMotion, scheme } = theme;
+  const { colors, scheme } = theme;
+  // The format bar, the stickers' button and the hold hint come and go as the person types: the open fades.
+  const shows = useOpenMotion();
   const rim = glassLook(scheme, "clear");
   const card = glassLook(scheme, "card");
   // The words grow with the system's text size only while one line still fits the buttons' height, and the padding
@@ -576,11 +578,7 @@ export function Composer({
         </View>
       ) : null}
       {formatting ? (
-        <Animated.View
-          entering={reducedMotion ? undefined : FadeIn.duration(140)}
-          exiting={reducedMotion ? undefined : FadeOut.duration(100)}
-          style={styles.formatBleed}
-        >
+        <Animated.View entering={shows.in} exiting={shows.out} style={styles.formatBleed}>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -757,11 +755,7 @@ export function Composer({
             )}
           </View>
           {mediaButton ? (
-            <Animated.View
-              entering={reducedMotion ? undefined : FadeIn.duration(140)}
-              exiting={reducedMotion ? undefined : FadeOut.duration(100)}
-              style={styles.sendBox}
-            >
+            <Animated.View entering={shows.in} exiting={shows.out} style={styles.sendBox}>
               <PressScale
                 to={0.9}
                 onPress={mediaButton.onPress}
@@ -806,12 +800,7 @@ export function Composer({
         </View>
       </View>
       {hold && !taught && !token ? (
-        <Animated.View
-          entering={reducedMotion ? undefined : FadeIn.duration(140)}
-          exiting={reducedMotion ? undefined : FadeOut.duration(100)}
-          style={styles.holdHint}
-          pointerEvents="none"
-        >
+        <Animated.View entering={shows.in} exiting={shows.out} style={styles.holdHint} pointerEvents="none">
           <RNText
             numberOfLines={1}
             maxFontSizeMultiplier={CHROME_MAX_SCALE}
@@ -871,7 +860,10 @@ function SendButton({
   hold?: { hint: string; onHold: () => void } | null;
   instantExit?: boolean;
 }) {
-  const { colors, reducedMotion, motion, scheme } = useTheme();
+  const { colors, motion, scheme } = useTheme();
+  // The press, the send turning into stop and the button coming and going are light motion: one-shot, on the UI thread.
+  const light = useLightMotion();
+  const press = { ...motion.press, reduceMotion: ReduceMotion.Never };
   const look = glassLook(scheme, "green");
   const mode = useSharedValue(stop ? 1 : 0);
   const ring = useSharedValue(0);
@@ -896,7 +888,7 @@ function SendButton({
     onBegin: () => {
       "worklet";
       held.value = false;
-      pressed.value = reducedMotion ? 1 : withSpring(1, motion.press);
+      pressed.value = light ? withSpring(1, press) : 1;
       // Linear, as time passes, and only once the touch has lasted past a tap: it still closes when the hold lands.
       ring.value = withDelay(
         RING_DELAY_MS,
@@ -911,7 +903,7 @@ function SendButton({
     },
     onFinalize: () => {
       "worklet";
-      pressed.value = reducedMotion ? 0 : withSpring(0, motion.press);
+      pressed.value = light ? withSpring(0, press) : 0;
       if (held.value) return;
       cancelAnimation(ring);
       ring.value = withTiming(0, { duration: 150, easing: EASE_OUT });
@@ -930,8 +922,10 @@ function SendButton({
   useEffect(() => {
     const to = stop ? 1 : 0;
     // Both springs give their mass: with Reanimated 4's default of 4 they overshoot by half and take seconds to settle.
-    mode.value = reducedMotion ? to : withSpring(to, { damping: 16, stiffness: 320, mass: 1 });
-  }, [stop, reducedMotion, mode]);
+    mode.value = light
+      ? withSpring(to, { damping: 16, stiffness: 320, mass: 1, reduceMotion: ReduceMotion.Never })
+      : to;
+  }, [stop, light, mode]);
   const sendGlyph = useAnimatedStyle(() => ({
     opacity: 1 - mode.value,
     transform: [{ scale: 1 - 0.6 * mode.value }, { rotate: `${45 * mode.value}deg` }],
@@ -952,11 +946,11 @@ function SendButton({
   );
   return (
     <Animated.View
-      entering={reducedMotion ? SEND_FADE_IN : SEND_IN}
-      exiting={instantExit ? undefined : reducedMotion ? SEND_FADE_OUT : SEND_OUT}
+      entering={light ? SEND_IN : undefined}
+      exiting={instantExit || !light ? undefined : SEND_OUT}
       style={styles.sendBox}
     >
-      <SendPop count={popped} turbo={turbo} size={SEND} radius={BUTTON_RADIUS} reduced={reducedMotion}>
+      <SendPop count={popped} turbo={turbo} size={SEND} radius={BUTTON_RADIUS} reduced={!light}>
         {hold ? (
           <>
             <Canvas style={styles.ring} pointerEvents="none">

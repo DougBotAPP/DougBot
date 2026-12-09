@@ -2,19 +2,13 @@ import { usePortalOverview } from "@dougbot/client";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text as RNText, ScrollView, StyleSheet, View } from "react-native";
-import Animated, {
-  FadeIn,
-  FadeOut,
-  LinearTransition,
-  useAnimatedStyle,
-  useSharedValue,
-  withSpring,
-} from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { DB_DARK, DB_FONTES } from "@/brand/tokens";
 import { readValueSync, STORED, writeValueSync } from "@/lib/storage";
 import { haptics, Icon, useTheme } from "@/ui";
 import { GlassCard } from "@/ui/GlassCard";
 import { glassInk, glassLook, headerCarbonLook } from "@/ui/glass-look";
+import { OPEN_SPRING, useLightMotion, useOpenMotion } from "@/ui/motion/light";
 import { router } from "@/ui/navigation";
 import { PressScale } from "@/ui/PressScale";
 import { PAGE_X, TOUCH } from "@/ui/rhythm";
@@ -46,7 +40,9 @@ const ADD = 40;
  */
 export function TodayStrip() {
   const { t } = useTranslation();
-  const { scheme, reducedMotion } = useTheme();
+  const { scheme } = useTheme();
+  const light = useLightMotion();
+  const moves = useOpenMotion();
   const ink = glassInk(scheme);
   const carbon = headerCarbonLook(scheme);
   const [open, setOpen] = useState(() => readValueSync(STORED.todayOpen) === "1");
@@ -89,20 +85,16 @@ export function TodayStrip() {
       return !was;
     });
   };
-  // The chevron turns as the card opens (UI thread), at once with reduced motion.
+  // The chevron turns as the card opens (UI thread) on the card's own spring, at once with the system's Reduce Motion.
   const turn = useSharedValue(open ? 180 : 0);
   useEffect(() => {
-    turn.value = reducedMotion
-      ? open
-        ? 180
-        : 0
-      : withSpring(open ? 180 : 0, { mass: 1, damping: 20, stiffness: 280 });
-  }, [open, reducedMotion, turn]);
+    turn.value = light ? withSpring(open ? 180 : 0, OPEN_SPRING) : open ? 180 : 0;
+  }, [open, light, turn]);
   const chevron = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value}deg` }] }));
   const add = glassLook(scheme, "clear");
   return (
     <View style={styles.wrap}>
-      <Animated.View layout={reducedMotion ? undefined : LinearTransition.springify().damping(22).mass(1)}>
+      <Animated.View layout={moves.slide}>
         <GlassCard kind="card" radius={LINE_H / 2} style={[styles.card, { backgroundColor: carbon.dailyCardFill }]}>
           <PressScale
             to={0.98}
@@ -124,11 +116,7 @@ export function TodayStrip() {
             </View>
           </PressScale>
           {open ? (
-            <Animated.View
-              entering={reducedMotion ? undefined : FadeIn.duration(180)}
-              exiting={reducedMotion ? undefined : FadeOut.duration(120)}
-              style={styles.inside}
-            >
+            <Animated.View entering={moves.in} exiting={moves.out} style={styles.inside}>
               {stopped.parts.length > 0 ? <StoppedRow parts={stopped.parts} /> : null}
               <ScrollView
                 horizontal

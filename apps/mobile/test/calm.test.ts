@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { CALM } from "../src/ui/calm";
 
@@ -75,4 +75,56 @@ test("light motion is wired where it runs, and nowhere draws a frame clock for i
   // His thinking drift and sleeping breath redraw every frame: they stay with the theme's still motion.
   expect(face).toContain("const moving = alive && !reduced;");
   expect(read("src/features/chat/ChatScreen.tsx")).toContain("const stillRows = !useLightMotion();");
+});
+
+/**
+ * Opening and closing (doug-0147's addendum 2026-12-09): what a tap opens or closes moves on one shared motion
+ * (`useOpenMotion`), a fade and a spring that lands without a bounce to watch, and the press gives under the finger
+ * again. Each says `ReduceMotion.Never` and reads the system's Reduce Motion itself.
+ */
+test("light motion: open and close share one spring, and the press gives under the finger", async () => {
+  const { dampingRatio, LIGHT } = await import("../src/ui/motion/light-logic");
+  const ratio = dampingRatio(LIGHT.openSpring);
+  // Fast and soft: under 1 so it never crawls in, over 0.8 so it never bounces.
+  expect(ratio).toBeGreaterThan(0.8);
+  expect(ratio).toBeLessThan(1);
+  // What leaves goes faster than what comes, and both stay under an entrance's length.
+  expect(LIGHT.openOutMs).toBeLessThan(LIGHT.openInMs);
+  expect(LIGHT.openInMs).toBeLessThanOrEqual(LIGHT.enterMs);
+  const light = read("src/ui/motion/light.ts");
+  const open = light.slice(light.indexOf("const OPEN = {"), light.indexOf("export function useOpenMotion"));
+  // Every preset says Never, and none of it is a blur, a shader or a frame clock.
+  expect(open.match(/\.reduceMotion\(NEVER\)/g)?.length).toBe(6);
+  expect(open).not.toMatch(/Blur|Shader|useFrameCallback|withRepeat/);
+  expect(light).toContain("return useLightMotion() ? OPEN : STILL;");
+  // The kit's press and the send button read light motion, never the theme's still switch.
+  const press = read("src/ui/PressScale.tsx");
+  expect(press).toContain("const light = useLightMotion();");
+  expect(press).not.toContain("reducedMotion");
+  const composer = read("src/ui/Composer.tsx");
+  expect(composer).toContain("pressed.value = light ? withSpring(1, press) : 1;");
+  for (const path of [
+    "src/ui/Grouped.tsx",
+    "src/ui/SearchField.tsx",
+    "src/features/chats/TodayStrip.tsx",
+    "src/features/chat/ClippedMessage.tsx",
+    "src/features/chat/FoldedBody.tsx",
+    "src/features/chat/MentionPicker.tsx",
+    "src/features/chat/ChannelPicker.tsx",
+  ])
+    expect({ path, open: read(path).includes("useOpenMotion()") }).toEqual({ path, open: true });
+});
+
+/**
+ * Under `CALM` the theme's `reducedMotion` is always on, so `entering={reducedMotion ? undefined : …}` never moves:
+ * dead motion. What opens or closes takes `useOpenMotion` instead. The count only goes down.
+ */
+test("no new motion gated by the theme's still switch", () => {
+  const files = (dir: string): string[] =>
+    readdirSync(join(import.meta.dir, "..", dir), { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory() ? files(`${dir}/${e.name}`) : /\.tsx?$/.test(e.name) ? [`${dir}/${e.name}`] : [],
+    );
+  const dead = /(entering|exiting|layout)=\{\s*(reduced|reducedMotion)\s*\?\s*undefined\s*:/g;
+  const count = [...files("src"), ...files("app")].reduce((n, path) => n + (read(path).match(dead)?.length ?? 0), 0);
+  expect(count).toBeLessThanOrEqual(74);
 });

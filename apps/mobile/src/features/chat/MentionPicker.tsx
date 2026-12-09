@@ -4,9 +4,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Fragment, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
-import Animated, { FadeInDown, FadeOut } from "react-native-reanimated";
+import Animated from "react-native-reanimated";
 import { Icon, OPTION_ROW, PressScale, Text, useTheme, useToast } from "@/ui";
 import { SPOKEN_ELSEWHERE, spokenActions } from "@/ui/a11y";
+import { useOpenMotion } from "@/ui/motion/light";
 import { Face } from "../shared/Face";
 import { useDirectory, useMeId, useOrgId } from "../shared/hooks";
 import { type MentionOption, mentionOptions, splitMatch } from "./mentions";
@@ -45,7 +46,8 @@ export function MentionPicker({
   everyone?: boolean;
 }) {
   const { t, i18n } = useTranslation();
-  const { colors: c, shadows, reducedMotion } = useTheme();
+  const { colors: c, shadows } = useTheme();
+  const open = useOpenMotion();
   const orgId = useOrgId();
   const meId = useMeId();
   const dir = useDirectory();
@@ -72,8 +74,8 @@ export function MentionPicker({
 
   return (
     <Animated.View
-      entering={reducedMotion ? undefined : FadeInDown.duration(160)}
-      exiting={reducedMotion ? undefined : FadeOut.duration(100)}
+      entering={open.rise}
+      exiting={open.out}
       accessibilityRole="list"
       accessibilityLabel={t("mobile.mention.list")}
       style={[
