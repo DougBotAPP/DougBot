@@ -739,5 +739,28 @@
   },
   "step_person_browser_devtools": {
     "message": "Lendo o console e as requisições"
+  },
+  "taskLang": {
+    "message": "pt",
+    "description": "The language a task's name is made in: pt or en (task-title.ts)."
+  },
+  "agentWorkingAuto": {
+    "message": "$NAME$ trabalhando no modo automático",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "agentWorkingApprove": {
+    "message": "$NAME$ trabalhando · pede antes de enviar",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "agentAllowedShort": {
+    "message": "Agentes liberados nas suas abas"
   }
 }

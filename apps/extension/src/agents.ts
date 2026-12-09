@@ -181,7 +181,7 @@ export function createAgents(deps: Deps) {
   };
   connectWorker();
 
-  const show = (tone: "neutral" | "working" | "waiting", text: string, ...actions: HTMLElement[]) => {
+  const show = (tone: "neutral" | "working" | "waiting", text: string | Node, ...actions: HTMLElement[]) => {
     const b = deps.bar();
     if (!b) return;
     b.dataset.tone = tone;
@@ -252,7 +252,7 @@ export function createAgents(deps: Deps) {
     return b;
   };
 
-  const rest = (tone: "neutral" | "working", text: () => string) => {
+  const rest = (tone: "neutral" | "working", text: () => string | Node) => {
     resting = () => {
       show(tone, text(), modeIcon(), stopIcon());
       deps.bar()?.classList.add("bar--line");
@@ -275,7 +275,13 @@ export function createAgents(deps: Deps) {
     if (tabId !== undefined) {
       void workerRpc("page-status", { tabId, payload: workingStatus(name) }).catch(() => undefined);
     }
-    rest("working", () => t("agentWorking", name));
+    // One short line on a glass pill: "Doug is working in auto mode", the name in bold, the two icons beside it.
+    rest("working", () => {
+      const words = t(mode === "approve" ? "agentWorkingApprove" : "agentWorkingAuto", name);
+      return words.startsWith(name)
+        ? el("span", {}, el("strong", {}, name), words.slice(name.length))
+        : el("span", {}, words);
+    });
     if (idle) clearTimeout(idle);
     idle = setTimeout(() => {
       if (!allowed) return;
@@ -284,7 +290,7 @@ export function createAgents(deps: Deps) {
       if (tabId !== undefined) {
         void workerRpc("page-status", { tabId, payload: { mode: "clear" } }).catch(() => undefined);
       }
-      rest("neutral", () => t("agentAllowed"));
+      rest("neutral", () => t("agentAllowedShort"));
     }, 15_000);
   };
 
@@ -362,7 +368,7 @@ export function createAgents(deps: Deps) {
     stoppedByPerson = false;
     postToWorker({ type: "agent-state", allowed: true, workingAgent: null });
     deps.changed();
-    rest("neutral", () => t("agentAllowed"));
+    rest("neutral", () => t("agentAllowedShort"));
   }
 
   function ask(name: string): Promise<CallReply> {

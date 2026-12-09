@@ -739,5 +739,28 @@
   },
   "step_person_browser_devtools": {
     "message": "Reading the console and requests"
+  },
+  "taskLang": {
+    "message": "en",
+    "description": "The language a task's name is made in: pt or en (task-title.ts)."
+  },
+  "agentWorkingAuto": {
+    "message": "$NAME$ is working in auto mode",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "agentWorkingApprove": {
+    "message": "$NAME$ is working · asks before sending",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "agentAllowedShort": {
+    "message": "Agents may use your tabs"
   }
 }

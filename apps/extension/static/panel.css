@@ -977,10 +977,35 @@ select:focus-visible {
   display: none;
 }
 /* While an agent works: the words and two icons (the mode, Parar) on one line. */
+/* While agents may work: one low glass pill, its words on one line and the two round icons at its end, 4 from it. */
 .bar--line {
   grid-template-columns: 8px minmax(0, 1fr) auto;
   align-items: center;
+  min-height: 36px;
   padding: 4px 4px 4px 14px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  line-height: 16px;
+}
+.bar--line .bar__text {
+  font-weight: 400;
+  color: var(--vd-ink-2);
+}
+.bar--line .bar__text strong {
+  font-weight: 700;
+  color: var(--vd-ink);
+}
+.bar--line button.icon-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+}
+.bar--line .bar__dot {
+  width: 6px;
+  height: 6px;
+}
+.bar--line[data-tone="working"] .bar__dot {
+  background: var(--vd-accent);
 }
 .bar--line .bar__dot {
   margin-top: 0;
@@ -1054,7 +1079,30 @@ button.icon-btn:hover {
 .row__gap {
   flex: 1;
 }
+/* The field over its mirror: the same box and letters, so each marked @ sits right under its own words. */
+.input-wrap {
+  position: relative;
+}
+.input-mirror {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  padding: 6px 6px 0;
+  font: 15px / 22px var(--db-f-texto);
+  color: transparent;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  pointer-events: none;
+}
+.input-mention {
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--vd-accent) 28%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--vd-accent) 28%, transparent);
+  color: transparent;
+}
 .input {
+  position: relative;
+  scrollbar-width: none;
   width: 100%;
   min-height: 40px;
   max-height: 160px;
@@ -1567,10 +1615,41 @@ button.icon-btn:hover {
   border-radius: 4px;
 }
 /* The "@" list: over the composer, in its flow, as wide as it. */
+/* The @ list: every agent, one line each, about five in sight and the rest a scroll away. */
 .menu--mention {
   position: static;
   width: auto;
-  max-height: 232px;
+  max-height: 196px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.menu--mention .menu__row {
+  min-height: 36px;
+  padding: 6px 8px;
+}
+.menu--mention .face--s {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  font-size: 12px;
+}
+.menu--mention .menu__text {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.menu__handle {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--vd-ink-3);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.face--bot {
+  background: none;
+  overflow: visible;
 }
 .menu--mention[hidden] {
   display: none;

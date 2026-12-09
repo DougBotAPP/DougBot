@@ -1,5 +1,7 @@
 import type { ConversationSession } from "../../../packages/client/src/conversation/types";
 import { inCurrentSession } from "../../../packages/client/src/conversation/types";
+import { kitSvg, stillFaceSpec } from "../../../packages/ui/src/brand/bot-still";
+import { botDoAgente } from "../../../packages/ui/src/brand/dougbot-time";
 import { markOf, PROVIDER_MARKS } from "../../../packages/ui/src/brand/marks";
 import { callOf, createAgents } from "./agents";
 import { installAnnotator } from "./annotate-script";
@@ -30,6 +32,7 @@ import { type Live, type LiveEvent, openLive } from "./live";
 import { renderMarkdown } from "./markdown";
 import { cleanAnnotations, cleanViewport, originPattern, PAGE_MAX, type PageAnnotation, tabInfo } from "./protocol";
 import { el, followTheme, SERVER_KEY, savedServer, setupForm, THEME_KEY, t } from "./setup";
+import { taskTitle } from "./task-title";
 import { clock, type Recorder, startRecording, VOICE_MAX_MS } from "./voice";
 import { X_ORIGINS, X_REPLY_KEY, type XReplySent } from "./x-replies";
 
@@ -245,6 +248,7 @@ const ui = {
   list: null as HTMLElement | null,
   status: null as HTMLElement | null,
   input: null as HTMLTextAreaElement | null,
+  mirror: null as HTMLElement | null,
   send: null as HTMLButtonElement | null,
   marks: null as HTMLElement | null,
   conn: null as HTMLElement | null,
@@ -281,7 +285,31 @@ function photoOf(a: Agent): string | null {
   return photo.startsWith("/") ? `${api.origin}${photo}` : null;
 }
 
-/** An agent's face: its photo, the Doug's own mark, else its initial on its color. */
+/**
+ * An agent with no photo is its DougBot, drawn as the app draws it (`BotFace`): the avatar kit's still face, its form
+ * from its trade or the look picked for it. Kept per agent and theme.
+ */
+const botPictures = new Map<string, string>();
+function botPicture(a: Agent): string {
+  const light = document.documentElement.dataset.theme === "light";
+  const key = `${a.id}|${light ? 1 : 0}|${JSON.stringify(a.appearance ?? {})}`;
+  let url = botPictures.get(key);
+  if (!url) {
+    const bot = botDoAgente({
+      name: a.name,
+      handle: a.handle,
+      role: a.role ?? null,
+      builtin: typeof a.builtin === "string" ? a.builtin : null,
+      look: (a.appearance ?? null) as Parameters<typeof botDoAgente>[0]["look"],
+    });
+    const svg = kitSvg(stillFaceSpec(bot), { estado: "ok", size: 112, claro: light, id: `b${botPictures.size}` });
+    url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    botPictures.set(key, url);
+  }
+  return url;
+}
+
+/** An agent's face: its photo, the Doug's own mark, else its DougBot. */
 function face(a: Agent, size: "s" | "m" | "l"): HTMLElement {
   const initial = (a.name.trim()[0] ?? "?").toUpperCase();
   const node = el("span", { className: `face face--${size}`, ariaHidden: "true" });
@@ -291,7 +319,16 @@ function face(a: Agent, size: "s" | "m" | "l"): HTMLElement {
   else node.classList.add("face--brand");
   const photo = photoOf(a) ?? (isDoug(a) ? chrome.runtime.getURL("icons/icon-128.png") : null);
   if (!photo) {
-    node.textContent = initial;
+    let drawn = "";
+    try {
+      drawn = botPicture(a);
+    } catch {}
+    if (!drawn) {
+      node.textContent = initial;
+      return node;
+    }
+    node.classList.add("face--bot");
+    node.append(el("img", { className: "face__img", src: drawn, alt: "", decoding: "async" }));
     return node;
   }
   const img = el("img", { className: "face__img", src: photo, alt: "", decoding: "async" });
@@ -453,10 +490,15 @@ function drawShell(orgs: Org[], org: Org, list: Agent[]) {
   ui.xBar = el("div", { className: "bar", hidden: true } as Partial<HTMLDivElement>);
   const agentBar = el("div", { className: "bar bar--agent", hidden: true } as Partial<HTMLDivElement>);
   agentBar.setAttribute("role", "status");
+  // A mirror behind the field paints each @ of a teammate as a highlighter does, as the app's composer shows a mention.
+  ui.mirror = el("div", { className: "input-mirror", ariaHidden: "true" });
+  ui.input.addEventListener("scroll", () => {
+    if (ui.mirror && ui.input) ui.mirror.scrollTop = ui.input.scrollTop;
+  });
   ui.box = el(
     "div",
     { className: "box" },
-    ui.input,
+    el("div", { className: "input-wrap" }, ui.mirror, ui.input),
     el(
       "div",
       { className: "row" },
@@ -1116,7 +1158,9 @@ function mentionPicker(input: HTMLTextAreaElement, box: HTMLElement) {
   const draw = () => {
     box.replaceChildren(
       ...found.map((a, i) => {
-        const row = menuRow({ face: face(a, "s"), label: a.name, sub: `@${a.handle}`, onclick: () => pick(a) });
+        // One line each (a face, the name, its @), so more of the team shows in the short list.
+        const row = menuRow({ face: face(a, "s"), label: a.name, onclick: () => pick(a) });
+        row.querySelector(".menu__text")?.append(el("span", { className: "menu__handle" }, `@${a.handle}`));
         row.setAttribute("role", "option");
         row.setAttribute("aria-selected", String(i === active));
         row.classList.toggle("is-active", i === active);
@@ -1137,8 +1181,7 @@ function mentionPicker(input: HTMLTextAreaElement, box: HTMLElement) {
     found = agentList
       .filter((a) => a.canTalk !== false)
       .filter((a) => !q || a.handle.toLowerCase().includes(q) || a.name.toLowerCase().includes(q))
-      .sort((x, y) => Number(y.handle.toLowerCase().startsWith(q)) - Number(x.handle.toLowerCase().startsWith(q)))
-      .slice(0, 8);
+      .sort((x, y) => Number(y.handle.toLowerCase().startsWith(q)) - Number(x.handle.toLowerCase().startsWith(q)));
     active = 0;
     draw();
   };
@@ -1166,9 +1209,33 @@ function mentionPicker(input: HTMLTextAreaElement, box: HTMLElement) {
   return { update, key, close };
 }
 
+/** The field's words with each teammate's @handle marked, drawn behind the field (its own letters stay on top). */
+function drawMentions() {
+  const input = ui.input;
+  const mirror = ui.mirror;
+  if (!input || !mirror) return;
+  const handles = new Set(agentList.map((a) => a.handle.toLowerCase()));
+  const text = input.value;
+  const parts: Node[] = [];
+  let at = 0;
+  for (const m of text.matchAll(/(^|\s)@([\p{L}\p{N}._-]+)/gu)) {
+    const handle = m[2] ?? "";
+    if (!handles.has(handle.toLowerCase())) continue;
+    const start = (m.index ?? 0) + (m[1]?.length ?? 0);
+    parts.push(document.createTextNode(text.slice(at, start)));
+    parts.push(el("mark", { className: "input-mention" }, `@${handle}`));
+    at = start + handle.length + 1;
+  }
+  // A last line break needs a character after it to take its height, as the field gives it.
+  parts.push(document.createTextNode(`${text.slice(at)}\u200b`));
+  mirror.replaceChildren(...parts);
+  mirror.scrollTop = input.scrollTop;
+}
+
 function fitInput() {
   const input = ui.input;
   if (!input) return;
+  drawMentions();
   input.style.height = "auto";
   input.style.height = `${Math.min(input.scrollHeight, 160)}px`;
 }
@@ -1527,13 +1594,13 @@ interface Trail {
 }
 
 /** The person's request, one line, as the work's name; a message sent while the agent works doesn't rename it. */
-function nameTask(body: string) {
+function nameTask(body: string, url: string | null = null, qa = false) {
   if (state.trail) return;
-  state.task =
-    body
-      .split("\n")
-      .find((line) => line.trim())
-      ?.trim() ?? "";
+  let host: string | null = null;
+  try {
+    host = url ? new URL(url).hostname : null;
+  } catch {}
+  state.task = taskTitle(body, { host, qa, lang: t("taskLang") === "en" ? "en" : "pt" });
 }
 
 /**
@@ -1685,7 +1752,6 @@ async function sendMessage() {
   if (!input || !api || !orgId || !channelId) return;
   const body = input.value.trim();
   if (!body) return;
-  nameTask(body);
   agents.personAsked();
   const clientId = crypto.randomUUID();
   const node = bubble(body, true);
@@ -1696,10 +1762,11 @@ async function sendMessage() {
   input.value = "";
   fitInput();
   scrollDown(true);
-  setWorking(true, null);
   const qa = qaOn;
   if (qa) setQa(false);
   const page = await pageOfTab();
+  nameTask(body, typeof page?.url === "string" ? page.url : null, qa);
+  setWorking(true, null);
   try {
     const m = await api.send<Message>("POST", `/organizations/${orgId}/channels/${channelId}/messages`, {
       body,
