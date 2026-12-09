@@ -1,0 +1,97 @@
+/* Novidades (docs/adr/doug-0166-novidades.md): days, each a list of cards. A card is its icon and kind on one line,
+   then the title, the words and the example full width under them (rule 4: the tile owns no column). */
+.updates {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+.updates__day {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.updates__date {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--muted);
+}
+.updates__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.updates__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--card-pad, var(--space-4));
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--raised);
+}
+.updates__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.updates__tile {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
+  border-radius: var(--radius-sm);
+  background: var(--agent-soft);
+  color: var(--ink);
+}
+.updates__title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+  color: var(--ink);
+}
+.updates__body {
+  margin: 0;
+  color: var(--ink2);
+}
+.updates__example {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--sunken);
+}
+.updates__ask,
+.updates__result {
+  margin: 0;
+}
+.updates__ask {
+  font-style: italic;
+  color: var(--ink);
+}
+.updates__result {
+  display: flex;
+  gap: var(--space-2);
+  color: var(--ink2);
+}
+.updates__result > .ac-icon {
+  flex-shrink: 0;
+  margin-top: calc(0.5lh - 7px);
+  color: var(--ok);
+}
+.updates__who {
+  display: block;
+  font-size: var(--text-xs);
+  font-style: normal;
+  font-weight: 600;
+  color: var(--muted);
+}
+.updates__acts {
+  display: flex;
+}

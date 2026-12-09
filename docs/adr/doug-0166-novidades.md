@@ -1,0 +1,26 @@
+# doug-0166: Novidades, a changelog for people under "…"
+
+Status: accepted (2026-12-09). This instance's own.
+
+## Context
+
+Every deploy of DougBot's own server posted a message in the workspace's #general with the commits it brought
+("fix(opencode-go): …"). It was posted through the owner's session, so it read as the owner writing to their own team,
+and it listed commit subjects that say nothing to the people who use the app.
+
+## Decision
+
+1. **No deploy writes into a conversation.** What changed is not a message from anyone.
+2. **Novidades lives under the rail's "…"**, beside Ajuda: a dialog of cards grouped by day, each with an icon, its
+   kind (Novo, Melhorou, Corrigido), a title and one or two sentences in the reader's words, an example (what the person
+   says, what happens) where one helps, and "Experimentar" when it has a page.
+3. **Written by hand**, in Portuguese and English, in `CHANGELOG` (`packages/client/src/lib/changelog.ts`), newest
+   first, when a change reaches people. Never a commit subject, a pull request's number or a hash
+   (`packages/client/test/changelog.test.ts` holds it).
+4. **Unseen is a dot on "…"** and a count on the item until the dialog is opened, remembered per browser (the last entry
+   seen); a lost memory only shows the dot again.
+
+## Consequences
+
+- The deploy script stays quiet in the chat. Its log keeps the commits.
+- A change worth telling people about gets an entry in the same pull request.
