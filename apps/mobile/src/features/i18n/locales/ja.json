@@ -410,6 +410,10 @@
       "mute": "ミュート",
       "unmute": "ミュート解除"
     },
+    "pins": {
+      "moveUp": "上へ移動",
+      "moveDown": "下へ移動"
+    },
     "firstRunLine": "{{name}}がチームを準備中 · {{done}}/{{total}}",
     "firstRunLinePersonal": "{{name}}がエージェントを準備中 · {{done}}/{{total}}",
     "first": {

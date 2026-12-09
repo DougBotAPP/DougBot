@@ -440,6 +440,8 @@ export const featureKeysPtBR = {
     workingOne: "{{name}} está trabalhando",
     /** A conversation's row swiped left: the pane beside Pin, short so the word fits the pane. */
     swipe: { mute: "Silenciar", unmute: "Reativar" },
+    /** A pinned row held on Todas: one place up or down among the pinned (the web's strip of faces, moved by hand). */
+    pins: { moveUp: "Mover para cima", moveDown: "Mover para baixo" },
     /** Conversas' one line back to the right hand's first-run checklist (ADR 0155 §6). */
     firstRunLine: "{{name}} está montando o time · {{done}} de {{total}}",
     firstRunLinePersonal: "{{name}} está preparando os seus agentes · {{done}} de {{total}}",

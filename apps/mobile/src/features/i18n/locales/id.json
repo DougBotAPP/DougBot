@@ -410,6 +410,10 @@
       "mute": "Bisukan",
       "unmute": "Bunyikan"
     },
+    "pins": {
+      "moveUp": "Pindahkan ke atas",
+      "moveDown": "Pindahkan ke bawah"
+    },
     "firstRunLine": "{{name}} sedang menyiapkan tim · {{done}} dari {{total}}",
     "firstRunLinePersonal": "{{name}} sedang menyiapkan agenmu · {{done}} dari {{total}}",
     "first": {
