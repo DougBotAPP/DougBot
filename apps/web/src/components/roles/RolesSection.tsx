@@ -51,7 +51,7 @@ import { useTranslation } from "react-i18next";
 import { useInviteDialog } from "@/components/invite/InviteDialog";
 import { LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
-import { openContextMenu } from "@/lib/context-menu";
+import { type MenuEntry, openContextMenu } from "@/lib/context-menu";
 import { useToast } from "@/lib/toast";
 import { type Names, PersonRow, roleRef, useNames, useRoleNav } from "./parts";
 import { RoleAgents } from "./RoleAgents";
@@ -323,7 +323,7 @@ function RoleList({ data, people, create }: { data: OrgRoles; people: Person[]; 
     const up = moved(order, r.id, -1);
     const down = moved(order, r.id, 1);
     const box = at.getBoundingClientRect();
-    openContextMenu(box.left, box.bottom + 4, [
+    const moves: MenuEntry[] = [
       {
         kind: "item",
         id: "move-up",
@@ -340,7 +340,8 @@ function RoleList({ data, people, create }: { data: OrgRoles; people: Person[]; 
         disabled: !down,
         run: () => down && put(down),
       },
-    ]);
+    ];
+    openContextMenu(box.left, box.bottom + 4, moves, undefined, at);
   };
   const grip = (r: OrgRole) => {
     const name = r.name;

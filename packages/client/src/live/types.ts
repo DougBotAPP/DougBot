@@ -57,13 +57,6 @@ export interface LivePresent {
 /** `GET …/live/presence?ids=`: who is in each file, by file id (files the person can't read are left out). */
 export type PresenceSummary = Record<string, LivePresent[]>;
 
-/** Channel event: who is in one of the conversation's live files changed (ids only: the cards ask again). */
-export interface LivePresenceEvent {
-  type: "live.presence";
-  channelId?: string;
-  artifactId: string;
-}
-
 /** A picture that belongs to a live file (ADR 0196 §8): its type is read from its bytes. */
 export interface LiveAsset {
   id: string;

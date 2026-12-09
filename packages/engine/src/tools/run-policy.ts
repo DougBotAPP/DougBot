@@ -412,6 +412,8 @@ const LOOKS_ONLY = new Set([
   "team_status",
   "show_sector_card",
   "offer_approvals",
+  // The person's own yes or no in words, for the cards waiting here (docs/adr/doug-0162-approvals-in-words.md).
+  "decide_approvals",
   "offer_open_page",
   // Their card is the question: what the person may change applies from it, anything else waits on it.
   "propose_member_changes",

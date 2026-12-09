@@ -1321,6 +1321,8 @@ export interface AgentSetupChecklist {
   starter?: string;
   /** The apps it was made to use (catalog connector ids) at their levels (ADR 0164): its checklist suggests them. */
   apps?: Record<string, "read" | "write">;
+  /** A person closed the checklist: it never shows again, done or not (ADR 0155 §2, addendum 2026-12-08). */
+  closed?: true;
 }
 
 /** A costly step unrequested work needs a person's go for (ADR 0131 §3). */
@@ -6837,29 +6839,6 @@ export interface MoveAgentsResult {
   stillWaiting: number;
 }
 
-/** Org events about connected computers. */
-export type MachineEvent =
-  | { type: "machine.status"; machineId: string; online: boolean }
-  | { type: "machine.paired"; machineId: string; name: string }
-  | {
-      type: "machine.updated";
-      machineId: string;
-      name?: string;
-      paused?: MachinePause | null;
-      /** `true`: what it allows changed; refetch the list (each person sees only what they may). */
-      access?: MachineAccess | null | true;
-      /** `true`: its Claude Code / Codex accounts changed (ADR 0041); refetch the agents' brain settings. */
-      accounts?: true;
-      /** `true`: the coding CLIs it found changed (protocol 41); refetch the agents' brain settings. */
-      executors?: true;
-    }
-  /** ADR 0036: a new pause state or access reported by the machine (also accepted inside `machine.updated`). */
-  | { type: "machine.state"; machineId: string; paused?: MachinePause | null }
-  | { type: "machine.access"; machineId: string; access?: MachineAccess | null }
-  | { type: "machine.deleted"; machineId: string }
-  /** Waiting agents moved off an offline computer ("Trocar computador"). */
-  | { type: "machine.agents_moved"; machineId: string };
-
 // ── Wiki (expected from the backend; the fake defines the shapes) ────────────
 
 /** Who wrote a version: a person, or an agent (and the person who asked it). */
@@ -8289,12 +8268,6 @@ export interface MissionDelivery {
   createdAt: string;
 }
 
-/** `meta.missionDelivery` on the delivery card's message. */
-export interface MissionDeliveryMeta {
-  missionId: string;
-  id: string;
-}
-
 export interface MissionCommandMeta {
   id: string;
   missionId: string;
@@ -9302,6 +9275,12 @@ export interface SidebarView {
    * without it): the server keeps what was saved.
    */
   rail?: string[] | null;
+  /**
+   * What I pinned in my own order, whatever its kind (docs/adr/doug-0045-simple-mode.md, addendum 2026-12-08, "the
+   * pinned faces, moved by hand"): `a:<agent id>`, `p:<user id>` or `c:<channel id>`, read through `pinnedOrder`
+   * (lib/sidebar-view.ts). Absent (an older server, or a view sent without it): the server keeps what was saved.
+   */
+  pinOrder?: string[];
 }
 
 export interface SidebarFolder {

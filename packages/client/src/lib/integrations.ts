@@ -1,11 +1,9 @@
 import type { TFunction } from "i18next";
 import type { IntegrationApp } from "../api/types";
 import { relativeTime } from "./format";
-import { webSettingsUrl } from "./server";
 
 /** Mirror of `INTEGRATION_LIMITS` (packages/engine/src/integrations/apps.ts). */
 export const INTEGRATION_NAME_MAX = 64;
-export const INTEGRATION_CHANNELS_MAX = 50;
 
 /** Where an integration app calls (ADR 0251): the public API and the MCP endpoint, on this server. */
 export const integrationAddresses = (serverUrl: string) => {
@@ -24,7 +22,3 @@ export function integrationFacts(t: TFunction, locale: string, app: IntegrationA
     .filter(Boolean)
     .join(" · ");
 }
-
-/** Settings › Integrations on the web, where an app is made and its channels picked (the phone links there). */
-export const integrationsSettingsUrl = (serverUrl: string, orgId: string) =>
-  webSettingsUrl(serverUrl, orgId, "integrations");

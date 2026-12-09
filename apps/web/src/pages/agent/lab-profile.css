@@ -90,6 +90,13 @@ html:not([data-pointer]) .lab-prof__row:focus-visible {
   flex: none;
   color: var(--muted);
 }
+/* An AI's logo in an icon's place (Conta, IA): the icon's 18 px, so every label starts on the same line. */
+.lab-prof__row > .ac-brand:first-child,
+.lab-prof__row > .ac-brand:first-child svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
 .lab-prof__label {
   flex: none;
   max-width: 60%;

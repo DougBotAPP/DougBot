@@ -24,8 +24,59 @@ const budget = createBotBudget(() => {
   };
 });
 
-const handles = new Map<Element, BotBudgetHandle>();
+/**
+ * A face at rest that stays out of view this long gives its living drawing back (its WebGL body and its frames): the
+ * budget keeps its tier, so it comes back as it was when it shows again, but a long list scrolled past no longer holds
+ * a live body per face it passed. A face at work keeps its body. Long enough that a face scrolled past and back keeps it.
+ */
+export const RELEASE_OFFSCREEN_MS = 8000;
+/** The priority from which a face is at work (`botBudgetPriority`, Avatar's `prioridade`): never released. */
+const WORKING_PRIORITY = 4;
+
+interface Face {
+  handle: BotBudgetHandle;
+  priority: number;
+  onTier: (tier: BotTier) => void;
+  visible: boolean;
+  /** Out of view past `RELEASE_OFFSCREEN_MS`: told `parado` while the budget keeps its tier. */
+  released: boolean;
+  timer: ReturnType<typeof setTimeout> | null;
+}
+
+const faces = new Map<Element, Face>();
 let observer: IntersectionObserver | null | undefined;
+
+function holdRelease(face: Face): void {
+  if (face.timer !== null) clearTimeout(face.timer);
+  face.timer = null;
+}
+
+function releaseLater(face: Face): void {
+  if (face.visible || face.released || face.timer !== null) return;
+  if (face.priority >= WORKING_PRIORITY || face.handle.tier === "parado") return;
+  face.timer = setTimeout(() => {
+    face.timer = null;
+    if (face.visible || face.priority >= WORKING_PRIORITY || face.handle.tier === "parado") return;
+    face.released = true;
+    face.onTier("parado");
+  }, RELEASE_OFFSCREEN_MS);
+}
+
+function seen(face: Face, visible: boolean): void {
+  face.visible = visible;
+  if (visible) {
+    holdRelease(face);
+    if (face.released) {
+      face.released = false;
+      // Back as the budget left it, before the budget ranks it again with the faces in view.
+      face.onTier(face.handle.tier);
+    }
+    face.handle.setVisible(true);
+    return;
+  }
+  face.handle.setVisible(false);
+  releaseLater(face);
+}
 
 function shared(): IntersectionObserver | null {
   if (observer !== undefined) return observer;
@@ -34,14 +85,30 @@ function shared(): IntersectionObserver | null {
       ? null
       : new IntersectionObserver(
           (list) => {
-            for (const e of list) {
-              handles.get(e.target)?.setVisible(e.isIntersecting);
-            }
+            for (const e of list) seeBotFace(e.target, e.isIntersecting);
           },
           // The kit's own margin (`MARGEM_VISTA`): a face scrolled in is already moving when it shows.
           { rootMargin: "100px" },
         );
   return observer;
+}
+
+/**
+ * Forgets every face and the shared observer, so a test can install its own `IntersectionObserver` first (the next
+ * face makes the observer again).
+ */
+export function resetBotBudget(): void {
+  for (const face of faces.values()) holdRelease(face);
+  faces.clear();
+  observer?.disconnect();
+  observer = undefined;
+  budget.reset();
+}
+
+/** What the observer says when a face comes into view or leaves it. Exported for the tests. */
+export function seeBotFace(el: Element, visible: boolean): void {
+  const face = faces.get(el);
+  if (face) seen(face, visible);
 }
 
 /** Ranks the faces in view and tells each one whose tier changed. Exported for the tests. */
@@ -60,20 +127,40 @@ export function joinBotBudget(
 ): { tier: BotTier; setPriority: (p: number) => void; stop: () => void } {
   const io = shared();
   if (!io) return { tier: "vidro", setPriority: () => {}, stop: () => {} };
-  const handle = budget.join(el, { priority, visible: false, onTier });
-  handles.set(el, handle);
+  const face: Face = {
+    handle: undefined as unknown as BotBudgetHandle,
+    priority,
+    onTier,
+    visible: false,
+    released: false,
+    timer: null,
+  };
+  // A released face hears nothing until it shows again: the budget never ranks a face out of view anyway.
+  face.handle = budget.join(el, {
+    priority,
+    visible: false,
+    onTier: (tier) => {
+      if (!face.released) onTier(tier);
+    },
+  });
+  faces.set(el, face);
   io.observe(el);
   return {
     get tier() {
-      return handle.tier;
+      return face.released ? "parado" : face.handle.tier;
     },
     setPriority(p) {
-      handle.setPriority(p);
+      face.priority = p;
+      face.handle.setPriority(p);
+      // At work: it keeps its body (one released already gets it back as it shows). At rest out of view: it may go.
+      if (p >= WORKING_PRIORITY) holdRelease(face);
+      else releaseLater(face);
     },
     stop() {
+      holdRelease(face);
       io.unobserve(el);
-      handles.delete(el);
-      handle.stop();
+      faces.delete(el);
+      face.handle.stop();
     },
   };
 }

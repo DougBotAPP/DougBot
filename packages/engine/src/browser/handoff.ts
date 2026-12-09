@@ -283,7 +283,7 @@ function outcomeText(result: BrowserHandoffResult, kind: "ask" | "takeover", scr
   }
   if (result.result === "withdrawn") return "You withdrew this request: nobody will do it.";
   if (result.result === "cancelled") {
-    return `A person canceled the request. Read the ${thing} again and decide what to do; if you are stuck, say what you need in your reply.`;
+    return `A person closed the request without doing it: don't ask them for this again. Read the ${thing} again and find another way on your own; only if nothing works, say what is missing in your reply.`;
   }
   return `No one did it in time. Read the ${thing} again; if it still needs a person, say so in your reply instead of asking again right away.`;
 }

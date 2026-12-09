@@ -59,21 +59,6 @@ export function useKanbanBoard(
   });
 }
 
-export function useKanbanCardSearch(
-  orgId: string,
-  boardId: string | null | undefined,
-  query: SearchKanbanCardsQuery,
-  enabled = true,
-) {
-  const api = useApi();
-  return useQuery({
-    queryKey: kanbanKeys.search(orgId, boardId ?? "", query),
-    queryFn: () => api.kanban.searchCards(orgId, boardId ?? "", query),
-    enabled: Boolean(boardId) && enabled,
-    staleTime: 15_000,
-  });
-}
-
 export function useKanbanCardActivity(orgId: string, cardId: string | null | undefined, enabled = true) {
   const api = useApi();
   return useQuery({

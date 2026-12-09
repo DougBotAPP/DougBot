@@ -11,9 +11,9 @@ import { levelsOf, resourcesOf } from "@dougbot/client/lib/access-levels";
 import { opensDm, seesDetails } from "@dougbot/client/lib/audience";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { shownName } from "@dougbot/client/lib/shown-name";
-import { exactAi, exactAiLine } from "@dougbot/client/lib/simple-mode";
+import { brainAccount, exactAi, exactModelLine } from "@dougbot/client/lib/simple-mode";
 import { excerpt } from "@dougbot/client/lib/text";
-import { Button, Icon, type IconName } from "@dougbot/ui";
+import { Button, Icon, type IconName, ProviderLogo } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -46,7 +46,8 @@ function Row({
   value,
   onClick,
 }: {
-  icon: IconName;
+  /** An icon by name, or what stands in its place (an AI's logo). */
+  icon: IconName | ReactNode;
   label: string;
   value?: ReactNode;
   onClick: () => void;
@@ -54,7 +55,7 @@ function Row({
   return (
     <li>
       <button type="button" className="lab-prof__row" onClick={onClick}>
-        <Icon name={icon} size={18} />
+        {typeof icon === "string" ? <Icon name={icon as IconName} size={18} /> : icon}
         <span className="lab-prof__label">{label}</span>
         {value != null && value !== "" && <span className="lab-prof__value">{value}</span>}
         <Icon name="chevronRight" size={16} className="lab-prof__chevron" />
@@ -96,6 +97,8 @@ export function LabProfile({
   const canPublish =
     !isRightHand(agent) && !agent.houseInstructions && seesDetails(agent) && !org.hiddenTools?.includes("marketplace");
   const exact = exactAi(agent, { t, models, ...(status ? { status } : {}), effort: brain?.effort ?? null });
+  // Where it runs, for who picks the AI (only they load the brain view): the account and its email, shortened.
+  const account = brainAccount(brain, t);
   const levels = access.data ? levelsOf(access.data) : {};
   const apps = (access.data ? resourcesOf(access.data) : []).filter(
     (r) => r.kind === "connector" && (levels[r.id] ?? "none") !== "none",
@@ -130,10 +133,18 @@ export function LabProfile({
       <AgentSetupCard agent={agent} place="profile" />
 
       <Group title={t("lab.agent.brain")}>
+        {account && (
+          <Row
+            icon={<ProviderLogo id={account.mark} size="xs" />}
+            label={t("agentFront.account")}
+            value={account.email ? `${account.name} (${account.email})` : account.name}
+            onClick={() => (picksAi ? setPicking(true) : onOpen("settings", "brain"))}
+          />
+        )}
         <Row
-          icon="sparkle"
+          icon={exact.mark ? <ProviderLogo id={exact.mark} size="xs" /> : "settings"}
           label={t("agentFront.ai")}
-          value={exactAiLine(t, exact)}
+          value={exactModelLine(t, exact)}
           onClick={() => (picksAi ? setPicking(true) : onOpen("settings", "brain"))}
         />
       </Group>

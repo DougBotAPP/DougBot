@@ -189,7 +189,8 @@ export function useLive<T>(select: (state: LiveState) => T, isEqual: (a: T, b: T
   useEffect(() => {
     const check = () => {
       const next = selectRef.current(store.get());
-      if (!isEqual(valueRef.current, next)) {
+      // As the render's check: a selector that builds a new array of the same items re-renders nothing per delta.
+      if (!isEqual(valueRef.current, next) && !shallowEqual(valueRef.current, next)) {
         valueRef.current = next;
         setValue(() => next);
       }

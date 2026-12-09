@@ -98,15 +98,6 @@ export const useAiQuestionnaire = (orgId: string, enabled = true) => {
   });
 };
 
-export const useAiAssessments = (orgId: string, agentId: string | null) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: aiGovKeys.assessments(orgId, agentId ?? ""),
-    queryFn: () => gov(api).assessments(orgId, agentId ?? ""),
-    enabled: !!agentId,
-  });
-};
-
 export const useAssessAgent = (orgId: string) => {
   const api = useApi();
   const qc = useQueryClient();

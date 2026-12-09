@@ -313,8 +313,24 @@ function releaseReader<T, K extends string>(
     return options.read({ release, version: versionOf(release.tag_name), assets: release.assets ?? [], text }, key);
   }
 
+  /** One asset of the published release of this kind and version, as GitHub lists it; null when it isn't one. */
+  async function releaseAsset(version: string, file: string): Promise<GitHubAsset | null> {
+    if (!options.token || !SEMVER.test(version) || !FILE_NAME.test(file)) return null;
+    const release = await getJson<GitHubRelease>(
+      `/repos/${options.repo}/releases/tags/${encodeURIComponent(`${options.prefix}${version}`)}`,
+    );
+    if (!release || release.draft || !ours(release)) return null;
+    return (release.assets ?? []).find((a) => a.name === file) ?? null;
+  }
+
   return {
     enabled: Boolean(options.token),
+
+    /** One asset of the release of this kind and version, without its bytes: its tag, name and size. */
+    async asset(version: string, file: string): Promise<{ tag: string; name: string; size?: number } | null> {
+      const asset = await releaseAsset(version, file);
+      return asset ? { tag: `${options.prefix}${version}`, name: asset.name, size: asset.size } : null;
+    },
 
     /** The newest published release of this kind with what `key` needs, as `read` makes it; null when there is none. */
     async latest(key: K): Promise<T | null> {
@@ -335,12 +351,7 @@ function releaseReader<T, K extends string>(
       file: string,
       range?: string | null,
     ): Promise<{ response: Response; name: string } | null> {
-      if (!options.token || !SEMVER.test(version) || !FILE_NAME.test(file)) return null;
-      const release = await getJson<GitHubRelease>(
-        `/repos/${options.repo}/releases/tags/${encodeURIComponent(`${options.prefix}${version}`)}`,
-      );
-      if (!release || release.draft || !ours(release)) return null;
-      const asset = (release.assets ?? []).find((a) => a.name === file);
+      const asset = await releaseAsset(version, file);
       if (!asset) return null;
       const response = await assetResponse(asset, range);
       // 416: the range asked past the end of the file, which the client must hear.
@@ -464,6 +475,48 @@ export function createNativeReleases(options: ReleaseSource) {
   return { ...reader, latest: () => reader.latest("native") };
 }
 
+/** How long the mirror's answer about one file is kept: a file there stays; one missing may be on its way. */
+const MIRROR_FOUND_TTL_MS = 60 * 60_000;
+const MIRROR_MISSING_TTL_MS = 5 * 60_000;
+const MIRROR_TIMEOUT_MS = 5_000;
+
+/**
+ * The public repository that mirrors the desktop releases (`DESKTOP_DOWNLOADS_REPO`): a person's download goes to
+ * GitHub's own address for the file, which is faster than this server passing hundreds of megabytes on. Only a file
+ * the mirror has with the private release's size is sent there (asked with a HEAD, no token, the answer kept a while);
+ * anything else, or a mirror that doesn't answer, is streamed from the private release as before.
+ */
+export function createDownloadMirror(options: { repo: string; fetch?: typeof fetch; now?: () => number }) {
+  const http = options.fetch ?? fetch;
+  const now = options.now ?? Date.now;
+  const known = new Map<string, { at: number; url: string | null }>();
+  return {
+    /** GitHub's public address for `name` in the release tagged `tag`, or null when the mirror doesn't have that very file. */
+    async url(tag: string, name: string, size: number | undefined): Promise<string | null> {
+      const url = `https://github.com/${options.repo}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(name)}`;
+      const key = `${url} ${size ?? ""}`;
+      const kept = known.get(key);
+      if (kept && now() - kept.at < (kept.url ? MIRROR_FOUND_TTL_MS : MIRROR_MISSING_TTL_MS)) return kept.url;
+      try {
+        const res = await http(url, {
+          method: "HEAD",
+          redirect: "follow",
+          headers: { "user-agent": "DougBot" },
+          signal: AbortSignal.timeout(MIRROR_TIMEOUT_MS),
+        });
+        const length = Number(res.headers.get("content-length") ?? Number.NaN);
+        const same = res.ok && (size === undefined || length === size);
+        known.set(key, { at: now(), url: same ? url : null });
+        return same ? url : null;
+      } catch {
+        // Not kept: the next download asks again.
+        return null;
+      }
+    },
+  };
+}
+
+export type DownloadMirror = ReturnType<typeof createDownloadMirror>;
 export type DesktopReleases = ReturnType<typeof createDesktopReleases>;
 export type NativeReleases = ReturnType<typeof createNativeReleases>;
 
@@ -501,6 +554,7 @@ export function registerDesktopRoutes(
   deps: AppDeps,
   releases: DesktopReleases,
   electronFeed?: ElectronFeed,
+  mirror?: DownloadMirror,
 ) {
   const { rateLimiter } = deps.adapters;
   const testList = bridgeTestList(deps.config.DESKTOP_BRIDGE_TEST_IPS);
@@ -618,7 +672,7 @@ export function registerDesktopRoutes(
     );
   });
 
-  registerDownload(api, deps, "desktop", releases);
+  registerDownload(api, deps, "desktop", releases, mirror);
   if (electronFeed) registerElectronUpdate(api, deps, releases, electronFeed);
 }
 
@@ -683,12 +737,20 @@ function registerDownload(
   deps: AppDeps,
   kind: "desktop" | "native",
   releases: DesktopReleases | NativeReleases,
+  mirror?: DownloadMirror,
 ) {
   api.get(`/${kind}/download/:version/:file`, async (c) => {
     const ip = requestLimitIp(c.req.raw.headers, deps.config.TRUSTED_PROXIES);
     const limit = await deps.adapters.rateLimiter.consume(`${kind}-download:${ip}`, DOWNLOAD_LIMIT);
     if (!limit.allowed) return apiError(c, 429, "rate_limited", "Too many requests. Try again in a minute.");
     const range = c.req.header("range");
+    // A whole download goes to the public mirror's copy when it has the very same file; a piece (a resumed download)
+    // keeps coming from here, where it started.
+    if (mirror && !range) {
+      const asset = await releases.asset(c.req.param("version"), c.req.param("file")).catch(() => null);
+      const there = asset ? await mirror.url(asset.tag, asset.name, asset.size) : null;
+      if (there) return c.redirect(there, 302);
+    }
     const found = await releases.download(c.req.param("version"), c.req.param("file"), range).catch(() => null);
     if (!found) return apiError(c, 404, `${kind}.not_found`, "This build is not available");
     const upstream = found.response;

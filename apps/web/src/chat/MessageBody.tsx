@@ -27,6 +27,7 @@ export function MessageBody({
   pinFrom = null,
   className,
   answers = null,
+  streaming = false,
 }: {
   body: string;
   /** A handle's name here; null for a handle of no one in this workspace (an X username), which stays plain text. */
@@ -49,6 +50,8 @@ export function MessageBody({
   className?: string;
   /** An agent's reply: the search cards its `::card[…]` lines draw (docs/adr/doug-0054-rich-answers.md). */
   answers?: ReplyAnswers | null;
+  /** Streaming draft text: skip inserting ephemeral prefixes into the shared Markdown parse cache. */
+  streaming?: boolean;
 }) {
   const answer = useAnswerRenderer(answers);
   const mention = useCallback(
@@ -86,6 +89,7 @@ export function MessageBody({
           idRef={renderIdRef}
           answer={answer}
           className={className}
+          streaming={streaming}
         />
       </ChartMessage.Provider>
     </ChartAccent.Provider>

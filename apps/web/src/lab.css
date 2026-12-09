@@ -297,7 +297,8 @@ html[data-shape="lab"]
   .agp-tabs__bar,
   .agp-savebar,
   .search-box__menu,
-  .portal-card
+  .portal-card,
+  .vd-inl
 ) {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -428,8 +429,8 @@ html[data-shape="lab"] .shell__main--chat .channel__col > .channel__messages {
 }
 html[data-shape="lab"] .ac-composer::before {
   background: var(--lab-composer-bg);
-  -webkit-backdrop-filter: blur(34px) saturate(170%);
-  backdrop-filter: blur(34px) saturate(170%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
 }
 html[data-shape="lab"] .ac-composer:focus-within {
   border-color: transparent;
@@ -476,6 +477,16 @@ html[data-shape="lab"] :is(.lab-side__item, .lab-home__list > li) {
   contain-intrinsic-size: auto 60px;
 }
 
+/* On a phone the page fills the screen and keeps the glass's own paint (the grain, the sheen, the pane's tint), but not
+   its 40px backdrop blur: all that lies behind the page there is the still ground, which a blur leaves as it was, and
+   the blur was one more full-screen layer redrawn under every scrolled conversation. The composer keeps its own, the
+   one glass over moving words. */
+@media (max-width: 760px) {
+  html[data-shape="lab"] .shell__pages::before {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
 /* ── The shape: conversations, the page, the rail ── */
 @media (min-width: 761px) {
   html[data-shape="lab"] .shell {
@@ -517,6 +528,8 @@ html[data-shape="lab"] :is(.lab-side__item, .lab-home__list > li) {
     background:
       linear-gradient(var(--lab-pane), var(--lab-pane)) padding-box,
       var(--lab-pane-rim) border-box;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
     box-shadow: var(--lab-pane-shadow);
   }
   html[data-shape="lab"] .channel__header.lab-head,
@@ -539,6 +552,8 @@ html[data-shape="lab"] :is(.lab-side__item, .lab-home__list > li) {
     background:
       linear-gradient(var(--lab-pane), var(--lab-pane)) padding-box,
       var(--lab-pane-rim) border-box;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
     box-shadow: var(--lab-pane-shadow);
   }
   html[data-shape="lab"] .shell__main--chat:has(> .channel__body > .thread-panel--docked) > .channel__header {
@@ -567,6 +582,14 @@ html[data-shape="lab"] .shell__work > .outages {
   /* What a face of the strip or the rail stands on, and the list's fade at its foot. */
   --side-plate-r: 16px;
   --side-foot: 32px;
+  /* The room over and under the pinned faces' lines, which the hand that moves them reads too (side-drag.ts), and
+     the shadow under a face it holds. */
+  --side-pins-top: 8px;
+  --side-pins-foot: 4px;
+  --side-lift-shadow: 0 8px 14px rgba(0, 0, 0, 0.42);
+}
+[data-theme="light"] .lab-side {
+  --side-lift-shadow: 0 8px 14px rgba(24, 36, 48, 0.22);
 }
 html[data-shape="lab"] .shell .sidebar.lab-side {
   box-sizing: border-box;
@@ -583,11 +606,15 @@ html[data-shape="lab"] .shell .sidebar.lab-side {
   background:
     var(--lab-glass-bg) padding-box,
     var(--lab-glass-rim) border-box;
-  -webkit-backdrop-filter: blur(var(--lab-glass-blur)) saturate(140%);
-  backdrop-filter: blur(var(--lab-glass-blur)) saturate(140%);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   box-shadow: var(--lab-glass-shadow);
   overflow: hidden;
   contain: layout paint;
+}
+html[data-shape="lab"] .shell .sidebar.lab-side::before {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 /* Collapsed (ConversationsRail): the same card, as narrow as the full sidebar's rail (68), a column of faces. Each face
    (44) sits on a 52 plate, 8 from the card's outer edges (1px border + 7px padding), hovered and chosen as the list's
@@ -942,7 +969,8 @@ html:not([data-pointer]) .lab-side__rail-face:focus-visible {
   border: 0;
   background: var(--lab-hair);
 }
-hr.lab-side__sep {
+/* The strip's own, a box of the scroller (the list's is an item of the list). */
+.lab-side__scroll > .lab-side__sep {
   margin: 8px var(--side-in) 4px;
 }
 /* The Doug, alone on top and larger than every row, in a line as they are: its face, then its name and when over what
@@ -1075,12 +1103,14 @@ html:not([data-pointer]) .lab-side__more:focus-visible {
    its conversation is open, and on the hover's under the pointer: 2 past the face on every side, so two plates side
    by side never touch (the faces are 6 apart at their closest). */
 .lab-side__pins {
+  /* What the place a held face would land on is placed from (`::before`, below). */
+  position: relative;
   display: grid;
   grid-template-columns: repeat(auto-fill, var(--side-face));
   justify-content: space-between;
   gap: 12px 6px;
   margin: 0;
-  padding: 8px var(--side-in) 4px;
+  padding: var(--side-pins-top) var(--side-in) var(--side-pins-foot);
   list-style: none;
 }
 .lab-side__pins > li {
@@ -1115,6 +1145,140 @@ html:not([data-pointer]) .lab-side__pin:focus-visible {
 }
 html:not([data-pointer]) .lab-side__pin:focus-visible::before {
   box-shadow: var(--focus-ring);
+}
+/* The pinned faces, moved by hand (side-drag.ts; docs/adr/doug-0045-simple-mode.md, addendum 2026-12-08): a face goes
+   along the strip to another place, down onto the list to leave the pinned, and a row of the list comes up to be
+   pinned where it is let go. With nothing pinned the strip is there all the same, for that row to land on: out of
+   sight and out of the layout until one comes, its hairline with it. */
+.lab-side__pins[data-empty]:not([data-drag]),
+.lab-side__pins[data-empty]:not([data-drag]) + .lab-side__sep {
+  display: none;
+}
+/* While a face is held the strip takes the lines its faces would then need (its height is the hand's), shut with
+   none, and the hairline under it goes with its last face: what is under them glides, nothing jumps. */
+.lab-side__pins[data-drag] {
+  /* Its lines keep their own height: a grid's stretch to fill a height that isn't theirs. */
+  align-content: start;
+  transition:
+    height var(--dur-base) var(--out),
+    padding var(--dur-base) var(--out);
+}
+.lab-side__pins[data-drag][data-lines="0"] {
+  padding-block: 0;
+}
+.lab-side__pins[data-drag] + .lab-side__sep {
+  transition:
+    height var(--dur-base) var(--out),
+    margin var(--dur-base) var(--out),
+    opacity var(--dur-base) var(--out);
+}
+.lab-side__pins[data-drag][data-lines="0"] + .lab-side__sep {
+  height: 0;
+  margin-block: 0;
+  opacity: 0;
+}
+/* The others open the place the held face would take, and close up when it leaves. */
+.lab-side__pins[data-drag] > li {
+  transition: transform var(--dur-base) var(--out);
+}
+/* The held face: over the list, moved by the pointer alone (never a transition on its way), a soft shadow under it.
+   Let go on the list it fades where it is. */
+.lab-side__pins > li[data-lifted] {
+  position: relative;
+  z-index: 3;
+  filter: drop-shadow(var(--side-lift-shadow));
+  transition:
+    opacity var(--dur-base) var(--out),
+    filter var(--dur-fast) var(--out);
+}
+.lab-side__pins > li[data-leaving] {
+  opacity: 0;
+}
+/* Where the held face would land: the plate a face stands on under the pointer, 2 past the face on every side. A
+   quiet plate, never a dashed cut-out (ui-polish rule 6c). It fades in where it is and glides from place to place. */
+.lab-side__pins[data-drag]::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(var(--side-face) + 4px);
+  height: calc(var(--side-face) + 4px);
+  border-radius: var(--side-plate-r);
+  background: var(--lab-lens-hover-bg);
+  box-shadow: var(--lab-lens-hover-shadow);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(var(--slot-x, 0px), var(--slot-y, 0px));
+  transition: opacity var(--dur-fast) var(--out);
+}
+.lab-side__pins[data-drag][data-slot]::before {
+  opacity: 1;
+  transition:
+    opacity var(--dur-fast) var(--out),
+    transform var(--dur-base) var(--out);
+}
+/* A row taken by its face: the face leaves the row, which draws past its own box for it (a long list's rows are cut
+   to theirs, `content-visibility`), and its words wait, dimmed, where it came from. */
+html[data-shape="lab"] .lab-side__item[data-lifted] {
+  z-index: 3;
+  content-visibility: visible;
+  transition: margin-bottom var(--dur-base) var(--out);
+}
+/* Its "…" is of a row at rest (a pressed link keeps the focus that shows it). */
+.lab-side__item[data-lifted] > .lab-side__row-more {
+  opacity: 0;
+}
+.lab-side__item[data-lifted] .lab-side__face {
+  z-index: 1;
+  filter: drop-shadow(var(--side-lift-shadow));
+  transition: filter var(--dur-fast) var(--out);
+}
+.lab-side__item .lab-side__row-text {
+  transition: opacity var(--dur-fast) var(--out);
+}
+.lab-side__item[data-lifted] .lab-side__row-text {
+  opacity: 0.4;
+}
+/* Let go on the strip: its row shuts while its face lands (`--row-out`, the room it took, side-drag.ts), so the list
+   is already as it will be when the strip takes the face. Nothing of it but the face stays in sight. */
+.lab-side__item[data-going] {
+  margin-bottom: calc(-1 * var(--row-out, 62px));
+}
+.lab-side__item[data-going] .lab-side__row {
+  background: none;
+  box-shadow: none;
+}
+.lab-side__item[data-going] .lab-side__row-text {
+  opacity: 0;
+}
+/* While a face is held: the hand's cursor everywhere, nothing selected, nothing under the pointer lights up or opens
+   (the label under the face says what letting go does), and the press shrinks nothing. */
+body.lab-side-dragging,
+body.lab-side-dragging * {
+  cursor: grabbing;
+  -webkit-user-select: none;
+  user-select: none;
+}
+body.lab-side-dragging .lab-side__scroll {
+  pointer-events: none;
+}
+body.lab-side-dragging :is(.lab-side__row, .lab-side__pin):active {
+  transform: none;
+}
+/* Reduced motion: nothing of it glides (side-drag.ts lands a face at once too). Each rule above by its own name, so
+   none outweighs this. */
+@media (prefers-reduced-motion: reduce) {
+  .lab-side__pins[data-drag],
+  .lab-side__pins[data-drag] + .lab-side__sep,
+  .lab-side__pins[data-drag] > li,
+  .lab-side__pins > li[data-lifted],
+  .lab-side__pins[data-drag]::before,
+  .lab-side__pins[data-drag][data-slot]::before,
+  html[data-shape="lab"] .lab-side__item[data-lifted],
+  .lab-side__item[data-lifted] .lab-side__face,
+  .lab-side__item .lab-side__row-text {
+    transition: none;
+  }
 }
 /* The unread count on a face's top left (the lower right is the presence dot's) where no line of words ends with it,
    the pinned strip and the collapsed rail, ringed off the face: in the accent when it calls me (a DM, a mention in a
@@ -1775,8 +1939,8 @@ html[data-shape="lab"] .channel__header.lab-head {
   padding: 12px 18px;
   border-bottom: 1px solid var(--lab-hair);
   background: var(--lab-glass-bg);
-  -webkit-backdrop-filter: blur(var(--lab-glass-blur)) saturate(140%);
-  backdrop-filter: blur(var(--lab-glass-blur)) saturate(140%);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   box-shadow: inset 0 1px 0 var(--lab-head-top-spec);
 }
 html[data-shape="lab"] .lab-head .dm-who {
@@ -1851,12 +2015,17 @@ html[data-shape="lab"] .channel__header.lab-head {
   align-items: center;
   gap: 8px;
   height: 40px;
-  padding: 0 8px 0 14px;
+  padding: 0 14px;
   border-radius: 999px;
   background: var(--lab-well-bg);
   box-shadow: var(--lab-well-shadow);
   color: var(--muted);
   font-size: 15px;
+}
+/* The "×" at its end is round in a round pill: as far from the end as from the top (8, rule 9 and `nest`). Without it
+   the words end as far from the end as the icon starts (the owner saw the session's title off centre, 8 December 2026). */
+.lab-sessions__tab:has(> .lab-sessions__close) {
+  padding-right: 8px;
 }
 .lab-sessions__title {
   max-width: 160px;
@@ -2389,13 +2558,14 @@ html[data-shape="lab"] .agp--panel {
   bottom: 4%;
 }
 
-/* ── Glass transitions & tactile micro-animations (transform / opacity / shadow only, reduced-motion safe) ── */
+/* ── Glass transitions & tactile micro-animations (transform / opacity / shadow only, reduced-motion safe) ──
+   A pseudo-element is named outside `:is()`, which matches none (ui-polish rule 75). */
+.lab-side__pin::before,
 :is(
   .lab-side__doug,
   .lab-side__row,
   .lab-side__rail-face,
   .lab-side__pin,
-  .lab-side__pin::before,
   .lab-side__search,
   .lab-side__filter,
   .lab-side__tablist > button,
@@ -2466,13 +2636,13 @@ html[data-shape="lab"] :is(.ac-btn--primary, .vd-voice, .ac-composer__send.ac-bt
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .lab-side__pin::before,
   :is(
     .lab-side__doug,
     .lab-side__doug .lab-side__face,
     .lab-side__row,
     .lab-side__rail-face,
     .lab-side__pin,
-    .lab-side__pin::before,
     .lab-side__search,
     .lab-side__new > .ac-icon,
     .lab-side__filter,
@@ -2484,7 +2654,8 @@ html[data-shape="lab"] :is(.ac-btn--primary, .vd-voice, .ac-composer__send.ac-bt
     .lab-sessions__btn,
     .lab-sessions__close
   ),
-  html[data-shape="lab"] :is(.lab-head__pill, .settings__nav .settings__link, .ac-composer, .ac-composer::after),
+  html[data-shape="lab"] :is(.lab-head__pill, .settings__nav .settings__link, .ac-composer),
+  html[data-shape="lab"] .ac-composer::after,
   html[data-shape="lab"] :is(.ac-popover, .ac-menu):is([data-state="open"], [data-state="delayed-open"]) {
     transition: none;
     animation: none;

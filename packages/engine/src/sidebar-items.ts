@@ -338,6 +338,13 @@ export interface SidebarView {
    * under "…". `null` until the person chooses: the apps' default.
    */
   rail: string[] | null;
+  /**
+   * The pinned conversations in the person's own order, whatever their kind (docs/adr/doug-0045-simple-mode.md,
+   * addendum 2026-12-08, "the pinned faces, moved by hand"): keys as a category's (`a:<agent id>`, `p:<user id>`,
+   * `c:<channel id>`), only of what `pins` holds. A pin with no place here stands before the ones that have one, in
+   * the kinds' order (agents, people, groups), which is the whole order while this is empty.
+   */
+  pinOrder: string[];
 }
 
 /** At most this many pages on the rail, each id this long. */
@@ -401,6 +408,27 @@ const ids = (raw: unknown) =>
       )
     : [];
 
+/** Which pins list a conversation's key belongs to, by its first letter. */
+const PIN_KIND_OF_KEY: Record<string, (typeof SIDEBAR_PIN_KINDS)[number]> = {
+  a: "agents",
+  p: "people",
+  c: "channels",
+};
+
+/**
+ * The pinned conversations' own order: each key once, and only of what is pinned. One taken off loses its place, so
+ * pinned again it stands where a new pin does, and the list never outgrows the pins (three kinds of
+ * `SIDEBAR_PIN_LIMIT`).
+ */
+function pinOrderOf(raw: unknown, pins: SidebarPins | null): string[] {
+  if (!Array.isArray(raw) || !pins) return [];
+  const pinned = (key: string) => {
+    const kind = PIN_KIND_OF_KEY[key.charAt(0)];
+    return kind !== undefined && pins[kind].includes(key.slice(2));
+  };
+  return [...new Set(raw.filter((x): x is string => typeof x === "string" && FOLDER_ITEM.test(x) && pinned(x)))];
+}
+
 /** Only what the apps know, each pin list once per id and at most `SIDEBAR_PIN_LIMIT`: a row is never trusted as is. */
 export function sidebarViewOf(raw: unknown): SidebarView {
   const v = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
@@ -423,6 +451,7 @@ export function sidebarViewOf(raw: unknown): SidebarView {
     hiddenAgents,
     folders: foldersOf(v.folders),
     rail: railOf(v.rail),
+    pinOrder: pinOrderOf(v.pinOrder, pins),
   };
 }
 
@@ -438,30 +467,35 @@ export async function mySidebarView(db: Database, orgId: string, userId: string)
 
 /**
  * Replaces the person's sidebar view in this workspace; the tools' places and both orders stay. A field an older app
- * doesn't send (`hiddenAgents`, `folders`, `rail`: it doesn't know them) keeps what was saved: pinning a conversation
- * on an older phone never empties the person's categories, the agents they hid or their rail (the owner's pass of 4
- * December 2026). `rail: null` sent on purpose goes back to the default.
+ * doesn't send (`hiddenAgents`, `folders`, `rail`, `pinOrder`: it doesn't know them) keeps what was saved: pinning a
+ * conversation on an older phone never empties the person's categories, the agents they hid, their rail or the order
+ * they gave their pins (the owner's pass of 4 December 2026). `rail: null` sent on purpose goes back to the default.
+ * The kept order is read against the pins sent now, so what that phone took off loses its place.
  */
 export async function setMySidebarView(
   db: Database,
   orgId: string,
   userId: string,
   // `hiddenAgents` and `folders` may be left out and `agentSort` be the old default (older apps).
-  view: Omit<SidebarView, "hiddenAgents" | "agentSort" | "folders" | "rail"> & {
+  view: Omit<SidebarView, "hiddenAgents" | "agentSort" | "folders" | "rail" | "pinOrder"> & {
     agentSort: AgentSort | typeof LEGACY_AGENT_SORT;
     hiddenAgents?: string[];
     folders?: SidebarFolder[];
     rail?: string[] | null;
+    pinOrder?: string[];
   },
 ): Promise<SidebarView> {
   await requirePermission(db, userId, orgId, "read");
   const saved =
-    view.hiddenAgents && view.folders && view.rail !== undefined ? null : await mySidebarView(db, orgId, userId);
+    view.hiddenAgents && view.folders && view.rail !== undefined && view.pinOrder
+      ? null
+      : await mySidebarView(db, orgId, userId);
   const clean = sidebarViewOf({
     ...view,
     hiddenAgents: view.hiddenAgents ?? saved?.hiddenAgents,
     folders: view.folders ?? saved?.folders,
     rail: view.rail === undefined ? saved?.rail : view.rail,
+    pinOrder: view.pinOrder ?? saved?.pinOrder,
   });
   const items = organizationMembers.sidebarItems;
   await db

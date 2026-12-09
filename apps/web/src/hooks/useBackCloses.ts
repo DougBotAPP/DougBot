@@ -10,7 +10,9 @@ const OVERLAYS = `[role="dialog"], [role="alertdialog"], [role="menu"], [role="l
 
 /** The overlay on top: the last one in the page, as each opens after (and portals after) the one it opened from. */
 export function topOverlay(doc: Document = document): Element | null {
-  const open = Array.from(doc.querySelectorAll(OVERLAYS)).filter((el) => !el.closest('[data-state="closed"]'));
+  const open = Array.from(doc.querySelectorAll(OVERLAYS)).filter(
+    (el) => !el.closest('[data-state="closed"]') && !el.closest("[inert]"),
+  );
   return open.at(-1) ?? null;
 }
 

@@ -175,6 +175,11 @@ jobs:
       - name: Geometry check's own test
         if: success() || failure()
         run: bun test scripts/geometry/check.test.ts
+      - name: Invariants verifier and dead-code auditor
+        if: success() || failure()
+        run: |
+          bun test scripts/verify-invariants.test.ts scripts/dead-code-report.test.ts
+          bun run check:invariants
       - name: Dependency licenses (no GPL, AGPL, source-available or unlicensed packages)
         if: success() || failure()
         run: |

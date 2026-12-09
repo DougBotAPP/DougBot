@@ -104,7 +104,7 @@ export function ContextMenuHost() {
 
   if (!open) return null;
   return (
-    <MenuAt key={open.key} at={open} onClose={close} label={t("contextMenu.label")}>
+    <MenuAt key={open.key} at={open} onClose={close} label={t("contextMenu.label")} opener={open.opener}>
       <MenuEntries entries={open.entries} onRun={close} />
     </MenuAt>
   );

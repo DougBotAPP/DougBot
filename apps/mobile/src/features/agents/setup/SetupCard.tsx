@@ -1,5 +1,5 @@
 import type { Agent, AgentSetupStep } from "@dougbot/client";
-import { useAgentAccess, useAgentDetail, useAiStatus, useMe } from "@dougbot/client";
+import { useAgentAccess, useAgentDetail, useAiStatus, useCloseSetup, useMe } from "@dougbot/client";
 import { levelOf, resourcesOf } from "@dougbot/client/lib/access-levels";
 import { audienceOf, editsAgent, managesAgent } from "@dougbot/client/lib/audience";
 import { firstName, NAMES_SHOWN, namesText, roleInSentence } from "@dougbot/client/lib/format";
@@ -24,7 +24,7 @@ import { StyleSheet, View } from "react-native";
 import Animated, { Easing, FadeIn } from "react-native-reanimated";
 import { paysHere } from "@/lib/store";
 import { useOrg } from "@/providers/org";
-import { Button, Icon, type IconName, MEDIA_ROW, MediaRow, Text, useReducedMotion } from "@/ui";
+import { Button, Icon, IconButton, type IconName, MEDIA_ROW, MediaRow, Text, useReducedMotion } from "@/ui";
 import { GlassCard } from "@/ui/GlassCard";
 import { openConnectAi } from "../../ai/NoAiCard";
 import { usePlanHold } from "../../ai/parts";
@@ -145,7 +145,11 @@ export function AgentSetupIntro({ agent, channelId }: { agent: Agent; channelId:
       </View>
       <View style={styles.text}>
         <Text variant="body" tone="ink2">
-          {[greeting, asked ? t("agentSetup.asked", { what: asked }) : null, asks ? t("agentSetup.lead") : null]
+          {[
+            greeting,
+            asked ? t("agentSetup.asked", { what: asked }) : null,
+            asks && !agent.setup?.closed ? t("agentSetup.lead") : null,
+          ]
             .filter(Boolean)
             .join(" ")}
         </Text>
@@ -169,7 +173,7 @@ export function AgentSetupCard({
   channelId?: string;
 }) {
   const { t } = useTranslation();
-  const { org } = useOrg();
+  const { org, orgId } = useOrg();
   const dir = useDirectory();
   const meId = useMeId();
   const { steps, done, doneHere, all, ready, held, connectors, granted, inChannels, visible } = useSetupProgress(agent);
@@ -178,6 +182,7 @@ export function AgentSetupCard({
   const role = setupRole(agent.setup);
   const next = nextStep(steps, done);
   const said = useDoneSay(ready, doneHere, (step) => t(`agentSetup.say.${step}`, agentGrammar(agent.name)));
+  const closeSetup = useCloseSetup(orgId, agent.id);
 
   // In the new agent's conversation its first card's steps arrive one after another, once per agent while the app
   // runs: a first-time moment, never replayed when the conversation's list recycles the row or it opens again.
@@ -185,7 +190,8 @@ export function AgentSetupCard({
   useEffect(() => {
     if (arrives) ARRIVED.add(agent.id);
   }, [arrives, agent.id]);
-  if (steps.length === 0 || (place === "profile" && all)) return null;
+  // Closed by a person (ADR 0155 §2, addendum 2026-12-08): it never asks again, on its screen or in its chat.
+  if (steps.length === 0 || agent.setup?.closed || (place === "profile" && all)) return null;
 
   const names = (list: typeof connectors) =>
     namesText(
@@ -234,6 +240,7 @@ export function AgentSetupCard({
     <SetupCardView
       title={title}
       arrives={arrives}
+      onClose={() => closeSetup.mutate()}
       done={doneHere.length}
       total={steps.length}
       rows={steps.map((s) => {
@@ -286,12 +293,15 @@ export function SetupCardView({
   rows,
   foot,
   arrives = false,
+  onClose,
 }: {
   title: string;
   done: number;
   total: number;
   rows: SetupCardRow[];
   foot?: ReactNode;
+  /** Closes the card for good (ADR 0155 §2, addendum 2026-12-08); none: it has no close. */
+  onClose?: () => void;
   /** Its rows fade in one after another (the card itself stays put): a new agent's first card, once. */
   arrives?: boolean;
 }) {
@@ -317,6 +327,7 @@ export function SetupCardView({
           <Text variant="caption" tone="muted">
             {t("agentSetup.count", { done, total })}
           </Text>
+          {onClose && <IconButton icon="x" small label={t("common.close")} onPress={onClose} />}
         </View>
         <View style={styles.meter} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           {rows.map((r, i) => (

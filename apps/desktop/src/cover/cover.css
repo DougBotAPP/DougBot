@@ -229,15 +229,18 @@
 [data-tauri-drag-region] {
   -webkit-app-region: drag;
 }
-button,
-a,
-input,
-textarea,
-select,
-[role="button"],
-[tabindex],
-.titlebar__nav,
-.titlebar__workspace,
-.titlebar__search {
+[data-tauri-drag-region]
+  :is(
+    button,
+    a,
+    input,
+    textarea,
+    select,
+    [role="button"],
+    [tabindex],
+    .titlebar__nav,
+    .titlebar__workspace,
+    .titlebar__search
+  ) {
   -webkit-app-region: no-drag;
 }

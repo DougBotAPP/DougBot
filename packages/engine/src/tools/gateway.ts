@@ -14,6 +14,7 @@ import { auditsCall, callSubject, callTitle, recordToolCall, type ToolCallSubjec
 import { getAgentCached } from "../agents";
 import { approvalActionTitle } from "../approval-action-title";
 import { editedFields, editNote } from "../approval-drafts";
+import { grantCovering } from "../approval-grants";
 import {
   COMMAND_RULE_TOOL,
   coveringRules,
@@ -1573,6 +1574,8 @@ export function createToolGateway(deps: {
       });
       /** The rules ("Aprovar sempre") this call ran under instead of asking. */
       let approvedBy: string[] | null = null;
+      /** The yes in words (`approval_grants`) this call ran under instead of asking. */
+      let approvedByGrants: string[] | null = null;
       /** What the call's line in the chat says of it: approved by a rule, whose person, a read-only SQL one or not. */
       let autoApproved: { by: string | null; reads: boolean } | null = null;
       /** It ran without the card it would have opened, because its agent never asks (`unaskedAtNever`). */
@@ -1612,6 +1615,7 @@ export function createToolGateway(deps: {
             input: auditedInput(),
             outcome,
             approvalRules: approvedBy,
+            approvalGrants: approvedByGrants,
             unasked: unasked && outcome !== "refused",
             personalOf: at.ownerUserId ?? null,
             data: catalogLineage(catalogEntryOf(catalog, at.connectionId)),
@@ -1941,6 +1945,13 @@ export function createToolGateway(deps: {
           };
           return true;
         }
+        // A yes the person said in words in this conversation, for the next calls of a kind (approval-grants.ts).
+        const granted = await grantCovering(ctx.db, { ...at, channelId: ctx.channelId }, ruled.name, kinds);
+        if (granted) {
+          approvedByGrants = granted.ids;
+          autoApproved = { by: granted.by, reads: false };
+          return true;
+        }
         return false;
       };
       const kinds = approves && !forced ? await rememberKinds(tool, call.input, authority, level) : [];
@@ -2014,7 +2025,7 @@ export function createToolGateway(deps: {
       if (ahead?.status === "refused") {
         return finish({ content: AHEAD_REFUSED, isError: true, data: { code: "approval.ahead_refused" } }, "refused");
       }
-      if (whyMissing && !approvedBy && !ahead && !ownJob && !mergeAlone && !byStandingRule)
+      if (whyMissing && !approvedBy && !approvedByGrants && !ahead && !ownJob && !mergeAlone && !byStandingRule)
         return finish({ content: WHY_REFUSAL, isError: true, data: { code: "tool.why_missing" } });
       // Costly work nobody asked for directly (ADR 0131 §3): a person's go first, on every brain.
       const isPrompt = tool.name === PERMISSION_TOOL && builtIn;

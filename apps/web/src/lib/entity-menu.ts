@@ -46,7 +46,8 @@ export function entityMenu(build: () => MenuEntry[]) {
       e.preventDefault();
       keyed = { el: e.currentTarget, at: Date.now() };
       const r = e.currentTarget.getBoundingClientRect();
-      openContextMenu(r.left + 12, r.bottom, entries);
+      // The keys go back to it when the menu closes.
+      openContextMenu(r.left + 12, r.bottom, entries, undefined, e.currentTarget);
     },
   };
 }

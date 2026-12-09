@@ -201,6 +201,7 @@ const NOISE_TOOLS = new Set([
   "ask_user",
   "ask_choices",
   "request_approval",
+  "decide_approvals",
   "request_permission",
   "request_secret",
   "remember",

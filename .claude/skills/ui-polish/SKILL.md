@@ -34,7 +34,8 @@ Layout
 Alignment and spacing
 7. Controls side by side share one height. Shrink the taller one.
 8. Gaps between buttons are even and never zero: plated buttons 8 apart, icon buttons' plates 8 apart, header glyph boxes 32 and 8 apart. Header icon buttons get no plate on hover or press, only the icon colour changes.
-9. Faces, tiles and controls stay at least 8 from every row edge and divider, also inside a highlighted or bordered row. Top padding equals bottom, left equals right.
+9. Faces, tiles and controls stay at least 8 from every row edge and divider, also inside a highlighted or bordered row. Top padding equals bottom, left equals right, also when the button an end was left for isn't there (the end's padding follows `:has()` of it).
+9a. A page's sheet loads with its page alone: a piece of a page drawn elsewhere imports its own sheet. `apps/web/test/page-sheets-css.test.ts` holds it.
 10. Icons, ⓘ and count badges centre on the capitals' middle within 1 px (`.ac-iconline`, `0.5lh - var(--cap-mid)`), also inside a line of words. A face beside one line centres on it. Words right after an inline face share its baseline. Initials sit optically centred in their tile.
 11. A picture taller than 1.25 lines beside 2 or more lines: the first line's capitals start at its top (`.ac-captop`). A step badge beside a name and a subtitle centres on the whole two-line block.
 12. Menu rows are their kind's height, 2 apart, the menu's padding 4: a line 32, a name with its description 50, a row with a face 36 (40, 58 and 44 on touch). Every option in one select is the same height, a description line never makes one taller. A select never shows empty. A people select shows a small face.
@@ -190,11 +191,32 @@ The conversations sidebar (the owner's pass of 8 December 2026, docs/adr/doug-00
     line, and the header's last glyph, the tabs' last glyph and the rows' times end on another. Geometry rule
     `sideedge`.
 72. A face that stands for a conversation with no name beside it says the name on hover and on keyboard focus and
-    carries its unread count on its corner. Where it is the conversation's only place on the screen (the pinned
-    strip), it keeps the row's menu too: a right click, the menu key and a held finger.
-    `apps/web/test/lab-side.test.tsx` holds it.
+    carries its unread count on its corner. It says it once: what the rail's own label names (`data-rail-label`, a
+    face or a rail button) carries `data-no-tip`, or the kit's tip says the name again over it. Where it is the
+    conversation's only place on the screen (the pinned strip), it keeps the row's menu too: a right click, the menu
+    key and a held finger. `apps/web/test/lab-side.test.tsx` holds it.
 73. A count the sidebar restyles is written under the sidebar's own class: the glass paints every sidebar count with
     three classes' weight, and a lighter rule loses in what ships. `apps/web/test/lab-glass-css.test.ts` holds it.
+74. A generated picture or video shows in its frame, `GenCard` (web and phone): model, facts, credits and "Usar na Mídia"
+    under it, one card for a message's generations. `apps/web/test/media-studio.test.tsx` and
+    `apps/mobile/test/features/gen-card.test.ts` hold it.
+75. A pseudo-element is named outside `:is()`, `:where()`, `:not()` and `:has()`. Inside one it is no error and no
+    match: the rule misses what it was written for without a word (a reduced-motion list that left the composer's glow
+    running, the plate under a held face). Write each selector out. `apps/web/test/pinned-drag-css.test.ts` sweeps
+    every stylesheet.
+76. A thing moved by hand is the thing itself: the real element follows the pointer, never a copy, what makes room
+    glides, a quiet plate shows where it would land and a label says what letting go there does. Let go, it glides to
+    its place and nothing jumps in the frame the page takes over: a glide after the page changed is transform and
+    opacity, never layout. A click stays a click (5 px of slop), Esc or a lost window puts everything back and the
+    release after it is no click, reduced motion lands at once. Every move is in the thing's menu too, for a finger and
+    for the keys, and a menu the keys opened gives them back to what it was opened on when it closes (`MenuAt`'s
+    `opener`), so the next move is the same keys again. `apps/web/test/side-drag.test.ts`, `lab-side.test.tsx` and
+    `packages/ui/test/menu-at.test.tsx` hold it.
+77. A hairline or a gap that only ends a group (the pinned over the list) is drawn, never said: a plain box, or a
+    hidden item where it stands in a list, never an `<hr>`, which a screen reader calls a separator (and the lint
+    refuses to hide). The one separator heard in a sidebar is the edge that resizes it. A menu's separator and a line
+    a person wrote in a message keep their role. `apps/web/test/sidebar-resize.test.tsx`, `lab-side.test.tsx` and
+    `sidebar-agents.test.tsx` hold it.
 
 No machine words
 53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing
