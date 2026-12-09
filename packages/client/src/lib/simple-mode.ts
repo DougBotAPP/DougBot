@@ -99,11 +99,9 @@ export const DEV_ROWS = [
   { id: "history", section: "audit" },
   { id: "skills", section: "skills" },
 ] as const;
-export type DevRow = (typeof DEV_ROWS)[number];
 
 /** The four blocks of an agent's page in simple mode, in order: what it does, what it may use, its AI, its spend. */
 export const AGENT_SIMPLE_BLOCKS = ["does", "uses", "ai", "spend"] as const;
-export type AgentSimpleBlock = (typeof AGENT_SIMPLE_BLOCKS)[number];
 
 /** An agent's AI said exactly: the AI, the model and the effort, each null where it isn't known or chosen. */
 export interface ExactAi {

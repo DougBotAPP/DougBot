@@ -3,7 +3,6 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   type PointerEvent as ReactPointerEvent,
-  type Ref,
   useCallback,
   useEffect,
   useId,
@@ -897,51 +896,6 @@ export function DynamicIsland({
         </div>
       </div>
     </section>
-  );
-}
-
-export interface DynamicIslandIdentityProps {
-  name: string;
-  status: string;
-  description?: ReactNode;
-  descriptionRef?: Ref<HTMLSpanElement>;
-  trailing?: ReactNode;
-  avatar?: ReactNode;
-  className?: string;
-}
-
-/** Shared identity header row used inside expanded message/question/approval/failure panels (35 px avatar slot when flown from the notch). */
-export function DynamicIslandIdentity({
-  name,
-  status,
-  description,
-  descriptionRef,
-  trailing,
-  avatar,
-  className,
-}: DynamicIslandIdentityProps) {
-  return (
-    <div className={["ui-item ui-dynamic-island-identity", className].filter(Boolean).join(" ")}>
-      <div className="ui-dynamic-island-identity-avatar" aria-hidden={!avatar || undefined}>
-        {avatar}
-      </div>
-      <div className="ui-dynamic-island-identity-copy" data-island-motion-content="">
-        <div className="ui-dynamic-island-identity-title">
-          <span className="ui-dynamic-island-identity-name">{name}</span>
-          <span className="ui-dynamic-island-identity-status">{status}</span>
-        </div>
-        {description !== undefined && description !== null && description !== "" && (
-          <span ref={descriptionRef} className="ui-dynamic-island-identity-description">
-            {description}
-          </span>
-        )}
-      </div>
-      {trailing && (
-        <div className="ui-dynamic-island-identity-trailing" data-island-motion-content="">
-          {trailing}
-        </div>
-      )}
-    </div>
   );
 }
 

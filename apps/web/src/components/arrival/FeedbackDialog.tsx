@@ -1,5 +1,4 @@
 import { useAuthConfig } from "@dougbot/client";
-import { Chip, Icon } from "@dougbot/ui";
 import { lazy, Suspense, useEffect, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { matchesNow, TOUCH } from "@/hooks/useMatchMedia";
@@ -64,23 +63,5 @@ export function FeedbackHost() {
     <Suspense fallback={null}>
       <LazyFeedbackModal key={open.n} reported={open.reported} onClose={closeFeedback} />
     </Suspense>
-  );
-}
-
-/**
- * The way to the feedback form: a quiet row at the bottom of the sidebar, marked Beta. Only where the server takes
- * feedback (`FEEDBACK_EMAIL`): elsewhere there is no row.
- */
-export function FeedbackMark() {
-  const { t } = useTranslation();
-  if (useAuthConfig().data?.feedback !== true) return null;
-  return (
-    <div className="sidebar__feedback">
-      <button type="button" className="sidebar__item" aria-label={t("feedback.open")} onClick={() => openFeedback()}>
-        <Icon name="message" />
-        <span className="sidebar__item-label">{t("feedback.open")}</span>
-        <Chip>{t("feedback.mark")}</Chip>
-      </button>
-    </div>
   );
 }

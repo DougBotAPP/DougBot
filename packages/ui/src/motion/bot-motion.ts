@@ -23,15 +23,6 @@ export const ESTADO_CODE = {
   dormindo: 5,
 } as const;
 
-/** Numeric code for `OlhoDoKit | "doug"`. */
-export const OLHO_CODE = {
-  pilula: 0,
-  largo: 1,
-  ponto: 2,
-  meia: 3,
-  doug: 4,
-} as const;
-
 /** Duration of the kit's celebration turn (`DONE_TURN_S` in `dougbot-avatares.js`). */
 export const DONE_TURN_S = 3.87;
 

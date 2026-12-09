@@ -26,14 +26,6 @@ export type WidgetStatus = (typeof WIDGET_STATUSES)[number];
 
 /** Columns of a board on the web (the phone shows 2: a 2-wide widget takes the whole row). */
 export const BOARD_COLUMNS = 4;
-export const PHONE_COLUMNS = 2;
-
-export interface WidgetLayout {
-  /** Order on the board, lowest first (tiles and widgets share it on the home board). */
-  position: number;
-  w: 1 | 2;
-  h: 1 | 2;
-}
 
 /** One big number: "$18,420", "4 open", with how it moved and a small trend line. */
 export interface KpiWidgetSpec {

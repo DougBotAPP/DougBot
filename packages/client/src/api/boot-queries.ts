@@ -10,7 +10,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useCallback, useMemo, useRef, useSyncExternalStore } from "react";
-import { type ClientLook, clientLookOf, productName } from "../lib/client-custom";
+import { type ClientLook, clientLookOf } from "../lib/client-custom";
 import { noAnswer } from "../lib/error-checks";
 import { LiveQueryClient } from "../lib/live-query-client";
 import type { ApiClient } from "./client";
@@ -267,10 +267,6 @@ export function useClientLook(): ClientLook {
   return useMemo(() => clientLookOf(me, instance), [me, instance]);
 }
 
-/** The product's name here, from `useClientLook`'s answer: a server with no client says the build's own. */
-export function useProductName(fallback: string): string {
-  return productName(useClientLook(), fallback);
-}
 export const channelsQuery = (api: ApiClient, orgId: string) =>
   queryOptions({
     queryKey: keys.channels(orgId),

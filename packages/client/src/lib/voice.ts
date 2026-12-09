@@ -11,12 +11,8 @@ type Meta = Record<string, unknown> | null | undefined;
 
 /** The longest recording, as the server takes it. */
 export const VOICE_MAX_MS = 5 * 60_000;
-/** The clock counts down over the last seconds. */
-export const VOICE_COUNTDOWN_MS = 15_000;
 /** Below this a recording is a slip of the finger. */
 export const VOICE_MIN_MS = 700;
-/** Bars of the wave sent with a recording. */
-export const VOICE_PEAKS = 48;
 
 /** The speeds a voice message plays at, 1x first (the kit's VoicePlayer offers the same). */
 export const VOICE_SPEEDS = [1, 1.5, 2] as const;

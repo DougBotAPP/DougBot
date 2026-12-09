@@ -19,7 +19,6 @@ import type {
   UpdateWidgetInput,
   Widget,
   WidgetDetail,
-  WidgetSchedule,
 } from "./types";
 
 /**
@@ -135,22 +134,6 @@ export function useWidgetDraft(orgId: string, widgetId: string | null) {
     staleTime: 0,
     retry: false,
     refetchInterval: (q) => (q.state.data && busyWidgets([q.state.data]).length > 0 ? WIDGET_DRAFT_POLL_MS : false),
-  });
-}
-
-/** The cost line of "New widget" for an agent and a schedule. */
-export function useWidgetCost(
-  orgId: string,
-  agentId: string | null | undefined,
-  schedule: WidgetSchedule,
-  enabled = true,
-) {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.widgetCost(orgId, agentId ?? "", schedule),
-    queryFn: () => api.dashboards.widgetCost(orgId, agentId ?? "", schedule),
-    enabled: Boolean(agentId) && enabled && schedule !== "manual",
-    staleTime: 5 * 60_000,
   });
 }
 
@@ -310,17 +293,6 @@ export function useDecideDashboardProposal(orgId: string) {
 }
 
 // ── Widgets ──────────────────────────────────────────────────────────────────
-
-export function useCreateWidget(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
-    meta: { silent: true },
-    mutationFn: ({ dashboardId, ...input }: CreateWidgetInput & { dashboardId: string }) =>
-      api.dashboards.createWidget(orgId, dashboardId, input),
-    onSuccess: (widget) => cacheWidget(qc, orgId, widget),
-  });
-}
 
 /**
  * "Test" in New widget: a draft built at once with real data (`{ dashboardId, ...CreateWidgetInput }`). It lands on
