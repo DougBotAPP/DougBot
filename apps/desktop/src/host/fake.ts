@@ -577,6 +577,7 @@ export function createFakeHost(
         };
       }),
     cancelUpdate: async () => dropUpdate?.(),
+    appUpdateFound: async () => false,
     onUpdateProgress: (cb) => {
       progressListeners.add(cb);
       return () => progressListeners.delete(cb);

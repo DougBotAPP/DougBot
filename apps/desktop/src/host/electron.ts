@@ -106,6 +106,7 @@ export function createElectronHost(): Host {
     notify: (title, body) => invoke<void>("notify", { title, body }),
     installUpdate: () => invoke<boolean>("update_install"),
     cancelUpdate: () => invoke<void>("update_cancel"),
+    appUpdateFound: (version, notes) => invoke<boolean>("app_update_found", { version, notes }),
     onUpdateProgress: (cb) => subscribe<[number, number | null]>("update://progress", ([got, total]) => cb(got, total)),
     setNotch: (on) => invoke<void>("notch_set", { on }),
     notchInfo: () => invoke<NotchInfo | null>("notch_info"),

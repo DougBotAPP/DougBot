@@ -1,0 +1,161 @@
+/**
+ * The app's new version, said in every server window (`app-update.ts`): before, only the tray's menu and Preferences
+ * knew, and people stayed on an old version without knowing a new one was out.
+ */
+import { afterEach, describe, expect, test } from "bun:test";
+import { EventEmitter } from "node:events";
+import {
+  callServerPages,
+  cardScript,
+  followInstalls,
+  found,
+  NOTES_MAX,
+  pending,
+  progressScript,
+  resetForTests,
+  updateOf,
+} from "../../electron/main/app-update";
+import { type Caller, checked, thisMac } from "../../electron/main/main-window";
+import { installUpdate, provideUpdater, watchUpdate } from "../../electron/main/updater";
+import { WINDOW_COMMANDS } from "../../electron/shared/commands";
+
+const OWN = "https://team.example";
+
+afterEach(() => {
+  resetForTests();
+  provideUpdater(null);
+});
+
+describe("what the popover's check hands over", () => {
+  test("a version the feed names and short notes; anything else is nothing", () => {
+    expect(updateOf("0.8.34", "- Novo")).toEqual({ version: "0.8.34", notes: "- Novo" });
+    expect(updateOf("1.0.0-beta.2", 7)).toEqual({ version: "1.0.0-beta.2", notes: "" });
+    expect(updateOf('0.8.34");alert(1);("', "")).toBeNull();
+    expect(updateOf(42, "")).toBeNull();
+    expect(updateOf("0.8.34", "x".repeat(NOTES_MAX + 50))?.notes.length).toBe(NOTES_MAX);
+  });
+
+  test("only the popover may say it", () => {
+    expect(WINDOW_COMMANDS.popover).toContain("app_update_found");
+    expect(WINDOW_COMMANDS.prefs).not.toContain("app_update_found");
+  });
+});
+
+describe("every window is told", () => {
+  test("the card's call is a fixed name with quoted words", () => {
+    expect(cardScript({ version: "0.8.34", notes: 'a");alert(1);("' })).toBe(
+      `window.__agentesAppUpdate?.("0.8.34","a\\");alert(1);(\\"") === true`,
+    );
+    expect(progressScript(10, 100)).toBe("window.__agentesAppUpdateProgress?.(10,100)");
+    expect(progressScript("reopening")).toBe(`window.__agentesAppUpdateProgress?.("reopening",null)`);
+  });
+
+  test("a new version goes to the pages once; the notification only when no window showed it", async () => {
+    const scripts: string[] = [];
+    let showing = true;
+    const pages = async (script: string) => {
+      scripts.push(script);
+      return showing;
+    };
+    expect(await found("0.8.34", "", pages)).toBe(false);
+    expect(pending()?.version).toBe("0.8.34");
+    // The 6-hourly check finds the same one again: nothing said twice.
+    expect(await found("0.8.34", "", pages)).toBe(false);
+    expect(scripts).toHaveLength(1);
+    showing = false;
+    expect(await found("0.8.35", "", pages)).toBe(true);
+    // Nothing newer any more (installed elsewhere, or pulled): the pages asking later get nothing.
+    expect(await found(null, "", pages)).toBe(false);
+    expect(pending()).toBeNull();
+  });
+
+  test("the open server windows' pages, a closed one or one that throws counting as not shown", async () => {
+    const win = (destroyed: boolean, answer: () => Promise<unknown>) => ({
+      window: { isDestroyed: () => destroyed, webContents: { executeJavaScript: answer } },
+    });
+    expect(await callServerPages(() => [win(true, async () => true), win(false, async () => false)])("x")).toBe(false);
+    expect(
+      await callServerPages(() => [win(false, () => Promise.reject(new Error("gone"))), win(false, async () => true)])(
+        "x",
+      ),
+    ).toBe(true);
+  });
+});
+
+describe("Update now, from a window", () => {
+  test("the page asks with two words and nothing else reaches the app", () => {
+    expect(checked({ kind: "appUpdate", version: "9.9.9" })).toEqual({ kind: "appUpdate" });
+    expect(checked({ kind: "installAppUpdate", url: "https://evil.example/x.exe" })).toEqual({
+      kind: "installAppUpdate",
+    });
+  });
+
+  test("the page's questions reach the app's own actions", async () => {
+    let installs = 0;
+    const env = {
+      servers: () => [OWN],
+      isHere: () => false,
+      answersWithin: async () => true,
+      servedHere: async () => false,
+      loopback: () => null,
+      relay: () => true,
+      ask: async () => true,
+      now: () => 1,
+      actions: {
+        appUpdate: () => ({ version: "0.8.34", notes: "" }),
+        installAppUpdate: async () => {
+          installs += 1;
+          return true;
+        },
+      },
+    } as unknown as Parameters<typeof thisMac>[2];
+    const caller: Caller = { label: "main:3", url: `${OWN}/org/o-1`, mainFrame: true, id: 3 };
+    expect(await thisMac(caller, { kind: "appUpdate" }, env)).toEqual({ update: { version: "0.8.34", notes: "" } });
+    expect(await thisMac(caller, { kind: "installAppUpdate" }, env)).toEqual({ installing: true });
+    expect(installs).toBe(1);
+  });
+
+  test("one install at a time, its progress and its end on every page", async () => {
+    const events = new EventEmitter();
+    let checks = 0;
+    let quits = 0;
+    let release: () => void = () => {};
+    provideUpdater({
+      CancellationToken: class {
+        cancel() {}
+      },
+      autoUpdater: {
+        setFeedURL() {},
+        on: (name: string, listener: (...args: unknown[]) => void) => events.on(name, listener),
+        removeListener: (name: string, listener: (...args: unknown[]) => void) => events.off(name, listener),
+        checkForUpdates: async () => {
+          checks += 1;
+          return { isUpdateAvailable: true };
+        },
+        downloadUpdate: () =>
+          new Promise<void>((done) => {
+            events.emit("download-progress", { transferred: 50, total: 100 });
+            release = done;
+          }),
+        quitAndInstall: () => {
+          quits += 1;
+        },
+      },
+    } as unknown as Parameters<typeof provideUpdater>[0]);
+    const scripts: string[] = [];
+    const stop = followInstalls(watchUpdate, async (script) => {
+      scripts.push(script);
+      return true;
+    });
+    const first = installUpdate();
+    const second = installUpdate();
+    expect(second).toBe(first);
+    await new Promise((done) => setTimeout(done, 0));
+    release();
+    expect(await first).toBe(true);
+    stop();
+    expect(checks).toBe(1);
+    expect(quits).toBe(1);
+    expect(scripts).toEqual([progressScript(50, 100), progressScript("reopening")]);
+  });
+});

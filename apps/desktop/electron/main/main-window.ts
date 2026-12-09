@@ -27,6 +27,7 @@ import type {
 import { isMainLabel, mainLabelFor, type ServerWindowLabel } from "../shared/commands";
 import { api } from "./api";
 import * as appIcon from "./app-icon";
+import * as appUpdate from "./app-update";
 import * as cover from "./cover";
 import { servedHere } from "./discover";
 import { forgetWindow, setBadge, setWindowBadge, totals } from "./dock";
@@ -57,6 +58,7 @@ import { appRoot, homeDir, inspectorBuild, isLinux, isMac } from "./paths";
 import * as servers from "./servers";
 import * as sessions from "./sessions";
 import * as ui from "./ui-windows";
+import * as updater from "./updater";
 import * as windowState from "./window-state";
 import { emitTo, labelOf, pageOf, registerPage, unregisterPage } from "./windows";
 import * as workspaces from "./workspaces";
@@ -374,6 +376,10 @@ export function checked(raw: unknown): Request {
       if (!DOWNLOAD_TOKEN.test(id)) throw "bad download";
       return { kind: "revealDownload", id };
     }
+    // The app's new version (`app-update.ts`): what it is, and "Update now". The page names nothing else.
+    case "appUpdate":
+    case "installAppUpdate":
+      return { kind: text("kind") as string };
     // A workspace switch's words for the cover over the next load: two short lines of text, never markup.
     case "coverNote": {
       const title = displayName(raw.title);
@@ -1329,6 +1335,10 @@ export interface BridgeActions {
   openServer(server: string, newWindow: boolean): Promise<void>;
   newWindow(origin: string): Promise<void>;
   revealDownload(token: string): Promise<void>;
+  /** The newer version the popover found, if any. */
+  appUpdate(): appUpdate.AppUpdate | null;
+  /** Downloads and installs it, then reopens: false when there is nothing newer after all. */
+  installAppUpdate(): Promise<boolean>;
   localApp?(request: Request, origin: string): Promise<unknown>;
 }
 
@@ -1412,6 +1422,8 @@ const realActions: BridgeActions = {
   },
   newWindow: (origin) => openNewWindow(origin),
   revealDownload: (token) => revealDownload(token),
+  appUpdate: () => appUpdate.pending(),
+  installAppUpdate: () => updater.installUpdate(),
   localApp: async (request, origin) => {
     const orgId = String(request.orgId ?? "");
     const appId = String(request.appId ?? "");
@@ -1564,6 +1576,10 @@ export async function thisMac(caller: Caller, raw: unknown, env: BridgeEnv = rea
     case "revealDownload":
       await env.actions.revealDownload(String(request.id));
       return {};
+    case "appUpdate":
+      return { update: env.actions.appUpdate() };
+    case "installAppUpdate":
+      return { installing: await env.actions.installAppUpdate() };
     case "localAppOpenWindow":
     case "localAppInstall":
     case "localAppUninstall":
