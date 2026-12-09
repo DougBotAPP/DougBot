@@ -484,6 +484,51 @@ test("a restart asked (ADR doug-0005): new turns are refused as restarting, it w
   expect(lines.some((l) => l.startsWith("nothing runs here: restarting"))).toBe(true);
 });
 
+test("a server handing out another runner restarts one installed from the terminal, never the app's (docs/adr/doug-0164-runner-updates-itself.md)", async () => {
+  const bundle = tempDir("bundle-");
+  dirs.push(bundle);
+  const file = path.join(bundle, "agentes-runner.mjs");
+  writeFileSync(file, "#!/usr/bin/env node\n// agentes-runner\n");
+  const served = "c".repeat(64);
+  const run = async (over: StoredConfig, env: Record<string, string>) => {
+    const { home } = pairedHome(over);
+    const sockets: FakeSocket[] = [];
+    const lines: string[] = [];
+    const daemon = new RunnerDaemon({
+      home,
+      mode: "start",
+      log: (line) => lines.push(line),
+      print: () => {},
+      watch: false,
+      self: { command: ["/usr/bin/bun", file], compiled: false },
+      env,
+      caffeinate: false,
+      dial: (_url, handlers) => {
+        const s = new FakeSocket(handlers);
+        sockets.push(s);
+        return s;
+      },
+      fetch: async () => new Response(null, { status: 404 }),
+    });
+    const started = daemon.runStart();
+    await waitFor(() => sockets.length === 1);
+    const s = sockets[0] as FakeSocket;
+    s.handlers.onOpen();
+    s.frame({ type: "welcome", machineId: "m1", name: "box", heartbeatMs: 25_000, runner: { sha256: served } });
+    return { daemon, started, lines };
+  };
+  const terminal = await run({ managedBy: undefined }, { AGENTES_RUNNER_SERVICE: "systemd" });
+  expect((await terminal.started).reason).toBe("stopped");
+  expect(terminal.daemon.restartDue).toBe(true);
+  expect(terminal.lines.some((l) => l.startsWith("the server hands out a new runner"))).toBe(true);
+
+  const app = await run({}, { AGENTES_RUNNER_SERVICE: "systemd" });
+  await Bun.sleep(300);
+  expect(app.daemon.restartDue).toBe(false);
+  await app.daemon.stop();
+  await app.started;
+});
+
 test("reconnect from the app: the socket is dropped and dialed again at once, with a fresh hello", async () => {
   const unpaired = tempDir("home-");
   dirs.push(unpaired);
