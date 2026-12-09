@@ -112,6 +112,32 @@ describe("the rail, as each person wants it (addendum 2026-12-08)", () => {
     return screen().getByRole("menu", { name: "Mais" });
   };
 
+  test("Novidades under …: a dot until opened, a side panel in people's words, never a chat message (doug-0166)", async () => {
+    localStorage.removeItem("dougbot.updates.seen");
+    await go("home");
+    const dot = () => document.querySelector("nav.lab-rail .lab-rail__button:not(a) .lab-rail__dot");
+    expect(dot()).toBeTruthy();
+    const item = within(await more()).getByRole("menuitem", { name: /^Novidades/ });
+    expect(item.textContent).toMatch(/^Novidades\d+$/);
+    await act(async () => fireEvent.click(item));
+    await settle(2);
+    const dialog = screen().getByRole("complementary", { name: "Novidades" });
+    expect(dialog.classList.contains("thread-panel")).toBe(true);
+    expect(within(dialog).getByRole("heading", { name: "Aprovações entendem o que você escreve" })).toBeTruthy();
+    expect(within(dialog).getAllByText("Novo").length).toBeGreaterThan(0);
+    expect(dialog.textContent).not.toMatch(/feat\(|fix\(|#\d+/);
+    expect(dot()).toBeNull();
+    // Days as their short mark, the column scrolls, and a click anywhere outside closes it.
+    expect(within(dialog).getAllByRole("heading", { level: 3 })[0]?.textContent).toMatch(/^\d{2}\.[a-z]{3}$/);
+    expect(dialog.querySelector(".updates")).toBeTruthy();
+    const scrim = document.querySelector<HTMLElement>(".thread-panel__scrim");
+    expect(scrim).toBeTruthy();
+    await act(async () => scrim?.click());
+    await settle(2);
+    expect(screen().queryByRole("complementary", { name: "Novidades" })).toBeNull();
+    localStorage.removeItem("dougbot.updates.seen");
+  });
+
   test("Personalizar a barra lateral: Drive on the bar, Marketplace under …, saved for the person", async () => {
     const state = withChatPrefs(seedState(), {});
     await go("home", state);
