@@ -26,8 +26,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arch: [x64, arm64]
-        home: [plain, accents]
+        # x64 + plain only: the QA pass (apps/desktop/scripts/qa-windows.ts) drives the app through its screens, a
+        # download and a second opening, and that is minutes; the accent-named home and ARM64 stay in the earlier
+        # full matrix, run by hand when they change.
+        arch: [x64]
+        home: [plain]
     defaults:
       run:
         shell: bash
@@ -57,3 +60,17 @@ jobs:
           else
             bun apps/desktop/scripts/setup-check.ts 'C:\DougBotApp\DougBot.exe'
           fi
+      # The QA pass: screenshots, console errors and timings of the app as a person meets it (apps/desktop/scripts/qa-windows.ts).
+      - name: QA the app on this computer
+        if: always()
+        continue-on-error: true
+        run: |
+          bun apps/desktop/scripts/qa-windows.ts 'C:\DougBotApp\DougBot.exe'
+      - name: Upload the QA output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qa-windows-${{ matrix.arch }}-${{ matrix.home }}
+          path: qa-out
+          if-no-files-found: warn
+          retention-days: 14
