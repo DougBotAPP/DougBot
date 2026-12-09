@@ -24,6 +24,8 @@
   display: grid;
   grid-template-columns: 18rem minmax(0, 1fr) 17.5rem;
   height: 100dvh;
+  padding-top: var(--desktop-strip-h, 0px);
+  box-sizing: border-box;
   background: var(--t3-bg);
   color: var(--t3-fg);
   font-family: var(--t3-font);

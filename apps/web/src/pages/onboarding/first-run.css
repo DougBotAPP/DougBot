@@ -20,7 +20,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: var(--space-4) var(--page-x, var(--space-6));
+  padding: calc(var(--space-4) + var(--desktop-strip-h, 0px)) var(--page-x, var(--space-6)) var(--space-4);
 }
 
 .frun__top-end {

@@ -20,12 +20,12 @@
 }
 .auth__logo {
   position: absolute;
-  top: 24px;
+  top: calc(24px + var(--desktop-strip-h, 0px));
   left: 28px;
 }
 .auth__lang {
   position: absolute;
-  top: 18px;
+  top: calc(18px + var(--desktop-strip-h, 0px));
   right: 20px;
 }
 .auth__col {

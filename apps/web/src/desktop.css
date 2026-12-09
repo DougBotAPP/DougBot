@@ -11,6 +11,17 @@
   --titlebar-h: calc(48px / var(--app-zoom, 1));
   /* The window's close, minimize and zoom buttons. */
   --titlebar-lights: calc(78px / var(--app-zoom, 1));
+  /* Shared top clearance for pages outside `/org/` where `.titlebar-strip` (Mac traffic lights / Windows captions) sits
+     over the page: 0 in browsers, on Linux (native frame) and in full screen. */
+  --desktop-strip-h: 0px;
+}
+html:is([data-desktop="mac"], [data-desktop="windows"]):not([data-fullscreen]) {
+  --desktop-strip-h: var(--titlebar-h);
+}
+/* Inside the workspace (below `.titlebar`) or a modal dialog, the fixed top strip does not overlap the content. */
+.shell,
+.ac-dialog {
+  --desktop-strip-h: 0px;
 }
 /* Dragging the window by its bar (ADR doug-0104): `data-tauri-drag-region` is the attribute the bar has always carried, so
    the engine's own `app-region` goes on it and every control inside it stays clickable. The app also adds these two rules
@@ -364,30 +375,9 @@ html[data-desktop]
     margin-top: 0;
   }
 }
-/* Sign-in: the logo and the language clear the strip that drags the window (and the Mac's or Windows' buttons in it). */
-html[data-desktop] .auth__logo {
-  top: calc(var(--titlebar-h) + 16px);
-}
-html[data-desktop] .auth__lang {
-  top: calc(var(--titlebar-h) + 10px);
-}
-/* Onboarding and a new agent: the rail's logo starts under the drag strip with the Mac's or Windows' buttons
-   (Linux keeps the system's title bar above the page). */
-html:is([data-desktop="mac"], [data-desktop="windows"]):not([data-fullscreen]) .onb__rail {
-  padding-top: calc(var(--titlebar-h) + 8px);
-}
-/* The first run (first-run.css): its top line (the logo, the language, the account) starts under the drag strip, never
-   beside the Mac's buttons or under Windows' (the strip sits over the page, z-index 50, and takes their clicks). */
-html:is([data-desktop="mac"], [data-desktop="windows"]):not([data-fullscreen]) .frun__top {
-  padding-top: var(--titlebar-h);
-}
-/* The onboarding's step stays on the wordmark's line, 16px under the rail's padding (onboarding.css). A window
-   narrow enough for the step bar keeps the phone's: the bar on top clears the buttons. */
-@media (min-width: 761px) {
-  html:is([data-desktop="mac"], [data-desktop="windows"]):not([data-fullscreen]) .onb__body {
-    padding-top: calc(var(--titlebar-h) + 8px + 16px);
-  }
-}
+/* Non-workspace pages (sign-in, onboarding, first run, report-a-bug, standalone error/not-found pages) all clear the
+   fixed drag strip and caption buttons through the single `--desktop-strip-h` token declared above, so Mac traffic
+   lights and Windows caption buttons never overlap top controls, while browsers, Linux and full screen add 0px. */
 
 /* The sidebar's drawer (a window zoomed in with ⌘+ narrows to it) hangs from the window's top-left corner, over the
    title bar, and the window's buttons stay drawn on top of it: it starts under them, as the onboarding's rail does,

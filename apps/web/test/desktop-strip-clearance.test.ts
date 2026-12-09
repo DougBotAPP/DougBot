@@ -5,20 +5,46 @@ import path from "node:path";
 /*
  * Outside the workspace the desktop app lays a fixed strip over the page's top (DesktopWindow.tsx `DesktopDragStrip`,
  * desktop.css `.titlebar-strip`): it drags the window and, on Windows, holds the minimize, maximize and close buttons.
- * Whatever such a page puts at its top must start under it, or the window's buttons cover it and take its clicks.
- * A page with a new top line outside `/org/` adds its class here and its rule in desktop.css.
+ * One shared token (`--desktop-strip-h`, defined in desktop.css only for Mac and Windows outside full screen) gives
+ * every non-workspace page its top clearance, so no page hardcodes per-platform magic numbers and Linux / full screen
+ * / browsers keep 0px.
  */
-const TOP_LINES = [".auth__logo", ".auth__lang", ".onb__rail", ".frun__top"];
+const read = (rel: string) => readFileSync(path.join(import.meta.dir, "../src", rel), "utf8");
+const desktopCss = read("desktop.css");
 
-const css = readFileSync(path.join(import.meta.dir, "../src/desktop.css"), "utf8");
+const TOP_SURFACES: Array<{ file: string; selector: string; prop: RegExp }> = [
+  { file: "components/auth.css", selector: ".auth__logo", prop: /top\s*:[^;]*--desktop-strip-h/ },
+  { file: "components/auth.css", selector: ".auth__lang", prop: /top\s*:[^;]*--desktop-strip-h/ },
+  {
+    file: "pages/onboarding/first-run.css",
+    selector: ".frun__top",
+    prop: /padding(?:-top)?\s*:[^;]*--desktop-strip-h/,
+  },
+  { file: "layout.css", selector: ".onb__rail", prop: /padding(?:-top)?\s*:[^;]*--desktop-strip-h/ },
+  { file: "pages/onboarding.css", selector: ".onb__body", prop: /padding(?:-top)?\s*:[^;]*--desktop-strip-h/ },
+  { file: "pages/report-bug.css", selector: ".t3", prop: /padding(?:-top)?\s*:[^;]*--desktop-strip-h/ },
+  { file: "layout.css", selector: ".page", prop: /padding(?:-top)?\s*:[^;]*--desktop-strip-h/ },
+];
 
-describe("pages outside the workspace clear the desktop drag strip", () => {
-  for (const selector of TOP_LINES) {
-    test(selector, () => {
-      const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(
-        ([, head]) => (head ?? "").includes("data-desktop") && (head ?? "").includes(selector),
-      );
-      expect(rules.some(([, , body]) => /(top|padding-top)\s*:[^;]*--titlebar-h/.test(body ?? ""))).toBe(true);
+describe("pages outside the workspace clear the desktop drag strip via one shared token", () => {
+  test("desktop.css defines --desktop-strip-h once for Mac and Windows outside full screen and resets it in .shell/.ac-dialog", () => {
+    expect(desktopCss).toMatch(/:root\s*\{[^}]*--desktop-strip-h\s*:\s*0px\s*;/);
+    expect(desktopCss).toMatch(
+      /html:is\(\[data-desktop="mac"\],\s*\[data-desktop="windows"\]\):not\(\[data-fullscreen\]\)\s*\{[^}]*--desktop-strip-h\s*:\s*var\(--titlebar-h\)\s*;/,
+    );
+    expect(desktopCss).toMatch(/\.shell,\s*\.ac-dialog\s*\{[^}]*--desktop-strip-h\s*:\s*0px\s*;/);
+    // No per-page overrides left in desktop.css for auth/first-run/onboarding.
+    expect(desktopCss).not.toMatch(/data-desktop[^}]*\.auth__(?:logo|lang)/);
+    expect(desktopCss).not.toMatch(/data-desktop[^}]*\.frun__top/);
+  });
+
+  for (const { file, selector, prop } of TOP_SURFACES) {
+    test(`${selector} (${file}) uses --desktop-strip-h`, () => {
+      const css = read(file);
+      const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const matches = [...css.matchAll(new RegExp(`(?:^|\\n)\\s*${escaped}\\s*\\{([^}]*)\\}`, "g"))];
+      expect(matches.length).toBeGreaterThan(0);
+      expect(matches.some(([, body]) => prop.test(body ?? ""))).toBe(true);
     });
   }
 });
