@@ -518,6 +518,16 @@ describe("Grupo", () => {
     ]);
   });
 
+  test("the dock says what a decision is in plain words: the agent's first sentence of why, not the tool's title", async () => {
+    const state = seedState();
+    const merge = state.approvals.find((a) => a.id === "ap-merge");
+    if (merge) merge.why = "Fazer o merge da mudança do WhatsApp de hoje. Os testes passaram e o revert desfaz.";
+    await open(state);
+    await settle(2);
+    const what = document.querySelector(".ask-dock__what") as HTMLElement;
+    expect(what.textContent).toBe("Fazer o merge da mudança do WhatsApp de hoje");
+  });
+
   test("a request in the conversation: approve calls the API, the card stays and says who approved; events update it", async () => {
     const r0 = await open();
     const { state, socket } = r0;
