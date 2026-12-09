@@ -781,6 +781,35 @@ export const approvalRules = pgTable(
 );
 
 /**
+ * A yes said in words (docs/adr/doug-0162-approvals-in-words.md): the person who decides an agent's approvals wrote,
+ * in a conversation, that it may go on without asking one by one. Until `expires_at`, that agent's calls of this kind
+ * in that conversation run like an approved one. `action`: one action of the tool, `''` the tool itself, `'*'` any
+ * action of it. Made at boot (`EXTRA_COLUMNS`).
+ */
+export const approvalGrants = pgTable(
+  "approval_grants",
+  {
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
+    orgId: uuid().notNull(),
+    agentId: uuid().notNull(),
+    channelId: uuid().notNull(),
+    connectionId: uuid().references(() => connectorConnections.id, { onDelete: "cascade" }),
+    tool: text().notNull(),
+    action: text().notNull().default(""),
+    grantedByUserId: text().notNull(),
+    messageId: uuid(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({ columns: [t.orgId, t.agentId], foreignColumns: [agents.orgId, agents.id] }).onDelete("cascade"),
+    index("approval_grants_lookup").on(t.orgId, t.agentId, t.channelId, t.expiresAt),
+  ],
+);
+
+/**
  * Act with undo (ADR 0037 round 2): an internal, reversible change an agent
  * made with a tool (an issue, a memory, a routine, a channel member, a wiki
  * page, a thread). Written with the change; linked to the run's reply

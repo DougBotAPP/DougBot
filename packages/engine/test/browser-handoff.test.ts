@@ -909,7 +909,7 @@ describe("take over", () => {
     );
     // A canceled request isn't the person's failure, and with nothing known nothing is added.
     expect(handoffResultText({ result: "cancelled" })).toBe(
-      "A person canceled the request. Read the page again and decide what to do; if you are stuck, say what you need in your reply.",
+      "A person closed the request without doing it: don't ask them for this again. Read the page again and find another way on your own; only if nothing works, say what is missing in your reply.",
     );
     // Who answered, when how long they had it isn't known (they answered from the card).
     expect(handoffResultText({ result: "failed" }, "ask", { person: "Ana", forMs: null })).toContain("\nAna answered.");
