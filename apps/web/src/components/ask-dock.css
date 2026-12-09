@@ -1,12 +1,16 @@
 /*
- * The request docked above the composer (AskDock): the composer's width, on the 4px grid with 12px sides, its parts 8
- * apart. Flat as a request card (a hairline, the raised surface), its buttons the kit's small ones, 8 apart and wrapping.
+ * The request docked above the composer (AskDock), in one line: who asks and what (cut with "…", a press opens the
+ * card), its options and ×. The composer's width, on the 4px grid: the kit's small buttons (28px) 8 from the edge (the kit's least), 12px
+ * on the left, parts 8 apart. What it asks grows, so the line's end sits at the right with no auto margin; too narrow,
+ * the options go under what it asks, starting their line, never the words onto two lines.
  */
 .ask-dock {
-  display: grid;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
   margin: 0 0 8px;
-  padding: 8px 12px;
+  padding: 8px 8px 8px 12px;
   border: 0;
   box-sizing: border-box;
   min-width: 0;
@@ -18,14 +22,28 @@
   display: flex;
   align-items: baseline;
   gap: 8px;
+  flex: 1 1 160px;
   min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
 }
-.ask-dock__kind {
+.ask-dock__head:hover .ask-dock__what {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ask-dock__who {
   flex: none;
-  font-size: 12.5px;
+  max-width: 40%;
   font-weight: 600;
-  color: var(--muted);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .ask-dock__what {
   flex: 1 1 auto;
@@ -34,14 +52,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.ask-dock__see {
-  flex: none;
-}
 .ask-dock__options {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   min-width: 0;
+  max-width: 100%;
 }
 .ask-dock__option {
   max-width: 100%;
@@ -52,13 +68,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ask-dock__hint {
-  margin: 0;
-  font-size: 12px;
-  color: var(--faint);
-}
-@media (hover: none) {
-  .ask-dock__hint {
-    display: none;
-  }
+.ask-dock__close {
+  flex: none;
 }

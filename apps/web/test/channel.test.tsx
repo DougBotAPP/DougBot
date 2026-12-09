@@ -418,7 +418,8 @@ describe("Grupo", () => {
     await settle(2);
     const dock = document.querySelector(".ask-dock") as HTMLElement;
     expect(dock).not.toBeNull();
-    expect(dock.textContent).toContain("Pede sua autorização");
+    expect(dock.getAttribute("aria-label")).toBe("Pede sua autorização");
+    expect(dock.querySelector(".ask-dock__who")?.textContent).toBe("Ada");
     const options = [...dock.querySelectorAll<HTMLButtonElement>(".ask-dock__option")];
     expect(options.map((o) => o.querySelector(".ac-btn__label")?.textContent)).toContain("Recusar");
     expect(options[0]?.querySelector(".ac-btn__kbd")?.textContent).toBe("1");
@@ -434,6 +435,26 @@ describe("Grupo", () => {
     await act(async () => fireEvent.keyDown(dock, { key: "Enter" }));
     await settle(4);
     expect(state.calls.some((c) => c.method === "approvals.approve")).toBe(true);
+  });
+
+  test("the dock is one line with no keys line, and its × closes the request through the card: the agent goes on without it", async () => {
+    const { state } = await open();
+    await settle(2);
+    const dock = document.querySelector(".ask-dock") as HTMLElement;
+    expect(dock).not.toBeNull();
+    // The keys live in the options' tooltip, never a line of their own.
+    expect(dock.querySelector(".ask-dock__hint")).toBeNull();
+    expect(dock.querySelector(".ask-dock__options")?.getAttribute("title")).toContain("1–9");
+    const close = within(dock).getByRole("button", { name: "Fechar" });
+    await act(async () => fireEvent.click(close));
+    expect(document.querySelector(".ask-dock")).toBeNull();
+    await settle(4);
+    // An approval closed is refused with no reason.
+    expect(state.calls.find((c) => c.method === "approvals.refuse")?.args.slice(0, 3)).toEqual([
+      ORG_ID,
+      "ap-merge",
+      undefined,
+    ]);
   });
 
   test("a request in the conversation: approve calls the API, the card stays and says who approved; events update it", async () => {
@@ -485,7 +506,7 @@ describe("Grupo", () => {
     expect(list.find((a) => a.id === "ap-deploy")?.status).toBe("refused");
   });
 
-  test("a request waiting for you out of view: a line under the last message says so, and 'ver' brings it back", async () => {
+  test("a request waiting for you out of view: the dock above the composer says it once, and 'Ver cartão' brings it back", async () => {
     const undo = asksOutOfView();
     try {
       const { socket, state } = await open();
@@ -497,17 +518,19 @@ describe("Grupo", () => {
       // Not the bar (the mock has none): a quiet line under the last message (docs/adr/doug-0055-redesign-vidro.md).
       const bar = document.querySelector(".ac-typing") as HTMLElement;
       expect(bar.hasAttribute("data-ask")).toBe(false);
-      const ask = document.querySelector(".vd-inl--ask") as HTMLElement;
-      expect(ask.textContent).toContain("Ada espera sua autorização");
-      expect(ask.textContent).toContain("Fazer um merge");
-      await act(async () => fireEvent.click(within(ask).getByRole("button", { name: "Ver" })));
+      // The dock shows it: the line under the messages doesn't say the same request a second time.
+      expect(document.querySelector(".vd-inl--ask")).toBeNull();
+      const dock = document.querySelector(".ask-dock") as HTMLElement;
+      expect(dock.textContent).toContain("Fazer um merge");
+      await act(async () => fireEvent.click(dock.querySelector(".ask-dock__head") as HTMLElement));
       expect(card.classList.contains("rq--flash")).toBe(true);
       // Ada at work meanwhile: the bar still says the request, no stop there (her pane stops her); her quiet line
       // under the messages says what she does.
       const run = { type: "agent.run", channelId: ENG_ID, threadId: null, runId: "r-live", agentId: ADA_ID };
       await act(async () => socket.push({ type: "event", channelId: ENG_ID, event: { ...run, status: "running" } }));
       await settle(2);
-      expect(document.querySelector(".vd-inl--ask")?.textContent).toContain("Ada espera sua autorização");
+      expect(document.querySelector(".vd-inl--ask")).toBeNull();
+      expect(document.querySelector(".ask-dock")?.textContent).toContain("Fazer um merge");
       expect(within(bar).queryByRole("button", { name: "Parar" })).toBeNull();
       expect(document.querySelector(".vd-inl:not(.vd-inl--ask) .vd-inl__text")?.textContent).toStartWith("Ada · ");
       expect(state.calls.some((c) => c.method === "agents.cancelRun")).toBe(false);
@@ -525,10 +548,10 @@ describe("Grupo", () => {
         Object.assign(merge, { tool: "request_approval", params: { action: "merge", target: "<b>PR</b> #42" } });
       await open(state);
       await settle(2);
-      const line = document.querySelector(".vd-inl--ask .vd-inl__text") as HTMLElement;
-      expect(line.textContent).toBe("Ada espera sua autorização · Fazer merge de <b>PR</b> #42");
-      // Only the agent's name is bold.
-      expect(Array.from(line.querySelectorAll("b"), (b) => b.textContent)).toEqual(["Ada"]);
+      // Said by the dock above the composer (the line under the messages leaves it to the dock).
+      const line = document.querySelector(".ask-dock__what") as HTMLElement;
+      expect(line.textContent).toBe("Fazer merge de <b>PR</b> #42");
+      expect(line.querySelectorAll("b").length).toBe(0);
     } finally {
       undo();
     }
