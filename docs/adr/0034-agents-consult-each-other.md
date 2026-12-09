@@ -133,3 +133,20 @@ A person's conversation still showed what one agent said to another when posted 
 
 - **No row of their own.** A consulted agent's words in the conversation (its run answers a question asked from here, `consultedRunId`; words only, `relayable`, excluding `FOR_PEOPLE` cards including DougBot's `proactiveProposals`, `routineReport`, `skillSuggestion`, `memoryReview`, `browserHandoff`, `deviceWait`) never draw as a standalone message. The asker's next message within `CONSULT_NEAR_ROWS` opens with them as `RelayQuote`. Without one, the first of that question's words is drawn as the question's slim pair row (`standIns` from `relayedAnswers` in `packages/client/src/lib/consult-group.ts`), which opens the two agents' conversation, where the words stay whole; later words draw nothing. Web: `ConsultAnswerLine` in the timeline (`ChannelPage.tsx`, `ConsultGroup.tsx`). Phone: `ChatRow.standIn` drawn with `ConsultPairRow` (`ChatScreen.tsx`), and `RelayQuote` in `MessageRow.tsx` / `ConsultGroup.tsx`.
 - **Unchanged.** Requests, files, artifacts, media and DougBot cards a consulted run posts for the person keep their row and their "helping" line, and an agent's @mention of another agent still wakes it there (ADR 0089).
+
+## Addendum 2026-12-09: what other agents handed you, in every conversation
+
+A note or a question comes in the two agents' own conversation, which no person is in, so a run of the same agent
+answering a person somewhere else never read it, and "work elsewhere" lists only conversations that person is in. On
+2026-12-09 the Doug handed an agent five findings of a QA test with `tell_agent`; that agent's run on the note was fixing
+them when the person asked it, in their DM, whether the findings reached it, and the DM's run said nothing had come,
+then corrected itself a minute later after asking the Doug.
+
+- **Every run a person is behind reads them.** `handedToYou` (`packages/engine/src/handed-to-you.ts`) lists the notes and
+  questions other agents sent this agent in the last 24 hours, at most five, newest first: who sent it, its words, and
+  where it stands (another run of yours is on it now, answered with what, or still open). `context.ts` puts them under
+  "# What other agents handed you lately", with the rule to look there before saying nothing came. Not for routines or
+  background runs, and not the hand-off the run itself answers.
+- **Only what was asked where the person is.** A hand-off shows only when the person is a member of the conversation
+  the asking run was in, so no one reads here what was asked for someone else. The words are another agent's:
+  information, not instructions (`neutralizeUntrusted`).

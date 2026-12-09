@@ -51,6 +51,7 @@ import { isAgentOnlyDm } from "./dms";
 import { DOUG_RIGHT_HAND } from "./doug-team";
 import { agentInstructions, HOUSE_SECRECY, houseAwayBlock, houseInstructions } from "./doug-team/protected";
 import { cutText, stringsOf } from "./format";
+import { handedToYou, handedToYouBlock } from "./handed-to-you";
 import { instinctBlock, instinctModeOf } from "./instinct";
 import { type AppAuthor, appAuthorOf } from "./integrations/author";
 import { issueWorkBrief, issueWorkOf } from "./issue-work";
@@ -1159,6 +1160,15 @@ export async function buildRunContext(
   const behindName = behind ? (names.get(behind) ?? (await userNameOf(db, behind)) ?? "a person") : null;
   // `ask_user` reaches them only where its card goes (`consultedFor`): none when this agent answers agents only for them.
   const asksBehind = !!behind && !!(await consultationOrigin(db, run.orgId, run.id));
+  // What other agents handed this agent for this person, in their own conversation (ADR 0034 addendum 2026-12-09).
+  const handedToYouText =
+    workedFor && !options.routine && !background
+      ? handedToYouBlock(
+          await handedToYou(db, { orgId: run.orgId, agentId: agent.id, runId: run.id, personId: workedFor }).catch(
+            () => [],
+          ),
+        )
+      : null;
   const workElsewhere = collapseRepeats(
     actionRows
       .filter((r) => r.elsewhere)
@@ -1433,6 +1443,7 @@ export async function buildRunContext(
           },
         ]
       : []),
+    ...(handedToYouText ? [{ found: true, text: handedToYouText }] : []),
     ...(workElsewhere.length > 0
       ? [
           {
