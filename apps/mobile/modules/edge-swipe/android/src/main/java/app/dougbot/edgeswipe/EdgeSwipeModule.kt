@@ -15,10 +15,11 @@ class EdgeSwipeModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("EdgeSwipe")
 
-    // In dp from the window's top; a height of 0 gives the edge back.
-    Function("keepRightEdge") { top: Double, height: Double, width: Double ->
-      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return@Function
-      val view = appContext.currentActivity?.window?.decorView ?: return@Function
+    // In dp from the window's top; a height of 0 gives the edge back. Async so it runs on the main thread, where a
+    // window's views may be touched (only an AsyncFunction takes runOnQueue).
+    AsyncFunction("keepRightEdge") { top: Double, height: Double, width: Double ->
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return@AsyncFunction
+      val view = appContext.currentActivity?.window?.decorView ?: return@AsyncFunction
       val d = view.resources.displayMetrics.density
       val right = view.width
       view.systemGestureExclusionRects =
