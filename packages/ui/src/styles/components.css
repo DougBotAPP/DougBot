@@ -3068,7 +3068,10 @@ html:not([data-pointer]) .ac-tab:focus-visible {
   z-index: var(--z-dialog);
   left: 50%;
   top: 50%;
-  transform: translate(-50%, -50%);
+  /* Where it sits, which its entrance and exit start from: a dialog placed elsewhere (full screen, a side panel, a sheet)
+     sets this, never `transform`, or it opens half a screen up and left of its place and jumps back. */
+  --ac-dialog-place: translate(-50%, -50%);
+  transform: var(--ac-dialog-place);
   width: min(var(--ac-dialog-width, 600px), calc(100% - 32px));
   /* Fixed head and foot; the body scrolls (viewport minus margins). */
   max-height: calc(100vh - 48px);
@@ -3919,7 +3922,8 @@ html:not([data-pointer]) .ac-back:focus-visible {
   z-index: var(--z-dialog);
   left: 50%;
   top: 50%;
-  transform: translate(-50%, -50%);
+  --ac-dialog-place: translate(-50%, -50%);
+  transform: var(--ac-dialog-place);
   width: min(720px, calc(100% - 48px));
   max-height: calc(100vh - 48px);
   /* biome-ignore lint/suspicious/noDuplicateProperties: dvh with a vh fallback for older browsers */
@@ -5480,7 +5484,7 @@ html:not([data-pointer]) .ac-switch:focus-visible {
 @keyframes ac-dialog-out {
   to {
     opacity: 0;
-    transform: translate(-50%, -50%) scale(0.98);
+    transform: var(--ac-dialog-place) scale(0.98);
   }
 }
 @keyframes ac-chip-in {
@@ -5503,11 +5507,11 @@ html:not([data-pointer]) .ac-switch:focus-visible {
 @keyframes ac-dialog-in {
   from {
     opacity: 0;
-    transform: translate(-50%, calc(-50% + 4px)) scale(0.97);
+    transform: var(--ac-dialog-place) translateY(4px) scale(0.97);
   }
   to {
     opacity: 1;
-    transform: translate(-50%, -50%) scale(1);
+    transform: var(--ac-dialog-place) scale(1);
   }
 }
 @keyframes ac-pop-down {
@@ -11220,7 +11224,7 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
     right: 0;
     bottom: 0;
     left: 0;
-    transform: none;
+    --ac-dialog-place: translate(0, 0);
     width: 100%;
     max-height: calc(100vh - 12px);
     /* biome-ignore lint/suspicious/noDuplicateProperties: dvh with a vh fallback for older browsers */
@@ -11239,7 +11243,7 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
   .ac-details--lg,
   .ac-details--xl {
     inset: 0;
-    transform: none;
+    --ac-dialog-place: translate(0, 0);
     width: 100%;
     max-height: none;
     height: 100vh;
