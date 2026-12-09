@@ -4766,7 +4766,7 @@ html:not([data-pointer]) .ac-receipt__check:focus-visible {
 }
 .ac-date__day[aria-pressed="true"] {
   background: var(--ink);
-  color: var(--surface-raised);
+  color: var(--on-ink, var(--surface-raised));
   font-weight: 600;
 }
 html:not([data-pointer]) .ac-date__day:focus-visible {

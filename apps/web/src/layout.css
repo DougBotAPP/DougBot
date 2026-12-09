@@ -3072,7 +3072,7 @@ html:not([data-pointer]) .artifact-table__sort:focus-visible {
   padding: 6px 9px;
   border-radius: 9px;
   background: var(--ink);
-  color: var(--surface-raised);
+  color: var(--on-ink, var(--surface-raised));
   font-size: 12px;
   font-weight: 600;
   line-height: 16px;
