@@ -1089,6 +1089,10 @@
       "find": "Szukaj rozmowy",
       "inOther": "W {{name}}"
     },
+    "sectors": {
+      "rest": "Inne rozmowy",
+      "edit": "Edytuj działy"
+    },
     "review": {
       "video": "Wideo",
       "design": "Projekt",

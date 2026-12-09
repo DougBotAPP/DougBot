@@ -1071,6 +1071,11 @@ export const ptBRBoot = {
       find: "Buscar conversa",
       inOther: "Em {{name}}",
     },
+    /** The team's sectors in the conversations (issue #486): the part of every other conversation, and the way to the sectors. */
+    sectors: {
+      rest: "Outras conversas",
+      edit: "Editar setores",
+    },
     review: {
       video: "Vídeo",
       design: "Peça",

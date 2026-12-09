@@ -1057,6 +1057,10 @@
       "find": "Buscar conversación",
       "inOther": "En {{name}}"
     },
+    "sectors": {
+      "rest": "Otras conversaciones",
+      "edit": "Editar sectores"
+    },
     "review": {
       "video": "Vídeo",
       "design": "Pieza",

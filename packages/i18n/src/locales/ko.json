@@ -996,6 +996,10 @@
       "find": "대화 검색",
       "inOther": "{{name}}에 있음"
     },
+    "sectors": {
+      "rest": "다른 대화",
+      "edit": "부서 편집"
+    },
     "review": {
       "video": "영상",
       "design": "디자인",

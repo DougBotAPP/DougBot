@@ -1026,6 +1026,10 @@
       "find": "Sohbet ara",
       "inOther": "{{name}} içinde"
     },
+    "sectors": {
+      "rest": "Diğer sohbetler",
+      "edit": "Bölümleri düzenle"
+    },
     "review": {
       "video": "Video",
       "design": "Tasarım",
