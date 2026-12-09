@@ -2502,6 +2502,23 @@ export const EXTRA_COLUMNS = [
     CONSTRAINT "account_machine_links_other_org" CHECK ("org_id" <> "source_org_id")
   )`,
   `CREATE INDEX IF NOT EXISTS "account_machine_links_owner_idx" ON "account_machine_links" ("owner_user_id")`,
+  // A yes said in words that covers the next calls of a kind in one conversation for a while
+  // (docs/adr/doug-0162-approvals-in-words.md).
+  `CREATE TABLE IF NOT EXISTS "approval_grants" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "agent_id" uuid NOT NULL,
+    "channel_id" uuid NOT NULL,
+    "connection_id" uuid REFERENCES "connector_connections"("id") ON DELETE CASCADE,
+    "tool" text NOT NULL,
+    "action" text NOT NULL DEFAULT '',
+    "granted_by_user_id" text NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+    "message_id" uuid,
+    "expires_at" timestamp with time zone NOT NULL,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    CONSTRAINT "approval_grants_agent_fk" FOREIGN KEY ("org_id", "agent_id") REFERENCES "agents"("org_id", "id") ON DELETE CASCADE
+  )`,
+  `CREATE INDEX IF NOT EXISTS "approval_grants_lookup" ON "approval_grants" ("org_id", "agent_id", "channel_id", "expires_at")`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

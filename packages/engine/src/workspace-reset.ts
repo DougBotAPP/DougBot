@@ -183,6 +183,7 @@ export const RESET_ERASES = [
   "app_sends",
   // Per-session context budget and compaction brakes (docs/adr/doug-0093-stable-cli-session.md).
   "brain_sessions",
+  "approval_grants",
   "approval_rules",
   "approvals",
   "artifact_uploads",

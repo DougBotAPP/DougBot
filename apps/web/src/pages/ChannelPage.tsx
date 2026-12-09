@@ -2143,7 +2143,13 @@ function ChannelView({
   // Requests waiting for you that scrolled out of view: the same line says so first (waiting beats working).
   // Their cards register with this view's scroller (`RowsProvider` around it, not around the panels).
   const [askRegistry] = useState(createAskRegistry);
-  const asksOut = useAsksOutOfView(scroller, askRegistry, isMember);
+  const asksOutAll = useAsksOutOfView(scroller, askRegistry, isMember);
+  // The request the dock above the composer shows: the bar doesn't say it a second time.
+  const [docked, setDocked] = useState<string | null>(null);
+  const asksOut = useMemo(
+    () => (docked ? asksOutAll.filter((a) => a.id !== docked) : asksOutAll),
+    [asksOutAll, docked],
+  );
   // …and all of them, in view or not: the bar says a hand-off waits on me from them.
   const pendingAsks = usePendingAsks(askRegistry);
   // "See" on the bar: the view stops following the end first (as `jumpTo` does), or the next row that grows while an
@@ -3495,7 +3501,7 @@ function ChannelView({
                               </p>
                             ) : (
                               <>
-                                <AskDock registry={askRegistry} asks={pendingAsks} onSee={seeAsk} />
+                                <AskDock registry={askRegistry} asks={pendingAsks} onSee={seeAsk} onShown={setDocked} />
                                 <ChannelComposerDock
                                   bridgeRef={draftBridgeRef}
                                   userId={me.user.id}
