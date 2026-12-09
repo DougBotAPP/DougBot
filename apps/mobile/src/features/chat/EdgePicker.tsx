@@ -404,7 +404,7 @@ export function EdgePicker({
     >
       {open ? <View style={StyleSheet.absoluteFill} onTouchStart={close} /> : null}
       <Animated.View pointerEvents="none" style={[styles.grabber, grabberStyle]} />
-      <Canvas pointerEvents="none" style={[styles.canvas, { height }]}>
+      <Canvas pointerEvents="none" style={StyleSheet.flatten([styles.canvas, { height }])}>
         <Path path={shape} color={FRAME} />
         {theme.scheme === "dark" ? (
           <Path path={shape} color={HAIRLINE} style="stroke" strokeWidth={StyleSheet.hairlineWidth * 2} />
