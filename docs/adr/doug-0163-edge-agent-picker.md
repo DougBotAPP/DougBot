@@ -1,0 +1,38 @@
+# doug-0163: The agent picker at the phone's edge
+
+Status: accepted (2026-12-09). This instance's own; beside "Trocar de conversa" (holding a conversation's pill,
+`ConversationSwitcher.tsx`).
+
+## Context
+
+Going from one agent to another on the phone took three steps: back to Conversas, find the agent, open its DM. Holding
+the pill opens "Trocar de conversa", a sheet with every conversation and a search, which is the right tool for a
+channel or a person, but slow for the few agents someone talks to all day. The owner approved a prototype where the
+phone's black frame reaches into the screen as a wheel of agents, worked with one finger.
+
+## Decision
+
+1. **Where.** In an agent's DM (not its threads, not a peek), a strip of the screen's right edge, between the bar and
+   the composer (and above the keyboard), takes a pull to the left. Every other conversation keeps the edge as it was.
+2. **One finger.** Pull left from the edge: a black pill grows out of the frame at the finger's height, joined to it by
+   concave fillets, so it reads as the frame itself. Without lifting, up and down turns the wheel. Pushing back right
+   closes it, and so does letting go (after 1.8 s), or a tap anywhere else. A tap on an agent turns to it. The agent in
+   the middle when it closes opens in place, as a pick in "Trocar de conversa" does, with a toast naming it; its DM is
+   made first when it has none (`dms.open`).
+3. **Which agents.** The workspace's agents the person sees (`useHiddenAgents`), the right hand first, then the
+   directory's order. The order never follows recency: a wheel that reorders itself moves under the finger.
+4. **Drawing.** One Skia path for the pill (`edgePath`), Reanimated springs for its width, height and the wheel, all on
+   the UI thread; the rules are plain numbers in `apps/mobile/src/features/chat/edge-picker.ts`, held by
+   `apps/mobile/test/edge-picker.test.ts`, and the component is `EdgePicker.tsx`. The frame is black in both themes,
+   with a hairline in the dark one. A selection tap marks each agent passing the middle.
+5. **Android.** Gesture navigation makes a swipe in from either side the system's back. While the picker shows, a strip
+   of the right edge is kept from it (`systemGestureExclusionRects`, through the local module `modules/edge-swipe`),
+   at most 200dp tall, the most Android honors per edge. The left edge stays the back gesture. A build made before the
+   module has no strip kept and the edge stays the system's.
+6. **Without the gesture.** VoiceOver and TalkBack read the strip as one adjustable control ("Seletor de agentes"):
+   swiping up or down opens the next or previous agent.
+
+## Consequences
+
+- A touch that starts in the 18-point strip at the right edge of an agent's DM no longer scrolls the conversation.
+- The iPhone's Camera Control can't open it: that button only reaches an app with a camera session running.

@@ -1,0 +1,17 @@
+// The agent picker's edge on Android (docs/adr/doug-0163-edge-agent-picker.md): the right edge's strip kept from the
+// system's back gesture. A local Expo module, linked by `expo prebuild` from apps/mobile/modules.
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'app.dougbot'
+version = '1.0.0'
+
+android {
+  namespace "app.dougbot.edgeswipe"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}

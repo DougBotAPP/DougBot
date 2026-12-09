@@ -1,0 +1,501 @@
+import { Canvas, Path, Skia } from "@shopify/react-native-skia";
+import { useFocusEffect } from "expo-router";
+import { type ComponentRef, useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { type AccessibilityActionEvent, Platform, StyleSheet, View } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import Animated, {
+  cancelAnimation,
+  type SharedValue,
+  useAnimatedReaction,
+  useAnimatedStyle,
+  useDerivedValue,
+  useSharedValue,
+  withSpring,
+} from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
+import { useTheme } from "@/ui";
+import { haptics } from "@/ui/haptics";
+import { systemText } from "@/ui/Text";
+import { weights } from "@/ui/type-scale";
+import { AgentFace } from "../shared/Face";
+import {
+  ANDROID_EDGE_MAX,
+  CLOSE_AFTER_MS,
+  CLOSE_BUMP,
+  CLOSE_BUMP_MS,
+  EDGE_TOUCH_W,
+  edgePath,
+  middleIndex,
+  OPEN_H,
+  OPEN_W,
+  PUSH_CLOSE,
+  pillCenter,
+  pulledSize,
+  pullOpens,
+  pushedSize,
+  pushStarts,
+  revealOf,
+  SPRING_CLOSE_H,
+  SPRING_CLOSE_W,
+  SPRING_H,
+  SPRING_POS,
+  SPRING_W,
+  STEP,
+  settleAt,
+  TOUCH_BUMP,
+  wheelDistance,
+  wheelItem,
+} from "./edge-picker";
+import { keepRightEdge } from "./edge-swipe";
+
+export interface EdgePickerAgent {
+  id: string;
+  name: string;
+}
+
+/** The canvas the pill is drawn on: the edge's width the pill and its fillets can take. */
+const CANVAS_W = 100;
+/** Room kept between the pill and the bar above it, or the composer below. */
+const GAP = 10;
+/** What the gesture is doing. */
+const NONE = 0;
+const PULL = 1;
+const TURN = 2;
+const PUSH = 3;
+/** The frame's black, the same in both themes (it is the phone's own); a hairline lifts it off a black screen. */
+const FRAME = "#000000";
+const HAIRLINE = "rgba(255,255,255,0.13)";
+const NAME_ON = "#FFFFFF";
+const NAME_OFF = "#8B9096";
+
+/**
+ * The agent picker at the right edge (docs/adr/doug-0163-edge-agent-picker.md): pull from the edge and the frame
+ * reaches in as a black pill holding the agents; turn the wheel up and down with the same finger, push it back right
+ * (or wait) to close. The agent in the middle when it closes opens (`onPick`). A tap on an agent turns to it; a tap
+ * anywhere else closes. On Android a strip of the edge is kept from the system's back gesture while it shows.
+ */
+export function EdgePicker({
+  agents,
+  currentId,
+  onPick,
+  top,
+  composer,
+  keyboard,
+}: {
+  agents: readonly EdgePickerAgent[];
+  currentId: string;
+  onPick: (agentId: string) => void;
+  /** Where the conversation's bar ends, from the screen's top. */
+  top: number;
+  /** The composer's height at the bottom. */
+  composer: number;
+  /** The keyboard's height, negative while it is up (`useReanimatedKeyboardAnimation`). */
+  keyboard: SharedValue<number>;
+}) {
+  const { t } = useTranslation();
+  const theme = useTheme();
+  const reduced = theme.reducedMotion;
+  const n = agents.length;
+  const start = Math.max(
+    0,
+    agents.findIndex((a) => a.id === currentId),
+  );
+
+  const w = useSharedValue(0);
+  const h = useSharedValue(0);
+  const pos = useSharedValue(start);
+  const center = useSharedValue(0);
+  const isOpen = useSharedValue(0);
+  const frameTop = useSharedValue(0);
+  const frameH = useSharedValue(0);
+  const topSV = useSharedValue(top);
+  const composerSV = useSharedValue(composer);
+  const phase = useSharedValue(NONE);
+  const startX = useSharedValue(0);
+  const startY = useSharedValue(0);
+  const lastY = useSharedValue(0);
+  const startPos = useSharedValue(0);
+  const minX = useSharedValue(0);
+  const pushFrom = useSharedValue(0);
+  const active = useSharedValue(0);
+  useEffect(() => {
+    topSV.value = top;
+    composerSV.value = composer;
+  }, [top, composer, topSV, composerSV]);
+
+  const [open, setOpen] = useState(false);
+  const [height, setHeight] = useState(0);
+  const frame = useRef<ComponentRef<typeof View>>(null);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const bumpTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pickTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const shown = useRef(start);
+  const pickRef = useRef(onPick);
+  pickRef.current = onPick;
+  const agentsRef = useRef(agents);
+  agentsRef.current = agents;
+
+  useEffect(
+    () => () => {
+      for (const timer of [closeTimer, bumpTimer, pickTimer]) if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
+
+  // Android's back gesture leaves this much of the right edge to the pull (it honors 200dp at most per edge).
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS !== "android" || height === 0) return;
+      const bottom = height - composer;
+      const span = Math.min(ANDROID_EDGE_MAX, Math.max(0, bottom - top));
+      keepRightEdge((top + bottom - span) / 2, span, EDGE_TOUCH_W + 6);
+      return () => keepRightEdge(0, 0, 0);
+    }, [height, top, composer]),
+  );
+
+  const spring = useCallback(
+    (to: number, config: typeof SPRING_W, velocity?: number) => {
+      "worklet";
+      return reduced ? to : withSpring(to, velocity === undefined ? config : { ...config, velocity });
+    },
+    [reduced],
+  );
+
+  const holdOpen = useCallback(() => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+    closeTimer.current = null;
+  }, []);
+
+  const close = useCallback(() => {
+    holdOpen();
+    isOpen.value = 0;
+    setOpen(false);
+    w.value = spring(CLOSE_BUMP.w, SPRING_W);
+    h.value = spring(CLOSE_BUMP.h, SPRING_CLOSE_H);
+    if (bumpTimer.current) clearTimeout(bumpTimer.current);
+    bumpTimer.current = setTimeout(() => {
+      if (isOpen.value) return;
+      w.value = spring(0, SPRING_CLOSE_W);
+      h.value = spring(0, SPRING_H);
+    }, CLOSE_BUMP_MS);
+    const i = middleIndex(pos.value, agentsRef.current.length);
+    if (i === shown.current) return;
+    shown.current = i;
+    const agent = agentsRef.current[i];
+    if (!agent) return;
+    haptics.light();
+    // The pill goes back into the edge first: the conversation swapping in place remounts this screen.
+    if (pickTimer.current) clearTimeout(pickTimer.current);
+    pickTimer.current = setTimeout(() => pickRef.current(agent.id), CLOSE_BUMP_MS + 160);
+  }, [holdOpen, isOpen, w, h, pos, spring]);
+
+  const closeLater = useCallback(() => {
+    holdOpen();
+    closeTimer.current = setTimeout(close, CLOSE_AFTER_MS);
+  }, [holdOpen, close]);
+
+  const opened = useCallback(() => {
+    setOpen(true);
+    haptics.light();
+  }, []);
+
+  const tick = useCallback(() => haptics.selection(), []);
+  useAnimatedReaction(
+    () => middleIndex(pos.value, n),
+    (now, before) => {
+      if (before !== null && now !== before && isOpen.value) scheduleOnRN(tick);
+    },
+  );
+
+  const bounds = () => {
+    "worklet";
+    const lo = topSV.value + GAP;
+    const hi = frameH.value - composerSV.value - Math.max(0, -keyboard.value) - GAP;
+    return { lo, hi };
+  };
+
+  const openNow = () => {
+    "worklet";
+    isOpen.value = 1;
+    if (h.value < 1) {
+      w.value = 0;
+      h.value = 22;
+    }
+    w.value = spring(OPEN_W, SPRING_W);
+    h.value = spring(OPEN_H, SPRING_H);
+    scheduleOnRN(opened);
+  };
+
+  const pan = Gesture.Pan()
+    .manualActivation(true)
+    .onTouchesDown((e) => {
+      const touch = e.allTouches[0];
+      if (!touch) return;
+      active.value = 0;
+      startX.value = touch.absoluteX;
+      minX.value = touch.absoluteX;
+      startY.value = touch.absoluteY;
+      lastY.value = touch.absoluteY;
+      scheduleOnRN(holdOpen);
+      if (isOpen.value) {
+        phase.value = TURN;
+        cancelAnimation(pos);
+        startPos.value = pos.value;
+        return;
+      }
+      phase.value = PULL;
+      const { lo, hi } = bounds();
+      center.value = pillCenter(touch.absoluteY - frameTop.value, lo, hi);
+      if (h.value < 1) {
+        w.value = 0;
+        h.value = 12;
+      }
+      w.value = spring(TOUCH_BUMP.w, SPRING_W);
+      h.value = spring(TOUCH_BUMP.h, SPRING_H);
+    })
+    .onTouchesMove((e, manager) => {
+      if (active.value) return;
+      const touch = e.allTouches[0];
+      if (!touch) return;
+      const dx = touch.absoluteX - startX.value;
+      const dy = touch.absoluteY - startY.value;
+      if (isOpen.value) {
+        if (Math.abs(dx) > 6 || Math.abs(dy) > 6) manager.activate();
+      } else if (dx < -6 && -dx > Math.abs(dy)) manager.activate();
+      else if (Math.abs(dy) > 12 || dx > 10) manager.fail();
+    })
+    .onStart(() => {
+      active.value = 1;
+    })
+    .onUpdate((e) => {
+      const x = e.absoluteX;
+      const y = e.absoluteY;
+      if (phase.value === PULL) {
+        const pull = Math.max(0, startX.value - x);
+        const size = pulledSize(pull);
+        w.value = spring(size.w, SPRING_W);
+        h.value = spring(size.h, SPRING_H);
+        if (pullOpens(pull, y - startY.value)) {
+          phase.value = TURN;
+          startY.value = y;
+          lastY.value = y;
+          startPos.value = pos.value;
+          minX.value = x;
+          openNow();
+        }
+        return;
+      }
+      minX.value = Math.min(minX.value, x);
+      if (phase.value === TURN && pushStarts(x - minX.value, y - lastY.value)) {
+        phase.value = PUSH;
+        pushFrom.value = minX.value;
+        pos.value = spring(Math.round(pos.value), SPRING_POS);
+      }
+      if (phase.value === PUSH) {
+        const back = Math.max(0, x - pushFrom.value);
+        const size = pushedSize(back);
+        w.value = spring(size.w, SPRING_W);
+        h.value = spring(size.h, SPRING_H);
+        if (back >= PUSH_CLOSE) {
+          phase.value = NONE;
+          scheduleOnRN(close);
+        } else if (back < 4) {
+          phase.value = TURN;
+          startY.value = y;
+          lastY.value = y;
+          startPos.value = pos.value;
+          w.value = spring(OPEN_W, SPRING_W);
+          h.value = spring(OPEN_H, SPRING_H);
+        }
+        return;
+      }
+      if (phase.value === TURN) {
+        pos.value = startPos.value - (y - startY.value) / STEP;
+        lastY.value = y;
+      }
+    })
+    .onEnd((e) => {
+      const was = phase.value;
+      phase.value = NONE;
+      if (was === PULL) scheduleOnRN(close);
+      else if (was === PUSH) {
+        w.value = spring(OPEN_W, SPRING_W);
+        h.value = spring(OPEN_H, SPRING_H);
+        scheduleOnRN(closeLater);
+      } else if (was === TURN) {
+        const velocity = -e.velocityY / STEP;
+        pos.value = spring(settleAt(pos.value, velocity), SPRING_POS, velocity);
+        scheduleOnRN(closeLater);
+      }
+    })
+    .onFinalize(() => {
+      // Never moved: a touch at the edge lets its bump go; a touch on the open pill is the tap's.
+      const was = phase.value;
+      phase.value = NONE;
+      active.value = 0;
+      if (was === PULL) scheduleOnRN(close);
+      else if (was === TURN) scheduleOnRN(closeLater);
+    });
+
+  // A tap on the open pill turns the wheel to the agent under the finger.
+  const tap = Gesture.Tap()
+    .maxDistance(6)
+    .onEnd((e) => {
+      if (!isOpen.value) return;
+      const spread = STEP * (0.55 + 0.45 * revealOf(h.value));
+      const d = Math.round((e.absoluteY - frameTop.value - center.value) / spread);
+      if (d !== 0) pos.value = spring(Math.round(pos.value) + d, SPRING_POS);
+      scheduleOnRN(closeLater);
+    });
+
+  const gesture = Gesture.Race(pan, tap);
+
+  const shape = useDerivedValue(() => {
+    const d = edgePath(Math.max(0, w.value), Math.max(0, h.value), center.value, CANVAS_W);
+    return (d ? Skia.Path.MakeFromSVGString(d) : null) ?? Skia.Path.Make();
+  });
+
+  const touchStyle = useAnimatedStyle(() => {
+    if (isOpen.value) return { top: center.value - OPEN_H / 2, height: OPEN_H, width: OPEN_W + EDGE_TOUCH_W / 2 };
+    const { lo, hi } = bounds();
+    const span = Math.max(0, hi - lo);
+    if (Platform.OS === "android") {
+      const kept = Math.min(ANDROID_EDGE_MAX, span);
+      return { top: lo + (span - kept) / 2, height: kept, width: EDGE_TOUCH_W };
+    }
+    return { top: lo, height: span, width: EDGE_TOUCH_W };
+  });
+  const wheelStyle = useAnimatedStyle(() => {
+    const hh = Math.max(0, h.value);
+    return { top: center.value - hh / 2, height: hh, width: Math.max(0, w.value) };
+  });
+  const lensStyle = useAnimatedStyle(() => {
+    const reveal = revealOf(h.value);
+    return { top: h.value / 2 - 30, opacity: reveal, transform: [{ scale: 0.6 + 0.4 * reveal }] };
+  });
+  const grabberStyle = useAnimatedStyle(() => {
+    const { lo, hi } = bounds();
+    return { top: (lo + hi) / 2 - 18, opacity: isOpen.value || h.value > 1 ? 0 : 1 };
+  });
+
+  // VoiceOver and TalkBack: one adjustable control, swiped up or down to the next agent.
+  const current = agents[start];
+  const onAccessibilityAction = (e: AccessibilityActionEvent) => {
+    const step = e.nativeEvent.actionName === "increment" ? 1 : e.nativeEvent.actionName === "decrement" ? -1 : 0;
+    const next = agents[(start + step + n) % n];
+    if (step && next) onPick(next.id);
+  };
+
+  if (n < 2) return null;
+  return (
+    <View
+      ref={frame}
+      pointerEvents="box-none"
+      style={StyleSheet.absoluteFill}
+      onLayout={(e) => {
+        const layoutH = e.nativeEvent.layout.height;
+        frameH.value = layoutH;
+        setHeight(layoutH);
+        frame.current?.measureInWindow((_x, y) => {
+          frameTop.value = y;
+        });
+      }}
+    >
+      {open ? <View style={StyleSheet.absoluteFill} onTouchStart={close} /> : null}
+      <Animated.View pointerEvents="none" style={[styles.grabber, grabberStyle]} />
+      <Canvas pointerEvents="none" style={StyleSheet.flatten([styles.canvas, { height }])}>
+        <Path path={shape} color={FRAME} />
+        {theme.scheme === "dark" ? (
+          <Path path={shape} color={HAIRLINE} style="stroke" strokeWidth={StyleSheet.hairlineWidth * 2} />
+        ) : null}
+      </Canvas>
+      <Animated.View pointerEvents="none" style={[styles.wheel, wheelStyle]}>
+        <Animated.View style={[styles.lens, lensStyle]} />
+        {agents.map((a, i) => (
+          <WheelAgent key={a.id} agent={a} index={i} count={n} pos={pos} h={h} />
+        ))}
+      </Animated.View>
+      <GestureDetector gesture={gesture}>
+        <Animated.View
+          style={[styles.touch, touchStyle]}
+          accessible
+          accessibilityRole="adjustable"
+          accessibilityLabel={t("mobile.chat.edgePicker")}
+          accessibilityHint={t("mobile.chat.edgePickerHint")}
+          accessibilityValue={{ text: current?.name ?? "" }}
+          accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+          onAccessibilityAction={onAccessibilityAction}
+        />
+      </GestureDetector>
+    </View>
+  );
+}
+
+function WheelAgent({
+  agent,
+  index,
+  count,
+  pos,
+  h,
+}: {
+  agent: EdgePickerAgent;
+  index: number;
+  count: number;
+  pos: SharedValue<number>;
+  h: SharedValue<number>;
+}) {
+  const itemStyle = useAnimatedStyle(() => {
+    const d = wheelDistance(index, pos.value, count);
+    const look = wheelItem(d, revealOf(h.value));
+    return {
+      top: h.value / 2 - 22,
+      opacity: look.opacity,
+      transform: [{ translateY: look.y }, { scale: look.scale }],
+    };
+  });
+  const nameStyle = useAnimatedStyle(() => {
+    const a = Math.min(1, Math.abs(wheelDistance(index, pos.value, count)));
+    return { color: a < 0.5 ? NAME_ON : NAME_OFF, transform: [{ translateY: 5 * (1 - a) }] };
+  });
+  return (
+    <Animated.View style={[styles.item, itemStyle]}>
+      <AgentFace agentId={agent.id} size={30} live={false} />
+      <Animated.Text style={[styles.name, nameStyle]} numberOfLines={1} maxFontSizeMultiplier={1}>
+        {agent.name}
+      </Animated.Text>
+    </Animated.View>
+  );
+}
+
+const styles = StyleSheet.create({
+  canvas: { position: "absolute", right: 0, top: 0, width: CANVAS_W },
+  touch: { position: "absolute", right: 0 },
+  wheel: {
+    position: "absolute",
+    right: 0,
+    overflow: "hidden",
+    borderTopLeftRadius: 24,
+    borderBottomLeftRadius: 24,
+  },
+  lens: {
+    position: "absolute",
+    right: 9,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "#1A1D21",
+    borderWidth: 1.5,
+    borderColor: "#3B4046",
+  },
+  item: { position: "absolute", right: 0, width: OPEN_W, alignItems: "center", gap: 3 },
+  name: { ...systemText("caption2", weights.semibold), fontSize: 9.5, lineHeight: 11, maxWidth: OPEN_W - 6 },
+  grabber: {
+    position: "absolute",
+    right: 3,
+    width: 3,
+    height: 36,
+    borderRadius: 1.5,
+    backgroundColor: "rgba(128,132,138,0.35)",
+  },
+});
