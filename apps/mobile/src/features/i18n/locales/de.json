@@ -423,6 +423,10 @@
       "mute": "Stumm",
       "unmute": "Ton an"
     },
+    "pins": {
+      "moveUp": "Nach oben verschieben",
+      "moveDown": "Nach unten verschieben"
+    },
     "firstRunLine": "{{name}} richtet das Team ein · {{done}} von {{total}}",
     "firstRunLinePersonal": "{{name}} richtet deine Agenten ein · {{done}} von {{total}}",
     "first": {
