@@ -826,18 +826,23 @@ export const WINDOWS_NAME_SCRIPT =
   "if(-not $n){$n=(Get-CimInstance Win32_UserAccount -Filter 'LocalAccount=True' -ErrorAction SilentlyContinue|Where-Object{$_.Name -eq $u}|Select-Object -First 1).FullName};" +
   "if($n){[Console]::Write($n)}";
 
+/** What `readWindowsSystemName` runs: PowerShell, asked once and never on the main process's own time. */
+export type NameRunner = (
+  file: string,
+  args: readonly string[],
+  options: { encoding: "utf8"; timeout: number; windowsHide: boolean },
+) => Promise<string>;
+
+const runForName: NameRunner = (file, args, options) =>
+  new Promise((done, fail) => {
+    execFile(file, [...args], options, (error, stdout) => (error ? fail(error) : done(String(stdout))));
+  });
+
 /** Reads the Windows user's full display name locally (no admin, no network, falls back to null). */
-export function readWindowsSystemName(
-  run: (
-    file: string,
-    args: readonly string[],
-    options: { encoding: "utf8"; stdio: ["ignore", "pipe", "ignore"]; timeout: number; windowsHide: boolean },
-  ) => string = execFileSync,
-): string | null {
+export async function readWindowsSystemName(run: NameRunner = runForName): Promise<string | null> {
   try {
-    const out = run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", WINDOWS_NAME_SCRIPT], {
+    const out = await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", WINDOWS_NAME_SCRIPT], {
       encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
       timeout: 3000,
       windowsHide: true,
     });
@@ -847,9 +852,33 @@ export function readWindowsSystemName(
   }
 }
 
+/**
+ * The person's name, read once per run of the app. The status is built on every step of the setup, and PowerShell
+ * takes a second or more to start: asked there, it held the main process (and every window) on each step. Windows
+ * reads it in the background and says it with the next status; the other systems' reads are instant.
+ */
+let nameKnown: { name: string | null } | null = null;
+let nameAsked = false;
+
 /** The person's name on this computer, for the owner's name (the welcome window only). */
 function systemName(): string | null {
-  if (isWindows()) return readWindowsSystemName();
+  if (nameKnown) return nameKnown.name;
+  if (isWindows()) {
+    if (!nameAsked) {
+      nameAsked = true;
+      void readWindowsSystemName().then((name) => {
+        nameKnown = { name };
+        if (name) emitStatus();
+      });
+    }
+    return null;
+  }
+  nameKnown = { name: unixSystemName() };
+  return nameKnown.name;
+}
+
+/** The account's full name on a Mac (`id -F`) or Linux (the passwd entry's comment). */
+function unixSystemName(): string | null {
   try {
     let text: string;
     if (isMac()) {
