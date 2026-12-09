@@ -6,10 +6,13 @@ import {
   changeWords,
   unseenChanges,
 } from "@dougbot/client/lib/changelog";
-import { Button, Dialog, DialogBody, Icon, type IconName } from "@dougbot/ui";
+import { Button, Icon, type IconName } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useEscClose } from "@/hooks/useEscClose";
+import { SidePanel } from "../SidePanel";
+import "../threads/threads.css";
 import "./updates.css";
 
 /**
@@ -83,32 +86,50 @@ function dayLabel(date: string, language: string, w: UpdatesWords): string {
   return new Intl.DateTimeFormat(language, { day: "numeric", month: "long" }).format(day);
 }
 
-export function UpdatesDialog({ orgId, onClose }: { orgId: string; onClose: () => void }) {
+export function UpdatesPanel({ orgId, onClose }: { orgId: string; onClose: () => void }) {
   const { t, i18n } = useTranslation();
   const w = useUpdatesWords();
   const navigate = useNavigate();
   const days = changesByDay(CHANGELOG);
+  useEscClose(onClose);
   const go = (where: string) => {
     onClose();
     void navigate({ to: `/org/${orgId}${where}` } as never);
   };
+  // Each row comes in after the one above it, as the panel lands (`--i`, updates.css).
+  let index = 0;
   return (
-    <Dialog open onOpenChange={(next) => !next && onClose()} title={w.title} closeLabel={t("common.close")} width={520}>
-      <DialogBody>
-        <div className="updates" data-updates>
-          {days.map((day) => (
-            <section key={day.date} className="updates__day" aria-label={dayLabel(day.date, i18n.language, w)}>
-              <h3 className="updates__date">{dayLabel(day.date, i18n.language, w)}</h3>
-              <ul className="updates__list">
-                {day.entries.map((entry) => (
-                  <UpdateRow key={entry.id} entry={entry} w={w} language={i18n.language} onTry={go} />
-                ))}
-              </ul>
-            </section>
-          ))}
-        </div>
-      </DialogBody>
-    </Dialog>
+    <SidePanel label={w.title} onClose={onClose} className="updates-panel">
+      <header className="updates-panel__head">
+        <h2 className="updates-panel__title">
+          <Icon name="sparkle" size={18} inline />
+          {w.title}
+        </h2>
+        <Button
+          size="sm"
+          variant="ghost"
+          iconOnly
+          icon="close"
+          aria-label={t("common.close")}
+          title={t("common.close")}
+          onClick={onClose}
+        />
+      </header>
+      <div className="updates" data-updates>
+        {days.map((day) => (
+          <section key={day.date} className="updates__day" aria-label={dayLabel(day.date, i18n.language, w)}>
+            <h3 className="updates__date" style={{ "--i": index } as CSSProperties}>
+              {dayLabel(day.date, i18n.language, w)}
+            </h3>
+            <ul className="updates__list">
+              {day.entries.map((entry) => (
+                <UpdateRow key={entry.id} entry={entry} w={w} language={i18n.language} onTry={go} at={++index} />
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+    </SidePanel>
   );
 }
 
@@ -117,15 +138,17 @@ function UpdateRow({
   w,
   language,
   onTry,
+  at,
 }: {
   entry: ChangeEntry;
   w: UpdatesWords;
   language: string;
   onTry: (where: string) => void;
+  at: number;
 }) {
   const words = changeWords(entry, language);
   return (
-    <li className="updates__row">
+    <li className="updates__row" style={{ "--i": at } as CSSProperties}>
       <div className="updates__line">
         <h4 className="updates__title">
           <Icon name={entry.icon as IconName} size={16} inline />

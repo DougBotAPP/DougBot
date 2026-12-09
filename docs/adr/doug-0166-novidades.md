@@ -11,7 +11,7 @@ and it listed commit subjects that say nothing to the people who use the app.
 ## Decision
 
 1. **No deploy writes into a conversation.** What changed is not a message from anyone.
-2. **Novidades lives under the rail's "…"**, beside Ajuda: a quiet list grouped by day, each change one row: its icon
+2. **Novidades lives under the rail's "…"**, beside Ajuda: a side panel that slides in from the right (`SidePanel`), its rows coming in one after another, a quiet list grouped by day, each change one row: its icon
    and title on one line with its kind (Novo, Melhorou, Corrigido) at the end, one short sentence, and where it helps
    what the person would say to use it, plus "Abrir" when it has a page. Short by rule: a body of at most 90
    characters, a title of at most 48.

@@ -1,10 +1,41 @@
 /* Novidades (docs/adr/doug-0166-novidades.md): a quiet list, not cards. Each day a small heading, each change a row:
    its icon as a glyph of the title's line and its kind at the line's end, then one sentence and, where there is one,
    what the person would say, full width under it (rule 4: the icon owns no column). Rows part by a hairline. */
+/* The panel: the side panel every pane uses (`SidePanel`, threads.css: it slides in from the window's right edge over
+   the scrim and back out), narrower, with its own head and a column that scrolls. */
+.thread-panel.updates-panel {
+  width: min(440px, calc(100vw - 20px));
+}
+.updates-panel__head {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-4) var(--space-2) var(--space-6);
+}
+.updates-panel__title {
+  margin: 0;
+  font-size: var(--text-h3);
+  font-weight: 600;
+  color: var(--ink);
+}
+.updates-panel__title > .ac-icon {
+  margin-inline-end: var(--space-2);
+  color: var(--ok);
+}
 .updates {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: var(--space-6);
+  min-height: 0;
+  padding: var(--space-2) var(--space-6) var(--space-6);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.updates > * {
+  flex-shrink: 0;
 }
 .updates__day {
   display: flex;
@@ -93,4 +124,37 @@
   gap: 2px;
   font-size: var(--text-sm);
   font-weight: 500;
+}
+
+/* Motion: as the panel lands, the day headings and rows come in one after another from the right, each a little after
+   the one above it (`--i`), with a soft spring; the sparkle in the title turns once. Opacity and transform only, no
+   layout. Reduced motion: everything is simply there. */
+@media (prefers-reduced-motion: no-preference) {
+  .updates__date,
+  .updates__row {
+    animation: updates-row-in 520ms var(--spring) both;
+    animation-delay: calc(120ms + min(var(--i, 0), 12) * 45ms);
+  }
+  .updates-panel__title > .ac-icon {
+    animation: updates-spark 900ms var(--spring) 160ms both;
+  }
+  .updates-panel[data-leaving] :is(.updates__date, .updates__row) {
+    animation: none;
+  }
+}
+@keyframes updates-row-in {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+}
+@keyframes updates-spark {
+  from {
+    opacity: 0;
+    transform: scale(0.4) rotate(-90deg);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.2) rotate(12deg);
+  }
 }

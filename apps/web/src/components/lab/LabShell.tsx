@@ -126,7 +126,7 @@ import { useOrg } from "../org-context";
 import { ChannelPhoto } from "../ProfilePhoto";
 import { openPalette, useSidebarCollapsed } from "../shell-events";
 import { useHiddenTools, useLocalAppsOn, useMediaOn, usePortalOn } from "../sidebar-setup-hooks";
-import { UpdatesDialog, useUnseenUpdates, useUpdatesWords } from "../updates/UpdatesDialog";
+import { UpdatesPanel, useUnseenUpdates, useUpdatesWords } from "../updates/UpdatesPanel";
 import { useReviewWords } from "../video-review/words";
 import { WhatsAppMark } from "../whatsapp/WhatsAppMark";
 import { ConversationsGhost, ConversationsLoading, GHOST_NAMES } from "./ConversationsGhost";
@@ -1895,7 +1895,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
         </Link>
         <AccountMenu face />
       </div>
-      {showingUpdates && <UpdatesDialog orgId={orgId} onClose={() => setShowingUpdates(false)} />}
+      {showingUpdates && <UpdatesPanel orgId={orgId} onClose={() => setShowingUpdates(false)} />}
       {customizing && <RailSetupDialog orgId={orgId} pages={allPages} onClose={() => setCustomizing(false)} />}
     </nav>
   );

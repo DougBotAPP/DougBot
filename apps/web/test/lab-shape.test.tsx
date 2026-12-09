@@ -112,7 +112,7 @@ describe("the rail, as each person wants it (addendum 2026-12-08)", () => {
     return screen().getByRole("menu", { name: "Mais" });
   };
 
-  test("Novidades under …: a dot until opened, cards in people's words, never a chat message (doug-0166)", async () => {
+  test("Novidades under …: a dot until opened, a side panel in people's words, never a chat message (doug-0166)", async () => {
     localStorage.removeItem("dougbot.updates.seen");
     await go("home");
     const dot = () => document.querySelector("nav.lab-rail .lab-rail__button:not(a) .lab-rail__dot");
@@ -121,7 +121,8 @@ describe("the rail, as each person wants it (addendum 2026-12-08)", () => {
     expect(item.textContent).toMatch(/^Novidades\d+$/);
     await act(async () => fireEvent.click(item));
     await settle(2);
-    const dialog = screen().getByRole("dialog", { name: "Novidades" });
+    const dialog = screen().getByRole("complementary", { name: "Novidades" });
+    expect(dialog.classList.contains("thread-panel")).toBe(true);
     expect(within(dialog).getByRole("heading", { name: "Aprovações entendem o que você escreve" })).toBeTruthy();
     expect(within(dialog).getAllByText("Novo").length).toBeGreaterThan(0);
     expect(dialog.textContent).not.toMatch(/feat\(|fix\(|#\d+/);
