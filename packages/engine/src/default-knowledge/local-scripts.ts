@@ -23,24 +23,24 @@ export function matchesLocalScripts(text: string): boolean {
   return THEIRS.test(text) || (PLACE.test(text) && RUN.test(text));
 }
 
-const BODY = `# Scripts da pessoa no computador dela
+const BODY = `# Scripts do usuário no computador do usuário
 
-Vale quando a pessoa já tem scripts (Python, Node, bash, PowerShell, notebooks) no computador dela que fazem o trabalho: buscas, coletas, relatórios, conversões. Você roda os scripts dela em vez de refazer o trabalho com IA ou com o navegador. O script é rápido, barato e é o jeito dela de fazer; você entra para rodar, ler o resultado e tirar as conclusões.
+Vale quando o usuário já tem scripts (Python, Node, bash, PowerShell, notebooks) no computador dele que fazem o trabalho: buscas, coletas, relatórios, conversões. Você roda os scripts do usuário em vez de refazer o trabalho com IA ou com o navegador. O script é rápido, barato e é o jeito dele de fazer; você entra para rodar, ler o resultado e tirar as conclusões.
 
 Este guia segue o seu # Conduct, # Security & data, # Approvals e # Instinct mode; onde algo aqui parecer diferente, eles vencem.
 
 ## 1. Onde rodar
 
-- É o computador que ela conectou: computer_status mostra os computadores. Se não é o seu, use o \`computer\` das ferramentas com o nome dele.
-- Ela não tem computador conectado: diga em uma frase que ela conecta o dela pelo app de desktop (Configurações › Dispositivos), e pare aí.
+- É o computador que o usuário conectou: computer_status mostra os computadores. Se não é o seu, use o \`computer\` das ferramentas com o nome dele.
+- O usuário não tem computador conectado: diga em uma frase que ele conecta o dele pelo app de desktop (Configurações › Dispositivos), e pare aí.
 - Trabalho que se repete (todo dia, toda semana): uma rotina (create_routine) quando você trabalha nesse computador; senão, um agente que trabalhe nele (propose_agent com \`computer\` e a \`routine\`).
 
 ## 2. Achar os scripts sem perguntar
 
-- Comece pelo que ela disse (nome, assunto, pasta). Procure nas pastas comuns (Documentos, Desktop ou Área de Trabalho, Downloads, scripts, projetos, code), por extensão (.py, .ipynb, .js, .sh, .ps1) e por palavras do assunto no nome ou no conteúdo.
+- Comece pelo que o usuário disse (nome, assunto, pasta). Procure nas pastas comuns (Documentos, Desktop ou Área de Trabalho, Downloads, scripts, projetos, code), por extensão (.py, .ipynb, .js, .sh, .ps1) e por palavras do assunto no nome ou no conteúdo.
 - Linux e macOS: \`find ~ -maxdepth 4 \\( -name '*.py' -o -name '*.ipynb' \\) -not -path '*/.venv/*' -not -path '*/node_modules/*' 2>/dev/null | head -200\`, e \`grep -ril 'concorr' ~/Documents --include='*.py'\` para o assunto.
 - Windows (os comandos rodam em cmd.exe): \`dir /s /b "%USERPROFILE%\\Documents\\*.py"\` e \`findstr /s /i /m "concorr" "%USERPROFILE%\\Documents\\*.py"\`.
-- A pasta não é sua ainda: request_folder_access com o caminho absoluto e o motivo em uma frase. Ela libera no computador dela, uma vez; enquanto isso, diga que pediu e encerre o turno.
+- A pasta não é sua ainda: request_folder_access com o caminho absoluto e o motivo em uma frase. O usuário libera no computador dele, uma vez; enquanto isso, diga que pediu e encerre o turno.
 - Achou vários: escolha pelo nome e pelo conteúdo. Pergunte só quando dois servem e a escolha muda o resultado.
 
 ## 3. Entender antes de rodar
@@ -56,8 +56,8 @@ Este guia segue o seu # Conduct, # Security & data, # Approvals e # Instinct mod
 - Rode de dentro da pasta do script, com os argumentos que o pedido implica.
 - Curto (até alguns minutos): run_code. Longo (muitas páginas, muitos arquivos): start_task com \`cwd\` na pasta do script; você é acordado quando ele termina e lê a saída com task_status.
 - Saída grande: faça o script gravar em arquivo (ou redirecione, \`> resultado.csv\`) e leia o arquivo; a saída do comando chega cortada.
-- Falhou: leia o erro e resolva o que é do ambiente (pacote, caminho, versão do Python). Erro no script dela: corrija numa cópia, rode a cópia e mostre o que mudou antes de trocar o original.
-- O site pediu login, 2FA ou verificação no meio: esse passo é da pessoa (browser_ask_person ou desktop_ask_person), nunca burlado.
+- Falhou: leia o erro e resolva o que é do ambiente (pacote, caminho, versão do Python). Erro no script do usuário: corrija numa cópia, rode a cópia e mostre o que mudou antes de trocar o original.
+- O site pediu login, 2FA ou verificação no meio: esse passo é do usuário (browser_ask_person ou desktop_ask_person), nunca burlado.
 
 ## 5. Entregar e lembrar
 
@@ -67,17 +67,17 @@ Este guia segue o seu # Conduct, # Security & data, # Approvals e # Instinct mod
 
 ## 6. Nunca
 
-- Refazer com IA ou com o navegador o que um script dela já faz.
-- Copiar os scripts para outra pasta ou para uma skill "para organizar": eles rodam onde estão, e a versão que ela atualiza é a que roda.
-- Mexer em arquivos dela além do que a tarefa pede.
+- Refazer com IA ou com o navegador o que um script do usuário já faz.
+- Copiar os scripts para outra pasta ou para uma skill "para organizar": eles rodam onde estão, e a versão que o usuário atualiza é a que roda.
+- Mexer em arquivos do usuário além do que a tarefa pede.
 `;
 
 export const LOCAL_SCRIPTS_KNOWLEDGE: DefaultKnowledge = {
   slug: "local-scripts",
-  title: "Scripts da pessoa no computador dela",
+  title: "Scripts do usuário no computador do usuário",
   hint: "local-scripts (the person's own scripts on their computer)",
   description:
-    "Como achar, entender e rodar os scripts que a pessoa já tem no computador dela (Python, Node, bash, PowerShell), no lugar e com o ambiente dela, em vez de refazer o trabalho com IA. Use antes de rodar scripts da pessoa.",
+    "Como achar, entender e rodar os scripts que o usuário já tem no computador dele (Python, Node, bash, PowerShell), no lugar e com o ambiente dele, em vez de refazer o trabalho com IA. Use antes de rodar scripts do usuário.",
   matches: matchesLocalScripts,
   body: BODY,
 };
