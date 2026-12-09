@@ -170,6 +170,7 @@ export function createAgents(deps: Deps) {
     const b = deps.bar();
     if (!b) return;
     b.dataset.tone = tone;
+    b.classList.remove("bar--line");
     const dot = el("span", { className: "bar__dot" });
     b.replaceChildren(
       dot,
@@ -186,21 +187,6 @@ export function createAgents(deps: Deps) {
       b.replaceChildren();
     }
   };
-
-  const settingsButton = () =>
-    el(
-      "button",
-      {
-        type: "button",
-        className: "secondary small icon-btn",
-        title: t("settingsPage"),
-        onclick: () => void chrome.runtime.openOptionsPage(),
-      },
-      icon("settings", 16),
-    );
-
-  const stopButton = () =>
-    el("button", { type: "button", className: "secondary small", onclick: () => void stop() }, t("agentStop"));
 
   /** The mode, as a button that switches it: "Aprovar envios" ⇄ "Automático". */
   const modeButton = () =>
@@ -220,8 +206,42 @@ export function createAgents(deps: Deps) {
       t(mode === "approve" ? "modeApprove" : "modeAuto"),
     );
 
+  /** The mode and Parar as two icons on the words' line: the bar stays one line while the agent works. */
+  const modeIcon = () => {
+    const hint = t(mode === "approve" ? "modeApproveHint" : "modeAutoHint");
+    const b = el(
+      "button",
+      {
+        type: "button",
+        className: `secondary small icon-btn${mode === "auto" ? " icon-btn--on" : ""}`,
+        title: `${t(mode === "approve" ? "modeApprove" : "modeAuto")}: ${hint}`,
+        onclick: () => {
+          mode = mode === "approve" ? "auto" : "approve";
+          void chrome.storage.local.set({ [AGENT_MODE_KEY]: mode });
+          deps.changed();
+          resting?.();
+        },
+      },
+      icon(mode === "approve" ? "approve" : "auto", 16),
+    );
+    b.setAttribute("aria-label", t(mode === "approve" ? "modeApprove" : "modeAuto"));
+    return b;
+  };
+  const stopIcon = () => {
+    const b = el(
+      "button",
+      { type: "button", className: "secondary small icon-btn", title: t("agentStop"), onclick: () => void stop() },
+      icon("stop", 16),
+    );
+    b.setAttribute("aria-label", t("agentStop"));
+    return b;
+  };
+
   const rest = (tone: "neutral" | "working", text: () => string) => {
-    resting = () => show(tone, text(), modeButton(), stopButton(), settingsButton());
+    resting = () => {
+      show(tone, text(), modeIcon(), stopIcon());
+      deps.bar()?.classList.add("bar--line");
+    };
     resting();
   };
 

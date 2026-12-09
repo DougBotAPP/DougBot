@@ -915,6 +915,23 @@ select:focus-visible {
 .bar__actions:empty {
   display: none;
 }
+/* While an agent works: the words and two icons (the mode, Parar) on one line. */
+.bar--line {
+  grid-template-columns: 8px minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 4px 4px 4px 14px;
+}
+.bar--line .bar__dot {
+  margin-top: 0;
+}
+.bar--line .bar__actions {
+  grid-column: 3;
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+.bar button.icon-btn.icon-btn--on {
+  color: var(--vd-accent);
+}
 button.icon-btn {
   width: 32px;
   padding: 0;
