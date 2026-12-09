@@ -319,6 +319,7 @@ export const SELF_TESTED = [
   "crushed",
   "seethrough",
   "hollowhead",
+  "hollowbubble",
   "bubbletop",
   "loosehit",
   "undertabs",

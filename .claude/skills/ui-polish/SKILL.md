@@ -218,6 +218,10 @@ The conversations sidebar (the owner's pass of 8 December 2026, docs/adr/doug-00
     refuses to hide). The one separator heard in a sidebar is the edge that resizes it. A menu's separator and a line
     a person wrote in a message keep their role. `apps/web/test/sidebar-resize.test.tsx`, `lab-side.test.tsx` and
     `sidebar-agents.test.tsx` hold it.
+78. A message with nothing to say draws no bubble and, when nothing else of it shows, no row: a bubble holds words
+    (or a decision's head), never only its name and time. A background work's own anchor ("Isso vai levar um
+    tempo…", its words hidden) leaves the conversation once its line goes (`silentWorkAnchor`, web and phone).
+    Geometry rule `hollowbubble` and `packages/client/test/reply-details.test.ts` hold it.
 
 No machine words
 53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing

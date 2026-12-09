@@ -279,8 +279,11 @@ describe("message action bars", () => {
       });
       await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
       await settle(8);
-      const tap = (id: string) =>
-        click(document.querySelector(`article[data-message-id="${id}"] .ac-msg__text`) as HTMLElement);
+      // On its words, or on its row when it has none (a message with nothing to say draws no bubble).
+      const tap = (id: string) => {
+        const row = document.querySelector(`article[data-message-id="${id}"]`) as HTMLElement;
+        return click((row.querySelector(".ac-msg__text") as HTMLElement | null) ?? row);
+      };
       await tap("m-1");
       const menu = screen().getByRole("menu", { name: "Ações da mensagem de João" });
       // The quick reactions, then every emoji, as the bar's Reagir has.

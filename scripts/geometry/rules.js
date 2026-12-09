@@ -1091,6 +1091,20 @@
       }
     },
     /**
+     * A message's bubble (a `.ac-msg__text` with a surface) that says nothing: no words, picture or card in it but its
+     * name and time. A message with nothing to say draws no bubble (the owner's report of 9 December 2026).
+     */
+    hollowbubble(out) {
+      for (const bubble of document.querySelectorAll(".ac-msg__text")) {
+        if (!seen(bubble) || !hasSurface(style(bubble))) continue;
+        const said = [...bubble.childNodes].filter(
+          (n) => !(n.nodeType === 1 && n.matches(".ac-msg__bubble-head, .ac-msg__stamp")),
+        );
+        if (contentRect({ childNodes: said })) continue;
+        out.push({ rule: "hollowbubble", node: bubble, el: sig(bubble), box: placeOf(bubble) });
+      }
+    },
+    /**
      * A face beside a message's bubble (a `.ac-msg__text` with a surface, first in its body): the face's top on the
      * bubble's top within 1px, never lowered to the words' first line inside it (the owner's report of 5 December 2026).
      * A row with a line over its bubble (a name, a card's head) leads with that line instead.
