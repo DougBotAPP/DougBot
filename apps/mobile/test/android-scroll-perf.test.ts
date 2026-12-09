@@ -62,16 +62,17 @@ describe("Android Conversas scroll-performance invariants", () => {
     expect(presenceOf("org-scroll-2", people, agents, ai, t, "en")).not.toBe(reloaded);
   });
 
-  test("ChatsScreen hoists row env, memoizes LegendList inputs, deduplicates scrollY, and pools rows without key/SwipeRow", () => {
+  test("ChatsScreen hoists row env in isolated provider, memoizes LegendList inputs, deduplicates scrollY, and pools rows without key/SwipeRow", () => {
     const chats = src("features/chats/ChatsScreen.tsx");
     expect(chats).toContain("<ChatsRowEnvContext.Provider value={rowEnv}>");
+    expect(chats).toContain("<ChatsRowEnvProvider");
     expect(chats).toContain("const virtualItems: ChatsVirtualItem[] = useMemo(");
     expect(chats).toContain("const renderVirtualItem = useCallback(");
     expect(chats).toContain("const androidHeader = useMemo(");
     expect(chats).toContain("const listContentStyle = useMemo(");
     expect(chats).toContain("if (clamped === lastScrollYRef.current) return;");
     expect(chats).toContain("maintainVisibleContentPosition={false}");
-    expect(chats).toContain("warmBotAvatarBitmaps(");
+    expect(chats).not.toContain("warmBotAvatarBitmaps(");
 
     const rowCase = chats.slice(chats.indexOf('case "row":'), chats.indexOf('case "see-all":'));
     expect(rowCase).toContain("<ConversationRowView");
@@ -125,5 +126,6 @@ describe("Android Conversas scroll-performance invariants", () => {
     expect(bot).toContain("peekBotAvatarUri(bitmapKey)");
     expect(bot).toContain("cachedAvatarSource(uri)");
     expect(bot).toContain("export function warmBotAvatarBitmaps(");
+    expect(bot).toContain("export function resolveAndroidBotAvatarPath(");
   });
 });

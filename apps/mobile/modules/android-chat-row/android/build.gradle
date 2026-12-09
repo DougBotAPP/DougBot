@@ -1,0 +1,17 @@
+// Single-view native canvas row for Android conversation lists (src/ui/android/NativeChatRow.ts), replacing
+// 10-15 React Native / Yoga views per recycled row with one hardware-accelerated Canvas draw + Material ripple.
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'app.dougbot'
+version = '1.0.0'
+
+android {
+  namespace "app.dougbot.androidchatrow"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}

@@ -3,7 +3,7 @@ import { useLocaleSync } from "@dougbot/client/lib/locale-sync";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { accountFailed, chooseOrg, openOrgs } from "@/lib/org-choice";
 import { orgValueName, usePlace } from "@/lib/server";
-import { readValue, writeValue } from "@/lib/storage";
+import { readValueSync, writeValue } from "@/lib/storage";
 import { deviceLocale, i18n, readLocaleState, rememberLocale, setLocale } from "./i18n";
 import { useSession } from "./session";
 
@@ -66,7 +66,11 @@ export function OrgProvider({ children }: { children: ReactNode }) {
     },
     send: (patch) => api.account.updateMe(patch),
   });
-  const [remembered, setRemembered] = useState<string | null | undefined>(undefined);
+  const [rememberedState, setRememberedState] = useState<{ server: string; value: string | null }>(() => ({
+    server,
+    value: readValueSync(orgValueName(server)),
+  }));
+  const remembered = rememberedState.server === server ? rememberedState.value : readValueSync(orgValueName(server));
 
   // `me` answered while signed out (null) a moment before the session arrived is not "no organization": that
   // opened the first run over someone with workspaces (signing in with the web's QR code). It is still loading
@@ -91,21 +95,16 @@ export function OrgProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(timer);
   }, [stale, me.isFetching, refetch, refresh]);
 
-  // Each server remembers its own: read again when the app moves to another.
+  // Each server remembers its own: synchronize when switching servers without async waterfall on cold start.
   useEffect(() => {
-    let alive = true;
-    setRemembered(undefined);
-    readValue(orgValueName(server)).then((v) => {
-      if (alive) setRemembered(v);
-    });
-    return () => {
-      alive = false;
-    };
+    setRememberedState((prev) =>
+      prev.server === server ? prev : { server, value: readValueSync(orgValueName(server)) },
+    );
   }, [server]);
 
   const setOrgId = useCallback(
     (orgId: string) => {
-      setRemembered(orgId);
+      setRememberedState({ server, value: orgId });
       void writeValue(orgValueName(server), orgId);
     },
     [server],

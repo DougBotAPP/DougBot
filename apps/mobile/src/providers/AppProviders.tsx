@@ -18,7 +18,7 @@ import { createApi } from "@/lib/api";
 import { authClient } from "@/lib/auth";
 import { outboxStoreFor } from "@/lib/outbox";
 import { usePlace } from "@/lib/server";
-import { snapshotStoreFor } from "@/lib/snapshot";
+import { readSnapshotSync, snapshotStoreFor } from "@/lib/snapshot";
 import { CALM } from "@/ui/calm";
 import { hintTouches } from "@/ui/hints";
 import { ToastHost } from "@/ui/Toast";
@@ -35,8 +35,8 @@ const i18n = setupI18n();
 
 /** While the app is in use, the conversations snapshot is saved at most this often (and always as it leaves). */
 const SNAPSHOT_EVERY_MS = 30_000;
-/** Restored lists not read again by then are asked for, after the first screen's own reads (ms). */
-const REVALIDATE_RESTORED_MS = 4_000;
+/** Restored lists not read again by then are asked for, after the first screen's own reads and initial settle (ms). */
+const REVALIDATE_RESTORED_MS = 8_000;
 
 /**
  * Everything the screens rely on, outermost first: gestures, safe areas, the keyboard (its height and
@@ -48,10 +48,23 @@ export function AppProviders({ children }: { children: ReactNode }) {
   // The place: a server, or one of its accounts (ADR 0183).
   const server = usePlace();
   // Each place gets its own cache, API client and auth client, so no data or session crosses servers or accounts.
-  const scope = useMemo(
-    () => ({ server, queryClient: createQueryClient(), api: createApi(server), auth: authClient(server) }),
-    [server],
-  );
+  const scope = useMemo(() => {
+    const queryClient = createQueryClient();
+    const snapshot = createSnapshot(queryClient, snapshotStoreFor(server), {
+      saveAfterMs: SNAPSHOT_EVERY_MS,
+      revalidate: "stale",
+    });
+    const saved = readSnapshotSync(server);
+    if (saved) snapshot.restoreSaved(saved);
+    return {
+      server,
+      queryClient,
+      api: createApi(server),
+      auth: authClient(server),
+      snapshot,
+      hydrated: saved !== null,
+    };
+  }, [server]);
 
   useEffect(() => bindFocusToAppState(scope.queryClient), [scope]);
   // The last lists and chats saved on this phone show at once; everything revalidates as usual. A save turns every
@@ -60,22 +73,23 @@ export function AppProviders({ children }: { children: ReactNode }) {
   // `inactive`, where a swipe kills it with no `background`). Leaving a server clears its cache, and with it the
   // saved snapshot.
   useEffect(() => {
-    const { queryClient } = scope;
+    const { queryClient, snapshot, hydrated } = scope;
     // Brought back with their ages (`revalidate: "stale"`, docs/adr/doug-0154-mobile-chat-fast-scroll.md): what was
     // read moments before the app closed shows without being asked for again at once, every list the first screen
     // mounts no longer reads at the same moment, and what is left is asked for a little later (`revalidateRestored`).
-    const snapshot = createSnapshot(queryClient, snapshotStoreFor(scope.server), {
-      saveAfterMs: SNAPSHOT_EVERY_MS,
-      revalidate: "stale",
-    });
     const stop = snapshot.start();
     // What waits for the connection outlives the app being closed, and shows again in its conversation.
     const stopOutbox = outbox.keep(queryClient, outboxStoreFor(scope.server));
     let revalidate: ReturnType<typeof setTimeout> | null = null;
-    void snapshot.restore().then(() => {
+    if (hydrated) {
       outbox.show(queryClient);
       revalidate = setTimeout(() => void snapshot.revalidateRestored(), REVALIDATE_RESTORED_MS);
-    });
+    } else {
+      void snapshot.restore().then(() => {
+        outbox.show(queryClient);
+        revalidate = setTimeout(() => void snapshot.revalidateRestored(), REVALIDATE_RESTORED_MS);
+      });
+    }
     // Once per stay away (`inactive` and then `background` save once), and only after the app was in use: a launch
     // that passes through `inactive` saves nothing.
     let saved = AppState.currentState !== "active";

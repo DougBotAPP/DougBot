@@ -105,10 +105,33 @@ export function withSvgDimensions(xml: string, px: number): string {
   });
 }
 
+/** Safe filename (`bot-v1-<hex>.png`) on the disk cache for an avatar key. */
+export function avatarCacheFileName(cacheKey: string): string {
+  return `bot-v1-${hashText(cacheKey)}${hashText(`${cacheKey}|v2`)}.png`;
+}
+
+/** Strips a `file://` URI prefix into a local filesystem path when backed by a cached PNG file. */
+export function avatarLocalPath(uri: string | null | undefined): string | null {
+  if (!uri) return null;
+  if (uri.startsWith("file://")) return uri.slice(7);
+  if (uri.startsWith("/")) return uri;
+  return null;
+}
+
 /** Draws an SVG (already sized) into a square PNG of `px` pixels and returns its base64, or null. */
 export type AvatarRasterizer = (xml: string, px: number) => string | null;
 
+/** Draws an SVG (already sized) into a square PNG of `px` pixels and returns raw PNG bytes, or null. */
+export type AvatarByteRasterizer = (xml: string, px: number) => Uint8Array | null;
+
+export interface AvatarFileBackend {
+  readUri: (fileName: string) => string | null;
+  writePng: (fileName: string, pngBytes: Uint8Array) => string | null;
+}
+
 let rasterizer: AvatarRasterizer | null = null;
+let byteRasterizer: AvatarByteRasterizer | null = null;
+let fileBackend: AvatarFileBackend | null = null;
 const bitmaps = createLruCache<string, string | null>(MAX_AVATAR_BITMAP_CACHE);
 const sources = createLruCache<string, { uri: string }>(MAX_AVATAR_BITMAP_CACHE);
 
@@ -119,16 +142,46 @@ export function setAvatarRasterizer(next: AvatarRasterizer | null): void {
   sources.clear();
 }
 
+/** Hands in the Skia raw-PNG encoder (used with `AvatarFileBackend` to persist avatars across app launches). */
+export function setAvatarByteRasterizer(next: AvatarByteRasterizer | null): void {
+  byteRasterizer = next;
+  bitmaps.clear();
+  sources.clear();
+}
+
+/** Registers persistent disk storage (e.g. `Paths.cache/bot-avatars/`) so still avatars survive restarts. */
+export function setAvatarFileBackend(next: AvatarFileBackend | null): void {
+  fileBackend = next;
+  bitmaps.clear();
+  sources.clear();
+}
+
 /** Empties the bitmap cache (tests, a theme or memory change). */
 export function clearAvatarBitmaps(): void {
   bitmaps.clear();
   sources.clear();
 }
 
-/** Reads an already-rasterized bitmap URI without triggering SVG generation or Skia drawing. */
+/** Checks memory LRU first, then disk PNG cache, warming the in-memory LRU on a disk hit without touching Skia. */
 export function peekBotAvatarUri(cacheKey: string): string | null | undefined {
-  return bitmaps.get(cacheKey);
+  const mem = bitmaps.get(cacheKey);
+  if (mem !== undefined) return mem;
+  const backend = fileBackend;
+  if (!backend) return undefined;
+  try {
+    const diskUri = backend.readUri(avatarCacheFileName(cacheKey));
+    if (diskUri) {
+      bitmaps.set(cacheKey, diskUri);
+      return diskUri;
+    }
+  } catch {
+    // Disk misses fall through cleanly to Skia rasterization.
+  }
+  return undefined;
 }
+
+/** Alias kept for explicit disk-aware cache lookups. */
+export const peekOrDiskBotAvatarUri = peekBotAvatarUri;
 
 /** Returns a stable `{ uri }` object identity per data URI so recycled `<Image>` views avoid source churn. */
 export function cachedAvatarSource(uri: string): { uri: string } {
@@ -145,18 +198,30 @@ export function avatarBitmapCount(): number {
 }
 
 /**
- * The avatar as a `data:image/png;base64,…` address, drawn once per key; null when Skia isn't there or can't draw
- * it, and the caller then draws the SVG itself. A miss is remembered so a failing bot isn't drawn on every render.
+ * The avatar as a local file or `data:image/png;base64,…` address, drawn once per key; null when Skia isn't there
+ * or can't draw it, and the caller then draws the SVG itself. A miss is remembered so a failing bot isn't drawn
+ * on every render.
  */
 export function rasterizeBotAvatarUri(cacheKey: string, xml: string, px: number): string | null {
-  const hit = bitmaps.get(cacheKey);
+  const hit = peekOrDiskBotAvatarUri(cacheKey);
   if (hit !== undefined) return hit;
-  const draw = rasterizer;
-  if (!draw) return null;
   let uri: string | null = null;
   try {
     const side = avatarPixelSize(px, 1);
-    const png = draw(withSvgDimensions(xml, side), side);
+    const sizedXml = withSvgDimensions(xml, side);
+    if (fileBackend && byteRasterizer) {
+      const bytes = byteRasterizer(sizedXml, side);
+      if (bytes && bytes.length > 0) {
+        const diskUri = fileBackend.writePng(avatarCacheFileName(cacheKey), bytes);
+        if (diskUri) {
+          bitmaps.set(cacheKey, diskUri);
+          return diskUri;
+        }
+      }
+    }
+    const draw = rasterizer;
+    if (!draw) return null;
+    const png = draw(sizedXml, side);
     uri = png ? `data:image/png;base64,${png}` : null;
   } catch {
     uri = null;

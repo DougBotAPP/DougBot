@@ -1,6 +1,20 @@
-import type { SnapshotStorage } from "@dougbot/client";
+import { readSnapshot, type SavedSnapshot, type SnapshotStorage } from "@dougbot/client";
 import { File, Paths } from "expo-file-system";
 import { perServer } from "./server";
+
+/**
+ * Synchronously reads and validates the saved conversations snapshot before the first render so Android cold start
+ * hydrates populated caches on Frame 0 instead of painting a blank state first. Never throws.
+ */
+export function readSnapshotSync(server: string): SavedSnapshot | null {
+  try {
+    const f = new File(Paths.cache, `${perServer("chats-snapshot", server)}.json`);
+    if (!f.exists) return null;
+    return readSnapshot(f.textSync());
+  } catch {
+    return null;
+  }
+}
 
 /**
  * A server's conversations snapshot (`createSnapshot`) in a file of the app, one per server (ADR 0154): never throws,

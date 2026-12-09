@@ -1,4 +1,17 @@
+import path from "node:path";
 import type { ConfigContext, ExpoConfig } from "expo/config";
+
+const NATIVE_FONTS = [
+  "@expo-google-fonts/manrope/800ExtraBold/Manrope_800ExtraBold.ttf",
+  "@expo-google-fonts/manrope/700Bold/Manrope_700Bold.ttf",
+  "@expo-google-fonts/manrope/500Medium/Manrope_500Medium.ttf",
+  "@expo-google-fonts/inter/400Regular/Inter_400Regular.ttf",
+  "@expo-google-fonts/inter/500Medium/Inter_500Medium.ttf",
+  "@expo-google-fonts/inter/600SemiBold/Inter_600SemiBold.ttf",
+  "@expo-google-fonts/inter/700Bold/Inter_700Bold.ttf",
+  "@expo-google-fonts/jetbrains-mono/400Regular/JetBrainsMono_400Regular.ttf",
+  "@expo-google-fonts/jetbrains-mono/500Medium/JetBrainsMono_500Medium.ttf",
+].map((spec) => path.relative(__dirname, require.resolve(spec)));
 
 /**
  * DougBot's Expo config (the fork of agentes.chat by Codari Global, LLC, AGPL-3.0; identity in
@@ -440,6 +453,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         granularPermissions: [],
       },
     ],
+    ["expo-font", { fonts: NATIVE_FONTS }],
   ],
   experiments: { typedRoutes: false },
   web: { bundler: "metro", output: "single" },

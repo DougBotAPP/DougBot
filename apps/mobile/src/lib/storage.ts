@@ -102,6 +102,20 @@ export function createCachedStorage(backend: StorageBackend): CachedStorage {
 }
 
 const stored = createCachedStorage(SecureStore);
+const authStored = createCachedStorage(SecureStore);
+
+/**
+ * In-memory cached SecureStore adapter for Better Auth (`authClient`): reads hit memory after the first access and
+ * writes flush off the render thread in per-key order.
+ */
+export const cachedSecureStore = {
+  getItem: (storeKey: string) => authStored.readSync(storeKey),
+  getItemAsync: (storeKey: string) => authStored.read(storeKey),
+  setItem: (storeKey: string, value: string) => {
+    authStored.writeSync(storeKey, value);
+  },
+  setItemAsync: (storeKey: string, value: string) => authStored.write(storeKey, value),
+};
 
 export function readValue(name: string): Promise<string | null> {
   return stored.read(key(name));

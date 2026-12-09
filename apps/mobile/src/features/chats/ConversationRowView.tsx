@@ -7,24 +7,35 @@ import {
   workLine,
   workTime,
 } from "@dougbot/client/lib/agent-work";
+import { resolveBotState } from "@dougbot/client/lib/bot-state";
 import { formatInt } from "@dougbot/client/lib/format";
 import { previewBody } from "@dougbot/client/lib/message-body";
-import { agentFaceWord } from "@dougbot/client/lib/presence";
+import { agentFaceWord, isOutOfOffice } from "@dougbot/client/lib/presence";
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
+import { kitFaceSpec } from "@dougbot/ui/brand/bot-kit";
 import { LinearGradient } from "expo-linear-gradient";
 import { Link } from "expo-router";
 import { memo, type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, Text as RNText, StyleSheet, View } from "react-native";
+import { Platform, Text as RNText, StyleSheet, useWindowDimensions, View } from "react-native";
+import { wearsDougLogo } from "@/agent/AgentAvatar";
+import { resolveAndroidBotAvatarPath } from "@/agent/BotVivoMobile";
+import { botDoAgente } from "@/brand/bots";
 import { DB_FONTES, dbTokens } from "@/brand/tokens";
+import { appHeaders, lastCookie } from "@/lib/auth";
 import { TAB_BADGE } from "@/lib/nav";
+import { photoSource } from "@/lib/photo";
+import { serverUrl } from "@/lib/server";
 import { useOrg } from "@/providers/org";
 import { COMPACT_AVATAR, CONVO_MAX_SCALE, LineIcon, ListRow, PixelOrbit, Text, useConvoPreview } from "@/ui";
+import { hasNativeChatRow, NativeChatRowView } from "@/ui/android/NativeChatRow";
 import { glassBox, glassInk, glassLook } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
 import { PressScale } from "@/ui/PressScale";
 import type { AppColors, Scheme } from "@/ui/palette";
-import { useTheme } from "@/ui/theme";
+import { type BadgePresence, badgeFills } from "@/ui/presence-badge";
+import { useTextScale } from "@/ui/text-scale";
+import { useReducedMotion, useTheme } from "@/ui/theme";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { workTitle } from "../agents/work";
 import type { RowAction } from "../categories/menus";
@@ -32,11 +43,18 @@ import { agentIntro } from "../chat/intent";
 import { WaitMark } from "../chat/WaitMark";
 import { chatHref } from "../links/logic";
 import { botColor } from "../shared/bot-color";
-import { AgentFace, Face } from "../shared/Face";
-import { useColors, useDirectory, useNow, useWhen } from "../shared/hooks";
+import { AgentFace, agentBadgeInset, Face } from "../shared/Face";
+import { type Directory, useColors, useDirectory, useNow, useWhen } from "../shared/hooks";
 import { agentLook, displayCase } from "../shared/logic";
 import { usePresenceOf } from "../status/hooks";
 import { agentDmWorkDisplay, type ConversationRow, type LastLine, rowBadge, threadRowLines } from "./logic";
+import {
+  cssColorToArgb,
+  isEligibleForNativeChatRow,
+  nativeRowHeight,
+  nativeRowTextScales,
+  personInitials,
+} from "./native-row-logic";
 import { ChannelFace, RowFace } from "./RowFace";
 import { type ChatsRowEnv, useChatsRowEnv } from "./row-env";
 import { type PauseReason, rowStatus, stoppedByLimit } from "./row-status";
@@ -117,6 +135,9 @@ function ConversationRowStandalone(props: ConversationRowProps) {
   const aiLimits = aiLimitsProp !== undefined ? aiLimitsProp : (aiLimitsQuery.data?.alerts ?? NO_LIMITS);
   const preview = useConvoPreview();
   const prefetch = usePrefetchMessages(orgId);
+  const { fontScale } = useWindowDimensions();
+  const appScale = useTextScale();
+  const reduced = useReducedMotion();
   const env = useMemo<ChatsRowEnv>(
     () => ({
       org,
@@ -132,8 +153,28 @@ function ConversationRowStandalone(props: ConversationRowProps) {
       colors,
       scheme,
       preview,
+      fontScale,
+      appScale,
+      reduced,
     }),
-    [org, dir, presenceOf, when, channelById, now, aiLimits, prefetch, t, i18n.language, colors, scheme, preview],
+    [
+      org,
+      dir,
+      presenceOf,
+      when,
+      channelById,
+      now,
+      aiLimits,
+      prefetch,
+      t,
+      i18n.language,
+      colors,
+      scheme,
+      preview,
+      fontScale,
+      appScale,
+      reduced,
+    ],
   );
   return <ConversationRowCore {...props} aiLimits={aiLimits} env={env} />;
 }
@@ -167,6 +208,9 @@ const ConversationRowCore = memo(function ConversationRowCore({
     now,
     preview: PREVIEW,
     prefetch,
+    fontScale,
+    appScale,
+    reduced,
   } = env;
   // The redesign (rule 12): work under way reads in the brand's green, as words.
   const liveInk = glassInk(scheme).green;
@@ -247,6 +291,504 @@ const ConversationRowCore = memo(function ConversationRowCore({
   const mention = !lines && own.mention;
   const agentRole = agentDm ? dir.agentById.get(r.with.id)?.role?.trim() || null : null;
   const badgeOnAvatar = badge > 0;
+  // A thread on a GIF or a sticker has no words of its own to title it (ADR 0091).
+  const name =
+    r.kind === "channel"
+      ? (r.displayName ?? r.name)
+      : r.kind === "dm"
+        ? r.with.type === "agent"
+          ? displayCase(r.with.name)
+          : r.with.name
+        : r.title || t("mobile.chat.thread");
+  // Whose orbit: the DM's agent, or the mission's.
+  const orbitAgent = r.kind === "dm" ? r.with.id : r.kind === "mission" ? r.mission?.agentId : null;
+  const orbitLook = agentLook(orbitAgent ? dir.agentById.get(orbitAgent) : undefined);
+  const orbitColor = orbitLook.color;
+  const orbitHex = botColor(orbitLook);
+
+  const starts = Boolean(onStart && r.kind === "dm");
+  const href = r.channelId
+    ? chatHref(r.channelId, r.kind === "thread" || r.kind === "mission" ? r.threadId : null)
+    : null;
+  const open = () => {
+    onOpen?.();
+    if (onStart && r.kind === "dm") onStart(r.with.id);
+    else if (href) router.push(href);
+  };
+  const warm = () => {
+    if (org && r.channelId && r.kind !== "thread" && r.kind !== "mission") prefetch(r.channelId);
+  };
+  const peekHref = starts && r.kind === "dm" ? (`/agent/${r.with.id}` as const) : href;
+  const peeks = Platform.OS === "ios" && peekHref !== null;
+  const canRenderNative =
+    !peeks &&
+    NativeChatRowView !== null &&
+    isEligibleForNativeChatRow({
+      os: Platform.OS,
+      nativeLinked: hasNativeChatRow(),
+      hasLivingAgentFace: live && !reduced && (working || waitingOnMe),
+      isChannelPairWithoutPhoto: r.kind === "channel" && !r.icon,
+    });
+
+  // A thread's work, as the chip under its root says it: one state, and how long (ADR 0084 addendum).
+  const threadState = r.kind === "thread" && !r.closed ? threadWorkState(r) : null;
+  let line: ReactNode = null;
+  let label: string;
+  let subIconKind = 0;
+  let subIconColorHex = c.faint;
+  let subLeadText: string | null = null;
+  let subLeadColorHex = c.ink2;
+  let subLeadMedium = false;
+  let subBodyText: string | null = null;
+  let subBodyColorHex = c.muted;
+
+  if (r.kind === "thread" && threadState) {
+    const word = threadWorkWord(t, threadState, { at: r.laterAt, locale: language, now });
+    const tone = threadWorkTone(threadState);
+    // A return says when it comes, never for how long.
+    const held = threadState === "later" ? null : workTime(language, r.since, now);
+    label = [word, held].filter(Boolean).join(" · ");
+    const threadWorkerLook = agentLook(dir.agentById.get(r.worker ?? ""));
+    subIconKind = tone === "working" ? 1 : tone === "you" ? 0 : 2;
+    subIconColorHex = tone === "working" ? botColor(threadWorkerLook) : c.faint;
+    subLeadText = word;
+    subLeadColorHex = tone === "you" ? c.amber : tone === "working" ? liveInk : c.muted;
+    subLeadMedium = true;
+    subBodyText = held ? ` · ${held}` : null;
+    if (!canRenderNative) {
+      line = (
+        <View style={styles.work}>
+          {tone === "working" ? (
+            <PixelOrbit color={threadWorkerLook.color} size={ORBIT} />
+          ) : tone === "you" ? (
+            <WaitMark size={8} still />
+          ) : (
+            <LineIcon name="clock" size={15} color={c.faint} variant="small" text={PREVIEW} />
+          )}
+          <Text
+            variant="small"
+            tone="muted"
+            numberOfLines={1}
+            maxFontSizeMultiplier={CONVO_MAX_SCALE}
+            style={[PREVIEW, styles.shrink]}
+          >
+            <Text
+              variant="small"
+              tone={tone === "working" ? "ink2" : "muted"}
+              style={[
+                PREVIEW,
+                styles.em,
+                tone === "you" ? { color: c.amber } : tone === "working" ? { color: liveInk } : null,
+              ]}
+            >
+              {word}
+            </Text>
+            {held ? ` · ${held}` : ""}
+          </Text>
+        </View>
+      );
+    }
+  } else if (lines?.state && lines.progress) {
+    const progress = t("mobile.chats.missionProgress", lines.progress);
+    const state = t(`mobile.chats.missionState.${lines.state}`);
+    const lead = lines.state === "working" || lines.state === "waiting";
+    label = `${state} · ${progress}`;
+    subIconKind = lines.state === "working" ? 1 : 0;
+    subIconColorHex = orbitHex;
+    subLeadText = state;
+    subLeadColorHex = lines.state === "waiting" ? c.amber : lead ? c.ink2 : c.muted;
+    subLeadMedium = lead;
+    subBodyText = ` · ${progress}`;
+    if (!canRenderNative) {
+      line = (
+        <View style={styles.work}>
+          {/* The state is words in the state's color: the orbit for work, amber for what waits on you; no icon. */}
+          {lines.state === "working" ? <PixelOrbit color={orbitColor} size={ORBIT} /> : null}
+          <Text
+            variant="small"
+            tone="muted"
+            numberOfLines={1}
+            maxFontSizeMultiplier={CONVO_MAX_SCALE}
+            style={[PREVIEW, styles.shrink]}
+          >
+            <Text
+              variant="small"
+              tone={lead ? "ink2" : "muted"}
+              maxFontSizeMultiplier={CONVO_MAX_SCALE}
+              style={[PREVIEW, lead ? styles.em : null, lines.state === "waiting" ? { color: c.amber } : null]}
+            >
+              {state}
+            </Text>
+            {` · ${progress}`}
+          </Text>
+        </View>
+      );
+    }
+  } else if (work) {
+    // The same line as the web's lists: the orbit at work, amber what waits on me, the clock for a wait elsewhere.
+    label = [work.text, work.time].filter(Boolean).join(" · ");
+    subIconKind = work.tone === "working" ? 1 : work.tone === "neutral" ? 2 : 0;
+    subIconColorHex = work.tone === "working" ? orbitHex : c.faint;
+    subLeadText = work.text;
+    subLeadColorHex = work.tone === "you" ? c.amber : work.tone === "working" ? liveInk : c.muted;
+    subLeadMedium = true;
+    subBodyText = work.time ? ` · ${work.time}` : null;
+    if (!canRenderNative) {
+      line = (
+        <View style={styles.work}>
+          {work.tone === "working" ? (
+            <PixelOrbit color={orbitColor} size={ORBIT} />
+          ) : work.tone === "neutral" ? (
+            <LineIcon name="clock" size={15} color={c.faint} variant="small" text={PREVIEW} />
+          ) : null}
+          <Text
+            variant="small"
+            tone="muted"
+            numberOfLines={1}
+            maxFontSizeMultiplier={CONVO_MAX_SCALE}
+            style={[PREVIEW, styles.shrink]}
+          >
+            <Text
+              variant="small"
+              tone={work.tone === "working" ? "ink2" : "muted"}
+              style={[
+                PREVIEW,
+                styles.em,
+                work.tone === "you" ? { color: c.amber } : work.tone === "working" ? { color: liveInk } : null,
+              ]}
+            >
+              {work.text}
+            </Text>
+            {work.time ? ` · ${work.time}` : ""}
+          </Text>
+        </View>
+      );
+    }
+  } else if (agentState?.kind === "waiting") {
+    const verb = t(`mobile.homeNow.rowWait.${agentState.wait}`);
+    label = [verb, agentState.title].filter(Boolean).join(" · ");
+    subLeadText = verb;
+    subLeadColorHex = c.amber;
+    subLeadMedium = true;
+    subBodyText = agentState.title ? ` · ${agentState.title}` : null;
+    if (!canRenderNative) {
+      line = (
+        <View style={styles.work}>
+          <Text
+            variant="small"
+            tone="muted"
+            numberOfLines={1}
+            maxFontSizeMultiplier={CONVO_MAX_SCALE}
+            style={[PREVIEW, styles.shrink]}
+          >
+            <Text
+              variant="small"
+              maxFontSizeMultiplier={CONVO_MAX_SCALE}
+              style={[PREVIEW, styles.em, { color: c.amber }]}
+            >
+              {verb}
+            </Text>
+            {agentState.title ? ` · ${agentState.title}` : ""}
+          </Text>
+        </View>
+      );
+    }
+  } else if (agentState?.kind === "computer") {
+    label = t("mobile.outage.rowWaiting", { computer: agentState.computer });
+    subIconKind = 2;
+    subIconColorHex = c.muted;
+    subBodyText = label;
+    if (!canRenderNative) {
+      line = (
+        <View style={styles.work}>
+          <LineIcon name="clock" size={15} color={c.muted} variant="small" text={PREVIEW} />
+          <Text
+            variant="small"
+            tone="muted"
+            numberOfLines={1}
+            maxFontSizeMultiplier={CONVO_MAX_SCALE}
+            style={[PREVIEW, styles.shrink]}
+          >
+            {label}
+          </Text>
+        </View>
+      );
+    }
+  } else if (agentLine && showAgentLine) {
+    // Its own line, or the one picked for its run, in place of the last message while it works (a line kept with
+    // `minutes` after the run ended doesn't hide its reply).
+    label = agentLine.text;
+    subIconKind = subtitleWorking ? 1 : 0;
+    subIconColorHex = orbitHex;
+    subLeadText = agentLine.text;
+    subLeadColorHex = c.ink2;
+    subLeadMedium = true;
+    if (!canRenderNative) {
+      line = (
+        <View style={styles.work}>
+          {subtitleWorking ? <PixelOrbit color={orbitColor} size={ORBIT} /> : null}
+          <Text
+            variant="small"
+            tone="ink2"
+            numberOfLines={1}
+            maxFontSizeMultiplier={CONVO_MAX_SCALE}
+            style={[PREVIEW, styles.em, styles.shrink]}
+          >
+            {agentLine.text}
+          </Text>
+        </View>
+      );
+    }
+  } else if (subtitleWorking && r.kind !== "mission") {
+    const doing = agentState?.kind === "working" ? workTitle(t, agentState.work) : "";
+    label = doing ? t("mobile.homeNow.doingLabel", { what: doing }) : t("mobile.chats.working");
+    subIconKind = 1;
+    subIconColorHex = orbitHex;
+    subLeadText = doing || t("mobile.chats.working");
+    subLeadColorHex = liveInk;
+    subLeadMedium = true;
+    if (!canRenderNative) {
+      line = (
+        <View style={styles.work}>
+          <PixelOrbit color={orbitColor} size={ORBIT} />
+          <Text
+            variant="small"
+            tone="ink2"
+            numberOfLines={1}
+            maxFontSizeMultiplier={CONVO_MAX_SCALE}
+            style={[PREVIEW, styles.em, styles.shrink, { color: liveInk }]}
+          >
+            {doing || t("mobile.chats.working")}
+          </Text>
+        </View>
+      );
+    }
+  } else {
+    const last = lastText(r.last);
+    const text =
+      r.kind === "channel" ? last.text || r.topic || t("mobile.chats.channelEmpty") : r.last ? last.text : introLine();
+    // In a DM the other side's own words need no "Ada:" before them (the row is already Ada's).
+    const theirs = r.kind === "dm" && r.last?.author?.type === r.with.type && r.last.author.id === r.with.id;
+    const lead = theirs ? "" : last.who;
+    label = lead ? `${lead}: ${text}` : text;
+    subLeadText = text && lead ? `${lead}: ` : null;
+    subLeadColorHex = c.ink2;
+    subBodyText = text || null;
+    if (!canRenderNative) {
+      // One quiet line, the same tone read or unread (the bold name, the green time and the count say what is new);
+      // who wrote it a shade nearer the ink, never heavier than the words. A last message with no words to show (a voice
+      // message an older server sends bare) leaves no empty line under the name: the name sits in the row's middle.
+      line = !text ? null : (
+        <Text variant="small" tone="muted" numberOfLines={1} maxFontSizeMultiplier={CONVO_MAX_SCALE} style={PREVIEW}>
+          {lead ? (
+            <Text variant="small" tone="ink2" maxFontSizeMultiplier={CONVO_MAX_SCALE} style={PREVIEW}>
+              {`${lead}: `}
+            </Text>
+          ) : null}
+          {text}
+        </Text>
+      );
+    }
+  }
+  // What the row says at its right (the owner's reference of 4 December 2026): the action waiting on you, why it
+  // stopped, how far its planned work is, or "OK"; only from what the app knows (`rowStatus`).
+  const statusLine = agentShown?.status?.status ?? null;
+  const status = agentDm
+    ? rowStatus({
+        state: agentState ?? undefined,
+        limited: r.kind === "dm" && stoppedByLimit(aiLimits).has(r.with.id),
+        line:
+          agentShown?.work?.state === "outage"
+            ? { by: "auto", kind: "provider_down", text: null, quota: agentShown.work.quota }
+            : statusLine
+              ? { by: statusLine.by, kind: statusLine.kind, text: statusLine.text, quota: statusLine.quota }
+              : null,
+        working: Boolean(agentShown?.status?.working ?? r.working),
+      })
+    : null;
+  let pausedTagText: string | null = null;
+  if (status?.kind === "action") {
+    // The line says it waits on you, quietly; the button at the right is the action itself.
+    const waits = t(`mobile.homeNow.rowWaitLine.${status.wait}`);
+    label = [waits, agentState?.kind === "waiting" ? agentState.title : null].filter(Boolean).join(" · ");
+    subIconKind = 0;
+    subLeadText = null;
+    subBodyText = waits;
+    subBodyColorHex = c.muted;
+    if (!canRenderNative) {
+      line = (
+        <Text variant="small" tone="muted" numberOfLines={1} maxFontSizeMultiplier={CONVO_MAX_SCALE} style={PREVIEW}>
+          {waits}
+        </Text>
+      );
+    }
+  } else if (status?.kind === "paused") {
+    label = pausedWords(t, status.reason, status.computer);
+    pausedTagText = label;
+    if (!canRenderNative) {
+      line = <PausedTag text={label} scheme={scheme} />;
+    }
+  } else if (status?.kind === "ok" && statusLine?.text) {
+    label = statusLine.text;
+    subIconKind = 0;
+    subLeadText = null;
+    subBodyText = statusLine.text;
+    subBodyColorHex = c.muted;
+    if (!canRenderNative) {
+      line = (
+        <Text variant="small" tone="muted" numberOfLines={1} maxFontSizeMultiplier={CONVO_MAX_SCALE} style={PREVIEW}>
+          {statusLine.text}
+        </Text>
+      );
+    }
+  }
+  if (r.kind === "thread" && r.closed) label = `${t("mobile.chats.closed")}, ${label}`;
+
+  const timeDisplay = meta ?? (r.at ? when.short(r.at) : null);
+  const a11y = [
+    name,
+    meta ?? null,
+    presenceWord,
+    personShown?.status?.text ?? null,
+    placeLine,
+    label,
+    r.at ? when.short(r.at) : null,
+    r.unread > 0 ? t("mobile.chats.unreadLabel", { count: r.unread }) : null,
+    mention ? t("shell.unreadMentions", { count: badge }) : null,
+    pinned ? t("sidebarPins.pinned") : null,
+    lines?.kind === "mission" && badge > 0
+      ? t("mobile.tabs.withCount", { label: t("mobile.home.waiting"), count: badge })
+      : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+  if (canRenderNative && NativeChatRowView) {
+    const scales = nativeRowTextScales(fontScale, appScale);
+    const height = nativeRowHeight({ hasOver: Boolean(placeLine), convoScale: scales.convoScale });
+    const isLight = scheme === "light";
+    const nativeAvatar = resolveNativeRowAvatar({
+      row: r,
+      name,
+      dir,
+      scheme,
+      colors: c,
+      working,
+      away,
+      waitingOnMe,
+      agentShown,
+    });
+    const badgeStr = badgeOnAvatar ? (badge > 99 ? `${formatInt(language, 99)}+` : formatInt(language, badge)) : null;
+    const rawPresence =
+      !badgeOnAvatar && r.kind === "dm"
+        ? ((agentDm ? agentShown?.presence : personShown?.presence) as BadgePresence | undefined)
+        : undefined;
+    const presenceColor =
+      rawPresence && rawPresence !== "offline" && rawPresence !== "hidden"
+        ? cssColorToArgb(
+            rawPresence === "online"
+              ? isLight
+                ? "#5AA800"
+                : "#9CFA05"
+              : badgeFills(rawPresence, scheme === "dark", c.bg).base,
+          )
+        : 0;
+    const actionLabelText =
+      status?.kind === "action"
+        ? `${
+            status.label ??
+            t(
+              status.wait === "question"
+                ? "mobile.activityNow.answer"
+                : status.wait === "mission"
+                  ? "mobile.activityNow.review"
+                  : "mobile.activityNow.kind.approval",
+            )
+          } \u2197`
+        : null;
+    const actionLook = status?.kind === "action" ? glassLook(scheme, "clear") : null;
+    const trailingKind =
+      status?.kind === "action" ? 1 : status?.kind === "progress" ? 2 : status?.kind === "ok" ? 3 : 0;
+    const trailingColorHex =
+      status?.kind === "progress"
+        ? botColor(agentLook(orbitAgent ? dir.agentById.get(orbitAgent) : undefined))
+        : liveInk;
+    const trailingText =
+      trailingKind === 1
+        ? actionLabelText
+        : trailingKind === 2 && status?.kind === "progress"
+          ? `${status.percent}%`
+          : trailingKind === 3
+            ? t("mobile.chats.ok")
+            : null;
+    const pausedArgb = cssColorToArgb(dbTokens(scheme).atencao);
+    return (
+      <NativeChatRowView
+        style={{ height, width: "100%" }}
+        title={name}
+        titleColor={cssColorToArgb(c.ink)}
+        unread={r.unread > 0}
+        roleText={agentRole}
+        roleColor={cssColorToArgb(c.muted)}
+        roleBgColor={cssColorToArgb(c.plate)}
+        timeText={timeDisplay}
+        timeColor={cssColorToArgb(r.unread > 0 ? liveInk : c.faint)}
+        pinned={pinned}
+        freshDot={fresh && badge === 0}
+        overText={placeLine}
+        overColor={cssColorToArgb(c.faint)}
+        subIconKind={subIconKind}
+        subIconColor={cssColorToArgb(subIconColorHex)}
+        subLead={subLeadText}
+        subLeadColor={cssColorToArgb(subLeadColorHex)}
+        subLeadMedium={subLeadMedium}
+        subText={subBodyText}
+        subColor={cssColorToArgb(subBodyColorHex)}
+        pausedTagText={pausedTagText}
+        pausedColor={pausedArgb}
+        trailingKind={trailingKind}
+        trailingText={trailingText}
+        trailingColor={cssColorToArgb(trailingColorHex)}
+        trailingPercent={status?.kind === "progress" ? status.percent : 0}
+        actionBgColor={actionLook ? cssColorToArgb(actionLook.solid) : 0}
+        actionTopRimColor={actionLook ? cssColorToArgb(actionLook.rim.borderTopColor) : 0}
+        actionBottomRimColor={actionLook ? cssColorToArgb(actionLook.rim.borderBottomColor) : 0}
+        actionTextColor={actionLook ? cssColorToArgb(actionLook.ink) : 0}
+        avatarKind={nativeAvatar.avatarKind}
+        avatarSize={nativeAvatar.avatarSize}
+        avatarUri={nativeAvatar.avatarUri}
+        avatarCookie={nativeAvatar.avatarCookie}
+        avatarText={nativeAvatar.avatarText}
+        avatarFgColor={nativeAvatar.avatarFgColor}
+        avatarBgStart={nativeAvatar.avatarBgStart}
+        avatarBgEnd={nativeAvatar.avatarBgEnd}
+        avatarCorner={nativeAvatar.avatarCorner}
+        avatarBorderColor={nativeAvatar.avatarBorderColor}
+        badgeText={badgeStr}
+        badgeMention={mention}
+        presenceColor={presenceColor}
+        presenceRingColor={cssColorToArgb(c.bg)}
+        presenceInset={nativeAvatar.presenceInset}
+        presenceTopCorner={nativeAvatar.presenceTopCorner}
+        divider={divider}
+        dividerColor={cssColorToArgb(c.line)}
+        rippleColor={cssColorToArgb(scheme === "dark" ? "rgba(255, 255, 255, 0.08)" : "rgba(0, 0, 0, 0.06)")}
+        isLight={isLight}
+        convoTextScale={scales.convoScale}
+        chromeTextScale={scales.chromeScale}
+        longClickable={Boolean(onHold)}
+        a11yLabel={a11y}
+        onRowPress={open}
+        onRowPressIn={warm}
+        onRowLongPress={onHold ? () => onHold(r) : undefined}
+        onRowActionPress={(() => {
+          const actionHref = status?.kind === "action" ? status.href : null;
+          return actionHref ? () => router.push(actionHref) : open;
+        })()}
+      />
+    );
+  }
+
   const leading =
     r.kind === "dm" || r.kind === "channel" ? (
       // No presence badge while the unread count sits on the face's corner.
@@ -268,291 +810,6 @@ const ConversationRowCore = memo(function ConversationRowCore({
     ) : (
       <Face who={r.face} channelId={r.channelId} size={r.face.type === "agent" ? avatar - 2 : avatar} live={live} />
     );
-  // A thread on a GIF or a sticker has no words of its own to title it (ADR 0091).
-  const name =
-    r.kind === "channel"
-      ? (r.displayName ?? r.name)
-      : r.kind === "dm"
-        ? r.with.type === "agent"
-          ? displayCase(r.with.name)
-          : r.with.name
-        : r.title || t("mobile.chat.thread");
-  // Whose orbit: the DM's agent, or the mission's.
-  const orbitAgent = r.kind === "dm" ? r.with.id : r.kind === "mission" ? r.mission?.agentId : null;
-  const orbitColor = agentLook(orbitAgent ? dir.agentById.get(orbitAgent) : undefined).color;
-
-  // A thread's work, as the chip under its root says it: one state, and how long (ADR 0084 addendum).
-  const threadState = r.kind === "thread" && !r.closed ? threadWorkState(r) : null;
-  let line: ReactNode = null;
-  let label: string;
-  if (r.kind === "thread" && threadState) {
-    const word = threadWorkWord(t, threadState, { at: r.laterAt, locale: language, now });
-    const tone = threadWorkTone(threadState);
-    // A return says when it comes, never for how long.
-    const held = threadState === "later" ? null : workTime(language, r.since, now);
-    label = [word, held].filter(Boolean).join(" · ");
-    line = (
-      <View style={styles.work}>
-        {tone === "working" ? (
-          <PixelOrbit color={agentLook(dir.agentById.get(r.worker ?? "")).color} size={ORBIT} />
-        ) : tone === "you" ? (
-          <WaitMark size={8} still />
-        ) : (
-          <LineIcon name="clock" size={15} color={c.faint} variant="small" text={PREVIEW} />
-        )}
-        <Text
-          variant="small"
-          tone="muted"
-          numberOfLines={1}
-          maxFontSizeMultiplier={CONVO_MAX_SCALE}
-          style={[PREVIEW, styles.shrink]}
-        >
-          <Text
-            variant="small"
-            tone={tone === "working" ? "ink2" : "muted"}
-            style={[
-              PREVIEW,
-              styles.em,
-              tone === "you" ? { color: c.amber } : tone === "working" ? { color: liveInk } : null,
-            ]}
-          >
-            {word}
-          </Text>
-          {held ? ` · ${held}` : ""}
-        </Text>
-      </View>
-    );
-  } else if (lines?.state && lines.progress) {
-    const progress = t("mobile.chats.missionProgress", lines.progress);
-    const state = t(`mobile.chats.missionState.${lines.state}`);
-    const lead = lines.state === "working" || lines.state === "waiting";
-    label = `${state} · ${progress}`;
-    line = (
-      <View style={styles.work}>
-        {/* The state is words in the state's color: the orbit for work, amber for what waits on you; no icon. */}
-        {lines.state === "working" ? <PixelOrbit color={orbitColor} size={ORBIT} /> : null}
-        <Text
-          variant="small"
-          tone="muted"
-          numberOfLines={1}
-          maxFontSizeMultiplier={CONVO_MAX_SCALE}
-          style={[PREVIEW, styles.shrink]}
-        >
-          <Text
-            variant="small"
-            tone={lead ? "ink2" : "muted"}
-            maxFontSizeMultiplier={CONVO_MAX_SCALE}
-            style={[PREVIEW, lead ? styles.em : null, lines.state === "waiting" ? { color: c.amber } : null]}
-          >
-            {state}
-          </Text>
-          {` · ${progress}`}
-        </Text>
-      </View>
-    );
-  } else if (work) {
-    // The same line as the web's lists: the orbit at work, amber what waits on me, the clock for a wait elsewhere.
-    label = [work.text, work.time].filter(Boolean).join(" · ");
-    line = (
-      <View style={styles.work}>
-        {work.tone === "working" ? (
-          <PixelOrbit color={orbitColor} size={ORBIT} />
-        ) : work.tone === "neutral" ? (
-          <LineIcon name="clock" size={15} color={c.faint} variant="small" text={PREVIEW} />
-        ) : null}
-        <Text
-          variant="small"
-          tone="muted"
-          numberOfLines={1}
-          maxFontSizeMultiplier={CONVO_MAX_SCALE}
-          style={[PREVIEW, styles.shrink]}
-        >
-          <Text
-            variant="small"
-            tone={work.tone === "working" ? "ink2" : "muted"}
-            style={[
-              PREVIEW,
-              styles.em,
-              work.tone === "you" ? { color: c.amber } : work.tone === "working" ? { color: liveInk } : null,
-            ]}
-          >
-            {work.text}
-          </Text>
-          {work.time ? ` · ${work.time}` : ""}
-        </Text>
-      </View>
-    );
-  } else if (agentState?.kind === "waiting") {
-    const verb = t(`mobile.homeNow.rowWait.${agentState.wait}`);
-    label = [verb, agentState.title].filter(Boolean).join(" · ");
-    line = (
-      <View style={styles.work}>
-        <Text
-          variant="small"
-          tone="muted"
-          numberOfLines={1}
-          maxFontSizeMultiplier={CONVO_MAX_SCALE}
-          style={[PREVIEW, styles.shrink]}
-        >
-          <Text
-            variant="small"
-            maxFontSizeMultiplier={CONVO_MAX_SCALE}
-            style={[PREVIEW, styles.em, { color: c.amber }]}
-          >
-            {verb}
-          </Text>
-          {agentState.title ? ` · ${agentState.title}` : ""}
-        </Text>
-      </View>
-    );
-  } else if (agentState?.kind === "computer") {
-    label = t("mobile.outage.rowWaiting", { computer: agentState.computer });
-    line = (
-      <View style={styles.work}>
-        <LineIcon name="clock" size={15} color={c.muted} variant="small" text={PREVIEW} />
-        <Text
-          variant="small"
-          tone="muted"
-          numberOfLines={1}
-          maxFontSizeMultiplier={CONVO_MAX_SCALE}
-          style={[PREVIEW, styles.shrink]}
-        >
-          {label}
-        </Text>
-      </View>
-    );
-  } else if (agentLine && showAgentLine) {
-    // Its own line, or the one picked for its run, in place of the last message while it works (a line kept with
-    // `minutes` after the run ended doesn't hide its reply).
-    label = agentLine.text;
-    line = (
-      <View style={styles.work}>
-        {subtitleWorking ? <PixelOrbit color={orbitColor} size={ORBIT} /> : null}
-        <Text
-          variant="small"
-          tone="ink2"
-          numberOfLines={1}
-          maxFontSizeMultiplier={CONVO_MAX_SCALE}
-          style={[PREVIEW, styles.em, styles.shrink]}
-        >
-          {agentLine.text}
-        </Text>
-      </View>
-    );
-  } else if (subtitleWorking && r.kind !== "mission") {
-    const doing = agentState?.kind === "working" ? workTitle(t, agentState.work) : "";
-    label = doing ? t("mobile.homeNow.doingLabel", { what: doing }) : t("mobile.chats.working");
-    line = (
-      <View style={styles.work}>
-        <PixelOrbit color={orbitColor} size={ORBIT} />
-        <Text
-          variant="small"
-          tone="ink2"
-          numberOfLines={1}
-          maxFontSizeMultiplier={CONVO_MAX_SCALE}
-          style={[PREVIEW, styles.em, styles.shrink, { color: liveInk }]}
-        >
-          {doing || t("mobile.chats.working")}
-        </Text>
-      </View>
-    );
-  } else {
-    const last = lastText(r.last);
-    const text =
-      r.kind === "channel" ? last.text || r.topic || t("mobile.chats.channelEmpty") : r.last ? last.text : introLine();
-    // In a DM the other side's own words need no "Ada:" before them (the row is already Ada's).
-    const theirs = r.kind === "dm" && r.last?.author?.type === r.with.type && r.last.author.id === r.with.id;
-    const lead = theirs ? "" : last.who;
-    label = lead ? `${lead}: ${text}` : text;
-    // One quiet line, the same tone read or unread (the bold name, the green time and the count say what is new);
-    // who wrote it a shade nearer the ink, never heavier than the words. A last message with no words to show (a voice
-    // message an older server sends bare) leaves no empty line under the name: the name sits in the row's middle.
-    line = !text ? null : (
-      <Text variant="small" tone="muted" numberOfLines={1} maxFontSizeMultiplier={CONVO_MAX_SCALE} style={PREVIEW}>
-        {lead ? (
-          <Text variant="small" tone="ink2" maxFontSizeMultiplier={CONVO_MAX_SCALE} style={PREVIEW}>
-            {`${lead}: `}
-          </Text>
-        ) : null}
-        {text}
-      </Text>
-    );
-  }
-  // What the row says at its right (the owner's reference of 4 December 2026): the action waiting on you, why it
-  // stopped, how far its planned work is, or "OK"; only from what the app knows (`rowStatus`).
-  const statusLine = agentShown?.status?.status ?? null;
-  const status = agentDm
-    ? rowStatus({
-        state: agentState ?? undefined,
-        limited: r.kind === "dm" && stoppedByLimit(aiLimits).has(r.with.id),
-        line:
-          agentShown?.work?.state === "outage"
-            ? { by: "auto", kind: "provider_down", text: null, quota: agentShown.work.quota }
-            : statusLine
-              ? { by: statusLine.by, kind: statusLine.kind, text: statusLine.text, quota: statusLine.quota }
-              : null,
-        working: Boolean(agentShown?.status?.working ?? r.working),
-      })
-    : null;
-  if (status?.kind === "action") {
-    // The line says it waits on you, quietly; the button at the right is the action itself.
-    const waits = t(`mobile.homeNow.rowWaitLine.${status.wait}`);
-    label = [waits, agentState?.kind === "waiting" ? agentState.title : null].filter(Boolean).join(" · ");
-    line = (
-      <Text variant="small" tone="muted" numberOfLines={1} maxFontSizeMultiplier={CONVO_MAX_SCALE} style={PREVIEW}>
-        {waits}
-      </Text>
-    );
-  } else if (status?.kind === "paused") {
-    label = pausedWords(t, status.reason, status.computer);
-    line = <PausedTag text={label} scheme={scheme} />;
-  } else if (status?.kind === "ok" && statusLine?.text) {
-    label = statusLine.text;
-    line = (
-      <Text variant="small" tone="muted" numberOfLines={1} maxFontSizeMultiplier={CONVO_MAX_SCALE} style={PREVIEW}>
-        {statusLine.text}
-      </Text>
-    );
-  }
-  if (r.kind === "thread" && r.closed) label = `${t("mobile.chats.closed")}, ${label}`;
-
-  const starts = Boolean(onStart && r.kind === "dm");
-  const href = r.channelId
-    ? chatHref(r.channelId, r.kind === "thread" || r.kind === "mission" ? r.threadId : null)
-    : null;
-  const open = () => {
-    onOpen?.();
-    if (onStart && r.kind === "dm") onStart(r.with.id);
-    else if (href) router.push(href);
-  };
-  // The finger down on a conversation already asks for its messages: they are on their way (or here) by the time
-  // its screen slides in. A thread loads its own replies; a page asked for a moment ago isn't asked for again.
-  const warm = () => {
-    if (org && r.channelId && r.kind !== "thread" && r.kind !== "mission") prefetch(r.channelId);
-  };
-  // iOS's own long press: the conversation itself in the system preview (tapping it opens it), with the row's
-  // actions (Pin to the top, a channel's Move to…) in the system menu under it. An agent with no conversation yet
-  // peeks at its profile instead, with Talk first; a tap on its row still starts the conversation. Android keeps the
-  // plain press and the long press's sheet.
-  const peekHref = starts && r.kind === "dm" ? (`/agent/${r.with.id}` as const) : href;
-  const peeks = Platform.OS === "ios" && peekHref !== null;
-  const a11y = [
-    name,
-    meta ?? null,
-    presenceWord,
-    personShown?.status?.text ?? null,
-    placeLine,
-    label,
-    r.at ? when.short(r.at) : null,
-    r.unread > 0 ? t("mobile.chats.unreadLabel", { count: r.unread }) : null,
-    mention ? t("shell.unreadMentions", { count: badge }) : null,
-    pinned ? t("sidebarPins.pinned") : null,
-    lines?.kind === "mission" && badge > 0
-      ? t("mobile.tabs.withCount", { label: t("mobile.home.waiting"), count: badge })
-      : null,
-  ]
-    .filter(Boolean)
-    .join(", ");
 
   const row = (press: () => void) => (
     <ListRow
@@ -579,7 +836,7 @@ const ConversationRowCore = memo(function ConversationRowCore({
       }
       title={name}
       titleRole={agentRole}
-      time={meta ?? (r.at ? when.short(r.at) : null)}
+      time={timeDisplay}
       pinned={pinned}
       dot={fresh && badge === 0}
       over={
@@ -645,6 +902,148 @@ const ConversationRowCore = memo(function ConversationRowCore({
     </Link>
   );
 });
+
+/** Resolves native Android avatar configuration cleanly from existing directories and disk/memory bitmap caches. */
+function resolveNativeRowAvatar({
+  row: r,
+  name,
+  dir,
+  scheme,
+  colors: c,
+  working,
+  away,
+  waitingOnMe,
+  agentShown,
+}: {
+  row: ConversationRow;
+  name: string;
+  dir: Directory;
+  scheme: Scheme;
+  colors: AppColors;
+  working: boolean;
+  away: boolean;
+  waitingOnMe: boolean;
+  agentShown: ReturnType<ChatsRowEnv["presenceOf"]["agent"]>;
+}): {
+  avatarKind: "bot" | "photo" | "initials" | "channel_hash";
+  avatarSize: number;
+  avatarUri: string | null;
+  avatarCookie: string | null;
+  avatarText: string | null;
+  avatarFgColor: number;
+  avatarBgStart: number;
+  avatarBgEnd: number;
+  avatarCorner: number;
+  avatarBorderColor: number;
+  presenceInset: number;
+  presenceTopCorner: boolean;
+} {
+  const dark = scheme === "dark";
+  const initialsFg = cssColorToArgb(dark ? "#efefec" : "#2a2a28");
+  const initialsStart = cssColorToArgb(dark ? "#3a3a37" : "#e9e9e5");
+  const initialsEnd = cssColorToArgb(dark ? "#2a2a28" : "#d4d4cf");
+  const headers = appHeaders(lastCookie());
+  const cookieHeader = headers.Cookie ?? null;
+
+  if (r.kind === "channel") {
+    const src = r.icon ? photoSource(r.icon, serverUrl(), headers) : null;
+    const sunken = cssColorToArgb(c.sunken);
+    return {
+      avatarKind: src ? "photo" : "channel_hash",
+      avatarSize: COMPACT_AVATAR,
+      avatarUri: src?.uri ?? null,
+      avatarCookie: src?.headers?.Cookie ?? cookieHeader,
+      avatarText: "#",
+      avatarFgColor: cssColorToArgb(c.muted),
+      avatarBgStart: sunken,
+      avatarBgEnd: sunken,
+      avatarCorner: COMPACT_AVATAR / 2,
+      avatarBorderColor: cssColorToArgb(c.glassEdge),
+      presenceInset: 0,
+      presenceTopCorner: false,
+    };
+  }
+
+  const isAgent =
+    (r.kind === "dm" && r.with.type === "agent") ||
+    r.kind === "mission" ||
+    (r.kind === "thread" && r.face.type === "agent");
+  if (isAgent) {
+    const agentId = r.kind === "dm" ? r.with.id : r.kind === "mission" ? r.mission?.agentId : r.face.id;
+    const avSize = r.kind === "dm" ? COMPACT_AVATAR : COMPACT_AVATAR - 2;
+    const look = agentLook(agentId ? dir.anyAgent(agentId) : undefined);
+    if (look.photo) {
+      const src = photoSource(look.photo, serverUrl(), headers);
+      return {
+        avatarKind: "photo",
+        avatarSize: avSize,
+        avatarUri: src?.uri ?? null,
+        avatarCookie: src?.headers?.Cookie ?? cookieHeader,
+        avatarText: personInitials(name),
+        avatarFgColor: initialsFg,
+        avatarBgStart: initialsStart,
+        avatarBgEnd: initialsEnd,
+        avatarCorner: Math.round(avSize * 0.3),
+        avatarBorderColor: 0,
+        presenceInset: 0,
+        presenceTopCorner: wearsDougLogo(look),
+      };
+    }
+    const mode = r.kind === "dm" && away ? "sleep" : working ? "run" : "idle";
+    const status = r.kind === "dm" ? agentShown?.status?.status : undefined;
+    const asleep = mode === "idle" && isOutOfOffice(status);
+    const estado = resolveBotState({
+      estado: r.kind === "dm" && waitingOnMe ? "pedindo" : undefined,
+      mode: asleep ? "sleep" : mode,
+      presence: r.kind === "dm" ? agentShown?.presence : undefined,
+      asleep,
+    });
+    const spec = kitFaceSpec(
+      botDoAgente({
+        name: look.name,
+        handle: look.handle,
+        role: look.role,
+        builtin: look.builtin,
+        id: look.id ?? look.color,
+        look: look.shape ? { shape: look.shape, color: look.color, eyes: look.eyes, accessory: look.accessory } : null,
+      }),
+    );
+    return {
+      avatarKind: "bot",
+      avatarSize: avSize,
+      avatarUri: resolveAndroidBotAvatarPath(spec, estado, avSize, scheme === "light"),
+      avatarCookie: null,
+      avatarText: null,
+      avatarFgColor: initialsFg,
+      avatarBgStart: initialsStart,
+      avatarBgEnd: initialsEnd,
+      avatarCorner: 0,
+      avatarBorderColor: 0,
+      presenceInset: agentBadgeInset(look, avSize, false),
+      presenceTopCorner: wearsDougLogo(look),
+    };
+  }
+
+  const personId = r.kind === "dm" ? r.with.id : r.face.id;
+  const member = personId ? dir.memberById.get(personId) : undefined;
+  const rawUrl = member ? (member.avatarUrl ?? member.image) : null;
+  const src = rawUrl ? photoSource(rawUrl, serverUrl(), headers) : null;
+  const whoName = dir.nameOf(r.kind === "dm" ? r.with : r.face) || name;
+  return {
+    avatarKind: src ? "photo" : "initials",
+    avatarSize: COMPACT_AVATAR,
+    avatarUri: src?.uri ?? null,
+    avatarCookie: src?.headers?.Cookie ?? cookieHeader,
+    avatarText: personInitials(whoName),
+    avatarFgColor: initialsFg,
+    avatarBgStart: initialsStart,
+    avatarBgEnd: initialsEnd,
+    avatarCorner: Math.round(COMPACT_AVATAR * 0.3),
+    avatarBorderColor: 0,
+    presenceInset: 0,
+    presenceTopCorner: false,
+  };
+}
 
 /**
  * The row under the link's trigger: the link's press opens the conversation, after the row's own `onOpen`; `own`

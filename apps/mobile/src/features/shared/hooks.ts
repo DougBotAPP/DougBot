@@ -182,17 +182,35 @@ export function useWhen() {
   return useMemo(() => {
     const formats = whenFormatsOf(locale);
     const time = (iso: string) => formats.time.format(new Date(iso));
+    let cachedDay = -1;
+    const shortCache = new Map<string, string>();
     const short = (iso: string) => {
+      if (!iso) return "";
+      const bucket = Math.floor(Date.now() / 86_400_000);
+      if (bucket !== cachedDay) {
+        cachedDay = bucket;
+        shortCache.clear();
+      }
+      const hit = shortCache.get(iso);
+      if (hit !== undefined) return hit;
+      let formatted: string;
       switch (whenKind(iso)) {
         case "time":
-          return time(iso);
+          formatted = time(iso);
+          break;
         case "yesterday":
-          return t("mobile.time.yesterday");
+          formatted = t("mobile.time.yesterday");
+          break;
         case "weekday":
-          return formats.weekday.format(new Date(iso)).replace(".", "");
+          formatted = formats.weekday.format(new Date(iso)).replace(".", "");
+          break;
         case "date":
-          return formats.date.format(new Date(iso)).replace(".", "");
+          formatted = formats.date.format(new Date(iso)).replace(".", "");
+          break;
       }
+      if (shortCache.size >= 512) shortCache.clear();
+      shortCache.set(iso, formatted);
+      return formatted;
     };
     const day = (iso: string) => {
       const d = daysAgo(iso);

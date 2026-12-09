@@ -1,11 +1,13 @@
 package app.dougbot.androidstage
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RadialGradient
+import android.graphics.Rect
 import android.graphics.Shader
 import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.views.ExpoView
@@ -32,6 +34,10 @@ class AndroidStageView(context: Context, appContext: AppContext) : ExpoView(cont
 
   private val topLeftPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { isDither = true }
   private val bottomRightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { isDither = true }
+  private val blitPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+  private val dstRect = Rect()
+  private var stageBitmap: Bitmap? = null
+  private var stageCanvas: Canvas? = null
   private var hasTopLeft = false
   private var hasBottomRight = false
 
@@ -42,8 +48,10 @@ class AndroidStageView(context: Context, appContext: AppContext) : ExpoView(cont
   }
 
   fun setBaseColor(value: String) {
-    baseInt = parse(value) ?: Color.BLACK
-    invalidate()
+    val next = parse(value) ?: Color.BLACK
+    if (next == baseInt) return
+    baseInt = next
+    rebuild()
   }
 
   fun setTopLeftColor(value: String) {
@@ -95,11 +103,24 @@ class AndroidStageView(context: Context, appContext: AppContext) : ExpoView(cont
     super.onDraw(canvas)
     canvas.drawColor(baseInt)
     if (width <= 0 || height <= 0) return
+    val bmp = stageBitmap
+    if (bmp != null && !bmp.isRecycled) {
+      dstRect.set(0, 0, width, height)
+      canvas.drawBitmap(bmp, null, dstRect, blitPaint)
+      return
+    }
     if (hasTopLeft) canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), topLeftPaint)
     if (hasBottomRight) canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bottomRightPaint)
   }
 
-  /** Both shaders again, for the current size and props; nothing to draw while the view has no size yet. */
+  override fun onDetachedFromWindow() {
+    super.onDetachedFromWindow()
+    stageBitmap?.recycle()
+    stageBitmap = null
+    stageCanvas = null
+  }
+
+  /** Both shaders pre-rendered once into a tiny reusable bitmap; nothing to draw while the view has no size yet. */
   private fun rebuild() {
     val w = width
     val h = height
@@ -111,16 +132,47 @@ class AndroidStageView(context: Context, appContext: AppContext) : ExpoView(cont
       invalidate()
       return
     }
-    hasTopLeft = glow(topLeftPaint, topLeftColor, topLeftAlpha, 0f, 0f, max(1f, w * topLeftRx), max(1f, h * topLeftRy))
+    hasTopLeft = glow(
+      topLeftPaint,
+      topLeftColor,
+      topLeftAlpha,
+      0f,
+      0f,
+      max(1f, BITMAP_W * topLeftRx),
+      max(1f, BITMAP_H * topLeftRy),
+    )
     hasBottomRight = glow(
       bottomRightPaint,
       bottomRightColor,
       bottomRightAlpha,
-      w.toFloat(),
-      h.toFloat(),
-      max(1f, w * bottomRightRx),
-      max(1f, h * bottomRightRy),
+      BITMAP_W.toFloat(),
+      BITMAP_H.toFloat(),
+      max(1f, BITMAP_W * bottomRightRx),
+      max(1f, BITMAP_H * bottomRightRy),
     )
+    var bmp = stageBitmap
+    if (bmp == null || bmp.isRecycled) {
+      bmp = Bitmap.createBitmap(BITMAP_W, BITMAP_H, Bitmap.Config.ARGB_8888)
+      stageBitmap = bmp
+      stageCanvas = Canvas(bmp)
+    }
+    val offscreen = stageCanvas
+    if (offscreen != null) {
+      offscreen.drawColor(baseInt)
+      if (hasTopLeft) offscreen.drawRect(0f, 0f, BITMAP_W.toFloat(), BITMAP_H.toFloat(), topLeftPaint)
+      if (hasBottomRight) offscreen.drawRect(0f, 0f, BITMAP_W.toFloat(), BITMAP_H.toFloat(), bottomRightPaint)
+    } else {
+      hasTopLeft = glow(topLeftPaint, topLeftColor, topLeftAlpha, 0f, 0f, max(1f, w * topLeftRx), max(1f, h * topLeftRy))
+      hasBottomRight = glow(
+        bottomRightPaint,
+        bottomRightColor,
+        bottomRightAlpha,
+        w.toFloat(),
+        h.toFloat(),
+        max(1f, w * bottomRightRx),
+        max(1f, h * bottomRightRy),
+      )
+    }
     invalidate()
   }
 
@@ -164,6 +216,8 @@ class AndroidStageView(context: Context, appContext: AppContext) : ExpoView(cont
   private fun positive(value: Double): Float = if (value.isFinite() && value > 0) value.toFloat() else 0f
 
   private companion object {
+    const val BITMAP_W = 128
+    const val BITMAP_H = 256
     /** The same offsets as `STAGE_STOP_OFFSETS` in src/ui/motion/vidro-lima.ts (test/android-stage.test.ts holds them equal). */
     val OFFSETS = floatArrayOf(0f, 0.12f, 0.25f, 0.38f, 0.52f, 0.66f, 0.78f, 0.9f, 1f)
   }

@@ -5,7 +5,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useNetworkState } from "expo-network";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, useWindowDimensions, View } from "react-native";
+import { Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
@@ -102,8 +102,8 @@ export function LaunchSplash({
   const network = useNetworkState();
   const offline = network.isConnected === false || network.isInternetReachable === false;
   const words = launchWords(i18n.language);
-  const orbEffect = getVidroEffect("vidro-orb", VIDRO_ORB_SHADER);
-  const orbRefractEffect = getVidroEffect("vidro-orb-refract", VIDRO_ORB_REFRACT_SHADER);
+  const orbEffect = reduced ? null : getVidroEffect("vidro-orb", VIDRO_ORB_SHADER);
+  const orbRefractEffect = reduced ? null : getVidroEffect("vidro-orb-refract", VIDRO_ORB_REFRACT_SHADER);
   const [bgImage, setBgImage] = useState<SkImage | null>(null);
   const bgImageRef = useRef<SkImage | null>(null);
 
@@ -271,31 +271,37 @@ export function LaunchSplash({
     };
 
     // Let `(app)` commit two frames behind the opaque curtain, capture the backdrop in parallel with `waitMs`,
-    // and start the crystal orb contraction without losing a 3x Retina Metal snapshot to a tight deadline.
+    const scheduleExit = () => {
+      if (cancelled) return;
+      if (orbMorphRef.current && refractEffectRef.current && backdropRefLatest.current?.current) {
+        snapPromise = captureBackdropOnce(backdropRefLatest.current, 350);
+        void snapPromise.then((snap) => {
+          if (cancelled && snap) {
+            try {
+              snap.dispose();
+            } catch {}
+          }
+        });
+      }
+      const { waitMs } = curtainExit({
+        reduced,
+        morph: orbMorphRef.current,
+        hurry: hurryRef.current,
+        sinceMount: Date.now() - mountedAtRef.current,
+        sinceReady: Date.now() - readyAt,
+      });
+      if (waitMs <= 0) startExit();
+      else timer = setTimeout(startExit, waitMs);
+    };
+
+    // Let `(app)` commit behind the opaque curtain; under Android reduced motion (`CALM`), one rAF suffices before exiting.
     raf1 = requestAnimationFrame(() => {
       if (cancelled) return;
-      raf2 = requestAnimationFrame(() => {
-        if (cancelled) return;
-        if (orbMorphRef.current && refractEffectRef.current && backdropRefLatest.current?.current) {
-          snapPromise = captureBackdropOnce(backdropRefLatest.current, 350);
-          void snapPromise.then((snap) => {
-            if (cancelled && snap) {
-              try {
-                snap.dispose();
-              } catch {}
-            }
-          });
-        }
-        const { waitMs } = curtainExit({
-          reduced,
-          morph: orbMorphRef.current,
-          hurry: hurryRef.current,
-          sinceMount: Date.now() - mountedAtRef.current,
-          sinceReady: Date.now() - readyAt,
-        });
-        if (waitMs <= 0) startExit();
-        else timer = setTimeout(startExit, waitMs);
-      });
+      if (Platform.OS === "android" && reduced && !orbMorphRef.current) {
+        scheduleExit();
+        return;
+      }
+      raf2 = requestAnimationFrame(scheduleExit);
     });
 
     return () => {
@@ -318,10 +324,12 @@ export function LaunchSplash({
     const rafExit = requestAnimationFrame(() => {
       const morph = orbMorphRef.current;
       const { exitMs } = curtainExit({ reduced, morph, hurry: hurryRef.current, sinceMount: 0, sinceReady: 0 });
+      const duration =
+        Platform.OS === "android" && reduced && !morph && !hurryRef.current ? Math.min(exitMs, 80) : exitMs;
       exitProgress.value = withTiming(
         1,
         {
-          duration: exitMs,
+          duration,
           easing: reduced || morph || hurryRef.current ? Easing.linear : CURTAIN_EASE,
           // The still curtain still fades out (`CALM` would end it at once, a cut); the pages come in under it.
           reduceMotion: ReduceMotion.Never,

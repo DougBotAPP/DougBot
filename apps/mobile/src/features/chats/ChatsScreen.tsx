@@ -1,6 +1,8 @@
 import {
   type AiLimit,
+  type Channel,
   keys,
+  type OrgSummary,
   useAiLimits,
   useArchivedChannels,
   useChannelCategories,
@@ -20,12 +22,21 @@ import { rightHandOf } from "@dougbot/client/lib/right-hand";
 import { labShape } from "@dougbot/client/lib/simple-mode";
 import { WORKING_POLL_MS } from "@dougbot/client/lib/working";
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
-import { type KitFaceSpec, kitFaceSpec } from "@dougbot/ui/brand/bot-kit";
 import { LegendList, type LegendListRef, type LegendListRenderItemProps } from "@legendapp/list/react-native";
 import { useQueryClient } from "@tanstack/react-query";
 import { BlurTargetView } from "expo-blur";
 import { useIsFocused, useScrollToTop } from "expo-router";
-import { type ComponentRef, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ComponentRef,
+  memo,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import {
   type NativeScrollEvent,
@@ -34,17 +45,15 @@ import {
   RefreshControl,
   Text as RNText,
   StyleSheet,
+  useWindowDimensions,
   View,
 } from "react-native";
 import Animated, { useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { warmBotAvatarBitmaps } from "@/agent/BotVivoMobile";
 import { LivePause } from "@/agent/live";
-import { botDoAgente } from "@/brand/bots";
 import { DB_FONTES } from "@/brand/tokens";
 import { useOrg } from "@/providers/org";
 import {
-  COMPACT_AVATAR,
   Filters,
   GroupedRow,
   PULL_TINT,
@@ -67,6 +76,8 @@ import { router } from "@/ui/navigation";
 import { PAGE_X } from "@/ui/rhythm";
 import { SearchField } from "@/ui/SearchField";
 import { Stage } from "@/ui/Stage";
+import { useTextScale } from "@/ui/text-scale";
+import { useReducedMotion } from "@/ui/theme";
 import { HouseTextsNotice } from "../agents/HouseTexts";
 import { AiLimitNotices } from "../ai/AiLimitNotices";
 import { useCategoryMenus } from "../categories/menus";
@@ -81,8 +92,7 @@ import { useMachineOutages } from "../outages/queries";
 import { usePortalOn } from "../portal/hooks";
 import type { SearchFilter } from "../search/logic";
 import { SearchResults } from "../search/SearchResults";
-import { useColors, useDirectory, useNow, useOrgId, usePullRefresh, useWhen } from "../shared/hooks";
-import { agentLook } from "../shared/logic";
+import { type Directory, useColors, useDirectory, useNow, useOrgId, usePullRefresh, useWhen } from "../shared/hooks";
 import { useConversations, useHiddenAgents, useWorkingNow } from "../shared/queries";
 import { SectionErrorBoundary } from "../shared/SectionErrorBoundary";
 import { SheetHostProvider } from "../shared/SheetHost";
@@ -659,57 +669,6 @@ function Home() {
     <RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} tintColor={PULL_TINT} />,
   );
 
-  // Hoist shared row lookups and timers once here so recycled LegendList rows mount zero query observers.
-  const when = useWhen();
-  const presenceOf = usePresenceOf();
-  const now = useNow(WORK_TICK_MS);
-  const preview = useConvoPreview();
-  const prefetch = usePrefetchMessages(orgId);
-  const channelById = useMemo(() => new Map((allChannels ?? []).map((ch) => [ch.id, ch])), [allChannels]);
-  const rowEnv = useMemo<ChatsRowEnv>(
-    () => ({
-      org: org ?? null,
-      dir,
-      presenceOf,
-      when,
-      channelById,
-      now,
-      aiLimits,
-      prefetch,
-      t,
-      language: i18n.language,
-      colors: c,
-      scheme,
-      preview,
-    }),
-    [org, dir, presenceOf, when, channelById, now, aiLimits, prefetch, t, i18n.language, c, scheme, preview],
-  );
-
-  // Pre-warm static agent bitmaps off the scroll path so first scroll hits warm Glide/LRU entries.
-  useEffect(() => {
-    if (Platform.OS !== "android" || !androidList || dir.agents.length === 0) return;
-    const specs: KitFaceSpec[] = [];
-    for (const a of dir.agents) {
-      const look = agentLook(a);
-      if (look.photo) continue;
-      specs.push(
-        kitFaceSpec(
-          botDoAgente({
-            name: look.name,
-            handle: look.handle,
-            role: look.role,
-            builtin: look.builtin,
-            id: look.id ?? look.color,
-            look: look.shape
-              ? { shape: look.shape, color: look.color, eyes: look.eyes, accessory: look.accessory }
-              : null,
-          }),
-        ),
-      );
-    }
-    return warmBotAvatarBitmaps(specs, COMPACT_AVATAR, scheme === "light");
-  }, [androidList, dir.agents, scheme]);
-
   const lastScrollYRef = useRef(0);
   const scrollCap = showHero ? 240 : 24;
   const scrollFloor = showHero ? -240 : 0;
@@ -1006,7 +965,7 @@ function Home() {
     <>
       <Stage />
       <LivePause paused={!focused}>
-        <ChatsRowEnvContext.Provider value={rowEnv}>
+        <ChatsRowEnvProvider org={org ?? null} orgId={orgId} dir={dir} allChannels={allChannels} aiLimits={aiLimits}>
           <SectionErrorBoundary component="ChatsList" screen="/">
             <LegendList
               ref={listRef}
@@ -1028,7 +987,7 @@ function Home() {
               contentContainerStyle={listContentStyle}
             />
           </SectionErrorBoundary>
-        </ChatsRowEnvContext.Provider>
+        </ChatsRowEnvProvider>
       </LivePause>
     </>
   );
@@ -1127,4 +1086,76 @@ const styles = StyleSheet.create({
     lineHeight: 13,
     fontVariant: ["tabular-nums"],
   },
+});
+
+/**
+ * Isolates reactive list environment subscriptions (`useNow`, `usePresenceOf`, `useWhen`, text scale) inside a
+ * memoized subtree boundary so periodic heartbeats never re-render `Home` or rebuild its header callbacks.
+ */
+const ChatsRowEnvProvider = memo(function ChatsRowEnvProvider({
+  org,
+  orgId,
+  dir,
+  allChannels,
+  aiLimits,
+  children,
+}: {
+  org: OrgSummary | null;
+  orgId: string;
+  dir: Directory;
+  allChannels: readonly Channel[] | undefined;
+  aiLimits: readonly AiLimit[];
+  children: ReactNode;
+}) {
+  const { t, i18n } = useTranslation();
+  const c = useColors();
+  const { scheme } = useTheme();
+  const reduced = useReducedMotion();
+  const { fontScale } = useWindowDimensions();
+  const appScale = useTextScale();
+  const when = useWhen();
+  const presenceOf = usePresenceOf();
+  const now = useNow(WORK_TICK_MS);
+  const preview = useConvoPreview();
+  const prefetch = usePrefetchMessages(orgId);
+  const channelById = useMemo(() => new Map((allChannels ?? []).map((ch) => [ch.id, ch])), [allChannels]);
+  const rowEnv = useMemo<ChatsRowEnv>(
+    () => ({
+      org,
+      dir,
+      presenceOf,
+      when,
+      channelById,
+      now,
+      aiLimits,
+      prefetch,
+      t,
+      language: i18n.language,
+      colors: c,
+      scheme,
+      preview,
+      fontScale,
+      appScale,
+      reduced,
+    }),
+    [
+      org,
+      dir,
+      presenceOf,
+      when,
+      channelById,
+      now,
+      aiLimits,
+      prefetch,
+      t,
+      i18n.language,
+      c,
+      scheme,
+      preview,
+      fontScale,
+      appScale,
+      reduced,
+    ],
+  );
+  return <ChatsRowEnvContext.Provider value={rowEnv}>{children}</ChatsRowEnvContext.Provider>;
 });

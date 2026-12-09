@@ -24,6 +24,9 @@ export interface ChatsRowEnv {
   colors: AppColors;
   scheme: Scheme;
   preview: TextStyle;
+  fontScale: number;
+  appScale: number;
+  reduced: boolean;
 }
 
 export const ChatsRowEnvContext = createContext<ChatsRowEnv | null>(null);

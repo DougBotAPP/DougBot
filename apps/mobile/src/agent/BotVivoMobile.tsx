@@ -47,12 +47,14 @@ import {
   Path,
   RadialGradient,
   Rect,
+  type SkImage,
   Skia,
   type SkPath,
   type SkPathBuilder,
   usePathValue,
   vec,
 } from "@shopify/react-native-skia";
+import { Directory, File, Paths } from "expo-file-system";
 import { Image as ExpoImage } from "expo-image";
 import { memo, useEffect, useId, useMemo, useRef, useState } from "react";
 import { PixelRatio, Platform, StyleSheet, View } from "react-native";
@@ -65,6 +67,8 @@ import {
   cachedAvatarSource,
   peekBotAvatarUri,
   rasterizeBotAvatarUri,
+  setAvatarByteRasterizer,
+  setAvatarFileBackend,
   setAvatarRasterizer,
 } from "./bot-bitmap-cache";
 import { type BotTier, botBudgetPriority, joinMobileBotBudget } from "./bot-budget";
@@ -72,8 +76,7 @@ import { type BotTier, botBudgetPriority, joinMobileBotBudget } from "./bot-budg
 import { useBotClock } from "./bot-clock";
 import { useLivePaused } from "./live";
 
-// Still avatars on Android are drawn once by Skia into a PNG and shown by one Image (see bot-bitmap-cache.ts).
-setAvatarRasterizer((xml, px) => {
+function withRenderedSvgSnapshot<T>(xml: string, px: number, read: (snapshot: SkImage) => T): T | null {
   const svg = Skia.SVG.MakeFromString(xml);
   const surface = Skia.Surface.Make(px, px);
   let snapshot: ReturnType<NonNullable<typeof surface>["makeImageSnapshot"]> | null = null;
@@ -82,13 +85,65 @@ setAvatarRasterizer((xml, px) => {
     surface.getCanvas().drawSvg(svg, px, px);
     surface.flush();
     snapshot = surface.makeImageSnapshot();
-    return snapshot.encodeToBase64(ImageFormat.PNG, 100) || null;
+    return read(snapshot);
   } finally {
     snapshot?.dispose();
     surface?.dispose();
     svg?.dispose();
   }
+}
+
+let avatarCacheDir: Directory | null = null;
+function ensureAvatarCacheDir(): Directory | null {
+  if (avatarCacheDir) return avatarCacheDir;
+  try {
+    const cacheRoot = Paths?.cache;
+    if (!cacheRoot) return null;
+    const dir = new Directory(cacheRoot, "bot-avatars");
+    if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
+    avatarCacheDir = dir;
+    return dir;
+  } catch {
+    return null;
+  }
+}
+
+setAvatarFileBackend({
+  readUri: (fileName) => {
+    const dir = ensureAvatarCacheDir();
+    if (!dir) return null;
+    try {
+      const f = new File(dir, fileName);
+      return f.exists ? f.uri : null;
+    } catch {
+      return null;
+    }
+  },
+  writePng: (fileName, pngBytes) => {
+    const dir = ensureAvatarCacheDir();
+    if (!dir) return null;
+    try {
+      const f = new File(dir, fileName);
+      if (!f.exists) f.create({ intermediates: true, overwrite: true });
+      f.writeSync(pngBytes);
+      return f.uri;
+    } catch {
+      return null;
+    }
+  },
 });
+
+setAvatarByteRasterizer((xml, px) =>
+  withRenderedSvgSnapshot(xml, px, (snap) => {
+    const bytes = snap.encodeToBytes(ImageFormat.PNG, 100);
+    return bytes && bytes.length > 0 ? bytes : null;
+  }),
+);
+
+// Still avatars on Android are drawn once by Skia into a cached PNG and shown by one Image or native canvas.
+setAvatarRasterizer((xml, px) =>
+  withRenderedSvgSnapshot(xml, px, (snap) => snap.encodeToBase64(ImageFormat.PNG, 100) || null),
+);
 
 /** Below this size (inline mentions, tiny 14-18 pt receipts), bots stay crisp static kit SVGs. */
 export const MIN_LIVE_SIZE = 20;
@@ -824,7 +879,7 @@ export const BotVivoMobile = memo(function BotVivoMobile({
   }
 
   if (Platform.OS === "android") {
-    // One Glide ImageView instead of 20 to 40 RNSVG views (and zero Fresco pool); check cache before building XML.
+    // One Glide ImageView instead of 20 to 40 RNSVG views (and zero Fresco pool); check memory/disk before building XML.
     const px = avatarPixelSize(size, PixelRatio.get());
     const bitmapKey = avatarBitmapKey(spec, estado, px, claro);
     let uri = peekBotAvatarUri(bitmapKey);
@@ -890,4 +945,25 @@ export function warmBotAvatarBitmaps(specs: readonly KitFaceSpec[], size: number
     cancelled = true;
     if (timer !== null) clearTimeout(timer);
   };
+}
+
+/**
+ * Resolves a local file (or fallback data) PNG URI for a still Android bot face, hitting memory & disk caches before
+ * touching Skia so recycled `AndroidChatRow` views draw it synchronously.
+ */
+export function resolveAndroidBotAvatarPath(
+  spec: KitFaceSpec,
+  estado: EstadoDoKit,
+  size: number,
+  claro: boolean,
+): string | null {
+  if (Platform.OS !== "android") return null;
+  const px = avatarPixelSize(size, PixelRatio.get());
+  const key = avatarBitmapKey(spec, estado, px, claro);
+  let uri = peekBotAvatarUri(key);
+  if (uri === undefined) {
+    const xml = cachedKitSvg(spec, estado, size, claro, "native-row");
+    uri = rasterizeBotAvatarUri(key, xml, px);
+  }
+  return uri;
 }
