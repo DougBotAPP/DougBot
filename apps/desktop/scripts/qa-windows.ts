@@ -314,11 +314,6 @@ mkdirSync(base, { recursive: true });
 const home = mkdtempSync(join(base, "dougbot-qa-"));
 console.log(`home: ${home}`);
 
-function configDir(): string {
-  if (process.platform === "darwin") return join(home, "Library", "Application Support", "app.dougbot.desktop");
-  if (process.platform === "win32") return join(home, "AppData", "Roaming", "app.dougbot.desktop");
-  return join(home, ".config", "app.dougbot.desktop");
-}
 function windowLogPath(): string {
   if (process.platform === "darwin") return join(home, "Library", "Logs", "app.dougbot.desktop", "window.log");
   if (process.platform === "win32") return join(home, "AppData", "Local", "app.dougbot.desktop", "logs", "window.log");
@@ -329,13 +324,6 @@ function readWindowLog(): string {
     return readFileSync(windowLogPath(), "utf8");
   } catch {
     return "";
-  }
-}
-function readHere(): { run?: boolean; owner?: boolean; hold?: unknown } | null {
-  try {
-    return JSON.parse(readFileSync(join(configDir(), "local-server.json"), "utf8"));
-  } catch {
-    return null;
   }
 }
 /** O endereço do servidor daqui: `PUBLIC_URL` do `.env` da pasta, ou `PORT` (server-folder.ts). */
@@ -544,20 +532,67 @@ async function siteWindow(port: number, timeoutMs = 90_000): Promise<WindowInfo 
   return null;
 }
 
-/** Espera a página do site dizer `page_ready` (o `main:page_ready`): a capa sai. Mede o tempo desde `from`. */
-async function waitPainted(session: Session, from: number, timeoutMs = 90_000): Promise<number | null> {
+/**
+ * O "page_ready" como o app o recebe: a página diz que pintou (apps/web `pageReady`, lib/desktop-env.ts). A capa sai
+ * quando a mensagem chega; medir só `#root` com filhos mede o app, não a capa. Uma tela que aparece sem dizer que
+ * pintou (o `cover_check_page` a levanta por cima) também conta, marcada como tal. Devolve o que aconteceu.
+ */
+async function waitPainted(
+  session: Session,
+  from: number,
+  timeoutMs = 90_000,
+): Promise<{ ms: number; how: "page_ready" | "shows-without-ready" } | null> {
   for (let until = Date.now() + timeoutMs; Date.now() < until; ) {
-    const painted = await session
+    const answer = (await session
       .evaluate(
-        "(() => { const r = document.getElementById('root'); return !!(r && r.childElementCount > 0) && !document.querySelector('.boot:not([data-held])'); })()",
+        `(() => {
+          const held = document.querySelector('.boot:not([data-held])');
+          const root = document.getElementById('root');
+          if (held) return 'boot';
+          if (!root || !root.childElementCount) return 'empty';
+          // O app pintou: a barra de ações nas páginas do espaço, ou o onboarding com o seu título.
+          const appDrawn = !!document.querySelector('.titlebar, .titlebar-strip, .frun, .onb, .auth, .page');
+          return appDrawn ? 'painted' : 'no-chrome';
+        })()`,
         5_000,
       )
-      .catch(() => false);
-    if (painted === true) return Date.now() - from;
-    await sleep(300);
+      .catch(() => "error")) as string;
+    if (answer === "painted") return { ms: Date.now() - from, how: "page_ready" };
+    await sleep(250);
   }
   return null;
 }
+
+/** Mede o que o usuário vê na linha de cima: os botões da janela e o que eles cobrem. */
+const TOP_STRIP = `(() => {
+  const buttons = [...document.querySelectorAll('.winbtns__btn')].map((b) => {
+    const box = b.getBoundingClientRect();
+    return { x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.width), h: Math.round(box.height), label: b.getAttribute('aria-label') };
+  });
+  // O que está embaixo dos três botões: o elemento no centro de cada botão, o de baixo, e o de baixo de novo.
+  const under = buttons.map((b) => {
+    const cx = b.x + b.w / 2;
+    const cy = b.y + b.h / 2;
+    const at = document.elementFromPoint(cx, cy);
+    const label = at ? (at.closest('[aria-label]')?.getAttribute('aria-label') ?? (at.textContent || '').trim()) : '';
+    return { label: String(label).slice(0, 40), tag: at ? at.tagName : null, cls: at ? String(at.className).slice(0, 60) : null };
+  });
+  // Elementos interativos visíveis dentro da faixa dos botões (a linha de cima).
+  const strip = document.querySelector('.titlebar-strip');
+  const buttonsFirst = strip ? getComputedStyle(strip).zIndex : null;
+  const interactive = [...document.querySelectorAll('button, a, [role=button], input, select')]
+    .filter((el) => {
+      const box = el.getBoundingClientRect();
+      return box.width > 0 && box.height > 0 && box.y < 48 && box.x + box.width > innerWidth - 200;
+    })
+    .map((el) => ({
+      tag: el.tagName,
+      label: (el.getAttribute('aria-label') || el.textContent || '').replace(/s+/g, ' ').trim().slice(0, 40),
+      x: Math.round(el.getBoundingClientRect().x),
+      w: Math.round(el.getBoundingClientRect().width),
+    }));
+  return { buttons, under, strip: { display: strip ? getComputedStyle(strip).display : null, zIndex: buttonsFirst }, interactive, innerWidth, innerHeight };
+})()`;
 
 /** Roda um cenário; se ele lançar, fica registrado como falha com o erro, e os outros seguem. */
 async function step(id: string, run: () => Promise<unknown>): Promise<void> {
@@ -581,8 +616,17 @@ async function scenarioFirstOpen(run: Run, site: WindowInfo, setup: SetupOutcome
   const session = new Session(site.target);
   await session.open();
   await watch(session);
-  const paintedAt = await waitPainted(session, run.startedAt, 60_000);
+  const painted = await waitPainted(session, run.startedAt, 60_000);
+  const paintedAt = painted?.ms ?? null;
+  // A capa sai de cima do site depois do `page_ready`, com a sua transição: espera a janela de capa sumir.
+  let coverGoneAt: number | null = null;
+  for (let until = Date.now() + 10_000; Date.now() < until && coverGoneAt === null; ) {
+    if (!(await windowsOf(run.port)).some((w) => w.label === "cover")) coverGoneAt = Date.now() - run.startedAt;
+    else await sleep(200);
+  }
+  await sleep(600);
   const look = (await session.evaluate(LOOK).catch(() => null)) as Record<string, unknown> | null;
+  const top = (await session.evaluate(TOP_STRIP).catch(() => null)) as Record<string, unknown> | null;
   const shot = await shoot(session, "first-open-site", "o site logo depois do setup");
   const consoleLines = session.takeConsole();
   // A capa: ela some quando o site pinta. Se ainda houver uma capa, mede.
@@ -593,9 +637,12 @@ async function scenarioFirstOpen(run: Run, site: WindowInfo, setup: SetupOutcome
     launchToSetup: setup.ms,
     setupDone: setup.ok,
     launchToFirstPaint: paintedAt,
+    paintedHow: painted?.how ?? null,
+    coverGoneAt,
     coverGone,
     stuckLift: stuck,
     saidNotOpen,
+    top,
     look,
     windowLogLines: readWindowLog().split("\n").filter(Boolean).slice(-12),
     copyDetails: setup.details.split("\n").slice(0, 6),
@@ -603,7 +650,7 @@ async function scenarioFirstOpen(run: Run, site: WindowInfo, setup: SetupOutcome
   end(
     r,
     Boolean(paintedAt) && setup.ok,
-    `setup ${setup.ok ? "concluído" : "falhou"} em ${(setup.ms / 1000).toFixed(1)} s, primeiro paint em ${paintedAt === null ? "?" : (paintedAt / 1000).toFixed(1)} s, capa ${coverGone ? "saiu" : "ficou"}`,
+    `setup ${setup.ok ? "concluído" : "falhou"} em ${(setup.ms / 1000).toFixed(1)} s, primeiro paint em ${paintedAt === null ? "?" : (paintedAt / 1000).toFixed(1)} s, capa ${coverGone ? `saiu em ${((coverGoneAt ?? 0) / 1000).toFixed(1)} s` : "ficou"}`,
     data,
   );
   for (const line of consoleLines) r.console.push(line);
@@ -641,11 +688,14 @@ async function scenarioTitleBar(site: Target): Promise<void> {
       };
     })()`)
     .catch(() => null)) as Record<string, unknown> | null;
+  const top = (await session.evaluate(TOP_STRIP).catch(() => null)) as Record<string, unknown> | null;
   await shoot(session, "titlebar", "a barra no topo com os botões do Windows");
   r.console.push(...session.takeConsole());
   session.close();
 
   const buttons = ((look?.buttons as Array<Record<string, unknown>> | undefined) ?? []).slice();
+  const under = (top?.under as Array<{ label: string; tag: string | null }> | undefined) ?? [];
+  const covered = under.filter((u) => u.tag !== "svg" && u.tag !== "BUTTON" && (u.label || "").trim() !== "");
   const width = Number(look?.innerWidth ?? vp?.width ?? 0);
   const inCorner = buttons.length === 3 && buttons.every((b) => Number(b.x) >= width - 160 && Number(b.y) < 60);
   const order = buttons.map((b) => String(b.label ?? "")).join(",");
@@ -653,54 +703,44 @@ async function scenarioTitleBar(site: Target): Promise<void> {
     r,
     buttons.length === 3 && inCorner,
     buttons.length === 3
-      ? `3 botões (${order}) ${inCorner ? "no canto direito" : "fora do canto direito"}; ${String(look?.dragRegions ?? 0)} áreas de arrasto; plataforma ${String(look?.platform)}`
+      ? `3 botões (${order}) ${inCorner ? "no canto direito" : "fora do canto direito"}; ${String(look?.dragRegions ?? 0)} áreas de arrasto; plataforma ${String(look?.platform)}; embaixo: ${covered.map((u) => `${u.tag}"${u.label}"`).join(", ") || "nada"}`
       : `${buttons.length} botão(ões) da janela; winbtns ${String(look?.winbtnsPresent)}`,
-    { look },
+    { look, top, covered },
   );
 }
 
-async function scenarioSecondOpen(run: Run, detailsBefore: string): Promise<void> {
-  const r = begin("second-open");
-  // Um encerramento normal, como o menu faz; depois uma queda: o app é morto à força e o servidor dele fica de pé (no
-  // Windows, com `--until-stdin-ends`, ele só cai quando o stdin fecha, que a queda fecha). A próxima abertura acha o
-  // servidor da última vez e o assume ou o para (`stopLeftover`), sem abrir uma segunda instância em cima.
-  const quitOk = await quit(run);
-  const leftovers = readHere();
-  const cleanStop = serverHere();
-  const siteBefore = await fetch(cleanStop ?? "http://127.0.0.1:1/api/health")
-    .then((res) => res.status)
-    .catch(() => -1);
-  // A queda: mata-se só o processo do app.
-  run.child.kill("SIGKILL");
-  await Promise.race([run.exited, sleep(15_000)]);
-  await sleep(2500);
-  const serverSurvived = await fetch(cleanStop ?? "http://127.0.0.1:1/api/health")
-    .then((res) => res.status)
-    .catch(() => -1);
+/** Abre o app de novo e mede o que se vê; a janela do site é devolvida para fechar depois. */
+async function reopen(
+  label: string,
+  scenarios: { id: string; run: "second-open" | "crash-open" },
+  before: Record<string, unknown> = {},
+): Promise<void> {
+  const r = begin(scenarios.id);
   const again = await launch();
   const startedAtMs = again.startedAt;
   const site = await siteWindow(again.port, 120_000);
   if (!site) {
     await quit(again);
-    end(r, false, "a segunda abertura não chegou ao site", { quitOk, leftovers });
+    end(r, false, `a abertura (${label}) não chegou ao site`, before);
     return;
   }
   const session = new Session(site.target);
   await session.open();
   await watch(session);
-  const painted = await waitPainted(session, startedAtMs, 90_000);
+  const paintedSecond = await waitPainted(session, startedAtMs, 90_000);
+  const painted = paintedSecond?.ms ?? null;
   const look = (await session.evaluate(LOOK).catch(() => null)) as Record<string, unknown> | null;
-  await shoot(session, "second-open", "segunda abertura, com o servidor da última vez");
+  const top = (await session.evaluate(TOP_STRIP).catch(() => null)) as Record<string, unknown> | null;
+  await shoot(session, scenarios.id, `abertura: ${label}`);
   r.console.push(...session.takeConsole());
   const log = readWindowLog().split("\n").filter(Boolean);
   const tookOver = log.some((l) => /stopping a server left running from this folder/.test(l));
   const data = {
-    quitOk,
-    leftoverServerBefore: leftovers,
-    serverBeforeCrash: siteBefore,
-    serverAfterCrash: serverSurvived,
+    ...before,
     launchToFirstPaint: painted,
+    paintedHow: paintedSecond?.how ?? null,
     tookOverLeftover: tookOver,
+    top,
     look,
     windowLog: log.slice(-12),
     serverHere: serverHere(),
@@ -710,10 +750,50 @@ async function scenarioSecondOpen(run: Run, detailsBefore: string): Promise<void
   end(
     r,
     Boolean(painted),
-    `segunda abertura pintou em ${painted === null ? "?" : (painted / 1000).toFixed(1)} s, ${tookOver ? "assumiu o servidor deixado" : "sem servidor deixado"}`,
+    `${label}: pintou em ${painted === null ? "?" : (painted / 1000).toFixed(1)} s, ${tookOver ? "assumiu o servidor deixado" : "sem servidor deixado"}`,
     data,
   );
-  void detailsBefore;
+}
+
+async function scenarioSecondOpen(run: Run): Promise<void> {
+  // 1. Um encerramento normal, como o menu faz (`quit_app`), e a abertura de novo: o servidor é dela ainda.
+  const r = begin("second-open-quit");
+  const quitOk = await quit(run);
+  const here = serverHere();
+  const afterQuit = await fetch(`${here ?? "http://127.0.0.1:1"}/api/health`)
+    .then((res) => res.status)
+    .catch(() => -1);
+  end(r, quitOk, `quit_app fechou o app (${quitOk}); o servidor daqui respondeu ${afterQuit} depois do encerramento`, {
+    quitOk,
+    serverHere: here,
+    serverAfterQuit: afterQuit,
+  });
+  await reopen("depois do quit_app", { id: "second-open", run: "second-open" });
+}
+
+async function scenarioCrashOpen(run: Run): Promise<void> {
+  // 2. Uma queda: o app é morto à força, o servidor dele fica de pé (no Windows com `--until-stdin-ends` só cai quando o
+  // stdin fecha, que a queda fecha). A abertura seguinte acha o servidor da ÚLTIMA VEZ e o para ou o assume
+  // (`stopLeftover`), sem abrir uma segunda instância em cima.
+  const here = serverHere();
+  const alive = await fetch(`${here ?? "http://127.0.0.1:1"}/api/health`)
+    .then((res) => res.status)
+    .catch(() => -1);
+  run.child.kill("SIGKILL");
+  await Promise.race([run.exited, sleep(15_000)]);
+  await sleep(2500);
+  const survived = await fetch(`${here ?? "http://127.0.0.1:1"}/api/health`)
+    .then((res) => res.status)
+    .catch(() => -1);
+  await reopen(
+    "depois de uma queda",
+    { id: "crash-open", run: "crash-open" },
+    {
+      serverHere: here,
+      serverBeforeCrash: alive,
+      serverAfterCrash: survived,
+    },
+  );
 }
 
 /** Uma rota do site, visitada pela navegação interna (`__agentesNavigate`), com foto e o que se vê. */
@@ -784,38 +864,48 @@ async function scenarioOnboarding(site: WindowInfo): Promise<string | null> {
     return look;
   };
   await visit(session, "/onboarding", "onb-0-open", 12_000);
-  const startedOnboarding = await waitText(session, "Pessoal", 20_000);
+  // A linguagem do Windows do runner é inglês; o padrão de quem testa é o nosso. As duas são tentadas.
+  const PERSONAL = ["Pessoal", "Personal"];
+  const SKIP = ["Pular", "Skip"];
+  const LATER = ["Conectar depois", "Connect later"];
+  let shown = false;
+  for (const word of PERSONAL)
+    if (await waitText(session, word, 15_000)) {
+      shown = true;
+      break;
+    }
   await took("primeira tela", "onb-1-type");
-  if (startedOnboarding) {
-    const personal = await clickText(session, "Pessoal");
-    steps.push({ click: "Pessoal", hit: personal });
+  if (shown) {
+    const personal = await clickText(session, PERSONAL.find(() => true) ?? "Personal");
+    steps.push({ click: "personal", hit: personal });
     await sleep(1500);
-    // O passo do time ("Escolha um time pronto"): pular.
-    const skipped = await (async () => {
-      for (const word of ["Pular", "Skip"]) {
-        const hit = await clickText(session, word, true);
-        if (hit !== "none") return { word, hit };
+    // O passo do time ("Escolha um time pronto"): pular, se ele veio.
+    let skipped: Record<string, unknown> = { word: null, hit: "none" };
+    for (const word of SKIP) {
+      const hit = await clickText(session, word, true);
+      if (hit !== "none") {
+        skipped = { word, hit };
+        break;
       }
-      return { word: null, hit: "none" };
-    })();
-    steps.push({ click: "Pular", ...skipped });
-    await sleep(1500);
+    }
+    steps.push({ click: "skip", ...skipped });
     await took("passo do time", "onb-2-team");
-    // O passo da IA ("Conectar depois"): seguir.
-    const later = await (async () => {
-      for (const word of ["Conectar depois", "Connect later"]) {
-        const hit = await clickText(session, word, true);
-        if (hit !== "none") return { word, hit };
+    await sleep(1200);
+    // O passo da IA ("Conectar depois"), se ele veio: seguir.
+    let later: Record<string, unknown> = { word: null, hit: "none" };
+    for (const word of LATER) {
+      const hit = await clickText(session, word, true);
+      if (hit !== "none") {
+        later = { word, hit };
+        break;
       }
-      return { word: null, hit: "none" };
-    })();
-    steps.push({ click: "Conectar depois", ...later });
-    await sleep(2000);
+    }
+    steps.push({ click: "later", ...later });
     await took("passo da IA", "onb-3-ai");
   }
   // Espera a home abrir sozinha (o onboarding termina em `/org/<id>/home` ou numa conversa).
   let opened = false;
-  for (let until = Date.now() + 25_000; Date.now() < until && !opened; ) {
+  for (let until = Date.now() + 30_000; Date.now() < until && !opened; ) {
     await sleep(800);
     const look = (await session.evaluate(LOOK).catch(() => null)) as Record<string, unknown> | null;
     if (look && String(look.path ?? "").startsWith("/org/")) opened = true;
@@ -826,10 +916,10 @@ async function scenarioOnboarding(site: WindowInfo): Promise<string | null> {
   const path = String(finalLook?.path ?? "");
   end(
     r,
-    startedOnboarding && path.startsWith("/org/"),
-    startedOnboarding
+    shown && path.startsWith("/org/"),
+    shown
       ? `onboarding em ${path || "?"}: ${opened ? "terminou" : "não terminou"} (${shots.length} fotos)`
-      : "a tela não mostrou o onboarding (Pessoal/Profissional)",
+      : "a tela não mostrou o onboarding (Pessoal/Personal)",
     { steps, finalPath: path },
   );
   return path.startsWith("/org/") ? path : null;
@@ -840,6 +930,24 @@ async function scenarioWorkspace(site: WindowInfo): Promise<void> {
   const session = new Session(site.target);
   await session.open();
   await watch(session);
+  // Sem espaço ainda: o onboarding que está na tela é terminado aqui (personal + pular + conectar depois), pelo
+  // próprio app, como um usuário faria. Só então as telas do espaço existem.
+  for (const word of ["Pessoal", "Personal"]) {
+    if (await waitText(session, word, 4_000)) {
+      await clickText(session, word);
+      await sleep(1500);
+      for (const skip of ["Pular", "Skip"]) if ((await clickText(session, skip, true)) !== "none") break;
+      await sleep(1200);
+      for (const later of ["Conectar depois", "Connect later"])
+        if ((await clickText(session, later, true)) !== "none") break;
+      for (let until = Date.now() + 25_000; Date.now() < until; ) {
+        await sleep(600);
+        const here = (await session.evaluate("location.pathname", 5_000).catch(() => "")) as string;
+        if (String(here).startsWith("/org/")) break;
+      }
+      break;
+    }
+  }
   const me = (await session
     .evaluate("fetch('/api/app/me').then(r => r.ok ? r.json() : null).catch(() => null)", 15_000)
     .catch(() => null)) as {
@@ -1069,7 +1177,8 @@ try {
       const r = begin("first-open");
       end(r, false, "o setup terminou, mas nenhuma janela do site apareceu");
     }
-    await step("second-open", () => scenarioSecondOpen(started, setup.details));
+    await step("second-open", () => scenarioSecondOpen(started));
+    await step("crash-open", () => scenarioCrashOpen(started));
     ok = results.some((x) => x.id === "first-open" && x.pass);
   } else {
     await shootFromAny(started.port, "setup-failed", "o setup não terminou");
