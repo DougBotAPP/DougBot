@@ -3364,6 +3364,8 @@ export const ptBRRest = {
         paperclip: "Arraste a pasta do pacote (a que tem o COMPANY.md), solte um .zip dela ou cole o link do GitHub.",
         agenteschat:
           "No outro workspace: Configurações → Importar e exportar → Baixar o arquivo. Depois é só soltar o .json aqui.",
+        "agentes-chat":
+          "No agentes.chat: Configurações → Importar e exportar → Baixar o arquivo. Depois é só soltar o .json aqui.",
       },
       whereOther: "Baixe o arquivo do outro workspace e solte o .json aqui.",
       whereOtherLink: "Baixar de {{org}}",

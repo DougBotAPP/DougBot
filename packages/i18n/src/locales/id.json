@@ -7419,7 +7419,8 @@
         "hermes": "Di terminal, jalankan `hermes profile export` dengan nama profilnya lalu letakkan .tar.gz di sini. Atau seret folder `~/.hermes` untuk membawa semua profil.",
         "openclaw": "Seret seluruh folder `~/.openclaw` (membawa semua agen) atau satu ruang kerja saja. Di Mac, ⌘⇧. menampilkan folder tersembunyi di pemilih file.",
         "paperclip": "Seret folder paket (yang berisi COMPANY.md), letakkan .zip-nya, atau tempel tautan GitHub-nya.",
-        "agenteschat": "Di ruang kerja lain: Pengaturan → Impor dan ekspor → Unduh file. Lalu letakkan .json di sini."
+        "agenteschat": "Di ruang kerja lain: Pengaturan → Impor dan ekspor → Unduh file. Lalu letakkan .json di sini.",
+        "agentes-chat": "Di agentes.chat: Pengaturan → Impor dan ekspor → Unduh file. Lalu letakkan .json di sini."
       },
       "whereOther": "Unduh file dari workspace lain dan letakkan .json di sini.",
       "whereOtherLink": "Unduh dari {{org}}",

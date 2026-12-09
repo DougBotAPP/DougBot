@@ -276,7 +276,7 @@ export function useImportFlow(orgId: string | null) {
       setReport(null);
       setCopyFiles(parsed.files.filter((f) => !f.skip).length <= MANY_FILES);
       setCopy(null);
-      setCard(bundleOrigin(bundle).card);
+      setCard(bundleOrigin(bundle, card).card);
     } catch (cause) {
       if (current()) setFailure({ from, step, cause });
     } finally {
@@ -292,7 +292,7 @@ export function useImportFlow(orgId: string | null) {
   const copyToDrive = async (files: AgentFile[], bundle: MigrationBundle, before: FilesCopy | null = null) => {
     if (!orgId) return;
     const mine = run.current;
-    const app = bundleOrigin(bundle).app ?? bundle.source.name;
+    const app = bundleOrigin(bundle, card).app ?? bundle.source.name;
     const total = files.filter((f) => !f.skip && agentIds.current.has(f.agent)).length;
     setCopy({ done: 0, total, running: true, result: before });
     const now = await copyAgentFiles(
@@ -1026,7 +1026,7 @@ export function Preview({
   );
   if (!planned) return null;
   const { bundle, items, skipped, junk } = planned;
-  const origin = bundleOrigin(bundle);
+  const origin = bundleOrigin(bundle, flow.card);
   const applying = flow.progress !== null;
   const picks = picksOf(items, flow.pick, blocked);
   const summary = kindsLine(t, (kind) => items.filter((i) => i.kind === kind && i.action !== "skip").length);

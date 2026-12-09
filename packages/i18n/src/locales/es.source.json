@@ -18832,6 +18832,9 @@
   "onboarding.import.where.agenteschat": {
     "value": "In the other workspace: Settings → Import and export → Download the file. Then drop the .json here."
   },
+  "onboarding.import.where.agentes-chat": {
+    "value": "In agentes.chat: Settings → Import and export → Download the file. Then drop the .json here."
+  },
   "onboarding.import.whereOther": {
     "value": "Download the file from the other workspace and drop the .json here."
   },

@@ -8002,7 +8002,8 @@
         "hermes": "Dans un terminal, lancez `hermes profile export` avec le nom du profil et déposez le .tar.gz ici. Ou faites glisser le dossier `~/.hermes` pour amener tous les profils.",
         "openclaw": "Faites glisser tout le dossier `~/.openclaw` (il amène tous les agents) ou un seul workspace. Sur Mac, ⌘⇧. affiche les dossiers cachés dans le sélecteur de fichiers.",
         "paperclip": "Faites glisser le dossier du paquet (celui qui contient COMPANY.md), déposez-en un .zip ou collez son lien GitHub.",
-        "agenteschat": "Dans l'autre espace de travail : Paramètres → Importer et exporter → Télécharger le fichier. Puis déposez le .json ici."
+        "agenteschat": "Dans l'autre espace de travail : Paramètres → Importer et exporter → Télécharger le fichier. Puis déposez le .json ici.",
+        "agentes-chat": "Dans agentes.chat : Paramètres → Importer et exporter → Télécharger le fichier. Puis déposez le .json ici."
       },
       "whereOther": "Téléchargez le fichier depuis l'autre workspace et déposez le .json ici.",
       "whereOtherLink": "Télécharger depuis {{org}}",

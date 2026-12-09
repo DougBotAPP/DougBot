@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { BRAND_NAME, brandText, brandTree, STRINGS } from "../src";
-import { UPSTREAM_NAME } from "../src/brand";
+import { KEPT_KEYS, UPSTREAM_NAME } from "../src/brand";
 import { appDocsUrl, BRAND_SITE, DOWNLOAD_URL } from "../src/docs";
 import { loadStrings } from "../src/load";
 import { LOCALE_CODES } from "../src/locale";
@@ -11,6 +11,12 @@ function leaves(node: unknown, path = ""): [string, string][] {
   if (!node || typeof node !== "object") return [];
   return Object.entries(node).flatMap(([key, value]) => leaves(value, path ? `${path}.${key}` : key));
 }
+
+/**
+ * Where the original project's name stays (`KEPT_KEYS`): the license's attribution, and agentes.chat's own import card,
+ * which names that product as the one the file comes from.
+ */
+const kept = (path: string) => [...KEPT_KEYS].some((key) => path.endsWith(key));
 
 describe("this instance's name (DougBot)", () => {
   test("the product's name becomes ours, as a word", () => {
@@ -59,20 +65,16 @@ describe("this instance's name (DougBot)", () => {
     expect(brandTree(same)).toBe(same);
   });
 
-  test("no string of the apps names the original project, in any language, but the license's attribution", () => {
+  test("no string of the apps names the original project, in any language, but where it is kept", () => {
     for (const code of LOCALE_CODES) {
-      const named = leaves(STRINGS[code]).filter(
-        ([path, text]) => !path.endsWith("settings.about.basedOn") && brandText(text) !== text,
-      );
+      const named = leaves(STRINGS[code]).filter(([path, text]) => !kept(path) && brandText(text) !== text);
       expect({ code, named }).toEqual({ code, named: [] });
     }
   });
 
   test("the strings an app loads come under our name too", async () => {
     for (const code of LOCALE_CODES) {
-      const named = leaves(await loadStrings[code]()).filter(
-        ([path, text]) => !path.endsWith("settings.about.basedOn") && brandText(text) !== text,
-      );
+      const named = leaves(await loadStrings[code]()).filter(([path, text]) => !kept(path) && brandText(text) !== text);
       expect({ code, named }).toEqual({ code, named: [] });
     }
   });
