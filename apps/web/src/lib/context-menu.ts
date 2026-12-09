@@ -110,6 +110,8 @@ export interface OpenMenu {
   /** With a height, `y` is the top of the line of text under the pointer: the menu opens under it or over it. */
   height?: number;
   entries: MenuEntry[];
+  /** What the keys were on when they opened it: they go back to it when it closes (`MenuAt`'s `opener`). */
+  opener?: HTMLElement | null;
 }
 
 type CaretAt = {
@@ -160,7 +162,13 @@ const tauriInvoke = (): Invoke | null => {
 
 let show: ((menu: OpenMenu | null) => void) | null = null;
 let lazyHostReady = false;
-let pendingOpen: { x: number; y: number; raw: MenuEntry[]; target?: EventTarget | null } | null = null;
+let pendingOpen: {
+  x: number;
+  y: number;
+  raw: MenuEntry[];
+  target?: EventTarget | null;
+  opener?: HTMLElement | null;
+} | null = null;
 const demandListeners = new Set<() => void>();
 let seq = 0;
 /** The system's menu answers with its token and the chosen id (menus.ts); older menus are ignored. */
@@ -188,7 +196,7 @@ export function setMenuHost(host: ((menu: OpenMenu | null) => void) | null) {
     const queued = pendingOpen;
     if (queued) {
       pendingOpen = null;
-      openContextMenu(queued.x, queued.y, queued.raw, queued.target);
+      openContextMenu(queued.x, queued.y, queued.raw, queued.target, queued.opener);
     }
   } else delete w.__agentesContextMenu;
 }
@@ -202,8 +210,18 @@ export function setMenuReporter(next: typeof reporter) {
   reporter = next;
 }
 
-/** `target`: what the right click landed on; with it the menu ends in the report entry. A button's menu has none. */
-export function openContextMenu(x: number, y: number, raw: MenuEntry[], target?: EventTarget | null) {
+/**
+ * `target`: what the right click landed on; with it the menu ends in the report entry. A button's menu has none.
+ * `opener`: what the keys were on when they opened it (the menu key on a thing, a button), which gets them back when
+ * it closes (ui-polish rule 75). The system's menu never takes them.
+ */
+export function openContextMenu(
+  x: number,
+  y: number,
+  raw: MenuEntry[],
+  target?: EventTarget | null,
+  opener?: HTMLElement | null,
+) {
   const report = reporter;
   // Read now: choosing an entry may drop the selection.
   const selected = target ? selectedTextAt(target) : "";
@@ -229,17 +247,21 @@ export function openContextMenu(x: number, y: number, raw: MenuEntry[], target?:
     systemToken = ++seq;
     systemRuns = runs;
     // The system couldn't draw it: ours instead, never nothing.
-    void invoke("context_menu", { token: systemToken, items }).catch(() => show?.({ key: ++seq, x, y, entries }));
+    void invoke("context_menu", { token: systemToken, items }).catch(() =>
+      show?.({ key: ++seq, x, y, entries, opener }),
+    );
     return;
   }
   if (!show && lazyHostReady) {
-    pendingOpen = { x, y, raw, target };
+    pendingOpen = { x, y, raw, target, opener };
     for (const listener of demandListeners) listener();
     return;
   }
   // On a thing's text, beside the line pointed at, never over it (the system's menus sit under the pointer's tip).
   const line = target ? lineUnder(x, y, target) : null;
-  show?.(line ? { key: ++seq, x, y: line.top, height: line.height, entries } : { key: ++seq, x, y, entries });
+  show?.(
+    line ? { key: ++seq, x, y: line.top, height: line.height, entries, opener } : { key: ++seq, x, y, entries, opener },
+  );
 }
 
 /** Things with their own menu (a message, a channel) get it on right click, in the browser too. */

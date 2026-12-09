@@ -444,6 +444,55 @@ The phone app and the site's own Conversas in a phone's browser (`HomeRoster`) a
 window, collapsed as a column of faces, and as the desktop app's drawer in a narrow window. Held by
 `apps/web/test/lab-side.test.tsx`, `lab-shape.test.tsx`, `lab-glass-css.test.ts` and `qa-polish-css.test.ts`.
 
+## Addendum 2026-12-08: the pinned faces, moved by hand
+
+The owner, on the strip of pinned faces: drag a face from one side to the other to change their places, and the same
+down or up. Read as three moves, all in the lab's sidebar on Todas at rest, where the strip is
+(`apps/web/src/components/lab/side-drag.ts`, wired in `LabShell.tsx`):
+
+1. **Along the strip, a face takes another place.** The order is the person's own and free across kinds: a person may
+   stand before an agent, a group between two agents. For whoever arranges theirs it replaces "in the order of the pins
+   (agents, people, groups)" of the addendum above. A strip nobody arranged keeps that order.
+2. **Down onto the list, a face leaves the pinned** and is a row again, where who spoke last puts it.
+3. **Up onto the strip, a conversation's row is pinned at the place it is let go.** A kind that already holds its five
+   (`SIDEBAR_PIN_LIMIT`) says so under the held face and opens no place. With nothing pinned the strip is there with no
+   face, out of the layout, and opens for a row held over the top of the list.
+
+The list itself is not arranged by hand: its order is who spoke last. That is the reading of "the same down or up" not
+taken.
+
+**What is stored.** One more field of the person's saved view, `SidebarView.pinOrder`: the pinned conversations' keys
+(`a:<agent id>`, `p:<user id>`, `c:<channel id>`) in the strip's order, only of what `pins` holds. No migration: it
+lives in the JSON the view already was. A pin with no place stands before the placed ones in the kinds' order, which
+is the whole order while the list is empty (`pinnedOrder`). The first move gives every pin a place (`movePin`,
+`pinAt`), taking one off leaves the others where they are (`unpinKey`), and a pin with no conversation to show keeps
+its place though the strip leaves it out (`placeAmong`), all in `packages/client/src/lib/sidebar-view.ts`. The server
+keeps each key once and only of what is pinned (`pinOrderOf` in `packages/engine/src/sidebar-items.ts`), and an app
+that doesn't send the field (an older phone) keeps the saved order, read against the pins it sent.
+
+**How it moves.** No library, as the house's other drags (`queue-drag.ts`): pointer events, 5 px of slop so a click
+stays a click, the mouse and the pen only. The real face follows the pointer, never a copy (an agent's face is a living
+canvas a clone would not draw), the others glide to make room, a quiet plate shows where it would land (ui-polish 6c)
+and a label under the held face says what letting go there does ("Fixar no topo", "Tirar do topo", or why not). Let
+go, the face glides to its place and the page takes over in that frame, so nothing jumps. Esc, a lost window or a
+cancelled pointer put everything back, and the release after it is no click. Near the list's top or bottom edge the
+list scrolls under a held face. With reduced motion nothing glides.
+
+**Without a mouse.** A finger held on a face opens its menu, and so does the keyboard's menu key. "Mover para a
+esquerda", "Mover para a direita" and "Tirar do topo" there are the same moves, the first and the last face having
+nowhere to go on their side. A menu the keys opened gives them back to the face it was opened on when it closes, moved
+or not, so the next move is the same keys again (`MenuAt`'s `opener`, the fifth argument of `openContextMenu`). The
+same now holds wherever the menu key opens a thing's menu and for a button's menu (the sidebar's sections, the roles'
+grip, a sheet's tab). A right click names no opener and leaves the page's focus as it is.
+
+The collapsed bar shows the same order. The phone app and the site's Conversas at a phone's width are unchanged, and
+their lists don't follow the strip's order yet.
+
+Held by `apps/web/test/side-drag.test.ts` (the hand), `lab-side.test.tsx` (the page, the menu and the keys),
+`pinned-drag-css.test.ts` (the stylesheet), `packages/client/test/sidebar-view.test.ts` (the order),
+`apps/server/test/sidebar-items.test.ts` (what is saved) and `packages/ui/test/menu-at.test.tsx` (the keys given
+back). ui-polish 74 and 75.
+
 ## Addendum 2026-12-08: the rail of pages without its pill
 
 The owner, on a screenshot of the rail: smaller and cleaner. Of four drawn options the one chosen keeps what the rail

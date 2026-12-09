@@ -43,6 +43,7 @@ import { can, makesAgents } from "@dougbot/client/lib/permissions";
 import { railSplit } from "@dougbot/client/lib/rail-pages";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { shownName } from "@dougbot/client/lib/shown-name";
+import { pinOfKey, placeAmong } from "@dougbot/client/lib/sidebar-view";
 import { badgeCount, looksUnread } from "@dougbot/client/lib/unread";
 import { whatsappShown, whatsappWaiting } from "@dougbot/client/lib/whatsapp-shown";
 import {
@@ -121,6 +122,7 @@ import { useSlidingIndicator, useSpecularPointer } from "./lab-motion";
 import { RailSetupDialog } from "./RailSetup";
 import { RailUsage } from "./RailUsage";
 import { RailWallet } from "./RailWallet";
+import { attachSideDrag, type SideDrag, type SideDragOptions } from "./side-drag";
 
 /** What the list shows: everything, or one kind. */
 type Kind = "all" | "agents" | "people" | "groups";
@@ -147,6 +149,15 @@ const TAB_FADE = 32;
 /** Which pins list holds a row (`SidebarView.pins`). */
 const PIN_KIND = { agent: "agents", person: "people", group: "channels" } as const;
 const idOfKey = (key: string) => key.slice(2);
+
+/** A drag's answers until the sidebar's own are in place (its first layout effect): nothing moves. */
+const NO_DRAG: SideDragOptions = {
+  hasRoom: () => false,
+  label: () => "",
+  onMove: () => {},
+  onPin: () => {},
+  onUnpin: () => {},
+};
 
 /** "14:32" today, "26 nov" before. */
 function when(language: string, iso: string) {
@@ -208,7 +219,7 @@ export function LabSidebar() {
   const [creatingChannel, setCreatingChannel] = useState(false);
   const [folderDialog, setFolderDialog] = useState<FolderDialog | null>(null);
   const newAgent = useNewAgent();
-  const { view, setView, pins, toggle } = useSidebarPins();
+  const { view, setView, toggle, order, move, pinAt, unpin, hasRoom } = useSidebarPins();
   const folders = view.folders ?? [];
   const setFolders = (change: (now: SidebarFolder[]) => SidebarFolder[]) =>
     setView((now) => ({ ...now, folders: change(now.folders ?? []) }));
@@ -346,11 +357,9 @@ export function LabSidebar() {
   const everyRow = [...agentRows, ...personRows, ...groupRows];
   const rows = everyRow.filter(keep);
   const unreadCount = everyRow.filter((r) => r.unread > 0).length;
-  const pinnedKeys = new Set<string>([
-    ...pins.agents.map((id) => `a:${id}`),
-    ...pins.people.map((id) => `p:${id}`),
-    ...pins.channels.map((id) => `c:${id}`),
-  ]);
+  // In the person's own order (`pinnedOrder`): the strip, the pinned on top of another tab and the collapsed rail
+  // all stand in it.
+  const pinnedKeys = new Set<string>(order);
   // One list as WhatsApp's (the owner, 29 November 2026): the Doug alone and large on top of Todas, then the pinned,
   // then everything by its last message, newest first, with no sections. A category is a tab: its rows alone.
   const doug = !unreadOnly && !openFolder ? rows.find((r) => r.doug) : undefined;
@@ -368,6 +377,10 @@ export function LabSidebar() {
   const strip = stripOn ? apart.pinned : [];
   const inList = stripOn ? apart.rest : listed;
   const pinnedOnTop = stripOn || apart.rest.length === 0 ? 0 : apart.pinned.length;
+  // The faces the strip shows, and a place among them as a place among every pin: one with no conversation to show
+  // keeps its own (`placeAmong`).
+  const shownPins = strip.map((r) => r.key);
+  const movePinned = (key: string, to: number) => move(key, placeAmong(order, shownPins, key, to));
   const nothing = !doug && listed.length === 0;
   const emptyWords =
     openFolder && !q && kind === "all"
@@ -409,9 +422,11 @@ export function LabSidebar() {
     );
   };
   // The same menu for a right click, the menu key and a finger held on a face (`openContextMenu` draws no submenu:
-  // the categories under their own heading). A pinned face in the strip has no "…", so this is its only menu.
+  // the categories under their own heading). A pinned face in the strip has no "…", so this is its only menu, and
+  // where the keys and a finger find what a drag does: a place to the left or to the right, and off the pinned.
   const rowEntries = (r: Row): MenuEntry[] => {
     const inFolder = folderOf(folders, r.key);
+    const at = shownPins.indexOf(r.key);
     return [
       { kind: "header", label: r.name },
       {
@@ -421,6 +436,26 @@ export function LabSidebar() {
         icon: "pin",
         run: () => toggle(PIN_KIND[r.kind], idOfKey(r.key)),
       },
+      ...(at >= 0 && shownPins.length > 1
+        ? ([
+            {
+              kind: "item",
+              id: "pin-left",
+              label: t("sidebarPins.moveLeft"),
+              icon: "chevronLeft",
+              disabled: at === 0,
+              run: () => movePinned(r.key, at - 1),
+            },
+            {
+              kind: "item",
+              id: "pin-right",
+              label: t("sidebarPins.moveRight"),
+              icon: "chevronRight",
+              disabled: at === shownPins.length - 1,
+              run: () => movePinned(r.key, at + 1),
+            },
+          ] satisfies MenuEntry[])
+        : []),
       { kind: "separator" },
       { kind: "header", label: t("lab.folders.moveTo") },
       ...folders.map(
@@ -485,6 +520,39 @@ export function LabSidebar() {
     menuOf.current = rowMenu;
     entriesOf.current = rowEntries;
   });
+  // The pinned faces, moved by hand (`side-drag.ts`): on Todas at rest, where the strip is. It listens on the list's
+  // scroller and asks here what it may do; once the strip shows what was let go, the hand's arrangement gives way.
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<SideDrag | null>(null);
+  const dragWith = useRef<SideDragOptions>(NO_DRAG);
+  useLayoutEffect(() => {
+    dragWith.current = {
+      hasRoom,
+      label: (what, key) =>
+        what === "full" ? t(`sidebarPins.full.${pinOfKey(key)?.kind ?? "agents"}`) : t(`sidebarPins.${what}`),
+      onMove: movePinned,
+      onPin: (key, to) => pinAt(key, placeAmong(order, shownPins, key, to)),
+      onUnpin: unpin,
+      tipGap: TIP_GAP,
+      edgeRoom: EDGE_ROOM,
+    };
+  });
+  const railed = !compact && collapsed;
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !stripOn || railed) return;
+    const drag = attachSideDrag(el, () => dragWith.current);
+    dragRef.current = drag;
+    return () => {
+      dragRef.current = null;
+      drag.detach();
+    };
+  }, [stripOn, railed]);
+  const stripKeys = shownPins.join(" ");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: whenever the strip's faces change, in the same frame.
+  useLayoutEffect(() => {
+    dragRef.current?.settle();
+  }, [stripKeys]);
   const renderMenu = useCallback((r: Row) => menuOf.current(r), []);
   const renderEntries = useCallback((r: Row) => entriesOf.current(r), []);
   const rowOf = (r: Row) => (
@@ -519,7 +587,7 @@ export function LabSidebar() {
   // Collapsed: the conversations as a column of faces (the owner, 28 November 2026), every one of them, in the list's
   // order with no search, filter or tab: the Doug, the pinned where the strip keeps them, then the rest by its last
   // message.
-  if (!compact && collapsed) {
+  if (railed) {
     const all = pinsApart(
       chatList(
         everyRow.filter((r) => !r.doug),
@@ -707,11 +775,13 @@ export function LabSidebar() {
         />
       </div>
 
-      <div className={cx("lab-side__scroll", listArrived && "ac-after-skeleton")}>
+      <div ref={scrollRef} className={cx("lab-side__scroll", listArrived && "ac-after-skeleton")}>
         {listLoading && <ConversationsLoading />}
         {doug && <DougHero row={doug} onPrefetch={prefetch} />}
-        {strip.length > 0 && <PinnedStrip rows={strip} onPrefetch={prefetch} entries={renderEntries} />}
-        {strip.length > 0 && inList.length > 0 && <hr className="lab-side__sep" />}
+        {/* On Todas the strip is there with nothing pinned too (out of sight, `data-empty`): where a row dragged up
+            is let go to pin it. Its hairline goes with it. */}
+        {stripOn && <PinnedStrip rows={strip} onPrefetch={prefetch} entries={renderEntries} />}
+        {stripOn && inList.length > 0 && <hr className="lab-side__sep" />}
         {inList.length > 0 && (
           <ul className="lab-side__list lab-side__list--all">
             {inList.flatMap((r, i) =>
@@ -1088,8 +1158,11 @@ function useHoldMenu(build: () => MenuEntry[]) {
 /**
  * What the person pinned, a strip of faces under the Doug (the owner, 8 December 2026): out of the list, each face
  * opening its conversation, its unread count on its corner, the open one on the list's plate, its name under it on
- * hover or the keys' focus (`RailLabel`). A face has no "…": its menu (unpin, category) opens on a right click, the
- * menu key or a finger held on it. The arrows move between the faces.
+ * hover or the keys' focus (`RailLabel`). A face has no "…": its menu (unpin, a place to the left or the right,
+ * category) opens on a right click, the menu key or a finger held on it. The arrows move between the faces. A mouse
+ * moves them by hand (`side-drag.ts`): along the strip to another place, down onto the list to take one off, and a
+ * row of the list up onto the strip to pin it there. With nothing pinned the strip is still there, out of sight
+ * (`data-empty`), for that row to land on.
  */
 const PinnedStrip = memo(
   PinnedStripView,
@@ -1125,7 +1198,13 @@ function PinnedStripView({
   };
   return (
     <>
-      <ul ref={stripRef} className="lab-side__pins" aria-label={t("lab.pinned")} onKeyDown={move}>
+      <ul
+        ref={stripRef}
+        className="lab-side__pins"
+        aria-label={t("lab.pinned")}
+        data-empty={rows.length === 0 || undefined}
+        onKeyDown={move}
+      >
         {rows.map((r) => (
           <PinnedFace key={r.key} row={r} onPrefetch={onPrefetch} entries={entries} />
         ))}
@@ -1162,6 +1241,7 @@ function PinnedFace({
     "data-unread": r.unread > 0,
     "aria-label": r.unread > 0 ? `${r.name} · ${badgeCount(r.unread)}` : r.name,
     "data-rail-label": r.name,
+    "data-no-tip": "",
     onMouseEnter: () => r.channelId && onPrefetch(r.channelId),
     onFocus: () => r.channelId && onPrefetch(r.channelId),
     onClick: () => r.channelId && markOpen(r.channelId),
@@ -1174,7 +1254,8 @@ function PinnedFace({
   };
   const face = <FaceWithCount row={r} face={rowFace(r, personShown?.presence ?? null)} />;
   return (
-    <li>
+    // `data-pin-key`: what a drag takes it by (`side-drag.ts`).
+    <li data-pin-key={r.key}>
       {r.agent ? (
         <Link {...common} to="/org/$orgId/dm/agent/$agentId" params={{ orgId: org.id, agentId: r.agent.id }}>
           {face}
@@ -1235,6 +1316,7 @@ function ConversationsRail({
         data-sidebar-toggle=""
         aria-label={t("shell.expandNav")}
         data-rail-label={t("shell.expandNav")}
+        data-no-tip=""
         onClick={onExpand}
       />
       <ul className="lab-side__rail-list" onKeyDown={move}>
@@ -1262,6 +1344,7 @@ function ConversationsRail({
             className="lab-side__new lab-side__rail-new"
             aria-label={t("lab.new")}
             data-rail-label={t("lab.new")}
+            data-no-tip=""
           />
         }
       >
@@ -1290,6 +1373,7 @@ function RailFace({ row: r, onPrefetch }: { row: Row; onPrefetch: (channelId: st
     "data-unread": r.unread > 0,
     "aria-label": r.unread > 0 ? `${r.name} · ${badgeCount(r.unread)}` : r.name,
     "data-rail-label": r.name,
+    "data-no-tip": "",
     onMouseEnter: () => r.channelId && onPrefetch(r.channelId),
     onFocus: () => r.channelId && onPrefetch(r.channelId),
     onClick: () => r.channelId && markOpen(r.channelId),
@@ -1372,7 +1456,8 @@ function ConversationRowView({
     </Link>
   );
   return (
-    <li className="lab-side__item">
+    // `data-row-key`: what a drag takes it by, up onto the pinned (`side-drag.ts`).
+    <li className="lab-side__item" data-row-key={r.key}>
       {link}
       <Menu
         align="end"
@@ -1523,6 +1608,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
             className="lab-rail__button"
             aria-label={p.aria ?? (p.count ? `${p.label} · ${p.count}` : p.label)}
             data-rail-label={p.label}
+            data-no-tip=""
           >
             {p.mark ?? <Icon name={p.icon} />}
             {p.count ? <span className="lab-rail__dot" aria-hidden="true" /> : null}
@@ -1539,6 +1625,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
               className="lab-rail__button"
               aria-label={t("shell.more")}
               data-rail-label={t("shell.more")}
+              data-no-tip=""
             >
               <Icon name="more" />
             </button>
@@ -1582,6 +1669,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
           className="lab-rail__button"
           aria-label={t("shell.settings")}
           data-rail-label={t("shell.settings")}
+          data-no-tip=""
         >
           <Icon name="cog" />
         </Link>
@@ -1591,6 +1679,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
           className="lab-rail__button"
           aria-label={unread > 0 ? t("shell.unreadNotifications", { count: unread }) : t("shell.notifications")}
           data-rail-label={t("shell.notifications")}
+          data-no-tip=""
         >
           <Icon name="bell" />
           {unread > 0 && <CountBadge className="lab-rail__count">{badgeCount(unread)}</CountBadge>}
@@ -1630,7 +1719,8 @@ type RailTip = { label: string; top: number; x: number; glide: boolean; on: bool
 
 /**
  * `left`: the pages' rail, its label on its left; `right`: the conversations' rail, on its right; `below`: the strip
- * of pinned faces, its label under the face and on its middle.
+ * of pinned faces, its label under the face and on its middle. What it names (`data-rail-label`) carries `data-no-tip`
+ * too: the name is said once, here, never again by the kit's tip over the same button (ui-polish rule 72).
  */
 function RailLabel({
   rail,
@@ -1648,6 +1738,8 @@ function RailLabel({
     let shown = false;
     const show = (target: EventTarget | null) => {
       const button = target instanceof Element ? target.closest<HTMLElement>("[data-rail-label]") : null;
+      // While a face is held (`side-drag.ts`) the label under it says what letting go does: no name beside it.
+      if (document.body.classList.contains("lab-side-dragging")) return hide();
       if (!button || !nav.contains(button) || button.getAttribute("aria-expanded") === "true") return hide();
       const box = button.getBoundingClientRect();
       const label = button.dataset.railLabel ?? "";

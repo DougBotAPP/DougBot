@@ -1,7 +1,22 @@
+import type { SidebarPins } from "@dougbot/client";
 import { keys, useAgentGroups, useChannels, useDms, useSetSidebarView, useSidebarView } from "@dougbot/client";
 import { hiddenAgentIds } from "@dougbot/client/lib/audience";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
-import { dayOnePins, type PinKind, pinsOf, SIDEBAR_VIEW_DEFAULT, togglePin } from "@dougbot/client/lib/sidebar-view";
+import {
+  dayOnePins,
+  movePin,
+  type PinKind,
+  type PinsChange,
+  pinAt,
+  pinKey,
+  pinnedOrder,
+  pinOfKey,
+  pinsOf,
+  SIDEBAR_PIN_LIMIT,
+  SIDEBAR_VIEW_DEFAULT,
+  togglePin,
+  unpinKey,
+} from "@dougbot/client/lib/sidebar-view";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
@@ -11,7 +26,8 @@ import { useDirectory } from "./useDirectory";
 
 /**
  * "Fixar no topo" (pins inside each sidebar section): what is pinned (on day one the person's own agents) and the menu
- * item that pins or unpins a row. Saved per person (`…/me/sidebar/view`).
+ * item that pins or unpins a row. Saved per person (`…/me/sidebar/view`). In the lab's sidebar the pinned are a strip
+ * of faces in the person's own order (`order`), changed by `move`, `pinAt` and `unpin`.
  */
 export function useSidebarPins() {
   const { t } = useTranslation();
@@ -46,14 +62,34 @@ export function useSidebarPins() {
     people: dir.members.map((m) => m.userId),
   };
   const pins = viewLoading ? { agents: [], channels: [], people: [] } : pinsOf(view, dayOne, known);
+  const order = pinnedOrder(pins, view.pinOrder);
+  const full = (kind: PinKind) => toast.show(t(`sidebarPins.full.${kind}`), "info");
   const toggle = (kind: PinKind, id: string) => {
     if (!togglePin(pins, kind, id)) {
-      toast.show(t(`sidebarPins.full.${kind}`), "info");
+      full(kind);
       return;
     }
+    const key = pinKey(kind, id);
     setView((now) => {
       const from = pinsOf(now, dayOne, known);
-      return { ...now, pins: togglePin(from, kind, id) ?? from };
+      // Taken off, it keeps no place in the strip's order: pinned again it stands where a new pin does.
+      return { ...now, pins: togglePin(from, kind, id) ?? from, pinOrder: now.pinOrder?.filter((k) => k !== key) };
+    });
+  };
+  /**
+   * A change to the strip, made from the view as it is when it is saved: nothing is sent when it changes nothing, and
+   * a list that holds the limit says so.
+   */
+  const change = (key: string, make: (pins: SidebarPins, order: readonly string[]) => PinsChange | "full" | null) => {
+    const tried = make(pins, view.pinOrder ?? []);
+    if (tried === "full") {
+      const pin = pinOfKey(key);
+      if (pin) full(pin.kind);
+    }
+    if (!tried || tried === "full") return;
+    setView((now) => {
+      const next = make(pinsOf(now, dayOne, known), now.pinOrder ?? []);
+      return next && next !== "full" ? { ...now, ...next } : now;
     });
   };
   return {
@@ -62,6 +98,19 @@ export function useSidebarPins() {
     pins,
     isPinned: (kind: PinKind, id: string) => pins[kind].includes(id),
     toggle,
+    /** What is pinned, as conversation keys (`a:`, `p:`, `c:`) in the order the strip of faces shows them. */
+    order,
+    /** A pinned conversation to another place of the strip (`to`: where it stands once there, 0 first). */
+    move: (key: string, to: number) => change(key, (p, o) => movePin(p, o, key, to)),
+    /** A conversation pinned at a place of the strip; its list's limit is said when it has no room. */
+    pinAt: (key: string, to: number) => change(key, (p, o) => pinAt(p, o, key, to)),
+    /** A conversation off the pinned, the others where they are. */
+    unpin: (key: string) => change(key, (p, o) => unpinKey(p, o, key)),
+    /** Whether a conversation not pinned yet has room in its list. */
+    hasRoom: (key: string) => {
+      const pin = pinOfKey(key);
+      return pin !== null && pins[pin.kind].length < SIDEBAR_PIN_LIMIT;
+    },
     /** "Fixar no topo" / "Tirar do topo" for a row's menus. */
     entry: (kind: PinKind, id: string): MenuEntry => ({
       kind: "item",

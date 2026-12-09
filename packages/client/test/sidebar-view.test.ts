@@ -1,13 +1,21 @@
 import { expect, test } from "bun:test";
 import {
   dayOnePins,
+  movePin,
+  pinAt,
+  pinKey,
+  pinnedOrder,
+  pinOfKey,
   pinsOf,
+  placeAmong,
   repinAgent,
+  SIDEBAR_PIN_LIMIT,
   SIDEBAR_VIEW_DEFAULT,
   sortAgents,
   splitPinned,
   togglePin,
   unpinAgents,
+  unpinKey,
 } from "../src/lib/sidebar-view";
 
 const agent = (id: string, name: string, ownerUserId: string | null = null) => ({ id, name, ownerUserId });
@@ -98,4 +106,159 @@ test("an agent put in a group by hand leaves the pins (it lands where it was dro
   expect(repinAgent(view, "b", 0)).toBe(view);
   const full = { ...view, pins: { ...view.pins, agents: ["a", "c", "d", "e", "f"] } };
   expect(repinAgent(full, "b", 1)).toBe(full);
+});
+
+/* The pinned faces, moved by hand (docs/adr/doug-0045-simple-mode.md, addendum 2026-12-08). */
+const PINS = { agents: ["a1", "a2"], channels: ["c1"], people: ["u1"] };
+
+test("a conversation's key names its pins list and its id, and nothing else does", () => {
+  expect(pinKey("agents", "a1")).toBe("a:a1");
+  expect(pinKey("people", "u1")).toBe("p:u1");
+  expect(pinKey("channels", "c1")).toBe("c:c1");
+  expect(pinOfKey("p:u-1")).toEqual({ kind: "people", id: "u-1" });
+  for (const junk of ["", "a", "a:", "x:a1", "ab:a1", "a1"]) expect(pinOfKey(junk)).toBeNull();
+});
+
+test("the strip's order: what was given a place keeps it, what has none stands before, in the kinds' order", () => {
+  // No order saved: agents, people, groups, each as its list has them (the strip as it was before one could be given).
+  expect(pinnedOrder(PINS)).toEqual(["a:a1", "a:a2", "p:u1", "c:c1"]);
+  expect(pinnedOrder({ agents: [], channels: [], people: [] }, ["a:a1"])).toEqual([]);
+  // A saved order is the strip's; a key of nothing pinned, or one said twice, holds no place.
+  const order = ["c:c1", "a:a2", "c:gone", "c:c1", "p:u1", "a:a1"];
+  expect(pinnedOrder(PINS, order)).toEqual(["c:c1", "a:a2", "p:u1", "a:a1"]);
+  // A pin made where no order is known (an older phone, "Fixar no topo") comes first, where the person looks.
+  const more = { ...PINS, agents: ["a3", "a1", "a2"], people: ["u2", "u1"] };
+  expect(pinnedOrder(more, order)).toEqual(["a:a3", "p:u2", "c:c1", "a:a2", "p:u1", "a:a1"]);
+});
+
+test("a pinned face moved by hand goes where it was put, whatever its kind, and each list follows the strip", () => {
+  // The group before the agents: the lists hold the same pins, the order says where each stands.
+  expect(movePin(PINS, [], "c:c1", 0)).toEqual({ pins: PINS, pinOrder: ["c:c1", "a:a1", "a:a2", "p:u1"] });
+  // An agent past another: the agents' own list turns with the strip, so every reader of it agrees.
+  expect(movePin(PINS, [], "a:a1", 1)).toEqual({
+    pins: { ...PINS, agents: ["a2", "a1"] },
+    pinOrder: ["a:a2", "a:a1", "p:u1", "c:c1"],
+  });
+  // To the end, and no further.
+  expect(movePin(PINS, [], "a:a1", 3)?.pinOrder).toEqual(["a:a2", "p:u1", "c:c1", "a:a1"]);
+  expect(movePin(PINS, [], "a:a1", 99)?.pinOrder).toEqual(["a:a2", "p:u1", "c:c1", "a:a1"]);
+  expect(movePin(PINS, [], "c:c1", -4)?.pinOrder).toEqual(["c:c1", "a:a1", "a:a2", "p:u1"]);
+  // From an order already given.
+  expect(movePin(PINS, ["c:c1", "a:a2", "p:u1", "a:a1"], "p:u1", 0)?.pinOrder).toEqual([
+    "p:u1",
+    "c:c1",
+    "a:a2",
+    "a:a1",
+  ]);
+  // Where it is already, not pinned, or no conversation at all: nothing to save.
+  expect(movePin(PINS, [], "a:a1", 0)).toBeNull();
+  expect(movePin(PINS, [], "a:zz", 0)).toBeNull();
+  expect(movePin(PINS, [], "junk", 0)).toBeNull();
+  expect(movePin({ agents: [], channels: [], people: [] }, [], "a:a1", 0)).toBeNull();
+});
+
+test("every move of every pin keeps the same pins, each once, with the moved one where it was put", () => {
+  const keys = pinnedOrder(PINS);
+  for (const key of keys)
+    for (let to = 0; to < keys.length; to++) {
+      const moved = movePin(PINS, [], key, to);
+      if (keys.indexOf(key) === to) {
+        expect(moved).toBeNull();
+        continue;
+      }
+      if (!moved) throw new Error(`${key} to ${to} wasn't moved`);
+      expect(moved.pinOrder[to]).toBe(key);
+      expect([...moved.pinOrder].sort()).toEqual([...keys].sort());
+      expect(moved.pinOrder.filter((k) => k !== key)).toEqual(keys.filter((k) => k !== key));
+      // The strip read back from what is saved is the strip that was made.
+      expect(pinnedOrder(moved.pins, moved.pinOrder)).toEqual(moved.pinOrder);
+      expect(pinnedOrder(moved.pins)).toHaveLength(keys.length);
+    }
+});
+
+test("a conversation pinned at a place of the strip stands there; a full list refuses it", () => {
+  expect(pinAt(PINS, [], "a:a3", 2)).toEqual({
+    pins: { ...PINS, agents: ["a1", "a2", "a3"] },
+    pinOrder: ["a:a1", "a:a2", "a:a3", "p:u1", "c:c1"],
+  });
+  expect((pinAt(PINS, [], "p:u2", 0) as { pinOrder: string[] }).pinOrder).toEqual([
+    "p:u2",
+    "a:a1",
+    "a:a2",
+    "p:u1",
+    "c:c1",
+  ]);
+  // At the end, and no further.
+  expect((pinAt(PINS, [], "c:c2", 99) as { pinOrder: string[] }).pinOrder).toEqual([
+    "a:a1",
+    "a:a2",
+    "p:u1",
+    "c:c1",
+    "c:c2",
+  ]);
+  // The first pin of all.
+  expect(pinAt({ agents: [], channels: [], people: [] }, [], "c:c1", 0)).toEqual({
+    pins: { agents: [], channels: ["c1"], people: [] },
+    pinOrder: ["c:c1"],
+  });
+  // Its list holds the limit: refused, whatever room the other lists have.
+  const full = { ...PINS, agents: Array.from({ length: SIDEBAR_PIN_LIMIT }, (_, i) => `a${i}`) };
+  expect(pinAt(full, [], "a:new", 0)).toBe("full");
+  expect(pinAt(full, [], "p:u2", 0)).not.toBe("full");
+  // Already pinned: moved there (nothing to save when it is there already). No conversation: nothing.
+  expect((pinAt(PINS, [], "c:c1", 0) as { pinOrder: string[] }).pinOrder).toEqual(["c:c1", "a:a1", "a:a2", "p:u1"]);
+  expect(pinAt(PINS, [], "a:a1", 0)).toBeNull();
+  expect(pinAt(PINS, [], "junk", 0)).toBeNull();
+});
+
+test("a conversation taken off the strip leaves the others where they are", () => {
+  expect(unpinKey(PINS, ["c:c1", "a:a2", "p:u1", "a:a1"], "a:a2")).toEqual({
+    pins: { ...PINS, agents: ["a1"] },
+    pinOrder: ["c:c1", "p:u1", "a:a1"],
+  });
+  // A strip nobody arranged stays one: no order is made up for it.
+  expect(unpinKey(PINS, [], "p:u1")).toEqual({ pins: { ...PINS, people: [] }, pinOrder: [] });
+  expect(unpinKey(PINS, [], "p:nobody")).toBeNull();
+  expect(unpinKey(PINS, [], "junk")).toBeNull();
+});
+
+test("Desfazer in a strip the person arranged puts the agent back beside the one it stood next to", () => {
+  const view = {
+    ...SIDEBAR_VIEW_DEFAULT,
+    pins: { agents: ["a", "c"], channels: ["x"], people: [] },
+    pinOrder: ["c:x", "a:a", "a:c"],
+  };
+  // Between the two it was between.
+  expect(repinAgent(view, "b", 1).pinOrder).toEqual(["c:x", "a:a", "a:b", "a:c"]);
+  // The last of the agents: after the one before it.
+  expect(repinAgent(view, "d", 2).pinOrder).toEqual(["c:x", "a:a", "a:c", "a:d"]);
+  // The place it still holds (the server has not answered the move yet) is its place.
+  const held = { ...view, pinOrder: ["a:b", "c:x", "a:a", "a:c"] };
+  expect(repinAgent(held, "b", 1).pinOrder).toEqual(["a:b", "c:x", "a:a", "a:c"]);
+  // No order given, or none of its neighbours placed: it stands with the pins that have no place.
+  expect(repinAgent({ ...view, pinOrder: [] }, "b", 1).pinOrder).toEqual([]);
+  expect(repinAgent({ ...view, pinOrder: ["c:x"] }, "b", 1).pinOrder).toEqual(["c:x"]);
+});
+
+test("a place among the faces shown is a place among every pin: one with no face keeps its own", () => {
+  // `p:u9` is pinned and has no conversation to show: the strip shows three faces of the four pins.
+  const order = ["a:a1", "p:u9", "a:a2", "c:c1"];
+  const shown = ["a:a1", "a:a2", "c:c1"];
+  const moved = (key: string, to: number) => {
+    const rest = order.filter((k) => k !== key);
+    const at = placeAmong(order, shown, key, to);
+    return [...rest.slice(0, at), key, ...rest.slice(at)];
+  };
+  // Before the face that then follows it.
+  expect(moved("c:c1", 1)).toEqual(["a:a1", "p:u9", "c:c1", "a:a2"]);
+  expect(moved("c:c1", 0)).toEqual(["c:c1", "a:a1", "p:u9", "a:a2"]);
+  // Past the last face shown: right after it.
+  expect(moved("a:a1", 2)).toEqual(["p:u9", "a:a2", "c:c1", "a:a1"]);
+  expect(moved("a:a1", 99)).toEqual(["p:u9", "a:a2", "c:c1", "a:a1"]);
+  // A conversation not pinned yet, coming in among the faces.
+  expect(moved("a:new", 1)).toEqual(["a:a1", "p:u9", "a:new", "a:a2", "c:c1"]);
+  expect(moved("a:new", 3)).toEqual(["a:a1", "p:u9", "a:a2", "c:c1", "a:new"]);
+  // No face shown at all: the end. Every pin shown: the place itself, whatever is moved.
+  expect(placeAmong(order, [], "a:new", 0)).toBe(4);
+  for (const key of order) for (let to = 0; to < order.length; to++) expect(placeAmong(order, order, key, to)).toBe(to);
 });

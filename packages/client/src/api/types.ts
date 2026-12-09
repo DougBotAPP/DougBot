@@ -9302,6 +9302,12 @@ export interface SidebarView {
    * without it): the server keeps what was saved.
    */
   rail?: string[] | null;
+  /**
+   * What I pinned in my own order, whatever its kind (docs/adr/doug-0045-simple-mode.md, addendum 2026-12-08, "the
+   * pinned faces, moved by hand"): `a:<agent id>`, `p:<user id>` or `c:<channel id>`, read through `pinnedOrder`
+   * (lib/sidebar-view.ts). Absent (an older server, or a view sent without it): the server keeps what was saved.
+   */
+  pinOrder?: string[];
 }
 
 export interface SidebarFolder {

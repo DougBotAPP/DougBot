@@ -190,11 +190,24 @@ The conversations sidebar (the owner's pass of 8 December 2026, docs/adr/doug-00
     line, and the header's last glyph, the tabs' last glyph and the rows' times end on another. Geometry rule
     `sideedge`.
 72. A face that stands for a conversation with no name beside it says the name on hover and on keyboard focus and
-    carries its unread count on its corner. Where it is the conversation's only place on the screen (the pinned
-    strip), it keeps the row's menu too: a right click, the menu key and a held finger.
-    `apps/web/test/lab-side.test.tsx` holds it.
+    carries its unread count on its corner. It says it once: what the rail's own label names (`data-rail-label`, a
+    face or a rail button) carries `data-no-tip`, or the kit's tip says the name again over it. Where it is the
+    conversation's only place on the screen (the pinned strip), it keeps the row's menu too: a right click, the menu
+    key and a held finger. `apps/web/test/lab-side.test.tsx` holds it.
 73. A count the sidebar restyles is written under the sidebar's own class: the glass paints every sidebar count with
     three classes' weight, and a lighter rule loses in what ships. `apps/web/test/lab-glass-css.test.ts` holds it.
+74. A pseudo-element is named outside `:is()`, `:where()`, `:not()` and `:has()`. Inside one it is no error and no
+    match: the rule misses what it was written for without a word (a reduced-motion list that left the composer's glow
+    running, the plate under a held face). Write each selector out. `apps/web/test/pinned-drag-css.test.ts` sweeps
+    every stylesheet.
+75. A thing moved by hand is the thing itself: the real element follows the pointer, never a copy, what makes room
+    glides, a quiet plate shows where it would land and a label says what letting go there does. Let go, it glides to
+    its place and nothing jumps in the frame the page takes over: a glide after the page changed is transform and
+    opacity, never layout. A click stays a click (5 px of slop), Esc or a lost window puts everything back and the
+    release after it is no click, reduced motion lands at once. Every move is in the thing's menu too, for a finger and
+    for the keys, and a menu the keys opened gives them back to what it was opened on when it closes (`MenuAt`'s
+    `opener`), so the next move is the same keys again. `apps/web/test/side-drag.test.ts`, `lab-side.test.tsx` and
+    `packages/ui/test/menu-at.test.tsx` hold it.
 
 No machine words
 53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing
