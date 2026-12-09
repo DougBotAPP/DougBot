@@ -21546,7 +21546,8 @@
       }
     },
     "via": "via {{name}}",
-    "viaTip": "Envoyé par {{person}} via {{name}}, une app connectée"
+    "viaTip": "Envoyé par {{person}} via {{name}}, une app connectée",
+    "whatsappTip": "Envoyé par {{person}} depuis WhatsApp"
   },
   "audit": {
     "filters": "Afficher",

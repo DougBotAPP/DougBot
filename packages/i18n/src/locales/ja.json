@@ -20252,7 +20252,8 @@
       }
     },
     "via": "{{name}}経由",
-    "viaTip": "{{person}}が接続済みアプリ{{name}}から送信"
+    "viaTip": "{{person}}が接続済みアプリ{{name}}から送信",
+    "whatsappTip": "{{person}}がWhatsAppから送信"
   },
   "audit": {
     "filters": "表示",

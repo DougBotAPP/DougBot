@@ -20244,7 +20244,8 @@
       }
     },
     "via": "{{name}} 경유",
-    "viaTip": "{{person}}님이 연결된 앱 {{name}}을(를) 통해 보냄"
+    "viaTip": "{{person}}님이 연결된 앱 {{name}}을(를) 통해 보냄",
+    "whatsappTip": "{{person}}님이 WhatsApp에서 보냄"
   },
   "audit": {
     "filters": "표시",

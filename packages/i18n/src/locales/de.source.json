@@ -50839,6 +50839,9 @@
   "apps.viaTip": {
     "value": "Sent by {{person}} through {{name}}, a connected app"
   },
+  "apps.whatsappTip": {
+    "value": "Sent by {{person}} from WhatsApp"
+  },
   "audit.filters": {
     "value": "Show"
   },

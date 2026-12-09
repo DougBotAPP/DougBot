@@ -1583,6 +1583,25 @@ html:not([data-pointer]) .ac-msg__time--details:focus-visible {
   box-shadow: var(--focus-ring);
 }
 /*
+ * Where a message came in from (WhatsApp, `Message`'s `via`): its mark right before the time, in the time's colour,
+ * its middle on the line's capitals' middle (`ac-icon--inline`); its words in a tip, as the time's details.
+ */
+.ac-msg__via {
+  display: inline-block;
+  cursor: default;
+  border-radius: var(--radius-cut);
+}
+.ac-msg__via > .ac-icon {
+  --glyph: 14px;
+  width: 14px;
+  height: 14px;
+  vertical-align: calc(var(--cap-top) - var(--cap-mid) - var(--glyph) / 2);
+}
+html:not([data-pointer]) .ac-msg__via:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+/*
  * A tip (`Tip`): on the floating layer, in <body> and fixed to the window where `placeTip` puts it, so nothing that
  * clips or scrolls cuts it and no row's bar covers it. As wide as its words, wrapping only where the window is
  * narrower, with the floating layers' room on both sides; a word longer than that (a mailbox) breaks inside it.

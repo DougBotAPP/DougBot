@@ -22148,7 +22148,8 @@
       }
     },
     "via": "przez {{name}}",
-    "viaTip": "Wysłane przez {{person}} za pomocą połączonej aplikacji {{name}}"
+    "viaTip": "Wysłane przez {{person}} za pomocą połączonej aplikacji {{name}}",
+    "whatsappTip": "Wysłane przez {{person}} przez WhatsApp"
   },
   "audit": {
     "filters": "Pokaż",

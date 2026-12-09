@@ -18783,6 +18783,7 @@ export const enRest = {
     },
     via: "via {{name}}",
     viaTip: "Sent by {{person}} through {{name}}, a connected app",
+    whatsappTip: "Sent by {{person}} from WhatsApp",
   },
   audit: {
     filters: "Show",
