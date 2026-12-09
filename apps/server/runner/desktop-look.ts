@@ -17,6 +17,8 @@ import { xmlEscape, xmlUnescape } from "./xml";
  * apps menu, then Browser, Files and Terminal with the look's own icons; Browser with Chrome's own where Chrome is
  * installed, since it opens the agent's Chrome; then T3 Code on a programmer's desktop, ADR 0058 §15 addendum
  * 2026-11-24), one workspace, no top panel and no desktop icons, Orchis's light theme where it is installed.
+ * Where gdk-pixbuf reads SVG, the wallpaper is the agent's own, its name and handle on it (`wallpaperSvg`), so its
+ * Chrome there opens on Chrome's own new tab rather than a page with its name (docs/adr/doug-0163-agent-wallpaper.md).
  *
  * - It is XFCE's own settings, written into the desktop session's HOME only (the agent's own home in system
  *   mode, `<agent folder>/.agentes/home` otherwise), by the agent's own process (`LOOK_SCRIPT`): never the
@@ -39,7 +41,7 @@ import { xmlEscape, xmlUnescape } from "./xml";
  */
 
 /** Bumped whenever what `lookFiles` writes changes. */
-export const LOOK_VERSION = 10;
+export const LOOK_VERSION = 11;
 
 /** Orchis's light theme (GTK and xfwm4), else GTK's Adwaita and xfwm4's Default. */
 export type LookTheme = "orchis" | "stock";
@@ -64,12 +66,17 @@ export const lookTheme = (exists: (path: string) => boolean): LookTheme =>
 export const lookDock = (exists: (path: string) => boolean): LookDock =>
   exists(DOCKLIKE) && DOCKLIKE_MODULES.some(exists) ? "docklike" : "panel";
 
+/** Whether xfdesktop can show an SVG wallpaper (the agent's own, with its name): gdk-pixbuf's SVG loader. */
+export const lookSvg = (exists: (path: string) => boolean) => SVG_LOADERS.some(exists);
+
 /** What a desktop's look depends on besides its HOME. */
 export interface LookOptions {
   theme: LookTheme;
   dock: LookDock;
-  /** The terminal's prompt and title show its name. */
+  /** The terminal's prompt and title show its name, and so does the wallpaper where it can (`svg`). */
   agent: Pick<AgentScope, "name" | "handle">;
+  /** gdk-pixbuf's SVG loader is installed (`lookSvg`): the wallpaper is the agent's own, its name on it. */
+  svg?: boolean;
   /** The session's shell (`SHELL`): the prompt is bash's, so any other shell keeps its own. */
   shell: string;
   /** What Browser runs: this runner's `desktop-browser` with the desktop's socket (`desktop-browser.ts`). */
@@ -158,6 +165,53 @@ export const NOTE_ICON = "dialog-warning";
  * text loader inlines them in the one-file runner, and would mangle a PNG's bytes.
  */
 const WALLPAPER = Buffer.from(WALLPAPER_BASE64, "base64");
+/**
+ * How wide a name is, in ems, for a rough fit: wide scripts (Chinese, Japanese, Korean) and emoji a full em, capitals
+ * about two thirds, everything else a little over half, as Noto Sans Bold draws them.
+ */
+const nameEms = (text: string) =>
+  [...text].reduce(
+    (sum, ch) =>
+      sum +
+      (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Extended_Pictographic}]/u.test(ch)
+        ? 1
+        : /\p{Lu}/u.test(ch)
+          ? 0.7
+          : 0.58),
+    0,
+  );
+
+/** The name's size: 72 px at most, smaller as it gets longer so it fits 1120 px of the screen's width, 24 px at least. */
+export const wallpaperNameSize = (name: string) =>
+  Math.max(24, Math.min(72, Math.floor(1120 / Math.max(1, nameEms(name)))));
+
+/**
+ * The agent's own wallpaper: the look's picture with the agent's name and handle over the stage, centered in the
+ * room above the team, so whoever opens the desktop sees whose computer it is without a page in the browser. An
+ * SVG with the picture inside it (a `data:` address, which librsvg always loads; a file beside it needs a base the
+ * pixbuf loader doesn't give), drawn by xfdesktop through gdk-pixbuf's SVG loader in the desktop's own fonts
+ * (Noto Sans, `fonts-noto-core`; Chinese, Japanese and Korean from `fonts-noto-cjk`). The identity's text on the
+ * stage (#EDEDED), the handle at 0.45 of it. The name is `desktopName`, escaped as the markup's text.
+ */
+export function wallpaperSvg(agent: Pick<AgentScope, "name" | "handle">): string {
+  const name = desktopName(agent);
+  const size = wallpaperNameSize(name);
+  const handle = agent.handle ? `@${agent.handle}` : "";
+  const font = `font-family="Noto Sans, sans-serif" text-anchor="middle" fill="#EDEDED"`;
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${DESKTOP_SIZE.width}" height="${DESKTOP_SIZE.height}" viewBox="0 0 ${DESKTOP_SIZE.width} ${DESKTOP_SIZE.height}">`,
+    `<image width="${DESKTOP_SIZE.width}" height="${DESKTOP_SIZE.height}" xlink:href="data:image/png;base64,${WALLPAPER_BASE64.replace(/\s/g, "")}"/>`,
+    `<text x="${DESKTOP_SIZE.width / 2}" y="400" ${font} font-size="${size}" font-weight="700">${xmlEscape(name)}</text>`,
+    ...(handle && handle.slice(1) !== name
+      ? [
+          `<text x="${DESKTOP_SIZE.width / 2}" y="446" ${font} font-size="20" fill-opacity="0.45">${xmlEscape(handle)}</text>`,
+        ]
+      : []),
+    "</svg>",
+    "",
+  ].join("\n");
+}
+
 /** The favicon at the dock's icon size: the Doug close up, the same mark as the wallpaper's signature. */
 const MARK = Buffer.from(MARK_BASE64, "base64");
 /** Browser's, Files' and Terminal's icons at the dock's icon size, by their file's name in the look's folder. */
@@ -383,7 +437,7 @@ inactiveIndicatorStyle=5
 `;
 
 /** One workspace, the wallpaper zoomed (an image of the screen's size: 1:1) over the stage's tone (#0A0A0A), no icons. */
-const backdrop = (home: string) => `<?xml version="1.0" encoding="UTF-8"?>
+const backdrop = (home: string, wallpaper: string) => `<?xml version="1.0" encoding="UTF-8"?>
 
 <channel name="xfce4-desktop" version="1.0">
   <property name="last-settings-migration-version" type="uint" value="1"/>
@@ -401,7 +455,7 @@ const backdrop = (home: string) => `<?xml version="1.0" encoding="UTF-8"?>
             <value type="double" value="1.000000"/>
           </property>
           <property name="image-style" type="int" value="5"/>
-          <property name="last-image" type="string" value="${xmlEscape(`${home}/${LOOK_DIR}/wallpaper.png`)}"/>
+          <property name="last-image" type="string" value="${xmlEscape(`${home}/${LOOK_DIR}/${wallpaper}`)}"/>
         </property>
       </property>
     </property>
@@ -675,7 +729,7 @@ export function lookFiles(home: string, o: LookOptions): LookFile[] {
         ]);
   const files: [string, string | Buffer][] = [
     [`${XFCONF}/xfce4-panel.xml`, panel(home, o.dock, coding)],
-    [`${XFCONF}/xfce4-desktop.xml`, backdrop(home)],
+    [`${XFCONF}/xfce4-desktop.xml`, backdrop(home, o.svg ? "wallpaper.svg" : "wallpaper.png")],
     [`${XFCONF}/xfwm4.xml`, windowManager(o.theme)],
     [`${XFCONF}/xsettings.xml`, settings(o.theme)],
     [`${XFCONF}/xfce4-terminal.xml`, terminal(home, bash)],
@@ -700,7 +754,7 @@ export function lookFiles(home: string, o: LookOptions): LookFile[] {
     [KEEPER_FILE, KEEPER_SOURCE],
     [KEEPER_SETTINGS, keeperSettings()],
     [KEEPER_AUTOSTART, keeperAutostart(home)],
-    [`${LOOK_DIR}/wallpaper.png`, WALLPAPER],
+    o.svg ? [`${LOOK_DIR}/wallpaper.svg`, wallpaperSvg(o.agent)] : [`${LOOK_DIR}/wallpaper.png`, WALLPAPER],
     [`${LOOK_DIR}/mark.png`, MARK],
     ...Object.entries(APP_ICONS).map(([name, data]): [string, Buffer] => [`${LOOK_DIR}/${name}`, data]),
   ];

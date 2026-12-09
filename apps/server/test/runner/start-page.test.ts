@@ -91,7 +91,7 @@ test("the start page's folder: this user's and closed to others; on Windows the 
   expect(unsafeStartFolder(folder(0o666, 0, false), "win32", undefined)).toBe(true);
 });
 
-test("Chrome opens on the start page file; it and Chrome's new tab page are the only pages the allowlist lets by", () => {
+test("Chrome in the background opens on the start page file; it and Chrome's new tab page are the only pages the allowlist lets by", () => {
   const file = `/opt/agentes-runner/browser/start/2001/${START_FILE}`;
   const url = pathToFileURL(file).href;
   for (const page of [url, "chrome://newtab/", "chrome://new-tab-page/"]) {
@@ -103,7 +103,7 @@ test("Chrome opens on the start page file; it and Chrome's new tab page are the 
   // The agent itself never opens it: only web pages.
   expect(isWebPage(url)).toBe(false);
   expect(isWebPage("chrome://settings/")).toBe(false);
-  const args = chromeLaunchArgs("156.0.1.2", "/profile", "linux", "en", true, undefined, 0, file, true);
+  const args = chromeLaunchArgs("156.0.1.2", "/profile", "linux", "en", false, undefined, 0, file, true);
   expect(args.at(-1)).toBe(url);
   // Google Chrome ignores extensions loaded from the command line: none is.
   expect(args.some((a) => a.startsWith("--load-extension"))).toBe(false);

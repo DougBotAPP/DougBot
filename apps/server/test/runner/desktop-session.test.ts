@@ -497,17 +497,20 @@ test("the look: written as the agent into its desktop's HOME, after the prepare,
   });
   await t.desktops.stop(dev);
 
-  // A computer with Orchis and gdk-pixbuf's SVG loader gets its theme; one with docklike, its dock.
+  // A computer with Orchis and gdk-pixbuf's SVG loader gets its theme and the agent's own wallpaper; one with
+  // docklike, its dock.
   t.fake.files.add("/usr/share/themes/Orchis-Light/xfwm4/themerc");
   t.fake.files.add("/usr/lib/x86_64-linux-gnu/gdk-pixbuf-2.0/2.10.0/loaders/libpixbufloader_svg.so");
   await t.desktops.ensure(dev);
-  expect(t.fake.of("agentes-look").at(-1)?.argv[5]).toBe(lookId(home, await lookOf(t, dev, { theme: "orchis" })));
+  expect(t.fake.of("agentes-look").at(-1)?.argv[5]).toBe(
+    lookId(home, await lookOf(t, dev, { theme: "orchis", svg: true })),
+  );
   await t.desktops.stop(dev);
   t.fake.files.add("/usr/share/xfce4/panel/plugins/docklike.desktop");
   t.fake.files.add("/usr/lib/x86_64-linux-gnu/xfce4/panel/plugins/libdocklike.so");
   await t.desktops.ensure(dev);
   expect(t.fake.of("agentes-look").at(-1)?.argv[5]).toBe(
-    lookId(home, await lookOf(t, dev, { theme: "orchis", dock: "docklike" })),
+    lookId(home, await lookOf(t, dev, { theme: "orchis", dock: "docklike", svg: true })),
   );
   t.desktops.close();
 });

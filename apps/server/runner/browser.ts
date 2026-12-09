@@ -707,8 +707,9 @@ function secretStoreArgs(platform: string): string[] {
  * The whole command line for the agent's Chrome (`version`: the one on disk):
  * our flags, headless or headed (on its desktop), its own port (0: Chrome
  * picks), its profile, the page it opens (`startPage`, the agent's own start
- * page file, in place of a blank one), or the tabs it opens again, the first
- * one in front.
+ * page file, in place of a blank one; headed, Chrome's own new tab, since the
+ * desktop's wallpaper names the agent: docs/adr/doug-0163-agent-wallpaper.md),
+ * or the tabs it opens again, the first one in front.
  */
 export function chromeLaunchArgs(
   version: string | null,
@@ -734,9 +735,13 @@ export function chromeLaunchArgs(
     ...(lang ? [`--lang=${lang}`] : []),
     ...(privateNetwork && proxy.length === 0 ? ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"] : []),
     ...proxy,
-    ...(typeof page === "string" ? [startPage && page === "about:blank" ? pathToFileURL(startPage).href : page] : page),
+    ...(typeof page === "string" ? [page === "about:blank" ? blankPage(headed, startPage) : page] : page),
   ];
 }
+
+/** What a Chrome opening on nothing shows: on the desktop Chrome's own new tab, else the start page where there is one. */
+const blankPage = (headed: boolean, startPage?: string) =>
+  headed ? NEW_TAB_URL : startPage ? pathToFileURL(startPage).href : "about:blank";
 
 /** Where a headed Chrome draws: the agent's desktop. */
 export interface ChromeDisplay {

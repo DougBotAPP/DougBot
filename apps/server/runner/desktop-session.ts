@@ -34,6 +34,7 @@ import {
   type LookOptions,
   lookCommand,
   lookDock,
+  lookSvg,
   lookTheme,
   TERMINAL_NOTE_ENV,
   t3Code,
@@ -1567,7 +1568,11 @@ export class DesktopSessions {
    * handle, and one taken back from an earlier runner may be stale, its folder since moved to a new handle.
    */
   private current(d: Desktop, agent: AgentScope) {
-    if (desktopName(agent) !== desktopName(d.agent) || Boolean(agent.coder) !== Boolean(d.agent.coder)) {
+    if (
+      desktopName(agent) !== desktopName(d.agent) ||
+      agent.handle !== d.agent.handle ||
+      Boolean(agent.coder) !== Boolean(d.agent.coder)
+    ) {
       d.refresh.look = false;
     }
     d.agent = agent;
@@ -1580,6 +1585,7 @@ export class DesktopSessions {
     return {
       theme: lookTheme(exists),
       dock: lookDock(exists),
+      svg: lookSvg(exists),
       agent,
       shell: user.env.SHELL ?? "",
       browser: [...this.runner, "desktop-browser", browserSocket(passwd)],
