@@ -784,21 +784,6 @@ html:not([data-pointer]) .media-tile--ready:focus-visible {
   color: var(--muted);
 }
 
-/* The maker's logo beside a model's name in the picker (ModelMark): 16px, the icons' column. */
-.media-mark {
-  display: block;
-  flex: none;
-  width: 16px;
-  height: 16px;
-  object-fit: contain;
-}
-.media-mark--mono {
-  background: currentColor;
-  mask-size: contain;
-  mask-repeat: no-repeat;
-  mask-position: center;
-}
-
 /* With no file in it yet, the references' box holds only its hidden file field: it takes no place in the form's
    stack, so the fields around it stay 16 apart. */
 .ac-form > .media-input:not(:has(> :not([hidden]))) {
