@@ -10,6 +10,7 @@ import { AI_FIXTURES } from "./areas/ai";
 import { BOARD_FIXTURES } from "./areas/board";
 import { CONVERSATION_FIXTURES } from "./areas/conversation";
 import { LIVE_FIXTURES } from "./areas/live";
+import { MARKETPLACE_FIXTURES } from "./areas/marketplace";
 import { PEOPLE_FIXTURES } from "./areas/people";
 import { SETTINGS_FIXTURES } from "./areas/settings";
 import { TABS_FIXTURES } from "./areas/tabs";
@@ -28,6 +29,7 @@ const FIXTURES = [
   ...PEOPLE_FIXTURES,
   ...SETTINGS_FIXTURES,
   ...TOOLS_FIXTURES,
+  ...MARKETPLACE_FIXTURES,
   ...CONVERSATION_FIXTURES,
   ...CORE,
 ];

@@ -19,6 +19,7 @@ export type ToolKey =
   | "team"
   | "routines"
   | "dashboards"
+  | "marketplace"
   | "wiki"
   | "drive"
   | "vault"
@@ -59,6 +60,8 @@ export const TOOLS: readonly ToolDef[] = [
   { key: "team", href: "/agents", icon: "grid" },
   { key: "routines", href: "/routines", icon: "repeat" },
   { key: "dashboards", href: "/dashboards", icon: "chart" },
+  // The Marketplace (docs/adr/doug-0114-marketplace-bots-skills.md): "marketplace" is the web's key too.
+  { key: "marketplace", href: "/marketplace", icon: "store" },
   { key: "wiki", href: "/wiki", icon: "book" },
   { key: "media", href: "/media", icon: "image", needs: "media" },
   { key: "drive", href: "/drive", icon: "drive" },

@@ -1,5 +1,6 @@
 import type { MarketplaceOperationView } from "@dougbot/client";
 import { useCatalog, useInstallMarketplaceOperation } from "@dougbot/client";
+import { handleExample } from "@dougbot/client/lib/marketplace-view";
 import {
   Alert,
   Button,
@@ -24,23 +25,6 @@ import { proposedRoutineWhen } from "@/lib/recurrence";
 import { useToast } from "@/lib/toast";
 import { operationFaces } from "./OperationCard";
 import { useMarketplaceError, useMarketplaceWords } from "./words";
-
-/** The handle the first member would get, as the server makes it (`projectSlug` in the engine). */
-function handleExample(project: string, key: string) {
-  const plain = project
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-  let slug = plain;
-  if (plain.length > 19) {
-    const cut = plain.slice(0, 19);
-    const atWord = cut.lastIndexOf("-");
-    slug = (atWord >= 4 ? cut.slice(0, atWord) : cut).replace(/-+$/, "");
-  }
-  return `${slug || "proj"}-${key}`;
-}
 
 /**
  * Installing an operation (docs/adr/doug-0114-marketplace-bots-skills.md, addendum 2026-12-07): who comes and what

@@ -9833,6 +9833,9 @@
   "vidro.toolLine.dashboards": {
     "value": "the week's numbers"
   },
+  "vidro.toolLine.marketplace": {
+    "value": "ready teams, bots and skills"
+  },
   "vidro.toolLine.media": {
     "value": "pictures and videos"
   },
