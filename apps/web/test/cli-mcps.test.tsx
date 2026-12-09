@@ -259,3 +259,100 @@ describe("the rules the apps share", () => {
     expect(serverVisual("needs_auth", true)).toEqual({ key: "needs_auth", tone: "warn" });
   });
 });
+
+describe("divergences", () => {
+  test("banner, row badge and comparison dialog sync local config without touching secrets", async () => {
+    await open((m) => {
+      const base = viewOf(m).snapshot;
+      if (!base) throw new Error("missing snapshot");
+      return {
+        snapshot: {
+          ...base,
+          engines: base.engines.map((e) =>
+            e.engine === "codex"
+              ? {
+                  ...e,
+                  servers: [
+                    ...e.servers,
+                    {
+                      id: "fs",
+                      name: "fs",
+                      source: "user",
+                      transport: "stdio",
+                      target: "npx -y fs-mcp",
+                      status: "connected",
+                      removable: true,
+                    },
+                  ],
+                }
+              : e,
+          ),
+          divergences: [
+            {
+              name: "fs",
+              engines: ["claude", "codex"],
+              fields: ["env_keys", "env_values"],
+              byEngine: {
+                claude: {
+                  transport: "stdio",
+                  target: "npx -y fs-mcp",
+                  envKeys: ["FS_KEY", "FS_ROOT"],
+                  headerKeys: [],
+                  valueGroup: { "env:FS_KEY": "A" },
+                },
+                codex: {
+                  transport: "stdio",
+                  target: "npx -y fs-mcp",
+                  envKeys: ["FS_KEY"],
+                  headerKeys: [],
+                  valueGroup: { "env:FS_KEY": "B" },
+                },
+              },
+              diffEnvKeys: ["FS_KEY"],
+            },
+          ],
+        },
+      };
+    });
+
+    expect(screen().getByText("Configuração diferente entre as CLIs: fs.")).toBeTruthy();
+    expect(screen().getAllByText("Diverge")).toHaveLength(2);
+    await click(screen().getAllByRole("button", { name: "Comparar" })[0] as Element);
+    const dialog = screen().getByRole("dialog", { name: "fs está diferente entre as CLIs" });
+    expect(within(dialog).getByText("Faltando variáveis: FS_ROOT")).toBeTruthy();
+    expect(within(dialog).getByText("FS_KEY: versão A")).toBeTruthy();
+    expect(within(dialog).getByText("FS_KEY: versão B")).toBeTruthy();
+
+    await click(within(dialog).getByRole("button", { name: "Igualar nas outras CLIs" }));
+    await settle(6);
+    expect(screen().queryByRole("dialog", { name: "fs está diferente entre as CLIs" })).toBeNull();
+    expect(screen().queryByText("Diverge")).toBeNull();
+  });
+
+  test("read-only user sees differences but cannot trigger sync", async () => {
+    await open((m) => {
+      const base = viewOf(m).snapshot;
+      if (!base) throw new Error("missing snapshot");
+      return {
+        can: { turnOff: true, turnOn: false, write: false },
+        snapshot: {
+          ...base,
+          divergences: [
+            {
+              name: "fs",
+              engines: ["claude", "codex"],
+              fields: ["command"],
+              byEngine: {
+                claude: { transport: "stdio", target: "npx -y fs-mcp", envKeys: [], headerKeys: [] },
+                codex: { transport: "stdio", target: "uvx fs-mcp", envKeys: [], headerKeys: [] },
+              },
+            },
+          ],
+        },
+      };
+    });
+    await click(screen().getByRole("button", { name: "Ver diferenças" }));
+    const dialog = screen().getByRole("dialog", { name: "fs está diferente entre as CLIs" });
+    expect(within(dialog).queryByRole("button", { name: "Igualar nas outras CLIs" })).toBeNull();
+  });
+});

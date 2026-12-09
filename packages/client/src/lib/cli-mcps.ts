@@ -5,6 +5,7 @@
  */
 import type {
   AddCliMcpInput,
+  CliMcpDivergenceView,
   CliMcpEngineId,
   CliMcpServerView,
   CliMcpStatusId,
@@ -248,4 +249,38 @@ export function takenNames(view: MachineMcpsView | null | undefined, engines: re
     for (const s of e.servers) if (s.source === "user" || s.source === "project") out.add(s.name);
   }
   return out;
+}
+
+/** User-file servers configured differently across installed CLIs on this computer. */
+export function divergencesOf(view: MachineMcpsView | null | undefined): CliMcpDivergenceView[] {
+  return view?.snapshot?.divergences ?? [];
+}
+
+/** Non-null when this `user` row is one of the servers diverging across installed CLIs. */
+export function divergenceFor(
+  view: MachineMcpsView | null | undefined,
+  engine: CliMcpEngineId,
+  server: Pick<CliMcpServerView, "name" | "source">,
+): CliMcpDivergenceView | undefined {
+  if (server.source !== "user") return undefined;
+  return divergencesOf(view).find((d) => d.name === server.name && d.engines.includes(engine));
+}
+
+/** Non-null when a server is turned on for product turns in some engines and off in others. */
+export function workspaceToggleMix(
+  view: MachineMcpsView,
+  name: string,
+  engines: readonly CliMcpEngineId[],
+): { on: CliMcpEngineId[]; off: CliMcpEngineId[] } | null {
+  const on: CliMcpEngineId[] = [];
+  const off: CliMcpEngineId[] = [];
+  for (const engine of engines) {
+    const row = view.snapshot?.engines
+      .find((e) => e.engine === engine)
+      ?.servers.find((s) => s.source === "user" && s.name === name);
+    if (!row) continue;
+    if (serverOn(view, engine, row)) on.push(engine);
+    else off.push(engine);
+  }
+  return on.length > 0 && off.length > 0 ? { on, off } : null;
 }

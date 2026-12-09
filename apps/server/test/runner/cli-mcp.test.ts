@@ -8,6 +8,7 @@ import {
   claudeDisabledToolsFor,
   codexDisabledOverrides,
   codexServerNames,
+  computeCliMcpDivergences,
   createCliMcp,
   defaultCliMcpDeps,
   opencodeEnabledAcpServers,
@@ -626,5 +627,177 @@ describe("per turn", () => {
     expect(
       claudeDisabledToolsFor(["claude.ai Linear"], ["claude.ai Linear", "claude.ai Other"]).disableAllClaudeAi,
     ).toBe(false);
+  });
+});
+
+describe("divergences and sync", () => {
+  test("detects config divergences across CLIs with zero false positives and zero leaked secrets or hashes", async () => {
+    const c = computer({ installed: ["claude", "codex", "opencode"] });
+    const secretA = "ghp_superSecretTokenValueAlpha999";
+    const secretB = "ghp_superSecretTokenValueBeta888";
+    const secretQuery = "tenant=acme-secret-42";
+    const shaA = Bun.CryptoHasher.hash("sha256", secretA, "hex");
+    const shaB = Bun.CryptoHasher.hash("sha256", secretB, "hex");
+
+    c.put(
+      ".claude.json",
+      JSON.stringify({
+        mcpServers: {
+          // Identical across all 3 (`sse` vs `http`, header case, trailing slash normalized).
+          clean: { type: "sse", url: "https://clean.example.com/mcp/", headers: { Authorization: "Bearer same" } },
+          // Stdio: differs on env_keys, env_values, redacted args, and disabled in Codex.
+          github: {
+            command: "npx",
+            args: ["-y", "@mcp/github", "--token", secretA],
+            env: { GITHUB_TOKEN: secretA, DEBUG: "1" },
+          },
+          // Remote: differs on url_query, header_keys, header_values.
+          linear: {
+            type: "http",
+            url: `https://mcp.linear.app/mcp?${secretQuery}`,
+            headers: { "X-Api-Key": "lin-a", "X-Env": "prod" },
+          },
+        },
+      }),
+    );
+    c.put(
+      ".codex/config.toml",
+      [
+        "# Personal Codex config",
+        "[mcp_servers.clean]",
+        'url = "https://clean.example.com/mcp"',
+        "[mcp_servers.clean.http_headers]",
+        'authorization = "Bearer same"',
+        "",
+        "[mcp_servers.github]",
+        'command = "npx"',
+        `args = ["-y", "@mcp/github", "--token", "${secretB}"]`,
+        "enabled = false",
+        "[mcp_servers.github.env]",
+        `GITHUB_TOKEN = "${secretB}"`,
+        "",
+        "[mcp_servers.linear]",
+        'url = "https://mcp.linear.app/mcp?tenant=other"',
+        "[mcp_servers.linear.http_headers]",
+        'x-api-key = "lin-b"',
+        "",
+        "[mcp_servers.codex_env_only]",
+        'url = "https://env.example.com/mcp"',
+        'bearer_token_env_var = "MY_TOKEN"',
+      ].join("\n"),
+    );
+    c.put(
+      ".config/opencode/opencode.json",
+      JSON.stringify({
+        mcp: {
+          servers: {
+            clean: { type: "remote", url: "https://clean.example.com/mcp", headers: { AUTHORIZATION: "Bearer same" } },
+            github: {
+              type: "local",
+              command: ["npx", "-y", "@mcp/github", "--token", secretA],
+              environment: { GITHUB_TOKEN: secretA, DEBUG: "1" },
+            },
+          },
+        },
+      }),
+    );
+
+    const snap = await c.cli.list(false);
+    const json = JSON.stringify(snap);
+    for (const secret of [secretA, secretB, secretQuery, "lin-a", "lin-b", shaA, shaB]) {
+      expect(json).not.toContain(secret);
+    }
+
+    const parsed = parseCliMcpSnapshot(JSON.parse(json));
+    expect(parsed?.divergences?.map((d) => d.name)).toEqual(["github", "linear"]);
+
+    const gh = parsed?.divergences?.find((d) => d.name === "github");
+    expect(gh?.engines).toEqual(["claude", "codex", "opencode"]);
+    expect(gh?.fields.sort()).toEqual(["args", "disabled_in_file", "env_keys", "env_values"]);
+    expect(gh?.diffEnvKeys).toEqual(["GITHUB_TOKEN"]);
+    expect(gh?.byEngine.claude?.valueGroup?.["env:GITHUB_TOKEN"]).toBe("A");
+    expect(gh?.byEngine.codex?.valueGroup?.["env:GITHUB_TOKEN"]).toBe("B");
+    expect(gh?.byEngine.opencode?.valueGroup?.["env:GITHUB_TOKEN"]).toBe("A");
+    expect(gh?.byEngine.claude?.valueGroup?.args).toBe("A");
+    expect(gh?.byEngine.codex?.valueGroup?.args).toBe("B");
+    expect(gh?.byEngine.codex?.disabledInFile).toBe(true);
+
+    const lin = parsed?.divergences?.find((d) => d.name === "linear");
+    expect(lin?.fields.sort()).toEqual(["header_keys", "header_values", "url_query"]);
+    expect(lin?.diffHeaderKeys).toEqual(["x-api-key"]);
+    expect(lin?.byEngine.claude?.valueGroup?.url_query).toBe("A");
+    expect(lin?.byEngine.codex?.valueGroup?.url_query).toBe("B");
+
+    // Codex `env_http_headers` & `bearer_token_env_var` are parsed without leaking values.
+    const parsedCodex = parseCodexConfigToml(c.read(".codex/config.toml"));
+    expect(parsedCodex.get("codex_env_only")?.bearerTokenEnvVar).toBe("MY_TOKEN");
+
+    // Sync resolves `github` locally from Claude -> Codex & OpenCode and keeps TOML comments.
+    const synced = await c.cli.sync({ name: "github", fromEngine: "claude", toEngines: ["codex", "opencode"] });
+    expect(synced.results).toEqual([
+      { engine: "codex", ok: true },
+      { engine: "opencode", ok: true },
+    ]);
+    expect(c.read(".codex/config.toml")).toContain("# Personal Codex config");
+    expect(parseCodexConfigToml(c.read(".codex/config.toml")).get("github")?.env?.GITHUB_TOKEN).toBe(secretA);
+    expect(statSync(c.file(".codex/config.toml")).mode & 0o777).toBe(0o600);
+    expect(synced.snapshot?.divergences?.map((d) => d.name)).toEqual(["linear"]);
+
+    // Codex server using `bearer_token_env_var` refuses copy because Codex holds an env-var name, not a literal token.
+    await expect(c.cli.sync({ name: "codex_env_only", fromEngine: "codex", toEngines: ["claude"] })).rejects.toThrow(
+      /environment variables/,
+    );
+  });
+
+  test("computeCliMcpDivergences skips uninstalled engines and flags transport/url/command diffs", () => {
+    const diffs = computeCliMcpDivergences(
+      {
+        claude: new Map([["x", { transport: "stdio", command: "uvx", args: ["a"] }]]),
+        codex: new Map([["x", { transport: "http", url: "https://x.dev/mcp" }]]),
+        opencode: new Map([["x", { transport: "http", url: "https://y.dev/mcp" }]]),
+      },
+      new Set(["claude", "codex"]),
+    );
+    expect(diffs).toHaveLength(1);
+    expect(diffs[0]?.engines).toEqual(["claude", "codex"]);
+    expect(diffs[0]?.fields).toEqual(["transport"]);
+
+    // `parseCliMcpSnapshot` rejects invalid groups and malformed divergences.
+    const clean = parseCliMcpSnapshot({
+      supported: true,
+      at: "2026-12-09T00:00:00.000Z",
+      engines: [],
+      divergences: [
+        {
+          name: "only_one",
+          engines: ["claude"],
+          fields: ["command"],
+          byEngine: { claude: { transport: "stdio", target: "x", envKeys: [], headerKeys: [] } },
+        },
+        {
+          name: "ok",
+          engines: ["claude", "codex"],
+          fields: ["env_values"],
+          byEngine: {
+            claude: {
+              transport: "stdio",
+              target: "npx a",
+              envKeys: ["K"],
+              headerKeys: [],
+              valueGroup: { "env:K": "A", bad: "Z" },
+            },
+            codex: {
+              transport: "stdio",
+              target: "npx a",
+              envKeys: ["K"],
+              headerKeys: [],
+              valueGroup: { "env:K": "B" },
+            },
+          },
+        },
+      ],
+    });
+    expect(clean?.divergences).toHaveLength(1);
+    expect(clean?.divergences?.[0]?.byEngine.claude?.valueGroup).toEqual({ "env:K": "A" });
   });
 });

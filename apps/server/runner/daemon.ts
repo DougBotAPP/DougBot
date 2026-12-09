@@ -1820,6 +1820,11 @@ export class RunnerDaemon implements RequestObserver {
           throw new RunnerError("unsupported", CLI_MCP_SYSTEM);
         return this.cliMcp().remove({ name: req.name, engines: req.engines });
       },
+      cliMcpSync: async (req) => {
+        if (config.mode === "system" || this.stored?.mode === "system")
+          throw new RunnerError("unsupported", CLI_MCP_SYSTEM);
+        return this.cliMcp().sync({ name: req.name, fromEngine: req.fromEngine, toEngines: req.toEngines });
+      },
       egressShare: this.egressShare,
       egressProxy: (on) => this.borrowEgress(on),
       egressUpstream: (upstream) => this.useFixedIp(upstream),

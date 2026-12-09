@@ -1,5 +1,12 @@
 import { enc, type Requester } from "../api/http";
-import type { AddCliMcpInput, CliMcpDisabled, CliMcpEngineId, CliMcpWriteView, MachineMcpsView } from "./types";
+import type {
+  AddCliMcpInput,
+  CliMcpDisabled,
+  CliMcpEngineId,
+  CliMcpWriteView,
+  MachineMcpsView,
+  SyncCliMcpInput,
+} from "./types";
 
 /** A computer's CLI MCP servers, `/api/app/organizations/{orgId}/machines/{machineId}/mcps…`. */
 export interface CliMcpsApi {
@@ -16,6 +23,7 @@ export interface CliMcpsApi {
     machineId: string,
     input: { name: string; engines: CliMcpEngineId[] },
   ): Promise<CliMcpWriteView>;
+  sync(orgId: string, machineId: string, input: SyncCliMcpInput): Promise<CliMcpWriteView>;
 }
 
 export function createCliMcpsApi(request: Requester): CliMcpsApi {
@@ -28,5 +36,6 @@ export function createCliMcpsApi(request: Requester): CliMcpsApi {
       request<{ disabled: CliMcpDisabled }>(`${path(orgId, machineId)}/toggle`, { method: "PUT", json: input }),
     add: (orgId, machineId, input) => request<CliMcpWriteView>(path(orgId, machineId), { json: input }),
     remove: (orgId, machineId, input) => request<CliMcpWriteView>(`${path(orgId, machineId)}/remove`, { json: input }),
+    sync: (orgId, machineId, input) => request<CliMcpWriteView>(`${path(orgId, machineId)}/sync`, { json: input }),
   };
 }

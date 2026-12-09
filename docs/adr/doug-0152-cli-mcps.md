@@ -29,6 +29,11 @@ work: a paused computer still answers them):
   it still reads OpenCode 1's `mcp.<name>` beside it) or `mcp` (OpenCode 1, with `enabled`) in `opencode.json`. Each file is written to a temporary file and renamed, mode 0600.
 - `cli_mcp.remove` takes a `user` server out of those files. A project's, a plugin's or the account's servers are
   only listed.
+- **Divergence & `cli_mcp.sync`:** while listing, the runner compares shared `user` servers across installed CLIs in
+  memory (`computeCliMcpDivergences`, normalizing `http`/`sse`, header casing and trailing path slashes) and emits only
+  structural diffs (`divergences`) plus ephemeral per-snapshot equivalence letters (`"A" | "B" | "C"`) for differing
+  secret values (`env`, `headers`, `url_query`, redacted `args`) — never a secret value or hash. `cli_mcp.sync` copies
+  a server's local config directly from `fromEngine` into `toEngines` on the computer, writing mode `0600`.
 
 `apps/server/runner/cli-mcp.ts` holds all of it; `parseCliMcpSnapshot` checks what a runner says before the server
 keeps it (enums, at most 100 servers an engine, an error cut at 400 characters, a `manageUrl` only on

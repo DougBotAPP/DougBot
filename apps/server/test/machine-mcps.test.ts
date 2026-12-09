@@ -58,7 +58,9 @@ async function world(protocol = MACHINE_PROTOCOL_VERSION) {
           ? cli.list(frame.check === true).then((snapshot) => ({ snapshot }))
           : frame.op === "cli_mcp.add"
             ? cli.add(frame as never)
-            : cli.remove(frame as never);
+            : frame.op === "cli_mcp.sync"
+              ? cli.sync(frame as never)
+              : cli.remove(frame as never);
       void work.then(
         (data) => hub.message(conn, JSON.stringify({ type: "result", id: frame.id, ok: true, data })),
         (err: Error) =>
@@ -171,6 +173,45 @@ test("the list, a check, turning off and on, and writing the person's own files"
   expect(removed.status).toBe(200);
   expect(readFileSync(path.join(w.home, ".codex/config.toml"), "utf8")).not.toContain("github");
   expect(JSON.parse(readFileSync(path.join(w.home, ".claude.json"), "utf8")).mcpServers.github).toBeDefined();
+
+  // Diverging Codex config vs Claude: GET reports divergences without secrets, POST /mcps/sync matches Codex locally.
+  const codexOnly = await biaApi(w.mcps, {
+    json: { ...input, engines: ["codex"], env: { GITHUB_TOKEN: "stale-tok" } },
+  });
+  expect(codexOnly.status).toBe(200);
+  const listedDiff = await biaApi(w.mcps);
+  expect(listedDiff.status).toBe(200);
+  const diffText = await listedDiff.text();
+  expect(diffText).not.toContain("do-not-leak");
+  expect(diffText).not.toContain("stale-tok");
+  const diffJson = JSON.parse(diffText) as {
+    snapshot: {
+      divergences?: {
+        name: string;
+        fields: string[];
+        byEngine: Record<string, { valueGroup?: Record<string, string> }>;
+      }[];
+    };
+  };
+  expect(diffJson.snapshot.divergences?.[0]?.name).toBe("github");
+  expect(diffJson.snapshot.divergences?.[0]?.fields).toEqual(["env_values"]);
+  expect(diffJson.snapshot.divergences?.[0]?.byEngine.claude?.valueGroup?.["env:GITHUB_TOKEN"]).toBe("A");
+  expect(diffJson.snapshot.divergences?.[0]?.byEngine.codex?.valueGroup?.["env:GITHUB_TOKEN"]).toBe("B");
+
+  expect(
+    (await ownerApi(`${w.mcps}/sync`, { json: { name: "github", fromEngine: "claude", toEngines: ["codex"] } })).status,
+  ).toBe(403);
+  const synced = await biaApi(`${w.mcps}/sync`, {
+    json: { name: "github", fromEngine: "claude", toEngines: ["codex"] },
+  });
+  expect(synced.status).toBe(200);
+  const syncedBody = (await synced.json()) as {
+    results: { engine: string; ok: boolean }[];
+    snapshot: { divergences?: unknown[] };
+  };
+  expect(syncedBody.results).toEqual([{ engine: "codex", ok: true }]);
+  expect(syncedBody.snapshot.divergences).toBeUndefined();
+  expect(readFileSync(path.join(w.home, ".codex/config.toml"), "utf8")).toContain("do-not-leak");
 }, 30_000);
 
 test("a computer whose app is older says so, and writes are refused before reaching it", async () => {

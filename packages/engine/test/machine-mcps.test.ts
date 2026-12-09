@@ -8,6 +8,7 @@ import {
   getMachineMcps,
   removeMachineMcp,
   setMachineMcpEnabled,
+  syncMachineMcp,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
@@ -265,6 +266,40 @@ describe("writing the computer's files", () => {
     expect(asked).toEqual([{ op: "cli_mcp.remove", name: "fs", engines: ["claude"] }]);
     const [row] = await f.db.select().from(schema.machines).where(eq(schema.machines.id, w.machineId));
     expect(row?.cliMcpDisabled).toEqual({ codex: ["fs"] });
+  });
+
+  test("sync copies local config across CLIs with owner-only permission and clean audit", async () => {
+    const w = await world();
+    const { hub, asked } = fakeHub({
+      reply: () => ({
+        results: [{ engine: "codex", ok: true }],
+        snapshot: { supported: true, platform: "darwin", at: "2026-12-09T00:00:00.000Z", engines: [] },
+      }),
+    });
+    await expect(
+      syncMachineMcp({ db: f.db, hub }, w.admin.id, f.org.id, w.machineId, {
+        name: "github",
+        fromEngine: "claude",
+        toEngines: ["codex"],
+      }),
+    ).rejects.toMatchObject({ code: "machine.not_owner" });
+    await expect(
+      syncMachineMcp({ db: f.db, hub }, w.member.id, f.org.id, w.machineId, {
+        name: "github",
+        fromEngine: "claude",
+        toEngines: ["claude"],
+      }),
+    ).rejects.toMatchObject({ code: "machine.mcp_invalid" });
+    const out = await syncMachineMcp({ db: f.db, hub }, w.member.id, f.org.id, w.machineId, {
+      name: "github",
+      fromEngine: "claude",
+      toEngines: ["codex"],
+    });
+    expect(out.results).toEqual([{ engine: "codex", ok: true }]);
+    expect(asked[0]).toEqual({ op: "cli_mcp.sync", name: "github", fromEngine: "claude", toEngines: ["codex"] });
+    const audit = await f.db.select().from(schema.auditLog).where(eq(schema.auditLog.action, "machine.cli_mcp_synced"));
+    expect(audit).toHaveLength(1);
+    expect(audit[0]?.details).toMatchObject({ server: "github", fromEngine: "claude", engines: ["codex"] });
   });
 });
 

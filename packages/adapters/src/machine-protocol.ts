@@ -1008,6 +1008,27 @@ export type CliMcpTransport = (typeof CLI_MCP_TRANSPORTS)[number];
 export const CLI_MCP_LIMITS = { servers: 100, error: 400, name: 120, target: 300, id: 200 } as const;
 /** The only page a server's `manageUrl` may open: the Claude account's connectors. */
 export const CLI_MCP_MANAGE_PREFIX = "https://claude.ai/";
+/** What may differ when the same `user` server lives in more than one CLI's config on the computer. */
+export const CLI_MCP_DIFF_FIELDS = [
+  "transport",
+  "command",
+  "args",
+  "url",
+  "url_query",
+  "env_keys",
+  "env_values",
+  "header_keys",
+  "header_values",
+  "disabled_in_file",
+] as const;
+export type CliMcpDiffField = (typeof CLI_MCP_DIFF_FIELDS)[number];
+/** Ephemeral equivalence labels for differing secret values (`A` matches `A`, never a secret or hash). */
+export const CLI_MCP_DIFF_GROUPS = ["A", "B", "C"] as const;
+export type CliMcpDiffGroup = (typeof CLI_MCP_DIFF_GROUPS)[number];
+
+const DIFF_ENV_KEY = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+const DIFF_HEADER_KEY = /^[A-Za-z0-9-]{1,64}$/;
+const DIFF_GROUP_KEY = /^(?:env:[A-Za-z_][A-Za-z0-9_]{0,63}|header:[A-Za-z0-9-]{1,64}|url_query|args)$/;
 
 /** One MCP server a CLI loads on this computer, as the apps may show it: no secret leaves the computer. */
 export interface CliMcpServer {
@@ -1042,6 +1063,26 @@ export interface CliMcpEngineSnapshot {
   checkedAt?: string;
 }
 
+/** One engine's summary of a diverging `user` server (secret values represented only by ephemeral `valueGroup`). */
+export interface CliMcpEngineConfigSummary {
+  transport: CliMcpTransport;
+  target: string;
+  envKeys: string[];
+  headerKeys: string[];
+  disabledInFile?: boolean;
+  valueGroup?: Record<string, CliMcpDiffGroup>;
+}
+
+/** One `user` MCP server configured differently across two or more installed CLIs on this computer. */
+export interface CliMcpDivergence {
+  name: string;
+  engines: CliMcpEngine[];
+  fields: CliMcpDiffField[];
+  byEngine: Partial<Record<CliMcpEngine, CliMcpEngineConfigSummary>>;
+  diffEnvKeys?: string[];
+  diffHeaderKeys?: string[];
+}
+
 /** What `cli_mcp.list` answers. `supported` false: this computer can't list them (`unsupportedReason`). */
 export interface CliMcpSnapshot {
   supported: boolean;
@@ -1049,6 +1090,8 @@ export interface CliMcpSnapshot {
   /** `darwin`, `linux`, `win32`…: the apps say "Deste Mac" or "Deste PC". */
   platform?: string;
   engines: CliMcpEngineSnapshot[];
+  /** `user` servers configured differently across installed CLIs (absent when everything matches). */
+  divergences?: CliMcpDivergence[];
   /** ISO: when this snapshot was made. */
   at: string;
 }
@@ -1073,6 +1116,13 @@ export interface CliMcpRemoveInput {
   engines: CliMcpEngine[];
 }
 
+/** Match one `user` server across CLIs by copying `fromEngine`'s local config into `toEngines` on the computer. */
+export interface CliMcpSyncInput {
+  name: string;
+  fromEngine: CliMcpEngine;
+  toEngines: CliMcpEngine[];
+}
+
 /** What each engine said to a write: `ok`, or why not (`error` with no secret). */
 export interface CliMcpWriteResult {
   results: { engine: CliMcpEngine; ok: boolean; error?: string }[];
@@ -1091,6 +1141,77 @@ export interface CliMcpTurnPolicy {
 const pickOf = <T extends string>(list: readonly T[], v: unknown): T | undefined =>
   typeof v === "string" && (list as readonly string[]).includes(v) ? (v as T) : undefined;
 const cutText = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
+
+const keyList = (v: unknown, pattern: RegExp) =>
+  Array.isArray(v)
+    ? [...new Set(v.filter((k): k is string => typeof k === "string" && pattern.test(k)))].slice(0, 50)
+    : [];
+
+function parseCliMcpDivergences(raw: unknown): CliMcpDivergence[] {
+  if (!Array.isArray(raw)) return [];
+  const out: CliMcpDivergence[] = [];
+  const seenNames = new Set<string>();
+  for (const item of raw) {
+    if (out.length >= CLI_MCP_LIMITS.servers) break;
+    if (!isObject(item)) continue;
+    const name = cutText(item.name, CLI_MCP_LIMITS.name);
+    if (!name || seenNames.has(name)) continue;
+    const rawEngines = Array.isArray(item.engines) ? item.engines : [];
+    const engines: CliMcpEngine[] = [];
+    for (const e of rawEngines) {
+      const picked = pickOf(CLI_MCP_ENGINES, e);
+      if (picked && !engines.includes(picked)) engines.push(picked);
+    }
+    const rawFields = Array.isArray(item.fields) ? item.fields : [];
+    const fields: CliMcpDiffField[] = [];
+    for (const f of rawFields) {
+      const picked = pickOf(CLI_MCP_DIFF_FIELDS, f);
+      if (picked && !fields.includes(picked)) fields.push(picked);
+    }
+    if (engines.length < 2 || fields.length === 0 || !isObject(item.byEngine)) continue;
+    const byEngine: Partial<Record<CliMcpEngine, CliMcpEngineConfigSummary>> = {};
+    const validEngines: CliMcpEngine[] = [];
+    for (const engine of engines) {
+      const summary = item.byEngine[engine];
+      if (!isObject(summary)) continue;
+      const transport = pickOf(CLI_MCP_TRANSPORTS, summary.transport);
+      if (!transport) continue;
+      let valueGroup: Record<string, CliMcpDiffGroup> | undefined;
+      if (isObject(summary.valueGroup)) {
+        const parsedGroup: Record<string, CliMcpDiffGroup> = {};
+        for (const [k, val] of Object.entries(summary.valueGroup)) {
+          if (Object.keys(parsedGroup).length >= 50) break;
+          if (!DIFF_GROUP_KEY.test(k)) continue;
+          const group = pickOf(CLI_MCP_DIFF_GROUPS, val);
+          if (group) parsedGroup[k] = group;
+        }
+        if (Object.keys(parsedGroup).length > 0) valueGroup = parsedGroup;
+      }
+      byEngine[engine] = {
+        transport,
+        target: cutText(summary.target, CLI_MCP_LIMITS.target),
+        envKeys: keyList(summary.envKeys, DIFF_ENV_KEY),
+        headerKeys: keyList(summary.headerKeys, DIFF_HEADER_KEY),
+        ...(summary.disabledInFile === true ? { disabledInFile: true } : {}),
+        ...(valueGroup ? { valueGroup } : {}),
+      };
+      validEngines.push(engine);
+    }
+    if (validEngines.length < 2) continue;
+    seenNames.add(name);
+    const diffEnvKeys = keyList(item.diffEnvKeys, DIFF_ENV_KEY);
+    const diffHeaderKeys = keyList(item.diffHeaderKeys, DIFF_HEADER_KEY);
+    out.push({
+      name,
+      engines: validEngines,
+      fields,
+      byEngine,
+      ...(diffEnvKeys.length ? { diffEnvKeys } : {}),
+      ...(diffHeaderKeys.length ? { diffHeaderKeys } : {}),
+    });
+  }
+  return out;
+}
 
 /** A runner's `cli_mcp.list` answer, checked: enums known, sizes bounded, `manageUrl` only claude.ai's. */
 export function parseCliMcpSnapshot(raw: unknown): CliMcpSnapshot | null {
@@ -1142,11 +1263,13 @@ export function parseCliMcpSnapshot(raw: unknown): CliMcpSnapshot | null {
     });
   }
   const platform = cutText(raw.platform, 20);
+  const divergences = parseCliMcpDivergences(raw.divergences);
   return {
     supported: raw.supported,
     ...(raw.unsupportedReason === "system_mode" ? { unsupportedReason: "system_mode" as const } : {}),
     ...(platform ? { platform } : {}),
     engines,
+    ...(divergences.length ? { divergences } : {}),
     at: typeof raw.at === "string" && !Number.isNaN(Date.parse(raw.at)) ? raw.at : new Date().toISOString(),
   };
 }
@@ -3675,6 +3798,7 @@ export type MachineRequest = (
   | { op: "cli_mcp.list"; check?: boolean }
   | ({ op: "cli_mcp.add" } & CliMcpAddInput)
   | ({ op: "cli_mcp.remove" } & CliMcpRemoveInput)
+  | ({ op: "cli_mcp.sync" } & CliMcpSyncInput)
 ) & {
   agent?: AgentScope;
   /** Protocol 34: a `browser.*` op in this browser profile's session instead of the agent's (ADR 0110). */
@@ -3775,6 +3899,7 @@ export const MACHINE_OPS: readonly MachineOp[] = [
   "cli_mcp.list",
   "cli_mcp.add",
   "cli_mcp.remove",
+  "cli_mcp.sync",
 ];
 
 /** One element inspected in the agent's browser at `(x, y)` (docs/adr/doug-0087-browser-annotation-mode.md). */
@@ -4007,6 +4132,7 @@ export interface MachineReplies {
   "cli_mcp.list": { snapshot: CliMcpSnapshot };
   "cli_mcp.add": CliMcpWriteResult;
   "cli_mcp.remove": CliMcpWriteResult;
+  "cli_mcp.sync": CliMcpWriteResult;
 }
 
 /** An element numbered on a `browser.capture` image: its ref and box (CSS pixels). */

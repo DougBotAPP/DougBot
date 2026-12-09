@@ -129,3 +129,43 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* Cross-CLI divergence comparison inside CliMcpDiffDialog. */
+.cmcp-diff {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.cmcp-diff__fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.cmcp-diff__cards {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.cmcp-diff__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-item);
+  background: var(--plate-soft);
+}
+.cmcp-diff__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.cmcp-diff__meta {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--ink2);
+  overflow-wrap: anywhere;
+}

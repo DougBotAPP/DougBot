@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApi } from "../api/context";
 import { keys } from "../api/keys";
-import type { AddCliMcpInput, CliMcpEngineId, CliMcpWriteView, MachineMcpsView } from "./types";
+import type { AddCliMcpInput, CliMcpEngineId, CliMcpWriteView, MachineMcpsView, SyncCliMcpInput } from "./types";
 
 /** The servers turned off with one more change: on takes it out of its engine's list, off puts it in. */
 export function withToggle(
@@ -86,6 +86,18 @@ export function useRemoveMachineMcp(orgId: string, machineId: string | null | un
   return useMutation({
     mutationFn: (input: { name: string; engines: CliMcpEngineId[] }) =>
       api.cliMcps.remove(orgId, machineId as string, input),
+    meta: { silent: true },
+    onSuccess: afterWrite(qc, key),
+  });
+}
+
+/** Copy one CLI's local MCP config onto the other CLIs directly on the computer. */
+export function useSyncMachineMcp(orgId: string, machineId: string | null | undefined) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const key = keys.machineMcps(orgId, machineId ?? "");
+  return useMutation({
+    mutationFn: (input: SyncCliMcpInput) => api.cliMcps.sync(orgId, machineId as string, input),
     meta: { silent: true },
     onSuccess: afterWrite(qc, key),
   });

@@ -288,6 +288,8 @@ export function fakeRunner(hub: MachineHub, options: FakeRunnerOptions = {}) {
       }
       case "cli_mcp.add":
         return ok({ results: req.engines.map((engine) => ({ engine, ok: true })) });
+      case "cli_mcp.sync":
+        return ok({ results: req.toEngines.map((engine) => ({ engine, ok: true })) });
     }
   };
   const socket = {

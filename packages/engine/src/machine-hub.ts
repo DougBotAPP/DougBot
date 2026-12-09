@@ -440,10 +440,11 @@ export function isNewWork(request: MachineRequest) {
     case "cli.install":
     // Its owner measuring it, or setting the limits a level asks for (docs/adr/doug-0076-computer-calibration.md).
     case "machine.calibrate":
-    // A person listing, adding or removing the CLIs' own MCP servers (docs/adr/doug-0152-cli-mcps.md).
+    // A person listing, adding, removing or matching the CLIs' own MCP servers (docs/adr/doug-0152-cli-mcps.md).
     case "cli_mcp.list":
     case "cli_mcp.add":
     case "cli_mcp.remove":
+    case "cli_mcp.sync":
       return false;
     case "secret":
       return request.action !== "discard" && request.action !== "remove" && request.action !== "activate";

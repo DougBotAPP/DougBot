@@ -3,6 +3,18 @@ export type CliMcpEngineId = "claude" | "codex" | "opencode";
 export type CliMcpSourceId = "claude_ai" | "plugin" | "user" | "project";
 export type CliMcpStatusId = "connected" | "needs_auth" | "failed" | "unchecked" | "disabled";
 export type CliMcpTransportId = "stdio" | "http" | "sse";
+export type CliMcpDiffFieldId =
+  | "transport"
+  | "command"
+  | "args"
+  | "url"
+  | "url_query"
+  | "env_keys"
+  | "env_values"
+  | "header_keys"
+  | "header_values"
+  | "disabled_in_file";
+export type CliMcpDiffGroupId = "A" | "B" | "C";
 
 export interface CliMcpServerView {
   id: string;
@@ -27,11 +39,30 @@ export interface CliMcpEngineView {
   checkedAt?: string;
 }
 
+export interface CliMcpEngineConfigSummaryView {
+  transport: CliMcpTransportId;
+  target: string;
+  envKeys: string[];
+  headerKeys: string[];
+  disabledInFile?: boolean;
+  valueGroup?: Record<string, CliMcpDiffGroupId>;
+}
+
+export interface CliMcpDivergenceView {
+  name: string;
+  engines: CliMcpEngineId[];
+  fields: CliMcpDiffFieldId[];
+  byEngine: Partial<Record<CliMcpEngineId, CliMcpEngineConfigSummaryView>>;
+  diffEnvKeys?: string[];
+  diffHeaderKeys?: string[];
+}
+
 export interface CliMcpSnapshotView {
   supported: boolean;
   unsupportedReason?: "system_mode";
   platform?: string;
   engines: CliMcpEngineView[];
+  divergences?: CliMcpDivergenceView[];
   at: string;
 }
 
@@ -62,4 +93,10 @@ export interface AddCliMcpInput {
 export interface CliMcpWriteView {
   results: { engine: CliMcpEngineId; ok: boolean; error?: string }[];
   snapshot?: CliMcpSnapshotView;
+}
+
+export interface SyncCliMcpInput {
+  name: string;
+  fromEngine: CliMcpEngineId;
+  toEngines: CliMcpEngineId[];
 }

@@ -1685,6 +1685,20 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       remove: async (_orgId, _machineId, input) => ({
         results: input.engines.map((engine) => ({ engine, ok: true })),
       }),
+      sync: async (_orgId, machineId, input) => {
+        const cur = mcpsOf(machineId);
+        const snap = cur.snapshot;
+        const nextSnap = snap
+          ? { ...snap, divergences: snap.divergences?.filter((d) => d.name !== input.name) }
+          : undefined;
+        if (nextSnap) {
+          state.machineMcps = { ...(state.machineMcps ?? {}), [machineId]: { ...cur, snapshot: nextSnap } };
+        }
+        return {
+          results: input.toEngines.map((engine) => ({ engine, ok: true })),
+          ...(nextSnap ? { snapshot: nextSnap } : {}),
+        };
+      },
     },
     calibration: {
       get: async () => ({ calibration: null }),

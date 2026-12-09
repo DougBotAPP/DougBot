@@ -319,6 +319,40 @@ export async function removeMachineMcp(
   return out;
 }
 
+/**
+ * `POST …/machines/{machineId}/mcps/sync`: match a `user` server across CLIs by copying `fromEngine`'s local config
+ * into `toEngines` directly on the computer (who may write). Values stay on the computer and never reach the audit.
+ */
+export async function syncMachineMcp(
+  deps: Deps,
+  actorId: string,
+  orgId: string,
+  machineId: string,
+  input: { name: string; fromEngine: string; toEngines: string[] },
+): Promise<CliMcpWriteResult> {
+  const fromEngine = engineOf(input.fromEngine);
+  const toEngines = enginesOf(input.toEngines).filter((e) => e !== fromEngine);
+  if (toEngines.length === 0) throw new ValidationError("Choose at least one other CLI", "machine.mcp_invalid");
+  const name = typeof input.name === "string" ? input.name.trim() : "";
+  if (!name || name.length > CLI_MCP_LIMITS.name) throw new ValidationError("Unknown server", "machine.mcp_invalid");
+  const machine = await writable(deps, actorId, orgId, machineId);
+  const reply = await deps.hub.call(machine.id, { op: "cli_mcp.sync", name, fromEngine, toEngines });
+  const out = writeResultOf(reply, toEngines);
+  if (out.snapshot) await storeSnapshot(deps.db, machine.id, out.snapshot);
+  await recordAudit(deps.db, {
+    orgId,
+    actor: { type: "person", id: actorId },
+    action: "machine.cli_mcp_synced",
+    target: { type: "machine", id: machine.id },
+    details: {
+      server: name.slice(0, CLI_MCP_LIMITS.name),
+      fromEngine,
+      engines: out.results.filter((r) => r.ok).map((r) => r.engine),
+    },
+  });
+  return out;
+}
+
 /** A brain's kind as the CLI whose servers it loads. */
 export const cliMcpEngineOfBrain = (kind: string): CliMcpEngine | null =>
   kind === "claude_code" ? "claude" : kind === "codex" ? "codex" : kind === "opencode" ? "opencode" : null;

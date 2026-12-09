@@ -273,6 +273,7 @@ export const OP_ROUTES: Readonly<Record<MachineOp, "machine" | "agent">> = {
   "cli_mcp.list": "machine",
   "cli_mcp.add": "machine",
   "cli_mcp.remove": "machine",
+  "cli_mcp.sync": "machine",
 };
 
 type AccessRequestOp = Extract<MachineRequest, { op: "access.request" }>;
@@ -443,6 +444,7 @@ export interface HandlerContext {
   cliMcpList?: (req: Extract<MachineRequest, { op: "cli_mcp.list" }>) => Promise<MachineReplies["cli_mcp.list"]>;
   cliMcpAdd?: (req: Extract<MachineRequest, { op: "cli_mcp.add" }>) => Promise<MachineReplies["cli_mcp.add"]>;
   cliMcpRemove?: (req: Extract<MachineRequest, { op: "cli_mcp.remove" }>) => Promise<MachineReplies["cli_mcp.remove"]>;
+  cliMcpSync?: (req: Extract<MachineRequest, { op: "cli_mcp.sync" }>) => Promise<MachineReplies["cli_mcp.sync"]>;
   /** `EGRESS_SHARE_PROTOCOL`: this computer's internet lent to its workspace's own computer (ADR 0237). */
   egressShare?: EgressShare;
   /** `EGRESS_PROXY_PROTOCOL`: this computer borrows a person's internet now, or no longer (ADR 0237). */
@@ -893,7 +895,12 @@ async function routeRequest(ctx: HandlerContext, req: MachineRequest, scope: Req
       }
     );
   }
-  if (req.op === "cli_mcp.list" || req.op === "cli_mcp.add" || req.op === "cli_mcp.remove") {
+  if (
+    req.op === "cli_mcp.list" ||
+    req.op === "cli_mcp.add" ||
+    req.op === "cli_mcp.remove" ||
+    req.op === "cli_mcp.sync"
+  ) {
     const unsupported = () => new RunnerError("unsupported", "This runner doesn't manage the CLIs' MCP servers.");
     if (req.op === "cli_mcp.list") {
       if (!ctx.cliMcpList) throw unsupported();
@@ -903,8 +910,12 @@ async function routeRequest(ctx: HandlerContext, req: MachineRequest, scope: Req
       if (!ctx.cliMcpAdd) throw unsupported();
       return ctx.cliMcpAdd(req);
     }
-    if (!ctx.cliMcpRemove) throw unsupported();
-    return ctx.cliMcpRemove(req);
+    if (req.op === "cli_mcp.remove") {
+      if (!ctx.cliMcpRemove) throw unsupported();
+      return ctx.cliMcpRemove(req);
+    }
+    if (!ctx.cliMcpSync) throw unsupported();
+    return ctx.cliMcpSync(req);
   }
   if (req.op === "clis.check") {
     if (!ctx.clisCheck) throw new RunnerError("bad_request", "This runner doesn't look up its programs on request");
@@ -1971,6 +1982,8 @@ function describeOp(req: MachineRequest): string {
     case "cli_mcp.remove":
       // The server's name and the CLIs, never its command, address, env or headers.
       return `${req.op} ${String(req.name ?? "").slice(0, 64)} ${Array.isArray(req.engines) ? req.engines.join(",").slice(0, 40) : ""}`;
+    case "cli_mcp.sync":
+      return `cli_mcp.sync ${String(req.name ?? "").slice(0, 64)} (${String(req.fromEngine ?? "")} -> ${Array.isArray(req.toEngines) ? req.toEngines.join(",").slice(0, 40) : ""})`;
     default:
       return String((req as { op: unknown }).op);
   }

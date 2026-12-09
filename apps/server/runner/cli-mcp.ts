@@ -3,15 +3,21 @@ import { accessSync, constants, mkdirSync, readFileSync, renameSync, statSync, w
 import { homedir as osHomedir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import {
+  CLI_MCP_DIFF_GROUPS,
   CLI_MCP_ENGINES,
   CLI_MCP_LIMITS,
   type CliMcpAddInput,
+  type CliMcpDiffField,
+  type CliMcpDiffGroup,
+  type CliMcpDivergence,
   type CliMcpEngine,
+  type CliMcpEngineConfigSummary,
   type CliMcpEngineSnapshot,
   type CliMcpRemoveInput,
   type CliMcpServer,
   type CliMcpSnapshot,
   type CliMcpStatus,
+  type CliMcpSyncInput,
   type CliMcpTransport,
   type CliMcpWriteResult,
   LOCAL_MCP_VAR,
@@ -263,6 +269,8 @@ interface ServerDef {
   url?: string;
   env?: Record<string, string>;
   headers?: Record<string, string>;
+  bearerTokenEnvVar?: string;
+  envHttpHeaders?: Record<string, string>;
   enabled?: boolean;
 }
 
@@ -643,12 +651,16 @@ export function parseCodexConfigToml(text: string): Map<string, ServerDef> {
     const url = typeof t.url === "string" ? t.url : undefined;
     const command = typeof t.command === "string" ? t.command : undefined;
     if (!url && !command) continue;
+    const bearerTokenEnvVar = typeof t.bearer_token_env_var === "string" ? t.bearer_token_env_var.trim() : undefined;
+    const envHttpHeaders = stringMap(t.env_http_headers);
     out.set(name, {
       transport: url ? "http" : "stdio",
       ...(command ? { command, args: strings(t.args) } : {}),
       ...(url ? { url } : {}),
       env: stringMap(t.env),
       headers: stringMap(t.http_headers),
+      ...(bearerTokenEnvVar ? { bearerTokenEnvVar } : {}),
+      ...(Object.keys(envHttpHeaders).length ? { envHttpHeaders } : {}),
       ...(t.enabled === false ? { enabled: false } : {}),
     });
     if (out.size >= CLI_MCP_LIMITS.servers) break;
@@ -1361,6 +1373,211 @@ export interface CliMcpRuntime {
   list(check?: boolean): Promise<CliMcpSnapshot>;
   add(input: CliMcpAddInput): Promise<CliMcpWriteResult>;
   remove(input: CliMcpRemoveInput): Promise<CliMcpWriteResult>;
+  sync(input: CliMcpSyncInput): Promise<CliMcpWriteResult>;
+}
+
+const claudeUserDefs = (deps: CliMcpDeps): Map<string, ServerDef> =>
+  serversOf(readJsonFile(deps, claudeConfigFile(deps))?.mcpServers, claudeDef);
+const codexUserDefs = (deps: CliMcpDeps): Map<string, ServerDef> =>
+  parseCodexConfigToml(deps.readFile(codexConfigFile(deps)) ?? "");
+const opencodeUserDefs = (deps: CliMcpDeps): Map<string, ServerDef> =>
+  opencodeServersOf(readOpencodeConfig(deps, opencodeConfigFile(deps)));
+
+function userDefsFor(deps: CliMcpDeps, engine: CliMcpEngine): Map<string, ServerDef> {
+  if (engine === "claude") return claudeUserDefs(deps);
+  if (engine === "codex") return codexUserDefs(deps);
+  return opencodeUserDefs(deps);
+}
+
+/** Map values to ephemeral equivalence labels (`A`, `B`, `C`) in engine order; null when all equal. */
+function assignGroups(pairs: [CliMcpEngine, string][]): Record<CliMcpEngine, CliMcpDiffGroup> | null {
+  const labels = new Map<string, CliMcpDiffGroup>();
+  const out: Partial<Record<CliMcpEngine, CliMcpDiffGroup>> = {};
+  for (const [engine, val] of pairs) {
+    let label = labels.get(val);
+    if (!label) {
+      label = CLI_MCP_DIFF_GROUPS[Math.min(labels.size, CLI_MCP_DIFF_GROUPS.length - 1)] as CliMcpDiffGroup;
+      labels.set(val, label);
+    }
+    out[engine] = label;
+  }
+  return labels.size > 1 ? (out as Record<CliMcpEngine, CliMcpDiffGroup>) : null;
+}
+
+/** Lowercased header -> comparable source (`lit:<v>`, `env:<VAR>`, `bearer:<VAR>`), never crossing secrets out. */
+function effectiveHeadersOf(def: ServerDef): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const [k, v] of Object.entries(def.headers ?? {})) out.set(k.toLowerCase(), `lit:${v}`);
+  for (const [k, v] of Object.entries(def.envHttpHeaders ?? {})) {
+    const lk = k.toLowerCase();
+    if (!out.has(lk)) out.set(lk, `env:${v}`);
+  }
+  if (def.bearerTokenEnvVar && !out.has("authorization")) out.set("authorization", `bearer:${def.bearerTokenEnvVar}`);
+  return out;
+}
+
+function remoteUrlParts(raw: string): { base: string; querySig: string } {
+  const trimmed = raw.trim();
+  const base = (sanitizeTargetUrl(trimmed) || trimmed).replace(/\/+$/, "") || "/";
+  try {
+    const u = new URL(trimmed);
+    const normPath = u.pathname.replace(/\/+$/, "") || "/";
+    const sanitizedPath = new URL(base).pathname.replace(/\/+$/, "") || "/";
+    const search = JSON.stringify(
+      [...u.searchParams.entries()].sort(([ak, av], [bk, bv]) => ak.localeCompare(bk) || av.localeCompare(bv)),
+    );
+    const hiddenPath = normPath !== sanitizedPath ? normPath : "";
+    return { base, querySig: JSON.stringify([u.username, u.password, hiddenPath, search, u.hash]) };
+  } catch {
+    return { base, querySig: trimmed };
+  }
+}
+
+function recordGroup(
+  summary: Partial<Record<CliMcpEngine, CliMcpEngineConfigSummary>>,
+  groupKey: string,
+  groups: Record<CliMcpEngine, CliMcpDiffGroup>,
+) {
+  for (const [engine, grp] of Object.entries(groups) as [CliMcpEngine, CliMcpDiffGroup][]) {
+    const s = summary[engine];
+    if (!s) continue;
+    s.valueGroup ??= {};
+    s.valueGroup[groupKey] = grp;
+  }
+}
+
+function compareStdioDefs(
+  entries: [CliMcpEngine, ServerDef][],
+  summary: Partial<Record<CliMcpEngine, CliMcpEngineConfigSummary>>,
+  fields: Set<CliMcpDiffField>,
+  diffEnvKeys: string[],
+) {
+  if (new Set(entries.map(([, d]) => (d.command ?? "").trim())).size > 1) fields.add("command");
+  if (new Set(entries.map(([, d]) => JSON.stringify(d.args ?? []))).size > 1) {
+    fields.add("args");
+    if (new Set(entries.map(([e]) => summary[e]?.target ?? "")).size === 1) {
+      const grp = assignGroups(entries.map(([e, d]) => [e, JSON.stringify(d.args ?? [])]));
+      if (grp) recordGroup(summary, "args", grp);
+    }
+  }
+  if (new Set(entries.map(([e]) => JSON.stringify(summary[e]?.envKeys ?? []))).size > 1) fields.add("env_keys");
+  const allEnvKeys = [...new Set(entries.flatMap(([, d]) => Object.keys(d.env ?? {})))].sort();
+  for (const k of allEnvKeys) {
+    const withKey = entries.filter(([, d]) => d.env !== undefined && Object.hasOwn(d.env, k));
+    if (withKey.length < 2) continue;
+    const grp = assignGroups(withKey.map(([e, d]) => [e, d.env?.[k] ?? ""]));
+    if (!grp) continue;
+    fields.add("env_values");
+    diffEnvKeys.push(k);
+    recordGroup(summary, `env:${k}`, grp);
+  }
+}
+
+function compareRemoteDefs(
+  entries: [CliMcpEngine, ServerDef][],
+  summary: Partial<Record<CliMcpEngine, CliMcpEngineConfigSummary>>,
+  fields: Set<CliMcpDiffField>,
+  diffHeaderKeys: string[],
+) {
+  const parts = entries.map(([e, d]) => [e, remoteUrlParts(d.url ?? "")] as const);
+  if (new Set(parts.map(([, p]) => p.base)).size > 1) fields.add("url");
+  const queryGrp = assignGroups(parts.map(([e, p]) => [e, p.querySig]));
+  if (queryGrp) {
+    fields.add("url_query");
+    recordGroup(summary, "url_query", queryGrp);
+  }
+  const headerMaps = new Map(entries.map(([e, d]) => [e, effectiveHeadersOf(d)]));
+  if (new Set(entries.map(([e]) => JSON.stringify(summary[e]?.headerKeys ?? []))).size > 1) fields.add("header_keys");
+  const allHeaderKeys = [...new Set(entries.flatMap(([e]) => [...(headerMaps.get(e)?.keys() ?? [])]))].sort();
+  for (const k of allHeaderKeys) {
+    const withKey = entries.filter(([e]) => headerMaps.get(e)?.has(k));
+    if (withKey.length < 2) continue;
+    const grp = assignGroups(withKey.map(([e]) => [e, headerMaps.get(e)?.get(k) ?? ""]));
+    if (!grp) continue;
+    fields.add("header_values");
+    diffHeaderKeys.push(k);
+    recordGroup(summary, `header:${k}`, grp);
+  }
+}
+
+/**
+ * Compare `user` servers sharing the same name across installed CLIs, purely in memory on this computer.
+ * Secret values (`env`, `headers`, `url_query`, redacted `args`) never leave: differing values get only an ephemeral
+ * `A`/`B`/`C` equivalence label for this snapshot.
+ */
+export function computeCliMcpDivergences(
+  defsByEngine: Partial<Record<CliMcpEngine, Map<string, ServerDef>>>,
+  installed: ReadonlySet<CliMcpEngine>,
+): CliMcpDivergence[] {
+  const active = CLI_MCP_ENGINES.filter((e) => installed.has(e) && defsByEngine[e]);
+  const counts = new Map<string, number>();
+  for (const engine of active) {
+    for (const name of defsByEngine[engine]?.keys() ?? []) counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  const names = [...counts.entries()]
+    .filter(([, n]) => n >= 2)
+    .map(([name]) => name)
+    .sort()
+    .slice(0, CLI_MCP_LIMITS.servers);
+
+  const out: CliMcpDivergence[] = [];
+  for (const name of names) {
+    const entries: [CliMcpEngine, ServerDef][] = [];
+    const byEngine: Partial<Record<CliMcpEngine, CliMcpEngineConfigSummary>> = {};
+    for (const engine of active) {
+      const def = defsByEngine[engine]?.get(name);
+      if (!def) continue;
+      entries.push([engine, def]);
+      byEngine[engine] = {
+        transport: def.transport,
+        target: serverTarget(def),
+        envKeys: Object.keys(def.env ?? {}).sort(),
+        headerKeys: [...effectiveHeadersOf(def).keys()].sort(),
+        ...(def.enabled === false ? { disabledInFile: true } : {}),
+      };
+    }
+    const fields = new Set<CliMcpDiffField>();
+    const diffEnvKeys: string[] = [];
+    const diffHeaderKeys: string[] = [];
+    // `http` and `sse` both act as remote servers in file config comparison (Codex/OpenCode merge them).
+    if (new Set(entries.map(([, d]) => (d.transport === "stdio" ? "stdio" : "remote"))).size > 1) {
+      fields.add("transport");
+    }
+    if (entries.some(([, d]) => d.enabled === false) && entries.some(([, d]) => d.enabled !== false)) {
+      fields.add("disabled_in_file");
+    }
+    const stdio = entries.filter(([, d]) => d.transport === "stdio");
+    if (stdio.length >= 2) compareStdioDefs(stdio, byEngine, fields, diffEnvKeys);
+    const remote = entries.filter(([, d]) => d.transport !== "stdio");
+    if (remote.length >= 2) compareRemoteDefs(remote, byEngine, fields, diffHeaderKeys);
+    if (fields.size === 0) continue;
+    out.push({
+      name,
+      engines: entries.map(([e]) => e),
+      fields: [...fields],
+      byEngine,
+      ...(diffEnvKeys.length ? { diffEnvKeys } : {}),
+      ...(diffHeaderKeys.length ? { diffHeaderKeys } : {}),
+    });
+  }
+  return out;
+}
+
+function addInputFromDef(name: string, toEngines: CliMcpEngine[], def: ServerDef): CliMcpAddInput {
+  if (def.bearerTokenEnvVar || (def.envHttpHeaders && Object.keys(def.envHttpHeaders).length > 0)) {
+    throw new RunnerError(
+      "bad_request",
+      "This Codex server reads headers from environment variables; copy it with explicit headers instead.",
+    );
+  }
+  return validateAddInput({
+    name,
+    engines: toEngines,
+    transport: def.transport,
+    ...(def.transport === "stdio"
+      ? { command: def.command ?? "", args: def.args ?? [], env: def.env ?? {} }
+      : { url: def.url ?? "", headers: def.headers ?? {} }),
+  });
 }
 
 /** `cli_mcp.*` for this computer: one write at a time, the last check kept in the runner's home. */
@@ -1388,10 +1605,20 @@ export function createCliMcp(partial: Partial<CliMcpDeps> = {}, opts: { projectD
         ...withCache(cached("opencode")),
       }),
     ]);
+    const installed = new Set<CliMcpEngine>([claude, codex, opencode].filter((e) => e.installed).map((e) => e.engine));
+    const divergences = computeCliMcpDivergences(
+      {
+        ...(installed.has("claude") ? { claude: claudeUserDefs(deps) } : {}),
+        ...(installed.has("codex") ? { codex: codexUserDefs(deps) } : {}),
+        ...(installed.has("opencode") ? { opencode: opencodeUserDefs(deps) } : {}),
+      },
+      installed,
+    );
     const snapshot: CliMcpSnapshot = {
       supported: true,
       platform: String(deps.platform),
       engines: [claude, codex, opencode],
+      ...(divergences.length ? { divergences } : {}),
       at: deps.now().toISOString(),
     };
     if (check && deps.runnerHome) {
@@ -1418,15 +1645,16 @@ export function createCliMcp(partial: Partial<CliMcpDeps> = {}, opts: { projectD
       }
       return { results, snapshot: await list(false) };
     });
+  const writeOne = async (engine: CliMcpEngine, input: CliMcpAddInput) => {
+    if (engine === "claude") addClaudeMcp(deps, input);
+    else if (engine === "codex") addCodexMcp(deps, input);
+    else await addOpencodeMcp(deps, input);
+  };
   return {
     list: (check) => list(check === true),
     add: async (raw) => {
       const input = validateAddInput(raw);
-      return write(input.engines, async (engine) => {
-        if (engine === "claude") addClaudeMcp(deps, input);
-        else if (engine === "codex") addCodexMcp(deps, input);
-        else await addOpencodeMcp(deps, input);
-      });
+      return write(input.engines, (engine) => writeOne(engine, input));
     },
     remove: async (raw) => {
       const name = typeof raw?.name === "string" ? raw.name : "";
@@ -1443,6 +1671,34 @@ export function createCliMcp(partial: Partial<CliMcpDeps> = {}, opts: { projectD
               ? removeCodexMcp(deps, name)
               : removeOpencodeMcp(deps, name);
         if (!removed) throw new RunnerError("not_found", "That server isn't in this CLI's own file.");
+      });
+    },
+    sync: async (raw) => {
+      const name = typeof raw?.name === "string" ? raw.name : "";
+      if (!nameOk(name)) throw new RunnerError("bad_request", "That name can't be used for a server.");
+      const fromEngine = raw?.fromEngine;
+      if (!fromEngine || !(CLI_MCP_ENGINES as readonly string[]).includes(fromEngine)) {
+        throw new RunnerError("bad_request", "Choose the CLI to copy from.");
+      }
+      const toEngines = [...new Set(Array.isArray(raw?.toEngines) ? raw.toEngines : [])].filter(
+        (e): e is CliMcpEngine => (CLI_MCP_ENGINES as readonly string[]).includes(e) && e !== fromEngine,
+      );
+      if (toEngines.length === 0) throw new RunnerError("bad_request", "Choose at least one other CLI.");
+      return serial(async () => {
+        const def = userDefsFor(deps, fromEngine).get(name);
+        if (!def) throw new RunnerError("not_found", "That server isn't in the source CLI's own file.");
+        const input = addInputFromDef(name, toEngines, def);
+        const results: CliMcpWriteResult["results"] = [];
+        for (const engine of toEngines) {
+          try {
+            await writeOne(engine, input);
+            results.push({ engine, ok: true });
+          } catch (err) {
+            const message = err instanceof Error ? err.message : String(err);
+            results.push({ engine, ok: false, error: sanitizeError(message) || "failed" });
+          }
+        }
+        return { results, snapshot: await list(false) };
       });
     },
   };

@@ -724,6 +724,10 @@
     "runRefused": "{{agent}} nie odpowiedział. {{reason}}",
     "runFailedNoReason": "{{agent}} nie mógł odpowiedzieć. Spróbuj ponownie.",
     "copyRunDetails": "Kopiuj szczegóły",
+    "askDock": {
+      "see": "Zobacz kartę",
+      "hint": "↑ w pustym polu, aby odpowiedzieć tutaj · 1–9 wybierają · Enter potwierdza · Esc wraca"
+    },
     "retry": "Spróbuj ponownie",
     "retryOther": "Spróbuj innego modelu",
     "retryWith": "Ponawianie z {{model}}",
@@ -851,11 +855,7 @@
     "backOnline": "Ponownie połączono",
     "sendingOffline": "wyjdzie, gdy wróci połączenie",
     "endOfReply": "Koniec odpowiedzi",
-    "mentionSuggestions": "Podpowiedzi wzmianek",
-    "askDock": {
-      "see": "Zobacz kartę",
-      "hint": "↑ w pustym polu, aby odpowiedzieć tutaj · 1–9 wybierają · Enter potwierdza · Esc wraca"
-    }
+    "mentionSuggestions": "Podpowiedzi wzmianek"
   },
   "home": {
     "apps": {
@@ -2758,12 +2758,12 @@
       "monthLimit": "Rozmowy osiągnęły limit kredytów na ten miesiąc. Osoba konfigurująca workspace może go podnieść w Ustawienia › AI i plan › Głos.",
       "updateApp": "Rozmowy tutaj używają głosu domowego. Zaktualizuj aplikację, aby zadzwonić.",
       "noHouse": "Głos domowy nie jest tu dostępny.",
-      "badLimit": "Limit to całkowita liczba kredytów.",
-      "agentForbidden": "Nie możesz tutaj rozmawiać z tym agentem.",
-      "tooManyAgents": "W rozmowie może być najwyżej 5 agentów.",
       "noGemini": "Gemini Live nie jest tu dostępny.",
       "noGeminiKey": "Gemini Live potrzebuje klucza Gemini w tego workspace’u.",
-      "geminiApp": "Rozmowy tutaj używają Gemini Live. Zadzwoń ze strony lub z aplikacji na komputer."
+      "geminiApp": "Rozmowy tutaj używają Gemini Live. Zadzwoń ze strony lub z aplikacji na komputer.",
+      "badLimit": "Limit to całkowita liczba kredytów.",
+      "agentForbidden": "Nie możesz tutaj rozmawiać z tym agentem.",
+      "tooManyAgents": "W rozmowie może być najwyżej 5 agentów."
     }
   },
   "missions": {
@@ -14985,6 +14985,8 @@
     },
     "once": "Raz · {{weekday}}, {{date}} o {{time}}{{zone}}",
     "reminder": "Przypomnienie",
+    "onceChip": "Zadanie jednorazowe",
+    "recurringChip": "Cykliczne",
     "fired": "Wykonane",
     "canceled": "Anulowane",
     "done": "Gotowe",
@@ -15034,6 +15036,13 @@
       "active": "Aktywne",
       "paused": "Wstrzymane",
       "event": "Na zdarzenia"
+    },
+    "kindLabel": "Rodzaj",
+    "kind": {
+      "all": "Wszystkie",
+      "recurring": "Rutyny",
+      "once": "Zadania jednorazowe",
+      "done": "Gotowe"
     },
     "groupLive": "Działające",
     "groupPaused": "Wstrzymane",
@@ -15423,6 +15432,47 @@
         "event": "Serwer MCP wysłał zdarzenie"
       }
     },
+    "mcpEvents": {
+      "title": "Zdarzenia serwerów MCP",
+      "intro": "Agent zaczyna, gdy połączony serwer MCP wyśle coś pasującego. To, co wysyła serwer, trafia do agenta jako treść z zewnątrz, nigdy jako polecenie.",
+      "afterSave": "Najpierw zapisz rutynę. Potem wybierz serwer MCP, na który czeka.",
+      "hidden": "Tylko osoby zarządzające tą rutyną widzą serwery, na które czeka.",
+      "empty": "Ta rutyna nie czeka jeszcze na żaden serwer MCP.",
+      "noServers": "Nie połączono jeszcze żadnego serwera MCP. Połącz jeden w ustawieniach konektorów.",
+      "server": "Serwer MCP",
+      "mode": "Czekaj na",
+      "modes": {
+        "notifications": "Powiadomienia",
+        "resource": "Zmiana zasobu",
+        "poll": "Sprawdzane narzędzie"
+      },
+      "method": "Powiadomienie",
+      "methodHint": "Nazwa powiadomienia, na przykład notifications/message. Nazwa kończąca się na /* obejmuje wszystkie powiadomienia pod nią, a * obejmuje wszystkie.",
+      "resource": "Adres zasobu",
+      "pollTool": "Narzędzie, które tylko czyta",
+      "pollEvery": "Sprawdzaj co (minuty)",
+      "filter": "Filtr (opcjonalny)",
+      "filterHint": "JSON z equals (wartość pod ścieżką zdarzenia) lub contains (tekst w niej). Każdy wpis musi pasować.",
+      "filterInvalid": "Ten filtr nie jest poprawnym JSON.",
+      "add": "Dodaj",
+      "listening": "Nasłuchuje",
+      "waiting": "Jeszcze nie nasłuchuje",
+      "lastEvent": "Ostatnie zdarzenie {{when}}",
+      "polls": "{{tool}} co {{minutes}} min",
+      "reconnect": "Połącz ponownie",
+      "remove": "Usuń",
+      "errors": {
+        "agentCannotRead": "Agent rutyny nie może czytać tego serwera MCP. Najpierw daj mu dostęp do odczytu.",
+        "pollToolNotRead": "Wybierz narzędzie tego serwera MCP, które tylko czyta.",
+        "method": "Powiadomienie wygląda jak notifications/message, notifications/* lub *.",
+        "resourceInvalid": "Zasób to adres taki jak file:///report.md.",
+        "filterInvalid": "Tego filtra nie można użyć. Sprawdź jego ścieżki i wartości.",
+        "pollInterval": "Sprawdzaj od co minutę do raz dziennie.",
+        "tooMany": "Rutyna czeka najwyżej na 10 serwerów.",
+        "connectionNotFound": "Ten serwer MCP nie jest już połączony.",
+        "notMcpRoutine": "Ta rutyna nie startuje od zdarzeń MCP."
+      }
+    },
     "when": {
       "event": "Kiedy: {{event}}"
     },
@@ -15451,6 +15501,15 @@
       },
       "frequency": "Częstotliwość",
       "frequencyPlaceholder": "Np.: w każdy poniedziałek o 9:00",
+      "onceWhen": "Kiedy",
+      "oncePlaceholder": "Np. jutro o 17:00",
+      "onceRepeats": "To się powtarza. Wybierz Rutyna cykliczna.",
+      "newOnce": "Nowe zadanie jednorazowe",
+      "type": {
+        "label": "Rodzaj",
+        "once": "Zadanie jednorazowe",
+        "recurring": "Rutyna cykliczna"
+      },
       "timezone": "Strefa czasowa",
       "event": "Zdarzenie",
       "eventHelp": "Przychodzi przez konektory {{org}}. Agent dostaje zdarzenie jako kontekst.",
@@ -15470,16 +15529,7 @@
         "when_past": "Ten moment już minął.",
         "when_nonexistent": "Ta godzina nie istnieje w tej strefie czasowej (zmiana czasu).",
         "when_unreadable": "Nie udało się ustalić kiedy. Spróbuj „jutro o 9:00”."
-      },
-      "type": {
-        "label": "Rodzaj",
-        "once": "Zadanie jednorazowe",
-        "recurring": "Rutyna cykliczna"
-      },
-      "onceWhen": "Kiedy",
-      "oncePlaceholder": "Np. jutro o 17:00",
-      "onceRepeats": "To się powtarza. Wybierz Rutyna cykliczna.",
-      "newOnce": "Nowe zadanie jednorazowe"
+      }
     },
     "copyName": "{{name}} (kopia)",
     "state": {
@@ -15644,57 +15694,7 @@
     },
     "pausedRunningToast": "Rutyna wstrzymana. Trwające uruchomienie też zostało zatrzymane.",
     "deleteBodyRunning": "Przestanie działać i zniknie z listy, a trwające uruchomienie też się zatrzyma. Wcześniejsze uruchomienia zostaną w historii.",
-    "detailsHidden": "Widzą to tylko twórca, właściciel agenta, osoby, które mogą edytować agenta, administratorzy i osoby w rozmowie.",
-    "onceChip": "Zadanie jednorazowe",
-    "recurringChip": "Cykliczne",
-    "kindLabel": "Rodzaj",
-    "kind": {
-      "all": "Wszystkie",
-      "recurring": "Rutyny",
-      "once": "Zadania jednorazowe",
-      "done": "Gotowe"
-    },
-    "mcpEvents": {
-      "title": "Zdarzenia serwerów MCP",
-      "intro": "Agent zaczyna, gdy połączony serwer MCP wyśle coś pasującego. To, co wysyła serwer, trafia do agenta jako treść z zewnątrz, nigdy jako polecenie.",
-      "afterSave": "Najpierw zapisz rutynę. Potem wybierz serwer MCP, na który czeka.",
-      "hidden": "Tylko osoby zarządzające tą rutyną widzą serwery, na które czeka.",
-      "empty": "Ta rutyna nie czeka jeszcze na żaden serwer MCP.",
-      "noServers": "Nie połączono jeszcze żadnego serwera MCP. Połącz jeden w ustawieniach konektorów.",
-      "server": "Serwer MCP",
-      "mode": "Czekaj na",
-      "modes": {
-        "notifications": "Powiadomienia",
-        "resource": "Zmiana zasobu",
-        "poll": "Sprawdzane narzędzie"
-      },
-      "method": "Powiadomienie",
-      "methodHint": "Nazwa powiadomienia, na przykład notifications/message. Nazwa kończąca się na /* obejmuje wszystkie powiadomienia pod nią, a * obejmuje wszystkie.",
-      "resource": "Adres zasobu",
-      "pollTool": "Narzędzie, które tylko czyta",
-      "pollEvery": "Sprawdzaj co (minuty)",
-      "filter": "Filtr (opcjonalny)",
-      "filterHint": "JSON z equals (wartość pod ścieżką zdarzenia) lub contains (tekst w niej). Każdy wpis musi pasować.",
-      "filterInvalid": "Ten filtr nie jest poprawnym JSON.",
-      "add": "Dodaj",
-      "listening": "Nasłuchuje",
-      "waiting": "Jeszcze nie nasłuchuje",
-      "lastEvent": "Ostatnie zdarzenie {{when}}",
-      "polls": "{{tool}} co {{minutes}} min",
-      "reconnect": "Połącz ponownie",
-      "remove": "Usuń",
-      "errors": {
-        "agentCannotRead": "Agent rutyny nie może czytać tego serwera MCP. Najpierw daj mu dostęp do odczytu.",
-        "pollToolNotRead": "Wybierz narzędzie tego serwera MCP, które tylko czyta.",
-        "method": "Powiadomienie wygląda jak notifications/message, notifications/* lub *.",
-        "resourceInvalid": "Zasób to adres taki jak file:///report.md.",
-        "filterInvalid": "Tego filtra nie można użyć. Sprawdź jego ścieżki i wartości.",
-        "pollInterval": "Sprawdzaj od co minutę do raz dziennie.",
-        "tooMany": "Rutyna czeka najwyżej na 10 serwerów.",
-        "connectionNotFound": "Ten serwer MCP nie jest już połączony.",
-        "notMcpRoutine": "Ta rutyna nie startuje od zdarzeń MCP."
-      }
-    }
+    "detailsHidden": "Widzą to tylko twórca, właściciel agenta, osoby, które mogą edytować agenta, administratorzy i osoby w rozmowie."
   },
   "filters": {
     "clear": "Wyczyść: {{name}}",
@@ -16092,9 +16092,9 @@
     "newVersion": "Zapisanie tworzy nową wersję.",
     "tab": {
       "github": "GitHub",
-      "computer": "Komputer",
       "zip": "Prześlij .zip",
-      "write": "Napisz"
+      "write": "Napisz",
+      "computer": "Komputer"
     },
     "githubUrl": "Link do GitHuba",
     "githubHelp": "Folder umiejętności albo repozytorium z kilkoma do wyboru.",
@@ -16809,13 +16809,13 @@
       "connect": "Połącz AI",
       "applies": "Obowiązuje od następnej odpowiedzi.",
       "more": "Więcej opcji",
+      "refresh": "Odśwież modele",
+      "refreshing": "Odświeżanie…",
+      "refreshed": "Lista modeli zaktualizowana.",
       "undo": "Cofnij",
       "saved": "{{agent}} myśli teraz z {{model}}.",
       "readOnly": "Model agenta zmieniają tylko administratorzy i jego właściciel.",
-      "workspaceSaved": "Twoja rozmowa z {{name}} znowu myśli z AI workspace'u.",
-      "refresh": "Odśwież modele",
-      "refreshing": "Odświeżanie…",
-      "refreshed": "Lista modeli zaktualizowana."
+      "workspaceSaved": "Twoja rozmowa z {{name}} znowu myśli z AI workspace'u."
     },
     "title": "Kto myśli",
     "auto": {
@@ -19367,6 +19367,7 @@
       "list_routines": "Wyświetl rutyny",
       "schedule_action": "Zaplanuj akcję",
       "schedule_reminder": "Ustaw przypomnienie",
+      "schedule_once": "Zaplanuj zadanie jednorazowe",
       "cancel_reminder": "Anuluj przypomnienie",
       "list_reminders": "Wyświetl przypomnienia",
       "follow_up": "Wróć do tematu później",
@@ -19441,8 +19442,7 @@
       "list_videos": "Lista filmów",
       "get_creator_info": "Pokaż opcje publikacji",
       "get_post_status": "Pokaż stan przesyłania",
-      "upload_draft": "Wyślij do wersji roboczych",
-      "schedule_once": "Zaplanuj zadanie jednorazowe"
+      "upload_draft": "Wyślij do wersji roboczych"
     }
   },
   "toolReview": {
@@ -21878,6 +21878,12 @@
     "notNotified": "Ta osoba nie dostanie powiadomienia.",
     "footer": "Każde połączenie obejmuje jedną przestrzeń roboczą. Dla innej przestrzeni roboczej połącz się ponownie z jej poziomu.",
     "help": "Jak działają aplikacje AI",
+    "useIn": {
+      "row": "Używaj w Claude lub Gemini",
+      "title": "Używaj {{name}} w Claude lub Gemini",
+      "text": "Połącz DougBot ze swoją aplikacją AI raz. Potem proś stamtąd @{{handle}} o zadania, a odpowiedź wróci do ciebie.",
+      "all": "Wszystkie aplikacje AI"
+    },
     "view": {
       "label": "Czyje",
       "mine": "Moje",
@@ -21942,6 +21948,12 @@
       "timeout": "Jeszcze nie widzimy połączenia",
       "check": "Sprawdź ponownie",
       "done": "Gotowe",
+      "featured": "Polecane",
+      "starter": {
+        "title": "Po połączeniu spróbuj poprosić:",
+        "prompt": "Użyj DougBot, aby poprosić @{{handle}} o podsumowanie bieżącej pracy, i poczekaj na odpowiedź.",
+        "anyAgent": "Użyj DougBot, aby wypisać moich agentów i poprosić właściwego o podsumowanie bieżącej pracy."
+      },
       "claude": {
         "lead": "claude.ai, Claude Desktop i telefon: jeden konektor działa wszędzie.",
         "step1": "Otwórz Customize › Connectors w claude.ai lub Claude Desktop.",
@@ -22023,12 +22035,6 @@
         "raycastPro": "Tylko w Raycast Pro.",
         "visualStudio": "Visual Studio 2022 17.14 lub nowszy, z GitHub Copilot.",
         "continueAgent": "Działa tylko w trybie Agent."
-      },
-      "featured": "Polecane",
-      "starter": {
-        "title": "Po połączeniu spróbuj poprosić:",
-        "prompt": "Użyj DougBot, aby poprosić @{{handle}} o podsumowanie bieżącej pracy, i poczekaj na odpowiedź.",
-        "anyAgent": "Użyj DougBot, aby wypisać moich agentów i poprosić właściwego o podsumowanie bieżącej pracy."
       }
     },
     "consent": {
@@ -22104,13 +22110,7 @@
       }
     },
     "via": "przez {{name}}",
-    "viaTip": "Wysłane przez {{person}} za pomocą połączonej aplikacji {{name}}",
-    "useIn": {
-      "row": "Używaj w Claude lub Gemini",
-      "title": "Używaj {{name}} w Claude lub Gemini",
-      "text": "Połącz DougBot ze swoją aplikacją AI raz. Potem proś stamtąd @{{handle}} o zadania, a odpowiedź wróci do ciebie.",
-      "all": "Wszystkie aplikacje AI"
-    }
+    "viaTip": "Wysłane przez {{person}} za pomocą połączonej aplikacji {{name}}"
   },
   "audit": {
     "filters": "Pokaż",
@@ -22614,6 +22614,18 @@
   "usageViews": {
     "signedOut": "Wylogowane",
     "whose": "Należy do: {{name}}",
+    "cache": {
+      "title": "Pamięć podręczna promptów",
+      "about": "Część tego, co agenci wysyłają do swojej AI, którą dostawca zachował z wcześniejszych wiadomości. Kosztuje mniej i odpowiada szybciej, więc im wyżej, tym lepiej.",
+      "rate": "{{percent}} odczytano z pamięci podręcznej w tym miesiącu",
+      "counts": "{{read}} tokenów odczytanych z pamięci podręcznej · {{written}} zapisanych · {{fresh}} nowych",
+      "by": "Pokaż według",
+      "byAgent": "Agent",
+      "byModel": "Model",
+      "prompt": "Wysłano {{tokens}} tokenów",
+      "rowMeter": "Pamięć podręczna: {{name}}",
+      "noModel": "Model niezapisany"
+    },
     "serves": {
       "everyone": "Używają wszyscy",
       "onlyYou": "Używasz tylko Ty",
@@ -22701,18 +22713,6 @@
       "oldSub": "Zużycie sprzed zarejestrowania konta",
       "ofMonth": "{{percent}} miesiąca",
       "shareLabel": "{{source}}: {{percent}} miesiąca"
-    },
-    "cache": {
-      "title": "Pamięć podręczna promptów",
-      "about": "Część tego, co agenci wysyłają do swojej AI, którą dostawca zachował z wcześniejszych wiadomości. Kosztuje mniej i odpowiada szybciej, więc im wyżej, tym lepiej.",
-      "rate": "{{percent}} odczytano z pamięci podręcznej w tym miesiącu",
-      "counts": "{{read}} tokenów odczytanych z pamięci podręcznej · {{written}} zapisanych · {{fresh}} nowych",
-      "by": "Pokaż według",
-      "byAgent": "Agent",
-      "byModel": "Model",
-      "prompt": "Wysłano {{tokens}} tokenów",
-      "rowMeter": "Pamięć podręczna: {{name}}",
-      "noModel": "Model niezapisany"
     }
   },
   "budget": {
@@ -22911,6 +22911,10 @@
     "schedule_reminder": {
       "label": "Utwórz przypomnienie",
       "description": "Planuje przypomnienie w tej rozmowie dla osoby, która prosi."
+    },
+    "schedule_once": {
+      "label": "Zaplanuj zadanie jednorazowe",
+      "description": "Planuje coś do zrobienia raz o określonej porze: wiadomość do współpracownika, na kanał lub na WhatsAppie."
     },
     "create_routine": {
       "label": "Utwórz rutynę",
@@ -23147,10 +23151,6 @@
     "desktop_screenshot": {
       "label": "Zrób zrzut ekranu pulpitu",
       "description": "Zapisuje obraz pulpitu agenta w jego folderze."
-    },
-    "schedule_once": {
-      "label": "Zaplanuj zadanie jednorazowe",
-      "description": "Planuje coś do zrobienia raz o określonej porze: wiadomość do współpracownika, na kanał lub na WhatsAppie."
     }
   },
   "browser": {
@@ -26481,12 +26481,138 @@
       "policies": "Reguły",
       "approvals": "Zgody",
       "access": "Dostęp i limity",
+      "data": "Dane",
       "activity": "Aktywność",
       "inventory": "Inwentarz",
       "reviews": "Przeglądy",
       "incidents": "Incydenty",
-      "evidence": "Audyt",
-      "data": "Dane"
+      "evidence": "Audyt"
+    },
+    "data": {
+      "title": "Data Foundation: 15 protokołów",
+      "lead": "Tak teraz działa w tym workspace każdy protokół zarządzania danymi. Liczby aktywności obejmują ostatnie {{days}} dni.",
+      "status": {
+        "active": "Aktywny",
+        "partial": "Częściowy",
+        "gap": "Do skonfigurowania"
+      },
+      "summary": {
+        "cataloged": "Źródła w katalogu",
+        "catalogedValue": "{{cataloged}} z {{sources}}"
+      },
+      "protocols": {
+        "catalog": {
+          "name": "Katalog danych",
+          "how": "Każde źródło, które czytają agenci, z jego domeną i osobą, która za nie odpowiada.",
+          "facts": "{{cataloged}} z {{sources}} źródeł w katalogu, {{owned}} z osobą odpowiedzialną"
+        },
+        "dictionary": {
+          "name": "MDM / Słownik danych",
+          "how": "Terminy każdego źródła i ich znaczenie, czytane przez agentów razem z narzędziami źródła.",
+          "facts": "{{described}} opisanych źródeł, {{terms}} terminów"
+        },
+        "classification": {
+          "name": "Klasyfikacja danych",
+          "how": "Publiczne, wewnętrzne, poufne lub wrażliwe, stosowana przy każdym wywołaniu.",
+          "facts": "{{classified}} z {{sources}} źródeł sklasyfikowanych"
+        },
+        "lgpd": {
+          "name": "LGPD",
+          "how": "Dane osobowe (CPF, CNPJ, karty, PIX, e-mail, telefon) są wykrywane i maskowane lub wstrzymywane, zanim wyjdą na zewnątrz.",
+          "facts": "{{masked}} zamaskowanych źródeł, {{detections}} wykryć DLP"
+        },
+        "rbac": {
+          "name": "Profile dostępu (RBAC)",
+          "how": "Role dla ludzi, a dla każdego agenta tylko te połączenia i uprawnienia, które dostał.",
+          "facts": "{{roles}} ról, {{agents}} agentów"
+        },
+        "masking": {
+          "name": "Maskowanie",
+          "how": "Poufne źródła docierają do agentów zamaskowane, a DLP może maskować to, co wychodzi.",
+          "facts": "{{masked}} zamaskowanych źródeł, {{maskedAnswers}} zamaskowanych odpowiedzi"
+        },
+        "lineage": {
+          "name": "Pochodzenie danych / Śledzenie",
+          "how": "Każde wywołanie zapisuje swój przebieg, osobę za nim, narzędzie i skatalogowane źródło, które odczytało.",
+          "facts": "{{toolCalls}} zapisanych wywołań, {{traced}} ze źródłem"
+        },
+        "auditTrail": {
+          "name": "Ślad audytu",
+          "how": "Kto co zrobił, kiedy i w czyim imieniu, z eksportem do CSV lub JSON.",
+          "facts": "{{audit}} wpisów"
+        },
+        "quality": {
+          "name": "Jakość danych",
+          "how": "Każda dostawa jest sprawdzana pod kątem celu i dowodu. Własną jakość źródła mierzy się u źródła.",
+          "facts": "Zarejestrowane incydenty: {{incidents}}"
+        },
+        "versioning": {
+          "name": "Wersjonowanie danych",
+          "how": "Skille, dokumenty i pliki zachowują swoje wersje. Rekordy źródła są wersjonowane u źródła.",
+          "facts": "{{skillRevisions}} wersji skilli"
+        },
+        "retention": {
+          "name": "Retencja danych",
+          "how": "Jak długo każde źródło przechowuje swoje dane, zapisane w katalogu.",
+          "facts": "{{retained}} z {{sources}} źródeł z retencją"
+        },
+        "accessApproval": {
+          "name": "Zatwierdzanie dostępu",
+          "how": "Wrażliwe źródła i wybrane przez ciebie akcje czekają na zatwierdzenie przez osobę.",
+          "facts": "{{approvals}} próśb o zatwierdzenie, {{sensitive}} wrażliwych źródeł"
+        },
+        "observability": {
+          "name": "Obserwowalność",
+          "how": "Praca, która się nie udała, utknęła albo nie mogła ruszyć, otwiera incydent z osobą odpowiedzialną.",
+          "facts": "{{incidents}} incydentów, {{open}} otwartych"
+        },
+        "cybersecurity": {
+          "name": "Cyberbezpieczeństwo",
+          "how": "Szyfrowane klucze, odizolowane komputery, dozwolone domeny i wykrywanie stron z ukrytymi instrukcjami.",
+          "facts": "{{promptInjections}} wykrytych ukrytych instrukcji, {{refusals}} wywołań zatrzymanych przez guardrails"
+        },
+        "agentGovernance": {
+          "name": "Zarządzanie agentami i modelami",
+          "how": "Co każdy agent może sprawdzać, tworzyć i uruchamiać, z zatwierdzeniami, budżetami i wyłącznikiem.",
+          "facts": "{{agents}} agentów"
+        }
+      },
+      "catalog": {
+        "title": "Katalog danych",
+        "lead": "Każde źródło czytane przez agentów: jego domena, kto za nie odpowiada, co zawiera i jego klasyfikacja. Poufne źródła docierają do agentów zamaskowane. Wrażliwe przy każdym dostępie czekają dodatkowo na osobę.",
+        "empty": "Brak połączonych aplikacji i baz danych. Połącz jedną i skataloguj ją tutaj.",
+        "uncataloged": "Nieskatalogowane",
+        "kindConnection": "Połączona aplikacja",
+        "kindDatabase": "Baza danych",
+        "edit": "Katalog",
+        "domain": "Domena",
+        "domainPlaceholder": "Finanse, Umowy, Marketplace…",
+        "owner": "Osoba odpowiedzialna",
+        "nobody": "Jeszcze nikt",
+        "classification": "Klasyfikacja",
+        "classes": {
+          "none": "Niesklasyfikowane",
+          "publica": "Publiczne",
+          "interna": "Wewnętrzne",
+          "confidencial": "Poufne",
+          "sensivel": "Wrażliwe"
+        },
+        "classText": {
+          "publica": "Każdy może to zobaczyć. Agenci czytają to bez zmian.",
+          "interna": "Dla zespołu. Agenci czytają to bez zmian.",
+          "confidencial": "Dane osobowe w odpowiedziach są maskowane, zanim przeczyta je jakikolwiek agent.",
+          "sensivel": "Zamaskowane, a każdy dostęp czeka na zatwierdzenie przez osobę."
+        },
+        "retention": "Retencja u źródła (dni)",
+        "retentionText": "Jak długo źródło przechowuje te dane. Zapisane tutaj i stosowane przez źródło.",
+        "description": "Co zawiera",
+        "dictionary": "Słownik",
+        "dictionaryText": "Jeden termin w wierszu, w formie termin: znaczenie. Agenci czytają go razem z narzędziami źródła.",
+        "dictionaryPlaceholder": "wartość umowy: łączna wartość umowy, wraz z aneksami",
+        "termsCount": "Słownik: {{count}}",
+        "retentionShort": "Retencja: {{days}} dni",
+        "saved": "Katalog zapisany."
+      }
     },
     "readOnly": "Widzisz te ustawienia. Zmienić je może osoba, która konfiguruje przestrzeń roboczą.",
     "save": "Zapisz",
@@ -26779,132 +26905,6 @@
       "forbidden": "Nadzór może otworzyć tylko osoba, która konfiguruje przestrzeń roboczą, zarządza agentami, czyta historię lub zatwierdza działania.",
       "agentPauseForbidden": "Wstrzymać tego agenta może tylko osoba, która nim zarządza.",
       "invalid": "Niektóre wpisy są nieprawidłowe. Sprawdź listy i spróbuj ponownie."
-    },
-    "data": {
-      "title": "Data Foundation: 15 protokołów",
-      "lead": "Tak teraz działa w tym workspace każdy protokół zarządzania danymi. Liczby aktywności obejmują ostatnie {{days}} dni.",
-      "status": {
-        "active": "Aktywny",
-        "partial": "Częściowy",
-        "gap": "Do skonfigurowania"
-      },
-      "summary": {
-        "cataloged": "Źródła w katalogu",
-        "catalogedValue": "{{cataloged}} z {{sources}}"
-      },
-      "protocols": {
-        "catalog": {
-          "name": "Katalog danych",
-          "how": "Każde źródło, które czytają agenci, z jego domeną i osobą, która za nie odpowiada.",
-          "facts": "{{cataloged}} z {{sources}} źródeł w katalogu, {{owned}} z osobą odpowiedzialną"
-        },
-        "dictionary": {
-          "name": "MDM / Słownik danych",
-          "how": "Terminy każdego źródła i ich znaczenie, czytane przez agentów razem z narzędziami źródła.",
-          "facts": "{{described}} opisanych źródeł, {{terms}} terminów"
-        },
-        "classification": {
-          "name": "Klasyfikacja danych",
-          "how": "Publiczne, wewnętrzne, poufne lub wrażliwe, stosowana przy każdym wywołaniu.",
-          "facts": "{{classified}} z {{sources}} źródeł sklasyfikowanych"
-        },
-        "lgpd": {
-          "name": "LGPD",
-          "how": "Dane osobowe (CPF, CNPJ, karty, PIX, e-mail, telefon) są wykrywane i maskowane lub wstrzymywane, zanim wyjdą na zewnątrz.",
-          "facts": "{{masked}} zamaskowanych źródeł, {{detections}} wykryć DLP"
-        },
-        "rbac": {
-          "name": "Profile dostępu (RBAC)",
-          "how": "Role dla ludzi, a dla każdego agenta tylko te połączenia i uprawnienia, które dostał.",
-          "facts": "{{roles}} ról, {{agents}} agentów"
-        },
-        "masking": {
-          "name": "Maskowanie",
-          "how": "Poufne źródła docierają do agentów zamaskowane, a DLP może maskować to, co wychodzi.",
-          "facts": "{{masked}} zamaskowanych źródeł, {{maskedAnswers}} zamaskowanych odpowiedzi"
-        },
-        "lineage": {
-          "name": "Pochodzenie danych / Śledzenie",
-          "how": "Każde wywołanie zapisuje swój przebieg, osobę za nim, narzędzie i skatalogowane źródło, które odczytało.",
-          "facts": "{{toolCalls}} zapisanych wywołań, {{traced}} ze źródłem"
-        },
-        "auditTrail": {
-          "name": "Ślad audytu",
-          "how": "Kto co zrobił, kiedy i w czyim imieniu, z eksportem do CSV lub JSON.",
-          "facts": "{{audit}} wpisów"
-        },
-        "quality": {
-          "name": "Jakość danych",
-          "how": "Każda dostawa jest sprawdzana pod kątem celu i dowodu. Własną jakość źródła mierzy się u źródła.",
-          "facts": "Zarejestrowane incydenty: {{incidents}}"
-        },
-        "versioning": {
-          "name": "Wersjonowanie danych",
-          "how": "Skille, dokumenty i pliki zachowują swoje wersje. Rekordy źródła są wersjonowane u źródła.",
-          "facts": "{{skillRevisions}} wersji skilli"
-        },
-        "retention": {
-          "name": "Retencja danych",
-          "how": "Jak długo każde źródło przechowuje swoje dane, zapisane w katalogu.",
-          "facts": "{{retained}} z {{sources}} źródeł z retencją"
-        },
-        "accessApproval": {
-          "name": "Zatwierdzanie dostępu",
-          "how": "Wrażliwe źródła i wybrane przez ciebie akcje czekają na zatwierdzenie przez osobę.",
-          "facts": "{{approvals}} próśb o zatwierdzenie, {{sensitive}} wrażliwych źródeł"
-        },
-        "observability": {
-          "name": "Obserwowalność",
-          "how": "Praca, która się nie udała, utknęła albo nie mogła ruszyć, otwiera incydent z osobą odpowiedzialną.",
-          "facts": "{{incidents}} incydentów, {{open}} otwartych"
-        },
-        "cybersecurity": {
-          "name": "Cyberbezpieczeństwo",
-          "how": "Szyfrowane klucze, odizolowane komputery, dozwolone domeny i wykrywanie stron z ukrytymi instrukcjami.",
-          "facts": "{{promptInjections}} wykrytych ukrytych instrukcji, {{refusals}} wywołań zatrzymanych przez guardrails"
-        },
-        "agentGovernance": {
-          "name": "Zarządzanie agentami i modelami",
-          "how": "Co każdy agent może sprawdzać, tworzyć i uruchamiać, z zatwierdzeniami, budżetami i wyłącznikiem.",
-          "facts": "{{agents}} agentów"
-        }
-      },
-      "catalog": {
-        "title": "Katalog danych",
-        "lead": "Każde źródło czytane przez agentów: jego domena, kto za nie odpowiada, co zawiera i jego klasyfikacja. Poufne źródła docierają do agentów zamaskowane. Wrażliwe przy każdym dostępie czekają dodatkowo na osobę.",
-        "empty": "Brak połączonych aplikacji i baz danych. Połącz jedną i skataloguj ją tutaj.",
-        "uncataloged": "Nieskatalogowane",
-        "kindConnection": "Połączona aplikacja",
-        "kindDatabase": "Baza danych",
-        "edit": "Katalog",
-        "domain": "Domena",
-        "domainPlaceholder": "Finanse, Umowy, Marketplace…",
-        "owner": "Osoba odpowiedzialna",
-        "nobody": "Jeszcze nikt",
-        "classification": "Klasyfikacja",
-        "classes": {
-          "none": "Niesklasyfikowane",
-          "publica": "Publiczne",
-          "interna": "Wewnętrzne",
-          "confidencial": "Poufne",
-          "sensivel": "Wrażliwe"
-        },
-        "classText": {
-          "publica": "Każdy może to zobaczyć. Agenci czytają to bez zmian.",
-          "interna": "Dla zespołu. Agenci czytają to bez zmian.",
-          "confidencial": "Dane osobowe w odpowiedziach są maskowane, zanim przeczyta je jakikolwiek agent.",
-          "sensivel": "Zamaskowane, a każdy dostęp czeka na zatwierdzenie przez osobę."
-        },
-        "retention": "Retencja u źródła (dni)",
-        "retentionText": "Jak długo źródło przechowuje te dane. Zapisane tutaj i stosowane przez źródło.",
-        "description": "Co zawiera",
-        "dictionary": "Słownik",
-        "dictionaryText": "Jeden termin w wierszu, w formie termin: znaczenie. Agenci czytają go razem z narzędziami źródła.",
-        "dictionaryPlaceholder": "wartość umowy: łączna wartość umowy, wraz z aneksami",
-        "termsCount": "Słownik: {{count}}",
-        "retentionShort": "Retencja: {{days}} dni",
-        "saved": "Katalog zapisany."
-      }
     }
   },
   "meetings": {
@@ -27310,12 +27310,12 @@
       "team": "<b>{{name}}</b> proponuje zespół · {{what}}",
       "firstTask": "<b>{{name}}</b> proponuje pierwsze zadanie · {{what}}",
       "more": "+{{count}}",
+      "working": "w toku: {{count}}",
       "here_one": "{{count}} czeka tu na ciebie",
       "here_few": "{{count}} czekają tu na ciebie",
       "here_many": "{{count}} czeka tu na ciebie",
       "here_other": "{{count}} czeka tu na ciebie",
-      "see": "Zobacz",
-      "working": "w toku: {{count}}"
+      "see": "Zobacz"
     }
   },
   "threads": {
@@ -27898,6 +27898,12 @@
     "working": "W tle"
   },
   "chat": {
+    "youtube": {
+      "video": "Film z YouTube",
+      "play": "Odtwórz {{title}}",
+      "on": "YouTube · {{channel}}",
+      "site": "YouTube"
+    },
     "speedFallback": {
       "text": "ChatGPT odrzucił szybkość Szybka dla tego konta lub modelu, więc ta odpowiedź przyszła ze standardową szybkością.",
       "action": "Otwórz agenta"
@@ -27930,6 +27936,10 @@
       "thinking": "Myśli…",
       "held": "Czeka na zatwierdzenie…",
       "said": "„{{text}}”"
+    },
+    "retry": {
+      "next": "Dostawca niedostępny · ponowna próba za {{seconds}} s (próba {{attempt}})",
+      "trying": "Dostawca niedostępny · ponawianie (próba {{attempt}}, od {{elapsed}})"
     },
     "consult": {
       "asking": "{{from}} pyta: {{to}}",
@@ -28624,16 +28634,6 @@
       "interrupted": "Przerwane przez restart serwera. Poproś ponownie, żeby kontynuować.",
       "step_limit": "Skończył mi się limit kroków przed zakończeniem.",
       "stuck": "Praca utknęła i została przerwana przed zakończeniem."
-    },
-    "retry": {
-      "next": "Dostawca niedostępny · ponowna próba za {{seconds}} s (próba {{attempt}})",
-      "trying": "Dostawca niedostępny · ponawianie (próba {{attempt}}, od {{elapsed}})"
-    },
-    "youtube": {
-      "video": "Film z YouTube",
-      "play": "Odtwórz {{title}}",
-      "on": "YouTube · {{channel}}",
-      "site": "YouTube"
     }
   },
   "contextMenu": {
@@ -29560,6 +29560,41 @@
       "someFailed": "Nie usunięto wszędzie. Sprawdź każde CLI poniżej.",
       "ok": "Usunięto",
       "failed": "Nie usunięto"
+    },
+    "diff": {
+      "banner": "Różna konfiguracja między CLI: {{names}}.",
+      "see": "Zobacz różnice",
+      "badge": "Odbiega",
+      "compare": "Porównaj",
+      "title": "{{name}} różni się między CLI",
+      "description": "Porównano bezpośrednio na {{computer}}. Tajne wartości nigdy nie opuszczają komputera.",
+      "serverPick": "Serwer",
+      "fields": {
+        "transport": "Typ",
+        "command": "Polecenie",
+        "args": "Argumenty",
+        "url": "Adres",
+        "url_query": "Parametry adresu",
+        "env_keys": "Zmienne środowiskowe",
+        "env_values": "Wartości zmiennych",
+        "header_keys": "Nagłówki",
+        "header_values": "Wartości nagłówków",
+        "disabled_in_file": "Stan w pliku"
+      },
+      "missingEnv": "Brakujące zmienne: {{keys}}",
+      "missingHeaders": "Brakujące nagłówki: {{keys}}",
+      "valueGroup": "{{name}}: wersja {{group}}",
+      "argsGroup": "Ukryte argumenty: wersja {{group}}",
+      "queryGroup": "Parametry adresu: wersja {{group}}",
+      "turnMixed": "W turach DougBota: włączony w {{on}}, wyłączony w {{off}}.",
+      "copyFrom": "Użyj konfiguracji z",
+      "localOnly": "Sekrety są kopiowane bezpośrednio na {{computer}} i nigdy nie przechodzą przez serwer.",
+      "sync": "Wyrównaj w pozostałych CLI",
+      "syncing": "Wyrównywanie…",
+      "done": "Wyrównano konfigurację w pozostałych CLI.",
+      "someFailed": "Nie wszędzie wyrównano. Sprawdź każde CLI poniżej.",
+      "ok": "Wyrównano",
+      "failed": "Nie wyrównano"
     },
     "fromComputer": "Serwery MCP narzędzi CLI",
     "fromComputerSub": "Co ładują jego CLI do kodu i czego używa DougBot"

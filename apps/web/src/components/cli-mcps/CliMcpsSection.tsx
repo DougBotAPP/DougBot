@@ -14,6 +14,8 @@ import {
   CLI_MCP_ENGINE_ORDER,
   CLI_MCP_FILES,
   CLI_MCP_LOGOS,
+  divergenceFor,
+  divergencesOf,
   groupClaudeMcps,
   osScopeLabel,
   serverOn,
@@ -45,6 +47,7 @@ import { useOrg } from "@/components/org-context";
 import { useToast } from "@/lib/toast";
 import { AddCliMcpDialog } from "./AddCliMcpDialog";
 import { CliMcpAuthDialog } from "./CliMcpAuthDialog";
+import { CliMcpDiffDialog } from "./CliMcpDiffDialog";
 import { CliMcpErrorDialog } from "./CliMcpErrorDialog";
 import { RemoveCliMcpDialog } from "./RemoveCliMcpDialog";
 import "./cli-mcps.css";
@@ -59,10 +62,11 @@ const TONE: Record<ReturnType<typeof serverVisual>["tone"], { tone: ChipTone; ic
   muted: { tone: "neutral", icon: "pause" },
 };
 
-/** What a row opened: the error, the sign-in or the removal of one server. */
+/** What a row opened: the error, the sign-in, the diff or the removal of one server. */
 type Opened =
   | { kind: "error"; engine: CliMcpEngineId; server: CliMcpServerView }
   | { kind: "auth"; engine: CliMcpEngineId; server: CliMcpServerView }
+  | { kind: "diff"; name: string }
   | { kind: "remove"; engine: CliMcpEngineId; server: CliMcpServerView };
 
 /**
@@ -172,6 +176,9 @@ export function CliMcpsSection({ machineId }: { machineId?: string }) {
       {data && opened?.kind === "remove" && (
         <RemoveCliMcpDialog view={data} engine={opened.engine} server={opened.server} onClose={() => setOpened(null)} />
       )}
+      {data && opened?.kind === "diff" && (
+        <CliMcpDiffDialog view={data} initialName={opened.name} onClose={() => setOpened(null)} />
+      )}
     </div>
   );
 }
@@ -217,10 +224,22 @@ function Body({ view, onOpen, onCheck }: { view: MachineMcpsView; onOpen: (o: Op
   if (view.state === "offline" && !snapshot) return note(t("cliMcps.state.offlineEmpty", { name }));
   if (view.state === "error" && !snapshot) return note(t("cliMcps.state.error", { name }), true);
   const none = engines.every((e) => !e.installed);
+  const divergences = divergencesOf(view);
+  const firstDiff = divergences[0];
   return (
     <>
       {view.state === "offline" && note(t("cliMcps.state.offline", { name }))}
       {view.state === "error" && note(t("cliMcps.state.error", { name }), true)}
+      {firstDiff && (
+        <div className="cmcp-note ac-actline">
+          <Alert tone="neutral" icon="alert">
+            {t("cliMcps.diff.banner", { names: divergences.map((d) => d.name).join(", ") })}
+          </Alert>
+          <Button size="sm" onClick={() => onOpen({ kind: "diff", name: firstDiff.name })}>
+            {t("cliMcps.diff.see")}
+          </Button>
+        </div>
+      )}
       {none ? (
         note(t("cliMcps.state.noCli", { name }))
       ) : (
@@ -384,6 +403,7 @@ function ServerRow({
   // Off in its own file is the CLI's to change: the switch shows it and stays put.
   const may = s.status !== "disabled" && (on ? view.can.turnOff : view.can.turnOn);
   const id = `cmcp-${engine}-${s.id.replace(/[^\w-]/g, "_")}`;
+  const diff = divergenceFor(view, engine, s);
   return (
     <li className="cmcp-row ac-mediarow ac-mediarow--row">
       <span className="ac-mediarow__face" aria-hidden="true">
@@ -426,6 +446,16 @@ function ServerRow({
             <Button size="sm" variant="link" onClick={() => onOpen({ kind: "error", engine, server: s })}>
               {t("cliMcps.seeError")}
             </Button>
+          )}
+          {diff && (
+            <>
+              <Chip icon="alert" tone="waiting">
+                {t("cliMcps.diff.badge")}
+              </Chip>
+              <Button size="sm" variant="link" onClick={() => onOpen({ kind: "diff", name: s.name })}>
+                {t("cliMcps.diff.compare")}
+              </Button>
+            </>
           )}
           {s.removable && view.can.write && view.state === "ready" && (
             <Button size="sm" variant="link" onClick={() => onOpen({ kind: "remove", engine, server: s })}>

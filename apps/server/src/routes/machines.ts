@@ -6,6 +6,8 @@ import {
   CALIBRATION_STATES,
   CLI_INSTALL_CAUSES,
   CLI_INSTALL_STATES,
+  CLI_MCP_DIFF_FIELDS,
+  CLI_MCP_DIFF_GROUPS,
   CLI_MCP_ENGINES,
   CLI_MCP_SOURCES,
   CLI_MCP_STATUSES,
@@ -63,6 +65,7 @@ import {
   startLinkedDeviceCode,
   startMachineCalibration,
   syncHostComputer,
+  syncMachineMcp,
   UUID,
   undoCalibrationLevel,
   unlinkAccountMachine,
@@ -869,6 +872,26 @@ export function machineAppRoutes(deps: AppDeps) {
       removable: z.boolean().optional(),
     })
     .openapi("CliMcpServer");
+  const McpDiffSummary = z.object({
+    transport: z.enum(CLI_MCP_TRANSPORTS),
+    target: z.string(),
+    envKeys: z.array(z.string()),
+    headerKeys: z.array(z.string()),
+    disabledInFile: z.boolean().optional(),
+    valueGroup: z.record(z.string(), z.enum(CLI_MCP_DIFF_GROUPS)).optional(),
+  });
+  const McpDivergence = z.object({
+    name: z.string(),
+    engines: z.array(McpEngine),
+    fields: z.array(z.enum(CLI_MCP_DIFF_FIELDS)),
+    byEngine: z.object({
+      claude: McpDiffSummary.optional(),
+      codex: McpDiffSummary.optional(),
+      opencode: McpDiffSummary.optional(),
+    }),
+    diffEnvKeys: z.array(z.string()).optional(),
+    diffHeaderKeys: z.array(z.string()).optional(),
+  });
   const McpSnapshot = z
     .object({
       supported: z.boolean(),
@@ -883,6 +906,7 @@ export function machineAppRoutes(deps: AppDeps) {
           checkedAt: z.string().optional(),
         }),
       ),
+      divergences: z.array(McpDivergence).optional(),
       at: z.string(),
     })
     .openapi("CliMcpSnapshot");
@@ -1039,6 +1063,36 @@ export function machineAppRoutes(deps: AppDeps) {
       const limited = await mcpLimited(c, userId, "write");
       if (limited) return limited;
       return c.json(await removeMachineMcp({ db, hub: hub() }, userId, orgId, machineId, c.req.valid("json")), 200);
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/machines/{machineId}/mcps/sync",
+      tags,
+      security,
+      summary: "Match a CLI MCP server across other CLIs by copying one CLI's local config on the computer",
+      description: "Who may add. Copies directly on the computer without sending secret values through the server.",
+      request: {
+        params: MachineParams,
+        body: body(
+          z
+            .object({
+              name: z.string().min(1).max(64),
+              fromEngine: McpEngine,
+              toEngines: z.array(McpEngine).min(1).max(3),
+            })
+            .strict(),
+        ),
+      },
+      responses: { 200: json(McpWrite), 429: errorResponse("Too many changes"), ...errors, ...cliOffline },
+    }),
+    async (c) => {
+      const { orgId, machineId } = c.req.valid("param");
+      const userId = c.get("user").id;
+      const limited = await mcpLimited(c, userId, "write");
+      if (limited) return limited;
+      return c.json(await syncMachineMcp({ db, hub: hub() }, userId, orgId, machineId, c.req.valid("json")), 200);
     },
   );
 
