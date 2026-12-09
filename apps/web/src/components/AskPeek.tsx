@@ -1,3 +1,4 @@
+import { Button } from "@dougbot/ui";
 import { type MouseEvent, useEffect, useRef } from "react";
 
 /** What a press in the copy can stand for in the card: its buttons, links and the rows that open something. */
@@ -36,9 +37,21 @@ export function twinIn(card: HTMLElement, copy: HTMLElement, pressed: Element): 
 /**
  * Over the dock, while the pointer rests on the request: its card whole, kept current as the card changes, and answered
  * from here. A press in the copy presses the card's own button (the dock's rule: the card's rules hold, nothing answers
- * twice). A field can't be typed in a copy: a press on one goes to the card in the conversation (`onField`).
+ * twice). A field can't be typed in a copy: a press on one goes to the card in the conversation (`onField`). Drawn
+ * short (`.ask-peek` in ask-dock.css), with the dock's × at its corner.
  */
-export function AskPeek({ card, onField }: { card: HTMLElement; onField: () => void }) {
+export function AskPeek({
+  card,
+  onField,
+  onClose,
+  closeLabel,
+}: {
+  card: HTMLElement;
+  onField: () => void;
+  /** Its ×: the dock's own, closing the request without doing it (the agent goes on without the person). */
+  onClose: () => void;
+  closeLabel: string;
+}) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const host = box.current;
@@ -57,6 +70,7 @@ export function AskPeek({ card, onField }: { card: HTMLElement; onField: () => v
     const host = box.current;
     const target = e.target as Element;
     const copy = host?.firstElementChild as HTMLElement | null;
+    if (!host?.contains(target)) return;
     if (!copy) return;
     if (target.closest(FIELDS)) {
       e.preventDefault();
@@ -78,6 +92,19 @@ export function AskPeek({ card, onField }: { card: HTMLElement; onField: () => v
   };
   return (
     // A pointer's shortcut to the card: the keyboard answers through the dock's numbered options.
-    <div ref={box} className="ask-peek ac-glass" aria-hidden="true" onClick={press} />
+    <div className="ask-peek ac-glass">
+      <div ref={box} className="ask-peek__card" aria-hidden="true" onClick={press} />
+      <Button
+        variant="ghost"
+        size="sm"
+        icon="close"
+        iconOnly
+        tabIndex={-1}
+        className="ask-peek__close"
+        aria-label={closeLabel}
+        title={closeLabel}
+        onClick={onClose}
+      />
+    </div>
   );
 }

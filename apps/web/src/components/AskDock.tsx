@@ -192,6 +192,8 @@ export function AskDock({
             setPeeking(null);
             onSee(ask.id);
           }}
+          onClose={close}
+          closeLabel={t("common.close")}
         />
       )}
       <button

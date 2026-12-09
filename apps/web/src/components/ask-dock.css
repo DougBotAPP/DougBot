@@ -74,8 +74,10 @@
 }
 /*
  * The card whole over the dock while the mouse rests on the request (AskPeek): the kit's floating layer (`.ac-glass`,
- * nearly opaque, so the conversation never reads through), the dock's width at most a card's, 8 above it, scrolling
- * inside past what the conversation can spare. The copy keeps its parts and loses its own plate: the layer is its plate.
+ * nearly opaque, so the conversation never reads through), the dock's width at most a card's, 8 above it. Short: the
+ * copy loses its own plate (the layer is its plate), its sides are the dock's 12, its parts 4 to 8 apart, its words a
+ * step smaller, no "Mudar quando perguntar", and past 320px it scrolls inside. The dock's × at its corner, 4 in, the
+ * words kept clear of it.
  */
 .ask-peek {
   position: absolute;
@@ -84,18 +86,55 @@
   z-index: 5;
   box-sizing: border-box;
   width: min(100%, 560px);
-  max-height: min(60vh, 520px);
-  overflow: auto;
-  overscroll-behavior: contain;
   border-radius: 16px;
 }
-.ask-peek > .rq,
-.ask-peek > .q-card {
+.ask-peek__card {
+  max-height: 320px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: inherit;
+}
+.ask-peek__close {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+}
+.ask-peek .ask-peek__card > .rq,
+.ask-peek .ask-peek__card > .q-card {
   margin: 0;
   max-width: none;
+  padding: 8px 40px 8px 12px;
   background: none;
   box-shadow: none;
   transform: none;
+}
+.ask-peek__card .rq__heading {
+  margin-top: 0;
+}
+.ask-peek__card :is(.rq__heading > b, .rq__title-row > b, .q-card__title) {
+  font-size: 14px;
+  line-height: 20px;
+}
+.ask-peek__card :is(.rq__lead, .q-card__body) {
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 18px;
+}
+.ask-peek .ask-peek__card .rq__foot {
+  margin: 8px -40px -8px -12px;
+  padding: 8px 12px;
+  min-height: 0;
+}
+.ask-peek .ask-peek__card :is(.rq__warning, .rq__origin, .rq__more, .rq__preview) {
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 18px;
+}
+.ask-peek__card .q-card__choices {
+  margin-top: 8px;
+}
+.ask-peek__card :is(.rq__under, .ac-approval__sky) {
+  display: none;
 }
 @media (prefers-reduced-motion: no-preference) {
   .ask-peek {

@@ -498,6 +498,26 @@ describe("Grupo", () => {
     expect(card.classList.contains("rq--flash")).toBe(true);
   });
 
+  test("the peek's × closes the request as the dock's does: refused with no reason, the peek and the dock gone", async () => {
+    const { state } = await open();
+    await settle(2);
+    const dock = document.querySelector(".ask-dock") as HTMLElement;
+    await act(async () =>
+      fireEvent.pointerOver(dock.querySelector(".ask-dock__head") as HTMLElement, { pointerType: "mouse" }),
+    );
+    await act(async () => new Promise((r) => setTimeout(r, 300)));
+    const peek = dock.querySelector(".ask-peek") as HTMLElement;
+    await act(async () => fireEvent.click(peek.querySelector(".ask-peek__close") as HTMLElement));
+    expect(document.querySelector(".ask-peek")).toBeNull();
+    expect(document.querySelector(".ask-dock")).toBeNull();
+    await settle(4);
+    expect(state.calls.find((c) => c.method === "approvals.refuse")?.args.slice(0, 3)).toEqual([
+      ORG_ID,
+      "ap-merge",
+      undefined,
+    ]);
+  });
+
   test("a request in the conversation: approve calls the API, the card stays and says who approved; events update it", async () => {
     const r0 = await open();
     const { state, socket } = r0;
