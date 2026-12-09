@@ -551,6 +551,8 @@ export const ptBRBoot = {
     pin: "Fixar no topo",
     unpin: "Tirar do topo",
     pinned: "Fixado no topo",
+    moveLeft: "Mover para a esquerda",
+    moveRight: "Mover para a direita",
     full: {
       agents: "Você já fixou 5 agentes. Tire um do topo para fixar este.",
       channels: "Você já fixou 5 grupos. Tire um do topo para fixar este.",

@@ -519,6 +519,8 @@
     "pin": "Fijar arriba",
     "unpin": "Quitar de arriba",
     "pinned": "Fijado arriba",
+    "moveLeft": "Mover a la izquierda",
+    "moveRight": "Mover a la derecha",
     "full": {
       "agents": "Ya fijaste 5 agentes. Quita uno para fijar este.",
       "channels": "Ya fijaste 5 grupos. Quita uno para fijar este.",

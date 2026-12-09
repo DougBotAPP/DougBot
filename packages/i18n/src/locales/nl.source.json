@@ -1361,6 +1361,12 @@
   "sidebarPins.pinned": {
     "value": "Pinned"
   },
+  "sidebarPins.moveLeft": {
+    "value": "Move left"
+  },
+  "sidebarPins.moveRight": {
+    "value": "Move right"
+  },
   "sidebarPins.full.agents": {
     "value": "You already pinned 5 agents. Unpin one to pin this one."
   },

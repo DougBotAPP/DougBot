@@ -557,6 +557,8 @@ export const enBoot = {
     pin: "Pin to top",
     unpin: "Unpin",
     pinned: "Pinned",
+    moveLeft: "Move left",
+    moveRight: "Move right",
     full: {
       agents: "You already pinned 5 agents. Unpin one to pin this one.",
       channels: "You already pinned 5 groups. Unpin one to pin this one.",

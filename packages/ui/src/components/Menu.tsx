@@ -1,5 +1,5 @@
 import { DropdownMenu } from "radix-ui";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { cx } from "../cx";
 import { EDGE_ROOM } from "../floating";
 import { Icon, type IconName } from "../icons/Icon";
@@ -305,7 +305,9 @@ function keepSelection(ranges: Range[]) {
  * it opens under the box, never on it; where the room under it is too short, it opens at the pointer's right instead,
  * moved up only as far as it must (as the system's menus do), never turned over the box onto what is above it (a
  * conversation's pictures, a line low in the window). `follows`: the owner keeps `at` on what the menu belongs to as
- * it moves, so scrolling or resizing doesn't close it.
+ * it moves, so scrolling or resizing doesn't close it. `opener`: what the keys were on when they opened it (a thing's
+ * menu key, a button): they go back to it when the menu closes, unless what was chosen took them elsewhere, a click
+ * elsewhere closed it or it is gone. A right click gives none: the page keeps its own focus.
  */
 export function MenuAt({
   at,
@@ -313,6 +315,7 @@ export function MenuAt({
   follows,
   label,
   align = "start",
+  opener,
   children,
 }: {
   at: { x: number; y: number; width?: number; height?: number };
@@ -320,8 +323,11 @@ export function MenuAt({
   follows?: boolean;
   label?: string;
   align?: "start" | "end";
+  opener?: HTMLElement | null;
   children: ReactNode;
 }) {
+  // Closed by a click elsewhere: the keys go where the click went.
+  const outside = useRef(false);
   // Read before the menu takes focus (the first render), put back when it goes.
   const [kept] = useState(selectedRanges);
   // Under the box when it fits there; else beside the pointer (`beside`), decided from the menu's own height as its
@@ -381,8 +387,18 @@ export function MenuAt({
           aria-label={label}
           // Radix names the menu after its trigger, here a hidden point with no text: the label names it instead.
           {...(label ? { "aria-labelledby": undefined } : {})}
-          // The page keeps its focus (the composer, the selection), as with the system's menus.
-          onCloseAutoFocus={(e) => e.preventDefault()}
+          onInteractOutside={() => {
+            outside.current = true;
+          }}
+          // The page keeps its focus (the composer, the selection), as with the system's menus. Opened by the keys,
+          // they go back to what it was opened on: the menu took them, and left alone they are on nothing.
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            const on = document.activeElement;
+            if (opener?.isConnected && !outside.current && (!on || on === document.body)) {
+              opener.focus({ preventScroll: true });
+            }
+          }}
         >
           {children}
         </DropdownMenu.Content>
