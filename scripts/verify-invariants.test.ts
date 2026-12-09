@@ -387,10 +387,11 @@ describe("CSS invariants on synthetic sheets", () => {
     expect(sightPauseFindings(overridden).findings.length).toBeGreaterThan(0);
 
     const fixedSheet = new Sheet(
-      ".new-banner{position:fixed;top:8px}.safe-banner{position:fixed;top:8px;pointer-events:none}.thread-panel{position:fixed;top:10px}.low-bar{position:fixed;top:104px}",
+      ".new-banner{position:fixed;top:8px}@media(max-width:900px){.zoom-drawer{position:fixed;top:0}}.safe-banner{position:fixed;top:8px;pointer-events:none}.thread-panel{position:fixed;top:10px}.low-bar{position:fixed;top:104px}",
     );
     expect(fixedTopBandFindings(fixedSheet).findings).toEqual([
       ".new-banner é position:fixed na faixa da titlebar (<48px) sem pointer-events:none nem cobertura no-drag",
+      ".zoom-drawer é position:fixed na faixa da titlebar (<48px) sem pointer-events:none nem cobertura no-drag",
     ]);
   });
 

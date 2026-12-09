@@ -2186,6 +2186,12 @@ export const OVERLAY_NO_DRAG = [
   ".thread-panel__scrim",
   ".members-sheet__scrim",
   ".brw-ac.is-full",
+  ".wiki-nav",
+  ".wiki__scrim",
+  ".shell__scrim",
+  '.sidebar[data-open="true"]',
+  ".t3-side",
+  ".t3-scrim",
   '[role="dialog"]',
   '[role="alertdialog"]',
   '[role="menu"]',
@@ -2308,19 +2314,13 @@ const FIXED_TOP_BAND_SAFE = new Set([
   ".members-sheet",
   ".ac-mo",
   ".ac-mo__close",
-  // Full-window scrims / backdrops or standalone views with no window titlebar
+  // Modal backdrop scrims (passive `div` overlays without buttons) or standalone views with no desktop titlebar
   ".ac-dialog__scrim",
   ".ac-palette__scrim",
   ".ac-mo__scrim",
   ".sky-boot",
   ".nf",
   ".portal-list-moving__veil",
-  // Route-local / drawer roots that sit only on specific sub-pages (below or outside the chat shell)
-  ".t3-side",
-  ".t3-scrim",
-  ".wiki-nav",
-  ".wiki__scrim",
-  ".shell__scrim",
 ]);
 
 function fixedInvadesTopBand(decls: Decl[]): boolean {
@@ -2356,13 +2356,21 @@ function fixedInvadesTopBand(decls: Decl[]): boolean {
   return false;
 }
 
+const DESKTOP_ZOOM_WIDTHS = [549, 640, 768, 873, 1280] as const;
+
 export function fixedTopBandFindings(sheet: Sheet): { explored: number; findings: string[] } {
-  const env: MediaEnv = { width: 1280, height: 800, coarse: false };
+  const envs: MediaEnv[] = DESKTOP_ZOOM_WIDTHS.map((width) => ({ width, height: 800, coarse: false }));
   const findings: string[] = [];
   let explored = 0;
   for (const rule of sheet.rules) {
     if (!fixedInvadesTopBand(rule.decls)) continue;
-    if (rule.media.some((q) => mediaTri(q, env) === F)) continue;
+    const activeInZoomedDesktop = envs.some((env) => rule.media.every((q) => mediaTri(q, env) !== F));
+    if (!activeInZoomedDesktop) continue;
+    const hiddenByDefault =
+      rule.decls
+        .find((d) => d.prop === "visibility")
+        ?.value.trim()
+        .toLowerCase() === "hidden";
     for (const sel of rule.selectors) {
       explored++;
       const cx = parseComplex(sel);
@@ -2377,6 +2385,7 @@ export function fixedTopBandFindings(sheet: Sheet): { explored: number; findings
       ) {
         continue;
       }
+      if (hiddenByDefault && classes.some((c) => OVERLAY_NO_DRAG.some((o) => o.startsWith(`${c}[`)))) continue;
       findings.push(
         `${sel} é position:fixed na faixa da titlebar (<48px) sem pointer-events:none nem cobertura no-drag`,
       );
@@ -2529,7 +2538,7 @@ async function checkCss(): Promise<Result[]> {
 
   const fixedTop = fixedTopBandFindings(sheet);
   const fixedTitle =
-    "nenhum position:fixed clicável na faixa da titlebar (<48px) em desktop fica sem cobertura no-drag";
+    "nenhum position:fixed clicável na faixa da titlebar (<48px) nas larguras do desktop (549–1280px) fica sem cobertura no-drag";
   results.push(
     fixedTop.findings.length === 0
       ? proved("b.drag-fixed", g, fixedTitle, fixedTop.explored)
