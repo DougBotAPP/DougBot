@@ -61,6 +61,7 @@ import {
   useReducedMotion,
   useToast,
 } from "@/ui";
+import { SPOKEN_ELSEWHERE, spokenActions } from "@/ui/a11y";
 import { SocialMark } from "@/ui/auth/SocialMarks";
 import { router } from "@/ui/navigation";
 import { openConnectAi } from "../ai/NoAiCard";
@@ -692,6 +693,8 @@ function LinkRow({
     <Pressable
       onPress={onPress}
       accessibilityRole="link"
+      // The file's × is offered as an action, never swallowed (`spokenActions`).
+      {...spokenActions([remove ? { name: "remove", label: remove.label, run: remove.run } : null])}
       style={({ pressed }) => [styles.link, pressed && { backgroundColor: c.sunken }]}
     >
       {!first ? <View style={[styles.linkLine, { backgroundColor: c.line }]} /> : null}
@@ -702,7 +705,7 @@ function LinkRow({
         {label}
       </Text>
       {remove ? (
-        <View style={styles.linkRemove}>
+        <View style={styles.linkRemove} {...SPOKEN_ELSEWHERE}>
           <IconButton icon="x" small label={remove.label} onPress={remove.run} />
         </View>
       ) : (
