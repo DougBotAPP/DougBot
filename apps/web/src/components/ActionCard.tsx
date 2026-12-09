@@ -801,6 +801,12 @@ function ProposalLines({ lines, draft }: { lines: ProposalLine[]; draft: AgentDr
         text: says(l.level, box?.address ?? ""),
       };
     }
+    if (l.kind === "computer") {
+      return {
+        icon: <Icon name="computer" size={14} />,
+        text: t("actionCard.agentProposal.worksOn", { name: draft.computer?.name ?? "" }),
+      };
+    }
     const routine = draft.routine;
     return {
       icon: <Icon name="routines" size={14} />,

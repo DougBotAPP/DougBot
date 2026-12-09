@@ -9264,7 +9264,8 @@
       "needsAdmin": "bir yönetici verir",
       "needsPerson": "yalnızca {{name}} verir",
       "itsOwner": "bağlayan kişi",
-      "routineNotMade": "oluşturulmadı"
+      "routineNotMade": "oluşturulmadı",
+      "worksOn": "{{name}} üzerinde çalışır"
     }
   },
   "memoryCard": {

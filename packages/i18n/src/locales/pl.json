@@ -10026,7 +10026,8 @@
       "needsAdmin": "nadaje administrator",
       "needsPerson": "nadaje tylko {{name}}",
       "itsOwner": "kto ją połączył",
-      "routineNotMade": "nie utworzono"
+      "routineNotMade": "nie utworzono",
+      "worksOn": "Pracuje na {{name}}"
     }
   },
   "memoryCard": {

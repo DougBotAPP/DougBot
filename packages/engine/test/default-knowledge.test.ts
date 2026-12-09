@@ -137,8 +137,8 @@ describe("merging with the workspace's skills", () => {
     expect(withMatchingDefaultKnowledge([], "oi")).toEqual([]);
     const own = [{ name: "Web-Scraping", description: "Do workspace." }];
     expect(withMatchingDefaultKnowledge(own, text)).toEqual(own);
-    expect(defaultKnowledgeCliSkills(new Set()).map((s) => s.slug)).toEqual(["web-scraping"]);
-    expect(defaultKnowledgeCliSkills(new Set(["WEB-SCRAPING"]))).toEqual([]);
+    expect(defaultKnowledgeCliSkills(new Set()).map((s) => s.slug)).toEqual(["web-scraping", "local-scripts"]);
+    expect(defaultKnowledgeCliSkills(new Set(["WEB-SCRAPING"])).map((s) => s.slug)).toEqual(["local-scripts"]);
     expect(defaultKnowledgeTurnHint([])).toBe("");
     expect(defaultKnowledgeTurnHint([WEB_SCRAPING_KNOWLEDGE])).toBe(
       "# Built-in knowledge\nRelevant default knowledge for this task: load `web-scraping` with `load_skill` before acting.",
@@ -263,14 +263,14 @@ describe("in a run", () => {
     await post(f, "@dev prepara o relatório da semana");
     await drainOutbox(f.db, handlers);
     const quiet = seen[0];
-    expect(quiet?.skills?.map((s) => s.slug)).toEqual(["web-scraping"]);
+    expect(quiet?.skills?.map((s) => s.slug)).toEqual(["web-scraping", "local-scripts"]);
     expect(quiet?.skills?.[0]?.body).toBe(WEB_SCRAPING_KNOWLEDGE.body);
     expect(quiet?.thisTurn ?? "").not.toContain("# Built-in knowledge");
 
     await post(f, "@dev raspa os imóveis do portal https://imoveis.example");
     await drainOutbox(f.db, handlers);
     const scraping = seen.at(-1);
-    expect(scraping?.skills?.map((s) => s.slug)).toEqual(["web-scraping"]);
+    expect(scraping?.skills?.map((s) => s.slug)).toEqual(["web-scraping", "local-scripts"]);
     expect(scraping?.thisTurn ?? "").toContain(defaultKnowledgeTurnHint([WEB_SCRAPING_KNOWLEDGE]));
   });
 });

@@ -3,6 +3,7 @@ import type { Database } from "@dougbot/db";
 import {
   buildFeedBody,
   FEED_LIMITS,
+  type FeedReview,
   feedSubmissionStatus,
   receiveFeedSubmission,
   type SignedMarketplaceFeed,
@@ -29,6 +30,8 @@ export interface MarketplaceFeedRouteDeps {
   /** `MARKETPLACE_FEED_SIGNING_KEY`; absent: the feed answers 503 `feed_unsigned`. */
   signingKey: string | undefined;
   rateLimiter: RateLimiter;
+  /** `MARKETPLACE_FEED_REVIEW`: `auto` puts a submission that passes its checks live at once. */
+  review?: FeedReview;
   trustedProxies?: readonly string[];
   log?: Logger;
 }
@@ -38,10 +41,11 @@ export interface MarketplaceFeedRouteDeps {
  * `/api/marketplace-feed/v1` only with `MARKETPLACE_FEED_SERVE=on`: DougBot's own site. Public, JSON, no session:
  *
  * - `GET feed`: the approved items, signed (`{body, signature, keyId}`; the signature covers the body's bytes).
- * - `POST submissions {key, content, fromUrl?}`: a listing into the review queue; 202 with where it stands.
+ * - `POST submissions {key, content, fromUrl?}`: a listing into the feed (live at once with `review: "auto"`) or the
+ *   review queue; 202 with where it stands.
  * - `POST submissions/status {key}`: where a key's last submission stands; 404 when it sent none.
  *
- * Review happens in the operator API (`/api/operator/v1/review/marketplace-feed/*`).
+ * Review, and withdrawing a live item, happen in the operator API (`/api/operator/v1/review/marketplace-feed/*`).
  */
 export function marketplaceFeedRoutes(deps: MarketplaceFeedRouteDeps) {
   const app = new Hono();
@@ -93,7 +97,10 @@ export function marketplaceFeedRoutes(deps: MarketplaceFeedRouteDeps) {
         key: input.key as string,
         content: input.content,
         fromUrl: typeof input.fromUrl === "string" ? input.fromUrl : null,
+        review: deps.review,
       });
+      // Live now: the next read gets it, not the copy signed before.
+      if (status.state === "approved") cached = null;
       log?.info("marketplace feed submission", { id: status.id, state: status.state });
       return c.json(status, 202);
     } catch (error) {

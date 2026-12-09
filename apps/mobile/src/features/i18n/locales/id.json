@@ -532,7 +532,6 @@
     "switchHint": "Tahan untuk berganti percakapan",
     "edgePicker": "Pemilih agen",
     "edgePickerHint": "Geser ke atas atau ke bawah untuk membuka percakapan dengan agen lain",
-    "edgePicked": "Percakapan dengan {{name}}",
     "switchTitle": "Ganti percakapan",
     "switchSearch": "Cari percakapan",
     "switchAgents": "Agen",

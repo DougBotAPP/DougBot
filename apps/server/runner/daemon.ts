@@ -85,6 +85,7 @@ import {
   trustedNetworkLauncher,
 } from "./agent-users";
 import { AppControl } from "./apps";
+import { autoUpdateRefusal, fileDigest, restartForUpdate } from "./auto-update";
 import { BrainManager } from "./brain";
 import { CodexAppServers } from "./brain-codex-app";
 import { BrowserManager } from "./browser";
@@ -419,6 +420,8 @@ export interface DaemonOptions {
   workspaceBase?: string;
   /** How this runner starts itself (default: this process; compiled or runtime + script). */
   self?: { command: string[]; compiled: boolean };
+  /** The environment an update reads (`autoUpdateRefusal`); tests pass their own. Default: this process's. */
+  env?: Record<string, string | undefined>;
   /** Tests. */
   dial?: Dial;
   fetch?: FetchFn;
@@ -1058,6 +1061,27 @@ export class RunnerDaemon implements RequestObserver {
     );
     this.restartDue = true;
     await this.stop();
+  }
+
+  /**
+   * The server hands out another runner than this one (docs/adr/doug-0164-runner-updates-itself.md): one installed
+   * with the terminal's command restarts at a stopping point, and its next start takes it (`updateAtStart` in main.ts).
+   */
+  private updateFromServer(served: string | undefined) {
+    if (this.opts.mode !== "start" || !served) return;
+    let stored: StoredConfig | null = null;
+    try {
+      stored = readStoredConfig(this.opts.home);
+    } catch {
+      return;
+    }
+    const script = this.self.command[1];
+    const situation = { env: this.opts.env ?? process.env, stored, compiled: this.self.compiled, script };
+    if (autoUpdateRefusal(situation) !== null) return;
+    const own = script ? fileDigest(script) : null;
+    if (!restartForUpdate({ home: this.opts.home, own, served, now: this.now() })) return;
+    this.opts.log("the server hands out a new runner: restarting into it once nothing runs here");
+    void this.restartWhenIdle();
   }
 
   /** The app quits: no new work, what runs gets up to `graceMs` to finish, then everything stops. */
@@ -1937,6 +1961,7 @@ export class RunnerDaemon implements RequestObserver {
             })
           : null;
         void this.borrowEgress(welcome.egressProxy);
+        this.updateFromServer(welcome.runnerSha256);
         this.sentNetworkTransition = "";
         this.observeNetwork();
         this.egressGeneration++;

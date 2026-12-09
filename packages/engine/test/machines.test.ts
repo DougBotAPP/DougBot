@@ -1031,6 +1031,18 @@ describe("hub", () => {
     await expect(hub.call(paired.machineId, { op: "list", path: "", depth: 1 })).rejects.toThrow(MachineOfflineError);
   });
 
+  test("welcome names the runner bundle the server hands out (docs/adr/doug-0164-runner-updates-itself.md)", async () => {
+    f = await setup({ machines: true });
+    const sha256 = "a".repeat(64);
+    const hub = createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId: "replica-u", runnerSha256: sha256 });
+    hubs.push(hub);
+    const paired = await pair();
+    const runner = fakeRunner(hub);
+    await runner.hello(paired.token);
+    expect(runner.sent[0]).toMatchObject({ type: "welcome", runner: { sha256 } });
+    await runner.disconnect();
+  });
+
   test("requests, live output, cancel, errors; a second runner replaces the first; delete closes it", async () => {
     f = await setup({ machines: true });
     const hub = f.machineHub as MachineHub;

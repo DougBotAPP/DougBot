@@ -84,6 +84,50 @@ describe("an outbound message, edited before approving", () => {
     expect(edits(state)).toEqual([["ap-x1", { body: "We ship on Monday." }]]);
   });
 
+  test("Save closes the fields, shows the edited message, and its yes sends it", async () => {
+    const state = seeded("We ship on Friday.");
+    await renderApp(`/org/${ORG_ID}/approvals`, { api: createFakeApi(state) });
+    await settle(4);
+    await click(document.querySelector('.ap-li[data-id="ap-x1"]') as HTMLElement);
+    await click(within(review()).getByRole("button", { name: "Editar" }));
+    const field = () => within(review()).getByRole("textbox", { name: "Mensagem" }) as HTMLTextAreaElement;
+    // Saved untouched, nothing is kept.
+    await click(within(review()).getByRole("button", { name: "Salvar" }));
+    expect(within(review()).queryByRole("textbox", { name: "Mensagem" })).toBeNull();
+    expect(review().textContent).not.toContain("Editado por você");
+
+    await click(within(review()).getByRole("button", { name: "Editar" }));
+    await type(field(), "  ");
+    expect((within(review()).getByRole("button", { name: "Salvar" }) as HTMLButtonElement).disabled).toBe(true);
+    await type(field(), "We ship on Monday.");
+    await click(within(review()).getByRole("button", { name: "Salvar" }));
+    expect(within(review()).queryByRole("textbox", { name: "Mensagem" })).toBeNull();
+    expect(review().textContent).toContain("Editado por você, ainda não aprovado");
+    expect(review().textContent).toContain("We ship on Monday.");
+    // Editing again opens what was saved.
+    await click(within(review()).getByRole("button", { name: "Editar" }));
+    expect(field().value).toBe("We ship on Monday.");
+    await click(within(review()).getByRole("button", { name: "Salvar" }));
+    const yes = review().querySelector('[data-approve="ap-x1"]') as HTMLButtonElement;
+    expect(yes.textContent).toContain("Aprovar e enviar");
+    await click(yes);
+    expect(edits(state)).toEqual([["ap-x1", { body: "We ship on Monday." }]]);
+  });
+
+  test("a saved edit is dropped by Cancel editing", async () => {
+    const state = seeded("We ship on Friday.");
+    await renderApp(`/org/${ORG_ID}/approvals`, { api: createFakeApi(state) });
+    await settle(4);
+    await click(document.querySelector('.ap-li[data-id="ap-x1"]') as HTMLElement);
+    await click(within(review()).getByRole("button", { name: "Editar" }));
+    await type(within(review()).getByRole("textbox", { name: "Mensagem" }), "Changed");
+    await click(within(review()).getByRole("button", { name: "Salvar" }));
+    await click(within(review()).getByRole("button", { name: "Cancelar edição" }));
+    expect(review().textContent).not.toContain("Editado por você");
+    await click(review().querySelector('[data-approve="ap-x1"]') as HTMLElement);
+    expect(edits(state)).toEqual([]);
+  });
+
   test("several on one card are stepped through one by one, and Approve all keeps what was edited", async () => {
     const state = seeded("First message", "Second message", "Third message");
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });

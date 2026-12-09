@@ -1283,9 +1283,6 @@
   "chat.edgePickerHint": {
     "value": "Swipe up or down to open another agent's conversation"
   },
-  "chat.edgePicked": {
-    "value": "Talking with {{name}}"
-  },
   "chat.switchTitle": {
     "value": "Switch conversation"
   },

@@ -17,6 +17,7 @@ import { defaultCredentials, usableCredentialRow } from "./credentials";
 import { cutText } from "./format";
 import type { Judge } from "./judge";
 import { missionOfThread } from "./missions";
+import { isRightHand, thinkingAgent } from "./right-hand";
 import { newestOrgKey, orgModelProvider } from "./router";
 
 /**
@@ -432,16 +433,13 @@ export async function autoProvider(db: Executor, agent: Pick<Agent, "orgId" | "c
 /**
  * Each agent's brain summary for this viewer (`agentBrainSummaries`) and, for an API brain on Automático, the maker its
  * models come from (`autoProvider`), so the app shows that maker's logo and never a generic mark. Never a model
- * Automático picked: nothing of what answered goes with it (docs/adr/doug-0122, addendum 2026-12-04).
+ * Automático picked: nothing of what answered goes with it (docs/adr/doug-0122, addendum 2026-12-04). The team's right
+ * hand reads as it thinks for this viewer (ADR 0137 §11, `thinkingAgent`): their own AI when they chose one, so the
+ * pill says the AI their pick saved and not the workspace's.
  */
-export async function agentBrainLines(
-  db: Database,
-  viewerId: string,
-  orgId: string,
-  agents: readonly (Parameters<typeof agentBrainSummaries>[3][number] &
-    Pick<Agent, "orgId" | "model" | "credentialId">)[],
-) {
-  const out = await agentBrainSummaries(db, viewerId, orgId, agents);
+export async function agentBrainLines(db: Database, viewerId: string, orgId: string, agents: readonly Agent[]) {
+  const seen = await Promise.all(agents.map((a) => (isRightHand(a) ? thinkingAgent(db, a, viewerId) : a)));
+  const out = await agentBrainSummaries(db, viewerId, orgId, seen);
   for (const a of agents) {
     const line = out.get(a.id);
     if (line?.kind === "model" && isAutoModel(a.model)) out.set(a.id, { ...line, maker: await autoProvider(db, a) });

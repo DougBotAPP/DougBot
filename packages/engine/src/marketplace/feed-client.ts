@@ -11,7 +11,13 @@ import {
   type MarketplaceFeedContent,
   openFeed,
 } from "./feed";
-import { buildFeedBody, type FeedSubmissionStatus, feedSubmissionStatus, receiveFeedSubmission } from "./feed-serve";
+import {
+  buildFeedBody,
+  type FeedReview,
+  type FeedSubmissionStatus,
+  feedSubmissionStatus,
+  receiveFeedSubmission,
+} from "./feed-serve";
 import { isBotPayload, isSkillPayload, type MarketplaceDeps, UUID_RE } from "./service";
 import { runMarketplaceFeedItemSync } from "./sync";
 
@@ -28,7 +34,7 @@ const { instanceMarketplaceFeed: state, marketplaceFeedRemote: remote, marketpla
  * everywhere else (`MARKETPLACE_FEED_URL`, checked with `publicKey`).
  */
 export type MarketplaceFeedSource =
-  | { kind: "local" }
+  | { kind: "local"; review?: FeedReview }
   | { kind: "remote"; url: string; publicKey: string; publicUrl?: string; fetch?: typeof fetch };
 
 /** How often the feed is read. A new item shows up within this; a person's "check now" reads it at once. */
@@ -299,7 +305,7 @@ export async function submitListingToFeed(
 
   let status: FeedSubmissionStatus;
   if (source.kind === "local") {
-    status = await receiveFeedSubmission(db, { key, content, fromUrl: null });
+    status = await receiveFeedSubmission(db, { key, content, fromUrl: null, review: source.review });
   } else {
     let res: Response;
     try {
@@ -340,6 +346,8 @@ export async function submitListingToFeed(
     checkedAt: now.toISOString(),
   };
   await db.update(listings).set({ feedSubmission: submission }).where(eq(listings.id, listing.id));
+  // Live at once: this server's own Marketplace shows it at the workers' next look, not an hour later.
+  if (status.state === "approved") await feedReadSoon(db, now);
   await recordAudit(db, {
     orgId,
     actor: actorId ? { type: "person", id: actorId } : { type: "system", id: "marketplace.feed_submit" },

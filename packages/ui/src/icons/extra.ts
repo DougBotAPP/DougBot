@@ -51,6 +51,17 @@ const BRAIN_AGENT: IconShape[] = [
 
 export const extraIcons = {
   ...bootExtraIcons,
+  /** A folded newspaper, its headline and a line of text: Novidades, what changed (docs/adr/doug-0166-novidades.md). */
+  news: [
+    [
+      "path",
+      {
+        d: "M16.5 16.5H5a2 2 0 0 1-2-2v-10a1 1 0 0 1 1-1h9.5a1 1 0 0 1 1 1v10a2 2 0 0 0 2 2 2 2 0 0 0 2-2V8a1 1 0 0 0-1-1h-1",
+      },
+    ],
+    ["rect", { x: "6", y: "6.5", width: "5.5", height: "3", rx: ".5" }],
+    ["path", { d: "M6 12.75h5.5" }],
+  ] as IconShape[],
   /**
    * The Doug (the right hand) as a line: his head with its curl, from the identity's own path (`CABECA` in
    * dougbot-avatar.js) on this grid, and his two eyes. Where a glyph stands for the Doug himself; `agent` stays every

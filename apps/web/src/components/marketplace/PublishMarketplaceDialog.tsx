@@ -1,5 +1,6 @@
 import {
   type Agent,
+  instanceQuery,
   MARKETPLACE_CATEGORIES,
   type MarketplaceCategory,
   type MarketplaceListingSummary,
@@ -8,6 +9,7 @@ import {
   useMarketplaceBotPublishPreview,
   usePublishMarketplaceBot,
   usePublishMarketplaceSkill,
+  useSendMarketplaceToFeed,
   useSkills,
 } from "@dougbot/client";
 import { seesDetails } from "@dougbot/client/lib/audience";
@@ -30,8 +32,10 @@ import {
   Tabs,
   Textarea,
 } from "@dougbot/ui";
+import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { useApi } from "@/api/context";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
 import { Markdown } from "@/lib/markdown";
@@ -48,7 +52,10 @@ interface Draft {
   description: string;
   category: MarketplaceCategory;
   tags: string;
-  visibility: "org" | "public";
+  /** `everywhere`: public here and sent to DougBot's shared Marketplace, on every server (doug-0151). */
+  visibility: "org" | "public" | "everywhere";
+  /** The signature people read under it; blank: the server signs with the publisher's name. */
+  authorName: string;
 }
 
 const BLANK: Draft = {
@@ -59,6 +66,7 @@ const BLANK: Draft = {
   category: "productivity",
   tags: "",
   visibility: "org",
+  authorName: "",
 };
 
 /** "vendas, e-mails" as the server takes it: at most ten, each once and up to 32 characters. */
@@ -95,15 +103,19 @@ export function PublishMarketplaceDialog({
   const library = useSkills(org.id);
   const publishBot = usePublishMarketplaceBot(org.id);
   const publishSkill = usePublishMarketplaceSkill(org.id);
+  const sendToFeed = useSendMarketplaceToFeed(org.id);
+  const everywhere = useQuery(instanceQuery(useApi())).data?.marketplaceFeed === true;
+  const signedAs = me.user.name.trim().slice(0, 80);
   const startKind: Kind = initialKind ?? (initialSkill ? "skill" : "bot");
+  const blank: Draft = { ...BLANK, authorName: signedAs };
   const initialBotDraft: Draft = initialAgent
     ? {
-        ...BLANK,
+        ...blank,
         source: initialAgent.id,
         name: initialAgent.name.slice(0, 120),
         summary: initialAgent.role.slice(0, 300),
       }
-    : BLANK;
+    : blank;
   const initialSkillDraft: Draft = initialSkill
     ? {
         ...BLANK,
@@ -111,7 +123,7 @@ export function PublishMarketplaceDialog({
         name: initialSkill.name.slice(0, 120),
         summary: initialSkill.description.slice(0, 300),
       }
-    : BLANK;
+    : blank;
   const [kind, setKind] = useState<Kind>(startKind);
   const [drafts, setDrafts] = useState<Record<Kind, Draft>>({ bot: initialBotDraft, skill: initialSkillDraft });
   const draft = drafts[kind];
@@ -120,7 +132,7 @@ export function PublishMarketplaceDialog({
   const preview = useMarketplaceBotPublishPreview(org.id, draft.source, kind === "bot" && Boolean(draft.source));
   const previewBlocked = kind === "bot" && (preview.isLoading || preview.isError || !preview.data);
   const publish = kind === "bot" ? publishBot : publishSkill;
-  const pending = publishBot.isPending || publishSkill.isPending;
+  const pending = publishBot.isPending || publishSkill.isPending || sendToFeed.isPending;
   const ready = kind === "bot" ? agents.isSuccess : library.isSuccess;
   const none = !fixedSource && ready && (kind === "bot" ? bots.length === 0 : skills.length === 0);
   const baseline = kind === "bot" ? initialBotDraft : initialSkillDraft;
@@ -129,6 +141,7 @@ export function PublishMarketplaceDialog({
         draft.description.trim() ||
           draft.tags.trim() ||
           draft.visibility !== "org" ||
+          draft.authorName !== baseline.authorName ||
           draft.category !== "productivity" ||
           draft.name !== baseline.name ||
           draft.summary !== baseline.summary,
@@ -157,21 +170,35 @@ export function PublishMarketplaceDialog({
       description: draft.description.trim(),
       category: draft.category,
       tags: tagsOf(draft.tags),
-      visibility: draft.visibility,
+      visibility: draft.visibility === "everywhere" ? ("public" as const) : draft.visibility,
+      ...(draft.authorName.trim() ? { authorName: draft.authorName.trim() } : {}),
     };
+    const opened = () =>
+      void navigate({
+        to: "/org/$orgId/marketplace",
+        params: { orgId: org.id },
+        search: { tab: kind === "bot" ? "bots" : "skills" },
+      });
     const done = {
       onSuccess: (listing: MarketplaceListingSummary) => {
         onPublished?.(listing);
-        toast.show(w.publishing.done(listing.name), "success", {
-          label: w.publishing.openMarketplace,
-          run: () =>
-            void navigate({
-              to: "/org/$orgId/marketplace",
-              params: { orgId: org.id },
-              search: { tab: kind === "bot" ? "bots" : "skills" },
-            }),
+        const open = { label: w.publishing.openMarketplace, run: opened };
+        if (draft.visibility !== "everywhere") {
+          toast.show(w.publishing.done(listing.name), "success", open);
+          onClose();
+          return;
+        }
+        // Published here first, so a feed that doesn't answer never loses the listing: its details send it again.
+        sendToFeed.mutate(listing.id, {
+          onSuccess: (sent) =>
+            toast.show(
+              sent.state === "approved" ? w.feed.live(listing.name) : w.feed.sent(listing.name),
+              "success",
+              open,
+            ),
+          onError: (e) => toast.show(w.feed.notSent(listing.name, say(e)), "error", open),
+          onSettled: onClose,
         });
-        onClose();
       },
     };
     if (kind === "bot") publishBot.mutate({ agentId: draft.source, ...words }, done);
@@ -237,9 +264,23 @@ export function PublishMarketplaceDialog({
           options={[
             { value: "org", label: w.publishing.org },
             { value: "public", label: w.publishing.public },
+            ...(everywhere ? [{ value: "everywhere" as const, label: w.publishing.everywhere }] : []),
           ]}
         />
       </Field>
+      <Field label={w.publishing.author} example={w.publishing.authorExample}>
+        <Input
+          value={draft.authorName}
+          maxLength={80}
+          placeholder={signedAs}
+          onChange={(e) => change({ authorName: e.target.value })}
+        />
+      </Field>
+      {draft.visibility === "everywhere" && (
+        <Alert tone="neutral" icon="globe">
+          {w.publishing.everywhereNote(draft.authorName.trim() || signedAs)}
+        </Alert>
+      )}
       {/* Stays in sight: a bot's exact filtered knowledge and skills go out with it, to everyone when public. */}
       {kind === "bot" && draft.source && (
         <section className="mp-publish-preview" aria-label={w.publishing.previewTitle}>

@@ -996,6 +996,12 @@ export const envVars = {
       "Serves the Marketplace feed at `/api/marketplace-feed/v1` for every other server (docs/adr/doug-0151-marketplace-feed.md): the items approved through the operator API's review (`/api/operator/v1/review/marketplace-feed/*`), signed with `MARKETPLACE_FEED_SIGNING_KEY`, and the queue of listings other servers send. DougBot's own site. This server's own workspaces read the feed from its database.",
     section: "Connectors",
   },
+  MARKETPLACE_FEED_REVIEW: {
+    schema: z.enum(["auto", "people"]).default("auto"),
+    description:
+      "How a bot or skill sent to the Marketplace feed reaches every server (`MARKETPLACE_FEED_SERVE=on`, docs/adr/doug-0151-marketplace-feed.md, addendum 2026-12-09). `auto` (default): live at once once its checks pass (sizes, no secrets, no reserved author), signed with its publisher's name; an operator withdraws one through the operator API, and a withdrawn item's next version waits for a person. `people`: every submission waits for an operator's approval.",
+    section: "Connectors",
+  },
   MARKETPLACE_FEED_SIGNING_KEY: {
     schema: z.string().min(40).optional(),
     description:

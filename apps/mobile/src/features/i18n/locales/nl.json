@@ -550,7 +550,6 @@
     "switchHint": "Ingedrukt houden om van gesprek te wisselen",
     "edgePicker": "Agentkiezer",
     "edgePickerHint": "Veeg omhoog of omlaag om het gesprek met een andere agent te openen",
-    "edgePicked": "Gesprek met {{name}}",
     "switchTitle": "Van gesprek wisselen",
     "switchSearch": "Gesprekken zoeken",
     "switchAgents": "Agents",

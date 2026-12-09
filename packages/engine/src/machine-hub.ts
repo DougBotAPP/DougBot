@@ -342,6 +342,11 @@ export interface MachineHubDeps {
   egressUpstream?: (orgId: string) => Promise<EgressUpstream | null>;
   /** A computer said the fixed IP failed several connections in a row (`egress.upstream_failed`). */
   egressUpstreamFailed?: (orgId: string) => void;
+  /**
+   * The SHA-256 of the runner bundle this server hands out, sent in `welcome` so a runner installed with the terminal's
+   * command updates itself (docs/adr/doug-0164-runner-updates-itself.md). Null or absent: none to hand out.
+   */
+  runnerSha256?: string | null;
 }
 
 /**
@@ -895,6 +900,7 @@ export function createMachineHub(deps: MachineHubDeps) {
         ? { egressProxy: true }
         : {}),
       ...(upstream ? { egressUpstream: upstream } : {}),
+      ...(deps.runnerSha256 ? { runner: { sha256: deps.runnerSha256 } } : {}),
     });
     // Pings start with `welcome` (the runner's watchdog starts there), not after the slower work below.
     startPings(conn);

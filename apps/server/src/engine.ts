@@ -240,6 +240,7 @@ import { WHATSAPP_NEW_CHATS_PER_NUMBER } from "./routes/app/whatsapp";
 import { createS3AudioBankSearcher } from "./routes/wallet-relay/audio-bank";
 import type { WalletRelayServiceDeps } from "./routes/wallet-relay/kit";
 import { relayHouseVoiceKey } from "./routes/wallet-relay/voice";
+import { runnerBundleSha256 } from "./runner-bundle";
 import { version } from "./version";
 
 /** Why `/api/terminal` closes (with 4404) where sessions are screened (ADR 0076 §7). */
@@ -681,6 +682,7 @@ export function buildEngine(o: EngineOptions) {
     errors: o.errors,
     egressUpstream: (orgId) => fixedIp.upstream(orgId),
     egressUpstreamFailed: (orgId) => void fixedIp.failing(orgId).catch(() => undefined),
+    runnerSha256: runnerBundleSha256(config.WEB_DIR),
   });
   // An agent's pictures drawn on a ChatGPT or Gemini plan go through the computers (docs/adr/doug-0159).
   media.machines = machineHub;

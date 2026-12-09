@@ -9689,7 +9689,8 @@
       "needsAdmin": "lo concede un admin",
       "needsPerson": "lo concede solo {{name}}",
       "itsOwner": "chi l'ha collegato",
-      "routineNotMade": "non creata"
+      "routineNotMade": "non creata",
+      "worksOn": "Lavora su {{name}}"
     }
   },
   "memoryCard": {

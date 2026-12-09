@@ -535,6 +535,8 @@ export interface Instance {
    * (`web_map`), and multi-page crawling (`web_crawl`). Absent or false when disabled or on an older server.
    */
   firecrawlLocal?: boolean;
+  /** Listings here can go to DougBot's shared Marketplace, on every server (doug-0151). Absent: an older server. */
+  marketplaceFeed?: boolean;
   /** This server runs inside a person's own computer, so its agents stop while it sleeps (doug-0154). */
   personalComputer?: boolean;
   /** Where the house's texts stand here. Absent: a server never given them, or an older one. */
@@ -1572,6 +1574,8 @@ export interface AgentDraft {
   mail?: { accountId: string; address: string; level: "read" | "write"; ownerUserId: string }[];
   /** A routine of its own, created with it. */
   routine?: ProposedRoutine | null;
+  /** The computer it works on: one the person who asked connected themselves, the only one who gives it. */
+  computer?: { machineId: string; name: string; ownerUserId: string } | null;
   ai: SuggestedAi;
 }
 
@@ -1597,6 +1601,8 @@ export interface ProposalApplied {
   channelIds: string[];
   connectionIds: string[];
   mailAccountIds: string[];
+  /** Its computer, when the draft had one (absent on cards from before). */
+  machineIds?: string[];
 }
 
 /** One agent on the right hand's team card (ADR 0137 §10). */

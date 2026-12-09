@@ -22750,6 +22750,9 @@
   "actionCard.agentProposal.routineNotMade": {
     "value": "not created"
   },
+  "actionCard.agentProposal.worksOn": {
+    "value": "Works on {{name}}"
+  },
   "memoryCard.remembered": {
     "value": "{{name}} remembered"
   },

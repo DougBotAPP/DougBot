@@ -8962,7 +8962,8 @@
       "needsAdmin": "由管理员授予",
       "needsPerson": "只有 {{name}} 能授予",
       "itsOwner": "连接它的人",
-      "routineNotMade": "未创建"
+      "routineNotMade": "未创建",
+      "worksOn": "在 {{name}} 上工作"
     }
   },
   "memoryCard": {

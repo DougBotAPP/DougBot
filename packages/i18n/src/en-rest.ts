@@ -5153,6 +5153,7 @@ export const enRest = {
       needsPerson: "only {{name}} gives it",
       itsOwner: "who connected it",
       routineNotMade: "not created",
+      worksOn: "Works on {{name}}",
     },
   },
   memoryCard: {

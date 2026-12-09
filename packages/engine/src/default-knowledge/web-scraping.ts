@@ -59,7 +59,7 @@ Antes de escrever código, tenha claro: quais campos (por nome); a abrangência;
 
 | Degrau | Quando usar | Ferramenta | Custo | Risco de bloqueio |
 |---|---|---|---|---|
-| 0. O que já existe aqui | Um conector conectado traz o dado, ou uma leitura simples basta | o conector; web_fetch, web_map, web_crawl | Quase zero | Nenhum |
+| 0. O que já existe aqui | Um script do usuário já coleta isso no computador do usuário, um conector conectado traz o dado, ou uma leitura simples basta | o script do usuário (guia local-scripts); o conector; web_fetch, web_map, web_crawl | Quase zero | Nenhum |
 | 1. API oficial ou download | A fonte já oferece o dado | requests, download direto | Quase zero | Nenhum |
 | 2. API escondida ou JSON embutido | A página busca ou carrega um JSON | requests, httpx | Baixo | Baixo |
 | 3. Impressão TLS de browser | 403 no Python, funciona no navegador | curl_cffi | Baixo | Baixo a médio |
