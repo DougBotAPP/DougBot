@@ -711,7 +711,9 @@ html[data-theme] .channel__acts > .dm-side-toggle {
 .ac-composer[data-trailing] .ac-composer__send:not([data-ready]) {
   display: none;
 }
-.ac-composer[data-trailing]:has(.ac-composer__send[data-ready]) .ac-composer__trailing {
+/* The box says what its buttons show (`data-sendable`, `data-mic`, Composer.tsx): an attribute on it, not a `:has()`
+   over its buttons that every keystroke inside would make the engine check again. */
+.ac-composer[data-trailing][data-sendable] .ac-composer__trailing {
   display: none;
 }
 .ac-composer__trailing {
@@ -6518,7 +6520,7 @@ html:not([data-pointer]) .channel__head-hit:focus-visible {
 .ac-composer__mic:not([data-on], [aria-pressed="true"], [data-state="working"]) {
   display: none;
 }
-.ac-composer:has(.ac-composer__mic) .ac-composer__send:not([data-ready]) {
+.ac-composer[data-mic] .ac-composer__send:not([data-ready]) {
   display: none;
 }
 @media (prefers-reduced-motion: no-preference) {

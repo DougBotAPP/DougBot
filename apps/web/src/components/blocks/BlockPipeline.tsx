@@ -103,12 +103,6 @@ function screenWords(locale: string) {
 
 type ScreenWords = ReturnType<typeof screenWords>;
 
-/** What a block's buttons need from its pipeline: whether it has one, and the approval a button gives. */
-export interface BlockPipelineHandle {
-  applicable: boolean;
-  approve: (label: string, say: string | null, key: string) => Promise<void>;
-}
-
 /**
  * A block's pipeline for the screen: what it is, where it stands (shared), whether this person opened the next step,
  * and the approval its buttons send. `approve` also opens the next step for the one who pressed it, and settles once

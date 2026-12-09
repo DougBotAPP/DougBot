@@ -3,11 +3,10 @@ import { isPaidReturn } from "@dougbot/client/lib/billing";
 import { createFileRoute } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect } from "react";
 import { ChannelSkeleton } from "@/chat/ChannelSkeleton";
+import { LazyChannelPage, loadChannelPage, useChannelsKept } from "@/chat/channel-keep-alive";
 import { agentPanelSearch, threadSearch } from "@/lib/open-param";
 import { requestRealtime } from "@/realtime/DeferredRealtimeProvider";
 
-const loadChannelPage = () => import("@/pages/ChannelPage");
-const LazyChannelPage = lazy(() => loadChannelPage().then((m) => ({ default: m.ChannelPage })));
 /** The page's code is in: the next channel warms its whole route, not only its messages. */
 let pageLoaded = false;
 
@@ -21,7 +20,9 @@ type PanelSearch = ReturnType<typeof threadSearch> & ReturnType<typeof agentPane
  * A channel; `?m={messageId}` (from "Copiar link") opens it at that message;
  * `?adjust={threadId}` opens "Ajustar trecho" for that thread's range; `?thread=` is the one in its panel, `?agent=`
  * the agent's page there instead; `?paid`: back from paying for the workspace, which opens in #general (the hold
- * banner says the payment is being confirmed).
+ * banner says the payment is being confirmed). Inside the workspace the page itself is drawn by the kept
+ * conversations (`KeptChannels`, chat/channel-keep-alive.tsx), so going back to a recent one finds it as it was; this
+ * route then draws only what opens over it.
  */
 export const Route = createFileRoute("/org/$orgId/c/$channelId")({
   pendingMs: 500,
@@ -57,13 +58,16 @@ export const Route = createFileRoute("/org/$orgId/c/$channelId")({
     const { m, adjust, session } = Route.useSearch();
     const { channelId } = Route.useParams();
     const navigate = Route.useNavigate();
+    const kept = useChannelsKept();
     // A conversation on screen hears its live events now, not after the first screen's quiet moment.
     useEffect(() => requestRealtime(), []);
     return (
       <>
-        <Suspense fallback={<ChannelSkeleton delayMs={0} />}>
-          <LazyChannelPage channelId={channelId} focusMessageId={m} adjustThreadId={adjust} />
-        </Suspense>
+        {kept ? null : (
+          <Suspense fallback={<ChannelSkeleton delayMs={0} />}>
+            <LazyChannelPage channelId={channelId} focusMessageId={m} adjustThreadId={adjust} />
+          </Suspense>
+        )}
         {session ? (
           <Suspense fallback={null}>
             <LazySessionAtMessage

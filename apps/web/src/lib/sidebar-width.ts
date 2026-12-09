@@ -93,9 +93,6 @@ const chosen: Record<SidebarShape, number | null> = {
   classic: parseWidth(storage.get(keyOf("classic"))),
 };
 
-/** The width the person chose for a shape (nothing: its default). */
-export const chosenWidth = (shape: SidebarShape) => chosen[shape];
-
 /** Keeps a width the person chose, or forgets it (`null`, a double click on the edge: the default again). */
 export function setChosenWidth(shape: SidebarShape, width: number | null) {
   chosen[shape] = width;

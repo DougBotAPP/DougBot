@@ -63,7 +63,6 @@ import type {
   RightHandApprovals,
   RightHandApprovalsInput,
   RunSkillDraft,
-  SandboxSettingsInput,
   SaveRunSkillInput,
   SeriesScope,
   SkillInput,
@@ -1305,26 +1304,6 @@ export function useSkillAction(orgId: string, { silent = false } = {}) {
 }
 
 // ── Agent computer and Run code settings ─────────────────────────────────────
-
-/** The organization's Run code settings (`retry: false`). */
-export const useSandboxSettings = (orgId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.sandboxSettings(orgId),
-    queryFn: () => api.sandbox.settings(orgId),
-    enabled,
-    retry: false,
-  });
-};
-
-export function useSaveSandboxSettings(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (input: SandboxSettingsInput) => api.sandbox.saveSettings(orgId, input),
-    onSuccess: (saved) => qc.setQueryData(keys.sandboxSettings(orgId), saved),
-  });
-}
 
 /**
  * "Quem pensa" (its owner or an admin; members don't load it). `pollMs`: asked again this often where no event

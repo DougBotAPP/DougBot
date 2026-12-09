@@ -6839,29 +6839,6 @@ export interface MoveAgentsResult {
   stillWaiting: number;
 }
 
-/** Org events about connected computers. */
-export type MachineEvent =
-  | { type: "machine.status"; machineId: string; online: boolean }
-  | { type: "machine.paired"; machineId: string; name: string }
-  | {
-      type: "machine.updated";
-      machineId: string;
-      name?: string;
-      paused?: MachinePause | null;
-      /** `true`: what it allows changed; refetch the list (each person sees only what they may). */
-      access?: MachineAccess | null | true;
-      /** `true`: its Claude Code / Codex accounts changed (ADR 0041); refetch the agents' brain settings. */
-      accounts?: true;
-      /** `true`: the coding CLIs it found changed (protocol 41); refetch the agents' brain settings. */
-      executors?: true;
-    }
-  /** ADR 0036: a new pause state or access reported by the machine (also accepted inside `machine.updated`). */
-  | { type: "machine.state"; machineId: string; paused?: MachinePause | null }
-  | { type: "machine.access"; machineId: string; access?: MachineAccess | null }
-  | { type: "machine.deleted"; machineId: string }
-  /** Waiting agents moved off an offline computer ("Trocar computador"). */
-  | { type: "machine.agents_moved"; machineId: string };
-
 // ── Wiki (expected from the backend; the fake defines the shapes) ────────────
 
 /** Who wrote a version: a person, or an agent (and the person who asked it). */
@@ -8289,12 +8266,6 @@ export interface MissionDelivery {
   decidedBy: string | null;
   decidedAt: string | null;
   createdAt: string;
-}
-
-/** `meta.missionDelivery` on the delivery card's message. */
-export interface MissionDeliveryMeta {
-  missionId: string;
-  id: string;
 }
 
 export interface MissionCommandMeta {

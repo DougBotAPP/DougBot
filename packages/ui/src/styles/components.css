@@ -388,10 +388,6 @@ html:not([data-pointer]) .ac-btn--ghost.ac-btn--glyph:focus-visible::before {
 .ac-btn:hover {
   background: var(--surface);
 }
-html:not([data-pointer]) .ac-btn:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
 .ac-btn:disabled,
 .ac-btn[aria-disabled="true"] {
   cursor: not-allowed;
@@ -1914,22 +1910,6 @@ html:not([data-pointer]) .ac-msg__time--details:focus-visible {
   height: 1px;
   background: var(--line);
 }
-/* Link card attached to a message, e.g. a PR */
-.ac-attachment {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--surface-raised);
-  color: var(--ink);
-  text-decoration: none;
-  font-size: 13px;
-}
-.ac-attachment .ac-icon {
-  color: var(--ink-muted);
-}
 
 /* Approval card: a neutral card; the only color is the status chip. Chips carry an icon, never a dot. */
 .ac-approval {
@@ -2343,46 +2323,15 @@ html:not([data-pointer]) .ac-chip--button:focus-visible {
   height: 1.25em;
   flex: none;
 }
-.ac-logo__body {
-  fill: var(--agent);
-}
-/* Eyes are white on every agent, in both themes. */
-.ac-logo__eyes {
-  fill: #ffffff;
-}
-.ac-logo__tld {
-  color: var(--ink-muted);
-  font-weight: 600;
-}
 .ac-logo__dither {
   image-rendering: pixelated;
-}
-.ac-logo--mono .ac-logo__body {
-  fill: currentColor;
 }
 .ac-logo--mono .ac-logo__dither {
   display: none;
 }
-.ac-logo--mono .ac-logo__eyes {
-  fill: var(--surface);
-}
 .ac-logo__word {
   display: inline-flex;
   align-items: baseline;
-}
-/* ".chat" in dot matrix (Doto, rounded dots), smaller and quieter than the name. */
-.ac-logo__chat {
-  font-family: var(--font-dot, var(--font-mono));
-  font-variation-settings: "ROND" 100;
-  font-size: 0.62em;
-  font-weight: 600;
-  letter-spacing: 0;
-  margin-left: 0.08em;
-  color: var(--ink-muted);
-}
-.ac-logo--mono .ac-logo__chat {
-  background: var(--ink);
-  color: var(--on-ink, var(--bg));
 }
 
 /* Select: our own trigger + listbox, never the native <select> */
@@ -4264,9 +4213,6 @@ html:not([data-pointer]) .ac-msg:focus-within .ac-msg__actions,
   opacity: 1;
   pointer-events: auto;
 }
-.ac-msg__reaction-count {
-  font-size: 12px;
-}
 
 /* Tiny avatar (receipts under a message): same shapes, 18px */
 .ac-avatar--xs {
@@ -4326,17 +4272,6 @@ html:not([data-pointer]) .ac-msg:focus-within .ac-msg__actions,
 }
 .ac-receipt--everyone > .ac-avatar-stack {
   margin-block: -1px;
-}
-.ac-receipt__avatars {
-  display: inline-flex;
-  gap: 2px;
-}
-.ac-receipt[data-done="true"] .ac-receipt__text {
-  display: none;
-}
-.ac-receipt[data-done="true"]:hover .ac-receipt__text,
-.ac-receipt[data-done="true"]:focus-within .ac-receipt__text {
-  display: inline;
 }
 .ac-receipt__action {
   padding: 0;
@@ -4831,7 +4766,7 @@ html:not([data-pointer]) .ac-receipt__check:focus-visible {
 }
 .ac-date__day[aria-pressed="true"] {
   background: var(--ink);
-  color: var(--surface-raised);
+  color: var(--on-ink, var(--surface-raised));
   font-weight: 600;
 }
 html:not([data-pointer]) .ac-date__day:focus-visible {
@@ -6082,8 +6017,7 @@ html:not([data-pointer]) .ac-btn--primary:focus-visible {
 .ac-num,
 .ac-count,
 .ac-countchip,
-.ac-tab__count,
-.ac-msg__reaction-count {
+.ac-tab__count {
   font-family: var(--font-sans);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -7313,10 +7247,6 @@ html:not([data-pointer]) .ac-work__head:focus-visible {
 .ac-work__head strong {
   color: inherit;
   font-weight: 550;
-}
-.ac-work__meta {
-  color: var(--faint);
-  font-weight: 400;
 }
 .ac-work__chev {
   flex: none;
@@ -11917,15 +11847,6 @@ html:not([data-pointer]) .ac-optcard > .ac-optrow:focus-visible {
 .ac-optrow__more--card {
   gap: var(--space-4);
   padding: var(--space-3) var(--space-4) var(--space-4);
-  border-top: 1px solid var(--line);
-}
-/* The card's last band (a switch with what it does): full width under a hairline. */
-.ac-optcard__foot {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin: 0 -16px -16px;
-  padding: 14px 16px;
   border-top: 1px solid var(--line);
 }
 

@@ -19,6 +19,7 @@ html[data-desktop] [data-tauri-drag-region] {
   -webkit-app-region: drag;
 }
 html[data-desktop]
+  [data-tauri-drag-region]
   :is(
     button,
     a,
@@ -31,6 +32,31 @@ html[data-desktop]
     .titlebar__workspace,
     .titlebar__search
   ) {
+  -webkit-app-region: no-drag;
+}
+/* Floating overlays portaled to <body> can cover the 48px titlebar band: subtract them from Electron's drag region
+   without matching every button/link across the document. Use `.ni` (not full-width `.ni-wrap`) so the rest of the
+   titlebar beside the pill keeps dragging. */
+html[data-desktop]
+:is(
+  .ni,
+  .thread-panel,
+  .thread-panel__scrim,
+  .members-sheet__scrim,
+  .brw-ac.is-full,
+  .wiki-nav,
+  .wiki__scrim,
+  .shell__scrim,
+  .sidebar[data-open="true"],
+  .t3-side,
+  .t3-scrim,
+  [role="dialog"],
+  [role="alertdialog"],
+  [role="menu"],
+  [role="listbox"],
+  dialog[open],
+  [data-radix-popper-content-wrapper]
+) {
   -webkit-app-region: no-drag;
 }
 /* Painted in software (main.tsx `data-desktop-renderer`): every blur and endless loop is a repaint on the CPU, many
@@ -525,16 +551,18 @@ html[data-desktop] .ac-menu__reaction--more > .ac-icon:last-child {
   }
 }
 
-/* Native macOS vibrancy (NSVisualEffectView behind the transparent WKWebView) replaces costly per-panel CSS blurs
-   on scrolling/typing surfaces, while preserving `content-visibility: auto` on messages and pausing idle breathing. */
-html[data-desktop="mac"][data-shape] .shell .sidebar.lab-side,
-html[data-desktop="mac"][data-shape] .shell .channel__header.lab-head,
+/* Native macOS vibrancy and Windows/Linux desktop parity drop costly continuous CSS blurs on fixed/chrome surfaces
+   while preserving `content-visibility: auto` on messages and pausing idle breathing. */
+html[data-desktop][data-shape] .shell .sidebar.lab-side,
+html[data-desktop][data-shape] .shell .sidebar.lab-side::before,
+html[data-desktop][data-shape] .shell .channel__header.lab-head,
+html[data-desktop][data-theme] .ac-composer,
 html[data-desktop="mac"][data-theme] .ac-composer,
-html[data-desktop="mac"][data-theme] .ac-composer__plus,
-html[data-desktop="mac"][data-theme] .channel__head-text,
-html[data-desktop="mac"][data-theme] .channel__acts,
-html[data-desktop="mac"][data-theme] .dm-who,
-html[data-desktop="mac"] .shell__main .ac-composer {
+html[data-desktop][data-theme] .ac-composer__plus,
+html[data-desktop][data-theme] .channel__head-text,
+html[data-desktop][data-theme] .channel__acts,
+html[data-desktop][data-theme] .dm-who,
+html[data-desktop] .shell__main .ac-composer {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }

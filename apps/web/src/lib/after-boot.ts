@@ -85,8 +85,3 @@ export function useQuietAfter(when: boolean, timeoutMs = AFTER_BOOT_IDLE_MS): bo
   }, [ready, when, timeoutMs]);
   return ready;
 }
-
-/** For the tests of this module: forgets that the first screen was up. */
-export function resetAfterBoot() {
-  booted = false;
-}

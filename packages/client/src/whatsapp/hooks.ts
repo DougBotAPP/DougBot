@@ -296,17 +296,6 @@ export function useSetWhatsAppGroupConfig(orgId: string) {
   });
 }
 
-/** A group's members as WhatsApp tells them now, each with the workspace member it is linked to. */
-export function useWhatsAppGroupInfo(orgId: string, chatId: string | null, enabled = true) {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.whatsappGroupInfo(orgId, chatId ?? ""),
-    queryFn: () => whatsappMethod(api, "groupInfo")(orgId, chatId as string),
-    enabled: enabled && !!chatId && !!api.whatsapp?.groupInfo,
-    staleTime: 60_000,
-  });
-}
-
 /** The approval portal's clients a contact may be. */
 export function useWhatsAppVoices(orgId: string, enabled = true) {
   const api = useApi();

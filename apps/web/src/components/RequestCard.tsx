@@ -147,12 +147,6 @@ function useAskDismiss(registry: AskRegistry | null, id: string | null, dismiss:
     return () => registry.setDismiss(id, undefined);
   }, [registry, id, has]);
 }
-
-/** Around a request shown away from the conversation's list (a dialog over it): it registers nothing there. */
-export function OutsideAsks({ children }: { children: ReactNode }) {
-  return <AskRegistryContext.Provider value={null}>{children}</AskRegistryContext.Provider>;
-}
-
 const NO_ASKS: readonly PendingAsk[] = [];
 
 /**

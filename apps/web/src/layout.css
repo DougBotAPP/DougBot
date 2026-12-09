@@ -153,15 +153,6 @@ p {
 .grid-fields--wide {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
 }
-.soft-box {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-}
 .invite-row {
   display: flex;
   align-items: center;
@@ -1161,12 +1152,6 @@ html:not([data-pointer]) .sidebar__user:focus-visible {
   line-height: 18px;
   color: var(--ink-muted);
 }
-.cards-2 {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
-  gap: 16px;
-  align-items: start;
-}
 .section {
   display: flex;
   flex-direction: column;
@@ -1803,15 +1788,6 @@ html:not([data-pointer]) .member-row--add:focus-visible {
   background: var(--surface-raised);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
-}
-
-/* "Marina está digitando…" above the composer (keeps its height so the box doesn't jump) */
-.channel__typing {
-  margin: 0 4px 4px;
-  min-height: 16px;
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--ink-muted);
 }
 
 /* Newest at the bottom: short channels sit right above the composer */
@@ -3096,7 +3072,7 @@ html:not([data-pointer]) .artifact-table__sort:focus-visible {
   padding: 6px 9px;
   border-radius: 9px;
   background: var(--ink);
-  color: var(--surface-raised);
+  color: var(--on-ink, var(--surface-raised));
   font-size: 12px;
   font-weight: 600;
   line-height: 16px;
@@ -3418,13 +3394,6 @@ html:not([data-pointer]) .artifact-table__sort:focus-visible {
   gap: 1.6cqw;
   padding: 7cqw 6.5cqw;
 }
-.drive-pv__h {
-  font-size: 4.6cqw;
-  font-weight: 650;
-  line-height: 1.2;
-  color: var(--ink);
-}
-.drive-pv__h,
 .drive-pv__p {
   display: block;
   flex: none;
@@ -4763,19 +4732,6 @@ html:not([data-pointer]) .skill-file--open:focus-visible {
 .skill-file[data-kind="binary"] code {
   color: var(--ink-muted);
 }
-.skill-viewer {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-}
-.skill-viewer > .row code {
-  font-family: var(--font-mono);
-  font-size: 12.5px;
-}
 .skill-picker {
   display: flex;
   flex-direction: column;
@@ -6088,53 +6044,6 @@ html:not([data-pointer]) .cflow__more summary:focus-visible {
 }
 .cflow__lead > .cflow__text {
   flex: 1 1 260px;
-}
-.cflow-tools {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.cflow-tool {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
-  border-radius: var(--radius-md);
-  background: var(--sunken);
-}
-.cflow-tool[data-off] .cflow-tool__text {
-  opacity: 0.5;
-}
-.cflow-tool__text {
-  flex: 1 1 200px;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-.cflow-tool__name {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  font-weight: 600;
-  font-size: 13.5px;
-}
-.cflow-tool__code {
-  font-size: 11.5px;
-  color: var(--faint);
-  overflow-wrap: anywhere;
-}
-.cflow-tool__desc {
-  font-size: 12.5px;
-  color: var(--ink-muted);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
 }
 .cflow__all {
   display: flex;
@@ -8509,51 +8418,10 @@ html:not([data-pointer]) .run-continue:focus-visible {
 .routine-when__head .ac-btn {
   flex-shrink: 0;
 }
-/* Channel details: the description under the name, edited in place (saves on blur, Enter or close). */
-.channel-topic {
-  flex: none;
-  padding: 0 20px 12px;
-  margin-top: -8px;
-}
-.channel-topic__input {
-  box-sizing: border-box;
-  display: block;
-  width: calc(100% + 16px);
-  margin: 0 -8px;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  font: inherit;
-  font-size: 14px;
-  line-height: 20px;
-  color: var(--ink2);
-  outline: none;
-  transition:
-    background 0.15s,
-    box-shadow 0.15s;
-}
-.channel-topic__input::placeholder {
-  color: var(--faint);
-}
-.channel-topic__input:hover {
-  background: var(--plate-soft);
-}
-.channel-topic__input:focus {
-  background: var(--field-bg);
-  box-shadow:
-    inset 0 0 0 1px var(--field-line),
-    var(--field-ring);
-}
 /* "✓ Salvo" (SavedNote) beside the dialog's title. */
 .channel-topic__saved {
   margin-left: 10px;
   vertical-align: 2px;
-}
-@media (max-width: 640px) {
-  .channel-topic {
-    padding: 0 16px 12px;
-  }
 }
 /* Artifact viewer header: the title (wraps at the dialog's width) with its meta; Baixar ▾, Compartilhar, Copiar texto,
    Enviar nova versão, Editar, … and × on the bar. On a phone the actions are their icons alone: with their words the
@@ -9270,13 +9138,6 @@ html:not([data-pointer]) .izoom__stage:focus-visible {
   content: counter(pair-step) ".";
   font-variant-numeric: tabular-nums;
 }
-.machine-pair__done {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  font-weight: 600;
-}
 /* Abrir no celular: the QR code stays dark on white in both themes (cameras read that best), then the steps. */
 .phone-code {
   display: flex;
@@ -9325,75 +9186,11 @@ a.machine-row__name:hover {
   text-underline-offset: 2px;
 }
 
-/* Connect a computer: the Mac app first, the terminal under "Outras formas" (ADR 0036). */
-.machine-connect,
-.machine-connect__release,
-.machine-connect__other {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-}
-/* On a phone the app's download, the card's one button, takes its width; its note goes under it. A card's form with
-   one button (a field and Salvar) puts it under the field at the form's width. */
+/* On a phone a card's form with one button (a field and Salvar) puts it under the field at the form's width. */
 @media (max-width: 640px) {
-  .machine-connect__release > .row > .ac-btn,
   .ac-card > form.row:not(:has(> .ac-btn ~ .ac-btn)) > .ac-btn--primary {
     flex: 1 1 100%;
   }
-}
-.machine-connect__other {
-  align-items: flex-start;
-  gap: 8px;
-}
-.machine-connect__other > div {
-  align-self: stretch;
-}
-/* Flush with the text above (a ghost button would indent it). */
-.machine-connect__toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--ink-muted);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-}
-.machine-connect__toggle:hover {
-  color: var(--ink);
-}
-html:not([data-pointer]) .machine-connect__toggle:focus-visible {
-  outline: none;
-  border-radius: 4px;
-  box-shadow: var(--focus-ring);
-}
-.machine-connect__toggle svg {
-  width: 14px;
-  height: 14px;
-}
-.machine-connect__sha {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-/* "SHA-256" and its ⓘ keep their width: the hash gives way. */
-.machine-connect__sha > .ac-hintline {
-  flex: none;
-}
-.machine-connect__hash {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  color: var(--ink-muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* Configurações → Computadores: the workspace's own computer, the other computers, each agent's. */
@@ -9413,8 +9210,7 @@ html:not([data-pointer]) .machine-connect__toggle:focus-visible {
 /* The workspace's computer on its cards (here and on the setup's Computer step): its drawing, not its box, takes its
    row, so the drawing starts on the card's padding line, as far from the card's top as its words from the other edges,
    and the words beside it centre on the drawing. */
-.setup-card .computers-card__head > .ac-computer,
-.onb__workspace-computer .ac-computer {
+.setup-card .computers-card__head > .ac-computer {
   margin-block: calc(-1 * var(--art-top)) calc(-1 * var(--art-bottom));
 }
 /* The workspace's own computer (ADR 0056 §10): the steps on its way, or why it waits; its size. */
@@ -10759,26 +10555,6 @@ html:not([data-pointer]) .newag__addrow:focus-visible {
   min-width: 0;
   text-align: left;
 }
-.newag__sel-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  line-height: 1.3;
-}
-/* Each line in a field one control tall: one that doesn't fit ends in "…" (the open list has it whole), never cut
-   mid-word at the field's edge. */
-.newag__sel-text > * {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.newag__sel-text b {
-  font-size: 14px;
-  font-weight: 600;
-}
-.newag__sel-text span {
-  color: var(--muted);
-  font-size: 12px;
-}
 /* Model and budget. The line under "Quem pensa" ("No plano, … só a você"): the steps have no gap, so it sits as far
    below it as an error line or a note does. */
 .agp-brainsel + .small {
@@ -11187,13 +10963,6 @@ html:not([data-pointer]) .newag__addrow:focus-visible {
   .agp-memstat > b {
     min-width: 2ch;
   }
-}
-/* The cells reach out by their padding: each icon starts on the card's edge, where the rules start, and the chevron
-   ends on the other; the hover plate bleeds past them, as a ghost button at a row's edge does. */
-.agp-cells {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  margin-inline: -12px;
 }
 /* A MediaRow: the key and what it is on one line (the chevron at its end), the value and its line under them. */
 .agp-cell {
@@ -11964,9 +11733,6 @@ html:not([data-pointer]) .agp-cell:focus-visible {
   box-shadow: inset 0 0 0 1px var(--line);
   color: var(--muted);
 }
-.agp-locked {
-  color: var(--muted);
-}
 .agp-field {
   display: flex;
   flex-direction: column;
@@ -11991,15 +11757,6 @@ html:not([data-pointer]) .agp-cell:focus-visible {
 }
 .agp-self-start {
   align-self: flex-start;
-}
-.agp-self-center {
-  align-self: center;
-}
-.agp-inline {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
 }
 /* "N ações pedem sua aprovação antes · Ver": one line, the lock on the first line of text. */
 .agp-asks {
@@ -12272,15 +12029,6 @@ html:not([data-pointer]) .agp-chipbtn:focus-visible {
   .level-row__below {
     padding-left: 0;
   }
-}
-.agp-more-chip {
-  border: 0;
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--line2);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
 }
 .agp-more {
   display: inline-flex;
@@ -12861,8 +12609,7 @@ html:not([data-pointer]) .agp-changes__jump:focus-visible {
 }
 @media (prefers-reduced-motion: reduce) {
   .agp-view,
-  .agp-savebar,
-  .agp-bars i {
+  .agp-savebar {
     animation: none;
   }
 }
@@ -14824,18 +14571,6 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
   box-shadow: var(--focus-ring);
   border-radius: 4px;
 }
-.ac-typing__hint {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--faint);
-}
-@media (hover: none) {
-  .ac-typing__hint {
-    display: none;
-  }
-}
 
 /* Arquivos on the agent's page: the Drive's preview, title, one line, Abrir. */
 .agp-file {
@@ -15200,31 +14935,6 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
   .ai-panel__agent > .ac-select {
     flex: 1;
   }
-}
-/* Who thinks (the setup, after a plan): each agent and what it thinks with. */
-.ai-who__list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.ai-who__row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 14px;
-}
-.ai-who__name {
-  flex: 0 0 72px;
-  font-weight: 600;
-}
-.ai-who__thinks {
-  min-width: 0;
-  font-size: 13px;
-  line-height: 18px;
-  color: var(--ink-muted);
 }
 /* A key's row is a MediaRow: the maker's logo and its name on one line, the facts and notes under them; its actions
    end the name's line, or go under the words in a list under 480px. */

@@ -134,46 +134,6 @@ export function Fold({ id, open, children }: { id: string; open: boolean; childr
   );
 }
 
-/**
- * A switch on its line: the words first, their ⓘ right after them (outside the label, so pressing it never flips the
- * switch), the switch at the end on the first line.
- */
-export function SwitchLine({
-  label,
-  hint,
-  checked,
-  onChange,
-  disabled,
-}: {
-  label: string;
-  hint?: string;
-  checked: boolean;
-  onChange: (on: boolean) => void;
-  disabled?: boolean;
-}) {
-  const { t } = useTranslation();
-  const id = useId();
-  return (
-    <div className="bd-switch">
-      <span className="bd-switch__k ac-hintline">
-        <label htmlFor={id}>{label}</label>
-        {hint && (
-          <InfoHint name={t("common.about", { label })} id={`${id}-hint`}>
-            {hint}
-          </InfoHint>
-        )}
-      </span>
-      <Switch
-        id={id}
-        {...(hint ? { "aria-describedby": `${id}-hint` } : {})}
-        checked={checked}
-        disabled={disabled}
-        onCheckedChange={onChange}
-      />
-    </div>
-  );
-}
-
 /** Velocidade: Padrão or Rápida, and what Rápida costs. */
 export function SpeedField({ value, onChange }: { value: BrainSpeed; onChange: (value: BrainSpeed) => void }) {
   const { t } = useTranslation();

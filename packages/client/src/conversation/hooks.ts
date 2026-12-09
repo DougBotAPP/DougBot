@@ -189,22 +189,3 @@ export function useSetUseCallerId(orgId: string) {
     },
   });
 }
-
-/** My own number for "Me ligue" (every workspace). */
-export function useMyPhoneNumber() {
-  const api = useApi();
-  return useQuery({
-    queryKey: callKeys.myNumber,
-    queryFn: async () => (await callsOf(api).myNumber()).number,
-    enabled: Boolean(api.phoneCalls),
-  });
-}
-
-export function useSaveMyPhoneNumber() {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (number: string | null) => callsOf(api).saveMyNumber(number),
-    onSuccess: (r) => qc.setQueryData(callKeys.myNumber, r.number),
-  });
-}

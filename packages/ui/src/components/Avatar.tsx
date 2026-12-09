@@ -344,9 +344,11 @@ export function Avatar({
   const prioridade =
     (vivo === "ok" || vivo === "dormindo" ? 0 : 4) + (size === "lg" || size === "xl" ? 2 : size === "xs" ? 0 : 1);
   const staticFallback =
-    (isCpuDesktopRenderer() && parado !== false) ||
-    (!hasHardwareWebGL2() && parado !== false) ||
-    (isMacDesktop() && parado !== false && (vivo === "ok" || vivo === "dormindo"));
+    !bot ||
+    size === "xs" ||
+    !canDrawPortraits() ||
+    (parado !== false &&
+      (isCpuDesktopRenderer() || (isMacDesktop() && (vivo === "ok" || vivo === "dormindo")) || !hasHardwareWebGL2()));
   const isTestAct = Boolean((globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT);
   const deferIdleVivo = !staticFallback && !isTestAct && parado !== false && (vivo === "ok" || vivo === "dormindo");
   const [idleVivoReady, setIdleVivoReady] = useState(() => !deferIdleVivo || vivoWarm);

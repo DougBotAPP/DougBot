@@ -310,5 +310,3 @@ export function createMcpAppBridge(app: McpAppInfo, host: () => McpAppHost, now:
     },
   };
 }
-
-export type McpAppBridge = ReturnType<typeof createMcpAppBridge>;

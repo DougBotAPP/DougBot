@@ -170,7 +170,6 @@ import type {
   RondaSources,
   RowHolders,
   S3Input,
-  SectorName,
   SetUsageCapsInput,
   SetupStep,
   SidebarItem,
@@ -187,7 +186,6 @@ import type {
   TaskManagerView,
   TeamProposalCard,
   ThreadAction,
-  ThreadCreateInput,
   ThreadFilters,
   ThreadInfo,
   ThreadPage,
@@ -247,10 +245,6 @@ export {
  */
 
 export const useLegalFacts = () => useQuery(legalFactsQuery(useApi()));
-export const useHealth = () => {
-  const api = useApi();
-  return useQuery({ queryKey: keys.health, queryFn: () => api.system.health(), staleTime: 5 * 60_000 });
-};
 
 /**
  * Whether the server is updating now (`/api/health`'s `restart`, ADR doug-0005): read every 20 s, so the apps can say
@@ -412,12 +406,6 @@ export const useCompanyRequests = (query: { status?: string; q?: string } = {}) 
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last?.next ?? undefined,
   });
-};
-
-/** One company request, read afresh as its notes or step change. */
-export const useCompanyRequest = (id: string) => {
-  const api = useApi();
-  return useQuery({ queryKey: keys.companyRequest(id), queryFn: () => api.system.companyRequest(id) });
 };
 
 /** Every write to a request: the list and the request are read again, so the counts and the card follow. */
@@ -597,15 +585,6 @@ export const useWebPushKey = (enabled = true) => {
   return useQuery({ queryKey: keys.webPushKey, queryFn: () => api.push.webKey(), enabled, staleTime: 60 * 60_000 });
 };
 
-export function useCreateOrganization() {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (input: { name: string; context?: string }) => api.orgs.create(input),
-    onSuccess: () => qc.invalidateQueries({ queryKey: keys.me }),
-  });
-}
-
 /** How often `useClosingMe` asks `GET /me` again: no event says that a deletion was undone. */
 export const CLOSING_POLL_MS = 30_000;
 
@@ -689,24 +668,7 @@ export function useRestoreWorkspace(orgId: string) {
   });
 }
 
-export function useUpdateOrganization(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (input: { name?: string; context?: string }) => api.orgs.update(orgId, input),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: keys.org(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.me });
-    },
-  });
-}
-
 // ── Organization ────────────────────────────────────────────────────────────
-
-export const useOrganization = (orgId: string) => {
-  const api = useApi();
-  return useQuery({ queryKey: [...keys.org(orgId), "detail"], queryFn: () => api.orgs.get(orgId) });
-};
 
 export function useChangeRole(orgId: string) {
   const api = useApi();
@@ -890,15 +852,6 @@ export const useInvitations = (orgId: string, enabled = true) => {
   const api = useApi();
   return useQuery({ queryKey: keys.invitations(orgId), queryFn: () => api.orgs.invitations(orgId), enabled });
 };
-
-export function useInvite(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (input: { email: string; role?: Role; roleIds?: string[] }) => api.orgs.invite(orgId, input),
-    onSuccess: () => qc.invalidateQueries({ queryKey: keys.invitations(orgId) }),
-  });
-}
 
 export function useRevokeInvitation(orgId: string) {
   const api = useApi();
@@ -3175,28 +3128,6 @@ export const useRonda = (orgId: string, agentId: string) => {
   });
 };
 
-/** The right hand's pills above the composer (doug-0020): the sectors with something for me, refreshed now and then. */
-export const useSectorPills = (orgId: string, agentId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.sectorPills(orgId, agentId),
-    queryFn: () => api.agents.sectorPills(orgId, agentId),
-    enabled: enabled && orgId.length > 0 && agentId.length > 0,
-    staleTime: 60_000,
-    refetchInterval: 5 * 60_000,
-  });
-};
-
-/** A pill pressed: the right hand shows that sector's card now; the pills read again after. */
-export function useShowSectorCard(orgId: string, agentId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (sector: SectorName) => api.agents.showSectorCard(orgId, agentId, sector),
-    onSettled: () => qc.invalidateQueries({ queryKey: keys.sectorPills(orgId, agentId) }),
-  });
-}
-
 /** Turns an agent's ronda on or off, in the browser's time zone; the ronda and Rotinas follow. */
 export function useSetRonda(orgId: string, agentId: string) {
   const api = useApi();
@@ -3277,16 +3208,6 @@ export function useUpdateInvitation(orgId: string) {
     mutationFn: ({ id, ...change }: { id: string; roleIds?: string[]; channelIds?: string[]; agentIds?: string[] }) =>
       api.orgs.updateInvitation(orgId, id, change),
     onSettled: () => qc.invalidateQueries({ queryKey: keys.invitations(orgId) }),
-  });
-}
-
-/** 30 more days for the same link (ADR 0090). */
-export function useRenewInviteLink(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (linkId: string) => api.invites.renewLink(orgId, linkId),
-    onSettled: () => qc.invalidateQueries({ queryKey: keys.inviteLinks(orgId) }),
   });
 }
 
@@ -5238,16 +5159,6 @@ function refreshThread(qc: ReturnType<typeof useQueryClient>, orgId: string, thr
   }
 }
 
-export function useCreateThread(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
-    meta: { silent: true },
-    mutationFn: (input: ThreadCreateInput) => api.threads.create(orgId, input),
-    onSuccess: (thread) => refreshThread(qc, orgId, thread),
-  });
-}
-
 /**
  * Every change to one thread: rename or adjust (`update`), the actions
  * (move, return, close, reopen, archive, unarchive) and undoing a new one
@@ -5412,10 +5323,6 @@ const sidebarOrderKey = (orgId: string, personal: boolean) =>
   [...keys.sidebarOrder(orgId), personal ? "personal" : "team"] as const;
 const sidebarToolOrderKey = (orgId: string, personal: boolean) =>
   [...keys.sidebarToolOrder(orgId), personal ? "personal" : "team"] as const;
-
-/** The sidebar's sections in my order in this workspace (the default of its mode until it loads). */
-export const useSidebarOrder = (orgId: string, personal = false): SidebarSection[] =>
-  useSidebarOrderState(orgId, personal).order;
 
 /**
  * My section order and whether I saved it (`saved`: true, false for the default, null while unknown: an older server, or
@@ -6102,16 +6009,6 @@ function readOncePerBurst(key: string, read: () => void) {
 }
 
 /**
- * The conversation lists (their last lines and unread counts) read again once per burst, joined with the reads my own
- * topic's `channel.activity` asks for (`applyUnreadEvent`): an open conversation read both lists at once for each of
- * its messages, and everything drawn from them (the tab bar, the home, every conversation open) drew again each time.
- */
-export function readConversationListsOncePerBurst(qc: QueryClient, orgId: string) {
-  readOncePerBurst(`${orgId}:dms`, () => void qc.invalidateQueries({ queryKey: keys.dms(orgId) }));
-  readOncePerBurst(`${orgId}:channels`, () => void qc.invalidateQueries({ queryKey: keys.channels(orgId) }));
-}
-
-/**
  * A task changed, a reply in its conversation too (ADR 0145): the boards on screen read again, once per burst. A
  * notice about a live file's conversation (ADR 0199) refreshes the file's unread marks and its page's conversation.
  */
@@ -6426,17 +6323,6 @@ export function useStopReason(orgId: string) {
       return api.agents.stopReason(orgId, input.runId, input.reason);
     },
     onSettled: () => void qc.invalidateQueries({ queryKey: keys.taskManager(orgId) }),
-  });
-}
-
-/** Your pending reminders, soonest first. */
-export function useReminders(orgId: string, enabled = true) {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.reminders(orgId),
-    queryFn: () => part(api, "reminders").list(orgId),
-    enabled: enabled && Boolean(api.reminders),
-    staleTime: 30_000,
   });
 }
 
