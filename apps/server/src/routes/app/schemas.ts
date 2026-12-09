@@ -588,6 +588,9 @@ export const AgentSetupChecklist = z
       .openapi({
         description: "The apps it was made to use (catalog connector ids) at their levels (ADR 0164).",
       }),
+    closed: z.literal(true).optional().openapi({
+      description: "A person closed the checklist: the apps never show it again (ADR 0155 §2, addendum 2026-12-08).",
+    }),
   })
   .openapi("AgentSetupChecklist");
 

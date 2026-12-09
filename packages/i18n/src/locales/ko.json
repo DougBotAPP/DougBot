@@ -10113,6 +10113,7 @@
     "reportsTo": "보고 대상",
     "reportsToNobody": "없음",
     "ai": "AI",
+    "account": "계정",
     "today": "오늘",
     "todayNone": "오늘은 아직 아무것도 없어요.",
     "doneAt": "{{time}}에 완료",

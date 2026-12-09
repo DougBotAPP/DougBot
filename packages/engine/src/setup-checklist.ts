@@ -36,6 +36,8 @@ export interface SetupChecklist {
   starter?: string;
   /** The apps it was made to use (catalog connector ids) at their levels (ADR 0164): its checklist suggests them. */
   apps?: Record<string, SetupAppLevel>;
+  /** A person closed the checklist: the apps never show it again, done or not (ADR 0155 §2, addendum 2026-12-08). */
+  closed?: true;
 }
 
 export type SetupAppLevel = "read" | "write";
@@ -84,12 +86,20 @@ export const FIRST_RUN_SETUP: SetupChecklist = { role: null, done: [] };
 
 /** The stored checklist as the apps read it (unknown steps dropped); null for an agent made before it. */
 export function setupOf(
-  stored: { role?: unknown; done?: unknown; hello?: unknown; starter?: unknown; apps?: unknown } | null | undefined,
+  stored:
+    | { role?: unknown; done?: unknown; hello?: unknown; starter?: unknown; apps?: unknown; closed?: unknown }
+    | null
+    | undefined,
 ): SetupChecklist | null {
   if (!stored) return null;
   const role = typeof stored.role === "string" && ROLE_ID.test(stored.role) ? stored.role : null;
   const done = Array.isArray(stored.done) ? stored.done.filter(isSetupStep) : [];
-  return { role, done: [...new Set(done)], ...setupExtras(stored) };
+  return {
+    role,
+    done: [...new Set(done)],
+    ...setupExtras(stored),
+    ...(stored.closed === true ? { closed: true } : {}),
+  };
 }
 
 /**
@@ -100,10 +110,7 @@ export function setupOf(
  */
 export async function confirmSetupStep(db: Database, actorId: string, orgId: string, agentId: string, step: SetupStep) {
   const membership = await requirePermission(db, actorId, orgId, "read");
-  const [agent] = await db
-    .select()
-    .from(agents)
-    .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId), isNull(agents.deletedAt)));
+  const agent = await setupAgent(db, orgId, agentId);
   const allowed = !agent
     ? false
     : agent.builtin === "right_hand"
@@ -126,6 +133,33 @@ export async function confirmSetupStep(db: Database, actorId: string, orgId: str
         sql`not (${done} @> ${one}::jsonb)`,
       ),
     );
+  caches.agents.delete(`${orgId}:${agentId}`);
+  caches.agents.delete(`${orgId}:team`);
+}
+
+async function setupAgent(db: Database, orgId: string, agentId: string) {
+  const [agent] = await db
+    .select()
+    .from(agents)
+    .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId), isNull(agents.deletedAt)));
+  return agent;
+}
+
+/**
+ * A person closed the agent's checklist ("Fechar" on its card, ADR 0155 §2, addendum 2026-12-08): it never shows
+ * again, on its page or in its chat, whatever is left. Who may confirm its steps may: its owner or who manages it.
+ * The steps stay as they were, so nothing reads as done that isn't. The right hand's first run has no close.
+ */
+export async function closeSetup(db: Database, actorId: string, orgId: string, agentId: string) {
+  const membership = await requirePermission(db, actorId, orgId, "read");
+  const agent = await setupAgent(db, orgId, agentId);
+  const allowed =
+    !!agent && !agent.builtin && (agent.ownerUserId === actorId || managesAgent(agent, actorId, membership));
+  if (!allowed) throw new NotFoundError("Agent not found");
+  await db
+    .update(agents)
+    .set({ setup: sql`jsonb_set(${agents.setup}, '{closed}', 'true'::jsonb)` })
+    .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId), isNotNull(agents.setup)));
   caches.agents.delete(`${orgId}:${agentId}`);
   caches.agents.delete(`${orgId}:team`);
 }

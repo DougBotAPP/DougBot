@@ -10118,6 +10118,7 @@
     "reportsTo": "報告先",
     "reportsToNobody": "なし",
     "ai": "AI",
+    "account": "アカウント",
     "today": "今日",
     "todayNone": "今日はまだ何もありません。",
     "doneAt": "{{time}}に完了",
