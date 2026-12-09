@@ -13,15 +13,10 @@ import {
   searchWords,
 } from "@dougbot/client/lib/search-filters";
 import { linkOptions } from "@tanstack/react-router";
-import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
-import {
-  type CarriedSearch,
-  type HeaderSearch,
-  HeaderSearchContext,
-  useHeaderSearch,
-} from "@/hooks/header-search-context";
+import { type CarriedSearch, type HeaderSearch, useHeaderSearch } from "@/hooks/header-search-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { STORAGE_KEYS, storage, storedStrings } from "@/lib/storage";
 
@@ -172,14 +167,6 @@ export type WorkspaceSearch = ReturnType<typeof useWorkspaceSearch>;
 
 export type { CarriedSearch };
 export { useHeaderSearch };
-
-/** The channel header's search, held by the workspace so its query outlives a channel switch ("Ir para"). */
-export function HeaderSearchProvider({ children }: { children: ReactNode }) {
-  const search = useWorkspaceSearch(true);
-  const field = useRef<{ focus: () => void } | null>(null);
-  const carry = useRef<CarriedSearch | null>(null);
-  return <HeaderSearchContext.Provider value={{ ...search, field, carry }}>{children}</HeaderSearchContext.Provider>;
-}
 
 /** Mounted lazily inside `DeferredHeaderSearchProvider` so heavy search hooks stay out of `org.$orgId`. */
 export const HeaderSearchBridge = memo(function HeaderSearchBridge({

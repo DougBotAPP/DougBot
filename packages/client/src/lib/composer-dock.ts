@@ -6,7 +6,6 @@
 
 /** The kinds the dock answers: the ones whose card carries its own buttons. A secret or a proposal opens its card. */
 export const DOCKED_KINDS = ["approval", "question", "browser", "desktop"] as const;
-export type DockedKind = (typeof DOCKED_KINDS)[number];
 
 /** At most nine options, one per digit key. */
 export const DOCK_KEYS = 9;

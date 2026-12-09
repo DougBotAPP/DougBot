@@ -3,10 +3,6 @@ export interface Spring {
   dampingFraction: number;
 }
 
-export const ISLAND_OPEN: Spring = { response: 0.5, dampingFraction: 0.8 };
-export const ISLAND_CLOSE: Spring = { response: 0.45, dampingFraction: 1 };
-export const ISLAND_CONTENT: Spring = { response: 0.34, dampingFraction: 0.88 };
-
 export const EASE_OUT = "cubic-bezier(0.23, 1, 0.32, 1)";
 
 export function mix(start: number, end: number, progress: number): number {

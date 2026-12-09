@@ -113,11 +113,6 @@ export function useAskRegistration(root: RefObject<HTMLElement | null>, mine: bo
   }, [registry, mine, root]);
 }
 
-/** Around a request shown away from the conversation's list (a dialog over it): it registers nothing there. */
-export function OutsideAsks({ children }: { children: ReactNode }) {
-  return <AskRegistryContext.Provider value={null}>{children}</AskRegistryContext.Provider>;
-}
-
 const NO_ASKS: readonly PendingAsk[] = [];
 
 /**

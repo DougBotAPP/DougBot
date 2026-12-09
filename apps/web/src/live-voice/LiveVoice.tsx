@@ -3,13 +3,13 @@ import { useChannelLiveRoom, useLiveVoice } from "@dougbot/client";
 import { keys } from "@dougbot/client/boot";
 import { Button, Icon } from "@dougbot/ui";
 import { useQueryClient } from "@tanstack/react-query";
-import { lazy, type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { useRealtimeConnection } from "@/realtime/live-context";
 import { HandsetIcon } from "./icons";
 import type { LiveVoiceRuntimeControls, LiveVoiceRuntimeSnapshot, Ring } from "./LiveVoiceRuntime";
-import { IDLE_PREVIEW, type LiveVoiceApi, LiveVoiceContext, useLiveVoiceActions } from "./live-voice-context";
+import { IDLE_PREVIEW, type LiveVoiceApi, useLiveVoiceActions } from "./live-voice-context";
 import type { VoicePreviewLike } from "./preview";
 
 export { useLiveVoiceActions };
@@ -161,20 +161,6 @@ function useLiveVoiceController() {
   ) : null;
 
   return { value, host };
-}
-
-/**
- * Provides live voice state and lazily loads the WebRTC/audio runtime bundle only when a call, preview, listen
- * session, or incoming ring starts.
- */
-export function LiveVoiceProvider({ children }: { children: ReactNode }) {
-  const { value, host } = useLiveVoiceController();
-  return (
-    <LiveVoiceContext.Provider value={value}>
-      {children}
-      {host}
-    </LiveVoiceContext.Provider>
-  );
 }
 
 /** Lazy runtime bridge mounted inside `DeferredLiveVoiceProvider` without remounting consumers. */

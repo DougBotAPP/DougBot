@@ -1,13 +1,11 @@
 import type { TFunction } from "i18next";
 import type {
-  AgentPresence,
   AgentStatus,
   AgentStatusKind,
   AgentStatusLine,
   AiStatus,
   Availability,
   MemberPresence,
-  MemberStatus,
 } from "../api/types";
 import { quotaText } from "../realtime/receipts";
 import { clockHour } from "./format";
@@ -31,9 +29,6 @@ export const presenceOfAvailability = (a: Availability): MemberPresence => (a ==
  * you, out of office, or offline (held, or no AI). Never a person's "Ocupado" or "Ausente".
  */
 export type AgentFace = "online" | "working" | "waiting" | "out" | "offline";
-
-/** Any presence a badge draws: people's and agents'. */
-export type AnyPresence = MemberPresence | AgentPresence | AgentFace;
 
 export type UntilChoice = "never" | "m30" | "h1" | "h2" | "h4" | "today" | "week";
 export const UNTIL_CHOICES: readonly UntilChoice[] = ["never", "m30", "h1", "h2", "h4", "today", "week"];
@@ -100,9 +95,6 @@ export function statusEndNote(t: TFunction, language: string, until: string | nu
   if (until) return clearsText(t, language, until);
   return own ? t("presence.untilChanged") : null;
 }
-
-/** A person's line as one string: "📅 Em reunião". */
-export const memberStatusText = (s: MemberStatus) => (s.emoji ? `${s.emoji} ${s.text}` : s.text);
 
 /** The emoji of a line the server picked; a limit (the plan or the budget) draws `LIMIT_ICON` instead. */
 export const AGENT_KIND_EMOJI: Record<Exclude<AgentStatusKind, LimitKind>, string> = {

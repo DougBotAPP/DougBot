@@ -2,7 +2,6 @@ import type { PortalBoard as Board, PortalCard, PortalCardReview, PortalCardStat
 import {
   useArchivePortalItem,
   useDeletePortalCard,
-  useDeletePortalItem,
   useMovePortalCardAcross,
   useMovePortalCardState,
   usePortalArchived,
@@ -525,49 +524,6 @@ export function DeleteCardDialog({
 /** A post the portal still lets go: not yet released to the publishing service, nor scheduled or published. */
 export const deletable = (item: Pick<PortalItem, "status" | "released">) =>
   !item.released && item.status !== "scheduled" && item.status !== "published";
-
-/** "Delete this post?": it leaves the portal and the client's page; its files stay in the Drive. */
-export function DeletePostDialog({ item, onClose }: { item: PortalItem | null; onClose: () => void }) {
-  const { t, i18n } = useTranslation();
-  const { org } = useOrg();
-  const toast = useToast();
-  const remove = useDeletePortalItem(org.id);
-  return (
-    <Dialog
-      open={item !== null}
-      onOpenChange={(o) => !o && !remove.isPending && onClose()}
-      title={t("portal.post.deleteTitle")}
-      description={item ? t("portal.post.deleteText", { title: item.title }) : undefined}
-      closeLabel={t("common.close")}
-      width={440}
-    >
-      <DialogFooter>
-        <Button disabled={remove.isPending} onClick={onClose}>
-          {t("common.cancel")}
-        </Button>
-        <Button
-          variant="danger"
-          loading={remove.isPending}
-          onClick={() =>
-            item &&
-            remove.mutate(
-              { client: item.client, itemId: item.id },
-              {
-                onSuccess: () => {
-                  onClose();
-                  toast.show(t("portal.post.deleted"));
-                },
-                onError: (error) => toast.show(portalErrorText(t, error, i18n.language), "error"),
-              },
-            )
-          }
-        >
-          {t("portal.delete")}
-        </Button>
-      </DialogFooter>
-    </Dialog>
-  );
-}
 
 /** "Take this post off the portal?": the client stops seeing it, nothing is deleted, and it can be undone. */
 export function ArchivePostDialog({ item, onClose }: { item: PortalItem | null; onClose: () => void }) {

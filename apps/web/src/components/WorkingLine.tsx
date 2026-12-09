@@ -1,7 +1,6 @@
 import { elapsedClock } from "@dougbot/client";
 import {
   type ActivityEntry,
-  activitySentence,
   activityVerb,
   barAsking,
   barFaces,
@@ -50,12 +49,6 @@ export function boldNames(text: string): ReactNode[] {
       p.text
     ),
   );
-}
-
-/** The sentence with names in bold (its text content equals `activityText`). */
-export function WorkingWords({ entries }: { entries: ActivityEntry[] }) {
-  const { t } = useTranslation();
-  return <>{boldNames(activitySentence(t, entries, markInk))}</>;
 }
 
 /**

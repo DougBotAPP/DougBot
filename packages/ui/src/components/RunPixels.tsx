@@ -320,7 +320,6 @@ export function WorkSweep({
 
 /** A plan cell's side in the old cells (7 × 2 px = 14 px, square), and the gap between cells. */
 export const STRIP_CELL = 7;
-export const STRIP_GAP = 2;
 
 /** A plan item's cell in the strip: done, doing, waiting for a person, stopped with the computer, dropped, to do. */
 export type PlanStripCell = "done" | "doing" | "waiting" | "stopped" | "dropped" | "todo";
