@@ -208,6 +208,7 @@ import { FirstUse } from "../shared/FirstUse";
 import { useColors, useDirectory, useMeId, useMyHandle, useOrgId, useWhen } from "../shared/hooks";
 import { agentLook, displayCase, previewOf } from "../shared/logic";
 import { FocusLive, PushedHeader, Tile } from "../shared/parts";
+import { useHiddenAgents } from "../shared/queries";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
 import { RetryLine } from "../shared/TeamSkyEmpty";
 import { useDmStatusLine, usePresenceOf, usePresenceWord } from "../status/hooks";
@@ -233,8 +234,10 @@ import { ConversationSwitcher } from "./ConversationSwitcher";
 import { takeComposerRequest, useComposerRequest } from "./composer-request";
 import { conversationStart, introAtTop } from "./conversation-start";
 import { DATE_PILL_IDLE_MS, DatePill } from "./DatePill";
+import { EdgePicker } from "./EdgePicker";
 import { ChatEndPullRing, PULL_FACE, useChatEndPull } from "./EndPull";
 import { EventLine } from "./EventLine";
+import { wheelAgents } from "./edge-picker";
 import { FirstDay } from "./FirstDay";
 import { FreshSession } from "./FreshSession";
 import { agentHeaderLine, rightHandRole, shortRole } from "./header-line";
@@ -545,6 +548,7 @@ function Chat({
   const dmAgentId = dm?.with.type === "agent" ? dm.with.id : null;
   const dmAgent = dmAgentId ? dir.agentById.get(dmAgentId) : undefined;
   const rightHandId = useMemo(() => dir.agents.find(isRightHand)?.id, [dir.agents]);
+  const hiddenAgents = useHiddenAgents();
   const rowLook = useConversationLook(Boolean(dm) || thread.data?.channelKind === "dm");
   // The conversation's accent: an agent's DM in its bot's own color (Doug's is the lime), everywhere else the lime.
   const accent = useMemo(() => (dmAgent ? botColor(agentLook(dmAgent)) : null), [dmAgent]);
@@ -3422,6 +3426,40 @@ function Chat({
     personDm || (isThread && info)
       ? barActions
       : barActions.map((a) => (a.sf === "ellipsis" ? { ...a, menu: headerMenuOf(optionsMenuGroups) } : a));
+  // The agent picker at the right edge (docs/adr/doug-0163-edge-agent-picker.md): in an agent's DM, the workspace's
+  // agents on a wheel; the one picked opens in place, as "Trocar de conversa" does, its DM made first if it has none.
+  const edgeAgents = useMemo(
+    () =>
+      wheelAgents(dir.agents, hiddenAgents.hidden, isRightHand).map((a) => ({ id: a.id, name: displayCase(a.name) })),
+    [dir.agents, hiddenAgents.hidden],
+  );
+  const pickEdgeAgent = (agentId: string) => {
+    const name = edgeAgents.find((a) => a.id === agentId)?.name ?? "";
+    const go = (id: string) => {
+      toast({ title: t("mobile.chat.edgePicked", { name }), agentId });
+      router.setParams({ channelId: id, thread: "", handoff: "" });
+    };
+    const held = dms.data?.find((d) => d.with.type === "agent" && d.with.id === agentId);
+    if (held) return go(held.channelId);
+    api.dms
+      .open(orgId, { agentId })
+      .then(({ channelId: id }) => {
+        void qc.invalidateQueries({ queryKey: keys.dms(orgId) });
+        go(id);
+      })
+      .catch((error) => toast({ title: errorText(t, error), icon: "x" }));
+  };
+  const edgePicker =
+    dmAgentId && !isThread && !peeking && !hiddenAgents.loading ? (
+      <EdgePicker
+        agents={edgeAgents}
+        currentId={dmAgentId}
+        onPick={pickEdgeAgent}
+        top={headerHeight}
+        composer={composerHeight}
+        keyboard={keyboardAt.height}
+      />
+    ) : null;
 
   return (
     <AskStoreProvider store={asks}>
@@ -3766,6 +3804,7 @@ function Chat({
             bottomOffset={menuBottom}
             groups={plusMenuGroups}
           />
+          {edgePicker}
         </View>
       </WorkLineContext.Provider>
     </AskStoreProvider>
