@@ -65,6 +65,7 @@ import {
   SIDEBAR_FOLDER_LIMIT,
   SIDEBAR_FOLDER_NAME_MAX,
   SIDEBAR_ITEMS,
+  SIDEBAR_PIN_KINDS,
   SIDEBAR_PIN_LIMIT,
   SIDEBAR_PLACES,
   SIDEBAR_RAIL_LIMIT,
@@ -1263,6 +1264,14 @@ export function managementRoutes(deps: AppDeps) {
         description:
           'The pages you keep on the rail beside the conversations, in order (page ids such as `whatsapp` or `drive`); the rest wait under "…". `null` goes back to the default; left out, what you saved stays.',
       }),
+      pinOrder: z
+        .array(z.string().min(3).max(66))
+        .max(SIDEBAR_PIN_LIMIT * SIDEBAR_PIN_KINDS.length)
+        .optional()
+        .openapi({
+          description:
+            "Your pinned conversations in your own order, whatever their kind: `a:<agent id>`, `p:<user id>` or `c:<channel id>`, only of what `pins` holds. One with no place here stands before the others, agents then people then groups. Left out, what you saved stays.",
+        }),
     })
     .openapi("SidebarView");
 

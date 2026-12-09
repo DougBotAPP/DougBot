@@ -1878,7 +1878,7 @@ function SidebarChannels({
       >
         {loading && <SidebarSkeleton count={3} label={t("common.loadingList")} />}
         {pinnedChannels.map((c) => row(c, true))}
-        {pinnedChannels.length > 0 && (loose.length > 0 || shown.length > 0) && <hr className="sidebar__pins-end" />}
+        {pinnedChannels.length > 0 && (loose.length > 0 || shown.length > 0) && <div className="sidebar__pins-end" />}
         {looseClients.map((c) => row(c))}
         {/* The groups that are no client's, under their own word unless the section already says it. */}
         {looseGroups.length > 0 && (

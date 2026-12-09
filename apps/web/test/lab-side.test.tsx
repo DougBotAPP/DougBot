@@ -11,6 +11,7 @@ import { loadSidebarState } from "@/components/shell-events";
 import { STORAGE_KEYS } from "@/lib/storage";
 import { createFakeApi, LODI_ID, ORG_ID, seedState, withChatPrefs, withRightHand } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
+import { laySide, placeMiddle, pointerEvent, SIDE } from "./side-layout";
 
 /*
  * The conversations sidebar (docs/adr/doug-0045-simple-mode.md, addendum 2026-12-08, "the conversations, cleaner"):
@@ -46,12 +47,17 @@ function onNarrowDesktop() {
   };
 }
 
+/** What a test put on the window, taken off after it. */
+let undo: (() => void)[] = [];
+
 afterEach(() => {
   cleanup();
   localStorage.clear();
   loadSidebarState();
   restore?.();
   restore = null;
+  for (const run of undo.reverse()) run();
+  undo = [];
 });
 
 type State = ReturnType<typeof seedState>;
@@ -450,7 +456,13 @@ describe("what I pinned, a strip of faces under the Doug", () => {
     expect(face("Rosa").getAttribute("href")).toEndWith(`/dm/agent/${ROSA}`);
     expect(face("Bia Castro").getAttribute("href")).toEndWith("/dm/person/u-1");
     // One hairline closes it, then the rest by who spoke last: none of the pinned has a row of its own.
-    expect(side().querySelector(".lab-side__pins ~ hr.lab-side__sep")).toBeTruthy();
+    expect(side().querySelector(".lab-side__pins ~ div.lab-side__sep")).toBeTruthy();
+    // Drawn, never said: the one separator a screen reader hears in a sidebar is the edge that resizes it (rule 77).
+    expect(
+      within(side())
+        .queryAllByRole("separator")
+        .some((el) => el.matches(".lab-side__sep")),
+    ).toBe(false);
     expect(listed()).toEqual([
       "ORBITA",
       "Kiara",
@@ -484,11 +496,20 @@ describe("what I pinned, a strip of faces under the Doug", () => {
     expect(count("Rosa")).toBeNull();
   });
 
-  test("nothing pinned: no strip and no hairline, the list right under the Doug", async () => {
+  test("nothing pinned: the strip is there with no face, for a row to land on, and the list follows", async () => {
     await go(scene({ pins: "none" }));
-    expect(side().querySelector(".lab-side__pins")).toBeNull();
-    expect(side().querySelector(".lab-side__sep")).toBeNull();
-    expect(side().querySelector(".lab-side__doug")?.nextElementSibling?.matches("ul.lab-side__list--all")).toBe(true);
+    const strip = side().querySelector(".lab-side__doug")?.nextElementSibling as HTMLElement;
+    expect(strip.matches("ul.lab-side__pins")).toBe(true);
+    // Out of sight and out of the layout, its hairline with it (lab.css; `pinned-drag-css.test.ts` holds the rule).
+    expect(strip.getAttribute("data-empty")).toBe("true");
+    expect(strip.children.length).toBe(0);
+    expect(pinned()).toEqual([]);
+    expect(strip.nextElementSibling?.matches("div.lab-side__sep")).toBe(true);
+    expect(strip.nextElementSibling?.nextElementSibling?.matches("ul.lab-side__list--all")).toBe(true);
+    // One with faces says nothing of the kind.
+    cleanup();
+    await go(scene());
+    expect(side().querySelector(".lab-side__pins")?.hasAttribute("data-empty")).toBe(false);
   });
 
   test("a right click offers Tirar do topo, and the conversation is a row of the list again", async () => {
@@ -496,7 +517,14 @@ describe("what I pinned, a strip of faces under the Doug", () => {
     await act(async () => fireEvent.contextMenu(face("Rosa"), { clientX: 150, clientY: 240 }));
     await settle(3);
     const menu = screen().getByRole("menu");
-    expect(items(menu)).toEqual(["Tirar do topo", "Clientes", "Vazia", "Nova categoria"]);
+    expect(items(menu)).toEqual([
+      "Tirar do topo",
+      "Mover para a esquerda",
+      "Mover para a direita",
+      "Clientes",
+      "Vazia",
+      "Nova categoria",
+    ]);
     await click(within(menu).getByRole("menuitem", { name: "Tirar do topo" }));
     await settle(4);
     expect(state.sidebarView?.pins?.agents).toEqual([SONY, JUNIN, HUMANIZADOR]);
@@ -592,6 +620,304 @@ describe("what I pinned, a strip of faces under the Doug", () => {
     await type("son");
     await settle(2);
     expect(listed()).toEqual(["Sony"]);
+  });
+});
+
+describe("the pinned faces, moved by hand and by their menu", () => {
+  /*
+   * The page's part of `side-drag.ts` (its own glides and frames are `side-drag.test.ts`'s): the sidebar laid out by
+   * hand (`side-layout.ts`), with reduced motion so a face let go lands at once.
+   */
+  const byHand = () => {
+    const real = window.matchMedia.bind(window);
+    window.matchMedia = ((query: string) =>
+      query.includes("prefers-reduced-motion")
+        ? ({
+            matches: true,
+            media: query,
+            onchange: null,
+            addEventListener: () => {},
+            removeEventListener: () => {},
+            addListener: () => {},
+            removeListener: () => {},
+            dispatchEvent: () => false,
+          } as unknown as MediaQueryList)
+        : real(query)) as typeof window.matchMedia;
+    undo.push(laySide(), () => {
+      window.matchMedia = real;
+    });
+  };
+  type Point = { x: number; y: number };
+  /** A row's face on the screen: the list starts under the strip's lines and its hairline. */
+  const rowFace = (name: string, lines: number): Point => {
+    const top = SIDE.stripTop + (lines ? SIDE.padTop + lines * SIDE.stepY - SIDE.rowGap + SIDE.padFoot + SIDE.sep : 0);
+    return { x: SIDE.pad + SIDE.face / 2, y: top + listed().indexOf(name) * (SIDE.row + SIDE.listGap) + 8 + 22 };
+  };
+  const take = (el: Element, from: Point, to: Point) =>
+    act(async () => {
+      el.dispatchEvent(pointerEvent("pointerdown", from.x, from.y));
+      document.dispatchEvent(pointerEvent("pointermove", from.x, from.y - 6));
+      document.dispatchEvent(pointerEvent("pointermove", to.x, to.y));
+      // A frame: what letting go here would do is shown.
+      await new Promise((done) => setTimeout(done, 40));
+    });
+  const letGo = async (at: Point) => {
+    await act(async () => {
+      document.dispatchEvent(pointerEvent("pointerup", at.x, at.y));
+    });
+    await settle(4);
+  };
+  const dragTo = async (el: Element, from: Point, to: Point) => {
+    await take(el, from, to);
+    await letGo(to);
+  };
+  /** What a drag puts on the page. */
+  const held = () => ({
+    body: document.body.classList.contains("lab-side-dragging"),
+    marks: document.querySelectorAll(
+      "[data-drag], [data-lines], [data-slot], [data-lifted], [data-leaving], [data-going]",
+    ).length,
+    moved: all(".lab-side__pins, .lab-side__pins > li, .lab-side__item, .lab-side__face").filter(
+      (el) => el.style.transform || el.style.height,
+    ).length,
+    said: [...document.querySelectorAll(".lab-rail-label[data-shown]")].map((el) => el.textContent),
+  });
+  const NOTHING = { body: false, marks: 0, moved: 0, said: [] };
+  const key = (k: string) => `${k.charAt(0)}:${k.slice(2)}`;
+
+  test("the menu moves a face one place to the left or to the right, and the strip's order is saved", async () => {
+    const { state } = await go(scene());
+    const pick = async (label: string, item: string) => {
+      await act(async () => fireEvent.contextMenu(face(label), { clientX: 150, clientY: 240 }));
+      await settle(3);
+      await click(within(screen().getByRole("menu")).getByRole("menuitem", { name: item }));
+      await settle(4);
+    };
+    await pick("Rosa", "Mover para a direita");
+    expect(pinned()).toEqual(["Sony", "Junin", "Rosa", "Humanizador", "Bia Castro"]);
+    // Every face has a place of its own from then on, each list in the strip's order.
+    expect(state.sidebarView?.pinOrder).toEqual(
+      [`a:${SONY}`, `a:${JUNIN}`, `a:${ROSA}`, `a:${HUMANIZADOR}`, "p:u-1"].map(key),
+    );
+    expect(state.sidebarView?.pins).toEqual({
+      agents: [SONY, JUNIN, ROSA, HUMANIZADOR],
+      channels: [],
+      people: ["u-1"],
+    });
+    // The order is free across kinds: a person before an agent.
+    await pick("Bia Castro", "Mover para a esquerda");
+    expect(pinned()).toEqual(["Sony", "Junin", "Rosa", "Bia Castro", "Humanizador"]);
+    expect(state.sidebarView?.pinOrder).toEqual(
+      [`a:${SONY}`, `a:${JUNIN}`, `a:${ROSA}`, "p:u-1", `a:${HUMANIZADOR}`].map(key),
+    );
+    await pick("Bia Castro", "Mover para a esquerda");
+    expect(pinned()).toEqual(["Sony", "Junin", "Bia Castro", "Rosa", "Humanizador"]);
+  });
+
+  test("by the keys alone: the menu key on a face, a move, and the keys are still on it for the next", async () => {
+    await go(scene());
+    /** The menu of whatever the keys are on, opened by the menu key, and what is chosen there with Enter. */
+    const menuKey = async () => {
+      const on = document.activeElement as HTMLElement;
+      await act(async () => fireEvent.keyDown(on, { key: "ContextMenu" }));
+      await settle(3);
+      return screen().getByRole("menu");
+    };
+    const choose = async (item: string) => {
+      const menu = await menuKey();
+      // The open menu has the keys, as every menu does.
+      expect(menu.contains(document.activeElement)).toBe(true);
+      await act(async () => fireEvent.keyDown(within(menu).getByRole("menuitem", { name: item }), { key: "Enter" }));
+      await settle(4);
+      expect(screen().queryByRole("menu")).toBeNull();
+    };
+    await act(async () => face("Rosa").focus());
+    // The menu had the keys: closed, it gives them back to the face it was opened on, whichever way the face went
+    // (to the right the page moves the face's own element, to the left its neighbour's).
+    await choose("Mover para a direita");
+    expect(pinned()).toEqual(["Sony", "Junin", "Rosa", "Humanizador", "Bia Castro"]);
+    expect(document.activeElement).toBe(face("Rosa"));
+    await choose("Mover para a direita");
+    expect(pinned()).toEqual(["Sony", "Junin", "Humanizador", "Rosa", "Bia Castro"]);
+    expect(document.activeElement).toBe(face("Rosa"));
+    await choose("Mover para a esquerda");
+    expect(pinned()).toEqual(["Sony", "Junin", "Rosa", "Humanizador", "Bia Castro"]);
+    expect(document.activeElement).toBe(face("Rosa"));
+    // Closed with Esc, with nothing chosen: back on the face too, and the arrows walk the strip from it.
+    const menu = await menuKey();
+    await act(async () => fireEvent.keyDown(menu, { key: "Escape" }));
+    await settle(3);
+    expect(screen().queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(face("Rosa"));
+    await act(async () => fireEvent.keyDown(face("Rosa"), { key: "ArrowRight" }));
+    expect(document.activeElement).toBe(face("Humanizador"));
+    // Taken off the pinned from its menu, the face is gone: the keys are given to nothing that isn't there.
+    await choose("Tirar do topo");
+    expect(pinned()).toEqual(["Sony", "Junin", "Rosa", "Bia Castro"]);
+    expect(all(".lab-side__pin").includes(document.activeElement as HTMLElement)).toBe(false);
+  });
+
+  test("the first has nowhere to the left, the last nowhere to the right, and one face alone has no moves", async () => {
+    await go(scene());
+    const menuOf = async (label: string) => {
+      await act(async () => fireEvent.contextMenu(face(label), { clientX: 150, clientY: 240 }));
+      await settle(3);
+      return screen().getByRole("menu");
+    };
+    const off = (menu: HTMLElement, name: string) =>
+      within(menu).getByRole("menuitem", { name }).getAttribute("aria-disabled");
+    let menu = await menuOf("Sony");
+    expect(off(menu, "Mover para a esquerda")).toBe("true");
+    expect(off(menu, "Mover para a direita")).not.toBe("true");
+    await act(async () => fireEvent.keyDown(menu, { key: "Escape" }));
+    await settle(3);
+    menu = await menuOf("Bia Castro");
+    expect(off(menu, "Mover para a esquerda")).not.toBe("true");
+    expect(off(menu, "Mover para a direita")).toBe("true");
+    await act(async () => fireEvent.keyDown(menu, { key: "Escape" }));
+    await settle(3);
+    // A row of the list has none of it: its place is who spoke last.
+    await pressMenu(within(side()).getByRole("button", { name: "Opções de Mark" }));
+    expect(items(screen().getByRole("menu")).filter((i) => i?.startsWith("Mover para a "))).toEqual([]);
+    cleanup();
+    const one = scene();
+    if (one.sidebarView) one.sidebarView.pins = { agents: [SONY], channels: [], people: [] };
+    await go(one);
+    expect(items(await menuOf("Sony"))).toEqual([
+      "Tirar do topo",
+      "Clientes",
+      "Vazia",
+      "Nova categoria",
+      "Tirar de Clientes",
+    ]);
+  });
+
+  test("a face dragged along the strip is saved where it is let go, an agent or a person alike", async () => {
+    const { state } = await go(scene());
+    byHand();
+    await dragTo(face("Sony"), placeMiddle(0), placeMiddle(3));
+    expect(pinned()).toEqual(["Rosa", "Junin", "Humanizador", "Sony", "Bia Castro"]);
+    expect(state.sidebarView?.pinOrder).toEqual(
+      [`a:${ROSA}`, `a:${JUNIN}`, `a:${HUMANIZADOR}`, `a:${SONY}`, "p:u-1"].map(key),
+    );
+    // The hand's arrangement gave way to the page's the moment it showed it: nothing of the drag is left.
+    expect(held()).toEqual(NOTHING);
+    await dragTo(face("Bia Castro"), placeMiddle(4), placeMiddle(0));
+    expect(pinned()).toEqual(["Bia Castro", "Rosa", "Junin", "Humanizador", "Sony"]);
+    expect(state.sidebarView?.pins).toEqual({
+      agents: [ROSA, JUNIN, HUMANIZADOR, SONY],
+      channels: [],
+      people: ["u-1"],
+    });
+    expect(held()).toEqual(NOTHING);
+    // Let go on its own place: nothing is sent.
+    const sent = JSON.stringify(state.sidebarView);
+    await dragTo(face("Rosa"), placeMiddle(1), { x: placeMiddle(1).x + 9, y: placeMiddle(1).y + 5 });
+    expect(JSON.stringify(state.sidebarView)).toBe(sent);
+    expect(held()).toEqual(NOTHING);
+  });
+
+  test("a face dragged down onto the list is taken off the pinned, and is a row again", async () => {
+    const { state } = await go(scene());
+    byHand();
+    await take(face("Rosa"), placeMiddle(1), { x: 84, y: 300 });
+    // Held over the list: the label under it says what letting go does.
+    expect(held().said).toEqual(["Tirar do topo"]);
+    await letGo({ x: 84, y: 300 });
+    expect(state.sidebarView?.pins?.agents).toEqual([SONY, JUNIN, HUMANIZADOR]);
+    // A strip nobody arranged stays that way.
+    expect(state.sidebarView?.pinOrder ?? []).toEqual([]);
+    expect(pinned()).toEqual(["Sony", "Junin", "Humanizador", "Bia Castro"]);
+    expect(listed()).toContain("Rosa");
+    expect(held()).toEqual(NOTHING);
+  });
+
+  test("a conversation's row dragged up is pinned at the place it is let go, up to its kind's limit", async () => {
+    const { state } = await go(scene());
+    byHand();
+    await take(row("Mark"), rowFace("Mark", 1), placeMiddle(1));
+    expect(held().said).toEqual(["Fixar no topo"]);
+    await letGo(placeMiddle(1));
+    expect(pinned()).toEqual(["Sony", "Mark · 2", "Rosa", "Junin", "Humanizador", "Bia Castro"]);
+    expect(state.sidebarView?.pins?.agents).toEqual([SONY, MARK, ROSA, JUNIN, HUMANIZADOR]);
+    expect(listed()).not.toContain("Mark");
+    expect(held()).toEqual(NOTHING);
+
+    // Five agents now: a sixth is refused, said under the held face, and letting go changes nothing.
+    const sent = JSON.stringify(state.sidebarView);
+    await take(row("Kiara"), rowFace("Kiara", 2), placeMiddle(2));
+    expect(held().said).toEqual(["Você já fixou 5 agentes. Tire um do topo para fixar este."]);
+    await letGo(placeMiddle(2));
+    expect(JSON.stringify(state.sidebarView)).toBe(sent);
+    expect(listed()).toContain("Kiara");
+    expect(held()).toEqual(NOTHING);
+
+    // A group has its own five: it goes in, first.
+    await dragTo(row("ORBITA"), rowFace("ORBITA", 2), placeMiddle(0));
+    expect(pinned()).toEqual(["ORBITA · 43", "Sony", "Mark · 2", "Rosa", "Junin", "Humanizador", "Bia Castro"]);
+    expect(state.sidebarView?.pins?.channels).toEqual([ORBITA]);
+    expect(held()).toEqual(NOTHING);
+  });
+
+  test("with nothing pinned a row dragged to the top of the list is the first face", async () => {
+    const { state } = await go(scene({ pins: "none" }));
+    byHand();
+    const strip = side().querySelector(".lab-side__pins") as HTMLElement;
+    await dragTo(row("Rosa"), rowFace("Rosa", 0), { x: 84, y: 100 });
+    expect(pinned()).toEqual(["Rosa"]);
+    expect(state.sidebarView?.pins).toEqual({ agents: [ROSA], channels: [], people: [] });
+    expect(strip.hasAttribute("data-empty")).toBe(false);
+    expect(listed()).not.toContain("Rosa");
+    expect(held()).toEqual(NOTHING);
+  });
+
+  test("a click is still a click, Esc puts a held face back, and the release after it opens nothing", async () => {
+    const { state, router } = await go(scene());
+    byHand();
+    const sent = JSON.stringify(state.sidebarView);
+    const before = router.state.location.pathname;
+    await take(face("Sony"), placeMiddle(0), placeMiddle(3));
+    expect(held().body).toBe(true);
+    await act(async () => {
+      fireEvent.keyDown(document.body, { key: "Escape" });
+    });
+    expect(held()).toEqual(NOTHING);
+    await act(async () => {
+      document.dispatchEvent(pointerEvent("pointerup", placeMiddle(3).x, placeMiddle(3).y));
+      fireEvent.click(face("Humanizador"));
+    });
+    await settle(6);
+    expect(router.state.location.pathname).toBe(before);
+    expect(JSON.stringify(state.sidebarView)).toBe(sent);
+    expect(pinned()).toEqual(["Sony", "Rosa", "Junin", "Humanizador", "Bia Castro"]);
+    // A press let go where it was is a click: the conversation opens.
+    await act(async () => {
+      const sony = face("Sony");
+      sony.dispatchEvent(pointerEvent("pointerdown", 34, 150));
+      document.dispatchEvent(pointerEvent("pointerup", 35, 151));
+      fireEvent.click(sony);
+    });
+    await settle(6);
+    expect(router.state.location.pathname).toEndWith(`/dm/agent/${SONY}`);
+    expect(held()).toEqual(NOTHING);
+  });
+
+  test("only on Todas at rest: on another tab, or while a name is looked for, a row is not taken", async () => {
+    await go(scene());
+    byHand();
+    await click(tab(/Não lidas/));
+    await settle(2);
+    await take(row("Mark"), { x: 150, y: 300 }, { x: 150, y: 150 });
+    expect(held()).toEqual(NOTHING);
+    await letGo({ x: 150, y: 150 });
+    await click(tab("Todas"));
+    await click(within(side()).getByRole("button", { name: "Buscar" }));
+    await settle(2);
+    await type("ma");
+    await settle(2);
+    await take(row("Mark"), { x: 150, y: 300 }, { x: 150, y: 150 });
+    expect(held()).toEqual(NOTHING);
+    await letGo({ x: 150, y: 150 });
   });
 });
 
@@ -706,6 +1032,27 @@ describe("collapsed, a column of faces", () => {
     // The Doug apart from the rest, as on the list.
     expect(side().querySelector(".lab-side__rail-list > li:nth-child(2)")?.className).toBe("lab-side__rail-divider");
     expect(side().querySelector(".lab-side__rail-face .lab-side__face-count")?.textContent).toBe("1");
+  });
+
+  test("a name is said once: what the rail's own label names takes no tip of the kit's over it", async () => {
+    // The rail's label says a button's or a face's name at once, beside it. The kit's tip (`installTitleTips`) would
+    // say it again half a second later, and at once under the keys: `data-no-tip` keeps it away (ui-polish rule 72).
+    const twice = () =>
+      [...document.querySelectorAll("[data-rail-label]:not([data-no-tip])")].map((el) => el.getAttribute("aria-label"));
+    const named = () => document.querySelectorAll("[data-rail-label]").length;
+    await go(scene());
+    // The strip's faces and the rail of pages.
+    expect(all(".lab-side__pin[data-rail-label]").length).toBe(5);
+    expect(document.querySelectorAll(".lab-rail [data-rail-label]").length).toBeGreaterThan(3);
+    expect(twice()).toEqual([]);
+    cleanup();
+    localStorage.setItem(STORAGE_KEYS.sidebarCollapsed, "1");
+    loadSidebarState();
+    await go(scene(), `dm/agent/${ROSA}`);
+    // Collapsed: every face of the column, the button that opens it again and the "+".
+    expect(all(".lab-side__rail-face[data-rail-label]").length).toBe(15);
+    expect(named()).toBeGreaterThan(20);
+    expect(twice()).toEqual([]);
   });
 });
 
