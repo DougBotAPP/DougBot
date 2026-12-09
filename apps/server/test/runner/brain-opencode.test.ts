@@ -75,6 +75,9 @@ test("the turn's config: each profile's rules allow or deny, never ask; the chat
   expect(chat).toMatchObject({ model: "opencode/glm-5.3", small_model: "opencode/glm-5.3" });
   const keyed = JSON.parse(opencodeConfig({ profile: "work", key: true }));
   expect(keyed.provider.opencode.options.apiKey).toBe("{env:OPENCODE_API_KEY}");
+  // A key reaches OpenCode's providers alone: the computer's others stay out of the session.
+  expect(keyed.enabled_providers).toEqual(["opencode", "opencode-go"]);
+  expect(work.enabled_providers).toBeUndefined();
   expect(JSON.parse(opencodeConfig({ profile: "work", freeTier: true })).enabled_providers).toEqual(["opencode"]);
 });
 
@@ -284,6 +287,14 @@ test("the CLI's models: provider/model lines, the free tier marked", () => {
     { id: "opencode/glm-5.3" },
     { id: "anthropic/claude-x" },
   ]);
+});
+
+test("the CLI's models: OpenCode's own first, so a provider with a hundred models can't push them past the 60", () => {
+  const cloudflare = Array.from({ length: 90 }, (_, i) => `cloudflare-ai-gateway/m-${i}`).join("\n");
+  const models = parseOpencodeModels(`${cloudflare}\nopencode-go/kimi-k3\nopencode/big-pickle\n`);
+  expect(models).toHaveLength(60);
+  expect(models.slice(0, 2).map((m) => m.id)).toEqual(["opencode-go/kimi-k3", "opencode/big-pickle"]);
+  expect(models[2]?.id).toBe("cloudflare-ai-gateway/m-0");
 });
 
 test.skipIf(!posix)(
@@ -778,6 +789,61 @@ test.skipIf(!posix)(
     await expect(
       handleRequest(ctx as never, turn({ runId: run(3), freeTier: true, model: "anthropic/claude-x" }), quiet as never),
     ).rejects.toMatchObject({ code: "bad_request" });
+  },
+  20_000,
+);
+
+test.skipIf(!posix)(
+  "a key's turn: a model of another provider is refused as a model, never a sign-out; none chosen runs OpenCode's own",
+  async () => {
+    const root = tempDir("brain-opencode-");
+    dirs.push(root);
+    const { home, ws } = turnContext(root);
+    const accountHome = path.join(root, "account");
+    mkdirSync(accountHome, { recursive: true });
+    const logFile = path.join(root, "log.jsonl");
+    process.env.FAKE_OPENCODE_LOG = logFile;
+    const events: CodexBrainEvent[] = [];
+    const input = {
+      runId: RUN,
+      sessionId: SESSION,
+      cwd: ws,
+      system: "",
+      prompt: "hi",
+      mcp: { token: "t" },
+      agentId: AGENT.id,
+      account: { id: ACCOUNT, home: accountHome, key: KEY },
+    };
+    const opts = {
+      sessions: new CodexThreads(path.join(root, "sessions.json")),
+      emit: (e: CodexBrainEvent) => events.push(e),
+      signal: new AbortController().signal,
+      runnerHome: home,
+      spawn: fakeSpawn,
+    };
+    await runOpencodeTurn({ ...input, model: "cloudflare-ai-gateway/anthropic/claude-sonnet-4.5" }, opts);
+    expect(events).toEqual([
+      {
+        type: "error",
+        code: "opencode_failed",
+        message: expect.stringContaining("doesn't offer cloudflare-ai-gateway/anthropic/claude-sonnet-4.5"),
+      },
+    ]);
+    // Refused before OpenCode started.
+    expect(existsSync(logFile)).toBe(false);
+
+    events.length = 0;
+    await runOpencodeTurn(input, opts);
+    expect(events.at(-1)).toMatchObject({ type: "done" });
+    const started = readFileSync(logFile, "utf8")
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => JSON.parse(line))
+      .find((entry) => entry.start);
+    expect(JSON.parse(started.config)).toMatchObject({
+      model: "opencode/big-pickle",
+      enabled_providers: ["opencode", "opencode-go"],
+    });
   },
   20_000,
 );

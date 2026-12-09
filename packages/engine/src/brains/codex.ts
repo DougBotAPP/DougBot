@@ -15,12 +15,14 @@ import {
   HANDOFF_PROTOCOL,
   LOCKED_BRAIN_PROTOCOL,
   OPENCODE_ACP_PROTOCOL,
+  OPENCODE_KEY_PROVIDER,
   OPENCODE_PROTOCOL,
   type PubSub,
   parseBrainEvent,
   STEER_PROTOCOL,
 } from "@dougbot/adapters";
 import { BRAND_NAME } from "@dougbot/i18n/brand";
+import { opencodeKeyReaches } from "@dougbot/providers/plans";
 import type { CodeSetup } from "../git/machine";
 import { type MachineCaller, MachineRequestError } from "../machine-hub";
 import { MachineDroppedError, MachineOfflineError, MachinePausedError, pausedMessage } from "../machines";
@@ -391,6 +393,22 @@ export class CodexBrain implements Brain {
     const account = accountUnavailable(status, turn.account, this.kind);
     if (account) {
       yield { type: "error", code: account.code, message: account.message, retryable: true };
+      return;
+    }
+    // An OpenCode key reaches OpenCode's own models alone: a model the computer lists from another provider would end
+    // in "provider authentication required", which the runner read as the key refused and signed the account out.
+    if (
+      this.kind === "opencode" &&
+      turn.account?.provider === OPENCODE_KEY_PROVIDER &&
+      turn.model &&
+      !opencodeKeyReaches(turn.model)
+    ) {
+      yield {
+        type: "error",
+        code: "opencode_failed",
+        message: `OpenCode here doesn't offer ${turn.model} with an OpenCode key: the key "${turn.account.label}" thinks only with OpenCode's own models (opencode/… and opencode-go/…). Choose one of them for this agent.`,
+        retryable: false,
+      };
       return;
     }
     // OpenCode with no account on a computer nobody connected, or an agent on the lab path: its free tier, never a key
