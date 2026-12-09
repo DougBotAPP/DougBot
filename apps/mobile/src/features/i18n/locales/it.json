@@ -436,6 +436,10 @@
       "mute": "Silenzia",
       "unmute": "Riattiva"
     },
+    "pins": {
+      "moveUp": "Sposta in alto",
+      "moveDown": "Sposta in basso"
+    },
     "firstRunLine": "{{name}} sta preparando il team · {{done}} di {{total}}",
     "firstRunLinePersonal": "{{name}} sta preparando i tuoi agenti · {{done}} di {{total}}",
     "first": {

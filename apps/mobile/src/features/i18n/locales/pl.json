@@ -449,6 +449,10 @@
       "mute": "Wycisz",
       "unmute": "Włącz dźwięk"
     },
+    "pins": {
+      "moveUp": "Przenieś w górę",
+      "moveDown": "Przenieś w dół"
+    },
     "firstRunLine": "{{name}} konfiguruje zespół · {{done}} z {{total}}",
     "firstRunLinePersonal": "{{name}} konfiguruje twoich agentów · {{done}} z {{total}}",
     "first": {

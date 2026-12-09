@@ -449,6 +449,10 @@
       "mute": "Выкл. звук",
       "unmute": "Вкл. звук"
     },
+    "pins": {
+      "moveUp": "Переместить вверх",
+      "moveDown": "Переместить вниз"
+    },
     "firstRunLine": "{{name}} собирает команду · {{done}} из {{total}}",
     "firstRunLinePersonal": "{{name}} настраивает ваших агентов · {{done}} из {{total}}",
     "first": {

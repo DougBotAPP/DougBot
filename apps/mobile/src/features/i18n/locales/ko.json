@@ -410,6 +410,10 @@
       "mute": "알림 끄기",
       "unmute": "알림 켜기"
     },
+    "pins": {
+      "moveUp": "위로 이동",
+      "moveDown": "아래로 이동"
+    },
     "firstRunLine": "{{name}}이(가) 팀을 꾸리는 중 · {{done}}/{{total}}",
     "firstRunLinePersonal": "{{name}}이(가) 에이전트를 준비하는 중 · {{done}}/{{total}}",
     "first": {
