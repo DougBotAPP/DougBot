@@ -611,6 +611,44 @@ async function step(id: string, run: () => Promise<unknown>): Promise<void> {
   }
 }
 
+/**
+ * O sign-in que o app oferece no servidor de casa: `/login`, que traz "Continue on this Mac" (`auth.desktopOwner`).
+ * Só a tela: entrar sem senha é o `this_mac.signIn` do app, que a página faz no clique; o teste fotografa e mede onde
+ * os controles caem na janela pequena do runner.
+ */
+async function scenarioSignIn(site: WindowInfo): Promise<void> {
+  const r = begin("sign-in");
+  const session = new Session(site.target);
+  await session.open();
+  await watch(session);
+  await visit(session, "/login", "signin-1280", 12_000);
+  const look = (await session.evaluate(LOOK).catch(() => null)) as Record<string, unknown> | null;
+  const top = (await session.evaluate(TOP_STRIP).catch(() => null)) as Record<string, unknown> | null;
+  const owner = await session
+    .evaluate(
+      `(() => {
+        const buttons = [...document.querySelectorAll('button, a')];
+        const hit = buttons.find((b) => /Continue on this Mac|Continuar neste/i.test(b.textContent || ''));
+        if (!hit) return null;
+        const box = hit.getBoundingClientRect();
+        return { text: (hit.textContent || '').trim().slice(0, 60), x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.width), h: Math.round(box.height) };
+      })()`,
+      8_000,
+    )
+    .catch(() => null);
+  await shoot(session, "signin", "a tela de entrada que o app oferece");
+  r.console.push(...session.takeConsole());
+  session.close();
+  end(
+    r,
+    Boolean(look),
+    look
+      ? `sign-in em ${String(look.path)}; "Continue on this Mac": ${owner ? "presente" : "não achei"}; embaixo dos botões: ${((top?.under as Array<{ label: string }> | undefined) ?? []).map((u) => u.label).join(", ") || "nada"}`
+      : "a tela de entrada não abriu",
+    { look, owner, top },
+  );
+}
+
 async function scenarioFirstOpen(run: Run, site: WindowInfo, setup: SetupOutcome): Promise<void> {
   const r = begin("first-open");
   const session = new Session(site.target);
@@ -846,6 +884,35 @@ async function clickText(session: Session, text: string, exact = false): Promise
 }
 
 /**
+ * Clica no botão que CONTÉM `text` em qualquer nó seu — os cartões do onboarding ("Personal / Just you and Doug") são
+ * um <button> com <b> e <span> dentro, e o texto do botão inteiro não começa pelo rótulo. Devolve o texto do botão
+ * que clicou, ou 'none'.
+ */
+async function clickInside(session: Session, text: string): Promise<string> {
+  return (await session
+    .evaluate(
+      `(() => {
+        const want = ${JSON.stringify(text)};
+        // O nó mínimo que tem o texto; sobe até um botão/link clicável.
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        let node;
+        while ((node = walker.nextNode())) {
+          if (!(node.textContent || '').includes(want)) continue;
+          const host = node.parentElement && node.parentElement.closest('button, a, [role=button], [role=menuitem], label');
+          if (!host) continue;
+          const box = host.getBoundingClientRect();
+          if (box.width <= 0 || box.height <= 0 || host.disabled) continue;
+          host.click();
+          return (host.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 80);
+        }
+        return 'none';
+      })()`,
+      10_000,
+    )
+    .catch(() => "error")) as string;
+}
+
+/**
  * O onboarding: a primeira tela depois do setup. Um usuário vê "Pessoal" ou "Profissional", segue, pula o time e
  * escolhe "Conectar depois" — é assim que a home fica alcançável. Registra cada tela com foto e o que se vê.
  */
@@ -876,7 +943,11 @@ async function scenarioOnboarding(site: WindowInfo): Promise<string | null> {
     }
   await took("primeira tela", "onb-1-type");
   if (shown) {
-    const personal = await clickText(session, PERSONAL.find(() => true) ?? "Personal");
+    let personal = "none";
+    for (const word of PERSONAL) {
+      personal = await clickInside(session, word);
+      if (personal !== "none") break;
+    }
     steps.push({ click: "personal", hit: personal });
     await sleep(1500);
     // O passo do time ("Escolha um time pronto"): pular, se ele veio.
@@ -934,7 +1005,7 @@ async function scenarioWorkspace(site: WindowInfo): Promise<void> {
   // próprio app, como um usuário faria. Só então as telas do espaço existem.
   for (const word of ["Pessoal", "Personal"]) {
     if (await waitText(session, word, 4_000)) {
-      await clickText(session, word);
+      await clickInside(session, word);
       await sleep(1500);
       for (const skip of ["Pular", "Skip"]) if ((await clickText(session, skip, true)) !== "none") break;
       await sleep(1200);
@@ -965,18 +1036,24 @@ async function scenarioWorkspace(site: WindowInfo): Promise<void> {
   }
   const orgId = org.id;
   const base = `/org/${orgId}`;
+  // A tela do runner do GitHub é 1024x768; a janela abre nela, recortada pelo `placeOn`. Para ver 1280x800 como o
+  // pedido, as telas são emuladas nessa medida (Emulation.setDeviceMetricsOverride) e depois volta-se ao tamanho real.
+  const native = await viewport(session);
+  await resize(session, 1280, 800);
+  await sleep(900);
   visits.push(await visit(session, `${base}/home`, "screens-home-1280"));
   visits.push(await visit(session, `${base}/team`, "screens-team-1280"));
   visits.push(await visit(session, `${base}/drive`, "screens-drive-1280"));
   visits.push(await visit(session, `${base}/settings`, "screens-settings-1280"));
   // A conversa com o Doug: a DM do braço direito, se houver.
-  const agents = (await session
+  const agentsAnswer = (await session
     .evaluate(
       `fetch('/api/app/organizations/${orgId}/agents').then(r => r.ok ? r.json() : null).catch(() => null)`,
       15_000,
     )
-    .catch(() => null)) as Array<{ id: string; handle?: string; kind?: string }> | null;
-  const rightHand = (agents ?? []).find((a) => a.handle === "doug" || a.kind === "right_hand") ?? agents?.[0] ?? null;
+    .catch(() => null)) as { agents?: Array<{ id: string; handle?: string; builtin?: string }> } | null;
+  const agents = agentsAnswer?.agents ?? [];
+  const rightHand = agents.find((a) => a.builtin === "right_hand" || a.handle === "doug") ?? agents[0] ?? null;
   if (rightHand) visits.push(await visit(session, `${base}/dm/agent/${rightHand.id}`, "screens-doug-dm-1280"));
   else visits.push({ path: `${base}/dm`, note: "sem agentes", shot: null });
   // O menu da conta: o botão do usuário no pé da barra lateral.
@@ -992,13 +1069,13 @@ async function scenarioWorkspace(site: WindowInfo): Promise<void> {
   const accountShot = await shoot(session, "screens-account-menu-1280", "o menu da conta aberto");
   visits.push({ path: "account-menu", click: opened, shot: accountShot?.file ?? null });
   await session.evaluate("document.body.click()").catch(() => {});
-  // 1024×768: outra largura para ver o corte e o que transborda.
-  await resize(session, 1024, 768);
+  // Volta ao tamanho real da janela (a tela do runner, 1024×768): o que o usuário vê nela, sem emulação.
+  await clearSize(session);
   await sleep(1200);
   const narrow = (await session.evaluate(LOOK).catch(() => null)) as Record<string, unknown> | null;
-  const narrowShot = await shoot(session, "screens-home-1024", "a tela a 1024×768");
-  visits.push({ path: "1024x768", look: narrow, shot: narrowShot?.file ?? null });
-  await clearSize(session);
+  const narrowShot = await shoot(session, "screens-home-1024", "a janela real (1024×768 no runner)");
+  visits.push({ path: "1024x768", native: true, look: narrow, shot: narrowShot?.file ?? null });
+  visits.push({ path: "native-size", look: native, shot: null });
   data.visits = visits;
   r.console.push(...session.takeConsole());
   session.close();
@@ -1078,35 +1155,35 @@ async function scenarioDownload(site: WindowInfo): Promise<void> {
   }
   // Onde o app salva: `app.getPath("downloads")`. No Windows é a pasta conhecida do perfil (independente do HOME
   // que a home do teste sobrepõe); nos outros é `~/Downloads`.
+  // Onde o app salva: `app.getPath("downloads")`. No Windows é a pasta conhecida do perfil (independente do HOME
+  // que a home do teste sobrepõe); nos outros é `~/Downloads`.
   const downloadsDir =
     process.platform === "win32" && process.env.USERPROFILE
       ? join(process.env.USERPROFILE, "Downloads")
       : join(home, "Downloads");
   const before = existsSync(downloadsDir) ? readdirSync(downloadsDir) : [];
-  // Um clique no link, como a pessoa faria: um <a href> com download; o app intercepta o `will-download`.
+  // O caminho do usuário: o link de exportação da auditoria, servido pelo próprio servidor com
+  // `Content-Disposition: attachment`. `location.assign` da página faz o Chromium disparar o `will-download` que o
+  // app escuta (`main-window.ts` `wireDownloads`); um `<a download>` montado à mão não é o caminho da página.
   await session
-    .evaluate(`(() => {
-      const a = document.createElement('a');
-      a.href = '/api/app/organizations/${orgId}/audit/export?format=csv';
-      a.download = 'auditoria.csv';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      return 'clicked';
-    })()`)
+    .evaluate(
+      `(() => { location.assign('/api/app/organizations/${orgId}/audit/export?format=csv'); return 'going'; })()`,
+    )
     .catch(() => {});
   let landed: string[] = [];
-  for (let until = Date.now() + 20_000; Date.now() < until && landed.length === 0; ) {
+  for (let until = Date.now() + 25_000; Date.now() < until && landed.length === 0; ) {
     await sleep(1000);
     const now = existsSync(downloadsDir) ? readdirSync(downloadsDir) : [];
     landed = now.filter((f) => !before.includes(f));
   }
+  // O aviso do próprio site ("Salvo em Downloads", com o nome e "Mostrar na pasta"), se houver.
   const toast = (await session
     .evaluate(
-      "(() => { const el = document.querySelector('.download-toast, [data-download-toast], .toast, [role=status]'); return el ? (el.textContent || '').slice(0, 200) : null; })()",
+      "(() => { const all = [...document.querySelectorAll('[role=status], .toast, [data-download-toast], .download-toast')].map((n) => (n.textContent || '').trim()).filter(Boolean); return all.slice(0, 3).join(' | ').slice(0, 240); })()",
       8_000,
     )
-    .catch(() => null)) as string | null;
+    .catch(() => "")) as string;
+  await sleep(800);
   await shoot(session, "download", "depois do download");
   r.console.push(...session.takeConsole());
   session.close();
@@ -1116,8 +1193,8 @@ async function scenarioDownload(site: WindowInfo): Promise<void> {
     r,
     landed.length > 0,
     landed.length > 0
-      ? `${landed[0]} em ${basename(downloadsDir)} (${size} bytes); aviso na tela: ${toast === null ? "nenhum" : JSON.stringify(toast)}`
-      : `nada caiu em ${downloadsDir} (antes: ${before.length} arquivo(s)); aviso: ${toast === null ? "nenhum" : JSON.stringify(toast)}`,
+      ? `${landed[0]} em ${basename(downloadsDir)} (${size} bytes); aviso na tela: ${toast ? JSON.stringify(toast) : "nenhum"}`
+      : `nada caiu em ${downloadsDir} (antes: ${before.length} arquivo(s)); aviso: ${toast ? JSON.stringify(toast) : "nenhum"}`,
     { downloadsDir, landed, size, before, toast },
   );
 }
@@ -1168,6 +1245,7 @@ try {
       // Um cenário que quebra não leva os outros: cada um anota o seu e segue.
       await step("first-open", () => scenarioFirstOpen(started, site, setup));
       await step("titlebar", () => scenarioTitleBar(site.target));
+      await step("sign-in", () => scenarioSignIn(site));
       await step("onboarding", () => scenarioOnboarding(site));
       await step("workspace-screens", () => scenarioWorkspace(site));
       await step("text-and-fonts", () => scenarioText(site));
@@ -1222,6 +1300,35 @@ async function shootFromAny(port: number, name: string, note: string): Promise<v
       session.close();
     }
   }
+}
+
+// As anotações do próprio app (o que o `Copy details` mostra: o servidor daqui, reinícios, saídas) e o log do servidor.
+let appNotes = "";
+try {
+  for (const win of await windowsOf(run?.port ?? 0)) {
+    if (win.label !== "app:popover") continue;
+    const session = new Session(win.target);
+    try {
+      await session.open();
+      const text = await session.evaluate(
+        "window.__dougbotElectron.invoke('local_server_diagnostics').catch((e) => '(refused) ' + e)",
+        15_000,
+      );
+      if (typeof text === "string") appNotes = text;
+    } finally {
+      session.close();
+    }
+    break;
+  }
+} catch {
+  // Sem anotações.
+}
+if (appNotes) writeFileSync(join(outDir, "app-diagnostics.txt"), appNotes);
+try {
+  const serverLog = readFileSync(join(home, ".agentes", "logs", "server.log"), "utf8");
+  writeFileSync(join(outDir, "server.log"), serverLog.slice(-200_000));
+} catch {
+  // Sem log do servidor.
 }
 
 // O results.json: cada cenário com o que viu. `elapsedMs` diz quanto o app levou desde o lançamento.
