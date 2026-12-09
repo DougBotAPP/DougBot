@@ -42,7 +42,7 @@
   height: 100%;
   cursor: zoom-in;
 }
-.gen-card__open:focus-visible {
+html:not([data-pointer]) .gen-card__open:focus-visible {
   outline: 2px solid var(--focus-color);
   outline-offset: -2px;
 }
@@ -125,7 +125,7 @@
 .gen-card__arrow:hover {
   background: rgb(14 16 18 / 0.75);
 }
-.gen-card__arrow:focus-visible {
+html:not([data-pointer]) .gen-card__arrow:focus-visible {
   box-shadow: var(--focus-ring);
 }
 .gen-card__arrow--prev {
@@ -194,7 +194,7 @@
   width: 16px;
   background: #fff;
 }
-.gen-card__dots button:focus-visible {
+html:not([data-pointer]) .gen-card__dots button:focus-visible {
   box-shadow: var(--focus-ring);
 }
 
