@@ -448,7 +448,9 @@ void arrived
       if (!paintsFromCriticalCss(window.location.pathname)) fire();
     };
     const schedulePostBoot = () => {
-      afterBoot(() => void import("./app/post-boot").then((m) => m.startPostBoot({ i18n, toasts, router })));
+      afterBoot(
+        () => void import("./app/post-boot").then((m) => m.startPostBoot({ i18n, toasts, router, queryClient })),
+      );
     };
     if (document.readyState === "complete") {
       scheduleDeferredCss();
