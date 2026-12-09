@@ -192,7 +192,7 @@ test("no group for one routine request, for none, or for someone who may not dec
   expect(card().querySelector('[data-approve="ap-a"]')).not.toBeNull();
 });
 
-test("out of view, the conversation's bar says who asks: the right hand, with what the group is", async () => {
+test("out of view, the dock says who asks: the right hand, with what the group is", async () => {
   // happy-dom's IntersectionObserver never answers: every request card reads as out of view once observed.
   const native = globalThis.IntersectionObserver;
   globalThis.IntersectionObserver = class {
@@ -212,13 +212,12 @@ test("out of view, the conversation's bar says who asks: the right hand, with wh
     ask(state, "ap-a", "Metas do trimestre", true);
     ask(state, "ap-b", "Riscos", true);
     await go(withDigest(state, ["ap-a", "ap-b"]));
-    // The redesign says it under the last message, not in the bar (docs/adr/doug-0055-redesign-vidro.md): the card
-    // itself is what waits, and the line points at it.
-    const bar = document.querySelector(".vd-inl--ask") as HTMLElement;
-    expect(bar.getAttribute("role")).toBe("status");
-    expect(bar.textContent).toContain("Doug espera sua autorização");
-    expect(bar.textContent).toContain("2 pedidos de rotina");
-    expect(bar.textContent).not.toContain("Agente");
+    // The dock above the composer says it, in one line; the line under the last message doesn't say it again.
+    expect(document.querySelector(".vd-inl--ask")).toBeNull();
+    const dock = document.querySelector(".ask-dock") as HTMLElement;
+    expect(dock.querySelector(".ask-dock__who")?.textContent).toBe("Doug");
+    expect(dock.textContent).toContain("2 pedidos de rotina");
+    expect(dock.textContent).not.toContain("Agente");
   } finally {
     globalThis.IntersectionObserver = native;
   }

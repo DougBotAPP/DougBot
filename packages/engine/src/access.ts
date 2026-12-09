@@ -50,6 +50,7 @@ export const BUILTIN_TOOLS: Record<string, string[]> = {
   "": [
     "ask_user",
     "request_approval",
+    "decide_approvals",
     "react",
     "show_block",
     "start_poll",
