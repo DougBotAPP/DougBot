@@ -91,3 +91,32 @@ conversation is told the post is ready and that the team schedules it.
    version's slide. In the Revisão list, hero card, chat card and home row, design pieces show their first slide's light
    preview via the review's page route (`coverVersion`, readable by every workspace member per doug-0014) with no play
    button; videos keep their poster and play mark.
+
+## Addendum 2026-12-09: the piece is checked as drawn before the team sees it
+
+A piece often reached the team with a title cut at the slide's edge, a line hidden in its box or text on a background
+it can't be read on, and the first review round went to that. The server checks these itself now.
+
+1. **Measured in the server's browser.** `send_design_for_review` with a page has it opened, before anything is stored,
+   in a Chrome of its own on the server's browser (doug-0062: `measurePage` in `apps/server/src/server-browser/driver.ts`,
+   one page at a time, its Chrome closed after). The page loads nothing from elsewhere, as in the editor's frame: a
+   `Content-Security-Policy` of `default-src 'none'` with only `data:` and `blob:` is put first in it (`withoutNetwork`),
+   and its own scripts run. `DESIGN_MEASURE_SCRIPT` (`packages/engine/src/design-check.ts`) waits for the page's fonts
+   and pictures and measures every text of every slide as drawn: its box in the slide's units, whether the slide's edge
+   or a box that hides overflow cuts it, its font and size, its color and the solid color behind it (null over a
+   picture, a gradient or a shape). Only the window scrolls while it measures, so nothing the picture cuts is shown.
+2. **Fixes and looks.** `designFindings` reads those numbers. A fix keeps the piece from the team and comes back to the
+   agent as the tool's error (`video_review.design_check`), each slide and layer named: a text cut at the edge or hidden
+   in its box, contrast under 3:1 (WCAG's minimum for large text), slides on the page that don't match the pictures
+   sent. A look goes back with the link: text under 24 px on a 1080 px slide (about 9 px on a phone), text in the bands
+   a story's or reel's buttons cover (the top 13%, the bottom 18% of a tall slide), texts that overlap, more than two
+   font families, more than three accent colors, slides of different sizes. Ghost text (under half opacity, or hidden
+   from readers) is never judged, nor is contrast over a picture or with an outline.
+3. **What is on purpose says so.** An element marked `data-check="off"` (or inside one) is never checked: a word
+   bleeding off the edge, a ghost word. The agent reads this in the tool's description and in the refusal.
+4. **The check never stands between an agent and the team when it can't run.** No server browser (`SERVER_BROWSER=off`,
+   no Chrome), a failure, an answer that isn't a measure, or more than 60 s: the piece is sent unchecked
+   (`checkDesignPage` answers null).
+
+The rules are measured numbers, never taste: a piece can pass and still be wrong for the brand, which stays the
+team's review.

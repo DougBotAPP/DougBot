@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import type { BrowserBatchCommand } from "@dougbot/adapters";
 import type { BrowserLink, BrowserReply, ScreenImage, ServerBrowser } from "@dougbot/engine";
 import type { BrowserProxy } from "./proxy";
@@ -68,6 +69,26 @@ export function findAgentBrowser(configured?: string): string | null {
   const found = Bun.which("agent-browser");
   return found ?? null;
 }
+
+/**
+ * What a piece's page may load while it is measured (doug-0010, addendum 2026-12-09): only what it carries inlined,
+ * like the editor's frame. Its own scripts run, the network never answers.
+ */
+export const MEASURED_PAGE_CSP =
+  "default-src 'none'; img-src data: blob:; media-src data: blob:; font-src data:; style-src 'unsafe-inline' data:; script-src 'unsafe-inline'";
+
+/** The page with the policy above as its first word, before anything it loads, keeping its doctype first. */
+export function withoutNetwork(html: string): string {
+  const meta = `<meta http-equiv="Content-Security-Policy" content="${MEASURED_PAGE_CSP}">`;
+  const head = /<head\b[^>]*>/i.exec(html);
+  if (head) return html.slice(0, head.index + head[0].length) + meta + html.slice(head.index + head[0].length);
+  const doctype = /^\s*<!doctype[^>]*>/i.exec(html);
+  if (doctype) return doctype[0] + meta + html.slice(doctype[0].length);
+  return meta + html;
+}
+
+/** The session pieces are measured in, one at a time, closed after each. */
+const MEASURE_KEY = "design-check";
 
 /** A key's session name: short (a socket's path has at most 103 bytes) and the same for the same key. */
 export const sessionOf = (key: string) => `d${createHash("sha256").update(key).digest("hex").slice(0, 20)}`;
@@ -269,7 +290,41 @@ export function createServerBrowser(options: ServerBrowserOptions): ServerBrowse
     }
   }
 
+  /**
+   * A piece's page measured (doug-0010, addendum 2026-12-09): written to a file of its own with no network, opened in a
+   * Chrome of its own that closes after, the script's answer returned. One at a time; null when anything failed.
+   */
+  let measuring: Promise<unknown> = Promise.resolve();
+  async function measureOnce(html: string, script: string): Promise<unknown | null> {
+    const session = sessionOf(MEASURE_KEY);
+    const pages = path.join(options.dir, "pages");
+    mkdirSync(pages, { recursive: true, mode: 0o700 });
+    const file = path.join(pages, `${randomUUID()}.html`);
+    writeFileSync(file, withoutNetwork(html), { mode: 0o600 });
+    try {
+      const opened = await run(session, "open", [pathToFileURL(file).href], 60);
+      if (!opened.success) {
+        options.log?.warn("server browser: a piece didn't open to be measured", { error: opened.error?.slice(0, 200) });
+        return null;
+      }
+      const measured = await run(session, "eval", ["-b", Buffer.from(script).toString("base64")], 60);
+      if (!measured.success) {
+        options.log?.warn("server browser: a piece wasn't measured", { error: measured.error?.slice(0, 200) });
+        return null;
+      }
+      return (measured.data as { result?: unknown } | null)?.result ?? null;
+    } finally {
+      rmSync(file, { force: true });
+      await closeSession(session);
+    }
+  }
+
   return {
+    measurePage(html: string, script: string): Promise<unknown | null> {
+      const turn = measuring.then(() => measureOnce(html, script));
+      measuring = turn.catch(() => null);
+      return turn.catch(() => null);
+    },
     link(key: string, orgId?: string): BrowserLink {
       const session = sessionOf(key);
       if (orgId) proxyOf.set(session, options.proxy.urlFor(orgId));

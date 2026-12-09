@@ -47,6 +47,8 @@ export type { BrowserLink, BrowserReply } from "./browser/surface";
 export interface ServerBrowser {
   /** `orgId`: the workspace whose fixed IP its pages may leave through (docs/adr/doug-0075-ip-fixo.md). */
   link(key: string, orgId?: string): BrowserLink;
+  /** A design piece's page measured before review, no network (doug-0010, addendum 2026-12-09); null when it failed. */
+  measurePage?(html: string, script: string): Promise<unknown | null>;
 }
 
 export interface WebTaskDeps {

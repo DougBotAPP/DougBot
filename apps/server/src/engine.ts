@@ -584,6 +584,7 @@ export function buildEngine(o: EngineOptions) {
     artifacts,
     observeWallet: dougWallet?.observe ?? null,
   };
+  const measurePage = o.serverBrowser?.measurePage?.bind(o.serverBrowser);
   // Videos agents send for the team's review (docs/adr/doug-0007-video-review.md); voice notes use the speech chain.
   const videoReviews: VideoReviewDeps = {
     db,
@@ -598,6 +599,8 @@ export function buildEngine(o: EngineOptions) {
     portal: agentsPortal,
     // Where a person is told of the changes asked of them: the workspace's WhatsApp numbers (doug-0012 §11).
     whatsapp: adapters.whatsapp ? { db, gateway: adapters.whatsapp, keyWrappers } : null,
+    // A designer agent's piece is measured in the server's browser before the team sees it (doug-0010, 2026-12-09).
+    pageMeasurer: measurePage ? { measurePage } : null,
     // An editor's master is copied from disk; its approved final gets a backup copy when one is set (doug-0012).
     videoCopies: createFfmpegVideoCopies(),
     backup:

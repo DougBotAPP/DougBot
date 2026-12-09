@@ -1,6 +1,7 @@
 import { and, type Database, eq, isNull, schema } from "@dougbot/db";
 import { type ArtifactActor, createFileArtifact, storedFileOfArtifact } from "./artifacts";
 import { caches, cachesEnabled } from "./cache";
+import { checkDesignPage, type DesignFinding, findingLines } from "./design-check";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
 import { type DesignPreviewWidth, previewKey, previewWidthOf } from "./file-reader";
 import { resolveReviewCard } from "./portal-card-links";
@@ -100,7 +101,7 @@ export async function sendDesignForReview(
   deps: VideoReviewDeps,
   ctx: Pick<ToolContext, "orgId" | "agentId" | "runId" | "channelId" | "threadRootId" | "triggerMessageId">,
   input: SendDesignInput,
-): Promise<{ review: VideoReviewSummary; link: string; created: boolean }> {
+): Promise<{ review: VideoReviewSummary; link: string; created: boolean; findings: DesignFinding[] }> {
   const actor: ArtifactActor = {
     type: "agent",
     agentId: ctx.agentId,
@@ -119,7 +120,16 @@ export async function sendDesignForReview(
       throw new ValidationError(`${file.name} is not a picture (.png, .jpg, .webp)`, "video_review.not_picture");
     }
   }
-  if (input.sourceArtifactId) await checkSource(deps, actor, ctx.orgId, input.sourceArtifactId);
+  const html = input.sourceArtifactId ? await checkSource(deps, actor, ctx.orgId, input.sourceArtifactId) : null;
+  // The page as drawn (doug-0010, addendum 2026-12-09): what is plainly broken stays with the agent; the rest goes
+  // back with the link.
+  const findings = html === null ? [] : ((await checkDesignPage(deps.pageMeasurer, html, pages.length)) ?? []);
+  if (findings.some((f) => f.level === "fix")) {
+    throw new ValidationError(
+      `The piece has things to fix before the team sees it:\n${findingLines(findings)}\nFix them in the page, render the slides again and send it. Something on purpose (a word bleeding off the edge, a ghost word) is marked data-check="off" on its element.`,
+      "video_review.design_check",
+    );
+  }
 
   const note = cleanReviewText(input.note ?? "");
   const now = new Date();
@@ -208,11 +218,21 @@ export async function sendDesignForReview(
   }
   const [review] = await reviewSummaries(deps.db, ctx.orgId, [reviewId]);
   if (!review) throw new Error("design review not found after send");
-  return { review, link: deps.publicUrl.replace(/\/+$/, "") + reviewPath(ctx.orgId, review.id), created };
+  return {
+    review,
+    link: deps.publicUrl.replace(/\/+$/, "") + reviewPath(ctx.orgId, review.id),
+    created,
+    findings,
+  };
 }
 
-/** The editable page must be one HTML file, small enough, with nothing loaded from elsewhere. */
-async function checkSource(deps: VideoReviewDeps, actor: ArtifactActor, orgId: string, artifactId: string) {
+/** The editable page must be one HTML file, small enough, with nothing loaded from elsewhere: its text. */
+async function checkSource(
+  deps: VideoReviewDeps,
+  actor: ArtifactActor,
+  orgId: string,
+  artifactId: string,
+): Promise<string> {
   const file = await storedFileOfArtifact(deps.artifacts, actor, orgId, artifactId);
   if (!PAGE_NAME.test(file.name)) {
     throw new ValidationError(`${file.name} is not an HTML page (.html)`, "video_review.not_page");
@@ -223,13 +243,15 @@ async function checkSource(deps: VideoReviewDeps, actor: ArtifactActor, orgId: s
   const stored = await reviewVersionFile(deps, orgId, artifactId);
   const object = stored ? await stored.store.get(stored.blobKey) : null;
   if (!object) throw new NotFoundError("The page's file is missing");
-  const outside = outsideReferences(new TextDecoder().decode(object.body));
+  const html = new TextDecoder().decode(object.body);
+  const outside = outsideReferences(html);
   if (outside.length > 0) {
     throw new ValidationError(
       `The page loads files from elsewhere, which the editor cannot show: ${outside.slice(0, 4).join(", ")}. Inline every photo, logo and font as a data: URL and upload it again.`,
       "video_review.page_not_inlined",
     );
   }
+  return html;
 }
 
 const toolText = (value: unknown) => (typeof value === "string" ? value : "");
@@ -238,7 +260,7 @@ function sendDesignTool(deps: VideoReviewDeps): ToolDefinition {
   return {
     name: SEND_DESIGN_FOR_REVIEW_TOOL,
     description:
-      'Send a design piece you made (a post, a carousel, a cover, a thumbnail) for the team\'s review: they see the slides, pin notes on a point of a slide, can open the piece in the editor and fix things by hand (move, resize, rewrite, swap a photo), and approve it or ask for changes; the answer comes back to this conversation with every note, its slide and point, and the page to work from. `pages`: the slides as pictures (PNG or JPG at the final size), one file per slide, in order, uploaded here first with `upload_file` (attach: false); never one sheet with every slide side by side. `source_artifact_id`: the HTML the slides were drawn from, so people can edit it: one file, every photo, logo and font inlined as data: URLs (nothing loaded by address), each slide a `<section class="slide">` (or `data-slide`) at its final size, and each thing someone may want to move or change marked `data-layer="Name"` (title, photo, logo, button...). For the next version after changes were asked, pass its `review_id`: never open a second review for the same piece. `note` says in a line what it is or what changed. Then post the link this answers with to the people who review, in your reply: the conversation shows it as the post itself (the client\'s profile, the slides to swipe, Aprovar and Pedir ajuste), so the slides need no other file on the reply. When someone asked you for the piece (a person or another agent), give them the link: whoever passes the piece on posts that same link.',
+      'Send a design piece you made (a post, a carousel, a cover, a thumbnail) for the team\'s review: they see the slides, pin notes on a point of a slide, can open the piece in the editor and fix things by hand (move, resize, rewrite, swap a photo), and approve it or ask for changes; the answer comes back to this conversation with every note, its slide and point, and the page to work from. `pages`: the slides as pictures (PNG or JPG at the final size), one file per slide, in order, uploaded here first with `upload_file` (attach: false); never one sheet with every slide side by side. `source_artifact_id`: the HTML the slides were drawn from, so people can edit it: one file, every photo, logo and font inlined as data: URLs (nothing loaded by address), each slide a `<section class="slide">` (or `data-slide`) at its final size, and each thing someone may want to move or change marked `data-layer="Name"` (title, photo, logo, button...). The page is checked as drawn before the team sees it: a text cut at the slide\'s edge or hidden in its box, text that can\'t be read on its background, or slides that don\'t match the pictures come back to you to fix (mark an element `data-check="off"` when that is on purpose, like a word bleeding off the edge), and smaller points come back with the link. For the next version after changes were asked, pass its `review_id`: never open a second review for the same piece. `note` says in a line what it is or what changed. Then post the link this answers with to the people who review, in your reply: the conversation shows it as the post itself (the client\'s profile, the slides to swipe, Aprovar and Pedir ajuste), so the slides need no other file on the reply. When someone asked you for the piece (a person or another agent), give them the link: whoever passes the piece on posts that same link.',
     scope: "",
     inputSchema: {
       type: "object",
@@ -286,7 +308,10 @@ function sendDesignTool(deps: VideoReviewDeps): ToolDefinition {
           content:
             `${sent.created ? "In review" : `Version ${sent.review.version} in review`}: "${sent.review.title}" ` +
             `(review_id ${sent.review.id}). Link: ${sent.link}\n` +
-            "Post this link where the piece is delivered (and give it to whoever asked for it, to pass on): the conversation shows it as the post, slides and all.",
+            "Post this link where the piece is delivered (and give it to whoever asked for it, to pass on): the conversation shows it as the post, slides and all." +
+            (sent.findings.length > 0
+              ? `\nWorth a look before the team does (send a next version with review_id if you change something):\n${findingLines(sent.findings)}`
+              : ""),
           data: { reviewId: sent.review.id, version: sent.review.version },
         };
       } catch (error) {
