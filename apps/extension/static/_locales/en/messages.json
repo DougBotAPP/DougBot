@@ -736,5 +736,8 @@
   },
   "panelQaAsk": {
     "message": "What do you want me to test?"
+  },
+  "step_person_browser_devtools": {
+    "message": "Reading the console and requests"
   }
 }

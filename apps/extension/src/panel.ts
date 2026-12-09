@@ -1438,6 +1438,7 @@ function onChannelEvent(event: LiveEvent) {
 const STEP_TOOLS = new Set([
   "person_browser_task",
   "person_browser_read",
+  "person_browser_devtools",
   "person_browser_do",
   "person_browser_hand_over",
   "web_search",

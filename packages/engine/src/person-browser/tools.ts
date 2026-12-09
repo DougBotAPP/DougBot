@@ -30,6 +30,7 @@ import {
   TAB_ASK_MS,
   TAB_LOOK_MS,
   type TabCall,
+  type TabDevtools,
   type TabLink,
   TabLinkError,
   type TabReply,
@@ -153,6 +154,7 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
         link: PersonTabLink;
         key: string;
         handOver: (message: string) => Promise<Extract<TabReply, { ok: true }>>;
+        devtools: (filter: string | undefined, bodies: boolean) => Promise<Extract<TabReply, { ok: true }>>;
       }
     | { ok: false; text: string }
   > {
@@ -200,6 +202,8 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
       ok: true,
       key: `${ctx.orgId}:${person}:${ctx.agentId}`,
       handOver: (message) => call({ agent: who, op: "handoff", message }, TAB_ACT_MS),
+      devtools: (filter, bodies) =>
+        call({ agent: who, op: "devtools", ...(filter ? { filter } : {}), bodies }, TAB_LOOK_MS),
       link: {
         look: () => call({ agent: who, op: "look" }, TAB_LOOK_MS),
         act: (action, settle) => call({ agent: who, op: "act", action, settle }, TAB_ACT_MS),
@@ -395,6 +399,48 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
       },
     },
     {
+      name: "person_browser_devtools",
+      description: `Reads what the DevTools of the person's tab shows since you began to work in it: console errors and warnings, uncaught exceptions, and the page's requests (method, address, status, time, failure). With \`bodies\`, also what the newest API calls sent and got back (JSON and text, cut, secrets masked). For testing what happens behind the page: after an action, look for a server error, a failed or slow request, a wrong value in an answer, an exception. ${WHOSE}`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          filter: {
+            type: "string",
+            description: "Only requests and console lines containing this (`/api/cart`, `checkout`).",
+            maxLength: 200,
+          },
+          bodies: { type: "boolean", description: "Also the answers of the newest API calls (and what they sent)." },
+          errors_only: {
+            type: "boolean",
+            description: "Only console errors and requests that failed or answered 4xx or 5xx.",
+          },
+        },
+        additionalProperties: false,
+      },
+      scope: BROWSER_SCOPE,
+      readsOutside: true,
+      execute: async (input, ctx) => {
+        const linked = await linkFor(ctx);
+        if (!linked.ok) return { content: linked.text, isError: true };
+        const filter = typeof input.filter === "string" && input.filter.trim() ? input.filter.trim() : undefined;
+        let reply: Extract<TabReply, { ok: true }>;
+        try {
+          reply = await linked.devtools(filter, input.bodies === true);
+        } catch (error) {
+          return { content: error instanceof Error ? error.message : String(error), isError: true };
+        }
+        if (!reply.devtools) {
+          return {
+            content: "The person's DougBot panel is older and can't read the tab's DevTools: ask them to update it.",
+            isError: true,
+          };
+        }
+        const text = devtoolsText(reply.devtools, input.errors_only === true);
+        const read = screenPageText(null, text);
+        return { content: wrapPage(read.text), ...hiddenResult([read.report]) };
+      },
+    },
+    {
       name: "person_browser_hand_over",
       description: `Hands the tab in the person's own browser to them for what only they can do there: sign in, type a code they got, solve a captcha, pick a file, confirm a payment in their bank's app. Their panel and the page show your \`message\` with Continuar; this waits until they tap it (up to about three minutes) and then you go on, reading the page again first. ${WHOSE}`,
       inputSchema: {
@@ -483,4 +529,28 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
       );
     },
   };
+}
+
+/** The tab's DevTools as lines an agent reads (doug-0079, addendum 2026-12-09): errors first in their own section. */
+export function devtoolsText(d: TabDevtools, errorsOnly: boolean): string {
+  const bad = (r: TabDevtools["requests"][number]) => Boolean(r.failed) || (r.status !== null && r.status >= 400);
+  const consoleLines = d.console.filter((c) => !errorsOnly || c.level === "error");
+  const requests = d.requests.filter((r) => !errorsOnly || bad(r));
+  const secs = (ms: number) => `${(ms / 1000).toFixed(1)}s`;
+  const lines = [`Watched for ${secs(d.watchedMs)} (nothing before the agent began to work in this tab).`];
+  lines.push(`\nConsole (${consoleLines.length}${errorsOnly ? " errors" : " errors and warnings"}):`);
+  if (!consoleLines.length) lines.push("  none");
+  for (const c of consoleLines)
+    lines.push(`  [${c.level}] +${secs(c.at)} ${c.text}${c.source ? `  (${c.source})` : ""}`);
+  const failing = requests.filter(bad);
+  lines.push(`\nRequests (${requests.length}, ${failing.length} failed or 4xx/5xx):`);
+  if (!requests.length) lines.push("  none");
+  for (const r of requests) {
+    const state = r.failed ? `FAILED ${r.failed}` : r.status === null ? "pending" : String(r.status);
+    const size = r.bytes !== undefined ? ` ${r.bytes} B` : "";
+    lines.push(`  ${r.method} ${state} ${r.ms !== undefined ? `${r.ms}ms` : ""}${size} [${r.type}] ${r.url}`);
+    if (r.sent) lines.push(`    sent: ${r.sent}`);
+    if (r.body) lines.push(`    answer: ${r.body}`);
+  }
+  return lines.join("\n");
 }

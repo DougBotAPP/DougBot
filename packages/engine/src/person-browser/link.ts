@@ -60,6 +60,8 @@ export type TabCall = { agent: { id: string; name: string } } & (
   | { op: "look" }
   | { op: "act"; action: ScreenAction; settle: boolean }
   | { op: "capture" }
+  /** The tab's console and requests as DevTools shows them (QA, doug-0079 addendum 2026-12-09). */
+  | { op: "devtools"; filter?: string; bodies?: boolean }
   /** The tab handed to the person (a sign-in, a code, a captcha) until they tap Continuar (doug-0079, 2026-12-07). */
   | { op: "handoff"; message: string }
 );
@@ -79,8 +81,27 @@ export type TabReply =
       image?: { data: string; width: number; height: number };
       /** `handoff`: true when they tapped Continuar, false when they said they can't now. */
       done?: boolean;
+      devtools?: TabDevtools;
     }
   | { ok: false; error: string; code?: "stopped" | "refused" | "no_tab" | "busy" | "declined" };
+
+/** What the tab's DevTools shows, since an agent began to work in it (times in ms from then). */
+export interface TabDevtools {
+  watchedMs: number;
+  console: { level: string; text: string; source?: string; at: number }[];
+  requests: {
+    method: string;
+    url: string;
+    type: string;
+    status: number | null;
+    failed?: string;
+    ms?: number;
+    bytes?: number;
+    sent?: string;
+    body?: string;
+    at: number;
+  }[];
+}
 
 /** The call couldn't reach the panel or wasn't answered in time: the agent reads `message`. */
 export class TabLinkError extends Error {
@@ -327,6 +348,44 @@ export function tabReplyOf(v: unknown): TabReply {
     typeof image.height === "number"
   ) {
     out.image = { data: image.data.slice(0, 3_500_000), width: image.width, height: image.height };
+  }
+  const dev = r.devtools as Record<string, unknown> | undefined;
+  if (dev && typeof dev === "object" && Array.isArray(dev.console) && Array.isArray(dev.requests)) {
+    const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.round(v) : undefined);
+    out.devtools = {
+      watchedMs: num(dev.watchedMs) ?? 0,
+      console: dev.console.slice(-80).flatMap((c) => {
+        const e = c as Record<string, unknown>;
+        const text = str(e.text, 700);
+        if (!text) return [];
+        const source = str(e.source, 600);
+        return [{ level: str(e.level, 10) || "log", text, ...(source ? { source } : {}), at: num(e.at) ?? 0 }];
+      }),
+      requests: dev.requests.slice(-120).flatMap((q) => {
+        const e = q as Record<string, unknown>;
+        const url = str(e.url, 600);
+        if (!url) return [];
+        const failed = str(e.failed, 200);
+        const sent = str(e.sent, 1200);
+        const body = str(e.body, 2400);
+        const ms = num(e.ms);
+        const bytes = num(e.bytes);
+        return [
+          {
+            method: str(e.method, 10) || "GET",
+            url,
+            type: str(e.type, 30) || "Other",
+            status: num(e.status) ?? null,
+            ...(failed ? { failed } : {}),
+            ...(ms !== undefined ? { ms } : {}),
+            ...(bytes !== undefined ? { bytes } : {}),
+            ...(sent ? { sent } : {}),
+            ...(body ? { body } : {}),
+            at: num(e.at) ?? 0,
+          },
+        ];
+      }),
+    };
   }
   return out;
 }

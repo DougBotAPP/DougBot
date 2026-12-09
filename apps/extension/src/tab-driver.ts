@@ -35,6 +35,8 @@ export type TabAction =
   | { kind: "scroll"; direction: "up" | "down" | "left" | "right"; pixels: number }
   | { kind: "pause"; ms: number };
 
+import { createDevtoolsLog, DATA_TYPES, type DevtoolsRead } from "./devtools-log";
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const MAX_LINES = 2500;
 
@@ -43,21 +45,65 @@ const send = <T = Record<string, unknown>>(tabId: number, method: string, params
 
 /** The tab's own requests, from the debugger's `Network.*` events (enabled once per tab). */
 const network = createNetworkWatch();
+/** What the tab's DevTools would show: console errors and the requests (`devtools`, for an agent testing it). */
+const devlog = createDevtoolsLog();
 const watching = new Set<number>();
 let listening = false;
 async function watchNetwork(tabId: number) {
   if (!listening && chrome.debugger.onEvent) {
     listening = true;
     chrome.debugger.onEvent.addListener((source, method, params) => {
-      if (source.tabId !== undefined) network.event(source.tabId, method, params, performance.now());
+      if (source.tabId === undefined) return;
+      const now = performance.now();
+      network.event(source.tabId, method, params, now);
+      devlog.event(source.tabId, method, params, now);
     });
   }
   if (watching.has(tabId)) return;
   watching.add(tabId);
-  // An older Chrome or a page the debugger can't watch: the settle goes on the DOM alone.
-  await send(tabId, "Network.enable", { maxTotalBufferSize: 0, maxResourceBufferSize: 0 }).catch(() => {
-    watching.delete(tabId);
-  });
+  devlog.watched(tabId, performance.now());
+  // An older Chrome or a page the debugger can't watch: the settle goes on the DOM alone. Answers are kept a while
+  // (up to 1 MB each, 10 MB in all) so an agent testing the page can read what the API sent.
+  await send(tabId, "Network.enable", { maxTotalBufferSize: 10_000_000, maxResourceBufferSize: 1_000_000 }).catch(
+    () => {
+      watching.delete(tabId);
+    },
+  );
+  await send(tabId, "Runtime.enable").catch(() => undefined);
+  await send(tabId, "Log.enable").catch(() => undefined);
+}
+
+/**
+ * The tab's console and requests since it began to be watched, as DevTools shows them; with `bodies`, the answers of
+ * the newest data requests (JSON and text only, cut and with secrets masked).
+ */
+export async function devtools(
+  tabId: number,
+  opts: { filter?: string; bodies?: boolean },
+): Promise<DevtoolsRead & { watchedMs: number }> {
+  await watchNetwork(tabId);
+  const now = performance.now();
+  const read = devlog.read(tabId, opts.filter);
+  if (opts.bodies) {
+    const wanted = read.requests
+      .filter((r) => DATA_TYPES.has(r.type) && r.status !== null && r.body === undefined && !r.failed)
+      .filter((r) => !r.mime || /json|text|xml|javascript/i.test(r.mime))
+      .slice(-12);
+    for (const r of wanted) {
+      const out = await send<{ body: string; base64Encoded: boolean }>(tabId, "Network.getResponseBody", {
+        requestId: r.id,
+      }).catch(() => null);
+      if (out && !out.base64Encoded) devlog.setBody(tabId, r.id, out.body);
+    }
+  }
+  const fresh = devlog.read(tabId, opts.filter);
+  const rel = (at: number) => Math.round(at - fresh.since);
+  return {
+    since: 0,
+    watchedMs: Math.round(now - fresh.since),
+    console: fresh.console.slice(-80).map((c) => ({ ...c, at: rel(c.at) })),
+    requests: fresh.requests.slice(-120).map((r) => ({ ...r, at: rel(r.at) })),
+  };
 }
 
 /** The isolated world of each tab's current document. */
@@ -113,9 +159,12 @@ export const forgetTab = (tabId: number) => {
   worlds.delete(tabId);
   watching.delete(tabId);
   network.forget(tabId);
+  devlog.forget(tabId);
 };
 
 export async function look(tabId: number): Promise<Snapshot> {
+  // From the first look on, the tab's console and requests are kept for `devtools`.
+  await watchNetwork(tabId);
   return run(tabId, snapshotPage, MAX_LINES);
 }
 
