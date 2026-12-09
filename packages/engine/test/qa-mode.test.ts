@@ -22,7 +22,9 @@ test("a QA request from the panel is stored as meta.qa and read by the agent as:
   expect(row?.meta).toMatchObject({ fromBrowser: true, qa: true });
   const line = attachedLine({ meta: row?.meta ?? {} });
   expect(line).toContain(QA_MODE_NOTE);
-  expect(QA_MODE_NOTE).toContain("create_artifact");
+  // A QA agent's method: plan first, verify every step itself, reproduce before reporting, report honestly.
+  for (const part of ["test plan", "Reproduce before you report", "never trust", "create_artifact", "create_issue"])
+    expect(QA_MODE_NOTE.toLowerCase()).toContain(part.toLowerCase());
 });
 
 test("QA only with the panel's own message: not from elsewhere, not without the flag", async () => {
