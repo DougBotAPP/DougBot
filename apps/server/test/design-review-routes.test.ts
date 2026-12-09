@@ -84,7 +84,7 @@ test("a piece shows as its post: its slides counted, the Gestão client's name a
   const deps = t.engine.videoReviews;
   await deps.db
     .insert(schema.portalClients)
-    .values({ orgId, client: "elmx", name: "ELMX Capital", handle: "@elmxcapital" });
+    .values({ orgId, client: "norte", name: "Norte Capital", handle: "@nortecapital" });
   const actor = { type: "agent" as const, agentId, channelId, runId: null };
   const slides = await Promise.all(
     ["01.png", "02.png", "03.png"].map((name) =>
@@ -101,7 +101,7 @@ test("a piece shows as its post: its slides counted, the Gestão client's name a
   const forClient = await sendDesignForReview(deps, run, {
     pages: slides.map((s) => s.id),
     title: "Carrossel",
-    portalClient: "ELMX",
+    portalClient: "Norte",
   });
   // A client named by the agent alone has no handle; nobody named: the apps say an Instagram user.
   const named = await sendDesignForReview(deps, run, { pages: [slides[0]?.id ?? ""], title: "Post", client: "Aurora" });
@@ -113,7 +113,7 @@ test("a piece shows as its post: its slides counted, the Gestão client's name a
   const of = (id: string) => reviews.find((r) => r.id === id);
   expect(of(forClient.review.id)).toMatchObject({
     pageCount: 3,
-    account: { name: "ELMX Capital", handle: "elmxcapital" },
+    account: { name: "Norte Capital", handle: "nortecapital" },
   });
   expect(of(named.review.id)).toMatchObject({ pageCount: 1, account: { name: "Aurora", handle: null } });
   expect(of(nobody.review.id)).toMatchObject({ pageCount: 1, account: null });

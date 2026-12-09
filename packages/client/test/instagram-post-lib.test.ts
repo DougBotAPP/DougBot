@@ -4,9 +4,9 @@ import { feedAspect, igInitials, postActions, postProfile, showsAsPost } from ".
 // A design piece in a conversation is the post it becomes, the same on the web and the phone.
 
 test("the profile: the Gestão client's handle and name, else the client named, else an Instagram user", () => {
-  expect(postProfile({ account: { name: "ELMX Capital", handle: "elmxcapital" } }, "Usuário do Instagram")).toEqual({
-    name: "ELMX Capital",
-    handle: "elmxcapital",
+  expect(postProfile({ account: { name: "Norte Capital", handle: "nortecapital" } }, "Usuário do Instagram")).toEqual({
+    name: "Norte Capital",
+    handle: "nortecapital",
   });
   expect(postProfile({ account: { name: "Aurora", handle: null } }, "Usuário do Instagram")).toEqual({
     name: "Aurora",
@@ -16,7 +16,7 @@ test("the profile: the Gestão client's handle and name, else the client named, 
     name: "Usuário do Instagram",
     handle: "Usuário do Instagram",
   });
-  expect(igInitials("ELMX Capital")).toBe("EC");
+  expect(igInitials("Norte Capital")).toBe("NC");
   expect(igInitials("usuário do instagram")).toBe("UD");
 });
 

@@ -26,7 +26,7 @@ const PIECE = "11111111-2222-4333-8444-555555555552";
 const piece = (over: Partial<VideoReview> = {}): VideoReview => ({
   id: PIECE,
   medium: "design",
-  title: "Carrossel ELMX",
+  title: "Carrossel Norte",
   client: "",
   status: "in_review",
   version: 2,
@@ -34,14 +34,14 @@ const piece = (over: Partial<VideoReview> = {}): VideoReview => ({
   cover: "s1",
   coverVersion: 2,
   pageCount: 3,
-  account: { name: "ELMX Capital", handle: "elmxcapital" },
+  account: { name: "Norte Capital", handle: "nortecapital" },
   agent: { id: "agent-rosa", name: "Rosa", handle: "rosa" },
   channelId: ENG_ID,
   threadId: null,
   openNotes: 0,
   updatedAt: new Date().toISOString(),
   createdAt: new Date().toISOString(),
-  portal: { client: "elmx", afterApprove: "portal", caption: "Quem segue comprando casa nos EUA com juro alto?" },
+  portal: { client: "norte", afterApprove: "portal", caption: "Quem segue comprando casa nos EUA com juro alto?" },
   brief: "",
   links: [],
   versions: [],
@@ -88,8 +88,8 @@ const post = (name: string) => screen().getByRole("region", { name: `Prévia do 
 
 test("the piece shows as its post: the client's profile, every slide in order, the count and the caption", async () => {
   await open(piece());
-  const p = post("ELMX Capital");
-  expect(within(p).getAllByText("elmxcapital").length).toBeGreaterThan(0);
+  const p = post("Norte Capital");
+  expect(within(p).getAllByText("nortecapital").length).toBeGreaterThan(0);
   const slides = [...p.querySelectorAll(".ig-slide img")].map((img) => img.getAttribute("src"));
   expect(slides).toEqual([1, 2, 3].map((n) => `/pages/${PIECE}/2/${n}?w=720`));
   expect(within(p).getByText("1/3")).toBeTruthy();
@@ -108,7 +108,7 @@ test("a piece for nobody named is an Instagram user's post", async () => {
 
 test("Pedir ajuste opens the piece in Revisão; Aprovar decides it here", async () => {
   const { calls, router } = await open(piece());
-  const p = post("ELMX Capital");
+  const p = post("Norte Capital");
   await act(async () => fireEvent.click(within(p).getByRole("button", { name: "Aprovar" })));
   await settle(4);
   expect(calls).toEqual([`decide:${PIECE}:approve`]);
@@ -119,7 +119,7 @@ test("Pedir ajuste opens the piece in Revisão; Aprovar decides it here", async 
 
 test("with notes not yet sent, Aprovar waits in Revisão: only Pedir ajuste here", async () => {
   await open(piece({ openNotes: 2 }));
-  const p = post("ELMX Capital");
+  const p = post("Norte Capital");
   expect(within(p).queryByRole("button", { name: "Aprovar" })).toBeNull();
   expect(within(p).getByRole("button", { name: "Pedir ajuste" })).toBeTruthy();
   expect(within(p).getByText("V2 · 2 notas")).toBeTruthy();
