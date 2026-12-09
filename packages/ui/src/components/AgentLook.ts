@@ -7,14 +7,19 @@ export {
   AGENT_BOT_ACCESSORIES,
   AGENT_COLORS,
   AGENT_EYES,
+  AGENT_FIGURES,
+  AGENT_MATERIALS,
   AGENT_SHAPES,
   type AgentAccessory,
   type AgentAppearance,
   type AgentColor,
   type AgentEyes,
+  type AgentFigure,
   type AgentFullLook,
+  type AgentMaterial,
   type AgentShape,
   normalizeAppearance,
+  pickedLook,
 } from "@dougbot/tokens/look";
 
 /**

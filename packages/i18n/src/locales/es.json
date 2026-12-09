@@ -26924,6 +26924,34 @@
       "moeda": "Moneda",
       "hexagono": "Hexágono"
     },
+    "material": "Material",
+    "materials": {
+      "vidro": "Vidrio",
+      "pelucia": "Peluche",
+      "chapado": "Plano"
+    },
+    "figures": {
+      "balao": "Bocadillo",
+      "lampada": "Bombilla",
+      "foguete": "Cohete",
+      "nuvem": "Nube",
+      "cadeado": "Candado",
+      "trofeu": "Trofeo",
+      "lupa": "Lupa",
+      "engrenagem": "Engranaje",
+      "casa": "Casa",
+      "calendario": "Calendario",
+      "camera": "Cámara",
+      "coracao": "Corazón",
+      "estrela": "Estrella",
+      "gato": "Gato",
+      "xicara": "Taza",
+      "maleta": "Maletín",
+      "chama": "Llama",
+      "diamante": "Diamante",
+      "pino": "Chincheta",
+      "sino": "Campana"
+    },
     "eyesNames": {
       "round": "Redondos",
       "dots": "Puntos",

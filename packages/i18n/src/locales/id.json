@@ -25609,6 +25609,34 @@
       "moeda": "Koin",
       "hexagono": "Segi enam"
     },
+    "material": "Bahan",
+    "materials": {
+      "vidro": "Kaca",
+      "pelucia": "Boneka",
+      "chapado": "Datar"
+    },
+    "figures": {
+      "balao": "Balon kata",
+      "lampada": "Bohlam",
+      "foguete": "Roket",
+      "nuvem": "Awan",
+      "cadeado": "Gembok",
+      "trofeu": "Piala",
+      "lupa": "Kaca pembesar",
+      "engrenagem": "Roda gigi",
+      "casa": "Rumah",
+      "calendario": "Kalender",
+      "camera": "Kamera",
+      "coracao": "Hati",
+      "estrela": "Bintang",
+      "gato": "Kucing",
+      "xicara": "Cangkir",
+      "maleta": "Koper",
+      "chama": "Api",
+      "diamante": "Berlian",
+      "pino": "Paku pines",
+      "sino": "Lonceng"
+    },
     "eyesNames": {
       "round": "Bulat",
       "dots": "Titik",

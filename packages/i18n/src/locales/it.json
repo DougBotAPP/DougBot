@@ -27068,6 +27068,34 @@
       "moeda": "Moneta",
       "hexagono": "Esagono"
     },
+    "material": "Materiale",
+    "materials": {
+      "vidro": "Vetro",
+      "pelucia": "Peluche",
+      "chapado": "Piatto"
+    },
+    "figures": {
+      "balao": "Fumetto",
+      "lampada": "Lampadina",
+      "foguete": "Razzo",
+      "nuvem": "Nuvola",
+      "cadeado": "Lucchetto",
+      "trofeu": "Trofeo",
+      "lupa": "Lente",
+      "engrenagem": "Ingranaggio",
+      "casa": "Casa",
+      "calendario": "Calendario",
+      "camera": "Fotocamera",
+      "coracao": "Cuore",
+      "estrela": "Stella",
+      "gato": "Gatto",
+      "xicara": "Tazza",
+      "maleta": "Valigetta",
+      "chama": "Fiamma",
+      "diamante": "Diamante",
+      "pino": "Puntina",
+      "sino": "Campanella"
+    },
     "eyesNames": {
       "round": "Tondi",
       "dots": "Puntini",

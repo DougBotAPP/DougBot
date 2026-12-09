@@ -8,7 +8,13 @@
  *    else one of `FIGURAS_SEM_OFICIO` by its handle's hash; its color from `CORES_LIVRES` and its eyes from its
  *    handle's hash. Never green, never a mouth, never the drawer's bare squircle (docs/adr/doug-0083-bot-alive.md).
  */
-import type { AgentAccessory, AgentAppearance, AgentEyes } from "@dougbot/tokens/look";
+import {
+  type AgentAccessory,
+  type AgentAppearance,
+  type AgentEyes,
+  type AgentFullLook,
+  pickedLook,
+} from "@dougbot/tokens/look";
 import { gradientOf } from "../agent/engine.js";
 import DougBot, {
   type DougBotAcessorio,
@@ -127,7 +133,10 @@ export interface AgenteParaBot {
   role?: string | null;
   /** `right_hand`: the team's right hand (ADR 0137), the Doug whatever its name. */
   builtin?: string | null;
-  /** The look picked for it: with a `shape`, the bot is drawn as picked (the Doug stays the Doug). */
+  /**
+   * The look picked for it: with a `shape` or a `figure`, the bot is drawn as picked (the Doug stays the Doug); its
+   * `material` holds either way.
+   */
   look?: AgentAppearance | null;
 }
 
@@ -161,7 +170,7 @@ export function corDoLook(color: AgentAppearance["color"]): string {
  * The look a free bot already has, in the picker's words: where the picker starts, so the first pick changes only
  * what was picked. The Doug and the team's bots start from their own form and color too.
  */
-export function lookDoBot(a: AgenteParaBot): Required<AgentAppearance> {
+export function lookDoBot(a: AgenteParaBot): AgentFullLook & Required<Pick<AgentAppearance, "shape">> {
   const b = botDoAgente({ ...a, look: null });
   const f = b.bot ? DougBot.TIME[b.bot] : null;
   const forma = (f ? f.forma : b.forma) ?? "squircle";
@@ -169,6 +178,8 @@ export function lookDoBot(a: AgenteParaBot): Required<AgentAppearance> {
   const acessorio = f ? f.acessorio : b.acessorio;
   return {
     shape: forma === "cabeca" ? "squircle" : forma,
+    ...(b.figura ? { figure: b.figura } : {}),
+    ...(a.look?.material ? { material: a.look.material } : {}),
     color: corDoBot(b).toLowerCase() as `#${string}`,
     eyes: (Object.entries(OLHOS_DO_LOOK).find(([, o]) => o === olhos)?.[0] ?? "round") as AgentEyes,
     accessory: (Object.entries(ACESSORIO_DO_LOOK).find(([, o]) => o === acessorio)?.[0] ?? "none") as AgentAccessory,
@@ -180,19 +191,24 @@ export function botDoAgente(a: AgenteParaBot): DougBotOpcoes {
   const nome = plain(a.name);
   const handle = plain(a.handle ?? "");
   const time = a.builtin === "right_hand" ? "doug" : (BOTS_DO_TIME[handle] ?? BOTS_DO_TIME[nome]);
+  // The Doug is the product's mark: his piece of green glass, whatever look was stored.
   if (time === "doug") return { bot: time };
   const look = a.look;
-  if (look?.shape) {
+  const material = look?.material ? { materialDoKit: look.material } : {};
+  if (look && pickedLook(look)) {
     const acessorio = look.accessory ? ACESSORIO_DO_LOOK[look.accessory] : undefined;
     return {
-      forma: look.shape,
+      // A figure is drawn by the kit over the drawer's squircle (the SVG drawer and the emails keep `forma`).
+      forma: look.figure ? "squircle" : (look.shape ?? "squircle"),
+      ...(look.figure ? { figura: look.figure } : {}),
       cor: corDoLook(look.color),
       olhos: OLHOS_DO_LOOK[look.eyes ?? "round"],
       ...(acessorio ? { acessorio } : {}),
+      ...material,
       sorriso: false,
     };
   }
-  if (time) return { bot: time };
+  if (time) return { bot: time, ...material };
   const texto = plain(`${a.role ?? ""} ${handle.replace(/[-_]/g, " ")} ${nome}`);
   const forma = OFICIOS.find((o) => o.palavras.test(texto))?.forma;
   const h = hash(handle || nome);
@@ -205,6 +221,7 @@ export function botDoAgente(a: AgenteParaBot): DougBotOpcoes {
   return {
     forma: forma ?? "squircle",
     ...(figura ? { figura } : {}),
+    ...material,
     cor: CORES_LIVRES[h % CORES_LIVRES.length],
     olhos: OLHOS[(h >>> 4) % OLHOS.length],
     sorriso: false,

@@ -166,6 +166,8 @@ export function AgentNewScreen({ channel }: { channel?: string | undefined }) {
             eyes: look.eyes,
             ...(look.accessory !== "none" ? { accessory: look.accessory } : {}),
             ...(look.shape ? { shape: look.shape } : {}),
+            ...(look.figure ? { figure: look.figure } : {}),
+            ...(look.material ? { material: look.material } : {}),
             ...(trimmedName ? { name: trimmedName } : {}),
             ...(handle ? { handle } : {}),
             ...(role.trim() ? { role: role.trim() } : {}),

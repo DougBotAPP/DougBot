@@ -97,16 +97,21 @@ export {
   AGENT_BOT_ACCESSORIES,
   AGENT_COLORS,
   AGENT_EYES,
+  AGENT_FIGURES,
+  AGENT_MATERIALS,
   AGENT_SHAPES,
   type AgentAccessory,
   type AgentAppearance,
   type AgentColor,
   type AgentEyes,
+  type AgentFigure,
   type AgentFullLook,
+  type AgentMaterial,
   type AgentShape,
   agentGradient,
   appearanceStyle,
   normalizeAppearance,
+  pickedLook,
   randomAppearance,
 } from "./components/AgentLook";
 export { AgentSticker, type AgentStickerProps } from "./components/AgentSticker";
@@ -129,6 +134,7 @@ export {
   botEstado,
 } from "./components/Avatar";
 export { BotFace } from "./components/BotFace";
+export { BotPortrait, portraitKey, resetBotPortraits, seedBotPortrait } from "./components/BotPortrait";
 export { BotVivo, type BotVivoProps, botVivoPaused, FIGURA_DA_FORMA, opcoesDoBot } from "./components/BotVivo";
 export {
   BRAIN_ICONS,

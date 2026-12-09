@@ -5,7 +5,17 @@
  *
  * Pure (no React Native): unit-tested.
  */
-import type { AgentAccessory, AgentAppearance, AgentColor, AgentEyes, AgentShape } from "@dougbot/tokens/look";
+import {
+  AGENT_FIGURES,
+  AGENT_MATERIALS,
+  type AgentAccessory,
+  type AgentAppearance,
+  type AgentColor,
+  type AgentEyes,
+  type AgentFigure,
+  type AgentMaterial,
+  type AgentShape,
+} from "@dougbot/tokens/look";
 import { type EstadoDoKit, kitFaceSpec, kitSvg } from "@dougbot/ui/brand/bot-kit";
 import DougBot, { type DougBotEstado, type DougBotOpcoes } from "@dougbot/ui/brand/dougbot-avatar";
 import {
@@ -31,20 +41,37 @@ export interface AgenteParaBot {
   /** When there is no name (a look being picked, a sample): a steady key for the free bot. */
   id?: string | null;
   /** The look picked for it (the web's picker): with a `shape`, the bot is drawn as picked (the Doug stays the Doug). */
-  look?: { shape?: string; color?: string; eyes?: string; accessory?: string } | null;
+  look?: {
+    shape?: string;
+    figure?: string;
+    material?: string;
+    color?: string;
+    eyes?: string;
+    accessory?: string;
+  } | null;
 }
+
+const oneOf = <T extends string>(list: readonly T[], v: string | undefined): T | undefined =>
+  v && (list as readonly string[]).includes(v) ? (v as T) : undefined;
 
 /** Resolves an agent to its shared DougBot options using `@dougbot/ui/brand/dougbot-time`. */
 export function botDoAgente(a: AgenteParaBot): DougBotOpcoes {
+  const figure = oneOf<AgentFigure>(AGENT_FIGURES, a.look?.figure);
+  const material = oneOf<AgentMaterial>(AGENT_MATERIALS, a.look?.material);
+  // A form or a figure draws the bot as picked; a material alone keeps the bot the agent is, in that material.
   const look: AgentAppearance | null =
-    a.look?.shape && FORMAS.includes(a.look.shape)
+    (a.look?.shape && FORMAS.includes(a.look.shape)) || figure
       ? {
-          shape: a.look.shape as AgentShape,
-          ...(a.look.color ? { color: a.look.color as AgentColor } : {}),
-          ...(a.look.eyes ? { eyes: a.look.eyes as AgentEyes } : {}),
-          ...(a.look.accessory ? { accessory: a.look.accessory as AgentAccessory } : {}),
+          shape: (a.look?.shape && FORMAS.includes(a.look.shape) ? a.look.shape : "squircle") as AgentShape,
+          ...(figure ? { figure } : {}),
+          ...(material ? { material } : {}),
+          ...(a.look?.color ? { color: a.look.color as AgentColor } : {}),
+          ...(a.look?.eyes ? { eyes: a.look.eyes as AgentEyes } : {}),
+          ...(a.look?.accessory ? { accessory: a.look.accessory as AgentAccessory } : {}),
         }
-      : null;
+      : material
+        ? { material }
+        : null;
   return botDoAgenteUi({
     name: a.name || a.id || "bot",
     handle: a.handle,

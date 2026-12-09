@@ -1,0 +1,111 @@
+/**
+ * The look's material and the kit's free figures (docs/adr/doug-0083-bot-alive.md, addendum 2026-12-09): stored on the
+ * look, read by the drawing, and kept at rest where a face may not move (the still portrait, never the flat SVG).
+ */
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { setupDom } from "../testing/dom";
+
+setupDom();
+// A canvas that answers for 2D, as a browser's: happy-dom has none, and a face with no canvas is the SVG by design.
+// WebGL stays absent, as on a processor-drawn screen.
+let restoreCanvas = () => {};
+beforeAll(() => {
+  const canvasProto = Object.getPrototypeOf(document.createElement("canvas")) as {
+    getContext: (kind: string) => unknown;
+  };
+  const real = canvasProto.getContext;
+  canvasProto.getContext = (kind: string) => (kind === "2d" ? {} : null);
+  resetCanDrawPortraits();
+  restoreCanvas = () => {
+    canvasProto.getContext = real;
+    resetCanDrawPortraits();
+  };
+});
+afterAll(() => restoreCanvas());
+
+import { AGENT_FIGURES, AGENT_MATERIALS, normalizeAppearance, pickedLook } from "@dougbot/tokens/look";
+import { cleanup, render } from "@testing-library/react";
+import { createElement } from "react";
+import { FIGURAS_LIVRES as KIT_FIGURES } from "../src/brand/dougbot-avatares.js";
+import { botDoAgente, lookDoBot } from "../src/brand/dougbot-time";
+import { Avatar } from "../src/components/Avatar";
+import { BotPortrait, portraitKey, resetBotPortraits, seedBotPortrait } from "../src/components/BotPortrait";
+import { resetCanDrawPortraits } from "../src/person/PersonPortrait";
+
+afterEach(() => {
+  cleanup();
+  resetBotPortraits();
+  delete document.documentElement.dataset.desktop;
+});
+
+describe("a look's material and figure", () => {
+  test("the figures offered are exactly the kit's free figures, the materials the kit's three", () => {
+    expect([...AGENT_FIGURES].sort()).toEqual(KIT_FIGURES.map((f) => f.id).sort() as never);
+    expect([...AGENT_MATERIALS]).toEqual(["vidro", "pelucia", "chapado"]);
+  });
+
+  test("only known values survive; a figure counts as a look picked by hand, a material alone does not", () => {
+    expect(normalizeAppearance({ figure: "gato", material: "pelucia" })).toMatchObject({
+      figure: "gato",
+      material: "pelucia",
+    });
+    const odd = normalizeAppearance({ figure: "dragao", material: "ouro" });
+    expect(odd.figure).toBeUndefined();
+    expect(odd.material).toBeUndefined();
+    expect(pickedLook({ figure: "gato" })).toBe(true);
+    expect(pickedLook({ shape: "torre" })).toBe(true);
+    expect(pickedLook({ material: "pelucia" })).toBe(false);
+  });
+
+  test("a figure draws the bot as picked; a material holds for a team's bot and a free one, never for the Doug", () => {
+    const cat = botDoAgente({
+      name: "Ana",
+      look: { shape: "squircle", figure: "gato", color: "rose", material: "pelucia" },
+    });
+    expect(cat.figura).toBe("gato");
+    expect(cat.forma).toBe("squircle");
+    expect(cat.materialDoKit).toBe("pelucia");
+
+    const rosa = botDoAgente({ name: "Rosa", handle: "rosa", look: { material: "chapado" } });
+    expect(rosa.bot).toBe("rosa");
+    expect(rosa.materialDoKit).toBe("chapado");
+
+    expect(botDoAgente({ name: "Livre", handle: "livre", look: { material: "pelucia" } }).materialDoKit).toBe(
+      "pelucia",
+    );
+    expect(botDoAgente({ name: "Doug", handle: "doug", look: { material: "pelucia" } })).toEqual({ bot: "doug" });
+  });
+
+  test("the picker starts from the figure an agent already has", () => {
+    const start = lookDoBot({ name: "clara", handle: "clara", role: "Agenda e lembretes" });
+    expect(start.figure).toBe("calendario");
+  });
+});
+
+describe("a face at rest keeps its material (BotPortrait)", () => {
+  test("the desktop app at rest draws the kit's still picture, never the flat SVG once it is ready", () => {
+    document.documentElement.dataset.desktop = "mac";
+    const bot = botDoAgente({ name: "Rosa", handle: "rosa" });
+    // happy-dom draws nothing: the picture the kit would make is put in place, as a page that already drew it.
+    const key = portraitKey(bot, { estado: "ok", px: 36, fundo: "escuro", material: "vidro", dpr: 1 });
+    seedBotPortrait(key, { src: "data:image/png;base64,AAAA", left: -4, top: -4, width: 44, height: 44 });
+    const view = render(createElement(Avatar, { kind: "agent", name: "Rosa", who: { name: "Rosa", handle: "rosa" } }));
+    const still = view.container.querySelector(".ac-bot--retrato");
+    expect(still).toBeTruthy();
+    expect(view.container.querySelectorAll("canvas").length).toBe(0);
+    const img = view.container.querySelector(".ac-bot__retrato > img");
+    expect(img?.getAttribute("src")).toBe("data:image/png;base64,AAAA");
+  });
+
+  test("until the picture is drawn (or where the kit can't draw) the face is the same figure in SVG", () => {
+    const view = render(createElement(BotPortrait, { bot: { bot: "sony" } }));
+    expect(view.container.querySelector(".ac-bot--retrato .ac-bot")).toBeTruthy();
+    expect(view.container.querySelector(".ac-bot__retrato")).toBeNull();
+  });
+
+  test("a different material is a different picture", () => {
+    const bot = botDoAgente({ name: "Rosa", handle: "rosa" });
+    const o = { estado: "ok" as const, px: 36, fundo: "escuro" as const, dpr: 2 };
+    expect(portraitKey(bot, { ...o, material: "vidro" })).not.toBe(portraitKey(bot, { ...o, material: "pelucia" }));
+  });
+});

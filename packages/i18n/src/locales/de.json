@@ -26256,6 +26256,34 @@
       "moeda": "Münze",
       "hexagono": "Sechseck"
     },
+    "material": "Material",
+    "materials": {
+      "vidro": "Glas",
+      "pelucia": "Plüsch",
+      "chapado": "Flach"
+    },
+    "figures": {
+      "balao": "Sprechblase",
+      "lampada": "Glühbirne",
+      "foguete": "Rakete",
+      "nuvem": "Wolke",
+      "cadeado": "Vorhängeschloss",
+      "trofeu": "Pokal",
+      "lupa": "Lupe",
+      "engrenagem": "Zahnrad",
+      "casa": "Haus",
+      "calendario": "Kalender",
+      "camera": "Kamera",
+      "coracao": "Herz",
+      "estrela": "Stern",
+      "gato": "Katze",
+      "xicara": "Tasse",
+      "maleta": "Aktentasche",
+      "chama": "Flamme",
+      "diamante": "Diamant",
+      "pino": "Stecknadel",
+      "sino": "Glocke"
+    },
     "eyesNames": {
       "round": "Rund",
       "dots": "Punkte",

@@ -18,6 +18,10 @@ export interface AgentLookInput {
   photo?: string | null;
   /** The DougBot form picked for it: with one, the bot is drawn as picked (form, color, eyes, accessory). */
   shape?: string;
+  /** A free figure of the kit picked for it, drawn instead of `shape`. */
+  figure?: string;
+  /** The body's material picked for it: glass, plush or flat. */
+  material?: string;
 }
 
 /**
@@ -39,6 +43,8 @@ export function rememberAgentLooks(list: Iterable<{ id: string } & AgentLookInpu
       ...(a.builtin ? { builtin: a.builtin } : {}),
       ...(a.photo ? { photo: a.photo } : {}),
       ...(a.shape ? { shape: a.shape } : {}),
+      ...(a.figure ? { figure: a.figure } : {}),
+      ...(a.material ? { material: a.material } : {}),
     });
 }
 

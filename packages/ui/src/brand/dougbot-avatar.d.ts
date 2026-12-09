@@ -1,6 +1,6 @@
 /** Types for dougbot-avatar.js, the DougBot identity's avatar drawer (SVG by code, no images). */
 
-import type { FiguraLivre } from "./dougbot-avatares.js";
+import type { FiguraLivre, MaterialDoKit } from "./dougbot-avatares.js";
 
 export type DougBotNome = "doug" | "rosa" | "sony" | "mark" | "chess" | "kiara" | "junin";
 export type DougBotEstado = "ok" | "trabalhando" | "pedindo" | "terminou" | "dormindo";
@@ -48,6 +48,11 @@ export interface DougBotOpcoes {
    * `stillFaceSpec`). This SVG drawer doesn't know them and keeps drawing `forma`.
    */
   figura?: FiguraLivre;
+  /**
+   * The avatar kit's material for this bot (glass, plush or flat), the one its look picked: read by the kit's drawing
+   * (`BotVivo`, the still portrait). This SVG drawer doesn't know it (its own `material` is the Doug's head).
+   */
+  materialDoKit?: MaterialDoKit;
   cor?: string;
   olhos?: DougBotOlhos;
   acessorio?: DougBotAcessorio;

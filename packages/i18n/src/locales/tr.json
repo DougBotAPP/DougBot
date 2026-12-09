@@ -26186,6 +26186,34 @@
       "moeda": "Madeni para",
       "hexagono": "Altıgen"
     },
+    "material": "Malzeme",
+    "materials": {
+      "vidro": "Cam",
+      "pelucia": "Pelüş",
+      "chapado": "Düz"
+    },
+    "figures": {
+      "balao": "Konuşma balonu",
+      "lampada": "Ampul",
+      "foguete": "Roket",
+      "nuvem": "Bulut",
+      "cadeado": "Asma kilit",
+      "trofeu": "Kupa",
+      "lupa": "Büyüteç",
+      "engrenagem": "Dişli",
+      "casa": "Ev",
+      "calendario": "Takvim",
+      "camera": "Kamera",
+      "coracao": "Kalp",
+      "estrela": "Yıldız",
+      "gato": "Kedi",
+      "xicara": "Fincan",
+      "maleta": "Evrak çantası",
+      "chama": "Alev",
+      "diamante": "Elmas",
+      "pino": "Raptiye",
+      "sino": "Zil"
+    },
     "eyesNames": {
       "round": "Yuvarlak",
       "dots": "Noktalar",

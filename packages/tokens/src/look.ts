@@ -40,15 +40,59 @@ const ALL_ACCESSORIES: readonly AgentAccessory[] = [...AGENT_ACCESSORIES, ...AGE
 export const AGENT_SHAPES = ["squircle", "quadrado", "petala", "monitor", "torre", "moeda", "hexagono"] as const;
 export type AgentShape = (typeof AGENT_SHAPES)[number];
 
+/**
+ * The avatar kit's free figures (`FiguraLivre` in `@dougbot/ui`'s `dougbot-avatares.js`): a look with one draws that
+ * figure instead of `shape`'s. The team's six figures are `AGENT_SHAPES` already (the kit draws each form as the figure
+ * of its trade), so they are not repeated here.
+ */
+export const AGENT_FIGURES = [
+  "balao",
+  "lampada",
+  "foguete",
+  "nuvem",
+  "cadeado",
+  "trofeu",
+  "lupa",
+  "engrenagem",
+  "casa",
+  "calendario",
+  "camera",
+  "coracao",
+  "estrela",
+  "gato",
+  "xicara",
+  "maleta",
+  "chama",
+  "diamante",
+  "pino",
+  "sino",
+] as const;
+export type AgentFigure = (typeof AGENT_FIGURES)[number];
+
+/**
+ * What the bot's body is made of (`MaterialDoKit`): glass, plush or flat. Left out: glass. Where a device can't draw
+ * glass or plush, or the page holds too many living faces, the kit draws it flat by itself.
+ */
+export const AGENT_MATERIALS = ["vidro", "pelucia", "chapado"] as const;
+export type AgentMaterial = (typeof AGENT_MATERIALS)[number];
+
 export interface AgentAppearance {
   color?: AgentColor;
   eyes?: AgentEyes;
   accessory?: AgentAccessory;
   shape?: AgentShape;
+  /** A free figure of the kit, drawn instead of `shape` (which an editor still sends, `squircle`, for older apps). */
+  figure?: AgentFigure;
+  /** The body's material; it holds whether or not a form was picked. */
+  material?: AgentMaterial;
 }
 
-/** A look as the editors hold it: color, eyes and accessory always there, the form once one is picked. */
-export type AgentFullLook = Required<Omit<AgentAppearance, "shape">> & { shape?: AgentShape };
+/** A look as the editors hold it: color, eyes and accessory always there, the form, figure and material once picked. */
+export type AgentFullLook = Required<Omit<AgentAppearance, "shape" | "figure" | "material">> & {
+  shape?: AgentShape;
+  figure?: AgentFigure;
+  material?: AgentMaterial;
+};
 
 const pick = <T extends string>(list: readonly T[], v: unknown): T | undefined =>
   typeof v === "string" && (list as readonly string[]).includes(v) ? (v as T) : undefined;
@@ -63,5 +107,10 @@ export function normalizeAppearance(raw: unknown): AgentAppearance {
     eyes: pick(AGENT_EYES, o.eyes),
     accessory: pick(ALL_ACCESSORIES, o.accessory),
     ...(pick(AGENT_SHAPES, o.shape) ? { shape: pick(AGENT_SHAPES, o.shape) } : {}),
+    ...(pick(AGENT_FIGURES, o.figure) ? { figure: pick(AGENT_FIGURES, o.figure) } : {}),
+    ...(pick(AGENT_MATERIALS, o.material) ? { material: pick(AGENT_MATERIALS, o.material) } : {}),
   };
 }
+
+/** Whether a look was picked for the bot (a form or a figure): it draws as picked, not from the agent's trade. */
+export const pickedLook = (a: AgentAppearance | null | undefined): boolean => Boolean(a?.shape || a?.figure);

@@ -46,6 +46,31 @@ export const AGENT_LOOK = {
   ],
   // The DougBot's forms: a look with a shape was picked for the bot and draws as picked (packages/tokens/src/look.ts).
   shapes: ["squircle", "quadrado", "petala", "monitor", "torre", "moeda", "hexagono"],
+  // The avatar kit's free figures and the body's materials (packages/tokens/src/look.ts, `AGENT_FIGURES`,
+  // `AGENT_MATERIALS`): a figure draws instead of the shape, a material holds for any look.
+  figures: [
+    "balao",
+    "lampada",
+    "foguete",
+    "nuvem",
+    "cadeado",
+    "trofeu",
+    "lupa",
+    "engrenagem",
+    "casa",
+    "calendario",
+    "camera",
+    "coracao",
+    "estrela",
+    "gato",
+    "xicara",
+    "maleta",
+    "chama",
+    "diamante",
+    "pino",
+    "sino",
+  ],
+  materials: ["vidro", "pelucia", "chapado"],
 } as const;
 
 /** A custom color picked in "Personalizar": "#rrggbb", stored lowercase in the same field as a preset name. */
@@ -56,6 +81,8 @@ export interface AgentAppearance {
   eyes: (typeof AGENT_LOOK.eyes)[number];
   accessory: (typeof AGENT_LOOK.accessories)[number];
   shape?: (typeof AGENT_LOOK.shapes)[number];
+  figure?: (typeof AGENT_LOOK.figures)[number];
+  material?: (typeof AGENT_LOOK.materials)[number];
 }
 
 /** A look as it is sent, checked by `validateAppearance`. */
@@ -64,6 +91,8 @@ export interface AppearanceInput {
   eyes?: unknown;
   accessory?: unknown;
   shape?: unknown;
+  figure?: unknown;
+  material?: unknown;
 }
 
 export function validateAppearance(input: AppearanceInput): AgentAppearance {
@@ -81,6 +110,8 @@ export function validateAppearance(input: AppearanceInput): AgentAppearance {
     eyes: pick(input.eyes, AGENT_LOOK.eyes, "eyes"),
     accessory: pick(input.accessory ?? "none", AGENT_LOOK.accessories, "accessory"),
     ...(input.shape == null ? {} : { shape: pick(input.shape, AGENT_LOOK.shapes, "shape") }),
+    ...(input.figure == null ? {} : { figure: pick(input.figure, AGENT_LOOK.figures, "figure") }),
+    ...(input.material == null ? {} : { material: pick(input.material, AGENT_LOOK.materials, "material") }),
   };
 }
 

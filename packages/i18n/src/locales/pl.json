@@ -27750,6 +27750,34 @@
       "moeda": "Moneta",
       "hexagono": "Sześciokąt"
     },
+    "material": "Materiał",
+    "materials": {
+      "vidro": "Szkło",
+      "pelucia": "Plusz",
+      "chapado": "Płaski"
+    },
+    "figures": {
+      "balao": "Dymek",
+      "lampada": "Żarówka",
+      "foguete": "Rakieta",
+      "nuvem": "Chmura",
+      "cadeado": "Kłódka",
+      "trofeu": "Puchar",
+      "lupa": "Lupa",
+      "engrenagem": "Zębatka",
+      "casa": "Dom",
+      "calendario": "Kalendarz",
+      "camera": "Aparat",
+      "coracao": "Serce",
+      "estrela": "Gwiazda",
+      "gato": "Kot",
+      "xicara": "Filiżanka",
+      "maleta": "Teczka",
+      "chama": "Płomień",
+      "diamante": "Diament",
+      "pino": "Pinezka",
+      "sino": "Dzwonek"
+    },
     "eyesNames": {
       "round": "Okrągłe",
       "dots": "Kropki",

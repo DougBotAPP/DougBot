@@ -242,7 +242,14 @@ export const agents = pgTable(
      */
     mergeRepos: jsonb().$type<string[]>().notNull().default([]),
     /** Its look in the app (color, eyes, accessory from a fixed allow-list). Null = the default look. */
-    appearance: jsonb().$type<{ color: string; eyes: string; accessory: string }>(),
+    appearance: jsonb().$type<{
+      color: string;
+      eyes: string;
+      accessory: string;
+      shape?: string;
+      figure?: string;
+      material?: string;
+    }>(),
     /**
      * Its real photo (`/api/app/organizations/{orgId}/agents/{agentId}/photo/{hash}.{ext}`), like a person's; null: the drawn
      * look. A column of this instance's own (`EXTRA_COLUMNS`), outside the numbered migrations.
