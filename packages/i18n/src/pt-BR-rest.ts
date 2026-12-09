@@ -6722,6 +6722,8 @@ export const ptBRRest = {
     reportsTo: "Responde a",
     reportsToNobody: "Ninguém",
     ai: "IA",
+    /** Where the agent's AI runs: the account it is signed in as ("Gemini (edit@zim…)"). */
+    account: "Conta",
     today: "Hoje",
     todayNone: "Nada hoje ainda.",
     /** A task of today that ended: "entregue às 15:10". */
@@ -21824,6 +21826,11 @@ export const ptBRRest = {
     short: "Custa {{price}}, a carteira tem {{balance}}",
     generate: "Gerar",
     useInMedia: "Usar na Mídia",
+    making: "Gerando",
+    makingImage: "Gerando sua imagem",
+    makingVideo: "Gerando seu vídeo",
+    prevItem: "Anterior",
+    nextItem: "Próxima",
     viewerActions: "Ações da imagem",
     viewerVary: "Variar",
     viewerEdit: "Editar",

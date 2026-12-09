@@ -79,3 +79,14 @@ already published cannot be run again: bump the version.
   bring back `release = fix`.
 - The `.dmg`'s window is drawn by `apps/desktop/scripts/dmg-art.ts` (720×500, the team's bots in `apps/desktop/art/dmg`).
   Its layout was checked on Linux only; the first release shows it on a Mac.
+
+## Addendum 2026-12-09: downloads from the public mirror
+
+A person downloading the app from the site waited on this server passing a 400 MB `.dmg` on from the private release.
+Every release is also mirrored to the public `DougBotAPP/dougbot` Releases, so `GET /api/desktop/download/...` now
+answers a whole download with a redirect to GitHub's own address for the file there (`DESKTOP_DOWNLOADS_REPO`,
+`createDownloadMirror` in `apps/server/src/routes/desktop.ts`), when the mirror has the file with the private release's
+size. A file the mirror lacks (older builds, a mirror that hasn't run yet), a ranged request and a mirror that doesn't
+answer keep being streamed from here; `DESKTOP_DOWNLOADS_REPO=off` streams everything. The links the site and the apps
+hold don't change, and the checksums still come from the private release. The Electron updater's feed
+(`/api/desktop/electron-update/...`) is unchanged.

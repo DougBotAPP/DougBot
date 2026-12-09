@@ -13,7 +13,7 @@ type State = ReturnType<typeof seedState>;
 type Api = ReturnType<typeof createFakeApi>;
 
 const PNG = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
-const making = () => document.querySelector(".image-making") as HTMLElement | null;
+const making = () => document.querySelector(".gen-card__wait") as HTMLElement | null;
 const tile = () => document.querySelector(".artifact-cards > .artifact-tile[data-media]") as HTMLElement | null;
 const upload = (api: Api, dm: string, name: string) =>
   api.artifacts.upload(ORG_ID, new File([PNG], name, { type: "image/png" }), { channelId: dm });
@@ -56,8 +56,9 @@ describe("a picture an agent makes", () => {
     await ev({ type: "agent.step", ...run, tool: "image_generation" });
     await settle(3);
     expect(making()?.getAttribute("role")).toBe("status");
-    // What it makes, and the time so far ("0:00").
-    expect(making()?.textContent).toMatch(/^Criando a imagem…\d+:\d\d$/);
+    // The Doug in pixels over what it makes, said to a screen reader too (ADR doug-0011 addendum 2026-12-08).
+    expect(making()?.textContent).toBe("Gerando sua imagem");
+    expect(making()?.querySelector("canvas")).not.toBeNull();
     // The line under the last message says it in words too (docs/adr/doug-0055-redesign-vidro.md).
     expect(document.querySelector(".vd-inl__text")?.textContent).toContain("riando uma imagem");
 

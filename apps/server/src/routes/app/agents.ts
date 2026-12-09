@@ -25,6 +25,7 @@ import {
   canViewCost,
   checkCredential,
   checkEndpoint,
+  closeSetup,
   confirmSetupStep,
   createAgent,
   createAgentFromProposal,
@@ -2426,6 +2427,43 @@ export function agentRoutes(deps: AppDeps) {
       const actor = c.get("user").id;
       await confirmSetupStep(db, actor, orgId, agentId, step);
       // Another device of theirs, or another admin, ticks the row at once.
+      await publishAgentsChanged(adapters.pubsub, orgId);
+      const agent = await getAgent(db, orgId, agentId);
+      if (!agent) throw new NotFoundError("Agent not found");
+      const [seesCost, brains, viewer, old, origin] = await Promise.all([
+        canViewCost(db, actor, orgId),
+        agentBrainLines(db, actor, orgId, [agent]),
+        getMembership(db, actor, orgId),
+        oldHandlesByAgent(db, orgId),
+        marketplaceOriginForAgent(db, orgId, agent),
+      ]);
+      return c.json(
+        {
+          ...toAgent(agent, actor, seesCost, undefined, brains.get(agent.id), viewer, origin),
+          previousHandles: old.get(agent.id) ?? [],
+        },
+        200,
+      );
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "delete",
+      path: "/organizations/{orgId}/agents/{agentId}/setup",
+      tags,
+      security,
+      summary: "Close a new agent's setup checklist for good",
+      description:
+        "Its owner or whoever manages agents closed the checklist card (ADR 0155 §2, addendum 2026-12-08): it never shows again, on its page or in its chat, whatever steps are left. The steps stay as they were. Closing twice changes nothing.",
+      request: { params: AgentParams },
+      responses: { 200: json(Agent), ...errors },
+    }),
+    async (c) => {
+      const { orgId, agentId } = c.req.valid("param");
+      const actor = c.get("user").id;
+      await closeSetup(db, actor, orgId, agentId);
+      // Another device of theirs, or another admin, stops showing the card at once.
       await publishAgentsChanged(adapters.pubsub, orgId);
       const agent = await getAgent(db, orgId, agentId);
       if (!agent) throw new NotFoundError("Agent not found");

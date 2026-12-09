@@ -20,6 +20,8 @@ import { opensLive } from "../live-files/routes";
 import { useColors, useOrgId } from "../shared/hooks";
 import { useSurface } from "../shared/parts";
 import { AttachmentTile } from "./AttachmentTile";
+import { GenCard } from "./GenCard";
+import { IMAGE_EXPECTED_MS } from "./ImageMaking";
 import { ImageStack } from "./ImageStack";
 import {
   encodeFileList,
@@ -216,7 +218,23 @@ export function MessageFiles({
       ) : null}
       {saved > 0 && pictures.length > 1 ? <SavedLine count={saved} /> : null}
       {pictures.length > ROW_MAX ? <ImageStack images={pictures} width={blockWidth} /> : null}
-      {only && onlyBox && pictures.length === 1 ? (
+      {/* A lone generated picture in its frame, with its model, its price and "Usar na Mídia" (ADR doug-0011). */}
+      {only?.detail?.generation && pictures.length === 1 ? (
+        <GenCard
+          slides={[
+            {
+              key: only.file.id,
+              kind: only.detail.generation.kind,
+              state: "done",
+              since: Date.parse(only.detail.generation.createdAt),
+              expectedMs: IMAGE_EXPECTED_MS,
+              artifactId: only.file.id,
+              version: only.detail.shownVersion ?? only.file.version,
+              facts: only.detail.generation,
+            },
+          ]}
+        />
+      ) : only && onlyBox && pictures.length === 1 ? (
         <View style={{ width: onlyBox.width }}>
           <InlineImage
             file={only.file}
