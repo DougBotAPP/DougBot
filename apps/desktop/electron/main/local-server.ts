@@ -526,6 +526,8 @@ export interface HereFile {
   updating_from?: string;
   /** The nightly backup's switch; undefined is on, the default. */
   nightly?: boolean;
+  /** The day (`YYYY-MM-DD`) this computer's setup finished: nightly backup waits until the next day so first-run isn't interrupted 60 s after launch. */
+  installed_on?: string;
   /** A folder each new backup is copied to as well ("Copy to"). */
   backup_copy?: string;
 }
@@ -541,6 +543,7 @@ export function parseHere(text: string): HereFile {
     }
     if (typeof value.updating_from === "string") here.updating_from = value.updating_from;
     if (typeof value.nightly === "boolean") here.nightly = value.nightly;
+    if (typeof value.installed_on === "string") here.installed_on = value.installed_on;
     if (typeof value.backup_copy === "string") here.backup_copy = value.backup_copy;
     return here;
   } catch {
@@ -584,6 +587,8 @@ interface Inner {
   otherBuild: boolean;
   /** Where "Start with a new database" put the other build's database. */
   keptDb: string | null;
+  /** The running server went away (crash, restart or backup) and open windows should recover once it answers again. */
+  hadInterruption: boolean;
 }
 
 const fresh = (): Inner => ({
@@ -610,6 +615,7 @@ const fresh = (): Inner => ({
   erased: null,
   otherBuild: false,
   keptDb: null,
+  hadInterruption: false,
 });
 
 let inner: Inner = fresh();
@@ -1014,11 +1020,13 @@ async function watch(child: ChildProcess, generation: number, port: number, f: F
         inner.answered = true;
         inner.failed = 0;
         inner.otherBuild = false;
+        const recovered = inner.hadInterruption;
+        inner.hadInterruption = false;
         setUpdateFrom(null);
         setPhase("running");
         keepAwake(pid);
         hostSync.trigger();
-        hooks.coverServerHereReady();
+        hooks.coverServerHereReady(recovered);
         void ensureServed();
       } else if (Date.now() - since > ANSWER_WITHIN_MS && isCurrent()) {
         note("it didn't answer within 3 minutes");
@@ -1054,6 +1062,10 @@ async function watch(child: ChildProcess, generation: number, port: number, f: F
       break;
     case "restart": {
       setPhase("restarting");
+      if (answered) {
+        inner.hadInterruption = true;
+        hooks.coverOverServerHere();
+      }
       // Refused because a server left from before still holds the folder: that one goes first.
       if (code === EXIT.LOCKED) await stopLeftover(f);
       if (answered && inner.stops.length >= 3) {
@@ -1333,6 +1345,8 @@ export function load(): void {
   }
   const hold = here.hold;
   inner.here = here;
+  // A brand-new setup finished today: don't interrupt its first day with a catch-up nightly backup 60 s after launch.
+  if (here.installed_on === today()) inner.nightlyTried = here.installed_on;
   nightly();
   if (!runs()) return;
   if (hold === undefined) {
@@ -1595,6 +1609,10 @@ async function install(choice: LocalChoice): Promise<void> {
 
     // Every step is done: it is kept, and nothing from here on undoes it.
     rmSync(f.pending(), { force: true });
+    // Skip today's catch-up nightly backup: the database was just created and must not be stopped 60 s into first run.
+    const setupDay = today();
+    inner.here.installed_on = setupDay;
+    inner.nightlyTried = setupDay;
     saveHere(inner.here);
     await enableAutostart();
     emitStatus();
@@ -1790,7 +1808,11 @@ export async function backup(): Promise<string> {
   makePrivateDir(f.backups());
   const name = `agentes-${localStamp()}.tar.gz`;
   const out = join(f.backups(), name);
-  if (wasRunning) await stop(false);
+  if (wasRunning) {
+    inner.hadInterruption = true;
+    hooks.coverOverServerHere();
+    await stop(false);
+  }
   const parts = DATA_PARTS.filter((p) => existsSync(join(f.path, p)));
   // Under a temporary name until it's whole: a quit in the middle (the night's update) never leaves a cut file that lists as the newest backup.
   const tmp = join(f.backups(), `${name}.tmp`);

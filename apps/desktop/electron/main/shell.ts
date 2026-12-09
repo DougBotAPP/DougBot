@@ -78,7 +78,7 @@ export function windowHooks(): Partial<AppHooks> {
     welcomeHidden: ui.welcomeHidden,
     destroyWelcome: ui.destroyWelcome,
     coverOverServerHere: cover.overServerHere,
-    coverServerHereReady: () => void cover.serverHereReady().catch(() => {}),
+    coverServerHereReady: (recovered) => void cover.serverHereReady(recovered).catch(() => {}),
     refreshTray: () => {
       // The Mac's menu bar has the server here's state and Stop or Start; the other systems' tray has its own menu.
       if (isMac()) menus.hereChanged();

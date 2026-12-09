@@ -630,6 +630,12 @@ export function coverForNavigation(
   return where === "stay" || where === "front";
 }
 
+/** Whether a main-frame load failure (`did-fail-load`) should put the cover up so Chromium's error page never stays exposed. */
+export function coverForFailedLoad(errorCode: number, isMainFrame: boolean): boolean {
+  // ERR_ABORTED (-3) means a newer navigation replaced this one, not a failure.
+  return isMainFrame && errorCode !== -3;
+}
+
 /** For tests: a window is being made (`loadURL` asked, its navigation not started). */
 export function setMaking(on: boolean, state: NavState = loose): void {
   state.making = on;
@@ -1007,6 +1013,11 @@ function wirePage(win: BrowserWindow, state: Held): void {
     // The page's own zoom stays the window's across its loads.
     const want = menus.currentZoom(contents.id);
     if (contents.getZoomFactor() !== want) contents.setZoomFactor(want);
+  });
+  // A main-frame load that failed (e.g. ERR_CONNECTION_REFUSED during a local server restart) leaves Chromium on
+  // `chrome-error://chromewebdata/`: bring the cover up immediately so it reloads automatically once the server answers.
+  contents.on("did-fail-load", (_event, errorCode, _desc, _url, isMainFrame) => {
+    if (coverForFailedLoad(errorCode, isMainFrame)) state.cover.loadFailed();
   });
   // A covered navigation that brought no new document (a download, a refused or aborted load): the page that painted
   // is still there, and the cover lifts (cover.ts `loadSettled`).

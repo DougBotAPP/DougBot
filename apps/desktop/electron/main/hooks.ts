@@ -53,8 +53,8 @@ export interface AppHooks {
   destroyWelcome(): void;
   /** The cover over a page of the server here: stopped, failing, held. */
   coverOverServerHere(): void;
-  /** The server here answers: a cover waiting for it goes. */
-  coverServerHereReady(): void;
+  /** The server here answers: a cover waiting for it goes, and open windows recover if it went away (`recovered`). */
+  coverServerHereReady(recovered?: boolean): void;
   /** The tray's menu and icon read the server here's state again. */
   refreshTray(): void;
   /** The servers list changed (the tray and the menus list them). */

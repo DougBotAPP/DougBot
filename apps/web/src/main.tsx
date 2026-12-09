@@ -377,6 +377,10 @@ const renderError = (error: unknown) => {
 
 // A page's code from before a deploy is gone: the new version, with the boot sky in between (ErrorScreen).
 window.addEventListener("vite:preloadError", () => void reloadForNewVersion());
+// Local server restarted and is answering again (desktop cover.ts): refetch active queries so open views recover.
+window.addEventListener("agentes:server-recovered", () => {
+  void queryClient.refetchQueries({ type: "active" });
+});
 
 // In the desktop shell, warm an immutable hashed `/assets/*` cache lazily after load without delaying boot.
 if (inDesktopApp() && typeof navigator !== "undefined" && "serviceWorker" in navigator) {
