@@ -258,6 +258,10 @@ export async function rememberKinds(
  * or LinkedIn, docs/adr/doug-0140-post-draft-cards.md) too.
  */
 // `run_as_admin` too (docs/adr/doug-0064-admin-commands.md): root on a computer is always one person's yes.
+// `send_for_approval` too (docs/adr/doug-0162-manual-client-approval-upload.md): a first upload to the client's
+// approval portal is a person's own ask. The tool is sensitive unless a person asked for it in the chat, and when it
+// is, "Nunca perguntar" and "Aprovar sempre" never lift its card. Written as a plain name: the portal's tools import
+// this module.
 const ASKING_TOOLS = new Set([
   "request_approval",
   REQUEST_PERMISSION_TOOL,
@@ -265,6 +269,7 @@ const ASKING_TOOLS = new Set([
   "contact_support",
   ADMIN_TOOL,
   "meeting_join",
+  "send_for_approval",
 ]);
 export const asksByChoice = (tool: Pick<ToolDefinition, "name" | "scope" | "connectionId" | "drafts">) =>
   tool.connectionId

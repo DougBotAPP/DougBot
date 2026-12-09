@@ -24,7 +24,9 @@ import {
   type PortalBoardColumn,
   type PortalClientStatus,
   portalAhead,
+  portalCardApprovalReadiness,
   portalDayOf,
+  portalSendInitial,
   portalSendProblem,
   portalTimeOf,
   portalWallIn,
@@ -196,27 +198,50 @@ export function coverOf(files: readonly PortalCardFile[]): { file: PortalCardFil
 }
 
 /** Why a card can't go for approval as it is (read from its files), or null: it can. */
-export const sendProblemOf = (card: Pick<PortalCard, "type" | "files">) => portalSendProblem(card.type, card.files);
+export function sendProblemOf(card: Pick<PortalCard, "type" | "files">) {
+  const send = portalSendInitial(card);
+  // Only documents on the card: what it holds can't go up, which is not the same as holding nothing.
+  if (send.files.length === 0 && card.files.length > 0) return "notMedia" as const;
+  return portalSendProblem(send.type, send.files, send.type === "reel" ? send.cover : null);
+}
 
 /**
  * A card ready to go up for approval from the board: the team's (To do or In production), marked done, with the
  * files a send takes. The board's card then carries "Subir para aprovação" itself.
  */
-export function readyToSend(card: Pick<PlanCard, "type" | "files" | "stage" | "done" | "material">) {
-  return (
-    !card.material && (card.stage === "todo" || card.stage === "doing") && card.done && sendProblemOf(card) === null
-  );
+export function readyToSend(
+  card: Pick<PlanCard, "type" | "files" | "stage" | "done" | "material"> &
+    Partial<Pick<PlanCard, "caption" | "checklist" | "item" | "review" | "finance">>,
+) {
+  if (card.material || card.finance) return false;
+  if ((card.stage === "todo" || card.stage === "doing") && card.done && sendProblemOf(card) === null) return true;
+  return readinessOf(card).ready;
 }
+
+/** What the card holds before a person uploads it for the client's approval (docs/adr/doug-0162). */
+export const readinessOf = (
+  card: Pick<PlanCard, "type" | "files" | "material"> &
+    Partial<Pick<PlanCard, "caption" | "checklist" | "item" | "review" | "finance">>,
+) =>
+  portalCardApprovalReadiness({
+    ...card,
+    caption: card.caption ?? "",
+    checklist: card.checklist ?? [],
+    item: card.item ?? null,
+  });
 
 /**
  * The send a card makes, with what it already knows but its date: a post goes to the client without one, and gets it
  * when a person schedules it (ADR 9001, addendum 2026-11-17). `key`: one press never sends twice.
  */
 export function sendInputOf(card: PortalCard, key: string) {
+  // A reel goes as its video with its cover apart, and documents on the card never go up (doug-0162).
+  const send = portalSendInitial(card);
   return {
     client: card.client,
-    type: card.type,
-    artifactIds: card.files.map((f) => f.id),
+    type: send.type,
+    artifactIds: send.files.map((f) => f.id),
+    ...(send.type === "reel" && send.cover ? { coverArtifactId: send.cover.id } : {}),
     ...(card.title.trim() ? { title: card.title.trim() } : {}),
     ...(card.caption.trim() ? { caption: card.caption } : {}),
     ...(card.editor?.trim() ? { editor: card.editor.trim() } : {}),

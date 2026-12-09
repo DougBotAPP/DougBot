@@ -72,6 +72,7 @@ import {
   orderNudged,
   type PlanGroup,
   planGroups,
+  readinessOf,
   readyToSend,
   scheduleDays,
   searchGroups,
@@ -1093,6 +1094,8 @@ export const BoardCard = memo(function BoardCard({
   const toast = useToast();
   const { changes } = usePortalRights();
   const ready = changes && readyToSend(card);
+  // Everything the post needs is on the card (doug-0162): the green "Subir para aprovação cliente".
+  const forClient = ready && readinessOf(card).ready;
   const send = useSendCard(card, () => toast({ title: w.sending(portalClientName(card.client)), icon: "check" }));
   const day = material ? null : portalWhen(i18n.language, card.postOn);
   const dayShort =
@@ -1243,10 +1246,10 @@ export const BoardCard = memo(function BoardCard({
       {ready ? (
         <View style={styles.sendRow} {...SPOKEN_ELSEWHERE}>
           <Button
-            variant="primary"
+            variant={forClient ? "primary" : "secondary"}
             size="sm"
             icon="send"
-            label={w.send}
+            label={forClient ? w.sendToClient : w.send}
             onPress={() => {
               if (!dragged?.current) send.confirm();
             }}

@@ -8,6 +8,7 @@ import {
   PORTAL_FILE_BYTES,
   PORTAL_TYPES,
   type PortalCard,
+  type PortalCardInput,
   type PortalClientColor,
   type PortalItem,
   type PortalJob,
@@ -50,6 +51,7 @@ import { postKey } from "./file-reader";
 import { can, getMembership, type Membership } from "./organizations";
 import { collectPortalCardAttachments, findArchivedPortalCard, formatAttachmentLines } from "./portal-attachments";
 import { safeDeleteCard } from "./portal-card-backup";
+import { parsePortalCardRef, sendAuthorizationForRun } from "./portal-card-links";
 import { cardDayRefusal } from "./portal-list-weeks";
 import { tellNewVersionUp } from "./portal-loop";
 import { isPortalVideoName, unlinkCardIfConsumed, verifyPortalPost } from "./portal-send-verify";
@@ -708,6 +710,11 @@ export interface PortalToolDeps {
 }
 
 const str = (value: unknown) => (typeof value === "string" ? value : "");
+/** A `card` given by its id or by the card's Gestão link (docs/adr/doug-0162): its id. */
+const cardIdOf = (value: unknown) => {
+  const raw = str(value).trim();
+  return raw ? (parsePortalCardRef(raw)?.cardId ?? raw) : "";
+};
 const failed = (error: unknown): ToolOutput => {
   if (error instanceof ApprovalPortalError) {
     const extra =
@@ -911,9 +918,9 @@ function boardTool(portal: ApprovalPortal): ToolDefinition {
         client: { type: "string", maxLength: 64, description: "A client's id, as the overview lists it." },
         card: {
           type: "string",
-          maxLength: 80,
+          maxLength: 300,
           description:
-            "A card id (e.g. `c-…`) or portal item id (e.g. `up-…`) to read in full with all its attachments, including sent, archived or deleted cards.",
+            "A card id (e.g. `c-…`), the card's Gestão link, or a portal item id (e.g. `up-…`) to read in full with all its attachments, including sent, archived or deleted cards.",
         },
         posted: { type: "boolean", description: "Also list what was already posted (default false)." },
       },
@@ -921,7 +928,7 @@ function boardTool(portal: ApprovalPortal): ToolDefinition {
     },
     async execute(input, ctx) {
       try {
-        const cardRef = str(input.card).trim();
+        const cardRef = cardIdOf(input.card);
         if (cardRef) return await readPortalCard(portal, ctx, cardRef);
         const client = str(input.client).trim();
         if (!client) {
@@ -1142,18 +1149,74 @@ const offer = (pieces: ConversationWork["pieces"]) =>
     .map((p) => `- ref ${p.ref}: ${p.text.length} characters, "${p.text.replace(/\s+/g, " ").slice(0, 160)}…"`)
     .join("\n");
 
-function cardTool(portal: ApprovalPortal): ToolDefinition {
+/** A checklist item's words as compared: no accents, no case, single spaces. */
+const checkKey = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+
+/** Merges items into a card's checklist by their words: one there is marked done or not, one new is added last. */
+export function upsertChecklist(current: PortalCard["checklist"], items: { text: string; done: boolean }[]) {
+  const next = current.map((c) => ({ ...c }));
+  for (const item of items) {
+    const text = item.text.trim().slice(0, 300);
+    if (!text) continue;
+    const found = next.find((c) => checkKey(c.text) === checkKey(text));
+    if (found) found.done = item.done;
+    else next.push({ id: Bun.randomUUIDv7().replace(/-/g, "").slice(-12), text, done: item.done });
+  }
+  return next;
+}
+
+/** A card's files with these added at the end, each once, never one dropped, at most `PORTAL_SEND_FILES`. */
+async function withAddedFiles(
+  deps: PortalToolDeps,
+  ctx: ToolContext,
+  current: PortalCard["files"],
+  ids: string[],
+): Promise<PortalCard["files"]> {
+  const have = new Set(current.map((f) => f.id));
+  const fresh = [...new Set(ids)].filter((id) => !have.has(id));
+  const added: PortalCard["files"] = [];
+  const EXT = /\.[a-z0-9]{2,5}$/i;
+  for (const id of fresh) {
+    const file = await storedFileOfArtifact(deps.artifacts, actorOf(ctx), ctx.orgId, id).catch(() => null);
+    if (!file)
+      throw new ValidationError(
+        `no file ${id} you can see from here: add_files takes files of this conversation or the Drive`,
+      );
+    const [row] = ctx.db
+      ? await (ctx.db as Database)
+          .select({ title: schema.artifacts.title })
+          .from(schema.artifacts)
+          .where(and(eq(schema.artifacts.orgId, ctx.orgId), eq(schema.artifacts.id, id)))
+      : [];
+    const title = row?.title.trim() ?? "";
+    const ext = file.name.match(EXT)?.[0] ?? "";
+    added.push({ id, name: title ? (EXT.test(title) || !ext ? title : `${title}${ext}`) : file.name });
+  }
+  const files = [...current, ...added];
+  if (files.length > PORTAL_SEND_FILES) {
+    throw new ValidationError(`a card holds at most ${PORTAL_SEND_FILES} files`);
+  }
+  return files;
+}
+
+function cardTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefinition {
   return {
     name: PORTAL_CARD_TOOL,
     description:
-      "Read, create, change or delete a card of Gestão de projetos (the team's board): a post the team still has to make (`todo`) or is making (`doing`). A card isn't at the client's portal yet: `send_for_approval` sends it. `action` `create` needs `client` and `title`; `read`, `update` and `delete` need `card` (`read` also opens sent, archived or deleted cards with all attachments). To move a card, `update` it with another `list` (it goes last there) and or a `position` in its list (1 is first); `state` moves it between to do and in production.",
+      "Read, create, change or delete a card of Gestão de projetos (the team's board): a post the team still has to make (`todo`) or is making (`doing`). A card isn't at the client's portal yet: only a person uploads it (the card's button, or asking you in the chat, then `send_for_approval`). `action` `create` needs `client` and `title`; `read`, `update` and `delete` need `card` (its id or the card's link; `read` also opens sent, archived or deleted cards with all attachments). Everything made for a card goes on it: `add_files` attaches Drive files (never dropping one it has), `caption` sets its caption, `upsert_checklist` marks items done or adds them by their words (`checklist` replaces the whole list). To move a card, `update` it with another `list` (it goes last there) and or a `position` in its list (1 is first); `state` moves it between to do and in production.",
     scope: "",
     inputSchema: {
       type: "object",
       properties: {
         action: { enum: ["create", "update", "delete", "read"] },
         client: { type: "string", maxLength: 64 },
-        card: { type: "string", maxLength: 40 },
+        card: { type: "string", maxLength: 300, description: "The card's id (`c-…` or a UUID) or its Gestão link." },
         title: { type: "string", maxLength: 120 },
         type: { enum: [...PORTAL_TYPES] },
         state: { enum: [...PORTAL_CARD_STATES] },
@@ -1199,18 +1262,56 @@ function cardTool(portal: ApprovalPortal): ToolDefinition {
           maxItems: 10,
           description: "The team's labels by name. Replaces the card's labels.",
         },
+        add_files: {
+          type: "array",
+          items: { type: "string", minLength: 36, maxLength: 36 },
+          maxItems: PORTAL_SEND_FILES,
+          description:
+            "Drive files (artifact ids) to attach to the card: the approved video, cover, slides, a PDF. Added after the ones it has, never replacing them.",
+        },
+        checklist: {
+          type: "array",
+          maxItems: 50,
+          items: {
+            type: "object",
+            properties: {
+              id: { type: "string", maxLength: 40 },
+              text: { type: "string", minLength: 1, maxLength: 300 },
+              done: { type: "boolean" },
+            },
+            required: ["text", "done"],
+            additionalProperties: false,
+          },
+          description: "Replaces the card's whole checklist. To mark or add a few items, use `upsert_checklist`.",
+        },
+        upsert_checklist: {
+          type: "array",
+          maxItems: 50,
+          items: {
+            type: "object",
+            properties: {
+              text: { type: "string", minLength: 1, maxLength: 300 },
+              done: { type: "boolean" },
+            },
+            required: ["text", "done"],
+            additionalProperties: false,
+          },
+          description:
+            "Checklist items by their words: one the card has is marked done or not, one it lacks is added. Nothing else on the list changes.",
+        },
       },
       required: ["action"],
       additionalProperties: false,
     },
     async execute(input, ctx) {
       try {
+        const cardId = cardIdOf(input.card);
         if (input.action === "read") {
-          if (!str(input.card).trim()) throw new ValidationError("read needs `card`");
-          return await readPortalCard(portal, ctx, str(input.card));
+          if (!cardId) throw new ValidationError("read needs `card`");
+          return await readPortalCard(portal, ctx, cardId);
         }
         const by = (await personBehindCall(ctx)) ?? `agent:${ctx.agentId}`;
-        const fields = {
+        const fields: PortalCardInput = {
           ...(input.title !== undefined ? { title: str(input.title) } : {}),
           ...(input.type !== undefined ? { type: input.type as PortalType } : {}),
           ...(input.state !== undefined ? { state: input.state as PortalCard["state"] } : {}),
@@ -1225,6 +1326,15 @@ function cardTool(portal: ApprovalPortal): ToolDefinition {
             : {}),
           ...(input.members !== undefined
             ? { members: await memberIdsByName(ctx.db as Database, ctx.orgId, (input.members as string[]) ?? []) }
+            : {}),
+          ...(Array.isArray(input.checklist)
+            ? {
+                checklist: (input.checklist as { id?: string; text: string; done: boolean }[]).map((c) => ({
+                  id: str(c.id).trim() || Bun.randomUUIDv7().replace(/-/g, "").slice(-12),
+                  text: str(c.text).trim().slice(0, 300),
+                  done: c.done === true,
+                })),
+              }
             : {}),
         };
         // A day written as one must exist ("2027-02-30" doesn't): the board, the calendar and the weeks read it.
@@ -1277,25 +1387,34 @@ function cardTool(portal: ApprovalPortal): ToolDefinition {
             data: { outcome: stepOutcomeOf("cards_created", 1) },
           };
         }
-        if (!str(input.card)) throw new ValidationError(`${String(input.action)} needs \`card\``);
+        if (!cardId) throw new ValidationError(`${String(input.action)} needs \`card\``);
         if (input.action === "delete") {
-          await safeDeleteCard(ctx.db as Database | undefined, portal, ctx.orgId, str(input.card), by);
-          return { content: `Deleted card ${str(input.card)}.`, data: { outcome: stepOutcomeOf("cards_deleted", 1) } };
+          await safeDeleteCard(ctx.db as Database | undefined, portal, ctx.orgId, cardId, by);
+          return { content: `Deleted card ${cardId}.`, data: { outcome: stepOutcomeOf("cards_deleted", 1) } };
         }
         // A move: another list (made if new) and or a place in the list. Its order is set between its new
-        // neighbours, as the apps' drag sets it.
+        // neighbours, as the apps' drag sets it. Files and checklist items are added to what the card has.
         const moving = Boolean(listName) || position !== undefined;
-        const current = moving ? (await portal.cards()).find((c) => c.id === str(input.card)) : undefined;
-        if (moving && !current) throw new ValidationError("no such card");
+        const addFiles = Array.isArray(input.add_files) ? (input.add_files as string[]) : [];
+        const upserts = Array.isArray(input.upsert_checklist)
+          ? (input.upsert_checklist as { text: string; done: boolean }[])
+          : [];
+        const reads = moving || addFiles.length > 0 || upserts.length > 0;
+        const current = reads ? (await portal.cards()).find((c) => c.id === cardId) : undefined;
+        if (reads && !current) throw new ValidationError("no such card");
+        if (current && addFiles.length > 0) fields.files = await withAddedFiles(deps, ctx, current.files, addFiles);
+        if (current && upserts.length > 0) {
+          fields.checklist = upsertChecklist(fields.checklist ?? current.checklist, upserts);
+        }
         let place = {};
-        if (current) {
+        if (current && moving) {
           const list = (await listed(current.client)) ?? current.list;
           place =
             list !== current.list || position !== undefined
               ? { list, order: await orderIn(portal, current.client, list, current.id, position) }
               : {};
         }
-        const card = await portal.updateCard(str(input.card), { ...fields, ...place }, by);
+        const card = await portal.updateCard(cardId, { ...fields, ...place }, by);
         if (input.state !== undefined && ctx.db) {
           await syncPortalTaskForItem({ db: ctx.db as Database }, portal, ctx.orgId, { cardId: card.id }).catch(
             () => {},
@@ -1365,13 +1484,20 @@ const pieceOf = (
   return mine.length === 1 ? mine[0] : undefined;
 };
 
-function sendTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefinition {
+/** What the agent reads when a run an approval or a task's start woke tries to upload (docs/adr/doug-0162). */
+export const MANUAL_UPLOAD_REFUSAL =
+  "Not sent: uploading to the client approval portal is always manual. Approving in Review or starting a task saves deliverables on the Gestão card and never uploads to the client automatically. Wait for a person to click the card button or explicitly ask in chat.";
+
+function sendTool(deps: PortalToolDeps, portal: ApprovalPortal, opts: { sensitive?: boolean } = {}): ToolDefinition {
   return {
     name: SEND_FOR_APPROVAL_TOOL,
     description:
-      'Send a post to the client\'s approval at the approval portal. Only what the team already approved in Review goes up: every file must be the approved version of a review (`send_for_review` first, then wait for "Aprovado"; an approved piece usually goes to the portal by itself), and anything else is refused. Use it when a person of the team tells you to send something for approval ("sobe para aprovação", "send it for approval"), never on your own judgment. `artifact_ids` are uploaded files of this conversation or the Drive (a file on your computer goes to the Drive first, with `upload_file`). A reel is one video, and its cover goes in `cover_artifact_id`; a carousel takes its images in order. If the piece is already at the portal waiting on the client (same card, or the same approved review), this send puts the files there as a new version of that post instead of a second post; a post the client already approved, or one scheduled or published, is never changed, and the send says so. Nothing is required beyond the client, the type and the files: a missing title, caption or cover is listed back as missing and can be completed later. With `card`, the card\'s caption goes up when you give none, and the card\'s task moves to `in_review` automatically (do not change its status by hand). The send goes on by itself after this answers; the answer carries the post\'s link.',
+      'Send a post to the client\'s approval at the approval portal. Uploading to the client is always manual: use it only when a person of the team asks you in the chat to upload it for the client\'s approval ("sobe para aprovação do cliente", "send it for client approval"), never on your own judgment, never because a piece was approved in Review or a task started (an approved piece is saved on its Gestão card, and a person uploads it). Only what the team already approved in Review goes up: every file must be the approved version of a review (`send_for_review` first, then wait for "Aprovado"), and anything else is refused. `artifact_ids` are uploaded files of this conversation or the Drive (a file on your computer goes to the Drive first, with `upload_file`). A reel is one video, and its cover goes in `cover_artifact_id`; a carousel takes its images in order. If the piece is already at the portal waiting on the client (same card, or the same approved review), this send puts the files there as a new version of that post instead of a second post; a post the client already approved, or one scheduled or published, is never changed, and the send says so. Nothing is required beyond the client, the type and the files: a missing title, caption or cover is listed back as missing and can be completed later. With `card`, the card\'s caption goes up when you give none, and the card\'s task moves to `in_review` automatically (do not change its status by hand). The send goes on by itself after this answers; the answer carries the post\'s link.',
     scope: "",
     external: true,
+    // A person's own ask in the chat lets it run; anything else opens a card, whatever the agent's approvals
+    // (`ASKING_TOOLS` in the gateway, docs/adr/doug-0162-manual-client-approval-upload.md).
+    ...(opts.sensitive !== undefined ? { sensitive: opts.sensitive } : {}),
     inputSchema: {
       type: "object",
       properties: {
@@ -1387,7 +1513,11 @@ function sendTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefinition 
         title: { type: "string", maxLength: 120 },
         caption: { type: "string", maxLength: 5000 },
         editor: { type: "string", maxLength: 40, description: "Who edited the video, when the team said." },
-        card: { type: "string", maxLength: 40, description: "The board's card this post finishes, if it has one." },
+        card: {
+          type: "string",
+          maxLength: 300,
+          description: "The board's card this post finishes (its id or its Gestão link), if it has one.",
+        },
         review_id: {
           type: "string",
           minLength: 36,
@@ -1400,8 +1530,14 @@ function sendTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefinition 
       additionalProperties: false,
     },
     describe: (input) => ({ title: `Send "${str(input.title) || "a post"}" to ${str(input.client)}'s approval` }),
-    async execute(input, ctx) {
+    async execute(rawInput, ctx) {
       try {
+        const input: Record<string, unknown> = { ...rawInput, card: cardIdOf(rawInput.card) };
+        // An approval in Review or a task's start never uploads to the client (docs/adr/doug-0162): only a person's ask.
+        if (ctx.db) {
+          const auth = await sendAuthorizationForRun(ctx.db as Database, ctx.orgId, ctx).catch(() => null);
+          if (auth?.blockedTrigger) return { content: MANUAL_UPLOAD_REFUSAL, isError: true };
+        }
         // Only what the team approved in Review goes up (doug-0019): held here, before a byte is read or sent.
         const gate = await reviewGate(ctx.db as Database, ctx.orgId, {
           artifactIds: (input.artifact_ids as string[]) ?? [],
@@ -1950,16 +2086,16 @@ function workTool(portal: ApprovalPortal): ToolDefinition {
         client: { type: "string", maxLength: 64 },
         card: {
           type: "string",
-          maxLength: 80,
+          maxLength: 300,
           description:
-            "A card id (e.g. `c-…`) or portal item id (e.g. `up-…`) to read in full with all its attachments, including sent, archived or deleted cards.",
+            "A card id (e.g. `c-…`), the card's Gestão link, or a portal item id (e.g. `up-…`) to read in full with all its attachments, including sent, archived or deleted cards.",
         },
       },
       additionalProperties: false,
     },
     async execute(input, ctx) {
       try {
-        const cardRef = str(input.card).trim();
+        const cardRef = cardIdOf(input.card);
         if (cardRef) return await readPortalCard(portal, ctx, cardRef);
         const names = new Map((await portal.labels()).map((label) => [label.id, label.name]));
         if (str(input.client)) {
@@ -2151,12 +2287,17 @@ export function createPortalToolSource(deps: PortalToolDeps): ToolSource {
       // table to judge: refused to routines, but the right hand's own at "never" reach them (ADR 9005 §7). The
       // sends to a client stay with runs a person is behind.
       const reads = [boardTool(portal), workTool(portal)];
-      if (ctx.background) return [...reads, cardTool(portal), planTool(portal)];
+      if (ctx.background) return [...reads, cardTool(deps, portal), planTool(portal)];
+      // An upload to the client's approval runs on a person's own ask in the chat, else it opens a card
+      // (docs/adr/doug-0162-manual-client-approval-upload.md).
+      const auth = ctx.triggerMessageId
+        ? await sendAuthorizationForRun(ctx.db as Database, ctx.orgId, ctx).catch(() => null)
+        : null;
       return [
         ...reads,
-        cardTool(portal),
+        cardTool(deps, portal),
         planTool(portal),
-        sendTool(deps, portal),
+        sendTool(deps, portal, { sensitive: !auth?.explicitRequest }),
         versionTool(deps, portal),
         editPostTool(deps, portal),
         deletePostTool(portal),

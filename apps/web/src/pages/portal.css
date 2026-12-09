@@ -1240,6 +1240,28 @@ section.plan-legend {
   flex-direction: column;
   gap: var(--space-3);
 }
+/* What the card holds before it goes up for the client's approval (docs/adr/doug-0162): a line, then one chip per
+   piece. Ready, its border takes the green of done. */
+.portal-readiness {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.portal-readiness[data-ready="true"] {
+  border-color: var(--ok);
+}
+.portal-readiness__title {
+  color: var(--muted);
+}
+.portal-readiness__items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
 /* The head is the mark that it is finished, then the title: a field that reads as the card's name until it is
    pressed. They take the head's line; the dialog's own title is kept for whoever hears the page, out of sight. */
 .portal-detail .ac-dialog__lead {

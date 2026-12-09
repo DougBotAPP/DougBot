@@ -11,6 +11,7 @@ import { can } from "@dougbot/client/lib/permissions";
 import {
   PORTAL_BOARD_COLUMNS,
   PORTAL_STATUS_LOOK,
+  portalCardApprovalReadiness,
   portalErrorText,
   portalMovedAcross,
   portalScheduling,
@@ -274,6 +275,8 @@ function TeamCard({
   const { t, i18n } = useTranslation();
   const copyLink = useCopyCardLink();
   const other = card.state === "todo" ? "doing" : "todo";
+  // Highlighted once everything the post needs is on the card (docs/adr/doug-0162-manual-client-approval-upload.md).
+  const ready = portalCardApprovalReadiness(card).ready;
   const when = portalWhen(i18n.language, card.date);
   const facts: LineFact[] = [
     ...(when ? [{ key: "date", icon: "calendar" as const, text: when }] : []),
@@ -348,11 +351,16 @@ function TeamCard({
       }
       facts={facts}
     >
-      {changes && (
-        <Button size="sm" icon="send" block onClick={onSend}>
-          {t("portal.send")}
-        </Button>
-      )}
+      {changes &&
+        (ready ? (
+          <Button size="sm" variant="primary" icon="send" block onClick={onSend} data-ready="true">
+            {t("portal.sendToClient")}
+          </Button>
+        ) : (
+          <Button size="sm" icon="send" block onClick={onSend}>
+            {t("portal.send")}
+          </Button>
+        ))}
     </CardFace>
   );
 }

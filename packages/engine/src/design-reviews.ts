@@ -1,21 +1,25 @@
 import { and, type Database, eq, isNull, schema } from "@dougbot/db";
 import { type ArtifactActor, createFileArtifact, storedFileOfArtifact } from "./artifacts";
 import { caches, cachesEnabled } from "./cache";
-import { portalPlaceOf } from "./design-delivery";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
 import { type DesignPreviewWidth, previewKey, previewWidthOf } from "./file-reader";
+import { resolveReviewCard } from "./portal-card-links";
 import { syncTaskForReviewEvent } from "./portal-task-apply";
 import { replyThreadOf } from "./runs";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import {
+  cardBackfill,
   cleanLinks,
   cleanReviewBrief,
   cleanReviewText,
   DESIGN_PAGES,
   DESIGN_TOOL_NAME,
   REVIEW_BRIEF_SCHEMA,
+  REVIEW_CARD_SCHEMA,
   REVIEW_CHANNEL_SCHEMA,
   REVIEW_LINKS_SCHEMA,
+  REVIEW_PORTAL_CLIENT_SCHEMA,
+  REVIEW_TASK_SCHEMA,
   requireVideoReview,
   reviewPath,
   reviewPlace,
@@ -87,6 +91,8 @@ export interface SendDesignInput {
   task?: string;
   /** The portal's client id, when there is no task (`aurora`). */
   portalClient?: string;
+  /** The Gestão card the piece is for, by its id or its link (docs/adr/doug-0162-manual-client-approval-upload.md). */
+  card?: string;
 }
 
 /** The agent sends a design piece for review, or its next version. */
@@ -118,10 +124,12 @@ export async function sendDesignForReview(
   const note = cleanReviewText(input.note ?? "");
   const now = new Date();
   const created = !input.reviewId;
-  const portalPlace =
-    input.task || input.portalClient
-      ? await portalPlaceOf(deps.db, ctx.orgId, { task: input.task, client: input.portalClient })
-      : null;
+  // Its Gestão card, so the approved slides and cover are saved on it, never uploaded to the client on their own.
+  const link = await resolveReviewCard(deps.db, ctx.orgId, ctx, {
+    card: input.card,
+    task: input.task,
+    portalClient: input.portalClient,
+  });
   const version = {
     artifactId: pages[0] as string,
     note,
@@ -155,9 +163,7 @@ export async function sendDesignForReview(
           updatedAt: now,
           ...(input.title?.trim() ? { title: input.title.trim().slice(0, 200) } : {}),
           ...(input.brief?.trim() ? { brief: cleanReviewBrief(input.brief) } : {}),
-          ...(portalPlace?.client
-            ? { portalClient: portalPlace.client, portalCard: portalPlace.card ?? review.portalCard }
-            : {}),
+          ...cardBackfill(review, link),
           ...(input.links !== undefined && cleanLinks(input.links).length > 0
             ? { links: cleanLinks(input.links) }
             : {}),
@@ -173,8 +179,9 @@ export async function sendDesignForReview(
         agentId: ctx.agentId,
         ...place,
         medium: "design",
-        portalClient: portalPlace?.client ?? null,
-        portalCard: portalPlace?.card ?? null,
+        portalClient: link?.portalClient ?? null,
+        portalCard: link?.portalCard ?? null,
+        taskId: link?.taskId ?? null,
         title: input.title?.trim().slice(0, 200) || "Peça",
         client: input.client?.trim().slice(0, 80) ?? "",
         brief: cleanReviewBrief(input.brief ?? ""),
@@ -251,17 +258,9 @@ function sendDesignTool(deps: VideoReviewDeps): ToolDefinition {
         brief: REVIEW_BRIEF_SCHEMA,
         links: REVIEW_LINKS_SCHEMA,
         channel: REVIEW_CHANNEL_SCHEMA,
-        task: {
-          type: "string",
-          maxLength: 12,
-          description:
-            "The Gestão de projetos task this piece is for (e.g. `#125`): once approved, the piece goes to that client's portal by itself, to the client or straight to scheduling as the client is set.",
-        },
-        portal_client: {
-          type: "string",
-          maxLength: 60,
-          description: "The client's id at the approval portal (e.g. `acme`), when the piece has no task.",
-        },
+        card: REVIEW_CARD_SCHEMA,
+        task: REVIEW_TASK_SCHEMA,
+        portal_client: REVIEW_PORTAL_CLIENT_SCHEMA,
       },
       required: ["pages"],
       additionalProperties: false,
@@ -281,6 +280,7 @@ function sendDesignTool(deps: VideoReviewDeps): ToolDefinition {
           channel: toolText(input.channel) || undefined,
           task: toolText(input.task) || undefined,
           portalClient: toolText(input.portal_client) || undefined,
+          card: toolText(input.card) || undefined,
         });
         return {
           content:

@@ -14,7 +14,10 @@ import {
 } from "../src";
 import { type Fixture, setup } from "./fixtures";
 
-/** After "Aprovar" on a design piece (docs/adr/doug-0010-design-review.md §8): the portal, by code, per client. */
+/**
+ * After "Aprovar" on a design piece (docs/adr/doug-0010-design-review.md §8, docs/adr/doug-0162-manual-client-approval-upload.md):
+ * the approved slides, cover and caption go on the Gestão card, and nothing goes to the client's approval portal.
+ */
 
 let f: Fixture;
 afterEach(async () => {
@@ -81,10 +84,14 @@ function fakePortal(
       calls.push(`schedule ${item} ${when}`);
     },
     cards: async () => (card ? [{ files: [], item: null, type: "image", ...card, client: "cafe-aurora" }] : []),
-    updateCard: async (id: string, patch: { files?: { id: string; name: string }[]; item?: string | null }) => {
+    updateCard: async (
+      id: string,
+      patch: { files?: { id: string; name: string }[]; item?: string | null; caption?: string },
+    ) => {
       if (card && card.id === id) {
         if (patch.files !== undefined) card.files = patch.files;
         if (patch.item !== undefined) card.item = patch.item;
+        if (patch.caption !== undefined) card.caption = patch.caption;
       }
       return card ? { files: [], item: null, type: "image", ...card, client: "cafe-aurora" } : null;
     },
@@ -157,51 +164,45 @@ describe("design delivery", () => {
     expect(await afterApproveOf(f.db, f.org.id, "vento-sul")).toBe("portal");
   });
 
-  test("approved for a `portal` client: the slides go to the client's approval, said in the conversation", async () => {
+  test("approved for a `portal` client: the slides are saved on the card, never uploaded to the client on their own", async () => {
     f = await setup({ rightHand: true });
-    const { portal, calls } = fakePortal(null);
+    const card = { id: "card-7", date: null, files: [] as { id: string; name: string }[] };
+    const { portal, calls } = fakePortal(card);
     const id = await approvedPiece(portal, "card-7");
-    // The decision tells the agent the server delivers it.
+    // The decision tells the agent the piece is on the card and that uploading to the client is a person's.
     const decision = await lastBody();
-    expect(decision).toContain(
-      "O DougBot já está subindo esta versão ao portal (cafe-aurora), para a aprovação do cliente",
-    );
-    const [job] = await f.db
+    expect(decision).toContain("A peça aprovada está guardada no cartão da Gestão de projetos (cafe-aurora)");
+    expect(decision).toContain("Não suba ao portal de aprovação do cliente");
+    const jobs = await f.db
       .select()
       .from(schema.outbox)
       .where(and(eq(schema.outbox.orgId, f.org.id), eq(schema.outbox.kind, DESIGN_DELIVER_JOB)));
-    expect(job?.payload).toMatchObject({ reviewId: id, version: 1 });
+    expect(jobs).toEqual([]);
+    expect(card.files.map((x) => x.name)).toEqual(["01.png", "02.png"]);
 
+    // A job queued before this change keeps the files on the card and sends nothing.
     await deliverDesign({ ...deps(portal), portal }, id, 1);
-    expect(calls).toEqual([
-      "upload 01.png",
-      "upload 02.png",
-      `send cafe-aurora carousel 2 card=card-7 key=review:${id}:v1`,
-    ]);
-    expect(await lastBody()).toBe(
-      "«Casa Ipê vendida» foi para a aprovação do cliente no portal. https://portal.example/p/item-9",
-    );
+    expect(calls.filter((c) => c.startsWith("send") || c.startsWith("upload"))).toEqual([]);
     const view = await getVideoReview(deps(portal), f.owner.id, f.org.id, id);
-    expect(view.portal).toEqual({ client: "cafe-aurora", afterApprove: "portal" });
-    expect(view.delivery).toMatchObject({ state: "sent", item: "item-9" });
-
-    // Run again (a retried job): nothing is sent twice.
-    await deliverDesign({ ...deps(portal), portal }, id, 1);
-    expect(calls.filter((c) => c.startsWith("send")).length).toBe(1);
+    expect(view.portal).toMatchObject({ client: "cafe-aurora", afterApprove: "portal" });
+    expect(view.delivery).toBeNull();
   });
 
-  test("the caption goes up with the slides: the card's, or the one confirmed beside Aprovar", async () => {
+  test("the caption confirmed beside Aprovar is saved on the card, the card's own kept otherwise", async () => {
     f = await setup({ rightHand: true });
     const card = { id: "card-7", date: null, caption: "Vendida! #casaipe" };
-    const { portal, captions } = fakePortal(card);
-    // Before the decision the page shows the card's caption, to confirm or change.
+    const { portal, sends } = fakePortal(card);
+    // Approving with no caption of its own keeps the card's.
     const first = await approvedPiece(portal, "card-7");
     await deliverDesign({ ...deps(portal), portal }, first, 1);
-    expect(captions).toEqual(["Vendida! #casaipe"]);
+    expect(card.caption).toBe("Vendida! #casaipe");
 
+    // The caption confirmed beside Aprovar becomes the card's, and nothing goes to the client.
     const second = await approvedPiece(portal, "card-7", "  Outra legenda  ");
+    expect(card.caption).toBe("Outra legenda");
+    expect(await lastBody()).toContain("A peça aprovada e a legenda estão guardadas no cartão");
     await deliverDesign({ ...deps(portal), portal }, second, 1);
-    expect(captions.at(-1)).toBe("Outra legenda");
+    expect(sends).toEqual([]);
   });
 
   test("before Aprovar, the review shows the card's caption", async () => {
@@ -227,19 +228,15 @@ describe("design delivery", () => {
     expect(view.portal?.caption).toBe("Do cartão");
   });
 
-  test("approved for a `direct` client: approved at the portal, never scheduled, even with a day on the card", async () => {
+  test("approved for a `direct` client: nothing is sent, approved or scheduled at the portal", async () => {
     f = await setup({ rightHand: true });
     await setAfterApprove(f.db, f.org.id, "cafe-aurora", "direct", f.owner.id);
     const { portal, calls } = fakePortal({ id: "card-7", date: "2099-11-18T10:00" });
     const id = await approvedPiece(portal, "card-7");
-    expect(await lastBody()).toContain("aprovado direto (sem aprovação do cliente), sem data: quem agenda é a equipe");
+    expect(await lastBody()).toContain("Não suba ao portal de aprovação do cliente");
     await deliverDesign({ ...deps(portal), portal }, id, 1);
-    // Scheduling is a person's, at the Portal (ADR 9001, addendum 2026-11-17): the card's day schedules nothing.
-    expect(calls).toContain("edit item-9 approved");
-    expect(calls.some((c) => c.startsWith("schedule"))).toBe(false);
-    expect(await lastBody()).toBe(
-      "«Casa Ipê vendida» aprovado e pronto no portal. Quando sai é a equipe que decide: agende o post na Gestão de projetos, com o dia e a hora. https://portal.example/p/item-9",
-    );
+    // Nothing is sent, approved or scheduled at the portal by the team's approval: the card holds the piece.
+    expect(calls).toEqual([]);
   });
 
   test("no portal on the server, or no client known: the agent delivers as before", async () => {
@@ -254,7 +251,7 @@ describe("design delivery", () => {
     void id;
   });
 
-  test("cover approved on a reel card with an approved video goes up as the whole reel (video as media, cover in the cover field), never as an image, keeping the video and the card", async () => {
+  test("cover approved on a reel card with an approved video is saved on the card and as the video's cover, never uploaded on its own", async () => {
     f = await setup({ rightHand: true });
     const videoFile = await createFileArtifact(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, {
       title: "Tour virtual Casa Mar.mp4",
@@ -326,41 +323,33 @@ describe("design delivery", () => {
 
     await decideVideoReview(deps(portal), f.owner.id, f.org.id, sent.review.id, { decision: "approve" });
 
-    // The approval queues the delivery of the whole reel, once.
+    // The approval queues no delivery: the reel goes to the client only when a person uploads the card.
     const jobs = await f.db
       .select()
       .from(schema.outbox)
       .where(and(eq(schema.outbox.orgId, f.org.id), eq(schema.outbox.kind, DESIGN_DELIVER_JOB)));
-    expect(jobs).toHaveLength(1);
-
+    expect(jobs).toEqual([]);
     await deliverDesign({ ...deps(portal), portal }, sent.review.id, 1);
-
-    // One send, a REEL: the card's video as the only media, the approved cover in the cover field, the card's caption.
-    // Never an image or carousel post.
-    expect(sends).toHaveLength(1);
-    expect(sends[0]).toMatchObject({
-      type: "reel",
-      files: ["file-tour-casa-mar.mp4"],
-      caption: "Casa Mar, room by room.",
-      card: card.id,
-    });
-    expect(sends[0]?.cover).toMatch(/^file-.+\.png$/i);
-    expect(calls.some((c) => / (image|carousel) /.test(c))).toBe(false);
+    expect(sends).toEqual([]);
+    expect(calls).toEqual([]);
 
     // The card is still on the board and keeps the video AND the approved cover (with image extension for SendDialog).
     expect((await portal.cards("cafe-aurora")).find((c) => c.id === card.id)).toBeDefined();
     expect(card.files.map((x) => x.id)).toEqual([videoFile.id, coverFile.id]);
     expect(card.files[1]?.name).toMatch(/\.png$/i);
+    expect(card.caption).toBe("Casa Mar, room by room.");
 
-    // The video review is marked as delivered with this reel, so the video never goes up a second time on its own.
+    // The cover is the video's cover now, ready for the manual reel upload, and the video was never sent.
     const [updatedVideo] = await f.db
-      .select({ delivery: schema.videoReviews.delivery })
+      .select({ delivery: schema.videoReviews.delivery, post: schema.videoReviews.post })
       .from(schema.videoReviews)
       .where(eq(schema.videoReviews.id, videoReview.id));
-    expect(updatedVideo?.delivery).toMatchObject({ state: "sent", item: "item-9" });
+    expect(updatedVideo?.delivery).toBeNull();
+    expect(updatedVideo?.post).toMatchObject({ cover: coverFile.id, coverOk: true });
+    expect(await lastBody()).toContain("como a capa do vídeo do post");
   });
 
-  test("cover approved on a default-image card that has a video file goes up as a reel with that video, never as an image", async () => {
+  test("cover approved on a default-image card that has a video file stays on the card beside it, never sent as an image", async () => {
     f = await setup({ rightHand: true });
     const videoFile = await createFileArtifact(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, {
       title: "Vídeo sem extensão no título",
@@ -398,11 +387,9 @@ describe("design delivery", () => {
     await decideVideoReview(deps(portal), f.owner.id, f.org.id, sent.review.id, { decision: "approve" });
     await deliverDesign({ ...deps(portal), portal }, sent.review.id, 1);
 
-    // The card's video (found by its stored file, not its title) goes up as the reel's media, the cover as its cover.
-    expect(sends).toHaveLength(1);
-    expect(sends[0]).toMatchObject({ type: "reel", files: ["file-openhouse.mov"], card: card.id });
-    expect(sends[0]?.cover).toMatch(/^file-.+\.png$/i);
-    expect(calls.some((c) => / (image|carousel) /.test(c))).toBe(false);
+    // Never an upload of its own, as an image or anything else: the cover waits on the card beside the video.
+    expect(sends).toEqual([]);
+    expect(calls).toEqual([]);
     // Nothing is lost: the card stays and keeps the video and the cover.
     expect((await portal.cards("cafe-aurora")).find((c) => c.id === card.id)).toBeDefined();
     expect(card.files.map((x) => x.id)).toEqual([videoFile.id, coverFile.id]);
@@ -462,7 +449,7 @@ describe("design delivery", () => {
     expect(p3.calls).toEqual([]);
   });
 
-  test("failed design delivery cleans up any item created on the portal, or records its id when deletion fails", async () => {
+  test("a delivery job queued before uploads were manual never calls the portal's send", async () => {
     f = await setup({ rightHand: true });
     const slide = await createFileArtifact(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, {
       title: "slide-1.png",
@@ -471,75 +458,39 @@ describe("design delivery", () => {
       contentType: "image/png",
       channelId: f.general.id,
     });
-
-    // 1. Delete succeeds: orphan item is deleted and delivery.item stays null.
-    const deleted: string[] = [];
-    const portalDel = {
-      upload: async () => "f-1",
-      send: async () => ({
-        id: "j-fail-1",
-        state: "failed" as const,
-        client: "cafe-aurora",
-        item: "up-orphan-1",
-        title: "Post falho",
-        missing: [],
-        link: "https://portal.example/i/cafe-aurora/up-orphan-1",
-        error: "erro pós-criação",
-      }),
-      job: async () => null,
-      deleteItem: async (client: string, item: string) => {
-        deleted.push(`${client}/${item}`);
+    const asked: string[] = [];
+    const card = { id: "card-old", date: null, files: [] as { id: string; name: string }[] };
+    const base = fakePortal(card).portal;
+    const portal = {
+      ...base,
+      upload: async () => {
+        asked.push("upload");
+        return "f-1";
       },
-      cards: async () => [],
+      send: async () => {
+        asked.push("send");
+        throw new Error("must not be called");
+      },
     } as unknown as ApprovalPortal;
-    const r1 = await sendDesignForReview(deps(portalDel), ctx(), {
+    const sent = await sendDesignForReview(deps(portal), ctx(), {
       pages: [slide.id],
-      title: "Carrossel teste 1",
+      title: "Carrossel antigo",
       portalClient: "cafe-aurora",
     });
-    await decideVideoReview(deps(portalDel), f.owner.id, f.org.id, r1.review.id, { decision: "approve" });
-    await deliverDesign({ ...deps(portalDel), portal: portalDel }, r1.review.id, 1);
-    expect(deleted).toEqual(["cafe-aurora/up-orphan-1"]);
-    const got1 = await getVideoReview(deps(portalDel), f.owner.id, f.org.id, r1.review.id);
-    expect(got1?.delivery?.state).toBe("failed");
-    expect(got1?.delivery?.item).toBeNull();
-
-    // 2. Delete fails: delivery records the created item id & link and chat message names it.
-    const portalKept = {
-      upload: async () => "f-2",
-      send: async () => ({
-        id: "j-fail-2",
-        state: "failed" as const,
-        client: "cafe-aurora",
-        item: "up-orphan-2",
-        title: "Post falho 2",
-        missing: [],
-        link: "https://portal.example/i/cafe-aurora/up-orphan-2",
-        error: "erro pós-criação",
-      }),
-      job: async () => null,
-      deleteItem: async () => {
-        throw new Error("delete refused");
-      },
-      cards: async () => [],
-    } as unknown as ApprovalPortal;
-    const r2 = await sendDesignForReview(deps(portalKept), ctx(), {
-      pages: [slide.id],
-      title: "Carrossel teste 2",
-      portalClient: "cafe-aurora",
-    });
-    await decideVideoReview(deps(portalKept), f.owner.id, f.org.id, r2.review.id, { decision: "approve" });
-    await deliverDesign({ ...deps(portalKept), portal: portalKept }, r2.review.id, 1);
-    const got2 = await getVideoReview(deps(portalKept), f.owner.id, f.org.id, r2.review.id);
-    expect(got2?.delivery?.state).toBe("failed");
-    expect(got2?.delivery?.item).toBe("up-orphan-2");
-    expect(got2?.delivery?.link).toBe("https://portal.example/i/cafe-aurora/up-orphan-2");
-    const [lastMsg] = await f.db
-      .select()
-      .from(schema.messages)
-      .where(and(eq(schema.messages.orgId, f.org.id), eq(schema.messages.channelId, f.general.id)))
-      .orderBy(desc(schema.messages.id))
-      .limit(1);
-    expect(lastMsg?.body).toContain("up-orphan-2");
+    await f.db
+      .update(schema.videoReviews)
+      .set({ portalCard: card.id })
+      .where(eq(schema.videoReviews.id, sent.review.id));
+    await decideVideoReview(deps(portal), f.owner.id, f.org.id, sent.review.id, { decision: "approve" });
+    // As a job left in the outbox by an older server would find it.
+    await f.db
+      .update(schema.videoReviews)
+      .set({ delivery: { state: "sending", at: new Date().toISOString() } })
+      .where(eq(schema.videoReviews.id, sent.review.id));
+    await deliverDesign({ ...deps(portal), portal }, sent.review.id, 1);
+    expect(asked).toEqual([]);
+    expect(card.files.map((x) => x.id)).toEqual([slide.id]);
+    const view = await getVideoReview(deps(portal), f.owner.id, f.org.id, sent.review.id);
+    expect(view.delivery).toBeNull();
   });
 });

@@ -1,4 +1,4 @@
-import type { ApprovalPortal } from "@dougbot/adapters";
+import type { ApprovalPortal, PortalCard, PortalCardInput } from "@dougbot/adapters";
 import { and, type Database, eq, inArray, or, schema, sql } from "@dougbot/db";
 
 const { artifacts, artifactVersions, issues, videoReviews, videoReviewVersions } = schema;
@@ -133,38 +133,54 @@ export function reviewGateRefusal(gate: ReviewGate): string {
     `Not sent: nothing goes up for the client's approval before the team approves it in Review. ` +
     `${gate.unapproved.length} file(s) aren't the approved version of a review (${gate.unapproved.join(", ")}).` +
     waiting +
-    " Send the video with `send_for_review` (or the carousel/cover as a design piece) and wait for the approval; once a" +
-    " piece is approved, Review delivers it to the portal by itself, or send exactly the approved version's files."
+    " Send the video with `send_for_review` (or the carousel/cover as a design piece) and wait for the approval. An" +
+    " approved piece is saved on its Gestão card for a person to upload, or send exactly the approved version's files" +
+    " when a person asks for it."
   );
 }
 
-/**
- * The approved version on its task (doug-0019): once the team approves a review that belongs to a post of the approval
- * portal, its files (a video's file, a design piece's slides) are added to the post's card, so the task holds what was
- * approved. The card is the review's own (`portal_card`), else the card of the task it was sent from (`task_id`, or the
- * task whose conversation it came from). Best effort: a portal that is down or a card gone leaves the approval as it is.
- */
-export async function approvedOnCard(
+/** Clean names for files added to a card: the Drive's title, with its extension when the title has none. */
+async function fileNames(db: Database, orgId: string, ids: string[]): Promise<Map<string, string>> {
+  const uuids = ids.filter((id) => /^[0-9a-f-]{36}$/i.test(id));
+  if (uuids.length === 0) return new Map();
+  const EXT = /\.[a-z0-9]{2,5}$/i;
+  return new Map(
+    (
+      await db
+        .select({ id: artifacts.id, title: artifacts.title, fileName: artifactVersions.fileName })
+        .from(artifacts)
+        .leftJoin(
+          artifactVersions,
+          and(eq(artifactVersions.artifactId, artifacts.id), eq(artifactVersions.version, artifacts.currentVersion)),
+        )
+        .where(and(eq(artifacts.orgId, orgId), inArray(artifacts.id, uuids)))
+    ).map((a) => {
+      const title = a.title.trim();
+      const ext = a.fileName?.match(EXT)?.[0] ?? "";
+      const name = title ? (EXT.test(title) || !ext ? title : `${title}${ext}`) : (a.fileName ?? "");
+      return [a.id, name];
+    }),
+  );
+}
+
+type ReviewRow = {
+  status: string;
+  version: number;
+  client: string | null;
+  card: string | null;
+  taskId: string | null;
+  channelId: string;
+  threadId: string | null;
+  post: schema.ReviewPost | null;
+};
+
+/** The Gestão card a review belongs to: its own `portal_card`, else its task's (`task_id`, or its conversation's). */
+async function cardOfReview(
   db: Database,
-  portal: ApprovalPortal | null | undefined,
+  portal: ApprovalPortal,
   orgId: string,
-  reviewId: string,
-  by: string,
-): Promise<{ card: string; added: number } | null> {
-  if (!portal) return null;
-  const [review] = await db
-    .select({
-      status: videoReviews.status,
-      version: videoReviews.version,
-      client: videoReviews.portalClient,
-      card: videoReviews.portalCard,
-      taskId: videoReviews.taskId,
-      channelId: videoReviews.channelId,
-      threadId: videoReviews.threadId,
-    })
-    .from(videoReviews)
-    .where(and(eq(videoReviews.orgId, orgId), eq(videoReviews.id, reviewId)));
-  if (review?.status !== "approved") return null;
+  review: ReviewRow,
+): Promise<PortalCard | null> {
   let client = review.client;
   let cardId = review.card;
   if (!cardId) {
@@ -190,40 +206,107 @@ export async function approvedOnCard(
     cardId = source.cardId;
     client ??= source.client ?? null;
   }
-  if (!client || !cardId) return null;
+  if (!cardId) return null;
+  // A card named by its id alone: found among every client's cards.
+  const cards = await portal.cards(client ?? undefined);
+  return cards.find((c) => c.id === cardId) ?? null;
+}
+
+async function reviewRow(db: Database, orgId: string, reviewId: string): Promise<ReviewRow | null> {
+  const [review] = await db
+    .select({
+      status: videoReviews.status,
+      version: videoReviews.version,
+      client: videoReviews.portalClient,
+      card: videoReviews.portalCard,
+      taskId: videoReviews.taskId,
+      channelId: videoReviews.channelId,
+      threadId: videoReviews.threadId,
+      post: videoReviews.post,
+    })
+    .from(videoReviews)
+    .where(and(eq(videoReviews.orgId, orgId), eq(videoReviews.id, reviewId)));
+  return review ?? null;
+}
+
+/** Appends files to a card, never dropping one it has, and sets its caption when one is given and differs. */
+async function addToCard(
+  db: Database,
+  portal: ApprovalPortal,
+  orgId: string,
+  card: PortalCard,
+  ids: string[],
+  caption: string,
+  by: string,
+): Promise<number> {
+  const have = new Set(card.files.map((f) => f.id));
+  const fresh = [...new Set(ids)].filter((id) => id && !have.has(id));
+  const names = fresh.length ? await fileNames(db, orgId, fresh) : new Map<string, string>();
+  const patch: PortalCardInput = {};
+  if (fresh.length) patch.files = [...card.files, ...fresh.map((id) => ({ id, name: names.get(id) ?? "" }))];
+  if (caption && caption !== (card.caption ?? "").trim()) patch.caption = caption;
+  if (Object.keys(patch).length > 0) await portal.updateCard(card.id, patch, by);
+  return fresh.length;
+}
+
+/**
+ * The approved version on its task (doug-0019, docs/adr/doug-0162-manual-client-approval-upload.md): once the team
+ * approves a review that belongs to a Gestão card, everything approved goes onto the card: the version's files (a
+ * video's file, a design piece's slides), the cover the team approved for it, and the approved caption (the one given
+ * on "Aprovar", else the review's own once approved). The card is the review's own (`portal_card`), else the card of
+ * the task it was sent from (`task_id`, or the task whose conversation it came from). Nothing goes to the client's
+ * approval portal. Best effort: a portal that is down or a card gone leaves the approval as it is.
+ */
+export async function approvedOnCard(
+  db: Database,
+  portal: ApprovalPortal | null | undefined,
+  orgId: string,
+  reviewId: string,
+  by: string,
+  opts: { caption?: string } = {},
+): Promise<{ card: string; added: number } | null> {
+  if (!portal) return null;
+  const review = await reviewRow(db, orgId, reviewId);
+  if (review?.status !== "approved") return null;
+  const card = await cardOfReview(db, portal, orgId, review);
+  if (!card) return null;
   const [version] = await db
     .select({ artifactId: videoReviewVersions.artifactId, pages: videoReviewVersions.pages })
     .from(videoReviewVersions)
     .where(and(eq(videoReviewVersions.reviewId, reviewId), eq(videoReviewVersions.version, review.version)));
   if (!version) return null;
   const ids = version.pages?.length ? version.pages.map((p) => p.artifactId) : [version.artifactId];
-  const card = (await portal.cards(client)).find((c) => c.id === cardId);
+  if (review.post?.coverOk && review.post.cover) ids.push(review.post.cover);
+  const caption = opts.caption?.trim() || (review.post?.captionOk ? (review.post.caption?.trim() ?? "") : "");
+  const added = await addToCard(db, portal, orgId, card, ids, caption, by);
+  return { card: card.id, added };
+}
+
+/**
+ * A cover or a caption the team approved on a review (`setReviewPost`) goes onto the review's Gestão card at once:
+ * the cover among its files, the caption as its caption (docs/adr/doug-0162). Nothing goes to the client.
+ */
+export async function syncReviewPostToCard(
+  db: Database,
+  portal: ApprovalPortal | null | undefined,
+  orgId: string,
+  reviewId: string,
+  by: string,
+  patch: { cover?: string | null; caption?: string | null },
+): Promise<{ card: string; added: number } | null> {
+  if (!portal) return null;
+  const review = await reviewRow(db, orgId, reviewId);
+  if (!review) return null;
+  const card = await cardOfReview(db, portal, orgId, review);
   if (!card) return null;
-  const have = new Set(card.files.map((f) => f.id));
-  const fresh = ids.filter((id) => !have.has(id));
-  if (fresh.length === 0) return { card: card.id, added: 0 };
-  const EXT = /\.[a-z0-9]{2,5}$/i;
-  const names = new Map(
-    (
-      await db
-        .select({ id: artifacts.id, title: artifacts.title, fileName: artifactVersions.fileName })
-        .from(artifacts)
-        .leftJoin(
-          artifactVersions,
-          and(eq(artifactVersions.artifactId, artifacts.id), eq(artifactVersions.version, artifacts.currentVersion)),
-        )
-        .where(and(eq(artifacts.orgId, orgId), inArray(artifacts.id, fresh)))
-    ).map((a) => {
-      const title = a.title.trim();
-      const ext = a.fileName?.match(EXT)?.[0] ?? "";
-      const name = title ? (EXT.test(title) || !ext ? title : `${title}${ext}`) : (a.fileName ?? "");
-      return [a.id, name];
-    }),
-  );
-  await portal.updateCard(
-    card.id,
-    { files: [...card.files, ...fresh.map((id) => ({ id, name: names.get(id) ?? "" }))] },
+  const added = await addToCard(
+    db,
+    portal,
+    orgId,
+    card,
+    patch.cover ? [patch.cover] : [],
+    patch.caption?.trim() ?? "",
     by,
   );
-  return { card: card.id, added: fresh.length };
+  return { card: card.id, added };
 }

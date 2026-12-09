@@ -9,6 +9,7 @@ import {
 import { can } from "@dougbot/client/lib/permissions";
 import {
   PORTAL_NO_LIST,
+  portalCardApprovalReadiness,
   portalChecks,
   portalDayOf,
   portalErrorText,
@@ -677,6 +678,7 @@ export function PlanCardFace({
   const work = portalTaskWork(usePortalTasks(org.id, card.task !== null).data).get(card.id);
   const mine = card.labels.flatMap((id) => labels.find((l) => l.id === id) ?? []);
   const checks = portalChecks(card);
+  const readiness = portalCardApprovalReadiness(card);
   const post = shortDay(i18n.language, card.postOn);
   const produce = shortDay(i18n.language, card.produceOn);
   const link = resolvePortalLink(card.link, { orgId: org.id, client: card.client, links });
@@ -844,10 +846,18 @@ export function PlanCardFace({
           {stageWords(t, card.stage, card.review)}
         </span>
       )}
-      {onSend && portalReadyToSend(card) && !card.item && (
-        <Button size="sm" icon="send" block onClick={onSend}>
-          {t("portal.send")}
+      {onSend && readiness.ready ? (
+        <Button size="sm" variant="primary" icon="send" block onClick={onSend} data-ready="true">
+          {t("portal.sendToClient")}
         </Button>
+      ) : (
+        onSend &&
+        portalReadyToSend(card) &&
+        !card.item && (
+          <Button size="sm" icon="send" block onClick={onSend}>
+            {t("portal.send")}
+          </Button>
+        )
       )}
     </CardFace>
   );

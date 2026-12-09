@@ -43,8 +43,8 @@ import type { ToolDefinition } from "./types";
  * tool this table doesn't know, on a person's run, the agent's own, a routine's and one a routine's reading feeds.
  * At `never` nothing asks: this table still answers `approve` for a routine's write to a connected app, and the
  * gateway lifts every card there (`unaskedAtNever`), so a refusal here is never lifted with it.
- * The right hand's own routines at `never` also reach a client's approval portal, scheduled posts and WhatsApp
- * (`RIGHT_HAND_REACH`, ADR 9005 §7); a run a routine's reading feeds never does.
+ * The right hand's own routines at `never` also reach a client's approval portal (new versions only, never a first
+ * upload), scheduled posts and WhatsApp (`RIGHT_HAND_REACH`, ADR 9005 §7); a run a routine's reading feeds never does.
  *
  * Tool names are written here as plain strings (not imported) so the table loads before the tool
  * modules, which import the gateway.
@@ -256,17 +256,13 @@ const ROUTINE_REACH = new Set([
 const PUBLIC_READS = new Set(["web_search", "web_fetch", "image_search"]);
 
 /**
- * What the right hand's own routines also reach at `never` (ADR 9005 §7): a post for a client's approval and its new
- * versions, the portal's plan and cards, and a WhatsApp message (never a scheduled post: only a person schedules). A person chose that it never asks,
- * so its ronda finishes the work it finds instead of leaving it in hand_off.
+ * What the right hand's own routines also reach at `never` (ADR 9005 §7): a new version of a post already at the
+ * client's portal, the portal's plan and cards, and a WhatsApp message (never a scheduled post: only a person
+ * schedules). A person chose that it never asks, so its ronda finishes the work it finds instead of leaving it in
+ * hand_off. Never a first upload for the client's approval: that is always a person's own ask, in the chat or by the
+ * card's button, never a routine (docs/adr/doug-0162-manual-client-approval-upload.md).
  */
-const RIGHT_HAND_REACH = new Set([
-  "send_for_approval",
-  "send_new_version",
-  "portal_plan",
-  "portal_card",
-  "whatsapp_send",
-]);
+const RIGHT_HAND_REACH = new Set(["send_new_version", "portal_plan", "portal_card", "whatsapp_send"]);
 
 /** Speaks in the run's own conversation, by name. */
 const HERE = new Set([
