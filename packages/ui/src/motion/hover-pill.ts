@@ -23,6 +23,34 @@ const pressed = new WeakMap<HTMLElement, { item: HTMLElement; until: number }>()
 const HOST_SELECTOR = HOSTS.map(([h]) => h).join(", ");
 const pills = new WeakMap<HTMLElement, HTMLElement>();
 
+const restoring = new WeakMap<HTMLElement, number>();
+
+/**
+ * Puts an element's transition back once a frame has drawn it without one: the jump lands first, the next move slides.
+ * Two frames, never a read of the layout (`offsetWidth`) to force the jump through at once: a frame's callbacks run
+ * before its styles, so one frame would hand the jump its transition back before it was ever drawn.
+ */
+function restoreTransitionLater(el: HTMLElement) {
+  const view = el.ownerDocument.defaultView;
+  const raf = view?.requestAnimationFrame?.bind(view);
+  if (!raf) {
+    el.style.transition = "";
+    return;
+  }
+  const pending = restoring.get(el);
+  if (pending !== undefined) view?.cancelAnimationFrame?.(pending);
+  const first = raf(() => {
+    restoring.set(
+      el,
+      raf(() => {
+        restoring.delete(el);
+        el.style.transition = "";
+      }),
+    );
+  });
+  restoring.set(el, first);
+}
+
 function itemIn(host: HTMLElement, target: Element): HTMLElement | null {
   for (const [h, item] of HOSTS) {
     if (!host.matches(h)) continue;
@@ -82,9 +110,8 @@ function moveTo(host: HTMLElement, item: HTMLElement) {
   pill.style.borderRadius = radius;
   pill.style.transform = `translate(${x}px, ${y}px)`;
   if (!shown) {
-    void pill.offsetWidth;
-    pill.style.transition = "";
     pill.dataset.shown = "true";
+    restoreTransitionLater(pill);
   }
 }
 
@@ -99,8 +126,7 @@ function hideNow(host: HTMLElement) {
   if (!pill) return;
   pill.style.transition = "none";
   pill.dataset.shown = "false";
-  void pill.offsetWidth;
-  pill.style.transition = "";
+  restoreTransitionLater(pill);
 }
 
 /** A list that draws its own chosen pill (a segmented control's, a tab strip's): its chosen item, by its state. */
@@ -151,8 +177,7 @@ function placeChosen(host: HTMLElement, item: HTMLElement) {
   pill.style.transform = `translate(${x}px, ${y}px)`;
   pill.dataset.shown = "true";
   if (!slide) {
-    void pill.offsetWidth;
-    pill.style.transition = "";
+    restoreTransitionLater(pill);
   } else {
     // The slide starts now, at the press, not at the next frame: the new page's render holds the next frame for a
     // few tenths of a second, and the pill sat still that long before it moved. Started, the compositor runs it.
@@ -222,10 +247,8 @@ function placePin(list: HTMLElement, item: HTMLElement | null) {
   if (!slide) pin.style.transition = "none";
   pin.style.transform = `translate(${x}px, ${y}px)`;
   pin.dataset.shown = "true";
-  if (!slide) {
-    void pin.offsetWidth;
-    pin.style.transition = "";
-  } else void getComputedStyle(pin).transform;
+  if (!slide) restoreTransitionLater(pin);
+  else void getComputedStyle(pin).transform;
   entry.item = item;
   entry.y = y;
 }
@@ -278,29 +301,73 @@ export function installHoverPill(doc: Document = document): () => void {
       }
     }
   };
-  // Only a change in or around the lists it draws on looks again: any class changing anywhere in the app (a message,
-  // a presence dot, a reply being written) used to start four rounds of layout reads, a lag on a busy workspace.
+  // Only the lists it draws on are watched, each for itself: a class changing elsewhere in the app (a message, a
+  // presence dot, a reply being written) makes no record at all, where watching the whole document made one for every
+  // change and cost layout reads on a busy workspace.
   const WATCHED = `${CHOSEN.map(([h]) => h).join(", ")}, .sidebar:not(.lab-side)`;
-  const touches = (n: Node) =>
-    n.nodeType === 1 && Boolean((n as Element).closest(WATCHED) || (n as Element).querySelector(WATCHED));
-  const watch = new MutationObserver((records) => {
-    const near = records.some(
-      (r) => touches(r.target) || Array.from(r.addedNodes).some(touches) || Array.from(r.removedNodes).some(touches),
-    );
-    if (!near) return;
+  /** Where the workspace's sidebars go, its direct children. */
+  const SHELL = ".shell";
+  const LIST_CHANGE: MutationObserverInit = {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    attributeFilter: ["aria-current", "data-status", "class", "data-rail", "data-open"],
+  };
+  const lists = new MutationObserver((records) => {
     watchSizes();
     // The chosen item changing (a new page, the rail) settles over a few frames; anything else (an unread count, a
     // presence dot) looks once.
     const chose = records.some((r) => r.type === "attributes" && r.attributeName !== "class");
     if (chose) settle();
     else schedule();
+    // A list's own class changed: it may no longer be one (the sidebar becoming the lab's).
+    if (records.some((r) => r.type === "attributes" && watched.includes(r.target as HTMLElement))) findSoon();
   });
-  watch.observe(doc.documentElement, {
-    subtree: true,
-    childList: true,
-    attributes: true,
-    attributeFilter: ["aria-current", "data-status", "class", "data-rail", "data-open"],
-  });
+  // A list replaced or gone (the classic sidebar for the lab's, the drawer opening, the shell made again): only the
+  // own children of the elements above each list, never their subtrees, so a conversation's rows make no record.
+  const parents = new MutationObserver(() => findSoon());
+  // Only while there's neither a list nor the shell its sidebars go in (before the workspace opens): anything added may
+  // be one. With the shell and no list (the lab's sidebar, which has none), the shell's own children are watched.
+  const finder = new MutationObserver(() => findSoon());
+  let watched: HTMLElement[] = [];
+  let anchors: HTMLElement[] = [];
+  let finding = false;
+  let findFrame = 0;
+  const find = () => {
+    findFrame = 0;
+    const found = [...doc.querySelectorAll<HTMLElement>(WATCHED)].filter(
+      (el, _, all) => !all.some((other) => other !== el && other.contains(el)),
+    );
+    const shell = found.length === 0 ? doc.querySelector<HTMLElement>(SHELL) : null;
+    const nextAnchors = found.length > 0 ? found : shell ? [shell] : [];
+    const same =
+      nextAnchors.length === anchors.length &&
+      nextAnchors.every((el, i) => el === anchors[i]) &&
+      found.length === watched.length;
+    if (!same) {
+      lists.disconnect();
+      parents.disconnect();
+      for (const el of found) lists.observe(el, LIST_CHANGE);
+      const above = new Set<Element>(shell ? [shell] : []);
+      for (const el of nextAnchors) {
+        for (let up = el.parentElement; up && !above.has(up); up = up.parentElement) above.add(up);
+      }
+      for (const up of above) parents.observe(up, { childList: true });
+      watched = found;
+      anchors = nextAnchors;
+      watchSizes();
+      schedule();
+    }
+    const lost = anchors.length === 0;
+    if (lost && !finding) finder.observe(doc.documentElement, { childList: true, subtree: true });
+    else if (!lost && finding) finder.disconnect();
+    finding = lost;
+  };
+  const findSoon = () => {
+    if (findFrame) return;
+    findFrame = requestAnimationFrame(find);
+  };
+  find();
   const view = doc.defaultView;
   view?.addEventListener("resize", schedule);
   watchSizes();
@@ -354,7 +421,10 @@ export function installHoverPill(doc: Document = document): () => void {
   doc.addEventListener("pointerout", out, { passive: true });
   doc.addEventListener("focusin", focus);
   return () => {
-    watch.disconnect();
+    lists.disconnect();
+    parents.disconnect();
+    finder.disconnect();
+    if (findFrame) cancelAnimationFrame(findFrame);
     sizes?.disconnect();
     for (const t of timers) clearTimeout(t);
     view?.removeEventListener("resize", schedule);

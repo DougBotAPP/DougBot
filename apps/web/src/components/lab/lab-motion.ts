@@ -119,9 +119,34 @@ export function useSlidingIndicator(
   return state;
 }
 
+/** The stylesheet that keeps the pointer's spot on the surface it lights, in the page's head once. */
+const SPEC_SHEET = "data-spec-properties";
+
+/**
+ * `--spec-x` / `--spec-y` as registered properties that don't inherit: written on the composer at every pointer move,
+ * an inherited custom property restyled the composer's whole subtree (its box, its buttons, its menus) each time.
+ * Only the surface's own light (`::after`) takes them, by an explicit `inherit`. Where `@property` isn't known the
+ * rules are ignored and the variables inherit as before, so the light looks the same either way.
+ */
+export function ensureSpecProperties(doc: Document = document): void {
+  if (!doc.head || doc.head.querySelector(`style[${SPEC_SHEET}]`)) return;
+  const sheet = doc.createElement("style");
+  sheet.setAttribute(SPEC_SHEET, "");
+  sheet.textContent = [
+    "@property --spec-x { syntax: '<length-percentage>'; inherits: false; initial-value: 50%; }",
+    "@property --spec-y { syntax: '<length-percentage>'; inherits: false; initial-value: 50%; }",
+    ":is(.lab-mural__tile, .ac-composer)::after { --spec-x: inherit; --spec-y: inherit; }",
+  ].join("\n");
+  doc.head.append(sheet);
+}
+
+/** Moves under this many pixels leave the light where it is: no style write, no restyle. */
+const SPEC_STEP = 2;
+
 /**
  * Update `--spec-x` / `--spec-y` on hovered specular lab surfaces
- * (`.lab-mural__tile`, `.ac-composer`) using a single rAF-coalesced passive mouse listener.
+ * (`.lab-mural__tile`, `.ac-composer`) using a single rAF-coalesced passive mouse listener. The surface's box is read
+ * once while the pointer stays on it, again only after a scroll, a resize or a change of its size.
  */
 export function useSpecularPointer(enabled: boolean): void {
   useEffect(() => {
@@ -138,37 +163,56 @@ export function useSpecularPointer(enabled: boolean): void {
       return;
     }
 
+    ensureSpecProperties(document);
+
     const mq = typeof window.matchMedia === "function" ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
     let raf = 0;
     let hot: HTMLElement | null = null;
     let lastX = 0;
     let lastY = 0;
     let lastTarget: EventTarget | null = null;
+    // The hot surface's box while the pointer stays on it, and the spot last written there.
+    let box: { left: number; top: number } | null = null;
+    let wrote: { x: number; y: number } | null = null;
+    const sizes = typeof ResizeObserver === "function" ? new ResizeObserver(() => (box = null)) : null;
 
-    const clearHot = () => {
+    const forgetBox = () => {
+      box = null;
+    };
+
+    const setHot = (next: HTMLElement | null) => {
+      if (hot === next) return;
       if (hot) {
         hot.removeAttribute("data-spec-hot");
-        hot = null;
+        sizes?.unobserve(hot);
       }
+      hot = next;
+      box = null;
+      wrote = null;
+      if (next) sizes?.observe(next);
     };
+
+    const clearHot = () => setHot(null);
 
     const flush = () => {
       raf = 0;
       const next = lastTarget instanceof Element ? lastTarget.closest<HTMLElement>(SPEC_SELECTOR) : null;
-      if (hot && hot !== next) {
-        hot.removeAttribute("data-spec-hot");
+      setHot(next);
+      if (!next) return;
+      if (!box) {
+        const rect = next.getBoundingClientRect();
+        box = { left: rect.left, top: rect.top };
       }
-      if (!next) {
-        hot = null;
-        return;
+      const x = Math.round(lastX - box.left);
+      const y = Math.round(lastY - box.top);
+      if (!wrote || Math.abs(x - wrote.x) >= SPEC_STEP || Math.abs(y - wrote.y) >= SPEC_STEP) {
+        next.style.setProperty("--spec-x", `${x}px`);
+        next.style.setProperty("--spec-y", `${y}px`);
+        wrote = { x, y };
       }
-      const rect = next.getBoundingClientRect();
-      next.style.setProperty("--spec-x", `${Math.round(lastX - rect.left)}px`);
-      next.style.setProperty("--spec-y", `${Math.round(lastY - rect.top)}px`);
       if (!next.hasAttribute("data-spec-hot")) {
         next.setAttribute("data-spec-hot", "1");
       }
-      hot = next;
     };
 
     const onMove = (e: PointerEvent) => {
@@ -198,6 +242,9 @@ export function useSpecularPointer(enabled: boolean): void {
 
     document.addEventListener("pointermove", onMove, { passive: true });
     document.addEventListener("pointerleave", clearHot);
+    // Any scroll moves the surface under a still pointer: its box is read again on the next move.
+    document.addEventListener("scroll", forgetBox, { capture: true, passive: true });
+    window.addEventListener("resize", forgetBox);
     window.addEventListener("blur", clearHot);
     mq?.addEventListener?.("change", onMotionChange);
 
@@ -205,8 +252,11 @@ export function useSpecularPointer(enabled: boolean): void {
       if (raf !== 0) window.cancelAnimationFrame(raf);
       clearHot();
       clearAll();
+      sizes?.disconnect();
       document.removeEventListener("pointermove", onMove);
       document.removeEventListener("pointerleave", clearHot);
+      document.removeEventListener("scroll", forgetBox, { capture: true });
+      window.removeEventListener("resize", forgetBox);
       window.removeEventListener("blur", clearHot);
       mq?.removeEventListener?.("change", onMotionChange);
     };
