@@ -33,6 +33,7 @@ import {
   orderNudged,
   otherTeamColumn,
   planGroups,
+  readinessOf,
   readyToSend,
   releaseDateOf,
   STAGE_COLOR,
@@ -232,6 +233,29 @@ describe("portal on the phone", () => {
     expect(sendProblemOf(card({ type: "reel", files: [{ id: "i", name: "a.png" }] }))).toBe("reelOneVideo");
     expect(sendProblemOf(card({ type: "reel", files: [{ id: "v", name: "a.mp4" }] }))).toBeNull();
     expect(sendProblemOf(card({ type: "carousel", files: [{ id: "d", name: "a.pdf" }] }))).toBe("notMedia");
+  });
+
+  test("a reel goes as its video with the cover apart, and a card's documents never go up (doug-0162)", () => {
+    const files = [
+      { id: "p", name: "briefing.pdf" },
+      { id: "v", name: "tour.mp4" },
+      { id: "a", name: "arte.png" },
+      { id: "c", name: "capa.png" },
+    ];
+    expect(sendProblemOf(card({ type: "reel", files }))).toBeNull();
+    expect(sendInputOf(card({ type: "reel", files }), "k")).toMatchObject({
+      type: "reel",
+      artifactIds: ["v"],
+      coverArtifactId: "c",
+    });
+    // A card left at the default type with one video and its cover goes as a reel too.
+    expect(
+      sendInputOf(
+        card({ type: "image", files: [files[1] as (typeof files)[number], files[2] as (typeof files)[number]] }),
+        "k",
+      ),
+    ).toMatchObject({ type: "reel", artifactIds: ["v"], coverArtifactId: "a" });
+    expect(sendInputOf(card({ type: "carousel", files }), "k").artifactIds).toEqual(["v", "a", "c"]);
   });
 
   test("a send carries what the card knows but its date, and only that", () => {
@@ -468,11 +492,36 @@ describe("a card ready to go up from the board", () => {
     expect(readyToSend(base)).toBe(true);
     expect(readyToSend({ ...base, stage: "todo" })).toBe(true);
   });
+  test("a card holding every piece and its caption is ready for the client, whatever its stage (doug-0162)", () => {
+    const reel = {
+      type: "reel" as const,
+      files: [
+        { id: "v", name: "tour.mp4" },
+        { id: "c", name: "capa.png" },
+      ],
+      stage: "approved" as const,
+      done: false,
+      material: false,
+      caption: "Legenda",
+      checklist: [],
+      item: null,
+    };
+    expect(readinessOf(reel)).toMatchObject({ ready: true, missing: [] });
+    expect(readyToSend(reel)).toBe(true);
+    expect(readinessOf({ ...reel, caption: "" }).missing).toEqual(["caption"]);
+    expect(readyToSend({ ...reel, caption: "" })).toBe(false);
+    expect(readyToSend({ ...reel, item: "p1" })).toBe(false);
+    expect(readinessOf({ ...reel, checklist: [{ id: "k", text: "Marca", done: false }] }).missing).toEqual([
+      "checklist",
+    ]);
+  });
+
   test("not while it is being made, once it was sent, without files, or as a material", () => {
     expect(readyToSend({ ...base, done: false })).toBe(false);
     expect(readyToSend({ ...base, stage: "approval" })).toBe(false);
     expect(readyToSend({ ...base, files: [] })).toBe(false);
     expect(readyToSend({ ...base, material: true })).toBe(false);
+    expect(readyToSend({ ...base, finance: true })).toBe(false);
   });
 });
 

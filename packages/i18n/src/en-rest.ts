@@ -22156,6 +22156,22 @@ export const enRest = {
     /** A card's task of the workspace, by its number: a link to it. */
     task: "Task #{{number}}",
     send: "Send for approval",
+    /** The card's button that uploads it for the client's approval, highlighted once the card is ready (doug-0162). */
+    sendToClient: "Send for client approval",
+    /** What a card holds before a person uploads it for the client's approval (doug-0162). */
+    readiness: {
+      title: "Client approval readiness",
+      ready: "Everything ready for client approval",
+      pending: "Items still needed before sending",
+      video: "Video",
+      cover: "Cover",
+      carousel: "Carousel",
+      media: "Media",
+      caption: "Caption",
+      checklist: "Checklist",
+      inReview: "in review",
+      changes: "changes asked",
+    },
     openAtPortal: "Open at the portal",
     seePost: "See the post",
     /** Beside it on a published post: its file in the workspace's own Drive. */

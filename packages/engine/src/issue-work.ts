@@ -94,9 +94,10 @@ function portalPost(
   const post = card?.item;
   // A video goes through the video review, anything else (a picture, a carousel, a story) through the design one.
   const video = card?.kind === "reel" || card?.kind === "video";
+  // Named by its card, so the piece is on it while in review and saved on it once approved (doug-0162).
   const review = video
-    ? "`send_for_review`"
-    : `\`send_design_for_review\`, naming this task (\`task\`: "#${issue.number}")`;
+    ? `\`send_for_review\` naming this card (\`card\`: "${s.cardId}")`
+    : `\`send_design_for_review\` naming this card (\`card\`: "${s.cardId}")`;
   // The card starts a piece when it is still to be made: not one the client is reading, nor one asking for a change.
   const starting = asked && (!stage || stage === "todo" || stage === "doing");
   const links = starting ? linksIn(issue.description) : [];
@@ -126,10 +127,10 @@ function portalPost(
     links.length ? `- Links on the card (open each one):\n${links.map((u) => `  - ${u}`).join("\n")}` : "",
     files.length ? `- Files already on the card (open each with \`read_artifact\`): ${files.join(", ")}.` : "",
     "- Read the card with `portal_board` for that client: its type, caption, files, production and post dates, and what the client last asked.",
-    "- Write what you make on the card with `portal_card` (caption, files, description).",
+    `- Write what you make on the card with \`portal_card\` (card "${s.cardId}": caption, \`add_files\`, \`upsert_checklist\`, description): everything for this post lives on that card.`,
     stage === "adjusting"
       ? `- The client asked for a change on this post${post ? ` (item ${post} at the portal)` : ""}. Read everything they asked with \`portal_board\` (each point they marked: a slide and a spot, or a second of the video; a voice note's words; the prints and links they attached, each one a Drive file you can open), make every change, and put the new version up yourself with \`send_new_version\`: every file of the post again, in order, and a one-line \`note\` of what changed. It goes straight to the client. Nobody of the team approves it first: don't ask and don't wait for an OK. You always deliver a new version: with the file you made it from, change that; with none, change the post's own picture or video (edit it, or make it again with the tools you have, keeping what the client didn't ask to change). Ask a person only for what no tool can give you (a photo only the client has). Once it is up, your person is told in private by the portal itself: say here, in one line, that it is up, with the link the tool answered.`
-      : `- When the post is ready, send it for the team's review with ${review} and say so here. Nothing goes to the client before the team approves it in Review; once approved, Review sends it to the client's portal by itself (or \`send_for_approval\` naming this card, with the approved files, when a person of the team tells you to).`,
+      : `- When the post is ready, send it for the team's review with ${review} and say so here. Nothing goes to the client before the team approves it in Review, and an approval only saves the piece on this card. Uploading to the client's portal is always manual: a person does it with the card's button, or asks you in the chat (then \`send_for_approval\` naming this card, with the approved files). Never upload it on your own.`,
     "- The stage and the task's status follow the card and the client's portal on their own: never set them yourself.",
   ]
     .filter(Boolean)

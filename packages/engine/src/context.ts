@@ -80,6 +80,7 @@ import { openRequestsBlock, openRequestsOf } from "./open-requests";
 import { fromBrowserLine, pageRefLine } from "./page-ref";
 import { alongsideHere } from "./parallel-work";
 import { parkedOnBlock } from "./parked-asks";
+import { portalCardContextBlock } from "./portal-card-links";
 import { isQuickAck } from "./quick-ack";
 import { reachNote, reachOf } from "./reach";
 import {
@@ -842,6 +843,13 @@ export async function buildRunContext(
       : rawRange;
   // A mission's thread: a compact brief instead of making the agent dig (only there; one lookup above decided).
   const briefing = threadInfo?.missionId ? missionBrief(db, threadInfo.missionId).catch(() => null) : null;
+  // A Gestão card the conversation links to (docs/adr/doug-0162-manual-client-approval-upload.md): its facts and where
+  // the work goes. Nothing is read past the messages unless one of them carries a card's link.
+  const cardBlock = portalCardContextBlock(db, run.orgId, {
+    channelId: run.channelId,
+    threadRootId: run.threadRootId,
+    triggerMessageId: run.triggerMessageId,
+  }).catch(() => "");
   // Its connected computer's folders (ADR 0036 §8): the absolute paths it may use there, when the machine reports them.
   const machineAccess = agent.machineId
     ? machineAccessOf(db, run.orgId, agent.id, agent.machineId).catch(() => null)
@@ -1462,6 +1470,7 @@ export async function buildRunContext(
     ...(earlierSessions ? await earlierSessions.then((text) => (text ? [{ conversation: true, text }] : [])) : []),
     ...(briefing ? await briefing.then((text) => (text ? [{ conversation: true, text }] : [])) : []),
     ...(issueBrief ? [{ conversation: true, text: issueBrief }] : []),
+    ...(await cardBlock.then((text) => (text ? [{ conversation: true, text }] : []))),
     ...(fileBrief ? [{ conversation: true, text: fileBrief }] : []),
     ...(machineCalibration ? await machineCalibration.then((text) => (text ? [{ text }] : [])) : []),
     ...(machineAccess

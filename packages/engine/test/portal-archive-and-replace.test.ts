@@ -13,7 +13,9 @@ import {
   createPortalToolSource,
   decideVideoReview,
   deliverDesign,
+  personPortalReader,
   sendDesignForReview,
+  sendForApproval,
   type VideoReviewDeps,
 } from "../src";
 import { type Fixture, setup } from "./fixtures";
@@ -69,18 +71,35 @@ async function slides(names: string[]) {
   return ids;
 }
 
-/** A design piece sent to Review and approved by the team, as the portal's delivery job then sends it. */
+/**
+ * A design piece sent to Review and approved by the team: the approval only keeps it on its card, even when a legacy
+ * delivery job still runs (docs/adr/doug-0162-manual-client-approval-upload.md). Nothing reaches the portal on its own.
+ */
 async function approveVersion(portal: Portal, pages: string[], reviewId?: string, card?: string) {
+  const before = (await postsOf(portal)).map((p) => `${p.id}:${p.version}`);
   const sent = await sendDesignForReview(deps(portal), ctx(), {
     pages,
     ...(reviewId ? { reviewId } : { title: "05/12 · Carrossel Do armário ao look", portalClient: CLIENT }),
+    ...(card ? { card } : {}),
   });
-  if (card) {
-    await f.db.update(schema.videoReviews).set({ portalCard: card }).where(eq(schema.videoReviews.id, sent.review.id));
-  }
   await decideVideoReview(deps(portal), f.owner.id, f.org.id, sent.review.id, { decision: "approve" });
   await deliverDesign({ ...deps(portal), portal }, sent.review.id, sent.review.version);
+  expect((await postsOf(portal)).map((p) => `${p.id}:${p.version}`)).toEqual(before);
   return sent.review.id;
+}
+
+/** A person uploads the card for the client's approval by hand, as the card's button does. */
+async function uploadCard(portal: Portal, cardId: string, pages: string[]) {
+  const card = (await portal.cards(CLIENT)).find((c) => c.id === cardId);
+  return sendForApproval(portal, personPortalReader(f.artifactDeps, f.owner.id, f.org.id), {
+    client: CLIENT,
+    type: "carousel",
+    artifactIds: pages,
+    title: card?.title,
+    caption: card?.caption || undefined,
+    card: cardId,
+    by: f.owner.name,
+  });
 }
 
 const postsOf = async (portal: Portal) => (await portal.items()).filter((item) => item.client === CLIENT);
@@ -91,7 +110,12 @@ describe("portal: one post per piece", () => {
     f = await setup({ rightHand: true });
     const portal = embedded();
     const card = await portal.createCard(CLIENT, { title: "Carrossel 05/12", caption: "Legenda do cartão" });
-    const reviewId = await approveVersion(portal, await slides(["01.png", "02.png"]), undefined, card.id);
+    const v1 = await slides(["01.png", "02.png"]);
+    const reviewId = await approveVersion(portal, v1, undefined, card.id);
+    // The approved slides are on the card, and nothing went to the client until a person uploads it.
+    expect((await portal.cards(CLIENT)).find((c) => c.id === card.id)?.files.map((x) => x.id)).toEqual(v1);
+    expect(await postsOf(portal)).toEqual([]);
+    await uploadCard(portal, card.id, v1);
     const [first] = await postsOf(portal);
     expect(first).toMatchObject({ version: 1, status: "sent", files: 2, caption: "Legenda do cartão" });
     // The client opened it, and the team had given it a day.
@@ -101,7 +125,9 @@ describe("portal: one post per piece", () => {
       .set({ status: "seen", scheduledFor: day })
       .where(eq(schema.portalPosts.id, first?.id ?? ""));
 
-    await approveVersion(portal, await slides(["01.png", "02.png", "03.png"]), reviewId);
+    const v2 = await slides(["01.png", "02.png", "03.png"]);
+    await approveVersion(portal, v2, reviewId);
+    await uploadCard(portal, card.id, v2);
     const after = await postsOf(portal);
     expect(after.length).toBe(1);
     expect(after[0]).toMatchObject({
@@ -114,25 +140,23 @@ describe("portal: one post per piece", () => {
     });
     // The card stays tied to that one post.
     expect((await portal.cards(CLIENT)).find((c) => c.id === card.id)?.item).toBe(first?.id ?? null);
-    const [review] = await f.db.select().from(schema.videoReviews).where(eq(schema.videoReviews.id, reviewId));
-    expect(review?.delivery).toMatchObject({ state: "sent", item: first?.id });
   });
 
-  test("with no card, the review's earlier post is the one a new version replaces", async () => {
+  test("with no card, approving versions never posts anything to the client", async () => {
     f = await setup({ rightHand: true });
     const portal = embedded();
     const reviewId = await approveVersion(portal, await slides(["01.png"]));
     await approveVersion(portal, await slides(["01.png"]), reviewId);
-    const posts = await postsOf(portal);
-    expect(posts.length).toBe(1);
-    expect(posts[0]?.version).toBe(2);
+    expect(await postsOf(portal)).toEqual([]);
   });
 
   test("a post the client already approved is never changed by a send: it fails and says why", async () => {
     f = await setup({ rightHand: true });
     const portal = embedded();
     const card = await portal.createCard(CLIENT, { title: "Frase 04/12" });
-    const reviewId = await approveVersion(portal, await slides(["01.png"]), undefined, card.id);
+    const v1 = await slides(["01.png"]);
+    const reviewId = await approveVersion(portal, v1, undefined, card.id);
+    await uploadCard(portal, card.id, v1);
     const [first] = await postsOf(portal);
     await clientDecision(
       { db: f.db },
@@ -140,15 +164,17 @@ describe("portal: one post per piece", () => {
       { postId: first?.id ?? "", decision: "approve" },
     );
 
-    await approveVersion(portal, await slides(["01.png"]), reviewId);
+    const v2 = await slides(["01.png"]);
+    await approveVersion(portal, v2, reviewId);
+    const job = await uploadCard(portal, card.id, v2).catch((error: Error) => ({
+      state: "failed",
+      error: error.message,
+    }));
     const posts = await postsOf(portal);
     expect(posts.length).toBe(1);
     expect(posts[0]).toMatchObject({ id: first?.id, status: "approved", version: 1 });
-    const [review] = await f.db.select().from(schema.videoReviews).where(eq(schema.videoReviews.id, reviewId));
-    expect(review?.delivery).toMatchObject({ state: "failed" });
-    expect(String((review?.delivery as { error?: string } | undefined)?.error)).toContain(
-      "já foi aprovada pelo cliente",
-    );
+    expect(job.state).toBe("failed");
+    expect(String(job.error)).toContain("já foi aprovada pelo cliente");
   });
 
   test("the caption: a typed one replaces it, the card's only fills a post with none; a sent-back post turns adjusted", async () => {

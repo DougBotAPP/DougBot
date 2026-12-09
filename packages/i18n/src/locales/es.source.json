@@ -5098,6 +5098,42 @@
   "portal.send": {
     "value": "Send for approval"
   },
+  "portal.sendToClient": {
+    "value": "Send for client approval"
+  },
+  "portal.readiness.title": {
+    "value": "Client approval readiness"
+  },
+  "portal.readiness.ready": {
+    "value": "Everything ready for client approval"
+  },
+  "portal.readiness.pending": {
+    "value": "Items still needed before sending"
+  },
+  "portal.readiness.video": {
+    "value": "Video"
+  },
+  "portal.readiness.cover": {
+    "value": "Cover"
+  },
+  "portal.readiness.carousel": {
+    "value": "Carousel"
+  },
+  "portal.readiness.media": {
+    "value": "Media"
+  },
+  "portal.readiness.caption": {
+    "value": "Caption"
+  },
+  "portal.readiness.checklist": {
+    "value": "Checklist"
+  },
+  "portal.readiness.inReview": {
+    "value": "in review"
+  },
+  "portal.readiness.changes": {
+    "value": "changes asked"
+  },
   "portal.openAtPortal": {
     "value": "Open at the portal"
   },

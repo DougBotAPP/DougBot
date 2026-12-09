@@ -9,6 +9,7 @@ import {
   planCards,
   portalArticle,
   portalArticleIsLong,
+  portalCardApprovalReadiness,
   portalChecks,
   portalClientName,
   portalDayOf,
@@ -26,6 +27,7 @@ import { prefixLines, wrapSelection } from "@dougbot/client/lib/wiki";
 import {
   Button,
   Checkbox,
+  Chip,
   DatePicker,
   Dialog,
   DialogBody,
@@ -42,7 +44,7 @@ import {
   useAutoGrow,
 } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LinkPill } from "@/chat/LinkPill";
 import { AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
@@ -157,6 +159,35 @@ export function CardDetailDialog({
   );
 }
 
+/**
+ * What the card holds before a person uploads it for the client's approval (docs/adr/doug-0162): one chip per piece,
+ * done once it is on the card, waiting while it is in Review or in adjustment, plain while it is missing.
+ */
+export function Readiness({ readiness }: { readiness: ReturnType<typeof portalCardApprovalReadiness> }) {
+  const { t } = useTranslation();
+  return (
+    <section className="portal-readiness" aria-label={t("portal.readiness.title")} data-ready={readiness.ready}>
+      <span className="portal-readiness__title small">
+        {readiness.ready ? t("portal.readiness.ready") : t("portal.readiness.pending")}
+      </span>
+      <span className="portal-readiness__items">
+        {readiness.items.map((item) => (
+          <Chip
+            key={item.key}
+            tone={item.done ? "done" : item.status === "missing" ? "neutral" : "waiting"}
+            icon={item.done ? "check" : undefined}
+            data-status={item.status}
+          >
+            {t(`portal.readiness.${item.key}`)}
+            {item.status === "in_review" && ` · ${t("portal.readiness.inReview")}`}
+            {item.status === "changes" && ` · ${t("portal.readiness.changes")}`}
+          </Chip>
+        ))}
+      </span>
+    </section>
+  );
+}
+
 function Detail({
   card,
   plan,
@@ -177,6 +208,12 @@ function Detail({
   const save = useSavePortalCard(org.id);
   const changes = can(org, "assign_work");
   const [caption, setCaption] = useState(card.caption);
+  // An approval in Review writes the caption on the card (doug-0162): it shows here while this person typed nothing.
+  const typedCaption = useRef(false);
+  useEffect(() => {
+    if (!typedCaption.current) setCaption(card.caption);
+  }, [card.caption]);
+  const readiness = portalCardApprovalReadiness(card);
   const [check, setCheck] = useState("");
   const failed = (error: unknown) => toast.show(portalErrorText(t, error, i18n.language), "error");
   const patch = (fields: PortalCardInput) => save.mutate({ cardId: card.id, ...fields }, { onError: failed });
@@ -497,11 +534,18 @@ function Detail({
                   value={caption}
                   rows={3}
                   maxLength={5000}
-                  onChange={(e) => setCaption(e.target.value)}
-                  onBlur={() => caption !== card.caption && patch({ caption })}
+                  onChange={(e) => {
+                    typedCaption.current = true;
+                    setCaption(e.target.value);
+                  }}
+                  onBlur={() => {
+                    typedCaption.current = false;
+                    if (caption !== card.caption) patch({ caption });
+                  }}
                 />
               </Field>
             </Locked>
+            {readiness.eligible && <Readiness readiness={readiness} />}
           </div>
         </div>
         <Comments card={card} />
@@ -528,8 +572,13 @@ function Detail({
               </Button>
             )
           : changes && (
-              <Button variant="primary" icon="send" onClick={onSend}>
-                {t("portal.send")}
+              <Button
+                variant={readiness.ready ? "primary" : "default"}
+                icon="send"
+                onClick={onSend}
+                data-ready={readiness.ready ? "true" : "false"}
+              >
+                {t("portal.sendToClient")}
               </Button>
             )}
       </DialogFooter>

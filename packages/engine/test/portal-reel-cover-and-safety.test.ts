@@ -15,6 +15,7 @@ import {
   decideVideoReview,
   deliverDesign,
   listCardFileBackups,
+  personPortalReader,
   portalClientOfToken,
   restoreCardFiles,
   safeDeleteCard,
@@ -76,6 +77,30 @@ async function makeClient(client = "cafe-aurora") {
   );
 }
 
+/** A person uploads a card for the client's approval by hand, as the card's button does (doug-0162). */
+async function uploadByHand(
+  cardId: string,
+  input: { type: "reel" | "carousel" | "image"; artifactIds: string[]; coverArtifactId?: string },
+) {
+  const card = (await portal.cards("cafe-aurora")).find((c) => c.id === cardId);
+  return sendForApproval(portal, personPortalReader(f.artifactDeps, f.owner.id, f.org.id), {
+    client: "cafe-aurora",
+    ...input,
+    title: card?.title,
+    caption: card?.caption || undefined,
+    editor: card?.editor || undefined,
+    card: cardId,
+    by: f.owner.name,
+  });
+}
+
+/** Approving in Review and a delivery job left from before never put anything at the portal. */
+async function approveWithoutUpload(reviewId: string) {
+  await decideVideoReview(reviewDeps(), f.owner.id, f.org.id, reviewId, { decision: "approve" });
+  await deliverDesign({ ...reviewDeps(), portal }, reviewId, 1);
+  expect(await portal.items()).toHaveLength(0);
+}
+
 async function uploadArtifact(name: string, bytes: Uint8Array, contentType: string, channelId = f.general.id) {
   return createFileArtifact(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, {
     title: name,
@@ -86,8 +111,8 @@ async function uploadArtifact(name: string, bytes: Uint8Array, contentType: stri
   });
 }
 
-describe("case (a): approved reel cover when card has video uploads as REEL with video + cover + card caption", () => {
-  test("reel card with video in card.files uploads as reel with video media, cover in cover field, and card caption", async () => {
+describe("case (a): an approved reel cover is saved on the card, and the manual upload goes as a REEL with video + cover + caption", () => {
+  test("reel card with video in card.files: approval saves the cover, the manual upload is a reel with video media, cover and card caption", async () => {
     const client = await makeClient();
     const token = (client.link as string).split("/").at(-1) as string;
     const video = await uploadArtifact("Tour Visita.mp4", MP4, "video/mp4");
@@ -111,8 +136,12 @@ describe("case (a): approved reel cover when card has video uploads as REEL with
       .set({ portalCard: card.id })
       .where(eq(schema.videoReviews.id, sent.review.id));
 
-    await decideVideoReview(reviewDeps(), f.owner.id, f.org.id, sent.review.id, { decision: "approve" });
-    await deliverDesign({ ...reviewDeps(), portal }, sent.review.id, 1);
+    await approveWithoutUpload(sent.review.id);
+    const saved = (await portal.cards("cafe-aurora")).find((c) => c.id === card.id);
+    expect(saved?.item).toBeNull();
+    expect(saved?.files.map((x) => x.id)).toEqual([video.id, cover.id]);
+
+    await uploadByHand(card.id, { type: "reel", artifactIds: [video.id], coverArtifactId: cover.id });
 
     // Portal item MUST be a REEL with 1 video media + 1 cover (never an image post).
     const items = await portal.items();
@@ -152,7 +181,7 @@ describe("case (a): approved reel cover when card has video uploads as REEL with
     expect(cardAfter?.files.map((x) => x.id)).toContain(cover.id);
   });
 
-  test("even if card.type was left as image, an approved video on card/task still triggers REEL upload (exact regression)", async () => {
+  test("even if card.type was left as image, the approved video and cover land on the card and the manual upload is a REEL (exact regression)", async () => {
     await makeClient();
     const card = await portal.createCard("cafe-aurora", {
       title: "Tour virtual Casa Ipê",
@@ -200,12 +229,23 @@ describe("case (a): approved reel cover when card has video uploads as REEL with
       title: "Capa do reel Tour virtual Casa Ipê",
       task: "#278",
     });
-    await decideVideoReview(reviewDeps(), f.owner.id, f.org.id, coverSent.review.id, { decision: "approve" });
-    await deliverDesign({ ...reviewDeps(), portal }, coverSent.review.id, 1);
+    await approveWithoutUpload(coverSent.review.id);
 
+    // The card holds the approved video and the cover, and the video's review has the cover as its own.
+    const saved = (await portal.cards("cafe-aurora")).find((c) => c.id === card.id);
+    expect(saved?.files.map((x) => x.id)).toEqual([video.id, cover.id]);
+    const [vidRow] = await f.db
+      .select({ delivery: schema.videoReviews.delivery, post: schema.videoReviews.post })
+      .from(schema.videoReviews)
+      .where(eq(schema.videoReviews.id, submitted.review.id));
+    expect(vidRow?.delivery).toBeNull();
+    expect(vidRow?.post).toMatchObject({ cover: cover.id, coverOk: true });
+
+    const job = await uploadByHand(card.id, { type: "reel", artifactIds: [video.id], coverArtifactId: cover.id });
     const items = await portal.items();
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({
+      id: job.item,
       type: "reel",
       video: true,
       files: 1,
@@ -213,16 +253,9 @@ describe("case (a): approved reel cover when card has video uploads as REEL with
       caption: "Room by room walkthrough.",
     });
     expect(items[0]?.missing).not.toContain("cover");
-
-    // Both the design review and the video review are tied to the created reel item.
-    const [vidRow] = await f.db
-      .select({ delivery: schema.videoReviews.delivery })
-      .from(schema.videoReviews)
-      .where(eq(schema.videoReviews.id, submitted.review.id));
-    expect((vidRow?.delivery as { state?: string; item?: string } | null)?.item).toBe(items[0]?.id);
   });
 
-  test("reel cover with video for a direct client uploads as reel and marks approved without scheduling", async () => {
+  test("reel cover with video for a direct client: approval sends nothing, the manual upload is a reel never scheduled", async () => {
     await makeClient();
     await setAfterApprove(f.db, f.org.id, "cafe-aurora", "direct", f.owner.id);
     const video = await uploadArtifact("clip.mp4", MP4, "video/mp4");
@@ -243,15 +276,14 @@ describe("case (a): approved reel cover when card has video uploads as REEL with
       .update(schema.videoReviews)
       .set({ portalCard: card.id })
       .where(eq(schema.videoReviews.id, sent.review.id));
-    await decideVideoReview(reviewDeps(), f.owner.id, f.org.id, sent.review.id, { decision: "approve" });
-    await deliverDesign({ ...reviewDeps(), portal }, sent.review.id, 1);
+    await approveWithoutUpload(sent.review.id);
+    await uploadByHand(card.id, { type: "reel", artifactIds: [video.id], coverArtifactId: cover.id });
 
     const items = await portal.items();
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({
       type: "reel",
       video: true,
-      status: "approved",
       scheduledFor: null,
       caption: "Legenda direta",
     });
@@ -375,8 +407,8 @@ describe("case (c): no card is deleted or consumed before the post is at the por
       .update(schema.videoReviews)
       .set({ portalCard: carouselCard.id })
       .where(eq(schema.videoReviews.id, carouselReview.review.id));
-    await decideVideoReview(reviewDeps(), f.owner.id, f.org.id, carouselReview.review.id, { decision: "approve" });
-    await deliverDesign({ ...reviewDeps(), portal }, carouselReview.review.id, 1);
+    await approveWithoutUpload(carouselReview.review.id);
+    await uploadByHand(carouselCard.id, { type: "carousel", artifactIds: [s1.id, s2.id, s3.id] });
 
     // 2. Standalone image (1 slide, image card, non-cover title)
     const img = await uploadArtifact("post.png", PNG, "image/png");
@@ -396,6 +428,8 @@ describe("case (c): no card is deleted or consumed before the post is at the por
       .where(eq(schema.videoReviews.id, imageReview.review.id));
     await decideVideoReview(reviewDeps(), f.owner.id, f.org.id, imageReview.review.id, { decision: "approve" });
     await deliverDesign({ ...reviewDeps(), portal }, imageReview.review.id, 1);
+    expect(await portal.items()).toHaveLength(1);
+    await uploadByHand(imageCard.id, { type: "image", artifactIds: [img.id] });
 
     // 3. Reel via sendForApproval with video + cover
     const vid = await uploadArtifact("tour.mp4", MP4, "video/mp4");

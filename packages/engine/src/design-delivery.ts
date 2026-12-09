@@ -1,46 +1,20 @@
-import { join } from "node:path";
-import {
-  type ApprovalPortal,
-  PORTAL_FILE_BYTES,
-  type PortalCard,
-  type PortalJob,
-  type PortalType,
-} from "@dougbot/adapters";
+import type { ApprovalPortal, PortalCard } from "@dougbot/adapters";
 import { and, type Database, desc, eq, inArray, isNull, or, schema, sql } from "@dougbot/db";
-import { cleanupFailedSend } from "./approval-portal";
-import { publishMessageCreated } from "./events";
-import { postKey } from "./file-reader";
-import { insertMessage, messageView } from "./messages";
 import { enqueue } from "./outbox";
-import { backupCardFiles } from "./portal-card-backup";
-import { isPortalVideoName, unlinkCardIfConsumed, verifyPortalPost } from "./portal-send-verify";
-import { syncTaskForReviewEvent } from "./portal-task-apply";
-import { rightHandId } from "./right-hand";
+import { isPortalVideoName } from "./portal-send-verify";
 import type { VideoReviewDeps } from "./video-reviews";
-import { onDisk, putFromDisk, reviewVersionFile } from "./video-reviews";
 
-const {
-  artifacts,
-  artifactVersions,
-  issues,
-  portalClientSettings,
-  portalJobs,
-  users,
-  videoReviews,
-  videoReviewVersions,
-} = schema;
+const { artifacts, artifactVersions, issues, portalClientSettings, users, videoReviews, videoReviewVersions } = schema;
 
 /*
- * What follows "Aprovar" on a design piece (docs/adr/doug-0010-design-review.md §8): the approved slides go to the
- * client's approval portal by code, the same send the team's tools make (ADR 9001 §4). Each client says, on its own
- * page in the Portal, what an approval in the Revisor means for it: `portal`, the client approves it there (the
- * default), or `direct`, the team's approval is the last one, so the post is marked approved and scheduled for the
- * day its card says. Whatever happened is said in the review's conversation, in words written here.
+ * What follows "Aprovar" on a design piece (docs/adr/doug-0010-design-review.md §8, as amended by
+ * docs/adr/doug-0162-manual-client-approval-upload.md): the approved slides, cover and caption are saved on the piece's
+ * Gestão card. Nothing goes to the client's approval portal on its own: a person uploads the card, by its button or
+ * asking in the chat. Each client still says, on its own page in the Portal, what an upload means for it (`portal`,
+ * the client approves it there, or `direct`, the team's approval is the last one).
  *
- * A cover approved for a reel never goes up as a standalone image:
- * - if the card already has a video (attached to the card or from an approved video review on the card/task), the
- *   post goes up as a `reel` with that video as media, the approved cover in the cover field, and the card's caption;
- * - if the card has no video yet, the cover is saved on the card and nothing goes to the portal as a loose image.
+ * A cover approved for a reel is the reel's cover: it goes on the card and on the video's review, never anywhere as a
+ * standalone image.
  */
 
 export const AFTER_APPROVE = ["portal", "direct"] as const;
@@ -50,7 +24,6 @@ export const DESIGN_DELIVER_JOB = "design_review.deliver";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const COVER_WORD = /\b(capa|cover|thumb(?:nail)?)\b/i;
 const VIDEO_WORD = /\b(reel|reels|v[ií]deo|videos?)\b/i;
-const PICTURE_EXT = /\.(png|jpe?g|webp)$/i;
 
 export type DesignDelivery = {
   state: "sending" | "sent" | "scheduled" | "approved" | "failed";
@@ -539,45 +512,6 @@ async function setDelivery(db: Database, reviewId: string, delivery: DesignDeliv
   await db.update(videoReviews).set({ delivery }).where(eq(videoReviews.id, reviewId));
 }
 
-/** A line in the review's conversation, from the workspace's assistant (written here, never by a model). */
-async function say(deps: DeliveryDeps, review: typeof videoReviews.$inferSelect, body: string) {
-  const author = await rightHandId(deps.db, review.orgId);
-  if (!author || !deps.pubsub) return;
-  const message = await insertMessage(deps.db, {
-    orgId: review.orgId,
-    channelId: review.channelId,
-    threadId: review.threadId,
-    author: { type: "agent", agentId: author, runId: null, hop: 1, stretchId: null },
-    body,
-    meta: { videoReview: { id: review.id, version: review.version, decision: "delivered" } },
-  });
-  await publishMessageCreated(deps.pubsub, messageView(message));
-}
-
-/** Reads a video artifact for the portal: produces/reuses a post copy when ffmpeg is configured, else reads the original. */
-async function readVideoForPortal(deps: DeliveryDeps, orgId: string, artifactId: string): Promise<Uint8Array> {
-  const file = await reviewVersionFile(deps, orgId, artifactId);
-  if (!file) throw new Error(`video artifact ${artifactId} is missing`);
-  const key = postKey(file.blobKey);
-  if (deps.videoCopies) {
-    const kept = await file.store.get(key).catch(() => null);
-    if (kept && kept.body.byteLength > 0) return kept.body;
-    await onDisk(file.store, file.blobKey, async (input, dir) => {
-      const output = join(dir, "post.mp4");
-      await deps.videoCopies?.("post", input, output);
-      await putFromDisk(file.store, key, output);
-    });
-    const made = await file.store.get(key);
-    if (made && made.body.byteLength > 0) return made.body;
-  }
-  if (file.size > PORTAL_FILE_BYTES) {
-    throw new Error("the video is larger than the portal accepts and no post copy could be made");
-  }
-  const object = await file.store.get(file.blobKey);
-  if (!object || object.body.byteLength === 0) throw new Error(`video artifact ${artifactId} is missing from storage`);
-  return object.body;
-}
-
 /** Ensures `filesToAdd` are stored on the card without ever dropping any existing card files. */
 async function keepFilesOnCard(
   db: Database,
@@ -656,15 +590,10 @@ export async function attachCoverToPendingVideoReview(
 }
 
 /**
- * Job `design_review.deliver`: the approved version's slides go up and are sent to the portal (the same key never
- * sends twice, so a retried job finds its send); then, for a `direct` client, the post is marked approved, and a person
- * schedules it (ADR 9001, addendum 2026-11-17).
- *
- * When the approved design piece is a cover for a reel:
- * - with a video on the card: uploads as `reel` with the card's video as media, the cover in `cover`, and the card's caption;
- * - without a video on the card: keeps the cover on the card and sends nothing as a standalone image.
- *
- * No card is consumed before the post is confirmed at the portal with all expected files verified.
+ * Job `design_review.deliver`, from before uploads to the client were manual
+ * (docs/adr/doug-0162-manual-client-approval-upload.md): a job still queued keeps the approved slides on the Gestão
+ * card (a reel's cover also on its video's review, the caption confirmed on "Aprovar" as the card's caption), and
+ * sends nothing to the client's approval portal. A person uploads it, by the card's button or asking in the chat.
  */
 export async function deliverDesign(deps: DeliveryDeps, reviewId: string, version: number): Promise<void> {
   const [review] = await deps.db.select().from(videoReviews).where(eq(videoReviews.id, reviewId));
@@ -680,278 +609,35 @@ export async function deliverDesign(deps: DeliveryDeps, reviewId: string, versio
     .where(and(eq(videoReviewVersions.reviewId, review.id), eq(videoReviewVersions.version, version)));
   const pages = v?.pages ?? [];
   if (pages.length === 0) return;
-  const skip = await designDeliverSkipReason(deps.db, portal, review, pages.length, { strictPortal: true });
-  if (skip === "already_sent") return;
-  const mode = await afterApproveOf(deps.db, review.orgId, client);
   const [decider] = review.decidedBy
     ? await deps.db.select({ name: users.name }).from(users).where(eq(users.id, review.decidedBy))
     : [];
-
-  const plan = await inspectDesignDelivery({ db: deps.db, portal }, review, pages.length);
-  if (!plan) return;
-  // The card already went to the portal (its reel, or this piece): never a second post for it unless the portal
-  // replaces the piece in place.
-  if (plan.card?.item && !portal.archiveItem) return;
-  // A cover for a video post with no video ready to go with it: it waits on the video, never goes up alone.
-  if (skip === "video_post" && plan.kind !== "reel_with_video") {
-    if (pages.length === 1 && pages[0]) {
-      await attachApprovedCoverToVideo(deps.db, review.orgId, review, pages[0].artifactId).catch(() => {});
-    }
-    return;
-  }
-
-  // Case (b): reel cover with no video on the card yet -> save cover on the card, NEVER send as a loose image.
-  if (plan.kind === "reel_cover_no_video") {
-    await keepFilesOnCard(
-      deps.db,
-      portal,
-      review.orgId,
-      client,
-      plan.cardId,
-      pages.map((p) => p.artifactId),
-      decider?.name ?? undefined,
-    ).catch(() => undefined);
-    if (pages.length === 1 && pages[0]?.artifactId) {
-      await attachCoverToPendingVideoReview(
-        deps.db,
-        review.orgId,
-        { cardId: plan.cardId, taskId: review.taskId },
-        pages[0].artifactId,
-      ).catch(() => undefined);
-    }
-    if (done) await setDelivery(deps.db, review.id, null);
-    await say(
-      deps,
-      review,
-      `«${review.title}» foi aprovada e guardada no cartão. Como o cartão ainda não tem vídeo, nada foi subido ao portal como imagem solta.`,
-    );
-    return;
-  }
-
-  // Backup existing card files before any send touches the card (Requirement d).
-  if (plan.card && Array.isArray(plan.card.files) && plan.card.files.length > 0) {
-    await backupCardFiles(deps.db, review.orgId, {
-      card: plan.card,
-      files: plan.card.files,
-      reason: "card_sent",
-      by: decider?.name ?? null,
-    }).catch(() => undefined);
-  }
-
-  const sentType: PortalType = plan.kind === "reel_with_video" ? "reel" : plan.kind;
-  const expectedFiles = plan.kind === "reel_with_video" ? 1 : pages.length;
-  const hasCover = plan.kind === "reel_with_video";
-
-  // The send, or the one a retry already started.
-  if (done?.state === "failed" && done.item) return;
-  let job: PortalJob | null = done?.job ? await portal.job(done.job).catch(() => null) : null;
-  if (!job || (job.state === "failed" && !job.item)) {
-    // The caption the team confirmed on "Aprovar", else the card's: a post never goes up without the caption it has.
-    const caption =
-      review.post?.caption?.trim() || plan.card?.caption?.trim() || (await cardCaptionOf(deps.db, portal, review));
-
-    // Identify the post an earlier version of this review went to so the portal updates it in place instead of
-    // creating a duplicate post.
-    const [earlier] = await deps.db
-      .select({ item: portalJobs.item })
-      .from(portalJobs)
-      .where(
-        and(
-          eq(portalJobs.orgId, review.orgId),
-          eq(portalJobs.state, "done"),
-          sql`${portalJobs.key} like ${`review:${review.id}:v%`}`,
-        ),
-      )
-      .orderBy(desc(portalJobs.createdAt))
-      .limit(1);
-    if (plan.kind === "reel_with_video") {
-      // Case (a): reel cover whose card has a video -> send REEL with card's video + cover in cover field + card caption.
-      const coverArtifactId = pages[0]?.artifactId as string;
-      const [videoBytes, coverFile] = await Promise.all([
-        readVideoForPortal(deps, review.orgId, plan.video.artifactId),
-        reviewVersionFile(deps, review.orgId, coverArtifactId),
-      ]);
-      const coverObject = coverFile ? await coverFile.store.get(coverFile.blobKey) : null;
-      if (!coverObject || coverObject.body.byteLength === 0) {
-        throw new Error(`cover slide of review ${review.id} is missing`);
-      }
-      const videoName = isPortalVideoName(plan.video.name) ? plan.video.name : "video.mp4";
-      const [coverArt] = UUID_RE.test(coverArtifactId)
-        ? await deps.db
-            .select({ title: artifacts.title })
-            .from(artifacts)
-            .where(eq(artifacts.id, coverArtifactId))
-            .limit(1)
-        : [];
-      const coverName = coverArt?.title && PICTURE_EXT.test(coverArt.title) ? coverArt.title : "capa.png";
-      const [uploadedVideo, uploadedCover] = await Promise.all([
-        portal.upload(videoName, videoBytes),
-        portal.upload(coverName, coverObject.body),
-      ]);
-      const title = plan.card?.title?.trim() || review.title;
-      job = await portal.send({
-        client,
-        type: "reel",
-        files: [uploadedVideo],
-        cover: uploadedCover,
-        title,
-        ...(caption ? { caption } : {}),
-        ...(plan.card?.editor ? { editor: plan.card.editor } : {}),
-        card: plan.cardId ?? undefined,
-        replaces: earlier?.item ?? undefined,
-        key: `review:${review.id}:v${version}`,
-        by: decider?.name ?? undefined,
-      });
-    } else {
-      const files: string[] = [];
-      for (const [i, page] of pages.entries()) {
-        const file = await reviewVersionFile(deps, review.orgId, page.artifactId);
-        const object = file ? await file.store.get(file.blobKey) : null;
-        if (!object || object.body.byteLength === 0)
-          throw new Error(`slide ${i + 1} of review ${review.id} is missing`);
-        files.push(await portal.upload(`${String(i + 1).padStart(2, "0")}.png`, object.body));
-      }
-      job = await portal.send({
-        client,
-        type: plan.kind,
-        files,
-        title: review.title,
-        ...(caption ? { caption } : {}),
-        card: plan.cardId ?? undefined,
-        replaces: earlier?.item ?? undefined,
-        key: `review:${review.id}:v${version}`,
-        by: decider?.name ?? undefined,
-      });
-    }
-  }
-  // The bridge sends in the background: read it for a while, then let the job come back.
-  for (let i = 0; i < 20 && job.state === "sending"; i++) {
-    await new Promise((r) => setTimeout(r, 3000));
-    try {
-      job = (await portal.job(job.id)) ?? job;
-    } catch {
-      // Keep waiting across transient bridge read errors instead of losing the accepted job.
-    }
-  }
-  if (job.state === "sending") {
-    await setDelivery(deps.db, review.id, { state: "sending", job: job.id, at: new Date().toISOString() });
-    throw new Error("the portal is still sending");
-  }
-  if (job.state === "failed" || !job.item) {
-    await unlinkCardIfConsumed(portal, client, plan.cardId, job.item, decider?.name ?? undefined);
-    const cleaned = await cleanupFailedSend(portal, client, job, decider?.name ?? undefined);
-    const error =
-      cleaned.job.error ??
-      (cleaned.job.missing.length ? `faltou: ${cleaned.job.missing.join(", ")}` : "o portal recusou");
-    await setDelivery(deps.db, review.id, {
-      state: "failed",
-      job: cleaned.job.id,
-      item: cleaned.job.item,
-      link: cleaned.job.link,
-      error,
-      at: new Date().toISOString(),
-    });
-    const leftover = cleaned.job.item
-      ? ` O item ${cleaned.job.item}${cleaned.job.link ? ` (${cleaned.job.link})` : ""} ficou criado no portal; confira ou remova antes de tentar de novo.`
-      : "";
-    await say(deps, review, `«${review.title}» foi aprovado, mas não subiu ao portal: ${error}.${leftover}`);
-    return;
-  }
-
-  // Case (c): verify the post is actually at the portal with all expected files before considering the card consumed.
-  const verified = await verifyPortalPost(portal, {
-    client,
-    item: job.item,
-    type: sentType,
-    expectedFiles,
-    hasCover,
-  });
-  if (!verified.ok) {
-    await unlinkCardIfConsumed(portal, client, plan.cardId, job.item, decider?.name ?? undefined);
-    await setDelivery(deps.db, review.id, {
-      state: "failed",
-      job: job.id,
-      error: verified.reason,
-      at: new Date().toISOString(),
-    });
-    await say(deps, review, `«${review.title}» foi aprovado, mas a conferência no portal falhou: ${verified.reason}.`);
-    return;
-  }
-
-  // Keep all post files (including video + cover for reels) on the card so nothing is ever lost.
-  const filesToKeep =
-    plan.kind === "reel_with_video"
-      ? [plan.video.artifactId, ...pages.map((p) => p.artifactId)]
-      : pages.map((p) => p.artifactId);
+  const by = decider?.name ?? undefined;
+  const plan = await inspectDesignDelivery({ db: deps.db, portal }, review, pages.length).catch(() => null);
+  const cardId = plan?.cardId ?? review.portalCard;
   await keepFilesOnCard(
     deps.db,
     portal,
     review.orgId,
     client,
-    plan.cardId,
-    filesToKeep,
-    decider?.name ?? undefined,
+    cardId,
+    pages.map((p) => p.artifactId),
+    by,
   ).catch(() => undefined);
-
-  const at = new Date().toISOString();
-  const link = job.link ? ` ${job.link}` : "";
-  const displayTitle = plan.kind === "reel_with_video" ? plan.card?.title?.trim() || review.title : review.title;
-
-  if (mode === "portal") {
-    const sentDelivery: DesignDelivery = {
-      state: "sent",
-      job: job.id,
-      item: job.item,
-      link: job.link,
-      at,
-    };
-    await setDelivery(deps.db, review.id, sentDelivery);
-    if (plan.kind === "reel_with_video" && plan.video.reviewId) {
-      await deps.db
-        .update(videoReviews)
-        .set({ delivery: sentDelivery })
-        .where(and(eq(videoReviews.id, plan.video.reviewId), isNull(videoReviews.delivery)));
+  const cover = pages.length === 1 ? pages[0]?.artifactId : undefined;
+  if (cover && (plan?.kind === "reel_cover_no_video" || plan?.kind === "reel_with_video")) {
+    await attachCoverToPendingVideoReview(deps.db, review.orgId, { cardId, taskId: review.taskId }, cover).catch(
+      () => undefined,
+    );
+  }
+  const caption = review.post?.caption?.trim();
+  if (caption && cardId) {
+    const card = (await portal.cards(client).catch(() => [] as PortalCard[])).find((c) => c.id === cardId);
+    if (card && (card.caption ?? "").trim() !== caption) {
+      await portal.updateCard(card.id, { caption }, by).catch(() => undefined);
     }
-    await say(deps, review, `«${displayTitle}» foi para a aprovação do cliente no portal.${link}`);
-    await syncTaskForReviewEvent(
-      { db: deps.db, pubsub: deps.pubsub },
-      review.orgId,
-      review,
-      { kind: "portal_stage", stage: "approval", postStatus: "sent" },
-      { details: { client, itemId: job.item } },
-    ).catch(() => {});
-    return;
   }
-  // Direct: the team's approval is the last one, so the post turns approved. Scheduling it is the team's, by hand,
-  // at the Portal: never the card's date on its own (ADR 9001, addendum 2026-11-17).
-  await portal.editItem(client, job.item, { status: "approved" }, decider?.name ?? undefined);
-  const approvedDelivery: DesignDelivery = {
-    state: "approved",
-    job: job.id,
-    item: job.item,
-    link: job.link,
-    when: null,
-    at,
-  };
-  await setDelivery(deps.db, review.id, approvedDelivery);
-  if (plan.kind === "reel_with_video" && plan.video.reviewId) {
-    await deps.db
-      .update(videoReviews)
-      .set({ delivery: approvedDelivery })
-      .where(and(eq(videoReviews.id, plan.video.reviewId), isNull(videoReviews.delivery)));
-  }
-  await say(
-    deps,
-    review,
-    `«${displayTitle}» aprovado e pronto no portal. Quando sai é a equipe que decide: agende o post na Gestão de projetos, com o dia e a hora.${link}`,
-  );
-  await syncTaskForReviewEvent(
-    { db: deps.db, pubsub: deps.pubsub },
-    review.orgId,
-    review,
-    { kind: "portal_stage", stage: "approved", postStatus: "approved" },
-    { details: { client, itemId: job.item } },
-  ).catch(() => {});
+  if (done?.state === "sending") await setDelivery(deps.db, review.id, null);
 }
 
 /** A review's delivery as stored, or null before any. */

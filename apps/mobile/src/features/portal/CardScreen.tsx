@@ -83,6 +83,7 @@ import {
   LABEL_INK,
   listsFor,
   otherTeamColumn,
+  readinessOf,
   sendProblemOf,
   stageDot,
   typeTag,
@@ -546,20 +547,46 @@ function Actions({ w, card }: { w: PortalWords; card: PlanCard }) {
   const problemText =
     problem === "tooMany" ? w.sendProblem.tooMany(PORTAL_SEND_FILES) : problem ? w.sendProblem[problem] : null;
   const team = card.stage === "todo" || card.stage === "doing";
+  // What the card holds before it goes up (docs/adr/doug-0162): green once everything is there.
+  const readiness = readinessOf(card);
   return (
     <View style={styles.actions}>
       {job ? <SendState w={w} job={job} client={card.client} /> : null}
       {job?.state === "sending" || job?.state === "done" ? null : (
         <>
+          {readiness.eligible ? (
+            <View style={styles.sentBox} accessibilityLabel={w.readiness.title}>
+              <Text variant="footnote" tone="muted">
+                {readiness.ready ? w.readiness.ready : w.readiness.pending}
+              </Text>
+              <View style={styles.chips}>
+                {readiness.items.map((item) => (
+                  <Chip
+                    key={item.key}
+                    icon={item.done ? "check" : undefined}
+                    tone={item.done || item.status === "missing" ? "neutral" : "wait"}
+                    label={w.readiness[item.key]}
+                    trailing={
+                      item.status === "in_review"
+                        ? w.readiness.inReview
+                        : item.status === "changes"
+                          ? w.readiness.changes
+                          : undefined
+                    }
+                  />
+                ))}
+              </View>
+            </View>
+          ) : null}
           {problemText ? (
             <Text variant="footnote" tone="muted">
               {problemText}
             </Text>
           ) : null}
           <Button
-            variant="primary"
+            variant={readiness.ready ? "primary" : "secondary"}
             wide
-            label={w.send}
+            label={w.sendToClient}
             onPress={send.confirm}
             disabled={problem !== null}
             loading={send.pending}

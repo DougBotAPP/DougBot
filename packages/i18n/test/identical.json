@@ -1,6 +1,7 @@
 {
   "app": {
     "pt-BR": [
+      "portal.readiness.checklist",
       "wallet.title",
       "chat.youtube.on",
       "chat.youtube.site",
@@ -795,6 +796,7 @@
       "mediaGen.videos"
     ],
     "fr": [
+      "portal.readiness.checklist",
       "wallet.title",
       "chat.youtube.on",
       "chat.youtube.site",
@@ -1437,6 +1439,8 @@
       "mediaGen.viewerFormat"
     ],
     "de": [
+      "portal.readiness.video",
+      "portal.readiness.cover",
       "skills.computerPick",
       "skills.tab.computer",
       "wallet.title",
@@ -2040,6 +2044,9 @@
       "mediaGen.viewerFormat"
     ],
     "it": [
+      "portal.readiness.video",
+      "portal.readiness.media",
+      "portal.readiness.checklist",
       "skills.computerPick",
       "skills.tab.computer",
       "wallet.title",
@@ -2535,6 +2542,11 @@
       "liveVoice.settings.gemini"
     ],
     "nl": [
+      "portal.readiness.video",
+      "portal.readiness.cover",
+      "portal.readiness.media",
+      "portal.readiness.checklist",
+      "portal.readiness.inReview",
       "skills.computerPick",
       "skills.tab.computer",
       "wallet.title",
@@ -4051,6 +4063,9 @@
       "liveVoice.settings.gemini"
     ],
     "id": [
+      "portal.readiness.video",
+      "portal.readiness.carousel",
+      "portal.readiness.media",
       "wallet.title",
       "chat.youtube.on",
       "chat.youtube.site",
@@ -4484,6 +4499,7 @@
       "mediaGen.viewerFormat"
     ],
     "tr": [
+      "portal.readiness.video",
       "wallet.title",
       "chat.youtube.on",
       "chat.youtube.site",

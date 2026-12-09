@@ -26,6 +26,18 @@ const { artifacts, issues, videoReviews, videoReviewVersions } = schema;
  * names: the task's, or a group's.
  */
 
+/** The Gestão card of a task made from one (`issues.source.type` `portal`); null for any other task. */
+async function portalOfTask(db: Database, orgId: string, taskId: string) {
+  const [task] = await db
+    .select({ source: issues.source })
+    .from(issues)
+    .where(and(eq(issues.orgId, orgId), eq(issues.id, taskId)));
+  const source = (task?.source ?? {}) as { type?: string; client?: string; cardId?: string };
+  return source.type === "portal" && source.client && source.cardId
+    ? { client: source.client, card: source.cardId }
+    : null;
+}
+
 /** A video file a person exports (what the light copy is made from). */
 const VIDEO = /\.(mp4|m4v|mov|webm|mkv)$/i;
 /** A slide of a design piece. */
@@ -161,6 +173,9 @@ export async function sendPersonWork(
     editedBy: userId,
   };
   const stamp = new Date();
+  // A Gestão task's work is on its card: shown there while in review, and saved on it once approved
+  // (docs/adr/doug-0162-manual-client-approval-upload.md).
+  const portal = !existing && place.taskId ? await portalOfTask(deps.db, orgId, place.taskId) : null;
   let versionId: string | null = null;
   const reviewId = await deps.db.transaction(async (tx) => {
     if (existing) {
@@ -197,6 +212,7 @@ export async function sendPersonWork(
         channelId: place.channelId,
         threadId: place.threadId,
         title,
+        ...(portal ? { portalClient: portal.client, portalCard: portal.card } : {}),
       })
       .returning({ id: videoReviews.id });
     if (!row) throw new Error("review not inserted");

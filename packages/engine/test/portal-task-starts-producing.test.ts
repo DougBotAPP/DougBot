@@ -183,8 +183,11 @@ describe("what the card's brief hands the agent", () => {
     expect(brief).toContain("Your first move, in the same response as your first work call");
     expect(brief).toContain("`say_now`");
     expect(brief).toContain("`comment_issue`");
-    // A picture or a carousel goes to the design review, naming this task; never the video one.
-    expect(brief).toContain(`with \`send_design_for_review\`, naming this task (\`task\`: "#${task.number}")`);
+    // A picture or a carousel goes to the design review, naming this card; never the video one.
+    expect(brief).toContain('with `send_design_for_review` naming this card (`card`: "c-000000000001")');
+    // An approval only saves it on the card: uploading to the client is always manual (doug-0162).
+    expect(brief).toContain("an approval only saves the piece on this card");
+    expect(brief).not.toContain("by itself");
     expect(brief).not.toContain("with `send_for_review`");
     // The stage and the status follow the portal; the client's words are never here.
     expect(brief).toContain("never set them yourself");
@@ -195,7 +198,9 @@ describe("what the card's brief hands the agent", () => {
     const { task } = await cardWithAgent({ type: "reel" });
     const reel = (await issueWorkBrief(f.db, f.org.id, task.id)) ?? "";
     expect(reel).toContain("type: reel");
-    expect(reel).toContain("send it for the team's review with `send_for_review` and say so here");
+    expect(reel).toContain(
+      'send it for the team\'s review with `send_for_review` naming this card (`card`: "c-000000000001")',
+    );
     expect(reel).not.toContain("send_design_for_review");
 
     // One the client is reading, or one asking for a change: the agent isn't told to begin from scratch.
