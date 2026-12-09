@@ -11,6 +11,7 @@ import { changeSkillAsAgent, createSkillAsAgent } from "./context/learned-skills
 import { memoryReviewSettingsOf } from "./context/memory-review";
 import { holdsPersonRules } from "./context/skill-rules";
 import { houseCopyRefusal, memoryResult } from "./context/tools";
+import { defaultKnowledgeBySlug, defaultKnowledgeHint } from "./default-knowledge";
 import {
   houseSkillBody,
   houseSkillFileBody,
@@ -247,8 +248,8 @@ export function createSkillToolSource(
   const tools: ToolDefinition[] = [
     {
       name: LOAD_SKILL_TOOL,
-      description:
-        "Load one of your skills (from 'Available skills') before doing a task it covers: returns its instructions and the files you can read.",
+      // Built-in knowledge is named here only by its few words (docs/adr/doug-0162-default-agent-knowledge.md).
+      description: `Load a skill (from 'Available skills') or built-in knowledge (${defaultKnowledgeHint()}) before a matching task: returns its guide and files.`,
       scope: "skills:read",
       inputSchema: {
         type: "object",
@@ -259,7 +260,20 @@ export function createSkillToolSource(
       async execute(input, ctx) {
         try {
           const skill = await agentSkillByName(ctx.db, ctx.orgId, ctx.agentId, str(input.name), ctx.runId);
-          if (!skill) return notYours(ctx, str(input.name));
+          if (!skill) {
+            // A workspace skill of the same slug came first; built-in knowledge only where none is on.
+            const builtIn = defaultKnowledgeBySlug(str(input.name));
+            if (!builtIn) return notYours(ctx, str(input.name));
+            const paths = Object.keys(builtIn.files ?? {}).sort();
+            const filesSection =
+              paths.length > 0
+                ? `\n\nFiles (read with read_skill_file):\n${paths.map((p) => `- ${p}`).join("\n")}`
+                : "";
+            return {
+              content: `Built-in knowledge "${builtIn.slug}" loaded.\n\n${builtIn.body}${filesSection}`,
+              data: { defaultKnowledge: { slug: builtIn.slug } },
+            };
+          }
           // Use keeps an agent-made skill from being archived for disuse (ADR 0120).
           await ctx.db
             .update(schema.skills)
@@ -312,7 +326,29 @@ export function createSkillToolSource(
       async execute(input, ctx) {
         try {
           const skill = await agentSkillByName(ctx.db, ctx.orgId, ctx.agentId, str(input.name), ctx.runId);
-          if (!skill) return notYours(ctx, str(input.name));
+          if (!skill) {
+            const builtIn = defaultKnowledgeBySlug(str(input.name));
+            if (!builtIn) return notYours(ctx, str(input.name));
+            const path = str(input.path);
+            const files = builtIn.files ?? {};
+            if (path.endsWith("/")) {
+              const prefix = path === "./" ? "" : path.replace(/^\.\//, "");
+              const list = Object.keys(files)
+                .filter((p) => p.startsWith(prefix))
+                .sort()
+                .join("\n");
+              return { content: list || `No files in ${path}` };
+            }
+            const cleanPath = path.replace(/^\.\//, "");
+            const text = Object.hasOwn(files, cleanPath) ? files[cleanPath] : undefined;
+            if (text === undefined)
+              return { content: `No file ${path} in built-in knowledge ${builtIn.slug}.`, isError: true };
+            const shown =
+              text.length > SKILL_LIMITS.fileReadChars
+                ? `${cutText(text, SKILL_LIMITS.fileReadChars)}\n[truncated]`
+                : text;
+            return { content: `${builtIn.slug}/${cleanPath}:\n${shown}` };
+          }
           const path = str(input.path);
           const housePaths = Object.keys(houseSkillFiles(skill.houseSkill));
           if (path.endsWith("/")) {
@@ -431,6 +467,12 @@ export function createSkillToolSource(
               ? behind
               : null;
           const target = await agentSkillByName(ctx.db, ctx.orgId, ctx.agentId, str(input.name), ctx.runId);
+          if (!target && defaultKnowledgeBySlug(str(input.name))) {
+            return {
+              content: `${str(input.name)} is built-in default knowledge and can't be modified directly. Use create_skill to save workspace-specific rules alongside it.`,
+              isError: true,
+            };
+          }
           const membership = person ? await getMembership(ctx.db, person, ctx.orgId) : null;
           const canManageSkills = !!membership && can(membership, "manage_agents");
           const agent =

@@ -46,6 +46,7 @@ import { type PromptSkillEntry, skillsPromptBlock } from "./context/skill-rules"
 import { teamMemoryForPrompt } from "./context/tools";
 import { inSessionSql, sessionWindowAt } from "./conversation-sessions";
 import { widgetRunContext } from "./dashboards/refresh-context";
+import { withMatchingDefaultKnowledge } from "./default-knowledge";
 import { deviceRoster, osName, switchesOff } from "./device-resolve";
 import { isAgentOnlyDm } from "./dms";
 import { DOUG_RIGHT_HAND } from "./doug-team";
@@ -784,6 +785,11 @@ export async function buildRunContext(
     capabilities?: string | Promise<string>;
     /** Skills enabled for the agent (name and description; the body loads on demand). */
     skills?: PromptSkillEntry[];
+    /**
+     * `load_skill` is listed: built-in knowledge the conversation calls for joins the skills
+     * (docs/adr/doug-0162-default-agent-knowledge.md).
+     */
+    defaultKnowledge?: boolean;
     /** `find_agent` is available: name the other agents in "# Your team". */
     team?: boolean;
     /** `expand` is available: long old messages come cut short, reopened with it (token-trim B9). */
@@ -1347,6 +1353,16 @@ export async function buildRunContext(
     (options.skills ?? []).some((s) => Boolean(s.houseSkill));
   // Without the house's texts the agent is told what it is without, so nothing else passes for it
   // (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md).
+  // Built-in knowledge the conversation's recent words call for, after the agent's own skills
+  // (docs/adr/doug-0162-default-agent-knowledge.md).
+  const promptSkills: PromptSkillEntry[] = options.defaultKnowledge
+    ? withMatchingDefaultKnowledge(
+        options.skills ?? [],
+        [trigger.body, ...history.slice(-6).map((m) => m.body), routine?.block, issueBrief, agentInstructions(agent)]
+          .filter(Boolean)
+          .join("\n"),
+      )
+    : (options.skills ?? []);
   const houseAway = await houseAwayBlock(db, { id: agent.id, orgId: run.orgId, houseTemplate: agent.houseTemplate });
   // Most stable first, so prompt-cache prefixes are shared: the rules are the same for every agent with the same
   // tools, the organization's block for every agent of the organization (a breakpoint after it, token-trim B5),
@@ -1434,10 +1450,10 @@ export async function buildRunContext(
     ...(activeMeetingLine ? [{ conversation: true, text: `# Live meeting\n${activeMeetingLine}` }] : []),
     // Follows the requester (whose part of the team it names).
     ...(team ? [{ conversation: true, text: team }] : []),
-    ...(options.skills && options.skills.length > 0
+    ...(promptSkills.length > 0
       ? [
           {
-            text: skillsPromptBlock(options.skills, skillBlurb),
+            text: skillsPromptBlock(promptSkills, skillBlurb),
           },
         ]
       : []),
@@ -1643,7 +1659,7 @@ export async function buildRunContext(
   ];
   // Breakpoints: after the organization's block (shared by its agents), and after the last block that changes only
   // with settings (the agent's, what it can do, its team, its skills); what follows changes from run to run.
-  const settled = system[2 + [capabilities, team, options.skills?.length].filter(Boolean).length];
+  const settled = system[2 + [capabilities, team, promptSkills.length].filter(Boolean).length];
   if (settled) settled.cache = true;
   const systemChars = system.reduce((n, b) => n + b.text.length, 0);
 

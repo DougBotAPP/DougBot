@@ -237,6 +237,7 @@ export * from "./databases/guard";
 export * from "./databases/identifiers";
 export * from "./databases/policies";
 export * from "./databases/tools";
+export * from "./default-knowledge";
 export * from "./design-delivery";
 export * from "./design-reviews";
 export * from "./desktop";
