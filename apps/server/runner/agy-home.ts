@@ -1,9 +1,13 @@
+import { randomBytes } from "node:crypto";
 import {
+  closeSync,
   type Dirent,
   lstatSync,
   mkdirSync,
+  openSync,
   readdirSync,
   readFileSync,
+  readSync,
   renameSync,
   rmSync,
   writeFileSync,
@@ -50,17 +54,22 @@ export function agyAuthOf(home: string): AgyAuth | null {
   return isAgyAuth(type) ? type : null;
 }
 
-/** Written whole, then renamed, when it isn't that already (600). */
+/** Written whole, then renamed, when it isn't that already (600). Unique temp name prevents concurrent turn races. */
 function writeIfChanged(file: string, text: string) {
   try {
-    if (readFileSync(file, "utf8") === text) return;
+    if (lstatSync(file).isFile() && readFileSync(file, "utf8") === text) return;
   } catch {
     // not there yet
   }
   mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-  const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, text, { mode: 0o600 });
-  renameSync(tmp, file);
+  const tmp = `${file}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
+  try {
+    writeFileSync(tmp, text, { mode: 0o600 });
+    renameSync(tmp, file);
+  } catch (err) {
+    rmSync(tmp, { force: true });
+    throw err;
+  }
 }
 
 /**
@@ -156,16 +165,73 @@ export function agySignInPathIn(home: string): string | null {
   }
 }
 
-/** Where the CLI writes its logs under its home (`cli-<time>.log`, `cli.log`). */
+/** Where the CLI writes its logs under its home (`cli-*.log`, `acp-login-*.log`, `acp-server-*.log`). */
 const AGY_LOG_DIR = ".gemini/antigravity-cli/log";
 /** The line the CLI logs when it took `AGY_FILE_TOKEN_ENV` (1.5.16 on Linux, 1.5.18 on macOS and Windows). */
 export const AGY_FILE_TOKEN_LOG = "Using file-based token storage because AGY_CLI_FORCE_FILE_TOKEN_STORAGE is set";
 /** How much of each log's end is read for it. */
 const LOG_TAIL = 512 * 1024;
+const RECENT_LOG_TAIL = 256 * 1024;
+const AGY_RECENT_WINDOW_MS = 10 * 60_000;
+
+const FILE_TOKEN_LOG_NAME = /^(?:cli|acp-[a-z0-9-]+).*\.log$/;
+const ACCOUNT_CONTINUE_URL =
+  /https:\/\/accounts\.google\.com\/(?:v\d+\/)?signin\/(?:continue\?|[^\s<>"'`)\]}\\]*auth_success_gemini)[^\s<>"'`)\]}\\]*/giu;
+const NETWORK_AUTH_LOG = /token validation failed due to network error|token may still be valid/i;
+const PROMPT_MARKER = "Sending user message to conversation ";
+const EXECUTOR_ERROR_IN_LOG = /\bagent executor error: [^\n]+|\bError \d{3}, Message: [^\n]+/gu;
+
+function readLogTail(file: string, maxBytes: number): string {
+  const st = lstatSync(file);
+  if (!st.isFile() || st.size === 0) return "";
+  const len = Math.min(st.size, maxBytes);
+  const buf = Buffer.allocUnsafe(len);
+  const fd = openSync(file, "r");
+  try {
+    const read = readSync(fd, buf, 0, len, st.size - len);
+    return buf.subarray(0, read).toString("utf8");
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** Regular `.log` files written under `AGY_LOG_DIR` at or after `sinceMs`, newest first (bounded tails). */
+export function agyRecentLogs(home: string, sinceMs: number, maxBytes = RECENT_LOG_TAIL): string[] {
+  const dir = path.join(home, AGY_LOG_DIR);
+  let entries: Dirent[];
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  const files: { file: string; mtimeMs: number }[] = [];
+  for (const e of entries) {
+    if (!e.isFile() || !e.name.endsWith(".log")) continue;
+    const file = path.join(dir, e.name);
+    try {
+      const st = lstatSync(file);
+      if (st.isFile() && st.mtimeMs >= sinceMs) files.push({ file, mtimeMs: st.mtimeMs });
+    } catch {
+      // gone meanwhile
+    }
+  }
+  files.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  const tails: string[] = [];
+  for (const { file } of files) {
+    try {
+      const tail = readLogTail(file, maxBytes);
+      if (tail) tails.push(tail);
+    } catch {
+      // gone or unreadable meanwhile
+    }
+  }
+  return tails;
+}
 
 /**
- * The CLI said, in a log in the account's home, that it keeps its sign-in in its file because it was told to: off
- * Linux, a sign-in is trusted only with it (fail closed: no log, or no such line, is no). Never through a link.
+ * The CLI said, in a log in the account's home (`cli*.log`, `acp-login*.log`, `acp-server*.log`), that it keeps its
+ * sign-in in its file because it was told to: off Linux, a sign-in is trusted only with it (fail closed: no log, or no
+ * such line, is no). Never through a link.
  */
 export function agyTookFileToken(home: string): boolean {
   const dir = path.join(home, AGY_LOG_DIR);
@@ -176,19 +242,79 @@ export function agyTookFileToken(home: string): boolean {
     return false;
   }
   for (const e of names) {
-    if (!e.isFile() || !/^cli.*\.log$/.test(e.name)) continue;
+    if (!e.isFile() || !FILE_TOKEN_LOG_NAME.test(e.name)) continue;
     try {
-      const file = path.join(dir, e.name);
-      const size = lstatSync(file).size;
-      const text = readFileSync(file)
-        .subarray(Math.max(0, size - LOG_TAIL))
-        .toString("utf8");
-      if (text.includes(AGY_FILE_TOKEN_LOG)) return true;
+      if (readLogTail(path.join(dir, e.name), LOG_TAIL).includes(AGY_FILE_TOKEN_LOG)) return true;
     } catch {
       // gone meanwhile
     }
   }
   return false;
+}
+
+function googleAccountContinueUrl(text: string): string | null {
+  const matches = text.match(ACCOUNT_CONTINUE_URL);
+  if (!matches) return null;
+  for (let i = matches.length - 1; i >= 0; i--) {
+    const raw = matches[i]?.replace(/[.,;:]+$/, "");
+    if (!raw) continue;
+    try {
+      const u = new URL(raw);
+      if (u.protocol === "https:" && u.hostname.toLowerCase() === "accounts.google.com") return u.toString();
+    } catch {
+      // not a valid URL
+    }
+  }
+  return null;
+}
+
+/**
+ * Google's account verification or appeal URL from the turn's text, or (when the CLI omitted the link from its card)
+ * from recent Antigravity logs under `home` (`VALIDATION_REQUIRED` / `Verify your account to continue`).
+ */
+export function agyVerificationLink(text: string, home?: string, sinceMs?: number): string | null {
+  const fromText = googleAccountContinueUrl(text);
+  if (fromText) return fromText;
+  if (!home) return null;
+  for (const log of agyRecentLogs(home, sinceMs ?? Date.now() - AGY_RECENT_WINDOW_MS)) {
+    if (!/VALIDATION_REQUIRED|Verify your account to continue/iu.test(log)) continue;
+    const unescaped = log
+      .replace(/\\+u0026/gu, "&")
+      .replace(/\\+u003d/gu, "=")
+      .replace(/\\+\//gu, "/")
+      .replace(/\\+"/gu, '"');
+    const found = googleAccountContinueUrl(unescaped);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** Whether recent Antigravity logs show auth/token checks failed only because Google was unreachable. */
+export function agyLogHasNetworkAuthError(home: string, sinceMs: number): boolean {
+  return agyRecentLogs(home, sinceMs).some((log) => NETWORK_AUTH_LOG.test(log));
+}
+
+/** Last underlying executor or API error recorded for `sessionId` (or the latest turn) in recent Antigravity logs. */
+export function agyLogExecutorError(home: string, sessionId: string | null, sinceMs: number): string | null {
+  const logs = agyRecentLogs(home, sinceMs);
+  if (sessionId) {
+    const marker = `${PROMPT_MARKER}${sessionId}`;
+    for (const log of logs) {
+      const at = log.lastIndexOf(marker);
+      if (at < 0) continue;
+      const next = log.indexOf(PROMPT_MARKER, at + marker.length);
+      const slice = log.slice(at, next < 0 ? undefined : next);
+      const hit = slice.match(EXECUTOR_ERROR_IN_LOG)?.at(-1)?.trim();
+      return hit ? hit.slice(0, 500) : null;
+    }
+  }
+  for (const log of logs) {
+    const lastPrompt = log.lastIndexOf(PROMPT_MARKER);
+    const slice = lastPrompt >= 0 ? log.slice(lastPrompt) : log;
+    const hit = slice.match(EXECUTOR_ERROR_IN_LOG)?.at(-1)?.trim();
+    if (hit) return hit.slice(0, 500);
+  }
+  return null;
 }
 
 /** A Gemini sign-in as root hands it to a turn (`agy_auth`): the CLI's sign-in file, and its settings' part of it. */
@@ -344,10 +470,46 @@ export const agyChatAgent = (): string =>
     "",
   ].join("\n");
 
+/** Clean extra agent definitions without deleting `agenteschat-chat/agent.md` out from under concurrent turns. */
+function cleanAgyAgentsDir(dir: string) {
+  let st: ReturnType<typeof lstatSync>;
+  try {
+    st = lstatSync(dir);
+  } catch {
+    return;
+  }
+  if (!st.isDirectory()) {
+    rmSync(dir, { recursive: true, force: true });
+    return;
+  }
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const child = path.join(dir, entry.name);
+    if (entry.name !== AGY_CHAT_AGENT) {
+      rmSync(child, { recursive: true, force: true });
+      continue;
+    }
+    try {
+      if (!lstatSync(child).isDirectory()) {
+        rmSync(child, { recursive: true, force: true });
+        continue;
+      }
+      for (const inner of readdirSync(child, { withFileTypes: true })) {
+        const innerPath = path.join(child, inner.name);
+        if (inner.name !== "agent.md" || !lstatSync(innerPath).isFile()) {
+          rmSync(innerPath, { recursive: true, force: true });
+        }
+      }
+    } catch {
+      // gone meanwhile
+    }
+  }
+}
+
 /**
- * Before a turn: what an earlier turn planted dropped, then our settings, our server alone and Lodi's agent written
- * (each only when it differs). `profile`: a `work` turn's commands may leave the sandbox for the network
- * (`AGY_NETWORK_COMMANDS`); any other turn's never. `tools`: the run's, loaded up front (`agyMcpConfig`).
+ * Before a turn: what an earlier turn planted dropped (keeping `agenteschat-chat/agent.md` in place so concurrent
+ * right-hand turns never lose it mid-start), then our settings, our server alone and Lodi's agent written (each only
+ * when it differs). `profile`: a `work` turn's commands may leave the sandbox for the network (`AGY_NETWORK_COMMANDS`);
+ * any other turn's never. `tools`: the run's, loaded up front (`agyMcpConfig`).
  */
 export function prepareAgyHome(
   home: string,
@@ -355,7 +517,11 @@ export function prepareAgyHome(
   profile?: CommandProfile,
   tools?: readonly string[],
 ) {
-  for (const rel of AGY_PLANTED) rmSync(path.join(home, rel), { recursive: true, force: true });
+  for (const rel of AGY_PLANTED) {
+    const abs = path.join(home, rel);
+    if (rel === ".gemini/config/agents") cleanAgyAgentsDir(abs);
+    else rmSync(abs, { recursive: true, force: true });
+  }
   writeAgySettings(home, undefined, undefined, profile);
   writeIfChanged(path.join(configDir(home), "mcp_config.json"), agyMcpConfig(command, tools));
   writeIfChanged(path.join(configDir(home), "agents", AGY_CHAT_AGENT, "agent.md"), agyChatAgent());

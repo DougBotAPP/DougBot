@@ -2,16 +2,19 @@ import type { EventEmitter } from "node:events";
 import type { CommandProfile } from "@dougbot/adapters/command-policy";
 import type { BrainSteerReply } from "@dougbot/adapters/machine-protocol";
 import { ACP_METHOD_NOT_FOUND, ACP_PROTOCOL_VERSION, AcpConnection, AcpError } from "./acp";
-import { AGY_NETWORK_COMMANDS } from "./agy-home";
+import { AGY_NETWORK_COMMANDS, agyLogExecutorError, agyLogHasNetworkAuthError, agyVerificationLink } from "./agy-home";
 import {
-  AGY_VERIFY,
-  AGY_VERIFY_MESSAGE,
+  AGY_NETWORK,
+  AGY_RETRY_NOTICE,
   type AntigravityTurnInput,
   type AntigravityTurnOptions,
   agyDenied,
   agyDeniedNudge,
   agyEffort,
+  agyVerifyMessage,
+  antigravityAnswerError,
   antigravityProblem,
+  isOurAgyCall,
   isOurAgyTool,
   parseAgyError,
 } from "./brain-antigravity";
@@ -109,9 +112,30 @@ export function agyAcpAllows(call: Record<string, unknown>, profile: CommandProf
   return false;
 }
 
-/** A call of our server, either way the CLI makes it (named, or through `call_mcp_tool`). */
-const isOurCall = (name: string, args: Record<string, unknown>) =>
-  isOurAgyTool(name) || (name === "call_mcp_tool" && args.ServerName === CODEX_MCP_SERVER);
+const AGY_ANSWER_PREFIX =
+  /^\s*(?:[\u26A0]\uFE0F?|Agent (?:execution|connection)|Verification|Please verify|Verify your account|failed to construct executor|Usage Limit Reached|Your AI credits|The MCP server ')/iu;
+const AGY_PARTIAL_PREFIXES = ["agent execution", "agent connection"];
+const EMPTY_MODELS_RETRY_MS = 150;
+
+class NoModelsError extends Error {}
+
+function parseSessionModels(
+  res: Record<string, unknown> | null,
+): { available: string[] | null; current: string } | null {
+  if (!res || !isRecord(res.models)) return null;
+  const availRaw = res.models.availableModels;
+  const available = Array.isArray(availRaw)
+    ? availRaw.map((m) => (isRecord(m) ? str(m.modelId) || str(m.id) : typeof m === "string" ? m : "")).filter(Boolean)
+    : null;
+  const current = str(res.models.currentModelId);
+  return { available, current };
+}
+
+function mightBeAnswerErrorPrefix(text: string): boolean {
+  if (AGY_ANSWER_PREFIX.test(text)) return true;
+  const trimmed = text.trimStart().toLowerCase();
+  return trimmed.length > 0 && trimmed.length <= 20 && AGY_PARTIAL_PREFIXES.some((p) => p.startsWith(trimmed));
+}
 
 /** What a tool of the CLI's own said, as its update carries it. */
 function outputOf(update: Record<string, unknown>): string {
@@ -236,17 +260,31 @@ export async function runAntigravityAcpTurn(t: AgyAcpSetup): Promise<"fallback" 
     over: false,
     nudged: false,
   };
+  const turnStartedAt = Date.now() - 2000;
+  let initialized = false;
   let tail = "";
   let text = "";
+  let emittedText = false;
+  let leadBuffer = "";
   let worked = false;
-  const flush = (chunk: string, whole: boolean) => {
+  const emitText = (chunk: string, whole: boolean) => {
     const out = clean(tail + chunk);
     const at = whole ? out.length : Math.max(0, out.length - t.hold);
     tail = out.slice(at);
     if (at > 0) {
+      emittedText = true;
       text += out.slice(0, at);
       emit({ type: "text_delta", text: out.slice(0, at) });
     }
+  };
+  const flush = (chunk: string, whole: boolean) => {
+    if (leadBuffer) {
+      const held = leadBuffer;
+      leadBuffer = "";
+      emitText(held + chunk, whole);
+      return;
+    }
+    emitText(chunk, whole);
   };
   /** The CLI's own tools still running (started, not ended), by id. */
   const running = new Map<string, { name: string; args: Record<string, unknown>; told: boolean }>();
@@ -300,7 +338,24 @@ export async function runAntigravityAcpTurn(t: AgyAcpSetup): Promise<"fallback" 
     if (kind === "agent_message_chunk") {
       woke();
       const c = isRecord(u.content) ? u.content : {};
-      if (c.type === "text" && str(c.text)) flush(str(c.text), false);
+      const piece = c.type === "text" ? str(c.text) : "";
+      if (!piece) return;
+      if (AGY_RETRY_NOTICE.test(piece)) return;
+      if (!emittedText && !worked && !tail) {
+        const next = leadBuffer + piece;
+        if (
+          next.length <= 16_384 &&
+          mightBeAnswerErrorPrefix(next) &&
+          (next.length <= 256 || antigravityAnswerError(next) !== null)
+        ) {
+          leadBuffer = next;
+          return;
+        }
+        leadBuffer = "";
+        emitText(next, false);
+        return;
+      }
+      flush(piece, false);
       return;
     }
     if (kind === "agent_thought_chunk") return woke();
@@ -320,7 +375,10 @@ export async function runAntigravityAcpTurn(t: AgyAcpSetup): Promise<"fallback" 
       worked = true;
       // Ended with no prompt open: a command the model sent to the background; the CLI goes on by itself.
       if (sent === answered) wake = { since: Date.now(), active: false, settledAt: null };
-      if (isOurCall(name, args)) return;
+      if (isOurAgyCall(name, args)) {
+        if (leadBuffer) flush("", false);
+        return;
+      }
       flush("", true);
       emit({
         type: "tool_call",
@@ -334,8 +392,10 @@ export async function runAntigravityAcpTurn(t: AgyAcpSetup): Promise<"fallback" 
     woke();
     if (!known) running.set(id, { name, args, told: false });
     const entry = running.get(id);
-    // Its own tools say their step as they start; ours say theirs through the bridge.
-    if (entry && !entry.told && !isOurCall(name, args)) {
+    if (isOurAgyCall(name, args)) {
+      if (leadBuffer) flush("", false);
+    } else if (entry && !entry.told) {
+      // Its own tools say their step as they start; ours say theirs through the bridge.
       entry.told = true;
       flush("", true);
       emit({ type: "tool_started", id: `${s.sessionId ?? "agy"}:${id}`, name });
@@ -458,7 +518,7 @@ export async function runAntigravityAcpTurn(t: AgyAcpSetup): Promise<"fallback" 
     }
   };
 
-  // Setup: anything that fails here hands the turn to `agy -p`.
+  // Setup: failures before `initialize` completes hand back to `agy -p`; once ACP initialized, failures are handled directly.
   let fresh = true;
   try {
     const setup = <T>(p: Promise<T>) => within(p, SETUP_TIMEOUT_MS, "The Antigravity CLI took too long to start");
@@ -469,36 +529,82 @@ export async function runAntigravityAcpTurn(t: AgyAcpSetup): Promise<"fallback" 
         clientInfo: { name: "agentes-runner", version: "1" },
       }),
     );
+    initialized = true;
+    let sessionModels: { available: string[] | null; current: string } | null = null;
     const stored = opts.chats.get(t.chatKey);
     if (stored && !s.stopping) {
       const resumed = await setup(
-        conn.request("session/resume", { sessionId: stored, cwd: input.cwd, mcpServers: [] }),
+        conn.request<Record<string, unknown> | null>("session/resume", {
+          sessionId: stored,
+          cwd: input.cwd,
+          mcpServers: [],
+        }),
       ).then(
-        () => true,
-        () => false,
+        (res) => ({ ok: true as const, res }),
+        () => ({ ok: false as const, res: null }),
       );
-      if (resumed) {
+      if (resumed.ok) {
         s.sessionId = stored;
         s.admitted = true;
         fresh = false;
+        sessionModels = parseSessionModels(resumed.res);
       } else opts.chats.delete(t.chatKey);
     }
     if (!s.sessionId && !s.stopping) {
-      const opened = await setup(
+      let opened = await setup(
         conn.request<Record<string, unknown> | null>("session/new", { cwd: input.cwd, mcpServers: [] }),
       );
+      sessionModels = parseSessionModels(opened);
+      if (sessionModels?.available && sessionModels.available.length === 0 && !sessionModels.current && !s.stopping) {
+        await new Promise((r) => setTimeout(r, EMPTY_MODELS_RETRY_MS));
+        if (!s.stopping) {
+          opened = await setup(
+            conn.request<Record<string, unknown> | null>("session/new", { cwd: input.cwd, mcpServers: [] }),
+          );
+          sessionModels = parseSessionModels(opened);
+        }
+      }
+      if (sessionModels?.available && sessionModels.available.length === 0 && !sessionModels.current) {
+        throw new NoModelsError("The Antigravity CLI returned no available models");
+      }
       s.sessionId = str(opened?.sessionId) || null;
       if (!s.sessionId) throw new Error("The Antigravity CLI didn't start a session");
     }
     const sessionId = s.sessionId;
     if (sessionId && !s.stopping) {
-      // A model or level it doesn't offer keeps its default, as `agy -p --model` does.
+      const pickFallback = (avail: string[]) => avail.find((id) => /^gemini-/i.test(id)) ?? avail[0];
       if (input.model) {
-        await setup(conn.request("session/set_model", { sessionId, modelId: input.model })).catch(() => {
+        const setOk = await setup(conn.request("session/set_model", { sessionId, modelId: input.model })).then(
+          () => true,
+          () => false,
+        );
+        if (!setOk) {
           model = undefined;
-        });
+          const fallback =
+            !sessionModels?.current && sessionModels?.available?.length
+              ? pickFallback(sessionModels.available)
+              : undefined;
+          if (fallback && fallback !== input.model) {
+            const recovered = await setup(conn.request("session/set_model", { sessionId, modelId: fallback })).then(
+              () => true,
+              () => false,
+            );
+            if (recovered) model = fallback;
+          }
+        }
+      } else if (sessionModels?.current) {
+        model = sessionModels.current;
+      } else if (sessionModels?.available?.length) {
+        const fallback = pickFallback(sessionModels.available);
+        if (fallback) {
+          const picked = await setup(conn.request("session/set_model", { sessionId, modelId: fallback })).then(
+            () => true,
+            () => false,
+          );
+          if (picked) model = fallback;
+        }
       }
-      const effort = agyEffort(input.effort, input.model);
+      const effort = agyEffort(input.effort, model ?? input.model);
       if (effort) {
         await setup(
           conn.request("session/set_config_option", { sessionId, configId: "thought_level", value: effort }),
@@ -508,10 +614,37 @@ export async function runAntigravityAcpTurn(t: AgyAcpSetup): Promise<"fallback" 
         conn.request("session/set_mode", { sessionId, modeId: t.profile === "plan" ? "default" : "accept-edits" }),
       );
     }
-  } catch {
+  } catch (err) {
     if (!s.stopping) {
       await cleanup();
-      return "fallback";
+      if (!initialized) return "fallback";
+      if (err instanceof NoModelsError) {
+        const link = agyVerificationLink(stderr, input.account.home, turnStartedAt);
+        if (link) fail("not_logged_in", agyVerifyMessage(link), true);
+        else
+          fail(
+            "antigravity_failed",
+            "The Antigravity CLI returned no available models for this Gemini account. Check your connection or try again.",
+            true,
+          );
+        return "ended";
+      }
+      const agyError = parseAgyError(stderr);
+      const rawMsg = err instanceof AcpError ? err.message : err instanceof Error ? err.message : String(err);
+      const combined = `${rawMsg}\n${stderr}`;
+      const network = agyLogHasNetworkAuthError(input.account.home, turnStartedAt) || AGY_NETWORK.test(combined);
+      const verifyLink = agyVerificationLink(combined, input.account.home, turnStartedAt);
+      const authErr = err instanceof AcpError && err.code === -32000;
+      for (const event of antigravityProblem(clean(agyError?.message ?? rawMsg), {
+        worked: false,
+        limit: agyError?.limit ?? false,
+        auth: (agyError?.auth ?? false) || authErr,
+        network,
+        verifyLink,
+        ...(opts.now ? { now: opts.now() } : {}),
+      }))
+        emit(event);
+      return "ended";
     }
   }
 
@@ -539,9 +672,9 @@ export async function runAntigravityAcpTurn(t: AgyAcpSetup): Promise<"fallback" 
     for (;;) {
       await finished;
       if (s.stopping || exit) break;
-      flush("", true);
+      const hasText = Boolean((text + clean(tail + leadBuffer)).trim());
       // Nothing said because a permission it needed was refused: once, the same session goes on, told why.
-      if (!text.trim() && refused.length && !s.nudged && !promptError) {
+      if (!hasText && refused.length && !s.nudged && !promptError) {
         s.nudged = true;
         s.over = false;
         const again = new Promise<void>((resolve) => {
@@ -563,12 +696,13 @@ export async function runAntigravityAcpTurn(t: AgyAcpSetup): Promise<"fallback" 
       break;
     }
     liveTurns.delete(input.runId);
-    flush("", true);
     if (s.stopping === "canceled") {
+      flush("", true);
       fail("canceled", "The turn was canceled.");
       return "ended";
     }
     if (s.stopping === "silence") {
+      flush("", true);
       fail(
         "antigravity_failed",
         `The Antigravity CLI said nothing for ${Math.round(silenceMs / 60_000)} minutes with no tool running (its plan may be refusing it, as at a usage limit), so the turn stopped.`,
@@ -586,14 +720,37 @@ export async function runAntigravityAcpTurn(t: AgyAcpSetup): Promise<"fallback" 
         ...(used.cacheRead ? { cacheRead: used.cacheRead } : {}),
       });
     }
-    const said = text.trimEnd();
-    // Google holds the account until a person verifies it: its card's title came as the answer.
-    if (AGY_VERIFY.test(said) && !worked) {
-      fail("not_logged_in", AGY_VERIFY_MESSAGE, true);
+    const combinedAnswer = (text + clean(tail + leadBuffer)).trimEnd();
+    const ansErr = antigravityAnswerError(combinedAnswer);
+    if (
+      ansErr &&
+      (!worked ||
+        ansErr.kind === "verify" ||
+        ansErr.kind === "limit" ||
+        ansErr.generic ||
+        /^failed to construct executor:/i.test(ansErr.message))
+    ) {
+      if (ansErr.kind === "verify") {
+        const link = agyVerificationLink(combinedAnswer, input.account.home, turnStartedAt);
+        fail("not_logged_in", agyVerifyMessage(link), true);
+        return "ended";
+      }
+      const reason = ansErr.generic
+        ? (agyLogExecutorError(input.account.home, s.sessionId, turnStartedAt) ?? ansErr.message)
+        : ansErr.message;
+      for (const event of antigravityProblem(clean(reason), {
+        worked,
+        limit: ansErr.kind === "limit",
+        auth: ansErr.kind === "auth",
+        network: agyLogHasNetworkAuthError(input.account.home, turnStartedAt),
+        verifyLink: agyVerificationLink(reason, input.account.home, turnStartedAt),
+        ...(opts.now ? { now: opts.now() } : {}),
+      }))
+        emit(event);
       return "ended";
     }
     const closedEarly = exit !== null && sent > answered;
-    if ((promptError || closedEarly) && !said) {
+    if ((promptError || closedEarly) && (!emittedText || !combinedAnswer)) {
       const agyError = parseAgyError(stderr);
       const e = promptError instanceof AcpError ? promptError.message : promptError ? String(promptError) : "";
       const why =
@@ -604,11 +761,28 @@ export async function runAntigravityAcpTurn(t: AgyAcpSetup): Promise<"fallback" 
         worked,
         limit: agyError?.limit ?? false,
         auth: agyError?.auth ?? false,
+        network: agyLogHasNetworkAuthError(input.account.home, turnStartedAt),
+        verifyLink: agyVerificationLink(`${why}\n${stderr}`, input.account.home, turnStartedAt),
         ...(opts.now ? { now: opts.now() } : {}),
       }))
         emit(event);
       return "ended";
     }
+    if (!combinedAnswer && !refused.length && !worked) {
+      const silent = agyLogExecutorError(input.account.home, s.sessionId, turnStartedAt);
+      if (silent) {
+        for (const event of antigravityProblem(clean(silent), {
+          worked: false,
+          network: agyLogHasNetworkAuthError(input.account.home, turnStartedAt),
+          verifyLink: agyVerificationLink(silent, input.account.home, turnStartedAt),
+          ...(opts.now ? { now: opts.now() } : {}),
+        }))
+          emit(event);
+        return "ended";
+      }
+    }
+    flush("", true);
+    const said = text.trimEnd();
     if (!said && refused.length) {
       const denied = agyDenied({ denied_actions: refused });
       if (denied) {

@@ -278,6 +278,42 @@ test("Antigravity's rows: Gemini's group is the plan's wherever the CLI lists it
   ).toEqual([{ kind: "five_hour", usedPercent: 0, resetsAt: "2030-01-01T13:00:00.000Z" }]);
 });
 
+test("Antigravity usage --json: reads groups and buckets, skips disabled and untouched resets, ignores prompt answers", () => {
+  const untouched5h = new Date(NOW + 300 * 60_000).toISOString();
+  const payload = JSON.stringify({
+    status: "SUCCESS",
+    command: {
+      name: "usage",
+      data: {
+        groups: [
+          {
+            name: "Claude & GPT",
+            buckets: [
+              { id: "3p-weekly", window: "weekly", remaining_fraction: 0.4, reset_time: "2030-01-05T10:00:00Z" },
+              { id: "3p-5h", window: "5h", remaining_fraction: 0.5, disabled: true },
+            ],
+          },
+          {
+            name: "Gemini Models",
+            buckets: [
+              { id: "gemini-weekly", window: "weekly", remaining_fraction: 0.75, reset_time: "2030-01-06T00:00:00Z" },
+              { id: "gemini-5h", window: "5h", remaining_fraction: 1, reset_time: untouched5h },
+            ],
+          },
+        ],
+      },
+    },
+  });
+  expect(antigravityUsage(payload, "probe", NOW)?.windows).toEqual([
+    { kind: "other", label: "Claude & GPT · 7d", usedPercent: 60, resetsAt: "2030-01-05T10:00:00.000Z" },
+    { kind: "seven_day", usedPercent: 25, resetsAt: "2030-01-06T00:00:00.000Z" },
+    { kind: "five_hour", usedPercent: 0 },
+  ]);
+  expect(
+    antigravityUsage(JSON.stringify({ num_turns: 1, conversation_id: "c1", result: "ok" }), "probe", NOW),
+  ).toBeNull();
+});
+
 test("people hear at once only when a limit is hit or cleared or a window crosses 80, 90 (its bar turns red) or 100", () => {
   const u = (used: number, limited?: boolean): PlanUsage => ({
     windows: [{ kind: "five_hour", usedPercent: used }],

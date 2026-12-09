@@ -58,17 +58,24 @@ if (env.FAKE_AGY_LOG) {
       dbus: env.DBUS_SESSION_BUS_ADDRESS ?? null,
       updates: env.AGY_CLI_DISABLE_AUTO_UPDATE ?? null,
       fileToken: env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE ?? null,
+      sshConnection: env.SSH_CONNECTION ?? null,
       userProfile: env.USERPROFILE ?? null,
       appData: env.APPDATA ?? null,
     })}\n`,
   );
 }
-// As 1.5.16–1.5.18 log it under the home: the switch taken (a CLI that ignores it, $FAKE_AGY_NO_FORCE, says nothing).
+const agyLogDir = path.join(dir, "log");
+const agyLogFile =
+  args[0] === "acp" && args[1] === "--login"
+    ? "acp-login-20261208_120000-1.log"
+    : args[0] === "acp"
+      ? "acp-server-20261208_120000-1.log"
+      : "cli.log";
+// As 1.5.16–1.5.26 log it under the home: `acp-login-*.log` / `acp-server-*.log` / `cli.log`.
 if (env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE && !env.FAKE_AGY_NO_FORCE && env.HOME) {
-  const log = path.join(dir, "log");
-  mkdirSync(log, { recursive: true });
+  mkdirSync(agyLogDir, { recursive: true });
   appendFileSync(
-    path.join(log, "cli.log"),
+    path.join(agyLogDir, agyLogFile),
     "I1127 13:05:21.908485       1 composite_token_storage.go:207] Using file-based token storage because AGY_CLI_FORCE_FILE_TOKEN_STORAGE is set\n",
   );
 }
@@ -147,6 +154,13 @@ if (args[0] === "acp" && args[1] === "--login") {
   );
   process.stdout.write("Logged in as ana@example.com.\r\n");
   process.exit(0);
+}
+if (args[0] === "usage" && args.includes("--json")) {
+  if (env.FAKE_AGY_USAGE_JSON) {
+    process.stdout.write(`${env.FAKE_AGY_USAGE_JSON}\n`);
+    process.exit(0);
+  }
+  process.exit(2);
 }
 if (args[0] === "-p" && args[1] === "/usage") {
   if (env.FAKE_AGY_REFRESH_MS && existsSync(auth)) {
@@ -244,9 +258,44 @@ if (args[0] === "acp" && !args.includes("--login")) {
       me.done = true;
       return refuse(id, -32603, "Quota exceeded for Gemini 4 Argon. Resets in 2h 5m.");
     }
+    if (text.includes("VERIFY_FULL")) {
+      mkdirSync(agyLogDir, { recursive: true });
+      appendFileSync(
+        path.join(agyLogDir, agyLogFile),
+        'E1208 21:00:00.000000 1 aicode.go:10] VALIDATION_REQUIRED detail="https:\\/\\/accounts.google.com\\/signin\\/continue?sarp=1\\u0026scc=1"\n',
+      );
+      say(sid, "⚠ Verification required. Please complete verification in your browser to continue.");
+      return finish({ stopReason: "end_turn" });
+    }
     if (text.includes("VERIFY")) {
       say(sid, "⚠ Verification Required");
       return finish({ stopReason: "end_turn" });
+    }
+    if (text.includes("PLAN_MODEL_ERR")) {
+      say(sid, "⚠ failed to construct executor: plan model not specified; you must specify a valid model");
+      return finish({ stopReason: "end_turn" });
+    }
+    if (text.includes("QUOTA_CHUNK")) {
+      say(sid, "⚠ Usage Limit Reached\n\nQuota exceeded. Resets in 1h 30m.");
+      return finish({ stopReason: "end_turn" });
+    }
+    if (text.includes("TERMINATED")) {
+      mkdirSync(agyLogDir, { recursive: true });
+      appendFileSync(
+        path.join(agyLogDir, agyLogFile),
+        `Sending user message to conversation ${sid}\nagent executor error: Error 503, Message: Service unavailable, Status: UNAVAILABLE\n`,
+      );
+      say(sid, "⚠ Agent execution terminated due to error.");
+      return finish({ stopReason: "end_turn" });
+    }
+    if (text.includes("RETRY_THEN_OK")) {
+      say(sid, "\n⚠ API error (attempt 1): 503 Service Unavailable\n");
+      say(sid, "Recovered cleanly.");
+      return finish({ stopReason: "end_turn", usage });
+    }
+    if (text.includes("WARN_PROSE")) {
+      say(sid, "⚠️ Atenção: este servidor precisa de revisão antes do deploy.");
+      return finish({ stopReason: "end_turn", usage });
     }
     if (text.includes("HANG")) {
       me.cancel = () => finish({ stopReason: "cancelled" });
@@ -321,6 +370,7 @@ if (args[0] === "acp" && !args.includes("--login")) {
     finish({ stopReason: "end_turn", usage });
   };
   let buffer = "";
+  let sessionNewCount = 0;
   process.stdin.setEncoding("utf8");
   process.stdin.on("data", (chunk) => {
     buffer += chunk;
@@ -344,17 +394,48 @@ if (args[0] === "acp" && !args.includes("--login")) {
           agentInfo: { name: "Antigravity ACP Server", version: "1.5.10" },
         });
       } else if (m.method === "session/new") {
-        if (!stored()) refuse(m.id, -32000, "Authentication required");
+        if (env.FAKE_AGY_ACP_NET_AUTH) {
+          mkdirSync(agyLogDir, { recursive: true });
+          appendFileSync(
+            path.join(agyLogDir, agyLogFile),
+            "keyringAuth: token validation failed due to network error (token may still be valid): lookup failed\n",
+          );
+          refuse(m.id, -32000, "Authentication required");
+        } else if (!stored()) refuse(m.id, -32000, "Authentication required");
         else {
+          sessionNewCount++;
           const list = conversations();
           const conversation = `c3b60000-0000-4000-8000-${String(list.length + 1).padStart(12, "0")}`;
           writeFileSync(known, JSON.stringify([...list, conversation]));
-          answer(m.id, { sessionId: conversation });
+          const emptyNow =
+            env.FAKE_AGY_ACP_EMPTY_MODELS === "always" ||
+            (env.FAKE_AGY_ACP_EMPTY_MODELS === "once" && sessionNewCount === 1);
+          const models = emptyNow
+            ? { availableModels: [], currentModelId: "" }
+            : env.FAKE_AGY_ACP_MODELS
+              ? JSON.parse(env.FAKE_AGY_ACP_MODELS)
+              : env.FAKE_AGY_ACP_EMPTY_MODELS === "once"
+                ? { availableModels: [{ modelId: "gemini-4-argon-high" }], currentModelId: "gemini-4-argon-high" }
+                : undefined;
+          answer(m.id, { sessionId: conversation, ...(models ? { models } : {}) });
         }
       } else if (m.method === "session/resume") {
-        if (conversations().includes(p.sessionId)) answer(m.id, {});
+        if (env.FAKE_AGY_ACP_NET_AUTH) {
+          mkdirSync(agyLogDir, { recursive: true });
+          appendFileSync(
+            path.join(agyLogDir, agyLogFile),
+            "keyringAuth: token validation failed due to network error (token may still be valid): lookup failed\n",
+          );
+          refuse(m.id, -32000, "Authentication required");
+        } else if (conversations().includes(p.sessionId)) answer(m.id, {});
         else refuse(m.id, -32603, `Failed to read session ${p.sessionId}`);
-      } else if (["session/set_model", "session/set_mode", "session/set_config_option"].includes(m.method)) {
+      } else if (m.method === "session/set_model") {
+        if (env.FAKE_AGY_ACP_REJECT_MODEL && p.modelId === env.FAKE_AGY_ACP_REJECT_MODEL) {
+          refuse(m.id, -32602, `Unknown model ID: ${p.modelId}`);
+        } else {
+          answer(m.id, {});
+        }
+      } else if (["session/set_mode", "session/set_config_option"].includes(m.method)) {
         answer(m.id, {});
       } else if (m.method === "session/prompt") {
         void run(m.id, p.sessionId, (p.prompt ?? []).map((b) => b.text ?? "").join("\n"));
@@ -467,13 +548,27 @@ if (args[0] === "-p=") {
       },
     });
   }
-  const call = prompt.includes("OWN_TOOL") ? "view_file" : "agenteschat_agentes/post_message";
+  const isOtherMcp = prompt.includes("CALL_OTHER_MCP");
+  const isOurWrapper = prompt.includes("CALL_MCP_TOOL");
+  const call = prompt.includes("OWN_TOOL")
+    ? "view_file"
+    : isOtherMcp || isOurWrapper
+      ? "call_mcp_tool"
+      : "agenteschat_agentes/post_message";
   step({
     step_index: 3,
     state: "DONE",
     step_type: "tool",
     tool_name: call,
-    tool_info: { name: call, parameters: {}, output: "ok" },
+    tool_info: {
+      name: call,
+      parameters: isOtherMcp
+        ? { ServerName: "other", ToolName: "x" }
+        : isOurWrapper
+          ? { ServerName: "agenteschat_agentes", ToolName: "post_message" }
+          : {},
+      output: "ok",
+    },
   });
   step({
     step_index: 4,

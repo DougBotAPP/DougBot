@@ -234,12 +234,13 @@ export function RightHandMine({ agent }: { agent: Agent }) {
         ? (status.label ?? t("rightHand.settings.mineKeyName"))
         : t(`aiAccounts.connect.${status.brain}`);
   const model = own && view ? planModelLabel(t, view) : undefined;
-  const sub =
+  const baseSub =
     status.kind === "own"
       ? status.ownerId
         ? t("rightHand.settings.mineOf", { owner: first(status.ownerId) })
         : t("rightHand.settings.mineYours")
       : t(status.kind === "key" ? "rightHand.settings.mineKey" : "rightHand.settings.minePlan");
+  const sub = status.kind === "own" && status.signedOut ? `${baseSub} · ${t("usageViews.signedOut")}` : baseSub;
   const leading: PickLeading = logo ? { kind: "node", node: logo } : { kind: "icon", name: "key" };
   const choose = async () => {
     const picked = await pickOne({

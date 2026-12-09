@@ -190,3 +190,14 @@ isn't read). Every turn's config marks the run's tools so (`BrainTurnRequest.mcp
 - Runner protocol 81 (`OWN_SIGN_INS_PROTOCOL`). An older runner never says `loggedIn` for Codex or Gemini, so the
   server reads it as before, and refuses a Gemini turn with no account as before.
 - **Still to do:** Grok's own sign-in (its CLI keeps none in `~/.grok` on macOS); Windows.
+
+## Addendum 2026-12-08: sign-in file checks, ACP model/error handling and concurrent right-hand turns
+
+- **Sign-in log check off Linux (`agy-home.ts`)**: `agy acp --login` writes its logs to `.gemini/antigravity-cli/log/acp-login-*.log` and `agy acp` to `acp-server-*.log`, not `cli*.log`. `agyTookFileToken` now checks `cli*.log` and `acp-*.log` so macOS and Windows logins are recognized when `AGY_CLI_FORCE_FILE_TOKEN_STORAGE` took effect.
+- **Sign-in browser & account picker (`accounts.ts`)**: `agy acp --login` runs with `SSH_CONNECTION=127.0.0.1 0 127.0.0.1 0` so it prints the OAuth URL without opening a host browser, and `parseAgyLoginUrl` adds `prompt=select_account` so multi-account Google users always get an account chooser. Refused Antigravity accounts keep their `email` from `agyIdentity` in `look()`.
+- **Concurrent turns and right-hand tool lock (`agy-home.ts`, `brain-antigravity.ts`)**: `prepareAgyHome` uses unique temporary filenames and cleans `.gemini/config/agents` without removing `agenteschat-chat/agent.md` underneath concurrent turns. `antigravityChatBreach` and step reporting recognize `call_mcp_tool` calls targeting `agenteschat_agentes` (`isOurAgyCall`), matching the ACP guard.
+- **ACP model discovery & CLI error answers (`brain-antigravity-acp.ts`, `brain-antigravity.ts`)**:
+  - `session/new` inspects `models.availableModels` / `models.currentModelId`, retries `session/new` once if `availableModels` comes back empty, and falls back to an offered Gemini model when `session/set_model` is refused or `currentModelId` is blank (`plan model not specified`).
+  - Known CLI error answers streamed as message chunks (`⚠ failed to construct executor: ...`, `⚠ Usage Limit Reached`, `⚠ Verification required...`, `⚠ Agent execution terminated due to error.`, `Agent connection was lost...`) are held until disambiguated and turned into typed errors instead of assistant replies, extracting verification URLs (`agyVerificationLink`) and executor log details (`agyLogExecutorError`) from `.gemini/antigravity-cli/log/*.log`.
+  - Transient network/DNS errors during ACP setup (`token validation failed due to network error` / `-32000`) emit `antigravity_failed` directly instead of falling back to `agy -p` or marking a healthy account `signed_out`.
+- **Usage & panel visibility (`plan-usage.ts`, `accounts.ts`, `right-hand.ts`)**: `probeOne` prefers `agy usage --json` before falling back to `-p /usage`, and the right-hand "Como pensa" summary flags signed-out accounts (`signedOut`).

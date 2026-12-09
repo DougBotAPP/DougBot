@@ -1294,11 +1294,25 @@ export function parseGrokStatus(
 }
 
 /**
- * The Antigravity CLI's sign-in (`agy acp --login`): the first https URL on Google's accounts pages. The code Google
- * shows after the sign-in is pasted back (`code`), as with Claude Code.
+ * The Antigravity CLI's sign-in (`agy acp --login`): the first https URL on Google's accounts pages, with
+ * `prompt=select_account` so Google lets someone with several accounts choose which one signs in instead of silently
+ * picking an existing browser session. The code Google shows after sign-in is pasted back (`code`), as with Claude Code.
  */
 export function parseAgyLoginUrl(output: string, final = false): string | null {
-  return urlsIn(stripAnsi(output), (h) => hostIs(h, "accounts.google.com"), final)[0]?.url ?? null;
+  const raw = urlsIn(stripAnsi(output), (h) => hostIs(h, "accounts.google.com"), final)[0]?.url ?? null;
+  if (!raw) return null;
+  try {
+    const u = new URL(raw);
+    if (u.pathname.includes("/oauth2/") || u.searchParams.has("client_id")) {
+      const prompts = (u.searchParams.get("prompt") ?? "").split(/\s+/).filter(Boolean);
+      if (!prompts.includes("select_account")) prompts.push("select_account");
+      u.searchParams.set("prompt", prompts.join(" "));
+      return u.toString();
+    }
+  } catch {
+    // keep extracted URL as-is
+  }
+  return raw;
 }
 
 /**
@@ -2114,7 +2128,12 @@ export class AccountManager {
    */
   private spawnInTerminal(login: Login, args: readonly string[]) {
     const [file, ...pre] = this.command(login.kind);
-    const env: NodeJS.ProcessEnv = { ...this.env(login.kind, login.dir), TERM: "xterm-256color" };
+    const env: NodeJS.ProcessEnv = {
+      ...this.env(login.kind, login.dir),
+      // Print the link without trying to launch a host browser on the server/computer running `agy acp --login`.
+      ...(login.kind === "antigravity" ? { SSH_CONNECTION: "127.0.0.1 0 127.0.0.1 0" } : {}),
+      TERM: "xterm-256color",
+    };
     // Held by the sign-in only, so the token on it goes once the sign-in settles.
     if (login.kind === "claude_code") {
       const screen = new Screen(undefined, () => {
@@ -2698,7 +2717,8 @@ export class AccountManager {
     }
     if (refused || this.lentTo(kind, id) !== null) {
       const kept = refused || kind !== "claude_code" ? undefined : claudeKeptPlan(dir);
-      return { id, kind, loggedIn: !refused, ...(kept ? { plan: kept } : {}), ...shared };
+      const identity = kind === "antigravity" ? agyIdentity(dir) : {};
+      return { id, kind, loggedIn: !refused, ...identity, ...(kept ? { plan: kept } : {}), ...shared };
     }
     // Off Linux a Gemini folder with no sign-in file of its own is signed out, whatever the user's keychain would let
     // its CLI say (ADR 0143, addendum 2026-11-27).
@@ -3290,10 +3310,18 @@ export class AccountManager {
     // Cursor's CLI reports no plan usage: its turns' `usage` is all there is.
     // Nor does OpenCode's: its key's usage is on OpenCode's console. Grok Build shows its plan's only in its TUI.
     if (target.kind === "cursor" || target.kind === "opencode" || target.kind === "grok") return null;
-    // The Antigravity CLI answers `/usage` itself in print mode: the plan's quotas and when they refresh.
+    // The Antigravity CLI answers `usage --json` (1.5.22+) or `-p /usage` in print mode: the plan's quotas and resets.
     if (target.kind === "antigravity") {
       if (own) return null;
-      const r = await runCli(probe.command, ["-p", "/usage"], probe.env, timeoutMs ?? STATUS_TIMEOUT_MS);
+      const env = { ...probe.env, SSH_CONNECTION: "127.0.0.1 0 127.0.0.1 0" };
+      const timeout = timeoutMs ?? STATUS_TIMEOUT_MS;
+      const json = await runCli(probe.command, ["usage", "--json"], env, timeout);
+      if (json.status === 0) {
+        if (/"num_turns"|"conversation_id"/.test(json.stdout) && !/"command"\s*:/.test(json.stdout)) return null;
+        const parsed = antigravityUsage(json.stdout, "probe");
+        if (parsed) return parsed;
+      }
+      const r = await runCli(probe.command, ["-p", "/usage"], env, timeout);
       return r.status === 0 ? antigravityUsage(r.stdout, "probe") : null;
     }
     return target.kind === "codex" ? probeCodexUsage(probe) : probeClaudeUsage(probe);

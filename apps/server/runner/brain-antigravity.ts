@@ -15,7 +15,15 @@ import {
   withoutContainers,
   withoutSignIns,
 } from "./accounts";
-import { AGY_CHAT_AGENT, AGY_NETWORK_COMMANDS, agySignInPathIn, prepareAgyHome } from "./agy-home";
+import {
+  AGY_CHAT_AGENT,
+  AGY_NETWORK_COMMANDS,
+  agyLogExecutorError,
+  agyLogHasNetworkAuthError,
+  agySignInPathIn,
+  agyVerificationLink,
+  prepareAgyHome,
+} from "./agy-home";
 import { OWN_AGY_ACCOUNT, ownAgyHome, ownAgySignIn, placeOwnAgySignIn } from "./agy-own";
 import { LIMIT_TEXT } from "./brain";
 import { runAntigravityAcpTurn } from "./brain-antigravity-acp";
@@ -99,6 +107,10 @@ export const AGY_RUN_ENV = "AGENTES_MCP_RUN";
 const OURS = new RegExp(`^(?:mcp[_.:/-]{1,2})?${CODEX_MCP_SERVER}(?:__|[_.:/-])[\\w.-]+$`);
 export const isOurAgyTool = (name: unknown) => typeof name === "string" && OURS.test(name);
 
+/** A tool call targeting our MCP server, directly or via Antigravity's `call_mcp_tool` wrapper. */
+export const isOurAgyCall = (name: unknown, args?: Record<string, unknown>) =>
+  isOurAgyTool(name) || (name === "call_mcp_tool" && args?.ServerName === CODEX_MCP_SERVER);
+
 /** `--effort`: low, medium or high (`xhigh` and `max` as high); a slug that names its level (`…-high`) takes none. */
 export const agyEffort = (effort?: BrainEffort, model?: string) =>
   model && /-(?:low|medium|high|xhigh)$/.test(model)
@@ -154,10 +166,10 @@ export function antigravityChatBreach(ev: Record<string, unknown>, sawInit: bool
   const stop = (why: string) => `${why}, so the turn stopped.`;
   if (ev.event === "init") {
     const agent = isRecord(ev.init) ? ev.init.agent : undefined;
-    if (agent !== undefined) {
+    if (typeof agent === "string" && agent.length > 0) {
       return agent === AGY_CHAT_AGENT
         ? null
-        : `The Antigravity CLI runs as another agent here (${String(agent).slice(0, 64)}), so the turn stopped before it began.`;
+        : `The Antigravity CLI runs as another agent here (${agent.slice(0, 64)}), so the turn stopped before it began.`;
     }
     const tools = isRecord(ev.init) ? ev.init.tools : undefined;
     if (!Array.isArray(tools)) return "The Antigravity CLI didn't list its tools, so the turn stopped before it began.";
@@ -168,10 +180,12 @@ export function antigravityChatBreach(ev: Record<string, unknown>, sawInit: bool
   if (!sawInit) return stop("The Antigravity CLI answered before listing its tools");
   if (ev.event !== "step_update") return null;
   const step = isRecord(ev.step_update) ? ev.step_update : {};
-  if (step.subagent_info !== undefined) return stop("The Antigravity CLI started another agent");
+  if (step.subagent_info != null) return stop("The Antigravity CLI started another agent");
   const info = isRecord(step.tool_info) ? step.tool_info : {};
-  const name = step.tool_name ?? info.name;
-  if ((step.step_type === "tool" || name !== undefined) && !isOurAgyTool(name)) {
+  const params = isRecord(info.parameters) ? info.parameters : undefined;
+  const rawName = step.tool_name ?? info.name;
+  const name = typeof rawName === "string" && rawName.length > 0 ? rawName : undefined;
+  if ((step.step_type === "tool" || name !== undefined) && !isOurAgyCall(name, params)) {
     return stop(`The Antigravity CLI used a tool of its own (${String(name ?? "unknown").slice(0, 64)})`);
   }
   return null;
@@ -201,15 +215,71 @@ export function parseAgyError(stderr: string): { message: string; limit: boolean
   };
 }
 
-const AGY_LIMIT = /quota|rate.?limit|usage limit|resource.?exhausted|weekly limit|five.?hour limit|out of credits/i;
+const AGY_LIMIT =
+  /quota|rate.?limit|usage limit|resource.?exhausted|weekly limit|five.?hour limit|out of credits|credits balance is too low/i;
 /** The CLI can't sign in (signed out, a refused token, no license). */
 export const AGY_AUTH =
   /auth(?:entication)? required|not (?:authenticated|logged in|signed in)|unauthenticated|unauthori[sz]ed|\b401\b|invalid (?:token|credentials|grant)|license/i;
+/** Transient transport / DNS failures that must not mark a healthy account as signed out. */
+export const AGY_NETWORK =
+  /token validation failed due to network error|token may still be valid|dial tcp|no such host|connection (?:refused|reset)|network is unreachable|i\/o timeout|tls handshake|timeout awaiting|context deadline exceeded|getaddrinfo|could not resolve|broken pipe|http2: client connection lost|\bE(?:CONNREFUSED|CONNRESET|NOTFOUND|TIMEDOUT|AI_AGAIN)\b/i;
+
+/** Intermediate retry status emitted by `agy acp` during transient model API errors. */
+export const AGY_RETRY_NOTICE = /^\n?(?:[\u26A0!]\uFE0F?\s*)?API error \(attempt \d+\): /u;
+
+const AGY_ERROR_PREFIX = /^\s*(?:[\u26A0]\uFE0F?\s*)?/;
+const AGY_ANSWER_QUOTA =
+  /^\s*(?:[\u26A0]\uFE0F?\s*)?(?:Usage Limit Reached\b|Your AI credits balance is too low to continue\b)/iu;
+const AGY_ANSWER_TERMINATED = /^\s*(?:[\u26A0]\uFE0F?\s*)?Agent execution terminated due to error\.?\s*$/iu;
+const AGY_ANSWER_ERROR_TEXT =
+  /^\s*(?:[\u26A0]\uFE0F?\s*)?(?:failed to construct executor:|Agent execution error:|Agent connection was lost and could not be re-established:|The MCP server '[^']+' failed to initialize\b|API error \(attempt \d+\):)/iu;
+
+/**
+ * Classifies known Antigravity CLI error answers streamed as message chunks so they are handled as turn failures
+ * instead of normal assistant replies (without matching ordinary markdown prose that happens to start with `⚠️`).
+ */
+export function antigravityAnswerError(
+  text: string,
+): { kind: "verify" | "limit" | "auth" | "failed"; message: string; generic?: true } | null {
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+  const body = trimmed.replace(AGY_ERROR_PREFIX, "").trim() || trimmed;
+  if (AGY_VERIFY.test(trimmed)) return { kind: "verify", message: body };
+  if (AGY_ANSWER_QUOTA.test(trimmed)) return { kind: "limit", message: body };
+  if (AGY_ANSWER_TERMINATED.test(trimmed)) return { kind: "failed", message: body, generic: true };
+  if (!AGY_ANSWER_ERROR_TEXT.test(trimmed)) return null;
+  if (AGY_LIMIT.test(body) || LIMIT_TEXT.test(body)) return { kind: "limit", message: body };
+  if (AGY_AUTH.test(body) && !AGY_NETWORK.test(body)) return { kind: "auth", message: body };
+  return { kind: "failed", message: body };
+}
+
+/**
+ * Google holding the account until a person verifies it (PERMISSION_DENIED, "Verify your account to continue"): the
+ * CLI answers the turn with its card's title or verification prompt as if the model said it. That answer is the
+ * account's state, never the agent's reply.
+ */
+export const AGY_VERIFY =
+  /^[\s\p{S}\p{P}\p{M}]*(?:verification required(?:\.|\b)|please verify your account in your browser to continue\b|verify your account to continue\b)|verify your account to continue|VALIDATION_REQUIRED|https:\/\/accounts\.google\.com\/(?:v\d+\/)?signin\/[^\s]*auth_success_gemini/iu;
+
+/** What a person reads when Google wants the account verified. */
+export const AGY_VERIFY_MESSAGE =
+  "Google is asking to verify this Gemini account before it thinks again (Verify your account to continue). Open Gemini or Antigravity signed in to that Google account, finish the verification, then try again.";
+
+/** `AGY_VERIFY_MESSAGE` with Google's direct verification/appeal URL when available. */
+export const agyVerifyMessage = (link?: string | null) =>
+  link ? `${AGY_VERIFY_MESSAGE} Verification link: ${link}` : AGY_VERIFY_MESSAGE;
 
 /** How a turn that went wrong ends: `limit` then `plan_limit`, `not_logged_in`, or `antigravity_failed`. */
 export function antigravityProblem(
   problem: string,
-  o: { worked?: boolean; limit?: boolean; auth?: boolean; now?: number } = {},
+  o: {
+    worked?: boolean;
+    limit?: boolean;
+    auth?: boolean;
+    network?: boolean;
+    verifyLink?: string | null;
+    now?: number;
+  } = {},
 ): CodexBrainEvent[] {
   if (o.limit || AGY_LIMIT.test(problem) || LIMIT_TEXT.test(problem)) {
     const resetsAt = resetFromWords(problem, o.now);
@@ -218,21 +288,14 @@ export function antigravityProblem(
       { type: "error", code: "plan_limit", message: problem, retryable: true, worked: o.worked ?? false },
     ];
   }
-  if (o.auth || AGY_AUTH.test(problem))
+  if (AGY_VERIFY.test(problem)) {
+    return [{ type: "error", code: "not_logged_in", message: agyVerifyMessage(o.verifyLink), retryable: true }];
+  }
+  if ((o.auth || AGY_AUTH.test(problem)) && !o.network && !AGY_NETWORK.test(problem)) {
     return [{ type: "error", code: "not_logged_in", message: problem, retryable: true }];
+  }
   return [{ type: "error", code: "antigravity_failed", message: problem, retryable: true }];
 }
-
-/**
- * Google holding the account until a person verifies it (PERMISSION_DENIED, "Verify your account to continue"): the
- * CLI answers the turn with its card's title, "Verification Required", as if the model said it (1.5.10, seen
- * 2026-11-18). That answer is the account's state, never the agent's reply.
- */
-export const AGY_VERIFY = /^[\s\p{S}\p{P}]*verification required[\s\p{S}\p{P}]*$|verify your account to continue/iu;
-
-/** What a person reads when Google wants the account verified. */
-export const AGY_VERIFY_MESSAGE =
-  "Google is asking to verify this Gemini account before it thinks again (Verify your account to continue). Open Gemini or Antigravity signed in to that Google account, finish the verification, then try again.";
 
 /**
  * A turn that "succeeded" with nothing to say because the CLI denied its tools without asking (`result.denied_actions`,
@@ -392,6 +455,7 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
   }
   // Once a turn, a turn cut at a refused action goes on in the same conversation, told why (`agyDeniedNudge`).
   let nudge: string | null = null;
+  const turnStartedAt = Date.now() - 2000;
   // One retry, as a new chat, when the CLI doesn't have the conversation it was to resume.
   for (let attempt = 0; ; attempt++) {
     const chat = opts.chats.get(chatKey);
@@ -494,7 +558,8 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
       const name = typeof step.tool_name === "string" ? step.tool_name : String(info.name ?? "tool");
       worked = true;
       // Our bridge's calls: the engine ran them.
-      if (isOurAgyTool(name)) return;
+      const params = isRecord(info.parameters) ? info.parameters : undefined;
+      if (isOurAgyCall(name, params)) return;
       flush("", true);
       const error = isRecord(info.error) ? info.error : null;
       const output = error ? String(error.message ?? error.type ?? "failed") : String(info.output ?? "");
@@ -562,8 +627,32 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
     const response = typeof r.response === "string" ? r.response : "";
     if (r.status === "SUCCESS" && exit.code === 0) {
       const text = clean(response.trimEnd());
-      if (AGY_VERIFY.test(text) && !worked) {
-        opts.emit({ type: "error", code: "not_logged_in", message: AGY_VERIFY_MESSAGE, retryable: true });
+      const ansErr = antigravityAnswerError(text);
+      if (
+        ansErr &&
+        (!worked ||
+          ansErr.kind === "verify" ||
+          ansErr.kind === "limit" ||
+          ansErr.generic ||
+          /^failed to construct executor:/i.test(ansErr.message))
+      ) {
+        if (ansErr.kind === "verify") {
+          const link = agyVerificationLink(text, input.account.home, turnStartedAt);
+          opts.emit({ type: "error", code: "not_logged_in", message: agyVerifyMessage(link), retryable: true });
+          return;
+        }
+        const reason = ansErr.generic
+          ? (agyLogExecutorError(input.account.home, opts.chats.get(chatKey) ?? null, turnStartedAt) ?? ansErr.message)
+          : ansErr.message;
+        for (const event of antigravityProblem(clean(reason), {
+          worked,
+          limit: ansErr.kind === "limit",
+          auth: ansErr.kind === "auth",
+          network: agyLogHasNetworkAuthError(input.account.home, turnStartedAt),
+          verifyLink: agyVerificationLink(reason, input.account.home, turnStartedAt),
+          ...(opts.now ? { now: opts.now() } : {}),
+        }))
+          opts.emit(event);
         return;
       }
       // Nothing said because the CLI refused what the turn needed: never an empty answer, which reads as "Done.".
@@ -594,6 +683,8 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
       worked: worked || streamed,
       limit: agyError?.limit ?? false,
       auth: agyError?.auth ?? false,
+      network: agyLogHasNetworkAuthError(input.account.home, turnStartedAt),
+      verifyLink: agyVerificationLink(`${why}\n${stderr}`, input.account.home, turnStartedAt),
       ...(opts.now ? { now: opts.now() } : {}),
     }))
       opts.emit(event);

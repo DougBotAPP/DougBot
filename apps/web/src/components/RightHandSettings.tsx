@@ -230,6 +230,7 @@ export function RightHandMineRow({ agent }: { agent: Agent }) {
         <b>{name}</b>
         {what && ` · ${what}`}
         {own && model && ` · ${model}`}
+        {own && status.signedOut && ` · ${t("usageViews.signedOut")}`}
       </span>
     </span>
   );
