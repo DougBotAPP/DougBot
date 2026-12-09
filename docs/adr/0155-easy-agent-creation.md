@@ -71,3 +71,10 @@ place. On a hold every row waits with no button, and "Agora não" says nothing.
 ADR 0164: on the web, the two steps become one dialog with the starting points on the left and the agent's card,
 edited in place, on the right, opened from every way in. The checklist (§2) reads what the card chose: its sentence,
 its starter and its apps.
+
+## Addendum (2026-12-08): the checklist can be closed (§2)
+
+A new agent's checklist card has a close button for whoever may confirm its steps (its owner or who manages it). Closing
+stores `setup.closed` on the agent (`closeSetup`, `DELETE …/agents/{agentId}/setup`), and the card never shows again,
+on its page or under its greeting in its chat, on every device, whatever steps are left. Closing doesn't mark the steps
+done: a row that said "Já tenho uma IA para pensar" without one would be false. The right hand's first run has no close.

@@ -709,6 +709,24 @@ export function geminiAtEffort(model: string, effort: StandInEffort): string {
 }
 
 /**
+ * A Gemini slug split into the model and the level its name carries (`gemini-4-neon-high` → `gemini-4-neon`, `high`);
+ * null for a slug with no level. The level in the name is the one that runs: the CLI takes no `--effort` beside it
+ * (`agyEffort` in the runner), so a screen says this level, never the stored effort.
+ */
+export function geminiLevelOf(model: string): { base: string; level: "low" | "medium" | "high" | "xhigh" } | null {
+  const m = /^(.+)-(low|medium|high|xhigh)$/.exec(model);
+  return m?.[1] && m[2] ? { base: m[1], level: m[2] as "low" | "medium" | "high" | "xhigh" } : null;
+}
+
+/** A model's slug as people read it, where no list names it: `gemini-4-neon` → "Gemini 4 Neon". */
+export const slugLabel = (slug: string) =>
+  slug
+    .split("-")
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(" ");
+
+/**
  * An Antigravity CLI account's `provider` when it signs in to Gemini Enterprise (`oauth-business`, ADR 0143); none:
  * a personal Google account (Google AI Pro or Ultra).
  */

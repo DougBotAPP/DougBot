@@ -2040,6 +2040,7 @@
       "mediaGen.viewerFormat"
     ],
     "it": [
+      "agentFront.account",
       "skills.computerPick",
       "skills.tab.computer",
       "wallet.title",
@@ -2535,6 +2536,7 @@
       "liveVoice.settings.gemini"
     ],
     "nl": [
+      "agentFront.account",
       "skills.computerPick",
       "skills.tab.computer",
       "wallet.title",
