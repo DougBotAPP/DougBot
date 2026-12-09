@@ -559,6 +559,23 @@ async function waitPainted(session: Session, from: number, timeoutMs = 90_000): 
   return null;
 }
 
+/** Roda um cenário; se ele lançar, fica registrado como falha com o erro, e os outros seguem. */
+async function step(id: string, run: () => Promise<unknown>): Promise<void> {
+  try {
+    await run();
+  } catch (error) {
+    const why = error instanceof Error ? error.message || error.name : String(error);
+    if (results.some((r) => r.id === id)) {
+      // Já começou e morreu no meio: fecha como falha com o porquê.
+      const half = results.find((r) => r.id === id);
+      if (half && !half.seen) half.seen = `(quebrou) ${why}`;
+      return;
+    }
+    const r = begin(id);
+    end(r, false, `quebrou: ${why}`);
+  }
+}
+
 async function scenarioFirstOpen(run: Run, site: WindowInfo, setup: SetupOutcome): Promise<void> {
   const r = begin("first-open");
   const session = new Session(site.target);
@@ -644,10 +661,22 @@ async function scenarioTitleBar(site: Target): Promise<void> {
 
 async function scenarioSecondOpen(run: Run, detailsBefore: string): Promise<void> {
   const r = begin("second-open");
+  // Um encerramento normal, como o menu faz; depois uma queda: o app é morto à força e o servidor dele fica de pé (no
+  // Windows, com `--until-stdin-ends`, ele só cai quando o stdin fecha, que a queda fecha). A próxima abertura acha o
+  // servidor da última vez e o assume ou o para (`stopLeftover`), sem abrir uma segunda instância em cima.
   const quitOk = await quit(run);
   const leftovers = readHere();
-  killRunner();
-  await sleep(1500);
+  const cleanStop = serverHere();
+  const siteBefore = await fetch(cleanStop ?? "http://127.0.0.1:1/api/health")
+    .then((res) => res.status)
+    .catch(() => -1);
+  // A queda: mata-se só o processo do app.
+  run.child.kill("SIGKILL");
+  await Promise.race([run.exited, sleep(15_000)]);
+  await sleep(2500);
+  const serverSurvived = await fetch(cleanStop ?? "http://127.0.0.1:1/api/health")
+    .then((res) => res.status)
+    .catch(() => -1);
   const again = await launch();
   const startedAtMs = again.startedAt;
   const site = await siteWindow(again.port, 120_000);
@@ -668,6 +697,8 @@ async function scenarioSecondOpen(run: Run, detailsBefore: string): Promise<void
   const data = {
     quitOk,
     leftoverServerBefore: leftovers,
+    serverBeforeCrash: siteBefore,
+    serverAfterCrash: serverSurvived,
     launchToFirstPaint: painted,
     tookOverLeftover: tookOver,
     look,
@@ -937,7 +968,12 @@ async function scenarioDownload(site: WindowInfo): Promise<void> {
     end(r, false, "sem espaço de trabalho para baixar");
     return;
   }
-  const downloadsDir = join(home, "Downloads");
+  // Onde o app salva: `app.getPath("downloads")`. No Windows é a pasta conhecida do perfil (independente do HOME
+  // que a home do teste sobrepõe); nos outros é `~/Downloads`.
+  const downloadsDir =
+    process.platform === "win32" && process.env.USERPROFILE
+      ? join(process.env.USERPROFILE, "Downloads")
+      : join(home, "Downloads");
   const before = existsSync(downloadsDir) ? readdirSync(downloadsDir) : [];
   // Um clique no link, como a pessoa faria: um <a href> com download; o app intercepta o `will-download`.
   await session
@@ -1011,30 +1047,32 @@ let setup: SetupOutcome = { ok: false, why: "not run", ms: 0, details: "", outpu
 let ok = false;
 try {
   console.log("abrindo o app");
-  run = await launch();
+  const started = await launch();
+  run = started;
   console.log("setup: pedindo o 'Rodar o DougBot neste computador'");
-  setup = await runSetup(run);
+  setup = await runSetup(started);
   console.log(`setup: ${setup.ok ? "done" : "failed"} ${setup.why} em ${(setup.ms / 1000).toFixed(1)} s`);
   console.log("──── Copy details ────");
   console.log(setup.details || "(none)");
   if (setup.ok) {
-    const site = await siteWindow(run.port, 120_000);
+    const site = await siteWindow(started.port, 120_000);
     if (site) {
-      await scenarioFirstOpen(run, site, setup);
-      await scenarioTitleBar(site.target);
-      await scenarioOnboarding(site);
-      await scenarioWorkspace(site);
-      await scenarioText(site);
-      await scenarioDownload(site);
-      await scenarioConsoleDuring(site);
+      // Um cenário que quebra não leva os outros: cada um anota o seu e segue.
+      await step("first-open", () => scenarioFirstOpen(started, site, setup));
+      await step("titlebar", () => scenarioTitleBar(site.target));
+      await step("onboarding", () => scenarioOnboarding(site));
+      await step("workspace-screens", () => scenarioWorkspace(site));
+      await step("text-and-fonts", () => scenarioText(site));
+      await step("download", () => scenarioDownload(site));
+      await step("console-clean", () => scenarioConsoleDuring(site));
     } else {
       const r = begin("first-open");
       end(r, false, "o setup terminou, mas nenhuma janela do site apareceu");
     }
-    await scenarioSecondOpen(run, setup.details);
+    await step("second-open", () => scenarioSecondOpen(started, setup.details));
     ok = results.some((x) => x.id === "first-open" && x.pass);
   } else {
-    await shootFromAny(run.port, "setup-failed", "o setup não terminou");
+    await shootFromAny(started.port, "setup-failed", "o setup não terminou");
   }
 } catch (error) {
   console.log(`qa: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
