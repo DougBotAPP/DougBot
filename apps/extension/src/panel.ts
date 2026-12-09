@@ -1,16 +1,20 @@
 import type { ConversationSession } from "../../../packages/client/src/conversation/types";
 import { inCurrentSession } from "../../../packages/client/src/conversation/types";
+import { markOf, PROVIDER_MARKS } from "../../../packages/ui/src/brand/marks";
 import { callOf, createAgents } from "./agents";
 import { installAnnotator } from "./annotate-script";
 import {
   type Agent,
+  type AgentBrain,
   type Api,
   ApiError,
   agentsOf,
+  brainOf,
   createApi,
   dmWith,
   keysOf,
   type Message,
+  type ModelChoice,
   messagesOf,
   modelsOf,
   myOrgs,
@@ -18,6 +22,7 @@ import {
   type Org,
   reopenSession,
   sessionsOf,
+  setBrain,
 } from "./api";
 import { icon } from "./icons";
 import { type Live, type LiveEvent, openLive } from "./live";
@@ -204,12 +209,13 @@ const ui = {
   marks: null as HTMLElement | null,
   conn: null as HTMLElement | null,
   headFace: null as HTMLElement | null,
+  whoName: null as HTMLElement | null,
   markButton: null as HTMLButtonElement | null,
   mic: null as HTMLButtonElement | null,
   rec: null as HTMLElement | null,
   box: null as HTMLElement | null,
   xBar: null as HTMLElement | null,
-  modelPick: null as HTMLElement | null,
+  modelPick: null as HTMLButtonElement | null,
 };
 
 /** The agents' own colors (`AGENT_COLORS` in packages/tokens), as the panel paints a face. */
@@ -326,43 +332,25 @@ async function openConversation(next: Api, seq: number) {
 }
 
 function drawShell(orgs: Org[], org: Org, list: Agent[]) {
-  const pickAgent = el("select", { className: "pick", title: t("panelAgent") });
-  for (const a of list) pickAgent.append(el("option", { value: a.id, selected: a.id === agent?.id }, a.name));
-  pickAgent.onchange = async () => {
-    const found = list.find((a) => a.id === pickAgent.value);
-    if (!found || !orgId) return;
-    agent = found;
-    const nextFace = face(found, "m");
-    ui.headFace?.replaceWith(nextFace);
-    ui.headFace = nextFace;
-    void drawModelPick();
-    const p = await prefs();
-    await savePrefs({ ...p, agentId: { ...(p.agentId ?? {}), [orgId]: found.id } });
-    void openChat(startSeq);
-  };
-  ui.headFace = agent ? face(agent, "m") : el("span", { className: "face face--m" });
-  ui.modelPick = el("span", { className: "model-pick", hidden: true } as Partial<HTMLSpanElement>);
-  // The app's conversation head: the face and the name straight on the sheet, the AI it thinks with under the name.
+  ui.headFace = agent ? face(agent, "s") : el("span", { className: "face face--s" });
+  const who = el(
+    "button",
+    { type: "button", className: "who-pick", title: t("panelAgent") },
+    el("span", { className: "who-pick__name" }, agent?.name ?? ""),
+    icon("down", 14),
+  );
+  who.setAttribute("aria-haspopup", "menu");
+  who.setAttribute("aria-expanded", "false");
+  who.onclick = () => showMenu(who, agentMenu(orgs, org, list), "left");
+  ui.whoName = who.querySelector(".who-pick__name");
+  ui.modelPick = el("button", { type: "button", className: "model-pick", hidden: true } as Partial<HTMLButtonElement>);
+  // The app's conversation head, small: the face, the name over the AI it thinks with, the actions on the right.
   const head = el(
     "header",
     { className: "head" },
     el("span", { className: "head__face" }, ui.headFace),
-    el(
-      "div",
-      { className: "head__who" },
-      el("label", { className: "who-pick" }, pickAgent, icon("down", 14)),
-      ui.modelPick,
-    ),
+    el("div", { className: "head__who" }, who, ui.modelPick),
   );
-  if (orgs.length > 1) {
-    const pickOrg = el("select", { className: "pick pick--org", title: t("panelWorkspace") });
-    for (const o of orgs) pickOrg.append(el("option", { value: o.id, selected: o.id === org.id }, o.name));
-    pickOrg.onchange = async () => {
-      await savePrefs({ ...(await prefs()), orgId: pickOrg.value });
-      void start();
-    };
-    head.append(el("label", { className: "pick-wrap pick-wrap--org" }, pickOrg, icon("down", 14)));
-  }
   void drawModelPick();
   const openApp = el("a", { className: "head__open", target: "_blank", title: t("panelOpenApp") }, icon("open", 16));
   openApp.setAttribute("aria-label", t("panelOpenApp"));
@@ -536,49 +524,349 @@ function voiceFailed(clientId: string, why: string) {
  * the workspace can use, kept on a key of the model's provider. Only for an agent on an API model that this person
  * may change; a computer's brain is changed in the app.
  */
+/** The agent's AI under its name: its model and effort in words, the app's picker on a click. */
 async function drawModelPick() {
-  const box = ui.modelPick;
+  const button = ui.modelPick;
   const a = agent;
-  if (!box || !api || !orgId || !a) return;
-  box.hidden = true;
-  box.replaceChildren();
-  if (!a.canEdit || (a.brain?.kind && a.brain.kind !== "model")) return;
-  const models = await modelsOf(api, orgId).catch(() => null);
-  if (!models || agent !== a || models.length === 0) return;
-  const current = a.model || "auto";
-  const select = el("select", { className: "pick pick--model", title: t("panelModel") });
-  select.setAttribute("aria-label", t("panelModel"));
-  select.append(el("option", { value: "auto", selected: current === "auto" }, t("panelModelAuto")));
-  const providers = [...new Set(models.map((m) => m.provider))];
-  for (const provider of providers) {
-    const list = models.filter((m) => m.provider === provider);
-    const group: HTMLElement = providers.length > 1 ? el("optgroup", { label: provider }) : select;
-    for (const m of list) group.append(el("option", { value: m.id, selected: m.id === current }, m.label));
-    if (group !== select) select.append(group);
+  if (!button || !api || !orgId || !a) return;
+  const brain = await brainOf(api, orgId, a.id).catch(() => null);
+  if (agent !== a) return;
+  if (!brain) {
+    button.hidden = true;
+    return;
   }
-  if (current !== "auto" && !models.some((m) => m.id === current))
-    select.append(el("option", { value: current, selected: true }, current));
-  let shown = current;
-  select.onchange = async () => {
-    const next = select.value;
-    const chosen = models.find((m) => m.id === next);
-    const keys = chosen ? await keysOf(api as NonNullable<typeof api>, orgId as string) : null;
-    const key = chosen && keys ? keys.find((k) => k.provider === chosen.provider) : undefined;
+  const models = await modelsOf(api, orgId).catch(() => [] as ModelChoice[]);
+  if (agent !== a) return;
+  const words = aiWords(brain, a, models);
+  button.replaceChildren(
+    logo(brain.brain === "model" ? models.find((m) => m.id === a.model)?.provider : brain.brain),
+    el("span", { className: "model-pick__words" }, words),
+  );
+  // The server says who may change it (`canEdit` of `GET …/brain`), the Doug's AI for an admin too.
+  const mayChange = brain.canEdit === true;
+  if (mayChange) button.append(icon("down", 12));
+  button.disabled = !mayChange;
+  button.title = mayChange ? t("panelModel") : words;
+  button.setAttribute("aria-haspopup", "menu");
+  button.setAttribute("aria-expanded", "false");
+  button.onclick = () => showMenu(button, aiMenu(a, brain, models), "left");
+  button.hidden = false;
+}
+
+const BRAIN_NAMES: Record<string, string> = {
+  claude_code: "Claude Code",
+  codex: "Codex",
+  opencode: "OpenCode",
+  cursor: "Cursor",
+  grok: "Grok",
+  antigravity: "Gemini",
+};
+const EFFORTS = ["low", "medium", "high", "max"] as const;
+
+function aiWords(brain: AgentBrain, a: Agent, models: ModelChoice[]): string {
+  if (brain.brain === "model") {
+    const id = a.model || "auto";
+    return id === "auto" ? t("panelModelAuto") : (models.find((m) => m.id === id)?.label ?? id);
+  }
+  const option = brain.options?.find((o) => o.kind === brain.brain);
+  const model = brain.model && brain.model !== "auto" ? brain.model : null;
+  const label = model ? (option?.models.find((m) => m.value === model)?.label ?? model) : t("panelModelAuto");
+  const effort = model && brain.effort && brain.effort !== "auto" ? ` · ${t(`effort_${brain.effort}`)}` : "";
+  return `${label}${effort}`;
+}
+
+/** The maker's official mark (packages/ui `PROVIDER_MARKS`), drawn as provided; nothing when there is none. */
+function logo(id: string | null | undefined): Node {
+  const key = markOf(id);
+  const mark = key ? PROVIDER_MARKS[key] : null;
+  if (!mark || !("path" in mark)) return document.createTextNode("");
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("class", "logo");
+  svg.setAttribute("aria-hidden", "true");
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  const main = document.createElementNS(ns, "path");
+  main.setAttribute("d", mark.path);
+  main.setAttribute("fill", mark.color ?? "currentColor");
+  svg.append(main);
+  for (const part of mark.parts ?? []) {
+    const p = document.createElementNS(ns, "path");
+    p.setAttribute("d", part.path);
+    p.setAttribute("fill", dark && part.dark ? part.dark : part.color);
+    svg.append(p);
+  }
+  return svg;
+}
+
+const MAKER_NAMES: Record<string, string> = {
+  anthropic: "Claude",
+  openai: "OpenAI",
+  gemini: "Gemini",
+  google: "Gemini",
+  deepseek: "DeepSeek",
+  moonshot: "Kimi",
+  kimi: "Kimi",
+  zai: "Z.ai",
+  minimax: "MiniMax",
+  openrouter: "OpenRouter",
+  xai: "xAI",
+  mistral: "Mistral",
+  commandcode: "Command Code",
+};
+const makerName = (id: string) => MAKER_NAMES[id.toLowerCase()] ?? id.charAt(0).toUpperCase() + id.slice(1);
+
+/**
+ * The AI menu, as the app's picker: each AI the agent may think with (its computer's brains, then the workspace's API
+ * models by maker), Automático first in each, and the effort of a fixed model on a computer.
+ */
+function aiMenu(a: Agent, brain: AgentBrain, models: ModelChoice[]): HTMLElement {
+  const rows: Node[] = [];
+  const save = async (body: () => Promise<void>) => {
+    closeMenu();
     try {
-      await api?.send("PATCH", `/organizations/${orgId}/agents/${a.id}`, {
-        model: next,
+      await body();
+    } catch {
+      showStatus(t("panelModelFailed"));
+    }
+    void drawModelPick();
+  };
+  const onApi = brain.brain === "model";
+  const currentModel = brain.model && brain.model !== "auto" ? brain.model : "auto";
+  const pickComputer = (kind: string, value: string) =>
+    save(async () => {
+      if (!api || !orgId) return;
+      const fromAuto = currentModel === "auto" || kind !== brain.brain;
+      const effort = value === "auto" ? "auto" : fromAuto ? (kind === "claude_code" ? "high" : "medium") : undefined;
+      await setBrain(api, orgId, a.id, { brain: kind, model: value, ...(effort ? { effort } : {}) });
+    });
+  const pickApi = (id: string) =>
+    save(async () => {
+      if (!api || !orgId) return;
+      if (!onApi) await setBrain(api, orgId, a.id, { brain: "model" });
+      const chosen = models.find((m) => m.id === id);
+      const keys = chosen ? await keysOf(api, orgId).catch(() => null) : null;
+      const key = chosen && keys ? keys.find((k) => k.provider === chosen.provider) : undefined;
+      await api.send("PATCH", `/organizations/${orgId}/agents/${a.id}`, {
+        model: id,
         ...(key ? { credentialId: key.id } : {}),
       });
-      a.model = next;
-      shown = next;
-      select.title = t("panelModel");
-    } catch {
-      select.value = shown;
-      select.title = t("panelModelFailed");
+      a.model = id;
+    });
+
+  // What it thinks with now comes first, then the rest.
+  const computers = (brain.options ?? []).filter((o) => o.kind !== "model" && (o.available || o.kind === brain.brain));
+  computers.sort((x, y) => Number(y.kind === brain.brain) - Number(x.kind === brain.brain));
+  const apiPart: Node[] = [];
+  if (models.length || onApi) {
+    const apiModel = a.model || "auto";
+    apiPart.push(menuHead(t("panelApiModels")));
+    apiPart.push(
+      menuRow({ label: t("panelModelAuto"), on: onApi && apiModel === "auto", onclick: () => pickApi("auto") }),
+    );
+    for (const provider of [...new Set(models.map((m) => m.provider))])
+      for (const m of models.filter((x) => x.provider === provider))
+        apiPart.push(
+          menuRow({
+            mark: provider,
+            label: m.label,
+            sub: makerName(provider),
+            on: onApi && m.id === apiModel,
+            onclick: () => pickApi(m.id),
+          }),
+        );
+  }
+  const computerPart: Node[] = [];
+  for (const o of computers) {
+    const here = o.kind === brain.brain;
+    computerPart.push(menuHead(BRAIN_NAMES[o.kind] ?? o.kind, o.kind));
+    computerPart.push(
+      menuRow({
+        label: t("panelModelAuto"),
+        on: here && currentModel === "auto",
+        onclick: () => pickComputer(o.kind, "auto"),
+      }),
+    );
+    for (const m of o.models)
+      computerPart.push(
+        menuRow({ label: m.label, on: here && m.value === currentModel, onclick: () => pickComputer(o.kind, m.value) }),
+      );
+  }
+  rows.push(...(onApi ? [...apiPart, ...computerPart] : [...computerPart, ...apiPart]));
+  if (!onApi && currentModel !== "auto") {
+    const seg = el("div", { className: "menu__seg", role: "group" });
+    for (const e of EFFORTS) {
+      const b = el(
+        "button",
+        {
+          type: "button",
+          className: "menu__segbtn",
+          onclick: () =>
+            save(async () =>
+              api && orgId ? setBrain(api, orgId, a.id, { brain: brain.brain, effort: e }) : undefined,
+            ),
+        },
+        t(`effort_${e}`),
+      );
+      b.setAttribute("aria-pressed", String(brain.effort === e));
+      seg.append(b);
     }
-  };
-  box.replaceChildren(select, icon("down", 12));
-  box.hidden = false;
+    rows.unshift(menuHead(t("panelEffort")), seg);
+  }
+  return menu(rows, "menu--ai");
+}
+
+/** The agent menu: the workspace on top, the agents with their faces, the other workspaces at the end. */
+function agentMenu(orgs: Org[], org: Org, list: Agent[]): HTMLElement {
+  const rows: HTMLElement[] = list.map((a) =>
+    menuRow({
+      face: face(a, "s"),
+      label: a.name,
+      sub: `@${a.handle}`,
+      on: a.id === agent?.id,
+      onclick: () => void pickAgent(a),
+      find: `${a.name} @${a.handle}`.toLowerCase(),
+    }),
+  );
+  const top = el(
+    "div",
+    { className: "menu__ws" },
+    orgTile(org),
+    el(
+      "span",
+      { className: "menu__text" },
+      el("span", { className: "menu__sub" }, t("panelWorkspace")),
+      el("span", { className: "menu__label" }, org.name),
+    ),
+  );
+  const parts: Node[] = [top];
+  if (list.length > 7) {
+    const search = el("input", { className: "menu__search", type: "search", placeholder: t("panelFindAgent") });
+    search.addEventListener("input", () => {
+      const q = search.value.trim().toLowerCase();
+      for (const r of rows) r.hidden = Boolean(q) && !(r.dataset.find ?? "").includes(q);
+    });
+    parts.push(search);
+    requestAnimationFrame(() => search.focus());
+  }
+  parts.push(...rows);
+  const others = orgs.filter((o) => o.id !== org.id);
+  if (others.length) {
+    parts.push(menuHead(t("panelOtherWorkspaces")));
+    for (const o of others)
+      parts.push(
+        menuRow({
+          face: orgTile(o),
+          label: o.name,
+          onclick: async () => {
+            closeMenu();
+            await savePrefs({ ...(await prefs()), orgId: o.id });
+            void start();
+          },
+        }),
+      );
+  }
+  return menu(parts, "menu--agents");
+}
+
+async function pickAgent(found: Agent) {
+  closeMenu();
+  if (!orgId || found.id === agent?.id) return;
+  agent = found;
+  const nextFace = face(found, "s");
+  ui.headFace?.replaceWith(nextFace);
+  ui.headFace = nextFace;
+  if (ui.whoName) ui.whoName.textContent = found.name;
+  void drawModelPick();
+  const p = await prefs();
+  await savePrefs({ ...p, agentId: { ...(p.agentId ?? {}), [orgId]: found.id } });
+  void openChat(startSeq);
+}
+
+/** A workspace's tile: its initial on the quiet plate, as the app's workspace switcher draws one without a logo. */
+function orgTile(o: Org): HTMLElement {
+  return el(
+    "span",
+    { className: "face face--s face--org", ariaHidden: "true" },
+    (o.name.trim()[0] ?? "?").toUpperCase(),
+  );
+}
+
+// ── Menus over the head: one at a time, glass, closed by a click away or Escape (ui-polish rules 12 and 39) ─────────
+
+let shown: { node: HTMLElement; anchor: HTMLElement } | null = null;
+
+function menu(parts: Node[], extra = ""): HTMLElement {
+  return el("div", { className: `menu ${extra}`.trim(), role: "menu" }, ...parts);
+}
+
+function menuHead(text: string, mark?: string): HTMLElement {
+  return el("p", { className: "menu__head" }, ...(mark ? [logo(mark)] : []), el("span", {}, text));
+}
+
+function menuRow(o: {
+  label: string;
+  sub?: string;
+  face?: HTMLElement;
+  mark?: string;
+  on?: boolean;
+  find?: string;
+  onclick: () => void;
+}): HTMLElement {
+  const row = el(
+    "button",
+    {
+      type: "button",
+      className: `menu__row${o.sub ? " menu__row--two" : ""}`,
+      role: "menuitemradio",
+      onclick: o.onclick,
+    },
+    ...(o.face ? [o.face] : []),
+    ...(o.mark ? [el("span", { className: "menu__mark" }, logo(o.mark))] : []),
+    el(
+      "span",
+      { className: "menu__text" },
+      el("span", { className: "menu__label" }, o.label),
+      ...(o.sub ? [el("span", { className: "menu__sub" }, o.sub)] : []),
+    ),
+    ...(o.on ? [icon("check", 16)] : []),
+  );
+  row.setAttribute("aria-checked", String(Boolean(o.on)));
+  if (o.find) row.dataset.find = o.find;
+  return row;
+}
+
+function closeMenu() {
+  if (!shown) return;
+  shown.node.remove();
+  shown.anchor.setAttribute("aria-expanded", "false");
+  shown = null;
+  document.removeEventListener("mousedown", awayFromMenu);
+  document.removeEventListener("keydown", escapeMenu);
+}
+
+function awayFromMenu(e: MouseEvent) {
+  if (shown && !shown.node.contains(e.target as Node) && !shown.anchor.contains(e.target as Node)) closeMenu();
+}
+
+function escapeMenu(e: KeyboardEvent) {
+  if (e.key === "Escape") closeMenu();
+}
+
+function showMenu(anchor: HTMLElement, node: HTMLElement, side: "left" | "right") {
+  const same = shown?.anchor === anchor;
+  closeMenu();
+  if (same) return;
+  const head = anchor.closest(".head");
+  if (!head) return;
+  node.classList.add(`menu--${side}`);
+  if (side === "left")
+    node.style.left = `${Math.max(8, anchor.getBoundingClientRect().left - head.getBoundingClientRect().left - 12)}px`;
+  head.append(node);
+  anchor.setAttribute("aria-expanded", "true");
+  shown = { node, anchor };
+  document.addEventListener("mousedown", awayFromMenu);
+  document.addEventListener("keydown", escapeMenu);
 }
 
 function fitInput() {
@@ -667,58 +955,43 @@ function showStatus(text: string) {
   scrollDown(true);
 }
 
-let sessionsSheet: HTMLElement | null = null;
-
 function closeSessions() {
-  sessionsSheet?.remove();
-  sessionsSheet = null;
-  for (const b of document.querySelectorAll(".head__btn[aria-expanded]")) b.setAttribute("aria-expanded", "false");
+  if (shown?.node.classList.contains("menu--sessions")) closeMenu();
 }
 
-/** "Sessões anteriores": the earlier ones, newest first, each brought back with a click. */
+/** "Sessões anteriores": a new one first, then the earlier ones, newest first, each brought back with a click. */
 async function toggleSessions(anchor: HTMLElement) {
-  if (sessionsSheet) return closeSessions();
+  if (shown?.anchor === anchor) return closeMenu();
   if (!api || !orgId || !channelId) return;
   const list = await sessionsOf(api, orgId, channelId).catch(() => null);
   if (!list) return showStatus(t("sessionFailed"));
   const earlier = list.filter((s) => !s.current);
   const rows = earlier.map((s) =>
-    el(
-      "button",
-      {
-        type: "button",
-        className: "sessions__row",
-        onclick: async () => {
-          if (!api || !orgId || !channelId) return;
-          closeSessions();
-          await reopenSession(api, orgId, channelId, s.id).catch(() => showStatus(t("sessionFailed")));
-          await redrawSession();
-        },
+    menuRow({
+      label: s.title?.trim() || t("sessionUntitled"),
+      sub: sessionWhen(s),
+      onclick: async () => {
+        if (!api || !orgId || !channelId) return;
+        closeMenu();
+        await reopenSession(api, orgId, channelId, s.id).catch(() => showStatus(t("sessionFailed")));
+        await redrawSession();
       },
-      el("span", { className: "sessions__title" }, s.title?.trim() || t("sessionUntitled")),
-      el("span", { className: "sessions__meta" }, sessionWhen(s)),
-    ),
+    }),
   );
-  sessionsSheet = el(
-    "div",
-    { className: "sessions", role: "menu" },
-    el(
-      "button",
-      { type: "button", className: "sessions__row sessions__row--new", onclick: () => void startSession() },
-      icon("compose", 16),
-      el("span", { className: "sessions__title" }, t("sessionNew")),
+  const fresh = menuRow({ label: t("sessionNew"), onclick: () => void startSession() });
+  fresh.prepend(icon("compose", 16));
+  showMenu(
+    anchor,
+    menu(
+      [
+        fresh,
+        menuHead(t("sessionEarlier")),
+        ...(rows.length ? rows : [el("p", { className: "menu__none" }, t("sessionNone"))]),
+      ],
+      "menu--sessions",
     ),
-    el("p", { className: "sessions__head" }, t("sessionEarlier")),
-    ...(rows.length ? rows : [el("p", { className: "sessions__none" }, t("sessionNone"))]),
+    "right",
   );
-  anchor.closest(".head")?.append(sessionsSheet);
-  anchor.setAttribute("aria-expanded", "true");
-  const away = (e: MouseEvent) => {
-    if (!sessionsSheet || sessionsSheet.contains(e.target as Node) || anchor.contains(e.target as Node)) return;
-    closeSessions();
-    document.removeEventListener("mousedown", away);
-  };
-  document.addEventListener("mousedown", away);
 }
 
 function sessionWhen(s: ConversationSession): string {
@@ -1287,11 +1560,10 @@ async function followXReply(sent: XReplySent | undefined) {
   if (!api || orgId !== sent.orgId || !found) return void start();
   if (agent?.id === found.id) return;
   agent = found;
-  const select = root.querySelector<HTMLSelectElement>(".head .pick:not(.pick--org)");
-  if (select) select.value = found.id;
-  const nextFace = face(found, "m");
+  const nextFace = face(found, "s");
   ui.headFace?.replaceWith(nextFace);
   ui.headFace = nextFace;
+  if (ui.whoName) ui.whoName.textContent = found.name;
   void drawModelPick();
   void openChat(startSeq);
 }

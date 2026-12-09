@@ -72,6 +72,35 @@ export interface Agent {
   canEdit?: boolean;
 }
 
+/** An agent's AI as the app's picker reads it (`GET …/agents/{id}/brain`, the `AgentBrain` schema). */
+export interface AgentBrain {
+  brain: string;
+  model: string | null;
+  effectiveModel?: string | null;
+  effort?: string | null;
+  canEdit?: boolean;
+  options?: {
+    kind: string;
+    available: boolean;
+    defaultModel?: string | null;
+    models: { value: string; label: string; recommended?: boolean }[];
+  }[];
+}
+
+export async function brainOf(api: Api, orgId: string, agentId: string): Promise<AgentBrain> {
+  return api.get<AgentBrain>(`/organizations/${orgId}/agents/${agentId}/brain`);
+}
+
+/** Changes a computer brain's model or effort (`PUT …/brain`), as the app's `modelPickerSave` does. */
+export async function setBrain(
+  api: Api,
+  orgId: string,
+  agentId: string,
+  body: { brain: string; model?: string | null; effort?: string },
+): Promise<void> {
+  await api.send("PUT", `/organizations/${orgId}/agents/${agentId}/brain`, body);
+}
+
 /** A model the workspace can use, as the app's picker lists it (`GET …/models`). */
 export interface ModelChoice {
   id: string;

@@ -642,5 +642,32 @@
   },
   "sessionFailed": {
     "message": "Couldn't switch sessions. Try again."
+  },
+  "panelFindAgent": {
+    "message": "Find an agent"
+  },
+  "panelOtherWorkspaces": {
+    "message": "Other workspaces"
+  },
+  "panelEffort": {
+    "message": "Effort"
+  },
+  "effort_low": {
+    "message": "Low"
+  },
+  "effort_medium": {
+    "message": "Medium"
+  },
+  "effort_high": {
+    "message": "High"
+  },
+  "effort_max": {
+    "message": "Max"
+  },
+  "effort_xhigh": {
+    "message": "Very high"
+  },
+  "panelApiModels": {
+    "message": "API models"
   }
 }

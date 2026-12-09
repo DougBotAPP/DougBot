@@ -642,5 +642,32 @@
   },
   "sessionFailed": {
     "message": "Não deu para mudar de sessão. Tente de novo."
+  },
+  "panelFindAgent": {
+    "message": "Buscar agente"
+  },
+  "panelOtherWorkspaces": {
+    "message": "Outros workspaces"
+  },
+  "panelEffort": {
+    "message": "Esforço"
+  },
+  "effort_low": {
+    "message": "Baixo"
+  },
+  "effort_medium": {
+    "message": "Médio"
+  },
+  "effort_high": {
+    "message": "Alto"
+  },
+  "effort_max": {
+    "message": "Máximo"
+  },
+  "effort_xhigh": {
+    "message": "Muito alto"
+  },
+  "panelApiModels": {
+    "message": "Modelos por API"
   }
 }

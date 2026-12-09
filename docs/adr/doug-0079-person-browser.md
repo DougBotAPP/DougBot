@@ -202,3 +202,9 @@ extension's own, where Chrome asks once; the grant holds for the panel, and the 
 - The panel's head has "Nova sessão" and "Sessões anteriores", the app's sessions (docs/adr/doug-0056-conversation-sessions.md)
   through the same routes: the panel shows only the current session (`inCurrentSession`), and draws the conversation
   again on `conversation.session`, whether the change came from the panel or from the app.
+- The head is smaller (52 tall, a 32 face, glyph buttons of 32 with no plate). The agent's name opens a menu of our
+  own, not the system's select: the workspace on top, each agent with its face and @handle, a search past seven, the
+  other workspaces at the end. The AI under the name opens the app's picker in the same glass menu, whenever
+  `GET …/agents/{id}/brain` says `canEdit` (the Doug's for an admin too): the computer's brains with their models and
+  the effort of a fixed one (`PUT …/brain`), and the workspace's API models by maker with their marks (`PATCH` the
+  agent), Automático first in each.
