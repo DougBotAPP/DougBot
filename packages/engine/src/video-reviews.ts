@@ -18,6 +18,7 @@ import { and, asc, type Database, desc, eq, inArray, isNull, schema, sql } from 
 import { type ArtifactActor, type ArtifactDeps, storedFileOfArtifact } from "./artifacts";
 import { rangePart } from "./byte-range";
 import { requireChannelAccess } from "./channels";
+import type { PageMeasurer } from "./design-check";
 import {
   afterApproveOf,
   attachApprovedCoverToVideo,
@@ -110,6 +111,8 @@ export interface VideoReviewDeps {
   backup?: FileBackup | null;
   /** The workspace's WhatsApp numbers, where a person is told of the changes asked of them (doug-0012 §11). */
   whatsapp?: Pick<WhatsAppDeps, "db" | "gateway" | "keyWrappers"> | null;
+  /** Measures a design piece's page before review (the server's browser, doug-0010 addendum 2026-12-09); absent: unchecked. */
+  pageMeasurer?: PageMeasurer | null;
 }
 
 /** The job that makes a version's light copy, in the background after it arrives. */

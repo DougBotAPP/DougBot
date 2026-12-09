@@ -1,10 +1,17 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { connect } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { createFakeUpstreamProxy } from "@dougbot/adapters";
-import { createServerBrowser, parseAnswer, sessionOf, webAddress } from "../src/server-browser/driver";
+import {
+  createServerBrowser,
+  pagePolicy,
+  parseAnswer,
+  sessionOf,
+  webAddress,
+  withoutNetwork,
+} from "../src/server-browser/driver";
 import { type BrowserProxy, forwardedHead, startBrowserProxy, targetOf } from "../src/server-browser/proxy";
 
 /** The Doug's browser on the server (docs/adr/doug-0062-doug-server-browser.md): its proxy and its driver. */
@@ -247,4 +254,104 @@ test("the driver reads a field's attribute (ADR 0144 §12) and nothing else with
     expect((await get(args)).ok).toBe(false);
   }
   expect(ran).toHaveLength(before);
+});
+
+test("a piece's page is measured with no network, in a Chrome of its own, one at a time (doug-0010)", async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "dbb-measure-"));
+  const ran: string[][] = [];
+  const pages: string[] = [];
+  let busy = 0;
+  let overlapped = false;
+  const browser = createServerBrowser({
+    bin: "agent-browser",
+    dir,
+    proxy: { url: "http://u:p@127.0.0.1:1", urlFor: () => "http://u:p@127.0.0.1:1", close: async () => {} },
+    maxSessions: 3,
+    spawn: async (args) => {
+      ran.push(args);
+      const command = args[args.indexOf("--json") + 1];
+      if (command === "open") {
+        busy++;
+        if (busy > 1) overlapped = true;
+        const url = args.at(-1) ?? "";
+        expect(url).toStartWith("file://");
+        pages.push(readFileSync(new URL(url), "utf8"));
+        await Bun.sleep(5);
+        return { success: true, data: {} };
+      }
+      if (command === "eval") {
+        busy--;
+        const script = Buffer.from(args.at(-1) ?? "", "base64").toString();
+        return { success: true, data: { result: { ran: script } } };
+      }
+      return { success: true, data: {} };
+    },
+  });
+  cleanup.push(async () => {
+    await browser.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const [a, b] = await Promise.all([
+    browser.measurePage?.("<!doctype html><html><head><title>x</title></head><body>A</body></html>", "1 + 1"),
+    browser.measurePage?.("<p>B</p>", "2 + 2"),
+  ]);
+  expect(a).toEqual({ ran: "1 + 1" });
+  expect(b).toEqual({ ran: "2 + 2" });
+  expect(overlapped).toBe(false);
+  expect(pages[0]).toStartWith(`<!doctype html><html><head><meta http-equiv="Content-Security-Policy"`);
+  expect(pages[1]).toStartWith("<meta http-equiv");
+  // Each page is gone and its Chrome closed once measured.
+  expect(readdirSync(path.join(dir, "pages"))).toEqual([]);
+  const session = sessionOf("design-check");
+  expect(ran.filter((args) => args.join(" ") === `--session ${session} --json close`)).toHaveLength(2);
+  expect(existsSync(dir)).toBe(true);
+});
+
+test("the policy keeps the doctype first and lets in only what the page carries", () => {
+  expect(pagePolicy(true)).toStartWith("default-src 'none'");
+  expect(pagePolicy(true)).not.toMatch(/https?:|\*/);
+  expect(pagePolicy(true)).toContain("script-src 'unsafe-inline'");
+  // An edit works on the page as written: its scripts never run.
+  expect(pagePolicy(false)).toContain("script-src 'none'");
+  expect(withoutNetwork("<p>x</p>", false)).toContain("script-src 'none'");
+  expect(withoutNetwork("<!DOCTYPE html>\n<p>x</p>")).toStartWith("<!DOCTYPE html><meta");
+  expect(withoutNetwork("<html><HEAD lang=pt><title>t</title>")).toContain("<HEAD lang=pt><meta");
+  expect(withoutNetwork("<header>x</header>")).toStartWith("<meta");
+});
+
+test("a piece is edited and pictured in one Chrome: scripts off then on, each picture read and removed", async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "dbb-work-"));
+  const seen: string[] = [];
+  const browser = createServerBrowser({
+    bin: "agent-browser",
+    dir,
+    proxy: { url: "http://u:p@127.0.0.1:1", urlFor: () => "http://u:p@127.0.0.1:1", close: async () => {} },
+    maxSessions: 3,
+    spawn: async (args) => {
+      const command = args[args.indexOf("--json") + 1] ?? "";
+      if (command === "open") seen.push(readFileSync(new URL(args.at(-1) ?? ""), "utf8"));
+      if (command === "screenshot") {
+        const file = args.at(-1) ?? "";
+        expect(args.at(-2)).toBe('[data-dd-shot="0"]');
+        await Bun.write(file, new Uint8Array([1, 2, 3]));
+      }
+      if (command === "eval") return { success: false, data: null, error: "boom" };
+      return { success: true, data: {} };
+    },
+  });
+  cleanup.push(async () => {
+    await browser.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const pictured = await browser.pageWork?.(async (page) => {
+    await page.open("<p>a</p>", false);
+    await page.open("<p>b</p>", true);
+    return page.shot('[data-dd-shot="0"]');
+  });
+  expect(pictured).toEqual(new Uint8Array([1, 2, 3]));
+  expect(seen[0]).toContain("script-src 'none'");
+  expect(seen[1]).toContain("script-src 'unsafe-inline'");
+  expect(readdirSync(path.join(dir, "pages"))).toEqual([]);
+  // A script that fails ends the work with nothing.
+  expect(await browser.pageWork?.((page) => page.eval("1"))).toBeNull();
 });

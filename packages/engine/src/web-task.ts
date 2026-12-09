@@ -4,6 +4,7 @@ import { browserSurface } from "./browser/surface";
 import type { SeatBrowserLink } from "./browser/tools";
 import { BROWSER_SCOPE } from "./browser/types";
 import { channelBrowserVerdict } from "./channel-policies";
+import type { PageWork } from "./design-check";
 import { BudgetExceededError, MissingCredentialError } from "./errors";
 import type { ModelGateway } from "./gateway";
 import { getGuardrailsConfig } from "./guardrails";
@@ -47,6 +48,10 @@ export type { BrowserLink, BrowserReply } from "./browser/surface";
 export interface ServerBrowser {
   /** `orgId`: the workspace whose fixed IP its pages may leave through (docs/adr/doug-0075-ip-fixo.md). */
   link(key: string, orgId?: string): BrowserLink;
+  /** A design piece's page measured before review, no network (doug-0010, addendum 2026-12-09); null when it failed. */
+  measurePage?(html: string, script: string): Promise<unknown | null>;
+  /** A design piece's page worked on: edited, measured and pictured (doug-0010, addenda 2026-12-09). */
+  pageWork?<T>(work: (page: PageWork) => Promise<T>): Promise<T | null>;
 }
 
 export interface WebTaskDeps {
