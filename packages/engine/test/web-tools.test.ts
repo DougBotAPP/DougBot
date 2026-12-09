@@ -917,3 +917,59 @@ describe("asking a person (ADR 0109 addendum)", () => {
     );
   });
 });
+
+describe("web_fetch on a long page (ADR 0109, addendum 2026-12-09)", () => {
+  const para = (i: number) => `<p>Paragraph ${i} of a long manual, written to fill the page with ordinary words.</p>`;
+  const manual = `<h1>Manual</h1>${Array.from({ length: 400 }, (_, i) => para(i)).join("")}<h2>Quotas</h2><p>Each workspace may send 913 messages a minute.</p>${Array.from({ length: 50 }, (_, i) => para(i + 400)).join("")}`;
+  const html = () => new Response(manual, { headers: { "content-type": "text/html" } });
+
+  test("the start and the map; the part after 20,000 characters is one call away, from the page read once", async () => {
+    const w = web({ "https://docs.example.com/manual": html });
+    const first = await w.run("web_fetch", { url: "https://docs.example.com/manual" });
+    expect(first.content.length).toBeLessThanOrEqual(20_000);
+    expect(first.content).not.toContain("913 messages");
+    expect(first.content).toMatch(/\n\d+: +Quotas/);
+    expect(first.data).toEqual({ url: "https://docs.example.com/manual", status: 200 });
+
+    const section = await w.run("web_fetch", { url: "https://docs.example.com/manual", section: "Quotas" });
+    expect(section.content).toContain("913 messages a minute");
+    const found = await w.run("web_fetch", { url: "https://docs.example.com/manual", find: "messages a minute" });
+    expect(found.content).toMatch(/\d+: Each workspace may send 913 messages a minute\./);
+    const line = /(\d+): Each workspace/.exec(found.content)?.[1];
+    const lines = await w.run("web_fetch", { url: "https://docs.example.com/manual", lines: `${line}-${line}` });
+    expect(lines.content).toContain("913 messages");
+    expect(lines.data).toMatchObject({ kept: true });
+    expect(w.asked).toEqual(["https://docs.example.com/manual"]);
+  });
+
+  test("a part asked with no page read before reads it first; another workspace never reads this one's", async () => {
+    const asked: string[] = [];
+    const source = createWebToolSource({
+      fetch: async (url) => {
+        asked.push(url);
+        return html();
+      },
+      resolveHost: async () => ["93.184.216.34"],
+    });
+    const run = async (orgId: string, input: Record<string, unknown>) => {
+      const tool = (await source.tools(ctx)).find((t) => t.name === "web_fetch");
+      return tool?.execute(input, { ...ctx, orgId } as ToolContext);
+    };
+    const out = await run("o", { url: "https://docs.example.com/manual", find: "913" });
+    expect(out?.content).toContain("913 messages");
+    expect(asked).toHaveLength(1);
+    await run("o", { url: "https://docs.example.com/manual", section: "Quotas" });
+    expect(asked).toHaveLength(1);
+    await run("other", { url: "https://docs.example.com/manual", section: "Quotas" });
+    expect(asked).toHaveLength(2);
+  });
+
+  test("the schema offers the parts and keeps the address required", async () => {
+    const source = createWebToolSource({});
+    const fetchTool = (await source.tools(ctx)).find((t) => t.name === "web_fetch");
+    expect(fetchTool?.inputSchema).toMatchObject({
+      required: ["url"],
+      properties: { section: { type: "string" }, find: { type: "string" }, lines: { type: "string" } },
+    });
+  });
+});
