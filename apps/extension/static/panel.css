@@ -611,21 +611,6 @@ select:focus-visible {
   display: inline-flex;
   color: var(--vd-ink-2);
 }
-/* The agent's face and name over the first of its messages in a row (the app's: Manrope 800). */
-.who {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-.who .face--s {
-  width: 24px;
-  height: 24px;
-  font-size: 12px;
-}
-.who__name {
-  font: 800 14px / 18px var(--db-f-titulo);
-}
 .msg {
   max-width: 85%;
   font-size: 14px;
@@ -643,10 +628,60 @@ select:focus-visible {
   color: var(--vd-on-mine);
   white-space: pre-wrap;
 }
-/* The agent's: the answer itself, the column's width, as a chat app's. */
+/* The agent's, as the app draws it: the face in its own column with its presence dot, the words in a bordered card. */
 .msg--agent {
   align-self: stretch;
   max-width: 100%;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  column-gap: 8px;
+  align-items: start;
+}
+.msg--more {
+  margin-top: -8px;
+}
+.msg__face {
+  position: relative;
+  width: 32px;
+  height: 32px;
+}
+.msg__dot {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--vd-accent);
+  box-shadow: 0 0 0 2px var(--vd-ground);
+}
+.msg__card {
+  justify-self: start;
+  max-width: 100%;
+  min-width: 0;
+  padding: 10px 14px 12px;
+  border-radius: 16px;
+  background: var(--vd-bubble);
+  box-shadow: var(--vd-bubble-edge);
+}
+.msg__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+  margin-bottom: 2px;
+}
+.msg__name {
+  font: 800 14px / 20px var(--db-f-titulo);
+  color: var(--vd-ink);
+}
+.msg__meta {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--vd-ink-2);
+}
+.msg__body > :last-child {
+  margin-bottom: 0;
 }
 .msg--pending {
   opacity: 0.6;
@@ -730,23 +765,122 @@ select:focus-visible {
 }
 /* The run's steps: a glass bubble while it works, one quiet line when it ends ("✓ Feito · 2 passos ›"). */
 .trail {
-  align-self: flex-start;
-  max-width: 100%;
-  padding: 10px 14px;
-  border-radius: 4px 14px 14px 14px;
+  align-self: stretch;
+  margin-left: 40px;
+  padding: 4px;
+  border-radius: 16px;
   background: var(--vd-bubble);
   box-shadow: var(--vd-bubble-edge);
   font-size: 13px;
   line-height: 18px;
   animation: db-rise 0.24s var(--ease);
 }
+/* The work's name: its state, the request, the count of steps, the chevron. */
 .trail__head {
   display: flex;
   align-items: center;
   gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 8px;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--vd-ink);
+  font: 600 13px / 18px var(--db-f-texto);
+  text-align: left;
+}
+.trail__head:hover {
+  background: var(--vd-pill);
+}
+.trail__mark {
+  display: inline-flex;
+  flex: none;
+  color: var(--vd-accent);
+}
+.trail__mark--stop {
+  color: var(--vd-ink-3);
+}
+.trail__title {
+  flex: 1;
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.trail__count {
+  flex: none;
+  color: var(--vd-ink-3);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.trail__chev {
+  display: inline-flex;
+  flex: none;
+  color: var(--vd-ink-3);
+  transition: transform 0.15s var(--ease);
+}
+.trail--open .trail__chev {
+  transform: rotate(90deg);
+}
+/* Each step a sub-task hung from the work by one line, as a task list's tree. */
+.trail__steps {
+  display: none;
+  margin: 0;
+  padding: 2px 8px 6px 15px;
+  list-style: none;
+  flex-direction: column;
+  gap: 6px;
+}
+.trail--open .trail__steps:not(:empty) {
+  display: flex;
+}
+.trail__steps li {
+  --branch: color-mix(in srgb, var(--vd-accent) 45%, transparent);
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding-left: 16px;
+  color: var(--vd-ink);
+}
+.trail__steps li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: -6px;
+  width: 10px;
+  height: calc(0.5lh + 6px);
+  border-left: 1.5px solid var(--branch);
+  border-bottom: 1.5px solid var(--branch);
+  border-bottom-left-radius: 6px;
+}
+.trail__steps li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: -6px;
+  border-left: 1.5px solid var(--branch);
+}
+.trail__step {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.trail__steps li.done .trail__step {
   color: var(--vd-ink-2);
 }
-/* The working line's ring: the capitals' size (12, a 2 stroke). */
+.trail__state {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 16px;
+  height: 1lh;
+  color: var(--vd-accent);
+}
 .ring {
   width: 12px;
   height: 12px;
@@ -756,83 +890,10 @@ select:focus-visible {
   border-radius: 50%;
   animation: db-spin 0.9s linear infinite;
 }
-.trail__steps {
-  margin: 10px 0 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.trail__steps:empty {
-  display: none;
-}
-.trail__steps li {
-  position: relative;
-  padding-left: 20px;
-  color: var(--vd-ink);
-  overflow-wrap: anywhere;
-}
-.trail__steps li::before {
-  content: "";
-  position: absolute;
-  left: 3px;
-  top: calc(0.5lh - 3px);
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--vd-accent);
-  animation: db-breathe 1.4s ease-in-out infinite;
-}
-.trail__steps li.done {
-  color: var(--vd-ink-3);
-}
-.trail__steps li.done::before {
-  background: var(--vd-ink-3);
-  animation: none;
-}
-.trail--done {
-  padding: 0;
-  background: none;
-  box-shadow: none;
-  animation: none;
-}
-.trail--done .trail__steps {
-  display: none;
-  margin: 6px 0 4px 4px;
-}
-.trail--done.trail--open .trail__steps {
-  display: flex;
-}
-.trail__toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 10px 0 8px;
-  margin-left: -8px;
-  border-radius: 10px;
-  background: transparent;
-  color: var(--vd-ink-3);
-  font: 500 13px / 18px var(--db-f-texto);
-}
-.trail__toggle:hover {
-  background: var(--vd-pill);
-  color: var(--vd-ink);
-}
-.trail__mark {
-  display: inline-flex;
-  color: var(--vd-accent);
-}
-.trail__mark--stop {
-  color: var(--vd-ink-3);
-}
-.trail__chev {
-  display: inline-flex;
-  transition: transform 0.15s var(--ease);
-}
-.trail--open .trail__chev {
-  transform: rotate(90deg);
+.ring--s {
+  width: 10px;
+  height: 10px;
+  border-width: 1.5px;
 }
 .status {
   display: flex;
@@ -1193,7 +1254,6 @@ button.icon-btn:hover {
   .marks,
   .ring,
   .status__dot,
-  .trail__steps li::before,
   .rec__dot {
     animation: none;
   }

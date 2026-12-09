@@ -61,6 +61,8 @@ export interface Agent {
   id: string;
   name: string;
   handle: string;
+  /** What it does in the team ("Gerente da operação"), shown beside its name. */
+  role?: string | null;
   canTalk?: boolean;
   builtin?: unknown;
   appearance?: { color?: string };

@@ -343,6 +343,8 @@ const state = {
   runId: null as string | null,
   working: false,
   trail: null as Trail | null,
+  /** What the person last asked before the agent began: the name of the work its steps card shows. */
+  task: "",
   /** The conversation's current session (docs/adr/doug-0056-conversation-sessions.md): the panel shows only it. */
   session: null as ConversationSession | null,
 };
@@ -1326,19 +1328,19 @@ function addMessage(m: Message) {
   state.messages.set(m.id, m);
   ui.list.querySelector(".empty")?.remove();
   const mine = m.author.type === "person";
+  if (mine && !m.meta?.voice) nameTask(m.body);
   const pending = m.clientId ? state.pending.get(m.clientId) : undefined;
   const node = bubble(m.body, mine);
   if (mine && m.meta?.voice) {
     node.classList.add("msg--voice");
     node.prepend(icon("mic", 14));
   }
-  if (!mine && !(state.draft && (m.agentRunId === state.draft.runId || !m.agentRunId))) withWho(node);
+  if (!mine && !(state.draft && (m.agentRunId === state.draft.runId || !m.agentRunId))) withWho(node, m.createdAt);
   if (pending) {
     pending.replaceWith(node);
     if (m.clientId) state.pending.delete(m.clientId);
   } else if (!mine && state.draft && (m.agentRunId === state.draft.runId || !m.agentRunId)) {
-    const who = state.draft.node.querySelector(".who");
-    if (who) node.prepend(who);
+    takeWho(state.draft.node, node, m.createdAt);
     state.draft.node.replaceWith(node);
     state.draft = null;
   } else {
@@ -1349,20 +1351,74 @@ function addMessage(m: Message) {
 }
 
 function bubble(text: string, mine: boolean): HTMLElement {
-  const node = el("div", { className: mine ? "msg msg--me" : "msg msg--agent" });
-  if (mine) node.textContent = text;
-  else node.append(renderMarkdown(text));
-  return node;
+  if (mine) {
+    const node = el("div", { className: "msg msg--me" });
+    node.textContent = text;
+    return node;
+  }
+  return agentBubble(renderMarkdown(text));
 }
 
-/** The agent's face and name over the first of its messages in a row. */
-function withWho(node: HTMLElement) {
+/** The app's agent message: the face in its own column, the words in a bordered card beside it. */
+function agentBubble(body: Node | null): HTMLElement {
+  const content = el("div", { className: "msg__body" });
+  if (body) content.append(body);
+  return el(
+    "div",
+    { className: "msg msg--agent" },
+    el("span", { className: "msg__face" }),
+    el("div", { className: "msg__card" }, content),
+  );
+}
+
+function bodyOf(node: HTMLElement): HTMLElement {
+  return (node.querySelector(".msg__body") as HTMLElement | null) ?? node;
+}
+
+function timeOf(at: string | undefined): string {
+  const d = at ? new Date(at) : new Date();
+  return Number.isNaN(d.getTime())
+    ? ""
+    : d.toLocaleTimeString(navigator.language, { hour: "2-digit", minute: "2-digit" });
+}
+
+/** The agent's face and "name · role · time" on the first of its messages in a row; the next ones only line up. */
+function withWho(node: HTMLElement, at?: string) {
   const list = ui.list;
   if (!list || !agent) return;
   let prev = list.lastElementChild;
   while (prev?.classList.contains("trail")) prev = prev.previousElementSibling;
-  if (prev?.classList.contains("msg--agent")) return;
-  node.prepend(el("div", { className: "who" }, face(agent, "s"), el("span", { className: "who__name" }, agent.name)));
+  if (prev?.classList.contains("msg--agent")) {
+    node.classList.add("msg--more");
+    return;
+  }
+  const slot = node.querySelector(".msg__face");
+  const dot = el("span", { className: "msg__dot", ariaHidden: "true" });
+  slot?.replaceChildren(face(agent, "s"), dot);
+  const role = agent.role?.trim();
+  const meta = [role, timeOf(at)].filter(Boolean).join(" · ");
+  node
+    .querySelector(".msg__card")
+    ?.prepend(
+      el(
+        "div",
+        { className: "msg__head" },
+        el("span", { className: "msg__name" }, agent.name),
+        ...(meta ? [el("span", { className: "msg__meta" }, meta)] : []),
+      ),
+    );
+}
+
+/** The live answer's face and head carried over to the message that replaces it, with the message's own time. */
+function takeWho(from: HTMLElement, to: HTMLElement, at: string) {
+  if (from.classList.contains("msg--more")) to.classList.add("msg--more");
+  const face = from.querySelector(".msg__face");
+  if (face?.childElementCount) to.querySelector(".msg__face")?.replaceWith(face);
+  const head = from.querySelector(".msg__head");
+  if (!head) return;
+  const meta = head.querySelector(".msg__meta");
+  if (meta) meta.textContent = [agent?.role?.trim(), timeOf(at)].filter(Boolean).join(" · ");
+  to.querySelector(".msg__card")?.prepend(head);
 }
 
 function scrollDown(force = false) {
@@ -1400,14 +1456,14 @@ function onChannelEvent(event: LiveEvent) {
       const text = String(event.text ?? "");
       if (!ui.list) return;
       if (!state.draft || state.draft.runId !== event.runId) {
-        const node = el("div", { className: "msg msg--agent msg--live" });
+        const node = agentBubble(null);
+        node.classList.add("msg--live");
         withWho(node);
         ui.list.append(node);
         keepTrailLast();
         state.draft = { runId: event.runId as string, node };
       }
-      const who = state.draft.node.querySelector(".who");
-      state.draft.node.replaceChildren(...(who ? [who] : []), renderMarkdown(text));
+      bodyOf(state.draft.node).replaceChildren(renderMarkdown(text));
       if (!text.trim()) {
         state.draft.node.remove();
         state.draft = null;
@@ -1464,25 +1520,49 @@ function stepWords(event: LiveEvent): string {
 interface Trail {
   node: HTMLElement;
   head: HTMLElement;
+  mark: HTMLElement;
+  count: HTMLElement;
   steps: HTMLElement;
   words: string[];
 }
 
-/** The run's steps as it works: a card in the conversation, folded into one line when the run ends. */
+/** The person's request, one line, as the work's name; a message sent while the agent works doesn't rename it. */
+function nameTask(body: string) {
+  if (state.trail) return;
+  state.task =
+    body
+      .split("\n")
+      .find((line) => line.trim())
+      ?.trim() ?? "";
+}
+
+/**
+ * The run as a task and its steps, the way a task list shows sub-tasks: the request on top, each step a row hung
+ * from it, a check when it is done. Folded under the answer when the run ends, opened again from its head.
+ */
 function startTrail(): Trail | null {
   if (state.trail) return state.trail;
   if (!ui.list || !agent) return null;
+  const mark = el("span", { className: "trail__mark", ariaHidden: "true" }, el("span", { className: "ring" }));
+  const count = el("span", { className: "trail__count" });
   const head = el(
-    "div",
-    { className: "trail__head" },
-    el("span", { className: "ring", ariaHidden: "true" }),
-    el("span", {}, t("panelWorking", agent.name)),
+    "button",
+    { type: "button", className: "trail__head" },
+    mark,
+    el("span", { className: "trail__title" }, state.task || t("panelWorking", agent.name)),
+    count,
+    el("span", { className: "trail__chev", ariaHidden: "true" }, icon("right", 14)),
   );
   const steps = el("ol", { className: "trail__steps" });
-  const node = el("div", { className: "trail" }, head, steps);
+  const node = el("div", { className: "trail trail--open" }, head, steps);
+  head.setAttribute("aria-expanded", "true");
+  head.onclick = () => {
+    const open = node.classList.toggle("trail--open");
+    head.setAttribute("aria-expanded", String(open));
+  };
   ui.list.querySelector(".empty")?.remove();
   ui.list.append(node);
-  state.trail = { node, head, steps, words: [] };
+  state.trail = { node, head, mark, count, steps, words: [] };
   scrollDown();
   return state.trail;
 }
@@ -1493,46 +1573,49 @@ function keepTrailLast() {
   if (trail && ui.list && trail.node.nextElementSibling) ui.list.append(trail.node);
 }
 
+function stepDone(li: Element) {
+  if (li.classList.contains("done")) return;
+  li.classList.add("done");
+  li.querySelector(".trail__state")?.replaceChildren(icon("check", 12));
+}
+
 function addStep(words: string) {
   const trail = startTrail();
   if (!trail || !words || trail.words.at(-1) === words) return;
   trail.words.push(words);
-  for (const li of trail.steps.querySelectorAll("li")) li.classList.add("done");
-  trail.steps.append(el("li", {}, words));
+  for (const li of trail.steps.querySelectorAll("li")) stepDone(li);
+  trail.steps.append(
+    el(
+      "li",
+      {},
+      el("span", { className: "trail__step" }, words),
+      el("span", { className: "trail__state", ariaHidden: "true" }, el("span", { className: "ring ring--s" })),
+    ),
+  );
+  trail.count.textContent = String(trail.words.length);
   scrollDown();
 }
 
 function endTrail(stopped = false) {
   const trail = state.trail;
   state.trail = null;
+  state.task = "";
   if (!trail) return;
   if (trail.words.length === 0) {
     trail.node.remove();
     return;
   }
-  for (const li of trail.steps.querySelectorAll("li")) li.classList.add("done");
+  for (const li of trail.steps.querySelectorAll("li")) stepDone(li);
   const n = String(trail.words.length);
   const one = trail.words.length === 1;
-  const label = stopped
-    ? t(one ? "panelStepStopped" : "panelStepsStopped", n)
-    : t(one ? "panelStepDone" : "panelStepsDone", n);
-  const toggle = el(
-    "button",
-    { type: "button", className: "trail__toggle" },
-    el(
-      "span",
-      { className: stopped ? "trail__mark trail__mark--stop" : "trail__mark", ariaHidden: "true" },
-      icon(stopped ? "stop" : "check", 14),
-    ),
-    el("span", {}, label),
-    el("span", { className: "trail__chev" }, icon("right", 14)),
+  trail.head.setAttribute(
+    "aria-label",
+    `${trail.head.querySelector(".trail__title")?.textContent ?? ""} · ${t(stopped ? (one ? "panelStepStopped" : "panelStepsStopped") : one ? "panelStepDone" : "panelStepsDone", n)}`,
   );
-  toggle.setAttribute("aria-expanded", "false");
-  toggle.onclick = () => {
-    const open = trail.node.classList.toggle("trail--open");
-    toggle.setAttribute("aria-expanded", String(open));
-  };
-  trail.head.replaceWith(toggle);
+  trail.mark.replaceChildren(icon(stopped ? "stop" : "check", 14));
+  trail.mark.classList.toggle("trail__mark--stop", stopped);
+  trail.node.classList.remove("trail--open");
+  trail.head.setAttribute("aria-expanded", "false");
   trail.node.classList.add("trail--done");
 }
 
@@ -1602,6 +1685,7 @@ async function sendMessage() {
   if (!input || !api || !orgId || !channelId) return;
   const body = input.value.trim();
   if (!body) return;
+  nameTask(body);
   agents.personAsked();
   const clientId = crypto.randomUUID();
   const node = bubble(body, true);
