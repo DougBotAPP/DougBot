@@ -4,6 +4,7 @@ import {
   type ChangeKind,
   changesByDay,
   changeWords,
+  dayMark,
   unseenChanges,
 } from "@dougbot/client/lib/changelog";
 import { Button, Icon, type IconName } from "@dougbot/ui";
@@ -25,15 +26,11 @@ const WORDS = {
     title: "Novidades",
     kinds: { new: "Novo", better: "Melhorou", fixed: "Corrigido" } satisfies Record<ChangeKind, string>,
     try: "Abrir",
-    today: "Hoje",
-    yesterday: "Ontem",
   },
   en: {
     title: "What's new",
     kinds: { new: "New", better: "Improved", fixed: "Fixed" } satisfies Record<ChangeKind, string>,
     try: "Open",
-    today: "Today",
-    yesterday: "Yesterday",
   },
 };
 
@@ -76,15 +73,11 @@ export function useUnseenUpdates(): { unseen: number; markSeen: () => void } {
   return { unseen: unseenChanges(CHANGELOG, seen), markSeen };
 }
 
-function dayLabel(date: string, language: string, w: UpdatesWords): string {
-  const day = new Date(`${date}T12:00:00`);
-  const today = new Date();
-  today.setHours(12, 0, 0, 0);
-  const diff = Math.round((today.getTime() - day.getTime()) / 86_400_000);
-  if (diff === 0) return w.today;
-  if (diff === 1) return w.yesterday;
-  return new Intl.DateTimeFormat(language, { day: "numeric", month: "long" }).format(day);
-}
+/** The day in full, for a screen reader ("9 de dezembro de 2026"). */
+const dayInFull = (date: string, language: string) =>
+  new Intl.DateTimeFormat(language, { day: "numeric", month: "long", year: "numeric" }).format(
+    new Date(`${date}T12:00:00`),
+  );
 
 export function UpdatesPanel({ orgId, onClose }: { orgId: string; onClose: () => void }) {
   const { t, i18n } = useTranslation();
@@ -117,9 +110,9 @@ export function UpdatesPanel({ orgId, onClose }: { orgId: string; onClose: () =>
       </header>
       <div className="updates" data-updates>
         {days.map((day) => (
-          <section key={day.date} className="updates__day" aria-label={dayLabel(day.date, i18n.language, w)}>
+          <section key={day.date} className="updates__day" aria-label={dayInFull(day.date, i18n.language)}>
             <h3 className="updates__date" style={{ "--i": index } as CSSProperties}>
-              {dayLabel(day.date, i18n.language, w)}
+              {dayMark(day.date, i18n.language)}
             </h3>
             <ul className="updates__list">
               {day.entries.map((entry) => (

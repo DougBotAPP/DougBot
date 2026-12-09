@@ -41,13 +41,21 @@
   display: flex;
   flex-direction: column;
 }
+/* A day's mark ("09.dez") in the code face, held at the top of the column while its changes scroll under it, on the
+   panel's own ground so nothing shows through. */
 .updates__date {
-  margin: 0 0 var(--space-1);
-  font-size: var(--text-xs);
+  position: sticky;
+  z-index: 1;
+  top: calc(-1 * var(--space-2));
+  margin: 0;
+  padding: var(--space-2) 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--muted);
+  letter-spacing: 0.02em;
+  color: var(--ink);
+  background: var(--pane);
+  border-bottom: 1px solid var(--line);
 }
 .updates__list {
   margin: 0;

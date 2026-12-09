@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { CHANGE_BODY_MAX, CHANGELOG, changesByDay, changeWords, unseenChanges } from "../src/lib/changelog";
+import { CHANGE_BODY_MAX, CHANGELOG, changesByDay, changeWords, dayMark, unseenChanges } from "../src/lib/changelog";
 
 // Novidades are written for people (docs/adr/doug-0166-novidades.md): never commit words, numbers or hashes.
 const MACHINE_WORDS = /#\d+|\b[0-9a-f]{7,40}\b|\b(feat|fix|chore|refactor|test)(\(|:)|\bcommit\b|;|—|\bPR\b/;
@@ -44,5 +44,11 @@ describe("changelog", () => {
     if (!first) throw new Error("empty");
     expect(changeWords(first, "pt-BR")).toBe(first.pt);
     expect(changeWords(first, "es")).toBe(first.en);
+  });
+
+  test("a day reads as its short mark", () => {
+    expect(dayMark("2026-12-09", "pt-BR")).toBe("09.dez");
+    expect(dayMark("2026-12-08", "en")).toBe("08.dec");
+    expect(dayMark("2027-02-01", "pt")).toBe("01.fev");
   });
 });

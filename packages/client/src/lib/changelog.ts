@@ -215,6 +215,18 @@ export function unseenChanges(entries: readonly ChangeEntry[], lastSeen: string 
   return at === -1 ? entries.length : at;
 }
 
+const MONTHS = {
+  pt: ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"],
+  en: ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"],
+};
+
+/** A day's short mark over its changes: the day in two figures, a dot, the month's short name ("09.dez"). */
+export function dayMark(date: string, language?: string): string {
+  const [, month, day] = date.split("-");
+  const months = language?.toLowerCase().startsWith("pt") ? MONTHS.pt : MONTHS.en;
+  return `${day}.${months[Number(month) - 1] ?? month}`;
+}
+
 /** The entries grouped by day, newest day first, in their order. */
 export function changesByDay(entries: readonly ChangeEntry[]): { date: string; entries: ChangeEntry[] }[] {
   const days: { date: string; entries: ChangeEntry[] }[] = [];

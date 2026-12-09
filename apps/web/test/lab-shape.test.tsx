@@ -127,6 +127,14 @@ describe("the rail, as each person wants it (addendum 2026-12-08)", () => {
     expect(within(dialog).getAllByText("Novo").length).toBeGreaterThan(0);
     expect(dialog.textContent).not.toMatch(/feat\(|fix\(|#\d+/);
     expect(dot()).toBeNull();
+    // Days as their short mark, the column scrolls, and a click anywhere outside closes it.
+    expect(within(dialog).getAllByRole("heading", { level: 3 })[0]?.textContent).toMatch(/^\d{2}\.[a-z]{3}$/);
+    expect(dialog.querySelector(".updates")).toBeTruthy();
+    const scrim = document.querySelector<HTMLElement>(".thread-panel__scrim");
+    expect(scrim).toBeTruthy();
+    await act(async () => scrim?.click());
+    await settle(2);
+    expect(screen().queryByRole("complementary", { name: "Novidades" })).toBeNull();
     localStorage.removeItem("dougbot.updates.seen");
   });
 
