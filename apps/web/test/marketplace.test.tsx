@@ -472,7 +472,9 @@ describe("publishing", () => {
     await press(inDialog(), "Todos os servidores", "radio");
     expect(inDialog().getByText(/aparece para todo mundo, em todos os servidores, assinado "Walter B\."/)).toBeTruthy();
     await press(inDialog(), "Publicar");
-    const [[, input]] = calls(state, "marketplace.publishBot") as [[string, { visibility: string; authorName: string }]];
+    const [[, input]] = calls(state, "marketplace.publishBot") as [
+      [string, { visibility: string; authorName: string }],
+    ];
     expect(input).toMatchObject({ visibility: "public", authorName: "Walter B." });
     const uuid = fake.bots.find((b) => b.name === "Ada")?.id.replace("listing-", "");
     expect(calls(state, "marketplace.sendToFeed")).toEqual([[ORG_ID, uuid]]);
