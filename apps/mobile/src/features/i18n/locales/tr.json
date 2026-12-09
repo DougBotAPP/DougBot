@@ -423,6 +423,10 @@
       "mute": "Sessize al",
       "unmute": "Sesi aç"
     },
+    "pins": {
+      "moveUp": "Yukarı taşı",
+      "moveDown": "Aşağı taşı"
+    },
     "firstRunLine": "{{name}} ekibi kuruyor · {{done}} / {{total}}",
     "firstRunLinePersonal": "{{name}} ajanlarını hazırlıyor · {{done}} / {{total}}",
     "first": {

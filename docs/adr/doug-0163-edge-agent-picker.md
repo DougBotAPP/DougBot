@@ -16,9 +16,11 @@ phone's black frame reaches into the screen as a wheel of agents, worked with on
    the composer (and above the keyboard), takes a pull to the left. Every other conversation keeps the edge as it was.
 2. **One finger.** Pull left from the edge: a black pill grows out of the frame at the finger's height, joined to it by
    concave fillets, so it reads as the frame itself. Without lifting, up and down turns the wheel. Pushing back right
-   closes it, and so does letting go (after 1.8 s), or a tap anywhere else. A tap on an agent turns to it. The agent in
+   closes it, and so does letting go (after 1 s), or a tap anywhere else. A tap on an agent turns to it. The agent in
    the middle when it closes opens in place, as a pick in "Trocar de conversa" does, with a toast naming it; its DM is
-   made first when it has none (`dms.open`).
+   made first when it has none (`dms.open`). The swap is near instant: it starts 90 ms after the pill starts closing
+   (`PICK_AFTER_MS`), and the conversation of the agent in the wheel's middle, and of its neighbours when it opens, is
+   loaded while the wheel turns (`onNear`), so the pick opens it from memory.
 3. **Which agents.** The workspace's agents the person sees (`useHiddenAgents`), the right hand first, then the
    directory's order. The order never follows recency: a wheel that reorders itself moves under the finger.
 4. **Drawing.** One Skia path for the pill (`edgePath`), Reanimated springs for its width, height and the wheel, all on

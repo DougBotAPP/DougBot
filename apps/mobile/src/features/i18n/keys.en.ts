@@ -441,6 +441,8 @@ export const featureKeysEn = {
     workingOne: "{{name}} is working",
     /** A conversation's row swiped left: the pane beside Pin, short so the word fits the pane. */
     swipe: { mute: "Mute", unmute: "Unmute" },
+    /** A pinned row held on Todas: one place up or down among the pinned (the web's strip of faces, moved by hand). */
+    pins: { moveUp: "Move up", moveDown: "Move down" },
     /** Conversas' one line back to the right hand's first-run checklist (ADR 0155 §6). */
     firstRunLine: "{{name}} is setting up the team · {{done}} of {{total}}",
     /** The same line in a personal workspace (ADR 0159): one person's agents, no team. */

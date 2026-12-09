@@ -436,6 +436,10 @@
       "mute": "Silenciar",
       "unmute": "Reactivar"
     },
+    "pins": {
+      "moveUp": "Mover hacia arriba",
+      "moveDown": "Mover hacia abajo"
+    },
     "firstRunLine": "{{name}} está preparando el equipo · {{done}} de {{total}}",
     "firstRunLinePersonal": "{{name}} está preparando tus agentes · {{done}} de {{total}}",
     "first": {

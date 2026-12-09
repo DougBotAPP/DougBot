@@ -1,14 +1,16 @@
 import { type SidebarFolder, useSetSidebarView, useSidebarView } from "@dougbot/client";
 import { type ConversationKey, deleteFolder, FOLDER_LIMIT, folderOf, moveToFolder } from "@dougbot/client/lib/lab-list";
+import { can } from "@dougbot/client/lib/permissions";
 import { useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { useOrg } from "@/providers/org";
 import { router } from "@/ui/navigation";
 import type { RowAction } from "../categories/menus";
 import { useDirectory, useOrgId } from "../shared/hooks";
 import { SheetTitle } from "../shared/PromptForm";
 import { ActionList } from "../shared/parts";
 import { useSheet } from "../shared/SheetHost";
-import { labKeyOf } from "./lab-list";
+import { labKeyOf, pinStep } from "./lab-list";
 import type { ConversationRow } from "./logic";
 import { usePins } from "./pins";
 
@@ -28,11 +30,16 @@ export const categoryHref = ({ id, key }: { id?: string; key?: ConversationKey }
  * The long presses of the lab's list (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26): a row's Fixar no topo,
  * Mover para categoria (or a new one, made on the category screen with the row in it) and Tirar de…, and a category's
  * Editar (its name and conversations, `CategoryEditScreen`) and Excluir. The person's own pins and categories
- * (`SidebarView.pins`, `.folders`), the same on every device. The Doug stays pinned: his row offers no pin.
+ * (`SidebarView.pins`, `.folders`), the same on every device. The Doug stays pinned: his row offers no pin. A pinned
+ * row shown on Todas also moves one place up or down among the pinned (`shownPins`: their keys as Todas shows them,
+ * set by the list as it draws). A sector's chip or part (docs/adr/doug-0045-simple-mode.md, addendum 2026-12-09):
+ * Recolher todos, Expandir todos, and for who manages agents Editar setores (`partsMenu`).
  */
 export function useLabMenus(dougId: string | undefined) {
   const { t } = useTranslation();
   const orgId = useOrgId();
+  const { org } = useOrg();
+  const shownPins = useRef<readonly string[]>([]);
   const sheet = useSheet();
   const dir = useDirectory();
   const pins = usePins();
@@ -88,6 +95,9 @@ export function useLabMenus(dougId: string | undefined) {
     const id = r.kind === "channel" ? r.channelId : r.with.id;
     const pinned = pins.isPinned(kind, id);
     const inFolder = folderOf(folders, key);
+    const step = (by: -1 | 1) => (pinned ? pinStep(pins.order, shownPins.current, key, by) : null);
+    const up = step(-1);
+    const down = step(1);
     const actions: RowAction[] = [
       ...(doug
         ? []
@@ -100,6 +110,28 @@ export function useLabMenus(dougId: string | undefined) {
               run: () => pins.toggle(kind, id),
             },
           ]),
+      ...(up !== null
+        ? [
+            {
+              key: "pin-up",
+              icon: "up" as const,
+              symbol: "arrow.up" as const,
+              label: t("mobile.chats.pins.moveUp"),
+              run: () => pins.move(key, up),
+            },
+          ]
+        : []),
+      ...(down !== null
+        ? [
+            {
+              key: "pin-down",
+              icon: "down" as const,
+              symbol: "arrow.down" as const,
+              label: t("mobile.chats.pins.moveDown"),
+              run: () => pins.move(key, down),
+            },
+          ]
+        : []),
       {
         key: "folder",
         icon: "drive" as const,
@@ -172,11 +204,56 @@ export function useLabMenus(dougId: string | undefined) {
       </>,
     );
   const newFolder = () => router.push(categoryHref({}));
+  /**
+   * A sector's chip or part held (or "Outras conversas"): close or open every part, and for who manages agents the
+   * sector's own screen (`sectorId`), or Equipe from "Outras conversas", where the sectors are.
+   */
+  const partsMenu = (title: string, all: (open: boolean) => void, sectorId?: string) =>
+    sheet.open(
+      <>
+        <SheetTitle title={title} />
+        <ActionList
+          items={[
+            {
+              key: "close",
+              icon: "shrink",
+              label: t("sidebarAgents.collapseAll"),
+              onPress: () => {
+                sheet.close();
+                all(false);
+              },
+            },
+            {
+              key: "open",
+              icon: "expand",
+              label: t("sidebarAgents.expandAll"),
+              onPress: () => {
+                sheet.close();
+                all(true);
+              },
+            },
+            ...(can(org, "manage_agents")
+              ? [
+                  {
+                    key: "edit",
+                    icon: "members" as const,
+                    label: t("lab.sectors.edit"),
+                    onPress: () => {
+                      sheet.close();
+                      router.push(sectorId ? `/sector/${sectorId}` : "/team");
+                    },
+                  },
+                ]
+              : []),
+          ]}
+        />
+      </>,
+    );
 
   // One function for every render (the rows are memoized), always running the latest menu.
   const latest = useRef({ rowMenu, rowActions });
   latest.current = { rowMenu, rowActions };
   const openRowMenu = useCallback((r: ConversationRow) => latest.current.rowMenu(r), []);
   const rowActionsOf = useCallback((r: ConversationRow) => latest.current.rowActions(r), []);
-  return { folders, openRowMenu, rowActionsOf, folderMenu, newFolder, nameOf };
+  return { folders, openRowMenu, rowActionsOf, folderMenu, newFolder, nameOf, partsMenu, shownPins };
 }

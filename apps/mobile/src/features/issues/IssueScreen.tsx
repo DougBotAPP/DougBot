@@ -678,11 +678,14 @@ function LinkRow({
   label,
   onPress,
   first,
+  remove,
 }: {
   icon: IconName;
   label: string;
   onPress: () => void;
   first: boolean;
+  /** A × in place of the chevron that takes the row off (a task's file). */
+  remove?: { label: string; run: () => void };
 }) {
   const c = useColors();
   return (
@@ -698,18 +701,34 @@ function LinkRow({
       <Text variant="body" numberOfLines={1} style={styles.grow}>
         {label}
       </Text>
-      <Icon name="right" size={15} color={c.faint} />
+      {remove ? (
+        <View style={styles.linkRemove}>
+          <IconButton icon="x" small label={remove.label} onPress={remove.run} />
+        </View>
+      ) : (
+        <Icon name="right" size={15} color={c.faint} />
+      )}
     </Pressable>
   );
 }
 
-/** Ligados: the message it came from, the Drive files, the pull requests. */
+/**
+ * Ligados: the message it came from, the Drive files, the pull requests. A file's × takes it off the task (it stays in
+ * the Drive, and the task's history says who took it off), asked once first since a tap can't be undone here.
+ */
 function Linked({ issue: i }: { issue: Issue }) {
   const { t } = useTranslation();
   const surface = useSurface();
   const orgId = useOrgId();
   const channels = useChannels(orgId);
-  const rows: { key: string; icon: IconName; label: string; onPress: () => void }[] = [];
+  const action = useIssueAction(orgId);
+  const rows: {
+    key: string;
+    icon: IconName;
+    label: string;
+    onPress: () => void;
+    remove?: { label: string; run: () => void };
+  }[] = [];
   if (i.source.type === "message") {
     const { channelId } = i.source;
     const channel = channels.data?.find((x) => x.id === channelId);
@@ -720,13 +739,25 @@ function Linked({ issue: i }: { issue: Issue }) {
       onPress: () => router.push(chatHref(channelId)),
     });
   }
-  for (const a of i.artifacts)
+  for (const a of i.artifacts) {
+    const removeLabel = t("common.removeName", { name: a.title });
     rows.push({
       key: `a:${a.id}`,
       icon: "doc",
       label: a.title,
       onPress: () => router.push({ pathname: "/file/[id]", params: { id: a.id } }),
+      remove: {
+        label: removeLabel,
+        run: () =>
+          confirmAction({
+            title: removeLabel,
+            action: t("common.remove"),
+            cancel: t("common.cancel"),
+            onConfirm: () => action.mutate({ type: "update", id: i.id, patch: { removeFiles: [a.id] } }),
+          }),
+      },
     });
+  }
   for (const pr of i.pullRequests)
     rows.push({
       key: `pr:${pr.number}`,
@@ -743,7 +774,14 @@ function Linked({ issue: i }: { issue: Issue }) {
     <Group title={t("issues.links")}>
       <View style={[styles.card, surface]}>
         {rows.map((r, k) => (
-          <LinkRow key={r.key} icon={r.icon} label={r.label} onPress={r.onPress} first={k === 0} />
+          <LinkRow
+            key={r.key}
+            icon={r.icon}
+            label={r.label}
+            onPress={r.onPress}
+            first={k === 0}
+            {...(r.remove ? { remove: r.remove } : {})}
+          />
         ))}
       </View>
     </Group>
@@ -1210,6 +1248,9 @@ const styles = StyleSheet.create({
   },
   struck: { textDecorationLine: "line-through" },
   link: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 10 },
+  // The × (a plateless 32 button, its 18 glyph in the middle) in the tile's 30 line: the row keeps its height, and the
+  // glyph ends where the other rows' chevrons do.
+  linkRemove: { marginVertical: -1, marginRight: -7 },
   pickerStage: { gap: 6 },
   pickerTitle: { paddingHorizontal: 4 },
   tile: { width: TILE, height: TILE, borderRadius: 10, alignItems: "center", justifyContent: "center" },

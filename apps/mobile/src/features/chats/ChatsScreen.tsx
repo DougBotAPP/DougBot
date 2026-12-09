@@ -1,5 +1,7 @@
 import {
+  type AgentGroup,
   keys,
+  useAgentGroups,
   useArchivedChannels,
   useChannelCategories,
   useChannels,
@@ -9,7 +11,7 @@ import {
   useServerUpdate,
 } from "@dougbot/client";
 import { canTalk } from "@dougbot/client/lib/audience";
-import { FOLDER_LIMIT } from "@dougbot/client/lib/lab-list";
+import { FOLDER_LIMIT, sectorFolders, sectorOfTab, sectorTab } from "@dougbot/client/lib/lab-list";
 import { waitingComputerByAgent } from "@dougbot/client/lib/machine-outages";
 import { groupsAreClients } from "@dougbot/client/lib/portal";
 import { rightHandOf } from "@dougbot/client/lib/right-hand";
@@ -23,8 +25,21 @@ import { useTranslation } from "react-i18next";
 import { RefreshControl, Text as RNText, StyleSheet, View } from "react-native";
 import { LivePause } from "@/agent/live";
 import { DB_FONTES } from "@/brand/tokens";
+import { STORED } from "@/lib/storage";
 import { useOrg } from "@/providers/org";
-import { Filters, GroupedRow, PULL_TINT, PullOrbit, SCREEN_X, SkeletonList, SwipeRow, Text, useTheme } from "@/ui";
+import {
+  FILTER_MARK,
+  Filters,
+  GroupedRow,
+  PULL_TINT,
+  PullOrbit,
+  RoleMark,
+  SCREEN_X,
+  SkeletonList,
+  SwipeRow,
+  Text,
+  useTheme,
+} from "@/ui";
 import { liquidHere } from "@/ui/Glass";
 import { glassInk } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
@@ -42,6 +57,7 @@ import { useMachineOutages } from "../outages/queries";
 import { usePortalOn } from "../portal/hooks";
 import type { SearchFilter } from "../search/logic";
 import { SearchResults } from "../search/SearchResults";
+import { AgentFace } from "../shared/Face";
 import { useColors, useDirectory, useOrgId, usePullRefresh } from "../shared/hooks";
 import { useConversations, useHiddenAgents, useWorkingNow } from "../shared/queries";
 import { SectionErrorBoundary } from "../shared/SectionErrorBoundary";
@@ -50,10 +66,10 @@ import { useTabHeader } from "../shared/tabHeader";
 import { searchTabShown } from "../shell/places";
 import { TabScreen } from "../shell/TabScreen";
 import { useTabPlaces } from "../shell/useTabPlaces";
-import { ConversationRowView } from "./ConversationRowView";
+import { ConversationRowView, UnreadPill } from "./ConversationRowView";
 import { DeletingNotice } from "./DeletingNotice";
 import { FirstAgentEmpty } from "./Greeting";
-import { CollapsibleSection, SeeAllRow, useHomeCollapsed } from "./HomeSection";
+import { CollapsibleSection, SeeAllRow, useCollapsedSections, useHomeCollapsed } from "./HomeSection";
 import { HomeServerError, HomeServerNotice } from "./HomeServerError";
 import { type LabRow, labHome, splitUnreadLab, unreadSectionWords, withoutPinnedLab } from "./lab-list";
 import { categoryHref, useLabMenus } from "./lab-menus";
@@ -72,6 +88,18 @@ import {
 import { PinnedDougCard } from "./PinnedDougCard";
 import { shouldShowPinnedDoug } from "./pinned-doug";
 import { usePins } from "./pins";
+import {
+  labParts,
+  openSectorOf,
+  partOpen,
+  partSummary,
+  partsOpenByDefault,
+  REST_PART,
+  sectorPart,
+  sectorsShown,
+  setAllParts,
+  togglePart,
+} from "./sectors";
 import { TodayStrip } from "./TodayStrip";
 import { UpdateHero, UpdateHeroChangelog } from "./UpdateHero";
 import { dismissUpdateHero, resolveUpdateHero } from "./update-hero";
@@ -99,6 +127,11 @@ const OTHER_CHANNELS = "otherChannels";
 /** The chips over the lab's list that aren't a category of the person's: Todas and Não lidas. */
 const ALL_TAB = "all";
 const UNREAD_TAB = "unread";
+const NO_GROUPS: AgentGroup[] = [];
+/** A closed part's faces of who works in it: at most this many. */
+const PART_FACES = 3;
+/** A sector's mark beside its part's name. */
+const PART_MARK = 18;
 
 export function ChatsScreen() {
   return (
@@ -199,24 +232,55 @@ function Home() {
           )
         : undefined))
     : undefined;
-  // The chip chosen over the list, as the web's tabs: Todas (null), Não lidas, or one of the person's categories; one
-  // that went falls back to Todas.
+  // The team's sectors (agent groups, ADR 0083; docs/adr/doug-0045-simple-mode.md, addendum 2026-12-09): a chip each
+  // after Não lidas and, on Todas, parts of the list that close. Only the ones with an agent the list shows.
+  const groups = useAgentGroups(orgId).data ?? NO_GROUPS;
+  const sectors = lab ? sectorsShown(groups, labSource) : NO_GROUPS;
+  // The chip chosen over the list, as the web's tabs: Todas (null), Não lidas, a sector, or one of the person's
+  // categories; one that went falls back to Todas.
   const [labTab, setLabTab] = useState<string | null>(null);
   const unreadOnly = labTab === UNREAD_TAB;
+  const openSector = unreadOnly ? null : openSectorOf(labTab, sectors);
   const openFolder = labTab && !unreadOnly ? (labMenus.folders.find((f) => f.id === labTab) ?? null) : null;
-  const chosenTab = unreadOnly ? UNREAD_TAB : (openFolder?.id ?? ALL_TAB);
+  const chosenTab = unreadOnly ? UNREAD_TAB : openSector ? sectorTab(openSector.id) : (openFolder?.id ?? ALL_TAB);
   const unreadCount = allRows.filter((r) => r.unread > 0).length;
   const showPinnedDoug = shouldShowPinnedDoug({
     hasPinnedRow: Boolean(pinnedRow),
     pinnedUnread: pinnedRow?.unread ?? 0,
     lab,
     unreadOnly,
-    hasOpenFolder: Boolean(openFolder),
+    hasOpenFolder: Boolean(openFolder || openSector),
   });
-  const everyLab = lab
-    ? labHome(labSource, pins.pins, labMenus.folders, pinnedId, labMenus.nameOf, openFolder?.id ?? null)
-    : null;
+  // A sector's chip: its agents alone, newest first, its pinned on top, never the Doug (the web's).
+  const everyLab = !lab
+    ? null
+    : openSector
+      ? withoutPinnedLab(
+          labHome(
+            labSource,
+            pins.pins,
+            sectorFolders([openSector]),
+            pinnedId,
+            labMenus.nameOf,
+            sectorTab(openSector.id),
+            pins.pinOrder,
+          ),
+          pinnedId,
+        )
+      : labHome(
+          labSource,
+          pins.pins,
+          labMenus.folders,
+          pinnedId,
+          labMenus.nameOf,
+          openFolder?.id ?? null,
+          pins.pinOrder,
+        );
   const baseLab = everyLab && showPinnedDoug ? withoutPinnedLab(everyLab, pinnedId) : everyLab;
+  const onTodas = !unreadOnly && !openFolder && !openSector;
+  // The pinned rows Todas shows, for "Mover para cima" / "Mover para baixo" (only there, where all of them are).
+  labMenus.shownPins.current =
+    onTodas && baseLab ? baseLab.pinned.filter((r) => r.key !== `a:${pinnedId}`).map((r) => r.key) : [];
   // Não lidas: only what has something new in it, the pinned rows too, still newest first.
   const labList =
     baseLab && unreadOnly
@@ -311,7 +375,62 @@ function Home() {
       rowOf(r.row, true, pinned && !(r.row.kind === "dm" && r.row.with.id === pinnedId), after || i > 0),
     );
   const unreadWords = unreadSectionWords(i18n.language);
-  const unreadSplit = labList && !openFolder && !unreadOnly ? splitUnreadLab(labList.pinned, labList.rest) : null;
+  // Todas in the team's sectors, under the Doug and the pinned rows, each a part that closes, then "Outras
+  // conversas" (the web's). Here the unread conversations stay in their own part instead of a group on top: each
+  // conversation in one place, a closed part saying on its head how many messages wait in it and who of it works.
+  const parts = labList && onTodas ? labParts(labList.rest, sectors) : null;
+  const unreadSplit = labList && onTodas && !parts ? splitUnreadLab(labList.pinned, labList.rest) : null;
+  const partState = useCollapsedSections<string>(STORED.sectorParts, null);
+  const agentsShown = new Set(labSource.flatMap((r) => (r.kind === "dm" && r.with.type === "agent" ? [r.with.id] : [])))
+    .size;
+  // A long team's sectors start closed, as the web's; "Outras conversas" starts open.
+  const sectorsOpen = partsOpenByDefault(agentsShown);
+  const partIds = [...sectors.map((g) => sectorPart(g.id)), REST_PART];
+  const setAllOpen = (open: boolean) => partState.change((list) => setAllParts(list, partIds, open));
+  const atWork = useMemo(() => new Set(work.map((w) => w.agentId)), [work]);
+  const partOf = (id: string, title: string, rows: readonly LabRow[], sector?: AgentGroup) => {
+    const byDefault = sector ? sectorsOpen : true;
+    const open = partOpen(partState.collapsed, id, byDefault);
+    const sum = partSummary(rows, atWork);
+    const said = [
+      sum.working.length > 0 ? t("sidebarAgents.working", { count: sum.working.length }) : null,
+      sum.unread > 0 ? t("mobile.chats.unreadLabel", { count: sum.unread }) : null,
+    ].filter((x): x is string => x !== null);
+    return (
+      <CollapsibleSection
+        key={id}
+        title={title}
+        count={rows.length}
+        collapsed={!open}
+        onToggle={() => partState.change((list) => togglePart(list, id, byDefault))}
+        {...(sector
+          ? { mark: <RoleMark color={sector.color ?? "graphite"} icon={sector.icon ?? "person"} size={PART_MARK} /> }
+          : {})}
+        menuDots={false}
+        menu={{
+          label: t("lab.folders.options", { name: title }),
+          onPress: () => labMenus.partsMenu(title, setAllOpen, sector?.id),
+        }}
+        summary={
+          said.length > 0
+            ? {
+                label: said.join(", "),
+                node: (
+                  <View style={styles.partSummary}>
+                    {sum.working.slice(0, PART_FACES).map((agentId) => (
+                      <AgentFace key={agentId} agentId={agentId} size={20} live={false} />
+                    ))}
+                    {sum.unread > 0 ? <UnreadPill value={sum.unread} mention={sum.mention} /> : null}
+                  </View>
+                ),
+              }
+            : null
+        }
+      >
+        {labRowsOf(rows, false, false)}
+      </CollapsibleSection>
+    );
+  };
   const unreadPillBg = scheme === "dark" ? "#9CFA05" : "#CFF57F";
   const unreadPillInk = scheme === "dark" ? "#0A0A0A" : "#173A00";
   const labReady = lab && !org?.deletion && !failed && !empty && !list.loading;
@@ -321,14 +440,29 @@ function Home() {
         items={[
           { key: ALL_TAB, label: t("lab.all") },
           { key: UNREAD_TAB, label: t("lab.unread"), ...(unreadCount > 0 ? { count: unreadCount } : {}) },
+          // The team's sectors, each with its mark, then the person's own categories.
+          ...sectors.map((g) => ({
+            key: sectorTab(g.id),
+            label: g.name,
+            mark: <RoleMark color={g.color ?? "graphite"} icon={g.icon ?? "person"} size={FILTER_MARK} />,
+          })),
           ...labMenus.folders.map((f) => ({ key: f.id, label: f.name })),
         ]}
         value={chosenTab}
         onChange={(k) => setLabTab(k === ALL_TAB ? null : k)}
         onHold={{
-          keys: labMenus.folders.map((f) => f.id),
-          label: (k) => t("lab.folders.options", { name: labMenus.folders.find((f) => f.id === k)?.name ?? "" }),
+          keys: [...sectors.map((g) => sectorTab(g.id)), ...labMenus.folders.map((f) => f.id)],
+          label: (k) => {
+            const id = sectorOfTab(k);
+            const name = id ? sectors.find((g) => g.id === id)?.name : labMenus.folders.find((f) => f.id === k)?.name;
+            return t("lab.folders.options", { name: name ?? "" });
+          },
           run: (k) => {
+            const sector = openSectorOf(k, sectors);
+            if (sector) {
+              labMenus.partsMenu(sector.name, setAllOpen, sector.id);
+              return;
+            }
             const folder = labMenus.folders.find((f) => f.id === k);
             if (folder) labMenus.folderMenu(folder);
           },
@@ -368,6 +502,12 @@ function Home() {
             <View>{labRowsOf(unreadSplit.rest, false, unreadSplit.pinned.length > 0)}</View>
           ) : null}
         </View>
+      ) : parts ? (
+        <>
+          {labList.pinned.length > 0 ? <View>{labRowsOf(labList.pinned, pins.chosen, false)}</View> : null}
+          {parts.sectors.map(({ sector, rows }) => partOf(sectorPart(sector.id), sector.name, rows, sector))}
+          {parts.rest.length > 0 ? partOf(REST_PART, t("lab.sectors.rest"), parts.rest) : null}
+        </>
       ) : (
         <>
           {labList.pinned.length > 0 ? <View>{labRowsOf(labList.pinned, pins.chosen, false)}</View> : null}
@@ -614,6 +754,8 @@ const styles = StyleSheet.create({
   chips: { paddingTop: 0, paddingBottom: 6 },
   // The widgets 8 under the top bar.
   widgets: { paddingTop: 8 },
+  // A closed part's faces of who works and its unread count, 4 apart.
+  partSummary: { flexDirection: "row", alignItems: "center", gap: 4 },
   unreadHead: {
     flexDirection: "row",
     alignItems: "center",
