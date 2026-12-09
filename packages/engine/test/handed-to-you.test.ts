@@ -45,7 +45,7 @@ async function devRunFor(userId: string, body: string): Promise<ToolContext> {
   };
 }
 
-const NOTE = "Pedido do Gabriel: corrigir 5 pontos da página de vídeo achados no teste de QA.";
+const NOTE = "Pedido da Ana: corrigir 5 pontos da página de vídeo achados no teste de QA.";
 
 describe("what other agents handed you (ADR 0034 addendum 2026-12-09)", () => {
   test("asked in the DM whether the QA findings came, the agent reads the note another run of its own is fixing", async () => {
