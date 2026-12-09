@@ -17,7 +17,7 @@ phone's black frame reaches into the screen as a wheel of agents, worked with on
 2. **One finger.** Pull left from the edge: a black pill grows out of the frame at the finger's height, joined to it by
    concave fillets, so it reads as the frame itself. Without lifting, up and down turns the wheel. Pushing back right
    closes it, and so does letting go (after 1 s), or a tap anywhere else. A tap on an agent turns to it. The agent in
-   the middle when it closes opens in place, as a pick in "Trocar de conversa" does, with a toast naming it; its DM is
+   the middle when it closes opens in place, with no toast (the header already names the agent); its DM is
    made first when it has none (`dms.open`). The swap is near instant: it starts 90 ms after the pill starts closing
    (`PICK_AFTER_MS`), and the conversation of the agent in the wheel's middle, and of its neighbours when it opens, is
    loaded while the wheel turns (`onNear`), so the pick opens it from memory.

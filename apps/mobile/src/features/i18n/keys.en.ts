@@ -583,7 +583,6 @@ export const featureKeysEn = {
     switchHint: "Hold to switch conversations",
     edgePicker: "Agent picker",
     edgePickerHint: "Swipe up or down to open another agent's conversation",
-    edgePicked: "Talking with {{name}}",
     switchTitle: "Switch conversation",
     switchSearch: "Search conversations",
     switchAgents: "Agents",

@@ -532,7 +532,6 @@
     "switchHint": "長押しで会話を切り替え",
     "edgePicker": "エージェントの切り替え",
     "edgePickerHint": "上下にスワイプして別のエージェントとの会話を開きます",
-    "edgePicked": "{{name}}との会話",
     "switchTitle": "会話を切り替え",
     "switchSearch": "会話を検索",
     "switchAgents": "エージェント",

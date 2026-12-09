@@ -586,7 +586,6 @@
     "switchHint": "Przytrzymaj, aby przełączyć rozmowę",
     "edgePicker": "Wybór agenta",
     "edgePickerHint": "Przesuń w górę lub w dół, aby otworzyć rozmowę z innym agentem",
-    "edgePicked": "Rozmowa z {{name}}",
     "switchTitle": "Przełącz rozmowę",
     "switchSearch": "Szukaj rozmów",
     "switchAgents": "Agenci",

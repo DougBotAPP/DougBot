@@ -550,7 +550,6 @@
     "switchHint": "Sohbet değiştirmek için basılı tutun",
     "edgePicker": "Ajan seçici",
     "edgePickerHint": "Başka bir ajanla sohbeti açmak için yukarı veya aşağı kaydırın",
-    "edgePicked": "{{name}} ile sohbet",
     "switchTitle": "Sohbet değiştir",
     "switchSearch": "Sohbetlerde ara",
     "switchAgents": "Ajanlar",
