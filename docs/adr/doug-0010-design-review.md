@@ -120,3 +120,27 @@ it can't be read on, and the first review round went to that. The server checks 
 
 The rules are measured numbers, never taste: a piece can pass and still be wrong for the brand, which stays the
 team's review.
+
+## Addendum 2026-12-09, part 2: a piece edited by its layers on the server
+
+A change the team asks on a piece ("título menor", "troca a foto", "tira o selo") made the agent rewrite its whole
+page, render every slide on its computer and send it again: slow, costly for a page of megabytes, and a person's fix
+by hand in the editor could be lost in the rewrite. The server's browser that checks a piece now edits it too.
+
+1. **`edit_design`, by layer.** The agent names the review and the edits, in order (`packages/engine/src/design-edit.ts`,
+   `readDesignEdits`): a layer's change `{layer, slide?, text?, style?, move?, image?, hidden?}`, a layer's removal, or a
+   slide's `duplicate`, `remove` or `move`. Style is a closed list read as numbers or a color (`STYLE`: size, color,
+   fill, width, height, opacity, weight, spacing, line height, alignment, rotation); `move` shifts by pixels through
+   `translate`; `image` puts one of the agent's picture files, inlined, in an `img` or as the box's background. Every
+   change is the element's own inline style or content, as the editor writes them (§4).
+2. **On the page as written.** The newest version's page (a person's edited one included) is opened with its scripts
+   off (`script-src 'none'`), the edits carried in it as a JSON script element nothing runs, applied by
+   `designEditScript`, the server's policy taken out and the page read back as HTML. A layer not found or a value that
+   isn't right changes nothing, and the refusal lists each slide's layers. Only a review the agent sent, in review or
+   with changes asked, is edited; an approved or archived one is a new piece.
+3. **Checked and pictured there.** The edited page is opened as it will be seen (scripts on), checked as in the first
+   part of this addendum (a fix refuses the edit and nothing is stored), and each slide pictured whole by the browser
+   (`PageWork.shot`). The page and the pictures become the agent's files and the next version of the same review,
+   through `sendDesignForReview` with the check it already made (`checked`).
+4. **Offered where it works.** The tool is offered only where the server's browser can work on pages
+   (`ServerBrowser.pageWork`), beside `send_design_for_review`, which stays for a new layout or a new piece.

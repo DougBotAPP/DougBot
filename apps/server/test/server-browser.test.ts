@@ -6,7 +6,7 @@ import path from "node:path";
 import { createFakeUpstreamProxy } from "@dougbot/adapters";
 import {
   createServerBrowser,
-  MEASURED_PAGE_CSP,
+  pagePolicy,
   parseAnswer,
   sessionOf,
   webAddress,
@@ -308,9 +308,50 @@ test("a piece's page is measured with no network, in a Chrome of its own, one at
 });
 
 test("the policy keeps the doctype first and lets in only what the page carries", () => {
-  expect(MEASURED_PAGE_CSP).toStartWith("default-src 'none'");
-  expect(MEASURED_PAGE_CSP).not.toMatch(/https?:|\*/);
+  expect(pagePolicy(true)).toStartWith("default-src 'none'");
+  expect(pagePolicy(true)).not.toMatch(/https?:|\*/);
+  expect(pagePolicy(true)).toContain("script-src 'unsafe-inline'");
+  // An edit works on the page as written: its scripts never run.
+  expect(pagePolicy(false)).toContain("script-src 'none'");
+  expect(withoutNetwork("<p>x</p>", false)).toContain("script-src 'none'");
   expect(withoutNetwork("<!DOCTYPE html>\n<p>x</p>")).toStartWith("<!DOCTYPE html><meta");
   expect(withoutNetwork("<html><HEAD lang=pt><title>t</title>")).toContain("<HEAD lang=pt><meta");
   expect(withoutNetwork("<header>x</header>")).toStartWith("<meta");
+});
+
+test("a piece is edited and pictured in one Chrome: scripts off then on, each picture read and removed", async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "dbb-work-"));
+  const seen: string[] = [];
+  const browser = createServerBrowser({
+    bin: "agent-browser",
+    dir,
+    proxy: { url: "http://u:p@127.0.0.1:1", urlFor: () => "http://u:p@127.0.0.1:1", close: async () => {} },
+    maxSessions: 3,
+    spawn: async (args) => {
+      const command = args[args.indexOf("--json") + 1] ?? "";
+      if (command === "open") seen.push(readFileSync(new URL(args.at(-1) ?? ""), "utf8"));
+      if (command === "screenshot") {
+        const file = args.at(-1) ?? "";
+        expect(args.at(-2)).toBe('[data-dd-shot="0"]');
+        await Bun.write(file, new Uint8Array([1, 2, 3]));
+      }
+      if (command === "eval") return { success: false, data: null, error: "boom" };
+      return { success: true, data: {} };
+    },
+  });
+  cleanup.push(async () => {
+    await browser.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const pictured = await browser.pageWork?.(async (page) => {
+    await page.open("<p>a</p>", false);
+    await page.open("<p>b</p>", true);
+    return page.shot('[data-dd-shot="0"]');
+  });
+  expect(pictured).toEqual(new Uint8Array([1, 2, 3]));
+  expect(seen[0]).toContain("script-src 'none'");
+  expect(seen[1]).toContain("script-src 'unsafe-inline'");
+  expect(readdirSync(path.join(dir, "pages"))).toEqual([]);
+  // A script that fails ends the work with nothing.
+  expect(await browser.pageWork?.((page) => page.eval("1"))).toBeNull();
 });

@@ -8,10 +8,22 @@
  * the agent's way to say a word bleeds off the edge on purpose.
  */
 
-/** What measures a page: the server's browser (`ServerBrowser.measurePage`); absent, pieces go unchecked. */
+/** One piece's page open in the server's browser, with no network (doug-0010, addenda 2026-12-09). */
+export interface PageWork {
+  /** Loads `html` in place of what was open; `scripts`: whether its own scripts run. False when it didn't open. */
+  open(html: string, scripts: boolean): Promise<boolean>;
+  /** Runs an expression in the page, awaited, and answers its value; throws when the script failed. */
+  eval(script: string): Promise<unknown>;
+  /** A PNG of the element the selector names, whole even past the window; null when it couldn't. */
+  shot(selector: string): Promise<Uint8Array | null>;
+}
+
+/** What measures a page: the server's browser (`ServerBrowser`); absent, pieces go unchecked. */
 export interface PageMeasurer {
   /** Runs `script` (an expression, awaited) in `html` loaded with no network; null when it couldn't. */
   measurePage(html: string, script: string): Promise<unknown | null>;
+  /** Hands an open page to `work`, one piece at a time; null when anything failed. Absent: pieces aren't edited here. */
+  pageWork?<T>(work: (page: PageWork) => Promise<T>): Promise<T | null>;
 }
 
 /** A text as measured: its box in the slide's own units (`[x, y, w, h]`), its look and what is behind it. */

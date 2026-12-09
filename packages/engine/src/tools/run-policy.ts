@@ -301,6 +301,8 @@ const HERE = new Set([
   "present_video_templates",
   // A design piece for the same review, with its slides and editable page (docs/adr/doug-0010-design-review.md).
   "send_design_for_review",
+  // Its next version made by the server from changes by layer (doug-0010, addendum 2026-12-09).
+  "edit_design",
   "follow_up",
   "cancel_follow_up",
   // Lets another agent's wait here go, with a note here (`parked-asks.ts`).

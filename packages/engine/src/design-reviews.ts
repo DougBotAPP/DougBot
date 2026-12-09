@@ -2,6 +2,7 @@ import { and, type Database, eq, isNull, schema } from "@dougbot/db";
 import { type ArtifactActor, createFileArtifact, storedFileOfArtifact } from "./artifacts";
 import { caches, cachesEnabled } from "./cache";
 import { checkDesignPage, type DesignFinding, findingLines } from "./design-check";
+import { DESIGN_EDITS, editDesign } from "./design-edit";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
 import { type DesignPreviewWidth, previewKey, previewWidthOf } from "./file-reader";
 import { resolveReviewCard } from "./portal-card-links";
@@ -94,6 +95,8 @@ export interface SendDesignInput {
   portalClient?: string;
   /** The Gestão card the piece is for, by its id or its link (docs/adr/doug-0162-manual-client-approval-upload.md). */
   card?: string;
+  /** What the check already found on this very page (an edit made here measured it): it isn't measured again. */
+  checked?: DesignFinding[];
 }
 
 /** The agent sends a design piece for review, or its next version. */
@@ -123,7 +126,8 @@ export async function sendDesignForReview(
   const html = input.sourceArtifactId ? await checkSource(deps, actor, ctx.orgId, input.sourceArtifactId) : null;
   // The page as drawn (doug-0010, addendum 2026-12-09): what is plainly broken stays with the agent; the rest goes
   // back with the link.
-  const findings = html === null ? [] : ((await checkDesignPage(deps.pageMeasurer, html, pages.length)) ?? []);
+  const findings =
+    html === null ? [] : (input.checked ?? (await checkDesignPage(deps.pageMeasurer, html, pages.length)) ?? []);
   if (findings.some((f) => f.level === "fix")) {
     throw new ValidationError(
       `The piece has things to fix before the team sees it:\n${findingLines(findings)}\nFix them in the page, render the slides again and send it. Something on purpose (a word bleeding off the edge, a ghost word) is marked data-check="off" on its element.`,
@@ -324,13 +328,103 @@ function sendDesignTool(deps: VideoReviewDeps): ToolDefinition {
   };
 }
 
-/** `send_design_for_review`, for agents in a run (a routine's background run sends nothing). */
+const STYLE_SCHEMA = {
+  type: "object",
+  properties: {
+    font_size: { type: "number", description: "px" },
+    color: { type: "string", description: "a CSS color: #F5A524, rgb(...), white" },
+    background: { type: "string", description: "the box's fill, a CSS color" },
+    width: { type: "number", description: "px" },
+    height: { type: "number", description: "px" },
+    opacity: { type: "number", minimum: 0, maximum: 1 },
+    font_weight: { type: "number", minimum: 100, maximum: 1000 },
+    letter_spacing: { type: "number", description: "px" },
+    line_height: { type: "number", description: "times the font size" },
+    text_align: { type: "string", enum: ["left", "center", "right", "justify"] },
+    rotate: { type: "number", description: "degrees" },
+  },
+  additionalProperties: false,
+};
+
+function editDesignTool(deps: VideoReviewDeps): ToolDefinition {
+  return {
+    name: "edit_design",
+    description:
+      'Change a piece you sent with send_design_for_review by its layers (the elements marked `data-layer`), without rewriting or rendering it: the server applies the edits to its newest version\'s page (keeping what a person fixed by hand in the editor), checks it, pictures every slide and sends it as the next version of the same review, answering with its link. Use it for the changes the team asks on a piece ("título menor", "troca a foto", "tira o selo", "duplica a lâmina 3"); for a new layout, a new slide made from scratch or another piece, change the page yourself and send it. `edits`, in order, each one of: a layer\'s change `{layer, slide?, text?, style?, move?, image?, hidden?}` (`slide` from 1, absent: every slide where that layer is; `text` replaces its words; `style` sets size, color and the rest; `move` shifts it by `{x, y}` pixels; `image` puts a picture file in it, an img\'s source or the box\'s background), `{layer, slide?, remove: true}`, or a slide\'s `{slide_action: "duplicate" | "remove" | "move", slide, to?}`. A layer not found refuses the whole call and lists each slide\'s layers. `note` says in a line what changed.',
+    scope: "",
+    inputSchema: {
+      type: "object",
+      properties: {
+        review_id: { type: "string", minLength: 36, maxLength: 36 },
+        edits: {
+          type: "array",
+          minItems: 1,
+          maxItems: DESIGN_EDITS,
+          items: {
+            type: "object",
+            properties: {
+              layer: { type: "string", maxLength: 60, description: "The data-layer's name" },
+              slide: { type: "integer", minimum: 1 },
+              text: { type: "string", maxLength: 2000 },
+              style: STYLE_SCHEMA,
+              move: {
+                type: "object",
+                properties: { x: { type: "number" }, y: { type: "number" } },
+                additionalProperties: false,
+              },
+              image: { type: "string", minLength: 36, maxLength: 36, description: "A picture's file id" },
+              hidden: { type: "boolean" },
+              remove: { type: "boolean", enum: [true] },
+              slide_action: { type: "string", enum: ["duplicate", "remove", "move"] },
+              to: { type: "integer", minimum: 1 },
+            },
+            additionalProperties: false,
+          },
+        },
+        note: { type: "string", maxLength: 2000 },
+      },
+      required: ["review_id", "edits"],
+      additionalProperties: false,
+    },
+    describe: () => ({ title: "Edit a piece in review" }),
+    async execute(input, ctx): Promise<ToolOutput> {
+      try {
+        const edited = await editDesign(deps, ctx, { reviewId: toolText(input.review_id), edits: input.edits });
+        const sent = await sendDesignForReview(deps, ctx, {
+          pages: edited.pages,
+          sourceArtifactId: edited.sourceArtifactId,
+          reviewId: edited.reviewId,
+          note: toolText(input.note) || undefined,
+          checked: edited.findings,
+        });
+        return {
+          content:
+            `Version ${sent.review.version} in review: "${sent.review.title}" (review_id ${sent.review.id}), ` +
+            `${edited.pages.length} slide${edited.pages.length === 1 ? "" : "s"}. Link: ${sent.link}\n` +
+            "Post this link where the piece is delivered, as with send_design_for_review." +
+            (sent.findings.length > 0 ? `\nWorth a look before the team does:\n${findingLines(sent.findings)}` : ""),
+          data: { reviewId: sent.review.id, version: sent.review.version },
+        };
+      } catch (error) {
+        if (error instanceof ValidationError || error instanceof NotFoundError) {
+          return { content: `Not edited: ${error.message}`, isError: true };
+        }
+        throw error;
+      }
+    },
+  };
+}
+
+/**
+ * `send_design_for_review`, and `edit_design` where the server's browser can edit pages, for agents in a run (a
+ * routine's background run sends nothing).
+ */
 export function createDesignReviewToolSource(deps: VideoReviewDeps | null): ToolSource {
   return {
     name: "design-review",
     async tools(ctx) {
       if (!deps || !ctx.runId || ctx.background) return [];
-      return [sendDesignTool(deps)];
+      return deps.pageMeasurer?.pageWork ? [sendDesignTool(deps), editDesignTool(deps)] : [sendDesignTool(deps)];
     },
   };
 }
