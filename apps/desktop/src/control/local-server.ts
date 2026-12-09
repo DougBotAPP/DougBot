@@ -182,16 +182,35 @@ export function stepStates(steps: readonly SetupStep[], changes: readonly StepCh
 }
 
 /**
- * A setup normally ends in under 30 s, so a step under way shows its time from 10 s, and from 30 s it is "taking a
- * little longer than expected". The server here updating says "This can take a minute": it is slow only after two.
+ * Fast steps finish in a second or two, while first-time database migrations can take 12-20 s on Windows: show the
+ * elapsed clock from 3 s so the person sees active progress instead of a frozen screen, and from 30 s say it is
+ * taking longer than expected. Updating says "This can take a minute": it is slow only after two.
  */
-export const STEP_TIME_MS = 10_000;
+export const STEP_TIME_MS = 3_000;
 export const STEP_SLOW_MS = 30_000;
 export const UPDATE_SLOW_MS = 120_000;
 export const stepClock = (ms: number, slowAfter = STEP_SLOW_MS) => ({
   time: ms >= STEP_TIME_MS,
   slow: ms >= slowAfter,
 });
+
+/**
+ * Overall setup progress percentage (0-100): completed steps take their full slice, and an active step (such as
+ * first-run database migrations) advances asymptotically within its own slice (15%-85% of one step) so the bar visibly
+ * moves while work is in progress without ever reaching the next step early.
+ */
+export function setupProgressPercent(
+  steps: readonly SetupStep[],
+  states: Record<SetupStep, StepState>,
+  activeMs: number,
+): number {
+  if (steps.length === 0) return 0;
+  const done = steps.filter((s) => states[s] === "done" || states[s] === "warn").length;
+  if (done >= steps.length) return 100;
+  const hasActive = steps.some((s) => states[s] === "active");
+  const partial = hasActive ? 0.15 + 0.7 * (1 - Math.exp(-Math.max(0, activeMs) / 12_000)) : 0;
+  return Math.min(99, Math.round(((done + partial) / steps.length) * 100));
+}
 
 /** Where a setup that ended in an error stops: the failed step, else the one under way, else the first not done. */
 export function failedStep(steps: readonly SetupStep[], states: Record<SetupStep, StepState>): SetupStep {

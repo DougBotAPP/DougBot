@@ -188,7 +188,10 @@ export function clearHttpCache(then: () => void, partition = ""): void {
 export type CoverWindow = Pick<
   BrowserWindow,
   "isDestroyed" | "isFocused" | "getContentSize" | "contentView" | "on" | "removeListener"
-> & { webContents: Pick<BrowserWindow["webContents"], "focus" | "isDestroyed" | "loadURL"> };
+> & {
+  webContents: Pick<BrowserWindow["webContents"], "focus" | "isDestroyed" | "loadURL"> &
+    Partial<Pick<BrowserWindow["webContents"], "getURL" | "executeJavaScript">>;
+};
 
 /** What a cover knows of the window it covers. */
 export interface CoverOwner {
@@ -254,6 +257,15 @@ export class CoverView {
   newDocument(): void {
     this.documentPainted = false;
     this.awaitingCommit = false;
+  }
+
+  /**
+   * A main-frame load failed (`did-fail-load`, e.g. ERR_CONNECTION_REFUSED during a server restart): the previously
+   * painted page is gone (Chromium now shows `chrome-error://`), so the cover comes up and stays up past `did-stop-loading`.
+   */
+  loadFailed(): void {
+    this.documentPainted = false;
+    this.show(0);
   }
 
   /**
@@ -500,17 +512,46 @@ export class CoverView {
 
   /**
    * The server here answers now at the address the window opens (local-server.ts: it came up, or Tailscale shares it
-   * again). The window opens with the app, before that server is up: its first load was refused and left nothing to
-   * reload, and the cover's own checks then find the server up and wait for a page that never comes, so while the site
-   * hasn't painted, the window asks for it again.
+   * again). While the cover is showing (startup, or a restart/backup covered it), the window loads the server again.
+   * Even without the cover, a window that fell onto an error page (e.g. `chrome-error://chromewebdata/`) reloads, and
+   * one still on the site after an interruption (`recovered`) is told to refetch its live state so it never stays dead.
    */
-  async serverHereReady(): Promise<void> {
-    if (!this.shown.since) return; // the site painted already
+  async serverHereReady(
+    recovered = false,
+    check: {
+      isHere: (origin: string) => boolean;
+      answersWithin: (origin: string, waitMs: number) => Promise<boolean>;
+    } = { isHere, answersWithin },
+  ): Promise<void> {
     const target = this.owner.site();
     if (!target) return;
     const origin = target.origin;
-    if (!isHere(origin) || !(await answersWithin(origin, 0))) return;
-    this.loadAgain();
+    if (!check.isHere(origin) || !(await check.answersWithin(origin, 0))) return;
+    if (this.shown.since) {
+      this.loadAgain();
+      return;
+    }
+    const window = this.window();
+    if (!window || window.webContents.isDestroyed()) return;
+    const currentUrl = window.webContents.getURL?.();
+    if (currentUrl !== undefined) {
+      let currentOrigin = "";
+      try {
+        currentOrigin = new URL(currentUrl).origin;
+      } catch {
+        currentOrigin = "";
+      }
+      if (currentOrigin !== origin) {
+        this.show(0);
+        this.loadAgain();
+        return;
+      }
+    }
+    if (recovered) {
+      void window.webContents
+        .executeJavaScript?.("window.dispatchEvent(new Event('agentes:server-recovered'))")
+        .catch(() => {});
+    }
   }
 
   /** The server here can't start while a page of it is on screen: the cover comes back over it (Try again, Copy details), and loads the page again once it answers. */
@@ -637,9 +678,9 @@ export function opening(): void {
   }
 }
 
-/** The server here answers now: every window on it that hasn't painted asks for it again. */
-export async function serverHereReady(): Promise<void> {
-  await Promise.all([...covers.values()].map((cover) => cover.serverHereReady()));
+/** The server here answers now: every window on it recovers (reloads if covered or on an error page, refetches if recovered). */
+export async function serverHereReady(recovered = false): Promise<void> {
+  await Promise.all([...covers.values()].map((cover) => cover.serverHereReady(recovered)));
 }
 
 /** The server here can't start: every window on it is covered. */

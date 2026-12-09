@@ -526,6 +526,8 @@ export interface HereFile {
   updating_from?: string;
   /** The nightly backup's switch; undefined is on, the default. */
   nightly?: boolean;
+  /** The day (`YYYY-MM-DD`) this computer's setup finished: nightly backup waits until the next day so first-run isn't interrupted 60 s after launch. */
+  installed_on?: string;
   /** A folder each new backup is copied to as well ("Copy to"). */
   backup_copy?: string;
 }
@@ -541,11 +543,46 @@ export function parseHere(text: string): HereFile {
     }
     if (typeof value.updating_from === "string") here.updating_from = value.updating_from;
     if (typeof value.nightly === "boolean") here.nightly = value.nightly;
+    if (typeof value.installed_on === "string") here.installed_on = value.installed_on;
     if (typeof value.backup_copy === "string") here.backup_copy = value.backup_copy;
     return here;
   } catch {
     return { run: false, owner: false };
   }
+}
+
+/** Summary of the last server child exit or startup failure (no secret, no free-form message). */
+export interface LastServerExit {
+  code: number | null;
+  signal: NodeJS.Signals | null;
+  reason: string;
+  at: string;
+}
+
+/** Classifies a server exit into a short safe reason word for diagnostics. */
+export function exitReason(onPurpose: boolean, timedOut: boolean, code: number | null, next: Next): string {
+  if (onPurpose) return "stopped";
+  if (timedOut) return "timed_out";
+  if (code === EXIT.PORT) return "port_taken";
+  if (code === EXIT.LOCKED) return "locked";
+  if (code === EXIT.UPGRADE) return "upgrade";
+  if (code === EXIT.OTHER_BUILD) return "other_build";
+  if (next.kind === "goBack") return "rolled_back";
+  if (next.kind === "giveUp") return "failed";
+  if (next.kind === "restart") return "restarted";
+  return "exited";
+}
+
+/** One secret-free summary line for "Copy details": state, last exit code/signal & reason, when, and restart count. */
+export function formatLifecycleSummary(phase: Phase, lastExit: LastServerExit | null, restarts: number): string {
+  if (!lastExit) return `lifecycle: state=${phase}, last_exit=none, restarts=${restarts}`;
+  const how =
+    lastExit.signal !== null
+      ? `signal ${lastExit.signal}`
+      : lastExit.code !== null
+        ? `code ${lastExit.code}`
+        : "unknown";
+  return `lifecycle: state=${phase}, last_exit=${how} (${lastExit.reason}) at ${lastExit.at}, restarts=${restarts}`;
 }
 
 interface Inner {
@@ -584,6 +621,12 @@ interface Inner {
   otherBuild: boolean;
   /** Where "Start with a new database" put the other build's database. */
   keptDb: string | null;
+  /** The running server went away (crash, restart or backup) and open windows should recover once it answers again. */
+  hadInterruption: boolean;
+  /** The last child exit or start failure, for diagnostics' summary line (no secret). */
+  lastExit: LastServerExit | null;
+  /** How many automatic restarts happened in this app run. */
+  restarts: number;
 }
 
 const fresh = (): Inner => ({
@@ -610,6 +653,9 @@ const fresh = (): Inner => ({
   erased: null,
   otherBuild: false,
   keptDb: null,
+  hadInterruption: false,
+  lastExit: null,
+  restarts: 0,
 });
 
 let inner: Inner = fresh();
@@ -757,9 +803,82 @@ export const httpsAdminUrl = (): string | null => inner.httpsUrl;
 
 // ───────────────────────────── status ─────────────────────────────
 
+/** Validates a display name read from the OS: non-empty, single-line, no control chars, at most 100 characters. */
+export function normalizeSystemName(raw: string | null | undefined): string | null {
+  if (typeof raw !== "string") return null;
+  const text = raw.replace(/\r?\n.*$/s, "").trim();
+  if (!text || Array.from(text).length > 100) return null;
+  for (const ch of text) {
+    const code = ch.codePointAt(0) ?? 0;
+    if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) return null;
+  }
+  return text;
+}
+
+/**
+ * Local PowerShell snippet that reads the current Windows account's FullName without admin rights or network calls
+ * (local SAM via `Get-LocalUser`, with local `Win32_UserAccount` fallback; UTF-8 output for accented names).
+ */
+export const WINDOWS_NAME_SCRIPT =
+  "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8;" +
+  "$u=$env:USERNAME;if(-not $u){exit 0};" +
+  "$n=(Get-LocalUser -Name $u -ErrorAction SilentlyContinue).FullName;" +
+  "if(-not $n){$n=(Get-CimInstance Win32_UserAccount -Filter 'LocalAccount=True' -ErrorAction SilentlyContinue|Where-Object{$_.Name -eq $u}|Select-Object -First 1).FullName};" +
+  "if($n){[Console]::Write($n)}";
+
+/** What `readWindowsSystemName` runs: PowerShell, asked once and never on the main process's own time. */
+export type NameRunner = (
+  file: string,
+  args: readonly string[],
+  options: { encoding: "utf8"; timeout: number; windowsHide: boolean },
+) => Promise<string>;
+
+const runForName: NameRunner = (file, args, options) =>
+  new Promise((done, fail) => {
+    execFile(file, [...args], options, (error, stdout) => (error ? fail(error) : done(String(stdout))));
+  });
+
+/** Reads the Windows user's full display name locally (no admin, no network, falls back to null). */
+export async function readWindowsSystemName(run: NameRunner = runForName): Promise<string | null> {
+  try {
+    const out = await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", WINDOWS_NAME_SCRIPT], {
+      encoding: "utf8",
+      timeout: 3000,
+      windowsHide: true,
+    });
+    return normalizeSystemName(out);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The person's name, read once per run of the app. The status is built on every step of the setup, and PowerShell
+ * takes a second or more to start: asked there, it held the main process (and every window) on each step. Windows
+ * reads it in the background and says it with the next status; the other systems' reads are instant.
+ */
+let nameKnown: { name: string | null } | null = null;
+let nameAsked = false;
+
 /** The person's name on this computer, for the owner's name (the welcome window only). */
 function systemName(): string | null {
-  if (isWindows()) return null;
+  if (nameKnown) return nameKnown.name;
+  if (isWindows()) {
+    if (!nameAsked) {
+      nameAsked = true;
+      void readWindowsSystemName().then((name) => {
+        nameKnown = { name };
+        if (name) emitStatus();
+      });
+    }
+    return null;
+  }
+  nameKnown = { name: unixSystemName() };
+  return nameKnown.name;
+}
+
+/** The account's full name on a Mac (`id -F`) or Linux (the passwd entry's comment). */
+function unixSystemName(): string | null {
   try {
     let text: string;
     if (isMac()) {
@@ -773,7 +892,7 @@ function systemName(): string | null {
       }).trim();
       text = (line.split(":")[4] ?? "").split(",")[0]?.trim() ?? "";
     }
-    return text && Array.from(text).length <= 100 ? text : null;
+    return normalizeSystemName(text);
   } catch {
     return null;
   }
@@ -917,6 +1036,7 @@ export function start(): void {
       await startNow();
     } catch (error) {
       note(`start: ${error instanceof Error ? error.message : String(error)}`);
+      inner.lastExit = { code: null, signal: null, reason: "start_failed", at: new Date().toISOString() };
       failedToStart();
     } finally {
       inner.launching = false;
@@ -999,10 +1119,15 @@ async function watch(child: ChildProcess, generation: number, port: number, f: F
   const isCurrent = () => inner.generation === generation;
   let timedOut = false;
   // Set by the exit listener: read through an object, so the flow analysis doesn't take them for unchanged.
-  const exit: { code: number | null; done: boolean } = { code: null, done: false };
+  const exit: { code: number | null; signal: NodeJS.Signals | null; done: boolean } = {
+    code: null,
+    signal: null,
+    done: false,
+  };
   const done = new Promise<void>((resolve) => {
-    child.once("exit", (exitCode) => {
+    child.once("exit", (exitCode, exitSignal) => {
       exit.code = exitCode;
+      exit.signal = exitSignal;
       exit.done = true;
       resolve();
     });
@@ -1014,11 +1139,13 @@ async function watch(child: ChildProcess, generation: number, port: number, f: F
         inner.answered = true;
         inner.failed = 0;
         inner.otherBuild = false;
+        const recovered = inner.hadInterruption;
+        inner.hadInterruption = false;
         setUpdateFrom(null);
         setPhase("running");
         keepAwake(pid);
         hostSync.trigger();
-        hooks.coverServerHereReady();
+        hooks.coverServerHereReady(recovered);
         void ensureServed();
       } else if (Date.now() - since > ANSWER_WITHIN_MS && isCurrent()) {
         note("it didn't answer within 3 minutes");
@@ -1030,6 +1157,7 @@ async function watch(child: ChildProcess, generation: number, port: number, f: F
   }
   forgetPipe(pid);
   const code = exit.code;
+  const signal = exit.signal;
   if (!isCurrent()) return;
   inner.pid = null;
   inner.phase = "stopped";
@@ -1041,19 +1169,33 @@ async function watch(child: ChildProcess, generation: number, port: number, f: F
     while (inner.stops.length > 0 && now - (inner.stops[0] ?? now) > STOPS_WINDOW_MS) inner.stops.shift();
   }
   const next = nextAfter(inner.onPurpose, code, answered, inner.failed, inner.updateFrom);
+  inner.lastExit = {
+    code,
+    signal,
+    reason: exitReason(inner.onPurpose, timedOut, code, next),
+    at: new Date().toISOString(),
+  };
+  if (next.kind === "restart" || next.kind === "newPort" || next.kind === "upgrade" || next.kind === "goBack") {
+    inner.restarts += 1;
+  }
   // Starting again by itself is never "stopped": nobody has to start it.
   if (next.kind !== "nothing" && next.kind !== "giveUp" && next.kind !== "otherBuild") inner.phase = "restarting";
   if (answered) {
     // Its host homes pause until it answers again (the next sync starts them).
     void runners.rescan();
   }
-  if (code !== null) note(`agentes-server exited with ${code}`);
+  if (signal !== null) note(`agentes-server exited with signal ${signal}`);
+  else if (code !== null) note(`agentes-server exited with ${code}`);
   switch (next.kind) {
     case "nothing":
       setPhase("stopped");
       break;
     case "restart": {
       setPhase("restarting");
+      if (answered) {
+        inner.hadInterruption = true;
+        hooks.coverOverServerHere();
+      }
       // Refused because a server left from before still holds the folder: that one goes first.
       if (code === EXIT.LOCKED) await stopLeftover(f);
       if (answered && inner.stops.length >= 3) {
@@ -1333,6 +1475,8 @@ export function load(): void {
   }
   const hold = here.hold;
   inner.here = here;
+  // A brand-new setup finished today: don't interrupt its first day with a catch-up nightly backup 60 s after launch.
+  if (here.installed_on === today()) inner.nightlyTried = here.installed_on;
   nightly();
   if (!runs()) return;
   if (hold === undefined) {
@@ -1595,6 +1739,10 @@ async function install(choice: LocalChoice): Promise<void> {
 
     // Every step is done: it is kept, and nothing from here on undoes it.
     rmSync(f.pending(), { force: true });
+    // Skip today's catch-up nightly backup: the database was just created and must not be stopped 60 s into first run.
+    const setupDay = today();
+    inner.here.installed_on = setupDay;
+    inner.nightlyTried = setupDay;
     saveHere(inner.here);
     await enableAutostart();
     emitStatus();
@@ -1790,7 +1938,11 @@ export async function backup(): Promise<string> {
   makePrivateDir(f.backups());
   const name = `agentes-${localStamp()}.tar.gz`;
   const out = join(f.backups(), name);
-  if (wasRunning) await stop(false);
+  if (wasRunning) {
+    inner.hadInterruption = true;
+    hooks.coverOverServerHere();
+    await stop(false);
+  }
   const parts = DATA_PARTS.filter((p) => existsSync(join(f.path, p)));
   // Under a temporary name until it's whole: a quit in the middle (the night's update) never leaves a cut file that lists as the newest backup.
   const tmp = join(f.backups(), `${name}.tmp`);
@@ -1951,11 +2103,13 @@ export function diagnostics(): string {
     log = "";
   }
   const shown = s.phase.charAt(0).toUpperCase() + s.phase.slice(1);
+  const summary = formatLifecycleSummary(s.phase, inner.lastExit, inner.restarts);
   return (
     `DougBot app ${appVersion()} (${osName()} ${archName()})\n` +
     `server here: ${shown}, installed package version ${s.installedVersion ?? "unknown"}, ` +
     `internal server version ${s.serverVersion ?? "unknown"}, at ${s.publicUrl ?? ""}, ` +
-    `reach ${s.reach ? "on" : "off"}, usage statistics ${s.usage ? "on" : "off"}\n\n${lines}\n\n${log}`
+    `reach ${s.reach ? "on" : "off"}, usage statistics ${s.usage ? "on" : "off"}\n` +
+    `${summary}\n\n${lines}\n\n${log}`
   );
 }
 

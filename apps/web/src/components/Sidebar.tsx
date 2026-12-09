@@ -1138,7 +1138,7 @@ export function Sidebar() {
             {!rail && (
               <button type="button" className="sidebar__search" onClick={openPalette} title={t("palette.jump")}>
                 <Icon name="search" size={16} />
-                <span className="sidebar__search-label">{t("places.search")}</span>
+                <span className="sidebar__search-label">{t("places.search")}</span>{" "}
                 <span className="sidebar__search-keys" aria-hidden="true">
                   {modKey()} K
                 </span>
