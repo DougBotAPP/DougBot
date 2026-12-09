@@ -462,8 +462,8 @@ export type LineGiver = { who: "admin" } | { who: "person"; userId: string };
  */
 export interface ProposalLine {
   key: string;
-  kind: "channel" | "app" | "mail" | "routine";
-  /** The channel's, connection's or mailbox's id (the routine: its name). */
+  kind: "channel" | "app" | "mail" | "routine" | "computer";
+  /** The channel's, connection's, mailbox's or computer's id (the routine: its name). */
   id: string;
   level?: "read" | "write";
   given: boolean | null;
@@ -502,6 +502,18 @@ export function proposalLines(card: AgentProposalCard, viewer: { userId: string;
         m.level,
       ),
     ),
+    ...(draft.computer
+      ? [
+          line(
+            "computer",
+            draft.computer.machineId,
+            applied?.machineIds,
+            { who: "person", userId: draft.computer.ownerUserId },
+            // Only who connected it gives it, admin or not.
+            draft.computer.ownerUserId === viewer.userId,
+          ),
+        ]
+      : []),
     ...(draft.routine ? [routineLine(card, draft.routine, status, viewer.admin)] : []),
   ];
 }

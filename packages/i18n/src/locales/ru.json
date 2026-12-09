@@ -10061,7 +10061,8 @@
       "needsAdmin": "выдаёт администратор",
       "needsPerson": "выдать может только {{name}}",
       "itsOwner": "тот, кто подключил",
-      "routineNotMade": "не создана"
+      "routineNotMade": "не создана",
+      "worksOn": "Работает на {{name}}"
     }
   },
   "memoryCard": {

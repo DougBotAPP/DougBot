@@ -9292,7 +9292,8 @@
       "needsAdmin": "ein Admin vergibt es",
       "needsPerson": "nur {{name}} vergibt es",
       "itsOwner": "wer es verbunden hat",
-      "routineNotMade": "nicht erstellt"
+      "routineNotMade": "nicht erstellt",
+      "worksOn": "Arbeitet auf {{name}}"
     }
   },
   "memoryCard": {

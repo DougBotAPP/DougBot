@@ -9671,7 +9671,8 @@
       "needsAdmin": "un admin le lui donne",
       "needsPerson": "seul {{name}} le lui donne",
       "itsOwner": "qui l'a connecté",
-      "routineNotMade": "non créée"
+      "routineNotMade": "non créée",
+      "worksOn": "Travaille sur {{name}}"
     }
   },
   "memoryCard": {

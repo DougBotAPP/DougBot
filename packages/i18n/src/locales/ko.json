@@ -8895,7 +8895,8 @@
       "needsAdmin": "관리자가 부여해요",
       "needsPerson": "{{name}}만 부여할 수 있어요",
       "itsOwner": "연결한 사람",
-      "routineNotMade": "생성되지 않음"
+      "routineNotMade": "생성되지 않음",
+      "worksOn": "{{name}}에서 작업해요"
     }
   },
   "memoryCard": {

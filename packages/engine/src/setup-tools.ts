@@ -575,7 +575,7 @@ export function createSetupToolSource(deps: {
     {
       name: PROPOSE_AGENT_TOOL,
       description:
-        "Propose a new agent for the team with one card in this conversation: a person creates it in one click (or reviews and edits it first), or says no. Use it when someone asks for a new agent or bot, or when work needs a role nobody on the team has. Put in this one call everything the request implies, so the agent works as soon as it is created: the channels it joins, its access to the connected apps and to the asker's own mailbox (by its address) when the job reads or sends their email, and `routine` when the job runs on a schedule ('todo dia ao meio-dia'). It creates nothing: never say the agent exists until you are told it was created. The card suggests an AI for it by itself.",
+        "Propose a new agent for the team with one card in this conversation: a person creates it in one click (or reviews and edits it first), or says no. Use it when someone asks for a new agent or bot, or when work needs a role nobody on the team has. Put in this one call everything the request implies, so the agent works as soon as it is created: the channels it joins, its access to the connected apps and to the asker's own mailbox (by its address) when the job reads or sends their email, `routine` when the job runs on a schedule ('todo dia ao meio-dia'), and `computer` when the work is on the asker's own computer (their scripts, files or programs there). It creates nothing: never say the agent exists until you are told it was created. The card suggests an AI for it by itself.",
       scope: SETUP_SCOPE,
       inputSchema: {
         type: "object",
@@ -655,6 +655,13 @@ export function createSetupToolSource(deps: {
             required: ["schedule", "prompt"],
             additionalProperties: false,
           },
+          computer: {
+            type: "string",
+            minLength: 1,
+            maxLength: 120,
+            description:
+              "A computer the person who asked connected themselves, by its name, when the agent's work is there: their own scripts, files or programs to run ('roda meus scripts no meu PC'). The agent then works on it, routines included. Leave it out otherwise.",
+          },
           why: {
             type: "string",
             minLength: 1,
@@ -698,9 +705,15 @@ export function createSetupToolSource(deps: {
             };
           }
           const place = { orgId: ctx.orgId, channelId: at.channelId, personId: forUserId };
+          const checked = await checkAgentDraft({ db: ctx.db, context: deps.context }, place, input);
           const draft = {
-            ...(await checkAgentDraft({ db: ctx.db, context: deps.context }, place, input)),
-            ai: await suggestAgentAi({ db: ctx.db, gateway: deps.ai?.gateway }, ctx.orgId, forUserId),
+            ...checked,
+            ai: await suggestAgentAi(
+              { db: ctx.db, gateway: deps.ai?.gateway },
+              ctx.orgId,
+              forUserId,
+              checked.computer?.machineId,
+            ),
           };
           const card: AgentProposalCard = {
             kind: "agent_proposal",
@@ -730,7 +743,7 @@ export function createSetupToolSource(deps: {
             ? " The person who asked can't create agents: the card lets them send it to an admin or owner, who creates it."
             : " The person who asked can't create agents: an admin or owner reviews it.";
           return {
-            content: `Posted the proposal of ${draft.name} (@${draft.handle}). A person creates it from the card, in one click or after reviewing it: nothing exists until they do, and you'll be told what they decided and what it got.${(await mayCreateAgents(ctx.db, ctx.orgId, forUserId)) ? "" : asks}${draft.routine ? ` Its routine «${draft.routine.name}» runs: ${draft.routine.description}.` : ""} Suggested AI: ${aiWords(draft.ai)}.`,
+            content: `Posted the proposal of ${draft.name} (@${draft.handle}). A person creates it from the card, in one click or after reviewing it: nothing exists until they do, and you'll be told what they decided and what it got.${(await mayCreateAgents(ctx.db, ctx.orgId, forUserId)) ? "" : asks}${draft.routine ? ` Its routine «${draft.routine.name}» runs: ${draft.routine.description}.` : ""}${draft.computer ? ` It works on ${draft.computer.name}.` : ""} Suggested AI: ${aiWords(draft.ai)}.`,
             data: { agentProposal: { messageId: message.id } },
           };
         } catch (error) {

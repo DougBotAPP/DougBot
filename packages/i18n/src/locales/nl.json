@@ -9353,7 +9353,8 @@
       "needsAdmin": "een beheerder geeft het",
       "needsPerson": "alleen {{name}} geeft het",
       "itsOwner": "wie het koppelde",
-      "routineNotMade": "niet aangemaakt"
+      "routineNotMade": "niet aangemaakt",
+      "worksOn": "Werkt op {{name}}"
     }
   },
   "memoryCard": {

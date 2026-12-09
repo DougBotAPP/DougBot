@@ -1,4 +1,5 @@
 import type { PromptSkillEntry } from "../context/skill-rules";
+import { LOCAL_SCRIPTS_KNOWLEDGE } from "./local-scripts";
 import type { DefaultKnowledge } from "./types";
 import { WEB_SCRAPING_KNOWLEDGE } from "./web-scraping";
 
@@ -9,6 +10,7 @@ import { WEB_SCRAPING_KNOWLEDGE } from "./web-scraping";
  * folder. A workspace skill of the same slug always takes its place.
  */
 
+export { LOCAL_SCRIPTS_KNOWLEDGE, matchesLocalScripts } from "./local-scripts";
 export type { DefaultKnowledge } from "./types";
 export { matchesWebScraping, WEB_SCRAPING_KNOWLEDGE } from "./web-scraping";
 
@@ -17,7 +19,7 @@ export const DEFAULT_KNOWLEDGE_HINT_MAX_CHARS = 160;
 /** How long one guide may be. */
 export const DEFAULT_KNOWLEDGE_BODY_MAX = 64 * 1024;
 
-export const DEFAULT_KNOWLEDGE: readonly DefaultKnowledge[] = [WEB_SCRAPING_KNOWLEDGE];
+export const DEFAULT_KNOWLEDGE: readonly DefaultKnowledge[] = [WEB_SCRAPING_KNOWLEDGE, LOCAL_SCRIPTS_KNOWLEDGE];
 
 export function defaultKnowledgeBySlug(name: string): DefaultKnowledge | null {
   const slug = name.trim().toLowerCase();

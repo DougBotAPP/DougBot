@@ -749,7 +749,7 @@ export type ChannelEvent =
       /** Sent to whoever may create agents ("Pedir a um admin", ADR 0137). */
       askedAt?: string;
       /** Created in one click: the lines of its draft it got (ids only). */
-      applied?: { channelIds: string[]; connectionIds: string[]; mailAccountIds: string[] };
+      applied?: { channelIds: string[]; connectionIds: string[]; mailAccountIds: string[]; machineIds?: string[] };
       /** The routine made with it. */
       routineId?: string | null;
     }

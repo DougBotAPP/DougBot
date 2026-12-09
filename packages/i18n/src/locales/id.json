@@ -8975,7 +8975,8 @@
       "needsAdmin": "admin yang memberikannya",
       "needsPerson": "hanya {{name}} yang memberikannya",
       "itsOwner": "yang menghubungkannya",
-      "routineNotMade": "tidak dibuat"
+      "routineNotMade": "tidak dibuat",
+      "worksOn": "Bekerja di {{name}}"
     }
   },
   "memoryCard": {
