@@ -42,6 +42,7 @@ import {
   connectorMediaLinks,
   createAgentGifPoster,
   createAgentStyleToolSource,
+  createApprovalGrantToolSource,
   createApprovalRequestToolSource,
   createArtifactToolSource,
   createAskAgentToolSource,
@@ -883,6 +884,8 @@ export function buildEngine(o: EngineOptions) {
       }),
       createReactToolSource({ pubsub: adapters.pubsub }),
       createSayNowToolSource({ pubsub: adapters.pubsub }),
+      // The person's yes or no said in words decides the cards waiting here (docs/adr/doug-0162-approvals-in-words.md).
+      createApprovalGrantToolSource({ pubsub: adapters.pubsub }),
       // The goal of the work and how to know it's done, read by the turn-end judge (docs/adr/doug-0042).
       createGoalToolSource(),
       // The option it would use among the files its reply offers (`meta.pick`): checked in the apps, with "Usar".

@@ -36,6 +36,7 @@ export const DIRECT_TOOLS: ReadonlySet<string> = new Set([
   "update_issue",
   "request_secret",
   "request_approval",
+  "decide_approvals",
   // Claude Code's permission prompt (`--permission-prompt-tool`): it must be in the list from the first round.
   "permission_prompt",
   // The network, up front (doug-0068 addendum 2026-11-30): Antigravity's and Codex's own terminal runs in a sandbox

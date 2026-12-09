@@ -12,6 +12,7 @@ import { MessageBody } from "@/chat/MessageBody";
 import { setMermaidRenderer } from "@/components/artifacts/Mermaid";
 import { createI18n } from "@/i18n";
 import { inlineWords, Markdown, renderInline } from "@/lib/markdown";
+import { clearMarkdownCache, markdownCacheStats } from "@/lib/markdown-cache";
 import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
@@ -641,5 +642,16 @@ describe("rich answers (docs/adr/doug-0054-rich-answers.md)", () => {
     const el = render(<MessageBody body={text} />).container;
     expect(el.querySelector(".ac-answer-card")).toBeNull();
     expect(el.textContent).toContain("::card[p1]");
+  });
+
+  test("streaming drafts bypass the shared Markdown parse cache while settled messages cache once", () => {
+    clearMarkdownCache();
+    render(<Markdown source="**Parcial 1**" streaming />);
+    render(<Markdown source="**Parcial 1** continuação" streaming />);
+    expect(markdownCacheStats().size).toBe(0);
+
+    render(<Markdown source="**Mensagem final**" />);
+    expect(markdownCacheStats().size).toBe(1);
+    clearMarkdownCache();
   });
 });

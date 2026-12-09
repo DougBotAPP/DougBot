@@ -109,9 +109,6 @@ export const WORKSPACE_TOOLS = [
 export type WorkspaceTool = SidebarItem | "whatsapp" | "review" | "marketplace" | "localApps";
 
 type ToolsOf = { hiddenTools?: string[]; portal?: boolean };
-/** Whether an admin took `tool` out of this workspace's sidebar for everyone. */
-export const toolHidden = (org: ToolsOf | null | undefined, tool: WorkspaceTool) =>
-  (org?.hiddenTools ?? []).includes(tool);
 /**
  * Whether the approval portal is this workspace's (ADR 9001 §18): the server has one (`AuthConfig.approvalPortal`)
  * and it belongs here. An older server, which says nothing per workspace, shows it wherever it has one. The one check

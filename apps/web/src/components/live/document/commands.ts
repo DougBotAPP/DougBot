@@ -1,4 +1,4 @@
-import { RICH_MAX_LEVEL, type RichAlign, type RichList } from "@dougbot/live/rich";
+import { RICH_MAX_LEVEL, type RichList } from "@dougbot/live/rich";
 import { lift, toggleMark, wrapIn } from "prosemirror-commands";
 import type { Attrs, MarkType, NodeType, Node as PMNode, ResolvedPos } from "prosemirror-model";
 import { type Command, type EditorState, NodeSelection, Selection, TextSelection } from "prosemirror-state";
@@ -248,8 +248,6 @@ export function toggleDocList(kind: RichList): Command {
   };
 }
 
-export const setDocAlign = (align: RichAlign | null): Command => setParagraphs(() => ({ align }));
-
 /** Indents (1) or outdents (-1) the selected paragraphs, between 0 and 4. */
 export function shiftDocLevel(delta: 1 | -1): Command {
   return setParagraphs((attrs) => {
@@ -412,9 +410,6 @@ function insertBlocks(nodes: PMNode[], caret?: number): Command {
 export function insertDocImage(asset: string, alt: string | null): Command {
   return insertBlocks([N.image.create({ asset, alt: alt ? alt.slice(0, 500) : null, width: null })]);
 }
-
-/** A line across the page. */
-export const insertDocRule: Command = (state, dispatch) => insertBlocks([N.horizontal_rule.create()])(state, dispatch);
 
 /** Changes the picture that is selected (its width as a fraction of the page). */
 export function setImageWidth(width: number | null): Command {

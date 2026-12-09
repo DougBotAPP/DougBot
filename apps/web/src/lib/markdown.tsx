@@ -2,7 +2,7 @@ import { reviewLinksIn } from "@dougbot/client";
 import { splitChannelRefs } from "@dougbot/client/lib/channel-refs";
 import { loneIdRef, splitIdRefs } from "@dougbot/client/lib/id-refs";
 import { linkPill } from "@dougbot/client/lib/link-pills";
-import { headingId, INLINE, MENTION, parseWikiToken, SAFE_URL } from "@dougbot/client/lib/markdown";
+import { headingId, INLINE, MENTION, parseMarkdown, parseWikiToken, SAFE_URL } from "@dougbot/client/lib/markdown";
 import { parseFileLink, parseMessageLink } from "@dougbot/client/lib/message-links";
 import type { AnswerDirective } from "@dougbot/ui/answer/cards";
 import { Link, useRouter } from "@tanstack/react-router";
@@ -278,6 +278,8 @@ export interface MarkdownProps {
   className?: string;
   /** The blocks without a wrapper of their own: a `<details>`'s body, inside its parent's. */
   bare?: boolean;
+  /** Streaming draft text: parse directly without inserting ephemeral prefixes into the shared LRU cache. */
+  streaming?: boolean;
 }
 
 const TASK = /^\[( |x|X)\]\s+(.*)$/;
@@ -303,16 +305,20 @@ export function Markdown({
   className,
   bare,
   answer,
+  streaming,
 }: MarkdownProps) {
   const message = variant === "message";
   const inline = (text: string, k: string) =>
     renderInline(text, k, mention, wikiLink, embed, channel, undefined, idRef);
-  // Parsed once per source and kept (`parseMarkdownCached`): a streaming row re-renders every reveal frame, and a
-  // conversation opened again draws from the blocks already read; never mutated.
+  // Parsed once per source and kept (`parseMarkdownCached`): a conversation opened again draws from the blocks already
+  // read; never mutated. Streaming drafts skip the cache so partial prefixes do not evict real messages.
   const answers = Boolean(answer);
   const all = useMemo(
-    () => parseMarkdownCached(source, { breaks: message, details: true, answers }),
-    [source, message, answers],
+    () =>
+      streaming
+        ? parseMarkdown(source, { breaks: message, details: true, answers })
+        : parseMarkdownCached(source, { breaks: message, details: true, answers }),
+    [source, message, answers, streaming],
   );
   const [first] = all;
   const parsed =
@@ -426,6 +432,7 @@ export function Markdown({
               excerpt={excerpt}
               answer={answer}
               bare
+              streaming={streaming}
             />
           </details>
         );

@@ -11,7 +11,6 @@ import type {
   PortalItem,
   PortalLabelColor,
   PortalListKind,
-  PortalMissing,
   PortalPipelineEntry,
   PortalPlan,
   PortalStatus,
@@ -41,7 +40,6 @@ export const PORTAL_COLUMNS: readonly PortalColumn[] = [
 export const PORTAL_BOARD_COLUMNS = ["todo", "doing", "approval", "adjusting", "approved", "scheduled"] as const;
 export type PortalBoardColumn = (typeof PORTAL_BOARD_COLUMNS)[number];
 export const PORTAL_TYPES: readonly PortalType[] = ["reel", "carousel", "image", "story"];
-export const PORTAL_MISSING: readonly PortalMissing[] = ["cover", "caption", "editor", "date"];
 /** A send takes at most this many files (`PORTAL_SEND_FILES`, packages/engine/src/approval-portal.ts). */
 export const PORTAL_SEND_FILES = 20;
 

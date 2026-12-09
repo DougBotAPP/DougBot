@@ -297,7 +297,8 @@ html[data-shape="lab"]
   .agp-tabs__bar,
   .agp-savebar,
   .search-box__menu,
-  .portal-card
+  .portal-card,
+  .vd-inl
 ) {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -428,8 +429,8 @@ html[data-shape="lab"] .shell__main--chat .channel__col > .channel__messages {
 }
 html[data-shape="lab"] .ac-composer::before {
   background: var(--lab-composer-bg);
-  -webkit-backdrop-filter: blur(34px) saturate(170%);
-  backdrop-filter: blur(34px) saturate(170%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
 }
 html[data-shape="lab"] .ac-composer:focus-within {
   border-color: transparent;
@@ -476,6 +477,16 @@ html[data-shape="lab"] :is(.lab-side__item, .lab-home__list > li) {
   contain-intrinsic-size: auto 60px;
 }
 
+/* On a phone the page fills the screen and keeps the glass's own paint (the grain, the sheen, the pane's tint), but not
+   its 40px backdrop blur: all that lies behind the page there is the still ground, which a blur leaves as it was, and
+   the blur was one more full-screen layer redrawn under every scrolled conversation. The composer keeps its own, the
+   one glass over moving words. */
+@media (max-width: 760px) {
+  html[data-shape="lab"] .shell__pages::before {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
 /* ── The shape: conversations, the page, the rail ── */
 @media (min-width: 761px) {
   html[data-shape="lab"] .shell {
@@ -517,6 +528,8 @@ html[data-shape="lab"] :is(.lab-side__item, .lab-home__list > li) {
     background:
       linear-gradient(var(--lab-pane), var(--lab-pane)) padding-box,
       var(--lab-pane-rim) border-box;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
     box-shadow: var(--lab-pane-shadow);
   }
   html[data-shape="lab"] .channel__header.lab-head,
@@ -539,6 +552,8 @@ html[data-shape="lab"] :is(.lab-side__item, .lab-home__list > li) {
     background:
       linear-gradient(var(--lab-pane), var(--lab-pane)) padding-box,
       var(--lab-pane-rim) border-box;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
     box-shadow: var(--lab-pane-shadow);
   }
   html[data-shape="lab"] .shell__main--chat:has(> .channel__body > .thread-panel--docked) > .channel__header {
@@ -591,11 +606,15 @@ html[data-shape="lab"] .shell .sidebar.lab-side {
   background:
     var(--lab-glass-bg) padding-box,
     var(--lab-glass-rim) border-box;
-  -webkit-backdrop-filter: blur(var(--lab-glass-blur)) saturate(140%);
-  backdrop-filter: blur(var(--lab-glass-blur)) saturate(140%);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   box-shadow: var(--lab-glass-shadow);
   overflow: hidden;
   contain: layout paint;
+}
+html[data-shape="lab"] .shell .sidebar.lab-side::before {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 /* Collapsed (ConversationsRail): the same card, as narrow as the full sidebar's rail (68), a column of faces. Each face
    (44) sits on a 52 plate, 8 from the card's outer edges (1px border + 7px padding), hovered and chosen as the list's
@@ -1920,8 +1939,8 @@ html[data-shape="lab"] .channel__header.lab-head {
   padding: 12px 18px;
   border-bottom: 1px solid var(--lab-hair);
   background: var(--lab-glass-bg);
-  -webkit-backdrop-filter: blur(var(--lab-glass-blur)) saturate(140%);
-  backdrop-filter: blur(var(--lab-glass-blur)) saturate(140%);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   box-shadow: inset 0 1px 0 var(--lab-head-top-spec);
 }
 html[data-shape="lab"] .lab-head .dm-who {

@@ -177,18 +177,6 @@ export function usePortalJob(orgId: string, jobId: string | null) {
   return query;
 }
 
-/** Deletes a post sent to the portal, before it is scheduled; the card it was sent from leaves with it. */
-export function useDeletePortalItem(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (input: { client: string; itemId: string }) =>
-      portalOf(api).deleteItem(orgId, input.client, input.itemId),
-    meta: { silent: true },
-    onSettled: () => refreshPortal(qc, orgId),
-  });
-}
-
 /** A client's posts taken off the portal, the latest first. */
 export function usePortalArchived(orgId: string, client: string | null) {
   const api = useApi();

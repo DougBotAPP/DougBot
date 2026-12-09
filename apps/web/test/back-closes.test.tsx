@@ -130,3 +130,15 @@ test("an overlay with no use for Esc doesn't trap the person: the Back goes thro
   expect(await press()).toBe(false);
   expect(await press()).toBe(true);
 });
+
+test("overlays inside an [inert] kept channel do not intercept Back", async () => {
+  render(
+    <div inert={true}>
+      <aside className="thread-panel" aria-label="Busca guardada">
+        guardado
+      </aside>
+    </div>,
+  );
+  const { press } = fakeHistory();
+  expect(await press()).toBe(false);
+});

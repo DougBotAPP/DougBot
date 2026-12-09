@@ -20,6 +20,7 @@ afterEach(() => {
   cleanup();
   (window as { __agentesDesktop?: unknown }).__agentesDesktop = undefined;
   delete document.documentElement.dataset.desktop;
+  delete document.documentElement.dataset.shape;
   delete document.documentElement.dataset.glassLens;
   document.body.innerHTML = "";
 });
@@ -131,12 +132,94 @@ describe("Mac desktop web performance regressions", () => {
     expect(stillVivo.container.querySelector(".ac-bot__img")).toBeTruthy();
   });
 
-  test("mermaidRunsApart short-circuits on macOS without probing via busy-wait iframe", async () => {
-    (window as { __agentesDesktop?: object }).__agentesDesktop = { platform: "mac", renderer: "gpu" };
-    const beforeIframes = document.querySelectorAll("iframe").length;
-    const runsApart = await mermaidRunsApart();
-    expect(runsApart).toBe(false);
-    expect(document.querySelectorAll("iframe").length).toBe(beforeIframes);
+  test("mermaidRunsApart short-circuits on all desktop platforms without probing via busy-wait iframe", async () => {
+    for (const platform of ["mac", "windows", "linux"] as const) {
+      (window as { __agentesDesktop?: object }).__agentesDesktop = { platform, renderer: "gpu" };
+      const beforeIframes = document.querySelectorAll("iframe").length;
+      const runsApart = await mermaidRunsApart();
+      expect(runsApart).toBe(false);
+      expect(document.querySelectorAll("iframe").length).toBe(beforeIframes);
+    }
+  });
+
+  test("installLiquidGlass is a no-op on Windows, Linux, and web lab shape even when CSS lens filters are supported", () => {
+    const css = (window.CSS ?? {}) as { supports?: (p: string, v: string) => boolean };
+    const originalCss = window.CSS;
+    const originalSupports = css.supports;
+    Object.defineProperty(window, "CSS", {
+      value: { ...css, supports: () => true },
+      configurable: true,
+    });
+    try {
+      for (const setup of [
+        () => {
+          document.documentElement.dataset.desktop = "windows";
+        },
+        () => {
+          document.documentElement.dataset.desktop = "linux";
+        },
+        () => {
+          delete document.documentElement.dataset.desktop;
+          document.documentElement.dataset.shape = "lab";
+        },
+      ]) {
+        delete document.documentElement.dataset.desktop;
+        delete document.documentElement.dataset.shape;
+        setup();
+        const beforeSvgs = document.body.querySelectorAll("svg").length;
+        const stop = installLiquidGlass(document);
+        expect(document.documentElement.dataset.glassLens).toBeUndefined();
+        expect(document.body.querySelectorAll("svg").length).toBe(beforeSvgs);
+        stop();
+      }
+    } finally {
+      Object.defineProperty(window, "CSS", { value: originalCss, configurable: true });
+      if (originalSupports) css.supports = originalSupports;
+    }
+  });
+
+  test("desktop.css scopes control no-drag under [data-tauri-drag-region], excludes top overlays, and doug.css avoids background-size keyframes", () => {
+    const desktopCss = readFileSync(path.join(ROOT, "apps/web/src/desktop.css"), "utf8");
+    expect(desktopCss).toMatch(
+      /html\[data-desktop\]\s+\[data-tauri-drag-region\]\s+:is\([^)]+\)\s*\{\s*-webkit-app-region:\s*no-drag;/,
+    );
+    expect(desktopCss).not.toMatch(
+      /html\[data-desktop\]\s*:is\([^)]*\bbutton\b[^)]*\)\s*\{\s*-webkit-app-region:\s*no-drag/,
+    );
+    const overlayMatch = desktopCss.match(
+      /html\[data-desktop\]\s+:is\(([^)]+)\)\s*\{\s*-webkit-app-region:\s*no-drag;/,
+    );
+    expect(overlayMatch).not.toBeNull();
+    const overlayBody = overlayMatch?.[1] ?? "";
+    for (const sel of [
+      ".ni",
+      ".thread-panel",
+      ".thread-panel__scrim",
+      ".members-sheet__scrim",
+      ".brw-ac.is-full",
+      ".wiki-nav",
+      ".wiki__scrim",
+      ".shell__scrim",
+      '.sidebar[data-open="true"]',
+      ".t3-side",
+      ".t3-scrim",
+      '[role="dialog"]',
+      '[role="alertdialog"]',
+      '[role="menu"]',
+      '[role="listbox"]',
+      "dialog[open]",
+      "[data-radix-popper-content-wrapper]",
+    ]) {
+      expect(overlayBody).toContain(sel);
+    }
+    expect(overlayBody).not.toContain(".ni-wrap");
+
+    const dougCss = readFileSync(path.join(ROOT, "packages/ui/src/styles/doug.css"), "utf8");
+    const dbBolhaBlocks = [...dougCss.matchAll(/@keyframes\s+db-bolha\s*\{[\s\S]*?\n\}/g)].map((m) => m[0]);
+    expect(dbBolhaBlocks).toHaveLength(1);
+    expect(dbBolhaBlocks[0]).not.toContain("background-size");
+    expect(dbBolhaBlocks[0]).toContain("opacity");
+    expect(dbBolhaBlocks[0]).toContain("transform");
   });
 
   test("service worker caches only immutable hashed /assets/* while keeping push listeners intact", () => {

@@ -6,7 +6,7 @@ import { WALK } from "@dougbot/ui/motion/doug-walk";
 import { FADE_LONG_MS, FADE_MS, OPENING_MS } from "../electron/main/cover";
 import { SERVED_HERE_TTL_MS } from "../electron/main/discover";
 import { physicalNotchSize } from "../electron/main/mac-native";
-import { windowOptions } from "../electron/main/main-window";
+import { DRAG_CSS, windowOptions } from "../electron/main/main-window";
 import { configurePaths } from "../electron/main/paths";
 import { COALESCE_MS, load, resetWindowState, update, writeGeneration } from "../electron/main/window-state";
 
@@ -48,6 +48,34 @@ describe("native shell performance & vibrancy guards (Electron)", () => {
     expect(src).toContain("navigationHistory");
     // The page's own sizes are told once per zoom and full-screen pair: the same again tells nothing.
     expect(src).toMatch(/lastFit\.zoom === next\.zoom && state\.lastFit\.full === next\.full/);
+    // Drag exclusions stay scoped to the drag region plus top overlay containers, and hidden/minimized windows pause animations.
+    expect(DRAG_CSS).toContain("[data-tauri-drag-region] :is(");
+    expect(DRAG_CSS).not.toMatch(/\{-webkit-app-region:drag\}button,/);
+    for (const sel of [
+      ".ni",
+      ".thread-panel",
+      ".thread-panel__scrim",
+      ".members-sheet__scrim",
+      ".brw-ac.is-full",
+      ".wiki-nav",
+      ".wiki__scrim",
+      ".shell__scrim",
+      '.sidebar[data-open="true"]',
+      ".t3-side",
+      ".t3-scrim",
+      '[role="dialog"]',
+      '[role="alertdialog"]',
+      '[role="menu"]',
+      '[role="listbox"]',
+      "dialog[open]",
+      "[data-radix-popper-content-wrapper]",
+    ]) {
+      expect(DRAG_CSS).toContain(sel);
+    }
+    expect(DRAG_CSS).not.toContain(".ni-wrap");
+    expect(DRAG_CSS).toMatch(/:is\([^)]*\.thread-panel[^)]*\)\{-webkit-app-region:no-drag\}/);
+    for (const ev of ["hide", "minimize", "show", "restore"]) expect(src).toContain(`win.on("${ev}"`);
+    expect(src).toContain("syncWindowHidden(");
   });
 
   test("ui-windows.ts: the popover has the system's popover vibrancy, always active, and is made hidden shortly after start", () => {

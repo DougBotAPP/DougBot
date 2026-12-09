@@ -8,7 +8,6 @@ import type {
   VideoReviewDecision,
   VideoReviewNoteInput,
   VideoReviewVoiceInput,
-  VideoTimelineProject,
 } from "./types";
 
 /*
@@ -245,22 +244,6 @@ export function useVideoReviewTimeline(orgId: string, reviewId: string, version:
       return (await read(orgId, reviewId, version)).timeline;
     },
     enabled: enabled && Boolean(orgId) && Boolean(reviewId) && version > 0 && Boolean(api.videoReviews?.timeline),
-  });
-}
-
-/** Replaces a version's timeline; the cache takes the server's copy (unknown keys dropped, waveforms clamped). */
-export function useUpdateVideoReviewTimeline(orgId: string, reviewId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (input: { version: number; timeline: VideoTimelineProject }) => {
-      const update = reviewsOf(api).updateTimeline;
-      if (!update) throw new Error("This server keeps no timelines");
-      return { version: input.version, ...(await update(orgId, reviewId, input.version, input.timeline)) };
-    },
-    onSuccess: (saved) => qc.setQueryData(timelineKey(orgId, reviewId, saved.version), saved.timeline),
-    // The review says which versions have one (`hasTimeline`).
-    onSettled: () => qc.invalidateQueries({ queryKey: reviewKeys.one(orgId, reviewId), exact: true }),
   });
 }
 

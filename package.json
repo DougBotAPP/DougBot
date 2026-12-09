@@ -19,6 +19,7 @@
     "check:licenses": "bun scripts/check-licenses.ts",
     "check:migrations": "bun scripts/check-migrations.ts",
     "check:geometry": "bun scripts/geometry/check.ts",
+    "check:invariants": "bun scripts/verify-invariants.ts",
     "sync:unavailable": "bun scripts/unavailable-page.ts",
     "sync:updater": "bun scripts/updater-script.ts",
     "ci:local": "bash scripts/ci-local.sh",

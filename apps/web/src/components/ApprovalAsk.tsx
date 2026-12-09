@@ -1,4 +1,4 @@
-import { type Agent, type Approval, type Member, useApprovalsDeciding } from "@dougbot/client";
+import { type Agent, type Approval, type Member, useApprovalsDeciding, useDecideApproval } from "@dougbot/client";
 import {
   approvalLine,
   approvalRuns,
@@ -11,7 +11,7 @@ import {
 } from "@dougbot/client/lib/approval-card";
 import { editableOf, useApprovalDraft } from "@dougbot/client/lib/approval-draft";
 import { aheadPhase, approvalEndedAt } from "@dougbot/client/lib/approval-kind";
-import { approvalLeadRest, CODE_APPROVAL_TOOLS } from "@dougbot/client/lib/approval-lead";
+import { approvalLead, approvalLeadRest, CODE_APPROVAL_TOOLS } from "@dougbot/client/lib/approval-lead";
 import { approvalOriginShort, approvalWords } from "@dougbot/client/lib/approval-origin";
 import {
   type ApprovalWarning,
@@ -166,6 +166,7 @@ function OneApprovalAsk({
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const deciding = useApprovalsDeciding(org.id, [row.id]);
+  const decide = useDecideApproval(org.id);
   // Past its deadline it has expired, even before the server's event says so.
   const expired = useExpired(row.status === "pending" ? row.expiresAt : null);
   const approval: Approval = expired && row.status === "pending" ? { ...row, status: "expired" } : row;
@@ -206,6 +207,8 @@ function OneApprovalAsk({
       mine={approval.canDecide}
       waitingFor={waits ? t("ask.waitingFor", { name: waits }) : t("approval.waitingAdmin")}
       answer={pending ? undefined : approvalAnswer(t, i18n.language, approval, me.user.id, members)}
+      // The dock's ×: refused with no reason, the agent goes on without it.
+      onDismiss={() => decide.mutateAsync({ id: approval.id, decision: "refuse" })}
       // No kind line: the title says what it asks.
       kindless
       heading={{
@@ -259,7 +262,9 @@ function OneApprovalAsk({
           <WhenAsksLink approval={approval} agent={agent} />
         ) : undefined
       }
-      what={glance.title}
+      // Where it is said in one line (the dock, the bar), what it is in plain words: the agent's own first sentence of
+      // why ("Pausar o anúncio c02 do Claude Edita"), the tool's title only when the agent wrote none.
+      what={approvalLead(approval)?.title ?? glance.title}
       locked={deciding}
     />
   );

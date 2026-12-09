@@ -4,15 +4,6 @@
  * each has its reduced-motion form (a fade, or nothing). Pure, worklet-marked.
  */
 
-/** A spring as Reanimated takes it. */
-export interface SpringSpec {
-  damping: number;
-  stiffness: number;
-  mass: number;
-}
-
-/** A pressed card: down to this scale, its rim brighter by `PRESS_RIM` (0…1 of the bright rim over the card's own). */
-export const PRESS_SCALE = 0.98;
 export const PRESS_RIM = 0.55;
 
 /** A new message: up from this far below, fading in, over this long. Only messages that arrive, never on first load. */

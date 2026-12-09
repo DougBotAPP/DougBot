@@ -89,9 +89,9 @@ export function lensSupported(
 }
 
 /**
- * Where the lens works, gives every glass piece on the page a filter of its size and keeps it current as pieces come, go
- * and resize; marks `<html data-glass-lens>`. Elsewhere does nothing: the glass stays, without the bend. Returns the
- * cleanup.
+ * Where the lens works on web Chrome outside the `lab` shape, gives every glass piece on the page a filter of its size
+ * and keeps it current as pieces come, go and resize; marks `<html data-glass-lens>`. Desktop apps and `lab` skip the
+ * SVG displacement filter and observers while keeping CSS glass intact. Returns the cleanup.
  */
 export function installLiquidGlass(doc: Document = document): () => void {
   const root = doc.documentElement;
@@ -99,7 +99,8 @@ export function installLiquidGlass(doc: Document = document): () => void {
   const reduced = win?.matchMedia?.("(prefers-reduced-transparency: reduce)").matches === true;
   if (
     !win ||
-    root.dataset.desktop === "mac" ||
+    root.dataset.desktop ||
+    root.dataset.shape === "lab" ||
     root.dataset.desktopRenderer === "cpu" ||
     !lensSupported(win.CSS) ||
     reduced ||

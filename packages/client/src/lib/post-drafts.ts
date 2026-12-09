@@ -49,6 +49,3 @@ export function postDraftLink(a: Pick<Approval, "result">): string | null {
   const found = /https:\/\/[^\s"'<>)\]]+/.exec(text ?? "");
   return found ? found[0].replace(/[.,;:!?]+$/, "") : null;
 }
-
-/** The words a draft goes out with now: the person's edit while they type, else the agent's. */
-export const postDraftText = (post: Pick<PostDraft, "text">, typed?: string | null) => typed ?? post.text;
