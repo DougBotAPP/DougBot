@@ -51,6 +51,7 @@ import { can, getMembership, requirePermission } from "./organizations";
 import { personBehindCall, personLocale } from "./requester";
 import { RIGHT_HAND } from "./right-hand";
 import { createRoutine, deleteRoutine } from "./routines";
+import { AGENT_GOAL_PROPERTIES, agentGoalOf, type RunGoal } from "./run-goal";
 import { deliverNoticeToRun } from "./run-resume";
 import { bodyCode } from "./run-tools";
 import { SKILL_NAME } from "./skills";
@@ -106,6 +107,8 @@ export interface TeamAgent {
   routines: ProposedRoutine[];
   /** What the receipt's "Abrir com a tarefa" types in its DM, never sent. */
   firstTask: string | null;
+  /** What it is for and when its work is done (docs/adr/doug-0162-agent-goal.md); none on cards from before. */
+  goal?: RunGoal | null;
 }
 
 export interface TeamSkill {
@@ -313,6 +316,8 @@ export async function checkTeam(
     }
     const routines: ProposedRoutine[] = [];
     for (const r of routinesIn) routines.push(await checkRoutine(deps, at, r));
+    // Each agent's goal (docs/adr/doug-0162-agent-goal.md): `propose_team` requires it, a gallery template has none.
+    const goal = agentGoalOf({ goal: a.goal, done_when: a.done_when });
     team.push({
       name,
       handle,
@@ -323,6 +328,7 @@ export async function checkTeam(
       channel,
       routines,
       firstTask: str(a.first_task).slice(0, 500) || null,
+      ...(goal ? { goal } : {}),
     });
   }
   const { fresh, blocked } = await channelPlaces(deps.db, at.orgId, at.personId, teamChannels(team));
@@ -631,7 +637,13 @@ export async function createTeam(deps: TeamDeps, userId: string, orgId: string, 
             tx,
             userId,
             orgId,
-            { name: a.name, handle: a.handle, role: a.role, instructions: a.instructions },
+            {
+              name: a.name,
+              handle: a.handle,
+              role: a.role,
+              instructions: a.instructions,
+              ...(a.goal ? { goal: a.goal } : {}),
+            },
             NEW_AGENT_DEFAULTS,
             { via: found.proposedBy, pubsub: events.pubsub },
           );
@@ -1004,6 +1016,7 @@ function teamSchema(personal: boolean): JsonSchema {
               description: "What it does, one line in their language.",
             },
             instructions: { type: "string", maxLength: 50_000, description: "Its standing instructions." },
+            ...AGENT_GOAL_PROPERTIES,
             look: LOOK_SCHEMA,
             channel,
             routines: {
@@ -1031,7 +1044,9 @@ function teamSchema(personal: boolean): JsonSchema {
               description: "A short first thing for it to do today, in their words: typed in its DM, never sent.",
             },
           },
-          required: personal ? ["name", "handle", "role", "line"] : ["name", "handle", "role", "line", "channel"],
+          required: personal
+            ? ["name", "handle", "role", "line", "goal", "done_when"]
+            : ["name", "handle", "role", "line", "channel", "goal", "done_when"],
           additionalProperties: false,
         },
       },

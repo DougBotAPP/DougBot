@@ -1522,6 +1522,8 @@ test("two people pass asks on to one work: one follow-up each, on their own auth
         role: "Atendimento",
         instructions: "Separa os tickets por prazo.",
         channels: ["#general"],
+        goal: "O trabalho entregue",
+        done_when: ["A pessoa recebeu o resultado"],
         why: "Metade dos tickets é dúvida de prazo.",
       },
     });

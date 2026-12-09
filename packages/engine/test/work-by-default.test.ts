@@ -365,6 +365,8 @@ describe("work that comes back goes on for the person behind it", () => {
         instructions: "Desenha as telas.",
         look: { color: "rose", eyes: "happy", accessory: "bow" },
         channels: ["#general"],
+        goal: "O trabalho entregue",
+        done_when: ["A pessoa recebeu o resultado"],
         why: "Você pediu alguém para cuidar do design.",
       },
     });

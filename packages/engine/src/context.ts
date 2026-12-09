@@ -110,6 +110,7 @@ import {
   routineReportOf,
 } from "./routine-brief";
 import { WEBHOOK_EVENT, webhookEventText } from "./routine-hooks";
+import { agentGoalBlock, agentGoalOf } from "./run-goal";
 import { othersHere } from "./run-inbox";
 import { inChannelRun } from "./run-scope";
 import { type AgentRun, replyThreadOf } from "./runs";
@@ -1415,6 +1416,8 @@ export async function buildRunContext(
             agentInstructions(agent).trim()
               ? `# Your instructions\n${demoteEmbeddedH1(agentInstructions(agent).trim())}`
               : "",
+            // What it is for and when its work is done (docs/adr/doug-0162-agent-goal.md).
+            agentGoalBlock(agentGoalOf(agent.goal)),
             houseMaterialHere ? HOUSE_SECRECY : INSTRUCTIONS_PRIVATE,
             houseAway,
             !isRightHand(agent) && options.t3Code && isT3CoderAgent(agent) ? T3_CODER_PLAYBOOK : "",

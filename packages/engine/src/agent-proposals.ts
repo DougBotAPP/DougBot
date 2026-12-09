@@ -27,6 +27,7 @@ import { maySql, type RolePermission } from "./permissions";
 import { type RoutineAccess, type RoutineReport, routineAccessOf, routineReportOf } from "./routine-brief";
 import { checkFrequency, createRoutine, routineTimezone } from "./routines";
 import type { ScheduleRule } from "./rrule";
+import { agentGoalOf, type RunGoal } from "./run-goal";
 import { deliverNoticeToRun } from "./run-resume";
 import { parseSchedule } from "./schedule";
 import { releaseHeldLine } from "./unmade-claims";
@@ -86,6 +87,11 @@ export interface AgentDraft {
   mail?: ProposedMailbox[];
   /** A routine of its own, created with it (none on cards from before routines came with proposals). */
   routine?: ProposedRoutine | null;
+  /**
+   * What it is for and when its work is done (docs/adr/doug-0162-agent-goal.md), inferred by the proposer and kept on
+   * the agent. None on cards from before.
+   */
+  goal?: RunGoal | null;
   ai: SuggestedAi;
 }
 
@@ -222,6 +228,8 @@ export interface AgentDraftInput {
   channels?: unknown;
   access?: unknown;
   routine?: unknown;
+  goal?: unknown;
+  done_when?: unknown;
 }
 
 /** Where a draft is proposed: what it may name depends on who asked and who reads the card. */
@@ -499,6 +507,13 @@ export async function checkAgentDraft(
     throw new ValidationError("Say what it does in `instructions` (up to 50,000 characters).");
   }
   const appearance = input.look && typeof input.look === "object" ? validateAppearance(input.look) : null;
+  // Its goal (docs/adr/doug-0162-agent-goal.md): the proposer's to infer, so a draft without it goes back to it.
+  const goal = agentGoalOf({ goal: input.goal, done_when: input.done_when });
+  if (!goal) {
+    throw new ValidationError(
+      "Say in `goal` the result the person wants from it and in `done_when` 1 to 3 checks on that result, inferred from what they said (never ask them).",
+    );
+  }
 
   const offer = await offerOf(db, { ...at, orgId });
   const wanted = [...new Set(list(input.channels).map((c) => str(c).replace(/^#/, "").toLowerCase()))].filter(Boolean);
@@ -547,6 +562,7 @@ export async function checkAgentDraft(
     access: [...access].map(([connectionId, level]) => ({ connectionId, level })),
     mail: [...mail.values()],
     routine: routine && { ...routine, reportsIn: offer.here?.id ?? null },
+    goal,
   };
 }
 
@@ -807,6 +823,16 @@ export async function createAgentFromProposal(
     await setCard(deps.db, found.message, found.before, "creating");
     throw error;
   }
+  // The create screen has no field for the goal (docs/adr/doug-0162-agent-goal.md): the card's goes with it.
+  const goal = found.card.params.draft.goal;
+  if (goal && !agent.goal) {
+    const [withGoal] = await deps.db
+      .update(schema.agents)
+      .set({ goal })
+      .where(and(eq(schema.agents.id, agent.id), eq(schema.agents.orgId, orgId)))
+      .returning();
+    if (withGoal) agent = withGoal;
+  }
   const card: AgentProposalCard = { ...found.card, state: "created", agentId: agent.id };
   await setCard(deps.db, found.message, card, "creating");
   await settle(deps, { ...found, card }, userId, agent);
@@ -856,6 +882,7 @@ export async function createProposedAgent(
         handle: draft.handle,
         role: draft.role,
         instructions: draft.instructions,
+        ...(draft.goal ? { goal: draft.goal } : {}),
         ...(delegated ? { monthlyBudgetNanoUsd: delegated.budgetNanoUsd } : {}),
       },
       NEW_AGENT_DEFAULTS,

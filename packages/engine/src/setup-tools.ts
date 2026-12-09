@@ -39,6 +39,7 @@ import { isRightHand } from "./right-hand";
 import { queueRightHandLook } from "./right-hand-approvals";
 import { liveLodiSwitches } from "./right-hand-lane";
 import { type LodiPrefsPatch, setLodiPrefs } from "./right-hand-prefs";
+import { AGENT_GOAL_PROPERTIES } from "./run-goal";
 import { bodyCode } from "./run-tools";
 import { REPORT_SCHEMA, SCHEDULE_INPUT } from "./schedule-tools";
 import { deletes, type WantedLine } from "./settings-proposals";
@@ -597,6 +598,7 @@ export function createSetupToolSource(deps: {
             maxLength: 50_000,
             description: "What it does and how: its standing instructions, in the person's language.",
           },
+          ...AGENT_GOAL_PROPERTIES,
           look: {
             type: "object",
             properties: {
@@ -672,7 +674,7 @@ export function createSetupToolSource(deps: {
               "Only once the person said to make it although an agent like it already exists (this tool names it).",
           },
         },
-        required: ["name", "handle", "instructions", "why"],
+        required: ["name", "handle", "instructions", "goal", "done_when", "why"],
         additionalProperties: false,
       },
       async execute(input, ctx) {

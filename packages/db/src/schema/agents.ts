@@ -46,6 +46,12 @@ export interface StoredEndpoint {
  * What an agent was before it moved onto the lab path (docs/adr/doug-0109-cheap-models-lab-path.md), to put it back:
  * its computer brain's model and account (null: it was on the API) and whether it was a CLI session.
  */
+/** An agent's standing goal (docs/adr/doug-0162-agent-goal.md): the end, and one to three checks on the result. */
+export interface AgentGoal {
+  goal: string;
+  doneWhen: string[];
+}
+
 export interface LabFrom {
   brain: string;
   brainModel: string | null;
@@ -352,6 +358,12 @@ export const agents = pgTable(
      * there. Cleared when someone turns the lab path on for it. Created by `EXTRA_COLUMNS`.
      */
     labOptout: boolean().notNull().default(false),
+    /**
+     * What the agent is for and how anyone would know its work is done (docs/adr/doug-0162-agent-goal.md): inferred
+     * by whoever proposed it from what the person said, never asked of them. Read in every run (`agentGoalBlock`).
+     * Null: an agent made before, or by hand. Created by `EXTRA_COLUMNS`.
+     */
+    goal: jsonb().$type<AgentGoal>(),
     /** How hard its computer brain thinks (`low`…`max`, ADR 0041); null = the CLI's default. */
     brainEffort: text(),
     /**

@@ -32,7 +32,7 @@ import {
   useDougTeam,
   useTeamTemplate,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setup, withAgentGoal } from "./fixtures";
 
 let f: Fixture;
 afterEach(async () => {
@@ -67,7 +67,11 @@ async function lodiRun(fx: Fixture, userId: string, body: string): Promise<ToolC
 
 const gatewayOf = (fx: Fixture) => createToolGateway({ sources: [createSetupToolSource({ pubsub: fx.pubsub })] });
 async function call(fx: Fixture, ctx: ToolContext, name: string, input: Record<string, unknown>) {
-  const res = await gatewayOf(fx).invoke(ctx, { toolUseId: `tu_${crypto.randomUUID()}`, name, input });
+  const res = await gatewayOf(fx).invoke(ctx, {
+    toolUseId: `tu_${crypto.randomUUID()}`,
+    name,
+    input: withAgentGoal(name, input),
+  });
   if (res.type !== "result") throw new Error(`not a result: ${res.type}`);
   return res.output;
 }
@@ -309,6 +313,27 @@ describe("the team card", () => {
     const card = await cardOf(f, (out.data as { actionCard: { messageId: string } }).actionCard.messageId);
     expect(card.params.agents.map((a) => a.channel)).toEqual([""]);
     expect(card.params.newChannels).toEqual([]);
+  });
+
+  test("each agent of the team is born with the goal the Doug inferred, and without one no card goes up", async () => {
+    f = await setup({ rightHand: true });
+    const ctx = await lodiRun(f, f.owner.id, "Só o Bruno");
+    // Through the gateway as it is, with no goal filled in for it: the schema sends it back to the Doug.
+    const bare = await gatewayOf(f).invoke(ctx, { toolUseId: "tu_bare", name: PROPOSE_TEAM_TOOL, input: TEAM });
+    expect(bare.type === "result" && bare.output.isError).toBe(true);
+    const iara = { goal: "Nenhum cliente sem resposta no fim do dia", done_when: ["Toda mensagem do dia respondida"] };
+    const out = await call(f, ctx, PROPOSE_TEAM_TOOL, {
+      ...TEAM,
+      agents: TEAM.agents.map((a) => (a.handle === "iara" ? { ...a, ...iara } : a)),
+    });
+    const id = (out.data as { actionCard: { messageId: string } }).actionCard.messageId;
+    expect((await cardOf(f, id)).params.agents.find((a) => a.handle === "iara")?.goal).toEqual({
+      goal: iara.goal,
+      doneWhen: iara.done_when,
+    });
+    await createTeam({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, id);
+    const [made] = await f.db.select().from(schema.agents).where(eq(schema.agents.handle, "iara"));
+    expect(made?.goal).toEqual({ goal: iara.goal, doneWhen: iara.done_when });
   });
 
   test("Criar o time makes it all as the clicker, Desfazer takes it back", async () => {

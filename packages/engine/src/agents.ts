@@ -57,6 +57,7 @@ import { recordOperatorEvent } from "./operator-events";
 import { can, getMembership, type Membership, requireActiveMembership, requirePermission } from "./organizations";
 import { wakeParkedOnAiChange } from "./outage-wake";
 import { isRightHand, RIGHT_HAND_EDITABLE, refuseRightHand, rightHandPermanent } from "./right-hand";
+import type { RunGoal } from "./run-goal";
 import { newSetup, type SetupExtras, setupOf } from "./setup-checklist";
 import { APPROVALS_LEVELS, type ApprovalsLevel } from "./tools/run-policy";
 import {
@@ -151,6 +152,8 @@ export interface AgentInput {
   neverAskReason?: string | null;
   /** How messages arriving mid-turn are handled (docs/adr/doug-0091-steer-like-lab.md); null follows the workspace's. */
   busyMessageMode?: BusyMessageMode | null;
+  /** What it is for and when its work is done (docs/adr/doug-0162-agent-goal.md), from the card that proposed it. */
+  goal?: RunGoal | null;
 }
 
 /**

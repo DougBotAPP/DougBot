@@ -28,7 +28,7 @@ import {
   type ToolContext,
   updateAgent,
 } from "../src";
-import { addMember, everyoneWithout, type Fixture, makeAdmin, setup } from "./fixtures";
+import { addMember, everyoneWithout, type Fixture, makeAdmin, setup, withAgentGoal } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
 
 let f: Fixture;
@@ -74,7 +74,11 @@ async function propose(fx: Fixture, ctx: ToolContext, input: Record<string, unkn
   const tools = createToolGateway({
     sources: [createSetupToolSource({ pubsub: fx.pubsub, ai: { gateway: fx.gateway } })],
   });
-  const res = await tools.invoke(ctx, { toolUseId: `tu_${crypto.randomUUID()}`, name: "propose_agent", input });
+  const res = await tools.invoke(ctx, {
+    toolUseId: `tu_${crypto.randomUUID()}`,
+    name: "propose_agent",
+    input: withAgentGoal("propose_agent", input),
+  });
   if (res.type !== "result") throw new Error(`not a result: ${res.type}`);
   return res.output;
 }

@@ -52,6 +52,48 @@ export function goalOf(raw: unknown): RunGoal | null {
   return goal && doneWhen.length > 0 ? { goal, doneWhen } : null;
 }
 
+/**
+ * An agent's standing goal (docs/adr/doug-0162-agent-goal.md): the same shape as a run's, kept on the agent
+ * (`agents.goal`). The Doug infers it from what the person already said when it proposes the agent; the person is never
+ * asked for it and fills nothing. Null when the agent has none (made before, or by hand).
+ */
+export const agentGoalOf = (raw: unknown): RunGoal | null => goalOf(raw);
+
+/** How a proposing tool asks for it: from the person's words, never a question to them. */
+export const AGENT_GOAL_PROPERTIES = {
+  goal: {
+    type: "string",
+    minLength: 1,
+    maxLength: GOAL_MAX,
+    description:
+      "The result the person wants from this agent, one line in their language (the customer booked and confirmed; not the steps, like sending an email). Infer it from what they already said: never ask them for it.",
+  },
+  done_when: {
+    type: "array",
+    minItems: 1,
+    maxItems: CHECKS_MAX,
+    items: { type: "string", minLength: 1, maxLength: CHECK_MAX },
+    description:
+      "1 to 3 things one can check on the result that say its work is done (saved in the booking system and the customer got the confirmation), inferred the same way.",
+  },
+} as const;
+
+/**
+ * What the agent reads in every run, right after its instructions: what it is for and when its work counts as done.
+ * Its own `set_goal` carries these checks into a run of its job, so the turn-end judge holds the reply to them; a
+ * person's request for something else comes first.
+ */
+export function agentGoalBlock(g: RunGoal | null): string {
+  if (!g) return "";
+  return [
+    "# Your goal",
+    `What you are here for: ${g.goal}`,
+    "Your work counts as done when:",
+    ...g.doneWhen.map((c) => `- ${c}`),
+    "When a request is this job's work of more than two steps, start it with set_goal carrying these checks, fitted to the request, and check each one before you say it's done. A person who asks for something else here comes first.",
+  ].join("\n");
+}
+
 /** The goal as the turn-end judge reads it (`state.goal`). */
 export const goalForJudge = (g: RunGoal) => ({ goal: g.goal, done_when: g.doneWhen });
 
