@@ -199,3 +199,6 @@ extension's own, where Chrome asks once; the grant holds for the panel, and the 
   closing (`ungroupLentTabs`). A tab already in one of the person's own groups stays where they put it.
 - The notch on the page shows the official logo, drawn by the app icons' drawer (`DOUG_LOGO_SVG`), never a copy
   made by hand.
+- The panel's head has "Nova sessão" and "Sessões anteriores", the app's sessions (docs/adr/doug-0056-conversation-sessions.md)
+  through the same routes: the panel shows only the current session (`inCurrentSession`), and draws the conversation
+  again on `conversation.session`, whether the change came from the panel or from the app.

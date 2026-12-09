@@ -1,3 +1,5 @@
+import type { ConversationSession } from "../../../packages/client/src/conversation/types";
+import { inCurrentSession } from "../../../packages/client/src/conversation/types";
 import { callOf, createAgents } from "./agents";
 import { installAnnotator } from "./annotate-script";
 import {
@@ -12,7 +14,10 @@ import {
   messagesOf,
   modelsOf,
   myOrgs,
+  newSession,
   type Org,
+  reopenSession,
+  sessionsOf,
 } from "./api";
 import { icon } from "./icons";
 import { type Live, type LiveEvent, openLive } from "./live";
@@ -291,6 +296,8 @@ const state = {
   runId: null as string | null,
   working: false,
   trail: null as Trail | null,
+  /** The conversation's current session (docs/adr/doug-0056-conversation-sessions.md): the panel shows only it. */
+  session: null as ConversationSession | null,
 };
 
 async function openConversation(next: Api, seq: number) {
@@ -364,7 +371,7 @@ function drawShell(orgs: Org[], org: Org, list: Agent[]) {
     if (api && orgId)
       void chrome.tabs.create({ url: `${api.origin}/org/${orgId}${channelId ? `/c/${channelId}` : ""}` });
   });
-  head.append(openApp);
+  head.append(el("span", { className: "head__acts" }, ...sessionButtons(), openApp));
 
   ui.list = el("div", { className: "chat" });
   ui.list.setAttribute("aria-live", "polite");
@@ -586,6 +593,7 @@ async function openChat(seq: number) {
   state.messages.clear();
   state.pending.clear();
   state.draft = null;
+  state.session = null;
   setWorking(false, null);
   ui.list?.replaceChildren();
   try {
@@ -615,13 +623,126 @@ async function openChat(seq: number) {
 async function catchUp() {
   if (!api || !orgId || !channelId) return;
   const at = channelId;
-  const list = await messagesOf(api, orgId, at).catch(() => null);
+  const [list, sessions] = await Promise.all([
+    messagesOf(api, orgId, at).catch(() => null),
+    sessionsOf(api, orgId, at).catch(() => null),
+  ]);
   if (!list || at !== channelId) return;
+  if (sessions) state.session = sessions.find((s) => s.current) ?? null;
   for (const m of list) addMessage(m);
   if (state.messages.size === 0 && ui.list && agent) {
     ui.list.replaceChildren(emptyState(agent));
   }
   scrollDown(true);
+}
+
+// ── Sessions (docs/adr/doug-0056-conversation-sessions.md): "Nova sessão" and the earlier ones, as the app's ─────────
+
+/** Clears the conversation and reads it again from its current session. */
+async function redrawSession() {
+  state.messages.clear();
+  state.pending.clear();
+  state.draft = null;
+  closeSessions();
+  ui.list?.replaceChildren();
+  await catchUp();
+}
+
+async function startSession() {
+  if (!api || !orgId || !channelId || state.working) return;
+  closeSessions();
+  try {
+    await newSession(api, orgId, channelId);
+  } catch (error) {
+    if (error instanceof ApiError && error.code === "session.not_allowed") return showStatus(t("sessionNotAllowed"));
+    return showStatus(t("sessionFailed"));
+  }
+  await redrawSession();
+  ui.input?.focus();
+}
+
+/** A quiet line at the conversation's end: what didn't work, in words. */
+function showStatus(text: string) {
+  ui.list?.append(el("p", { className: "session-note" }, text));
+  scrollDown(true);
+}
+
+let sessionsSheet: HTMLElement | null = null;
+
+function closeSessions() {
+  sessionsSheet?.remove();
+  sessionsSheet = null;
+  for (const b of document.querySelectorAll(".head__btn[aria-expanded]")) b.setAttribute("aria-expanded", "false");
+}
+
+/** "Sessões anteriores": the earlier ones, newest first, each brought back with a click. */
+async function toggleSessions(anchor: HTMLElement) {
+  if (sessionsSheet) return closeSessions();
+  if (!api || !orgId || !channelId) return;
+  const list = await sessionsOf(api, orgId, channelId).catch(() => null);
+  if (!list) return showStatus(t("sessionFailed"));
+  const earlier = list.filter((s) => !s.current);
+  const rows = earlier.map((s) =>
+    el(
+      "button",
+      {
+        type: "button",
+        className: "sessions__row",
+        onclick: async () => {
+          if (!api || !orgId || !channelId) return;
+          closeSessions();
+          await reopenSession(api, orgId, channelId, s.id).catch(() => showStatus(t("sessionFailed")));
+          await redrawSession();
+        },
+      },
+      el("span", { className: "sessions__title" }, s.title?.trim() || t("sessionUntitled")),
+      el("span", { className: "sessions__meta" }, sessionWhen(s)),
+    ),
+  );
+  sessionsSheet = el(
+    "div",
+    { className: "sessions", role: "menu" },
+    el(
+      "button",
+      { type: "button", className: "sessions__row sessions__row--new", onclick: () => void startSession() },
+      icon("compose", 16),
+      el("span", { className: "sessions__title" }, t("sessionNew")),
+    ),
+    el("p", { className: "sessions__head" }, t("sessionEarlier")),
+    ...(rows.length ? rows : [el("p", { className: "sessions__none" }, t("sessionNone"))]),
+  );
+  anchor.closest(".head")?.append(sessionsSheet);
+  anchor.setAttribute("aria-expanded", "true");
+  const away = (e: MouseEvent) => {
+    if (!sessionsSheet || sessionsSheet.contains(e.target as Node) || anchor.contains(e.target as Node)) return;
+    closeSessions();
+    document.removeEventListener("mousedown", away);
+  };
+  document.addEventListener("mousedown", away);
+}
+
+function sessionWhen(s: ConversationSession): string {
+  const at = new Date(s.startedAt);
+  const day = at.toLocaleDateString(chrome.i18n.getUILanguage(), { day: "numeric", month: "short" });
+  return `${day} · ${t(s.messages === 1 ? "sessionMessage" : "sessionMessages", String(s.messages))}`;
+}
+
+function sessionButtons(): HTMLElement[] {
+  const fresh = el(
+    "button",
+    { type: "button", className: "head__btn", title: t("sessionNew"), onclick: () => void startSession() },
+    icon("compose", 16),
+  );
+  fresh.setAttribute("aria-label", t("sessionNew"));
+  const past = el(
+    "button",
+    { type: "button", className: "head__btn", title: t("sessionEarlier") },
+    icon("history", 16),
+  );
+  past.setAttribute("aria-label", t("sessionEarlier"));
+  past.setAttribute("aria-expanded", "false");
+  past.onclick = () => void toggleSessions(past);
+  return [fresh, past];
 }
 
 /** Notices to the agent (`meta.notice`) are its own reading, not the conversation. */
@@ -633,6 +754,7 @@ function addMessage(m: Message) {
   if (!ui.list || state.messages.has(m.id) || m.threadId) return;
   if (m.author.type === "system" || (m.author.type === "agent" && !m.body.trim())) return;
   if (isNotice(m)) return;
+  if (!inCurrentSession(m, state.session)) return;
   state.messages.set(m.id, m);
   ui.list.querySelector(".empty")?.remove();
   const mine = m.author.type === "person";
@@ -686,6 +808,10 @@ function scrollDown(force = false) {
 function onChannelEvent(event: LiveEvent) {
   const mine = (id: unknown) => !agent || id === agent.id;
   switch (event.type) {
+    case "conversation.session":
+      // A new session or an earlier one back, from here or from the app: the conversation is drawn again from it.
+      void redrawSession();
+      return;
     case "message.created": {
       const m = event.message as Message | undefined;
       if (m) addMessage(m);

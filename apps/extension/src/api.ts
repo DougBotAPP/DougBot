@@ -4,6 +4,7 @@
  * extension's origin, which the server accepts for the extensions named in `BROWSER_EXTENSION_IDS`. No app in a frame:
  * the panel is its own small screen for working in the browser.
  */
+import type { ConversationSession } from "../../../packages/client/src/conversation/types";
 
 export class ApiError extends Error {
   constructor(
@@ -125,6 +126,24 @@ export async function messagesOf(api: Api, orgId: string, channelId: string, lim
     `/organizations/${orgId}/channels/${channelId}/messages?limit=${limit}`,
   );
   return (out.messages ?? []).filter((m) => !m.threadId);
+}
+
+/** A conversation's sessions, current first (docs/adr/doug-0056-conversation-sessions.md). */
+export async function sessionsOf(api: Api, orgId: string, channelId: string): Promise<ConversationSession[]> {
+  const out = await api.get<{ sessions: ConversationSession[] }>(
+    `/organizations/${orgId}/channels/${channelId}/sessions`,
+  );
+  return out.sessions ?? [];
+}
+
+/** "Nova sessão": the agent starts from zero here, its memory stays. */
+export async function newSession(api: Api, orgId: string, channelId: string): Promise<void> {
+  await api.send("POST", `/organizations/${orgId}/channels/${channelId}/sessions`, {});
+}
+
+/** Brings an earlier session back as the current one (`null` is the conversation's first). */
+export async function reopenSession(api: Api, orgId: string, channelId: string, id: string | null): Promise<void> {
+  await api.send("PUT", `/organizations/${orgId}/channels/${channelId}/sessions/current`, { id: id ?? "first" });
 }
 
 export async function socketTicket(api: Api, orgId: string): Promise<string> {

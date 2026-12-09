@@ -21,6 +21,13 @@ const PATHS = {
   settings: ["M4 7h9", "M17 7h3", "M4 17h3", "M11 17h9", "M15 5v4", "M9 15v4"],
   mic: ["M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Z", "M6 11a6 6 0 0 0 12 0", "M12 17v3.5"],
   close: ["M7 7l10 10", "M17 7 7 17"],
+  // "Nova sessão": the app's pencil on a page.
+  compose: [
+    "M12 5H6.5A1.5 1.5 0 0 0 5 6.5v11A1.5 1.5 0 0 0 6.5 19h11a1.5 1.5 0 0 0 1.5-1.5V12",
+    "M17.5 4.5l2 2L13 13h-2v-2l6.5-6.5Z",
+  ],
+  // "Sessões anteriores": a clock going back.
+  history: ["M4.5 12a7.5 7.5 0 1 0 2.2-5.3", "M4.5 4.5v3.2h3.2", "M12 8.5V12l2.5 1.5"],
   globe: [
     "M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z",
     "M4 12h16",

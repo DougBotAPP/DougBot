@@ -608,5 +608,39 @@
         "content": "$2"
       }
     }
+  },
+  "sessionNew": {
+    "message": "New session"
+  },
+  "sessionEarlier": {
+    "message": "Earlier sessions"
+  },
+  "sessionNone": {
+    "message": "No earlier sessions yet."
+  },
+  "sessionUntitled": {
+    "message": "Untitled session"
+  },
+  "sessionMessage": {
+    "message": "$COUNT$ message",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sessionMessages": {
+    "message": "$COUNT$ messages",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sessionNotAllowed": {
+    "message": "Only people who can write in this conversation start a new session in it."
+  },
+  "sessionFailed": {
+    "message": "Couldn't switch sessions. Try again."
   }
 }

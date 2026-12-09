@@ -608,5 +608,39 @@
         "content": "$2"
       }
     }
+  },
+  "sessionNew": {
+    "message": "Nova sessão"
+  },
+  "sessionEarlier": {
+    "message": "Sessões anteriores"
+  },
+  "sessionNone": {
+    "message": "Nenhuma sessão anterior ainda."
+  },
+  "sessionUntitled": {
+    "message": "Sessão sem título"
+  },
+  "sessionMessage": {
+    "message": "$COUNT$ mensagem",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sessionMessages": {
+    "message": "$COUNT$ mensagens",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sessionNotAllowed": {
+    "message": "Só quem pode escrever nesta conversa começa uma nova sessão nela."
+  },
+  "sessionFailed": {
+    "message": "Não deu para mudar de sessão. Tente de novo."
   }
 }
