@@ -26,7 +26,7 @@ type PageStatusPayload =
       approveText: string;
       declineText: string;
     }
-  | { __dougbotPageStatus: 1; mode: "cursor"; x: number; y: number; label: string }
+  | { __dougbotPageStatus: 1; mode: "cursor"; x: number; y: number; label: string; press?: boolean }
   | { __dougbotPageStatus: 1; mode: "clear" };
 
 (() => {
@@ -441,8 +441,9 @@ type PageStatusPayload =
   let cursorBox: HTMLElement | null = null;
   let cursorWords: HTMLElement | null = null;
   let cursorFade: ReturnType<typeof setTimeout> | undefined;
+  let cursorTap: ReturnType<typeof setTimeout> | undefined;
 
-  function showCursor(x: number, y: number, label: string) {
+  function showCursor(x: number, y: number, label: string, press: boolean) {
     if (!cursorHost?.isConnected) {
       cursorHost = document.createElement("dougbot-cursor");
       cursorHost.setAttribute("popover", "manual");
@@ -452,13 +453,17 @@ type PageStatusPayload =
       const style = document.createElement("style");
       style.textContent = `
         .c { position: fixed; left: 0; top: 0; display: flex; align-items: flex-start; gap: 2px; opacity: 0;
-          transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease; will-change: transform; }
+          transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.12s ease; will-change: transform; }
+        .c::before { content: ""; position: absolute; left: -10px; top: -9px; width: 28px; height: 28px; border-radius: 50%;
+          border: 2px solid rgb(${GREEN}); opacity: 0; transform: scale(0.3); pointer-events: none; }
+        .c.tap::before { animation: tap 0.32s ease-out; }
+        @keyframes tap { 0% { opacity: 0.9; transform: scale(0.3); } 100% { opacity: 0; transform: scale(1.2); } }
         .c.on { opacity: 1; }
         .c svg { width: 34px; height: 34px; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.35)); }
         .w { margin-top: 24px; margin-left: -6px; padding: 5px 10px; border-radius: 999px; background: #0d0e0c; color: #fff;
           font: 600 12px/16px system-ui, -apple-system, "Segoe UI", sans-serif; white-space: nowrap;
           box-shadow: 0 0 0 1px rgba(${GREEN}, 0.55), 0 4px 14px rgba(0,0,0,0.3); }
-        @media (prefers-reduced-motion: reduce) { .c { transition: opacity 0.2s ease; } }
+        @media (prefers-reduced-motion: reduce) { .c { transition: opacity 0.12s ease; } .c.tap::before { animation: none; } }
       `;
       cursorBox = document.createElement("div");
       cursorBox.className = "c";
@@ -483,12 +488,22 @@ type PageStatusPayload =
       box.classList.add("on");
       box.style.transform = `translate(${Math.round(x - 4)}px, ${Math.round(y - 3)}px)`;
     });
+    // A ring where the click lands, as the glide ends: the moment the agent really presses there.
+    if (press) {
+      clearTimeout(cursorTap);
+      cursorTap = setTimeout(() => {
+        box.classList.remove("tap");
+        void box.offsetWidth;
+        box.classList.add("tap");
+      }, 160);
+    }
     clearTimeout(cursorFade);
     cursorFade = setTimeout(() => box.classList.remove("on"), 5000);
   }
 
   function hideCursor() {
     clearTimeout(cursorFade);
+    clearTimeout(cursorTap);
     cursorHost?.remove();
     cursorHost = null;
     cursorBox = null;
@@ -518,7 +533,7 @@ type PageStatusPayload =
       typeof msg.y === "number" &&
       typeof msg.label === "string"
     ) {
-      showCursor(msg.x, msg.y, msg.label.slice(0, 60));
+      showCursor(msg.x, msg.y, msg.label.slice(0, 60), msg.press === true);
     } else if (msg.mode === "clear") {
       hideCursor();
       unmount();

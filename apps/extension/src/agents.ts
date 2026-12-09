@@ -77,7 +77,10 @@ async function workerRpc<T = { ok: boolean; error?: string }>(
   return res as T;
 }
 
-const CURSOR_GLIDE_MS = 420;
+/** The glide's length, as `.c`'s transition in content/page-status.ts: quick, the click landing as it arrives. */
+const CURSOR_GLIDE_MS = 160;
+
+const PRESSES = new Set<TabAction["kind"]>(["click", "double_click", "right_click", "check", "uncheck"]);
 
 /** The words beside the agent's cursor on the page, by what it is about to do there. */
 const CURSOR_WORDS: Partial<Record<TabAction["kind"], string>> = {
@@ -96,7 +99,13 @@ export function createAgents(deps: Deps) {
   onPoint(async (tabId, at, kind) => {
     await workerRpc("page-status", {
       tabId,
-      payload: { mode: "cursor", x: at.x, y: at.y, label: t(CURSOR_WORDS[kind] ?? "cursorClick") },
+      payload: {
+        mode: "cursor",
+        x: at.x,
+        y: at.y,
+        label: t(CURSOR_WORDS[kind] ?? "cursorClick"),
+        press: PRESSES.has(kind),
+      },
     });
     await new Promise((r) => setTimeout(r, CURSOR_GLIDE_MS));
   });
