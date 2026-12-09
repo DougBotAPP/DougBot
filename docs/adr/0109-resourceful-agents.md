@@ -43,3 +43,20 @@ A second production case: asked to pull its owner's spend on one product from an
 ## Addendum (2026-11-03): no stop on a person-only step
 
 §4's blocker line ("a real blocker is only something a person must give: a code, a sign-in…") is replaced: a step only a person can do is handed to them with its request, then the agent goes on, and `untried` covers a stop on it while the means can hand it over. See ADR 0097, addendum 2026-11-03.
+
+## Addendum (2026-12-09): a long page is read in parts
+
+`web_fetch` gave the first 20,000 characters of a page and nothing after them: on documentation, a specification or a long article, what an agent was sent for was often past the cut, and asking again gave the same start. Reading the rest needed a browser or a guess.
+
+1. **A page that fits is given whole, as before.** A longer one gives its start and a map of its headings with their line numbers (`longPageText` in `packages/engine/src/page-parts.ts`), within the same 20,000 characters, with one line saying how to read the rest. The headings come from the HTML's `h1`–`h6` placed at their lines of the text, or from a Markdown page's `#` lines (Firecrawl's answers); a map too long for its room keeps the top levels and says how many more there are.
+2. **The same call reads any part:** `section` (a heading of the map, to the next heading of its level), `find` (the lines that say some words, accents and case aside, each with its number and the heading it is under) or `lines` (`"120-180"`), each within the same budget and saying where to go on when it is cut (`pagePart`). What isn't there says what is: the closest headings, or that nothing on the page says it.
+3. **The page is kept 15 minutes** for its parts (`ReadPages` in `web-tools.ts`), by workspace and address, at most 600,000 characters a page and 12 million in all, oldest out first: a part costs no second request and no second Firecrawl credit. Only a part reads the kept page; a plain `web_fetch` always reads the page again. Another server process reads it again, never a wrong part. What was cut from a page as hidden instructions stays cut: the kept text is the screened text.
+4. **The tool list stays as heavy as before:** the three inputs carry no prose (the long page's answer says how to use them), so every first-turn ceiling holds unchanged.
+5. **Measured** by `bun run eval:web-fetch` (`packages/engine/eval/web-fetch.ts`): nine questions on real pages, seven answered past a page's first 20,000 characters and two inside them, put to a real model whose only tool is `web_fetch`, with the tool as `origin/main` had it (taken from git) and as this change has it. On 2026-12-09, three runs of each question on two models of two providers:
+
+   | | answer past the first 20,000 characters (21 runs) | answer inside them (6 runs) |
+   | --- | --- | --- |
+   | Gemini 3.5 Flash-Lite, before → after | 0 right → 19 right, all grounded; 2.14M → 0.44M input tokens; 119 → 62 calls | 6 → 6 right; 80k → 62k tokens; 9 → 13 calls |
+   | GPT-6.1 Terra, before → after | 6 right (4 grounded) → 21 right, all grounded; 1.65M → 23k input tokens; 114 → 27 calls | 6 → 6 right; 35k → 7k tokens; 6 → 6 calls |
+
+   "Grounded" is a right answer whose fact was in what the tool returned; the old tool's right answers came from memory or from other pages the model opened. Before the change, a model sent for a fact past the cut read the same start again until its turns ran out. The weaker model sometimes searches once or twice more on a page whose answer is at its start (the 9 → 13 calls), with fewer tokens; wall time, read through busy public APIs, moved with their load and isn't a measure here. Gemini 4 Hydrogen ran out of its key's quota during the run and is not counted.
