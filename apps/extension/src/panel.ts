@@ -1344,6 +1344,7 @@ function addMessage(m: Message) {
   } else {
     ui.list.append(node);
   }
+  keepTrailLast();
   scrollDown();
 }
 
@@ -1402,6 +1403,7 @@ function onChannelEvent(event: LiveEvent) {
         const node = el("div", { className: "msg msg--agent msg--live" });
         withWho(node);
         ui.list.append(node);
+        keepTrailLast();
         state.draft = { runId: event.runId as string, node };
       }
       const who = state.draft.node.querySelector(".who");
@@ -1483,6 +1485,12 @@ function startTrail(): Trail | null {
   state.trail = { node, head, steps, words: [] };
   scrollDown();
   return state.trail;
+}
+
+/** While the agent works, its steps card stays under the newest message: what it said first, then what it is doing. */
+function keepTrailLast() {
+  const trail = state.trail;
+  if (trail && ui.list && trail.node.nextElementSibling) ui.list.append(trail.node);
 }
 
 function addStep(words: string) {
