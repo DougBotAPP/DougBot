@@ -65,6 +65,9 @@ describe("what thinks, in one sentence", () => {
     "aiAccounts.connect.codex": "ChatGPT",
     "brain.line.chatgptAuto": "Plano do ChatGPT",
     "brain.line.on": "{{line}} no {{computer}}",
+    "brain.line.gemini": "{{model}} pelo plano do Gemini",
+    "aiAccounts.connect.antigravity": "Gemini",
+    "agentPage.work.brain.efforts.high": "Alto",
   };
   const t = ((key: string, o: Record<string, string> = {}) =>
     (WORDS[key] ?? key).replace(/\{\{(\w+)\}\}/g, (_, k: string) => o[k] ?? "")) as unknown as TFunction;
@@ -101,6 +104,15 @@ describe("what thinks, in one sentence", () => {
       mark: "opencode",
     });
     expect(brainLine(t, { kind: "codex", model: "auto" }, "").text).toBe("Plano do ChatGPT");
+    // A Gemini slug with its level in the name reads as the model and that level, never the slug.
+    expect(brainLine(t, { kind: "antigravity", model: "gemini-4-neon-high", computer: "MacBook" }, "")).toMatchObject({
+      text: "Gemini 4 Neon Alto pelo plano do Gemini",
+      short: "Gemini · Gemini 4 Neon",
+      level: "high",
+    });
+    expect(
+      brainLine(t, { kind: "antigravity", model: "gemini-4-neon", computer: "MacBook" }, "").level,
+    ).toBeUndefined();
     const two = [{ brain: { computer: "MacBook" } }, { brain: { computer: "Servidor" } }];
     expect(brainLine(t, { kind: "claude_code", model: "Sonnet", computer: "MacBook" }, "", { agents: two }).text).toBe(
       "Sonnet pelo plano do Claude no MacBook",

@@ -74,10 +74,12 @@ export function LabModelPickerButton({ agent, className }: { agent: Agent; class
   // it keeps "<AI>/<model>", so the AI is still named. The full line stays in its tip and label.
   const words = pillWords(thinks.short, thinks.mark ? providerLabel(thinks.mark) : null, t("brain.auto.label"));
   const view = brain.data;
+  // A Gemini slug's own level is the effort that runs ("Gemini 4 Neon Alto"), never the stored one (`brainLine`).
   const effort =
-    view && !isAuto(view.brain === "model" ? agent.model : view.model) ? effortOf(view.brain, view.effort) : null;
+    thinks.level ??
+    (view && !isAuto(view.brain === "model" ? agent.model : view.model) ? effortOf(view.brain, view.effort) : null);
   const effortText = effort ? t(`agentPage.work.brain.efforts.${effort}`) : null;
-  const named = [thinks.text, effortText].filter(Boolean).join(" · ");
+  const named = [thinks.text, thinks.level ? null : effortText].filter(Boolean).join(" · ");
   const face = (
     <>
       {thinks.mark ? <ProviderLogo id={thinks.mark} size="xs" /> : <BrainIcon kind={thinks.kind} size={14} />}
