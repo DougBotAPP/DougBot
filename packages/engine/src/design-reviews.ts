@@ -1,6 +1,7 @@
 import { and, type Database, eq, isNull, schema } from "@dougbot/db";
 import { type ArtifactActor, createFileArtifact, storedFileOfArtifact } from "./artifacts";
 import { caches, cachesEnabled } from "./cache";
+import { placeOnBoard } from "./design-board";
 import { checkDesignPage, type DesignFinding, findingLines } from "./design-check";
 import { DESIGN_EDITS, editDesign } from "./design-edit";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
@@ -97,6 +98,8 @@ export interface SendDesignInput {
   card?: string;
   /** What the check already found on this very page (an edit made here measured it): it isn't measured again. */
   checked?: DesignFinding[];
+  /** Another review of the agent's this piece is an option of: it goes beside it on that piece's canvas. */
+  optionOf?: string;
 }
 
 /** The agent sends a design piece for review, or its next version. */
@@ -104,7 +107,13 @@ export async function sendDesignForReview(
   deps: VideoReviewDeps,
   ctx: Pick<ToolContext, "orgId" | "agentId" | "runId" | "channelId" | "threadRootId" | "triggerMessageId">,
   input: SendDesignInput,
-): Promise<{ review: VideoReviewSummary; link: string; created: boolean; findings: DesignFinding[] }> {
+): Promise<{
+  review: VideoReviewSummary;
+  link: string;
+  created: boolean;
+  findings: DesignFinding[];
+  board: string | null;
+}> {
   const actor: ArtifactActor = {
     type: "agent",
     agentId: ctx.agentId,
@@ -121,6 +130,18 @@ export async function sendDesignForReview(
     const file = await storedFileOfArtifact(deps.artifacts, actor, ctx.orgId, id);
     if (!PICTURE_NAME.test(file.name)) {
       throw new ValidationError(`${file.name} is not a picture (.png, .jpg, .webp)`, "video_review.not_picture");
+    }
+  }
+  if (input.optionOf) {
+    if (input.reviewId) {
+      throw new ValidationError("A next version goes with review_id alone, not option_of", "video_review.option_of");
+    }
+    const [first] = await deps.db
+      .select({ agentId: videoReviews.agentId, medium: videoReviews.medium })
+      .from(videoReviews)
+      .where(and(eq(videoReviews.orgId, ctx.orgId), eq(videoReviews.id, input.optionOf)));
+    if (!first || first.agentId !== ctx.agentId || first.medium !== "design") {
+      throw new ValidationError("option_of must be a design review you sent", "video_review.option_of");
     }
   }
   const html = input.sourceArtifactId ? await checkSource(deps, actor, ctx.orgId, input.sourceArtifactId) : null;
@@ -220,6 +241,10 @@ export async function sendDesignForReview(
       },
     ).catch(() => {});
   }
+  // Every version and option side by side on the piece's canvas; never what holds a review back.
+  const board = await placeOnBoard(deps, ctx.orgId, reviewId, { optionOf: input.optionOf, runId: ctx.runId }).catch(
+    () => null,
+  );
   const [review] = await reviewSummaries(deps.db, ctx.orgId, [reviewId]);
   if (!review) throw new Error("design review not found after send");
   return {
@@ -227,6 +252,7 @@ export async function sendDesignForReview(
     link: deps.publicUrl.replace(/\/+$/, "") + reviewPath(ctx.orgId, review.id),
     created,
     findings,
+    board: board?.link ?? null,
   };
 }
 
@@ -264,7 +290,7 @@ function sendDesignTool(deps: VideoReviewDeps): ToolDefinition {
   return {
     name: SEND_DESIGN_FOR_REVIEW_TOOL,
     description:
-      'Send a design piece you made (a post, a carousel, a cover, a thumbnail) for the team\'s review: they see the slides, pin notes on a point of a slide, can open the piece in the editor and fix things by hand (move, resize, rewrite, swap a photo), and approve it or ask for changes; the answer comes back to this conversation with every note, its slide and point, and the page to work from. `pages`: the slides as pictures (PNG or JPG at the final size), one file per slide, in order, uploaded here first with `upload_file` (attach: false); never one sheet with every slide side by side. `source_artifact_id`: the HTML the slides were drawn from, so people can edit it: one file, every photo, logo and font inlined as data: URLs (nothing loaded by address), each slide a `<section class="slide">` (or `data-slide`) at its final size, and each thing someone may want to move or change marked `data-layer="Name"` (title, photo, logo, button...). The page is checked as drawn before the team sees it: a text cut at the slide\'s edge or hidden in its box, text that can\'t be read on its background, or slides that don\'t match the pictures come back to you to fix (mark an element `data-check="off"` when that is on purpose, like a word bleeding off the edge), and smaller points come back with the link. For the next version after changes were asked, pass its `review_id`: never open a second review for the same piece. `note` says in a line what it is or what changed. Then post the link this answers with to the people who review, in your reply: the conversation shows it as the post itself (the client\'s profile, the slides to swipe, Aprovar and Pedir ajuste), so the slides need no other file on the reply. When someone asked you for the piece (a person or another agent), give them the link: whoever passes the piece on posts that same link.',
+      "Send a design piece you made (a post, a carousel, a cover, a thumbnail) for the team's review: they see the slides, pin notes on a point of a slide, can open the piece in the editor and fix things by hand (move, resize, rewrite, swap a photo), and approve it or ask for changes; the answer comes back to this conversation with every note, its slide and point, and the page to work from. `pages`: the slides as pictures (PNG or JPG at the final size), one file per slide, in order, uploaded here first with `upload_file` (attach: false); never one sheet with every slide side by side. `source_artifact_id`: the HTML the slides were drawn from, so people can edit it: one file, every photo, logo and font inlined as data: URLs (nothing loaded by address), each slide a `<section class=\"slide\">` (or `data-slide`) at its final size, and each thing someone may want to move or change marked `data-layer=\"Name\"` (title, photo, logo, button...). The page is checked as drawn before the team sees it: a text cut at the slide's edge or hidden in its box, text that can't be read on its background, or slides that don't match the pictures come back to you to fix (mark an element `data-check=\"off\"` when that is on purpose, like a word bleeding off the edge), and smaller points come back with the link. For the next version after changes were asked, pass its `review_id`: never open a second review for the same piece. Two or three directions for one piece are separate reviews: send the first, then each other one with `option_of` set to the first review's review_id; they sit side by side on one canvas and approving one sets the others aside. `note` says in a line what it is or what changed. Then post the link this answers with to the people who review, in your reply: the conversation shows it as the post itself (the client's profile, the slides to swipe, Aprovar and Pedir ajuste), so the slides need no other file on the reply. When someone asked you for the piece (a person or another agent), give them the link: whoever passes the piece on posts that same link.",
     scope: "",
     inputSchema: {
       type: "object",
@@ -281,6 +307,12 @@ function sendDesignTool(deps: VideoReviewDeps): ToolDefinition {
         client: { type: "string", maxLength: 80, description: "The client it is for." },
         note: { type: "string", maxLength: 2000 },
         review_id: { type: "string", minLength: 36, maxLength: 36 },
+        option_of: {
+          type: "string",
+          minLength: 36,
+          maxLength: 36,
+          description: "A review you sent that this piece is another option of (a different direction, not a fix).",
+        },
         brief: REVIEW_BRIEF_SCHEMA,
         links: REVIEW_LINKS_SCHEMA,
         channel: REVIEW_CHANNEL_SCHEMA,
@@ -301,6 +333,7 @@ function sendDesignTool(deps: VideoReviewDeps): ToolDefinition {
           client: toolText(input.client) || undefined,
           note: toolText(input.note) || undefined,
           reviewId: toolText(input.review_id) || undefined,
+          optionOf: toolText(input.option_of) || undefined,
           brief: toolText(input.brief) || undefined,
           links: input.links,
           channel: toolText(input.channel) || undefined,
@@ -313,6 +346,7 @@ function sendDesignTool(deps: VideoReviewDeps): ToolDefinition {
             `${sent.created ? "In review" : `Version ${sent.review.version} in review`}: "${sent.review.title}" ` +
             `(review_id ${sent.review.id}). Link: ${sent.link}\n` +
             "Post this link where the piece is delivered (and give it to whoever asked for it, to pass on): the conversation shows it as the post, slides and all." +
+            boardLine(sent.board) +
             (sent.findings.length > 0
               ? `\nWorth a look before the team does (send a next version with review_id if you change something):\n${findingLines(sent.findings)}`
               : ""),
@@ -326,6 +360,13 @@ function sendDesignTool(deps: VideoReviewDeps): ToolDefinition {
       }
     },
   };
+}
+
+/** The canvas of the piece's versions and options, for the agent to give when the team compares them. */
+function boardLine(link: string | null): string {
+  return link
+    ? `\nEvery version and option of this piece sits side by side on its canvas: ${link} (give it when the team compares directions or versions; it is no substitute for the review link).`
+    : "";
 }
 
 const STYLE_SCHEMA = {
@@ -402,6 +443,7 @@ function editDesignTool(deps: VideoReviewDeps): ToolDefinition {
             `Version ${sent.review.version} in review: "${sent.review.title}" (review_id ${sent.review.id}), ` +
             `${edited.pages.length} slide${edited.pages.length === 1 ? "" : "s"}. Link: ${sent.link}\n` +
             "Post this link where the piece is delivered, as with send_design_for_review." +
+            boardLine(sent.board) +
             (sent.findings.length > 0 ? `\nWorth a look before the team does:\n${findingLines(sent.findings)}` : ""),
           data: { reviewId: sent.review.id, version: sent.review.version },
         };

@@ -144,3 +144,27 @@ by hand in the editor could be lost in the rewrite. The server's browser that ch
    through `sendDesignForReview` with the check it already made (`checked`).
 4. **Offered where it works.** The tool is offered only where the server's browser can work on pages
    (`ServerBrowser.pageWork`), beside `send_design_for_review`, which stays for a new layout or a new piece.
+
+## Addendum 2026-12-09, part 3: a canvas of the piece's versions and options
+
+A piece reached the team one version at a time: comparing v1 with v3, or two directions for the same post, meant
+opening reviews side by side by hand. Every design piece now also lives on a live canvas (ADR 0196), where its
+versions and options sit next to each other.
+
+1. **One canvas a piece, made with its first version.** `placeOnBoard` (`packages/engine/src/design-board.ts`) makes a
+   canvas file in the review's conversation (`"<title> — quadro"`) the first time a version arrives, and keeps where the
+   piece sits on it in `video_reviews.board` (the file, its column's left edge, each version's frame). Each version the
+   agent sends (by `send_design_for_review` or `edit_design`) becomes a frame named `<title> · vN — <note>` holding its
+   slides as the canvas's own pictures, `BOARD_SLIDE_W` wide in rows of `BOARD_ROW`, under whatever sits across its
+   column. A version a person saved in the editor has no pictures and is not placed.
+2. **Options are columns.** `send_design_for_review` takes `option_of`: another design review the same agent sent. The
+   new review goes on that review's canvas, in a column past everything on it. Reviews on one canvas are options of
+   one piece; `option_of` with `review_id` is refused, since a next version is not another direction.
+3. **Approving one sets the others aside.** When a design piece is approved, `settleBoardOptions` archives every other
+   option on its canvas still in review or with changes asked (`archived_reason` `other_option`, an audit row each),
+   fills the approved version's frame with the palette's soft green and marks its name with ✓, and fills the set-aside
+   frames with the palette's gray, colors the dark theme swaps for its own tones.
+4. **Never what holds a review back.** A server without live files, a slide that can't be read, or a canvas that
+   can't be written leaves the review as it was sent; the tool's answer names the canvas when there is one, for the
+   agent to give when the team compares versions or directions. The canvas is an ordinary Drive file: people note,
+   draw and move things on it, and placement finds room around what they did.

@@ -18,6 +18,7 @@ import { and, asc, type Database, desc, eq, inArray, isNull, schema, sql } from 
 import { type ArtifactActor, type ArtifactDeps, storedFileOfArtifact } from "./artifacts";
 import { rangePart } from "./byte-range";
 import { requireChannelAccess } from "./channels";
+import { settleBoardOptions } from "./design-board";
 import type { PageMeasurer } from "./design-check";
 import {
   afterApproveOf,
@@ -30,6 +31,7 @@ import {
 import { decidePersonVideo, POST_CAPTION_CHARS } from "./editor-delivery";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
 import { lightKey } from "./file-reader";
+import type { LiveDocs } from "./live/docs";
 import { postPersonMessage } from "./messages";
 import { getMembership, requireActiveMembership } from "./organizations";
 import { enqueue } from "./outbox";
@@ -113,6 +115,8 @@ export interface VideoReviewDeps {
   whatsapp?: Pick<WhatsAppDeps, "db" | "gateway" | "keyWrappers"> | null;
   /** Measures a design piece's page before review (the server's browser, doug-0010 addendum 2026-12-09); absent: unchecked. */
   pageMeasurer?: PageMeasurer | null;
+  /** Live files (ADR 0196): each design piece's canvas of versions and options (doug-0010, 2026-12-09 part 3); absent: none. */
+  live?: LiveDocs | null;
 }
 
 /** The job that makes a version's light copy, in the background after it arrives. */
@@ -1631,7 +1635,7 @@ export function decisionShown(input: Pick<Parameters<typeof decisionMessage>[0],
  * this person, in the conversation the video came from, which starts the agent's work on it.
  */
 export async function decideVideoReview(
-  deps: Pick<VideoReviewDeps, "db" | "pubsub" | "portal">,
+  deps: Pick<VideoReviewDeps, "db" | "pubsub" | "portal" | "live">,
   userId: string,
   orgId: string,
   reviewId: string,
@@ -1839,6 +1843,8 @@ export async function decideVideoReview(
   }
   if (input.decision === "approve") {
     await putApprovedOnCard(deps, orgId, review.id, userId, { caption: approvedCaption || undefined });
+    // One option of a piece approved: the others still open are set aside, on the canvas too (doug-0010, part 3).
+    if (review.medium === "design") await settleBoardOptions(deps, userId, orgId, review.id).catch(() => []);
     if (review.medium === "design" && design?.coverForVideo && designPages.length === 1 && designPages[0]) {
       await attachApprovedCoverToVideo(deps.db, orgId, review, designPages[0].artifactId).catch(() => {});
     }

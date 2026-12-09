@@ -71,6 +71,12 @@ export const videoReviews = pgTable(
     final: jsonb().$type<Record<string, unknown>>(),
     /** The portal's version numbers of the post and the review's version each one is (`{ "1": 2 }`). */
     portalVersions: jsonb().$type<Record<string, number>>().notNull().default({}),
+    /**
+     * The canvas where every version and option of a design piece sits side by side (doug-0010, addendum 2026-12-09
+     * part 3): its file, the column's left edge, and each version's frame. Reviews on one canvas are options of one
+     * piece. Null: not placed (a video, or a server without live files).
+     */
+    board: jsonb().$type<DesignBoardRef>(),
     /** The newest version's number. */
     version: integer().notNull().default(1),
     decidedBy: text().references(() => users.id, { onDelete: "set null" }),
@@ -93,6 +99,13 @@ export interface ReviewPost {
   captionOk?: boolean;
 }
 export type ReviewMedium = "video" | "design";
+
+/** Where a design piece sits on its canvas: the live file, its column's left edge, each version's frame id. */
+export interface DesignBoardRef {
+  fileId: string;
+  x: number;
+  frames: Record<string, string>;
+}
 /** One slide of a design version: a picture file (an artifact), in order. */
 export interface DesignPage {
   artifactId: string;

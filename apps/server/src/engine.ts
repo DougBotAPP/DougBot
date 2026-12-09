@@ -698,6 +698,8 @@ export function buildEngine(o: EngineOptions) {
     },
   };
   const live = createLiveDocs(liveDeps);
+  // Each design piece's canvas of versions and options (doug-0010, addendum 2026-12-09 part 3).
+  videoReviews.live = live;
   // Live files' downloads as Excel, PowerPoint, CSV and PDF, versions included (ADR 0198).
   setLiveExporter(officeLiveExporter);
   const workspaceComputer =

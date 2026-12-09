@@ -485,6 +485,8 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "video_reviews" ADD COLUMN IF NOT EXISTS "task_part" integer`,
   // Why a review was archived automatically (docs/adr/doug-0010-design-review.md: `files_removed` when all files were trashed).
   `ALTER TABLE "video_reviews" ADD COLUMN IF NOT EXISTS "archived_reason" text`,
+  // A design piece's canvas of versions and options (docs/adr/doug-0010-design-review.md, addendum 2026-12-09 part 3).
+  `ALTER TABLE "video_reviews" ADD COLUMN IF NOT EXISTS "board" jsonb`,
   `ALTER TABLE "video_review_notes" ADD COLUMN IF NOT EXISTS "author_name" text`,
   `ALTER TABLE "video_review_notes" ADD COLUMN IF NOT EXISTS "external_id" text`,
   `ALTER TABLE "video_review_notes" ADD COLUMN IF NOT EXISTS "from_client" boolean NOT NULL DEFAULT false`,
