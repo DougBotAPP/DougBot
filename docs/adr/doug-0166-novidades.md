@@ -11,9 +11,10 @@ and it listed commit subjects that say nothing to the people who use the app.
 ## Decision
 
 1. **No deploy writes into a conversation.** What changed is not a message from anyone.
-2. **Novidades lives under the rail's "…"**, beside Ajuda: a dialog of cards grouped by day, each with an icon, its
-   kind (Novo, Melhorou, Corrigido), a title and one or two sentences in the reader's words, an example (what the person
-   says, what happens) where one helps, and "Experimentar" when it has a page.
+2. **Novidades lives under the rail's "…"**, beside Ajuda: a quiet list grouped by day, each change one row: its icon
+   and title on one line with its kind (Novo, Melhorou, Corrigido) at the end, one short sentence, and where it helps
+   what the person would say to use it, plus "Abrir" when it has a page. Short by rule: a body of at most 90
+   characters, a title of at most 48.
 3. **Written by hand**, in Portuguese and English, in `CHANGELOG` (`packages/client/src/lib/changelog.ts`), newest
    first, when a change reaches people. Never a commit subject, a pull request's number or a hash
    (`packages/client/test/changelog.test.ts` holds it).

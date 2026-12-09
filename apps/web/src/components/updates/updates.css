@@ -1,5 +1,6 @@
-/* Novidades (docs/adr/doug-0166-novidades.md): days, each a list of cards. A card is its icon and kind on one line,
-   then the title, the words and the example full width under them (rule 4: the tile owns no column). */
+/* Novidades (docs/adr/doug-0166-novidades.md): a quiet list, not cards. Each day a small heading, each change a row:
+   its icon as a glyph of the title's line and its kind at the line's end, then one sentence and, where there is one,
+   what the person would say, full width under it (rule 4: the icon owns no column). Rows part by a hairline. */
 .updates {
   display: flex;
   flex-direction: column;
@@ -8,46 +9,36 @@
 .updates__day {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
 }
 .updates__date {
-  margin: 0;
-  font-size: var(--text-sm);
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-xs);
   font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
   color: var(--muted);
 }
 .updates__list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.updates__card {
+.updates__row {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--card-pad, var(--space-4));
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--raised);
+  align-items: flex-start;
+  gap: var(--space-1);
+  padding: var(--space-3) 0;
 }
-.updates__head {
+.updates__row + .updates__row {
+  border-top: 1px solid var(--line);
+}
+.updates__line {
   display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-.updates__tile {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: var(--control-h-sm);
-  height: var(--control-h-sm);
-  border-radius: var(--radius-sm);
-  background: var(--agent-soft);
-  color: var(--ink);
+  align-self: stretch;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
 }
 .updates__title {
   margin: 0;
@@ -55,43 +46,51 @@
   font-weight: 600;
   color: var(--ink);
 }
+.updates__title > .ac-icon {
+  margin-inline-end: var(--space-2);
+  color: var(--muted);
+}
+.updates__kind {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+.updates__kind::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--line-strong);
+}
+.updates__kind[data-kind="new"]::before {
+  background: var(--ok);
+}
+.updates__kind[data-kind="fixed"]::before {
+  background: var(--info);
+}
 .updates__body {
   margin: 0;
   color: var(--ink2);
 }
 .updates__example {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  border-radius: var(--radius-md);
-  background: var(--sunken);
-}
-.updates__ask,
-.updates__result {
-  margin: 0;
-}
-.updates__ask {
-  font-style: italic;
-  color: var(--ink);
-}
-.updates__result {
-  display: flex;
-  gap: var(--space-2);
-  color: var(--ink2);
-}
-.updates__result > .ac-icon {
-  flex-shrink: 0;
-  margin-top: calc(0.5lh - 7px);
-  color: var(--ok);
-}
-.updates__who {
   display: block;
-  font-size: var(--text-xs);
-  font-style: normal;
-  font-weight: 600;
+  margin-top: var(--space-1);
+  padding-inline-start: var(--space-3);
+  border-inline-start: 2px solid var(--line-strong);
+  font-style: italic;
   color: var(--muted);
 }
-.updates__acts {
-  display: flex;
+.updates__example::before {
+  content: "“";
+}
+.updates__example::after {
+  content: "”";
+}
+.updates__try.ac-link {
+  gap: 2px;
+  font-size: var(--text-sm);
+  font-weight: 500;
 }

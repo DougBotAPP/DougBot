@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { CHANGELOG, changesByDay, changeWords, unseenChanges } from "../src/lib/changelog";
+import { CHANGE_BODY_MAX, CHANGELOG, changesByDay, changeWords, unseenChanges } from "../src/lib/changelog";
 
 // Novidades are written for people (docs/adr/doug-0166-novidades.md): never commit words, numbers or hashes.
 const MACHINE_WORDS = /#\d+|\b[0-9a-f]{7,40}\b|\b(feat|fix|chore|refactor|test)(\(|:)|\bcommit\b|;|—|\bPR\b/;
@@ -15,9 +15,12 @@ describe("changelog", () => {
   test("every entry speaks both languages in people's words", () => {
     for (const e of CHANGELOG) {
       for (const words of [e.pt, e.en]) {
-        const all = [words.title, words.body, words.example?.ask ?? "", words.example?.result ?? ""].join("\n");
+        const all = [words.title, words.body, words.example ?? ""].join("\n");
         expect(words.title.length).toBeGreaterThan(0);
         expect(words.body.length).toBeGreaterThan(0);
+        // Short: one sentence, no wall of text.
+        expect(`${e.id}: ${words.body.length <= CHANGE_BODY_MAX}`).toBe(`${e.id}: true`);
+        expect(`${e.id}: ${words.title.length <= 48}`).toBe(`${e.id}: true`);
         expect(`${e.id}: ${all.match(MACHINE_WORDS)?.[0] ?? ""}`).toBe(`${e.id}: `);
       }
       if (e.where) expect(e.where.startsWith("/")).toBe(true);
