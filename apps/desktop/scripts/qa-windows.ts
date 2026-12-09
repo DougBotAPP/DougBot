@@ -378,6 +378,27 @@ function launch(): Promise<Run> {
   })();
 }
 
+/** O texto do "Copiar os detalhes" do app (notas do servidor daqui: reinícios, sobras, saídas). */
+async function appNotes(port: number): Promise<string> {
+  for (const win of await windowsOf(port)) {
+    if (win.label !== "app:popover" && win.label !== "app:prefs") continue;
+    const session = new Session(win.target);
+    try {
+      await session.open();
+      const text = await session.evaluate(
+        "window.__dougbotElectron.invoke('local_server_diagnostics').catch((e) => '(refused) ' + e)",
+        15_000,
+      );
+      if (typeof text === "string") return text;
+    } catch {
+      // Segue.
+    } finally {
+      session.close();
+    }
+  }
+  return "";
+}
+
 /** Fecha o app como o menu faria (`quit_app`), com SIGTERM se o popover não responder. */
 async function quit(run: Run): Promise<boolean> {
   const gone = new Promise<boolean>((done) => run.child.once("exit", () => done(true)));
@@ -772,9 +793,11 @@ async function reopen(
   await shoot(session, scenarios.id, `abertura: ${label}`);
   r.console.push(...session.takeConsole());
   const log = readWindowLog().split("\n").filter(Boolean);
-  const tookOver = log.some((l) => /stopping a server left running from this folder/.test(l));
+  const notes = await appNotes(again.port);
+  const tookOver = /stopping a server left running from this folder/.test(notes);
   const data = {
     ...before,
+    notes,
     launchToFirstPaint: painted,
     paintedHow: paintedSecond?.how ?? null,
     tookOverLeftover: tookOver,
@@ -1344,27 +1367,12 @@ async function shootFromAny(port: number, name: string, note: string): Promise<v
 }
 
 // As anotações do próprio app (o que o `Copy details` mostra: o servidor daqui, reinícios, saídas) e o log do servidor.
-let appNotes = "";
 try {
-  for (const win of await windowsOf(run?.port ?? 0)) {
-    if (win.label !== "app:popover") continue;
-    const session = new Session(win.target);
-    try {
-      await session.open();
-      const text = await session.evaluate(
-        "window.__dougbotElectron.invoke('local_server_diagnostics').catch((e) => '(refused) ' + e)",
-        15_000,
-      );
-      if (typeof text === "string") appNotes = text;
-    } finally {
-      session.close();
-    }
-    break;
-  }
+  const notes = await appNotes(run?.port ?? 0);
+  if (notes) writeFileSync(join(outDir, "app-diagnostics.txt"), notes);
 } catch {
   // Sem anotações.
 }
-if (appNotes) writeFileSync(join(outDir, "app-diagnostics.txt"), appNotes);
 try {
   const serverLog = readFileSync(join(home, ".agentes", "logs", "server.log"), "utf8");
   writeFileSync(join(outDir, "server.log"), serverLog.slice(-200_000));
