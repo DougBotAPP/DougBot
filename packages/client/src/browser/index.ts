@@ -2,8 +2,9 @@ import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tansta
 import { useEffect, useState } from "react";
 import { useApi } from "../api/context";
 import { keys } from "../api/keys";
-import type { AgentBrowserSettings, BrowserHandoff, DesktopStatus, PageTarget, ScreenKind } from "../api/types";
+import type { Agent, AgentBrowserSettings, BrowserHandoff, DesktopStatus, PageTarget, ScreenKind } from "../api/types";
 import { can } from "../lib/permissions";
+import { isRightHand } from "../lib/right-hand-id";
 import { screenId } from "../lib/seat";
 import { useSeat, useSeatFor } from "../lib/seat-context";
 import { isBlankPage } from "../lib/sites";
@@ -89,6 +90,13 @@ export function handoffIsMine(
 /** A tool of one of the agent's screens: its browser (`browser_open`, …) or its desktop (`desktop_do`, …). */
 export const isScreenTool = (tool: string | null | undefined, screen: ScreenKind) =>
   Boolean(tool?.replace(/^mcp__agentes__/, "").startsWith(`${screen}_`));
+
+/**
+ * Whether an agent's browser has a live view. The right hand's is a different browser for each person (ADR 0175), so
+ * the server streams none of it (`watch` in `packages/engine/src/browser/live.ts` answers `no_computer`): its card shows
+ * its steps, and its desktop where the browser runs on one, never a page saying it has no computer.
+ */
+export const hasLiveBrowser = (agent: Pick<Agent, "builtin"> | null | undefined) => !isRightHand(agent);
 
 /** A tool of the agent browser (`browser_open`, `browser_click`, …). */
 export const isBrowserTool = (tool: string | null | undefined) => isScreenTool(tool, "browser");

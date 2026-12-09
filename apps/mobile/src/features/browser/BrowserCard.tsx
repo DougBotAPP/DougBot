@@ -5,6 +5,7 @@ import {
   browserFrameDataUrl,
   browserSteps,
   type DesktopViewState,
+  hasLiveBrowser,
   isOpenHandoff,
   type LiveRun,
   profileLiveKey,
@@ -126,6 +127,9 @@ export function BrowserCard({
   const name = profile?.name ?? agent?.name ?? "";
   const g = genderOf(name);
   const color = agentLook(agent).color;
+  // The right hand's browser is each person's own and has no live view: its card is its steps (and its screen, when
+  // its browser is on one), never a page saying it has no computer.
+  const liveView = Boolean(profile) || hasLiveBrowser(agent);
   // A take over has no message of its own: the agent's open request, while this card is open.
   const ofAgent = useAgentBrowserHandoff(orgId, agentId, open && !given && !profile);
   const handoff = given ?? (ofAgent.data && isOpenHandoff(ofAgent.data) ? ofAgent.data : null);
@@ -161,6 +165,7 @@ export function BrowserCard({
   const live = useLiveConnection(
     profile ? profileLiveKey(profile.id) : agentId,
     framesWanted({
+      live: liveView,
       watching,
       profile: Boolean(profile),
       holding,
@@ -454,7 +459,7 @@ export function BrowserCard({
       ) : null}
       {open ? (
         <>
-          {onScreen ? null : (
+          {onScreen || !liveView ? null : (
             <View
               style={[
                 styles.page,

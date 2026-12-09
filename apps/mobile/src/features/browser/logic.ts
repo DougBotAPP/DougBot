@@ -151,12 +151,15 @@ export const skyBehind = (note: PageNote) => note.say === "closed" || note.say =
 /**
  * Whether the card watches its browser's frames. Not while it shows the agent's whole screen (ADR 0058 §7), so the
  * computer's screencast isn't kept running for nobody, nor before the screen's status says which: the person in
- * control always does, since their watch keeps their control.
+ * control always does, since their watch keeps their control. Never where there is no live view at all (the right
+ * hand's browser, `hasLiveBrowser`): the server would only answer that the agent has no computer.
  */
 export const framesWanted = (o: {
+  /** The browser has a live view (`hasLiveBrowser`, or a shared profile's). */
+  live: boolean;
   watching: boolean;
   profile: boolean;
   holding: boolean;
   settled: boolean;
   desktop: boolean;
-}) => (o.watching || o.profile) && (o.holding || (o.settled && !o.desktop));
+}) => o.live && (o.watching || o.profile) && (o.holding || (o.settled && !o.desktop));
