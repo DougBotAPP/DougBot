@@ -9,13 +9,26 @@ let noticeAt: number | null = null;
 /** A click on that notification brings the app forward within this long. */
 const NOTICE_OPENS_FOR_MS = 30_000;
 
+/**
+ * Notifications on screen, held until they go: one the garbage collector takes loses its click (Windows keeps the
+ * toast in the Action Center, where a click then does nothing).
+ */
+const showing = new Set<import("electron").Notification>();
+
 /** Shows a system notification; nothing where the system has none or it is refused. */
 export async function systemNotify(title: string, body: string, onClick?: () => void): Promise<void> {
   try {
     const { Notification } = await import("electron");
     if (!Notification.isSupported()) return;
     const notification = new Notification({ title, body });
-    if (onClick) notification.on("click", onClick);
+    showing.add(notification);
+    const done = () => showing.delete(notification);
+    notification.on("click", () => {
+      done();
+      onClick?.();
+    });
+    notification.on("close", done);
+    notification.on("failed", done);
     notification.show();
   } catch {
     // Outside Electron (a test), or the system refused: nothing is shown.

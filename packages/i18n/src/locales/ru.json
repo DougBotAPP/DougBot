@@ -31,6 +31,8 @@
     "signedOut": "Сеанс завершён. Войдите снова, чтобы продолжить.",
     "newVersion": "Вышла новая версия DougBot.",
     "reload": "Перезагрузить",
+    "downloadedIn": "Сохранено в {{folder}}",
+    "showInFolder": "Показать в папке",
     "updateTitle": "Обновление готово",
     "updateNews": "Новое",
     "updateShowAll": "Показать все ({{count}})",

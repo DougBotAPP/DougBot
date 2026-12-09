@@ -31,6 +31,8 @@
     "signedOut": "Tu sesión terminó. Inicia sesión de nuevo para continuar.",
     "newVersion": "Hay una nueva versión de DougBot.",
     "reload": "Recargar",
+    "downloadedIn": "Guardado en {{folder}}",
+    "showInFolder": "Mostrar en la carpeta",
     "updateTitle": "Actualización lista",
     "updateNews": "Nuevo",
     "updateShowAll": "Ver las {{count}}",

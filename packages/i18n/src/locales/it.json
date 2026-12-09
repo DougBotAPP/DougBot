@@ -31,6 +31,8 @@
     "signedOut": "La sessione è scaduta. Accedi di nuovo per continuare.",
     "newVersion": "È disponibile una nuova versione di DougBot.",
     "reload": "Ricarica",
+    "downloadedIn": "Salvato in {{folder}}",
+    "showInFolder": "Mostra nella cartella",
     "updateTitle": "Aggiornamento pronto",
     "updateNews": "Novità",
     "updateShowAll": "Mostra tutte le {{count}}",

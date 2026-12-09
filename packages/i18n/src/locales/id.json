@@ -31,6 +31,8 @@
     "signedOut": "Sesimu berakhir. Masuk lagi untuk melanjutkan.",
     "newVersion": "Versi baru DougBot sudah tersedia.",
     "reload": "Muat ulang",
+    "downloadedIn": "Disimpan di {{folder}}",
+    "showInFolder": "Tampilkan di folder",
     "updateTitle": "Pembaruan siap",
     "updateNews": "Baru",
     "updateShowAll": "Tampilkan semua {{count}}",

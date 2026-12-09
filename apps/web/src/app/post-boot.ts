@@ -11,6 +11,7 @@ import {
   startVersionWatch,
   VERSION_CHECK_MS,
 } from "@/lib/app-version";
+import { downloadToasts } from "@/lib/desktop-downloads";
 import { fetchUpdate, loadedCommit, updateCard } from "@/lib/release-notes";
 import { installSounds } from "@/lib/sounds";
 import type { ToastStore } from "@/lib/toast";
@@ -21,6 +22,7 @@ export function startPostBoot({ i18n, toasts, router }: { i18n: I18n; toasts: To
   installHoverPill();
   installSounds();
   startAppIcon();
+  downloadToasts(i18n.t, toasts.show);
 
   const versionWatch = startVersionWatch(
     createVersionWatch({
