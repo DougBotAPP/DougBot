@@ -16,6 +16,7 @@ import {
 import { ScrollView } from "react-native-gesture-handler";
 import Animated, { type SharedValue, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useAndroidBackDismiss } from "@/ui/android/useAndroidBackDismiss";
 import { goBack } from "@/ui/navigation";
 import { VideoPlayer } from "../files/VideoPlayer";
 import { ZoomableImage } from "../files/ZoomableImage";
@@ -73,6 +74,7 @@ export function WhatsAppMediaScreen({
   const drag = useSharedValue(0);
   const pager = useRef(null);
   const close = () => goBack();
+  useAndroidBackDismiss(close);
   const current = items[index];
   const title = useMemo(() => {
     const chat = query.data?.pages[0]?.chat;

@@ -29,6 +29,7 @@ import {
   useReducedMotion,
   useToast,
 } from "@/ui";
+import { useAndroidBackDismiss } from "@/ui/android/useAndroidBackDismiss";
 import { useMediaOn } from "../media-gen/logic";
 import { openNewMedia } from "../media-gen/nav";
 import { ModelLogo } from "../media-gen/parts";
@@ -110,6 +111,10 @@ function Viewer({
   const mediaOn = useMediaOn();
   const [details, setDetails] = useState(false);
   const close = () => goBack();
+  useAndroidBackDismiss(() => {
+    if (details) setDetails(false);
+    else close();
+  });
   useEffect(() => {
     if (from) tellViewerPlace(from, index);
   }, [from, index]);

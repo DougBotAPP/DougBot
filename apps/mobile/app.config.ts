@@ -285,8 +285,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       // The glass's own green, under its picture.
       backgroundColor: "#9CFA05",
     },
-    // Android 14+'s predictive back: the back gesture previews the screen underneath before it lets go.
-    predictiveBackGestureEnabled: true,
+    // ReactActivity only registers OnBackPressedCallback on SDK_INT >= 36, so enabling
+    // android:enableOnBackInvokedCallback="true" bypasses BackHandler/useBackButton on Android 13-15 and exits the app.
+    predictiveBackGestureEnabled: false,
     // Never read the phone's photos or play in the background: the image picker is Android's photo picker, Salvar em
     // Fotos only adds (MediaStore needs no permission for it) and voice messages stop when the app leaves. Google
     // Play asks a justification for the media reads and a video for a media-playback foreground service, so keep
