@@ -20,7 +20,7 @@ import {
   viewerItems,
   viewerStart,
 } from "../../src/features/whatsapp/media-rules";
-import { runSender } from "../../src/features/whatsapp/rules";
+import { fileShape, runSender } from "../../src/features/whatsapp/rules";
 import { cancelUpload, retryUpload, startUpload, uploadsIn } from "../../src/features/whatsapp/uploads";
 
 /** The phone's WhatsApp media and gestures (docs/adr/doug-0034-whatsapp-files.md, addendum 2026-11-21). */
@@ -161,6 +161,18 @@ describe("the conversation's rows", () => {
     const v = message({ kind: "video", file: true, at: "2026-11-20T12:00:02Z" });
     const t = message({ body: "x" });
     expect(viewerItems([v, t, a]).map((m) => m.id)).toEqual([a.id, v.id]);
+    // A photo or video sent as a document is one too; a PDF stays a file.
+    const doc = (mimeType: string, at: string) =>
+      message({ kind: "document", file: true, at, media: { mimeType, fileName: "IMG.X", seconds: null } });
+    const mov = doc("video/quicktime", "2026-11-20T12:00:04Z");
+    const jpg = doc("image/jpeg", "2026-11-20T12:00:03Z");
+    const pdf = doc("application/pdf", "2026-11-20T12:00:05Z");
+    expect(viewerItems([pdf, mov, jpg, v, a]).map((m) => m.id)).toEqual([a.id, v.id, jpg.id, mov.id]);
+    expect([fileShape(jpg), fileShape(pdf), fileShape(doc("audio/mpeg", "2026-11-20T12:00:06Z"))]).toEqual([
+      "picture",
+      "row",
+      "audio",
+    ]);
   });
 
   test("the viewer opens on the tapped item, opened cold too: it waits, loads older pages, never lands on the first", () => {

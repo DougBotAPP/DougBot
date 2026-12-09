@@ -1,5 +1,6 @@
 import { useWhatsAppMessages, type WhatsAppMessage, whatsappFileUrl, whatsappThumbUrl } from "@dougbot/client";
 import { formatClock } from "@dougbot/client/lib/format";
+import { mediaKindOf } from "@dougbot/client/lib/whatsapp-media-kind";
 import { Image } from "expo-image";
 import { StatusBar } from "expo-status-bar";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
@@ -205,7 +206,7 @@ const Page = memo(function Page({
   );
   const box = { width, height, alignItems: "center" as const, justifyContent: "center" as const };
   if (!near) return <View style={box} />;
-  if (m.kind === "video") {
+  if (mediaKindOf(m) === "video") {
     if (here && !broken) {
       return (
         <View style={box}>

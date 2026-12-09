@@ -1,4 +1,5 @@
 import type { WhatsAppMessage, WhatsAppQuote } from "@dougbot/client";
+import { mediaKindOf } from "@dougbot/client/lib/whatsapp-media-kind";
 import { whatsappSender } from "@dougbot/client/lib/whatsapp-runs";
 import type { WhatsAppWords } from "./words";
 
@@ -142,7 +143,9 @@ export const ALBUM_GAP_MS = 2 * 60_000;
 /** WhatsApp groups four or more. */
 export const ALBUM_MIN = 4;
 
-const albumable = (m: WhatsAppMessage) => (m.kind === "image" || m.kind === "video") && m.file && !m.quote;
+/** A photo or video, sent as one or as a document (`mediaKindOf`). */
+const pictureOrVideo = (m: WhatsAppMessage) => mediaKindOf(m) === "image" || mediaKindOf(m) === "video";
+const albumable = (m: WhatsAppMessage) => pictureOrVideo(m) && m.file && !m.quote;
 
 /**
  * The conversation's rows, the latest first (the inverted list's order): runs of four or more photos and videos from
@@ -193,7 +196,7 @@ export const rowMessage = (row: ChatRow): WhatsAppMessage =>
 
 /** The photos and videos the viewer swipes through, oldest first, from messages loaded latest first. */
 export function viewerItems(messages: readonly WhatsAppMessage[]): WhatsAppMessage[] {
-  return messages.filter((m) => (m.kind === "image" || m.kind === "video") && m.file).reverse();
+  return messages.filter((m) => pictureOrVideo(m) && m.file).reverse();
 }
 
 /**

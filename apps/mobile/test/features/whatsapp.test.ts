@@ -105,7 +105,9 @@ describe("messages", () => {
     expect(fileShape({ kind: "image", file: true, media })).toBe("picture");
     expect(fileShape({ kind: "sticker", file: true, media })).toBe("sticker");
     expect(fileShape({ kind: "audio", file: true, media })).toBe("audio");
-    expect(fileShape({ kind: "document", file: true, media })).toBe("row");
+    expect(fileShape({ kind: "document", file: true, media: { ...media, mimeType: "application/pdf" } })).toBe("row");
+    // A photo sent as a document shows as the photo it is.
+    expect(fileShape({ kind: "document", file: true, media: { ...media, mimeType: "image/jpeg" } })).toBe("picture");
     // Nothing kept to fetch it with: the row names it.
     expect(fileShape({ kind: "image", file: false, media })).toBe("row");
     expect(fileShape({ kind: "location", file: false, media: null })).toBe("row");
