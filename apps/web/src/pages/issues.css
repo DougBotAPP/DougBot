@@ -199,6 +199,7 @@ html:not([data-pointer]) .issues-stalled__title:focus-visible {
     box-shadow 0.15s var(--out),
     color 0.15s var(--out),
     opacity 0.15s var(--out),
+    padding 0.3s var(--out),
     transform 0.2s var(--out);
 }
 .issues-trash__icon {
@@ -213,7 +214,9 @@ html:not([data-pointer]) .issues-stalled__title:focus-visible {
     margin 0.3s var(--out),
     opacity 0.2s var(--out);
 }
+/* With its words it is a toolbar button's size (Projeto, Filtro beside it): their padding, their gap. */
 .issues-trash[data-moving] {
+  padding: 0 var(--control-px-sm);
   color: var(--ink);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 55%, transparent);
 }
