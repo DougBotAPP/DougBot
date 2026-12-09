@@ -18,8 +18,8 @@ export const PULL_EARLY = 14;
 export const TURN_EARLY = 18;
 /** A push back starts once the finger went this far right of its leftmost point, mostly sideways. */
 export const PUSH_START = 14;
-/** The pill closes this long after the finger lifts. */
-export const CLOSE_AFTER_MS = 1800;
+/** The pill closes this long after the finger lifts (a push back closes it at once). */
+export const CLOSE_AFTER_MS = 1000;
 /** A fling turns the wheel this many agents at most past where the finger left it. */
 export const FLING_MAX = 1.5;
 /** The touch strip at the edge (iPhone: between the bar and the composer; Android: the most it keeps from back). */
@@ -33,7 +33,11 @@ export const SPRING_POS = { stiffness: 260, damping: 26, mass: 1 };
 /** Closing goes through a bump the size of a fingertip first, then into the edge. */
 export const CLOSE_BUMP = { w: 15, h: 26 };
 export const CLOSE_BUMP_MS = 170;
-export const SPRING_CLOSE_H = { stiffness: 420, damping: 24, mass: 1 };
+/**
+ * The picked conversation opens this soon after the pill starts closing: the swap reads as instant, and by then
+ * the pill is nearly the bump, so the screen remounting in place takes no visible pill with it.
+ */
+export const PICK_AFTER_MS = 90;
 export const SPRING_CLOSE_W = { stiffness: 300, damping: 30, mass: 1 };
 /** The bump a touch at the edge shows before it moves, and the pill's size while it is pulled. */
 export const TOUCH_BUMP = { w: 8, h: 30 };

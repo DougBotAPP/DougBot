@@ -1,5 +1,6 @@
 import type { SidebarFolder, SidebarPins } from "@dougbot/client";
 import { type ConversationKey, chatList } from "@dougbot/client/lib/lab-list";
+import { pinnedOrder, placeAmong } from "@dougbot/client/lib/sidebar-view";
 import type { ConversationRow } from "./logic";
 
 /*
@@ -37,7 +38,9 @@ export const pinnedKeys = (pins: SidebarPins) =>
  * then everything by its last message, newest on top. `rows` are the conversations (a DM row before a starter of the
  * same agent: the first of a key wins); `dougId` the right hand's agent id, always the first pinned row; `name` names a
  * row for the sort by name among those that never spoke. A category is a tab over the list: with `folderId` only its
- * conversations (the Doug among them only when the person put it there).
+ * conversations (the Doug among them only when the person put it there). The pinned rows keep the order the person
+ * gave them on any device (`pinOrder`, `SidebarView.pinOrder`, the web's strip of faces); with none, as they were
+ * pinned.
  */
 export function labHome(
   rows: readonly ConversationRow[],
@@ -46,6 +49,7 @@ export function labHome(
   dougId: string | undefined,
   name: (r: ConversationRow) => string,
   folderId: string | null = null,
+  pinOrder: readonly string[] = [],
 ): { pinned: LabRow[]; rest: LabRow[] } {
   const seen = new Set<string>();
   const listed: LabRow[] = [];
@@ -64,7 +68,8 @@ export function labHome(
     folders,
     folderId,
   );
-  const top = list.filter((r) => pinned.has(r.key));
+  const place = new Map(pinnedOrder(pins, pinOrder).map((key, i) => [key, i]));
+  const top = list.filter((r) => pinned.has(r.key)).sort((a, b) => (place.get(a.key) ?? 0) - (place.get(b.key) ?? 0));
   return { pinned: doug ? [doug, ...top] : top, rest: list.filter((r) => !pinned.has(r.key)) };
 }
 
@@ -118,4 +123,17 @@ const UNREAD_WORDS: Record<"pt" | "en", UnreadSectionWords> = {
 
 export function unreadSectionWords(lang: string | undefined): UnreadSectionWords {
   return lang?.toLowerCase().startsWith("pt") ? UNREAD_WORDS.pt : UNREAD_WORDS.en;
+}
+
+/**
+ * "Mover para cima" / "Mover para baixo" on a pinned row (the web's strip of faces moved by hand, docs/adr/
+ * doug-0045-simple-mode.md addendum 2026-12-08): the place among every pin (`order`, `pinnedOrder`'s) that puts `key`
+ * one row up (`by` -1) or down (1) among the pinned rows shown (`shown`, their keys in order), for `movePin`. Null at
+ * either end, or for a row that isn't one of them. A pin with no row to show keeps its own place (`placeAmong`).
+ */
+export function pinStep(order: readonly string[], shown: readonly string[], key: string, by: -1 | 1): number | null {
+  const at = shown.indexOf(key);
+  const to = at + by;
+  if (at < 0 || to < 0 || to >= shown.length) return null;
+  return placeAmong(order, shown, key, to);
 }

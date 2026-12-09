@@ -8,7 +8,15 @@ import {
 } from "@dougbot/client";
 import { listsAgent } from "@dougbot/client/lib/audience";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
-import { dayOnePins, type PinKind, pinsOf, togglePin } from "@dougbot/client/lib/sidebar-view";
+import {
+  dayOnePins,
+  movePin,
+  type PinKind,
+  pinKey,
+  pinnedOrder,
+  pinsOf,
+  togglePin,
+} from "@dougbot/client/lib/sidebar-view";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/providers/org";
 import { useToast } from "@/ui";
@@ -16,7 +24,9 @@ import { useDirectory, useMeId, useOrgId } from "../shared/hooks";
 
 /**
  * "Fixar no topo", the web sidebar's pins on the phone: the same per-person pins (`…/me/sidebar/view`), on top of
- * Conversas' Agentes, Canais and Pessoas and of Agentes' Livres. Day one, the person's own agents.
+ * Conversas' Agentes, Canais and Pessoas and of Agentes' Livres. Day one, the person's own agents. The pinned rows keep
+ * the order the person gave them on any device (`SidebarView.pinOrder`, the web's strip of faces), changed here by
+ * "Mover para cima" / "Mover para baixo" (`move`).
  */
 export function usePins(): {
   pins: SidebarPins;
@@ -24,6 +34,12 @@ export function usePins(): {
   chosen: boolean;
   isPinned: (kind: PinKind, id: string) => boolean;
   toggle: (kind: PinKind, id: string) => void;
+  /** The person's saved order (`SidebarView.pinOrder`), as `labHome` reads it. */
+  pinOrder: readonly string[];
+  /** Every pin as a conversation key, in that order (`pinnedOrder`). */
+  order: string[];
+  /** A pinned conversation to another place among every pin (`to`, as `movePin` takes it). */
+  move: (key: string, to: number) => void;
 } {
   const { t } = useTranslation();
   const orgId = useOrgId();
@@ -64,9 +80,20 @@ export function usePins(): {
         toast({ title: t(`sidebarPins.full.${kind}`), icon: "pin" });
         return;
       }
+      const key = pinKey(kind, id);
       setView((now) => {
         const from = pinsOf(now, dayOne, known);
-        return { ...now, pins: togglePin(from, kind, id) ?? from };
+        // Taken off, it keeps no place in the order: pinned again it stands where a new pin does (the web's rule).
+        return { ...now, pins: togglePin(from, kind, id) ?? from, pinOrder: now.pinOrder?.filter((k) => k !== key) };
+      });
+    },
+    pinOrder: view.pinOrder ?? [],
+    order: pinnedOrder(pins, view.pinOrder),
+    move: (key, to) => {
+      if (!movePin(pins, view.pinOrder ?? [], key, to)) return;
+      setView((now) => {
+        const next = movePin(pinsOf(now, dayOne, known), now.pinOrder ?? [], key, to);
+        return next ? { ...now, ...next } : now;
       });
     },
   };

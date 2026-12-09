@@ -1,5 +1,7 @@
+import { geminiLevelOf, slugLabel } from "@dougbot/providers/plans";
 import type { TFunction } from "i18next";
 import type { Agent, AgentBrainLine, AiStatus, BrainKind, BrainOption, Model } from "../api/types";
+import { type EffortLevel, effortLevel } from "./brain-advanced";
 import { type PlanChoice, planLabel, planOfAccount } from "./no-ai";
 import { apiModelName, apiProviderOf, autoMakerOf, isAuto, providerLabel } from "./providers";
 
@@ -106,7 +108,7 @@ export function brainLine(
     owner,
     agents = [],
   }: { owner?: string | null; agents?: readonly { brain?: Pick<AgentBrainLine, "computer"> | null }[] } = {},
-): { text: string; short: string; kind: EngineKind; mark: string | null } {
+): { text: string; short: string; kind: EngineKind; mark: string | null; level?: EffortLevel } {
   // Beside its maker's logo: the AI and the model the person chose; with none chosen, "Automático" and the AI.
   const beside = (first: string, second: string) => (first === second ? first : `${first} · ${second}`);
   const auto = t("brain.auto.label");
@@ -119,14 +121,22 @@ export function brainLine(
     };
   const plan = planOfAccount({ kind: brain.kind, provider: brain.provider ?? null });
   const chosen = brain.model && !isAuto(brain.model) ? brain.model : null;
-  const named = thinksWith(t, plan, chosen, brain.computer ? null : owner);
+  // Gemini on a computer carries its level in the slug (`gemini-4-neon-high`), and that level is the one that runs
+  // (`geminiLevelOf`): the model reads "Gemini 4 Neon" and the level is said as an effort ("Gemini 4 Neon Alto"),
+  // never the raw slug. `short` keeps the model alone and `level` goes beside it, so a pill can set it apart.
+  const gemini = chosen && brain.kind === "antigravity" ? geminiLevelOf(chosen) : null;
+  const level = gemini ? effortLevel(gemini.level) : undefined;
+  const model = gemini ? slugLabel(gemini.base) : chosen;
+  const said = model && level ? `${model} ${t(`agentPage.work.brain.efforts.${level}`)}` : model;
+  const named = thinksWith(t, plan, said, brain.computer ? null : owner);
   const computers = new Set(agents.flatMap((a) => (a.brain?.computer ? [a.brain.computer] : [])));
   const text =
     brain.computer && computers.size > 1 ? t("brain.line.on", { line: named, computer: brain.computer }) : named;
   return {
     text,
-    short: chosen ? beside(planLabel(t, plan), chosen) : beside(auto, planLabel(t, plan)),
+    short: model ? beside(planLabel(t, plan), model) : beside(auto, planLabel(t, plan)),
     kind: engineOfBrain(brain.kind),
     mark: brain.provider ?? brain.kind,
+    ...(level ? { level } : {}),
   };
 }

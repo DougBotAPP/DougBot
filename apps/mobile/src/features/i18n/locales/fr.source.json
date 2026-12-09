@@ -974,6 +974,12 @@
   "chats.swipe.unmute": {
     "value": "Unmute"
   },
+  "chats.pins.moveUp": {
+    "value": "Move up"
+  },
+  "chats.pins.moveDown": {
+    "value": "Move down"
+  },
   "chats.firstRunLine": {
     "value": "{{name}} is setting up the team · {{done}} of {{total}}"
   },
