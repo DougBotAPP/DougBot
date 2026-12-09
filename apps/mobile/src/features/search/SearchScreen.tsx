@@ -15,10 +15,11 @@ import { Stack, useIsFocused } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { BackHandler, Keyboard, ScrollView, StyleSheet, type TextInputInstance, View } from "react-native";
-import Animated, { LinearTransition } from "react-native-reanimated";
+import Animated from "react-native-reanimated";
 import type { SearchBarCommands } from "react-native-screens";
 import { STORED } from "@/lib/storage";
-import { SearchField, SectionHeader, useReducedMotion, useTheme } from "@/ui";
+import { SearchField, SectionHeader, useTheme } from "@/ui";
+import { useOpenMotion } from "@/ui/motion/light";
 import { ConversationRowView } from "../chats/ConversationRowView";
 import { kindOf } from "../chats/logic";
 import { useOrgId } from "../shared/hooks";
@@ -184,7 +185,6 @@ function SearchBody({ s }: { s: SearchState }) {
 export function SearchScreen() {
   const { t } = useTranslation();
   const focused = useIsFocused();
-  const reduced = useReducedMotion();
   const field = useRef<TextInputInstance>(null);
   const s = useSearch({ focus: () => field.current?.focus(), blur: () => field.current?.blur() });
 
@@ -208,7 +208,7 @@ export function SearchScreen() {
   });
 
   // The field and what follows slide up as the title folds away (and back down when it returns).
-  const layout = reduced ? undefined : LinearTransition.duration(220);
+  const layout = useOpenMotion().slide;
   const collapsed = s.searching || s.words;
   return (
     <PushedLargeTitle title={t("mobile.find.title")} collapsed={collapsed} keyboard>

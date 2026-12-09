@@ -33,8 +33,10 @@ describe("long messages on the phone", () => {
     expect(screen).toMatch(
       /open: \(id\) => \{\s*setOpened\(\(s\) => new Set\(s\)\.add\(id\)\);\s*if \(atEndRef\.current\) setReadHold\(true\);/,
     );
-    // It grows down from the fold, at once with Reduce Motion, and the reader's screen reader goes to the words.
-    expect(clip).toContain("layout={tapped && !reduced ? REVEAL : undefined}");
+    // It grows down from the fold on the open spring (at once with Reduce Motion), and the screen reader goes to the
+    // words.
+    expect(clip).toContain("const reveal = useOpenMotion().slide;");
+    expect(clip).toContain("layout={tapped ? reveal : undefined}");
     expect(clip).toContain('AccessibilityInfo.sendAccessibilityEvent(words.current, "focus")');
     // A fade, never an ellipsis: no line count cuts the words.
     expect(clip).not.toContain("numberOfLines");

@@ -32,11 +32,11 @@ import { useTranslation } from "react-i18next";
 import { Alert, Platform, Pressable, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { useOrg } from "@/providers/org";
-import { Button, Chip, haptics, type IconName, LineIcon, Text, useReducedMotion, useTheme, useToast } from "@/ui";
+import { Button, Chip, haptics, type IconName, LineIcon, Text, useTheme, useToast } from "@/ui";
 import { useInfoHint } from "@/ui/InfoHint";
+import { useOpenMotion } from "@/ui/motion/light";
 import { router } from "@/ui/navigation";
 import { calmCardSurface } from "../chat/bubble-glass";
-import { REVEAL } from "../chat/ClippedMessage";
 import { parseInline } from "../chat/logic";
 import { Spans } from "../chat/MessageSpans";
 import { MessageText } from "../chat/MessageText";
@@ -466,7 +466,7 @@ export function ApprovalEmailLetter({
   const c = useColors();
   const { scheme } = useTheme();
   const surface = calmCardSurface(scheme);
-  const reduced = useReducedMotion();
+  const reveal = useOpenMotion().slide;
   const [open, setOpen] = useState(false);
   const long = email.body.length > 180 || email.body.split("\n").length > 4;
   const rows: { label: string; value: string; note?: string }[] = [
@@ -516,7 +516,7 @@ export function ApprovalEmailLetter({
       </View>
       {email.body ? (
         <View style={flat ? styles.letterBodyFlat : styles.letterBody}>
-          <Animated.View layout={open && !reduced ? REVEAL : undefined} style={styles.clip}>
+          <Animated.View layout={open ? reveal : undefined} style={styles.clip}>
             {full || open ? (
               <MessageText body={email.body} small selectable={false} />
             ) : (

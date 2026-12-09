@@ -15,7 +15,7 @@ import {
   type TextInputInstance,
   View,
 } from "react-native";
-import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
+import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useOrg } from "@/providers/org";
 import {
@@ -29,9 +29,9 @@ import {
   PixelOrbit,
   SheetSurface,
   Text,
-  useReducedMotion,
   useTheme,
 } from "@/ui";
+import { useOpenMotion } from "@/ui/motion/light";
 import { router } from "@/ui/navigation";
 import { useCreateAgent } from "../agents/elsewhere";
 import { busyAgents } from "../agents/logic";
@@ -61,7 +61,6 @@ const DETENTS_TYPING = [1];
 export function NewScreen() {
   const { t } = useTranslation();
   const focused = useIsFocused();
-  const reduced = useReducedMotion();
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
   const { colors } = useTheme();
@@ -113,8 +112,9 @@ export function NewScreen() {
   });
 
   // Groups that come and go as the person types fade, and what stays slides into place.
-  const fade = reduced ? {} : { entering: FadeIn.duration(160), exiting: FadeOut.duration(120) };
-  const layout = reduced ? undefined : LinearTransition.duration(220);
+  const moves = useOpenMotion();
+  const fade = { entering: moves.in, exiting: moves.out };
+  const layout = moves.slide;
 
   return (
     <SheetSurface>

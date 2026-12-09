@@ -159,7 +159,8 @@ Light motion on the phone (7 December 2026)
     entrance is opacity and a rise of at most 12 points in at most 400 ms, a loop is a transform on the UI thread that
     runs only while `loopRuns` holds (stopped the moment the app isn't `active`), and each says
     `ReduceMotion.Never` and reads `useLightMotion` itself. Never a blur, a shader, a frame callback or a render per
-    frame for it. `apps/mobile/test/calm.test.ts` holds it.
+    frame for it. What a tap opens or closes takes `useOpenMotion` (one fade in, one out, one spring for what makes
+    room), never `reducedMotion ? undefined : …`, which `CALM` leaves dead. `apps/mobile/test/calm.test.ts` holds it.
 
 A conversation's page (a WhatsApp number's, 8 December 2026)
 68. A tool stands where it is used, never on a row of its own over the content: a list's filter is one button at its

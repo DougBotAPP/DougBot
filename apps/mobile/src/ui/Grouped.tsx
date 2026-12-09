@@ -1,6 +1,6 @@
 import { Children, isValidElement, type ReactNode } from "react";
 import { type AccessibilityActionEvent, Pressable, StyleSheet, View } from "react-native";
-import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from "react-native-reanimated";
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 import { CORES_BOTS } from "../brand/tokens";
 import { CodeWords } from "./CodeWords";
 import { GlassFill } from "./GlassFill";
@@ -9,11 +9,12 @@ import { haptics } from "./haptics";
 import { Icon, type IconName } from "./Icon";
 import { InfoHint, useInfoHint } from "./InfoHint";
 import { MEDIA_ROW } from "./media-row";
+import { useOpenMotion } from "./motion/light";
 import { GROUPED_ROW } from "./rhythm";
 import { Text, textLineOf } from "./Text";
 import { ToggleSwitch } from "./Toggle";
 import { useFontScale } from "./text-scale";
-import { motion, useTheme } from "./theme";
+import { useTheme } from "./theme";
 import { leadBox } from "./type-scale";
 
 /**
@@ -52,11 +53,6 @@ const TREE_ELBOW = GROUPED_ROW.tallPadY + 24;
 /** The branch's curve into the nested row; a `mid` row's trunk carries on from where the curve leaves it. */
 const TREE_CURVE = 6;
 
-/** A row that comes or goes while the list is on screen fades; what is around it slides into place. */
-const ROW_IN = FadeIn.duration(motion.fast);
-const ROW_OUT = FadeOut.duration(motion.fast);
-const SLIDE = LinearTransition.duration(motion.base);
-
 /** A nested row's hairline starts at its own text, moved in with it. */
 const nests = (props: unknown) => {
   const tree = (props as { tree?: unknown } | null)?.tree;
@@ -69,7 +65,9 @@ const nests = (props: unknown) => {
  * shadow: it is static glass, cheap in a long settings page. With no rows it draws nothing, never an empty card.
  */
 export function GroupedList({ children }: { children?: ReactNode }) {
-  const { colors: c, reducedMotion, scheme } = useTheme();
+  const { colors: c, scheme } = useTheme();
+  // A row that comes or goes while the list is on screen fades; what is around it slides into place on the one spring.
+  const open = useOpenMotion();
   const look = glassLook(scheme, "card");
   const items = Children.toArray(children).filter(isValidElement);
   if (items.length === 0) return null;
@@ -77,19 +75,14 @@ export function GroupedList({ children }: { children?: ReactNode }) {
     // The rows it opens with appear with the screen, and when the whole group goes its rows go with it: neither fades.
     <LayoutAnimationConfig skipEntering skipExiting>
       <Animated.View
-        layout={reducedMotion ? undefined : SLIDE}
+        layout={open.slide}
         // The rim as a per-side border, no shadow: on iOS every box shadow is an offscreen layer, and a settings page
         // holds many lists.
         style={[styles.list, glassBox(look, LIST_RADIUS)]}
       >
         <GlassFill look={look} />
         {items.map((child, i) => (
-          <Animated.View
-            key={child.key ?? i}
-            entering={reducedMotion ? undefined : ROW_IN}
-            exiting={reducedMotion ? undefined : ROW_OUT}
-            layout={reducedMotion ? undefined : SLIDE}
-          >
+          <Animated.View key={child.key ?? i} entering={open.in} exiting={open.out} layout={open.slide}>
             {i > 0 ? (
               <View
                 style={[
@@ -122,7 +115,7 @@ interface GroupedHeaderProps {
  * at the end of its line: a small text action.
  */
 export function GroupedHeader({ children, aside, hint }: GroupedHeaderProps) {
-  const { reducedMotion } = useTheme();
+  const open = useOpenMotion();
   if (hint)
     return (
       <HintedHeader aside={aside} hint={hint}>
@@ -130,7 +123,7 @@ export function GroupedHeader({ children, aside, hint }: GroupedHeaderProps) {
       </HintedHeader>
     );
   return (
-    <Animated.View layout={reducedMotion ? undefined : SLIDE} style={aside ? styles.headerRow : null}>
+    <Animated.View layout={open.slide} style={aside ? styles.headerRow : null}>
       <Text variant="eyebrow" accessibilityRole="header" style={[styles.header, styles.shrink]}>
         {children}
       </Text>
@@ -141,10 +134,10 @@ export function GroupedHeader({ children, aside, hint }: GroupedHeaderProps) {
 
 /** The header's words and ⓘ on one line, the aside at its end, the hint's text under them inside the header's room. */
 function HintedHeader({ children, aside, hint }: GroupedHeaderProps & { hint: { name: string; text: string } }) {
-  const { reducedMotion } = useTheme();
+  const open = useOpenMotion();
   const info = useInfoHint({ ...hint, variant: "footnote" });
   return (
-    <Animated.View layout={reducedMotion ? undefined : SLIDE} style={styles.headerRoom}>
+    <Animated.View layout={open.slide} style={styles.headerRoom}>
       <View style={styles.headerLine}>
         <View style={[styles.headerWords, styles.shrink]}>
           <Text variant="eyebrow" accessibilityRole="header" style={styles.shrink}>
@@ -168,11 +161,11 @@ export function GroupedFooter({
   /** An ⓘ after the footer's one sentence, with the rest of the explanation; its text shows under the sentence. */
   hint?: { name: string; text: string };
 }) {
-  const { reducedMotion } = useTheme();
+  const open = useOpenMotion();
   const words = typeof children === "string" ? <CodeWords text={children} /> : children;
   if (hint)
     return (
-      <Animated.View layout={reducedMotion ? undefined : SLIDE} style={styles.footer}>
+      <Animated.View layout={open.slide} style={styles.footer}>
         <InfoHint {...hint} variant="footnote">
           <Text variant="footnote" tone="faint">
             {words}
@@ -181,7 +174,7 @@ export function GroupedFooter({
       </Animated.View>
     );
   return (
-    <Animated.View layout={reducedMotion ? undefined : SLIDE}>
+    <Animated.View layout={open.slide}>
       <Text variant="footnote" tone="faint" style={styles.footer}>
         {words}
       </Text>

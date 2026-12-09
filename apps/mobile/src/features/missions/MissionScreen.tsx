@@ -8,7 +8,7 @@ import {
 } from "@dougbot/client";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native";
-import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from "react-native-reanimated";
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ComputerIcon, ComputerPortrait, useComputerKind } from "@/computer/ComputerPortrait";
 import {
@@ -24,8 +24,8 @@ import {
   SCREEN_X,
   Section,
   Text,
-  useReducedMotion,
 } from "@/ui";
+import { useOpenMotion } from "@/ui/motion/light";
 import { router } from "@/ui/navigation";
 import { ThreadOptions } from "../chat/sheets";
 import { threadHome } from "../chats/logic";
@@ -81,10 +81,10 @@ function Mission({ id }: { id: string }) {
   const cloud = useEdition() === "cloud";
   const names = useNamesComputers();
   // What waits on you leaves as it is decided, a step's mark changes as it moves on, and the sections under them
-  // slide into place; nothing moves with reduced motion.
-  const reduced = useReducedMotion();
-  const fade = reduced ? {} : { entering: FadeIn.duration(160), exiting: FadeOut.duration(120) };
-  const layout = reduced ? undefined : LinearTransition.duration(220);
+  // slide into place on the open spring.
+  const moves = useOpenMotion();
+  const fade = { entering: moves.in, exiting: moves.out };
+  const layout = moves.slide;
 
   if (!m) {
     return (

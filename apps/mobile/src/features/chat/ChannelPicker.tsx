@@ -2,8 +2,9 @@ import { useChannels } from "@dougbot/client";
 import { channelOptions } from "@dougbot/client/lib/channel-refs";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
-import Animated, { FadeInDown, FadeOut } from "react-native-reanimated";
+import Animated from "react-native-reanimated";
 import { Icon, OPTION_ROW, Text, useTheme } from "@/ui";
+import { useOpenMotion } from "@/ui/motion/light";
 import { useOrgId } from "../shared/hooks";
 
 /**
@@ -12,13 +13,14 @@ import { useOrgId } from "../shared/hooks";
  */
 export function ChannelPicker({ query, pick }: { query: string; pick: (name: string) => void }) {
   const { t } = useTranslation();
-  const { colors: c, shadows, reducedMotion } = useTheme();
+  const { colors: c, shadows } = useTheme();
+  const open = useOpenMotion();
   const options = channelOptions(query, useChannels(useOrgId()).data ?? [], 6);
   if (options.length === 0) return null;
   return (
     <Animated.View
-      entering={reducedMotion ? undefined : FadeInDown.duration(160)}
-      exiting={reducedMotion ? undefined : FadeOut.duration(100)}
+      entering={open.rise}
+      exiting={open.out}
       accessibilityRole="list"
       accessibilityLabel={t("mobile.channelRef.list")}
       style={[

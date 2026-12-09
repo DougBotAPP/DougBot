@@ -5,7 +5,7 @@ import { isOnceTask } from "@dougbot/client/lib/routines";
 import { memo, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, RefreshControl, StyleSheet, View } from "react-native";
-import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from "react-native-reanimated";
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 import { useOrg } from "@/providers/org";
 import {
   Button,
@@ -20,8 +20,8 @@ import {
   SectionHeader,
   SkeletonList,
   Text,
-  useReducedMotion,
 } from "@/ui";
+import { useOpenMotion } from "@/ui/motion/light";
 import { router } from "@/ui/navigation";
 import { routineHref, widgetHref } from "../links/logic";
 import { mayCreate } from "../new/logic";
@@ -104,9 +104,9 @@ function RoutineList({ agentId }: { agentId: string | null }) {
   const createsRoutines = dir.agents.some((a) => createsRoutinesFor(a));
   const mayNew = mayCreate(useOrg().org, "routine", { createsRoutines });
   // A routine paused, resumed, deleted or filtered out while the person watches fades, and the rest slide into place.
-  const reduced = useReducedMotion();
-  const fade = reduced ? {} : { entering: FadeIn.duration(160), exiting: FadeOut.duration(120) };
-  const layout = reduced ? undefined : LinearTransition.duration(220);
+  const moves = useOpenMotion();
+  const fade = { entering: moves.in, exiting: moves.out };
+  const layout = moves.slide;
   let row = 0;
   const rows = (items: Routine[]) =>
     items.map((r, i) => {

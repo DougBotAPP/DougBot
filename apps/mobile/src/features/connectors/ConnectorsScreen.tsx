@@ -26,10 +26,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import Animated, {
   Easing,
-  FadeIn,
-  FadeOut,
   LayoutAnimationConfig,
-  LinearTransition,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
@@ -51,6 +48,7 @@ import {
   Text,
   useReducedMotion,
 } from "@/ui";
+import { useOpenMotion } from "@/ui/motion/light";
 import { AgentFace } from "../shared/Face";
 import { firstUseCopy } from "../shared/first-use";
 import { useColors, useDirectory, useMeId, useOrgId, usePullRefresh } from "../shared/hooks";
@@ -505,22 +503,15 @@ function ConnectedTile({
 
 /** A strong ease-out: what lands starts fast and settles. */
 const LAND = Easing.bezier(0.23, 1, 0.32, 1);
-const TILE_IN = FadeIn.duration(160);
-const TILE_OUT = FadeOut.duration(120);
-const TILE_SLIDE = LinearTransition.duration(220);
 
 /**
  * A tile of the connected row: it gives under the finger (opening it is plain navigation, so no haptic), and it fades
- * in or out as a connection is made or removed while the row is in sight (none of it with reduced motion).
+ * in or out as a connection is made or removed while the row is in sight, the others gliding on the open spring.
  */
 function MiniTile({ onPress, label, children }: { onPress: () => void; label: string; children: ReactNode }) {
-  const reduced = useReducedMotion();
+  const shows = useOpenMotion();
   return (
-    <Animated.View
-      entering={reduced ? undefined : TILE_IN}
-      exiting={reduced ? undefined : TILE_OUT}
-      layout={reduced ? undefined : TILE_SLIDE}
-    >
+    <Animated.View entering={shows.in} exiting={shows.out} layout={shows.slide}>
       <PressScale
         haptic={false}
         fill={false}

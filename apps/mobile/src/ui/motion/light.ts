@@ -3,6 +3,12 @@ import { AccessibilityInfo, AppState } from "react-native";
 import {
   cancelAnimation,
   Easing,
+  FadeIn,
+  FadeInDown,
+  FadeInRight,
+  FadeOut,
+  FadeOutRight,
+  LinearTransition,
   ReduceMotion,
   useAnimatedStyle,
   useSharedValue,
@@ -137,6 +143,55 @@ export function useEntranceStyle(index: number, onShow = true) {
     opacity: shown.value,
     transform: [{ translateY: light ? (1 - shown.value) * LIGHT.rise : 0 }],
   }));
+}
+
+// Opening and closing (doug-0147's addendum 2026-12-09). Built once: each says `ReduceMotion.Never`, since
+// `useOpenMotion` already asked the system.
+const NEVER = ReduceMotion.Never;
+const { openInMs, openOutMs, openSpring } = LIGHT;
+const OPEN = {
+  /** What a tap shows: a fade. */
+  in: FadeIn.duration(openInMs).easing(EASE).reduceMotion(NEVER),
+  /** What a tap hides: a shorter fade, so the next thing is never waited for. */
+  out: FadeOut.duration(openOutMs).easing(EASE).reduceMotion(NEVER),
+  /** A list over the composer (mentions, channels): a fade and the light rise. */
+  rise: FadeInDown.duration(openInMs)
+    .easing(EASE)
+    .withInitialValues({ opacity: 0, transform: [{ translateY: LIGHT.rise }] })
+    .reduceMotion(NEVER),
+  /** Controls that come in at a row's end (a field's actions): a fade from the end, and back out to it. */
+  fromEnd: FadeInRight.duration(openInMs)
+    .easing(EASE)
+    .withInitialValues({ opacity: 0, transform: [{ translateX: LIGHT.rise }] })
+    .reduceMotion(NEVER),
+  toEnd: FadeOutRight.duration(openOutMs).easing(EASE).reduceMotion(NEVER),
+  /** Whatever moves or grows to make room: the one spring. */
+  slide: LinearTransition.springify()
+    .damping(openSpring.damping)
+    .stiffness(openSpring.stiffness)
+    .mass(openSpring.mass)
+    .reduceMotion(NEVER),
+};
+/** The same spring for a value a tap turns (a chevron, a switch's knob): `withSpring(to, OPEN_SPRING)`, when `useLightMotion`. */
+export const OPEN_SPRING = { ...openSpring, reduceMotion: NEVER };
+export type OpenMotion = { [K in keyof typeof OPEN]: (typeof OPEN)[K] | undefined };
+const STILL: OpenMotion = {
+  in: undefined,
+  out: undefined,
+  rise: undefined,
+  fromEnd: undefined,
+  toEnd: undefined,
+  slide: undefined,
+};
+
+/**
+ * What a tap opens or closes (a section, a list over the composer, a long message, a row's details): the
+ * `entering`, `exiting` and `layout` it moves with, or none while the system's Reduce Motion is on. One-shot, on the UI
+ * thread, opacity, a short rise and the layout's own spring: never a blur, a shader or a loop. Every open and close of
+ * the app takes its motion from here, so the whole app shares one rhythm.
+ */
+export function useOpenMotion(): OpenMotion {
+  return useLightMotion() ? OPEN : STILL;
 }
 
 /**

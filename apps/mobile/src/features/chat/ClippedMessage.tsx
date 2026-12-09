@@ -4,18 +4,16 @@ import { LinearGradient } from "expo-linear-gradient";
 import { type ComponentRef, createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AccessibilityInfo, Pressable, StyleSheet, View } from "react-native";
-import Animated, { Easing, LinearTransition } from "react-native-reanimated";
+import Animated from "react-native-reanimated";
 import { useOrg } from "@/providers/org";
-import { motion, Text, useReducedMotion } from "@/ui";
+import { Text } from "@/ui";
+import { useOpenMotion } from "@/ui/motion/light";
 import { keepSize, keptHeightAfter, keptSize, PAST_RULE } from "./kept-sizes";
 import { useLayoutKey } from "./look";
 import { withOpacity } from "./turn";
 
 /** How much of the clipped words fades out at their end. */
 const FADE = 96;
-
-/** Folded words growing down to their whole height once "Ver mais" opens them: what is above them stays still. */
-export const REVEAL = LinearTransition.duration(motion.base).easing(Easing.bezier(...motion.out));
 
 /**
  * The messages opened in place on a conversation's screen, kept above the rows: its list unmounts a row that leaves
@@ -52,7 +50,8 @@ export function ClippedMessage({
   children: ReactNode;
 }) {
   const { t } = useTranslation();
-  const reduced = useReducedMotion();
+  // Folded words grow down to their whole height once "Ver mais" opens them, on the open spring: what is above stays.
+  const reveal = useOpenMotion().slide;
   const screen = useContext(OpenedMessagesContext);
   // Opened from this row: it grows. One the screen kept open comes back open, still.
   const [tapped, setTapped] = useState(false);
@@ -81,7 +80,7 @@ export function ClippedMessage({
     // One tree whether it clips or not: the words never remount when their height is first known.
     <View>
       <Animated.View
-        layout={tapped && !reduced ? REVEAL : undefined}
+        layout={tapped ? reveal : undefined}
         style={
           foldable
             ? [styles.clip, shows === null ? undefined : { maxHeight: shows }]
