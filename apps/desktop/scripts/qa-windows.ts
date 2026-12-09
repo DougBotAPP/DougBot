@@ -857,6 +857,65 @@ async function scenarioCrashOpen(run: Run): Promise<void> {
   );
 }
 
+/**
+ * Fecha o que estiver por cima da página (o aviso BETA da chegada, um menu aberto, um diálogo): Escape, e um clique nos
+ * botões de fechar/continuar. Devolve o que fechou. Sem isso toda foto do espaço sairia com o BETA em cima.
+ */
+async function dismissOverlays(session: Session): Promise<string> {
+  const before = (await session
+    .evaluate(
+      `(() => {
+        const beta = document.querySelector('.arrival-beta, .arrival [role=dialog], .arrival-beta__word');
+        const dialog = document.querySelector('[role=dialog]:not([aria-hidden=true]), .ac-dialog, .menu, .profile-menu');
+        return { beta: !!beta, dialog: dialog ? String(dialog.className).slice(0, 60) : null };
+      })()`,
+      5_000,
+    )
+    .catch(() => null)) as { beta: boolean; dialog: string | null } | null;
+  if (!before?.beta && !before?.dialog) return "nothing open";
+  const closed: string[] = [];
+  // 1. O "Continue" do BETA.
+  for (const word of ["Continue", "Continuar"]) {
+    const hit = await clickInside(session, word);
+    if (hit !== "none") {
+      closed.push(`button "${word}"`);
+      break;
+    }
+  }
+  await sleep(600);
+  // 2. O × de qualquer diálogo, e Escape para um menu.
+  await session
+    .evaluate(
+      `(() => {
+        const close = document.querySelector('[aria-label="Close"], [aria-label="Fechar"], .ac-dialog__close, .dialog__close');
+        if (close) { close.click(); return 'x'; }
+        return 'none';
+      })()`,
+      5_000,
+    )
+    .catch(() => "none")
+    .then((r) => {
+      if (r !== "none") closed.push("close button");
+    });
+  await session
+    .send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 })
+    .catch(() => {});
+  await session
+    .send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 })
+    .catch(() => {});
+  await sleep(700);
+  const after = (await session
+    .evaluate(
+      `(() => {
+        const beta = document.querySelector('.arrival-beta, .arrival [role=dialog], .arrival-beta__word');
+        return { beta: !!beta };
+      })()`,
+      5_000,
+    )
+    .catch(() => null)) as { beta: boolean } | null;
+  return `${closed.join(", ") || "Escape"}${after?.beta ? " (BETA ainda aberto)" : ""}`;
+}
+
 /** O que a página mostra: vazio, esqueleto (os `<i>` do `Skeleton`), conteúdo, ou um erro do próprio app. */
 const CONTENT = `(() => {
   const skeleton = document.querySelectorAll('.ac-skeleton, [class*="skeleton"], .boot__ghost i, .sk').length;
@@ -1098,6 +1157,8 @@ async function scenarioWorkspace(site: WindowInfo): Promise<void> {
   const native = await viewport(session);
   await resize(session, 1280, 800);
   await sleep(900);
+  // O aviso BETA da chegada e qualquer menu ficam por cima de todas as telas: fecham antes de fotografar.
+  data.dismissed = await dismissOverlays(session);
   visits.push(await visit(session, `${base}/home`, "screens-home-1280"));
   visits.push(await visit(session, `${base}/team`, "screens-team-1280"));
   visits.push(await visit(session, `${base}/drive`, "screens-drive-1280"));
@@ -1113,19 +1174,19 @@ async function scenarioWorkspace(site: WindowInfo): Promise<void> {
   const rightHand = agents.find((a) => a.builtin === "right_hand" || a.handle === "doug") ?? agents[0] ?? null;
   if (rightHand) visits.push(await visit(session, `${base}/dm/agent/${rightHand.id}`, "screens-doug-dm-1280"));
   else visits.push({ path: `${base}/dm`, note: "sem agentes", shot: null });
-  // O menu da conta: o botão do usuário no pé da barra lateral.
+  // O menu da conta: a face no pé da barra (`.lab-rail__me`) ou a linha do usuário, o que houver.
   const opened = await session
     .evaluate(`(() => {
-      const btn = document.querySelector('.sidebar__user, .sidebar__org-button--me');
+      const btn = document.querySelector('.lab-rail__me, .sidebar__user, .sidebar__org-button--me');
       if (!btn) return 'none';
       btn.click();
-      return 'clicked';
+      return 'clicked: ' + (btn.getAttribute('aria-label') || btn.className);
     })()`)
     .catch(() => "error");
   await sleep(1200);
   const accountShot = await shoot(session, "screens-account-menu-1280", "o menu da conta aberto");
   visits.push({ path: "account-menu", click: opened, shot: accountShot?.file ?? null });
-  await session.evaluate("document.body.click()").catch(() => {});
+  await dismissOverlays(session);
   // Volta ao tamanho real da janela (a tela do runner, 1024×768): o que o usuário vê nela, sem emulação.
   await clearSize(session);
   await sleep(1200);
@@ -1219,21 +1280,65 @@ async function scenarioDownload(site: WindowInfo): Promise<void> {
   }
   // Onde o app salva: `app.getPath("downloads")`. No Windows é a pasta conhecida do perfil (independente do HOME
   // que a home do teste sobrepõe); nos outros é `~/Downloads`.
-  // Onde o app salva: `app.getPath("downloads")`. No Windows é a pasta conhecida do perfil (independente do HOME
-  // que a home do teste sobrepõe); nos outros é `~/Downloads`.
   const downloadsDir =
     process.platform === "win32" && process.env.USERPROFILE
       ? join(process.env.USERPROFILE, "Downloads")
       : join(home, "Downloads");
   const before = existsSync(downloadsDir) ? readdirSync(downloadsDir) : [];
-  // O caminho do usuário: o link de exportação da auditoria, servido pelo próprio servidor com
-  // `Content-Disposition: attachment`. `location.assign` da página faz o Chromium disparar o `will-download` que o
-  // app escuta (`main-window.ts` `wireDownloads`); um `<a download>` montado à mão não é o caminho da página.
-  await session
+  // O caminho do usuário: Configurações › Auditoria › Exportar › CSV, o botão do próprio app (`fileSaver.save`, um
+  // `<a download>`), e o `will-download` da janela pega o arquivo. Antes, a rota é lida por `fetch` só para saber o
+  // que ela responde (um 403 não baixa nada).
+  const probe = (await session
     .evaluate(
-      `(() => { location.assign('/api/app/organizations/${orgId}/audit/export?format=csv'); return 'going'; })()`,
+      `fetch('/api/app/organizations/${orgId}/audit/export?format=csv', { credentials: 'same-origin' })
+         .then(async (r) => ({ status: r.status, disposition: r.headers.get('content-disposition'), type: r.headers.get('content-type') }))
+         .catch((e) => ({ status: -1, error: String(e) }))`,
+      25_000,
     )
-    .catch(() => {});
+    .catch(() => null)) as Record<string, unknown> | null;
+  await visit(session, `/org/${orgId}/settings/audit`, "download-settings-audit", 15_000);
+  const exportClicked = await (async () => {
+    // O botão "Exportar" (aria-label `audit.export.label`, title `audit.export.hint`): abre o menu, e o CSV é a escolha.
+    const hit = await session
+      .evaluate(
+        `(() => {
+          const buttons = [...document.querySelectorAll('button, [role=button]')];
+          const b = buttons.find((n) => /export|exportar/i.test((n.getAttribute('aria-label') || '') + ' ' + (n.textContent || '')));
+          if (!b) return 'no-export-button';
+          b.click();
+          return 'opened export menu';
+        })()`,
+        8_000,
+      )
+      .catch(() => "error");
+    await sleep(900);
+    const csv = await (async () => {
+      for (const word of ["CSV", "csv"]) {
+        const chosen = await clickInside(session, word);
+        if (chosen !== "none") return `clicked ${word}: ${chosen}`;
+      }
+      return "no CSV item";
+    })();
+    return `${hit}; ${csv}`;
+  })();
+  // Se o menu não abriu (ou o botão não está nesta seção), o mesmo `<a download>` que o app usa, montado à mão.
+  if (/no-export-button|no CSV item/.test(exportClicked)) {
+    await session
+      .evaluate(
+        `(() => {
+          const a = document.createElement('a');
+          a.href = '/api/app/organizations/${orgId}/audit/export?format=csv';
+          a.download = 'auditoria.csv';
+          a.rel = 'noopener';
+          document.body.append(a);
+          a.click();
+          a.remove();
+          return 'fallback link';
+        })()`,
+        8_000,
+      )
+      .catch(() => {});
+  }
   let landed: string[] = [];
   for (let until = Date.now() + 25_000; Date.now() < until && landed.length === 0; ) {
     await sleep(1000);
@@ -1258,8 +1363,8 @@ async function scenarioDownload(site: WindowInfo): Promise<void> {
     landed.length > 0,
     landed.length > 0
       ? `${landed[0]} em ${basename(downloadsDir)} (${size} bytes); aviso na tela: ${toast ? JSON.stringify(toast) : "nenhum"}`
-      : `nada caiu em ${downloadsDir} (antes: ${before.length} arquivo(s)); aviso: ${toast ? JSON.stringify(toast) : "nenhum"}`,
-    { downloadsDir, landed, size, before, toast },
+      : `nada caiu em ${downloadsDir} (antes: ${before.length} arquivo(s)); aviso: ${toast ? JSON.stringify(toast) : "nenhum"}; rota ${JSON.stringify(probe)}; ${exportClicked}`,
+    { downloadsDir, landed, size, before, toast, probe, exportClicked },
   );
 }
 
