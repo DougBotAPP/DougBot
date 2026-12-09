@@ -27,6 +27,8 @@ export type DraftProblem =
 export interface DraftEntry {
   editable: ApprovalDraft;
   values: DraftValues;
+  /** "Salvar": the fields closed, the words kept to go with the approval. */
+  saved?: boolean;
 }
 
 /** What may be edited of a request by the one reading it: only while it waits on them. */
@@ -102,10 +104,19 @@ const subscribe = (listener: () => void) => {
 
 export const approvalDrafts = {
   get: (id: string) => entries.get(id),
-  /** "Editar": the fields open with the request's own words (what was already typed stays). */
+  /** "Editar": the fields open with the request's own words (what was already typed, or saved, stays). */
   open(id: string, editable: ApprovalDraft) {
-    if (entries.has(id)) return;
-    entries.set(id, { editable, values: draftValues(editable) });
+    const entry = entries.get(id);
+    if (entry && !entry.saved) return;
+    entries.set(id, entry ? { ...entry, saved: false } : { editable, values: draftValues(editable) });
+    changed();
+  },
+  /** "Salvar": the fields close and what was typed waits for the approval; nothing changed, nothing is kept. */
+  save(id: string) {
+    const entry = entries.get(id);
+    if (!entry) return;
+    if (draftEdits(entry.editable, entry.values) === undefined) entries.delete(id);
+    else entries.set(id, { ...entry, saved: true });
     changed();
   },
   set(id: string, patch: Partial<DraftValues>) {

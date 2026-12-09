@@ -3,6 +3,7 @@ import {
   approvalDrafts,
   type DraftEntry,
   type DraftProblem,
+  type DraftValues,
   draftAddresses,
   draftEdits,
   draftProblems,
@@ -11,7 +12,7 @@ import {
   useApprovalDraft,
 } from "@dougbot/client/lib/approval-draft";
 import { approvalLetter, approvalLetterTo, draftContext } from "@dougbot/client/lib/approval-words";
-import { Button, Field, FormStack, Input, Locked, Select, Textarea } from "@dougbot/ui";
+import { Button, Field, FormStack, Icon, Input, Locked, Select, Textarea } from "@dougbot/ui";
 import type { TFunction } from "i18next";
 import { Fragment, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -22,18 +23,30 @@ import "./approval-draft.css";
 /**
  * An outbound message edited where it is read, before approving it (docs/adr/doug-0131-editable-approval-drafts.md).
  * `read` is the message as the card draws it. Where the reader may edit it, "Editar" under those words opens the
- * fields the server offers, and "Cancelar edição" drops what was typed. What is typed is kept by request
- * (`approvalDrafts`), so every button that approves it sends the words on screen.
+ * fields the server offers, "Salvar" closes them and shows the edited message in its place (as the phone's "Pronto"),
+ * and "Cancelar edição" drops what was typed. What is typed is kept by request (`approvalDrafts`), so every button that
+ * approves it sends the words on screen.
  */
-export function ApprovalDraftBlock({ approval, read }: { approval: Approval; read: ReactNode }) {
+export function ApprovalDraftBlock({
+  approval,
+  read,
+  saved,
+}: {
+  approval: Approval;
+  read: ReactNode;
+  /** A saved edit's words where the card draws its message its own way (a post's card); else as an email's cover. */
+  saved?: (values: DraftValues) => ReactNode;
+}) {
   const { t } = useTranslation();
   const editable = editableOf(approval);
   const entry = useApprovalDraft(approval.id);
   if (!editable) return <>{read}</>;
   return (
-    <div className="rq-draft" data-editing={entry ? "" : undefined}>
-      {entry ? (
+    <div className="rq-draft" data-editing={entry && !entry.saved ? "" : undefined}>
+      {entry && !entry.saved ? (
         <DraftForm approval={approval} entry={entry} />
+      ) : entry ? (
+        <SavedDraft approval={approval} entry={entry} shown={saved} />
       ) : (
         <>
           {read}
@@ -45,6 +58,58 @@ export function ApprovalDraftBlock({ approval, read }: { approval: Approval; rea
         </>
       )}
     </div>
+  );
+}
+
+/** A saved edit: the message as it will go, said as the reader's own and not approved yet, with the way back in. */
+function SavedDraft({
+  approval,
+  entry,
+  shown,
+}: {
+  approval: Approval;
+  entry: DraftEntry;
+  shown?: (values: DraftValues) => ReactNode;
+}) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const deciding = useApprovalsDeciding(org.id, [approval.id]);
+  const to = recipients(t, approval);
+  const edited = (
+    <span className="rq-draft__edited ac-iconline">
+      <Icon name="edit" size={14} />
+      <span>{t("approval.draft.edited")}</span>
+    </span>
+  );
+  return (
+    <>
+      {shown ? (
+        <>
+          {edited}
+          {shown(entry.values)}
+        </>
+      ) : (
+        <div className="rq-mail">
+          {edited}
+          {entry.editable.subject && entry.values.subject && <b className="rq-mail__subject">{entry.values.subject}</b>}
+          {to && <span className="rq-mail__to">{to}</span>}
+          <p className="rq-mail__body">{entry.values.body}</p>
+        </div>
+      )}
+      <div className="rq-draft__tool">
+        <Button
+          size="sm"
+          icon="edit"
+          disabled={deciding}
+          onClick={() => approvalDrafts.open(approval.id, entry.editable)}
+        >
+          {t("approval.draft.edit")}
+        </Button>
+        <Button size="sm" variant="ghost" disabled={deciding} onClick={() => approvalDrafts.discard(approval.id)}>
+          {t("approval.draft.cancel")}
+        </Button>
+      </div>
+    </>
   );
 }
 
@@ -164,7 +229,15 @@ function DraftForm({ approval, entry }: { approval: Approval; entry: DraftEntry 
           </Field>
         </FormStack>
         <div className="rq-draft__tool">
-          <Button size="sm" onClick={() => approvalDrafts.discard(approval.id)}>
+          <Button
+            size="sm"
+            icon="check"
+            disabled={Object.keys(problems).length > 0}
+            onClick={() => approvalDrafts.save(approval.id)}
+          >
+            {t("common.save")}
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => approvalDrafts.discard(approval.id)}>
             {t("approval.draft.cancel")}
           </Button>
         </div>

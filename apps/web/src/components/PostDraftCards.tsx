@@ -97,7 +97,15 @@ function PostDraftCard({ approval }: { approval: Draft }) {
         {!editing && post.text && <CopyText text={post.text} />}
       </header>
       {post.to && <p className="pd-card__to">{t("approval.post.to", { to: post.to })}</p>}
-      {state === "waiting" ? <ApprovalDraftBlock approval={approval} read={words} /> : words}
+      {state === "waiting" ? (
+        <ApprovalDraftBlock
+          approval={approval}
+          read={words}
+          saved={(values) => <p className="pd-card__text">{values.body}</p>}
+        />
+      ) : (
+        words
+      )}
       {editing && carry}
       <footer className="pd-card__foot">
         {state === "waiting" ? (
