@@ -59,4 +59,15 @@ A second production case: asked to pull its owner's spend on one product from an
    | Gemini 3.5 Flash-Lite, before → after | 0 right → 19 right, all grounded; 2.14M → 0.44M input tokens; 119 → 62 calls | 6 → 6 right; 80k → 62k tokens; 9 → 13 calls |
    | GPT-6.1 Terra, before → after | 6 right (4 grounded) → 21 right, all grounded; 1.65M → 23k input tokens; 114 → 27 calls | 6 → 6 right; 35k → 7k tokens; 6 → 6 calls |
 
+   The same day the larger models ran through their own coding CLIs, each signed in with its account and given `web_fetch` alone over MCP (`--cli claude|codex|agy`, `eval/web-fetch-mcp.ts`; the CLI's built-in tools off, its tokens counting its own instructions on both sides):
+
+   | | answer past the first 20,000 characters (21 runs) | answer inside them (6 runs) |
+   | --- | --- | --- |
+   | Claude Opus 5.5 (Claude Code), before → after | 4 → 21 right, all grounded; 1.20M → 0.19M input tokens; 60 → 24 calls | 6 → 6 right; 98k → 52k tokens; 6 → 6 calls |
+   | Claude Sonnet 5.5 (Claude Code), before → after | 6 → 21 right, all grounded; 2.99M → 0.22M input tokens; 102 → 29 calls | 6 → 6 right; 98k → 53k tokens; 6 → 6 calls |
+   | GPT-6.2 Astra (Codex), before → after | 2 → 21 right, all grounded; 2.01M → 0.98M input tokens; 77 → 22 calls | 6 → 6 right; 327k → 302k tokens; 8 → 6 calls |
+   | Gemini 4 Neon, high (Antigravity CLI), before → after | 3 → 21 right, all grounded; 0.48M → 0.21M input tokens; 52 → 38 calls | 3 → 6 right; 83k → 65k tokens; 9 → 12 calls |
+
+   Every right answer the old tool got past the cut came from another address the model found for the same text (Wikipedia's raw sections, the Go spec's source on GitHub), never from the page asked for. Codex sends about 13,000 tokens of its own instructions with each model call, which is why its tokens fall least.
+
    "Grounded" is a right answer whose fact was in what the tool returned; the old tool's right answers came from memory or from other pages the model opened. Before the change, a model sent for a fact past the cut read the same start again until its turns ran out. The weaker model sometimes searches once or twice more on a page whose answer is at its start (the 9 → 13 calls), with fewer tokens; wall time, read through busy public APIs, moved with their load and isn't a measure here. Gemini 4 Hydrogen ran out of its key's quota during the run and is not counted.

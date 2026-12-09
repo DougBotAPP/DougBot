@@ -9,11 +9,17 @@
  * out, never counted.
  *
  *   bun --env-file=.env packages/engine/eval/web-fetch.ts [--repeat N] [--model gemini-4-hydrogen | gpt-6.1-terra] [--only id,id]
+ *   bun packages/engine/eval/web-fetch.ts --cli claude --model claude-opus-5-5 [--parallel 3]
  *
- * Needs the internet and the model's key: `GEMINI_API_KEY`, or `OPENAI_API_KEY` for a GPT model. The report goes to `eval/out/web-fetch-*.json`.
+ * Needs the internet and the model's key: `GEMINI_API_KEY`, or `OPENAI_API_KEY` for a GPT model. With `--cli claude`,
+ * `--cli codex` or `--cli agy` the model is the CLI's own, on the account it is signed in with (Codex reads
+ * `CODEX_API_KEY` where it has no sign-in): its built-in tools off, and
+ * `web_fetch` its only tool, served by `web-fetch-mcp.ts` (the CLI's tokens include its own instructions, the same on
+ * both sides). The report goes to `eval/out/web-fetch-*.json`.
  */
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
 import type { ToolContext, ToolDefinition, ToolSource } from "../src/tools/types";
 
@@ -109,13 +115,13 @@ const arg = (name: string) => {
 type Side = "before" | "after";
 
 /** The tool source at `ref` as git has it, its imports pointed at this checkout's unchanged modules. */
-async function beforeSource(ref: string, outDir: string): Promise<ToolSource> {
+async function beforeSource(ref: string, outDir: string): Promise<{ source: ToolSource; file: string }> {
   const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
   const old = execFileSync("git", ["show", `${ref}:packages/engine/src/web-tools.ts`], { cwd: root, encoding: "utf8" });
   const file = path.join(outDir, "web-tools.before.ts");
   writeFileSync(file, old.replace(/from "\.\/([^"]+)"/g, 'from "../../src/$1"'));
   const mod = (await import(file)) as { createWebToolSource: (deps?: object) => ToolSource };
-  return mod.createWebToolSource({});
+  return { source: mod.createWebToolSource({}), file };
 }
 
 async function afterSource(): Promise<ToolSource> {
@@ -339,6 +345,244 @@ async function runCase(c: Case, side: Side, tool: ToolDefinition, model: string)
   };
 }
 
+interface McpServer {
+  command: string;
+  args: string[];
+}
+
+/** The coding CLIs that can run a case on their own account, each with `web_fetch` as its only tool. */
+const CLIS = {
+  /** Claude Code: our system prompt instead of its own, no built-in tools, no settings, hooks or other MCP servers. */
+  claude: (model: string, prompt: string, server: McpServer, dir: string) => ({
+    bin: "claude",
+    env: {} as Record<string, string>,
+    args: [
+      "-p",
+      prompt,
+      "--model",
+      model,
+      "--system-prompt",
+      SYSTEM,
+      "--tools",
+      "",
+      "--strict-mcp-config",
+      "--mcp-config",
+      writeJson(path.join(dir, "mcp.json"), { mcpServers: { web: server } }),
+      "--allowedTools",
+      "mcp__web__web_fetch",
+      "--output-format",
+      "json",
+      "--setting-sources",
+      "",
+      "--no-session-persistence",
+    ],
+  }),
+  /** Codex: its instructions stay, so ours go first in the prompt; read-only sandbox with no network, no web search. */
+  codex: (model: string, prompt: string, server: McpServer, dir: string) => {
+    return {
+      bin: "codex",
+      env: {} as Record<string, string>,
+      args: [
+        "exec",
+        "--json",
+        "--ephemeral",
+        "--skip-git-repo-check",
+        "-m",
+        model,
+        "-s",
+        "read-only",
+        "-C",
+        dir,
+        "-c",
+        'approval_policy="never"',
+        "-c",
+        'web_search="disabled"',
+        // The account's own MCP servers stay off: only ours.
+        "-c",
+        "mcp_servers.cua.enabled=false",
+        "-c",
+        "mcp_servers.blender.enabled=false",
+        "-c",
+        `mcp_servers.web.command=${JSON.stringify(server.command)}`,
+        "-c",
+        `mcp_servers.web.args=${JSON.stringify(server.args)}`,
+        "-c",
+        "mcp_servers.web.tool_timeout_sec=120",
+        "-o",
+        path.join(dir, "answer.txt"),
+        `${SYSTEM}\n\n${prompt}`,
+      ],
+    };
+  },
+  /**
+   * Antigravity: a home of its own per run, with the account's sign-in linked in, our server alone and an agent with
+   * no built-in tool (the runner's own way, `agy-home.ts`); its instructions stay, so ours go first in the prompt.
+   */
+  agy: (model: string, prompt: string, server: McpServer, dir: string) => {
+    const gemini = path.join(dir, ".gemini");
+    mkdirSync(path.join(gemini, "antigravity-cli"), { recursive: true });
+    mkdirSync(path.join(gemini, "config", "agents", "web-only"), { recursive: true });
+    symlinkSync(
+      path.join(homedir(), ".gemini", "antigravity-cli", "antigravity-oauth-token"),
+      path.join(gemini, "antigravity-cli", "antigravity-oauth-token"),
+    );
+    writeJson(path.join(gemini, "antigravity-cli", "settings.json"), {
+      auth: { type: "oauth-personal" },
+      toolPermission: "proceed-in-sandbox",
+      enableTerminalSandbox: true,
+      allowNonWorkspaceAccess: false,
+      useG1Credits: false,
+      permissions: { allow: ["mcp(web/*)"] },
+    });
+    writeJson(path.join(gemini, "config", "mcp_config.json"), {
+      mcpServers: { web: { ...server, timeoutSeconds: 180, tools: { web_fetch: { eager: true } } } },
+    });
+    writeFileSync(
+      path.join(gemini, "config", "agents", "web-only", "agent.md"),
+      "---\nname: web-only\ndescription: Answers from one web page with web_fetch only.\ntools: []\nmainAgent: true\nsubagent: false\ncommandExecutionPolicy: off\n---\nUse only the web tool. Never read or write files, run commands or start other agents.\n",
+    );
+    return {
+      bin: "agy",
+      args: [
+        "-p",
+        `${SYSTEM}\n\n${prompt}`,
+        "--sandbox",
+        "--disable-slash-commands",
+        "--agent",
+        "web-only",
+        "--model",
+        model,
+        "--output-format",
+        "stream-json",
+      ],
+      env: { HOME: dir, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "true" },
+    };
+  },
+} as const;
+type Cli = keyof typeof CLIS;
+
+function writeJson(file: string, value: unknown): string {
+  writeFileSync(file, JSON.stringify(value));
+  return file;
+}
+
+/** The CLI's own session must not think it runs inside this one. */
+function cliEnv(): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [k, v] of Object.entries(process.env)) {
+    if (v !== undefined && !/^CLAUDE(CODE|_CODE_|_PID|_EFFORT|_AGENT_SDK|_CONFIG_DIR)/.test(k)) env[k] = v;
+  }
+  return env;
+}
+
+async function runProcess(
+  bin: string,
+  args: string[],
+  cwd: string,
+  env: Record<string, string> = {},
+): Promise<{ stdout: string; code: number | null }> {
+  const child = Bun.spawn([bin, ...args], {
+    cwd,
+    env: { ...cliEnv(), ...env },
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "ignore",
+  });
+  const timer = setTimeout(() => child.kill("SIGTERM"), 10 * 60_000);
+  const stdout = await new Response(child.stdout).text();
+  const code = await child.exited;
+  clearTimeout(timer);
+  return { stdout, code };
+}
+
+/** What the CLI said last and what the whole session cost in tokens, from its own report. */
+function cliOutcome(
+  cli: Cli,
+  stdout: string,
+  dir: string,
+): { text: string; inputTokens: number; outputTokens: number } {
+  if (cli === "claude") {
+    const out = JSON.parse(stdout.trim().split("\n").pop() ?? "{}") as {
+      result?: string;
+      usage?: Record<string, number>;
+    };
+    const u = out.usage ?? {};
+    return {
+      text: out.result ?? "",
+      inputTokens: (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0),
+      outputTokens: u.output_tokens ?? 0,
+    };
+  }
+  let inputTokens = 0;
+  let outputTokens = 0;
+  if (cli === "agy") {
+    let text = "";
+    for (const line of stdout.split("\n")) {
+      if (!line.startsWith("{")) continue;
+      const ev = JSON.parse(line) as {
+        step_update?: { state?: string; usage?: Record<string, number> };
+        result?: { response?: string };
+      };
+      const u = ev.step_update?.state === "DONE" ? ev.step_update.usage : undefined;
+      if (u) {
+        inputTokens += (u.input_tokens ?? 0) + (u.cache_read_tokens ?? 0);
+        outputTokens += (u.output_tokens ?? 0) + (u.thinking_tokens ?? 0);
+      }
+      if (ev.result?.response) text = ev.result.response;
+    }
+    return { text, inputTokens, outputTokens };
+  }
+  for (const line of stdout.split("\n")) {
+    if (!line.startsWith("{")) continue;
+    const ev = JSON.parse(line) as { type?: string; usage?: Record<string, number> };
+    if (ev.type === "turn.completed" && ev.usage) {
+      inputTokens += ev.usage.input_tokens ?? 0;
+      outputTokens += (ev.usage.output_tokens ?? 0) + (ev.usage.reasoning_output_tokens ?? 0);
+    }
+  }
+  const answer = path.join(dir, "answer.txt");
+  return { text: existsSync(answer) ? readFileSync(answer, "utf8") : "", inputTokens, outputTokens };
+}
+
+async function runCli(c: Case, side: Side, modulePath: string, model: string, cli: Cli): Promise<RunResult> {
+  const dir = mkdtempSync(path.join(import.meta.dir, "out", `cli-${side}-`));
+  const log = path.join(dir, "calls.jsonl");
+  const server = { command: "bun", args: [path.join(import.meta.dir, "web-fetch-mcp.ts"), modulePath, log] };
+  const { bin, args, env } = CLIS[cli](model, `Page: ${c.url}\nQuestion: ${c.question}`, server, dir);
+  const start = performance.now();
+  const { stdout, code } = await runProcess(bin, args, dir, env);
+  const ms = Math.round(performance.now() - start);
+  let outcome = { text: "", inputTokens: 0, outputTokens: 0 };
+  try {
+    outcome = cliOutcome(cli, stdout, dir);
+  } catch {
+    outcome.text = `CLI FAILED (exit ${code}): ${stdout.slice(-200)}`;
+  }
+  const fold = (s: string) => s.replace(/\s+/g, " ");
+  const logged = existsSync(log)
+    ? readFileSync(log, "utf8")
+        .split("\n")
+        .filter(Boolean)
+        .map((l) => JSON.parse(l) as { args: Record<string, unknown>; content: string })
+    : [];
+  const grounded = logged.some((l) => fold(l.content).includes(fold(c.fact)));
+  const final = /ANSWER:\s*(.+)/i.exec(outcome.text)?.[1] ?? outcome.text;
+  const correct = !/NOT FOUND/i.test(final) && c.accept.some((re) => re.test(final));
+  return {
+    id: c.id,
+    side,
+    deep: false,
+    correct,
+    grounded: correct && grounded,
+    answer: final.slice(0, 300),
+    calls: logged.map((l) => l.args),
+    resultChars: logged.reduce((n, l) => n + l.content.length, 0),
+    inputTokens: outcome.inputTokens,
+    outputTokens: outcome.outputTokens,
+    ms,
+  };
+}
+
 async function main() {
   const model = arg("model") ?? "gemini-4-hydrogen";
   const repeat = Number(arg("repeat") ?? 3);
@@ -348,7 +592,15 @@ async function main() {
   mkdirSync(outDir, { recursive: true });
 
   const ctx = { orgId: "eval-check", agentId: "eval", runId: "eval" } as unknown as ToolContext;
-  const sources: Record<Side, ToolSource> = { before: await beforeSource(ref, outDir), after: await afterSource() };
+  const before = await beforeSource(ref, outDir);
+  const sources: Record<Side, ToolSource> = { before: before.source, after: await afterSource() };
+  const modules: Record<Side, string> = {
+    before: before.file,
+    after: path.join(import.meta.dir, "../src/web-tools.ts"),
+  };
+  const cli = arg("cli") as Cli | undefined;
+  if (cli && !(cli in CLIS)) throw new Error(`--cli is one of ${Object.keys(CLIS).join(", ")}`);
+  const parallel = Number(arg("parallel") ?? (cli ? 3 : 1));
   const tools = {} as Record<Side, ToolDefinition>;
   for (const side of ["before", "after"] as const) {
     const found = (await sources[side].tools(ctx)).find((t) => t.name === "web_fetch");
@@ -371,18 +623,24 @@ async function main() {
     console.log(`${c.id}: fact ${inOld ? "inside" : "past"} the old ${OLD_CUT.toLocaleString()} characters`);
   }
 
-  const results: RunResult[] = [];
+  const jobs: Array<{ r: number; c: Case & { deep: boolean }; side: Side }> = [];
   for (let r = 0; r < repeat; r++) {
-    for (const c of cases) {
-      for (const side of ["before", "after"] as const) {
-        const res = { ...(await runCase(c, side, tools[side], model)), deep: c.deep };
-        results.push(res);
-        console.log(
-          `${String(r + 1).padStart(2)} ${side.padEnd(6)} ${c.id.padEnd(22)} ${res.correct ? "RIGHT" : "wrong"}${res.grounded ? " (grounded)" : ""} calls=${res.calls.length} in=${res.inputTokens} ${res.ms}ms  ${res.answer.slice(0, 80).replace(/\n/g, " ")}`,
-        );
-      }
-    }
+    for (const c of cases) for (const side of ["before", "after"] as const) jobs.push({ r, c, side });
   }
+  const results: RunResult[] = [];
+  let next = 0;
+  const worker = async () => {
+    for (let j = next++; j < jobs.length; j = next++) {
+      const { r, c, side } = jobs[j] as (typeof jobs)[number];
+      const run = cli ? runCli(c, side, modules[side], model, cli) : runCase(c, side, tools[side], model);
+      const res = { ...(await run), deep: c.deep };
+      results.push(res);
+      console.log(
+        `${String(r + 1).padStart(2)} ${side.padEnd(6)} ${c.id.padEnd(22)} ${res.correct ? "RIGHT" : "wrong"}${res.grounded ? " (grounded)" : ""} calls=${res.calls.length} in=${res.inputTokens} ${res.ms}ms  ${res.answer.slice(0, 80).replace(/\n/g, " ")}`,
+      );
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, parallel) }, worker));
 
   const sum = (rs: RunResult[]) => ({
     runs: rs.length,
@@ -414,7 +672,11 @@ async function main() {
   console.log(`before = ${ref} (${beforeSha}), after = ${after}`);
   writeFileSync(
     file,
-    JSON.stringify({ model, repeat, before: `${ref} ${beforeSha}`, after, cases, table, results }, null, 2),
+    JSON.stringify(
+      { model, cli: cli ?? "api", repeat, before: `${ref} ${beforeSha}`, after, cases, table, results },
+      null,
+      2,
+    ),
   );
   console.log(`\nReport: ${file}`);
 }
