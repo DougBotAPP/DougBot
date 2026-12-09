@@ -72,6 +72,21 @@ describe("the setup checklist in a new agent's DM", () => {
     expect(card()?.textContent).toContain("Falo com todos de Acme");
   });
 
+  test("closing it drops the card and the ask for good, with the steps left as they were (ADR 0155 §2)", async () => {
+    const state = withSetup(seedState());
+    await openDm(state);
+    await click(within(card() as HTMLElement).getByRole("button", { name: "Fechar" }));
+    expect(state.calls).toContainEqual({ method: "agents.closeSetup", args: [ORG_ID, ADA_ID] });
+    expect(card()).toBeNull();
+    expect(document.body.textContent).not.toContain("me ajuda com estas coisas");
+    expect(state.agents.find((a) => a.id === ADA_ID)?.setup).toEqual({ role: "dev", done: [], closed: true });
+    // Its page doesn't ask either, opened again.
+    cleanup();
+    await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}`, { api: createFakeApi(state) });
+    await settle(8);
+    expect(card()).toBeNull();
+  });
+
   test("with nothing left, its greeting asks for no help over a card that is all done", async () => {
     const state = withSetup(seedState(), ["apps", "who", "how"]);
     await openDm(state);

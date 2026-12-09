@@ -38,6 +38,13 @@
   color: var(--ink-muted);
   font-variant-numeric: tabular-nums;
 }
+/* Close, after the count: centred on the title's line, its target reaching into the padding so the head keeps its height. */
+.setup-cl__close {
+  flex: none;
+  align-self: center;
+  margin-block: -8px;
+  margin-inline-end: -8px;
+}
 .setup-cl__meter {
   display: flex;
   gap: 3px;

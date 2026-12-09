@@ -1386,6 +1386,27 @@ export function useConfirmSetup(orgId: string, agentId: string) {
   });
 }
 
+/** Closes a new agent's checklist for good: every screen drops its card at once (ADR 0155 §2, addendum 2026-12-08). */
+export function useCloseSetup(orgId: string, agentId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.agents.closeSetup(orgId, agentId),
+    onMutate: () => {
+      qc.setQueryData<Agent[]>(keys.agents(orgId), (list) =>
+        list?.map((a) => (a.id === agentId && a.setup ? { ...a, setup: { ...a.setup, closed: true } } : a)),
+      );
+    },
+    onSuccess: (saved) => {
+      qc.setQueryData<Agent[]>(keys.agents(orgId), (list) =>
+        list?.map((a) => (a.id === agentId ? { ...a, setup: saved.setup } : a)),
+      );
+      agentChanged(qc, orgId, agentId);
+    },
+    onError: () => agentChanged(qc, orgId, agentId),
+  });
+}
+
 /**
  * Lets more people talk to the agent. `ask` gets the mailboxes saving `audience` would take from it (only a mailbox's
  * owner gives an agent access to it), maybe none, and nothing is saved without its yes: it asks when they are some or
