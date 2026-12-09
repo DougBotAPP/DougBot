@@ -2,7 +2,10 @@ import { afterEach, expect, test } from "bun:test";
 import { and, asc, eq, schema, sql } from "@dougbot/db";
 import { createFakeJudge, createJobHandlers, drainOutbox, postPersonMessage } from "../src";
 import {
+  ACK_LINES,
+  type AckKind,
   acceptedProposal,
+  ackKind,
   ackLanguage,
   answersAgentQuestion,
   asksForWork,
@@ -59,8 +62,65 @@ test("the line's language: the person's app language, else what the message look
 });
 
 test("an agent never says the same line twice in a row", () => {
-  const lines = Array.from({ length: 40 }, () => pickAckLine("agent-1", "pt"));
+  const lines = Array.from({ length: 40 }, () => pickAckLine("agent-1", "pt", "monta o relatório"));
   for (let i = 1; i < lines.length; i++) expect(lines[i]).not.toBe(lines[i - 1]);
+});
+
+test("the line fits what the message asks: a question about where hears where, never 'Bora, já faço'", () => {
+  const cases: [string, AckKind][] = [
+    ["onde eu pego essa chave do cloudflare", "where"],
+    ["@dev você sabe onde fica o token da Vercel?", "where"],
+    ["como eu configuro o DNS na Cloudflare?", "how"],
+    ["me explica como funciona o webhook", "how"],
+    ["como tá o pedido 123?", "question"],
+    ["qual o status do pedido 123?", "question"],
+    ["me diz quantos leads entraram hoje", "question"],
+    ["me manda o link do drive", "bring"],
+    ["você pode me passar a senha do wifi?", "bring"],
+    ["olha esse print e me diz o que acha", "look"],
+    ["dá uma olhada no site novo", "look"],
+    ["procura fornecedores de embalagem em SP", "find"],
+    ["cadê o contrato da Acme?", "find"],
+    ["o site caiu, consegue ver?", "fix"],
+    ["corrige o erro do login", "fix"],
+    ["monta o relatório de vendas de ontem e salva no Drive", "make"],
+    ["você pode criar 3 posts pro Instagram?", "make"],
+    ["troca o título do post pra Black Friday", "change"],
+    ["agenda uma reunião com a Ana amanhã às 10", "send"],
+    ["manda um email pro João com a proposta", "send"],
+    ["resume esse contrato pra mim", "read"],
+    ["preciso da planilha de custos", "general"],
+    ["faz um resumo da reunião de ontem", "read"],
+    ["tira um print da home", "look"],
+    ["quero um post sobre o lançamento", "general"],
+    ["configura o domínio novo", "make"],
+    ["where do I find the Stripe key?", "where"],
+    ["how do I set up the webhook?", "how"],
+    ["what's the status of order 123?", "question"],
+    ["can you send me the report?", "bring"],
+    ["fix the login bug", "fix"],
+    ["summarize this thread", "read"],
+    ["please create a landing page for the launch", "make"],
+  ];
+  for (const [body, kind] of cases) expect([body, ackKind(body)]).toEqual([body, kind]);
+  for (let i = 0; i < 20; i++)
+    expect(ACK_LINES.pt.where).toContain(pickAckLine("agent-2", "pt", "onde eu pego essa chave do cloudflare"));
+  expect(ACK_LINES.pt.where).not.toContain("Bora, já faço.");
+});
+
+test("the lines: over a hundred, short, no em dash, no repeats within a kind", () => {
+  const all = Object.values(ACK_LINES).flatMap((byKind) => Object.values(byKind).flat());
+  expect(all.length).toBeGreaterThanOrEqual(100);
+  for (const [language, byKind] of Object.entries(ACK_LINES))
+    for (const [kind, lines] of Object.entries(byKind)) {
+      expect([language, kind, lines.length >= 5]).toEqual([language, kind, true]);
+      expect(new Set(lines).size).toBe(lines.length);
+      for (const line of lines) {
+        expect(line.length).toBeLessThanOrEqual(45);
+        expect(line).not.toContain("—");
+        expect(line).toMatch(/[.!]$/);
+      }
+    }
 });
 
 test("the judge: a yes at 0.6 or more; a late answer or a failure is a no", async () => {

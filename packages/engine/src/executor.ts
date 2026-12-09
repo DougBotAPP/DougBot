@@ -2604,7 +2604,7 @@ async function executeRunInner(
           recent,
         });
         if (!work || ackClosed) return;
-        const line = pickAckLine(agent.id, ackLanguage(person[0]?.locale, body));
+        const line = pickAckLine(agent.id, ackLanguage(person[0]?.locale, body), body);
         ackLine = line;
         const m = await postAgentMessage(db, run, replyThreadId, line, ackMeta(run.id));
         const [view] = await withWikiLinks(db, run.orgId, [messageView(m)]);
