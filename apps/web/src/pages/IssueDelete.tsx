@@ -1,7 +1,7 @@
 import type { Issue } from "@dougbot/client";
 import { useIssue, useIssueAction } from "@dougbot/client";
 import { canDeleteIssue, deleteIssueText } from "@dougbot/client/lib/issues";
-import { Button, Dialog, DialogFooter } from "@dougbot/ui";
+import { Button, Dialog, DialogFooter, Icon, Tip } from "@dougbot/ui";
 import { createContext, type ReactNode, useCallback, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useActors } from "@/components/actors";
@@ -32,6 +32,33 @@ export function IssueDeleteButton({ issue }: { issue: Issue }) {
       title={t("issues.delete.action")}
       onClick={() => ask(issue)}
     />
+  );
+}
+
+/**
+ * The trash beside the board's search: a task dragged onto it asks to be deleted (the board's `onTrash`, the same
+ * confirmation as its menu's "Excluir tarefa"). It says what letting go there does while a task moves, and takes only
+ * a task I may delete (`dragged`): another one dims it and passes over. A place to drop on, not a button: the menu and
+ * the keys reach "Excluir tarefa" on the card itself.
+ */
+export function IssueTrash({ dragged }: { dragged: Issue | null }) {
+  const { t } = useTranslation();
+  const { mayDelete } = useIssueDeleting();
+  const takes = !dragged || mayDelete(dragged);
+  return (
+    <Tip
+      tip={dragged ? null : t("issues.delete.trash")}
+      look="ac-msg__note-tip ac-glass"
+      align="center"
+      className="issues-trash"
+      aria-hidden="true"
+      data-drop-away={takes ? "trash" : undefined}
+      data-moving={dragged ? "" : undefined}
+      data-refused={takes ? undefined : ""}
+    >
+      <Icon name="trash" size={16} className="issues-trash__icon" />
+      <span className="issues-trash__words">{t("issues.delete.confirm")}</span>
+    </Tip>
   );
 }
 

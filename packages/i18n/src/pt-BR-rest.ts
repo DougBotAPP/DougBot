@@ -9301,6 +9301,7 @@ export const ptBRRest = {
       working: "{{name}} para o que está fazendo nela.",
       confirm: "Excluir",
       done: "Tarefa #{{number}} excluída.",
+      trash: "Arraste uma tarefa até aqui para excluí-la",
     },
     assigneeFilter: "Responsável",
     priorityFilter: "Prioridade",

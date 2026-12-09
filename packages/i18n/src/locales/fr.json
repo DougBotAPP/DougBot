@@ -13479,7 +13479,8 @@
       "steps_other": "Ses {{count}} étapes disparaissent aussi.",
       "working": "{{name}} arrête ce qu'il fait dessus.",
       "confirm": "Supprimer",
-      "done": "Tâche #{{number}} supprimée."
+      "done": "Tâche #{{number}} supprimée.",
+      "trash": "Glissez une tâche ici pour la supprimer"
     },
     "assigneeFilter": "Responsable",
     "priorityFilter": "Priorité",

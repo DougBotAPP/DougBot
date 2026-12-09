@@ -12559,7 +12559,8 @@
       "steps_other": "它的 {{count}} 个步骤也会一起删除。",
       "working": "{{name}} 会停止这项任务上的工作。",
       "confirm": "删除",
-      "done": "任务 #{{number}} 已删除。"
+      "done": "任务 #{{number}} 已删除。",
+      "trash": "把任务拖到这里即可删除"
     },
     "assigneeFilter": "负责人",
     "priorityFilter": "优先级",

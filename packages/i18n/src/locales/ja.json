@@ -12468,7 +12468,8 @@
       "steps_other": "{{count}} 件のステップも一緒に消えます。",
       "working": "{{name}}はこのタスクの作業をやめます。",
       "confirm": "削除",
-      "done": "タスク #{{number}} を削除しました。"
+      "done": "タスク #{{number}} を削除しました。",
+      "trash": "タスクをここにドラッグすると削除できます"
     },
     "assigneeFilter": "担当者",
     "priorityFilter": "優先度",

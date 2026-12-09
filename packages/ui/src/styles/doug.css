@@ -2691,8 +2691,8 @@ html[data-sight="idle"] .ac-avatar--bot[data-estado="ok"] > .ac-bot:not(.ac-bot-
 :where([data-theme] .ac-select__trigger) {
   padding-right: var(--dg-s3);
 }
-[data-theme] .ac-searchfield__icon {
-  left: var(--dg-s3);
+[data-theme] .ac-searchfield {
+  --search-glyph-x: var(--dg-s3);
 }
 /* Buttons of 40: their glyph 16, so it keeps 12 from the top and the foot. */
 [data-theme] .ac-btn:not(.ac-btn--sm):not(.ac-btn--lg):not(.channel__icon) > .ac-icon {

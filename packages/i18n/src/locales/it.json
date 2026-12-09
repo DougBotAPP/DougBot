@@ -13502,7 +13502,8 @@
       "steps_other": "Anche i suoi {{count}} passaggi spariscono.",
       "working": "{{name}} smette di lavorarci.",
       "confirm": "Elimina",
-      "done": "Attività #{{number}} eliminata."
+      "done": "Attività #{{number}} eliminata.",
+      "trash": "Trascina qui un’attività per eliminarla"
     },
     "assigneeFilter": "Assegnatario",
     "priorityFilter": "Priorità",

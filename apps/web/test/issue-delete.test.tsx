@@ -4,6 +4,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { canDeleteIssue } from "@dougbot/client/lib/issues";
+import { box, place } from "@dougbot/ui/testing";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { createFakeApi, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
@@ -81,5 +82,53 @@ describe("Excluir tarefa", () => {
     expect(canDeleteIssue(admin, task, "u-ana")).toBe(true);
     expect(canDeleteIssue(member, agents, "u-ana")).toBe(true);
     expect(canDeleteIssue({ permissions: ["read"] }, agents, "u-ana")).toBe(false);
+  });
+
+  test("a card dragged onto the trash beside the search asks first, and the card waits in its place", async () => {
+    const { state } = await board();
+    const trash = document.querySelector<HTMLElement>(".issues-trash") as HTMLElement;
+    // Beside the search, in its slot, for a page that may delete; a place to drop on, not a button.
+    expect(trash.parentElement?.classList.contains("ac-toolbar__search")).toBe(true);
+    expect(trash.getAttribute("data-drop-away")).toBe("trash");
+    // happy-dom lays nothing out: the trash at the top, the card's column under it.
+    place(trash, box(80, 100, 32, 32));
+    const card = cardOf(128);
+    const col = card.closest<HTMLElement>("[data-col]") as HTMLElement;
+    place(col, box(40, 200, 250, 600));
+    place(card.closest<HTMLElement>("[data-slot]") as HTMLElement, box(48, 240, 234, 80));
+    const at = (x: number, y: number) => ({ clientX: x, clientY: y, button: 0, pointerId: 1, pointerType: "mouse" });
+    await act(async () => {
+      fireEvent.pointerDown(card, at(60, 250));
+      fireEvent.pointerMove(document, at(70, 262));
+      fireEvent.pointerMove(document, at(96, 116));
+    });
+    await settle(2);
+    // While it moves the trash says what letting go there does, and lights under the card.
+    expect(trash.hasAttribute("data-moving")).toBe(true);
+    expect(trash.textContent).toBe("Excluir");
+    expect(trash.hasAttribute("data-drop-over")).toBe(true);
+    await act(async () => fireEvent.pointerUp(document, at(96, 116)));
+    await settle(6);
+    expect(trash.hasAttribute("data-moving")).toBe(false);
+    const dialog = screen().getByRole("dialog", { name: "Excluir a tarefa #128?" });
+    expect(cardOf(128)).toBeTruthy();
+    await click(within(dialog).getByRole("button", { name: "Excluir" }));
+    await settle(6);
+    expect(state.calls.some((c) => c.method === "issues.delete")).toBe(true);
+    expect(cardOf(128)).toBeNull();
+  });
+
+  test("the trash follows who may delete: the creator of a task gets it, a reader who created none does not", async () => {
+    const state = seedState();
+    const org = state.me?.organizations[0];
+    if (org) org.permissions = ["read"];
+    // Only reading, but these tasks are mine (the fake makes them as its first members): I may delete them.
+    const fresh = await board(state);
+    expect(document.querySelector(".issues-trash")).toBeTruthy();
+    cleanup();
+    if (fresh.state.me) fresh.state.me.user.id = "u-reader";
+    await board(fresh.state);
+    expect(cardOf(128)).toBeTruthy();
+    expect(document.querySelector(".issues-trash")).toBeNull();
   });
 });
