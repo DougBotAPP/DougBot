@@ -568,7 +568,6 @@
     "switchHint": "Tieni premuto per cambiare conversazione",
     "edgePicker": "Selettore di agenti",
     "edgePickerHint": "Scorri su o giù per aprire la conversazione con un altro agente",
-    "edgePicked": "Conversazione con {{name}}",
     "switchTitle": "Cambia conversazione",
     "switchSearch": "Cerca conversazioni",
     "switchAgents": "Agenti",

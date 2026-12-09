@@ -571,7 +571,6 @@ export const featureKeysPtBR = {
     switchHint: "Segure para trocar de conversa",
     edgePicker: "Seletor de agentes",
     edgePickerHint: "Deslize para cima ou para baixo para abrir a conversa com outro agente",
-    edgePicked: "Conversa com {{name}}",
     switchTitle: "Trocar de conversa",
     switchSearch: "Buscar conversa",
     switchAgents: "Agentes",

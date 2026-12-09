@@ -532,7 +532,6 @@
     "switchHint": "长按以切换对话",
     "edgePicker": "切换智能体",
     "edgePickerHint": "上下滑动以打开与其他智能体的对话",
-    "edgePicked": "与 {{name}} 的对话",
     "switchTitle": "切换对话",
     "switchSearch": "搜索对话",
     "switchAgents": "智能体",

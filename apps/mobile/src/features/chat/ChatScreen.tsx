@@ -3432,18 +3432,15 @@ function Chat({
       ? barActions
       : barActions.map((a) => (a.sf === "ellipsis" ? { ...a, menu: headerMenuOf(optionsMenuGroups) } : a));
   // The agent picker at the right edge (docs/adr/doug-0163-edge-agent-picker.md): in an agent's DM, the workspace's
-  // agents on a wheel; the one picked opens in place, as "Trocar de conversa" does, its DM made first if it has none.
+  // agents on a wheel; the one picked opens in place, its DM made first if it has none.
   const edgeAgents = useMemo(
     () =>
       wheelAgents(dir.agents, hiddenAgents.hidden, isRightHand).map((a) => ({ id: a.id, name: displayCase(a.name) })),
     [dir.agents, hiddenAgents.hidden],
   );
+  // No toast on the pick: the header already names the agent the conversation is now with.
   const pickEdgeAgent = (agentId: string) => {
-    const name = edgeAgents.find((a) => a.id === agentId)?.name ?? "";
-    const go = (id: string) => {
-      toast({ title: t("mobile.chat.edgePicked", { name }), agentId });
-      router.setParams({ channelId: id, thread: "", handoff: "" });
-    };
+    const go = (id: string) => router.setParams({ channelId: id, thread: "", handoff: "" });
     const held = dms.data?.find((d) => d.with.type === "agent" && d.with.id === agentId);
     if (held) return go(held.channelId);
     api.dms
