@@ -6348,6 +6348,19 @@ html[data-theme] .ac-menu .ac-mo__item,
     var(--vd-shadow),
     0 18px 40px -18px rgba(0, 0, 0, 0.6);
 }
+/* The app's new version (`.ac-appup`, components.css): the Doug rises over its top edge, so it shows what passes its
+   box, and its lime glow sits under the glass's own shadow. */
+[data-theme] .ac-toast.ac-appup {
+  --appup-lime: var(--vd-accent);
+  /* Concentric: its pill buttons' corner plus the card's room around them. */
+  padding: var(--space-4);
+  border-radius: calc(var(--toast-button) / 2 + var(--space-4));
+  overflow: visible;
+  box-shadow:
+    var(--vd-shadow),
+    0 18px 40px -18px rgba(0, 0, 0, 0.6),
+    0 24px 56px -24px color-mix(in srgb, var(--vd-accent) 55%, transparent);
+}
 [data-theme] .ac-toast--success {
   --toast-tone: var(--vd-accent);
 }
