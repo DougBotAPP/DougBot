@@ -197,7 +197,12 @@ export function BotVivo({
   }, [still, deferIdle, activeReady]);
   const live = !still && (deferIdle ? idleReady : activeReady);
   const [currentSight, setCurrentSight] = useState<Sight>(sight);
-  useEffect(() => onSight(setCurrentSight), []);
+  // Read again as the subscription starts: a change between the render and this effect has no one to hear it, and the
+  // bot would keep moving while nobody looks (scripts/verify-invariants.ts, the sight subscribers).
+  useEffect(() => {
+    setCurrentSight(sight());
+    return onSight(setCurrentSight);
+  }, []);
   const sightPaused = botVivoPaused(estado, currentSight);
   // Who it is is said by the face around it (`Avatar`'s label), once: the drawing itself is decoration.
   const opcoes: OpcoesDoAvatar = {

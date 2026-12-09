@@ -210,6 +210,12 @@ export class CoverView {
   private readonly shown: Shown = { since: null, generation: 0, note: null, longExit: false, fading: false };
   /** The document on screen now said it painted (`pageReady`); a new document (`newDocument`) hasn't yet. */
   private documentPainted = false;
+  /**
+   * The cover went up for a load whose document hasn't committed yet (`show` until `newDocument` or `loadSettled`). A
+   * `page_ready` handled meanwhile is the page still on screen, about to be replaced: lifting then would leave the next
+   * document blank once it commits, so it only counts as painted (for `loadSettled`, if the load brings nothing new).
+   */
+  private awaitingCommit = false;
   private view: WebContentsView | null = null;
   private followSize: (() => void) | null = null;
 
@@ -240,12 +246,14 @@ export class CoverView {
     this.documentPainted = true;
     const path = pendingPath();
     if (existsSync(path)) rmSync(path, { force: true });
+    if (this.awaitingCommit) return;
     this.hide();
   }
 
   /** A new document took this window (a whole page committed): it hasn't painted until it says so. */
   newDocument(): void {
     this.documentPainted = false;
+    this.awaitingCommit = false;
   }
 
   /**
@@ -254,6 +262,7 @@ export class CoverView {
    * again: the cover lifts.
    */
   loadSettled(): void {
+    this.awaitingCommit = false;
     if (!this.documentPainted || !this.shown.since || this.shown.fading) return;
     logLine("a load left the painted page as it was: the cover lifts");
     this.hide();
@@ -431,6 +440,7 @@ export class CoverView {
     shown.fading = false;
     shown.generation += 1;
     shown.since = { at: now, min: Math.max(minMs, left) };
+    this.awaitingCommit = true;
     // A switch's words count once, for a load soon after the site said them.
     const words = shown.note && now - shown.note.at < NOTE_FRESH_MS ? shown.note.words : null;
     shown.note = null;
