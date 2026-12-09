@@ -89,6 +89,12 @@ export interface ModelGatewayDeps {
    * server's own expense, first.
    */
   navigatorWallet?: NavigatorWallet | null;
+  /**
+   * The server's Inception key (`INCEPTION_API_KEY`): Mercury as the navigator's first model, with the least thinking
+   * (docs/adr/doug-0062-doug-server-browser.md, addendum 2026-12-09). Paid by the workspace's wallet where
+   * `navigatorWallet` is set, as the server's OpenRouter key is. Absent: no Mercury.
+   */
+  navigatorInceptionKey?: string | null;
   now?: () => Date;
   /** Embeddings for search (optional: without it search is full-text only). */
   embeddings?: GatewayEmbeddings;
@@ -486,11 +492,19 @@ export function createModelGateway(deps: ModelGatewayDeps) {
       };
     throw noKey("openrouter");
   };
+  /** Mercury on the server's Inception key: its own expense, or the workspace's wallet while it is ready. */
+  const inceptionKeyFor = async (orgId: string): Promise<Key> => {
+    const apiKey = deps.navigatorInceptionKey;
+    if (apiKey && !deps.navigatorWallet) return { apiKey, credentialId: null };
+    if (apiKey && (await walletPaysNavigator(orgId))) return { apiKey, credentialId: null, walletPaid: true };
+    throw noKey("inception");
+  };
   const navigatorSource = async (orgId: string): Promise<"server" | "workspace" | "wallet" | null> => {
+    if (deps.navigatorInceptionKey && !deps.navigatorWallet) return "server";
     const paidKey = deps.navigatorWallet ? deps.navigatorKey : null;
     if (deps.navigatorKey && !paidKey) return "server";
     if (await workspaceOpenRouterKey(orgId).catch(() => null)) return "workspace";
-    if (paidKey && (await walletPaysNavigator(orgId))) return "wallet";
+    if ((paidKey || deps.navigatorInceptionKey) && (await walletPaysNavigator(orgId))) return "wallet";
     const relay = deps.navigatorRelay;
     if (relay && (await relay.ready(orgId).catch(() => false))) return "wallet";
     return null;
@@ -965,14 +979,19 @@ export function createModelGateway(deps: ModelGatewayDeps) {
       // Every agent has a budget: its own, else the organization's default.
       const budgeted = await withEffectiveBudget(db, row);
       const navigator = call.navigator;
-      if (navigator && !isOpenRouterModel(navigator.model))
-        throw new ValidationError(`The navigator runs on OpenRouter models, not ${navigator.model}`);
+      const mercury = navigator ? modelProvider(navigator.model) === "inception" : false;
+      if (navigator && !mercury && !isOpenRouterModel(navigator.model))
+        throw new ValidationError(`The navigator runs on OpenRouter models or Mercury, not ${navigator.model}`);
       // The navigator's call: the agent's budget at the navigator's model, never the agent's own key.
       const agent = navigator ? { ...budgeted, model: navigator.model, credentialId: null } : budgeted;
       const providerId = modelProvider(agent.model);
       if (!providerId) throw new ValidationError(`Model ${agent.model} is not in the catalog`);
       const provider = providerFor(providerId);
-      const key = navigator ? await navigatorKeyFor(agent.orgId) : await agentKey(agent, providerId);
+      const key = !navigator
+        ? await agentKey(agent, providerId)
+        : mercury
+          ? await inceptionKeyFor(agent.orgId)
+          : await navigatorKeyFor(agent.orgId);
       const info = await infoFor(agent.orgId, agent.model);
 
       const request: ModelRequest = {
@@ -981,7 +1000,8 @@ export function createModelGateway(deps: ModelGatewayDeps) {
         messages: call.messages,
         maxTokens: capOf(call.maxTokens, info),
         tools: call.tools,
-        ...(call.effort ? { effort: call.effort } : {}),
+        // Mercury plans a round with no thinking: about half a second, every word the answer's.
+        ...(call.effort ? { effort: call.effort } : mercury ? { effort: "none" as const } : {}),
         ...(call.cacheTtl ? { cacheTtl: call.cacheTtl } : {}),
         ...(call.notes ? { notes: call.notes } : {}),
         signal: call.signal,

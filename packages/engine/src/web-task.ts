@@ -92,6 +92,9 @@ export interface Navigator {
   ): Promise<ToolOutput>;
 }
 
+/** Mercury on Inception's own API: the navigator's first model where the server has `INCEPTION_API_KEY`. */
+export const MERCURY_NAVIGATOR = "mercury-3";
+
 export const WEB_TASK_TOOL = "web_task";
 /** Rounds of navigator → plan before the task gives up. */
 export const WEB_TASK_ROUNDS = 12;
@@ -256,9 +259,15 @@ export function createWebTaskToolSource(deps: WebTaskDeps): ToolSource & { navig
         resting.delete(model);
         return result.text;
       } catch (error) {
-        // The budget and a missing key are the Doug's to hear, whatever model is next.
-        if (error instanceof BudgetExceededError || error instanceof MissingCredentialError) throw error;
+        // The budget is the agent's to hear, whatever model is next.
+        if (error instanceof BudgetExceededError) throw error;
         if (ctx.signal?.aborted) throw error;
+        // No key for this model here (Mercury without the server's Inception key or a ready wallet): the next one, and
+        // the missing key is said only when none has one.
+        if (error instanceof MissingCredentialError) {
+          last = last ?? error;
+          continue;
+        }
         resting.set(model, now() + MODEL_REST_MS);
         last = error;
       }
