@@ -489,3 +489,5 @@ function clockTime(ms: number): string {
 }
 
 startTimers();
+// Check server state right away so a starting or migrating local server shows progress immediately instead of waiting 3 s.
+void check();
