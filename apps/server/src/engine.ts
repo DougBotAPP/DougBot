@@ -829,7 +829,12 @@ export function buildEngine(o: EngineOptions) {
         catalog: { oauthApps: connectorDeps.oauthApps, mail: adapters.mail, composio },
       }),
       // The agent browser asks a person for help (ADR 0040 §6).
-      createBrowserHandoffToolSource({ pubsub: adapters.pubsub, machines: { hub: machineHub }, vault }),
+      createBrowserHandoffToolSource({
+        pubsub: adapters.pubsub,
+        machines: { hub: machineHub },
+        vault,
+        whatsappPage: Boolean(adapters.whatsapp),
+      }),
       // The agent takes back a request for a person it no longer needs (listed while it has one open).
       createWithdrawRequestToolSource({ pubsub: adapters.pubsub }),
       // An agent that handled what another waits to answer (its plan, budget or computer) lets it go.
@@ -1160,6 +1165,8 @@ export function buildEngine(o: EngineOptions) {
     ],
     catalog: { oauthApps: connectorDeps.oauthApps, mail: adapters.mail, composio },
     pubsub: adapters.pubsub,
+    // WhatsApp Web in an agent's browser gives way to the workspace's WhatsApp page (docs/adr/doug-0001).
+    whatsappPage: Boolean(adapters.whatsapp),
     // One of our own tools broke: where the server takes feedback, the agent may offer a report (ADR 0160 §12).
     ...(feedbackDestination(config) ? { faultHint: APP_FAULT_HINT } : {}),
   });
