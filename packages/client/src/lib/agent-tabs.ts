@@ -26,8 +26,10 @@ export const AGENT_SECTIONS = [
   "computer",
   "danger",
 ] as const;
-export type AgentSection = (typeof AGENT_SECTIONS)[number];
-export const isAgentSection = (v: unknown): v is AgentSection => AGENT_SECTIONS.includes(v as AgentSection);
+export const EXTRA_AGENT_SECTIONS = ["ronda", "brakes", "twins", "media", "marketplace"] as const;
+export const ALL_AGENT_SECTIONS = [...AGENT_SECTIONS, ...EXTRA_AGENT_SECTIONS] as const;
+export type AgentSection = (typeof ALL_AGENT_SECTIONS)[number];
+export const isAgentSection = (v: unknown): v is AgentSection => ALL_AGENT_SECTIONS.includes(v as AgentSection);
 
 /** The screens "Quem pensa" can open on from a link, past its first one (ADR 0032 §5, addendum 2026-11-10). */
 export const BRAIN_SCREENS = ["model", "more", "switch"] as const;

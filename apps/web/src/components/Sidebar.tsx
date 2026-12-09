@@ -67,6 +67,7 @@ import { SERVER_PLACE_ICON } from "@dougbot/client/lib/server";
 import { shownName } from "@dougbot/client/lib/shown-name";
 import { inSidebarList, sidebarItemOrder, sidebarPlace } from "@dougbot/client/lib/sidebar-items";
 import { AGENT_SORTS, sortAgents, splitPinned } from "@dougbot/client/lib/sidebar-view";
+import { showsAdvanced } from "@dougbot/client/lib/simple-mode";
 import { badgeCount, looksUnread } from "@dougbot/client/lib/unread";
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
 import {
@@ -2367,7 +2368,7 @@ function AgentRow({
             icon="cog"
             label={t("shell.sidebarMenu.agentSettings", { name: a.name })}
             onClick={() => {
-              if (requestAgentPanel(a.id, "settings")) return;
+              if (requestAgentPanel(a.id, showsAdvanced(org) ? "settings" : undefined)) return;
               onOpen();
               void navigate({ to: "/org/$orgId/dm/agent/$agentId", params: { orgId: org.id, agentId: a.id } });
             }}

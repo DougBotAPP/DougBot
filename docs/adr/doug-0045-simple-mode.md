@@ -547,3 +547,11 @@ one where both ways stand at once.
    server to keep more than agents in a group: its own change, with its own addendum.
 
 `packages/client/test/lab-sectors.test.ts` and `apps/web/test/lab-sectors.test.tsx` hold it.
+
+## Addendum 2026-12-09: one agent settings panel, no second tabbed screen
+
+An agent's profile and its settings in simple mode (`!showsAdvanced(org)`) become one two-level panel (list → single focused section with a back button to the agent) instead of jumping from `LabProfile` to a second tabbed `AgentPage` with horizontal sub-navigation.
+
+1. **One list, complete and without duplicates.** `LabProfile` includes `Orçamento` in `Cérebro`, separates active memories from pending proposals (`Chip tone="waiting"`) in `Memória`, shows active failure count in `Ver execuções`, includes `Grupos` in `Regras`, exposes inline identity editing (`Editar nome e função`) from the header, and folds technical settings (`Quem pode editar`, `Computador`, `Acompanhar sozinho`, `Trabalho que ninguém pediu`, `Nos seus outros workspaces`, `Imagens e vídeos`, `Template do Marketplace`, `Arquivar ou apagar`) under one collapsible `Avançado` drawer instead of `"Todos os ajustes"`. The `⋯` menu drops items already shown in the list (`Ver memória`, `Ver execuções`, `Ajustes`, `Publicar no Marketplace`).
+2. **Level 2 renders only the opened section.** Opening any row (or legacy `?tab=…` / `?sec=…`) in `!showsAdvanced(org)` renders a single back-button header (`< Nome`) and the focused view (`SettingsTab onlySection` without `.agp-subnav`, or the matching tab view) with the same `SaveBar` and unsaved-changes guard. Legacy `?tab=settings` without `sec` and `?tab=advanced` resolve to the unified root list.
+3. **Modo Dev stays intact.** With `showsAdvanced(org)` on, `AgentFront` and the tabbed `AgentPage` remain unchanged.
