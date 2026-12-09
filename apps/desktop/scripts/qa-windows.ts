@@ -834,20 +834,54 @@ async function scenarioCrashOpen(run: Run): Promise<void> {
   );
 }
 
+/** O que a página mostra: vazio, esqueleto (os `<i>` do `Skeleton`), conteúdo, ou um erro do próprio app. */
+const CONTENT = `(() => {
+  const skeleton = document.querySelectorAll('.ac-skeleton, [class*="skeleton"], .boot__ghost i, .sk').length;
+  const errorBox = document.querySelector('.boot__box, [role="alert"], .error-state, .ac-empty--error');
+  const root = document.getElementById('root');
+  const text = (document.body && document.body.innerText || '').replace(/s+/g, ' ').trim();
+  return {
+    href: location.href,
+    path: location.pathname,
+    rootChildren: root ? root.childElementCount : 0,
+    textLength: text.length,
+    text: text.slice(0, 300),
+    skeleton,
+    error: errorBox ? (errorBox.textContent || '').replace(/s+/g, ' ').trim().slice(0, 200) : null,
+    hasTitlebar: !!document.querySelector('.titlebar'),
+    hasShell: !!document.querySelector('.shell'),
+  };
+})()`;
+
 /** Uma rota do site, visitada pela navegação interna (`__agentesNavigate`), com foto e o que se vê. */
 async function visit(session: Session, path: string, name: string, waitMs = 12_000): Promise<Record<string, unknown>> {
+  session.takeConsole();
   await session
     .evaluate(`(window.__agentesNavigate || ((p) => { location.assign(p); }))(${JSON.stringify(path)})`)
     .catch(() => {});
   const started = Date.now();
-  let look: Record<string, unknown> | null = null;
+  let content: Record<string, unknown> | null = null;
+  let settled = false;
   for (; Date.now() - started < waitMs; ) {
-    await sleep(500);
-    look = (await session.evaluate(LOOK).catch(() => null)) as Record<string, unknown> | null;
-    if (look && (Number(look.rootChildren ?? 0) > 0 || Number(look.bodyLength ?? 0) > 30)) break;
+    await sleep(400);
+    content = (await session.evaluate(CONTENT).catch(() => null)) as Record<string, unknown> | null;
+    // Conteúdo = texto de verdade (não só esqueleto) e o shell da página; ou um erro do app, que também é resposta.
+    if (content && (Number(content.textLength ?? 0) > 80 || content.error)) settled = true;
+    if (settled) break;
   }
+  // Um instante a mais para o que chega logo depois de pintar (uma lista, uma tabela).
+  await sleep(700);
+  content = (await session.evaluate(CONTENT).catch(() => null)) as Record<string, unknown> | null;
+  const consoleLines = session.takeConsole();
   const shot = await shoot(session, name, path);
-  return { path, ms: Date.now() - started, look, shot: shot?.file ?? null };
+  return {
+    path,
+    ms: Date.now() - started,
+    settled,
+    content,
+    console: consoleLines,
+    shot: shot?.file ?? null,
+  };
 }
 
 /** Espera a tela mostrar o texto `text` (qualquer nó com esse trecho) e devolve se apareceu. */
@@ -1080,7 +1114,14 @@ async function scenarioWorkspace(site: WindowInfo): Promise<void> {
   r.console.push(...session.takeConsole());
   session.close();
   const seenScreens = visits.filter((v) => typeof v.shot === "string").length;
-  end(r, seenScreens >= 5, `${seenScreens} telas fotografadas num espaço de ${String(orgId).slice(0, 8)}`, data);
+  const settledScreens = visits.filter((v) => v.settled === true).length;
+  const withErrors = visits.filter((v) => Array.isArray(v.console) && v.console.length > 0).length;
+  end(
+    r,
+    seenScreens >= 5,
+    `${seenScreens} telas fotografadas, ${settledScreens} assentaram, ${withErrors} com erro de console, num espaço de ${String(orgId).slice(0, 8)}`,
+    data,
+  );
 }
 
 async function scenarioText(site: WindowInfo): Promise<void> {
