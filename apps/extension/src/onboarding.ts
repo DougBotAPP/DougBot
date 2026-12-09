@@ -25,6 +25,11 @@ window.addEventListener("focus", () => relay.send({ type: "refresh" }));
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) relay.send({ type: "refresh" });
 });
+// A sign-in finished in another window, or with this tab left open beside it, never fires those: look again while
+// the person still shows as signed out.
+setInterval(() => {
+  if (!document.hidden && relay.snapshot()?.connection === "signed-out") relay.send({ type: "refresh" });
+}, 3000);
 
 function hostOf(url: string | null): string {
   if (!url) return "";

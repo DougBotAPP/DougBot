@@ -131,6 +131,7 @@ function showOffline(origin: string, why = t("offline", host(origin))) {
 
 /** Signing in happens in a tab of its own (Google and Apple refuse a frame); the panel goes on once it is done. */
 function showSignIn(origin: string) {
+  watchSignIn(origin);
   show(
     el(
       "div",
@@ -146,6 +147,18 @@ function showSignIn(origin: string) {
       changeServer(origin),
     ),
   );
+}
+
+/** The panel stays open beside the sign-in tab: it looks for the session itself, so nobody has to say they're in. */
+function watchSignIn(origin: string) {
+  const seq = startSeq;
+  const timer = setInterval(async () => {
+    if (seq !== startSeq) return clearInterval(timer);
+    if (document.hidden) return;
+    if ((await signedIn(origin)) !== true || seq !== startSeq) return;
+    clearInterval(timer);
+    void start();
+  }, 2500);
 }
 
 function showNote(text: string) {
