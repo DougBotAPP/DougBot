@@ -118,17 +118,75 @@ function fitText(el: HTMLTextAreaElement) {
 }
 
 /**
- * A textarea as tall as its text (up to its CSS max-height), measured again when the text changes and when a new
- * width rewraps it (a window resize, a sidebar opening). `on` false leaves its height alone.
+ * Whether the engine sizes a field to its text by itself (`field-sizing: content`): then typing reads no layout at
+ * all. A validating engine refuses a made-up value; one that says yes to anything (a test DOM, which lays nothing
+ * out) gets the measured way.
+ */
+export function nativeFieldSizing(): boolean {
+  if (typeof CSS === "undefined" || typeof CSS.supports !== "function") return false;
+  try {
+    return CSS.supports("field-sizing", "content") && !CSS.supports("field-sizing", "not-a-sizing");
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The box's own rows stay its floor under `field-sizing: content` (which drops `rows`), with a stylesheet's
+ * `min-height` kept when it asks for more. Style only: reading it lays nothing out.
+ */
+function rowsFloor(el: HTMLTextAreaElement): string {
+  const cs = getComputedStyle(el);
+  const px = (v: string) => Number.parseFloat(v) || 0;
+  const edges =
+    cs.boxSizing === "border-box"
+      ? px(cs.paddingTop) + px(cs.paddingBottom) + px(cs.borderTopWidth) + px(cs.borderBottomWidth)
+      : 0;
+  const rows = `calc(${Math.max(1, el.rows || 1)}lh + ${edges}px)`;
+  const own = cs.minHeight;
+  return own && own !== "auto" && own !== "none" && px(own) > 0 ? `max(${own}, ${rows})` : rows;
+}
+
+/**
+ * A textarea as tall as its text (up to its CSS max-height). Where the engine sizes fields itself
+ * (`field-sizing: content`) the box is handed to it and nothing is measured on a key; elsewhere it is measured again
+ * when the text changes and when a new width rewraps it (a window resize, a sidebar opening). `on` false leaves its
+ * height alone.
  */
 export function useAutoGrow(ref: RefObject<HTMLTextAreaElement | null>, value: string, on = true) {
   const prevLenRef = useRef<number>(-1);
   const sizedRef = useRef(false);
   const widthRef = useRef(0);
+  const nativeRef = useRef(false);
+  // First: the effects below read whether the engine took the box over.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    nativeRef.current = false;
+    if (!on || !el || !nativeFieldSizing()) return;
+    nativeRef.current = true;
+    const before = {
+      sizing: el.style.getPropertyValue("field-sizing"),
+      minHeight: el.style.minHeight,
+      height: el.style.height,
+    };
+    // A height the measured way left behind would pin the box.
+    if (sizedRef.current) el.style.height = "";
+    el.style.setProperty("field-sizing", "content");
+    if (!before.minHeight) el.style.minHeight = rowsFloor(el);
+    return () => {
+      nativeRef.current = false;
+      if (before.sizing) el.style.setProperty("field-sizing", before.sizing);
+      else el.style.removeProperty("field-sizing");
+      el.style.minHeight = before.minHeight;
+      el.style.height = before.height;
+      sizedRef.current = false;
+      prevLenRef.current = -1;
+    };
+  }, [ref, on]);
   useLayoutEffect(() => {
     const prevLen = prevLenRef.current;
     prevLenRef.current = value.length;
-    if (!on || !ref.current) return;
+    if (!on || !ref.current || nativeRef.current) return;
     const el = ref.current;
     // Skip forced reflow on short single-line append keystrokes that trivially fit the known box width.
     if (
@@ -157,7 +215,7 @@ export function useAutoGrow(ref: RefObject<HTMLTextAreaElement | null>, value: s
   }, [ref, value, on]);
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!on || !el || typeof ResizeObserver === "undefined") return;
+    if (!on || !el || nativeRef.current || typeof ResizeObserver === "undefined") return;
     widthRef.current = el.clientWidth;
     const observer = new ResizeObserver(() => {
       if (el.clientWidth === widthRef.current) return;

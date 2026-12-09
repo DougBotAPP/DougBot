@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Outlet, redirect, useNavigate, useRouterState } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { requireUserIn } from "@/app/guards";
+import { KeptChannels } from "@/chat/channel-keep-alive";
 import { usePageTextSize } from "@/chat/page-text-size";
 import { ArtifactViewerProvider } from "@/components/artifacts/artifact-viewer-context";
 import { ConnectAiProvider } from "@/components/ConnectAiProvider";
@@ -341,7 +342,10 @@ function OrgLayout() {
                                       <LazyShellWorkOverlays focused={focused} />
                                     </Suspense>
                                   )}
-                                  <Outlet />
+                                  {/* The last conversations stay mounted beside the page, hidden (chat/channel-keep-alive.tsx). */}
+                                  <KeptChannels orgId={membership.id}>
+                                    <Outlet />
+                                  </KeptChannels>
                                 </DetailsHost>
                               </ComputerDialogProvider>
                             </DeferredLiveVoiceProvider>
