@@ -6,6 +6,7 @@ import type { CommandProfile } from "@dougbot/adapters/command-policy";
 import type { AgentScope, BrainSteerReply } from "@dougbot/adapters/machine-protocol";
 import { isAccountId } from "@dougbot/adapters/machine-protocol";
 import { redactSecrets } from "@dougbot/adapters/secret-box";
+import { OPENCODE_DEFAULT_MODEL, OPENCODE_KEY_PROVIDERS, opencodeKeyReaches } from "@dougbot/providers/plans";
 import { ACCOUNT_MISSING_MESSAGE, accountEnv, opencodeKeyOf, withoutSignIns } from "./accounts";
 import { ACP_METHOD_NOT_FOUND, ACP_PROTOCOL_VERSION, AcpConnection, AcpError } from "./acp";
 import {
@@ -176,7 +177,13 @@ export function opencodeConfig(input: {
     share: "disabled",
     autoupdate: false,
     ...(input.key ? { provider: { opencode: { options: { apiKey: `{env:${OPENCODE_KEY_ENV}}` } } } } : {}),
-    ...(input.freeTier ? { enabled_providers: ["opencode"] } : {}),
+    // A key reaches OpenCode's own providers alone: the computer's others, which the account's turn can't sign in to,
+    // stay out of the session, so neither the default nor a title call lands on one.
+    ...(input.freeTier
+      ? { enabled_providers: ["opencode"] }
+      : input.key
+        ? { enabled_providers: [...OPENCODE_KEY_PROVIDERS] }
+        : {}),
   });
 }
 
@@ -607,6 +614,15 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
   }
   const key = input.account?.key;
   const freeTier = Boolean(input.freeTier && !input.account);
+  // A key's or the free tier's turn with no model chosen runs one it can reach, never the CLI's pick among every
+  // provider it lists.
+  const model = input.model || (key || freeTier ? OPENCODE_DEFAULT_MODEL : undefined);
+  if (key && model && !opencodeKeyReaches(model)) {
+    return fail(
+      "opencode_failed",
+      `OpenCode here doesn't offer ${model} with an OpenCode key: the key thinks only with OpenCode's own models (opencode/… and opencode-go/…). Choose one of them for this agent.`,
+    );
+  }
   const env = opencodeTurnEnv({
     inherited,
     cwd: input.cwd,
@@ -614,7 +630,7 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
     config: opencodeConfig({
       profile: input.profile ?? "work",
       ...(input.chat ? { chat: true } : {}),
-      ...(input.model ? { model: input.model } : {}),
+      ...(model ? { model } : {}),
       key: Boolean(key),
       freeTier,
     }),
@@ -852,13 +868,13 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
       s.sessionId = str(opened?.sessionId) || null;
       if (!s.sessionId) throw new Error("OpenCode didn't start a session");
     }
-    if (input.model && s.sessionId && !s.stopping) {
+    if (model && s.sessionId && !s.stopping) {
       const options = Array.isArray(opened?.configOptions) ? opened.configOptions.filter(isRecord) : [];
-      if (str(options.find((o) => o.id === "model")?.currentValue) !== input.model) {
+      if (str(options.find((o) => o.id === "model")?.currentValue) !== model) {
         await setup(
-          conn.request("session/set_config_option", { sessionId: s.sessionId, configId: "model", value: input.model }),
+          conn.request("session/set_config_option", { sessionId: s.sessionId, configId: "model", value: model }),
         ).catch((err: unknown) => {
-          throw new Error(`OpenCode here doesn't offer ${input.model}: ${acpProblem(err).message}`);
+          throw new Error(`OpenCode here doesn't offer ${model}: ${acpProblem(err).message}`);
         });
       }
     }
@@ -905,7 +921,7 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
     liveTurns.delete(input.runId);
     if (answer.ok) {
       admit();
-      for (const event of reader.usage(answer.result?.usage, input.model)) emit(event);
+      for (const event of reader.usage(answer.result?.usage, model)) emit(event);
     }
     if (stopped()) return;
     if (!answer.ok) {

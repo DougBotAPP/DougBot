@@ -305,6 +305,8 @@ describe("OpenCode (ADR 0132) in Quem pensa", () => {
       models: [
         { value: "opencode/glm-5.3-flash", label: "glm-5.3-flash" },
         { value: "opencode/glm-5.3-flash-free", label: "GLM-5.3 Flash Free", free: true },
+        // What the computer's environment shows OpenCode, which a key's turn never signs in to.
+        { value: "cloudflare-ai-gateway/anthropic/claude-sonnet-4.5", label: "claude-sonnet-4.5" },
       ],
       defaultModel: null,
     };
@@ -321,6 +323,10 @@ describe("OpenCode (ADR 0132) in Quem pensa", () => {
     const goModels = keyed.slice(3).map((o) => (o.pick as { model: string }).model);
     expect(goModels.every((m) => m.startsWith("opencode-go/"))).toBe(true);
     expect(goModels).toContain("opencode-go/deepseek-v4.1-flash");
+    // A model of another provider shows on the computer's own sign-in, never under the key.
+    expect(keyed.some((o) => (o.pick as { model: string }).model.startsWith("cloudflare"))).toBe(false);
+    const own = options.filter((o) => o.pick.kind === "opencode" && !("accountId" in o.pick));
+    expect(own.some((o) => (o.pick as { model: string }).model.startsWith("cloudflare"))).toBe(true);
     // Go thinks through Claude Code, where OpenCode's free tier never answers: a hint says where they run.
     const go = options.filter((o) => "accountId" in o.pick && o.pick.accountId === "acc-go");
     expect(go.some((o) => o.value.endsWith("-flash-free"))).toBe(false);

@@ -129,6 +129,37 @@ test("on a computer nobody connected, a turn with no account is the free tier: O
   expect((await send({ model: "anthropic/claude-x" }, "u1")).sent?.model).toBe("anthropic/claude-x");
 });
 
+test("an OpenCode key thinks only with OpenCode's models: another provider's is refused as a model, never a sign-out", async () => {
+  const done: BrainEvent[] = [{ type: "done", text: "ok", session: { id: "s" } }];
+  const key = {
+    id: "0193eeee-0000-7000-8000-0000000000f1",
+    label: "Zen",
+    status: "active",
+    provider: "zen",
+  } as BrainTurn["account"];
+  const send = async (over: Partial<BrainTurn>) => {
+    const l = link({ events: done, pairedByUserId: "u1" });
+    const events = await collect(
+      new OpencodeBrain({ link: l, mcp: async () => ({ token: "t" }) }).run(turn(over), io()),
+    );
+    return { sent: l.sent[0], first: events[0] };
+  };
+  const other = await send({ account: key, model: "cloudflare-ai-gateway/anthropic/claude-sonnet-4.5" });
+  expect(other.sent).toBeUndefined();
+  expect(other.first).toMatchObject({
+    type: "error",
+    code: "opencode_failed",
+    retryable: false,
+    message: expect.stringContaining("doesn't offer cloudflare-ai-gateway/anthropic/claude-sonnet-4.5"),
+  });
+  expect((await send({ account: key, model: "opencode-go/kimi-k3" })).sent?.model).toBe("opencode-go/kimi-k3");
+  expect((await send({ account: key, model: "opencode/big-pickle" })).sent?.model).toBe("opencode/big-pickle");
+  // "Automático" leaves the model to the runner, which runs OpenCode's own.
+  expect((await send({ account: key })).sent).toBeDefined();
+  // The computer's own sign-in reaches whatever its CLI lists.
+  expect((await send({ model: "anthropic/claude-x" })).sent?.model).toBe("anthropic/claude-x");
+});
+
 test("which brain a run thinks with, and why OpenCode can't now", () => {
   expect(isBrainKind("opencode")).toBe(true);
   expect(runBrainOf({ brain: "opencode" })).toBe("opencode");
