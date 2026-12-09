@@ -343,6 +343,11 @@ describe("a model OpenCode refused for the key, and what Automático runs instea
   test("no active Go subscription, in OpenCode's words: no other model stands in, every one is refused alike", () => {
     expect(PLAN_INACTIVE_TEXT.test("An active OpenCode Go subscription is required to use Go models.")).toBe(true);
     expect(PLAN_INACTIVE_TEXT.test('{"type":"Account.Disabled"}')).toBe(true);
+    expect(
+      PLAN_INACTIVE_TEXT.test(
+        "Failed to authenticate. API Error: 403 Your OpenCode Go subscription has ended. Get it back at https://opencode.ai/console/org_x/go?comeback=1.",
+      ),
+    ).toBe(true);
     expect(PLAN_INACTIVE_TEXT.test("Model access is disabled")).toBe(false);
     const inactive = { "minimax-m3": { at, inactive: true as const } };
     expect(modelLimitOf(inactive, "minimax-m3", now)).toMatchObject({ inactive: true, off: false });
