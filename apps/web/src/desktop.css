@@ -35,11 +35,15 @@ html[data-desktop]
   -webkit-app-region: no-drag;
 }
 /* Floating overlays portaled to <body> can cover the 48px titlebar band: subtract them from Electron's drag region
-   without matching every button/link across the document. */
+   without matching every button/link across the document. Use `.ni` (not full-width `.ni-wrap`) so the rest of the
+   titlebar beside the pill keeps dragging. */
 html[data-desktop]
 :is(
+  .ni,
   .thread-panel,
   .thread-panel__scrim,
+  .members-sheet__scrim,
+  .brw-ac.is-full,
   [role="dialog"],
   [role="alertdialog"],
   [role="menu"],

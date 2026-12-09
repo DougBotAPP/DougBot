@@ -13,6 +13,7 @@ import {
   expectedSight,
   explore,
   FakeClock,
+  fixedTopBandFindings,
   inkFindings,
   keyframeFindings,
   type Machine,
@@ -384,6 +385,13 @@ describe("CSS invariants on synthetic sheets", () => {
     expect(sightPauseFindings(sheet).findings).toEqual([]);
     const overridden = new Sheet(".spin{animation:x 1s infinite!important}");
     expect(sightPauseFindings(overridden).findings.length).toBeGreaterThan(0);
+
+    const fixedSheet = new Sheet(
+      ".new-banner{position:fixed;top:8px}.safe-banner{position:fixed;top:8px;pointer-events:none}.thread-panel{position:fixed;top:10px}.low-bar{position:fixed;top:104px}",
+    );
+    expect(fixedTopBandFindings(fixedSheet).findings).toEqual([
+      ".new-banner é position:fixed na faixa da titlebar (<48px) sem pointer-events:none nem cobertura no-drag",
+    ]);
   });
 
   test("text that reads a surface token is caught, a fallback never taken is not", () => {
@@ -460,6 +468,7 @@ describe("the code as it is", () => {
       "b.chrome-hidden",
       "b.lab-solid",
       "b.drag",
+      "b.drag-fixed",
       "b.keyframes",
       "b.ink",
       "b.sight-pause",

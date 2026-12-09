@@ -2181,8 +2181,11 @@ export function chromeFindings(sheet: Sheet): { explored: number; findings: CssF
 }
 
 export const OVERLAY_NO_DRAG = [
+  ".ni",
   ".thread-panel",
   ".thread-panel__scrim",
+  ".members-sheet__scrim",
+  ".brw-ac.is-full",
   '[role="dialog"]',
   '[role="alertdialog"]',
   '[role="menu"]',
@@ -2285,6 +2288,98 @@ export function dragFindings(
     for (const key of OVERLAY_NO_DRAG) {
       if (!sheetSrc.covered.has(key)) findings.push(`desktop.css não marca ${key} com no-drag`);
       if (extraCss.trim() !== "" && !extraSrc.covered.has(key)) findings.push(`DRAG_CSS não marca ${key} com no-drag`);
+    }
+  }
+  return { explored, findings };
+}
+
+/**
+ * Clickable `position: fixed` elements whose `top`/`inset` starts inside the 48px titlebar band on desktop
+ * and carry no `pointer-events: none` must be covered by `no-drag` (either via `OVERLAY_NO_DRAG` or a documented
+ * dialog role/modal scrim/standalone view listed here).
+ */
+const FIXED_TOP_BAND_SAFE = new Set([
+  // Intentional drag handle
+  ".titlebar-strip",
+  // Elements whose React root carries `role="dialog"` (covered by `[role="dialog"]` in OVERLAY_NO_DRAG)
+  ".lv-stage",
+  ".sl-present",
+  ".search-sheet",
+  ".members-sheet",
+  ".ac-mo",
+  ".ac-mo__close",
+  // Full-window scrims / backdrops or standalone views with no window titlebar
+  ".ac-dialog__scrim",
+  ".ac-palette__scrim",
+  ".ac-mo__scrim",
+  ".sky-boot",
+  ".nf",
+  ".portal-list-moving__veil",
+  // Route-local / drawer roots that sit only on specific sub-pages (below or outside the chat shell)
+  ".t3-side",
+  ".t3-scrim",
+  ".wiki-nav",
+  ".wiki__scrim",
+  ".shell__scrim",
+]);
+
+function fixedInvadesTopBand(decls: Decl[]): boolean {
+  const pos = decls
+    .find((d) => d.prop === "position")
+    ?.value.trim()
+    .toLowerCase();
+  if (pos !== "fixed") return false;
+  const pe = decls
+    .find((d) => d.prop === "pointer-events")
+    ?.value.trim()
+    .toLowerCase();
+  if (pe === "none") return false;
+  const topDecl = decls
+    .find((d) => d.prop === "top")
+    ?.value.trim()
+    .toLowerCase();
+  const insetDecl = decls
+    .find((d) => d.prop === "inset")
+    ?.value.trim()
+    .toLowerCase();
+  const rawTop = topDecl ?? (insetDecl ? (insetDecl.split(/\s+/)[0] ?? "") : "");
+  if (!rawTop || rawTop === "auto" || rawTop.includes("var(--titlebar-h)")) return false;
+  if (rawTop === "0") return true;
+  const pxMatch = /^(-?[\d.]+)px$/.exec(rawTop);
+  if (pxMatch) return Number.parseFloat(pxMatch[1] ?? "999") < 48;
+  if (rawTop.includes("%")) return /^0+%$/.test(rawTop);
+  if (rawTop.includes("vh")) return Number.parseFloat(rawTop) < 5;
+  if (rawTop.startsWith("calc(")) {
+    const plusPx = /([+-]?\s*[\d.]+)px/.exec(rawTop);
+    return !plusPx || Number.parseFloat(plusPx[1]?.replace(/\s+/g, "") ?? "999") < 48;
+  }
+  return false;
+}
+
+export function fixedTopBandFindings(sheet: Sheet): { explored: number; findings: string[] } {
+  const env: MediaEnv = { width: 1280, height: 800, coarse: false };
+  const findings: string[] = [];
+  let explored = 0;
+  for (const rule of sheet.rules) {
+    if (!fixedInvadesTopBand(rule.decls)) continue;
+    if (rule.media.some((q) => mediaTri(q, env) === F)) continue;
+    for (const sel of rule.selectors) {
+      explored++;
+      const cx = parseComplex(sel);
+      if (matchAllowedOverlays(cx)) continue;
+      const last = cx.compounds[cx.compounds.length - 1];
+      const classes = last ? last.parts.filter((p) => p.k === "class").map((p) => `.${p.name}`) : [];
+      if (classes.some((c) => FIXED_TOP_BAND_SAFE.has(c))) continue;
+      if (
+        classes.some((c) =>
+          OVERLAY_KEY_MAP.has(compoundKey({ parts: [{ k: "class", name: c.slice(1) }], pseudoElement: null })),
+        )
+      ) {
+        continue;
+      }
+      findings.push(
+        `${sel} é position:fixed na faixa da titlebar (<48px) sem pointer-events:none nem cobertura no-drag`,
+      );
     }
   }
   return { explored, findings };
@@ -2430,6 +2525,22 @@ async function checkCss(): Promise<Result[]> {
     drag.findings.length === 0
       ? proved("b.drag", g, dragTitle, drag.explored)
       : refuted("b.drag", g, dragTitle, drag.explored, drag.findings.join("; "), "apps/web/src/desktop.css"),
+  );
+
+  const fixedTop = fixedTopBandFindings(sheet);
+  const fixedTitle =
+    "nenhum position:fixed clicável na faixa da titlebar (<48px) em desktop fica sem cobertura no-drag";
+  results.push(
+    fixedTop.findings.length === 0
+      ? proved("b.drag-fixed", g, fixedTitle, fixedTop.explored)
+      : refuted(
+          "b.drag-fixed",
+          g,
+          fixedTitle,
+          fixedTop.explored,
+          fixedTop.findings.join("; "),
+          "apps/web/src/desktop.css",
+        ),
   );
 
   const frames = keyframeFindings(sheet);

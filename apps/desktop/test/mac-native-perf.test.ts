@@ -52,8 +52,11 @@ describe("native shell performance & vibrancy guards (Electron)", () => {
     expect(DRAG_CSS).toContain("[data-tauri-drag-region] :is(");
     expect(DRAG_CSS).not.toMatch(/\{-webkit-app-region:drag\}button,/);
     for (const sel of [
+      ".ni",
       ".thread-panel",
       ".thread-panel__scrim",
+      ".members-sheet__scrim",
+      ".brw-ac.is-full",
       '[role="dialog"]',
       '[role="alertdialog"]',
       '[role="menu"]',
@@ -63,6 +66,7 @@ describe("native shell performance & vibrancy guards (Electron)", () => {
     ]) {
       expect(DRAG_CSS).toContain(sel);
     }
+    expect(DRAG_CSS).not.toContain(".ni-wrap");
     expect(DRAG_CSS).toMatch(/:is\([^)]*\.thread-panel[^)]*\)\{-webkit-app-region:no-drag\}/);
     for (const ev of ["hide", "minimize", "show", "restore"]) expect(src).toContain(`win.on("${ev}"`);
     expect(src).toContain("syncWindowHidden(");

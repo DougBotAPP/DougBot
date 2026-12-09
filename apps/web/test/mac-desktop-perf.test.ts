@@ -192,8 +192,11 @@ describe("Mac desktop web performance regressions", () => {
     expect(overlayMatch).not.toBeNull();
     const overlayBody = overlayMatch?.[1] ?? "";
     for (const sel of [
+      ".ni",
       ".thread-panel",
       ".thread-panel__scrim",
+      ".members-sheet__scrim",
+      ".brw-ac.is-full",
       '[role="dialog"]',
       '[role="alertdialog"]',
       '[role="menu"]',
@@ -203,6 +206,7 @@ describe("Mac desktop web performance regressions", () => {
     ]) {
       expect(overlayBody).toContain(sel);
     }
+    expect(overlayBody).not.toContain(".ni-wrap");
 
     const dougCss = readFileSync(path.join(ROOT, "packages/ui/src/styles/doug.css"), "utf8");
     const dbBolhaBlocks = [...dougCss.matchAll(/@keyframes\s+db-bolha\s*\{[\s\S]*?\n\}/g)].map((m) => m[0]);
