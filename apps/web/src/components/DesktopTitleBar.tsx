@@ -95,7 +95,7 @@ export function DesktopTitleBar() {
       </div>
       <button type="button" className="titlebar__search" onClick={openPalette}>
         <Icon name="search" />
-        <span className="titlebar__search-label">{t("places.search")}</span>
+        <span className="titlebar__search-label">{t("places.search")}</span>{" "}
         <span className="titlebar__search-keys" aria-hidden="true">
           {searchKeys}
         </span>

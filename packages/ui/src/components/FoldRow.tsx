@@ -39,8 +39,18 @@ export function FoldRow({
       >
         {face && <span className="ac-mediarow__face">{face}</span>}
         <span className="ac-mediarow__head">{title}</span>
-        {body && <span className="ac-mediarow__body">{body}</span>}
-        {end && <span className="ac-mediarow__end ac-mediarow__end--wrap">{end}</span>}
+        {body && (
+          <>
+            {" "}
+            <span className="ac-mediarow__body">{body}</span>
+          </>
+        )}
+        {end && (
+          <>
+            {" "}
+            <span className="ac-mediarow__end ac-mediarow__end--wrap">{end}</span>
+          </>
+        )}
         <Icon name="chevronRight" size={16} className="ac-foldrow__chevron" />
       </button>
       <div id={id} className="ac-foldrow__fold" inert={!open} aria-hidden={!open}>

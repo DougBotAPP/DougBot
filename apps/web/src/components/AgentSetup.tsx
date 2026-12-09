@@ -490,36 +490,45 @@ export function SetupCardView({
             <span className="ac-mediarow__head">
               <b className="setup-row__title">{r.title}</b>
               {r.done && r.action && (
-                <button type="button" className="setup-row__link" onClick={r.action.onClick}>
-                  {r.action.label}
-                </button>
+                <>
+                  {" "}
+                  <button type="button" className="setup-row__link" onClick={r.action.onClick}>
+                    {r.action.label}
+                  </button>
+                </>
               )}
             </span>
             {(r.saying || ((!r.done || r.info) && r.desc)) && (
-              <span className="ac-mediarow__body setup-row__text">
-                {r.saying ? <span className="setup-row__say">{r.saying}</span> : <span>{r.desc}</span>}
-              </span>
+              <>
+                {" "}
+                <span className="ac-mediarow__body setup-row__text">
+                  {r.saying ? <span className="setup-row__say">{r.saying}</span> : <span>{r.desc}</span>}
+                </span>
+              </>
             )}
             {!r.done && r.form && <span className="ac-mediarow__body setup-row__form">{r.form}</span>}
             {!r.done && (r.action || r.actionNode || r.skip) && (
-              <span className="ac-mediarow__end ac-mediarow__end--wrap setup-row__act">
-                {r.skip && (
-                  <Button size="sm" variant="ghost" disabled={r.skip.busy} onClick={r.skip.onClick}>
-                    {r.skip.label}
-                  </Button>
-                )}
-                {r.actionNode ??
-                  (r.action && (
-                    <Button
-                      size="sm"
-                      variant={r.action.primary ? "primary" : undefined}
-                      disabled={r.skip?.busy}
-                      onClick={r.action.onClick}
-                    >
-                      {r.action.label}
+              <>
+                {" "}
+                <span className="ac-mediarow__end ac-mediarow__end--wrap setup-row__act">
+                  {r.skip && (
+                    <Button size="sm" variant="ghost" disabled={r.skip.busy} onClick={r.skip.onClick}>
+                      {r.skip.label}
                     </Button>
-                  ))}
-              </span>
+                  )}
+                  {r.actionNode ??
+                    (r.action && (
+                      <Button
+                        size="sm"
+                        variant={r.action.primary ? "primary" : undefined}
+                        disabled={r.skip?.busy}
+                        onClick={r.action.onClick}
+                      >
+                        {r.action.label}
+                      </Button>
+                    ))}
+                </span>
+              </>
             )}
           </li>
         ))}
