@@ -1077,6 +1077,7 @@
       "approval_other": "{{names}} 请求审批",
       "mission_finished_other": "专项任务已结束",
       "mission_stopped_other": "专项任务已停止",
+      "routine_alert_other": "{{names}} 为你找到了一件事",
       "routine_finished_other": "例行工作已完成",
       "routine_failed_other": "例行工作失败",
       "run_failed_other": "无法完成",

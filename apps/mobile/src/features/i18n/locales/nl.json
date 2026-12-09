@@ -1121,6 +1121,8 @@
       "mission_finished_other": "Missies afgerond",
       "mission_stopped_one": "Missie gestopt",
       "mission_stopped_other": "Missies gestopt",
+      "routine_alert_one": "{{names}} heeft iets voor je gevonden",
+      "routine_alert_other": "{{names}} hebben iets voor je gevonden",
       "routine_finished_one": "Routine klaar",
       "routine_finished_other": "Routines klaar",
       "routine_failed_one": "Routine mislukt",

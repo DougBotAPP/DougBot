@@ -1077,6 +1077,7 @@
       "approval_other": "{{names}}が承認を求めています",
       "mission_finished_other": "ミッションが完了しました",
       "mission_stopped_other": "ミッションが停止しました",
+      "routine_alert_other": "{{names}}があなた向けの項目を見つけました",
       "routine_finished_other": "ルーティンが完了しました",
       "routine_failed_other": "ルーティンが失敗しました",
       "run_failed_other": "完了できませんでした",

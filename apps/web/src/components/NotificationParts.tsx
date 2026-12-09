@@ -291,6 +291,8 @@ export function Headline({
   }
   // What the right hand found (ADR 0177 §1): the problem itself. Who found it is the row's face and its top line.
   if (n.kind === "team_watch") return <>{teamWatchLine(t, n)}</>;
+  // What a routine found (doug-0165): its own words. The agent is the face; the routine, the place.
+  if (n.kind === "routine_alert") return <>{n.latest.title ?? label ?? ""}</>;
   // An assessment or a review the AI management system asks for (docs/adr/doug-0152-auditable-ai-governance.md).
   const governance = aiGovernanceLine(t, n);
   if (governance !== null) return <>{governance}</>;

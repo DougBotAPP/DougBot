@@ -120,6 +120,9 @@ function renderOne(locale: PushLocale, input: PushTextInput): { title: string; b
       return out(s.missionStoppedTitle, what || s.openBody);
     case "routine_failed":
       return out(s.routineFailedTitle, what || s.routineFailedBody);
+    case "routine_alert":
+      // What the routine found, in its words, then why (doug-0165): only one due today or tomorrow is pushed.
+      return out(input.title?.trim() || s.waitingTitle, input.text?.trim() || input.label?.trim() || s.openBody);
     case "run_failed":
       return out(s.runFailedTitle(actor), s.routineFailedBody);
     case "routine_paused":

@@ -1193,6 +1193,8 @@ export const featureKeysEn = {
       mission_finished_other: "Mission finished",
       mission_stopped_one: "Mission stopped",
       mission_stopped_other: "Mission stopped",
+      routine_alert_one: "{{names}} found something for you",
+      routine_alert_other: "{{names}} found something for you",
       routine_finished_one: "Recurring task finished",
       routine_finished_other: "Recurring task finished",
       routine_failed_one: "Recurring task failed",

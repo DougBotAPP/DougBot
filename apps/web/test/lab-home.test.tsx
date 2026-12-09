@@ -314,6 +314,36 @@ describe("LabHome (Meu Mural Clean)", () => {
     expect(tile.querySelector(".lab-mural__count")?.textContent).toBe("1");
   });
 
+  test("a routine's alert (doug-0165) is a row of what waits, with why, by when, Feito and Amanhã", async () => {
+    const due = new Date();
+    due.setDate(due.getDate() + 1);
+    const state = withChatPrefs(
+      seedState({
+        notifications: [
+          notification({
+            id: "n-alert",
+            kind: "routine_alert",
+            waiting: true,
+            actors: [{ type: "agent", id: ATLAS_ID }],
+            source: { routineId: "r-fila", label: "Conferência da fila", agentId: ATLAS_ID },
+            latest: { title: "Semana sem posts", text: "Nada agendado de 15 a 19/12.", dueAt: due.toISOString() },
+            createdAt: ago(30),
+          }),
+        ],
+      }),
+      {},
+    );
+    const api = createFakeApi(state);
+    await renderApp(`/org/${ORG_ID}/home`, { api });
+    await settle(8);
+    const tile = screen().getByRole("region", { name: "Esperando você" });
+    const row = within(tile).getByRole("button", { name: /Semana sem posts/ });
+    expect(row.textContent).toContain("Nada agendado de 15 a 19/12.");
+    expect(row.textContent).toContain("Conferência da fila");
+    await click(within(tile).getByRole("button", { name: "Feito" }), 8);
+    expect(within(screen().getByRole("region", { name: "Esperando você" })).queryByText("Semana sem posts")).toBeNull();
+  });
+
   test("review tile caps preview at 4 rows, shows total count, avoids redundant status text, and filters by client", async () => {
     const state = withChatPrefs(seedState(), {});
     const reviews: VideoReviewSummary[] = [

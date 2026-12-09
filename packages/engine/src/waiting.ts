@@ -28,6 +28,9 @@ export interface WaitingItem {
   source: NotificationSource;
   /** What is asked, in one line. */
   question: string;
+  /** `routine_alert` (doug-0165): why it matters, in the agent's words, and its deadline when it has one. */
+  detail?: string;
+  dueAt?: string;
   since: string;
 }
 
@@ -43,6 +46,12 @@ const questionOf = (kind: string, latest: NotificationLatest) =>
       .trim(),
     QUESTION_CHARS,
   );
+
+/** What a routine found (doug-0165) says besides its title: why, and by when. */
+const alertParts = (kind: string, latest: NotificationLatest) =>
+  kind === "routine_alert"
+    ? { ...(latest.text ? { detail: latest.text } : {}), ...(latest.dueAt ? { dueAt: latest.dueAt } : {}) }
+    : {};
 
 /**
  * What waits on the person, oldest first, with how many. The inbox's rule decides what they still see (not done, not
@@ -79,6 +88,7 @@ export async function listWaiting(
       asker: r.actors[0] ?? null,
       source: r.source as NotificationSource,
       question: questionOf(r.kind, r.latest as NotificationLatest),
+      ...alertParts(r.kind, r.latest as NotificationLatest),
       since: r.createdAt.toISOString(),
     }));
   return { items, count: items.length };

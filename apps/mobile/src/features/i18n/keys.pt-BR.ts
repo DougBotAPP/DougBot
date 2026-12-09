@@ -1166,6 +1166,8 @@ export const featureKeysPtBR = {
       mission_finished_other: "Missão terminou",
       mission_stopped_one: "Missão parou",
       mission_stopped_other: "Missão parou",
+      routine_alert_one: "{{names}} encontrou algo para você",
+      routine_alert_other: "{{names}} encontraram algo para você",
       routine_finished_one: "Tarefa que se repete terminou",
       routine_finished_other: "Tarefa que se repete terminou",
       routine_failed_one: "Tarefa que se repete falhou",

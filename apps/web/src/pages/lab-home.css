@@ -451,6 +451,28 @@ html:not([data-pointer]) .lab-mural__row:focus-visible {
   flex: none;
 }
 
+/* What a routine found (doug-0165): its row, then Feito and Amanhã under its text, from the text's start (the lead,
+   24 or 28, plus the row's 12 and its 10 gap). */
+.lab-mural__alert-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 12px 10px 46px;
+}
+.lab-mural__alert:has(.lab-mural__lead--icon) .lab-mural__alert-acts {
+  padding-left: 50px;
+}
+.lab-mural__alert > .lab-mural__row {
+  padding-bottom: 6px;
+}
+/* What a routine found says why it matters (doug-0165): two lines of it, never cut at the first. */
+.lab-mural__alert .lab-mural__row-detail {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+}
+
 .lab-mural__row--tight {
   min-height: 40px;
   padding: 6px 8px;
