@@ -19,7 +19,7 @@ const go = async (patch: Partial<FakeState> = {}) => {
   return state;
 };
 const card = () => screen().getByRole("region", { name: "Mensagens de voz" });
-const field = () => within(card()).getByLabelText("Chave da AssemblyAI") as HTMLInputElement;
+const field = () => within(card()).getByLabelText("Chave da Groq") as HTMLInputElement;
 const test_ = () => within(card()).getByRole("button", { name: "Testar" });
 
 describe("voice messages in Configurações (ADR 0100)", () => {
@@ -31,12 +31,12 @@ describe("voice messages in Configurações (ADR 0100)", () => {
 
   test("a key is tried, kept, and never shown", async () => {
     const state = await go({ speechKey: OFF, media: { voiceAvailable: false } });
-    await act(async () => fireEvent.change(field(), { target: { value: "aai_key_7a1e" } }));
+    await act(async () => fireEvent.change(field(), { target: { value: "chave_teste_7a1e" } }));
     await act(async () => fireEvent.click(test_()));
     await settle(6);
     expect(state.calls.some((c) => c.method === "system.saveSpeechKey")).toBe(true);
     expect(card().textContent).toContain("Termina em 7a1e");
-    expect(document.body.innerHTML).not.toContain("aai_key_7a1e");
+    expect(document.body.innerHTML).not.toContain("chave_teste_7a1e");
     expect(screen().getByRole("switch", { name: "Mensagens de voz" }).hasAttribute("disabled")).toBe(false);
   });
 

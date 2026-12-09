@@ -1031,6 +1031,10 @@
       "find": "Gesprekken zoeken",
       "inOther": "In {{name}}"
     },
+    "sectors": {
+      "rest": "Andere gesprekken",
+      "edit": "Afdelingen bewerken"
+    },
     "review": {
       "video": "Video",
       "design": "Ontwerp",

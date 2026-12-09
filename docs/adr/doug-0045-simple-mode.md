@@ -524,3 +524,26 @@ holds and drops what was drawn around it. This replaces "in a round silver pill"
    row it stays the sidebar's lime pill, as every count in a sidebar.
 
 `apps/web/test/lab-rail-css.test.ts` holds the numbers.
+
+## Addendum 2026-12-09: the team's sectors in the conversations
+
+A self-hosted team of 16 agents in 4 sectors (issue #486) lost the sectors that closed when the bar became one for
+everyone (the addendum of 2026-12-08 above): the lab's list had only the person's categories, a second list that
+diverged from the sectors and that a new agent never joined by itself. The owner chose, among four drawn options, the
+one where both ways stand at once.
+
+1. **A sector is a tab.** After Todas and Não lidas, each sector (an agent group, ADR 0083) the person sees an agent
+   of is a tab with its mark: its agents alone, newest first, its pinned on top, no Doug. The person's categories
+   follow. A sector is the workspace's, the same for everyone: an agent put in it is in its tab at once, filed by
+   nobody twice. Pure rules in `packages/client/src/lib/lab-list.ts` (`sectorTab`, `sectorFolders`, `sectorsWith`).
+2. **Todas stands in the sectors.** Under the Doug and the pinned, each sector is a part that closes (its chevron,
+   mark, name and how many), then every other conversation in one more part, "Outras conversas" (`bySector`). A team of
+   more than 12 agents starts with its sectors closed, as the full sidebar's did. Closed, a part keeps the conversation
+   open now in sight and its head says who of it works and how much is unread in it. Each part's state is the person's
+   in this browser, shared with the full sidebar (`useSidebarSections`, `group:<id>`). The right click and the menu key
+   on a part or a sector's tab close or open every part, and take who manages agents to the sectors (Equipe ›
+   Setores). With no sector the list stays one list.
+3. **Later, not here.** A sector holding groups and WhatsApp conversations too (the issue's fourth point) needs the
+   server to keep more than agents in a group: its own change, with its own addendum.
+
+`packages/client/test/lab-sectors.test.ts` and `apps/web/test/lab-sectors.test.tsx` hold it.

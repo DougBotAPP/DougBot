@@ -998,6 +998,10 @@
       "find": "Cari percakapan",
       "inOther": "Di {{name}}"
     },
+    "sectors": {
+      "rest": "Percakapan lain",
+      "edit": "Ubah sektor"
+    },
     "review": {
       "video": "Video",
       "design": "Desain",
