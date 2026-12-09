@@ -1,50 +1,18 @@
 import type { AgentColorName } from "@dougbot/ui/agent/engine";
 import { useState } from "react";
-import { useTranslation } from "react-i18next";
-import { StyleSheet, View } from "react-native";
-import { PixelOrbit } from "@/agent/PixelOrbit";
-import { Dither } from "@/sky/Dither";
-import { softTones } from "@/sky/math";
-import { Text } from "@/ui";
-import { useColors } from "../shared/hooks";
+import { GenCard } from "./GenCard";
 
-/** As wide as a lone picture gets in a message (`MessageFiles`). */
-const MAX_SIDE = 300;
+/** How long a picture usually takes: the bar is near its end by then. */
+export const IMAGE_EXPECTED_MS = 25_000;
 
 /**
- * Where a picture an agent is making will show, while it makes it (`makingImage`), as the web's `ImageMaking`: a lone
- * picture's square box with the picture forming out of the agent's sky (the `forming` dither, in its soft tones over
- * the conversation's background), the pixel orbit and "Criando a imagem…", until the reply takes its place with the
- * picture. Its image tool says nothing until it is done, so it shows no progress.
+ * Where a picture an agent is making will show, while it makes it (`makingImage`), as the web's `ImageMaking`: the
+ * frame of a generated picture with the Doug in pixels filling with lime over "GERANDO SUA IMAGEM…" (`GenCard`, ADR
+ * doug-0011), until the reply takes its place with the picture. `color` is kept for the callers.
  */
-export function ImageMaking({ color }: { color: AgentColorName }) {
-  const { t } = useTranslation();
-  const c = useColors();
-  const [width, setWidth] = useState(0);
-  const side = Math.min(width || MAX_SIDE, MAX_SIDE);
+export function ImageMaking(_: { color?: AgentColorName }) {
+  const [since] = useState(() => Date.now());
   return (
-    <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={styles.wrap}>
-      <View
-        accessible
-        accessibilityRole="progressbar"
-        accessibilityLabel={t("files.imageMaking")}
-        style={[styles.box, { width: side, height: side, backgroundColor: c.bg, borderColor: c.line2 }]}
-      >
-        <Dither kind="forming" tones={softTones(color, c.bg)} pixel={3} style={StyleSheet.absoluteFill} />
-        <View style={styles.label} importantForAccessibility="no-hide-descendants">
-          <PixelOrbit color={color} size={14} />
-          <Text variant="caption" tone="muted">
-            {t("files.imageMaking")}
-          </Text>
-        </View>
-      </View>
-    </View>
+    <GenCard slides={[{ key: "making", kind: "image", state: "waiting", since, expectedMs: IMAGE_EXPECTED_MS }]} />
   );
 }
-
-const styles = StyleSheet.create({
-  wrap: { alignSelf: "stretch" },
-  // As a lone picture's box (`MessageFiles` `shot`).
-  box: { borderRadius: 14, overflow: "hidden", borderWidth: StyleSheet.hairlineWidth },
-  label: { position: "absolute", left: 12, bottom: 10, flexDirection: "row", alignItems: "center", gap: 6 },
-});

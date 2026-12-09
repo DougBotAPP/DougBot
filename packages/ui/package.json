@@ -53,6 +53,7 @@
     "./motion/launch": "./src/motion/launch.ts",
     "./motion/micro": "./src/motion/micro.ts",
     "./motion/doug-walk": "./src/motion/doug-walk.ts",
+    "./gen-reveal": "./src/gen-reveal.ts",
     "./stage/doug-stage": "./src/stage/doug-stage.ts",
     "./motion/doug-scenes": "./src/motion/doug-scenes.ts",
     "./presence/badge": "./src/presence/badge.ts",
