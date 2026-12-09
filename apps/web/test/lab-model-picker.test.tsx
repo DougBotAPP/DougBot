@@ -264,6 +264,17 @@ test("calm chat keeps the header's model picker", async () => {
   expect(within(panel).getByText("Vale a partir da próxima resposta.")).toBeTruthy();
 });
 
+test("a Gemini slug's pill reads its model and the level in its name, not the stored effort", async () => {
+  const state = labState();
+  const ada = state.agents.find((a) => a.id === ADA_ID);
+  if (ada) ada.brain = { kind: "antigravity", model: "gemini-4-neon-high", computer: "MacBook" };
+  const { header } = await openLab(state);
+  const pill = header.querySelector(".mpl-trigger") as HTMLElement;
+  expect(pill.querySelector(".mpl-trigger__text")?.textContent).toBe("Gemini 4 Neon");
+  expect(pill.querySelector(".mpl-trigger__effort")?.textContent).toBe("Alto");
+  expect(pill.textContent).not.toContain("gemini-4-neon-high");
+});
+
 test("the pill says the model beside the logo, never the AI twice", () => {
   expect(pillWords("Claude · Opus 5.5", "Claude", "Automático")).toBe("Opus 5.5");
   expect(pillWords("Claude Sonnet 5.5", "Claude", "Automático")).toBe("Sonnet 5.5");

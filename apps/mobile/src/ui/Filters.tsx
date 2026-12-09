@@ -17,6 +17,10 @@ import { CHROME_MAX_SCALE, weights } from "./type-scale";
 /** A chip's height (the mockups' `.chip`: 12-point words, 6 above and below). */
 const CHIP_H = 30;
 
+/** A chip's mark (`FilterItem.mark`): a sector's, drawn at this size by its caller. */
+export const FILTER_MARK = 16;
+const MARK = FILTER_MARK;
+
 /** How much of the pill before stays in sight when the row follows the selected one. */
 const PEEK = 40;
 
@@ -29,6 +33,8 @@ export interface FilterItem {
   icon?: IconName;
   /** What a screen reader says where the label doesn't say it in words (Segmented only). */
   accessibilityLabel?: string;
+  /** A small picture before the words (Filters only): a sector's mark. Decorative, the label says what it is. */
+  mark?: ReactNode;
   /** Starts another group of the same row (Filters only): a quiet rule before it. */
   divider?: boolean;
 }
@@ -125,6 +131,8 @@ export function Filters({ items, value, onChange, onHold, add }: FiltersProps) {
                   style={{
                     minHeight: CHIP_H,
                     paddingHorizontal: 14,
+                    // A mark at the start stands as far from the pill's end as from its top (the kit's `nest`).
+                    ...(item.mark ? { paddingLeft: (CHIP_H - MARK) / 2 } : {}),
                     // Round, as the mockups' chips: a pill you press to filter.
                     borderRadius: CHIP_H / 2,
                     overflow: "hidden",
@@ -136,6 +144,7 @@ export function Filters({ items, value, onChange, onHold, add }: FiltersProps) {
                   }}
                 >
                   <GlassFill look={look} />
+                  {item.mark ? <View>{item.mark}</View> : null}
                   <RNText
                     maxFontSizeMultiplier={CHROME_MAX_SCALE}
                     style={[systemText("caption", on ? weights.semibold : weights.regular), { color }]}

@@ -436,6 +436,10 @@
       "mute": "Sourdine",
       "unmute": "Réactiver"
     },
+    "pins": {
+      "moveUp": "Déplacer vers le haut",
+      "moveDown": "Déplacer vers le bas"
+    },
     "firstRunLine": "{{name}} constitue l'équipe · {{done}} sur {{total}}",
     "firstRunLinePersonal": "{{name}} prépare vos agents · {{done}} sur {{total}}",
     "first": {

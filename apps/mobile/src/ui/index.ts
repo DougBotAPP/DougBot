@@ -41,7 +41,7 @@ export {
   type EventPillProps,
   EventPillText,
 } from "./EventPill";
-export { type FilterItem, Filters, type FiltersProps } from "./Filters";
+export { FILTER_MARK, type FilterItem, Filters, type FiltersProps } from "./Filters";
 export {
   FloatingMenu,
   type FloatingMenuAnchor,

@@ -410,6 +410,10 @@
       "mute": "静音",
       "unmute": "取消静音"
     },
+    "pins": {
+      "moveUp": "上移",
+      "moveDown": "下移"
+    },
     "firstRunLine": "{{name}} 正在组建团队 · {{done}}/{{total}}",
     "firstRunLinePersonal": "{{name}} 正在准备你的智能体 · {{done}}/{{total}}",
     "first": {

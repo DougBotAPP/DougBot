@@ -25,17 +25,19 @@ export function useCollapsedSections<K extends string = HomeSection>(
   keys: readonly K[] | null = HOME_SECTIONS as unknown as readonly K[],
 ) {
   const [collapsed, setCollapsed] = useState<K[]>(() => parseCollapsed(readValueSync(store), keys));
-  const toggle = useCallback(
-    (key: K) => {
+  /** Any change to the list, remembered (Conversas' parts: open or close them all, `features/chats/sectors.ts`). */
+  const change = useCallback(
+    (edit: (list: K[]) => K[]) => {
       setCollapsed((list) => {
-        const next = toggleCollapsed(list, key, keys);
+        const next = edit(list);
         void writeValue(store, next.length > 0 ? JSON.stringify(next) : null);
         return next;
       });
     },
-    [store, keys],
+    [store],
   );
-  return { collapsed, toggle };
+  const toggle = useCallback((key: K) => change((list) => toggleCollapsed(list, key, keys)), [change, keys]);
+  return { collapsed, toggle, change };
 }
 
 /** Conversas' closed sections, remembered: the fixed ones and the channel categories (any key, ADR 0080). */
@@ -61,6 +63,9 @@ export function CollapsibleSection({
   collapsed,
   onToggle,
   menu,
+  menuDots = true,
+  mark,
+  summary,
   kept,
   panel = false,
   children,
@@ -74,6 +79,12 @@ export function CollapsibleSection({
    * chevron, so it is found without knowing the long press.
    */
   menu?: { label: string; onPress: () => void };
+  /** False: the menu is on the long press alone, no "…" (Conversas' sector parts, one each would crowd the list). */
+  menuDots?: boolean;
+  /** Before the title: a sector's mark. */
+  mark?: ReactNode;
+  /** In the header while closed, before the chevron, and said with the title (a sector part: who works, unread). */
+  summary?: { node: ReactNode; label: string } | null;
   /** Shown while closed (a category's unread channels). */
   kept?: ReactNode;
   /** Its rows in the site's panel (Início): a rounded card one step above the stage, inset from the sides. */
@@ -103,10 +114,11 @@ export function CollapsibleSection({
             }
           : {})}
         accessibilityRole="button"
-        accessibilityLabel={title}
+        accessibilityLabel={collapsed && summary ? `${title}, ${summary.label}` : title}
         accessibilityState={{ expanded: !collapsed }}
         style={({ pressed }) => [styles.head, panel ? styles.panelHead : null, pressed && styles.pressed]}
       >
+        {mark}
         <Text
           variant="small"
           tone="ink"
@@ -120,7 +132,8 @@ export function CollapsibleSection({
             section, and its menu stays on the long press. */}
         {panel ? null : <Count value={count} size={15} weight={weights.medium} color={c.faint} />}
         <View style={styles.grow} />
-        {menu && !panel ? (
+        {collapsed && summary ? summary.node : null}
+        {menu && menuDots && !panel ? (
           <View style={styles.menu}>
             <IconButton icon="more" small label={menu.label} onPress={menu.onPress} />
           </View>

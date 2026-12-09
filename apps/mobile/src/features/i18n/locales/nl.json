@@ -423,6 +423,10 @@
       "mute": "Dempen",
       "unmute": "Ontdempen"
     },
+    "pins": {
+      "moveUp": "Omhoog verplaatsen",
+      "moveDown": "Omlaag verplaatsen"
+    },
     "firstRunLine": "{{name}} zet het team op · {{done}} van {{total}}",
     "firstRunLinePersonal": "{{name}} richt je agents in · {{done}} van {{total}}",
     "first": {
