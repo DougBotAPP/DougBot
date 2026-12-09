@@ -693,11 +693,11 @@ test("files that change come with a new LOOK_VERSION: desktops that have the loo
   // Changed the look on purpose? Bump LOOK_VERSION and put the new hash here.
   expect({ version: LOOK_VERSION, files: hash.digest("hex").slice(0, 16) }).toEqual({
     version: 11,
-    files: "927cd3d91b6b7e51",
+    files: "7b5fa4e9a640b30a",
   });
 });
 
-test("the agent's own wallpaper where gdk-pixbuf reads SVG: its bot from its look, its name, handle and role", () => {
+test("the agent's own wallpaper where gdk-pixbuf reads SVG: whose computer, in its language; its bot, name, handle, role", () => {
   const loader = "/usr/lib/x86_64-linux-gnu/gdk-pixbuf-2.0/2.10.0/loaders/libpixbufloader-svg.so";
   expect(lookSvg((f) => f === loader)).toBe(true);
   expect(lookSvg(() => false)).toBe(false);
@@ -715,8 +715,14 @@ test("the agent's own wallpaper where gdk-pixbuf reads SVG: its bot from its loo
   expect(Buffer.from(picture, "base64").equals(readFileSync(path.join(ASSETS, "desktop-wallpaper.png")))).toBe(true);
   // The text is the markup's, whatever it holds.
   expect(svg).toContain(">Ada &lt;&amp;&gt; &quot;Ops&quot;</text>");
-  expect(svg).toContain(">@ada</text>");
-  expect(svg).toContain(">Atendimento &lt;VIP&gt;</text>");
+  expect(svg).toContain(">@ada  ·  Atendimento &lt;VIP&gt;</text>");
+  // Whose computer this is, in the responsible person's language (English when none is known).
+  expect(svg).toContain(">THIS COMPUTER BELONGS TO</text>");
+  const words = (locale: string) =>
+    textOf(home, look({ ...o, bot: { ...bot, locale } }), ".local/share/agentes/wallpaper.svg");
+  expect(words("pt-BR")).toContain(">ESSE É O COMPUTADOR DE</text>");
+  expect(words("ja")).toContain(">このコンピューターの持ち主</text>");
+  expect(words("pt-BR")).not.toContain("THIS COMPUTER BELONGS TO");
   // Its bot in the color picked for it, the stage lit in it; a bot and its reflection.
   expect(svg).toContain('fill="#ff5a8a"');
   expect(svg).toContain("rgba(255,90,138,");

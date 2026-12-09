@@ -1036,12 +1036,13 @@ export class DesktopSessions {
    * others stop (`stopAll`), and each running one takes its agent's current name, handle and whether it codes.
    */
   serve(agents: readonly (AgentScope & WallpaperBot)[]) {
-    for (const { id, handle, name, coder, role, rightHand, look } of agents) {
-      // A new look, role or right hand draws another bot on its wallpaper: a running desktop's look is due again.
+    for (const { id, handle, name, coder, role, rightHand, look, locale } of agents) {
+      // A new look, role, right hand or language draws another wallpaper: a running desktop's look is due again.
       const bot: WallpaperBot = {
         ...(role ? { role } : {}),
         ...(rightHand ? { rightHand } : {}),
         ...(look ? { look } : {}),
+        ...(locale ? { locale } : {}),
       };
       const redraw = JSON.stringify(this.bots.get(id) ?? {}) !== JSON.stringify(bot);
       this.bots.set(id, bot);

@@ -3,17 +3,20 @@ import { normalizeAppearance } from "@dougbot/tokens/look";
 import { kitFaceSpec, kitSvg } from "@dougbot/ui/brand/bot-kit";
 import { botDoAgente, corDoBot } from "@dougbot/ui/brand/dougbot-time";
 import WALLPAPER_BASE64 from "./assets/desktop-wallpaper.png.b64" with { type: "text" };
+import { pageLocale, WALLPAPER_WORDS } from "./page-words";
 import { xmlEscape } from "./xml";
 
 /**
  * The agent's own wallpaper (docs/adr/doug-0163-agent-wallpaper.md): its bot, as the apps draw it from its look (form,
  * color, eyes, accessory; else from its trade and name: `botDoAgente`), large behind the identity's glass counter,
  * lighting the stage in its own color, its name over it. An SVG drawn once by xfdesktop through gdk-pixbuf's SVG
- * loader (librsvg) in the desktop's own fonts (Noto Sans; Chinese, Japanese and Korean from `fonts-noto-cjk`).
+ * loader (librsvg) in the desktop's own fonts (Noto Sans; Chinese, Japanese and Korean from `fonts-noto-cjk`), its
+ * words in its responsible person's language.
  */
 
-/** What draws an agent's bot besides its name and handle, as the `agents` frame lists it (`MachineAgent`). */
-export type WallpaperBot = Pick<MachineAgent, "role" | "rightHand" | "look">;
+/** What draws an agent's bot besides its name and handle, and the language its words are in, as the `agents` frame
+ * lists them (`MachineAgent`). */
+export type WallpaperBot = Pick<MachineAgent, "role" | "rightHand" | "look" | "locale">;
 
 /** The agent the wallpaper is: its name and handle, and its bot. */
 export type WallpaperAgent = Pick<AgentScope, "name" | "handle"> & WallpaperBot;
@@ -34,16 +37,23 @@ const BOT = 420;
 
 const n = (v: number) => Math.round(v * 100) / 100;
 
-/** How wide a text is, in ems, for a rough fit (Noto Sans Bold): wide scripts and emoji an em, capitals 0.7. */
+/**
+ * How wide a text is, in ems, for a rough fit (Noto Sans Bold): wide scripts, their marks (Japanese's long "ー") and
+ * emoji an em, capitals 0.7, a space 0.26.
+ */
 export const textEms = (text: string) =>
   [...text].reduce(
     (sum, ch) =>
       sum +
-      (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Extended_Pictographic}]/u.test(ch)
+      (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Extended_Pictographic}\u3000-\u30ff]/u.test(
+        ch,
+      )
         ? 1
-        : /\p{Lu}/u.test(ch)
-          ? 0.7
-          : 0.58),
+        : /\s/u.test(ch)
+          ? 0.26
+          : /\p{Lu}/u.test(ch)
+            ? 0.7
+            : 0.58),
     0,
   );
 
@@ -96,9 +106,10 @@ function botOn(agent: WallpaperAgent, cx: number, floor: number, size: number, i
 /**
  * The wallpaper: the stage lit in the bot's color (a crown of light from above, an aura from where it stands, rings of
  * a halo behind it), a fine grid of dots fading out from it, the bot large and standing on the identity's glass
- * counter with its reflection in it, and over it a chip with the handle, the name in the identity's text and the
- * role. The counter and the signature are the look's (its picture's counter tone, its signature cut from it), below
- * where maximized windows end, so a window over the stage leaves them in place.
+ * counter with its reflection in it, and over it whose computer this is: the line saying so in the agent's language
+ * (`WALLPAPER_WORDS`) by a dot of its color, the name in the identity's text, its handle and role. The counter and the
+ * signature are the look's (its picture's counter tone, its signature cut from it), below where maximized windows
+ * end, so a window over the stage leaves them in place.
  */
 export function wallpaperSvg(agent: WallpaperAgent, name: string): string {
   const cx = W / 2;
@@ -107,13 +118,18 @@ export function wallpaperSvg(agent: WallpaperAgent, name: string): string {
   const [r, g, b] = rgb(bot.color);
   const c = (a: number) => `rgba(${r},${g},${b},${a})`;
   const nameSize = fitSize(name, 1040, 88, 28);
-  const handle = agent.handle ? `@${agent.handle}` : "";
-  const role = agent.role ? cut(agent.role, 64) : "";
+  const words = WALLPAPER_WORDS[pageLocale(agent.locale)];
+  const wordsSize = 20;
+  const wordsSpacing = 0.22;
+  // The line's width with its letter spacing, for the dot before it.
+  const wordsW = (textEms(words) + [...words].length * wordsSpacing) * wordsSize;
+  const below = [agent.handle ? `@${agent.handle}` : "", agent.role ? cut(agent.role, 64) : ""]
+    .filter(Boolean)
+    .join("  ·  ");
   const font = `font-family="Noto Sans, sans-serif" text-anchor="middle"`;
-  const chipW = n(handle ? 46 + textEms(handle) * 15 : 0);
-  const chipY = 150;
-  const nameY = chipY + 40 + nameSize;
-  const roleY = nameY + 42;
+  const wordsY = 160;
+  const nameY = wordsY + 30 + nameSize;
+  const belowY = nameY + 44;
   const rings = [250, 330, 420, 520, 630];
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`,
@@ -150,19 +166,14 @@ export function wallpaperSvg(agent: WallpaperAgent, name: string): string {
     `<ellipse cx="${cx}" cy="${COUNTER + 4}" rx="${BOT * 0.5}" ry="16" fill="${c(0.35)}" filter="url(#glow)"/>`,
     `<rect x="0" y="${COUNTER}" width="${W}" height="1" fill="url(#edge)"/>`,
     `<image x="0" y="0" width="${W}" height="${H}" clip-path="url(#signature)" xlink:href="data:image/png;base64,${WALLPAPER_BASE64.replace(/\s/g, "")}"/>`,
-    // Over the stage: the handle in a chip, the name, its role.
-    ...(handle
-      ? [
-          `<rect x="${n(cx - chipW / 2)}" y="${chipY}" width="${chipW}" height="34" rx="17" fill="#fff" fill-opacity="0.06" stroke="#fff" stroke-opacity="0.14"/>`,
-          `<circle cx="${n(cx - chipW / 2 + 20)}" cy="${chipY + 17}" r="9" fill="${c(0.45)}" filter="url(#glow)"/>`,
-          `<circle cx="${n(cx - chipW / 2 + 20)}" cy="${chipY + 17}" r="4.5" fill="${bot.color}"/>`,
-          `<text x="${n(cx + 8)}" y="${chipY + 23}" ${font} font-size="15" fill="${TEXT}" fill-opacity="0.8">${xmlEscape(handle)}</text>`,
-        ]
-      : []),
+    // Over the stage: whose computer this is, by a dot of its color; the name; its handle and role.
+    `<circle cx="${n(cx - wordsW / 2 - 20)}" cy="${wordsY - 6}" r="9" fill="${c(0.5)}" filter="url(#glow)"/>`,
+    `<circle cx="${n(cx - wordsW / 2 - 20)}" cy="${wordsY - 6}" r="4" fill="${bot.color}"/>`,
+    `<text x="${n(cx + (wordsSpacing * wordsSize) / 2)}" y="${wordsY}" ${font} font-size="${wordsSize}" font-weight="700" letter-spacing="${n(wordsSpacing * wordsSize)}" fill="${TEXT}" fill-opacity="0.78">${xmlEscape(words)}</text>`,
     `<text x="${cx}" y="${n(nameY)}" ${font} font-size="${nameSize}" font-weight="700" letter-spacing="${n(nameSize * -0.03)}" fill="${TEXT}">${xmlEscape(name)}</text>`,
-    ...(role
+    ...(below
       ? [
-          `<text x="${cx}" y="${n(roleY)}" ${font} font-size="20" fill="${TEXT}" fill-opacity="0.55">${xmlEscape(role)}</text>`,
+          `<text x="${cx}" y="${n(belowY)}" ${font} font-size="20" fill="${TEXT}" fill-opacity="0.55">${xmlEscape(below)}</text>`,
         ]
       : []),
     "</svg>",

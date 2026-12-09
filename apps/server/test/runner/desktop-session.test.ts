@@ -1492,6 +1492,15 @@ test("running desktops take a new look one after another; one renamed takes it a
   t.clock.now += 60_000;
   await next.sweep();
   expect(looks()).toHaveLength(4);
+  // Its responsible person's language changed: its wallpaper says whose computer it is in the new one.
+  const spoken = { ...dressed, locale: "pt-BR" };
+  await next.serve([spoken, { ...ops, handle: "ops2" }]);
+  t.clock.now += 60_000;
+  await next.sweep();
+  expect(looks()).toHaveLength(5);
+  expect(looks()[4]?.argv).toEqual(
+    lookCommand(home, await lookOf(t, renamed, { svg: true, bot: { look: dressed.look, locale: "pt-BR" } }), true).argv,
+  );
   next.close();
 });
 
