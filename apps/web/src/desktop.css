@@ -339,6 +339,9 @@ html:not([data-pointer]) .winbtns__btn:focus-visible {
   }
 }
 
+/* Fixed overlay holding Windows' caption buttons above scrolled content: pass pointer events through across the strip
+   so controls underneath stay clickable; only the caption buttons themselves capture clicks, while each non-workspace
+   page's own top band carries `data-tauri-drag-region` for dragging empty space. */
 .titlebar-strip {
   position: fixed;
   inset: 0 0 auto;
@@ -346,6 +349,10 @@ html:not([data-pointer]) .winbtns__btn:focus-visible {
   justify-content: flex-end;
   height: var(--titlebar-h);
   z-index: 50;
+  pointer-events: none;
+}
+.titlebar-strip .winbtns {
+  pointer-events: auto;
 }
 /* No strip where the page doesn't drag the window: a full-screen window doesn't move, and Linux moves it by the
    system's own title bar. There it would only take the clicks meant for what is under it (the onboarding's Back, its

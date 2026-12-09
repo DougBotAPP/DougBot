@@ -55,6 +55,7 @@ export function AuthShell({ children, languages = true }: { children: ReactNode;
   const horizonReady = useAfterBoot();
   return (
     <div className="auth">
+      <div className="auth__drag" data-tauri-drag-region="deep" aria-hidden="true" />
       {horizonReady && (
         <Suspense fallback={null}>
           <LazyAuthHorizon clear={() => [col.current]} />

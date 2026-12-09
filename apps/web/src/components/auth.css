@@ -18,6 +18,11 @@
   overflow: hidden;
   pointer-events: none;
 }
+.auth__drag {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--desktop-strip-h, 0px);
+}
 .auth__logo {
   position: absolute;
   top: calc(24px + var(--desktop-strip-h, 0px));

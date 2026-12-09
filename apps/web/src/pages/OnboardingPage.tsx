@@ -429,7 +429,7 @@ export function OnboardingPage() {
 
   return (
     <div className="frun">
-      <header className="frun__top">
+      <header className="frun__top" data-tauri-drag-region="deep">
         <Logo size={22} />
         <span className="frun__top-end">
           <LanguageSelect

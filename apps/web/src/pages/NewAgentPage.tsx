@@ -2243,7 +2243,7 @@ function NewAgentRail({
   const exit = useFlowExit(org.id);
   const rail = NEW_AGENT_STEPS.map((s, i) => ({ s, i })).filter(({ s }) => !skipped.includes(s));
   return (
-    <aside className="onb__rail newag__rail">
+    <aside className="onb__rail newag__rail" data-tauri-drag-region="deep">
       <div className="newag__rail-head">
         <span className="onb__brand">
           <Logo size={22} />
