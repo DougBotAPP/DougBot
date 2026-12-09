@@ -1,5 +1,6 @@
 import type { AgentQuestion, MemoryUpdate, Proposal, SecretRequest, SecretToVaultInput } from "@dougbot/client";
 import {
+  keys,
   useCardProposals,
   useDecideProposal,
   useDecideProposals,
@@ -52,7 +53,7 @@ import {
   Switch,
   Textarea,
 } from "@dougbot/ui";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
@@ -922,6 +923,7 @@ export function SecretCard({
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const api = useApi();
+  const qc = useQueryClient();
   const toast = useToast();
   const dir = useDirectory(org.id);
   const live = useLiveStore();
@@ -985,6 +987,17 @@ export function SecretCard({
     retryable.current = null;
     clearTimeout(retryTimer.current);
   };
+  const markVaultSaveFailed = (input: SecretToVaultInput) => {
+    if (!retryable.current) {
+      retryable.current = input;
+      retryTimer.current = setTimeout(() => {
+        forgetRetry();
+        setVaultSave((v) => (v === "failed" ? "dropped" : v));
+      }, VAULT_RETRY_MS);
+    }
+    setVaultSave("failed");
+    toast.show(t("vault.card.notSaved"), "warning", { label: t("common.retry"), run: retrySave });
+  };
   // Delivered but not saved: the value went where it was asked, so the toast says only the Vault failed, and retries.
   function saveToVault(input: SecretToVaultInput) {
     store.mutate(
@@ -994,17 +1007,7 @@ export function SecretCard({
           forgetRetry();
           setVaultSave("saved");
         },
-        onError: () => {
-          if (!retryable.current) {
-            retryable.current = input;
-            retryTimer.current = setTimeout(() => {
-              forgetRetry();
-              setVaultSave((v) => (v === "failed" ? "dropped" : v));
-            }, VAULT_RETRY_MS);
-          }
-          setVaultSave("failed");
-          toast.show(t("vault.card.notSaved"), "warning", { label: t("common.retry"), run: retrySave });
-        },
+        onError: () => markVaultSaveFailed(input),
         onSettled: () => store.reset(),
       },
     );
@@ -1015,16 +1018,26 @@ export function SecretCard({
   const deliver = useMutation({
     meta: { silent: true },
     gcTime: 0,
-    mutationFn: async ({ text }: { text: string; keep: boolean }) => {
+    mutationFn: async ({ text, keep: save }: { text: string; keep: boolean }) => {
       if (!current.publicKey) throw Object.assign(new Error("closed"), { status: 409 });
       const aad = secretAad({ requestId: current.id, orgId: org.id, name: current.name, target: current.target });
-      return api.secrets.deliver(org.id, current.id, await sealSecret(current.publicKey, text, aad));
+      const vault = save ? vaultSaveInput(current, text) : undefined;
+      return api.secrets.deliver(org.id, current.id, await sealSecret(current.publicKey, text, aad), vault);
     },
     onMutate: () => setError(null),
-    onSuccess: (res, { text, keep }) => {
+    onSuccess: (res, { text, keep: save }) => {
       setValue("");
       live.secretAnswered(res);
-      if (keep) saveToVault(vaultSaveInput(current, text));
+      if (!save) return;
+      if (res.vaultSaved === true) {
+        forgetRetry();
+        setVaultSave("saved");
+        void qc.invalidateQueries({ queryKey: keys.vault(org.id) });
+      } else if (res.vaultSaved === false) {
+        markVaultSaveFailed(vaultSaveInput(current, text));
+      } else {
+        saveToVault(vaultSaveInput(current, text));
+      }
     },
     onError: failed,
   });
@@ -1055,7 +1068,7 @@ export function SecretCard({
         text: (
           <>
             {secretOutcome(t, current, mine, person, agentName)}
-            {vaultSave === "saved" && ` · ${t("vault.card.saved")}`}
+            {(vaultSave === "saved" || current.vaultSaved === true) && ` · ${t("vault.card.saved")}`}
           </>
         ),
         time: ended ? whenAt(t, i18n.language, ended) : undefined,

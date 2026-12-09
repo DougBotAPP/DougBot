@@ -4999,15 +4999,21 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         if (!r) throw new ApiError(404, "not_found", "Secret request not found");
         return structuredClone(r);
       },
-      // Like the server: only the person asked answers, once; the fake keeps the box to check it was sealed.
-      deliver: async (orgId, requestId, box) => {
-        log("secrets.deliver", orgId, requestId, box);
+      // Like the server: only the person asked answers, once; the fake keeps the box to check it was sealed,
+      // and when `vault` is passed atomically, marks `vaultSaved: true`.
+      deliver: async (orgId, requestId, box, vault) => {
+        log("secrets.deliver", orgId, requestId, box, ...(vault ? [vault] : []));
         const msg = state.messages.find((m) => (m.meta?.secretRequest as SecretRequest | undefined)?.id === requestId);
         const r = msg?.meta?.secretRequest as SecretRequest | undefined;
         if (!r || r.requestedForUserId !== state.me?.user.id)
           throw new ApiError(404, "not_found", "Secret request not found");
         if (r.status !== "pending") throw new ApiError(409, "conflict", "This request was already answered or expired");
-        Object.assign(r, { status: "delivered", publicKey: null, deliveredAt: new Date().toISOString() });
+        Object.assign(r, {
+          status: "delivered",
+          publicKey: null,
+          deliveredAt: new Date().toISOString(),
+          ...(vault ? { vaultSaved: true } : {}),
+        });
         return structuredClone(r);
       },
       decline: async (orgId, requestId) => {

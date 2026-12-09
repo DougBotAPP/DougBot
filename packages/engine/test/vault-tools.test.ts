@@ -588,7 +588,7 @@ test("a code split in boxes is typed one character per box, only by a runner of 
 test("a site's password is gone 15 minutes after it was given: not held, not listed, not replaced, said plainly", async () => {
   const v = await vaultSetup();
   const ana = await v.runFor(f.owner.id);
-  const site = (name: string, minutesAgo: number) => ({
+  const site = (name: string, minutesAgo: number, url = "https://expired.example") => ({
     orgId: f.org.id,
     runId: ana.runId,
     agentId: f.agent.id,
@@ -596,8 +596,8 @@ test("a site's password is gone 15 minutes after it was given: not held, not lis
     toolUseId: `tu_${name}`,
     requestedForUserId: f.owner.id,
     name,
-    purpose: "Acme sign-in",
-    site: "https://acme.example",
+    purpose: "Site sign-in",
+    site: url,
     targetKind: "site" as const,
     machineId: v.machineId,
     publicKey: "pk",
@@ -605,15 +605,25 @@ test("a site's password is gone 15 minutes after it was given: not held, not lis
     deliveredAt: new Date(Date.now() - minutesAgo * 60_000),
     expiresAt: new Date(Date.now() + 60_000),
   });
-  await f.db.insert(schema.secretRequests).values([site("OLD_PASSWORD", 16), site("FRESH_PASSWORD", 2)]);
+  await f.db
+    .insert(schema.secretRequests)
+    .values([
+      site("OLD_PASSWORD", 16),
+      site("FRESH_PASSWORD", 2),
+      site("VAULT_SITE_PASSWORD", 16, "https://acme.example"),
+    ]);
   await v.call(ana, "browser_read", {});
 
-  // The runner dropped it from its memory: the agent hears so before anything runs, and what to do.
+  // The runner dropped it from its memory: for a non-Vault site, the agent hears so and what to do.
   const gone = await v.call(ana, "browser_type_secret", { target: "e2", secret: "OLD_PASSWORD" });
   expect(gone.isError).toBe(true);
   expect(gone.content).toContain("kept in your computer's memory only, for 15 minutes after it was given");
   expect(gone.content).toContain("request_secret");
   expect(gone.content).toContain("Vault");
+  // When the expired site already has a saved Vault login, the agent is directed to that Vault login id instead.
+  const vaultGuided = await v.call(ana, "browser_type_secret", { target: "e2", secret: "VAULT_SITE_PASSWORD" });
+  expect(vaultGuided.isError).toBe(true);
+  expect(vaultGuided.content).toContain(v.items.login.id);
   expect((await v.call(ana, "browser_type_secret", { target: "e2", secret: "FRESH_PASSWORD" })).isError).toBeFalsy();
 
   // Neither the agent's context nor its page lists it.
@@ -623,12 +633,12 @@ test("a site's password is gone 15 minutes after it was given: not held, not lis
   const listed = await listAgentSecrets(f.db, f.owner.id, f.org.id, f.agent.id);
   expect(listed.map((s) => s.name)).toEqual(["FRESH_PASSWORD"]);
 
-  // Asked again: a new one, not a replacement of one the computer no longer has.
+  // Asked again for a non-Vault site: a new one, not a replacement of one the computer no longer has.
   const ask = (name: string) =>
     f.tools?.invoke(ana, {
       toolUseId: `tu_${crypto.randomUUID()}`,
       name: "request_secret",
-      input: { name, purpose: "Sign in again", target: "env", site: "https://acme.example/login" },
+      input: { name, purpose: "Sign in again", target: "env", site: "https://expired.example/login" },
     });
   expect((await ask("OLD_PASSWORD"))?.type).toBe("secret");
   expect((await ask("FRESH_PASSWORD"))?.type).toBe("secret");
@@ -731,11 +741,11 @@ test("request_secret carries a username and a code to the card", async () => {
   const ask = (input: Record<string, unknown>) =>
     f.tools?.invoke(ana, { toolUseId: `tu_${crypto.randomUUID()}`, name: "request_secret", input });
   const login = await ask({
-    name: "ACME_PASSWORD",
-    purpose: "Sign in to the Acme panel",
+    name: "SHOP_PASSWORD",
+    purpose: "Sign in to the Shop panel",
     target: "env",
-    site: "https://acme.example/login",
-    username: "dev@acme.example",
+    site: "https://shop.example/login",
+    username: "dev@shop.example",
   });
   expect(login?.type).toBe("secret");
   const code = await ask({
@@ -748,7 +758,7 @@ test("request_secret carries a username and a code to the card", async () => {
   expect(code?.type).toBe("secret");
   const rows = await f.db.select().from(schema.secretRequests).where(eq(schema.secretRequests.runId, ana.runId));
   const byName = (n: string) => rows.find((r) => r.name === n);
-  expect(byName("ACME_PASSWORD")).toMatchObject({ username: "dev@acme.example", codeDigits: null, targetKind: "site" });
+  expect(byName("SHOP_PASSWORD")).toMatchObject({ username: "dev@shop.example", codeDigits: null, targetKind: "site" });
   expect(byName("ACME_CODE")).toMatchObject({ username: null, codeDigits: 6 });
   const view = secretRequestView(byName("ACME_CODE") as NonNullable<ReturnType<typeof byName>>);
   expect(view).toMatchObject({ codeDigits: 6, username: null, site: "https://acme.example" });

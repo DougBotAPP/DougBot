@@ -563,6 +563,7 @@ import {
   wakeNextInLine,
   wakePlanWaits,
 } from "./usage-pause";
+import { savedVaultItemForRequest } from "./vault";
 import { waitsOnTakeover } from "./waits";
 import { recordWikiReads, retrieveWikiForRun } from "./wiki";
 import { RESTRICTED_HERE, sendHeldToDm } from "./wiki-dm";
@@ -3577,10 +3578,14 @@ async function executeRunInner(
           // Only the person it was asked of can deliver or decline it.
           deciders.add(await deciderName(db, request.requestedForUserId, null));
         }
+        const savedVault =
+          request?.status === "delivered" && !request.removedAt
+            ? await savedVaultItemForRequest(db, request).catch(() => null)
+            : null;
         result =
           request?.status === "canceled" && mootText
             ? { isError: false, content: mootText }
-            : { isError: false, ...secretResult(request) };
+            : { isError: false, ...secretResult(request, savedVault) };
         await addRunStep(db, run, "tool_result", {
           toolUseId: call.toolUseId,
           name: call.name,

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { chmod, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { AgentScope, MachineReplies, SecretRequest } from "@dougbot/adapters/machine-protocol";
@@ -589,6 +590,15 @@ export async function agentSecrets(root: string | undefined, agent: AgentScope |
     hold: Math.max(0, ...values.map((s) => s.value.length - 1)),
     redact: (text: string) => redactSecrets(text, values),
   };
+}
+
+export function secretsEnvHash(env: Record<string, string | undefined> | undefined): string | null {
+  if (!env) return null;
+  const entries = Object.entries(env)
+    .filter((entry): entry is [string, string] => entry[1] !== undefined)
+    .sort(([a], [b]) => a.localeCompare(b));
+  if (entries.length === 0) return null;
+  return createHash("sha256").update(JSON.stringify(entries)).digest("hex").slice(0, 16);
 }
 
 /** `abs` is one of the agent's secret files (`files`, relative to its folder), or a folder that holds one. */

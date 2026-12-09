@@ -49,6 +49,8 @@ const VOLATILE = [
   /^Memory review$/i,
   /^Your session$/i,
   /^Live meeting$/i,
+  /^Secrets on your computer$/i,
+  /^Saved in your Vault$/i,
 ];
 const volatile = (heading: string) => VOLATILE.some((r) => r.test(heading));
 
@@ -82,6 +84,9 @@ const FIRST = [
   // The date and the person's language: a line, never dropped for a playbook.
   /^Now$/i,
   /^What you can do/i,
+  // Credentials already held or saved in the Vault: never dropped even on large coding playbooks.
+  /^Secrets on your computer$/i,
+  /^Saved in your Vault$/i,
   // A studio's or the coder's playbook (doug-0142 §4): kept before any unranked section (a long skills list, the
   // team), and in part when the room runs out.
   ...Object.values(STUDIO_HEADINGS).map(exactly),

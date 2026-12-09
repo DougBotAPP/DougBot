@@ -129,6 +129,7 @@ import { rangeStillVisible, threadRunInfo } from "./threads";
 import { type ApprovalsLevel, effectiveApprovalsLevel } from "./tools/run-policy";
 import { lostAskedAfter, lostInvitationsBlock } from "./unmade-claims";
 import { neutralizeUntrusted, untrustedBlock } from "./untrusted";
+import { type UsableVaultSecrets, usableVaultSecretsOf } from "./vault";
 import { waitingOnPerson, waitingOnPersonBlock } from "./waiting";
 import { whatsappDirectionLine } from "./whatsapp/direction-line";
 import { whatsappGroupLine } from "./whatsapp/group-line";
@@ -887,6 +888,9 @@ export async function buildRunContext(
       ? heldSecretsOf(db, run.orgId, agent.id, threadInfo.missionMachineId).catch(() => [])
       : Promise.resolve([])
     : heldSecretsOf(db, run.orgId, agent.id, agent.machineId).catch(() => []);
+  const vaultSecrets = usableVaultSecretsOf(db, { orgId: run.orgId, agentId: agent.id, runId: run.id }).catch(
+    () => null,
+  );
   // People's own devices it may name (bring your own devices), only with the computer's tools.
   const otherDevices = options.toolsAvailable
     ? deviceRoster(db, run.orgId)
@@ -1546,6 +1550,9 @@ export async function buildRunContext(
         )
       : []),
     ...(await heldSecrets.then((rows) => (rows.length > 0 ? [{ text: heldSecretsText(rows) }] : []))),
+    ...(await vaultSecrets.then((s) =>
+      s && (s.keys.length > 0 || s.logins.length > 0) ? [{ text: vaultSecretsText(s) }] : [],
+    )),
     ...(otherDevices
       ? await otherDevices.then((d) =>
           d && (d.computers.length > 0 || d.phones.length > 0) ? [{ text: devicesText(d) }] : [],
@@ -2567,6 +2574,39 @@ export function heldSecretsText(rows: { name: string; kind: string; path: string
     "People already gave you these; they stay on your computer between conversations (a site's password only for the minutes its line says). Use them by name, never print them, and don't ask for them again (ask again only when one is refused, stopped working or is gone):",
     ...rows.map((r) => `- ${r.name}: ${where(r)}`),
   ].join("\n");
+}
+
+/**
+ * Summary of Vault keys and login sites already shared with this run, emitted as a dedicated system block
+ * containing only server-validated key variable names, login site hosts, and login UUIDs (never values or
+ * untrusted item text; ADR 0144).
+ */
+export function vaultSecretsText(summary: UsableVaultSecrets): string {
+  const lines = [
+    "# Saved in your Vault",
+    "These credentials are already saved in the Vault for this request — NEVER ask for them again with `request_secret` unless you tried using them in this run and they were rejected:",
+  ];
+  for (const k of summary.keys) {
+    lines.push(
+      `- Key ${k.keyName}: pass \`keys: ["${k.keyName}"]\` to \`run_code\` (your CLI's own shell does NOT load Vault keys — always use \`run_code\` with \`keys\`).`,
+    );
+  }
+  if (summary.totalKeys > summary.keys.length) {
+    lines.push(
+      `- (+${summary.totalKeys - summary.keys.length} more keys — call \`vault_list\` with \`kind: "key"\` to see them)`,
+    );
+  }
+  for (const l of summary.logins) {
+    lines.push(
+      `- Login for ${l.siteLabel} (id ${l.id}): call \`vault_list\` for its username if needed, then sign in with \`type_secret\` / \`browser_type_secret\` using \`login: "${l.id}"\`.`,
+    );
+  }
+  if (summary.totalLogins > summary.logins.length) {
+    lines.push(
+      `- (+${summary.totalLogins - summary.logins.length} more logins — call \`vault_list\` with \`kind: "login"\` to see them)`,
+    );
+  }
+  return lines.join("\n");
 }
 
 /** The block about the agent's connected computer: the folders the machine allows it and the tools that are off. */

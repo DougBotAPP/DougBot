@@ -6,14 +6,16 @@
  * A site's password becomes a login for that site, a variable a key with its name. A file and a one-time code are
  * never kept. Saving the same login (same scope, website and username) or the same key name again replaces its value.
  */
-import { and, eq, schema } from "@dougbot/db";
+import { and, type Executor, eq, schema, sql } from "@dougbot/db";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
 import { UUID } from "../authority";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
 import { publishVaultChanged } from "../events";
+import { can, getMembership } from "../organizations";
 import { secretLabelOf } from "../secrets";
-import { cleanAccess } from "./access";
+import { cleanAccess, effectiveColumns, runAccess } from "./access";
+import { forSite } from "./agents";
 import {
   assertRoom,
   cleanScope,
@@ -29,32 +31,43 @@ import {
 import { sealItemValue } from "./seal";
 import { type SecretToVaultInput, VAULT_LIMITS, type VaultDeps, type VaultItem, vaultNow } from "./service";
 import { recordPersonUse } from "./uses";
-import { itemView } from "./views";
+import { connectionOf, hasValue, itemView, loadVault } from "./views";
 
-const { secretRequests, vaultItems } = schema;
+const { messages, secretRequests, vaultItems } = schema;
 
 const notSavable = (why: string) => new ValidationError(why, "vault.request_not_savable");
 
 type SavedFields = Pick<typeof vaultItems.$inferInsert, "title" | "description" | "website" | "username" | "keyName">;
+type RequestRow = typeof secretRequests.$inferSelect;
 
-export async function saveSecretRequestToVault(
-  deps: VaultDeps,
+interface PreparedSave {
+  viewer: Awaited<ReturnType<typeof vaultViewer>>;
+  request: RequestRow;
+  scope: "personal" | "team";
+  ownerUserId: string | null;
+  access: Awaited<ReturnType<typeof cleanAccess>>;
+  kind: "login" | "key";
+  fields: SavedFields;
+  value: string;
+  keyHint: string | null;
+  existing: typeof vaultItems.$inferSelect | undefined;
+}
+
+async function prepareSecretRequestVaultSave(
+  deps: Pick<VaultDeps, "db">,
   userId: string,
   orgId: string,
-  requestId: string,
+  request: RequestRow,
   input: SecretToVaultInput,
-): Promise<VaultItem> {
+  opts: { allowPending?: boolean } = {},
+): Promise<PreparedSave> {
   const { db } = deps;
-  if (!UUID.test(requestId)) throw new NotFoundError("Not found", "vault.not_found");
   const viewer = await vaultViewer(db, userId, orgId);
-  const [request] = await db
-    .select()
-    .from(secretRequests)
-    .where(and(eq(secretRequests.orgId, orgId), eq(secretRequests.id, requestId)));
-  if (!request) throw new NotFoundError("Not found", "vault.not_found");
   // Someone else's request reads as no request at all.
   if (request.requestedForUserId !== userId) throw new NotFoundError("Not found", "vault.not_found");
-  if (request.status !== "delivered") throw new ConflictError("Send it first", "vault.request_not_delivered");
+  if (request.status !== "delivered" && !(opts.allowPending && request.status === "pending")) {
+    throw new ConflictError("Send it first", "vault.request_not_delivered");
+  }
   if (request.codeDigits !== null) throw notSavable("A one-time code isn't kept");
   if (request.targetKind === "file") throw notSavable("A file isn't kept in the Vault");
 
@@ -100,6 +113,49 @@ export async function saveSecretRequestToVault(
   }
   const kind = login ? "login" : "key";
   const keyHint = kind === "key" ? keyHintOf(value) : null;
+  if (!existing) await assertRoom(db, orgId);
+  return { viewer, request, scope, ownerUserId, access, kind, fields, value, keyHint, existing };
+}
+
+/** Validates an in-card Vault save before the computer stages the secret box. */
+export async function validateSecretRequestVaultSave(
+  deps: Pick<VaultDeps, "db">,
+  userId: string,
+  orgId: string,
+  request: RequestRow,
+  input: SecretToVaultInput,
+  opts: { allowPending?: boolean } = {},
+): Promise<void> {
+  await prepareSecretRequestVaultSave(deps, userId, orgId, request, input, opts);
+}
+
+/** Records on the request message that its delivered secret was persisted to the Vault. */
+async function markMessageVaultSaved(tx: Executor, orgId: string, messageId: string | null) {
+  if (!messageId) return;
+  await tx
+    .update(messages)
+    .set({
+      meta: sql`jsonb_set(${messages.meta}, '{secretRequest}', coalesce(${messages.meta}->'secretRequest', '{}'::jsonb) || '{"vaultSaved":true}'::jsonb)`,
+    })
+    .where(and(eq(messages.id, messageId), eq(messages.orgId, orgId)));
+}
+
+export async function saveSecretRequestToVault(
+  deps: VaultDeps,
+  userId: string,
+  orgId: string,
+  requestId: string,
+  input: SecretToVaultInput,
+): Promise<VaultItem> {
+  const { db } = deps;
+  if (!UUID.test(requestId)) throw new NotFoundError("Not found", "vault.not_found");
+  const [request] = await db
+    .select()
+    .from(secretRequests)
+    .where(and(eq(secretRequests.orgId, orgId), eq(secretRequests.id, requestId)));
+  if (!request) throw new NotFoundError("Not found", "vault.not_found");
+  const prepared = await prepareSecretRequestVaultSave(deps, userId, orgId, request, input);
+  const { viewer, scope, ownerUserId, access, kind, fields, value, keyHint, existing } = prepared;
   const now = vaultNow(deps);
 
   if (existing) {
@@ -129,13 +185,13 @@ export async function saveSecretRequestToVault(
         target: { type: "vault_item", id: item.id },
         details: { kind, title: updated.title, scope, fields: ["secret"], requestId },
       });
+      await markMessageVaultSaved(tx, orgId, request.messageId);
       return updated;
     });
     await publishVaultChanged(deps.pubsub, orgId);
     return itemView(deps, row, undefined, viewer);
   }
 
-  await assertRoom(db, orgId);
   const id = Bun.randomUUIDv7();
   const sealed = await sealItemValue(deps, { orgId, id, ownerUserId }, 1, value);
   const row = await db.transaction(async (tx) => {
@@ -163,8 +219,58 @@ export async function saveSecretRequestToVault(
       target: { type: "vault_item", id },
       details: { kind, title: created.title, scope, requestId },
     });
+    await markMessageVaultSaved(tx, orgId, request.messageId);
     return created;
   });
   await publishVaultChanged(deps.pubsub, orgId);
   return itemView(deps, row, undefined, viewer);
+}
+
+/**
+ * Returns non-secret Vault metadata for a delivered secret request when the requester saved it for this agent,
+ * so the resumed run immediately knows the Vault key name or login id.
+ */
+export async function savedVaultItemForRequest(
+  db: Executor,
+  row: Pick<RequestRow, "orgId" | "agentId" | "requestedForUserId" | "targetKind" | "site" | "username" | "name">,
+): Promise<{ kind: "key"; keyName: string } | { kind: "login"; id: string } | null> {
+  const isLogin = row.targetKind === "site" || row.site !== null;
+  let website = "";
+  let username: string | null = null;
+  if (isLogin) {
+    try {
+      website = cleanWebsite(row.site);
+    } catch {
+      return null;
+    }
+    username = cleanText(row.username, VAULT_LIMITS.username, "username") || null;
+  }
+  const [membership, state] = await Promise.all([
+    getMembership(db, row.requestedForUserId, row.orgId),
+    loadVault(db, row.orgId),
+  ]);
+  if (!membership) return null;
+  const person = {
+    personId: row.requestedForUserId,
+    roleIds: membership.roleIds,
+    manages: can(membership, "manage_credentials"),
+  };
+  const matches = state.items.filter((item) => {
+    if (item.missing || !hasValue(item)) return false;
+    return (
+      runAccess(item.ownerUserId, effectiveColumns(item, connectionOf(state, item)), person, row.agentId) === "use"
+    );
+  });
+  const pickScope = <T extends (typeof matches)[number]>(list: T[]) =>
+    list.find((m) => m.ownerUserId === row.requestedForUserId) ?? list.find((m) => m.ownerUserId === null);
+  if (isLogin) {
+    const siteMatches = matches.filter((m) => m.kind === "login" && (m.website === website || forSite(m, website)));
+    const exactUser = siteMatches.filter((m) => (m.username ?? null) === username);
+    const nullUser = siteMatches.filter((m) => m.username === null);
+    const latest = [...siteMatches].sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+    const login = pickScope(exactUser) ?? pickScope(nullUser) ?? pickScope(latest);
+    return login ? { kind: "login", id: login.id } : null;
+  }
+  const key = pickScope(matches.filter((m) => m.kind === "key" && m.keyName === row.name));
+  return key?.keyName ? { kind: "key", keyName: key.keyName } : null;
 }

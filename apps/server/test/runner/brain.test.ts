@@ -73,6 +73,7 @@ import { claudeAuth, ownSignInPrint } from "../../runner/executors";
 import { handleRequest } from "../../runner/handlers";
 import { chatToolsBreach, delegatedToolsBreach, type IpcReply, McpBridge, McpToolCache } from "../../runner/mcp";
 import { agentWorkspace } from "../../runner/paths";
+import { secretsEnvHash } from "../../runner/secrets";
 import { claudeSessionFile } from "../../runner/tasks";
 import { WORK_HOLD_LOW_MEM_QUIET_MS, WORK_HOLD_QUIET_MS } from "../../runner/work-hold";
 import { errorCode, removeDirs, tempDir, waitFor } from "./helpers";
@@ -3631,6 +3632,55 @@ test.if(posix)("coding plan model switch changing settings env restarts Claude p
   expect(spawns()).toHaveLength(2);
   expect(m.configRestartCount).toBe(1);
 });
+
+test("secretsEnvHash normalizes key order, ignores undefined, and tracks value changes", () => {
+  expect(secretsEnvHash(undefined)).toBeNull();
+  expect(secretsEnvHash({})).toBeNull();
+  expect(secretsEnvHash({ A: undefined })).toBeNull();
+  const h1 = secretsEnvHash({ CF_TOKEN: "val-1", STRIPE_KEY: "sk-1", IGNORED: undefined });
+  const h2 = secretsEnvHash({ STRIPE_KEY: "sk-1", CF_TOKEN: "val-1" });
+  const h3 = secretsEnvHash({ CF_TOKEN: "val-2", STRIPE_KEY: "sk-1" });
+  expect(h1).toBeTruthy();
+  expect(h1).toBe(h2);
+  expect(h3).not.toBe(h1);
+});
+
+test.if(posix)(
+  "delivered secrets env change restarts persistent Claude CLI with fields=secretsEnv without logging values",
+  async () => {
+    const logs: string[] = [];
+    const { m, spawns, turn } = setup({ log: (l) => logs.push(l) });
+    const SECRET_V1 = "cf_secret_v1_never_log_111";
+    const SECRET_V2 = "cf_secret_v2_never_log_222";
+    const a = await turn(1, "STATE", { model: "sonnet" }, undefined, {
+      secrets: { env: { CF_TOKEN: SECRET_V1 }, hold: 10, redact: (t) => t },
+    });
+    expect(a.final).toMatchObject({ type: "done" });
+    expect(spawns()).toHaveLength(1);
+    expect(m.configRestartCount).toBe(0);
+
+    // Same secrets env reuses warm process cleanly.
+    const b = await turn(2, "STATE", { model: "sonnet" }, undefined, {
+      secrets: { env: { CF_TOKEN: SECRET_V1 }, hold: 10, redact: (t) => t },
+    });
+    expect(b.final).toMatchObject({ type: "done" });
+    expect(spawns()).toHaveLength(1);
+    expect(m.configRestartCount).toBe(0);
+
+    // Newly delivered or rotated secret env triggers clean restart with fields=secretsEnv.
+    const c = await turn(3, "STATE", { model: "sonnet" }, undefined, {
+      secrets: { env: { CF_TOKEN: SECRET_V2, NPM_TOKEN: "npm_secret_333" }, hold: 10, redact: (t) => t },
+    });
+    expect(c.final).toMatchObject({ type: "done" });
+    expect(spawns()).toHaveLength(2);
+    expect(m.configRestartCount).toBe(1);
+    expect(logs.some((l) => l.includes("claude cli_config_restart") && l.includes("fields=secretsEnv"))).toBe(true);
+    const combinedLogs = logs.join("\n");
+    expect(combinedLogs).not.toContain(SECRET_V1);
+    expect(combinedLogs).not.toContain(SECRET_V2);
+    expect(combinedLogs).not.toContain("npm_secret_333");
+  },
+);
 
 test.if(posix)(
   "browser handoff guard: neither idle timeout nor reclaimIdle closes an agent's CLI while hasHandoff is true",
