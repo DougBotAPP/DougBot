@@ -546,7 +546,18 @@ one where both ways stand at once.
 3. **Later, not here.** A sector holding groups and WhatsApp conversations too (the issue's fourth point) needs the
    server to keep more than agents in a group: its own change, with its own addendum.
 
-`packages/client/test/lab-sectors.test.ts` and `apps/web/test/lab-sectors.test.tsx` hold it.
+4. **On the phone.** The same chips (each with its mark) and parts on Conversas, from the same rules
+   (`apps/mobile/src/features/chats/sectors.ts`); a part's state is remembered on the phone (`STORED.sectorParts`, the
+   web's `group:<id>`, `+group:<id>` and `lab:rest`). The long press on a sector's chip or part offers Recolher todos,
+   Expandir todos and, for who manages agents, Editar setores (that sector's screen, or Equipe from "Outras
+   conversas"). The phone's group of unread conversations on top of Todas gives way to the parts while there are
+   sectors: each conversation stays in its one place, and a closed part says on its head how many messages wait in it
+   and who of it works. With no sector, the unread group stays as it was. The pinned rows keep the order the person
+   gave the strip of faces on the web (`SidebarView.pinOrder`), and move one place up or down from a pinned row's long
+   press.
+
+`packages/client/test/lab-sectors.test.ts`, `apps/web/test/lab-sectors.test.tsx` and
+`apps/mobile/test/features/lab-sectors.test.ts` hold it.
 
 ## Addendum 2026-12-09: one agent settings panel, no second tabbed screen
 

@@ -39,6 +39,7 @@ import {
   useMissionControl,
   usePins,
   usePostMessage,
+  usePrefetchMessages,
   useRightHandWave,
   useRoster,
   useSettings,
@@ -522,6 +523,7 @@ function Chat({
   const waitingAsks = useWaitingAsks(asks);
 
   const channels = useChannels(orgId);
+  const prefetchMessages = usePrefetchMessages(orgId);
   const dms = useDms(orgId);
   const channel = channels.data?.find((x) => x.id === channelId);
   const found = dms.data?.find((d) => d.channelId === channelId);
@@ -3452,12 +3454,18 @@ function Chat({
       })
       .catch((error) => toast({ title: errorText(t, error), icon: "x" }));
   };
+  // The conversation the wheel lands on is loaded while it turns, so the pick opens it from memory.
+  const nearEdgeAgent = (agentId: string) => {
+    const held = dms.data?.find((d) => d.with.type === "agent" && d.with.id === agentId);
+    if (held) prefetchMessages(held.channelId);
+  };
   const edgePicker =
     dmAgentId && !isThread && !peeking && !hiddenAgents.loading ? (
       <EdgePicker
         agents={edgeAgents}
         currentId={dmAgentId}
         onPick={pickEdgeAgent}
+        onNear={nearEdgeAgent}
         top={headerHeight}
         composer={composerHeight}
         keyboard={keyboardAt.height}
