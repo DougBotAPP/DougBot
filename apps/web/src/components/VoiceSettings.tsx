@@ -25,10 +25,10 @@ import { CreditsLink, useCanTopUp, useWalletService } from "@/components/wallet/
 
 /** Who can be chosen, in the order the list shows them. Their names are the providers' own. */
 const PROVIDERS: { id: SpeechProvider; name: string }[] = [
+  { id: "groq", name: "Groq" },
   { id: "assemblyai", name: "AssemblyAI" },
   { id: "elevenlabs", name: "ElevenLabs" },
   { id: "soniox", name: "Soniox" },
-  { id: "groq", name: "Groq" },
   { id: "openai", name: "OpenAI" },
   { id: "deepinfra", name: "DeepInfra" },
 ];
@@ -133,7 +133,7 @@ function SpeechProviderPicker({ view }: { view: SpeechKey }) {
   const { t } = useTranslation();
   const save = useSaveSpeechKey();
   const remove = useRemoveSpeechKey();
-  const [provider, setProvider] = useState<SpeechProvider>(view.provider ?? "assemblyai");
+  const [provider, setProvider] = useState<SpeechProvider>(view.provider ?? "groq");
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [tested, setTested] = useState(false);

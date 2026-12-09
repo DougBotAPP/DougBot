@@ -110,12 +110,15 @@ export function firstWords(
 
 export type SpeechFetch = typeof fetch;
 
-/** The providers an owner can pick and save a key for, or the environment can set. */
+/**
+ * The providers an owner can pick and save a key for, or the environment can set. With `SPEECH_ENGINES` empty, every
+ * one with a key is tried in this order: Groq first, DougBot's default everywhere (ADR 0100, addendum 2026-12-09).
+ */
 export const SPEECH_KEY_PROVIDERS = [
+  "groq",
   "assemblyai",
   "elevenlabs",
   "soniox",
-  "groq",
   "openai",
   "local",
   "deepinfra",
