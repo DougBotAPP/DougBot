@@ -31,6 +31,8 @@
     "signedOut": "你的会话已结束，请重新登录以继续。",
     "newVersion": "DougBot 有新版本了。",
     "reload": "重新加载",
+    "downloadedIn": "已保存到 {{folder}}",
+    "showInFolder": "在文件夹中显示",
     "updateTitle": "更新已就绪",
     "updateNews": "新内容",
     "updateShowAll": "显示全部 {{count}} 条",

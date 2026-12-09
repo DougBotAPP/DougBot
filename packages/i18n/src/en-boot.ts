@@ -35,6 +35,9 @@ export const enBoot = {
     signedOut: "Your session ended. Sign in again to continue.",
     newVersion: "A new version of DougBot is out.",
     reload: "Reload",
+    /** A file the desktop app downloaded: the folder it went to (the file's name goes under it). */
+    downloadedIn: "Saved in {{folder}}",
+    showInFolder: "Show in folder",
     updateTitle: "Update ready",
     updateNews: "New",
     updateShowAll: "Show all {{count}}",

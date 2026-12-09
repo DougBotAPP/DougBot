@@ -31,6 +31,8 @@
     "signedOut": "Oturumunuz sona erdi. Devam etmek için tekrar giriş yapın.",
     "newVersion": "DougBot'in yeni bir sürümü çıktı.",
     "reload": "Yeniden yükle",
+    "downloadedIn": "{{folder}} klasörüne kaydedildi",
+    "showInFolder": "Klasörde göster",
     "updateTitle": "Güncelleme hazır",
     "updateNews": "Yeni",
     "updateShowAll": "Tümünü göster ({{count}})",

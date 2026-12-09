@@ -31,6 +31,8 @@
     "signedOut": "Twoja sesja wygasła. Zaloguj się ponownie, aby kontynuować.",
     "newVersion": "Jest nowa wersja DougBot.",
     "reload": "Odśwież",
+    "downloadedIn": "Zapisano w {{folder}}",
+    "showInFolder": "Pokaż w folderze",
     "updateTitle": "Aktualizacja gotowa",
     "updateNews": "Nowości",
     "updateShowAll": "Pokaż wszystkie ({{count}})",

@@ -158,9 +158,9 @@ export function setOrgs(orgs: ReadonlyArray<{ id: string; name: string }>, windo
   return true;
 }
 
-/** A download finished: a notification with its name, in the app's language. */
-export function downloaded(name: string): void {
-  void systemNotify(labelsNow.downloaded ?? "Download", name);
+/** A download finished: a notification with its name and its folder, in the app's language; a click shows the file. */
+export function downloaded(name: string, folder: string, show: () => void): void {
+  void systemNotify(labelsNow.downloaded ?? "Download", `${name}\n${folder}`, show);
 }
 
 /** The server list changed (chosen, removed): the menus that list them. */

@@ -17,7 +17,7 @@
  */
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { basename, extname, join } from "node:path";
+import { basename, dirname, extname, join } from "node:path";
 import type {
   BrowserWindow,
   Event as ElectronEvent,
@@ -30,6 +30,7 @@ import * as appIcon from "./app-icon";
 import * as cover from "./cover";
 import { servedHere } from "./discover";
 import { forgetWindow, setBadge, setWindowBadge, totals } from "./dock";
+import { DOWNLOAD_TOKEN, downloadToastScript, keepDownload, revealDownload } from "./downloads";
 import * as hostSync from "./host-sync";
 import { goodId } from "./ids";
 import { register, respond } from "./ipc";
@@ -264,7 +265,20 @@ export function wireDownloads(target: import("electron").Session): void {
     item.once("done", (_done, state) => {
       if (state !== "completed") return;
       quarantine(path);
-      menus.downloaded(basename(path));
+      const token = keepDownload(path);
+      const name = basename(path);
+      const folder = dirname(path);
+      // The page's toast in the window that downloaded (`downloads.ts`); the system's notification when the window is
+      // behind or the page is too old to show one. A click on it shows the file in its folder.
+      const shown = contents.isDestroyed()
+        ? Promise.resolve(false)
+        : contents.executeJavaScript(downloadToastScript(token, name, basename(folder))).then(
+            (said) => said === true,
+            () => false,
+          );
+      void shown.then((said) => {
+        if (!said || !mainFocused()) menus.downloaded(name, folder, () => void revealDownload(token).catch(() => {}));
+      });
     });
   });
 }
@@ -354,6 +368,12 @@ export function checked(raw: unknown): Request {
     // The folder is the app's to know: the page names none.
     case "files":
       return { kind: "files" };
+    // A finished download in its folder: the page names the token the app gave it (`downloads.ts`), never a path.
+    case "revealDownload": {
+      const id = text("id") ?? "";
+      if (!DOWNLOAD_TOKEN.test(id)) throw "bad download";
+      return { kind: "revealDownload", id };
+    }
     // A workspace switch's words for the cover over the next load: two short lines of text, never markup.
     case "coverNote": {
       const title = displayName(raw.title);
@@ -1285,6 +1305,7 @@ export interface BridgeActions {
   openWorkspace(request: Request): Promise<void>;
   openServer(server: string, newWindow: boolean): Promise<void>;
   newWindow(origin: string): Promise<void>;
+  revealDownload(token: string): Promise<void>;
   localApp?(request: Request, origin: string): Promise<unknown>;
 }
 
@@ -1367,6 +1388,7 @@ const realActions: BridgeActions = {
     await showUrl(url, { newWindow });
   },
   newWindow: (origin) => openNewWindow(origin),
+  revealDownload: (token) => revealDownload(token),
   localApp: async (request, origin) => {
     const orgId = String(request.orgId ?? "");
     const appId = String(request.appId ?? "");
@@ -1515,6 +1537,9 @@ export async function thisMac(caller: Caller, raw: unknown, env: BridgeEnv = rea
       return {};
     case "newWindow":
       await env.actions.newWindow(origin);
+      return {};
+    case "revealDownload":
+      await env.actions.revealDownload(String(request.id));
       return {};
     case "localAppOpenWindow":
     case "localAppInstall":

@@ -38,6 +38,9 @@ export const ptBRBoot = {
     signedOut: "Sua sessão terminou. Entre de novo para continuar.",
     newVersion: "Tem uma versão nova do DougBot.",
     reload: "Recarregar",
+    /** A file the desktop app downloaded: the folder it went to (the file's name goes under it). */
+    downloadedIn: "Salvo em {{folder}}",
+    showInFolder: "Mostrar na pasta",
     updateTitle: "Atualização pronta",
     updateNews: "Novo",
     updateShowAll: "Mostrar todas as {{count}}",

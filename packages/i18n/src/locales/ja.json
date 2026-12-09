@@ -31,6 +31,8 @@
     "signedOut": "セッションが終了しました。続けるには再度ログインしてください。",
     "newVersion": "DougBotの新しいバージョンがあります。",
     "reload": "再読み込み",
+    "downloadedIn": "{{folder}} に保存しました",
+    "showInFolder": "フォルダで表示",
     "updateTitle": "アップデートの準備ができました",
     "updateNews": "新機能",
     "updateShowAll": "{{count}} 件すべて表示",

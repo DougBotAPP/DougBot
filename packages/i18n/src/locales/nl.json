@@ -31,6 +31,8 @@
     "signedOut": "Je sessie is verlopen. Log opnieuw in om verder te gaan.",
     "newVersion": "Er is een nieuwe versie van DougBot.",
     "reload": "Herladen",
+    "downloadedIn": "Opgeslagen in {{folder}}",
+    "showInFolder": "Tonen in map",
     "updateTitle": "Update klaar",
     "updateNews": "Nieuw",
     "updateShowAll": "Alle {{count}} tonen",

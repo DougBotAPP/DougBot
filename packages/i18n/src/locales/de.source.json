@@ -86,6 +86,12 @@
   "common.reload": {
     "value": "Reload"
   },
+  "common.downloadedIn": {
+    "value": "Saved in {{folder}}"
+  },
+  "common.showInFolder": {
+    "value": "Show in folder"
+  },
   "common.updateTitle": {
     "value": "Update ready"
   },
