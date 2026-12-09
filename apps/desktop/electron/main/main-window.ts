@@ -210,8 +210,8 @@ export function windowTitle(title: string): string {
   return t;
 }
 
-/** Drag regions for pages of servers older than the app's own CSS: `data-tauri-drag-region` drags, interactive controls don't. */
-export const DRAG_CSS = `[data-tauri-drag-region]{-webkit-app-region:drag}[data-tauri-drag-region] :is(button,a,input,textarea,select,[role="button"],[tabindex],.titlebar__nav,.titlebar__workspace,.titlebar__search){-webkit-app-region:no-drag}`;
+/** Drag regions for pages of servers older than the app's own CSS: `data-tauri-drag-region` drags, interactive controls and top overlays don't. */
+export const DRAG_CSS = `[data-tauri-drag-region]{-webkit-app-region:drag}[data-tauri-drag-region] :is(button,a,input,textarea,select,[role="button"],[tabindex],.titlebar__nav,.titlebar__workspace,.titlebar__search){-webkit-app-region:no-drag}:is(.thread-panel,.thread-panel__scrim,[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"],dialog[open],[data-radix-popper-content-wrapper]){-webkit-app-region:no-drag}`;
 
 // ───────────────────────────── downloads ─────────────────────────────
 

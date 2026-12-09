@@ -2180,27 +2180,113 @@ export function chromeFindings(sheet: Sheet): { explored: number; findings: CssF
   return { explored, findings };
 }
 
-/** `-webkit-app-region` only inside `[data-tauri-drag-region]` (and `drag` only on it). */
-export function dragFindings(sheet: Sheet, extraCss = ""): { explored: number; findings: string[] } {
-  const rules = [...sheet.rules, ...parseStylesheet(extraCss).rules];
+export const OVERLAY_NO_DRAG = [
+  ".thread-panel",
+  ".thread-panel__scrim",
+  '[role="dialog"]',
+  '[role="alertdialog"]',
+  '[role="menu"]',
+  '[role="listbox"]',
+  "dialog[open]",
+  "[data-radix-popper-content-wrapper]",
+] as const;
+
+function compoundKey(c: Compound): string {
+  const parts = c.parts.map((p) => {
+    if (p.k === "type") return `T:${p.name}`;
+    if (p.k === "univ") return "*";
+    if (p.k === "class") return `.${p.name}`;
+    if (p.k === "id") return `#${p.name}`;
+    if (p.k === "attr") return `[${p.name}${p.op}${p.value ?? ""}${p.insensitive ? "|i" : ""}]`;
+    return `:${p.name}(${p.arg ?? ""})`;
+  });
+  return `${parts.sort().join("")}${c.pseudoElement ? `::${c.pseudoElement}` : ""}`;
+}
+
+const OVERLAY_KEY_MAP = new Map<string, string>(
+  OVERLAY_NO_DRAG.map((sel) => [compoundKey(parseComplex(sel).compounds[0] as Compound), sel]),
+);
+
+function isDesktopHtmlCompound(c: Compound): boolean {
+  if (c.pseudoElement !== null || c.parts.length === 0 || c.parts.length > 2) return false;
+  const hasHtml = c.parts.some((p) => p.k === "type" && p.name === "html");
+  if (!hasHtml) return false;
+  return c.parts.every((p) => (p.k === "type" && p.name === "html") || (p.k === "attr" && p.name === "data-desktop"));
+}
+
+function matchAllowedOverlays(cx: Complex): string[] | null {
+  if (cx.compounds.length === 0) return null;
+  if (cx.compounds.length === 2) {
+    if (!isDesktopHtmlCompound(cx.compounds[0] as Compound) || cx.combinators[0] !== " ") return null;
+  } else if (cx.compounds.length > 2) return null;
+
+  const last = cx.compounds[cx.compounds.length - 1] as Compound;
+  if (last.pseudoElement !== null) return null;
+  const single = OVERLAY_KEY_MAP.get(compoundKey(last));
+  if (single) return [single];
+  if (last.parts.length === 1 && last.parts[0]?.k === "pseudo" && last.parts[0].name === "is" && last.parts[0].arg) {
+    const matched: string[] = [];
+    for (const branch of splitTop(last.parts[0].arg, ",")) {
+      const bc = parseComplex(branch);
+      if (bc.compounds.length !== 1) return null;
+      const key = OVERLAY_KEY_MAP.get(compoundKey(bc.compounds[0] as Compound));
+      if (!key) return null;
+      matched.push(key);
+    }
+    return matched.length > 0 ? matched : null;
+  }
+  return null;
+}
+
+/**
+ * `-webkit-app-region`: `drag` only on `[data-tauri-drag-region]`, `no-drag` only inside it or on whitelisted top-level
+ * overlay containers that can cover the titlebar band (`OVERLAY_NO_DRAG`), which are required in both bundle and `DRAG_CSS`.
+ */
+export function dragFindings(
+  sheet: Sheet,
+  extraCss = "",
+  opts: { requireOverlays?: boolean } = {},
+): { explored: number; findings: string[] } {
+  const sheetSrc: { label: "desktop.css" | "DRAG_CSS"; rules: CssRule[]; covered: Set<string> } = {
+    label: "desktop.css",
+    rules: sheet.rules,
+    covered: new Set<string>(),
+  };
+  const extraSrc: { label: "desktop.css" | "DRAG_CSS"; rules: CssRule[]; covered: Set<string> } = {
+    label: "DRAG_CSS",
+    rules: parseStylesheet(extraCss).rules,
+    covered: new Set<string>(),
+  };
+  const sources = [sheetSrc, extraSrc];
   const findings: string[] = [];
   let explored = 0;
-  for (const rule of rules)
-    for (const d of rule.decls) {
-      if (d.prop !== "-webkit-app-region" && d.prop !== "app-region") continue;
-      for (const sel of rule.selectors) {
-        explored++;
-        const cx = parseComplex(sel);
-        const at = cx.compounds.findIndex((c) =>
-          c.parts.some((p) => p.k === "attr" && p.name === "data-tauri-drag-region"),
-        );
-        if (at < 0) findings.push(`${sel} { ${d.prop}: ${d.value} } fora de [data-tauri-drag-region]`);
-        else if (d.value === "drag" && at !== cx.compounds.length - 1)
-          findings.push(`${sel} { drag } num descendente, não na própria região`);
-        else if (d.value === "no-drag" && at === cx.compounds.length - 1)
-          findings.push(`${sel} { no-drag } na própria região de arrasto`);
+  for (const src of sources) {
+    for (const rule of src.rules)
+      for (const d of rule.decls) {
+        if (d.prop !== "-webkit-app-region" && d.prop !== "app-region") continue;
+        for (const sel of rule.selectors) {
+          explored++;
+          const cx = parseComplex(sel);
+          const at = cx.compounds.findIndex((c) =>
+            c.parts.some((p) => p.k === "attr" && p.name === "data-tauri-drag-region"),
+          );
+          if (at < 0) {
+            const overlays = d.value === "no-drag" ? matchAllowedOverlays(cx) : null;
+            if (overlays) for (const o of overlays) src.covered.add(o);
+            else findings.push(`${sel} { ${d.prop}: ${d.value} } fora de [data-tauri-drag-region]`);
+          } else if (d.value === "drag" && at !== cx.compounds.length - 1)
+            findings.push(`${sel} { drag } num descendente, não na própria região`);
+          else if (d.value === "no-drag" && at === cx.compounds.length - 1)
+            findings.push(`${sel} { no-drag } na própria região de arrasto`);
+        }
       }
+  }
+  if (opts.requireOverlays) {
+    for (const key of OVERLAY_NO_DRAG) {
+      if (!sheetSrc.covered.has(key)) findings.push(`desktop.css não marca ${key} com no-drag`);
+      if (extraCss.trim() !== "" && !extraSrc.covered.has(key)) findings.push(`DRAG_CSS não marca ${key} com no-drag`);
     }
+  }
   return { explored, findings };
 }
 
@@ -2337,9 +2423,9 @@ async function checkCss(): Promise<Result[]> {
   const mainWindow = read("apps/desktop/electron/main/main-window.ts");
   const dragCss = /const DRAG_CSS\s*=\s*\n?\s*([`"'])([\s\S]*?)\1/.exec(mainWindow);
   if (dragCss) dragExtra = dragCss[2] ?? "";
-  const drag = dragFindings(sheet, dragExtra);
+  const drag = dragFindings(sheet, dragExtra, { requireOverlays: true });
   const dragTitle =
-    "nenhuma regra de -webkit-app-region (drag/no-drag) vaza fora de [data-tauri-drag-region] (bundle + DRAG_CSS)";
+    "regiões de arrasto: drag só em [data-tauri-drag-region], no-drag sem vazar em controles globais e cobrindo overlays de topo (bundle + DRAG_CSS)";
   results.push(
     drag.findings.length === 0
       ? proved("b.drag", g, dragTitle, drag.explored)

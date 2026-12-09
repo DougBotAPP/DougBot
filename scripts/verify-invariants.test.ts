@@ -17,6 +17,7 @@ import {
   keyframeFindings,
   type Machine,
   mediaTri,
+  OVERLAY_NO_DRAG,
   opaqueBackground,
   parseStylesheet,
   type Result,
@@ -362,12 +363,23 @@ describe("CSS invariants on synthetic sheets", () => {
   });
 
   test("drag regions, keyframes and the pause of loops", () => {
+    const overlayRule = `html[data-desktop] :is(${OVERLAY_NO_DRAG.join(",")}){-webkit-app-region:no-drag}`;
     const sheet = new Sheet(
-      "html[data-desktop] [data-tauri-drag-region] button{-webkit-app-region:no-drag}.bar{-webkit-app-region:drag}@keyframes shine{to{background-size:200% 100%}}html[data-sight=away] *,html[data-sight=away] :before,html[data-sight=away] :after,html[data-sight=hidden] *,html[data-sight=hidden] :before,html[data-sight=hidden] :after{animation-iteration-count:1!important}",
+      `html[data-desktop] [data-tauri-drag-region] button{-webkit-app-region:no-drag}${overlayRule}.bar{-webkit-app-region:drag}@keyframes shine{to{background-size:200% 100%}}html[data-sight=away] *,html[data-sight=away] :before,html[data-sight=away] :after,html[data-sight=hidden] *,html[data-sight=hidden] :before,html[data-sight=hidden] :after{animation-iteration-count:1!important}`,
     );
     expect(dragFindings(sheet).findings).toEqual([
       ".bar { -webkit-app-region: drag } fora de [data-tauri-drag-region]",
     ]);
+    const onlyOverlays = new Sheet(overlayRule);
+    expect(dragFindings(onlyOverlays, overlayRule, { requireOverlays: true }).findings).toEqual([]);
+    const leakedControl = new Sheet("html[data-desktop] :is(button,.thread-panel){-webkit-app-region:no-drag}");
+    expect(dragFindings(leakedControl).findings[0]).toContain("fora de [data-tauri-drag-region]");
+    const missingOverlays = new Sheet(
+      "html[data-desktop] :is(.thread-panel,[role=dialog]){-webkit-app-region:no-drag}",
+    );
+    expect(dragFindings(missingOverlays, "", { requireOverlays: true }).findings.length).toBe(
+      OVERLAY_NO_DRAG.length - 2,
+    );
     expect(keyframeFindings(sheet).findings[0]).toContain("shine");
     expect(sightPauseFindings(sheet).findings).toEqual([]);
     const overridden = new Sheet(".spin{animation:x 1s infinite!important}");
@@ -442,12 +454,17 @@ describe("the code as it is", () => {
     for (const r of subscribers) expect([r.id, r.verdict]).toEqual([r.id, "PROVADO"]);
   });
 
-  test("the stylesheet holds what no other change is pending on", () => {
-    for (const id of ["b.chrome-double", "b.chrome-hidden", "b.drag", "b.keyframes", "b.sight-pause"])
+  test("all stylesheet and chrome invariants hold", () => {
+    for (const id of [
+      "b.chrome-double",
+      "b.chrome-hidden",
+      "b.lab-solid",
+      "b.drag",
+      "b.keyframes",
+      "b.ink",
+      "b.sight-pause",
+    ])
       expect([id, verdict(id)]).toEqual([id, "PROVADO"]);
-    // The lab's phone page and the text read from surface tokens are reported, whichever way they stand now.
-    expect(verdict("b.lab-solid")).toBeDefined();
-    expect(verdict("b.ink")).toBeDefined();
   });
 
   test("security contracts hold", () => {

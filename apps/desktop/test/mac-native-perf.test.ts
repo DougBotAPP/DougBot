@@ -48,9 +48,22 @@ describe("native shell performance & vibrancy guards (Electron)", () => {
     expect(src).toContain("navigationHistory");
     // The page's own sizes are told once per zoom and full-screen pair: the same again tells nothing.
     expect(src).toMatch(/lastFit\.zoom === next\.zoom && state\.lastFit\.full === next\.full/);
-    // Drag exclusions stay scoped to the drag region, and hidden/minimized windows pause animations.
+    // Drag exclusions stay scoped to the drag region plus top overlay containers, and hidden/minimized windows pause animations.
     expect(DRAG_CSS).toContain("[data-tauri-drag-region] :is(");
     expect(DRAG_CSS).not.toMatch(/\{-webkit-app-region:drag\}button,/);
+    for (const sel of [
+      ".thread-panel",
+      ".thread-panel__scrim",
+      '[role="dialog"]',
+      '[role="alertdialog"]',
+      '[role="menu"]',
+      '[role="listbox"]',
+      "dialog[open]",
+      "[data-radix-popper-content-wrapper]",
+    ]) {
+      expect(DRAG_CSS).toContain(sel);
+    }
+    expect(DRAG_CSS).toMatch(/:is\([^)]*\.thread-panel[^)]*\)\{-webkit-app-region:no-drag\}/);
     for (const ev of ["hide", "minimize", "show", "restore"]) expect(src).toContain(`win.on("${ev}"`);
     expect(src).toContain("syncWindowHidden(");
   });

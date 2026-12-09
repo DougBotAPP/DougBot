@@ -178,7 +178,7 @@ describe("Mac desktop web performance regressions", () => {
     }
   });
 
-  test("desktop.css scopes no-drag under [data-tauri-drag-region] and doug.css avoids background-size keyframes", () => {
+  test("desktop.css scopes control no-drag under [data-tauri-drag-region], excludes top overlays, and doug.css avoids background-size keyframes", () => {
     const desktopCss = readFileSync(path.join(ROOT, "apps/web/src/desktop.css"), "utf8");
     expect(desktopCss).toMatch(
       /html\[data-desktop\]\s+\[data-tauri-drag-region\]\s+:is\([^)]+\)\s*\{\s*-webkit-app-region:\s*no-drag;/,
@@ -186,6 +186,23 @@ describe("Mac desktop web performance regressions", () => {
     expect(desktopCss).not.toMatch(
       /html\[data-desktop\]\s*:is\([^)]*\bbutton\b[^)]*\)\s*\{\s*-webkit-app-region:\s*no-drag/,
     );
+    const overlayMatch = desktopCss.match(
+      /html\[data-desktop\]\s+:is\(([^)]+)\)\s*\{\s*-webkit-app-region:\s*no-drag;/,
+    );
+    expect(overlayMatch).not.toBeNull();
+    const overlayBody = overlayMatch?.[1] ?? "";
+    for (const sel of [
+      ".thread-panel",
+      ".thread-panel__scrim",
+      '[role="dialog"]',
+      '[role="alertdialog"]',
+      '[role="menu"]',
+      '[role="listbox"]',
+      "dialog[open]",
+      "[data-radix-popper-content-wrapper]",
+    ]) {
+      expect(overlayBody).toContain(sel);
+    }
 
     const dougCss = readFileSync(path.join(ROOT, "packages/ui/src/styles/doug.css"), "utf8");
     const dbBolhaBlocks = [...dougCss.matchAll(/@keyframes\s+db-bolha\s*\{[\s\S]*?\n\}/g)].map((m) => m[0]);
