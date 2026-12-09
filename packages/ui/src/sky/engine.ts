@@ -15,7 +15,7 @@
  * element's CSS background shows.
  */
 import { onScreenNow } from "../device";
-import { onSight } from "../sight";
+import { onSight, type Sight, sight } from "../sight";
 import {
   blobsAt,
   type CalmZone,
@@ -133,7 +133,11 @@ const setHeld = (next: { held?: boolean; away?: boolean }) => {
   if (before !== (held || away)) for (const changed of onHold) changed();
 };
 
-onSight((now) => setHeld({ away: now !== "present" }));
+// Followed from the sight as it is when this module loads (the app may load it while the window is hidden), not only
+// from its next change.
+const followSight = (now: Sight) => setHeld({ away: now !== "present" });
+onSight(followSight);
+followSight(sight());
 
 /**
  * Holds every sky still, as with reduced motion: drawn once, and again on a resize or a theme change. For desktop
