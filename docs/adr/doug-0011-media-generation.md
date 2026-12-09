@@ -97,3 +97,23 @@ price shown before anything runs, and brakes on what an agent spends alone.
    the slot takes. Picking one asks `POST …/media/refs/drive` with its Drive file id: the server reads the file as
    the person (the Drive's own access check), reads its kind from its bytes and sends it to the service as an upload
    would, so nothing goes down to the browser and up again.
+
+## Addendum (2026-12-08): the generated file's frame
+
+1. **A generated file shows in its frame.** In a reply, a picture or a video an agent generated sits in one card,
+   `GenCard` (`apps/web/src/components/artifacts/GenCard.tsx`, `apps/mobile/src/features/files/GenCard.tsx`): the
+   file, and under it the model's mark and name, the facts (kind or count, shape, seconds for a video, quality where
+   it fits), the credits and "Usar na Mídia", which opens Mídia with the file as a reference.
+2. **One card per message.** The generations a message started (`meta.generations`) share one card as a gallery:
+   arrows, "1 / N" and dots on the web, paging on the phone. The credits are the request's total, the sum of every
+   generation in it.
+3. **The wait is the Doug in pixels.** While a file is made the card shows a small pixel Doug filling with lime and
+   "GERANDO SUA IMAGEM…" or "GERANDO SEU VÍDEO…" in a 5×7 pixel font, with a thin bar that slows as it nears the
+   expected time. This is the one place the identity draws the Doug in pixels (`PIXEL_ART` stays false everywhere
+   else). A language the font can't write (Japanese, Russian and the like) gets the kit's own text instead. The
+   drawing is pure and shared, `packages/ui/src/gen-reveal.ts`.
+4. **The file arrives in dithered passes.** When the wait ends, the picture comes in as four ordered-dither passes
+   (one bit, greys, few tones, many) swept from the top, then the photo itself; a picture already made when the page
+   opens shows at once. With reduced motion it fades in.
+5. **The phone keeps light motion** (docs/adr/doug-0147): the same frame, Doug and passes, drawn as still Skia
+   pictures moved by transforms on the UI thread (`useLoop`), with no frame clock or shader.

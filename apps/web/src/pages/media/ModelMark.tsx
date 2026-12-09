@@ -1,4 +1,5 @@
 import { type ModelBrand, modelBrand } from "@dougbot/client";
+import "./model-mark.css";
 
 /**
  * The maker's logo beside a model's name, as the Zim Studio's picker shows it. The files are in

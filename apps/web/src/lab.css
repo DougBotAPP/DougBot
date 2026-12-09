@@ -1995,12 +1995,17 @@ html[data-shape="lab"] .channel__header.lab-head {
   align-items: center;
   gap: 8px;
   height: 40px;
-  padding: 0 8px 0 14px;
+  padding: 0 14px;
   border-radius: 999px;
   background: var(--lab-well-bg);
   box-shadow: var(--lab-well-shadow);
   color: var(--muted);
   font-size: 15px;
+}
+/* The "×" at its end is round in a round pill: as far from the end as from the top (8, rule 9 and `nest`). Without it
+   the words end as far from the end as the icon starts (the owner saw the session's title off centre, 8 December 2026). */
+.lab-sessions__tab:has(> .lab-sessions__close) {
+  padding-right: 8px;
 }
 .lab-sessions__title {
   max-width: 160px;
@@ -2534,7 +2539,7 @@ html[data-shape="lab"] .agp--panel {
 }
 
 /* ── Glass transitions & tactile micro-animations (transform / opacity / shadow only, reduced-motion safe) ──
-   A pseudo-element is named outside `:is()`, which matches none (ui-polish rule 74). */
+   A pseudo-element is named outside `:is()`, which matches none (ui-polish rule 75). */
 .lab-side__pin::before,
 :is(
   .lab-side__doug,

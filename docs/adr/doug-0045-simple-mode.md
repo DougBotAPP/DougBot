@@ -491,7 +491,7 @@ their lists don't follow the strip's order yet.
 Held by `apps/web/test/side-drag.test.ts` (the hand), `lab-side.test.tsx` (the page, the menu and the keys),
 `pinned-drag-css.test.ts` (the stylesheet), `packages/client/test/sidebar-view.test.ts` (the order),
 `apps/server/test/sidebar-items.test.ts` (what is saved) and `packages/ui/test/menu-at.test.tsx` (the keys given
-back). ui-polish 74 and 75.
+back). ui-polish 75 and 76.
 
 ## Addendum 2026-12-08: the rail of pages without its pill
 

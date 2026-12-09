@@ -213,7 +213,7 @@ export function setMenuReporter(next: typeof reporter) {
 /**
  * `target`: what the right click landed on; with it the menu ends in the report entry. A button's menu has none.
  * `opener`: what the keys were on when they opened it (the menu key on a thing, a button), which gets them back when
- * it closes (ui-polish rule 75). The system's menu never takes them.
+ * it closes (ui-polish rule 76). The system's menu never takes them.
  */
 export function openContextMenu(
   x: number,

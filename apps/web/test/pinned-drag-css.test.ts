@@ -5,7 +5,7 @@ import { LAND_MS } from "../src/components/lab/side-drag";
 
 /*
  * The pinned faces, moved by hand (docs/adr/doug-0045-simple-mode.md, addendum 2026-12-08, "the pinned faces, moved
- * by hand"): what its stylesheet promises the hand (`side-drag.ts`), read from the source. And ui-polish rule 74, which
+ * by hand"): what its stylesheet promises the hand (`side-drag.ts`), read from the source. And ui-polish rule 75, which
  * came of it: a pseudo-element inside `:is()` and its kin matches nothing, in any stylesheet.
  */
 

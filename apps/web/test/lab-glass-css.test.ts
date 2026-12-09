@@ -63,6 +63,18 @@ describe("lab glassmorphic surface, clearance and motion", () => {
     expect(last(lab, ".lab-sessions__tab", "height")).toBe("40px");
     expect(last(lab, ".lab-sessions__tab", "border-radius")).toBe("999px");
     expect(last(lab, ".lab-sessions__close", "border-radius")).toBe("999px");
+    // The session's tab is as roomy at its end as at its start (rule 9); its "×" stands as far from the end as from the
+    // top, never the words of a tab without one (the owner saw "Conversa" off centre, 8 December 2026).
+    const [, tabRight, , tabLeft = tabRight] = parseBox(last(lab, ".lab-sessions__tab", "padding"));
+    expect(tabRight).toBe(tabLeft);
+    const closeEnd = Number.parseFloat(
+      last(lab, ".lab-sessions__tab:has(> .lab-sessions__close)", "padding-right") ?? "",
+    );
+    const closeTop =
+      (Number.parseFloat(last(lab, ".lab-sessions__tab", "height") ?? "") -
+        Number.parseFloat(last(lab, ".lab-sessions__close", "height") ?? "")) /
+      2;
+    expect(closeEnd).toBe(closeTop);
 
     const tilePad = parseBox(last(home, ".lab-mural__tile", "padding"));
     const [tTop = 0, tRight = tTop] = tilePad;

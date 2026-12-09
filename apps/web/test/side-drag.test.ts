@@ -19,7 +19,7 @@ import { laySide, placeMiddle, pointerEvent, SIDE } from "./side-layout";
 
 /*
  * The pinned faces, moved by hand (docs/adr/doug-0045-simple-mode.md, addendum 2026-12-08, "the pinned faces, moved
- * by hand"; ui-polish rule 75): the controller by itself, on a page laid out by hand, its frames and its clock run by
+ * by hand"; ui-polish rule 76): the controller by itself, on a page laid out by hand, its frames and its clock run by
  * the test.
  */
 

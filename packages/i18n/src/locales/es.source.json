@@ -55872,6 +55872,21 @@
   "mediaGen.useInMedia": {
     "value": "Use in Media"
   },
+  "mediaGen.making": {
+    "value": "Generating"
+  },
+  "mediaGen.makingImage": {
+    "value": "Generating your image"
+  },
+  "mediaGen.makingVideo": {
+    "value": "Generating your video"
+  },
+  "mediaGen.prevItem": {
+    "value": "Previous"
+  },
+  "mediaGen.nextItem": {
+    "value": "Next"
+  },
   "mediaGen.viewerActions": {
     "value": "Picture actions"
   },

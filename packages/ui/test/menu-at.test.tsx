@@ -49,7 +49,7 @@ describe("MenuAt beside the pointer", () => {
 /**
  * Opened by the keys (a thing's menu key, a button), a menu gives them back to what it was opened on when it closes:
  * it had taken them, and left alone they are on nothing. Never over what was chosen, a click elsewhere or a thing
- * that is gone, and a right click (no `opener`) leaves the page as it is (ui-polish rule 75).
+ * that is gone, and a right click (no `opener`) leaves the page as it is (ui-polish rule 76).
  */
 describe("MenuAt opened by the keys", () => {
   /** A page as the app's host has it: the menu is there while open, gone once closed. */
