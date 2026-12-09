@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
-import { setupDom } from "@dougbot/ui/testing/dom";
+import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import { domWindow, setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
@@ -25,6 +25,18 @@ import { laySide, placeMiddle, pointerEvent, SIDE } from "./side-layout";
 
 const GRID: StripGrid = { cols: 5, stepX: 50, stepY: 56, face: 44 };
 const win = () => document.defaultView as unknown as Window & typeof globalThis;
+
+// A face glides to its place, as in a browser that allows motion: a screen test before this file in the same process
+// left the shared window with reduced motion (render.tsx), where it lands at once. The tests of reduced motion ask
+// for it themselves.
+const device = domWindow().happyDOM.settings.device;
+const motion = device.prefersReducedMotion;
+beforeAll(() => {
+  device.prefersReducedMotion = "no-preference";
+});
+afterAll(() => {
+  device.prefersReducedMotion = motion;
+});
 
 describe("the strip as a grid of places", () => {
   test("a place starts a step after the one before, and the line under starts again", () => {
@@ -135,7 +147,7 @@ function page({ pins = PINS, rows = ROWS }: { pins?: string[]; rows?: string[] }
   strip.className = "lab-side__pins";
   if (!pins.length) strip.dataset.empty = "true";
   strip.append(...pins.map(pinItem));
-  const sep = document.createElement("hr");
+  const sep = document.createElement("div");
   sep.className = "lab-side__sep";
   const list = document.createElement("ul");
   list.className = "lab-side__list lab-side__list--all";
@@ -394,17 +406,23 @@ describe("a pinned face, moved along its strip", () => {
   });
 });
 
-/** `animate` on every element, kept as what was asked of whom. */
+/**
+ * `animate` on every element, kept as what was asked of whom. Whom is a name (a row's key, else its tag), never the
+ * element: `toEqual` takes two different elements that look alike for the same one, and when it fails with an element
+ * inside it prints everything the element reaches, the whole page and what earlier files left on it, until the
+ * machine stops the process.
+ */
 function animations() {
   let owner: object = win().HTMLElement.prototype;
   while (owner && !Object.hasOwn(owner, "animate")) owner = Object.getPrototypeOf(owner);
-  const asked: { el: Element; frames: Keyframe[]; timing: KeyframeAnimationOptions }[] = [];
+  const asked: { who: string; frames: Keyframe[]; timing: KeyframeAnimationOptions }[] = [];
   const spy = spyOn(owner as Element, "animate").mockImplementation(function (
     this: Element,
     frames: Keyframe[] | PropertyIndexedKeyframes | null,
     timing?: number | KeyframeAnimationOptions,
   ) {
-    asked.push({ el: this, frames: frames as Keyframe[], timing: timing as KeyframeAnimationOptions });
+    const who = (this as HTMLElement).dataset.rowKey ?? this.tagName.toLowerCase();
+    asked.push({ who, frames: frames as Keyframe[], timing: timing as KeyframeAnimationOptions });
     return {} as Animation;
   });
   undo.push(() => spy.mockRestore());
@@ -500,23 +518,14 @@ describe("a pinned face, taken down onto the list", () => {
     expect(left(p)).toEqual(NOTHING);
     // Moved and faded, never laid out again: only `transform` on what is under it, only `opacity` on the row.
     const timing = { duration: LAND_MS, easing: "cubic-bezier(0.23, 1, 0.32, 1)" };
-    const under = asked.filter((a) => a.el !== row);
-    expect(asked.at(-1)).toEqual({ el: row, frames: [{ opacity: 0 }, { opacity: 1 }], timing });
+    const under = asked.filter((a) => a.who !== "a:2");
+    expect(asked.at(-1)).toEqual({ who: "a:2", frames: [{ opacity: 0 }, { opacity: 1 }], timing });
     for (const a of under) {
       expect(a.frames).toEqual([{ transform: "translate3d(0, -62.00px, 0)" }, { transform: "none" }]);
       expect(a.timing).toEqual(timing);
     }
     // The rows after it down to the foot of what is seen (the tenth stood in sight a row higher), no further.
-    expect(under.map((a) => (a.el as HTMLElement).dataset.rowKey)).toEqual([
-      "c:2",
-      "c:3",
-      "c:4",
-      "c:5",
-      "c:6",
-      "c:7",
-      "c:8",
-      "c:9",
-    ]);
+    expect(under.map((a) => a.who)).toEqual(["c:2", "c:3", "c:4", "c:5", "c:6", "c:7", "c:8", "c:9"]);
   });
 
   test("what follows the list comes down with it, and a row out of sight glides nothing", () => {
@@ -534,11 +543,11 @@ describe("a pinned face, taken down onto the list", () => {
       s.p.list.insertBefore(row, s.p.list.children[at] ?? null);
       return row;
     };
-    const row = unpin(first, 3);
+    unpin(first, 3);
     const foot = document.createElement("p");
     first.p.scroller.append(foot);
     first.drag.settle();
-    expect(asked.map((a) => a.el)).toEqual([first.p.row("c:2"), foot, row]);
+    expect(asked.map((a) => a.who)).toEqual(["c:2", "p", "a:2"]);
 
     asked.length = 0;
     for (const el of document.querySelectorAll(".lab-side__scroll")) el.remove();

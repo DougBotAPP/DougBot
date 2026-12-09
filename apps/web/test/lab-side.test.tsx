@@ -456,7 +456,13 @@ describe("what I pinned, a strip of faces under the Doug", () => {
     expect(face("Rosa").getAttribute("href")).toEndWith(`/dm/agent/${ROSA}`);
     expect(face("Bia Castro").getAttribute("href")).toEndWith("/dm/person/u-1");
     // One hairline closes it, then the rest by who spoke last: none of the pinned has a row of its own.
-    expect(side().querySelector(".lab-side__pins ~ hr.lab-side__sep")).toBeTruthy();
+    expect(side().querySelector(".lab-side__pins ~ div.lab-side__sep")).toBeTruthy();
+    // Drawn, never said: the one separator a screen reader hears in a sidebar is the edge that resizes it (rule 77).
+    expect(
+      within(side())
+        .queryAllByRole("separator")
+        .some((el) => el.matches(".lab-side__sep")),
+    ).toBe(false);
     expect(listed()).toEqual([
       "ORBITA",
       "Kiara",
@@ -498,7 +504,7 @@ describe("what I pinned, a strip of faces under the Doug", () => {
     expect(strip.getAttribute("data-empty")).toBe("true");
     expect(strip.children.length).toBe(0);
     expect(pinned()).toEqual([]);
-    expect(strip.nextElementSibling?.matches("hr.lab-side__sep")).toBe(true);
+    expect(strip.nextElementSibling?.matches("div.lab-side__sep")).toBe(true);
     expect(strip.nextElementSibling?.nextElementSibling?.matches("ul.lab-side__list--all")).toBe(true);
     // One with faces says nothing of the kind.
     cleanup();

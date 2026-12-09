@@ -212,6 +212,11 @@ The conversations sidebar (the owner's pass of 8 December 2026, docs/adr/doug-00
     for the keys, and a menu the keys opened gives them back to what it was opened on when it closes (`MenuAt`'s
     `opener`), so the next move is the same keys again. `apps/web/test/side-drag.test.ts`, `lab-side.test.tsx` and
     `packages/ui/test/menu-at.test.tsx` hold it.
+77. A hairline or a gap that only ends a group (the pinned over the list) is drawn, never said: a plain box, or a
+    hidden item where it stands in a list, never an `<hr>`, which a screen reader calls a separator (and the lint
+    refuses to hide). The one separator heard in a sidebar is the edge that resizes it. A menu's separator and a line
+    a person wrote in a message keep their role. `apps/web/test/sidebar-resize.test.tsx`, `lab-side.test.tsx` and
+    `sidebar-agents.test.tsx` hold it.
 
 No machine words
 53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing

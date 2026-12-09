@@ -779,9 +779,11 @@ export function LabSidebar() {
         {listLoading && <ConversationsLoading />}
         {doug && <DougHero row={doug} onPrefetch={prefetch} />}
         {/* On Todas the strip is there with nothing pinned too (out of sight, `data-empty`): where a row dragged up
-            is let go to pin it. Its hairline goes with it. */}
+            is let go to pin it. Its hairline goes with it: a plain box, drawn and never said, since an `<hr>` is a
+            separator to a screen reader and the sidebar's one separator is the edge that resizes it (ui-polish rule
+            77). */}
         {stripOn && <PinnedStrip rows={strip} onPrefetch={prefetch} entries={renderEntries} />}
-        {stripOn && inList.length > 0 && <hr className="lab-side__sep" />}
+        {stripOn && inList.length > 0 && <div className="lab-side__sep" />}
         {inList.length > 0 && (
           <ul className="lab-side__list lab-side__list--all">
             {inList.flatMap((r, i) =>

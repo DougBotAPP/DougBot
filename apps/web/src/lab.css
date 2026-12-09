@@ -950,7 +950,8 @@ html:not([data-pointer]) .lab-side__rail-face:focus-visible {
   border: 0;
   background: var(--lab-hair);
 }
-hr.lab-side__sep {
+/* The strip's own, a box of the scroller (the list's is an item of the list). */
+.lab-side__scroll > .lab-side__sep {
   margin: 8px var(--side-in) 4px;
 }
 /* The Doug, alone on top and larger than every row, in a line as they are: its face, then its name and when over what
