@@ -76,6 +76,7 @@ import { isEventLine } from "@dougbot/client/lib/notices";
 import { can } from "@dougbot/client/lib/permissions";
 import { pinsIn } from "@dougbot/client/lib/pins";
 import { localMeta } from "@dougbot/client/lib/reply";
+import { silentWorkAnchor } from "@dougbot/client/lib/reply-details";
 import { retryAnswer } from "@dougbot/client/lib/retry-answer";
 import { isRightHand, rightHandSeenKey } from "@dougbot/client/lib/right-hand";
 import { ConversationSeat } from "@dougbot/client/lib/seat-context";
@@ -862,10 +863,12 @@ function Chat({
           : [];
       return withRelays([...head, ...buildRows(replies, (m) => superseded.has(m.id) || folded(m))]);
     }
-    // A thread's replies live in the thread; the channel shows its link.
-    const hidden = (m: Message) => superseded.has(m.id) || Boolean(m.threadId) || folded(m);
+    // A thread's replies live in the thread; the channel shows its link. A background work's own anchor with nothing
+    // left to say (`silentWorkAnchor`) is not a row, unless its thread's link hangs from it.
+    const hidden = (m: Message) =>
+      superseded.has(m.id) || Boolean(m.threadId) || folded(m) || (silentWorkAnchor(org, m) && !linkThreads.has(m.id));
     return withRelays(buildRows(list, hidden));
-  }, [isThread, threadId, list, thread.data, channel?.name, dm, superseded, relays, t]);
+  }, [isThread, threadId, list, thread.data, channel?.name, dm, superseded, relays, t, org, linkThreads]);
   // Replies being written here, where their messages will land (docs/adr/doug-0054-rich-answers.md). Their runs are
   // kept (`draftedRuns`): the message that ends one takes its place without rising in, nothing moves.
   const draftedRuns = useRef(new Set<string>());

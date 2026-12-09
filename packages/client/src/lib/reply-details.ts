@@ -102,6 +102,20 @@ export function replyLook(org: Pick<OrgSummary, "showActivity"> | null | undefin
 /** Background work that is no longer at work (done, failed, stopped): calm chat lets its reply speak. */
 const replyWorkOver = (w: Pick<WorkView, "status">) => w.status !== "live" && w.status !== "queued";
 
+/**
+ * The server's own anchor of a work it moved to the background (`work_auto_moved`: "Isso vai levar um tempo…") says
+ * nothing itself (`workAnchorBody`): its line under it speaks. In calm chat that line goes once the work is over
+ * (`replyLook`), so the row has nothing left to show and is not drawn: never an empty bubble.
+ */
+export function silentWorkAnchor(
+  org: Pick<OrgSummary, "showActivity"> | null | undefined,
+  m: { meta?: Record<string, unknown> | null; longWork?: Pick<WorkView, "status"> | null },
+): boolean {
+  return Boolean(
+    m.longWork && m.meta?.bodyCode === "work_auto_moved" && replyLook(org, { longWork: m.longWork }) === "none",
+  );
+}
+
 /** A run at work, by how long it has worked: a card past `LONG_REPLY_MS`, a line once it made a call, else nothing. */
 export function liveLook(elapsedMs: number, calls: number): Exclude<ReplyLook, "shown"> {
   if (elapsedMs >= LONG_REPLY_MS) return "card";
