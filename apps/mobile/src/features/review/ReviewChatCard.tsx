@@ -1,4 +1,5 @@
 import { reviewLinksIn, useApi, useVideoReviews } from "@dougbot/client";
+import { showsAsPost } from "@dougbot/client/lib/instagram-post";
 import { Image } from "expo-image";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -6,6 +7,7 @@ import { Button, Icon, Text } from "@/ui";
 import { useCardTop } from "../chat/look";
 import { useColors, useOrgId } from "../shared/hooks";
 import { useSurface } from "../shared/parts";
+import { DesignPostCard } from "./DesignPostCard";
 import { DESIGN_THUMB_WIDTH, designCoverUrl } from "./design-logic";
 import { reviewIdsOf } from "./logic";
 import { ownSource, useReviewWords } from "./media";
@@ -48,6 +50,8 @@ function ReviewChatCard({ id }: { id: string }) {
   const coverSource = useMemo(() => (coverUri ? ownSource(coverUri, coverUri) : null), [coverUri]);
   // A review this person may not see (another conversation's), or one gone: no card, the link stays as it is.
   if (!r) return null;
+  // A design piece with its slides shows as the Instagram post it becomes (docs/adr/doug-0010-design-review.md).
+  if (showsAsPost(r)) return <DesignPostCard review={r} />;
   // The redesign's compact card (a decision's row, `.row2`): the piece small, its title on two lines at most, where it
   // stands and for whom on one, and the one action at the end.
   const facts = [w.status[r.status], r.client, w.version(r.version)].filter(Boolean).join(" · ");

@@ -145,3 +145,68 @@ html:not([data-pointer]) .vr-card:focus-visible {
   overflow-wrap: anywhere;
   user-select: all;
 }
+
+/* A design piece as its Instagram post (`DesignPost`), what the team does with it under it. */
+.vr-post {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+  max-width: 380px;
+}
+.vr-post .ig {
+  max-width: none;
+}
+.vr-post__slide {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.vr-post__slide:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -4px;
+}
+.vr-post__nav {
+  position: absolute;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+  color: #262626;
+  cursor: pointer;
+  translate: 0 -50%;
+}
+.vr-post__nav--prev {
+  left: var(--space-2);
+}
+.vr-post__nav--next {
+  right: var(--space-2);
+}
+.vr-post__nav:focus-visible {
+  outline: 2px solid #3897f0;
+  outline-offset: 2px;
+}
+.vr-post__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.vr-post__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}

@@ -13,6 +13,7 @@ import {
   type VoiceTake,
 } from "@dougbot/ui";
 import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { IG, IgActions, IgAvatar, IgCaption, IgGlyph, IgHead } from "@/components/instagram/InstagramPost";
 import { PortalRequestError } from "./api";
 import type {
   ClientPortalData,
@@ -732,19 +733,6 @@ function PostScreen({
   );
 }
 
-const Glyph = ({ d }: { d: string }) => (
-  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden>
-    <path d={d} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-  </svg>
-);
-const IG = {
-  heart: "M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z",
-  comment: "M20 12a8 8 0 1 1-3.2-6.4A8 8 0 0 1 20 12Zm0 0v7l-3.2-1.6",
-  send: "M21 4 3 11l7 2.5L12.5 21 21 4Zm-11 9.5L21 4",
-  save: "M6 3h12v18l-6-4.5L6 21V3Z",
-  repost: "M17 3l3 3-3 3M4 11V9a3 3 0 0 1 3-3h13M7 21l-3-3 3-3m13-2v2a3 3 0 0 1-3 3H4",
-};
-
 function InstaFrame({
   ctx,
   post,
@@ -772,7 +760,6 @@ function InstaFrame({
 }) {
   const { w, files } = ctx;
   const strip = useRef<HTMLDivElement>(null);
-  const [more, setMore] = useState(false);
   const [aspect, setAspect] = useState(tall(post.type) ? 9 / 16 : 0.8);
   const [playing, setPlaying] = useState(false);
   const handle = ctx.data.client.handle;
@@ -780,19 +767,7 @@ function InstaFrame({
     const el = strip.current;
     if (el?.clientWidth) el.scrollTo({ left: (page - 1) * el.clientWidth, behavior: "smooth" });
   }, [page]);
-  const avatar = (
-    <span className="ig-avatar" aria-hidden>
-      {files.logo ? (
-        <img src={files.logo} alt="" />
-      ) : (
-        ctx.data.client.name
-          .split(/\s+/)
-          .map((part) => part[0])
-          .slice(0, 2)
-          .join("")
-      )}
-    </span>
-  );
+  const avatar = <IgAvatar name={ctx.data.client.name} logo={files.logo} />;
   const pins = (index: number) =>
     marks
       .map((m, i) => ({ m, n: i + 1 }))
@@ -887,10 +862,10 @@ function InstaFrame({
       {post.type === "reel" && (
         <>
           <div className="ig-rail" aria-hidden>
-            <Glyph d={IG.heart} />
-            <Glyph d={IG.comment} />
-            <Glyph d={IG.repost} />
-            <Glyph d={IG.send} />
+            <IgGlyph d={IG.heart} />
+            <IgGlyph d={IG.comment} />
+            <IgGlyph d={IG.repost} />
+            <IgGlyph d={IG.send} />
           </div>
           <div className="ig-reelfoot">
             <p className="ig-who">
@@ -905,38 +880,17 @@ function InstaFrame({
     </div>
   );
   if (tall(post.type)) return <div className="ig ig--tall">{frame}</div>;
-  const caption = post.caption.trim();
   return (
     <div className="ig">
-      <p className="ig-head">
-        {avatar}
-        <strong>{handle}</strong>
-        <Icon name="more" size={18} />
-      </p>
+      <IgHead avatar={avatar} handle={handle} />
       {frame}
-      <div className="ig-actions" aria-hidden>
-        <Glyph d={IG.heart} />
-        <Glyph d={IG.comment} />
-        <Glyph d={IG.send} />
-        {media.length > 1 && (
-          <span className="ig-dots">
-            {media.map((m, i) => (
-              <i key={m.id} data-on={i + 1 === page || undefined} />
-            ))}
-          </span>
-        )}
-        <span className="ig-save">
-          <Glyph d={IG.save} />
-        </span>
-      </div>
-      <p className="ig-caption" data-open={more || undefined}>
-        <strong>{handle}</strong> {caption || w.noCaption}
-      </p>
-      {caption.length > 90 && !more && (
-        <button type="button" className="ig-more" onClick={() => setMore(true)}>
-          {ctx.locale === "pt-BR" ? "mais" : "more"}
-        </button>
-      )}
+      <IgActions count={media.length} page={page} />
+      <IgCaption
+        handle={handle}
+        caption={post.caption}
+        empty={w.noCaption}
+        more={ctx.locale === "pt-BR" ? "mais" : "more"}
+      />
     </div>
   );
 }

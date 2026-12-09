@@ -36,6 +36,10 @@ export interface VideoReviewSummary {
   cover: string | null;
   /** Which version `cover` belongs to, for requesting its slide 1 preview. */
   coverVersion?: number | null;
+  /** How many slides `coverVersion` has; 0 for a video. Absent on an older server. */
+  pageCount?: number;
+  /** Whose post the piece is: the Gestão client's name and Instagram handle, else the client named; null: none. */
+  account?: { name: string; handle: string | null } | null;
   agent: { id: string; name: string; handle: string } | null;
   /** A person of the team who sent it from a task (docs/adr/doug-0012-editor-delivery.md); null: an agent did. */
   sender?: { id: string; name: string } | null;

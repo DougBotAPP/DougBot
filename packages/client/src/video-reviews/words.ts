@@ -120,6 +120,11 @@ const en = {
   design: {
     card: "Piece for review",
     open: "Open the piece",
+    /** The post's profile when the piece names no client. */
+    igUser: "Instagram user",
+    igPost: (who: string) => `Instagram post preview, ${who}`,
+    adjust: "Ask for changes",
+    igMore: "more",
     filter: { video: "Videos", design: "Pieces" },
     comment: "Comment",
     edit: "Edit",
@@ -588,6 +593,10 @@ const ptBR: ReviewWords = {
   design: {
     card: "Peça para revisão",
     open: "Abrir a peça",
+    igUser: "Usuário do Instagram",
+    igPost: (who) => `Prévia do post no Instagram, ${who}`,
+    adjust: "Pedir ajuste",
+    igMore: "mais",
     filter: { video: "Vídeos", design: "Peças" },
     comment: "Comentar",
     edit: "Editar",
