@@ -5,6 +5,7 @@ setupDom();
 
 import type { AgentBrain } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { pillWords } from "@/components/ai/LabModelPicker";
 import {
   ADA_ID,
   createFakeApi,
@@ -19,7 +20,7 @@ import {
 import { renderApp, screen, settle } from "./render";
 
 /*
- * The lab's header picker (a DM in the lab's shape): the pill says "<AI>/<model>", one click opens the AIs as a strip
+ * The lab's header picker (a DM in the lab's shape): the pill says "<model> <effort>", one click opens the AIs as a grid
  * of logos and the shown one's models in groups, the search filters them, a pick saves at once (Desfazer in the
  * toast), and whoever can't change the agent reads the pill with nothing to press.
  */
@@ -245,4 +246,28 @@ test("with no plan of their own, Doug's card offers to connect one", async () =>
   expect(within(panel).queryByRole("listbox")).toBeNull();
   expect(within(panel).getByRole("button", { name: "Conectar meu plano" })).toBeTruthy();
   expect(within(panel).queryByRole("button", { name: "Usar a do workspace" })).toBeNull();
+});
+
+/*
+ * Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-09): the picker stays in the
+ * header with "Mostrar o que os agentes fizeram" off, and its pill says the model and the effort after the logo.
+ */
+test("calm chat keeps the header's model picker", async () => {
+  const state = labState();
+  for (const o of state.me?.organizations ?? []) o.showActivity = false;
+  const { header } = await openLab(state);
+  const trigger = within(header).getByRole("button", { name: /^Mudar o modelo de Ada/ });
+  expect(trigger.querySelector(".mpl-trigger__text")?.textContent).toBe("Sonnet 5.5");
+  await click(trigger);
+  const panel = document.querySelector(".mpl") as HTMLElement;
+  expect(panel.querySelector(".mpl__rail .mpl__tabs")).toBeTruthy();
+  expect(within(panel).getByText("Vale a partir da próxima resposta.")).toBeTruthy();
+});
+
+test("the pill says the model beside the logo, never the AI twice", () => {
+  expect(pillWords("Claude · Opus 5.5", "Claude", "Automático")).toBe("Opus 5.5");
+  expect(pillWords("Claude Sonnet 5.5", "Claude", "Automático")).toBe("Sonnet 5.5");
+  expect(pillWords("Automático · Gemini", "Gemini", "Automático")).toBe("Automático");
+  expect(pillWords("Claude · Opus 5.5", null, "Automático")).toBe("Claude/Opus 5.5");
+  expect(pillWords("GPT-5", "OpenAI", "Automático")).toBe("GPT-5");
 });

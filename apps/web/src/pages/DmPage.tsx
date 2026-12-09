@@ -5,7 +5,7 @@ import { isGone } from "@dougbot/client/lib/errors";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { isRightHand, rightHandSeenKey } from "@dougbot/client/lib/right-hand";
 import { shownName } from "@dougbot/client/lib/shown-name";
-import { calmChat, labShape } from "@dougbot/client/lib/simple-mode";
+import { labShape } from "@dougbot/client/lib/simple-mode";
 import { Avatar, Button, EmptyState, MenuItem } from "@dougbot/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect } from "react";
@@ -140,11 +140,9 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
           </DmWho>
           {talkableAgent && agent && <SessionTabs channelId={dm.data.channelId} name={name} />}
           <div className="lab-head__end">
-            {/* Which model answers is the technical view's (docs/adr/doug-0046, addendum 2026-12-04): calm chat
-                changes an agent's AI on its page. */}
-            {talkableAgent && agent && !calmChat(org) && (
-              <LabModelPickerButton agent={agent} className="lab-head__brain" />
-            )}
+            {/* The model picker stays in calm chat too (docs/adr/doug-0046, addendum 2026-12-09): which AI answers is
+                a choice the person makes, not a trace of the work. */}
+            {talkableAgent && agent && <LabModelPickerButton agent={agent} className="lab-head__brain" />}
             {side && (
               <Button
                 size="sm"

@@ -46,9 +46,10 @@ import { type BrainTarget, useOpenTile, usePicker } from "./ModelPicker";
 import "./lab-model-picker.css";
 
 /**
- * The lab's header picker (docs/adr/doug-0045-simple-mode.md, the lab's shape): one pill saying "<AI>/<model> ·
- * <effort>", opening a two-column card under it, the AIs the agent can use as a strip of logos on the left and the
- * chosen one's models on the right, grouped by account. A pick saves at once (`usePicker`, the same save and Desfazer
+ * The lab's header picker (docs/adr/doug-0045-simple-mode.md, the lab's shape): one pill saying "<model> <effort>"
+ * after the maker's logo, opening a wide dropdown under it (the owner's layout, 9 December 2026): on the left the AIs
+ * the agent can use as a grid of logos, the account it thinks with and its use; on the right the chosen AI's models,
+ * grouped by account. A pick saves at once (`usePicker`, the same save and Desfazer
  * as every picker) and leaves the card open: the model first, then its effort, which opens right under the checked
  * row, the two on one plate. Whoever can't change the agent reads the same pill,
  * with nothing to press and why in its tip.
@@ -68,9 +69,10 @@ export function LabModelPickerButton({ agent, className }: { agent: Agent; class
   // The right hand's workspace AI is changed from here too, by whoever the server lets (`mayChangeAi`).
   const changesWorkspace = isRightHand(agent) && mayChangeAi(agent, me.user.id, managesAgent(agent));
   if (!thinks?.text) return null;
-  // `brainLine`'s short line is "<AI> · <model>" (its `beside`): the lab writes it "<AI>/<model>".
-  const [ai, ...rest] = thinks.short.split(" · ");
-  const words = rest.length ? `${ai}/${rest.join(" · ")}` : (ai ?? thinks.short);
+  // `brainLine`'s short line is "<AI> · <model>" (its `beside`). With the maker's logo in front, the pill says the
+  // model alone and its effort beside it, "Opus 5.5 Alto" (the owner's reference, 9 December 2026); without a logo
+  // it keeps "<AI>/<model>", so the AI is still named. The full line stays in its tip and label.
+  const words = pillWords(thinks.short, thinks.mark ? providerLabel(thinks.mark) : null, t("brain.auto.label"));
   const view = brain.data;
   const effort =
     view && !isAuto(view.brain === "model" ? agent.model : view.model) ? effortOf(view.brain, view.effort) : null;
@@ -80,7 +82,7 @@ export function LabModelPickerButton({ agent, className }: { agent: Agent; class
     <>
       {thinks.mark ? <ProviderLogo id={thinks.mark} size="xs" /> : <BrainIcon kind={thinks.kind} size={14} />}
       <span className="mpl-trigger__text">{words}</span>
-      {effortText && <span className="mpl-trigger__effort">· {effortText}</span>}
+      {effortText && <span className="mpl-trigger__effort">{effortText}</span>}
     </>
   );
   if (!mayPick)
@@ -134,6 +136,20 @@ export function LabModelPickerButton({ agent, className }: { agent: Agent; class
       </Popover>
     </>
   );
+}
+
+/**
+ * The pill's words from `brainLine`'s short line ("<AI> · <model>", "Automático · <AI>" or an API model's label).
+ * Beside the maker's logo (`maker`, its name) the AI goes unsaid: the model alone ("Opus 5.5"), "Automático", or an
+ * API model's label without the maker's name in front ("Claude Sonnet 5.5" reads "Sonnet 5.5"). With no logo the AI
+ * stays named, "<AI>/<model>".
+ */
+export function pillWords(short: string, maker: string | null, auto: string) {
+  const [first = short, ...rest] = short.split(" · ");
+  if (!maker) return rest.length ? `${first}/${rest.join(" · ")}` : first;
+  if (first === auto) return auto;
+  if (rest.length) return rest.join(" · ");
+  return first.startsWith(`${maker} `) ? first.slice(maker.length + 1) : first;
 }
 
 /** Up and down (and left and right) move focus along `selector` inside the list the key was pressed in. */
@@ -205,22 +221,27 @@ function LabPickerBody({
   useEffect(() => {
     if (effortKey) effortRef.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
   }, [effortKey]);
-  // Under the AI's name: the use of the account it thinks with (or would take), as the plan reports it.
+  // In the left column: the account it thinks with (or would take) and its use, as the plan reports it.
   const inUse = tile?.accounts.find((a) => (a.id ?? null) === (view.account ?? null)) ?? tile?.accounts[0];
   const meter = inUse?.usage ? planLine(inUse.usage, meterText) : null;
   const sub = meter?.line ? [meter.line, meter.alert].filter(Boolean).join(" · ") : null;
 
   return (
     <div className="mpl__body" aria-busy={busy || undefined}>
-      {/* The right hand with no plan of the person's says so in the panel, with its button there: no strip. */}
+      {/* The left column (the owner's layout, 9 December 2026): the AIs as a grid of logos with "+" at its end, then
+          the account it thinks with and its use, and when a change applies. The right hand with no plan of the
+          person's says so in the panel, with its button there: no column. */}
       <div className="mpl__rail" hidden={Boolean(mine && !tile)}>
+        <span className="mpl__label">{t("agentFront.ai")}</span>
         <div
           className="mpl__tabs"
           role="tablist"
-          aria-orientation="vertical"
+          aria-orientation="horizontal"
           aria-label={t("brain.picker.open", { agent: agent.name })}
           onKeyDown={(e) => {
-            const to = moveAlong(e, '[role="tab"]', ["ArrowUp", "ArrowDown"]);
+            const to =
+              moveAlong(e, '[role="tab"]', ["ArrowLeft", "ArrowRight"]) ??
+              moveAlong(e, '[role="tab"]', ["ArrowUp", "ArrowDown"]);
             if (to?.dataset.key) {
               setTileKey(to.dataset.key);
               setQ("");
@@ -252,21 +273,35 @@ function LabPickerBody({
               </button>
             );
           })}
+          {connect && !mine?.held && (
+            <button
+              type="button"
+              className="mpl__tab mpl__add"
+              aria-label={t("brain.picker.connect")}
+              title={t("brain.picker.connect")}
+              onClick={() => {
+                onClose();
+                connect.open(mine ? { agentId: agent.id } : { agentId: agent.id, chat: true });
+              }}
+            >
+              <Icon name="plus" size={18} />
+            </button>
+          )}
         </div>
-        {connect && !mine?.held && (
-          <button
-            type="button"
-            className="mpl__tab mpl__add"
-            aria-label={t("brain.picker.connect")}
-            title={t("brain.picker.connect")}
-            onClick={() => {
-              onClose();
-              connect.open(mine ? { agentId: agent.id } : { agentId: agent.id, chat: true });
-            }}
-          >
-            <Icon name="plus" size={18} />
-          </button>
+        {tile && inUse && tile.kind !== "model" && (
+          <div className="mpl__account">
+            <span className="mpl__label">{t("agentFront.account")}</span>
+            <span className="mpl__account-name" title={inUse.label}>
+              {inUse.label}
+            </span>
+            {sub && (
+              <span className="mpl__sub" data-state={meter?.state} title={meter?.title}>
+                {sub}
+              </span>
+            )}
+          </div>
         )}
+        {!mine && <small className="mpl__applies">{t("brain.picker.applies")}</small>}
       </div>
       <div className="mpl__panel" role="tabpanel" aria-label={tile?.name ?? t("rightHand.settings.mine")}>
         {mine && !tile && (
@@ -291,12 +326,10 @@ function LabPickerBody({
         )}
         {tile && (
           <div className="mpl__head">
-            <b className="mpl__title">{tile.name}</b>
-            {sub && (
-              <span className="mpl__sub" data-state={meter?.state} title={meter?.title}>
-                {sub}
-              </span>
-            )}
+            <b className="mpl__title">
+              <ProviderLogo id={tile.mark} size="xs" />
+              {tile.name}
+            </b>
           </div>
         )}
         {tile && (
