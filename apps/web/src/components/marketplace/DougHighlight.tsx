@@ -1,18 +1,20 @@
-import { useApplyTeamTemplate, useDougTemplate } from "@dougbot/client";
+import { useApplyTeamTemplate, useDougTemplate, useDougUnavailable } from "@dougbot/client";
 import { missingDougAgents } from "@dougbot/client/lib/team-plan";
-import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { Button, Card, Chip, GroupHeading, matchesWords } from "@dougbot/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
+import { DougUnavailable } from "@/components/DougUnavailable";
 import { useOrg } from "@/components/org-context";
 import { useToast } from "@/lib/toast";
 import { useMarketplaceError, useMarketplaceWords } from "./words";
 
 /**
- * The Doug team in the Marketplace's highlight (docs/adr/doug-0051-team-by-business.md, addendum 2026-12-06): each of
- * its agents the workspace lacks (a lead with the people it brings), first on the page, added in one click to the team that is here (`add`). Gone once
- * every one is on the team, and in a personal workspace, which the Doug team isn't for.
+ * The Doug team in the Marketplace's highlight (docs/adr/doug-0051-team-by-business.md, addenda 2026-12-06 and
+ * 2026-12-09): each of its agents the workspace lacks (a lead with the people it brings), first on the page, added in
+ * one click to the team that is here (`add`). Every workspace and every member sees it, personal ones included; gone
+ * only once every one is on the team. While the server can't open the team's texts, its card says why and tries again
+ * (`DougUnavailable`) instead of the page going without it in silence.
  */
 export function DougHighlight({ query, canAdd }: { query: string; canAdd: boolean }) {
   const { i18n } = useTranslation();
@@ -20,13 +22,20 @@ export function DougHighlight({ query, canAdd }: { query: string; canAdd: boolea
   const w = useMarketplaceWords();
   const say = useMarketplaceError();
   const toast = useToast();
-  const personal = isPersonal(org);
-  const doug = useDougTemplate(org.id, i18n.language, !personal);
+  const doug = useDougTemplate(org.id, i18n.language);
+  const away = useDougUnavailable(org.id, i18n.language);
   const apply = useApplyTeamTemplate(org.id);
   const [adding, setAdding] = useState<string | null>(null);
-  const missing = missingDougAgents(personal ? null : doug.data).filter(
+  const missing = missingDougAgents(doug.data).filter(
     (m) => !query.trim() || matchesWords([m.name, m.handle, m.role, m.line].join(" "), query),
   );
+  if (away.unavailable && !query.trim())
+    return (
+      <section aria-labelledby="mp-doug">
+        <GroupHeading id="mp-doug" title={w.doug.title} />
+        <DougUnavailable unavailable={away.unavailable} asking={away.asking} onRetry={away.retry} />
+      </section>
+    );
   if (missing.length === 0) return null;
   const add = (m: (typeof missing)[number]) => {
     setAdding(m.handle);

@@ -57,8 +57,24 @@ team's agents by name (Sony, Kiara, Rosa, Chess, Junin…) and could not choose 
 - **The view says who is here.** The Doug team's view sends `present`, the handles the workspace has now.
 - **The Marketplace's highlight.** The agents a workspace lacks (`missingDougAgents`) come first on the Marketplace as
   "Time Doug", each with "Adicionar ao time" (`components/marketplace/DougHighlight.tsx`), so who the onboarding left
-  out is one click away. Gone once every one is on the team, and in a personal workspace.
+  out is one click away. Gone once every one is on the team (in a personal workspace too until the 2026-12-09
+  addendum).
 - **A lead brings its people.** Members that report to another member who is not the right hand (the nine of MARK's HQ
   of traffic) are no cards of their own, in the onboarding or the highlight: they come with their lead's card, which says
   how many ("Vem com 9 especialistas do time dele"), and the button counts them. A card is here when its lead and every
   one of its people are; a lead whose people are only partly here adds the rest (`dougCardHandles`, `dougLeadHere`).
+
+## Addendum (2026-12-09): the highlight for everyone
+
+People asked where MARK and his team were in the Marketplace. The highlight was hidden in a personal workspace, from a
+member who may not create agents (the team's view answered 403), and in silence on a server whose texts hadn't opened.
+The owner asked that every workspace see it.
+
+- **Every workspace and every member.** `GET …/team-templates?with=doug` asks only `read`: who may not create agents
+  gets the Doug team and an empty `templates`, without "Adicionar" (`canImportBots`); the gallery without `with` and
+  `…/use` still ask `create_agents`. A personal workspace shows the highlight too: the team is made there in the
+  person's DM, as the onboarding already made it (doug-0030 §8).
+- **Never gone in silence.** While the server can't open the texts, the highlight is the away card (`DougUnavailable`,
+  doug-0136) with why and "Tentar de novo", in place of the agents.
+- The texts never travel in the Marketplace's feed (doug-0151): the house material stays protected (doug-0063), and
+  each server makes the team from its own sealed copy.

@@ -3,7 +3,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
-import type { Agent, MarketplaceOperationView } from "@dougbot/client";
+import type { Agent, DougTeamTemplate, DougTemplateMember, MarketplaceOperationView } from "@dougbot/client";
 import { ApiError } from "@dougbot/client";
 import { cleanup, fireEvent, within } from "@testing-library/react";
 import { tagsOf } from "@/components/marketplace/PublishMarketplaceDialog";
@@ -996,5 +996,62 @@ describe("the Doug team's highlight (docs/adr/doug-0051-team-by-business.md, add
     state.dougTemplate = doug(["doug", "rosa", "sony"]);
     await open({ state });
     expect(screen().queryByRole("heading", { name: /Time Doug/ })).toBeNull();
+  });
+});
+
+/** The Doug team in the Marketplace (docs/adr/doug-0051-team-by-business.md, addendum 2026-12-09). */
+describe("the Doug team's highlight", () => {
+  const member = (handle: string, name: string, extra: Partial<DougTemplateMember> = {}) =>
+    ({
+      handle,
+      name,
+      role: `${name} role`,
+      line: `${name} line`,
+      qg: null,
+      channel: null,
+      reportsTo: null,
+      needsComputer: false,
+      rightHand: false,
+      routines: 0,
+      skills: 0,
+      ...extra,
+    }) satisfies DougTemplateMember;
+  const DOUG: DougTeamTemplate = {
+    id: "doug",
+    name: "Time Doug",
+    sub: "",
+    description: "",
+    needsComputer: [],
+    team: { lead: "", agents: [], newChannels: [], skills: [], weekly: null, approvals: "", invite: [] },
+    members: [
+      member("doug", "DOUG", { rightHand: true }),
+      member("mark", "MARK"),
+      member("operador", "Operador", { reportsTo: "mark" }),
+    ],
+    present: [],
+  };
+  const personal = () => {
+    const state = seedState();
+    for (const o of state.me?.organizations ?? []) if (o.id === ORG_ID) o.mode = "personal";
+    return state;
+  };
+
+  test("a personal workspace sees MARK too, with the people he brings", async () => {
+    const state = personal();
+    state.dougTemplate = DOUG;
+    await open({ state });
+    expect(inCard("MARK").getByText(/1 especialista|1 specialist/)).toBeTruthy();
+  });
+
+  test("a server whose team is away says why and tries again, never a page without it", async () => {
+    const state = personal();
+    state.dougUnavailable = { cause: "relay_unreachable", retrying: false };
+    await open({ state });
+    noCard("MARK");
+    const region = within(screen().getByRole("region", { name: /Time Doug|Doug team/ }));
+    expect(region.getByRole("status")).toBeTruthy();
+    const before = calls(state, "agents.dougTemplate").length;
+    await press(region, /Tentar de novo|Try again/);
+    expect(calls(state, "agents.dougTemplate").length).toBeGreaterThan(before);
   });
 });
