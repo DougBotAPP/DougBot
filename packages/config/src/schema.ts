@@ -1945,6 +1945,14 @@ export const envVars = {
       "GitHub repository (`owner/repo`) whose releases tagged `desktop-v<version>` hold the desktop app, and `v<version>` the packages without Docker.",
     section: "Sandbox",
   },
+  DESKTOP_DOWNLOADS_REPO: {
+    schema: z
+      .union([z.literal("off"), z.string().regex(/^[\w.-]+\/[\w.-]+$/, "must be owner/repo or off")])
+      .default("DougBotAPP/dougbot"),
+    description:
+      "Public GitHub repository (`owner/repo`) that mirrors the desktop app's releases. A download of `/api/desktop/download/...` is sent there (a redirect to GitHub's own download, which is faster than this server passing the bytes on) when the mirror has the same file with the same size; otherwise this server streams it from `DESKTOP_RELEASES_REPO` as before. `off`: always streamed.",
+    section: "Sandbox",
+  },
   DESKTOP_BRIDGE_MAC: {
     schema: z.stringbool().default(false),
     description:

@@ -707,6 +707,59 @@ test("download streams an asset of a desktop-v* release, as an attachment; nothi
   expect((await server().app.request("/api/desktop/download/..%2F..%2Fx/a.dmg")).status).toBe(404);
 });
 
+test("a whole download goes to the public mirror's copy when it has the same file; otherwise it is streamed", async () => {
+  const sized = (name: string, size: number) => ({ ...asset(name), size });
+  const github = fakeGithub([
+    release("0.3.0", { assets: [sized("DougBot_0.3.0_universal.dmg", 9), sized("DougBot_0.3.0_x64-setup.exe", 9)] }),
+  ]);
+  const MIRROR = "https://github.com/DougBotAPP/dougbot/releases/download/dougbot-desktop-v0.3.0/";
+  const mirrorCalls: string[] = [];
+  const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    if (!url.startsWith("https://github.com/")) return github.fetch(input, init);
+    mirrorCalls.push(url);
+    // The mirror asks without our token, and only for the file's size.
+    expect(init?.method).toBe("HEAD");
+    expect(new Headers(init?.headers).get("authorization")).toBeNull();
+    // The mirror has the dmg with its size, and an exe of another size (not the same file).
+    if (url === `${MIRROR}DougBot_0.3.0_universal.dmg`)
+      return new Response(null, { headers: { "content-length": "9" } });
+    if (url === `${MIRROR}DougBot_0.3.0_x64-setup.exe`)
+      return new Response(null, { headers: { "content-length": "7" } });
+    return new Response(null, { status: 404 });
+  }) as typeof globalThis.fetch;
+  t = await createTestServer({ env: { DESKTOP_RELEASES_TOKEN: "ghp_test" }, desktopFetch: fetch });
+
+  const dmg = await server().app.request("/api/desktop/download/0.3.0/DougBot_0.3.0_universal.dmg");
+  expect(dmg.status).toBe(302);
+  expect(dmg.headers.get("location")).toBe(`${MIRROR}DougBot_0.3.0_universal.dmg`);
+  // The mirror's answer is kept: a second download doesn't ask it again.
+  await server().app.request("/api/desktop/download/0.3.0/DougBot_0.3.0_universal.dmg");
+  expect(mirrorCalls.filter((u) => u.endsWith(".dmg"))).toHaveLength(1);
+  // A resumed download keeps coming from here, where it started.
+  const piece = await server().app.request("/api/desktop/download/0.3.0/DougBot_0.3.0_universal.dmg", {
+    headers: { range: "bytes=4-" },
+  });
+  expect(piece.status).toBe(206);
+  // A file of another size on the mirror is not the same file: streamed from the private release.
+  const exe = await server().app.request("/api/desktop/download/0.3.0/DougBot_0.3.0_x64-setup.exe");
+  expect(exe.status).toBe(200);
+  expect(await exe.text()).toBe("DMG-BYTES");
+  // Never a redirect for a file the private release doesn't have.
+  expect((await server().app.request("/api/desktop/download/0.3.0/DougBot_0.3.0_amd64.deb")).status).toBe(404);
+});
+
+test("with DESKTOP_DOWNLOADS_REPO=off every download is streamed", async () => {
+  const github = fakeGithub([release("0.2.0")]);
+  t = await createTestServer({
+    env: { DESKTOP_RELEASES_TOKEN: "ghp_test", DESKTOP_DOWNLOADS_REPO: "off" },
+    desktopFetch: github.fetch,
+  });
+  const res = await server().app.request("/api/desktop/download/0.2.0/agentes_0.2.0_universal.dmg");
+  expect(res.status).toBe(200);
+  expect(github.calls.some((c) => c.url.startsWith("https://github.com/"))).toBe(false);
+});
+
 test("download takes Range requests: a piece, the rest, and a start past the end", async () => {
   const github = fakeGithub([release("0.2.0")]);
   t = await createTestServer({ env: { DESKTOP_RELEASES_TOKEN: "ghp_test" }, desktopFetch: github.fetch });
