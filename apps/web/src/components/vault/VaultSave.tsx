@@ -14,9 +14,13 @@ import "./vault.css";
  * afterwards. Never for a file or a verification code.
  */
 
-/** Whether a request's value can go to the Vault: a site's password or a variable, never a file or a code. */
-export const savesToVault = (r: Pick<SecretRequest, "target" | "codeDigits">) =>
-  !r.codeDigits && (r.target.kind === "site" || r.target.kind === "env");
+/** Whether a request's value can go to the Vault: an HTTPS site's password or a variable, never a file or a code. */
+export const savesToVault = (r: Pick<SecretRequest, "target" | "site" | "codeDigits">) => {
+  if (r.codeDigits) return false;
+  if (r.target.kind === "site") return /^https:\/\//i.test(r.site ?? r.target.site);
+  if (r.target.kind === "env") return !r.site || /^https:\/\//i.test(r.site);
+  return false;
+};
 
 /**
  * What the card keeps once the value was delivered: the person's own, for the agent that asked. No username in it,

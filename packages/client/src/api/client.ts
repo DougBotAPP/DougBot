@@ -2325,7 +2325,7 @@ export interface ApiClient {
   secrets: {
     /** The request as it stands now (only the person asked): what a refused answer reads to end its card. */
     get(orgId: string, requestId: string): Promise<SecretRequest>;
-    deliver(orgId: string, requestId: string, box: SecretBox): Promise<SecretRequest>;
+    deliver(orgId: string, requestId: string, box: SecretBox, vault?: SecretToVaultInput): Promise<SecretRequest>;
     decline(orgId: string, requestId: string): Promise<SecretRequest>;
     /** Names on the agent's computers (its owner or an admin). */
     list(orgId: string, agentId: string): Promise<AgentSecret[]>;

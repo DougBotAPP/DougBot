@@ -14,6 +14,7 @@ import {
   supersedeOlderSecretRequests,
 } from "./secrets";
 import type { ToolContext, ToolDefinition, ToolOutput } from "./tools/types";
+import { holdForVaultSecret } from "./vault";
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
@@ -217,6 +218,18 @@ export function requestSecretTool(opts: {
           return {
             content: `${name} was already delivered to your computer in this task: use it by name, don't ask again.`,
           };
+        }
+        // Check the Vault before opening a new card so saved keys and logins are never re-requested unless tried and rejected.
+        const guard = await holdForVaultSecret(ctx.db, ctx, {
+          name,
+          label: friendlyLabel(input.label),
+          purpose: str(input.purpose),
+          origin,
+          username: user || null,
+          codeDigits: digits,
+        });
+        if (guard) {
+          return { content: guard.content, isError: true, data: { code: guard.code } };
         }
         const open = await ctx.db
           .select({ id: schema.secretRequests.id })

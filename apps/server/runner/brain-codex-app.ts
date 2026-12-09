@@ -47,6 +47,7 @@ import {
 import { isInside } from "./paths";
 import { endProcessGroupOnExit, PROVIDER_PROCESS_GROUP } from "./process-group";
 import type { Spawn } from "./scope-gate";
+import { secretsEnvHash } from "./secrets";
 import { type ChildProcess, spawn } from "./spawn";
 import { WORK_HOLD_LOW_MEM_QUIET_MS, WORK_HOLD_QUIET_MS, WorkHoldTracker } from "./work-hold";
 
@@ -1064,7 +1065,7 @@ export class CodexAppServers implements CodexAppRunner {
       bin: opts.bin ?? "codex",
       mcp: opts.mcpCommand ?? null,
       socket: opts.socketPath ?? null,
-      env: opts.env ?? {},
+      env: secretsEnvHash(opts.env),
       // A thread's sandbox is set when it opens: another profile is another process.
       profile: input.profile ?? "work",
       // The context limit is the process's (`-c`): another one is another process.

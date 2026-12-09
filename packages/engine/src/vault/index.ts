@@ -65,7 +65,20 @@ export {
   vaultPlaceName,
   vaultRefusalOutput,
 } from "./refusals";
-export { saveSecretRequestToVault } from "./requests";
+export {
+  savedVaultItemForRequest,
+  saveSecretRequestToVault,
+  validateSecretRequestVaultSave,
+} from "./requests";
+export {
+  holdForVaultSecret,
+  type SecretAskInput,
+  type UsableVaultKeySummary,
+  type UsableVaultLoginSummary,
+  type UsableVaultSecrets,
+  usableVaultSecretsOf,
+  type VaultSecretHold,
+} from "./secret-guard";
 export * from "./service";
 export { enqueueVaultSyncs, runVaultSync, VAULT_SYNC_EVERY_MS, VAULT_SYNC_JOB } from "./sync";
 export { recordVaultUse } from "./uses";

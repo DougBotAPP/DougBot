@@ -79,6 +79,10 @@ const SecretRequest = z
       description:
         "A verification code (ADR 0144): how many digits, one box each on the card. Never saved to the Vault. Null otherwise.",
     }),
+    vaultSaved: z
+      .boolean()
+      .optional()
+      .openapi({ description: "Whether the value was saved to the Vault on delivery (ADR 0144)." }),
   })
   .openapi("SecretRequest");
 
@@ -146,18 +150,24 @@ export function secretRoutes(deps: AppDeps) {
       path: "/organizations/{orgId}/secret-requests/{requestId}/deliver",
       tags,
       security,
-      summary: "Send the sealed secret to the agent's computer; the agent continues",
-      request: { params: RequestParams, body: body(z.object({ box: SecretBox })) },
+      summary:
+        "Send the sealed secret to the agent's computer and optionally save it to the Vault; the agent continues",
+      request: {
+        params: RequestParams,
+        body: body(z.object({ box: SecretBox, vault: SecretToVaultInput.optional() })),
+      },
       responses: { 200: json(SecretRequest), ...errors },
     }),
     async (c) => {
       const { orgId, requestId } = c.req.valid("param");
+      const { box, vault } = c.req.valid("json");
       const view = await deliverSecret(
-        { ...sandbox(), pubsub: adapters.pubsub },
+        { ...sandbox(), pubsub: adapters.pubsub, vault: vaultDepsOf(deps) },
         c.get("user").id,
         orgId,
         requestId,
-        c.req.valid("json").box,
+        box,
+        vault ? { vault } : undefined,
       );
       deps.wakeWorkers?.();
       return c.json(view, 200);

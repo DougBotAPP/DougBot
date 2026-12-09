@@ -1,7 +1,17 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { type VaultSource, VaultSourceError } from "@dougbot/adapters";
+import { generateSecretKeyPair, sealSecret, secretAad, type VaultSource, VaultSourceError } from "@dougbot/adapters";
+import { MACHINE_PROTOCOL_VERSION, type ServerFrame } from "@dougbot/adapters/machine-protocol";
 import { eq, schema } from "@dougbot/db";
-import { type Browser, browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
+import {
+  type Browser,
+  browser,
+  createTestServer,
+  joinByInvitation,
+  pairComputer,
+  seedOrg,
+  signUp,
+  type TestServer,
+} from "./harness";
 
 /*
  * The Vault's routes (ADR 0144): who sees and edits what, and that no answer ever carries a password or a key: once
@@ -523,4 +533,171 @@ test("a connected password manager: its credentials and passwords never come bac
   const gone = await overviewOf(w.owner, w.vault);
   expect(gone.overview.connections).toEqual([]);
   expect(gone.overview.items.some((i) => i.connectionId === connection.id)).toBe(false);
+});
+
+test("POST /secret-requests/:id/deliver with vault saves atomically before waking, pre-validates, and rotates", async () => {
+  const w = await workspace();
+  const orgApi = (b: Browser) => (path: string, init?: Parameters<Browser>[1]) =>
+    b(`/api/app/organizations/${w.orgId}${path}`, init);
+  const runner = {
+    hostname: "vault-box",
+    os: "linux",
+    arch: "x64",
+    version: "0.1.0",
+    protocol: MACHINE_PROTOCOL_VERSION,
+    workspace: "/home/u/agentes",
+    exec: true,
+  };
+  const paired = await pairComputer(t, orgApi(w.owner), runner, { name: "Vault Box" });
+  const hub = t.engine.machineHub;
+  const secretDeliverCalls: string[] = [];
+  const conn = hub.open({
+    send(text: string) {
+      const frame = JSON.parse(text) as ServerFrame;
+      if (frame.type !== "request") return;
+      if (frame.op === "secret" && frame.action === "deliver") secretDeliverCalls.push(frame.requestId);
+      setTimeout(() => {
+        void hub.message(conn, JSON.stringify({ type: "result", id: frame.id, ok: true, data: { size: 16 } }));
+      }, 1);
+    },
+    close() {},
+  });
+  await hub.message(conn, JSON.stringify({ type: "hello", token: paired.token, ...runner }));
+  await t.db.update(schema.agents).set({ machineId: paired.machineId }).where(eq(schema.agents.id, w.agentId));
+
+  const posted = (await (
+    await orgApi(w.owner)(`/channels/${w.channelId}/messages`, { json: { body: "deploy it" } })
+  ).json()) as { id: string };
+  const [run] = await t.db
+    .insert(schema.agentRuns)
+    .values({
+      orgId: w.orgId,
+      agentId: w.agentId,
+      channelId: w.channelId,
+      threadRootId: posted.id,
+      triggerMessageId: posted.id,
+      trigger: "router",
+      hop: 1,
+      status: "running",
+    })
+    .returning();
+  if (!run) throw new Error("no run");
+
+  const makePending = async (name: string, forUserId = w.ownerId) => {
+    const pair = await generateSecretKeyPair();
+    const reqId = Bun.randomUUIDv7();
+    const [msg] = await t.db
+      .insert(schema.messages)
+      .values({
+        orgId: w.orgId,
+        channelId: w.channelId,
+        authorType: "agent",
+        authorAgentId: w.agentId,
+        agentRunId: run.id,
+        body: `Need ${name}`,
+        meta: {
+          secretRequestId: reqId,
+          secretRequest: { id: reqId, name, status: "pending", kind: "env" },
+        },
+      })
+      .returning();
+    if (!msg) throw new Error("no card message");
+    const [row] = await t.db
+      .insert(schema.secretRequests)
+      .values({
+        id: reqId,
+        orgId: w.orgId,
+        runId: run.id,
+        agentId: w.agentId,
+        channelId: w.channelId,
+        messageId: msg.id,
+        toolUseId: `tool-${reqId}`,
+        requestedForUserId: forUserId,
+        name,
+        purpose: "Deploy Cloudflare app",
+        targetKind: "env",
+        machineId: paired.machineId,
+        publicKey: pair.publicKey,
+        status: "pending",
+        expiresAt: new Date(Date.now() + 15 * 60_000),
+      })
+      .returning();
+    if (!row) throw new Error("no secret request row");
+    const aad = secretAad({ requestId: row.id, orgId: w.orgId, name, target: { kind: "env" } });
+    return { row, msg, pair, aad };
+  };
+
+  // Pre-validation refusal before contacting the machine (403 non-manager team scope, 400 empty value).
+  const anaReq = await makePending("ANA_TEAM_BLOCKED", w.anaId);
+  const anaBox = await sealSecret(anaReq.pair.publicKey, "ana_val_1", anaReq.aad);
+  const teamForbidden = await orgApi(w.ana)(`/secret-requests/${anaReq.row.id}/deliver`, {
+    json: {
+      box: anaBox,
+      vault: { value: "ana_val_1", scope: "team", allAgents: true, agentIds: [] },
+    },
+  });
+  expect(teamForbidden.status).toBe(403);
+  expect(secretDeliverCalls).toHaveLength(0);
+
+  const r1 = await makePending("DEPLOY_API_KEY");
+  const KEY_V1 = "deploy_secret_v1_9876";
+  const box1 = await sealSecret(r1.pair.publicKey, KEY_V1, r1.aad);
+  const invalidVault = await orgApi(w.owner)(`/secret-requests/${r1.row.id}/deliver`, {
+    json: {
+      box: box1,
+      vault: { value: "   ", scope: "personal", allAgents: false, agentIds: [w.agentId] },
+    },
+  });
+  expect(invalidVault.status).toBe(400);
+  expect(secretDeliverCalls).toHaveLength(0);
+
+  // Valid atomic delivery saves to Vault immediately and stamps message meta.
+  const ok1 = await orgApi(w.owner)(`/secret-requests/${r1.row.id}/deliver`, {
+    json: {
+      box: box1,
+      vault: { value: KEY_V1, scope: "personal", allAgents: false, agentIds: [w.agentId] },
+    },
+  });
+  expect(ok1.status).toBe(200);
+  const ok1Text = await ok1.text();
+  expect(ok1Text).not.toContain(KEY_V1);
+  expect(JSON.parse(ok1Text)).toMatchObject({ id: r1.row.id, status: "delivered", vaultSaved: true });
+  expect(secretDeliverCalls).toEqual([r1.row.id]);
+
+  const [msgAfter] = await t.db
+    .select({ meta: schema.messages.meta })
+    .from(schema.messages)
+    .where(eq(schema.messages.id, r1.msg.id));
+  expect((msgAfter?.meta as { secretRequest?: { vaultSaved?: boolean } })?.secretRequest?.vaultSaved).toBe(true);
+  const over1 = await overviewOf(w.owner, w.vault);
+  expect(over1.overview.items).toHaveLength(1);
+  expect(over1.overview.items[0]).toMatchObject({ kind: "key", keyName: "DEPLOY_API_KEY", hasSecret: true });
+  expect(over1.text).not.toContain(KEY_V1);
+
+  // Unchecked delivery leaves Vault untouched.
+  const rUnchecked = await makePending("EPHEMERAL_ONCE");
+  const uncheckedBox = await sealSecret(rUnchecked.pair.publicKey, "ephemeral_only_val", rUnchecked.aad);
+  const okUnchecked = await orgApi(w.owner)(`/secret-requests/${rUnchecked.row.id}/deliver`, {
+    json: { box: uncheckedBox },
+  });
+  expect(okUnchecked.status).toBe(200);
+  const okUncheckedBody = (await okUnchecked.json()) as { vaultSaved?: boolean };
+  expect(okUncheckedBody.vaultSaved).toBeUndefined();
+  expect((await overviewOf(w.owner, w.vault)).overview.items).toHaveLength(1);
+
+  // Second atomic delivery for the same key rotates secretVersion without duplicating items.
+  const r2 = await makePending("DEPLOY_API_KEY");
+  const KEY_V2 = "deploy_secret_v2_5432";
+  const box2 = await sealSecret(r2.pair.publicKey, KEY_V2, r2.aad);
+  const ok2 = await orgApi(w.owner)(`/secret-requests/${r2.row.id}/deliver`, {
+    json: {
+      box: box2,
+      vault: { value: KEY_V2, scope: "personal", allAgents: false, agentIds: [w.agentId] },
+    },
+  });
+  expect(ok2.status).toBe(200);
+  expect(await ok2.json()).toMatchObject({ id: r2.row.id, status: "delivered", vaultSaved: true });
+  const rows = await t.db.select().from(schema.vaultItems).where(eq(schema.vaultItems.orgId, w.orgId));
+  expect(rows).toHaveLength(1);
+  expect(rows[0]?.secretVersion).toBe(2);
 });

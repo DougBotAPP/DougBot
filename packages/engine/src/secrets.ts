@@ -36,6 +36,8 @@ import {
   withSandbox,
 } from "./sandbox";
 import type { ToolContext } from "./tools/types";
+import { saveSecretRequestToVault, validateSecretRequestVaultSave } from "./vault/requests";
+import type { SecretToVaultInput, VaultDeps } from "./vault/service";
 
 const { secretRequests, agentRuns } = schema;
 
@@ -84,6 +86,8 @@ export interface SecretRequestView {
   supersededBy: string | null;
   /** The agent already held this name on this computer: a delivery replaces that value. */
   replaces: boolean;
+  /** Whether the value was saved to the Vault on delivery (ADR 0144). */
+  vaultSaved?: boolean;
 }
 
 const targetOf = (row: Pick<SecretRequestRow, "targetKind" | "targetPath" | "site">): SecretTarget =>
@@ -117,7 +121,7 @@ function statusOf(row: SecretRequestRow, now = new Date()): SecretRequestView["s
   return row.status;
 }
 
-export function secretRequestView(row: SecretRequestRow): SecretRequestView {
+export function secretRequestView(row: SecretRequestRow, opts: { vaultSaved?: boolean } = {}): SecretRequestView {
   const status = statusOf(row);
   return {
     id: row.id,
@@ -143,6 +147,7 @@ export function secretRequestView(row: SecretRequestRow): SecretRequestView {
     ...(row.endReason === "withdrawn" ? { withdrawn: true as const } : {}),
     endReason: row.endReason ?? null,
     supersededBy: row.supersededBy ?? null,
+    ...(opts.vaultSaved !== undefined ? { vaultSaved: opts.vaultSaved } : {}),
   };
 }
 
@@ -158,7 +163,10 @@ export function secretLabelOf(row: Pick<SecretRequestRow, "label" | "site" | "na
 }
 
 /** What the model hears back once the request is closed. Never the value. */
-export function secretResult(row: SecretRequestRow | undefined): { content: string; isError?: boolean } {
+export function secretResult(
+  row: SecretRequestRow | undefined,
+  vaultItem?: { kind: "key"; keyName: string } | { kind: "login"; id: string } | null,
+): { content: string; isError?: boolean } {
   if (!row) return { content: "The secret request is gone.", isError: true };
   if (row.status === "delivered" && row.removedAt)
     return {
@@ -166,6 +174,12 @@ export function secretResult(row: SecretRequestRow | undefined): { content: stri
       isError: true,
     };
   const target = targetOf(row);
+  const vaultNote =
+    row.status === "delivered" && vaultItem
+      ? vaultItem.kind === "login"
+        ? ` It was also saved to the Vault (login id ${vaultItem.id}): for future sign-ins, use \`type_secret\` or \`browser_type_secret\` with \`login: "${vaultItem.id}"\` (or look it up with \`vault_list\`) — never ask for it again.`
+        : ` It was also saved to the Vault as key ${vaultItem.keyName}: in future commands or conversations (even after restarts), pass \`keys: ["${vaultItem.keyName}"]\` to \`run_code\` — never ask for it again.`
+      : "";
   switch (row.status) {
     case "delivered":
       if (target.kind === "site") {
@@ -178,7 +192,7 @@ export function secretResult(row: SecretRequestRow | undefined): { content: stri
           ? ` The account is ${JSON.stringify(row.username)}: type that yourself (a \`fill\` step) where the site asks for it.`
           : "";
         return {
-          content: `${row.name} was delivered to your computer for ${host}${row.replaces ? ", replacing the one you had" : ""}: your browser types it there (browser_type_secret, or a type_secret step), only into a password or code field on that site, within ${SITE_SECRET_TTL_TEXT} (it is kept in your computer's memory only). It isn't in your commands' environment; for a command, ask for it again without \`site\`.${code}${user}`,
+          content: `${row.name} was delivered to your computer for ${host}${row.replaces ? ", replacing the one you had" : ""}: your browser types it there (browser_type_secret, or a type_secret step), only into a password or code field on that site, within ${SITE_SECRET_TTL_TEXT} (it is kept in your computer's memory only). It isn't in your commands' environment; for a command, ask for it again without \`site\`.${code}${user}${vaultNote}`,
         };
       }
       return {
@@ -186,7 +200,7 @@ export function secretResult(row: SecretRequestRow | undefined): { content: stri
           target.kind === "file"
             ? `written to ${target.path} (mode 600)`
             : `available as the environment variable ${row.name} in your commands`
-        }. Use it by name; never print, echo or show its value (outputs show it as [secret:${row.name}]).`,
+        }. Use it by name; never print, echo or show its value (outputs show it as [secret:${row.name}]).${vaultNote}`,
       };
     case "declined":
       return {
@@ -447,10 +461,28 @@ export async function getSecretRequest(db: Database, actorId: string, orgId: str
   return secretRequestView(await loadForRequester(db, actorId, orgId, requestId));
 }
 
+async function trySaveDeliveredToVault(
+  deps: { pubsub?: PubSub; vault?: VaultDeps },
+  actorId: string,
+  orgId: string,
+  requestId: string,
+  vaultInput: SecretToVaultInput | undefined,
+): Promise<boolean | undefined> {
+  if (!vaultInput || !deps.vault) return undefined;
+  try {
+    await saveSecretRequestToVault(deps.vault, actorId, orgId, requestId, vaultInput);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Resolve an uncertain or lost delivery commit without deleting another caller's staged box. */
 async function reconcileStagedDelivery(
-  deps: SandboxDeps & { pubsub?: PubSub },
+  deps: SandboxDeps & { pubsub?: PubSub; vault?: VaultDeps },
   row: SecretRequestRow,
+  actorId: string,
+  options?: { vault?: SecretToVaultInput },
 ): Promise<SecretRequestView | null> {
   let current: SecretRequestRow | undefined;
   try {
@@ -461,9 +493,10 @@ async function reconcileStagedDelivery(
     return null;
   }
   if (current?.status === "delivered") {
-    await activateDeliveredSecret(deps, row.orgId, row.id);
+    const vaultSaved = await trySaveDeliveredToVault(deps, actorId, row.orgId, row.id, options?.vault);
+    await activateDeliveredSecret(deps, row.orgId, row.id, { vaultSaved });
     const [latest] = await deps.db.select().from(secretRequests).where(eq(secretRequests.id, row.id));
-    return secretRequestView(latest ?? current);
+    return secretRequestView(latest ?? current, { vaultSaved });
   }
   // Pending can still be won by another in-flight caller. Only a durable
   // declined/expired/canceled decision makes every activation impossible.
@@ -510,16 +543,20 @@ export async function discardClosedSecret(deps: SandboxDeps, orgId: string, requ
  * run resumes. A failed transaction can leave staged ciphertext and its key.
  */
 export async function deliverSecret(
-  deps: SandboxDeps & { pubsub?: PubSub },
+  deps: SandboxDeps & { pubsub?: PubSub; vault?: VaultDeps },
   actorId: string,
   orgId: string,
   requestId: string,
   rawBox: unknown,
+  options?: { vault?: SecretToVaultInput },
 ): Promise<SecretRequestView> {
   const row = await loadForRequester(deps.db, actorId, orgId, requestId);
   if (statusOf(row) !== "pending") throw closedRequest(row);
   const box = parseSecretBox(rawBox);
   if (!box) throw new ValidationError("Invalid secret box");
+  if (options?.vault && deps.vault) {
+    await validateSecretRequestVaultSave(deps.vault, actorId, orgId, row, options.vault, { allowPending: true });
+  }
   const target = targetOf(row);
   const aad = secretAad({ requestId: row.id, orgId, name: row.name, target });
   const reply = await onRequestComputer(deps, row, (computer) =>
@@ -580,24 +617,28 @@ export async function deliverSecret(
       return updated;
     });
   } catch (error) {
-    const recovered = await reconcileStagedDelivery(deps, row);
+    const recovered = await reconcileStagedDelivery(deps, row, actorId, options);
     if (recovered) return recovered;
     throw error;
   }
   if (!delivered) {
-    const recovered = await reconcileStagedDelivery(deps, row);
+    const recovered = await reconcileStagedDelivery(deps, row, actorId, options);
     if (recovered) return recovered;
     throw await closedNow(deps.db, row);
   }
+  // Persist to the Vault BEFORE waking the agent so secretResult and the next turn immediately see it.
+  const vaultSaved = await trySaveDeliveredToVault(deps, actorId, orgId, row.id, options?.vault);
   try {
-    await activateDeliveredSecret(deps, orgId, row.id);
+    await activateDeliveredSecret(deps, orgId, row.id, { vaultSaved });
   } catch (error) {
     // The row stays visible and removable even if the activation reply is lost.
-    await publishSecret(deps, delivered, "secret.updated").catch(() => undefined);
+    await publishSecret(deps, delivered, "secret.updated", secretRequestView(delivered, { vaultSaved })).catch(
+      () => undefined,
+    );
     throw error;
   }
   const [latest] = await deps.db.select().from(secretRequests).where(eq(secretRequests.id, row.id));
-  return secretRequestView(latest ?? delivered);
+  return secretRequestView(latest ?? delivered, { vaultSaved });
 }
 
 /** Idempotent inline completion and outbox recovery after the DB commit. */
@@ -605,6 +646,7 @@ export async function activateDeliveredSecret(
   deps: SandboxDeps & { pubsub?: PubSub },
   orgId: string,
   requestId: string,
+  options: { vaultSaved?: boolean } = {},
 ) {
   const [row] = await deps.db
     .select()
@@ -697,7 +739,12 @@ export async function activateDeliveredSecret(
     ).catch(() => undefined);
   }
   if (finalized) {
-    await publishSecret(deps, finalized.finished, "secret.updated");
+    await publishSecret(
+      deps,
+      finalized.finished,
+      "secret.updated",
+      secretRequestView(finalized.finished, { vaultSaved: options.vaultSaved }),
+    );
     for (const replaced of finalized.old) await publishSecret(deps, replaced, "secret.updated");
   }
 }

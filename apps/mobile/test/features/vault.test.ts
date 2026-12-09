@@ -511,11 +511,18 @@ describe("the request card and the screens", () => {
     ...over,
   });
 
-  test("Save to the Vault is offered for a site's password and a key, never for a file or a code", () => {
+  test("Save to the Vault is offered only for HTTPS site passwords and keys, never HTTP, files, or codes", () => {
     expect(vaultSaveOffered(request({}))).toBe(true);
     expect(vaultSaveOffered(request({ target: { kind: "env" } }))).toBe(true);
+    expect(vaultSaveOffered(request({ target: { kind: "site", site: "http://shop.example.com" } }))).toBe(false);
     expect(vaultSaveOffered(request({ target: { kind: "file", path: "~/.netrc" } }))).toBe(false);
     expect(vaultSaveOffered(request({ codeDigits: 6 }))).toBe(false);
+  });
+
+  test("MessageRow keys SecretCard by secret.id (never secret.status) so delivery state never unmounts mid-flight", () => {
+    const rowSrc = readFileSync(join(import.meta.dir, "..", "..", "src", "features", "chat", "MessageRow.tsx"), "utf8");
+    expect(rowSrc).toContain("<SecretCard key={secret.id} request={secret} />");
+    expect(rowSrc).not.toMatch(/\$\{secret\.id\}:\$\{secret\.status\}/);
   });
 
   test("Save to the Vault sends personal scope for the asking agent", () => {

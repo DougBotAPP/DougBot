@@ -111,7 +111,7 @@ const usable = (item: ItemRow, connection: ConnectionRow | undefined, person: Va
   runAccess(item.ownerUserId, effectiveColumns(item, connection), person, agentId) === "use";
 
 /** Whether a login is for a site the agent named (an address, or part of one). */
-function forSite(item: ItemRow, site: string): boolean {
+export function forSite(item: ItemRow, site: string): boolean {
   if (item.kind !== "login" || !item.website) return false;
   const origin = vaultOrigin(site);
   const rule = vaultRule(item.website, item.match === "site" ? "site" : "exact");

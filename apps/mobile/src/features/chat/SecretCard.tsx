@@ -1,4 +1,4 @@
-import { type SecretRequest, type SecretToVaultInput, useApi, useSaveSecretToVault } from "@dougbot/client";
+import { keys, type SecretRequest, type SecretToVaultInput, useApi, useSaveSecretToVault } from "@dougbot/client";
 import { formatTime } from "@dougbot/client/lib/format";
 import { secretAad } from "@dougbot/client/lib/secret-box";
 import {
@@ -10,6 +10,7 @@ import {
   siteHost,
 } from "@dougbot/client/lib/secret-requests";
 import { secretEndedAt, secretOutcome } from "@dougbot/client/lib/secret-words";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
@@ -44,6 +45,7 @@ const SAVE_SLOP = { top: 13, bottom: 13 };
 export function SecretCard({ request }: { request: SecretRequest }) {
   const { t, i18n } = useTranslation();
   const api = useApi();
+  const qc = useQueryClient();
   const orgId = useOrgId();
   const meId = useMeId();
   const dir = useDirectory();
@@ -104,6 +106,17 @@ export function SecretCard({ request }: { request: SecretRequest }) {
     const newer = r.supersededBy ? await api.secrets.get(orgId, r.supersededBy).catch(() => null) : null;
     if (newer?.messageId) router.push(chatHref(newer.channelId, newer.threadId, newer.messageId));
   };
+  const markVaultSaveFailed = (input: SecretToVaultInput & { requestId: string }) => {
+    if (!retry.current) {
+      retry.current = input;
+      retryTimer.current = setTimeout(() => {
+        retry.current = null;
+        setKept((k) => (k === "failed" ? "dropped" : k));
+      }, RETRY_MS);
+    }
+    setKept("failed");
+    toast({ title: t("mobile.vault.card.notSaved"), icon: "x" });
+  };
   const keep = async (input: SecretToVaultInput & { requestId: string }) => {
     setKept("saving");
     try {
@@ -112,15 +125,7 @@ export function SecretCard({ request }: { request: SecretRequest }) {
       if (retryTimer.current) clearTimeout(retryTimer.current);
       setKept("saved");
     } catch {
-      if (!retry.current) {
-        retry.current = input;
-        retryTimer.current = setTimeout(() => {
-          retry.current = null;
-          setKept((k) => (k === "failed" ? "dropped" : k));
-        }, RETRY_MS);
-      }
-      setKept("failed");
-      toast({ title: t("mobile.vault.card.notSaved"), icon: "x" });
+      markVaultSaveFailed(input);
     } finally {
       saveToVault.reset();
     }
@@ -137,14 +142,25 @@ export function SecretCard({ request }: { request: SecretRequest }) {
     try {
       if (!r.publicKey) throw Object.assign(new Error("closed"), { status: 409 });
       const aad = secretAad({ requestId: r.id, orgId, name: r.name, target: r.target });
-      const res = await api.secrets.deliver(orgId, r.id, await sealSecret(r.publicKey, value, aad));
+      const vault = offered && save ? secretToVaultInput(r, value) : undefined;
+      const res = await api.secrets.deliver(orgId, r.id, await sealSecret(r.publicKey, value, aad), vault);
       const sent = value;
       setValue("");
       successHaptic();
       done(res);
-      // Delivered first: the Vault keeps it only once the computer has it (the server checks it too).
       if (offered && save) {
-        void keep({ requestId: r.id, ...secretToVaultInput(r, sent) });
+        const input = { requestId: r.id, ...secretToVaultInput(r, sent) };
+        if (res.vaultSaved === true) {
+          retry.current = null;
+          if (retryTimer.current) clearTimeout(retryTimer.current);
+          setKept("saved");
+          void qc.invalidateQueries({ queryKey: keys.vault(orgId) });
+        } else if (res.vaultSaved === false) {
+          markVaultSaveFailed(input);
+        } else {
+          // Legacy server without atomic deliver+vault: fall back to the second call.
+          void keep(input);
+        }
       }
     } catch (err) {
       await failed(err);
@@ -184,7 +200,7 @@ export function SecretCard({ request }: { request: SecretRequest }) {
         refused: r.status === "declined",
         words: secretOutcome(t, r, mine, person, agentName),
         time: endedAt ? when.short(endedAt) : undefined,
-        note: kept === "saved" ? t("mobile.vault.card.saved") : null,
+        note: kept === "saved" || r.vaultSaved === true ? t("mobile.vault.card.saved") : null,
         actions: r.supersededBy ? (
           <Button variant="ghost" size="card" label={t("secret.seeNewer")} onPress={() => void showNewer()} />
         ) : null,

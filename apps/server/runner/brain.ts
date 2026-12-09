@@ -102,6 +102,7 @@ import { isInside, resolveForAgent } from "./paths";
 import { resetIso } from "./plan-usage";
 import { endProcessGroupOnExit, PROVIDER_PROCESS_GROUP } from "./process-group";
 import type { Spawn } from "./scope-gate";
+import { secretsEnvHash } from "./secrets";
 import { type ChildProcess, execFile, spawn } from "./spawn";
 import { claudeSessionExists, claudeSessionFile, type TaskSecrets, WRONG_SESSION_FLAG } from "./tasks";
 import { WORK_HOLD_LOW_MEM_QUIET_MS, WORK_HOLD_QUIET_MS, WorkHoldTracker } from "./work-hold";
@@ -2735,6 +2736,7 @@ export class BrainManager {
    * hashes the endpoint/env settings from `planForTurn` so switching to a model on a different endpoint restarts cleanly.
    */
   private signatureParts(cwd: string, req: BrainTurnRequest, ctx: BrainTurnContext): Record<string, unknown> {
+    const mode = req.permissions?.mode === "plan" || req.permissions?.mode === "chat" ? req.permissions.mode : "work";
     const secret = ctx.planKey?.key ?? ctx.oauthToken;
     const keyPlan = ctx.planKey ? planOf(ctx.planKey.provider) : undefined;
     const plan = keyPlan && planForTurn(keyPlan, req.model);
@@ -2756,6 +2758,8 @@ export class BrainManager {
       key: secret ? createHash("sha256").update(secret).digest("hex").slice(0, 16) : null,
       // Coding plan endpoint/env mapping (`--settings`): restarts only when the endpoint or env map changes.
       planEnv,
+      // Delivered secret env vars (`store.json`): restarts cleanly so the resumed shell gets newly delivered keys.
+      secretsEnv: !ctx.delegated && mode !== "chat" ? secretsEnvHash(ctx.secrets?.env) : null,
       // Another context limit: a new process (resumed), started with it.
       context: isContextTokens(req.contextTokens) ? req.contextTokens : null,
       // Its commits' lines are in its env (`co-authors.ts`): turned off or the agent renamed, a new one (resumed).

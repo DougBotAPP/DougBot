@@ -1079,7 +1079,7 @@ export async function holdAsk(deps: ResourcefulDeps, ctx: ToolContext, question:
       continuation: { outcome: "continue", rule: "secret", held: "ask_user", count: held.length + 1 },
     });
     return names.has(REQUEST_SECRET_TOOL)
-      ? `${SECRET_IN_CHAT} Ask for it with request_secret: the person types it into a secure card. Find everything else yourself first.`
+      ? `${SECRET_IN_CHAT} ${names.has("vault_list") ? "Check `vault_list` first in case it is already saved in the Vault; if not, ask for it with request_secret: the person types it into a secure card." : "Ask for it with request_secret: the person types it into a secure card."} Find everything else yourself first.`
       : `${SECRET_IN_CHAT} You have no secure way to receive it here: say which key you need and where it is set up, without asking for it in the chat.`;
   }
   if (!deps.judge) return saysNeedsNothing(question) ? ASKS_NOTHING : null;
@@ -1112,7 +1112,7 @@ export async function holdAsk(deps: ResourcefulDeps, ctx: ToolContext, question:
   if (verdict === "findable") return findableNudge(means, tried);
   if (verdict === "none") return ASKS_NOTHING;
   return names.has(REQUEST_SECRET_TOOL)
-    ? `${SECRET_IN_CHAT} Ask for it with request_secret: the person types it into a secure card. Find everything else yourself first.`
+    ? `${SECRET_IN_CHAT} ${names.has("vault_list") ? "Check `vault_list` first in case it is already saved in the Vault; if not, ask for it with request_secret: the person types it into a secure card." : "Ask for it with request_secret: the person types it into a secure card."} Find everything else yourself first.`
     : `${SECRET_IN_CHAT} You have no secure way to receive it here: say which key you need and where it is set up, without asking for it in the chat.`;
 }
 

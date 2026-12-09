@@ -4624,6 +4624,8 @@ export interface SecretRequest {
   username?: string | null;
   /** A verification code: how many digits (one box each). Never saved to the Vault. Null or absent otherwise. */
   codeDigits?: number | null;
+  /** Whether the value was saved to the Vault on delivery (ADR 0144). */
+  vaultSaved?: boolean;
 }
 
 /** A secret on an agent's computer, by name (the agent page). */
