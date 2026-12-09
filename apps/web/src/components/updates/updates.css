@@ -135,7 +135,7 @@
 }
 
 /* Motion: as the panel lands, the day headings and rows come in one after another from the right, each a little after
-   the one above it (`--i`), with a soft spring; the sparkle in the title turns once. Opacity and transform only, no
+   the one above it (`--i`), with a soft spring; the newspaper in the title lands with a small turn. Opacity and transform only, no
    layout. Reduced motion: everything is simply there. */
 @media (prefers-reduced-motion: no-preference) {
   .updates__date,

@@ -1841,7 +1841,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
           </MenuItem>
           <MenuSeparator />
           <MenuItem
-            icon="sparkle"
+            icon="news"
             hint={updates.unseen > 0 ? String(updates.unseen) : undefined}
             onSelect={() => {
               setShowingUpdates(true);

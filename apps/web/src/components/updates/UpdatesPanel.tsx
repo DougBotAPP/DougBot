@@ -95,7 +95,7 @@ export function UpdatesPanel({ orgId, onClose }: { orgId: string; onClose: () =>
     <SidePanel label={w.title} onClose={onClose} className="updates-panel">
       <header className="updates-panel__head">
         <h2 className="updates-panel__title">
-          <Icon name="sparkle" size={18} inline />
+          <Icon name="news" size={18} inline />
           {w.title}
         </h2>
         <Button
