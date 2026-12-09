@@ -236,6 +236,8 @@ function openAiChat(model: string, key: string, question: string, tool: ToolDefi
         { authorization: `Bearer ${key}` },
         {
           model,
+          // Chat Completions takes function tools only with reasoning off (OpenAI's answer for GPT-6.x).
+          reasoning_effort: "none",
           messages,
           tools: [
             {
