@@ -8,9 +8,9 @@
  * calls, the model's input and output tokens, and the time. A case whose fact moved on its page is reported and left
  * out, never counted.
  *
- *   bun --env-file=.env packages/engine/eval/web-fetch.ts [--repeat N] [--model gemini-4-hydrogen] [--only id,id]
+ *   bun --env-file=.env packages/engine/eval/web-fetch.ts [--repeat N] [--model gemini-4-hydrogen | gpt-6.1-terra] [--only id,id]
  *
- * Needs `GEMINI_API_KEY` and the internet. The report goes to `eval/out/web-fetch-*.json`.
+ * Needs the internet and the model's key: `GEMINI_API_KEY`, or `OPENAI_API_KEY` for a GPT model. The report goes to `eval/out/web-fetch-*.json`.
  */
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -133,31 +133,144 @@ interface GeminiAnswer {
   usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
 }
 
-async function gemini(model: string, key: string, contents: Turn[], tool: ToolDefinition) {
+/** One model's turn: the calls it asked for, or its answer, and what the turn cost in tokens. */
+interface Step {
+  calls: Array<{ id: string; name: string; args: Record<string, unknown> }>;
+  text: string;
+  inputTokens: number;
+  outputTokens: number;
+}
+
+/** A conversation with one model through its own API: what it says next, and the tool results given back. */
+interface Chat {
+  next(): Promise<Step>;
+  give(results: Array<{ id: string; name: string; content: string }>): void;
+}
+
+async function post<T>(url: string, headers: Record<string, string>, body: unknown, label: string): Promise<T> {
   for (let attempt = 0; ; attempt++) {
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    const res = await fetch(url, {
       method: "POST",
-      headers: { "content-type": "application/json", "x-goog-api-key": key },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SYSTEM }] },
-        contents,
-        tools: [
-          {
-            functionDeclarations: [
-              { name: tool.name, description: tool.description, parametersJsonSchema: tool.inputSchema },
-            ],
-          },
-        ],
-      }),
+      headers: { "content-type": "application/json", ...headers },
+      body: JSON.stringify(body),
     });
-    if (res.ok) return (await res.json()) as GeminiAnswer;
+    if (res.ok) return (await res.json()) as T;
     const text = await res.text();
-    if ((res.status === 429 || res.status >= 500) && attempt < 5) {
+    // A spent quota won't come back in a minute: say so at once.
+    const spent = /exceeded your current quota|insufficient_quota/i.test(text);
+    if (!spent && (res.status === 429 || res.status >= 500) && attempt < 5) {
       await Bun.sleep(2000 * 2 ** attempt);
       continue;
     }
-    throw new Error(`gemini ${res.status}: ${text.slice(0, 300)}`);
+    throw new Error(`${label} ${res.status}: ${text.slice(0, 300)}`);
   }
+}
+
+function geminiChat(model: string, key: string, question: string, tool: ToolDefinition): Chat {
+  const contents: Turn[] = [{ role: "user", parts: [{ text: question }] }];
+  return {
+    async next() {
+      const out = await post<GeminiAnswer>(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+        { "x-goog-api-key": key },
+        {
+          systemInstruction: { parts: [{ text: SYSTEM }] },
+          contents,
+          tools: [
+            {
+              functionDeclarations: [
+                { name: tool.name, description: tool.description, parametersJsonSchema: tool.inputSchema },
+              ],
+            },
+          ],
+        },
+        "gemini",
+      );
+      const content = out.candidates?.[0]?.content;
+      const parts = content?.parts ?? [];
+      if (parts.length > 0) contents.push({ role: "model", parts });
+      const usage = out.usageMetadata;
+      return {
+        calls: parts
+          .filter((p) => p.functionCall)
+          .map((p, i) => {
+            const call = p.functionCall as { name: string; args?: Record<string, unknown> };
+            return { id: String(i), name: call.name, args: call.args ?? {} };
+          }),
+        text: parts
+          .map((p) => (typeof p.text === "string" && !p.thought ? p.text : ""))
+          .join("")
+          .trim(),
+        inputTokens: usage?.promptTokenCount ?? 0,
+        outputTokens: (usage?.candidatesTokenCount ?? 0) + (usage?.thoughtsTokenCount ?? 0),
+      };
+    },
+    give(results) {
+      contents.push({
+        role: "user",
+        parts: results.map((r) => ({ functionResponse: { name: r.name, response: { content: r.content } } })),
+      });
+    },
+  };
+}
+
+interface OpenAiAnswer {
+  choices?: Array<{
+    message?: {
+      content?: string | null;
+      tool_calls?: Array<{ id: string; function: { name: string; arguments: string } }>;
+    };
+  }>;
+  usage?: { prompt_tokens?: number; completion_tokens?: number };
+}
+
+function openAiChat(model: string, key: string, question: string, tool: ToolDefinition): Chat {
+  const messages: Array<Record<string, unknown>> = [
+    { role: "system", content: SYSTEM },
+    { role: "user", content: question },
+  ];
+  return {
+    async next() {
+      const out = await post<OpenAiAnswer>(
+        "https://api.openai.com/v1/chat/completions",
+        { authorization: `Bearer ${key}` },
+        {
+          model,
+          messages,
+          tools: [
+            {
+              type: "function",
+              function: { name: tool.name, description: tool.description, parameters: tool.inputSchema },
+            },
+          ],
+        },
+        "openai",
+      );
+      const message = out.choices?.[0]?.message ?? {};
+      messages.push({ role: "assistant", ...message });
+      return {
+        calls: (message.tool_calls ?? []).map((c) => ({
+          id: c.id,
+          name: c.function.name,
+          args: JSON.parse(c.function.arguments || "{}") as Record<string, unknown>,
+        })),
+        text: (message.content ?? "").trim(),
+        inputTokens: out.usage?.prompt_tokens ?? 0,
+        outputTokens: out.usage?.completion_tokens ?? 0,
+      };
+    },
+    give(results) {
+      for (const r of results) messages.push({ role: "tool", tool_call_id: r.id, content: r.content });
+    },
+  };
+}
+
+/** The model's API by its name: GPT models on OpenAI's (`OPENAI_API_KEY`), the rest on Gemini's (`GEMINI_API_KEY`). */
+function chatFor(model: string, question: string, tool: ToolDefinition): Chat {
+  const openAi = /^(gpt|o\d)/.test(model);
+  const key = openAi ? process.env.OPENAI_API_KEY : process.env.GEMINI_API_KEY;
+  if (!key) throw new Error(`${openAi ? "OPENAI_API_KEY" : "GEMINI_API_KEY"} is needed for ${model}`);
+  return openAi ? openAiChat(model, key, question, tool) : geminiChat(model, key, question, tool);
 }
 
 interface RunResult {
@@ -174,13 +287,13 @@ interface RunResult {
   ms: number;
 }
 
-async function runCase(c: Case, side: Side, tool: ToolDefinition, model: string, key: string): Promise<RunResult> {
+async function runCase(c: Case, side: Side, tool: ToolDefinition, model: string): Promise<RunResult> {
   const ctx = {
     orgId: `eval-${side}-${crypto.randomUUID()}`,
     agentId: "eval",
     runId: "eval",
   } as unknown as ToolContext;
-  const contents: Turn[] = [{ role: "user", parts: [{ text: `Page: ${c.url}\nQuestion: ${c.question}` }] }];
+  const chat = chatFor(model, `Page: ${c.url}\nQuestion: ${c.question}`, tool);
   const calls: Array<Record<string, unknown>> = [];
   let resultChars = 0;
   let inputTokens = 0;
@@ -190,30 +303,22 @@ async function runCase(c: Case, side: Side, tool: ToolDefinition, model: string,
   const start = performance.now();
   const fold = (s: string) => s.replace(/\s+/g, " ");
   for (let turn = 0; turn < MAX_TURNS; turn++) {
-    const out = await gemini(model, key, contents, tool);
-    inputTokens += out.usageMetadata?.promptTokenCount ?? 0;
-    outputTokens += (out.usageMetadata?.candidatesTokenCount ?? 0) + (out.usageMetadata?.thoughtsTokenCount ?? 0);
-    const content = out.candidates?.[0]?.content as Turn | undefined;
-    if (!content?.parts?.length) break;
-    contents.push({ role: "model", parts: content.parts });
-    const asks = content.parts.filter((p) => p.functionCall);
-    if (asks.length === 0) {
-      answer = content.parts
-        .map((p) => (typeof p.text === "string" && !p.thought ? p.text : ""))
-        .join("")
-        .trim();
+    const step = await chat.next();
+    inputTokens += step.inputTokens;
+    outputTokens += step.outputTokens;
+    if (step.calls.length === 0) {
+      answer = step.text;
       break;
     }
-    const replies: Array<Record<string, unknown>> = [];
-    for (const p of asks) {
-      const call = p.functionCall as { name: string; args?: Record<string, unknown> };
-      calls.push(call.args ?? {});
-      const result = await tool.execute(call.args ?? {}, ctx);
+    const results: Array<{ id: string; name: string; content: string }> = [];
+    for (const call of step.calls) {
+      calls.push(call.args);
+      const result = await tool.execute(call.args, ctx);
       resultChars += result.content.length;
       if (fold(result.content).includes(fold(c.fact))) grounded = true;
-      replies.push({ functionResponse: { name: call.name, response: { content: result.content } } });
+      results.push({ id: call.id, name: call.name, content: result.content });
     }
-    contents.push({ role: "user", parts: replies });
+    chat.give(results);
   }
   const final = /ANSWER:\s*(.+)/i.exec(answer)?.[1] ?? answer;
   const correct = !/NOT FOUND/i.test(final) && c.accept.some((re) => re.test(final));
@@ -233,8 +338,6 @@ async function runCase(c: Case, side: Side, tool: ToolDefinition, model: string,
 }
 
 async function main() {
-  const key = process.env.GEMINI_API_KEY;
-  if (!key) throw new Error("GEMINI_API_KEY is needed");
   const model = arg("model") ?? "gemini-4-hydrogen";
   const repeat = Number(arg("repeat") ?? 3);
   const only = arg("only")?.split(",");
@@ -270,7 +373,7 @@ async function main() {
   for (let r = 0; r < repeat; r++) {
     for (const c of cases) {
       for (const side of ["before", "after"] as const) {
-        const res = { ...(await runCase(c, side, tools[side], model, key)), deep: c.deep };
+        const res = { ...(await runCase(c, side, tools[side], model)), deep: c.deep };
         results.push(res);
         console.log(
           `${String(r + 1).padStart(2)} ${side.padEnd(6)} ${c.id.padEnd(22)} ${res.correct ? "RIGHT" : "wrong"}${res.grounded ? " (grounded)" : ""} calls=${res.calls.length} in=${res.inputTokens} ${res.ms}ms  ${res.answer.slice(0, 80).replace(/\n/g, " ")}`,
