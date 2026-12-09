@@ -47,11 +47,13 @@ import {
   SERVER_STOP_TASK_GRACE_MS,
   type SecretRequestView,
   secretSite,
+  setAgentAppearance,
   setAgentCoAuthor,
   setAgentComputerTarget,
   setMyLocale,
   TASK_OFFLINE_GRACE_MS,
   type ToolContext,
+  updateAgent,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
 import { type FakeRunnerOptions, fakeRunner, pairMachine, RUNNER } from "./machine-fixtures";
@@ -2400,6 +2402,41 @@ test("the start-page language follows the responsible person and changes reach t
   expect((await machineAgents(f.db, f.org.id, paired.machineId)).find((a) => a.id === agent.id)?.locale).toBe("ja");
   await setMyLocale(f.db, f.owner.id, "en", false, f.pubsub);
   expect((await machineAgents(f.db, f.org.id, paired.machineId)).find((a) => a.id === agent.id)?.locale).toBe("en");
+});
+
+test("the runner hears what draws the agent's bot on its desktop's wallpaper: its look with its form, its role (doug-0163)", async () => {
+  f = await setup({ machines: true });
+  const paired = await pair();
+  const agent = await createAgent(
+    f.db,
+    f.owner.id,
+    f.org.id,
+    { name: "Ada", handle: "ada-wall", role: "Atendimento" },
+    { model: "claude-sonnet-5-5" },
+  );
+  await setAgentComputerTarget(deps(), f.owner.id, f.org.id, agent.id, paired.machineId);
+  const listed = async () => (await machineAgents(f.db, f.org.id, paired.machineId)).find((a) => a.id === agent.id);
+  expect((await listed())?.role).toBe("Atendimento");
+  expect((await listed())?.rightHand).toBeUndefined();
+  await setAgentAppearance(f.db, f.owner.id, f.org.id, agent.id, {
+    color: "#ff5a8a",
+    eyes: "wide",
+    accessory: "tie",
+    shape: "hexagono",
+  });
+  expect((await listed())?.look).toEqual({ color: "#ff5a8a", eyes: "wide", accessory: "tie", shape: "hexagono" });
+  // A new role is news to the computer, as a new name is.
+  let relevant = false;
+  await updateAgent(
+    f.db,
+    f.owner.id,
+    f.org.id,
+    agent.id,
+    { role: "Vendas" },
+    { onResult: (r) => (relevant = r.machineRelevant) },
+  );
+  expect(relevant).toBe(true);
+  expect((await listed())?.role).toBe("Vendas");
 });
 
 test("an agent whose brain's shell runs in its CLI's own sandbox has no containers service (ADR 0169)", async () => {

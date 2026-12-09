@@ -26,8 +26,8 @@ import {
   T3_CODE_WM_CLASS,
   TERMINAL_NOTE_ENV,
   t3Code,
-  wallpaperNameSize,
 } from "../../runner/desktop-look";
+import { fitSize, textEms } from "../../runner/desktop-wallpaper";
 import { removeDirs, tempDir } from "./helpers";
 
 // Each case runs real shell scripts and waits on fake desktop processes: under a full-suite load they pass 5 s.
@@ -693,51 +693,59 @@ test("files that change come with a new LOOK_VERSION: desktops that have the loo
   // Changed the look on purpose? Bump LOOK_VERSION and put the new hash here.
   expect({ version: LOOK_VERSION, files: hash.digest("hex").slice(0, 16) }).toEqual({
     version: 11,
-    files: "f73c04290283cfb8",
+    files: "927cd3d91b6b7e51",
   });
 });
 
-test("the agent's own wallpaper where gdk-pixbuf reads SVG: the picture inside it, the name and handle over the stage", () => {
+test("the agent's own wallpaper where gdk-pixbuf reads SVG: its bot from its look, its name, handle and role", () => {
   const loader = "/usr/lib/x86_64-linux-gnu/gdk-pixbuf-2.0/2.10.0/loaders/libpixbufloader-svg.so";
   expect(lookSvg((f) => f === loader)).toBe(true);
   expect(lookSvg(() => false)).toBe(false);
   const home = "/home/ag-01a142cb";
-  const o = look({ svg: true, agent: { handle: "ada", name: 'Ada <&> "Ops"' } });
+  const bot = { role: "Atendimento <VIP>", look: { shape: "hexagono", color: "#ff5a8a", eyes: "wide" } };
+  const o = look({ svg: true, agent: { handle: "ada", name: 'Ada <&> "Ops"' }, bot });
   expect(textOf(home, o, `${XFCONF}/xfce4-desktop.xml`)).toContain(
     `<property name="last-image" type="string" value="${home}/.local/share/agentes/wallpaper.svg"/>`,
   );
   expect(paths(home, o)).not.toContain(".local/share/agentes/wallpaper.png");
   const svg = textOf(home, o, ".local/share/agentes/wallpaper.svg");
-  // The desktop's size, shown 1:1 as the picture was.
+  // The desktop's size, shown 1:1 as the picture was; the signature cut from the look's picture.
   expect(svg).toContain(`width="${DESKTOP_SIZE.width}" height="${DESKTOP_SIZE.height}"`);
   const picture = /xlink:href="data:image\/png;base64,([^"]+)"/.exec(svg)?.[1] ?? "";
   expect(Buffer.from(picture, "base64").equals(readFileSync(path.join(ASSETS, "desktop-wallpaper.png")))).toBe(true);
-  // The name is the markup's text, whatever it holds; the handle under it.
+  // The text is the markup's, whatever it holds.
   expect(svg).toContain(">Ada &lt;&amp;&gt; &quot;Ops&quot;</text>");
   expect(svg).toContain(">@ada</text>");
-  expect(svg.match(/<text /g)).toHaveLength(2);
-  // A name that is its handle isn't said twice.
-  expect(
-    textOf(home, look({ svg: true, agent: { handle: "ada", name: "" } }), ".local/share/agentes/wallpaper.svg").match(
-      /<text /g,
-    ),
-  ).toHaveLength(1);
-  // Another name, another wallpaper (and look): renamed, the desktop gets it again.
-  expect(lookId(home, o)).not.toBe(lookId(home, look({ svg: true, agent: { handle: "ada", name: "Ada" } })));
+  expect(svg).toContain(">Atendimento &lt;VIP&gt;</text>");
+  // Its bot in the color picked for it, the stage lit in it; a bot and its reflection.
+  expect(svg).toContain('fill="#ff5a8a"');
+  expect(svg).toContain("rgba(255,90,138,");
+  expect(svg.match(/viewBox="0 0 100 100"/g)).toHaveLength(2);
+  // Another look, another wallpaper (and look id): a desktop that runs gets it again.
+  expect(lookId(home, o)).not.toBe(
+    lookId(home, look({ ...o, bot: { ...bot, look: { ...bot.look, color: "#7a5cff" } } })),
+  );
+  // The team's right hand is the Doug, whatever its name: his green.
+  const doug = textOf(
+    home,
+    look({ svg: true, agent: { handle: "rh", name: "Ana" }, bot: { rightHand: true } }),
+    ".local/share/agentes/wallpaper.svg",
+  );
+  expect(doug).not.toBe(
+    textOf(home, look({ svg: true, agent: { handle: "rh", name: "Ana" } }), ".local/share/agentes/wallpaper.svg"),
+  );
   // Without the loader, the picture as it is, with no name.
   expect(paths(home, look())).toContain(".local/share/agentes/wallpaper.png");
   expect(paths(home, look())).not.toContain(".local/share/agentes/wallpaper.svg");
 });
 
-test("the wallpaper's name fits the screen: 72 px for a short one, smaller as it grows, 24 px at least", () => {
-  expect(wallpaperNameSize("Ada")).toBe(72);
-  const long = wallpaperNameSize("Assistente de Atendimento ao Cliente");
-  expect(long).toBeLessThan(72);
-  // 1120 px wide at most, as Noto Sans Bold draws it (a little over half an em a letter).
-  expect(long * 36 * 0.58).toBeLessThanOrEqual(1120);
-  expect(wallpaperNameSize("客服助理小王")).toBe(72);
-  expect(wallpaperNameSize("x".repeat(60))).toBe(32);
-  expect(wallpaperNameSize("W".repeat(200))).toBe(24);
+test("the wallpaper's name fits the screen: 88 px for a short one, smaller as it grows, 28 px at least", () => {
+  expect(fitSize("Ada", 1040, 88, 28)).toBe(88);
+  const long = fitSize("Assistente de Atendimento ao Cliente", 1040, 88, 28);
+  expect(long).toBeLessThan(88);
+  expect(long * textEms("Assistente de Atendimento ao Cliente")).toBeLessThanOrEqual(1040);
+  expect(textEms("客服助理")).toBe(4);
+  expect(fitSize("W".repeat(200), 1040, 88, 28)).toBe(28);
 });
 
 test("the theme and the dock: what the computer has (Orchis with gdk-pixbuf's SVG loader; docklike's entry and module)", () => {

@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import {
   ACCESS_LIMITS,
+  AGENT_ROLE_MAX,
   grantedTo,
   isAccountId,
   type MachineAgent,
@@ -461,6 +462,7 @@ export function parseAgents(v: unknown): MachineAgent[] {
           ...(str(look.color, 40) ? { color: str(look.color, 40) } : {}),
           ...(str(look.eyes, 40) ? { eyes: str(look.eyes, 40) } : {}),
           ...(str(look.accessory, 40) ? { accessory: str(look.accessory, 40) } : {}),
+          ...(str(look.shape, 40) ? { shape: str(look.shape, 40) } : {}),
         }
       : null;
     out.push({
@@ -468,6 +470,8 @@ export function parseAgents(v: unknown): MachineAgent[] {
       handle: str(o.handle, 64),
       name: str(o.name, 100) || str(o.handle, 64),
       ...(lookOut && Object.keys(lookOut).length ? { look: lookOut } : {}),
+      ...(str(o.role, AGENT_ROLE_MAX) ? { role: str(o.role, AGENT_ROLE_MAX) } : {}),
+      ...(o.rightHand === true ? { rightHand: true } : {}),
       ...(isAccountId(o.account) ? { account: o.account } : {}),
       ...(Array.isArray(o.accounts) && o.accounts.some(isAccountId)
         ? { accounts: o.accounts.filter(isAccountId).slice(0, 500) }

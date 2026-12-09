@@ -3037,6 +3037,8 @@ export interface MachineNetworkTransition {
   agents: string[];
 }
 export const EGRESS_PROTOCOL = 33;
+/** The longest role an `agents` frame carries (`MachineAgent.role`). */
+export const AGENT_ROLE_MAX = 120;
 
 /** An agent that uses this machine, as the `agents` frame lists it (protocol 9). */
 export interface MachineAgent {
@@ -3045,7 +3047,12 @@ export interface MachineAgent {
   name: string;
   /** A programmer, as `AgentScope.coder`: the list keeps a running desktop's dock as the requests have it. */
   coder?: boolean;
-  look?: { color?: string; eyes?: string; accessory?: string };
+  /** Its look in the app; with a `shape`, its bot is drawn as picked (its desktop's wallpaper, doug-0163). */
+  look?: { color?: string; eyes?: string; accessory?: string; shape?: string };
+  /** Its role, which a bot with no picked form is drawn from (its trade); cut to `AGENT_ROLE_MAX`. */
+  role?: string;
+  /** The team's right hand (ADR 0137) or one of its seats: its bot is the Doug, whatever its name. */
+  rightHand?: boolean;
   /** Protocol 33: language of the responsible person; absent falls back to English. */
   locale?: string;
   /** Protocol 20: the account on this machine it thinks with (system mode lends its folder to the agent's user). */

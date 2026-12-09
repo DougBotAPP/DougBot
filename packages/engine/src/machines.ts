@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import {
   ACCESS_ALLOW_PROTOCOL,
+  AGENT_ROLE_MAX,
   BROWSER_PROFILE_PROTOCOL,
   CLI_INSTALL_PROTOCOL,
   DESKTOP_PROTOCOL,
@@ -817,9 +818,9 @@ export async function machineAgents(db: Database, orgId: string, machineId: stri
       handle: a.handle,
       name: a.name,
       locale: agentLocale(a.locale),
-      ...(a.appearance
-        ? { look: { color: a.appearance.color, eyes: a.appearance.eyes, accessory: a.appearance.accessory } }
-        : {}),
+      ...lookListed(a.appearance),
+      ...(a.role.trim() ? { role: a.role.trim().slice(0, AGENT_ROLE_MAX) } : {}),
+      ...(a.builtin === RIGHT_HAND ? { rightHand: true } : {}),
       // System mode keeps an account's folder with this agent's user only while it thinks with it.
       ...(account ? { account } : {}),
       ...(extra.length > 0 ? { accounts: extra } : {}),
@@ -836,6 +837,21 @@ export async function machineAgents(db: Database, orgId: string, machineId: stri
 }
 
 type RightHandRow = NonNullable<Awaited<ReturnType<typeof rightHandRow>>>;
+
+/** An agent's look as the `agents` frame lists it: what draws its bot on its desktop's wallpaper (doug-0163). */
+const lookListed = (look: (typeof agents.$inferSelect)["appearance"]) => {
+  const shape = (look as { shape?: unknown } | null)?.shape;
+  return look
+    ? {
+        look: {
+          color: look.color,
+          eyes: look.eyes,
+          accessory: look.accessory,
+          ...(typeof shape === "string" ? { shape } : {}),
+        },
+      }
+    : {};
+};
 
 const agentLocale = (locale: string | null) => appLocale([locale], true) ?? "en";
 
@@ -856,9 +872,8 @@ const seatListed = (a: RightHandRow, seat: Awaited<ReturnType<typeof liveSeats>>
   handle: a.handle,
   name: seatName(a.name, seat),
   locale: agentLocale(seat.locale),
-  ...(a.appearance
-    ? { look: { color: a.appearance.color, eyes: a.appearance.eyes, accessory: a.appearance.accessory } }
-    : {}),
+  ...lookListed(a.appearance),
+  rightHand: true,
   // Its turns never run there (the locked chat turn is the agent's own), so its containers service is no way out.
   containers: true,
 });

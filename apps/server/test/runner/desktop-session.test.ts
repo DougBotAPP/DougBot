@@ -1476,6 +1476,22 @@ test("running desktops take a new look one after another; one renamed takes it a
   expect(t.logs).toContain(
     "the desktop of ops2 keeps its earlier look until it starts again: its home moved while it ran",
   );
+
+  // A new look in the app (the server's list says so) draws another bot on dev's wallpaper (doug-0163).
+  t.fake.files.add("/usr/lib/x86_64-linux-gnu/gdk-pixbuf-2.0/2.10.0/loaders/libpixbufloader-svg.so");
+  const dressed = { ...renamed, look: { color: "#ff5a8a", shape: "hexagono" } };
+  await next.serve([dressed, { ...ops, handle: "ops2" }]);
+  t.clock.now += 60_000;
+  await next.sweep();
+  expect(looks()).toHaveLength(4);
+  expect(looks()[3]?.argv).toEqual(
+    lookCommand(home, await lookOf(t, renamed, { svg: true, bot: { look: dressed.look } }), true).argv,
+  );
+  // The same list again changes nothing.
+  await next.serve([dressed, { ...ops, handle: "ops2" }]);
+  t.clock.now += 60_000;
+  await next.sweep();
+  expect(looks()).toHaveLength(4);
   next.close();
 });
 
