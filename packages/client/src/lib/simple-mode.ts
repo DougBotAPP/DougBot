@@ -1,5 +1,7 @@
+import { geminiLevelOf, slugLabel } from "@dougbot/providers/plans";
 import type { TFunction } from "i18next";
-import type { Agent, AiStatus, Model, OrgSummary } from "../api/types";
+import type { Agent, AgentBrain, AiStatus, Model, OrgSummary } from "../api/types";
+import { accountCardTitle } from "./ai-panel";
 import { type EffortLevel, effortOf } from "./brain-advanced";
 import { planLabel, planOfAccount } from "./no-ai";
 import { apiProviderOf, autoMakerOf, isAuto, providerLabel } from "./providers";
@@ -108,6 +110,8 @@ export type AgentSimpleBlock = (typeof AGENT_SIMPLE_BLOCKS)[number];
 /** An agent's AI said exactly: the AI, the model and the effort, each null where it isn't known or chosen. */
 export interface ExactAi {
   ai: string;
+  /** The AI's mark for `ProviderLogo` (`gemini`, `claude_code`, a plan's maker); null: Automático with none known. */
+  mark: string | null;
   /** Null: nobody chose it (Automático, a CLI's own default). */
   model: string | null;
   /** Null: an automatic model picks it, or the viewer doesn't read it (only its owner and admins load it). */
@@ -137,23 +141,72 @@ export function exactAi(
   const brain = agent.brain;
   if (brain && brain.kind !== "model") {
     const chosen = brain.model && !isAuto(brain.model) ? brain.model : null;
+    // Gemini on a computer: the level is in the slug (`gemini-4-neon-high`) and is the one that runs, so the model is
+    // named without it ("Gemini 4 Neon") and the effort is that level, not the stored one the CLI never reads.
+    const gemini = chosen && brain.kind === "antigravity" ? geminiLevelOf(chosen) : null;
+    const mark = brain.provider ?? brain.kind;
+    if (gemini) {
+      return {
+        ai: planLabel(t, planOfAccount({ kind: brain.kind, provider: brain.provider ?? null })),
+        mark,
+        model: models.find((m) => m.id === gemini.base)?.label ?? slugLabel(gemini.base),
+        effort: effortOf(brain.kind, gemini.level),
+      };
+    }
     return {
       ai: planLabel(t, planOfAccount({ kind: brain.kind, provider: brain.provider ?? null })),
-      model: chosen,
+      mark,
+      model: chosen ? (models.find((m) => m.id === chosen)?.label ?? chosen) : null,
       effort: chosen ? effortOf(brain.kind, effort) : null,
     };
   }
   const auto = isAuto(agent.model);
   const maker = brain?.maker ?? autoMakerOf(status, agent.id) ?? apiProviderOf(agent.model, models);
   const ai = maker ? providerLabel(maker) : t("brain.auto.label");
-  // "Claude Opus 5.5" beside "IA Claude" reads as "Modelo Opus 5.5": the AI is said once.
+  // "Claude Opus 5.5" beside "IA Claude" reads as "Modelo Opus 5.5": the AI is said once. A name that is only a
+  // number without it ("Gemini 4 Neon" → "4 Neon") keeps it whole.
   const full = models.find((m) => m.id === agent.model)?.label ?? agent.model;
-  const label = full.startsWith(`${ai} `) ? full.slice(ai.length + 1) : full;
+  const rest = full.startsWith(`${ai} `) ? full.slice(ai.length + 1) : null;
+  const label = rest && !/^\d/.test(rest) ? rest : full;
   return {
     ai,
+    mark: maker ?? null,
     model: auto ? null : label,
     effort: auto ? null : effortOf("model", effort),
   };
+}
+
+/** "Gemini 4 Neon · Esforço alto": the model and its effort, for a line whose logo already says the AI. */
+export function exactModelLine(t: TFunction, ai: ExactAi): string {
+  return [
+    ai.model ?? t("brain.auto.label"),
+    ai.effort ? t("simpleMode.ai.effort", { effort: t(`agentPage.work.brain.effortsLower.${ai.effort}`) }) : null,
+  ]
+    .filter((p): p is string => p !== null)
+    .join(" · ");
+}
+
+/** An email shortened to fit a row: the name before the @ and the domain's first letters ("edit@zim…"). */
+export function shortEmail(email: string): string {
+  const at = email.indexOf("@");
+  if (at < 0) return email.length > 16 ? `${email.slice(0, 15)}…` : email;
+  const name = email.slice(0, at);
+  const domain = email.slice(at + 1);
+  return `${name.length > 14 ? `${name.slice(0, 13)}…` : name}@${domain.length > 4 ? `${domain.slice(0, 3)}…` : domain}`;
+}
+
+/**
+ * The account an agent's AI runs on, as a row says it: its mark, its name with its plan ("Gemini Pro") and its email
+ * shortened; on a computer's own sign-in, that; null on an API key (the AI's row names its maker) or before it loads.
+ */
+export function brainAccount(
+  view: Pick<AgentBrain, "brain" | "account" | "accounts"> | null | undefined,
+  t: TFunction,
+): { mark: string; name: string; email: string | null } | null {
+  if (!view || view.brain === "model") return null;
+  const a = view.accounts.find((x) => x.id === view.account);
+  if (!a) return { mark: view.brain, name: t("brain.picker.ownSignIn"), email: null };
+  return { mark: a.provider ?? a.kind, name: accountCardTitle(a), email: a.email ? shortEmail(a.email) : null };
 }
 
 /** "IA Claude · Modelo Opus 5.5 · Esforço alto": the parts known, in that order. */

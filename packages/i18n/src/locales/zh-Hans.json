@@ -10180,6 +10180,7 @@
     "reportsTo": "汇报对象",
     "reportsToNobody": "无",
     "ai": "AI",
+    "account": "账号",
     "today": "今天",
     "todayNone": "今天还没有任务。",
     "doneAt": "{{time}} 完成",

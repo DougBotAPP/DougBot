@@ -10538,6 +10538,7 @@
     "reportsTo": "Berichtet an",
     "reportsToNobody": "Niemand",
     "ai": "KI",
+    "account": "Konto",
     "today": "Heute",
     "todayNone": "Heute noch nichts.",
     "doneAt": "erledigt um {{time}}",
