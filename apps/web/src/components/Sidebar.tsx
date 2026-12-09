@@ -123,6 +123,7 @@ import { useDirectory } from "@/hooks/useDirectory";
 import { agentLine, personLine, useAgentPresence, usePersonPresence } from "@/hooks/usePresence";
 import { useServerPlace } from "@/hooks/useServerPlace";
 import { useSidebarPins } from "@/hooks/useSidebarPins";
+import { type SectionId, useSidebarSections } from "@/hooks/useSidebarSections";
 import { useUnreadTitle } from "@/hooks/useUnreadTitle";
 import { useWorkspaceGroups } from "@/hooks/useWorkspaceGroups";
 import { switchAccount } from "@/lib/accounts";
@@ -134,7 +135,7 @@ import { inDesktopApp, thisMac, useWarmDesktopDmRoutes } from "@/lib/desktop";
 import { entityMenu } from "@/lib/entity-menu";
 import { markOpen } from "@/lib/perf";
 import { useKeepWithNext, useScrollEdges } from "@/lib/scroll-edges";
-import { rightHandSeen, STORAGE_KEYS, storage, storedStrings } from "@/lib/storage";
+import { rightHandSeen } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
 import { offersNewWorkspace } from "@/lib/workspaces";
 import type { SettingsSection } from "@/pages/settings-sections";
@@ -1305,47 +1306,6 @@ function CreateAgentTile({ onOpen }: { onOpen: () => void }) {
       <span className="sidebar__item-label">{t("shell.createAgent")}</span>
     </Button>
   );
-}
-
-/** The fixed sections, a channel category as `category:<id>` (ADR 0080) and a group of agents as `group:<id>` (ADR 0083). */
-type SectionId = "channels" | "agents" | "people" | `category:${string}` | `group:${string}`;
-
-/**
- * Which sidebar categories are closed, remembered in this browser for each person in each workspace. One closed by
- * default (`byDefault` false) and opened by the person is kept as `+<id>`.
- */
-function useSidebarSections(userId: string, orgId: string) {
-  const key = `${STORAGE_KEYS.sidebarSections}.${userId}.${orgId}`;
-  const [saved, setSaved] = useState(() => ({ key, closed: new Set(storedStrings(key)) }));
-  // The sidebar stays mounted when the workspace changes: that one's own state.
-  if (saved.key !== key) setSaved({ key, closed: new Set(storedStrings(key)) });
-  const change = (edit: (closed: Set<string>) => void) =>
-    setSaved((prev) => {
-      const closed = new Set(prev.closed);
-      edit(closed);
-      storage.set(prev.key, JSON.stringify([...closed]));
-      return { key: prev.key, closed };
-    });
-  const openIn = (closed: Set<string>, id: SectionId, byDefault: boolean) =>
-    closed.has(id) ? false : closed.has(`+${id}`) || byDefault;
-  const toggle = (id: SectionId, byDefault = true) =>
-    change((closed) => {
-      const open = openIn(closed, id, byDefault);
-      closed.delete(id);
-      closed.delete(`+${id}`);
-      if (open) closed.add(id);
-      else if (!byDefault) closed.add(`+${id}`);
-    });
-  /** "Fechar todas" / "Abrir todas" for the channel categories and the groups of agents. */
-  const setAll = (ids: SectionId[], open: boolean) =>
-    change((closed) => {
-      for (const id of ids) {
-        closed.delete(id);
-        closed.delete(`+${id}`);
-        closed.add(open ? `+${id}` : id);
-      }
-    });
-  return { isOpen: (id: SectionId, byDefault = true) => openIn(saved.closed, id, byDefault), toggle, setAll };
 }
 
 /**

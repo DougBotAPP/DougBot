@@ -208,3 +208,16 @@ which the server makes out (`voice.transcribe`). The phone's microphone no longe
 
 Both go through `queueVoice`. The server's `POST …/voice/dictate` stays for older builds; the phone no longer calls it.
 The web's microphone already recorded voice messages and is unchanged.
+
+## Addendum (2026-12-09): Groq is the default engine
+
+The owner chose Groq's `whisper-large-v3-turbo` as DougBot's speech engine everywhere: DougBot's own servers, the
+servers people run themselves, and the Doug Wallet, which transcribes on DougBot's server with its engines. Measured on
+one 9 s Portuguese note: Groq answered in 0.3 to 0.4 s and, with the workspace's names as its prompt, wrote them right;
+ElevenLabs' Scribe v2 took 0.5 s with the names right and costs about six times more ($0.04 against about $0.25 an
+audio hour with key terms); Qwen Audio 3.1 ASR through Empirio Labs cost $0.014 an hour but took 6 to 11 s and took no
+names ("Junin" came back "Juninho").
+
+So `SPEECH_KEY_PROVIDERS` lists Groq first: with `SPEECH_ENGINES` empty, a server with Groq's key and others tries
+Groq first, and the owner's picker in Settings › Voz offers it first. DougBot's own server sets
+`SPEECH_ENGINES=groq,elevenlabs`, ElevenLabs taking a recording Groq refuses or can't take.

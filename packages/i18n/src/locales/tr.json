@@ -38,6 +38,13 @@
     "updateShowAll": "Tümünü göster ({{count}})",
     "updateShowLess": "Daha az göster",
     "updateLater": "Sonra",
+    "appUpdateTitle": "DougBot {{version}} geldi",
+    "appUpdateBody": "Saniyeler içinde güncellenir ve kaldığınız yerde yeniden açılır.",
+    "appUpdateNow": "Şimdi güncelle",
+    "appUpdateProgress": "İndiriliyor · %{{percent}}",
+    "appUpdateProgressSize": "İndiriliyor · {{size}} MB",
+    "appUpdateReopening": "DougBot yeniden açılıyor…",
+    "appUpdateFailed": "Güncelleme indirilemedi. İnternetinizi kontrol edip tekrar deneyin.",
     "copy": "Kopyala",
     "copied": "Kopyalandı",
     "code": "Kod",
@@ -1018,6 +1025,10 @@
       "members": "Ajanlar ve gruplar",
       "find": "Sohbet ara",
       "inOther": "{{name}} içinde"
+    },
+    "sectors": {
+      "rest": "Diğer sohbetler",
+      "edit": "Bölümleri düzenle"
     },
     "review": {
       "video": "Video",

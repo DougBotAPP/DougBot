@@ -38,6 +38,13 @@
     "updateShowAll": "Pokaż wszystkie ({{count}})",
     "updateShowLess": "Pokaż mniej",
     "updateLater": "Później",
+    "appUpdateTitle": "DougBot {{version}} już jest",
+    "appUpdateBody": "Aktualizuje się w kilka sekund i otwiera tam, gdzie skończyłeś.",
+    "appUpdateNow": "Aktualizuj teraz",
+    "appUpdateProgress": "Pobieranie · {{percent}}%",
+    "appUpdateProgressSize": "Pobieranie · {{size}} MB",
+    "appUpdateReopening": "Ponowne otwieranie DougBota…",
+    "appUpdateFailed": "Nie udało się pobrać aktualizacji. Sprawdź połączenie i spróbuj ponownie.",
     "copy": "Kopiuj",
     "copied": "Skopiowano",
     "code": "Kod",
@@ -1081,6 +1088,10 @@
       "members": "Agenci i grupy",
       "find": "Szukaj rozmowy",
       "inOther": "W {{name}}"
+    },
+    "sectors": {
+      "rest": "Inne rozmowy",
+      "edit": "Edytuj działy"
     },
     "review": {
       "video": "Wideo",

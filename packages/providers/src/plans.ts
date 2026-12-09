@@ -597,6 +597,24 @@ export const isOpencodeFreeModel = (id: string) =>
   /^opencode\/[\w.-]+-free$/.test(id) || OPENCODE_FREE_MODELS.some((m) => m.id === id);
 
 /**
+ * The providers an OpenCode key reaches in its CLI: Zen (`opencode/`) and Go (`opencode-go/`). `opencode models` on a
+ * computer also lists every provider its environment or config shows (Cloudflare's, Anthropic's through an env key…),
+ * but a turn on an OpenCode account carries none of those sign-ins (ADR 0041), so such a model only ever answered
+ * "provider authentication required", which read as a sign-in to redo.
+ */
+export const OPENCODE_KEY_PROVIDERS = ["opencode", "opencode-go"] as const;
+
+/** Whether an OpenCode key can think with a `provider/model` id. */
+export const opencodeKeyReaches = (id: string) =>
+  OPENCODE_KEY_PROVIDERS.some((provider) => id.startsWith(`${provider}/`));
+
+/**
+ * The model of an OpenCode key's or free tier's turn when the agent chose none: left to the CLI, OpenCode 2 picked a
+ * model of any provider it lists, one the turn can't reach or one closed in the person's country.
+ */
+export const OPENCODE_DEFAULT_MODEL = "opencode/big-pickle";
+
+/**
  * A cheap model that thinks better as OpenCode's CLI session on the agent's computer than through the API
  * (docs/adr/doug-0109-cheap-models-lab-path.md): the names the catalog, the aggregators and a workspace's own endpoint
  * give it, and the free model OpenCode serves for it. Only models measured on that path are listed: a model joins by

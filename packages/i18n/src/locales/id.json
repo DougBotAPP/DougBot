@@ -38,6 +38,13 @@
     "updateShowAll": "Tampilkan semua {{count}}",
     "updateShowLess": "Tampilkan lebih sedikit",
     "updateLater": "Nanti",
+    "appUpdateTitle": "DougBot {{version}} sudah hadir",
+    "appUpdateBody": "Diperbarui dalam hitungan detik dan terbuka lagi di tempat terakhir Anda.",
+    "appUpdateNow": "Perbarui sekarang",
+    "appUpdateProgress": "Mengunduh · {{percent}}%",
+    "appUpdateProgressSize": "Mengunduh · {{size}} MB",
+    "appUpdateReopening": "Membuka ulang DougBot…",
+    "appUpdateFailed": "Pembaruan tidak terunduh. Periksa internet Anda lalu coba lagi.",
     "copy": "Salin",
     "copied": "Disalin",
     "code": "Kode",
@@ -990,6 +997,10 @@
       "members": "Agen dan grup",
       "find": "Cari percakapan",
       "inOther": "Di {{name}}"
+    },
+    "sectors": {
+      "rest": "Percakapan lain",
+      "edit": "Ubah sektor"
     },
     "review": {
       "video": "Video",

@@ -46,6 +46,13 @@ export const ptBRBoot = {
     updateShowAll: "Mostrar todas as {{count}}",
     updateShowLess: "Mostrar menos",
     updateLater: "Depois",
+    appUpdateTitle: "DougBot {{version}} chegou",
+    appUpdateBody: "Atualiza em segundos e reabre onde você estava.",
+    appUpdateNow: "Atualizar agora",
+    appUpdateProgress: "Baixando · {{percent}}%",
+    appUpdateProgressSize: "Baixando · {{size}} MB",
+    appUpdateReopening: "Reabrindo o DougBot…",
+    appUpdateFailed: "A atualização não baixou. Confira a internet e tente de novo.",
     copy: "Copiar",
     copied: "Copiado",
     code: "Código",
@@ -1063,6 +1070,11 @@ export const ptBRBoot = {
       members: "Agentes e grupos",
       find: "Buscar conversa",
       inOther: "Em {{name}}",
+    },
+    /** The team's sectors in the conversations (issue #486): the part of every other conversation, and the way to the sectors. */
+    sectors: {
+      rest: "Outras conversas",
+      edit: "Editar setores",
     },
     review: {
       video: "Vídeo",

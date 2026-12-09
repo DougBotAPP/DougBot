@@ -170,6 +170,8 @@
     "plusHour": "+1 час",
     "updateTitle": "Доступна версия {{version}}",
     "updateSee": "Что нового",
+    "updateNoticeTitle": "Вышел DougBot {{version}}",
+    "updateNoticeBody": "Откройте DougBot, чтобы обновиться за секунды.",
     "requiredTitle": "Обновите, чтобы продолжить",
     "requiredBody": "Эта версия приложения слишком старая для сервера.",
     "refusedTitle": "{{org}}: этот {{device}} отключён",

@@ -38,6 +38,13 @@
     "updateShowAll": "显示全部 {{count}} 条",
     "updateShowLess": "收起",
     "updateLater": "稍后",
+    "appUpdateTitle": "DougBot {{version}} 来了",
+    "appUpdateBody": "几秒即可完成更新，并在你离开的地方重新打开。",
+    "appUpdateNow": "立即更新",
+    "appUpdateProgress": "正在下载 · {{percent}}%",
+    "appUpdateProgressSize": "正在下载 · {{size}} MB",
+    "appUpdateReopening": "正在重新打开 DougBot…",
+    "appUpdateFailed": "更新未能下载。请检查网络后重试。",
     "copy": "复制",
     "copied": "已复制",
     "code": "代码",
@@ -993,6 +1000,10 @@
       "members": "智能体和群组",
       "find": "搜索对话",
       "inOther": "在 {{name}} 中"
+    },
+    "sectors": {
+      "rest": "其他会话",
+      "edit": "编辑部门"
     },
     "review": {
       "video": "视频",

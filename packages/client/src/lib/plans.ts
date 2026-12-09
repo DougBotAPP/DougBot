@@ -3,6 +3,7 @@ import {
   type CodingPlan,
   claudeCodeModel,
   GEMINI_ENTERPRISE_PROVIDER,
+  opencodeKeyReaches,
   type PlanModel,
   planModel,
   planModelValue,
@@ -37,8 +38,8 @@ export const opencodeGoModel = (id: string) => `opencode-go/${id}`;
 /**
  * A computer brain's model choices (web and phone): every model of the account's coding plan, each by its alias
  * where it has one (`planModelValue`), else the brain's own (`models`: Claude's aliases, Codex's, what the computer's
- * CLI lists). An OpenCode key (`provider` `zen`) adds OpenCode Go's models: the computer lists its CLI's models with
- * no key, OpenCode's free tier alone, so a Go model a key pays for would never show.
+ * CLI lists). An OpenCode key (`provider` `zen`) keeps only OpenCode's own of those and adds OpenCode Go's models: the
+ * computer lists its CLI's models with no key, so a Go model a key pays for would never show.
  */
 export function brainModelChoices(
   plan: CodingPlan | undefined,
@@ -53,8 +54,10 @@ export function brainModelChoices(
     ...(free ? { free } : {}),
   }));
   if (provider !== "zen") return own;
+  // The key's turn reaches OpenCode's providers alone: what the computer lists of any other provider never answers it.
+  const reached = own.filter((m) => opencodeKeyReaches(m.value));
   const go = (planOf("opencode")?.claudeCode.models ?? []).map((m) => planChoice(m, opencodeGoModel(m.id)));
-  return [...own, ...go.filter((m) => !own.some((o) => o.value === m.value))];
+  return [...reached, ...go.filter((m) => !reached.some((o) => o.value === m.value))];
 }
 
 /**

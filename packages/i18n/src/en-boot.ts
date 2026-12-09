@@ -43,6 +43,13 @@ export const enBoot = {
     updateShowAll: "Show all {{count}}",
     updateShowLess: "Show less",
     updateLater: "Later",
+    appUpdateTitle: "DougBot {{version}} is here",
+    appUpdateBody: "Updates in seconds and reopens right where you were.",
+    appUpdateNow: "Update now",
+    appUpdateProgress: "Downloading · {{percent}}%",
+    appUpdateProgressSize: "Downloading · {{size}} MB",
+    appUpdateReopening: "Reopening DougBot…",
+    appUpdateFailed: "The update didn't download. Check your internet and try again.",
     copy: "Copy",
     copied: "Copied",
     code: "Code",
@@ -1076,6 +1083,11 @@ export const enBoot = {
       members: "Agents and groups",
       find: "Search conversations",
       inOther: "In {{name}}",
+    },
+    /** The team's sectors in the conversations (issue #486): the part of every other conversation, and the way to the sectors. */
+    sectors: {
+      rest: "Other conversations",
+      edit: "Edit sectors",
     },
     review: {
       video: "Video",

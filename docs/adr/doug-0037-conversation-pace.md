@@ -38,8 +38,10 @@ in the same turn, the request being the go-ahead for every step, and to answer a
 server). On a new run started by a person's message, outside small talk, background work, long work and agents' own
 DMs, a calibrated judge (Jev, `kind: "quick_ack"`, `calibrated: true`) is asked beside the run's start whether the
 message asks for work: looking something up, using a tool, making or changing something, several steps. At 0.6 or
-more within 1.2 s, the agent posts a line from a fixed list, in the person's app language (else what their message looks
-like), never the line it said last. No model writes it and nothing waits for it: a judge that answers after the run's
+more within 1.2 s, the agent posts a line from fixed lists, in the person's app language (else what their message looks
+like), never the line it said last. The list is the one for what the message asks, read in code from its words
+(`ackKind`: where, how, another question, give me, look, find, fix, make, change, send, read, or none of these), so
+"onde eu pego a chave?" hears "Vou ver onde fica isso." and never "Bora, já faço." (addendum 2026-12-09). No model writes it and nothing waits for it: a judge that answers after the run's
 first model call has started posts nothing, and one message that started several runs gets no line (two agents would
 both say it).
 

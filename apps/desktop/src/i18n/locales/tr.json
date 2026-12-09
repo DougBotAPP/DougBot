@@ -164,6 +164,8 @@
     "plusHour": "+1 saat",
     "updateTitle": "{{version}} sürümü hazır",
     "updateSee": "Yenilikleri gör",
+    "updateNoticeTitle": "DougBot {{version}} geldi",
+    "updateNoticeBody": "Saniyeler içinde güncellemek için DougBot'u açın.",
     "requiredTitle": "Devam etmek için güncelleyin",
     "requiredBody": "Uygulamanın bu sürümü sunucu için çok eski.",
     "refusedTitle": "{{org}}, bu {{device}} ile bağlantıyı kesti",

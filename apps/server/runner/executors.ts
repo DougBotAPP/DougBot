@@ -12,7 +12,7 @@ import {
   type RunnerExecutorInfo,
   type RunnerInfo,
 } from "@dougbot/adapters/machine-protocol";
-import { isOpencodeFreeModel, OPENCODE_FREE_MODELS } from "@dougbot/providers/plans";
+import { isOpencodeFreeModel, OPENCODE_FREE_MODELS, opencodeKeyReaches } from "@dougbot/providers/plans";
 import { readSmallJson, writeJson } from "./json-file";
 import { usualDirs } from "./login-path";
 import { SHARED_BIN_ENV } from "./shared-folder";
@@ -568,9 +568,10 @@ export function parseOpencodeModels(output: string): CursorModelInfo[] {
     if (!/^[\w.-]{1,40}\/[\w.:-]{1,79}$/.test(id) || id.length > 80 || out.some((x) => x.id === id)) continue;
     const label = OPENCODE_FREE_MODELS.find((m) => m.id === id)?.label;
     out.push({ id, ...(label ? { label } : {}), ...(isOpencodeFreeModel(id) ? { free: true } : {}) });
-    if (out.length >= 60) break;
   }
-  return out;
+  // OpenCode's own models first: OpenCode 2 lists the providers alphabetically, and a computer whose environment shows
+  // one with a hundred models (Cloudflare's) would otherwise fill the 60 with it and leave OpenCode's out.
+  return out.sort((a, b) => Number(opencodeKeyReaches(b.id)) - Number(opencodeKeyReaches(a.id))).slice(0, 60);
 }
 
 /**

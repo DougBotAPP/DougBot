@@ -12515,6 +12515,164 @@ html:not([data-pointer]) .ac-setmore__toggle:focus-visible {
   cursor: pointer;
 }
 
+/* The desktop app's own new version (apps/web AppUpdateCard): the toast's glass with a lime glow under it, the Doug
+   rising over its top edge (`DougSide`, 60 by 44, his head clipped by the card's edge), the version, a line, what it
+   brings, then Atualizar agora and Depois, or the download's meter. Only the brand's greens, white and silver move:
+   a light runs once round the rim as it arrives, and one sweeps the meter while it fills. */
+.ac-appup {
+  --appup-lime: var(--db-verde-acento, var(--ok));
+  position: relative;
+  width: min(400px, calc(100vw - 32px));
+  box-shadow:
+    var(--e3),
+    0 24px 56px -24px color-mix(in srgb, var(--appup-lime) 55%, transparent);
+}
+.ac-appup__doug {
+  position: absolute;
+  inset-block-end: 100%;
+  inset-inline-end: var(--space-6);
+  display: block;
+  line-height: 0;
+  pointer-events: none;
+}
+.ac-appup__body {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-block: var(--toast-line-pad);
+}
+.ac-appup__head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.ac-appup__title {
+  font-size: 15px;
+  overflow-wrap: break-word;
+}
+.ac-appup__line {
+  font-size: 13.5px;
+  line-height: 18px;
+  color: var(--muted);
+}
+.ac-appup[data-stage="failed"] .ac-appup__line {
+  color: var(--ink);
+}
+/* As tall as the buttons it takes the place of, so the card keeps its height. */
+.ac-appup__progress {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: var(--toast-button);
+}
+.ac-appup__meter {
+  position: relative;
+  height: 6px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+.ac-appup__fill {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--appup-lime) 70%, transparent), var(--appup-lime));
+  transition: inline-size 240ms var(--out);
+}
+/* No size known yet: a lime stretch glides across instead of a percent. */
+.ac-appup__meter:not([data-known]) .ac-appup__fill {
+  inline-size: 36%;
+}
+.ac-appup__step {
+  font-size: 12.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* Once round the rim as it arrives: a lime and silver light, masked to the 1 px border. */
+  .ac-appup::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    padding: 1px;
+    border-radius: inherit;
+    background:
+      linear-gradient(
+        115deg,
+        transparent 30%,
+        color-mix(in srgb, var(--appup-lime) 85%, transparent) 46%,
+        color-mix(in srgb, #ffffff 80%, transparent) 50%,
+        color-mix(in srgb, #c9ced6 70%, transparent) 54%,
+        transparent 70%
+      )
+      0 0 / 300% 100% no-repeat;
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+    pointer-events: none;
+    opacity: 0;
+    animation: ac-appup-rim 1800ms var(--out) 260ms 1 both;
+  }
+  /* A light sweeps the meter while it fills. */
+  .ac-appup__fill::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, #ffffff 65%, transparent), transparent);
+    transform: translateX(-100%);
+    animation: ac-appup-sheen 1400ms linear infinite;
+  }
+  .ac-appup__meter:not([data-known]) .ac-appup__fill {
+    animation: ac-appup-glide 1300ms var(--out) infinite alternate;
+  }
+  .ac-appup[data-stage="reopening"] .ac-appup__fill {
+    animation: ac-appup-breathe 1200ms ease-in-out infinite alternate;
+  }
+}
+@keyframes ac-appup-rim {
+  0% {
+    opacity: 0;
+    background-position: 100% 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    background-position: 0 0;
+  }
+}
+@keyframes ac-appup-sheen {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes ac-appup-glide {
+  from {
+    transform: translateX(-10%);
+  }
+  to {
+    transform: translateX(190%);
+  }
+}
+@keyframes ac-appup-breathe {
+  to {
+    opacity: 0.6;
+  }
+}
+
 /* ── Agents asking agents ── */
 /* What was asked and answered, opened in place under the pair row or in the panel. */
 .ac-consult__body {
