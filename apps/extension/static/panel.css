@@ -303,6 +303,7 @@ select:focus-visible {
 
 /* ── The head: the agent as the app's header pill, the app beside it ── */
 .head {
+  container-type: inline-size;
   position: relative;
   display: flex;
   align-items: center;
@@ -352,7 +353,9 @@ select:focus-visible {
 }
 .who-pick__name {
   min-width: 0;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .who-pick > .icon {
   flex: none;
@@ -410,19 +413,31 @@ select:focus-visible {
   height: 56px;
   font-size: 24px;
 }
-/* The agent's AI under its name: the maker's mark and the model in a quiet line, the picker on a click. */
+.head__ws {
+  max-width: 100%;
+  font: 500 12px / 16px var(--db-f-texto);
+  color: var(--vd-ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The agent's AI as a pill in the head: the maker's mark, the model, its effort quieter; the picker on a click. */
 .model-pick {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   min-width: 0;
-  max-width: 100%;
-  height: 16px;
-  padding: 0;
+  flex: 0 1 auto;
+  height: 32px;
+  margin-left: auto;
+  padding: 0 10px;
   border: 0;
-  background: none;
-  color: var(--vd-ink-2);
-  font: 500 12px / 16px var(--db-f-texto);
+  border-radius: 10px;
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+  color: var(--vd-ink);
+  font: 600 12px / 16px var(--db-f-texto);
+  white-space: nowrap;
   cursor: pointer;
 }
 .model-pick[hidden] {
@@ -431,19 +446,58 @@ select:focus-visible {
 .model-pick:disabled {
   cursor: default;
 }
-.model-pick:not(:disabled):hover {
-  color: var(--vd-ink);
+.model-pick:not(:disabled):hover,
+.model-pick[aria-expanded="true"] {
+  background: var(--vd-pill-hover);
 }
-.model-pick__words {
+.model-pick__model {
   min-width: 0;
-  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.model-pick__effort {
+  flex: none;
+  color: var(--vd-ink-2);
+  font-weight: 500;
+}
+.model-pick > .icon--down {
+  flex: none;
+  color: var(--vd-ink-3);
+}
+.model-pick + .head__acts {
+  margin-left: 0;
+}
+.head__who {
+  flex: 0 4 auto;
+  min-width: 64px;
+}
+/* The name keeps its room first: the AI pill gives way before it (its model's words, then its effort). */
+.model-pick {
+  flex: 0 1 auto;
+  min-width: 52px;
+}
+.head__acts {
+  flex: none;
+}
+/* A narrow panel: the pill's chevron goes first, then its second word (the title keeps it), never the model. */
+@container (max-width: 440px) {
+  .head {
+    gap: 8px;
+    padding-left: 12px;
+  }
+  .model-pick > .icon--down {
+    display: none;
+  }
+}
+@container (max-width: 420px) {
+  .model-pick__effort {
+    display: none;
+  }
+}
 .logo {
   flex: none;
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
 }
 /* The head's actions, right: Nova sessão, Sessões anteriores, the app. Glyph boxes 8 apart (ui-polish rule 8). */
 .head__acts {
@@ -1309,4 +1363,124 @@ button.icon-btn:hover {
   font-size: 12px;
   text-align: center;
   color: var(--vd-ink-2);
+}
+
+/* Connecting: the Doug floats and its glow breathes, three dots after the words; still under reduced motion. */
+.connecting {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  padding: 24px;
+}
+.connecting__face {
+  display: inline-flex;
+  border-radius: 22px;
+  animation:
+    connecting-float 2.4s var(--ease) infinite,
+    connecting-glow 2.4s var(--ease) infinite;
+}
+.connecting__face > img {
+  display: block;
+  width: 72px;
+  height: 72px;
+  border-radius: 22px;
+}
+.connecting__text {
+  display: inline-flex;
+  align-items: baseline;
+  margin: 0;
+  font-size: 14px;
+  color: var(--vd-ink-2);
+}
+.connecting__dots {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: 4px;
+}
+.connecting__dots > i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: connecting-dot 1.2s ease-in-out infinite;
+}
+.connecting__dots > i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.connecting__dots > i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes connecting-float {
+  50% {
+    transform: translateY(-6px);
+  }
+}
+@keyframes connecting-glow {
+  0%,
+  100% {
+    box-shadow: 0 8px 24px rgba(197, 255, 82, 0.12);
+  }
+  50% {
+    box-shadow: 0 14px 36px rgba(197, 255, 82, 0.38);
+  }
+}
+@keyframes connecting-dot {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .connecting__face,
+  .connecting__dots > i {
+    animation: none;
+  }
+}
+/* A switch at the end of a menu row (Modo claro). */
+.switch {
+  position: relative;
+  flex: none;
+  width: 32px;
+  height: 20px;
+  margin-left: auto;
+  border-radius: 10px;
+  background: var(--vd-hair-2, rgba(127, 127, 127, 0.3));
+  transition: background 0.15s var(--ease);
+}
+.switch__knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  transition: transform 0.15s var(--ease);
+}
+.switch[data-on="true"] {
+  background: var(--vd-accent);
+}
+.switch[data-on="true"] > .switch__knob {
+  transform: translateX(12px);
+}
+.menu--more {
+  width: max-content;
+  min-width: 200px;
+  max-width: calc(100vw - 24px);
+}
+.menu--more .menu__row > .icon:first-child {
+  flex: none;
+  color: var(--vd-ink-2);
+}
+.menu--more .menu__row > .icon--right {
+  flex: none;
+  margin-left: auto;
+  color: var(--vd-ink-3);
 }

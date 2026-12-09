@@ -177,6 +177,7 @@ async function pushPageStatus(
   payload:
     | { mode: "working"; agentName: string; statusText?: string; stopText?: string }
     | { mode: "approval"; agentName: string; label: string; approveText: string; declineText: string }
+    | { mode: "cursor"; x: number; y: number; label: string }
     | { mode: "clear" },
 ) {
   if (payload.mode === "clear") {
@@ -598,6 +599,7 @@ chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
       const payload = msg.payload as
         | { mode: "working"; agentName: string; statusText?: string; stopText?: string }
         | { mode: "approval"; agentName: string; label: string; approveText: string; declineText: string }
+        | { mode: "cursor"; x: number; y: number; label: string }
         | { mode: "clear" };
       await pushPageStatus(tabId, payload);
       return { ok: true };

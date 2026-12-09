@@ -21,6 +21,19 @@ const PATHS = {
   settings: ["M4 7h9", "M17 7h3", "M4 17h3", "M11 17h9", "M15 5v4", "M9 15v4"],
   mic: ["M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Z", "M6 11a6 6 0 0 0 12 0", "M12 17v3.5"],
   close: ["M7 7l10 10", "M17 7 7 17"],
+  more: ["M6 12h.01", "M12 12h.01", "M18 12h.01"],
+  back: ["M14 7l-5 5 5 5"],
+  sun: [
+    "M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z",
+    "M12 3v1.5",
+    "M12 19.5V21",
+    "M3 12h1.5",
+    "M19.5 12H21",
+    "M5.6 5.6l1.1 1.1",
+    "M17.3 17.3l1.1 1.1",
+    "M5.6 18.4l1.1-1.1",
+    "M17.3 6.7l1.1-1.1",
+  ],
   // "Nova sessão": the app's pencil on a page.
   compose: [
     "M12 5H6.5A1.5 1.5 0 0 0 5 6.5v11A1.5 1.5 0 0 0 6.5 19h11a1.5 1.5 0 0 0 1.5-1.5V12",
@@ -55,7 +68,8 @@ export function icon(name: IconName, size = 16): SVGSVGElement {
   }
   svg.setAttribute("fill", "none");
   svg.setAttribute("stroke", "currentColor");
-  svg.setAttribute("stroke-width", "1.8");
+  // The "···" dots are round caps of a zero-length line: drawn thicker so they read as dots.
+  svg.setAttribute("stroke-width", name === "more" ? "3" : "1.8");
   svg.setAttribute("stroke-linecap", "round");
   svg.setAttribute("stroke-linejoin", "round");
   for (const d of PATHS[name]) {

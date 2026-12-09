@@ -669,5 +669,43 @@
   },
   "panelApiModels": {
     "message": "Modelos por API"
+  },
+  "panelMore": {
+    "message": "Mais"
+  },
+  "panelExtensionSettings": {
+    "message": "Configurações da extensão"
+  },
+  "panelLanguage": {
+    "message": "Idioma"
+  },
+  "panelLanguageAuto": {
+    "message": "O do navegador"
+  },
+  "panelLightMode": {
+    "message": "Modo claro"
+  },
+  "panelConnecting": {
+    "message": "Conectando ao $HOST$",
+    "placeholders": {
+      "host": {
+        "content": "$1"
+      }
+    }
+  },
+  "panelModelAutoShort": {
+    "message": "Auto"
+  },
+  "cursorClick": {
+    "message": "Clicando"
+  },
+  "cursorHover": {
+    "message": "Apontando"
+  },
+  "cursorFill": {
+    "message": "Preenchendo"
+  },
+  "cursorType": {
+    "message": "Digitando"
   }
 }

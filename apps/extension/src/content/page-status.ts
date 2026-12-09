@@ -26,6 +26,7 @@ type PageStatusPayload =
       approveText: string;
       declineText: string;
     }
+  | { __dougbotPageStatus: 1; mode: "cursor"; x: number; y: number; label: string }
   | { __dougbotPageStatus: 1; mode: "clear" };
 
 (() => {
@@ -434,6 +435,66 @@ type PageStatusPayload =
     vignette = null;
   }
 
+  // ── The agent's cursor: a Doug-green arrow with what it is doing, gliding to each point before the click lands ──
+  // Its own top-layer host, closed and click-through, so the page can't restyle it and the click goes to the page.
+  let cursorHost: HTMLElement | null = null;
+  let cursorBox: HTMLElement | null = null;
+  let cursorWords: HTMLElement | null = null;
+  let cursorFade: ReturnType<typeof setTimeout> | undefined;
+
+  function showCursor(x: number, y: number, label: string) {
+    if (!cursorHost?.isConnected) {
+      cursorHost = document.createElement("dougbot-cursor");
+      cursorHost.setAttribute("popover", "manual");
+      cursorHost.style.cssText =
+        "all:initial;position:fixed;inset:0;width:100vw;height:100vh;margin:0;padding:0;border:0;background:transparent;overflow:visible;pointer-events:none;z-index:2147483647;";
+      const root = cursorHost.attachShadow({ mode: "closed" });
+      const style = document.createElement("style");
+      style.textContent = `
+        .c { position: fixed; left: 0; top: 0; display: flex; align-items: flex-start; gap: 2px; opacity: 0;
+          transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease; will-change: transform; }
+        .c.on { opacity: 1; }
+        .c svg { width: 34px; height: 34px; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.35)); }
+        .w { margin-top: 24px; margin-left: -6px; padding: 5px 10px; border-radius: 999px; background: #0d0e0c; color: #fff;
+          font: 600 12px/16px system-ui, -apple-system, "Segoe UI", sans-serif; white-space: nowrap;
+          box-shadow: 0 0 0 1px rgba(${GREEN}, 0.55), 0 4px 14px rgba(0,0,0,0.3); }
+        @media (prefers-reduced-motion: reduce) { .c { transition: opacity 0.2s ease; } }
+      `;
+      cursorBox = document.createElement("div");
+      cursorBox.className = "c";
+      cursorBox.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3l15 7.2-6.4 1.9L9.8 18.6Z" fill="rgb(${GREEN})" stroke="#0d0e0c" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
+      cursorWords = document.createElement("span");
+      cursorWords.className = "w";
+      cursorBox.append(cursorWords);
+      root.append(style, cursorBox);
+      document.documentElement.append(cursorHost);
+      cursorBox.style.transform = `translate(${Math.round(window.innerWidth / 2)}px, ${Math.round(window.innerHeight / 2)}px)`;
+    }
+    try {
+      cursorHost.showPopover?.();
+    } catch {
+      // Already shown.
+    }
+    if (cursorWords) cursorWords.textContent = label;
+    const box = cursorBox;
+    if (!box) return;
+    // The tip of the arrow on the point.
+    requestAnimationFrame(() => {
+      box.classList.add("on");
+      box.style.transform = `translate(${Math.round(x - 4)}px, ${Math.round(y - 3)}px)`;
+    });
+    clearTimeout(cursorFade);
+    cursorFade = setTimeout(() => box.classList.remove("on"), 5000);
+  }
+
+  function hideCursor() {
+    clearTimeout(cursorFade);
+    cursorHost?.remove();
+    cursorHost = null;
+    cursorBox = null;
+    cursorWords = null;
+  }
+
   chrome.runtime.onMessage.addListener((raw) => {
     if (!raw || typeof raw !== "object") return;
     const msg = raw as Partial<PageStatusPayload>;
@@ -451,7 +512,15 @@ type PageStatusPayload =
         typeof msg.approveText === "string" ? msg.approveText : "Approve",
         typeof msg.declineText === "string" ? msg.declineText : "No",
       );
+    } else if (
+      msg.mode === "cursor" &&
+      typeof msg.x === "number" &&
+      typeof msg.y === "number" &&
+      typeof msg.label === "string"
+    ) {
+      showCursor(msg.x, msg.y, msg.label.slice(0, 60));
     } else if (msg.mode === "clear") {
+      hideCursor();
       unmount();
     }
   });

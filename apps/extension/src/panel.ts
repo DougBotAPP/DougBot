@@ -25,10 +25,11 @@ import {
   setBrain,
 } from "./api";
 import { icon } from "./icons";
+import { LANG_KEY, languageOf, loadLanguage, reloadOnLanguageChange } from "./lang";
 import { type Live, type LiveEvent, openLive } from "./live";
 import { renderMarkdown } from "./markdown";
 import { cleanAnnotations, cleanViewport, originPattern, PAGE_MAX, type PageAnnotation, tabInfo } from "./protocol";
-import { el, followTheme, SERVER_KEY, savedServer, setupForm, t } from "./setup";
+import { el, followTheme, SERVER_KEY, savedServer, setupForm, THEME_KEY, t } from "./setup";
 import { clock, type Recorder, startRecording, VOICE_MAX_MS } from "./voice";
 import { X_ORIGINS, X_REPLY_KEY, type XReplySent } from "./x-replies";
 
@@ -42,6 +43,8 @@ import { X_ORIGINS, X_REPLY_KEY, type XReplySent } from "./x-replies";
 
 const root = document.getElementById("root") as HTMLElement;
 document.documentElement.lang = chrome.i18n.getUILanguage();
+await loadLanguage();
+reloadOnLanguageChange();
 followTheme();
 
 /** The tab this panel belongs to (`panel.html?tab=<id>`, background.ts). */
@@ -86,6 +89,7 @@ async function start() {
     if (seq === startSeq) show(setupForm(server, () => void start()));
     return;
   }
+  if (!root.querySelector(".head")) show(connecting(server));
   const session = await signedIn(server);
   if (seq !== startSeq) return;
   if (session === "offline") return showOffline(server);
@@ -108,6 +112,25 @@ async function signedIn(origin: string): Promise<boolean | "offline"> {
 }
 
 const host = (url: string) => new URL(url).host;
+
+/** While the panel reaches the server and opens the conversation: the Doug breathing, and where it is going. */
+function connecting(server: string): HTMLElement {
+  return el(
+    "div",
+    { className: "connecting", role: "status" },
+    el(
+      "span",
+      { className: "connecting__face" },
+      el("img", { src: "icons/icon-128.png", alt: "", width: 72, height: 72, decoding: "async" }),
+    ),
+    el(
+      "p",
+      { className: "connecting__text" },
+      t("panelConnecting", host(server)),
+      el("span", { className: "connecting__dots", ariaHidden: "true" }, el("i"), el("i"), el("i")),
+    ),
+  );
+}
 
 function changeServer(server: string | null) {
   return el(
@@ -344,22 +367,21 @@ function drawShell(orgs: Org[], org: Org, list: Agent[]) {
   who.onclick = () => showMenu(who, agentMenu(orgs, org, list), "left");
   ui.whoName = who.querySelector(".who-pick__name");
   ui.modelPick = el("button", { type: "button", className: "model-pick", hidden: true } as Partial<HTMLButtonElement>);
-  // The app's conversation head, small: the face, the name over the AI it thinks with, the actions on the right.
+  // The app's conversation head, small: the face, the name over its workspace, the AI as a pill, the actions.
   const head = el(
     "header",
     { className: "head" },
     el("span", { className: "head__face" }, ui.headFace),
-    el("div", { className: "head__who" }, who, ui.modelPick),
+    el("div", { className: "head__who" }, who, el("span", { className: "head__ws" }, org.name)),
+    ui.modelPick,
   );
   void drawModelPick();
-  const openApp = el("a", { className: "head__open", target: "_blank", title: t("panelOpenApp") }, icon("open", 16));
-  openApp.setAttribute("aria-label", t("panelOpenApp"));
-  openApp.addEventListener("click", (e) => {
-    e.preventDefault();
-    if (api && orgId)
-      void chrome.tabs.create({ url: `${api.origin}/org/${orgId}${channelId ? `/c/${channelId}` : ""}` });
-  });
-  head.append(el("span", { className: "head__acts" }, ...sessionButtons(), openApp));
+  const more = el("button", { type: "button", className: "head__btn", title: t("panelMore") }, icon("more", 18));
+  more.setAttribute("aria-label", t("panelMore"));
+  more.setAttribute("aria-haspopup", "menu");
+  more.setAttribute("aria-expanded", "false");
+  more.onclick = () => showMenu(more, moreMenu(), "right");
+  head.append(el("span", { className: "head__acts" }, ...sessionButtons(), more));
 
   ui.list = el("div", { className: "chat" });
   ui.list.setAttribute("aria-live", "polite");
@@ -539,17 +561,20 @@ async function drawModelPick() {
   if (agent !== a) return;
   const words = aiWords(brain, a, models);
   button.replaceChildren(
-    logo(brain.brain === "model" ? models.find((m) => m.id === a.model)?.provider : brain.brain),
-    el("span", { className: "model-pick__words" }, words),
+    logo(words.maker),
+    el("span", { className: "model-pick__model" }, shortModel(words.model)),
+    ...(words.effort ? [el("span", { className: "model-pick__effort" }, words.effort)] : []),
   );
+  const label = words.effort ? `${words.model} · ${words.effort}` : words.model;
   // The server says who may change it (`canEdit` of `GET …/brain`), the Doug's AI for an admin too.
   const mayChange = brain.canEdit === true;
   if (mayChange) button.append(icon("down", 12));
   button.disabled = !mayChange;
-  button.title = mayChange ? t("panelModel") : words;
+  button.title = mayChange ? `${t("panelModel")}: ${label}` : label;
+  button.setAttribute("aria-label", button.title);
   button.setAttribute("aria-haspopup", "menu");
   button.setAttribute("aria-expanded", "false");
-  button.onclick = () => showMenu(button, aiMenu(a, brain, models), "left");
+  button.onclick = () => showMenu(button, aiMenu(a, brain, models), "right");
   button.hidden = false;
 }
 
@@ -563,16 +588,50 @@ const BRAIN_NAMES: Record<string, string> = {
 };
 const EFFORTS = ["low", "medium", "high", "max"] as const;
 
-function aiWords(brain: AgentBrain, a: Agent, models: ModelChoice[]): string {
+/**
+ * A model's name beside its maker's mark, the mark saying whose it is: "GPT-6.2 Astra" reads "Astra 6.2", "Claude
+ * Opus 5.5" reads "Opus 5.5". A name that is only its maker and a version ("GPT-5"), and other makers' names, stay
+ * whole.
+ */
+export function shortModel(label: string): string {
+  // Only where the maker's word is a prefix and the rest still names the model: GPT's and Claude's lines.
+  const rest = label.replace(/^(gpt|claude)[-\s]+/i, "").trim();
+  if (!rest || rest === label) return label;
+  const m = /^(\d[\w.]*)\s+(.+)$/.exec(rest);
+  return m ? `${m[2]} ${m[1]}` : /^\d/.test(rest) ? label : rest;
+}
+
+/**
+ * The AI in words: its model ("Opus 5.5") and, quieter, its effort ("Médio") or "Auto". On Automático the model is the
+ * one it starts from: a computer brain's default, else the newest model of the maker its API models come from.
+ */
+function aiWords(
+  brain: AgentBrain,
+  a: Agent,
+  models: ModelChoice[],
+): { model: string; effort: string | null; maker: string | null } {
   if (brain.brain === "model") {
     const id = a.model || "auto";
-    return id === "auto" ? t("panelModelAuto") : (models.find((m) => m.id === id)?.label ?? id);
+    if (id !== "auto") {
+      const m = models.find((x) => x.id === id);
+      return { model: m?.label ?? id, effort: null, maker: m?.provider ?? null };
+    }
+    const maker = a.brain?.maker ?? models[0]?.provider ?? null;
+    const lead = models.find((m) => m.provider === maker);
+    return { model: lead?.label ?? t("panelModelAutoShort"), effort: lead ? t("panelModelAutoShort") : null, maker };
   }
   const option = brain.options?.find((o) => o.kind === brain.brain);
-  const model = brain.model && brain.model !== "auto" ? brain.model : null;
-  const label = model ? (option?.models.find((m) => m.value === model)?.label ?? model) : t("panelModelAuto");
-  const effort = model && brain.effort && brain.effort !== "auto" ? ` · ${t(`effort_${brain.effort}`)}` : "";
-  return `${label}${effort}`;
+  const fixed = brain.model && brain.model !== "auto" ? brain.model : null;
+  const value = fixed ?? brain.effectiveModel ?? option?.defaultModel ?? null;
+  const label = value ? (option?.models.find((m) => m.value === value)?.label ?? value) : t("panelModelAutoShort");
+  const effort = !fixed
+    ? value
+      ? t("panelModelAutoShort")
+      : null
+    : brain.effort && brain.effort !== "auto"
+      ? t(`effort_${brain.effort}`)
+      : null;
+  return { model: label, effort, maker: brain.brain };
 }
 
 /** The maker's official mark (packages/ui `PROVIDER_MARKS`), drawn as provided; nothing when there is none. */
@@ -585,7 +644,7 @@ function logo(id: string | null | undefined): Node {
   svg.setAttribute("viewBox", "0 0 24 24");
   svg.setAttribute("class", "logo");
   svg.setAttribute("aria-hidden", "true");
-  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  const dark = document.documentElement.dataset.theme !== "light";
   const main = document.createElementNS(ns, "path");
   main.setAttribute("d", mark.path);
   main.setAttribute("fill", mark.color ?? "currentColor");
@@ -714,6 +773,68 @@ function aiMenu(a: Agent, brain: AgentBrain, models: ModelChoice[]): HTMLElement
     rows.unshift(menuHead(t("panelEffort")), seg);
   }
   return menu(rows, "menu--ai");
+}
+
+/** The "···" menu: the conversation in the app, the extension's settings, its language and the light mode. */
+function moreMenu(): HTMLElement {
+  const openApp = menuRow({
+    label: t("panelOpenApp"),
+    onclick: () => {
+      closeMenu();
+      if (api && orgId)
+        void chrome.tabs.create({ url: `${api.origin}/org/${orgId}${channelId ? `/c/${channelId}` : ""}` });
+    },
+  });
+  openApp.prepend(icon("open", 16));
+  const settings = menuRow({
+    label: t("panelExtensionSettings"),
+    onclick: () => {
+      closeMenu();
+      void chrome.runtime.openOptionsPage();
+    },
+  });
+  settings.prepend(icon("settings", 16));
+  const language = menuRow({ label: t("panelLanguage"), onclick: () => void showLanguages(node) });
+  language.prepend(icon("globe", 16));
+  language.append(icon("right", 16));
+  language.setAttribute("aria-haspopup", "menu");
+  const light = document.documentElement.dataset.theme === "light";
+  const toggle = el("span", { className: "switch" }, el("span", { className: "switch__knob" }));
+  const theme = menuRow({
+    label: t("panelLightMode"),
+    onclick: () => {
+      const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+      void chrome.storage.local.set({ [THEME_KEY]: next });
+      toggle.dataset.on = String(next === "light");
+      theme.setAttribute("aria-checked", String(next === "light"));
+    },
+  });
+  theme.setAttribute("role", "menuitemcheckbox");
+  theme.setAttribute("aria-checked", String(light));
+  toggle.dataset.on = String(light);
+  theme.prepend(icon("sun", 16));
+  theme.append(toggle);
+  const node = menu([openApp, settings, language, theme], "menu--more");
+  return node;
+}
+
+/** Idioma: the browser's, or one of the extension's; the pages draw again in it. */
+async function showLanguages(node: HTMLElement) {
+  const stored = await chrome.storage.local.get(LANG_KEY).catch((): Record<string, unknown> => ({}));
+  const current = languageOf(stored[LANG_KEY]);
+  const pick = (value: string) => () => {
+    closeMenu();
+    if (value === "auto") void chrome.storage.local.remove(LANG_KEY);
+    else void chrome.storage.local.set({ [LANG_KEY]: value });
+  };
+  const back = menuRow({ label: t("panelLanguage"), onclick: () => node.replaceChildren(...moreMenu().childNodes) });
+  back.prepend(icon("back", 16));
+  node.replaceChildren(
+    back,
+    menuRow({ label: t("panelLanguageAuto"), on: current === "auto", onclick: pick("auto") }),
+    menuRow({ label: "Português (Brasil)", on: current === "pt_BR", onclick: pick("pt_BR") }),
+    menuRow({ label: "English", on: current === "en", onclick: pick("en") }),
+  );
 }
 
 /** The agent menu: the workspace on top, the agents with their faces, the other workspaces at the end. */

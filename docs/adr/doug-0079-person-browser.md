@@ -208,3 +208,12 @@ extension's own, where Chrome asks once; the grant holds for the panel, and the 
   `GET …/agents/{id}/brain` says `canEdit` (the Doug's for an admin too): the computer's brains with their models and
   the effort of a fixed one (`PUT …/brain`), and the workspace's API models by maker with their marks (`PATCH` the
   agent), Automático first in each.
+- The head holds the AI as a pill: the maker's mark, the model without the maker's word ("Astra 6.2", "Opus 5.5") and,
+  quieter, its effort or "Auto"; on Automático, the model it starts from. A narrow panel drops the chevron, then the
+  second word. The name's second line is the workspace. "···" holds Abrir no DougBot, the extension's settings, Idioma
+  (the browser's, or one of the extension's `_locales`, read by `lang.ts` before a page draws, since Chrome has no
+  per-extension language) and Modo claro (`uiTheme`, else the system's). While it connects, the panel shows the Doug
+  floating and where it is connecting to.
+- The agent's cursor on the page: before each click, fill or hover, the panel tells the page where the agent points
+  (`onPoint` in `tab-driver.ts`, `mode: "cursor"` in `page-status.ts`), and a Doug-green arrow with what it is doing
+  glides there, click-through, in its own closed top-layer host.

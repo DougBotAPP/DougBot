@@ -119,6 +119,20 @@ export async function look(tabId: number): Promise<Snapshot> {
   return run(tabId, snapshotPage, MAX_LINES);
 }
 
+/** Where the agent is about to point, told before the pointer moves: the panel draws its cursor there. */
+type PointHook = (tabId: number, at: { x: number; y: number }, kind: TabAction["kind"]) => Promise<void>;
+let pointHook: PointHook | null = null;
+export function onPoint(hook: PointHook | null) {
+  pointHook = hook;
+}
+
+/** The point of a target, after the cursor on the page has gone there. */
+async function aim(tabId: number, at: Target, kind: TabAction["kind"]): Promise<{ x: number; y: number }> {
+  const p = await pointFor(tabId, at);
+  await pointHook?.(tabId, p, kind).catch(() => undefined);
+  return p;
+}
+
 async function pointFor(tabId: number, at: Target): Promise<{ x: number; y: number }> {
   if ("x" in at) return at;
   const p = await run(tabId, pointOf, at.ref.replace(/^@/, ""));
@@ -241,13 +255,13 @@ async function act(tabId: number, action: TabAction): Promise<void> {
       await sleep(Math.min(action.ms, 30_000));
       return;
     case "click":
-      return mouse(tabId, await pointFor(tabId, action.at));
+      return mouse(tabId, await aim(tabId, action.at, action.kind));
     case "double_click":
-      return mouse(tabId, await pointFor(tabId, action.at), "left", 2);
+      return mouse(tabId, await aim(tabId, action.at, action.kind), "left", 2);
     case "right_click":
-      return mouse(tabId, await pointFor(tabId, action.at), "right");
+      return mouse(tabId, await aim(tabId, action.at, action.kind), "right");
     case "hover": {
-      const p = await pointFor(tabId, action.at);
+      const p = await aim(tabId, action.at, action.kind);
       await send(tabId, "Input.dispatchMouseEvent", { type: "mouseMoved", x: p.x, y: p.y, button: "none" });
       return;
     }
@@ -256,7 +270,7 @@ async function act(tabId: number, action: TabAction): Promise<void> {
       if ("x" in action.at) throw new Error("a box is ticked by its element, not by a point on the page");
       const s = await run(tabId, stateOf, action.at.ref.replace(/^@/, ""));
       if ("error" in s) throw new Error(s.error);
-      if (s.checked !== (action.kind === "check")) await mouse(tabId, await pointFor(tabId, action.at));
+      if (s.checked !== (action.kind === "check")) await mouse(tabId, await aim(tabId, action.at, action.kind));
       return;
     }
     case "select": {
@@ -278,7 +292,7 @@ async function act(tabId: number, action: TabAction): Promise<void> {
         if ("error" in picked) throw new Error(picked.error);
         if ("set" in picked) return;
       }
-      await mouse(tabId, await pointFor(tabId, action.at));
+      await mouse(tabId, await aim(tabId, action.at, action.kind));
       if (!("x" in action.at)) await run(tabId, selectContents, action.at.ref.replace(/^@/, ""));
       else await press(tabId, "Control+a");
       if (action.text) await send(tabId, "Input.insertText", { text: action.text });
@@ -286,7 +300,7 @@ async function act(tabId: number, action: TabAction): Promise<void> {
       return;
     }
     case "type":
-      if (action.at) await mouse(tabId, await pointFor(tabId, action.at));
+      if (action.at) await mouse(tabId, await aim(tabId, action.at, action.kind));
       await send(tabId, "Input.insertText", { text: action.text });
       return;
     case "press":

@@ -67,7 +67,8 @@ export interface Agent {
   photo?: string | null;
   /** Its API model (`auto`: each run picks), when `brain.kind` is `model`; a computer's brain otherwise. */
   model?: string | null;
-  brain?: { kind?: string } | null;
+  /** `maker`: on Automático, the API maker its models come from (whose logo the app shows beside it). */
+  brain?: { kind?: string; maker?: string } | null;
   /** Whether this person may change it (its AI among the rest). */
   canEdit?: boolean;
 }

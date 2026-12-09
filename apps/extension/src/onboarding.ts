@@ -1,3 +1,4 @@
+import { loadLanguage, reloadOnLanguageChange } from "./lang";
 import { originPattern, serverOrigin } from "./protocol";
 import { SERVER_KEY, type WorkerSnapshot } from "./settings";
 import { el, followTheme, t } from "./setup";
@@ -12,6 +13,8 @@ import { brandHeader, createStatusRelay, openSidePanelFromCurrentWindow } from "
 const root = document.getElementById("root") as HTMLElement;
 document.documentElement.lang = chrome.i18n.getUILanguage();
 document.title = `DougBot — ${t("onboardingPage")}`;
+await loadLanguage();
+reloadOnLanguageChange();
 followTheme();
 
 let editingServer = false;

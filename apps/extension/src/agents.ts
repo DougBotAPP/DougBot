@@ -9,7 +9,7 @@ import {
   type ToPanelPort,
 } from "./settings";
 import { el, t } from "./setup";
-import { capture, finalStep, forgetTab, look, perform, type TabAction } from "./tab-driver";
+import { capture, finalStep, forgetTab, look, onPoint, perform, type TabAction } from "./tab-driver";
 
 /*
  * Agents acting in the person's tabs (docs/adr/doug-0079-person-browser.md), the panel's side.
@@ -77,7 +77,30 @@ async function workerRpc<T = { ok: boolean; error?: string }>(
   return res as T;
 }
 
+const CURSOR_GLIDE_MS = 420;
+
+/** The words beside the agent's cursor on the page, by what it is about to do there. */
+const CURSOR_WORDS: Partial<Record<TabAction["kind"], string>> = {
+  click: "cursorClick",
+  double_click: "cursorClick",
+  right_click: "cursorClick",
+  check: "cursorClick",
+  uncheck: "cursorClick",
+  hover: "cursorHover",
+  fill: "cursorFill",
+  type: "cursorType",
+};
+
 export function createAgents(deps: Deps) {
+  // The agent's cursor glides to each point before the click lands there, so the person sees where it goes.
+  onPoint(async (tabId, at, kind) => {
+    await workerRpc("page-status", {
+      tabId,
+      payload: { mode: "cursor", x: at.x, y: at.y, label: t(CURSOR_WORDS[kind] ?? "cursorClick") },
+    });
+    await new Promise((r) => setTimeout(r, CURSOR_GLIDE_MS));
+  });
+
   let allowed = false;
   // "Automático" lets agents in without asking (docs/adr/doug-0079-person-browser.md, addendum 2026-12-09), until the
   // person says Parar: from then on the next agent asks again, so a stop is never undone by the agent itself.
