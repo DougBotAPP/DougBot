@@ -421,6 +421,8 @@ function drawShell(orgs: Org[], org: Org, list: Agent[]) {
   ui.input.addEventListener("input", () => {
     fitInput();
     mentions.update();
+    // While the agent works, typing turns Parar into Enviar: the message joins the work under way (doug-0091).
+    drawSendButton();
   });
   ui.input.addEventListener("click", () => mentions.update());
   ui.input.addEventListener("blur", () => setTimeout(() => mentions.close(), 120));
