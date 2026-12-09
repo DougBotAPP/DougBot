@@ -266,6 +266,7 @@ import { modelInfoFor } from "./credentials";
 import { sha256 } from "./crypto";
 import { widgetRunWaitChanged } from "./dashboards/refresh-fire";
 import { WIDGET_FAILURES } from "./dashboards/types";
+import { defaultKnowledgeCliSkills } from "./default-knowledge";
 import { deliverNotice, publishDelivery } from "./delivery";
 import { personalComputer } from "./devices";
 import { kickParkedWakes } from "./dispatch";
@@ -3051,7 +3052,8 @@ async function executeRunInner(
         )
       : [];
     // Skills: only names and descriptions here; the body loads with `load_skill` (progressive disclosure).
-    const skillList = tools.some((t) => t.name === "load_skill")
+    const hasLoadSkill = tools.some((t) => t.name === "load_skill");
+    const skillList = hasLoadSkill
       ? await prof.time("skills", () => enabledSkills(db, run.orgId, agent.id, run.id))
       : [];
     // Someone outside reads what a run an app's message started replies (ADR 0252): nothing of memory or the wiki
@@ -3160,6 +3162,7 @@ async function executeRunInner(
               .join("\n\n"),
           ),
           skills: skillList,
+          defaultKnowledge: hasLoadSkill,
           // Granted: `find_agent` is on demand (token-trim B3), and "# Your team" stays.
           team: granted.some((t) => t.name === FIND_AGENT_TOOL),
           expand: tools.some((t) => t.name === EXPAND_TOOL),
@@ -6837,7 +6840,11 @@ async function executeRunInner(
         const cliWeight = sessionTurn.weight;
         if (cliWeight && computerTurns === 0) later(() => addRunStep(db, run, "context", { cliSystem: cliWeight }));
         if (!sessionTurn.bound && turnPlan.kind === "claude_code" && !isRightHand(agent)) {
-          const skills = await jobSkills(db, run.orgId, agent.id);
+          const dbSkills = await jobSkills(db, run.orgId, agent.id);
+          // Built-in knowledge as skill folders, where the agent may load skills (doug-0162).
+          const skills = turnTools.some((t) => t.name === "load_skill")
+            ? [...dbSkills, ...defaultKnowledgeCliSkills(new Set(dbSkills.map((s) => s.slug)))]
+            : dbSkills;
           if (skills.length > 0) sessionTurn = { ...sessionTurn, turn: { ...sessionTurn.turn, skills } };
         }
         if (builtHandoff && handoffReason) {
