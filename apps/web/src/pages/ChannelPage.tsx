@@ -6455,6 +6455,7 @@ const TimelineRow = memo(function TimelineRow({
                     wikiLink={wikiLink}
                     accent={chartColorOf(agent)}
                     answers={{ runId: live.runId, cards: live.cards ?? {} }}
+                    streaming
                   />
                 )}
               </ClippedBody>

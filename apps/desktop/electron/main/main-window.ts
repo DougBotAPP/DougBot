@@ -211,7 +211,7 @@ export function windowTitle(title: string): string {
 }
 
 /** Drag regions for pages of servers older than the app's own CSS: `data-tauri-drag-region` drags, interactive controls don't. */
-export const DRAG_CSS = `[data-tauri-drag-region]{-webkit-app-region:drag}button,a,input,textarea,select,[role="button"],[tabindex],.titlebar__nav,.titlebar__workspace,.titlebar__search{-webkit-app-region:no-drag}`;
+export const DRAG_CSS = `[data-tauri-drag-region]{-webkit-app-region:drag}[data-tauri-drag-region] :is(button,a,input,textarea,select,[role="button"],[tabindex],.titlebar__nav,.titlebar__workspace,.titlebar__search){-webkit-app-region:no-drag}`;
 
 // ───────────────────────────── downloads ─────────────────────────────
 
@@ -666,6 +666,16 @@ export function fitPage(force = false, win: BrowserWindow | null = mainWindow())
     .catch(() => {});
 }
 
+/** Tells the renderer whether its window is hidden (tray/minimized) so infinite animations pause cleanly. */
+export function syncWindowHidden(win: BrowserWindow | null, hidden: boolean): void {
+  if (!win || win.isDestroyed()) return;
+  void win.webContents
+    .executeJavaScript(
+      `document.documentElement.toggleAttribute('data-window-hidden',${hidden});window.dispatchEvent(new Event('agentes:window-visibility'));`,
+    )
+    .catch(() => {});
+}
+
 const pageOfWindow = (win: BrowserWindow): string | null => {
   const url = win.isDestroyed() ? "" : win.webContents.getURL();
   return url && url !== "about:blank" ? url : null;
@@ -1063,6 +1073,10 @@ function wireWindow(win: BrowserWindow, state: Held): void {
   win.on("enter-full-screen", () => fitPage(false, win));
   win.on("leave-full-screen", () => fitPage(false, win));
   win.on("focus", () => focused(win));
+  win.on("hide", () => syncWindowHidden(win, true));
+  win.on("minimize", () => syncWindowHidden(win, true));
+  win.on("show", () => syncWindowHidden(win, false));
+  win.on("restore", () => syncWindowHidden(win, false));
   win.on("blur", () => {
     // Read there, a note the notch still holds goes now rather than at the next minute's read.
     if (island.holdsNote()) workspaces.trigger();

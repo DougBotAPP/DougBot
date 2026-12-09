@@ -13,6 +13,9 @@ export type Sight = "present" | "idle" | "away" | "hidden";
 /** Duration without user input before switching to `idle`. */
 export const IDLE_MS = 2 * 60_000;
 
+/** Event dispatched when Electron hides/shows or minimizes/restores its window. */
+export const WINDOW_VISIBILITY_EVENT = "agentes:window-visibility";
+
 let current: Sight = "present";
 let lastInput = Date.now();
 
@@ -52,8 +55,9 @@ export function watchSight(idleMs = IDLE_MS): () => void {
   let last = Date.now();
   let idle = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const isHidden = () => document.hidden || document.documentElement.hasAttribute("data-window-hidden");
   const update = () =>
-    setSight(document.hidden ? "hidden" : !pointerIn && !document.hasFocus() ? "away" : idle ? "idle" : "present");
+    setSight(isHidden() ? "hidden" : !pointerIn && !document.hasFocus() ? "away" : idle ? "idle" : "present");
   const check = () => {
     const left = idleMs - (Date.now() - last);
     if (left > 0) timer = setTimeout(check, left);
@@ -86,6 +90,7 @@ export function watchSight(idleMs = IDLE_MS): () => void {
   window.addEventListener("focus", update);
   window.addEventListener("blur", update);
   document.addEventListener("visibilitychange", update);
+  window.addEventListener(WINDOW_VISIBILITY_EVENT, update);
   document.addEventListener("pointerover", over, { passive: true });
   document.addEventListener("pointerout", out, { passive: true });
   active();
@@ -96,6 +101,7 @@ export function watchSight(idleMs = IDLE_MS): () => void {
     window.removeEventListener("focus", update);
     window.removeEventListener("blur", update);
     document.removeEventListener("visibilitychange", update);
+    window.removeEventListener(WINDOW_VISIBILITY_EVENT, update);
     document.removeEventListener("pointerover", over);
     document.removeEventListener("pointerout", out);
     setSight("present");

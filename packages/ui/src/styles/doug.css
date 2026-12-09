@@ -201,7 +201,7 @@ pre,
 }
 /* The lens: on Chromium the floating pieces' rims bend the backdrop (packages/ui/src/brand/liquid-glass.ts sets
    `--dg-lens` and `<html data-glass-lens>`); a no-op stands in until a piece has its filter. */
-[data-theme][data-glass-lens]
+[data-theme][data-glass-lens]:not([data-shape="lab"])
 :is(
   .dg-glass,
   .channel__head-text,
@@ -3149,30 +3149,18 @@ html[data-sight="idle"] .ac-avatar--bot[data-estado="ok"] > .ac-bot:not(.ac-bot-
   .ac-avatar--bot:not(.ac-avatar--xs, .ac-avatar--sm):has(
     > .ac-bot:not(.ac-bot--vivo)[data-estado="trabalhando"]
   )::before {
-    animation: db-bolha 1.2s steps(1, end) infinite;
+    animation: db-bolha 1.4s ease-in-out infinite;
   }
 }
 @keyframes db-bolha {
-  0% {
-    background-size:
-      5px 5px,
-      0 0,
-      0 0,
-      auto;
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
   }
-  33% {
-    background-size:
-      5px 5px,
-      5px 5px,
-      0 0,
-      auto;
-  }
-  66% {
-    background-size:
-      5px 5px,
-      5px 5px,
-      5px 5px,
-      auto;
+  50% {
+    opacity: 0.65;
+    transform: scale(0.92);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -3267,29 +3255,6 @@ html[data-sight="idle"] .ac-avatar--bot[data-estado="ok"] > .ac-bot:not(.ac-bot-
     radial-gradient(circle, var(--db-tinta-verde, #10200a) 1.1px, transparent 1.4px) 8px 50% / 4px 4px no-repeat,
     var(--db-verde-acento);
   box-shadow: 0 0 0 1.5px var(--db-palco-2, var(--bg));
-}
-@keyframes db-bolha {
-  0% {
-    background-size:
-      4px 4px,
-      0 0,
-      0 0,
-      auto;
-  }
-  33% {
-    background-size:
-      4px 4px,
-      4px 4px,
-      0 0,
-      auto;
-  }
-  66% {
-    background-size:
-      4px 4px,
-      4px 4px,
-      4px 4px,
-      auto;
-  }
 }
 
 /* ── The rail (the sidebar collapsed) ──

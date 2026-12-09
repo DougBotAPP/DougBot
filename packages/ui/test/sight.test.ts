@@ -3,12 +3,13 @@ import { setupDom } from "../testing/dom";
 
 setupDom();
 
-import { onSight, type Sight, sight, watchSight } from "../src";
+import { onSight, type Sight, sight, WINDOW_VISIBILITY_EVENT, watchSight } from "../src";
 
 let stop: (() => void) | null = null;
 afterEach(() => {
   stop?.();
   stop = null;
+  delete document.documentElement.dataset.windowHidden;
   Object.defineProperty(document, "hidden", { value: false, configurable: true });
   document.hasFocus = () => true;
 });
@@ -70,4 +71,22 @@ test("watchSight transitions between present, idle, away, and hidden and syncs <
   expect(seen).toContain("away");
   expect(seen).toContain("idle");
   expect(seen).toContain("hidden");
+});
+
+test("data-window-hidden forces sight to hidden even when document.hidden is false and pointer is inside", () => {
+  Object.defineProperty(document, "hidden", { value: false, configurable: true });
+  document.hasFocus = () => true;
+  stop = watchSight(25);
+  document.dispatchEvent(new Event("pointerover"));
+  expect(sight()).toBe("present");
+
+  document.documentElement.toggleAttribute("data-window-hidden", true);
+  window.dispatchEvent(new Event(WINDOW_VISIBILITY_EVENT));
+  expect(sight()).toBe("hidden");
+  expect(document.documentElement.dataset.sight).toBe("hidden");
+
+  document.documentElement.toggleAttribute("data-window-hidden", false);
+  window.dispatchEvent(new Event(WINDOW_VISIBILITY_EVENT));
+  expect(sight()).toBe("present");
+  expect(document.documentElement.dataset.sight).toBeUndefined();
 });

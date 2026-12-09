@@ -74,6 +74,42 @@ function scheduleBotMount(fn: () => void): () => void {
   };
 }
 
+const ACTIVE_MOUNTS_PER_FRAME = 1;
+const activeMountQueue: (() => void)[] = [];
+let activeMountFrame = 0;
+
+function flushActiveMounts() {
+  activeMountFrame = 0;
+  let mounted = 0;
+  while (mounted < ACTIVE_MOUNTS_PER_FRAME && activeMountQueue.length > 0) {
+    const fn = activeMountQueue.shift();
+    if (!fn) continue;
+    fn();
+    mounted += 1;
+  }
+  if (activeMountQueue.length > 0 && typeof requestAnimationFrame !== "undefined") {
+    activeMountFrame = requestAnimationFrame(flushActiveMounts);
+  }
+}
+
+/** Staggers active-state avatar mounts across consecutive frames so simultaneous runs don't bake multiple 3D volumes in one frame. */
+export function scheduleActiveBotMount(fn: () => void): () => void {
+  if (typeof requestAnimationFrame === "undefined") {
+    fn();
+    return () => {};
+  }
+  activeMountQueue.push(fn);
+  if (!activeMountFrame) activeMountFrame = requestAnimationFrame(flushActiveMounts);
+  return () => {
+    const idx = activeMountQueue.indexOf(fn);
+    if (idx !== -1) activeMountQueue.splice(idx, 1);
+    if (activeMountQueue.length === 0 && activeMountFrame) {
+      cancelAnimationFrame(activeMountFrame);
+      activeMountFrame = 0;
+    }
+  };
+}
+
 /**
  * Returns whether a mounted `BotVivo` should pause its loop for the current `sight` state (ADR 0228): while
  * `present` it keeps running, when `idle` only `pensando`/`trabalhando` bots keep moving, and when `away` or `hidden`
@@ -157,12 +193,7 @@ export function BotVivo({
   }, [still, deferIdle, idleReady]);
   useEffect(() => {
     if (still || deferIdle || activeReady) return;
-    if (typeof requestAnimationFrame === "undefined") {
-      setActiveReady(true);
-      return;
-    }
-    const id = requestAnimationFrame(() => setActiveReady(true));
-    return () => cancelAnimationFrame(id);
+    return scheduleActiveBotMount(() => setActiveReady(true));
   }, [still, deferIdle, activeReady]);
   const live = !still && (deferIdle ? idleReady : activeReady);
   const [currentSight, setCurrentSight] = useState<Sight>(sight);
