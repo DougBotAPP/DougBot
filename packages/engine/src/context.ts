@@ -216,6 +216,13 @@ export const ASK_APPROVALS_TOGETHER =
  * What waits for a person's approval, by the agent's approvals level (ADR 0173, docs/adr/doug-0098-agent-communication-policy.md),
  * in `# Approvals`: an agent that never asks is told nothing waits, and one that always asks that every change does.
  */
+/**
+ * A person who already answered the cards in words is never asked to press them again
+ * (docs/adr/doug-0162-approvals-in-words.md): `decide_approvals` decides them for that person.
+ */
+export const DECIDED_IN_WORDS =
+  "When the person who decides, in their own message, says yes or no to cards waiting here, or to go on without asking one by one ('aprovado, pode postar tudo', 'não me pede um por um'), decide them with decide_approvals (next_too for the next ones of the same kind) and go on: never ask them to press a card they already answered in words.";
+
 export function approvalsLine(level: ApprovalsLevel, personal: boolean): string {
   const request = personal ? REQUEST_APPROVAL_LINE_PERSONAL : REQUEST_APPROVAL_LINE;
   if (level === "never") {
@@ -238,7 +245,8 @@ export function approvalsLine(level: ApprovalsLevel, personal: boolean): string 
     ].join("\n");
   }
   return [
-    "- Actions marked sensitive (merge, deploy, rollback and similar) wait for a person's approval; you will be told the outcome. Call the tool with your findings and concrete action in `action`/`why` (never say 'run Bash/Python/Node code' or 'run a script') beside it in the same response: its card is the question; never ask first in text or with a question card (a yes in the chat approves nothing).",
+    "- Actions marked sensitive (merge, deploy, rollback and similar) wait for a person's approval; you will be told the outcome. Call the tool with your findings and concrete action in `action`/`why` (never say 'run Bash/Python/Node code' or 'run a script') beside it in the same response: its card is the question; never ask first in text or with a question card (a yes in the chat before the card approves nothing).",
+    `- ${DECIDED_IN_WORDS}`,
     `- ${SCREEN_ACTIONS.risky}`,
     `- ${BACKSTAGE_WORK} ${PURCHASE_CHECK_LINE} ${ASK_APPROVALS_TOGETHER}`,
     `- ${request}`,

@@ -3,6 +3,10 @@ import { DOCK_KEYS, dockedAsk, dockKeyAction } from "@dougbot/client/lib/compose
 import { Button } from "@dougbot/ui";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useOrg } from "@/components/org-context";
+import { useDirectory } from "@/hooks/useDirectory";
+import { useToast } from "@/lib/toast";
+import { AskPeek } from "./AskPeek";
 import type { AskRegistry, PendingAsk } from "./RequestCard";
 import "./ask-dock.css";
 
@@ -27,27 +31,42 @@ function readOptions(card: HTMLElement): Option[] {
     .slice(0, DOCK_KEYS);
 }
 
+/** How long the mouse rests on the request before its card shows, and lingers after it leaves the dock. */
+const PEEK_OPEN_MS = 250;
+const PEEK_LEAVE_MS = 200;
+
 function cardOf(registry: AskRegistry, id: string): HTMLElement | null {
   for (const [el, ask] of registry.cards) if (ask.id === id) return el;
   return null;
 }
 
 /**
- * Above the composer, the request an agent waits on (an approval, a question, a browser or desktop handoff) with its
- * options numbered: ↑ from an empty composer comes here, 1–9 pick, Enter answers, Esc goes back to the composer. Rules
- * in `@dougbot/client/lib/composer-dock`.
+ * Above the composer, in one line, who asks and the request an agent waits on (an approval, a question, a browser or desktop
+ * handoff) with its options numbered: ↑ from an empty composer comes here, 1–9 pick, Enter answers, Esc goes back to the
+ * composer (the keys said in its tooltip, never a line of their own). Who asks and what open the card ("Ver cartão",
+ * its tooltip); a mouse resting on them shows the card whole above the dock and answers it there (`AskPeek`). Its ×
+ * closes the request without doing it, through
+ * the card's own way (`AskDismiss`): the agent goes on without the person. Rules in `@dougbot/client/lib/composer-dock`.
+ * `onShown`: the request it shows, or null, so the bar above doesn't say the same request again.
  */
 export function AskDock({
   registry,
   asks,
   onSee,
+  onShown,
 }: {
   registry: AskRegistry;
   asks: readonly PendingAsk[];
   onSee: (id: string) => void;
+  onShown?: (id: string | null) => void;
 }) {
   const { t } = useTranslation();
-  const ask = dockedAsk(asks);
+  const toast = useToast();
+  const { org } = useOrg();
+  const dir = useDirectory(org.id);
+  // Closed here, while its card hears it: none of them shows again (a request closed only here stays in its card).
+  const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set());
+  const ask = dockedAsk(asks.filter((a) => !closed.has(a.id)));
   const root = useRef<HTMLFieldSetElement>(null);
   const [options, setOptions] = useState<Option[]>([]);
   // The option chosen, for this request only: another one starts with none.
@@ -68,6 +87,17 @@ export function AskDock({
     watch.observe(card, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled"] });
     return () => watch.disconnect();
   }, [registry, ask]);
+
+  // The card whole over the dock while a mouse rests on the request (`AskPeek`): opened after a beat, so passing over
+  // the line opens nothing, and kept while the pointer is anywhere on the dock or on the card above it.
+  const [peeking, setPeeking] = useState<string | null>(null);
+  const peekTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const peekLater = (id: string | null, ms: number) => {
+    clearTimeout(peekTimer.current);
+    peekTimer.current = setTimeout(() => setPeeking(id), ms);
+  };
+  useEffect(() => () => clearTimeout(peekTimer.current), []);
+  const peekCard = ask && peeking === ask.id ? cardOf(registry, ask.id) : null;
 
   const count = options.length;
   const buttons = () => [...(root.current?.querySelectorAll<HTMLButtonElement>(".ask-dock__option") ?? [])];
@@ -101,7 +131,29 @@ export function AskDock({
     return () => document.removeEventListener("keydown", onKey, true);
   });
 
+  const shown = ask && count ? ask.id : null;
+  useEffect(() => onShown?.(shown), [onShown, shown]);
+
   if (!ask || !count) return null;
+
+  const close = () => {
+    const id = ask.id;
+    setPeeking(null);
+    setClosed((before) => new Set(before).add(id));
+    const dismiss = registry.dismissOf(id);
+    if (!dismiss) return;
+    Promise.resolve()
+      .then(dismiss)
+      .catch(() => {
+        setClosed((before) => {
+          const next = new Set(before);
+          next.delete(id);
+          return next;
+        });
+        toast.show(t("common.unknownError"), "error");
+      });
+    composer()?.focus();
+  };
 
   const onKeyDown = (e: KeyboardEvent<HTMLFieldSetElement>) => {
     const action = dockKeyAction({
@@ -115,6 +167,7 @@ export function AskDock({
     if (!action) return;
     e.preventDefault();
     e.stopPropagation();
+    if (action.type === "composer") setPeeking(null);
     if (action.type === "select") choose(action.index);
     else if (action.type === "confirm") options[action.index]?.press();
     else if (action.type === "composer") {
@@ -124,17 +177,39 @@ export function AskDock({
   };
 
   return (
-    <fieldset ref={root} className="ask-dock" aria-label={askKindWords(t, ask.kind, true)} onKeyDown={onKeyDown}>
-      <div className="ask-dock__head">
-        <span className="ask-dock__kind">{askKindWords(t, ask.kind, true)}</span>
-        <span className="ask-dock__what" title={ask.what}>
-          {ask.what}
-        </span>
-        <button type="button" className="ac-link ask-dock__see" onClick={() => onSee(ask.id)}>
-          {t("channel.askDock.see")}
-        </button>
-      </div>
-      <div className="ask-dock__options">
+    <fieldset
+      ref={root}
+      className="ask-dock"
+      aria-label={askKindWords(t, ask.kind, true)}
+      onKeyDown={onKeyDown}
+      onPointerEnter={() => peekCard && clearTimeout(peekTimer.current)}
+      onPointerLeave={(e) => e.pointerType === "mouse" && peekLater(null, PEEK_LEAVE_MS)}
+    >
+      {peekCard && (
+        <AskPeek
+          card={peekCard}
+          onField={() => {
+            setPeeking(null);
+            onSee(ask.id);
+          }}
+          onClose={close}
+          closeLabel={t("common.close")}
+        />
+      )}
+      <button
+        type="button"
+        className="ask-dock__head"
+        title={peekCard ? undefined : `${t("channel.askDock.see")} · ${ask.what}`}
+        onPointerEnter={(e) => e.pointerType === "mouse" && peekLater(ask.id, PEEK_OPEN_MS)}
+        onClick={() => {
+          setPeeking(null);
+          onSee(ask.id);
+        }}
+      >
+        <b className="ask-dock__who">{dir.anyAgent(ask.agentId)?.name ?? t("channel.unknownAgent")}</b>
+        <span className="ask-dock__what">{ask.what}</span>
+      </button>
+      <span className="ask-dock__options" title={t("channel.askDock.hint")}>
         {options.map((o, i) => (
           <Button
             key={o.key}
@@ -148,8 +223,17 @@ export function AskDock({
             {o.label}
           </Button>
         ))}
-      </div>
-      <p className="ask-dock__hint">{t("channel.askDock.hint")}</p>
+      </span>
+      <Button
+        variant="ghost"
+        size="sm"
+        icon="close"
+        iconOnly
+        className="ask-dock__close"
+        aria-label={t("common.close")}
+        title={t("common.close")}
+        onClick={close}
+      />
     </fieldset>
   );
 }
