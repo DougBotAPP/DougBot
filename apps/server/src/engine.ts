@@ -987,6 +987,8 @@ export function buildEngine(o: EngineOptions) {
           .split(",")
           .map((n) => n.trim())
           .filter(Boolean),
+        // A direction told in a chat is merged into a number's instructions by the AI that answers there.
+        minds: { models: gateway, machines: machineHub },
       }),
       // Spreadsheets, presentations, canvases and documents agents edit with people (ADR 0196, 0200);
       // pictures from the web are downloaded through the public-address guard (ADR 0196 §8).

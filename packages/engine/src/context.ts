@@ -124,6 +124,7 @@ import { type ApprovalsLevel, effectiveApprovalsLevel } from "./tools/run-policy
 import { lostAskedAfter, lostInvitationsBlock } from "./unmade-claims";
 import { neutralizeUntrusted, untrustedBlock } from "./untrusted";
 import { waitingOnPerson, waitingOnPersonBlock } from "./waiting";
+import { whatsappDirectionLine } from "./whatsapp/direction-line";
 import { whatsappGroupLine } from "./whatsapp/group-line";
 import { workBrief } from "./works";
 import { workspaceMode } from "./workspace-mode";
@@ -1328,6 +1329,12 @@ export async function buildRunContext(
   // Without the house's texts the agent is told what it is without, so nothing else passes for it
   // (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md).
   const houseAway = await houseAwayBlock(db, { id: agent.id, orgId: run.orgId, houseTemplate: agent.houseTemplate });
+  // An agent that answers a WhatsApp number takes directions for it in any chat (docs/adr/doug-0004, addendum
+  // 2026-12-09): saved into the number's instructions with its tool.
+  const whatsappDirections =
+    options.toolsAvailable && !options.routine && !run.background
+      ? await whatsappDirectionLine(db, run.orgId, agent.id).catch(() => null)
+      : null;
   // Most stable first, so prompt-cache prefixes are shared: the rules are the same for every agent with the same
   // tools, the organization's block for every agent of the organization (a breakpoint after it, token-trim B5),
   // the agent's block per agent.
@@ -1387,6 +1394,7 @@ export async function buildRunContext(
             agent.instructions.trim() ? `# Your own instructions\n${demoteEmbeddedH1(agent.instructions.trim())}` : "",
             houseMaterialHere ? HOUSE_SECRECY : INSTRUCTIONS_PRIVATE,
             houseAway,
+            whatsappDirections,
           ]
             .filter(Boolean)
             .join("\n\n")
@@ -1398,6 +1406,7 @@ export async function buildRunContext(
               : "",
             houseMaterialHere ? HOUSE_SECRECY : INSTRUCTIONS_PRIVATE,
             houseAway,
+            whatsappDirections,
             !isRightHand(agent) && options.t3Code && isT3CoderAgent(agent) ? T3_CODER_PLAYBOOK : "",
             !isRightHand(agent) && options.toolsAvailable && !options.routine ? creativeStudioPlaybook(agent) : "",
             // The right hand with nobody behind the run (another agent's message) still keeps to its tools.
