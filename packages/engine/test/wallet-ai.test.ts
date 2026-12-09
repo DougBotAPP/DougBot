@@ -241,8 +241,12 @@ test("the navigator's key: the server's, the workspace's, the wallet through the
 });
 
 test("on a direct server the wallet pays the server's navigator key, after the workspace's own key", async () => {
+  const breaks = { value: false };
   f = await setup({
-    reply: () => ({ chunks: ["{}"], usage: { inputTokens: 40, outputTokens: 6 }, costNanoUsd: 1234 }),
+    reply: () =>
+      breaks.value
+        ? { chunks: ["{"], failMidStream: { inputTokens: 4000, retryable: false } }
+        : { chunks: ["{}"], usage: { inputTokens: 40, outputTokens: 6 }, costNanoUsd: 1234 },
   });
   const fx = f;
   setOpenRouterModels(parseOpenRouterModels(fixture));
@@ -288,6 +292,16 @@ test("on a direct server the wallet pays the server's navigator key, after the w
   expect(record?.billedTo).toBe("wallet");
   expect(charged).toEqual([{ orgId: fx.org.id, costNanoUsd: Number(record?.costNanoUsd), key: paid.usageRecordId }]);
   expect(charged[0]?.costNanoUsd).toBeGreaterThan(0);
+
+  // A call that fails part-way is charged once, what its partial row says.
+  charged.length = 0;
+  breaks.value = true;
+  expect(await call().catch((e: unknown) => e)).toBeInstanceOf(Error);
+  breaks.value = false;
+  const partials = await fx.db.select().from(schema.usageRecords).where(eq(schema.usageRecords.partial, true));
+  expect(partials).toHaveLength(1);
+  expect(partials[0]?.billedTo).toBe("wallet");
+  expect(charged).toEqual([{ orgId: fx.org.id, costNanoUsd: Number(partials[0]?.costNanoUsd), key: String(partials[0]?.id) }]);
 
   // The workspace's own OpenRouter key goes first, and the wallet is charged nothing.
   await createCredential(

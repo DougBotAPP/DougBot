@@ -295,3 +295,22 @@ test("the navigator runs on a place another tool gives, any agent, and names it 
   expect(looked).toBeGreaterThan(0);
   expect(await src.navigator.ready(f.org.id)).toBe(true);
 });
+
+test("an address the workspace's domain policy refuses is never opened, whatever the navigator plans", async () => {
+  const lodi = await doug();
+  await f.db
+    .insert(schema.organizationSettings)
+    .values({ orgId: f.org.id, guardrails: { domains: { mode: "allowlist", list: ["shop.test"] } } })
+    .onConflictDoUpdate({
+      target: schema.organizationSettings.orgId,
+      set: { guardrails: { domains: { mode: "allowlist", list: ["shop.test"] } } },
+    });
+  const shop = fakeShop();
+  const nav = fakeNavigator(['{"steps":[{"do":"open","url":"https://blocked.test/form"}]}', '{"stuck":"blocked"}']);
+  const src = source({ gateway: nav.gateway, serverBrowser: { link: () => shop.link } });
+  const ctx = await runOf(lodi.id);
+  const [tool] = await src.tools(ctx);
+  await tool?.execute({ task: "Fill the form on blocked.test" }, ctx);
+  expect(shop.commands.some((c) => c.includes("blocked.test"))).toBe(false);
+  expect(nav.calls[1]?.prompt).toContain("domain policy doesn't allow blocked.test");
+});

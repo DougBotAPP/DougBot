@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
-import { createPersonBrowserToolSource, grantScopes, setTabLink, type ToolContext } from "../src";
+import { createPersonBrowserToolSource, grantScopes, paymentStepOf, setTabLink, type ToolContext } from "../src";
 import type { Navigator, NavigatorPlace } from "../src/web-task";
 import { runAskedBy, type VaultFixture, vaultSetup } from "./vault-fixtures";
 
@@ -100,4 +100,9 @@ test("refuses an empty task and an address that isn't the web", async () => {
   expect((await tool?.execute({ task: "  " }, ctx))?.isError).toBe(true);
   expect((await tool?.execute({ task: "read it", url: "file:///etc/passwd" }, ctx))?.isError).toBe(true);
   expect(runs).toHaveLength(0);
+});
+
+test("a task that buys needs an approved purchase, as web_task's does", () => {
+  expect(paymentStepOf("person_browser_task", { task: "Compre o tênis azul na loja" })).toContain("Compre");
+  expect(paymentStepOf("person_browser_task", { task: "Find the price of the blue shoes" })).toBeNull();
 });

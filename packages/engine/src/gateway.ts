@@ -500,7 +500,15 @@ export function createModelGateway(deps: ModelGatewayDeps) {
   /** A wallet-paid navigator call's charge: what the usage row says it cost, keyed by that row. */
   const navigatorCharge = async (orgId: string, recordId: string, costNanoUsd: number) => {
     if (!deps.navigatorWallet || costNanoUsd <= 0) return;
-    await deps.navigatorWallet.charge({ orgId, costNanoUsd, key: recordId }).catch(() => {});
+    // A lost charge is served unbilled: said in the log with its row, so it can be charged by hand.
+    await deps.navigatorWallet.charge({ orgId, costNanoUsd, key: recordId }).catch((error: unknown) =>
+      deps.log?.warn("navigator wallet charge failed", {
+        orgId,
+        usageRecordId: recordId,
+        costNanoUsd,
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
   };
   const workspaceOpenRouterKey = async (orgId: string): Promise<Key | null> => {
     const defaultId = await orgDefaultCredentialId(orgId, "openrouter");

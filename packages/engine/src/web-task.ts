@@ -6,6 +6,8 @@ import { BROWSER_SCOPE } from "./browser/types";
 import { channelBrowserVerdict } from "./channel-policies";
 import { BudgetExceededError, MissingCredentialError } from "./errors";
 import type { ModelGateway } from "./gateway";
+import { getGuardrailsConfig } from "./guardrails";
+import { checkDomainPolicy } from "./guardrails-dlp";
 import { createLookScreen, hiddenData, screenPageText } from "./hidden-instructions";
 import type { Judge } from "./judge";
 import { personBehindCall } from "./requester";
@@ -349,12 +351,24 @@ export function createWebTaskToolSource(deps: WebTaskDeps): ToolSource & { navig
         }
         pending = turn.steps;
       }
+      // The workspace's domain policy (docs/adr/doug-0136-guardrails-and-governance.md) on every address the navigator
+      // opens, as the Tool Gateway checks a plan's own `open` steps: the navigator plans its addresses inside the call.
+      const domains = (await getGuardrailsConfig(ctx.db, ctx.orgId)).domains;
+      const blocked: string[] = [];
       const plan = pending
         .filter((s) => s.do !== "open" || webUrl(s.url))
+        .filter((s) => {
+          if (s.do !== "open" || domains.mode === "off") return true;
+          const verdict = checkDomainPolicy([s.url as string], domains);
+          if (!verdict.allowed) blocked.push(verdict.blockedDomain ?? (s.url as string));
+          return verdict.allowed;
+        })
         .map((s) => (s.do === "fill_contact" && contact ? { ...s, contact } : s));
       pending = null;
+      if (blocked.length > 0)
+        done.push(`Round ${round + 1}: the workspace's domain policy doesn't allow ${blocked.join(", ")}: not opened.`);
       if (plan.length === 0) {
-        done.push(`Round ${round + 1}: nothing to run (only http and https addresses open).`);
+        if (blocked.length === 0) done.push(`Round ${round + 1}: nothing to run (only http and https addresses open).`);
         continue;
       }
       let report: PlanReport;
