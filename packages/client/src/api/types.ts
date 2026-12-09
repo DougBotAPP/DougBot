@@ -1574,6 +1574,8 @@ export interface AgentDraft {
   mail?: { accountId: string; address: string; level: "read" | "write"; ownerUserId: string }[];
   /** A routine of its own, created with it. */
   routine?: ProposedRoutine | null;
+  /** The computer it works on: one the person who asked connected themselves, the only one who gives it. */
+  computer?: { machineId: string; name: string; ownerUserId: string } | null;
   ai: SuggestedAi;
 }
 
@@ -1599,6 +1601,8 @@ export interface ProposalApplied {
   channelIds: string[];
   connectionIds: string[];
   mailAccountIds: string[];
+  /** Its computer, when the draft had one (absent on cards from before). */
+  machineIds?: string[];
 }
 
 /** One agent on the right hand's team card (ADR 0137 §10). */

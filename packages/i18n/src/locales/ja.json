@@ -8900,7 +8900,8 @@
       "needsAdmin": "管理者が付与します",
       "needsPerson": "{{name}}だけが付与できます",
       "itsOwner": "接続した人",
-      "routineNotMade": "作成されていません"
+      "routineNotMade": "作成されていません",
+      "worksOn": "{{name}} で作業します"
     }
   },
   "memoryCard": {

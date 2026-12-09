@@ -431,6 +431,14 @@ const AgentProposal = z
             description:
               "A routine of its own, created with it (its schedule read when proposed: `rule`, else `cron`). It reports where the card is (a DM: the creator's DM with it).",
           }),
+        computer: z
+          .object({ machineId: z.uuid(), name: z.string(), ownerUserId: z.string() })
+          .nullable()
+          .optional()
+          .openapi({
+            description:
+              "The computer it works on, one the person who asked connected themselves: only they give it (docs/adr/doug-0166-agents-on-the-persons-computer.md).",
+          }),
         ai: z.discriminatedUnion("kind", [
           z.object({
             kind: z.literal("account"),
@@ -460,7 +468,12 @@ const AgentProposal = z
     decidedAt: z.string().nullable(),
     expiresAt: z.string(),
     applied: z
-      .object({ channelIds: z.array(z.uuid()), connectionIds: z.array(z.uuid()), mailAccountIds: z.array(z.uuid()) })
+      .object({
+        channelIds: z.array(z.uuid()),
+        connectionIds: z.array(z.uuid()),
+        mailAccountIds: z.array(z.uuid()),
+        machineIds: z.array(z.uuid()).optional(),
+      })
       .optional()
       .openapi({
         description: "Created in one click: the lines of its draft it got (the rest waits for who may give it).",

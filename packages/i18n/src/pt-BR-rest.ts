@@ -5058,6 +5058,7 @@ export const ptBRRest = {
       needsPerson: "só {{name}} libera",
       itsOwner: "quem conectou",
       routineNotMade: "não criada",
+      worksOn: "Trabalha em {{name}}",
     },
   },
   memoryCard: {
