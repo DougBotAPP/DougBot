@@ -974,7 +974,7 @@ async function handOver(
 }
 
 /** The notice of a conversation that waits on a person; never undoes what caused it. */
-const needsPerson = (
+export const needsPerson = (
   deps: WhatsAppAgentDeps,
   account: WhatsAppAccountRow,
   chat: Pick<ChatRow, "id" | "name">,

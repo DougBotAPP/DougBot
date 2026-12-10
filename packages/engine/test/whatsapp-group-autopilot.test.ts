@@ -22,6 +22,7 @@ import {
   setWhatsAppGroupConfig,
   updateWhatsAppAccount,
   WHATSAPP_AGENT_JOB,
+  WHATSAPP_AGENT_PER_CHAT,
   WHATSAPP_GROUP_AUTOPILOT_JOB,
   type WhatsAppAgentDeps,
   whatsappGroupInfo,
@@ -366,6 +367,43 @@ describe("in a configured group", () => {
     expect(asked?.origin).toBe("integration");
     const turn = asked?.meta.whatsappGroup as { mayPass: boolean; mixed: boolean; requester: { member: boolean } };
     expect([turn.mayPass, turn.mixed, turn.requester.member]).toEqual([true, true, false]);
+  });
+
+  test("autopilot at the day's ceiling: the group's people hear it once, the turn is not posted", async () => {
+    f = await setup();
+    const { deps, account, hears, groupId } = await number();
+    await setWhatsAppGroupConfig(deps, f.owner.id, f.org.id, groupId, {
+      autopilotMode: "autopilot",
+      senderPolicy: "anyone",
+      triggerMode: "always",
+      quietMinutes: 0,
+    });
+    // The agent already answered the group as many times as a day allows.
+    const before = new Date(Date.now() - 60_000);
+    await f.db.insert(schema.whatsappMessages).values(
+      Array.from({ length: WHATSAPP_AGENT_PER_CHAT }, (_, i) => ({
+        orgId: f.org.id,
+        accountId: account.id,
+        chatId: groupId,
+        waId: `OUT${i}`,
+        fromMe: true,
+        senderJid: "5511911112222@s.whatsapp.net",
+        body: `resposta ${i}`,
+        status: "sent" as const,
+        sentByAgentId: f.agent.id,
+        at: before,
+      })),
+    );
+    const needs = () =>
+      f.db.select().from(schema.notifications).where(eq(schema.notifications.kind, "whatsapp_needs_person"));
+    const first = await hears("gerou essa imagem por onde?", { sender: BRUNO, name: "Bruno" });
+    expect(first.kinds).toEqual([WHATSAPP_GROUP_AUTOPILOT_JOB]);
+    expect(await runGroupAutopilot(deps, { ...first, called: true })).toBe("limit");
+    expect(await needs()).toHaveLength(1);
+    // A second message at the ceiling: still held back, and still one notice.
+    const second = await hears("e aí?", { sender: BRUNO, name: "Bruno" });
+    expect(await runGroupAutopilot(deps, { ...second, called: false })).toBe("limit");
+    expect(await needs()).toHaveLength(1);
   });
 
   test("a poll's votes are kept on the poll, by who voted", async () => {

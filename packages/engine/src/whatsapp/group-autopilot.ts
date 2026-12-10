@@ -10,7 +10,13 @@ import { insertMessageWithRuns, messageView } from "../messages";
 import { PermanentJobError } from "../outbox";
 import { checkUsageCap } from "../usage-caps";
 import { accountToken, gatewayOrNull, inSendTurn, publishWhatsAppChanged, type WhatsAppAccountRow } from "./accounts";
-import { WHATSAPP_AGENT_PER_CHAT, WHATSAPP_AGENT_PER_NUMBER, type WhatsAppAgentDeps, whatsappLine } from "./agent";
+import {
+  needsPerson,
+  WHATSAPP_AGENT_PER_CHAT,
+  WHATSAPP_AGENT_PER_NUMBER,
+  type WhatsAppAgentDeps,
+  whatsappLine,
+} from "./agent";
 import { cardLine, whatsappPieces, whatsappText } from "./contacts";
 import { sendWhatsAppArtifact, WHATSAPP_CAPTION_MAX } from "./files";
 import { GROUP_TRANSCRIPT_MAX, type WhatsAppGroupTurnMeta, whatsappGroupMetaOf } from "./group-line";
@@ -136,7 +142,12 @@ export async function runGroupAutopilot(
     countAgentSent(deps, eq(messages.chatId, chat.id), day),
     countAgentSent(deps, eq(messages.accountId, account.id), day),
   ]);
-  if (inChat >= WHATSAPP_AGENT_PER_CHAT || onNumber >= WHATSAPP_AGENT_PER_NUMBER) return "limit";
+  if (inChat >= WHATSAPP_AGENT_PER_CHAT || onNumber >= WHATSAPP_AGENT_PER_NUMBER) {
+    // The day's ceiling holds the group's answers back: its people hear it once (the notice is one per conversation
+    // while it waits), never a silent group with its messages left unread.
+    await needsPerson(deps, account, chat, agent.id, "failed");
+    return "limit";
+  }
 
   // Who asked, checked by code: a member only through an address a member linked to themselves.
   const requesterMember = await resolveGroupSenderMember(deps.db, account.orgId, { jid: trigger.senderJid });
@@ -471,9 +482,23 @@ export async function mirrorGroupAgentReply(
 /** The job's handler, as `jobs.ts` wires it. */
 export async function groupAutopilotJob(deps: WhatsAppAgentDeps | undefined, payload: Record<string, unknown>) {
   if (!deps) throw new PermanentJobError("no WhatsApp gateway configured");
-  return runGroupAutopilot(deps, {
+  const outcome = await runGroupAutopilot(deps, {
     chatId: String(payload.chatId),
     messageId: String(payload.messageId),
     called: payload.called === true,
   });
+  // A turn held back for a reason someone must act on leaves a line in the server's log, with no message content.
+  if (HELD_BACK.has(outcome)) {
+    console.warn(`[whatsapp] group autopilot held back: ${outcome} (chat ${String(payload.chatId)})`);
+  }
+  return outcome;
 }
+
+/** Outcomes where the group gets no answer because of a limit or a setting, not because nothing was new. */
+const HELD_BACK: ReadonlySet<GroupAutopilotOutcome> = new Set([
+  "limit",
+  "usage_cap",
+  "guardrail_paused",
+  "no_agent",
+  "no_relay",
+]);
