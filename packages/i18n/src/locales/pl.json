@@ -28025,6 +28025,7 @@
     "modelStandIn": {
       "text": "{{plan}} odrzucił {{from}} z tym kluczem. Odpowiedziałem przez {{to}}, który z nim działa.",
       "auto": "{{plan}} odrzucił z tym kluczem model wybrany przez tryb Automatycznie. Odpowiedziałem przez inny, który z nim działa.",
+      "free": "{{from}}, darmowy w {{plan}}, osiągnął swój limit. Odpowiedziałem modelem {{to}}, który też jest darmowy.",
       "useAnswered": "Użyj dla wszystkich tego, który odpowiedział",
       "pick": "Wybierz model"
     },

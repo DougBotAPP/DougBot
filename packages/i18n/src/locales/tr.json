@@ -26455,6 +26455,7 @@
     "modelStandIn": {
       "text": "{{plan}} bu anahtarla {{from}} modelini reddetti. Onunla çalışan {{to}} ile yanıt verdim.",
       "auto": "{{plan}} bu anahtarla Otomatik'in seçtiği bir modeli reddetti. Onunla çalışan başka bir modelle yanıt verdim.",
+      "free": "{{plan}} üzerinde ücretsiz olan {{from}} sınırına ulaştı. Yine ücretsiz olan {{to}} ile yanıtladım.",
       "useAnswered": "Yanıt veren modeli hepsinde kullan",
       "pick": "Model seç"
     },

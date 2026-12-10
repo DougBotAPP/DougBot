@@ -26527,6 +26527,7 @@
     "modelStandIn": {
       "text": "{{plan}} hat {{from}} mit diesem Schlüssel abgelehnt. Ich habe mit {{to}} geantwortet, das damit funktioniert.",
       "auto": "{{plan}} hat ein von Automatisch gewähltes Modell mit diesem Schlüssel abgelehnt. Ich habe mit einem anderen geantwortet, das damit funktioniert.",
+      "free": "{{from}}, kostenlos bei {{plan}}, hat sein Limit erreicht. Ich habe mit {{to}} geantwortet, das auch kostenlos ist.",
       "useAnswered": "Das antwortende Modell für alle verwenden",
       "pick": "Modell wählen"
     },
