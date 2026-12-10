@@ -307,8 +307,10 @@ test("the listing leaves out bounds that tell the model nothing; the gateway sti
  * these ceilings hold.
  */
 const CEILING = {
-  agent: { system: 14_800, tools: 30_700 },
-  noComputer: { tools: 24_000 },
-  browser: { tools: 33_300 },
-  doug: { system: 24_300, tools: 30_700 },
+  // Raised with the rules that grew the prompt: approvals in words (5273cf3b0f) and routines reporting to Início
+  // (b466f03c91). Measured now: 15.073, 24.035 tools, 34.499 tools and 26.036.
+  agent: { system: 15_100, tools: 30_800 },
+  noComputer: { tools: 24_100 },
+  browser: { tools: 34_500 },
+  doug: { system: 26_100, tools: 30_800 },
 };
