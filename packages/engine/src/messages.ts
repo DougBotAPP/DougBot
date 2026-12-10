@@ -58,7 +58,7 @@ import { can } from "./organizations";
 import { cleanPageRef, type PageRefInput } from "./page-ref";
 import { maySql } from "./permissions";
 import { afterReplyAnswered } from "./questions";
-import { isQuickAck } from "./quick-ack";
+import { asksForImage, isQuickAck } from "./quick-ack";
 import { rightHandReaches } from "./right-hand";
 import {
   type Arrival,
@@ -1755,7 +1755,9 @@ export async function postPersonMessage(
       strategy: channel.kind === "dm" && message.mentionedAgentIds.length === 0 ? "dm" : "mention",
     });
   }
-  // The runs answer where the message is, or under it when its channel replies in threads (ADR 0214).
+  // The runs answer where the message is, or under it when its channel replies in threads (ADR 0214). A message that
+  // asks for a picture says so now: its wait shows as the run starts (`asksForImage`).
+  const image = runs.length > 0 && asksForImage(message.body);
   for (const run of runs) {
     await publishChannelEvent(deps.pubsub, {
       type: "agent.thinking",
@@ -1763,6 +1765,7 @@ export async function postPersonMessage(
       threadId: run.replyInThread ? message.id : message.threadId,
       agentId: run.agentId,
       runId: run.id,
+      ...(image ? { image: true as const } : {}),
     });
   }
   return view;

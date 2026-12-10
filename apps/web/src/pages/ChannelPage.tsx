@@ -470,7 +470,7 @@ import { useAgentLines } from "@/hooks/usePresence";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { useHeaderSearch } from "@/hooks/useWorkspaceSearch";
 import { TYPED_VALUES } from "@/i18n";
-import { useQuietAfter } from "@/lib/after-boot";
+import { afterBoot, useQuietAfter } from "@/lib/after-boot";
 import { onAgentPanel, takeAgentPanel } from "@/lib/agent-panel-ask";
 import { dropPendingAnnotatedPage, usePendingAnnotatedPage } from "@/lib/annotations";
 import { takeTypeAhead } from "@/lib/arrival-typing";
@@ -545,9 +545,8 @@ const LazyChannelPoliciesFields = lazy(() =>
 const LazyModelStandInLine = lazy(() =>
   import("@/components/ai/ModelStandInLine").then((m) => ({ default: m.ModelStandInLine })),
 );
-const LazyImageMaking = lazy(() =>
-  import("@/components/artifacts/ImageMaking").then((m) => ({ default: m.ImageMaking })),
-);
+const loadImageMaking = () => import("@/components/artifacts/ImageMaking");
+const LazyImageMaking = lazy(() => loadImageMaking().then((m) => ({ default: m.ImageMaking })));
 const LazyBrowserTrailCard = lazy(() =>
   import("@/components/browser/BrowserTrailCard").then((m) => ({ default: m.BrowserTrailCard })),
 );
@@ -943,6 +942,8 @@ export function ChannelPage({
   const { t } = useTranslation();
   const { org } = useOrg();
   const router = useRouter();
+  // The picture's wait loaded ahead: it shows the moment a run starts on a request for one, never a beat later.
+  useEffect(() => afterBoot(() => void loadImageMaking().catch(() => {})), []);
   const channels = useChannels(org.id);
   const channel = channels.data?.find((c) => c.id === channelId) ?? fallback;
   // A DM's link (a message link copied there) names its channel: the DM's own page opens it, at the message.
@@ -6523,6 +6524,12 @@ const TimelineRow = memo(function TimelineRow({
                 )}
               </ClippedBody>
             </MessageText>
+            {/* Writing while its image tool runs: the picture's place stays under its words. */}
+            {makingImage(live) && (
+              <Suspense fallback={null}>
+                <LazyImageMaking />
+              </Suspense>
+            )}
             <Suspense fallback={null}>
               <LazyRunBrowserCard run={live} name={name} />
             </Suspense>
