@@ -51,6 +51,28 @@ describe("hand_off's report", () => {
       }),
     ).toEqual({ checked: ["Gmail sem resposta"], missing: [], next: ["Cobrar na DM"] });
     expect(routineReportParts({ checked: [], headline: " " })).toBeNull();
+    expect(
+      routineReportParts({
+        metrics: [
+          { label: " Vendas ", value: "0", note: "4 no mês", tone: "bad" },
+          { label: "Gasto", value: "R$ 91,09", tone: "sideways" },
+          { label: "Sem valor" },
+          { label: "Retorno", value: "1,10×" },
+          { label: "Cliques", value: "23" },
+          { label: "CTR", value: "3,74%" },
+        ],
+      }),
+    ).toEqual({
+      metrics: [
+        { label: "Vendas", value: "0", note: "4 no mês", tone: "bad" },
+        { label: "Gasto", value: "R$ 91,09" },
+        { label: "Retorno", value: "1,10×" },
+        { label: "Cliques", value: "23" },
+      ],
+      checked: [],
+      missing: [],
+      next: [],
+    });
     expect(routineReportParts({ nothing_new: true, headline: "Nada novo desde ontem." })).toEqual({
       checked: [],
       missing: [],
