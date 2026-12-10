@@ -84,10 +84,18 @@ export const BOT_CHECK_HOST = "challenges.cloudflare.com";
  */
 export const VIDEO_PLAYER_HOST = "www.youtube-nocookie.com";
 
-/** Whether a frame inside the page (never the window's own page) may load `url` in place: the video player. */
+/**
+ * Chromium's built-in PDF viewer, which the site's PDF previews open (a `blob:` frame of type application/pdf): it draws
+ * the pages in a frame of its own at `chrome-extension://<this id>/<stream id>`. Refused, the viewer shows its bar and
+ * no page at all.
+ */
+export const PDF_VIEWER_ID = "mhjfbmdgcfjbbpaeojofohoefgiehjai";
+
+/** Whether a frame inside the page (never the window's own page) may load `url` in place: the video player and the PDF viewer's pages. */
 export const framePlays = (url: string): boolean => {
   try {
     const at = new URL(url);
+    if (at.protocol === "chrome-extension:") return at.hostname === PDF_VIEWER_ID;
     return (
       at.protocol === "https:" &&
       at.hostname === VIDEO_PLAYER_HOST &&
@@ -158,6 +166,13 @@ export function route(url: URL, site: URL): Route {
       return outsideOrDrop(url);
   }
 }
+
+/**
+ * A new window asked for one of the server's own files (`/api/…`, e.g. a portal card's attachment opened with no viewer):
+ * the window downloads it instead of moving its page's router to an address that is no page.
+ */
+export const opensAsDownload = (url: URL, site: URL): boolean =>
+  (url.protocol === "http:" || url.protocol === "https:") && sameSite(url, site) && url.pathname.startsWith("/api/");
 
 /** The server last chosen (`servers.json`): the one a new window opens when nothing names one; null before the first run chose one. */
 export const site = (): URL | null => servers.current();
@@ -989,6 +1004,11 @@ function wirePage(win: BrowserWindow, state: Held): void {
     // opens in the browser. Never a window the site makes.
     const target = parseUrl(url);
     if (!target) return { action: "deny" };
+    const at = parseUrl(state.entry.serverOrigin ?? "") ?? site();
+    if (at && opensAsDownload(target, at)) {
+      contents.downloadURL(target.href);
+      return { action: "deny" };
+    }
     if (routeOf(target) === "stay" && (target.protocol === "http:" || target.protocol === "https:")) {
       setImmediate(() => {
         if (win.isDestroyed()) return;
