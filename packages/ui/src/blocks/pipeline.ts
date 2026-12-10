@@ -5,7 +5,7 @@
  * and shared state, with no Node or DOM, so the server, the web and the phone read a block the same way.
  */
 
-import type { BlockPart, BlockSpec, BlockViewPart, MarkedText } from "./spec";
+import type { BlockPart, BlockSpec, BlockViewPart, DraftChannel, MarkedText } from "./spec";
 import { compileBlock, viewBlock } from "./spec";
 
 /**
@@ -121,6 +121,12 @@ const CAROUSEL_WORDS = /carross?el|carousel|slides?\b|lamina/;
 const STORY_WORDS = /\bstor(?:y|ies|ys)\b/;
 const REEL_WORDS = /\breels?\b|\bvideos?\b|\broteiro\b|\bscript\b|\bshorts?\b|\btiktok\b/;
 
+/**
+ * The channels whose draft is a post for an audience, and so content with a production behind it. An e-mail, a
+ * WhatsApp or a Slack message is a message to someone, not a piece to produce: it never gets Produção, Revisão or Gestão.
+ */
+const POST_CHANNELS: ReadonlySet<DraftChannel> = new Set(["instagram", "linkedin"]);
+
 /** Every part, depth first, inside rows, cards and "more" sections. */
 function eachPart(parts: BlockPart[], visit: (part: BlockPart) => void): void {
   for (const part of parts) {
@@ -145,8 +151,10 @@ export function classifyContentBlock(spec: BlockSpec, title?: string): ContentCl
   let accountHint: string | null = null;
   let reviewableTimeline = false;
   let adFormat = "";
+  let postDraft = false;
   eachPart(spec.parts, (p) => {
     types.add(p.type);
+    if (p.type === "channel_draft" && POST_CHANNELS.has(p.channel)) postDraft = true;
     if (p.type === "tags") tags.push(...p.items);
     if (
       (p.type === "slides" || p.type === "schedule_grid" || p.type === "art_review" || p.type === "ad_preview") &&
@@ -183,7 +191,7 @@ export function classifyContentBlock(spec: BlockSpec, title?: string): ContentCl
   if (types.has("poster")) return result("image", STORY_WORDS.test(hints) ? "story" : "image", "copy");
   if (types.has("schedule_grid")) return result("schedule", "image", "ideation");
   if (types.has("ideas")) return result("ideas", "image", "ideation");
-  if (types.has("channel_draft")) return result("channel_draft", "image", "copy");
+  if (postDraft) return result("channel_draft", "image", "copy");
   if (types.has("copy") || types.has("hooks") || types.has("hook")) {
     const portalType = postTypeOf(hints);
     return result(portalType, portalType, "copy");
