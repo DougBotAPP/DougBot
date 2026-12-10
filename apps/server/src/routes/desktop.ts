@@ -74,8 +74,9 @@ interface GitHubRelease {
   assets?: GitHubAsset[];
 }
 
-export const dmgName = (version: string) => `DougBot_${version}_universal.dmg`;
-export const updaterName = (version: string) => `DougBot_${version}_universal.app.tar.gz`;
+export type MacArch = "arm64" | "x64" | "universal";
+export const dmgName = (version: string, arch: MacArch = "arm64") => `DougBot_${version}_${arch}.dmg`;
+export const updaterName = (version: string, arch: MacArch = "arm64") => `DougBot_${version}_${arch}.app.tar.gz`;
 
 /**
  * A release file by its DougBot name, or by the name builds had before the rename (`agentes_<version>_…`), so the
@@ -84,13 +85,28 @@ export const updaterName = (version: string) => `DougBot_${version}_universal.ap
 export const findAsset = <A extends { name: string }>(assets: readonly A[], name: string): A | undefined =>
   assets.find((a) => a.name === name) ?? assets.find((a) => a.name === name.replace(/^DougBot_/, "agentes_"));
 
+/** First matching release file among ordered candidate names (per-arch first, universal fallback for older builds). */
+export const findAnyAsset = <A extends { name: string }>(
+  assets: readonly A[],
+  names: readonly string[],
+): A | undefined => {
+  for (const name of names) {
+    const found = findAsset(assets, name);
+    if (found) return found;
+  }
+  return undefined;
+};
+
 /**
  * The builds the app comes in, as `/desktop/latest` and the updater ask for them (Tauri's `{{target}}` and
- * `{{arch}}`): one universal Mac build, and Windows and Linux for x64 (`windows`, `linux`) and ARM64.
+ * `{{arch}}`): ARM64 (`darwin`) and Intel (`darwin-x64`) on Mac, and Windows and Linux for x64 (`windows`, `linux`)
+ * and ARM64.
  */
 export type DesktopTarget =
   | "darwin"
+  | "darwin-x64"
   | "darwin-tauri"
+  | "darwin-x64-tauri"
   | "windows"
   | "windows-arm64"
   | "linux"
@@ -110,10 +126,12 @@ export const ELECTRON_MAC_MARK = "latest-mac.yml";
 
 /**
  * The manifest that marks a release as Electron's, for each `-tauri` key (`DESKTOP_BRIDGE_LINUX`, `DESKTOP_BRIDGE_WINDOWS`):
- * a Tauri-era release has none of them. Windows' two architectures share `latest.yml`; Linux has one per architecture.
+ * a Tauri-era release has none of them. Windows' two architectures share `latest.yml`, and macOS's share `latest-mac.yml`;
+ * Linux has one per architecture.
  */
 const ELECTRON_MARK = {
   "darwin-tauri": ELECTRON_MAC_MARK,
+  "darwin-x64-tauri": ELECTRON_MAC_MARK,
   "linux-tauri": "latest-linux.yml",
   "linux-arm64-tauri": "latest-linux-arm64.yml",
   "windows-tauri": "latest.yml",
@@ -124,8 +142,28 @@ type TauriKey = keyof typeof ELECTRON_MARK;
 /** The build a `-tauri` key stands for. */
 const baseTarget = (target: DesktopTarget): Exclude<DesktopTarget, TauriKey> =>
   target.endsWith("-tauri")
-    ? (target.slice(0, -"-tauri".length) as "darwin" | "linux" | "linux-arm64" | "windows" | "windows-arm64")
+    ? (target.slice(0, -"-tauri".length) as
+        | "darwin"
+        | "darwin-x64"
+        | "linux"
+        | "linux-arm64"
+        | "windows"
+        | "windows-arm64")
     : (target as never);
+
+/** Ordered candidate asset names for a target (macOS tries per-arch first and falls back to pre-split `universal`). */
+export function desktopAssetCandidates(key: DesktopTarget, version: string): { download: string[]; updater: string[] } {
+  const target = baseTarget(key);
+  if (target === "darwin" || target === "darwin-x64") {
+    const arch: MacArch = target === "darwin" ? "arm64" : "x64";
+    return {
+      download: [dmgName(version, arch), dmgName(version, "universal")],
+      updater: [updaterName(version, arch), updaterName(version, "universal")],
+    };
+  }
+  const single = desktopAssets(target, version);
+  return { download: [single.download], updater: [single.updater] };
+}
 
 /**
  * A build's files in a release: what a person downloads, and what the app's updater installs. Windows'
@@ -143,16 +181,20 @@ export function desktopAssets(key: DesktopTarget, version: string): { download: 
     const arch = target === "linux" ? "amd64" : "arm64";
     return { download: `DougBot_${version}_${arch}.deb`, updater: `DougBot_${version}_${arch}.AppImage` };
   }
-  return { download: dmgName(version), updater: updaterName(version) };
+  const macArch: MacArch = target === "darwin-x64" ? "x64" : "arm64";
+  return { download: dmgName(version, macArch), updater: updaterName(version, macArch) };
 }
 
 /** Architectures, as Rust (`aarch64`, `x86_64`) and Node (`arm64`, `x64`) name them. */
 const ARM64 = new Set(["aarch64", "arm64"]);
 const X64 = new Set(["x86_64", "x64"]);
 
-/** The query's build when there is one for it: the universal one on any Mac; x64 when the arch isn't said. */
+/** The query's build when there is one for it: ARM64 on Mac when the arch isn't said, x64 elsewhere. */
 export function desktopTarget(target: string | undefined, arch: string | undefined): DesktopTarget | null {
-  if (target === "darwin") return !arch || ARM64.has(arch) || X64.has(arch) ? "darwin" : null;
+  if (target === "darwin") {
+    if (!arch || ARM64.has(arch)) return "darwin";
+    return X64.has(arch) ? "darwin-x64" : null;
+  }
   if (target === "windows" || target === "linux") {
     if (!arch || X64.has(arch)) return target;
     if (!ARM64.has(arch)) return null;
@@ -369,17 +411,17 @@ export function createDesktopReleases(options: ReleaseSource) {
     ...options,
     prefix: DESKTOP_TAG_PREFIX,
     has: (assets, version, target) =>
-      findAsset(assets, desktopAssets(target, version).download) !== undefined &&
+      findAnyAsset(assets, desktopAssetCandidates(target, version).download) !== undefined &&
       (!target.endsWith("-tauri") || !assets.some((a) => a.name === ELECTRON_MARK[target as TauriKey])),
     read: async ({ release, version, assets, text }, target) => {
-      const names = desktopAssets(target, version);
-      const file = findAsset(assets, names.download);
+      const names = desktopAssetCandidates(target, version);
+      const file = findAnyAsset(assets, names.download);
       if (!file) return null;
       const sumAsset = assets.find((a) => a.name === `${file.name}.sha256`);
       const sha256 = sumAsset ? parseSha256(await text(sumAsset)) : null;
       if (!sha256) return null;
       const { notes, minVersion } = parseReleaseBody(release.body);
-      const bundle = findAsset(assets, names.updater);
+      const bundle = findAnyAsset(assets, names.updater);
       const sigAsset = bundle ? assets.find((a) => a.name === `${bundle.name}.sig`) : undefined;
       const signature = bundle && sigAsset ? (await text(sigAsset)).trim() : "";
       // On Linux the updater bundle is the AppImage, which is also a download when its checksum is there.
@@ -616,7 +658,7 @@ export function registerDesktopRoutes(
       const limit = await rateLimiter.consume(`desktop-latest:${ip}`, LATEST_LIMIT);
       if (!limit.allowed) return apiError(c, 429, "rate_limited", "Too many requests. Try again in a minute.");
       const { target, arch } = c.req.valid("query");
-      // One universal build for both Mac architectures (Rust and Node names alike); x64 or ARM64 elsewhere.
+      // ARM64 or Intel on a Mac; x64 or ARM64 elsewhere.
       const platform = desktopTarget(target, arch);
       // An installed Tauri app asks from its web view (`tauriApp`), and its "Update" installs what `/desktop/update`
       // offers it: until the bridge is on for it, that is the newest Tauri release, so that is the newest version it
@@ -630,7 +672,9 @@ export function registerDesktopRoutes(
       const { updater: _, appImage, ...latest } = release;
       // A Mac below macOS 13 can't run the newest build: the last one that it can, when it is another release.
       const old =
-        platform === "darwin" && !tauriRelease ? await releases.latest("darwin-tauri").catch(() => null) : null;
+        (platform === "darwin" || platform === "darwin-x64") && !tauriRelease
+          ? await releases.latest("darwin-tauri").catch(() => null)
+          : null;
       // The link a person's button takes: resolved when it is opened (an installed Tauri app keeps its own release).
       const always = tauriRelease ? null : latestDownloadPath(target, arch);
       return c.json(

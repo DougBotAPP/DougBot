@@ -1,11 +1,12 @@
 import { useDesktopLatest } from "@dougbot/client";
-import { latestDownloadHref } from "@dougbot/client/lib/machines";
+import { desktopBuildDisplayName, latestDownloadHref } from "@dougbot/client/lib/machines";
 import { PHONE_STORES } from "@dougbot/client/lib/phone-stores";
 import { DOCS_SITE, MAUSBOT_SITE } from "@dougbot/i18n/docs";
 import { Avatar, BotFace, Button, type DougBotNome, type DougBotOpcoes, Icon, Logo, ProviderLogo } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import { type CSSProperties, type KeyboardEvent, type ReactNode, useCallback, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { downloadSearch } from "@/components/install/system";
 import { LanguageSelect } from "@/components/LanguageSelect";
 import { CommandBlock } from "@/components/machine-bits";
 import { Crew } from "./landing/Crew";
@@ -856,32 +857,33 @@ function ServerWay() {
 
 /**
  * The desktop app on one system: its newest build as the button (the same release `/download` offers), or that page
- * while the release is being read or can't be; Windows and Linux also come for ARM64.
+ * while the release is being read or can't be; each system can switch between ARM64 and x64.
  */
 function DesktopWay({ system }: { system: Exclude<Way, "server"> }) {
   const { t } = useTranslation();
-  const [arm, setArm] = useState(false);
+  const [arm, setArm] = useState(system === "mac");
   const { target } = DESKTOP[system];
-  const build = useDesktopLatest(target, system === "mac" || arm ? "aarch64" : "x86_64");
+  const build = useDesktopLatest(target, arm ? "aarch64" : "x86_64");
   const release = build.data ?? null;
-  const name = t(`machines.os.${target}`);
+  const osName = t(`machines.os.${target}`);
+  const buttonName = desktopBuildDisplayName(target, arm, osName, t("devices.armBuild", { system: osName }));
   const origin = typeof window === "undefined" ? "" : window.location.origin;
-  const search = { system, ...(arm ? { arch: "arm64" as const } : {}) };
+  const search = downloadSearch(system, arm);
   return (
     <div className="cl-way">
-      <h3 className="cl-way__title">{t("companies.landing.start.desktopTitle", { system: name })}</h3>
+      <h3 className="cl-way__title">{t("companies.landing.start.desktopTitle", { system: osName })}</h3>
       <p className="cl-way__lead">{t("install.page.text")}</p>
       <div className="cl-way__get">
         <Button asChild variant="primary" size="lg">
           {release ? (
             <a href={latestDownloadHref(release, origin)} download>
               <Icon name="download" />
-              {t("devices.downloadFor", { system: name })}
+              {t("devices.downloadFor", { system: buttonName })}
             </a>
           ) : (
             <Link to="/download" search={search}>
               <Icon name="download" />
-              {t("devices.downloadFor", { system: name })}
+              {t("devices.downloadFor", { system: buttonName })}
             </Link>
           )}
         </Button>
@@ -891,11 +893,9 @@ function DesktopWay({ system }: { system: Exclude<Way, "server"> }) {
         <Link className="ac-link" to="/download" search={search}>
           {t("install.fullGuide")}
         </Link>
-        {system !== "mac" && (
-          <button type="button" className="ac-link" onClick={() => setArm(!arm)}>
-            {arm ? t("install.page.useX64") : t("install.page.useArm")}
-          </button>
-        )}
+        <button type="button" className="ac-link" onClick={() => setArm(!arm)}>
+          {arm ? t("install.page.useX64") : t("install.page.useArm")}
+        </button>
       </p>
     </div>
   );

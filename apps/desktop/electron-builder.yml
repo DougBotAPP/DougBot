@@ -57,15 +57,20 @@ extraResources:
       - "**/*"
   - from: resources/native/web
     to: web
+    filter:
+      - "**/*"
+      - "!**/*.gz"
+      - "!**/*.br"
+      - "!**/*.zst"
   - from: resources/native/licenses/npm
     to: licenses/npm
   # A test build's marker (the Desktop workflow's `inspector` input adds it): its pages open Chromium's developer tools.
   - from: resources/inspector
     to: inspector
 # The platform's own `extraResources` below are added to these (electron-builder joins the global list and the
-# platform's, never replaces it). The runner and agent-browser (`bin`) are the platform's: one universal pair on a Mac
-# (lipo'd), one pair per architecture on Windows (a single run builds both installers and one `latest.yml`, so each
-# gets its own: `${arch}`), and on Linux each architecture's runner builds its own.
+# platform's, never replaces it). The runner and agent-browser (`bin`) are the platform's: one pair per architecture
+# (`resources/binaries/<arch>` -> `bin` on Mac and Windows, where a single run builds both installers and one manifest;
+# on Linux each architecture's runner builds its own).
 mac:
   category: public.app-category.productivity
   minimumSystemVersion: "13.0"
@@ -75,12 +80,9 @@ mac:
   entitlementsInherit: build/Entitlements.plist
   icon: build/icons/app-icon.png
   darkModeSupport: true
-  # koffi ships one single-arch .node per CPU under @koromix/koffi-darwin-{arm64,x64}; both sit side by side in
-  # both slices of the universal build and koffi loads the one matching process.arch at runtime.
-  x64ArchFiles: "**/node_modules/@koromix/koffi-darwin-*/**/koffi.node"
   # Each language's usage descriptions (`InfoPlist.strings`) go to the bundle's Resources, where the Mac reads them.
   extraResources:
-    - from: resources/binaries
+    - from: resources/binaries/${arch}
       to: bin
     - from: build/locales
       to: .
@@ -117,10 +119,12 @@ mac:
   target:
     - target: dmg
       arch:
-        - universal
+        - arm64
+        - x64
     - target: zip
       arch:
-        - universal
+        - arm64
+        - x64
 dmg:
   # Signed, so Apple can notarize the .dmg itself (the Desktop workflow staples it).
   sign: true

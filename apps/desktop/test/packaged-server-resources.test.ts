@@ -48,8 +48,9 @@ describe("packaged server node_modules resources", () => {
       const nativeServer = join(stage, "resources/native/server");
       mkdirSync(join(stage, "resources/icons"), { recursive: true });
       mkdirSync(join(stage, "resources/licenses"), { recursive: true });
+      mkdirSync(join(stage, "resources/binaries/arm64"), { recursive: true });
       mkdirSync(join(stage, "resources/binaries/x64"), { recursive: true });
-      mkdirSync(join(stage, "resources/native/web"), { recursive: true });
+      mkdirSync(join(stage, "resources/native/web/assets"), { recursive: true });
       mkdirSync(join(stage, "resources/native/licenses/npm"), { recursive: true });
       mkdirSync(join(stage, "build/locales"), { recursive: true });
       writeFileSync(join(root, "LICENSE"), "license");
@@ -77,18 +78,28 @@ describe("packaged server node_modules resources", () => {
       writeFileSync(join(stage, "resources/icons/app.png"), "png");
       writeFileSync(join(stage, "resources/licenses/LICENSE.txt"), "lic");
       writeFileSync(join(stage, "resources/native/web/index.html"), "<html></html>");
+      writeFileSync(join(stage, "resources/native/web/assets/app.js"), "console.log(1);");
+      for (const ext of ["gz", "br", "zst"]) {
+        writeFileSync(join(stage, `resources/native/web/assets/app.js.${ext}`), ext);
+      }
       writeFileSync(join(stage, "resources/native/licenses/npm/pkg.txt"), "npm");
-      writeFileSync(join(stage, "resources/binaries/agentes-runner"), "bin");
+      writeFileSync(join(stage, "resources/binaries/arm64/agentes-runner"), "bin-arm64");
+      writeFileSync(join(stage, "resources/binaries/x64/agentes-runner"), "bin-x64");
       writeFileSync(join(stage, "resources/binaries/x64/agentes-runner.exe"), "exe");
       writeFileSync(join(stage, "build/locales/InfoPlist.strings"), "");
 
-      for (const platformKey of ["mac", "win", "linux"] as const) {
-        const outDir = join(root, "out", platformKey);
+      for (const [platformKey, arch] of [
+        ["mac", "arm64"],
+        ["mac", "x64"],
+        ["win", "x64"],
+        ["linux", "x64"],
+      ] as const) {
+        const outDir = join(root, "out", `${platformKey}-${arch}`);
         const dest = join(outDir, "resources");
         const platformConfig = (config[platformKey] ?? {}) as Record<string, unknown>;
         const matchers = getFileMatchers(config, "extraResources", dest, {
           // biome-ignore lint/suspicious/noTemplateCurlyInString: electron-builder's own arch macro
-          macroExpander: (p) => p.replaceAll("${arch}", "x64"),
+          macroExpander: (p) => p.replaceAll("${arch}", arch),
           customBuildOptions: platformConfig,
           globalOutDir: outDir,
           defaultSrc: stage,
@@ -103,6 +114,13 @@ describe("packaged server node_modules resources", () => {
         }
         expect(existsSync(join(dest, "server/node_modules/@electric-sql/pglite/dist/pglite.wasm"))).toBe(true);
         expect(existsSync(join(dest, "server/node_modules/@electric-sql/pglite/dist/pglite.data"))).toBe(true);
+        expect(existsSync(join(dest, "web/assets/app.js"))).toBe(true);
+        for (const ext of ["gz", "br", "zst"]) {
+          expect(existsSync(join(dest, `web/assets/app.js.${ext}`))).toBe(false);
+        }
+        if (platformKey === "mac") {
+          expect(readFileSync(join(dest, "bin/agentes-runner"), "utf8")).toBe(`bin-${arch}`);
+        }
       }
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -132,6 +150,12 @@ describe("packaged server node_modules resources", () => {
     expect(yml).toContain(
       'bun apps/desktop/scripts/server-smoke.ts "$dir/squashfs-root/resources/bin/agentes-runner" "$dir/squashfs-root/resources"',
     );
+
+    // macOS builds are split per CPU architecture (arm64 + x64) rather than universal.
+    expect(yml).toContain("electron-builder --mac --arm64 --x64 --publish never");
+    expect(yml).not.toContain("--mac --universal");
+    expect(yml).toContain("name: desktop-macos-arm64");
+    expect(yml).toContain("name: desktop-macos-x64");
   });
 
   test("login-check and server-smoke disable Bun global cache/auto-install and reject missing server/node_modules", () => {
