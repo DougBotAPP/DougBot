@@ -245,6 +245,33 @@ describe("computer on someone else's device", () => {
     expect(await secretsMayGo(ctx, home)).toBe(true);
   });
 
+  test("the agent that asked and ended its turn without waiting hears Sam's answer and goes on", async () => {
+    const w = await world();
+    const ctx = await runCtx("@dev open my project on Sam's MacBook");
+    const refused = await call(ctx, "request_folder_access", {
+      computer: "Sam's MacBook",
+      path: "/Users/sam/Projects/kit",
+      reason: "read the animations",
+    });
+    expect(refused.isError).toBe(true);
+    const [request] = await f.db.select().from(schema.deviceAccessRequests);
+    const before = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.agentId, f.agent.id));
+    // No run waits on the MacBook (no wait_for_device): the answer still reaches the agent, in its conversation.
+    const decided = await decideDeviceAccess({ db: f.db }, w.sam.id, f.org.id, request?.id ?? "", "once");
+    expect(decided).toMatchObject({ agentId: f.agent.id, requesterUserId: f.owner.id, device: "Sam's MacBook" });
+    expect(await afterDeviceAccessDecided({ db: f.db, pubsub: f.pubsub }, f.org.id, decided, "Sam")).toBe(true);
+    const notices = (await f.db.select().from(schema.messages).where(eq(schema.messages.channelId, f.general.id)))
+      .map((m) => m.meta.notice as { kind: string; text: string; refs?: Record<string, string> } | undefined)
+      .filter((n) => n?.kind === "wait_result");
+    expect(notices).toHaveLength(1);
+    expect(notices[0]?.text).toStartWith("Sam allowed you to use Sam's MacBook for this work. Carry on");
+    expect(notices[0]?.text).toContain("request_folder_access");
+    expect(notices[0]?.refs).toEqual({ runId: ctx.runId });
+    await drainOutbox(f.db, f.handlers);
+    const after = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.agentId, f.agent.id));
+    expect(after.length).toBe(before.length + 1);
+  });
+
   test("computer_status lists the devices the agent may use for its person, phones nested, and the ones it may not", async () => {
     const w = await world();
     const ctx = await runCtx();
