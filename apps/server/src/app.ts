@@ -131,7 +131,7 @@ import { registerGitProxy } from "./routes/git";
 import { githubAppRoutes, registerGitHubAppWebhook } from "./routes/github-app";
 import { betterAuthGoogle, googleRelayRoutes } from "./routes/google-relay";
 import { registerHealth } from "./routes/health";
-import { registerInstance, registerServerLatest } from "./routes/instance";
+import { registerAndroidLatest, registerInstance, registerServerLatest } from "./routes/instance";
 import { registerIntegrationApi } from "./routes/integration-api";
 import { jevRelayRoutes } from "./routes/jev-relay";
 import { machineAppRoutes, registerMachinePublicRoutes } from "./routes/machines";
@@ -278,6 +278,7 @@ export function createApp(options: AppOptions) {
     };
     registerInstance(api, deps, version, sourceOffer?.url);
     registerServerLatest(api, deps, { fetch: deps.extras?.updateFetch });
+    registerAndroidLatest(api, deps, { fetch: deps.extras?.updateFetch });
     registerFeedbackFiles(api, deps);
     registerFeedbackInbox(api, deps);
     api.use("/app/organizations/:orgId/agents/:agentId/:part", agentDetailsGate(deps));

@@ -128,7 +128,6 @@ import type {
   AgentPauseInput,
   AgentPicture,
   AgentPictureStudio,
-  PortraitStyle,
   AgentPlanUsage,
   AgentProposal,
   AgentQuestion,
@@ -144,6 +143,7 @@ import type {
   AiAccounts,
   AiLimit,
   AiStatus,
+  AndroidLatest,
   ApiRule,
   AppConsent,
   AppConsentDecision,
@@ -443,6 +443,7 @@ import type {
   PortalSendInput,
   PortalTaskRef,
   PortalWeek,
+  PortraitStyle,
   PostMedia,
   ProactivityLevel,
   Proposal,
@@ -885,6 +886,8 @@ export interface ApiClient {
   system: {
     health(): Promise<Health>;
     instance(): Promise<Instance>;
+    /** Newest standalone Android APK build from `ANDROID_APK_URL`, or `null` when unavailable (doug-0170). */
+    androidLatest?(): Promise<AndroidLatest | null>;
     /** The company details the legal pages fill in (`LEGAL_*`): public, nothing secret. */
     legal(): Promise<LegalFacts>;
     /** `null` unless I am the installation's owner (and not on DougBot itself). */

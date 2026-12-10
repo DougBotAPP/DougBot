@@ -107,6 +107,8 @@ import { searchTabShown } from "../shell/places";
 import { TabScreen, TabTop, TitleRow, tabHeaderHeight, tabRootEnd } from "../shell/TabScreen";
 import { useTabPlaces } from "../shell/useTabPlaces";
 import { usePresenceOf } from "../status/hooks";
+import { AndroidAppUpdateNotice } from "../updates/AndroidAppUpdateNotice";
+import { useAndroidUpdateWatcher } from "../updates/useAndroidAppUpdate";
 import { ConversationRowView, UnreadPill } from "./ConversationRowView";
 import { buildChatsVirtualItems, type ChatsVirtualItem, chatsItemKey, getChatsItemType } from "./chats-list-items";
 import { DeletingNotice } from "./DeletingNotice";
@@ -586,6 +588,7 @@ function Home() {
     </>
   ) : null;
 
+  useAndroidUpdateWatcher();
   const me = useMe();
   const serverUpdate = useServerUpdate();
   const [, setHeroRev] = useState(0);
@@ -663,6 +666,7 @@ function Home() {
             <DeletingNotice />
           ) : (
             <>
+              <AndroidAppUpdateNotice />
               <SetupNotice />
               {lab ? null : <HouseTextsNotice />}
               {/* In the lab's list what stopped work is a row inside "Hoje" (`TodayStrip`), its notices whole in a
@@ -1033,6 +1037,7 @@ function Home() {
             <SearchResults q={query.trim()} filter={kind} />
           ) : (
             <>
+              <AndroidAppUpdateNotice />
               <SetupNotice />
               {lab ? null : <HouseTextsNotice />}
               {lab ? null : <OutageNotices />}

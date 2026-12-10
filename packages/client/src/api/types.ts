@@ -543,6 +543,16 @@ export interface Instance {
   houseTexts?: HouseTexts;
 }
 
+/** Where to download the Android APK and which build is live (`GET /api/android/latest`, doug-0170). */
+export interface AndroidLatest {
+  url: string;
+  packageName: string;
+  versionCode: number;
+  versionName: string;
+  sizeBytes: number | null;
+  updatedAt: string | null;
+}
+
 /** A client's name and color, as `GET /api/instance` sends them (ADR doug-0032). */
 export interface ClientBrand {
   /** What its apps call the product; null: the product's own name. */

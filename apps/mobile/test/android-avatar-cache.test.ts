@@ -193,11 +193,11 @@ describe("BotVivoMobile on Android", () => {
     expect(file).toContain('from "expo-image"');
     expect(file).toContain('Platform.OS === "android"');
     expect(file).toContain("avatarPixelSize(size, PixelRatio.get())");
-    expect(file).toContain("avatarBitmapKey(spec, estado, px, claro)");
+    expect(file).toContain("avatarBitmapKey(spec, estado, px, claro, chapado)");
     expect(file).toContain("peekBotAvatarUri(bitmapKey)");
     expect(file).toContain("rasterizeBotAvatarUri(bitmapKey, xml, px)");
     expect(file.indexOf("peekBotAvatarUri(bitmapKey)")).toBeLessThan(
-      file.indexOf("cachedKitSvg(spec, estado, size, claro, id)"),
+      file.indexOf("cachedKitSvg(spec, estado, size, claro, id, chapado)"),
     );
     expect(file).toMatch(/<ExpoImage[\s\S]*source=\{cachedAvatarSource\(uri\)\}[\s\S]*recyclingKey=\{bitmapKey\}/);
     expect(file).toContain('cachePolicy="memory"');

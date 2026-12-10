@@ -23,7 +23,8 @@
       "extends": "base",
       "distribution": "internal",
       "env": {
-        "APP_VARIANT": "preview"
+        "APP_VARIANT": "preview",
+        "DOUGBOT_APK_UPDATER": "1"
       },
       "ios": {
         "env": {
@@ -39,6 +40,7 @@
       "autoIncrement": true,
       "env": {
         "APP_VARIANT": "production",
+        "DOUGBOT_APK_UPDATER": "1",
         "ORG_GRADLE_PROJECT_reactNativeArchitectures": "arm64-v8a",
         "GRADLE_OPTS": "-Dorg.gradle.jvmargs=-Xmx3g -Dorg.gradle.workers.max=2 -Dorg.gradle.parallel=false -Dkotlin.compiler.execution.strategy=in-process"
       },

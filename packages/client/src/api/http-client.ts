@@ -23,6 +23,7 @@ import type {
   AgentStyle,
   AgentUsage,
   AiStatus,
+  AndroidLatest,
   AppNotification,
   AuthConfig,
   Channel,
@@ -151,6 +152,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         }
       },
       instance: () => request<Instance>("/api/instance"),
+      androidLatest: () => nullOn(404, () => request<AndroidLatest>("/api/android/latest")),
       legal: () => request<LegalFacts>("/api/app/legal"),
       telemetry: () => nullOn(404, () => request<ServerTelemetry>("/api/app/telemetry")),
       reportVitals: (report) => request<void>("/api/app/client-vitals", { method: "POST", json: report }),

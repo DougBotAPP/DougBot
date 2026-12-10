@@ -1,6 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { lookUpStep } from "../src/features/auth/human-check";
-import { addsCredits, saysWhereToPay, signUpInApp, storeOf, webPathOpens } from "../src/lib/store-rules";
+import {
+  addsCredits,
+  canSelfUpdateApk,
+  saysWhereToPay,
+  signUpInApp,
+  storeOf,
+  webPathOpens,
+} from "../src/lib/store-rules";
 
 describe("what the iPhone app leaves out for the App Store", () => {
   test("where the plan is paid is said only off iOS, and only to who may pay", () => {
@@ -52,5 +59,10 @@ describe("what the iPhone app leaves out for the App Store", () => {
     expect(webPathOpens("/org/o1/settings/billing", "play")).toBe(false);
     expect(webPathOpens("/org/o1/settings/roles", "play")).toBe(true);
     expect(addsCredits(storeOf("android", false))).toBe(true);
+    expect(canSelfUpdateApk("android")).toBe(true);
+    expect(canSelfUpdateApk("play")).toBe(false);
+    expect(canSelfUpdateApk("ios")).toBe(false);
+    expect(canSelfUpdateApk(storeOf("android", true))).toBe(false);
+    expect(canSelfUpdateApk(storeOf("android", false))).toBe(true);
   });
 });

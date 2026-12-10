@@ -219,249 +219,271 @@ export const LEGACY_REDIRECTS = [
   { source: "/agent-setup/[id]", destination: "/agent/[id]" },
 ];
 
-export default ({ config }: ConfigContext): ExpoConfig => ({
-  ...config,
-  name: variant === "production" ? APP_NAME : `${APP_NAME} ${variant}`,
-  slug: "dougbot",
-  // `dougbot://` is the app's own; `agenteschat://` stays as a second scheme because the server trusts it for the app's
-  // sign-in, OAuth returns and the "open on the phone" QR codes (apps/server/src/auth.ts `APP_SCHEME`,
-  // packages/engine/src/connectors/oauth-return.ts, packages/client/src/lib/server.ts).
-  scheme: ["dougbot", "agenteschat"],
-  // The store version: one past the version Apple last approved (App Store Connect refuses a build whose version is not higher, error 90062). `runtimeVersion` follows it, so an update over the air only reaches
-  // builds of the same version.
-  version: "1.0.2",
-  // Upright everywhere (the plugin below); only the agent's screen, in control, lies down (`useSideways`).
-  orientation: "default",
-  // The icon the app ships with (ADR 0179); the others a person may pick are added by ./plugins/with-app-icons.
-  // All of them are the Doug (scripts/app-icons.ts, scripts/brand-assets.ts; docs/adr/doug-0010-doug-app-icons.md).
-  icon: "./assets/images/icon.png",
-  userInterfaceStyle: "automatic",
-  ios: {
-    bundleIdentifier: BUNDLE_ID,
-    // The icon in iOS's three appearances (scripts/brand-assets.ts draws them from the Doug's code): his black head
-    // on the green glass, his head in green glass on the stage for dark icons, and that picture in greys for the
-    // system to tint.
-    icon: {
-      light: "./assets/images/icon.png",
-      dark: "./assets/images/icon-dark.png",
-      tinted: "./assets/images/icon-tinted.png",
+export default ({ config }: ConfigContext): ExpoConfig => {
+  // In-app APK self-updater (docs/adr/doug-0170-android-apk-in-app-update.md): strictly opt-in outside Google Play.
+  const apkUpdater = process.env.DOUGBOT_APK_UPDATER === "1" && process.env.EXPO_PUBLIC_STORE !== "play";
+  return {
+    ...config,
+    name: variant === "production" ? APP_NAME : `${APP_NAME} ${variant}`,
+    slug: "dougbot",
+    // `dougbot://` is the app's own; `agenteschat://` stays as a second scheme because the server trusts it for the app's
+    // sign-in, OAuth returns and the "open on the phone" QR codes (apps/server/src/auth.ts `APP_SCHEME`,
+    // packages/engine/src/connectors/oauth-return.ts, packages/client/src/lib/server.ts).
+    scheme: ["dougbot", "agenteschat"],
+    // The store version: one past the version Apple last approved (App Store Connect refuses a build whose version is not higher, error 90062). `runtimeVersion` follows it, so an update over the air only reaches
+    // builds of the same version.
+    version: "1.0.2",
+    // Upright everywhere (the plugin below); only the agent's screen, in control, lies down (`useSideways`).
+    orientation: "default",
+    // The icon the app ships with (ADR 0179); the others a person may pick are added by ./plugins/with-app-icons.
+    // All of them are the Doug (scripts/app-icons.ts, scripts/brand-assets.ts; docs/adr/doug-0010-doug-app-icons.md).
+    icon: "./assets/images/icon.png",
+    userInterfaceStyle: "automatic",
+    ios: {
+      bundleIdentifier: BUNDLE_ID,
+      // The icon in iOS's three appearances (scripts/brand-assets.ts draws them from the Doug's code): his black head
+      // on the green glass, his head in green glass on the stage for dark icons, and that picture in greys for the
+      // system to tint.
+      icon: {
+        light: "./assets/images/icon.png",
+        dark: "./assets/images/icon-dark.png",
+        tinted: "./assets/images/icon-tinted.png",
+      },
+      ...(process.env.APPLE_TEAM_ID ? { appleTeamId: process.env.APPLE_TEAM_ID } : {}),
+      ...(process.env.IOS_BUILD_NUMBER ? { buildNumber: process.env.IOS_BUILD_NUMBER } : {}),
+      supportsTablet: false,
+      usesAppleSignIn: true,
+      associatedDomains: [`applinks:${linkHost}`],
+      // App Store Connect asks about encryption on every build: only the system's HTTPS, so exempt (no export papers).
+      config: { usesNonExemptEncryption: false },
+      privacyManifests: PRIVACY_MANIFEST,
+      // A voice call goes on with the screen locked or another app open (docs/adr/doug-0006-live-voice.md, the phone app).
+      // Live Activities (docs/adr/doug-0021-lock-screen.md): an agent at work on the lock screen and in the Dynamic
+      // Island, updated by the server through APNs; frequent updates, as a run moves every few seconds.
+      infoPlist: {
+        // Dark icons stay legible against the bright #B8FA32 launch screen before JS mounts; <StatusBar> adapts afterwards.
+        UIStatusBarStyle: "UIStatusBarStyleDarkContent",
+        ITSAppUsesNonExemptEncryption: false,
+        UIBackgroundModes: ["audio"],
+        ...(appleTargets ? { NSSupportsLiveActivities: true, NSSupportsLiveActivitiesFrequentUpdates: true } : {}),
+        // The apps a link may be handed to (`src/lib/open-link.ts`): iOS answers `canOpenURL` only for the schemes
+        // listed here. Today only Google Maps is asked (its app, else Apple Maps); the rest are the apps of
+        // `APP_LINK_SITES`, so asking about one later needs no new build setting. Android asks nothing: the system
+        // hands a link to the app that claims it (app links), so no `<queries>` are needed.
+        LSApplicationQueriesSchemes: IOS_APP_SCHEMES,
+      },
     },
-    ...(process.env.APPLE_TEAM_ID ? { appleTeamId: process.env.APPLE_TEAM_ID } : {}),
-    ...(process.env.IOS_BUILD_NUMBER ? { buildNumber: process.env.IOS_BUILD_NUMBER } : {}),
-    supportsTablet: false,
-    usesAppleSignIn: true,
-    associatedDomains: [`applinks:${linkHost}`],
-    // App Store Connect asks about encryption on every build: only the system's HTTPS, so exempt (no export papers).
-    config: { usesNonExemptEncryption: false },
-    privacyManifests: PRIVACY_MANIFEST,
-    // A voice call goes on with the screen locked or another app open (docs/adr/doug-0006-live-voice.md, the phone app).
-    // Live Activities (docs/adr/doug-0021-lock-screen.md): an agent at work on the lock screen and in the Dynamic
-    // Island, updated by the server through APNs; frequent updates, as a run moves every few seconds.
-    infoPlist: {
-      // Dark icons stay legible against the bright #B8FA32 launch screen before JS mounts; <StatusBar> adapts afterwards.
-      UIStatusBarStyle: "UIStatusBarStyleDarkContent",
-      ITSAppUsesNonExemptEncryption: false,
-      UIBackgroundModes: ["audio"],
-      ...(appleTargets ? { NSSupportsLiveActivities: true, NSSupportsLiveActivitiesFrequentUpdates: true } : {}),
-      // The apps a link may be handed to (`src/lib/open-link.ts`): iOS answers `canOpenURL` only for the schemes
-      // listed here. Today only Google Maps is asked (its app, else Apple Maps); the rest are the apps of
-      // `APP_LINK_SITES`, so asking about one later needs no new build setting. Android asks nothing: the system
-      // hands a link to the app that claims it (app links), so no `<queries>` are needed.
-      LSApplicationQueriesSchemes: IOS_APP_SCHEMES,
-    },
-  },
-  android: {
-    package: BUNDLE_ID,
-    // Firebase's config comes from the build's environment, so the public repo carries none and a self-built app
-    // brings its own Firebase project.
-    ...(process.env.GOOGLE_SERVICES_JSON ? { googleServicesFile: process.env.GOOGLE_SERVICES_JSON } : {}),
-    ...(process.env.ANDROID_VERSION_CODE ? { versionCode: Number(process.env.ANDROID_VERSION_CODE) } : {}),
-    // Two layers (the green glass, the Doug's head on it), so the launcher's mask and motion cut them like the iOS
-    // icon, and the one-colour layer a themed home screen tints. All drawn from his code (scripts/brand-assets.ts).
-    adaptiveIcon: {
-      foregroundImage: "./assets/images/adaptive-icon.png",
-      backgroundImage: "./assets/images/adaptive-icon-background.png",
-      monochromeImage: "./assets/images/adaptive-icon-monochrome.png",
-      // The glass's own green, under its picture.
-      backgroundColor: "#9CFA05",
-    },
-    // ReactActivity only registers OnBackPressedCallback on SDK_INT >= 36, so enabling
-    // android:enableOnBackInvokedCallback="true" bypasses BackHandler/useBackButton on Android 13-15 and exits the app.
-    predictiveBackGestureEnabled: false,
-    // Never read the phone's photos or play in the background: the image picker is Android's photo picker, Salvar em
-    // Fotos only adds (MediaStore needs no permission for it) and voice messages stop when the app leaves. Google
-    // Play asks a justification for the media reads and a video for a media-playback foreground service, so keep
-    // them out even if a library's manifest brings them.
-    blockedPermissions: [
-      "android.permission.READ_MEDIA_IMAGES",
-      "android.permission.READ_MEDIA_VIDEO",
-      "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
-      "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
-      // react-native-webrtc's plugin asks to draw over other apps (picture in picture for video), which calls don't use.
-      "android.permission.SYSTEM_ALERT_WINDOW",
-    ],
-    intentFilters: [
-      {
-        action: "VIEW",
-        autoVerify: true,
-        data: APP_LINK_PATTERNS.map((pattern) => ({
-          scheme: "https",
-          host: linkHost,
-          pathPattern: pattern.replace(/\*/g, ".*"),
-        })),
-        category: ["BROWSABLE", "DEFAULT"],
+    android: {
+      package: BUNDLE_ID,
+      // Firebase's config comes from the build's environment, so the public repo carries none and a self-built app
+      // brings its own Firebase project.
+      ...(process.env.GOOGLE_SERVICES_JSON ? { googleServicesFile: process.env.GOOGLE_SERVICES_JSON } : {}),
+      ...(process.env.ANDROID_VERSION_CODE ? { versionCode: Number(process.env.ANDROID_VERSION_CODE) } : {}),
+      // Two layers (the green glass, the Doug's head on it), so the launcher's mask and motion cut them like the iOS
+      // icon, and the one-colour layer a themed home screen tints. All drawn from his code (scripts/brand-assets.ts).
+      adaptiveIcon: {
+        foregroundImage: "./assets/images/adaptive-icon.png",
+        backgroundImage: "./assets/images/adaptive-icon-background.png",
+        monochromeImage: "./assets/images/adaptive-icon-monochrome.png",
+        // The glass's own green, under its picture.
+        backgroundColor: "#9CFA05",
       },
-    ],
-  },
-  // Native permission texts (the OS shows them before the app's i18n runs). Only ready languages
-  // (@dougbot/i18n/locale), here and in `supportedLocales`: the stores list these as the app's languages.
-  locales: {
-    en: "./assets/locales/en.json",
-    "pt-BR": "./assets/locales/pt-BR.json",
-    es: "./assets/locales/es.json",
-    fr: "./assets/locales/fr.json",
-    de: "./assets/locales/de.json",
-    it: "./assets/locales/it.json",
-    nl: "./assets/locales/nl.json",
-    ja: "./assets/locales/ja.json",
-    ko: "./assets/locales/ko.json",
-    "zh-Hans": "./assets/locales/zh-Hans.json",
-    id: "./assets/locales/id.json",
-    tr: "./assets/locales/tr.json",
-    pl: "./assets/locales/pl.json",
-    ru: "./assets/locales/ru.json",
-  },
-  plugins: [
-    // `DOUGBOT_PRANCHA=1 expo start --web`: the visual board (`prancha/`, the app's own components with sample data,
-    // for the Q&A in a browser). Never in a build.
-    ["expo-router", { redirects: LEGACY_REDIRECTS, ...(prancha ? { root: "./prancha" } : {}) }],
-    ["expo-screen-orientation", { initialOrientation: "PORTRAIT_UP" }],
-    // Keychain only: no Face ID prompt anywhere in the app, so no Face ID text (the plugin's default declares one).
-    ["expo-secure-store", { faceIDPermission: false }],
-    // Every ready language, so Android 13+ and iOS offer it as the app's own language.
-    [
-      "expo-localization",
-      {
-        supportedLocales: ["en", "pt-BR", "es", "fr", "de", "it", "nl", "ja", "ko", "zh-Hans", "id", "tr", "pl", "ru"],
-      },
-    ],
-    "expo-web-browser",
-    "expo-apple-authentication",
-    [
-      "expo-splash-screen",
-      {
-        // The first frame of the animated splash (src/features/launch/LaunchSplash.tsx): glossy black Doug head
-        // at `SPLASH_HEAD` (88 pt) on the Vidro Lima curtain (`#B8FA32`) in both themes, so the hand-over has zero cut.
-        image: "./assets/images/splash-icon.png",
-        imageWidth: 88,
-        resizeMode: "contain",
-        backgroundColor: "#B8FA32",
-        dark: { image: "./assets/images/splash-icon.png", backgroundColor: "#B8FA32" },
-      },
-    ],
-    [
-      // Pushes come straight from Firebase and from Apple with the system's own token (ADR 0152, ADR 0178). The
-      // plugin's `aps-environment` entitlement stays as it is: the profile that signs an iPhone build decides which
-      // of Apple's push environments its tokens belong to (a store build's is production), and the app reads that
-      // from the profile when it registers (src/lib/push.ts).
-      "expo-notifications",
-      {
-        icon: "./assets/images/notification-icon.png",
-        color: "#9CFA05",
-      },
-    ],
-    // Android release builds signed with the upload key from the environment (the Android build workflow).
-    "./plugins/with-android-release-signing",
-    // No Expo Dev Launcher leftovers (Bonjour, its local network text) outside the development variant.
-    ["./plugins/with-local-network", { variant }],
-    // Android's shortcuts to talk to an agent (modules/talk-entry). Before the icons: their entries point at it.
-    "./plugins/with-talk-entry",
-    // The app icons a person may pick (ADR 0179): iOS's alternate icons and Android's launcher aliases.
-    "./plugins/with-app-icons",
-    // "Falar com o agente" for the Action Button, Siri and Shortcuts (docs/adr/doug-0126-talk-from-the-button.md).
-    "./plugins/with-talk-shortcuts",
-    [
-      "expo-image-picker",
-      {
-        photosPermission: "To send pictures in your conversations and choose your agents' photos.",
-        cameraPermission: CAMERA_USE,
-        // The picker's own default ("Allow $(PRODUCT_NAME) to access your microphone") would win over the audio plugin's.
-        microphonePermission: MICROPHONE_USE,
-      },
-    ],
-    [
-      // Escanear QR code (Seu servidor): QR codes only, so no microphone.
-      "expo-camera",
-      { cameraPermission: CAMERA_USE, microphonePermission: false, recordAudioAndroid: false },
-    ],
-    [
-      // Mensagens de voz (ADR 0100): the app records only while the person holds or locks the button.
-      "expo-audio",
-      // No background playback (the plugin's default is on): it would add a media-playback foreground service.
-      {
-        microphonePermission: MICROPHONE_USE,
-        recordAudioAndroid: true,
-        enableBackgroundPlayback: false,
-      },
-    ],
-    [
-      // Voice calls (docs/adr/doug-0006-live-voice.md, the phone app): WebRTC to the people on the call and to the
-      // agents' GPT-Live voices. Audio only; the camera's text stays the QR code's.
-      "@config-plugins/react-native-webrtc",
-      { cameraPermission: CAMERA_USE, microphonePermission: MICROPHONE_USE },
-    ],
-    // Its Java classes kept through R8 in release builds (optional codecs it refers to are missing).
-    "./plugins/with-webrtc-proguard",
-    // Release minification, resource shrinking, hardware acceleration, and R8 keep rules for native Android modules.
-    "./plugins/with-android-performance",
-    [
-      // "Compartilhar com…": the app in the system's share sheet (an iOS share extension and Android's send intents),
-      // for photos, videos, files, links and text; what arrives opens the agent picker (src/features/share). The
-      // extension takes the app's name and shares its URL scheme; it reaches phones only with a new native build.
-      "expo-share-intent",
-      {
-        // "Doug", not the app's name: the extension's target is named from it, and two targets both called "DougBot"
-        // made EAS sign the app with the extension's provisioning profile.
-        iosShareExtensionName: variant === "production" ? "Doug" : `Doug ${variant}`,
-        iosActivationRules: {
-          NSExtensionActivationSupportsText: true,
-          NSExtensionActivationSupportsWebURLWithMaxCount: 1,
-          NSExtensionActivationSupportsWebPageWithMaxCount: 1,
-          NSExtensionActivationSupportsImageWithMaxCount: 10,
-          NSExtensionActivationSupportsMovieWithMaxCount: 10,
-          NSExtensionActivationSupportsFileWithMaxCount: 10,
+      // ReactActivity only registers OnBackPressedCallback on SDK_INT >= 36, so enabling
+      // android:enableOnBackInvokedCallback="true" bypasses BackHandler/useBackButton on Android 13-15 and exits the app.
+      predictiveBackGestureEnabled: false,
+      // Never read the phone's photos or play in the background: the image picker is Android's photo picker, Salvar em
+      // Fotos only adds (MediaStore needs no permission for it) and voice messages stop when the app leaves. Google
+      // Play asks a justification for the media reads and a video for a media-playback foreground service, so keep
+      // them out even if a library's manifest brings them.
+      blockedPermissions: [
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+        // react-native-webrtc's plugin asks to draw over other apps (picture in picture for video), which calls don't use.
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        ...(apkUpdater ? [] : ["android.permission.REQUEST_INSTALL_PACKAGES"]),
+      ],
+      intentFilters: [
+        {
+          action: "VIEW",
+          autoVerify: true,
+          data: APP_LINK_PATTERNS.map((pattern) => ({
+            scheme: "https",
+            host: linkHost,
+            pathPattern: pattern.replace(/\*/g, ".*"),
+          })),
+          category: ["BROWSABLE", "DEFAULT"],
         },
-        androidIntentFilters: ["text/*", "image/*", "video/*", "application/*"],
-        androidMultiIntentFilters: ["image/*", "video/*", "*/*"],
-      },
+      ],
+    },
+    // Native permission texts (the OS shows them before the app's i18n runs). Only ready languages
+    // (@dougbot/i18n/locale), here and in `supportedLocales`: the stores list these as the app's languages.
+    locales: {
+      en: "./assets/locales/en.json",
+      "pt-BR": "./assets/locales/pt-BR.json",
+      es: "./assets/locales/es.json",
+      fr: "./assets/locales/fr.json",
+      de: "./assets/locales/de.json",
+      it: "./assets/locales/it.json",
+      nl: "./assets/locales/nl.json",
+      ja: "./assets/locales/ja.json",
+      ko: "./assets/locales/ko.json",
+      "zh-Hans": "./assets/locales/zh-Hans.json",
+      id: "./assets/locales/id.json",
+      tr: "./assets/locales/tr.json",
+      pl: "./assets/locales/pl.json",
+      ru: "./assets/locales/ru.json",
+    },
+    plugins: [
+      // `DOUGBOT_PRANCHA=1 expo start --web`: the visual board (`prancha/`, the app's own components with sample data,
+      // for the Q&A in a browser). Never in a build.
+      ["expo-router", { redirects: LEGACY_REDIRECTS, ...(prancha ? { root: "./prancha" } : {}) }],
+      ["expo-screen-orientation", { initialOrientation: "PORTRAIT_UP" }],
+      // Keychain only: no Face ID prompt anywhere in the app, so no Face ID text (the plugin's default declares one).
+      ["expo-secure-store", { faceIDPermission: false }],
+      // Every ready language, so Android 13+ and iOS offer it as the app's own language.
+      [
+        "expo-localization",
+        {
+          supportedLocales: [
+            "en",
+            "pt-BR",
+            "es",
+            "fr",
+            "de",
+            "it",
+            "nl",
+            "ja",
+            "ko",
+            "zh-Hans",
+            "id",
+            "tr",
+            "pl",
+            "ru",
+          ],
+        },
+      ],
+      "expo-web-browser",
+      "expo-apple-authentication",
+      [
+        "expo-splash-screen",
+        {
+          // The first frame of the animated splash (src/features/launch/LaunchSplash.tsx): glossy black Doug head
+          // at `SPLASH_HEAD` (88 pt) on the Vidro Lima curtain (`#B8FA32`) in both themes, so the hand-over has zero cut.
+          image: "./assets/images/splash-icon.png",
+          imageWidth: 88,
+          resizeMode: "contain",
+          backgroundColor: "#B8FA32",
+          dark: { image: "./assets/images/splash-icon.png", backgroundColor: "#B8FA32" },
+        },
+      ],
+      [
+        // Pushes come straight from Firebase and from Apple with the system's own token (ADR 0152, ADR 0178). The
+        // plugin's `aps-environment` entitlement stays as it is: the profile that signs an iPhone build decides which
+        // of Apple's push environments its tokens belong to (a store build's is production), and the app reads that
+        // from the profile when it registers (src/lib/push.ts).
+        "expo-notifications",
+        {
+          icon: "./assets/images/notification-icon.png",
+          color: "#9CFA05",
+        },
+      ],
+      // Android release builds signed with the upload key from the environment (the Android build workflow).
+      "./plugins/with-android-release-signing",
+      // No Expo Dev Launcher leftovers (Bonjour, its local network text) outside the development variant.
+      ["./plugins/with-local-network", { variant }],
+      // Android's shortcuts to talk to an agent (modules/talk-entry). Before the icons: their entries point at it.
+      "./plugins/with-talk-entry",
+      // The app icons a person may pick (ADR 0179): iOS's alternate icons and Android's launcher aliases.
+      "./plugins/with-app-icons",
+      // "Falar com o agente" for the Action Button, Siri and Shortcuts (docs/adr/doug-0126-talk-from-the-button.md).
+      "./plugins/with-talk-shortcuts",
+      [
+        "expo-image-picker",
+        {
+          photosPermission: "To send pictures in your conversations and choose your agents' photos.",
+          cameraPermission: CAMERA_USE,
+          // The picker's own default ("Allow $(PRODUCT_NAME) to access your microphone") would win over the audio plugin's.
+          microphonePermission: MICROPHONE_USE,
+        },
+      ],
+      [
+        // Escanear QR code (Seu servidor): QR codes only, so no microphone.
+        "expo-camera",
+        { cameraPermission: CAMERA_USE, microphonePermission: false, recordAudioAndroid: false },
+      ],
+      [
+        // Mensagens de voz (ADR 0100): the app records only while the person holds or locks the button.
+        "expo-audio",
+        // No background playback (the plugin's default is on): it would add a media-playback foreground service.
+        {
+          microphonePermission: MICROPHONE_USE,
+          recordAudioAndroid: true,
+          enableBackgroundPlayback: false,
+        },
+      ],
+      [
+        // Voice calls (docs/adr/doug-0006-live-voice.md, the phone app): WebRTC to the people on the call and to the
+        // agents' GPT-Live voices. Audio only; the camera's text stays the QR code's.
+        "@config-plugins/react-native-webrtc",
+        { cameraPermission: CAMERA_USE, microphonePermission: MICROPHONE_USE },
+      ],
+      // Its Java classes kept through R8 in release builds (optional codecs it refers to are missing).
+      "./plugins/with-webrtc-proguard",
+      // Release minification, resource shrinking, hardware acceleration, and R8 keep rules for native Android modules.
+      "./plugins/with-android-performance",
+      ...(apkUpdater ? ["./plugins/with-android-apk-updater"] : []),
+      [
+        // "Compartilhar com…": the app in the system's share sheet (an iOS share extension and Android's send intents),
+        // for photos, videos, files, links and text; what arrives opens the agent picker (src/features/share). The
+        // extension takes the app's name and shares its URL scheme; it reaches phones only with a new native build.
+        "expo-share-intent",
+        {
+          // "Doug", not the app's name: the extension's target is named from it, and two targets both called "DougBot"
+          // made EAS sign the app with the extension's provisioning profile.
+          iosShareExtensionName: variant === "production" ? "Doug" : `Doug ${variant}`,
+          iosActivationRules: {
+            NSExtensionActivationSupportsText: true,
+            NSExtensionActivationSupportsWebURLWithMaxCount: 1,
+            NSExtensionActivationSupportsWebPageWithMaxCount: 1,
+            NSExtensionActivationSupportsImageWithMaxCount: 10,
+            NSExtensionActivationSupportsMovieWithMaxCount: 10,
+            NSExtensionActivationSupportsFileWithMaxCount: 10,
+          },
+          androidIntentFilters: ["text/*", "image/*", "video/*", "application/*"],
+          androidMultiIntentFilters: ["image/*", "video/*", "*/*"],
+        },
+      ],
+      // The lock screen (docs/adr/doug-0021-lock-screen.md): the Live Activity's widget extension (targets/live-activity)
+      // and the notification service extension that registers a live block's buttons (targets/notification-service),
+      // signed with the app's team and listed for EAS's credentials like the share extension. Their plugin,
+      // "@bacons/apple-targets", stays off until app.dougbot.notice and app.dougbot.live exist on the Apple team:
+      // the App Store Connect key can't register an identifier, and EAS stops the whole build on it. Turned on by
+      // `DOUGBOT_APPLE_TARGETS=1`, which also declares `NSSupportsLiveActivities`.
+      // CarPlay: the car's scene, its entitlement and its Swift, all of it only with `DOUGBOT_CARPLAY=1`.
+      ...(carPlay ? ["./plugins/with-carplay"] : []),
+      ...(appleTargets ? ["@bacons/apple-targets" as const] : []),
+      [
+        // Salvar em Fotos: add-only access (the read text matches expo-image-picker's). No granular reads on Android:
+        // saveToPhotos asks write-only, which needs none from Android 13 on.
+        "expo-media-library",
+        {
+          photosPermission: "To send pictures in your conversations and choose your agents' photos.",
+          savePhotosPermission: "To save pictures from your conversations to Photos.",
+          granularPermissions: [],
+        },
+      ],
+      ["expo-font", { fonts: NATIVE_FONTS }],
     ],
-    // The lock screen (docs/adr/doug-0021-lock-screen.md): the Live Activity's widget extension (targets/live-activity)
-    // and the notification service extension that registers a live block's buttons (targets/notification-service),
-    // signed with the app's team and listed for EAS's credentials like the share extension. Their plugin,
-    // "@bacons/apple-targets", stays off until app.dougbot.notice and app.dougbot.live exist on the Apple team:
-    // the App Store Connect key can't register an identifier, and EAS stops the whole build on it. Turned on by
-    // `DOUGBOT_APPLE_TARGETS=1`, which also declares `NSSupportsLiveActivities`.
-    // CarPlay: the car's scene, its entitlement and its Swift, all of it only with `DOUGBOT_CARPLAY=1`.
-    ...(carPlay ? ["./plugins/with-carplay"] : []),
-    ...(appleTargets ? ["@bacons/apple-targets" as const] : []),
-    [
-      // Salvar em Fotos: add-only access (the read text matches expo-image-picker's). No granular reads on Android:
-      // saveToPhotos asks write-only, which needs none from Android 13 on.
-      "expo-media-library",
-      {
-        photosPermission: "To send pictures in your conversations and choose your agents' photos.",
-        savePhotosPermission: "To save pictures from your conversations to Photos.",
-        granularPermissions: [],
-      },
-    ],
-    ["expo-font", { fonts: NATIVE_FONTS }],
-  ],
-  experiments: { typedRoutes: false },
-  web: { bundler: "metro", output: "single" },
-  extra: {
-    apiUrl,
-    variant,
-    ...(projectId ? { eas: { projectId } } : {}),
-  },
-  runtimeVersion: { policy: "appVersion" },
-});
+    experiments: { typedRoutes: false },
+    web: { bundler: "metro", output: "single" },
+    extra: {
+      apiUrl,
+      variant,
+      apkUpdater,
+      ...(projectId ? { eas: { projectId } } : {}),
+    },
+    runtimeVersion: { policy: "appVersion" },
+  };
+};

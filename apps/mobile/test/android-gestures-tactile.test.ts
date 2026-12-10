@@ -78,16 +78,13 @@ describe("the sheet's drag", () => {
 });
 
 describe("springs and slop on Android", () => {
-  test("a press springs on Android with mass 1, past CALM", () => {
+  test("a press springs on Android past CALM via useLightMotion", () => {
     const text = src("ui/PressScale.tsx");
     expect(text).toContain('from "./motion/light"');
-    expect(text).toContain('Platform.OS === "android" && lightMotion');
-    expect(
-      text.match(/withSpring\([01], \{ \.\.\.motion\.press, mass: 1, reduceMotion: ReduceMotion\.Never \}\)/g),
-    ).toHaveLength(2);
-    // iOS keeps its own spring.
-    expect(text).toContain("withSpring(1, motion.press)");
-    expect(text).toContain("withSpring(0, motion.press)");
+    expect(text).toContain("useLightMotion()");
+    expect(text).toContain("reduceMotion: ReduceMotion.Never");
+    expect(text).toContain("withSpring(1, spring)");
+    expect(text).toContain("withSpring(0, spring)");
   });
 
   test("the native form sheet gets a lit hairline rim on Android", () => {
