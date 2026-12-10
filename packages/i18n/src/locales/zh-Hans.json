@@ -20106,6 +20106,7 @@
     "server": "服务器地址",
     "serverHelp": "把它粘贴到你要连接的应用中。",
     "serverCopied": "地址已复制",
+    "quick": "你的应用的步骤",
     "empty": "连接 Claude 或其他应用，无需离开就能请智能体做任务。",
     "emptyTitle": "在你常用的地方调用智能体",
     "connected": "已连接",
@@ -20236,6 +20237,13 @@
       },
       "codex": {
         "step": "在终端中运行。Codex 会打开页面让你登录："
+      },
+      "t3code": {
+        "lead": "T3 Code 使用它所在电脑上 Claude Code 和 Codex 的 MCP 服务器。在那台电脑的终端里把 DougBot 加到两者中。",
+        "claude": "用于和 Claude 的会话，运行：",
+        "signIn": "然后打开 <code>claude</code>，输入 <code>/mcp</code>，选择 doug，然后选择 Authenticate。",
+        "codex": "用于和 Codex 的会话，运行下面的命令。Codex 会打开页面让你登录：",
+        "thread": "在 T3 Code 中开始一个新会话。DougBot 的工具已经在里面了。"
       },
       "copilotIdes": {
         "config": "在 IDE 的 GitHub Copilot 设置中打开 <code>mcp.json</code> 并粘贴："

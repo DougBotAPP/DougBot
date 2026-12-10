@@ -23,8 +23,8 @@ test("the import logos are the web's marks, each rendered for the phone at 96 px
   const web = (name: string) => Bun.file(new URL(`../../../web/public/brands/${name}`, import.meta.url).pathname);
   // Each mark is the web's SVG (a dark one where the maker has one), rendered for the phone at 96 px (the PNG
   // header's width and height). No other import logo is left in the folder (Gemini's mark there is the AI
-  // pickers', VS Code's the AI apps').
-  const notImports = new Set(["gemini.png", "soniox.png", "vscode.png"]);
+  // pickers', VS Code's and T3 Code's the AI apps').
+  const notImports = new Set(["gemini.png", "soniox.png", "vscode.png", "t3code.png"]);
   const rendered: [phone: string, web: string][] = [
     ["chatgpt-dots.png", "chatgpt-dots.svg"],
     ["grok-bot-dark.png", "grok-bot-dark.svg"],

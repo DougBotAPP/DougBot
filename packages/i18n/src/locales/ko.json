@@ -19984,6 +19984,7 @@
     "server": "서버 주소",
     "serverHelp": "연결할 앱에 붙여넣으세요.",
     "serverCopied": "주소를 복사했어요",
+    "quick": "앱별 단계",
     "empty": "Claude나 다른 앱을 연결하면 앱을 떠나지 않고 에이전트에게 작업을 요청할 수 있어요.",
     "emptyTitle": "지금 일하는 곳에서 에이전트를 불러요",
     "connected": "연결됨",
@@ -20114,6 +20115,13 @@
       },
       "codex": {
         "step": "터미널에서 실행하세요. Codex가 로그인 페이지를 열어 줘요:"
+      },
+      "t3code": {
+        "lead": "T3 Code는 실행 중인 컴퓨터의 Claude Code와 Codex에 있는 MCP 서버를 써요. 그 컴퓨터의 터미널에서 두 곳에 DougBot을 추가하세요.",
+        "claude": "Claude와의 스레드용으로 실행하세요:",
+        "signIn": "그다음 <code>claude</code>를 열고 <code>/mcp</code>를 입력한 뒤 doug를 고르고 Authenticate를 선택하세요.",
+        "codex": "Codex와의 스레드용으로 이걸 실행하세요. Codex가 로그인 페이지를 열어 줘요:",
+        "thread": "T3 Code에서 새 스레드를 시작하세요. DougBot 도구가 이미 들어 있어요."
       },
       "copilotIdes": {
         "config": "IDE의 GitHub Copilot 설정에서 <code>mcp.json</code>을 열고 붙여넣으세요:"

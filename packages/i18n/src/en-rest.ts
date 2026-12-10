@@ -18496,6 +18496,7 @@ export const enRest = {
     server: "Server address",
     serverHelp: "Paste it into the app you're connecting.",
     serverCopied: "Address copied",
+    quick: "Steps for your app",
     empty: "Connect Claude or another app and ask agents for tasks without leaving it.",
     emptyTitle: "Reach your agents from where you already work",
     connected: "Connected",
@@ -18633,6 +18634,14 @@ export const enRest = {
       },
       codex: {
         step: "Run in the terminal. Codex opens the page for you to sign in:",
+      },
+      /** T3 Code runs Claude Code and Codex, and their threads use the MCP servers those CLIs have on its computer. */
+      t3code: {
+        lead: "T3 Code uses the MCP servers of Claude Code and Codex on the computer it runs on. Add DougBot to them in that computer's terminal.",
+        claude: "For threads with Claude, run:",
+        signIn: "Then open <code>claude</code>, type <code>/mcp</code>, pick doug and Authenticate.",
+        codex: "For threads with Codex, run this. Codex opens the page for you to sign in:",
+        thread: "Start a new thread in T3 Code. DougBot's tools are already in it.",
       },
       /** The IDE's own settings for its Copilot extension, where its mcp.json opens. */
       copilotIdes: {
