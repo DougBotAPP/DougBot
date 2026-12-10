@@ -17,6 +17,7 @@ import {
   listCardFileBackups,
   personPortalReader,
   portalClientOfToken,
+  portalPlan,
   restoreCardFiles,
   safeDeleteCard,
   sendDesignForReview,
@@ -28,6 +29,7 @@ import {
   tieSentCards,
   upsertPortalClient,
   type VideoReviewDeps,
+  verifyDonePortalJob,
 } from "../src";
 import { setup } from "./fixtures";
 
@@ -810,5 +812,37 @@ describe("case (d): card files are never deleted and always go to recoverable ba
       .from(schema.videoReviews)
       .where(eq(schema.videoReviews.id, vidRev.review.id));
     expect(vidAfterGood?.delivery).toMatchObject({ state: "sent", item: "up-real-reel" });
+  });
+
+  test("portalPlan marks portalVerified only when the post is live with files, and verifyDonePortalJob fails missing posts", async () => {
+    await makeClient();
+    const img = await uploadArtifact("arte.png", PNG, "image/png");
+    const card = await portal.createCard("cafe-aurora", {
+      title: "Card verificado",
+      type: "image",
+      caption: "Legenda",
+      files: [{ id: img.id, name: "arte.png" }],
+    });
+
+    const job = await uploadByHand(card.id, { type: "image", artifactIds: [img.id] });
+    expect(job.state).toBe("done");
+    expect(job.item).toBeTruthy();
+
+    const planLive = await portalPlan(portal, "cafe-aurora");
+    const cardLive = planLive.unlisted.find((c) => c.id === card.id);
+    expect(cardLive).toMatchObject({ stage: "approval", portalVerified: true });
+
+    // Once archived off the portal, portal.items() omits it and portalVerified becomes false.
+    await portal.archiveItem?.("cafe-aurora", job.item as string, f.owner.id);
+    const planArchived = await portalPlan(portal, "cafe-aurora");
+    const cardArchived = planArchived.unlisted.find((c) => c.id === card.id);
+    expect(cardArchived?.portalVerified).toBe(false);
+
+    // verifyDonePortalJob turns an unverified done job into failed and unlinks the prematurely consumed card.
+    const checked = await verifyDonePortalJob(portal, job, f.owner.id);
+    expect(checked.state).toBe("failed");
+    expect(checked.error).toContain("não foi encontrado no portal");
+    const cardUnlinked = (await portal.cards("cafe-aurora")).find((c) => c.id === card.id);
+    expect(cardUnlinked?.item).toBeNull();
   });
 });

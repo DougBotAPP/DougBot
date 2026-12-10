@@ -1958,6 +1958,7 @@
     "task": "Tugas #{{number}}",
     "send": "Kirim untuk persetujuan",
     "sendToClient": "Kirim untuk persetujuan klien",
+    "inPortalForApproval": "Di portal untuk persetujuan",
     "readiness": {
       "title": "Siap untuk klien",
       "ready": "Semua siap untuk persetujuan klien",
