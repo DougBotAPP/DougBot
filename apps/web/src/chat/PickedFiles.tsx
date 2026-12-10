@@ -1,5 +1,5 @@
 import type { ArtifactRef, Message } from "@dougbot/client";
-import { useArtifact } from "@dougbot/client";
+import { generationLookOf, useArtifact } from "@dougbot/client";
 import { filesShown } from "@dougbot/client/lib/artifacts";
 import { offersOptions, pickOf, savedFilesOf } from "@dougbot/client/lib/file-pick";
 import { Button, Icon } from "@dougbot/ui";
@@ -45,7 +45,10 @@ export function PickedFiles({ message, refs }: { message: Message; refs: Artifac
   };
   const lone = refs.length === 1 && refs[0] && !refs[0].deleted ? refs[0] : null;
   // A lone generated picture or video is in its frame, with its model, its price and "Usar na Mídia" (ADR doug-0011).
-  const made = useArtifact(org.id, lone ? lone.id : null, lone?.version).data?.generation;
+  // What the reply's link says first: the frame from the first paint, never a plain card swapped for it.
+  const carried = lone ? generationLookOf(lone) : null;
+  const read = useArtifact(org.id, lone && !carried ? lone.id : null, lone?.version).data?.generation;
+  const made = carried ?? read;
   return (
     <>
       {lone && made ? (

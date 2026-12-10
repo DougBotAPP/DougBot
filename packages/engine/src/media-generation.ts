@@ -27,6 +27,7 @@ import type { MachineCaller } from "./machine-hub";
 import { drawOnPlan, PLAN_IMAGE_NAMES, type PlanImageKind } from "./media-plan";
 import { insertMessage, messageView } from "./messages";
 import { enqueue, type JobHandler, PermanentJobError } from "./outbox";
+import type { GenerationLook } from "./run-tools";
 import { replyThreadOf } from "./runs";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { monthStartUtc } from "./usage";
@@ -597,6 +598,7 @@ async function saveFile(deps: MediaDeps, zim: ZimMedia, row: MediaRow, options: 
         id: artifact.id,
         version: artifact.version,
         title: artifact.title,
+        generation: lookOf(done),
       },
     );
   }
@@ -681,6 +683,19 @@ function generationFact(row: MediaRow): MediaGenerationFact {
   };
 }
 
+/**
+ * What the generated file's frame already says under it (model, price, that it was saved): the reply stays a line or
+ * two around the picture instead of retelling them.
+ */
+const FRAME_SAYS =
+  "Your reply shows it in its frame with the model, the price and that it was saved, so keep your words light: one or two short sentences on what came out, without naming the model, the credits or the folder, without describing or linking the picture, and at most one next step offered.";
+
+/** How a generation's file was made, carried on its reply's link (`meta.artifacts[].generation`): its frame at once. */
+function lookOf(row: MediaRow): GenerationLook {
+  const { kind, model, quality, aspect, seconds, credits, createdAt } = generationFact(row);
+  return { kind, model, quality, aspect, seconds, credits, createdAt };
+}
+
 /** A generation as its reply holds its place (`meta.generations`). */
 function pendingOf(row: MediaRow) {
   const aspect = (row.options as Partial<MediaRow["options"]>).aspect;
@@ -713,7 +728,7 @@ async function postFromAgent(
   deps: MediaDeps,
   row: MediaRow,
   body: string,
-  artifact?: { id: string; version: number; title: string },
+  artifact?: { id: string; version: number; title: string; generation: GenerationLook },
 ) {
   if (!row.agentId || !row.channelId) return;
   if (await shownInReply(deps.db, row)) return;
@@ -1060,7 +1075,7 @@ function mediaTool(
         }
         if (kind === "video") {
           return {
-            content: `The video is being generated (${row.credits} credits, generation id ${row.id}). It shows in your reply as it is being made and takes its place there when it's ready, usually in one to five minutes, saved to the Drive in "${MEDIA_FOLDERS.video}". Don't call this again for the same video, and don't promise to post it: it arrives by itself.`,
+            content: `The video is being generated (${row.credits} credits, generation id ${row.id}). It shows in your reply as it is being made and takes its place there when it's ready, usually in one to five minutes, saved to the Drive in "${MEDIA_FOLDERS.video}". Don't call this again for the same video, and don't promise to post it: it arrives by itself. ${FRAME_SAYS}`,
             data: { generation: pendingOf(row) },
           };
         }
@@ -1073,7 +1088,7 @@ function mediaTool(
         }
         if (current.status === "running") {
           return {
-            content: `The image is taking longer than usual (${row.credits} credits). It shows in your reply as it is being made and takes its place there when it's ready.`,
+            content: `The image is taking longer than usual (${row.credits} credits). It shows in your reply as it is being made and takes its place there when it's ready. ${FRAME_SAYS}`,
             data: { generation: pendingOf(row) },
           };
         }
@@ -1085,8 +1100,15 @@ function mediaTool(
           };
         // Settled here, the job that follows it finds it done and posts nothing.
         return {
-          content: `Image generated and saved to the Drive in "${MEDIA_FOLDERS.image}" (${done.credits} credits); it's attached to your reply, shown large with its model and price, so don't describe or link it again. Generation id: ${done.id}. Drive file id: ${done.artifactId} (pass it in \`reference_ids\` or \`opening_image_id\` to make a variation or a video from it).`,
-          data: { artifact: { id: done.artifactId, version: 1, title: fileTitle("image", done.prompt) } },
+          content: `Image generated and saved to the Drive in "${MEDIA_FOLDERS.image}" (${done.credits} credits). ${FRAME_SAYS} Generation id: ${done.id}. Drive file id: ${done.artifactId} (pass it in \`reference_ids\` or \`opening_image_id\` to make a variation or a video from it).`,
+          data: {
+            artifact: {
+              id: done.artifactId,
+              version: 1,
+              title: fileTitle("image", done.prompt),
+              generation: lookOf(done),
+            },
+          },
         };
       } catch (error) {
         return failed(error);

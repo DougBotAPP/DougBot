@@ -374,8 +374,13 @@ describe("the agents' tools", () => {
     const image = await tool(fake.zim, GENERATE_IMAGE_TOOL, c);
     const out = await image.execute({ model: "gpt-image-2-5", prompt: "a lighthouse at dusk" }, c);
     expect(out.isError).toBeFalsy();
-    const artifact = out.data?.artifact as { id: string };
+    const artifact = out.data?.artifact as { id: string; generation?: Record<string, unknown> };
     expect(artifact.id).toBeString();
+    // The reply's link carries how it was made (never the prompt): its frame shows from the first paint.
+    expect(artifact.generation).toMatchObject({ kind: "image", model: "gpt-image-2-5", credits: 15 });
+    expect(artifact.generation).not.toHaveProperty("prompt");
+    // The words stay light around it: the frame already says the model, the price and that it was saved.
+    expect(out.content).toContain("without naming the model, the credits or the folder");
     const [file] = await f.db.select().from(schema.artifacts).where(eq(schema.artifacts.id, artifact.id));
     expect(file?.title).toBe("Imagem: a lighthouse at dusk");
     await image.execute({ model: "gpt-image-2-5", prompt: "a lighthouse at dusk" }, c);
