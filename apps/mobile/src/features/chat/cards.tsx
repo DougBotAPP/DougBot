@@ -55,10 +55,10 @@ import { useOrgMaybe } from "@/providers/org";
 import {
   Button,
   Count,
-  HoldButton,
   Icon,
   LineIcon,
   PixelOrbit,
+  SlideButton,
   Text,
   useReducedMotion,
   useTheme,
@@ -314,7 +314,12 @@ function ApprovalGroupAsk({ items }: { items: Approval[] }) {
       acts: (
         <View style={styles.itemActs}>
           {high ? (
-            <HoldButton size="card" label={label} onConfirm={() => decideMany(scope, "approve")} />
+            <SlideButton
+              size="card"
+              label={t("approval.draft.slideAll")}
+              pending={busy}
+              onConfirm={() => decideMany(scope, "approve")}
+            />
           ) : (
             <Button
               variant="primary"
@@ -572,7 +577,13 @@ function ApprovalGroupItem({
           {a.canDecide ? (
             <View style={styles.itemActs}>
               {approvalRisk(a) === "high" ? (
-                <HoldButton size="card" label={t("mobile.approval.hold")} onConfirm={onApprove} />
+                <SlideButton
+                  size="card"
+                  label={t("approvals.slide")}
+                  pending={busy}
+                  disabled={refusing}
+                  onConfirm={onApprove}
+                />
               ) : (
                 <Button
                   variant="primary"
@@ -672,10 +683,11 @@ function ApprovalAsk({ approval: a }: { approval: Approval }) {
               // switch on the request's screen, not a third button here.
               <View style={styles.itemActs}>
                 {high ? (
-                  <HoldButton
+                  <SlideButton
                     size="card"
-                    label={draft.edited ? draft.holdLabel : t("mobile.approval.hold")}
-                    disabled={pending || refusing || draft.blocked}
+                    label={draft.edited ? draft.slideLabel : t("approvals.slide")}
+                    pending={pending}
+                    disabled={refusing || draft.blocked}
                     onConfirm={() => approve()}
                   />
                 ) : (

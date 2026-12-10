@@ -305,6 +305,26 @@ describe("an action prepared ahead", () => {
     cacheApproval(qc, "o1", { ...ran, routineId: "r1", runAt: "2026-11-03T13:00:00.000Z" });
     expect(qc.getQueryState(keys.routines("o1"))?.isInvalidated).toBe(true);
   });
+
+  test("the person's own event says they may decide, whichever of the two events lands first", () => {
+    const waiting = { id: "a2", status: "pending" } as Approval;
+    const channel = { ...waiting, canDecide: false };
+    const mine = { ...waiting, canDecide: true };
+    for (const order of [
+      [channel, mine],
+      [mine, channel],
+    ]) {
+      const qc = new QueryClient();
+      qc.setQueryData<Approval[]>(keys.approvals("o1"), []);
+      for (const event of order) cacheApproval(qc, "o1", event);
+      expect(qc.getQueryData<Approval>(keys.approval("o1", "a2"))?.canDecide).toBe(true);
+      expect(qc.getQueryData<Approval[]>(keys.approvals("o1"))?.[0]?.canDecide).toBe(true);
+    }
+    // Someone who may not decide hears only the channel: nothing to press.
+    const qc = new QueryClient();
+    cacheApproval(qc, "o1", channel);
+    expect(qc.getQueryData<Approval>(keys.approval("o1", "a2"))?.canDecide).toBe(false);
+  });
 });
 
 describe("approvals an agent asked of named people (ADR 0126)", () => {

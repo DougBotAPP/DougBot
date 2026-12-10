@@ -128,8 +128,10 @@ export function cacheApproval(qc: ReturnType<typeof useQueryClient>, orgId: stri
 }
 
 /**
- * Channel events don't know who is asking: our own `canDecide` stays until it's decided, and our own `canCancel`
- * while an action approved ahead may still run.
+ * Channel events don't know who is asking (their `canDecide` is always false): our own `canDecide` stays until it's
+ * decided, and our own `canCancel` while an action approved ahead may still run. Only the person's own event (or a
+ * read) says they may decide, and it wins whichever arrives first: the channel's event usually lands before it, and
+ * keeping the earlier false left the card with "Esperando <you>" and no buttons.
  */
 function keepOwnRights(previous: Approval | undefined, approval: Approval): Approval {
   if (!previous) return approval;
@@ -137,7 +139,7 @@ function keepOwnRights(previous: Approval | undefined, approval: Approval): Appr
   if (approval.status === "pending") {
     return {
       ...approval,
-      canDecide: previous.canDecide,
+      canDecide: approval.canDecide || previous.canDecide,
       editableDraft: approval.editableDraft ?? previous.editableDraft,
     };
   }
