@@ -1,5 +1,8 @@
 import { and, asc, eq, isNull, or, schema } from "@dougbot/db";
+import { namesLabel, namesOf } from "../approvals";
 import { learnTrust, ownWords } from "../context/learn";
+import { getMembership } from "../organizations";
+import { typedPersonBehindCall } from "../requester";
 import { hiddenToolsOf } from "../sidebar-items";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
 import { previewBotPublish, publishBotToMarketplace, publishSkillToMarketplace } from "./service";
@@ -29,11 +32,15 @@ function optionalCategory(raw: unknown): MarketplaceCategory | undefined {
 }
 
 /**
- * Ensures the run is acting on a direct, trusted request from the human asking (`ownWords`), and that the workspace
- * has not disabled Marketplace in its settings (`hiddenTools`).
+ * Who publishes this call, and that the workspace has not turned the Marketplace off (`hiddenTools`). A call a person
+ * approved on its card (`ctx.approved`) publishes as that person: the card is theirs alone (`publisherApprovers`) and
+ * shows exactly what goes out. Without a card, only a direct, trusted request from the person asking (`ownWords`)
+ * publishes, which `standingRule` lets through with no card; anything else (a conversation that relays outside content,
+ * a teammate's words) asks that person on a card instead, since a new message in the same conversation would carry the
+ * same outside content and could never confirm it.
  */
 async function requireDirectChatPublisher(ctx: ToolContext): Promise<{ person: string } | { refused: ToolOutput }> {
-  const person = await ownWords(ctx);
+  const person = ctx.approved && ctx.approvedBy ? ctx.approvedBy : await ownWords(ctx);
   if (!person) {
     const { person: behind, outside } = await learnTrust(ctx);
     if (!behind) {
@@ -44,19 +51,10 @@ async function requireDirectChatPublisher(ctx: ToolContext): Promise<{ person: s
         },
       };
     }
-    if (outside) {
-      return {
-        refused: {
-          content:
-            "This turn read outside content (the web, mail, or a connected app), so it cannot publish directly to the Marketplace. Ask the person to confirm in a new message or publish from the bot's settings.",
-          isError: true,
-        },
-      };
-    }
+    // Reached only by an agent that never asks (ADR 0173): no card can confirm it, so the person publishes it.
     return {
       refused: {
-        content:
-          "Only a direct message from the person asking can publish to the Marketplace. Ask them to confirm in a new message or publish from the bot's settings.",
+        content: `${outside ? "This conversation carries outside content (the web, mail, or a connected app)" : "This request didn't come straight from the person asking"}, so publishing needs the person's approval on a card, and this agent never asks. Tell them to publish it from the bot's settings (its Marketplace card) or the skill's page.`,
         isError: true,
       },
     };
@@ -77,6 +75,41 @@ async function requireDirectChatPublisher(ctx: ToolContext): Promise<{ person: s
 
   return { person };
 }
+
+/** Only the person who asked decides a publish card, never an admin for them: it goes out in their name. */
+const publisherApprovers: NonNullable<ToolDefinition["approvers"]> = async (_input, ctx) => {
+  const person = await typedPersonBehindCall(ctx);
+  if (!person || !(await getMembership(ctx.db, person, ctx.orgId))) {
+    return { ok: false, message: "Only a direct request from a person in chat can publish to the Marketplace." };
+  }
+  return {
+    ok: true,
+    approvers: {
+      userIds: [person],
+      label: namesLabel(await namesOf(ctx.db, [person])),
+      requestedBy: null,
+      requesterDecides: false,
+      required: true,
+    },
+  };
+};
+
+/**
+ * What the publish tools share: every call is sensitive, but a direct request from the person asking needs no card
+ * (`standingRule`), and a card is never kept by "Aprovar sempre" (`rememberTarget`: each publish is asked on its own).
+ */
+const publishAsks: Pick<ToolDefinition, "sensitive" | "standingRule" | "rememberTarget" | "approvers"> = {
+  sensitive: true,
+  standingRule: async (_input, ctx) => ((await ownWords(ctx)) ? "the person's own request in chat" : null),
+  rememberTarget: () => null,
+  approvers: publisherApprovers,
+};
+
+const visibilityWord = (input: Record<string, unknown>) =>
+  str(input.visibility) === "public" ? "public template" : "workspace template";
+
+const cardDetail = (input: Record<string, unknown>, lead: string) =>
+  [lead, str(input.summary).trim()].filter(Boolean).join("\n");
 
 function listingSummaryData(listing: MarketplaceListingSummary) {
   return {
@@ -102,6 +135,7 @@ export function createMarketplaceToolSource(): ToolSource {
       description:
         "Publish yourself (this bot) as a workspace or public template in the DougBot Marketplace when a person asks directly in chat ('suba você como template público', 'publique você no marketplace', 'publish yourself as a public template'). Private/channel/playbook memories, personal skills, protected house material, and credentials are stripped or refused automatically. Set `visibility: \"public\"` for a public template across the server or `\"org\"` for this workspace only (default `org`).",
       scope: "",
+      ...publishAsks,
       inputSchema: {
         type: "object",
         properties: {
@@ -124,6 +158,7 @@ export function createMarketplaceToolSource(): ToolSource {
       },
       describe: (input) => ({
         title: `Publish bot to Marketplace${str(input.visibility) === "public" ? " (public)" : ""}`,
+        detail: cardDetail(input, `${str(input.name).trim() || "This bot"} · ${visibilityWord(input)}`),
       }),
       async execute(input, ctx) {
         try {
@@ -172,6 +207,7 @@ export function createMarketplaceToolSource(): ToolSource {
       description:
         "Publish a workspace team skill or the asking person's own personal skill to the DougBot Marketplace when they ask in chat ('suba essa skill como template público', 'publique a skill X no marketplace', 'publish this skill as a public template'). Refuses protected house skills, another person's personal skills, and skills containing credentials. Attached files stay out of the listing. Set `visibility: \"public\"` for a public template or `\"org\"` for this workspace only (default `org`).",
       scope: "",
+      ...publishAsks,
       inputSchema: {
         type: "object",
         properties: {
@@ -207,6 +243,10 @@ export function createMarketplaceToolSource(): ToolSource {
       },
       describe: (input) => ({
         title: `Publish skill ${str(input.skill_name) || "to Marketplace"}`,
+        detail: cardDetail(
+          input,
+          `${str(input.name).trim() || str(input.skill_name).trim()} · ${visibilityWord(input)}`,
+        ),
       }),
       async execute(input, ctx) {
         try {
