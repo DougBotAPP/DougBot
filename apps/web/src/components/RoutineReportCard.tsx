@@ -1,5 +1,5 @@
 import { type Routine, useRoutines } from "@dougbot/client";
-import { ROUTINE_REPORT_SECTIONS, type RoutineReportParts } from "@dougbot/client/lib/routines";
+import { ROUTINE_REPORT_SECTIONS, type RoutineMetric, type RoutineReportParts } from "@dougbot/client/lib/routines";
 import { Button, Icon, type IconName } from "@dougbot/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -19,7 +19,7 @@ const SECTION_MARK: Record<(typeof ROUTINE_REPORT_SECTIONS)[number], IconName> =
 
 /**
  * A routine's report as a card (`meta.routineReport`): what it is about and why it came (who set it up, when it runs),
- * then what it checked, what is missing and what comes next, what is out of its reach, and the full text on demand.
+ * its numbers first as tiles when it has any, then what it checked, what is missing and what comes next, what is out of its reach, and the full text on demand.
  * Nothing new since the last report: one line. The routine's own page opens in place.
  */
 export function RoutineReportCard({
@@ -66,6 +66,7 @@ export function RoutineReportCard({
     <div className="rrc">
       <Head title={title} routine={routine} />
       {routine && <Why routine={routine} />}
+      {parts.metrics.length > 0 && <Metrics metrics={parts.metrics} />}
       {parts.headline && <p className="rrc__headline">{parts.headline}</p>}
       <dl className="rrc__parts">
         {ROUTINE_REPORT_SECTIONS.filter((k) => parts[k].length > 0).map((k) => (
@@ -98,6 +99,23 @@ export function RoutineReportCard({
         {routine?.canManage && routine.active && <PauseButton routine={routine} />}
       </div>
       {open && <RoutineReport text={text} />}
+    </div>
+  );
+}
+
+/** The report's scoreboard: each number on a tile, what it counts over it and its note under it. */
+function Metrics({ metrics }: { metrics: RoutineMetric[] }) {
+  return (
+    <div className="rrc__board">
+      <dl className="rrc__metrics" data-count={metrics.length}>
+        {metrics.map((m) => (
+          <div key={m.label} className="rrc__metric" data-tone={m.tone ?? undefined}>
+            <dt>{m.label}</dt>
+            <dd className="rrc__value">{m.value}</dd>
+            {m.note && <dd className="rrc__note">{m.note}</dd>}
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }
