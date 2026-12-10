@@ -554,6 +554,7 @@ export const EXTRA_COLUMNS = [
     "kind" text NOT NULL,
     "mood" text,
     "prompt" text NOT NULL,
+    "style" text,
     "model" text NOT NULL,
     "credits" integer NOT NULL,
     "status" text NOT NULL DEFAULT 'running',

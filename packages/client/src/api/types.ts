@@ -11502,12 +11502,15 @@ export type PhotoMood = "idle" | "working" | "waiting" | "sleeping";
 /** Each state's GIF address, served like the photo. */
 export type PhotoMoods = Partial<Record<PhotoMood, string>>;
 
-/** A picture made for an agent: a portrait from words (Vertigo 1.0) or its photo animated in one state. */
+/** A portrait's look; the rest comes from the agent's name and role (doug-0167). */
+export type PortraitStyle = "realistic" | "animated" | "bot" | "pixel";
+
+/** A picture made for an agent: a portrait in a look (Vertigo 1.0) or its photo animated in one state. */
 export interface AgentPicture {
   id: string;
   kind: "portrait" | "mood";
   mood: PhotoMood | null;
-  prompt: string;
+  style: PortraitStyle | null;
   credits: number;
   status: "running" | "succeeded" | "failed";
   error: string | null;

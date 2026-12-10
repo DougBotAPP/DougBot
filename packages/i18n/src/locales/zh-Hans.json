@@ -27308,12 +27308,19 @@
     "studio": {
       "open": "用 AI 创建",
       "title": "AI 生成的照片",
-      "description": "描述这个智能体，选一张肖像，再让它动起来。用 Doug Wallet 的点数支付。",
+      "description": "选一种风格，肖像会根据智能体的名字和职能生成。然后让它动起来。用 Doug Wallet 的点数支付。",
       "off": "用点数付费的生成不可用。",
       "portrait": "肖像",
       "noModel": "Vertigo 1.0 现在不可用。",
-      "describe": "它的样子",
-      "example": "例如：戴着狩猎帽的探险家狐狸，3D 动画风格",
+      "style": "风格",
+      "styles": {
+        "realistic": "写实",
+        "animated": "Pixar 3D",
+        "bot": "机器人",
+        "pixel": "像素"
+      },
+      "details": "还有什么细节？（可选）",
+      "example": "例如：圆框眼镜、卷发",
       "draw": "生成肖像 · {{credits}} 点数",
       "use": "用作照片",
       "used": "照片已更换。",

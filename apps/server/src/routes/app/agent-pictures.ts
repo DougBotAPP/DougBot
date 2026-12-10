@@ -5,6 +5,7 @@ import {
   clearAgentMoods,
   MOOD_UPLOAD_MAX_BYTES,
   PICTURE_MOODS,
+  PORTRAIT_STYLES,
   pickAgentPortrait,
   setAgentMoodFile,
   startAgentMoods,
@@ -42,7 +43,7 @@ const Picture = z
     id: z.string(),
     kind: z.enum(["portrait", "mood"]),
     mood: Mood.nullable(),
-    prompt: z.string(),
+    style: z.enum(PORTRAIT_STYLES).nullable(),
     credits: z.number().int(),
     status: z.enum(["running", "succeeded", "failed"]),
     error: z.string().nullable(),
@@ -118,10 +119,17 @@ export function agentPictureRoutes(deps: AppDeps) {
       path: "/organizations/{orgId}/agents/{agentId}/pictures/portrait",
       tags,
       security,
-      summary: "Draw a portrait for the agent from words, on Vertigo 1.0, paid from the wallet (who edits its look)",
+      summary:
+        "Draw a portrait of the agent in a look, from its name and role, on Vertigo 1.0, paid from the wallet (who edits its look)",
       request: {
         params: AgentParams,
-        body: body(z.object({ description: z.string().trim().min(3).max(1500), clientId: ClientId })),
+        body: body(
+          z.object({
+            style: z.enum(PORTRAIT_STYLES),
+            details: z.string().trim().max(500).optional(),
+            clientId: ClientId,
+          }),
+        ),
       },
       responses: {
         200: json(Picture),

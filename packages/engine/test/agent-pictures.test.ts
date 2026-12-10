@@ -11,6 +11,7 @@ import {
   moodPlan,
   pickAgentPortrait,
   portraitPlan,
+  portraitPrompt,
   setAgentMoodFile,
   setAgentPhoto,
   settleAgentPicture,
@@ -132,6 +133,23 @@ describe("which models are asked", () => {
     expect(portraitPlan(MODELS.filter((m) => m.id !== "vertigo"))).toBeNull();
   });
 
+  test("a portrait is asked from the look picked and the agent's name and role, never the person's words alone", () => {
+    const prompt = portraitPrompt({
+      style: "pixel",
+      name: "Trip Planner",
+      role: "Plans the team's trips",
+      details: "",
+    });
+    expect(prompt).toStartWith("Pixel art");
+    expect(prompt).toContain('"Trip Planner"');
+    expect(prompt).toContain("Its job is: Plans the team's trips.");
+    expect(prompt).not.toContain("Also:");
+    expect(portraitPrompt({ style: "realistic", name: "Ana", details: "round glasses" })).toContain(
+      "Also: round glasses.",
+    );
+    expect(portraitPrompt({ style: "realistic", name: "Ana" })).not.toContain("Its job");
+  });
+
   test("a state on the cheapest square clip from a first frame, a closed loop on a tie", () => {
     expect(moodPlan(MODELS)).toEqual({ model: "loop", quality: "480p", seconds: 3, loop: "frames", credits: 30 });
     expect(moodPlan(MODELS.filter((m) => m.id !== "loop"))).toMatchObject({ model: "first-only", loop: "bounce" });
@@ -152,7 +170,7 @@ describe("the studio", () => {
     const d = deps(zim);
     const actor = { userId: f.owner.id, name: "Ana" };
     const portrait = await startAgentPortrait(d, actor, f.org.id, f.agent.id, {
-      description: "a fox explorer in a safari hat",
+      style: "animated",
       clientId: "click-0001",
     });
     // An image finishes at once on the fake: the job's first look settles it.
@@ -164,7 +182,7 @@ describe("the studio", () => {
     expect(zim.balanceOf(f.org.id)).toBe(992);
 
     // The same click again starts nothing more.
-    await startAgentPortrait(d, actor, f.org.id, f.agent.id, { description: "again", clientId: "click-0001" });
+    await startAgentPortrait(d, actor, f.org.id, f.agent.id, { style: "pixel", clientId: "click-0001" });
     expect(zim.balanceOf(f.org.id)).toBe(992);
 
     const { photo } = await pickAgentPortrait(d, f.owner.id, f.org.id, f.agent.id, portrait.id);

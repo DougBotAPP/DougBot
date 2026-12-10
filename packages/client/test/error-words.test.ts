@@ -405,8 +405,8 @@ const PLAIN_LINE = new Set([
   // it), a page reference the extension builds, and words that only look like codes in the scan.
   // The sign-in page words it (`auth.refused.noEmail`) before `KNOWN`.
   "email_not_verified",
-  // The picture studio sends a description of its own length and states of its list (doug-0167).
-  "agent_picture.description",
+  // The picture studio sends a style and states of its lists (doug-0167).
+  "agent_picture.style",
   "agent_picture.moods",
   // A server with no wallet: the studio says so (`photo.studio.off`) before anything is asked.
   "media.off",

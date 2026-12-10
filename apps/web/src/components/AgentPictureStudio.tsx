@@ -1,6 +1,7 @@
 import {
   type AgentPicture,
   type PhotoMood,
+  type PortraitStyle,
   useAgentPictures,
   useAnimatePhoto,
   useChoosePortrait,
@@ -9,7 +10,7 @@ import {
   useSetMoodFile,
 } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
-import { Button, Dialog, DialogBody, Field, overLimit, PixelSpinner, Textarea } from "@dougbot/ui";
+import { Button, Dialog, DialogBody, Field, overLimit, PixelSpinner, Segmented, Textarea } from "@dougbot/ui";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
@@ -19,6 +20,9 @@ import { useToast } from "@/lib/toast";
 /** What a state's own file may be: a picture, and where the server makes GIFs also a GIF or a short video. */
 const STILL_TYPES = "image/jpeg,image/png,image/webp";
 const MOVING_TYPES = "image/gif,video/mp4,video/webm,video/quicktime";
+
+/** The looks a portrait is drawn in; who it is comes from the agent's name and role. */
+const STYLES: readonly PortraitStyle[] = ["realistic", "animated", "bot", "pixel"];
 
 /** The states in the order the studio shows them, as the apps draw them (available, at work, asking, asleep). */
 const MOODS: readonly PhotoMood[] = ["idle", "working", "waiting", "sleeping"];
@@ -48,8 +52,9 @@ export function AgentPictureStudio({
   const upload = useSetMoodFile(org.id, agent.id);
   const picker = useRef<HTMLInputElement>(null);
   const [uploadFor, setUploadFor] = useState<PhotoMood | null>(null);
-  const [description, setDescription] = useState("");
-  const limit = useTextLimit(1500);
+  const [style, setStyle] = useState<PortraitStyle>("animated");
+  const [details, setDetails] = useState("");
+  const limit = useTextLimit(500);
   const failed = (error: unknown) => toast.show(errorText(t, error, i18n.language));
   const s = studio.data;
   const moods = s?.moods ?? {};
@@ -66,7 +71,7 @@ export function AgentPictureStudio({
       title={t("photo.studio.title")}
       description={t("photo.studio.description")}
       closeLabel={t("common.close")}
-      unsaved={description.trim().length > 0}
+      unsaved={details.trim().length > 0}
     >
       <DialogBody className="pic-studio">
         <section className="pic-studio__part" aria-labelledby="pic-studio-portrait">
@@ -82,23 +87,29 @@ export function AgentPictureStudio({
               className="pic-studio__ask"
               onSubmit={(e) => {
                 e.preventDefault();
-                draw.mutate(description, { onSuccess: () => setDescription(""), onError: failed });
+                draw.mutate(
+                  { style, ...(details.trim() ? { details: details.trim() } : {}) },
+                  { onSuccess: () => setDetails(""), onError: failed },
+                );
               }}
             >
-              <Field label={t("photo.studio.describe")} example={t("photo.studio.example")}>
-                <Textarea
-                  rows={3}
-                  value={description}
-                  limit={limit}
-                  onChange={(e) => setDescription(e.currentTarget.value)}
+              <Field label={t("photo.studio.style")} group>
+                <Segmented<PortraitStyle>
+                  label={t("photo.studio.style")}
+                  value={style}
+                  onValueChange={setStyle}
+                  options={STYLES.map((v) => ({ value: v, label: t(`photo.studio.styles.${v}`) }))}
                 />
+              </Field>
+              <Field label={t("photo.studio.details")} example={t("photo.studio.example")}>
+                <Textarea rows={2} value={details} limit={limit} onChange={(e) => setDetails(e.currentTarget.value)} />
               </Field>
               <div className="ac-acts">
                 <Button
                   type="submit"
                   variant="primary"
                   icon="sparkle"
-                  disabled={description.trim().length < 3 || overLimit(description, limit) || !s}
+                  disabled={overLimit(details, limit) || !s}
                   loading={draw.isPending}
                 >
                   {t("photo.studio.draw", { credits: s?.portraitCredits ?? "…" })}
@@ -110,7 +121,7 @@ export function AgentPictureStudio({
             <ul className="pic-studio__grid">
               {s?.portraits.map((p) => (
                 <li key={p.id} className="pic-studio__tile">
-                  <Picture picture={p} alt={p.prompt} />
+                  <Picture picture={p} alt={p.style ? t(`photo.studio.styles.${p.style}`) : ""} />
                   {p.status === "succeeded" && (
                     <Button
                       size="sm"

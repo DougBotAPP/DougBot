@@ -128,6 +128,7 @@ import type {
   AgentPauseInput,
   AgentPicture,
   AgentPictureStudio,
+  PortraitStyle,
   AgentPlanUsage,
   AgentProposal,
   AgentQuestion,
@@ -1484,11 +1485,11 @@ export interface ApiClient {
     removeAgentPhoto(orgId: string, agentId: string): Promise<void>;
     /** Its picture studio (docs/adr/doug-0167-animated-agent-pictures.md): who edits its look. */
     pictures(orgId: string, agentId: string): Promise<AgentPictureStudio>;
-    /** A portrait from words, on Vertigo 1.0, paid from the wallet. */
+    /** A portrait in a look, drawn from the agent's name and role on Vertigo 1.0, paid from the wallet. */
     drawPortrait(
       orgId: string,
       agentId: string,
-      input: { description: string; clientId: string },
+      input: { style: PortraitStyle; details?: string; clientId: string },
     ): Promise<AgentPicture>;
     /** A finished portrait becomes its photo. */
     choosePortrait(orgId: string, agentId: string, pictureId: string): Promise<{ photo: string }>;

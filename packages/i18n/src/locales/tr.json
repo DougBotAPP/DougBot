@@ -27816,12 +27816,19 @@
     "studio": {
       "open": "Yapay zekâyla oluştur",
       "title": "Yapay zekâyla yapılmış fotoğraf",
-      "description": "Ajanı tarif et, bir portre seç ve onu canlandır. Doug Wallet kredileriyle ödenir.",
+      "description": "Bir stil seç, portre ajanın adından ve görevinden çıksın. Sonra onu canlandır. Doug Wallet kredileriyle ödenir.",
       "off": "Krediyle ödenen oluşturma kullanılamıyor.",
       "portrait": "Portre",
       "noModel": "Vertigo 1.0 şu anda kullanılamıyor.",
-      "describe": "Nasıl görünüyor",
-      "example": "Örn.: safari şapkalı kâşif bir tilki, 3D animasyon tarzında",
+      "style": "Stil",
+      "styles": {
+        "realistic": "Gerçekçi",
+        "animated": "Pixar 3D",
+        "bot": "Bot",
+        "pixel": "Piksel"
+      },
+      "details": "Eklemek istediğin bir ayrıntı? (isteğe bağlı)",
+      "example": "Örn.: yuvarlak gözlük, kıvırcık saç",
       "draw": "Portre oluştur · {{credits}} kredi",
       "use": "Fotoğraf olarak kullan",
       "used": "Fotoğraf değiştirildi.",

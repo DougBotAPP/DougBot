@@ -28072,12 +28072,19 @@
     "studio": {
       "open": "Maken met AI",
       "title": "Foto gemaakt met AI",
-      "description": "Beschrijf de agent, kies een portret en breng het tot leven. Betaald met Doug Wallet-credits.",
+      "description": "Kies een stijl en het portret komt uit de naam en de taak van de agent. Breng het daarna tot leven. Betaald met Doug Wallet-credits.",
       "off": "Genereren met credits is niet beschikbaar.",
       "portrait": "Portret",
       "noModel": "Vertigo 1.0 is nu niet beschikbaar.",
-      "describe": "Hoe hij eruitziet",
-      "example": "Bijv. een ontdekkingsvos met een safarihoed, in 3D-animatiestijl",
+      "style": "Stijl",
+      "styles": {
+        "realistic": "Realistisch",
+        "animated": "Pixar 3D",
+        "bot": "Bot",
+        "pixel": "Pixel"
+      },
+      "details": "Nog een detail? (optioneel)",
+      "example": "Bijv. ronde bril, krullend haar",
       "draw": "Portret maken · {{credits}} credits",
       "use": "Als foto gebruiken",
       "used": "Foto gewijzigd.",

@@ -28575,12 +28575,19 @@
     "studio": {
       "open": "Crear con IA",
       "title": "Foto hecha con IA",
-      "description": "Describe al agente, elige un retrato y dale vida. Se paga con créditos de Doug Wallet.",
+      "description": "Elige un estilo y el retrato sale del nombre y la función del agente. Luego dale vida. Se paga con créditos de Doug Wallet.",
       "off": "La generación pagada con créditos no está disponible.",
       "portrait": "Retrato",
       "noModel": "Vertigo 1.0 no está disponible ahora.",
-      "describe": "Cómo es",
-      "example": "Ej.: un zorro explorador con sombrero de safari, en estilo de animación 3D",
+      "style": "Estilo",
+      "styles": {
+        "realistic": "Realista",
+        "animated": "Pixar 3D",
+        "bot": "Bot",
+        "pixel": "Píxel"
+      },
+      "details": "¿Algún detalle? (opcional)",
+      "example": "Ej.: gafas redondas, pelo rizado",
       "draw": "Generar retrato · {{credits}} créditos",
       "use": "Usar como foto",
       "used": "Foto cambiada.",

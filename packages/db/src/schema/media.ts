@@ -63,8 +63,10 @@ export const agentPictures = pgTable(
     kind: text().$type<"portrait" | "mood">().notNull(),
     /** A mood's state: `idle`, `working`, `waiting` or `sleeping`. */
     mood: text(),
-    /** What the person wrote (a portrait) or the motion asked for (a mood). */
+    /** What the model was asked: a portrait's look and the agent's name and role, or a mood's motion. */
     prompt: text().notNull(),
+    /** A portrait's look: `realistic`, `animated`, `bot` or `pixel`. */
+    style: text(),
     model: text().notNull(),
     credits: integer().notNull(),
     status: text().$type<"running" | "succeeded" | "failed">().notNull().default("running"),

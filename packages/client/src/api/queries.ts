@@ -159,6 +159,7 @@ import type {
   PhoneEngine,
   PhoneLine,
   PhotoMood,
+  PortraitStyle,
   ProactivityLevel,
   Proposal,
   ProposalEdits,
@@ -1355,12 +1356,13 @@ function picturesChanged(qc: QueryClient, orgId: string, agentId: string) {
   agentPhotoChanged(qc, orgId, agentId);
 }
 
-/** A portrait from words, on Vertigo 1.0, paid from the wallet. */
+/** A portrait in a look, from the agent's name and role, on Vertigo 1.0, paid from the wallet. */
 export function useDrawPortrait(orgId: string, agentId: string) {
   const api = useApi();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (description: string) => api.agents.drawPortrait(orgId, agentId, { description, clientId: clickId() }),
+    mutationFn: (input: { style: PortraitStyle; details?: string }) =>
+      api.agents.drawPortrait(orgId, agentId, { ...input, clientId: clickId() }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: keys.agentPictures(orgId, agentId) }),
   });
 }

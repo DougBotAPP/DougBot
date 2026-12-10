@@ -27888,12 +27888,19 @@
     "studio": {
       "open": "Mit KI erstellen",
       "title": "Mit KI erstelltes Foto",
-      "description": "Beschreibe den Agenten, wähle ein Porträt und erwecke es zum Leben. Bezahlt mit Doug-Wallet-Credits.",
+      "description": "Wähle einen Stil, und das Porträt entsteht aus Name und Aufgabe des Agenten. Dann erwecke es zum Leben. Bezahlt mit Doug-Wallet-Credits.",
       "off": "Mit Credits bezahlte Erstellung ist nicht verfügbar.",
       "portrait": "Porträt",
       "noModel": "Vertigo 1.0 ist gerade nicht verfügbar.",
-      "describe": "Wie er aussieht",
-      "example": "Z. B. ein Fuchs als Entdecker mit Safarihut, im 3D-Animationsstil",
+      "style": "Stil",
+      "styles": {
+        "realistic": "Realistisch",
+        "animated": "Pixar 3D",
+        "bot": "Bot",
+        "pixel": "Pixel"
+      },
+      "details": "Noch ein Detail? (optional)",
+      "example": "Z. B. runde Brille, lockiges Haar",
       "draw": "Porträt erstellen · {{credits}} Credits",
       "use": "Als Foto verwenden",
       "used": "Foto geändert.",

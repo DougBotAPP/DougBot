@@ -6,16 +6,19 @@ Status: accepted (2026-12-10). This instance's own; extends doug-0011 (media gen
 ## Context
 
 An agent can carry a real photo in place of its drawn bot, but a photo is still: the drawn bot breathes, works, waits
-on you and sleeps, and the photo says none of that. People also ask for a face without having one to upload. The
-media service already draws pictures and animates them from a first frame, paid from the workspace's wallet.
+on you and sleeps, and the photo says none of that. People also ask for a face without having one to upload, and
+without having to describe one. The media service already draws pictures and animates them from a first frame, paid
+from the workspace's wallet.
 
 ## Decision
 
-1. **A portrait from words.** "Criar com IA" on the agent's photo opens a studio. The person writes what the agent
-   looks like and Vertigo 1.0 draws a square portrait (`startAgentPortrait`, aspect 1:1, the wallet's generation with
-   its own idempotency key). The newest `PORTRAITS_KEPT` portraits stay to pick from; picking one makes it the photo
-   through the same `setAgentPhoto` as an upload. A draft's file name is salted apart from the photo's, so removing
-   one never removes the other.
+1. **A portrait from a look, never from a blank page.** "Criar com IA" on the agent's photo opens a studio. The person
+   only picks a look (Realista, Pixar 3D, Bot, Pixel; `PORTRAIT_STYLES`) and Vertigo 1.0 draws a square portrait of
+   the agent from what it already is: its name sets the character, its role what it wears and holds
+   (`portraitPrompt`). A line of details is optional. Aspect 1:1, the wallet's generation with its own idempotency
+   key. The newest `PORTRAITS_KEPT` portraits stay to pick from; picking one makes it the photo through the same
+   `setAgentPhoto` as an upload. A draft's file name is salted apart from the photo's, so removing one never removes
+   the other.
 2. **The photo animated per state.** The four states the apps already draw (available, at work, waiting on you,
    asleep) each get a short silent clip that starts on the photo (`startAgentMoods`): the cheapest video model and
    quality that takes a first frame at 1:1, priced for `MOOD_SECONDS` (`moodPlan`). A model that also takes a last

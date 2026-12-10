@@ -27122,12 +27122,19 @@
     "studio": {
       "open": "AIで作成",
       "title": "AIで作った写真",
-      "description": "エージェントの見た目を書いて、肖像を選び、動きをつけます。Doug Walletのクレジットで支払います。",
+      "description": "スタイルを選ぶと、エージェントの名前と役割から肖像を作ります。そのあと動きをつけます。Doug Walletのクレジットで支払います。",
       "off": "クレジットでの生成は使えません。",
       "portrait": "肖像",
       "noModel": "Vertigo 1.0は今は使えません。",
-      "describe": "見た目",
-      "example": "例：サファリ帽をかぶった探検家のキツネ、3Dアニメ風",
+      "style": "スタイル",
+      "styles": {
+        "realistic": "リアル",
+        "animated": "Pixar 3D",
+        "bot": "ボット",
+        "pixel": "ピクセル"
+      },
+      "details": "ほかに細かい指定は？（任意）",
+      "example": "例：丸いメガネ、巻き毛",
       "draw": "肖像を作成 · {{credits}}クレジット",
       "use": "写真に使う",
       "used": "写真を変更しました。",

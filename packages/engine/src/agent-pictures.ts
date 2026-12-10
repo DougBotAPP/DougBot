@@ -53,14 +53,52 @@ export const MOOD_MOTION: Record<PictureMood, string> = {
     "The character's eyes are closed and it sleeps peacefully, its head slowly nodding with deep, slow breaths.",
 };
 
-/** What a portrait always is, after the person's words: a face that reads at 24 px. */
+/** What a portrait always is: a face that reads at 24 px. */
 const PORTRAIT_FRAME =
   "Square avatar picture: one character only, head and shoulders, centered and facing the viewer, friendly expression, soft light, a simple plain background in one color. No text, no letters, no logo, no watermark.";
 
-/** The words a portrait is asked with: the person's, then the frame. */
-export function portraitPrompt(description: string): string {
-  const words = description.replace(/\s+/g, " ").trim();
-  return `${words.replace(/[.\s]+$/, "")}. ${PORTRAIT_FRAME}`;
+/** The looks a person picks from; the rest of the portrait comes from the agent itself. */
+export const PORTRAIT_STYLES = ["realistic", "animated", "bot", "pixel"] as const;
+export type PortraitStyle = (typeof PORTRAIT_STYLES)[number];
+export const isPortraitStyle = (v: unknown): v is PortraitStyle => PORTRAIT_STYLES.includes(v as PortraitStyle);
+
+/** Each look, said to the image model. */
+export const PORTRAIT_LOOK: Record<PortraitStyle, string> = {
+  realistic:
+    "A photorealistic studio portrait photograph of a person: natural skin and hair, real fabric, shallow depth of field, 85mm lens.",
+  animated:
+    "A 3D animated movie character: soft rounded shapes, big expressive eyes, warm subsurface skin, polished cinematic render like a modern family animated feature.",
+  bot: "A friendly robot mascot: a glossy rounded body, a glowing screen for a face with two simple eyes and a small smile, a clean toy-like 3D render.",
+  pixel:
+    "Pixel art: a retro video game character sprite, crisp square pixels, a small limited palette, no anti-aliasing, no blur.",
+};
+
+/** The longest an agent's role or a person's details reach the model. */
+const PORTRAIT_WORDS = 300;
+const shortWords = (text: string) =>
+  text
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, PORTRAIT_WORDS)
+    .replace(/[.\s]+$/, "");
+
+/**
+ * The words a portrait is asked with: the look picked, then who the agent is (its name sets the character, its role
+ * what it wears and holds), then the person's own details if any, then the frame. The person only picks the look.
+ */
+export function portraitPrompt(input: { style: PortraitStyle; name: string; role?: string | null; details?: string }) {
+  const name = shortWords(input.name);
+  const role = shortWords(input.role ?? "");
+  const details = shortWords(input.details ?? "");
+  return [
+    PORTRAIT_LOOK[input.style],
+    `The character is called "${name}" (never write the name in the picture); invent a look that fits that name.`,
+    role ? `Its job is: ${role}. Show the job through its outfit and at most one small prop.` : "",
+    details ? `Also: ${details}.` : "",
+    PORTRAIT_FRAME,
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 /** The words a state's clip is asked with. */
@@ -152,8 +190,8 @@ export interface AgentPictureView {
   id: string;
   kind: "portrait" | "mood";
   mood: PictureMood | null;
-  /** A portrait: what the person wrote. */
-  prompt: string;
+  /** A portrait: the look it was drawn in. */
+  style: PortraitStyle | null;
   credits: number;
   status: "running" | "succeeded" | "failed";
   error: string | null;
@@ -182,7 +220,7 @@ const viewOf = (orgId: string, agentId: string, row: PictureRow): AgentPictureVi
   id: row.id,
   kind: row.kind,
   mood: isPictureMood(row.mood) ? row.mood : null,
-  prompt: row.kind === "portrait" ? row.prompt : "",
+  style: isPortraitStyle(row.style) ? row.style : null,
   credits: row.credits,
   status: row.status,
   error: row.error,
@@ -292,12 +330,12 @@ export async function startAgentPortrait(
   actor: { userId: string; name?: string },
   orgId: string,
   agentId: string,
-  input: { description: string; clientId: string },
+  input: { style: PortraitStyle; details?: string; clientId: string },
 ): Promise<AgentPictureView> {
-  await lookEditableAgent(deps.db, actor.userId, orgId, agentId);
+  const agent = await lookEditableAgent(deps.db, actor.userId, orgId, agentId);
   const zim = requireZim(deps);
-  const description = input.description.replace(/\s+/g, " ").trim();
-  if (description.length < 3) throw new ValidationError("Say what it looks like", "agent_picture.description");
+  if (!isPortraitStyle(input.style)) throw new ValidationError("Pick a style", "agent_picture.style");
+  const prompt = portraitPrompt({ style: input.style, name: agent.name, role: agent.role, details: input.details });
   const plan = (await plans(zim)).portrait;
   if (!plan) throw new ConflictError("Vertigo 1.0 isn't offered now", "agent_picture.no_model");
   const generation = await generate(
@@ -305,10 +343,14 @@ export async function startAgentPortrait(
     zim,
     orgId,
     actor,
-    { model: plan.model, prompt: portraitPrompt(description), quality: plan.quality, aspect: "1:1" },
+    { model: plan.model, prompt, quality: plan.quality, aspect: "1:1" },
     `agent-portrait:${agentId}:${input.clientId}`,
   );
-  return viewOf(orgId, agentId, await keep(deps, orgId, agentId, actor.userId, generation, { description }));
+  return viewOf(
+    orgId,
+    agentId,
+    await keep(deps, orgId, agentId, actor.userId, generation, { prompt, style: input.style }),
+  );
 }
 
 /** The row of a generation the service started (the same one when a retried request found it). */
@@ -318,7 +360,9 @@ async function keep(
   agentId: string,
   userId: string,
   generation: MediaGeneration,
-  what: { description: string } | { mood: PictureMood; sourcePhoto: string; loop: "frames" | "bounce" },
+  what:
+    | { prompt: string; style: PortraitStyle }
+    | { mood: PictureMood; sourcePhoto: string; loop: "frames" | "bounce" },
 ): Promise<PictureRow> {
   const failed = generation.status === "failed";
   const [inserted] = await deps.db
@@ -330,7 +374,8 @@ async function keep(
       userId,
       kind: "mood" in what ? "mood" : "portrait",
       mood: "mood" in what ? what.mood : null,
-      prompt: "mood" in what ? moodPrompt(what.mood) : what.description,
+      prompt: "mood" in what ? moodPrompt(what.mood) : what.prompt,
+      style: "mood" in what ? null : what.style,
       model: generation.model,
       credits: generation.credits,
       status: failed ? "failed" : "running",

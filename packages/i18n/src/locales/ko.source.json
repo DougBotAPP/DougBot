@@ -67732,7 +67732,7 @@
     "value": "AI-made photo"
   },
   "photo.studio.description": {
-    "value": "Describe the agent, pick a portrait and bring it to life. Paid with Doug Wallet credits."
+    "value": "Pick a style and the portrait comes from the agent's name and job. Then bring it to life. Paid with Doug Wallet credits."
   },
   "photo.studio.off": {
     "value": "Credit-paid generation isn't available."
@@ -67743,11 +67743,26 @@
   "photo.studio.noModel": {
     "value": "Vertigo 1.0 isn't available right now."
   },
-  "photo.studio.describe": {
-    "value": "What it looks like"
+  "photo.studio.style": {
+    "value": "Style"
+  },
+  "photo.studio.styles.realistic": {
+    "value": "Realistic"
+  },
+  "photo.studio.styles.animated": {
+    "value": "Pixar 3D"
+  },
+  "photo.studio.styles.bot": {
+    "value": "Bot"
+  },
+  "photo.studio.styles.pixel": {
+    "value": "Pixel"
+  },
+  "photo.studio.details": {
+    "value": "Any detail? (optional)"
   },
   "photo.studio.example": {
-    "value": "E.g. a fox explorer in a safari hat, in a 3D animated style"
+    "value": "E.g. round glasses, curly hair"
   },
   "photo.studio.draw": {
     "value": "Make portrait · {{credits}} credits"

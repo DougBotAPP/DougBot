@@ -27225,12 +27225,19 @@
     "studio": {
       "open": "Buat dengan AI",
       "title": "Foto buatan AI",
-      "description": "Gambarkan agennya, pilih potret, lalu hidupkan. Dibayar dengan kredit Doug Wallet.",
+      "description": "Pilih gaya dan potret dibuat dari nama serta tugas agen. Lalu hidupkan. Dibayar dengan kredit Doug Wallet.",
       "off": "Pembuatan berbayar kredit tidak tersedia.",
       "portrait": "Potret",
       "noModel": "Vertigo 1.0 sedang tidak tersedia.",
-      "describe": "Seperti apa dia",
-      "example": "Mis.: rubah penjelajah bertopi safari, gaya animasi 3D",
+      "style": "Gaya",
+      "styles": {
+        "realistic": "Realistis",
+        "animated": "Pixar 3D",
+        "bot": "Bot",
+        "pixel": "Piksel"
+      },
+      "details": "Ada detail lain? (opsional)",
+      "example": "Mis.: kacamata bulat, rambut keriting",
       "draw": "Buat potret · {{credits}} kredit",
       "use": "Pakai sebagai foto",
       "used": "Foto diganti.",
