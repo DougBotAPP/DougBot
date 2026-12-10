@@ -31,13 +31,14 @@ case "$*" in
 *'"com.docker.compose.project.config_files"'*) echo "\${STUB_LABEL_FILES:-$STUB_WORK/docker-compose.yml}" ;;
 *'.Config.Image'*) echo docker:cli ;;
 *'.Mounts'*) echo /var/run/docker.sock ;;
-"compose config --services") printf 'postgres\\nupdater\\ndougbot\\ncaddy\\n' ;;
+"compose config --services") printf 'postgres\\nupdater\\ndougbot\\ncaddy\\nwhatsapp-db\\nwhatsapp\\n' ;;
 "compose config --quiet") exit "$(val config_fails || echo 0)" ;;
 "compose ps --quiet dougbot") echo app1 ;;
 "inspect --format {{.Image}} app1") val running ;;
 "pull --quiet "*) exit "$(val pull_fails || echo 0)" ;;
 "image inspect --format {{.Id}} "*) val latest ;;
 "compose run --rm --no-deps -T dougbot migrate") exit "$(val migrate_fails || echo 0)" ;;
+"compose up --detach whatsapp") exit "$(val whatsapp_fails || echo 0)" ;;
 "compose up --detach --remove-orphans --wait"*) [[ -n \${DOUGBOT_IMAGE:-} ]] && exit 0; exit "$(val up_fails || echo 0)" ;;
 esac
 exit 0
@@ -139,6 +140,21 @@ describe("deploy/updater/update.sh", () => {
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     // Never `docker kill`: a container signalled that way isn't restarted by Docker after a reboot.
     expect(calls).not.toContain("docker kill");
+    expect(out).toContain("updated to 222222222222");
+    expect(existsSync(skip())).toBe(false);
+  });
+
+  test("the WhatsApp gateway comes up after the app, outside the wait that decides a rollback", () => {
+    writeFileSync(join(state, "whatsapp_fails"), "1");
+    const { calls, out } = run();
+    const up = calls.indexOf(
+      "docker compose up --detach --remove-orphans --wait --wait-timeout 150 postgres dougbot caddy\n",
+    );
+    const whatsapp = calls.indexOf("docker compose up --detach whatsapp");
+    expect(up).toBeGreaterThanOrEqual(0);
+    expect(whatsapp).toBeGreaterThan(up);
+    // A gateway that doesn't start is said, and the app stays on the new version.
+    expect(out).toContain("the WhatsApp gateway didn't start");
     expect(out).toContain("updated to 222222222222");
     expect(existsSync(skip())).toBe(false);
   });

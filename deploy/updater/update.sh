@@ -65,8 +65,17 @@ export COMPOSE_PROJECT_NAME COMPOSE_FILE COMPOSE_PATH_SEPARATOR
 main_file=${files%%,*}
 mkdir -p "$STATE"
 
-# Every core service except this one and the meeting sidecars (updated in their own idle-only pass, doug-0126).
-services() { docker compose config --services | grep -vxE 'updater|meeting-bot|meeting-egress'; }
+# Every core service except this one, the meeting sidecars (updated in their own idle-only pass, doug-0126) and the
+# WhatsApp gateway (its own pass below).
+services() { docker compose config --services | grep -vxE 'updater|meeting-bot|meeting-egress|whatsapp|whatsapp-db'; }
+
+# The WhatsApp gateway, on in every install (docs/adr/doug-0001-whatsapp-numbers.md, addendum 2026-12-10), comes up
+# after the app in a pass of its own: a gateway that doesn't start never sends the app back to the version before.
+update_whatsapp() {
+  if ! docker compose config --services | grep -qx whatsapp; then return 0; fi
+  docker compose up --detach whatsapp >/dev/null 2>&1 ||
+    say "the WhatsApp gateway didn't start, the app stays on the new version: docker compose logs whatsapp"
+}
 
 # Meeting sidecars update in a separate non-blocking pass only when idle (0 active calls), never rolling back `dougbot`.
 update_meetings() {
@@ -163,6 +172,7 @@ update() {
   if docker compose up --detach --remove-orphans --wait --wait-timeout 150 $(services); then
     rm -f "$STATE/skip"
     say "updated to $(short "$new")"
+    update_whatsapp
     update_meetings
     if ! cmp -s "$STATE/compose.previous" "$main_file"; then swap_self; fi
     return

@@ -72,6 +72,11 @@ services:
       FILES_DIR: /data/files
       # This service's name, for the commands the apps show to be run here (a new-password link, ADR 0158).
       DOUG_COMPOSE_SERVICE: dougbot
+      # The WhatsApp gateway below, on by default (docs/adr/doug-0001-whatsapp-numbers.md, addendum 2026-12-10):
+      # what .env says wins, and its events come back here without leaving the machine.
+      WHATSAPP_GATEWAY_URL: "${WHATSAPP_GATEWAY_URL:-http://whatsapp:8080}"
+      WHATSAPP_GATEWAY_KEY: "${WHATSAPP_GATEWAY_KEY:-${POSTGRES_PASSWORD}}"
+      WHATSAPP_HOOK_URL: "${WHATSAPP_HOOK_URL:-http://dougbot:3000}"
     volumes:
       - files:/data/files
     ports:
@@ -212,7 +217,6 @@ services:
   whatsapp-db:
     # The WhatsApp gateway's two databases, beside the app's on the same Postgres: made once, left alone after.
     image: pgvector/pgvector:0.8.7-pg18@sha256:2358fcba361ed2233a5ed81b5fe4ca779ccb304120ce531a3bf51c0ed7e2bc11
-    profiles: ["whatsapp"]
     environment:
       PGHOST: postgres
       PGUSER: "${POSTGRES_USER:-dougbot}"
@@ -236,16 +240,16 @@ services:
 
   whatsapp:
     # WhatsApp numbers in the app (SELF_HOSTING.md, WhatsApp): Evolution Go (Apache-2.0) keeps each number's
-    # WhatsApp Web session and posts its events to the app, which stores the conversations. On with whatsapp in
-    # COMPOSE_PROFILES, WHATSAPP_GATEWAY_URL=http://whatsapp:8080, WHATSAPP_HOOK_URL=http://dougbot:3000 and a
-    # WHATSAPP_GATEWAY_KEY of your own. No port is published: only the app reaches it, its own admin page included.
-    # DougBot's image, built from deploy/whatsapp (docs/adr/doug-0001-whatsapp-numbers.md, addendum 2026-12-07);
-    # WHATSAPP_GATEWAY_IMAGE names another.
+    # WhatsApp Web session and posts its events to the app, which stores the conversations. On in every install,
+    # with nothing to set (docs/adr/doug-0001-whatsapp-numbers.md, addendum 2026-12-10): the app's service points
+    # at it below. No port is published: only the app reaches it, its own admin page included.
+    # DougBot's image, built from deploy/whatsapp (addendum 2026-12-07); WHATSAPP_GATEWAY_IMAGE names another.
     image: "${WHATSAPP_GATEWAY_IMAGE:-ghcr.io/dougbotapp/whatsapp:latest}"
-    profiles: ["whatsapp"]
     environment:
       SERVER_PORT: "8080"
-      GLOBAL_API_KEY: "${WHATSAPP_GATEWAY_KEY:-}"
+      # WHATSAPP_GATEWAY_KEY, or else the database's password, which this service already holds for its own
+      # databases: a key that gives it nothing it hasn't got, and one less thing for an install to set.
+      GLOBAL_API_KEY: "${WHATSAPP_GATEWAY_KEY:-${POSTGRES_PASSWORD}}"
       POSTGRES_AUTH_DB: "postgresql://${POSTGRES_USER:-dougbot}:${POSTGRES_PASSWORD:-}@postgres:5432/evogo_auth?sslmode=disable"
       POSTGRES_USERS_DB: "postgresql://${POSTGRES_USER:-dougbot}:${POSTGRES_PASSWORD:-}@postgres:5432/evogo_users?sslmode=disable"
       # The app keeps the conversations; the gateway keeps none.
@@ -643,8 +647,17 @@ configs:
       main_file=$${files%%,*}
       mkdir -p "$$STATE"
 
-      # Every core service except this one and the meeting sidecars (updated in their own idle-only pass, doug-0126).
-      services() { docker compose config --services | grep -vxE 'updater|meeting-bot|meeting-egress'; }
+      # Every core service except this one, the meeting sidecars (updated in their own idle-only pass, doug-0126) and the
+      # WhatsApp gateway (its own pass below).
+      services() { docker compose config --services | grep -vxE 'updater|meeting-bot|meeting-egress|whatsapp|whatsapp-db'; }
+
+      # The WhatsApp gateway, on in every install (docs/adr/doug-0001-whatsapp-numbers.md, addendum 2026-12-10), comes up
+      # after the app in a pass of its own: a gateway that doesn't start never sends the app back to the version before.
+      update_whatsapp() {
+        if ! docker compose config --services | grep -qx whatsapp; then return 0; fi
+        docker compose up --detach whatsapp >/dev/null 2>&1 ||
+          say "the WhatsApp gateway didn't start, the app stays on the new version: docker compose logs whatsapp"
+      }
 
       # Meeting sidecars update in a separate non-blocking pass only when idle (0 active calls), never rolling back `dougbot`.
       update_meetings() {
@@ -741,6 +754,7 @@ configs:
         if docker compose up --detach --remove-orphans --wait --wait-timeout 150 $$(services); then
           rm -f "$$STATE/skip"
           say "updated to $$(short "$$new")"
+          update_whatsapp
           update_meetings
           if ! cmp -s "$$STATE/compose.previous" "$$main_file"; then swap_self; fi
           return
