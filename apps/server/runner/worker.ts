@@ -147,6 +147,13 @@ function parseWorkerState(f: Record<string, unknown>): WorkerState | null {
 
 type PullFrame = Extract<WorkerLinkFrame, { type: "pull.head" | "pull.chunk" | "pull.end" }>;
 
+/** An upload's body as bytes, from any shape a fetch takes (bytes, a stream of pieces, text). */
+export async function uploadBytes(body: RequestInit["body"]): Promise<Uint8Array> {
+  if (body === undefined || body === null) return new Uint8Array();
+  if (body instanceof Uint8Array) return body;
+  return new Uint8Array(await new Response(body).arrayBuffer());
+}
+
 /**
  * The worker's end of the link. Each dial is one session on the same pipes;
  * `worker.close` ends it (the supervisor's own session with the server
@@ -496,11 +503,13 @@ export class WorkerLink {
    * `push` and `pull` without the machine token: the supervisor makes the request to the URL of the server's own
    * request, which also keeps it off the route the agent's programs take, and the bytes cross the link in pieces.
    */
-  readonly fetch: FetchLike = (_url, init) => {
+  readonly fetch: FetchLike = async (_url, init) => {
     const headers = new Headers(init.headers as Record<string, string>);
     if (init.method === "GET") return this.pull(headers.get("x-agentes-pull-id") ?? "", init.signal ?? undefined);
     const uploadId = headers.get("x-agentes-upload-id") ?? "";
-    const body = init.body instanceof Uint8Array ? init.body : new Uint8Array();
+    // Whatever shape the body has: `pushPath` hands a file over 256 KB as a stream of pieces (`inPieces`), which
+    // read as nothing here once sent only the hash of the whole, so the server refused it as damaged.
+    const body = await uploadBytes(init.body);
     const signal = init.signal ?? undefined;
     return new Promise<Response>((resolve, reject) => {
       const done = () => {
