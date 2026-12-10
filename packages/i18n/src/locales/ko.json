@@ -20733,6 +20733,11 @@
       "message": "{{name}}에게 메시지"
     }
   },
+  "usageSummary": {
+    "input": "입력",
+    "output": "출력",
+    "today": "오늘"
+  },
   "usageViews": {
     "signedOut": "로그아웃됨",
     "whose": "{{name}}의 계정",

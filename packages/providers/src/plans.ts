@@ -202,6 +202,7 @@ export const CODING_PLANS = {
         { id: "longcat-2.5-free", label: "LongCat 2.5 Free", free: true, maker: "Meituan" },
         { id: "hy3", label: "Hy3", tag: "cheap", maker: "Tencent" },
         { id: "hy4", label: "Hy4", maker: "Tencent" },
+        { id: "hy4-flash", label: "Hy4 Flash", tag: "cheap", maker: "Tencent" },
         { id: "hy4-preview", label: "Hy4 Preview", maker: "Tencent" },
         { id: "step-5-preview", label: "Step 5 Preview", maker: "StepFun" },
         {

@@ -3231,6 +3231,7 @@ function ChannelView({
                     <ChannelHeader
                       channel={channel}
                       isMember={readable}
+                      canRead={readable}
                       queueMachine={queueMachine}
                       people={channelPeople}
                       agents={channelAgents}

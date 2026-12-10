@@ -21395,6 +21395,11 @@
       "message": "{{name}} schreiben"
     }
   },
+  "usageSummary": {
+    "input": "Eingabe",
+    "output": "Ausgabe",
+    "today": "Heute"
+  },
   "usageViews": {
     "signedOut": "Abgemeldet",
     "whose": "von {{name}}",

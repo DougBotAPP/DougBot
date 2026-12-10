@@ -22,6 +22,7 @@ import { ChannelPhoto } from "@/components/ProfilePhotoView";
 import { focusSearchSoon, HeaderSearch } from "@/components/search/HeaderSearch";
 import { usePortalOn } from "@/components/sidebar-setup-hooks";
 import { ChannelThreadsButton } from "@/components/threads/ThreadLines";
+import { ConversationUsage } from "@/components/UsageLine";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useHeaderSearch } from "@/hooks/useWorkspaceSearch";
 import { entityMenu } from "@/lib/entity-menu";
@@ -34,6 +35,7 @@ import "./channel-header.css";
 export function ChannelHeader({
   channel,
   isMember,
+  canRead = isMember,
   queueMachine,
   people,
   agents,
@@ -45,6 +47,8 @@ export function ChannelHeader({
 }: {
   channel: Channel;
   isMember: boolean;
+  /** The viewer reads the conversation (a member, or an administrator in it): its use may be read. */
+  canRead?: boolean;
   /** The computer the channel's agents share: who waits in line for it shows first. */
   queueMachine: string | null;
   people: Member[];
@@ -131,6 +135,8 @@ export function ChannelHeader({
           />
         </div>
         <div className="channel__acts">
+          {/* What this conversation's model calls used: one quiet line, the detail on its tip. */}
+          {canRead && <ConversationUsage channelId={channel.id} className="usage-line--acts" />}
           {/* Its agents' computers, when they work on two or more (docs/adr/doug-0160-cross-machine-agent-channels.md). */}
           {isMember && <ChannelComputers channelId={channel.id} />}
           {queueMachine && (

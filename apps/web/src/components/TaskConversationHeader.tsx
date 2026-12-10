@@ -4,6 +4,7 @@ import { AvatarStack, Button, cx, Icon } from "@dougbot/ui";
 import { useTranslation } from "react-i18next";
 import { useActors } from "@/components/actors";
 import { NavToggle } from "@/components/NavDrawer";
+import { ConversationUsage } from "@/components/UsageLine";
 
 /**
  * The conversation's header in the panel: who is in it, "Conversa da tarefa", "Bruno, Walter e Theo · 5 mensagens
@@ -54,6 +55,7 @@ export function TaskConversationHeader({
           )}
           <span aria-hidden="true">·</span>
           <time dateTime={thread.lastActivityAt}>{relativeTime(t, i18n.language, thread.lastActivityAt)}</time>
+          <ConversationUsage channelId={thread.channelId} threadId={thread.id} />
         </span>
       </div>
       {onClose && (

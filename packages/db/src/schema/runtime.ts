@@ -204,6 +204,8 @@ export const agentRuns = pgTable(
     unique().on(t.triggerMessageId, t.agentId),
     index().on(t.orgId, t.status),
     index().on(t.threadRootId),
+    // A channel's usage (a conversation since it began, or a sidebar section's day) finds its runs (ADR 0063 addendum).
+    index("agent_runs_org_channel_idx").on(t.orgId, t.channelId).concurrently(),
     // An agent's recent work across conversations (context: "Seu trabalho recente").
     index().on(t.orgId, t.agentId, t.createdAt),
     // The operator's work analytics read every workspace's runs in a range of dates.
@@ -415,6 +417,11 @@ export const usageRecords = pgTable(
     index().on(t.orgId, t.agentId, t.createdAt),
     index().on(t.orgId, t.createdAt),
     index().on(t.orgId, t.personId, t.createdAt),
+    // A conversation's or a task's usage reads the calls of its runs (ADR 0063 addendum). Built concurrently.
+    index("usage_records_run_id_index")
+      .on(t.runId)
+      .where(sql`${t.runId} is not null`)
+      .concurrently(),
     // The operator's work analytics read every workspace's usage in a range of dates.
     index().on(t.createdAt),
   ],

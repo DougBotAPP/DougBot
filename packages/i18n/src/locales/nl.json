@@ -21508,6 +21508,11 @@
       "message": "Bericht aan {{name}}"
     }
   },
+  "usageSummary": {
+    "input": "Invoer",
+    "output": "Uitvoer",
+    "today": "Vandaag"
+  },
   "usageViews": {
     "signedOut": "Uitgelogd",
     "whose": "Van {{name}}",

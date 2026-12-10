@@ -22649,6 +22649,11 @@
       "message": "Napisz do: {{name}}"
     }
   },
+  "usageSummary": {
+    "input": "Wejście",
+    "output": "Wyjście",
+    "today": "Dziś"
+  },
   "usageViews": {
     "signedOut": "Wylogowane",
     "whose": "Należy do: {{name}}",

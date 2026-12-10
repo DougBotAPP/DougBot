@@ -20741,6 +20741,11 @@
       "message": "{{name}}にメッセージ"
     }
   },
+  "usageSummary": {
+    "input": "入力",
+    "output": "出力",
+    "today": "今日"
+  },
   "usageViews": {
     "signedOut": "ログアウト済み",
     "whose": "{{name}}の",

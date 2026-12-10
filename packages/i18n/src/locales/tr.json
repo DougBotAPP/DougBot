@@ -21332,6 +21332,11 @@
       "message": "{{name}} ile mesajlaş"
     }
   },
+  "usageSummary": {
+    "input": "Giriş",
+    "output": "Çıkış",
+    "today": "Bugün"
+  },
   "usageViews": {
     "signedOut": "Oturum kapatıldı",
     "whose": "{{name}} hesabı",
