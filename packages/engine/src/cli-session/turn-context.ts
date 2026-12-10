@@ -1,7 +1,12 @@
 import { createHash } from "node:crypto";
 import { and, type Executor, eq, schema } from "@dougbot/db";
 import type { BrainSession } from "../brains/types";
-import { defaultKnowledgeCliSkills, defaultKnowledgeTurnHint, matchingDefaultKnowledge } from "../default-knowledge";
+import {
+  defaultKnowledgeCliSkills,
+  defaultKnowledgeTurnHint,
+  matchingDefaultKnowledge,
+  standingWordsOf,
+} from "../default-knowledge";
 import { type AgentCliSession, bindingOfSession, countTurn } from "./bindings";
 import { DELIVERY_RULE, essentialMemory, jobSkills, leanSystem } from "./lean";
 import { queueReviewIfDue } from "./review";
@@ -176,9 +181,14 @@ export async function cliSessionTurn<T extends TurnText>(
   // other CLIs a line in this turn when its words call for one. A workspace skill of the same slug takes its place.
   const canLoadSkill = turn.tools?.some((t) => t.name === "load_skill") === true;
   const dbSlugs = new Set(dbSkills.map((s) => s.slug.toLowerCase()));
-  const skills = canLoadSkill ? [...dbSkills, ...defaultKnowledgeCliSkills(dbSlugs)] : dbSkills;
+  const standing = standingWordsOf(turn.system);
+  const skills = canLoadSkill
+    ? [...dbSkills, ...defaultKnowledgeCliSkills(dbSlugs, [standing, turn.trigger].filter(Boolean).join("\n"))]
+    : dbSkills;
   const matchedKnowledge = canLoadSkill
-    ? matchingDefaultKnowledge([turn.trigger, head].filter(Boolean).join("\n")).filter((k) => !dbSlugs.has(k.slug))
+    ? matchingDefaultKnowledge([turn.trigger, head].filter(Boolean).join("\n"), standing).filter(
+        (k) => !dbSlugs.has(k.slug),
+      )
     : [];
   const thisTurn = [plan.update, head, defaultKnowledgeTurnHint(matchedKnowledge)].filter(Boolean).join("\n\n");
   const { thisTurnFound: _found, ...rest } = turn;

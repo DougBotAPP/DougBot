@@ -1,5 +1,6 @@
 import type { PromptSkillEntry } from "../context/skill-rules";
 import { LOCAL_SCRIPTS_KNOWLEDGE } from "./local-scripts";
+import { TRADE_KNOWLEDGE } from "./trades";
 import type { DefaultKnowledge } from "./types";
 import { WEB_SCRAPING_KNOWLEDGE } from "./web-scraping";
 
@@ -11,6 +12,7 @@ import { WEB_SCRAPING_KNOWLEDGE } from "./web-scraping";
  */
 
 export { LOCAL_SCRIPTS_KNOWLEDGE, matchesLocalScripts } from "./local-scripts";
+export { TRADE_KNOWLEDGE } from "./trades";
 export type { DefaultKnowledge } from "./types";
 export { matchesWebScraping, WEB_SCRAPING_KNOWLEDGE } from "./web-scraping";
 
@@ -19,7 +21,11 @@ export const DEFAULT_KNOWLEDGE_HINT_MAX_CHARS = 160;
 /** How long one guide may be. */
 export const DEFAULT_KNOWLEDGE_BODY_MAX = 64 * 1024;
 
-export const DEFAULT_KNOWLEDGE: readonly DefaultKnowledge[] = [WEB_SCRAPING_KNOWLEDGE, LOCAL_SCRIPTS_KNOWLEDGE];
+export const DEFAULT_KNOWLEDGE: readonly DefaultKnowledge[] = [
+  WEB_SCRAPING_KNOWLEDGE,
+  LOCAL_SCRIPTS_KNOWLEDGE,
+  ...TRADE_KNOWLEDGE,
+];
 
 export function defaultKnowledgeBySlug(name: string): DefaultKnowledge | null {
   const slug = name.trim().toLowerCase();
@@ -29,7 +35,8 @@ export function defaultKnowledgeBySlug(name: string): DefaultKnowledge | null {
 /** The built-in names for `load_skill`'s description, whole entries only, within `DEFAULT_KNOWLEDGE_HINT_MAX_CHARS`. */
 export function defaultKnowledgeHint(): string {
   let out = "";
-  for (const k of DEFAULT_KNOWLEDGE) {
+  // A trade is listed where its workspace stands (doug-0167): naming it to every agent would weigh on every run.
+  for (const k of DEFAULT_KNOWLEDGE.filter((d) => !d.standing)) {
     const next = out ? `${out}, ${k.hint}` : k.hint;
     if (next.length > DEFAULT_KNOWLEDGE_HINT_MAX_CHARS) break;
     out = next;
@@ -37,10 +44,15 @@ export function defaultKnowledgeHint(): string {
   return out;
 }
 
-/** The built-in knowledge a conversation's words call for. */
-export function matchingDefaultKnowledge(text: string): DefaultKnowledge[] {
-  if (!text.trim()) return [];
-  return DEFAULT_KNOWLEDGE.filter((k) => k.matches(text));
+/**
+ * The built-in knowledge a conversation's words call for, and the trades its standing words (the workspace's context,
+ * the agent's role) name (doug-0167).
+ */
+export function matchingDefaultKnowledge(text: string, standing = ""): DefaultKnowledge[] {
+  const said = text.trim() !== "";
+  const stands = standing.trim() !== "";
+  if (!said && !stands) return [];
+  return DEFAULT_KNOWLEDGE.filter((k) => (said && k.matches(text)) || (stands && k.standing && k.matches(standing)));
 }
 
 const lowered = (names: Iterable<string>) => new Set([...names].map((n) => n.trim().toLowerCase()));
@@ -49,24 +61,39 @@ const lowered = (names: Iterable<string>) => new Set([...names].map((n) => n.tri
 export function withMatchingDefaultKnowledge<T extends PromptSkillEntry>(
   skills: readonly T[],
   contextText: string,
+  standing = "",
 ): PromptSkillEntry[] {
   const taken = lowered(skills.map((s) => s.name));
-  const extra = matchingDefaultKnowledge(contextText)
+  const extra = matchingDefaultKnowledge(contextText, standing)
     .filter((k) => !taken.has(k.slug))
     .map((k) => ({ name: k.slug, description: k.description }));
   return [...skills, ...extra];
 }
 
-/** The built-in knowledge as skill folders for a Claude Code session, except the slugs a workspace skill holds. */
+/**
+ * The built-in knowledge as skill folders for a Claude Code session, except the slugs a workspace skill holds. A trade
+ * comes only where the session's standing or first words name it, so other workspaces' sessions don't carry it.
+ */
 export function defaultKnowledgeCliSkills(
   existingSlugs: ReadonlySet<string>,
+  standing = "",
 ): { slug: string; description: string; body: string }[] {
   const taken = lowered(existingSlugs);
-  return DEFAULT_KNOWLEDGE.filter((k) => !taken.has(k.slug)).map((k) => ({
+  return DEFAULT_KNOWLEDGE.filter((k) => !taken.has(k.slug) && (!k.standing || k.matches(standing))).map((k) => ({
     slug: k.slug,
     description: k.description,
     body: k.body,
   }));
+}
+
+/**
+ * A run's standing words read back from its system text, for a CLI session that has only that: the organization's
+ * "# About" section and the agent's "You are …" line (`buildRunContext` writes both).
+ */
+export function standingWordsOf(system: string): string {
+  const about = /^# About the (?:organization|person)\n([\s\S]*?)(?=\n# |$)/m.exec(system)?.[1] ?? "";
+  const you = /^You are [^\n]*/m.exec(system)?.[0] ?? "";
+  return [about, you].filter(Boolean).join("\n");
 }
 
 /** The line a CLI turn reads when its words call for built-in knowledge, or "". */

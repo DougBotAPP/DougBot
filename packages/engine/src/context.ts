@@ -1375,6 +1375,8 @@ export async function buildRunContext(
         [trigger.body, ...history.slice(-6).map((m) => m.body), routine?.block, issueBrief, agentInstructions(agent)]
           .filter(Boolean)
           .join("\n"),
+        // The trade of the workspace and of the agent's role (doug-0167).
+        [org.context, agent.role].filter(Boolean).join("\n"),
       )
     : (options.skills ?? []);
   const houseAway = await houseAwayBlock(db, { id: agent.id, orgId: run.orgId, houseTemplate: agent.houseTemplate });

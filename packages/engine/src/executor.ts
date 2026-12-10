@@ -266,7 +266,7 @@ import { modelInfoFor } from "./credentials";
 import { sha256 } from "./crypto";
 import { widgetRunWaitChanged } from "./dashboards/refresh-fire";
 import { WIDGET_FAILURES } from "./dashboards/types";
-import { defaultKnowledgeCliSkills } from "./default-knowledge";
+import { defaultKnowledgeCliSkills, standingWordsOf } from "./default-knowledge";
 import { deliverNotice, publishDelivery } from "./delivery";
 import { personalComputer } from "./devices";
 import { kickParkedWakes } from "./dispatch";
@@ -6855,7 +6855,13 @@ async function executeRunInner(
           const dbSkills = await jobSkills(db, run.orgId, agent.id);
           // Built-in knowledge as skill folders, where the agent may load skills (doug-0162).
           const skills = turnTools.some((t) => t.name === "load_skill")
-            ? [...dbSkills, ...defaultKnowledgeCliSkills(new Set(dbSkills.map((s) => s.slug)))]
+            ? [
+                ...dbSkills,
+                ...defaultKnowledgeCliSkills(
+                  new Set(dbSkills.map((s) => s.slug)),
+                  [standingWordsOf(sessionTurn.turn.system), prompt].filter(Boolean).join("\n"),
+                ),
+              ]
             : dbSkills;
           if (skills.length > 0) sessionTurn = { ...sessionTurn, turn: { ...sessionTurn.turn, skills } };
         }
