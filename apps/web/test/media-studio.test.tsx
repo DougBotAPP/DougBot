@@ -113,6 +113,60 @@ describe("a generated picture in the chat", () => {
   });
 });
 
+describe("a generated picture whose reply carries how it was made", () => {
+  test("is in its frame from the first paint, without reading the file's details", async () => {
+    const state = seedState({ authConfig: { wallet: "direct", zimMedia: true } });
+    const api = withMedia(createFakeApi(state));
+    const created = await api.artifacts.create(ORG_ID, {
+      title: "Imagem: um herói",
+      channelId: ENG_ID,
+      content: { kind: "document", markdown: "-" },
+    });
+    const reads: string[] = [];
+    const get = api.artifacts.get;
+    api.artifacts.get = async (org, id, version) => {
+      reads.push(id);
+      return get(org, id, version);
+    };
+    state.messages.push({
+      id: "m-look",
+      channelId: ENG_ID,
+      threadId: null,
+      author: { type: "agent", id: ATLAS_ID },
+      body: "Saiu assim:",
+      mentionedAgentIds: [],
+      agentRunId: "r-look",
+      meta: {
+        artifacts: [
+          {
+            id: created.id,
+            version: 1,
+            title: "Imagem: um herói",
+            generation: {
+              kind: "image",
+              model: "seedream-5-5",
+              quality: "2K",
+              aspect: "16:9",
+              seconds: null,
+              credits: 33,
+              createdAt: new Date().toISOString(),
+            },
+          },
+        ],
+      },
+      createdAt: new Date().toISOString(),
+    });
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+    await settle(12);
+    const foot = document.querySelector(".gen-card__foot");
+    expect(foot?.querySelector(".gen-card__facts")?.textContent).toBe("Imagem · 16:9 · 2K");
+    expect(foot?.querySelector(".gen-card__cost strong")?.textContent).toBe("33");
+    // Never the plain file card first: the frame is all there is.
+    expect(document.querySelector(".artifact-tile")).toBeNull();
+    expect(reads).not.toContain(created.id);
+  });
+});
+
 describe("pictures a reply holds the place of", () => {
   test("several are one card: a gallery with its count and dots, the credits summed, the Doug while one is made", async () => {
     const state = seedState({ authConfig: { wallet: "direct", zimMedia: true } });
