@@ -62,6 +62,10 @@ const Item = z
     authorName: z.string(),
     version: z.number().int(),
     state: z.enum(["live", "withdrawn"]),
+    unlisted: z.boolean().openapi({ description: "Reached only through its public link, never served in the feed" }),
+    shareId: z.string().nullable().openapi({ description: "Its public link: `<this server>/s/<shareId>`" }),
+    reportCount: z.number().int().openapi({ description: "How many times people reported it from its page" }),
+    reportedAt: z.string().nullable(),
     publishedAt: z.string(),
     updatedAt: z.string(),
   })

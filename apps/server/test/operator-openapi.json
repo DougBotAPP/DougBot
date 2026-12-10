@@ -722,6 +722,21 @@
             "type": "string",
             "enum": ["live", "withdrawn"]
           },
+          "unlisted": {
+            "type": "boolean",
+            "description": "Reached only through its public link, never served in the feed"
+          },
+          "shareId": {
+            "type": ["string", "null"],
+            "description": "Its public link: `<this server>/s/<shareId>`"
+          },
+          "reportCount": {
+            "type": "integer",
+            "description": "How many times people reported it from its page"
+          },
+          "reportedAt": {
+            "type": ["string", "null"]
+          },
           "publishedAt": {
             "type": "string"
           },
@@ -729,7 +744,21 @@
             "type": "string"
           }
         },
-        "required": ["id", "kind", "slug", "name", "authorName", "version", "state", "publishedAt", "updatedAt"]
+        "required": [
+          "id",
+          "kind",
+          "slug",
+          "name",
+          "authorName",
+          "version",
+          "state",
+          "unlisted",
+          "shareId",
+          "reportCount",
+          "reportedAt",
+          "publishedAt",
+          "updatedAt"
+        ]
       },
       "OperatorMarketplaceFeedItemState": {
         "type": "object",

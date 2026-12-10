@@ -400,11 +400,15 @@ export const planModelValue = (m: PlanModel): string => m.alias ?? m.id;
 
 /**
  * On a plan whose models have limits of their own (`limitsPerModel`), the model a stored value runs (`planModel`), by
- * whose id its limit is kept; null on any other plan.
+ * whose id its limit is kept; null on any other plan. An OpenCode key (`zen`) has the same rule: Go's 5-hour, weekly
+ * and monthly caps are per model, and the free tier's own cap is the model's too, so one spent model never stops the
+ * account's others (a `big-pickle` at its free limit used to hold a Go model for half an hour).
  */
 export function ownLimitsModel(provider: unknown, value: string | null | undefined): PlanModel | null {
   const plan = planOf(provider);
-  return plan?.limitsPerModel && value ? planModel(plan, value) : null;
+  if (plan?.limitsPerModel && value) return planModel(plan, value);
+  if (provider !== "zen" || !value || isAlias(value) || value.toLowerCase() === "auto") return null;
+  return { id: value, label: value.replace(/^[^/]+\//, "") };
 }
 
 /** How long a model's own limit with no known reset (or no subscription) holds once seen: then a turn asks again. */
@@ -615,6 +619,15 @@ export const opencodeKeyReaches = (id: string) =>
  * model of any provider it lists, one the turn can't reach or one closed in the person's country.
  */
 export const OPENCODE_DEFAULT_MODEL = "opencode/big-pickle";
+
+/**
+ * "Automático" on an OpenCode Go key: the plan's everyday model (`sonnet`'s), as OpenCode's CLI names Go's models.
+ * The runner reads the key's own usage endpoint to know whether it has Go (`opencodeKeyDefault`), so a Zen-only key
+ * keeps `OPENCODE_DEFAULT_MODEL` and never lands on a Go model its workspace can't run.
+ */
+export const OPENCODE_GO_DEFAULT_MODEL = `opencode-go/${
+  CODING_PLANS.opencode.claudeCode.models.find((m) => "alias" in m && m.alias === "sonnet")?.id ?? "minimax-m3"
+}`;
 
 /**
  * A cheap model that thinks better as OpenCode's CLI session on the agent's computer than through the API
