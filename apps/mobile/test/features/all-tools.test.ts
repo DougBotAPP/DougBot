@@ -28,6 +28,7 @@ describe("the tools in Tudo", () => {
       "team",
       "routines",
       "dashboards",
+      "marketplace",
       "wiki",
       "media",
       "drive",

@@ -16,10 +16,20 @@ export const PUSH_CLOSE = 40;
 /** The pull opens early when the finger already turns the wheel: this far out, and this far up or down. */
 export const PULL_EARLY = 14;
 export const TURN_EARLY = 18;
+/**
+ * A touch on the handle that slides up or down this far, more than sideways, opens the pill and turns it with the
+ * same finger. The system's back only answers a swipe inward, so a slide along the edge opens it on any phone.
+ */
+export const SLIDE_OPEN = 10;
 /** A push back starts once the finger went this far right of its leftmost point, mostly sideways. */
 export const PUSH_START = 14;
 /** The pill closes this long after the finger lifts (a push back closes it at once). */
 export const CLOSE_AFTER_MS = 1000;
+/**
+ * A tap on the edge's handle opens the pill too, and holds it this long for the next touch to turn it: a tap is never
+ * the system's back, so the picker opens on any phone, whatever its maker does with the edge's swipe.
+ */
+export const TAP_HOLD_MS = 4000;
 /** A fling turns the wheel this many agents at most past where the finger left it. */
 export const FLING_MAX = 1.5;
 /** The touch strip at the edge (iPhone: between the bar and the composer; Android: the most it keeps from back). */

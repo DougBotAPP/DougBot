@@ -530,8 +530,17 @@ export async function sendWhatsAppArtifact(
       mimeType: file.contentType,
       fileName: file.filename,
       ...(input.caption ? { caption: input.caption } : {}),
-      ...(input.voice ? { voice: true } : {}),
+      ...(artifactGoesAsVoice(file.contentType, input.voice) ? { voice: true } : {}),
     },
     by,
   );
+}
+
+/**
+ * A Drive audio file goes as a voice message (the wave and play button), not a plain audio file: on Meta it is made
+ * OGG/Opus first (`planWhatsAppSend`). `voice: false` keeps it a plain audio file.
+ */
+export function artifactGoesAsVoice(contentType: string, voice?: boolean): boolean {
+  if (voice !== undefined) return voice;
+  return bareType(contentType).startsWith("audio/");
 }

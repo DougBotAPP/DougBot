@@ -1,4 +1,5 @@
 import { useIssues, useOverview, useVideoReviews, useWhatsApp, useWhatsAppChats } from "@dougbot/client";
+import { marketplaceWords } from "@dougbot/client/lib/marketplace-words";
 import { can } from "@dougbot/client/lib/permissions";
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
@@ -81,7 +82,7 @@ export interface ToolShown extends ToolDef {
  * asked only where they are shown (`whatsappCount`): they cost a request of their own.
  */
 export function useAllTools({ whatsappCount }: { whatsappCount: boolean }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { org, orgId } = useOrg();
   const meId = useMeId();
   const whatsapp = useWhatsAppShown();
@@ -124,6 +125,7 @@ export function useAllTools({ whatsappCount }: { whatsappCount: boolean }) {
     team: t("mobile.vidro.toolName.team"),
     routines: t("routines.title"),
     dashboards: t("mobile.me.dashboards"),
+    marketplace: marketplaceWords(i18n.language).title,
     wiki: t("wiki.title"),
     drive: t("mobile.me.drive"),
     vault: t("mobile.homeTools.vault"),

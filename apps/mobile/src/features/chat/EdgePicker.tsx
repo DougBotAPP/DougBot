@@ -40,12 +40,14 @@ import {
   pushedSize,
   pushStarts,
   revealOf,
+  SLIDE_OPEN,
   SPRING_CLOSE_W,
   SPRING_H,
   SPRING_POS,
   SPRING_W,
   STEP,
   settleAt,
+  TAP_HOLD_MS,
   TOUCH_BUMP,
   wheelDistance,
   wheelItem,
@@ -71,6 +73,11 @@ const FRAME = "#000000";
 const HAIRLINE = "rgba(255,255,255,0.13)";
 const NAME_ON = "#FFFFFF";
 const NAME_OFF = "#8B9096";
+// The handle at the edge, where a tap or a pull opens the pill: at least 3:1 on the conversation's ground in both
+// themes, so it reads as something to touch (a faint one went unseen on Android).
+const GRABBER_H = 44;
+const GRABBER_LIGHT = "rgba(0,0,0,0.45)";
+const GRABBER_DARK = "rgba(255,255,255,0.45)";
 
 /**
  * The agent picker at the right edge (docs/adr/doug-0163-edge-agent-picker.md): pull from the edge and the frame
@@ -125,6 +132,10 @@ export function EdgePicker({
   const minX = useSharedValue(0);
   const pushFrom = useSharedValue(0);
   const active = useSharedValue(0);
+  // A tap that opened the pill: the wheel's own tap leaves it alone.
+  const tapOpened = useSharedValue(0);
+  // A slide along the edge that opened the pill: the wheel turns from the first update.
+  const slid = useSharedValue(0);
   useEffect(() => {
     topSV.value = top;
     composerSV.value = composer;
@@ -199,10 +210,14 @@ export function EdgePicker({
     pickTimer.current = setTimeout(() => pickRef.current(agent.id), PICK_AFTER_MS);
   }, [holdOpen, isOpen, w, h, pos, reduced]);
 
-  const closeLater = useCallback(() => {
-    holdOpen();
-    closeTimer.current = setTimeout(close, CLOSE_AFTER_MS);
-  }, [holdOpen, close]);
+  const closeAfter = useCallback(
+    (ms: number) => {
+      holdOpen();
+      closeTimer.current = setTimeout(close, ms);
+    },
+    [holdOpen, close],
+  );
+  const closeLater = useCallback(() => closeAfter(CLOSE_AFTER_MS), [closeAfter]);
 
   // The neighbours' conversations load as the wheel opens, the middle one's as it turns.
   const near = useCallback((i: number) => {
@@ -257,6 +272,8 @@ export function EdgePicker({
       const touch = e.allTouches[0];
       if (!touch) return;
       active.value = 0;
+      tapOpened.value = 0;
+      slid.value = 0;
       startX.value = touch.absoluteX;
       minX.value = touch.absoluteX;
       startY.value = touch.absoluteY;
@@ -287,7 +304,17 @@ export function EdgePicker({
       if (isOpen.value) {
         if (Math.abs(dx) > 6 || Math.abs(dy) > 6) manager.activate();
       } else if (dx < -6 && -dx > Math.abs(dy)) manager.activate();
-      else if (Math.abs(dy) > 12 || dx > 10) manager.fail();
+      else if (Math.abs(dy) >= SLIDE_OPEN && Math.abs(dy) > Math.abs(dx)) {
+        slid.value = 1;
+        manager.activate();
+      } else if (dx > 10) {
+        // Away from the screen: no pull, no slide and no tap, the bump goes back into the edge.
+        if (phase.value === PULL) {
+          phase.value = NONE;
+          scheduleOnRN(close);
+        }
+        manager.fail();
+      }
     })
     .onStart(() => {
       active.value = 1;
@@ -295,6 +322,17 @@ export function EdgePicker({
     .onUpdate((e) => {
       const x = e.absoluteX;
       const y = e.absoluteY;
+      if (phase.value === PULL && slid.value) {
+        // Slid along the edge: open where the finger is and turn from here, the same finger.
+        slid.value = 0;
+        phase.value = TURN;
+        startY.value = y;
+        lastY.value = y;
+        startPos.value = pos.value;
+        minX.value = x;
+        openNow();
+        return;
+      }
       if (phase.value === PULL) {
         const pull = Math.max(0, startX.value - x);
         const size = pulledSize(pull);
@@ -354,19 +392,23 @@ export function EdgePicker({
       }
     })
     .onFinalize(() => {
-      // Never moved: a touch at the edge lets its bump go; a touch on the open pill is the tap's.
+      // Never moved: a tap at the edge opens the pill and holds it for the next touch; a touch on the open pill is
+      // the tap's.
       const was = phase.value;
       phase.value = NONE;
       active.value = 0;
-      if (was === PULL) scheduleOnRN(close);
-      else if (was === TURN) scheduleOnRN(closeLater);
+      if (was === PULL) {
+        tapOpened.value = 1;
+        openNow();
+        scheduleOnRN(closeAfter, TAP_HOLD_MS);
+      } else if (was === TURN) scheduleOnRN(closeLater);
     });
 
   // A tap on the open pill turns the wheel to the agent under the finger.
   const tap = Gesture.Tap()
     .maxDistance(6)
     .onEnd((e) => {
-      if (!isOpen.value) return;
+      if (!isOpen.value || tapOpened.value) return;
       const spread = STEP * (0.55 + 0.45 * revealOf(h.value));
       const d = Math.round((e.absoluteY - frameTop.value - center.value) / spread);
       if (d !== 0) pos.value = spring(Math.round(pos.value) + d, SPRING_POS);
@@ -410,7 +452,7 @@ export function EdgePicker({
   });
   const grabberStyle = useAnimatedStyle(() => {
     const { lo, hi } = bounds();
-    return { top: (lo + hi) / 2 - 18, opacity: isOpen.value || h.value > 1 ? 0 : 1 };
+    return { top: (lo + hi) / 2 - GRABBER_H / 2, opacity: isOpen.value || h.value > 1 ? 0 : 1 };
   });
 
   // VoiceOver and TalkBack: one adjustable control, swiped up or down to the next agent.
@@ -437,7 +479,14 @@ export function EdgePicker({
       }}
     >
       {open ? <View style={StyleSheet.absoluteFill} onTouchStart={close} /> : null}
-      <Animated.View pointerEvents="none" style={[styles.grabber, grabberStyle]} />
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.grabber,
+          { backgroundColor: theme.scheme === "dark" ? GRABBER_DARK : GRABBER_LIGHT },
+          grabberStyle,
+        ]}
+      />
       <Canvas pointerEvents="none" style={StyleSheet.flatten([styles.canvas, { height }])}>
         <Path path={shape} color={FRAME} />
       </Canvas>
@@ -520,12 +569,5 @@ const styles = StyleSheet.create({
   },
   item: { position: "absolute", right: 0, width: OPEN_W, alignItems: "center", gap: 3 },
   name: { ...systemText("caption2", weights.semibold), fontSize: 9.5, lineHeight: 11, maxWidth: OPEN_W - 6 },
-  grabber: {
-    position: "absolute",
-    right: 3,
-    width: 3,
-    height: 36,
-    borderRadius: 1.5,
-    backgroundColor: "rgba(128,132,138,0.35)",
-  },
+  grabber: { position: "absolute", right: 4, width: 4, height: GRABBER_H, borderRadius: 2 },
 });

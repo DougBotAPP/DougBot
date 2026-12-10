@@ -313,6 +313,15 @@ export const ICONS = {
       "M10.4 5a2.1 2.1 0 1 1 3.2 0H19v5.4a2.1 2.1 0 1 1 0 3.2V19h-5.4a2.1 2.1 0 1 0-3.2 0H5v-5.4a2.1 2.1 0 1 0 0-3.2V5Z",
     ),
   ],
+  // A shop with its awning: the Marketplace, as the web's `store`.
+  store: [
+    p("M4 9 5.6 4.5h12.8L20 9"),
+    p(
+      "M4 9c0 1.3 1.2 2.4 2.7 2.4S9.3 10.3 9.3 9c0 1.3 1.2 2.4 2.7 2.4s2.7-1.1 2.7-2.4c0 1.3 1.2 2.4 2.7 2.4S20 10.3 20 9",
+    ),
+    p("M5.6 11.2v8.3h12.8v-8.3"),
+    p("M10 19.5V15h4v4.5"),
+  ],
   gauge: [p("M4.6 17.2a8.5 8.5 0 1 1 14.8 0"), p("M12 13.5l3.8-3.8"), c(12, 13.5, 1, true)],
 } satisfies Record<string, IconShape[]>;
 
