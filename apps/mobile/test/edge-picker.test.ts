@@ -16,6 +16,7 @@ import {
   pushStarts,
   revealOf,
   settleAt,
+  TAP_HOLD_MS,
   TOUCH_BUMP,
   wheelAgents,
   wheelDistance,
@@ -110,4 +111,8 @@ test("the picked conversation opens almost at once, before the pill is back in t
   expect(PICK_AFTER_MS).toBeLessThanOrEqual(120);
   expect(PICK_AFTER_MS).toBeLessThan(CLOSE_BUMP_MS);
   expect(CLOSE_AFTER_MS).toBeLessThanOrEqual(1000);
+});
+
+test("a tap on the edge's handle opens the pill and holds it longer than a let-go does, for the next touch to turn it", () => {
+  expect(TAP_HOLD_MS).toBeGreaterThanOrEqual(3 * CLOSE_AFTER_MS);
 });
