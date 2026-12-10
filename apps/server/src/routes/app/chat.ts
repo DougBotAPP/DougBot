@@ -8,6 +8,7 @@ import {
   consultationConversation,
   consultationsIn,
   createChannel,
+  generationsOfArtifacts,
   idRef,
   joinChannel,
   listChannelMembers,
@@ -717,8 +718,18 @@ export function chatRoutes(deps: AppDeps) {
       const artifacts = deps.extras?.artifacts;
       if (!include.includes("cards") || !artifacts) return c.json({ messages }, 200);
       const cards = await messageCards(artifacts, userId, orgId, messages);
+      // As `GET …/artifacts/{id}` answers each: a generated picture keeps its frame (model, price) on the reply.
+      const made = await generationsOfArtifacts(
+        db,
+        orgId,
+        cards.artifacts.filter((a) => a.content.kind === "file").map((a) => a.id),
+      );
+      const details = cards.artifacts.map((a) => {
+        const generation = made.get(a.id);
+        return generation ? { ...a, generation } : a;
+      });
       return c.json(
-        { messages, cards: { ...cards, artifacts: await withPersonFacts(db, userId, orgId, cards.artifacts) } },
+        { messages, cards: { ...cards, artifacts: await withPersonFacts(db, userId, orgId, details) } },
         200,
       );
     },

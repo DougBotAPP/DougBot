@@ -1,6 +1,7 @@
-import { MEDIA_MODES, ZimMediaError } from "@dougbot/adapters";
+import { MEDIA_MODE_PATTERN, type ZimMedia, ZimMediaError } from "@dougbot/adapters";
 import {
   can,
+  catalogModeNames,
   driveMediaRef,
   listMediaGenerations,
   MEDIA_REF_LIMITS,
@@ -41,6 +42,7 @@ const TOO_LARGE = {
 const WRONG_TYPE =
   "Envie uma imagem (JPEG, PNG, WebP), um vídeo (MP4, MOV, WebM) ou um áudio (MP3, WAV, M4A, AAC, OGG).";
 const unavailable = errorResponse("The media service didn't answer");
+const UNLISTED_MODE = "Esse modo de entrada não existe neste catálogo.";
 const noCredits = errorResponse("Not enough credits (`media.no_credits`)");
 
 const Price = z.union([
@@ -78,6 +80,32 @@ const Model = z.object({
     .optional(),
   modesByQuality: z.record(z.string(), z.array(z.string())).optional(),
   prices: z.record(z.string(), Price),
+  // Catalog v2 (docs/adr/doug-0168-media-catalog-in-the-cloud.md): the ways in as data, whose model it is, and what
+  // reference pictures add to the price.
+  modes: z
+    .record(
+      z.string(),
+      z.array(
+        z.object({
+          id: z.string(),
+          service: z.string(),
+          label: z.record(z.string(), z.string()).optional(),
+          hint: z.record(z.string(), z.string()).optional(),
+          firstFrame: z.boolean(),
+          lastFrame: z.boolean(),
+          video: z.boolean(),
+          images: z.number().int(),
+          videos: z.number().int(),
+          audios: z.number().int(),
+          near: z.array(z.string()).optional(),
+        }),
+      ),
+    )
+    .optional(),
+  brand: z.string().optional(),
+  refPrices: z
+    .record(z.string(), z.object({ free: z.number().int(), credits: z.number(), base: z.number().optional() }))
+    .optional(),
 });
 const RefToken = z.string().regex(/^ref_[a-f0-9]{48}$/);
 /** What a generation asks for, the same for its price (`…/media/quote`) and the generation itself. */
@@ -96,7 +124,8 @@ const MediaAsk = z.object({
   videoRefs: z.array(RefToken).max(10).optional(),
   audioRefs: z.array(RefToken).max(10).optional(),
   /** The page's mode: an edit or an extension of the one reference video; left out, the service works it out. */
-  mode: z.enum(MEDIA_MODES).optional(),
+  // One of `MEDIA_MODES` or a newer one a catalog v2 names; the service holds each model to its own.
+  mode: z.string().regex(MEDIA_MODE_PATTERN).optional(),
 });
 const Pack = z.object({ id: z.string(), brl: z.number(), credits: z.number(), highlight: z.boolean().optional() });
 const Generation = z.object({
@@ -144,6 +173,9 @@ const TopupParams = OrgParams.extend({
 
 export function mediaRoutes(deps: AppDeps) {
   const { db, adapters } = deps;
+  /** A mode no model of the catalog lists: refused here, before any file or credit moves. */
+  const unlistedMode = async (zim: ZimMedia | null | undefined, mode: string | undefined) =>
+    Boolean(mode && zim && !catalogModeNames((await mediaCatalog(zim, db)).models).includes(mode));
   const app = createAppRouter(deps);
   app.use("/organizations/*", requireSession(deps.auth));
 
@@ -205,7 +237,7 @@ export function mediaRoutes(deps: AppDeps) {
       const media = mediaDeps();
       if (!media?.zimMedia) return mediaOff(c);
       try {
-        const [catalog, wallet] = await Promise.all([mediaCatalog(media.zimMedia), media.zimMedia.balance(orgId)]);
+        const [catalog, wallet] = await Promise.all([mediaCatalog(media.zimMedia, db), media.zimMedia.balance(orgId)]);
         return c.json(
           {
             balance: wallet.balance,
@@ -447,7 +479,8 @@ export function mediaRoutes(deps: AppDeps) {
       if (!zim) return mediaOff(c);
       const ask = c.req.valid("json");
       try {
-        const { models } = await mediaCatalog(zim);
+        const { models } = await mediaCatalog(zim, db);
+        if (await unlistedMode(zim, ask.mode)) return apiError(c, 400, "media.mode", UNLISTED_MODE);
         // The price doesn't depend on the words: a form without them yet still shows it.
         return c.json({ credits: await quoteCredits(zim, models, { ...ask, prompt: ask.prompt || "-" }) }, 200);
       } catch (error) {
@@ -491,6 +524,7 @@ export function mediaRoutes(deps: AppDeps) {
       if (!limit.allowed) return apiError(c, 429, "rate_limited", "Muitas gerações de uma vez. Espere um minuto.");
       const { clientId, refs, firstFrame, lastFrame, videoRefs, audioRefs, ...request } = c.req.valid("json");
       try {
+        if (await unlistedMode(media.zimMedia, request.mode)) return apiError(c, 400, "media.mode", UNLISTED_MODE);
         const started = await startGeneration(
           media,
           orgId,

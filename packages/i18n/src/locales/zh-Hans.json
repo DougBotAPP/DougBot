@@ -1970,6 +1970,7 @@
     "task": "任务 #{{number}}",
     "send": "送去审批",
     "sendToClient": "送去客户审批",
+    "inPortalForApproval": "已在审批门户等待审批",
     "readiness": {
       "title": "客户审批准备",
       "ready": "一切就绪，可以送客户审批",
@@ -20115,6 +20116,7 @@
     "server": "服务器地址",
     "serverHelp": "把它粘贴到你要连接的应用中。",
     "serverCopied": "地址已复制",
+    "quick": "你的应用的步骤",
     "empty": "连接 Claude 或其他应用，无需离开就能请智能体做任务。",
     "emptyTitle": "在你常用的地方调用智能体",
     "connected": "已连接",
@@ -20231,7 +20233,7 @@
       },
       "claudeCode": {
         "step1": "在终端中运行：",
-        "step2": "在 Claude Code 中输入 <code>/mcp</code>，选择 agentes，然后选择 Authenticate。",
+        "step2": "在 Claude Code 中输入 <code>/mcp</code>，选择 doug，然后选择 Authenticate。",
         "scope": "它在所有文件夹中都有效。如只用于当前文件夹，请去掉 <code>--scope user</code>。"
       },
       "cursor": {
@@ -20245,6 +20247,13 @@
       },
       "codex": {
         "step": "在终端中运行。Codex 会打开页面让你登录："
+      },
+      "t3code": {
+        "lead": "T3 Code 使用它所在电脑上 Claude Code 和 Codex 的 MCP 服务器。在那台电脑的终端里把 DougBot 加到两者中。",
+        "claude": "用于和 Claude 的会话，运行：",
+        "signIn": "然后打开 <code>claude</code>，输入 <code>/mcp</code>，选择 doug，然后选择 Authenticate。",
+        "codex": "用于和 Codex 的会话，运行下面的命令。Codex 会打开页面让你登录：",
+        "thread": "在 T3 Code 中开始一个新会话。DougBot 的工具已经在里面了。"
       },
       "copilotIdes": {
         "config": "在 IDE 的 GitHub Copilot 设置中打开 <code>mcp.json</code> 并粘贴："
@@ -20353,7 +20362,7 @@
       "language": "语言",
       "error": {
         "app_desconhecido": "无法识别这个应用",
-        "app_desconhecidoText": "该应用保存的注册信息已失效。请清除它保存的连接后重新连接。在 Claude Code 中，输入 /mcp，选择 agentes，然后选择 Clear authentication。在 Cursor 中，前往 设置 › MCP 退出 agentes 服务器的登录。",
+        "app_desconhecidoText": "该应用保存的注册信息已失效。请清除它保存的连接后重新连接。在 Claude Code 中，输入 /mcp，选择 doug，然后选择 Clear authentication。在 Cursor 中，前往 设置 › MCP 退出 doug 服务器的登录。",
         "endereco_de_retorno": "返回地址未注册",
         "endereco_de_retornoText": "该应用请求返回到一个未注册的地址。为了安全，我们在这里停止了。",
         "pedido_invalido": "无法使用这个请求",

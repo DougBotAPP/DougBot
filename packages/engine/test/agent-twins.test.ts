@@ -17,6 +17,7 @@ import {
   joinTwin,
   leaveTwin,
   listAgentScopes,
+  markPersonRulesMetadata,
   mergeInstructions,
   saveSkill,
   setAgentSkills,
@@ -193,6 +194,62 @@ describe("one agent in several workspaces (ADR doug-0013)", () => {
       .from(skills)
       .where(and(eq(skills.orgId, second.id), eq(skills.slug, "copy-cards")));
     expect(theirs?.body).toBe("One card per piece, with its funnel stage.");
+  });
+
+  test("a person's rules about a client stay in the workspace they were said in; the craft ones travel (doug-0167)", async () => {
+    f = await setup();
+    const { organization: second } = await createOrganization(f.db, f.owner.id, { name: "Second" });
+    const out = await carryOver(carryOf(f), f.owner.id, second.id, { agentIds: [f.agent.id] });
+    const copyId = out.agents[0]?.id as string;
+    await syncAll(f, f.agent.id);
+    const craft = await saveSkill(skillDeps(f), f.owner.id, second.id, {
+      name: "cortes",
+      description: "Como cortar",
+      body: "Corte no silêncio, nunca no meio da palavra.",
+      metadata: markPersonRulesMetadata({}),
+      source: "manual",
+    });
+    const house = await saveSkill(skillDeps(f), f.owner.id, second.id, {
+      name: "posts-da-acme",
+      description: "Posts do cliente",
+      body: "A cliente Acme aprova tudo até quinta; nunca citar o concorrente.",
+      metadata: markPersonRulesMetadata({}),
+      source: "manual",
+    });
+    const named = await saveSkill(skillDeps(f), f.owner.id, second.id, {
+      name: "assinatura",
+      description: "Como assinar",
+      body: "Todo post termina com a assinatura da Second em caixa alta.",
+      metadata: markPersonRulesMetadata({}),
+      source: "manual",
+    });
+    await setAgentSkills(f.db, f.owner.id, second.id, copyId, [
+      { skillId: craft.id, enabled: true },
+      { skillId: house.id, enabled: true },
+      { skillId: named.id, enabled: true },
+    ]);
+    await syncAll(f, copyId);
+    expect((await enabledSkills(f.db, f.org.id, f.agent.id)).map((s) => s.name)).toEqual(["cortes"]);
+    expect((await enabledSkills(f.db, second.id, copyId)).map((s) => s.name).sort()).toEqual([
+      "assinatura",
+      "cortes",
+      "posts-da-acme",
+    ]);
+    // Changed again where it was said: still nowhere else, and nothing reads as a change to undo.
+    await saveSkill(skillDeps(f), f.owner.id, second.id, {
+      name: "posts-da-acme",
+      description: "Posts do cliente",
+      body: "A cliente Acme aprova tudo até quarta.",
+      metadata: markPersonRulesMetadata({}),
+      source: "manual",
+    });
+    await syncAll(f, copyId);
+    expect((await enabledSkills(f.db, f.org.id, f.agent.id)).map((s) => s.name)).toEqual(["cortes"]);
+    expect((await enabledSkills(f.db, second.id, copyId)).map((s) => s.name).sort()).toEqual([
+      "assinatura",
+      "cortes",
+      "posts-da-acme",
+    ]);
   });
 
   test("a connection one copy uses never goes to the other workspace on its own: the scope maps to that workspace's own", async () => {

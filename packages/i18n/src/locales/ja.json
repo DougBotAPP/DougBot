@@ -1956,6 +1956,7 @@
     "task": "タスク #{{number}}",
     "send": "承認に送る",
     "sendToClient": "クライアントの承認に送る",
+    "inPortalForApproval": "承認ポータルに掲載済み",
     "readiness": {
       "title": "クライアントへの準備",
       "ready": "クライアントの承認に出す準備ができました",
@@ -20001,6 +20002,7 @@
     "server": "サーバーアドレス",
     "serverHelp": "接続するアプリに貼り付けてください。",
     "serverCopied": "アドレスをコピーしました",
+    "quick": "アプリごとの手順",
     "empty": "Claudeなどのアプリを接続すると、アプリを離れずにエージェントへタスクを頼めます。",
     "emptyTitle": "いつもの場所からエージェントを呼べます",
     "connected": "接続済み",
@@ -20117,7 +20119,7 @@
       },
       "claudeCode": {
         "step1": "ターミナルで実行:",
-        "step2": "Claude Codeで<code>/mcp</code>と入力し、agentesを選んで「Authenticate」を選択します。",
+        "step2": "Claude Codeで<code>/mcp</code>と入力し、dougを選んで「Authenticate」を選択します。",
         "scope": "すべてのフォルダで使えます。現在のフォルダだけで使う場合は<code>--scope user</code>を外してください。"
       },
       "cursor": {
@@ -20131,6 +20133,13 @@
       },
       "codex": {
         "step": "ターミナルで実行します。Codexがログイン用のページを開きます:"
+      },
+      "t3code": {
+        "lead": "T3 Codeは、動いているコンピューターのClaude CodeとCodexのMCPサーバーを使います。そのコンピューターのターミナルで、両方にDougBotを追加してください。",
+        "claude": "Claudeとのスレッド用に実行します:",
+        "signIn": "次に<code>claude</code>を開き、<code>/mcp</code>と入力し、dougを選んで「Authenticate」を選択します。",
+        "codex": "Codexとのスレッド用に、これを実行します。Codexがログイン用のページを開きます:",
+        "thread": "T3 Codeで新しいスレッドを始めます。DougBotのツールはもう使えます。"
       },
       "copilotIdes": {
         "config": "IDEのGitHub Copilot設定で<code>mcp.json</code>を開き、貼り付けます:"
@@ -20239,7 +20248,7 @@
       "language": "言語",
       "error": {
         "app_desconhecido": "このアプリを認識できません",
-        "app_desconhecidoText": "アプリに無効になった登録情報が残っています。保存された接続をクリアして、もう一度接続してください。Claude Codeでは、/mcpと入力し、agentesを選んで「Clear authentication」を選択します。Cursorでは、「Settings › MCP」でagentesサーバーからログアウトします。",
+        "app_desconhecidoText": "アプリに無効になった登録情報が残っています。保存された接続をクリアして、もう一度接続してください。Claude Codeでは、/mcpと入力し、dougを選んで「Clear authentication」を選択します。Cursorでは、「Settings › MCP」でdougサーバーからログアウトします。",
         "endereco_de_retorno": "戻り先のアドレスが登録されていません",
         "endereco_de_retornoText": "このアプリは登録していないアドレスへの戻りを求めました。安全のため、ここで停止しました。",
         "pedido_invalido": "このリクエストは使えませんでした",

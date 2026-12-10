@@ -2191,6 +2191,7 @@
     "task": "Задача #{{number}}",
     "send": "Отправить на одобрение",
     "sendToClient": "Отправить клиенту на одобрение",
+    "inPortalForApproval": "На портале на одобрении",
     "readiness": {
       "title": "Готовность для клиента",
       "ready": "Всё готово для одобрения клиентом",
@@ -21867,6 +21868,7 @@
     "server": "Адрес сервера",
     "serverHelp": "Вставьте его в приложение, которое подключаете.",
     "serverCopied": "Адрес скопирован",
+    "quick": "Шаги для вашего приложения",
     "empty": "Подключите Claude или другое приложение и просите агентов о задачах, не выходя из него.",
     "emptyTitle": "Обращайтесь к агентам оттуда, где уже работаете",
     "connected": "Подключено",
@@ -21998,7 +22000,7 @@
       },
       "claudeCode": {
         "step1": "Выполните в терминале:",
-        "step2": "В Claude Code введите <code>/mcp</code>, выберите agentes и Authenticate.",
+        "step2": "В Claude Code введите <code>/mcp</code>, выберите doug и Authenticate.",
         "scope": "Работает в любой папке. Только для текущей папки уберите <code>--scope user</code>."
       },
       "cursor": {
@@ -22012,6 +22014,13 @@
       },
       "codex": {
         "step": "Выполните в терминале. Codex откроет страницу для входа:"
+      },
+      "t3code": {
+        "lead": "T3 Code использует MCP-серверы Claude Code и Codex на компьютере, где он запущен. Добавьте в них DougBot в терминале этого компьютера.",
+        "claude": "Для тредов с Claude выполните:",
+        "signIn": "Затем откройте <code>claude</code>, введите <code>/mcp</code>, выберите doug и Authenticate.",
+        "codex": "Для тредов с Codex выполните это. Codex откроет страницу для входа:",
+        "thread": "Начните новый тред в T3 Code. Инструменты DougBot уже в нём."
       },
       "copilotIdes": {
         "config": "В настройках GitHub Copilot в IDE откройте <code>mcp.json</code> и вставьте:"
@@ -22120,7 +22129,7 @@
       "language": "Язык",
       "error": {
         "app_desconhecido": "Мы не узнаём это приложение",
-        "app_desconhecidoText": "Приложение хранит регистрацию, которая больше не действует. Удалите его сохранённое подключение и подключитесь снова. В Claude Code введите /mcp, выберите agentes и Clear authentication. В Cursor выйдите из сервера agentes в Settings › MCP.",
+        "app_desconhecidoText": "Приложение хранит регистрацию, которая больше не действует. Удалите его сохранённое подключение и подключитесь снова. В Claude Code введите /mcp, выберите doug и Clear authentication. В Cursor выйдите из сервера doug в Settings › MCP.",
         "endereco_de_retorno": "Адрес возврата не зарегистрирован",
         "endereco_de_retornoText": "Приложение попросило вернуться на адрес, который оно не регистрировало. Ради безопасности мы остановились.",
         "pedido_invalido": "Мы не смогли обработать этот запрос",

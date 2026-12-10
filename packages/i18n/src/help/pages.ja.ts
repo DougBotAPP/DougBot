@@ -98,7 +98,7 @@ export const helpJa: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "やり直す・アンインストールする",
         blocks: [
           "agentes.chat がこのコンピューターに保存するものは、すべてアプリの中ではなくホームフォルダ内のフォルダにあります。そのため、アプリをゴミ箱に入れても何も削除されず、動いている agentes.chat も止まりません。",
-          "やり直すには、**環境設定\u00a0›\u00a0サーバー** で **消去してやり直す…** を押します。このコンピューターの agentes.chat が止まり、保存されているものはすべてホームフォルダ内の新しいフォルダ (名前は `DougBot erased` とその日の日付) に移動して、削除するまでそこに残ります。エージェントがこのコンピューターに保存していたもの (ブラウザやサインイン情報など) は `.agentes-runner` から削除されます。そのワークスペースは、使っている全員が使えなくなります。そのあとウェルカムウィンドウが開き、新しいオーナーアカウントでセットアップし直します。ホームフォルダの `dougbot` または `agentes` にあるエージェントのファイルは、そのままの場所に残ります。",
+          "やり直すには、**環境設定\u00a0›\u00a0サーバー** で **消去してやり直す…** を押します。このコンピューターの agentes.chat が止まり、保存されているものはすべてホームフォルダ内の新しいフォルダ (名前は `DougBot erased` とその日の日付) に移動して、削除するまでそこに残ります。エージェントがこのコンピューターに保存していたもの (ブラウザやサインイン情報など) は `.dougbot-runner` から削除されます。そのワークスペースは、使っている全員が使えなくなります。そのあとウェルカムウィンドウが開き、新しいオーナーアカウントでセットアップし直します。ホームフォルダの `dougbot` または `agentes` にあるエージェントのファイルは、そのままの場所に残ります。",
           "あとで元に戻すには、アプリを終了し、新しい `.agentes` フォルダがあれば別の場所に移してから、`DougBot erased` フォルダの名前を `.agentes` に変更し、アプリを開いてこのコンピューターでもう一度セットアップします。ワークスペースとオーナーは元のままで始まります。エージェントがこのコンピューターに保存していたものは戻らないため、エージェントはもう一度サインインする必要があります。",
           "agentes.chat をこのコンピューターから完全に取り除くには:",
           {
@@ -106,7 +106,7 @@ export const helpJa: Partial<Record<HelpSlug, HelpDocument>> = {
               "**環境設定\u00a0›\u00a0一般** で **ログイン時に開く** をオフにします。",
               "アプリを終了します。ウィンドウを閉じるだけでは終了しません。Mac では、Dock のアイコンをクリックしてから、画面上部の agentes.chat メニューで **agentes.chatを終了** を選ぶか、⌘Q を押します。Windows と Linux では、時計の横にある agentes.chat のアイコンをクリックし、**agentes.chatを終了** を選びます。**agentes.chatを終了しますか？** と聞かれたら、**終了** を押します。",
               "アプリを削除します。Mac ではゴミ箱に入れます。Windows と Linux では、ほかのアプリと同じようにアンインストールします。",
-              "ホームフォルダにある次のフォルダを削除します。あなたのデータが入っていて、削除すると元に戻せないので、あとで必要になりそうなら先にほかの場所へバックアップを取っておいてください。`.agentes` (メッセージ、ファイル、アカウント、設定、バックアップ)、すべての `DougBot erased` フォルダ、`.agentes-runner` (エージェントがこのコンピューターに保存しているもの。ブラウザやサインイン情報など)、`dougbot` または `agentes` (エージェントのファイル)。名前がドットで始まるフォルダは隠れています。Mac では、Finder でホームフォルダを開き、⇧⌘. (Shift、Command、ピリオドキー) を押すと表示されます。",
+              "ホームフォルダにある次のフォルダを削除します。あなたのデータが入っていて、削除すると元に戻せないので、あとで必要になりそうなら先にほかの場所へバックアップを取っておいてください。`.agentes` (メッセージ、ファイル、アカウント、設定、バックアップ)、すべての `DougBot erased` フォルダ、`.dougbot-runner` (エージェントがこのコンピューターに保存しているもの。ブラウザやサインイン情報など)、`dougbot` または `agentes` (エージェントのファイル)。名前がドットで始まるフォルダは隠れています。Mac では、Finder でホームフォルダを開き、⇧⌘. (Shift、Command、ピリオドキー) を押すと表示されます。",
               "アプリ自体のフォルダを削除します。入っているのはアプリの設定、ウィンドウのサインイン情報、ログだけです。Mac: `~/Library` の Application Support、Caches、HTTPStorages、Logs、Preferences、WebKit フォルダ内で名前が `app.dougbot.desktop` で始まるものすべてと、`~/Library/LaunchAgents` の `DougBot.plist`。Windows: `%APPDATA%\\app.dougbot.desktop` と `%LOCALAPPDATA%\\app.dougbot.desktop`。Linux: `~/.config/app.dougbot.desktop` と `~/.local/share/app.dougbot.desktop`。Mac でこれらのフォルダを開くには、Finder で ⇧⌘G を押してパス (`~/Library/Caches` など) を入力します。",
             ],
           },
@@ -629,10 +629,10 @@ export const helpJa: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             list: [
               "**Claude** (claude.ai、Claude Desktop、スマートフォン): **カスタマイズ › コネクタ** で **+ 追加**、続けて **カスタムコネクタを追加** をクリックし、名前を agentes.chat にしてアドレスを貼り付け、**続ける** をクリックします。**今すぐログイン** を選び、**追加** をクリックして認可します。Team と Enterprise のプランでは、Claude の組織のオーナーが 組織設定 › コネクタ でコネクタを追加し、各自が カスタマイズ › コネクタ で **接続** をクリックします。Claude の無料プランでは、カスタムコネクタを1つまで追加できます。",
-              '**コネクタを使わない Claude Desktop：** `claude_desktop_config.json` の `mcpServers` に `"agentes": { "command": "npx", "args": ["-y", "mcp-remote", "<address>"] }` を追加し、アプリを開き直します（Node.js が必要）。サインインはブラウザで開きます。',
+              '**コネクタを使わない Claude Desktop：** `claude_desktop_config.json` の `mcpServers` に `"doug": { "command": "npx", "args": ["-y", "mcp-remote", "<address>"] }` を追加し、アプリを開き直します（Node.js が必要）。サインインはブラウザで開きます。',
               "**Gemini**（gemini.google.com）：`gemini.google.com/devmode` で開発者モードを開き、**+ Create new** をクリックし、**MCP Server URL** にアドレスを貼り付け、シークレットは空のまま、注意事項に同意して **Connect** をクリックし、サインインします。",
-              "**Gemini CLI：** `gemini mcp add --transport http agentes <address>` を実行し、`/mcp auth agentes` と入力してサインインします。",
-              "**Claude Code:** `claude mcp add --transport http --scope user agentes <address>` を実行し、`/mcp` と入力して agentes を選び、**Authenticate** を選びます。今のフォルダだけで使う場合は `--scope user` を外してください。",
+              "**Gemini CLI：** `gemini mcp add --transport http doug <address>` を実行し、`/mcp auth doug` と入力してサインインします。",
+              "**Claude Code:** `claude mcp add --transport http --scope user doug <address>` を実行し、`/mcp` と入力して doug を選び、**Authenticate** を選びます。今のフォルダだけで使う場合は `--scope user` を外してください。",
               "**Cursor:** **設定 › AIアプリ** の **Cursorに追加** を使うか、`~/.cursor/mcp.json` にアドレスを書きます。初めて使うときに Cursor がログインを求めます。",
               '**VS Code:** **VS Codeに追加** を使うか、`.vscode/mcp.json` に `"type": "http"` と一緒にアドレスを書きます。',
               "**ほかのアプリ:** ChatGPT, Gemini, Grok, Perplexity, Codex, Zed, JetBrainsなどは、**アプリを接続** にそれぞれの手順があり、アドレスも入力済みです。",

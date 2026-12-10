@@ -2033,6 +2033,7 @@
     "task": "Görev #{{number}}",
     "send": "Onaya gönder",
     "sendToClient": "Müşteri onayına gönder",
+    "inPortalForApproval": "Onay için portalda",
     "readiness": {
       "title": "Müşteriye hazırlık",
       "ready": "Müşteri onayı için her şey hazır",
@@ -20583,6 +20584,7 @@
     "server": "Sunucu adresi",
     "serverHelp": "Bağladığınız uygulamaya yapıştırın.",
     "serverCopied": "Adres kopyalandı",
+    "quick": "Uygulamanız için adımlar",
     "empty": "Claude'u veya başka bir uygulamayı bağlayın, oradan çıkmadan ajanlardan görev isteyin.",
     "emptyTitle": "Ajanlarınıza zaten çalıştığınız yerden ulaşın",
     "connected": "Bağlı",
@@ -20704,7 +20706,7 @@
       },
       "claudeCode": {
         "step1": "Terminalde çalıştırın:",
-        "step2": "Claude Code'da <code>/mcp</code> yazın, agentes'i seçin ve Authenticate'e tıklayın.",
+        "step2": "Claude Code'da <code>/mcp</code> yazın, doug'u seçin ve Authenticate'e tıklayın.",
         "scope": "Her klasörde çalışır. Yalnızca geçerli klasör için <code>--scope user</code> kısmını çıkarın."
       },
       "cursor": {
@@ -20718,6 +20720,13 @@
       },
       "codex": {
         "step": "Terminalde çalıştırın. Codex, giriş yapmanız için sayfayı açar:"
+      },
+      "t3code": {
+        "lead": "T3 Code, çalıştığı bilgisayardaki Claude Code ve Codex'in MCP sunucularını kullanır. DougBot'u o bilgisayarın terminalinde bunlara ekleyin.",
+        "claude": "Claude ile yazışmalar için çalıştırın:",
+        "signIn": "Sonra <code>claude</code>'u açın, <code>/mcp</code> yazın, doug'u seçin ve Authenticate'e tıklayın.",
+        "codex": "Codex ile yazışmalar için bunu çalıştırın. Codex, giriş yapmanız için sayfayı açar:",
+        "thread": "T3 Code'da yeni bir yazışma başlatın. DougBot'un araçları zaten orada."
       },
       "copilotIdes": {
         "config": "IDE'deki GitHub Copilot ayarlarında <code>mcp.json</code> dosyasını açıp yapıştırın:"
@@ -20826,7 +20835,7 @@
       "language": "Dil",
       "error": {
         "app_desconhecido": "Bu uygulamayı tanımıyoruz",
-        "app_desconhecidoText": "Uygulama artık geçerli olmayan bir kaydı saklamış. Kayıtlı bağlantısını temizleyip yeniden bağlanın. Claude Code'da /mcp yazın, agentes'i seçin ve Clear authentication'a tıklayın. Cursor'da Settings › MCP bölümünden agentes sunucusundan çıkış yapın.",
+        "app_desconhecidoText": "Uygulama artık geçerli olmayan bir kaydı saklamış. Kayıtlı bağlantısını temizleyip yeniden bağlanın. Claude Code'da /mcp yazın, doug'u seçin ve Clear authentication'a tıklayın. Cursor'da Settings › MCP bölümünden doug sunucusundan çıkış yapın.",
         "endereco_de_retorno": "Dönüş adresi kayıtlı değil",
         "endereco_de_retornoText": "Bu uygulama kaydetmediği bir adrese dönmek istedi. Güvenlik için burada durduk.",
         "pedido_invalido": "Bu isteği kullanamadık",

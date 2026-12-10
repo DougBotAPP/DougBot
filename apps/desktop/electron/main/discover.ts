@@ -9,7 +9,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Candidate } from "../shared/types";
 import { httpWithin } from "./loopback-http";
-import { homeDir, hostOrgsRoot, SERVER_FOLDER } from "./paths";
+import { homeDir, hostOrgsRoots, SERVER_FOLDER } from "./paths";
 import { isLoopback, originOf } from "./servers";
 import { statusJson } from "./tailscale";
 
@@ -73,25 +73,27 @@ export function tailnetServers(status: Record<string, unknown>): string[] {
 
 /**
  * The servers the setup's service for this computer's own agents works for, by the loopback address its homes keep
- * (on a Mac it keeps them in `~/.agentes-runner/host`).
+ * (on a Mac it keeps them in `~/.agentes-runner/host`, or `~/.dougbot-runner/host` under DougBot's names).
  */
 export function hostServers(): string[] {
-  let entries: string[];
-  try {
-    entries = readdirSync(hostOrgsRoot());
-  } catch {
-    return [];
-  }
   const out: string[] = [];
-  for (const entry of entries) {
+  for (const root of hostOrgsRoots()) {
+    let entries: string[];
     try {
-      const config: unknown = JSON.parse(readFileSync(join(hostOrgsRoot(), entry, "config.json"), "utf8"));
-      if (isRecord(config) && config.managedBy === "host" && typeof config.server === "string") {
-        const origin = originOf(config.server);
-        if (origin) out.push(origin);
-      }
+      entries = readdirSync(root);
     } catch {
-      // A home with no readable config isn't one.
+      continue;
+    }
+    for (const entry of entries) {
+      try {
+        const config: unknown = JSON.parse(readFileSync(join(root, entry, "config.json"), "utf8"));
+        if (isRecord(config) && config.managedBy === "host" && typeof config.server === "string") {
+          const origin = originOf(config.server);
+          if (origin && !out.includes(origin)) out.push(origin);
+        }
+      } catch {
+        // A home with no readable config isn't one.
+      }
     }
   }
   return out;

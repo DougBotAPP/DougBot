@@ -5152,6 +5152,9 @@
   "portal.sendToClient": {
     "value": "Send for client approval"
   },
+  "portal.inPortalForApproval": {
+    "value": "In the portal for approval"
+  },
   "portal.readiness.title": {
     "value": "Client approval readiness"
   },
@@ -50182,6 +50185,9 @@
   "apps.serverCopied": {
     "value": "Address copied"
   },
+  "apps.quick": {
+    "value": "Steps for your app"
+  },
   "apps.empty": {
     "value": "Connect Claude or another app and ask agents for tasks without leaving it."
   },
@@ -50474,7 +50480,7 @@
     "value": "Run in the terminal:"
   },
   "apps.dialog.claudeCode.step2": {
-    "value": "In Claude Code, type <code>/mcp</code>, pick agentes and Authenticate."
+    "value": "In Claude Code, type <code>/mcp</code>, pick doug and Authenticate."
   },
   "apps.dialog.claudeCode.scope": {
     "value": "It works in every folder. For the current folder only, drop <code>--scope user</code>."
@@ -50496,6 +50502,21 @@
   },
   "apps.dialog.codex.step": {
     "value": "Run in the terminal. Codex opens the page for you to sign in:"
+  },
+  "apps.dialog.t3code.lead": {
+    "value": "T3 Code uses the MCP servers of Claude Code and Codex on the computer it runs on. Add DougBot to them in that computer's terminal."
+  },
+  "apps.dialog.t3code.claude": {
+    "value": "For threads with Claude, run:"
+  },
+  "apps.dialog.t3code.signIn": {
+    "value": "Then open <code>claude</code>, type <code>/mcp</code>, pick doug and Authenticate."
+  },
+  "apps.dialog.t3code.codex": {
+    "value": "For threads with Codex, run this. Codex opens the page for you to sign in:"
+  },
+  "apps.dialog.t3code.thread": {
+    "value": "Start a new thread in T3 Code. DougBot's tools are already in it."
   },
   "apps.dialog.copilotIdes.config": {
     "value": "In the IDE's GitHub Copilot settings, open <code>mcp.json</code> and paste:"
@@ -50774,7 +50795,7 @@
     "value": "We don't recognize this app"
   },
   "apps.consent.error.app_desconhecidoText": {
-    "value": "The app kept a registration that's no longer valid. Clear its saved connection and connect again. In Claude Code, type /mcp, pick agentes and Clear authentication. In Cursor, log out of the agentes server in Settings › MCP."
+    "value": "The app kept a registration that's no longer valid. Clear its saved connection and connect again. In Claude Code, type /mcp, pick doug and Clear authentication. In Cursor, log out of the doug server in Settings › MCP."
   },
   "apps.consent.error.endereco_de_retorno": {
     "value": "Return address not registered"

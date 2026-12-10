@@ -18506,6 +18506,7 @@ export const enRest = {
     server: "Server address",
     serverHelp: "Paste it into the app you're connecting.",
     serverCopied: "Address copied",
+    quick: "Steps for your app",
     empty: "Connect Claude or another app and ask agents for tasks without leaving it.",
     emptyTitle: "Reach your agents from where you already work",
     connected: "Connected",
@@ -18629,7 +18630,7 @@ export const enRest = {
       },
       claudeCode: {
         step1: "Run in the terminal:",
-        step2: "In Claude Code, type <code>/mcp</code>, pick agentes and Authenticate.",
+        step2: "In Claude Code, type <code>/mcp</code>, pick doug and Authenticate.",
         scope: "It works in every folder. For the current folder only, drop <code>--scope user</code>.",
       },
       cursor: {
@@ -18643,6 +18644,14 @@ export const enRest = {
       },
       codex: {
         step: "Run in the terminal. Codex opens the page for you to sign in:",
+      },
+      /** T3 Code runs Claude Code and Codex, and their threads use the MCP servers those CLIs have on its computer. */
+      t3code: {
+        lead: "T3 Code uses the MCP servers of Claude Code and Codex on the computer it runs on. Add DougBot to them in that computer's terminal.",
+        claude: "For threads with Claude, run:",
+        signIn: "Then open <code>claude</code>, type <code>/mcp</code>, pick doug and Authenticate.",
+        codex: "For threads with Codex, run this. Codex opens the page for you to sign in:",
+        thread: "Start a new thread in T3 Code. DougBot's tools are already in it.",
       },
       /** The IDE's own settings for its Copilot extension, where its mcp.json opens. */
       copilotIdes: {
@@ -18768,7 +18777,7 @@ export const enRest = {
       error: {
         app_desconhecido: "We don't recognize this app",
         app_desconhecidoText:
-          "The app kept a registration that's no longer valid. Clear its saved connection and connect again. In Claude Code, type /mcp, pick agentes and Clear authentication. In Cursor, log out of the agentes server in Settings\u00a0›\u00a0MCP.",
+          "The app kept a registration that's no longer valid. Clear its saved connection and connect again. In Claude Code, type /mcp, pick doug and Clear authentication. In Cursor, log out of the doug server in Settings\u00a0›\u00a0MCP.",
         endereco_de_retorno: "Return address not registered",
         endereco_de_retornoText:
           "This app asked to return to an address it didn't register. For safety, we stopped here.",
@@ -22181,6 +22190,8 @@ export const enRest = {
     send: "Send for approval",
     /** The card's button that uploads it for the client's approval, highlighted once the card is ready (doug-0162). */
     sendToClient: "Send for client approval",
+    /** Shown in yellow once the uploaded post is verified live in the portal waiting for client approval. */
+    inPortalForApproval: "In the portal for approval",
     /** What a card holds before a person uploads it for the client's approval (doug-0162). */
     readiness: {
       title: "Client approval readiness",

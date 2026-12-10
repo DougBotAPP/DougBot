@@ -1,4 +1,5 @@
 import {
+  isKnownMediaMode,
   MEDIA_REF_ACCEPT,
   type MediaFileSet,
   type MediaFileTarget,
@@ -43,6 +44,8 @@ export interface MediaInputProps {
   /** A file is being dragged over the form. */
   over: boolean;
   onMode: (mode: MediaInputMode) => void;
+  /** A mode's words where the app has none, a mode added in the cloud (`mediaModeWords`); null for the app's own. */
+  modeWords: (mode: MediaInputMode) => { label: string; hint: string } | null;
   /** Files from the picker or a drop; `target` when a slot took them for itself. */
   onFiles: (files: File[], target?: MediaFileTarget) => void;
   onRemove: (target: MediaFileTarget, token: string) => void;
@@ -124,7 +127,7 @@ function useSlotDrop(onDrop: (files: File[]) => void) {
 
 export function MediaInput(props: MediaInputProps) {
   const { t, i18n } = useTranslation();
-  const { kind, modes, mode, spec, refsSpec, pending, aspect, over, onMode } = props;
+  const { kind, modes, mode, spec, refsSpec, pending, aspect, over, onMode, modeWords } = props;
   const picker = usePicker();
   const counts = (s: MediaModeSpec) =>
     [
@@ -133,14 +136,19 @@ export function MediaInput(props: MediaInputProps) {
       s.audios ? t("mediaGen.nAudios", { count: s.audios }) : null,
     ].filter((x): x is string => x !== null);
   const list = (items: string[]) => new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(items);
+  // A mode added in the cloud says itself in the catalog's words; the app's own in its strings.
   const hint = (m: MediaInputMode) =>
-    m === "references"
-      ? t("mediaGen.modes.references.hint", { list: list(counts(refsSpec)) })
-      : t(`mediaGen.modes.${m}.hint`);
+    !isKnownMediaMode(m)
+      ? (modeWords(m)?.hint ?? "")
+      : m === "references"
+        ? t("mediaGen.modes.references.hint", { list: list(counts(refsSpec)) })
+        : t(`mediaGen.modes.${m}.hint`);
+  const label = (m: MediaInputMode) =>
+    isKnownMediaMode(m) ? t(`mediaGen.modes.${m}.label`) : (modeWords(m)?.label ?? m);
 
   let body: ReactNode = null;
-  if (mode === "first" || mode === "frames") {
-    body = <FrameSlots {...props} pair={mode === "frames"} picker={picker} ratio={ratioOf(aspect)} />;
+  if (spec.firstFrame) {
+    body = <FrameSlots {...props} pair={spec.lastFrame} picker={picker} ratio={ratioOf(aspect)} />;
   } else if (spec.video) {
     body = (
       <div className="media-input__stack">
@@ -177,7 +185,7 @@ export function MediaInput(props: MediaInputProps) {
           <Select
             value={mode}
             onValueChange={(v) => onMode(v as MediaInputMode)}
-            options={modes.map((m) => ({ value: m, label: t(`mediaGen.modes.${m}.label`), description: hint(m) }))}
+            options={modes.map((m) => ({ value: m, label: label(m), description: hint(m) || undefined }))}
           />
         </Field>
       )}

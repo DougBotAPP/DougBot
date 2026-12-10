@@ -18418,6 +18418,7 @@ export const ptBRRest = {
     server: "Endereço do servidor",
     serverHelp: "Cole no app que vai se conectar.",
     serverCopied: "Endereço copiado",
+    quick: "Passo a passo do seu app",
     empty: "Conecte o Claude ou outro app e peça tarefas aos agentes sem sair dele.",
     emptyTitle: "Chame seus agentes de onde você já trabalha",
     connected: "Conectados",
@@ -18544,7 +18545,7 @@ export const ptBRRest = {
       },
       claudeCode: {
         step1: "Rode no terminal:",
-        step2: "No Claude Code, digite <code>/mcp</code>, escolha agentes e Authenticate.",
+        step2: "No Claude Code, digite <code>/mcp</code>, escolha doug e Authenticate.",
         scope: "Ele fica disponível em todas as pastas. Para só a pasta atual, tire <code>--scope user</code>.",
       },
       cursor: {
@@ -18558,6 +18559,14 @@ export const ptBRRest = {
       },
       codex: {
         step: "Rode no terminal. O Codex abre a página para você entrar:",
+      },
+      /** T3 Code runs Claude Code and Codex, and their threads use the MCP servers those CLIs have on its computer. */
+      t3code: {
+        lead: "O T3 Code usa os servidores MCP do Claude Code e do Codex do computador onde ele roda. Adicione o DougBot neles, no terminal desse computador.",
+        claude: "Para as conversas com o Claude, rode:",
+        signIn: "Depois abra o <code>claude</code>, digite <code>/mcp</code>, escolha doug e Authenticate.",
+        codex: "Para as conversas com o Codex, rode o comando abaixo. O Codex abre a página para você entrar:",
+        thread: "Abra uma conversa nova no T3 Code. As ferramentas do DougBot já estão nela.",
       },
       copilotIdes: {
         config: "Nas configurações do GitHub Copilot no IDE, abra o <code>mcp.json</code> e cole:",
@@ -18673,7 +18682,7 @@ export const ptBRRest = {
       error: {
         app_desconhecido: "Não reconhecemos este app",
         app_desconhecidoText:
-          "O app guardou um registro que não vale mais. Apague a conexão salva nele e conecte de novo. No Claude Code, digite /mcp, escolha agentes e Clear authentication. No Cursor, saia do servidor agentes em Configurações\u00a0›\u00a0MCP.",
+          "O app guardou um registro que não vale mais. Apague a conexão salva nele e conecte de novo. No Claude Code, digite /mcp, escolha doug e Clear authentication. No Cursor, saia do servidor doug em Configurações\u00a0›\u00a0MCP.",
         endereco_de_retorno: "Endereço de retorno não registrado",
         endereco_de_retornoText:
           "Este app pediu para voltar a um endereço que ele não registrou. Por segurança, paramos aqui.",
@@ -22069,6 +22078,7 @@ export const ptBRRest = {
     task: "Tarefa #{{number}}",
     send: "Subir para aprovação",
     sendToClient: "Subir para aprovação cliente",
+    inPortalForApproval: "Está no portal para aprovação",
     readiness: {
       title: "Pronto para o cliente",
       ready: "Tudo pronto para subir ao cliente",

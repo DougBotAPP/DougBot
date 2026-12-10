@@ -221,6 +221,7 @@ export function createFakePortal(
       postOn: item?.scheduledFor ?? card.date,
       link: item?.link ?? null,
       review,
+      portalVerified: Boolean(item && item.files > 0),
     };
   };
   const byOrder = (a: PortalCard, b: PortalCard) => a.order - b.order || a.createdAt - b.createdAt;

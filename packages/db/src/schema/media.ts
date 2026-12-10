@@ -1,4 +1,5 @@
-import { index, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { check, index, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { agents } from "./agents";
 import { users } from "./auth";
 import { organizations } from "./tenancy";
@@ -45,7 +46,7 @@ export const mediaGenerations = pgTable(
 
 /**
  * A picture made for an agent's face (docs/adr/doug-0167-animated-agent-pictures.md): a portrait from words (`portrait`,
- * Vertigo 1.0) or the photo animated in one state (`mood`), paid from the workspace's wallet. The id is the service's
+ * Muse Images 1.0) or the photo animated in one state (`mood`), paid from the workspace's wallet. The id is the service's
  * generation id. The finished file sits beside the agent's photo (`file`, `{hash}.webp` or `{hash}.gif`), never in the
  * Drive. Created by `EXTRA_COLUMNS`, outside the numbered migrations.
  */
@@ -81,4 +82,20 @@ export const agentPictures = pgTable(
     finishedAt: timestamp({ withTimezone: true }),
   },
   (t) => [index("agent_pictures_agent").on(t.agentId, t.createdAt), index("agent_pictures_org").on(t.orgId)],
+);
+
+/**
+ * The last media catalog the service answered (docs/adr/doug-0168-media-catalog-in-the-cloud.md): one row for the
+ * whole installation, read when the service or the relay doesn't answer, so the models, their ways in and their
+ * prices stay. Not a tenant's, so no `org_id`. Created by `EXTRA_COLUMNS`.
+ */
+export const instanceMediaCatalog = pgTable(
+  "instance_media_catalog",
+  {
+    id: integer().primaryKey().default(1),
+    /** The catalog as the service sent it (`GET /v1/catalog?v=2`). */
+    catalog: jsonb().notNull(),
+    fetchedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [check("instance_media_catalog_one_row", sql`${t.id} = 1`)],
 );

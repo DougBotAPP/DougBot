@@ -5193,6 +5193,8 @@ export interface ArtifactRef {
   /** A picture's size (pixels), when the server knew it: its card has its box before the file's details load. */
   width?: number;
   height?: number;
+  /** A generated picture or video: how it was made, for its frame (`generationLookOf`, ADR doug-0011). */
+  generation?: unknown;
 }
 
 /** Card, file-detail, and approval payloads returned alongside messages with `?include=cards` (ADR 0268). */
@@ -10967,6 +10969,8 @@ export interface PlanCard extends PortalCard {
   postOn: string | null;
   /** The post at the portal, once it was sent. */
   link: string | null;
+  /** Confirmed live in portal.items() with uploaded media files. */
+  portalVerified?: boolean;
 }
 
 /** A client's strategic schedule (`GET …/portal/clients/{client}/plan`). */
