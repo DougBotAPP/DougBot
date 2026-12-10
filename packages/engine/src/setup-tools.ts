@@ -16,7 +16,7 @@ import {
 } from "./agent-proposals";
 import { agentsByHandle, getAgentCached } from "./agents";
 import type { AiStatusDeps } from "./ai-status";
-import { AGENT_LOOK } from "./appearance";
+import { LOOK_INPUT_SCHEMA } from "./appearance";
 import { listApprovals } from "./approvals";
 import { addChannelMember, createChannel, listChannels } from "./channels";
 import { findMember } from "./chat-tools";
@@ -599,16 +599,7 @@ export function createSetupToolSource(deps: {
             description: "What it does and how: its standing instructions, in the person's language.",
           },
           ...AGENT_GOAL_PROPERTIES,
-          look: {
-            type: "object",
-            properties: {
-              color: { type: "string", enum: [...AGENT_LOOK.colors] },
-              eyes: { type: "string", enum: [...AGENT_LOOK.eyes] },
-              accessory: { type: "string", enum: [...AGENT_LOOK.accessories] },
-            },
-            required: ["color", "eyes"],
-            additionalProperties: false,
-          },
+          look: LOOK_INPUT_SCHEMA,
           channels: {
             type: "array",
             items: { type: "string", minLength: 1, maxLength: 81 },
@@ -1752,16 +1743,7 @@ const CHANGE_PROPERTIES = {
     description: "Skills to turn off for it.",
   },
   name: { type: "string", minLength: 1, maxLength: 80 },
-  look: {
-    type: "object",
-    properties: {
-      color: { type: "string", description: `${AGENT_LOOK.colors.join(", ")}, or #rrggbb.` },
-      eyes: { enum: [...AGENT_LOOK.eyes] },
-      accessory: { enum: [...AGENT_LOOK.accessories] },
-    },
-    required: ["color", "eyes"],
-    additionalProperties: false,
-  },
+  look: LOOK_INPUT_SCHEMA,
   reports_to: {
     type: "string",
     minLength: 1,

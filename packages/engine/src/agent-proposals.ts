@@ -4,7 +4,7 @@ import { AUTO_MODEL } from "@dougbot/providers";
 import { orgToolCatalog, setAgentAccess } from "./access";
 import { type Agent, createAgent, getAgent, HANDLE_PATTERN, NEW_AGENT_DEFAULTS, takenHandles } from "./agents";
 import { type AiStatusDeps, agentAiState } from "./ai-status";
-import { type AgentAppearance, setAgentAppearance, validateAppearance } from "./appearance";
+import { type AgentAppearance, setAgentAppearance, validateAppearance, withItsForm } from "./appearance";
 import { canTalkTo, speakerFor } from "./audience";
 import { setAgentBrain } from "./brain-settings";
 import { requireChannelAccess } from "./channels";
@@ -523,7 +523,10 @@ export async function checkAgentDraft(
   if (!instructions || instructions.length > 50_000) {
     throw new ValidationError("Say what it does in `instructions` (up to 50,000 characters).");
   }
-  const appearance = input.look && typeof input.look === "object" ? validateAppearance(input.look) : null;
+  const appearance =
+    input.look && typeof input.look === "object"
+      ? validateAppearance(withItsForm(input.look, { name, handle, role }))
+      : null;
   // Its goal (docs/adr/doug-0162-agent-goal.md): the proposer's to infer, so a draft without it goes back to it.
   const goal = agentGoalOf({ goal: input.goal, done_when: input.done_when });
   if (!goal) {

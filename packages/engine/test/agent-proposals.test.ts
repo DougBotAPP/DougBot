@@ -88,7 +88,7 @@ const ADA = {
   handle: "ada",
   role: "Designer",
   instructions: "Desenha as telas e revisa o visual.",
-  look: { color: "rose", eyes: "happy", accessory: "bow" },
+  look: { color: "rose", eyes: "happy", accessory: "tie" },
   channels: ["#general"],
   why: "Você pediu alguém para cuidar do design.",
 };
@@ -162,7 +162,8 @@ describe("propose_agent", () => {
           handle: "ada",
           role: "Designer",
           instructions: ADA.instructions,
-          appearance: ADA.look,
+          // Sent without a form, it gets its trade's: a look without one would draw as the default (#508).
+          appearance: { ...ADA.look, shape: expect.any(String) },
           channelIds: [f.general.id],
           access: [{ connectionId: github.id, level: "write" }],
         },

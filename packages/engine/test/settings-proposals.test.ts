@@ -129,7 +129,7 @@ describe("a change the person asked for and may make (ADR 0092 §5)", () => {
     expect(out.content).not.toContain("Nothing has changed");
     expect(await getAgent(f.db, f.org.id, f.agent.id)).toMatchObject({
       name: "Ada",
-      appearance: { color: "teal", eyes: "happy", accessory: "none" },
+      appearance: { color: "teal", eyes: "happy", accessory: "none", shape: expect.any(String) },
     });
     const { card, rows } = await cardRows(f, f.owner.id);
     expect(rows.map((r) => r.status)).toEqual(["accepted", "accepted"]);
@@ -137,6 +137,37 @@ describe("a change the person asked for and may make (ADR 0092 §5)", () => {
     expect(receipts.map((r) => r.kind)).toEqual(["agent.settings_changed", "agent.settings_changed"]);
     for (const r of receipts) await undoAgentAction({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, r.id);
     expect(await getAgent(f.db, f.org.id, f.agent.id)).toMatchObject({ name: "Dev", appearance: null });
+  });
+
+  test("a look keeps the form the agent has, takes one sent, and offers only what the bot draws (#508)", async () => {
+    f = await setup({ rightHand: true });
+    await f.db
+      .update(schema.agents)
+      .set({ appearance: { color: "sky", eyes: "round", accessory: "none", shape: "monitor", material: "vidro" } })
+      .where(eq(schema.agents.id, f.agent.id));
+    const ctx = await lodiRun(f, f.owner.id, "deixa o dev rosa", true);
+    await call(f, ctx, { changes: [{ agent: "@dev", look: { color: "rose", eyes: "dots" } }], reason: "pediu" });
+    expect((await getAgent(f.db, f.org.id, f.agent.id))?.appearance).toEqual({
+      color: "rose",
+      eyes: "dots",
+      accessory: "none",
+      shape: "monitor",
+      material: "vidro",
+    });
+    await call(f, ctx, {
+      changes: [{ agent: "@dev", look: { color: "rose", eyes: "dots", shape: "torre", accessory: "tie" } }],
+      reason: "pediu",
+    });
+    expect((await getAgent(f.db, f.org.id, f.agent.id))?.appearance).toMatchObject({
+      shape: "torre",
+      accessory: "tie",
+    });
+    const crown = await call(f, ctx, {
+      changes: [{ agent: "@dev", look: { color: "rose", eyes: "dots", accessory: "crown" } }],
+      reason: "pediu",
+    });
+    expect(crown).toMatchObject({ isError: true });
+    expect(crown.content).toContain("accessory");
   });
 
   test("a row they can't decide stays on the card, and so does an agent's own", async () => {

@@ -3,7 +3,7 @@ import { and, type Database, type Executor, eq, isNull, schema } from "@dougbot/
 import { accessInputOf, replaceableGrants, setAgentAccess } from "./access";
 import { moveAgentToGroup } from "./agent-groups";
 import { type Agent, archiveAgent, getAgent, unarchiveAgent, updateAgent, validateAgentFields } from "./agents";
-import { setAgentAppearance, validateAppearance } from "./appearance";
+import { type AppearanceInput, setAgentAppearance, validateAppearance, withItsForm } from "./appearance";
 import { agentEditorIds, agentManagerIds, audienceOf, editsAgent, managesAgent, setAgentAudience } from "./audience";
 import { normalizeBrainModel, setAgentBrain } from "./brain-settings";
 import { isComputerBrain } from "./brains/types";
@@ -423,7 +423,7 @@ export async function settingLines(
     // As it is stored, so Undo finds what it left.
     const to =
       w.field === "look"
-        ? validateAppearance(w.to as Parameters<typeof validateAppearance>[0])
+        ? validateAppearance(withItsForm(w.to as AppearanceInput, agent))
         : w.field === "model" && isComputerBrain(agent.brain)
           ? normalizeBrainModel(agent.brain, w.to, agent.brainModel)
           : w.to;
@@ -454,7 +454,7 @@ async function refusal(db: Database, orgId: string, requesterId: string, agent: 
       return String(w.to).trim() ? null : "a name can't be empty.";
     case "look":
       try {
-        validateAppearance(w.to as Parameters<typeof validateAppearance>[0]);
+        validateAppearance(withItsForm(w.to as AppearanceInput, agent));
       } catch (error) {
         return error instanceof Error ? error.message : "that look can't be drawn";
       }
