@@ -50480,7 +50480,7 @@
     "value": "Run in the terminal:"
   },
   "apps.dialog.claudeCode.step2": {
-    "value": "In Claude Code, type <code>/mcp</code>, pick agentes and Authenticate."
+    "value": "In Claude Code, type <code>/mcp</code>, pick doug and Authenticate."
   },
   "apps.dialog.claudeCode.scope": {
     "value": "It works in every folder. For the current folder only, drop <code>--scope user</code>."
@@ -50780,7 +50780,7 @@
     "value": "We don't recognize this app"
   },
   "apps.consent.error.app_desconhecidoText": {
-    "value": "The app kept a registration that's no longer valid. Clear its saved connection and connect again. In Claude Code, type /mcp, pick agentes and Clear authentication. In Cursor, log out of the agentes server in Settings › MCP."
+    "value": "The app kept a registration that's no longer valid. Clear its saved connection and connect again. In Claude Code, type /mcp, pick doug and Clear authentication. In Cursor, log out of the doug server in Settings › MCP."
   },
   "apps.consent.error.endereco_de_retorno": {
     "value": "Return address not registered"

@@ -19,6 +19,8 @@ import {
   mediaModelFacts,
   mediaModeSpec,
   mediaModes,
+  mediaModeWords,
+  mediaNamesMode,
   mediaPrice,
   mediaRequestFiles,
   mediaServiceMode,
@@ -284,17 +286,17 @@ function MediaForm({
     ...(kind === "video" ? { ...(clipDecides ? {} : { seconds: s }), audio: withSound } : {}),
     ...mediaRequestFiles(files),
     // The service works the mode out by itself for a model that lists none.
-    ...(kind === "video" && model?.modesByQuality?.[q ?? ""] ? { mode: mediaServiceMode(mode) } : {}),
+    ...(kind === "video" && model && mediaNamesMode(model, q) ? { mode: mediaServiceMode(mode, model, q) } : {}),
   };
-  // A reference video's price is the service's (it measures the clip): asked as soon as the video is in.
-  const needsQuote = Boolean(model && ask.videoRefs?.length && !missing);
+  const local = spec.video
+    ? null
+    : mediaPrice(model, { quality: q, seconds: s, audio: withSound, refs: ask.refs, videoRefs: ask.videoRefs });
+  // What the catalog can't price is the service's: a reference video (it measures the clip), or reference pictures
+  // an older catalog says nothing of. Asked as soon as the files are in.
+  const needsQuote = Boolean(model && local === null && (ask.videoRefs?.length || ask.refs?.length) && !missing);
   const quote = useMediaQuote(org.id, ask, needsQuote);
   // Shown while something is still missing too, unless only the service can price it (a clip not sent yet).
-  const price = needsQuote
-    ? (quote.data ?? null)
-    : spec.video
-      ? null
-      : mediaPrice(model, { quality: q, seconds: s, audio: withSound });
+  const price = needsQuote ? (quote.data ?? null) : local;
   const quoting = needsQuote && quote.isFetching;
   const short = price !== null && price > balance;
   const fmt = (n: number) => n.toLocaleString(i18n.language);
@@ -585,7 +587,9 @@ function MediaForm({
               value: m.id,
               label: m.label,
               // No empty slot before a name whose maker has no mark.
-              ...(modelBrand(m.id, m.label) ? { leading: <ModelMark id={m.id} label={m.label} /> } : {}),
+              ...(modelBrand(m.brand, m.id, m.label)
+                ? { leading: <ModelMark id={m.id} label={m.label} brand={m.brand} /> }
+                : {}),
               // The Zim Studio's picker: what each is best at and what it costs, read while comparing, the whole note
               // behind its ⓘ.
               description: modelLine(m),
@@ -599,6 +603,7 @@ function MediaForm({
           mode={mode}
           spec={spec}
           refsSpec={mediaModeSpec(model, q, "references")}
+          modeWords={(m) => mediaModeWords(model, q, m, i18n.language)}
           files={files}
           pending={pending}
           aspect={a}
@@ -942,7 +947,7 @@ function GenerationItem({
       )}
       <p className="media-item__prompt">{g.prompt}</p>
       <p className="media-item__facts ac-iconline">
-        <ModelMark id={g.model} label={model?.label ?? ""} />
+        <ModelMark id={g.model} label={model?.label ?? ""} brand={model?.brand} />
         <span>{[model?.label, facts].filter(Boolean).join(" · ")}</span>
       </p>
     </li>

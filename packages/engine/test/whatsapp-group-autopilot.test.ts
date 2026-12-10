@@ -23,6 +23,7 @@ import {
   updateWhatsAppAccount,
   WHATSAPP_AGENT_JOB,
   WHATSAPP_GROUP_AUTOPILOT_JOB,
+  WHATSAPP_GROUP_LOOP_PER_HOUR,
   type WhatsAppAgentDeps,
   whatsappGroupInfo,
   whatsappGroupLine,
@@ -366,6 +367,40 @@ describe("in a configured group", () => {
     expect(asked?.origin).toBe("integration");
     const turn = asked?.meta.whatsappGroup as { mayPass: boolean; mixed: boolean; requester: { member: boolean } };
     expect([turn.mayPass, turn.mixed, turn.requester.member]).toEqual([true, true, false]);
+  });
+
+  test("autopilot has no daily ceiling in a group, only a loop guard within the hour", async () => {
+    f = await setup();
+    const { deps, account, hears, groupId } = await number();
+    await setWhatsAppGroupConfig(deps, f.owner.id, f.org.id, groupId, {
+      autopilotMode: "autopilot",
+      senderPolicy: "anyone",
+      triggerMode: "always",
+      quietMinutes: 0,
+    });
+    const sent = (n: number, at: Date, tag: string) =>
+      f.db.insert(schema.whatsappMessages).values(
+        Array.from({ length: n }, (_, i) => ({
+          orgId: f.org.id,
+          accountId: account.id,
+          chatId: groupId,
+          waId: `${tag}${i}`,
+          fromMe: true,
+          senderJid: "5511911112222@s.whatsapp.net",
+          body: `resposta ${i}`,
+          status: "sent" as const,
+          sentByAgentId: f.agent.id,
+          at,
+        })),
+      );
+    // A busy day: 100 answers earlier today, more than the old 40 a day; the group still gets its turn.
+    await sent(100, new Date(Date.now() - 3 * 3600_000), "DAY");
+    const busy = await hears("gerou essa imagem por onde?", { sender: BRUNO, name: "Bruno" });
+    expect(await runGroupAutopilot(deps, { ...busy, called: true })).toBe("posted");
+    // A loop: as many answers within the hour as the guard allows; the group is held back.
+    await sent(WHATSAPP_GROUP_LOOP_PER_HOUR, new Date(Date.now() - 60_000), "LOOP");
+    const loop = await hears("e aí?", { sender: BRUNO, name: "Bruno" });
+    expect(await runGroupAutopilot(deps, { ...loop, called: false })).toBe("limit");
   });
 
   test("a poll's votes are kept on the poll, by who voted", async () => {
