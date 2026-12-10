@@ -2531,6 +2531,11 @@ export interface ApiClient {
     ): Promise<void>;
     /** Anyone who may post comments; answers the card with it. */
     addComment(orgId: string, cardId: string, text: string): Promise<PortalCard>;
+    /**
+     * The card's conversation in its client's group, made on first use (ADR 9001, addendum 2026-12-10); null when
+     * the client has no group this person reads.
+     */
+    cardThread(orgId: string, cardId: string): Promise<{ channelId: string; rootId: string; created: boolean } | null>;
     /** One's own, or any for who may give agents work. */
     deleteComment(orgId: string, cardId: string, commentId: string): Promise<PortalCard>;
     /**

@@ -623,6 +623,15 @@ export function usePortalComments(orgId: string) {
   };
 }
 
+/** Opens a card's conversation in its client's group (made on first use); null: the client has no group here. */
+export function usePortalCardThread(orgId: string) {
+  const api = useApi();
+  return useMutation({
+    mutationFn: (cardId: string) => portalOf(api).cardThread(orgId, cardId),
+    meta: { silent: true },
+  });
+}
+
 /**
  * Moves a team card between To do and In production on a client's board. The board shows it there at once and puts
  * it back when the portal refuses; either way it is read again after.

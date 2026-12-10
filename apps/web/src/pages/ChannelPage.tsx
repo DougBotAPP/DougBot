@@ -1078,8 +1078,9 @@ function ChannelView({
   const arrival = useArrival(channel);
   const arriving = arrival.show && !thread;
   const sendTyping = useTypingSender(channel.id, thread?.id);
-  // ⌘K "Pedir a um agente" leaves the text for this DM's composer.
-  const draftKey = chrome?.dmAgentId ? `agent:${chrome.dmAgentId}` : null;
+  // ⌘K "Pedir a um agente" leaves the text for this DM's composer; a card's "Pedir" in Gestão, for its thread in the
+  // client's group (`thread:<root>`).
+  const draftKey = thread ? `thread:${thread.id}` : chrome?.dmAgentId ? `agent:${chrome.dmAgentId}` : null;
   // Draft lives inside `ChannelComposerDock` so keystrokes do not re-render `ChannelView` or the message timeline.
   const draftBridgeRef = useRef<{
     get: () => string;
