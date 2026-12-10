@@ -22064,7 +22064,8 @@
   "usageSummary": {
     "input": "Entrée",
     "output": "Sortie",
-    "today": "Aujourd'hui"
+    "today": "Aujourd'hui",
+    "price": "Entrée {{input}} · Sortie {{output}} par million de tokens"
   },
   "usageViews": {
     "signedOut": "Déconnecté",

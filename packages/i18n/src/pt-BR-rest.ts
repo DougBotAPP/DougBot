@@ -19554,6 +19554,7 @@ export const ptBRRest = {
     input: "Entrada",
     output: "Saída",
     today: "Hoje",
+    price: "Entrada {{input}} · Saída {{output}} por milhão de tokens",
   },
   usageViews: {
     signedOut: "Saiu da conta",

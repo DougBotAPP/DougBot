@@ -21992,7 +21992,8 @@
   "usageSummary": {
     "input": "Entrada",
     "output": "Salida",
-    "today": "Hoy"
+    "today": "Hoy",
+    "price": "Entrada {{input}} · Salida {{output}} por millón de tokens"
   },
   "usageViews": {
     "signedOut": "Sesión cerrada",
