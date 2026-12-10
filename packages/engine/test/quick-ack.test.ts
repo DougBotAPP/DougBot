@@ -8,6 +8,7 @@ import {
   ackKind,
   ackLanguage,
   answersAgentQuestion,
+  asksForImage,
   asksForWork,
   isGoAheadWord,
   isSmallTalk,
@@ -270,4 +271,50 @@ test("a CLI session: small talk gets no line and asks no judge", async () => {
   expect(await agentMessages()).toHaveLength(1);
   expect(judgeKinds()).not.toContain("quick_ack");
   expect(seen[0]?.thisTurn ?? "").not.toContain("You already answered");
+});
+
+test("a request for a picture is read in code: made or changed, never read, fetched or asked about", () => {
+  for (const body of [
+    "gera uma imagem de um gato astronauta",
+    "Doug, cria um logo pra minha padaria",
+    "desenha um cachorro",
+    "troca o fundo dessa foto por uma praia",
+    "faz uma arte pro post de amanhã",
+    "gera pra mim uma imagem do produto",
+    "pode criar uma nova capa pro youtube?",
+    "remove o fundo da imagem",
+    "cria 3 imagens para o carrossel",
+    "@doug faz uma foto profissional minha usando essa referência",
+    "generate an image of a red car",
+    "make a logo for my bakery",
+  ])
+    expect({ body, image: asksForImage(body) }).toEqual({ body, image: true });
+  for (const body of [
+    "analisa essa imagem",
+    "qual a melhor imagem?",
+    "me manda uma foto do produto",
+    "monta uma apresentação com fotos",
+    "cria um post para o instagram",
+    "como eu gero uma imagem?",
+    "manda a arte pro cliente",
+    "olha essa foto",
+    "cria uma tarefa pra revisar a arte",
+    "oi",
+  ])
+    expect({ body, image: asksForImage(body) }).toEqual({ body, image: false });
+});
+
+test("the run a request for a picture starts says so as it starts, so the picture's wait shows at once", async () => {
+  f = await setup({ reply: () => ({ chunks: ["Pronto."] }) });
+  const events = f.listen(f.general.id);
+  const post = (body: string) =>
+    postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body });
+  await post("@dev gera uma imagem de um gato astronauta");
+  await drainOutbox(f.db, f.handlers);
+  await post("@dev puxa os números do mês");
+  await drainOutbox(f.db, f.handlers);
+  const thinking = events.filter((e) => e.type === "agent.thinking" && e.runId) as { image?: true }[];
+  expect(thinking.length).toBeGreaterThanOrEqual(2);
+  expect(thinking[0]?.image).toBe(true);
+  expect(thinking.at(-1)?.image).toBeUndefined();
 });

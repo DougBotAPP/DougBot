@@ -199,7 +199,9 @@ The conversations sidebar (the owner's pass of 8 December 2026, docs/adr/doug-00
 73. A count the sidebar restyles is written under the sidebar's own class: the glass paints every sidebar count with
     three classes' weight, and a lighter rule loses in what ships. `apps/web/test/lab-glass-css.test.ts` holds it.
 74. A generated picture or video shows in its frame, `GenCard` (web and phone): model, facts, credits and "Usar na Mídia"
-    under it, one card for a message's generations. `apps/web/test/media-studio.test.tsx` and
+    under it, one card for a message's generations. It keeps its own width in a message, never stretched over the row,
+    and is never taller than half the window; its Doug and words shrink with it (`genSceneScale`).
+    `apps/web/test/media-studio.test.tsx`, `apps/web/test/gen-card-size-css.test.ts` and
     `apps/mobile/test/features/gen-card.test.ts` hold it.
 75. A pseudo-element is named outside `:is()`, `:where()`, `:not()` and `:has()`. Inside one it is no error and no
     match: the rule misses what it was written for without a word (a reduced-motion list that left the composer's glow

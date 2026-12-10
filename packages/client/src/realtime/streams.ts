@@ -185,6 +185,8 @@ export interface LiveRun {
   draft?: LiveDraft;
   /** The search cards its reply names (`::card[p1]`), by id, for the draft's lines. */
   cards?: Record<string, AnswerCard>;
+  /** The message that started it asks for a picture (`agent.thinking`'s `image`): its wait shows from the start. */
+  imageAsked?: boolean;
 }
 
 export interface LiveDraft {
@@ -738,7 +740,11 @@ function applyEvent(state: StreamsState, event: StreamEvent): StreamsState {
       // Announced at post time, before the run exists.
       if (event.runId === null) return expectReply(state, event);
       const s = reopen(state, event.runId);
-      return upsert(s, { ...event, runId: event.runId }, { status: "thinking" });
+      return upsert(
+        s,
+        { ...event, runId: event.runId },
+        { status: "thinking", ...(event.image ? { imageAsked: true } : {}) },
+      );
     }
     case "agent.browser.waiting": {
       if (!state.runs[event.runId]) return state;
