@@ -67,11 +67,11 @@
 
 /* The composer's popover: the card inside owns its edges and padding. */
 .composer-usage__pop.ac-menu {
+  --menu-pad: 0;
   width: auto;
   min-width: 0;
   max-width: none;
   max-height: var(--radix-popover-content-available-height);
-  padding: 0;
   gap: 0;
   overflow-x: hidden;
   overflow-y: auto;
@@ -151,7 +151,6 @@
 .usage-card__icon {
   width: 16px;
   height: 16px;
-  margin-top: 1px;
   color: var(--faint);
 }
 .usage-card__label {
