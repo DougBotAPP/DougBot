@@ -77,6 +77,11 @@ services:
       WHATSAPP_GATEWAY_URL: "${WHATSAPP_GATEWAY_URL:-http://whatsapp:8080}"
       WHATSAPP_GATEWAY_KEY: "${WHATSAPP_GATEWAY_KEY:-${POSTGRES_PASSWORD}}"
       WHATSAPP_HOOK_URL: "${WHATSAPP_HOOK_URL:-http://dougbot:3000}"
+      # The meeting bot below and the image's own page reader, on in every install as on DougBot's own servers
+      # (docs/adr/doug-0126-meeting-bot.md and docs/adr/doug-0113-firecrawl-local.md, addenda 2026-12-10).
+      MEETING_BRIDGE_URL: "${MEETING_BRIDGE_URL:-http://meeting-egress:8090}"
+      MEETING_BRIDGE_KEY: "${MEETING_BRIDGE_KEY:-${POSTGRES_PASSWORD}}"
+      FIRECRAWL_LOCAL: "${FIRECRAWL_LOCAL:-on}"
     volumes:
       - files:/data/files
     ports:
@@ -287,11 +292,10 @@ services:
   meeting-egress:
     # Isolated egress proxy and control gateway for external meetings (docs/adr/doug-0126-meeting-bot.md).
     # Keeps `meeting-bot` off the app's and database's networks and never exposes fixed-IP credentials to Chromium.
-    # On with `meetings` in COMPOSE_PROFILES, MEETING_BRIDGE_URL=http://meeting-egress:8090 and MEETING_BRIDGE_KEY.
+    # On in every install; its key falls back to the database password, which only this machine knows.
     image: "${DOUGBOT_MEETING_EGRESS_IMAGE:-ghcr.io/dougbotapp/meeting-egress:latest}"
-    profiles: ["meetings"]
     environment:
-      MEETING_BRIDGE_KEY: "${MEETING_BRIDGE_KEY:-}"
+      MEETING_BRIDGE_KEY: "${MEETING_BRIDGE_KEY:-${POSTGRES_PASSWORD}}"
       MEETING_BOT_URL: "http://meeting-bot:8092"
       MEETING_EGRESS_PORTS: "${MEETING_EGRESS_PORTS:-80,443}"
       CONTROL_PORT: "8090"
@@ -314,7 +318,6 @@ services:
     # Lives on `meeting-media` (`internal: true`) alone: reaches neither `dougbot`, `postgres`, `speech`, nor raw UDP.
     # Holds zero provider API keys; buffers WebM/Opus in tmpfs (<= 64 MiB) for unidirectional pull by `dougbot`.
     image: "${DOUGBOT_MEETING_BOT_IMAGE:-ghcr.io/dougbotapp/meeting-bot:latest}"
-    profiles: ["meetings"]
     environment:
       PORT: "8092"
       MEETING_EGRESS_PROXY_URL: "http://meeting-egress:8091"

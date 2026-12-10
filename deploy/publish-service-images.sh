@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Publishes the images of the compose file's other services, the ones built from this repository's deploy/ folders:
-# backup and speech (the `backup` and `speech` profiles), the meeting bot's two (the `meetings` profile,
+# backup and speech (the `backup` and `speech` profiles), the meeting bot's two (on in every install,
 # docs/adr/doug-0126-meeting-bot.md) and the WhatsApp gateway (the `whatsapp` service, on in every install,
 # docs/adr/doug-0001-whatsapp-numbers.md). Each goes to ghcr.io/dougbotapp/<name> for amd64 and arm64 at once, from
 # the checkout this script is in, tagged doug-<commit> and latest. dougbot.app's update runs it beside
