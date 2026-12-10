@@ -5,6 +5,7 @@ import path from "node:path";
 import type { MachineRequest } from "@dougbot/adapters";
 import { accountCodeAad, OPENCODE_KEY_PROVIDER } from "@dougbot/adapters/machine-protocol";
 import { sealSecret } from "@dougbot/adapters/secret-box";
+import { OPENCODE_DEFAULT_MODEL, OPENCODE_GO_DEFAULT_MODEL } from "@dougbot/providers/plans";
 import { setTool } from "../../runner/access";
 import { AccountManager, accountEnv, opencodeKeyOf } from "../../runner/accounts";
 import { AcpError } from "../../runner/acp";
@@ -17,6 +18,7 @@ import {
   opencodeBridge,
   opencodeConfig,
   opencodeConfigDir,
+  opencodeKeyDefault,
   opencodePermissions,
   opencodeProblem,
   opencodePrompt,
@@ -73,12 +75,56 @@ test("the turn's config: each profile's rules allow or deny, never ask; the chat
   const chat = JSON.parse(opencodeConfig({ profile: "work", chat: true, model: "opencode/glm-5.3" }));
   expect(chat.permission).toEqual({ "*": "deny", [`${BRIDGE}*`]: "allow" });
   expect(chat).toMatchObject({ model: "opencode/glm-5.3", small_model: "opencode/glm-5.3" });
+  // The title call (OpenCode's small model) never lands on another model the key pays for: it is the turn's own.
+  const go = JSON.parse(opencodeConfig({ profile: "work", key: true, model: "opencode-go/deepseek-v4.1-flash" }));
+  expect(go).toMatchObject({
+    model: "opencode-go/deepseek-v4.1-flash",
+    small_model: "opencode-go/deepseek-v4.1-flash",
+  });
   const keyed = JSON.parse(opencodeConfig({ profile: "work", key: true }));
   expect(keyed.provider.opencode.options.apiKey).toBe("{env:OPENCODE_API_KEY}");
   // A key reaches OpenCode's providers alone: the computer's others stay out of the session.
   expect(keyed.enabled_providers).toEqual(["opencode", "opencode-go"]);
   expect(work.enabled_providers).toBeUndefined();
   expect(JSON.parse(opencodeConfig({ profile: "work", freeTier: true })).enabled_providers).toEqual(["opencode"]);
+});
+
+test("Automático on a key: a Go subscription runs a Go model; a Zen-only key keeps OpenCode's default", async () => {
+  const answer = (status: number, body?: unknown) =>
+    new Response(body === undefined ? null : JSON.stringify(body), {
+      status,
+      headers: { "content-type": "application/json" },
+    });
+  const go = await opencodeKeyDefault("acct-go", KEY, {
+    fetch: (async () => answer(200, { usage: { rolling: { percent: 10 } } })) as unknown as typeof fetch,
+    now: 1000,
+  });
+  expect(go).toBe(OPENCODE_GO_DEFAULT_MODEL);
+  // The answer is held per account: a second call asks nothing.
+  let asked = 0;
+  const again = await opencodeKeyDefault("acct-go", KEY, {
+    fetch: (async () => {
+      asked++;
+      return answer(403);
+    }) as unknown as typeof fetch,
+    now: 2000,
+  });
+  expect(again).toBe(OPENCODE_GO_DEFAULT_MODEL);
+  expect(asked).toBe(0);
+  const zen = await opencodeKeyDefault("acct-zen", KEY, {
+    fetch: (async () => answer(403)) as unknown as typeof fetch,
+    now: 1000,
+  });
+  expect(zen).toBe(OPENCODE_DEFAULT_MODEL);
+  // A 429 says nothing of the subscription: the default, asked again later.
+  expect(
+    await opencodeKeyDefault("acct-busy", KEY, {
+      fetch: (async () => answer(429)) as unknown as typeof fetch,
+      now: 1000,
+    }),
+  ).toBe(OPENCODE_DEFAULT_MODEL);
+  // No key: the free tier's default, never a request.
+  expect(await opencodeKeyDefault("acct-none", undefined, { now: 1000 })).toBe(OPENCODE_DEFAULT_MODEL);
 });
 
 test("our bridge goes with the session: stdio with the run's token, socket and home in its env, or HTTP with a bearer", () => {
@@ -820,6 +866,7 @@ test.skipIf(!posix)(
       signal: new AbortController().signal,
       runnerHome: home,
       spawn: fakeSpawn,
+      fetch: (async () => new Response(null, { status: 403 })) as unknown as typeof fetch,
     };
     await runOpencodeTurn({ ...input, model: "cloudflare-ai-gateway/anthropic/claude-sonnet-4.5" }, opts);
     expect(events).toEqual([

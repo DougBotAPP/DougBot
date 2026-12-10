@@ -3,7 +3,13 @@ import { OPENCODE_PROTOCOL } from "@dougbot/adapters";
 import { isOpencodeFreeModel, loginPerAgent, OPENCODE_FREE_MODELS } from "@dougbot/providers/plans";
 import { brainOptions, defaultBrainModel, isBrainKind, normalizeBrainModel } from "../src/brain-settings";
 import { type BrainTurnRequest, type ComputerBrainLink, OpencodeBrain } from "../src/brains/codex";
-import { computerBrainUnavailable, NO_AI_CODES, runBrainOf, UNAVAILABLE_CODES } from "../src/brains/select";
+import {
+  computerBrainUnavailable,
+  NO_AI_CODES,
+  refusalScope,
+  runBrainOf,
+  UNAVAILABLE_CODES,
+} from "../src/brains/select";
 import type { BrainEvent, BrainTurn } from "../src/brains/types";
 import { defaultAccountLabel } from "../src/machine-accounts";
 import type { MachineStatus } from "../src/machine-hub";
@@ -189,6 +195,45 @@ test("which brain a run thinks with, and why OpenCode can't now", () => {
   expect(computerBrainUnavailable("opencode", "m1", status({ access: off }))?.message).toBe(
     "OpenCode is turned off on MacBook (its owner can turn it on in the DougBot app).",
   );
+});
+
+test("an OpenCode key's spent model never holds another: a free model's limit is not the account's", () => {
+  const at = new Date().toISOString();
+  const status = (): MachineStatus => ({
+    id: "m1",
+    orgId: "org",
+    name: "MacBook",
+    online: true,
+    execAllowed: true,
+    os: "linux",
+    protocol: OPENCODE_PROTOCOL,
+    pairedByUserId: "u1",
+    executors: { opencode: { version: "1.19.5" }, detectedAt: at },
+  });
+  const account = { id: "a1", label: "OpenCode", status: "active", provider: "zen" } as const;
+  const usage = {
+    windows: [],
+    source: "turn",
+    at,
+    models: { "opencode/big-pickle": { at } },
+  } as never;
+  // The free model is at its cap; the Go model the agent runs is not.
+  expect(refusalScope("zen", "opencode/big-pickle", "Free usage limit reached.", null)).toEqual({ scope: "model" });
+  expect(
+    computerBrainUnavailable(
+      "opencode",
+      "m1",
+      status(),
+      Date.now(),
+      account,
+      true,
+      usage,
+      "opencode-go/deepseek-v4.1-flash",
+    ),
+  ).toBeNull();
+  expect(
+    computerBrainUnavailable("opencode", "m1", status(), Date.now(), account, true, usage, "opencode/big-pickle"),
+  ).toMatchObject({ code: "plan_limit", scope: "model" });
 });
 
 test("Quem pensa lists OpenCode with the models its CLI listed, free ones first or beside their paid model, else OpenCode's free tier", () => {
