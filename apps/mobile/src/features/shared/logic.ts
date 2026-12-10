@@ -49,6 +49,8 @@ export interface AgentLook {
   role?: string;
   builtin?: string | null;
   photo?: string | null;
+  /** The photo animated in each state (doug-0167): only beside a photo. */
+  photoMoods?: Partial<Record<"idle" | "working" | "waiting" | "sleeping", string>>;
   shape?: AgentShape;
   /** A free figure of the kit, drawn instead of `shape`. */
   figure?: AgentFigure;
@@ -74,6 +76,7 @@ export function agentLook(
         role?: string | null;
         builtin?: string | null;
         photo?: string | null;
+        photoMoods?: Partial<Record<"idle" | "working" | "waiting" | "sleeping", string>> | null;
       }
     | null
     | undefined,
@@ -91,6 +94,7 @@ export function agentLook(
   const role = text(agent?.role);
   const builtin = text(agent?.builtin);
   const photo = text(agent?.photo);
+  const moods = photo && agent?.photoMoods && typeof agent.photoMoods === "object" ? agent.photoMoods : null;
   return {
     color: colorOf(o.color) ?? "sky",
     eyes: pick(AGENT_EYES, o.eyes) ?? "round",
@@ -101,6 +105,7 @@ export function agentLook(
     ...(role ? { role } : {}),
     ...(builtin ? { builtin } : {}),
     ...(photo ? { photo } : {}),
+    ...(moods ? { photoMoods: moods } : {}),
     ...(shape ? { shape } : {}),
     ...(figure ? { figure } : {}),
     ...(material ? { material } : {}),

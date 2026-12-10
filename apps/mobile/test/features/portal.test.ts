@@ -21,6 +21,9 @@ import {
   coverOf,
   edgeScroll,
   findItem,
+  inApprovalLook,
+  inPortalApproval,
+  inPortalItemApproval,
   isClientSlug,
   isPortalId,
   isTeamColumn,
@@ -634,5 +637,36 @@ describe("scheduling and the Cronograma's quick actions on the phone", () => {
     // Each label's words read on it: dark on the lime, white on the team's other colors.
     for (const [name, color] of Object.entries(LABEL_COLOR))
       expect(contrast(color, LABEL_INK[name as keyof typeof LABEL_INK])).toBeGreaterThan(2);
+  });
+});
+
+describe("yellow Está no portal para aprovação status (mobile)", () => {
+  test("inPortalApproval and inPortalItemApproval match only verified posts awaiting client approval", () => {
+    const base = {
+      item: "p1",
+      stage: "approval" as const,
+      link: "https://portal.example/acme/p1",
+      material: false,
+      finance: false,
+      portalVerified: true,
+    };
+    expect(inPortalApproval(base)).toBe(true);
+    expect(inPortalApproval({ ...base, portalVerified: false })).toBe(false);
+    expect(inPortalApproval({ ...base, stage: "approved" })).toBe(false);
+    expect(inPortalItemApproval({ status: "sent", files: 1 })).toBe(true);
+    expect(inPortalItemApproval({ status: "sent", files: 0 })).toBe(false);
+    expect(inPortalItemApproval({ status: "approved", files: 1 })).toBe(false);
+  });
+
+  test("inApprovalLook keeps AA contrast in both light and dark themes", () => {
+    for (const scheme of ["light", "dark"] as const) {
+      const look = inApprovalLook(scheme);
+      expect(contrast(look.ink, look.solid)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  test("portalWords includes Está no portal para aprovação and English equivalent", () => {
+    expect(portalWords("pt-BR").inPortalForApproval).toBe("Está no portal para aprovação");
+    expect(portalWords("en").inPortalForApproval).toBe("In the portal for approval");
   });
 });

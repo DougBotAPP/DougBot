@@ -544,6 +544,29 @@ export const EXTRA_COLUMNS = [
   `CREATE INDEX IF NOT EXISTS "media_generations_agent" ON "media_generations" ("agent_id", "created_at")`,
   // A Drive file's generation, read with the file (`generationOfArtifact`).
   `CREATE INDEX IF NOT EXISTS "media_generations_artifact" ON "media_generations" ("artifact_id") WHERE "artifact_id" IS NOT NULL`,
+  // An agent's photo animated by state and the pictures made for it (docs/adr/doug-0167-animated-agent-pictures.md).
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "photo_moods" jsonb`,
+  `CREATE TABLE IF NOT EXISTS "agent_pictures" (
+    "id" uuid PRIMARY KEY,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "agent_id" uuid NOT NULL REFERENCES "agents"("id") ON DELETE CASCADE,
+    "user_id" text REFERENCES "users"("id") ON DELETE SET NULL,
+    "kind" text NOT NULL,
+    "mood" text,
+    "prompt" text NOT NULL,
+    "style" text,
+    "model" text NOT NULL,
+    "credits" integer NOT NULL,
+    "status" text NOT NULL DEFAULT 'running',
+    "error" text,
+    "source_photo" text,
+    "loop" text,
+    "file" text,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "finished_at" timestamp with time zone
+  )`,
+  `CREATE INDEX IF NOT EXISTS "agent_pictures_agent" ON "agent_pictures" ("agent_id", "created_at")`,
+  `CREATE INDEX IF NOT EXISTS "agent_pictures_org" ON "agent_pictures" ("org_id")`,
   // Each connected computer's measurements and the level applied there (docs/adr/doug-0076-computer-calibration.md).
   `CREATE TABLE IF NOT EXISTS "machine_calibrations" (
     "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -1395,6 +1418,14 @@ export const EXTRA_COLUMNS = [
     "last_seen_at" timestamp with time zone
   )`,
   `CREATE INDEX IF NOT EXISTS "bug_report_invites_org_id_index" ON "bug_report_invites" ("org_id")`,
+  // The last media catalog the service answered (docs/adr/doug-0168-media-catalog-in-the-cloud.md): one row for the
+  // whole installation, no tenant's.
+  `CREATE TABLE IF NOT EXISTS "instance_media_catalog" (
+    "id" integer PRIMARY KEY DEFAULT 1 NOT NULL,
+    "catalog" jsonb NOT NULL,
+    "fetched_at" timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT "instance_media_catalog_one_row" CHECK ("instance_media_catalog"."id" = 1)
+  )`,
   // The newest DougBot server as this installation last heard it (docs/adr/doug-0071-outdated-server-notice.md): one
   // row for the whole installation, no tenant's.
   `CREATE TABLE IF NOT EXISTS "instance_server_update" (

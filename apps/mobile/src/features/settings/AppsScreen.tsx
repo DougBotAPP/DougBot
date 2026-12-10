@@ -1,5 +1,6 @@
 import type { ConnectedApp, PersonalToken } from "@dougbot/client";
 import { useAppActions, useApps } from "@dougbot/client";
+import { APP_CLIENTS, QUICK_APP_CLIENTS } from "@dougbot/client/lib/app-clients";
 import { appFacts, appMark, isAppsEmpty, tokenFacts } from "@dougbot/client/lib/apps";
 import { settingsFrozen } from "@dougbot/client/lib/deletion";
 import { errorText } from "@dougbot/client/lib/errors";
@@ -28,6 +29,8 @@ export function AppsScreen() {
   const { disconnect, revokeToken } = useAppActions(orgId);
   const title = t("settings.section.apps");
   const connect = () => router.push("/settings/apps-connect" as never);
+  const connectApp = (id: string) => router.push(`/settings/apps-connect?app=${encodeURIComponent(id)}` as never);
+  const quick = QUICK_APP_CLIENTS.flatMap((id) => APP_CLIENTS.filter((item) => item.id === id));
   const createToken = () => router.push("/settings/apps-token" as never);
   if (!list.data) {
     return (
@@ -84,6 +87,18 @@ export function AppsScreen() {
         <GroupedFooter>{t("settings.sectionText.apps")}</GroupedFooter>
         <GroupedHeader>{t("apps.server")}</GroupedHeader>
         <CommandBlock command={data.serverUrl} copiedTitle={t("apps.serverCopied")} />
+        <GroupedHeader>{t("apps.quick")}</GroupedHeader>
+        <GroupedList>
+          {quick.map((item) => (
+            <GroupedRow
+              key={item.id}
+              {...(item.mark ? { leading: <ProviderLogo id={item.mark} size="sm" /> } : { icon: "plug" as const })}
+              label={item.name ?? ""}
+              chevron
+              onPress={() => connectApp(item.id)}
+            />
+          ))}
+        </GroupedList>
         {isAppsEmpty(data) ? (
           <FirstUse place="apps" size="panel" acts label={t("apps.connect")} onPress={connect} />
         ) : (

@@ -132,7 +132,7 @@ describe("web scraping's triggers", () => {
 
 describe("merging with the workspace's skills", () => {
   test("a workspace skill of the same slug takes its place", () => {
-    const text = "raspar imóveis do portal";
+    const text = "raspar os preços do portal";
     expect(withMatchingDefaultKnowledge([], text).map((s) => s.name)).toEqual(["web-scraping"]);
     expect(withMatchingDefaultKnowledge([], "oi")).toEqual([]);
     const own = [{ name: "Web-Scraping", description: "Do workspace." }];
@@ -267,7 +267,7 @@ describe("in a run", () => {
     expect(quiet?.skills?.[0]?.body).toBe(WEB_SCRAPING_KNOWLEDGE.body);
     expect(quiet?.thisTurn ?? "").not.toContain("# Built-in knowledge");
 
-    await post(f, "@dev raspa os imóveis do portal https://imoveis.example");
+    await post(f, "@dev raspa os preços do portal https://precos.example");
     await drainOutbox(f.db, handlers);
     const scraping = seen.at(-1);
     expect(scraping?.skills?.map((s) => s.slug)).toEqual(["web-scraping", "local-scripts"]);

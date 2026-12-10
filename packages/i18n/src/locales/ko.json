@@ -1956,6 +1956,7 @@
     "task": "작업 #{{number}}",
     "send": "승인 요청 보내기",
     "sendToClient": "고객 승인 요청 보내기",
+    "inPortalForApproval": "승인 포털에 등록됨",
     "readiness": {
       "title": "고객 승인 준비",
       "ready": "고객 승인을 받을 준비가 됐어요",
@@ -18541,6 +18542,15 @@
       "refTooLarge": "이 파일은 참고 자료로 쓰기에 너무 커요.",
       "refType": "참고 자료로는 이미지, 동영상 또는 오디오 파일을 사용하세요."
     },
+    "agentPicture": {
+      "noPhoto": "먼저 에이전트에 사진을 넣어 주세요.",
+      "tooHeavy": "작게 줄여도 너무 무거워요. 더 짧은 클립을 써 보세요.",
+      "tooLarge": "파일은 20MB까지 올릴 수 있어요.",
+      "type": "이미지, GIF 또는 짧은 동영상을 사용하세요.",
+      "unreadable": "이 파일을 읽을 수 없어요. 다른 파일을 써 보세요.",
+      "noGif": "여기서는 GIF와 동영상을 상태로 만들 수 없어요. 이미지를 올려 주세요.",
+      "noModel": "지금은 사진에 움직임을 더할 수 있는 동영상 모델이 없어요."
+    },
     "meetingHub": {
       "attendeeInvalid": "게스트 이메일 중 하나가 올바르지 않습니다.",
       "tooManyAttendees": "한 회의에 게스트가 너무 많습니다.",
@@ -19984,6 +19994,7 @@
     "server": "서버 주소",
     "serverHelp": "연결할 앱에 붙여넣으세요.",
     "serverCopied": "주소를 복사했어요",
+    "quick": "앱별 단계",
     "empty": "Claude나 다른 앱을 연결하면 앱을 떠나지 않고 에이전트에게 작업을 요청할 수 있어요.",
     "emptyTitle": "지금 일하는 곳에서 에이전트를 불러요",
     "connected": "연결됨",
@@ -20100,7 +20111,7 @@
       },
       "claudeCode": {
         "step1": "터미널에서 실행하세요:",
-        "step2": "Claude Code에서 <code>/mcp</code>를 입력하고 agentes를 고른 다음 Authenticate를 선택하세요.",
+        "step2": "Claude Code에서 <code>/mcp</code>를 입력하고 doug를 고른 다음 Authenticate를 선택하세요.",
         "scope": "모든 폴더에서 작동해요. 현재 폴더에서만 쓰려면 <code>--scope user</code>를 빼세요."
       },
       "cursor": {
@@ -20114,6 +20125,13 @@
       },
       "codex": {
         "step": "터미널에서 실행하세요. Codex가 로그인 페이지를 열어 줘요:"
+      },
+      "t3code": {
+        "lead": "T3 Code는 실행 중인 컴퓨터의 Claude Code와 Codex에 있는 MCP 서버를 써요. 그 컴퓨터의 터미널에서 두 곳에 DougBot을 추가하세요.",
+        "claude": "Claude와의 스레드용으로 실행하세요:",
+        "signIn": "그다음 <code>claude</code>를 열고 <code>/mcp</code>를 입력한 뒤 doug를 고르고 Authenticate를 선택하세요.",
+        "codex": "Codex와의 스레드용으로 이걸 실행하세요. Codex가 로그인 페이지를 열어 줘요:",
+        "thread": "T3 Code에서 새 스레드를 시작하세요. DougBot 도구가 이미 들어 있어요."
       },
       "copilotIdes": {
         "config": "IDE의 GitHub Copilot 설정에서 <code>mcp.json</code>을 열고 붙여넣으세요:"
@@ -20222,7 +20240,7 @@
       "language": "언어",
       "error": {
         "app_desconhecido": "알 수 없는 앱이에요",
-        "app_desconhecidoText": "앱이 더 이상 유효하지 않은 등록 정보를 갖고 있어요. 저장된 연결을 지우고 다시 연결하세요. Claude Code에서는 /mcp를 입력하고 agentes를 고른 다음 Clear authentication을 선택하세요. Cursor에서는 설정 › MCP에서 agentes 서버에서 로그아웃하세요.",
+        "app_desconhecidoText": "앱이 더 이상 유효하지 않은 등록 정보를 갖고 있어요. 저장된 연결을 지우고 다시 연결하세요. Claude Code에서는 /mcp를 입력하고 doug를 고른 다음 Clear authentication을 선택하세요. Cursor에서는 설정 › MCP에서 doug 서버에서 로그아웃하세요.",
         "endereco_de_retorno": "등록되지 않은 반환 주소예요",
         "endereco_de_retornoText": "이 앱이 등록하지 않은 주소로 돌아가려고 했어요. 안전을 위해 여기서 멈췄어요.",
         "pedido_invalido": "이 요청은 사용할 수 없어요",
@@ -27101,7 +27119,45 @@
     "saved": "사진을 업데이트했어요.",
     "removed": "사진을 삭제했어요.",
     "notImage": "JPG, PNG, WebP 이미지를 선택하세요.",
-    "tooBig": "이미지가 8MB를 넘어요."
+    "tooBig": "이미지가 8MB를 넘어요.",
+    "studio": {
+      "open": "AI로 만들기",
+      "title": "AI로 만든 사진",
+      "description": "스타일을 고르면 에이전트의 이름과 역할로 초상화를 만들어요. 그다음 움직임을 더해요. Doug Wallet 크레딧으로 결제돼요.",
+      "off": "크레딧으로 결제하는 생성은 사용할 수 없어요.",
+      "portrait": "초상화",
+      "noModel": "지금은 Muse Images 1.0을 사용할 수 없어요.",
+      "style": "스타일",
+      "styles": {
+        "realistic": "사실적",
+        "animated": "Pixar 3D",
+        "bot": "봇",
+        "pixel": "픽셀"
+      },
+      "details": "추가할 디테일이 있나요? (선택)",
+      "example": "예: 동그란 안경, 곱슬머리",
+      "draw": "초상화 만들기 · {{credits}}크레딧",
+      "use": "사진으로 사용",
+      "used": "사진을 바꿨어요.",
+      "making": "만드는 중…",
+      "failed": "실패했어요",
+      "moods": "애니메이션",
+      "moodsHelp": "상태마다 가벼운 GIF가 사진 대신 보여요.",
+      "needPhoto": "초상화를 고르거나 사진을 올리면 움직임을 더할 수 있어요.",
+      "make": "만들기",
+      "redo": "다시 만들기",
+      "animate": "움직이기 · {{credits}}크레딧",
+      "still": "정지된 사진으로 돌아가기",
+      "upload": "올리기",
+      "uploadHelp": "상태마다 이미지, GIF 또는 짧은 동영상을 올리면 사진 대신 보여요.",
+      "tooBig": "파일은 20MB까지 올릴 수 있어요.",
+      "mood": {
+        "idle": "대화 가능",
+        "working": "작업 중",
+        "waiting": "당신을 기다리는 중",
+        "sleeping": "자는 중"
+      }
+    }
   },
   "deleting": {
     "title": "{{name}}을(를) 삭제하는 중이에요",

@@ -91,6 +91,8 @@ describe("the relay's namespacing (§5)", () => {
     const key = relayWalletKey(INSTALLATION, ORG);
     const allowed: [string, string, string][] = [
       ["GET", "/v1/catalog", "/v1/catalog"],
+      ["GET", "/v1/catalog?v=2", "/v1/catalog?v=2"],
+      ["GET", "/v1/catalog?v=2&x=1", "/v1/catalog"],
       ["POST", "/v1/quote", "/v1/quote"],
       ["GET", `/v1/wallets/${ORG}/balance?ledger=1`, `/v1/wallets/${key}/balance?ledger=1`],
       ["GET", `/v1/wallets/${ORG}/usage?since=x`, `/v1/wallets/${key}/usage?since=x`],

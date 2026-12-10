@@ -13,6 +13,7 @@ import {
   PORTAL_STATUS_LOOK,
   portalCardApprovalReadiness,
   portalErrorText,
+  portalItemInApproval,
   portalMovedAcross,
   portalScheduling,
   portalWhen,
@@ -51,7 +52,7 @@ import { COLUMN_ICON } from "./PortalOverview";
 import { PostHistoryDialog } from "./PostHistoryDialog";
 import { resolvePortalLink, usePortalClientLinks } from "./portal-link";
 import { ScheduleDialog } from "./ScheduleDialog";
-import { StageChip } from "./stage";
+import { InPortalApproval, StageChip } from "./stage";
 
 /** The two columns the team's own cards move between; the others are the portal's to fill. */
 const TEAM_COLUMNS: readonly PortalCardState[] = ["todo", "doing"];
@@ -466,6 +467,7 @@ function PostCard({
           </a>
         )}
       </div>
+      {portalItemInApproval(item) && <InPortalApproval />}
       {onSchedule && (
         <Button size="sm" variant="primary" icon="calendar" block onClick={onSchedule}>
           {t("portal.schedule.action")}

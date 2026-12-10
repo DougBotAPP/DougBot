@@ -3172,6 +3172,25 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         if (!agent) throw new Error("no agent");
         agent.photo = null;
       },
+      pictures: async () => ({
+        available: false,
+        portraitCredits: null,
+        mood: null,
+        upload: { moving: false, maxBytes: 20 * 1024 * 1024 },
+        portraits: [],
+        moods: {},
+      }),
+      drawPortrait: async () => {
+        throw new Error("no wallet");
+      },
+      choosePortrait: async () => {
+        throw new Error("no wallet");
+      },
+      animatePhoto: async () => ({ started: [] }),
+      clearPhotoMoods: async () => {},
+      setMoodFile: async () => {
+        throw new Error("no upload");
+      },
       planUsage: async (_orgId, agentId) => {
         const money = seesCost();
         const account = fakePlanAccount(money);

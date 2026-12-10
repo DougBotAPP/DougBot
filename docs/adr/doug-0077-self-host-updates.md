@@ -67,3 +67,14 @@ current, every app a person opens is.
 - A rolled-back server runs the previous image by its id until a newer one comes; a `docker compose up -d` by hand in
   between starts the image that failed.
 - A server older than this file needs one update by hand, the last.
+
+## Addendum 2026-12-10: the compose file in a directory that isn't root's
+
+The updater runs as root with every capability dropped, and wrote the new compose file as `<file>.new` beside the old
+one. In an install made without root (Linux with the person in the docker group, WSL), root without `DAC_OVERRIDE`
+can't write there: the compose file stayed old for good, so nothing a new one added ever started (WhatsApp, on in every
+install since doug-0001's addendum of the same day), and the log blamed the download. The updater now downloads into
+its own volume and writes over the old file in place, so the file keeps its owner and mode, and gets `DAC_OVERRIDE`
+alone back (it holds Docker's socket, which is more). A file it still can't write is said with what to do, and the app
+updates anyway. A server whose updater predates this fixes itself only by hand, once: download the compose file again
+and `docker compose up -d`.

@@ -1253,6 +1253,8 @@ export interface Agent {
   appearance?: AgentLookInput;
   /** Its real photo (`/api/app/organizations/{orgId}/agents/{agentId}/photo/{file}`); null: the drawn look (absent from an older server). */
   photo?: string | null;
+  /** Its photo animated, a light GIF per state (docs/adr/doug-0167-animated-agent-pictures.md); null or absent: still. */
+  photoMoods?: PhotoMoods | null;
   /** Who thinks for it (ADR 0032): the brain, a computer brain's model label, its computer (owner and admins). */
   brain?: AgentBrainLine;
   /** A built-in agent the product ships (ADR 0137): `right_hand`, the team's right hand. Null or absent for the others. */
@@ -1424,6 +1426,8 @@ export interface TeamAgent {
   appearance: AgentLookInput | null;
   /** Its real photo (`/api/app/organizations/{orgId}/agents/{agentId}/photo/{file}`); null: the drawn look (absent from an older server). */
   photo?: string | null;
+  /** Its photo animated, a light GIF per state (docs/adr/doug-0167-animated-agent-pictures.md); null or absent: still. */
+  photoMoods?: PhotoMoods | null;
   ownerUserId: string | null;
   /** Responde a: the agent it reports to (absent from an older server). */
   reportsToAgentId?: string | null;
@@ -3900,6 +3904,8 @@ export interface AgentDetail {
   createdAt: string;
   /** Its real photo (`/api/app/organizations/{orgId}/agents/{agentId}/photo/{file}`); null: the drawn look (absent from an older server). */
   photo?: string | null;
+  /** Its photo animated, a light GIF per state (docs/adr/doug-0167-animated-agent-pictures.md); null or absent: still. */
+  photoMoods?: PhotoMoods | null;
   /** Marketplace provenance and safe 3-way sync status (null when authored locally or hidden). */
   marketplace?: MarketplaceOriginView | null;
 }
@@ -10963,6 +10969,8 @@ export interface PlanCard extends PortalCard {
   postOn: string | null;
   /** The post at the portal, once it was sent. */
   link: string | null;
+  /** Confirmed live in portal.items() with uploaded media files. */
+  portalVerified?: boolean;
 }
 
 /** A client's strategic schedule (`GET …/portal/clients/{client}/plan`). */
@@ -11491,4 +11499,36 @@ export interface IntegrationAppSecrets {
   app: IntegrationApp;
   token?: string;
   webhookSecret?: string | null;
+}
+
+/** The states an agent's photo is animated in (docs/adr/doug-0167-animated-agent-pictures.md). */
+export type PhotoMood = "idle" | "working" | "waiting" | "sleeping";
+/** Each state's GIF address, served like the photo. */
+export type PhotoMoods = Partial<Record<PhotoMood, string>>;
+
+/** A portrait's look; the rest comes from the agent's name and role (doug-0167). */
+export type PortraitStyle = "realistic" | "animated" | "bot" | "pixel";
+
+/** A picture made for an agent: a portrait in a look (Muse Images 1.0) or its photo animated in one state. */
+export interface AgentPicture {
+  id: string;
+  kind: "portrait" | "mood";
+  mood: PhotoMood | null;
+  style: PortraitStyle | null;
+  credits: number;
+  status: "running" | "succeeded" | "failed";
+  error: string | null;
+  url: string | null;
+  createdAt: string;
+}
+
+/** The agent's picture studio: prices, the portraits to pick from and each state's latest clip. */
+export interface AgentPictureStudio {
+  available: boolean;
+  portraitCredits: number | null;
+  mood: { credits: number; seconds: number } | null;
+  /** A person's own file for a state: stills always, GIFs and videos where the server makes GIFs. */
+  upload: { moving: boolean; maxBytes: number };
+  portraits: AgentPicture[];
+  moods: Partial<Record<PhotoMood, AgentPicture>>;
 }

@@ -96,6 +96,8 @@ import type {
   AgentInboxMessage,
   AgentLineChange,
   AgentMailbox,
+  AgentPicture,
+  AgentPictureStudio,
   AgentPlanUsage,
   AgentProposal,
   AgentQuestion,
@@ -704,6 +706,23 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         ),
       removeAgentPhoto: (orgId, agentId) =>
         request<void>(`/api/app/organizations/${enc(orgId)}/agents/${enc(agentId)}/photo`, { method: "DELETE" }),
+      pictures: (orgId, agentId) => request<AgentPictureStudio>(`${org(orgId)}/agents/${enc(agentId)}/pictures`),
+      drawPortrait: (orgId, agentId, input) =>
+        request<AgentPicture>(`${org(orgId)}/agents/${enc(agentId)}/pictures/portrait`, { json: input }),
+      choosePortrait: (orgId, agentId, pictureId) =>
+        request<{ photo: string }>(`${org(orgId)}/agents/${enc(agentId)}/pictures/${enc(pictureId)}/use`, {
+          json: {},
+        }),
+      animatePhoto: (orgId, agentId, input) =>
+        request<{ started: AgentPicture[] }>(`${org(orgId)}/agents/${enc(agentId)}/pictures/moods`, { json: input }),
+      clearPhotoMoods: (orgId, agentId) =>
+        request<void>(`${org(orgId)}/agents/${enc(agentId)}/pictures/moods`, { method: "DELETE" }),
+      setMoodFile: (orgId, agentId, mood, body) =>
+        files.upload<AgentPicture>(
+          `/api/app/organizations/${enc(orgId)}/agents/${enc(agentId)}/pictures/moods/${enc(mood)}`,
+          body,
+          "PUT",
+        ),
       proposal: (orgId, messageId) => request<AgentProposal>(`${org(orgId)}/agent-proposals/${enc(messageId)}`),
       denyProposal: (orgId, messageId) =>
         request<AgentProposal>(`${org(orgId)}/agent-proposals/${enc(messageId)}/deny`, { json: {} }),

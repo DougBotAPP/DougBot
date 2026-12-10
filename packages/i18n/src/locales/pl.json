@@ -2200,6 +2200,7 @@
     "task": "Zadanie #{{number}}",
     "send": "Wyślij do zatwierdzenia",
     "sendToClient": "Wyślij do zatwierdzenia przez klienta",
+    "inPortalForApproval": "W portalu do zatwierdzenia",
     "readiness": {
       "title": "Gotowość dla klienta",
       "ready": "Wszystko gotowe do zatwierdzenia przez klienta",
@@ -20409,6 +20410,15 @@
       "refTooLarge": "Ten plik jest za duży, żeby użyć go jako odniesienia.",
       "refType": "Jako odniesienia użyj obrazu, filmu lub pliku audio."
     },
+    "agentPicture": {
+      "noPhoto": "Najpierw daj agentowi zdjęcie.",
+      "tooHeavy": "Nawet po zmniejszeniu jest za ciężki. Spróbuj krótszego fragmentu.",
+      "tooLarge": "Plik może mieć do 20 MB.",
+      "type": "Użyj obrazu, GIF-a lub krótkiego wideo.",
+      "unreadable": "Nie udało się odczytać tego pliku. Spróbuj innego.",
+      "noGif": "Tutaj GIF-y i wideo nie mogą stać się stanem. Prześlij obraz.",
+      "noModel": "Żaden model wideo nie może teraz ożywić zdjęcia."
+    },
     "meetingHub": {
       "attendeeInvalid": "Jeden z adresów e-mail gości jest nieprawidłowy.",
       "tooManyAttendees": "To za dużo gości jak na jedno spotkanie.",
@@ -21872,6 +21882,7 @@
     "server": "Adres serwera",
     "serverHelp": "Wklej go w aplikacji, którą łączysz.",
     "serverCopied": "Skopiowano adres",
+    "quick": "Kroki dla twojej aplikacji",
     "empty": "Połącz Claude'a lub inną aplikację i zlecaj zadania agentom, nie wychodząc z niej.",
     "emptyTitle": "Sięgaj po agentów tam, gdzie już pracujesz",
     "connected": "Połączone",
@@ -22004,7 +22015,7 @@
       },
       "claudeCode": {
         "step1": "Uruchom w terminalu:",
-        "step2": "W Claude Code wpisz <code>/mcp</code>, wybierz agentes i Authenticate.",
+        "step2": "W Claude Code wpisz <code>/mcp</code>, wybierz doug i Authenticate.",
         "scope": "Działa w każdym folderze. Tylko dla bieżącego folderu usuń <code>--scope user</code>."
       },
       "cursor": {
@@ -22018,6 +22029,13 @@
       },
       "codex": {
         "step": "Uruchom w terminalu. Codex otworzy stronę, na której się zalogujesz:"
+      },
+      "t3code": {
+        "lead": "T3 Code używa serwerów MCP z Claude Code i Codex na komputerze, na którym działa. Dodaj do nich DougBot w terminalu tego komputera.",
+        "claude": "Do wątków z Claude uruchom:",
+        "signIn": "Potem otwórz <code>claude</code>, wpisz <code>/mcp</code>, wybierz doug i Authenticate.",
+        "codex": "Do wątków z Codex uruchom to. Codex otworzy stronę, na której się zalogujesz:",
+        "thread": "Zacznij nowy wątek w T3 Code. Narzędzia DougBot już tam są."
       },
       "copilotIdes": {
         "config": "W ustawieniach GitHub Copilot w IDE otwórz <code>mcp.json</code> i wklej:"
@@ -22126,7 +22144,7 @@
       "language": "Język",
       "error": {
         "app_desconhecido": "Nie rozpoznajemy tej aplikacji",
-        "app_desconhecidoText": "Aplikacja zachowała rejestrację, która nie jest już ważna. Wyczyść jej zapisane połączenie i połącz ponownie. W Claude Code wpisz /mcp, wybierz agentes i Clear authentication. W Cursor wyloguj się z serwera agentes w Settings › MCP.",
+        "app_desconhecidoText": "Aplikacja zachowała rejestrację, która nie jest już ważna. Wyczyść jej zapisane połączenie i połącz ponownie. W Claude Code wpisz /mcp, wybierz doug i Clear authentication. W Cursor wyloguj się z serwera doug w Settings › MCP.",
         "endereco_de_retorno": "Adres powrotu niezarejestrowany",
         "endereco_de_retornoText": "Ta aplikacja chciała wrócić pod adres, którego nie zarejestrowała. Dla bezpieczeństwa zatrzymaliśmy się tutaj.",
         "pedido_invalido": "Nie mogliśmy użyć tej prośby",
@@ -29419,7 +29437,45 @@
     "saved": "Zdjęcie zaktualizowane.",
     "removed": "Zdjęcie usunięte.",
     "notImage": "Wybierz obraz (JPG, PNG lub WebP).",
-    "tooBig": "Obraz ma ponad 8 MB."
+    "tooBig": "Obraz ma ponad 8 MB.",
+    "studio": {
+      "open": "Utwórz z AI",
+      "title": "Zdjęcie zrobione przez AI",
+      "description": "Wybierz styl, a portret powstanie z nazwy i roli agenta. Potem go ożyw. Płatne kredytami z Doug Wallet.",
+      "off": "Generowanie płatne kredytami jest niedostępne.",
+      "portrait": "Portret",
+      "noModel": "Muse Images 1.0 jest teraz niedostępne.",
+      "style": "Styl",
+      "styles": {
+        "realistic": "Realistyczny",
+        "animated": "Pixar 3D",
+        "bot": "Bot",
+        "pixel": "Piksel"
+      },
+      "details": "Jakiś szczegół? (opcjonalnie)",
+      "example": "Np. okrągłe okulary, kręcone włosy",
+      "draw": "Utwórz portret · {{credits}} kredytów",
+      "use": "Użyj jako zdjęcia",
+      "used": "Zdjęcie zmienione.",
+      "making": "Tworzenie…",
+      "failed": "Nie udało się",
+      "moods": "Animacje",
+      "moodsHelp": "Lekki GIF dla każdego stanu, pokazywany zamiast zdjęcia.",
+      "needPhoto": "Wybierz portret lub prześlij zdjęcie, aby je ożywić.",
+      "make": "Utwórz",
+      "redo": "Zrób ponownie",
+      "animate": "Ożyw · {{credits}} kredytów",
+      "still": "Wróć do nieruchomego zdjęcia",
+      "upload": "Prześlij",
+      "uploadHelp": "Prześlij obraz, GIF lub krótkie wideo dla każdego stanu, pokazywane zamiast zdjęcia.",
+      "tooBig": "Plik może mieć do 20 MB.",
+      "mood": {
+        "idle": "Dostępny",
+        "working": "Pracuje",
+        "waiting": "Czeka na ciebie",
+        "sleeping": "Śpi"
+      }
+    }
   },
   "deleting": {
     "title": "{{name}} jest usuwana",

@@ -1958,6 +1958,7 @@
     "task": "Tugas #{{number}}",
     "send": "Kirim untuk persetujuan",
     "sendToClient": "Kirim untuk persetujuan klien",
+    "inPortalForApproval": "Di portal untuk persetujuan",
     "readiness": {
       "title": "Siap untuk klien",
       "ready": "Semua siap untuk persetujuan klien",
@@ -18647,6 +18648,15 @@
       "refTooLarge": "File itu terlalu besar untuk dipakai sebagai referensi.",
       "refType": "Gunakan gambar, video, atau file audio sebagai referensi."
     },
+    "agentPicture": {
+      "noPhoto": "Beri agen foto dulu.",
+      "tooHeavy": "Meski sudah diperkecil, masih terlalu berat. Coba klip yang lebih pendek.",
+      "tooLarge": "Ukuran file maksimal 20 MB.",
+      "type": "Gunakan gambar, GIF, atau video pendek.",
+      "unreadable": "File itu tidak bisa dibaca. Coba file lain.",
+      "noGif": "Di sini GIF dan video tidak bisa dijadikan status. Unggah gambar.",
+      "noModel": "Saat ini tidak ada model video yang bisa menghidupkan foto."
+    },
     "meetingHub": {
       "attendeeInvalid": "Salah satu email tamu tidak valid.",
       "tooManyAttendees": "Terlalu banyak tamu untuk satu rapat.",
@@ -20092,6 +20102,7 @@
     "server": "Alamat server",
     "serverHelp": "Tempel di aplikasi yang sedang kamu hubungkan.",
     "serverCopied": "Alamat disalin",
+    "quick": "Langkah untuk aplikasimu",
     "empty": "Hubungkan Claude atau aplikasi lain dan minta tugas ke agen tanpa keluar darinya.",
     "emptyTitle": "Hubungi agenmu dari tempat kamu sudah bekerja",
     "connected": "Terhubung",
@@ -20208,7 +20219,7 @@
       },
       "claudeCode": {
         "step1": "Jalankan di terminal:",
-        "step2": "Di Claude Code, ketik <code>/mcp</code>, pilih agentes, lalu Authenticate.",
+        "step2": "Di Claude Code, ketik <code>/mcp</code>, pilih doug, lalu Authenticate.",
         "scope": "Berfungsi di semua folder. Untuk folder saat ini saja, hapus <code>--scope user</code>."
       },
       "cursor": {
@@ -20222,6 +20233,13 @@
       },
       "codex": {
         "step": "Jalankan di terminal. Codex membuka halaman untuk kamu masuk:"
+      },
+      "t3code": {
+        "lead": "T3 Code memakai server MCP milik Claude Code dan Codex di komputer tempat ia berjalan. Tambahkan DougBot ke keduanya di terminal komputer itu.",
+        "claude": "Untuk thread dengan Claude, jalankan:",
+        "signIn": "Lalu buka <code>claude</code>, ketik <code>/mcp</code>, pilih doug, lalu Authenticate.",
+        "codex": "Untuk thread dengan Codex, jalankan ini. Codex membuka halaman untuk kamu masuk:",
+        "thread": "Mulai thread baru di T3 Code. Alat DougBot sudah ada di sana."
       },
       "copilotIdes": {
         "config": "Di pengaturan GitHub Copilot pada IDE, buka <code>mcp.json</code> lalu tempel:"
@@ -20330,7 +20348,7 @@
       "language": "Bahasa",
       "error": {
         "app_desconhecido": "Kami tidak mengenali aplikasi ini",
-        "app_desconhecidoText": "Aplikasi menyimpan pendaftaran yang sudah tidak berlaku. Hapus koneksi yang tersimpan lalu hubungkan lagi. Di Claude Code, ketik /mcp, pilih agentes, lalu Clear authentication. Di Cursor, keluar dari server agentes di Settings › MCP.",
+        "app_desconhecidoText": "Aplikasi menyimpan pendaftaran yang sudah tidak berlaku. Hapus koneksi yang tersimpan lalu hubungkan lagi. Di Claude Code, ketik /mcp, pilih doug, lalu Clear authentication. Di Cursor, keluar dari server doug di Settings › MCP.",
         "endereco_de_retorno": "Alamat kembali tidak terdaftar",
         "endereco_de_retornoText": "Aplikasi ini meminta kembali ke alamat yang tidak didaftarkannya. Demi keamanan, kami berhenti di sini.",
         "pedido_invalido": "Kami tidak bisa memakai permintaan ini",
@@ -27212,7 +27230,45 @@
     "saved": "Foto diperbarui.",
     "removed": "Foto dihapus.",
     "notImage": "Pilih gambar (JPG, PNG, atau WebP).",
-    "tooBig": "Ukuran gambar lebih dari 8 MB."
+    "tooBig": "Ukuran gambar lebih dari 8 MB.",
+    "studio": {
+      "open": "Buat dengan AI",
+      "title": "Foto buatan AI",
+      "description": "Pilih gaya dan potret dibuat dari nama serta tugas agen. Lalu hidupkan. Dibayar dengan kredit Doug Wallet.",
+      "off": "Pembuatan berbayar kredit tidak tersedia.",
+      "portrait": "Potret",
+      "noModel": "Muse Images 1.0 sedang tidak tersedia.",
+      "style": "Gaya",
+      "styles": {
+        "realistic": "Realistis",
+        "animated": "Pixar 3D",
+        "bot": "Bot",
+        "pixel": "Piksel"
+      },
+      "details": "Ada detail lain? (opsional)",
+      "example": "Mis.: kacamata bulat, rambut keriting",
+      "draw": "Buat potret · {{credits}} kredit",
+      "use": "Pakai sebagai foto",
+      "used": "Foto diganti.",
+      "making": "Sedang dibuat…",
+      "failed": "Gagal",
+      "moods": "Animasi",
+      "moodsHelp": "Satu GIF ringan untuk tiap status, tampil menggantikan foto.",
+      "needPhoto": "Pilih potret atau unggah foto untuk menghidupkannya.",
+      "make": "Buat",
+      "redo": "Buat ulang",
+      "animate": "Hidupkan · {{credits}} kredit",
+      "still": "Kembali ke foto diam",
+      "upload": "Unggah",
+      "uploadHelp": "Unggah gambar, GIF, atau video pendek untuk tiap status, tampil menggantikan foto.",
+      "tooBig": "Ukuran file maksimal 20 MB.",
+      "mood": {
+        "idle": "Tersedia",
+        "working": "Sedang bekerja",
+        "waiting": "Menunggumu",
+        "sleeping": "Tidur"
+      }
+    }
   },
   "deleting": {
     "title": "{{name}} sedang dihapus",

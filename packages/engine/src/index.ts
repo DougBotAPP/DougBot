@@ -9,6 +9,7 @@ export * from "./agent-for-you";
 export * from "./agent-groups";
 export * from "./agent-import";
 export * from "./agent-interrupt";
+export * from "./agent-pictures";
 export * from "./agent-proposals";
 export * from "./agent-setup";
 export * from "./agent-status";

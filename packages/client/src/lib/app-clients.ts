@@ -14,7 +14,7 @@ export type DialogKey = {
 }[keyof Dialog & string];
 
 /** The name the app lists this server under. */
-export const MCP_SERVER_NAME = "agentes";
+export const MCP_SERVER_NAME = "doug";
 
 /** A guide's words: a key under `apps.dialog`, with the vendor's own names as its values. */
 export interface GuideStep {
@@ -493,6 +493,25 @@ export const APP_CLIENTS: readonly AppClient[] = [
     }),
   },
   {
+    id: "t3code",
+    name: "T3 Code",
+    mark: "t3code",
+    group: "code",
+    kind: "desktop",
+    // T3 Code's threads run Claude Code and Codex, which bring the MCP servers they have on its computer: the server
+    // goes into both, with their own commands, and is signed in to once in each.
+    guide: (url) => ({
+      lead: "t3code.lead",
+      steps: [
+        { text: "t3code.claude", code: claudeCodeCommand(url) },
+        { text: "t3code.signIn" },
+        { text: "t3code.codex", code: codexCommands(url) },
+        { text: "t3code.thread" },
+      ],
+      notes: [],
+    }),
+  },
+  {
     id: "visual_studio",
     name: "Visual Studio",
     mark: "visualstudio",
@@ -609,6 +628,21 @@ export const IMPORT_APP_CLIENTS: readonly AppClient[] = [
   ]),
   importClient("openclaw", (url) => [step("run", { code: openclawCommands(url) }), SIGN_IN_MANAGE]),
   importClient("other", () => [ANY_APP, SIGN_IN_MANAGE]),
+];
+
+/**
+ * The apps "Apps de IA" names on the page itself, under the address, each opening its own steps at once: the chat apps
+ * most people use, then the coding agents. Every other app stays one click further, in "Conectar um app".
+ */
+export const QUICK_APP_CLIENTS: readonly string[] = [
+  "claude",
+  "chatgpt",
+  "gemini",
+  "claude_code",
+  "codex",
+  "cursor",
+  "opencode",
+  "t3code",
 ];
 
 /** The groups in order; null is "Outro app" on its own, under no heading. */

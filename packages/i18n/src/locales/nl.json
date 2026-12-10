@@ -2048,6 +2048,7 @@
     "task": "Taak #{{number}}",
     "send": "Ter goedkeuring versturen",
     "sendToClient": "Ter goedkeuring naar de klant",
+    "inPortalForApproval": "In het portaal ter goedkeuring",
     "readiness": {
       "title": "Klaar voor de klant",
       "ready": "Alles klaar voor goedkeuring door de klant",
@@ -19299,6 +19300,15 @@
       "refTooLarge": "Dat bestand is te groot om als referentie te gebruiken.",
       "refType": "Gebruik een afbeelding, een video of een audiobestand als referentie."
     },
+    "agentPicture": {
+      "noPhoto": "Geef de agent eerst een foto.",
+      "tooHeavy": "Zelfs verkleind blijft het te zwaar. Probeer een korter fragment.",
+      "tooLarge": "Het bestand mag tot 20 MB zijn.",
+      "type": "Gebruik een afbeelding, GIF of korte video.",
+      "unreadable": "Dit bestand kon niet worden gelezen. Probeer een ander.",
+      "noGif": "GIF's en video's kunnen hier geen status worden. Upload een afbeelding.",
+      "noModel": "Geen videomodel kan nu een foto animeren."
+    },
     "meetingHub": {
       "attendeeInvalid": "Een van de e-mailadressen van gasten is ongeldig.",
       "tooManyAttendees": "Dat zijn te veel gasten voor één vergadering.",
@@ -20750,6 +20760,7 @@
     "server": "Serveradres",
     "serverHelp": "Plak het in de app die je koppelt.",
     "serverCopied": "Adres gekopieerd",
+    "quick": "Stappen voor je app",
     "empty": "Verbind Claude of een andere app en vraag agents om taken zonder die app te verlaten.",
     "emptyTitle": "Bereik je agents vanuit waar je al werkt",
     "connected": "Gekoppeld",
@@ -20871,7 +20882,7 @@
       },
       "claudeCode": {
         "step1": "Voer uit in de terminal:",
-        "step2": "Typ in Claude Code <code>/mcp</code>, kies agentes en Authenticate.",
+        "step2": "Typ in Claude Code <code>/mcp</code>, kies doug en Authenticate.",
         "scope": "Het werkt in elke map. Alleen voor de huidige map? Laat <code>--scope user</code> weg."
       },
       "cursor": {
@@ -20885,6 +20896,13 @@
       },
       "codex": {
         "step": "Voer uit in de terminal. Codex opent de pagina waar je inlogt:"
+      },
+      "t3code": {
+        "lead": "T3 Code gebruikt de MCP-servers van Claude Code en Codex op de computer waarop het draait. Voeg DougBot daaraan toe in de terminal van die computer.",
+        "claude": "Voor threads met Claude, voer uit:",
+        "signIn": "Open daarna <code>claude</code>, typ <code>/mcp</code>, kies doug en Authenticate.",
+        "codex": "Voor threads met Codex, voer dit uit. Codex opent de pagina waar je inlogt:",
+        "thread": "Begin een nieuwe thread in T3 Code. De tools van DougBot zitten er al in."
       },
       "copilotIdes": {
         "config": "Open in de GitHub Copilot-instellingen van de IDE <code>mcp.json</code> en plak:"
@@ -20993,7 +21011,7 @@
       "language": "Taal",
       "error": {
         "app_desconhecido": "We herkennen deze app niet",
-        "app_desconhecidoText": "De app bewaarde een registratie die niet meer geldig is. Wis de opgeslagen koppeling en maak opnieuw verbinding. Typ in Claude Code /mcp, kies agentes en Clear authentication. Log in Cursor uit bij de agentes-server in Settings › MCP.",
+        "app_desconhecidoText": "De app bewaarde een registratie die niet meer geldig is. Wis de opgeslagen koppeling en maak opnieuw verbinding. Typ in Claude Code /mcp, kies doug en Clear authentication. Log in Cursor uit bij de agentes-server in Settings › MCP.",
         "endereco_de_retorno": "Terugkeeradres niet geregistreerd",
         "endereco_de_retornoText": "Deze app wilde terug naar een adres dat hij niet heeft geregistreerd. Voor de veiligheid zijn we hier gestopt.",
         "pedido_invalido": "We konden dit verzoek niet gebruiken",
@@ -28059,7 +28077,45 @@
     "saved": "Foto bijgewerkt.",
     "removed": "Foto verwijderd.",
     "notImage": "Kies een afbeelding (JPG, PNG of WebP).",
-    "tooBig": "De afbeelding is groter dan 8 MB."
+    "tooBig": "De afbeelding is groter dan 8 MB.",
+    "studio": {
+      "open": "Maken met AI",
+      "title": "Foto gemaakt met AI",
+      "description": "Kies een stijl en het portret komt uit de naam en de taak van de agent. Breng het daarna tot leven. Betaald met Doug Wallet-credits.",
+      "off": "Genereren met credits is niet beschikbaar.",
+      "portrait": "Portret",
+      "noModel": "Muse Images 1.0 is nu niet beschikbaar.",
+      "style": "Stijl",
+      "styles": {
+        "realistic": "Realistisch",
+        "animated": "Pixar 3D",
+        "bot": "Bot",
+        "pixel": "Pixel"
+      },
+      "details": "Nog een detail? (optioneel)",
+      "example": "Bijv. ronde bril, krullend haar",
+      "draw": "Portret maken · {{credits}} credits",
+      "use": "Als foto gebruiken",
+      "used": "Foto gewijzigd.",
+      "making": "Bezig met maken…",
+      "failed": "Mislukt",
+      "moods": "Animaties",
+      "moodsHelp": "Een lichte GIF per status, getoond in plaats van de foto.",
+      "needPhoto": "Kies een portret of upload een foto om die te animeren.",
+      "make": "Maken",
+      "redo": "Opnieuw",
+      "animate": "Animeren · {{credits}} credits",
+      "still": "Terug naar de stilstaande foto",
+      "upload": "Uploaden",
+      "uploadHelp": "Upload per status een afbeelding, GIF of korte video, getoond in plaats van de foto.",
+      "tooBig": "Het bestand mag tot 20 MB zijn.",
+      "mood": {
+        "idle": "Beschikbaar",
+        "working": "Aan het werk",
+        "waiting": "Wacht op jou",
+        "sleeping": "Slaapt"
+      }
+    }
   },
   "deleting": {
     "title": "{{name}} wordt verwijderd",

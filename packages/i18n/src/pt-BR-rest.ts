@@ -16902,6 +16902,16 @@ export const ptBRRest = {
       refTooLarge: "Esse arquivo é grande demais para usar como referência.",
       refType: "Use uma imagem, um vídeo ou um áudio como referência.",
     },
+    /** An agent's face animated by state (docs/adr/doug-0167-animated-agent-pictures.md). */
+    agentPicture: {
+      noPhoto: "Dê uma foto ao agente primeiro.",
+      tooHeavy: "Mesmo reduzido ele fica pesado demais. Tente um trecho mais curto.",
+      tooLarge: "O arquivo pode ter até 20 MB.",
+      type: "Use uma imagem, um GIF ou um vídeo curto.",
+      unreadable: "Não consegui ler esse arquivo. Tente outro.",
+      noGif: "GIFs e vídeos não podem virar um estado aqui. Envie uma imagem.",
+      noModel: "Nenhum modelo de vídeo anima uma foto agora.",
+    },
     /** A central de Reuniões (docs/adr/doug-0127-meetings-hub.md). */
     meetingHub: {
       attendeeInvalid: "Um dos e-mails de convidados não é válido.",
@@ -18408,6 +18418,7 @@ export const ptBRRest = {
     server: "Endereço do servidor",
     serverHelp: "Cole no app que vai se conectar.",
     serverCopied: "Endereço copiado",
+    quick: "Passo a passo do seu app",
     empty: "Conecte o Claude ou outro app e peça tarefas aos agentes sem sair dele.",
     emptyTitle: "Chame seus agentes de onde você já trabalha",
     connected: "Conectados",
@@ -18534,7 +18545,7 @@ export const ptBRRest = {
       },
       claudeCode: {
         step1: "Rode no terminal:",
-        step2: "No Claude Code, digite <code>/mcp</code>, escolha agentes e Authenticate.",
+        step2: "No Claude Code, digite <code>/mcp</code>, escolha doug e Authenticate.",
         scope: "Ele fica disponível em todas as pastas. Para só a pasta atual, tire <code>--scope user</code>.",
       },
       cursor: {
@@ -18548,6 +18559,14 @@ export const ptBRRest = {
       },
       codex: {
         step: "Rode no terminal. O Codex abre a página para você entrar:",
+      },
+      /** T3 Code runs Claude Code and Codex, and their threads use the MCP servers those CLIs have on its computer. */
+      t3code: {
+        lead: "O T3 Code usa os servidores MCP do Claude Code e do Codex do computador onde ele roda. Adicione o DougBot neles, no terminal desse computador.",
+        claude: "Para as conversas com o Claude, rode:",
+        signIn: "Depois abra o <code>claude</code>, digite <code>/mcp</code>, escolha doug e Authenticate.",
+        codex: "Para as conversas com o Codex, rode o comando abaixo. O Codex abre a página para você entrar:",
+        thread: "Abra uma conversa nova no T3 Code. As ferramentas do DougBot já estão nela.",
       },
       copilotIdes: {
         config: "Nas configurações do GitHub Copilot no IDE, abra o <code>mcp.json</code> e cole:",
@@ -18663,7 +18682,7 @@ export const ptBRRest = {
       error: {
         app_desconhecido: "Não reconhecemos este app",
         app_desconhecidoText:
-          "O app guardou um registro que não vale mais. Apague a conexão salva nele e conecte de novo. No Claude Code, digite /mcp, escolha agentes e Clear authentication. No Cursor, saia do servidor agentes em Configurações\u00a0›\u00a0MCP.",
+          "O app guardou um registro que não vale mais. Apague a conexão salva nele e conecte de novo. No Claude Code, digite /mcp, escolha doug e Clear authentication. No Cursor, saia do servidor doug em Configurações\u00a0›\u00a0MCP.",
         endereco_de_retorno: "Endereço de retorno não registrado",
         endereco_de_retornoText:
           "Este app pediu para voltar a um endereço que ele não registrou. Por segurança, paramos aqui.",
@@ -22059,6 +22078,7 @@ export const ptBRRest = {
     task: "Tarefa #{{number}}",
     send: "Subir para aprovação",
     sendToClient: "Subir para aprovação cliente",
+    inPortalForApproval: "Está no portal para aprovação",
     readiness: {
       title: "Pronto para o cliente",
       ready: "Tudo pronto para subir ao cliente",
@@ -26956,6 +26976,44 @@ export const ptBRRest = {
       useBot: "Usar avatar do DougBot",
       saved: "Foto do agente atualizada.",
       removed: "O agente voltou ao avatar do DougBot.",
+    },
+    studio: {
+      open: "Criar com IA",
+      title: "Foto feita com IA",
+      description: "Escolha um estilo e o retrato sai do nome e da função do agente. Depois dê vida a ele. Pago com créditos da Doug Wallet.",
+      off: "A geração paga com créditos não está disponível.",
+      portrait: "Retrato",
+      noModel: "O Muse Images 1.0 não está disponível agora.",
+      style: "Estilo",
+      styles: {
+        realistic: "Realista",
+        animated: "Pixar 3D",
+        bot: "Bot",
+        pixel: "Pixel",
+      },
+      details: "Algum detalhe? (opcional)",
+      example: "Ex.: óculos redondos, cabelo cacheado",
+      draw: "Gerar retrato · {{credits}} créditos",
+      use: "Usar como foto",
+      used: "Foto trocada.",
+      making: "Gerando…",
+      failed: "Falhou",
+      moods: "Animações",
+      moodsHelp: "Um GIF leve para cada estado, que aparece no lugar da foto.",
+      needPhoto: "Escolha um retrato ou envie uma foto para animar.",
+      make: "Gerar",
+      redo: "Refazer",
+      animate: "Animar · {{credits}} créditos",
+      still: "Voltar à foto parada",
+      upload: "Enviar",
+      uploadHelp: "Envie uma imagem, GIF ou vídeo curto para cada estado, que aparece no lugar da foto.",
+      tooBig: "O arquivo pode ter até 20 MB.",
+      mood: {
+        idle: "Disponível",
+        working: "Trabalhando",
+        waiting: "Esperando você",
+        sleeping: "Dormindo",
+      },
     },
     label: "Foto",
     change: "Trocar foto",

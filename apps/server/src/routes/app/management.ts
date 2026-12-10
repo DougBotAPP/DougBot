@@ -131,6 +131,7 @@ import {
   Model,
   ModelTier,
   PendingReturn,
+  PhotoMoods,
   ProviderId,
   Role,
   StartChoice,
@@ -412,6 +413,7 @@ const AgentDetail = z
       description:
         "Its real photo (`/api/app/organizations/{orgId}/agents/{agentId}/photo/{file}`); null: the drawn look.",
     }),
+    photoMoods: PhotoMoods.nullable().optional(),
     mediaReplies: z.boolean().openapi({
       description:
         "It may send a sticker or a GIF (ADR 0091): when someone asks for one, and after a light reply as often as the workspace's `agentMedia` allows.",
