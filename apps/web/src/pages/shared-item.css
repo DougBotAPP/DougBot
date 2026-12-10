@@ -1,0 +1,138 @@
+/*
+ * A shared bot's or skill's page (docs/adr/doug-0114-marketplace-bots-skills.md, addendum 2026-12-10), in the sign-in's
+ * column: what it is, its instructions, what it comes with, and the way in. Tokens only, so both themes follow.
+ */
+.share {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.share--loading {
+  align-items: center;
+  padding-top: 48px;
+}
+.share__kind {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+/* The face over the name, never beside it: a long name wraps across the whole column (a face never owns a column). */
+.share__head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+.share__name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.share__tile {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--sunken);
+  color: var(--fg);
+}
+.share__facts,
+.share__note,
+.share__trust {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.share__summary {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.share__section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: var(--card-pad, 16px);
+  border-radius: var(--radius-section);
+  background: var(--surface-raised);
+  box-shadow: var(--card-shadow);
+}
+.share__label {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.share__text {
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.share__more {
+  align-self: flex-start;
+  min-height: var(--touch-target, 44px);
+  font-size: 14px;
+}
+.share__skills {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.share__skills li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.share__skill-name {
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.share__skill-desc {
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.share__cta {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+.share__error {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--danger, var(--fg));
+}
+/* "Seu DougBot está em outro servidor?": the address beside its button, stacked on a phone. */
+.share__other {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.share__server {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+.share__server > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+@media (max-width: 420px) {
+  .share__server {
+    flex-direction: column;
+  }
+}
+.share__report {
+  color: var(--muted);
+  font-size: 13px;
+}

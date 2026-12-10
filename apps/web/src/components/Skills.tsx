@@ -103,6 +103,7 @@ import { HouseLine } from "@/components/HouseTexts";
 import { LoadingLine, LoadingList, useStepText } from "@/components/Loading";
 import { MarketplaceOriginChip, SkillMarketplaceOrigin } from "@/components/marketplace/OriginBanner";
 import { PublishMarketplaceDialog } from "@/components/marketplace/PublishMarketplaceDialog";
+import { useCopyShareLink } from "@/components/marketplace/ShareLink";
 import { useMarketplaceWords } from "@/components/marketplace/words";
 import { ForWhom, type OwnerTab, OwnerTabs } from "@/components/OwnerScope";
 import { useOrg } from "@/components/org-context";
@@ -1710,6 +1711,7 @@ export function SkillSheet({
   const [editing, setEditing] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const share = useCopyShareLink();
   const marketplace = useMarketplaceWords();
   const s = skill.data;
   const via = s ? skillSourceViaText(t, s) : null;
@@ -1745,6 +1747,11 @@ export function SkillSheet({
               {canPublishSkill && !editing && (
                 <Button variant="link" onClick={() => setPublishing(true)}>
                   {marketplace.publishing.fromSkillButton}
+                </Button>
+              )}
+              {canPublishSkill && !editing && (
+                <Button variant="link" loading={share.pending} onClick={() => share.copy({ skillId: s.id })}>
+                  {marketplace.share.copy}
                 </Button>
               )}
               {manages && (

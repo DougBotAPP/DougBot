@@ -58,6 +58,10 @@ export interface MarketplaceFeedSubmissionState {
   note: string | null;
   sentAt: string;
   checkedAt: string;
+  /** Sent for the listing's public link alone, not the catalog (doug-0151 addendum 2026-12-10). */
+  unlisted?: boolean;
+  /** The link's id on the feed's site, once it has one. */
+  shareId?: string | null;
 }
 
 export const marketplaceListings = pgTable(
@@ -92,6 +96,11 @@ export const marketplaceListings = pgTable(
     feedKey: text(),
     /** Where its last submission to the feed stands. */
     feedSubmission: jsonb().$type<MarketplaceFeedSubmissionState | null>(),
+    /**
+     * The listing's public link (doug-0114 addendum 2026-12-10): `<PUBLIC_URL>/s/<shareId>` shows it to anyone and lets
+     * any signed-in person add it to a workspace of theirs. Null while it isn't shared; a new one is drawn after a revoke.
+     */
+    shareId: text(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
@@ -99,6 +108,7 @@ export const marketplaceListings = pgTable(
     uniqueIndex("marketplace_listings_org_kind_slug").on(t.orgId, t.kind, t.slug),
     index("marketplace_listings_org_idx").on(t.orgId),
     index("marketplace_listings_public_idx").on(t.visibility, t.kind),
+    uniqueIndex("marketplace_listings_share_id").on(t.shareId),
   ],
 );
 

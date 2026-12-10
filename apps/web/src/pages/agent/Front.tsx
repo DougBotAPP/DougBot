@@ -51,6 +51,7 @@ import { ModelPickerDialog } from "@/components/ai/ModelPicker";
 import { useOpenComputer } from "@/components/computer/open";
 import { HouseAwayAlert } from "@/components/HouseTexts";
 import { PublishMarketplaceDialog } from "@/components/marketplace/PublishMarketplaceDialog";
+import { useCopyShareLink } from "@/components/marketplace/ShareLink";
 import { useMarketplaceWords } from "@/components/marketplace/words";
 import { NoAiChip } from "@/components/NoAi";
 import { useOrg } from "@/components/org-context";
@@ -114,6 +115,7 @@ function AgentFrontFull({
   const marketplace = useMarketplaceWords();
   const [publishing, setPublishing] = useState(false);
   const [usingIn, setUsingIn] = useState(false);
+  const share = useCopyShareLink();
   const canPublish =
     !isRightHand(agent) && !agent.houseInstructions && seesDetails(agent) && !org.hiddenTools?.includes("marketplace");
   // Per agent (ADR 0085 addendum of 2026-11-17): "Editar agentes" reaches only some agents.
@@ -181,6 +183,11 @@ function AgentFrontFull({
       {!unified && canPublish && (
         <MenuItem icon="sparkle" onSelect={() => setPublishing(true)}>
           {marketplace.publishing.fromBotButton}
+        </MenuItem>
+      )}
+      {canPublish && (
+        <MenuItem icon="link" onSelect={() => share.copy({ agentId: agent.id })}>
+          {marketplace.share.copy}
         </MenuItem>
       )}
       {unified && viewer === "admin" && !rightHand && (
