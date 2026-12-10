@@ -987,6 +987,8 @@
     "sessionNewWith": "Neue Sitzung mit {{name}}",
     "sessionAlreadyNew": "Diese Sitzung ist schon neu",
     "sessionClose": "Diese Sitzung schließen und zur vorherigen zurückkehren",
+    "sessionCloseTab": "Tab schließen",
+    "sessionsTabs": "Sitzungen",
     "sessions": "Andere Sitzungen",
     "sessionUntitled": "Sitzung ohne Titel",
     "sessionFirst": "Unterhaltung",

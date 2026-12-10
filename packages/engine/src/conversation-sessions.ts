@@ -499,8 +499,14 @@ export async function sessionMessages(
   return withReceipts(db, orgId, rows);
 }
 
-/** The stretches an earlier session holds: its own and the ones it carries, oldest first (it has an end). */
+/**
+ * The stretches an earlier session holds: its own and the ones it carries, oldest first (it has an end). A session
+ * nothing was said in adds no stretch of its own: going back and forth between two tabs would otherwise fill
+ * `SPANS_MAX` with empty stretches and drop the conversation's first ones, and an empty new tab reopened would carry an
+ * empty stretch and stop reading as new (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-12-10).
+ */
 function stretchesOf(session: ConversationSession, late: readonly string[]): SessionSpan[] {
+  if (session.messages === 0 && late.length === 0) return [...session.spans];
   return [
     ...session.spans,
     ownSpan(session.startedAt, session.endedAt ?? new Date().toISOString(), session.heldRunIds, late),

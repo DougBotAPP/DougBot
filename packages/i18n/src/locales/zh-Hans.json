@@ -962,6 +962,8 @@
     "sessionNewWith": "与 {{name}} 的新会话",
     "sessionAlreadyNew": "这个会话已经是新的",
     "sessionClose": "关闭此会话并返回上一个会话",
+    "sessionCloseTab": "关闭标签页",
+    "sessionsTabs": "会话",
     "sessions": "其他会话",
     "sessionUntitled": "无标题会话",
     "sessionFirst": "对话",

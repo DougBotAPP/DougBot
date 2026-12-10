@@ -1586,6 +1586,34 @@ function ChannelView({
       })
       .catch(() => setOlderState("error"));
   };
+  // A tab gone back to (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-12-10): what it carries may be older
+  // than the latest page when the other tabs said more than a page since. Its own messages are read once and put among
+  // the older ones, so it never opens without its conversation.
+  const carriedFor = useRef<string | null>(null);
+  const oldestLoaded = older[0]?.createdAt ?? channelMessages.data?.[0]?.createdAt ?? null;
+  const pageFull = (channelMessages.data?.length ?? 0) >= MESSAGES_PAGE;
+  useEffect(() => {
+    const sessionId = session?.id;
+    if (thread || !sessionId || !session?.spans.length || !api.sessions || !pageFull || !sessionFloor) return;
+    if (!oldestLoaded || oldestLoaded <= sessionFloor || carriedFor.current === sessionId) return;
+    carriedFor.current = sessionId;
+    api.sessions
+      .messages(org.id, channel.id, sessionId)
+      .then(({ messages: carried }) =>
+        setOlder((prev) => {
+          const page = channelMessages.data ?? [];
+          const known = new Set([...prev, ...page].map((m) => m.id));
+          // Older than the latest page only: the page itself holds everything after its first message.
+          const pageStart = page[0]?.createdAt ?? "";
+          const missing = carried.filter((m) => !known.has(m.id) && (!pageStart || m.createdAt < pageStart));
+          if (missing.length === 0) return prev;
+          return [...prev, ...missing].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+        }),
+      )
+      .catch(() => {
+        carriedFor.current = null;
+      });
+  }, [thread, session, api.sessions, pageFull, sessionFloor, oldestLoaded, org.id, channel.id, channelMessages.data]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when older rows were prepended
   useLayoutEffect(() => {
     const el = scroller.current;

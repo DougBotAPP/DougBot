@@ -957,6 +957,8 @@
     "sessionNewWith": "{{name}}との新しいセッション",
     "sessionAlreadyNew": "このセッションはすでに新しいものです",
     "sessionClose": "このセッションを閉じて前のセッションに戻る",
+    "sessionCloseTab": "タブを閉じる",
+    "sessionsTabs": "セッション",
     "sessions": "ほかのセッション",
     "sessionUntitled": "無題のセッション",
     "sessionFirst": "会話",

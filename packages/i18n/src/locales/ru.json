@@ -1049,6 +1049,8 @@
     "sessionNewWith": "Новая сессия с {{name}}",
     "sessionAlreadyNew": "Эта сессия уже новая",
     "sessionClose": "Закрыть эту сессию и вернуться к предыдущей",
+    "sessionCloseTab": "Закрыть вкладку",
+    "sessionsTabs": "Сессии",
     "sessions": "Другие сессии",
     "sessionUntitled": "Сессия без названия",
     "sessionFirst": "Беседа",

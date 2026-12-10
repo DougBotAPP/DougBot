@@ -1021,6 +1021,8 @@
     "sessionNewWith": "Nuova sessione con {{name}}",
     "sessionAlreadyNew": "Questa sessione è già nuova",
     "sessionClose": "Chiudi questa sessione e torna alla precedente",
+    "sessionCloseTab": "Chiudi scheda",
+    "sessionsTabs": "Sessioni",
     "sessions": "Altre sessioni",
     "sessionUntitled": "Sessione senza titolo",
     "sessionFirst": "Conversazione",
