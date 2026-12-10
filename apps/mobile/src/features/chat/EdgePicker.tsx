@@ -40,6 +40,7 @@ import {
   pushedSize,
   pushStarts,
   revealOf,
+  SLIDE_OPEN,
   SPRING_CLOSE_W,
   SPRING_H,
   SPRING_POS,
@@ -133,6 +134,8 @@ export function EdgePicker({
   const active = useSharedValue(0);
   // A tap that opened the pill: the wheel's own tap leaves it alone.
   const tapOpened = useSharedValue(0);
+  // A slide along the edge that opened the pill: the wheel turns from the first update.
+  const slid = useSharedValue(0);
   useEffect(() => {
     topSV.value = top;
     composerSV.value = composer;
@@ -270,6 +273,7 @@ export function EdgePicker({
       if (!touch) return;
       active.value = 0;
       tapOpened.value = 0;
+      slid.value = 0;
       startX.value = touch.absoluteX;
       minX.value = touch.absoluteX;
       startY.value = touch.absoluteY;
@@ -300,8 +304,11 @@ export function EdgePicker({
       if (isOpen.value) {
         if (Math.abs(dx) > 6 || Math.abs(dy) > 6) manager.activate();
       } else if (dx < -6 && -dx > Math.abs(dy)) manager.activate();
-      else if (Math.abs(dy) > 12 || dx > 10) {
-        // Not a pull and not a tap: the bump goes back into the edge.
+      else if (Math.abs(dy) >= SLIDE_OPEN && Math.abs(dy) > Math.abs(dx)) {
+        slid.value = 1;
+        manager.activate();
+      } else if (dx > 10) {
+        // Away from the screen: no pull, no slide and no tap, the bump goes back into the edge.
         if (phase.value === PULL) {
           phase.value = NONE;
           scheduleOnRN(close);
@@ -315,6 +322,17 @@ export function EdgePicker({
     .onUpdate((e) => {
       const x = e.absoluteX;
       const y = e.absoluteY;
+      if (phase.value === PULL && slid.value) {
+        // Slid along the edge: open where the finger is and turn from here, the same finger.
+        slid.value = 0;
+        phase.value = TURN;
+        startY.value = y;
+        lastY.value = y;
+        startPos.value = pos.value;
+        minX.value = x;
+        openNow();
+        return;
+      }
       if (phase.value === PULL) {
         const pull = Math.max(0, startX.value - x);
         const size = pulledSize(pull);

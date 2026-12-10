@@ -16,6 +16,11 @@ export const PUSH_CLOSE = 40;
 /** The pull opens early when the finger already turns the wheel: this far out, and this far up or down. */
 export const PULL_EARLY = 14;
 export const TURN_EARLY = 18;
+/**
+ * A touch on the handle that slides up or down this far, more than sideways, opens the pill and turns it with the
+ * same finger. The system's back only answers a swipe inward, so a slide along the edge opens it on any phone.
+ */
+export const SLIDE_OPEN = 10;
 /** A push back starts once the finger went this far right of its leftmost point, mostly sideways. */
 export const PUSH_START = 14;
 /** The pill closes this long after the finger lifts (a push back closes it at once). */
