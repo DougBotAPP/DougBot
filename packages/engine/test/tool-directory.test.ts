@@ -13,7 +13,7 @@ import {
   type ToolContext,
   type ToolDefinition,
 } from "../src";
-import { deferrableGroups } from "../src/tools/directory";
+import { deferrableGroups, isCore } from "../src/tools/directory";
 import { workspaceActionTool } from "../src/workspace-actions";
 import { type Fixture, setup } from "./fixtures";
 
@@ -415,5 +415,7 @@ test("a search for a WhatsApp number's agent finds the right hand's workspace_ac
   const action = workspaceActionTool({ cardsLeft: async () => null, hopOf: async () => 0 });
   // The word itself must match: "agent" alone matches half the catalog.
   expect(rankTools([action], "", "whatsapp").map((t) => t.name)).toEqual(["workspace_action"]);
-  expect(deferrableGroups([action])[0]?.label).toContain("WhatsApp");
+  // And it is in hand from the first turn, never behind the tool-groups judge.
+  expect(isCore(action)).toBe(true);
+  expect(deferrableGroups([action])).toEqual([]);
 });
