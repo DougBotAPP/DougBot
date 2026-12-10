@@ -65,8 +65,17 @@ export COMPOSE_PROJECT_NAME COMPOSE_FILE COMPOSE_PATH_SEPARATOR
 main_file=${files%%,*}
 mkdir -p "$STATE"
 
-# Every core service except this one and the meeting sidecars (updated in their own idle-only pass, doug-0126).
-services() { docker compose config --services | grep -vxE 'updater|meeting-bot|meeting-egress'; }
+# Every core service except this one, the meeting sidecars (updated in their own idle-only pass, doug-0126) and the
+# WhatsApp gateway (its own pass below).
+services() { docker compose config --services | grep -vxE 'updater|meeting-bot|meeting-egress|whatsapp|whatsapp-db'; }
+
+# The WhatsApp gateway, on in every install (docs/adr/doug-0001-whatsapp-numbers.md, addendum 2026-12-10), comes up
+# after the app in a pass of its own: a gateway that doesn't start never sends the app back to the version before.
+update_whatsapp() {
+  if ! docker compose config --services | grep -qx whatsapp; then return 0; fi
+  docker compose up --detach whatsapp >/dev/null 2>&1 ||
+    say "the WhatsApp gateway didn't start, the app stays on the new version: docker compose logs whatsapp"
+}
 
 # Meeting sidecars update in a separate non-blocking pass only when idle (0 active calls), never rolling back `dougbot`.
 update_meetings() {
@@ -109,19 +118,28 @@ hold_for_restart() {
   say "agents still at work after $((HOLD_MAX / 60)) minutes, swapping now"
 }
 
-# The new compose file in place of the old, kept only when Compose reads it.
+# The new compose file in place of the old, kept only when Compose reads it. It is downloaded into this service's own
+# volume and written over the old file in place, so the file keeps its owner and mode: the directory is often a
+# person's, not root's, and a file there is written only with DAC_OVERRIDE (the compose file's cap_add).
 fresh_compose() {
   if [ "$(lower "$COMPOSE_URL")" = off ]; then return 0; fi
-  if ! wget -q -T 30 -O "$main_file.new" "$COMPOSE_URL" || ! grep -q '^services:' "$main_file.new"; then
-    rm -f "$main_file.new"
+  fresh=$STATE/compose.new
+  if ! wget -q -T 30 -O "$fresh" "$COMPOSE_URL" || ! grep -q '^services:' "$fresh"; then
+    rm -f "$fresh"
     say "couldn't download the compose file from $COMPOSE_URL, keeping this one"
     return 0
   fi
-  if cmp -s "$main_file.new" "$main_file"; then
-    rm -f "$main_file.new"
+  if cmp -s "$fresh" "$main_file"; then
+    rm -f "$fresh"
     return 0
   fi
-  mv "$main_file.new" "$main_file"
+  if ! cat "$fresh" >"$main_file" 2>/dev/null; then
+    rm -f "$fresh"
+    cat "$STATE/compose.previous" >"$main_file" 2>/dev/null
+    say "couldn't write the new compose file over $main_file, keeping this one: download it there by hand from $COMPOSE_URL and run docker compose up -d"
+    return 0
+  fi
+  rm -f "$fresh"
   if ! docker compose config --quiet; then
     cp "$STATE/compose.previous" "$main_file"
     say "the new compose file doesn't read with this .env, keeping the one before"
@@ -163,6 +181,7 @@ update() {
   if docker compose up --detach --remove-orphans --wait --wait-timeout 150 $(services); then
     rm -f "$STATE/skip"
     say "updated to $(short "$new")"
+    update_whatsapp
     update_meetings
     if ! cmp -s "$STATE/compose.previous" "$main_file"; then swap_self; fi
     return

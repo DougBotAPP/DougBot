@@ -7,14 +7,24 @@ import {
   OPEN_H,
   OPEN_W,
   PICK_AFTER_MS,
+  PILL_AT,
   PULL_OPEN,
   PUSH_CLOSE,
   pillCenter,
+  pillHome,
   pulledSize,
   pullOpens,
   pushedSize,
   pushStarts,
   revealOf,
+  SCREEN_OPEN,
+  SLIDE_OPEN,
+  SPRING_H,
+  SPRING_W,
+  STEP,
+  SWITCH_IN_MS,
+  screenSwipeFails,
+  screenSwipeOpens,
   settleAt,
   TAP_HOLD_MS,
   TOUCH_BUMP,
@@ -107,12 +117,40 @@ test("the wheel's agents keep one order: the right hand first, hidden ones left 
   expect(order).toEqual(["doug", "a", "c"]);
 });
 
-test("the picked conversation opens almost at once, before the pill is back in the edge", () => {
-  expect(PICK_AFTER_MS).toBeLessThanOrEqual(120);
+test("the pill opens and closes at a pace the eye follows, and the pick lands before it is back in the edge", () => {
+  // The owner's test of 10 December 2026: the prototype's pace read as a flash, and it closed before the name was read.
+  expect(SPRING_W.stiffness).toBeLessThanOrEqual(260);
+  expect(SPRING_H.stiffness).toBeLessThanOrEqual(160);
+  expect(CLOSE_BUMP_MS).toBeGreaterThanOrEqual(220);
+  expect(CLOSE_AFTER_MS).toBeGreaterThanOrEqual(1400);
   expect(PICK_AFTER_MS).toBeLessThan(CLOSE_BUMP_MS);
-  expect(CLOSE_AFTER_MS).toBeLessThanOrEqual(1000);
+  expect(SWITCH_IN_MS).toBeGreaterThanOrEqual(200);
+  expect(SWITCH_IN_MS).toBeLessThanOrEqual(400);
+});
+
+test("the pill opens a little above the middle, wherever the finger is, and whole between the bar and the composer", () => {
+  expect(pillHome(100, 800)).toBeCloseTo(100 + 700 * PILL_AT);
+  expect(PILL_AT).toBeLessThan(0.5);
+  expect(pillHome(100, 250)).toBe(175);
+});
+
+test("a swipe to the left anywhere over the conversation opens the pill; a scroll or a swipe right is someone else's", () => {
+  expect(screenSwipeOpens(-SCREEN_OPEN, 0)).toBe(true);
+  expect(screenSwipeOpens(-SCREEN_OPEN, SCREEN_OPEN)).toBe(false);
+  expect(screenSwipeOpens(-(SCREEN_OPEN - 1), 0)).toBe(false);
+  expect(screenSwipeOpens(SCREEN_OPEN, 0)).toBe(false);
+  expect(screenSwipeFails(0, 15)).toBe(true);
+  expect(screenSwipeFails(11, 0)).toBe(true);
+  expect(screenSwipeFails(-10, 4)).toBe(false);
+  // Past the touch slop a scroller inside a message (8 to 10 points) takes the touch first.
+  expect(SCREEN_OPEN).toBeGreaterThan(10);
 });
 
 test("a tap on the edge's handle opens the pill and holds it longer than a let-go does, for the next touch to turn it", () => {
   expect(TAP_HOLD_MS).toBeGreaterThanOrEqual(3 * CLOSE_AFTER_MS);
+});
+
+test("a slide along the edge opens the pill before a scroll would start, and before the wheel's first step", () => {
+  expect(SLIDE_OPEN).toBeGreaterThan(6);
+  expect(SLIDE_OPEN).toBeLessThan(STEP / 2);
 });

@@ -29,6 +29,7 @@ import { cardPlace, NO_PERSON_READS } from "./consultations";
 import { ownWords } from "./context/learn";
 import { continueRun } from "./continue-run";
 import { deleteCredential, listCredentials } from "./credentials";
+import { publishDelivery } from "./delivery";
 import { personAgentDmKey } from "./dms";
 import { queueInvitationEmail } from "./email";
 import {
@@ -47,6 +48,7 @@ import { getOrgSettings, updateChannel, updateOrgSettings } from "./management";
 import { AVAILABILITIES, type Availability, setMyStatus } from "./member-status";
 import { getMessage, insertMessage, messageView } from "./messages";
 import { NOTICE_CATEGORIES, type NoticeCategory, noticePrefsView, setNoticePref } from "./notice-prefs";
+import type { Notice } from "./notices";
 import { notify, resolveNotifications } from "./notifications";
 import {
   announceMembers,
@@ -85,6 +87,7 @@ import {
   setRowHolders,
   updateRole,
 } from "./roles";
+import { deliverNoticeToRun } from "./run-resume";
 import { bodyCode } from "./run-tools";
 import { AgentHeldError, OrgDeletingError, OrgPausedError } from "./standing";
 import { rankTools } from "./tools/directory";
@@ -1114,6 +1117,13 @@ async function seesChannel(
   return Boolean(seat);
 }
 
+/**
+ * #general is where every new member lands (`joinOrganization`) and how the workspace is found by its computer: it
+ * can't be archived, deleted or renamed (`archiveChannel`, `deleteChannel`). Said before a card is posted.
+ */
+const GENERAL_STAYS = (done: "archived" | "deleted") =>
+  `#general can't be ${done}: every new member joins it. Post no card for it; tell the person so. To keep it out of the way, they can mute it.`;
+
 /** Archives or brings back, the other one undoing it. */
 async function setArchived(deps: ActionDeps, actorId: string, orgId: string, id: string, archived: boolean) {
   if (archived) await archiveChannel(deps.db, actorId, orgId, id, deps);
@@ -1157,6 +1167,8 @@ const archiveChannelAction: WorkspaceAction = {
     }
     const channel = await channelNamed(ctx, person, name);
     if (typeof channel === "string") return channel;
+    // Refused here, never on the card: `archiveChannel` refuses it at Aplicar, so a card would never apply (#505).
+    if (channel.name === "general") return GENERAL_STAYS("archived");
     const words: Record<string, string> = { channel: channel.name };
     return { input: { channelId: channel.id, back: false }, words };
   },
@@ -1272,6 +1284,7 @@ const deleteChannelAction: WorkspaceAction = {
   async resolve(ctx, person, input) {
     const channel = await channelNamed(ctx, person, str(input.channel));
     if (typeof channel === "string") return channel;
+    if (channel.name === "general") return GENERAL_STAYS("deleted");
     return { input: { channelId: channel.id }, words: { channel: channel.name } };
   },
   async run(deps, actorId, orgId, input) {
@@ -2612,6 +2625,31 @@ async function announceCard(
   });
 }
 
+/** An agent-only line in the card's conversation, read by its agent next time (it wakes nothing). */
+async function tellCardRefused(
+  deps: ActionDeps,
+  message: { orgId: string; agentRunId: string | null; id: string },
+  action: string,
+  userId: string,
+  why: string,
+) {
+  if (!message.agentRunId) return;
+  const [run] = await deps.db
+    .select()
+    .from(agentRuns)
+    .where(and(eq(agentRuns.orgId, message.orgId), eq(agentRuns.id, message.agentRunId)));
+  if (!run) return;
+  const [person] = await deps.db.select({ name: users.name }).from(users).where(eq(users.id, userId));
+  const notice: Notice = {
+    kind: "proposal_result",
+    from: `Your ${action} card`,
+    text: `${person?.name ?? "A person"} pressed Aplicar and the app refused it: ${why.replace(/\.?$/, ".")} Nothing changed. Don't post that card again; if they ask, say why it can't be done.`,
+    refs: { messageId: message.id, runId: run.id },
+  };
+  const delivered = await deps.db.transaction((tx) => deliverNoticeToRun(tx, run, notice, { wake: false }));
+  await publishDelivery(deps.pubsub, delivered).catch(() => {});
+}
+
 /**
  * Aplicar or Descartar on the card, as whoever clicks: Aplicar runs the action with their permissions (the engine call
  * refuses what they can't do) and puts its receipt, with Undo, on the card; Descartar is for the person it was for or
@@ -2731,6 +2769,11 @@ export async function decideWorkspaceAction(
         .returning({ id: messages.id });
       if (row) await announceCard(deps, found.message, { ...found.card, params: { ...found.card.params, ...patch } });
     }
+    // The change itself can't be made (not who clicked: a refusal of theirs sends the card on). Its agent hears why,
+    // so it doesn't post the same card again (#505).
+    const impossible =
+      decision === "apply" && !patch && (error instanceof ValidationError || error instanceof NotFoundError);
+    if (impossible) await tellCardRefused(deps, found.message, a.id, userId, error.message).catch(() => {});
     throw error;
   });
   await events.flush();

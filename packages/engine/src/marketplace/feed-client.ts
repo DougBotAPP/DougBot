@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { and, type Database, eq, isNotNull, notInArray, schema, sql } from "@dougbot/db";
+import { and, asc, type Database, eq, isNotNull, lt, notInArray, schema, sql } from "@dougbot/db";
 import { recordAudit } from "../audit";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { can, requirePermission } from "../organizations";
@@ -9,16 +9,22 @@ import {
   MARKETPLACE_FEED_PATH,
   type MarketplaceFeedBody,
   type MarketplaceFeedContent,
+  type MarketplaceFeedItem,
   openFeed,
+  openFeedLink,
 } from "./feed";
 import {
   buildFeedBody,
   type FeedReview,
   type FeedSubmissionStatus,
+  feedLinkBody,
   feedSubmissionStatus,
   receiveFeedSubmission,
+  reportFeedItem,
+  withdrawOwnFeedItem,
 } from "./feed-serve";
 import { isBotPayload, isSkillPayload, type MarketplaceDeps, UUID_RE } from "./service";
+import { SHARE_ID_PATTERN } from "./share-id";
 import { runMarketplaceFeedItemSync } from "./sync";
 
 /**
@@ -122,6 +128,7 @@ export async function refreshMarketplaceFeed(
   if (claimed.revision === body.revision) {
     await db.update(state).set({ fetchedAt: now, issuedAt, lastError: null }).where(eq(state.id, 1));
     await checkSubmissions(db, source, now);
+    await refreshSharedFeedItems(deps, source, now);
     return { outcome: "unchanged", items: body.items.length };
   }
 
@@ -133,8 +140,9 @@ export async function refreshMarketplaceFeed(
       ),
     );
     const ids = body.items.map((i) => i.id);
-    if (ids.length > 0) await tx.delete(remote).where(notInArray(remote.id, ids));
-    else await tx.delete(remote);
+    // What came through a link alone isn't in the feed: it is read again by itself (`refreshSharedFeedItems`).
+    const listed = eq(remote.unlisted, false);
+    await tx.delete(remote).where(ids.length > 0 ? and(listed, notInArray(remote.id, ids)) : listed);
     for (const item of body.items) {
       const values = {
         kind: item.kind,
@@ -151,6 +159,7 @@ export async function refreshMarketplaceFeed(
         releaseHash: item.releaseHash,
         publishedAt: new Date(item.publishedAt),
         fetchedAt: now,
+        unlisted: false,
       };
       await tx
         .insert(remote)
@@ -171,7 +180,170 @@ export async function refreshMarketplaceFeed(
     synced += res.syncedAgents + res.syncedSkills;
   }
   await checkSubmissions(db, source, now);
+  synced += await refreshSharedFeedItems(deps, source, now);
   return { outcome: "updated", items: body.items.length, synced };
+}
+
+/** Link items read again at most this many per read of the feed, the oldest first. */
+const SHARED_ITEMS_PER_READ = 100;
+
+/**
+ * One item through its public link (docs/adr/doug-0151-marketplace-feed.md, addendum 2026-12-10), checked with the
+ * feed's key: listed or not. Null for a link that is wrong or withdrawn; throws `FeedError` when the feed can't be
+ * read or answers wrongly.
+ */
+export async function fetchSharedFeedItem(
+  db: Database,
+  source: MarketplaceFeedSource,
+  shareId: string,
+  now = new Date(),
+): Promise<{ item: MarketplaceFeedItem; unlisted: boolean } | null> {
+  if (!SHARE_ID_PATTERN.test(shareId)) return null;
+  if (source.kind === "local") {
+    const body = await feedLinkBody(db, shareId, now);
+    return body ? { item: body.item, unlisted: body.unlisted } : null;
+  }
+  let res: Response;
+  try {
+    res = await (source.fetch ?? fetch)(`${source.url}/api${MARKETPLACE_FEED_PATH}/links/${shareId}`, {
+      headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(FEED_TIMEOUT_MS),
+    });
+  } catch {
+    throw new FeedError("unreachable");
+  }
+  if (res.status === 404) return null;
+  if (!res.ok) throw new FeedError("unreachable");
+  const text = await res.text();
+  if (text.length > FEED_LIMITS.submissionBytes * 2) throw new FeedError("invalid");
+  let signed: unknown;
+  try {
+    signed = JSON.parse(text);
+  } catch {
+    throw new FeedError("invalid");
+  }
+  const body = openFeedLink(signed, source.publicKey, shareId);
+  return { item: body.item, unlisted: body.unlisted };
+}
+
+/**
+ * Keeps an item read through its link as this server's copy, so it can be added and kept up to date like any feed
+ * item. A copy the feed itself lists stays listed. Returns whether its version changed.
+ */
+export async function keepSharedFeedItem(
+  db: Database,
+  shared: { item: MarketplaceFeedItem; unlisted: boolean },
+  shareId: string,
+  now = new Date(),
+): Promise<boolean> {
+  const { item } = shared;
+  const [was] = await db
+    .select({ version: remote.version, releaseHash: remote.releaseHash })
+    .from(remote)
+    .where(eq(remote.id, item.id));
+  const values = {
+    kind: item.kind,
+    slug: item.slug,
+    name: item.name,
+    summary: item.summary,
+    description: item.description,
+    category: item.category,
+    tags: item.tags,
+    locale: item.locale,
+    authorName: item.authorName,
+    payload: item.payload,
+    version: item.version,
+    releaseHash: item.releaseHash,
+    publishedAt: new Date(item.publishedAt),
+    fetchedAt: now,
+    shareId,
+  };
+  await db
+    .insert(remote)
+    .values({ id: item.id, ...values, unlisted: true })
+    .onConflictDoUpdate({ target: remote.id, set: values });
+  return Boolean(was && (was.version !== item.version || was.releaseHash !== item.releaseHash));
+}
+
+/**
+ * The link items this server keeps, read again once per feed read: a new version reaches what was added from it with
+ * automatic updates, a withdrawn one leaves (what came from it reads its source removed). Never throws.
+ */
+export async function refreshSharedFeedItems(
+  deps: MarketplaceDeps,
+  source: MarketplaceFeedSource,
+  now = new Date(),
+): Promise<number> {
+  const { db } = deps;
+  const due = await db
+    .select({ id: remote.id, shareId: remote.shareId })
+    .from(remote)
+    .where(
+      and(
+        eq(remote.unlisted, true),
+        lt(remote.fetchedAt, new Date(now.getTime() - FEED_READ_EVERY_MS + FEED_RETRY_MS)),
+      ),
+    )
+    .orderBy(asc(remote.fetchedAt))
+    .limit(SHARED_ITEMS_PER_READ);
+  let synced = 0;
+  for (const row of due) {
+    try {
+      const shared = row.shareId ? await fetchSharedFeedItem(db, source, row.shareId, now) : null;
+      if (!shared || shared.item.id !== row.id) {
+        await db.delete(remote).where(and(eq(remote.id, row.id), eq(remote.unlisted, true)));
+        continue;
+      }
+      if (await keepSharedFeedItem(db, shared, row.shareId as string, now)) {
+        const res = await runMarketplaceFeedItemSync(deps, row.id);
+        synced += res.syncedAgents + res.syncedSkills;
+      }
+    } catch {
+      // The feed couldn't be read: asked again at the next read.
+    }
+  }
+  return synced;
+}
+
+/** Ends a listing's link on the feed's site, with its key. */
+export async function withdrawSharedFeedItem(db: Database, source: MarketplaceFeedSource, key: string): Promise<void> {
+  if (source.kind === "local") {
+    await withdrawOwnFeedItem(db, key);
+    return;
+  }
+  let res: Response;
+  try {
+    res = await (source.fetch ?? fetch)(`${source.url}/api${MARKETPLACE_FEED_PATH}/submissions/withdraw`, {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify({ key }),
+      signal: AbortSignal.timeout(FEED_TIMEOUT_MS),
+    });
+  } catch {
+    throw new ValidationError("The Marketplace couldn't be reached: try again later", "marketplace_feed.unreachable");
+  }
+  if (!res.ok && res.status !== 404) {
+    throw new ValidationError("The Marketplace couldn't be reached: try again later", "marketplace_feed.unreachable");
+  }
+}
+
+/** Tells the feed's site somebody reported an item from its page. False: the feed knows no such link. */
+export async function reportSharedFeedItem(
+  db: Database,
+  source: MarketplaceFeedSource,
+  shareId: string,
+): Promise<boolean> {
+  if (source.kind === "local") return reportFeedItem(db, shareId);
+  try {
+    const res = await (source.fetch ?? fetch)(`${source.url}/api${MARKETPLACE_FEED_PATH}/links/${shareId}/report`, {
+      method: "POST",
+      headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(FEED_TIMEOUT_MS),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
 }
 
 /** Makes the feed due now: the workers read it at their next look (after a review on the server that serves it). */
@@ -222,8 +394,19 @@ function statusOf(raw: unknown): FeedSubmissionStatus {
     itemId: typeof s.itemId === "string" ? s.itemId.slice(0, 64) : null,
     note: typeof s.note === "string" ? s.note.slice(0, 2000) : null,
     version: typeof s.version === "number" ? s.version : null,
+    shareId: typeof s.shareId === "string" && SHARE_ID_PATTERN.test(s.shareId) ? s.shareId : null,
   };
 }
+
+const EMPTY_SUBMISSION: schema.MarketplaceFeedSubmissionState = {
+  id: "",
+  state: "superseded",
+  version: 0,
+  itemId: null,
+  note: null,
+  sentAt: "",
+  checkedAt: "",
+};
 
 /** Listings whose submission waits for review hear how it went. */
 async function checkSubmissions(db: Database, source: MarketplaceFeedSource, now: Date) {
@@ -247,6 +430,7 @@ async function checkSubmissions(db: Database, source: MarketplaceFeedSource, now
             itemId: status.itemId,
             note: status.note,
             checkedAt: now.toISOString(),
+            ...(status.shareId ? { shareId: status.shareId } : {}),
           },
         })
         .where(eq(listings.id, row.id));
@@ -268,6 +452,7 @@ export async function submitListingToFeed(
   orgId: string,
   listingId: string,
   now = new Date(),
+  options: { unlisted?: boolean; shareId?: string | null } = {},
 ): Promise<schema.MarketplaceFeedSubmissionState> {
   const { db } = deps;
   if (!source) throw new ValidationError("This server reads no Marketplace feed", "marketplace_feed.off");
@@ -278,6 +463,8 @@ export async function submitListingToFeed(
     .from(listings)
     .where(and(eq(listings.id, listingId), eq(listings.orgId, orgId)));
   if (!listing) throw new NotFoundError("Marketplace listing not found");
+  // The job sends later versions only of what is on the feed: a link ended (no submission left) sends nothing.
+  if (!actorId && !listing.feedSubmission) return { ...EMPTY_SUBMISSION, sentAt: now.toISOString() };
   if (actorId && membership && !can(membership, "manage_agents") && listing.createdByUserId !== actorId) {
     throw new ForbiddenError("Only the publisher or an agent manager can send this listing");
   }
@@ -303,16 +490,35 @@ export async function submitListingToFeed(
     payload,
   };
 
+  // Once in the catalog, a listing stays there; a link alone until someone sends it to the catalog.
+  const wasUnlisted = listing.feedSubmission ? listing.feedSubmission.unlisted === true : true;
+  const unlisted = options.unlisted ?? (listing.feedSubmission?.unlisted === true && wasUnlisted);
+  const sendUnlisted = unlisted && wasUnlisted;
+  const proposedShareId = options.shareId ?? listing.shareId ?? null;
+
   let status: FeedSubmissionStatus;
   if (source.kind === "local") {
-    status = await receiveFeedSubmission(db, { key, content, fromUrl: null, review: source.review });
+    status = await receiveFeedSubmission(db, {
+      key,
+      content,
+      fromUrl: null,
+      review: source.review,
+      unlisted: sendUnlisted,
+      shareId: proposedShareId,
+    });
   } else {
     let res: Response;
     try {
       res = await (source.fetch ?? fetch)(`${source.url}/api${MARKETPLACE_FEED_PATH}/submissions`, {
         method: "POST",
         headers: { "content-type": "application/json", accept: "application/json" },
-        body: JSON.stringify({ key, content, fromUrl: source.publicUrl ?? null }),
+        body: JSON.stringify({
+          key,
+          content,
+          fromUrl: source.publicUrl ?? null,
+          unlisted: sendUnlisted,
+          shareId: proposedShareId,
+        }),
         signal: AbortSignal.timeout(FEED_TIMEOUT_MS),
       });
     } catch {
@@ -344,6 +550,8 @@ export async function submitListingToFeed(
     note: status.note,
     sentAt: now.toISOString(),
     checkedAt: now.toISOString(),
+    unlisted: sendUnlisted,
+    shareId: status.shareId ?? listing.feedSubmission?.shareId ?? null,
   };
   await db.update(listings).set({ feedSubmission: submission }).where(eq(listings.id, listing.id));
   // Live at once: this server's own Marketplace shows it at the workers' next look, not an hour later.
@@ -353,7 +561,13 @@ export async function submitListingToFeed(
     actor: actorId ? { type: "person", id: actorId } : { type: "system", id: "marketplace.feed_submit" },
     action: "marketplace.feed_submitted",
     target: { type: "marketplace_listing", id: listing.id },
-    details: { kind: listing.kind, slug: listing.slug, version: listing.version, state: status.state },
+    details: {
+      kind: listing.kind,
+      slug: listing.slug,
+      version: listing.version,
+      state: status.state,
+      unlisted: sendUnlisted,
+    },
   });
   return submission;
 }

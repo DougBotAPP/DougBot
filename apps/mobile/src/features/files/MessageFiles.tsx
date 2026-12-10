@@ -2,6 +2,7 @@ import type { ArtifactDetail } from "@dougbot/client";
 import { filesShown, MESSAGE_FILES_SHOWN, MESSAGE_VIDEOS_SHOWN } from "@dougbot/client/lib/artifacts";
 import { formatBytes, pictureRatio } from "@dougbot/client/lib/files";
 import { keepWhole } from "@dougbot/client/lib/format";
+import type { GenerationLook } from "@dougbot/client/lib/generation-look";
 import { PREVIEW_WAIT_MS, usePreviewGivesWay } from "@dougbot/client/lib/preview-wait";
 import { Image } from "expo-image";
 import { useMemo, useState } from "react";
@@ -52,6 +53,8 @@ export interface MessageFile {
   /** A picture's size, from its ref on the message (`artifactsOf`). */
   width?: number;
   height?: number;
+  /** A generated picture: how it was made, so it opens in its frame (`artifactsOf`). */
+  generation?: GenerationLook;
 }
 
 /** Widest a picture block gets in a message. */
@@ -145,7 +148,9 @@ export function MessageFiles({
       return;
     }
     // Until it loads, a name like "print.png" already says it's a picture (no jump into the grid).
-    const isImage = detail ? fileInfo(detail).view === "image" : !q?.isError && IMAGE_EXT.has(extensionOf(file.title));
+    const isImage = detail
+      ? fileInfo(detail).view === "image"
+      : !q?.isError && (file.generation?.kind === "image" || IMAGE_EXT.has(extensionOf(file.title)));
     const isVideo = detail ? fileInfo(detail).view === "video" : !q?.isError && VIDEO_EXT.has(extensionOf(file.title));
     if (isImage) images.push({ file, detail });
     else if (isVideo) videos.push({ file, detail });
@@ -168,6 +173,8 @@ export function MessageFiles({
   const halfWidth = Math.floor((blockWidth - GAP) / 2);
 
   const [only] = pictures;
+  // How it was made: the reply's link says it from the first frame, the file's details otherwise (an older reply).
+  const onlyMade = only ? (only.file.generation ?? only.detail?.generation ?? null) : null;
   // An agent's options: the picture it marked, else the first; a person's pictures are no offer.
   const chosenAt =
     pick === undefined || pictures.length < 2 || pictures.length > ROW_MAX
@@ -219,18 +226,18 @@ export function MessageFiles({
       {saved > 0 && pictures.length > 1 ? <SavedLine count={saved} /> : null}
       {pictures.length > ROW_MAX ? <ImageStack images={pictures} width={blockWidth} /> : null}
       {/* A lone generated picture in its frame, with its model, its price and "Usar na Mídia" (ADR doug-0011). */}
-      {only?.detail?.generation && pictures.length === 1 ? (
+      {onlyMade && only && pictures.length === 1 ? (
         <GenCard
           slides={[
             {
               key: only.file.id,
-              kind: only.detail.generation.kind,
+              kind: onlyMade.kind,
               state: "done",
-              since: Date.parse(only.detail.generation.createdAt),
+              since: Date.parse(onlyMade.createdAt),
               expectedMs: IMAGE_EXPECTED_MS,
               artifactId: only.file.id,
-              version: only.detail.shownVersion ?? only.file.version,
-              facts: only.detail.generation,
+              version: only.detail?.shownVersion ?? only.file.version,
+              facts: onlyMade,
             },
           ]}
         />

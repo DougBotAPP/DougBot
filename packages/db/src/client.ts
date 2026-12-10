@@ -1395,6 +1395,14 @@ export const EXTRA_COLUMNS = [
     "last_seen_at" timestamp with time zone
   )`,
   `CREATE INDEX IF NOT EXISTS "bug_report_invites_org_id_index" ON "bug_report_invites" ("org_id")`,
+  // The last media catalog the service answered (docs/adr/doug-0168-media-catalog-in-the-cloud.md): one row for the
+  // whole installation, no tenant's.
+  `CREATE TABLE IF NOT EXISTS "instance_media_catalog" (
+    "id" integer PRIMARY KEY DEFAULT 1 NOT NULL,
+    "catalog" jsonb NOT NULL,
+    "fetched_at" timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT "instance_media_catalog_one_row" CHECK ("instance_media_catalog"."id" = 1)
+  )`,
   // The newest DougBot server as this installation last heard it (docs/adr/doug-0071-outdated-server-notice.md): one
   // row for the whole installation, no tenant's.
   `CREATE TABLE IF NOT EXISTS "instance_server_update" (
@@ -1887,6 +1895,9 @@ export const EXTRA_COLUMNS = [
   `CREATE INDEX IF NOT EXISTS "marketplace_installs_skill_idx" ON "marketplace_installs" ("skill_id") WHERE "skill_id" IS NOT NULL`,
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "marketplace_source" jsonb`,
   `ALTER TABLE "skills" ADD COLUMN IF NOT EXISTS "marketplace_source" jsonb`,
+  // A listing's public link (docs/adr/doug-0114-marketplace-bots-skills.md, addendum 2026-12-10).
+  `ALTER TABLE "marketplace_listings" ADD COLUMN IF NOT EXISTS "share_id" text`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "marketplace_listings_share_id" ON "marketplace_listings" ("share_id")`,
   // Message origin (ADR 0250): how each message reached DougBot; pre-origin rows default to 'unknown'.
   `ALTER TABLE "messages" ADD COLUMN IF NOT EXISTS "origin" text DEFAULT 'unknown' NOT NULL`,
   // Integration apps (ADR 0251): apps post as author_type='app' with dedicated token & webhook tables.
@@ -2327,6 +2338,17 @@ export const EXTRA_COLUMNS = [
   )`,
   `ALTER TABLE "marketplace_listings" ADD COLUMN IF NOT EXISTS "feed_key" text`,
   `ALTER TABLE "marketplace_listings" ADD COLUMN IF NOT EXISTS "feed_submission" jsonb`,
+  // A bot's or skill's public link on the feed's site (docs/adr/doug-0151-marketplace-feed.md, addendum 2026-12-10).
+  `ALTER TABLE "marketplace_feed_submissions" ADD COLUMN IF NOT EXISTS "unlisted" boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE "marketplace_feed_submissions" ADD COLUMN IF NOT EXISTS "share_id" text`,
+  `ALTER TABLE "marketplace_feed_items" ADD COLUMN IF NOT EXISTS "withdrawn_by" text`,
+  `ALTER TABLE "marketplace_feed_items" ADD COLUMN IF NOT EXISTS "share_id" text`,
+  `ALTER TABLE "marketplace_feed_items" ADD COLUMN IF NOT EXISTS "unlisted" boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE "marketplace_feed_items" ADD COLUMN IF NOT EXISTS "report_count" integer NOT NULL DEFAULT 0`,
+  `ALTER TABLE "marketplace_feed_items" ADD COLUMN IF NOT EXISTS "reported_at" timestamp with time zone`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "marketplace_feed_items_share_id" ON "marketplace_feed_items" ("share_id")`,
+  `ALTER TABLE "marketplace_feed_remote" ADD COLUMN IF NOT EXISTS "unlisted" boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE "marketplace_feed_remote" ADD COLUMN IF NOT EXISTS "share_id" text`,
   // The coding CLIs' own MCP servers on a computer: what is turned off for the workspace, and the last list
   // (docs/adr/doug-0152-cli-mcps.md).
   `ALTER TABLE "machines" ADD COLUMN IF NOT EXISTS "cli_mcp_disabled" jsonb DEFAULT '{}'::jsonb NOT NULL`,

@@ -7,6 +7,11 @@ export interface DefaultKnowledge {
   description: string;
   /** Its few words inside `load_skill`'s description. */
   hint: string;
+  /**
+   * Also matched on the workspace's and the agent's standing words (the organization's context, the agent's role and
+   * instructions), so a trade's guide is at hand in every run of a workspace of that trade (doug-0167).
+   */
+  standing?: boolean;
   /** Whether a conversation's words call for it: linear-time patterns only. */
   matches(text: string): boolean;
   /** The guide `load_skill` returns. */

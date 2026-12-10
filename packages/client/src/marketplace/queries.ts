@@ -4,6 +4,7 @@ import { keys } from "../api/keys";
 import type {
   ImportMarketplaceBotInput,
   ImportMarketplaceSkillInput,
+  ImportSharedMarketplaceItemInput,
   InstallMarketplaceOperationInput,
   MarketplaceCatalogQuery,
   PublishMarketplaceBotInput,
@@ -243,6 +244,72 @@ export function useSetMarketplaceSkillAutoUpdate(orgId: string) {
       void qc.invalidateQueries({ queryKey: keys.marketplace(orgId) });
       void qc.invalidateQueries({ queryKey: keys.skills(orgId) });
       void qc.invalidateQueries({ queryKey: keys.skill(orgId, skillId) });
+    },
+  });
+}
+
+/** A shared bot or skill's public page (doug-0114 addendum 2026-12-10): read without a session. */
+export function useSharedMarketplaceItem(shareId: string) {
+  const api = useApi();
+  return useQuery({
+    queryKey: ["marketplace-share", shareId] as const,
+    queryFn: () => api.marketplace.shared(shareId),
+    enabled: Boolean(shareId),
+    retry: false,
+    staleTime: 60_000,
+  });
+}
+
+/** "Copiar link" on a bot or a skill, or on a listing: the listing's link, made once. */
+export function useShareMarketplace(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    meta: { silent: true },
+    mutationFn: (target: { agentId: string } | { skillId: string } | { listingId: string }) =>
+      "listingId" in target
+        ? api.marketplace.shareListing(orgId, target.listingId)
+        : api.marketplace.shareSource(orgId, target),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: keys.marketplace(orgId) }),
+  });
+}
+
+export function useUnshareMarketplace(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    meta: { silent: true },
+    mutationFn: (listingId: string) => api.marketplace.unshareListing(orgId, listingId),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: keys.marketplace(orgId) }),
+  });
+}
+
+/** Reports what a shared link shows, to whoever can take it down. */
+export function useReportSharedMarketplace() {
+  const api = useApi();
+  return useMutation({ mutationFn: (shareId: string) => api.marketplace.reportShared(shareId) });
+}
+
+/** Adds a shared bot or skill to one of the person's workspaces. */
+export function useImportSharedMarketplace() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    meta: { silent: true },
+    mutationFn: ({
+      orgId,
+      shareId,
+      input,
+    }: {
+      orgId: string;
+      shareId: string;
+      input?: ImportSharedMarketplaceItemInput;
+    }) => api.marketplace.importShared(orgId, shareId, input),
+    onSuccess: (_result, { orgId }) => {
+      void qc.invalidateQueries({ queryKey: keys.marketplace(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.team(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.skills(orgId) });
     },
   });
 }

@@ -9,6 +9,7 @@ import {
   createOrganization,
   DOUGBOT_FEED_PUBLIC_KEY,
   FeedError,
+  feedLinkBody,
   feedSubmissionStatus,
   getAgent,
   importMarketplaceBot,
@@ -18,6 +19,7 @@ import {
   type MarketplaceFeedSource,
   marketplaceOriginForAgent,
   openFeed,
+  openFeedLink,
   publishBotToMarketplace,
   publishMarketplaceListingVersion,
   receiveFeedSubmission,
@@ -25,9 +27,11 @@ import {
   rejectFeedSubmission,
   setFeedItemState,
   signFeed,
+  signFeedLink,
   submitListingToFeed,
   updateAgent,
   ValidationError,
+  withdrawOwnFeedItem,
 } from "../src";
 import { type Fixture, setup } from "./fixtures";
 
@@ -251,5 +255,65 @@ describe("a server that reads the feed over the internet", () => {
     served = signFeed(empty, keys.privateKey);
     expect((await refreshMarketplaceFeed(deps, remote, { force: true })).outcome).toBe("stale");
     expect(await f.db.select().from(schema.marketplaceFeedRemote)).toHaveLength(1);
+  });
+});
+
+describe("a link alone on the feed's site (addendum 2026-12-10)", () => {
+  test("is live with no reviewer, out of the feed, signed by itself; listed once, it stays listed", async () => {
+    f = await setup();
+    // People review the catalog: the link needs nobody.
+    const people: MarketplaceFeedSource = { kind: "local", review: "people" };
+    const { listing } = await publishedBot(f);
+    const proposed = "A".repeat(22);
+    const sent = await submitListingToFeed({ db: f.db }, people, f.owner.id, f.org.id, listing.id, new Date(), {
+      unlisted: true,
+      shareId: proposed,
+    });
+    expect(sent).toMatchObject({ state: "approved", unlisted: true, shareId: proposed });
+    expect((await buildFeedBody(f.db)).items).toHaveLength(0);
+
+    const { privateKey, publicKey } = keyPair();
+    const body = await feedLinkBody(f.db, proposed);
+    if (!body) throw new Error("no link");
+    const signed = signFeedLink(body, privateKey);
+    expect(openFeedLink(signed, publicKey, proposed).item.name).toBe("Lead Bot");
+    // Another link's id, or the link read as a feed, is refused.
+    expect(() => openFeedLink(signed, publicKey, "B".repeat(22))).toThrow(FeedError);
+    expect(() => openFeed(signed, publicKey)).toThrow(FeedError);
+
+    // Sent to the catalog, it waits for a person; approved, it is listed for good.
+    const toCatalog = await submitListingToFeed({ db: f.db }, people, f.owner.id, f.org.id, listing.id, new Date(), {
+      unlisted: false,
+    });
+    expect(toCatalog.state).toBe("pending");
+    const [pending] = await listFeedSubmissions(f.db);
+    if (!pending) throw new Error("no submission");
+    await approveFeedSubmission(f.db, pending.id);
+    expect((await buildFeedBody(f.db)).items).toHaveLength(1);
+    const key = (
+      await f.db.select().from(schema.marketplaceListings).where(eq(schema.marketplaceListings.id, listing.id))
+    )[0]?.feedKey;
+    if (!key) throw new Error("no key");
+    // The publisher can't take a listed item down by its key; the link still names it.
+    expect(await withdrawOwnFeedItem(f.db, key)).toBe(false);
+    expect((await feedLinkBody(f.db, proposed))?.unlisted).toBe(false);
+  });
+
+  test("a link the operator took down waits for a person when shared again", async () => {
+    f = await setup();
+    const { listing } = await publishedBot(f);
+    const sent = await submitListingToFeed({ db: f.db }, local, f.owner.id, f.org.id, listing.id, new Date(), {
+      unlisted: true,
+    });
+    if (!sent.itemId) throw new Error("no item");
+    await setFeedItemState(f.db, sent.itemId, "withdrawn");
+    await f.db
+      .update(schema.marketplaceListings)
+      .set({ feedSubmission: null })
+      .where(eq(schema.marketplaceListings.id, listing.id));
+    const again = await submitListingToFeed({ db: f.db }, local, f.owner.id, f.org.id, listing.id, new Date(), {
+      unlisted: true,
+    });
+    expect(again.state).toBe("pending");
   });
 });

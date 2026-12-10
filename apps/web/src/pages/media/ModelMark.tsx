@@ -20,8 +20,8 @@ const MARKS: Record<ModelBrand, { name: string; file: string; mono?: boolean }> 
   qwen: { name: "Qwen", file: "qwen-color.svg" },
 };
 
-export function ModelMark({ id, label }: { id: string; label?: string }) {
-  const brand = modelBrand(id, label);
+export function ModelMark({ id, label, brand: named }: { id: string; label?: string; brand?: string }) {
+  const brand = modelBrand(named, id, label);
   if (!brand) return null;
   const mark = MARKS[brand];
   const src = `/brands/models/${mark.file}`;

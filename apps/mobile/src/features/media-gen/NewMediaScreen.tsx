@@ -8,6 +8,7 @@ import {
   type MediaRefFile,
   mediaModelFacts,
   mediaModeSpec,
+  mediaModeWords,
   NO_MEDIA_FILES,
   useDriveMediaRef,
   useGenerateMedia,
@@ -214,7 +215,7 @@ function Form({ models, balance }: { models: MediaModel[]; balance: number }) {
         // The Zim Studio's line: new, what it's best at and its price, then the model's note.
         sub: modelSub(m),
         subLines: 3,
-        leading: { kind: "node" as const, node: <ModelLogo id={m.id} label={m.label} size="sm" /> },
+        leading: { kind: "node" as const, node: <ModelLogo id={m.id} label={m.label} brand={m.brand} size="sm" /> },
       })),
     });
     const next = form.models.find((m) => m.id === key);
@@ -251,19 +252,22 @@ function Form({ models, balance }: { models: MediaModel[]; balance: number }) {
     );
     if (next !== null) setSeconds(next);
   };
+  // A mode added in the cloud says itself in the catalog's words (`mediaModeWords`).
+  const cloudWords = (m: MediaInputMode) => mediaModeWords(model, form.quality, m, i18n.language);
   const modeHint = (m: MediaInputMode) =>
-    m === "references"
+    cloudWords(m)?.hint ??
+    (m === "references"
       ? t("mediaGen.modes.references.hint", {
           list: t("mediaGen.nImages", { count: mediaModeSpec(model, form.quality, m).images }),
         })
-      : t(`mediaGen.modes.${m}.hint`);
+      : t(`mediaGen.modes.${m}.hint`));
   const pickMode = async () => {
     const key = await pickOne({
       title: t("mediaGen.input"),
       value: form.mode,
       options: form.modes.map((m) => ({
         key: m,
-        label: t(`mediaGen.modes.${m}.label`),
+        label: cloudWords(m)?.label ?? t(`mediaGen.modes.${m}.label`),
         sub: modeHint(m),
         subLines: 0,
       })),
@@ -418,7 +422,7 @@ function Form({ models, balance }: { models: MediaModel[]; balance: number }) {
           <View>
             <GroupedList>
               <GroupedRow
-                leading={<ModelLogo id={model.id} label={model.label} />}
+                leading={<ModelLogo id={model.id} label={model.label} brand={model.brand} />}
                 label={t("mediaGen.model")}
                 value={model.label}
                 menu
@@ -428,7 +432,7 @@ function Form({ models, balance }: { models: MediaModel[]; balance: number }) {
                 <GroupedRow
                   icon="image"
                   label={t("mediaGen.input")}
-                  value={t(`mediaGen.modes.${form.mode}.label`)}
+                  value={cloudWords(form.mode)?.label ?? t(`mediaGen.modes.${form.mode}.label`)}
                   menu
                   onPress={() => void pickMode()}
                 />

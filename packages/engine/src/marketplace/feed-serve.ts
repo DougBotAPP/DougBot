@@ -9,8 +9,10 @@ import {
   type MarketplaceFeedBody,
   type MarketplaceFeedContent,
   type MarketplaceFeedItem,
+  type MarketplaceFeedLinkBody,
   releaseHashOf,
 } from "./feed";
+import { newShareId, SHARE_ID_PATTERN } from "./share-id";
 
 /**
  * The serving side of the Marketplace feed (docs/adr/doug-0151-marketplace-feed.md), on DougBot's own site
@@ -40,6 +42,13 @@ export interface FeedSubmissionInput {
   fromUrl?: string | null;
   /** Default `people`. */
   review?: FeedReview;
+  /**
+   * For a public link alone (addendum 2026-12-10): live at once while the item is a link alone (or new), out of the
+   * feed itself. An item already listed takes it as any other version.
+   */
+  unlisted?: boolean;
+  /** The sending server's own link id, kept when no other item has it, so both addresses name the same thing. */
+  shareId?: string | null;
 }
 
 export interface FeedSubmissionStatus {
@@ -49,6 +58,8 @@ export interface FeedSubmissionStatus {
   note: string | null;
   /** The live item's version, once one was approved. */
   version: number | null;
+  /** The item's public link id, once one was approved. */
+  shareId?: string | null;
 }
 
 function checkKey(key: unknown): string {
@@ -89,9 +100,16 @@ export async function receiveFeedSubmission(db: Database, input: FeedSubmissionI
       throw new TooManyError("The Marketplace's review queue is full: try again later", "marketplace_feed.queue_full");
     }
     const [live] = await tx.select().from(items).where(eq(items.keyHash, keyHash));
-    if (live && live.state === "live" && live.releaseHash === releaseHash && sameListing(live, content)) {
+    const unlisted = input.unlisted === true;
+    if (
+      live &&
+      live.state === "live" &&
+      live.releaseHash === releaseHash &&
+      sameListing(live, content) &&
+      (unlisted || !live.unlisted)
+    ) {
       // Nothing changed since what the feed serves: nothing to review.
-      return { id: live.id, state: "approved", itemId: live.id, note: null, version: live.version } as const;
+      return { ...liveStatus(live), id: live.id };
     }
     await tx
       .update(submissions)
@@ -105,16 +123,41 @@ export async function receiveFeedSubmission(db: Database, input: FeedSubmissionI
         ...contentColumns(content),
         releaseHash,
         fromUrl: cleanUrl(input.fromUrl),
+        unlisted,
+        shareId: typeof input.shareId === "string" && SHARE_ID_PATTERN.test(input.shareId) ? input.shareId : null,
       })
       .returning({ id: submissions.id });
     if (!row) throw new Error("feed submission insert returned nothing");
-    // An item a person withdrew comes back only through a person: its next version waits for review.
-    if (input.review === "auto" && live?.state !== "withdrawn") {
+    // An item the operator withdrew comes back only through a person: its next version waits for review. One its
+    // publisher withdrew (ending the link) comes back when they share it again.
+    const heldByOperator = live?.state === "withdrawn" && live.withdrawnBy !== "publisher";
+    // A link alone is public by the publisher's choice: no reviewer, the same checks (secrets refused above); an item
+    // already in the catalog changes only as the catalog's items do.
+    const linkAlone = unlisted && (!live || live.unlisted);
+    if (!heldByOperator && (input.review === "auto" || linkAlone)) {
       const approved = await approveIn(tx, row.id, null);
-      return { id: row.id, state: "approved", itemId: approved.itemId, note: null, version: approved.version } as const;
+      return {
+        id: row.id,
+        state: "approved",
+        itemId: approved.itemId,
+        note: null,
+        version: approved.version,
+        shareId: approved.shareId,
+      } as const;
     }
     return { id: row.id, state: "pending", itemId: live?.id ?? null, note: null, version: live?.version ?? null };
   });
+}
+
+function liveStatus(live: typeof items.$inferSelect): FeedSubmissionStatus {
+  return {
+    id: live.id,
+    state: "approved",
+    itemId: live.id,
+    note: null,
+    version: live.version,
+    shareId: live.shareId,
+  };
 }
 
 function sameListing(live: typeof items.$inferSelect, content: MarketplaceFeedContent) {
@@ -153,15 +196,15 @@ export async function feedSubmissionStatus(db: Database, rawKey: unknown): Promi
     .orderBy(desc(submissions.createdAt))
     .limit(1);
   const [live] = await db.select().from(items).where(eq(items.keyHash, keyHash));
-  if (!last) {
-    return live ? { id: live.id, state: "approved", itemId: live.id, note: null, version: live.version } : null;
-  }
+  if (!last) return live ? liveStatus(live) : null;
+  const isLive = live && live.state === "live";
   return {
     id: last.id,
     state: last.state,
     itemId: live?.id ?? last.itemId,
     note: last.note,
-    version: live && live.state === "live" ? live.version : null,
+    version: isLive ? live.version : null,
+    shareId: isLive ? live.shareId : null,
   };
 }
 
@@ -227,8 +270,17 @@ export async function approveFeedSubmission(
   db: Database,
   id: string,
   note?: string | null,
-): Promise<{ itemId: string; version: number }> {
+): Promise<{ itemId: string; version: number; shareId: string | null }> {
   return db.transaction((tx) => approveIn(tx, id, note));
+}
+
+/** The link id an approved submission's item gets: the proposed one unless another item has it, else a new one. */
+async function shareIdFor(tx: Database, proposed: string | null, keyHash: string): Promise<string> {
+  if (proposed) {
+    const [taken] = await tx.select({ keyHash: items.keyHash }).from(items).where(eq(items.shareId, proposed));
+    if (!taken || taken.keyHash === keyHash) return proposed;
+  }
+  return newShareId();
 }
 
 async function approveIn(tx: Database, id: string, note: string | null | undefined) {
@@ -246,9 +298,18 @@ async function approveIn(tx: Database, id: string, note: string | null | undefin
     payload: s.payload,
   };
   const now = new Date();
+  const shareId = await shareIdFor(tx, s.shareId, s.keyHash);
   const [item] = await tx
     .insert(items)
-    .values({ keyHash: s.keyHash, ...content, releaseHash: s.releaseHash, version: 1, publishedAt: now })
+    .values({
+      keyHash: s.keyHash,
+      ...content,
+      releaseHash: s.releaseHash,
+      version: 1,
+      publishedAt: now,
+      shareId,
+      unlisted: s.unlisted,
+    })
     .onConflictDoUpdate({
       target: items.keyHash,
       set: {
@@ -256,16 +317,21 @@ async function approveIn(tx: Database, id: string, note: string | null | undefin
         releaseHash: s.releaseHash,
         version: sql`${items.version} + 1`,
         state: "live",
+        withdrawnBy: null,
+        // An item made before links had none, and one whose publisher ended its link gets a new one (the old address
+        // stays dead); once listed, it stays listed.
+        shareId: sql`case when ${items.withdrawnBy} = 'publisher' then excluded.share_id else coalesce(${items.shareId}, excluded.share_id) end`,
+        unlisted: sql`${items.unlisted} and excluded.unlisted`,
         updatedAt: now,
       },
     })
-    .returning({ id: items.id, version: items.version });
+    .returning({ id: items.id, version: items.version, shareId: items.shareId });
   if (!item) throw new Error("feed item upsert returned nothing");
   await tx
     .update(submissions)
     .set({ state: "approved", itemId: item.id, note: note?.trim() || null, reviewedAt: now })
     .where(eq(submissions.id, id));
-  return { itemId: item.id, version: item.version };
+  return { itemId: item.id, version: item.version, shareId: item.shareId };
 }
 
 /** Refuses a submission, with what its publisher is told. */
@@ -289,6 +355,12 @@ export interface FeedItemFacts {
   authorName: string;
   version: number;
   state: "live" | "withdrawn";
+  /** Reached only through its link, never served in the feed. */
+  unlisted: boolean;
+  shareId: string | null;
+  /** Reports from its page, and the last one's time. */
+  reportCount: number;
+  reportedAt: string | null;
   publishedAt: string;
   updatedAt: string;
 }
@@ -304,6 +376,10 @@ export async function listFeedItems(db: Database): Promise<FeedItemFacts[]> {
     authorName: r.authorName,
     version: r.version,
     state: r.state,
+    unlisted: r.unlisted,
+    shareId: r.shareId,
+    reportCount: r.reportCount,
+    reportedAt: r.reportedAt?.toISOString() ?? null,
     publishedAt: r.publishedAt.toISOString(),
     updatedAt: r.updatedAt.toISOString(),
   }));
@@ -313,16 +389,28 @@ export async function listFeedItems(db: Database): Promise<FeedItemFacts[]> {
 export async function setFeedItemState(db: Database, id: string, state: "live" | "withdrawn"): Promise<void> {
   const [row] = await db
     .update(items)
-    .set({ state, updatedAt: new Date() })
+    .set({ state, withdrawnBy: state === "withdrawn" ? "operator" : null, updatedAt: new Date() })
     .where(eq(items.id, id))
     .returning({ id: items.id });
   if (!row) throw new NotFoundError("No feed item with this id");
 }
 
-/** The feed as served: every live item, oldest first, unsigned. */
-export async function buildFeedBody(db: Database, now = new Date()): Promise<MarketplaceFeedBody> {
-  const rows = await db.select().from(items).where(eq(items.state, "live")).orderBy(asc(items.publishedAt));
-  const feedItems: MarketplaceFeedItem[] = rows.map((r) => ({
+/**
+ * The publisher ends an item's link with its key (addendum 2026-12-10): an unlisted item leaves at once and comes back
+ * when they share it again; a listed one stays in the catalog (only the operator withdraws it). False: nothing to end.
+ */
+export async function withdrawOwnFeedItem(db: Database, rawKey: unknown): Promise<boolean> {
+  const keyHash = feedKeyHash(checkKey(rawKey));
+  const rows = await db
+    .update(items)
+    .set({ state: "withdrawn", withdrawnBy: "publisher", updatedAt: new Date() })
+    .where(and(eq(items.keyHash, keyHash), eq(items.state, "live"), eq(items.unlisted, true)))
+    .returning({ id: items.id });
+  return rows.length > 0;
+}
+
+function feedItemOf(r: typeof items.$inferSelect): MarketplaceFeedItem {
+  return {
     id: r.id,
     kind: r.kind,
     slug: r.slug,
@@ -337,7 +425,50 @@ export async function buildFeedBody(db: Database, now = new Date()): Promise<Mar
     version: r.version,
     releaseHash: r.releaseHash,
     publishedAt: r.publishedAt.toISOString(),
-  }));
+  };
+}
+
+/** A live item by its link, listed or not, as its signed link body; null for a link that is wrong or withdrawn. */
+export async function feedLinkBody(
+  db: Database,
+  shareId: string,
+  now = new Date(),
+): Promise<MarketplaceFeedLinkBody | null> {
+  if (!SHARE_ID_PATTERN.test(shareId)) return null;
+  const [row] = await db
+    .select()
+    .from(items)
+    .where(and(eq(items.shareId, shareId), eq(items.state, "live")));
+  if (!row) return null;
+  return {
+    format: MARKETPLACE_FEED_FORMAT,
+    kind: "link",
+    issuedAt: now.toISOString(),
+    shareId,
+    unlisted: row.unlisted,
+    item: feedItemOf(row),
+  };
+}
+
+/** Somebody reported a live item from its page: counted for the operator, who withdraws it. False: no such item. */
+export async function reportFeedItem(db: Database, shareId: string, now = new Date()): Promise<boolean> {
+  if (!SHARE_ID_PATTERN.test(shareId)) return false;
+  const rows = await db
+    .update(items)
+    .set({ reportCount: sql`${items.reportCount} + 1`, reportedAt: now })
+    .where(and(eq(items.shareId, shareId), eq(items.state, "live")))
+    .returning({ id: items.id });
+  return rows.length > 0;
+}
+
+/** The feed as served: every live item, oldest first, unsigned. */
+export async function buildFeedBody(db: Database, now = new Date()): Promise<MarketplaceFeedBody> {
+  const rows = await db
+    .select()
+    .from(items)
+    .where(and(eq(items.state, "live"), eq(items.unlisted, false)))
+    .orderBy(asc(items.publishedAt));
+  const feedItems = rows.map(feedItemOf);
   return {
     format: MARKETPLACE_FEED_FORMAT,
     issuedAt: now.toISOString(),

@@ -1,6 +1,6 @@
 import { Canvas, Path, Skia } from "@shopify/react-native-skia";
 import { useFocusEffect } from "expo-router";
-import { type ComponentRef, useCallback, useEffect, useRef, useState } from "react";
+import { type ComponentRef, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type AccessibilityActionEvent, Platform, StyleSheet, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -34,17 +34,21 @@ import {
   OPEN_W,
   PICK_AFTER_MS,
   PUSH_CLOSE,
-  pillCenter,
+  pillHome,
   pulledSize,
   pullOpens,
   pushedSize,
   pushStarts,
   revealOf,
+  SLIDE_OPEN,
+  SPRING_CLOSE_H,
   SPRING_CLOSE_W,
   SPRING_H,
   SPRING_POS,
   SPRING_W,
   STEP,
+  screenSwipeFails,
+  screenSwipeOpens,
   settleAt,
   TAP_HOLD_MS,
   TOUCH_BUMP,
@@ -83,8 +87,14 @@ const GRABBER_DARK = "rgba(255,255,255,0.45)";
  * reaches in as a black pill holding the agents; turn the wheel up and down with the same finger, push it back right
  * (or wait) to close. The agent in the middle when it closes opens (`onPick`). A tap on an agent turns to it; a tap
  * anywhere else closes. On Android a strip of the edge is kept from the system's back gesture while it shows.
+ *
+ * It wraps the conversation (`children`): a swipe to the left anywhere over the messages opens it too, and the same
+ * finger turns the wheel (`screenSwipeOpens`). Off (`on` false: a thread, a channel) it is the conversation alone, in
+ * the same views, so turning it on or off never remounts the screen.
  */
 export function EdgePicker({
+  on = true,
+  children,
   agents,
   currentId,
   onPick,
@@ -93,9 +103,12 @@ export function EdgePicker({
   composer,
   keyboard,
 }: {
+  on?: boolean;
+  children: ReactNode;
   agents: readonly EdgePickerAgent[];
   currentId: string;
-  onPick: (agentId: string) => void;
+  /** The picked agent, and which way the wheel turned to it (1 down the list, -1 up). */
+  onPick: (agentId: string, way: 1 | -1) => void;
   /** The agent the wheel now shows in its middle, so its conversation loads before the pick. */
   onNear?: (agentId: string) => void;
   /** Where the conversation's bar ends, from the screen's top. */
@@ -133,6 +146,12 @@ export function EdgePicker({
   const active = useSharedValue(0);
   // A tap that opened the pill: the wheel's own tap leaves it alone.
   const tapOpened = useSharedValue(0);
+  // A slide along the edge that opened the pill: the wheel turns from the first update.
+  const slid = useSharedValue(0);
+  // The screen's swipe: where it started, and whether it is the one turning the wheel now.
+  const sx = useSharedValue(0);
+  const sy = useSharedValue(0);
+  const led = useSharedValue(0);
   useEffect(() => {
     topSV.value = top;
     composerSV.value = composer;
@@ -161,12 +180,12 @@ export function EdgePicker({
   // Android's back gesture leaves this much of the right edge to the pull (it honors 200dp at most per edge).
   useFocusEffect(
     useCallback(() => {
-      if (Platform.OS !== "android" || height === 0) return;
+      if (!on || Platform.OS !== "android" || height === 0) return;
       const bottom = height - composer;
       const span = Math.min(ANDROID_EDGE_MAX, Math.max(0, bottom - top));
       keepRightEdge((top + bottom - span) / 2, span, EDGE_TOUCH_W + 6);
       return () => keepRightEdge(0, 0, 0);
-    }, [height, top, composer]),
+    }, [on, height, top, composer]),
   );
 
   const spring = useCallback(
@@ -194,17 +213,19 @@ export function EdgePicker({
     } else {
       const bump = { duration: CLOSE_BUMP_MS, easing: Easing.out(Easing.cubic) };
       w.value = withSequence(withTiming(CLOSE_BUMP.w, bump), withSpring(0, SPRING_CLOSE_W));
-      h.value = withSequence(withTiming(CLOSE_BUMP.h, bump), withSpring(0, SPRING_H));
+      h.value = withSequence(withTiming(CLOSE_BUMP.h, bump), withSpring(0, SPRING_CLOSE_H));
     }
-    const i = middleIndex(pos.value, agentsRef.current.length);
+    const count = agentsRef.current.length;
+    const i = middleIndex(pos.value, count);
     if (i === shown.current) return;
+    const way = wheelDistance(i, shown.current, count) >= 0 ? 1 : -1;
     shown.current = i;
     const agent = agentsRef.current[i];
     if (!agent) return;
     haptics.light();
     // The pill shrinks to the bump first: the conversation swapping in place remounts this screen.
     if (pickTimer.current) clearTimeout(pickTimer.current);
-    pickTimer.current = setTimeout(() => pickRef.current(agent.id), PICK_AFTER_MS);
+    pickTimer.current = setTimeout(() => pickRef.current(agent.id, way), PICK_AFTER_MS);
   }, [holdOpen, isOpen, w, h, pos, reduced]);
 
   const closeAfter = useCallback(
@@ -263,6 +284,55 @@ export function EdgePicker({
     scheduleOnRN(opened);
   };
 
+  // Turning the open wheel up and down, and pushing it back right to close: the edge's pull and the screen's swipe.
+  const follow = (x: number, y: number) => {
+    "worklet";
+    minX.value = Math.min(minX.value, x);
+    if (phase.value === TURN && pushStarts(x - minX.value, y - lastY.value)) {
+      phase.value = PUSH;
+      pushFrom.value = minX.value;
+      pos.value = spring(Math.round(pos.value), SPRING_POS);
+    }
+    if (phase.value === PUSH) {
+      const back = Math.max(0, x - pushFrom.value);
+      const size = pushedSize(back);
+      w.value = spring(size.w, SPRING_W);
+      h.value = spring(size.h, SPRING_H);
+      if (back >= PUSH_CLOSE) {
+        phase.value = NONE;
+        scheduleOnRN(close);
+      } else if (back < 4) {
+        phase.value = TURN;
+        startY.value = y;
+        lastY.value = y;
+        startPos.value = pos.value;
+        w.value = spring(OPEN_W, SPRING_W);
+        h.value = spring(OPEN_H, SPRING_H);
+      }
+      return;
+    }
+    if (phase.value === TURN) {
+      pos.value = startPos.value - (y - startY.value) / STEP;
+      lastY.value = y;
+    }
+  };
+
+  const release = (velocityY: number) => {
+    "worklet";
+    const was = phase.value;
+    phase.value = NONE;
+    if (was === PULL) scheduleOnRN(close);
+    else if (was === PUSH) {
+      w.value = spring(OPEN_W, SPRING_W);
+      h.value = spring(OPEN_H, SPRING_H);
+      scheduleOnRN(closeLater);
+    } else if (was === TURN) {
+      const velocity = -velocityY / STEP;
+      pos.value = spring(settleAt(pos.value, velocity), SPRING_POS, velocity);
+      scheduleOnRN(closeLater);
+    }
+  };
+
   const pan = Gesture.Pan()
     .manualActivation(true)
     .onTouchesDown((e) => {
@@ -270,6 +340,7 @@ export function EdgePicker({
       if (!touch) return;
       active.value = 0;
       tapOpened.value = 0;
+      slid.value = 0;
       startX.value = touch.absoluteX;
       minX.value = touch.absoluteX;
       startY.value = touch.absoluteY;
@@ -283,7 +354,8 @@ export function EdgePicker({
       }
       phase.value = PULL;
       const { lo, hi } = bounds();
-      center.value = pillCenter(touch.absoluteY - frameTop.value, lo, hi);
+      // A little above the middle, wherever the finger is: under the thumb it couldn't be read.
+      center.value = pillHome(lo, hi);
       if (h.value < 1) {
         w.value = 0;
         h.value = 12;
@@ -300,8 +372,11 @@ export function EdgePicker({
       if (isOpen.value) {
         if (Math.abs(dx) > 6 || Math.abs(dy) > 6) manager.activate();
       } else if (dx < -6 && -dx > Math.abs(dy)) manager.activate();
-      else if (Math.abs(dy) > 12 || dx > 10) {
-        // Not a pull and not a tap: the bump goes back into the edge.
+      else if (Math.abs(dy) >= SLIDE_OPEN && Math.abs(dy) > Math.abs(dx)) {
+        slid.value = 1;
+        manager.activate();
+      } else if (dx > 10) {
+        // Away from the screen: no pull, no slide and no tap, the bump goes back into the edge.
         if (phase.value === PULL) {
           phase.value = NONE;
           scheduleOnRN(close);
@@ -315,6 +390,17 @@ export function EdgePicker({
     .onUpdate((e) => {
       const x = e.absoluteX;
       const y = e.absoluteY;
+      if (phase.value === PULL && slid.value) {
+        // Slid along the edge: open and turn from here, the same finger.
+        slid.value = 0;
+        phase.value = TURN;
+        startY.value = y;
+        lastY.value = y;
+        startPos.value = pos.value;
+        minX.value = x;
+        openNow();
+        return;
+      }
       if (phase.value === PULL) {
         const pull = Math.max(0, startX.value - x);
         const size = pulledSize(pull);
@@ -330,49 +416,9 @@ export function EdgePicker({
         }
         return;
       }
-      minX.value = Math.min(minX.value, x);
-      if (phase.value === TURN && pushStarts(x - minX.value, y - lastY.value)) {
-        phase.value = PUSH;
-        pushFrom.value = minX.value;
-        pos.value = spring(Math.round(pos.value), SPRING_POS);
-      }
-      if (phase.value === PUSH) {
-        const back = Math.max(0, x - pushFrom.value);
-        const size = pushedSize(back);
-        w.value = spring(size.w, SPRING_W);
-        h.value = spring(size.h, SPRING_H);
-        if (back >= PUSH_CLOSE) {
-          phase.value = NONE;
-          scheduleOnRN(close);
-        } else if (back < 4) {
-          phase.value = TURN;
-          startY.value = y;
-          lastY.value = y;
-          startPos.value = pos.value;
-          w.value = spring(OPEN_W, SPRING_W);
-          h.value = spring(OPEN_H, SPRING_H);
-        }
-        return;
-      }
-      if (phase.value === TURN) {
-        pos.value = startPos.value - (y - startY.value) / STEP;
-        lastY.value = y;
-      }
+      follow(x, y);
     })
-    .onEnd((e) => {
-      const was = phase.value;
-      phase.value = NONE;
-      if (was === PULL) scheduleOnRN(close);
-      else if (was === PUSH) {
-        w.value = spring(OPEN_W, SPRING_W);
-        h.value = spring(OPEN_H, SPRING_H);
-        scheduleOnRN(closeLater);
-      } else if (was === TURN) {
-        const velocity = -e.velocityY / STEP;
-        pos.value = spring(settleAt(pos.value, velocity), SPRING_POS, velocity);
-        scheduleOnRN(closeLater);
-      }
-    })
+    .onEnd((e) => release(e.velocityY))
     .onFinalize(() => {
       // Never moved: a tap at the edge opens the pill and holds it for the next touch; a touch on the open pill is
       // the tap's.
@@ -384,6 +430,59 @@ export function EdgePicker({
         openNow();
         scheduleOnRN(closeAfter, TAP_HOLD_MS);
       } else if (was === TURN) scheduleOnRN(closeLater);
+    });
+
+  // A swipe to the left anywhere over the messages: the pill opens in its place and the same finger turns it. A scroll,
+  // a swipe to the right (a reply) or a scroller inside a message takes the touch first.
+  const screen = Gesture.Pan()
+    .enabled(on && n >= 2)
+    .manualActivation(true)
+    .onTouchesDown((e, manager) => {
+      const touch = e.allTouches[0];
+      const { lo, hi } = bounds();
+      const y = touch ? touch.absoluteY - frameTop.value : -1;
+      if (!touch || isOpen.value || phase.value !== NONE || y < lo || y > hi) {
+        manager.fail();
+        return;
+      }
+      sx.value = touch.absoluteX;
+      sy.value = touch.absoluteY;
+    })
+    .onTouchesMove((e, manager) => {
+      const touch = e.allTouches[0];
+      if (!touch || led.value) return;
+      const dx = touch.absoluteX - sx.value;
+      const dy = touch.absoluteY - sy.value;
+      if (screenSwipeOpens(dx, dy)) manager.activate();
+      else if (screenSwipeFails(dx, dy)) manager.fail();
+    })
+    .onStart((e) => {
+      led.value = 1;
+      scheduleOnRN(holdOpen);
+      const { lo, hi } = bounds();
+      center.value = pillHome(lo, hi);
+      cancelAnimation(pos);
+      phase.value = TURN;
+      startY.value = e.absoluteY;
+      lastY.value = e.absoluteY;
+      startPos.value = pos.value;
+      minX.value = e.absoluteX;
+      openNow();
+    })
+    .onUpdate((e) => {
+      if (led.value) follow(e.absoluteX, e.absoluteY);
+    })
+    .onEnd((e) => {
+      if (led.value) release(e.velocityY);
+    })
+    .onFinalize(() => {
+      // Only the swipe that turned the wheel lets it go: a touch the edge's pull took is the pull's.
+      if (!led.value) return;
+      led.value = 0;
+      if (phase.value !== NONE) {
+        phase.value = NONE;
+        scheduleOnRN(closeLater);
+      }
     });
 
   // A tap on the open pill turns the wheel to the agent under the finger.
@@ -442,11 +541,10 @@ export function EdgePicker({
   const onAccessibilityAction = (e: AccessibilityActionEvent) => {
     const step = e.nativeEvent.actionName === "increment" ? 1 : e.nativeEvent.actionName === "decrement" ? -1 : 0;
     const next = agents[(start + step + n) % n];
-    if (step && next) onPick(next.id);
+    if (step && next) onPick(next.id, step > 0 ? 1 : -1);
   };
 
-  if (n < 2) return null;
-  return (
+  const overlay = (
     <View
       ref={frame}
       pointerEvents="box-none"
@@ -497,6 +595,15 @@ export function EdgePicker({
       </GestureDetector>
     </View>
   );
+
+  return (
+    <GestureDetector gesture={screen}>
+      <View style={styles.area}>
+        {children}
+        {on && n >= 2 ? overlay : null}
+      </View>
+    </GestureDetector>
+  );
 }
 
 function WheelAgent({
@@ -536,6 +643,7 @@ function WheelAgent({
 }
 
 const styles = StyleSheet.create({
+  area: { flex: 1 },
   canvas: { position: "absolute", right: 0, top: 0, width: CANVAS_W },
   touch: { position: "absolute", right: 0 },
   wheel: { position: "absolute", right: 0, overflow: "hidden", backgroundColor: FRAME },

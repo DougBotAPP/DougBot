@@ -34,10 +34,26 @@ phone's black frame reaches into the screen as a wheel of agents, worked with on
 6. **A tap opens it too.** The strip shows a handle at its middle, 4 by 44 points, at least 3:1 on the
    conversation's ground in both themes. A tap on it opens the pill at the finger's height and holds it for
    `TAP_HOLD_MS` (4 s), so the next touch turns the wheel and a tap picks. A tap is never the system's back, so the
-   picker opens on any Android phone, whatever its maker does with the edge's swipe. A touch on the strip that moves
-   up or down is no pull and no tap: the bump goes back into the edge. (Addendum 2026-12-10: on a real Android phone
+   picker opens on any Android phone, whatever its maker does with the edge's swipe. A touch on the strip that slides
+   up or down (`SLIDE_OPEN`, 10 points, more than sideways) opens the pill where the finger is and turns the wheel
+   with the same finger; letting go picks. The system's back answers only a swipe inward, so this one-finger way
+   works on every phone too. (Addendum 2026-12-10: on a real Android phone
    the faint handle went unseen and the pull didn't open the picker.)
-7. **Without the gesture.** VoiceOver and TalkBack read the strip as one adjustable control ("Seletor de agentes"):
+7. **Anywhere, and where the eye reads it (addendum 2026-12-10, from the owner's screen recording).** The thin strip
+   was hard to hit ("só quando eu vou muito na borda"), the pill opened under the thumb, it opened and closed too fast,
+   and the swap of conversations was a cut. So:
+   - A swipe to the left anywhere over the messages opens the pill and the same finger turns it (`screenSwipeOpens`,
+     `SCREEN_OPEN` 18 points, mostly sideways). Nothing else in a conversation answers a leftward swipe: a reply is a
+     swipe to the right, the way back starts at the left edge, and Android's back starts at the screen's edge, so it
+     works on every phone. A scroll, a swipe right or a scroller inside a message (its touch slop is shorter) takes the
+     touch first (`screenSwipeFails`). The picker wraps the conversation (`EdgePicker` `children`, `on`), so turning it
+     on or off never remounts the screen.
+   - The pill opens at `PILL_AT` (42%) of the room between the bar and the composer, wherever the finger is
+     (`pillHome`).
+   - Softer springs, a longer bump (`CLOSE_BUMP_MS` 260) and `CLOSE_AFTER_MS` 1.6 s: the eye follows it open and close.
+   - The picked conversation slides in from the side the wheel turned to and fades up (`SWITCH_IN_DY`,
+   `SWITCH_IN_MS`, `edgeArrival` in `ChatScreen.tsx`), never with reduced motion.
+8. **Without the gesture.** VoiceOver and TalkBack read the strip as one adjustable control ("Seletor de agentes"):
    swiping up or down opens the next or previous agent.
 
 ## Consequences

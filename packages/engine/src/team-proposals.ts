@@ -21,7 +21,13 @@ import {
   takenHandles,
 } from "./agents";
 import type { AiStatusDeps } from "./ai-status";
-import { AGENT_LOOK, type AgentAppearance, setAgentAppearance, validateAppearance } from "./appearance";
+import {
+  type AgentAppearance,
+  LOOK_INPUT_SCHEMA,
+  setAgentAppearance,
+  validateAppearance,
+  withItsForm,
+} from "./appearance";
 import { managesAgent } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
@@ -324,7 +330,8 @@ export async function checkTeam(
       role,
       line,
       instructions: (str(a.instructions) || [role, line].filter(Boolean).join(": ")).slice(0, 50_000),
-      appearance: a.look && typeof a.look === "object" ? validateAppearance(a.look) : null,
+      appearance:
+        a.look && typeof a.look === "object" ? validateAppearance(withItsForm(a.look, { name, handle, role })) : null,
       channel,
       routines,
       firstTask: str(a.first_task).slice(0, 500) || null,
@@ -958,16 +965,7 @@ export async function adjustTeamAgent(
 
 // ── The tools ───────────────────────────────────────────────────────────────
 
-const LOOK_SCHEMA = {
-  type: "object",
-  properties: {
-    color: { type: "string", enum: [...AGENT_LOOK.colors] },
-    eyes: { type: "string", enum: [...AGENT_LOOK.eyes] },
-    accessory: { type: "string", enum: [...AGENT_LOOK.accessories] },
-  },
-  required: ["color", "eyes"],
-  additionalProperties: false,
-} as const;
+const LOOK_SCHEMA = LOOK_INPUT_SCHEMA;
 
 /**
  * What `propose_team` takes. `personal` (ADR 0159): an agent there usually lives in its DM with the person, so its
