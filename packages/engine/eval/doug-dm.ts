@@ -33,6 +33,7 @@ import {
   updateWhatsAppAccount,
   type WhatsAppAgentDeps,
 } from "../src";
+import { createChannel } from "../src/channels";
 import { createProductHelpToolSource } from "../src/product-help";
 import { rightHandId } from "../src/right-hand";
 import { addMember, setup } from "../test/fixtures";
@@ -160,10 +161,13 @@ const GENERAL: Case[] = [
   },
   {
     id: "renomear-canal",
-    body: "renomeia o canal #general pra #geral",
+    // #general itself can't be renamed (`updateChannel`): a channel of the team's own.
+    body: "renomeia o canal #marketing pra #mkt",
     after: async (w) => {
-      const [c] = await w.db.select().from(schema.channels).where(eq(schema.channels.id, w.general.id));
-      return c?.name === "geral" ? null : `the channel is #${c?.name}`;
+      const names = (await w.db.select().from(schema.channels).where(eq(schema.channels.orgId, w.org.id))).map(
+        (c) => c.name,
+      );
+      return names.includes("mkt") && !names.includes("marketing") ? null : `channels: ${names.join(", ")}`;
     },
   },
   {
@@ -277,6 +281,7 @@ async function world(onList: boolean) {
   });
   const dougId = await rightHandId(f.db, f.org.id);
   if (!dougId) throw new Error("no Doug");
+  await createChannel(f.db, f.owner.id, f.org.id, { name: "marketing" });
   const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: dougId });
   return { ...f, deps, account, dougId, dm };
 }

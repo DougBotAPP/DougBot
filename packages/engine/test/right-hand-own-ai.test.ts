@@ -780,7 +780,11 @@ test("on WhatsApp the Doug thinks with the plan it thinks with in the app, on th
     if (!agent) throw new Error("no right hand");
     return agent;
   };
-  await setAgentBrain(deps, fx.owner.id, fx.org.id, lodi.id, { scope: "workspace", brain: "claude_code", account: ANAS });
+  await setAgentBrain(deps, fx.owner.id, fx.org.id, lodi.id, {
+    scope: "workspace",
+    brain: "claude_code",
+    account: ANAS,
+  });
   // Read raw, as before: the plan with no computer to ask.
   expect(whatsappThinker(await row(), null)).toMatchObject({ brain: "claude_code", machineId: null });
   const number = { people: [fx.owner.id], brain: null };
