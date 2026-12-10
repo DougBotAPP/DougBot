@@ -654,13 +654,29 @@ html:not([data-pointer]) .reply-skill-btn:focus-visible {
   background: none;
   box-shadow: none;
 }
-/* A stuck run the reader may stop: the same pixel stop as the bar's, on the quiet line. */
+/* A run the reader may stop: the bar's pixel stop with its word on a quiet plate, since the calm line has no name or
+   step that would say what a bare square stops. 24 high, hung over the 20 line so it moves nothing; corners at 30%. */
 .calm-typing .stop-run-wrap {
-  margin-left: 2px;
+  margin-left: 4px;
 }
-.calm-typing .stop-run {
-  width: 20px;
-  height: 20px;
+.calm-typing .stop-run[data-worded] {
+  display: inline-flex;
+  gap: 6px;
+  width: auto;
+  height: 24px;
+  margin-block: -2px;
+  padding: 0 10px 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  /* Ink over the ground, never `--surface`: it is see-through inside the glass panels (rule 37). */
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  color: var(--ink2);
+  font-size: var(--text-sm);
+  line-height: 1;
+  white-space: nowrap;
+}
+.calm-typing .stop-run[data-worded]:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--danger) 40%, var(--line));
 }
 .calm-typing__bot {
   display: inline-flex;

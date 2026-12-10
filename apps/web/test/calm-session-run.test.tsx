@@ -67,5 +67,7 @@ describe("calm chat's quiet line and the session it belongs to", () => {
     expect(calm()).not.toBeNull();
     const stop = calm()?.querySelector("button.stop-run");
     expect(stop?.getAttribute("aria-label")).toBe("Parar");
+    // A bare square read as nothing in particular on this line: it says its word too.
+    expect(stop?.querySelector(".stop-run__word")?.textContent).toBe("Parar");
   });
 });

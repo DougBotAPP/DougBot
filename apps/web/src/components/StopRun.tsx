@@ -131,9 +131,12 @@ export function runContext(t: TFunction, run: LiveRun, now = Date.now()) {
  * The small "Parar" (a pixel stop square; a danger tint only on hover). A
  * click stops right away; it spins with "Parando…" until the server says so.
  * The chat stops from its composer too; this one sits on a run's row and bar.
+ * On the calm line (`place="calm"`) the square alone read as nothing in particular, so it carries its word and a
+ * plate there: the line has no name or step around it that would say what it stops.
  */
-export function StopButton({ run, onStop }: { run: LiveRun; onStop: (r: LiveRun) => void; place?: string }) {
+export function StopButton({ run, onStop, place }: { run: LiveRun; onStop: (r: LiveRun) => void; place?: string }) {
   const { t } = useTranslation();
+  const worded = place === "calm";
   return (
     <span className="stop-run-wrap">
       <button
@@ -143,11 +146,17 @@ export function StopButton({ run, onStop }: { run: LiveRun; onStop: (r: LiveRun)
         aria-label={run.stopping ? t("run.stopping") : t("run.stop")}
         disabled={run.stopping}
         data-stopping={run.stopping || undefined}
+        data-worded={worded || undefined}
         onClick={() => onStop(run)}
       >
-        {run.stopping ? <Spinner size={14} /> : <PixelStop size={12} />}
+        {run.stopping ? <Spinner size={worded ? 12 : 14} /> : <PixelStop size={worded ? 10 : 12} />}
+        {worded && (
+          <span className="stop-run__word" aria-hidden="true">
+            {run.stopping ? t("run.stopping") : t("run.stop")}
+          </span>
+        )}
       </button>
-      {run.stopping && (
+      {run.stopping && !worded && (
         <span className="stop-run__label small muted" aria-hidden="true">
           {t("run.stopping")}
         </span>

@@ -223,6 +223,10 @@ The conversations sidebar (the owner's pass of 8 December 2026, docs/adr/doug-00
     tempo…", its words hidden) leaves the conversation once its line goes (`silentWorkAnchor`, web and phone).
     Geometry rule `hollowbubble` and `packages/client/test/reply-details.test.ts` hold it.
 
+79. An icon alone says what it does only where its line already says it (a name, a step, a send box). On a line with
+    neither (the calm chat's Doug and dots) the stop square carries its word, "Parar", on a quiet plate that hangs
+    over the line and moves nothing. `apps/web/test/calm-session-run.test.tsx` holds it.
+
 No machine words
 53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing
     (`::block[…]`) never shows (`withoutStrayDirectives`), and a schedule is said by the apps in the reader's words
