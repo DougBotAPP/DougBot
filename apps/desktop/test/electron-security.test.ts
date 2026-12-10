@@ -32,6 +32,7 @@ import {
   MAX_WAITING,
   noticeFits,
   openOutside,
+  opensAsDownload,
   outsideOrDrop,
   PDF_VIEWER_ID,
   quarantineValue,
@@ -378,6 +379,16 @@ describe("the main window's navigation: where a link goes", () => {
     for (const url of ["blob:https://app.example/abc", "data:text/html,<p>x</p>", "about:blank"]) {
       expect(go(url)).toBe("stay");
     }
+  });
+
+  test("a new window for one of the server's files downloads it; its pages, the GitHub manifest and other sites don't", () => {
+    const at = (url: string) => opensAsDownload(new URL(url), site);
+    expect(at("https://app.example/api/app/orgs/o/artifacts/a/file")).toBe(true);
+    expect(at("https://app.example/api/app/github-app/manifest/start?state=s")).toBe(false);
+    expect(at("https://app.example/org/x/drive")).toBe(false);
+    expect(at("https://other.example/api/app/x")).toBe(false);
+    expect(at("http://app.example/api/app/x")).toBe(false);
+    expect(at("blob:https://app.example/abc")).toBe(false);
   });
 
   test("a frame inside the page plays only YouTube's player and the PDF viewer's pages, never as the window's page", () => {
