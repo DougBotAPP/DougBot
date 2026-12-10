@@ -86,6 +86,33 @@ describe("a routine's report in parts", () => {
     expect(screen().getByText("Ver rotina")).toBeTruthy();
   });
 
+  test("its numbers first: one tile each, what it counts, its value and a note coloured by good or bad news", async () => {
+    const metrics = [
+      { label: "Vendas", value: "0", note: "▼ 1 vs ontem", tone: "bad" },
+      { label: "Gasto depois do imposto", value: "R$ 12.391,09", note: "R$ 402,11 no mês inteiro" },
+      { label: "Retorno", value: "1,10×", note: "por real investido" },
+      { label: "CTR", value: "3,74%", note: "▲ 0,4 pp", tone: "good" },
+    ];
+    await open((id) => [
+      agentMessage(
+        "m1",
+        {
+          routine: { id, name: "Documentos do mês", runId: "rr1" },
+          routineReport: { ...REPORT, metrics, headline: "Sem venda hoje: 2 cartões recusados e 2 Pix expirados." },
+        },
+        "Relatório completo de hoje.",
+      ),
+    ]);
+    const tiles = [...card().querySelectorAll(".rrc__metric")];
+    expect(tiles.map((t) => t.querySelector("dt")?.textContent)).toEqual(metrics.map((m) => m.label));
+    expect(tiles.map((t) => t.querySelector(".rrc__value")?.textContent)).toEqual(metrics.map((m) => m.value));
+    expect(tiles.map((t) => t.getAttribute("data-tone"))).toEqual(["bad", null, null, "good"]);
+    // The scoreboard before the headline and the lists.
+    const order = [...card().children].map((el) => el.className);
+    expect(order.indexOf("rrc__metrics")).toBeLessThan(order.indexOf("rrc__headline"));
+    expect(order.indexOf("rrc__headline")).toBeLessThan(order.indexOf("rrc__parts"));
+  });
+
   test("nothing new: one line with its headline, no parts", async () => {
     await open((id) => [
       agentMessage(
