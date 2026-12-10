@@ -11,7 +11,7 @@ import {
   type ZimMedia,
   ZimMediaError,
 } from "@dougbot/adapters";
-import { and, type Database, eq, gte, isNull, lt, ne, or, schema, sql } from "@dougbot/db";
+import { and, type Database, eq, gte, inArray, isNull, lt, ne, or, schema, sql } from "@dougbot/db";
 import { getAgentCached } from "./agents";
 import {
   type ArtifactActor,
@@ -645,7 +645,27 @@ export async function generationOfArtifact(
     .from(mediaGenerations)
     .where(and(eq(mediaGenerations.orgId, orgId), eq(mediaGenerations.artifactId, artifactId)))
     .limit(1);
-  if (!row) return null;
+  return row ? generationFact(row) : null;
+}
+
+/**
+ * The generations several files came from, by file id: the cards a conversation opens with
+ * (`include=cards`) carry them as `GET …/artifacts/{id}` does, or a generated picture loses its frame there.
+ */
+export async function generationsOfArtifacts(
+  db: Database,
+  orgId: string,
+  artifactIds: readonly string[],
+): Promise<Map<string, MediaGenerationFact>> {
+  if (artifactIds.length === 0) return new Map();
+  const rows = await db
+    .select()
+    .from(mediaGenerations)
+    .where(and(eq(mediaGenerations.orgId, orgId), inArray(mediaGenerations.artifactId, [...artifactIds])));
+  return new Map(rows.flatMap((row) => (row.artifactId ? [[row.artifactId, generationFact(row)] as const] : [])));
+}
+
+function generationFact(row: MediaRow): MediaGenerationFact {
   const o = row.options as Partial<MediaRow["options"]>;
   return {
     id: row.id,
