@@ -167,6 +167,13 @@ export function route(url: URL, site: URL): Route {
   }
 }
 
+/**
+ * A new window asked for one of the server's own files (`/api/…`, e.g. a portal card's attachment opened with no viewer):
+ * the window downloads it instead of moving its page's router to an address that is no page.
+ */
+export const opensAsDownload = (url: URL, site: URL): boolean =>
+  (url.protocol === "http:" || url.protocol === "https:") && sameSite(url, site) && url.pathname.startsWith("/api/");
+
 /** The server last chosen (`servers.json`): the one a new window opens when nothing names one; null before the first run chose one. */
 export const site = (): URL | null => servers.current();
 
@@ -997,6 +1004,11 @@ function wirePage(win: BrowserWindow, state: Held): void {
     // opens in the browser. Never a window the site makes.
     const target = parseUrl(url);
     if (!target) return { action: "deny" };
+    const at = parseUrl(state.entry.serverOrigin ?? "") ?? site();
+    if (at && opensAsDownload(target, at)) {
+      contents.downloadURL(target.href);
+      return { action: "deny" };
+    }
     if (routeOf(target) === "stay" && (target.protocol === "http:" || target.protocol === "https:")) {
       setImmediate(() => {
         if (win.isDestroyed()) return;
