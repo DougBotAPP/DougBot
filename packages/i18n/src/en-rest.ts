@@ -25761,6 +25761,8 @@ export const enRest = {
       text: "{{plan}} refused {{from}} with this key. I answered with {{to}}, which works with it.",
       /** A coding plan's "Automático" gave way: neither model is named. */
       auto: "{{plan}} refused a model Automatic picked with this key. I answered with another one that works with it.",
+      /** One of OpenCode's free models at its limit, another free one answered. */
+      free: "{{from}}, free on {{plan}}, reached its limit. I answered with {{to}}, which is free too.",
       useAnswered: "Use the one that answered for all",
       pick: "Choose model",
     },

@@ -237,3 +237,25 @@ This replaces "That is left as it is" in the addendum on the pick's deadline.
   posted nor kept in the transcript. The next call, a sibling's or the retry's, writes its draft in the same place, and
   only the final reply is posted, once. Tool calls already done stay done. A new reply too short to draft leaves the
   broken draft on screen until the posted one takes its place.
+
+## Addendum 2026-12-10: OpenCode's free models stand in for each other
+
+A person on OpenCode's free tier, who can't pay for a model, picked one of its free models; when that model reached its
+free limit the agent stopped and waited for it, while a dozen other free models on the same computer had room. The rule
+above (a fixed model gives way only when the key lacks it) is about not changing what a person pays for or chose; here
+nothing is paid either way.
+
+- A turn on one of OpenCode's free models (`isOpencodeFreeModel`; with no model chosen on the free tier, the CLI's
+  default `OPENCODE_DEFAULT_MODEL`) refused with `plan_limit` puts that model aside for this computer and account
+  (`noteSpentFreeModel` in `packages/engine/src/free-model-rotation.ts`): until the reset the refusal names, else
+  `MODEL_LIMIT_HOLD_MS`. In memory, as the other model holds: after a restart one refused turn teaches it again.
+- The same run goes on at once on the next free model the computer's CLI listed (`freeModelsOn`, else
+  `OPENCODE_FREE_MODELS`), in the list's order after the one refused (`nextFreeModel`), whether the person chose the
+  model or not. A turn cut after it worked goes on there too, told what it already did, as when an account hands over.
+- While the person's pick is held, the next runs start on the stand-in; once it is free again (its reset, or a turn on
+  it going through, `forgetSpentFreeModel`) it answers again. Nothing about the agent is changed.
+- The reply says so under it, naming both free models (`meta.modelStandIn` with `free`, `chat.modelStandIn.free`), and
+  offers no "use it for all": the person's pick stays theirs.
+- With every free model held the run waits as before; each is tried once on the way.
+- Not covered: a key's paid models, and "Automático" on a key, which keep `autoPlanModel`'s rule (never onto a free
+  model, which may train on what it is sent).
