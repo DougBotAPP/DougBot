@@ -38,6 +38,15 @@ addendum 2026-11-20).
   measured value, re-swept when the model changes.
 - **No boosters to remove:** the prompts have no "IMPORTANT/MUST/think step by step", and a CI test holds their size.
 
+## Measured: not for conversations (2026-12-10)
+
+`packages/engine/eval/run-clock.ts` sends three long requests to an agent in a DM, with the clock off and on
+(`runClock: "all"`), step limit 12, Continuar on its own off, the real engine path, DeepSeek Flash, two rounds. Both
+arms finished 5 of 6 requests (30 vs 31 of 34 pieces) and both said what was left every time. With the clock the run
+made 32% more model calls and used 20% more input and 29% more output tokens, and met its limit 2 times against 1. No
+gain, more cost: conversations stay off (`runClock` defaults to `unattended`). Re-run on each new model before changing
+that.
+
 ## Left open
 
 - A `report_problem` tool for unattended runs (a broken credential, a missing file), filed where a person already

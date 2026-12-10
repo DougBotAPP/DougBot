@@ -640,6 +640,11 @@ export interface EngineDeps {
   /** Model calls one run may make (tool loops). */
   maxToolTurns?: number;
   /**
+   * Which runs read their clock and step limit (`runClockLine`, doug-0167): only the unattended ones by default; `all`
+   * adds conversation runs, measured first by `eval/run-clock.ts` before it is anyone's default.
+   */
+  runClock?: "unattended" | "all";
+  /**
    * How many times a person's request may go on by itself at its step limit (`auto-continue.ts`, ADR 0097 addendum
    * 2026-11-20): `AUTO_CONTINUE_MAX` by default, 0 turns it off.
    */
@@ -6476,7 +6481,7 @@ async function executeRunInner(
       }
       // A run nobody watches sees its clock and its step limit on every call, so it can pace its work instead of
       // meeting the cap two calls before it (`runClockLine`). Appended after the newest message, never in `system`.
-      if (plan.kind === "model" && (run.background || unattended)) {
+      if (plan.kind === "model" && (run.background || unattended || deps.runClock === "all")) {
         appendUserText(transcript, runClockLine(activeMs(), run.turns, maxTurns));
       }
       const turnTools = firstTurn ? tools : await listRunTools(deps, ctx);
