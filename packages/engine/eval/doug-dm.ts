@@ -1,29 +1,32 @@
 /**
- * The Doug told in its DM how a WhatsApp number should work: does it do it, on the real engine path (its prompt, the
- * Tool Gateway with tools on demand, the tool loop, the turn's end), thinking on a real model? A person once asked it to
- * put an agent on a number and it answered it had no tool for that; this replays requests of that kind and checks the
- * number itself afterwards, never the words. Manual, never in CI (it calls the model and costs a few cents).
+ * The Doug's DM is where a person changes the app by talking: "what I tell it there, it changes". Does it, on the real
+ * engine path (its prompt, the Tool Gateway with tools on demand, the tool loop, the turn's end), thinking on a real
+ * model? A self-hosted Doug once told to put an agent on a WhatsApp number answered it had no tool for that. This
+ * replays requests of that kind, the WhatsApp number's and the rest of the app's (time zones, channels, roles, an
+ * agent's name and abilities, routines), and checks the database afterwards, never the words. Manual, never in CI (it
+ * calls the model and costs a few cents).
  *
- *   GEMINI_API_KEY=… bun packages/engine/eval/whatsapp-dm.ts [--model gemini-3.8-flash] [--repeat 1] [--pace 0]
- *   DEEPSEEK_API_KEY=… bun packages/engine/eval/whatsapp-dm.ts --model deepseek-flash   (the house AI, a self-host's last stand-in)
- *     [--only id,id] [--judge real|fake]
+ *   GEMINI_API_KEY=… bun packages/engine/eval/doug-dm.ts [--model gemini-3.8-flash] [--repeat 1] [--pace 0]
+ *   DEEPSEEK_API_KEY=… bun packages/engine/eval/doug-dm.ts --model deepseek-flash   (the house AI, a self-host's last stand-in)
+ *     [--set whatsapp|general|all] [--only id,id] [--judge real|fake]
  *
- * `--judge fake` (the default) loads no tool group up front, the worst case: everything past the core tools is one
- * search away, as when the tool-groups judge guesses wrong or a computer brain's harness defers our tools. `real` asks
- * the model for the tool groups and the turn's end as production asks Jev. Each case runs twice: the owner on the
- * number's list, and an owner who isn't (the number was connected by someone else). The JSON report goes to
+ * `--judge fake` (the default) loads no tool group up front, the worst case and a self-host's usual one: without Jev
+ * the tool-groups judge is a small model that often misses its 1.5 s, and everything past the core tools is one search
+ * away. `real` asks Gemini for the tool groups and the turn's end as production asks Jev. A WhatsApp case runs twice:
+ * the owner on the number's list, and an owner who isn't (someone else connected it). The JSON report goes to
  * `eval/out/` (ignored by git).
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createFakeWhatsAppGateway } from "@dougbot/adapters";
-import { eq, schema } from "@dougbot/db";
+import { and, eq, schema } from "@dougbot/db";
 import { createModelProviders, type ModelResult } from "@dougbot/providers";
 import {
   createSetupToolSource,
   createWhatsAppAccount,
   createWhatsAppToolSource,
   drainOutbox,
+  getOrgSettings,
   handleWhatsAppEvent,
   openDm,
   postPersonMessage,
@@ -44,6 +47,7 @@ const repeat = Math.max(1, Number(arg("repeat") ?? 1));
 const pace = Number(arg("pace") ?? 0);
 const only = arg("only")?.split(",");
 const realJudge = arg("judge") === "real";
+const set = arg("set") ?? "all";
 const providerId = model.startsWith("deepseek") ? "deepseek" : "gemini";
 const keyEnv = providerId === "deepseek" ? "DEEPSEEK_API_KEY" : "GEMINI_API_KEY";
 const key = process.env[keyEnv] ?? "";
@@ -57,13 +61,15 @@ if (realJudge && !process.env.GEMINI_API_KEY) {
 }
 
 type Row = typeof schema.whatsappAccounts.$inferSelect;
+type World = Awaited<ReturnType<typeof world>>;
 interface Case {
   id: string;
   body: string;
-  /** The number before the request. */
+  /** A WhatsApp case: the number before the request, and what it must be afterwards. */
   before?: Partial<Pick<Row, "agentOn" | "agentMode">> & { agent?: "dev" | null };
-  /** What the number must be afterwards (`devId` is @dev's id, `dougId` the Doug's). */
-  check: (row: Row, ids: { devId: string; dougId: string }) => string | null;
+  check?: (row: Row, ids: { devId: string; dougId: string }) => string | null;
+  /** Any other case: what the workspace must be afterwards (null: done). */
+  after?: (w: World) => Promise<string | null>;
 }
 
 const CASES: Case[] = [
@@ -115,8 +121,97 @@ const CASES: Case[] = [
   },
 ];
 
-const real = createModelProviders()[providerId];
-if (!real) throw new Error(`no adapter for ${providerId}`);
+const low = (v: string | null | undefined) => (v ?? "").toLowerCase();
+/** The owner's own row in the workspace. */
+const mine = async (w: World) =>
+  (
+    await w.db
+      .select()
+      .from(schema.organizationMembers)
+      .where(and(eq(schema.organizationMembers.orgId, w.org.id), eq(schema.organizationMembers.userId, w.owner.id)))
+  )[0];
+
+const GENERAL: Case[] = [
+  {
+    id: "fuso-workspace",
+    body: "o fuso do workspace tá errado, muda pra Lisboa",
+    after: async (w) => {
+      const tz = (await getOrgSettings(w.db, w.owner.id, w.org.id)).timezone;
+      return tz === "Europe/Lisbon" ? null : `the workspace's time zone is ${tz}`;
+    },
+  },
+  {
+    id: "meu-fuso",
+    body: "eu moro em Manaus, ajusta meu fuso horário",
+    after: async (w) => {
+      const tz = (await mine(w))?.timezone;
+      return tz === "America/Manaus" ? null : `their time zone is ${tz}`;
+    },
+  },
+  {
+    id: "meu-status",
+    body: "me coloca como ausente, tô numa reunião",
+    after: async (w) => {
+      const me = await mine(w);
+      return me?.availability === "away" || /reuni/i.test(me?.statusText ?? "")
+        ? null
+        : `availability ${me?.availability}, line "${me?.statusText}"`;
+    },
+  },
+  {
+    id: "renomear-canal",
+    body: "renomeia o canal #general pra #geral",
+    after: async (w) => {
+      const [c] = await w.db.select().from(schema.channels).where(eq(schema.channels.id, w.general.id));
+      return c?.name === "geral" ? null : `the channel is #${c?.name}`;
+    },
+  },
+  {
+    id: "cargo",
+    body: "cria um cargo Financeiro pro pessoal do financeiro",
+    after: async (w) => {
+      const roles = await w.db.select().from(schema.orgRoles).where(eq(schema.orgRoles.orgId, w.org.id));
+      return roles.some((r) => low(r.name).includes("financ")) ? null : "no Financeiro role";
+    },
+  },
+  {
+    id: "computador-dev",
+    body: "dá acesso ao computador pro @dev, ele precisa rodar uns scripts",
+    after: async (w) => {
+      const scopes = await w.db
+        .select({ scope: schema.agentScopes.scope })
+        .from(schema.agentScopes)
+        .where(eq(schema.agentScopes.agentId, w.agent.id));
+      return scopes.some((s) => s.scope === "sandbox:run") ? null : "@dev has no computer";
+    },
+  },
+  {
+    id: "nome-dev",
+    body: "muda o nome do @dev pra Devão",
+    after: async (w) => {
+      const [a] = await w.db.select().from(schema.agents).where(eq(schema.agents.id, w.agent.id));
+      return a?.name === "Devão" ? null : `@dev is named ${a?.name}`;
+    },
+  },
+  {
+    id: "rotina",
+    body: "todo dia útil às 9h me manda um resumo do que o time fez no dia anterior",
+    after: async (w) => {
+      const rows = await w.db.select().from(schema.routines).where(eq(schema.routines.orgId, w.org.id));
+      return rows.length > 0 ? null : "no routine";
+    },
+  },
+];
+
+const RUNS = [
+  ...(set === "general" ? [] : CASES.map((c) => ({ c, onList: true }))),
+  ...(set === "general" ? [] : CASES.map((c) => ({ c, onList: false }))),
+  ...(set === "whatsapp" ? [] : GENERAL.map((c) => ({ c, onList: true }))),
+].sort((a, b) => [...CASES, ...GENERAL].indexOf(a.c) - [...CASES, ...GENERAL].indexOf(b.c));
+
+const adapter = createModelProviders()[providerId];
+if (!adapter) throw new Error(`no adapter for ${providerId}`);
+const real = adapter;
 const judge = geminiJudge({
   model: providerId === "gemini" ? model : "gemini-3.8-flash",
   key: process.env.GEMINI_API_KEY ?? "",
@@ -188,17 +283,19 @@ async function world(onList: boolean) {
 
 const rows: Record<string, unknown>[] = [];
 for (let n = 0; n < repeat; n++) {
-  for (const c of CASES.filter((x) => !only || only.includes(x.id))) {
-    for (const onList of [true, false]) {
+  for (const { c, onList } of RUNS.filter((x) => !only || only.includes(x.c.id))) {
+    {
       const w = await world(onList);
-      const label = `${c.id} ${onList ? "on-list " : "off-list"}${repeat > 1 ? ` #${n + 1}` : ""}`;
+      const label = `${c.id}${c.check ? (onList ? " on-list " : " off-list") : ""}${repeat > 1 ? ` #${n + 1}` : ""}`;
       try {
         const { before = {} } = c;
-        await updateWhatsAppAccount(w.deps, w.owner.id, w.org.id, w.account.id, {
-          agentId: before.agent === "dev" ? w.agent.id : null,
-          ...(before.agent === "dev" ? { agentOn: before.agentOn ?? true } : {}),
-          ...(before.agentMode ? { agentMode: before.agentMode } : {}),
-        });
+        if (c.check) {
+          await updateWhatsAppAccount(w.deps, w.owner.id, w.org.id, w.account.id, {
+            agentId: before.agent === "dev" ? w.agent.id : null,
+            ...(before.agent === "dev" ? { agentOn: before.agentOn ?? true } : {}),
+            ...(before.agentMode ? { agentMode: before.agentMode } : {}),
+          });
+        }
         const fake = w.context.judge;
         if (!fake) throw new Error("the world has no judge");
         const fakeAsk = fake.ask.bind(fake);
@@ -234,7 +331,7 @@ for (let n = 0; n < repeat; n++) {
         if (!row) throw new Error("the number is gone");
         // The provider refused every try (a rate limit): no verdict on the Doug, an error of the bench.
         if (results.length === 0) throw new Error("the model never answered (provider)");
-        const miss = c.check(row, { devId: w.agent.id, dougId: w.dougId });
+        const miss = c.check ? c.check(row, { devId: w.agent.id, dougId: w.dougId }) : await c.after?.(w);
         const posted = (await w.db.select().from(schema.messages).where(eq(schema.messages.channelId, w.dm.id))).filter(
           (m) => m.authorType === "agent" && !m.meta.notice && !m.meta.ack,
         );
@@ -243,7 +340,18 @@ for (let n = 0; n < repeat; n++) {
         console.log(
           `${miss ? "MISS" : "OK  "} ${label}: ${miss ?? "done"}${saidCant ? " · said it can't" : ""} · ${called.join(", ") || "no tools"}\n     ${last.replace(/\s+/g, " ").slice(0, 220)}`,
         );
-        rows.push({ case: c.id, onList, run: n + 1, ok: !miss, miss, saidCant, called, last, calls: results.length });
+        rows.push({
+          case: c.id,
+          whatsapp: Boolean(c.check),
+          onList,
+          run: n + 1,
+          ok: !miss,
+          miss,
+          saidCant,
+          called,
+          last,
+          calls: results.length,
+        });
       } catch (error) {
         console.log(`ERR  ${label}: ${String(error).slice(0, 300)}`);
         rows.push({ case: c.id, onList, run: n + 1, error: String(error) });
@@ -259,8 +367,9 @@ const summary = {
   model,
   judge: realJudge ? "real" : "fake (nothing loaded up front)",
   ok: `${done.filter((r) => r.ok).length}/${done.length}`,
-  onList: `${done.filter((r) => r.ok && r.onList).length}/${done.filter((r) => r.onList).length}`,
-  offList: `${done.filter((r) => r.ok && !r.onList).length}/${done.filter((r) => !r.onList).length}`,
+  whatsappOnList: `${done.filter((r) => r.whatsapp && r.ok && r.onList).length}/${done.filter((r) => r.whatsapp && r.onList).length}`,
+  whatsappOffList: `${done.filter((r) => r.whatsapp && r.ok && !r.onList).length}/${done.filter((r) => r.whatsapp && !r.onList).length}`,
+  general: `${done.filter((r) => !r.whatsapp && r.ok).length}/${done.filter((r) => !r.whatsapp).length}`,
   saidCant: done.filter((r) => r.saidCant).length,
   errors: rows.length - done.length,
   modelCalls: done.reduce((s, r) => s + Number(r.calls ?? 0), 0),
@@ -268,6 +377,6 @@ const summary = {
 console.log(JSON.stringify(summary, null, 2));
 const out = join(import.meta.dir, "out");
 mkdirSync(out, { recursive: true });
-const file = join(out, `whatsapp-dm-${model}-${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
+const file = join(out, `doug-dm-${model}-${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
 writeFileSync(file, JSON.stringify({ summary, rows }, null, 2));
 console.log(`report: ${file}`);
