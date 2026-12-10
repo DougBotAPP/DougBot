@@ -38,6 +38,7 @@ export interface SlideToApproveProps extends Omit<HTMLAttributes<HTMLDivElement>
   disabled?: boolean;
   pending?: boolean;
   /** Invoked once the thumb reaches the confirmation threshold or keyboard confirms. */
+  // biome-ignore lint/suspicious/noConfusingVoidType: a handler that saves nothing returns nothing
   onConfirm: (el: HTMLElement) => void | Promise<unknown>;
   /** Invoked when released early or clicked without sliding, so callers can show a hint. */
   onIncomplete?: () => void;

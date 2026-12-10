@@ -693,10 +693,14 @@ describe("a routine's background run", () => {
 
   test("asked for again once it ran, or on its schedule the first time: it speaks only with news", async () => {
     f = await setup();
-    expect((await routineRun({ trigger: "manual" })).text).toContain("When it speaks: only when what needs a person changed:");
+    expect((await routineRun({ trigger: "manual" })).text).toContain(
+      "When it speaks: only when what needs a person changed:",
+    );
     await f.close();
     f = await setup();
-    expect((await routineRun({ first: true })).text).toContain("When it speaks: only when what needs a person changed:");
+    expect((await routineRun({ first: true })).text).toContain(
+      "When it speaks: only when what needs a person changed:",
+    );
   });
 
   test("another agent's record is not shown when the routine's agent changed", async () => {
