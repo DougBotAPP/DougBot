@@ -74,3 +74,41 @@ everyone, with their name and what it does.
 
 Automatic updates still follow a new version of an item to its installs (§ above). With no person in between, an
 author's later version reaches those installs as their first did; withdrawing the item stops that.
+
+## Addendum 2026-12-10: a bot's or a skill's public link lives here, for every server
+
+A link made by "Copiar link" (docs/adr/doug-0114-marketplace-bots-skills.md, addendum 2026-12-10) first lived on the
+server that made it. A link from a self-hosted server then opened only there, and someone on another server couldn't
+use it. The owner decided links are public by default and live on DougBot's site for everyone, Cloud or self-hosted.
+The feed already had what a link needs (a key per item, the signature, versions, updates reaching installs, the
+operator's withdrawal), so a link is an item of the feed instead of another service.
+
+- **Unlisted items.** A submission can be `unlisted` (a link alone). Its checks are the same as any other submission's
+  (`checkFeedContent`: no secrets, sizes, no reserved author). It is approved with no reviewer, even under
+  `MARKETPLACE_FEED_REVIEW=people`, because the publisher chose to make it public, and it is never served in the feed.
+  An item sent to the catalog later becomes listed and stays listed (`unlisted` is an AND of every approval). A link
+  sent for an item already in the catalog is that item's next version like any other.
+- **One id.** Every feed item gets a `share_id`. The sending server proposes its own listing's id, and the site keeps
+  it unless another item has it, so `<server>/s/<id>` and `<site>/s/<id>` name the same thing. The address the person
+  copies is the site's (`shareAddress`). With no feed (`MARKETPLACE_FEED_URL=off`), or the feed out of reach, the
+  link stays the server's own, as before.
+- **Read by itself.** `GET /api/marketplace-feed/v1/links/{shareId}` serves one live item, listed or not, signed with
+  the feed's key as `{format, kind: "link", shareId, item}`. `kind` and `shareId` keep a link body from being read as
+  the feed or as another link (`openFeedLink`). Any server resolves `/s/<id>` from its own listings first, then
+  through this read (`sharedMarketplaceItem`). Adding it keeps the item as an unlisted copy in
+  `marketplace_feed_remote`. That copy stays out of the catalog, survives the feed's reads, and is read again once an
+  hour (`refreshSharedFeedItems`): a new version reaches installs with automatic updates, and a withdrawn item leaves.
+- **Ended by its publisher.** `POST submissions/withdraw {key}` withdraws an unlisted item (`withdrawn_by =
+  publisher`). Sharing it again brings it back with no reviewer, under a new id, so the old address stays dead. An
+  item the operator withdrew still waits for a person. A listed item isn't withdrawn by its key: it is in the catalog,
+  and only the operator takes it out.
+- **Reported.** "Denunciar" on the page counts on the item (`report_count`, `reported_at`, `POST links/{id}/report`,
+  rate-limited per address). The operator sees the count beside each item (`GET /review/marketplace-feed/items`) and
+  withdraws it there. A report about a server's own link that isn't on the feed goes to its workspace's audit log
+  (`marketplace.share_reported`).
+- **Another server.** The page offers "Seu DougBot está em outro servidor?". The address typed there is remembered in
+  that browser, and the same link opens on that server, which reads it through the feed.
+
+Consequences: anything shared by link is public on DougBot's site, with no person reviewing it first. What protects it
+is what the catalog's automatic review relies on: the content checks, the rate limits, reports and the operator's
+withdrawal.

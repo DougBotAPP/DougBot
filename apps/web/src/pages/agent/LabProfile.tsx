@@ -37,6 +37,7 @@ import { ModelPickerDialog } from "@/components/ai/ModelPicker";
 import { HouseAwayAlert, useHouseAwayHere } from "@/components/HouseTexts";
 import { MarketplaceOriginChip } from "@/components/marketplace/OriginBanner";
 import { PublishMarketplaceDialog } from "@/components/marketplace/PublishMarketplaceDialog";
+import { useCopyShareLink } from "@/components/marketplace/ShareLink";
 import { useMarketplaceWords } from "@/components/marketplace/words";
 import { NoAiChip } from "@/components/NoAi";
 import { useOrg } from "@/components/org-context";
@@ -182,6 +183,7 @@ export function LabProfile({
   const marketplace = useMarketplaceWords();
   const [picking, setPicking] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const share = useCopyShareLink();
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const houseAway = useHouseAwayHere(agent.houseInstructions);
   const canPublish =
@@ -364,6 +366,9 @@ export function LabProfile({
                 value={marketplace.title}
                 onClick={() => setPublishing(true)}
               />
+            )}
+            {canPublish && (
+              <Row icon="link" label={marketplace.share.copy} onClick={() => share.copy({ agentId: agent.id })} />
             )}
           </>
         )}

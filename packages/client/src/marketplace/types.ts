@@ -106,6 +106,8 @@ export interface MarketplaceBotView {
   sourceAgentId?: string | null;
   /** This workspace's own listing's submission to the Marketplace feed (docs/adr/doug-0151-marketplace-feed.md). */
   feed?: MarketplaceFeedSubmission | null;
+  /** This workspace's own listing's public link id, when it has one (doug-0114 addendum 2026-12-10). */
+  shareId?: string | null;
   installCount: number;
   canDelete: boolean;
   createdAt: string | null;
@@ -131,6 +133,8 @@ export interface MarketplaceSkillView {
   canPublishVersion: boolean;
   sourceSkillId?: string | null;
   feed?: MarketplaceFeedSubmission | null;
+  /** This workspace's own listing's public link id, when it has one (doug-0114 addendum 2026-12-10). */
+  shareId?: string | null;
   assignedAgentIds: string[];
   installCount: number;
   usedByBots: MarketplaceBotReference[];
@@ -376,4 +380,51 @@ export interface MarketplaceBotPublishPreview {
   skippedPrivateMemories: number;
   skippedSecretItems: number;
   skippedSkills: number;
+}
+
+/** A bot's or a skill's public link (doug-0114 addendum 2026-12-10). */
+export interface MarketplaceShare {
+  listingId: string;
+  kind: "bot" | "skill";
+  shareId: string;
+  /** `<PUBLIC_URL>/s/<shareId>`. */
+  url: string;
+}
+
+/** A shared bot or skill, as its public page shows it. */
+export interface SharedMarketplaceItem {
+  shareId: string;
+  kind: "bot" | "skill";
+  name: string;
+  summary: string;
+  description: string;
+  category: string;
+  tags: string[];
+  authorName: string;
+  version: number;
+  installCount: number;
+  updatedAt: string;
+  bot: {
+    handle: string;
+    role: string;
+    instructions: string;
+    appearance: MarketplaceAppearance | null;
+    skills: { slug: string; name: string; description: string }[];
+    knowledgeCount: number;
+  } | null;
+  skill: { slug: string; description: string; body: string } | null;
+}
+
+export interface ImportSharedMarketplaceItemInput {
+  handle?: string;
+  /** A skill's agents. */
+  agentIds?: string[];
+  locale?: string;
+}
+
+export interface ImportSharedMarketplaceItemResult {
+  kind: "bot" | "skill";
+  agentId: string | null;
+  skillId: string | null;
+  renamedHandle: boolean;
 }

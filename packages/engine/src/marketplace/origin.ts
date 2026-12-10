@@ -1,6 +1,7 @@
-import { and, type Database, eq, inArray, or, schema } from "@dougbot/db";
+import { and, type Database, eq, inArray, schema } from "@dougbot/db";
 import { catalogForLocale } from "./catalog";
 import { feedIdFromKey, feedItemKey } from "./feed-keys";
+import { followedListing } from "./listing-reach";
 import {
   botReleaseHash,
   botReleaseValues,
@@ -286,13 +287,7 @@ export async function resolveLatestBotForStamp(
   const [listing] = await db
     .select()
     .from(marketplaceListings)
-    .where(
-      and(
-        eq(marketplaceListings.id, listingId),
-        eq(marketplaceListings.kind, "bot"),
-        or(eq(marketplaceListings.orgId, orgId), eq(marketplaceListings.visibility, "public")),
-      ),
-    );
+    .where(and(eq(marketplaceListings.id, listingId), eq(marketplaceListings.kind, "bot"), followedListing(orgId)));
   return listing ? latestBotFromListing(listing) : null;
 }
 
@@ -313,12 +308,7 @@ export async function resolveLatestSkillForStamp(
   const [listing] = await db
     .select()
     .from(marketplaceListings)
-    .where(
-      and(
-        eq(marketplaceListings.id, listingId),
-        or(eq(marketplaceListings.orgId, orgId), eq(marketplaceListings.visibility, "public")),
-      ),
-    );
+    .where(and(eq(marketplaceListings.id, listingId), followedListing(orgId)));
   return listing ? latestSkillFromListing(listing, bundledSlug) : null;
 }
 
@@ -573,7 +563,7 @@ export async function marketplaceOriginForAgents(
             and(
               inArray(marketplaceListings.id, listingIds),
               eq(marketplaceListings.kind, "bot"),
-              or(eq(marketplaceListings.orgId, orgId), eq(marketplaceListings.visibility, "public")),
+              followedListing(orgId),
             ),
           )
       : Promise.resolve([]),
@@ -666,12 +656,7 @@ export async function marketplaceOriginForSkills(
       ? await db
           .select()
           .from(marketplaceListings)
-          .where(
-            and(
-              inArray(marketplaceListings.id, listingIds),
-              or(eq(marketplaceListings.orgId, orgId), eq(marketplaceListings.visibility, "public")),
-            ),
-          )
+          .where(and(inArray(marketplaceListings.id, listingIds), followedListing(orgId)))
       : [];
   const listingsById = new Map(listingRows.map((l) => [l.id, l]));
   const feedByKey = await feedRows(
