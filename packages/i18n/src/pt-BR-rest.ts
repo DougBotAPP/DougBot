@@ -25532,6 +25532,8 @@ export const ptBRRest = {
     modelStandIn: {
       text: "O {{plan}} recusou o {{from}} com esta chave. Respondi com o {{to}}, que funciona nela.",
       auto: "O {{plan}} recusou um modelo do Automático com esta chave. Respondi com outro, que funciona nela.",
+      /** One of OpenCode's free models at its limit, another free one answered. */
+      free: "O {{from}}, grátis no {{plan}}, chegou ao limite. Respondi com o {{to}}, que também é grátis.",
       useAnswered: "Usar o que respondeu em todos",
       pick: "Escolher modelo",
     },

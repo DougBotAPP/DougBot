@@ -27365,6 +27365,7 @@
     "modelStandIn": {
       "text": "{{plan}} ha rifiutato {{from}} con questa chiave. Ho risposto con {{to}}, che funziona con essa.",
       "auto": "{{plan}} ha rifiutato con questa chiave un modello scelto da Automatico. Ho risposto con un altro che funziona con essa.",
+      "free": "{{from}}, gratuito su {{plan}}, ha raggiunto il limite. Ho risposto con {{to}}, anch'esso gratuito.",
       "useAnswered": "Usa per tutti quello che ha risposto",
       "pick": "Scegli modello"
     },
