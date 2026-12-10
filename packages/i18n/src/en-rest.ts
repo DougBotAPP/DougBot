@@ -27230,7 +27230,8 @@ export const enRest = {
     studio: {
       open: "Create with AI",
       title: "AI-made photo",
-      description: "Pick a style and the portrait comes from the agent's name and job. Then bring it to life. Paid with Doug Wallet credits.",
+      description:
+        "Pick a style and the portrait comes from the agent's name and job. Then bring it to life. Paid with Doug Wallet credits.",
       off: "Credit-paid generation isn't available.",
       portrait: "Portrait",
       noModel: "Muse Images 1.0 isn't available right now.",
