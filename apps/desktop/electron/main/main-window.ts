@@ -84,10 +84,18 @@ export const BOT_CHECK_HOST = "challenges.cloudflare.com";
  */
 export const VIDEO_PLAYER_HOST = "www.youtube-nocookie.com";
 
-/** Whether a frame inside the page (never the window's own page) may load `url` in place: the video player. */
+/**
+ * Chromium's built-in PDF viewer, which the site's PDF previews open (a `blob:` frame of type application/pdf): it draws
+ * the pages in a frame of its own at `chrome-extension://<this id>/<stream id>`. Refused, the viewer shows its bar and
+ * no page at all.
+ */
+export const PDF_VIEWER_ID = "mhjfbmdgcfjbbpaeojofohoefgiehjai";
+
+/** Whether a frame inside the page (never the window's own page) may load `url` in place: the video player and the PDF viewer's pages. */
 export const framePlays = (url: string): boolean => {
   try {
     const at = new URL(url);
+    if (at.protocol === "chrome-extension:") return at.hostname === PDF_VIEWER_ID;
     return (
       at.protocol === "https:" &&
       at.hostname === VIDEO_PLAYER_HOST &&
