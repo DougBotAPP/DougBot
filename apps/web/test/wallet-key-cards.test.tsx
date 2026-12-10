@@ -104,17 +104,17 @@ describe("speech to text", () => {
   const card = () => screen().getByRole("region", { name: "Mensagens de voz" });
   test("no wallet: as it was, the engine's key in sight", async () => {
     await go("voice", { speechKey: SPEECH_OFF, media: { voiceAvailable: false } }, "none", "speech");
-    expect(within(card()).getByLabelText("Chave da AssemblyAI")).toBeTruthy();
+    expect(within(card()).getByLabelText("Chave da Groq")).toBeTruthy();
     expect(card().textContent).not.toContain(PAYS);
   });
 
   test("the wallet pays: said first, the engine behind Usar minha própria chave", async () => {
     await go("voice", { speechKey: SPEECH_OFF, media: { voiceAvailable: true } }, "wallet", "speech");
     expect(card().textContent).toContain(PAYS);
-    expect(within(card()).queryByLabelText("Chave da AssemblyAI")).toBeNull();
+    expect(within(card()).queryByLabelText("Chave da Groq")).toBeNull();
     await act(async () => fireEvent.click(within(card()).getByRole("button", { name: "Usar minha própria chave" })));
     await settle(4);
-    expect(within(card()).getByLabelText("Chave da AssemblyAI")).toBeTruthy();
+    expect(within(card()).getByLabelText("Chave da Groq")).toBeTruthy();
   });
 
   test("a key of one's own: it is what is used", async () => {
