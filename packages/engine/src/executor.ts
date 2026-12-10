@@ -640,6 +640,11 @@ export interface EngineDeps {
   /** Model calls one run may make (tool loops). */
   maxToolTurns?: number;
   /**
+   * Which runs read their clock and step limit (`runClockLine`, doug-0167): only the unattended ones by default; `all`
+   * adds conversation runs, measured first by `eval/run-clock.ts` before it is anyone's default.
+   */
+  runClock?: "unattended" | "all";
+  /**
    * How many times a person's request may go on by itself at its step limit (`auto-continue.ts`, ADR 0097 addendum
    * 2026-11-20): `AUTO_CONTINUE_MAX` by default, 0 turns it off.
    */
@@ -1365,6 +1370,18 @@ export function interruptedTurnPrompt(
 
 /** How many model calls before the cap a run is told to wrap up (ADR 0053 §10). */
 export const WRAP_UP_TURNS = 2;
+
+/**
+ * The clock an unattended run reads before each model call: active time since it started (waits left out) and the
+ * steps it has used of its limit. A model can't plan around a limit it can't see; without it, a routine met its cap
+ * only at `WRAP_UP_NOTE` and failed there with `too_many_tool_calls` (docs/adr/doug-0167-run-clock.md).
+ */
+export function runClockLine(activeMs: number, turns: number, maxTurns: number): string {
+  const seconds = Math.max(0, Math.round(activeMs / 1000));
+  const elapsed =
+    seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m${String(seconds % 60).padStart(2, "0")}s`;
+  return `[Run clock: ${elapsed} working · step ${turns + 1} of ${maxTurns}]`;
+}
 
 /** What a background run near its tool-call cap reads once: hand off what it has instead of failing. */
 export const WRAP_UP_NOTE =
@@ -6468,6 +6485,11 @@ async function executeRunInner(
         appendUserText(transcript, run.background ? WRAP_UP_NOTE : run.workId ? WRAP_UP_WORK_NOTE : WRAP_UP_REPLY_NOTE);
         await saveTranscript(db, transcript);
         later(() => addRunStep(db, run, "context", { wrapUp: true }));
+      }
+      // A run nobody watches sees its clock and its step limit on every call, so it can pace its work instead of
+      // meeting the cap two calls before it (`runClockLine`). Appended after the newest message, never in `system`.
+      if (plan.kind === "model" && (run.background || unattended || deps.runClock === "all")) {
+        appendUserText(transcript, runClockLine(activeMs(), run.turns, maxTurns));
       }
       const turnTools = firstTurn ? tools : await listRunTools(deps, ctx);
       firstTurn = false;

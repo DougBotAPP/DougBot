@@ -462,6 +462,12 @@ describe("a routine's background run never posts by itself", () => {
     expect(requests[2]?.tools?.map((t) => t.name)).toContain("look");
     expect((await runById(run.id))?.status).toBe("done");
     expect(ends()).toEqual([{ runId: run.id, status: "done", text: "Resumo: 3 PRs abertos, nenhum novo." }]);
+    // It saw its step limit from the first call, not only at the wrap-up (doug-0167).
+    expect(lastText(requests[0] as ModelRequest)).toMatch(/\[Run clock: \d+s working · step 1 of 4\]/);
+    expect(lastText(requests[1] as ModelRequest)).toMatch(/step 2 of 4\]/);
+    // Appended, never rewritten: the first call's clock is still there, as it was.
+    expect(JSON.stringify(requests[2]?.messages)).toContain("step 1 of 4]");
+    expect(JSON.stringify(requests[2]?.system)).not.toContain("Run clock");
   });
 
   test("going in circles: one note, then told to hand off what it has, then it fails as stuck in its ledger", async () => {
