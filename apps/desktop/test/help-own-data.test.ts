@@ -14,20 +14,20 @@ const read = (path: string) => readFileSync(join(REPO, path), "utf8");
 const lines = (b: HelpBlock): string[] => (typeof b === "string" ? [b] : "list" in b ? b.list : [b.code]);
 
 /** The folders the app keeps, as the code names them: a guide to deleting them names each one exactly. */
-const FOLDERS = [".agentes", ".agentes-runner", "DougBot erased", "app.dougbot.desktop", "DougBot.plist"];
+const FOLDERS = [".agentes", ".dougbot-runner", "DougBot erased", "app.dougbot.desktop", "DougBot.plist"];
 
 describe("the help page on starting over and uninstalling", () => {
   test("the folders it names are the ones the code keeps", () => {
     // The server here's folder, the runners' homes, the app's own folder and the login item, as the code names them.
     expect(SERVER_FOLDER).toBe(".agentes");
-    expect(RUNNER_FOLDER).toBe(".agentes-runner");
+    expect(RUNNER_FOLDER).toBe(".dougbot-runner");
     expect(APP_ID).toBe("app.dougbot.desktop");
     expect(erasedFolder("/home/ana", "2026-12-01", () => false)).toBe("/home/ana/DougBot erased 2026-12-01");
     expect(orgsRoot()).toEndWith(`${RUNNER_FOLDER}${sep}orgs`);
     expect(read("apps/desktop/electron/main/local-server.ts")).toContain("serverFolder");
     // biome-ignore lint/suspicious/noTemplateCurlyInString: source text, written as it is
     expect(read("apps/desktop/electron/main/server-folder.ts")).toContain("`DougBot erased ${date}`");
-    expect(read("apps/desktop/electron/main/runners.ts")).toContain("~/.agentes-runner/orgs/<localId>/");
+    expect(read("apps/desktop/electron/main/runners.ts")).toContain("~/.dougbot-runner/orgs/<localId>/");
     // The package keeps the identifier and the product's name: electron-builder's `appId` is the folder's name (the
     // Tauri app's identifier, so a person who updates keeps everything), `productName` the login item's and the app's.
     const builder = Bun.YAML.parse(read("apps/desktop/electron-builder.yml")) as { appId: string; productName: string };
@@ -51,7 +51,7 @@ describe("the help page on starting over and uninstalling", () => {
       const text = brandText(linesOf("uninstall").join("\n"));
       const d = desktopStrings(code as AppLocale);
       // Erase deletes the agents' homes for that server instead of moving them.
-      expect(linesOf("uninstall").find((l) => l.includes(`**${d.server.erase}**`))).toContain("`.agentes-runner`");
+      expect(linesOf("uninstall").find((l) => l.includes(`**${d.server.erase}**`))).toContain("`.dougbot-runner`");
       // Deleting an account belongs with signing in, and restoring it takes the screen's button.
       const restore = `**${serverText(code as AppLocale, "accountDeleting.restore")}**`;
       expect(text).not.toContain(restore);
