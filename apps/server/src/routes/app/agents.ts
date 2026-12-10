@@ -176,6 +176,7 @@ import {
   FormerAgent,
   Model,
   NewAgentSetup,
+  PhotoMoods,
   PlanModelOut,
   ProviderId,
   SetupStep,
@@ -1138,6 +1139,7 @@ export function agentRoutes(deps: AppDeps) {
       description:
         "Its real photo (`/api/app/organizations/{orgId}/agents/{agentId}/photo/{file}`); null: the drawn look.",
     }),
+    photoMoods: PhotoMoods.nullable().optional(),
     ownerUserId: z.string().nullable(),
     reportsToAgentId: z.uuid().nullable().openapi({ description: "Responde a: the agent it reports to, if any." }),
     capabilities: z.array(z.string()).openapi({

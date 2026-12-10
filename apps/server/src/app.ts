@@ -29,6 +29,7 @@ import { accountRoutes } from "./routes/app/account";
 import { actionRoutes } from "./routes/app/actions";
 import { agentImportRoutes } from "./routes/app/agent-imports";
 import { agentMailRoutes } from "./routes/app/agent-mail";
+import { agentPictureRoutes } from "./routes/app/agent-pictures";
 import { agentRoutes } from "./routes/app/agents";
 import { aiGovernanceRoutes } from "./routes/app/ai-governance";
 import { answerRoutes } from "./routes/app/answers";
@@ -295,6 +296,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", answerRoutes(deps));
     api.route("/app", portalRoutes(deps));
     api.route("/app", mediaRoutes(deps));
+    api.route("/app", agentPictureRoutes(deps));
     api.route("/app", actionRoutes(deps));
     api.route("/app", channelRoutes(deps));
     api.route("/app", approvalRoutes(deps));

@@ -7,6 +7,7 @@ import {
   type AgentState,
   Avatar,
   type AvatarProps,
+  type PhotoMood,
   PixelSpinner,
   type PixelSpinnerSize,
 } from "@dougbot/ui";
@@ -31,6 +32,7 @@ type AgentAvatarProps = Omit<AvatarProps, "kind" | "running" | "state" | "appear
     handle?: string;
     role?: string;
     photo?: string | null;
+    photoMoods?: Partial<Record<PhotoMood, string>> | null;
   } | null;
   /** Overrides the look (the customizer's preview and choices). */
   appearance?: AgentAppearance;
@@ -64,7 +66,14 @@ export function AgentAvatar(props: AgentAvatarProps) {
   const { agent, appearance, state, running, asleep: _s, channelId: _c, agentId: _a, presence: _p, ...rest } = props;
   const given = typeof props.presence === "string" ? props.presence : null;
   const draft = agent as
-    | { name?: string; handle?: string; role?: string; builtin?: string | null; photo?: string | null }
+    | {
+        name?: string;
+        handle?: string;
+        role?: string;
+        builtin?: string | null;
+        photo?: string | null;
+        photoMoods?: Partial<Record<PhotoMood, string>> | null;
+      }
     | null
     | undefined;
   return (
@@ -72,6 +81,7 @@ export function AgentAvatar(props: AgentAvatarProps) {
       kind="agent"
       who={{ name: draft?.name ?? props.name, handle: draft?.handle, role: draft?.role, builtin: draft?.builtin }}
       imageUrl={draft?.photo ?? undefined}
+      imageMoods={draft?.photoMoods ?? null}
       appearance={appearance ?? lookOf(agent)}
       state={state ?? (running ? "thinking" : undefined)}
       presence={given}
@@ -244,6 +254,11 @@ function SubscribedAgentAvatar({
           : { name: rest.name }
       }
       imageUrl={(known as { photo?: string | null } | undefined)?.photo ?? undefined}
+      imageMoods={
+        (known as { photoMoods?: Partial<Record<PhotoMood, string>> | null } | undefined)?.photoMoods ??
+        (agent as { photoMoods?: Partial<Record<PhotoMood, string>> | null } | null | undefined)?.photoMoods ??
+        null
+      }
       initials={dir.agentInitials(agentId)}
       presence={resolvedPresence}
       presenceLabel={presenceLabel ?? (wantPresence && shown ? agentFaceWord(t, shown.presence) : undefined)}

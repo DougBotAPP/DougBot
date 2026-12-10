@@ -1,7 +1,8 @@
-import { type BotKitState, resolveBotState } from "@dougbot/client/lib/bot-state";
+import { type BotKitState, photoMoodOfState, resolveBotState } from "@dougbot/client/lib/bot-state";
 import { bodyTones, drawAccessory, drawAgent, drawSleep, type Expression, EYE_COLOR } from "@dougbot/ui/agent/engine";
 import { kitFaceSpec } from "@dougbot/ui/brand/bot-kit";
 import { avatarSkyCell, avatarSkyCells, avatarSkyTones } from "@dougbot/ui/sky/avatar";
+import { Image as MovingImage } from "expo-image";
 import { memo, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Image, StyleSheet, View } from "react-native";
@@ -179,6 +180,14 @@ function AgentAvatarView({
   useEffect(() => {
     if (photo?.uri) setFailed(false);
   }, [photo?.uri]);
+  // The photo animated in the state it is in (doug-0167), where it moves at all: the still photo otherwise, and when
+  // the GIF doesn't load. expo-image plays a GIF on both systems.
+  const moodPath = photo && live ? agent.photoMoods?.[photoMoodOfState(estado)] : undefined;
+  const mood = useMemo(
+    () => (moodPath ? photoSource(moodPath, serverUrl(), appHeaders(lastCookie())) : null),
+    [moodPath],
+  );
+  const [moodFailed, setMoodFailed] = useState<string | null>(null);
   const working = estado === "pensando" || estado === "trabalhando";
   const label = name
     ? tr(working ? "mobile.a11y.agentWorking" : "mobile.a11y.agent", { name })
@@ -188,7 +197,25 @@ function AgentAvatarView({
 
   return (
     <View accessible accessibilityRole="image" accessibilityLabel={label} style={{ width: size, height: size }}>
-      {photo && !failed ? (
+      {mood && moodFailed !== mood.uri && !failed ? (
+        <MovingImage
+          source={mood}
+          onError={() => setMoodFailed(mood.uri)}
+          contentFit="cover"
+          accessibilityIgnoresInvertColors
+          style={[
+            styles.photo,
+            {
+              top: inset,
+              left: inset,
+              width: size - inset * 2,
+              height: size - inset * 2,
+              borderRadius: radius ?? size * PHOTO_RADIUS,
+              opacity: bodyless ? 0.4 : 1,
+            },
+          ]}
+        />
+      ) : photo && !failed ? (
         <Image
           source={photo}
           onError={() => setFailed(true)}
@@ -241,6 +268,7 @@ export const AgentAvatar = memo(
     a.agent.role === b.agent.role &&
     a.agent.builtin === b.agent.builtin &&
     a.agent.photo === b.agent.photo &&
+    a.agent.photoMoods === b.agent.photoMoods &&
     a.agent.shape === b.agent.shape &&
     a.agent.figure === b.agent.figure &&
     a.agent.material === b.agent.material &&

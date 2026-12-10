@@ -18662,6 +18662,15 @@
       "refTooLarge": "这个文件太大，不能用作参考。",
       "refType": "请用图片、视频或音频文件作为参考。"
     },
+    "agentPicture": {
+      "noPhoto": "请先给智能体一张照片。",
+      "tooHeavy": "即使压缩后仍然太大。试试更短的片段。",
+      "tooLarge": "文件最大 20 MB。",
+      "type": "请使用图片、GIF 或短视频。",
+      "unreadable": "无法读取这个文件。换一个试试。",
+      "noGif": "这里无法把 GIF 和视频做成状态。请上传图片。",
+      "noModel": "现在没有能让照片动起来的视频模型。"
+    },
     "meetingHub": {
       "attendeeInvalid": "有一个嘉宾邮箱无效。",
       "tooManyAttendees": "一场会议的嘉宾太多了。",
@@ -27304,7 +27313,45 @@
     "saved": "照片已更新。",
     "removed": "照片已移除。",
     "notImage": "请选择图片（JPG、PNG 或 WebP）。",
-    "tooBig": "图片超过 8 MB。"
+    "tooBig": "图片超过 8 MB。",
+    "studio": {
+      "open": "用 AI 创建",
+      "title": "AI 生成的照片",
+      "description": "选一种风格，肖像会根据智能体的名字和职能生成。然后让它动起来。用 Doug Wallet 的点数支付。",
+      "off": "用点数付费的生成不可用。",
+      "portrait": "肖像",
+      "noModel": "Muse Images 1.0 现在不可用。",
+      "style": "风格",
+      "styles": {
+        "realistic": "写实",
+        "animated": "Pixar 3D",
+        "bot": "机器人",
+        "pixel": "像素"
+      },
+      "details": "还有什么细节？（可选）",
+      "example": "例如：圆框眼镜、卷发",
+      "draw": "生成肖像 · {{credits}} 点数",
+      "use": "用作照片",
+      "used": "照片已更换。",
+      "making": "生成中…",
+      "failed": "失败",
+      "moods": "动画",
+      "moodsHelp": "每种状态一个轻量 GIF，显示在照片的位置。",
+      "needPhoto": "选一张肖像或上传照片，就能让它动起来。",
+      "make": "生成",
+      "redo": "重新生成",
+      "animate": "让它动起来 · {{credits}} 点数",
+      "still": "换回静态照片",
+      "upload": "上传",
+      "uploadHelp": "为每种状态上传图片、GIF 或短视频，显示在照片的位置。",
+      "tooBig": "文件最大 20 MB。",
+      "mood": {
+        "idle": "有空",
+        "working": "工作中",
+        "waiting": "在等你",
+        "sleeping": "睡觉中"
+      }
+    }
   },
   "deleting": {
     "title": "{{name}} 正在删除中",
