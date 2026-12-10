@@ -4521,9 +4521,15 @@ async function executeRunInner(
       const { standsInFor, ...mine } = home;
       const ownAccount = standsInFor ? { ...mine, ...standsInFor } : home;
       const triedSet = new Set(tried);
-      const sameBrainStandIn = await standInAccount(db, run.orgId, fromKind, machineId, ownAccount).catch(
-        () => undefined,
-      );
+      const sameBrainStandIn = await standInAccount(
+        db,
+        run.orgId,
+        fromKind,
+        machineId,
+        ownAccount,
+        Date.now(),
+        plan.model,
+      ).catch(() => undefined);
       if (
         sameBrainStandIn &&
         !triedSet.has(sameBrainStandIn.id) &&
@@ -5800,6 +5806,8 @@ async function executeRunInner(
             plan.account,
             now,
             isRightHand(agent) ? { person: await rightHandPerson(db, agent, run).catch(() => null) } : undefined,
+            undefined,
+            plan.model,
           ).catch(() => undefined)
         : undefined;
     if (handOver) {

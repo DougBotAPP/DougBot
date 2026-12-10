@@ -259,7 +259,9 @@ export function planMeterText(
     updated: (iso) => t("aiAccounts.usage.updated", { ago: relativeTime(t, locale, iso, now) }),
     ago: (iso) => t("aiAccounts.usage.ago", { ago: relativeTime(t, locale, iso, now) }),
     stale: (iso) => t("aiAccounts.usage.stale", { ago: relativeTime(t, locale, iso, now) }),
-    group: (name) => (name === null ? t("aiAccounts.usage.allModels") : t("aiAccounts.usage.onlyModels", { name })),
+    // Only Antigravity's report has groups (ADR 0143): the plan's own windows are its Gemini group's, a pool apart
+    // from Claude and GPT's, never "all models".
+    group: (name) => t("aiAccounts.usage.onlyModels", { name: name ?? "Gemini" }),
   };
 }
 

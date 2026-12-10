@@ -1516,7 +1516,6 @@
       },
       "resetsAt": "setzt sich um {{time}} zurück",
       "resetsOn": "setzt sich {{day}} um {{time}} zurück",
-      "allModels": "Alle Modelle",
       "onlyModels": "Nur {{name}}",
       "limited": "Am Limit",
       "limitedUntil": "Am Limit bis {{when}}",

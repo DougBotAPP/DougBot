@@ -12478,7 +12478,6 @@ export const enRest = {
       resetsAt: "resets at {{time}}",
       resetsOn: "resets {{day}} at {{time}}",
       /** The full meter's heading over a plan's own quotas, when some quotas bind only some models. */
-      allModels: "All models",
       /** The heading over a model group's own quotas ({{name}}: "Claude and GPT", "Gemini 4 Argon"). */
       onlyModels: "Only {{name}}",
       limited: "At the limit",

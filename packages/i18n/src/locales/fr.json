@@ -1572,7 +1572,6 @@
       },
       "resetsAt": "se réinitialise à {{time}}",
       "resetsOn": "se réinitialise {{day}} à {{time}}",
-      "allModels": "Tous les modèles",
       "onlyModels": "Uniquement {{name}}",
       "limited": "Limite atteinte",
       "limitedUntil": "Limite atteinte jusqu'à {{when}}",
