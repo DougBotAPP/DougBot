@@ -1356,7 +1356,7 @@ function picturesChanged(qc: QueryClient, orgId: string, agentId: string) {
   agentPhotoChanged(qc, orgId, agentId);
 }
 
-/** A portrait in a look, from the agent's name and role, on Vertigo 1.0, paid from the wallet. */
+/** A portrait in a look, from the agent's name and role, on Muse Images 1.0, paid from the wallet. */
 export function useDrawPortrait(orgId: string, agentId: string) {
   const api = useApi();
   const qc = useQueryClient();

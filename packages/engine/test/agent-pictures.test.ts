@@ -26,9 +26,9 @@ import { type Fixture, setup } from "./fixtures";
 
 const MODELS: MediaModel[] = [
   {
-    id: "vertigo",
+    id: "muse-image-1",
     kind: "image",
-    label: "Vertigo 1.0",
+    label: "Muse Images 1.0",
     description: "Images.",
     qualities: ["1K", "2K"],
     defaultQuality: "1K",
@@ -128,9 +128,9 @@ const settle = async (d: AgentPictureDeps, id: string) => {
 };
 
 describe("which models are asked", () => {
-  test("a portrait on Vertigo 1.0 at its cheapest square, never another image model", () => {
-    expect(portraitPlan(MODELS)).toEqual({ model: "vertigo", quality: "1K", credits: 8 });
-    expect(portraitPlan(MODELS.filter((m) => m.id !== "vertigo"))).toBeNull();
+  test("a portrait on Muse Images 1.0 at its cheapest square, never another image model", () => {
+    expect(portraitPlan(MODELS)).toEqual({ model: "muse-image-1", quality: "1K", credits: 8 });
+    expect(portraitPlan(MODELS.filter((m) => m.id !== "muse-image-1"))).toBeNull();
   });
 
   test("a portrait is asked from the look picked and the agent's role, with no words to write in it", () => {
@@ -142,10 +142,10 @@ describe("which models are asked", () => {
     });
     expect(prompt).toStartWith("No text anywhere in the picture.");
     expect(prompt).toContain("A 32 by 32 pixel art avatar");
-    // Vertigo draws what a prompt names even after "no": nothing that holds writing is ever named.
+    // An image model draws what a prompt names even after "no": nothing that holds writing is ever named.
     expect(prompt).not.toMatch(/\b(badge|lanyard|sign|map|book|paper)\b/i);
     expect(prompt).toContain("never written: Plans the team's trips.");
-    // The name is never sent beside a role: Vertigo writes it in the picture.
+    // The name is never sent beside a role: an image model writes it in the picture.
     expect(prompt).not.toContain("Trip Planner");
     expect(prompt).not.toContain("Also");
     expect(portraitPrompt({ style: "realistic", name: "Ana", details: "round glasses" })).toContain(

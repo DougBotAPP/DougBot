@@ -26973,7 +26973,7 @@ export const ptBRRest = {
       description: "Escolha um estilo e o retrato sai do nome e da função do agente. Depois dê vida a ele. Pago com créditos da Doug Wallet.",
       off: "A geração paga com créditos não está disponível.",
       portrait: "Retrato",
-      noModel: "O Vertigo 1.0 não está disponível agora.",
+      noModel: "O Muse Images 1.0 não está disponível agora.",
       style: "Estilo",
       styles: {
         realistic: "Realista",

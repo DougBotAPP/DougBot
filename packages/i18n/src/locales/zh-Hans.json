@@ -27311,7 +27311,7 @@
       "description": "选一种风格，肖像会根据智能体的名字和职能生成。然后让它动起来。用 Doug Wallet 的点数支付。",
       "off": "用点数付费的生成不可用。",
       "portrait": "肖像",
-      "noModel": "Vertigo 1.0 现在不可用。",
+      "noModel": "Muse Images 1.0 现在不可用。",
       "style": "风格",
       "styles": {
         "realistic": "写实",

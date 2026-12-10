@@ -27222,7 +27222,7 @@ export const enRest = {
       description: "Pick a style and the portrait comes from the agent's name and job. Then bring it to life. Paid with Doug Wallet credits.",
       off: "Credit-paid generation isn't available.",
       portrait: "Portrait",
-      noModel: "Vertigo 1.0 isn't available right now.",
+      noModel: "Muse Images 1.0 isn't available right now.",
       style: "Style",
       styles: {
         realistic: "Realistic",

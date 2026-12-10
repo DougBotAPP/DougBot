@@ -28,8 +28,8 @@ import {
 } from "./context";
 
 /**
- * An agent's face made and animated (docs/adr/doug-0167-animated-agent-pictures.md): a portrait from words on Vertigo
- * 1.0 and the photo brought to life in each state, paid from the workspace's wallet. Whoever may change the agent's
+ * An agent's face made and animated (docs/adr/doug-0167-animated-agent-pictures.md): a portrait from words on Muse
+ * Images 1.0 and the photo brought to life in each state, paid from the workspace's wallet. Whoever may change the agent's
  * look; the files are served with its photo (`…/agents/{agentId}/photo/{file}`).
  */
 const tags = ["Agents"];
@@ -120,7 +120,7 @@ export function agentPictureRoutes(deps: AppDeps) {
       tags,
       security,
       summary:
-        "Draw a portrait of the agent in a look, from its name and role, on Vertigo 1.0, paid from the wallet (who edits its look)",
+        "Draw a portrait of the agent in a look, from its name and role, on Muse Images 1.0, paid from the wallet (who edits its look)",
       request: {
         params: AgentParams,
         body: body(

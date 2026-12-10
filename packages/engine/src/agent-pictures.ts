@@ -22,7 +22,7 @@ import { squareLogo } from "./square-image";
 
 /**
  * An agent's face made and brought to life (docs/adr/doug-0167-animated-agent-pictures.md). A person who may change an
- * agent's look writes what it looks like and Vertigo 1.0 draws a square portrait, paid from the workspace's wallet
+ * agent's look writes what it looks like and Muse Images 1.0 draws a square portrait, paid from the workspace's wallet
  * (Doug Wallet). The portrait they pick becomes its photo. Then the photo is animated once per state the apps already
  * draw (available, at work, waiting on you, asleep): a short clip from the cheapest video model that starts on a given
  * frame, made into a light looping GIF on this server. The apps show the GIF of the state the agent is in, the photo
@@ -70,7 +70,7 @@ export const PORTRAIT_LOOK: Record<PortraitStyle, string> = {
   realistic:
     "A photorealistic studio portrait photograph of a person, head and shoulders: natural skin and hair, real fabric, shallow depth of field, 85mm lens, soft light, a plain background in one color.",
   animated:
-    "A 3D character portrait from a modern computer-animated family feature film: a stylized human with a slightly large head, big round dark eyes with bright catchlights, thick expressive eyebrows, a soft rounded nose, smooth soft skin with a warm subsurface glow, a wide friendly smile, hair sculpted in soft tousled strands, head and shoulders, soft even studio light, a plain light gray background.",
+    "A 3D character portrait from a modern computer-animated family feature film: a stylized human with a slightly large head, big round dark eyes with bright catchlights, thick expressive eyebrows, a soft rounded nose, smooth soft skin, a wide friendly smile, hair sculpted in soft tousled strands, head and shoulders, soft even studio light, a plain light gray background.",
   bot: "A minimal mascot like a modern app icon: a smooth glossy jet-black blob shaped like a soft rounded gumdrop with one small curled tuft on top. Its only features are two tall solid white pill shapes for eyes, completely blank, slightly tilted, set on an otherwise smooth empty black face and a smooth rounded body. Soft glossy highlights, a clean 3D render, the whole blob centered on a bright lime-green gradient background.",
   pixel:
     "A 32 by 32 pixel art avatar, bust portrait, scaled up with nearest neighbor so every pixel is a big crisp square: chunky shapes, every shape outlined with a dark one-pixel outline, flat colors with a single shade, a simple cute face with two small square eyes each with one white glint pixel, two pink blush pixels on the cheeks and a small smile, shoulders at the bottom edge. The background is a soft pastel lavender with a checkerboard dither gradient, lighter at the top.",
@@ -85,7 +85,7 @@ const JOB_SHOWN: Record<PortraitStyle, string> = {
 };
 
 /**
- * Said first and last, in plain positive words: Vertigo writes into the picture any words it is given (a name in quotes,
+ * Said first and last, in plain positive words: an image model writes into the picture any words it is given (a name in quotes,
  * the role in Portuguese), and it draws whatever a prompt names even after "no" (a list of "no badge, no lanyard"
  * brought both), so the agent's name is never sent, its role only dresses the character and every surface is asked
  * blank.
@@ -131,9 +131,12 @@ export const MOOD_SECONDS = 3;
 
 // ---------- what to ask with ----------
 
-/** The portrait model: Vertigo 1.0 (by its id or its name) at its cheapest square quality; null when the catalog lacks it. */
+/** The portrait model's id in the media catalog (docs/adr/doug-0167-animated-agent-pictures.md says why this one). */
+export const PORTRAIT_MODEL = "muse-image-1";
+
+/** The portrait model: Muse Images 1.0 (by its id or its name) at its cheapest square quality; null when the catalog lacks it. */
 export function portraitPlan(models: MediaModel[]): { model: string; quality: string; credits: number } | null {
-  const model = models.find((m) => m.kind === "image" && (m.id === "vertigo" || /vertigo/i.test(m.label)));
+  const model = models.find((m) => m.kind === "image" && (m.id === PORTRAIT_MODEL || /muse images? 1/i.test(m.label)));
   if (!model) return null;
   let best: { model: string; quality: string; credits: number } | null = null;
   for (const quality of model.qualities) {
@@ -224,7 +227,7 @@ export interface AgentPictureView {
 export interface AgentPictureStudio {
   /** False: this server has no wallet or no ffmpeg. */
   available: boolean;
-  /** A portrait's price; null: Vertigo 1.0 isn't in the catalog. */
+  /** A portrait's price; null: Muse Images 1.0 isn't in the catalog. */
   portraitCredits: number | null;
   /** One state's price and length; null: no video model starts on a picture. */
   mood: { credits: number; seconds: number } | null;
@@ -342,7 +345,7 @@ async function follow(db: Database, orgId: string, id: string) {
 }
 
 /**
- * `POST …/agents/{agentId}/pictures/portrait`: a square portrait from the person's words, on Vertigo 1.0. `clientId` is
+ * `POST …/agents/{agentId}/pictures/portrait`: a square portrait from the person's words, on Muse Images 1.0. `clientId` is
  * the page's id for the click: a retried request doesn't pay twice.
  */
 export async function startAgentPortrait(
@@ -357,7 +360,7 @@ export async function startAgentPortrait(
   if (!isPortraitStyle(input.style)) throw new ValidationError("Pick a style", "agent_picture.style");
   const prompt = portraitPrompt({ style: input.style, name: agent.name, role: agent.role, details: input.details });
   const plan = (await plans(zim)).portrait;
-  if (!plan) throw new ConflictError("Vertigo 1.0 isn't offered now", "agent_picture.no_model");
+  if (!plan) throw new ConflictError("Muse Images 1.0 isn't offered now", "agent_picture.no_model");
   const generation = await generate(
     deps,
     zim,

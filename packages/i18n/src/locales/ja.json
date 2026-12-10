@@ -27125,7 +27125,7 @@
       "description": "スタイルを選ぶと、エージェントの名前と役割から肖像を作ります。そのあと動きをつけます。Doug Walletのクレジットで支払います。",
       "off": "クレジットでの生成は使えません。",
       "portrait": "肖像",
-      "noModel": "Vertigo 1.0は今は使えません。",
+      "noModel": "Muse Images 1.0は今は使えません。",
       "style": "スタイル",
       "styles": {
         "realistic": "リアル",

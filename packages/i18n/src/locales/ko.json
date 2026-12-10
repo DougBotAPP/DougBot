@@ -27117,7 +27117,7 @@
       "description": "스타일을 고르면 에이전트의 이름과 역할로 초상화를 만들어요. 그다음 움직임을 더해요. Doug Wallet 크레딧으로 결제돼요.",
       "off": "크레딧으로 결제하는 생성은 사용할 수 없어요.",
       "portrait": "초상화",
-      "noModel": "지금은 Vertigo 1.0을 사용할 수 없어요.",
+      "noModel": "지금은 Muse Images 1.0을 사용할 수 없어요.",
       "style": "스타일",
       "styles": {
         "realistic": "사실적",

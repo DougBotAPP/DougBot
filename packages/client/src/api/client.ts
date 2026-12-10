@@ -1485,7 +1485,7 @@ export interface ApiClient {
     removeAgentPhoto(orgId: string, agentId: string): Promise<void>;
     /** Its picture studio (docs/adr/doug-0167-animated-agent-pictures.md): who edits its look. */
     pictures(orgId: string, agentId: string): Promise<AgentPictureStudio>;
-    /** A portrait in a look, drawn from the agent's name and role on Vertigo 1.0, paid from the wallet. */
+    /** A portrait in a look, drawn from the agent's name and role on Muse Images 1.0, paid from the wallet. */
     drawPortrait(
       orgId: string,
       agentId: string,

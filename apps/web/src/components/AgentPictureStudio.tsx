@@ -29,7 +29,7 @@ const MOODS: readonly PhotoMood[] = ["idle", "working", "waiting", "sleeping"];
 
 /**
  * "Criar com IA" on an agent's photo (docs/adr/doug-0167-animated-agent-pictures.md): a portrait drawn from words on
- * Vertigo 1.0, picked as its photo, then the photo animated in each state, a light GIF each. Everything is paid from
+ * Muse Images 1.0, picked as its photo, then the photo animated in each state, a light GIF each. Everything is paid from
  * the workspace's Doug Wallet, its price on the button that spends it.
  */
 export function AgentPictureStudio({
