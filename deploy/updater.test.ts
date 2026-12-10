@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -157,6 +157,30 @@ describe("deploy/updater/update.sh", () => {
     expect(out).toContain("the WhatsApp gateway didn't start");
     expect(out).toContain("updated to 222222222222");
     expect(existsSync(skip())).toBe(false);
+  });
+
+  test("the new compose file is written over the old one in place, so the file keeps its owner and mode", () => {
+    const before = statSync(join(work, "docker-compose.yml"));
+    run();
+    const after = statSync(join(work, "docker-compose.yml"));
+    expect(compose()).toBe(NEW_COMPOSE);
+    expect(after.ino).toBe(before.ino);
+    expect(after.mode).toBe(before.mode);
+    // Downloaded into the updater's own volume, never beside the person's file.
+    expect(existsSync(join(work, "docker-compose.yml.new"))).toBe(false);
+  });
+
+  test("a compose file it can't write: said with what to do, the old one kept, the app still updated", () => {
+    chmodSync(join(work, "docker-compose.yml"), 0o444);
+    try {
+      const { calls, out } = run();
+      expect(out).toContain("couldn't write the new compose file");
+      expect(compose()).toBe(OLD_COMPOSE);
+      expect(calls).toContain("docker compose up --detach --remove-orphans --wait");
+      expect(out).toContain("updated to 222222222222");
+    } finally {
+      chmodSync(join(work, "docker-compose.yml"), 0o644);
+    }
   });
 
   test("the compose file unchanged: no recreating the updater", () => {
