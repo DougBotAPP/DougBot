@@ -13,8 +13,8 @@
 }
 
 /*
- * The server's card: its title and line with "Conectar um app" on the right, the address under both. On a phone the
- * button goes under the address, so "Cole no app…" sits right above what it names.
+ * The server's card: its title and line with "Conectar um app" on the right, the address under both, the most used
+ * apps under it. On a phone the button goes to the card's foot, so "Cole no app…" sits right above what it names.
  */
 .ac-card.apps-server {
   display: grid;
@@ -39,9 +39,24 @@
   }
   /* Its lone main button takes the card's width (rule 23). */
   .apps-server__connect {
-    grid-area: 3 / 1;
+    grid-area: 4 / 1;
     justify-self: stretch;
   }
+}
+
+/* The most used apps by name under the address, each opening its steps: a label 4 over its buttons, 8 apart. */
+.apps-quick {
+  grid-area: 3 / 1 / auto / -1;
+  gap: var(--space-1);
+}
+.apps-quick__list {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 
 /* A label and what it names, stacked (a list-col grows in a column, this one doesn't). */

@@ -2118,6 +2118,7 @@
     "task": "Tâche #{{number}}",
     "send": "Envoyer pour approbation",
     "sendToClient": "Envoyer pour approbation client",
+    "inPortalForApproval": "Dans le portail pour approbation",
     "readiness": {
       "title": "Prêt pour le client",
       "ready": "Tout est prêt pour l'approbation du client",
@@ -21276,6 +21277,7 @@
     "server": "Adresse du serveur",
     "serverHelp": "Collez-la dans l'app que vous connectez.",
     "serverCopied": "Adresse copiée",
+    "quick": "Les étapes pour votre app",
     "empty": "Connectez Claude ou une autre application et demandez des tâches aux agents sans la quitter.",
     "emptyTitle": "Joignez vos agents depuis là où vous travaillez déjà",
     "connected": "Connectées",
@@ -21402,7 +21404,7 @@
       },
       "claudeCode": {
         "step1": "Exécutez dans le terminal :",
-        "step2": "Dans Claude Code, tapez <code>/mcp</code>, choisissez agentes puis Authenticate.",
+        "step2": "Dans Claude Code, tapez <code>/mcp</code>, choisissez doug puis Authenticate.",
         "scope": "Il fonctionne dans tous les dossiers. Pour le dossier actuel seulement, retirez <code>--scope user</code>."
       },
       "cursor": {
@@ -21416,6 +21418,13 @@
       },
       "codex": {
         "step": "Exécutez dans le terminal. Codex ouvre la page pour que vous vous connectiez :"
+      },
+      "t3code": {
+        "lead": "T3 Code utilise les serveurs MCP de Claude Code et de Codex de l'ordinateur où il tourne. Ajoutez-y DougBot dans le terminal de cet ordinateur.",
+        "claude": "Pour les fils avec Claude, exécutez :",
+        "signIn": "Ouvrez ensuite <code>claude</code>, tapez <code>/mcp</code>, choisissez doug puis Authenticate.",
+        "codex": "Pour les fils avec Codex, exécutez ceci. Codex ouvre la page pour que vous vous connectiez :",
+        "thread": "Ouvrez un nouveau fil dans T3 Code. Les outils de DougBot y sont déjà."
       },
       "copilotIdes": {
         "config": "Dans les paramètres GitHub Copilot de l'IDE, ouvrez <code>mcp.json</code> et collez :"
@@ -21524,7 +21533,7 @@
       "language": "Langue",
       "error": {
         "app_desconhecido": "Nous ne reconnaissons pas cette app",
-        "app_desconhecidoText": "L'app a gardé un enregistrement qui n'est plus valide. Effacez sa connexion enregistrée et reconnectez-vous. Dans Claude Code, tapez /mcp, choisissez agentes puis Clear authentication. Dans Cursor, déconnectez-vous du serveur agentes dans Settings › MCP.",
+        "app_desconhecidoText": "L'app a gardé un enregistrement qui n'est plus valide. Effacez sa connexion enregistrée et reconnectez-vous. Dans Claude Code, tapez /mcp, choisissez doug puis Clear authentication. Dans Cursor, déconnectez-vous du serveur doug dans Settings › MCP.",
         "endereco_de_retorno": "Adresse de retour non enregistrée",
         "endereco_de_retornoText": "Cette app a demandé à revenir à une adresse qu'elle n'a pas enregistrée. Par sécurité, nous nous sommes arrêtés ici.",
         "pedido_invalido": "Nous n'avons pas pu utiliser cette demande",

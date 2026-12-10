@@ -3,7 +3,7 @@
  * workspace until it is paired here, on DougBot Cloud as on a self-hosted server. The server here's own homes
  * (`host-sync.ts`) run the same way.
  *
- * Each home lives in `~/.agentes-runner/orgs/<localId>/` and runs the bundled `agentes-runner app --home <dir>`. Its
+ * Each home lives in `~/.dougbot-runner/orgs/<localId>/` and runs the bundled `agentes-runner app --home <dir>`. Its
  * stdout carries one JSON line per message of the control protocol; every line goes to the windows as the
  * `runner://line` event, tagged with the home id, and the window's requests are written to its stdin. Product logic
  * stays in the runner and in TypeScript: this file only spawns, relays, restarts with backoff and stops.
@@ -19,6 +19,7 @@ import { type ComputerUseRow, RunnerAsks, rowsOf, speaksComputerUse } from "./co
 import { validHomeId } from "./ids";
 import { appDataDir, homeDir, isMac, orgsRoot, runnerBinary } from "./paths";
 import { sleep } from "./process";
+import { moveDougBotHomes } from "./runner-move";
 import { emit, emitTo, hasPage } from "./windows";
 
 const execFileAsync = promisify(execFile);
@@ -27,6 +28,8 @@ const execFileAsync = promisify(execFile);
 export const MAX_LINE = 1024 * 1024;
 /** How long a runner may take to finish after `shutdown` before it is killed. */
 const STOP_GRACE_MS = 4000;
+/** How soon homes that wait for another process's runner to stop are tried again (`runner-move.ts`). */
+const MOVE_AGAIN_MS = 30_000;
 /** Desktop-managed LaunchAgent preference file in the app's data folder. */
 const BACKGROUND_SERVICE_FILE = "background-service.json";
 /** Label prefix matching the runner's own service (`DESKTOP_LAUNCHD_PREFIX`). */
@@ -226,6 +229,7 @@ export class Runners {
   private readonly map = new Map<string, Runner>();
   private quitting = false;
   private shutDown = false;
+  private moveAgain: ReturnType<typeof setTimeout> | null = null;
 
   isShutDown(): boolean {
     return this.shutDown;
@@ -256,8 +260,35 @@ export class Runners {
    */
   async startAll(): Promise<void> {
     await unloadBackgroundLaunchAgents();
+    this.moveOwnHomes();
+    // Login starts only the app's own homes again, even after an app that never quit cleanly (`handoffToBackground`).
+    if (backgroundServiceEnabled()) syncBackgroundPlists();
     dropUnpaired(orgsRoot());
     await this.rescan();
+  }
+
+  /**
+   * DougBot's homes out of the folder it shared with the agentes.chat app (`runner-move.ts`); those whose runner another
+   * process runs now are tried again in a while. Once they moved, background LaunchAgents point at their new folder.
+   */
+  moveOwnHomes(): void {
+    let moves: { moved: number; waiting: number };
+    try {
+      moves = moveDougBotHomes(ownServer());
+    } catch (error) {
+      log(`could not move the runners' homes: ${String(error)}`);
+      return;
+    }
+    const { moved, waiting } = moves;
+    if (moved > 0) log(`moved ${moved} runner home(s) to ${orgsRoot()}`);
+    if (moved > 0 && backgroundServiceEnabled()) syncBackgroundPlists();
+    if (waiting > 0 && !this.moveAgain && !this.quitting) {
+      this.moveAgain = setTimeout(() => {
+        this.moveAgain = null;
+        void this.rescan();
+      }, MOVE_AGAIN_MS);
+      this.moveAgain.unref?.();
+    }
   }
 
   /**
@@ -276,6 +307,7 @@ export class Runners {
    */
   async rescan(): Promise<void> {
     if (this.quitting) return;
+    this.moveOwnHomes();
     const homes = appHomes(orgsRoot(), ownServer());
     const running: Array<[string, string]> = [...this.map.entries()].map(([id, r]) => [id, r.dir]);
     for (const id of noLongerOurs(running, homes)) {
@@ -517,6 +549,8 @@ export class Runners {
   async shutdownAll(): Promise<void> {
     if (this.quitting) return;
     this.quitting = true;
+    if (this.moveAgain) clearTimeout(this.moveAgain);
+    this.moveAgain = null;
     for (const runner of this.map.values()) {
       runner.stopping = true;
       runner.child?.stdin?.write(SHUTDOWN_LINE);
@@ -637,6 +671,11 @@ function syncBackgroundPlists(): Array<[string, string]> {
     const plistPath = join(agentsDir, `${label}.plist`);
     writeFileSync(plistPath, buildLaunchAgentPlist(label, binary, dir, pathEnv));
     written.push([label, plistPath]);
+  }
+  // One for a home that is no longer the app's (it moved, or it is the agentes.chat app's) would start it at login.
+  for (const name of readdirSync(agentsDir)) {
+    if (!name.startsWith(DESKTOP_LAUNCHD_PREFIX) || !name.endsWith(".plist")) continue;
+    if (!written.some(([, path]) => path === join(agentsDir, name))) rmSync(join(agentsDir, name), { force: true });
   }
   return written;
 }

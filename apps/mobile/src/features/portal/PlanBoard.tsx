@@ -1,5 +1,5 @@
-import type { PlanCard, PortalLabel, PortalList, PortalListKind, PortalPlan } from "@dougbot/client";
-import { keys, useMovePortalCard, usePortalLists, useSavePortalCard } from "@dougbot/client";
+import type { PlanCard, PortalJob, PortalLabel, PortalList, PortalListKind, PortalPlan } from "@dougbot/client";
+import { keys, useMovePortalCard, usePortalJob, usePortalLists, useSavePortalCard } from "@dougbot/client";
 import { portalClientName, portalDayOf, portalOrderAt, portalPlaceAt, portalWhen } from "@dougbot/client/lib/portal";
 import { outsideWeek, type WeekMove, weekMoveFor } from "@dougbot/client/lib/portal-week";
 import { useQueryClient } from "@tanstack/react-query";
@@ -65,6 +65,7 @@ import {
   cardLabels,
   dueSoon,
   glassBoardPaint,
+  inPortalApproval,
   LABEL_COLOR,
   LABEL_INK,
   listsFor,
@@ -84,7 +85,7 @@ import {
   typeTag,
   weekMoveOf,
 } from "./model";
-import { openCard } from "./parts";
+import { InPortalApprovalBadge, openCard } from "./parts";
 import type { PortalWords } from "./words";
 
 type Paint = ReturnType<typeof glassBoardPaint>;
@@ -1092,11 +1093,38 @@ export const BoardCard = memo(function BoardCard({
   // Its kind as the first tag (Reel, Carrossel, Story), unless the line under the title already says it.
   const kind = material || typeFirst ? null : typeTag(card.type);
   const toast = useToast();
+  const orgId = useOrgId();
   const { changes } = usePortalRights();
   const ready = changes && readyToSend(card);
+  const inApproval = inPortalApproval(card);
   // Everything the post needs is on the card (doug-0162): the green "Subir para aprovação cliente".
   const forClient = ready && readinessOf(card).ready;
-  const send = useSendCard(card, () => toast({ title: w.sending(portalClientName(card.client)), icon: "check" }));
+  const [jobId, setJobId] = useState<string | null>(null);
+  const job = usePortalJob(orgId, jobId).data;
+  const send = useSendCard(card, (started) => {
+    if (started.state === "done") {
+      toast({ title: w.inPortalForApproval, icon: "check" });
+    } else if (started.state === "failed") {
+      toast({ title: started.error ?? w.sendFailed, icon: "x" });
+    } else {
+      setJobId(started.id);
+      toast({ title: w.sending(portalClientName(card.client)), icon: "check" });
+    }
+  });
+  const lastJobState = useRef<PortalJob["state"] | undefined>(undefined);
+  useEffect(() => {
+    const state = job?.state;
+    const prev = lastJobState.current;
+    lastJobState.current = state;
+    if (!job || state === prev) return;
+    if (state === "done") {
+      toast({ title: w.inPortalForApproval, icon: "check" });
+      setJobId(null);
+    } else if (state === "failed") {
+      toast({ title: job.error ?? w.sendFailed, icon: "x" });
+      setJobId(null);
+    }
+  }, [job, toast, w.inPortalForApproval, w.sendFailed]);
   const day = material ? null : portalWhen(i18n.language, card.postOn);
   const dayShort =
     material || !card.postOn
@@ -1130,6 +1158,7 @@ export const BoardCard = memo(function BoardCard({
     card.title,
     material ? null : stage,
     typeFirst ? w.types[card.type] : null,
+    inApproval ? w.inPortalForApproval : null,
     ...tags.map((l) => l.name),
     card.done ? w.done : null,
     task !== undefined ? `#${task}` : null,
@@ -1243,7 +1272,11 @@ export const BoardCard = memo(function BoardCard({
         ) : null}
       </View>
       {/* Done and with its files, the card goes up for approval from here, as from its own screen. */}
-      {ready ? (
+      {inApproval ? (
+        <View style={styles.sendRow} {...SPOKEN_ELSEWHERE}>
+          <InPortalApprovalBadge size="sm" />
+        </View>
+      ) : ready ? (
         <View style={styles.sendRow} {...SPOKEN_ELSEWHERE}>
           <Button
             variant={forClient ? "primary" : "secondary"}
@@ -1253,7 +1286,7 @@ export const BoardCard = memo(function BoardCard({
             onPress={() => {
               if (!dragged?.current) send.confirm();
             }}
-            loading={send.pending}
+            loading={send.pending || job?.state === "sending"}
           />
         </View>
       ) : null}
