@@ -64310,6 +64310,9 @@
   "chat.modelStandIn.auto": {
     "value": "{{plan}} refused a model Automatic picked with this key. I answered with another one that works with it."
   },
+  "chat.modelStandIn.free": {
+    "value": "{{from}}, free on {{plan}}, reached its limit. I answered with {{to}}, which is free too."
+  },
   "chat.modelStandIn.useAnswered": {
     "value": "Use the one that answered for all"
   },

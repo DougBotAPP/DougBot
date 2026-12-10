@@ -27222,6 +27222,7 @@
     "modelStandIn": {
       "text": "{{plan}} rechazó {{from}} con esta clave. Respondí con {{to}}, que funciona con ella.",
       "auto": "{{plan}} rechazó con esta clave un modelo elegido por Automático. Respondí con otro que funciona con ella.",
+      "free": "{{from}}, gratis en {{plan}}, llegó a su límite. Respondí con {{to}}, que también es gratis.",
       "useAnswered": "Usar en todos el que respondió",
       "pick": "Elegir modelo"
     },

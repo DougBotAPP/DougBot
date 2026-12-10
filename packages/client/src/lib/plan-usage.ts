@@ -193,13 +193,16 @@ export function modelLimitWords(
 /**
  * The line under a reply given with another model than the one refused (`meta.modelStandIn`); null on any other reply.
  * A computer's stand-in is "Automático"'s (`auto`; an older reply says it by the computer it ran on): neither model is
- * named. A fixed model the key lacks names the person's pick and the one that answered (docs/adr/doug-0122).
+ * named. A fixed model the key lacks names the person's pick and the one that answered (docs/adr/doug-0122), as does
+ * one of OpenCode's free models at its limit (`free`).
  */
 export function modelStandInText(t: TFunction, meta: Record<string, unknown> | null | undefined): string | null {
   const s = meta?.modelStandIn as Record<string, unknown> | undefined;
   if (!s || typeof s.plan !== "string") return null;
   if (s.auto === true || typeof s.machineId === "string") return t("chat.modelStandIn.auto", { plan: s.plan });
   if (typeof s.from !== "string" || typeof s.to !== "string") return null;
+  // One of OpenCode's free models at its limit, another free one answered (docs/adr/doug-0122, addendum 2026-12-10).
+  if (s.free === true) return t("chat.modelStandIn.free", { plan: s.plan, from: s.from, to: s.to });
   return t("chat.modelStandIn.text", { plan: s.plan, from: s.from, to: s.to });
 }
 

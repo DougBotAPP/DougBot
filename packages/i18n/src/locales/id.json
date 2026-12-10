@@ -25901,6 +25901,7 @@
     "modelStandIn": {
       "text": "{{plan}} menolak {{from}} dengan kunci ini. Aku menjawab dengan {{to}}, yang berfungsi dengannya.",
       "auto": "{{plan}} menolak model pilihan Otomatis dengan kunci ini. Aku menjawab dengan model lain yang berfungsi dengannya.",
+      "free": "{{from}}, gratis di {{plan}}, sudah mencapai batasnya. Saya menjawab dengan {{to}}, yang juga gratis.",
       "useAnswered": "Gunakan yang menjawab untuk semua",
       "pick": "Pilih model"
     },

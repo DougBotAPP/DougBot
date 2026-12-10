@@ -26717,6 +26717,7 @@
     "modelStandIn": {
       "text": "{{plan}} heeft {{from}} met deze sleutel geweigerd. Ik heb geantwoord met {{to}}, dat er wel mee werkt.",
       "auto": "{{plan}} heeft met deze sleutel een model geweigerd dat Automatisch koos. Ik heb geantwoord met een ander dat er wel mee werkt.",
+      "free": "{{from}}, gratis bij {{plan}}, heeft zijn limiet bereikt. Ik heb geantwoord met {{to}}, dat ook gratis is.",
       "useAnswered": "Het antwoordende model voor iedereen gebruiken",
       "pick": "Model kiezen"
     },

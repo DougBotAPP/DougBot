@@ -27355,6 +27355,7 @@
     "modelStandIn": {
       "text": "{{plan}} a refusé {{from}} avec cette clé. J'ai répondu avec {{to}}, qui fonctionne avec elle.",
       "auto": "{{plan}} a refusé avec cette clé un modèle choisi par Automatique. J'ai répondu avec un autre, qui fonctionne avec elle.",
+      "free": "{{from}}, gratuit sur {{plan}}, a atteint sa limite. J'ai répondu avec {{to}}, gratuit lui aussi.",
       "useAnswered": "Utiliser pour tous celui qui a répondu",
       "pick": "Choisir le modèle"
     },
