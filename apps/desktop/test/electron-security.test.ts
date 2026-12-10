@@ -859,6 +859,48 @@ describe("the bridge: who may call it, and what it relays", () => {
         ],
       }),
     ).toThrow("bad working");
+
+    const okAgents = checked({
+      kind: "islandAgents",
+      orgId: ORG,
+      agents: Array.from({ length: 30 }, (_, i) => ({
+        agentId: `ag-${i}`,
+        name: `Bot ${i}`,
+        link: `/org/${ORG}/dm/agent/ag-${i}`,
+        appearance: { color: "green" },
+      })),
+    }) as { kind: string; agents: Array<{ agentId: string; name: string }> };
+    expect(okAgents.kind).toBe("islandAgents");
+    expect(okAgents.agents).toHaveLength(24);
+
+    expect(() =>
+      checked({
+        kind: "islandAgents",
+        orgId: ORG,
+        agents: [{ agentId: "ag1", name: "Doug", link: "/org/other-org/dm/agent/ag1" }],
+      }),
+    ).toThrow("bad agents");
+    expect(() =>
+      checked({
+        kind: "islandAgents",
+        orgId: ORG,
+        agents: [{ agentId: "../bad", name: "Doug", link: `/org/${ORG}/dm/agent/ag1` }],
+      }),
+    ).toThrow("bad agents");
+    expect(() =>
+      checked({
+        kind: "islandAgents",
+        orgId: ORG,
+        agents: [
+          {
+            agentId: "ag1",
+            name: "Doug",
+            link: `/org/${ORG}/dm/agent/ag1`,
+            appearance: { blob: "x".repeat(1100) },
+          },
+        ],
+      }),
+    ).toThrow("bad agents");
   });
 });
 

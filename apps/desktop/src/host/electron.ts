@@ -20,6 +20,7 @@ import {
   type CompatMode,
   type Host,
   type IslandMessage,
+  type IslandRosterAgent,
   type IslandWorkingAgent,
   type MenuAction,
   type NotchInfo,
@@ -112,6 +113,7 @@ export function createElectronHost(): Host {
     setNotch: (on) => invoke<void>("notch_set", { on }),
     notchInfo: () => invoke<NotchInfo | null>("notch_info"),
     onNotchScreen: (cb) => subscribe<void>("notch://screen", () => cb()),
+    onNotchHoverReset: (cb) => subscribe<void>("notch://hover-reset", () => cb()),
     notchPlace: (width, height) => invoke<NotchInfo | null>("notch_place", { width, height }),
     notchHaptic: () => invoke<void>("notch_haptic"),
     notchInteractive: (interactive, keyboard = false, expanded = false) =>
@@ -120,6 +122,7 @@ export function createElectronHost(): Host {
     onIslandMessage: (cb) => subscribe<IslandMessage>("notch-message", cb),
     onIslandRead: (cb) => subscribe<string>("notch-message-read", cb),
     onIslandWorking: (cb) => subscribe<IslandWorkingAgent[]>("notch-working", cb),
+    onIslandAgents: (cb) => subscribe<IslandRosterAgent[]>("notch-agents", cb),
     islandReply: (m, text) =>
       invoke<void>("notch_reply", {
         server: m.server,

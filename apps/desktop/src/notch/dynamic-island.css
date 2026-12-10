@@ -22,8 +22,8 @@ body[data-window="notch"] #root {
   --di-fg-muted: rgba(255, 255, 255, 0.54);
   --di-border: rgba(255, 255, 255, 0.1);
   --di-lime: #c5ff52;
-  --di-rim: rgba(255, 255, 255, 0.14);
-  --di-rim-active: rgba(255, 255, 255, 0.22);
+  --di-rim: transparent;
+  --di-rim-active: rgba(255, 255, 255, 0.08);
   --di-rim-working: rgba(197, 255, 82, 0.24);
   --di-rim-computer: rgba(251, 191, 36, 0.5);
   --di-rim-attention: rgba(251, 191, 36, 0.54);
@@ -53,6 +53,243 @@ body[data-window="notch"] #root {
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
   user-select: none;
   -webkit-font-smoothing: antialiased;
+}
+
+/* Self-contained primitives for the notch window (which intentionally skips styles.css to stay GPU/bundle light). */
+.db-face {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  vertical-align: middle;
+}
+
+.db-face--logo {
+  overflow: hidden;
+  border-radius: 28%;
+}
+
+.db-face img,
+.db-face__head,
+.db-face__head svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.db-face img {
+  display: block;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.db-face__head svg {
+  overflow: visible;
+}
+
+.db-face__eye {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .db-face--alive .db-face__eye {
+    animation: db-face-open 0.18s ease-out both;
+  }
+
+  .db-face--alive:is(.db-face--idle, .db-face--lookLeft, .db-face--lookRight, .db-face--surprised, .db-face--thinking)
+    .db-face__eye {
+    animation:
+      db-face-open 0.18s ease-out both,
+      db-face-blink 4.2s linear var(--db-face-delay, 0s) infinite;
+  }
+
+  .db-face--alive.db-face--thinking .db-face__head svg {
+    animation: db-face-drift 2.4s ease-in-out infinite alternate;
+  }
+
+  .db-face--alive.db-face--sleeping .db-face__head {
+    animation: db-face-breathe 3.2s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes db-face-open {
+  from {
+    transform: scaleY(0.1);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes db-face-blink {
+  0%,
+  95% {
+    transform: scaleY(1);
+  }
+  96.5% {
+    transform: scaleY(0.1);
+  }
+  98%,
+  100% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes db-face-drift {
+  from {
+    transform: translate(-1.2%, -1%);
+  }
+  to {
+    transform: translate(1.2%, -1.6%);
+  }
+}
+
+@keyframes db-face-breathe {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(1.2%);
+  }
+}
+
+.ac-icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ac-avatar {
+  display: inline-grid;
+  grid-template-rows: 100%;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  font-size: 14px;
+  line-height: 1;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--di-fg);
+  border-radius: 999px;
+  position: relative;
+  box-sizing: border-box;
+}
+
+.ac-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+
+.ac-avatar > img,
+.ac-avatar > .ac-avatar__initials {
+  grid-area: 1 / 1;
+}
+
+.ac-avatar__initials:has(+ img[data-loaded]) {
+  visibility: hidden;
+}
+
+.ac-avatar--xs {
+  width: 18px;
+  height: 18px;
+  font-size: 9px;
+}
+
+.ac-avatar--sm {
+  width: 24px;
+  height: 24px;
+  font-size: 11px;
+}
+
+.ac-avatar--md {
+  width: 36px;
+  height: 36px;
+  font-size: 14px;
+}
+
+.ac-avatar--agent {
+  background: #c5ff52;
+  color: #0a0a0a;
+  border-radius: 10px;
+}
+
+.ac-avatar--xs.ac-avatar--agent {
+  border-radius: 5px;
+}
+
+.ac-avatar--sm.ac-avatar--agent {
+  border-radius: 7px;
+}
+
+.ac-avatar.ac-avatar--bot {
+  background: none;
+  overflow: visible;
+  contain: none;
+  box-shadow: none;
+}
+
+.ac-bot {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  line-height: 0;
+}
+
+.ac-bot > svg,
+.ac-bot > .ac-bot__img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.ac-bot > .ac-bot__img {
+  border-radius: inherit;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.ac-bot__retrato {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.ac-bot__retrato > img {
+  position: absolute;
+  max-width: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
+
+.ac-bot--photo {
+  position: relative;
+}
+
+.ac-bot--photo > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 0;
+}
+
+.dk-brandface {
+  display: block;
+  flex: none;
+  border-radius: 28%;
 }
 
 .dynamic-island-surface-anchor {
@@ -277,6 +514,7 @@ body[data-window="notch"] #root {
   border-top: 0;
   border-radius: 0 0 var(--dynamic-island-bottom-radius) var(--dynamic-island-bottom-radius);
   background: var(--di-bg);
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.08);
   transition: border-color 180ms var(--di-ease-out);
 }
 
@@ -668,6 +906,7 @@ body[data-window="notch"] #root {
   border: 1px solid var(--di-rim);
   border-radius: var(--dynamic-island-external-compact-radius);
   background: var(--di-bg);
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.08);
   transition: border-color 180ms var(--di-ease-out);
 }
 
@@ -1739,4 +1978,201 @@ body[data-window="notch"] #root {
 
 .notch-btn--primary:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.88);
+}
+
+/* Always-alive idle presence dot & hover-expandable horizontal bot launcher */
+.notch-idle-presence {
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 16px;
+}
+
+.notch-idle-presence__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--di-lime);
+  box-shadow: 0 0 8px rgba(197, 255, 82, 0.45);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .notch-idle-presence__dot {
+    animation: notch-idle-breathe 3.2s ease-in-out infinite;
+    will-change: transform, opacity;
+  }
+}
+
+.dynamic-island[data-layout-state="expanded"] .notch-idle-presence__dot {
+  animation-play-state: paused;
+}
+
+@keyframes notch-idle-breathe {
+  0%,
+  100% {
+    opacity: 0.68;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+.notch-launcher {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.notch-launcher__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.notch-launcher__title {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--di-fg-muted);
+}
+
+.notch-launcher__open {
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--di-surface);
+  color: var(--di-fg-secondary);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color 140ms var(--di-ease-out),
+    color 140ms var(--di-ease-out);
+}
+
+.notch-launcher__open:hover {
+  background: var(--di-surface-hover);
+  color: var(--di-fg);
+}
+
+.notch-launcher__wrap {
+  position: relative;
+  min-width: 0;
+}
+
+.notch-launcher__rail {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+  padding: 2px 2px 4px;
+  cursor: grab;
+  touch-action: pan-x;
+}
+
+.notch-launcher__rail::-webkit-scrollbar {
+  display: none;
+}
+
+.notch-launcher__rail[data-dragging="true"] {
+  cursor: grabbing;
+}
+
+.notch-launcher__card {
+  width: 76px;
+  flex: 0 0 76px;
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 6px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--di-fg);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    transform 150ms var(--di-ease-out),
+    background-color 150ms var(--di-ease-out),
+    border-color 150ms var(--di-ease-out);
+}
+
+.notch-launcher__card:hover {
+  transform: translateY(-2px);
+  background: rgba(255, 255, 255, 0.11);
+  border-color: rgba(197, 255, 82, 0.34);
+}
+
+.notch-launcher__card:active {
+  transform: scale(0.96);
+}
+
+.notch-launcher__avatar {
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 36px;
+  overflow: visible;
+}
+
+.notch-launcher__name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--di-fg);
+}
+
+.notch-launcher__nav {
+  position: absolute;
+  top: 50%;
+  z-index: 2;
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  background: rgba(10, 10, 10, 0.92);
+  color: var(--di-fg);
+  cursor: pointer;
+  transform: translateY(-50%);
+  transition:
+    background-color 140ms var(--di-ease-out),
+    transform 140ms var(--di-ease-out);
+}
+
+.notch-launcher__nav:hover {
+  background: rgba(28, 28, 30, 0.98);
+}
+
+.notch-launcher__nav--prev {
+  left: -8px;
+}
+
+.notch-launcher__nav--next {
+  right: -8px;
 }

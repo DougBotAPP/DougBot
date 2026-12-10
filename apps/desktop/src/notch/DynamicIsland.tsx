@@ -57,6 +57,7 @@ export interface DynamicIslandProps {
   suppressInitialHover?: boolean | undefined;
   hoverContentMotion?: DynamicIslandHoverContentMotion;
   onHoverChange?: ((hovering: boolean) => void) | undefined;
+  hoverResetKey?: number | undefined;
   pointerToggle?: boolean | undefined;
   onCompactClick?: (() => void) | undefined;
   sharedMotion?: DynamicIslandSharedMotion;
@@ -134,6 +135,7 @@ export function DynamicIsland({
   suppressInitialHover,
   hoverContentMotion = DEFAULT_HOVER_CONTENT_MOTION,
   onHoverChange,
+  hoverResetKey,
   pointerToggle = true,
   onCompactClick,
   sharedMotion,
@@ -758,14 +760,22 @@ export function DynamicIsland({
     });
   }, [state, renderedPanelState]);
 
+  const resetHover = useCallback(() => {
+    clearHoverTimers();
+    pointerInsideRef.current = false;
+    hoverOpenedStateRef.current = null;
+    suppressHoverExpandRef.current = false;
+    setIsHovering(false);
+  }, [clearHoverTimers, setIsHovering]);
+
+  const prevHoverResetKeyRef = useRef(hoverResetKey);
   useEffect(() => {
-    const resetHover = () => {
-      clearHoverTimers();
-      pointerInsideRef.current = false;
-      hoverOpenedStateRef.current = null;
-      suppressHoverExpandRef.current = false;
-      setIsHovering(false);
-    };
+    if (prevHoverResetKeyRef.current === hoverResetKey) return;
+    prevHoverResetKeyRef.current = hoverResetKey;
+    resetHover();
+  }, [hoverResetKey, resetHover]);
+
+  useEffect(() => {
     window.addEventListener("blur", resetHover);
     return () => {
       window.removeEventListener("blur", resetHover);
@@ -779,7 +789,7 @@ export function DynamicIsland({
       hoverLeadingAnimRef.current?.cancel();
       hoverTrailingAnimRef.current?.cancel();
     };
-  }, [clearHoverTimers, setIsHovering]);
+  }, [clearHoverTimers, resetHover]);
 
   const isExpanded = state === "expanded";
   const resolvedCompactWidth =
@@ -863,8 +873,7 @@ export function DynamicIsland({
             aria-label={isExpanded ? (collapseLabel ?? label) : (expandLabel ?? label)}
             onClick={(event) => {
               if (stateRef.current === "compact" && onCompactClick) {
-                clearHoverTimers();
-                hoverOpenedStateRef.current = null;
+                resetHover();
                 onCompactClick();
                 return;
               }

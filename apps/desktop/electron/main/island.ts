@@ -24,7 +24,10 @@ export const MESSAGE_EVENT = "notch-message";
 export const READ_EVENT = "notch-message-read";
 /** Live active runs reported by open server windows (Cloud or remote servers) so the notch stays current even without a local runner. */
 export const WORKING_EVENT = "notch-working";
+/** Talkable workspace bots reported by open server windows for the notch's rollover launcher. */
+export const AGENTS_EVENT = "notch-agents";
 const MAX_WORKING = 3;
+export const MAX_ROSTER_AGENTS = 24;
 /** A reply's length (the server's own limit is the one people are told). */
 export const REPLY_MAX = 4000;
 /** What the island shows of the message. */
@@ -61,6 +64,14 @@ export interface IslandWorkingAgent {
   runId: string;
   agent: IslandAgent;
   task: string;
+  link: string;
+}
+
+/** A talkable bot reported by an open server window for the notch's idle rollover launcher. */
+export interface IslandRosterAgent {
+  server: string;
+  orgId: string;
+  agent: IslandAgent;
   link: string;
 }
 
@@ -352,6 +363,21 @@ export function markRead(id: string): void {
 
 const workingByServer = new Map<string, IslandWorkingAgent[]>();
 let lastWorkingSig = "";
+const agentsByServer = new Map<string, IslandRosterAgent[]>();
+let lastAgentsSig = "";
+
+function readAgentEntry(entry: Json): { agentId: string; name: string; link: string; appearance?: Json } | null {
+  const agentId = idOf(entry.agentId);
+  const name = text(entry.name);
+  const link = text(entry.link);
+  if (!agentId || !name || !link) return null;
+  return {
+    agentId,
+    name,
+    link,
+    ...(isRecord(entry.appearance) ? { appearance: entry.appearance } : {}),
+  };
+}
 
 export function workingFromPage(server: string, request: Json): IslandWorkingAgent[] {
   const orgId = idOf(request.orgId);
@@ -362,25 +388,49 @@ export function workingFromPage(server: string, request: Json): IslandWorkingAge
   for (const entry of list) {
     if (!isRecord(entry)) continue;
     const runId = idOf(entry.runId);
-    const agentId = idOf(entry.agentId);
-    const name = text(entry.name);
-    const link = text(entry.link);
-    if (!runId || !agentId || !name || !link || seen.has(agentId)) continue;
-    seen.add(agentId);
+    const parsed = readAgentEntry(entry);
+    if (!runId || !parsed || seen.has(parsed.agentId)) continue;
+    seen.add(parsed.agentId);
     const task = text(entry.task);
     out.push({
       server,
       orgId,
       runId,
       agent: {
-        id: agentId,
-        name: take(name, 80),
-        ...(isRecord(entry.appearance) ? { look: entry.appearance } : {}),
+        id: parsed.agentId,
+        name: take(parsed.name, 80),
+        ...(parsed.appearance ? { look: parsed.appearance } : {}),
       },
       task: task ? take(task, 160) : "",
-      link: take(link, 400),
+      link: take(parsed.link, 400),
     });
     if (out.length >= MAX_WORKING) break;
+  }
+  return out;
+}
+
+export function agentsFromPage(server: string, request: Json): IslandRosterAgent[] {
+  const orgId = idOf(request.orgId);
+  const list = Array.isArray(request.agents) ? request.agents : null;
+  if (!orgId || !list) return [];
+  const out: IslandRosterAgent[] = [];
+  const seen = new Set<string>();
+  for (const entry of list) {
+    if (!isRecord(entry)) continue;
+    const parsed = readAgentEntry(entry);
+    if (!parsed || seen.has(parsed.agentId)) continue;
+    seen.add(parsed.agentId);
+    out.push({
+      server,
+      orgId,
+      agent: {
+        id: parsed.agentId,
+        name: take(parsed.name, 80),
+        ...(parsed.appearance ? { look: parsed.appearance } : {}),
+      },
+      link: take(parsed.link, 400),
+    });
+    if (out.length >= MAX_ROSTER_AGENTS) break;
   }
   return out;
 }
@@ -400,6 +450,21 @@ export function currentWorking(): IslandWorkingAgent[] {
   return merged;
 }
 
+export function currentAgents(): IslandRosterAgent[] {
+  const merged: IslandRosterAgent[] = [];
+  const seen = new Set<string>();
+  for (const items of agentsByServer.values()) {
+    for (const item of items) {
+      const key = `${item.server}:${item.orgId}:${item.agent.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      merged.push(item);
+      if (merged.length >= MAX_ROSTER_AGENTS) return merged;
+    }
+  }
+  return merged;
+}
+
 export function pushWorking(force = false): void {
   if (!exists()) return;
   const merged = currentWorking();
@@ -407,6 +472,15 @@ export function pushWorking(force = false): void {
   if (!force && sig === lastWorkingSig) return;
   lastWorkingSig = sig;
   emitTo("notch", WORKING_EVENT, merged);
+}
+
+export function pushAgents(force = false): void {
+  if (!exists()) return;
+  const merged = currentAgents();
+  const sig = JSON.stringify(merged);
+  if (!force && sig === lastAgentsSig) return;
+  lastAgentsSig = sig;
+  emitTo("notch", AGENTS_EVENT, merged);
 }
 
 export function setWorkingFromPage(server: string, items: IslandWorkingAgent[]): void {
@@ -418,6 +492,17 @@ export function setWorkingFromPage(server: string, items: IslandWorkingAgent[]):
 export function clearWorking(server: string): void {
   if (!workingByServer.delete(server)) return;
   pushWorking();
+}
+
+export function setAgentsFromPage(server: string, items: IslandRosterAgent[]): void {
+  if (items.length === 0) agentsByServer.delete(server);
+  else agentsByServer.set(server, items);
+  pushAgents();
+}
+
+export function clearAgents(server: string): void {
+  if (!agentsByServer.delete(server)) return;
+  pushAgents();
 }
 
 /** `fromPage`'s message, shown at once (an approval's facts and a missing name read first). Off the caller's way. */
@@ -536,7 +621,10 @@ export function registerCommands(
 ): void {
   const only = ["notch"] as const;
   const str = (value: unknown): string => (typeof value === "string" ? value : "");
-  setOnLoaded(() => pushWorking(true));
+  setOnLoaded(() => {
+    pushWorking(true);
+    pushAgents(true);
+  });
   register(
     "notch_decide",
     (args) => decide(str(args.server), str(args.orgId), str(args.approvalId), args.approve === true),
@@ -578,4 +666,6 @@ export function resetIsland(): void {
   shown = null;
   workingByServer.clear();
   lastWorkingSig = "";
+  agentsByServer.clear();
+  lastAgentsSig = "";
 }

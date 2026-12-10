@@ -37,7 +37,7 @@ import { finishedOf, type NotchHelp, type NotchState, type NotchWork, notchState
 import { homeServer } from "../control/server";
 import type { Home } from "../control/store";
 import { agentOf, usePending } from "../hooks";
-import type { IslandMessage, IslandWorkingAgent, NotchInfo } from "../host/types";
+import type { IslandMessage, IslandRosterAgent, IslandWorkingAgent, NotchInfo } from "../host/types";
 import {
   DYNAMIC_ISLAND_COMPACT_EAR_TRACK_WIDTH,
   DynamicIsland,
@@ -46,7 +46,6 @@ import {
   type DynamicIslandViewState,
 } from "../notch/DynamicIsland";
 import { DynamicIslandIdentity } from "../notch/DynamicIslandIdentity";
-import { type IdleGreetingMotionName, playIdleGreetingMotion } from "../notch/idle-greeting-motion";
 import {
   animateModeLayers,
   captureModeLayerStates,
@@ -134,27 +133,6 @@ const MAX_DISPLAY_WORKING = 3;
 const DONE_MS = 5_000;
 const MESSAGE_MS = 12_000;
 const SENT_MS = 1_200;
-const IDLE_GREETING_INTERVAL = 8_000;
-
-const IDLE_GREETING_EMOJIS = ["👋", "😊", "🙌", "✨"] as const;
-type IdleGreetingEmoji = (typeof IDLE_GREETING_EMOJIS)[number];
-const IDLE_GREETING_NAMES: Record<IdleGreetingEmoji, IdleGreetingMotionName> = {
-  "👋": "wave",
-  "😊": "smile",
-  "🙌": "cheer",
-  "✨": "sparkles",
-};
-const IDLE_GREETING_BACKS: Record<IdleGreetingEmoji, string | undefined> = {
-  "👋": "🫶",
-  "😊": "😄",
-  "🙌": "👏",
-  "✨": undefined,
-};
-const SPARKLE_STAR_CLASSES = [
-  "dynamic-island-surface-idle-greeting-sparkle dynamic-island-surface-idle-greeting-sparkle-large",
-  "dynamic-island-surface-idle-greeting-sparkle dynamic-island-surface-idle-greeting-sparkle-upper",
-  "dynamic-island-surface-idle-greeting-sparkle dynamic-island-surface-idle-greeting-sparkle-lower",
-] as const;
 
 const SHARED_BASE_WIDTH = { notch: 412, island: 280 } as const;
 const WORKING_NOTCH_EARS_WIDTH = 224;
@@ -178,7 +156,7 @@ function normalizeAgentName(name: string): string {
     .trim();
 }
 
-function isDougIdentity(face: AgentIdentity | undefined): boolean {
+function isDougIdentity(face: { id?: string; name: string } | undefined): boolean {
   if (!face?.id) return true;
   return DOUG_IDENTITY_NAMES.has(normalizeAgentName(face.name));
 }
@@ -222,6 +200,8 @@ export function Notch() {
   const [done, setDone] = useState<DoneWork | null>(null);
   const [message, setMessage] = useState<IslandMessage | null>(null);
   const [remoteWorking, setRemoteWorking] = useState<IslandWorkingAgent[]>([]);
+  const [remoteAgents, setRemoteAgents] = useState<IslandRosterAgent[]>([]);
+  const [hoverResetKey, setHoverResetKey] = useState(0);
   const [held, setHeld] = useState(false);
 
   const pointerInsideRef = useRef(false);
@@ -236,8 +216,9 @@ export function Notch() {
   activeMessageRef.current = message;
   const peekTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Subscribe to remote/Cloud active runs BEFORE calling notchInfo() so startup pushes never race.
+  // Subscribe to remote/Cloud active runs & bot roster BEFORE calling notchInfo() so startup pushes never race.
   useEffect(() => host.onIslandWorking(setRemoteWorking), [host]);
+  useEffect(() => host.onIslandAgents(setRemoteAgents), [host]);
 
   // Refresh notch/display geometry on mount, macOS screen changes, and visibility return (no polling timer).
   useEffect(() => {
@@ -419,7 +400,58 @@ export function Notch() {
     return [...byAgent.values(), ...anonymous].slice(0, MAX_DISPLAY_WORKING);
   }, [homes, i18n.language, remoteWorking, state.work, t]);
 
+  const launcherAgents = useMemo<IslandRosterAgent[]>(() => {
+    if (remoteAgents.length > 0) return remoteAgents;
+    const fallback: IslandRosterAgent[] = [];
+    const seen = new Set<string>();
+    for (const home of homes) {
+      const server = homeServer(home);
+      const orgId = home.status?.org?.id;
+      if (!server || !orgId) continue;
+      for (const agent of home.status?.agents ?? []) {
+        const key = `${server}:${orgId}:${agent.id}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const look = agent.look as ControlAgent["look"] | undefined;
+        fallback.push({
+          server,
+          orgId,
+          agent: {
+            id: agent.id,
+            name: agent.name,
+            ...(look ? { look } : {}),
+          },
+          link: `/org/${encodeURIComponent(orgId)}/dm/agent/${encodeURIComponent(agent.id)}`,
+        });
+      }
+    }
+    fallback.sort((a, b) => Number(isDougIdentity(b.agent)) - Number(isDougIdentity(a.agent)));
+    return fallback.slice(0, 24);
+  }, [homes, remoteAgents]);
+
   const targetPresentation = buildPresentation(homes, state, mergedWork, message, done, t);
+
+  const resetNotchInteraction = useCallback(() => {
+    pointerInsideRef.current = false;
+    focusInsideRef.current = false;
+    keyboardInsideRef.current = false;
+    setHovered(false);
+    setHeld(false);
+    setViewState("compact");
+    setHoverResetKey((k) => k + 1);
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    void host.notchInteractive(false, false, false).catch(() => {});
+    applyQueuedMessage();
+  }, [applyQueuedMessage, host]);
+
+  useEffect(
+    () =>
+      host.onNotchHoverReset?.(() => {
+        if (keyboardInsideRef.current && isTextField(document.activeElement)) return;
+        resetNotchInteraction();
+      }),
+    [host, resetNotchInteraction],
+  );
 
   // Collapse automatically if everything returns to idle while unhovered and unlocked.
   useEffect(() => {
@@ -434,19 +466,9 @@ export function Notch() {
 
   // Drop hover/focus immediately on window blur so outside clicks stay click-through.
   useEffect(() => {
-    const close = () => {
-      pointerInsideRef.current = false;
-      focusInsideRef.current = false;
-      keyboardInsideRef.current = false;
-      setHovered(false);
-      setHeld(false);
-      setViewState("compact");
-      void host.notchInteractive(false, false, false).catch(() => {});
-      applyQueuedMessage();
-    };
-    window.addEventListener("blur", close);
-    return () => window.removeEventListener("blur", close);
-  }, [applyQueuedMessage, host]);
+    window.addEventListener("blur", resetNotchInteraction);
+    return () => window.removeEventListener("blur", resetNotchInteraction);
+  }, [resetNotchInteraction]);
 
   // Synchronized mode-swap controller (`src/notch/mode-motion.ts`).
   const targetPresentationRef = useRef(targetPresentation);
@@ -701,14 +723,18 @@ export function Notch() {
 
   const openMainApp = useCallback(() => {
     haptic();
-    pointerInsideRef.current = false;
-    focusInsideRef.current = false;
-    keyboardInsideRef.current = false;
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    setViewState("compact");
-    void host.notchInteractive(false, false, false).catch(() => {});
+    resetNotchInteraction();
     void host.notchOpenApp().catch(() => {});
-  }, [haptic, host]);
+  }, [haptic, host, resetNotchInteraction]);
+
+  const openLauncherAgent = useCallback(
+    (item: IslandRosterAgent) => {
+      haptic();
+      resetNotchInteraction();
+      void host.islandOpen({ server: item.server, link: item.link }).catch(() => {});
+    },
+    [haptic, host, resetNotchInteraction],
+  );
 
   const stopRemoteRun = useCallback(
     (item: IslandWorkingAgent) => {
@@ -724,13 +750,6 @@ export function Notch() {
   const displayMode = info?.mode ?? "notch";
   const nw = info?.width ?? 0;
   const nh = info?.height ?? 0;
-  const idleFoldedIntoNotch = Boolean(
-    info &&
-      displayMode !== "island" &&
-      compactLayoutPresentation.mode === "idle" &&
-      !hovered &&
-      viewState === "compact",
-  );
   const compactWidth =
     info === null
       ? undefined
@@ -740,19 +759,19 @@ export function Notch() {
           : compactLayoutPresentation.status
             ? islandStatusWidth(compactLayoutPresentation.status)
             : ISLAND_COMPACT.min
-        : idleFoldedIntoNotch
-          ? nw
-          : compactLayoutPresentation.mode === "working"
-            ? compactLayoutPresentation.status
-              ? Math.max(statusWidth(nw, compactLayoutPresentation.status), nw + WORKING_NOTCH_EARS_WIDTH)
-              : nw + WORKING_NOTCH_EARS_WIDTH
-            : compactLayoutPresentation.status
-              ? statusWidth(nw, compactLayoutPresentation.status)
-              : nw + DYNAMIC_ISLAND_COMPACT_EAR_TRACK_WIDTH * 2;
+        : compactLayoutPresentation.mode === "working"
+          ? compactLayoutPresentation.status
+            ? Math.max(statusWidth(nw, compactLayoutPresentation.status), nw + WORKING_NOTCH_EARS_WIDTH)
+            : nw + WORKING_NOTCH_EARS_WIDTH
+          : compactLayoutPresentation.status
+            ? statusWidth(nw, compactLayoutPresentation.status)
+            : nw + DYNAMIC_ISLAND_COMPACT_EAR_TRACK_WIDTH * 2;
 
   const isIdle = targetPresentation.mode === "idle";
+  const hasLauncher = isIdle && launcherAgents.length > 0;
   const hasStatusBadge = targetPresentation.status !== null;
   const isWidePanel =
+    hasLauncher ||
     targetPresentation.mode === "takeover" ||
     targetPresentation.mode === "approval" ||
     targetPresentation.mode === "question" ||
@@ -770,7 +789,6 @@ export function Notch() {
     "dougbot-dynamic-island",
     modeClassName,
     hasStatusBadge ? "dynamic-island-status" : undefined,
-    idleFoldedIntoNotch ? "dynamic-island-idle-in-notch" : undefined,
     isWidePanel ? "dynamic-island-panel-wide" : undefined,
   ]
     .filter(Boolean)
@@ -844,11 +862,12 @@ export function Notch() {
               compactWidth={compactWidth}
               compactHeight={nh}
               compactContentFollowsResize={!modeTransitioning}
-              hoverBehavior={isIdle ? "grow" : "expand"}
-              pointerToggle={!isIdle}
-              onCompactClick={isIdle ? openMainApp : undefined}
+              hoverBehavior={isIdle && !hasLauncher ? "grow" : "expand"}
+              pointerToggle={!isIdle || hasLauncher}
+              onCompactClick={isIdle && !hasLauncher ? openMainApp : undefined}
               preventHoverCollapse={held}
               hoverContentMotion={DOUGBOT_COMPACT_HOVER_MOTION}
+              hoverResetKey={hoverResetKey}
               onHoverChange={setHovered}
               sharedMotion={sharedMotion}
               className={islandClasses}
@@ -857,13 +876,9 @@ export function Notch() {
                   slot="compact-leading"
                   mode={renderedPresentation.mode}
                   outgoingMode={outgoingPresentation?.mode}
-                  outgoingNode={
-                    outgoingPresentation ? (
-                      <CompactLeading presentation={outgoingPresentation} hovered={hovered} />
-                    ) : null
-                  }
+                  outgoingNode={outgoingPresentation ? <CompactLeading presentation={outgoingPresentation} /> : null}
                 >
-                  <CompactLeading presentation={renderedPresentation} hovered={hovered} />
+                  <CompactLeading presentation={renderedPresentation} />
                 </IslandModeSwap>
               }
               compactTrailing={
@@ -871,13 +886,9 @@ export function Notch() {
                   slot="compact-trailing"
                   mode={renderedPresentation.mode}
                   outgoingMode={outgoingPresentation?.mode}
-                  outgoingNode={
-                    outgoingPresentation ? (
-                      <CompactTrailing presentation={outgoingPresentation} hovered={hovered} />
-                    ) : null
-                  }
+                  outgoingNode={outgoingPresentation ? <CompactTrailing presentation={outgoingPresentation} /> : null}
                 >
-                  <CompactTrailing presentation={renderedPresentation} hovered={hovered} />
+                  <CompactTrailing presentation={renderedPresentation} />
                 </IslandModeSwap>
               }
               expandedContent={
@@ -891,10 +902,12 @@ export function Notch() {
                       <ExpandedContent
                         presentation={outgoingPresentation}
                         homes={homes}
+                        launcherAgents={launcherAgents}
                         onHold={setHeld}
                         onAct={haptic}
                         onDoneMessage={dropMessage}
                         onOpenMainApp={openMainApp}
+                        onOpenLauncherAgent={openLauncherAgent}
                         onStopRemote={stopRemoteRun}
                       />
                     ) : null
@@ -903,10 +916,12 @@ export function Notch() {
                   <ExpandedContent
                     presentation={renderedPresentation}
                     homes={homes}
+                    launcherAgents={launcherAgents}
                     onHold={setHeld}
                     onAct={haptic}
                     onDoneMessage={dropMessage}
                     onOpenMainApp={openMainApp}
+                    onOpenLauncherAgent={openLauncherAgent}
                     onStopRemote={stopRemoteRun}
                   />
                 </IslandModeSwap>
@@ -958,7 +973,7 @@ function IslandModeSwap({
   );
 }
 
-function CompactLeading({ presentation, hovered }: { presentation: Presentation; hovered: boolean }) {
+function CompactLeading({ presentation }: { presentation: Presentation }) {
   if (presentation.mode === "working") {
     return (
       <span
@@ -978,9 +993,7 @@ function CompactLeading({ presentation, hovered }: { presentation: Presentation;
   if (presentation.mode === "idle" || !presentation.status) {
     return (
       <span className="dynamic-island-surface-leading-anchor" data-island-spatial-anchor="center">
-        <span className="notch-doug-hop" aria-hidden="true">
-          <DougFace size={19} art="head" face="idle" alive={hovered} dark />
-        </span>
+        <DougFace size={20} art="logo" face="idle" alive className="dynamic-island-surface-logo" />
       </span>
     );
   }
@@ -1028,7 +1041,7 @@ function CompactLeading({ presentation, hovered }: { presentation: Presentation;
   );
 }
 
-function CompactTrailing({ presentation, hovered }: { presentation: Presentation; hovered: boolean }) {
+function CompactTrailing({ presentation }: { presentation: Presentation }) {
   if (presentation.mode === "working") {
     return (
       <span className="notch-doto-working" data-island-spatial-anchor="end" data-island-motion-content>
@@ -1038,7 +1051,16 @@ function CompactTrailing({ presentation, hovered }: { presentation: Presentation
     );
   }
   if (presentation.mode === "idle" || !presentation.status) {
-    return <IdleGreetingEmoji moving={hovered} />;
+    return (
+      <span
+        className="notch-idle-presence"
+        data-island-spatial-anchor="end"
+        data-island-motion-content
+        aria-hidden="true"
+      >
+        <span className="notch-idle-presence__dot" />
+      </span>
+    );
   }
   return (
     <CompactStatusBadge
@@ -1101,99 +1123,6 @@ function CompactStatusBadge({
   );
 }
 
-function IdleGreetingEmoji({ moving }: { moving: boolean }) {
-  const [slot, setSlot] = useState<{ active: 0 | 1; pair: [IdleGreetingEmoji, IdleGreetingEmoji] }>({
-    active: 0,
-    pair: [IDLE_GREETING_EMOJIS[0], IDLE_GREETING_EMOJIS[1]],
-  });
-  const layer0Ref = useRef<HTMLSpanElement>(null);
-  const layer1Ref = useRef<HTMLSpanElement>(null);
-  const indexRef = useRef(0);
-  const activeAnimsRef = useRef<Animation[]>([]);
-
-  useEffect(() => {
-    if (!moving) return;
-    const triggerMotion = (targetLayer: HTMLSpanElement | null, emoji: IdleGreetingEmoji) => {
-      for (const anim of activeAnimsRef.current) anim.cancel();
-      if (prefersReducedMotion()) {
-        activeAnimsRef.current = [];
-        return;
-      }
-      activeAnimsRef.current = targetLayer ? playIdleGreetingMotion(IDLE_GREETING_NAMES[emoji], targetLayer) : [];
-    };
-
-    const currentLayer = slot.active === 0 ? layer0Ref.current : layer1Ref.current;
-    triggerMotion(currentLayer, slot.pair[slot.active]);
-
-    const timer = setInterval(() => {
-      indexRef.current = (indexRef.current + 1) % IDLE_GREETING_EMOJIS.length;
-      const nextEmoji = IDLE_GREETING_EMOJIS[indexRef.current] ?? "👋";
-      setSlot((cur) => {
-        const nextActive = cur.active === 0 ? 1 : 0;
-        const nextPair: [IdleGreetingEmoji, IdleGreetingEmoji] = [...cur.pair] as [
-          IdleGreetingEmoji,
-          IdleGreetingEmoji,
-        ];
-        nextPair[nextActive] = nextEmoji;
-        return { active: nextActive, pair: nextPair };
-      });
-    }, IDLE_GREETING_INTERVAL);
-
-    return () => {
-      clearInterval(timer);
-      for (const anim of activeAnimsRef.current) anim.cancel();
-      activeAnimsRef.current = [];
-    };
-  }, [moving, slot.active, slot.pair]);
-
-  return (
-    <span
-      className="dynamic-island-surface-idle-greeting"
-      data-active-slot={slot.active}
-      data-island-motion-content
-      data-island-spatial-anchor="end"
-      aria-hidden="true"
-    >
-      <span
-        ref={layer0Ref}
-        className="dynamic-island-surface-idle-greeting-layer"
-        data-active={slot.active === 0 ? "true" : undefined}
-      >
-        <IdleGreetingCard emoji={slot.pair[0]} />
-      </span>
-      <span
-        ref={layer1Ref}
-        className="dynamic-island-surface-idle-greeting-layer"
-        data-active={slot.active === 1 ? "true" : undefined}
-      >
-        <IdleGreetingCard emoji={slot.pair[1]} />
-      </span>
-    </span>
-  );
-}
-
-function IdleGreetingCard({ emoji }: { emoji: IdleGreetingEmoji }) {
-  const back = IDLE_GREETING_BACKS[emoji];
-  return (
-    <span className="dynamic-island-surface-idle-greeting-card">
-      <span className="dynamic-island-surface-idle-greeting-face">
-        {emoji === "✨"
-          ? SPARKLE_STAR_CLASSES.map((cls) => (
-              <span key={cls} className={cls}>
-                ✨
-              </span>
-            ))
-          : emoji}
-      </span>
-      {back && (
-        <span className="dynamic-island-surface-idle-greeting-face dynamic-island-surface-idle-greeting-face-back">
-          {back}
-        </span>
-      )}
-    </span>
-  );
-}
-
 function badgeClassFor(badge: CompactStatus["badge"]): string {
   if (badge === "working") return "dynamic-island-surface-working-badge";
   if (badge === "message") return "dynamic-island-surface-message-badge";
@@ -1208,18 +1137,22 @@ function badgeClassFor(badge: CompactStatus["badge"]): string {
 function ExpandedContent({
   presentation,
   homes,
+  launcherAgents,
   onHold,
   onAct,
   onDoneMessage,
   onOpenMainApp,
+  onOpenLauncherAgent,
   onStopRemote,
 }: {
   presentation: Presentation;
   homes: Home[];
+  launcherAgents: IslandRosterAgent[];
   onHold: (held: boolean) => void;
   onAct: () => void;
   onDoneMessage: () => void;
   onOpenMainApp: () => void;
+  onOpenLauncherAgent: (item: IslandRosterAgent) => void;
   onStopRemote: (item: IslandWorkingAgent) => void;
 }) {
   const homeOf = (homeId?: string) => (homeId ? homes.find((h) => h.homeId === homeId) : undefined);
@@ -1256,7 +1189,181 @@ function ExpandedContent({
     );
   }
 
+  if (presentation.mode === "idle" && launcherAgents.length > 0) {
+    return <BotLauncherPanel agents={launcherAgents} onPick={onOpenLauncherAgent} onOpenApp={onOpenMainApp} />;
+  }
+
   return null;
+}
+
+function BotLauncherPanel({
+  agents,
+  onPick,
+  onOpenApp,
+}: {
+  agents: IslandRosterAgent[];
+  onPick: (item: IslandRosterAgent) => void;
+  onOpenApp: () => void;
+}) {
+  const { t } = useTranslation();
+  const railRef = useRef<HTMLDivElement>(null);
+  const [canPrev, setCanPrev] = useState(false);
+  const [canNext, setCanNext] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const dragRef = useRef<{ pointerId: number; startX: number; startScrollLeft: number; moved: boolean } | null>(null);
+  const suppressClickRef = useRef(false);
+
+  const syncScrollNav = useCallback(() => {
+    const rail = railRef.current;
+    if (!rail) return;
+    setCanPrev(rail.scrollLeft > 4);
+    setCanNext(rail.scrollLeft + rail.clientWidth < rail.scrollWidth - 4);
+  }, []);
+
+  useEffect(() => {
+    void agents.length;
+    syncScrollNav();
+    const frame = requestAnimationFrame(syncScrollNav);
+    const rail = railRef.current;
+    const ro = rail && typeof ResizeObserver !== "undefined" ? new ResizeObserver(syncScrollNav) : null;
+    if (rail && ro) ro.observe(rail);
+    window.addEventListener("resize", syncScrollNav);
+    return () => {
+      cancelAnimationFrame(frame);
+      ro?.disconnect();
+      window.removeEventListener("resize", syncScrollNav);
+    };
+  }, [agents.length, syncScrollNav]);
+
+  const scrollBy = (direction: -1 | 1) => {
+    railRef.current?.scrollBy({ left: direction * 240, behavior: "smooth" });
+  };
+
+  return (
+    <div className="notch-panel notch-launcher" data-island-motion-content>
+      <div className="notch-launcher__head">
+        <span className="notch-launcher__title">{t("desktop.notch.agents")}</span>
+        <button type="button" className="notch-launcher__open" onClick={onOpenApp}>
+          <span>{t("desktop.notch.openApp")}</span>
+        </button>
+      </div>
+      <div className="notch-launcher__wrap">
+        {canPrev && (
+          <button
+            type="button"
+            className="notch-launcher__nav notch-launcher__nav--prev"
+            aria-label="<"
+            onClick={() => scrollBy(-1)}
+          >
+            <Icon name="chevronRight" size={14} style={{ transform: "rotate(180deg)" }} />
+          </button>
+        )}
+        <div
+          ref={railRef}
+          className="notch-launcher__rail"
+          data-dragging={dragging ? "true" : undefined}
+          onScroll={syncScrollNav}
+          onWheel={(e) => {
+            const rail = railRef.current;
+            if (!rail || rail.scrollWidth <= rail.clientWidth) return;
+            if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+              e.preventDefault();
+              rail.scrollLeft += e.deltaY;
+            }
+          }}
+          onPointerDown={(e) => {
+            if (e.button !== 0 || !railRef.current) return;
+            dragRef.current = {
+              pointerId: e.pointerId,
+              startX: e.clientX,
+              startScrollLeft: railRef.current.scrollLeft,
+              moved: false,
+            };
+          }}
+          onPointerMove={(e) => {
+            const drag = dragRef.current;
+            const rail = railRef.current;
+            if (!drag || !rail || drag.pointerId !== e.pointerId) return;
+            const dx = e.clientX - drag.startX;
+            if (!drag.moved && Math.abs(dx) > 6) {
+              drag.moved = true;
+              setDragging(true);
+              rail.setPointerCapture?.(e.pointerId);
+            }
+            if (drag.moved) {
+              rail.scrollLeft = drag.startScrollLeft - dx;
+            }
+          }}
+          onPointerUp={(e) => {
+            const drag = dragRef.current;
+            const rail = railRef.current;
+            if (!drag || drag.pointerId !== e.pointerId) return;
+            dragRef.current = null;
+            setDragging(false);
+            if (rail?.hasPointerCapture?.(e.pointerId)) {
+              rail.releasePointerCapture(e.pointerId);
+            }
+            if (drag.moved) {
+              suppressClickRef.current = true;
+              setTimeout(() => {
+                suppressClickRef.current = false;
+              }, 0);
+            }
+          }}
+          onPointerCancel={(e) => {
+            const drag = dragRef.current;
+            const rail = railRef.current;
+            if (!drag || drag.pointerId !== e.pointerId) return;
+            dragRef.current = null;
+            setDragging(false);
+            if (rail?.hasPointerCapture?.(e.pointerId)) {
+              rail.releasePointerCapture(e.pointerId);
+            }
+          }}
+        >
+          {agents.map((item) => {
+            const agentFace: AgentIdentity = {
+              id: item.agent.id,
+              name: item.agent.name,
+              ...(item.agent.look !== undefined ? { look: item.agent.look as ControlAgent["look"] } : {}),
+            };
+            const doug = isDougIdentity(agentFace);
+            return (
+              <button
+                key={`${item.server}:${item.orgId}:${item.agent.id}`}
+                type="button"
+                className="notch-launcher__card"
+                title={item.agent.name}
+                onClick={() => {
+                  if (suppressClickRef.current) return;
+                  onPick(item);
+                }}
+              >
+                <span className="notch-launcher__avatar" aria-hidden="true">
+                  {doug ? (
+                    <DougFace size={34} art="head" face="idle" alive dark />
+                  ) : (
+                    <AgentFace agent={agentFace} size="md" staticSvg />
+                  )}
+                </span>
+                <span className="notch-launcher__name">{item.agent.name}</span>
+              </button>
+            );
+          })}
+        </div>
+        {canNext && (
+          <button
+            type="button"
+            className="notch-launcher__nav notch-launcher__nav--next"
+            aria-label=">"
+            onClick={() => scrollBy(1)}
+          >
+            <Icon name="chevronRight" size={14} />
+          </button>
+        )}
+      </div>
+    </div>
+  );
 }
 
 function WorkingPanel({

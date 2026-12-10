@@ -44,7 +44,16 @@ import type { ThisMacRequest } from "../control/this-mac";
 import type { TrayState } from "../control/tray";
 import { acmeSeed, FAKE_LINKS, FAKE_SERVER, FakeRunner, horizonteSeed } from "../dev/fake-runner";
 import { createFakeSite, type FakeSite } from "../dev/fake-site";
-import type { AppInfo, CompatMode, Host, IslandWorkingAgent, RunnerInfo, RunnerStateChange, WindowName } from "./types";
+import type {
+  AppInfo,
+  CompatMode,
+  Host,
+  IslandRosterAgent,
+  IslandWorkingAgent,
+  RunnerInfo,
+  RunnerStateChange,
+  WindowName,
+} from "./types";
 
 export type Scenario = "first" | "windows" | "linux" | "cloud" | "selfhost" | "link" | "here";
 export const SCENARIOS: readonly Scenario[] = ["first", "windows", "linux", "cloud", "selfhost", "link", "here"];
@@ -166,6 +175,45 @@ const FAKE_ISLAND_WORKING: IslandWorkingAgent[] = [
     agent: { id: "ag_ada", name: "Ada", look: { color: "green", eyes: "happy" } },
     task: "Revisando o site antes de publicar",
     link: "/org/org_acme/c/c1",
+  },
+];
+
+const FAKE_ISLAND_AGENTS: IslandRosterAgent[] = [
+  {
+    server: CLOUD_SERVER,
+    orgId: "org_acme",
+    agent: { id: "ag_doug", name: "Doug", look: { color: "green", eyes: "idle" } },
+    link: "/org/org_acme/dm/agent/ag_doug",
+  },
+  {
+    server: CLOUD_SERVER,
+    orgId: "org_acme",
+    agent: { id: "ag_ada", name: "Ada", look: { color: "violet", eyes: "happy" } },
+    link: "/org/org_acme/dm/agent/ag_ada",
+  },
+  {
+    server: CLOUD_SERVER,
+    orgId: "org_acme",
+    agent: { id: "ag_dev", name: "Dev", look: { color: "indigo", eyes: "wide", accessory: "headphones" } },
+    link: "/org/org_acme/dm/agent/ag_dev",
+  },
+  {
+    server: CLOUD_SERVER,
+    orgId: "org_acme",
+    agent: { id: "ag_rosa", name: "Rosa", look: { color: "amber" } },
+    link: "/org/org_acme/dm/agent/ag_rosa",
+  },
+  {
+    server: CLOUD_SERVER,
+    orgId: "org_acme",
+    agent: { id: "ag_lia", name: "Lia", look: { color: "blue" } },
+    link: "/org/org_acme/dm/agent/ag_lia",
+  },
+  {
+    server: CLOUD_SERVER,
+    orgId: "org_acme",
+    agent: { id: "ag_teo", name: "Teo", look: { color: "emerald" } },
+    link: "/org/org_acme/dm/agent/ag_teo",
   },
 ];
 
@@ -655,6 +703,10 @@ export function createFakeHost(
       const mode = new URLSearchParams(window.location.search).get("island");
       if (mode !== "working") return () => {};
       const timer = setTimeout(() => cb(FAKE_ISLAND_WORKING), 150);
+      return () => clearTimeout(timer);
+    },
+    onIslandAgents: (cb) => {
+      const timer = setTimeout(() => cb(FAKE_ISLAND_AGENTS), 100);
       return () => clearTimeout(timer);
     },
     islandAnswer: async (_m, questionId, text, choice) =>

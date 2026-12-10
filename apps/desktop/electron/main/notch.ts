@@ -37,6 +37,8 @@ const ISLAND_TOP_INSET = 8;
 export const SIZE = { width: WINDOW_SIZE.width, height: COMPACT_MIN_HEIGHT } as const;
 /** The event the page listens to when the screens change. */
 export const SCREEN_EVENT = "notch://screen";
+/** Sent when the adaptive pointer gate sees the cursor leave the panel so Chromium never keeps hover stuck. */
+export const HOVER_RESET_EVENT = "notch://hover-reset";
 
 export type NotchDisplayMode = "notch" | "island";
 
@@ -302,6 +304,12 @@ async function makeWindow(): Promise<void> {
     },
     sendMouseMove: (x, y) => {
       if (!made.isDestroyed()) made.webContents.sendInputEvent?.({ type: "mouseMove", x, y });
+    },
+    sendMouseLeave: () => {
+      if (!made.isDestroyed()) {
+        made.webContents.sendInputEvent?.({ type: "mouseLeave", x: -1, y: -1 });
+        emitTo(LABEL, HOVER_RESET_EVENT, null);
+      }
     },
   });
   const pm = (api() as { powerMonitor?: NodeJS.EventEmitter }).powerMonitor;

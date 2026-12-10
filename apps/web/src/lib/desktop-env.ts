@@ -334,6 +334,9 @@ export const thisMac = {
     orgId: string,
     agents: Array<{ runId: string; agentId: string; name: string; task: string; link: string; appearance?: unknown }>,
   ) => invoke<unknown>({ kind: "islandWorking", orgId, agents }),
+  /** Reports active talkable agents in this org to the Mac's notch rollover launcher. */
+  islandAgents: (orgId: string, agents: Array<{ agentId: string; name: string; link: string; appearance?: unknown }>) =>
+    invoke<unknown>({ kind: "islandAgents", orgId, agents }),
   /**
    * On the server the app runs here: the app signs its owner in (its owner key buys a one-time sign-in, which
    * this window trades at `/desktop/handover`; the key never reaches the page). The window moves there.

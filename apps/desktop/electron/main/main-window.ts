@@ -472,29 +472,38 @@ export function checked(raw: unknown): Request {
       if (!goodId(id)) throw "bad notification";
       return { kind: "islandRead", orgId: org(), id };
     }
-    // Live active cloud/remote runs on the open workspace page so the notch reflects server work too (max 3).
-    case "islandWorking": {
+    // Live active cloud/remote runs (`max 3`) and workspace bots for the rollover launcher (`max 24`).
+    case "islandWorking":
+    case "islandAgents": {
+      const kind = text("kind") as "islandWorking" | "islandAgents";
+      const working = kind === "islandWorking";
+      const err = working ? "bad working" : "bad agents";
       const orgId = org();
-      if (!Array.isArray(raw.agents)) throw "bad working";
-      const agents = raw.agents.slice(0, 3).map((entry: unknown) => {
-        if (!isRecord(entry)) throw "bad working";
-        const runId = typeof entry.runId === "string" ? entry.runId : "";
+      if (!Array.isArray(raw.agents)) throw err;
+      const agents = raw.agents.slice(0, working ? 3 : 24).map((entry: unknown) => {
+        if (!isRecord(entry)) throw err;
         const agentId = typeof entry.agentId === "string" ? entry.agentId : "";
         const name = displayName(entry.name);
         const link = typeof entry.link === "string" ? entry.link : "";
-        const rawTask = typeof entry.task === "string" ? entry.task.trim() : "";
-        const task = Array.from(rawTask).slice(0, 160).join("");
         const validLink =
           link.startsWith(`/org/${orgId}/`) && !link.includes("//") && !link.includes("\\") && link.length <= 400;
-        if (!goodId(runId) || !goodId(agentId) || !name || !validLink || hasControlChar(task)) throw "bad working";
-        const out: Record<string, unknown> = { runId, agentId, name, task, link };
+        if (!goodId(agentId) || !name || !validLink) throw err;
+        const out: Record<string, unknown> = { agentId, name, link };
+        if (working) {
+          const runId = typeof entry.runId === "string" ? entry.runId : "";
+          const rawTask = typeof entry.task === "string" ? entry.task.trim() : "";
+          const task = Array.from(rawTask).slice(0, 160).join("");
+          if (!goodId(runId) || hasControlChar(task)) throw err;
+          out.runId = runId;
+          out.task = task;
+        }
         if (entry.appearance !== undefined && entry.appearance !== null) {
-          if (!isRecord(entry.appearance) || JSON.stringify(entry.appearance).length > 1024) throw "bad working";
+          if (!isRecord(entry.appearance) || JSON.stringify(entry.appearance).length > 1024) throw err;
           out.appearance = entry.appearance;
         }
         return out;
       });
-      return { kind: "islandWorking", orgId, agents };
+      return { kind, orgId, agents };
     }
     case "localAppOpenWindow": {
       const orgId = org();
@@ -1198,6 +1207,7 @@ function wireWindow(win: BrowserWindow, state: Held): void {
     held.delete(id);
     removeServerWindow(id);
     island.clearWorking(state.entry.serverOrigin);
+    island.clearAgents(state.entry.serverOrigin);
     menus.windowClosed(id);
     // Its page's counts leave the badge: the other windows' stay.
     if (forgetWindow(id)) {
@@ -1359,6 +1369,7 @@ export interface BridgeActions {
   island(origin: string, request: Request): void;
   islandRead?(origin: string, request: Request): void;
   islandWorking?(origin: string, request: Request): void;
+  islandAgents?(origin: string, request: Request): void;
   servers(): void;
   workspaces(origin: string): Promise<unknown>;
   coverNote(title: string, name: string, source: number): void;
@@ -1424,6 +1435,9 @@ const realActions: BridgeActions = {
   },
   islandWorking: (origin, request) => {
     island.setWorkingFromPage(origin, island.workingFromPage(origin, request));
+  },
+  islandAgents: (origin, request) => {
+    island.setAgentsFromPage(origin, island.agentsFromPage(origin, request));
   },
   // Only a window of the app's own: the person picks and confirms the server there.
   servers: () => ui.present("welcome"),
@@ -1594,6 +1608,9 @@ export async function thisMac(caller: Caller, raw: unknown, env: BridgeEnv = rea
       return {};
     case "islandWorking":
       env.actions.islandWorking?.(origin, request);
+      return {};
+    case "islandAgents":
+      env.actions.islandAgents?.(origin, request);
       return {};
     case "servers":
       env.actions.servers();

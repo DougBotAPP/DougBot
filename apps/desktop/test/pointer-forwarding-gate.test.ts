@@ -6,6 +6,7 @@ import {
   POLL_INTERVAL_FAR_MS,
   POLL_INTERVAL_MID_MS,
   POLL_INTERVAL_NEAR_MS,
+  POLLS_TO_STOP,
   PointerForwardingGate,
   pollIntervalForDistance,
 } from "../electron/main/pointer-forwarding-gate";
@@ -30,6 +31,7 @@ describe("PointerForwardingGate", () => {
     let visible = true;
     const forwardingCalls: boolean[] = [];
     const moveEvents: Array<{ x: number; y: number }> = [];
+    let leaveCalls = 0;
     const scheduled: Array<{ cb: () => void; ms: number }> = [];
     const cleared: number[] = [];
 
@@ -39,6 +41,9 @@ describe("PointerForwardingGate", () => {
       getBounds: () => ({ x: 400, y: 0, width: 614, height: 50 }),
       setForwarding: (forward) => forwardingCalls.push(forward),
       sendMouseMove: (x, y) => moveEvents.push({ x, y }),
+      sendMouseLeave: () => {
+        leaveCalls += 1;
+      },
       setTimeout: (cb, ms) => {
         scheduled.push({ cb, ms });
         return scheduled.length as unknown as ReturnType<typeof setTimeout>;
@@ -74,10 +79,17 @@ describe("PointerForwardingGate", () => {
     expect(forwardingCalls).toEqual([true]);
     expect(moveEvents).toHaveLength(1);
 
-    // Moving outside resets forwarding back to false.
+    // Moving outside keeps forwarding through POLLS_TO_STOP - 1 grace poll so macOS delivers pointerleave, then resets + emits mouseLeave.
+    expect(POLLS_TO_STOP).toBe(2);
     cursor = { x: 10, y: 600 };
     scheduled.at(-1)?.cb();
+    expect(gate.forwarding).toBe(true);
+    expect(leaveCalls).toBe(0);
+    expect(scheduled.at(-1)?.ms).toBe(POLL_INTERVAL_NEAR_MS);
+
+    scheduled.at(-1)?.cb();
     expect(gate.forwarding).toBe(false);
+    expect(leaveCalls).toBe(1);
     expect(forwardingCalls).toEqual([true, false]);
 
     // Hiding window stops polling cleanly.
@@ -94,9 +106,10 @@ describe("PointerForwardingGate", () => {
     expect(cleared.length).toBeGreaterThan(0);
   });
 
-  test("pauses polling while interactive and forces resync when interactive exits", () => {
+  test("pauses polling while interactive and forces resync + mouseLeave when interactive exits", () => {
     let cursor = { x: 10, y: 600 };
     const forwardingCalls: boolean[] = [];
+    let leaveCalls = 0;
     const scheduled: Array<{ cb: () => void; ms: number }> = [];
 
     const gate = new PointerForwardingGate({
@@ -105,6 +118,9 @@ describe("PointerForwardingGate", () => {
       getBounds: () => ({ x: 400, y: 0, width: 614, height: 50 }),
       setForwarding: (forward) => forwardingCalls.push(forward),
       sendMouseMove: () => {},
+      sendMouseLeave: () => {
+        leaveCalls += 1;
+      },
       setTimeout: (cb, ms) => {
         scheduled.push({ cb, ms });
         return scheduled.length as unknown as ReturnType<typeof setTimeout>;
@@ -119,19 +135,21 @@ describe("PointerForwardingGate", () => {
     expect(gate.forwarding).toBe(false);
     expect(scheduled.length).toBe(afterFirstSync);
 
-    // Exiting interactive forces an explicit forwarding sync even though internal state was false.
+    // Exiting interactive forces an explicit forwarding sync + mouseLeave even though internal state was false.
     cursor = { x: 10, y: 600 };
     gate.setInteractive(false);
     expect(gate.interactive).toBe(false);
+    expect(leaveCalls).toBe(1);
     expect(forwardingCalls).toEqual([false]);
     expect(scheduled.length).toBe(afterFirstSync + 1);
 
-    // Dispose while forwarding is active always turns forwarding back off.
+    // Dispose while forwarding is active always turns forwarding back off and emits mouseLeave.
     cursor = { x: 450, y: 10 };
     scheduled.at(-1)?.cb();
     expect(gate.forwarding).toBe(true);
     gate.dispose();
     expect(gate.forwarding).toBe(false);
+    expect(leaveCalls).toBe(2);
     expect(forwardingCalls).toEqual([false, true, false]);
   });
 });

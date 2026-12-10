@@ -96,7 +96,7 @@ import {
   useIssueLive,
   useSendWaiting,
 } from "@dougbot/client";
-import { type AgentUnavailableEvent, isAgentUnavailable } from "@dougbot/client/lib/audience";
+import { type AgentUnavailableEvent, canTalk, isAgentUnavailable } from "@dougbot/client/lib/audience";
 import { newerBlockState } from "@dougbot/client/lib/blocks";
 import { deviceWaitEventOf } from "@dougbot/client/lib/devices";
 import { knownErrorText } from "@dougbot/client/lib/errors";
@@ -104,7 +104,9 @@ import { formatPercent } from "@dougbot/client/lib/format";
 import { settledBy } from "@dougbot/client/lib/island";
 import { isReturnLine } from "@dougbot/client/lib/notices";
 import { nextMonthIso, usageWhen } from "@dougbot/client/lib/plan-usage";
+import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { useSeat } from "@dougbot/client/lib/seat-context";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { playSound, soundForEvent } from "@dougbot/client/lib/sounds";
 import { playAgentReaction } from "@dougbot/ui";
 import { useQueryClient } from "@tanstack/react-query";
@@ -715,6 +717,68 @@ function useRealtimeRuntime(orgId: string, createSocket: SocketFactory, streams:
       }
     };
   }, [orgId, qc, streams]);
+
+  // Report active talkable agents (Doug first, then by recent DM activity) for the Mac notch rollover launcher.
+  useEffect(() => {
+    if (!inDesktopApp() || desktopPlatform() !== "mac") return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let lastSig = "";
+
+    const buildPayload = () => {
+      const agents = qc.getQueryData<Agent[]>(keys.agents(orgId)) ?? [];
+      const dms = qc.getQueryData<DirectMessage[]>(keys.dms(orgId)) ?? [];
+      const dmTimeByAgent = new Map<string, string>();
+      for (const dm of dms) {
+        if (dm.with.type !== "agent") continue;
+        dmTimeByAgent.set(dm.with.id, dm.lastMessage?.createdAt ?? dm.openedAt ?? "");
+      }
+      const talkable = agents.filter((a) => !a.former && a.listed !== false && canTalk(a));
+      talkable.sort((a, b) => {
+        const aDoug = isRightHand(a) ? 0 : 1;
+        const bDoug = isRightHand(b) ? 0 : 1;
+        if (aDoug !== bDoug) return aDoug - bDoug;
+        const aTime = dmTimeByAgent.get(a.id) ?? "";
+        const bTime = dmTimeByAgent.get(b.id) ?? "";
+        if (aTime !== bTime) return bTime.localeCompare(aTime);
+        return shownName(a.name).localeCompare(shownName(b.name));
+      });
+      return talkable.slice(0, 24).map((a) => ({
+        agentId: a.id,
+        name: shownName(a.name),
+        link: `/org/${encodeURIComponent(orgId)}/dm/agent/${encodeURIComponent(a.id)}`,
+        ...(a.appearance ? { appearance: a.appearance } : {}),
+      }));
+    };
+
+    const flush = () => {
+      timer = null;
+      const payload = buildPayload();
+      const sig = JSON.stringify(payload);
+      if (sig === lastSig) return;
+      lastSig = sig;
+      void thisMac.islandAgents(orgId, payload).catch(() => {});
+    };
+
+    const schedule = () => {
+      if (timer !== null) return;
+      timer = setTimeout(flush, 200);
+    };
+
+    const agentsKey = keys.agents(orgId);
+    const dmsKey = keys.dms(orgId);
+    const matchesKey = (queryKey: readonly unknown[]) =>
+      (queryKey.length === agentsKey.length && agentsKey.every((part, i) => queryKey[i] === part)) ||
+      (queryKey.length === dmsKey.length && dmsKey.every((part, i) => queryKey[i] === part));
+
+    const off = qc.getQueryCache().subscribe((event) => {
+      if (event?.query && matchesKey(event.query.queryKey)) schedule();
+    });
+    flush();
+    return () => {
+      off();
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, [orgId, qc]);
 
   // Resync what the server never confirmed instead of spinning forever; run only while provisional runs exist.
   useEffect(() => {

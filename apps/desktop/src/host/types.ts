@@ -72,6 +72,14 @@ export interface IslandWorkingAgent {
   link: string;
 }
 
+/** A talkable bot reported by an open server window for the notch's idle rollover launcher. */
+export interface IslandRosterAgent {
+  server: string;
+  orgId: string;
+  agent: { id: string; name: string; look?: unknown };
+  link: string;
+}
+
 /** The MacBook's notch or dynamic island pill, in points. */
 export interface NotchInfo {
   width: number;
@@ -133,6 +141,7 @@ export interface Host {
   /** A window was brought up (`show_window`). */
   onShown(cb: (name: WindowName) => void): () => void;
   onNotchScreen?: (cb: () => void) => () => void;
+  onNotchHoverReset?: (cb: () => void) => () => void;
   /**
    * A page of a server this app opens goes to the main window (switching to that server); a provider's
    * sign-in page opens in the person's browser. Nothing else opens.
@@ -247,6 +256,8 @@ export interface Host {
   ): Promise<"decided" | "skipped">;
   /** Live active agent runs from open server windows (Cloud or remote servers). */
   onIslandWorking(cb: (agents: IslandWorkingAgent[]) => void): () => void;
+  /** Talkable workspace bots from open server windows for the notch's idle rollover launcher. */
+  onIslandAgents(cb: (agents: IslandRosterAgent[]) => void): () => void;
   /** "Abrir chat": the main window, at that conversation. */
   islandOpen(m: Pick<IslandMessage, "server" | "link">): Promise<void>;
   /** Answers a pending agent question directly from the island. */

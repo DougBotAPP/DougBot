@@ -13,6 +13,7 @@ export const POLL_INTERVAL_FAR_MS = 250;
 export const NEAR_DISTANCE_PX = 60;
 export const MID_DISTANCE_PX = 180;
 export const ENTRY_MARGIN_PX = 2;
+export const POLLS_TO_STOP = 2;
 
 export interface GatePoint {
   x: number;
@@ -34,6 +35,7 @@ export interface PointerForwardingGateOptions {
   getBounds: () => GateBounds | null;
   setForwarding: (forward: boolean) => void;
   sendMouseMove: (x: number, y: number) => void;
+  sendMouseLeave?: () => void;
   setTimeout?: (cb: () => void, ms: number) => GateTimerHandle;
   clearTimeout?: (timer: GateTimerHandle) => void;
 }
@@ -65,6 +67,7 @@ export class PointerForwardingGate {
   #interactive = false;
   #paused = false;
   #forceSyncOnExit = false;
+  #outsidePolls = 0;
   #disposed = false;
 
   constructor(options: PointerForwardingGateOptions) {
@@ -85,6 +88,7 @@ export class PointerForwardingGate {
     if (this.#disposed) return;
     const wasInteractive = this.#interactive;
     this.#interactive = next;
+    this.#outsidePolls = 0;
     if (next) {
       this.#cancelTimer();
       this.#forwarding = false;
@@ -99,10 +103,12 @@ export class PointerForwardingGate {
     if (this.#disposed || this.#paused === paused) return;
     this.#paused = paused;
     if (paused) {
+      this.#outsidePolls = 0;
       this.#cancelTimer();
       if (this.#forwarding) {
         this.#forwarding = false;
         this.#forceSyncOnExit = true;
+        this.#options.sendMouseLeave?.();
         this.#options.setForwarding(false);
       }
       return;
@@ -116,8 +122,10 @@ export class PointerForwardingGate {
 
     if (!this.#options.isWindowVisible()) {
       if (this.#forwarding || this.#forceSyncOnExit) {
+        this.#outsidePolls = 0;
         this.#forwarding = false;
         this.#forceSyncOnExit = false;
+        this.#options.sendMouseLeave?.();
         this.#options.setForwarding(false);
       }
       return;
@@ -126,8 +134,10 @@ export class PointerForwardingGate {
     const bounds = this.#options.getBounds();
     if (!bounds || bounds.width <= 0 || bounds.height <= 0) {
       if (this.#forwarding || this.#forceSyncOnExit) {
+        this.#outsidePolls = 0;
         this.#forwarding = false;
         this.#forceSyncOnExit = false;
+        this.#options.sendMouseLeave?.();
         this.#options.setForwarding(false);
       }
       this.#schedule(POLL_INTERVAL_FAR_MS);
@@ -139,6 +149,7 @@ export class PointerForwardingGate {
     const inside = distance === 0;
 
     if (inside) {
+      this.#outsidePolls = 0;
       const entered = !this.#forwarding;
       if (entered || this.#forceSyncOnExit) {
         this.#forwarding = true;
@@ -152,9 +163,28 @@ export class PointerForwardingGate {
       return;
     }
 
-    if (this.#forwarding || this.#forceSyncOnExit) {
-      this.#forwarding = false;
+    if (this.#forwarding) {
+      if (this.#forceSyncOnExit) {
+        this.#forwarding = false;
+        this.#forceSyncOnExit = false;
+        this.#outsidePolls = 0;
+        this.#options.sendMouseLeave?.();
+        this.#options.setForwarding(false);
+      } else {
+        this.#outsidePolls += 1;
+        if (this.#outsidePolls < POLLS_TO_STOP) {
+          this.#schedule(POLL_INTERVAL_NEAR_MS);
+          return;
+        }
+        this.#forwarding = false;
+        this.#outsidePolls = 0;
+        this.#options.sendMouseLeave?.();
+        this.#options.setForwarding(false);
+      }
+    } else if (this.#forceSyncOnExit) {
       this.#forceSyncOnExit = false;
+      this.#outsidePolls = 0;
+      this.#options.sendMouseLeave?.();
       this.#options.setForwarding(false);
     }
     this.#schedule(pollIntervalForDistance(distance));
@@ -163,9 +193,11 @@ export class PointerForwardingGate {
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
+    this.#outsidePolls = 0;
     this.#cancelTimer();
     if (this.#forwarding) {
       this.#forwarding = false;
+      this.#options.sendMouseLeave?.();
       this.#options.setForwarding(false);
     }
   }

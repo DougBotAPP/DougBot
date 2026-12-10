@@ -242,9 +242,19 @@ describe("obsidian notch readability & animation contracts", () => {
     }
 
     expect(islandCss).toContain("--di-bg: #000000;");
+    expect(islandCss).toContain("--di-rim: transparent;");
     expect(islandCss).not.toMatch(/backdrop-filter\s*:/);
     expect(islandCss).toContain("border: 1px solid var(--di-rim);");
     expect(islandCss).toContain("border-top: 0;");
+    expect(islandCss).toContain(".db-face");
+    expect(islandCss).toContain(".db-face__head");
+    expect(islandCss).toContain(".db-face__eye");
+    expect(islandCss).toContain(".ac-avatar");
+    expect(islandCss).toContain(".ac-bot");
+    expect(islandCss).toContain(".ac-icon");
+    expect(islandCss).toContain(".notch-idle-presence");
+    expect(islandCss).toContain(".notch-launcher__rail");
+    expect(islandCss).toContain(".notch-launcher__card");
     expect(islandCss).toContain("@keyframes notch-doug-hop");
     expect(islandCss).toContain("@keyframes notch-attention-help");
     expect(islandCss).toContain("@keyframes notch-attention-approval");
@@ -270,6 +280,11 @@ describe("obsidian notch readability & animation contracts", () => {
     const notchTsx = readDesktop("src/windows/Notch.tsx");
 
     expect(notchTsx).toContain('<DougFace size={19} art="head" face="thinking" alive dark />');
+    expect(notchTsx).toContain(
+      '<DougFace size={20} art="logo" face="idle" alive className="dynamic-island-surface-logo" />',
+    );
+    expect(notchTsx).toContain("BotLauncherPanel");
+    expect(notchTsx).not.toContain("dynamic-island-idle-in-notch");
     expect(notchTsx).toContain("dougFaceForBadge");
     expect(notchTsx).toContain('return "surprised";');
     expect(notchTsx).toContain(
