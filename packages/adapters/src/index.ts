@@ -22,6 +22,7 @@ import type { ZimMedia } from "./zim-media";
 export * from "./agent-mail";
 export * from "./approval-portal";
 export * from "./audio-length";
+export * from "./avatar-gif";
 export * from "./blob";
 export * from "./blob-disk";
 export * from "./blob-postgres";
