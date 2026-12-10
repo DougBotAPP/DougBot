@@ -269,6 +269,19 @@ export type ArtifactLink = {
   height?: number;
   /** A connected app's view of a call (docs/adr/doug-0133-mcp-apps-inline-cards.md): a card, never a saved file. */
   app?: true;
+  /** A generated picture or video (ADR doug-0011): how it was made, so its frame shows from the first paint. */
+  generation?: GenerationLook;
+};
+
+/** What a generated file's frame says under it: the model, how it was made and what it cost (never the prompt). */
+export type GenerationLook = {
+  kind: "image" | "video";
+  model: string;
+  quality: string | null;
+  aspect: string | null;
+  seconds: number | null;
+  credits: number;
+  createdAt: string;
 };
 
 /** A generation on its way when its reply posts: its id, its kind and the shape it will have. */

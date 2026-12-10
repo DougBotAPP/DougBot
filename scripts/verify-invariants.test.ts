@@ -13,6 +13,7 @@ import {
   expectedSight,
   explore,
   FakeClock,
+  filesIn,
   fixedTopBandFindings,
   inkFindings,
   keyframeFindings,
@@ -34,6 +35,10 @@ import {
   usedVars,
   verifyAll,
 } from "./verify-invariants";
+
+test("filesIn skips a directory that isn't there, as a runner without Playwright has none", () => {
+  expect(filesIn([".no-such-dir-for-the-invariants"], "*")).toEqual([]);
+});
 
 // ───────────────────────────── the search ─────────────────────────────
 

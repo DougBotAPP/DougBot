@@ -25,7 +25,9 @@ import {
   type PortalClientStatus,
   portalAhead,
   portalCardApprovalReadiness,
+  portalCardInApproval,
   portalDayOf,
+  portalItemInApproval,
   portalSendInitial,
   portalSendProblem,
   portalTimeOf,
@@ -33,6 +35,7 @@ import {
   zoneToday,
 } from "@dougbot/client/lib/portal";
 import type { IconName } from "@/ui/Icon";
+import type { Scheme } from "@/ui/palette";
 import type { PortalWords } from "./words";
 
 /**
@@ -229,6 +232,39 @@ export const readinessOf = (
     checklist: card.checklist ?? [],
     item: card.item ?? null,
   });
+
+/** Whether a card is verified live in the portal awaiting client approval. */
+export const inPortalApproval = (
+  card: Pick<PlanCard, "item" | "stage" | "link" | "material"> & { finance?: boolean; portalVerified?: boolean },
+) => portalCardInApproval(card);
+
+/** Whether a portal item is live with files and awaiting client approval. */
+export const inPortalItemApproval = (item: Pick<PortalItem, "status" | "files">) => portalItemInApproval(item);
+
+/** Yellow status look for "Está no portal para aprovação" (high-contrast dark ink on warm yellow in both themes). */
+export function inApprovalLook(scheme: Scheme) {
+  return scheme === "dark"
+    ? {
+        solid: "#F7C927",
+        ink: "#141000",
+        rim: {
+          borderTopColor: "rgba(255, 255, 255, 0.72)",
+          borderLeftColor: "rgba(255, 240, 170, 0.48)",
+          borderRightColor: "rgba(217, 164, 6, 0.48)",
+          borderBottomColor: "rgba(161, 110, 0, 0.58)",
+        },
+      }
+    : {
+        solid: "#FFE26A",
+        ink: "#3B2800",
+        rim: {
+          borderTopColor: "#FFFFFF",
+          borderLeftColor: "rgba(255, 255, 255, 0.82)",
+          borderRightColor: "rgba(180, 128, 0, 0.34)",
+          borderBottomColor: "rgba(148, 102, 0, 0.44)",
+        },
+      };
+}
 
 /**
  * The send a card makes, with what it already knows but its date: a post goes to the client without one, and gets it

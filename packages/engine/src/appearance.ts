@@ -9,6 +9,7 @@ import {
   isLiveVoice,
   LIVE_VOICES,
 } from "@dougbot/providers/live-voice";
+import { ACESSORIOS_DO_PICKER, type AgenteParaBot, lookDoBot } from "@dougbot/ui/brand/dougbot-time";
 import { type Agent, getAgent } from "./agents";
 import { ownsOrManagesAgent } from "./audience";
 import { recordAudit } from "./audit";
@@ -113,6 +114,47 @@ export function validateAppearance(input: AppearanceInput): AgentAppearance {
     ...(input.figure == null ? {} : { figure: pick(input.figure, AGENT_LOOK.figures, "figure") }),
     ...(input.material == null ? {} : { material: pick(input.material, AGENT_LOOK.materials, "material") }),
   };
+}
+
+/**
+ * The look an agent's card takes (`propose_agent`, `propose_team`, the settings card): its form among the bot's, and
+ * only the accessories the bot draws (`ACESSORIOS_DO_PICKER`, as the look picker offers them). A look sent without a
+ * form keeps the agent's (`withItsForm`).
+ */
+export const LOOK_INPUT_SCHEMA = {
+  type: "object",
+  properties: {
+    shape: {
+      type: "string",
+      enum: [...AGENT_LOOK.shapes],
+      description: "Its form. Left out: the form it has now (a new agent: its trade's).",
+    },
+    color: { type: "string", description: `${AGENT_LOOK.colors.join(", ")}, or #rrggbb.` },
+    eyes: { type: "string", enum: [...AGENT_LOOK.eyes] },
+    accessory: { type: "string", enum: [...ACESSORIOS_DO_PICKER] },
+  },
+  required: ["color", "eyes"],
+  additionalProperties: false,
+} as const;
+
+/**
+ * A look with its form: one sent without a `shape` or a `figure` keeps the form (and material) the agent has, else
+ * the one its trade gives it. A look with no form is drawn as the trade's default whatever its color, so without this
+ * a card that changed only a color dropped the agent's form and its color never showed.
+ */
+export function withItsForm(
+  look: AppearanceInput,
+  agent: Pick<AgenteParaBot, "name" | "handle" | "role" | "builtin"> & { appearance?: unknown },
+): AppearanceInput {
+  if (look.shape != null || look.figure != null) return look;
+  const now = (agent.appearance ?? null) as Partial<AgentAppearance> | null;
+  const form = now?.shape || now?.figure ? now : lookDoBot({ ...agent, look: null });
+  const kept: AppearanceInput = {};
+  if (form.shape) kept.shape = form.shape;
+  if (form.figure) kept.figure = form.figure;
+  if (now?.material) kept.material = now.material;
+  for (const [k, v] of Object.entries(look)) if (v != null) (kept as Record<string, unknown>)[k] = v;
+  return kept;
 }
 
 /**

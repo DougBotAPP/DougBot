@@ -10,7 +10,14 @@ import { insertMessageWithRuns, messageView } from "../messages";
 import { PermanentJobError } from "../outbox";
 import { checkUsageCap } from "../usage-caps";
 import { accountToken, gatewayOrNull, inSendTurn, publishWhatsAppChanged, type WhatsAppAccountRow } from "./accounts";
-import { WHATSAPP_AGENT_PER_CHAT, WHATSAPP_AGENT_PER_NUMBER, type WhatsAppAgentDeps, whatsappLine } from "./agent";
+import { WHATSAPP_AGENT_PER_NUMBER, type WhatsAppAgentDeps, whatsappLine } from "./agent";
+
+/**
+ * A group in autopilot has no daily ceiling of its own (Zim, 10/12/2026): a busy group keeps its agent all day.
+ * What stays is a loop guard: two machines answering each other send far more than this in an hour, people don't.
+ */
+export const WHATSAPP_GROUP_LOOP_PER_HOUR = 60;
+
 import { cardLine, whatsappPieces, whatsappText } from "./contacts";
 import { sendWhatsAppArtifact, WHATSAPP_CAPTION_MAX } from "./files";
 import { GROUP_TRANSCRIPT_MAX, type WhatsAppGroupTurnMeta, whatsappGroupMetaOf } from "./group-line";
@@ -74,6 +81,16 @@ async function countAgentSent(deps: Pick<WhatsAppAgentDeps, "db">, where: Return
   return row?.n ?? 0;
 }
 
+/** The loop guard (the agent's messages in this group within the last hour) or the number's own day. */
+async function atGroupCeiling(deps: Pick<WhatsAppAgentDeps, "db">, chatId: string, accountId: string, now: Date) {
+  const messages = schema.whatsappMessages;
+  const [inHour, onNumber] = await Promise.all([
+    countAgentSent(deps, eq(messages.chatId, chatId), new Date(now.getTime() - 3600_000)),
+    countAgentSent(deps, eq(messages.accountId, accountId), new Date(now.getTime() - 24 * 3600_000)),
+  ]);
+  return inHour >= WHATSAPP_GROUP_LOOP_PER_HOUR || onNumber >= WHATSAPP_AGENT_PER_NUMBER;
+}
+
 async function loadGroup(deps: Pick<WhatsAppAgentDeps, "db">, chatId: string) {
   const [chat] = await deps.db.select().from(schema.whatsappChats).where(eq(schema.whatsappChats.id, chatId));
   if (!chat?.group) return null;
@@ -131,12 +148,7 @@ export async function runGroupAutopilot(
   }
   const cap = await checkUsageCap(deps.db, account.orgId, { agentId: agent.id, personWaiting: false, now });
   if (cap.blocked) return "usage_cap";
-  const day = new Date(now.getTime() - 24 * 3600_000);
-  const [inChat, onNumber] = await Promise.all([
-    countAgentSent(deps, eq(messages.chatId, chat.id), day),
-    countAgentSent(deps, eq(messages.accountId, account.id), day),
-  ]);
-  if (inChat >= WHATSAPP_AGENT_PER_CHAT || onNumber >= WHATSAPP_AGENT_PER_NUMBER) return "limit";
+  if (await atGroupCeiling(deps, chat.id, account.id, now)) return "limit";
 
   // Who asked, checked by code: a member only through an address a member linked to themselves.
   const requesterMember = await resolveGroupSenderMember(deps.db, account.orgId, { jid: trigger.senderJid });
@@ -362,12 +374,7 @@ export async function mirrorGroupAgentReply(
   const now = deps.now?.() ?? new Date();
   if (!speaks(deps, account, chat, found.config, now)) return 0;
   if (message.authorAgentId !== groupAnswerer(found.config, account)) return 0;
-  const day = new Date(now.getTime() - 24 * 3600_000);
-  const [inChat, onNumber] = await Promise.all([
-    countAgentSent(deps, eq(schema.whatsappMessages.chatId, chat.id), day),
-    countAgentSent(deps, eq(schema.whatsappMessages.accountId, account.id), day),
-  ]);
-  if (inChat >= WHATSAPP_AGENT_PER_CHAT || onNumber >= WHATSAPP_AGENT_PER_NUMBER) return 0;
+  if (await atGroupCeiling(deps, chat.id, account.id, now)) return 0;
 
   const shownCards = Array.isArray(meta.cards) ? (meta.cards as AnswerCard[]) : null;
   const words = [card ?? whatsappText(answerCardsAsText(message.body, shownCards)), hiddenInstructionsText(meta)]

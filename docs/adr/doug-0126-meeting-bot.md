@@ -143,3 +143,17 @@ since this date (`MEETING_BRIDGE_URL=http://meeting-egress:8090`, a generated `M
 Turning it on still takes the profile and the two variables by hand. Doing it with no configuration (the key made and
 shared by the containers, the app finding the bridge itself, a button in the Meetings page through the updater, a
 question in the installer, the "Doug entra" switch off while there is no bot) is the next step, in its own addendum.
+
+## Addendum 2026-12-10: on in every install
+
+A self-hosted server now has the meeting bot as DougBot's own servers do. The compose file drops the `meetings`
+profile, so `meeting-egress` and `meeting-bot` run in every Docker install, and the app gets
+`MEETING_BRIDGE_URL=http://meeting-egress:8090` with `MEETING_BRIDGE_KEY`, or else `POSTGRES_PASSWORD`, as the key
+both sides use (the same fallback the WhatsApp gateway took, doug-0001 addendum 2026-12-10). Anything in `.env` wins.
+
+- The key's 16-character minimum moved from the config schema to `meetingBridgeOf` (`apps/server/src/start.ts`): a
+  shorter key leaves the bot off with a line in the log instead of keeping the app from starting, since a password
+  chosen by hand may be short. `meeting-egress` still refuses it.
+- Between calls the two take a few megabytes; the cost is the download, about 1.6 GB on disk.
+- The updater already brought the two up after the app and skips them during a call (§6); with the profile gone, the
+  servers that never had them get them on their next update.

@@ -23,7 +23,9 @@ test("a generated picture's card takes the picture's shape, never wider than 360
 
 test("a reply's generations show in the conversation, and a lone generated picture in its frame", () => {
   expect(read("src/features/chat/MessageRow.tsx")).toContain("<GenerationsInReply message={m} />");
-  expect(read("src/features/files/MessageFiles.tsx")).toContain("only?.detail?.generation");
+  // The reply's link first (its frame from the first frame), the file's details for an older reply.
+  expect(read("src/features/files/MessageFiles.tsx")).toContain("only.file.generation ?? only.detail?.generation");
+  expect(read("src/features/chat/logic.ts")).toContain("generationLookOf(");
   // Light motion only: loops from `useLoop`, no frame clock, no shader (docs/adr/doug-0147, addendum 2026-12-07).
   const card = read("src/features/files/GenCard.tsx");
   expect(card).toContain("useLoop(");

@@ -31,8 +31,14 @@ const RULES: readonly (readonly [RegExp, ModelBrand])[] = [
   [/qwen|\bwan[-_ ]?\d|happy[-_ ]?wan/i, "qwen"],
 ];
 
-/** The brand of a model, from its id or its label; null when no rule knows it. */
+const BRANDS: readonly string[] = RULES.map(([, brand]) => brand);
+
+/**
+ * The brand of a model: a catalog v2's `brand` when this app has its logo (docs/adr/doug-0168-media-catalog-in-the-cloud.md),
+ * else from its id or its label; null when no rule knows it. Pass the catalog's brand first.
+ */
 export function modelBrand(...names: (string | null | undefined)[]): ModelBrand | null {
+  for (const name of names) if (name && BRANDS.includes(name)) return name as ModelBrand;
   for (const name of names) {
     if (!name) continue;
     for (const [pattern, brand] of RULES) if (pattern.test(name)) return brand;

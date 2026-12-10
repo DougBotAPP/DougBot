@@ -36,7 +36,10 @@ const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
 
 /** Files under each of `dirs` matching `pattern`, sorted (Bun's glob takes no braces around paths). */
 export function filesIn(dirs: readonly string[], pattern: string): string[] {
-  return dirs.flatMap((d) => [...new Bun.Glob(`${d}/${pattern}`).scanSync({ cwd: ROOT })]).sort();
+  return dirs
+    .filter((d) => existsSync(join(ROOT, d)))
+    .flatMap((d) => [...new Bun.Glob(`${d}/${pattern}`).scanSync({ cwd: ROOT })])
+    .sort();
 }
 
 // ───────────────────────────── results and search ─────────────────────────────

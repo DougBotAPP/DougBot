@@ -267,6 +267,7 @@ describe("a client's board", () => {
 
     const seen = within(column("Para aprovação")).getByRole("article", { name: "Reel de inauguração" });
     expect([...seen.querySelectorAll(".ac-chip")].map((c) => c.textContent)).toEqual(["Reel", "Visto", "Sem legenda"]);
+    expect(within(seen).getByText("Está no portal para aprovação")).toBeTruthy();
     const link = within(seen).getByRole("link", { name: "Abrir no portal" });
     expect(link.getAttribute("href")).toBe("https://portal.example/acme-foods/p1");
     expect(link.getAttribute("target")).toBe("_blank");

@@ -556,6 +556,21 @@ describe("the rest of the app through the right hand", () => {
     expect(await roles()).toEqual([]);
   });
 
+  test("#general: archiving or deleting it is refused before any card, in words the agent can say (#505)", async () => {
+    f = await setup({ rightHand: true });
+    const ctx = await lodiRun(f, f.owner.id, "arquiva o general");
+    for (const action of ["archive_channel", "delete_channel"] as const) {
+      const out = await act(f, ctx, { action, input: { channel: "#general" } });
+      expect(out.content).toContain("#general can't be");
+      expect(out.content).not.toContain("Posted a card");
+    }
+    expect(await lastCard(f)).toBeFalsy();
+    expect((await f.db.select().from(schema.channels).where(eq(schema.channels.id, f.general.id)))[0]).toMatchObject({
+      archivedAt: null,
+      deletedAt: null,
+    });
+  });
+
   test("a channel renamed, its people changed and archived at once, all undone; its deletion is a card", async () => {
     f = await setup({ rightHand: true });
     const deps = { db: f.db, pubsub: f.pubsub };

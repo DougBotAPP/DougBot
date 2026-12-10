@@ -33,13 +33,14 @@ import {
   columnCount,
   columnDrop,
   glassBoardPaint,
+  inPortalItemApproval,
   isTeamColumn,
   STATUS_LOOK,
   stageColumns,
   stageDot,
 } from "./model";
 import { BoardCard, BoardDots } from "./PlanBoard";
-import { openCard, openPost, StagePill } from "./parts";
+import { InPortalApprovalBadge, openCard, openPost, StagePill } from "./parts";
 import type { PortalWords } from "./words";
 
 type Paint = ReturnType<typeof glassBoardPaint>;
@@ -542,6 +543,7 @@ export function PostCard({
           ))}
         </View>
       ) : null}
+      {column === "approval" && inPortalItemApproval(item) ? <InPortalApprovalBadge size="sm" wide /> : null}
       {onSchedule ? (
         <Pressable
           {...SPOKEN_ELSEWHERE}

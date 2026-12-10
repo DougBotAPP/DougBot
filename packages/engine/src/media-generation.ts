@@ -2,6 +2,7 @@ import {
   MEDIA_MODES,
   type MediaActor,
   type MediaGeneration,
+  type MediaModeEntry,
   type MediaModel,
   type MediaPack,
   type MediaRef,
@@ -11,7 +12,7 @@ import {
   type ZimMedia,
   ZimMediaError,
 } from "@dougbot/adapters";
-import { and, type Database, eq, gte, isNull, lt, ne, or, schema, sql } from "@dougbot/db";
+import { and, type Database, eq, gte, inArray, isNull, lt, ne, or, schema, sql } from "@dougbot/db";
 import { getAgentCached } from "./agents";
 import {
   type ArtifactActor,
@@ -27,6 +28,7 @@ import type { MachineCaller } from "./machine-hub";
 import { drawOnPlan, PLAN_IMAGE_NAMES, type PlanImageKind } from "./media-plan";
 import { insertMessage, messageView } from "./messages";
 import { enqueue, type JobHandler, PermanentJobError } from "./outbox";
+import type { GenerationLook } from "./run-tools";
 import { replyThreadOf } from "./runs";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { monthStartUtc } from "./usage";
@@ -76,14 +78,50 @@ export type MediaRow = typeof mediaGenerations.$inferSelect;
 
 // ---------- the catalog, cached ----------
 
-let catalogCache: { at: number; value: { models: MediaModel[]; packs: MediaPack[] } } | null = null;
+type Catalog = { models: MediaModel[]; packs: MediaPack[] };
+let catalogCache: { at: number; value: Catalog } | null = null;
 const CATALOG_TTL_MS = 10 * 60_000;
+/** A kept catalog read because the service didn't answer is asked again after this, not on every call. */
+const KEPT_RETRY_MS = 60_000;
 
-export async function mediaCatalog(zim: ZimMedia): Promise<{ models: MediaModel[]; packs: MediaPack[] }> {
+/**
+ * The media catalog (docs/adr/doug-0168-media-catalog-in-the-cloud.md): the service's, ten minutes in memory, kept in
+ * `instance_media_catalog` with `db` so that when the service or DougBot's relay doesn't answer the models, their
+ * ways in and their prices stay (generating still needs the service). Without `db`, or with nothing kept yet, the
+ * service's refusal stands.
+ */
+export async function mediaCatalog(zim: ZimMedia, db?: Database): Promise<Catalog> {
   if (catalogCache && Date.now() - catalogCache.at < CATALOG_TTL_MS) return catalogCache.value;
-  const value = await zim.catalog();
+  let value: Catalog;
+  try {
+    value = await zim.catalog();
+  } catch (error) {
+    const kept = db ? await keptCatalog(db).catch(() => null) : null;
+    if (!kept) throw error;
+    catalogCache = { at: Date.now() - CATALOG_TTL_MS + KEPT_RETRY_MS, value: kept };
+    return kept;
+  }
   catalogCache = { at: Date.now(), value };
+  // Kept only when it lists models: an empty answer (a service with no provider up) never replaces a good one.
+  if (db && value.models?.length) await keepCatalog(db, value).catch(() => {});
   return value;
+}
+
+async function keptCatalog(db: Database): Promise<Catalog | null> {
+  const [row] = await db
+    .select({ catalog: schema.instanceMediaCatalog.catalog })
+    .from(schema.instanceMediaCatalog)
+    .where(eq(schema.instanceMediaCatalog.id, 1));
+  const catalog = row?.catalog as Catalog | undefined;
+  return catalog && Array.isArray(catalog.models) ? catalog : null;
+}
+
+async function keepCatalog(db: Database, catalog: Catalog): Promise<void> {
+  const values = { catalog, fetchedAt: new Date() };
+  await db
+    .insert(schema.instanceMediaCatalog)
+    .values({ id: 1, ...values })
+    .onConflictDoUpdate({ target: schema.instanceMediaCatalog.id, set: values });
 }
 
 /** Tests start from an empty cache. */
@@ -102,21 +140,38 @@ export function estimateCredits(models: MediaModel[], request: Partial<MediaRequ
   const quality = request.quality ?? model.defaultQuality;
   const price = model.prices[quality];
   if (price === undefined) return null;
-  if (typeof price === "number") return price;
+  const extra = refsExtra(model, quality, request.refs?.length ?? 0);
+  if (extra === null) return null;
+  if (typeof price === "number") return extra ? debit((model.refPrices?.[quality]?.base ?? price) + extra) : price;
   const silent = model.audio === "none" || (model.audio === "optional" && request.audio === false);
   const perUnit = silent ? price.silentCredits : price.credits;
   const d = model.durations;
   const asked = Math.round(request.seconds ?? d?.default ?? 5);
   const seconds = d?.fixed?.length ? (d.fixed.find((s) => s >= asked) ?? Math.max(...d.fixed)) : asked;
-  return debit(price.perSecond ? perUnit * seconds : perUnit);
+  return debit((price.perSecond ? perUnit * seconds : perUnit) + extra);
 }
 
 /**
- * The price of a request ready to send: the catalog's arithmetic, or the service's quote when a reference video is in
- * it (the Studio's rule for a reference video, such as Seedance 2.5 also charging the input's seconds, lives there).
+ * What `count` reference pictures add at `quality` (a catalog v2's `refPrices`, such as GPT Image's per picture or
+ * MiniMax H3's past the fifth): 0 with none or where they cost nothing; null when there are some and the catalog is
+ * older than v2, so the price is the service's quote rather than one that leaves them out. The client's `mediaPrice`
+ * reads the same.
+ */
+export function refsExtra(model: MediaModel, quality: string, count: number): number | null {
+  if (count <= 0) return 0;
+  if (!model.refPrices) return null;
+  const rule = model.refPrices[quality];
+  return rule ? Math.max(0, count - rule.free) * rule.credits : 0;
+}
+
+/**
+ * The price of a request ready to send: the catalog's arithmetic, or the service's quote where the catalog can't say
+ * it: a reference video (the Studio's rule, such as Seedance 2.5 also charging the input's seconds, lives there) or
+ * reference pictures an older catalog says nothing of.
  */
 export async function quoteCredits(zim: ZimMedia, models: MediaModel[], request: MediaRequest): Promise<number | null> {
-  if (!request.videoRefs?.length) return estimateCredits(models, request);
+  const local = estimateCredits(models, request);
+  if (local !== null || !(request.videoRefs?.length || request.refs?.length)) return local;
   return (await zim.quote(request)).credits;
 }
 
@@ -150,6 +205,21 @@ export function modelInputs(model: MediaModel, quality?: string): ModelInputs {
   const none = { images: 0, videos: 0, audios: 0, firstFrame: false, lastFrame: false, framesOrRefs: false };
   if (model.kind === "image") return { ...none, images: model.maxRefs ?? model.inputs?.images ?? 0 };
   const q = quality ?? model.defaultQuality;
+  // A catalog v2 says each way in (docs/adr/doug-0168-media-catalog-in-the-cloud.md): the most any of them takes.
+  const entries = model.modes ? (model.modes[q] ?? []) : null;
+  if (entries) {
+    const most = (pick: (e: MediaModeEntry) => number) => Math.max(0, ...entries.map(pick));
+    const out: ModelInputs = {
+      images: most((e) => e.images),
+      videos: most((e) => e.videos + (e.video ? 1 : 0)),
+      audios: most((e) => e.audios),
+      firstFrame: entries.some((e) => e.firstFrame),
+      lastFrame: entries.some((e) => e.lastFrame),
+      framesOrRefs: false,
+    };
+    out.framesOrRefs = out.firstFrame && out.images + out.videos + out.audios > 0;
+    return out;
+  }
   const i = model.inputs;
   const firstFrame = i?.firstFrame ?? model.firstFrame ?? false;
   const out: ModelInputs = {
@@ -186,9 +256,22 @@ export function modelAspects(model: MediaModel, quality?: string): string[] {
   return model.aspectsByQuality?.[quality ?? model.defaultQuality] ?? model.aspects;
 }
 
-/** The Studio's modes a model lists at a quality; null when the catalog lists none for it. */
+/**
+ * The Studio's modes a model lists at a quality, the service's names (a catalog v2's `modes` first, so a mode added
+ * in the cloud is one an agent may name); null when the catalog lists none for it.
+ */
 export function modelModes(model: MediaModel, quality?: string): string[] | null {
-  return model.modesByQuality?.[quality ?? model.defaultQuality] ?? null;
+  const q = quality ?? model.defaultQuality;
+  const entries = model.modes?.[q];
+  if (entries?.length) return [...new Set(entries.map((e) => e.service))];
+  return model.modesByQuality?.[q] ?? null;
+}
+
+/** Every mode an agent may name for the models of a kind: the six the service always had, and any the catalog adds. */
+export function catalogModeNames(models: MediaModel[]): string[] {
+  const names = new Set<string>(MEDIA_MODES);
+  for (const m of models) for (const q of m.qualities) for (const name of modelModes(m, q) ?? []) names.add(name);
+  return [...names];
 }
 
 /** Why a request's files don't fit the model, in words for an agent; null when they do. */
@@ -597,6 +680,7 @@ async function saveFile(deps: MediaDeps, zim: ZimMedia, row: MediaRow, options: 
         id: artifact.id,
         version: artifact.version,
         title: artifact.title,
+        generation: lookOf(done),
       },
     );
   }
@@ -645,7 +729,27 @@ export async function generationOfArtifact(
     .from(mediaGenerations)
     .where(and(eq(mediaGenerations.orgId, orgId), eq(mediaGenerations.artifactId, artifactId)))
     .limit(1);
-  if (!row) return null;
+  return row ? generationFact(row) : null;
+}
+
+/**
+ * The generations several files came from, by file id: the cards a conversation opens with
+ * (`include=cards`) carry them as `GET …/artifacts/{id}` does, or a generated picture loses its frame there.
+ */
+export async function generationsOfArtifacts(
+  db: Database,
+  orgId: string,
+  artifactIds: readonly string[],
+): Promise<Map<string, MediaGenerationFact>> {
+  if (artifactIds.length === 0) return new Map();
+  const rows = await db
+    .select()
+    .from(mediaGenerations)
+    .where(and(eq(mediaGenerations.orgId, orgId), inArray(mediaGenerations.artifactId, [...artifactIds])));
+  return new Map(rows.flatMap((row) => (row.artifactId ? [[row.artifactId, generationFact(row)] as const] : [])));
+}
+
+function generationFact(row: MediaRow): MediaGenerationFact {
   const o = row.options as Partial<MediaRow["options"]>;
   return {
     id: row.id,
@@ -659,6 +763,19 @@ export async function generationOfArtifact(
     agentId: row.agentId,
     createdAt: row.createdAt.toISOString(),
   };
+}
+
+/**
+ * What the generated file's frame already says under it (model, price, that it was saved): the reply stays a line or
+ * two around the picture instead of retelling them.
+ */
+const FRAME_SAYS =
+  "Your reply shows it in its frame with the model, the price and that it was saved, so keep your words light: one or two short sentences on what came out, without naming the model, the credits or the folder, without describing or linking the picture, and at most one next step offered.";
+
+/** How a generation's file was made, carried on its reply's link (`meta.artifacts[].generation`): its frame at once. */
+function lookOf(row: MediaRow): GenerationLook {
+  const { kind, model, quality, aspect, seconds, credits, createdAt } = generationFact(row);
+  return { kind, model, quality, aspect, seconds, credits, createdAt };
 }
 
 /** A generation as its reply holds its place (`meta.generations`). */
@@ -693,7 +810,7 @@ async function postFromAgent(
   deps: MediaDeps,
   row: MediaRow,
   body: string,
-  artifact?: { id: string; version: number; title: string },
+  artifact?: { id: string; version: number; title: string; generation: GenerationLook },
 ) {
   if (!row.agentId || !row.channelId) return;
   if (await shownInReply(deps.db, row)) return;
@@ -829,6 +946,19 @@ function modelLines(models: MediaModel[], kind: "image" | "video"): string {
     .join("\n");
 }
 
+/** What one way in of a catalog v2 takes, as `modelInputs` says a model's. */
+function entryInputs(e: MediaModeEntry): ModelInputs {
+  const videos = e.videos + (e.video ? 1 : 0);
+  return {
+    images: e.images,
+    videos,
+    audios: e.audios,
+    firstFrame: e.firstFrame,
+    lastFrame: e.lastFrame,
+    framesOrRefs: e.firstFrame && e.images + videos + e.audios > 0,
+  };
+}
+
 /** What a video model takes, per quality when that changes it, in the agent's words and the tool's field names. */
 function videoInputsLine(m: MediaModel): string {
   const say = (i: ModelInputs) => {
@@ -843,9 +973,18 @@ function videoInputsLine(m: MediaModel): string {
   };
   const withModes = (q: string) => {
     // Edit and extend name themselves: the same one video would otherwise read as a reference.
-    const own = (modelModes(m, q) ?? []).filter((mode) => mode === "edit" || mode === "extend");
+    const clip = (modelModes(m, q) ?? []).filter((mode) => mode === "edit" || mode === "extend");
+    // So does a mode the catalog added, in its own words and with what it takes.
+    const added = (m.modes?.[q] ?? [])
+      .filter((e) => !(MEDIA_MODES as readonly string[]).includes(e.service))
+      .map((e) => {
+        const words = e.hint?.en ?? e.label?.en;
+        return `mode ${e.service}${words ? ` (${words})` : ""} with ${say(entryInputs(e))}`;
+      });
     const line = say(modelInputs(m, q));
-    return own.length ? `${line}; mode ${own.join(" or ")} with one video_reference_ids` : line;
+    return [clip.length ? `${line}; mode ${clip.join(" or ")} with one video_reference_ids` : line, ...added].join(
+      "; ",
+    );
   };
   const byQuality = m.qualities.map((q) => [q, withModes(q)] as const);
   if (byQuality.every(([, line]) => line === byQuality[0]?.[1])) return byQuality[0]?.[1] ?? "the prompt alone";
@@ -868,6 +1007,7 @@ function mediaTool(
       quality: str(input.quality) || undefined,
       seconds: typeof input.seconds === "number" ? input.seconds : undefined,
       audio: typeof input.audio === "boolean" ? input.audio : undefined,
+      refs: ids(input.reference_ids),
       videoRefs: ids(input.video_reference_ids),
     });
   return {
@@ -928,7 +1068,7 @@ function mediaTool(
               },
               mode: {
                 type: "string",
-                enum: [...MEDIA_MODES],
+                enum: catalogModeNames(ofKind),
                 description:
                   "Leave it out unless you edit or continue a clip: the files say what to do. `edit` changes the one video in video_reference_ids as the prompt says (the output follows its length), `extend` continues it from its end. Only where the model lists the mode.",
               },
@@ -965,7 +1105,7 @@ function mediaTool(
         if (!zim) return { content: "Media generation isn't available.", isError: true };
         const model = ofKind.find((m) => m.id === str(input.model));
         if (!model) return { content: `Unknown model "${str(input.model)}".`, isError: true };
-        const mode = MEDIA_MODES.find((m) => m === input.mode);
+        const mode = catalogModeNames(ofKind).find((m) => m === input.mode);
         const drive = {
           refs: ids(input.reference_ids),
           firstFrame: str(input.opening_image_id) || undefined,
@@ -1023,7 +1163,9 @@ function mediaTool(
           drive,
         );
         const tokens = { refs, firstFrame, lastFrame, videoRefs, audioRefs };
-        if (videoRefs?.length) {
+        // What the catalog couldn't price before the files went (a reference video, pictures an older catalog says
+        // nothing of) is the service's quote now.
+        if (videoRefs?.length || refs?.length) {
           const quoted = overAllowance(await quoteCredits(zim, models, { ...request, ...tokens }));
           if (quoted) return quoted;
         }
@@ -1040,7 +1182,7 @@ function mediaTool(
         }
         if (kind === "video") {
           return {
-            content: `The video is being generated (${row.credits} credits, generation id ${row.id}). It shows in your reply as it is being made and takes its place there when it's ready, usually in one to five minutes, saved to the Drive in "${MEDIA_FOLDERS.video}". Don't call this again for the same video, and don't promise to post it: it arrives by itself.`,
+            content: `The video is being generated (${row.credits} credits, generation id ${row.id}). It shows in your reply as it is being made and takes its place there when it's ready, usually in one to five minutes, saved to the Drive in "${MEDIA_FOLDERS.video}". Don't call this again for the same video, and don't promise to post it: it arrives by itself. ${FRAME_SAYS}`,
             data: { generation: pendingOf(row) },
           };
         }
@@ -1053,7 +1195,7 @@ function mediaTool(
         }
         if (current.status === "running") {
           return {
-            content: `The image is taking longer than usual (${row.credits} credits). It shows in your reply as it is being made and takes its place there when it's ready.`,
+            content: `The image is taking longer than usual (${row.credits} credits). It shows in your reply as it is being made and takes its place there when it's ready. ${FRAME_SAYS}`,
             data: { generation: pendingOf(row) },
           };
         }
@@ -1065,8 +1207,15 @@ function mediaTool(
           };
         // Settled here, the job that follows it finds it done and posts nothing.
         return {
-          content: `Image generated and saved to the Drive in "${MEDIA_FOLDERS.image}" (${done.credits} credits); it's attached to your reply, shown large with its model and price, so don't describe or link it again. Generation id: ${done.id}. Drive file id: ${done.artifactId} (pass it in \`reference_ids\` or \`opening_image_id\` to make a variation or a video from it).`,
-          data: { artifact: { id: done.artifactId, version: 1, title: fileTitle("image", done.prompt) } },
+          content: `Image generated and saved to the Drive in "${MEDIA_FOLDERS.image}" (${done.credits} credits). ${FRAME_SAYS} Generation id: ${done.id}. Drive file id: ${done.artifactId} (pass it in \`reference_ids\` or \`opening_image_id\` to make a variation or a video from it).`,
+          data: {
+            artifact: {
+              id: done.artifactId,
+              version: 1,
+              title: fileTitle("image", done.prompt),
+              generation: lookOf(done),
+            },
+          },
         };
       } catch (error) {
         return failed(error);
@@ -1182,7 +1331,7 @@ export function createMediaGenerationToolSource(deps: MediaDeps): ToolSource {
       const onPlan = (via === "codex" || via === "antigravity") && deps.machines ? via : null;
       const plan = onPlan ? [planImageTool(deps, onPlan)] : [];
       if (!deps.zimMedia || agent.mediaMonthlyCredits <= 0) return plan;
-      const models = await mediaCatalog(deps.zimMedia)
+      const models = await mediaCatalog(deps.zimMedia, deps.db)
         .then((c) => c.models)
         .catch(() => null);
       if (!models?.length) return plan;
