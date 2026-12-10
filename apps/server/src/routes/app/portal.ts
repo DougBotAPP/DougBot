@@ -73,6 +73,7 @@ import {
   teamPostHistory,
   USER_LOCALES,
   upsertPortalClient,
+  verifyDonePortalJob,
   withoutFinance,
 } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
@@ -278,6 +279,7 @@ const PlanCard = Card.extend({
   }),
   postOn: z.string().nullable(),
   link: z.string().nullable(),
+  portalVerified: z.boolean().optional(),
 }).openapi("PortalPlanCard");
 const ListId = portalId("l");
 const LabelId = portalId("e");
@@ -819,7 +821,9 @@ export function portalRoutes(deps: AppDeps) {
       try {
         return await (async () => {
           const job = await portal.job(jobId);
-          return job ? c.json({ job }, 200) : apiError(c, 404, "not_found", "No such send");
+          if (!job) return apiError(c, 404, "not_found", "No such send");
+          const verified = await verifyDonePortalJob(portal, job, c.get("user").id);
+          return c.json({ job: verified }, 200);
         })();
       } catch (error) {
         return refused(c, error);

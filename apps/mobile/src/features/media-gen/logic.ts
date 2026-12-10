@@ -1,5 +1,6 @@
 import {
   fitMediaFiles,
+  isKnownMediaMode,
   type MediaFileSet,
   type MediaGenerateInput,
   type MediaGenerationView,
@@ -14,6 +15,7 @@ import {
   mediaMissing,
   mediaModeSpec,
   mediaModes,
+  mediaNamesMode,
   mediaPrice,
   mediaRequestFiles,
   mediaServiceMode,
@@ -41,10 +43,13 @@ export const PHONE_MODES: readonly MediaInputMode[] = ["text", "first", "frames"
 export function phoneModes(model: MediaModel | undefined, quality: string | undefined): MediaInputMode[] {
   if (!model) return [];
   if (model.kind === "image") return mediaModes(model, quality);
-  return mediaModes(model, quality).filter(
+  return mediaModes(model, quality).filter((m) => {
+    const spec = mediaModeSpec(model, quality, m);
+    // A mode the catalog added shows here when it takes pictures alone, as the phone's own do.
+    if (!isKnownMediaMode(m)) return !spec.video && spec.videos + spec.audios === 0;
     // A video model's references mode on the phone holds pictures only: one that takes none isn't offered.
-    (m) => PHONE_MODES.includes(m) && (m !== "references" || mediaModeSpec(model, quality, m).images > 0),
-  );
+    return PHONE_MODES.includes(m) && (m !== "references" || spec.images > 0);
+  });
 }
 
 /** The models the phone can ask: an image model always, a video model with at least one of the phone's modes. */
@@ -174,12 +179,16 @@ export function mediaForm(models: readonly MediaModel[], c: MediaChoice): MediaF
     ...(c.kind === "video" ? { ...(seconds !== undefined ? { seconds } : {}), audio: withSound } : {}),
     ...mediaRequestFiles(files),
     // The service works the mode out by itself for a model that lists none.
-    ...(c.kind === "video" && model?.modesByQuality?.[quality ?? ""] ? { mode: mediaServiceMode(mode) } : {}),
+    ...(c.kind === "video" && model && mediaNamesMode(model, quality)
+      ? { mode: mediaServiceMode(mode, model, quality) }
+      : {}),
   };
+  // Reference pictures can add to it (catalog v2's `refPrices`); null sends it to the server's quote.
   const price = mediaPrice(model, {
     ...(quality ? { quality } : {}),
     ...(seconds !== undefined ? { seconds } : {}),
     audio: withSound,
+    ...(ask.refs ? { refs: ask.refs } : {}),
   });
   return {
     models: ofKind,

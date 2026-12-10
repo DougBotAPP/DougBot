@@ -1,4 +1,4 @@
-import type { ApprovalPortal, PortalItem, PortalType } from "@dougbot/adapters";
+import type { ApprovalPortal, PortalItem, PortalJob, PortalType } from "@dougbot/adapters";
 
 /** Video extensions accepted as media for a reel. */
 export const PORTAL_VIDEO_NAME = /\.(mp4|m4v|mov|webm|mkv)$/i;
@@ -76,4 +76,31 @@ export async function unlinkCardIfConsumed(
   if (card && card.item === itemId) {
     await portal.updateCard(card.id, { item: null }, by).catch(() => undefined);
   }
+}
+
+/**
+ * Confirms an asynchronous send job reporting `done` actually landed at the approval portal with media files.
+ * If the post is missing or empty, unlinks any prematurely linked card and returns a `failed` job; network errors
+ * propagate so job polling can retry instead of falsely marking a healthy send failed.
+ */
+export async function verifyDonePortalJob(portal: ApprovalPortal, job: PortalJob, by?: string): Promise<PortalJob> {
+  if (job.state !== "done" || !job.item || typeof portal.items !== "function") return job;
+  const items = await portal.items();
+  const post = items.find((i) => i.client === job.client && i.id === job.item);
+  if (post && post.files >= 1) return job;
+  if (typeof portal.cards === "function" && typeof portal.updateCard === "function") {
+    const cards = await portal.cards(job.client).catch(() => []);
+    for (const card of cards) {
+      if (card.item === job.item) {
+        await portal.updateCard(card.id, { item: null }, by).catch(() => undefined);
+      }
+    }
+  }
+  return {
+    ...job,
+    state: "failed",
+    error: !post
+      ? `o post ${job.item} não foi encontrado no portal após a subida`
+      : `o post ${job.item} entrou no portal sem arquivos`,
+  };
 }

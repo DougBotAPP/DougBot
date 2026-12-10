@@ -3,7 +3,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
-import { ApiError } from "@dougbot/client";
+import { ApiError, keys } from "@dougbot/client";
 import { peekDraft } from "@dougbot/client/lib/drafts";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { orderAfterDrop, pansBoard } from "@/components/portal/board-parts";
@@ -1418,5 +1418,81 @@ describe("a card carried to another week takes that week's date", () => {
       "l-000001",
       { from: "2026-12-03", to: "2026-12-08" },
     ]);
+  });
+});
+
+describe("yellow Está no portal para aprovação state after verified upload", () => {
+  const readyCard = (portal: FakePortal) => {
+    fill(portal);
+    const story = portal.cards.find((c) => c.id === "c-000003");
+    if (story)
+      Object.assign(story, {
+        type: "story",
+        caption: "Enquete no ar",
+        files: [{ id: "22222222-2222-4222-8222-222222222222", name: "story.mp4" }],
+      });
+  };
+
+  test("verified upload replaces green Subir para aprovação cliente with yellow Está no portal para aprovação on board and dialog", async () => {
+    const { portal, services } = await go(PLAN, withPortal(), readyCard);
+    portal.holdSends = true;
+    const face = card("Story de enquete");
+    const greenBtn = within(face).getByRole("button", { name: "Subir para aprovação cliente" });
+    expect(greenBtn.className).toContain("primary");
+    await click(greenBtn);
+
+    const sendDialog = screen().getByRole("dialog", { name: "Subir para aprovação" });
+    await click(within(sendDialog).getByRole("button", { name: "Subir" }));
+
+    const [job] = [...portal.jobs.keys()] as [string];
+    portal.finish(job, { missing: [] });
+    await act(async () => void (await services.queryClient.refetchQueries({ queryKey: keys.portalJob(ORG_ID, job) })));
+    await settle(6);
+
+    await click(within(sendDialog).getAllByRole("button", { name: "Fechar" })[0] as HTMLElement);
+    const updatedFace = card("Story de enquete");
+    expect(within(updatedFace).queryByRole("button", { name: "Subir para aprovação cliente" })).toBeNull();
+    const badge = within(updatedFace).getByRole("status");
+    expect(badge.textContent).toBe("Está no portal para aprovação");
+    expect(badge.dataset.portalState).toBe("approval");
+
+    // Client-approved card does not show the yellow waiting-for-approval plate.
+    const approvedFace = card("Carrossel de receitas");
+    expect(within(approvedFace).queryByText("Está no portal para aprovação")).toBeNull();
+
+    // Opening the card detail dialog also shows the yellow indicator in its footer.
+    await click(updatedFace);
+    const detail = screen().getByRole("dialog", { name: "Story de enquete" });
+    expect(within(detail).getByText("Está no portal para aprovação")).toBeTruthy();
+    expect(within(detail).queryByRole("button", { name: "Subir para aprovação cliente" })).toBeNull();
+  });
+
+  test("failed send or unverified item keeps green Subir para aprovação cliente and never shows Está no portal para aprovação", async () => {
+    const { portal, services } = await go(PLAN, withPortal(), readyCard);
+    portal.holdSends = true;
+    const face = card("Story de enquete");
+    await click(within(face).getByRole("button", { name: "Subir para aprovação cliente" }));
+
+    const sendDialog = screen().getByRole("dialog", { name: "Subir para aprovação" });
+    await click(within(sendDialog).getByRole("button", { name: "Subir" }));
+    const [job] = [...portal.jobs.keys()] as [string];
+    portal.finish(job, { error: "falha no portal" });
+    await act(async () => void (await services.queryClient.refetchQueries({ queryKey: keys.portalJob(ORG_ID, job) })));
+    await settle(6);
+
+    await click(within(sendDialog).getAllByRole("button", { name: "Fechar" })[0] as HTMLElement);
+    const afterFail = card("Story de enquete");
+    expect(within(afterFail).queryByText("Está no portal para aprovação")).toBeNull();
+    expect(within(afterFail).getByRole("button", { name: "Subir para aprovação cliente" })).toBeTruthy();
+  });
+
+  test("card linked to an item missing from portal.items() never shows Está no portal para aprovação", async () => {
+    await go(PLAN, withPortal(), (portal) => {
+      readyCard(portal);
+      const story = portal.cards.find((c) => c.id === "c-000003");
+      if (story) story.item = "missing-item";
+    });
+    const face = card("Story de enquete");
+    expect(within(face).queryByText("Está no portal para aprovação")).toBeNull();
   });
 });

@@ -1395,6 +1395,14 @@ export const EXTRA_COLUMNS = [
     "last_seen_at" timestamp with time zone
   )`,
   `CREATE INDEX IF NOT EXISTS "bug_report_invites_org_id_index" ON "bug_report_invites" ("org_id")`,
+  // The last media catalog the service answered (docs/adr/doug-0168-media-catalog-in-the-cloud.md): one row for the
+  // whole installation, no tenant's.
+  `CREATE TABLE IF NOT EXISTS "instance_media_catalog" (
+    "id" integer PRIMARY KEY DEFAULT 1 NOT NULL,
+    "catalog" jsonb NOT NULL,
+    "fetched_at" timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT "instance_media_catalog_one_row" CHECK ("instance_media_catalog"."id" = 1)
+  )`,
   // The newest DougBot server as this installation last heard it (docs/adr/doug-0071-outdated-server-notice.md): one
   // row for the whole installation, no tenant's.
   `CREATE TABLE IF NOT EXISTS "instance_server_update" (

@@ -19,6 +19,7 @@ import {
   portalArticle,
   portalArticleIsLong,
   portalCardApprovalReadiness,
+  portalCardInApproval,
   portalChecks,
   portalClientName,
   portalDayOf,
@@ -67,7 +68,7 @@ import { usePortalPeople, WhoFace } from "./members";
 import { DeleteCardDialog } from "./PortalBoard";
 import { PortalFiles } from "./PortalFiles";
 import { resolvePortalLink, usePortalClientLinks } from "./portal-link";
-import { LabelChip, StageChip } from "./stage";
+import { InPortalApproval, LabelChip, StageChip } from "./stage";
 
 /** The hour a post date starts with when it had none. */
 const DEFAULT_TIME = "09:00";
@@ -222,6 +223,7 @@ function Detail({
     if (!typedCaption.current) setCaption(card.caption);
   }, [card.caption]);
   const readiness = portalCardApprovalReadiness(card);
+  const inApproval = portalCardInApproval(card);
   const [check, setCheck] = useState("");
   const failed = (error: unknown) => toast.show(portalErrorText(t, error, i18n.language), "error");
   const patch = (fields: PortalCardInput) => save.mutate({ cardId: card.id, ...fields }, { onError: failed });
@@ -561,24 +563,29 @@ function Detail({
       <DialogFooter>
         <span className="portal-detail__grow" />
         {rightHand && <AskAboutCard card={card} agent={rightHand} />}
-        {card.item
-          ? link && (
+        {card.item ? (
+          <>
+            {inApproval && <InPortalApproval size="md" />}
+            {link && (
               <Button asChild icon="external">
                 <a href={link} target="_blank" rel="noopener noreferrer">
                   {t("portal.openAtPortal")}
                 </a>
               </Button>
-            )
-          : changes && (
-              <Button
-                variant={readiness.ready ? "primary" : "default"}
-                icon="send"
-                onClick={onSend}
-                data-ready={readiness.ready ? "true" : "false"}
-              >
-                {t("portal.sendToClient")}
-              </Button>
             )}
+          </>
+        ) : (
+          changes && (
+            <Button
+              variant={readiness.ready ? "primary" : "default"}
+              icon="send"
+              onClick={onSend}
+              data-ready={readiness.ready ? "true" : "false"}
+            >
+              {t("portal.sendToClient")}
+            </Button>
+          )
+        )}
       </DialogFooter>
     </>
   );

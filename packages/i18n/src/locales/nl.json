@@ -2048,6 +2048,7 @@
     "task": "Taak #{{number}}",
     "send": "Ter goedkeuring versturen",
     "sendToClient": "Ter goedkeuring naar de klant",
+    "inPortalForApproval": "In het portaal ter goedkeuring",
     "readiness": {
       "title": "Klaar voor de klant",
       "ready": "Alles klaar voor goedkeuring door de klant",
@@ -20750,6 +20751,7 @@
     "server": "Serveradres",
     "serverHelp": "Plak het in de app die je koppelt.",
     "serverCopied": "Adres gekopieerd",
+    "quick": "Stappen voor je app",
     "empty": "Verbind Claude of een andere app en vraag agents om taken zonder die app te verlaten.",
     "emptyTitle": "Bereik je agents vanuit waar je al werkt",
     "connected": "Gekoppeld",
@@ -20871,7 +20873,7 @@
       },
       "claudeCode": {
         "step1": "Voer uit in de terminal:",
-        "step2": "Typ in Claude Code <code>/mcp</code>, kies agentes en Authenticate.",
+        "step2": "Typ in Claude Code <code>/mcp</code>, kies doug en Authenticate.",
         "scope": "Het werkt in elke map. Alleen voor de huidige map? Laat <code>--scope user</code> weg."
       },
       "cursor": {
@@ -20885,6 +20887,13 @@
       },
       "codex": {
         "step": "Voer uit in de terminal. Codex opent de pagina waar je inlogt:"
+      },
+      "t3code": {
+        "lead": "T3 Code gebruikt de MCP-servers van Claude Code en Codex op de computer waarop het draait. Voeg DougBot daaraan toe in de terminal van die computer.",
+        "claude": "Voor threads met Claude, voer uit:",
+        "signIn": "Open daarna <code>claude</code>, typ <code>/mcp</code>, kies doug en Authenticate.",
+        "codex": "Voor threads met Codex, voer dit uit. Codex opent de pagina waar je inlogt:",
+        "thread": "Begin een nieuwe thread in T3 Code. De tools van DougBot zitten er al in."
       },
       "copilotIdes": {
         "config": "Open in de GitHub Copilot-instellingen van de IDE <code>mcp.json</code> en plak:"
@@ -20993,7 +21002,7 @@
       "language": "Taal",
       "error": {
         "app_desconhecido": "We herkennen deze app niet",
-        "app_desconhecidoText": "De app bewaarde een registratie die niet meer geldig is. Wis de opgeslagen koppeling en maak opnieuw verbinding. Typ in Claude Code /mcp, kies agentes en Clear authentication. Log in Cursor uit bij de agentes-server in Settings › MCP.",
+        "app_desconhecidoText": "De app bewaarde een registratie die niet meer geldig is. Wis de opgeslagen koppeling en maak opnieuw verbinding. Typ in Claude Code /mcp, kies doug en Clear authentication. Log in Cursor uit bij de agentes-server in Settings › MCP.",
         "endereco_de_retorno": "Terugkeeradres niet geregistreerd",
         "endereco_de_retornoText": "Deze app wilde terug naar een adres dat hij niet heeft geregistreerd. Voor de veiligheid zijn we hier gestopt.",
         "pedido_invalido": "We konden dit verzoek niet gebruiken",
