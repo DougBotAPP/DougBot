@@ -41,7 +41,7 @@ async function open() {
         status: "running",
         startedAt: new Date().toISOString(),
         threadId: null,
-      } as ActiveRun,
+      } as unknown as ActiveRun,
     ],
   };
   const api = createFakeApi(state);
@@ -63,7 +63,7 @@ const calm = () => document.querySelector(".calm-typing");
 
 describe("calm chat's quiet line and the session it belongs to", () => {
   test("a run of this session keeps the dots and carries Parar for who may stop it", async () => {
-    await open(new Date(Date.now() - 60 * 60_000).toISOString(), new Date().toISOString());
+    await open();
     expect(calm()).not.toBeNull();
     const stop = calm()?.querySelector("button.stop-run");
     expect(stop?.getAttribute("aria-label")).toBe("Parar");

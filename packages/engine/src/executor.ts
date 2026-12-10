@@ -7177,7 +7177,7 @@ async function executeRunInner(
             if (account) later(() => clearAiLimit({ db, pubsub: deps.pubsub }, run.orgId, account.id));
             const ownModel =
               ownLimitsModel(account?.provider, turnPlan.model) ??
-              (account?.provider === "zen" && usage?.model ? ownLimitsModel("zen", usage.model) : null);
+              (account?.provider === "zen" && result.model ? ownLimitsModel("zen", result.model) : null);
             if (account && ownModel)
               later(async () => {
                 const forgot = await forgetModelLimit(db, run.orgId, account.id, ownModel.id);
