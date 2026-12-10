@@ -36,6 +36,8 @@ export interface PlanCard extends PortalCard {
   link: string | null;
   /** What the team decided in Review, while the post isn't with the client yet (`approval-portal-reviews.ts`). */
   review: CardReview | null;
+  /** Confirmed live in portal.items() with uploaded media files. */
+  portalVerified?: boolean;
 }
 
 /** Each card's review in Review, by card id: `cardReviews` bound to a workspace (none: no review is read). */
@@ -81,6 +83,7 @@ export const planCard = (
     postOn: item?.scheduledFor ?? card.date,
     link: item?.link ?? null,
     review: own,
+    portalVerified: Boolean(item && item.files > 0),
   };
 };
 

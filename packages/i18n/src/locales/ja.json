@@ -1956,6 +1956,7 @@
     "task": "タスク #{{number}}",
     "send": "承認に送る",
     "sendToClient": "クライアントの承認に送る",
+    "inPortalForApproval": "承認ポータルに掲載済み",
     "readiness": {
       "title": "クライアントへの準備",
       "ready": "クライアントの承認に出す準備ができました",

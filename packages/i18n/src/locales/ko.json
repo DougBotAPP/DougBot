@@ -1956,6 +1956,7 @@
     "task": "작업 #{{number}}",
     "send": "승인 요청 보내기",
     "sendToClient": "고객 승인 요청 보내기",
+    "inPortalForApproval": "승인 포털에 등록됨",
     "readiness": {
       "title": "고객 승인 준비",
       "ready": "고객 승인을 받을 준비가 됐어요",

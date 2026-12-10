@@ -19,12 +19,14 @@ import {
   portalAhead,
   portalCalendar,
   portalCardApprovalReadiness,
+  portalCardInApproval,
   portalChecks,
   portalClientHue,
   portalClientInitials,
   portalClientName,
   portalDayOf,
   portalErrorText,
+  portalItemInApproval,
   portalLink,
   portalListAcross,
   portalOrderAt,
@@ -715,5 +717,40 @@ describe("portalListAcross: where a card dropped on the other part's tab lands (
   });
   test("none when that part has no list yet", () => {
     expect(portalListAcross({ lists: [list("l1", "A", "plan")] }, "materials", "l1")).toBeNull();
+  });
+});
+
+describe("portalCardInApproval and portalItemInApproval", () => {
+  const baseCard = {
+    item: "p1",
+    stage: "approval" as const,
+    link: "https://portal.example/acme/p1",
+    material: false,
+    finance: false,
+    portalVerified: true,
+  };
+
+  test("returns true only for verified live posts awaiting client approval", () => {
+    expect(portalCardInApproval(baseCard)).toBe(true);
+    expect(portalCardInApproval({ ...baseCard, portalVerified: false })).toBe(false);
+    expect(portalCardInApproval({ ...baseCard, item: null })).toBe(false);
+    expect(portalCardInApproval({ ...baseCard, material: true })).toBe(false);
+    expect(portalCardInApproval({ ...baseCard, finance: true })).toBe(false);
+    for (const stage of ["todo", "doing", "adjusting", "approved", "scheduled", "posted"] as const) {
+      expect(portalCardInApproval({ ...baseCard, stage })).toBe(false);
+    }
+    // Legacy server omitting portalVerified falls back to link presence.
+    expect(portalCardInApproval({ ...baseCard, portalVerified: undefined })).toBe(true);
+    expect(portalCardInApproval({ ...baseCard, portalVerified: undefined, link: null })).toBe(false);
+  });
+
+  test("portalItemInApproval requires awaiting-client status and at least one file", () => {
+    expect(portalItemInApproval({ status: "sent", files: 1 })).toBe(true);
+    expect(portalItemInApproval({ status: "seen", files: 2 })).toBe(true);
+    expect(portalItemInApproval({ status: "adjusted", files: 1 })).toBe(true);
+    expect(portalItemInApproval({ status: "sent", files: 0 })).toBe(false);
+    for (const status of ["approved", "adjust_requested", "adjusting", "scheduled", "published"] as const) {
+      expect(portalItemInApproval({ status, files: 1 })).toBe(false);
+    }
   });
 });

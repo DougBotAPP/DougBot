@@ -2035,6 +2035,7 @@
     "task": "Aufgabe #{{number}}",
     "send": "Zur Freigabe senden",
     "sendToClient": "Zur Kundenfreigabe senden",
+    "inPortalForApproval": "Im Portal zur Freigabe",
     "readiness": {
       "title": "Bereit für die Kundenfreigabe",
       "ready": "Alles bereit für die Kundenfreigabe",

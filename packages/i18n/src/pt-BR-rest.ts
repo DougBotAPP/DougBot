@@ -22059,6 +22059,7 @@ export const ptBRRest = {
     task: "Tarefa #{{number}}",
     send: "Subir para aprovação",
     sendToClient: "Subir para aprovação cliente",
+    inPortalForApproval: "Está no portal para aprovação",
     readiness: {
       title: "Pronto para o cliente",
       ready: "Tudo pronto para subir ao cliente",

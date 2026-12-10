@@ -2033,6 +2033,7 @@
     "task": "Görev #{{number}}",
     "send": "Onaya gönder",
     "sendToClient": "Müşteri onayına gönder",
+    "inPortalForApproval": "Onay için portalda",
     "readiness": {
       "title": "Müşteriye hazırlık",
       "ready": "Müşteri onayı için her şey hazır",

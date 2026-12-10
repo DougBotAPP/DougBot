@@ -1970,6 +1970,7 @@
     "task": "任务 #{{number}}",
     "send": "送去审批",
     "sendToClient": "送去客户审批",
+    "inPortalForApproval": "已在审批门户等待审批",
     "readiness": {
       "title": "客户审批准备",
       "ready": "一切就绪，可以送客户审批",
