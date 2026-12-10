@@ -188,6 +188,9 @@ const MARKS = {
   // The Visual Studio Code icon from https://code.visualstudio.com/brand ("visual-studio-code-icons.zip", vscode.png),
   // scaled from 1024 to 128 px: its gradients and shadows don't fit one path.
   vscode: { image: "/brands/vscode.png" },
+  // T3 Code's app icon, the 512 px PNG its desktop app 0.1.13 installs (`usr/share/icons/hicolor/512x512/apps/t3code.png`
+  // in its AppImage), scaled to 128 px: a raster, with its shading.
+  t3code: { image: "/brands/t3code.png" },
   // The AI apps the "Conectar um app" dialog names (ADR 0119).
   // Grok's mark (the app's own, not xAI's), one color, so it takes the ink: lobehub/lobe-icons
   // (@lobehub/icons-static-svg@1.101.0, icons/grok.svg).

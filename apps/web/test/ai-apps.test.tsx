@@ -133,7 +133,7 @@ describe("the client facts: one command, link or file per app, with this server'
 
   test("every guide carries the address, and a step that signs in", () => {
     const signIn =
-      /^(step\.(signIn|signInFirst|loginRun|loginType|token)|claude\.step3|claudeCode\.step2|codex\.step|other\.anyStep)$/;
+      /^(step\.(signIn|signInFirst|loginRun|loginType|token)|claude\.step3|claudeCode\.step2|t3code\.signIn|codex\.step|other\.anyStep)$/;
     for (const client of APP_CLIENTS) {
       const guide = client.guide(url);
       const carries = guide.steps.some(
@@ -276,6 +276,34 @@ describe("Configurações › Apps de IA (ADR 0119)", () => {
     expect(tokens.textContent).toContain("Nenhum token criado.");
   });
 
+  test("the most used apps by name under the address, each opening its own steps", async () => {
+    await go();
+    const server = section().getByRole("region", { name: "Endereço do servidor" });
+    const quick = within(server).getByRole("group", { name: "Passo a passo do seu app" });
+    expect(
+      within(quick)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["Claude", "ChatGPT", "Gemini", "Claude Code", "Codex", "Cursor", "OpenCode", "T3 Code"]);
+    await click(within(quick).getByRole("button", { name: "T3 Code" }));
+    expect(dialog().getByRole("heading", { name: "T3 Code" })).toBeTruthy();
+    const text = screen().getByRole("dialog").textContent ?? "";
+    expect(text).toContain("O T3 Code usa os servidores MCP do Claude Code e do Codex");
+    expect(text).toContain(claudeCodeCommand(SERVER_URL));
+    expect(text).toContain(codexCommands(SERVER_URL));
+    expect(text).toContain("Esperando o app se conectar");
+  });
+
+  test("opened on an app's steps, an app connected before is no news", async () => {
+    const state = seedState();
+    await go(state, (apps) => {
+      apps.connect({ name: "Cursor" });
+    });
+    const server = section().getByRole("region", { name: "Endereço do servidor" });
+    await click(within(server).getByRole("button", { name: "Cursor" }));
+    expect(screen().getByRole("dialog").textContent).toContain("Esperando o app se conectar");
+  });
+
   test("Conectar um app: a card per app with its official mark, each app's exact steps with this server's address", async () => {
     await go();
     await click(section().getAllByRole("button", { name: "Conectar um app" })[0] as HTMLElement);
@@ -307,6 +335,7 @@ describe("Configurações › Apps de IA (ADR 0119)", () => {
       ["Warp", "warp"],
       ["Goose", "goose"],
       ["OpenCode", "opencode"],
+      ["T3 Code", "t3code"],
       ["Visual Studio", "visualstudio"],
       ["Continue", "continue"],
       ["Copilot CLI", "githubcopilot"],
@@ -393,6 +422,7 @@ describe("Configurações › Apps de IA (ADR 0119)", () => {
       Warp: TOKEN,
       Goose: FIRST,
       OpenCode: "Para entrar, rode opencode mcp auth doug.",
+      "T3 Code": "escolha doug e Authenticate",
       "Visual Studio": SIGN_IN,
       Continue: TOKEN,
       "Copilot CLI": FIRST,

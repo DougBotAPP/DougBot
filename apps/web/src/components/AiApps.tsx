@@ -5,6 +5,7 @@ import {
   APP_CLIENTS,
   type AppClient,
   type GuideStep,
+  QUICK_APP_CLIENTS,
   starterPrompt,
 } from "@dougbot/client/lib/app-clients";
 import { appFacts, appMark, isAppsEmpty, newlyConnected, tokenFacts } from "@dougbot/client/lib/apps";
@@ -84,7 +85,8 @@ export function AiAppsSection() {
   const admin = can(org, "manage_members");
   const [view, setView] = useState<"mine" | "all">("mine");
   const list = useApps(org.id, view === "all");
-  const [connecting, setConnecting] = useState(false);
+  // The connect dialog: closed, open on the apps (null) or on one app's steps (its id).
+  const [connecting, setConnecting] = useState<string | null | false>(false);
   const [creating, setCreating] = useState(false);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const data = list.data;
@@ -95,7 +97,7 @@ export function AiAppsSection() {
       error={list.isError && !list.data ? list.error : null}
       onRetry={() => void list.refetch()}
       whole={view === "all"}
-      onConnect={() => setConnecting(true)}
+      onConnect={() => setConnecting(null)}
       onCreate={() => setCreating(true)}
       onConfirm={setConfirm}
     />
@@ -112,9 +114,10 @@ export function AiAppsSection() {
         <div className="apps-server__address">
           {data ? <CommandBlock command={data.serverUrl} copied={t("apps.serverCopied")} /> : <LoadingList count={1} />}
         </div>
+        {data && <QuickApps onPick={setConnecting} />}
         {/* The empty list below takes over this button: one way in, in the middle of the page. */}
         {!(isAppsEmpty(data) && view === "mine") && (
-          <Button className="apps-server__connect" variant="primary" icon="plus" onClick={() => setConnecting(true)}>
+          <Button className="apps-server__connect" variant="primary" icon="plus" onClick={() => setConnecting(null)}>
             {t("apps.connect")}
           </Button>
         )}
@@ -138,10 +141,11 @@ export function AiAppsSection() {
       <p className="page__note">
         {t("apps.footer")} <HelpLink slug="apps-de-ia">{t("apps.help")}</HelpLink>
       </p>
-      {connecting && data && (
+      {connecting !== false && data && (
         <ConnectAppDialog
           serverUrl={data.serverUrl}
           seen={data.apps.map((a) => a.id)}
+          initial={connecting}
           onClose={() => setConnecting(false)}
           onToken={() => {
             setConnecting(false);
@@ -152,6 +156,27 @@ export function AiAppsSection() {
       {creating && <TokenDialog onClose={() => setCreating(false)} />}
       <ConfirmDialog confirm={confirm} whole={view === "all"} onClose={() => setConfirm(null)} />
     </>
+  );
+}
+
+/** The apps most people connect, by name under the address: each opens its own steps, the rest stay in the dialog. */
+function QuickApps({ onPick }: { onPick: (id: string) => void }) {
+  const { t } = useTranslation();
+  const clients = QUICK_APP_CLIENTS.flatMap((id) => APP_CLIENTS.filter((c) => c.id === id));
+  return (
+    <div className="apps-quick apps-field">
+      <span id="apps-quick" className="small muted">
+        {t("apps.quick")}
+      </span>
+      <fieldset className="apps-quick__list" aria-labelledby="apps-quick">
+        {clients.map((c) => (
+          <Button key={c.id} size="sm" onClick={() => onPick(c.id)}>
+            {c.mark && <ProviderLogo id={c.mark} size="xs" />}
+            {c.name}
+          </Button>
+        ))}
+      </fieldset>
+    </div>
   );
 }
 
@@ -392,7 +417,8 @@ export function ConnectAppDialog({
   const { org } = useOrg();
   const [client, setClient] = useState<string | null>(initial);
   const [known] = useState(() => new Set(seen));
-  const [since, setSince] = useState(0);
+  // Opened on an app's steps, the watch starts now: an app connected before it is no news.
+  const [since, setSince] = useState(() => (initial ? Date.now() : 0));
   const [watching, setWatching] = useState(false);
   const list = useApps(org.id, false, watching ? POLL_MS : false);
   const connected = client ? newlyConnected(list.data, known, since) : null;

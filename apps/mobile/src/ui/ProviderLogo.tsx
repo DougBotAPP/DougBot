@@ -13,6 +13,7 @@ const MARK_IMAGES: Partial<Record<MarkId, number>> = {
   gemini: require("../../assets/images/brands/gemini.png"),
   soniox: require("../../assets/images/brands/soniox.png"),
   vscode: require("../../assets/images/brands/vscode.png"),
+  t3code: require("../../assets/images/brands/t3code.png"),
 };
 
 export interface ProviderLogoProps {

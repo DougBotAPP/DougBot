@@ -19993,6 +19993,7 @@
     "server": "サーバーアドレス",
     "serverHelp": "接続するアプリに貼り付けてください。",
     "serverCopied": "アドレスをコピーしました",
+    "quick": "アプリごとの手順",
     "empty": "Claudeなどのアプリを接続すると、アプリを離れずにエージェントへタスクを頼めます。",
     "emptyTitle": "いつもの場所からエージェントを呼べます",
     "connected": "接続済み",
@@ -20123,6 +20124,13 @@
       },
       "codex": {
         "step": "ターミナルで実行します。Codexがログイン用のページを開きます:"
+      },
+      "t3code": {
+        "lead": "T3 Codeは、動いているコンピューターのClaude CodeとCodexのMCPサーバーを使います。そのコンピューターのターミナルで、両方にDougBotを追加してください。",
+        "claude": "Claudeとのスレッド用に実行します:",
+        "signIn": "次に<code>claude</code>を開き、<code>/mcp</code>と入力し、dougを選んで「Authenticate」を選択します。",
+        "codex": "Codexとのスレッド用に、これを実行します。Codexがログイン用のページを開きます:",
+        "thread": "T3 Codeで新しいスレッドを始めます。DougBotのツールはもう使えます。"
       },
       "copilotIdes": {
         "config": "IDEのGitHub Copilot設定で<code>mcp.json</code>を開き、貼り付けます:"

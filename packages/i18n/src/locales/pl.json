@@ -21873,6 +21873,7 @@
     "server": "Adres serwera",
     "serverHelp": "Wklej go w aplikacji, którą łączysz.",
     "serverCopied": "Skopiowano adres",
+    "quick": "Kroki dla twojej aplikacji",
     "empty": "Połącz Claude'a lub inną aplikację i zlecaj zadania agentom, nie wychodząc z niej.",
     "emptyTitle": "Sięgaj po agentów tam, gdzie już pracujesz",
     "connected": "Połączone",
@@ -22019,6 +22020,13 @@
       },
       "codex": {
         "step": "Uruchom w terminalu. Codex otworzy stronę, na której się zalogujesz:"
+      },
+      "t3code": {
+        "lead": "T3 Code używa serwerów MCP z Claude Code i Codex na komputerze, na którym działa. Dodaj do nich DougBot w terminalu tego komputera.",
+        "claude": "Do wątków z Claude uruchom:",
+        "signIn": "Potem otwórz <code>claude</code>, wpisz <code>/mcp</code>, wybierz doug i Authenticate.",
+        "codex": "Do wątków z Codex uruchom to. Codex otworzy stronę, na której się zalogujesz:",
+        "thread": "Zacznij nowy wątek w T3 Code. Narzędzia DougBot już tam są."
       },
       "copilotIdes": {
         "config": "W ustawieniach GitHub Copilot w IDE otwórz <code>mcp.json</code> i wklej:"
