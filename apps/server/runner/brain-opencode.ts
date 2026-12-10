@@ -369,7 +369,20 @@ export class OpencodeTurnReader {
   private boundary = false;
   private afterTool = false;
 
-  constructor(private readonly opts: { chat?: boolean; redact?: (text: string) => string } = {}) {}
+  constructor(
+    private readonly opts: {
+      chat?: boolean;
+      redact?: (text: string) => string;
+      /** Whether a tool is our bridge's (OpenCode names it `<server>_<tool>`; another CLI by its own rule). */
+      isBridge?: (name: string) => boolean;
+      /** The CLI's name, for why a `chat` turn stopped. */
+      cli?: string;
+    } = {},
+  ) {}
+
+  private bridge(name: string) {
+    return this.opts.isBridge ? this.opts.isBridge(name) : name.startsWith(BRIDGE_PREFIX);
+  }
 
   private clean(text: string) {
     return this.opts.redact ? this.opts.redact(text) : text;
@@ -412,8 +425,8 @@ export class OpencodeTurnReader {
         this.running.add(id);
         this.answer = "";
         this.afterTool = true;
-        if (this.opts.chat && !name.startsWith(BRIDGE_PREFIX) && !this.breach) {
-          this.breach = `OpenCode called a tool of its own (${name}), so the turn stopped.`;
+        if (this.opts.chat && !this.bridge(name) && !this.breach) {
+          this.breach = `${this.opts.cli ?? "OpenCode"} called a tool of its own (${name}), so the turn stopped.`;
         }
         return [];
       }
@@ -429,7 +442,7 @@ export class OpencodeTurnReader {
         this.worked = true;
         this.boundary = true;
         // Our bridge's tools: the engine records its own calls.
-        if (tool.name.startsWith(BRIDGE_PREFIX)) return [];
+        if (this.bridge(tool.name)) return [];
         const failed = status === "failed";
         return [
           {

@@ -53,6 +53,72 @@
   margin: 0;
   color: var(--ink2);
 }
+/* The report's numbers: all on one row while the card is wide, two to a row otherwise (never three and one left
+   alone), one under the other only on the narrowest column. The board measures the card's width for them. */
+.rrc__board {
+  container-type: inline-size;
+}
+.rrc__metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+}
+.rrc__metrics[data-count="1"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+@container (min-width: 520px) {
+  .rrc__metrics[data-count="3"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .rrc__metrics[data-count="4"] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@container (max-width: 239px) {
+  .rrc__metrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.rrc__metric {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--sunken);
+}
+.rrc__metric dt {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+.rrc__metric dd {
+  margin: 0;
+}
+/* 20 while the tile has room, a step smaller on a narrow tile before a long value wraps at its space. */
+.rrc__value {
+  font-size: clamp(16px, 14.5cqi, 20px);
+  line-height: 1.3;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: break-word;
+}
+.rrc__note {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+.rrc__metric[data-tone="good"] .rrc__note {
+  color: var(--ok);
+}
+.rrc__metric[data-tone="bad"] .rrc__note {
+  color: var(--danger);
+}
 .rrc__parts {
   display: grid;
   gap: var(--space-2);

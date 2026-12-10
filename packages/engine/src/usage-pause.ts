@@ -1,6 +1,6 @@
 import type { PlanUsage, PubSub } from "@dougbot/adapters";
 import { and, type Database, desc, type Executor, eq, inArray, type SQL, schema, sql } from "@dougbot/db";
-import { extraUsageLeft, PLAN_PAUSE, planBinding, planState } from "@dougbot/ui/plan-state";
+import { extraUsageLeft, modelQuota, PLAN_PAUSE, planBinding, planState, planWindows } from "@dougbot/ui/plan-state";
 import { ACCESS_COLUMNS, type AgentAccessFields, managesRoutinesOf, REACH_COLUMNS } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
@@ -219,6 +219,8 @@ export async function wakePlanWaits(
   model: string | null,
   now = Date.now(),
   room?: { at: number; usage?: PlanUsage },
+  /** Only waits on a model of Antigravity's other group's pool (`ownPoolModel`): its Gemini group is still full. */
+  onlyPool = false,
 ): Promise<string[]> {
   const { agentRuns, agents } = schema;
   const fields = {
@@ -242,6 +244,9 @@ export async function wakePlanWaits(
       room
         ? sql`not (${agentRuns.transcript}->'waitingForBrain' ? 'scope')`
         : sql`(not (${agentRuns.transcript}->'waitingForBrain' ? 'model') or ${agentRuns.transcript}->'waitingForBrain'->>'model' is not distinct from ${model})`,
+      onlyPool
+        ? sql`(${agentRuns.transcript}->'waitingForBrain'->>'model' !~* '(gemini|^auto$)' and trim(coalesce(${agentRuns.transcript}->'waitingForBrain'->>'model', '')) <> '')`
+        : undefined,
     );
   const limits = await db
     .select(fields)
@@ -284,6 +289,19 @@ export async function wakePlanWaits(
   return due.map((r) => r.id);
 }
 
+/** A model on Antigravity's other group's pool (`ownPoolModel`): what a pool's cache entry is forgotten by. */
+const POOL_MODEL = "claude";
+
+/** Antigravity's groups other than Gemini's: one of them, read, has none of its windows full now. */
+const otherPoolRoom = (usage: PlanUsage, now: number) => {
+  const full = new Map<string, boolean>();
+  for (const w of planWindows(usage, now)) {
+    const group = modelQuota(w)?.group;
+    if (group && !/gemini/i.test(group)) full.set(group, (full.get(group) ?? false) || w.used >= 100);
+  }
+  return [...full.values()].some((f) => !f);
+};
+
 /**
  * A reading of a sign-in's plan (an account, or `accountId` absent: the computer's own) that the runner just reported:
  * with no window full and no refusal, the plan has room again, so the runs parked on its limit go on now
@@ -300,7 +318,15 @@ export async function wakeOnRoom(
   now = Date.now(),
 ): Promise<string[]> {
   const at = Date.parse(usage.at);
-  if (!Number.isFinite(at) || planState(usage, now).state === "limited") return [];
+  if (!Number.isFinite(at)) return [];
+  if (planState(usage, now).state === "limited") {
+    // Antigravity's Gemini group is full, but another group's own pool has room (ADR 0143): the runs that wait on it
+    // (a Claude or GPT model) go on; a Gemini one parks again.
+    if (kind !== "antigravity" || !otherPoolRoom(usage, now)) return [];
+    forgetPlanLimit(machineId, kind, accountId, POOL_MODEL);
+    const key = usageWaitKey({ code: "plan_limit", machineId, kind, accountId });
+    return wakePlanWaits(db, orgId, key, null, now, { at, usage }, true);
+  }
   forgetPlanLimit(machineId, kind, accountId);
   const key = usageWaitKey({ code: "plan_limit", machineId, kind, accountId });
   return wakePlanWaits(db, orgId, key, null, now, { at, usage });

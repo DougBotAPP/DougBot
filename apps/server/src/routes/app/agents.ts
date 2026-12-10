@@ -176,6 +176,7 @@ import {
   FormerAgent,
   Model,
   NewAgentSetup,
+  PhotoMoods,
   PlanModelOut,
   ProviderId,
   SetupStep,
@@ -443,7 +444,7 @@ const AgentProposal = z
         ai: z.discriminatedUnion("kind", [
           z.object({
             kind: z.literal("account"),
-            brain: z.enum(["claude_code", "codex", "cursor", "opencode", "grok", "antigravity"]),
+            brain: z.enum(["claude_code", "codex", "cursor", "opencode", "grok", "antigravity", "devin"]),
             machineId: z.uuid(),
             accountId: z.uuid(),
             label: z.string(),
@@ -956,7 +957,7 @@ export function agentRoutes(deps: AppDeps) {
                     "plan_tools",
                   ])
                   .optional(),
-                own: z.enum(["claude_code", "codex", "cursor", "opencode", "grok", "antigravity"]).optional(),
+                own: z.enum(["claude_code", "codex", "cursor", "opencode", "grok", "antigravity", "devin"]).optional(),
                 owner: z.string().optional().openapi({
                   description:
                     "With `plans_not_yours`: whose the workspace's plans are (each serves only the person who connected it).",
@@ -1138,6 +1139,7 @@ export function agentRoutes(deps: AppDeps) {
       description:
         "Its real photo (`/api/app/organizations/{orgId}/agents/{agentId}/photo/{file}`); null: the drawn look.",
     }),
+    photoMoods: PhotoMoods.nullable().optional(),
     ownerUserId: z.string().nullable(),
     reportsToAgentId: z.uuid().nullable().openapi({ description: "Responde a: the agent it reports to, if any." }),
     capabilities: z.array(z.string()).openapi({

@@ -957,6 +957,8 @@
     "sessionNewWith": "{{name}}와(과) 새 세션",
     "sessionAlreadyNew": "이 세션은 이미 새 세션입니다",
     "sessionClose": "이 세션을 닫고 이전 세션으로 돌아가기",
+    "sessionCloseTab": "탭 닫기",
+    "sessionsTabs": "세션",
     "sessions": "다른 세션",
     "sessionUntitled": "제목 없는 세션",
     "sessionFirst": "대화",
@@ -1523,6 +1525,7 @@
       "codex": "ChatGPT",
       "cursor": "Cursor",
       "grok": "Grok",
+      "devin": "Devin",
       "antigravity": "Gemini",
       "opencode": "OpenCode",
       "needs": {
@@ -3603,6 +3606,7 @@
       "codex": "이 컴퓨터에서 Codex에 로그인되어 있지 않아요. {{name}}의 페이지에서 ChatGPT 계정을 연결하세요.",
       "cursor": "이 컴퓨터에서 Cursor에 로그인되어 있지 않아요. {{name}}의 페이지에서 Cursor 계정을 연결하세요.",
       "grok": "이 컴퓨터에서 Grok에 로그인되어 있지 않아요. {{name}}의 페이지에서 Grok 계정을 연결하세요.",
+      "devin": "이 컴퓨터에서 Devin에 로그인되어 있지 않아요. {{name}}의 페이지에서 Devin 계정을 연결하세요.",
       "antigravity": "이 컴퓨터에서 Gemini에 로그인되어 있지 않아요. {{name}}의 페이지에서 Gemini 계정을 연결하세요.",
       "opencode": "이 컴퓨터에서 OpenCode가 생각할 수 없어요. {{name}}의 페이지에서 OpenCode 키를 연결하세요."
     },
@@ -8306,6 +8310,7 @@
       "chatgpt": "ChatGPT 요금제 연결",
       "cursor": "Cursor 요금제 연결",
       "grok": "Grok 요금제 연결",
+      "devin": "Devin 요금제 연결",
       "gemini": "Gemini 요금제 연결",
       "zen": "OpenCode 연결",
       "api_key": "API 키 추가"
@@ -8419,6 +8424,10 @@
         "title": "내 Grok 요금제",
         "tiers": "SuperGrok, SuperGrok Heavy 또는 X Premium+"
       },
+      "devin": {
+        "title": "내 Devin 요금제",
+        "tiers": "Devin 또는 Windsurf의 모든 요금제"
+      },
       "gemini": {
         "title": "내 Gemini 요금제",
         "tiers": "Google AI Pro, Google AI Ultra 또는 Gemini Enterprise",
@@ -8523,6 +8532,7 @@
       "codex": "ChatGPT에 {{account}}이(가) 아닌 {{email}}(으)로 로그인되어 있어요. ChatGPT 페이지에서 로그아웃하고 다시 시도하세요.",
       "cursor": "Cursor에 {{account}}이(가) 아닌 {{email}}(으)로 로그인되어 있어요. Cursor 페이지에서 로그아웃하고 다시 시도하세요.",
       "grok": "Grok에 {{account}}이(가) 아닌 {{email}}(으)로 로그인되어 있어요. Grok 페이지에서 로그아웃하고 다시 시도하세요.",
+      "devin": "Devin에 {{account}}이(가) 아닌 {{email}}(으)로 로그인되어 있어요. Devin 페이지에서 로그아웃하고 다시 시도하세요.",
       "antigravity": "Gemini에 {{account}}이(가) 아닌 {{email}}(으)로 로그인되어 있어요. Google 페이지에서 로그아웃하고 다시 시도하세요.",
       "opencode": "OpenCode가 {{account}}이 아닌 {{email}}(으)로 로그인했어요. 올바른 키로 다시 시도하세요."
     },
@@ -10396,6 +10406,7 @@
             "codex": "ChatGPT 계정 추가",
             "cursor": "Cursor 계정 추가",
             "grok": "Grok 계정 추가",
+            "devin": "Devin 계정 추가",
             "antigravity": "Gemini 계정 추가",
             "opencode": "OpenCode 키 추가"
           },
@@ -10404,6 +10415,7 @@
             "codex": "요금제가 있는 계정",
             "cursor": "요금제가 있는 계정",
             "grok": "요금제가 있는 계정",
+            "devin": "요금제가 있는 Devin 계정",
             "antigravity": "요금제가 있는 Google 계정",
             "antigravityEnterprise": "내 Gemini Enterprise 계정"
           },
@@ -10413,6 +10425,7 @@
             "codex": "ChatGPT로 로그인",
             "cursor": "Cursor로 로그인",
             "grok": "Grok로 로그인",
+            "devin": "Devin으로 로그인",
             "antigravity": "Google로 로그인"
           },
           "opencodeFree": "OpenCode의 무료 모델은 키가 필요 없어요. OpenCode 콘솔의 키를 쓰면 유료 모델도 쓸 수 있어요.",
@@ -10436,6 +10449,9 @@
           "local": "{{computer}}에서 직접 하고 있나요? 브라우저가 저절로 열렸다면 거기서 승인만 하세요.",
           "deviceCode": "ChatGPT용 코드",
           "grokCode": "Grok용 코드",
+          "devinStepTwo": "Devin 페이지에 표시된 토큰을 붙여 넣으세요",
+          "devinTokenHint": "토큰은 내 컴퓨터로만 가고, 컴퓨터가 로그인을 마쳐요.",
+          "devinToken": "Devin 토큰",
           "deviceCodeText": "열리는 페이지에 이 코드를 입력하세요.",
           "starting": "{{computer}}에 요청하는 중…",
           "waiting": "기다리는 중",
@@ -10460,6 +10476,7 @@
             "codex": "ChatGPT가 이미 연결한 계정인 {{account}}(으)로 로그인했어요. 다른 계정을 쓰려면 ChatGPT 페이지에서 로그아웃하고 다시 시도하세요.",
             "cursor": "Cursor가 이미 연결한 계정인 {{account}}(으)로 로그인했어요. 다른 계정을 쓰려면 Cursor 페이지에서 로그아웃하고 다시 시도하세요.",
             "grok": "Grok가 이미 연결한 계정인 {{account}}(으)로 로그인했어요. 다른 계정을 쓰려면 Grok 페이지에서 로그아웃하고 다시 시도하세요.",
+            "devin": "Devin이 이미 연결한 계정인 {{account}}(으)로 로그인했어요. 다른 계정을 쓰려면 Devin 페이지에서 로그아웃하고 다시 시도하세요.",
             "antigravity": "Gemini가 이미 연결한 계정인 {{account}}(으)로 로그인했어요. 다른 계정을 쓰려면 Google 페이지에서 로그아웃하고 다시 시도하세요.",
             "opencode": "이 OpenCode 키는 이미 {{account}}(으)로 연결되어 있어요."
           },
@@ -15198,6 +15215,7 @@
       "chatgpt": "ChatGPT 요금제의 {{model}}",
       "cursor": "Cursor 요금제의 {{model}}",
       "grok": "Grok 요금제의 {{model}}",
+      "devin": "Devin 요금제의 {{model}}",
       "gemini": "Gemini 요금제의 {{model}}",
       "zen": "OpenCode의 {{model}}",
       "coding": "{{plan}}의 {{model}}",
@@ -15205,6 +15223,7 @@
       "chatgptOf": "{{owner}}님의 ChatGPT 요금제의 {{model}}",
       "cursorOf": "{{owner}}님의 Cursor 요금제의 {{model}}",
       "grokOf": "{{owner}}님의 Grok 요금제의 {{model}}",
+      "devinOf": "{{owner}}님의 Devin 요금제의 {{model}}",
       "geminiOf": "{{owner}}님의 Gemini 요금제의 {{model}}",
       "zenOf": "{{owner}}의 OpenCode에서 {{model}}",
       "codingOf": "{{owner}}님의 {{plan}}의 {{model}}",
@@ -15212,6 +15231,7 @@
       "chatgptAuto": "ChatGPT 요금제",
       "cursorAuto": "Cursor 요금제",
       "grokAuto": "Grok 요금제",
+      "devinAuto": "Devin 요금제",
       "geminiAuto": "Gemini 요금제",
       "zenAuto": "OpenCode",
       "codingAuto": "{{plan}}",
@@ -15219,6 +15239,7 @@
       "chatgptAutoOf": "{{owner}}님의 ChatGPT 요금제",
       "cursorAutoOf": "{{owner}}님의 Cursor 요금제",
       "grokAutoOf": "{{owner}}님의 Grok 요금제",
+      "devinAutoOf": "{{owner}}님의 Devin 요금제",
       "geminiAutoOf": "{{owner}}님의 Gemini 요금제",
       "zenAutoOf": "{{owner}}의 OpenCode",
       "codingAutoOf": "{{owner}}님의 {{plan}}",
@@ -15233,6 +15254,7 @@
       "cursor": "Cursor",
       "opencode": "OpenCode",
       "grok": "Grok Build",
+      "devin": "Devin CLI",
       "antigravity": "Antigravity CLI"
     },
     "foot": {
@@ -15245,6 +15267,7 @@
     "codexText": "컴퓨터를 연결한 사람의 ChatGPT 요금제를 사용해요.",
     "cursorText": "컴퓨터를 연결한 사람의 Cursor 요금제를 사용해요.",
     "grokText": "컴퓨터를 연결한 사람의 Grok 요금제를 사용해요.",
+    "devinText": "컴퓨터를 연결한 사람의 Devin 요금제를 사용해요.",
     "antigravityText": "컴퓨터를 연결한 사람의 Gemini 요금제를 사용해요.",
     "opencodeText": "OpenCode의 무료 모델, 또는 컴퓨터를 연결한 사람의 OpenCode 키를 사용해요.",
     "cursorModel": {
@@ -15299,6 +15322,7 @@
       "codex": "Codex · {{model}}",
       "cursor": "Cursor · {{model}}",
       "grok": "Grok Build · {{model}}",
+      "devin": "Devin CLI · {{model}}",
       "antigravity": "Antigravity CLI · {{model}}",
       "opencode": "OpenCode · {{model}}"
     },
@@ -18542,6 +18566,15 @@
       "refTooLarge": "이 파일은 참고 자료로 쓰기에 너무 커요.",
       "refType": "참고 자료로는 이미지, 동영상 또는 오디오 파일을 사용하세요."
     },
+    "agentPicture": {
+      "noPhoto": "먼저 에이전트에 사진을 넣어 주세요.",
+      "tooHeavy": "작게 줄여도 너무 무거워요. 더 짧은 클립을 써 보세요.",
+      "tooLarge": "파일은 20MB까지 올릴 수 있어요.",
+      "type": "이미지, GIF 또는 짧은 동영상을 사용하세요.",
+      "unreadable": "이 파일을 읽을 수 없어요. 다른 파일을 써 보세요.",
+      "noGif": "여기서는 GIF와 동영상을 상태로 만들 수 없어요. 이미지를 올려 주세요.",
+      "noModel": "지금은 사진에 움직임을 더할 수 있는 동영상 모델이 없어요."
+    },
     "meetingHub": {
       "attendeeInvalid": "게스트 이메일 중 하나가 올바르지 않습니다.",
       "tooManyAttendees": "한 회의에 게스트가 너무 많습니다.",
@@ -19074,6 +19107,7 @@
         "cursor": "Cursor",
         "opencode": "OpenCode",
         "grok": "Grok Build",
+        "devin": "Devin CLI",
         "antigravity": "Antigravity CLI",
         "commands": "명령",
         "browser": "브라우저",
@@ -19229,6 +19263,7 @@
         "codex": "Codex",
         "cursor": "Cursor",
         "grok": "Grok Build",
+        "devin": "Devin CLI",
         "antigravity": "Antigravity CLI",
         "opencode": "OpenCode",
         "commands": "명령",
@@ -19239,6 +19274,7 @@
         "codex": "Claude Code와 같지만 ChatGPT 계정을 사용해요. 허용된 폴더에서만 작동해요.",
         "cursor": "Claude Code와 같지만 Cursor 계정을 사용해요. 허용된 폴더에서만 작동해요.",
         "grok": "Claude Code와 같지만 Grok 계정을 사용해요. 허용된 폴더에서만 작동해요.",
+        "devin": "Claude Code와 같지만 Devin 계정을 사용해요. 허용된 폴더에서만 작동해요.",
         "antigravity": "Claude Code와 같지만 Gemini 계정을 사용해요. 허용된 폴더에서만 작동해요.",
         "opencode": "Claude Code와 같지만 OpenCode의 무료 모델이나 OpenCode 키를 사용해요. 허용된 폴더에서만 작동해요.",
         "commands": "테스트나 빌드 같은 터미널 명령을 실행해요."
@@ -27110,7 +27146,45 @@
     "saved": "사진을 업데이트했어요.",
     "removed": "사진을 삭제했어요.",
     "notImage": "JPG, PNG, WebP 이미지를 선택하세요.",
-    "tooBig": "이미지가 8MB를 넘어요."
+    "tooBig": "이미지가 8MB를 넘어요.",
+    "studio": {
+      "open": "AI로 만들기",
+      "title": "AI로 만든 사진",
+      "description": "스타일을 고르면 에이전트의 이름과 역할로 초상화를 만들어요. 그다음 움직임을 더해요. Doug Wallet 크레딧으로 결제돼요.",
+      "off": "크레딧으로 결제하는 생성은 사용할 수 없어요.",
+      "portrait": "초상화",
+      "noModel": "지금은 Muse Images 1.0을 사용할 수 없어요.",
+      "style": "스타일",
+      "styles": {
+        "realistic": "사실적",
+        "animated": "Pixar 3D",
+        "bot": "봇",
+        "pixel": "픽셀"
+      },
+      "details": "추가할 디테일이 있나요? (선택)",
+      "example": "예: 동그란 안경, 곱슬머리",
+      "draw": "초상화 만들기 · {{credits}}크레딧",
+      "use": "사진으로 사용",
+      "used": "사진을 바꿨어요.",
+      "making": "만드는 중…",
+      "failed": "실패했어요",
+      "moods": "애니메이션",
+      "moodsHelp": "상태마다 가벼운 GIF가 사진 대신 보여요.",
+      "needPhoto": "초상화를 고르거나 사진을 올리면 움직임을 더할 수 있어요.",
+      "make": "만들기",
+      "redo": "다시 만들기",
+      "animate": "움직이기 · {{credits}}크레딧",
+      "still": "정지된 사진으로 돌아가기",
+      "upload": "올리기",
+      "uploadHelp": "상태마다 이미지, GIF 또는 짧은 동영상을 올리면 사진 대신 보여요.",
+      "tooBig": "파일은 20MB까지 올릴 수 있어요.",
+      "mood": {
+        "idle": "대화 가능",
+        "working": "작업 중",
+        "waiting": "당신을 기다리는 중",
+        "sleeping": "자는 중"
+      }
+    }
   },
   "deleting": {
     "title": "{{name}}을(를) 삭제하는 중이에요",

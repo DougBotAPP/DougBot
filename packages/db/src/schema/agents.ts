@@ -256,6 +256,12 @@ export const agents = pgTable(
      */
     photo: text(),
     /**
+     * Its photo animated, one light GIF per state (docs/adr/doug-0167-animated-agent-pictures.md): `idle`, `working`,
+     * `waiting`, `sleeping`, each an address beside the photo's (`…/photo/{hash}.gif`). Made from `photo`, so a new photo
+     * clears them. Null: the still photo in every state. Created by `EXTRA_COLUMNS`.
+     */
+    photoMoods: jsonb().$type<Partial<Record<"idle" | "working" | "waiting" | "sleeping", string>>>(),
+    /**
      * The setup checklist at the top of its chat (ADR 0155 §2): the ready-made role it started from (null: from
      * scratch or made elsewhere) and the steps a person confirmed. Null = made before the checklist: none shows.
      * No migration for its extras (jsonb).
@@ -778,7 +784,7 @@ export const organizationSettings = pgTable("organization_settings", {
  * agents, is what new agents start with. Validated in code (`agent-setup.ts`).
  */
 export interface AgentSetup {
-  brain: "model" | "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity";
+  brain: "model" | "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin";
   /** The API brain: the agent's model (`auto` included). A computer brain: its model as stored (null: the default). */
   model: string | null;
   /** The API brain's key (null: the workspace's default). */

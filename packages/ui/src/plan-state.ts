@@ -166,6 +166,36 @@ export function planState(
   return { state: "limited", until, used };
 }
 
+/**
+ * Antigravity's model groups are separate pools (ADR 0143): the plan's own windows are its Gemini group's, and a model
+ * of another group ("Claude and GPT models") runs on that group's quota alone. Such a model: neither Gemini's nor the
+ * CLI's default (none chosen, "auto").
+ */
+export const ownPoolModel = (kind: string | null | undefined, model: string | null | undefined): boolean =>
+  kind === "antigravity" && !!model && !/gemini|^auto$/i.test(model.trim());
+
+/**
+ * A reading as it binds a turn of `model` on `kind` (`ownPoolModel`): for a model on its own group's pool, only that
+ * group's windows (`<group> · 5h|7d`), as the plan's own five-hour and weekly ones, and no refusal (the one stored
+ * came from the Gemini group); none named for it, nothing known. Any other model: the reading as it is.
+ */
+export function usageForModel<U extends PlanMeterUsage>(
+  usage: U,
+  kind: string | null | undefined,
+  model: string | null | undefined,
+): U {
+  if (!ownPoolModel(kind, model)) return usage;
+  const id = (model ?? "").toLowerCase();
+  const windows = usage.windows.flatMap((w) => {
+    const q = modelQuota(w);
+    return q && w.label && quotaOfModel(w.label, id)
+      ? [{ kind: q.kind, usedPercent: w.usedPercent, ...(w.resetsAt ? { resetsAt: w.resetsAt } : {}) }]
+      : [];
+  });
+  const { limited: _refused, ...rest } = usage;
+  return { ...rest, windows } as unknown as U;
+}
+
 /** How many windows the compact line names; every window is in its title and in the full meter. */
 const LINE_WINDOWS = 2;
 
@@ -338,8 +368,15 @@ export function planBinding(
   const now = options.now ?? Date.now();
   const model = (options.model ?? "").toLowerCase();
   const read = Date.parse(usage.at);
+  // A model on a group's own pool (Antigravity's "Claude and GPT models", `ownPoolModel`): the plan's windows are
+  // Gemini's and never bind it. Only the runner names a group's windows `<group> · 5h|7d` (`modelQuota`).
+  const pooled =
+    !!model &&
+    !/gemini|^auto$/.test(model) &&
+    usage.windows.some((w) => modelQuota(w) !== null && !!w.label && quotaOfModel(w.label, model));
   let top: { kind: string; used: number; resetsAt?: string } | null = null;
   for (const w of usage.windows) {
+    if (pooled && w.kind !== "other") continue;
     // A model's own week (Claude's `model_scoped`, stored as `other` with the model's name) counts for that model.
     if (w.kind === "other" && (!w.label || NOT_A_MODEL.has(w.label) || !quotaOfModel(w.label, model))) continue;
     if (w.kind === "seven_day_opus" && !model.includes("opus")) continue;

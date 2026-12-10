@@ -132,6 +132,8 @@ export {
   type AvatarProps,
   AvatarStack,
   botEstado,
+  type PhotoMood,
+  photoMoodOf,
 } from "./components/Avatar";
 export { BotFace } from "./components/BotFace";
 export { BotPortrait, portraitKey, resetBotPortraits, seedBotPortrait } from "./components/BotPortrait";

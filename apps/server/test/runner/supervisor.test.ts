@@ -32,7 +32,7 @@ import { type HandlerContext, handleRequest, type RequestScope } from "../../run
 import { readLines } from "../../runner/lines";
 import { runMcpRelay } from "../../runner/mcp";
 import { AgentNetworks } from "../../runner/network-state";
-import type { FetchLike } from "../../runner/push";
+import { type FetchLike, pushPath } from "../../runner/push";
 import { agentSecrets, secretValue } from "../../runner/secrets";
 import { RelayCount } from "../../runner/streams";
 import {
@@ -1492,6 +1492,41 @@ test("pull: the worker's end reads root's frames as a fetch, and a cut stream as
   const stopped = link.fetch("ignored", { method: "GET", headers: headers("p4"), signal: stop.signal });
   stop.abort(new Error("Canceled"));
   expect(stopped).rejects.toThrow("Canceled");
+});
+
+test("push: a file over one piece crosses the worker's link whole, its hash matching its bytes", async () => {
+  const fromRoot = new PassThrough();
+  const toRoot = new PassThrough();
+  const link = new WorkerLink(fromRoot, toRoot);
+  const said: Record<string, unknown>[] = [];
+  readLines(
+    toRoot,
+    8 << 20,
+    (line) => said.push(JSON.parse(line)),
+    () => {},
+  );
+  const ws = tempDir();
+  dirs.push(ws);
+  // A finished PNG's size: past `inPieces`'s 256 KB, which once crossed as nothing.
+  const bytes = Buffer.from(Array.from({ length: 1_250_000 }, (_, i) => (i * 31 + (i >> 9)) & 0xff));
+  writeFileSync(path.join(ws, "peca.png"), bytes);
+  const uploadId = "33333333-3333-4333-8333-333333333333";
+  const sent = pushPath({
+    workspaceReal: ws,
+    token: "unused",
+    path: "peca.png",
+    url: "https://agentes.test/api/machines/uploads/1",
+    uploadId,
+    maxBytes: 4_000_000,
+    fetch: link.fetch,
+  });
+  await waitFor(() => said.some((f) => f.type === "upload.end"));
+  const pieces = said.filter((f) => f.type === "upload.chunk").map((f) => Buffer.from(String(f.data), "base64"));
+  const end = said.find((f) => f.type === "upload.end");
+  expect(Buffer.concat(pieces).equals(bytes)).toBe(true);
+  expect(end?.sha256).toBe(createHash("sha256").update(bytes).digest("hex"));
+  fromRoot.write(`${JSON.stringify({ type: "upload.reply", uploadId, status: 200, body: '{"ok":true}' })}\n`);
+  expect(await sent).toMatchObject({ name: "peca.png", size: bytes.length });
 });
 
 test("push: the worker's bytes go out from here with the machine token, only to the server it is paired with", async () => {

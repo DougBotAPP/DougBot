@@ -588,6 +588,8 @@
     "opencodeDesc": "Scrive e modifica il codice nelle cartelle consentite, con i modelli gratuiti di OpenCode o la tua chiave.",
     "grokName": "Grok Build",
     "grokDesc": "Scrive e modifica il codice nelle cartelle consentite, con il tuo account Grok.",
+    "devinName": "Devin CLI",
+    "devinDesc": "Scrive e modifica il codice nelle cartelle consentite, con il tuo account Devin.",
     "antigravityName": "Antigravity CLI",
     "antigravityDesc": "Scrive e modifica il codice nelle cartelle consentite, con il tuo account Gemini.",
     "found": "Trovato",

@@ -18,7 +18,7 @@ import {
   planWindowSections,
   planWindows,
 } from "../src";
-import { planBinding } from "../src/plan-state";
+import { planBinding, usageForModel } from "../src/plan-state";
 
 afterEach(() => cleanup());
 
@@ -407,6 +407,33 @@ test("a model group's own quota (Antigravity's Claude and GPT week at 0%) binds 
   expect(planState({ windows: [{ kind: "other", label: "Fable", usedPercent: 100 }], at: at(0) }, NOW).state).toBe(
     "ok",
   );
+});
+
+test("Antigravity's Gemini week used up leaves its Claude and GPT models their own pool", () => {
+  const usage: PlanMeterUsage & { at: string } = {
+    windows: [
+      { kind: "seven_day", usedPercent: 100, resetsAt: at(4 * 24 * HOUR) },
+      { kind: "other", label: "Claude and GPT models · 5h", usedPercent: 2, resetsAt: at(5 * HOUR) },
+      { kind: "other", label: "Claude and GPT models · 7d", usedPercent: 1, resetsAt: at(7 * 24 * HOUR) },
+    ],
+    limited: true,
+    at: at(0),
+  };
+  // The account (its Gemini group) is at its limit; long work on a Claude or GPT model reads only its group.
+  expect(planState(usage, NOW).state).toBe("limited");
+  expect(planBinding(usage, { model: "claude-opus-5-5-high", now: NOW })?.used).toBe(2);
+  expect(planBinding(usage, { model: "gpt-oss-120b-medium", now: NOW })?.used).toBe(2);
+  expect(planBinding(usage, { model: "gemini-4-hydrogen-high", now: NOW })?.used).toBe(100);
+  // As a turn of each model reads it.
+  expect(planState(usageForModel(usage, "antigravity", "claude-opus-5-5-high"), NOW)).toEqual({
+    state: "ok",
+    until: null,
+    used: 2,
+  });
+  expect(planState(usageForModel(usage, "antigravity", "gemini-4-hydrogen-high"), NOW).state).toBe("limited");
+  expect(planState(usageForModel(usage, "antigravity", null), NOW).state).toBe("limited");
+  // Another CLI's model is never read so.
+  expect(usageForModel(usage, "claude_code", "claude-opus-5-5-high")).toBe(usage);
 });
 
 test("full meter: a model group's quotas under its own heading, after the account's, each by its length", () => {

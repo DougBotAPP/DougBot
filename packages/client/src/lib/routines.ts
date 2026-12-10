@@ -51,6 +51,8 @@ export function routineReplyOf(m: { author: { type: string }; meta?: Record<stri
  * report behind them. Null when the message has none (older reports, a routine's greeting).
  */
 export interface RoutineReportParts {
+  /** The few numbers the report is about, shown first as tiles. */
+  metrics: RoutineMetric[];
   checked: string[];
   missing: string[];
   next: string[];
@@ -60,6 +62,29 @@ export interface RoutineReportParts {
   headline: string | null;
 }
 
+/** One tile of a report's scoreboard: what it counts, its value, a note under it and whether it is good or bad news. */
+export interface RoutineMetric {
+  label: string;
+  value: string;
+  note: string | null;
+  tone: "good" | "bad" | null;
+}
+
+const metricsOf = (v: unknown): RoutineMetric[] => {
+  if (!Array.isArray(v)) return [];
+  const text = (x: unknown) => (typeof x === "string" && x.trim() ? x.trim() : null);
+  return v
+    .flatMap((x): RoutineMetric[] => {
+      if (!x || typeof x !== "object") return [];
+      const r = x as Record<string, unknown>;
+      const label = text(r.label);
+      const value = text(r.value);
+      if (!label || !value) return [];
+      return [{ label, value, note: text(r.note), tone: r.tone === "good" || r.tone === "bad" ? r.tone : null }];
+    })
+    .slice(0, 4);
+};
+
 export function routineReportOf(meta: Record<string, unknown> | null | undefined): RoutineReportParts | null {
   const r = meta?.routineReport;
   if (!r || typeof r !== "object") return null;
@@ -68,6 +93,7 @@ export function routineReportOf(meta: Record<string, unknown> | null | undefined
     Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x.trim() !== "") : [];
   const line = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
   const parts: RoutineReportParts = {
+    metrics: metricsOf(raw.metrics),
     checked: list(raw.checked),
     missing: list(raw.missing),
     next: list(raw.next),
@@ -77,7 +103,12 @@ export function routineReportOf(meta: Record<string, unknown> | null | undefined
   };
   parts.nothingNew = raw.nothingNew === true && parts.headline !== null;
   const empty =
-    !parts.checked.length && !parts.missing.length && !parts.next.length && !parts.blocked && !parts.headline;
+    !parts.metrics.length &&
+    !parts.checked.length &&
+    !parts.missing.length &&
+    !parts.next.length &&
+    !parts.blocked &&
+    !parts.headline;
   return empty ? null : parts;
 }
 
@@ -333,6 +364,8 @@ function planChoiceOfKind(kind: BrainKind) {
       return "grok" as const;
     case "antigravity":
       return "gemini" as const;
+    case "devin":
+      return "devin" as const;
     default:
       return null;
   }

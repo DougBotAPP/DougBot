@@ -2,6 +2,7 @@ import {
   type Adapters,
   type BrainTurnRequest,
   type CliMcpEngine,
+  createFfmpegAvatarGif,
   createFfmpegImagePreview,
   createFfmpegLightCopy,
   createFfmpegVideoCopies,
@@ -17,11 +18,13 @@ import {
 import { type Config, connectorOAuthApps, githubAppConfig, mcpCallerIdentity } from "@dougbot/config";
 import type { Database } from "@dougbot/db";
 import {
+  AGENT_PICTURE_JOB,
   AntigravityBrain,
   APP_FAULT_HINT,
   type ArtifactDeps,
   type AudioBankHit,
   type AudioBankQuery,
+  agentPicturePollHandler,
   agentScopeFromDb,
   approvalsLevelOf,
   asksOf,
@@ -151,6 +154,7 @@ import {
   createWorkspaceToolSource,
   createWorkToolSource,
   creditsAt,
+  DevinBrain,
   deliverToApp,
   deviceWaitHooks,
   type EmailArt,
@@ -1382,6 +1386,15 @@ export function buildEngine(o: EngineOptions) {
         permissions: turnPermissions,
         prepare: prepareCode,
       }),
+    // ADR doug-0170: Cognition's Devin CLI over ACP, one process per turn like OpenCode's.
+    devin: (_agent, _run, setup) =>
+      new DevinBrain({
+        link: brainLink,
+        mcp: async () => ({ token: setup.mcpToken() }),
+        agent: agentScope,
+        permissions: turnPermissions,
+        prepare: prepareCode,
+      }),
   };
   // Voice messages (ADR 0100): engines from the environment, and on any other server the one its owner sets.
   const speechEnvEngines = envSpeechEngines(
@@ -1691,6 +1704,15 @@ export function buildEngine(o: EngineOptions) {
     );
   };
   handlers[MEDIA_POLL_JOB] = mediaPollHandler(media);
+  // An agent's portraits and animated states (docs/adr/doug-0167-animated-agent-pictures.md).
+  handlers[AGENT_PICTURE_JOB] = agentPicturePollHandler({
+    db,
+    zimMedia: adapters.zimMedia ?? null,
+    blobs: adapters.platformBlobs,
+    pubsub: adapters.pubsub,
+    avatarGif: createFfmpegAvatarGif(),
+    observeWallet: media.observeWallet ?? null,
+  });
   // DougBot's connector relay hands Composio's events on to the installation they are for, only at public addresses
   // (docs/adr/doug-0072-connectors-via-dougbot.md).
   handlers[COMPOSIO_RELAY_FORWARD_JOB] = composioRelayForwardHandler({

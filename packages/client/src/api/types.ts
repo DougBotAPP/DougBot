@@ -1253,6 +1253,8 @@ export interface Agent {
   appearance?: AgentLookInput;
   /** Its real photo (`/api/app/organizations/{orgId}/agents/{agentId}/photo/{file}`); null: the drawn look (absent from an older server). */
   photo?: string | null;
+  /** Its photo animated, a light GIF per state (docs/adr/doug-0167-animated-agent-pictures.md); null or absent: still. */
+  photoMoods?: PhotoMoods | null;
   /** Who thinks for it (ADR 0032): the brain, a computer brain's model label, its computer (owner and admins). */
   brain?: AgentBrainLine;
   /** A built-in agent the product ships (ADR 0137): `right_hand`, the team's right hand. Null or absent for the others. */
@@ -1424,6 +1426,8 @@ export interface TeamAgent {
   appearance: AgentLookInput | null;
   /** Its real photo (`/api/app/organizations/{orgId}/agents/{agentId}/photo/{file}`); null: the drawn look (absent from an older server). */
   photo?: string | null;
+  /** Its photo animated, a light GIF per state (docs/adr/doug-0167-animated-agent-pictures.md); null or absent: still. */
+  photoMoods?: PhotoMoods | null;
   ownerUserId: string | null;
   /** Responde a: the agent it reports to (absent from an older server). */
   reportsToAgentId?: string | null;
@@ -1551,7 +1555,7 @@ export type CostlyDecision = "go" | "not_now" | "never" | "always";
 export type SuggestedAi =
   | {
       kind: "account";
-      brain: "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity";
+      brain: "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin";
       machineId: string;
       accountId: string;
       label: string;
@@ -3900,6 +3904,8 @@ export interface AgentDetail {
   createdAt: string;
   /** Its real photo (`/api/app/organizations/{orgId}/agents/{agentId}/photo/{file}`); null: the drawn look (absent from an older server). */
   photo?: string | null;
+  /** Its photo animated, a light GIF per state (docs/adr/doug-0167-animated-agent-pictures.md); null or absent: still. */
+  photoMoods?: PhotoMoods | null;
   /** Marketplace provenance and safe 3-way sync status (null when authored locally or hidden). */
   marketplace?: MarketplaceOriginView | null;
 }
@@ -6533,7 +6539,15 @@ export interface MachinePause {
 }
 
 /** A tool the person turns on or off on the machine. */
-export type MachineToolName = "claude" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "commands";
+export type MachineToolName =
+  | "claude"
+  | "codex"
+  | "cursor"
+  | "opencode"
+  | "grok"
+  | "antigravity"
+  | "devin"
+  | "commands";
 
 /** A folder allowed on the machine and the agents (ids) that may use it; empty: allowed, no agent yet. */
 export interface MachineFolderGrant {
@@ -6548,7 +6562,7 @@ export interface MachineAccess {
    * `browser` (ADR 0040): the agent browser; absent on runners before protocol 12 (off). `desktop` and
    * `terminal` (ADR 0058): the agents' desktops and terminals; absent before protocol 18 (off).
    */
-  tools: Record<Exclude<MachineToolName, "cursor" | "opencode" | "grok" | "antigravity">, boolean> & {
+  tools: Record<Exclude<MachineToolName, "cursor" | "opencode" | "grok" | "antigravity" | "devin">, boolean> & {
     /** Protocol 36 (ADR 0114): Cursor's CLI; absent on older runners, where it follows Codex's. */
     cursor?: boolean;
     /** Protocol 39 (ADR 0132): OpenCode's CLI; absent on older runners, where it follows Codex's. */
@@ -6557,6 +6571,8 @@ export interface MachineAccess {
     grok?: boolean;
     /** Protocol 44 (ADR 0143): the Antigravity CLI; absent on older runners, where it follows Codex's. */
     antigravity?: boolean;
+    /** Protocol 85 (ADR doug-0170): the Devin CLI; absent on older runners, where it follows Codex's. */
+    devin?: boolean;
     browser?: boolean;
     desktop?: boolean;
     terminal?: boolean;
@@ -6616,7 +6632,7 @@ export interface DesktopRelease {
 }
 
 /** A computer brain that runs on a connected machine. */
-export type ComputerBrain = "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity";
+export type ComputerBrain = "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin";
 
 /** An agent waiting for an offline computer, and what it has waiting. */
 export interface OutageAgent {
@@ -7593,7 +7609,7 @@ export interface MissionSettings {
 }
 
 /** "Quem pensa" (ADR 0032): the API, or Claude Code / Codex on the agent's computer with a person's plan. */
-export type BrainKind = "model" | "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity";
+export type BrainKind = "model" | "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin";
 
 /** Why a computer brain can't be chosen now. */
 export type BrainUnavailable =
@@ -7717,7 +7733,7 @@ export type BrainEffortSetting = BrainEffort | "auto";
 
 export type BrainSpeed = "standard" | "fast";
 
-export type MachineAccountKind = "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity";
+export type MachineAccountKind = "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin";
 
 /** ADR 0041 §3, ADR 0059: a Claude Code or Codex account signed in on a connected computer (metadata only). */
 export interface MachineAccount {
@@ -7825,6 +7841,7 @@ export interface AiComputer {
     opencode?: boolean;
     grok?: boolean;
     antigravity?: boolean;
+    devin?: boolean;
     key: boolean;
   };
   /** Why a CLI of `brains` can't think there (absent: an older server). */
@@ -7837,6 +7854,7 @@ export interface AiComputer {
     opencode?: boolean;
     grok?: boolean;
     antigravity?: boolean;
+    devin?: boolean;
   };
   /**
    * "Conta deste computador": each CLI's own sign-in there, on a computer the viewer connected (absent: a server
@@ -11493,4 +11511,36 @@ export interface IntegrationAppSecrets {
   app: IntegrationApp;
   token?: string;
   webhookSecret?: string | null;
+}
+
+/** The states an agent's photo is animated in (docs/adr/doug-0167-animated-agent-pictures.md). */
+export type PhotoMood = "idle" | "working" | "waiting" | "sleeping";
+/** Each state's GIF address, served like the photo. */
+export type PhotoMoods = Partial<Record<PhotoMood, string>>;
+
+/** A portrait's look; the rest comes from the agent's name and role (doug-0167). */
+export type PortraitStyle = "realistic" | "animated" | "bot" | "pixel";
+
+/** A picture made for an agent: a portrait in a look (Muse Images 1.0) or its photo animated in one state. */
+export interface AgentPicture {
+  id: string;
+  kind: "portrait" | "mood";
+  mood: PhotoMood | null;
+  style: PortraitStyle | null;
+  credits: number;
+  status: "running" | "succeeded" | "failed";
+  error: string | null;
+  url: string | null;
+  createdAt: string;
+}
+
+/** The agent's picture studio: prices, the portraits to pick from and each state's latest clip. */
+export interface AgentPictureStudio {
+  available: boolean;
+  portraitCredits: number | null;
+  mood: { credits: number; seconds: number } | null;
+  /** A person's own file for a state: stills always, GIFs and videos where the server makes GIFs. */
+  upload: { moving: boolean; maxBytes: number };
+  portraits: AgentPicture[];
+  moods: Partial<Record<PhotoMood, AgentPicture>>;
 }

@@ -480,6 +480,15 @@ export const AgentBrakes = z
   })
   .openapi("AgentBrakes");
 
+/** Its photo animated, one GIF per state (docs/adr/doug-0167-animated-agent-pictures.md). */
+export const PhotoMoods = z
+  .object({ idle: z.string(), working: z.string(), waiting: z.string(), sleeping: z.string() })
+  .partial()
+  .openapi("PhotoMoods", {
+    description:
+      "Its photo animated, a light GIF per state (`idle` available, `working`, `waiting` on a person, `sleeping`), each served like the photo. A state without one shows the photo.",
+  });
+
 export const AgentAppearance = z
   .object({
     color: z.union([
@@ -689,6 +698,7 @@ export const Agent = z
       description:
         "Its real photo (`/api/app/organizations/{orgId}/agents/{agentId}/photo/{file}`); null: the drawn look.",
     }),
+    photoMoods: PhotoMoods.nullable().optional(),
     mediaReplies: z.boolean().openapi({
       description:
         "It may send a sticker or a GIF (ADR 0091): when someone asks for one, and after a light reply as often as the workspace's `agentMedia` allows.",
@@ -752,7 +762,7 @@ export const Agent = z
     }),
     brain: z
       .object({
-        kind: z.enum(["model", "claude_code", "codex", "cursor", "opencode", "grok", "antigravity"]),
+        kind: z.enum(["model", "claude_code", "codex", "cursor", "opencode", "grok", "antigravity", "devin"]),
         model: z
           .string()
           .nullable()
@@ -1191,7 +1201,7 @@ export const Model = z
 
 /** ADR 0032: who thinks for an agent. */
 export const BrainKind = z
-  .enum(["model", "claude_code", "codex", "cursor", "opencode", "grok", "antigravity"])
+  .enum(["model", "claude_code", "codex", "cursor", "opencode", "grok", "antigravity", "devin"])
   .openapi("BrainKind");
 
 export const BrainUnavailable = z.enum([

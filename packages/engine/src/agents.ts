@@ -1111,6 +1111,8 @@ export const agentView = (a: Agent) => ({
   appearance: (a.appearance ?? null) as AgentAppearance | null,
   /** Its real photo (`/api/app/organizations/{orgId}/agents/{agentId}/photo/{file}`); null: the drawn look. */
   photo: a.photo ?? null,
+  /** Its photo animated by state, one GIF each (docs/adr/doug-0167-animated-agent-pictures.md); null: still. */
+  photoMoods: a.photo ? (a.photoMoods ?? null) : null,
   /** It may follow a light reply with a sticker or a GIF (ADR 0091). */
   mediaReplies: a.mediaReplies,
   /** What its media generation may spend (ADR doug-0011). */
