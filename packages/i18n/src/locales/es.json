@@ -19750,6 +19750,15 @@
       "refTooLarge": "Ese archivo es demasiado grande para usarlo como referencia.",
       "refType": "Usa una imagen, un video o un audio como referencia."
     },
+    "agentPicture": {
+      "noPhoto": "Primero dale una foto al agente.",
+      "tooHeavy": "Incluso reducido sigue siendo demasiado pesado. Prueba un fragmento más corto.",
+      "tooLarge": "El archivo puede tener hasta 20 MB.",
+      "type": "Usa una imagen, un GIF o un video corto.",
+      "unreadable": "No pude leer ese archivo. Prueba con otro.",
+      "noGif": "Aquí los GIF y videos no pueden convertirse en un estado. Sube una imagen.",
+      "noModel": "Ningún modelo de video puede animar una foto ahora."
+    },
     "meetingHub": {
       "attendeeInvalid": "Uno de los correos de los invitados no es válido.",
       "tooManyAttendees": "Son demasiados invitados para una reunión.",
@@ -28573,7 +28582,45 @@
     "saved": "Foto actualizada.",
     "removed": "Foto quitada.",
     "notImage": "Elige una imagen (JPG, PNG o WebP).",
-    "tooBig": "La imagen pesa más de 8 MB."
+    "tooBig": "La imagen pesa más de 8 MB.",
+    "studio": {
+      "open": "Crear con IA",
+      "title": "Foto hecha con IA",
+      "description": "Elige un estilo y el retrato sale del nombre y la función del agente. Luego dale vida. Se paga con créditos de Doug Wallet.",
+      "off": "La generación pagada con créditos no está disponible.",
+      "portrait": "Retrato",
+      "noModel": "Muse Images 1.0 no está disponible ahora.",
+      "style": "Estilo",
+      "styles": {
+        "realistic": "Realista",
+        "animated": "Pixar 3D",
+        "bot": "Bot",
+        "pixel": "Píxel"
+      },
+      "details": "¿Algún detalle? (opcional)",
+      "example": "Ej.: gafas redondas, pelo rizado",
+      "draw": "Generar retrato · {{credits}} créditos",
+      "use": "Usar como foto",
+      "used": "Foto cambiada.",
+      "making": "Generando…",
+      "failed": "Falló",
+      "moods": "Animaciones",
+      "moodsHelp": "Un GIF liviano para cada estado, que aparece en lugar de la foto.",
+      "needPhoto": "Elige un retrato o sube una foto para animarla.",
+      "make": "Generar",
+      "redo": "Rehacer",
+      "animate": "Animar · {{credits}} créditos",
+      "still": "Volver a la foto fija",
+      "upload": "Subir",
+      "uploadHelp": "Sube una imagen, un GIF o un video corto para cada estado, que aparece en lugar de la foto.",
+      "tooBig": "El archivo puede tener hasta 20 MB.",
+      "mood": {
+        "idle": "Disponible",
+        "working": "Trabajando",
+        "waiting": "Esperándote",
+        "sleeping": "Durmiendo"
+      }
+    }
   },
   "deleting": {
     "title": "{{name}} se está eliminando",

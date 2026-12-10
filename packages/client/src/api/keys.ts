@@ -111,6 +111,7 @@ export const keys = {
   consultation: (orgId: string, channelId: string, consultationId: string) =>
     ["org", orgId, "channel", channelId, "consultations", consultationId] as const,
   agentDetail: (orgId: string, agentId: string) => ["org", orgId, "agent", agentId, "detail"] as const,
+  agentPictures: (orgId: string, agentId: string) => ["org", orgId, "agent", agentId, "pictures"] as const,
   agentBrain: (orgId: string, agentId: string) => ["org", orgId, "agent", agentId, "brain"] as const,
   /** Every single agent's reads (its page, its brain). */
   agentPages: (orgId: string) => ["org", orgId, "agent"] as const,

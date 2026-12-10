@@ -46532,6 +46532,27 @@
   "errors.media.refType": {
     "value": "Use a picture, a video or an audio file as a reference."
   },
+  "errors.agentPicture.noPhoto": {
+    "value": "Give the agent a photo first."
+  },
+  "errors.agentPicture.tooHeavy": {
+    "value": "Even made small it stays too heavy. Try a shorter clip."
+  },
+  "errors.agentPicture.tooLarge": {
+    "value": "The file can be up to 20 MB."
+  },
+  "errors.agentPicture.type": {
+    "value": "Use a picture, a GIF or a short video."
+  },
+  "errors.agentPicture.unreadable": {
+    "value": "Couldn't read that file. Try another one."
+  },
+  "errors.agentPicture.noGif": {
+    "value": "GIFs and videos can't be made into a state here. Send a picture."
+  },
+  "errors.agentPicture.noModel": {
+    "value": "No video model can animate a photo right now."
+  },
   "errors.meetingHub.attendeeInvalid": {
     "value": "One of the guest emails isn't valid."
   },
@@ -67706,6 +67727,102 @@
   },
   "photo.agent.removed": {
     "value": "The agent is back to the DougBot avatar."
+  },
+  "photo.studio.open": {
+    "value": "Create with AI"
+  },
+  "photo.studio.title": {
+    "value": "AI-made photo"
+  },
+  "photo.studio.description": {
+    "value": "Pick a style and the portrait comes from the agent's name and job. Then bring it to life. Paid with Doug Wallet credits."
+  },
+  "photo.studio.off": {
+    "value": "Credit-paid generation isn't available."
+  },
+  "photo.studio.portrait": {
+    "value": "Portrait"
+  },
+  "photo.studio.noModel": {
+    "value": "Muse Images 1.0 isn't available right now."
+  },
+  "photo.studio.style": {
+    "value": "Style"
+  },
+  "photo.studio.styles.realistic": {
+    "value": "Realistic"
+  },
+  "photo.studio.styles.animated": {
+    "value": "Pixar 3D"
+  },
+  "photo.studio.styles.bot": {
+    "value": "Bot"
+  },
+  "photo.studio.styles.pixel": {
+    "value": "Pixel"
+  },
+  "photo.studio.details": {
+    "value": "Any detail? (optional)"
+  },
+  "photo.studio.example": {
+    "value": "E.g. round glasses, curly hair"
+  },
+  "photo.studio.draw": {
+    "value": "Make portrait · {{credits}} credits"
+  },
+  "photo.studio.use": {
+    "value": "Use as photo"
+  },
+  "photo.studio.used": {
+    "value": "Photo changed."
+  },
+  "photo.studio.making": {
+    "value": "Making…"
+  },
+  "photo.studio.failed": {
+    "value": "Failed"
+  },
+  "photo.studio.moods": {
+    "value": "Animations"
+  },
+  "photo.studio.moodsHelp": {
+    "value": "A light GIF for each state, shown in place of the photo."
+  },
+  "photo.studio.needPhoto": {
+    "value": "Pick a portrait or upload a photo to animate it."
+  },
+  "photo.studio.make": {
+    "value": "Make"
+  },
+  "photo.studio.redo": {
+    "value": "Redo"
+  },
+  "photo.studio.animate": {
+    "value": "Animate · {{credits}} credits"
+  },
+  "photo.studio.still": {
+    "value": "Back to the still photo"
+  },
+  "photo.studio.upload": {
+    "value": "Upload"
+  },
+  "photo.studio.uploadHelp": {
+    "value": "Upload a picture, GIF or short video for each state, shown in place of the photo."
+  },
+  "photo.studio.tooBig": {
+    "value": "The file can be up to 20 MB."
+  },
+  "photo.studio.mood.idle": {
+    "value": "Available"
+  },
+  "photo.studio.mood.working": {
+    "value": "Working"
+  },
+  "photo.studio.mood.waiting": {
+    "value": "Waiting for you"
+  },
+  "photo.studio.mood.sleeping": {
+    "value": "Sleeping"
   },
   "photo.label": {
     "value": "Photo"

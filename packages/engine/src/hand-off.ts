@@ -48,6 +48,8 @@ export const ROUTINE_POST_MAX = MAX_HAND_OFF * 4;
  * full text behind them. Kept on the message as `meta.routineReport`.
  */
 export interface RoutineReportParts {
+  /** The few numbers the report is about, shown first as tiles (a day's sales, spend, return). */
+  metrics?: RoutineMetric[];
   checked: string[];
   missing: string[];
   next: string[];
@@ -57,6 +59,21 @@ export interface RoutineReportParts {
   headline?: string;
 }
 
+/**
+ * One number of a report's scoreboard: what it counts, its value as the person writes it ("R$ 91,09"), a short
+ * note under it ("4 no mês", "▼ 1 vs ontem") and whether it reads as good or bad news (its colour; none is neutral).
+ */
+export interface RoutineMetric {
+  label: string;
+  value: string;
+  note?: string;
+  tone?: "good" | "bad";
+}
+
+const REPORT_METRICS = 4;
+const METRIC_LABEL = 24;
+const METRIC_VALUE = 16;
+const METRIC_NOTE = 40;
 const REPORT_ITEMS = 6;
 const REPORT_ITEM = 240;
 const REPORT_LINE = 300;
@@ -71,7 +88,23 @@ const REPORT_PROPERTY = {
   type: "object",
   description: "Shown before `message` (still the full text): short items in their language.",
   properties: {
-    checked: { ...REPORT_LIST, description: "What you looked at and found." },
+    metrics: {
+      type: "array",
+      maxItems: REPORT_METRICS,
+      description: "The 2-4 numbers read this run that matter most, shown first as tiles.",
+      items: {
+        type: "object",
+        properties: {
+          label: { type: "string", minLength: 1, maxLength: METRIC_LABEL },
+          value: { type: "string", minLength: 1, maxLength: METRIC_VALUE, description: '"R$ 91", "3,74%"' },
+          note: { type: "string", maxLength: METRIC_NOTE, description: '"4 no mês", "▼ 1 vs ontem"' },
+          tone: { type: "string", enum: ["good", "bad"], description: "News for them; omit if neutral." },
+        },
+        required: ["label", "value"],
+        additionalProperties: false,
+      },
+    },
+    checked: { ...REPORT_LIST, description: "What you looked at and found, figure first." },
     missing: { ...REPORT_LIST, description: "Still missing or pending." },
     next: { ...REPORT_LIST, description: "What happens next, by whom." },
     blocked: {
@@ -180,7 +213,9 @@ export function routineReportParts(input: unknown): RoutineReportParts | null {
       : [];
   const blocked = line(raw.blocked, REPORT_LINE);
   const headline = line(raw.headline, REPORT_LINE);
+  const metrics = metricsOf(raw.metrics, line);
   const parts: RoutineReportParts = {
+    ...(metrics.length ? { metrics } : {}),
     checked: list(raw.checked),
     missing: list(raw.missing),
     next: list(raw.next),
@@ -188,8 +223,27 @@ export function routineReportParts(input: unknown): RoutineReportParts | null {
     ...(raw.nothing_new === true && headline ? { nothingNew: true } : {}),
     ...(headline ? { headline } : {}),
   };
-  const empty = !parts.checked.length && !parts.missing.length && !parts.next.length && !blocked && !headline;
+  const empty =
+    !metrics.length && !parts.checked.length && !parts.missing.length && !parts.next.length && !blocked && !headline;
   return empty ? null : parts;
+}
+
+/** A report's numbers, cleaned: each with its label and value, at most four, a tone only when it is one of the two. */
+function metricsOf(input: unknown, line: (v: unknown, max: number) => string): RoutineMetric[] {
+  if (!Array.isArray(input)) return [];
+  const out: RoutineMetric[] = [];
+  for (const item of input) {
+    if (!item || typeof item !== "object") continue;
+    const r = item as Record<string, unknown>;
+    const label = line(r.label, METRIC_LABEL);
+    const value = line(r.value, METRIC_VALUE);
+    if (!label || !value) continue;
+    const note = line(r.note, METRIC_NOTE);
+    const tone = r.tone === "good" || r.tone === "bad" ? r.tone : null;
+    out.push({ label, value, ...(note ? { note } : {}), ...(tone ? { tone } : {}) });
+    if (out.length === REPORT_METRICS) break;
+  }
+  return out;
 }
 
 /**

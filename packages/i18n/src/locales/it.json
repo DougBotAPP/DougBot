@@ -19838,6 +19838,15 @@
       "refTooLarge": "Questo file è troppo grande per usarlo come riferimento.",
       "refType": "Usa un’immagine, un video o un audio come riferimento."
     },
+    "agentPicture": {
+      "noPhoto": "Prima dai una foto all'agente.",
+      "tooHeavy": "Anche ridotto resta troppo pesante. Prova un pezzo più breve.",
+      "tooLarge": "Il file può pesare fino a 20 MB.",
+      "type": "Usa un'immagine, una GIF o un breve video.",
+      "unreadable": "Non riesco a leggere questo file. Provane un altro.",
+      "noGif": "Qui GIF e video non possono diventare uno stato. Carica un'immagine.",
+      "noModel": "Nessun modello video può animare una foto ora."
+    },
     "meetingHub": {
       "attendeeInvalid": "Una delle email degli ospiti non è valida.",
       "tooManyAttendees": "Troppi ospiti per una sola riunione.",
@@ -28731,7 +28740,45 @@
     "saved": "Foto aggiornata.",
     "removed": "Foto rimossa.",
     "notImage": "Scegli un'immagine (JPG, PNG o WebP).",
-    "tooBig": "L'immagine supera gli 8 MB."
+    "tooBig": "L'immagine supera gli 8 MB.",
+    "studio": {
+      "open": "Crea con l'IA",
+      "title": "Foto creata con l'IA",
+      "description": "Scegli uno stile e il ritratto nasce dal nome e dal ruolo dell'agente. Poi dagli vita. Pagato con i crediti di Doug Wallet.",
+      "off": "La generazione pagata con crediti non è disponibile.",
+      "portrait": "Ritratto",
+      "noModel": "Muse Images 1.0 non è disponibile ora.",
+      "style": "Stile",
+      "styles": {
+        "realistic": "Realistico",
+        "animated": "Pixar 3D",
+        "bot": "Bot",
+        "pixel": "Pixel"
+      },
+      "details": "Qualche dettaglio? (facoltativo)",
+      "example": "Es.: occhiali rotondi, capelli ricci",
+      "draw": "Crea ritratto · {{credits}} crediti",
+      "use": "Usa come foto",
+      "used": "Foto cambiata.",
+      "making": "Creazione…",
+      "failed": "Non riuscito",
+      "moods": "Animazioni",
+      "moodsHelp": "Una GIF leggera per ogni stato, mostrata al posto della foto.",
+      "needPhoto": "Scegli un ritratto o carica una foto per animarla.",
+      "make": "Crea",
+      "redo": "Rifai",
+      "animate": "Anima · {{credits}} crediti",
+      "still": "Torna alla foto fissa",
+      "upload": "Carica",
+      "uploadHelp": "Carica un'immagine, una GIF o un breve video per ogni stato, mostrato al posto della foto.",
+      "tooBig": "Il file può pesare fino a 20 MB.",
+      "mood": {
+        "idle": "Disponibile",
+        "working": "Al lavoro",
+        "waiting": "Ti aspetta",
+        "sleeping": "Dorme"
+      }
+    }
   },
   "deleting": {
     "title": "{{name}} è in eliminazione",

@@ -220,7 +220,8 @@ export async function setAgentAppearance(
 /** Up to 5 MB: the app sends it already cropped square; the server doesn't resize. */
 export const AGENT_PHOTO_LIMITS = { maxBytes: 5 * 1024 * 1024 };
 const PHOTO_EXT = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" } as const;
-const PHOTO_FILE = /^[0-9a-f]{16}\.(jpg|png|webp)$/;
+/** A photo, a portrait made for it or one of its animated states (`.gif`, docs/adr/doug-0167-animated-agent-pictures.md). */
+const PHOTO_FILE = /^[0-9a-f]{16}\.(jpg|png|webp|gif)$/;
 /**
  * Beside the workspace logo and the groups' photos (`org-logos/{orgId}/…`, the org's row in Postgres storage), so it
  * leaves with the workspace (`purgeOrgBlobs`) and never counts against its files. A deleted agent keeps its photo with
@@ -234,7 +235,7 @@ export const agentPhotoUrl = (orgId: string, agentId: string, file: string) =>
   `/api/app/organizations/${encodeURIComponent(orgId)}/agents/${encodeURIComponent(agentId)}/photo/${file}`;
 
 /** The agent, when `actorId` may change its look: its owner or who manages agents (`setAgentAppearance`'s rule). */
-async function lookEditableAgent(db: Database, actorId: string, orgId: string, agentId: string) {
+export async function lookEditableAgent(db: Database, actorId: string, orgId: string, agentId: string) {
   const membership = await requirePermission(db, actorId, orgId, "read");
   const agent = await getAgent(db, orgId, agentId);
   if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
@@ -269,6 +270,27 @@ async function removeStoredAgentPhoto(
   await blobs.delete(agentPhotoKey(orgId, agentId, m[3] as string)).catch(() => undefined);
 }
 
+/** The file name at the end of a stored picture's address of this agent's (`…/photo/{file}`), or null. */
+export function agentPictureFile(orgId: string, agentId: string, url: string | null | undefined): string | null {
+  const prefix = agentPhotoUrl(orgId, agentId, "");
+  if (!url?.startsWith(prefix)) return null;
+  const file = url.slice(prefix.length);
+  return PHOTO_FILE.test(file) ? file : null;
+}
+
+/** Deletes the GIFs of an agent's animated states (doug-0167), when its photo changed or they were taken off. */
+export async function removeStoredMoods(
+  blobs: BlobStore,
+  orgId: string,
+  agentId: string,
+  moods: Record<string, string | undefined> | null | undefined,
+) {
+  for (const url of Object.values(moods ?? {})) {
+    const file = agentPictureFile(orgId, agentId, url);
+    if (file) await blobs.delete(agentPhotoKey(orgId, agentId, file)).catch(() => undefined);
+  }
+}
+
 /**
  * Sets an agent's real photo (`PUT /api/app/organizations/{orgId}/agents/{agentId}/photo`, multipart `file`): whoever may
  * change its look; JPEG, PNG or WebP up to 5 MB by its bytes, no metadata, in the platform bucket
@@ -285,12 +307,14 @@ export async function setAgentPhoto(
   const { body, type, file } = readAgentPhoto(bytes);
   await deps.blobs.put(agentPhotoKey(orgId, agentId, file), body, { contentType: type });
   const photo = agentPhotoUrl(orgId, agentId, file);
+  // Its animated states were made from the photo before: they would show someone else (doug-0167).
   await deps.db
     .update(agents)
-    .set({ photo, updatedAt: new Date() })
+    .set({ photo, photoMoods: photo === agent.photo ? agent.photoMoods : null, updatedAt: new Date() })
     .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId)));
   caches.agents.delete(`${orgId}:${agentId}`);
   await removeStoredAgentPhoto(deps.blobs, orgId, agentId, agent.photo, file);
+  if (photo !== agent.photo) await removeStoredMoods(deps.blobs, orgId, agentId, agent.photoMoods);
   await recordAudit(deps.db, {
     orgId,
     ...actingFor(actorId),
@@ -311,10 +335,11 @@ export async function removeAgentPhoto(
   const agent = await lookEditableAgent(deps.db, actorId, orgId, agentId);
   await deps.db
     .update(agents)
-    .set({ photo: null, updatedAt: new Date() })
+    .set({ photo: null, photoMoods: null, updatedAt: new Date() })
     .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId)));
   caches.agents.delete(`${orgId}:${agentId}`);
   await removeStoredAgentPhoto(deps.blobs, orgId, agentId, agent.photo, null);
+  await removeStoredMoods(deps.blobs, orgId, agentId, agent.photoMoods);
   await recordAudit(deps.db, {
     orgId,
     ...actingFor(actorId),

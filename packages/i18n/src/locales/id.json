@@ -18650,6 +18650,15 @@
       "refTooLarge": "File itu terlalu besar untuk dipakai sebagai referensi.",
       "refType": "Gunakan gambar, video, atau file audio sebagai referensi."
     },
+    "agentPicture": {
+      "noPhoto": "Beri agen foto dulu.",
+      "tooHeavy": "Meski sudah diperkecil, masih terlalu berat. Coba klip yang lebih pendek.",
+      "tooLarge": "Ukuran file maksimal 20 MB.",
+      "type": "Gunakan gambar, GIF, atau video pendek.",
+      "unreadable": "File itu tidak bisa dibaca. Coba file lain.",
+      "noGif": "Di sini GIF dan video tidak bisa dijadikan status. Unggah gambar.",
+      "noModel": "Saat ini tidak ada model video yang bisa menghidupkan foto."
+    },
     "meetingHub": {
       "attendeeInvalid": "Salah satu email tamu tidak valid.",
       "tooManyAttendees": "Terlalu banyak tamu untuk satu rapat.",
@@ -27223,7 +27232,45 @@
     "saved": "Foto diperbarui.",
     "removed": "Foto dihapus.",
     "notImage": "Pilih gambar (JPG, PNG, atau WebP).",
-    "tooBig": "Ukuran gambar lebih dari 8 MB."
+    "tooBig": "Ukuran gambar lebih dari 8 MB.",
+    "studio": {
+      "open": "Buat dengan AI",
+      "title": "Foto buatan AI",
+      "description": "Pilih gaya dan potret dibuat dari nama serta tugas agen. Lalu hidupkan. Dibayar dengan kredit Doug Wallet.",
+      "off": "Pembuatan berbayar kredit tidak tersedia.",
+      "portrait": "Potret",
+      "noModel": "Muse Images 1.0 sedang tidak tersedia.",
+      "style": "Gaya",
+      "styles": {
+        "realistic": "Realistis",
+        "animated": "Pixar 3D",
+        "bot": "Bot",
+        "pixel": "Piksel"
+      },
+      "details": "Ada detail lain? (opsional)",
+      "example": "Mis.: kacamata bulat, rambut keriting",
+      "draw": "Buat potret · {{credits}} kredit",
+      "use": "Pakai sebagai foto",
+      "used": "Foto diganti.",
+      "making": "Sedang dibuat…",
+      "failed": "Gagal",
+      "moods": "Animasi",
+      "moodsHelp": "Satu GIF ringan untuk tiap status, tampil menggantikan foto.",
+      "needPhoto": "Pilih potret atau unggah foto untuk menghidupkannya.",
+      "make": "Buat",
+      "redo": "Buat ulang",
+      "animate": "Hidupkan · {{credits}} kredit",
+      "still": "Kembali ke foto diam",
+      "upload": "Unggah",
+      "uploadHelp": "Unggah gambar, GIF, atau video pendek untuk tiap status, tampil menggantikan foto.",
+      "tooBig": "Ukuran file maksimal 20 MB.",
+      "mood": {
+        "idle": "Tersedia",
+        "working": "Sedang bekerja",
+        "waiting": "Menunggumu",
+        "sleeping": "Tidur"
+      }
+    }
   },
   "deleting": {
     "title": "{{name}} sedang dihapus",

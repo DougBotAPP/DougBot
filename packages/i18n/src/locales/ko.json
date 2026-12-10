@@ -18544,6 +18544,15 @@
       "refTooLarge": "이 파일은 참고 자료로 쓰기에 너무 커요.",
       "refType": "참고 자료로는 이미지, 동영상 또는 오디오 파일을 사용하세요."
     },
+    "agentPicture": {
+      "noPhoto": "먼저 에이전트에 사진을 넣어 주세요.",
+      "tooHeavy": "작게 줄여도 너무 무거워요. 더 짧은 클립을 써 보세요.",
+      "tooLarge": "파일은 20MB까지 올릴 수 있어요.",
+      "type": "이미지, GIF 또는 짧은 동영상을 사용하세요.",
+      "unreadable": "이 파일을 읽을 수 없어요. 다른 파일을 써 보세요.",
+      "noGif": "여기서는 GIF와 동영상을 상태로 만들 수 없어요. 이미지를 올려 주세요.",
+      "noModel": "지금은 사진에 움직임을 더할 수 있는 동영상 모델이 없어요."
+    },
     "meetingHub": {
       "attendeeInvalid": "게스트 이메일 중 하나가 올바르지 않습니다.",
       "tooManyAttendees": "한 회의에 게스트가 너무 많습니다.",
@@ -27112,7 +27121,45 @@
     "saved": "사진을 업데이트했어요.",
     "removed": "사진을 삭제했어요.",
     "notImage": "JPG, PNG, WebP 이미지를 선택하세요.",
-    "tooBig": "이미지가 8MB를 넘어요."
+    "tooBig": "이미지가 8MB를 넘어요.",
+    "studio": {
+      "open": "AI로 만들기",
+      "title": "AI로 만든 사진",
+      "description": "스타일을 고르면 에이전트의 이름과 역할로 초상화를 만들어요. 그다음 움직임을 더해요. Doug Wallet 크레딧으로 결제돼요.",
+      "off": "크레딧으로 결제하는 생성은 사용할 수 없어요.",
+      "portrait": "초상화",
+      "noModel": "지금은 Muse Images 1.0을 사용할 수 없어요.",
+      "style": "스타일",
+      "styles": {
+        "realistic": "사실적",
+        "animated": "Pixar 3D",
+        "bot": "봇",
+        "pixel": "픽셀"
+      },
+      "details": "추가할 디테일이 있나요? (선택)",
+      "example": "예: 동그란 안경, 곱슬머리",
+      "draw": "초상화 만들기 · {{credits}}크레딧",
+      "use": "사진으로 사용",
+      "used": "사진을 바꿨어요.",
+      "making": "만드는 중…",
+      "failed": "실패했어요",
+      "moods": "애니메이션",
+      "moodsHelp": "상태마다 가벼운 GIF가 사진 대신 보여요.",
+      "needPhoto": "초상화를 고르거나 사진을 올리면 움직임을 더할 수 있어요.",
+      "make": "만들기",
+      "redo": "다시 만들기",
+      "animate": "움직이기 · {{credits}}크레딧",
+      "still": "정지된 사진으로 돌아가기",
+      "upload": "올리기",
+      "uploadHelp": "상태마다 이미지, GIF 또는 짧은 동영상을 올리면 사진 대신 보여요.",
+      "tooBig": "파일은 20MB까지 올릴 수 있어요.",
+      "mood": {
+        "idle": "대화 가능",
+        "working": "작업 중",
+        "waiting": "당신을 기다리는 중",
+        "sleeping": "자는 중"
+      }
+    }
   },
   "deleting": {
     "title": "{{name}}을(를) 삭제하는 중이에요",
