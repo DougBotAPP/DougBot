@@ -3,12 +3,13 @@ name: Desktop
 # The desktop app for macOS, Windows and Linux (Electron, docs/adr/doug-0104-desktop-electron.md). Started by hand on
 # main with `release` = fix/feature/major: one job bumps the version (patch/minor/major) in apps/desktop/package.json,
 # commits and tags `desktop-v<version>` on main; jobs build it with electron-vite and electron-builder (macOS
-# universal, signed with our Developer ID and notarized when the Apple secrets are set, ad-hoc signed without them;
-# Windows NSIS for x64 and ARM64 from one run, so one update manifest; Linux AppImage and deb, each for x64 and ARM64
-# on a runner of that architecture); one job publishes every file in the GitHub Release (the server reads those
-# names, apps/server routes/desktop.ts: the downloads, and the update feed `electron-updater` reads, which hands out
-# the manifests electron-builder wrote beside the builds; DougBot: `auto` is started by deploy/desktop/auto-release.sh):
-#   macOS    DougBot_<v>_universal.dmg (+ .sha256, .blockmap), DougBot_<v>_universal.zip (+ .blockmap), latest-mac.yml
+# arm64 and x64 from one run, signed with our Developer ID and notarized when the Apple secrets are set, ad-hoc
+# signed without them; Windows NSIS for x64 and ARM64 from one run, so one update manifest; Linux AppImage and
+# deb, each for x64 and ARM64 on a runner of that architecture); one job publishes every file in the GitHub Release
+# (the server reads those names, apps/server routes/desktop.ts: the downloads, and the update feed `electron-updater`
+# reads, which hands out the manifests electron-builder wrote beside the builds; DougBot: `auto` is started by
+# deploy/desktop/auto-release.sh):
+#   macOS    DougBot_<v>_{arm64,x64}.dmg (+ .sha256, .blockmap), DougBot_<v>_{arm64,x64}.zip (+ .blockmap), latest-mac.yml
 #   Windows  DougBot_<v>_x64-setup.exe, DougBot_<v>_arm64-setup.exe (+ .sha256, .blockmap), latest.yml
 #   Linux    DougBot_<v>_{amd64,arm64}.deb (+ .sha256), DougBot_<v>_{amd64,arm64}.AppImage (+ .sha256, .blockmap),
 #            latest-linux.yml, latest-linux-arm64.yml
@@ -226,6 +227,14 @@ jobs:
         shell: bash
         run: |
           VERSION=$(jq -r .version apps/desktop/package.json)
+          if [ "${{ inputs.release || 'none' }}" = "none" ]; then
+            LAST_TAG=$(git tag -l 'dougbot-desktop-v*' --sort=-v:refname | head -n 1)
+            LAST=${LAST_TAG#dougbot-desktop-v}
+            if [ -n "$LAST_TAG" ] && [ "$(printf '%s\n%s\n' "$LAST" "$VERSION" | sort -V | tail -n 1)" = "$LAST" ]; then
+              IFS=. read -r MAJOR MINOR PATCH <<< "$LAST"
+              VERSION="$MAJOR.$MINOR.$((PATCH + 1))"
+            fi
+          fi
           if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::apps/desktop/package.json has no version like 1.2.3 ($VERSION)"
             exit 1
@@ -310,7 +319,7 @@ jobs:
         with:
           bun-version-file: package.json
 
-      # Install both arm64 and x64 darwin optional deps so @koromix/koffi-darwin-x64 sits alongside arm64 in the universal app.
+      # Install both arm64 and x64 darwin optional deps so @koromix/koffi-darwin-x64 sits alongside arm64 when packing the x64 build on an arm64 runner.
       - run: bun install --frozen-lockfile --cpu="*"
 
       # Signing and notarization (Developer ID .p12 + App Store Connect API key) are optional (ADR 0036 §10): with all
@@ -382,50 +391,49 @@ jobs:
           } >> "$GITHUB_ENV"
           echo "apple=true" >> "$GITHUB_OUTPUT"
 
-      # The runner ships inside the app, one universal binary: `resources/binaries/agentes-runner` (electron-builder.yml
-      # puts it among the app's resources, in `bin`).
-      - name: Compile the runner
+      # The runner ships inside each build: `resources/binaries/<arch>/agentes-runner` -> `bin/agentes-runner`
+      # (electron-builder.yml `mac.extraResources`).
+      - name: Compile the runners
         shell: bash
         run: |
-          mkdir -p "$BIN_DIR"
-          bun build --compile --target=bun-darwin-arm64 apps/server/runner/main.ts --outfile "$RUNNER_TEMP/runner-arm64"
-          bun build --compile --target=bun-darwin-x64 apps/server/runner/main.ts --outfile "$RUNNER_TEMP/runner-x64"
-          lipo -create -output "$BIN_DIR/agentes-runner" "$RUNNER_TEMP/runner-arm64" "$RUNNER_TEMP/runner-x64"
-          chmod +x "$BIN_DIR/agentes-runner"
-          lipo -info "$BIN_DIR/agentes-runner"
+          mkdir -p "$BIN_DIR/arm64" "$BIN_DIR/x64"
+          bun build --compile --target=bun-darwin-arm64 apps/server/runner/main.ts --outfile "$BIN_DIR/arm64/agentes-runner"
+          bun build --compile --target=bun-darwin-x64 apps/server/runner/main.ts --outfile "$BIN_DIR/x64/agentes-runner"
+          chmod +x "$BIN_DIR/arm64/agentes-runner" "$BIN_DIR/x64/agentes-runner"
+          file "$BIN_DIR/arm64/agentes-runner" "$BIN_DIR/x64/agentes-runner"
 
       # agent-browser ships next to the runner (ADR 0040): the pinned release, checked against the SHA-256 in
-      # machine-protocol.ts (the one source of the version and the hashes), lipo'd for the universal build.
+      # machine-protocol.ts (the one source of the version and the hashes), one per architecture.
       - name: Fetch agent-browser
         shell: bash
         run: |
           bun -e '
             import { AGENT_BROWSER_SHA256, AGENT_BROWSER_VERSION, agentBrowserAsset } from "./packages/adapters/src/machine-protocol.ts";
             for (const target of ["darwin-arm64", "darwin-x64"]) {
-              console.log([AGENT_BROWSER_VERSION, agentBrowserAsset(target), AGENT_BROWSER_SHA256[target]].join(" "));
+              console.log([target.replace("darwin-", ""), AGENT_BROWSER_VERSION, agentBrowserAsset(target), AGENT_BROWSER_SHA256[target]].join(" "));
             }
           ' > "$RUNNER_TEMP/agent-browser.txt"
-          while read -r AB_VERSION ASSET SHA; do
-            OUT="$RUNNER_TEMP/agent-browser-${ASSET##*-darwin-}"
+          while read -r ARCH AB_VERSION ASSET SHA; do
+            OUT="$BIN_DIR/$ARCH/agent-browser"
             curl -fsSL --retry 3 -o "$OUT" \
               "https://github.com/vercel-labs/agent-browser/releases/download/v$AB_VERSION/$ASSET"
             echo "$SHA  $OUT" | shasum -a 256 -c -
+            chmod +x "$OUT"
+            file "$OUT"
           done < "$RUNNER_TEMP/agent-browser.txt"
-          lipo -create -output "$BIN_DIR/agent-browser" "$RUNNER_TEMP"/agent-browser-*
-          chmod +x "$BIN_DIR/agent-browser"
-          lipo -info "$BIN_DIR/agent-browser"
 
       # agent-desktop and its macOS helper ship next to the runner (ADR 0258): pinned archive verified against SHA-256,
-      # lipo'd across arm64 + x64 for the universal app bundle.
+      # one per architecture.
       - name: Fetch agent-desktop
         shell: bash
         run: |
-          bun apps/desktop/scripts/fetch-agent-desktop.ts "$RUNNER_TEMP/ad-arm64" aarch64-apple-darwin
-          bun apps/desktop/scripts/fetch-agent-desktop.ts "$RUNNER_TEMP/ad-x64" x86_64-apple-darwin
-          for bin in agent-desktop agent-desktop-macos-helper; do
-            lipo -create -output "$BIN_DIR/$bin" "$RUNNER_TEMP/ad-arm64/$bin" "$RUNNER_TEMP/ad-x64/$bin"
-            chmod +x "$BIN_DIR/$bin"
-            lipo -info "$BIN_DIR/$bin"
+          bun apps/desktop/scripts/fetch-agent-desktop.ts "$BIN_DIR/arm64" aarch64-apple-darwin
+          bun apps/desktop/scripts/fetch-agent-desktop.ts "$BIN_DIR/x64" x86_64-apple-darwin
+          for arch in arm64 x64; do
+            for bin in agent-desktop agent-desktop-macos-helper; do
+              chmod +x "$BIN_DIR/$arch/$bin"
+              file "$BIN_DIR/$arch/$bin"
+            done
           done
 
       # The server's files (the `server` job), among the app's resources (electron-builder.yml).
@@ -441,6 +449,19 @@ jobs:
           test -s apps/desktop/resources/native/web/index.html
           test -d apps/desktop/resources/native/licenses/npm
 
+      - name: Stamp build version
+        shell: bash
+        run: |
+          bun -e '
+            import { readFileSync, writeFileSync } from "node:fs";
+            const p = "apps/desktop/package.json";
+            const raw = readFileSync(p, "utf8");
+            const current = (JSON.parse(raw) as { version: string }).version;
+            if (current !== process.env.VERSION) {
+              writeFileSync(p, raw.replace(`"version": "${current}"`, `"version": "${process.env.VERSION}"`));
+            }
+          '
+
       - name: Icons and the .dmg's background
         working-directory: apps/desktop
         run: |
@@ -451,7 +472,7 @@ jobs:
       # Electron's own binary (the package manager doesn't run its install step), the app's three builds, the
       # preloads run the way the sandbox will, then the package. The disk may keep an older build's files:
       # only this build's may be there.
-      - name: Build the app (universal, signed, notarized)
+      - name: Build the app (arm64 and x64, signed, notarized)
         if: ${{ steps.signing.outputs.apple == 'true' }}
         working-directory: apps/desktop
         shell: bash
@@ -460,7 +481,7 @@ jobs:
           bun scripts/install-electron.ts
           bun run build
           bun run verify:preload
-          ./node_modules/.bin/electron-builder --mac --universal --publish never
+          ./node_modules/.bin/electron-builder --mac --arm64 --x64 --publish never
 
       # Own code-signing certificate (apps/desktop/scripts/self-signed-cert.sh): keeps a fixed designated requirement so
       # macOS privacy grants survive app updates when Developer ID secrets aren't configured.
@@ -487,7 +508,7 @@ jobs:
             echo "__DOUGBOT_CSC_EOF__"
           } >> "$GITHUB_ENV"
 
-      - name: Build the app (universal, self-signed)
+      - name: Build the app (arm64 and x64, self-signed)
         if: ${{ steps.signing.outputs.selfsigned == 'true' }}
         working-directory: apps/desktop
         shell: bash
@@ -496,12 +517,12 @@ jobs:
           bun scripts/install-electron.ts
           bun run build
           bun run verify:preload
-          ./node_modules/.bin/electron-builder --mac --universal --publish never -c.mac.hardenedRuntime=false
+          ./node_modules/.bin/electron-builder --mac --arm64 --x64 --publish never -c.mac.hardenedRuntime=false
 
       # No Apple secrets: no CSC_* or APPLE_* variables at all (an empty one still counts as set for the packager), an
       # ad-hoc signature, and no hardened runtime, which with an ad-hoc signature keeps Chromium's helper processes
       # from starting.
-      - name: Build the app (universal, ad-hoc signed)
+      - name: Build the app (arm64 and x64, ad-hoc signed)
         if: ${{ steps.signing.outputs.apple != 'true' && steps.signing.outputs.selfsigned != 'true' }}
         working-directory: apps/desktop
         shell: bash
@@ -512,7 +533,7 @@ jobs:
           bun scripts/install-electron.ts
           bun run build
           bun run verify:preload
-          ./node_modules/.bin/electron-builder --mac --universal --publish never \
+          ./node_modules/.bin/electron-builder --mac --arm64 --x64 --publish never \
             -c.mac.identity=- -c.mac.hardenedRuntime=false
 
       - name: Check the signature and the notarization
@@ -521,79 +542,106 @@ jobs:
           APPLE: ${{ steps.signing.outputs.apple }}
           SELF_SIGNED: ${{ steps.signing.outputs.selfsigned }}
         run: |
-          APP=$(ls -d apps/desktop/release/mac-universal/*.app | head -1)
-          RES="$APP/Contents/Resources"
-          codesign --verify --deep --strict --verbose=2 "$APP"
-          codesign --verify --strict --verbose=2 "$RES/bin/agentes-runner"
-          codesign --verify --strict --verbose=2 "$RES/bin/agent-browser"
-          codesign --verify --strict --verbose=2 "$RES/bin/agent-desktop"
-          codesign --verify --strict --verbose=2 "$RES/bin/agent-desktop-macos-helper"
-          "$RES/bin/agent-browser" --version
-          "$RES/bin/agent-desktop" --version
-          test -s "$RES/licenses/agent-browser/LICENSE"
-          test -s "$RES/licenses/agent-desktop/LICENSE"
-          test -s "$RES/licenses/bun/LICENSE.md"
-          test -s "$RES/LICENSE"
-          test -s "$RES/NOTICE"
-          test -s "$RES/server/native.js"
-          test -s "$RES/server/node_modules/@electric-sql/pglite/package.json"
-          test -s "$RES/server/node_modules/@electric-sql/pglite-pgvector/package.json"
-          test -s "$RES/server/node_modules/@electric-sql/pglite-tools/package.json"
-          test -s "$RES/server/node_modules/libpg-query/package.json"
-          test -s "$RES/server/node_modules/@resvg/resvg-wasm/package.json"
-          test -s "$RES/web/index.html"
-          test -s "$RES/icons/tray/idle.png"
-          test -s "$RES/app.asar"
-          test -s "$RES/app.asar.unpacked/node_modules/@koromix/koffi-darwin-arm64/darwin_arm64/koffi.node"
-          test -s "$RES/app.asar.unpacked/node_modules/@koromix/koffi-darwin-x64/darwin_x64/koffi.node"
-          # The Mac's own words for the system's dialogs, one folder per language.
-          test -s "$RES/pt-BR.lproj/InfoPlist.strings"
-          if [ "$APPLE" != "true" ]; then
-            if [ "$SELF_SIGNED" = "true" ]; then
-              codesign -dv "$APP" 2>&1 | grep -q '^Authority=DougBot Signing$'
-              echo "::notice::Signed with our certificate: not notarized, the first open asks for Open Anyway"
-            else
-              codesign -dv "$APP" 2>&1 | grep -q '^Signature=adhoc$'
-              echo "::notice::Ad-hoc signed: no notarization, the first open asks for Open Anyway"
+          for spec in arm64:mac-arm64:arm64 x64:mac:x86_64; do
+            arch=${spec%%:*}
+            rest=${spec#*:}
+            dir=${rest%%:*}
+            macho=${rest#*:}
+            APP=$(ls -d "apps/desktop/release/${dir}"/*.app | head -1)
+            RES="$APP/Contents/Resources"
+            codesign --verify --deep --strict --verbose=2 "$APP"
+            codesign --verify --strict --verbose=2 "$RES/bin/agentes-runner"
+            codesign --verify --strict --verbose=2 "$RES/bin/agent-browser"
+            codesign --verify --strict --verbose=2 "$RES/bin/agent-desktop"
+            codesign --verify --strict --verbose=2 "$RES/bin/agent-desktop-macos-helper"
+            for bin in agentes-runner agent-browser agent-desktop agent-desktop-macos-helper; do
+              [ "$(lipo -archs "$RES/bin/$bin")" = "$macho" ] \
+                || { echo "::error::$arch $bin expected arch $macho, got $(lipo -archs "$RES/bin/$bin")"; exit 1; }
+            done
+            if [ "$arch" = arm64 ]; then
+              "$RES/bin/agent-browser" --version
+              "$RES/bin/agent-desktop" --version
             fi
-            exit 0
-          fi
-          # Apple may take a moment to hand out the ticket after accepting the notarization, and the build's
-          # own stapling then gives up quietly (0.5.4): staple again for a few minutes before checking. The
-          # .dmg and the update keep the app as built; without a ticket, the Mac checks it online.
-          for attempt in 1 2 3 4 5 6; do
-            if xcrun stapler validate "$APP" > /dev/null 2>&1; then break; fi
-            xcrun stapler staple "$APP" || sleep 30
+            test -s "$RES/licenses/agent-browser/LICENSE"
+            test -s "$RES/licenses/agent-desktop/LICENSE"
+            test -s "$RES/licenses/bun/LICENSE.md"
+            test -s "$RES/LICENSE"
+            test -s "$RES/NOTICE"
+            test -s "$RES/server/native.js"
+            test -s "$RES/server/node_modules/@electric-sql/pglite/package.json"
+            test -s "$RES/server/node_modules/@electric-sql/pglite-pgvector/package.json"
+            test -s "$RES/server/node_modules/@electric-sql/pglite-tools/package.json"
+            test -s "$RES/server/node_modules/libpg-query/package.json"
+            test -s "$RES/server/node_modules/@resvg/resvg-wasm/package.json"
+            test -s "$RES/web/index.html"
+            test -z "$(find "$RES/web" \( -name '*.gz' -o -name '*.br' -o -name '*.zst' \) -print -quit)"
+            test -s "$RES/icons/tray/idle.png"
+            test -s "$RES/app.asar"
+            test -s "$RES/app.asar.unpacked/node_modules/@koromix/koffi-darwin-${arch}/darwin_${arch}/koffi.node"
+            # The Mac's own words for the system's dialogs, one folder per language.
+            test -s "$RES/pt-BR.lproj/InfoPlist.strings"
+            if [ "$APPLE" != "true" ]; then
+              if [ "$SELF_SIGNED" = "true" ]; then
+                codesign -dv "$APP" 2>&1 | grep -q '^Authority=DougBot Signing$'
+                echo "::notice::Signed with our certificate ($arch): not notarized, the first open asks for Open Anyway"
+              else
+                codesign -dv "$APP" 2>&1 | grep -q '^Signature=adhoc$'
+                echo "::notice::Ad-hoc signed ($arch): no notarization, the first open asks for Open Anyway"
+              fi
+              continue
+            fi
+            # Apple may take a moment to hand out the ticket after accepting the notarization, and the build's
+            # own stapling then gives up quietly (0.5.4): staple again for a few minutes before checking. The
+            # .dmg and the update keep the app as built; without a ticket, the Mac checks it online.
+            for attempt in 1 2 3 4 5 6; do
+              if xcrun stapler validate "$APP" > /dev/null 2>&1; then break; fi
+              xcrun stapler staple "$APP" || sleep 30
+            done
+            xcrun stapler validate "$APP"
+            spctl --assess --type execute --verbose=4 "$APP"
           done
-          xcrun stapler validate "$APP"
-          spctl --assess --type execute --verbose=4 "$APP"
+          ARM_APP=$(ls -d apps/desktop/release/mac-arm64/*.app | head -1)
+          X64_APP=$(ls -d apps/desktop/release/mac/*.app | head -1)
+          ! cmp -s "$ARM_APP/Contents/Resources/bin/agentes-runner" "$X64_APP/Contents/Resources/bin/agentes-runner"
 
       # The .dmg is a file of its own: Gatekeeper's check of a downloaded .dmg (`spctl --assess --type open`)
       # rejects it without a ticket of its own. Validate if electron-builder already stapled it; otherwise submit
-      # it to notarization, staple with retries, and check with spctl.
+      # both to notarization in parallel, staple with retries, and check with spctl.
       - name: Notarize and staple the .dmg
         if: ${{ steps.signing.outputs.apple == 'true' }}
         shell: bash
         run: |
-          DMG="apps/desktop/release/DougBot_${VERSION}_universal.dmg"
-          codesign --verify --strict --verbose=2 "$DMG"
-          if ! xcrun stapler validate "$DMG" > /dev/null 2>&1; then
-            xcrun notarytool submit "$DMG" --key "$APPLE_API_KEY" --key-id "$APPLE_API_KEY_ID" \
-              --issuer "$APPLE_API_ISSUER" --wait --timeout 30m
+          for arch in arm64 x64; do
+            codesign --verify --strict --verbose=2 "apps/desktop/release/DougBot_${VERSION}_${arch}.dmg"
+          done
+          PIDS=()
+          for arch in arm64 x64; do
+            DMG="apps/desktop/release/DougBot_${VERSION}_${arch}.dmg"
+            if ! xcrun stapler validate "$DMG" > /dev/null 2>&1; then
+              xcrun notarytool submit "$DMG" --key "$APPLE_API_KEY" --key-id "$APPLE_API_KEY_ID" \
+                --issuer "$APPLE_API_ISSUER" --wait --timeout 30m &
+              PIDS+=("$!")
+            fi
+          done
+          for pid in "${PIDS[@]}"; do
+            wait "$pid"
+          done
+          for arch in arm64 x64; do
+            DMG="apps/desktop/release/DougBot_${VERSION}_${arch}.dmg"
             for attempt in 1 2 3 4 5 6; do
               if xcrun stapler validate "$DMG" > /dev/null 2>&1; then break; fi
               xcrun stapler staple "$DMG" || sleep 30
             done
-          fi
-          xcrun stapler validate "$DMG"
-          spctl --assess --type open --context context:primary-signature --verbose=4 "$DMG"
+            xcrun stapler validate "$DMG"
+            spctl --assess --type open --context context:primary-signature --verbose=4 "$DMG"
+          done
 
       # The app opens for real (the Mac runner has a screen): the main window on a server of its own, its cover, its six
       # calls, reload cycle, and native macOS IPC.
       - name: Open the app once
         shell: bash
         run: |
-          APP=$(ls -d apps/desktop/release/mac-universal/*.app | head -1)
+          APP=$(ls -d apps/desktop/release/mac-arm64/*.app | head -1)
           if ! bun apps/desktop/scripts/smoke-boot.ts "$APP/Contents/MacOS/DougBot"; then
             echo "::group::macOS DiagnosticReports (if any)"
             ls -lt "$HOME/Library/Logs/DiagnosticReports"/DougBot* 2>/dev/null | head -5 || true
@@ -604,17 +652,17 @@ jobs:
           fi
 
       # A person's first sign-in, end to end (apps/desktop/scripts/login-check.ts): the server that ships INSIDE the
-      # packaged app runs here (the universal runner as Bun, without Bun global cache), the app opens on it, signs in
+      # packaged app runs here (the arm64 runner as Bun, without Bun global cache), the app opens on it, signs in
       # through the real page, quits and opens again still signed in.
       - name: Sign in through the app, quit, open again
         shell: bash
         run: |
-          APP=$(ls -d apps/desktop/release/mac-universal/*.app | head -1)
+          APP=$(ls -d apps/desktop/release/mac-arm64/*.app | head -1)
           RES="$APP/Contents/Resources"
           bun apps/desktop/scripts/login-check.ts "$RES/bin/agentes-runner" "$RES" "$APP/Contents/MacOS/DougBot"
 
       # The bridge for the Tauri app (docs/adr/doug-0104-desktop-electron.md, "Self-update"): an installed Tauri app
-      # takes `DougBot_<v>_universal.app.tar.gz`, signed with the updater key, and swaps its own .app for the one inside
+      # takes `DougBot_<v>_{arm64,x64}.app.tar.gz`, signed with the updater key, and swaps its own .app for the one inside
       # it (one root folder, which it renames to its own; symlinks and modes kept; no AppleDouble files). It is the
       # app as built, signed, notarized and stapled above. Before it is signed, the check unpacks it the way the
       # Tauri updater does (the root dropped) and holds the result to what a person's Mac would: the same files, a valid
@@ -627,49 +675,75 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           REQUIRE_SIGNING: ${{ inputs.release != 'none' && '1' || '0' }}
         run: |
-          APP=$(ls -d apps/desktop/release/mac-universal/*.app | head -1)
-          NAME="DougBot_${VERSION}_universal.app.tar.gz"
-          mkdir -p out
-          (cd "$(dirname "$APP")" && COPYFILE_DISABLE=1 tar --no-xattrs -czf "$GITHUB_WORKSPACE/out/$NAME" "$(basename "$APP")")
-          ROOTS=$(tar -tzf "out/$NAME" | awk -F/ '{print $1}' | sort -u)
-          [ "$ROOTS" = "$(basename "$APP")" ] || { echo "::error::The archive needs one root, the .app: $ROOTS"; exit 1; }
-          if tar -tzf "out/$NAME" | grep -q '/\._'; then echo "::error::AppleDouble files in the archive"; exit 1; fi
-          X=$(mktemp -d)
-          mkdir "$X/DougBot.app"
-          tar -xzf "out/$NAME" -C "$X/DougBot.app" --strip-components=1
-          chmod 755 "$X/DougBot.app"
-          diff -rq "$APP" "$X/DougBot.app"
-          codesign --verify --deep --strict --verbose=2 "$X/DougBot.app"
-          if [ "$APPLE" = "true" ]; then
-            xcrun stapler validate "$X/DougBot.app"
-            spctl --assess --type execute --verbose=4 "$X/DougBot.app"
-          fi
-          bun apps/desktop/scripts/smoke-boot.ts "$X/DougBot.app/Contents/MacOS/DougBot"
-          bash apps/desktop/scripts/bridge-sign.sh "out/$NAME"
+          for spec in arm64:mac-arm64 x64:mac; do
+            arch=${spec%%:*}
+            dir=${spec#*:}
+            APP=$(ls -d "apps/desktop/release/${dir}"/*.app | head -1)
+            NAME="DougBot_${VERSION}_${arch}.app.tar.gz"
+            mkdir -p out
+            (cd "$(dirname "$APP")" && COPYFILE_DISABLE=1 tar --no-xattrs -czf "$GITHUB_WORKSPACE/out/$NAME" "$(basename "$APP")")
+            ROOTS=$(tar -tzf "out/$NAME" | awk -F/ '{print $1}' | sort -u)
+            [ "$ROOTS" = "$(basename "$APP")" ] || { echo "::error::The archive needs one root, the .app: $ROOTS"; exit 1; }
+            if tar -tzf "out/$NAME" | grep -q '/\._'; then echo "::error::AppleDouble files in the archive"; exit 1; fi
+            X=$(mktemp -d)
+            mkdir "$X/DougBot.app"
+            tar -xzf "out/$NAME" -C "$X/DougBot.app" --strip-components=1
+            chmod 755 "$X/DougBot.app"
+            diff -rq "$APP" "$X/DougBot.app"
+            codesign --verify --deep --strict --verbose=2 "$X/DougBot.app"
+            if [ "$APPLE" = "true" ]; then
+              xcrun stapler validate "$X/DougBot.app"
+              spctl --assess --type execute --verbose=4 "$X/DougBot.app"
+            fi
+            if [ "$arch" = arm64 ]; then
+              bun apps/desktop/scripts/smoke-boot.ts "$X/DougBot.app/Contents/MacOS/DougBot"
+            fi
+            rm -rf "$X"
+            bash apps/desktop/scripts/bridge-sign.sh "out/$NAME"
+          done
 
-      - name: Name the build files and the checksum
+      - name: Name the build files and the checksums
         shell: bash
         run: |
           DIR=apps/desktop/release
           mkdir -p out
-          NAME="DougBot_${VERSION}_universal.dmg"
-          test -s "$DIR/$NAME" || { echo "::error::No $NAME in $DIR"; ls -l "$DIR"; exit 1; }
-          # The feed (`latest-mac.yml`) names the .zip the app updates itself from, and both builds' block maps.
-          for f in "$NAME" "$NAME.blockmap" "DougBot_${VERSION}_universal.zip" "DougBot_${VERSION}_universal.zip.blockmap" latest-mac.yml; do
-            test -s "$DIR/$f" || { echo "::error::No $f in $DIR"; ls -l "$DIR"; exit 1; }
-            cp "$DIR/$f" out/
+          cp "$DIR/latest-mac.yml" out/
+          for arch in arm64 x64; do
+            NAME="DougBot_${VERSION}_${arch}.dmg"
+            test -s "$DIR/$NAME" || { echo "::error::No $NAME in $DIR"; ls -l "$DIR"; exit 1; }
+            # The feed (`latest-mac.yml`) names the .zip the app updates itself from, and both builds' block maps.
+            for f in "$NAME" "$NAME.blockmap" "DougBot_${VERSION}_${arch}.zip" "DougBot_${VERSION}_${arch}.zip.blockmap"; do
+              test -s "$DIR/$f" || { echo "::error::No $f in $DIR"; ls -l "$DIR"; exit 1; }
+              cp "$DIR/$f" out/
+            done
+            grep -q "DougBot_${VERSION}_${arch}.zip" out/latest-mac.yml
+            # Stapling changed the .dmg after electron-builder wrote its digest: the feed says the one a person downloads.
+            bun apps/desktop/scripts/refresh-feed.ts out/latest-mac.yml out "$NAME"
+            (cd out && shasum -a 256 "$NAME" > "$NAME.sha256")
           done
-          grep -q "DougBot_${VERSION}_universal.zip" out/latest-mac.yml
-          # Stapling changed the .dmg after electron-builder wrote its digest: the feed says the one a person downloads.
-          bun apps/desktop/scripts/refresh-feed.ts out/latest-mac.yml out "$NAME"
-          (cd out && shasum -a 256 "$NAME" > "$NAME.sha256")
           bun apps/desktop/scripts/check-feed.ts out/latest-mac.yml out "$VERSION"
           ls -l out
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: desktop-macos
-          path: out/*
+          name: desktop-macos-arm64
+          path: |
+            out/DougBot_*_arm64.*
+            out/latest-mac.yml
+          retention-days: 14
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-macos-x64
+          path: out/DougBot_*_x64.*
+          retention-days: 14
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ inputs.release == 'none' }}
+        with:
+          name: desktop-macos-arm64-dmg
+          path: out/DougBot_*_arm64.dmg
+          compression-level: 0
           retention-days: 14
 
   windows:
@@ -736,6 +810,19 @@ jobs:
           test -s apps/desktop/resources/native/server/native.js
           test -s apps/desktop/resources/native/web/index.html
           test -d apps/desktop/resources/native/licenses/npm
+
+      - name: Stamp build version
+        shell: bash
+        run: |
+          bun -e '
+            import { readFileSync, writeFileSync } from "node:fs";
+            const p = "apps/desktop/package.json";
+            const raw = readFileSync(p, "utf8");
+            const current = (JSON.parse(raw) as { version: string }).version;
+            if (current !== process.env.VERSION) {
+              writeFileSync(p, raw.replace(`"version": "${current}"`, `"version": "${process.env.VERSION}"`));
+            }
+          '
 
       - name: Icons and the installer's pictures
         working-directory: apps/desktop
@@ -979,9 +1066,23 @@ jobs:
           test -d apps/desktop/resources/native/licenses/npm
 
       # The server here as the app runs it on Linux: it answers, and it stops when its stdin closes.
+      # The server here as the app runs it on Linux: it answers, and it stops when its stdin closes.
       - name: Run the server here once
         shell: bash
         run: bun apps/desktop/scripts/server-smoke.ts "$BIN_DIR/agentes-runner" apps/desktop/resources/native
+
+      - name: Stamp build version
+        shell: bash
+        run: |
+          bun -e '
+            import { readFileSync, writeFileSync } from "node:fs";
+            const p = "apps/desktop/package.json";
+            const raw = readFileSync(p, "utf8");
+            const current = (JSON.parse(raw) as { version: string }).version;
+            if (current !== process.env.VERSION) {
+              writeFileSync(p, raw.replace(`"version": "${current}"`, `"version": "${process.env.VERSION}"`));
+            }
+          '
 
       - name: Icons
         working-directory: apps/desktop
@@ -1165,7 +1266,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: out
-          pattern: desktop-{macos,windows,linux-x64,linux-arm64}
+          pattern: desktop-{macos-arm64,macos-x64,windows,linux-x64,linux-arm64}
           merge-multiple: true
 
       - name: Publish the release

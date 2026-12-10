@@ -13,7 +13,7 @@ import type { ServerWorkspaces } from "../shared/types";
 import { goodId } from "./ids";
 import { register } from "./ipc";
 import { mainFocused } from "./main-ref";
-import { exists } from "./notch";
+import { exists, setOnLoaded } from "./notch";
 import * as servers from "./servers";
 import { emitTo } from "./windows";
 import { withSession } from "./workspaces";
@@ -22,6 +22,12 @@ import { withSession } from "./workspaces";
 export const MESSAGE_EVENT = "notch-message";
 /** The note's notification was read elsewhere (the chat, the phone, the inbox): the notch lets it go, as the lab's island does with a read reply. Carries the notification's id. */
 export const READ_EVENT = "notch-message-read";
+/** Live active runs reported by open server windows (Cloud or remote servers) so the notch stays current even without a local runner. */
+export const WORKING_EVENT = "notch-working";
+/** Talkable workspace bots reported by open server windows for the notch's rollover launcher. */
+export const AGENTS_EVENT = "notch-agents";
+const MAX_WORKING = 3;
+export const MAX_ROSTER_AGENTS = 24;
 /** A reply's length (the server's own limit is the one people are told). */
 export const REPLY_MAX = 4000;
 /** What the island shows of the message. */
@@ -45,6 +51,30 @@ export interface IslandApproval {
   title?: string;
 }
 
+/** A question waiting for the person on the island, with its quick-pick options. */
+export interface IslandQuestion {
+  id: string;
+  suggestions: string[];
+}
+
+/** A live agent run reported by an open server window. */
+export interface IslandWorkingAgent {
+  server: string;
+  orgId: string;
+  runId: string;
+  agent: IslandAgent;
+  task: string;
+  link: string;
+}
+
+/** A talkable bot reported by an open server window for the notch's idle rollover launcher. */
+export interface IslandRosterAgent {
+  server: string;
+  orgId: string;
+  agent: IslandAgent;
+  link: string;
+}
+
 /** One notification for the island. */
 export interface IslandMessage {
   server: string;
@@ -65,6 +95,7 @@ export interface IslandMessage {
   link: string;
   unread: number;
   approval?: IslandApproval;
+  question?: IslandQuestion;
 }
 
 type Json = Record<string, unknown>;
@@ -155,6 +186,19 @@ export function pick(
     if (!link) continue;
     const channelId = mode === "message" ? idOf(source.channelId) : null;
     const approvalId = mode === "approval" ? idOf(source.approvalId) : null;
+    const questionId = mode === "question" ? idOf(source.questionId) : null;
+    const rawSuggestions = mode === "question" && Array.isArray(latest.suggestions) ? latest.suggestions : [];
+    const suggestions: string[] = [];
+    const seenSuggestions = new Set<string>();
+    for (const entry of rawSuggestions) {
+      const choice = text(entry);
+      if (!choice) continue;
+      const clean = take(choice, 160);
+      if (seenSuggestions.has(clean)) continue;
+      seenSuggestions.add(clean);
+      suggestions.push(clean);
+      if (suggestions.length >= 8) break;
+    }
     const label = text(source.label);
     const thread = channelId ? idOf(source.threadId) : null;
     const message: IslandMessage = {
@@ -172,6 +216,7 @@ export function pick(
       link,
       unread,
       ...(approvalId ? { approval: { id: approvalId, routine: false } } : {}),
+      ...(questionId ? { question: { id: questionId, suggestions } } : {}),
     };
     // ISO times sort as text.
     if (best === null || at > best.at) best = { at, message };
@@ -310,6 +355,156 @@ export async function tell(before: readonly ServerWorkspaces[], after: readonly 
   show(newest);
 }
 
+/** Drops a notification immediately when read or resolved in an open server window. */
+export function markRead(id: string): void {
+  if (shown?.id === id) shown = null;
+  if (exists()) emitTo("notch", READ_EVENT, id);
+}
+
+const workingByServer = new Map<string, IslandWorkingAgent[]>();
+let lastWorkingSig = "";
+const agentsByServer = new Map<string, IslandRosterAgent[]>();
+let lastAgentsSig = "";
+
+function readAgentEntry(entry: Json): { agentId: string; name: string; link: string; appearance?: Json } | null {
+  const agentId = idOf(entry.agentId);
+  const name = text(entry.name);
+  const link = text(entry.link);
+  if (!agentId || !name || !link) return null;
+  return {
+    agentId,
+    name,
+    link,
+    ...(isRecord(entry.appearance) ? { appearance: entry.appearance } : {}),
+  };
+}
+
+export function workingFromPage(server: string, request: Json): IslandWorkingAgent[] {
+  const orgId = idOf(request.orgId);
+  const list = Array.isArray(request.agents) ? request.agents : null;
+  if (!orgId || !list) return [];
+  const out: IslandWorkingAgent[] = [];
+  const seen = new Set<string>();
+  for (const entry of list) {
+    if (!isRecord(entry)) continue;
+    const runId = idOf(entry.runId);
+    const parsed = readAgentEntry(entry);
+    if (!runId || !parsed || seen.has(parsed.agentId)) continue;
+    seen.add(parsed.agentId);
+    const task = text(entry.task);
+    out.push({
+      server,
+      orgId,
+      runId,
+      agent: {
+        id: parsed.agentId,
+        name: take(parsed.name, 80),
+        ...(parsed.appearance ? { look: parsed.appearance } : {}),
+      },
+      task: task ? take(task, 160) : "",
+      link: take(parsed.link, 400),
+    });
+    if (out.length >= MAX_WORKING) break;
+  }
+  return out;
+}
+
+export function agentsFromPage(server: string, request: Json): IslandRosterAgent[] {
+  const orgId = idOf(request.orgId);
+  const list = Array.isArray(request.agents) ? request.agents : null;
+  if (!orgId || !list) return [];
+  const out: IslandRosterAgent[] = [];
+  const seen = new Set<string>();
+  for (const entry of list) {
+    if (!isRecord(entry)) continue;
+    const parsed = readAgentEntry(entry);
+    if (!parsed || seen.has(parsed.agentId)) continue;
+    seen.add(parsed.agentId);
+    out.push({
+      server,
+      orgId,
+      agent: {
+        id: parsed.agentId,
+        name: take(parsed.name, 80),
+        ...(parsed.appearance ? { look: parsed.appearance } : {}),
+      },
+      link: take(parsed.link, 400),
+    });
+    if (out.length >= MAX_ROSTER_AGENTS) break;
+  }
+  return out;
+}
+
+export function currentWorking(): IslandWorkingAgent[] {
+  const merged: IslandWorkingAgent[] = [];
+  const seen = new Set<string>();
+  for (const items of workingByServer.values()) {
+    for (const item of items) {
+      const key = `${item.server}:${item.orgId}:${item.agent.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      merged.push(item);
+      if (merged.length >= MAX_WORKING) return merged;
+    }
+  }
+  return merged;
+}
+
+export function currentAgents(): IslandRosterAgent[] {
+  const merged: IslandRosterAgent[] = [];
+  const seen = new Set<string>();
+  for (const items of agentsByServer.values()) {
+    for (const item of items) {
+      const key = `${item.server}:${item.orgId}:${item.agent.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      merged.push(item);
+      if (merged.length >= MAX_ROSTER_AGENTS) return merged;
+    }
+  }
+  return merged;
+}
+
+export function pushWorking(force = false): void {
+  if (!exists()) return;
+  const merged = currentWorking();
+  const sig = JSON.stringify(merged);
+  if (!force && sig === lastWorkingSig) return;
+  lastWorkingSig = sig;
+  emitTo("notch", WORKING_EVENT, merged);
+}
+
+export function pushAgents(force = false): void {
+  if (!exists()) return;
+  const merged = currentAgents();
+  const sig = JSON.stringify(merged);
+  if (!force && sig === lastAgentsSig) return;
+  lastAgentsSig = sig;
+  emitTo("notch", AGENTS_EVENT, merged);
+}
+
+export function setWorkingFromPage(server: string, items: IslandWorkingAgent[]): void {
+  if (items.length === 0) workingByServer.delete(server);
+  else workingByServer.set(server, items);
+  pushWorking();
+}
+
+export function clearWorking(server: string): void {
+  if (!workingByServer.delete(server)) return;
+  pushWorking();
+}
+
+export function setAgentsFromPage(server: string, items: IslandRosterAgent[]): void {
+  if (items.length === 0) agentsByServer.delete(server);
+  else agentsByServer.set(server, items);
+  pushAgents();
+}
+
+export function clearAgents(server: string): void {
+  if (!agentsByServer.delete(server)) return;
+  pushAgents();
+}
+
 /** `fromPage`'s message, shown at once (an approval's facts and a missing name read first). Off the caller's way. */
 export function tellFromPage(message: IslandMessage): void {
   if (!listening()) return;
@@ -391,6 +586,34 @@ export async function reply(
   if (answer.status < 200 || answer.status >= 300) throw `status ${answer.status}`;
 }
 
+/** The JSON body of a question answer from the island: either a quick choice or typed text. */
+export function answerBody(words: string, choice: boolean): string {
+  const trimmed = words.trim();
+  if (trimmed === "" || Array.from(trimmed).length > REPLY_MAX) throw "bad_answer";
+  return choice ? JSON.stringify({ choice: take(trimmed, 200) }) : JSON.stringify({ text: trimmed });
+}
+
+/** Answers an agent's pending question directly from the notch using the server window's session. */
+export async function answer(
+  server: string,
+  orgId: string,
+  questionId: string,
+  words: string,
+  choice: boolean,
+): Promise<void> {
+  if (!goodId(orgId) || !goodId(questionId)) throw "bad_question";
+  const body = answerBody(words, choice);
+  const res = await withSession(server, "POST", `/api/app/organizations/${orgId}/questions/${questionId}/answer`, body);
+  if (res.status < 200 || res.status >= 300) throw `status ${res.status}`;
+}
+
+/** Stops an active agent run directly from the notch using the server window's session. */
+export async function stopRun(server: string, orgId: string, runId: string): Promise<void> {
+  if (!goodId(orgId) || !goodId(runId)) throw "bad_run";
+  const res = await withSession(server, "POST", `/api/app/organizations/${orgId}/runs/${runId}/cancel`, "{}");
+  if (res.status < 200 || res.status >= 300) throw `status ${res.status}`;
+}
+
 /** Registers the island's commands, which answer the notch alone. `open` takes the main window to a conversation; `openApp` brings DougBot forward when the idle notch is clicked. */
 export function registerCommands(
   open: (url: URL) => Promise<void>,
@@ -398,6 +621,10 @@ export function registerCommands(
 ): void {
   const only = ["notch"] as const;
   const str = (value: unknown): string => (typeof value === "string" ? value : "");
+  setOnLoaded(() => {
+    pushWorking(true);
+    pushAgents(true);
+  });
   register(
     "notch_decide",
     (args) => decide(str(args.server), str(args.orgId), str(args.approvalId), args.approve === true),
@@ -416,6 +643,12 @@ export function registerCommands(
     only,
   );
   register(
+    "notch_answer",
+    (args) => answer(str(args.server), str(args.orgId), str(args.questionId), str(args.text), args.choice === true),
+    only,
+  );
+  register("notch_stop_run", (args) => stopRun(str(args.server), str(args.orgId), str(args.runId)), only);
+  register(
     "notch_open",
     async (args) => {
       const url = openUrl(servers.get().servers, str(args.server), str(args.link));
@@ -431,4 +664,8 @@ export function registerCommands(
 export function resetIsland(): void {
   TOLD.length = 0;
   shown = null;
+  workingByServer.clear();
+  lastWorkingSig = "";
+  agentsByServer.clear();
+  lastAgentsSig = "";
 }

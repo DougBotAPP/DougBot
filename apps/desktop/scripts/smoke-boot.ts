@@ -424,8 +424,12 @@ console.log("a server chosen: the main window, its cover and its six calls");
         (await pages(run.port)).some((p) => p.url.startsWith(origin)),
         "a page can't send the window to a file",
       );
-      const hasPopover = (await pages(run.port)).some((p) => p.url === APP_PAGE);
-      check(hasPopover, "the popover was made (hidden) for the bridge");
+      const hasPopover = await waitFor(
+        "the popover was made (hidden) for the bridge",
+        async () => ((await pages(run.port)).some((p) => p.url === APP_PAGE) ? true : null),
+        8_000,
+      );
+      check(hasPopover === true, "the popover was made (hidden) for the bridge");
     }
     const serverLog = `${run.log()}\n${readWindowLog(run.home)}`;
     check(

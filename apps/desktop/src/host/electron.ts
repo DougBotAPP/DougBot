@@ -20,6 +20,8 @@ import {
   type CompatMode,
   type Host,
   type IslandMessage,
+  type IslandRosterAgent,
+  type IslandWorkingAgent,
   type MenuAction,
   type NotchInfo,
   type RunnerInfo,
@@ -111,6 +113,7 @@ export function createElectronHost(): Host {
     setNotch: (on) => invoke<void>("notch_set", { on }),
     notchInfo: () => invoke<NotchInfo | null>("notch_info"),
     onNotchScreen: (cb) => subscribe<void>("notch://screen", () => cb()),
+    onNotchHoverReset: (cb) => subscribe<void>("notch://hover-reset", () => cb()),
     notchPlace: (width, height) => invoke<NotchInfo | null>("notch_place", { width, height }),
     notchHaptic: () => invoke<void>("notch_haptic"),
     notchInteractive: (interactive, keyboard = false, expanded = false) =>
@@ -118,6 +121,8 @@ export function createElectronHost(): Host {
     notchOpenApp: () => invoke<void>("notch_open_app"),
     onIslandMessage: (cb) => subscribe<IslandMessage>("notch-message", cb),
     onIslandRead: (cb) => subscribe<string>("notch-message-read", cb),
+    onIslandWorking: (cb) => subscribe<IslandWorkingAgent[]>("notch-working", cb),
+    onIslandAgents: (cb) => subscribe<IslandRosterAgent[]>("notch-agents", cb),
     islandReply: (m, text) =>
       invoke<void>("notch_reply", {
         server: m.server,
@@ -129,6 +134,9 @@ export function createElectronHost(): Host {
     islandDecide: (m, approvalId, approve) =>
       invoke<"decided" | "skipped">("notch_decide", { server: m.server, orgId: m.orgId, approvalId, approve }),
     islandOpen: (m) => invoke<void>("notch_open", { server: m.server, link: m.link }),
+    islandAnswer: (m, questionId, text, choice) =>
+      invoke<void>("notch_answer", { server: m.server, orgId: m.orgId, questionId, text, choice: choice === true }),
+    islandStopRun: (m) => invoke<void>("notch_stop_run", { server: m.server, orgId: m.orgId, runId: m.runId }),
     resize: (width, height) => Promise.resolve(shell.resize(width, height)),
     onThisMac: (cb) =>
       subscribe<{ id: number; request: ThisMacRequest }>("this-mac://request", (p) => cb(p.id, p.request)),

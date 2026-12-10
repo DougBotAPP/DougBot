@@ -13,7 +13,16 @@ import { formatTime, joinNames, relativeTime } from "@dougbot/client/lib/format"
 import { threadMessageCount, threadTitle } from "@dougbot/client/lib/threads";
 import { AvatarStack, Button, CountBadge, Icon, Popover } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { createContext, type ReactNode, useContext, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar, AgentSpinner } from "@/components/AgentAvatar";
 import { actorKey, useActors } from "@/components/actors";
@@ -217,23 +226,81 @@ export function ThreadLineBody({
   );
 }
 
+type ThreadReplyingStore = {
+  get: (messageId: string) => string;
+  subscribe: (listener: () => void) => () => void;
+};
+
+const ThreadReplyingContext = createContext<ThreadReplyingStore | null>(null);
+
 /**
- * Under a message in a channel (ADR 0214 / 0261), while its agents answer in a thread and no reply exists yet:
- * "Ada está respondendo na thread", opening the thread. Once a reply lands, the thread's own line takes its place.
+ * Single channel-wide `useStreams` subscription indexing replying agents per root `messageId` so timeline rows do
+ * not each hold an independent stream listener.
  */
-export function ThreadReplyingLine({ messageId, channelId }: { messageId: string; channelId: string }) {
+export function ThreadReplyingProvider({ channelId, children }: { channelId: string; children: ReactNode }) {
+  const replyingSignature = useStreams((s) => {
+    const runs = runsInChannel(s, channelId);
+    if (runs.length === 0) return "";
+    const byMsg = new Map<string, Set<string>>();
+    for (const r of runs) {
+      if (!r.threadId || !repliesUnder(r, r.threadId)) continue;
+      let set = byMsg.get(r.threadId);
+      if (!set) {
+        set = new Set();
+        byMsg.set(r.threadId, set);
+      }
+      set.add(r.agentId);
+    }
+    if (byMsg.size === 0) return "";
+    const entries: string[] = [];
+    for (const [msgId, set] of byMsg) entries.push(`${msgId}=${[...set].join(",")}`);
+    entries.sort();
+    return entries.join("\n");
+  });
+  const nextMap = useMemo(() => {
+    const map = new Map<string, string>();
+    if (!replyingSignature) return map;
+    for (const line of replyingSignature.split("\n")) {
+      const eq = line.indexOf("=");
+      if (eq > 0) map.set(line.slice(0, eq), line.slice(eq + 1));
+    }
+    return map;
+  }, [replyingSignature]);
+  const storeRef = useRef<{
+    current: Map<string, string>;
+    store: ThreadReplyingStore;
+    listeners: Set<() => void>;
+  } | null>(null);
+  if (!storeRef.current) {
+    const listeners = new Set<() => void>();
+    const container: { current: Map<string, string>; store: ThreadReplyingStore; listeners: Set<() => void> } = {
+      current: nextMap,
+      listeners,
+      store: {
+        get: (messageId) => container.current.get(messageId) ?? "",
+        subscribe: (listener) => {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+      },
+    };
+    storeRef.current = container;
+  } else {
+    storeRef.current.current = nextMap;
+  }
+  useLayoutEffect(() => {
+    const entry = storeRef.current;
+    if (!entry) return;
+    entry.current = nextMap;
+    for (const listener of entry.listeners) listener();
+  }, [nextMap]);
+  return <ThreadReplyingContext.Provider value={storeRef.current.store}>{children}</ThreadReplyingContext.Provider>;
+}
+
+function ThreadReplyingRow({ messageId, agentIds }: { messageId: string; agentIds: string }) {
   const { t } = useTranslation();
   const actors = useActors();
   const openId = useChannelThreadsView()?.open ?? null;
-  const agentIds = useStreams((s) =>
-    [
-      ...new Set(
-        runsInChannel(s, channelId)
-          .filter((r) => repliesUnder(r, messageId))
-          .map((r) => r.agentId),
-      ),
-    ].join(","),
-  );
   if (!agentIds) return null;
   const people = agentIds.split(",").map((id) => ({ type: "agent" as const, id }));
   return (
@@ -250,6 +317,38 @@ export function ThreadReplyingLine({ messageId, channelId }: { messageId: string
       />
     </OpenThread>
   );
+}
+
+function ThreadReplyingFromStore({ store, messageId }: { store: ThreadReplyingStore; messageId: string }) {
+  const agentIds = useSyncExternalStore(
+    store.subscribe,
+    () => store.get(messageId),
+    () => store.get(messageId),
+  );
+  return <ThreadReplyingRow messageId={messageId} agentIds={agentIds} />;
+}
+
+function ThreadReplyingFallback({ messageId, channelId }: { messageId: string; channelId: string }) {
+  const agentIds = useStreams((s) =>
+    [
+      ...new Set(
+        runsInChannel(s, channelId)
+          .filter((r) => repliesUnder(r, messageId))
+          .map((r) => r.agentId),
+      ),
+    ].join(","),
+  );
+  return <ThreadReplyingRow messageId={messageId} agentIds={agentIds} />;
+}
+
+/**
+ * Under a message in a channel (ADR 0214 / 0261), while its agents answer in a thread and no reply exists yet:
+ * "Ada está respondendo na thread", opening the thread. Once a reply lands, the thread's own line takes its place.
+ */
+export function ThreadReplyingLine({ messageId, channelId }: { messageId: string; channelId: string }) {
+  const store = useContext(ThreadReplyingContext);
+  if (store) return <ThreadReplyingFromStore store={store} messageId={messageId} />;
+  return <ThreadReplyingFallback messageId={messageId} channelId={channelId} />;
 }
 
 /**

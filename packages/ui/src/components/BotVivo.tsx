@@ -165,15 +165,20 @@ export function BotVivo({
   const vivo = useRef<AvatarVivo | null>(null);
   // The budget's word for this face; a face told what to be (`parado` given) stays out of it.
   const [tier, setTier] = useState<BotTier>(parado === undefined ? "parado" : parado ? "parado" : "vidro");
-  const budget = useRef<ReturnType<typeof joinBotBudget> | null>(null);
   const counted = parado === undefined;
+  const [tierSettled, setTierSettled] = useState(!counted);
+  const budget = useRef<ReturnType<typeof joinBotBudget> | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the priority follows below without leaving the count
   useLayoutEffect(() => {
     const el = box.current;
     if (!el || !counted) return;
-    const joined = joinBotBudget(el, prioridade, setTier);
+    const joined = joinBotBudget(el, prioridade, (nextTier) => {
+      setTier(nextTier);
+      setTierSettled(true);
+    });
     budget.current = joined;
     setTier(joined.tier);
+    setTierSettled(true);
     return () => {
       budget.current = null;
       joined.stop();
@@ -205,13 +210,14 @@ export function BotVivo({
     return onSight(setCurrentSight);
   }, []);
   const sightPaused = botVivoPaused(estado, currentSight);
+  const isDesktop = typeof document !== "undefined" && Boolean(document.documentElement.dataset.desktop);
   // Who it is is said by the face around it (`Avatar`'s label), once: the drawing itself is decoration.
   const opcoes: OpcoesDoAvatar = {
     ...opcoesDoBot(bot, classico),
     estado,
     // The budget's flat tier wins over the look's material (frames before looks); else the look's, else the caller's.
     material: now === "chapado" ? "chapado" : (bot.materialDoKit ?? material),
-    seguir: !sightPaused && (seguir ?? now === "vidro"),
+    seguir: !isDesktop && !sightPaused && (seguir ?? now === "vidro"),
     fundo,
     parado: still || sightPaused,
     rotulo: "",
@@ -244,9 +250,9 @@ export function BotVivo({
       data-vivo={still ? undefined : now}
     >
       {!live ? (
-        // Still past the page's living faces (or told so): the kit's picture of it in its material. Waiting to come
-        // alive: the SVG, which costs no drawing that is about to be thrown away.
-        still ? (
+        // Still past the page's living faces (or told so): the kit's picture of it in its material. Waiting for budget
+        // assignment or to come alive: light SVG (`BotFace`) so transient mounts never trigger wasted offscreen bakes.
+        still && tierSettled ? (
           <BotPortrait bot={bot} estado={estado} guess={guess} />
         ) : (
           <BotFace bot={bot} estado={estado === "pensando" ? "trabalhando" : estado} guess={guess} />

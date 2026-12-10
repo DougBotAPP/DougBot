@@ -24,6 +24,7 @@ protocol.registerSchemesAsPrivileged([
   { scheme: privilegedScheme.scheme, privileges: { ...privilegedScheme.privileges } },
 ]);
 // Before any thread starts: Chromium reads how to draw once.
+app.commandLine.appendSwitch("disable-features", "FedCm");
 choose();
 
 if (!app.requestSingleInstanceLock()) {

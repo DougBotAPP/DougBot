@@ -1653,7 +1653,8 @@ body.lab-side-dragging :is(.lab-side__row, .lab-side__pin):active {
   background: transparent;
   box-shadow: none;
 }
-html:not([data-pointer]) :is(.lab-rail__button, .lab-side__filter, .lab-sessions__btn):focus-visible {
+html:not([data-pointer])
+  :is(.lab-rail__button, .lab-side__filter, .lab-sessions__btn, .lab-sessions__select):focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -2091,12 +2092,26 @@ html[data-shape="lab"] .channel__header.lab-head {
   }
 }
 .lab-sessions {
-  flex: none;
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 4px;
 }
+.lab-sessions__strip {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.lab-sessions__strip::-webkit-scrollbar {
+  display: none;
+}
 .lab-sessions__tab {
+  flex: none;
   min-width: 0;
   display: inline-flex;
   align-items: center;
@@ -2109,10 +2124,36 @@ html[data-shape="lab"] .channel__header.lab-head {
   color: var(--muted);
   font-size: 15px;
 }
+.lab-sessions__tab--idle {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--lab-hair);
+}
+.lab-sessions__tab--idle:hover {
+  background: var(--lab-hover);
+  color: var(--ink);
+}
 /* The "×" at its end is round in a round pill: as far from the end as from the top (8, rule 9 and `nest`). Without it
    the words end as far from the end as the icon starts (the owner saw the session's title off centre, 8 December 2026). */
 .lab-sessions__tab:has(> .lab-sessions__close) {
   padding-right: 8px;
+}
+.lab-sessions__select {
+  min-width: 0;
+  height: 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  padding: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.lab-sessions__tab:not(.lab-sessions__tab--idle) .lab-sessions__select,
+.lab-sessions__select:disabled {
+  cursor: default;
 }
 .lab-sessions__title {
   max-width: 160px;
@@ -2120,6 +2161,9 @@ html[data-shape="lab"] .channel__header.lab-head {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--ink);
+}
+.lab-sessions__tab--idle .lab-sessions__title {
+  color: inherit;
 }
 .lab-sessions__close {
   flex: none;
@@ -2135,6 +2179,13 @@ html[data-shape="lab"] .channel__header.lab-head {
   background: transparent;
   color: var(--muted);
   cursor: pointer;
+}
+.lab-sessions__tab--idle .lab-sessions__close {
+  opacity: 0.55;
+}
+.lab-sessions__tab--idle:hover .lab-sessions__close,
+.lab-sessions__tab--idle:focus-within .lab-sessions__close {
+  opacity: 1;
 }
 .lab-sessions__close:hover:not(:disabled) {
   background: var(--lab-hover);
@@ -2163,6 +2214,7 @@ html:not([data-pointer]) .lab-sessions__close:focus-visible {
   cursor: default;
 }
 .lab-head__end {
+  flex: none;
   min-width: 0;
   margin-left: auto;
   display: flex;

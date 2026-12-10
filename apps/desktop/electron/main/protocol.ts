@@ -55,7 +55,7 @@ export const MIME: Readonly<Record<string, string>> = {
 /** The scheme's privileges, told to Electron before the app is ready. */
 export const privilegedScheme = {
   scheme: SCHEME,
-  privileges: { standard: true, secure: true, supportFetchAPI: true },
+  privileges: { standard: true, secure: true, supportFetchAPI: true, codeCache: true },
 } as const;
 
 /** Where the built pages are: `out/renderer` of the app (in its archive when packed). */
@@ -123,9 +123,10 @@ export function assetPath(root: string, url: string): string | null {
 
 /** The headers every answer carries. */
 export function headersFor(file: string, csp: string = LOCAL_CSP): Record<string, string> {
+  const normalized = file.replace(/\\/g, "/");
   return {
     "Content-Type": MIME[extname(file).toLowerCase()] ?? "application/octet-stream",
-    "Cache-Control": "no-store",
+    "Cache-Control": normalized.includes("/assets/") ? "public, max-age=31536000, immutable" : "no-store",
     "X-Content-Type-Options": "nosniff",
     "Content-Security-Policy": csp,
   };
@@ -177,9 +178,10 @@ export function installProtocol(options: ProtocolOptions = {}): void {
 /**
  * What a session does for the app's own pages and for nothing else: the development server's pages get the dev CSP in
  * their headers (the packed pages get theirs from `answer`); a remote page's headers are never touched. Permissions:
- * the page of a server (or of the app) may use the microphone and camera (voice messages, calls), the clipboard's
- * write, full screen, notifications and the pointer lock; nothing else is granted to any page. The default session's,
- * and the same on every session a server window loads in (sessions.ts).
+ * the page of a server (or of the app) may use the microphone and camera (voice messages, calls), the clipboard (the
+ * spreadsheet's, the canvas's and the code boxes' Colar read it), full screen, notifications and the pointer lock, and
+ * record the screen (Report a bug: the system's own picker where it has one, else the whole main screen); nothing else is
+ * granted to any page. The default session's, and the same on every session a server window loads in (sessions.ts).
  */
 export function hardenSession(
   isServerPage: (url: string) => boolean,
@@ -193,7 +195,9 @@ export function hardenSession(
   }
   const granted = new Set([
     "media",
+    "clipboard-read",
     "clipboard-sanitized-write",
+    "display-capture",
     "fullscreen",
     "notifications",
     "pointerLock",
@@ -205,4 +209,35 @@ export function hardenSession(
     callback(allowed(permission, contents.getURL()));
   });
   target.setPermissionCheckHandler((_contents, permission, origin) => allowed(permission, origin));
+  target.setDisplayMediaRequestHandler(
+    (request, callback) => {
+      if (!request.videoRequested || !allowed("display-capture", request.securityOrigin ?? request.frame?.url ?? "")) {
+        callback({});
+        return;
+      }
+      void api()
+        .desktopCapturer.getSources({ types: ["screen"] })
+        .then(
+          (sources) => {
+            const screen = sources[0];
+            if (!screen) return callback({});
+            callback(displayMediaAnswer(screen, request.audioRequested, process.platform));
+          },
+          () => callback({}),
+        );
+    },
+    { useSystemPicker: true },
+  );
+}
+
+/**
+ * What a screen recording gets when the system has no picker of its own: the first screen, and its sound only on
+ * Windows (Electron's loopback, which macOS refuses).
+ */
+export function displayMediaAnswer<S>(
+  screen: S,
+  audioRequested: boolean,
+  platform: NodeJS.Platform,
+): { video: S; audio?: "loopback" } {
+  return audioRequested && platform === "win32" ? { video: screen, audio: "loopback" } : { video: screen };
 }

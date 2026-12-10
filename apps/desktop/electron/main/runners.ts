@@ -8,17 +8,21 @@
  * `runner://line` event, tagged with the home id, and the window's requests are written to its stdin. Product logic
  * stays in the runner and in TypeScript: this file only spawns, relays, restarts with backoff and stops.
  */
-import { type ChildProcess, spawn, spawnSync } from "node:child_process";
+import { type ChildProcess, execFile, spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { promisify } from "node:util";
+import type { PageLabel } from "../shared/commands";
 import type { RunnerInfo } from "../shared/types";
 import { type ComputerUseRow, RunnerAsks, rowsOf, speaksComputerUse } from "./computer-use";
 import { validHomeId } from "./ids";
 import { appDataDir, homeDir, isMac, orgsRoot, runnerBinary } from "./paths";
 import { sleep } from "./process";
 import { moveDougBotHomes } from "./runner-move";
-import { emit } from "./windows";
+import { emit, emitTo, hasPage } from "./windows";
+
+const execFileAsync = promisify(execFile);
 
 /** Largest line either side accepts (`CONTROL_MAX_LINE`). */
 export const MAX_LINE = 1024 * 1024;
@@ -204,6 +208,8 @@ interface Runner {
   startedAt: number | null;
   /** The main process's own requests (the tray's Computer Use), answered off the windows' lines. */
   asks: RunnerAsks | null;
+  /** Maps window-initiated RPC request ids to their originating window label so replies aren't broadcast to all windows. */
+  pendingReplies: Map<string, PageLabel>;
 }
 
 /** The server here's loopback address while its own child answers there; set once, so this module never imports it. */
@@ -253,7 +259,7 @@ export class Runners {
    * finished signing in go). On macOS, unloads any background LaunchAgents first so the app takes over.
    */
   async startAll(): Promise<void> {
-    unloadBackgroundLaunchAgents();
+    await unloadBackgroundLaunchAgents();
     this.moveOwnHomes();
     // Login starts only the app's own homes again, even after an app that never quit cleanly (`handoffToBackground`).
     if (backgroundServiceEnabled()) syncBackgroundPlists();
@@ -365,6 +371,7 @@ export class Runners {
     runner.hello = null;
     runner.asks?.forget();
     runner.asks = new RunnerAsks((line) => this.send(homeId, line));
+    runner.pendingReplies.clear();
     runner.stopping = false;
     runner.startedAt = Date.now();
     const generation = runner.generation;
@@ -393,17 +400,29 @@ export class Runners {
     const line = raw.toString("utf8").trim();
     if (!line || line.length > MAX_LINE) return;
     // A reply to the main process's own request is its alone.
-    const asks = this.map.get(homeId)?.asks;
-    if (asks && this.map.get(homeId)?.generation === generation && asks.take(line)) return;
-    if (line.includes('"hello"')) {
+    const runner = this.map.get(homeId);
+    const asks = runner?.asks;
+    if (asks && runner?.generation === generation && asks.take(line)) return;
+    if (line.includes('"hello"') || (line.includes('"reply"') && line.includes('"id"'))) {
       try {
         const value: unknown = JSON.parse(line);
-        if (value && typeof value === "object" && (value as { type?: unknown }).type === "hello") {
-          const runner = this.map.get(homeId);
-          if (runner && runner.generation === generation) runner.hello = value;
+        if (value && typeof value === "object") {
+          const msg = value as { type?: unknown; id?: unknown };
+          if (msg.type === "hello") {
+            if (runner && runner.generation === generation) runner.hello = value;
+          } else if (msg.type === "reply" && typeof msg.id === "string") {
+            const target = runner?.pendingReplies.get(msg.id);
+            if (target) {
+              runner?.pendingReplies.delete(msg.id);
+              if (hasPage(target)) {
+                emitTo(target, LINE_EVENT, { homeId, line });
+                return;
+              }
+            }
+          }
         }
       } catch {
-        // Not a hello after all.
+        // Ignore malformed optional routing hints and fall back to broadcast.
       }
     }
     emit(LINE_EVENT, { homeId, line });
@@ -415,6 +434,7 @@ export class Runners {
     runner.child = null;
     runner.running = false;
     runner.asks?.forget();
+    runner.pendingReplies.clear();
     const restart = !(runner.stopping || this.quitting);
     if (restart) log(`the runner for ${homeId} exited (${code}); restarting`);
     emitState(homeId, false, false);
@@ -461,12 +481,26 @@ export class Runners {
     return (data as { stopped?: unknown } | null)?.stopped === true;
   }
 
-  send(homeId: string, line: string): void {
+  send(homeId: string, line: string, replyTo?: PageLabel): void {
     if (line.length > MAX_LINE || line.includes("\n")) throw "bad line";
     const runner = this.map.get(homeId);
     if (!runner) throw "unknown home";
     const stdin = runner.child?.stdin;
     if (!runner.child || !stdin || stdin.destroyed) throw "not running";
+    if (replyTo && line.includes('"id"')) {
+      try {
+        const parsed = JSON.parse(line) as { id?: unknown };
+        if (typeof parsed.id === "string" && parsed.id.length > 0) {
+          if (runner.pendingReplies.size >= 512) {
+            const oldest = runner.pendingReplies.keys().next().value;
+            if (oldest !== undefined) runner.pendingReplies.delete(oldest);
+          }
+          runner.pendingReplies.set(parsed.id, replyTo);
+        }
+      } catch {
+        // Leave unrouted if malformed.
+      }
+    }
     stdin.write(`${line}\n`);
   }
 
@@ -537,6 +571,7 @@ function newRunner(dir: string): Runner {
     failures: 0,
     startedAt: null,
     asks: null,
+    pendingReplies: new Map(),
   };
 }
 
@@ -647,7 +682,7 @@ function syncBackgroundPlists(): Array<[string, string]> {
 
 const uid = (): number => (typeof process.getuid === "function" ? process.getuid() : 0);
 
-function unloadBackgroundLaunchAgents(): void {
+async function unloadBackgroundLaunchAgents(): Promise<void> {
   if (!isMac()) return;
   let entries: string[];
   try {
@@ -655,27 +690,31 @@ function unloadBackgroundLaunchAgents(): void {
   } catch {
     return;
   }
+  const tasks: Promise<unknown>[] = [];
   for (const name of entries) {
     const label = name.endsWith(".plist") ? name.slice(0, -".plist".length) : null;
-    if (label?.startsWith(DESKTOP_LAUNCHD_PREFIX))
-      spawnSync("launchctl", ["bootout", `gui/${uid()}/${label}`], { stdio: "ignore" });
+    if (label?.startsWith(DESKTOP_LAUNCHD_PREFIX)) {
+      tasks.push(execFileAsync("launchctl", ["bootout", `gui/${uid()}/${label}`]).catch(() => {}));
+    }
   }
+  if (tasks.length > 0) await Promise.all(tasks);
 }
 
 function removeBackgroundLaunchAgents(): void {
   if (!isMac()) return;
-  unloadBackgroundLaunchAgents();
-  let entries: string[];
-  try {
-    entries = readdirSync(launchAgentsDir());
-  } catch {
-    return;
-  }
-  for (const name of entries) {
-    if (name.startsWith(DESKTOP_LAUNCHD_PREFIX) && name.endsWith(".plist")) {
-      rmSync(join(launchAgentsDir(), name), { force: true });
+  void unloadBackgroundLaunchAgents().then(() => {
+    let entries: string[];
+    try {
+      entries = readdirSync(launchAgentsDir());
+    } catch {
+      return;
     }
-  }
+    for (const name of entries) {
+      if (name.startsWith(DESKTOP_LAUNCHD_PREFIX) && name.endsWith(".plist")) {
+        rmSync(join(launchAgentsDir(), name), { force: true });
+      }
+    }
+  });
 }
 
 function startBackgroundLaunchAgents(): void {

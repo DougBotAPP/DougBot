@@ -1,6 +1,6 @@
 import { type CodeToken, codeLabel, formatJson, highlightCode, isJsonLang } from "@dougbot/client/lib/code";
 import { Button, Dialog, DialogBody } from "@dougbot/ui";
-import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useGrowFrom } from "@/lib/grow";
 
@@ -13,7 +13,7 @@ import { useGrowFrom } from "@/lib/grow";
  * block's own on top ("Ver diagrama"). JSON reads formatted (`formatJson`), its long lines wrapped under their own
  * indent, the text as written one press away ("Original"); copy takes what shows.
  */
-export function CodeBlock({
+export const CodeBlock = memo(function CodeBlock({
   lang,
   text,
   preview,
@@ -111,7 +111,7 @@ export function CodeBlock({
       </Dialog>
     </div>
   );
-}
+});
 
 /** `hang`: a wrapped line goes on under its own indent (`--hang`, its leading spaces), not at the block's edge. */
 function CodeLines({

@@ -191,14 +191,21 @@ export function FirstRun({ start }: { start?: FirstScreen } = {}) {
   useEffect(takeMode, [takeMode]);
 
   useEffect(() => {
+    let live = true;
     void host
       .localServer()
       .then((s) => {
+        if (!live) return;
         setCanRunHere(s.bundled);
         setLocal(s);
       })
       .catch(() => {})
-      .finally(() => setLocalRead(true));
+      .finally(() => {
+        if (live) setLocalRead(true);
+      });
+    return () => {
+      live = false;
+    };
   }, [host]);
   // Starting on this computer is the first screen, as a new team's place, never when adding another workspace.
   const startsHere = canRunHere && !adding;
@@ -807,10 +814,19 @@ function RunHere({
   // Reach ended with a warning: the window stays until the person read it (the main window is already open).
   const warned = useRef(false);
 
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
   const read = useCallback(() => {
     void host
       .localServer()
       .then((s) => {
+        if (!mounted.current) return;
         setStatus(s);
         if (s.systemName) setName((n) => n || (s.systemName ?? ""));
         // One that ran here before starts again as it was.
@@ -820,8 +836,12 @@ function RunHere({
       .catch(() => {});
     void host
       .checkServer("http://127.0.0.1:3000")
-      .then((c) => setAnswering(c.ok ? c.server : null))
-      .catch(() => setAnswering(null));
+      .then((c) => {
+        if (mounted.current) setAnswering(c.ok ? c.server : null);
+      })
+      .catch(() => {
+        if (mounted.current) setAnswering(null);
+      });
   }, [host]);
   useEffect(read, [read]);
   const backLink = first ? null : <BackLink label={t("desktop.common.back")} onClick={onBack} />;

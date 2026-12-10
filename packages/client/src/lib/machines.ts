@@ -347,18 +347,30 @@ export interface DesktopBuild {
 }
 
 /**
- * The app's build for the computer a browser runs on: one build for both Mac chips; x64 or ARM64 on Windows and
- * Linux. A Windows browser says x64 even on ARM (Windows runs x64 apps there, emulated), unless `cpu` (the browser's
- * own `userAgentData` architecture, `desktopCpu`) says "arm". Null where none fits: a phone or a tablet, or a Linux
- * on another chip.
+ * The app's build for the computer a browser runs on: Apple Silicon (`aarch64`) on Macs unless `cpu` reports `"x86"`;
+ * x64 or ARM64 on Windows and Linux. A Windows browser says x64 even on ARM (Windows runs x64 apps there, emulated),
+ * unless `cpu` (the browser's own `userAgentData` architecture, `desktopCpu`) says "arm". Safari and Firefox omit
+ * `userAgentData`, so Macs default to Apple Silicon (`aarch64`) when `cpu` is absent. Null where none fits: a phone
+ * or a tablet, or a Linux on another chip.
  */
 export function desktopTargetOf(userAgent: string, cpu?: string | null): DesktopBuild | null {
   const platform = platformOf(userAgent);
   if (isHandheld(userAgent)) return null;
-  if (platform === "mac") return { target: "darwin", arch: "aarch64" };
+  if (platform === "mac") return { target: "darwin", arch: cpu === "x86" ? "x86_64" : "aarch64" };
   const arm = cpu === "arm" || /\b(aarch64|arm64)\b/i.test(userAgent);
   if (platform === "linux" && !arm && !/x86_64|x64|amd64/i.test(userAgent)) return null;
   return { target: platform, arch: arm ? "aarch64" : "x86_64" };
+}
+
+/** Display name for a desktop build given the localized OS name (`system`) and ARM template (`armLabel`). */
+export function desktopBuildDisplayName(
+  target: DesktopBuild["target"],
+  arm: boolean,
+  system: string,
+  armLabel: string,
+): string {
+  if (target === "darwin") return `${system} (${arm ? "Apple Silicon" : "Intel"})`;
+  return arm ? armLabel : system;
 }
 
 /**

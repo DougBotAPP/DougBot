@@ -2,13 +2,24 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ENTRY_NAME, entryText, execWord, launchCommand, writeEntry } from "../../electron/main/protocol-client";
+import { provideApi } from "../../electron/main/api";
+import {
+  ENTRY_NAME,
+  entryText,
+  execWord,
+  launchCommand,
+  registerLinkHandler,
+  writeEntry,
+} from "../../electron/main/protocol-client";
 
 let root = "";
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "dougbot-proto-"));
 });
-afterEach(() => rmSync(root, { recursive: true, force: true }));
+afterEach(() => {
+  provideApi(null);
+  rmSync(root, { recursive: true, force: true });
+});
 
 describe("the link handler of a copy no package registered", () => {
   test("quotes a word as the desktop entry spec asks", () => {
@@ -63,5 +74,46 @@ describe("the link handler of a copy no package registered", () => {
     writeFileSync(pkg, "");
     expect(writeEntry(["/c/D.AppImage"], root, disk, pkg)).toBe(false);
     expect(readFileSync(join(root, "applications", ENTRY_NAME), "utf8")).toContain("/b/D.AppImage");
+  });
+
+  test("packaged macOS reclaims dougbot:// and agenteschat:// unless already default", () => {
+    const calls: unknown[][] = [];
+    const setAsDefaultProtocolClient = (...args: unknown[]) => {
+      calls.push(args);
+      return true;
+    };
+    provideApi({
+      app: {
+        isDefaultProtocolClient: () => false,
+        setAsDefaultProtocolClient,
+      } as never,
+    });
+    registerLinkHandler("darwin", false);
+    expect(calls).toEqual([["dougbot"], ["agenteschat"]]);
+
+    calls.length = 0;
+    provideApi({
+      app: {
+        isDefaultProtocolClient: (scheme: string) => scheme === "dougbot",
+        setAsDefaultProtocolClient,
+      } as never,
+    });
+    registerLinkHandler("darwin", false);
+    expect(calls).toEqual([["agenteschat"]]);
+  });
+
+  test("packaged Linux without AppImage skips Electron protocol registration", () => {
+    const calls: unknown[][] = [];
+    provideApi({
+      app: {
+        isDefaultProtocolClient: () => false,
+        setAsDefaultProtocolClient: (...args: unknown[]) => {
+          calls.push(args);
+          return true;
+        },
+      } as never,
+    });
+    registerLinkHandler("linux", false);
+    expect(calls).toEqual([]);
   });
 });

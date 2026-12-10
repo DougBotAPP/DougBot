@@ -1,6 +1,8 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { bodyTones } from "../agent/engine.js";
 import { cx } from "../cx";
+import { onSight, sight } from "../sight";
+import { onThemeChange } from "../theme";
 import type { AgentColor } from "./AgentLook";
 import { reduced, token } from "./canvas-kit";
 import { useLocked } from "./Field";
@@ -20,11 +22,21 @@ export interface EffortStep<V extends string> {
 export function drawEffort(
   ctx: CanvasRenderingContext2D,
   canvas: HTMLCanvasElement,
-  opts: { pos: number; steps: number; t: number; fill: string; tip: string; ink: string; off: string },
+  opts: {
+    pos: number;
+    steps: number;
+    t: number;
+    fill: string;
+    tip: string;
+    ink: string;
+    off: string;
+    width?: number;
+    height?: number;
+  },
 ) {
   const dpr = Math.min(2, typeof devicePixelRatio === "number" ? devicePixelRatio || 1 : 1);
-  const W = Math.round(canvas.clientWidth * dpr);
-  const H = Math.round(canvas.clientHeight * dpr);
+  const W = Math.round((opts.width ?? canvas.clientWidth) * dpr);
+  const H = Math.round((opts.height ?? canvas.clientHeight) * dpr);
   if (!W || !H) return;
   if (canvas.width !== W || canvas.height !== H) {
     canvas.width = W;
@@ -114,33 +126,79 @@ export function EffortPixels<V extends string>({
   // Still: a new frame only when the choice moves.
   const frameKey = still ? `${index}:${drag}` : "";
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: frameKey repaints a still ramp when the choice moves
+  const wakeRef = useRef<() => void>(() => {});
+
+  // Animate toward `target` and settle to 0 rAF frames when reached; only theme/resize/target/sight wake it.
   useEffect(() => {
     const c = canvas.current;
     const ctx = c?.getContext?.("2d");
     if (!c || !ctx) return;
     const tones = bodyTones(color);
-    let colors = { ink: "", off: "" };
-    let frame = 0;
+    let colors = { ink: token(c, "--ink", "#151514"), off: token(c, "--faint", "#6f6f6a") };
+    let size = { width: c.clientWidth, height: c.clientHeight };
     let raf = 0;
+
     const paint = (now: number) => {
-      // The theme can change under us: the tokens are read again now and then.
-      if (frame++ % 30 === 0) colors = { ink: token(c, "--ink", "#151514"), off: token(c, "--faint", "#6f6f6a") };
+      raf = 0;
       const m = motion.current;
-      m.pos = still ? m.target : m.pos + (m.target - m.pos) * 0.16;
+      const settled = still || Math.abs(m.target - m.pos) < 0.002;
+      m.pos = settled ? m.target : m.pos + (m.target - m.pos) * 0.16;
       drawEffort(ctx, c, {
         pos: m.pos,
         steps: n,
         t: still ? 0 : now,
         fill: tones[1] ?? "#5b8def",
         tip: tones[3] ?? "#9cc0ff",
+        width: size.width,
+        height: size.height,
         ...colors,
       });
-      if (!still) raf = requestAnimationFrame(paint);
+      if (!settled && sight() !== "away" && sight() !== "hidden") {
+        raf = requestAnimationFrame(paint);
+      }
     };
-    raf = requestAnimationFrame(paint);
-    return () => cancelAnimationFrame(raf);
-  }, [color, n, still, frameKey]);
+
+    const wake = () => {
+      if (!raf) raf = requestAnimationFrame(paint);
+    };
+    wakeRef.current = wake;
+
+    const ro =
+      typeof ResizeObserver === "function"
+        ? new ResizeObserver(() => {
+            size = { width: c.clientWidth, height: c.clientHeight };
+            wake();
+          })
+        : null;
+    ro?.observe(c);
+    const stopTheme = onThemeChange(() => {
+      colors = { ink: token(c, "--ink", "#151514"), off: token(c, "--faint", "#6f6f6a") };
+      wake();
+    });
+    const stopSight = onSight((next) => {
+      if (next === "away" || next === "hidden") {
+        if (raf) {
+          cancelAnimationFrame(raf);
+          raf = 0;
+        }
+      } else if (!still && Math.abs(motion.current.target - motion.current.pos) >= 0.002) {
+        wake();
+      }
+    });
+
+    wake();
+    return () => {
+      wakeRef.current = () => {};
+      if (raf) cancelAnimationFrame(raf);
+      ro?.disconnect();
+      stopTheme();
+      stopSight();
+    };
+  }, [color, n, still]);
+
+  useEffect(() => {
+    if (frameKey !== undefined && index >= -1 && (drag ?? -1) >= -1) wakeRef.current();
+  }, [frameKey, index, drag]);
 
   const reach = (x: number) => {
     const r = canvas.current?.getBoundingClientRect();

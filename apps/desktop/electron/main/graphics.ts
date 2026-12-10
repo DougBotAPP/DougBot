@@ -76,7 +76,7 @@ export function marker(): string {
 }
 
 /** "cpu" when the window paints every frame in software, "gpu" otherwise. */
-export const renderer = (): "gpu" | "cpu" => (isLinux() && decided.cpu ? "cpu" : "gpu");
+export const renderer = (): "gpu" | "cpu" => (decided.cpu ? "cpu" : "gpu");
 
 const readText = (path: string): string | null => {
   try {
@@ -87,11 +87,19 @@ const readText = (path: string): string | null => {
 };
 
 /**
- * Before the app is ready (start.ts): reads the switch and the last opening's marker, decides, and tells Chromium. On
- * a system but Linux nothing is decided (it always draws with the graphics card, and falls back by itself).
+ * Before the app is ready (start.ts): reads the switch and the last opening's marker, decides, and tells Chromium.
+ * Always honors `DOUGBOT_DISABLE_GPU` on every platform (including Windows/macOS VMs & RDP); automatic Compatibility
+ * Mode and blank-paint fallback apply on Linux.
  */
 export function choose(args: readonly string[] = process.argv, env: NodeJS.ProcessEnv = process.env): Decision {
-  if (!isLinux()) return decided;
+  const own = env[OWN_VAR] ?? null;
+  if (!isLinux()) {
+    if (own !== null) {
+      decided = decide(own, false, null);
+      if (decided.cpu) api().app.disableHardwareAcceleration();
+    }
+    return decided;
+  }
   const dir = appConfigDir();
   const asked = env[ARG_TAKEN_VAR] === undefined && args.includes(COMPAT_ARG);
   if (asked) {
@@ -103,7 +111,7 @@ export function choose(args: readonly string[] = process.argv, env: NodeJS.Proce
     env[ARG_TAKEN_VAR] = "1";
   }
   const compat = asked || compatOn(readText(join(dir, COMPAT_FILE)));
-  decided = decide(env[OWN_VAR] ?? null, compat, readText(join(dir, PENDING_FILE)));
+  decided = decide(own, compat, readText(join(dir, PENDING_FILE)));
   if (decided.cpu) api().app.disableHardwareAcceleration();
   return decided;
 }

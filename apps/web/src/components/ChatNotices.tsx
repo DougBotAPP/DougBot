@@ -20,7 +20,17 @@ import type { AppVia } from "@dougbot/client/lib/via";
 import { stopsMovedOn } from "@dougbot/client/lib/work";
 import { cx, EventPill, EventPillAction, EventPillMore, Icon, type IconName, PixelStop } from "@dougbot/ui";
 import { useQueryClient } from "@tanstack/react-query";
-import { createContext, lazy, type ReactNode, Suspense, useContext, useState } from "react";
+import {
+  createContext,
+  lazy,
+  type ReactNode,
+  Suspense,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { MessageBody } from "@/chat/MessageBody";
@@ -317,8 +327,45 @@ export interface StopsHere {
   movedOn: ReadonlySet<string>;
 }
 
-const StopsContext = createContext<StopsHere>({ notices: new Map(), replied: new Set(), movedOn: new Set() });
-export const StopsProvider = StopsContext.Provider;
+type StopsStore = {
+  get: () => StopsHere;
+  subscribe: (listener: () => void) => () => void;
+};
+
+const EMPTY_STOPS: StopsHere = { notices: new Map(), replied: new Set(), movedOn: new Set() };
+const EMPTY_STOPS_STORE: StopsStore = {
+  get: () => EMPTY_STOPS,
+  subscribe: () => () => {},
+};
+const StopsContext = createContext<StopsStore>(EMPTY_STOPS_STORE);
+
+export function StopsProvider({ value, children }: { value: StopsHere; children: ReactNode }) {
+  const storeRef = useRef<{ current: StopsHere; store: StopsStore; listeners: Set<() => void> } | null>(null);
+  if (!storeRef.current) {
+    const listeners = new Set<() => void>();
+    const container: { current: StopsHere; store: StopsStore; listeners: Set<() => void> } = {
+      current: value,
+      listeners,
+      store: {
+        get: () => container.current,
+        subscribe: (listener) => {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+      },
+    };
+    storeRef.current = container;
+  } else {
+    storeRef.current.current = value;
+  }
+  useLayoutEffect(() => {
+    const entry = storeRef.current;
+    if (!entry) return;
+    entry.current = value;
+    for (const listener of entry.listeners) listener();
+  }, [value]);
+  return <StopsContext.Provider value={storeRef.current.store}>{children}</StopsContext.Provider>;
+}
 
 /**
  * One stop, one pill: a notice whose stopped reply is here (a saved reply that says it was canceled, or the run's live
@@ -348,15 +395,33 @@ export function stopsOf(
 
 /** The notice of the run a stopped reply belongs to, when the conversation has it. */
 export const useStopNotice = (runId: string | null | undefined) => {
-  const stops = useContext(StopsContext);
-  return runId ? stops.notices.get(runId) : undefined;
+  const store = useContext(StopsContext);
+  const prevRef = useRef<{ notice: StoppedNotice; at: string } | undefined>(undefined);
+  const getSnapshot = () => {
+    const next = runId ? store.get().notices.get(runId) : undefined;
+    const prev = prevRef.current;
+    if (prev === next || (prev && next && prev.at === next.at && prev.notice === next.notice)) {
+      return prev;
+    }
+    prevRef.current = next;
+    return next;
+  };
+  return useSyncExternalStore(store.subscribe, getSnapshot, getSnapshot);
 };
 
 /** Whether a stopped run's agent went on here (it works now, or wrote again): nothing left for "Continuar". */
-export const useStopMovedOn = (runId: string | null | undefined) => useContext(StopsContext).movedOn.has(runId ?? "");
+export const useStopMovedOn = (runId: string | null | undefined) => {
+  const store = useContext(StopsContext);
+  const getSnapshot = () => store.get().movedOn.has(runId ?? "");
+  return useSyncExternalStore(store.subscribe, getSnapshot, getSnapshot);
+};
 
 /** Whether a stopped task's notice has its reply's pill here, so draws nothing. */
-export const useStopShownInReply = (runId: string) => useContext(StopsContext).replied.has(runId);
+export const useStopShownInReply = (runId: string) => {
+  const store = useContext(StopsContext);
+  const getSnapshot = () => store.get().replied.has(runId);
+  return useSyncExternalStore(store.subscribe, getSnapshot, getSnapshot);
+};
 
 /** A stopped task's notice where its reply isn't in the conversation (stopped before it wrote): its pill alone. */
 function StoppedLine({ message, notice }: { message: Message; notice: StoppedNotice }) {

@@ -17,6 +17,7 @@ import {
   commandInReason,
   computerKind,
   computerState,
+  desktopBuildDisplayName,
   desktopTargetOf,
   downloadHref,
   egressViaParts,
@@ -162,7 +163,7 @@ describe("connected computers helpers (ADR 0036)", () => {
     expect(locationText({ city: "Curitiba", region: null, country: "Brasil" })).toBe("Curitiba, Brasil");
   });
 
-  test("the app to download follows the visitor's system: one build for both Mac chips, x64 or ARM64 elsewhere", () => {
+  test("the app to download follows the visitor's system: Apple Silicon or Intel on Mac, x64 or ARM64 elsewhere", () => {
     const mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15";
     const windows = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0 Safari/537.36";
     const linux = "Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:131.0) Gecko/20100101 Firefox/131.0";
@@ -171,12 +172,19 @@ describe("connected computers helpers (ADR 0036)", () => {
     const iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148";
     expect([mac, windows, linux].map(platformOf)).toEqual(["mac", "windows", "linux"]);
     expect(desktopTargetOf(mac)).toEqual({ target: "darwin", arch: "aarch64" });
+    expect(desktopTargetOf(mac, "arm")).toEqual({ target: "darwin", arch: "aarch64" });
+    expect(desktopTargetOf(mac, "x86")).toEqual({ target: "darwin", arch: "x86_64" });
     expect(desktopTargetOf(windows)).toEqual({ target: "windows", arch: "x86_64" });
     expect(desktopTargetOf(linux)).toEqual({ target: "linux", arch: "x86_64" });
     expect(desktopTargetOf(arm)).toEqual({ target: "linux", arch: "aarch64" });
     // A Windows browser says x64 on ARM too: only its own report of the chip tells.
     expect(desktopTargetOf(windows, "arm")).toEqual({ target: "windows", arch: "aarch64" });
     expect(desktopTargetOf(windows, "x86")).toEqual({ target: "windows", arch: "x86_64" });
+    // Display names distinguish Apple Silicon / Intel on macOS and ARM elsewhere.
+    expect(desktopBuildDisplayName("darwin", true, "macOS", "macOS (ARM)")).toBe("macOS (Apple Silicon)");
+    expect(desktopBuildDisplayName("darwin", false, "macOS", "macOS (ARM)")).toBe("macOS (Intel)");
+    expect(desktopBuildDisplayName("windows", false, "Windows", "Windows (ARM)")).toBe("Windows");
+    expect(desktopBuildDisplayName("windows", true, "Windows", "Windows (ARM)")).toBe("Windows (ARM)");
     // A phone reads as Linux or a Mac, and a Linux on another chip has no build: none of them gets one.
     const armv7 = "Mozilla/5.0 (X11; Linux armv7l; rv:131.0) Gecko/20100101 Firefox/131.0";
     expect([platformOf(android), platformOf(iphone)]).toEqual(["linux", "mac"]);

@@ -7,7 +7,7 @@ import { type DesktopDownload, DownloadButtons, useBuildName, useDesktopDownload
 import { CommandBlock } from "@/components/machine-bits";
 import { isNewerVersion } from "@/lib/desktop";
 import { SCENE_H, SCENE_W, Scene, type SceneId } from "./scenes";
-import type { InstallSystem } from "./system";
+import { downloadSearch, type InstallSystem } from "./system";
 import "./install.css";
 
 /*
@@ -20,7 +20,7 @@ import "./install.css";
 // Doug: in system.ts, so the `/download` route's search check loads without the guide (see there).
 export { INSTALL_SYSTEMS, type InstallSystem, systemOfParam } from "./system";
 
-/** A system and, on Windows and Linux, whether its ARM64 build (a Mac has one build for both chips). */
+/** A system and whether its ARM64 build is picked (Apple Silicon on Mac; ARM64 on Windows and Linux). */
 export interface InstallBuild {
   system: InstallSystem;
   arm: boolean;
@@ -28,8 +28,7 @@ export interface InstallBuild {
 
 /** A build as `/api/desktop/latest` asks for it. */
 export function buildTarget({ system, arm }: InstallBuild) {
-  if (system === "mac") return { target: "darwin", arch: "aarch64" } as const;
-  return { target: system, arch: arm ? "aarch64" : "x86_64" } as const;
+  return { target: system === "mac" ? "darwin" : system, arch: arm ? "aarch64" : "x86_64" } as const;
 }
 
 /**
@@ -43,7 +42,7 @@ export function fileOf({ system, arm }: InstallBuild, release: DesktopRelease | 
   const v = release?.version ?? "*";
   if (system === "windows") return `DougBot_${v}_${arm ? "arm64" : "x64"}-setup.exe`;
   if (system === "linux") return `DougBot_${v}_${arm ? "arm64" : "amd64"}.deb`;
-  return `DougBot_${v}_universal.dmg`;
+  return `DougBot_${v}_${arm ? "arm64" : "x64"}.dmg`;
 }
 
 /** What makes a downloaded AppImage run: it comes without the right to, and has no installer. */
@@ -228,7 +227,8 @@ export function InstallFrames({ build, release }: { build: InstallBuild; release
   const go = (i: number) => setAt((i + steps.length) % steps.length);
   const step = steps[at] ?? steps[0];
   if (!step) return null;
-  const name = buildName({ target: buildTarget(build).target, arm: arm && system !== "mac" });
+  const name = buildName({ target: buildTarget(build).target, arm });
+  const q = downloadSearch(system, arm);
   return (
     <section className="ifr" aria-label={t("install.frames", { system: name })}>
       <p className="ifr__lead ac-iconline">
@@ -288,7 +288,7 @@ export function InstallFrames({ build, release }: { build: InstallBuild; release
       </div>
       <a
         className="ifr__more ac-link"
-        href={`/download?system=${system}${arm && system !== "mac" ? "&arch=arm64" : ""}`}
+        href={`/download?system=${q.system}${q.arch ? `&arch=${q.arch}` : ""}`}
         target="_blank"
         rel="noreferrer"
       >

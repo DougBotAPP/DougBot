@@ -74,34 +74,68 @@ export function runWatched(
     child.stdout?.on("data", take("out"));
     child.stderr?.on("data", take("err"));
     const started = Date.now();
+    let deadline = waitMs;
     let cut: Cut | null = null;
     let ended = false;
     let spawned = false;
+    let timer: ReturnType<typeof setInterval> | null = null;
+    let timeoutTimer: ReturnType<typeof setTimeout> | null = null;
+    const clearTimers = () => {
+      if (timer !== null) {
+        clearInterval(timer);
+        timer = null;
+      }
+      if (timeoutTimer !== null) {
+        clearTimeout(timeoutTimer);
+        timeoutTimer = null;
+      }
+    };
+    const armDeadline = (ms: number) => {
+      deadline = ms;
+      if (timeoutTimer !== null) clearTimeout(timeoutTimer);
+      const remaining = Math.max(0, started + deadline - Date.now());
+      timeoutTimer = setTimeout(() => {
+        if (!ended && !cut) kill("tooLong");
+      }, remaining);
+    };
+    const checkWatch = () => {
+      if (ended || cut) return;
+      const next = watch(soFar);
+      if (next.kind === "stop") return kill("stopped");
+      if (next.kind === "waitUpTo") {
+        const wanted = Math.max(waitMs, next.ms);
+        if (wanted > deadline) armDeadline(wanted);
+      }
+    };
     const finish = (code: number | null) => {
       if (ended) return;
       ended = true;
-      clearInterval(timer);
+      clearTimers();
       // Let the pipes drain: the last chunks arrive just after the exit.
       setImmediate(() => resolve({ code: cut ? null : code, out, err, cut }));
     };
     const kill = (why: Cut) => {
       cut = why;
+      clearTimers();
       child.kill("SIGKILL");
     };
-    const timer = setInterval(() => {
-      if (ended || cut) return;
-      const next = watch(soFar);
-      if (next.kind === "stop") return kill("stopped");
-      const limit = next.kind === "waitUpTo" ? Math.max(waitMs, next.ms) : waitMs;
-      if (Date.now() - started > limit) kill("tooLong");
-    }, 50);
+    const takeChunk = (which: "out" | "err") => (chunk: Buffer) => {
+      take(which)(chunk);
+      checkWatch();
+    };
+    child.stdout?.removeAllListeners("data");
+    child.stderr?.removeAllListeners("data");
+    child.stdout?.on("data", takeChunk("out"));
+    child.stderr?.on("data", takeChunk("err"));
+    armDeadline(waitMs);
+    timer = setInterval(checkWatch, 200);
     child.once("spawn", () => {
       spawned = true;
     });
     child.once("error", (error) => {
       if (spawned) return finish(null);
       ended = true;
-      clearInterval(timer);
+      clearTimers();
       reject(error);
     });
     child.once("close", (code) => finish(code));

@@ -44,7 +44,16 @@ import type { ThisMacRequest } from "../control/this-mac";
 import type { TrayState } from "../control/tray";
 import { acmeSeed, FAKE_LINKS, FAKE_SERVER, FakeRunner, horizonteSeed } from "../dev/fake-runner";
 import { createFakeSite, type FakeSite } from "../dev/fake-site";
-import type { AppInfo, CompatMode, Host, RunnerInfo, RunnerStateChange, WindowName } from "./types";
+import type {
+  AppInfo,
+  CompatMode,
+  Host,
+  IslandRosterAgent,
+  IslandWorkingAgent,
+  RunnerInfo,
+  RunnerStateChange,
+  WindowName,
+} from "./types";
 
 export type Scenario = "first" | "windows" | "linux" | "cloud" | "selfhost" | "link" | "here";
 export const SCENARIOS: readonly Scenario[] = ["first", "windows", "linux", "cloud", "selfhost", "link", "here"];
@@ -152,7 +161,61 @@ const FAKE_ISLAND_QUESTION = {
   text: "Posso publicar a versão nova do site agora ou prefere revisar antes?",
   channelId: undefined,
   unread: 1,
+  question: {
+    id: "q1",
+    suggestions: ["Publicar agora", "Revisar antes", "Agendar para amanhã"],
+  },
 };
+
+const FAKE_ISLAND_WORKING: IslandWorkingAgent[] = [
+  {
+    server: CLOUD_SERVER,
+    orgId: "org_acme",
+    runId: "run_1",
+    agent: { id: "ag_ada", name: "Ada", look: { color: "green", eyes: "happy" } },
+    task: "Revisando o site antes de publicar",
+    link: "/org/org_acme/c/c1",
+  },
+];
+
+const FAKE_ISLAND_AGENTS: IslandRosterAgent[] = [
+  {
+    server: CLOUD_SERVER,
+    orgId: "org_acme",
+    agent: { id: "ag_doug", name: "Doug", look: { color: "green", eyes: "idle" } },
+    link: "/org/org_acme/dm/agent/ag_doug",
+  },
+  {
+    server: CLOUD_SERVER,
+    orgId: "org_acme",
+    agent: { id: "ag_ada", name: "Ada", look: { color: "violet", eyes: "happy" } },
+    link: "/org/org_acme/dm/agent/ag_ada",
+  },
+  {
+    server: CLOUD_SERVER,
+    orgId: "org_acme",
+    agent: { id: "ag_dev", name: "Dev", look: { color: "indigo", eyes: "wide", accessory: "headphones" } },
+    link: "/org/org_acme/dm/agent/ag_dev",
+  },
+  {
+    server: CLOUD_SERVER,
+    orgId: "org_acme",
+    agent: { id: "ag_rosa", name: "Rosa", look: { color: "amber" } },
+    link: "/org/org_acme/dm/agent/ag_rosa",
+  },
+  {
+    server: CLOUD_SERVER,
+    orgId: "org_acme",
+    agent: { id: "ag_lia", name: "Lia", look: { color: "blue" } },
+    link: "/org/org_acme/dm/agent/ag_lia",
+  },
+  {
+    server: CLOUD_SERVER,
+    orgId: "org_acme",
+    agent: { id: "ag_teo", name: "Teo", look: { color: "emerald" } },
+    link: "/org/org_acme/dm/agent/ag_teo",
+  },
+];
 
 /** A failed run notice, for `?island=failed`. */
 const FAKE_ISLAND_FAILED = {
@@ -635,6 +698,20 @@ export function createFakeHost(
       return "decided" as const;
     },
     islandOpen: async (m) => console.info("[fake] island open:", m.link),
+    onIslandWorking: (cb) => {
+      if (typeof window === "undefined") return () => {};
+      const mode = new URLSearchParams(window.location.search).get("island");
+      if (mode !== "working") return () => {};
+      const timer = setTimeout(() => cb(FAKE_ISLAND_WORKING), 150);
+      return () => clearTimeout(timer);
+    },
+    onIslandAgents: (cb) => {
+      const timer = setTimeout(() => cb(FAKE_ISLAND_AGENTS), 100);
+      return () => clearTimeout(timer);
+    },
+    islandAnswer: async (_m, questionId, text, choice) =>
+      console.info("[fake] island answer:", { questionId, text, choice }),
+    islandStopRun: async (m) => console.info("[fake] island stop run:", m.runId),
     resize: async () => {},
     localServer: async () => local,
     onLocalServer: (cb) => {

@@ -85,14 +85,20 @@ export function NoticeIsland() {
     return () => clearTimeout(timer);
   }, [snap.items]);
 
-  // Time runs while nobody looks: stopped open, typing, with the pointer on it or the tab hidden.
+  const hasItems = snap.items.length > 0;
+  // Advance TTL clocks only while notices exist; an empty island leaves zero timers running.
   useEffect(() => {
+    if (!hasItems) return;
     const timer = setInterval(() => island.tick(TICK_MS), TICK_MS);
+    return () => clearInterval(timer);
+  }, [hasItems]);
+
+  // Pause expiry while hidden or hovered.
+  useEffect(() => {
     const hidden = () => island.pause("hidden", document.visibilityState !== "visible");
     hidden();
     document.addEventListener("visibilitychange", hidden);
     return () => {
-      clearInterval(timer);
       clearTimeout(hover.current);
       document.removeEventListener("visibilitychange", hidden);
       island.pause("hidden", false);

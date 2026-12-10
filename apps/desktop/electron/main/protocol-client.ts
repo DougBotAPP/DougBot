@@ -1,11 +1,13 @@
 /**
  * Making this copy of the app the one the system opens `dougbot://` (and the older `agenteschat://`) links with, where
- * the package doesn't do it. A `.deb` and a Mac's Info.plist register the schemes themselves (`electron-builder.yml`
- * `protocols`); these copies don't:
+ * the package doesn't do it or macOS Launch Services still points to another copy. A `.deb` registers the schemes via
+ * its own desktop entry; these copies claim them explicitly:
  *  - an AppImage, which installs nothing: its link handler is a launcher in the person's own applications folder,
  *    pointing at the AppImage file itself (never at its temporary mount, which is gone when the app quits) and written
  *    again when the file moves;
  *  - a copy run from the source (`electron .`), which the system knows by `process.execPath` and the app's folder;
+ *  - a packaged Mac app (`DougBot.app`): Info.plist declares the schemes, and `setAsDefaultProtocolClient` reclaims
+ *    them on startup so a previously run dev `Electron.app` cannot hijack Google/provider sign-in callbacks;
  *  - the Windows app: electron-builder's NSIS installer ignores `protocols`, so without this no browser could hand a
  *    connector's sign-in back to the app (it stayed on the provider's "connected" page and the app's window waited).
  *    The installer writes the keys too (build/installer/installer.nsh), and every start writes them again: a key left
@@ -18,7 +20,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { api } from "./api";
 import { LEGACY_SCHEME, SCHEME } from "./deep-link";
-import { appRoot, homeDir, isLinux } from "./paths";
+import { appRoot, homeDir } from "./paths";
 
 /** The launcher's file name (in `~/.local/share/applications`). */
 export const ENTRY_NAME = "dougbot-appimage.desktop";
@@ -130,16 +132,34 @@ function announce(dataHome: string): void {
 }
 
 /** Once the app is ready. */
-export function registerLinkHandler(): void {
+export function registerLinkHandler(
+  platform: NodeJS.Platform = process.platform,
+  defaultApp: boolean = process.defaultApp === true,
+): void {
   const { app } = api();
-  const command = launchCommand(process.env, process.defaultApp === true, process.execPath, appRoot());
-  if (!command) return;
-  if (isLinux()) {
+  const command = launchCommand(process.env, defaultApp, process.execPath, appRoot(), platform);
+  const checker = (app as { isDefaultProtocolClient?: (s: string, p?: string, a?: string[]) => boolean })
+    .isDefaultProtocolClient;
+  if (!command) {
+    // Packaged macOS: Info.plist declares our schemes, but Launch Services keeps whichever app claimed them
+    // earlier (e.g. a dev Electron.app) until we explicitly claim them by bundle identifier.
+    if (platform === "darwin" && !defaultApp) {
+      for (const scheme of SCHEMES) {
+        if (typeof checker === "function" && checker.call(app, scheme)) continue;
+        app.setAsDefaultProtocolClient(scheme);
+      }
+    }
+    return;
+  }
+  if (platform === "linux") {
     const dataHome = process.env.XDG_DATA_HOME || join(homeDir(), ".local", "share");
     if (writeEntry(command, dataHome)) announce(dataHome);
     return;
   }
   // From the source on a Mac or Windows, and the installed Windows app: the system is told the program (and the
-  // source's folder). On Windows this writes `HKCU\Software\Classes\<scheme>`, over a key another copy left.
-  for (const scheme of SCHEMES) app.setAsDefaultProtocolClient(scheme, command[0], command.slice(1));
+  // source's folder). On Windows this writes `HKCU\Software\Classes\<scheme>`, so skip rewriting when already bound.
+  for (const scheme of SCHEMES) {
+    if (typeof checker === "function" && checker.call(app, scheme, command[0], command.slice(1))) continue;
+    app.setAsDefaultProtocolClient(scheme, command[0], command.slice(1));
+  }
 }

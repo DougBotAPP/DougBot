@@ -28,6 +28,7 @@ import {
   walkerFrame,
 } from "../motion/doug-scenes";
 import { PEEK } from "../motion/doug-walk";
+import { onSight, sight } from "../sight";
 import { createDougHead, DOUG_GROUND_URI, DOUG_NIGHT_URI, el } from "../stage/doug-stage";
 
 /**
@@ -65,15 +66,16 @@ function useScene(
     const reduced = reducedMotion();
     const start = performance.now();
     let asked = 0;
-    // Off screen (scrolled away, a closed panel) no frame is asked for; back in view it goes on from where the time is.
+    // Off screen (scrolled away, a closed panel, window away/hidden) no frame is asked for; back in view it resumes.
     let seen = true;
+    let looking = sight() !== "away" && sight() !== "hidden";
     const tick = () => {
       asked = 0;
       const done = paint(performance.now() - start, reduced);
-      if (!done && !reduced && seen) asked = requestAnimationFrame(tick);
+      if (!done && !reduced && seen && looking) asked = requestAnimationFrame(tick);
     };
     const wake = () => {
-      if (!asked) tick();
+      if (!asked && seen && looking) tick();
     };
     wakers.set(svg, wake);
     const watch =
@@ -88,10 +90,21 @@ function useScene(
           })
         : null;
     watch?.observe(svg);
+    const stopSight = onSight((next) => {
+      const nextLooking = next !== "away" && next !== "hidden";
+      if (looking === nextLooking) return;
+      looking = nextLooking;
+      if (looking) wake();
+      else {
+        cancelAnimationFrame(asked);
+        asked = 0;
+      }
+    });
     tick();
     return () => {
       cancelAnimationFrame(asked);
       watch?.disconnect();
+      stopSight();
       wakers.delete(svg);
       if (typeof built !== "function") built.dispose();
       svg.replaceChildren();
@@ -215,6 +228,10 @@ export function DougPeek({ alert = false, className }: { alert?: boolean; classN
     let lastMove = Number.NEGATIVE_INFINITY;
     let pointer: { x: number; y: number } | null = null;
     let last = 0;
+    let cachedBox: DOMRect | null = null;
+    const forgetBox = () => {
+      cachedBox = null;
+    };
     const move = (e: MouseEvent) => {
       pointer = { x: e.clientX, y: e.clientY };
       lastMove = performance.now();
@@ -222,6 +239,8 @@ export function DougPeek({ alert = false, className }: { alert?: boolean; classN
     window.addEventListener("pointermove", move, { passive: true });
     // A file dragged over the page moves no pointer: its drag says where it is.
     window.addEventListener("dragover", move, { passive: true });
+    window.addEventListener("resize", forgetBox, { passive: true });
+    document.addEventListener("scroll", forgetBox, { capture: true, passive: true });
     const paint: Painter = (ms, reduced) => {
       const awake = alert || (!reduced && performance.now() - lastMove < 4000);
       const dt = Math.min(64, ms - last);
@@ -230,7 +249,8 @@ export function DougPeek({ alert = false, className }: { alert?: boolean; classN
       const p = peekPose(rise);
       let look = { lookX: 0, lookY: 0 };
       if (awake && pointer) {
-        const box = svg.getBoundingClientRect();
+        if (!cachedBox) cachedBox = svg.getBoundingClientRect();
+        const box = cachedBox;
         const scale = box.width / W.width;
         look = lookAt(pointer.x - (box.left + p.x * scale), pointer.y - (box.top + p.y * scale));
       }
@@ -242,6 +262,8 @@ export function DougPeek({ alert = false, className }: { alert?: boolean; classN
       dispose: () => {
         window.removeEventListener("pointermove", move);
         window.removeEventListener("dragover", move);
+        window.removeEventListener("resize", forgetBox);
+        document.removeEventListener("scroll", forgetBox, { capture: true });
       },
     };
   });

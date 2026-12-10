@@ -355,26 +355,28 @@ export function General() {
                 />
               }
             />
-            <PrefRow
-              title={t("desktop.prefs.general.notchTitle")}
-              hint={hintFor(t, t("desktop.prefs.general.notchTitle"), t("desktop.prefs.general.notchDesc"))}
-              htmlFor="notch"
-              end={
-                <Switch
-                  id="notch"
-                  aria-describedby="notch-hint"
-                  checked={notch}
-                  onCheckedChange={(on) => {
-                    setNotch(on);
-                    host.setNotch(on).catch(() => {
-                      setNotch(!on);
-                      toast(t("desktop.common.error"), "alert");
-                    });
-                  }}
-                />
-              }
-            />
           </>
+        )}
+        {mac && (
+          <PrefRow
+            title={t("desktop.prefs.general.notchTitle")}
+            hint={hintFor(t, t("desktop.prefs.general.notchTitle"), t("desktop.prefs.general.notchDesc"))}
+            htmlFor="notch"
+            end={
+              <Switch
+                id="notch"
+                aria-describedby="notch-hint"
+                checked={notch}
+                onCheckedChange={(on) => {
+                  setNotch(on);
+                  host.setNotch(on).catch(() => {
+                    setNotch(!on);
+                    toast(t("desktop.common.error"), "alert");
+                  });
+                }}
+              />
+            }
+          />
         )}
         {linux && (
           <PrefRow

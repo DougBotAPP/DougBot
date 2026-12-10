@@ -1,6 +1,7 @@
 import { useChannels, useDms } from "@dougbot/client";
 import { titledWithUnread, unreadTotal } from "@dougbot/client/lib/unread";
 import { useEffect, useRef } from "react";
+import { observeDocumentTitle } from "@/lib/title-observer";
 
 /**
  * The tab's title carries the unread total, "(3) DougBot" (unread DM messages and mentions of me, what the
@@ -23,11 +24,9 @@ export function useUnreadTitle(orgId: string, hiddenAgents: ReadonlySet<string>)
     };
     apply();
     // Pages set their own titles: put the total back in front each time.
-    const head = document.querySelector("head");
-    const watch = head ? new MutationObserver(apply) : null;
-    if (head) watch?.observe(head, { subtree: true, childList: true, characterData: true });
+    const unobserve = observeDocumentTitle(apply);
     return () => {
-      watch?.disconnect();
+      unobserve();
       document.title = titledWithUnread(document.title, 0, mine.current, written.current).title;
       mine.current = "";
       written.current = undefined;

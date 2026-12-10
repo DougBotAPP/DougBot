@@ -108,28 +108,32 @@ export function AskDock({
     buttons()[index]?.focus();
   };
 
+  const dockKeyRef = useRef({ selected, composer, choose });
+  dockKeyRef.current = { selected, composer, choose };
+
   // ↑ from the empty composer beside it comes to the dock.
   useEffect(() => {
     if (!count) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
-      const box = composer();
+      const state = dockKeyRef.current;
+      const box = state.composer();
       if (!box || e.target !== box || e.isComposing) return;
       const action = dockKeyAction({
         key: e.key,
         composerEmpty: box.value.trim() === "",
         inDock: false,
         count,
-        selected,
+        selected: state.selected,
         mods: { alt: e.altKey, ctrl: e.ctrlKey, meta: e.metaKey, shift: e.shiftKey },
       });
       if (action?.type !== "focus") return;
       e.preventDefault();
       e.stopPropagation();
-      choose(Math.max(0, selected));
+      state.choose(Math.max(0, state.selected));
     };
     document.addEventListener("keydown", onKey, true);
     return () => document.removeEventListener("keydown", onKey, true);
-  });
+  }, [count]);
 
   const shown = ask && count ? ask.id : null;
   useEffect(() => onShown?.(shown), [onShown, shown]);

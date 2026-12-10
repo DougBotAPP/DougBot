@@ -1017,3 +1017,72 @@ test("electron-update: without a token it answers 404, and a build's version is 
   expect(electronBuildVersion("DougBot_1.2.3_universal.tar.gz")).toBeNull();
   expect(electronBuildVersion("../DougBot_1.2.3_universal.zip")).toBeNull();
 });
+
+test("split macOS releases serve arm64 and x64 builds independently while keeping Tauri legacy on both", async () => {
+  const split = release("0.9.0", {
+    assets: [
+      asset("DougBot_0.9.0_arm64.dmg"),
+      asset("DougBot_0.9.0_arm64.dmg.sha256"),
+      asset("DougBot_0.9.0_arm64.app.tar.gz"),
+      asset("DougBot_0.9.0_arm64.app.tar.gz.sig"),
+      asset("DougBot_0.9.0_x64.dmg"),
+      asset("DougBot_0.9.0_x64.dmg.sha256"),
+      asset("DougBot_0.9.0_x64.app.tar.gz"),
+      asset("DougBot_0.9.0_x64.app.tar.gz.sig"),
+      asset("DougBot_0.9.0_arm64.zip"),
+      asset("DougBot_0.9.0_x64.zip"),
+      asset("latest-mac.yml"),
+    ],
+  });
+  const tauri = release("0.8.19", {
+    assets: [
+      asset("DougBot_0.8.19_universal.dmg"),
+      asset("DougBot_0.8.19_universal.dmg.sha256"),
+      asset("DougBot_0.8.19_universal.app.tar.gz"),
+      asset("DougBot_0.8.19_universal.app.tar.gz.sig"),
+    ],
+  });
+  t = await createTestServer({
+    env: { DESKTOP_RELEASES_TOKEN: "ghp_test", DESKTOP_DOWNLOADS_REPO: "off", DESKTOP_BRIDGE_MAC: "true" },
+    desktopFetch: fakeGithub([split, tauri]).fetch,
+  });
+
+  const armLatest = (await (await server().app.request("/api/desktop/latest?target=darwin&arch=aarch64")).json()) as {
+    url: string;
+    legacy?: { url: string };
+  };
+  expect(armLatest.url).toBe("http://localhost:3000/api/desktop/download/0.9.0/DougBot_0.9.0_arm64.dmg");
+  expect(armLatest.legacy?.url).toBe("http://localhost:3000/api/desktop/download/0.8.19/DougBot_0.8.19_universal.dmg");
+
+  const x64Latest = (await (await server().app.request("/api/desktop/latest?target=darwin&arch=x86_64")).json()) as {
+    url: string;
+    legacy?: { url: string };
+  };
+  expect(x64Latest.url).toBe("http://localhost:3000/api/desktop/download/0.9.0/DougBot_0.9.0_x64.dmg");
+  expect(x64Latest.legacy?.url).toBe("http://localhost:3000/api/desktop/download/0.8.19/DougBot_0.8.19_universal.dmg");
+
+  // Default arch when omitted stays ARM64 on macOS.
+  const redirDefault = await server().app.request("/api/desktop/download/latest?target=darwin");
+  expect(redirDefault.headers.get("location")).toBe(
+    "http://localhost:3000/api/desktop/download/0.9.0/DougBot_0.9.0_arm64.dmg",
+  );
+  const redirX64 = await server().app.request("/api/desktop/download/latest?target=darwin&arch=x64");
+  expect(redirX64.headers.get("location")).toBe(
+    "http://localhost:3000/api/desktop/download/0.9.0/DougBot_0.9.0_x64.dmg",
+  );
+
+  // Tauri bridge updater serves per-arch .app.tar.gz too.
+  const updArm = (await (
+    await server().app.request("/api/desktop/update?target=darwin&arch=aarch64&bundle=app&current=0.8.19")
+  ).json()) as { url: string };
+  expect(updArm.url).toBe("http://localhost:3000/api/desktop/download/0.9.0/DougBot_0.9.0_arm64.app.tar.gz");
+  const updX64 = (await (
+    await server().app.request("/api/desktop/update?target=darwin&arch=x86_64&bundle=app&current=0.8.19")
+  ).json()) as { url: string };
+  expect(updX64.url).toBe("http://localhost:3000/api/desktop/download/0.9.0/DougBot_0.9.0_x64.app.tar.gz");
+
+  // Electron updater endpoint streams both arch zips and latest-mac.yml.
+  expect((await server().app.request("/api/desktop/electron-update/latest-mac.yml")).status).toBe(200);
+  expect((await server().app.request("/api/desktop/electron-update/DougBot_0.9.0_arm64.zip")).status).toBe(200);
+  expect((await server().app.request("/api/desktop/electron-update/DougBot_0.9.0_x64.zip")).status).toBe(200);
+});
