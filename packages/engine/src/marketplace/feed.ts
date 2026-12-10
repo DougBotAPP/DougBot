@@ -87,6 +87,10 @@ export function feedRevision(items: readonly MarketplaceFeedItem[]): string {
 
 /** Signs a feed body with the serving server's private key (PKCS#8, base64). */
 export function signFeed(body: MarketplaceFeedBody, privateKey: string): SignedMarketplaceFeed {
+  return signBody(body, privateKey);
+}
+
+function signBody(body: object, privateKey: string): SignedMarketplaceFeed {
   const key = createPrivateKey({ key: Buffer.from(privateKey, "base64"), format: "der", type: "pkcs8" });
   const bytes = Buffer.from(JSON.stringify(body));
   const publicKey = createPublicKey(key).export({ type: "spki", format: "der" }).toString("base64");
@@ -104,25 +108,7 @@ export type FeedReadError = "bad_signature" | "invalid" | "unreachable";
  * left out rather than refusing the rest. Throws a `FeedReadError` word.
  */
 export function openFeed(signed: unknown, publicKey: string): MarketplaceFeedBody {
-  if (!signed || typeof signed !== "object") throw new FeedError("invalid");
-  const { body, signature } = signed as Partial<SignedMarketplaceFeed>;
-  if (typeof body !== "string" || typeof signature !== "string") throw new FeedError("invalid");
-  const bytes = Buffer.from(body, "base64");
-  let ok = false;
-  try {
-    const key = createPublicKey({ key: Buffer.from(publicKey, "base64"), format: "der", type: "spki" });
-    ok = verify(null, bytes, key, Buffer.from(signature, "base64"));
-  } catch {
-    ok = false;
-  }
-  if (!ok) throw new FeedError("bad_signature");
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(bytes.toString("utf8"));
-  } catch {
-    throw new FeedError("invalid");
-  }
-  const raw = parsed as Partial<MarketplaceFeedBody>;
+  const raw = openSigned(signed, publicKey) as Partial<MarketplaceFeedBody>;
   if (
     raw.format !== MARKETPLACE_FEED_FORMAT ||
     typeof raw.issuedAt !== "string" ||
@@ -138,6 +124,61 @@ export function openFeed(signed: unknown, publicKey: string): MarketplaceFeedBod
     if (read) items.push(read);
   }
   return { format: raw.format, issuedAt: raw.issuedAt, revision: raw.revision, items };
+}
+
+/**
+ * One item read through its public link (addendum 2026-12-10), signed with the feed's key like the feed itself: an
+ * unlisted item never is in the feed, so a server that adds it checks it this way. `kind: "link"` keeps the two bodies
+ * from ever being read as each other.
+ */
+export interface MarketplaceFeedLinkBody {
+  format: number;
+  kind: "link";
+  issuedAt: string;
+  shareId: string;
+  unlisted: boolean;
+  item: MarketplaceFeedItem;
+}
+
+export function signFeedLink(body: MarketplaceFeedLinkBody, privateKey: string): SignedMarketplaceFeed {
+  return signBody(body, privateKey);
+}
+
+/** Checks a signed link body for `shareId`; throws a `FeedReadError` word, `invalid` for another link's. */
+export function openFeedLink(signed: unknown, publicKey: string, shareId: string): MarketplaceFeedLinkBody {
+  const raw = openSigned(signed, publicKey) as Partial<MarketplaceFeedLinkBody>;
+  if (
+    raw.format !== MARKETPLACE_FEED_FORMAT ||
+    raw.kind !== "link" ||
+    raw.shareId !== shareId ||
+    typeof raw.issuedAt !== "string" ||
+    Number.isNaN(Date.parse(raw.issuedAt))
+  ) {
+    throw new FeedError("invalid");
+  }
+  const item = readFeedItem(raw.item);
+  if (!item) throw new FeedError("invalid");
+  return { format: raw.format, kind: "link", issuedAt: raw.issuedAt, shareId, unlisted: raw.unlisted !== false, item };
+}
+
+function openSigned(signed: unknown, publicKey: string): unknown {
+  if (!signed || typeof signed !== "object") throw new FeedError("invalid");
+  const { body, signature } = signed as Partial<SignedMarketplaceFeed>;
+  if (typeof body !== "string" || typeof signature !== "string") throw new FeedError("invalid");
+  const bytes = Buffer.from(body, "base64");
+  let ok = false;
+  try {
+    const key = createPublicKey({ key: Buffer.from(publicKey, "base64"), format: "der", type: "spki" });
+    ok = verify(null, bytes, key, Buffer.from(signature, "base64"));
+  } catch {
+    ok = false;
+  }
+  if (!ok) throw new FeedError("bad_signature");
+  try {
+    return JSON.parse(bytes.toString("utf8"));
+  } catch {
+    throw new FeedError("invalid");
+  }
 }
 
 export class FeedError extends Error {

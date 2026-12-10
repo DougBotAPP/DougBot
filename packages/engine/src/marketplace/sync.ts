@@ -1177,7 +1177,7 @@ export async function runMarketplaceListingSync(
           isNull(agents.deletedAt),
           isNull(agents.archivedAt),
           sql`${agents.marketplaceSource}->>'listingId' = ${listingId}`,
-          listing.visibility === "public" ? undefined : eq(agents.orgId, listing.orgId),
+          listing.visibility === "public" || listing.shareId ? undefined : eq(agents.orgId, listing.orgId),
         ),
       );
 
@@ -1212,7 +1212,7 @@ export async function runMarketplaceListingSync(
           openOrg,
           isNull(skills.deletedAt),
           sql`${skills.marketplaceSource}->>'listingId' = ${listingId}`,
-          listing.visibility === "public" ? undefined : eq(skills.orgId, listing.orgId),
+          listing.visibility === "public" || listing.shareId ? undefined : eq(skills.orgId, listing.orgId),
         ),
       );
 
