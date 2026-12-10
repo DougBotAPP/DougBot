@@ -20859,6 +20859,11 @@
       "message": "Kirim pesan ke {{name}}"
     }
   },
+  "usageSummary": {
+    "input": "Masukan",
+    "output": "Keluaran",
+    "today": "Hari ini"
+  },
   "usageViews": {
     "signedOut": "Sudah keluar",
     "whose": "Milik {{name}}",

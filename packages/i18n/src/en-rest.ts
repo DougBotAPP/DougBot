@@ -19671,6 +19671,12 @@ export const enRest = {
       message: "Message {{name}}",
     },
   },
+  /** What one conversation, task or sidebar section used (ADR 0063 addendum, 2026-12-10). */
+  usageSummary: {
+    input: "Input",
+    output: "Output",
+    today: "Today",
+  },
   usageViews: {
     signedOut: "Signed out",
     whose: "{{name}}'s",

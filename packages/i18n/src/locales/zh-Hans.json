@@ -20873,6 +20873,11 @@
       "message": "给 {{name}} 发消息"
     }
   },
+  "usageSummary": {
+    "input": "输入",
+    "output": "输出",
+    "today": "今天"
+  },
   "usageViews": {
     "signedOut": "已退出登录",
     "whose": "{{name}} 的",

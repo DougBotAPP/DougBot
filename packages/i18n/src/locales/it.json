@@ -22077,6 +22077,11 @@
       "message": "Scrivi a {{name}}"
     }
   },
+  "usageSummary": {
+    "input": "Input",
+    "output": "Output",
+    "today": "Oggi"
+  },
   "usageViews": {
     "signedOut": "Disconnesso",
     "whose": "di {{name}}",

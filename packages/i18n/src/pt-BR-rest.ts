@@ -19549,6 +19549,12 @@ export const ptBRRest = {
       message: "Mandar mensagem para {{name}}",
     },
   },
+  /** What one conversation, task or sidebar section used (ADR 0063 addendum, 2026-12-10). */
+  usageSummary: {
+    input: "Entrada",
+    output: "Saída",
+    today: "Hoje",
+  },
   usageViews: {
     signedOut: "Saiu da conta",
     whose: "de {{name}}",

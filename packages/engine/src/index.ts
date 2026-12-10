@@ -645,6 +645,7 @@ export * from "./usage";
 export * from "./usage-caps";
 export * from "./usage-pause";
 export * from "./usage-queue";
+export * from "./usage-summary";
 export * from "./usage-tools";
 export * from "./vault";
 export * from "./vault/tools";

@@ -22652,6 +22652,11 @@
       "message": "Написать: {{name}}"
     }
   },
+  "usageSummary": {
+    "input": "Ввод",
+    "output": "Вывод",
+    "today": "Сегодня"
+  },
   "usageViews": {
     "signedOut": "Выполнен выход",
     "whose": "{{name}}",

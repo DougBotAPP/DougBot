@@ -9470,6 +9470,41 @@ export interface TaskDelegation {
 }
 
 /** One task in the task manager (`GET …/task-manager`, ADR 0128): a run still on. No cost. */
+/** One model's part of a conversation's, a task's or a section's use (`GET …/usage/conversation`). */
+export interface UsageModelShare {
+  model: string;
+  provider: string;
+  /** Its tokens came from a plan; `costUsd`, when shown, is the list price, not a charge. */
+  plan: boolean;
+  tokens: number;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  /** Null: not shown to this viewer, or the model has no known price. */
+  costUsd: number | null;
+  /** US$ per million tokens, when known and money is shown. */
+  price: { input: number; output: number } | null;
+}
+
+/**
+ * What model calls used: tokens always, and money only for who may see it (`view_usage`). No usage: `tokens` 0, and
+ * the apps draw nothing.
+ */
+export interface UsageSummary {
+  tokens: number;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  /** Null: no money for this viewer, no model had a price, or one model had none (show tokens only). */
+  costUsd: number | null;
+  /** The amount is list price, not a charge (a plan paid for the tokens). */
+  estimated: boolean;
+  calls: number;
+  models: UsageModelShare[];
+}
+
 export interface ManagedTask {
   runId: string;
   agentId: string;
@@ -9537,6 +9572,8 @@ export interface ManagedTask {
     /** With `outage`: it waits on a spent AI quota, with when it renews if known. */
     quota?: { until?: string };
   } | null;
+  /** What its model calls used so far: tokens, and the cost only for who may see money. Absent: no call. */
+  usage?: UsageSummary;
 }
 
 /** What a task waits on, in the words the apps need to say why. */
@@ -9588,6 +9625,8 @@ export interface EndedTask {
   finishedAt: string;
   /** Stopped by a person: who, and the agent that stopped it at their word (the right hand). */
   stoppedBy: { userId: string; name: string; agentId?: string } | null;
+  /** What its model calls used: tokens, and the cost only for who may see money. Absent: no call. */
+  usage?: UsageSummary;
 }
 
 /** A task's steps (`GET …/task-manager/{runId}/steps`): the chat chip's fields per call, how each ended. */

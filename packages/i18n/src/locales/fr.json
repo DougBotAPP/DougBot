@@ -22061,6 +22061,11 @@
       "message": "Écrire à {{name}}"
     }
   },
+  "usageSummary": {
+    "input": "Entrée",
+    "output": "Sortie",
+    "today": "Aujourd'hui"
+  },
   "usageViews": {
     "signedOut": "Déconnecté",
     "whose": "De {{name}}",

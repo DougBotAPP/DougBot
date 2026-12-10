@@ -21989,6 +21989,11 @@
       "message": "Escribir a {{name}}"
     }
   },
+  "usageSummary": {
+    "input": "Entrada",
+    "output": "Salida",
+    "today": "Hoy"
+  },
   "usageViews": {
     "signedOut": "Sesión cerrada",
     "whose": "De {{name}}",

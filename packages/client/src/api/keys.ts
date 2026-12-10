@@ -303,6 +303,13 @@ export const keys = {
   teamAgenda: (orgId: string, from: string, days: number) => ["org", orgId, "issues", "agenda", from, days] as const,
   taskManager: (orgId: string) => ["org", orgId, "task-manager"] as const,
   taskSteps: (orgId: string, runId: string) => ["org", orgId, "task-manager", "steps", runId] as const,
+  /** What a conversation used; a thread's sits under its channel's, so one invalidation refreshes both. */
+  conversationUsage: (orgId: string, channelId: string, threadId?: string | null) =>
+    ["org", orgId, "usage-conversation", channelId, threadId ?? "main"] as const,
+  /** Each sidebar section's use today. */
+  sectionUsage: (orgId: string) => ["org", orgId, "usage-sections"] as const,
+  /** The lab sidebar's sections, by the signature of their keys and channels. */
+  sidebarUsage: (orgId: string, signature: string) => ["org", orgId, "usage-sidebar", signature] as const,
   reminders: (orgId: string) => ["org", orgId, "reminders"] as const,
   /** Every mailbox read (prefix). */
   mail: (orgId: string) => ["org", orgId, "mail"] as const,
