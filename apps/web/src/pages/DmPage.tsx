@@ -30,7 +30,6 @@ import { LetMeTalkButton } from "@/components/ReachLines";
 import { RightHandIntro } from "@/components/RightHandIntro";
 import { focusSearchSoon, HeaderSearch } from "@/components/search/HeaderSearch";
 import { AgentTasksPill } from "@/components/tasks/AgentTasksPanel";
-import { ConversationUsage } from "@/components/UsageLine";
 import { requestHeaderSearch } from "@/hooks/header-search-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useHeaderSearch } from "@/hooks/useWorkspaceSearch";
@@ -201,8 +200,6 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
             </div>
           </DmWho>
           <div className="channel__acts">
-            {/* What this conversation used: one quiet line, the detail on its tip. */}
-            <ConversationUsage channelId={dm.data.channelId} className="usage-line--acts" />
             {/* Its tasks (ADR 0128), while it has any: they open in the side panel. */}
             {/* The docked pane's "Agora" already shows its work (the mock's header has only the toggle and the pill). */}
             {agent && !side?.docked && <AgentTasksPill />}

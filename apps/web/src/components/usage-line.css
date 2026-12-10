@@ -22,24 +22,46 @@
   outline: 2px solid var(--focus-color);
   outline-offset: 2px;
 }
-/* The channel header's row of glyphs: the line sits before them, and goes under 720px where the row keeps its icons. */
-.channel__acts > .usage-line {
-  margin-inline-end: var(--space-1);
+/* The conversation's use at the composer's foot: system chrome, same tone and size as the composer's hint. */
+.composer-usage {
+  display: flex;
+  justify-content: flex-end;
+  padding: 2px 2px 0;
 }
-@media (max-width: 720px) {
-  .channel__acts > .usage-line {
-    display: none;
-  }
+.composer-usage__trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-muted);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+  cursor: pointer;
 }
-/* The thread's header: after the time, with the same separator as the other facts there. */
-.thread-head__meta > .usage-line {
-  flex: 0 1 auto;
+.composer-usage__trigger:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.composer-usage__line {
   min-width: 0;
-  margin-inline-start: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-@media (max-width: 720px) {
-  .thread-head__meta > .usage-line {
-    display: none;
+.composer-usage__chev {
+  flex: none;
+  opacity: 0.65;
+}
+@media (max-width: 560px) {
+  .composer-usage__line {
+    max-width: 62vw;
   }
 }
 
