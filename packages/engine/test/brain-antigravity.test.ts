@@ -3,6 +3,7 @@ import {
   ANTIGRAVITY_PROTOCOL,
   GEMINI_ANY_OS_PROTOCOL,
   LOCKED_BRAIN_PROTOCOL,
+  type PlanUsage,
   SHARED_GEMINI_PROTOCOL,
 } from "@dougbot/adapters";
 import {
@@ -13,7 +14,14 @@ import {
 } from "@dougbot/providers/plans";
 import { antigravityModels, brainOptions, defaultBrainModel, isBrainKind } from "../src/brain-settings";
 import { AntigravityBrain, type BrainTurnRequest, type ComputerBrainLink } from "../src/brains/codex";
-import { computerBrainUnavailable, NO_AI_CODES, ownSignInProven, UNAVAILABLE_CODES } from "../src/brains/select";
+import {
+  clearPlanLimits,
+  computerBrainUnavailable,
+  NO_AI_CODES,
+  notePlanLimit,
+  ownSignInProven,
+  UNAVAILABLE_CODES,
+} from "../src/brains/select";
 import { BRAIN_NAMES, BRAIN_PLAN_NAMES, type BrainEvent, type BrainTurn, isComputerBrain } from "../src/brains/types";
 import { defaultAccountLabel, sharesSignIns } from "../src/machine-accounts";
 import type { MachineStatus } from "../src/machine-hub";
@@ -174,6 +182,47 @@ test("availability: Gemini's account decides, signed out says so", () => {
   expect(
     computerBrainUnavailable("antigravity", "m1", status, Date.now(), { ...ACCOUNT, status: "signed_out" }),
   ).toMatchObject({ code: "not_logged_in" });
+});
+
+test("Gemini's week used up never holds back a Claude or GPT model: Antigravity's groups are separate pools (ADR 0143)", () => {
+  clearPlanLimits();
+  const status = {
+    name: "box",
+    online: true,
+    execAllowed: true,
+    protocol: ANTIGRAVITY_PROTOCOL,
+    pairedByUserId: "u1",
+    executors: { antigravity: { version: "agy 1.4.12" }, detectedAt: new Date().toISOString() },
+  } as unknown as MachineStatus;
+  const now = Date.now();
+  const monday = new Date(now + 4 * 86_400_000).toISOString();
+  const usage = (claudeWeek: number): PlanUsage => ({
+    source: "probe",
+    at: new Date(now - 60_000).toISOString(),
+    limited: true,
+    windows: [
+      { kind: "seven_day", usedPercent: 100, resetsAt: monday },
+      { kind: "other", label: "Claude and GPT models · 5h", usedPercent: 2 },
+      { kind: "other", label: "Claude and GPT models · 7d", usedPercent: claudeWeek, resetsAt: monday },
+    ],
+  });
+  const check = (model: string | undefined, u: PlanUsage = usage(1)) =>
+    computerBrainUnavailable("antigravity", "m1", status, now, ACCOUNT, true, u, model);
+  expect(check("claude-sonnet-5-5")).toBeNull();
+  expect(check("gpt-oss-120b")).toBeNull();
+  expect(check("gemini-4-hydrogen-high")).toMatchObject({ code: "plan_limit", resetsAt: monday });
+  // None chosen: the CLI's default, a Gemini model.
+  expect(check(undefined)).toMatchObject({ code: "plan_limit" });
+  // Its own group used up holds it back.
+  expect(check("claude-sonnet-5-5", usage(100))).toMatchObject({ code: "plan_limit", resetsAt: monday });
+  // A refusal seen for one pool holds back that pool alone.
+  const room: PlanUsage = { source: "probe", at: new Date(now).toISOString(), windows: [] };
+  notePlanLimit("m1", "antigravity", monday, now, ACCOUNT.id, "gemini-4-hydrogen-high");
+  expect(check("claude-sonnet-5-5", room)).toBeNull();
+  expect(check("gemini-4-hydrogen-high", room)).toMatchObject({ code: "plan_limit" });
+  notePlanLimit("m1", "antigravity", monday, now, ACCOUNT.id, "claude-sonnet-5-5");
+  expect(check("claude-sonnet-5-5", room)).toMatchObject({ code: "plan_limit" });
+  clearPlanLimits();
 });
 
 test("macOS and Windows: Gemini from runner protocol 69 on; an older runner there is too old, never sent a turn", async () => {

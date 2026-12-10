@@ -4516,7 +4516,7 @@ async function executeRunInner(
     // including cross-brain when `allowCrossBrain` is set (ADR doug-0003, ADR doug-0094).
     if (!next.plan && machineId && plan.session && !plan.missionId && !agent.brainAccountPinned) {
       if (cause === "limit" || cause === "usage_limit") {
-        notePlanLimit(machineId, fromKind, undefined, Date.now(), home.id);
+        notePlanLimit(machineId, fromKind, undefined, Date.now(), home.id, plan.model);
       }
       const { standsInFor, ...mine } = home;
       const ownAccount = standsInFor ? { ...mine, ...standsInFor } : home;
@@ -7066,7 +7066,7 @@ async function executeRunInner(
                 turnPlan.kind !== "model" &&
                 !ownLimitsModel(turnPlan.account?.provider, turnPlan.model)
               ) {
-                notePlanLimit(machineId, turnPlan.kind, resetsAt, Date.now(), turnPlan.account?.id);
+                notePlanLimit(machineId, turnPlan.kind, resetsAt, Date.now(), turnPlan.account?.id, turnPlan.model);
               }
             },
             ...(deps.planLimitGraceMs !== undefined ? { limitGraceMs: deps.planLimitGraceMs } : {}),
@@ -7177,7 +7177,7 @@ async function executeRunInner(
           // The plan had room for this turn: the runs parked on its limit go on now, not at their own timers.
           const planMachine = turnPlan.session?.machineId;
           if (planMachine && !turnLimited) {
-            forgetPlanLimit(planMachine, turnPlan.kind, account?.id);
+            forgetPlanLimit(planMachine, turnPlan.kind, account?.id, turnPlan.model);
             clearProviderFailure(accountFailureKey(planMachine, turnPlan.kind, account?.id));
             // Its alert on its owner's screen goes too (ADR doug-0003, addendum 2026-11-27).
             if (account) later(() => clearAiLimit({ db, pubsub: deps.pubsub }, run.orgId, account.id));
