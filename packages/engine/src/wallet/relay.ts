@@ -324,7 +324,12 @@ export function relayPassthrough(method: string, path: string, installationId: s
   const off = { ok: false as const, status: 404 as const, code: "not_found", message: "Not a route of the wallet" };
   if (pathname.includes("..") || pathname.includes("//") || pathname.includes("%")) return off;
   const plain = { orgId: null, wallet: null, needsCredit: false, topup: false, spends: null };
-  if (m === "GET" && pathname === "/v1/catalog") return { ok: true, method: m, path: pathname, ...plain };
+  // The catalog's version is the only query it keeps (docs/adr/doug-0168-media-catalog-in-the-cloud.md): an
+  // installation that reads v2 gets the models only v2 can draw.
+  if (m === "GET" && pathname === "/v1/catalog") {
+    const version = /^\?v=\d{1,2}$/.test(query) ? query : "";
+    return { ok: true, method: m, path: `${pathname}${version}`, ...plain };
+  }
   if (m === "POST" && pathname === "/v1/quote") return { ok: true, method: m, path: pathname, ...plain };
   const wallet = /^\/v1\/wallets\/([^/]+)(\/.*)$/.exec(pathname);
   if (!wallet) return off;

@@ -1,4 +1,4 @@
-import type { MediaModel, MediaRefKind, MediaServiceMode } from "./types";
+import type { MediaModeEntry, MediaModel, MediaRefKind, MediaServiceMode } from "./types";
 
 /**
  * What a model takes besides the prompt at one quality (ADR doug-0011), the same reading as the server's
@@ -84,9 +84,53 @@ export const NO_MEDIA_FILES: MediaFileSet = { images: [], videos: [], audios: []
  * What the page asks for, the Zim Studio's input modes (its `modos-de-entrada.ts`, `seedance25.ts`, `minimax-h3.ts`):
  * the prompt alone, a first frame, a first and a last frame, several references, a video to follow (MiniMax H3), a
  * video to edit or to extend. A mode is one choice that decides the whole input block, so frames and references never
- * meet in one request.
+ * meet in one request. A catalog v2 may name newer ones (`MediaModeEntry`), drawn from their slots alone.
  */
-export type MediaInputMode = "text" | "first" | "frames" | "references" | "video_reference" | "edit" | "extend";
+export type KnownMediaInputMode = "text" | "first" | "frames" | "references" | "video_reference" | "edit" | "extend";
+export type MediaInputMode = KnownMediaInputMode | (string & {});
+
+const KNOWN_MODES: readonly string[] = ["text", "first", "frames", "references", "video_reference", "edit", "extend"];
+
+/** Whether the apps have their own words for a mode (`mediaGen.modes.<mode>`); else the catalog's `label`. */
+export function isKnownMediaMode(mode: string): mode is KnownMediaInputMode {
+  return KNOWN_MODES.includes(mode);
+}
+
+/** A model's ways in at a quality as a catalog v2 lists them; null for an older catalog (the rules below decide). */
+function catalogModes(model: MediaModel, quality: string): MediaModeEntry[] | null {
+  if (model.kind !== "video" || !model.modes) return null;
+  return model.modes[quality] ?? [];
+}
+
+/** The catalog's entry for a mode, where a catalog v2 lists it. */
+export function mediaModeEntry(
+  model: MediaModel | undefined,
+  quality: string | undefined,
+  mode: MediaInputMode,
+): MediaModeEntry | null {
+  if (!model) return null;
+  return catalogModes(model, quality ?? model.defaultQuality)?.find((e) => e.id === mode) ?? null;
+}
+
+/**
+ * A mode's words where the apps have none (a mode added in the cloud): the catalog's, in the reader's language, else
+ * English, else Portuguese, else its name. Null for a mode the apps know (their own strings say it).
+ */
+export function mediaModeWords(
+  model: MediaModel | undefined,
+  quality: string | undefined,
+  mode: MediaInputMode,
+  language: string,
+): { label: string; hint: string } | null {
+  if (isKnownMediaMode(mode)) return null;
+  const entry = mediaModeEntry(model, quality, mode);
+  const pick = (words: Record<string, string> | undefined) => {
+    if (!words) return "";
+    const base = language.split("-")[0] ?? language;
+    return words[language] ?? words[base] ?? words.en ?? words.pt ?? Object.values(words)[0] ?? "";
+  };
+  return { label: pick(entry?.label) || mode, hint: pick(entry?.hint) };
+}
 
 /** What one mode takes: the slots it shows and how many references of each kind its grid holds. */
 export interface MediaModeSpec {
@@ -111,6 +155,8 @@ export function mediaModes(model: MediaModel | undefined, quality?: string): Med
   if (!model) return [];
   if (model.kind === "image") return (model.maxRefs ?? model.inputs?.images ?? 0) > 0 ? ["references"] : [];
   const q = quality ?? model.defaultQuality;
+  const entries = catalogModes(model, q);
+  if (entries) return entries.map((e) => e.id);
   const listed = model.modesByQuality?.[q];
   const has = (name: string) => !listed || listed.includes(name);
   const clips = model.inputs?.videos ?? 0;
@@ -147,6 +193,18 @@ export function mediaModeSpec(
     audios: 0,
   };
   if (!model) return none;
+  const entry = mediaModeEntry(model, quality, mode);
+  if (entry)
+    return {
+      mode,
+      firstFrame: entry.firstFrame,
+      lastFrame: entry.lastFrame,
+      video: entry.video,
+      images: entry.images,
+      videos: entry.videos,
+      audios: entry.audios,
+    };
+  if (model.kind === "video" && model.modes) return none;
   const limits = mediaInputs(model, quality);
   if (model.kind === "image") return mode === "references" ? { ...none, images: limits.images } : none;
   const q = quality ?? model.defaultQuality;
@@ -173,16 +231,28 @@ export function mediaModeSpec(
   }
 }
 
-/** The service's name for a page mode: both frame modes are its `first_n_last_frames`. */
-export function mediaServiceMode(mode: MediaInputMode): MediaServiceMode {
+/**
+ * The service's name for a page mode: the catalog's where a catalog v2 lists it, else both frame modes are its
+ * `first_n_last_frames`.
+ */
+export function mediaServiceMode(mode: MediaInputMode, model?: MediaModel, quality?: string): MediaServiceMode {
+  const entry = mediaModeEntry(model, quality, mode);
+  if (entry) return entry.service;
   if (mode === "text") return "text_to_video";
   if (mode === "first" || mode === "frames") return "first_n_last_frames";
   if (mode === "references") return "multi_reference";
   return mode;
 }
 
+/** Whether the request names its mode: where the catalog lists the quality's modes; else the service works it out. */
+export function mediaNamesMode(model: MediaModel | undefined, quality: string | undefined): boolean {
+  if (!model || model.kind !== "video") return false;
+  const q = quality ?? model.defaultQuality;
+  return Boolean(catalogModes(model, q)?.length || model.modesByQuality?.[q]);
+}
+
 /** The modes to fall back on, nearest first, when the chosen one isn't there any more. */
-const NEAREST: Record<MediaInputMode, MediaInputMode[]> = {
+const NEAREST: Record<KnownMediaInputMode, MediaInputMode[]> = {
   text: [],
   first: ["frames", "references"],
   frames: ["first", "references"],
@@ -203,7 +273,20 @@ export function pickMediaMode(
 ): MediaInputMode {
   const modes = mediaModes(model, quality);
   if (modes.includes(current)) return current;
-  return NEAREST[current].find((m) => modes.includes(m)) ?? (modes.includes("text") ? "text" : (modes[0] ?? "text"));
+  // The catalog's own order for a mode it names (the current one may be gone from this model: any entry of it).
+  const near =
+    mediaModeEntry(model, quality, current)?.near ??
+    (isKnownMediaMode(current) ? NEAREST[current] : (anyEntryOf(model, current)?.near ?? []));
+  return near.find((m) => modes.includes(m)) ?? (modes.includes("text") ? "text" : (modes[0] ?? "text"));
+}
+
+/** A mode's entry at any quality of the model, for its fallbacks once the chosen quality drops it. */
+function anyEntryOf(model: MediaModel | undefined, mode: MediaInputMode): MediaModeEntry | null {
+  for (const entries of Object.values(model?.modes ?? {})) {
+    const entry = entries.find((e) => e.id === mode);
+    if (entry) return entry;
+  }
+  return null;
 }
 
 /**
@@ -250,6 +333,9 @@ export function mediaMissing(spec: MediaModeSpec, files: MediaFileSet): MediaMis
   // A video model's references are the request itself (its spec takes clips or sounds too); an image model's are
   // optional.
   if (spec.mode === "references" && spec.videos + spec.audios > 0 && !mediaFilesOf(files).length) return "reference";
+  // A mode the catalog added that takes files is about them: it waits for one.
+  if (!isKnownMediaMode(spec.mode) && spec.images + spec.videos + spec.audios > 0 && !mediaFilesOf(files).length)
+    return "reference";
   return null;
 }
 
@@ -302,12 +388,14 @@ export function mediaModeFor(
   kind: MediaRefKind,
 ): MediaInputMode | null {
   const modes = mediaModes(model, quality);
-  const wants: MediaInputMode[] =
+  const preferred: MediaInputMode[] =
     kind === "image"
       ? ["first", "references"]
       : kind === "video"
         ? ["references", "video_reference", "edit"]
         : ["references"];
+  // Then any other the model offers, a mode the catalog added included.
+  const wants = [...preferred, ...modes.filter((m) => !preferred.includes(m))];
   const takes = (spec: MediaModeSpec) =>
     kind === "image"
       ? spec.firstFrame || spec.images > 0
