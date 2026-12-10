@@ -14,6 +14,7 @@ import {
   type WhatsAppAccountRow,
   type WhatsAppDeps,
 } from "./accounts";
+import { forgetCustomerHandoff } from "./contacts";
 import { storeWhatsAppMessage } from "./inbound";
 
 /**
@@ -91,6 +92,7 @@ export async function claimWhatsAppLinkCode(
     .update(schema.whatsappChats)
     .set({ memberUserId: taken.userId, portalClient: null })
     .where(eq(schema.whatsappChats.id, chat.id));
+  await forgetCustomerHandoff(deps, account, { ...chat, memberUserId: taken.userId });
   await recordAudit(deps.db, {
     orgId: account.orgId,
     ...actingFor(taken.userId),
