@@ -1556,6 +1556,12 @@
   "tools.grokDesc": {
     "value": "Writes and changes code in the allowed folders, with your Grok account."
   },
+  "tools.devinName": {
+    "value": "Devin CLI"
+  },
+  "tools.devinDesc": {
+    "value": "Writes and changes code in the allowed folders, with your Devin account."
+  },
   "tools.antigravityName": {
     "value": "Antigravity CLI"
   },

@@ -878,6 +878,28 @@ describe("who you are and the rules, by talking (doug-0043 addendum 2026-12-08)"
     expect((await toolOf(deps, ctx, "whatsapp_contact_member")).sensitive).toBe(true);
   });
 
+  test("someone who manages connectors sets a number up by talking though not on its list, and reads none of it", async () => {
+    f = await setup({ reply, rightHand: true });
+    const { deps, account, hears } = await number();
+    await hears("oi");
+    // The number is left to people: neither the run's agent nor the admin is on it.
+    await updateWhatsAppAccount(deps, f.owner.id, f.org.id, account.id, { agentId: null });
+    const admin = await addMember(f.db, f.org.id, "admin", "Lia");
+    const ctx = await runBy(admin.id);
+    const names = (await createWhatsAppToolSource(deps).tools(ctx)).map((t) => t.name);
+    expect(names).toEqual(["whatsapp_link_me", "whatsapp_number_rules"]);
+    // "Quero falar com você pelo WhatsApp": the team talks with the Doug there, the number's agent untouched.
+    const numberRules = await toolOf(deps, ctx, "whatsapp_number_rules");
+    expect(numberRules.description).toContain("set_whatsapp_agent");
+    expect((await numberRules.execute({ teamDoug: true }, ctx)).isError).toBeFalsy();
+    const [row] = await f.db.select().from(schema.whatsappAccounts).where(eq(schema.whatsappAccounts.id, account.id));
+    expect([row?.teamDoug, row?.agentId]).toEqual([true, null]);
+    // A member without the key, and a routine, get nothing of a number they aren't on.
+    const rui = await addMember(f.db, f.org.id, "member", "Rui");
+    expect(await createWhatsAppToolSource(deps).tools(await runBy(rui.id))).toEqual([]);
+    expect(await createWhatsAppToolSource(deps).tools({ ...ctx, background: true })).toEqual([]);
+  });
+
   test("a direction told in a chat is merged into the number's instructions and saved", async () => {
     const merged = "# Atendimento\n- Seja breve.\n- Preço: a partir de R$ 200; detalhes com uma pessoa.";
     f = await setup({ reply: () => ({ chunks: [JSON.stringify({ instructions: merged })] }) });

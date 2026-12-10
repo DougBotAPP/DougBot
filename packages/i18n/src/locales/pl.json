@@ -1050,6 +1050,8 @@
     "sessionNewWith": "Nowa sesja z {{name}}",
     "sessionAlreadyNew": "Ta sesja jest już nowa",
     "sessionClose": "Zamknij tę sesję i wróć do poprzedniej",
+    "sessionCloseTab": "Zamknij kartę",
+    "sessionsTabs": "Sesje",
     "sessions": "Inne sesje",
     "sessionUntitled": "Sesja bez tytułu",
     "sessionFirst": "Rozmowa",
@@ -1706,6 +1708,7 @@
       "codex": "ChatGPT",
       "cursor": "Cursor",
       "grok": "Grok",
+      "devin": "Devin",
       "antigravity": "Gemini",
       "opencode": "OpenCode",
       "needs": {
@@ -4161,6 +4164,7 @@
       "codex": "Codex nie jest zalogowany na tym komputerze. Podłącz konto ChatGPT na stronie agenta {{name}}.",
       "cursor": "Cursor nie jest zalogowany na tym komputerze. Podłącz konto Cursor na stronie agenta {{name}}.",
       "grok": "Grok nie jest zalogowany na tym komputerze. Podłącz konto Grok na stronie agenta {{name}}.",
+      "devin": "Devin nie jest zalogowany na tym komputerze. Podłącz konto Devin na stronie agenta {{name}}.",
       "antigravity": "Gemini nie jest zalogowany na tym komputerze. Podłącz konto Gemini na stronie agenta {{name}}.",
       "opencode": "OpenCode nie może myśleć na tym komputerze. Połącz klucz OpenCode na stronie agenta {{name}}."
     },
@@ -9400,6 +9404,7 @@
       "chatgpt": "Połącz swój plan ChatGPT",
       "cursor": "Połącz swój plan Cursor",
       "grok": "Połącz swój plan Grok",
+      "devin": "Połącz swój plan Devin",
       "gemini": "Połącz swój plan Gemini",
       "zen": "Połącz OpenCode",
       "api_key": "Dodaj klucz API"
@@ -9523,6 +9528,10 @@
         "title": "Twój plan Grok",
         "tiers": "SuperGrok, SuperGrok Heavy lub X Premium+"
       },
+      "devin": {
+        "title": "Twój plan Devin",
+        "tiers": "Dowolny plan Devin lub Windsurf"
+      },
       "gemini": {
         "title": "Twój plan Gemini",
         "tiers": "Google AI Pro, Google AI Ultra lub Gemini Enterprise",
@@ -9627,6 +9636,7 @@
       "codex": "ChatGPT jest zalogowany jako {{email}}, a nie {{account}}. Wyloguj się na stronie ChatGPT i spróbuj ponownie.",
       "cursor": "Cursor jest zalogowany jako {{email}}, a nie {{account}}. Wyloguj się na stronie Cursor i spróbuj ponownie.",
       "grok": "Grok jest zalogowany jako {{email}}, a nie {{account}}. Wyloguj się na stronie Grok i spróbuj ponownie.",
+      "devin": "Devin jest zalogowany jako {{email}}, a nie {{account}}. Wyloguj się na stronie Devin i spróbuj ponownie.",
       "antigravity": "Gemini jest zalogowany jako {{email}}, a nie {{account}}. Wyloguj się na stronie Google i spróbuj ponownie.",
       "opencode": "OpenCode zalogował się jako {{email}}, a nie {{account}}. Spróbuj ponownie z właściwym kluczem."
     },
@@ -11660,6 +11670,7 @@
             "codex": "Dodaj konto ChatGPT",
             "cursor": "Dodaj konto Cursor",
             "grok": "Dodaj konto Grok",
+            "devin": "Dodaj konto Devin",
             "antigravity": "Dodaj konto Gemini",
             "opencode": "Dodaj klucz OpenCode"
           },
@@ -11668,6 +11679,7 @@
             "codex": "Konto z twoim planem",
             "cursor": "Konto z twoim planem",
             "grok": "Konto z twoim planem",
+            "devin": "Konto Devin z twoim planem",
             "antigravity": "Konto Google z twoim planem",
             "antigravityEnterprise": "Twoje konto Gemini Enterprise"
           },
@@ -11677,6 +11689,7 @@
             "codex": "Zaloguj się przez ChatGPT",
             "cursor": "Zaloguj się przez Cursor",
             "grok": "Zaloguj się przez Grok",
+            "devin": "Zaloguj się przez Devin",
             "antigravity": "Zaloguj się przez Google"
           },
           "opencodeFree": "Darmowe modele OpenCode nie wymagają klucza. Klucz z konsoli OpenCode dodaje modele płatne.",
@@ -11700,6 +11713,9 @@
           "local": "Jesteś na samym komputerze {{computer}}? Jeśli jego przeglądarka otworzyła się sama, po prostu autoryzuj tam.",
           "deviceCode": "Kod do ChatGPT",
           "grokCode": "Kod do Grok",
+          "devinStepTwo": "Wklej token pokazany na stronie Devin",
+          "devinTokenHint": "Trafia tylko do twojego komputera, który kończy logowanie.",
+          "devinToken": "Token z Devin",
           "deviceCodeText": "Wpisz ten kod na stronie, która się otworzy.",
           "starting": "Pytanie komputera {{computer}}…",
           "waiting": "Czekanie",
@@ -11724,6 +11740,7 @@
             "codex": "ChatGPT zalogował się jako {{account}}, a to konto jest już połączone. Aby użyć innego, wyloguj się na stronie ChatGPT i spróbuj ponownie.",
             "cursor": "Cursor zalogował się jako {{account}}, a to konto jest już połączone. Aby użyć innego, wyloguj się na stronie Cursor i spróbuj ponownie.",
             "grok": "Grok zalogował się jako {{account}}, a to konto jest już połączone. Aby użyć innego, wyloguj się na stronie Grok i spróbuj ponownie.",
+            "devin": "Devin zalogował się jako {{account}}, a to konto jest już połączone. Aby użyć innego, wyloguj się na stronie Devin i spróbuj ponownie.",
             "antigravity": "Gemini zalogował się jako {{account}}, a to konto jest już połączone. Aby użyć innego, wyloguj się na stronie Google i spróbuj ponownie.",
             "opencode": "Ten klucz OpenCode jest już połączony jako {{account}}."
           },
@@ -16868,6 +16885,7 @@
       "chatgpt": "{{model}} w planie ChatGPT",
       "cursor": "{{model}} w planie Cursor",
       "grok": "{{model}} w planie Grok",
+      "devin": "{{model}} w planie Devin",
       "gemini": "{{model}} w planie Gemini",
       "zen": "{{model}} przez OpenCode",
       "coding": "{{model}} w {{plan}}",
@@ -16875,6 +16893,7 @@
       "chatgptOf": "{{model}} w planie ChatGPT użytkownika {{owner}}",
       "cursorOf": "{{model}} w planie Cursor użytkownika {{owner}}",
       "grokOf": "{{model}} w planie Grok użytkownika {{owner}}",
+      "devinOf": "{{model}} w planie Devin użytkownika {{owner}}",
       "geminiOf": "{{model}} w planie Gemini użytkownika {{owner}}",
       "zenOf": "{{model}} przez OpenCode użytkownika {{owner}}",
       "codingOf": "{{model}} w {{plan}} użytkownika {{owner}}",
@@ -16882,6 +16901,7 @@
       "chatgptAuto": "Plan ChatGPT",
       "cursorAuto": "Plan Cursor",
       "grokAuto": "Plan Grok",
+      "devinAuto": "Plan Devin",
       "geminiAuto": "Plan Gemini",
       "zenAuto": "OpenCode",
       "codingAuto": "{{plan}}",
@@ -16889,6 +16909,7 @@
       "chatgptAutoOf": "Plan ChatGPT użytkownika {{owner}}",
       "cursorAutoOf": "Plan Cursor użytkownika {{owner}}",
       "grokAutoOf": "Plan Grok użytkownika {{owner}}",
+      "devinAutoOf": "Plan Devin użytkownika {{owner}}",
       "geminiAutoOf": "Plan Gemini użytkownika {{owner}}",
       "zenAutoOf": "OpenCode użytkownika {{owner}}",
       "codingAutoOf": "{{plan}} użytkownika {{owner}}",
@@ -16904,6 +16925,7 @@
       "cursor": "Cursor",
       "opencode": "OpenCode",
       "grok": "Grok Build",
+      "devin": "Devin CLI",
       "antigravity": "Antigravity CLI"
     },
     "foot": {
@@ -16916,6 +16938,7 @@
     "codexText": "Korzysta z planu ChatGPT osoby, która połączyła komputer.",
     "cursorText": "Korzysta z planu Cursor osoby, która połączyła komputer.",
     "grokText": "Korzysta z planu Grok osoby, która połączyła komputer.",
+    "devinText": "Korzysta z planu Devin osoby, która połączyła komputer.",
     "antigravityText": "Korzysta z planu Gemini osoby, która połączyła komputer.",
     "opencodeText": "Darmowe modele OpenCode albo klucz OpenCode osoby, która połączyła komputer.",
     "cursorModel": {
@@ -16970,6 +16993,7 @@
       "codex": "Codex · {{model}}",
       "cursor": "Cursor · {{model}}",
       "grok": "Grok Build · {{model}}",
+      "devin": "Devin CLI · {{model}}",
       "antigravity": "Antigravity CLI · {{model}}",
       "opencode": "OpenCode · {{model}}"
     },
@@ -20954,6 +20978,7 @@
         "cursor": "Cursor",
         "opencode": "OpenCode",
         "grok": "Grok Build",
+        "devin": "Devin CLI",
         "antigravity": "Antigravity CLI",
         "commands": "polecenia",
         "browser": "przeglądarkę",
@@ -21111,6 +21136,7 @@
         "codex": "Codex",
         "cursor": "Cursor",
         "grok": "Grok Build",
+        "devin": "Devin CLI",
         "antigravity": "Antigravity CLI",
         "opencode": "OpenCode",
         "commands": "Polecenia",
@@ -21121,6 +21147,7 @@
         "codex": "Jak Claude Code, z kontem ChatGPT. Tylko w dozwolonych folderach.",
         "cursor": "Jak Claude Code, z kontem Cursor. Tylko w dozwolonych folderach.",
         "grok": "Jak Claude Code, z kontem Grok. Tylko w dozwolonych folderach.",
+        "devin": "Jak Claude Code, z kontem Devin. Tylko w dozwolonych folderach.",
         "antigravity": "Jak Claude Code, z kontem Gemini. Tylko w dozwolonych folderach.",
         "opencode": "Jak Claude Code, z darmowymi modelami OpenCode albo kluczem OpenCode. Tylko w dozwolonych folderach.",
         "commands": "Uruchamia polecenia w Terminalu, na przykład testy i buildy."

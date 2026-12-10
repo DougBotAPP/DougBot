@@ -584,6 +584,8 @@
     "opencodeDesc": "OpenCode'un ücretsiz modelleriyle veya anahtarınızla, izin verilen klasörlerde kod yazar ve değiştirir.",
     "grokName": "Grok Build",
     "grokDesc": "Grok hesabınızla, izin verilen klasörlerde kod yazar ve değiştirir.",
+    "devinName": "Devin CLI",
+    "devinDesc": "Devin hesabınızla, izin verilen klasörlerde kod yazar ve değiştirir.",
     "antigravityName": "Antigravity CLI",
     "antigravityDesc": "Gemini hesabınızla, izin verilen klasörlerde kod yazar ve değiştirir.",
     "found": "Bulundu",
