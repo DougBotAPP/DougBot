@@ -2621,6 +2621,13 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
             json: { text },
           })
         ).card,
+      cardThread: async (orgId, cardId) =>
+        (
+          await request<{ thread: { channelId: string; rootId: string; created: boolean } | null }>(
+            `${org(orgId)}/portal/cards/${enc(cardId)}/thread`,
+            { method: "POST" },
+          )
+        ).thread,
       deleteComment: async (orgId, cardId, commentId) =>
         (
           await request<{ card: PortalCard }>(`${org(orgId)}/portal/cards/${enc(cardId)}/comments/${enc(commentId)}`, {

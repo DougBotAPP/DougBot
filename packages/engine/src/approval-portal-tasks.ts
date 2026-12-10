@@ -11,6 +11,7 @@ import {
   portalZone,
   shiftDay,
 } from "./approval-portal-watch";
+import { requireChannelAccess } from "./channels";
 import { openPersonAgentDm } from "./dms";
 import { editorPosts, queueEditorFinals, syncEditorStages, taskReviewOf } from "./editor-delivery";
 import { publishMessageCreated } from "./events";
@@ -40,6 +41,7 @@ import {
 import { bringClientNotes } from "./review-rounds";
 import { rightHandId } from "./right-hand";
 import { fireRoutineEvent } from "./routines";
+import { linkTaskThread } from "./task-conversation";
 import { canonicalJson } from "./tools/json-schema";
 
 const { agents, channels, issues, organizationMembers, organizations, users } = schema;
@@ -1037,6 +1039,67 @@ async function clientChannel(db: Database, orgId: string, client: string) {
   const hit = rows.filter((row) => plain(row.name).includes(wanted) || plain(row.displayName).includes(wanted));
   // The shortest name is the client's own group rather than one that only mentions it.
   return hit.sort((a, b) => a.name.length - b.name.length)[0] ?? null;
+}
+
+/** The head of a card's conversation in its client's group. */
+const CARD_THREAD_HEAD: Record<NoticeLocale, (title: string, number: number | null) => string> = {
+  "pt-BR": (t, n) => (n === null ? `Cartão "${t}"` : `Tarefa #${n} · "${t}"`),
+  en: (t, n) => (n === null ? `Card "${t}"` : `Task #${n} · "${t}"`),
+};
+
+/**
+ * A card's conversation in its client's group (ADR 9001, addendum 2026-12-10): what a person asks about a card from
+ * Gestão de projetos is said there, one thread per card, so the client's group keeps every request and what was done,
+ * to open again. Made on first use, its root written by code in the asker's name (it starts no run); found again by
+ * `meta.portalCardThread` or by the task holding it. When the card's task has no conversation yet, the thread becomes
+ * it (ADR doug-0018), so the work on the task is said there too. Null when the client has no group the person reads:
+ * the app then asks in the agent's DM, as before.
+ */
+export async function portalCardThread(
+  deps: PortalTaskDeps,
+  userId: string,
+  orgId: string,
+  card: { id: string; client: string; title: string },
+): Promise<{ channelId: string; rootId: string; created: boolean } | null> {
+  const { db, pubsub } = deps;
+  const group = await clientChannel(db, orgId, card.client);
+  if (!group) return null;
+  const reads = await requireChannelAccess(db, userId, orgId, group.id).then(
+    () => true,
+    () => false,
+  );
+  if (!reads) return null;
+  const task = await portalTaskOf(db, orgId, card.id);
+  if (task?.threadChannelId === group.id && task.threadRootId) {
+    return { channelId: group.id, rootId: task.threadRootId, created: false };
+  }
+  const [kept] = await db
+    .select({ id: schema.messages.id })
+    .from(schema.messages)
+    .where(
+      and(
+        eq(schema.messages.orgId, orgId),
+        eq(schema.messages.channelId, group.id),
+        isNull(schema.messages.threadId),
+        isNull(schema.messages.deletedAt),
+        sql`${schema.messages.meta}->'portalCardThread'->>'cardId' = ${card.id}`,
+      ),
+    )
+    .limit(1);
+  if (kept) return { channelId: group.id, rootId: kept.id, created: false };
+  const [person] = await db.select({ locale: users.locale }).from(users).where(eq(users.id, userId));
+  const head = CARD_THREAD_HEAD[localeOf(person?.locale)](card.title.slice(0, 200), task?.number ?? null);
+  const root = await insertMessage(db, {
+    orgId,
+    channelId: group.id,
+    author: { type: "person", userId },
+    body: head,
+    origin: "portal",
+    meta: { portalCardThread: { client: card.client, cardId: card.id } },
+  });
+  if (task) await linkTaskThread(db, task.id, { channelId: group.id, rootId: root.id }).catch(() => null);
+  if (pubsub) await publishMessageCreated(pubsub, messageView(root));
+  return { channelId: group.id, rootId: root.id, created: true };
 }
 
 /**

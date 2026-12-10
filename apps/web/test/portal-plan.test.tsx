@@ -7,7 +7,7 @@ import { ApiError, keys } from "@dougbot/client";
 import { peekDraft } from "@dougbot/client/lib/drafts";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { orderAfterDrop, pansBoard } from "@/components/portal/board-parts";
-import { ADA_ID, createFakeApi, fakePortalOf, meWithRole, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, createFakeApi, ENG_ID, fakePortalOf, meWithRole, ORG_ID, seedState } from "./fake-api";
 import { type FakePortal, portalCard, portalItem } from "./fakes/portal";
 import { renderApp, screen, settle } from "./render";
 
@@ -938,6 +938,27 @@ describe("a card opened", () => {
     expect(peekDraft(`agent:${first.id}`)).toBeUndefined();
     const composer = [...document.querySelectorAll("textarea")].find((el) => el.value.startsWith("Sobre a tarefa"));
     expect(composer?.value).toBe("Sobre a tarefa “Reel do treino” (Acme, cartão c-000001): ");
+  });
+
+  test("with a client group, Perguntar opens the card's thread there with the right hand named in its box", async () => {
+    const state = withPortal();
+    const first = state.agents[0];
+    const group = { id: ENG_ID };
+    if (!first) throw new Error("the seed has no agent");
+    Object.assign(first, { builtin: "right_hand" });
+    const app = await go(`${PLAN}&card=c-000001`, state, (portal) => {
+      fill(portal);
+      portal.thread = { channelId: group.id, rootId: "m-1" };
+    });
+    const dialog = screen().getByRole("dialog", { name: "Reel do treino" });
+    await click(within(dialog).getByRole("button", { name: `Perguntar ao ${first.name}` }));
+    expect(app.router.state.location.pathname).toBe(`/org/${ORG_ID}/c/${group.id}`);
+    expect(app.router.state.location.search).toMatchObject({ thread: "m-1" });
+    // Never the DM's draft: the request is said in the group.
+    expect(peekDraft(`agent:${first.id}`)).toBeUndefined();
+    const handed = peekDraft("thread:m-1");
+    const boxed = [...document.querySelectorAll("textarea")].some((el) => el.value === `@${first.handle} `);
+    expect(handed === `@${first.handle} ` || boxed).toBe(true);
   });
 
   test("a card that was sent offers the portal, not another send", async () => {
