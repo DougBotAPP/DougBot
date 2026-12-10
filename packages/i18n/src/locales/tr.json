@@ -987,6 +987,8 @@
     "sessionNewWith": "{{name}} ile yeni oturum",
     "sessionAlreadyNew": "Bu oturum zaten yeni",
     "sessionClose": "Bu oturumu kapat ve öncekine dön",
+    "sessionCloseTab": "Sekmeyi kapat",
+    "sessionsTabs": "Oturumlar",
     "sessions": "Diğer oturumlar",
     "sessionUntitled": "Başlıksız oturum",
     "sessionFirst": "Sohbet",

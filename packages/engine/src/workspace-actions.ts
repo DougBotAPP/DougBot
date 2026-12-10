@@ -2286,15 +2286,24 @@ const decides = (needs: Permission | null) => needs !== null && needs !== "read"
 const isDecider = (membership: Member, needs: Permission | null) =>
   Boolean(membership) && (decides(needs) ? can(membership, needs as Permission) : membership?.role === "owner");
 
+/**
+ * An agent's own settings live in their own tools, not in this catalog: said wherever a search names an agent, since
+ * "rename the agent" ranks the catalog's agent actions first and a Doug went from there to opening a page.
+ */
+export const AGENT_SETTINGS_ELSEWHERE = `Not in this catalog: an agent's own name, look, model, AI account, budget, owner, who talks to it, channels, reply mode or skills are propose_settings_change; its instructions, role or apps are propose_instruction_change (find_tools loads either).`;
+
+const AGENT_WORDS = /\b(agents?|bots?|teammates?|assistants?|agentes?)\b/i;
+
 /** `find`: the best actions for what the person wants, with their input and whether they may. */
 export async function findWorkspaceActions(ctx: ToolContext, person: string | null, query: string) {
   const membership = person ? await getMembership(ctx.db, person, ctx.orgId) : null;
   const best = rankTools(asTools(), "", query)
     .slice(0, 5)
     .map((t) => workspaceAction(t.name) as WorkspaceAction);
+  const elsewhere = AGENT_WORDS.test(query) ? `\n${AGENT_SETTINGS_ELSEWHERE}` : "";
   if (best.length === 0)
-    return `No action matches. The actions: ${WORKSPACE_ACTIONS.map((a) => a.id).join(", ")}. Tasks: update_issue. Routines: update_routine, delete_routine, run_routine_now. Billing, deleting the workspace or an account, passwords and adding a key: offer_open_page.`;
-  return best
+    return `No action matches. The actions: ${WORKSPACE_ACTIONS.map((a) => a.id).join(", ")}. Tasks: update_issue. Routines: update_routine, delete_routine, run_routine_now. Billing, deleting the workspace or an account, passwords and adding a key: offer_open_page.\n${AGENT_SETTINGS_ELSEWHERE}`;
+  return `${best
     .map(
       (a) =>
         `- ${a.id}: ${a.does} ${
@@ -2305,7 +2314,7 @@ export async function findWorkspaceActions(ctx: ToolContext, person: string | nu
             : "Their roles don't give it: unless its screen lets them anyway (their own channel or agent), a card for someone who may."
         } Input: ${JSON.stringify(a.input)}`,
     )
-    .join("\n");
+    .join("\n")}${elsewhere}`;
 }
 
 // ── Doing it ─────────────────────────────────────────────────────────────────
@@ -2447,7 +2456,7 @@ export function workspaceActionTool(deps: { pubsub?: PubSub; server?: ServerLink
   return {
     name: WORKSPACE_ACTION_TOOL,
     description:
-      "Do anything else the app lets this person do, as them and never more: roles and what each may do, people's roles, a channel's settings, people and permissions, their own status, notifications and time zone, inviting people, invitations and requests to join, removing an API key, the workspace's settings, stopping or continuing an agent's work. First call it with `find` (what they want, in a few words), then with `action`, its `input` and `why`. A change they may make, asked in their own words, applies at once with Undo; anything else, and always an invite or a key's removal, becomes a card for whoever may. The result says which: never say it is done before it does.",
+      "Do anything else the app lets this person do, as them and never more: roles and what each may do, people's roles, a channel's settings, people and permissions, their own status, notifications and time zone, inviting people, invitations and requests to join, removing an API key, the workspace's settings, which agent answers each of the workspace's WhatsApp numbers, stopping or continuing an agent's work. First call it with `find` (what they want, in a few words), then with `action`, its `input` and `why`. A change they may make, asked in their own words, applies at once with Undo; anything else, and always an invite or a key's removal, becomes a card for whoever may. The result says which: never say it is done before it does.",
     scope: "setup:write",
     inputSchema: {
       type: "object",

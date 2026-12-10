@@ -156,6 +156,11 @@ export const STORAGE_KEYS = {
    * `@dougbot/client/lib/composer-drafts`), forgotten on sign-out.
    */
   composerDrafts: "agentes.drafts",
+  /**
+   * Prefix (`.<user id>.<org id>`): the session tabs that person keeps open in each conversation there (JSON
+   * `{ [channelId]: rootKey[] }`, the latest 60 conversations; docs/adr/doug-0056-conversation-sessions.md).
+   */
+  sessionTabs: "agentes.session.tabs",
   /** The newest app version the "new app for your Mac" line was hidden for, in the older Mac app. */
   macAppNoticeHidden: "dougbot.macAppNoticeHidden",
 } as const;
