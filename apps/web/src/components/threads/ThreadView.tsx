@@ -15,7 +15,6 @@ import { ActorAvatar } from "@/components/AgentAvatar";
 import { useActors } from "@/components/actors";
 import { NavToggle } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
-import { ConversationUsage } from "@/components/UsageLine";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
 import { ThreadStatusChip, useThreadControls, useThreadFlows } from "./ThreadBits";
@@ -228,7 +227,6 @@ export function ThreadHeader({
           )}
           <span aria-hidden="true">·</span>
           <time dateTime={thread.lastActivityAt}>{relativeTime(t, i18n.language, thread.lastActivityAt)}</time>
-          <ConversationUsage channelId={thread.channelId} threadId={thread.id} />
         </span>
       </div>
       {archived && <ThreadStatusChip thread={thread} />}
