@@ -98,6 +98,7 @@ const en = {
   markOpen: "Mark as not finished",
   send: "Send for approval",
   sendToClient: "Send for client approval",
+  inPortalForApproval: "In the portal for approval",
   readiness: {
     title: "Client approval readiness",
     ready: "Everything ready for client approval",
@@ -420,6 +421,7 @@ const ptBR: PortalWords = {
   markOpen: "Marcar como não concluído",
   send: "Subir para aprovação",
   sendToClient: "Subir para aprovação cliente",
+  inPortalForApproval: "Está no portal para aprovação",
   readiness: {
     title: "Pronto para o cliente",
     ready: "Tudo pronto para subir ao cliente",

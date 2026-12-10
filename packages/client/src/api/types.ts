@@ -10963,6 +10963,8 @@ export interface PlanCard extends PortalCard {
   postOn: string | null;
   /** The post at the portal, once it was sent. */
   link: string | null;
+  /** Confirmed live in portal.items() with uploaded media files. */
+  portalVerified?: boolean;
 }
 
 /** A client's strategic schedule (`GET …/portal/clients/{client}/plan`). */

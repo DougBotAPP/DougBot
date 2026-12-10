@@ -79,6 +79,7 @@ import {
   commentsNewestFirst,
   fileKind,
   findItem,
+  inPortalApproval,
   LABEL_COLOR,
   LABEL_INK,
   listsFor,
@@ -89,7 +90,7 @@ import {
   typeTag,
 } from "./model";
 import { PostPanel } from "./PostPanel";
-import { FileStrip } from "./parts";
+import { FileStrip, InPortalApprovalBadge } from "./parts";
 import type { PortalWords } from "./words";
 
 /**
@@ -537,9 +538,18 @@ function Actions({ w, card }: { w: PortalWords; card: PlanCard }) {
   const { changes } = usePortalRights();
   const move = useMovePortalCardState(orgId, card.client);
   const [jobId, setJobId] = useState<string | null>(null);
-  const send = useSendCard(card, setJobId);
+  const send = useSendCard(card, (started) => setJobId(started.id));
   const job = usePortalJob(orgId, jobId).data;
   const link = portalLink(card.link);
+  const inApproval = inPortalApproval(card);
+  if (inApproval && job?.state !== "done" && job?.state !== "sending") {
+    return (
+      <View style={styles.actions}>
+        <InPortalApprovalBadge size="md" wide />
+        {link ? <Button variant="secondary" wide label={w.openAtPortal} onPress={() => openLink(link)} /> : null}
+      </View>
+    );
+  }
   if (!changes || card.material) {
     return link ? <Button variant="secondary" wide label={w.openAtPortal} onPress={() => openLink(link)} /> : null;
   }
@@ -640,6 +650,7 @@ function SendState({
   return (
     <View style={styles.sentBox}>
       <Text variant="subhead">{w.sent}</Text>
+      <InPortalApprovalBadge size="md" wide />
       {job.missing.length > 0 ? (
         <View style={styles.chips}>
           <Text variant="footnote" tone="muted">

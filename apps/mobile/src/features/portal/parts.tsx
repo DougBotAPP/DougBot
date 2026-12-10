@@ -10,8 +10,9 @@ import { useApi } from "@dougbot/client";
 import { portalClientInitials } from "@dougbot/client/lib/portal";
 import { Image } from "expo-image";
 import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { Chip, Icon, Text, useTheme } from "@/ui";
+import { Pressable, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
+import { Chip, Icon, systemText, Text, useTheme, weights } from "@/ui";
+import { BUTTON_LABEL, BUTTON_SIZES } from "@/ui/Button";
 import { glassLook } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
 import { ownSource } from "../review/media";
@@ -19,7 +20,7 @@ import { useColors, useOrgId, useWhen } from "../shared/hooks";
 import { Tile } from "../shared/parts";
 import { usePersonPhoto } from "../shared/photo";
 import { usePortalWords } from "./hooks";
-import { CLIENT_COLOR, coverOf, fileKind, STATUS_LOOK, stageDot } from "./model";
+import { CLIENT_COLOR, coverOf, fileKind, inApprovalLook, STATUS_LOOK, stageDot } from "./model";
 import type { PortalWords } from "./words";
 
 /** Opens a client's board, one card, or one post at the portal no card stands for. */
@@ -164,6 +165,42 @@ export function StatusChip({ status }: { status: PortalStatus }) {
   return <Chip icon={look.icon} tone={look.wait ? "wait" : "neutral"} label={w.status[status]} />;
 }
 
+/**
+ * Yellow status plate shown once a card or post has been uploaded and verified live in the portal waiting for client
+ * approval.
+ */
+export function InPortalApprovalBadge({ size = "sm", wide = false }: { size?: "sm" | "md"; wide?: boolean }) {
+  const { scheme } = useTheme();
+  const w = usePortalWords();
+  const look = inApprovalLook(scheme);
+  const s = BUTTON_SIZES[size];
+  return (
+    <View
+      accessibilityRole="text"
+      accessibilityLabel={w.inPortalForApproval}
+      style={[
+        styles.inApproval,
+        {
+          minHeight: s.height,
+          borderRadius: s.radius,
+          paddingHorizontal: s.padding,
+          backgroundColor: look.solid,
+          ...look.rim,
+          alignSelf: wide ? "stretch" : "flex-start",
+        },
+      ]}
+    >
+      <Icon name="clock" size={s.icon} color={look.ink} />
+      <RNText
+        {...BUTTON_LABEL}
+        style={[systemText(s.text, weights.semibold), styles.inApprovalLabel, { color: look.ink }]}
+      >
+        {w.inPortalForApproval}
+      </RNText>
+    </View>
+  );
+}
+
 /** A row's picture: the card's first picture, a play tile for a video, else the type's tile. */
 export function CardCover({ files, size = 40 }: { files: readonly PortalCardFile[]; size?: number }) {
   const api = useApi();
@@ -292,4 +329,12 @@ const styles = StyleSheet.create({
   stripTag: { position: "absolute", top: 8, left: 8 },
   notice: { paddingHorizontal: 16 },
   count: { paddingTop: 20, paddingBottom: 8, fontVariant: ["tabular-nums"] },
+  inApproval: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    borderWidth: 1,
+  },
+  inApprovalLabel: { flexShrink: 1, textAlign: "center", paddingVertical: 4 },
 });

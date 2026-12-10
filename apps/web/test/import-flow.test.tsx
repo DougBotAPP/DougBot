@@ -283,11 +283,11 @@ describe("Configurações → Importar e exportar", () => {
       "Na conversa com o seu bot, mande:",
       "Clique em Add it e depois em Authorize.",
       "Entre com sua conta do DougBot na página que abrir e escolha Criar e editar agentes, tarefas que se repetem e habilidades.",
-      "Na conversa, digite @ e escolha agentes.",
+      "Na conversa, digite @ e escolha doug.",
       "Cole este pedido no app:",
     ]);
     expect([...mcp.querySelectorAll(".machine-command__code")].map((c) => c.textContent)).toEqual([
-      `Add a custom MCP server called agentes at ${SERVER_URL}`,
+      `Add a custom MCP server called doug at ${SERVER_URL}`,
     ]);
     const prompt = `Use o servidor MCP do DougBot que você acabou de conectar (${SERVER_URL}) para trazer o que você tem para o DougBot. Primeiro chame import_summary para ver o que já existe lá e não duplicar nada. Depois, para cada agente, instrução, habilidade e tarefa que se repete que você tem, crie o equivalente com create_agent, create_skill e create_routine, e guarde o que cada agente deve lembrar com add_memory.`;
     expect((within(mcp).getByLabelText("Pedido para o seu app de IA") as HTMLTextAreaElement).value).toBe(prompt);
@@ -337,14 +337,14 @@ describe("Configurações → Importar e exportar", () => {
     await go();
     const codes = () => [...document.querySelectorAll(".machine-command__code")].map((c) => c.textContent);
     await click(button("Hermes Agent"), 2);
-    expect(codes()).toEqual([`mcp_servers:\n  agentes:\n    url: "${SERVER_URL}"\n    auth: oauth`]);
+    expect(codes()).toEqual([`mcp_servers:\n  doug:\n    url: "${SERVER_URL}"\n    auth: oauth`]);
     const words = () =>
       [...document.querySelectorAll(".apps-steps > li")].map(
         (li) => (li.querySelector(".apps-step > span") ?? li).textContent,
       );
     expect(words()).toEqual([
       "Cole em ~/.hermes/config.yaml:",
-      "Para entrar, rode hermes mcp login agentes.",
+      "Para entrar, rode hermes mcp login doug.",
       "Entre com sua conta do DougBot na página que abrir e escolha Criar e editar agentes, tarefas que se repetem e habilidades.",
       "Depois digite /reload-mcp na conversa.",
       "Cole este pedido no app:",
@@ -358,7 +358,7 @@ describe("Configurações → Importar e exportar", () => {
     await click(button(/^OpenClaw$/), 2);
     // The Gateway starts again once the sign-in ends, before the request is pasted.
     expect(codes()).toEqual([
-      `openclaw gateway stop\nopenclaw mcp set agentes '{"url":"${SERVER_URL}","transport":"streamable-http","auth":"oauth"}'\nopenclaw mcp login agentes\nopenclaw gateway start`,
+      `openclaw gateway stop\nopenclaw mcp set doug '{"url":"${SERVER_URL}","transport":"streamable-http","auth":"oauth"}'\nopenclaw mcp login doug\nopenclaw gateway start`,
     ]);
 
     await click(button("OpenMausBot"), 2);

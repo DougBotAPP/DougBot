@@ -10,6 +10,7 @@ import { can } from "@dougbot/client/lib/permissions";
 import {
   PORTAL_NO_LIST,
   portalCardApprovalReadiness,
+  portalCardInApproval,
   portalChecks,
   portalDayOf,
   portalErrorText,
@@ -55,7 +56,7 @@ import { useCopyCardLink } from "./card-link";
 import { AgentWorkChip, MemberFaces } from "./members";
 import { DeleteCardDialog } from "./PortalBoard";
 import { resolvePortalLink, usePortalClientLinks } from "./portal-link";
-import { LabelChip, stageWords } from "./stage";
+import { InPortalApproval, LabelChip, stageWords } from "./stage";
 
 type Column = {
   id: string;
@@ -679,6 +680,7 @@ export function PlanCardFace({
   const mine = card.labels.flatMap((id) => labels.find((l) => l.id === id) ?? []);
   const checks = portalChecks(card);
   const readiness = portalCardApprovalReadiness(card);
+  const inApproval = portalCardInApproval(card);
   const post = shortDay(i18n.language, card.postOn);
   const produce = shortDay(i18n.language, card.produceOn);
   const link = resolvePortalLink(card.link, { orgId: org.id, client: card.client, links });
@@ -850,6 +852,8 @@ export function PlanCardFace({
         <Button size="sm" variant="primary" icon="send" block onClick={onSend} data-ready="true">
           {t("portal.sendToClient")}
         </Button>
+      ) : inApproval ? (
+        <InPortalApproval />
       ) : (
         onSend &&
         portalReadyToSend(card) &&

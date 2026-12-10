@@ -759,7 +759,7 @@ computer and opens DougBot, signed in.
   brings both back.
 - **Erase and start over…**, beside it: stops it, moves `~/.agentes` whole to
   `~/DougBot erased <YYYY-MM-DD>` (a number after it when that name is taken), deletes its agents'
-  homes for this computer in `~/.agentes-runner/orgs`, forgets its addresses and their sign-ins in the
+  homes for this computer in `~/.dougbot-runner/orgs`, forgets its addresses and their sign-ins in the
   app, and opens the welcome window for a new setup with a new owner. Its workspaces go for everyone; the
   agents' files in `~/dougbot` stay. Only for the folder the app made, never a terminal install's.
   To bring it back: quit the app, move a newer `~/.agentes` out of the way, rename the erased folder to
@@ -771,8 +771,9 @@ computer and opens DougBot, signed in.
   ⌘Q, on Windows and Linux from its icon by the clock; **Quit** if it asks; closing the window only hides
   it), delete the app, stop a server you installed in `~/.agentes` from the terminal with its own
   `~/.agentes/app/<version>/bin/agentes-server service uninstall` (quitting the app doesn't stop it), then
-  delete your data, `~/.agentes`, every `~/DougBot erased …`, `~/.agentes-runner`
-  (the agents' homes: their browsers and sign-ins) and `~/dougbot` (the agents' files), and the app's own
+  delete your data, `~/.agentes`, every `~/DougBot erased …`, `~/.dougbot-runner`
+  (the agents' homes: their browsers and sign-ins; app versions before December 2026 kept them in
+  `~/.agentes-runner`, which the agentes.chat app also uses) and `~/dougbot` (the agents' files), and the app's own
   settings, window sign-ins and logs: on a Mac every `app.dougbot.desktop*` in
   `~/Library/Application Support`, `Caches`, `HTTPStorages`, `Logs`, `Preferences` and `WebKit`, and
   `~/Library/LaunchAgents/DougBot.plist`; on Windows `%APPDATA%\app.dougbot.desktop` and

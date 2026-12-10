@@ -12,13 +12,16 @@ import { useMediaWords } from "./words";
 export function ModelLogo({
   id,
   label,
+  brand,
   size = "chip",
 }: {
   id: string;
   label: string;
+  /** The catalog's brand (v2), read before the id and the label. */
+  brand?: string;
   size?: ProviderLogoProps["size"];
 }) {
-  return <ProviderLogo id={brandLogoId(modelBrand(id, label), label)} size={size} />;
+  return <ProviderLogo id={brandLogoId(modelBrand(brand, id, label), label)} size={size} />;
 }
 
 /**

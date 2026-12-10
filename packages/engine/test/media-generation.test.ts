@@ -4,6 +4,7 @@ import { ZimMediaError } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
 import {
   agentMonthSpent,
+  catalogModeNames,
   createFileArtifact,
   createMediaGenerationToolSource,
   estimateCredits,
@@ -16,9 +17,11 @@ import {
   MEDIA_FOLDERS,
   MEDIA_POLL_JOB,
   type MediaDeps,
+  mediaCatalog,
   mediaPollHandler,
   mediaRefType,
   modelInputs,
+  modelModes,
   quoteCredits,
   startGeneration,
   type ToolContext,
@@ -138,7 +141,8 @@ function fakeZim(balance = 10_000) {
   const quotes: MediaRequest[] = [];
   const state = { balance, finishImagesAtOnce: true };
   const price = (r: MediaRequest) =>
-    (estimateCredits(MODELS, { ...r, videoRefs: undefined }) ?? 10) + (r.videoRefs?.length ?? 0) * VIDEO_REF_CREDITS;
+    (estimateCredits(MODELS, { ...r, videoRefs: undefined, refs: undefined }) ?? 10) +
+    (r.videoRefs?.length ?? 0) * VIDEO_REF_CREDITS;
   const zim: ZimMedia = {
     mode: "direct",
     catalog: async () => ({ models: MODELS, packs: [{ id: "topup_v3_30", brl: 30, credits: 3000 }] }),
@@ -680,5 +684,90 @@ describe("people's generations", () => {
     // A person's file posts no message.
     const posted = await f.db.select().from(schema.messages).where(eq(schema.messages.authorAgentId, f.agent.id));
     expect(posted.some((m) => JSON.stringify(m.meta).includes(it!.artifactId!))).toBe(false);
+  });
+});
+
+describe("a catalog v2 (docs/adr/doug-0168-media-catalog-in-the-cloud.md)", () => {
+  const swap = {
+    id: "face_swap",
+    service: "face_swap",
+    label: { en: "Swap a face" },
+    hint: { en: "a clip and the face's photo" },
+    firstFrame: false,
+    lastFrame: false,
+    video: true,
+    images: 1,
+    videos: 0,
+    audios: 0,
+  };
+  const clipper: MediaModel = {
+    id: "clipper-1",
+    kind: "video",
+    label: "Clipper 1",
+    description: "Clips.",
+    qualities: ["720p"],
+    defaultQuality: "720p",
+    aspects: ["16:9"],
+    durations: { min: 5, max: 10, default: 5 },
+    audio: "none",
+    prices: { "720p": { perSecond: true, credits: 40, silentCredits: 40 } },
+    modes: {
+      "720p": [
+        { ...swap, id: "text", service: "text_to_video", label: undefined, hint: undefined, video: false, images: 0 },
+        swap,
+      ],
+    },
+    refPrices: { "720p": { free: 5, credits: 44 } },
+  };
+
+  test("reference pictures: the catalog's rule, else the service's quote", async () => {
+    const image = MODELS.find((m) => m.id === "gpt-image-2-5") as MediaModel;
+    expect(estimateCredits(MODELS, { model: image.id, refs: ["a"] })).toBeNull();
+    const priced = [{ ...image, refPrices: { "2K": { free: 0, credits: 12.5 } } }];
+    expect(estimateCredits(priced, { model: image.id, refs: ["a", "b"] })).toBe(40);
+    const fake = fakeZim();
+    expect(await quoteCredits(fake.zim, MODELS, { model: image.id, prompt: "x", refs: ["ref_a"] })).toBe(15);
+    expect(fake.quotes.length).toBe(1);
+    expect(await quoteCredits(fake.zim, priced, { model: image.id, prompt: "x", refs: ["ref_a"] })).toBe(28);
+    expect(fake.quotes.length).toBe(1);
+    expect(estimateCredits([clipper], { model: "clipper-1", seconds: 5, refs: ["1", "2", "3", "4", "5", "6"] })).toBe(
+      244,
+    );
+  });
+
+  test("an agent may name a mode the catalog added, and reads what it takes", async () => {
+    expect(modelModes(clipper)).toEqual(["text_to_video", "face_swap"]);
+    expect(catalogModeNames([clipper])).toContain("face_swap");
+    expect(modelInputs(clipper)).toMatchObject({ images: 1, videos: 1, firstFrame: false });
+    const fake = fakeZim();
+    const zim = { ...fake.zim, catalog: async () => ({ models: [...MODELS, clipper], packs: [] }) };
+    const video = await tool(zim, "generate_video");
+    expect(video.description).toContain("mode face_swap (a clip and the face's photo)");
+    const props = (video.inputSchema as { properties: { mode: { enum: string[] } } }).properties;
+    expect(props.mode.enum).toContain("face_swap");
+  });
+
+  test("the last catalog stays when the service doesn't answer", async () => {
+    const fake = fakeZim();
+    const first = await mediaCatalog(fake.zim, f.db);
+    expect(first.models.length).toBe(MODELS.length);
+    forgetMediaCatalog();
+    const down = {
+      ...fake.zim,
+      catalog: async () => {
+        throw new ZimMediaError("O serviço de mídia não respondeu.", 502);
+      },
+    };
+    expect((await mediaCatalog(down, f.db)).models.map((m) => m.id)).toEqual(MODELS.map((m) => m.id));
+    // Without a database, or with nothing kept, the refusal stands.
+    forgetMediaCatalog();
+    await expect(mediaCatalog(down)).rejects.toThrow("não respondeu");
+    // An empty answer never replaces a good one.
+    forgetMediaCatalog();
+    await mediaCatalog({ ...fake.zim, catalog: async () => ({ models: [], packs: [] }) }, f.db);
+    forgetMediaCatalog();
+    expect((await mediaCatalog(down, f.db)).models.length).toBe(MODELS.length);
+    const [row] = await f.db.select().from(schema.instanceMediaCatalog);
+    expect(row?.id).toBe(1);
   });
 });

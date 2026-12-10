@@ -40,7 +40,50 @@ export const MEDIA_MODES = [
   "edit",
   "extend",
 ] as const;
-export type MediaRequestMode = (typeof MEDIA_MODES)[number];
+/**
+ * A request's mode: one of `MEDIA_MODES`, or a newer one a catalog v2 names in a model's `modes`
+ * (docs/adr/doug-0168-media-catalog-in-the-cloud.md); the service holds each model to its own.
+ */
+export type MediaRequestMode = string;
+/** What a request's `mode` may look like, whatever the catalog names. */
+export const MEDIA_MODE_PATTERN = /^[a-z][a-z0-9_]{0,39}$/;
+
+/**
+ * One way in a video model offers at one quality, as a catalog v2 describes it
+ * (docs/adr/doug-0168-media-catalog-in-the-cloud.md): the slots the page draws and the service's name for it, so a
+ * mode added in the cloud shows on every server without an update.
+ */
+export interface MediaModeEntry {
+  /** The page's name: `text`, `first`, `frames`, `references`, `video_reference`, `edit`, `extend`, or a newer one. */
+  id: string;
+  /** The service's name, sent as the request's `mode`. */
+  service: string;
+  /** For a mode the apps have no words for: its name and a line about it, by language (`pt`, `en`). */
+  label?: Record<string, string>;
+  hint?: Record<string, string>;
+  firstFrame: boolean;
+  lastFrame: boolean;
+  /** The one video the mode works on, its own large slot. */
+  video: boolean;
+  images: number;
+  videos: number;
+  audios: number;
+  /** The modes to fall back on when this one isn't offered any more, nearest first. */
+  near?: string[];
+}
+
+/**
+ * What reference pictures add to a price (a catalog v2's): each one past the first `free` costs `credits`; `base` is
+ * an image's price before rounding, which the service rounds once with them.
+ */
+export interface MediaRefPrice {
+  free: number;
+  credits: number;
+  base?: number;
+}
+
+/** The catalog version this server reads (`GET /v1/catalog?v=2`). */
+export const MEDIA_CATALOG_VERSION = 2;
 
 export interface MediaModel {
   id: string;
@@ -66,6 +109,12 @@ export interface MediaModel {
   inputs?: MediaInputs;
   modesByQuality?: Record<string, MediaMode[]>;
   prices: Record<string, number | { perSecond: boolean; credits: number; silentCredits: number }>;
+  /** Catalog v2: the ways in per quality, read before `inputs` and `modesByQuality`. */
+  modes?: Record<string, MediaModeEntry[]>;
+  /** Catalog v2: whose model it is, for its logo (`zim`, `google`, `bytedance`…). */
+  brand?: string;
+  /** Catalog v2: what reference pictures add per quality, where they cost anything. */
+  refPrices?: Record<string, MediaRefPrice>;
 }
 
 export interface MediaPack {
@@ -418,7 +467,7 @@ export function createZimMediaOver(
     mode: options.mode,
     ...(options.available ? { available: options.available } : {}),
     ...(options.known ? { known: options.known } : {}),
-    catalog: () => json("GET", "/v1/catalog"),
+    catalog: () => json("GET", `/v1/catalog?v=${MEDIA_CATALOG_VERSION}`),
     quote: (request) => json("POST", "/v1/quote", request),
     balance: (orgId, withLedger) => json("GET", `${org(orgId)}/balance${withLedger ? "?ledger=1" : ""}`),
     async uploadRef(orgId, bytes, contentType) {
