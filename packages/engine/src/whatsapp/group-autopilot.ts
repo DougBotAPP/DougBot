@@ -7,6 +7,7 @@ import { publishChannelEvent, publishMessageCreated } from "../events";
 import { checkGuardrailPause } from "../guardrails";
 import { hiddenInstructionsText } from "../message-preview";
 import { insertMessageWithRuns, messageView } from "../messages";
+import { isAutoMovedWork } from "../notices";
 import { PermanentJobError } from "../outbox";
 import { checkUsageCap } from "../usage-caps";
 import { accountToken, gatewayOrNull, inSendTurn, publishWhatsAppChanged, type WhatsAppAccountRow } from "./accounts";
@@ -349,7 +350,7 @@ export async function mirrorGroupAgentReply(
 ): Promise<number> {
   if (message.authorType !== "agent" || !message.authorAgentId || message.threadId || !message.agentRunId) return 0;
   const meta = (message.meta ?? {}) as Record<string, unknown>;
-  if (meta.sayNow || meta.ack || meta.mediaAfter || meta.silent) return 0;
+  if (meta.sayNow || meta.ack || meta.mediaAfter || meta.silent || isAutoMovedWork(meta)) return 0;
   const config = await groupConfigOfChannel(deps.db, message.orgId, message.channelId);
   if (!config) return 0;
   const [run] = await deps.db

@@ -59,6 +59,10 @@ describe("the work behind a reply: a card for long work, one quiet line for a qu
     expect(live).toContain("dotCalm: { width: 6, height: 6, borderRadius: 3 },");
     expect(source("ChatScreen.tsx")).toContain("busy: longBusy,");
     // Background work: nothing in the conversation but a failure, and no bar over the composer.
+    expect(row).toContain("workAnchorBody(t, said, meta, m.longWork, { calm })");
+    const screen = source("ChatScreen.tsx");
+    expect(screen).toContain("silentWorkAnchor(org, m)");
+    expect(screen).toContain("const busyWork = workScopeMessages.find(");
     const work = source("WorkLine.tsx");
     expect(work).toContain("calm: calmChat(org),");
     expect(work).toContain("if (!view) return null;");

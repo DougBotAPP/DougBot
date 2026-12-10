@@ -25,6 +25,7 @@ import { forPeople } from "../lib/consultations";
 import { answerWithin, isGone, sendFailureOf, sendWaits, sessionEnded } from "../lib/error-checks";
 import { houseAskAgainMs, houseAwayOf } from "../lib/house-texts";
 import { ISSUES_VIEW_DEFAULT, type IssuesViewChange, withIssuesView } from "../lib/issues-view";
+import { isSilentAutoWork } from "../lib/long-work";
 import { isMediaAfterReply, messageMediaOf, postedMedia } from "../lib/media";
 import {
   allItems,
@@ -2106,7 +2107,9 @@ export function cacheMessage(qc: ReturnType<typeof useQueryClient>, orgId: strin
  */
 export function repliedThread(event: Extract<ChannelEvent, { type: "message.created" }>) {
   const threadId = event.message ? event.message.threadId : event.threadId;
-  return threadId && !isMediaAfterReply(event.message?.meta) ? threadId : null;
+  return threadId && !isMediaAfterReply(event.message?.meta) && !isSilentAutoWork(event.message?.meta)
+    ? threadId
+    : null;
 }
 
 /** A reply landed: the lists behind the thread lines, and that thread's header (count, last reply, who is in it). */

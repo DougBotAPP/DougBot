@@ -1,5 +1,5 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, asc, type Database, desc, type Executor, eq, gte, inArray, isNull, schema, sql } from "@dougbot/db";
+import { and, asc, type Database, desc, type Executor, eq, gte, inArray, isNull, or, schema, sql } from "@dougbot/db";
 import { serverText } from "@dougbot/i18n";
 import type { AppLocale } from "@dougbot/i18n/locale";
 import { runAuthority } from "./authority";
@@ -17,6 +17,7 @@ import { messageLink } from "./message-links";
 import { ownTyped } from "./message-origin";
 import { insertMessage, type Message, messageView, replyExcerpt } from "./messages";
 import { missionOfThread } from "./missions";
+import { quietNoticeSql } from "./notices";
 import { enqueue } from "./outbox";
 import { lineLocale } from "./requester";
 import { personCanPost } from "./routine-state";
@@ -542,6 +543,37 @@ export async function moveToBackground(
     const queued = (live?.agent ?? 0) >= WORK_LIMITS.perAgent || (live?.org ?? 0) >= perOrgCap;
     const workId = Bun.randomUUIDv7();
     const say = plainText(input.say, WORK_LIMITS.sayMax);
+    const [spoke] =
+      input.how === "auto" && !say
+        ? await tx
+            .select({ id: messages.id })
+            .from(messages)
+            .where(
+              and(
+                eq(messages.orgId, run.orgId),
+                eq(messages.channelId, run.channelId),
+                home ? or(eq(messages.threadId, home), eq(messages.id, home)) : isNull(messages.threadId),
+                gte(messages.createdAt, run.createdAt),
+                eq(messages.authorType, "agent"),
+                isNull(messages.deletedAt),
+                sql`not ${quietNoticeSql(sql`${messages.meta}`)}`,
+                sql`(
+                  ${messages.meta}->'ack'->>'runId' = ${run.id}
+                  or ${messages.meta}->'sayNow'->>'runId' = ${run.id}
+                  or (
+                    ${messages.agentRunId} = ${run.id}
+                    and ${messages.meta}->>'approvalId' is null
+                    and ${messages.meta}->>'secretRequestId' is null
+                    and ${messages.meta}->>'questionId' is null
+                    and ${messages.meta}->>'mediaAfter' is null
+                    and btrim(${messages.body}) <> ''
+                  )
+                )`,
+              ),
+            )
+            .limit(1)
+        : [];
+    const silent = input.how === "auto" && !say && Boolean(spoke);
     const locale = await lineLocale(tx, run.orgId, requester, run.id);
     const anchor = await insertMessage(tx, {
       orgId: run.orgId,
@@ -550,7 +582,11 @@ export async function moveToBackground(
       author: { type: "agent", agentId: run.agentId, runId: run.id, hop: run.hop },
       body: say || autoMovedText(locale, next),
       meta: {
-        longWork: { id: workId, ...(input.how === "auto" ? { auto: true } : {}) },
+        longWork: {
+          id: workId,
+          ...(input.how === "auto" ? { auto: true } : {}),
+          ...(silent ? { silent: true } : {}),
+        },
         ...(say ? {} : { bodyCode: "work_auto_moved", bodyParams: { minutes: String(next) } }),
       },
     });
@@ -611,11 +647,11 @@ export async function moveToBackground(
         })
         .onConflictDoNothing();
     }
-    return { work, anchor, queued, run, home };
+    return { work, anchor, queued, run, home, silent };
   });
   if (!moved) return null;
   localMoves.add(runId);
-  const { work, anchor, run, home } = moved;
+  const { work, anchor, run, home, silent } = moved;
   // Every work is a task from its first minute (ADR 0121 addendum 2026-11-15): the issue it names or the run already
   // works on, else a new card. An unnamed work (its model failed at the move) waits for a name at its check-ins, so a
   // failed naming isn't asked again here.
@@ -627,6 +663,7 @@ export async function moveToBackground(
   }
   if (deps.pubsub) {
     // The conversation drops the run's live bubble ("background" marks the run) and draws the anchor with its line.
+    const view = await workView(db, run.orgId, work.id);
     await publishChannelEvent(deps.pubsub, {
       type: "agent.idle",
       channelId: run.channelId,
@@ -635,7 +672,11 @@ export async function moveToBackground(
       runId: run.id,
       background: true,
     });
-    await publishMessageCreated(deps.pubsub, messageView(anchor));
+    await publishMessageCreated(
+      deps.pubsub,
+      { ...messageView(anchor), ...(view ? { longWork: view } : {}) },
+      silent ? { activity: false } : undefined,
+    );
     await announceWork(deps.pubsub, db, run.orgId, work.id);
     await deps.pubsub.publish(workTopic(run.id), { type: "run.work", runId: run.id, workId: work.id }).catch(() => {});
   }
@@ -718,8 +759,8 @@ async function workTitle(deps: { db: Database; context?: ContextDeps }, runId: s
 }
 
 /** The anchor's words when the safety net moved the run (stored as the fallback; the apps word `work_auto_moved`). */
-export const autoMovedText = (locale: AppLocale, minutes: number) =>
-  serverText(locale, "chat.body.work_auto_moved", { minutes: String(minutes) });
+export const autoMovedText = (locale: AppLocale, _minutes?: number) =>
+  serverText(locale, "chat.body.work_auto_movedOver");
 
 /** The update the server writes for a silent work (stored on the work's card and its task's history). */
 export const autoUpdateText = (locale: AppLocale, minutes: number, line?: { kind: string; subject: string } | null) => {

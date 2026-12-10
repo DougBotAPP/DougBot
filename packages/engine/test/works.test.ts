@@ -27,7 +27,11 @@ import {
   insertMessage,
   invokeToolForRun,
   isCatchUp,
+  listChannels,
+  listDms,
   listIssues,
+  listMessages,
+  listThreads,
   loadAgentStatuses,
   markChannelRead,
   moveRun,
@@ -42,6 +46,7 @@ import {
   releaseInbox,
   removeChannelMember,
   runAuthority,
+  SAY_NOW_TOOL,
   STEER_WORK_TOOL,
   STOP_WORK_TOOL,
   type SteerMessage,
@@ -63,6 +68,7 @@ import { decideApproval } from "../src/approvals";
 import { cardPlace, consultationOrigin } from "../src/consultations";
 import { PASSED_ON_NOTE, renderSteered } from "../src/live-steer";
 import { noticeText } from "../src/notices";
+import { ackMeta } from "../src/quick-ack";
 import { takeInbox } from "../src/run-inbox";
 import { deliverNoticeToRun } from "../src/run-resume";
 import { postPauseCards } from "../src/run-tools";
@@ -2317,4 +2323,143 @@ test("steer_work wakes a work stopped on a Connect card; stopped on an approval,
     delivered: 1,
     waitingOn: "a person's approval on its card",
   });
+});
+
+test("auto-moved anchor is silent when the run already spoke, and visible without notifications when mute", async () => {
+  const slow: ToolSource = {
+    name: "slow",
+    tools: async () => [
+      {
+        name: "build",
+        description: "Build",
+        scope: "context:read",
+        inputSchema: { type: "object", properties: {} },
+        execute: async () => {
+          await Bun.sleep(250);
+          return { content: "built" };
+        },
+      },
+    ],
+  };
+  f = await setup({
+    workTools: true,
+    sayNow: true,
+    toolSources: [slow],
+    workAuto: { afterMs: 80, tickMs: 20 },
+    reply: (_req, call) => {
+      if (call === 1) return { chunks: [], toolUses: [{ name: SAY_NOW_TOOL, input: { text: "Já tô olhando isso." } }] };
+      if (call === 2) return { chunks: [], toolUses: [{ name: "build", input: {} }] };
+      return { chunks: ["Pesquisa pronta."] };
+    },
+  });
+  const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+  const bia = await addMember(f.db, f.org.id, "member", "bia");
+  await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: bia.id });
+
+  // 1. Run that already spoke with say_now -> autoMove marks anchor silent and leaves previews/unreads/threads clean.
+  await ask("pesquisa espumantes", undefined, f.owner.id, dm.id);
+  await drainOutbox(f.db, f.handlers);
+  const dmWorks = await works();
+  const dmWork = dmWorks[0];
+  expect(dmWork).toBeDefined();
+  const dmAnchor = (await messages()).find((m) => m.id === dmWork?.anchorMessageId);
+  expect(dmAnchor?.meta).toMatchObject({
+    longWork: { id: dmWork?.id, auto: true, silent: true },
+    bodyCode: "work_auto_moved",
+  });
+  expect(dmAnchor?.body).toBe("Isso vai levar um tempo, então sigo em segundo plano. Te aviso aqui.");
+  // Zero notifications for the anchor itself (only work_end when it completes).
+  const dmNotes = await f.db.select().from(schema.notifications);
+  expect(dmNotes.every((n) => n.groupKey === `work_end:${dmWork?.id}`)).toBe(true);
+
+  // Silent auto-move in a DM: leaves listDms lastMessage and unread unchanged.
+  const silentDmRun = await working("@dev continua aqui", undefined, dm.id);
+  await insertMessage(f.db, {
+    orgId: f.org.id,
+    channelId: dm.id,
+    threadId: null,
+    author: { type: "agent", agentId: f.agent.id, runId: silentDmRun.id, hop: 0 },
+    body: "Já estou vendo isso no DM.",
+    meta: ackMeta(silentDmRun.id),
+  });
+  const [dmBeforeSilent] = (await listDms(f.db, f.owner.id, f.org.id)).filter((d) => d.channelId === dm.id);
+  const silentDmMove = await moveToBackground(deps(), silentDmRun.id, { how: "auto", title: "" });
+  expect(silentDmMove?.anchor.meta).toMatchObject({ longWork: { auto: true, silent: true } });
+  const [dmAfterSilent] = (await listDms(f.db, f.owner.id, f.org.id)).filter((d) => d.channelId === dm.id);
+  expect(dmAfterSilent?.lastMessage?.body).toBe("Já estou vendo isso no DM.");
+  expect(dmAfterSilent?.unread).toBe(dmBeforeSilent?.unread);
+
+  // Also check silent anchor invariants in a channel & thread (never in lastMessage, unread, thread count, or replies).
+  const spokenRun = await working("@dev faz no canal");
+  await insertMessage(f.db, {
+    orgId: f.org.id,
+    channelId: f.general.id,
+    threadId: null,
+    author: { type: "agent", agentId: f.agent.id, runId: spokenRun.id, hop: 0 },
+    body: "Já tô vendo isso.",
+    meta: ackMeta(spokenRun.id),
+  });
+  const chanBeforeMove = (await listChannels(f.db, bia.id, f.org.id)).find((c) => c.id === f.general.id);
+  const silentChanMove = await moveToBackground(deps(), spokenRun.id, { how: "auto", title: "" });
+  expect(silentChanMove?.anchor.meta).toMatchObject({ longWork: { auto: true, silent: true } });
+  const chanAfterMove = (await listChannels(f.db, bia.id, f.org.id)).find((c) => c.id === f.general.id);
+  expect(chanAfterMove?.lastMessage?.preview).toBe("Já tô vendo isso.");
+  expect(chanAfterMove?.unreadCount).toBe(chanBeforeMove?.unreadCount);
+
+  // In a thread: silent auto-move anchor is excluded from thread replyCount, lastMessage, and withReplies.
+  const threadRoot = await ask("assunto da thread");
+  const threadRun = await working("@dev verifica na thread", threadRoot.id);
+  await insertMessage(f.db, {
+    orgId: f.org.id,
+    channelId: f.general.id,
+    threadId: threadRoot.id,
+    author: { type: "agent", agentId: f.agent.id, runId: threadRun.id, hop: 0 },
+    body: "Vou checar aqui.",
+  });
+  const silentThreadMove = await moveToBackground(deps(), threadRun.id, { how: "auto", title: "" });
+  expect(silentThreadMove?.anchor.meta).toMatchObject({ longWork: { auto: true, silent: true } });
+  const listedThread = (await listThreads(f.db, bia.id, { orgId: f.org.id, channelId: f.general.id })).threads.find(
+    (t) => t.id === threadRoot.id,
+  );
+  // Two replies: the person's ask ("@dev verifica na thread") + the agent's spoken reply ("Vou checar aqui."); silent anchor excluded.
+  expect(listedThread?.replyCount).toBe(2);
+  expect(listedThread?.lastMessage?.excerpt).toBe("Vou checar aqui.");
+  const withThreadReplies = (await listMessages(f.db, bia.id, f.org.id, f.general.id, { includeReplies: true })).find(
+    (m) => m.id === threadRoot.id,
+  );
+  expect(withThreadReplies?.replies?.count).toBe(2);
+
+  // 2. Mute run (no spoken message) -> non-silent autoMove with work_auto_movedOver body, no notifications, shown in previews.
+  const muteRun = await working("@dev tarefa silenciosa", undefined, dm.id);
+  const muteMove = await moveToBackground(deps(), muteRun.id, { how: "auto", title: "" });
+  expect(muteMove?.anchor.meta.longWork).toEqual({ id: muteMove?.work.id, auto: true });
+  expect(muteMove?.anchor.body).toBe("Isso vai levar um tempo, então sigo em segundo plano. Te aviso aqui.");
+  const [dmRow] = (await listDms(f.db, f.owner.id, f.org.id)).filter((d) => d.channelId === dm.id);
+  expect(dmRow?.lastMessage?.meta?.bodyCode).toBe("work_auto_moved");
+  expect(dmRow?.lastMessage?.body).toBe("Isso vai levar um tempo, então sigo em segundo plano. Te aviso aqui.");
+  await drainOutbox(f.db, f.handlers);
+  const allNotes = await f.db.select().from(schema.notifications);
+  const anchorIds = new Set(
+    [
+      dmAnchor?.id,
+      silentDmMove?.anchor.id,
+      silentChanMove?.anchor.id,
+      silentThreadMove?.anchor.id,
+      muteMove?.anchor.id,
+    ].filter(Boolean),
+  );
+  expect(allNotes.some((n) => anchorIds.has((n.source as { messageId?: string } | null)?.messageId))).toBe(false);
+
+  // 3. A run that only posted a bare approval card before autoMove did NOT speak -> not marked silent.
+  const cardOnlyRun = await working("@dev precisa aprovar");
+  await insertMessage(f.db, {
+    orgId: f.org.id,
+    channelId: f.general.id,
+    threadId: null,
+    author: { type: "agent", agentId: f.agent.id, runId: cardOnlyRun.id, hop: 0 },
+    body: "Pedido de aprovação",
+    meta: { approvalId: Bun.randomUUIDv7() },
+  });
+  const cardMove = await moveToBackground(deps(), cardOnlyRun.id, { how: "auto", title: "" });
+  expect(cardMove?.anchor.meta.longWork).toEqual({ id: cardMove?.work.id, auto: true });
 });

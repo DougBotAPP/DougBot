@@ -1,6 +1,7 @@
 import type { TFunction } from "i18next";
 import type { OrgSummary, ScreenKind, WorkView } from "../api/types";
 import { isScreenTool } from "../browser";
+import { isSilentAutoWork } from "./long-work";
 import { calmChat } from "./simple-mode";
 import {
   formatDuration,
@@ -103,14 +104,15 @@ export function replyLook(org: Pick<OrgSummary, "showActivity"> | null | undefin
 const replyWorkOver = (w: Pick<WorkView, "status">) => w.status !== "live" && w.status !== "queued";
 
 /**
- * The server's own anchor of a work it moved to the background (`work_auto_moved`: "Isso vai levar um tempo…") says
- * nothing itself (`workAnchorBody`): its line under it speaks. In calm chat that line goes once the work is over
- * (`replyLook`), so the row has nothing left to show and is not drawn: never an empty bubble.
+ * In calm chat, hides safety-net anchors marked `silent` (across every state, including before `longWork` attaches) and
+ * finished non-silent `work_auto_moved` anchors once they have nothing left to say (never an empty bubble).
  */
 export function silentWorkAnchor(
   org: Pick<OrgSummary, "showActivity"> | null | undefined,
   m: { meta?: Record<string, unknown> | null; longWork?: Pick<WorkView, "status"> | null },
 ): boolean {
+  if (!calmChat(org)) return false;
+  if (isSilentAutoWork(m.meta)) return true;
   return Boolean(
     m.longWork && m.meta?.bodyCode === "work_auto_moved" && replyLook(org, { longWork: m.longWork }) === "none",
   );

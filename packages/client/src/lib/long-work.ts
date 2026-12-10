@@ -177,14 +177,32 @@ export const workIsOver = (w: Pick<WorkView, "status">) =>
   w.status === "done" || w.status === "failed" || w.status === "canceled";
 
 /**
- * The anchor's words. The server's own (`work_auto_moved`: "Isso vai levar um tempo…") show nothing: the line under it
- * says it is in the background (docs/adr/doug-0066-background-line.md). Once the work is over, an agent's keep all but
- * a last sentence that promises a time ("O próximo update deve sair em ~10 min."), since the line now says how it
- * ended ("Terminou em 38 min").
+ * A safety-net background anchor marked silent because the run already spoke to the person in this conversation
+ * (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-10).
  */
-export function workAnchorBody(_t: TFunction, body: string, meta: Record<string, unknown> | undefined, w: WorkView) {
-  if (meta?.bodyCode === "work_auto_moved") return "";
-  if (!workIsOver(w)) return body;
+export function isSilentAutoWork(meta: Record<string, unknown> | null | undefined): boolean {
+  return (meta?.longWork as { silent?: unknown } | undefined)?.silent === true;
+}
+
+/**
+ * The anchor's words. In technical mode (or once the work ends), `work_auto_moved` shows nothing: the status line
+ * speaks while it runs, and calm chat hides it once finished. In calm chat, a non-silent auto-move whose run stayed mute
+ * shows `work_auto_movedOver` (no `~N min` promise) while active so the chat never shows an empty avatar ghost.
+ */
+export function workAnchorBody(
+  t: TFunction,
+  body: string,
+  meta: Record<string, unknown> | undefined,
+  w: WorkView | null | undefined,
+  options?: { calm?: boolean },
+) {
+  if (meta?.bodyCode === "work_auto_moved") {
+    if (options?.calm && !isSilentAutoWork(meta) && (!w || !workIsOver(w))) {
+      return loose(t)("chat.body.work_auto_movedOver", { defaultValue: body });
+    }
+    return "";
+  }
+  if (!w || !workIsOver(w)) return body;
   const kept = body.replace(/(^|[.!?…]\s+)[^.!?…\n]*~\s?\d+\s?min[^.!?…\n]*[.!?…]?\s*$/i, "$1").trim();
   return kept || body;
 }
