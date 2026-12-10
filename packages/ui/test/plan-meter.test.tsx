@@ -15,6 +15,7 @@ import {
   planLevel,
   planLine,
   planState,
+  planWindowSections,
   planWindows,
 } from "../src";
 import { planBinding } from "../src/plan-state";
@@ -441,4 +442,28 @@ test("full meter: a model group's quotas under its own heading, after the accoun
   const plain = render(<PlanMeter usage={usage} text={text} now={NOW} />).container;
   expect(plain.querySelector(".ac-planmeter__group")).toBeNull();
   expect(rows(plain)[2]?.[0]).toBe("Claude and GPT models · 7d");
+});
+
+test("planWindowSections returns null without model-group windows and groups account-wide first otherwise", () => {
+  expect(
+    planWindowSections([
+      { kind: "five_hour", usedPercent: 20 },
+      { kind: "seven_day", usedPercent: 10 },
+    ]),
+  ).toBeNull();
+
+  const grouped = planWindowSections([
+    { kind: "other", label: "Claude and GPT models · 7d", usedPercent: 100 },
+    { kind: "five_hour", usedPercent: 3 },
+    { kind: "other", label: "Gemini 4 Argon · 7d", usedPercent: 1 },
+    { kind: "seven_day", usedPercent: 2 },
+    { kind: "other", label: "Claude and GPT models · 5h", usedPercent: 0 },
+  ]);
+  expect(grouped?.map((entry) => [entry.group, entry.first, entry.w.label ?? entry.w.kind])).toEqual([
+    [null, true, "five_hour"],
+    [null, false, "seven_day"],
+    ["Claude and GPT", true, "Claude and GPT models · 7d"],
+    ["Claude and GPT", false, "Claude and GPT models · 5h"],
+    ["Gemini 4 Argon", true, "Gemini 4 Argon · 7d"],
+  ]);
 });

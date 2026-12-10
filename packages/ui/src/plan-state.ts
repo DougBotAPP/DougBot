@@ -354,6 +354,27 @@ export function planBinding(
   return top;
 }
 
+/**
+ * Group windows into display sections when any window carries a model-group quota (`modelQuota`): the account's own
+ * windows (`group: null`) lead, then each model group in tightest-first order, with `first: true` on each section's
+ * first row. Returns `null` when no window has a model-group quota.
+ */
+export function planWindowSections<W extends { kind: string; label?: string }>(
+  rows: readonly W[],
+): { w: W; group: string | null; first: boolean }[] | null {
+  if (!rows.some((w) => modelQuota(w))) return null;
+  const groups: (string | null)[] = [];
+  for (const w of rows) {
+    const group = modelQuota(w)?.group ?? null;
+    if (!groups.includes(group)) groups.push(group);
+  }
+  // The account's own (no group) lead whatever their usage.
+  groups.sort((a, b) => Number(a !== null) - Number(b !== null));
+  return groups.flatMap((group) =>
+    rows.filter((w) => (modelQuota(w)?.group ?? null) === group).map((w, i) => ({ w, group, first: i === 0 })),
+  );
+}
+
 /** When the windows renew, on one line: "renova 9 nov às 07:00", or each after its short name when there are more. */
 export function renewals(rows: readonly PlanMeterWindow[], text: PlanMeterText, now = Date.now()) {
   const due = rows.flatMap((w) => (w.resetsAt && !passed(w.resetsAt, now) ? [{ w, at: w.resetsAt }] : []));

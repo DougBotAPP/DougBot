@@ -354,6 +354,7 @@ export {
 } from "./components/PixelSpinner";
 export {
   limitOffers,
+  modelQuota,
   type OfferAccount,
   PLAN_ALMOST,
   PLAN_CRITICAL,
@@ -368,6 +369,7 @@ export {
   planLevel,
   planLine,
   planState,
+  planWindowSections,
   planWindows,
 } from "./components/PlanMeter";
 export { Popover } from "./components/Popover";
