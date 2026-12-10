@@ -83,10 +83,12 @@ import {
   claudePlan,
   claudeTier,
   cliSpawn,
+  DEVIN_BIN,
   GROK_BIN,
   isExecutable,
   OPENCODE_BIN,
   parseAgyModels,
+  parseDevinModels,
   parseGrokModels,
   resolveCommand,
 } from "./executors";
@@ -183,6 +185,7 @@ const LABEL: Record<AccountKind, string> = {
   opencode: "OpenCode",
   grok: "Grok Build",
   antigravity: "The Antigravity CLI",
+  devin: "The Devin CLI",
 };
 /** Cursor's CLI keeps its config in `CURSOR_CONFIG_DIR` (cursor.com/docs/cli/reference/configuration). */
 const ENV_VAR: Record<AccountKind, string> = {
@@ -195,6 +198,8 @@ const ENV_VAR: Record<AccountKind, string> = {
   grok: "GROK_HOME",
   // `agy` documents no config folder of its own (ADR 0143): the account's folder is its whole home.
   antigravity: "HOME",
+  // Its sign-in (`devin/credentials.toml`), sessions and logs; `accountEnv` puts its config there too.
+  devin: "XDG_DATA_HOME",
 };
 const LOGIN_ARGS: Record<AccountKind, string[]> = {
   claude_code: ["auth", "login"],
@@ -206,6 +211,8 @@ const LOGIN_ARGS: Record<AccountKind, string[]> = {
   grok: ["login", "--device-auth"],
   // Google's sign-in by a pasted code, then it exits (antigravity.google/docs/ide/extensions/acp).
   antigravity: ["acp", "--login"],
+  // Devin's page, then the code it shows pasted back; never its background daemon, which every account here would share.
+  devin: ["auth", "--process-model", "in-process", "login", "--force-manual-token-flow"],
 };
 const STATUS_ARGS: Record<AccountKind, string[]> = {
   claude_code: ["auth", "status", "--json"],
@@ -216,6 +223,8 @@ const STATUS_ARGS: Record<AccountKind, string[]> = {
   grok: ["models"],
   // No status command either: `agy models` lists the account's models once it is signed in.
   antigravity: ["models"],
+  // "Not logged in." when signed out; anything else names the account.
+  devin: ["auth", "--process-model", "in-process", "status"],
 };
 const LOGOUT_ARGS: Record<AccountKind, string[]> = {
   claude_code: ["auth", "logout"],
@@ -225,6 +234,7 @@ const LOGOUT_ARGS: Record<AccountKind, string[]> = {
   grok: ["logout"],
   // `/logout`, answered by the CLI itself in print mode; deleting the folder ends the sign-in anyway.
   antigravity: ["-p", "/logout"],
+  devin: ["auth", "--process-model", "in-process", "logout"],
 };
 /** Each CLI's executable (Cursor's was `cursor-agent` before it was renamed). */
 const COMMAND: Record<AccountKind, string> = {
@@ -234,6 +244,7 @@ const COMMAND: Record<AccountKind, string> = {
   opencode: OPENCODE_BIN,
   grok: GROK_BIN,
   antigravity: AGY_BIN,
+  devin: DEVIN_BIN,
 };
 
 /**
@@ -264,6 +275,8 @@ export const ACCOUNT_MISSING_MESSAGE: Record<AccountKind, string> = {
   grok: "The Grok account chosen for this agent isn't on this computer anymore. Choose another account in the agent's settings, or add it again.",
   antigravity:
     "The Gemini account chosen for this agent isn't on this computer anymore. Choose another account in the agent's settings, or add it again.",
+  devin:
+    "The Devin account chosen for this agent isn't on this computer anymore. Choose another account in the agent's settings, or add it again.",
 };
 
 /**
@@ -273,7 +286,7 @@ export const ACCOUNT_MISSING_MESSAGE: Record<AccountKind, string> = {
  * every other `AGY_` switch (it gets only `AGY_QUIET_ENV`'s).
  */
 const STRAY_SIGN_IN =
-  /^(ANTHROPIC_(API_KEY|AUTH_TOKEN|BASE_URL)|CLAUDE_CODE_(OAUTH_TOKEN|USE_\w+|\w+_FILE_DESCRIPTOR)|OPENAI_API_KEY|CODEX_API_KEY|CURSOR_API_KEY|OPENCODE_API_KEY|OPENCODE_AUTH_CONTENT|XAI_API_KEY|GROK_\w+|GEMINI_API_KEY|GOOGLE_API_KEY|GOOGLE_GEMINI_BASE_URL|GOOGLE_GENAI_\w+|AGY_\w+)$/;
+  /^(ANTHROPIC_(API_KEY|AUTH_TOKEN|BASE_URL)|CLAUDE_CODE_(OAUTH_TOKEN|USE_\w+|\w+_FILE_DESCRIPTOR)|OPENAI_API_KEY|CODEX_API_KEY|CURSOR_API_KEY|OPENCODE_API_KEY|OPENCODE_AUTH_CONTENT|XAI_API_KEY|GROK_\w+|WINDSURF_API_KEY|DEVIN_\w+|GEMINI_API_KEY|GOOGLE_API_KEY|GOOGLE_GEMINI_BASE_URL|GOOGLE_GENAI_\w+|AGY_\w+)$/;
 /**
  * Google Cloud's own sign-ins (Application Default Credentials, gcloud's config, Vertex's project): kept out of the
  * Antigravity CLI only, since an agent on another CLI may deploy to Google Cloud with them.
@@ -322,6 +335,19 @@ export function accountEnv(
     env.XDG_STATE_HOME = dir;
   }
   if (kind === "grok") Object.assign(env, GROK_QUIET_ENV);
+  if (kind === "devin") {
+    // Its config (`config/devin/config.json`, written for each turn) and caches in the account's folder too, never the
+    // person's own, each in a folder of its own (its data and config folders both hold a `devin/cli`); on Windows its
+    // data lives under `APPDATA`.
+    env.XDG_CONFIG_HOME = path.join(dir, "config");
+    env.XDG_CACHE_HOME = path.join(dir, "cache");
+    env.XDG_STATE_HOME = path.join(dir, "state");
+    if (platform === "win32") {
+      for (const k of Object.keys(env)) if (/^(APPDATA|LOCALAPPDATA)$/i.test(k)) delete env[k];
+      env.APPDATA = dir;
+      env.LOCALAPPDATA = dir;
+    }
+  }
   if (kind === "antigravity") {
     // Everything Go and the CLI keep under the home stays in the account's folder; no D-Bus session, so the CLI
     // skips the keyring and keeps its sign-in in its own file there (changelog 1.2.x: "bypasses the keyring when no
@@ -1347,6 +1373,32 @@ export function parseAgyStatus(
   };
 }
 
+/**
+ * The Devin CLI's sign-in (`devin auth login --force-manual-token-flow`): "Visit <url> to sign in, then copy the code
+ * and paste it below." The first complete https URL on devin.ai (3000.17); the code is pasted back (`code`).
+ */
+export function parseDevinLoginUrl(output: string, final = false): string | null {
+  return urlsIn(stripAnsi(output), (h) => hostIs(h, "devin.ai"), final)[0]?.url ?? null;
+}
+
+/**
+ * `devin auth status`: signed out when it says so ("Not logged in."); signed in when it exits 0 with a sign-in file in
+ * the folder and says nothing of the kind. Anything else (it didn't finish, failed) says nothing for sure.
+ */
+export function parseDevinStatus(
+  status: number | null,
+  output: string,
+  hasCredentials: boolean,
+): Omit<RunnerAccountInfo, "id" | "kind"> {
+  const text = stripAnsi(output);
+  if (/not (?:logged|signed) in|not authenticated|log ?in required/i.test(text)) return { loggedIn: false };
+  if (status === 0) return { loggedIn: hasCredentials };
+  return { loggedIn: false, statusUnknown: true };
+}
+
+/** Where the Devin CLI keeps an account's sign-in in its folder (`XDG_DATA_HOME`, or `APPDATA` on Windows). */
+export const devinCredentialsIn = (dir: string) => path.join(dir, "devin", "credentials.toml");
+
 /** Cursor's sign-in link (`agent login` with `NO_OPEN_BROWSER`): the first complete https URL on cursor.com. */
 export function parseCursorLoginUrl(output: string, final = false): string | null {
   return urlsIn(stripAnsi(output), (h) => hostIs(h, "cursor.com") || hostIs(h, "cursor.sh"), final)[0]?.url ?? null;
@@ -1963,7 +2015,10 @@ export class AccountManager {
     }
     // Claude Code and the Antigravity CLI: the key the browser seals the pasted code (or a plan's key) to; the private
     // half stays in memory.
-    const pair = kind === "claude_code" || kind === "antigravity" || cliKey ? await generateSecretKeyPair() : undefined;
+    const pair =
+      kind === "claude_code" || kind === "antigravity" || kind === "devin" || cliKey
+        ? await generateSecretKeyPair()
+        : undefined;
     if (!again) {
       for (const [d, mode] of this.parents(kind)) {
         await mkdir(d, { recursive: true, mode });
@@ -2015,7 +2070,7 @@ export class AccountManager {
     }
     try {
       if (forAll && kind === "claude_code" && !cliShared) this.spawnInTerminal(login, ["setup-token"]);
-      else if (kind === "antigravity") this.spawnInTerminal(login, LOGIN_ARGS.antigravity);
+      else if (kind === "antigravity" || kind === "devin") this.spawnInTerminal(login, LOGIN_ARGS[kind]);
       else this.spawnLogin(login, email);
     } catch (err) {
       if (!again) await this.discard(kind, loginId);
@@ -2039,9 +2094,11 @@ export class AccountManager {
             ? parseGrokLogin(login.output, final)
             : kind === "antigravity"
               ? toUrl(parseAgyLoginUrl(login.output, final))
-              : kind === "cursor"
-                ? toUrl(parseCursorLoginUrl(login.output, final))
-                : toUrl(parseClaudeLoginUrl(this.shown(login), final));
+              : kind === "devin"
+                ? toUrl(parseDevinLoginUrl(login.output, final))
+                : kind === "cursor"
+                  ? toUrl(parseCursorLoginUrl(login.output, final))
+                  : toUrl(parseClaudeLoginUrl(this.shown(login), final));
       let done = false;
       const finish = (v: { url: string; userCode?: string } | null) => {
         if (done) return;
@@ -2242,7 +2299,10 @@ export class AccountManager {
   async code(loginId: string, aad: string, box: WireSecretBox): Promise<void> {
     const login = this.waiting(loginId);
     const cliKey = login.provider === CURSOR_KEY_PROVIDER || login.provider === OPENCODE_KEY_PROVIDER;
-    if ((login.kind !== "claude_code" && login.kind !== "antigravity" && !cliKey) || !login.privateKey) {
+    if (
+      (login.kind !== "claude_code" && login.kind !== "antigravity" && login.kind !== "devin" && !cliKey) ||
+      !login.privateKey
+    ) {
       throw new RunnerError("bad_request", "This sign-in doesn't take a code");
     }
     const org = this.opts.orgId?.();
@@ -2750,7 +2810,9 @@ export class AccountManager {
             ? parseGrokStatus(r.status, `${r.stdout}\n${r.stderr}`, existsSync(path.join(dir, "auth.json")))
             : kind === "antigravity"
               ? parseAgyStatus(r.status, `${r.stdout}\n${r.stderr}`, agyAuthOf(dir))
-              : parseCodexStatus(r.status, `${r.stdout}\n${r.stderr}`);
+              : kind === "devin"
+                ? parseDevinStatus(r.status, `${r.stdout}\n${r.stderr}`, existsSync(devinCredentialsIn(dir)))
+                : parseCodexStatus(r.status, `${r.stdout}\n${r.stderr}`);
     // Codex says which account only in its sign-in's claims.
     if (kind === "codex" && status.loggedIn) {
       Object.assign(status, codexIdentity(readSmallJson(path.join(dir, CODEX_AUTH_FILE), MAX_CODEX_AUTH_CHARS)));
@@ -2758,6 +2820,9 @@ export class AccountManager {
     // Gemini's, beside its sign-in's tokens; signed out too, while the folder keeps it: which account came back to it.
     if (kind === "antigravity") Object.assign(status, agyIdentity(dir));
     if (kind === "grok" && status.loggedIn) this.keepGrokModels(parseGrokModels(r.stdout));
+    if (kind === "devin" && r.status !== null) {
+      this.keepDevinModels(id, status.loggedIn && !refused ? await this.devinModelsOf(dir) : []);
+    }
     // Timed out, or didn't start.
     const unknown = r.status === null ? { statusUnknown: true as const } : {};
     // The same answer is the account's own list of models: a look that couldn't tell keeps the last one.
@@ -2790,6 +2855,44 @@ export class AccountManager {
   agyModels(): { id: string; label?: string }[] {
     const out: { id: string; label?: string }[] = [];
     for (const list of [...this.agyListed.values()].sort((a, b) => b.length - a.length)) {
+      for (const m of list) if (!out.some((x) => x.id === m.id)) out.push(m);
+    }
+    return out.slice(0, 60);
+  }
+
+  /** What each signed-in Devin account's `devin models list` last listed, by account. */
+  private readonly devinListed = new Map<string, CursorModelInfo[]>();
+
+  /** One Devin account's models (`devin models list --format json`), none when it can't tell. */
+  private async devinModelsOf(dir: string): Promise<CursorModelInfo[]> {
+    const r = await runCli(
+      this.command("devin"),
+      ["models", "list", "--format", "json"],
+      this.env("devin", dir),
+      this.opts.statusTimeoutMs ?? STATUS_TIMEOUT_MS,
+    ).catch(() => null);
+    return r?.status === 0 ? parseDevinModels(r.stdout) : [];
+  }
+
+  private keepDevinModels(id: string, models: CursorModelInfo[]) {
+    const before = JSON.stringify(this.devinListed.get(id) ?? []);
+    if (models.length) this.devinListed.set(id, models);
+    else this.devinListed.delete(id);
+    if (before === JSON.stringify(models)) return;
+    try {
+      this.opts.onModels?.();
+    } catch {
+      // an observer never breaks the manager
+    }
+  }
+
+  /**
+   * The models this computer's signed-in Devin accounts offer, each once, the account that lists most first: what
+   * `hello.executors.devin.models` carries (the CLI's own sign-in thinks for no agent here).
+   */
+  devinModels(): CursorModelInfo[] {
+    const out: CursorModelInfo[] = [];
+    for (const list of [...this.devinListed.values()].sort((a, b) => b.length - a.length)) {
       for (const m of list) if (!out.some((x) => x.id === m.id)) out.push(m);
     }
     return out.slice(0, 60);
@@ -2912,6 +3015,7 @@ export class AccountManager {
     const login = this.logins.get(id);
     if (login?.state === "waiting") return this.cancel(id);
     if (kind === "antigravity") this.keepAgyModels(id, []);
+    if (kind === "devin") this.keepDevinModels(id, []);
     const dir = this.dirOf(kind, id);
     const markers = () =>
       Promise.all([
@@ -3308,8 +3412,10 @@ export class AccountManager {
     if (!own && (this.lentTo(target.kind, id) !== null || (shared && !codexReadable))) return null;
     const probe = { command: this.command(target.kind, Boolean(own)), cwd: target.cwd, env: target.env, ...limits };
     // Cursor's CLI reports no plan usage: its turns' `usage` is all there is.
-    // Nor does OpenCode's: its key's usage is on OpenCode's console. Grok Build shows its plan's only in its TUI.
-    if (target.kind === "cursor" || target.kind === "opencode" || target.kind === "grok") return null;
+    // Nor does OpenCode's: its key's usage is on OpenCode's console. Grok Build shows its plan's only in its TUI, and
+    // the Devin CLI only in a session (`/usage`).
+    if (target.kind === "cursor" || target.kind === "opencode" || target.kind === "grok" || target.kind === "devin")
+      return null;
     // The Antigravity CLI answers `usage --json` (1.5.22+) or `-p /usage` in print mode: the plan's quotas and resets.
     if (target.kind === "antigravity") {
       if (own) return null;

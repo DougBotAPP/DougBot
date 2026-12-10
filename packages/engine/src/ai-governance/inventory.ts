@@ -123,6 +123,7 @@ const COMPUTER_PROVIDERS: Record<string, string> = {
   antigravity: "google",
   cursor: "cursor",
   opencode: "opencode",
+  devin: "cognition",
 };
 
 const DAY_MS = 24 * 3600_000;

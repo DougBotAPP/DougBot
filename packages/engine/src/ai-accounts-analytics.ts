@@ -30,6 +30,7 @@ const RUNTIME_PROVIDER: Record<string, string> = {
   antigravity: "google",
   cursor: "cursor",
   opencode: "opencode",
+  devin: "cognition",
 };
 
 type Billing = "subscription" | "coding_plan" | "metered_api" | "unknown";

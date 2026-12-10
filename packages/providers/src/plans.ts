@@ -692,6 +692,21 @@ export const GROK_BUILD_MODELS: readonly { id: string; label: string }[] = [
 ];
 
 /**
+ * The Devin CLI's models (ADR doug-0170) where the agent's computer listed none (`devin models list` needs a signed-in
+ * account). Devin's `--model` takes a family name as well as a model id, so the fallback is its families; with none
+ * chosen the account's default (SWE) runs.
+ * ponytail: hand-copied from docs.devin.ai/cli (read 2026-12-10); an account's own listing replaces it.
+ */
+export const DEVIN_CLI_MODELS: readonly { id: string; label: string }[] = [
+  { id: "swe", label: "SWE" },
+  { id: "opus", label: "Claude Opus" },
+  { id: "sonnet", label: "Claude Sonnet" },
+  { id: "gpt", label: "GPT" },
+  { id: "codex", label: "GPT Codex" },
+  { id: "gemini", label: "Gemini" },
+];
+
+/**
  * The Antigravity CLI's models (ADR 0143) where the agent's computer listed none (no Gemini account signed in there
  * yet, or an older runner: `agy models` asks Google, and only a signed-in account's lists any), each slug a model at
  * one thinking level, and the plans that include it (antigravity.google/docs/models, read 2026-11-14): Gemini 4
