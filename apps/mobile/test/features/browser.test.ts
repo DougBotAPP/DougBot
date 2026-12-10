@@ -7,6 +7,7 @@ import {
   createTouchInput,
   frameView,
   handoffIsMine,
+  hasLiveBrowser,
   heldTakeoversHere,
   machineProfiles,
   pointerInView,
@@ -123,7 +124,7 @@ describe("the browser card", () => {
 });
 
 describe("the card's browser frames next to the agent's screen (ADR 0058 §7)", () => {
-  const base = { watching: true, profile: false, holding: false, settled: true, desktop: false };
+  const base = { live: true, watching: true, profile: false, holding: false, settled: true, desktop: false };
 
   test("watches the frames when the screen isn't shown", () => {
     expect(framesWanted(base)).toBe(true);
@@ -139,6 +140,14 @@ describe("the card's browser frames next to the agent's screen (ADR 0058 §7)", 
   test("whoever holds the browser always watches: their watch keeps their control", () => {
     expect(framesWanted({ ...base, holding: true, desktop: true })).toBe(true);
     expect(framesWanted({ ...base, holding: true, settled: false })).toBe(true);
+  });
+
+  test("the right hand's browser has no live view: no frames asked for, whatever else holds (ADR 0175)", () => {
+    expect(hasLiveBrowser({ builtin: "right_hand" })).toBe(false);
+    expect(hasLiveBrowser({ builtin: null })).toBe(true);
+    const doug = { ...base, live: hasLiveBrowser({ builtin: "right_hand" }) };
+    expect(framesWanted(doug)).toBe(false);
+    expect(framesWanted({ ...doug, holding: true })).toBe(false);
   });
 });
 

@@ -19,6 +19,7 @@ import {
   frameMetadata,
   HELD_STALE_MS,
   handoffWantsWords,
+  hasLiveBrowser,
   inputProblem,
   isHeldTakeover,
   isOpenHandoff,
@@ -399,8 +400,11 @@ export function BrowserCard({
   // Parar here: the card says so until a new page comes, which only its frames tell (the browser is closed, so none
   // stream meanwhile), then it shows the screen again.
   const [stoppedAt, setStoppedAt] = useState<string | null>(null);
+  // The right hand's browser is each person's own and has no live view (ADR 0175): no frames to ask for.
+  const liveView = Boolean(profile) || hasLiveBrowser(agent);
   // The frames wait for the screen's status: a card that shows the screen never opens them first.
-  const watching = (!chat || visible || holding) && (holding || stoppedAt !== null || (screen.settled && !shows));
+  const watching =
+    liveView && (!chat || visible || holding) && (holding || stoppedAt !== null || (screen.settled && !shows));
   // The page shown here is how people follow the agent's work: it gets the stream's own rate everywhere (only the
   // phone's small thumbnails ask for less, ADR 0040 §7.1).
   const live = useBrowserLive(profile ? profileLiveKey(profile.id) : agentId, watching);
@@ -1400,6 +1404,10 @@ export function BrowserCard({
         help={t("browser.inCard.openingHelp")}
       />
     ) : null;
+
+  // In the conversation, a browser with no live view and no screen of it to show is no card: the run's work line says
+  // its steps, never a page saying the right hand has no computer.
+  if (chat && !liveView && !shows && !inControl) return null;
 
   return (
     // biome-ignore lint/a11y/useSemanticElements: a labelled group inside a message, not a fieldset
