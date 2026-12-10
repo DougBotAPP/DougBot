@@ -89,7 +89,7 @@ const TEAM = {
       handle: "iara",
       role: "Atendimento",
       line: "Responde os clientes no WhatsApp e no e-mail.",
-      look: { color: "rose", eyes: "happy", accessory: "flower" },
+      look: { color: "rose", eyes: "happy", accessory: "keys" },
       channel: "atendimento",
       routines: [{ schedule: "0 9 * * *", prompt: "Resuma o que ficou sem resposta.", title: "Resumo do dia" }],
       first_task: "Responder a última mensagem da Clínica Bem Estar",

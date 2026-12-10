@@ -276,3 +276,58 @@ test("an API key's removal through the routes: only from an app that names the k
   expect((await owner(`${url}/apply`, { json: { knows: "remove_ai_key" } })).status).toBe(200);
   expect(await has()).toBe(false);
 });
+
+test("a card that can't apply answers 4xx with its reason, stays pending, and its agent hears why (#505)", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const ownerId = ((await (await owner("/api/app/me")).json()) as { user: { id: string } }).user.id;
+  const { orgId } = await seedOrg(owner);
+  const [general] = await t.db
+    .select()
+    .from(schema.channels)
+    .where(and(eq(schema.channels.orgId, orgId), eq(schema.channels.name, "general")));
+  if (!general) throw new Error("no #general");
+  const card = {
+    kind: "workspace_action",
+    forUserId: ownerId,
+    params: {
+      action: "archive_channel",
+      input: { channelId: general.id, back: false },
+      words: { channel: "general" },
+      needs: "manage_channels",
+      why: "Ninguém usa",
+    },
+    state: "pending",
+    decidedByUserId: null,
+    decidedAt: null,
+  };
+  const { messageId, lodiId } = await lodiCard(orgId, ownerId, card);
+  // The card ties back to the run that posted it, as its tools write it.
+  const [posted] = await t.db.select().from(schema.messages).where(eq(schema.messages.id, messageId));
+  const [run] = await t.db
+    .insert(schema.agentRuns)
+    .values({
+      orgId,
+      agentId: lodiId,
+      channelId: posted?.channelId ?? "",
+      threadRootId: messageId,
+      triggerMessageId: messageId,
+      trigger: "mention",
+      hop: 0,
+      status: "done",
+    })
+    .returning();
+  await t.db.update(schema.messages).set({ agentRunId: run?.id }).where(eq(schema.messages.id, messageId));
+  const url = `/api/app/organizations/${orgId}/action-cards/${messageId}`;
+  const res = await owner(`${url}/apply`, { json: {} });
+  expect(res.status).toBe(400);
+  expect(((await res.json()) as { error: { message: string } }).error.message).toBe("#general can't be archived");
+  expect(((await (await owner(url)).json()) as { card: { state: string } }).card.state).toBe("pending");
+  const notices = (await t.db.select().from(schema.messages).where(eq(schema.messages.orgId, orgId))).filter(
+    (m) => (m.meta as { notice?: { kind?: string } }).notice?.kind === "proposal_result",
+  );
+  expect(notices).toHaveLength(1);
+  expect((notices[0]?.meta as { notice?: { text: string } } | undefined)?.notice?.text).toContain(
+    "#general can't be archived.",
+  );
+});
