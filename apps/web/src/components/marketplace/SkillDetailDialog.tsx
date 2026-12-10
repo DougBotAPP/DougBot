@@ -5,6 +5,7 @@ import { useOrg } from "@/components/org-context";
 import { Markdown } from "@/lib/markdown";
 import { useToast } from "@/lib/toast";
 import { DeleteListingButton, Facts, FeedSend } from "./parts";
+import { ShareLinkActions } from "./ShareLink";
 import { useMarketplaceError, useMarketplaceWords } from "./words";
 
 /** A skill's whole text and the bots that bring it, its bots to pick one click away. */
@@ -72,6 +73,9 @@ export function SkillDetailDialog({
       <DialogBody className="mp-detail">
         <Facts item={skill} />
         {canSendToFeed && skill.canDelete && skill.source === "listing" && <FeedSend item={skill} />}
+        {skill.canDelete && skill.source === "listing" && (
+          <ShareLinkActions listingId={skill.id.replace(/^listing-/, "")} shareId={skill.shareId ?? null} />
+        )}
         {skill.usedByBots.length > 0 && (
           <span className="mp-chips">
             <span className="mp-card__meta">{w.includedIn}</span>

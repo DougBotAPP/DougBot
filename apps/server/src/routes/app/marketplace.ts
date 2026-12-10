@@ -2,23 +2,35 @@ import {
   deleteMarketplaceListing,
   importMarketplaceBot,
   importMarketplaceSkill,
+  importSharedMarketplaceItem,
   installMarketplaceOperation,
   listMarketplaceCatalog,
   MARKETPLACE_CATEGORIES,
   type MarketplaceDeps,
+  type MarketplaceShare as MarketplaceShareResult,
+  NotFoundError,
   OPERATION_PROJECT_MAX,
   previewBotPublish,
   publishBotToMarketplace,
   publishMarketplaceListingVersion,
   publishSkillToMarketplace,
+  reportSharedItem,
+  SHARE_ID_PATTERN,
   setMarketplaceAgentAutoUpdate,
   setMarketplaceSkillAutoUpdate,
+  shareAddress,
+  sharedMarketplaceItem,
+  shareMarketplaceListing,
+  shareMarketplaceSource,
   submitListingToFeed,
   syncMarketplaceAgent,
   syncMarketplaceSkill,
   syncOrgMarketplaceInstalls,
+  TooManyError,
+  unshareMarketplaceListing,
 } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
+import { requestLimitIp } from "../../http/client-ip";
 import { marketplaceFeedSourceOf } from "../../marketplace-feed";
 import {
   type AppDeps,
@@ -115,6 +127,7 @@ const MarketplaceBotView = z
     canPublishVersion: z.boolean(),
     sourceAgentId: z.uuid().nullable().optional(),
     feed: MarketplaceFeedSubmission.nullable().optional(),
+    shareId: z.string().nullable().optional(),
     installCount: z.number(),
     canDelete: z.boolean(),
     createdAt: z.string().nullable(),
@@ -142,6 +155,7 @@ const MarketplaceSkillView = z
     canPublishVersion: z.boolean(),
     sourceSkillId: z.uuid().nullable().optional(),
     feed: MarketplaceFeedSubmission.nullable().optional(),
+    shareId: z.string().nullable().optional(),
     assignedAgentIds: z.array(z.uuid()),
     installCount: z.number(),
     usedByBots: z.array(MarketplaceBotReference),
@@ -346,6 +360,50 @@ const MarketplaceBotPublishPreview = z
     skippedSkills: z.number(),
   })
   .openapi("MarketplaceBotPublishPreview");
+
+const MarketplaceShare = z
+  .object({
+    listingId: z.uuid(),
+    kind: z.enum(["bot", "skill"]),
+    shareId: z.string(),
+    url: z.string(),
+  })
+  .openapi("MarketplaceShare");
+
+const SharedMarketplaceItem = z
+  .object({
+    shareId: z.string(),
+    kind: z.enum(["bot", "skill"]),
+    name: z.string(),
+    summary: z.string(),
+    description: z.string(),
+    category: z.string(),
+    tags: z.array(z.string()),
+    authorName: z.string(),
+    version: z.number().int(),
+    installCount: z.number(),
+    updatedAt: z.string(),
+    bot: z
+      .object({
+        handle: z.string(),
+        role: z.string(),
+        instructions: z.string(),
+        appearance: MarketplaceAppearance.nullable(),
+        skills: z.array(z.object({ slug: z.string(), name: z.string(), description: z.string() })),
+        knowledgeCount: z.number().int(),
+      })
+      .nullable(),
+    skill: z.object({ slug: z.string(), description: z.string(), body: z.string() }).nullable(),
+  })
+  .openapi("SharedMarketplaceItem");
+
+const ShareParams = z.object({ shareId: z.string().regex(SHARE_ID_PATTERN) });
+
+/** Reports from one address: a few, so nobody takes a link down by flooding its operator. */
+const SHARE_REPORTS_PER_IP = { limit: 10, windowMs: 60 * 60_000 };
+
+/** Opening a shared bot's or skill's page, per address: generous for a person, a wall for a scraper. */
+export const SHARED_ITEM_PER_IP = { limit: 120, windowMs: 60_000 };
 
 const ItemParams = OrgParams.extend({
   itemId: z.string().min(1).max(120),
@@ -673,7 +731,9 @@ export function marketplaceRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const { orgId, listingId } = c.req.valid("param");
-      const sent = await submitListingToFeed({ db }, feedSource, c.get("user").id, orgId, listingId);
+      const sent = await submitListingToFeed({ db }, feedSource, c.get("user").id, orgId, listingId, new Date(), {
+        unlisted: false,
+      });
       return c.json({ state: sent.state, version: sent.version, note: sent.note, sentAt: sent.sentAt }, 200);
     },
   );
@@ -800,6 +860,178 @@ export function marketplaceRoutes(deps: AppDeps) {
       const { autoUpdate } = c.req.valid("json");
       const marketplace = await setMarketplaceSkillAutoUpdate(db, c.get("user").id, orgId, skillId, autoUpdate);
       return c.json({ marketplace }, 200);
+    },
+  );
+
+  // A listing's public link (docs/adr/doug-0114-marketplace-bots-skills.md, addendum 2026-12-10).
+  // Where the server reads the Marketplace feed, links live on the feed's site, for every server (doug-0151 addendum).
+  const shareDeps = { db, feed: feedSource };
+  const shareOf = (share: MarketplaceShareResult) => ({
+    listingId: share.listingId,
+    kind: share.kind,
+    shareId: share.shareId,
+    url: shareAddress(share, deps.config.PUBLIC_URL, feedSource),
+  });
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/marketplace-share/{shareId}",
+      tags,
+      summary: "A shared bot or skill, as its public page shows it",
+      description:
+        "No session: the link is the whole access. 404 for a link that is wrong, revoked, or whose workspace is closed.",
+      request: { params: ShareParams },
+      responses: { 200: json(SharedMarketplaceItem), ...errors },
+    }),
+    async (c) => {
+      const ip = requestLimitIp(c.req.raw.headers, deps.config.TRUSTED_PROXIES);
+      if (!(await deps.adapters.rateLimiter.consume(`marketplace-share:${ip}`, SHARED_ITEM_PER_IP)).allowed) {
+        throw new TooManyError("Too many requests");
+      }
+      const item = await sharedMarketplaceItem(shareDeps, c.req.valid("param").shareId);
+      if (!item) throw new NotFoundError("This link no longer works", "marketplace.share_gone");
+      return c.json(item, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/marketplace-share/{shareId}/report",
+      tags,
+      summary: "Report what a shared link shows",
+      description:
+        "No session. A link on the Marketplace feed's site goes to its operator, who can take it down; one of this server's own goes to its workspace's audit log.",
+      request: { params: ShareParams },
+      responses: { 204: noContent[204], ...errors },
+    }),
+    async (c) => {
+      const ip = requestLimitIp(c.req.raw.headers, deps.config.TRUSTED_PROXIES);
+      if (!(await deps.adapters.rateLimiter.consume(`marketplace-share-report:${ip}`, SHARE_REPORTS_PER_IP)).allowed) {
+        throw new TooManyError("Too many requests");
+      }
+      if (!(await reportSharedItem(shareDeps, c.req.valid("param").shareId))) {
+        throw new NotFoundError("This link no longer works", "marketplace.share_gone");
+      }
+      return c.body(null, 204);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/marketplace/listings/{listingId}/share",
+      tags,
+      security,
+      summary: "Give a workspace listing its public link, or return the one it has",
+      description:
+        "Its publisher or an agent manager. Anyone with the link sees the listing and can add it to a workspace of theirs.",
+      request: { params: ListingParams },
+      responses: { 200: json(MarketplaceShare), ...errors },
+    }),
+    async (c) => {
+      const { orgId, listingId } = c.req.valid("param");
+      return c.json(shareOf(await shareMarketplaceListing(shareDeps, c.get("user").id, orgId, listingId)), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "delete",
+      path: "/organizations/{orgId}/marketplace/listings/{listingId}/share",
+      tags,
+      security,
+      summary: "End a listing's public link",
+      request: { params: ListingParams },
+      responses: { 204: noContent[204], ...errors },
+    }),
+    async (c) => {
+      const { orgId, listingId } = c.req.valid("param");
+      await unshareMarketplaceListing(shareDeps, c.get("user").id, orgId, listingId);
+      return c.body(null, 204);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/marketplace/share",
+      tags,
+      security,
+      summary: "Share a bot or a skill by link, publishing it inside the workspace first when needed",
+      description:
+        "The newest listing of it the person may change gets the link, published again first when the bot or skill changed since; with none, it is published with `org` visibility. Publishing's checks hold.",
+      request: {
+        params: OrgParams,
+        body: body(z.union([z.object({ agentId: z.uuid() }), z.object({ skillId: z.uuid() })])),
+      },
+      responses: { 200: json(MarketplaceShare), ...errors },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      return c.json(
+        shareOf(await shareMarketplaceSource(shareDeps, c.get("user").id, orgId, c.req.valid("json"))),
+        200,
+      );
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/marketplace/shared/{shareId}/import",
+      tags,
+      security,
+      summary: "Add a shared bot or skill to this workspace",
+      description:
+        "The Marketplace's own import, reaching the listing through its link. A skill goes to the agents named.",
+      request: {
+        params: OrgParams.extend({ shareId: z.string().regex(SHARE_ID_PATTERN) }),
+        body: body(
+          z.object({
+            handle: z.string().trim().min(1).max(40).optional(),
+            agentIds: z.array(z.uuid()).max(200).optional(),
+            locale: z.string().max(20).optional(),
+          }),
+        ),
+      },
+      responses: {
+        201: json(
+          z
+            .object({
+              kind: z.enum(["bot", "skill"]),
+              agentId: z.uuid().nullable(),
+              skillId: z.uuid().nullable(),
+              renamedHandle: z.boolean(),
+            })
+            .openapi("ImportSharedMarketplaceItemResponse"),
+          "Added",
+        ),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId, shareId } = c.req.valid("param");
+      const added = await importSharedMarketplaceItem(
+        marketplaceDeps(),
+        c.get("user").id,
+        orgId,
+        shareId,
+        c.req.valid("json"),
+        feedSource,
+      );
+      return c.json(
+        added.kind === "bot"
+          ? {
+              kind: "bot" as const,
+              agentId: added.result.agent.id,
+              skillId: null,
+              renamedHandle: added.result.renamedHandle,
+            }
+          : { kind: "skill" as const, agentId: null, skillId: added.result.skill.id, renamedHandle: false },
+        201,
+      );
     },
   );
 
