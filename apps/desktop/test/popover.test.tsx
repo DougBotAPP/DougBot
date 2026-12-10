@@ -97,6 +97,30 @@ test("the menu bar menu: what goes on here scrolls, and Open, Preferences and Qu
     }
   }));
 
+test("a folder request answered: with none left, the popover goes after its toast; one more keeps it open", async () => {
+  const host = createFakeHost("popover", "here");
+  const hidden: string[] = [];
+  host.hideWindow = async (name) => {
+    hidden.push(name);
+  };
+  await withMenu(async (el) => {
+    // Two requests: answering one leaves the other, and the popover stays.
+    const runner = [...host.runners.values()][0];
+    await act(async () => runner?.raiseRequest());
+    await until(() => el.querySelectorAll(".dk-req").length === 2);
+    const allow = () =>
+      [...(el.querySelector(".dk-req")?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Allow");
+    await act(async () => allow()?.click());
+    await until(() => el.querySelectorAll(".dk-req").length === 1);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 1600)));
+    expect(hidden).toEqual([]);
+    // The last one: nothing left to do here, so it goes instead of staying in the screen's corner.
+    await act(async () => allow()?.click());
+    await until(() => el.querySelector(".dk-req") === null);
+    await until(() => hidden.includes("popover"), 3000);
+  }, host);
+});
+
 test("a new OS permission an agent's work waits on opens the welcome window's ask, and stays on the menu until it ends", async () => {
   const host = createFakeHost("popover", "here");
   await withMenu(async (el) => {
