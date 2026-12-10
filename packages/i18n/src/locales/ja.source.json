@@ -2522,6 +2522,12 @@
   "lab.sessionClose": {
     "value": "Close this session and go back to the previous one"
   },
+  "lab.sessionCloseTab": {
+    "value": "Close tab"
+  },
+  "lab.sessionsTabs": {
+    "value": "Sessions"
+  },
   "lab.sessions": {
     "value": "Other sessions"
   },

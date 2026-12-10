@@ -234,8 +234,9 @@ export function latestOfChains(sessions: readonly ConversationSession[]): Conver
   const goneOn = new Set<string>();
   for (const s of sessions) {
     if (s.continuesId) goneOn.add(s.continuesId);
-    // The first session has no id: a session that carries a stretch from the beginning went on with it.
-    else if (s.spans.some((span) => new Date(span.from).getTime() === 0)) goneOn.add("first");
+    // The first session has no id: a session that carries a stretch from the beginning went on with it, also when the
+    // row that reopened it first rolled past the list's end.
+    if (s.spans.some((span) => new Date(span.from).getTime() === 0)) goneOn.add("first");
   }
   return sessions.filter((s) => !goneOn.has(s.id ?? "first"));
 }

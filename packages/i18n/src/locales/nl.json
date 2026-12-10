@@ -992,6 +992,8 @@
     "sessionNewWith": "Nieuwe sessie met {{name}}",
     "sessionAlreadyNew": "Deze sessie is al nieuw",
     "sessionClose": "Deze sessie sluiten en teruggaan naar de vorige",
+    "sessionCloseTab": "Tabblad sluiten",
+    "sessionsTabs": "Sessies",
     "sessions": "Andere sessies",
     "sessionUntitled": "Sessie zonder titel",
     "sessionFirst": "Gesprek",

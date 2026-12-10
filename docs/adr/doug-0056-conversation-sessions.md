@@ -146,3 +146,24 @@ were already left out (`inCurrentSession`); the web's live blocks were not. The 
 `heldRunsOf` (`packages/client/src/conversation/types.ts`): the web's `runVisible` in `ChannelPage.tsx` leaves those
 runs out of the new session's timeline and activity bar, as the phone's `heldRuns` already did. Their reply lands in
 the session they started in, with the quiet line "respondeu na sessão anterior · Ver" here.
+
+## Addendum 2026-12-10: sessions as tabs
+
+From issue #553: "+" replaced the one visible session, and going back meant opening "⌄". The lab's header now shows a
+DM's sessions as a browser's tabs (`SessionTabs.tsx`), for the Doug and every agent one talks to.
+
+- A tab is a chain of sessions. Going to a tab reopens its latest session, which makes a new session that continues it,
+  so a tab is named by its chain's root (`sessionRootKey` in `packages/client/src/lib/session-tabs.ts`, `first` for the
+  conversation's first session) and keeps its place while the person goes back and forth. `latestOfChains` recognises
+  the first session as continued whenever a session carries a stretch from the beginning.
+- Which tabs are open is the person's, kept on the device (`agentes.session.tabs`, per person and workspace, the latest
+  60 conversations). The server says only which session is current: that one is always open, at the end when it is new
+  here ("+", a reopening from "⌄", another device). `resolveSessionTabs` reconciles the two, at most 12 tabs. "×" closes
+  as a browser does (the tab in front gives way to its right neighbour, else its left) and deletes nothing: a closed
+  tab with anything in it is listed under "⌄", which opens it again as a tab.
+- Reopening a session nothing was said in adds no stretch (`stretchesOf`). Back and forth between two tabs filled
+  `SPANS_MAX` with empty stretches and dropped the conversation's first ones, and an empty "+" tab peeked away from came
+  back carrying an empty stretch and no longer read as new.
+- The start and reopen hooks put the new current session in the list at once, so a tab switches without waiting for the
+  list to be read again. A tab whose carried messages are older than the latest page (the other tabs said more than a
+  page since) has them read once from `…/sessions/{id}/messages` (`ChannelPage.tsx`).

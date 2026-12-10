@@ -2071,9 +2071,10 @@ html[data-shape="lab"] .lab-head__name {
 html[data-shape="lab"] .channel__header.lab-head {
   container: lab-head / inline-size;
 }
+/* With tabs, a title is what tells them apart: a narrow header shortens it, never drops it. */
 @container lab-head (max-width: 560px) {
   .lab-sessions__title {
-    display: none;
+    max-width: 88px;
   }
 }
 /* Narrower still on a wide window (the agent's panel open beside it, which shows the name large): the face alone, a 40
@@ -2090,13 +2091,48 @@ html[data-shape="lab"] .channel__header.lab-head {
     }
   }
 }
+/* The conversation's sessions as a browser's tabs (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-12-10):
+   the tab in front is the well, the others quiet words that light up on hover. Past the header's width the strip
+   scrolls sideways, "+" and "⌄" stay. */
 .lab-sessions {
-  flex: none;
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 4px;
 }
+.lab-sessions__strip {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  /* Room for the well's shadow and a tab's focus ring inside the strip, which scrolls and would cut them. */
+  margin: -4px 0;
+  padding: 4px 2px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.lab-sessions__strip::-webkit-scrollbar {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lab-sessions__strip {
+    scroll-behavior: smooth;
+  }
+}
+.lab-sessions__strip[data-more-end] {
+  mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+}
+.lab-sessions__strip[data-more-start] {
+  mask-image: linear-gradient(to right, transparent, #000 32px);
+}
+.lab-sessions__strip[data-more-start][data-more-end] {
+  mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent);
+}
 .lab-sessions__tab {
+  flex: none;
   min-width: 0;
   display: inline-flex;
   align-items: center;
@@ -2104,24 +2140,71 @@ html[data-shape="lab"] .channel__header.lab-head {
   height: 40px;
   padding: 0 14px;
   border-radius: 999px;
-  background: var(--lab-well-bg);
-  box-shadow: var(--lab-well-shadow);
+  background: transparent;
+  box-shadow: none;
   color: var(--muted);
   font-size: 15px;
+}
+.lab-sessions__tab:hover {
+  background: var(--lab-hover);
+  color: var(--ink);
+}
+.lab-sessions__tab[data-active] {
+  background: var(--lab-well-bg);
+  box-shadow: var(--lab-well-shadow);
+  color: var(--ink);
 }
 /* The "×" at its end is round in a round pill: as far from the end as from the top (8, rule 9 and `nest`). Without it
    the words end as far from the end as the icon starts (the owner saw the session's title off centre, 8 December 2026). */
 .lab-sessions__tab:has(> .lab-sessions__close) {
   padding-right: 8px;
 }
+.lab-sessions__tab:has(> .lab-sessions__select:focus-visible) {
+  box-shadow: var(--focus-ring);
+}
+/* The tab's words are its button, over the whole pill but the "×": a click on the pill's padding goes to it too. */
+.lab-sessions__select {
+  position: relative;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  align-self: stretch;
+  margin: 0 -14px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.lab-sessions__tab:has(> .lab-sessions__close) > .lab-sessions__select {
+  margin-right: 0;
+  padding-right: 0;
+}
+.lab-sessions__select:focus-visible {
+  outline: none;
+}
 .lab-sessions__title {
   max-width: 160px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--ink);
+}
+.lab-sessions__tab[data-active] .lab-sessions__title {
+  font-weight: 600;
+}
+/* An agent at work in a tab not in front. */
+.lab-sessions__dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--agent);
 }
 .lab-sessions__close {
+  position: relative;
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -2135,6 +2218,13 @@ html[data-shape="lab"] .channel__header.lab-head {
   background: transparent;
   color: var(--muted);
   cursor: pointer;
+}
+.lab-sessions__tab:not([data-active]) > .lab-sessions__close {
+  opacity: 0.6;
+}
+.lab-sessions__tab:not([data-active]):is(:hover, :focus-within) > .lab-sessions__close,
+.lab-sessions__tab:not([data-active]) > .lab-sessions__close:active {
+  opacity: 1;
 }
 .lab-sessions__close:hover:not(:disabled) {
   background: var(--lab-hover);
@@ -2658,6 +2748,7 @@ html[data-shape="lab"] .agp--panel {
   .lab-side__tablist > button,
   .lab-rail__button,
   .lab-sessions__tab,
+  .lab-sessions__select,
   .lab-sessions__btn,
   .lab-sessions__close
 ),
@@ -2738,8 +2829,10 @@ html[data-shape="lab"] :is(.ac-btn--primary, .vd-voice, .ac-composer__send.ac-bt
     .lab-rail__button > .ac-icon,
     .lab-rail__lens,
     .lab-sessions__tab,
+    .lab-sessions__select,
     .lab-sessions__btn,
-    .lab-sessions__close
+    .lab-sessions__close,
+    .lab-sessions__strip
   ),
   html[data-shape="lab"] :is(.lab-head__pill, .settings__nav .settings__link, .ac-composer),
   html[data-shape="lab"] .ac-composer::after,
