@@ -10,6 +10,7 @@ import {
   GEN_SWEEP_LINE,
   GEN_TONES,
   type GenTone,
+  genSceneScale,
   type PixelChar,
   paintWaiting,
   passRows,
@@ -341,15 +342,17 @@ type Rect = [number, number, number, number];
 
 /** The wait's still parts, recorded once per size: the halo, the Doug's square dim and lit, its head, its eyes, the words. */
 function waitRects(width: number, height: number, words: readonly PixelChar[] | null) {
+  // The scene shrinks with a small card, as on the web.
+  const scene = genSceneScale(width, height);
   const halo: Rect[] = [];
   // The halo as one frame of the web's (still here: it doesn't breathe on the phone).
   paintWaiting(
     (tone: GenTone, x, y, w, h) => {
       if (tone === "halo") halo.push([x, y, w, h]);
     },
-    { t: 0, width, height, unit: 1, words: null },
+    { t: 0, width, height, unit: scene, words: null },
   );
-  const place = dougPlace(width, height, 1);
+  const place = dougPlace(width, height, scene);
   const cellRect = ([i, j]: [number, number]): Rect => [i * place.cell, j * place.cell, place.cell, place.cell];
   const lime = dougCells("l").map(cellRect);
   const head = [...dougCells("h"), ...dougCells("e")].map(cellRect);
@@ -357,7 +360,7 @@ function waitRects(width: number, height: number, words: readonly PixelChar[] | 
   const shut = dougCells("e")
     .filter(([, j]) => j === DOUG_SHUT_ROW)
     .map(cellRect);
-  const px = GEN_SCENE.fontPx;
+  const px = GEN_SCENE.fontPx * scene;
   const letters: Rect[] = [];
   const x0 = words ? Math.round((width - pixelWordsWidth(words) * px) / 2) : 0;
   const s = Math.max(1, px - 0.5);

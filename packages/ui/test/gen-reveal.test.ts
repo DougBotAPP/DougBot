@@ -5,7 +5,10 @@ import {
   DOUG_SHUT_ROW,
   ditherPass,
   dougCells,
+  dougPlace,
+  GEN_SCENE_MIN,
   type GenTone,
+  genSceneScale,
   paintWaiting,
   pixelWords,
   REVEAL_PASSES,
@@ -90,4 +93,17 @@ test("the arrival opens, sweeps each pass down in turn, and ends on the photo", 
   expect(REVEAL_TOTAL_MS).toBeLessThan(2500);
   // The bar never fills by itself.
   expect(waitProgress(10 * 60_000, 25_000)).toBeLessThan(1);
+});
+
+test("the scene is whole on a large card and shrinks with a small one, never past its floor", () => {
+  expect(genSceneScale(416, 416)).toBe(1);
+  expect(genSceneScale(640, 360)).toBe(0.9);
+  expect(genSceneScale(320, 320)).toBe(0.8);
+  expect(genSceneScale(200, 200)).toBe(GEN_SCENE_MIN);
+  expect(genSceneScale(0, 0)).toBe(1);
+  // A smaller scene draws a smaller Doug, still in the picture's middle.
+  const full = dougPlace(320, 320, 1);
+  const small = dougPlace(320, 320, genSceneScale(320, 320));
+  expect(small.size).toBeLessThan(full.size);
+  expect(small.x + small.size / 2).toBeCloseTo(full.x + full.size / 2, 0);
 });
