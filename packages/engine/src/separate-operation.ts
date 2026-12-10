@@ -90,6 +90,18 @@ export async function separateOrgs(db: Database, orgIds: readonly string[]): Pro
   return new Set(rows.map((r) => r.orgId));
 }
 
+/** "cliente Acme", "the brand Beta": a client, company, project or brand named in a text. */
+const NAMED_LOCAL_ENTITY =
+  /\b(?:[Cc]liente|[Cc]lient|[Ee]mpresa|[Cc]ompany|[Pp]rojeto|[Pp]roject|[Mm]arca|[Bb]rand)\s+([A-ZÀ-Ý][\p{L}\p{N}&._-]*(?:\s+[A-ZÀ-Ý][\p{L}\p{N}&._-]*){0,3})/gu;
+
+/** Whether a text names a client, company, project or brand ("cliente Acme"): what is about one stays where it is. */
+export function namesAnEntity(text: string): boolean {
+  NAMED_LOCAL_ENTITY.lastIndex = 0;
+  const hit = NAMED_LOCAL_ENTITY.test(text);
+  NAMED_LOCAL_ENTITY.lastIndex = 0;
+  return hit;
+}
+
 async function namesOf(db: Database, orgIds: string[]): Promise<Map<string, OrgNames>> {
   const out = new Map<string, OrgNames>(
     orgIds.map((id) => [id, { own: new Set(), known: new Set(), members: new Set() }]),
@@ -145,8 +157,6 @@ async function namesOf(db: Database, orgIds: string[]): Promise<Map<string, OrgN
         isNull(contextItems.supersededBy),
       ),
     );
-  const NAMED_LOCAL_ENTITY =
-    /\b(?:[Cc]liente|[Cc]lient|[Ee]mpresa|[Cc]ompany|[Pp]rojeto|[Pp]roject|[Mm]arca|[Bb]rand)\s+([A-ZÀ-Ý][\p{L}\p{N}&._-]*(?:\s+[A-ZÀ-Ý][\p{L}\p{N}&._-]*){0,3})/gu;
   for (const f of localFacts) {
     for (const m of f.content.matchAll(NAMED_LOCAL_ENTITY)) {
       const name = (m[1] ?? "").trim();
@@ -179,6 +189,15 @@ async function namesOf(db: Database, orgIds: string[]): Promise<Map<string, OrgN
 export async function fenceFor(db: Database, orgIds: readonly string[]): Promise<Fence> {
   const ids = [...new Set(orgIds)];
   if ((await separateOrgs(db, ids)).size === 0) return OPEN;
+  return namesFence(db, ids);
+}
+
+/**
+ * The same test by names whether or not a workspace is a separate operation: for what a person said in one workspace
+ * (their rules for a task, docs/adr/doug-0167-craft-out-of-the-box.md), which crosses only when it names nothing of it.
+ */
+export async function namesFence(db: Database, orgIds: readonly string[]): Promise<Fence> {
+  const ids = [...new Set(orgIds)];
   const names = await namesOf(db, ids);
   const cache = new Map<string, boolean>();
   return {

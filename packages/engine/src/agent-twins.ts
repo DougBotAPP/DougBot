@@ -17,11 +17,12 @@ import { actingFor, runAutomatically, withAuditOperation } from "./audit-chain";
 import { invalidateOrg } from "./cache";
 import { type CarryDeps, carrySkill, connectionIn } from "./carry";
 import { insertContextItem, isAccess, memoryReach, normalizeSubject } from "./context/items";
+import { holdsPersonRules } from "./context/skill-rules";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishAgentsChanged } from "./events";
 import { can, getMembership, listMemberships } from "./organizations";
 import { enqueueIndex } from "./search";
-import { CRAFT_SET, type Fence, fenceFor, separateOrgs } from "./separate-operation";
+import { CRAFT_SET, type Fence, fenceFor, namesAnEntity, namesFence, separateOrgs } from "./separate-operation";
 import { openOrg } from "./standing";
 import { grantScopes } from "./tools/scopes";
 
@@ -940,6 +941,22 @@ async function syncSkills(
     );
     kept = rows.filter((r) => !foreign.includes(r) && !staying.has(r.skill.slug));
   }
+  // A person's own rules for a task (create_skill's `person_rules`, docs/adr/doug-0133-task-rules-in-skills.md) are said
+  // in the words of the workspace they were said in, often with its clients': ones that name a client, company, project
+  // or brand, or anything of their workspace another copy's doesn't know, stay there, like its business memory; the
+  // rest is craft and travels (docs/adr/doug-0167-craft-out-of-the-box.md).
+  const personRules = rows.filter((r) => holdsPersonRules(r.skill.metadata));
+  const names = personRules.length > 0 ? await namesFence(db, [...new Set(members.map((m) => m.agent.orgId))]) : null;
+  const home = new Set(
+    personRules
+      .filter(
+        (r) =>
+          namesAnEntity(textOf(r.skill)) ||
+          members.some((o) => o.agent.id !== r.agentId && names?.foreignTo(textOf(r.skill), o.agent.orgId)),
+      )
+      .map((r) => r.skill.slug),
+  );
+  kept = kept.filter((r) => !home.has(r.skill.slug));
   const crosses = new Set(kept.map((r) => r.skill.slug));
   const current = new Map<string, Set<string>>(ids.map((id) => [id, new Set<string>()]));
   const bySlug = new Map<string, { agentId: string; skill: SkillRow }[]>();
@@ -947,15 +964,16 @@ async function syncSkills(
     current.get(r.agentId)?.add(r.skill.slug);
     bySlug.set(r.skill.slug, [...(bySlug.get(r.skill.slug) ?? []), r]);
   }
-  // A company's own skill is outside the sets: off or on in one copy, it never reads as a change for the others.
-  const known = fence.on
-    ? Object.fromEntries(
-        Object.entries(base.skills ?? {}).map(([id, slugs]) => [
-          id,
-          slugs.filter((slug) => crosses.has(slug) || !rows.some((r) => r.skill.slug === slug)),
-        ]),
-      )
-    : base.skills;
+  // A company's own skill (and a person's rules) is outside the sets: off or on in one copy, never a change for the others.
+  const known =
+    fence.on || home.size > 0
+      ? Object.fromEntries(
+          Object.entries(base.skills ?? {}).map(([id, slugs]) => [
+            id,
+            slugs.filter((slug) => crosses.has(slug) || !rows.some((r) => r.skill.slug === slug)),
+          ]),
+        )
+      : base.skills;
   const changes = setChanges(current, known);
   const added = new Set([...changes.values()].flatMap((c) => c.added));
   const removed = new Set([...changes.values()].flatMap((c) => c.removed));
