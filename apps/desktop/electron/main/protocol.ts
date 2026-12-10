@@ -177,9 +177,10 @@ export function installProtocol(options: ProtocolOptions = {}): void {
 /**
  * What a session does for the app's own pages and for nothing else: the development server's pages get the dev CSP in
  * their headers (the packed pages get theirs from `answer`); a remote page's headers are never touched. Permissions:
- * the page of a server (or of the app) may use the microphone and camera (voice messages, calls), the clipboard's
- * write, full screen, notifications and the pointer lock; nothing else is granted to any page. The default session's,
- * and the same on every session a server window loads in (sessions.ts).
+ * the page of a server (or of the app) may use the microphone and camera (voice messages, calls), the clipboard (the
+ * spreadsheet's, the canvas's and the code boxes' Colar read it), full screen, notifications and the pointer lock, and
+ * record the screen (Report a bug: the system's own picker where it has one, else the whole main screen); nothing else is
+ * granted to any page. The default session's, and the same on every session a server window loads in (sessions.ts).
  */
 export function hardenSession(
   isServerPage: (url: string) => boolean,
@@ -193,7 +194,9 @@ export function hardenSession(
   }
   const granted = new Set([
     "media",
+    "clipboard-read",
     "clipboard-sanitized-write",
+    "display-capture",
     "fullscreen",
     "notifications",
     "pointerLock",
@@ -205,4 +208,35 @@ export function hardenSession(
     callback(allowed(permission, contents.getURL()));
   });
   target.setPermissionCheckHandler((_contents, permission, origin) => allowed(permission, origin));
+  target.setDisplayMediaRequestHandler(
+    (request, callback) => {
+      if (!request.videoRequested || !allowed("display-capture", request.securityOrigin ?? request.frame?.url ?? "")) {
+        callback({});
+        return;
+      }
+      void api()
+        .desktopCapturer.getSources({ types: ["screen"] })
+        .then(
+          (sources) => {
+            const screen = sources[0];
+            if (!screen) return callback({});
+            callback(displayMediaAnswer(screen, request.audioRequested, process.platform));
+          },
+          () => callback({}),
+        );
+    },
+    { useSystemPicker: true },
+  );
+}
+
+/**
+ * What a screen recording gets when the system has no picker of its own: the first screen, and its sound only on
+ * Windows (Electron's loopback, which macOS refuses).
+ */
+export function displayMediaAnswer<S>(
+  screen: S,
+  audioRequested: boolean,
+  platform: NodeJS.Platform,
+): { video: S; audio?: "loopback" } {
+  return audioRequested && platform === "win32" ? { video: screen, audio: "loopback" } : { video: screen };
 }
