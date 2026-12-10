@@ -92,11 +92,11 @@ describe("the client facts: one command, link or file per app, with this server'
   const url = "https://agentes.example/mcp";
   test("commands and files", () => {
     expect(claudeCodeCommand(url)).toBe(
-      "claude mcp add --transport http --scope user agentes https://agentes.example/mcp",
+      "claude mcp add --transport http --scope user doug https://agentes.example/mcp",
     );
-    expect(codexCommands(url)).toBe("codex mcp add agentes --url https://agentes.example/mcp\ncodex mcp login agentes");
-    expect(JSON.parse(cursorConfig(url))).toEqual({ mcpServers: { agentes: { url } } });
-    expect(JSON.parse(vscodeConfig(url))).toEqual({ servers: { agentes: { type: "http", url } } });
+    expect(codexCommands(url)).toBe("codex mcp add doug --url https://agentes.example/mcp\ncodex mcp login doug");
+    expect(JSON.parse(cursorConfig(url))).toEqual({ mcpServers: { doug: { url } } });
+    expect(JSON.parse(vscodeConfig(url))).toEqual({ servers: { doug: { type: "http", url } } });
   });
 
   test("Claude and Gemini first, Claude Desktop through mcp-remote, a first request naming the agent", () => {
@@ -107,7 +107,7 @@ describe("the client facts: one command, link or file per app, with this server'
       "gemini_cli",
     ]);
     expect(JSON.parse(claudeDesktopConfig(url))).toEqual({
-      mcpServers: { agentes: { command: "npx", args: ["-y", "mcp-remote", url] } },
+      mcpServers: { doug: { command: "npx", args: ["-y", "mcp-remote", url] } },
     });
     expect(starterPrompt(t, "@dev")).toBe(
       "Use o DougBot para pedir a @dev um resumo do que está em andamento e espere a resposta.",
@@ -116,13 +116,13 @@ describe("the client facts: one command, link or file per app, with this server'
   });
 
   test("each vendor's own config format, with the address in it", () => {
-    expect(codexConfig(url)).toBe('[mcp_servers.agentes]\nurl = "https://agentes.example/mcp"');
-    expect(JSON.parse(geminiCliConfig(url))).toEqual({ mcpServers: { agentes: { httpUrl: url } } });
-    expect(JSON.parse(zedConfig(url))).toEqual({ context_servers: { agentes: { url } } });
-    expect(JSON.parse(warpConfig(url))).toEqual({ agentes: { url, headers: { Authorization: "Bearer <token>" } } });
-    expect(JSON.parse(opencodeConfig(url)).mcp).toEqual({ agentes: { type: "remote", url } });
+    expect(codexConfig(url)).toBe('[mcp_servers.doug]\nurl = "https://agentes.example/mcp"');
+    expect(JSON.parse(geminiCliConfig(url))).toEqual({ mcpServers: { doug: { httpUrl: url } } });
+    expect(JSON.parse(zedConfig(url))).toEqual({ context_servers: { doug: { url } } });
+    expect(JSON.parse(warpConfig(url))).toEqual({ doug: { url, headers: { Authorization: "Bearer <token>" } } });
+    expect(JSON.parse(opencodeConfig(url)).mcp).toEqual({ doug: { type: "remote", url } });
     expect(JSON.parse(copilotIdesConfig(url))).toEqual({
-      servers: { agentes: { url, requestInit: { headers: { Authorization: "Bearer <token>" } } } },
+      servers: { doug: { url, requestInit: { headers: { Authorization: "Bearer <token>" } } } },
     });
     expect(continueConfig(url)).toContain("    type: streamable-http\n    url: https://agentes.example/mcp\n");
     const goose = new URL(gooseInstallLink(url));
@@ -154,12 +154,12 @@ describe("the client facts: one command, link or file per app, with this server'
     expect(`${cursor.protocol}//${cursor.host}${cursor.pathname}`).toBe(
       "cursor://anysphere.cursor-deeplink/mcp/install",
     );
-    expect(cursor.searchParams.get("name")).toBe("agentes");
+    expect(cursor.searchParams.get("name")).toBe("doug");
     expect(JSON.parse(atob(cursor.searchParams.get("config") ?? ""))).toEqual({ url });
     const vscode = vscodeInstallLink(url);
     expect(vscode.startsWith("vscode:mcp/install?")).toBe(true);
     expect(JSON.parse(decodeURIComponent(vscode.slice("vscode:mcp/install?".length)))).toEqual({
-      name: "agentes",
+      name: "doug",
       type: "http",
       url,
     });
@@ -380,8 +380,8 @@ describe("Configurações › Apps de IA (ADR 0119)", () => {
       Perplexity: SIGN_IN,
       "Le Chat": SIGN_IN,
       Raycast: SIGN_IN,
-      "Claude Code": "escolha agentes e Authenticate",
-      "Gemini CLI": "Para entrar, digite /mcp auth agentes no app.",
+      "Claude Code": "escolha doug e Authenticate",
+      "Gemini CLI": "Para entrar, digite /mcp auth doug no app.",
       Cursor: "O Cursor pede para entrar",
       Codex: "O Codex abre a página para você entrar",
       "VS Code": FIRST,
@@ -392,7 +392,7 @@ describe("Configurações › Apps de IA (ADR 0119)", () => {
       Cline: FIRST,
       Warp: TOKEN,
       Goose: FIRST,
-      OpenCode: "Para entrar, rode opencode mcp auth agentes.",
+      OpenCode: "Para entrar, rode opencode mcp auth doug.",
       "Visual Studio": SIGN_IN,
       Continue: TOKEN,
       "Copilot CLI": FIRST,
