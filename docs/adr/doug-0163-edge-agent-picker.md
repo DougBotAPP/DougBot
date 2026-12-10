@@ -34,8 +34,10 @@ phone's black frame reaches into the screen as a wheel of agents, worked with on
 6. **A tap opens it too.** The strip shows a handle at its middle, 4 by 44 points, at least 3:1 on the
    conversation's ground in both themes. A tap on it opens the pill at the finger's height and holds it for
    `TAP_HOLD_MS` (4 s), so the next touch turns the wheel and a tap picks. A tap is never the system's back, so the
-   picker opens on any Android phone, whatever its maker does with the edge's swipe. A touch on the strip that moves
-   up or down is no pull and no tap: the bump goes back into the edge. (Addendum 2026-12-10: on a real Android phone
+   picker opens on any Android phone, whatever its maker does with the edge's swipe. A touch on the strip that slides
+   up or down (`SLIDE_OPEN`, 10 points, more than sideways) opens the pill where the finger is and turns the wheel
+   with the same finger; letting go picks. The system's back answers only a swipe inward, so this one-finger way
+   works on every phone too. (Addendum 2026-12-10: on a real Android phone
    the faint handle went unseen and the pull didn't open the picker.)
 7. **Without the gesture.** VoiceOver and TalkBack read the strip as one adjustable control ("Seletor de agentes"):
    swiping up or down opens the next or previous agent.
