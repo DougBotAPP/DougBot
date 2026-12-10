@@ -364,6 +364,8 @@ function planChoiceOfKind(kind: BrainKind) {
       return "grok" as const;
     case "antigravity":
       return "gemini" as const;
+    case "devin":
+      return "devin" as const;
     default:
       return null;
   }
