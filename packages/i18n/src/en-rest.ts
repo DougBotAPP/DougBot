@@ -27226,7 +27226,7 @@ export const enRest = {
       style: "Style",
       styles: {
         realistic: "Realistic",
-        animated: "Pixar 3D",
+        cute: "Cute 3D",
         bot: "Bot",
         pixel: "Pixel",
       },

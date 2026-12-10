@@ -140,8 +140,10 @@ describe("which models are asked", () => {
       role: "Plans the team's trips",
       details: "",
     });
-    expect(prompt).toStartWith("A picture with no text at all");
-    expect(prompt).toContain("16-bit pixel art");
+    expect(prompt).toStartWith("No text anywhere in the picture.");
+    expect(prompt).toContain("A 32 by 32 pixel art avatar");
+    // Vertigo draws what a prompt names even after "no": nothing that holds writing is ever named.
+    expect(prompt).not.toMatch(/\b(badge|lanyard|sign|map|book|paper)\b/i);
     expect(prompt).toContain("never written: Plans the team's trips.");
     // The name is never sent beside a role: Vertigo writes it in the picture.
     expect(prompt).not.toContain("Trip Planner");
@@ -173,7 +175,7 @@ describe("the studio", () => {
     const d = deps(zim);
     const actor = { userId: f.owner.id, name: "Ana" };
     const portrait = await startAgentPortrait(d, actor, f.org.id, f.agent.id, {
-      style: "animated",
+      style: "cute",
       clientId: "click-0001",
     });
     // An image finishes at once on the fake: the job's first look settles it.

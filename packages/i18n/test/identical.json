@@ -1,7 +1,6 @@
 {
   "app": {
     "pt-BR": [
-      "photo.studio.styles.animated",
       "photo.studio.styles.bot",
       "photo.studio.styles.pixel",
       "portal.readiness.checklist",
@@ -427,7 +426,6 @@
       "look.material"
     ],
     "es": [
-      "photo.studio.styles.animated",
       "photo.studio.styles.bot",
       "wallet.title",
       "chat.youtube.on",
@@ -804,7 +802,6 @@
     ],
     "fr": [
       "photo.studio.style",
-      "photo.studio.styles.animated",
       "photo.studio.styles.bot",
       "photo.studio.styles.pixel",
       "portal.readiness.checklist",
@@ -1453,7 +1450,6 @@
       "mediaGen.viewerFormat"
     ],
     "de": [
-      "photo.studio.styles.animated",
       "photo.studio.styles.bot",
       "photo.studio.styles.pixel",
       "portal.readiness.video",
@@ -2064,7 +2060,6 @@
       "look.material"
     ],
     "it": [
-      "photo.studio.styles.animated",
       "photo.studio.styles.bot",
       "photo.studio.styles.pixel",
       "agentFront.account",
@@ -2567,7 +2562,6 @@
       "liveVoice.settings.gemini"
     ],
     "nl": [
-      "photo.studio.styles.animated",
       "photo.studio.styles.bot",
       "photo.studio.styles.pixel",
       "agentFront.account",
@@ -3371,7 +3365,6 @@
       "mediaGen.viewerModel"
     ],
     "ja": [
-      "photo.studio.styles.animated",
       "wallet.title",
       "chat.youtube.on",
       "chat.youtube.site",
@@ -3622,7 +3615,6 @@
       "liveVoice.settings.gemini"
     ],
     "ko": [
-      "photo.studio.styles.animated",
       "wallet.title",
       "chat.youtube.on",
       "chat.youtube.site",
@@ -3866,7 +3858,6 @@
       "liveVoice.settings.gemini"
     ],
     "zh-Hans": [
-      "photo.studio.styles.animated",
       "wallet.title",
       "chat.youtube.on",
       "chat.youtube.site",
@@ -4099,7 +4090,6 @@
       "liveVoice.settings.gemini"
     ],
     "id": [
-      "photo.studio.styles.animated",
       "photo.studio.styles.bot",
       "portal.readiness.video",
       "portal.readiness.carousel",
@@ -4537,7 +4527,6 @@
       "mediaGen.viewerFormat"
     ],
     "tr": [
-      "photo.studio.styles.animated",
       "photo.studio.styles.bot",
       "portal.readiness.video",
       "wallet.title",
@@ -4831,7 +4820,6 @@
       "mediaGen.viewerModel"
     ],
     "pl": [
-      "photo.studio.styles.animated",
       "photo.studio.styles.bot",
       "wallet.title",
       "chat.youtube.on",
@@ -5244,7 +5232,6 @@
       "mediaGen.viewerFormat"
     ],
     "ru": [
-      "photo.studio.styles.animated",
       "wallet.title",
       "chat.youtube.on",
       "chat.youtube.site",

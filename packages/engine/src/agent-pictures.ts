@@ -53,31 +53,44 @@ export const MOOD_MOTION: Record<PictureMood, string> = {
     "The character's eyes are closed and it sleeps peacefully, its head slowly nodding with deep, slow breaths.",
 };
 
-/** What a portrait always is: a face that reads at 24 px. */
-const PORTRAIT_FRAME =
-  "Square avatar picture: one character only, head and shoulders, centered and facing the viewer, friendly expression, soft light, a simple plain background in one color. No text, no letters, no logo, no watermark.";
+/** What a portrait always is: one character that reads at 24 px. Each look says its own framing and background. */
+const PORTRAIT_FRAME = "Square avatar picture: one character only, centered and facing the viewer.";
 
-/** The looks a person picks from; the rest of the portrait comes from the agent itself. */
-export const PORTRAIT_STYLES = ["realistic", "animated", "bot", "pixel"] as const;
+/**
+ * The looks a person picks from; the rest of the portrait comes from the agent itself. `cute` is a soft 3D toy,
+ * `bot` the Doug's own figure (DougBot's logo: a black blob with white pill eyes on lime), `pixel` the 32×32 portraits
+ * people build for themselves (ADR 0166), so an agent drawn this way sits beside them.
+ */
+export const PORTRAIT_STYLES = ["realistic", "cute", "bot", "pixel"] as const;
 export type PortraitStyle = (typeof PORTRAIT_STYLES)[number];
 export const isPortraitStyle = (v: unknown): v is PortraitStyle => PORTRAIT_STYLES.includes(v as PortraitStyle);
 
 /** Each look, said to the image model. */
 export const PORTRAIT_LOOK: Record<PortraitStyle, string> = {
   realistic:
-    "A photorealistic studio portrait photograph of a person: natural skin and hair, real fabric, shallow depth of field, 85mm lens.",
-  animated:
-    "A 3D animated movie character: soft rounded shapes, big expressive eyes, warm subsurface skin, polished cinematic render like a modern family animated feature.",
-  bot: "A friendly robot mascot with a plain smooth body: its whole face is one glowing screen showing two simple eyes and a small smile, a clean toy-like 3D render.",
+    "A photorealistic studio portrait photograph of a person, head and shoulders: natural skin and hair, real fabric, shallow depth of field, 85mm lens, soft light, a plain background in one color.",
+  cute: "A cute chibi 3D character like a soft vinyl collectible toy, from the chest up: a big round head on a small body, big shiny eyes, rosy cheeks, a tiny smile, soft matte clay-like materials, gentle pastel colors, soft studio light, a clean digital 3D render, on a plain soft pastel background.",
+  bot: "A minimal mascot like a modern app icon: a smooth glossy jet-black blob shaped like a soft rounded gumdrop with one small curled tuft on top. Its only features are two tall solid white pill shapes for eyes, completely blank, slightly tilted, set on an otherwise smooth empty black face and a smooth rounded body. Soft glossy highlights, a clean 3D render, the whole blob centered on a bright lime-green gradient background.",
   pixel:
-    "16-bit pixel art sprite, like a character portrait from a classic console RPG: big visible square pixels, about 64 by 64 pixels scaled up with nearest neighbor, a small palette of flat colors, no gradients, no anti-aliasing, no blur.",
+    "A 32 by 32 pixel art avatar, bust portrait, scaled up with nearest neighbor so every pixel is a big crisp square: chunky shapes, every shape outlined with a dark one-pixel outline, flat colors with a single shade, a simple cute face with two small square eyes each with one white glint pixel, two pink blush pixels on the cheeks and a small smile, shoulders at the bottom edge. The background is a soft pastel lavender with a checkerboard dither gradient, lighter at the top.",
+};
+
+/** How much of the job a look shows: the blob carries one tiny thing, the others dress for it. */
+const JOB_SHOWN: Record<PortraitStyle, string> = {
+  realistic: "its clothes and colors",
+  cute: "its clothes and colors, plus at most one small plain accessory",
+  bot: "one tiny plain accessory on its head",
+  pixel: "its hair, clothes and colors",
 };
 
 /**
- * Said first and last: Vertigo writes into the picture any words it is given (a name in quotes, the role in
- * Portuguese) unless told plainly, so the agent's name is never sent and its role only dresses the character.
+ * Said first and last, in plain positive words: Vertigo writes into the picture any words it is given (a name in quotes,
+ * the role in Portuguese), and it draws whatever a prompt names even after "no" (a list of "no badge, no lanyard"
+ * brought both), so the agent's name is never sent, its role only dresses the character and every surface is asked
+ * blank.
  */
-const NO_TEXT = "A picture with no text at all: no words, no letters, no labels, no captions, no signs, no badges.";
+const NO_TEXT = "No text anywhere in the picture.";
+const NOTHING_WRITTEN = "Every surface is plain and blank, in solid colors.";
 
 /** The longest an agent's role or a person's details reach the model. */
 const PORTRAIT_WORDS = 300;
@@ -90,7 +103,7 @@ const shortWords = (text: string) =>
 
 /**
  * The words a portrait is asked with: no text, the look picked, what the agent does (its role, or its name when it has
- * none) dressing the character, the person's own details if any, then the frame. The person only picks the look.
+ * none) shown through the character, the person's own details if any, then the frame. The person only picks the look.
  */
 export function portraitPrompt(input: { style: PortraitStyle; name: string; role?: string | null; details?: string }) {
   const job = shortWords(input.role ?? "") || shortWords(input.name);
@@ -98,10 +111,9 @@ export function portraitPrompt(input: { style: PortraitStyle; name: string; role
   return [
     NO_TEXT,
     PORTRAIT_LOOK[input.style],
-    job
-      ? `Dress it for this job, shown only through its outfit and at most one small prop, never written: ${job}.`
-      : "",
+    job ? `Show what it does only through ${JOB_SHOWN[input.style]}, never written: ${job}.` : "",
     details ? `Also, never written: ${details}.` : "",
+    NOTHING_WRITTEN,
     PORTRAIT_FRAME,
   ]
     .filter(Boolean)

@@ -22,7 +22,7 @@ const STILL_TYPES = "image/jpeg,image/png,image/webp";
 const MOVING_TYPES = "image/gif,video/mp4,video/webm,video/quicktime";
 
 /** The looks a portrait is drawn in; who it is comes from the agent's name and role. */
-const STYLES: readonly PortraitStyle[] = ["realistic", "animated", "bot", "pixel"];
+const STYLES: readonly PortraitStyle[] = ["realistic", "cute", "bot", "pixel"];
 
 /** The states in the order the studio shows them, as the apps draw them (available, at work, asking, asleep). */
 const MOODS: readonly PhotoMood[] = ["idle", "working", "waiting", "sleeping"];
@@ -52,7 +52,7 @@ export function AgentPictureStudio({
   const upload = useSetMoodFile(org.id, agent.id);
   const picker = useRef<HTMLInputElement>(null);
   const [uploadFor, setUploadFor] = useState<PhotoMood | null>(null);
-  const [style, setStyle] = useState<PortraitStyle>("animated");
+  const [style, setStyle] = useState<PortraitStyle>("cute");
   const [details, setDetails] = useState("");
   const limit = useTextLimit(500);
   const failed = (error: unknown) => toast.show(errorText(t, error, i18n.language));
