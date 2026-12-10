@@ -48,17 +48,6 @@ export function usageModelAmount(t: TFunction, locale: string, model: UsageModel
   return [tokens, money].filter(Boolean).join(" · ");
 }
 
-/** One model's line: "hy4-flash · 7.619 tokens · ≈ US$ 0,0005". */
-export function usageModelLine(
-  t: TFunction,
-  locale: string,
-  model: UsageModelShare,
-  options: { shortModel?: (model: string) => string } = {},
-): string {
-  const name = (options.shortModel ?? shortModel)(model.model);
-  return [name, usageModelAmount(t, locale, model)].filter(Boolean).join(" · ");
-}
-
 /** "US$ 0,07 / 0,281 per million tokens", the applied list price, or null when the model has none. */
 export function usagePriceLine(t: TFunction, model: Pick<UsageModelShare, "price">, locale = "en-US"): string | null {
   if (!model.price) return null;
