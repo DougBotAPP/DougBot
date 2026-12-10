@@ -227,6 +227,14 @@ jobs:
         shell: bash
         run: |
           VERSION=$(jq -r .version apps/desktop/package.json)
+          if [ "${{ inputs.release || 'none' }}" = "none" ]; then
+            LAST_TAG=$(git tag -l 'dougbot-desktop-v*' --sort=-v:refname | head -n 1)
+            LAST=${LAST_TAG#dougbot-desktop-v}
+            if [ -n "$LAST_TAG" ] && [ "$(printf '%s\n%s\n' "$LAST" "$VERSION" | sort -V | tail -n 1)" = "$LAST" ]; then
+              IFS=. read -r MAJOR MINOR PATCH <<< "$LAST"
+              VERSION="$MAJOR.$MINOR.$((PATCH + 1))"
+            fi
+          fi
           if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::apps/desktop/package.json has no version like 1.2.3 ($VERSION)"
             exit 1
@@ -440,6 +448,19 @@ jobs:
           test -s apps/desktop/resources/native/server/native.js
           test -s apps/desktop/resources/native/web/index.html
           test -d apps/desktop/resources/native/licenses/npm
+
+      - name: Stamp build version
+        shell: bash
+        run: |
+          bun -e '
+            import { readFileSync, writeFileSync } from "node:fs";
+            const p = "apps/desktop/package.json";
+            const raw = readFileSync(p, "utf8");
+            const current = (JSON.parse(raw) as { version: string }).version;
+            if (current !== process.env.VERSION) {
+              writeFileSync(p, raw.replace(`"version": "${current}"`, `"version": "${process.env.VERSION}"`));
+            }
+          '
 
       - name: Icons and the .dmg's background
         working-directory: apps/desktop
@@ -717,6 +738,14 @@ jobs:
           path: out/DougBot_*_x64.*
           retention-days: 14
 
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ inputs.release == 'none' }}
+        with:
+          name: desktop-macos-arm64-dmg
+          path: out/DougBot_*_arm64.dmg
+          compression-level: 0
+          retention-days: 14
+
   windows:
     needs: [version, server]
     if: ${{ contains(fromJSON('["all", "windows"]'), inputs.platforms || 'all') }}
@@ -781,6 +810,19 @@ jobs:
           test -s apps/desktop/resources/native/server/native.js
           test -s apps/desktop/resources/native/web/index.html
           test -d apps/desktop/resources/native/licenses/npm
+
+      - name: Stamp build version
+        shell: bash
+        run: |
+          bun -e '
+            import { readFileSync, writeFileSync } from "node:fs";
+            const p = "apps/desktop/package.json";
+            const raw = readFileSync(p, "utf8");
+            const current = (JSON.parse(raw) as { version: string }).version;
+            if (current !== process.env.VERSION) {
+              writeFileSync(p, raw.replace(`"version": "${current}"`, `"version": "${process.env.VERSION}"`));
+            }
+          '
 
       - name: Icons and the installer's pictures
         working-directory: apps/desktop
@@ -1024,9 +1066,23 @@ jobs:
           test -d apps/desktop/resources/native/licenses/npm
 
       # The server here as the app runs it on Linux: it answers, and it stops when its stdin closes.
+      # The server here as the app runs it on Linux: it answers, and it stops when its stdin closes.
       - name: Run the server here once
         shell: bash
         run: bun apps/desktop/scripts/server-smoke.ts "$BIN_DIR/agentes-runner" apps/desktop/resources/native
+
+      - name: Stamp build version
+        shell: bash
+        run: |
+          bun -e '
+            import { readFileSync, writeFileSync } from "node:fs";
+            const p = "apps/desktop/package.json";
+            const raw = readFileSync(p, "utf8");
+            const current = (JSON.parse(raw) as { version: string }).version;
+            if (current !== process.env.VERSION) {
+              writeFileSync(p, raw.replace(`"version": "${current}"`, `"version": "${process.env.VERSION}"`));
+            }
+          '
 
       - name: Icons
         working-directory: apps/desktop

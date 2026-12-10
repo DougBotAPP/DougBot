@@ -156,6 +156,8 @@ describe("packaged server node_modules resources", () => {
     expect(yml).not.toContain("--mac --universal");
     expect(yml).toContain("name: desktop-macos-arm64");
     expect(yml).toContain("name: desktop-macos-x64");
+    expect(yml).toContain("Stamp build version");
+    expect(yml).toContain("name: desktop-macos-arm64-dmg");
   });
 
   test("login-check and server-smoke disable Bun global cache/auto-install and reject missing server/node_modules", () => {
