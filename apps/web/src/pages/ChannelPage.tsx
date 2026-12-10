@@ -5028,7 +5028,6 @@ function StoppedLine({
       who={{ notice: stop?.notice, at: stop?.at, byUserId, byAgentId }}
       fallback={fallback}
       cont={go}
-      channelId={owner?.channelId ?? message?.channelId ?? ""}
       className="run-canceled"
     />
   );

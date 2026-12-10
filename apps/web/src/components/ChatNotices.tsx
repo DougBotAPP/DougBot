@@ -1,5 +1,4 @@
 import type { Agent, Message } from "@dougbot/client";
-import { keys } from "@dougbot/client";
 import { APP_BRANDS } from "@dougbot/client/lib/apps";
 import { seesDetails } from "@dougbot/client/lib/audience";
 import { pairItemOf } from "@dougbot/client/lib/consult-group";
@@ -19,7 +18,6 @@ import { calmChat } from "@dougbot/client/lib/simple-mode";
 import type { AppVia } from "@dougbot/client/lib/via";
 import { stopsMovedOn } from "@dougbot/client/lib/work";
 import { cx, EventPill, EventPillAction, EventPillMore, Icon, type IconName, PixelStop } from "@dougbot/ui";
-import { useQueryClient } from "@tanstack/react-query";
 import { createContext, lazy, type ReactNode, Suspense, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
@@ -36,7 +34,6 @@ const LazyConsultPairRow = lazy(() => import("@/components/ConsultGroup").then((
 const LazyRoutineReportCard = lazy(() =>
   import("@/components/RoutineReportCard").then((m) => ({ default: m.RoutineReportCard })),
 );
-const LazySayWhy = lazy(() => import("@/components/tasks/TaskBits").then((m) => ({ default: m.SayWhy })));
 
 const NOTICE_ICON: Record<string, IconName> = {
   routine_handoff: "routines",
@@ -240,66 +237,32 @@ export function StopPill({
   who,
   fallback,
   cont,
-  channelId,
   className,
 }: {
   agent: string;
   who: StopWho;
   fallback?: string | null;
   cont?: ReactNode;
-  channelId: string;
   className?: string;
 }) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
-  const qc = useQueryClient();
-  const [asking, setAsking] = useState(false);
-  // Shown at once; the notice's own copy follows when the conversation hears of it.
-  const [sent, setSent] = useState<string | null>(null);
   const notice = who.notice ?? null;
   const byUserId = notice?.byUserId || who.byUserId || null;
   const stopper = stopperOf({ byUserId, byAgentId: notice?.byAgentId || who.byAgentId }, me.user.id);
-  const reason = notice?.reason ?? sent;
+  const reason = notice?.reason;
   const sentence =
     stopLine(t, agent, stopper, {
       agent: (id) => notice?.byAgentName || dir.anyAgent(id)?.name,
       person: (id) => notice?.byName || dir.memberById.get(id)?.name,
     }) ?? (byUserId || !fallback ? t("run.stopped") : fallback);
-  // The person it was stopped for says why, also when the right hand did it at their word.
-  const sayWhy = Boolean(notice) && byUserId === me.user.id && !reason && !asking;
   return (
     <EventPill
       className={cx("cn-pill", className)}
       mark={<PixelStop size={12} dim />}
       time={who.at ? formatTime(i18n.language, who.at) : undefined}
-      actions={
-        cont || sayWhy ? (
-          <>
-            {cont}
-            {sayWhy && (
-              <EventPillAction onClick={() => setAsking(true)}>{t("taskManager.stopped.sayWhy")}</EventPillAction>
-            )}
-          </>
-        ) : undefined
-      }
-      below={
-        notice && asking && !reason ? (
-          <Suspense fallback={null}>
-            <LazySayWhy
-              runId={notice.runId}
-              className="cn-stopped__why"
-              autoFocus
-              onCancel={() => setAsking(false)}
-              onSent={(why) => {
-                setSent(why);
-                setAsking(false);
-                void qc.invalidateQueries({ queryKey: keys.messages(org.id, channelId) });
-              }}
-            />
-          </Suspense>
-        ) : undefined
-      }
+      actions={cont}
     >
       {sentence}
       {reason && ` · ${t("taskManager.stopped.reason", { reason })}`}
@@ -368,12 +331,7 @@ function StoppedLine({ message, notice }: { message: Message; notice: StoppedNot
     message.author.type === "agent" ? dir.authorName(message.author, message.meta) : t("channel.unknownAgent");
   return (
     <div data-message-id={message.id}>
-      <StopPill
-        agent={agent}
-        who={{ notice, at: message.createdAt }}
-        channelId={message.channelId}
-        className="cn-stopped"
-      />
+      <StopPill agent={agent} who={{ notice, at: message.createdAt }} className="cn-stopped" />
     </div>
   );
 }
