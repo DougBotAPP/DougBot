@@ -133,21 +133,24 @@ describe("which models are asked", () => {
     expect(portraitPlan(MODELS.filter((m) => m.id !== "vertigo"))).toBeNull();
   });
 
-  test("a portrait is asked from the look picked and the agent's name and role, never the person's words alone", () => {
+  test("a portrait is asked from the look picked and the agent's role, with no words to write in it", () => {
     const prompt = portraitPrompt({
       style: "pixel",
       name: "Trip Planner",
       role: "Plans the team's trips",
       details: "",
     });
-    expect(prompt).toStartWith("Pixel art");
-    expect(prompt).toContain('"Trip Planner"');
-    expect(prompt).toContain("Its job is: Plans the team's trips.");
-    expect(prompt).not.toContain("Also:");
+    expect(prompt).toStartWith("A picture with no text at all");
+    expect(prompt).toContain("16-bit pixel art");
+    expect(prompt).toContain("never written: Plans the team's trips.");
+    // The name is never sent beside a role: Vertigo writes it in the picture.
+    expect(prompt).not.toContain("Trip Planner");
+    expect(prompt).not.toContain("Also");
     expect(portraitPrompt({ style: "realistic", name: "Ana", details: "round glasses" })).toContain(
-      "Also: round glasses.",
+      "Also, never written: round glasses.",
     );
-    expect(portraitPrompt({ style: "realistic", name: "Ana" })).not.toContain("Its job");
+    // No role: the name is all there is to dress it by.
+    expect(portraitPrompt({ style: "realistic", name: "Ana" })).toContain("never written: Ana.");
   });
 
   test("a state on the cheapest square clip from a first frame, a closed loop on a tie", () => {

@@ -68,10 +68,16 @@ export const PORTRAIT_LOOK: Record<PortraitStyle, string> = {
     "A photorealistic studio portrait photograph of a person: natural skin and hair, real fabric, shallow depth of field, 85mm lens.",
   animated:
     "A 3D animated movie character: soft rounded shapes, big expressive eyes, warm subsurface skin, polished cinematic render like a modern family animated feature.",
-  bot: "A friendly robot mascot: a glossy rounded body, a glowing screen for a face with two simple eyes and a small smile, a clean toy-like 3D render.",
+  bot: "A friendly robot mascot with a plain smooth body: its whole face is one glowing screen showing two simple eyes and a small smile, a clean toy-like 3D render.",
   pixel:
-    "Pixel art: a retro video game character sprite, crisp square pixels, a small limited palette, no anti-aliasing, no blur.",
+    "16-bit pixel art sprite, like a character portrait from a classic console RPG: big visible square pixels, about 64 by 64 pixels scaled up with nearest neighbor, a small palette of flat colors, no gradients, no anti-aliasing, no blur.",
 };
+
+/**
+ * Said first and last: Vertigo writes into the picture any words it is given (a name in quotes, the role in
+ * Portuguese) unless told plainly, so the agent's name is never sent and its role only dresses the character.
+ */
+const NO_TEXT = "A picture with no text at all: no words, no letters, no labels, no captions, no signs, no badges.";
 
 /** The longest an agent's role or a person's details reach the model. */
 const PORTRAIT_WORDS = 300;
@@ -83,18 +89,19 @@ const shortWords = (text: string) =>
     .replace(/[.\s]+$/, "");
 
 /**
- * The words a portrait is asked with: the look picked, then who the agent is (its name sets the character, its role
- * what it wears and holds), then the person's own details if any, then the frame. The person only picks the look.
+ * The words a portrait is asked with: no text, the look picked, what the agent does (its role, or its name when it has
+ * none) dressing the character, the person's own details if any, then the frame. The person only picks the look.
  */
 export function portraitPrompt(input: { style: PortraitStyle; name: string; role?: string | null; details?: string }) {
-  const name = shortWords(input.name);
-  const role = shortWords(input.role ?? "");
+  const job = shortWords(input.role ?? "") || shortWords(input.name);
   const details = shortWords(input.details ?? "");
   return [
+    NO_TEXT,
     PORTRAIT_LOOK[input.style],
-    `The character is called "${name}" (never write the name in the picture); invent a look that fits that name.`,
-    role ? `Its job is: ${role}. Show the job through its outfit and at most one small prop.` : "",
-    details ? `Also: ${details}.` : "",
+    job
+      ? `Dress it for this job, shown only through its outfit and at most one small prop, never written: ${job}.`
+      : "",
+    details ? `Also, never written: ${details}.` : "",
     PORTRAIT_FRAME,
   ]
     .filter(Boolean)

@@ -14,7 +14,7 @@ from the workspace's wallet.
 
 1. **A portrait from a look, never from a blank page.** "Criar com IA" on the agent's photo opens a studio. The person
    only picks a look (Realista, Pixar 3D, Bot, Pixel; `PORTRAIT_STYLES`) and Vertigo 1.0 draws a square portrait of
-   the agent from what it already is: its name sets the character, its role what it wears and holds
+   the agent from what it already is: its role dresses the character (its name only when it has no role: Vertigo writes into the picture any name it is given), and the prompt opens and closes with "no text"
    (`portraitPrompt`). A line of details is optional. Aspect 1:1, the wallet's generation with its own idempotency
    key. The newest `PORTRAITS_KEPT` portraits stay to pick from; picking one makes it the photo through the same
    `setAgentPhoto` as an upload. A draft's file name is salted apart from the photo's, so removing one never removes
