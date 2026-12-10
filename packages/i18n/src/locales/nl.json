@@ -19300,6 +19300,15 @@
       "refTooLarge": "Dat bestand is te groot om als referentie te gebruiken.",
       "refType": "Gebruik een afbeelding, een video of een audiobestand als referentie."
     },
+    "agentPicture": {
+      "noPhoto": "Geef de agent eerst een foto.",
+      "tooHeavy": "Zelfs verkleind blijft het te zwaar. Probeer een korter fragment.",
+      "tooLarge": "Het bestand mag tot 20 MB zijn.",
+      "type": "Gebruik een afbeelding, GIF of korte video.",
+      "unreadable": "Dit bestand kon niet worden gelezen. Probeer een ander.",
+      "noGif": "GIF's en video's kunnen hier geen status worden. Upload een afbeelding.",
+      "noModel": "Geen videomodel kan nu een foto animeren."
+    },
     "meetingHub": {
       "attendeeInvalid": "Een van de e-mailadressen van gasten is ongeldig.",
       "tooManyAttendees": "Dat zijn te veel gasten voor één vergadering.",
@@ -28068,7 +28077,45 @@
     "saved": "Foto bijgewerkt.",
     "removed": "Foto verwijderd.",
     "notImage": "Kies een afbeelding (JPG, PNG of WebP).",
-    "tooBig": "De afbeelding is groter dan 8 MB."
+    "tooBig": "De afbeelding is groter dan 8 MB.",
+    "studio": {
+      "open": "Maken met AI",
+      "title": "Foto gemaakt met AI",
+      "description": "Kies een stijl en het portret komt uit de naam en de taak van de agent. Breng het daarna tot leven. Betaald met Doug Wallet-credits.",
+      "off": "Genereren met credits is niet beschikbaar.",
+      "portrait": "Portret",
+      "noModel": "Muse Images 1.0 is nu niet beschikbaar.",
+      "style": "Stijl",
+      "styles": {
+        "realistic": "Realistisch",
+        "animated": "Pixar 3D",
+        "bot": "Bot",
+        "pixel": "Pixel"
+      },
+      "details": "Nog een detail? (optioneel)",
+      "example": "Bijv. ronde bril, krullend haar",
+      "draw": "Portret maken · {{credits}} credits",
+      "use": "Als foto gebruiken",
+      "used": "Foto gewijzigd.",
+      "making": "Bezig met maken…",
+      "failed": "Mislukt",
+      "moods": "Animaties",
+      "moodsHelp": "Een lichte GIF per status, getoond in plaats van de foto.",
+      "needPhoto": "Kies een portret of upload een foto om die te animeren.",
+      "make": "Maken",
+      "redo": "Opnieuw",
+      "animate": "Animeren · {{credits}} credits",
+      "still": "Terug naar de stilstaande foto",
+      "upload": "Uploaden",
+      "uploadHelp": "Upload per status een afbeelding, GIF of korte video, getoond in plaats van de foto.",
+      "tooBig": "Het bestand mag tot 20 MB zijn.",
+      "mood": {
+        "idle": "Beschikbaar",
+        "working": "Aan het werk",
+        "waiting": "Wacht op jou",
+        "sleeping": "Slaapt"
+      }
+    }
   },
   "deleting": {
     "title": "{{name}} wordt verwijderd",

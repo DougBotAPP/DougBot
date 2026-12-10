@@ -19124,6 +19124,15 @@
       "refTooLarge": "Bu dosya referans olarak kullanmak için çok büyük.",
       "refType": "Referans olarak bir görsel, video ya da ses dosyası kullan."
     },
+    "agentPicture": {
+      "noPhoto": "Önce ajana bir fotoğraf ver.",
+      "tooHeavy": "Küçültülse bile fazla ağır. Daha kısa bir parça dene.",
+      "tooLarge": "Dosya en fazla 20 MB olabilir.",
+      "type": "Bir görsel, GIF ya da kısa video kullan.",
+      "unreadable": "Bu dosya okunamadı. Başka bir dosya dene.",
+      "noGif": "Burada GIF ve videolar duruma dönüştürülemez. Bir görsel yükle.",
+      "noModel": "Şu anda hiçbir video modeli fotoğraf canlandıramıyor."
+    },
     "meetingHub": {
       "attendeeInvalid": "Konuk e-postalarından biri geçerli değil.",
       "tooManyAttendees": "Bir toplantı için çok fazla konuk var.",
@@ -27812,7 +27821,45 @@
     "saved": "Fotoğraf güncellendi.",
     "removed": "Fotoğraf kaldırıldı.",
     "notImage": "Bir görsel seçin (JPG, PNG veya WebP).",
-    "tooBig": "Görsel 8 MB'tan büyük."
+    "tooBig": "Görsel 8 MB'tan büyük.",
+    "studio": {
+      "open": "Yapay zekâyla oluştur",
+      "title": "Yapay zekâyla yapılmış fotoğraf",
+      "description": "Bir stil seç, portre ajanın adından ve görevinden çıksın. Sonra onu canlandır. Doug Wallet kredileriyle ödenir.",
+      "off": "Krediyle ödenen oluşturma kullanılamıyor.",
+      "portrait": "Portre",
+      "noModel": "Muse Images 1.0 şu anda kullanılamıyor.",
+      "style": "Stil",
+      "styles": {
+        "realistic": "Gerçekçi",
+        "animated": "Pixar 3D",
+        "bot": "Bot",
+        "pixel": "Piksel"
+      },
+      "details": "Eklemek istediğin bir ayrıntı? (isteğe bağlı)",
+      "example": "Örn.: yuvarlak gözlük, kıvırcık saç",
+      "draw": "Portre oluştur · {{credits}} kredi",
+      "use": "Fotoğraf olarak kullan",
+      "used": "Fotoğraf değiştirildi.",
+      "making": "Oluşturuluyor…",
+      "failed": "Başarısız",
+      "moods": "Animasyonlar",
+      "moodsHelp": "Her durum için fotoğrafın yerinde görünen hafif bir GIF.",
+      "needPhoto": "Canlandırmak için bir portre seç ya da fotoğraf yükle.",
+      "make": "Oluştur",
+      "redo": "Yeniden yap",
+      "animate": "Canlandır · {{credits}} kredi",
+      "still": "Sabit fotoğrafa dön",
+      "upload": "Yükle",
+      "uploadHelp": "Her durum için fotoğrafın yerinde görünecek bir görsel, GIF ya da kısa video yükle.",
+      "tooBig": "Dosya en fazla 20 MB olabilir.",
+      "mood": {
+        "idle": "Müsait",
+        "working": "Çalışıyor",
+        "waiting": "Seni bekliyor",
+        "sleeping": "Uyuyor"
+      }
+    }
   },
   "deleting": {
     "title": "{{name}} siliniyor",

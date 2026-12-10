@@ -19820,6 +19820,15 @@
       "refTooLarge": "Ce fichier est trop volumineux pour servir de référence.",
       "refType": "Utilisez une image, une vidéo ou un fichier audio comme référence."
     },
+    "agentPicture": {
+      "noPhoto": "Donnez d'abord une photo à l'agent.",
+      "tooHeavy": "Même réduit, il reste trop lourd. Essayez un extrait plus court.",
+      "tooLarge": "Le fichier peut faire jusqu'à 20 Mo.",
+      "type": "Utilisez une image, un GIF ou une courte vidéo.",
+      "unreadable": "Impossible de lire ce fichier. Essayez-en un autre.",
+      "noGif": "Ici, les GIF et vidéos ne peuvent pas devenir un état. Importez une image.",
+      "noModel": "Aucun modèle vidéo ne peut animer une photo pour le moment."
+    },
     "meetingHub": {
       "attendeeInvalid": "L’une des adresses e-mail des invités n’est pas valide.",
       "tooManyAttendees": "Il y a trop d’invités pour une seule réunion.",
@@ -28720,7 +28729,45 @@
     "saved": "Photo mise à jour.",
     "removed": "Photo retirée.",
     "notImage": "Choisissez une image (JPG, PNG ou WebP).",
-    "tooBig": "L'image dépasse 8 Mo."
+    "tooBig": "L'image dépasse 8 Mo.",
+    "studio": {
+      "open": "Créer avec l'IA",
+      "title": "Photo créée par l'IA",
+      "description": "Choisissez un style et le portrait naît du nom et du rôle de l'agent. Puis donnez-lui vie. Payé avec les crédits Doug Wallet.",
+      "off": "La génération payée en crédits n'est pas disponible.",
+      "portrait": "Portrait",
+      "noModel": "Muse Images 1.0 n'est pas disponible pour le moment.",
+      "style": "Style",
+      "styles": {
+        "realistic": "Réaliste",
+        "animated": "Pixar 3D",
+        "bot": "Bot",
+        "pixel": "Pixel"
+      },
+      "details": "Un détail ? (facultatif)",
+      "example": "Ex. : lunettes rondes, cheveux bouclés",
+      "draw": "Créer un portrait · {{credits}} crédits",
+      "use": "Utiliser comme photo",
+      "used": "Photo changée.",
+      "making": "Création…",
+      "failed": "Échec",
+      "moods": "Animations",
+      "moodsHelp": "Un GIF léger pour chaque état, affiché à la place de la photo.",
+      "needPhoto": "Choisissez un portrait ou importez une photo pour l'animer.",
+      "make": "Créer",
+      "redo": "Refaire",
+      "animate": "Animer · {{credits}} crédits",
+      "still": "Revenir à la photo fixe",
+      "upload": "Importer",
+      "uploadHelp": "Importez une image, un GIF ou une courte vidéo pour chaque état, affiché à la place de la photo.",
+      "tooBig": "Le fichier peut faire jusqu'à 20 Mo.",
+      "mood": {
+        "idle": "Disponible",
+        "working": "Au travail",
+        "waiting": "Vous attend",
+        "sleeping": "Endormi"
+      }
+    }
   },
   "deleting": {
     "title": "{{name}} est en cours de suppression",

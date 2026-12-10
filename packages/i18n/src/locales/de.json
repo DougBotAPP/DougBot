@@ -19187,6 +19187,15 @@
       "refTooLarge": "Diese Datei ist zu groß, um sie als Referenz zu verwenden.",
       "refType": "Verwende ein Bild, ein Video oder eine Audiodatei als Referenz."
     },
+    "agentPicture": {
+      "noPhoto": "Gib dem Agenten zuerst ein Foto.",
+      "tooHeavy": "Selbst verkleinert bleibt es zu groß. Versuch einen kürzeren Ausschnitt.",
+      "tooLarge": "Die Datei darf bis zu 20 MB groß sein.",
+      "type": "Verwende ein Bild, ein GIF oder ein kurzes Video.",
+      "unreadable": "Diese Datei konnte nicht gelesen werden. Versuch eine andere.",
+      "noGif": "GIFs und Videos können hier kein Zustand werden. Lade ein Bild hoch.",
+      "noModel": "Gerade kann kein Videomodell ein Foto animieren."
+    },
     "meetingHub": {
       "attendeeInvalid": "Eine der Gast-E-Mail-Adressen ist ungültig.",
       "tooManyAttendees": "Das sind zu viele Gäste für ein Meeting.",
@@ -27884,7 +27893,45 @@
     "saved": "Foto aktualisiert.",
     "removed": "Foto entfernt.",
     "notImage": "Wähle ein Bild (JPG, PNG oder WebP).",
-    "tooBig": "Das Bild ist größer als 8 MB."
+    "tooBig": "Das Bild ist größer als 8 MB.",
+    "studio": {
+      "open": "Mit KI erstellen",
+      "title": "Mit KI erstelltes Foto",
+      "description": "Wähle einen Stil, und das Porträt entsteht aus Name und Aufgabe des Agenten. Dann erwecke es zum Leben. Bezahlt mit Doug-Wallet-Credits.",
+      "off": "Mit Credits bezahlte Erstellung ist nicht verfügbar.",
+      "portrait": "Porträt",
+      "noModel": "Muse Images 1.0 ist gerade nicht verfügbar.",
+      "style": "Stil",
+      "styles": {
+        "realistic": "Realistisch",
+        "animated": "Pixar 3D",
+        "bot": "Bot",
+        "pixel": "Pixel"
+      },
+      "details": "Noch ein Detail? (optional)",
+      "example": "Z. B. runde Brille, lockiges Haar",
+      "draw": "Porträt erstellen · {{credits}} Credits",
+      "use": "Als Foto verwenden",
+      "used": "Foto geändert.",
+      "making": "Wird erstellt…",
+      "failed": "Fehlgeschlagen",
+      "moods": "Animationen",
+      "moodsHelp": "Ein leichtes GIF für jeden Zustand, anstelle des Fotos angezeigt.",
+      "needPhoto": "Wähle ein Porträt oder lade ein Foto hoch, um es zu animieren.",
+      "make": "Erstellen",
+      "redo": "Neu erstellen",
+      "animate": "Animieren · {{credits}} Credits",
+      "still": "Zurück zum Standfoto",
+      "upload": "Hochladen",
+      "uploadHelp": "Lade für jeden Zustand ein Bild, ein GIF oder ein kurzes Video hoch, das anstelle des Fotos erscheint.",
+      "tooBig": "Die Datei darf bis zu 20 MB groß sein.",
+      "mood": {
+        "idle": "Verfügbar",
+        "working": "Arbeitet",
+        "waiting": "Wartet auf dich",
+        "sleeping": "Schläft"
+      }
+    }
   },
   "deleting": {
     "title": "{{name}} wird gelöscht",
