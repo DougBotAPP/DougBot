@@ -18,6 +18,8 @@ import type {
   MarketplaceOriginView,
   MarketplaceShare,
   MarketplaceSkillSyncResult,
+  PublicMarketplaceCard,
+  PublicMarketplaceItem,
   PublishMarketplaceBotInput,
   PublishMarketplaceSkillInput,
   PublishMarketplaceVersionInput,
@@ -75,7 +77,12 @@ export interface MarketplaceApi {
     shareId: string,
     input?: ImportSharedMarketplaceItemInput,
   ): Promise<ImportSharedMarketplaceItemResult>;
+  /** The public Marketplace (doug-0114 addendum 2026-12-10); no session needed. */
+  publicCatalog(locale?: string): Promise<{ items: PublicMarketplaceCard[] }>;
+  publicItem(itemId: string, locale?: string): Promise<PublicMarketplaceItem>;
 }
+
+const localeQuery = (locale?: string) => (locale ? `?${new URLSearchParams({ locale })}` : "");
 
 const base = (orgId: string) => `/api/app/organizations/${enc(orgId)}/marketplace`;
 
@@ -132,5 +139,9 @@ export function createMarketplaceApi(request: Requester): MarketplaceApi {
     reportShared: (shareId) => request<void>(`/api/app/marketplace-share/${enc(shareId)}/report`, { json: {} }),
     importShared: (orgId, shareId, input = {}) =>
       request<ImportSharedMarketplaceItemResult>(`${base(orgId)}/shared/${enc(shareId)}/import`, { json: input }),
+    publicCatalog: (locale) =>
+      request<{ items: PublicMarketplaceCard[] }>(`/api/app/marketplace-public${localeQuery(locale)}`),
+    publicItem: (itemId, locale) =>
+      request<PublicMarketplaceItem>(`/api/app/marketplace-public/${enc(itemId)}${localeQuery(locale)}`),
   };
 }

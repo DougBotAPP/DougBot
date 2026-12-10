@@ -8,11 +8,13 @@ import {
 } from "@dougbot/client";
 import { signInPath } from "@dougbot/client/lib/guards";
 import { can } from "@dougbot/client/lib/permissions";
-import { AGENT_GRADIENTS, Button, Icon, Input, PixelSpinner, Select } from "@dougbot/ui";
+import { Button, Icon, Input, PixelSpinner, Select } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
-import { type CSSProperties, type FormEvent, useState } from "react";
+import type { ReactNode } from "react";
+import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
+import { coverOf, MoreInMarketplace } from "@/components/marketplace/PublicCard";
 import { categoryName, useMarketplaceError, useMarketplaceWords } from "@/components/marketplace/words";
 import { LandingBar, LandingFoot } from "./CompaniesLanding";
 import "./shared-item.css";
@@ -65,43 +67,86 @@ export function serverOrigin(typed: string): string | null {
 export function SharedItemPage({ shareId }: { shareId: string }) {
   const w = useMarketplaceWords().share;
   const item = useSharedMarketplaceItem(shareId);
+  const adder = useSharedAdder(shareId);
+  return (
+    <ItemPageFrame>
+      {item.isPending ? (
+        <div className="share-card share-card--plain cl-glass" aria-live="polite">
+          <PixelSpinner aria-label={w.loading} />
+        </div>
+      ) : item.isError || !item.data ? (
+        <div className="share-card share-card--plain cl-glass">
+          <h1 className="share-card__name">{w.gone}</h1>
+          <p className="share-card__summary">{w.goneHint}</p>
+        </div>
+      ) : (
+        <>
+          <ItemCard
+            item={item.data}
+            kindLabel={item.data.kind === "bot" ? w.kindBot : w.kindSkill}
+            path={`/s/${shareId}`}
+            adder={adder}
+          />
+          <ReportShared shareId={shareId} />
+          <MoreInMarketplace kind={item.data.kind} />
+        </>
+      )}
+    </ItemPageFrame>
+  );
+}
+
+/** The site's frame for a public Marketplace page: the landing's bar and foot, the dark stage between. */
+export function ItemPageFrame({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
   const config = useAuthConfig();
   const me = useMe();
   return (
     <div className="cl share-page" data-theme="dark">
       <LandingBar away sections={config.data?.landingPage === true} signIn={!me.data} />
-      <main className="share-page__main">
-        {item.isPending ? (
-          <div className="share-card share-card--plain cl-glass" aria-live="polite">
-            <PixelSpinner aria-label={w.loading} />
-          </div>
-        ) : item.isError || !item.data ? (
-          <div className="share-card share-card--plain cl-glass">
-            <h1 className="share-card__name">{w.gone}</h1>
-            <p className="share-card__summary">{w.goneHint}</p>
-          </div>
-        ) : (
-          <SharedItem item={item.data} />
-        )}
-      </main>
+      <main className={wide ? "share-page__main share-page__main--wide" : "share-page__main"}>{children}</main>
       <LandingFoot />
     </div>
   );
 }
 
-/** The cover's two colours: the bot's own (a named colour or its "#rrggbb"), the house green for a skill. */
-function coverOf(item: SharedMarketplaceItem): CSSProperties {
-  const color = (item.bot?.appearance as { color?: unknown } | null | undefined)?.color;
-  const pair =
-    typeof color === "string" && color in AGENT_GRADIENTS
-      ? AGENT_GRADIENTS[color as keyof typeof AGENT_GRADIENTS]
-      : typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color)
-        ? [color, color]
-        : null;
-  return pair ? ({ "--share-a": pair[0], "--share-b": pair[1] } as CSSProperties) : {};
+/** What a public item's page shows: a shared link's item or a Marketplace item, without how it is reached. */
+export type PageItem = Omit<SharedMarketplaceItem, "shareId">;
+
+/** Adding the item on this server: to a workspace the person picks, then where it landed. */
+export interface ItemAdder {
+  pending: boolean;
+  add(orgId: string, done: (href: string) => void, fail: (error: unknown) => void): void;
 }
 
-function SharedItem({ item }: { item: SharedMarketplaceItem }) {
+/** Where an added bot or skill opens: the bot's conversation, or the workspace's skills. */
+export const addedHref = (orgId: string, done: { kind: "bot" | "skill"; agentId?: string | null }) =>
+  done.kind === "bot" && done.agentId ? `/org/${orgId}/dm/agent/${done.agentId}` : `/org/${orgId}/settings/skills`;
+
+function useSharedAdder(shareId: string): ItemAdder {
+  const { i18n } = useTranslation();
+  const add = useImportSharedMarketplace();
+  return {
+    pending: add.isPending,
+    add: (orgId, done, fail) =>
+      add.mutate(
+        { orgId, shareId, input: { locale: i18n.language } },
+        { onSuccess: (result) => done(addedHref(orgId, result)), onError: fail },
+      ),
+  };
+}
+
+/** One bot's or skill's card: cover, face, what it does, instructions folded, and the way in. */
+export function ItemCard({
+  item,
+  kindLabel,
+  path,
+  adder,
+}: {
+  item: PageItem;
+  kindLabel: string;
+  /** The item's page on any DougBot, `/s/<shareId>` or `/marketplace/<id>`. */
+  path: string;
+  adder: ItemAdder;
+}) {
   const marketplace = useMarketplaceWords();
   const w = marketplace.share;
   const [open, setOpen] = useState(false);
@@ -115,72 +160,69 @@ function SharedItem({ item }: { item: SharedMarketplaceItem }) {
   ].filter((f): f is string => Boolean(f));
 
   return (
-    <>
-      <article className="share-card cl-glass" style={coverOf(item)}>
-        <div className="share-card__cover" aria-hidden="true" />
-        <header className="share-card__head">
-          <span className="share-card__face">
-            {item.bot ? (
-              <AgentAvatar
-                agent={{
-                  name: item.name,
-                  handle: item.bot.handle,
-                  role: item.bot.role,
-                  appearance: item.bot.appearance ?? undefined,
-                }}
-                name={item.name}
-                size="xl"
-              />
-            ) : (
-              <span className="share-card__tile">
-                <Icon name="bulb" size={20} />
-              </span>
-            )}
-          </span>
-          <p className="share-card__kind">{item.kind === "bot" ? w.kindBot : w.kindSkill}</p>
-          <h1 className="share-card__name">{item.name}</h1>
-          {item.authorName && <p className="share-card__by">{w.by(item.authorName)}</p>}
-          {chips.length > 0 && (
-            <ul className="share-card__chips">
-              {chips.map((c) => (
-                <li key={c}>{c}</li>
-              ))}
-            </ul>
+    <article className="share-card cl-glass" style={coverOf(item)}>
+      <div className="share-card__cover" aria-hidden="true" />
+      <header className="share-card__head">
+        <span className="share-card__face">
+          {item.bot ? (
+            <AgentAvatar
+              agent={{
+                name: item.name,
+                handle: item.bot.handle,
+                role: item.bot.role,
+                appearance: item.bot.appearance ?? undefined,
+              }}
+              name={item.name}
+              size="xl"
+            />
+          ) : (
+            <span className="share-card__tile">
+              <Icon name="bulb" size={20} />
+            </span>
           )}
-        </header>
-        {(item.summary || item.bot?.role) && <p className="share-card__summary">{item.summary || item.bot?.role}</p>}
-
-        {text && (
-          <section className="share-card__section">
-            <h2 className="share-card__label">{item.bot ? w.instructions : w.content}</h2>
-            <div className="share-card__text">{folded ? foldedText(text) : text}</div>
-            {text.length > FOLDED_CHARS && (
-              <button type="button" className="share-card__more ac-link" onClick={() => setOpen((v) => !v)}>
-                {open ? w.readLess : w.readMore}
-              </button>
-            )}
-          </section>
+        </span>
+        <p className="share-card__kind">{kindLabel}</p>
+        <h1 className="share-card__name">{item.name}</h1>
+        {item.authorName && <p className="share-card__by">{w.by(item.authorName)}</p>}
+        {chips.length > 0 && (
+          <ul className="share-card__chips">
+            {chips.map((c) => (
+              <li key={c}>{c}</li>
+            ))}
+          </ul>
         )}
+      </header>
+      {(item.summary || item.bot?.role) && <p className="share-card__summary">{item.summary || item.bot?.role}</p>}
 
-        {item.bot && item.bot.skills.length > 0 && (
-          <section className="share-card__section">
-            <h2 className="share-card__label">{w.bundled}</h2>
-            <ul className="share-card__skills">
-              {item.bot.skills.map((s) => (
-                <li key={s.slug}>
-                  <span className="share-card__skill-name">{s.name}</span>
-                  {s.description && <span className="share-card__skill-desc">{s.description}</span>}
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+      {text && (
+        <section className="share-card__section">
+          <h2 className="share-card__label">{item.bot ? w.instructions : w.content}</h2>
+          <div className="share-card__text">{folded ? foldedText(text) : text}</div>
+          {text.length > FOLDED_CHARS && (
+            <button type="button" className="share-card__more ac-link" onClick={() => setOpen((v) => !v)}>
+              {open ? w.readLess : w.readMore}
+            </button>
+          )}
+        </section>
+      )}
 
-        <AddWays item={item} />
-        <p className="share-card__trust">{w.trust}</p>
-      </article>
-      <ReportShared shareId={item.shareId} />
-    </>
+      {item.bot && item.bot.skills.length > 0 && (
+        <section className="share-card__section">
+          <h2 className="share-card__label">{w.bundled}</h2>
+          <ul className="share-card__skills">
+            {item.bot.skills.map((s) => (
+              <li key={s.slug}>
+                <span className="share-card__skill-name">{s.name}</span>
+                {s.description && <span className="share-card__skill-desc">{s.description}</span>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <AddWays kind={item.kind} path={path} adder={adder} />
+      <p className="share-card__trust">{w.trust}</p>
+    </article>
   );
 }
 
@@ -189,7 +231,7 @@ function SharedItem({ item }: { item: SharedMarketplaceItem }) {
  * this browser remembers as one button; then this server's way in. Someone signed in here with a workspace that can
  * take it sees this server's button first.
  */
-function AddWays({ item }: { item: SharedMarketplaceItem }) {
+function AddWays({ kind, path, adder }: { kind: PageItem["kind"]; path: string; adder: ItemAdder }) {
   const w = useMarketplaceWords().share;
   const me = useMe();
   const signedInHere = Boolean(me.data && (me.data.organizations ?? []).length > 0);
@@ -200,15 +242,15 @@ function AddWays({ item }: { item: SharedMarketplaceItem }) {
       </h2>
       {signedInHere ? (
         <>
-          <AddShared item={item} />
-          <OtherServer shareId={item.shareId} />
+          <AddHere kind={kind} path={path} adder={adder} />
+          <OtherServer path={path} />
         </>
       ) : (
         <>
-          <OtherServer shareId={item.shareId} first />
+          <OtherServer path={path} first />
           <div className="share-add__here">
             <p className="share-add__label">{w.onHere(window.location.host)}</p>
-            <AddShared item={item} />
+            <AddHere kind={kind} path={path} adder={adder} />
           </div>
         </>
       )}
@@ -217,16 +259,13 @@ function AddWays({ item }: { item: SharedMarketplaceItem }) {
 }
 
 /** The way in on this server: the person's workspaces where they may add it, or sign in first. */
-function AddShared({ item }: { item: SharedMarketplaceItem }) {
+function AddHere({ kind, path, adder }: { kind: PageItem["kind"]; path: string; adder: ItemAdder }) {
   const w = useMarketplaceWords().share;
-  const { i18n } = useTranslation();
   const say = useMarketplaceError();
   const navigate = useNavigate();
   const me = useMe();
-  const add = useImportSharedMarketplace();
-  const here = `/s/${item.shareId}`;
   // A bot needs who may create agents; a skill goes to anyone, as their own when they may not change the team's.
-  const places = (me.data?.organizations ?? []).filter((o) => item.kind === "skill" || can(o, "create_agents"));
+  const places = (me.data?.organizations ?? []).filter((o) => kind === "skill" || can(o, "create_agents"));
   const [orgId, setOrgId] = useState<string | undefined>(undefined);
   const chosen = places.find((o) => o.id === orgId) ?? places[0];
   const [error, setError] = useState<string | null>(null);
@@ -235,13 +274,13 @@ function AddShared({ item }: { item: SharedMarketplaceItem }) {
   if (!me.data) {
     return (
       <div className="share-add__pair">
-        <Button size="lg" onClick={() => void navigate({ href: signInPath(here) })}>
+        <Button size="lg" onClick={() => void navigate({ href: signInPath(path) })}>
           {w.signIn}
         </Button>
         <Button
           size="lg"
           variant="ghost"
-          onClick={() => void navigate({ href: `/signup?${new URLSearchParams({ redirect: here })}` })}
+          onClick={() => void navigate({ href: `/signup?${new URLSearchParams({ redirect: path })}` })}
         >
           {w.signUp}
         </Button>
@@ -252,18 +291,10 @@ function AddShared({ item }: { item: SharedMarketplaceItem }) {
 
   const submit = () => {
     setError(null);
-    add.mutate(
-      { orgId: chosen.id, shareId: item.shareId, input: { locale: i18n.language } },
-      {
-        onSuccess: (done) =>
-          void navigate({
-            href:
-              done.kind === "bot" && done.agentId
-                ? `/org/${chosen.id}/dm/agent/${done.agentId}`
-                : `/org/${chosen.id}/settings/skills`,
-          }),
-        onError: (e) => setError(say(e)),
-      },
+    adder.add(
+      chosen.id,
+      (href) => void navigate({ href }),
+      (e) => setError(say(e)),
     );
   };
 
@@ -277,7 +308,7 @@ function AddShared({ item }: { item: SharedMarketplaceItem }) {
           options={places.map((o) => ({ value: o.id, label: o.name }))}
         />
       )}
-      <Button variant="primary" size="lg" block loading={add.isPending} onClick={submit}>
+      <Button variant="primary" size="lg" block loading={adder.pending} onClick={submit}>
         {places.length > 1 ? w.add : w.addTo(chosen.name)}
       </Button>
       {error && (
@@ -293,7 +324,7 @@ function AddShared({ item }: { item: SharedMarketplaceItem }) {
  * The same link opened on the person's own server, remembered for next time. `first`: the main way in, its field in
  * sight; otherwise a link that opens it.
  */
-function OtherServer({ shareId, first = false }: { shareId: string; first?: boolean }) {
+function OtherServer({ path, first = false }: { path: string; first?: boolean }) {
   const w = useMarketplaceWords().share;
   const [kept] = useState(() => {
     const origin = rememberedServer();
@@ -308,7 +339,7 @@ function OtherServer({ shareId, first = false }: { shareId: string; first?: bool
     } catch {
       // Remembered next time only where the browser lets it.
     }
-    window.location.assign(`${origin}/s/${shareId}`);
+    window.location.assign(`${origin}${path}`);
   };
 
   if (kept && !open) {

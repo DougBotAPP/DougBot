@@ -8,6 +8,7 @@ import { type CSSProperties, type KeyboardEvent, type ReactNode, useCallback, us
 import { useTranslation } from "react-i18next";
 import { LanguageSelect } from "@/components/LanguageSelect";
 import { CommandBlock } from "@/components/machine-bits";
+import { useMarketplaceWords } from "@/components/marketplace/words";
 import { Crew } from "./landing/Crew";
 import { DougLogo } from "./landing/DougLogo";
 import { GlassField } from "./landing/GlassField";
@@ -235,6 +236,7 @@ export function CompaniesLanding({ form, join }: { form: ReactNode; join: JoinSt
 /** The landing's foot, also under other public pages of the site (a shared bot's link). */
 export function LandingFoot() {
   const { t, i18n } = useTranslation();
+  const marketplace = useMarketplaceWords();
   const inPt = i18n.language?.toLowerCase().startsWith("pt");
   return (
     <footer className="cl-foot">
@@ -249,6 +251,9 @@ export function LandingFoot() {
         <a className="ac-link" href={GITHUB_URL} target="_blank" rel="noopener noreferrer">
           GitHub
         </a>
+        <Link className="ac-link" to="/marketplace">
+          {marketplace.explore.open}
+        </Link>
         <Link className="ac-link" to="/docs">
           {t("companies.landing.foot.docs")}
         </Link>
@@ -298,6 +303,7 @@ export function LandingBar({
   signIn?: boolean;
 }) {
   const { t } = useTranslation();
+  const marketplace = useMarketplaceWords();
   const at = (id: string) => (away ? `/#${id}` : `#${id}`);
   return (
     <header className="cl-bar">
@@ -317,6 +323,10 @@ export function LandingBar({
           <span className="cl-bar__lang">
             <LanguageSelect signedIn={false} align="end" />
           </span>
+          {/* The public Marketplace (docs/adr/doug-0114-marketplace-bots-skills.md, addendum 2026-12-10). */}
+          <Button asChild size="sm" variant="ghost" className="cl-bar__market">
+            <Link to="/marketplace">{marketplace.explore.open}</Link>
+          </Button>
           <Button asChild size="sm" variant="ghost" className="cl-bar__gh">
             <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" aria-label={t("companies.landing.github")}>
               <ProviderLogo id="github" size="xs" />
