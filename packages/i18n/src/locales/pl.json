@@ -2200,6 +2200,7 @@
     "task": "Zadanie #{{number}}",
     "send": "Wyślij do zatwierdzenia",
     "sendToClient": "Wyślij do zatwierdzenia przez klienta",
+    "inPortalForApproval": "W portalu do zatwierdzenia",
     "readiness": {
       "title": "Gotowość dla klienta",
       "ready": "Wszystko gotowe do zatwierdzenia przez klienta",

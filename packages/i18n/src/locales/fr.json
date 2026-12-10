@@ -2118,6 +2118,7 @@
     "task": "Tâche #{{number}}",
     "send": "Envoyer pour approbation",
     "sendToClient": "Envoyer pour approbation client",
+    "inPortalForApproval": "Dans le portail pour approbation",
     "readiness": {
       "title": "Prêt pour le client",
       "ready": "Tout est prêt pour l'approbation du client",

@@ -2048,6 +2048,7 @@
     "task": "Taak #{{number}}",
     "send": "Ter goedkeuring versturen",
     "sendToClient": "Ter goedkeuring naar de klant",
+    "inPortalForApproval": "In het portaal ter goedkeuring",
     "readiness": {
       "title": "Klaar voor de klant",
       "ready": "Alles klaar voor goedkeuring door de klant",

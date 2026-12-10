@@ -9,8 +9,8 @@ import { Button, Chip, GroupedHeader, GroupedList, GroupedRow, Text, useFieldTex
 import { useColors, useOrgId } from "../shared/hooks";
 import { successHaptic } from "../shared/parts";
 import { usePortalFailed, usePortalRights, usePortalWords } from "./hooks";
-import { releaseDateOf } from "./model";
-import { StatusChip } from "./parts";
+import { inPortalItemApproval, releaseDateOf } from "./model";
+import { InPortalApprovalBadge, StatusChip } from "./parts";
 
 /**
  * A post at the portal (ADR 9001), as a card's screen or its own shows it: where it stands, what it still lacks, the
@@ -144,6 +144,7 @@ export function PostPanel({
         </View>
       ) : (
         <View style={styles.actions}>
+          {column === "approval" && inPortalItemApproval(item) ? <InPortalApprovalBadge size="md" wide /> : null}
           {releaseWhen ? (
             <Button
               variant="primary"

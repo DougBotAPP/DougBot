@@ -1,5 +1,5 @@
 import type { PortalCardReview, PortalColumn, PortalLabel } from "@dougbot/client";
-import { Chip } from "@dougbot/ui";
+import { Chip, Icon } from "@dougbot/ui";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 
@@ -37,5 +37,23 @@ export function LabelChip({ label }: { label: PortalLabel }) {
     >
       {label.name}
     </Chip>
+  );
+}
+
+/**
+ * Yellow status plate shown once a card or post has been uploaded and verified live in the portal waiting for client
+ * approval.
+ */
+export function InPortalApproval({ size = "sm" }: { size?: "sm" | "md" }) {
+  const { t } = useTranslation();
+  return (
+    <span
+      className={size === "md" ? "portal-in-approval portal-in-approval--md" : "portal-in-approval"}
+      role="status"
+      data-portal-state="approval"
+    >
+      <Icon name="clock" size={16} />
+      <span>{t("portal.inPortalForApproval")}</span>
+    </span>
   );
 }

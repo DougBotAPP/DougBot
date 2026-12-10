@@ -22180,6 +22180,8 @@ export const enRest = {
     send: "Send for approval",
     /** The card's button that uploads it for the client's approval, highlighted once the card is ready (doug-0162). */
     sendToClient: "Send for client approval",
+    /** Shown in yellow once the uploaded post is verified live in the portal waiting for client approval. */
+    inPortalForApproval: "In the portal for approval",
     /** What a card holds before a person uploads it for the client's approval (doug-0162). */
     readiness: {
       title: "Client approval readiness",

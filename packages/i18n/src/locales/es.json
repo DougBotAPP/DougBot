@@ -2108,6 +2108,7 @@
     "task": "Tarea #{{number}}",
     "send": "Enviar a aprobación",
     "sendToClient": "Enviar a aprobación del cliente",
+    "inPortalForApproval": "Está en el portal para aprobación",
     "readiness": {
       "title": "Listo para el cliente",
       "ready": "Todo listo para la aprobación del cliente",

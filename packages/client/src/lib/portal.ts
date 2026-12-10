@@ -395,6 +395,25 @@ export function portalCardApprovalReadiness(card: ReadinessCard): PortalCardRead
 }
 
 /**
+ * Whether a post at the portal is currently live with files and awaiting the client's decision.
+ */
+export function portalItemInApproval(item: Pick<PortalItem, "status" | "files">): boolean {
+  return (item.status === "sent" || item.status === "seen" || item.status === "adjusted") && item.files > 0;
+}
+
+/**
+ * Whether a schedule/board card has a verified live post in the portal awaiting client approval.
+ */
+export function portalCardInApproval(
+  card: Pick<PlanCard, "item" | "stage" | "link" | "material"> & { finance?: boolean; portalVerified?: boolean },
+): boolean {
+  if (card.material || card.finance) return false;
+  if (!card.item || card.stage !== "approval") return false;
+  if (card.portalVerified !== undefined) return card.portalVerified;
+  return Boolean(card.link);
+}
+
+/**
  * Why these files can't go as this type, before the server is asked: a reel is exactly one video (its cover goes
  * apart, an image), everything else is pictures and videos. Read from each file's name, as the Drive lists them.
  */

@@ -1006,3 +1006,39 @@ test("what agents read of the portal's cards never holds a client's finance, nor
   expect([...(await read(t.db, otherId))]).toEqual([]);
   expect(portalCardFilesOf(null)).toBeNull();
 });
+
+test("GET /portal/jobs/:jobId marks a done job failed and unlinks its card when the post is missing from portal items", async () => {
+  const basePortal = createFakeApprovalPortal();
+  let phantomJobId = "";
+  const portal: typeof basePortal = {
+    ...basePortal,
+    job: async (id) => {
+      if (id === phantomJobId) {
+        return {
+          id,
+          state: "done",
+          client: "acme",
+          item: "up-phantom",
+          title: "Ghost post",
+          missing: [],
+          link: "https://portal.example/acme/up-phantom",
+          error: null,
+        };
+      }
+      return basePortal.job(id);
+    },
+  };
+  const { api } = await start(portal);
+  const { card } = (await (await api("/portal/cards", { json: { client: "acme", title: "Ghost post" } })).json()) as {
+    card: { id: string };
+  };
+  await portal.updateCard(card.id, { item: "up-phantom" });
+  phantomJobId = "deadbeef01";
+
+  const res = await api(`/portal/jobs/${phantomJobId}`);
+  expect(res.status).toBe(200);
+  const { job } = (await res.json()) as { job: { state: string; error: string | null } };
+  expect(job.state).toBe("failed");
+  expect(job.error).toContain("não foi encontrado no portal");
+  expect((await portal.cards("acme")).find((c) => c.id === card.id)?.item).toBeNull();
+});

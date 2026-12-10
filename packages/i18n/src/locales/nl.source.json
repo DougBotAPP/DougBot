@@ -5152,6 +5152,9 @@
   "portal.sendToClient": {
     "value": "Send for client approval"
   },
+  "portal.inPortalForApproval": {
+    "value": "In the portal for approval"
+  },
   "portal.readiness.title": {
     "value": "Client approval readiness"
   },

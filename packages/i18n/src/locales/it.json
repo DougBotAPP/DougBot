@@ -2119,6 +2119,7 @@
     "task": "Attività #{{number}}",
     "send": "Invia in approvazione",
     "sendToClient": "Invia in approvazione al cliente",
+    "inPortalForApproval": "Nel portale per approvazione",
     "readiness": {
       "title": "Pronto per il cliente",
       "ready": "Tutto pronto per l'approvazione del cliente",

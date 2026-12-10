@@ -34,8 +34,10 @@ with no `card`, so the approval had no card to save them on.
    type, what the post needs (a reel: video, cover and caption; a carousel: its slides and caption; an image: its
    picture and caption; a story: its media; and every check of a card that has a checklist), read from the card's
    files and its pieces still in Review. Once everything is there, the card's button "Subir para aprovação cliente" is
-   green (web and phone). The send starts as the card's type, a reel's first video with its cover apart, never the
-   card's documents (`portalSendInitial`).
+   green (web and phone). Once uploaded and verified live in the portal waiting for client approval
+   (`portalCardInApproval`, `portalVerified`), the green "Subir para aprovação cliente" button is replaced by the
+   yellow "Está no portal para aprovação" indicator (web and phone). The send starts as the card's type, a reel's
+   first video with its cover apart, never the card's documents (`portalSendInitial`).
 
 ## Consequences
 
