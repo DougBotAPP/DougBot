@@ -703,6 +703,35 @@ export function createFakeMarketplace(
       if (s.marketplace) s.marketplace = next;
       return clone({ marketplace: next });
     },
+    // Public links (doug-0114 addendum 2026-12-10): one fixed address per listing or source, no shared page behind it.
+    shareSource: async (orgId, source) => {
+      log("marketplace.shareSource", orgId, source);
+      await enter();
+      const listingId = "agentId" in source ? source.agentId : source.skillId;
+      const shareId = `share${listingId.replace(/[^A-Za-z0-9]/g, "")}`.slice(0, 22).padEnd(22, "x");
+      return {
+        listingId,
+        kind: "agentId" in source ? "bot" : "skill",
+        shareId,
+        url: `https://dougbot.test/s/${shareId}`,
+      };
+    },
+    shareListing: async (orgId, listingId) => {
+      log("marketplace.shareListing", orgId, listingId);
+      await enter();
+      const shareId = `share${listingId.replace(/[^A-Za-z0-9]/g, "")}`.slice(0, 22).padEnd(22, "x");
+      return { listingId, kind: "bot", shareId, url: `https://dougbot.test/s/${shareId}` };
+    },
+    unshareListing: async (orgId, listingId) => {
+      log("marketplace.unshareListing", orgId, listingId);
+      await enter();
+    },
+    shared: async () => {
+      throw new ApiError(404, "marketplace.share_gone", "This link no longer works");
+    },
+    importShared: async () => {
+      throw new ApiError(404, "marketplace.share_gone", "This link no longer works");
+    },
   };
   const fake: FakeMarketplace = { client, bots, skills, operations: [] };
   return fake;

@@ -1887,6 +1887,9 @@ export const EXTRA_COLUMNS = [
   `CREATE INDEX IF NOT EXISTS "marketplace_installs_skill_idx" ON "marketplace_installs" ("skill_id") WHERE "skill_id" IS NOT NULL`,
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "marketplace_source" jsonb`,
   `ALTER TABLE "skills" ADD COLUMN IF NOT EXISTS "marketplace_source" jsonb`,
+  // A listing's public link (docs/adr/doug-0114-marketplace-bots-skills.md, addendum 2026-12-10).
+  `ALTER TABLE "marketplace_listings" ADD COLUMN IF NOT EXISTS "share_id" text`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "marketplace_listings_share_id" ON "marketplace_listings" ("share_id")`,
   // Message origin (ADR 0250): how each message reached DougBot; pre-origin rows default to 'unknown'.
   `ALTER TABLE "messages" ADD COLUMN IF NOT EXISTS "origin" text DEFAULT 'unknown' NOT NULL`,
   // Integration apps (ADR 0251): apps post as author_type='app' with dedicated token & webhook tables.

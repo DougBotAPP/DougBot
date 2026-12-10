@@ -4,6 +4,8 @@ import type {
   ImportMarketplaceBotResult,
   ImportMarketplaceSkillInput,
   ImportMarketplaceSkillResult,
+  ImportSharedMarketplaceItemInput,
+  ImportSharedMarketplaceItemResult,
   InstallMarketplaceOperationInput,
   InstallMarketplaceOperationResult,
   MarketplaceAgentSyncResult,
@@ -14,10 +16,12 @@ import type {
   MarketplaceListingSummary,
   MarketplaceOrgSyncResult,
   MarketplaceOriginView,
+  MarketplaceShare,
   MarketplaceSkillSyncResult,
   PublishMarketplaceBotInput,
   PublishMarketplaceSkillInput,
   PublishMarketplaceVersionInput,
+  SharedMarketplaceItem,
 } from "./types";
 
 /** Marketplace of Bots and Skills (docs/adr/doug-0114-marketplace-bots-skills.md). */
@@ -58,6 +62,17 @@ export interface MarketplaceApi {
     skillId: string,
     autoUpdate: boolean,
   ): Promise<{ marketplace: MarketplaceOriginView | null }>;
+  /** A bot's or skill's public link (doug-0114 addendum 2026-12-10): published inside the workspace first if needed. */
+  shareSource(orgId: string, source: { agentId: string } | { skillId: string }): Promise<MarketplaceShare>;
+  shareListing(orgId: string, listingId: string): Promise<MarketplaceShare>;
+  unshareListing(orgId: string, listingId: string): Promise<void>;
+  /** The shared item a link names; no session needed. */
+  shared(shareId: string): Promise<SharedMarketplaceItem>;
+  importShared(
+    orgId: string,
+    shareId: string,
+    input?: ImportSharedMarketplaceItemInput,
+  ): Promise<ImportSharedMarketplaceItemResult>;
 }
 
 const base = (orgId: string) => `/api/app/organizations/${enc(orgId)}/marketplace`;
@@ -106,5 +121,13 @@ export function createMarketplaceApi(request: Requester): MarketplaceApi {
         method: "PUT",
         json: { autoUpdate },
       }),
+    shareSource: (orgId, source) => request<MarketplaceShare>(`${base(orgId)}/share`, { json: source }),
+    shareListing: (orgId, listingId) =>
+      request<MarketplaceShare>(`${base(orgId)}/listings/${enc(listingId)}/share`, { json: {} }),
+    unshareListing: (orgId, listingId) =>
+      request<void>(`${base(orgId)}/listings/${enc(listingId)}/share`, { method: "DELETE" }),
+    shared: (shareId) => request<SharedMarketplaceItem>(`/api/app/marketplace-share/${enc(shareId)}`),
+    importShared: (orgId, shareId, input = {}) =>
+      request<ImportSharedMarketplaceItemResult>(`${base(orgId)}/shared/${enc(shareId)}/import`, { json: input }),
   };
 }

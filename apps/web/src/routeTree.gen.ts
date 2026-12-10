@@ -41,6 +41,7 @@ import { Route as InviteTokenRouteImport } from './routes/invite.$token'
 import { Route as OrgOrgIdRouteImport } from './routes/org.$orgId'
 import { Route as PIndexRouteImport } from './routes/p.index'
 import { Route as PTokenRouteImport } from './routes/p.$token'
+import { Route as SShareIdRouteImport } from './routes/s.$shareId'
 import { Route as LocalAppOrgIdAppIdRouteImport } from './routes/local-app.$orgId.$appId'
 import { Route as OrgOrgIdIndexRouteImport } from './routes/org.$orgId.index'
 import { Route as OrgOrgIdAiRouteImport } from './routes/org.$orgId.ai'
@@ -253,6 +254,11 @@ const PIndexRoute = PIndexRouteImport.update({
 const PTokenRoute = PTokenRouteImport.update({
   id: '/p/$token',
   path: '/p/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SShareIdRoute = SShareIdRouteImport.update({
+  id: '/s/$shareId',
+  path: '/s/$shareId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LocalAppOrgIdAppIdRoute = LocalAppOrgIdAppIdRouteImport.update({
@@ -561,6 +567,7 @@ export interface FileRoutesByFullPath {
   '/invite/$token': typeof InviteTokenRoute
   '/org/$orgId': typeof OrgOrgIdRouteWithChildren
   '/p/$token': typeof PTokenRoute
+  '/s/$shareId': typeof SShareIdRoute
   '/docs/': typeof DocsIndexRoute
   '/p/': typeof PIndexRoute
   '/local-app/$orgId/$appId': typeof LocalAppOrgIdAppIdRoute
@@ -647,6 +654,7 @@ export interface FileRoutesByTo {
   '/docs/$slug': typeof DocsSlugRoute
   '/invite/$token': typeof InviteTokenRoute
   '/p/$token': typeof PTokenRoute
+  '/s/$shareId': typeof SShareIdRoute
   '/docs': typeof DocsIndexRoute
   '/p': typeof PIndexRoute
   '/local-app/$orgId/$appId': typeof LocalAppOrgIdAppIdRoute
@@ -735,6 +743,7 @@ export interface FileRoutesById {
   '/invite/$token': typeof InviteTokenRoute
   '/org/$orgId': typeof OrgOrgIdRouteWithChildren
   '/p/$token': typeof PTokenRoute
+  '/s/$shareId': typeof SShareIdRoute
   '/docs/': typeof DocsIndexRoute
   '/p/': typeof PIndexRoute
   '/local-app/$orgId/$appId': typeof LocalAppOrgIdAppIdRoute
@@ -824,6 +833,7 @@ export interface FileRouteTypes {
     | '/invite/$token'
     | '/org/$orgId'
     | '/p/$token'
+    | '/s/$shareId'
     | '/docs/'
     | '/p/'
     | '/local-app/$orgId/$appId'
@@ -910,6 +920,7 @@ export interface FileRouteTypes {
     | '/docs/$slug'
     | '/invite/$token'
     | '/p/$token'
+    | '/s/$shareId'
     | '/docs'
     | '/p'
     | '/local-app/$orgId/$appId'
@@ -997,6 +1008,7 @@ export interface FileRouteTypes {
     | '/invite/$token'
     | '/org/$orgId'
     | '/p/$token'
+    | '/s/$shareId'
     | '/docs/'
     | '/p/'
     | '/local-app/$orgId/$appId'
@@ -1085,6 +1097,7 @@ export interface RootRouteChildren {
   InviteTokenRoute: typeof InviteTokenRoute
   OrgOrgIdRoute: typeof OrgOrgIdRouteWithChildren
   PTokenRoute: typeof PTokenRoute
+  SShareIdRoute: typeof SShareIdRoute
   DocsIndexRoute: typeof DocsIndexRoute
   PIndexRoute: typeof PIndexRoute
   LocalAppOrgIdAppIdRoute: typeof LocalAppOrgIdAppIdRoute
@@ -1314,6 +1327,13 @@ declare module '@tanstack/react-router' {
       path: '/p/$token'
       fullPath: '/p/$token'
       preLoaderRoute: typeof PTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/s/$shareId': {
+      id: '/s/$shareId'
+      path: '/s/$shareId'
+      fullPath: '/s/$shareId'
+      preLoaderRoute: typeof SShareIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/local-app/$orgId/$appId': {
@@ -1839,6 +1859,7 @@ const rootRouteChildren: RootRouteChildren = {
   InviteTokenRoute: InviteTokenRoute,
   OrgOrgIdRoute: OrgOrgIdRouteWithChildren,
   PTokenRoute: PTokenRoute,
+  SShareIdRoute: SShareIdRoute,
   DocsIndexRoute: DocsIndexRoute,
   PIndexRoute: PIndexRoute,
   LocalAppOrgIdAppIdRoute: LocalAppOrgIdAppIdRoute,

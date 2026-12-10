@@ -16,6 +16,7 @@ import { cronToRule } from "../rrule";
 import { SKILL_NAME, type SkillDeps, type SkillDetail, saveSkill, skillDetail, skillsOf } from "../skills";
 import { type CatalogLocale, catalogForLocale } from "./catalog";
 import { feedIdFromKey, feedItemKey } from "./feed-keys";
+import { reachableListing } from "./listing-reach";
 import { marketplaceOriginForAgents, marketplaceOriginForSkills } from "./origin";
 import {
   botReleaseHash,
@@ -477,7 +478,7 @@ export async function listMarketplaceCatalog(
       updateAvailable: origin?.status === "update_available",
       canPublishVersion:
         isManagerOrAuthor && Boolean(listing.sourceAgentId && activeAgentById.has(listing.sourceAgentId)),
-      ...(ownOrg ? { sourceAgentId: listing.sourceAgentId, feed: feedViewOf(listing) } : {}),
+      ...(ownOrg ? { sourceAgentId: listing.sourceAgentId, feed: feedViewOf(listing), shareId: listing.shareId } : {}),
       installCount: Math.max(listing.installCount, installCounts.get(itemId) ?? 0),
       canDelete: isManagerOrAuthor,
       createdAt: listing.createdAt.toISOString(),
@@ -591,7 +592,7 @@ export async function listMarketplaceCatalog(
       installedVersion: origin?.installedVersion ?? null,
       updateAvailable: origin?.status === "update_available",
       canPublishVersion: isManagerOrAuthor && Boolean(listing.sourceSkillId && skillById.has(listing.sourceSkillId)),
-      ...(ownOrg ? { sourceSkillId: listing.sourceSkillId, feed: feedViewOf(listing) } : {}),
+      ...(ownOrg ? { sourceSkillId: listing.sourceSkillId, feed: feedViewOf(listing), shareId: listing.shareId } : {}),
       assignedAgentIds: [...(agentsBySkillSlug.get(slug) ?? [])],
       installCount: Math.max(listing.installCount, installCounts.get(itemId) ?? 0),
       usedByBots: botsUsingSlug.get(slug) ?? [],
@@ -706,6 +707,7 @@ async function resolveMarketplaceBot(
   orgId: string,
   itemId: string,
   preferredLocale?: string | null,
+  shareId?: string,
 ): Promise<ResolvedBot> {
   if (itemId.startsWith("builtin-bot-")) {
     const locale = await personLocale(db, actorId, preferredLocale);
@@ -762,11 +764,7 @@ async function resolveMarketplaceBot(
     .select()
     .from(marketplaceListings)
     .where(
-      and(
-        eq(marketplaceListings.id, listingId),
-        eq(marketplaceListings.kind, "bot"),
-        or(eq(marketplaceListings.orgId, orgId), eq(marketplaceListings.visibility, "public")),
-      ),
+      and(eq(marketplaceListings.id, listingId), eq(marketplaceListings.kind, "bot"), reachableListing(orgId, shareId)),
     );
   if (!listing || !isBotPayload(listing.payload)) throw new NotFoundError("Marketplace bot not found");
   return {
@@ -819,6 +817,7 @@ async function resolveMarketplaceSkill(
   orgId: string,
   itemId: string,
   preferredLocale?: string | null,
+  shareId?: string,
 ): Promise<ResolvedSkill> {
   if (itemId.startsWith("builtin-skill-")) {
     const locale = await personLocale(db, actorId, preferredLocale);
@@ -873,7 +872,7 @@ async function resolveMarketplaceSkill(
       and(
         eq(marketplaceListings.id, listingId),
         eq(marketplaceListings.kind, "skill"),
-        or(eq(marketplaceListings.orgId, orgId), eq(marketplaceListings.visibility, "public")),
+        reachableListing(orgId, shareId),
       ),
     );
   if (!listing || !isSkillPayload(listing.payload)) throw new NotFoundError("Marketplace skill not found");
@@ -914,7 +913,7 @@ export async function importMarketplaceBot(
 ): Promise<ImportMarketplaceBotResult> {
   const { db } = deps;
   const membership = await requirePermission(db, actorId, orgId, "create_agents");
-  const bot = await resolveMarketplaceBot(db, actorId, orgId, itemId, input.locale);
+  const bot = await resolveMarketplaceBot(db, actorId, orgId, itemId, input.locale, input.shareId);
 
   const requestedHandle = input.handle?.trim().replace(/^@/, "").toLowerCase();
   if (requestedHandle !== undefined && requestedHandle.length > 0) {
@@ -1209,7 +1208,7 @@ export async function importMarketplaceSkill(
     throw new ForbiddenError("Only people who manage agents can install team skills");
   }
 
-  const item = await resolveMarketplaceSkill(db, actorId, orgId, itemId, input.locale);
+  const item = await resolveMarketplaceSkill(db, actorId, orgId, itemId, input.locale, input.shareId);
   const targetIds = [...new Set(input.agentIds ?? [])];
 
   // Validate every requested target agent up front so partial writes never occur.
