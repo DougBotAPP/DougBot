@@ -65,3 +65,10 @@ is the crate the Dockerfile names (https://github.com/firecrawl/firecrawl).
 - The image takes a few minutes longer to build the first time; the stage is cached after that.
 - With Local off and only a Firecrawl key, the two tools work through it at its price, while the general words agents
   read still name Firecrawl Local; each tool's own description says which one it uses.
+
+## Addendum 2026-12-10: on in every Docker install
+
+The compose file sets `FIRECRAWL_LOCAL=on` (`.env` wins, `off` turns it off), so a self-hosted server reads pages as
+DougBot's own servers do, at no credits. The schema's default stays `off`: a server started without the image, which
+has no program, starts nothing. Measured on dougbot.app, the program takes about 20 MB while it waits; Chrome starts
+only for a page that needs JavaScript.

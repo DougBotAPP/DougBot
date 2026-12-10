@@ -587,11 +587,9 @@ async function boot(
       config.WHATSAPP_GATEWAY_URL && config.WHATSAPP_GATEWAY_KEY
         ? createEvolutionGoGateway({ url: config.WHATSAPP_GATEWAY_URL, apiKey: config.WHATSAPP_GATEWAY_KEY })
         : null,
-    // External meeting bot (docs/adr/doug-0126-meeting-bot.md), optional behind `MEETING_BRIDGE_URL` + `MEETING_BRIDGE_KEY`.
-    meeting:
-      config.MEETING_BRIDGE_URL?.length && config.MEETING_BRIDGE_KEY
-        ? createHttpMeetingBridge({ workerUrls: config.MEETING_BRIDGE_URL, apiKey: config.MEETING_BRIDGE_KEY })
-        : null,
+    // External meeting bot (docs/adr/doug-0126-meeting-bot.md), behind `MEETING_BRIDGE_URL` + `MEETING_BRIDGE_KEY`, which
+    // the compose file sets in every install (addendum 2026-12-10).
+    meeting: meetingBridgeOf(config, log),
     // Doug Wallet (docs/adr/doug-0135-doug-wallet.md §2): the credit wallet signed straight with the Zim Mídia service's
     // address and secret (`direct`), else the same calls through DougBot's wallet relay (`relay`), else none.
     zimMedia:
@@ -1413,6 +1411,25 @@ export function composioRelayOn(
     return false;
   }
 }
+
+/**
+ * The meeting bot's bridge (docs/adr/doug-0126-meeting-bot.md), or none. The compose file fills the key from
+ * `POSTGRES_PASSWORD` in every install (addendum 2026-12-10), and `meeting-egress` refuses one under 16 characters, so a
+ * short one leaves the meeting bot off with a line in the log instead of keeping the app from starting.
+ */
+export function meetingBridgeOf(
+  config: Pick<Config, "MEETING_BRIDGE_URL" | "MEETING_BRIDGE_KEY">,
+  log: Pick<Logger, "warn">,
+): ReturnType<typeof createHttpMeetingBridge> | null {
+  const key = config.MEETING_BRIDGE_KEY?.trim();
+  if (!config.MEETING_BRIDGE_URL?.length || !key) return null;
+  if (key.length < MEETING_KEY_MIN) {
+    log.warn("meeting bot off: MEETING_BRIDGE_KEY must be at least 16 characters", { length: key.length });
+    return null;
+  }
+  return createHttpMeetingBridge({ workerUrls: config.MEETING_BRIDGE_URL, apiKey: key });
+}
+const MEETING_KEY_MIN = 16;
 
 /**
  * How this server reaches Doug Wallet (docs/adr/doug-0135-doug-wallet.md §2): `direct` with the wallet service's

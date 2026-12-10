@@ -842,7 +842,7 @@ export const envVars = {
   FIRECRAWL_LOCAL: {
     schema: z.enum(["on", "off"]).default("off"),
     description:
-      "Firecrawl Local on this server (docs/adr/doug-0113-firecrawl-local.md): the `firecrawl-local` program, started by this process on loopback, reads pages as Markdown for agents' `web_fetch` (JavaScript pages and PDFs included) and gives them `web_map` and `web_crawl`, at no credits and with no account. It reaches public addresses only. Off by default so production starts no extra process; set `on` (the image ships the program) to enable.",
+      "Firecrawl Local on this server (docs/adr/doug-0113-firecrawl-local.md): the `firecrawl-local` program, started by this process on loopback, reads pages as Markdown for agents' `web_fetch` (JavaScript pages and PDFs included) and gives them `web_map` and `web_crawl`, at no credits and with no account. It reaches public addresses only. Off by default here, so a server with no program starts nothing; the compose file sets `on` in every Docker install, where the image ships the program (addendum 2026-12-10).",
     section: "Search",
   },
   FIRECRAWL_LOCAL_BIN: {
@@ -1207,14 +1207,14 @@ export const envVars = {
       )
       .pipe(z.array(z.url()).optional()),
     description:
-      "Comma-separated base URL(s) of the optional meeting-egress control endpoint(s) (docs/adr/doug-0126-meeting-bot.md): `http://meeting-egress:8090` with the compose `meetings` profile. Each URL points to an isolated `(meeting-egress, meeting-bot)` pair running at most one call at a time. Unset: meeting bot UI and tools are hidden.",
+      "Comma-separated base URL(s) of the optional meeting-egress control endpoint(s) (docs/adr/doug-0126-meeting-bot.md): `http://meeting-egress:8090`, which the compose file sets in every install (addendum 2026-12-10). Each URL points to an isolated `(meeting-egress, meeting-bot)` pair running at most one call at a time. Unset: meeting bot UI and tools are hidden.",
     section: "Chat",
     example: "http://meeting-egress:8090",
   },
   MEETING_BRIDGE_KEY: {
-    schema: z.string().min(16, "must be at least 16 characters").optional(),
+    schema: z.string().optional(),
     description:
-      "Shared bearer token sent by this server to `MEETING_BRIDGE_URL` (control plane only). Never exposed to browsers or the meeting-bot container.",
+      "Shared bearer token sent by this server to `MEETING_BRIDGE_URL` (control plane only), at least 16 characters: a shorter one leaves the meeting bot off with a line in the log, and the app still starts. Never exposed to browsers or the meeting-bot container. The compose file uses `POSTGRES_PASSWORD` when it's empty, and gives the same to `meeting-egress`.",
     section: "Chat",
     secret: true,
   },
