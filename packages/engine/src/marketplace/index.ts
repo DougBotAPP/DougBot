@@ -7,6 +7,7 @@ export * from "./operation-types";
 export * from "./operations";
 export * from "./origin";
 export * from "./parts";
+export * from "./public-catalog";
 export * from "./service";
 export * from "./share";
 export * from "./sync";

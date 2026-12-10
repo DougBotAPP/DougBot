@@ -56,7 +56,10 @@ test("shows the bot, folds long instructions and adds it to the person's workspa
   await settle(8);
 
   expect(screen().getByRole("heading", { level: 1, name: item.name })).toBeTruthy();
-  expect(screen().getByText("por Rita · 1 skill · 2 memórias · adicionado 3 vezes")).toBeTruthy();
+  expect(screen().getByText("por Rita")).toBeTruthy();
+  for (const chip of ["Marketing", "1 skill", "2 memórias", "adicionado 3 vezes"]) {
+    expect(screen().getByText(chip)).toBeTruthy();
+  }
   expect(screen().queryByText(LONG.trim())).toBeNull();
   fireEvent.click(screen().getByRole("button", { name: "Ler mais" }));
   await settle(2);
@@ -74,8 +77,10 @@ test("a link that no longer works says so", async () => {
   expect(screen().getByRole("heading", { level: 1, name: "Este link não funciona mais" })).toBeTruthy();
 });
 
-test("opens the same link on the person's own server, remembered next time, and reports it", async () => {
-  const api = createFakeApi(seedState());
+test("signed out, the person's own server comes first, remembered next time, and the link is reported", async () => {
+  const state = seedState();
+  state.me = null;
+  const api = createFakeApi(state);
   const fake = fakeMarketplaceOf.get(api) as FakeMarketplace;
   const reported: string[] = [];
   fake.client.shared = async () => item;
@@ -88,8 +93,8 @@ test("opens the same link on the person's own server, remembered next time, and 
   try {
     await renderApp(`/s/${SHARE_ID}`, { api });
     await settle(8);
-    fireEvent.click(screen().getByRole("button", { name: "Seu DougBot está em outro servidor?" }));
-    await settle(2);
+    // Signed out, the person's own server comes first, its address in sight.
+    expect(screen().getByRole("heading", { level: 2, name: "Adicione ao seu DougBot" })).toBeTruthy();
     const field = screen().getByLabelText("Endereço do seu servidor");
     fireEvent.change(field, { target: { value: "not an address" } });
     fireEvent.click(screen().getByRole("button", { name: "Abrir lá" }));
@@ -110,7 +115,7 @@ test("opens the same link on the person's own server, remembered next time, and 
     cleanup();
     await renderApp(`/s/${SHARE_ID}`, { api });
     await settle(8);
-    expect(screen().getByRole("button", { name: "Abrir em dougbot.acme.com.br" })).toBeTruthy();
+    expect(screen().getByRole("button", { name: "Adicionar em dougbot.acme.com.br" })).toBeTruthy();
   } finally {
     Object.defineProperty(window.location, "assign", { configurable: true, value: assign });
   }

@@ -308,14 +308,13 @@ async function sharedListing(db: Database, shareId: string): Promise<ListingRow 
 
 type SharedBase = Omit<SharedMarketplaceItem, "bot" | "skill">;
 
-function sharedItemOf(
-  base: SharedBase,
+/** What a bot's or skill's page shows of its snapshot (a link's page, the public Marketplace's), null for a mismatch. */
+export function itemPartsOf(
   kind: "bot" | "skill",
   payload: ListingRow["payload"],
-): SharedMarketplaceItem | null {
+): Pick<SharedMarketplaceItem, "bot" | "skill"> | null {
   if (kind === "bot" && isBotPayload(payload)) {
     return {
-      ...base,
       bot: {
         handle: payload.handle,
         role: payload.role,
@@ -328,9 +327,18 @@ function sharedItemOf(
     };
   }
   if (kind === "skill" && isSkillPayload(payload)) {
-    return { ...base, bot: null, skill: { slug: payload.slug, description: payload.description, body: payload.body } };
+    return { bot: null, skill: { slug: payload.slug, description: payload.description, body: payload.body } };
   }
   return null;
+}
+
+function sharedItemOf(
+  base: SharedBase,
+  kind: "bot" | "skill",
+  payload: ListingRow["payload"],
+): SharedMarketplaceItem | null {
+  const parts = itemPartsOf(kind, payload);
+  return parts ? { ...base, ...parts } : null;
 }
 
 /** The item a link names through the feed, null when the feed has none or can't be read now. */
