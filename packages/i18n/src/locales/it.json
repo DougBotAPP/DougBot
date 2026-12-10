@@ -21295,6 +21295,7 @@
     "server": "Indirizzo del server",
     "serverHelp": "Incollalo nell'app che stai collegando.",
     "serverCopied": "Indirizzo copiato",
+    "quick": "I passaggi per la tua app",
     "empty": "Collega Claude o un'altra app e chiedi attività agli agenti senza uscirne.",
     "emptyTitle": "Raggiungi i tuoi agenti da dove lavori già",
     "connected": "Collegata",
@@ -21435,6 +21436,13 @@
       },
       "codex": {
         "step": "Esegui nel terminale. Codex apre la pagina per farti accedere:"
+      },
+      "t3code": {
+        "lead": "T3 Code usa i server MCP di Claude Code e Codex del computer su cui gira. Aggiungi DougBot a questi nel terminale di quel computer.",
+        "claude": "Per i thread con Claude, esegui:",
+        "signIn": "Poi apri <code>claude</code>, scrivi <code>/mcp</code>, scegli doug e Authenticate.",
+        "codex": "Per i thread con Codex, esegui questo. Codex apre la pagina per farti accedere:",
+        "thread": "Apri un nuovo thread in T3 Code. Gli strumenti di DougBot ci sono già."
       },
       "copilotIdes": {
         "config": "Nelle impostazioni di GitHub Copilot dell'IDE, apri <code>mcp.json</code> e incolla:"

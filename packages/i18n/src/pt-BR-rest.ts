@@ -18408,6 +18408,7 @@ export const ptBRRest = {
     server: "Endereço do servidor",
     serverHelp: "Cole no app que vai se conectar.",
     serverCopied: "Endereço copiado",
+    quick: "Passo a passo do seu app",
     empty: "Conecte o Claude ou outro app e peça tarefas aos agentes sem sair dele.",
     emptyTitle: "Chame seus agentes de onde você já trabalha",
     connected: "Conectados",
@@ -18548,6 +18549,14 @@ export const ptBRRest = {
       },
       codex: {
         step: "Rode no terminal. O Codex abre a página para você entrar:",
+      },
+      /** T3 Code runs Claude Code and Codex, and their threads use the MCP servers those CLIs have on its computer. */
+      t3code: {
+        lead: "O T3 Code usa os servidores MCP do Claude Code e do Codex do computador onde ele roda. Adicione o DougBot neles, no terminal desse computador.",
+        claude: "Para as conversas com o Claude, rode:",
+        signIn: "Depois abra o <code>claude</code>, digite <code>/mcp</code>, escolha doug e Authenticate.",
+        codex: "Para as conversas com o Codex, rode o comando abaixo. O Codex abre a página para você entrar:",
+        thread: "Abra uma conversa nova no T3 Code. As ferramentas do DougBot já estão nela.",
       },
       copilotIdes: {
         config: "Nas configurações do GitHub Copilot no IDE, abra o <code>mcp.json</code> e cole:",

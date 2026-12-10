@@ -20577,6 +20577,7 @@
     "server": "Sunucu adresi",
     "serverHelp": "Bağladığınız uygulamaya yapıştırın.",
     "serverCopied": "Adres kopyalandı",
+    "quick": "Uygulamanız için adımlar",
     "empty": "Claude'u veya başka bir uygulamayı bağlayın, oradan çıkmadan ajanlardan görev isteyin.",
     "emptyTitle": "Ajanlarınıza zaten çalıştığınız yerden ulaşın",
     "connected": "Bağlı",
@@ -20712,6 +20713,13 @@
       },
       "codex": {
         "step": "Terminalde çalıştırın. Codex, giriş yapmanız için sayfayı açar:"
+      },
+      "t3code": {
+        "lead": "T3 Code, çalıştığı bilgisayardaki Claude Code ve Codex'in MCP sunucularını kullanır. DougBot'u o bilgisayarın terminalinde bunlara ekleyin.",
+        "claude": "Claude ile yazışmalar için çalıştırın:",
+        "signIn": "Sonra <code>claude</code>'u açın, <code>/mcp</code> yazın, doug'u seçin ve Authenticate'e tıklayın.",
+        "codex": "Codex ile yazışmalar için bunu çalıştırın. Codex, giriş yapmanız için sayfayı açar:",
+        "thread": "T3 Code'da yeni bir yazışma başlatın. DougBot'un araçları zaten orada."
       },
       "copilotIdes": {
         "config": "IDE'deki GitHub Copilot ayarlarında <code>mcp.json</code> dosyasını açıp yapıştırın:"

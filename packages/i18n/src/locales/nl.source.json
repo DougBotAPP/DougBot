@@ -50194,6 +50194,9 @@
   "apps.serverCopied": {
     "value": "Address copied"
   },
+  "apps.quick": {
+    "value": "Steps for your app"
+  },
   "apps.empty": {
     "value": "Connect Claude or another app and ask agents for tasks without leaving it."
   },
@@ -50508,6 +50511,21 @@
   },
   "apps.dialog.codex.step": {
     "value": "Run in the terminal. Codex opens the page for you to sign in:"
+  },
+  "apps.dialog.t3code.lead": {
+    "value": "T3 Code uses the MCP servers of Claude Code and Codex on the computer it runs on. Add DougBot to them in that computer's terminal."
+  },
+  "apps.dialog.t3code.claude": {
+    "value": "For threads with Claude, run:"
+  },
+  "apps.dialog.t3code.signIn": {
+    "value": "Then open <code>claude</code>, type <code>/mcp</code>, pick doug and Authenticate."
+  },
+  "apps.dialog.t3code.codex": {
+    "value": "For threads with Codex, run this. Codex opens the page for you to sign in:"
+  },
+  "apps.dialog.t3code.thread": {
+    "value": "Start a new thread in T3 Code. DougBot's tools are already in it."
   },
   "apps.dialog.copilotIdes.config": {
     "value": "In the IDE's GitHub Copilot settings, open <code>mcp.json</code> and paste:"
