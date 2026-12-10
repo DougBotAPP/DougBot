@@ -200,7 +200,8 @@ export function listingSummary(row: typeof marketplaceListings.$inferSelect): Ma
 
 function feedViewOf(row: typeof marketplaceListings.$inferSelect): MarketplaceFeedSubmissionView | null {
   const sent = row.feedSubmission;
-  if (!sent) return null;
+  // A link alone isn't a catalog submission: the listing reads as never sent.
+  if (!sent || sent.unlisted) return null;
   return { state: sent.state, version: sent.version, note: sent.note, sentAt: sent.sentAt };
 }
 
@@ -258,7 +259,12 @@ export async function listMarketplaceCatalog(
       .from(agentSkills)
       .where(and(eq(agentSkills.orgId, orgId), eq(agentSkills.enabled, true))),
     // The catalog over the internet, as this server last read it (docs/adr/doug-0151-marketplace-feed.md).
-    db.select().from(marketplaceFeedRemote).orderBy(desc(marketplaceFeedRemote.publishedAt)),
+    // What came through a link alone (doug-0151 addendum 2026-12-10) isn't in the catalog.
+    db
+      .select()
+      .from(marketplaceFeedRemote)
+      .where(eq(marketplaceFeedRemote.unlisted, false))
+      .orderBy(desc(marketplaceFeedRemote.publishedAt)),
   ]);
 
   const publicKeys = [

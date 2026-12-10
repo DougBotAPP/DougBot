@@ -22,6 +22,7 @@ import type { RouteTimings } from "./http/route-timings";
 import { previewLine, withSharedPreview } from "./http/shared-page";
 import { createPrecompressedStatic } from "./http/static-assets";
 import { createLogger, type Logger, loggedPath } from "./logger";
+import { marketplaceFeedSourceOf } from "./marketplace-feed";
 import { directPushSenders, relayServeSender } from "./push-senders";
 import { accessRoutes } from "./routes/app/access";
 import { accountRoutes } from "./routes/app/account";
@@ -763,13 +764,17 @@ export function createApp(options: AppOptions) {
     // A shared bot's or skill's link (docs/adr/doug-0114-marketplace-bots-skills.md, addendum 2026-12-10): the app's page
     // with the item's title and description where a chat app reads its preview. Anything amiss is the plain page.
     if (options.services) {
-      const { db, config, adapters } = options.services;
+      const { db, config, adapters, extras } = options.services;
       const indexFile = join(options.webDir, "index.html");
       app.get("/s/:shareId", async (c, next) => {
         const ip = requestLimitIp(c.req.raw.headers, config.TRUSTED_PROXIES);
         if (!(await adapters.rateLimiter.consume(`marketplace-share:${ip}`, SHARED_ITEM_PER_IP)).allowed) return next();
         const shareId = c.req.param("shareId");
-        const [item, file] = [await sharedMarketplaceItem(db, shareId).catch(() => null), Bun.file(indexFile)];
+        const feed = marketplaceFeedSourceOf(config, extras?.marketplaceFeedFetch);
+        const [item, file] = [
+          await sharedMarketplaceItem({ db, feed }, shareId).catch(() => null),
+          Bun.file(indexFile),
+        ];
         if (!item || !(await file.exists())) return next();
         const html = withSharedPreview(await file.text(), {
           title: item.authorName ? `${item.name} · ${item.authorName}` : item.name,

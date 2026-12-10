@@ -68,6 +68,8 @@ export interface MarketplaceApi {
   unshareListing(orgId: string, listingId: string): Promise<void>;
   /** The shared item a link names; no session needed. */
   shared(shareId: string): Promise<SharedMarketplaceItem>;
+  /** Reports what a link shows; no session needed. */
+  reportShared(shareId: string): Promise<void>;
   importShared(
     orgId: string,
     shareId: string,
@@ -127,6 +129,7 @@ export function createMarketplaceApi(request: Requester): MarketplaceApi {
     unshareListing: (orgId, listingId) =>
       request<void>(`${base(orgId)}/listings/${enc(listingId)}/share`, { method: "DELETE" }),
     shared: (shareId) => request<SharedMarketplaceItem>(`/api/app/marketplace-share/${enc(shareId)}`),
+    reportShared: (shareId) => request<void>(`/api/app/marketplace-share/${enc(shareId)}/report`, { json: {} }),
     importShared: (orgId, shareId, input = {}) =>
       request<ImportSharedMarketplaceItemResult>(`${base(orgId)}/shared/${enc(shareId)}/import`, { json: input }),
   };

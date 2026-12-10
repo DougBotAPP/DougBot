@@ -73,3 +73,45 @@ test("a link that no longer works says so", async () => {
   await settle(8);
   expect(screen().getByRole("heading", { level: 1, name: "Este link não funciona mais" })).toBeTruthy();
 });
+
+test("opens the same link on the person's own server, remembered next time, and reports it", async () => {
+  const api = createFakeApi(seedState());
+  const fake = fakeMarketplaceOf.get(api) as FakeMarketplace;
+  const reported: string[] = [];
+  fake.client.shared = async () => item;
+  fake.client.reportShared = async (shareId) => {
+    reported.push(shareId);
+  };
+  const went: string[] = [];
+  const assign = window.location.assign;
+  Object.defineProperty(window.location, "assign", { configurable: true, value: (to: string) => went.push(to) });
+  try {
+    await renderApp(`/s/${SHARE_ID}`, { api });
+    await settle(8);
+    fireEvent.click(screen().getByRole("button", { name: "Seu DougBot está em outro servidor?" }));
+    await settle(2);
+    const field = screen().getByLabelText("Endereço do seu servidor");
+    fireEvent.change(field, { target: { value: "not an address" } });
+    fireEvent.click(screen().getByRole("button", { name: "Abrir lá" }));
+    await settle(2);
+    expect(screen().getByRole("alert").textContent).toContain("dougbot.suaempresa.com");
+    fireEvent.change(field, { target: { value: "dougbot.acme.com.br/qualquer" } });
+    fireEvent.click(screen().getByRole("button", { name: "Abrir lá" }));
+    await settle(2);
+    expect(went).toEqual([`https://dougbot.acme.com.br/s/${SHARE_ID}`]);
+    expect(localStorage.getItem("dougbot.share.server")).toBe("https://dougbot.acme.com.br");
+
+    fireEvent.click(screen().getByRole("button", { name: "Denunciar" }));
+    await settle(4);
+    expect(reported).toEqual([SHARE_ID]);
+    expect(screen().getByText("Obrigado. Este link vai ser analisado.")).toBeTruthy();
+
+    // The next link offers that server first.
+    cleanup();
+    await renderApp(`/s/${SHARE_ID}`, { api });
+    await settle(8);
+    expect(screen().getByRole("button", { name: "Abrir em dougbot.acme.com.br" })).toBeTruthy();
+  } finally {
+    Object.defineProperty(window.location, "assign", { configurable: true, value: assign });
+  }
+});

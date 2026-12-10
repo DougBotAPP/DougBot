@@ -7,19 +7,21 @@ import {
   listMarketplaceCatalog,
   MARKETPLACE_CATEGORIES,
   type MarketplaceDeps,
+  type MarketplaceShare as MarketplaceShareResult,
   NotFoundError,
   OPERATION_PROJECT_MAX,
   previewBotPublish,
   publishBotToMarketplace,
   publishMarketplaceListingVersion,
   publishSkillToMarketplace,
+  reportSharedItem,
   SHARE_ID_PATTERN,
   setMarketplaceAgentAutoUpdate,
   setMarketplaceSkillAutoUpdate,
+  shareAddress,
   sharedMarketplaceItem,
   shareMarketplaceListing,
   shareMarketplaceSource,
-  shareUrl,
   submitListingToFeed,
   syncMarketplaceAgent,
   syncMarketplaceSkill,
@@ -397,6 +399,9 @@ const SharedMarketplaceItem = z
 
 const ShareParams = z.object({ shareId: z.string().regex(SHARE_ID_PATTERN) });
 
+/** Reports from one address: a few, so nobody takes a link down by flooding its operator. */
+const SHARE_REPORTS_PER_IP = { limit: 10, windowMs: 60 * 60_000 };
+
 /** Opening a shared bot's or skill's page, per address: generous for a person, a wall for a scraper. */
 export const SHARED_ITEM_PER_IP = { limit: 120, windowMs: 60_000 };
 
@@ -726,7 +731,9 @@ export function marketplaceRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const { orgId, listingId } = c.req.valid("param");
-      const sent = await submitListingToFeed({ db }, feedSource, c.get("user").id, orgId, listingId);
+      const sent = await submitListingToFeed({ db }, feedSource, c.get("user").id, orgId, listingId, new Date(), {
+        unlisted: false,
+      });
       return c.json({ state: sent.state, version: sent.version, note: sent.note, sentAt: sent.sentAt }, 200);
     },
   );
@@ -857,9 +864,13 @@ export function marketplaceRoutes(deps: AppDeps) {
   );
 
   // A listing's public link (docs/adr/doug-0114-marketplace-bots-skills.md, addendum 2026-12-10).
-  const shareOf = (share: { listingId: string; kind: "bot" | "skill"; shareId: string }) => ({
-    ...share,
-    url: shareUrl(deps.config.PUBLIC_URL, share.shareId),
+  // Where the server reads the Marketplace feed, links live on the feed's site, for every server (doug-0151 addendum).
+  const shareDeps = { db, feed: feedSource };
+  const shareOf = (share: MarketplaceShareResult) => ({
+    listingId: share.listingId,
+    kind: share.kind,
+    shareId: share.shareId,
+    url: shareAddress(share, deps.config.PUBLIC_URL, feedSource),
   });
 
   app.openapi(
@@ -878,9 +889,32 @@ export function marketplaceRoutes(deps: AppDeps) {
       if (!(await deps.adapters.rateLimiter.consume(`marketplace-share:${ip}`, SHARED_ITEM_PER_IP)).allowed) {
         throw new TooManyError("Too many requests");
       }
-      const item = await sharedMarketplaceItem(db, c.req.valid("param").shareId);
+      const item = await sharedMarketplaceItem(shareDeps, c.req.valid("param").shareId);
       if (!item) throw new NotFoundError("This link no longer works", "marketplace.share_gone");
       return c.json(item, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/marketplace-share/{shareId}/report",
+      tags,
+      summary: "Report what a shared link shows",
+      description:
+        "No session. A link on the Marketplace feed's site goes to its operator, who can take it down; one of this server's own goes to its workspace's audit log.",
+      request: { params: ShareParams },
+      responses: { 204: noContent[204], ...errors },
+    }),
+    async (c) => {
+      const ip = requestLimitIp(c.req.raw.headers, deps.config.TRUSTED_PROXIES);
+      if (!(await deps.adapters.rateLimiter.consume(`marketplace-share-report:${ip}`, SHARE_REPORTS_PER_IP)).allowed) {
+        throw new TooManyError("Too many requests");
+      }
+      if (!(await reportSharedItem(shareDeps, c.req.valid("param").shareId))) {
+        throw new NotFoundError("This link no longer works", "marketplace.share_gone");
+      }
+      return c.body(null, 204);
     },
   );
 
@@ -898,7 +932,7 @@ export function marketplaceRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const { orgId, listingId } = c.req.valid("param");
-      return c.json(shareOf(await shareMarketplaceListing(db, c.get("user").id, orgId, listingId)), 200);
+      return c.json(shareOf(await shareMarketplaceListing(shareDeps, c.get("user").id, orgId, listingId)), 200);
     },
   );
 
@@ -914,7 +948,7 @@ export function marketplaceRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const { orgId, listingId } = c.req.valid("param");
-      await unshareMarketplaceListing(db, c.get("user").id, orgId, listingId);
+      await unshareMarketplaceListing(shareDeps, c.get("user").id, orgId, listingId);
       return c.body(null, 204);
     },
   );
@@ -936,7 +970,10 @@ export function marketplaceRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const { orgId } = c.req.valid("param");
-      return c.json(shareOf(await shareMarketplaceSource(db, c.get("user").id, orgId, c.req.valid("json"))), 200);
+      return c.json(
+        shareOf(await shareMarketplaceSource(shareDeps, c.get("user").id, orgId, c.req.valid("json"))),
+        200,
+      );
     },
   );
 
@@ -982,6 +1019,7 @@ export function marketplaceRoutes(deps: AppDeps) {
         orgId,
         shareId,
         c.req.valid("json"),
+        feedSource,
       );
       return c.json(
         added.kind === "bot"

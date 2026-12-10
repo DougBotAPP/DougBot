@@ -282,6 +282,14 @@ const en = {
     gone: "This link no longer works",
     goneHint: "Whoever shared it may have stopped sharing. Ask them for a new link.",
     loading: "Opening…",
+    otherServer: "Is your DougBot on another server?",
+    serverAddress: "Your server's address",
+    serverPlaceholder: "dougbot.yourcompany.com",
+    openThere: "Open there",
+    openOn: (host: string) => `Open on ${host}`,
+    serverInvalid: "Write an address like dougbot.yourcompany.com.",
+    report: "Report",
+    reported: "Thanks. This link will be reviewed.",
   },
   errors: {
     "marketplace_feed.off": "This server reads no shared Marketplace.",
@@ -294,6 +302,7 @@ const en = {
     "marketplace.not_installed": "This item is not linked to a Marketplace origin.",
     "marketplace.source_missing": "No source bot or skill is linked to publish a new version.",
     "marketplace.share_gone": "This link no longer works.",
+    "marketplace.share_kind": "This link names nothing that can be added.",
   } as Record<string, string>,
 };
 
@@ -571,6 +580,14 @@ const ptBR: typeof en = {
     gone: "Este link não funciona mais",
     goneHint: "Quem compartilhou pode ter parado de compartilhar. Peça um link novo.",
     loading: "Abrindo…",
+    otherServer: "Seu DougBot está em outro servidor?",
+    serverAddress: "Endereço do seu servidor",
+    serverPlaceholder: "dougbot.suaempresa.com",
+    openThere: "Abrir lá",
+    openOn: (host) => `Abrir em ${host}`,
+    serverInvalid: "Escreva um endereço como dougbot.suaempresa.com.",
+    report: "Denunciar",
+    reported: "Obrigado. Este link vai ser analisado.",
   },
   errors: {
     "marketplace_feed.off": "Este servidor não lê o Marketplace compartilhado.",
@@ -583,6 +600,7 @@ const ptBR: typeof en = {
     "marketplace.not_installed": "Este item não veio do Marketplace.",
     "marketplace.source_missing": "Nenhum bot ou skill de origem está vinculado para publicar uma nova versão.",
     "marketplace.share_gone": "Este link não funciona mais.",
+    "marketplace.share_kind": "Este link não aponta para nada que dê para adicionar.",
   },
 };
 

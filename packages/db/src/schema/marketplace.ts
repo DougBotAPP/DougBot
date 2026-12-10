@@ -58,6 +58,10 @@ export interface MarketplaceFeedSubmissionState {
   note: string | null;
   sentAt: string;
   checkedAt: string;
+  /** Sent for the listing's public link alone, not the catalog (doug-0151 addendum 2026-12-10). */
+  unlisted?: boolean;
+  /** The link's id on the feed's site, once it has one. */
+  shareId?: string | null;
 }
 
 export const marketplaceListings = pgTable(

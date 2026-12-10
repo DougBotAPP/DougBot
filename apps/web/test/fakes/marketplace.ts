@@ -732,6 +732,9 @@ export function createFakeMarketplace(
     importShared: async () => {
       throw new ApiError(404, "marketplace.share_gone", "This link no longer works");
     },
+    reportShared: async () => {
+      throw new ApiError(404, "marketplace.share_gone", "This link no longer works");
+    },
   };
   const fake: FakeMarketplace = { client, bots, skills, operations: [] };
   return fake;

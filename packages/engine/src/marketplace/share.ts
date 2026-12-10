@@ -4,6 +4,15 @@ import { actingFor } from "../audit-chain";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { can, requirePermission } from "../organizations";
 import { openOrg } from "../standing";
+import { FeedError, feedItemKey, type MarketplaceFeedItem } from "./feed";
+import {
+  fetchSharedFeedItem,
+  keepSharedFeedItem,
+  type MarketplaceFeedSource,
+  reportSharedFeedItem,
+  submitListingToFeed,
+  withdrawSharedFeedItem,
+} from "./feed-client";
 import { botReleaseHash, skillReleaseHash } from "./parts";
 import {
   collectPublishableBotSnapshot,
@@ -28,28 +37,44 @@ import type {
 
 /**
  * A bot's or a skill's public link (docs/adr/doug-0114-marketplace-bots-skills.md, addendum 2026-12-10): a Marketplace
- * listing given a `share_id` shows at `<PUBLIC_URL>/s/<shareId>` to anyone, signed in or not, and any signed-in person
- * adds it to a workspace of theirs through the same import as the Marketplace's. What the link shows is the listing's
- * snapshot, the same checked one publishing made (no private memory, no personal or house skill, nothing secret-like).
+ * listing given a `share_id` shows at `/s/<shareId>` to anyone, signed in or not, and any signed-in person adds it to a
+ * workspace of theirs through the same import as the Marketplace's. What the link shows is the listing's snapshot, the
+ * same checked one publishing made (no private memory, no personal or house skill, nothing secret-like).
+ *
+ * Where this server reads the Marketplace feed, the link lives on the feed's site (DougBot's own, for every server, Cloud
+ * or self-hosted): the listing goes there as an unlisted item with the same id (docs/adr/doug-0151-marketplace-feed.md,
+ * addendum 2026-12-10), and any server resolves `/s/<shareId>` from its own listings first, then through the feed. With
+ * no feed, or the feed out of reach, the link is this server's own.
  */
 
 const { marketplaceInstalls, marketplaceListings, organizations, skills } = schema;
 
-/** A link's id: 16 random bytes in base64url, 22 characters. */
-export const SHARE_ID_PATTERN = /^[A-Za-z0-9_-]{22}$/;
+import { newShareId, SHARE_ID_PATTERN, shareUrl } from "./share-id";
 
-export function newShareId(): string {
-  return Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url");
-}
-
-export function shareUrl(publicUrl: string, shareId: string): string {
-  return `${publicUrl.replace(/\/+$/, "")}/s/${shareId}`;
-}
+export { newShareId, SHARE_ID_PATTERN, shareUrl } from "./share-id";
 
 export interface MarketplaceShare {
   listingId: string;
   kind: "bot" | "skill";
   shareId: string;
+  /** `feed`: the link is on the feed's site; `here`: on this server only. */
+  host: "feed" | "here";
+}
+
+/** What links reach besides the database: the Marketplace feed this server reads, if any. */
+export interface ShareDeps {
+  db: Database;
+  feed?: MarketplaceFeedSource | null;
+}
+
+/** A link's address: on the feed's site when it is there, else this server's. */
+export function shareAddress(
+  share: Pick<MarketplaceShare, "shareId" | "host">,
+  publicUrl: string,
+  feed: MarketplaceFeedSource | null | undefined,
+): string {
+  const origin = share.host === "feed" && feed?.kind === "remote" ? feed.url : publicUrl;
+  return shareUrl(origin, share.shareId);
 }
 
 type ListingRow = typeof marketplaceListings.$inferSelect;
@@ -68,16 +93,52 @@ async function ownListing(db: Database, actorId: string, orgId: string, listingI
   return listing;
 }
 
-/** Gives a listing of `orgId` its public link, or returns the one it has. The publisher or an agent manager. */
+/** Whether the listing's link is already on the feed's site, at its current version. */
+function onFeedNow(listing: ListingRow): boolean {
+  const sent = listing.feedSubmission;
+  return Boolean(
+    listing.shareId &&
+      sent?.shareId === listing.shareId &&
+      sent.state === "approved" &&
+      sent.version === listing.version,
+  );
+}
+
+/**
+ * Gives a listing of `orgId` its public link, or returns the one it has. The publisher or an agent manager. Where the
+ * server reads the feed, the link goes there (an unlisted item, public, no reviewer: refused only by the feed's own
+ * checks); the feed out of reach, the link stays this server's own until the next "Copiar link".
+ */
 export async function shareMarketplaceListing(
-  db: Database,
+  deps: ShareDeps,
   actorId: string,
   orgId: string,
   listingId: string,
 ): Promise<MarketplaceShare> {
+  const { db } = deps;
   const listing = await ownListing(db, actorId, orgId, listingId);
-  if (listing.shareId) return { listingId: listing.id, kind: listing.kind, shareId: listing.shareId };
-  const shareId = newShareId();
+  const base = { listingId: listing.id, kind: listing.kind };
+  if (listing.shareId && onFeedNow(listing)) return { ...base, shareId: listing.shareId, host: "feed" };
+
+  let shareId = listing.shareId ?? newShareId();
+  let host: MarketplaceShare["host"] = "here";
+  if (deps.feed) {
+    try {
+      const sent = await submitListingToFeed({ db }, deps.feed, actorId, orgId, listing.id, new Date(), {
+        unlisted: true,
+        shareId,
+      });
+      if (sent.state === "approved" && sent.shareId) {
+        shareId = sent.shareId;
+        host = "feed";
+      }
+    } catch (error) {
+      // Out of reach: this server's own link for now. Anything else (a refusal) is the person's to see.
+      if (!(error instanceof ValidationError && error.code === "marketplace_feed.unreachable")) throw error;
+    }
+  }
+  if (listing.shareId === shareId) return { ...base, shareId, host };
+
   const [updated] = await db
     .update(marketplaceListings)
     .set({ shareId, updatedAt: new Date() })
@@ -89,23 +150,31 @@ export async function shareMarketplaceListing(
     ...actingFor(actorId),
     action: "marketplace.shared",
     target: { type: "marketplace_listing", id: listing.id },
-    details: { kind: listing.kind, slug: listing.slug },
+    details: { kind: listing.kind, slug: listing.slug, host },
   });
-  return { listingId: listing.id, kind: listing.kind, shareId: updated.shareId };
+  return { ...base, shareId: updated.shareId, host };
 }
 
-/** Ends a listing's public link: the address stops answering, and what was added through it stops getting updates. */
+/**
+ * Ends a listing's public link: the address stops answering (on the feed's site too, where it is a link alone), and
+ * what was added through it stops getting updates.
+ */
 export async function unshareMarketplaceListing(
-  db: Database,
+  deps: ShareDeps,
   actorId: string,
   orgId: string,
   listingId: string,
 ): Promise<void> {
+  const { db } = deps;
   const listing = await ownListing(db, actorId, orgId, listingId);
   if (!listing.shareId) return;
+  const linkAlone = listing.feedSubmission?.unlisted === true;
+  if (linkAlone && listing.feedKey && deps.feed) {
+    await withdrawSharedFeedItem(db, deps.feed, listing.feedKey);
+  }
   await db
     .update(marketplaceListings)
-    .set({ shareId: null, updatedAt: new Date() })
+    .set({ shareId: null, updatedAt: new Date(), ...(linkAlone ? { feedSubmission: null } : {}) })
     .where(and(eq(marketplaceListings.id, listing.id), eq(marketplaceListings.orgId, orgId)));
   await recordAudit(db, {
     orgId,
@@ -123,11 +192,12 @@ export async function unshareMarketplaceListing(
  * secret-like is refused before any link exists.
  */
 export async function shareMarketplaceSource(
-  db: Database,
+  deps: ShareDeps,
   actorId: string,
   orgId: string,
   source: { agentId: string } | { skillId: string },
 ): Promise<MarketplaceShare> {
+  const { db } = deps;
   const membership = await requirePermission(db, actorId, orgId, "read");
   const kind = "agentId" in source ? "bot" : "skill";
   const sourceId = "agentId" in source ? source.agentId : source.skillId;
@@ -175,7 +245,7 @@ export async function shareMarketplaceSource(
       );
     }
   }
-  return shareMarketplaceListing(db, actorId, orgId, listingId);
+  return shareMarketplaceListing(deps, actorId, orgId, listingId);
 }
 
 /** What publishing the listing's bot or skill again would release now, to tell whether the link would be stale. */
@@ -236,14 +306,85 @@ async function sharedListing(db: Database, shareId: string): Promise<ListingRow 
   return row?.listing ?? null;
 }
 
-export async function sharedMarketplaceItem(db: Database, shareId: string): Promise<SharedMarketplaceItem | null> {
+type SharedBase = Omit<SharedMarketplaceItem, "bot" | "skill">;
+
+function sharedItemOf(
+  base: SharedBase,
+  kind: "bot" | "skill",
+  payload: ListingRow["payload"],
+): SharedMarketplaceItem | null {
+  if (kind === "bot" && isBotPayload(payload)) {
+    return {
+      ...base,
+      bot: {
+        handle: payload.handle,
+        role: payload.role,
+        instructions: payload.instructions,
+        appearance: payload.appearance,
+        skills: payload.skills.map((s) => ({ slug: s.slug, name: s.name, description: s.description })),
+        knowledgeCount: payload.knowledge.length,
+      },
+      skill: null,
+    };
+  }
+  if (kind === "skill" && isSkillPayload(payload)) {
+    return { ...base, bot: null, skill: { slug: payload.slug, description: payload.description, body: payload.body } };
+  }
+  return null;
+}
+
+/** The item a link names through the feed, null when the feed has none or can't be read now. */
+async function feedShared(deps: ShareDeps, shareId: string) {
+  if (!deps.feed) return null;
+  try {
+    return await fetchSharedFeedItem(deps.db, deps.feed, shareId);
+  } catch (error) {
+    if (error instanceof FeedError) return null;
+    throw error;
+  }
+}
+
+function feedBase(shareId: string, item: MarketplaceFeedItem, installCount: number): SharedBase {
+  return {
+    shareId,
+    kind: item.kind,
+    name: item.name,
+    summary: item.summary,
+    description: item.description,
+    category: item.category,
+    tags: item.tags,
+    authorName: item.authorName,
+    version: item.version,
+    installCount,
+    updatedAt: item.publishedAt,
+  };
+}
+
+/**
+ * What a link shows: one of this server's listings first (while its workspace is open), else the feed's item of that
+ * id (DougBot's site keeps every server's links). Null for a link that is wrong, ended or out of reach now.
+ */
+export async function sharedMarketplaceItem(deps: ShareDeps, shareId: string): Promise<SharedMarketplaceItem | null> {
+  const { db } = deps;
   const listing = await sharedListing(db, shareId);
-  if (!listing) return null;
+  if (!listing) {
+    const shared = SHARE_ID_PATTERN.test(shareId) ? await feedShared(deps, shareId) : null;
+    if (!shared) return null;
+    const [installs] = await db
+      .select({ n: count() })
+      .from(marketplaceInstalls)
+      .where(eq(marketplaceInstalls.itemKey, feedItemKey(shared.item.id)));
+    return sharedItemOf(
+      feedBase(shareId, shared.item, Number(installs?.n ?? 0)),
+      shared.item.kind,
+      shared.item.payload,
+    );
+  }
   const [installs] = await db
     .select({ n: count() })
     .from(marketplaceInstalls)
     .where(eq(marketplaceInstalls.listingId, listing.id));
-  const base = {
+  const base: SharedBase = {
     shareId,
     kind: listing.kind,
     name: listing.name,
@@ -256,26 +397,28 @@ export async function sharedMarketplaceItem(db: Database, shareId: string): Prom
     installCount: Math.max(listing.installCount, Number(installs?.n ?? 0)),
     updatedAt: listing.updatedAt.toISOString(),
   };
-  if (listing.kind === "bot" && isBotPayload(listing.payload)) {
-    const p = listing.payload;
-    return {
-      ...base,
-      bot: {
-        handle: p.handle,
-        role: p.role,
-        instructions: p.instructions,
-        appearance: p.appearance,
-        skills: p.skills.map((s) => ({ slug: s.slug, name: s.name, description: s.description })),
-        knowledgeCount: p.knowledge.length,
-      },
-      skill: null,
-    };
+  return sharedItemOf(base, listing.kind, listing.payload);
+}
+
+/**
+ * Somebody reported what a link shows. A feed item goes to the feed's operator, who withdraws it; one of this server's
+ * own listings goes to its workspace's audit log. False: no such link.
+ */
+export async function reportSharedItem(deps: ShareDeps, shareId: string): Promise<boolean> {
+  const { db } = deps;
+  const listing = await sharedListing(db, shareId);
+  if (listing && listing.feedSubmission?.shareId !== shareId) {
+    await recordAudit(db, {
+      orgId: listing.orgId,
+      actor: { type: "system", id: "marketplace.share_report" },
+      action: "marketplace.share_reported",
+      target: { type: "marketplace_listing", id: listing.id },
+      details: { kind: listing.kind, slug: listing.slug },
+    });
+    return true;
   }
-  if (listing.kind === "skill" && isSkillPayload(listing.payload)) {
-    const p = listing.payload;
-    return { ...base, bot: null, skill: { slug: p.slug, description: p.description, body: p.body } };
-  }
-  return null;
+  if (!deps.feed || !SHARE_ID_PATTERN.test(shareId)) return Boolean(listing);
+  return (await reportSharedFeedItem(db, deps.feed, shareId)) || Boolean(listing);
 }
 
 export type ImportSharedResult =
@@ -292,11 +435,36 @@ export async function importSharedMarketplaceItem(
   orgId: string,
   shareId: string,
   input: Omit<ImportMarketplaceBotInput, "shareId"> & Omit<ImportMarketplaceSkillInput, "shareId"> = {},
+  feed?: MarketplaceFeedSource | null,
 ): Promise<ImportSharedResult> {
   const listing = await sharedListing(deps.db, shareId);
-  if (!listing) throw new NotFoundError("This link no longer works");
-  const itemId = listingItemId(listing.id);
-  if (listing.kind === "bot") {
+  let itemId: string;
+  let kind: "bot" | "skill";
+  let reach: string | undefined;
+  if (listing) {
+    itemId = listingItemId(listing.id);
+    kind = listing.kind;
+    reach = shareId;
+  } else {
+    // Another server's link, through the feed: kept here as a feed item, so it updates like one.
+    let shared: Awaited<ReturnType<typeof fetchSharedFeedItem>> = null;
+    if (feed && SHARE_ID_PATTERN.test(shareId)) {
+      try {
+        shared = await fetchSharedFeedItem(deps.db, feed, shareId);
+      } catch (error) {
+        if (!(error instanceof FeedError)) throw error;
+        throw new ValidationError(
+          "The Marketplace couldn't be reached: try again later",
+          "marketplace_feed.unreachable",
+        );
+      }
+    }
+    if (!shared) throw new NotFoundError("This link no longer works", "marketplace.share_gone");
+    await keepSharedFeedItem(deps.db, shared, shareId);
+    itemId = feedItemKey(shared.item.id);
+    kind = shared.item.kind;
+  }
+  if (kind === "bot") {
     const { name, handle, includeSkills, includeKnowledge, autoUpdate, locale } = input;
     const result = await importMarketplaceBot(deps, actorId, orgId, itemId, {
       name,
@@ -305,18 +473,18 @@ export async function importSharedMarketplaceItem(
       includeKnowledge,
       autoUpdate,
       locale,
-      shareId,
+      shareId: reach,
     });
     return { kind: "bot", result };
   }
-  if (listing.kind === "skill") {
+  if (kind === "skill") {
     const { agentIds, personal, autoUpdate, locale } = input;
     const result = await importMarketplaceSkill(deps, actorId, orgId, itemId, {
       agentIds,
       personal,
       autoUpdate,
       locale,
-      shareId,
+      shareId: reach,
     });
     return { kind: "skill", result };
   }

@@ -284,6 +284,12 @@ export function useUnshareMarketplace(orgId: string) {
   });
 }
 
+/** Reports what a shared link shows, to whoever can take it down. */
+export function useReportSharedMarketplace() {
+  const api = useApi();
+  return useMutation({ mutationFn: (shareId: string) => api.marketplace.reportShared(shareId) });
+}
+
 /** Adds a shared bot or skill to one of the person's workspaces. */
 export function useImportSharedMarketplace() {
   const api = useApi();

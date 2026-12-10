@@ -1,10 +1,15 @@
 import type { SharedMarketplaceItem } from "@dougbot/client";
-import { useImportSharedMarketplace, useMe, useSharedMarketplaceItem } from "@dougbot/client";
+import {
+  useImportSharedMarketplace,
+  useMe,
+  useReportSharedMarketplace,
+  useSharedMarketplaceItem,
+} from "@dougbot/client";
 import { signInPath } from "@dougbot/client/lib/guards";
 import { can } from "@dougbot/client/lib/permissions";
-import { Button, Icon, PixelSpinner, Select } from "@dougbot/ui";
+import { Button, Icon, Input, PixelSpinner, Select } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { AuthShell } from "@/components/AuthLayout";
@@ -21,10 +26,36 @@ const foldedText = (text: string) => {
   return `${(space > FOLDED_CHARS * 0.6 ? cut.slice(0, space) : cut).replace(/[\s.,;:!?-]+$/, "")}…`;
 };
 
+/** Where "Abrir lá" remembers the person's own server, for the next link (a convenience: nothing breaks without it). */
+const SERVER_KEY = "dougbot.share.server";
+
+function rememberedServer(): string | null {
+  try {
+    return localStorage.getItem(SERVER_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** A typed server address as an origin (`https://` unless said), or null for one that isn't an address. */
+export function serverOrigin(typed: string): string | null {
+  const text = typed.trim();
+  if (!text || /\s/.test(text)) return null;
+  try {
+    const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+    if (!url.hostname.includes(".") && url.hostname !== "localhost") return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * A shared bot's or skill's page (docs/adr/doug-0114-marketplace-bots-skills.md, addendum 2026-12-10): what the link
  * names, readable by anyone, and "Adicionar ao meu workspace" for whoever is signed in. Someone who isn't signs in or
- * creates an account and comes back here.
+ * creates an account and comes back here; someone whose DougBot is another server opens the same link there (links
+ * live on DougBot's site for every server, docs/adr/doug-0151-marketplace-feed.md, addendum 2026-12-10).
  */
 export function SharedItemPage({ shareId }: { shareId: string }) {
   const w = useMarketplaceWords().share;
@@ -114,6 +145,8 @@ function SharedItem({ item }: { item: SharedMarketplaceItem }) {
 
       <p className="share__trust">{w.trust}</p>
       <AddShared item={item} />
+      <OtherServer shareId={item.shareId} />
+      <ReportShared shareId={item.shareId} />
     </article>
   );
 }
@@ -188,5 +221,98 @@ function AddShared({ item }: { item: SharedMarketplaceItem }) {
         </p>
       )}
     </div>
+  );
+}
+
+/** "Seu DougBot está em outro servidor?": the same link opened on the person's own server, remembered for next time. */
+function OtherServer({ shareId }: { shareId: string }) {
+  const w = useMarketplaceWords().share;
+  const [kept] = useState(() => {
+    const origin = rememberedServer();
+    return origin && serverOrigin(origin) === origin && origin !== window.location.origin ? origin : null;
+  });
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [invalid, setInvalid] = useState(false);
+  const go = (origin: string) => {
+    try {
+      localStorage.setItem(SERVER_KEY, origin);
+    } catch {
+      // Remembered next time only where the browser lets it.
+    }
+    window.location.assign(`${origin}/s/${shareId}`);
+  };
+
+  if (kept && !open) {
+    return (
+      <div className="share__other">
+        <Button size="lg" block onClick={() => go(kept)}>
+          {w.openOn(new URL(kept).host)}
+        </Button>
+        <button type="button" className="share__more ac-link" onClick={() => setOpen(true)}>
+          {w.otherServer}
+        </button>
+      </div>
+    );
+  }
+  if (!open) {
+    return (
+      <button type="button" className="share__more ac-link" onClick={() => setOpen(true)}>
+        {w.otherServer}
+      </button>
+    );
+  }
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const origin = serverOrigin(typed);
+    if (!origin || origin === window.location.origin) return setInvalid(true);
+    go(origin);
+  };
+  return (
+    <form className="share__other" onSubmit={submit}>
+      <label className="share__label" htmlFor="share-server">
+        {w.serverAddress}
+      </label>
+      <div className="share__server">
+        <Input
+          id="share-server"
+          value={typed}
+          invalid={invalid}
+          inputMode="url"
+          autoComplete="url"
+          autoCapitalize="none"
+          spellCheck={false}
+          placeholder={w.serverPlaceholder}
+          aria-describedby={invalid ? "share-server-error" : undefined}
+          onChange={(e) => {
+            setTyped(e.target.value);
+            setInvalid(false);
+          }}
+        />
+        <Button type="submit">{w.openThere}</Button>
+      </div>
+      {invalid && (
+        <p id="share-server-error" className="share__error" role="alert">
+          {w.serverInvalid}
+        </p>
+      )}
+    </form>
+  );
+}
+
+/** "Denunciar": to whoever can take the link down (DougBot's site for a link there, else this server's workspace). */
+function ReportShared({ shareId }: { shareId: string }) {
+  const w = useMarketplaceWords().share;
+  const report = useReportSharedMarketplace();
+  if (report.isSuccess) return <p className="share__note">{w.reported}</p>;
+  return (
+    <button
+      type="button"
+      className="share__more share__report ac-link"
+      disabled={report.isPending}
+      onClick={() => report.mutate(shareId)}
+    >
+      {w.report}
+    </button>
   );
 }

@@ -112,3 +112,27 @@
   font-size: 13.5px;
   color: var(--danger, var(--fg));
 }
+/* "Seu DougBot está em outro servidor?": the address beside its button, stacked on a phone. */
+.share__other {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.share__server {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+.share__server > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+@media (max-width: 420px) {
+  .share__server {
+    flex-direction: column;
+  }
+}
+.share__report {
+  color: var(--muted);
+  font-size: 13px;
+}

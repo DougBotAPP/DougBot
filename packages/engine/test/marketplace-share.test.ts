@@ -62,15 +62,15 @@ describe("marketplace share links", () => {
     f = await setup();
     const { agent } = await botWithSkill();
 
-    const share = await shareMarketplaceSource(f.db, f.owner.id, f.org.id, { agentId: agent.id });
+    const share = await shareMarketplaceSource({ db: f.db }, f.owner.id, f.org.id, { agentId: agent.id });
     expect(share.kind).toBe("bot");
     expect(SHARE_ID_PATTERN.test(share.shareId)).toBe(true);
     // Sharing again keeps the same address.
-    expect((await shareMarketplaceSource(f.db, f.owner.id, f.org.id, { agentId: agent.id })).shareId).toBe(
+    expect((await shareMarketplaceSource({ db: f.db }, f.owner.id, f.org.id, { agentId: agent.id })).shareId).toBe(
       share.shareId,
     );
 
-    const page = await sharedMarketplaceItem(f.db, share.shareId);
+    const page = await sharedMarketplaceItem({ db: f.db }, share.shareId);
     expect(page?.name).toBe("Garimpo");
     expect(page?.bot?.instructions).toBe("Read the comments and report.");
     expect(page?.bot?.skills.map((s) => s.slug)).toEqual(["ler-comentarios"]);
@@ -93,7 +93,7 @@ describe("marketplace share links", () => {
     expect(added.result.agent.orgId).toBe(other.org.id);
     expect(added.result.agent.instructions).toBe("Read the comments and report.");
     expect(added.result.skills.map((s) => s.name)).toEqual(["ler-comentarios"]);
-    expect((await sharedMarketplaceItem(f.db, share.shareId))?.installCount).toBe(1);
+    expect((await sharedMarketplaceItem({ db: f.db }, share.shareId))?.installCount).toBe(1);
 
     // The owner's catalog shows the link.
     const own = await listMarketplaceCatalog(f.db, f.owner.id, f.org.id);
@@ -103,7 +103,7 @@ describe("marketplace share links", () => {
   test("a changed bot is published again before its link is handed out, and updates follow the link", async () => {
     f = await setup();
     const { agent } = await botWithSkill();
-    const first = await shareMarketplaceSource(f.db, f.owner.id, f.org.id, { agentId: agent.id });
+    const first = await shareMarketplaceSource({ db: f.db }, f.owner.id, f.org.id, { agentId: agent.id });
     const other = await stranger();
     const added = await importSharedMarketplaceItem(mpDeps(), other.user.id, other.org.id, first.shareId);
     if (added.kind !== "bot") throw new Error("unreachable");
@@ -112,9 +112,9 @@ describe("marketplace share links", () => {
       .update(schema.agents)
       .set({ instructions: "Read the comments, then the replies." })
       .where(eq(schema.agents.id, agent.id));
-    const again = await shareMarketplaceSource(f.db, f.owner.id, f.org.id, { agentId: agent.id });
+    const again = await shareMarketplaceSource({ db: f.db }, f.owner.id, f.org.id, { agentId: agent.id });
     expect(again).toEqual(first);
-    const page = await sharedMarketplaceItem(f.db, first.shareId);
+    const page = await sharedMarketplaceItem({ db: f.db }, first.shareId);
     expect(page?.version).toBe(2);
     expect(page?.bot?.instructions).toBe("Read the comments, then the replies.");
 
@@ -129,31 +129,35 @@ describe("marketplace share links", () => {
     const { agent } = await botWithSkill();
     const listing = await publishBotToMarketplace(f.db, f.owner.id, f.org.id, { agentId: agent.id });
     const member = await addMember(f.db, f.org.id, "member", "joao");
-    await expect(shareMarketplaceListing(f.db, member.id, f.org.id, listing.id)).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(shareMarketplaceListing({ db: f.db }, member.id, f.org.id, listing.id)).rejects.toBeInstanceOf(
+      ForbiddenError,
+    );
 
-    const share = await shareMarketplaceListing(f.db, f.owner.id, f.org.id, listing.id);
-    await unshareMarketplaceListing(f.db, f.owner.id, f.org.id, listing.id);
-    expect(await sharedMarketplaceItem(f.db, share.shareId)).toBeNull();
+    const share = await shareMarketplaceListing({ db: f.db }, f.owner.id, f.org.id, listing.id);
+    await unshareMarketplaceListing({ db: f.db }, f.owner.id, f.org.id, listing.id);
+    expect(await sharedMarketplaceItem({ db: f.db }, share.shareId)).toBeNull();
     const other = await stranger();
     await expect(
       importSharedMarketplaceItem(mpDeps(), other.user.id, other.org.id, share.shareId),
     ).rejects.toBeInstanceOf(NotFoundError);
 
     // A new link is a new address: the old one never comes back.
-    const next = await shareMarketplaceListing(f.db, f.owner.id, f.org.id, listing.id);
+    const next = await shareMarketplaceListing({ db: f.db }, f.owner.id, f.org.id, listing.id);
     expect(next.shareId).not.toBe(share.shareId);
 
     // A closed workspace's links stop answering too.
     await f.db.update(schema.organizations).set({ standing: "suspended" }).where(eq(schema.organizations.id, f.org.id));
-    expect(await sharedMarketplaceItem(f.db, next.shareId)).toBeNull();
-    expect(await sharedMarketplaceItem(f.db, "not-a-share-id")).toBeNull();
+    expect(await sharedMarketplaceItem({ db: f.db }, next.shareId)).toBeNull();
+    expect(await sharedMarketplaceItem({ db: f.db }, "not-a-share-id")).toBeNull();
   });
 
   test("a skill shared by link goes to the agents the person picks", async () => {
     f = await setup();
     const { skill } = await botWithSkill();
-    const share = await shareMarketplaceSource(f.db, f.owner.id, f.org.id, { skillId: skill.id });
-    expect((await sharedMarketplaceItem(f.db, share.shareId))?.skill?.body).toBe("# Comments\n\nRead the top 50.");
+    const share = await shareMarketplaceSource({ db: f.db }, f.owner.id, f.org.id, { skillId: skill.id });
+    expect((await sharedMarketplaceItem({ db: f.db }, share.shareId))?.skill?.body).toBe(
+      "# Comments\n\nRead the top 50.",
+    );
 
     const other = await stranger();
     const theirs = await createAgent(
