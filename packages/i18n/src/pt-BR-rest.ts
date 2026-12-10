@@ -26977,7 +26977,7 @@ export const ptBRRest = {
       style: "Estilo",
       styles: {
         realistic: "Realista",
-        cute: "3D fofinho",
+        animated: "Pixar 3D",
         bot: "Bot",
         pixel: "Pixel",
       },

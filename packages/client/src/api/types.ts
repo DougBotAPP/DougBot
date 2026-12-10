@@ -11503,7 +11503,7 @@ export type PhotoMood = "idle" | "working" | "waiting" | "sleeping";
 export type PhotoMoods = Partial<Record<PhotoMood, string>>;
 
 /** A portrait's look; the rest comes from the agent's name and role (doug-0167). */
-export type PortraitStyle = "realistic" | "cute" | "bot" | "pixel";
+export type PortraitStyle = "realistic" | "animated" | "bot" | "pixel";
 
 /** A picture made for an agent: a portrait in a look (Vertigo 1.0) or its photo animated in one state. */
 export interface AgentPicture {

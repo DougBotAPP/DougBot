@@ -175,7 +175,7 @@ describe("the studio", () => {
     const d = deps(zim);
     const actor = { userId: f.owner.id, name: "Ana" };
     const portrait = await startAgentPortrait(d, actor, f.org.id, f.agent.id, {
-      style: "cute",
+      style: "animated",
       clientId: "click-0001",
     });
     // An image finishes at once on the fake: the job's first look settles it.

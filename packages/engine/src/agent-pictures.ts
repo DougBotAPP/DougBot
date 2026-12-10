@@ -57,11 +57,11 @@ export const MOOD_MOTION: Record<PictureMood, string> = {
 const PORTRAIT_FRAME = "Square avatar picture: one character only, centered and facing the viewer.";
 
 /**
- * The looks a person picks from; the rest of the portrait comes from the agent itself. `cute` is a soft 3D toy,
- * `bot` the Doug's own figure (DougBot's logo: a black blob with white pill eyes on lime), `pixel` the 32×32 portraits
- * people build for themselves (ADR 0166), so an agent drawn this way sits beside them.
+ * The looks a person picks from; the rest of the portrait comes from the agent itself. `animated` is a person as a 3D
+ * animated film draws one, `bot` the Doug's own figure (DougBot's logo: a black blob with white pill eyes on lime),
+ * `pixel` the 32×32 portraits people build for themselves (ADR 0166), so an agent drawn this way sits beside them.
  */
-export const PORTRAIT_STYLES = ["realistic", "cute", "bot", "pixel"] as const;
+export const PORTRAIT_STYLES = ["realistic", "animated", "bot", "pixel"] as const;
 export type PortraitStyle = (typeof PORTRAIT_STYLES)[number];
 export const isPortraitStyle = (v: unknown): v is PortraitStyle => PORTRAIT_STYLES.includes(v as PortraitStyle);
 
@@ -69,7 +69,8 @@ export const isPortraitStyle = (v: unknown): v is PortraitStyle => PORTRAIT_STYL
 export const PORTRAIT_LOOK: Record<PortraitStyle, string> = {
   realistic:
     "A photorealistic studio portrait photograph of a person, head and shoulders: natural skin and hair, real fabric, shallow depth of field, 85mm lens, soft light, a plain background in one color.",
-  cute: "A cute chibi 3D character like a soft vinyl collectible toy, from the chest up: a big round head on a small body, big shiny eyes, rosy cheeks, a tiny smile, soft matte clay-like materials, gentle pastel colors, soft studio light, a clean digital 3D render, on a plain soft pastel background.",
+  animated:
+    "A 3D character portrait from a modern computer-animated family feature film: a stylized human with a slightly large head, big round dark eyes with bright catchlights, thick expressive eyebrows, a soft rounded nose, smooth soft skin with a warm subsurface glow, a wide friendly smile, hair sculpted in soft tousled strands, head and shoulders, soft even studio light, a plain light gray background.",
   bot: "A minimal mascot like a modern app icon: a smooth glossy jet-black blob shaped like a soft rounded gumdrop with one small curled tuft on top. Its only features are two tall solid white pill shapes for eyes, completely blank, slightly tilted, set on an otherwise smooth empty black face and a smooth rounded body. Soft glossy highlights, a clean 3D render, the whole blob centered on a bright lime-green gradient background.",
   pixel:
     "A 32 by 32 pixel art avatar, bust portrait, scaled up with nearest neighbor so every pixel is a big crisp square: chunky shapes, every shape outlined with a dark one-pixel outline, flat colors with a single shade, a simple cute face with two small square eyes each with one white glint pixel, two pink blush pixels on the cheeks and a small smile, shoulders at the bottom edge. The background is a soft pastel lavender with a checkerboard dither gradient, lighter at the top.",
@@ -78,7 +79,7 @@ export const PORTRAIT_LOOK: Record<PortraitStyle, string> = {
 /** How much of the job a look shows: the blob carries one tiny thing, the others dress for it. */
 const JOB_SHOWN: Record<PortraitStyle, string> = {
   realistic: "its clothes and colors",
-  cute: "its clothes and colors, plus at most one small plain accessory",
+  animated: "its clothes and colors",
   bot: "one tiny plain accessory on its head",
   pixel: "its hair, clothes and colors",
 };

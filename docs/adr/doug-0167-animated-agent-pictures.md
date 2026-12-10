@@ -14,7 +14,7 @@ from the workspace's wallet.
 
 1. **A portrait from a look, never from a blank page.** "Criar com IA" on the agent's photo opens a studio. The person
    only picks a look and Vertigo 1.0 draws a square portrait of the agent from what it already is (`portraitPrompt`).
-   The looks (`PORTRAIT_STYLES`): Realista, a studio photograph; 3D fofinho, a soft vinyl toy; Bot, the Doug's own
+   The looks (`PORTRAIT_STYLES`): Realista, a studio photograph; Pixar 3D, a person as a 3D animated film draws one; Bot, the Doug's own
    figure from DougBot's logo (a glossy black blob with white pill eyes on lime); Pixel, the 32×32 look of the
    portraits people build for themselves (ADR 0166), so an agent sits beside them. Its role dresses the character, its
    name only when it has no role, since Vertigo writes into the picture any name it is given. Vertigo also draws
