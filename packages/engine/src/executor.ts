@@ -1366,6 +1366,18 @@ export function interruptedTurnPrompt(
 /** How many model calls before the cap a run is told to wrap up (ADR 0053 §10). */
 export const WRAP_UP_TURNS = 2;
 
+/**
+ * The clock an unattended run reads before each model call: active time since it started (waits left out) and the
+ * steps it has used of its limit. A model can't plan around a limit it can't see; without it, a routine met its cap
+ * only at `WRAP_UP_NOTE` and failed there with `too_many_tool_calls` (docs/adr/doug-0167-run-clock.md).
+ */
+export function runClockLine(activeMs: number, turns: number, maxTurns: number): string {
+  const seconds = Math.max(0, Math.round(activeMs / 1000));
+  const elapsed =
+    seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m${String(seconds % 60).padStart(2, "0")}s`;
+  return `[Run clock: ${elapsed} working · step ${turns + 1} of ${maxTurns}]`;
+}
+
 /** What a background run near its tool-call cap reads once: hand off what it has instead of failing. */
 export const WRAP_UP_NOTE =
   "You are close to this run's limit of steps: only a couple of calls are left. Stop starting new work. If the people need to know what you found, call hand_off now with what you have; then end with your record (a short summary of what you checked). Your tools stay available for these last calls.";
@@ -6461,6 +6473,11 @@ async function executeRunInner(
         appendUserText(transcript, run.background ? WRAP_UP_NOTE : run.workId ? WRAP_UP_WORK_NOTE : WRAP_UP_REPLY_NOTE);
         await saveTranscript(db, transcript);
         later(() => addRunStep(db, run, "context", { wrapUp: true }));
+      }
+      // A run nobody watches sees its clock and its step limit on every call, so it can pace its work instead of
+      // meeting the cap two calls before it (`runClockLine`). Appended after the newest message, never in `system`.
+      if (plan.kind === "model" && (run.background || unattended)) {
+        appendUserText(transcript, runClockLine(activeMs(), run.turns, maxTurns));
       }
       const turnTools = firstTurn ? tools : await listRunTools(deps, ctx);
       firstTurn = false;
