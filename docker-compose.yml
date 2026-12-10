@@ -132,6 +132,11 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    cap_add:
+      # Root here writes the new compose file over the old one, in a directory that is often a person's own (an
+      # install made without root): without it the file stayed old and nothing it added ever started. It holds
+      # Docker's socket already, which is more than this.
+      - DAC_OVERRIDE
 
   speech:
     # Voice messages' words on this machine (ADR 0100, deploy/speech): Parakeet for the 25 European languages it
@@ -700,19 +705,28 @@ configs:
         say "agents still at work after $$((HOLD_MAX / 60)) minutes, swapping now"
       }
 
-      # The new compose file in place of the old, kept only when Compose reads it.
+      # The new compose file in place of the old, kept only when Compose reads it. It is downloaded into this service's own
+      # volume and written over the old file in place, so the file keeps its owner and mode: the directory is often a
+      # person's, not root's, and a file there is written only with DAC_OVERRIDE (the compose file's cap_add).
       fresh_compose() {
         if [ "$$(lower "$$COMPOSE_URL")" = off ]; then return 0; fi
-        if ! wget -q -T 30 -O "$$main_file.new" "$$COMPOSE_URL" || ! grep -q '^services:' "$$main_file.new"; then
-          rm -f "$$main_file.new"
+        fresh=$$STATE/compose.new
+        if ! wget -q -T 30 -O "$$fresh" "$$COMPOSE_URL" || ! grep -q '^services:' "$$fresh"; then
+          rm -f "$$fresh"
           say "couldn't download the compose file from $$COMPOSE_URL, keeping this one"
           return 0
         fi
-        if cmp -s "$$main_file.new" "$$main_file"; then
-          rm -f "$$main_file.new"
+        if cmp -s "$$fresh" "$$main_file"; then
+          rm -f "$$fresh"
           return 0
         fi
-        mv "$$main_file.new" "$$main_file"
+        if ! cat "$$fresh" >"$$main_file" 2>/dev/null; then
+          rm -f "$$fresh"
+          cat "$$STATE/compose.previous" >"$$main_file" 2>/dev/null
+          say "couldn't write the new compose file over $$main_file, keeping this one: download it there by hand from $$COMPOSE_URL and run docker compose up -d"
+          return 0
+        fi
+        rm -f "$$fresh"
         if ! docker compose config --quiet; then
           cp "$$STATE/compose.previous" "$$main_file"
           say "the new compose file doesn't read with this .env, keeping the one before"
