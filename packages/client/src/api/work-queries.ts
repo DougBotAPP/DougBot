@@ -6,8 +6,9 @@ import type { AudienceChoice } from "../lib/who-sees";
 import type { RealtimeConnection } from "../realtime/connection";
 import { routinesQuery } from "./boot-queries";
 import { useApi } from "./context";
+import { dropIssueFromLists, isIssue, issueListsOf, writeIssueIntoLists, writeIssueToOne } from "./issue-cache";
 import { keys } from "./keys";
-import { applyIssueEvent } from "./queries";
+import { applyIssueEvent, refreshBoardReads } from "./queries";
 import type {
   Actor,
   ApiRule,
@@ -222,8 +223,16 @@ export function useIssueAction(orgId: string) {
       }
     },
     // A change to the task's own fields (status, priority, title, a date) shows on the open task at once, put back if
-    // the server refuses: the chip waited for the answer and the refetch of every task query before it moved.
+    // the server refuses: the chip waited for the answer and the refetch of every task query before it moved. A delete
+    // is the same on the board: the card goes on the press, and a refused delete puts it back where it was.
     onMutate: async (action) => {
+      if (action.type === "delete") {
+        const lists = issueListsOf(orgId);
+        await qc.cancelQueries(lists);
+        const before = qc.getQueriesData<Issue[]>(lists);
+        qc.setQueriesData<Issue[]>(lists, (list) => list?.filter((i) => i.id !== action.id));
+        return { before };
+      }
       if (action.type !== "update") return undefined;
       const one = ["org", orgId, "issues", "one"] as const;
       await qc.cancelQueries({ queryKey: one });
@@ -236,8 +245,19 @@ export function useIssueAction(orgId: string) {
     onError: (_e, _action, ctx) => {
       for (const [key, issue] of ctx?.before ?? []) qc.setQueryData(key, issue);
     },
-    onSettled: () => {
-      void qc.invalidateQueries({ queryKey: keys.issues(orgId) });
+    // The answer is the task as the server has it: into the lists, at once. A new task's card takes its place before
+    // the board's next read; a task just deleted leaves every list. The lists then only go stale, not read.
+    onSuccess: (data, action) => {
+      if (action.type === "delete") dropIssueFromLists(qc, orgId, action.id);
+      else if (isIssue(data)) {
+        writeIssueIntoLists(qc, orgId, data);
+        writeIssueToOne(qc, orgId, data);
+      }
+    },
+    onSettled: (_data, _error, action) => {
+      refreshBoardReads(qc, orgId, true);
+      // Who sees it changed: the list this person may see it in is the server's answer, read now.
+      if (action.type === "audience") void qc.invalidateQueries(issueListsOf(orgId));
       void qc.invalidateQueries({ queryKey: keys.calendar(orgId) });
     },
   });
@@ -293,8 +313,14 @@ export function useStartAgentOnTask(orgId: string) {
         throw error;
       }
     },
+    // The answer is the task with the agent on it: the board takes it at once, and reads no list for it.
+    onSuccess: (data) => {
+      if (!isIssue(data)) return;
+      writeIssueIntoLists(qc, orgId, data);
+      writeIssueToOne(qc, orgId, data);
+    },
     onSettled: () => {
-      void qc.invalidateQueries({ queryKey: keys.issues(orgId) });
+      refreshBoardReads(qc, orgId, true);
       void qc.invalidateQueries({ queryKey: keys.calendar(orgId) });
     },
   });

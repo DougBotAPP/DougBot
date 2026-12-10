@@ -81,6 +81,7 @@ import {
 import type { ApiClient } from "./client";
 import { type AgentReactionEffect, useAgentReaction, useApi, useCardVia } from "./context";
 import { ApiError } from "./http";
+import { dropIssueFromLists, isIssue, issueListsOf, writeIssueIntoLists, writeIssueToOne } from "./issue-cache";
 import { keys, ME_HASH } from "./keys";
 import { keepSending, outbox } from "./outbox";
 import { CHAT_KEPT_MS } from "./snapshot";
@@ -6115,21 +6116,51 @@ function readOncePerBurst(key: string, read: () => void) {
 }
 
 /**
- * A task changed, a reply in its conversation too (ADR 0145): the boards on screen read again, once per burst. A
- * notice about a live file's conversation (ADR 0199) refreshes the file's unread marks and its page's conversation.
+ * What else a board reads beside its tasks (their unread marks, the projects' counts, the agenda): read again, while the
+ * lists themselves only go stale, to be read when shown next. One change doesn't read every task of the workspace.
+ * `now`: a change of mine also reads its own task and its history at once (the page or dialog that asked for it).
  */
-export function applyIssueEvent(qc: QueryClient, orgId: string, event: { type: string }) {
-  if (
-    event.type === "issue.created" ||
-    event.type === "issue.updated" ||
-    event.type === "issue.deleted" ||
-    event.type === "issue.audience" ||
-    // Someone moved a task in a queue (ADR doug-0022): the agenda reads again.
-    event.type === "issue.queue"
-  )
+export function refreshBoardReads(qc: QueryClient, orgId: string, now = false) {
+  // The lists go stale at once and are not read: what an answer or an event wrote is what they show.
+  void qc.invalidateQueries({ ...issueListsOf(orgId), refetchType: "none" });
+  const own = (q: Query) => q.queryKey[3] === "one" || q.queryKey[3] === "activity";
+  if (now) void qc.invalidateQueries({ queryKey: keys.issues(orgId), predicate: own });
+  // What else a board reads reads again once per burst, however many changes came with it.
+  readOncePerBurst(
+    `${orgId}:issues-rest`,
+    () =>
+      void qc.invalidateQueries({
+        queryKey: keys.issues(orgId),
+        predicate: (q) => q.queryKey[3] !== "list" && !(now && own(q)),
+      }),
+  );
+}
+
+/**
+ * A task changed, a reply in its conversation too (ADR 0145): it goes into the board's lists at once, as the event
+ * carries it; what else a board reads reads again, once per burst. A notice about a live file's conversation (ADR 0199)
+ * refreshes the file's unread marks and its page's conversation.
+ */
+export function applyIssueEvent(
+  qc: QueryClient,
+  orgId: string,
+  event: { type: string; issue?: unknown; issueId?: unknown },
+) {
+  if (event.type === "issue.created" || event.type === "issue.updated") {
+    // The whole task comes with the event; a server that names none still has the board read.
+    if (isIssue(event.issue)) {
+      writeIssueIntoLists(qc, orgId, event.issue);
+      writeIssueToOne(qc, orgId, event.issue);
+    } else readOncePerBurst(`${orgId}:issues`, () => void qc.invalidateQueries({ queryKey: keys.issues(orgId) }));
+    refreshBoardReads(qc, orgId);
+  } else if (event.type === "issue.deleted" && typeof event.issueId === "string") {
+    dropIssueFromLists(qc, orgId, event.issueId);
+    refreshBoardReads(qc, orgId);
+  } else if (event.type === "issue.audience" || event.type === "issue.queue")
+    // Who sees it changed, or it moved in someone's queue (ADR doug-0022): the board reads, its lists included.
     readOncePerBurst(`${orgId}:issues`, () => void qc.invalidateQueries({ queryKey: keys.issues(orgId) }));
-  // A task's conversation has no members to hear `channel.activity`: a notice about the task is my news of it.
   else if (event.type === "notification.upserted" && taskNoticeOf(event))
+    // A task's conversation has no members to hear `channel.activity`: a notice about the task is my news of it.
     readOncePerBurst(`${orgId}:unread-tasks`, () => void qc.invalidateQueries({ queryKey: keys.unreadTasks(orgId) }));
   // So has a live file's (ADR 0199): a notice about the file refreshes its unread marks and its conversation's line.
   else if (event.type === "notification.upserted") {

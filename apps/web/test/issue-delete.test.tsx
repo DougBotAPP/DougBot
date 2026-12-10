@@ -3,6 +3,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
+import { ApiError } from "@dougbot/client";
 import { canDeleteIssue } from "@dougbot/client/lib/issues";
 import { box, place } from "@dougbot/ui/testing";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
@@ -116,6 +117,89 @@ describe("Excluir tarefa", () => {
     await settle(6);
     expect(state.calls.some((c) => c.method === "issues.delete")).toBe(true);
     expect(cardOf(128)).toBeNull();
+  });
+
+  test("the card leaves on Excluir, before the server answers; a refusal brings it back", async () => {
+    const state = seedState();
+    const api = createFakeApi(state);
+    const remove = api.issues.delete;
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    api.issues.delete = async (orgId, id) => {
+      await held;
+      return remove(orgId, id);
+    };
+    await renderApp(`/org/${ORG_ID}/issues`, { api });
+    await settle(8);
+    const items = await menu(128);
+    await click(within(items as HTMLElement).getByRole("menuitem", { name: "Excluir tarefa" }));
+    await settle(3);
+    const dialog = screen().getByRole("dialog", { name: "Excluir a tarefa #128?" });
+    await click(within(dialog).getByRole("button", { name: "Excluir" }));
+    await settle(2);
+    // The card went with the press: the board isn't waiting for the answer to say so.
+    expect(cardOf(128)).toBeNull();
+    answer();
+    await settle(6);
+    expect(state.calls.some((c) => c.method === "issues.delete")).toBe(true);
+    expect(cardOf(128)).toBeNull();
+  });
+
+  test("a change is written, not read back: the board takes the answer and the event's own task", async () => {
+    const state = seedState();
+    const api = createFakeApi(state);
+    let reads = 0;
+    const list = api.issues.list;
+    api.issues.list = async (orgId, filters) => {
+      reads++;
+      return list(orgId, filters);
+    };
+    const r = await renderApp(`/org/${ORG_ID}/issues`, { api });
+    await settle(8);
+    const socket = r.sockets.last();
+    await act(async () => socket.open());
+    await settle(4);
+    const before = reads;
+    const items = await menu(128);
+    await click(within(items as HTMLElement).getByRole("menuitem", { name: "Excluir tarefa" }));
+    await settle(3);
+    const dialog = screen().getByRole("dialog", { name: "Excluir a tarefa #128?" });
+    await click(within(dialog).getByRole("button", { name: "Excluir" }));
+    await settle(6);
+    // The card went with the press and the board read nothing of every task: the answer said what left.
+    expect(cardOf(128)).toBeNull();
+    expect(reads).toBe(before);
+    // Someone else's change arrives carrying the task itself: the card takes it, and no list is read.
+    const task = await api.issues.get(ORG_ID, 131);
+    await act(async () =>
+      socket.push({
+        type: "event",
+        scope: "org",
+        event: { type: "issue.updated", issue: { ...task, title: "Tabela de concorrentes refeita" } },
+      }),
+    );
+    await settle(6);
+    expect(cardOf(131).querySelector(".issue-card__title")?.textContent).toBe("Tabela de concorrentes refeita");
+    expect(reads).toBe(before);
+  });
+
+  test("a refused delete puts the card back where it was", async () => {
+    const { api } = await board();
+    api.issues.delete = async () => {
+      throw new ApiError(403, "issue.delete_forbidden", "Só quem criou esta tarefa pode excluí-la.");
+    };
+    const items = await menu(128);
+    await click(within(items as HTMLElement).getByRole("menuitem", { name: "Excluir tarefa" }));
+    await settle(3);
+    const dialog = screen().getByRole("dialog", { name: "Excluir a tarefa #128?" });
+    await click(within(dialog).getByRole("button", { name: "Excluir" }));
+    await settle(5);
+    expect(cardOf(128)).toBeTruthy();
+    expect(document.querySelector(".ac-toast")?.textContent).toContain(
+      "Só quem criou esta tarefa ou um administrador pode excluir.",
+    );
   });
 
   test("the trash follows who may delete: the creator of a task gets it, a reader who created none does not", async () => {
