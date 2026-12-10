@@ -20848,7 +20848,8 @@
       }
     },
     "via": "{{name}} aracılığıyla",
-    "viaTip": "{{person}} tarafından, bağlı bir uygulama olan {{name}} üzerinden gönderildi"
+    "viaTip": "{{person}} tarafından, bağlı bir uygulama olan {{name}} üzerinden gönderildi",
+    "whatsappTip": "{{person}} tarafından WhatsApp'tan gönderildi"
   },
   "audit": {
     "filters": "Göster",

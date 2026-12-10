@@ -20375,7 +20375,8 @@
       }
     },
     "via": "通过 {{name}}",
-    "viaTip": "由 {{person}} 通过已连接的应用 {{name}} 发送"
+    "viaTip": "由 {{person}} 通过已连接的应用 {{name}} 发送",
+    "whatsappTip": "由 {{person}} 通过 WhatsApp 发送"
   },
   "audit": {
     "filters": "显示",

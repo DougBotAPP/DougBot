@@ -21024,7 +21024,8 @@
       }
     },
     "via": "via {{name}}",
-    "viaTip": "Verstuurd door {{person}} via {{name}}, een gekoppelde app"
+    "viaTip": "Verstuurd door {{person}} via {{name}}, een gekoppelde app",
+    "whatsappTip": "Verstuurd door {{person}} via WhatsApp"
   },
   "audit": {
     "filters": "Toon",

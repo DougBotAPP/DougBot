@@ -1431,11 +1431,14 @@ export function conversationControls(input: {
  * What a bubble leaves at the end of its last line for the time and the receipt's mark (the stamp sits over it, at the
  * bubble's corner): the time's own characters, drawn transparent, so the words' own text layout decides in one pass
  * whether they fit beside it or the line breaks, with no second wrap decision and no height measured before it. The
- * spaces are non-breaking so the time never splits; `marked` adds the mark's 12-point icon and its gap, and a last
- * space covers the rounding of a text size the person scaled (WhatsApp's bubbles leave their room the same way).
+ * spaces are non-breaking so the time never splits; `marked` adds the mark's 12-point icon and its gap, `via` the
+ * 14-point mark of where the message came in from (WhatsApp) before the time, and a last space covers the rounding of a
+ * text size the person scaled (WhatsApp's bubbles leave their room the same way). A stamp with the mark alone (a DM's
+ * bubble, which shows no time) passes an empty time.
  */
-export function stampRoom(time: string, marked: boolean): string {
-  return `\u00A0\u00A0${time.replace(/\s/g, "\u00A0")}${marked ? "\u00A0\u00A0\u00A0\u00A0\u00A0" : ""}\u00A0`;
+export function stampRoom(time: string, marked: boolean, via = false): string {
+  const mark = "\u00A0\u00A0\u00A0\u00A0\u00A0";
+  return `\u00A0\u00A0${via ? mark : ""}${time.replace(/\s/g, "\u00A0")}${marked ? mark : ""}\u00A0`;
 }
 
 /** Whether a text's last block is a line of text (the stamp's room sits at its end), not a card, a table or a fold. */

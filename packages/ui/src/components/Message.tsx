@@ -88,6 +88,11 @@ export interface MessageProps extends Omit<HTMLAttributes<HTMLElement>, "childre
   stacked?: boolean;
   /** Muted, at the end of the header's line, or in a grouped message's gutter (e.g. the receipt check). */
   aside?: ReactNode;
+  /**
+   * Where the message came in from, other than the app (WhatsApp): its mark right before the time, wherever the time
+   * shows, and its words on hover, a tap and the keys' focus ("Enviada por Ana pelo WhatsApp").
+   */
+  via?: { mark: ReactNode; tip: string };
   /** A line under the message, the same on a first and a grouped one (e.g. a receipt with words). */
   foot?: ReactNode;
   /**
@@ -151,6 +156,7 @@ export function Message({
   nameColor,
   stacked,
   aside,
+  via,
   foot,
   menu,
   className,
@@ -213,6 +219,23 @@ export function Message({
   ) : (
     <span className="ac-msg__time">{time}</span>
   );
+  // Where it came in from: heard with the time in the head, seen beside the time wherever the time shows (a copy a
+  // screen reader skips, as the time's own copies).
+  const viaMark = (hidden: boolean) =>
+    via ? (
+      <Tip
+        className="ac-msg__via"
+        tip={via.tip}
+        look="ac-msg__tip"
+        align={inBubble ? "end" : "start"}
+        tabIndex={hidden || grouped || mine ? -1 : 0}
+        role={hidden ? undefined : "img"}
+        aria-label={hidden ? undefined : via.tip}
+        aria-hidden={hidden || undefined}
+      >
+        {via.mark}
+      </Tip>
+    ) : null;
   const statusNode = status && (
     <span className="ac-msg__status">
       {status.mark ?? (status.icon ? <Icon name={status.icon} size={14} /> : null)}
@@ -231,6 +254,7 @@ export function Message({
     >
       <span className="ac-msg__author">{author}</span>
       {/* In a bubble the time is its last thing; my row's hidden head still reads it. */}
+      {(!inBubble || mine) && viaMark(false)}
       {(!inBubble || mine) && clock}
       {note && (
         // Focusable so the reason is reachable without a mouse.
@@ -264,6 +288,8 @@ export function Message({
   const stamped = inBubble && !(headed && !statusNode);
   const stamp = stamped ? (
     <span className="ac-msg__stamp">
+      {/* Beside the time: a later row of a headed run of mine has its time on the run's first line. */}
+      {!statusNode && !(mine && ownHead != null) && viaMark(Boolean(mine))}
       {mine ? (
         (statusNode ??
         (ownHead != null ? null : (
@@ -365,6 +391,7 @@ export function Message({
         {headed && (
           <div className="ac-msg__own-head" aria-hidden="true">
             {ownHead}
+            {!statusNode && viaMark(true)}
             {!statusNode && aside && <span className="ac-msg__aside">{aside}</span>}
           </div>
         )}
@@ -389,6 +416,7 @@ export function Message({
               </span>
             ) : (
               <>
+                {viaMark(true)}
                 <Tip
                   className="ac-msg__own-time"
                   tip={meta}

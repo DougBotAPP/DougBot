@@ -21483,7 +21483,8 @@
       }
     },
     "via": "via {{name}}",
-    "viaTip": "Enviado por {{person}} a través de {{name}}, una app conectada"
+    "viaTip": "Enviado por {{person}} a través de {{name}}, una app conectada",
+    "whatsappTip": "Enviado por {{person}} por WhatsApp"
   },
   "audit": {
     "filters": "Mostrar",

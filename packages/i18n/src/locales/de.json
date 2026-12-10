@@ -20911,7 +20911,8 @@
       }
     },
     "via": "via {{name}}",
-    "viaTip": "Gesendet von {{person}} über {{name}}, eine verbundene App"
+    "viaTip": "Gesendet von {{person}} über {{name}}, eine verbundene App",
+    "whatsappTip": "Gesendet von {{person}} über WhatsApp"
   },
   "audit": {
     "filters": "Anzeigen",

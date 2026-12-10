@@ -37,3 +37,16 @@ export function appAuthor(meta: Record<string, unknown> | null | undefined): App
     sender: typeof sender === "string" && sender.trim() ? sender.trim() : null,
   };
 }
+
+/**
+ * A person's message that came in from WhatsApp: what a member wrote to the workspace's number, relayed to their own
+ * conversation with the agent (`meta.whatsapp`, `relayToMember` in packages/engine/src/whatsapp/contacts.ts) or to a
+ * group's channel (`meta.whatsappGroup`, group-autopilot.ts). Read-only, the server writes it.
+ */
+export function fromWhatsApp(meta: Record<string, unknown> | null | undefined): boolean {
+  const relayed = meta?.whatsapp;
+  if (relayed && typeof relayed === "object" && typeof (relayed as { chatId?: unknown }).chatId === "string")
+    return true;
+  const group = meta?.whatsappGroup;
+  return Boolean(group && typeof group === "object");
+}
