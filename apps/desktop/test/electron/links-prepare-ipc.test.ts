@@ -18,7 +18,7 @@ import { markNotice, takeNoticeClick } from "../../electron/main/notify";
 import { configurePaths } from "../../electron/main/paths";
 import * as p from "../../electron/main/prepare";
 import { progressStep } from "../../electron/main/updater";
-import { emit, emitTo, labelOf, pageOf, registerPage, unregisterPage } from "../../electron/main/windows";
+import { emit, emitTo, labelOf, pageOf, registerPage, resetPages, unregisterPage } from "../../electron/main/windows";
 import {
   APP_EVENTS,
   APP_WINDOWS,
@@ -308,6 +308,8 @@ describe("Prepare this Mac", () => {
     expect(() => mac.haptic()).not.toThrow();
   });
 });
+
+beforeEach(() => resetPages());
 
 describe("the door the pages knock on", () => {
   const page = (id: number) => ({
