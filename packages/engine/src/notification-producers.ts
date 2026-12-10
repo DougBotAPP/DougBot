@@ -14,7 +14,7 @@ import { fileOfConversation } from "./live/conversation";
 import { type TaskEnd, taskEndLine } from "./machine-task-text";
 import { isMediaAfterReply } from "./media";
 import { type PreviewMeta, previewMediaKind, previewMeta, readableBody } from "./message-preview";
-import { isQuietNotice } from "./notices";
+import { isAutoMovedWork, isQuietNotice } from "./notices";
 import {
   dropRunFailure,
   joinRunFailure,
@@ -165,7 +165,7 @@ export const agentReplyGroup = (channelId: string, threadId: string | null) =>
  * ADR 0207), whose reply notifies.
  */
 export const quietForPeople = (meta: Record<string, unknown>) =>
-  isQuietNotice(meta) || Boolean(meta.workUpdate) || Boolean(meta.sayNow);
+  isQuietNotice(meta) || Boolean(meta.workUpdate) || Boolean(meta.sayNow) || isAutoMovedWork(meta);
 
 /**
  * Job `notifications.message` (enqueued in the message's own statement):

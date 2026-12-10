@@ -371,6 +371,9 @@ function RowBody({
           splitCanceled(serverBody(t, listedText(m.body, meta), meta, i18n.language, names), meta).body,
           meta,
         );
+  // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): the reply speaks for itself.
+  // Who it asked on the way, which model answered, its receipts and checks are the technical view's.
+  const calm = calmChat(org);
   // A review's decision: its body is the agent's instructions, shown whole only in the technical style; people read
   // "@Rosa Aprovado: **Title** V1" and their own words (the review's id opens from its card).
   const decided = org && simpleScreens(org) ? reviewDecisionOf(m.body, meta) : null;
@@ -380,8 +383,8 @@ function RowBody({
     ? ""
     : decided
       ? decidedBody(decided, reviewWords(i18n.language))
-      : m.longWork
-        ? workAnchorBody(t, said, meta, m.longWork)
+      : m.longWork || meta?.bodyCode === "work_auto_moved"
+        ? workAnchorBody(t, said, meta, m.longWork, { calm })
         : said;
   // A link to a piece in review is drawn as its card under the words (`ReviewChatCards`): never the raw address too.
   // An agent's line in an answer line's shape that draws nothing never shows, a server from before it read them out
@@ -428,9 +431,6 @@ function RowBody({
     consulted,
     reached,
   );
-  // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): the reply speaks for itself.
-  // Who it asked on the way, which model answered, its receipts and checks are the technical view's.
-  const calm = calmChat(org);
   // The question whose answer it quotes (`relay`) isn't in the pair row under this reply too.
   const paired = relay ? consults.filter((c) => c.id !== relay.consultation.id) : consults;
   const pair =

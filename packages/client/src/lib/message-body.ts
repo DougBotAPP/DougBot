@@ -283,6 +283,9 @@ export function previewBody(t: TFunction, text: string, meta: Meta | null, media
     const kind = mediaKindOf(mediaKind) ?? mediaKindOf(meta?.mediaKind) ?? mediaKindOf(meta?.media);
     if (kind) return mediaWord(t, kind);
   }
+  if (meta?.bodyCode === "work_auto_moved") {
+    return previewOf(t("chat.body.work_auto_movedOver", { defaultValue: text }));
+  }
   return previewOf(meta ? serverBody(t, text, meta, readerLocale(t)) : text);
 }
 

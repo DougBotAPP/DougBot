@@ -118,6 +118,20 @@ export const quietNoticeSql = (meta: SQL): SQL =>
     sql`, `,
   )}))`;
 
+/**
+ * A safety-net background anchor (`meta.longWork.silent`) when the run already spoke to the person: hidden in calm chat,
+ * kept out of previews, unread counts, thread counts and notifications (docs/adr/doug-0046-conversation-without-technique.md).
+ */
+export const isSilentAutoWork = (meta: Record<string, unknown> | null | undefined): boolean =>
+  (meta?.longWork as { silent?: unknown } | undefined)?.silent === true;
+
+/** Any safety-net background anchor (`work_auto_moved` or `meta.longWork.silent`): never notifies people on its own. */
+export const isAutoMovedWork = (meta: Record<string, unknown> | null | undefined): boolean =>
+  meta?.bodyCode === "work_auto_moved" || isSilentAutoWork(meta);
+
+/** SQL counterpart of `isSilentAutoWork`, left out of conversation previews, unread counts and thread reply lists. */
+export const silentAutoWorkSql = (meta: SQL): SQL => sql`coalesce(${meta}->'longWork'->>'silent', '') = 'true'`;
+
 export interface Notice {
   kind: NoticeKind;
   /** What the agent reads (data, not instructions, when it came from outside). */

@@ -53,7 +53,7 @@ import { admitFileAgents, type LiveAskSelection, type LiveRef, liveRefFor, liveR
 import { isMediaAfterReply, isStickerMood, type MessageMedia, mediaOf, mediaSettings, type StickerMood } from "./media";
 import { type MessageMemory, memoriesFor } from "./message-memories";
 import { readableBody, voiceOf } from "./message-preview";
-import { quietNoticeSql } from "./notices";
+import { isAutoMovedWork, quietNoticeSql, silentAutoWorkSql } from "./notices";
 import { can } from "./organizations";
 import { cleanPageRef, type PageRefInput } from "./page-ref";
 import { maySql } from "./permissions";
@@ -768,7 +768,8 @@ export async function insertMessageWithRuns(
     isMediaAfterReply(input.meta) ||
     isQuickAck(input.meta) ||
     isLearnedLine(input.meta) ||
-    isMemoryReviewLine(input.meta);
+    isMemoryReviewLine(input.meta) ||
+    isAutoMovedWork(input.meta);
   if (body.length > MAX_MESSAGE_LENGTH)
     throw new ValidationError(`Message is longer than ${MAX_MESSAGE_LENGTH} characters`, "message.too_long", {
       length: body.length,
@@ -2209,6 +2210,7 @@ async function withReplies(db: Database, orgId: string, roots: MessageView[]): P
         isNull(messages.deletedAt),
         // An agent's sticker or GIF after its own reply (ADR 0091) is part of that reply: not one more.
         sql`${messages.meta}->>'mediaAfter' is null`,
+        sql`not ${silentAutoWorkSql(sql`${messages.meta}`)}`,
         sql`not ${quietNoticeSql(sql`${messages.meta}`)}`,
       ),
     )
@@ -2222,6 +2224,7 @@ async function withReplies(db: Database, orgId: string, roots: MessageView[]): P
         inArray(messages.threadId, ids),
         isNull(messages.deletedAt),
         sql`not ${quietNoticeSql(sql`${messages.meta}`)}`,
+        sql`not ${silentAutoWorkSql(sql`${messages.meta}`)}`,
       ),
     )
     .orderBy(desc(messages.createdAt), desc(messages.id))

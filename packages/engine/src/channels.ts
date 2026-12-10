@@ -31,7 +31,7 @@ import {
   previewMeta,
   readableBody,
 } from "./message-preview";
-import { quietNoticeSql } from "./notices";
+import { quietNoticeSql, silentAutoWorkSql } from "./notices";
 import { clearChannelNotifications, notificationSnippet } from "./notifications";
 import {
   can,
@@ -370,7 +370,8 @@ export async function listChannels(db: Database, userId: string, orgId: string):
         or ${followsThreadSql(orgId, userId, sql`u.thread_id`)})
       and ${landedAfterSql(u, threadReadAtSql(userId, sql`u.thread_id`))}))
     -- Nor one more unread (ADR 0091): it is silent.
-    and u.meta->>'mediaAfter' is null`;
+    and u.meta->>'mediaAfter' is null
+    and not ${silentAutoWorkSql(sql`u.meta`)}`;
   const rows = rowsOf<ChannelListRow>(
     await db.execute(sql`select c.id, c.org_id, c.name, c.display_name, c.icon, c.topic, c.visibility, c.audience_role_ids,
         c.lead_mode, c.lead_agent_id, c.isolated, c.browser_mode, c.browser_agent_id,
@@ -399,6 +400,7 @@ export async function listChannels(db: Database, userId: string, orgId: string):
           and not ${quietNoticeSql(sql`m.meta`)}
           -- An agent's sticker or GIF after its own reply (ADR 0091) is part of that reply: the reply is the preview.
           and m.meta->>'mediaAfter' is null
+          and not ${silentAutoWorkSql(sql`m.meta`)}
         order by m.created_at desc, m.id desc
         limit 1
       ) lm on true
