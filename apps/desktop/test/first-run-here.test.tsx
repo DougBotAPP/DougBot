@@ -623,8 +623,12 @@ describe("Setting it up here", () => {
         // Screen readers start where they are.
         expect(document.activeElement).toBe(setup.querySelector("h1"));
         expect(runButtons(el)).toEqual(["Cancel"]);
-        expect(el.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBe("2");
-        // Before 10 s, no time.
+        const bar = el.querySelector('[role="progressbar"]');
+        expect(bar?.getAttribute("aria-valuemax")).toBe("100");
+        const valuenow = Number(bar?.getAttribute("aria-valuenow"));
+        expect(valuenow).toBeGreaterThanOrEqual(54);
+        expect(valuenow).toBeLessThan(75);
+        // Before 3 s, no time.
         expect(el.querySelector(".dk-fr__steptime")).toBeNull();
         expect(el.querySelector(".dk-fr__stepline")).toBeNull();
       },
