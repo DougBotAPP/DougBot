@@ -77,6 +77,19 @@ import { type LiveSteeringHooks, listenLiveSteering } from "../src/live-steer";
 
 export const SECRET = "test-secret-".padEnd(48, "x");
 
+/**
+ * The goal a proposing tool now requires of every agent it proposes (docs/adr/doug-0162-agent-goal.md), for tests
+ * about something else.
+ */
+export const AGENT_GOAL = { goal: "O cliente atendido no mesmo dia", done_when: ["O cliente recebeu a resposta"] };
+
+/** `propose_agent`'s or `propose_team`'s input with `AGENT_GOAL` wherever it has none. */
+export function withAgentGoal(name: string, input: Record<string, unknown>): Record<string, unknown> {
+  if (name === "propose_agent") return { ...AGENT_GOAL, ...input };
+  if (name !== "propose_team" || !Array.isArray(input.agents)) return input;
+  return { ...input, agents: input.agents.map((a) => (a && typeof a === "object" ? { ...AGENT_GOAL, ...a } : a)) };
+}
+
 /** A person who reads Portuguese, as the tests' people do (a person with no language reads English). */
 export async function addUser(db: Database, name: string) {
   const id = `user_${name}_${crypto.randomUUID().slice(0, 8)}`;

@@ -405,6 +405,11 @@ const PLAIN_LINE = new Set([
   // it), a page reference the extension builds, and words that only look like codes in the scan.
   // The sign-in page words it (`auth.refused.noEmail`) before `KNOWN`.
   "email_not_verified",
+  // The picture studio sends a style and states of its lists (doug-0167).
+  "agent_picture.style",
+  "agent_picture.moods",
+  // A server with no wallet: the studio says so (`photo.studio.off`) before anything is asked.
+  "media.off",
   // The report dialog only sends a reason of its list.
   "report.reason",
   // The evidence pack's period picker refuses both before asking (docs/adr/doug-0152-auditable-ai-governance.md).
@@ -633,6 +638,8 @@ const PLAIN_LINE = new Set([
   "mail.window_days",
   // Worded in `apps/web/src/components/marketplace/words.ts`.
   "marketplace.not_installed",
+  "marketplace.share_gone",
+  "marketplace.share_kind",
   "marketplace.source_missing",
   "meeting.active_limit",
   "meeting.daily_limit",

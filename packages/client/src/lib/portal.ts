@@ -282,44 +282,141 @@ export const portalScheduling = (item: Pick<PortalItem, "status" | "released">) 
 
 export type PortalSendProblem = "noFiles" | "tooMany" | "reelOneVideo" | "notMedia" | "coverNotImage";
 
-/**
- * Why these files can't go as this type, before the server is asked: a reel is exactly one video (its cover goes
- * apart, an image), everything else is pictures and videos. Read from each file's name, as the Drive lists them.
- */
+/** The pictures and videos among a card's files: what a post can carry (a PDF or a brief on the card never goes up). */
+const portalMediaOf = <F extends { name: string }>(files: readonly F[]) =>
+  files.filter((f) => {
+    const kind = previewKindOfName(f.name);
+    return kind === "image" || kind === "video";
+  });
+
+const isVideoName = (f: { name: string }) => previewKindOfName(f.name) === "video";
+const isImageName = (f: { name: string }) => previewKindOfName(f.name) === "image";
+/** A picture named as a cover goes in a reel's cover field before any other picture on the card. */
+const COVER_NAME = /(^|[^a-z0-9])(capa|cover|thumb)/i;
+
 /**
  * The type a card's send starts on: its own, except a card left at the default (`image`) that holds one video, the
- * approved video Review put on it (doug-0019 §4), which goes up as a reel.
+ * approved video Review put on it (doug-0019 §4), with at most one picture beside it (its cover), which goes up as a
+ * reel. Documents on the card (a brief, a PDF) never count.
  */
 export function portalSendType<F extends { name: string }>(
   card: { type: PortalType; files: readonly F[] } | null,
 ): PortalType {
   if (!card) return "reel";
   if (card.type === "image") {
-    const videos = card.files.filter((f) => previewKindOfName(f.name) === "video");
-    const images = card.files.filter((f) => previewKindOfName(f.name) === "image");
-    if (videos.length === 1 && (card.files.length === 1 || (card.files.length === 2 && images.length === 1))) {
-      return "reel";
-    }
+    const media = portalMediaOf(card.files);
+    const videos = media.filter(isVideoName);
+    if (videos.length === 1 && media.length - videos.length <= 1) return "reel";
   }
   return card.type;
 }
 
-/** Initial type, media files and cover for SendDialog: splits a reel card's video and cover into their own fields. */
+/**
+ * Initial type, media files and cover for the send (docs/adr/doug-0162-manual-client-approval-upload.md): a reel's
+ * first video as its one file and a picture as its cover (one named as a cover first), everything else the card's
+ * pictures and videos, never its documents.
+ */
 export function portalSendInitial<F extends { name: string }>(
   card: { type: PortalType; files: F[] } | null,
 ): { type: PortalType; files: F[]; cover: F | null } {
   const type = portalSendType(card);
-  const all = card?.files ?? [];
-  if (type === "reel" && all.length === 2) {
-    const videos = all.filter((f) => previewKindOfName(f.name) === "video");
-    const images = all.filter((f) => previewKindOfName(f.name) === "image");
-    if (videos.length === 1 && images.length === 1 && images[0]) {
-      return { type, files: videos, cover: images[0] };
-    }
+  const media = portalMediaOf(card?.files ?? []);
+  if (type === "reel") {
+    const video = media.find(isVideoName);
+    const images = media.filter(isImageName);
+    const cover = images.find((f) => COVER_NAME.test(f.name)) ?? images[0] ?? null;
+    if (video) return { type, files: [video], cover };
+    return { type, files: media, cover: null };
   }
-  return { type, files: all, cover: null };
+  return { type, files: media, cover: null };
 }
 
+export type PortalReadinessKey = "video" | "cover" | "carousel" | "media" | "caption" | "checklist";
+export type PortalReadinessStatus = "ready" | "in_review" | "changes" | "missing";
+export interface PortalReadinessItem {
+  key: PortalReadinessKey;
+  status: PortalReadinessStatus;
+  done: boolean;
+}
+export interface PortalCardReadiness {
+  type: PortalType;
+  /** A card that can still go to the client: not sent yet, not a material or a finance card. */
+  eligible: boolean;
+  /** Eligible, and every item is on the card. */
+  ready: boolean;
+  items: PortalReadinessItem[];
+  missing: PortalReadinessKey[];
+}
+
+type ReadinessCard = Pick<PortalCard, "type" | "files" | "caption" | "checklist" | "item" | "material"> & {
+  finance?: boolean;
+  review?: PortalCardReview | null;
+};
+
+/**
+ * What a card holds before a person uploads it for the client's approval (docs/adr/doug-0162): a reel needs its
+ * video, cover and caption, a carousel its slides and caption, an image its picture and caption, a story its media; a
+ * card with a checklist also needs every check done. A piece still in Review reads as in review or in adjustment,
+ * from the card's review, until it is approved onto the card.
+ */
+export function portalCardApprovalReadiness(card: ReadinessCard): PortalCardReadiness {
+  const type = portalSendType(card);
+  const media = portalMediaOf(card.files);
+  const pending = (card.review?.files ?? []).filter((f) => f.status !== "approved");
+  const piece = (has: boolean, match: (f: { name: string }) => boolean): PortalReadinessStatus => {
+    const open = pending.filter(match);
+    if (open.some((f) => f.status === "changes")) return "changes";
+    if (open.length > 0) return "in_review";
+    return has ? "ready" : "missing";
+  };
+  const isMedia = (f: { name: string }) => isImageName(f) || isVideoName(f);
+  const statuses: [PortalReadinessKey, PortalReadinessStatus][] = [];
+  if (type === "reel") {
+    statuses.push(["video", piece(media.some(isVideoName), isVideoName)]);
+    statuses.push(["cover", piece(media.some(isImageName), isImageName)]);
+  } else if (type === "carousel") {
+    statuses.push(["carousel", piece(media.length >= 2, isMedia)]);
+  } else {
+    statuses.push(["media", piece(media.length >= 1, isMedia)]);
+  }
+  if (type !== "story") statuses.push(["caption", card.caption.trim() ? "ready" : "missing"]);
+  if (card.checklist.length > 0) {
+    statuses.push(["checklist", card.checklist.every((c) => c.done) ? "ready" : "missing"]);
+  }
+  const items = statuses.map(([key, status]) => ({ key, status, done: status === "ready" }));
+  const eligible = !card.item && !card.material && !card.finance;
+  return {
+    type,
+    eligible,
+    ready: eligible && items.every((i) => i.done),
+    items,
+    missing: items.filter((i) => !i.done).map((i) => i.key),
+  };
+}
+
+/**
+ * Whether a post at the portal is currently live with files and awaiting the client's decision.
+ */
+export function portalItemInApproval(item: Pick<PortalItem, "status" | "files">): boolean {
+  return (item.status === "sent" || item.status === "seen" || item.status === "adjusted") && item.files > 0;
+}
+
+/**
+ * Whether a schedule/board card has a verified live post in the portal awaiting client approval.
+ */
+export function portalCardInApproval(
+  card: Pick<PlanCard, "item" | "stage" | "link" | "material"> & { finance?: boolean; portalVerified?: boolean },
+): boolean {
+  if (card.material || card.finance) return false;
+  if (!card.item || card.stage !== "approval") return false;
+  if (card.portalVerified !== undefined) return card.portalVerified;
+  return Boolean(card.link);
+}
+
+/**
+ * Why these files can't go as this type, before the server is asked: a reel is exactly one video (its cover goes
+ * apart, an image), everything else is pictures and videos. Read from each file's name, as the Drive lists them.
+ */
 export function portalSendProblem(
   type: PortalType,
   files: readonly { name: string }[],

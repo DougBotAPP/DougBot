@@ -133,3 +133,16 @@ already through the picker's compatible form. Evolution Go sends a video without
 multipart route sets neither): the other side's WhatsApp shows them once it downloads it. The copies on disk are per
 server: another replica fetches its own. The other side's "typing…" isn't shown yet: the gateway's presence events
 aren't subscribed.
+
+## Addendum 2026-12-09: photos, videos and sounds sent as documents show as what they are
+
+An iPhone's "send as file", or a computer's attachment, reaches the number as a `document` with the photo's or video's
+own type (`image/jpeg`, `video/quicktime`). The web and the phone drew every document as a row to download, so a
+contact's photos and videos sent that way were never seen in the conversation, as WhatsApp's own app shows them.
+
+- One rule for both apps, `mediaKindOf` in `packages/client/src/lib/whatsapp-media-kind.ts`: a document whose type is
+  one the server serves to be shown in place (`INLINE_TYPES` in `apps/server/src/routes/app/whatsapp.ts`: JPEG, PNG,
+  WebP, GIF; MP4, WebM, 3GPP, QuickTime; any audio) shows as a photo, a video or a sound; any other stays a download.
+- The web's bubble (`FileView`), its viewer and gallery; the phone's `fileShape`, video bubble, albums and viewer
+  (`viewerItems`). The viewer keeps "Baixar".
+- A document this browser can't play (a codec it lacks) turns back into its download, never "gone": the file is there.

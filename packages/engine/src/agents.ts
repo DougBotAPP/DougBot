@@ -57,6 +57,7 @@ import { recordOperatorEvent } from "./operator-events";
 import { can, getMembership, type Membership, requireActiveMembership, requirePermission } from "./organizations";
 import { wakeParkedOnAiChange } from "./outage-wake";
 import { isRightHand, RIGHT_HAND_EDITABLE, refuseRightHand, rightHandPermanent } from "./right-hand";
+import type { RunGoal } from "./run-goal";
 import { newSetup, type SetupExtras, setupOf } from "./setup-checklist";
 import { APPROVALS_LEVELS, type ApprovalsLevel } from "./tools/run-policy";
 import {
@@ -151,6 +152,8 @@ export interface AgentInput {
   neverAskReason?: string | null;
   /** How messages arriving mid-turn are handled (docs/adr/doug-0091-steer-like-lab.md); null follows the workspace's. */
   busyMessageMode?: BusyMessageMode | null;
+  /** What it is for and when its work is done (docs/adr/doug-0162-agent-goal.md), from the card that proposed it. */
+  goal?: RunGoal | null;
 }
 
 /**
@@ -744,6 +747,8 @@ export async function updateAgent(
   const machineRelevant =
     (stored.name !== undefined && !sameAgentValue(current.name, stored.name)) ||
     (handle !== undefined && handle !== current.handle) ||
+    // Its role draws its bot on its desktop's wallpaper and pins T3 Code on a programmer's dock (doug-0163).
+    (stored.role !== undefined && !sameAgentValue(current.role, stored.role)) ||
     (owner !== undefined && owner !== current.ownerUserId);
   let agent: Agent | undefined;
   try {
@@ -1106,6 +1111,8 @@ export const agentView = (a: Agent) => ({
   appearance: (a.appearance ?? null) as AgentAppearance | null,
   /** Its real photo (`/api/app/organizations/{orgId}/agents/{agentId}/photo/{file}`); null: the drawn look. */
   photo: a.photo ?? null,
+  /** Its photo animated by state, one GIF each (docs/adr/doug-0167-animated-agent-pictures.md); null: still. */
+  photoMoods: a.photo ? (a.photoMoods ?? null) : null,
   /** It may follow a light reply with a sticker or a GIF (ADR 0091). */
   mediaReplies: a.mediaReplies,
   /** What its media generation may spend (ADR doug-0011). */

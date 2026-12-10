@@ -410,6 +410,10 @@
       "mute": "Bisukan",
       "unmute": "Bunyikan"
     },
+    "pins": {
+      "moveUp": "Pindahkan ke atas",
+      "moveDown": "Pindahkan ke bawah"
+    },
     "firstRunLine": "{{name}} sedang menyiapkan tim · {{done}} dari {{total}}",
     "firstRunLinePersonal": "{{name}} sedang menyiapkan agenmu · {{done}} dari {{total}}",
     "first": {
@@ -526,6 +530,8 @@
     "headerAgent": "{{who}}. Buka profil",
     "headerChannel": "{{who}}. Opsi",
     "switchHint": "Tahan untuk berganti percakapan",
+    "edgePicker": "Pemilih agen",
+    "edgePickerHint": "Geser ke atas atau ke bawah untuk membuka percakapan dengan agen lain",
     "switchTitle": "Ganti percakapan",
     "switchSearch": "Cari percakapan",
     "switchAgents": "Agen",
@@ -1077,6 +1083,7 @@
       "approval_other": "{{names}} meminta persetujuan",
       "mission_finished_other": "Misi selesai",
       "mission_stopped_other": "Misi dihentikan",
+      "routine_alert_other": "{{names}} menemukan sesuatu untuk kamu",
       "routine_finished_other": "Rutinitas selesai",
       "routine_failed_other": "Rutinitas gagal",
       "run_failed_other": "Tidak bisa selesai",
@@ -3838,6 +3845,7 @@
       "calendar": "harimu",
       "whatsapp": "nomormu",
       "dashboards": "angka minggu ini",
+      "marketplace": "tim, bot, dan skill siap pakai",
       "media": "gambar dan video",
       "team": "agen dan orang",
       "proposals": "ide para agen",

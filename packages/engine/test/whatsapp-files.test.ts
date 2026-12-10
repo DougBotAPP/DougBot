@@ -4,6 +4,7 @@ import { and, eq, schema } from "@dougbot/db";
 import type { ModelRequest } from "@dougbot/providers";
 import {
   answerWhatsAppChat,
+  artifactGoesAsVoice,
   createFileArtifact,
   createWhatsAppAccount,
   createWhatsAppToolSource,
@@ -288,6 +289,35 @@ describe("the workspace's agent sends and opens files on a number", () => {
     // What it did, as counts for the line under its step (`stepOutcome`).
     expect(sent?.data?.outcome).toEqual({ code: "messages_sent", count: 1 });
     expect([gateway.last("file")?.kind, gateway.last("file")?.caption]).toEqual(["image", "essa aqui?"]);
+  });
+
+  test("an audio file of the Drive goes as a voice message, not a plain audio file", async () => {
+    f = await setup({ reply });
+    const { gateway, deps, sends } = await number();
+    const job = await sends(picture);
+    const ctx = ctxFor(Bun.randomUUIDv7());
+    const tools = await createWhatsAppToolSource(deps).tools(ctx);
+    const send = tools.find((t) => t.name === "whatsapp_send");
+    const audio = await createFileArtifact(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, {
+      title: "recado.mp3",
+      name: "recado.mp3",
+      contentType: "audio/mpeg",
+      channelId: f.general.id,
+      bytes: new TextEncoder().encode("ID3-fake-mp3"),
+    });
+    const sent = await send?.execute({ conversation: job.chatId, file: audio.id }, ctx);
+    expect(sent?.isError).toBeUndefined();
+    expect([gateway.last("file")?.kind, gateway.last("file")?.voice]).toEqual(["audio", true]);
+  });
+});
+
+describe("artifactGoesAsVoice", () => {
+  test("audio goes as voice unless told otherwise; anything else never", () => {
+    expect(artifactGoesAsVoice("audio/mpeg")).toBe(true);
+    expect(artifactGoesAsVoice("audio/ogg; codecs=opus")).toBe(true);
+    expect(artifactGoesAsVoice("audio/mpeg", false)).toBe(false);
+    expect(artifactGoesAsVoice("image/png")).toBe(false);
+    expect(artifactGoesAsVoice("application/pdf")).toBe(false);
   });
 });
 

@@ -1,6 +1,10 @@
 {
   "app": {
     "pt-BR": [
+      "photo.studio.styles.animated",
+      "photo.studio.styles.bot",
+      "photo.studio.styles.pixel",
+      "portal.readiness.checklist",
       "wallet.title",
       "chat.youtube.on",
       "chat.youtube.site",
@@ -419,9 +423,12 @@
       "meetings.hub.schedule.minutes",
       "audit.integrity.hash",
       "governance.data.protocols.lgpd.name",
-      "liveVoice.settings.gemini"
+      "liveVoice.settings.gemini",
+      "look.material"
     ],
     "es": [
+      "photo.studio.styles.animated",
+      "photo.studio.styles.bot",
       "wallet.title",
       "chat.youtube.on",
       "chat.youtube.site",
@@ -792,9 +799,18 @@
       "audit.integrity.hash",
       "governance.data.protocols.lgpd.name",
       "liveVoice.settings.gemini",
-      "mediaGen.videos"
+      "mediaGen.videos",
+      "look.material"
     ],
     "fr": [
+      "photo.studio.style",
+      "photo.studio.styles.animated",
+      "photo.studio.styles.bot",
+      "photo.studio.styles.pixel",
+      "portal.readiness.checklist",
+      "photo.studio.portrait",
+      "photo.studio.moods",
+      "cliMcps.addDialog.type",
       "wallet.title",
       "chat.youtube.on",
       "chat.youtube.site",
@@ -1437,6 +1453,13 @@
       "mediaGen.viewerFormat"
     ],
     "de": [
+      "photo.studio.styles.animated",
+      "photo.studio.styles.bot",
+      "photo.studio.styles.pixel",
+      "portal.readiness.video",
+      "portal.readiness.cover",
+      "cliMcps.computer",
+      "cliMcps.addDialog.name",
       "skills.computerPick",
       "skills.tab.computer",
       "wallet.title",
@@ -2037,10 +2060,18 @@
       "mediaGen.videos",
       "mediaGen.viewerDetails",
       "mediaGen.viewerPrompt",
-      "mediaGen.viewerFormat"
+      "mediaGen.viewerFormat",
+      "look.material"
     ],
     "it": [
+      "photo.studio.styles.animated",
+      "photo.studio.styles.bot",
+      "photo.studio.styles.pixel",
       "agentFront.account",
+      "portal.readiness.video",
+      "portal.readiness.media",
+      "portal.readiness.checklist",
+      "cliMcps.computer",
       "skills.computerPick",
       "skills.tab.computer",
       "wallet.title",
@@ -2536,7 +2567,19 @@
       "liveVoice.settings.gemini"
     ],
     "nl": [
+      "photo.studio.styles.animated",
+      "photo.studio.styles.bot",
+      "photo.studio.styles.pixel",
       "agentFront.account",
+      "portal.readiness.video",
+      "portal.readiness.cover",
+      "portal.readiness.media",
+      "portal.readiness.checklist",
+      "portal.readiness.inReview",
+      "cliMcps.computer",
+      "cliMcps.servers",
+      "cliMcps.addDialog.type",
+      "cliMcps.addDialog.headers",
       "skills.computerPick",
       "skills.tab.computer",
       "wallet.title",
@@ -3328,6 +3371,7 @@
       "mediaGen.viewerModel"
     ],
     "ja": [
+      "photo.studio.styles.animated",
       "wallet.title",
       "chat.youtube.on",
       "chat.youtube.site",
@@ -3578,6 +3622,7 @@
       "liveVoice.settings.gemini"
     ],
     "ko": [
+      "photo.studio.styles.animated",
       "wallet.title",
       "chat.youtube.on",
       "chat.youtube.site",
@@ -3821,6 +3866,7 @@
       "liveVoice.settings.gemini"
     ],
     "zh-Hans": [
+      "photo.studio.styles.animated",
       "wallet.title",
       "chat.youtube.on",
       "chat.youtube.site",
@@ -4053,6 +4099,11 @@
       "liveVoice.settings.gemini"
     ],
     "id": [
+      "photo.studio.styles.animated",
+      "photo.studio.styles.bot",
+      "portal.readiness.video",
+      "portal.readiness.carousel",
+      "portal.readiness.media",
       "wallet.title",
       "chat.youtube.on",
       "chat.youtube.site",
@@ -4486,6 +4537,9 @@
       "mediaGen.viewerFormat"
     ],
     "tr": [
+      "photo.studio.styles.animated",
+      "photo.studio.styles.bot",
+      "portal.readiness.video",
       "wallet.title",
       "chat.youtube.on",
       "chat.youtube.site",
@@ -4777,6 +4831,8 @@
       "mediaGen.viewerModel"
     ],
     "pl": [
+      "photo.studio.styles.animated",
+      "photo.studio.styles.bot",
       "wallet.title",
       "chat.youtube.on",
       "chat.youtube.site",
@@ -5188,6 +5244,7 @@
       "mediaGen.viewerFormat"
     ],
     "ru": [
+      "photo.studio.styles.animated",
       "wallet.title",
       "chat.youtube.on",
       "chat.youtube.site",

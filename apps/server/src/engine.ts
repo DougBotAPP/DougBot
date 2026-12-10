@@ -1,6 +1,8 @@
 import {
   type Adapters,
   type BrainTurnRequest,
+  type CliMcpEngine,
+  createFfmpegAvatarGif,
   createFfmpegImagePreview,
   createFfmpegLightCopy,
   createFfmpegVideoCopies,
@@ -16,11 +18,13 @@ import {
 import { type Config, connectorOAuthApps, githubAppConfig, mcpCallerIdentity } from "@dougbot/config";
 import type { Database } from "@dougbot/db";
 import {
+  AGENT_PICTURE_JOB,
   AntigravityBrain,
   APP_FAULT_HINT,
   type ArtifactDeps,
   type AudioBankHit,
   type AudioBankQuery,
+  agentPicturePollHandler,
   agentScopeFromDb,
   approvalsLevelOf,
   asksOf,
@@ -35,6 +39,7 @@ import {
   CodexBrain,
   type ContextDeps,
   CursorBrain,
+  cliMcpPolicyForTurn,
   composioConnectorsOf,
   composioRelayForwardHandler,
   connectOverHttp,
@@ -176,6 +181,7 @@ import {
   type MailDeps,
   type McpConnect,
   MEDIA_POLL_JOB,
+  MERCURY_NAVIGATOR,
   type MediaDeps,
   type MeetingDeps,
   type MeetingHubDeps,
@@ -237,6 +243,7 @@ import { WHATSAPP_NEW_CHATS_PER_NUMBER } from "./routes/app/whatsapp";
 import { createS3AudioBankSearcher } from "./routes/wallet-relay/audio-bank";
 import type { WalletRelayServiceDeps } from "./routes/wallet-relay/kit";
 import { relayHouseVoiceKey } from "./routes/wallet-relay/voice";
+import { runnerBundleSha256 } from "./runner-bundle";
 import { version } from "./version";
 
 /** Why `/api/terminal` closes (with 4404) where sessions are screened (ADR 0076 §7). */
@@ -343,7 +350,7 @@ export function buildEngine(o: EngineOptions) {
           // The reserve AI (§8.5).
           "house-ai": () => Boolean(config.HOUSE_AI_DEEPSEEK_KEY),
           // The navigator of `web_task` (§8.5).
-          navigator: () => Boolean(config.NAVIGATOR_OPENROUTER_KEY),
+          navigator: () => Boolean(config.NAVIGATOR_OPENROUTER_KEY || config.INCEPTION_API_KEY),
           // Speech to text on the environment's engines (§8.6).
           speech: () => speechEnvEngines.length > 0,
           // The WhatsApp agent's voice notes (§8.6).
@@ -424,12 +431,23 @@ export function buildEngine(o: EngineOptions) {
     // The Doug's navigator (docs/adr/doug-0062-doug-server-browser.md): the server's OpenRouter key for it, else the
     // workspace's, else, on a server on DougBot's wallet relay, the relay paid by the workspace's wallet (doug-0135 §8.5).
     navigatorKey: config.NAVIGATOR_OPENROUTER_KEY ?? null,
+    navigatorInceptionKey: config.INCEPTION_API_KEY ?? null,
     navigatorRelay:
       dougWallet && relayModels
         ? {
             ready: async (orgId) => (await dougWallet.ready(orgId, "navigator")) === "ready",
             baseURL: (orgId) => relayModels.baseURL("navigator", orgId),
             key: relayModels.key,
+          }
+        : null,
+    // On a `direct` server the server's navigator key is paid by each workspace's wallet (doug-0135 §8.5, addendum
+    // 2026-12-09): the extension's and the Doug's navigator run on Doug · Automático without a key of the workspace's.
+    navigatorWallet:
+      dougWallet && walletCharges && (config.NAVIGATOR_OPENROUTER_KEY || config.INCEPTION_API_KEY)
+        ? {
+            ready: async (orgId) => (await dougWallet.ready(orgId, "navigator")) === "ready",
+            charge: ({ orgId, costNanoUsd, key }) =>
+              walletCharges.charge({ wallet: orgId, service: "navigator", costNanoUsd, key }),
           }
         : null,
     onBudgetThreshold: async (e) => {
@@ -570,6 +588,8 @@ export function buildEngine(o: EngineOptions) {
     artifacts,
     observeWallet: dougWallet?.observe ?? null,
   };
+  const measurePage = o.serverBrowser?.measurePage?.bind(o.serverBrowser);
+  const pageWork = o.serverBrowser?.pageWork?.bind(o.serverBrowser);
   // Videos agents send for the team's review (docs/adr/doug-0007-video-review.md); voice notes use the speech chain.
   const videoReviews: VideoReviewDeps = {
     db,
@@ -584,6 +604,8 @@ export function buildEngine(o: EngineOptions) {
     portal: agentsPortal,
     // Where a person is told of the changes asked of them: the workspace's WhatsApp numbers (doug-0012 §11).
     whatsapp: adapters.whatsapp ? { db, gateway: adapters.whatsapp, keyWrappers } : null,
+    // A designer agent's piece is measured in the server's browser before the team sees it (doug-0010, 2026-12-09).
+    pageMeasurer: measurePage ? { measurePage, ...(pageWork ? { pageWork } : {}) } : null,
     // An editor's master is copied from disk; its approved final gets a backup copy when one is set (doug-0012).
     videoCopies: createFfmpegVideoCopies(),
     backup:
@@ -663,6 +685,7 @@ export function buildEngine(o: EngineOptions) {
     errors: o.errors,
     egressUpstream: (orgId) => fixedIp.upstream(orgId),
     egressUpstreamFailed: (orgId) => void fixedIp.failing(orgId).catch(() => undefined),
+    runnerSha256: runnerBundleSha256(config.WEB_DIR),
   });
   // An agent's pictures drawn on a ChatGPT or Gemini plan go through the computers (docs/adr/doug-0159).
   media.machines = machineHub;
@@ -801,7 +824,8 @@ export function buildEngine(o: EngineOptions) {
     serverBrowser: o.serverBrowser ?? null,
     seatLink: (ctx) => browserTools.seatLink(ctx),
     vault,
-    models: config.NAVIGATOR_MODELS.split(","),
+    // Mercury first where the server has Inception's key, then OpenRouter's list (doug-0062, addendum 2026-12-09).
+    models: [...(config.INCEPTION_API_KEY ? [MERCURY_NAVIGATOR] : []), ...config.NAVIGATOR_MODELS.split(",")],
   });
   // The reserve AI and the navigator at the wallet relay and on the wallet's page (docs/adr/doug-0135-doug-wallet.md
   // §8.5, §9): the relay serves each with its house key; the navigator is the workspace's own with an OpenRouter key of
@@ -830,7 +854,12 @@ export function buildEngine(o: EngineOptions) {
         catalog: { oauthApps: connectorDeps.oauthApps, mail: adapters.mail, composio },
       }),
       // The agent browser asks a person for help (ADR 0040 §6).
-      createBrowserHandoffToolSource({ pubsub: adapters.pubsub, machines: { hub: machineHub }, vault }),
+      createBrowserHandoffToolSource({
+        pubsub: adapters.pubsub,
+        machines: { hub: machineHub },
+        vault,
+        whatsappPage: Boolean(adapters.whatsapp),
+      }),
       // The agent takes back a request for a person it no longer needs (listed while it has one open).
       createWithdrawRequestToolSource({ pubsub: adapters.pubsub }),
       // An agent that handled what another waits to answer (its plan, budget or computer) lets it go.
@@ -985,6 +1014,8 @@ export function buildEngine(o: EngineOptions) {
           .split(",")
           .map((n) => n.trim())
           .filter(Boolean),
+        // A direction told in a chat is merged into a number's instructions by the AI that answers there.
+        minds: { models: gateway, machines: machineHub },
       }),
       // Spreadsheets, presentations, canvases and documents agents edit with people (ADR 0196, 0200);
       // pictures from the web are downloaded through the public-address guard (ADR 0196 §8).
@@ -1147,7 +1178,13 @@ export function buildEngine(o: EngineOptions) {
         : []),
       // The person's own Chrome beside their DougBot panel (docs/adr/doug-0079-person-browser.md): only while it is
       // open, and only in a run that person is behind.
-      createPersonBrowserToolSource({ pubsub: adapters.pubsub, judge: context.judge, vision, vault }),
+      createPersonBrowserToolSource({
+        pubsub: adapters.pubsub,
+        judge: context.judge,
+        vision,
+        vault,
+        navigator: webTask.navigator,
+      }),
       // Git through our proxy (ADR 0024): connected machines clone and push through the runner's `git.sync`
       // (only our credential reaches the machine; nothing global changes there).
       createGitToolSource({
@@ -1163,6 +1200,8 @@ export function buildEngine(o: EngineOptions) {
     ],
     catalog: { oauthApps: connectorDeps.oauthApps, mail: adapters.mail, composio },
     pubsub: adapters.pubsub,
+    // WhatsApp Web in an agent's browser gives way to the workspace's WhatsApp page (docs/adr/doug-0001).
+    whatsappPage: Boolean(adapters.whatsapp),
     // One of our own tools broke: where the server takes feedback, the agent may offer a report (ADR 0160 §12).
     ...(feedbackDestination(config) ? { faultHint: APP_FAULT_HINT } : {}),
   });
@@ -1283,6 +1322,9 @@ export function buildEngine(o: EngineOptions) {
       },
     );
   };
+  // The computer's own CLI servers on a work turn, less those the workspace turned off (docs/adr/doug-0152-cli-mcps.md).
+  const cliMcpFor = (engine: CliMcpEngine) => (turn: { orgId: string }, machineId: string) =>
+    cliMcpPolicyForTurn(db, turn.orgId, machineId, engine);
   // A background run (a routine's) keeps no computer process alive after its turn.
   const brains: RunExecutorDeps["brains"] = {
     claude_code: (_agent, run, setup) =>
@@ -1294,6 +1336,7 @@ export function buildEngine(o: EngineOptions) {
         permissions: turnPermissions,
         keepAlive: !run.background,
         prepare: prepareCode,
+        cliMcp: cliMcpFor("claude"),
       }),
     codex: (_agent, run, setup) =>
       new CodexBrain({
@@ -1303,6 +1346,7 @@ export function buildEngine(o: EngineOptions) {
         permissions: turnPermissions,
         keepAlive: !run.background,
         prepare: prepareCode,
+        cliMcp: cliMcpFor("codex"),
       }),
     // ADR 0114: Cursor's CLI, one process per turn (nothing kept alive between turns).
     cursor: (_agent, _run, setup) =>
@@ -1321,6 +1365,7 @@ export function buildEngine(o: EngineOptions) {
         agent: agentScope,
         permissions: turnPermissions,
         prepare: prepareCode,
+        cliMcp: cliMcpFor("opencode"),
       }),
     // ADR 0142: Grok Build, one process per turn like Cursor's.
     grok: (_agent, _run, setup) =>
@@ -1649,6 +1694,15 @@ export function buildEngine(o: EngineOptions) {
     );
   };
   handlers[MEDIA_POLL_JOB] = mediaPollHandler(media);
+  // An agent's portraits and animated states (docs/adr/doug-0167-animated-agent-pictures.md).
+  handlers[AGENT_PICTURE_JOB] = agentPicturePollHandler({
+    db,
+    zimMedia: adapters.zimMedia ?? null,
+    blobs: adapters.platformBlobs,
+    pubsub: adapters.pubsub,
+    avatarGif: createFfmpegAvatarGif(),
+    observeWallet: media.observeWallet ?? null,
+  });
   // DougBot's connector relay hands Composio's events on to the installation they are for, only at public addresses
   // (docs/adr/doug-0072-connectors-via-dougbot.md).
   handlers[COMPOSIO_RELAY_FORWARD_JOB] = composioRelayForwardHandler({

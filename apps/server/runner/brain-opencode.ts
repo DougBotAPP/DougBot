@@ -3,9 +3,15 @@ import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { CommandProfile } from "@dougbot/adapters/command-policy";
-import type { AgentScope, BrainSteerReply } from "@dougbot/adapters/machine-protocol";
+import type { AgentScope, BrainSteerReply, CliMcpTurnPolicy } from "@dougbot/adapters/machine-protocol";
 import { isAccountId } from "@dougbot/adapters/machine-protocol";
 import { redactSecrets } from "@dougbot/adapters/secret-box";
+import {
+  OPENCODE_DEFAULT_MODEL,
+  OPENCODE_GO_DEFAULT_MODEL,
+  OPENCODE_KEY_PROVIDERS,
+  opencodeKeyReaches,
+} from "@dougbot/providers/plans";
 import { ACCOUNT_MISSING_MESSAGE, accountEnv, opencodeKeyOf, withoutSignIns } from "./accounts";
 import { ACP_METHOD_NOT_FOUND, ACP_PROTOCOL_VERSION, AcpConnection, AcpError } from "./acp";
 import {
@@ -15,11 +21,13 @@ import {
   codexProfileOf,
   codexThreadKey,
 } from "./brain-codex";
+import { opencodeEnabledAcpServers } from "./cli-mcp";
 import { RunnerError } from "./errors";
 import { killTree } from "./exec";
 import { cliSpawn, envValue, OPENCODE_BIN } from "./executors";
 import { CODEX_MCP_ENV, CODEX_MCP_SERVER, redactDeep } from "./mcp";
 import { resolveForAgent } from "./paths";
+import { fetchPlanKeyUsage } from "./plan-usage";
 import type { Spawn } from "./scope-gate";
 import { agentSecrets } from "./secrets";
 import { type ChildProcess, spawn } from "./spawn";
@@ -92,6 +100,8 @@ export interface OpencodeBrainTurnRequest {
   keepAlive?: boolean;
   /** No account on a computer nobody connected: OpenCode's own free tier and nothing else (ADR 0132). */
   freeTier?: boolean;
+  /** docs/adr/doug-0152-cli-mcps.md: the computer's own servers on a `work` turn. */
+  cliMcp?: CliMcpTurnPolicy;
 }
 
 /** Where our session → OpenCode session ids live in the runner home. */
@@ -176,7 +186,13 @@ export function opencodeConfig(input: {
     share: "disabled",
     autoupdate: false,
     ...(input.key ? { provider: { opencode: { options: { apiKey: `{env:${OPENCODE_KEY_ENV}}` } } } } : {}),
-    ...(input.freeTier ? { enabled_providers: ["opencode"] } : {}),
+    // A key reaches OpenCode's own providers alone: the computer's others, which the account's turn can't sign in to,
+    // stay out of the session, so neither the default nor a title call lands on one.
+    ...(input.freeTier
+      ? { enabled_providers: ["opencode"] }
+      : input.key
+        ? { enabled_providers: [...OPENCODE_KEY_PROVIDERS] }
+        : {}),
   });
 }
 
@@ -492,6 +508,11 @@ export interface OpencodeTurnInput {
   chat?: boolean;
   /** The turn's agent (for `brain.steer`). */
   agentId?: string;
+  /**
+   * docs/adr/doug-0152-cli-mcps.md, a `work` turn only: the computer's own OpenCode servers go with the session, less
+   * these turned off (absent: none of them, as before).
+   */
+  cliMcp?: { disabled: string[] };
 }
 
 export interface OpencodeTurnOptions {
@@ -509,6 +530,45 @@ export interface OpencodeTurnOptions {
   platform?: NodeJS.Platform;
   silenceMs?: number;
   exitGraceMs?: number;
+  /** Tests: the key's own usage endpoint, read to know whether an OpenCode key has the Go plan. */
+  fetch?: typeof fetch;
+}
+
+/** How long an account's Go check holds: a key that buys Go later is seen within the half hour. */
+export const OPENCODE_GO_CHECK_MS = 30 * 60_000;
+/** The Go check is a shortcut, not the turn: a slow endpoint keeps the default instead of holding the answer. */
+export const OPENCODE_GO_PROBE_MS = 2_500;
+
+/** Per account: whether its key's own usage endpoint answered (an active Go subscription), and when that was read. */
+const goKeys = new Map<string, { go: boolean; at: number }>();
+
+/**
+ * The model a key's turn runs when the agent chose none ("Automático"): a Go key runs the plan's everyday Go model,
+ * never a Zen model billed from the key's balance or its free tier; a Zen-only key keeps OpenCode's own default. The
+ * key's usage endpoint (`plans.ts` `usage`) is the only place that says whether the workspace has Go: a 200 with the
+ * plan's windows means yes, a refused key means no, and an unreachable endpoint keeps the default. Read once per
+ * account and held for `OPENCODE_GO_CHECK_MS`; never with the key in the result or an error.
+ */
+export async function opencodeKeyDefault(
+  accountId: string,
+  key: string | undefined,
+  opts: { fetch?: typeof fetch; now?: number; timeoutMs?: number } = {},
+): Promise<string> {
+  if (!key) return OPENCODE_DEFAULT_MODEL;
+  const now = opts.now ?? Date.now();
+  const seen = goKeys.get(accountId);
+  if (seen && now - seen.at < OPENCODE_GO_CHECK_MS) {
+    return seen.go ? OPENCODE_GO_DEFAULT_MODEL : OPENCODE_DEFAULT_MODEL;
+  }
+  const usage = await fetchPlanKeyUsage("opencode", key, {
+    ...(opts.fetch ? { fetch: opts.fetch } : {}),
+    timeoutMs: opts.timeoutMs ?? OPENCODE_GO_PROBE_MS,
+    now,
+  }).catch(() => null);
+  // `backoff` (429) says nothing of the subscription: it takes the same default and is asked again later.
+  const go = usage !== null && usage !== "backoff";
+  goKeys.set(accountId, { go, at: now });
+  return go ? OPENCODE_GO_DEFAULT_MODEL : OPENCODE_DEFAULT_MODEL;
 }
 
 /** The session key: per account and folder (a resumed OpenCode session keeps the folder it started in). */
@@ -607,6 +667,21 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
   }
   const key = input.account?.key;
   const freeTier = Boolean(input.freeTier && !input.account);
+  // A key's or the free tier's turn with no model chosen runs one it can reach, never the CLI's pick among every
+  // provider it lists. A Go key's "Automático" runs a Go model (`opencodeKeyDefault`), not a Zen one.
+  const model =
+    input.model ||
+    (key && input.account
+      ? await opencodeKeyDefault(input.account.id, key, { ...(opts.fetch ? { fetch: opts.fetch } : {}) })
+      : freeTier
+        ? OPENCODE_DEFAULT_MODEL
+        : undefined);
+  if (key && model && !opencodeKeyReaches(model)) {
+    return fail(
+      "opencode_failed",
+      `OpenCode here doesn't offer ${model} with an OpenCode key: the key thinks only with OpenCode's own models (opencode/… and opencode-go/…). Choose one of them for this agent.`,
+    );
+  }
   const env = opencodeTurnEnv({
     inherited,
     cwd: input.cwd,
@@ -614,7 +689,7 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
     config: opencodeConfig({
       profile: input.profile ?? "work",
       ...(input.chat ? { chat: true } : {}),
-      ...(input.model ? { model: input.model } : {}),
+      ...(model ? { model } : {}),
       key: Boolean(key),
       freeTier,
     }),
@@ -818,6 +893,15 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
       ...(opts.socketPath ? { socketPath: opts.socketPath } : {}),
       runnerHome: opts.runnerHome,
     });
+    // The computer's own servers (docs/adr/doug-0152-cli-mcps.md): only on a `work` turn that asks for them.
+    const ownServers =
+      input.cliMcp && !input.chat && (input.profile ?? "work") === "work"
+        ? opencodeEnabledAcpServers(
+            input.cliMcp.disabled,
+            path.join(envValue(inherited, "XDG_CONFIG_HOME", platform) || path.join(home, ".config"), "opencode"),
+          )
+        : [];
+    const mcpServers = [bridge, ...ownServers];
 
     // A stored session is resumed; one OpenCode no longer has (or can't resume) starts over, with the context.
     const stored = opts.sessions.get(sessionKey);
@@ -830,7 +914,7 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
         conn.request<Record<string, unknown> | null>(resume, {
           sessionId: stored,
           cwd: input.cwd,
-          mcpServers: [bridge],
+          mcpServers,
         }),
       ).then(
         (r) => r ?? {},
@@ -846,19 +930,17 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
     } else if (stored) opts.sessions.delete(sessionKey);
     const fresh = !opened;
     if (fresh && !s.stopping) {
-      opened = await setup(
-        conn.request<Record<string, unknown> | null>("session/new", { cwd: input.cwd, mcpServers: [bridge] }),
-      );
+      opened = await setup(conn.request<Record<string, unknown> | null>("session/new", { cwd: input.cwd, mcpServers }));
       s.sessionId = str(opened?.sessionId) || null;
       if (!s.sessionId) throw new Error("OpenCode didn't start a session");
     }
-    if (input.model && s.sessionId && !s.stopping) {
+    if (model && s.sessionId && !s.stopping) {
       const options = Array.isArray(opened?.configOptions) ? opened.configOptions.filter(isRecord) : [];
-      if (str(options.find((o) => o.id === "model")?.currentValue) !== input.model) {
+      if (str(options.find((o) => o.id === "model")?.currentValue) !== model) {
         await setup(
-          conn.request("session/set_config_option", { sessionId: s.sessionId, configId: "model", value: input.model }),
+          conn.request("session/set_config_option", { sessionId: s.sessionId, configId: "model", value: model }),
         ).catch((err: unknown) => {
-          throw new Error(`OpenCode here doesn't offer ${input.model}: ${acpProblem(err).message}`);
+          throw new Error(`OpenCode here doesn't offer ${model}: ${acpProblem(err).message}`);
         });
       }
     }
@@ -905,7 +987,7 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
     liveTurns.delete(input.runId);
     if (answer.ok) {
       admit();
-      for (const event of reader.usage(answer.result?.usage, input.model)) emit(event);
+      for (const event of reader.usage(answer.result?.usage, model)) emit(event);
     }
     if (stopped()) return;
     if (!answer.ok) {
@@ -1047,6 +1129,15 @@ export async function handleOpencodeBrainTurn(
       ...(freeTier ? { freeTier } : {}),
       ...(chat ? { chat } : {}),
       agentId: String(req.agent.id),
+      ...(!chat && codexProfileOf(req) === "work" && req.permissions?.mode !== "chat" && req.cliMcp?.enabled === true
+        ? {
+            cliMcp: {
+              disabled: Array.isArray(req.cliMcp.disabled)
+                ? req.cliMcp.disabled.filter((d): d is string => typeof d === "string")
+                : [],
+            },
+          }
+        : {}),
     },
     {
       sessions,

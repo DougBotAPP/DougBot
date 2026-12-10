@@ -22,6 +22,14 @@ test("a plan of mine, or one lent to me, answers me: its account, and whose it i
     label: "Claude Max",
     ownerId: undefined,
   });
+  const outAccounts = [{ id: "a1", label: "Gemini", ownerId: "u-me", status: "signed_out" }] as AgentBrain["accounts"];
+  expect(mineStatus(view({ brain: "antigravity", account: "a1", accounts: outAccounts }), "u-me", false)).toEqual({
+    kind: "own",
+    brain: "antigravity",
+    label: "Gemini",
+    ownerId: undefined,
+    signedOut: true,
+  });
 });
 
 test("without a plan of mine: the workspace's key, this server's own where it has none, or its plan if it serves me", () => {

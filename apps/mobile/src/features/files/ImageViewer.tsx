@@ -377,7 +377,9 @@ function Details({ detail, name }: { detail: NonNullable<ReturnType<typeof useAr
                   {t(`mediaGen.${label[f.key]}`)}
                 </Text>
                 <View style={styles.factValue}>
-                  {f.key === "model" && model ? <ModelLogo id={model.id} label={model.label} /> : null}
+                  {f.key === "model" && model ? (
+                    <ModelLogo id={model.id} label={model.label} brand={model.brand} />
+                  ) : null}
                   <Text variant="body" style={styles.factText}>
                     {f.key === "length"
                       ? t("mediaGen.secondsValue", { count: Number(f.value) })

@@ -123,7 +123,7 @@ import type {
   WorkspaceGuardrailsConfig,
   WorkspaceLimits,
 } from "@dougbot/client";
-import { ApiError } from "@dougbot/client";
+import { ApiError, type MachineMcpsView, withToggle } from "@dougbot/client";
 import { moveInGroups } from "@dougbot/client/lib/agent-groups";
 import { answersOthers, audienceOf, listsAllAgents } from "@dougbot/client/lib/audience";
 import type { ChatPrefs } from "@dougbot/client/lib/chat-look";
@@ -272,6 +272,8 @@ function fakePlanAccount(money: boolean): PlanAccountUsage {
 
 export interface FakeState {
   me: Me | null;
+  /** A computer's CLI MCP servers by its id (docs/adr/doug-0152-cli-mcps.md; default: never listed). */
+  machineMcps?: Record<string, MachineMcpsView>;
   /** "Ver modelos de time" (`agents.teamTemplates`; default none): the gallery alone, never the Doug team. */
   teamTemplates?: TeamTemplate[];
   /** The Doug team's card apart (`agents.dougTemplate`, docs/adr/doug-0030-time-doug.md; default none). */
@@ -1490,6 +1492,14 @@ function presenceOf(state: FakeState, userId: string): Pick<Person, "online" | "
 }
 
 export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
+  const mcpsOf = (machineId: string): MachineMcpsView =>
+    state.machineMcps?.[machineId] ?? {
+      machine: { id: machineId, name: "Computer", os: "darwin", kind: "connected", online: true, pairedByMe: true },
+      state: "ready",
+      snapshot: null,
+      disabled: {},
+      can: { turnOff: true, turnOn: true, write: true },
+    };
   const log = (method: string, ...args: unknown[]): void => {
     state.calls.push({ method, args });
   };
@@ -1661,6 +1671,35 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
   };
   return {
     // A computer's measurement (docs/adr/doug-0076-computer-calibration.md): never measured, until a test says so.
+    cliMcps: {
+      get: async (_orgId, machineId) => mcpsOf(machineId),
+      check: async (_orgId, machineId) => mcpsOf(machineId),
+      toggle: async (_orgId, machineId, input) => {
+        const next = withToggle(mcpsOf(machineId), input);
+        state.machineMcps = { ...(state.machineMcps ?? {}), [machineId]: next };
+        return { disabled: next.disabled };
+      },
+      add: async (_orgId, _machineId, input) => ({
+        results: input.engines.map((engine) => ({ engine, ok: true })),
+      }),
+      remove: async (_orgId, _machineId, input) => ({
+        results: input.engines.map((engine) => ({ engine, ok: true })),
+      }),
+      sync: async (_orgId, machineId, input) => {
+        const cur = mcpsOf(machineId);
+        const snap = cur.snapshot;
+        const nextSnap = snap
+          ? { ...snap, divergences: snap.divergences?.filter((d) => d.name !== input.name) }
+          : undefined;
+        if (nextSnap) {
+          state.machineMcps = { ...(state.machineMcps ?? {}), [machineId]: { ...cur, snapshot: nextSnap } };
+        }
+        return {
+          results: input.toEngines.map((engine) => ({ engine, ok: true })),
+          ...(nextSnap ? { snapshot: nextSnap } : {}),
+        };
+      },
+    },
     calibration: {
       get: async () => ({ calibration: null }),
       start: async () => ({ calibration: null }),
@@ -3132,6 +3171,25 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         const agent = state.agents.find((a) => a.id === agentId);
         if (!agent) throw new Error("no agent");
         agent.photo = null;
+      },
+      pictures: async () => ({
+        available: false,
+        portraitCredits: null,
+        mood: null,
+        upload: { moving: false, maxBytes: 20 * 1024 * 1024 },
+        portraits: [],
+        moods: {},
+      }),
+      drawPortrait: async () => {
+        throw new Error("no wallet");
+      },
+      choosePortrait: async () => {
+        throw new Error("no wallet");
+      },
+      animatePhoto: async () => ({ started: [] }),
+      clearPhotoMoods: async () => {},
+      setMoodFile: async () => {
+        throw new Error("no upload");
       },
       planUsage: async (_orgId, agentId) => {
         const money = seesCost();
@@ -4960,15 +5018,21 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         if (!r) throw new ApiError(404, "not_found", "Secret request not found");
         return structuredClone(r);
       },
-      // Like the server: only the person asked answers, once; the fake keeps the box to check it was sealed.
-      deliver: async (orgId, requestId, box) => {
-        log("secrets.deliver", orgId, requestId, box);
+      // Like the server: only the person asked answers, once; the fake keeps the box to check it was sealed,
+      // and when `vault` is passed atomically, marks `vaultSaved: true`.
+      deliver: async (orgId, requestId, box, vault) => {
+        log("secrets.deliver", orgId, requestId, box, ...(vault ? [vault] : []));
         const msg = state.messages.find((m) => (m.meta?.secretRequest as SecretRequest | undefined)?.id === requestId);
         const r = msg?.meta?.secretRequest as SecretRequest | undefined;
         if (!r || r.requestedForUserId !== state.me?.user.id)
           throw new ApiError(404, "not_found", "Secret request not found");
         if (r.status !== "pending") throw new ApiError(409, "conflict", "This request was already answered or expired");
-        Object.assign(r, { status: "delivered", publicKey: null, deliveredAt: new Date().toISOString() });
+        Object.assign(r, {
+          status: "delivered",
+          publicKey: null,
+          deliveredAt: new Date().toISOString(),
+          ...(vault ? { vaultSaved: true } : {}),
+        });
         return structuredClone(r);
       },
       decline: async (orgId, requestId) => {

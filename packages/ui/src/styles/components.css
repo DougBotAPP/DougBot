@@ -3068,7 +3068,10 @@ html:not([data-pointer]) .ac-tab:focus-visible {
   z-index: var(--z-dialog);
   left: 50%;
   top: 50%;
-  transform: translate(-50%, -50%);
+  /* Where it sits, which its entrance and exit start from: a dialog placed elsewhere (full screen, a side panel, a sheet)
+     sets this, never `transform`, or it opens half a screen up and left of its place and jumps back. */
+  --ac-dialog-place: translate(-50%, -50%);
+  transform: var(--ac-dialog-place);
   width: min(var(--ac-dialog-width, 600px), calc(100% - 32px));
   /* Fixed head and foot; the body scrolls (viewport minus margins). */
   max-height: calc(100vh - 48px);
@@ -3919,7 +3922,8 @@ html:not([data-pointer]) .ac-back:focus-visible {
   z-index: var(--z-dialog);
   left: 50%;
   top: 50%;
-  transform: translate(-50%, -50%);
+  --ac-dialog-place: translate(-50%, -50%);
+  transform: var(--ac-dialog-place);
   width: min(720px, calc(100% - 48px));
   max-height: calc(100vh - 48px);
   /* biome-ignore lint/suspicious/noDuplicateProperties: dvh with a vh fallback for older browsers */
@@ -5480,7 +5484,7 @@ html:not([data-pointer]) .ac-switch:focus-visible {
 @keyframes ac-dialog-out {
   to {
     opacity: 0;
-    transform: translate(-50%, -50%) scale(0.98);
+    transform: var(--ac-dialog-place) scale(0.98);
   }
 }
 @keyframes ac-chip-in {
@@ -5503,11 +5507,11 @@ html:not([data-pointer]) .ac-switch:focus-visible {
 @keyframes ac-dialog-in {
   from {
     opacity: 0;
-    transform: translate(-50%, calc(-50% + 4px)) scale(0.97);
+    transform: var(--ac-dialog-place) translateY(4px) scale(0.97);
   }
   to {
     opacity: 1;
-    transform: translate(-50%, -50%) scale(1);
+    transform: var(--ac-dialog-place) scale(1);
   }
 }
 @keyframes ac-pop-down {
@@ -10019,6 +10023,11 @@ html:not([data-pointer]) .ac-grouphead__title > button:focus-visible {
   flex: 0 1 280px;
   min-width: 0;
   display: flex;
+  /* The search and what stands right after it in its slot (`searchEnd`). */
+  gap: 8px;
+}
+.ac-toolbar__search > .ac-searchfield ~ * {
+  flex: none;
 }
 .ac-toolbar__search > .ac-searchfield {
   flex: 1;
@@ -10036,7 +10045,8 @@ html:not([data-pointer]) .ac-grouphead__title > button:focus-visible {
   }
   .ac-toolbar:not([data-stack]) > .ac-toolbar__search > .ac-searchfield {
     --closed: var(--tool-h, var(--control-h-md));
-    flex: none;
+    /* Open, as wide as its slot less what stands beside it there (Tarefas' trash): it gives way, never pushes out. */
+    flex: 0 1 auto;
     width: 100%;
     transition:
       width 420ms var(--vd-glide, cubic-bezier(0.3, 1.25, 0.45, 1)),
@@ -10383,9 +10393,11 @@ html:not([data-pointer]) .ac-grouphead__title > button:focus-visible {
     inset 0 0 0 1px var(--field-line),
     var(--field-ring);
 }
+/* `--search-glyph-x`: where a skin wants the glyph in an open field (doug.css). A skin sets this, never `left`: an
+   unlayered `left` would beat the closed search's centring below and put its glyph off the circle's middle. */
 .ac-searchfield__icon {
   position: absolute;
-  left: 12px;
+  left: var(--search-glyph-x, 12px);
   top: 50%;
   transform: translateY(-50%);
   color: var(--faint);
@@ -10421,7 +10433,7 @@ html:not([data-pointer]) .ac-grouphead__title > button:focus-visible {
 }
 .ac-toolbar .ac-searchfield__icon,
 .ac-searchfield--sm .ac-searchfield__icon {
-  left: 11px;
+  left: var(--search-glyph-x, 11px);
 }
 .ac-searchfield__input::placeholder {
   color: var(--faint);
@@ -11220,7 +11232,7 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
     right: 0;
     bottom: 0;
     left: 0;
-    transform: none;
+    --ac-dialog-place: translate(0, 0);
     width: 100%;
     max-height: calc(100vh - 12px);
     /* biome-ignore lint/suspicious/noDuplicateProperties: dvh with a vh fallback for older browsers */
@@ -11239,7 +11251,7 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
   .ac-details--lg,
   .ac-details--xl {
     inset: 0;
-    transform: none;
+    --ac-dialog-place: translate(0, 0);
     width: 100%;
     max-height: none;
     height: 100vh;
@@ -12513,6 +12525,164 @@ html:not([data-pointer]) .ac-setmore__toggle:focus-visible {
   font: inherit;
   font-weight: 600;
   cursor: pointer;
+}
+
+/* The desktop app's own new version (apps/web AppUpdateCard): the toast's glass with a lime glow under it, the Doug
+   rising over its top edge (`DougSide`, 60 by 44, his head clipped by the card's edge), the version, a line, what it
+   brings, then Atualizar agora and Depois, or the download's meter. Only the brand's greens, white and silver move:
+   a light runs once round the rim as it arrives, and one sweeps the meter while it fills. */
+.ac-appup {
+  --appup-lime: var(--db-verde-acento, var(--ok));
+  position: relative;
+  width: min(400px, calc(100vw - 32px));
+  box-shadow:
+    var(--e3),
+    0 24px 56px -24px color-mix(in srgb, var(--appup-lime) 55%, transparent);
+}
+.ac-appup__doug {
+  position: absolute;
+  inset-block-end: 100%;
+  inset-inline-end: var(--space-6);
+  display: block;
+  line-height: 0;
+  pointer-events: none;
+}
+.ac-appup__body {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-block: var(--toast-line-pad);
+}
+.ac-appup__head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.ac-appup__title {
+  font-size: 15px;
+  overflow-wrap: break-word;
+}
+.ac-appup__line {
+  font-size: 13.5px;
+  line-height: 18px;
+  color: var(--muted);
+}
+.ac-appup[data-stage="failed"] .ac-appup__line {
+  color: var(--ink);
+}
+/* As tall as the buttons it takes the place of, so the card keeps its height. */
+.ac-appup__progress {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: var(--toast-button);
+}
+.ac-appup__meter {
+  position: relative;
+  height: 6px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+.ac-appup__fill {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--appup-lime) 70%, transparent), var(--appup-lime));
+  transition: inline-size 240ms var(--out);
+}
+/* No size known yet: a lime stretch glides across instead of a percent. */
+.ac-appup__meter:not([data-known]) .ac-appup__fill {
+  inline-size: 36%;
+}
+.ac-appup__step {
+  font-size: 12.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* Once round the rim as it arrives: a lime and silver light, masked to the 1 px border. */
+  .ac-appup::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    padding: 1px;
+    border-radius: inherit;
+    background:
+      linear-gradient(
+        115deg,
+        transparent 30%,
+        color-mix(in srgb, var(--appup-lime) 85%, transparent) 46%,
+        color-mix(in srgb, #ffffff 80%, transparent) 50%,
+        color-mix(in srgb, #c9ced6 70%, transparent) 54%,
+        transparent 70%
+      )
+      0 0 / 300% 100% no-repeat;
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+    pointer-events: none;
+    opacity: 0;
+    animation: ac-appup-rim 1800ms var(--out) 260ms 1 both;
+  }
+  /* A light sweeps the meter while it fills. */
+  .ac-appup__fill::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, #ffffff 65%, transparent), transparent);
+    transform: translateX(-100%);
+    animation: ac-appup-sheen 1400ms linear infinite;
+  }
+  .ac-appup__meter:not([data-known]) .ac-appup__fill {
+    animation: ac-appup-glide 1300ms var(--out) infinite alternate;
+  }
+  .ac-appup[data-stage="reopening"] .ac-appup__fill {
+    animation: ac-appup-breathe 1200ms ease-in-out infinite alternate;
+  }
+}
+@keyframes ac-appup-rim {
+  0% {
+    opacity: 0;
+    background-position: 100% 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    background-position: 0 0;
+  }
+}
+@keyframes ac-appup-sheen {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes ac-appup-glide {
+  from {
+    transform: translateX(-10%);
+  }
+  to {
+    transform: translateX(190%);
+  }
+}
+@keyframes ac-appup-breathe {
+  to {
+    opacity: 0.6;
+  }
 }
 
 /* ── Agents asking agents ── */

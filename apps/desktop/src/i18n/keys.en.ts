@@ -178,6 +178,8 @@ export const desktopEn = {
     plusHour: "+1 hour",
     updateTitle: "Version {{version}} is available",
     updateSee: "See what's new",
+    updateNoticeTitle: "DougBot {{version}} is here",
+    updateNoticeBody: "Open DougBot to update in seconds.",
     requiredTitle: "Update to keep going",
     requiredBody: "This version of the app is too old for the server.",
     refusedTitle: "{{org}} disconnected this {{device}}",

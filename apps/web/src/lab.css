@@ -941,6 +941,93 @@ html:not([data-pointer]) .lab-side__rail-face:focus-visible {
 .lab-side__item {
   position: relative;
 }
+/* A part of Todas that closes, a team's sector or the other conversations (issue #486): a head of one 32 line whose
+   chevron starts on the faces' edge and whose unread ends on the times', the sector's mark and name, how many are in
+   it. Closed, its rows go but the one open now (the full sidebar's way), and the head says who works and what is
+   unread in it. */
+.lab-side__part {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+.lab-side__part + .lab-side__part {
+  margin-top: 4px;
+}
+.lab-side__part-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 var(--side-in);
+}
+.lab-side__part-toggle {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  text-align: left;
+  cursor: pointer;
+}
+.lab-side__part-toggle:hover {
+  color: var(--ink);
+}
+html:not([data-pointer]) .lab-side__part-toggle:focus-visible {
+  outline: none;
+  border-radius: 8px;
+  box-shadow: var(--focus-ring);
+}
+.lab-side__part-chevron {
+  flex: none;
+  color: var(--faint);
+  transition: transform 160ms ease;
+}
+.lab-side__part:not([data-open]) .lab-side__part-chevron {
+  transform: rotate(-90deg);
+}
+.lab-side__part-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lab-side__part-count {
+  flex: none;
+  color: var(--faint);
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.lab-side__part-faces {
+  flex: none;
+  display: flex;
+  gap: 4px;
+}
+.lab-side .lab-side__part-unread.ac-count {
+  flex: none;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  font-size: 10px;
+  letter-spacing: -0.01em;
+  font-weight: 650;
+}
+.lab-side__part:not([data-open])
+  .lab-side__part-body
+  > .lab-side__item:not(:has(> .lab-side__row[data-status="active"])) {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lab-side__part-chevron {
+    transition: none;
+  }
+}
 /* The list's first load (ConversationsLoading): the real rows' boxes with shapes in them, so nothing moves when the
    rows take their place. */
 .lab-side__loading {

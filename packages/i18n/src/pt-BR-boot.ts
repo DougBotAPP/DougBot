@@ -38,11 +38,21 @@ export const ptBRBoot = {
     signedOut: "Sua sessão terminou. Entre de novo para continuar.",
     newVersion: "Tem uma versão nova do DougBot.",
     reload: "Recarregar",
+    /** A file the desktop app downloaded: the folder it went to (the file's name goes under it). */
+    downloadedIn: "Salvo em {{folder}}",
+    showInFolder: "Mostrar na pasta",
     updateTitle: "Atualização pronta",
     updateNews: "Novo",
     updateShowAll: "Mostrar todas as {{count}}",
     updateShowLess: "Mostrar menos",
     updateLater: "Depois",
+    appUpdateTitle: "DougBot {{version}} chegou",
+    appUpdateBody: "Atualiza em segundos e reabre onde você estava.",
+    appUpdateNow: "Atualizar agora",
+    appUpdateProgress: "Baixando · {{percent}}%",
+    appUpdateProgressSize: "Baixando · {{size}} MB",
+    appUpdateReopening: "Reabrindo o DougBot…",
+    appUpdateFailed: "A atualização não baixou. Confira a internet e tente de novo.",
     copy: "Copiar",
     copied: "Copiado",
     code: "Código",
@@ -1061,6 +1071,11 @@ export const ptBRBoot = {
       find: "Buscar conversa",
       inOther: "Em {{name}}",
     },
+    /** The team's sectors in the conversations (issue #486): the part of every other conversation, and the way to the sectors. */
+    sectors: {
+      rest: "Outras conversas",
+      edit: "Editar setores",
+    },
     review: {
       video: "Vídeo",
       design: "Peça",
@@ -1407,6 +1422,8 @@ export const ptBRBoot = {
       storageSub: "Onde os arquivos ficam",
       import: "Importar e exportar",
       importSub: "Trazer ou levar os dados do workspace",
+      cliMcps: "MCPs das CLIs",
+      cliMcpsSub: "O que Claude Code, Codex e OpenCode carregam em cada computador",
     },
     widgets: {
       title: "Widgets",

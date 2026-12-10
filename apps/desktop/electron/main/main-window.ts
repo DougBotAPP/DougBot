@@ -17,7 +17,7 @@
  */
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { basename, extname, join } from "node:path";
+import { basename, dirname, extname, join } from "node:path";
 import type {
   BrowserWindow,
   Event as ElectronEvent,
@@ -27,9 +27,11 @@ import type {
 import { isMainLabel, mainLabelFor, type ServerWindowLabel } from "../shared/commands";
 import { api } from "./api";
 import * as appIcon from "./app-icon";
+import * as appUpdate from "./app-update";
 import * as cover from "./cover";
 import { servedHere } from "./discover";
 import { forgetWindow, setBadge, setWindowBadge, totals } from "./dock";
+import { DOWNLOAD_TOKEN, downloadToastScript, keepDownload, revealDownload } from "./downloads";
 import * as hostSync from "./host-sync";
 import { goodId } from "./ids";
 import { register, respond } from "./ipc";
@@ -56,6 +58,7 @@ import { appRoot, homeDir, inspectorBuild, isLinux, isMac } from "./paths";
 import * as servers from "./servers";
 import * as sessions from "./sessions";
 import * as ui from "./ui-windows";
+import * as updater from "./updater";
 import * as windowState from "./window-state";
 import { emitTo, labelOf, pageOf, registerPage, unregisterPage } from "./windows";
 import * as workspaces from "./workspaces";
@@ -264,7 +267,20 @@ export function wireDownloads(target: import("electron").Session): void {
     item.once("done", (_done, state) => {
       if (state !== "completed") return;
       quarantine(path);
-      menus.downloaded(basename(path));
+      const token = keepDownload(path);
+      const name = basename(path);
+      const folder = dirname(path);
+      // The page's toast in the window that downloaded (`downloads.ts`); the system's notification when the window is
+      // behind or the page is too old to show one. A click on it shows the file in its folder.
+      const shown = contents.isDestroyed()
+        ? Promise.resolve(false)
+        : contents.executeJavaScript(downloadToastScript(token, name, basename(folder))).then(
+            (said) => said === true,
+            () => false,
+          );
+      void shown.then((said) => {
+        if (!said || !mainFocused()) menus.downloaded(name, folder, () => void revealDownload(token).catch(() => {}));
+      });
     });
   });
 }
@@ -354,6 +370,16 @@ export function checked(raw: unknown): Request {
     // The folder is the app's to know: the page names none.
     case "files":
       return { kind: "files" };
+    // A finished download in its folder: the page names the token the app gave it (`downloads.ts`), never a path.
+    case "revealDownload": {
+      const id = text("id") ?? "";
+      if (!DOWNLOAD_TOKEN.test(id)) throw "bad download";
+      return { kind: "revealDownload", id };
+    }
+    // The app's new version (`app-update.ts`): what it is, and "Update now". The page names nothing else.
+    case "appUpdate":
+    case "installAppUpdate":
+      return { kind: text("kind") as string };
     // A workspace switch's words for the cover over the next load: two short lines of text, never markup.
     case "coverNote": {
       const title = displayName(raw.title);
@@ -583,7 +609,7 @@ export interface NavState {
 interface Held extends NavState {
   entry: ServerWindowEntry;
   cover: cover.CoverView;
-  lastFit: { zoom: number; full: boolean } | null;
+  lastFit: { zoom: number; full: boolean; maximized: boolean } | null;
 }
 
 const held = new Map<number, Held>();
@@ -630,6 +656,12 @@ export function coverForNavigation(
   return where === "stay" || where === "front";
 }
 
+/** Whether a main-frame load failure (`did-fail-load`) should put the cover up so Chromium's error page never stays exposed. */
+export function coverForFailedLoad(errorCode: number, isMainFrame: boolean): boolean {
+  // ERR_ABORTED (-3) means a newer navigation replaced this one, not a failure.
+  return isMainFrame && errorCode !== -3;
+}
+
 /** For tests: a window is being made (`loadURL` asked, its navigation not started). */
 export function setMaking(on: boolean, state: NavState = loose): void {
   state.making = on;
@@ -649,21 +681,27 @@ export function front(win: BrowserWindow | null = mainWindow()): void {
   win.focus();
 }
 
+/** Script injected into a server window to keep its zoom, full-screen and real maximized state in sync with Electron. */
+export const fitPageScript = (zoom: number, full: boolean, maximized: boolean): string =>
+  `document.documentElement.style.setProperty('--app-zoom','${zoom}');document.documentElement.toggleAttribute('data-fullscreen',${full});document.documentElement.setAttribute('data-maximized','${maximized ? "true" : "false"}');window.dispatchEvent(new Event('agentes:window-maximized'));`;
+
 /**
- * Tells a window's page its zoom (`--app-zoom`: its title bar stays 48pt and level with the window's buttons) and whether
- * the window is full screen (no room kept for the buttons then). The same pair again tells nothing.
+ * Tells a window's page its zoom (`--app-zoom`: its title bar stays 48pt and level with the window's buttons),
+ * whether the window is full screen (no room kept for the buttons then), and its real maximized state (so a window
+ * shrunk to fit a 1024×768 screen never reads as maximized). The same triple again tells nothing.
  */
 export function fitPage(force = false, win: BrowserWindow | null = mainWindow()): void {
   const state = heldOf(win);
   if (!win || !state) return;
-  const next = { zoom: menus.currentZoom(win.webContents.id), full: win.isFullScreen() };
-  if (!force && state.lastFit && state.lastFit.zoom === next.zoom && state.lastFit.full === next.full) return;
+  const next = {
+    zoom: menus.currentZoom(win.webContents.id),
+    full: win.isFullScreen(),
+    maximized: win.isMaximized(),
+  };
+  const sameFit = state.lastFit && state.lastFit.zoom === next.zoom && state.lastFit.full === next.full;
+  if (!force && sameFit && state.lastFit?.maximized === next.maximized) return;
   state.lastFit = next;
-  void win.webContents
-    .executeJavaScript(
-      `document.documentElement.style.setProperty('--app-zoom','${next.zoom}');document.documentElement.toggleAttribute('data-fullscreen',${next.full});`,
-    )
-    .catch(() => {});
+  void win.webContents.executeJavaScript(fitPageScript(next.zoom, next.full, next.maximized)).catch(() => {});
 }
 
 /** Tells the renderer whether its window is hidden (tray/minimized) so infinite animations pause cleanly. */
@@ -1008,6 +1046,11 @@ function wirePage(win: BrowserWindow, state: Held): void {
     const want = menus.currentZoom(contents.id);
     if (contents.getZoomFactor() !== want) contents.setZoomFactor(want);
   });
+  // A main-frame load that failed (e.g. ERR_CONNECTION_REFUSED during a local server restart) leaves Chromium on
+  // `chrome-error://chromewebdata/`: bring the cover up immediately so it reloads automatically once the server answers.
+  contents.on("did-fail-load", (_event, errorCode, _desc, _url, isMainFrame) => {
+    if (coverForFailedLoad(errorCode, isMainFrame)) state.cover.loadFailed();
+  });
   // A covered navigation that brought no new document (a download, a refused or aborted load): the page that painted
   // is still there, and the cover lifts (cover.ts `loadSettled`).
   contents.on("did-stop-loading", () => state.cover.loadSettled());
@@ -1068,8 +1111,14 @@ function wireWindow(win: BrowserWindow, state: Held): void {
     // Full screen in or out: the page's title bar keeps or drops the room for the buttons.
     fitPage(false, win);
   });
-  win.on("maximize", () => remember(false));
-  win.on("unmaximize", () => remember(false));
+  win.on("maximize", () => {
+    remember(false);
+    fitPage(false, win);
+  });
+  win.on("unmaximize", () => {
+    remember(false);
+    fitPage(false, win);
+  });
   win.on("enter-full-screen", () => fitPage(false, win));
   win.on("leave-full-screen", () => fitPage(false, win));
   win.on("focus", () => focused(win));
@@ -1285,6 +1334,11 @@ export interface BridgeActions {
   openWorkspace(request: Request): Promise<void>;
   openServer(server: string, newWindow: boolean): Promise<void>;
   newWindow(origin: string): Promise<void>;
+  revealDownload(token: string): Promise<void>;
+  /** The newer version the popover found, if any. */
+  appUpdate(): appUpdate.AppUpdate | null;
+  /** Downloads and installs it, then reopens: false when there is nothing newer after all. */
+  installAppUpdate(): Promise<boolean>;
   localApp?(request: Request, origin: string): Promise<unknown>;
 }
 
@@ -1367,6 +1421,9 @@ const realActions: BridgeActions = {
     await showUrl(url, { newWindow });
   },
   newWindow: (origin) => openNewWindow(origin),
+  revealDownload: (token) => revealDownload(token),
+  appUpdate: () => appUpdate.pending(),
+  installAppUpdate: () => updater.installUpdate(),
   localApp: async (request, origin) => {
     const orgId = String(request.orgId ?? "");
     const appId = String(request.appId ?? "");
@@ -1516,6 +1573,13 @@ export async function thisMac(caller: Caller, raw: unknown, env: BridgeEnv = rea
     case "newWindow":
       await env.actions.newWindow(origin);
       return {};
+    case "revealDownload":
+      await env.actions.revealDownload(String(request.id));
+      return {};
+    case "appUpdate":
+      return { update: env.actions.appUpdate() };
+    case "installAppUpdate":
+      return { installing: await env.actions.installAppUpdate() };
     case "localAppOpenWindow":
     case "localAppInstall":
     case "localAppUninstall":

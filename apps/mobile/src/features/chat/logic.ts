@@ -25,6 +25,7 @@ import type { ChatStyle, ChatTextSize } from "@dougbot/client/lib/chat-look";
 import type { RelayedAnswer } from "@dougbot/client/lib/consult-group";
 import { consultsForLine } from "@dougbot/client/lib/consult-group";
 import { agentsByAnyHandle } from "@dougbot/client/lib/directory";
+import { type GenerationLook, generationLookOf } from "@dougbot/client/lib/generation-look";
 import { loneIdRef, splitIdRefs } from "@dougbot/client/lib/id-refs";
 import { issueWorkOf } from "@dougbot/client/lib/issues";
 import { detailsAt, MENTION, plainLine, type TableAlign, tableAt } from "@dougbot/client/lib/markdown";
@@ -406,9 +407,20 @@ export function workStepsOf(meta: Message["meta"]): number | null {
 }
 
 /** `meta.artifacts`: the files on a message. */
-export function artifactsOf(
-  meta: Message["meta"],
-): { id: string; version?: number; title: string; deleted: boolean; width?: number; height?: number }[] {
+function withLook(ref: unknown): { generation?: GenerationLook } {
+  const generation = generationLookOf(ref);
+  return generation ? { generation } : {};
+}
+
+export function artifactsOf(meta: Message["meta"]): {
+  id: string;
+  version?: number;
+  title: string;
+  deleted: boolean;
+  width?: number;
+  height?: number;
+  generation?: GenerationLook;
+}[] {
   const list = meta?.artifacts;
   if (!Array.isArray(list)) return [];
   return list.flatMap((r) => {
@@ -422,6 +434,8 @@ export function artifactsOf(
         deleted: o.deleted === true,
         // A picture's size (when the server read it): its box has its shape before it loads.
         ...(typeof o.width === "number" && typeof o.height === "number" ? { width: o.width, height: o.height } : {}),
+        // A generated picture: its frame from the first frame (ADR doug-0011).
+        ...withLook(o),
       },
     ];
   });

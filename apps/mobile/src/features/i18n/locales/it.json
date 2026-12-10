@@ -436,6 +436,10 @@
       "mute": "Silenzia",
       "unmute": "Riattiva"
     },
+    "pins": {
+      "moveUp": "Sposta in alto",
+      "moveDown": "Sposta in basso"
+    },
     "firstRunLine": "{{name}} sta preparando il team · {{done}} di {{total}}",
     "firstRunLinePersonal": "{{name}} sta preparando i tuoi agenti · {{done}} di {{total}}",
     "first": {
@@ -562,6 +566,8 @@
     "headerAgent": "{{who}}. Apri il profilo",
     "headerChannel": "{{who}}. Opzioni",
     "switchHint": "Tieni premuto per cambiare conversazione",
+    "edgePicker": "Selettore di agenti",
+    "edgePickerHint": "Scorri su o giù per aprire la conversazione con un altro agente",
     "switchTitle": "Cambia conversazione",
     "switchSearch": "Cerca conversazioni",
     "switchAgents": "Agenti",
@@ -1165,6 +1171,9 @@
       "mission_stopped_one": "Missione fermata",
       "mission_stopped_many": "Missioni fermate",
       "mission_stopped_other": "Missioni fermate",
+      "routine_alert_one": "{{names}} ha trovato qualcosa per te",
+      "routine_alert_many": "{{names}} hanno trovato qualcosa per te",
+      "routine_alert_other": "{{names}} hanno trovato qualcosa per te",
       "routine_finished_one": "Routine completata",
       "routine_finished_many": "Routine completate",
       "routine_finished_other": "Routine completate",
@@ -4147,6 +4156,7 @@
       "calendar": "la tua giornata",
       "whatsapp": "i tuoi numeri",
       "dashboards": "i numeri della settimana",
+      "marketplace": "team, bot e skill pronti",
       "media": "immagini e video",
       "team": "agenti e persone",
       "proposals": "idee degli agenti",

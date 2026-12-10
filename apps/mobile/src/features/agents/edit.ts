@@ -1,9 +1,13 @@
 import {
   AGENT_EYES,
+  AGENT_FIGURES,
+  AGENT_MATERIALS,
   AGENT_SHAPES,
   type AgentAccessory,
   type AgentColor,
   type AgentEyes,
+  type AgentFigure,
+  type AgentMaterial,
   type AgentShape,
   ALL_ACCESSORIES,
   colorOf,
@@ -17,6 +21,10 @@ export interface FullLook {
   accessory: AgentAccessory;
   /** The DougBot form picked on the web: kept, so a save here doesn't undo it. */
   shape?: AgentShape;
+  /** A free figure of the kit, drawn instead of `shape`. */
+  figure?: AgentFigure;
+  /** The body's material: glass, plush or flat. */
+  material?: AgentMaterial;
 }
 
 const pick = <T extends string>(list: readonly T[], v: unknown, fallback: T): T =>
@@ -31,6 +39,12 @@ export function fullLook(appearance: unknown): FullLook {
     accessory: pick(ALL_ACCESSORIES, o.accessory, "none"),
     ...(typeof o.shape === "string" && (AGENT_SHAPES as readonly string[]).includes(o.shape)
       ? { shape: o.shape as AgentShape }
+      : {}),
+    ...(typeof o.figure === "string" && (AGENT_FIGURES as readonly string[]).includes(o.figure)
+      ? { figure: o.figure as AgentFigure }
+      : {}),
+    ...(typeof o.material === "string" && (AGENT_MATERIALS as readonly string[]).includes(o.material)
+      ? { material: o.material as AgentMaterial }
       : {}),
   };
 }

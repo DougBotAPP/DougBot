@@ -497,17 +497,20 @@ test("the look: written as the agent into its desktop's HOME, after the prepare,
   });
   await t.desktops.stop(dev);
 
-  // A computer with Orchis and gdk-pixbuf's SVG loader gets its theme; one with docklike, its dock.
+  // A computer with Orchis and gdk-pixbuf's SVG loader gets its theme and the agent's own wallpaper; one with
+  // docklike, its dock.
   t.fake.files.add("/usr/share/themes/Orchis-Light/xfwm4/themerc");
   t.fake.files.add("/usr/lib/x86_64-linux-gnu/gdk-pixbuf-2.0/2.10.0/loaders/libpixbufloader_svg.so");
   await t.desktops.ensure(dev);
-  expect(t.fake.of("agentes-look").at(-1)?.argv[5]).toBe(lookId(home, await lookOf(t, dev, { theme: "orchis" })));
+  expect(t.fake.of("agentes-look").at(-1)?.argv[5]).toBe(
+    lookId(home, await lookOf(t, dev, { theme: "orchis", svg: true })),
+  );
   await t.desktops.stop(dev);
   t.fake.files.add("/usr/share/xfce4/panel/plugins/docklike.desktop");
   t.fake.files.add("/usr/lib/x86_64-linux-gnu/xfce4/panel/plugins/libdocklike.so");
   await t.desktops.ensure(dev);
   expect(t.fake.of("agentes-look").at(-1)?.argv[5]).toBe(
-    lookId(home, await lookOf(t, dev, { theme: "orchis", dock: "docklike" })),
+    lookId(home, await lookOf(t, dev, { theme: "orchis", dock: "docklike", svg: true })),
   );
   t.desktops.close();
 });
@@ -1472,6 +1475,31 @@ test("running desktops take a new look one after another; one renamed takes it a
   expect(looks()).toHaveLength(3);
   expect(t.logs).toContain(
     "the desktop of ops2 keeps its earlier look until it starts again: its home moved while it ran",
+  );
+
+  // A new look in the app (the server's list says so) draws another bot on dev's wallpaper (doug-0163).
+  t.fake.files.add("/usr/lib/x86_64-linux-gnu/gdk-pixbuf-2.0/2.10.0/loaders/libpixbufloader-svg.so");
+  const dressed = { ...renamed, look: { color: "#ff5a8a", shape: "hexagono" } };
+  await next.serve([dressed, { ...ops, handle: "ops2" }]);
+  t.clock.now += 60_000;
+  await next.sweep();
+  expect(looks()).toHaveLength(4);
+  expect(looks()[3]?.argv).toEqual(
+    lookCommand(home, await lookOf(t, renamed, { svg: true, bot: { look: dressed.look } }), true).argv,
+  );
+  // The same list again changes nothing.
+  await next.serve([dressed, { ...ops, handle: "ops2" }]);
+  t.clock.now += 60_000;
+  await next.sweep();
+  expect(looks()).toHaveLength(4);
+  // Its responsible person's language changed: its wallpaper says whose computer it is in the new one.
+  const spoken = { ...dressed, locale: "pt-BR" };
+  await next.serve([spoken, { ...ops, handle: "ops2" }]);
+  t.clock.now += 60_000;
+  await next.sweep();
+  expect(looks()).toHaveLength(5);
+  expect(looks()[4]?.argv).toEqual(
+    lookCommand(home, await lookOf(t, renamed, { svg: true, bot: { look: dressed.look, locale: "pt-BR" } }), true).argv,
   );
   next.close();
 });

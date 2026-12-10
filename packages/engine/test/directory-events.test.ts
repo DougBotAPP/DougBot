@@ -35,7 +35,7 @@ import {
   updateAgent,
   updateChannel,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setup, withAgentGoal } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
 
 let f: Fixture;
@@ -124,7 +124,11 @@ async function devRun(fx: Fixture, body: string): Promise<ToolContext> {
 
 const gatewayOf = (fx: Fixture) => createToolGateway({ sources: [createSetupToolSource({ pubsub: fx.pubsub })] });
 async function call(fx: Fixture, ctx: ToolContext, name: string, input: Record<string, unknown>) {
-  const res = await gatewayOf(fx).invoke(ctx, { toolUseId: `tu_${crypto.randomUUID()}`, name, input });
+  const res = await gatewayOf(fx).invoke(ctx, {
+    toolUseId: `tu_${crypto.randomUUID()}`,
+    name,
+    input: withAgentGoal(name, input),
+  });
   if (res.type !== "result") throw new Error(`not a result: ${res.type}`);
   return res.output;
 }
@@ -340,6 +344,8 @@ describe("every path that changes the agents or the channels tells the workspace
         handle: "caio",
         role: "Cobrança",
         instructions: "Lembra quem atrasou.",
+        goal: "O trabalho entregue",
+        done_when: ["A pessoa recebeu o resultado"],
         why: "Você pediu alguém para cobrar quem atrasa.",
       },
     });

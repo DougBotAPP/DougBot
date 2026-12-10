@@ -33,7 +33,7 @@ import type { TFunction } from "i18next";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
-import Animated, { FadeIn, FadeInDown, FadeOut, useAnimatedStyle, ZoomIn } from "react-native-reanimated";
+import Animated, { FadeInDown, FadeOut, useAnimatedStyle, ZoomIn } from "react-native-reanimated";
 import { useLoop } from "@/agent/loop";
 import { BREATH_MS, stopBreath } from "@/agent/orbit";
 import { useOrg } from "@/providers/org";
@@ -48,7 +48,7 @@ import {
   Text,
   useReducedMotion,
 } from "@/ui";
-import { useLightMotion } from "@/ui/motion/light";
+import { useLightMotion, useOpenMotion } from "@/ui/motion/light";
 import { ConnectorIcon, IconTile } from "../connectors/ConnectorIcon";
 import { useColors, useOrgId } from "../shared/hooks";
 import { MONO, tapHaptic } from "../shared/parts";
@@ -250,6 +250,7 @@ export function ToolBlock({
 }) {
   const c = useColors();
   const reduced = useReducedMotion();
+  const shows = useOpenMotion();
   const [open, setOpen] = useState(() => defaultOpen || keptOpen(keep));
   const flashing = useFlash(flash, reduced ? FLASH_MS : FLASH_HOLD_MS);
   const moving = live && !reduced;
@@ -333,10 +334,7 @@ export function ToolBlock({
         </View>
       </Pressable>
       {open ? (
-        <Animated.View
-          entering={reduced ? undefined : FadeIn.duration(200)}
-          style={[styles.lines, { borderTopColor: c.line }]}
-        >
+        <Animated.View entering={shows.in} style={[styles.lines, { borderTopColor: c.line }]}>
           {items.map((item) =>
             item.kind === "note" ? (
               <View key={item.key} style={styles.note}>
@@ -369,7 +367,7 @@ function Line({
   keep?: string | undefined;
 }) {
   const c = useColors();
-  const reduced = useReducedMotion();
+  const shows = useOpenMotion();
   const [open, setOpen] = useState(() => line.defaultOpen === true || keptOpen(keep));
   // Open while it runs (its code), it folds when the call ends; a tap opens it again.
   const running = useRef(line.state === "run");
@@ -443,7 +441,7 @@ function Line({
         </Text>
       ) : null}
       {open && opens ? (
-        <Animated.View entering={reduced ? undefined : FadeIn.duration(160)} style={styles.detail}>
+        <Animated.View entering={shows.in} style={styles.detail}>
           {line.detail}
         </Animated.View>
       ) : null}

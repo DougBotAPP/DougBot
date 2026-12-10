@@ -2,8 +2,8 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
-import { Text, useReducedMotion } from "@/ui";
-import { REVEAL } from "./ClippedMessage";
+import { Text } from "@/ui";
+import { useOpenMotion } from "@/ui/motion/light";
 import { keepOpen, keepSize, keptOpen, keptSize, PAST_RULE } from "./kept-sizes";
 import { useLayoutKey } from "./look";
 import { MessageText } from "./MessageText";
@@ -16,7 +16,7 @@ const FOLDED = 114;
  */
 export function FoldedBody({ body, muted = false }: { body: string; muted?: boolean }) {
   const { t } = useTranslation();
-  const reduced = useReducedMotion();
+  const reveal = useOpenMotion().slide;
   // Kept as a conversation's rows keep theirs (`kept-sizes.ts`): on a card in a conversation, a row coming back into
   // view showed the text with no "Ver mais" for a frame, then grew by its line, and folded what had been opened.
   const sizeKey = `folded:${useLayoutKey()}:${body}`;
@@ -28,7 +28,7 @@ export function FoldedBody({ body, muted = false }: { body: string; muted?: bool
   const long = height > FOLDED;
   return (
     <View>
-      <Animated.View layout={open && !reduced ? REVEAL : undefined} style={open ? styles.clip : styles.folded}>
+      <Animated.View layout={open ? reveal : undefined} style={open ? styles.clip : styles.folded}>
         <View
           onLayout={(e) => {
             const measured = e.nativeEvent.layout.height;

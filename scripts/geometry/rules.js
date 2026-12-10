@@ -1091,6 +1091,20 @@
       }
     },
     /**
+     * A message's bubble (a `.ac-msg__text` with a surface) that says nothing: no words, picture or card in it but its
+     * name and time. A message with nothing to say draws no bubble (the owner's report of 9 December 2026).
+     */
+    hollowbubble(out) {
+      for (const bubble of document.querySelectorAll(".ac-msg__text")) {
+        if (!seen(bubble) || !hasSurface(style(bubble))) continue;
+        const said = [...bubble.childNodes].filter(
+          (n) => !(n.nodeType === 1 && n.matches(".ac-msg__bubble-head, .ac-msg__stamp")),
+        );
+        if (contentRect({ childNodes: said })) continue;
+        out.push({ rule: "hollowbubble", node: bubble, el: sig(bubble), box: placeOf(bubble) });
+      }
+    },
+    /**
      * A face beside a message's bubble (a `.ac-msg__text` with a surface, first in its body): the face's top on the
      * bubble's top within 1px, never lowered to the words' first line inside it (the owner's report of 5 December 2026).
      * A row with a line over its bubble (a name, a card's head) leads with that line instead.
@@ -1943,11 +1957,13 @@
       for (const head of document.querySelectorAll(
         ".ac-grouphead,h2,h3,h4,[role=heading],[class*='head'],[class*='title']",
       )) {
-        // Not a list's heading: a page's or a dialog's head, a disclosure (its own button), a menu's heading (on its
-        // items' words by design), or words in a card or in rendered text.
+        // Not a list's heading: a page's or a dialog's head, a disclosure (its own button, or a head led by one with
+        // what it hides summed up beside it: the lab sidebar's parts, issue #486), a menu's heading (on its items'
+        // words by design), or words in a card or in rendered text.
         if (
           !seen(head) ||
           head.matches(".ac-pagehead,.ac-dialog__head,button,a") ||
+          head.firstElementChild?.matches("button[aria-expanded]") ||
           head.closest("svg,.md,[class*='card'],.ac-menu,.ac-popover,[role=menu],[role=listbox]")
         )
           continue;

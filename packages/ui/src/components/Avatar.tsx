@@ -23,9 +23,11 @@ import { useDocumentFundo } from "../hooks/useDocumentFundo";
 import { initialsOf } from "../names";
 import { recipeOfUrl } from "../person/engine.js";
 import { canDrawPortraits, PersonPortrait } from "../person/PersonPortrait";
-import { type AgentAppearance, appearanceStyle } from "./AgentLook";
+import { type AgentAppearance, appearanceStyle, pickedLook } from "./AgentLook";
 import { breathPhase, markLoaded, watchAvatarMotion } from "./avatar-motion";
 import { BotFace } from "./BotFace";
+import { BotPortrait } from "./BotPortrait";
+import { reduced } from "./canvas-kit";
 import { DougLogoImage } from "./Logo";
 import { type BadgePresence, PresenceBadge } from "./PresenceBadge";
 
@@ -104,6 +106,17 @@ export type AvatarKind = "person" | "agent";
  */
 export type AgentState = "idle" | "thinking" | "writing" | "waiting" | "sleeping";
 
+/** The states an agent's photo is animated in (docs/adr/doug-0167-animated-agent-pictures.md). */
+export type PhotoMood = "idle" | "working" | "waiting" | "sleeping";
+
+/** The animated photo a bot's state shows: at work it works, asking it waits, asleep it sleeps, else it is available. */
+export function photoMoodOf(estado: DougBotEstado): PhotoMood {
+  if (estado === "trabalhando") return "working";
+  if (estado === "pedindo") return "waiting";
+  if (estado === "dormindo") return "sleeping";
+  return "idle";
+}
+
 export interface AvatarProps extends HTMLAttributes<HTMLSpanElement> {
   kind?: AvatarKind;
   /** Display name; initials are derived from it unless `initials` is given. */
@@ -112,6 +125,12 @@ export interface AvatarProps extends HTMLAttributes<HTMLSpanElement> {
   /** 18 (receipts), 24, 36 (default), 56 or 112px (the customizer preview). */
   size?: "xs" | "sm" | "md" | "lg" | "xl";
   imageUrl?: string | null;
+  /**
+   * Agents with a photo: the photo animated in each state, a light GIF each (docs/adr/doug-0167-animated-agent-pictures.md).
+   * The one of the state the bot is in shows over the photo; still (`parado`, reduced motion, the 18 px receipts) the
+   * photo does.
+   */
+  imageMoods?: Partial<Record<PhotoMood, string>> | null;
   /** Agent is executing: the halo (same as `state="thinking"` unless `state` says otherwise). */
   running?: boolean;
   /** The living agent symbol's state (agents only). */
@@ -306,6 +325,7 @@ export function Avatar({
   initials,
   size = "md",
   imageUrl,
+  imageMoods,
   running,
   state,
   appearance,
@@ -329,10 +349,12 @@ export function Avatar({
   const tile = !bot && (framed ?? (size !== "xs" && size !== "xl"));
   const a11y = labelled ? ({ role: "img", "aria-label": name } as const) : ({ "aria-hidden": true } as const);
   const mood: AgentState = state ?? (running ? "thinking" : "idle");
-  // Who it is and the look picked for it (a look with a shape draws as picked).
-  const picked = appearance?.shape ? appearance : null;
+  // Who it is and the look picked for it (a look with a form or a figure draws as picked; its material holds always).
+  const picked = pickedLook(appearance) ? appearance : appearance?.material ? { material: appearance.material } : null;
   const key = `${who?.name ?? name}|${who?.handle ?? ""}|${who?.role ?? ""}|${who?.builtin ?? ""}|${
-    picked ? `${picked.shape}/${picked.color ?? ""}/${picked.eyes ?? ""}/${picked.accessory ?? ""}` : ""
+    picked
+      ? `${picked.shape ?? ""}/${picked.figure ?? ""}/${picked.color ?? ""}/${picked.eyes ?? ""}/${picked.accessory ?? ""}/${picked.material ?? ""}`
+      : ""
   }`;
   // biome-ignore lint/correctness/useExhaustiveDependencies: the key is who it is and how it looks
   const spec = useMemo(() => botDoAgente({ ...(who ?? { name }), look: picked }), [key]);
@@ -343,12 +365,14 @@ export function Avatar({
   // face at work keeps the glass first, then the larger ones.
   const prioridade =
     (vivo === "ok" || vivo === "dormindo" ? 0 : 4) + (size === "lg" || size === "xl" ? 2 : size === "xs" ? 0 : 1);
-  const staticFallback =
-    !bot ||
-    size === "xs" ||
-    !canDrawPortraits() ||
-    (parado !== false &&
-      (isCpuDesktopRenderer() || (isMacDesktop() && (vivo === "ok" || vivo === "dormindo")) || !hasHardwareWebGL2()));
+  // Where a face may not move (the desktop app at rest, a processor-drawn screen) it stands still in its material, the
+  // kit's picture of it (`BotPortrait`); the SVG only where the kit can't draw at all or the face is a dot of text.
+  const svgOnly = !bot || size === "xs" || !canDrawPortraits();
+  const stillOnly =
+    !svgOnly &&
+    parado !== false &&
+    (isCpuDesktopRenderer() || (isMacDesktop() && (vivo === "ok" || vivo === "dormindo")) || !hasHardwareWebGL2());
+  const staticFallback = svgOnly || stillOnly;
   const isTestAct = Boolean((globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT);
   const deferIdleVivo = !staticFallback && !isTestAct && parado !== false && (vivo === "ok" || vivo === "dormindo");
   const [idleVivoReady, setIdleVivoReady] = useState(() => !deferIdleVivo || vivoWarm);
@@ -366,6 +390,13 @@ export function Avatar({
   const [photoFailed, setPhotoFailed] = useState(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new address gets a new try
   useEffect(() => setPhotoFailed(false), [imageUrl]);
+  // The photo in the bot's state (doug-0167), where it moves at all; a GIF that doesn't load leaves the photo.
+  const [moodFailed, setMoodFailed] = useState<string | null>(null);
+  const moodUrl =
+    bot && imageUrl && imageMoods && parado !== true && size !== "xs" && !reduced()
+      ? imageMoods[photoMoodOf(look)]
+      : undefined;
+  const photoUrl = moodUrl && moodUrl !== moodFailed ? moodUrl : imageUrl;
   // A person's photo that is a drawn portrait (ADR 0166) is drawn here from its recipe, crisp at this size.
   const portrait = !agent && imageUrl && canDrawPortraits() ? recipeOfUrl(imageUrl) : null;
   // A bot's loops (its breath, its work) pause while it is off screen: one shared observer, no render (doug-0084).
@@ -416,11 +447,18 @@ export function Avatar({
           // kit's Doug is that same green piece, alive (docs/adr/doug-0083-bot-alive.md).
           <DougLogoImage className="ac-bot ac-bot--logo" />
         ) : imageUrl && !photoFailed ? (
-          <BotPhoto url={imageUrl} bot={spec} estado={look} onFail={() => setPhotoFailed(true)} />
+          <BotPhoto
+            url={photoUrl ?? imageUrl}
+            bot={spec}
+            estado={look}
+            onFail={() => (photoUrl !== imageUrl && photoUrl ? setMoodFailed(photoUrl) : setPhotoFailed(true))}
+          />
         ) : canDrawPortraits() && size !== "xs" && !staticFallback && idleVivoReady ? (
           <Suspense fallback={<BotFace bot={spec} estado={look} guess={GUESS[size]} />}>
             <BotVivoWithFundo bot={spec} estado={vivo} parado={parado} prioridade={prioridade} guess={GUESS[size]} />
           </Suspense>
+        ) : stillOnly ? (
+          <BotPortrait bot={spec} estado={vivo} guess={GUESS[size]} />
         ) : (
           <BotFace bot={spec} estado={look} guess={GUESS[size]} />
         )

@@ -1,19 +1,39 @@
+import { chosenMessage } from "./lang";
 import { originPattern, serverOrigin } from "./protocol";
 
-/** The identity's theme (`tokens.css`): the system's, light or dark, kept in step when it changes. */
+/** The person's theme from the panel's "···": light or dark for good; absent, the system's. */
+export const THEME_KEY = "uiTheme";
+
+/**
+ * The identity's theme (`tokens.css`): the one the person chose in the panel, else the system's, kept in step when
+ * either changes.
+ */
 export function followTheme() {
   const media = window.matchMedia("(prefers-color-scheme: light)");
+  let chosen: "light" | "dark" | null = null;
   const apply = () => {
-    document.documentElement.dataset.theme = media.matches ? "light" : "dark";
+    document.documentElement.dataset.theme = chosen ?? (media.matches ? "light" : "dark");
   };
   apply();
   media.addEventListener("change", apply);
+  const read = (value: unknown) => {
+    chosen = value === "light" || value === "dark" ? value : null;
+    apply();
+  };
+  void chrome.storage.local.get(THEME_KEY).then(
+    (v) => read(v[THEME_KEY]),
+    () => undefined,
+  );
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === "local" && THEME_KEY in changes) read(changes[THEME_KEY]?.newValue);
+  });
 }
 
 /** Where the server's origin is kept (`chrome.storage.local`). */
 export const SERVER_KEY = "server";
 
-export const t = (name: string, sub?: string | string[]) => chrome.i18n.getMessage(name, sub) || name;
+export const t = (name: string, sub?: string | string[]) =>
+  chosenMessage(name, sub) ?? (chrome.i18n.getMessage(name, sub) || name);
 
 export async function savedServer(): Promise<string | null> {
   const value = (await chrome.storage.local.get(SERVER_KEY))[SERVER_KEY];

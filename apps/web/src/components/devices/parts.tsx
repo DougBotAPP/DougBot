@@ -1,7 +1,7 @@
 import type { ComputerDevice, DeviceStatus, PhoneDevice } from "@dougbot/client";
 import { useDesktopLatest } from "@dougbot/client";
 import { type AudienceIcon, audienceWords, portraitOf, statusLook, statusPill } from "@dougbot/client/lib/devices";
-import { downloadHref } from "@dougbot/client/lib/machines";
+import { latestDownloadHref } from "@dougbot/client/lib/machines";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { Avatar, Button, Chip, ComputerPortrait, Icon, Menu, MenuItem, PixelSpinner, ProviderLogo } from "@dougbot/ui";
 import type { ReactNode } from "react";
@@ -163,8 +163,8 @@ export function useDesktopDownloads() {
   };
   const origin = typeof window === "undefined" ? "" : window.location.origin;
   const href = (b: DesktopDownload) => {
-    const url = latest[b.id].data?.url;
-    return url ? downloadHref(url, origin) : null;
+    const release = latest[b.id].data;
+    return release ? latestDownloadHref(release, origin) : null;
   };
   // `null` is the server's answer that there's no build; a failed ask says nothing, so that build isn't offered.
   const soon = (b: DesktopDownload) => latest[b.id].data === null;

@@ -213,6 +213,7 @@ export async function loadAgentStatuses(
         credentialId: agents.credentialId,
         brain: agents.brain,
         brainAccountId: agents.brainAccountId,
+        brainModel: agents.brainModel,
         brainAccountPinned: agents.brainAccountPinned,
         ownerUserId: agents.ownerUserId,
         machineId: agents.machineId,

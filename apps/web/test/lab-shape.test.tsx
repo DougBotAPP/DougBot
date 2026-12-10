@@ -5,6 +5,7 @@ setupDom();
 
 import type { AiAccounts, AppNotification, PlanUsage } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { requestAgentPanel } from "@/lib/agent-panel-ask";
 import {
   ADA_ID,
   createFakeApi,
@@ -110,6 +111,32 @@ describe("the rail, as each person wants it (addendum 2026-12-08)", () => {
     await settle(2);
     return screen().getByRole("menu", { name: "Mais" });
   };
+
+  test("Novidades under …: a dot until opened, a side panel in people's words, never a chat message (doug-0166)", async () => {
+    localStorage.removeItem("dougbot.updates.seen");
+    await go("home");
+    const dot = () => document.querySelector("nav.lab-rail .lab-rail__button:not(a) .lab-rail__dot");
+    expect(dot()).toBeTruthy();
+    const item = within(await more()).getByRole("menuitem", { name: /^Novidades/ });
+    expect(item.textContent).toMatch(/^Novidades\d+$/);
+    await act(async () => fireEvent.click(item));
+    await settle(2);
+    const dialog = screen().getByRole("complementary", { name: "Novidades" });
+    expect(dialog.classList.contains("thread-panel")).toBe(true);
+    expect(within(dialog).getByRole("heading", { name: "Aprovações entendem o que você escreve" })).toBeTruthy();
+    expect(within(dialog).getAllByText("Novo").length).toBeGreaterThan(0);
+    expect(dialog.textContent).not.toMatch(/feat\(|fix\(|#\d+/);
+    expect(dot()).toBeNull();
+    // Days as their short mark, the column scrolls, and a click anywhere outside closes it.
+    expect(within(dialog).getAllByRole("heading", { level: 3 })[0]?.textContent).toMatch(/^\d{2}\.[a-z]{3}$/);
+    expect(dialog.querySelector(".updates")).toBeTruthy();
+    const scrim = document.querySelector<HTMLElement>(".thread-panel__scrim");
+    expect(scrim).toBeTruthy();
+    await act(async () => scrim?.click());
+    await settle(2);
+    expect(screen().queryByRole("complementary", { name: "Novidades" })).toBeNull();
+    localStorage.removeItem("dougbot.updates.seen");
+  });
 
   test("Personalizar a barra lateral: Drive on the bar, Marketplace under …, saved for the person", async () => {
     const state = withChatPrefs(seedState(), {});
@@ -435,9 +462,102 @@ describe("an agent's page", () => {
     expect(groups).toEqual(["Cérebro", "Sabe", "Faz", "Regras"]);
     expect(document.querySelector(".agf-waits")).toBeNull();
     expect(screen().queryByText(/Pedidos de autorização/)).toBeNull();
+    // Unified panel: no "Todos os ajustes", budget and groups on the root, active memory + proposal badge separated.
+    expect(screen().queryByRole("button", { name: "Todos os ajustes" })).toBeNull();
+    expect(
+      within(screen().getByRole("region", { name: "Cérebro" })).getByRole("button", { name: /Orçamento/ }),
+    ).toBeTruthy();
+    expect(
+      within(screen().getByRole("region", { name: "Regras" })).getByRole("button", { name: /Grupos/ }),
+    ).toBeTruthy();
+    const memRow = screen().getByRole("button", { name: /^Memória/ });
+    expect(memRow.textContent).toContain("1 proposta esperando");
     await act(async () => fireEvent.click(screen().getByRole("button", { name: /Instruções/ })));
     await settle(4);
     expect(router.state.location.search).toMatchObject({ tab: "instructions" });
+    expect(screen().queryByRole("tablist", { name: "Seções da Ada" })).toBeNull();
+  });
+
+  test("the ⋯ menu drops items already shown on the unified panel", async () => {
+    await go(`agents/${ADA_ID}`);
+    const trigger = screen().getByRole("button", { name: "Mais ações" });
+    await act(async () => {
+      fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    });
+    await settle(2);
+    const items = within(screen().getByRole("menu"))
+      .getAllByRole("menuitem")
+      .map((i) => i.textContent);
+    expect(items).not.toContain("Ver memória");
+    expect(items).not.toContain("Ver execuções");
+    expect(items).not.toContain("Ajustes");
+    expect(items).not.toContain("Publicar no Marketplace");
+    expect(items).toContain("Copiar @ada");
+    expect(items).toContain("Arquivar ou apagar");
+  });
+
+  test("header edit opens only Identidade e jeito without tabs, and < Ada returns to the root list", async () => {
+    await go(`agents/${ADA_ID}`);
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Editar nome e função" })));
+    await settle(6);
+    expect(screen().getByRole("heading", { level: 1, name: "Identidade e jeito" })).toBeTruthy();
+    expect(screen().queryByRole("tablist", { name: "Seções da Ada" })).toBeNull();
+    expect(document.querySelector(".agp-subnav")).toBeNull();
+    expect(document.getElementById("agp-sec-budget")).toBeNull();
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Ada" })));
+    await settle(4);
+    expect(screen().getByRole("heading", { level: 1, name: "Ada" })).toBeTruthy();
+  });
+
+  test("collapsible Avançado drawer reveals technical rows and opens one section at a time", async () => {
+    await go(`agents/${ADA_ID}`);
+    const toggle = screen().getByRole("button", { name: "Avançado" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(screen().queryByRole("button", { name: /Quem pode editar/ })).toBeNull();
+    await act(async () => fireEvent.click(toggle));
+    await settle(2);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    for (const name of [
+      /Quem pode editar/,
+      /Computador/,
+      /Acompanhar sozinho/,
+      /Trabalho que ninguém pediu/,
+      /Arquivar ou apagar/,
+    ]) {
+      expect(screen().getByRole("button", { name })).toBeTruthy();
+    }
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: /Quem pode editar/ })));
+    await settle(6);
+    expect(screen().getByRole("heading", { level: 1, name: "Quem pode editar" })).toBeTruthy();
+    expect(document.querySelector(".agp-subnav")).toBeNull();
+    expect(document.getElementById("agp-sec-identity")).toBeNull();
+  });
+
+  test("legacy ?tab=settings without sec renders the unified root list", async () => {
+    await go(`agents/${ADA_ID}?tab=settings`);
+    expect(screen().getByRole("heading", { level: 1, name: "Ada" })).toBeTruthy();
+    expect(screen().queryByRole("tablist", { name: "Seções da Ada" })).toBeNull();
+    expect(document.querySelector(".lab-prof__rows")).toBeTruthy();
+  });
+
+  test("unsaved edits in a drill-down sub-view trigger Sair sem salvar and Continuar editando keeps the sub-view", async () => {
+    await go(`c/${ENG_ID}`);
+    await act(async () => requestAgentPanel(ADA_ID));
+    await settle(6);
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Editar nome e função" })));
+    await settle(6);
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: /^Editar nome:/ })));
+    await act(async () => fireEvent.change(screen().getByLabelText("Nome"), { target: { value: "Ada Nova" } }));
+    await act(async () => fireEvent.keyDown(screen().getByLabelText("Nome"), { key: "Enter" }));
+    await settle(2);
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Ada" })));
+    await settle(4);
+    const dialog = screen().getByRole("dialog", { name: "Sair sem salvar?" });
+    expect(dialog).toBeTruthy();
+    await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Continuar editando" })));
+    await settle(4);
+    expect(screen().getByRole("heading", { level: 1, name: "Identidade e jeito" })).toBeTruthy();
+    expect(screen().getByRole("button", { name: "Editar nome: Ada Nova" })).toBeTruthy();
   });
 });
 

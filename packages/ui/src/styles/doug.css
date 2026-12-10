@@ -1952,6 +1952,20 @@ img.ac-logo__mark {
   user-select: none;
   -webkit-user-drag: none;
 }
+/* A still bot in its material (BotPortrait): the kit's picture, laid where its canvas stood in the box. */
+.ac-bot__retrato {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.ac-bot__retrato > img {
+  position: absolute;
+  max-width: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
 .ac-bot--photo {
   position: relative;
 }
@@ -2438,6 +2452,87 @@ html[data-sight="idle"] .ac-avatar--bot[data-estado="ok"] > .ac-bot:not(.ac-bot-
     grid-column: 1 / -1;
   }
 }
+/* The agent's picture studio (docs/adr/doug-0167-animated-agent-pictures.md): a portrait from words, then its photo
+   animated by state. Two parts 24 apart, each a heading, its words and a grid of square tiles. */
+.pic-studio {
+  display: grid;
+  gap: var(--dg-s6);
+}
+.pic-studio__part,
+.pic-studio__ask {
+  display: grid;
+  gap: var(--dg-s4);
+  min-width: 0;
+}
+.pic-studio__head {
+  margin: 0;
+  font: 700 15px / 20px var(--db-f-titulo);
+  letter-spacing: -0.01em;
+}
+.pic-studio__note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--db-texto-leve);
+}
+.pic-studio__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: var(--dg-s3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pic-studio__tile {
+  display: grid;
+  gap: var(--dg-s2);
+  align-content: start;
+  justify-items: stretch;
+  min-width: 0;
+}
+.pic-studio__img {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  overflow: hidden;
+  border-radius: var(--db-r-2);
+  background: var(--db-vidro-cartao);
+  border: 1px solid var(--db-vidro-borda);
+}
+.pic-studio__img--wait > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.35;
+}
+.pic-studio__img--wait[data-failed] > img {
+  filter: grayscale(1);
+}
+.pic-studio__state {
+  position: absolute;
+  inset: auto var(--dg-s2) var(--dg-s2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--dg-s1);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--db-texto);
+}
+.pic-studio__label {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+}
+/* A state's two ways, generated or sent, one above the other: a tile is too narrow for both side by side. */
+.pic-studio__acts {
+  display: grid;
+  gap: var(--dg-s2);
+}
 /* A bot's message carries its color (`--msg-name-dark` on the dark stage, the darker `--msg-name` on the light one):
    a notice it raises takes its edge from it (§6 "Aviso"). */
 .ac-msg--agent {
@@ -2691,8 +2786,8 @@ html[data-sight="idle"] .ac-avatar--bot[data-estado="ok"] > .ac-bot:not(.ac-bot-
 :where([data-theme] .ac-select__trigger) {
   padding-right: var(--dg-s3);
 }
-[data-theme] .ac-searchfield__icon {
-  left: var(--dg-s3);
+[data-theme] .ac-searchfield {
+  --search-glyph-x: var(--dg-s3);
 }
 /* Buttons of 40: their glyph 16, so it keeps 12 from the top and the foot. */
 [data-theme] .ac-btn:not(.ac-btn--sm):not(.ac-btn--lg):not(.channel__icon) > .ac-icon {

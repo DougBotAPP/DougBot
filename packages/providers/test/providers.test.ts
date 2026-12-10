@@ -142,6 +142,8 @@ describe("pricing", () => {
       [],
       ["commandcode:zai-org/GLM-5.3"],
       ["opendesign:deepseek-v4.1-flash"],
+      // Inception's Mercury is the navigator's alone: no agent is suggested it.
+      [],
     ]);
   });
 
@@ -173,6 +175,7 @@ describe("pricing", () => {
       null,
       "commandcode:deepseek/deepseek-v4.1-flash",
       "opendesign:deepseek-v4.1-flash",
+      null,
       null,
     ]);
     const line = (provider: string) => MODEL_TIERS.map((tier) => modelForTier(provider, tier));
@@ -206,10 +209,11 @@ describe("pricing", () => {
       "commandcode:claude-haiku-5-5",
       "opendesign:deepseek-v4.1-flash",
       null,
+      null,
     ]);
     for (const provider of PROVIDER_IDS) {
       const picks = Object.values(MODEL_CATALOG).filter((m) => m.provider === provider && m.router);
-      expect(picks).toHaveLength(["moonshot", "openrouter", "custom"].includes(provider) ? 0 : 1);
+      expect(picks).toHaveLength(["moonshot", "openrouter", "inception", "custom"].includes(provider) ? 0 : 1);
     }
     // GLM-5.3 Flash can't stop thinking, Flash-Lite keeps a little, every other pick turns it off.
     expect(MODEL_CATALOG["glm-5.3-flash"]?.leastThinking).toBeUndefined();

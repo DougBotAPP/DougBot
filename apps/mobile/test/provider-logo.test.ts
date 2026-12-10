@@ -150,6 +150,7 @@ describe("the marks as the phone draws them", () => {
       { id: "soniox", image: "/brands/soniox.png" },
       { id: "gemini", image: "/brands/gemini.png" },
       { id: "vscode", image: "/brands/vscode.png" },
+      { id: "t3code", image: "/brands/t3code.png" },
     ]);
     const source = await Bun.file(new URL("../src/ui/ProviderLogo.tsx", import.meta.url).pathname).text();
     for (const { id, image } of images) {

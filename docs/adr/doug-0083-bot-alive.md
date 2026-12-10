@@ -93,3 +93,26 @@ the SVG drawer, a photo's clip and the emails' pre-drawn pictures keep drawing a
 still face (`stillFaceSpec`, from `bot-figures.gen.ts`, which now carries every free figure) draw the figure, on the web,
 the Mac and the phone alike. An agent whose trade already had a form keeps its face, and a look picked by hand still
 wins. `packages/ui/test/dougbot-time.test.ts` and `bot-still.test.ts` hold it.
+
+## Addendum 2026-12-09 (the look's material and figure, and the still portrait)
+
+The kit draws three materials (vidro, pelúcia, chapado) and every free figure, but an agent's look could only pick a
+shape, a color, the eyes and an accessory. Anywhere a face could not be alive (the desktop app at rest, a CPU renderer,
+a machine without hardware WebGL2, a page past its count of living faces) it fell back to the flat SVG, so the same agent
+read as glass on one screen and as a flat sticker on another.
+
+- The look (`agents.appearance`, jsonb, no migration) takes `material` and `figure` (`AGENT_MATERIALS`,
+  `AGENT_FIGURES` in `packages/tokens/src/look.ts`, checked by the server's schema and `validateAppearance`). A figure
+  is a look picked by hand (`pickedLook`) and draws over the squircle; a material alone keeps the bot the trade gave.
+  The web's Aparência (`AgentFields.tsx`) and the phone's (`AgentLookScreen.tsx`) show a Material row first and the
+  figures after the shapes.
+- The budget's flat tier still wins over the look's material: a page past its glass count draws chapado, whatever was
+  picked.
+- A face that is still where a living one isn't allowed is a portrait: `BotPortrait` mounts the kit off screen once
+  per bot, state, size, ground, material and pixel ratio, takes its canvas as an image and keeps it (at most 300, drawn
+  a few per frame). The SVG shows until it is ready and stays where the kit can't draw (no 2D canvas, size `xs`).
+  The kit itself turns glass and plush off on a software renderer, so there the portrait is the flat material.
+- The phone's Skia renderer has glass and flat only: a look in pelúcia draws as glass there until it has a plush of
+  its own.
+
+`packages/ui/test/bot-material.test.tsx` holds it.

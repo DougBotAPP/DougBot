@@ -1,6 +1,7 @@
 import type { AppLocale } from "@dougbot/i18n/locale";
 import type { PlanModel } from "@dougbot/providers/plans";
 import type { CalibrationApi } from "../calibration/api";
+import type { CliMcpsApi } from "../cli-mcps/api";
 import type {
   ConversationSession,
   PhoneCall,
@@ -125,6 +126,9 @@ import type {
   AgentMailbox,
   AgentMailboxInput,
   AgentPauseInput,
+  AgentPicture,
+  AgentPictureStudio,
+  PortraitStyle,
   AgentPlanUsage,
   AgentProposal,
   AgentQuestion,
@@ -410,6 +414,7 @@ import type {
   PhoneEngine,
   PhoneLine,
   PhoneSignIn,
+  PhotoMood,
   PlanServes,
   Poll,
   PortalArchivedItem,
@@ -1478,6 +1483,26 @@ export interface ApiClient {
     setAgentPhoto(orgId: string, agentId: string, body: FormData): Promise<{ photo: string }>;
     /** Back to its drawn look. */
     removeAgentPhoto(orgId: string, agentId: string): Promise<void>;
+    /** Its picture studio (docs/adr/doug-0167-animated-agent-pictures.md): who edits its look. */
+    pictures(orgId: string, agentId: string): Promise<AgentPictureStudio>;
+    /** A portrait in a look, drawn from the agent's name and role on Muse Images 1.0, paid from the wallet. */
+    drawPortrait(
+      orgId: string,
+      agentId: string,
+      input: { style: PortraitStyle; details?: string; clientId: string },
+    ): Promise<AgentPicture>;
+    /** A finished portrait becomes its photo. */
+    choosePortrait(orgId: string, agentId: string, pictureId: string): Promise<{ photo: string }>;
+    /** Its photo animated in each state asked, paid from the wallet. */
+    animatePhoto(
+      orgId: string,
+      agentId: string,
+      input: { moods: PhotoMood[]; clientId: string },
+    ): Promise<{ started: AgentPicture[] }>;
+    /** Back to the still photo in every state. */
+    clearPhotoMoods(orgId: string, agentId: string): Promise<void>;
+    /** The person's own picture, GIF or short video for one state (`file`), made small by the server. */
+    setMoodFile(orgId: string, agentId: string, mood: PhotoMood, body: FormData): Promise<AgentPicture>;
     /** An agent's proposal of a new agent, by its card's message (ADR 0081). */
     proposal(orgId: string, messageId: string): Promise<AgentProposal>;
     /**
@@ -2325,7 +2350,7 @@ export interface ApiClient {
   secrets: {
     /** The request as it stands now (only the person asked): what a refused answer reads to end its card. */
     get(orgId: string, requestId: string): Promise<SecretRequest>;
-    deliver(orgId: string, requestId: string, box: SecretBox): Promise<SecretRequest>;
+    deliver(orgId: string, requestId: string, box: SecretBox, vault?: SecretToVaultInput): Promise<SecretRequest>;
     decline(orgId: string, requestId: string): Promise<SecretRequest>;
     /** Names on the agent's computers (its owner or an admin). */
     list(orgId: string, agentId: string): Promise<AgentSecret[]>;
@@ -2418,6 +2443,8 @@ export interface ApiClient {
   crm: CrmApi;
   /** A computer's measurement and level (docs/adr/doug-0076-computer-calibration.md). */
   calibration: CalibrationApi;
+  /** A computer's coding CLIs' own MCP servers (docs/adr/doug-0152-cli-mcps.md). */
+  cliMcps: CliMcpsApi;
   /**
    * The approval portal (ADR 9001): the team's board per client and the send for a client's approval. Optional: a
    * client built before it has none. Every call answers 404 `portal.off` on a server without a portal

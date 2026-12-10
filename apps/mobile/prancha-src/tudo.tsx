@@ -21,6 +21,7 @@ const LABELS: Record<ToolKey, string> = {
   team: "Agentes",
   routines: "Rotinas",
   dashboards: "Painéis",
+  marketplace: "Marketplace",
   wiki: "Wiki",
   drive: "Drive",
   vault: "Cofre",

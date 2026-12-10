@@ -39,6 +39,7 @@ import {
   useMissionControl,
   usePins,
   usePostMessage,
+  usePrefetchMessages,
   useRightHandWave,
   useRoster,
   useSettings,
@@ -76,6 +77,7 @@ import { isEventLine } from "@dougbot/client/lib/notices";
 import { can } from "@dougbot/client/lib/permissions";
 import { pinsIn } from "@dougbot/client/lib/pins";
 import { localMeta } from "@dougbot/client/lib/reply";
+import { silentWorkAnchor } from "@dougbot/client/lib/reply-details";
 import { retryAnswer } from "@dougbot/client/lib/retry-answer";
 import { isRightHand, rightHandSeenKey } from "@dougbot/client/lib/right-hand";
 import { ConversationSeat } from "@dougbot/client/lib/seat-context";
@@ -213,6 +215,7 @@ import { FirstUse } from "../shared/FirstUse";
 import { useColors, useDirectory, useMeId, useMyHandle, useOrgId, useWhen } from "../shared/hooks";
 import { agentLook, displayCase, previewOf } from "../shared/logic";
 import { FocusLive, PushedHeader, Tile } from "../shared/parts";
+import { useHiddenAgents } from "../shared/queries";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
 import { RetryLine } from "../shared/TeamSkyEmpty";
 import { useDmStatusLine, usePresenceOf, usePresenceWord } from "../status/hooks";
@@ -238,8 +241,10 @@ import { ConversationSwitcher } from "./ConversationSwitcher";
 import { takeComposerRequest, useComposerRequest } from "./composer-request";
 import { conversationStart, introAtTop } from "./conversation-start";
 import { DATE_PILL_IDLE_MS, DatePill } from "./DatePill";
+import { EdgePicker } from "./EdgePicker";
 import { ChatEndPullRing, PULL_FACE, useChatEndPull } from "./EndPull";
 import { EventLine } from "./EventLine";
+import { SWITCH_IN_DY, SWITCH_IN_MS, wheelAgents } from "./edge-picker";
 import { FirstDay } from "./FirstDay";
 import { FreshSession } from "./FreshSession";
 import { agentHeaderLine, rightHandRole, shortRole } from "./header-line";
@@ -379,6 +384,14 @@ const STICKER_VIEW = { id: "stickers", itemVisiblePercentThreshold: 30 };
  * the list itself: a memo keeps its props but not its item type.
  */
 const ConversationList = memo(KeyboardAwareLegendList) as unknown as typeof KeyboardAwareLegendList;
+
+/**
+ * The agent the edge picker just picked, and which way its wheel turned: the conversation it opens (a new screen, keyed
+ * by its channel) reads it once to slide in from that side instead of cutting in.
+ */
+let edgeArrival: { at: number; way: 1 | -1 } | null = null;
+/** A pick older than this is not the one opening now. */
+const EDGE_ARRIVAL_FRESH_MS = 3000;
 const DIVIDER_KEY = "unseen-divider";
 /** A dropped connection shows only past this long (a quick reconnect says nothing). */
 const OFFLINE_AFTER_MS = 1200;
@@ -532,6 +545,7 @@ function Chat({
   const waitingAsks = useWaitingAsks(asks);
 
   const channels = useChannels(orgId);
+  const prefetchMessages = usePrefetchMessages(orgId);
   const dms = useDms(orgId);
   const channel = channels.data?.find((x) => x.id === channelId);
   const found = dms.data?.find((d) => d.channelId === channelId);
@@ -559,6 +573,7 @@ function Chat({
   const dmAgentId = dm?.with.type === "agent" ? dm.with.id : null;
   const dmAgent = dmAgentId ? dir.agentById.get(dmAgentId) : undefined;
   const rightHandId = useMemo(() => dir.agents.find(isRightHand)?.id, [dir.agents]);
+  const hiddenAgents = useHiddenAgents();
   const rowLook = useConversationLook(Boolean(dm) || thread.data?.channelKind === "dm");
   // The conversation's accent: an agent's DM in its bot's own color (Doug's is the lime), everywhere else the lime.
   const accent = useMemo(() => (dmAgent ? botColor(agentLook(dmAgent)) : null), [dmAgent]);
@@ -876,10 +891,12 @@ function Chat({
           : [];
       return withRelays([...head, ...buildRows(replies, (m) => superseded.has(m.id) || folded(m))]);
     }
-    // A thread's replies live in the thread; the channel shows its link.
-    const hidden = (m: Message) => superseded.has(m.id) || Boolean(m.threadId) || folded(m);
+    // A thread's replies live in the thread; the channel shows its link. A background work's own anchor with nothing
+    // left to say (`silentWorkAnchor`) is not a row, unless its thread's link hangs from it.
+    const hidden = (m: Message) =>
+      superseded.has(m.id) || Boolean(m.threadId) || folded(m) || (silentWorkAnchor(org, m) && !linkThreads.has(m.id));
     return withRelays(buildRows(list, hidden));
-  }, [isThread, threadId, list, thread.data, channel?.name, dm, superseded, relays, t]);
+  }, [isThread, threadId, list, thread.data, channel?.name, dm, superseded, relays, t, org, linkThreads]);
   // Replies being written here, where their messages will land (docs/adr/doug-0054-rich-answers.md). Their runs are
   // kept (`draftedRuns`): the message that ends one takes its place without rising in, nothing moves.
   const draftedRuns = useRef(new Set<string>());
@@ -3443,6 +3460,51 @@ function Chat({
     personDm || (isThread && info)
       ? barActions
       : barActions.map((a) => (a.sf === "ellipsis" ? { ...a, menu: headerMenuOf(optionsMenuGroups) } : a));
+  // The agent picker at the right edge (docs/adr/doug-0163-edge-agent-picker.md): in an agent's DM, the workspace's
+  // agents on a wheel; the one picked opens in place, its DM made first if it has none.
+  const edgeAgents = useMemo(
+    () =>
+      wheelAgents(dir.agents, hiddenAgents.hidden, isRightHand).map((a) => ({ id: a.id, name: displayCase(a.name) })),
+    [dir.agents, hiddenAgents.hidden],
+  );
+  // No toast on the pick: the header already names the agent the conversation is now with.
+  const pickEdgeAgent = (agentId: string, way: 1 | -1) => {
+    const go = (id: string) => {
+      edgeArrival = { at: Date.now(), way };
+      router.setParams({ channelId: id, thread: "", handoff: "" });
+    };
+    const held = dms.data?.find((d) => d.with.type === "agent" && d.with.id === agentId);
+    if (held) return go(held.channelId);
+    api.dms
+      .open(orgId, { agentId })
+      .then(({ channelId: id }) => {
+        void qc.invalidateQueries({ queryKey: keys.dms(orgId) });
+        go(id);
+      })
+      .catch((error) => toast({ title: errorText(t, error), icon: "x" }));
+  };
+  // The conversation the wheel lands on is loaded while it turns, so the pick opens it from memory.
+  const nearEdgeAgent = (agentId: string) => {
+    const held = dms.data?.find((d) => d.with.type === "agent" && d.with.id === agentId);
+    if (held) prefetchMessages(held.channelId);
+  };
+  // Coming from the edge picker, the conversation slides in from the side the wheel turned to and fades up, so the
+  // switch reads as a move to the next agent, not a cut.
+  const reducedSwitch = useReducedMotion();
+  const [arrival] = useState(() => {
+    const a = edgeArrival;
+    edgeArrival = null;
+    return a && Date.now() - a.at < EDGE_ARRIVAL_FRESH_MS && !reducedSwitch ? a.way : 0;
+  });
+  const arriving = useSharedValue(arrival ? 1 : 0);
+  useEffect(() => {
+    if (arrival) arriving.value = withTiming(0, { duration: SWITCH_IN_MS, easing: Easing.out(Easing.cubic) });
+  }, [arrival, arriving]);
+  const arrivalStyle = useAnimatedStyle(() => ({
+    opacity: 1 - 0.7 * arriving.value,
+    transform: [{ translateY: arrival * SWITCH_IN_DY * arriving.value }],
+  }));
+  const edgePickerOn = Boolean(dmAgentId) && !isThread && !peeking && !hiddenAgents.loading;
 
   return (
     <AskStoreProvider store={asks}>
@@ -3451,33 +3513,47 @@ function Chat({
         <View style={[styles.screen, { backgroundColor: c.bg }]}>
           {/* The redesign's stage under everything: its soft lights, no texture. */}
           <ChatBackdrop accent={accent} />
-          {/* A clear bar on every conversation (DM, channel, thread): the band behind it is ours, below, so the
+          {/* The agent picker at the right edge wraps the conversation: a swipe to the left anywhere over it opens the
+            picker (docs/adr/doug-0163-edge-agent-picker.md). A conversation the picker opened slides in from the
+            side the wheel turned to, over the same stage. */}
+          <EdgePicker
+            on={edgePickerOn}
+            agents={edgeAgents}
+            currentId={dmAgentId ?? ""}
+            onPick={pickEdgeAgent}
+            onNear={nearEdgeAgent}
+            top={headerHeight}
+            composer={composerHeight}
+            keyboard={keyboardAt.height}
+          >
+            <Animated.View style={[styles.screen, arrivalStyle]}>
+              {/* A clear bar on every conversation (DM, channel, thread): the band behind it is ours, below, so the
             system's scroll edge never makes one look different from another. */}
-          <PushedHeader title={pill ?? title} glass actions={barActionsShown} />
-          {hasPin ? (
-            // The bar is see-through (the conversation runs under it): an open mission's card starts below it. Pinned
-            // messages have no bar here: they wait above the first message, revealed by pulling down (`PinnedLines`).
-            <View style={{ backgroundColor: c.bg, paddingTop: headerHeight }}>
-              {pinned ? (
-                <View style={styles.pin}>
-                  <MissionCardView mission={pinned} pinned />
+              <PushedHeader title={pill ?? title} glass actions={barActionsShown} />
+              {hasPin ? (
+                // The bar is see-through (the conversation runs under it): an open mission's card starts below it. Pinned
+                // messages have no bar here: they wait above the first message, revealed by pulling down (`PinnedLines`).
+                <View style={{ backgroundColor: c.bg, paddingTop: headerHeight }}>
+                  {pinned ? (
+                    <View style={styles.pin}>
+                      <MissionCardView mission={pinned} pinned />
+                    </View>
+                  ) : null}
                 </View>
               ) : null}
-            </View>
-          ) : null}
-          {/* No `textInputNativeID`: with it the composer could stay down while the keyboard was up (iOS 26). Without it
+              {/* No `textInputNativeID`: with it the composer could stay down while the keyboard was up (iOS 26). Without it
             iOS takes no offset (the keyboard starts following the finger at its own top edge); Android does. The
             offset is whole points: a fractional one made the overscroll glitch. */}
-          <KeyboardGestureArea
-            style={styles.grow}
-            interpolator="ios"
-            // A drag down on the messages takes the keyboard with the finger, on Android as on iOS.
-            enableSwipeToDismiss
-            offset={Math.round(Math.max(0, composerHeight - lift))}
-          >
-            {/* What the composer's glass blurs on Android 12+: the stage, the messages and the skeleton, in one target
-              whose siblings (the composer's dock) sample it; a blur inside its own target would sample itself. */}
-            <ChatBlurTarget on={ANDROID_BLUR} targetRef={chatBlurTargetRef} accent={accent}>
+              <KeyboardGestureArea
+                style={styles.grow}
+                interpolator="ios"
+                // A drag down on the messages takes the keyboard with the finger, on Android as on iOS.
+                enableSwipeToDismiss
+                offset={Math.round(Math.max(0, composerHeight - lift))}
+              >
+                {/* What the composer's glass blurs on Android 12+: the stage, the messages and the skeleton, in one target
+                  whose siblings (the composer's dock) sample it; a blur inside its own target would sample itself. */}
+                <ChatBlurTarget on={ANDROID_BLUR} targetRef={chatBlurTargetRef} accent={accent}>
               {loading ? null : (
                 <>
                   {/* Mounted before the first message too: a list that appears while the keyboard is already up never
@@ -3779,28 +3855,30 @@ function Chat({
                 </KeyboardStickyView>
               )}
             </AndroidBlurTargetProvider>
-          </KeyboardGestureArea>
-          <FloatingMenu
-            open={menu === "agent" && Boolean(dmAgentId)}
-            onClose={() => setMenu(null)}
-            anchor="top-center"
-            topOffset={menuTop}
-            groups={agentMenuGroups}
-          />
-          <FloatingMenu
-            open={menu === "options"}
-            onClose={() => setMenu(null)}
-            anchor="top-right"
-            topOffset={menuTop}
-            groups={optionsMenuGroups}
-          />
-          <FloatingMenu
-            open={menu === "plus"}
-            onClose={() => setMenu(null)}
-            anchor="bottom-left"
-            bottomOffset={menuBottom}
-            groups={plusMenuGroups}
-          />
+              </KeyboardGestureArea>
+              <FloatingMenu
+                open={menu === "agent" && Boolean(dmAgentId)}
+                onClose={() => setMenu(null)}
+                anchor="top-center"
+                topOffset={menuTop}
+                groups={agentMenuGroups}
+              />
+              <FloatingMenu
+                open={menu === "options"}
+                onClose={() => setMenu(null)}
+                anchor="top-right"
+                topOffset={menuTop}
+                groups={optionsMenuGroups}
+              />
+              <FloatingMenu
+                open={menu === "plus"}
+                onClose={() => setMenu(null)}
+                anchor="bottom-left"
+                bottomOffset={menuBottom}
+                groups={plusMenuGroups}
+              />
+            </Animated.View>
+          </EdgePicker>
         </View>
       </WorkLineContext.Provider>
     </AskStoreProvider>

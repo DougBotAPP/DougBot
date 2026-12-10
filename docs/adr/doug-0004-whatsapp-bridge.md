@@ -144,3 +144,22 @@ routine's. Only the numbers in `WHATSAPP_AGENT_NEW_CHATS_FROM` (digits, comma-se
 does, and a number the agent may not see stays out of reach even when listed. A number written `number=handle`
 starts one only for that agent (by its current @handle), so a number shared by a person with several agents still
 writes first for one of them alone.
+
+## Addendum 2026-12-09: directions told in a chat go into the number's instructions
+
+A person tells the agent, in its conversation in the app, how to act on WhatsApp ("quando perguntarem preço, diga
+que é a partir de 200"). Before this, the agent kept it at most in its memory: the number's instructions, the
+direcionamento the WhatsApp page shows and the agent follows there, stayed as they were, and `whatsapp_number_rules`
+took only the whole text, which a model rewrites at the risk of dropping what was there. Its tools are a group loaded
+on demand, so a message like that often didn't even list them.
+
+- Every agent that answers a number reads, in its own block, which numbers it answers and that a direction for them is
+  saved at once, summarized in the person's language, without asking first (`whatsappDirectionLine`,
+  `packages/engine/src/whatsapp/direction-line.ts`, in `buildRunContext` for runs with tools, never a routine's).
+- `whatsapp_number_rules` takes `direction`: the number's AI merges it into the instructions exactly as the page's
+  "new direction" does (`mergeWhatsAppDirection` in `whatsapp/instructions.ts`, shared with `draftWhatsAppInstructions`:
+  what is still true kept, what it contradicts removed, nothing invented) and it is saved through
+  `updateWhatsAppAccount`. Who may change the number is checked before the AI is asked (`manage_connectors`).
+  `instructions` still replaces the whole text. The server wires the AIs as the tool's `minds`; without them the agent
+  is told to send the whole text.
+- A task for now (send this message, read that conversation) stays a task, not a direction.

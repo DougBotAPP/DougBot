@@ -1340,3 +1340,14 @@ test.skipIf(!posix)(
   },
   20_000,
 );
+
+test("docs/adr/doug-0152-cli-mcps.md: the app-server process turns the computer's servers off by `-c`", () => {
+  const args = codexAppServerArgs({ processId: "p", mcpDisabled: ["web"] });
+  expect(args[args.indexOf("mcp_servers.web.enabled=false") - 1]).toBe("-c");
+  expect(codexAppServerArgs({ processId: "p" }).join(" ")).not.toContain("enabled=false");
+  // A dotted name's whole-table override comes before our bridge's own, which it would otherwise replace.
+  const bridged = codexAppServerArgs({ processId: "p", mcp: {}, mcpDisabled: ["a.b", "web"] });
+  const table = bridged.indexOf('mcp_servers={"a.b"={enabled=false}}');
+  expect(table).toBeGreaterThan(0);
+  expect(bridged.findIndex((a) => a.startsWith("mcp_servers.agentes"))).toBeGreaterThan(table);
+});

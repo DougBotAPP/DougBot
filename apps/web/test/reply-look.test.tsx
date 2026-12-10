@@ -103,6 +103,21 @@ async function open(showActivity = false) {
         resultMessageId: "quick",
       }),
     }),
+    // The server's own anchor of a work it moved to the background, the work over: its words show nothing.
+    reply("moved", 5, {
+      body: "Isso vai levar um tempo, então sigo em segundo plano. Te aviso aqui. O próximo update deve sair em ~10 min.",
+      meta: { bodyCode: "work_auto_moved", bodyParams: { minutes: "10" } },
+      longWork: work({
+        id: "w3",
+        anchorMessageId: "moved",
+        threadId: null,
+        status: "done",
+        state: null,
+        plan: plan(4),
+        startedAt: ago(9 * 60_000),
+        finishedAt: ago(3 * 60_000),
+      }),
+    }),
     reply("long", 1, { longWork: work({}) }),
   );
   await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
@@ -183,5 +198,18 @@ describe("calm chat: the reply speaks for itself (ADR doug-0046 addendum 2026-12
     expect(document.body.textContent).not.toContain("Feito · 2 passos");
     const chips = Array.from(row("files").querySelectorAll(".proof-line__chip")).map((c) => c.textContent);
     expect(chips).toEqual(["Filmes de referência com cenas noturnas.pdf", "Trechos.xlsx"]);
+  });
+
+  test("a moved work's own anchor, the work over, has nothing to say: no row, never an empty bubble", async () => {
+    const { row } = await open();
+    expect(row("moved")).toBeNull();
+    for (const text of document.querySelectorAll(".ac-msg__text"))
+      expect(text.querySelector(".md")?.textContent?.trim() || text.textContent?.trim()).toBeTruthy();
+  });
+
+  test("switched on, the technical view keeps the anchor with its line, still with no empty bubble", async () => {
+    const { row } = await open(true);
+    expect(row("moved")).not.toBeNull();
+    expect(row("moved").querySelector(".ac-msg__text")).toBeNull();
   });
 });

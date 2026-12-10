@@ -97,13 +97,26 @@ export {
 
 type NotificationRow = typeof notifications.$inferSelect;
 
+/** How close a routine alert's deadline must be for it to reach the phone (doug-0165): today or tomorrow. */
+export const ALERT_PUSH_WITHIN_MS = 36 * 3600_000;
+
+/** A routine alert's deadline (`latest.dueAt`) has come or comes within `ALERT_PUSH_WITHIN_MS`. */
+export function alertDueSoon(latest: unknown, now: Date): boolean {
+  const due = latest && typeof latest === "object" ? (latest as { dueAt?: unknown }).dueAt : undefined;
+  const at = typeof due === "string" ? Date.parse(due) : Number.NaN;
+  return !Number.isNaN(at) && at - now.getTime() <= ALERT_PUSH_WITHIN_MS;
+}
+
 /** Whether a notification should be on the person's devices (now), given their choices in its workspace. */
 export function pushWorthy(
-  row: Pick<NotificationRow, "kind" | "waiting" | "readAt" | "doneAt" | "snoozedUntil">,
+  row: Pick<NotificationRow, "kind" | "waiting" | "readAt" | "doneAt" | "snoozedUntil"> &
+    Partial<Pick<NotificationRow, "latest">>,
   now: Date,
   prefs: NoticePrefs = {},
 ): boolean {
   if (!noticeOn(prefs, row.kind, row.waiting)) return false;
+  // What a routine found waits on Início; only one with a deadline close by rings the phone (doug-0165).
+  if (row.kind === "routine_alert" && !alertDueSoon(row.latest, now)) return false;
   if (row.readAt || row.doneAt) return false;
   return !(row.snoozedUntil && row.snoozedUntil.getTime() > now.getTime());
 }

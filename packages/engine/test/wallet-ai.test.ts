@@ -239,3 +239,131 @@ test("the navigator's key: the server's, the workspace's, the wallet through the
   await call(served);
   expect(fx.provider.calls[0]?.apiKey).toBe("sk-or-navigator");
 });
+
+test("on a direct server the wallet pays the server's navigator key, after the workspace's own key", async () => {
+  const breaks = { value: false };
+  f = await setup({
+    reply: () =>
+      breaks.value
+        ? { chunks: ["{"], failMidStream: { inputTokens: 4000, retryable: false } }
+        : { chunks: ["{}"], usage: { inputTokens: 40, outputTokens: 6 }, costNanoUsd: 1234 },
+  });
+  const fx = f;
+  setOpenRouterModels(parseOpenRouterModels(fixture));
+  const ready = { value: false };
+  const charged: { orgId: string; costNanoUsd: number; key: string }[] = [];
+  const gateway = createModelGateway({
+    db: fx.db,
+    keyWrappers: [fx.keyWrapper],
+    platformCredentials: noPlatformCredentials,
+    providers: { openrouter: fx.provider, anthropic: fx.provider },
+    navigatorKey: "sk-or-house",
+    navigatorWallet: {
+      ready: async () => ready.value,
+      charge: async (input) => {
+        charged.push(input);
+      },
+    },
+  });
+  const call = () => {
+    fx.provider.calls.length = 0;
+    return gateway.stream({
+      orgId: fx.org.id,
+      agentId: fx.agent.id,
+      system: "nav",
+      messages: [{ role: "user", content: "page" }],
+      maxTokens: 100,
+      navigator: { model: "qwen/qwen3.7-flash" },
+      onDelta: () => {},
+    });
+  };
+
+  // An empty wallet and no key of the workspace's: no navigator, the server's key isn't free for it.
+  expect(await gateway.navigatorSource(fx.org.id)).toBeNull();
+  expect(await call().catch((e: unknown) => e)).toBeInstanceOf(MissingCredentialError);
+  expect(charged).toEqual([]);
+
+  // A ready wallet: the server's key, billed to the wallet and charged what OpenRouter reported, keyed by the row.
+  ready.value = true;
+  expect(await gateway.navigatorSource(fx.org.id)).toBe("wallet");
+  const paid = await call();
+  expect(fx.provider.calls[0]?.apiKey).toBe("sk-or-house");
+  const [record] = await fx.db.select().from(schema.usageRecords).where(eq(schema.usageRecords.id, paid.usageRecordId));
+  expect(record?.billedTo).toBe("wallet");
+  expect(charged).toEqual([{ orgId: fx.org.id, costNanoUsd: Number(record?.costNanoUsd), key: paid.usageRecordId }]);
+  expect(charged[0]?.costNanoUsd).toBeGreaterThan(0);
+
+  // A call that fails part-way is charged once, what its partial row says.
+  charged.length = 0;
+  breaks.value = true;
+  expect(await call().catch((e: unknown) => e)).toBeInstanceOf(Error);
+  breaks.value = false;
+  const partials = await fx.db.select().from(schema.usageRecords).where(eq(schema.usageRecords.partial, true));
+  expect(partials).toHaveLength(1);
+  expect(partials[0]?.billedTo).toBe("wallet");
+  expect(charged).toEqual([
+    { orgId: fx.org.id, costNanoUsd: Number(partials[0]?.costNanoUsd), key: String(partials[0]?.id) },
+  ]);
+
+  // The workspace's own OpenRouter key goes first, and the wallet is charged nothing.
+  await createCredential(
+    fx.db,
+    fx.keyWrapper,
+    fx.owner.id,
+    fx.org.id,
+    { provider: "openrouter", label: "OpenRouter", apiKey: "or-test-key-5678" },
+    { fetch: keyCheck },
+  );
+  expect(await gateway.navigatorSource(fx.org.id)).toBe("workspace");
+  charged.length = 0;
+  await call();
+  expect(fx.provider.calls[0]?.apiKey).toBe("or-test-key-5678");
+  expect(charged).toEqual([]);
+});
+
+test("Mercury on the server's Inception key: no thinking, paid by a ready wallet, none without one", async () => {
+  f = await setup({
+    reply: () => ({ chunks: ['{"done":"ok"}'], usage: { inputTokens: 1000, outputTokens: 30 } }),
+  });
+  const fx = f;
+  const ready = { value: false };
+  const charged: { orgId: string; costNanoUsd: number; key: string }[] = [];
+  const gateway = createModelGateway({
+    db: fx.db,
+    keyWrappers: [fx.keyWrapper],
+    platformCredentials: noPlatformCredentials,
+    providers: { inception: fx.provider, openrouter: fx.provider, anthropic: fx.provider },
+    navigatorInceptionKey: "ik-house",
+    navigatorWallet: {
+      ready: async () => ready.value,
+      charge: async (input) => {
+        charged.push(input);
+      },
+    },
+  });
+  const call = () => {
+    fx.provider.calls.length = 0;
+    return gateway.stream({
+      orgId: fx.org.id,
+      agentId: fx.agent.id,
+      system: "nav",
+      messages: [{ role: "user", content: "page" }],
+      maxTokens: 2000,
+      navigator: { model: "mercury-3" },
+      onDelta: () => {},
+    });
+  };
+
+  expect(await call().catch((e: unknown) => e)).toBeInstanceOf(MissingCredentialError);
+  expect(await gateway.navigatorReady(fx.org.id)).toBe(false);
+
+  ready.value = true;
+  expect(await gateway.navigatorSource(fx.org.id)).toBe("wallet");
+  const paid = await call();
+  expect(fx.provider.calls[0]).toMatchObject({ apiKey: "ik-house", request: { model: "mercury-3", effort: "none" } });
+  const [record] = await fx.db.select().from(schema.usageRecords).where(eq(schema.usageRecords.id, paid.usageRecordId));
+  // Inception's list prices: 1,000 tokens in at 200 and 30 out at 700 nano-USD each.
+  expect(record).toMatchObject({ billedTo: "wallet", provider: "inception", model: "mercury-3" });
+  expect(Number(record?.costNanoUsd)).toBe(1000 * 200 + 30 * 700);
+  expect(charged).toEqual([{ orgId: fx.org.id, costNanoUsd: 1000 * 200 + 30 * 700, key: paid.usageRecordId }]);
+});

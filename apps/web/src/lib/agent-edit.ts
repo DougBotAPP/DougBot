@@ -148,7 +148,14 @@ export const FIELD_PLACE: Record<Field, { tab: AgentTab; sec?: AgentSection }> =
   group: { tab: "settings", sec: "identity" },
 };
 
-export const sameLook = (a: Look, b: Look) => a.color === b.color && a.eyes === b.eyes && a.accessory === b.accessory;
+/** Every part a person picks: a new form, figure or material alone is a change to save too. */
+export const sameLook = (a: Look, b: Look) =>
+  a.color === b.color &&
+  a.eyes === b.eyes &&
+  a.accessory === b.accessory &&
+  (a.shape ?? null) === (b.shape ?? null) &&
+  (a.figure ?? null) === (b.figure ?? null) &&
+  (a.material ?? null) === (b.material ?? null);
 
 /** One changed thing: a field, or one resource's level (`levels:{resourceId}`). */
 export interface ChangeKey {

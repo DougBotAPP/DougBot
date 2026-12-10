@@ -4,8 +4,7 @@ import { recordEvent } from "./diagnostics";
 /**
  * Toolbar badge state & user-facing notices:
  * - Distinct toolbar badges so the user always sees extension state at a glance:
- *   - Neutral `#3b3b3b` "ON"   — agents permitted in this window
- *   - Amber   `#b45309` "RUN"  — an agent is actively executing steps
+ *   - No badge while agents are permitted or one works: the notch on the page and the panel say it in words
  *   - Blue    `#2563eb` "WAIT" — an agent is waiting for user approval
  *   - Coral   `#e04f33` "PIN" / count — visual annotation mode active
  * - Deduplicated notification when Chrome's debugging bar Cancel detaches all tabs.
@@ -45,16 +44,12 @@ export async function applyToolbarBadge(state: BadgeState): Promise<void> {
     return;
   }
   if (state.workingAgent) {
-    await chrome.action.setBadgeBackgroundColor({ color: "#b45309" }).catch(() => undefined);
-    await chrome.action.setBadgeTextColor({ color: "#ffffff" }).catch(() => undefined);
-    await chrome.action.setBadgeText({ text: "RUN" }).catch(() => undefined);
+    await chrome.action.setBadgeText({ text: "" }).catch(() => undefined);
     await chrome.action.setTitle({ title: msg("agentWorking", state.workingAgent) }).catch(() => undefined);
     return;
   }
   if (state.agentAllowed) {
-    await chrome.action.setBadgeBackgroundColor({ color: "#3b3b3b" }).catch(() => undefined);
-    await chrome.action.setBadgeTextColor({ color: "#ffffff" }).catch(() => undefined);
-    await chrome.action.setBadgeText({ text: "ON" }).catch(() => undefined);
+    await chrome.action.setBadgeText({ text: "" }).catch(() => undefined);
     await chrome.action.setTitle({ title: msg("agentAllowed") }).catch(() => undefined);
     return;
   }

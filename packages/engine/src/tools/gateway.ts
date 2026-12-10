@@ -98,6 +98,7 @@ import {
 } from "../team-actions";
 import { carriesCredential, promptAnswer, toolCommand, toolDetail } from "../tool-detail";
 import { untrustedBlock } from "../untrusted";
+import { isWhatsAppWeb, WHATSAPP_PAGE_FIRST, whatsappPageWay } from "../whatsapp/web-first";
 import { workHomePlace } from "../works";
 import { checkToolCall } from "./checks";
 import { BROWSER_CONNECTOR_FIRST, browserFirst, browserOpens, connectorFirst } from "./connector-first";
@@ -257,6 +258,10 @@ export async function rememberKinds(
  * or LinkedIn, docs/adr/doug-0140-post-draft-cards.md) too.
  */
 // `run_as_admin` too (docs/adr/doug-0064-admin-commands.md): root on a computer is always one person's yes.
+// `send_for_approval` too (docs/adr/doug-0162-manual-client-approval-upload.md): a first upload to the client's
+// approval portal is a person's own ask. The tool is sensitive unless a person asked for it in the chat, and when it
+// is, "Nunca perguntar" and "Aprovar sempre" never lift its card. Written as a plain name: the portal's tools import
+// this module.
 const ASKING_TOOLS = new Set([
   "request_approval",
   REQUEST_PERMISSION_TOOL,
@@ -264,6 +269,7 @@ const ASKING_TOOLS = new Set([
   "contact_support",
   ADMIN_TOOL,
   "meeting_join",
+  "send_for_approval",
 ]);
 export const asksByChoice = (tool: Pick<ToolDefinition, "name" | "scope" | "connectionId" | "drafts">) =>
   tool.connectionId
@@ -678,6 +684,8 @@ export function createToolGateway(deps: {
   faultHint?: string;
   /** Live events (the autonomy brakes' proposal card, ADR 0131). */
   pubsub?: PubSub;
+  /** The server has a WhatsApp gateway: WhatsApp Web in an agent's browser is refused for its page (`whatsappPageWay`). */
+  whatsappPage?: boolean;
 }) {
   const now = deps.now ?? (() => new Date());
 
@@ -1784,6 +1792,13 @@ export function createToolGateway(deps: {
           const way = await connectorFirst(ctx, deps.catalog, asked, String(said ?? ""), tools).catch(() => null);
           if (way) return finish({ content: way, data: { code: "secret.connector_first" } });
         }
+      }
+      // WhatsApp Web: never in the agent's browser where the workspace has its own WhatsApp page, every time
+      // (docs/adr/doug-0001-whatsapp-numbers.md). The person's own browser, in front of them, stays theirs.
+      const agentBrowser = !tool.connectionId && tool.name !== "person_browser_do";
+      if (agentBrowser && browserOpens(tool.name, call.input).some(isWhatsAppWeb)) {
+        const way = await whatsappPageWay(ctx, Boolean(deps.whatsappPage)).catch(() => null);
+        if (way) return finish({ content: way, isError: true, data: { code: WHATSAPP_PAGE_FIRST } }, "refused");
       }
       // A page of a service we connect natively: the connector is suggested first, once per conversation.
       const opens = tool.connectionId || !deps.catalog ? [] : browserOpens(tool.name, call.input);

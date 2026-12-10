@@ -353,6 +353,12 @@ export function useProposalLineWords(draft: AgentDraft) {
       const box = draft.mail?.find((b) => b.accountId === l.id);
       return { icon: <Icon name="mail" size={13} color={colors.muted} />, text: says(l.level, box?.address ?? "") };
     }
+    if (l.kind === "computer") {
+      return {
+        icon: <Icon name="laptop" size={13} color={colors.muted} />,
+        text: t("actionCard.agentProposal.worksOn", { name: draft.computer?.name ?? "" }),
+      };
+    }
     const routine = draft.routine;
     return {
       icon: <Icon name="clock" size={13} color={colors.muted} />,

@@ -164,6 +164,8 @@ export const EXTRA_COLUMNS = [
   // docs/adr/doug-0109-cheap-models-lab-path.md: a cheap API model run as OpenCode on the agent's computer.
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "lab_from" jsonb`,
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "lab_optout" boolean NOT NULL DEFAULT false`,
+  // docs/adr/doug-0162-agent-goal.md: what the agent is for and how its work is known done, inferred by the Doug.
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "goal" jsonb`,
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "lab_path" text`,
   // The sidebar's tools an admin took out of a workspace (`organization_settings.hidden_tools`).
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "hidden_tools" text[] NOT NULL DEFAULT '{}'::text[]`,
@@ -542,6 +544,29 @@ export const EXTRA_COLUMNS = [
   `CREATE INDEX IF NOT EXISTS "media_generations_agent" ON "media_generations" ("agent_id", "created_at")`,
   // A Drive file's generation, read with the file (`generationOfArtifact`).
   `CREATE INDEX IF NOT EXISTS "media_generations_artifact" ON "media_generations" ("artifact_id") WHERE "artifact_id" IS NOT NULL`,
+  // An agent's photo animated by state and the pictures made for it (docs/adr/doug-0167-animated-agent-pictures.md).
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "photo_moods" jsonb`,
+  `CREATE TABLE IF NOT EXISTS "agent_pictures" (
+    "id" uuid PRIMARY KEY,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "agent_id" uuid NOT NULL REFERENCES "agents"("id") ON DELETE CASCADE,
+    "user_id" text REFERENCES "users"("id") ON DELETE SET NULL,
+    "kind" text NOT NULL,
+    "mood" text,
+    "prompt" text NOT NULL,
+    "style" text,
+    "model" text NOT NULL,
+    "credits" integer NOT NULL,
+    "status" text NOT NULL DEFAULT 'running',
+    "error" text,
+    "source_photo" text,
+    "loop" text,
+    "file" text,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "finished_at" timestamp with time zone
+  )`,
+  `CREATE INDEX IF NOT EXISTS "agent_pictures_agent" ON "agent_pictures" ("agent_id", "created_at")`,
+  `CREATE INDEX IF NOT EXISTS "agent_pictures_org" ON "agent_pictures" ("org_id")`,
   // Each connected computer's measurements and the level applied there (docs/adr/doug-0076-computer-calibration.md).
   `CREATE TABLE IF NOT EXISTS "machine_calibrations" (
     "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -1393,6 +1418,14 @@ export const EXTRA_COLUMNS = [
     "last_seen_at" timestamp with time zone
   )`,
   `CREATE INDEX IF NOT EXISTS "bug_report_invites_org_id_index" ON "bug_report_invites" ("org_id")`,
+  // The last media catalog the service answered (docs/adr/doug-0168-media-catalog-in-the-cloud.md): one row for the
+  // whole installation, no tenant's.
+  `CREATE TABLE IF NOT EXISTS "instance_media_catalog" (
+    "id" integer PRIMARY KEY DEFAULT 1 NOT NULL,
+    "catalog" jsonb NOT NULL,
+    "fetched_at" timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT "instance_media_catalog_one_row" CHECK ("instance_media_catalog"."id" = 1)
+  )`,
   // The newest DougBot server as this installation last heard it (docs/adr/doug-0071-outdated-server-notice.md): one
   // row for the whole installation, no tenant's.
   `CREATE TABLE IF NOT EXISTS "instance_server_update" (
@@ -1885,6 +1918,9 @@ export const EXTRA_COLUMNS = [
   `CREATE INDEX IF NOT EXISTS "marketplace_installs_skill_idx" ON "marketplace_installs" ("skill_id") WHERE "skill_id" IS NOT NULL`,
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "marketplace_source" jsonb`,
   `ALTER TABLE "skills" ADD COLUMN IF NOT EXISTS "marketplace_source" jsonb`,
+  // A listing's public link (docs/adr/doug-0114-marketplace-bots-skills.md, addendum 2026-12-10).
+  `ALTER TABLE "marketplace_listings" ADD COLUMN IF NOT EXISTS "share_id" text`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "marketplace_listings_share_id" ON "marketplace_listings" ("share_id")`,
   // Message origin (ADR 0250): how each message reached DougBot; pre-origin rows default to 'unknown'.
   `ALTER TABLE "messages" ADD COLUMN IF NOT EXISTS "origin" text DEFAULT 'unknown' NOT NULL`,
   // Integration apps (ADR 0251): apps post as author_type='app' with dedicated token & webhook tables.
@@ -2325,6 +2361,21 @@ export const EXTRA_COLUMNS = [
   )`,
   `ALTER TABLE "marketplace_listings" ADD COLUMN IF NOT EXISTS "feed_key" text`,
   `ALTER TABLE "marketplace_listings" ADD COLUMN IF NOT EXISTS "feed_submission" jsonb`,
+  // A bot's or skill's public link on the feed's site (docs/adr/doug-0151-marketplace-feed.md, addendum 2026-12-10).
+  `ALTER TABLE "marketplace_feed_submissions" ADD COLUMN IF NOT EXISTS "unlisted" boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE "marketplace_feed_submissions" ADD COLUMN IF NOT EXISTS "share_id" text`,
+  `ALTER TABLE "marketplace_feed_items" ADD COLUMN IF NOT EXISTS "withdrawn_by" text`,
+  `ALTER TABLE "marketplace_feed_items" ADD COLUMN IF NOT EXISTS "share_id" text`,
+  `ALTER TABLE "marketplace_feed_items" ADD COLUMN IF NOT EXISTS "unlisted" boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE "marketplace_feed_items" ADD COLUMN IF NOT EXISTS "report_count" integer NOT NULL DEFAULT 0`,
+  `ALTER TABLE "marketplace_feed_items" ADD COLUMN IF NOT EXISTS "reported_at" timestamp with time zone`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "marketplace_feed_items_share_id" ON "marketplace_feed_items" ("share_id")`,
+  `ALTER TABLE "marketplace_feed_remote" ADD COLUMN IF NOT EXISTS "unlisted" boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE "marketplace_feed_remote" ADD COLUMN IF NOT EXISTS "share_id" text`,
+  // The coding CLIs' own MCP servers on a computer: what is turned off for the workspace, and the last list
+  // (docs/adr/doug-0152-cli-mcps.md).
+  `ALTER TABLE "machines" ADD COLUMN IF NOT EXISTS "cli_mcp_disabled" jsonb DEFAULT '{}'::jsonb NOT NULL`,
+  `ALTER TABLE "machines" ADD COLUMN IF NOT EXISTS "cli_mcp_snapshot" jsonb`,
   // doug-0152 part 1: the audit trail nobody can change unseen (docs/adr/doug-0152-auditable-ai-governance.md). Each
   // workspace's rows chained by `seq`, `prev_hash` and `hash`; bulk operations and causes; the head signed daily into
   // `audit_checkpoints` with the server's own key (`instance_secrets` `audit_signing`); and a trigger that refuses any

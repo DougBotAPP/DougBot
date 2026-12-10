@@ -111,6 +111,7 @@ export const keys = {
   consultation: (orgId: string, channelId: string, consultationId: string) =>
     ["org", orgId, "channel", channelId, "consultations", consultationId] as const,
   agentDetail: (orgId: string, agentId: string) => ["org", orgId, "agent", agentId, "detail"] as const,
+  agentPictures: (orgId: string, agentId: string) => ["org", orgId, "agent", agentId, "pictures"] as const,
   agentBrain: (orgId: string, agentId: string) => ["org", orgId, "agent", agentId, "brain"] as const,
   /** Every single agent's reads (its page, its brain). */
   agentPages: (orgId: string) => ["org", orgId, "agent"] as const,
@@ -175,6 +176,8 @@ export const keys = {
   computers: (orgId: string) => ["org", orgId, "sandbox", "computer"] as const,
   agentSecrets: (orgId: string, agentId: string) => ["org", orgId, "agent-secrets", agentId] as const,
   machines: (orgId: string) => ["org", orgId, "machines"] as const,
+  /** A computer's CLI MCP servers (not under `machines`: a computer's events don't run its CLIs again). */
+  machineMcps: (orgId: string, machineId: string) => ["org", orgId, "machine-mcps", machineId] as const,
   /** Devices (under `machines`: every computer event refetches them too). */
   devices: (orgId: string) => ["org", orgId, "machines", "devices"] as const,
   /** Under `devices`: a phone picked over Wi-Fi leaves the offer when the list refetches. */

@@ -1,9 +1,9 @@
 import { firstWords, ROUTE_LIMITS, speechEnginesFor } from "@dougbot/adapters";
 import { and, eq, schema } from "@dougbot/db";
-import { getAgent } from "../agents";
+import { type Agent, getAgent } from "../agents";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
 import { requirePermission } from "../organizations";
-import { WHATSAPP_INSTRUCTIONS_MAX } from "./accounts";
+import { WHATSAPP_INSTRUCTIONS_MAX, type WhatsAppAccountRow } from "./accounts";
 import { thinkOnce, type WhatsAppAgentDeps } from "./agent";
 import { whatsappBrainOf, whatsappThinker } from "./brain";
 
@@ -134,11 +134,29 @@ export async function draftWhatsAppInstructions(
   const direction = [typed, heard].filter(Boolean).join("\n\n");
   if (!direction) throw new ValidationError("Say or write what changes");
 
-  const current = (input.current ?? row.instructions ?? "").slice(0, WHATSAPP_INSTRUCTIONS_MAX);
+  const current = input.current ?? row.instructions ?? "";
+  return { heard, instructions: await mergeWhatsAppDirection(deps, { row, agent, current, direction }) };
+}
+
+/**
+ * The number's instructions rewritten with a direction by the AI that answers there (the number's own, else the
+ * agent's): the app's "new direction" and an agent's `whatsapp_number_rules` `direction`, told in a chat with it.
+ */
+export async function mergeWhatsAppDirection(
+  deps: Pick<WhatsAppAgentDeps, "db" | "models" | "machines">,
+  input: {
+    row: Pick<WhatsAppAccountRow, "label" | "brain">;
+    agent: Agent;
+    current: string;
+    direction: string;
+  },
+): Promise<string> {
+  const { row, agent } = input;
+  const current = input.current.slice(0, WHATSAPP_INSTRUCTIONS_MAX);
   const prompt = [
     `# The agent\n${agent.name} (@${agent.handle}), on the number "${row.label}".`,
     `# The instructions now\n${current.trim() || "(empty: write them from the direction)"}`,
-    `# The new direction\n${direction}`,
+    `# The new direction\n${input.direction.slice(0, WHATSAPP_DIRECTION_MAX)}`,
   ]
     .join("\n\n")
     .slice(0, ROUTE_LIMITS.prompt);
@@ -146,5 +164,5 @@ export async function draftWhatsAppInstructions(
   const raw = await thinkOnce(deps, thinker, { system: SYSTEM, prompt, schema: DRAFT_SCHEMA, maxTokens: 8000 });
   const instructions = parseInstructionsDraft(raw);
   if (!instructions) throw new Error("the agent's AI didn't answer with the instructions");
-  return { heard, instructions };
+  return instructions;
 }

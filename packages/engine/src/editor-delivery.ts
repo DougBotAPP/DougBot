@@ -25,6 +25,7 @@ import { enqueue } from "./outbox";
 import { backupCardFiles } from "./portal-card-backup";
 import { unlinkCardIfConsumed, verifyPortalPost } from "./portal-send-verify";
 import { syncTaskForReviewEvent } from "./portal-task-apply";
+import { syncReviewPostToCard } from "./review-gate";
 import { answerRounds, openRound } from "./review-rounds";
 import { rightHandId } from "./right-hand";
 import {
@@ -514,7 +515,7 @@ export interface PostPatch {
  * to the client: the portal has it from then on.
  */
 export async function setReviewPost(
-  deps: Pick<Deps, "db">,
+  deps: Pick<Deps, "db" | "portal">,
   userId: string,
   orgId: string,
   reviewId: string,
@@ -564,6 +565,13 @@ export async function setReviewPost(
     post.coverOk = patch.coverOk;
   }
   await deps.db.update(videoReviews).set({ post, updatedAt: new Date() }).where(eq(videoReviews.id, review.id));
+  // An approved cover or caption goes onto the review's Gestão card at once, never to the client
+  // (docs/adr/doug-0162-manual-client-approval-upload.md).
+  const cover = patch.coverOk === true && post.cover ? post.cover : undefined;
+  const caption = patch.captionOk === true && post.caption ? post.caption : undefined;
+  if (cover || caption) {
+    await syncReviewPostToCard(deps.db, deps.portal, orgId, review.id, userId, { cover, caption }).catch(() => {});
+  }
   return post;
 }
 

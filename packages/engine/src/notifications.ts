@@ -68,6 +68,14 @@ export const NOTIFICATION_KINDS = [
   "routine_finished",
   "routine_failed",
   /**
+   * What a routine found that needs a person (docs/adr/doug-0165-routine-alerts.md): one row per thing it found
+   * (`routine-alert:<routineId>:<key>`), waiting, on Início and never in the chat; `source.routineId` and its name in
+   * `label`, the agent's words in `latest.title` (what) and `latest.text` (why it matters), `latest.dueAt` when it has a
+   * deadline (only then it reaches the phone). The same thing found again updates its row; its routine's next report
+   * that no longer lists it, or anyone's "Resolvido", closes it for everyone.
+   */
+  "routine_alert",
+  /**
    * A conversation run failed for good (ADR 0097): the person accountable for it, else the agent's owner, once per
    * agent and conversation, its coded reason in `latest.reason`. Resolved by the agent's next good run there.
    */
@@ -427,6 +435,8 @@ export interface NotificationLatest {
   media?: PreviewMediaKind;
   /** A body the server wrote (`previewMeta`): `text` is its English, the apps say it in the reader's language. */
   meta?: PreviewMeta;
+  /** `routine_alert`: when what the routine found must be dealt with (ISO 8601), only when it has a deadline. */
+  dueAt?: string;
   title?: string;
   emojis?: string[];
   quote?: string;
@@ -556,6 +566,8 @@ const MERGING: ReadonlySet<NotificationKind> = new Set([
   "app_created",
   // A widget's alerts while one is open: the latest words replace the older ones.
   "widget_alert",
+  // A routine's alert found again: the same row, read or not, with its latest words (`notifyRoutineAlerts`).
+  "routine_alert",
   // An agent's changes to a skill gather in one row while unread (`notifySkillUpdate` `edited`); its other notices
   // have a key of their own each.
   "skill_update",
@@ -745,7 +757,7 @@ async function upsertOne(deps: NotificationDeps, input: NotifyInput, userId: str
         and(
           sameGroup,
           isNull(notifications.doneAt),
-          input.kind === "approval" || input.kind === "proposal_waiting"
+          input.kind === "approval" || input.kind === "proposal_waiting" || input.kind === "routine_alert"
             ? undefined
             : reaction
               ? or(
@@ -1564,6 +1576,9 @@ export async function markNotificationDone(
   if (!done && updated.doneAt)
     updated = await change(deps, row, { doneAt: null, doneByUser: false, readAt: row.readAt ?? nowOf(deps) });
   const view = notificationView(updated);
+  // What a routine found is one thing for everyone it reached: whoever says it's resolved resolves it for all.
+  if (done && row.kind === "routine_alert")
+    await resolveNotifications(deps, orgId, { groupKey: row.groupKey, kind: "routine_alert" });
   await publishUserEvent(
     deps.pubsub,
     orgId,

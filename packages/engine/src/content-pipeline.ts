@@ -49,6 +49,7 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from ".
 import { type Judge, type JudgeAnswer, type JudgeQuestion, judgeNameFor } from "./judge";
 import { postPersonMessage } from "./messages";
 import { can, type Membership } from "./organizations";
+import { findConversationPortalCards } from "./portal-card-links";
 import { cardDayRefusal, realDay } from "./portal-list-weeks";
 import { personLocale } from "./requester";
 import { isRightHand } from "./right-hand";
@@ -745,6 +746,15 @@ async function linkedCardId(
     const id = (t.source as { cardId?: unknown }).cardId;
     if (typeof id === "string" && cards.has(id)) return { confirmed: id, candidates };
   }
+
+  // A card a person linked in this conversation (its thread, else its last hours): the copy is for that card
+  // (docs/adr/doug-0162-manual-client-approval-upload.md).
+  const linked = await findConversationPortalCards(deps.db, orgId, {
+    channelId: ctx.channelId,
+    threadRootId: ctx.threadId,
+    triggerMessageId: null,
+  }).catch(() => []);
+  for (const ref of linked) if (cards.has(ref.cardId)) return { confirmed: ref.cardId, candidates };
 
   const sameWork = !!ctx.threadId || ctx.classified.initialStage === "review";
   for (const row of near) {
@@ -1812,11 +1822,13 @@ async function runAction(
       const merged = [...existing.files, ...files.filter((f) => !existing.files.some((e) => e.id === f.id))];
       if (merged.length > PORTAL_SEND_FILES)
         throw new ValidationError(`A card takes at most ${PORTAL_SEND_FILES} files`);
+      // The block's caption goes on the card with its files; an empty one never clears the card's.
+      const caption = (input.caption ?? ctx.compiled.caption ?? "").trim();
       const card = await portal.updateCard(
         existing.id,
         {
           files: merged,
-          ...(input.caption ? { caption: input.caption.slice(0, 5000) } : {}),
+          ...(caption ? { caption: caption.slice(0, 5000) } : {}),
           ...(note ? { note } : {}),
         },
         userId,

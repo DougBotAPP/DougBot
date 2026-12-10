@@ -5,6 +5,7 @@ import path from "node:path";
 import type { MachineRequest } from "@dougbot/adapters";
 import { accountCodeAad, OPENCODE_KEY_PROVIDER } from "@dougbot/adapters/machine-protocol";
 import { sealSecret } from "@dougbot/adapters/secret-box";
+import { OPENCODE_DEFAULT_MODEL, OPENCODE_GO_DEFAULT_MODEL } from "@dougbot/providers/plans";
 import { setTool } from "../../runner/access";
 import { AccountManager, accountEnv, opencodeKeyOf } from "../../runner/accounts";
 import { AcpError } from "../../runner/acp";
@@ -17,6 +18,7 @@ import {
   opencodeBridge,
   opencodeConfig,
   opencodeConfigDir,
+  opencodeKeyDefault,
   opencodePermissions,
   opencodeProblem,
   opencodePrompt,
@@ -73,9 +75,56 @@ test("the turn's config: each profile's rules allow or deny, never ask; the chat
   const chat = JSON.parse(opencodeConfig({ profile: "work", chat: true, model: "opencode/glm-5.3" }));
   expect(chat.permission).toEqual({ "*": "deny", [`${BRIDGE}*`]: "allow" });
   expect(chat).toMatchObject({ model: "opencode/glm-5.3", small_model: "opencode/glm-5.3" });
+  // The title call (OpenCode's small model) never lands on another model the key pays for: it is the turn's own.
+  const go = JSON.parse(opencodeConfig({ profile: "work", key: true, model: "opencode-go/deepseek-v4.1-flash" }));
+  expect(go).toMatchObject({
+    model: "opencode-go/deepseek-v4.1-flash",
+    small_model: "opencode-go/deepseek-v4.1-flash",
+  });
   const keyed = JSON.parse(opencodeConfig({ profile: "work", key: true }));
   expect(keyed.provider.opencode.options.apiKey).toBe("{env:OPENCODE_API_KEY}");
+  // A key reaches OpenCode's providers alone: the computer's others stay out of the session.
+  expect(keyed.enabled_providers).toEqual(["opencode", "opencode-go"]);
+  expect(work.enabled_providers).toBeUndefined();
   expect(JSON.parse(opencodeConfig({ profile: "work", freeTier: true })).enabled_providers).toEqual(["opencode"]);
+});
+
+test("Automático on a key: a Go subscription runs a Go model; a Zen-only key keeps OpenCode's default", async () => {
+  const answer = (status: number, body?: unknown) =>
+    new Response(body === undefined ? null : JSON.stringify(body), {
+      status,
+      headers: { "content-type": "application/json" },
+    });
+  const go = await opencodeKeyDefault("acct-go", KEY, {
+    fetch: (async () => answer(200, { usage: { rolling: { percent: 10 } } })) as unknown as typeof fetch,
+    now: 1000,
+  });
+  expect(go).toBe(OPENCODE_GO_DEFAULT_MODEL);
+  // The answer is held per account: a second call asks nothing.
+  let asked = 0;
+  const again = await opencodeKeyDefault("acct-go", KEY, {
+    fetch: (async () => {
+      asked++;
+      return answer(403);
+    }) as unknown as typeof fetch,
+    now: 2000,
+  });
+  expect(again).toBe(OPENCODE_GO_DEFAULT_MODEL);
+  expect(asked).toBe(0);
+  const zen = await opencodeKeyDefault("acct-zen", KEY, {
+    fetch: (async () => answer(403)) as unknown as typeof fetch,
+    now: 1000,
+  });
+  expect(zen).toBe(OPENCODE_DEFAULT_MODEL);
+  // A 429 says nothing of the subscription: the default, asked again later.
+  expect(
+    await opencodeKeyDefault("acct-busy", KEY, {
+      fetch: (async () => answer(429)) as unknown as typeof fetch,
+      now: 1000,
+    }),
+  ).toBe(OPENCODE_DEFAULT_MODEL);
+  // No key: the free tier's default, never a request.
+  expect(await opencodeKeyDefault("acct-none", undefined, { now: 1000 })).toBe(OPENCODE_DEFAULT_MODEL);
 });
 
 test("our bridge goes with the session: stdio with the run's token, socket and home in its env, or HTTP with a bearer", () => {
@@ -284,6 +333,14 @@ test("the CLI's models: provider/model lines, the free tier marked", () => {
     { id: "opencode/glm-5.3" },
     { id: "anthropic/claude-x" },
   ]);
+});
+
+test("the CLI's models: OpenCode's own first, so a provider with a hundred models can't push them past the 60", () => {
+  const cloudflare = Array.from({ length: 90 }, (_, i) => `cloudflare-ai-gateway/m-${i}`).join("\n");
+  const models = parseOpencodeModels(`${cloudflare}\nopencode-go/kimi-k3\nopencode/big-pickle\n`);
+  expect(models).toHaveLength(60);
+  expect(models.slice(0, 2).map((m) => m.id)).toEqual(["opencode-go/kimi-k3", "opencode/big-pickle"]);
+  expect(models[2]?.id).toBe("cloudflare-ai-gateway/m-0");
 });
 
 test.skipIf(!posix)(
@@ -783,6 +840,62 @@ test.skipIf(!posix)(
 );
 
 test.skipIf(!posix)(
+  "a key's turn: a model of another provider is refused as a model, never a sign-out; none chosen runs OpenCode's own",
+  async () => {
+    const root = tempDir("brain-opencode-");
+    dirs.push(root);
+    const { home, ws } = turnContext(root);
+    const accountHome = path.join(root, "account");
+    mkdirSync(accountHome, { recursive: true });
+    const logFile = path.join(root, "log.jsonl");
+    process.env.FAKE_OPENCODE_LOG = logFile;
+    const events: CodexBrainEvent[] = [];
+    const input = {
+      runId: RUN,
+      sessionId: SESSION,
+      cwd: ws,
+      system: "",
+      prompt: "hi",
+      mcp: { token: "t" },
+      agentId: AGENT.id,
+      account: { id: ACCOUNT, home: accountHome, key: KEY },
+    };
+    const opts = {
+      sessions: new CodexThreads(path.join(root, "sessions.json")),
+      emit: (e: CodexBrainEvent) => events.push(e),
+      signal: new AbortController().signal,
+      runnerHome: home,
+      spawn: fakeSpawn,
+      fetch: (async () => new Response(null, { status: 403 })) as unknown as typeof fetch,
+    };
+    await runOpencodeTurn({ ...input, model: "cloudflare-ai-gateway/anthropic/claude-sonnet-4.5" }, opts);
+    expect(events).toEqual([
+      {
+        type: "error",
+        code: "opencode_failed",
+        message: expect.stringContaining("doesn't offer cloudflare-ai-gateway/anthropic/claude-sonnet-4.5"),
+      },
+    ]);
+    // Refused before OpenCode started.
+    expect(existsSync(logFile)).toBe(false);
+
+    events.length = 0;
+    await runOpencodeTurn(input, opts);
+    expect(events.at(-1)).toMatchObject({ type: "done" });
+    const started = readFileSync(logFile, "utf8")
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => JSON.parse(line))
+      .find((entry) => entry.start);
+    expect(JSON.parse(started.config)).toMatchObject({
+      model: "opencode/big-pickle",
+      enabled_providers: ["opencode", "opencode-go"],
+    });
+  },
+  20_000,
+);
+
+test.skipIf(!posix)(
   "a turn that hears nothing from OpenCode stops as its provider's limit; a CLI that isn't there is missing",
   async () => {
     const root = tempDir("brain-opencode-");
@@ -949,3 +1062,56 @@ async function waitFor(check: () => boolean, ms = 10_000) {
     await new Promise((r) => setTimeout(r, 20));
   }
 }
+
+test.skipIf(!posix)(
+  "docs/adr/doug-0152-cli-mcps.md: a work turn takes the computer's own OpenCode servers, less those turned off; plan and chat don't",
+  async () => {
+    process.env.FAKE_OPENCODE_VERSION = "2";
+    const root = tempDir("brain-opencode-mcp-");
+    dirs.push(root);
+    const { ctx } = turnContext(root);
+    const log = path.join(root, "opencode.log");
+    process.env.FAKE_OPENCODE_LOG = log;
+    const realXdg = process.env.XDG_CONFIG_HOME;
+    // The computer's own config folder, a temporary one (never the test machine's).
+    process.env.XDG_CONFIG_HOME = path.join(root, "owner-config");
+    mkdirSync(path.join(root, "owner-config", "opencode"), { recursive: true });
+    writeFileSync(
+      path.join(root, "owner-config", "opencode", "opencode.json"),
+      JSON.stringify({
+        mcp: {
+          fs: { type: "local", command: ["npx", "-y", "fs-mcp"] },
+          cut: { type: "remote", url: "https://cut.dev/mcp" },
+          off: { type: "local", command: ["x"], enabled: false },
+        },
+      }),
+    );
+    try {
+      const names = () =>
+        (
+          (logOf(log)
+            .filter((l) => l.method === "session/new")
+            .at(-1)?.params?.mcpServers ?? []) as { name: string }[]
+        ).map((s) => s.name);
+      await runTurn(ctx, turn({ cliMcp: { enabled: true, disabled: ["cut"] } }));
+      expect(names()).toEqual([CODEX_MCP_SERVER, "fs"]);
+      // A plan turn, and a turn that doesn't ask: our bridge alone, as before.
+      await runTurn(
+        ctx,
+        turn({
+          runId: run(2),
+          session: { id: "ses-plan", resume: false },
+          permissions: { mode: "plan" },
+          cliMcp: { enabled: true, disabled: [] },
+        }),
+      );
+      expect(names()).toEqual([CODEX_MCP_SERVER]);
+      await runTurn(ctx, turn({ runId: run(3), session: { id: "ses-none", resume: false } }));
+      expect(names()).toEqual([CODEX_MCP_SERVER]);
+    } finally {
+      if (realXdg === undefined) delete process.env.XDG_CONFIG_HOME;
+      else process.env.XDG_CONFIG_HOME = realXdg;
+    }
+  },
+  20_000,
+);

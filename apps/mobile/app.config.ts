@@ -227,9 +227,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   // sign-in, OAuth returns and the "open on the phone" QR codes (apps/server/src/auth.ts `APP_SCHEME`,
   // packages/engine/src/connectors/oauth-return.ts, packages/client/src/lib/server.ts).
   scheme: ["dougbot", "agenteschat"],
-  // The store version: bumped past 1.0.0 after 1.0 was approved on the App Store. `runtimeVersion` follows it, so an update over the air only reaches
+  // The store version: one past the version Apple last approved (App Store Connect refuses a build whose version is not higher, error 90062). `runtimeVersion` follows it, so an update over the air only reaches
   // builds of the same version.
-  version: "1.0.1",
+  version: "1.0.2",
   // Upright everywhere (the plugin below); only the agent's screen, in control, lies down (`useSideways`).
   orientation: "default",
   // The icon the app ships with (ADR 0179); the others a person may pick are added by ./plugins/with-app-icons.

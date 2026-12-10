@@ -144,7 +144,7 @@ html:not([data-pointer]) .onb__me:focus-visible {
   gap: var(--space-6);
   flex: 0 1 560px;
   min-width: 0;
-  padding: 40px var(--onb-gutter) 0;
+  padding: calc(40px + var(--desktop-strip-h, 0px)) var(--onb-gutter) 0;
   text-wrap: pretty;
   transition:
     opacity 0.36s var(--out),

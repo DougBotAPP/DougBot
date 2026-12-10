@@ -25,7 +25,8 @@ export const Route = createFileRoute("/org/$orgId/settings_/$section")({
   },
   component: function SettingsSectionRoute() {
     const { section } = Route.useParams();
-    const { connected, outcome, review, mail, account, install, skill, agent, person, create } = Route.useSearch();
+    const { connected, outcome, review, mail, account, install, skill, agent, person, create, machine } =
+      Route.useSearch();
     if (section === RIGHT_HAND_SECTION) return <RightHandSettingsRedirect />;
     return (
       <Main>
@@ -41,6 +42,7 @@ export const Route = createFileRoute("/org/$orgId/settings_/$section")({
           agent={agent}
           person={person}
           create={create !== undefined}
+          machine={machine}
         />
       </Main>
     );

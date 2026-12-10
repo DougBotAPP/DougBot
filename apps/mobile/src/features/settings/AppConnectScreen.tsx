@@ -2,7 +2,8 @@ import { useApps } from "@dougbot/client";
 import { APP_CLIENT_GROUPS, APP_CLIENTS, type AppClient, type GuideStep } from "@dougbot/client/lib/app-clients";
 import { newlyConnected } from "@dougbot/client/lib/apps";
 import { settingsFrozen } from "@dougbot/client/lib/deletion";
-import { Fragment, useEffect, useState } from "react";
+import { useLocalSearchParams } from "expo-router";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Text as RNText, StyleSheet, View } from "react-native";
 import { openLink } from "@/lib/open-link";
@@ -58,6 +59,9 @@ export function AppConnectScreen() {
   const { t } = useTranslation();
   const c = useColors();
   const { orgId, org } = useOrg();
+  // `?app=` opens that app's steps at once, as a row of Apps de IA's most used apps does.
+  const { app } = useLocalSearchParams<{ app?: string }>();
+  const opened = useRef(false);
   const [clientId, setClientId] = useState<string | null>(null);
   const [known, setKnown] = useState<ReadonlySet<string>>(() => new Set());
   const [since, setSince] = useState(0);
@@ -88,6 +92,12 @@ export function AppConnectScreen() {
     setTimedOut(false);
     setClientId(id);
   };
+
+  useEffect(() => {
+    if (opened.current || !app || !data || !APP_CLIENTS.some((item) => item.id === app)) return;
+    opened.current = true;
+    selectClient(app);
+  });
 
   if (!data) {
     return (

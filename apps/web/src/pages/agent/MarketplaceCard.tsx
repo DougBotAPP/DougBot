@@ -4,6 +4,7 @@ import { Button, Card } from "@dougbot/ui";
 import { useState } from "react";
 import { AgentMarketplaceOrigin } from "@/components/marketplace/OriginBanner";
 import { PublishMarketplaceDialog } from "@/components/marketplace/PublishMarketplaceDialog";
+import { useCopyShareLink } from "@/components/marketplace/ShareLink";
 import { useMarketplaceWords } from "@/components/marketplace/words";
 import { useOrg } from "@/components/org-context";
 import { CardHead, useAgentEdit } from "./context";
@@ -17,6 +18,7 @@ export function MarketplaceCard() {
   const { agent } = useAgentEdit();
   const w = useMarketplaceWords();
   const [open, setOpen] = useState(false);
+  const share = useCopyShareLink();
 
   const canPublish = !isRightHand(agent) && !agent.houseInstructions;
   const origin = agent.marketplace ?? null;
@@ -40,6 +42,9 @@ export function MarketplaceCard() {
         <div className="ac-acts">
           <Button size="sm" icon="sparkle" onClick={() => setOpen(true)}>
             {w.publishing.fromBotButton}
+          </Button>
+          <Button size="sm" icon="link" loading={share.pending} onClick={() => share.copy({ agentId: agent.id })}>
+            {w.share.copy}
           </Button>
         </div>
       )}

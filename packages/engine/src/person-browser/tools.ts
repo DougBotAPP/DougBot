@@ -23,12 +23,14 @@ import { createReadDeliveries, readAsDelta } from "../screen/read-delivery";
 import type { JsonSchema } from "../tools/json-schema";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
 import { contactForPlan, type VaultDeps } from "../vault";
+import type { Navigator } from "../web-task";
 import {
   callTab,
   TAB_ACT_MS,
   TAB_ASK_MS,
   TAB_LOOK_MS,
   type TabCall,
+  type TabDevtools,
   type TabLink,
   TabLinkError,
   type TabReply,
@@ -45,7 +47,14 @@ export interface PersonBrowserDeps {
   now?: () => number;
   /** The Vault (ADR 0144 §12): a `fill_contact` step fills a saved contact. Without it, those steps are refused. */
   vault?: VaultDeps;
+  /**
+   * The fast navigator with Jev (docs/adr/doug-0079-person-browser.md, addendum 2026-12-09): `person_browser_task`
+   * does a whole task in the person's tab, offered while the navigator answers for the workspace. Absent: not offered.
+   */
+  navigator?: Navigator | null;
 }
+
+const TASK_MAX = 2000;
 
 const VERBS: readonly ScreenVerb[] = [
   "open",
@@ -145,6 +154,7 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
         link: PersonTabLink;
         key: string;
         handOver: (message: string) => Promise<Extract<TabReply, { ok: true }>>;
+        devtools: (filter: string | undefined, bodies: boolean) => Promise<Extract<TabReply, { ok: true }>>;
       }
     | { ok: false; text: string }
   > {
@@ -192,6 +202,8 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
       ok: true,
       key: `${ctx.orgId}:${person}:${ctx.agentId}`,
       handOver: (message) => call({ agent: who, op: "handoff", message }, TAB_ACT_MS),
+      devtools: (filter, bodies) =>
+        call({ agent: who, op: "devtools", ...(filter ? { filter } : {}), bodies }, TAB_LOOK_MS),
       link: {
         look: () => call({ agent: who, op: "look" }, TAB_LOOK_MS),
         act: (action, settle) => call({ agent: who, op: "act", action, settle }, TAB_ACT_MS),
@@ -253,6 +265,68 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
       },
     };
   }
+
+  const taskTool: ToolDefinition = {
+    name: "person_browser_task",
+    description: `The default way to do web work in the person's own browser: write the whole task in words (the site, what to find, fill or click, what to bring back) and it is done there in one call, fast, each step found and checked on the page, and you get the answer. ${WHOSE} It stops at a sign-in, a code or a captcha and says so: hand the tab over with person_browser_hand_over, then call it again. Use person_browser_do only for a step you already know by its number, and person_browser_read to look. It never pays, deletes, publishes or sends anything unless your task says exactly that. When a form asks for the person's name, company, tax id, email, phone or address, look in vault_list (kind "contact") first and give that contact's id in \`contact\`.`,
+    inputSchema: {
+      type: "object",
+      properties: {
+        task: {
+          type: "string",
+          description: "The task in words, with everything it needs, in the person's language.",
+          maxLength: TASK_MAX,
+        },
+        url: { type: "string", description: "Where to start (https://…), when you know it.", maxLength: 2048 },
+        contact: {
+          type: "string",
+          description: "A Vault contact's id (from vault_list) whose details the task's forms are filled with.",
+          maxLength: 64,
+        },
+      },
+      required: ["task"],
+      additionalProperties: false,
+    },
+    scope: BROWSER_SCOPE,
+    readsOutside: true,
+    describe: (input) => ({
+      title: "Do a task in the person's browser",
+      detail: String(input.task ?? "").slice(0, 600),
+    }),
+    execute: async (input, ctx) => {
+      const navigator = deps.navigator;
+      if (!navigator) return { content: "Use person_browser_do: this server has no navigator.", isError: true };
+      const task = typeof input.task === "string" ? input.task.trim() : "";
+      if (!task) return { content: "Write the task (`task`).", isError: true };
+      if (task.length > TASK_MAX) return { content: `The task has at most ${TASK_MAX} characters.`, isError: true };
+      const url = typeof input.url === "string" && input.url.trim() ? input.url.trim() : null;
+      if (url && !/^https?:\/\//i.test(url)) return { content: "`url` is an http or https address.", isError: true };
+      const contact = typeof input.contact === "string" && input.contact.trim() ? input.contact.trim() : null;
+      const linked = await linkFor(ctx);
+      if (!linked.ok) return { content: linked.text, isError: true };
+      const out = await navigator.run(
+        ctx,
+        { task, url, contact },
+        {
+          surface: (onLook) =>
+            personTabSurface({
+              link: linked.link,
+              onLook: (o) => {
+                seen.remember(linked.key, o);
+                onLook(o);
+              },
+            }),
+          scope: `person:${linked.key}`,
+          where: "the person's browser",
+          // A dialog in the person's own browser may be theirs: never closed on a guess.
+          dismiss: false,
+        },
+      );
+      // The page moved under the task: the next read gives it whole.
+      delivered.forget(ctx.runId, linked.key);
+      return { ...out, data: { ...(out.data ?? {}), personBrowser: true } };
+    },
+  };
 
   const definitions: ToolDefinition[] = [
     {
@@ -322,6 +396,48 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
           };
         }
         return { content: wrapPage(`${head}\n${snapshot || "(the page is empty)"}`), ...hidden };
+      },
+    },
+    {
+      name: "person_browser_devtools",
+      description: `Reads what the DevTools of the person's tab shows since you began to work in it: console errors and warnings, uncaught exceptions, and the page's requests (method, address, status, time, failure). With \`bodies\`, also what the newest API calls sent and got back (JSON and text, cut, secrets masked). For testing what happens behind the page: after an action, look for a server error, a failed or slow request, a wrong value in an answer, an exception. ${WHOSE}`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          filter: {
+            type: "string",
+            description: "Only requests and console lines containing this (`/api/cart`, `checkout`).",
+            maxLength: 200,
+          },
+          bodies: { type: "boolean", description: "Also the answers of the newest API calls (and what they sent)." },
+          errors_only: {
+            type: "boolean",
+            description: "Only console errors and requests that failed or answered 4xx or 5xx.",
+          },
+        },
+        additionalProperties: false,
+      },
+      scope: BROWSER_SCOPE,
+      readsOutside: true,
+      execute: async (input, ctx) => {
+        const linked = await linkFor(ctx);
+        if (!linked.ok) return { content: linked.text, isError: true };
+        const filter = typeof input.filter === "string" && input.filter.trim() ? input.filter.trim() : undefined;
+        let reply: Extract<TabReply, { ok: true }>;
+        try {
+          reply = await linked.devtools(filter, input.bodies === true);
+        } catch (error) {
+          return { content: error instanceof Error ? error.message : String(error), isError: true };
+        }
+        if (!reply.devtools) {
+          return {
+            content: "The person's DougBot panel is older and can't read the tab's DevTools: ask them to update it.",
+            isError: true,
+          };
+        }
+        const text = devtoolsText(reply.devtools, input.errors_only === true);
+        const read = screenPageText(null, text);
+        return { content: wrapPage(read.text), ...hiddenResult([read.report]) };
       },
     },
     {
@@ -401,9 +517,40 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
       if (!link) return [];
       // The person's mode, said where the agent plans: a final click waits for their yes, or doesn't.
       const note = link.mode === "auto" ? MODE_AUTO : MODE_APPROVE;
-      return definitions.map((t) =>
-        t.name === "person_browser_do" ? { ...t, description: `${t.description} ${note}` } : t,
+      // The navigator with Jev is the default way in, offered while it answers for the workspace (its key or wallet).
+      const navigator = deps.navigator;
+      // Only on "Doug Automático", the panel's default: a model the person picked there drives with its own steps.
+      const task =
+        link.driver !== "agent" && navigator && (await navigator.ready(ctx.orgId).catch(() => false)) ? [taskTool] : [];
+      return [...task, ...definitions].map((t) =>
+        t.name === "person_browser_do" || t.name === "person_browser_task"
+          ? { ...t, description: `${t.description} ${note}` }
+          : t,
       );
     },
   };
+}
+
+/** The tab's DevTools as lines an agent reads (doug-0079, addendum 2026-12-09): errors first in their own section. */
+export function devtoolsText(d: TabDevtools, errorsOnly: boolean): string {
+  const bad = (r: TabDevtools["requests"][number]) => Boolean(r.failed) || (r.status !== null && r.status >= 400);
+  const consoleLines = d.console.filter((c) => !errorsOnly || c.level === "error");
+  const requests = d.requests.filter((r) => !errorsOnly || bad(r));
+  const secs = (ms: number) => `${(ms / 1000).toFixed(1)}s`;
+  const lines = [`Watched for ${secs(d.watchedMs)} (nothing before the agent began to work in this tab).`];
+  lines.push(`\nConsole (${consoleLines.length}${errorsOnly ? " errors" : " errors and warnings"}):`);
+  if (!consoleLines.length) lines.push("  none");
+  for (const c of consoleLines)
+    lines.push(`  [${c.level}] +${secs(c.at)} ${c.text}${c.source ? `  (${c.source})` : ""}`);
+  const failing = requests.filter(bad);
+  lines.push(`\nRequests (${requests.length}, ${failing.length} failed or 4xx/5xx):`);
+  if (!requests.length) lines.push("  none");
+  for (const r of requests) {
+    const state = r.failed ? `FAILED ${r.failed}` : r.status === null ? "pending" : String(r.status);
+    const size = r.bytes !== undefined ? ` ${r.bytes} B` : "";
+    lines.push(`  ${r.method} ${state} ${r.ms !== undefined ? `${r.ms}ms` : ""}${size} [${r.type}] ${r.url}`);
+    if (r.sent) lines.push(`    sent: ${r.sent}`);
+    if (r.body) lines.push(`    answer: ${r.body}`);
+  }
+  return lines.join("\n");
 }

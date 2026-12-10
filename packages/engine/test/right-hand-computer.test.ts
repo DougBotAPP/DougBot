@@ -184,10 +184,12 @@ test("a background task runs in the asker's seat, and what follows it names that
   const mine = await lodiRun(lodi.id, f.owner.id);
   const seat = await seatId(f.owner.id);
   const before = requests().length;
-  const started = call(mine, "start_task", { title: "Build", executor: "shell", command: "make" });
+  const started = call(mine, "start_task", { title: "Build", executor: "shell", command: "make", cwd: "app" });
   for (let i = 0; i < 200 && !requests().some((r) => r.op === "task.start"); i++) await Bun.sleep(5);
   const start = requests().find((r) => r.op === "task.start");
   expect(start?.agent?.id).toBe(seat);
+  // Its folder goes to the runner, which checks it is the agent's or one allowed it (docs/adr/doug-0166-agents-on-the-persons-computer.md).
+  expect((start as { cwd?: string } | undefined)?.cwd).toBe("app");
   const taskId = (start as { taskId?: string } | undefined)?.taskId as string;
   await runner.frame({
     type: "result",

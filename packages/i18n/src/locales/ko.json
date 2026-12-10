@@ -31,11 +31,20 @@
     "signedOut": "세션이 끝났어요. 계속하려면 다시 로그인하세요.",
     "newVersion": "DougBot의 새 버전이 나왔어요.",
     "reload": "새로고침",
+    "downloadedIn": "{{folder}}에 저장됨",
+    "showInFolder": "폴더에서 보기",
     "updateTitle": "업데이트 준비 완료",
     "updateNews": "새 기능",
     "updateShowAll": "{{count}}개 모두 보기",
     "updateShowLess": "간단히 보기",
     "updateLater": "나중에",
+    "appUpdateTitle": "DougBot {{version}} 출시",
+    "appUpdateBody": "몇 초 만에 업데이트되고 하던 곳에서 다시 열립니다.",
+    "appUpdateNow": "지금 업데이트",
+    "appUpdateProgress": "다운로드 중 · {{percent}}%",
+    "appUpdateProgressSize": "다운로드 중 · {{size}}MB",
+    "appUpdateReopening": "DougBot을 다시 여는 중…",
+    "appUpdateFailed": "업데이트를 다운로드하지 못했습니다. 인터넷 연결을 확인하고 다시 시도하세요.",
     "copy": "복사",
     "copied": "복사했어요",
     "code": "코드",
@@ -660,6 +669,10 @@
     "runRefused": "{{agent}}이(가) 답하지 않았어요. {{reason}}",
     "runFailedNoReason": "{{agent}}이(가) 답하지 못했어요. 다시 시도하세요.",
     "copyRunDetails": "세부 정보 복사",
+    "askDock": {
+      "see": "카드 보기",
+      "hint": "빈 입력창에서 ↑ 로 여기서 답하기 · 1–9 선택 · Enter 확인 · Esc 돌아가기"
+    },
     "retry": "다시 시도",
     "retryOther": "다른 모델로 시도",
     "retryWith": "{{model}}(으)로 다시 시도하는 중",
@@ -775,11 +788,7 @@
     "backOnline": "다시 연결됐어요",
     "sendingOffline": "연결되면 전송돼요",
     "endOfReply": "답변 끝",
-    "mentionSuggestions": "멘션 추천",
-    "askDock": {
-      "see": "카드 보기",
-      "hint": "빈 입력창에서 ↑ 로 여기서 답하기 · 1–9 선택 · Enter 확인 · Esc 돌아가기"
-    }
+    "mentionSuggestions": "멘션 추천"
   },
   "home": {
     "apps": {
@@ -986,6 +995,10 @@
       "members": "에이전트와 그룹",
       "find": "대화 검색",
       "inOther": "{{name}}에 있음"
+    },
+    "sectors": {
+      "rest": "다른 대화",
+      "edit": "부서 편집"
     },
     "review": {
       "video": "영상",
@@ -1303,7 +1316,9 @@
       "storage": "저장소",
       "storageSub": "파일이 보관되는 곳",
       "import": "가져오기와 내보내기",
-      "importSub": "워크스페이스 데이터를 가져오거나 내보내기"
+      "importSub": "워크스페이스 데이터를 가져오거나 내보내기",
+      "cliMcps": "CLI의 MCP 서버",
+      "cliMcpsSub": "Claude Code, Codex, OpenCode가 컴퓨터마다 불러오는 것"
     },
     "widgets": {
       "title": "위젯",
@@ -1940,6 +1955,21 @@
     },
     "task": "작업 #{{number}}",
     "send": "승인 요청 보내기",
+    "sendToClient": "고객 승인 요청 보내기",
+    "inPortalForApproval": "승인 포털에 등록됨",
+    "readiness": {
+      "title": "고객 승인 준비",
+      "ready": "고객 승인을 받을 준비가 됐어요",
+      "pending": "보내기 전에 필요한 항목이 있어요",
+      "video": "동영상",
+      "cover": "커버",
+      "carousel": "캐러셀",
+      "media": "미디어",
+      "caption": "캡션",
+      "checklist": "체크리스트",
+      "inReview": "검토 중",
+      "changes": "수정 요청됨"
+    },
     "openAtPortal": "포털에서 열기",
     "seePost": "게시물 보기",
     "seeDrive": "Drive 링크",
@@ -2486,12 +2516,12 @@
       "monthLimit": "통화가 이번 달 크레딧 한도에 도달했습니다. 워크스페이스 설정 담당자가 설정 › AI와 요금제 › 음성에서 올릴 수 있습니다.",
       "updateApp": "이곳의 통화는 기본 음성을 사용합니다. 통화하려면 앱을 업데이트하세요.",
       "noHouse": "여기서는 기본 음성을 사용할 수 없습니다.",
-      "badLimit": "한도는 크레딧의 정수여야 합니다.",
-      "agentForbidden": "여기서는 이 에이전트와 대화할 수 없습니다.",
-      "tooManyAgents": "통화에는 에이전트를 최대 5명까지 초대할 수 있습니다.",
       "noGemini": "여기서는 Gemini Live를 쓸 수 없습니다.",
       "noGeminiKey": "Gemini Live에는 이 워크스페이스의 Gemini 키가 필요합니다.",
-      "geminiApp": "여기 통화는 Gemini Live를 씁니다. 웹이나 데스크톱 앱에서 통화하세요."
+      "geminiApp": "여기 통화는 Gemini Live를 씁니다. 웹이나 데스크톱 앱에서 통화하세요.",
+      "badLimit": "한도는 크레딧의 정수여야 합니다.",
+      "agentForbidden": "여기서는 이 에이전트와 대화할 수 없습니다.",
+      "tooManyAgents": "통화에는 에이전트를 최대 5명까지 초대할 수 있습니다."
     }
   },
   "missions": {
@@ -4195,7 +4225,8 @@
       "generalPersonal": "나에 대해",
       "keysPersonal": "AI와 앱",
       "membersPersonal": "사람",
-      "governance": "가드레일과 거버넌스"
+      "governance": "가드레일과 거버넌스",
+      "mcps": "CLI의 MCP 서버"
     },
     "notOpen": "이 워크스페이스에서 내 역할로는 {{section}}을(를) 열 수 없어요. 역할을 관리하는 사람이 열어 줄 수 있어요.",
     "nav": "설정 섹션",
@@ -4240,7 +4271,8 @@
       "connectorsPersonal": "내 앱과 MCP 서버를 한 번 연결해 에이전트가 쓰게 해요.",
       "membersPersonal": "여기에 함께 있는 사람이에요.",
       "rolesPersonal": "여기 있는 사람마다 할 수 있는 일. 소유자는 모든 걸 할 수 있어요.",
-      "governance": "에이전트가 할 수 있는 일, 멈추는 스위치, 에이전트가 시도한 일."
+      "governance": "에이전트가 할 수 있는 일, 멈추는 스위치, 에이전트가 시도한 일.",
+      "mcps": "각 CLI가 컴퓨터에서 불러오는 MCP 서버와 그 출처입니다. 여기서 끄면 DougBot의 턴에만 적용됩니다."
     },
     "support": {
       "title": "지원팀에 연락",
@@ -7330,7 +7362,8 @@
         "hermes": "터미널에서 프로필 이름과 함께 `hermes profile export`를 실행하고 .tar.gz를 여기에 끌어다 놓으세요. 또는 `~/.hermes` 폴더를 끌어다 놓으면 모든 프로필을 가져와요.",
         "openclaw": "`~/.openclaw` 폴더 전체(모든 에이전트를 가져와요)나 워크스페이스 하나만 끌어다 놓으세요. Mac에서는 파일 선택 창에서 ⌘⇧.를 누르면 숨김 폴더가 보여요.",
         "paperclip": "패키지 폴더(COMPANY.md가 있는 폴더)를 끌어다 놓거나, 그 폴더의 .zip을 놓거나, GitHub 링크를 붙여넣으세요.",
-        "agenteschat": "다른 워크스페이스에서: 설정 → 가져오기 및 내보내기 → 파일 다운로드. 그다음 .json을 여기에 끌어다 놓으세요."
+        "agenteschat": "다른 워크스페이스에서: 설정 → 가져오기 및 내보내기 → 파일 다운로드. 그다음 .json을 여기에 끌어다 놓으세요.",
+        "agentes-chat": "agentes.chat에서: 설정 → 가져오기 및 내보내기 → 파일 다운로드. 그다음 .json을 여기에 끌어다 놓으세요."
       },
       "whereOther": "다른 워크스페이스에서 파일을 내려받아 여기에 .json을 놓으세요.",
       "whereOtherLink": "{{org}}에서 내려받기",
@@ -8863,7 +8896,8 @@
       "needsAdmin": "관리자가 부여해요",
       "needsPerson": "{{name}}만 부여할 수 있어요",
       "itsOwner": "연결한 사람",
-      "routineNotMade": "생성되지 않음"
+      "routineNotMade": "생성되지 않음",
+      "worksOn": "{{name}}에서 작업해요"
     }
   },
   "memoryCard": {
@@ -12460,7 +12494,8 @@
       "steps_other": "단계 {{count}}개도 함께 사라져요.",
       "working": "{{name}}이(가) 이 작업을 멈춰요.",
       "confirm": "삭제",
-      "done": "작업 #{{number}}을(를) 삭제했어요."
+      "done": "작업 #{{number}}을(를) 삭제했어요.",
+      "trash": "작업을 여기로 끌어 오면 삭제돼요"
     },
     "assigneeFilter": "담당자",
     "priorityFilter": "우선순위",
@@ -13443,6 +13478,8 @@
     },
     "once": "한 번 · {{date}}({{weekday}}) {{time}}{{zone}}",
     "reminder": "리마인더",
+    "onceChip": "한 번만 하는 작업",
+    "recurringChip": "반복",
     "fired": "실행됨",
     "canceled": "취소됨",
     "done": "완료",
@@ -13493,6 +13530,13 @@
       "active": "활성",
       "paused": "일시 중지됨",
       "event": "이벤트 기반"
+    },
+    "kindLabel": "종류",
+    "kind": {
+      "all": "전체",
+      "recurring": "루틴",
+      "once": "한 번만 하는 작업",
+      "done": "완료"
     },
     "groupLive": "실행 중",
     "groupPaused": "일시 중지됨",
@@ -13869,6 +13913,47 @@
         "event": "MCP 서버가 이벤트를 보냈어요"
       }
     },
+    "mcpEvents": {
+      "title": "MCP 서버 이벤트",
+      "intro": "연결된 MCP 서버가 조건에 맞는 것을 보내면 에이전트가 시작해요. 서버가 보낸 내용은 외부 콘텐츠로 에이전트에게 전달되며, 지시로 다뤄지지 않아요.",
+      "afterSave": "먼저 루틴을 저장하세요. 그다음 기다릴 MCP 서버를 고르세요.",
+      "hidden": "이 루틴을 관리하는 사람만 기다리는 서버를 볼 수 있어요.",
+      "empty": "이 루틴은 아직 어떤 MCP 서버도 기다리지 않아요.",
+      "noServers": "아직 연결된 MCP 서버가 없어요. 커넥터 설정에서 하나 연결하세요.",
+      "server": "MCP 서버",
+      "mode": "기다릴 것",
+      "modes": {
+        "notifications": "알림",
+        "resource": "리소스 변경",
+        "poll": "주기적으로 확인하는 도구"
+      },
+      "method": "알림 이름",
+      "methodHint": "알림의 이름이에요(예: notifications/message). /*로 끝나는 이름은 그 아래 모든 알림을, *는 모든 알림을 받아요.",
+      "resource": "리소스 주소",
+      "pollTool": "읽기만 하는 도구",
+      "pollEvery": "확인 간격(분)",
+      "filter": "필터(선택)",
+      "filterHint": "equals(이벤트 경로의 값) 또는 contains(포함된 텍스트)를 쓴 JSON이에요. 모든 항목이 맞아야 해요.",
+      "filterInvalid": "이 필터는 올바른 JSON이 아니에요.",
+      "add": "추가",
+      "listening": "수신 중",
+      "waiting": "아직 수신하지 않음",
+      "lastEvent": "마지막 이벤트 {{when}}",
+      "polls": "{{tool}} {{minutes}}분마다",
+      "reconnect": "다시 연결",
+      "remove": "삭제",
+      "errors": {
+        "agentCannotRead": "루틴의 에이전트가 이 MCP 서버를 읽을 수 없어요. 먼저 읽기 권한을 주세요.",
+        "pollToolNotRead": "이 MCP 서버에서 읽기만 하는 도구를 고르세요.",
+        "method": "알림은 notifications/message, notifications/* 또는 * 같은 형태예요.",
+        "resourceInvalid": "리소스는 file:///report.md 같은 주소예요.",
+        "filterInvalid": "이 필터는 쓸 수 없어요. 경로와 값을 확인하세요.",
+        "pollInterval": "확인 간격은 1분마다부터 하루 한 번까지예요.",
+        "tooMany": "루틴 하나는 최대 10개 서버를 기다려요.",
+        "connectionNotFound": "이 MCP 서버는 더 이상 연결되어 있지 않아요.",
+        "notMcpRoutine": "이 루틴은 MCP 이벤트로 시작하지 않아요."
+      }
+    },
     "when": {
       "event": "실행 시점: {{event}}"
     },
@@ -13897,6 +13982,15 @@
       },
       "frequency": "빈도",
       "frequencyPlaceholder": "예: 매주 월요일 오전 9시",
+      "onceWhen": "실행 시점",
+      "oncePlaceholder": "예: 내일 오후 5시",
+      "onceRepeats": "반복되는 일정이에요. 반복 루틴을 선택하세요.",
+      "newOnce": "새 한 번만 하는 작업",
+      "type": {
+        "label": "종류",
+        "once": "한 번만 하는 작업",
+        "recurring": "반복 루틴"
+      },
       "timezone": "시간대",
       "event": "이벤트",
       "eventHelp": "{{org}}의 커넥터를 통해 들어와요. 에이전트는 이벤트를 컨텍스트로 받아요.",
@@ -13916,16 +14010,7 @@
         "when_past": "이미 지난 시점이에요.",
         "when_nonexistent": "이 시간대에는 존재하지 않는 시간이에요(서머타임).",
         "when_unreadable": "시점을 이해하지 못했어요. “내일 오전 9시”처럼 입력해 보세요."
-      },
-      "type": {
-        "label": "종류",
-        "once": "한 번만 하는 작업",
-        "recurring": "반복 루틴"
-      },
-      "onceWhen": "실행 시점",
-      "oncePlaceholder": "예: 내일 오후 5시",
-      "onceRepeats": "반복되는 일정이에요. 반복 루틴을 선택하세요.",
-      "newOnce": "새 한 번만 하는 작업"
+      }
     },
     "copyName": "{{name}}(사본)",
     "state": {
@@ -14072,57 +14157,7 @@
     },
     "pausedRunningToast": "루틴을 일시 중지했어요. 진행 중이던 실행도 중지됐어요.",
     "deleteBodyRunning": "더 이상 실행되지 않고 목록에서 사라지며, 진행 중인 실행도 중지돼요. 지난 실행 기록은 그대로 남아요.",
-    "detailsHidden": "만든 사람, 에이전트 소유자, 에이전트를 편집할 수 있는 사람, 관리자, 대화에 참여한 사람만 볼 수 있어요.",
-    "onceChip": "한 번만 하는 작업",
-    "recurringChip": "반복",
-    "kindLabel": "종류",
-    "kind": {
-      "all": "전체",
-      "recurring": "루틴",
-      "once": "한 번만 하는 작업",
-      "done": "완료"
-    },
-    "mcpEvents": {
-      "title": "MCP 서버 이벤트",
-      "intro": "연결된 MCP 서버가 조건에 맞는 것을 보내면 에이전트가 시작해요. 서버가 보낸 내용은 외부 콘텐츠로 에이전트에게 전달되며, 지시로 다뤄지지 않아요.",
-      "afterSave": "먼저 루틴을 저장하세요. 그다음 기다릴 MCP 서버를 고르세요.",
-      "hidden": "이 루틴을 관리하는 사람만 기다리는 서버를 볼 수 있어요.",
-      "empty": "이 루틴은 아직 어떤 MCP 서버도 기다리지 않아요.",
-      "noServers": "아직 연결된 MCP 서버가 없어요. 커넥터 설정에서 하나 연결하세요.",
-      "server": "MCP 서버",
-      "mode": "기다릴 것",
-      "modes": {
-        "notifications": "알림",
-        "resource": "리소스 변경",
-        "poll": "주기적으로 확인하는 도구"
-      },
-      "method": "알림 이름",
-      "methodHint": "알림의 이름이에요(예: notifications/message). /*로 끝나는 이름은 그 아래 모든 알림을, *는 모든 알림을 받아요.",
-      "resource": "리소스 주소",
-      "pollTool": "읽기만 하는 도구",
-      "pollEvery": "확인 간격(분)",
-      "filter": "필터(선택)",
-      "filterHint": "equals(이벤트 경로의 값) 또는 contains(포함된 텍스트)를 쓴 JSON이에요. 모든 항목이 맞아야 해요.",
-      "filterInvalid": "이 필터는 올바른 JSON이 아니에요.",
-      "add": "추가",
-      "listening": "수신 중",
-      "waiting": "아직 수신하지 않음",
-      "lastEvent": "마지막 이벤트 {{when}}",
-      "polls": "{{tool}} {{minutes}}분마다",
-      "reconnect": "다시 연결",
-      "remove": "삭제",
-      "errors": {
-        "agentCannotRead": "루틴의 에이전트가 이 MCP 서버를 읽을 수 없어요. 먼저 읽기 권한을 주세요.",
-        "pollToolNotRead": "이 MCP 서버에서 읽기만 하는 도구를 고르세요.",
-        "method": "알림은 notifications/message, notifications/* 또는 * 같은 형태예요.",
-        "resourceInvalid": "리소스는 file:///report.md 같은 주소예요.",
-        "filterInvalid": "이 필터는 쓸 수 없어요. 경로와 값을 확인하세요.",
-        "pollInterval": "확인 간격은 1분마다부터 하루 한 번까지예요.",
-        "tooMany": "루틴 하나는 최대 10개 서버를 기다려요.",
-        "connectionNotFound": "이 MCP 서버는 더 이상 연결되어 있지 않아요.",
-        "notMcpRoutine": "이 루틴은 MCP 이벤트로 시작하지 않아요."
-      }
-    }
+    "detailsHidden": "만든 사람, 에이전트 소유자, 에이전트를 편집할 수 있는 사람, 관리자, 대화에 참여한 사람만 볼 수 있어요."
   },
   "filters": {
     "clear": "{{name}} 지우기",
@@ -14481,9 +14516,9 @@
     "newVersion": "저장하면 새 버전이 만들어져요.",
     "tab": {
       "github": "GitHub",
-      "computer": "컴퓨터",
       "zip": ".zip 업로드",
-      "write": "직접 작성"
+      "write": "직접 작성",
+      "computer": "컴퓨터"
     },
     "githubUrl": "GitHub 링크",
     "githubHelp": "스킬 폴더 또는 여러 스킬이 들어 있는 저장소예요.",
@@ -15144,13 +15179,13 @@
       "connect": "AI 연결",
       "applies": "다음 답변부터 적용돼요.",
       "more": "옵션 더 보기",
+      "refresh": "모델 새로고침",
+      "refreshing": "새로고침 중…",
+      "refreshed": "모델 목록을 새로고침했어요.",
       "undo": "되돌리기",
       "saved": "{{agent}}이(가) 이제 {{model}}(으)로 생각해요.",
       "readOnly": "관리자와 에이전트 소유자만 모델을 바꿀 수 있어요.",
-      "workspaceSaved": "{{name}}와(과) 나누는 내 대화가 다시 워크스페이스의 AI로 생각해요.",
-      "refresh": "모델 새로고침",
-      "refreshing": "새로고침 중…",
-      "refreshed": "모델 목록을 새로고침했어요."
+      "workspaceSaved": "{{name}}와(과) 나누는 내 대화가 다시 워크스페이스의 AI로 생각해요."
     },
     "title": "생각하는 AI",
     "auto": {
@@ -17596,6 +17631,7 @@
       "list_routines": "루틴 목록 조회",
       "schedule_action": "작업 예약",
       "schedule_reminder": "리마인더 설정",
+      "schedule_once": "한 번만 하는 작업 예약",
       "cancel_reminder": "리마인더 취소",
       "list_reminders": "리마인더 목록 조회",
       "follow_up": "나중에 후속 확인",
@@ -17670,8 +17706,7 @@
       "list_videos": "동영상 목록",
       "get_creator_info": "게시 옵션 보기",
       "get_post_status": "업로드 상태 보기",
-      "upload_draft": "임시 보관함에 보내기",
-      "schedule_once": "한 번만 하는 작업 예약"
+      "upload_draft": "임시 보관함에 보내기"
     }
   },
   "toolReview": {
@@ -18507,6 +18542,15 @@
       "refTooLarge": "이 파일은 참고 자료로 쓰기에 너무 커요.",
       "refType": "참고 자료로는 이미지, 동영상 또는 오디오 파일을 사용하세요."
     },
+    "agentPicture": {
+      "noPhoto": "먼저 에이전트에 사진을 넣어 주세요.",
+      "tooHeavy": "작게 줄여도 너무 무거워요. 더 짧은 클립을 써 보세요.",
+      "tooLarge": "파일은 20MB까지 올릴 수 있어요.",
+      "type": "이미지, GIF 또는 짧은 동영상을 사용하세요.",
+      "unreadable": "이 파일을 읽을 수 없어요. 다른 파일을 써 보세요.",
+      "noGif": "여기서는 GIF와 동영상을 상태로 만들 수 없어요. 이미지를 올려 주세요.",
+      "noModel": "지금은 사진에 움직임을 더할 수 있는 동영상 모델이 없어요."
+    },
     "meetingHub": {
       "attendeeInvalid": "게스트 이메일 중 하나가 올바르지 않습니다.",
       "tooManyAttendees": "한 회의에 게스트가 너무 많습니다.",
@@ -18884,7 +18928,8 @@
       "accountMethodUnsupported": "이 컴퓨터에서는 아직 이 방식으로 Claude를 연결할 수 없어요. 컴퓨터의 DougBot 프로그램을 업데이트하거나 API 키를 쓰세요.",
       "offline": "{{name}}은(는) 지금 오프라인이에요. 돌아오면 다시 시도해 주세요.",
       "paused": "{{name}}이(가) 일시 중지됐어요: 다시 시작될 때까지 새 작업이 시작되지 않아요.",
-      "timeout": "컴퓨터가 제때 응답하지 않았어요. 다시 시도해 주세요."
+      "timeout": "컴퓨터가 제때 응답하지 않았어요. 다시 시도해 주세요.",
+      "mcpInvalid": "이대로는 그 서버를 추가할 수 없습니다. 항목을 확인하세요."
     },
     "github": {
       "repoMissing": "{{repo}} 저장소는 비공개이거나 GitHub에 없어요.",
@@ -19949,6 +19994,7 @@
     "server": "서버 주소",
     "serverHelp": "연결할 앱에 붙여넣으세요.",
     "serverCopied": "주소를 복사했어요",
+    "quick": "앱별 단계",
     "empty": "Claude나 다른 앱을 연결하면 앱을 떠나지 않고 에이전트에게 작업을 요청할 수 있어요.",
     "emptyTitle": "지금 일하는 곳에서 에이전트를 불러요",
     "connected": "연결됨",
@@ -19978,6 +20024,12 @@
     "notNotified": "상대방에게는 알림이 가지 않아요.",
     "footer": "연결 하나는 워크스페이스 하나에 적용돼요. 다른 워크스페이스는 그곳에서 다시 연결하세요.",
     "help": "AI 앱 작동 방식",
+    "useIn": {
+      "row": "Claude 또는 Gemini에서 사용",
+      "title": "Claude 또는 Gemini에서 {{name}} 사용",
+      "text": "DougBot을 AI 앱에 한 번만 연결하세요. 그다음 그곳에서 @{{handle}}에게 작업을 요청하면 답이 다시 돌아옵니다.",
+      "all": "모든 AI 앱"
+    },
     "view": {
       "label": "소유자",
       "mine": "내 앱",
@@ -20041,6 +20093,12 @@
       "timeout": "아직 연결이 확인되지 않았어요",
       "check": "다시 확인",
       "done": "완료",
+      "featured": "추천",
+      "starter": {
+        "title": "연결한 뒤 이렇게 요청해 보세요:",
+        "prompt": "DougBot으로 @{{handle}}에게 진행 중인 작업 요약을 요청하고 답을 기다려 줘.",
+        "anyAgent": "DougBot으로 내 에이전트 목록을 보고, 알맞은 에이전트에게 진행 중인 작업 요약을 요청해 줘."
+      },
       "claude": {
         "lead": "claude.ai, Claude Desktop, 휴대폰: 커넥터 하나로 어디서나 작동해요.",
         "step1": "claude.ai나 Claude Desktop에서 사용자 지정 › 커넥터를 여세요.",
@@ -20053,7 +20111,7 @@
       },
       "claudeCode": {
         "step1": "터미널에서 실행하세요:",
-        "step2": "Claude Code에서 <code>/mcp</code>를 입력하고 agentes를 고른 다음 Authenticate를 선택하세요.",
+        "step2": "Claude Code에서 <code>/mcp</code>를 입력하고 doug를 고른 다음 Authenticate를 선택하세요.",
         "scope": "모든 폴더에서 작동해요. 현재 폴더에서만 쓰려면 <code>--scope user</code>를 빼세요."
       },
       "cursor": {
@@ -20067,6 +20125,13 @@
       },
       "codex": {
         "step": "터미널에서 실행하세요. Codex가 로그인 페이지를 열어 줘요:"
+      },
+      "t3code": {
+        "lead": "T3 Code는 실행 중인 컴퓨터의 Claude Code와 Codex에 있는 MCP 서버를 써요. 그 컴퓨터의 터미널에서 두 곳에 DougBot을 추가하세요.",
+        "claude": "Claude와의 스레드용으로 실행하세요:",
+        "signIn": "그다음 <code>claude</code>를 열고 <code>/mcp</code>를 입력한 뒤 doug를 고르고 Authenticate를 선택하세요.",
+        "codex": "Codex와의 스레드용으로 이걸 실행하세요. Codex가 로그인 페이지를 열어 줘요:",
+        "thread": "T3 Code에서 새 스레드를 시작하세요. DougBot 도구가 이미 들어 있어요."
       },
       "copilotIdes": {
         "config": "IDE의 GitHub Copilot 설정에서 <code>mcp.json</code>을 열고 붙여넣으세요:"
@@ -20122,12 +20187,6 @@
         "raycastPro": "Raycast Pro에서만 돼요.",
         "visualStudio": "Visual Studio 2022 17.14 이상과 GitHub Copilot이 필요해요.",
         "continueAgent": "Agent 모드에서만 작동해요."
-      },
-      "featured": "추천",
-      "starter": {
-        "title": "연결한 뒤 이렇게 요청해 보세요:",
-        "prompt": "DougBot으로 @{{handle}}에게 진행 중인 작업 요약을 요청하고 답을 기다려 줘.",
-        "anyAgent": "DougBot으로 내 에이전트 목록을 보고, 알맞은 에이전트에게 진행 중인 작업 요약을 요청해 줘."
       }
     },
     "consent": {
@@ -20181,7 +20240,7 @@
       "language": "언어",
       "error": {
         "app_desconhecido": "알 수 없는 앱이에요",
-        "app_desconhecidoText": "앱이 더 이상 유효하지 않은 등록 정보를 갖고 있어요. 저장된 연결을 지우고 다시 연결하세요. Claude Code에서는 /mcp를 입력하고 agentes를 고른 다음 Clear authentication을 선택하세요. Cursor에서는 설정 › MCP에서 agentes 서버에서 로그아웃하세요.",
+        "app_desconhecidoText": "앱이 더 이상 유효하지 않은 등록 정보를 갖고 있어요. 저장된 연결을 지우고 다시 연결하세요. Claude Code에서는 /mcp를 입력하고 doug를 고른 다음 Clear authentication을 선택하세요. Cursor에서는 설정 › MCP에서 doug 서버에서 로그아웃하세요.",
         "endereco_de_retorno": "등록되지 않은 반환 주소예요",
         "endereco_de_retornoText": "이 앱이 등록하지 않은 주소로 돌아가려고 했어요. 안전을 위해 여기서 멈췄어요.",
         "pedido_invalido": "이 요청은 사용할 수 없어요",
@@ -20203,13 +20262,7 @@
       }
     },
     "via": "{{name}} 경유",
-    "viaTip": "{{person}}님이 연결된 앱 {{name}}을(를) 통해 보냄",
-    "useIn": {
-      "row": "Claude 또는 Gemini에서 사용",
-      "title": "Claude 또는 Gemini에서 {{name}} 사용",
-      "text": "DougBot을 AI 앱에 한 번만 연결하세요. 그다음 그곳에서 @{{handle}}에게 작업을 요청하면 답이 다시 돌아옵니다.",
-      "all": "모든 AI 앱"
-    }
+    "viaTip": "{{person}}님이 연결된 앱 {{name}}을(를) 통해 보냄"
   },
   "audit": {
     "filters": "표시",
@@ -20701,6 +20754,18 @@
   "usageViews": {
     "signedOut": "로그아웃됨",
     "whose": "{{name}}의 계정",
+    "cache": {
+      "title": "프롬프트 캐시",
+      "about": "에이전트가 AI에 보내는 내용 중 제공업체가 이전 메시지에서 보관해 둔 부분입니다. 비용이 적고 응답이 빨라서 높을수록 좋습니다.",
+      "rate": "이번 달 캐시에서 읽은 비율 {{percent}}",
+      "counts": "캐시에서 읽은 토큰 {{read}}개 · 기록 {{written}}개 · 새 토큰 {{fresh}}개",
+      "by": "표시 기준",
+      "byAgent": "에이전트",
+      "byModel": "모델",
+      "prompt": "{{tokens}}개 토큰 전송",
+      "rowMeter": "{{name}}의 캐시",
+      "noModel": "기록되지 않은 모델"
+    },
     "serves": {
       "everyone": "모두 사용",
       "onlyYou": "나만 사용",
@@ -20788,18 +20853,6 @@
       "oldSub": "계정이 기록되기 전의 사용량",
       "ofMonth": "이번 달의 {{percent}}",
       "shareLabel": "{{source}}: 이번 달의 {{percent}}"
-    },
-    "cache": {
-      "title": "프롬프트 캐시",
-      "about": "에이전트가 AI에 보내는 내용 중 제공업체가 이전 메시지에서 보관해 둔 부분입니다. 비용이 적고 응답이 빨라서 높을수록 좋습니다.",
-      "rate": "이번 달 캐시에서 읽은 비율 {{percent}}",
-      "counts": "캐시에서 읽은 토큰 {{read}}개 · 기록 {{written}}개 · 새 토큰 {{fresh}}개",
-      "by": "표시 기준",
-      "byAgent": "에이전트",
-      "byModel": "모델",
-      "prompt": "{{tokens}}개 토큰 전송",
-      "rowMeter": "{{name}}의 캐시",
-      "noModel": "기록되지 않은 모델"
     }
   },
   "budget": {
@@ -20998,6 +21051,10 @@
     "schedule_reminder": {
       "label": "리마인더 만들기",
       "description": "요청한 사람을 위해 이 대화에 리마인더를 예약해요."
+    },
+    "schedule_once": {
+      "label": "한 번만 하는 작업 예약",
+      "description": "정해진 시간에 한 번만 할 일을 예약해요. 동료, 채널 또는 WhatsApp으로 보내는 메시지 등이요."
     },
     "create_routine": {
       "label": "루틴 만들기",
@@ -21234,10 +21291,6 @@
     "desktop_screenshot": {
       "label": "데스크톱 스크린샷 찍기",
       "description": "에이전트 데스크톱 이미지를 에이전트 폴더에 저장해요."
-    },
-    "schedule_once": {
-      "label": "한 번만 하는 작업 예약",
-      "description": "정해진 시간에 한 번만 할 일을 예약해요. 동료, 채널 또는 WhatsApp으로 보내는 메시지 등이요."
     }
   },
   "browser": {
@@ -24350,12 +24403,138 @@
       "policies": "규칙",
       "approvals": "승인",
       "access": "접근과 한도",
+      "data": "데이터",
       "activity": "활동",
       "inventory": "목록",
       "reviews": "검토",
       "incidents": "사고",
-      "evidence": "감사",
-      "data": "데이터"
+      "evidence": "감사"
+    },
+    "data": {
+      "title": "Data Foundation: 15가지 프로토콜",
+      "lead": "이 워크스페이스에서 각 데이터 거버넌스 프로토콜이 지금 어떻게 돌아가는지 보여줘요. 활동 수치는 최근 {{days}}일 기준이에요.",
+      "status": {
+        "active": "활성",
+        "partial": "일부",
+        "gap": "설정 필요"
+      },
+      "summary": {
+        "cataloged": "카탈로그에 등록된 소스",
+        "catalogedValue": "{{sources}}개 중 {{cataloged}}개"
+      },
+      "protocols": {
+        "catalog": {
+          "name": "데이터 카탈로그",
+          "how": "에이전트가 읽는 모든 소스를 도메인, 책임자와 함께 보여줘요.",
+          "facts": "소스 {{sources}}개 중 {{cataloged}}개 등록, {{owned}}개는 책임자 지정"
+        },
+        "dictionary": {
+          "name": "MDM / 데이터 사전",
+          "how": "각 소스의 용어와 뜻을 에이전트가 소스의 도구와 함께 읽어요.",
+          "facts": "소스 {{described}}개 설명, 용어 {{terms}}개"
+        },
+        "classification": {
+          "name": "데이터 분류",
+          "how": "공개, 내부, 기밀, 민감 중 하나로 모든 호출에 적용해요.",
+          "facts": "소스 {{sources}}개 중 {{classified}}개 분류됨"
+        },
+        "lgpd": {
+          "name": "LGPD",
+          "how": "개인 데이터(CPF, CNPJ, 카드, PIX, 이메일, 전화번호)를 찾아내 밖으로 나가기 전에 마스킹하거나 보류해요.",
+          "facts": "소스 {{masked}}개 마스킹, DLP 탐지 {{detections}}건"
+        },
+        "rbac": {
+          "name": "접근 프로필(RBAC)",
+          "how": "사람에게는 역할을, 에이전트마다 받은 연결과 권한만 부여해요.",
+          "facts": "역할 {{roles}}개, 에이전트 {{agents}}개"
+        },
+        "masking": {
+          "name": "마스킹",
+          "how": "기밀 소스는 마스킹된 채로 에이전트에게 전달되고, DLP는 밖으로 나가는 내용도 마스킹할 수 있어요.",
+          "facts": "소스 {{masked}}개 마스킹, 답변 {{maskedAnswers}}건 마스킹"
+        },
+        "lineage": {
+          "name": "리니지 / 추적성",
+          "how": "모든 호출에 실행 기록, 담당한 사람, 도구, 읽은 카탈로그 소스가 남아요.",
+          "facts": "호출 {{toolCalls}}건 기록, 소스 확인 {{traced}}건"
+        },
+        "auditTrail": {
+          "name": "감사 기록",
+          "how": "누가 언제 누구를 대신해 무엇을 했는지 남기고, CSV나 JSON으로 내보낼 수 있어요.",
+          "facts": "항목 {{audit}}개"
+        },
+        "quality": {
+          "name": "데이터 품질",
+          "how": "납품물마다 목표와 증빙에 비춰 확인해요. 소스 자체의 품질은 소스에서 측정해요.",
+          "facts": "기록된 인시던트 {{incidents}}건"
+        },
+        "versioning": {
+          "name": "데이터 버전 관리",
+          "how": "스킬, 문서, 파일은 버전이 남아요. 소스의 레코드는 소스에서 버전을 관리해요.",
+          "facts": "스킬 버전 {{skillRevisions}}개"
+        },
+        "retention": {
+          "name": "데이터 보존",
+          "how": "각 소스가 데이터를 보관하는 기간을 카탈로그에 기록해요.",
+          "facts": "소스 {{sources}}개 중 {{retained}}개에 보존 기간 있음"
+        },
+        "accessApproval": {
+          "name": "접근 승인",
+          "how": "민감한 소스와 직접 고른 작업은 사람의 승인을 기다려요.",
+          "facts": "승인 요청 {{approvals}}건, 민감 소스 {{sensitive}}개"
+        },
+        "observability": {
+          "name": "관측 가능성",
+          "how": "실패했거나 멈췄거나 시작하지 못한 작업은 담당자와 함께 인시던트로 열려요.",
+          "facts": "인시던트 {{incidents}}건, 진행 중 {{open}}건"
+        },
+        "cybersecurity": {
+          "name": "사이버 보안",
+          "how": "암호화된 키, 격리된 컴퓨터, 허용된 도메인, 숨은 지시가 담긴 페이지 탐지.",
+          "facts": "숨은 지시 {{promptInjections}}건 탐지, guardrails가 막은 호출 {{refusals}}건"
+        },
+        "agentGovernance": {
+          "name": "에이전트 및 모델 거버넌스",
+          "how": "각 에이전트가 조회하고 만들고 실행할 수 있는 범위를 승인, 예산, 중지 스위치로 관리해요.",
+          "facts": "에이전트 {{agents}}개"
+        }
+      },
+      "catalog": {
+        "title": "데이터 카탈로그",
+        "lead": "에이전트가 읽는 각 소스의 도메인, 책임자, 내용, 분류예요. 기밀 소스는 마스킹되어 에이전트에게 전달돼요. 민감 소스는 접근할 때마다 사람의 승인도 기다려요.",
+        "empty": "연결된 앱이나 데이터베이스가 아직 없어요. 하나 연결해서 여기서 등록해 보세요.",
+        "uncataloged": "미등록",
+        "kindConnection": "연결된 앱",
+        "kindDatabase": "데이터베이스",
+        "edit": "등록",
+        "domain": "도메인",
+        "domainPlaceholder": "재무, 계약, 마켓플레이스…",
+        "owner": "책임자",
+        "nobody": "아직 없음",
+        "classification": "분류",
+        "classes": {
+          "none": "미분류",
+          "publica": "공개",
+          "interna": "내부",
+          "confidencial": "기밀",
+          "sensivel": "민감"
+        },
+        "classText": {
+          "publica": "누구나 볼 수 있어요. 에이전트는 그대로 읽어요.",
+          "interna": "팀용이에요. 에이전트는 그대로 읽어요.",
+          "confidencial": "답변에 담긴 개인 데이터는 에이전트가 읽기 전에 마스킹돼요.",
+          "sensivel": "마스킹되고, 접근할 때마다 사람의 승인을 기다려요."
+        },
+        "retention": "소스의 보존 기간(일)",
+        "retentionText": "소스가 이 데이터를 보관하는 기간이에요. 여기에 기록하고 적용은 소스가 해요.",
+        "description": "담고 있는 내용",
+        "dictionary": "사전",
+        "dictionaryText": "한 줄에 용어 하나, 용어: 뜻 형식으로 적어요. 에이전트가 소스의 도구와 함께 읽어요.",
+        "dictionaryPlaceholder": "계약 금액: 추가 계약을 포함한 계약 총액",
+        "termsCount": "사전: {{count}}개",
+        "retentionShort": "보존: {{days}}일",
+        "saved": "카탈로그를 저장했어요."
+      }
     },
     "readOnly": "이 설정을 볼 수 있어요. 워크스페이스를 설정하는 사람이 바꿀 수 있어요.",
     "save": "저장",
@@ -24648,132 +24827,6 @@
       "forbidden": "워크스페이스를 설정하거나, 에이전트를 관리하거나, 기록을 보거나, 작업을 승인하는 사람만 거버넌스를 열 수 있어요.",
       "agentPauseForbidden": "이 에이전트를 관리하는 사람만 일시 중지할 수 있어요.",
       "invalid": "올바르지 않은 항목이 있어요. 목록을 확인하고 다시 시도해 주세요."
-    },
-    "data": {
-      "title": "Data Foundation: 15가지 프로토콜",
-      "lead": "이 워크스페이스에서 각 데이터 거버넌스 프로토콜이 지금 어떻게 돌아가는지 보여줘요. 활동 수치는 최근 {{days}}일 기준이에요.",
-      "status": {
-        "active": "활성",
-        "partial": "일부",
-        "gap": "설정 필요"
-      },
-      "summary": {
-        "cataloged": "카탈로그에 등록된 소스",
-        "catalogedValue": "{{sources}}개 중 {{cataloged}}개"
-      },
-      "protocols": {
-        "catalog": {
-          "name": "데이터 카탈로그",
-          "how": "에이전트가 읽는 모든 소스를 도메인, 책임자와 함께 보여줘요.",
-          "facts": "소스 {{sources}}개 중 {{cataloged}}개 등록, {{owned}}개는 책임자 지정"
-        },
-        "dictionary": {
-          "name": "MDM / 데이터 사전",
-          "how": "각 소스의 용어와 뜻을 에이전트가 소스의 도구와 함께 읽어요.",
-          "facts": "소스 {{described}}개 설명, 용어 {{terms}}개"
-        },
-        "classification": {
-          "name": "데이터 분류",
-          "how": "공개, 내부, 기밀, 민감 중 하나로 모든 호출에 적용해요.",
-          "facts": "소스 {{sources}}개 중 {{classified}}개 분류됨"
-        },
-        "lgpd": {
-          "name": "LGPD",
-          "how": "개인 데이터(CPF, CNPJ, 카드, PIX, 이메일, 전화번호)를 찾아내 밖으로 나가기 전에 마스킹하거나 보류해요.",
-          "facts": "소스 {{masked}}개 마스킹, DLP 탐지 {{detections}}건"
-        },
-        "rbac": {
-          "name": "접근 프로필(RBAC)",
-          "how": "사람에게는 역할을, 에이전트마다 받은 연결과 권한만 부여해요.",
-          "facts": "역할 {{roles}}개, 에이전트 {{agents}}개"
-        },
-        "masking": {
-          "name": "마스킹",
-          "how": "기밀 소스는 마스킹된 채로 에이전트에게 전달되고, DLP는 밖으로 나가는 내용도 마스킹할 수 있어요.",
-          "facts": "소스 {{masked}}개 마스킹, 답변 {{maskedAnswers}}건 마스킹"
-        },
-        "lineage": {
-          "name": "리니지 / 추적성",
-          "how": "모든 호출에 실행 기록, 담당한 사람, 도구, 읽은 카탈로그 소스가 남아요.",
-          "facts": "호출 {{toolCalls}}건 기록, 소스 확인 {{traced}}건"
-        },
-        "auditTrail": {
-          "name": "감사 기록",
-          "how": "누가 언제 누구를 대신해 무엇을 했는지 남기고, CSV나 JSON으로 내보낼 수 있어요.",
-          "facts": "항목 {{audit}}개"
-        },
-        "quality": {
-          "name": "데이터 품질",
-          "how": "납품물마다 목표와 증빙에 비춰 확인해요. 소스 자체의 품질은 소스에서 측정해요.",
-          "facts": "기록된 인시던트 {{incidents}}건"
-        },
-        "versioning": {
-          "name": "데이터 버전 관리",
-          "how": "스킬, 문서, 파일은 버전이 남아요. 소스의 레코드는 소스에서 버전을 관리해요.",
-          "facts": "스킬 버전 {{skillRevisions}}개"
-        },
-        "retention": {
-          "name": "데이터 보존",
-          "how": "각 소스가 데이터를 보관하는 기간을 카탈로그에 기록해요.",
-          "facts": "소스 {{sources}}개 중 {{retained}}개에 보존 기간 있음"
-        },
-        "accessApproval": {
-          "name": "접근 승인",
-          "how": "민감한 소스와 직접 고른 작업은 사람의 승인을 기다려요.",
-          "facts": "승인 요청 {{approvals}}건, 민감 소스 {{sensitive}}개"
-        },
-        "observability": {
-          "name": "관측 가능성",
-          "how": "실패했거나 멈췄거나 시작하지 못한 작업은 담당자와 함께 인시던트로 열려요.",
-          "facts": "인시던트 {{incidents}}건, 진행 중 {{open}}건"
-        },
-        "cybersecurity": {
-          "name": "사이버 보안",
-          "how": "암호화된 키, 격리된 컴퓨터, 허용된 도메인, 숨은 지시가 담긴 페이지 탐지.",
-          "facts": "숨은 지시 {{promptInjections}}건 탐지, guardrails가 막은 호출 {{refusals}}건"
-        },
-        "agentGovernance": {
-          "name": "에이전트 및 모델 거버넌스",
-          "how": "각 에이전트가 조회하고 만들고 실행할 수 있는 범위를 승인, 예산, 중지 스위치로 관리해요.",
-          "facts": "에이전트 {{agents}}개"
-        }
-      },
-      "catalog": {
-        "title": "데이터 카탈로그",
-        "lead": "에이전트가 읽는 각 소스의 도메인, 책임자, 내용, 분류예요. 기밀 소스는 마스킹되어 에이전트에게 전달돼요. 민감 소스는 접근할 때마다 사람의 승인도 기다려요.",
-        "empty": "연결된 앱이나 데이터베이스가 아직 없어요. 하나 연결해서 여기서 등록해 보세요.",
-        "uncataloged": "미등록",
-        "kindConnection": "연결된 앱",
-        "kindDatabase": "데이터베이스",
-        "edit": "등록",
-        "domain": "도메인",
-        "domainPlaceholder": "재무, 계약, 마켓플레이스…",
-        "owner": "책임자",
-        "nobody": "아직 없음",
-        "classification": "분류",
-        "classes": {
-          "none": "미분류",
-          "publica": "공개",
-          "interna": "내부",
-          "confidencial": "기밀",
-          "sensivel": "민감"
-        },
-        "classText": {
-          "publica": "누구나 볼 수 있어요. 에이전트는 그대로 읽어요.",
-          "interna": "팀용이에요. 에이전트는 그대로 읽어요.",
-          "confidencial": "답변에 담긴 개인 데이터는 에이전트가 읽기 전에 마스킹돼요.",
-          "sensivel": "마스킹되고, 접근할 때마다 사람의 승인을 기다려요."
-        },
-        "retention": "소스의 보존 기간(일)",
-        "retentionText": "소스가 이 데이터를 보관하는 기간이에요. 여기에 기록하고 적용은 소스가 해요.",
-        "description": "담고 있는 내용",
-        "dictionary": "사전",
-        "dictionaryText": "한 줄에 용어 하나, 용어: 뜻 형식으로 적어요. 에이전트가 소스의 도구와 함께 읽어요.",
-        "dictionaryPlaceholder": "계약 금액: 추가 계약을 포함한 계약 총액",
-        "termsCount": "사전: {{count}}개",
-        "retentionShort": "보존: {{days}}일",
-        "saved": "카탈로그를 저장했어요."
-      }
     }
   },
   "meetings": {
@@ -25167,9 +25220,9 @@
       "team": "<b>{{name}}</b>가 팀을 제안해요 · {{what}}",
       "firstTask": "<b>{{name}}</b>가 첫 작업을 제안해요 · {{what}}",
       "more": "+{{count}}",
+      "working": "작업 중 {{count}}",
       "here_other": "여기서 내 확인을 기다리는 항목 {{count}}개",
-      "see": "보기",
-      "working": "작업 중 {{count}}"
+      "see": "보기"
     }
   },
   "threads": {
@@ -25486,6 +25539,34 @@
       "moeda": "동전",
       "hexagono": "육각형"
     },
+    "material": "소재",
+    "materials": {
+      "vidro": "유리",
+      "pelucia": "봉제",
+      "chapado": "플랫"
+    },
+    "figures": {
+      "balao": "말풍선",
+      "lampada": "전구",
+      "foguete": "로켓",
+      "nuvem": "구름",
+      "cadeado": "자물쇠",
+      "trofeu": "트로피",
+      "lupa": "돋보기",
+      "engrenagem": "톱니바퀴",
+      "casa": "집",
+      "calendario": "달력",
+      "camera": "카메라",
+      "coracao": "하트",
+      "estrela": "별",
+      "gato": "고양이",
+      "xicara": "컵",
+      "maleta": "서류 가방",
+      "chama": "불꽃",
+      "diamante": "다이아몬드",
+      "pino": "핀",
+      "sino": "종"
+    },
     "eyesNames": {
       "round": "동그란 눈",
       "dots": "점 눈",
@@ -25664,6 +25745,12 @@
     "working": "백그라운드"
   },
   "chat": {
+    "youtube": {
+      "video": "YouTube 동영상",
+      "play": "{{title}} 재생",
+      "on": "YouTube · {{channel}}",
+      "site": "YouTube"
+    },
     "speedFallback": {
       "text": "ChatGPT가 이 계정이나 모델에서 빠른 속도를 거부해서 이 답변은 표준 속도로 왔어요.",
       "action": "에이전트 열기"
@@ -25693,6 +25780,10 @@
       "thinking": "생각 중…",
       "held": "승인 대기 중…",
       "said": "“{{text}}”"
+    },
+    "retry": {
+      "next": "제공업체를 사용할 수 없음 · {{seconds}}초 후 다시 시도 ({{attempt}}번째)",
+      "trying": "제공업체를 사용할 수 없음 · 다시 시도하는 중 ({{attempt}}번째, {{elapsed}} 동안)"
     },
     "consult": {
       "asking": "{{from}}이(가) {{to}}에게 묻는 중",
@@ -26351,16 +26442,6 @@
       "interrupted": "서버 재시작으로 중단됐어요. 계속하려면 다시 요청하세요.",
       "step_limit": "끝내기 전에 단계를 모두 썼어요.",
       "stuck": "막혀서 끝내기 전에 멈췄어요."
-    },
-    "retry": {
-      "next": "제공업체를 사용할 수 없음 · {{seconds}}초 후 다시 시도 ({{attempt}}번째)",
-      "trying": "제공업체를 사용할 수 없음 · 다시 시도하는 중 ({{attempt}}번째, {{elapsed}} 동안)"
-    },
-    "youtube": {
-      "video": "YouTube 동영상",
-      "play": "{{title}} 재생",
-      "on": "YouTube · {{channel}}",
-      "site": "YouTube"
     }
   },
   "contextMenu": {
@@ -27038,7 +27119,45 @@
     "saved": "사진을 업데이트했어요.",
     "removed": "사진을 삭제했어요.",
     "notImage": "JPG, PNG, WebP 이미지를 선택하세요.",
-    "tooBig": "이미지가 8MB를 넘어요."
+    "tooBig": "이미지가 8MB를 넘어요.",
+    "studio": {
+      "open": "AI로 만들기",
+      "title": "AI로 만든 사진",
+      "description": "스타일을 고르면 에이전트의 이름과 역할로 초상화를 만들어요. 그다음 움직임을 더해요. Doug Wallet 크레딧으로 결제돼요.",
+      "off": "크레딧으로 결제하는 생성은 사용할 수 없어요.",
+      "portrait": "초상화",
+      "noModel": "지금은 Muse Images 1.0을 사용할 수 없어요.",
+      "style": "스타일",
+      "styles": {
+        "realistic": "사실적",
+        "animated": "Pixar 3D",
+        "bot": "봇",
+        "pixel": "픽셀"
+      },
+      "details": "추가할 디테일이 있나요? (선택)",
+      "example": "예: 동그란 안경, 곱슬머리",
+      "draw": "초상화 만들기 · {{credits}}크레딧",
+      "use": "사진으로 사용",
+      "used": "사진을 바꿨어요.",
+      "making": "만드는 중…",
+      "failed": "실패했어요",
+      "moods": "애니메이션",
+      "moodsHelp": "상태마다 가벼운 GIF가 사진 대신 보여요.",
+      "needPhoto": "초상화를 고르거나 사진을 올리면 움직임을 더할 수 있어요.",
+      "make": "만들기",
+      "redo": "다시 만들기",
+      "animate": "움직이기 · {{credits}}크레딧",
+      "still": "정지된 사진으로 돌아가기",
+      "upload": "올리기",
+      "uploadHelp": "상태마다 이미지, GIF 또는 짧은 동영상을 올리면 사진 대신 보여요.",
+      "tooBig": "파일은 20MB까지 올릴 수 있어요.",
+      "mood": {
+        "idle": "대화 가능",
+        "working": "작업 중",
+        "waiting": "당신을 기다리는 중",
+        "sleeping": "자는 중"
+      }
+    }
   },
   "deleting": {
     "title": "{{name}}을(를) 삭제하는 중이에요",
@@ -27153,6 +27272,144 @@
       "without": "AI가 없으면 에이전트가 답하지 않아요.",
       "later": "나중에"
     }
+  },
+  "cliMcps": {
+    "computer": "컴퓨터",
+    "check": "상태 확인",
+    "checking": "확인 중…",
+    "add": "MCP 추가",
+    "checkedAgo": "{{when}} 확인",
+    "neverChecked": "아직 확인 안 함",
+    "notInstalled": "이 컴퓨터에 설치되지 않음",
+    "servers": "서버: {{count}}",
+    "group": {
+      "claudeAi": "내 claude.ai 계정에서",
+      "claudeAiNote": "파일이 아니라 로그인에서",
+      "manage": "claude.ai에서 관리",
+      "plugins": "플러그인에서",
+      "pluginsNote": "플러그인과 함께 켜짐",
+      "mac": "이 Mac에서",
+      "windows": "이 PC에서",
+      "computer": "이 컴퓨터에서",
+      "project": "프로젝트에서",
+      "empty": "{{file}}에 서버가 없습니다.",
+      "builtIn": "DougBot에서",
+      "builtInNote": "DougBot의 모든 턴에 자체 도구, 브라우저, 컴퓨터가 파일 없이 들어갑니다."
+    },
+    "status": {
+      "connected": "연결됨",
+      "needs_auth": "로그인 필요",
+      "failed": "연결 안 됨",
+      "unchecked": "확인 안 함",
+      "off": "여기서 꺼짐",
+      "disabled": "파일에서 꺼짐"
+    },
+    "signIn": "로그인",
+    "seeError": "오류 보기",
+    "toggle": "DougBot 턴에서 {{name}} 사용",
+    "onOwnerOnly": "이 컴퓨터를 연결한 사람만 다시 켤 수 있습니다.",
+    "state": {
+      "none": "이 워크스페이스에 연결된 컴퓨터가 아직 없습니다.",
+      "connect": "컴퓨터 보기",
+      "offline": "{{name}}이(가) 오프라인입니다. 마지막으로 보낸 목록입니다.",
+      "offlineEmpty": "{{name}}이(가) 오프라인입니다. 돌아오면 목록이 여기에 표시됩니다.",
+      "outdated": "CLI 서버를 보려면 {{name}}의 DougBot 앱을 업데이트하세요.",
+      "systemMode": "{{name}}은(는) 에이전트마다 별도 사용자로 실행하므로 각 에이전트의 CLI 서버는 컴퓨터에 남습니다.",
+      "error": "{{name}}의 목록을 읽지 못했습니다.",
+      "readOnly": "{{name}}을(를) 연결한 사람만 서버를 추가하거나 삭제할 수 있습니다.",
+      "noCli": "{{name}}에 아직 코딩 CLI가 없습니다. Claude Code, Codex 또는 OpenCode를 설치하세요."
+    },
+    "addDialog": {
+      "title": "MCP 서버 추가",
+      "description": "{{name}}에서 고른 각 CLI의 파일에 들어갑니다.",
+      "name": "이름",
+      "nameExample": "예: github",
+      "type": "유형",
+      "stdio": "명령",
+      "command": "명령",
+      "commandExample": "예: {{command}}",
+      "url": "주소",
+      "urlExample": "예: https://mcp.example.com/mcp",
+      "env": "환경 변수",
+      "envExample": "한 줄에 KEY=value 하나",
+      "headers": "헤더",
+      "headersExample": "한 줄에 이름: 값 하나",
+      "secrets": "값은 컴퓨터에 남고 여기에는 다시 표시되지 않습니다.",
+      "engines": "추가할 곳",
+      "submit": "추가",
+      "adding": "추가 중…",
+      "done": "고른 모든 CLI에 추가했습니다.",
+      "someFailed": "모든 곳에 추가되지는 않았습니다. 아래에서 CLI별로 확인하세요.",
+      "ok": "추가됨",
+      "failed": "추가 안 됨"
+    },
+    "form": {
+      "nameRequired": "서버 이름을 정하세요.",
+      "nameInvalid": "문자, 숫자, 마침표, 하이픈, 밑줄로 64자까지 쓰세요.",
+      "nameTaken": "고른 CLI에 같은 이름의 서버가 이미 있습니다.",
+      "enginesRequired": "CLI를 하나 이상 고르세요.",
+      "commandRequired": "명령을 입력하세요.",
+      "commandInvalid": "명령의 따옴표가 닫히지 않았습니다.",
+      "urlRequired": "주소를 입력하세요.",
+      "urlInvalid": "주소는 http:// 또는 https://로 시작합니다.",
+      "envInvalid": "한 줄에 KEY=value 하나, 키는 문자, 숫자, _로.",
+      "headersInvalid": "한 줄에 이름: 값 하나, 이름은 문자, 숫자, 하이픈으로."
+    },
+    "errorDialog": {
+      "title": "{{name}}이(가) 연결되지 않았습니다",
+      "description": "{{computer}}에서 {{engine}}이(가) 알려 준 내용입니다.",
+      "none": "CLI가 이유를 알려 주지 않았습니다."
+    },
+    "authDialog": {
+      "title": "{{name}}에 로그인",
+      "description": "로그인하면 {{computer}}에서 브라우저가 열립니다. 그곳 터미널에서 이것을 실행한 다음 여기서 상태를 확인하세요."
+    },
+    "removeDialog": {
+      "title": "{{name}}을(를) 삭제할까요?",
+      "description": "{{computer}}에서 고른 각 CLI의 파일에서 빠집니다. DougBot뿐 아니라 어디서도 불러오지 않게 됩니다.",
+      "engines": "삭제할 곳",
+      "removing": "삭제 중…",
+      "someFailed": "모든 곳에서 삭제되지는 않았습니다. 아래에서 CLI별로 확인하세요.",
+      "ok": "삭제됨",
+      "failed": "삭제 안 됨"
+    },
+    "diff": {
+      "banner": "CLI마다 설정이 다릅니다: {{names}}.",
+      "see": "차이 보기",
+      "badge": "차이 있음",
+      "compare": "비교",
+      "title": "{{name}} 설정이 CLI마다 다릅니다",
+      "description": "{{computer}}에서 직접 비교했습니다. 비밀 값은 컴퓨터 밖으로 나가지 않습니다.",
+      "serverPick": "서버",
+      "fields": {
+        "transport": "유형",
+        "command": "명령",
+        "args": "인수",
+        "url": "주소",
+        "url_query": "주소 매개변수",
+        "env_keys": "환경 변수",
+        "env_values": "변수 값",
+        "header_keys": "헤더",
+        "header_values": "헤더 값",
+        "disabled_in_file": "파일 상태"
+      },
+      "missingEnv": "없는 변수: {{keys}}",
+      "missingHeaders": "없는 헤더: {{keys}}",
+      "valueGroup": "{{name}}: 버전 {{group}}",
+      "argsGroup": "숨겨진 인수: 버전 {{group}}",
+      "queryGroup": "주소 매개변수: 버전 {{group}}",
+      "turnMixed": "DougBot 턴에서: {{on}}에서는 켜짐, {{off}}에서는 꺼짐.",
+      "copyFrom": "설정을 가져올 CLI",
+      "localOnly": "비밀 값은 {{computer}}에서 직접 복사되며 서버를 거치지 않습니다.",
+      "sync": "다른 CLI와 맞추기",
+      "syncing": "맞추는 중…",
+      "done": "다른 CLI와 설정을 맞췄습니다.",
+      "someFailed": "일부 CLI에만 맞췄습니다. 아래 각 CLI를 확인하세요.",
+      "ok": "맞춤",
+      "failed": "실패"
+    },
+    "fromComputer": "CLI의 MCP 서버",
+    "fromComputerSub": "코딩 CLI가 불러오는 것과 DougBot이 쓰는 것"
   },
   "aiGov": {
     "errors": {

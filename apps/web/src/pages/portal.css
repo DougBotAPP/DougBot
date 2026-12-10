@@ -1240,6 +1240,69 @@ section.plan-legend {
   flex-direction: column;
   gap: var(--space-3);
 }
+/* What the card holds before it goes up for the client's approval (docs/adr/doug-0162): a line, then one chip per
+   piece. Ready, its border takes the green of done. */
+.portal-readiness {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.portal-readiness[data-ready="true"] {
+  border-color: var(--ok);
+}
+.portal-readiness__title {
+  color: var(--muted);
+}
+.portal-readiness__items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+/* Yellow status plate replacing the green upload button once a post is verified live in the portal for client approval. */
+.portal-in-approval {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--icon-gap-sm);
+  width: 100%;
+  min-height: var(--control-h-sm);
+  padding: var(--space-1) var(--control-px-sm);
+  border-radius: var(--control-r-sm);
+  font-size: var(--control-fs-sm);
+  font-weight: 650;
+  line-height: 1.25;
+  text-align: center;
+  box-sizing: border-box;
+  background: linear-gradient(135deg, #ffeb8a, #ffd646 45%, #f5bc16);
+  color: #141000;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 8px 20px -10px rgba(245, 188, 22, 0.55);
+}
+[data-theme="light"] .portal-in-approval {
+  background: linear-gradient(160deg, #fff0a8, #ffe066 55%, #f7cb39);
+  color: #3b2800;
+  box-shadow:
+    inset 0 1.5px 0 #fff,
+    inset 0 0 0 1px rgba(255, 255, 255, 0.75),
+    0 0 0 0.5px rgba(180, 128, 0, 0.35),
+    0 8px 18px -12px rgba(200, 145, 0, 0.45);
+}
+.portal-in-approval > .ac-icon {
+  flex: none;
+}
+.portal-in-approval--md {
+  width: auto;
+  gap: var(--icon-gap);
+  min-height: var(--control-h-md);
+  padding: var(--space-2) var(--control-px-md);
+  border-radius: var(--control-r-md);
+  font-size: var(--control-fs-md);
+}
 /* The head is the mark that it is finished, then the title: a field that reads as the card's name until it is
    pressed. They take the head's line; the dialog's own title is kept for whoever hears the page, out of sight. */
 .portal-detail .ac-dialog__lead {

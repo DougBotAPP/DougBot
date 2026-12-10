@@ -3,7 +3,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
-import type { Agent, MarketplaceOperationView } from "@dougbot/client";
+import type { Agent, DougTeamTemplate, DougTemplateMember, MarketplaceOperationView } from "@dougbot/client";
 import { ApiError } from "@dougbot/client";
 import { cleanup, fireEvent, within } from "@testing-library/react";
 import { tagsOf } from "@/components/marketplace/PublishMarketplaceDialog";
@@ -428,7 +428,7 @@ describe("publishing", () => {
     expect((inDialog().getByLabelText("Nome") as HTMLInputElement).value).toBe("Ada");
     await type(inDialog(), "Nome", "Ada Pública");
     await type(inDialog(), "Tags", "código, revisão");
-    await press(inDialog(), "Público na instância", "radio");
+    await press(inDialog(), "Este servidor", "radio");
     await press(inDialog(), "Publicar");
     expect(calls(state, "marketplace.publishBot")).toEqual([
       [
@@ -441,6 +441,7 @@ describe("publishing", () => {
           category: "productivity",
           tags: ["código", "revisão"],
           visibility: "public",
+          authorName: "Walter",
         },
       ],
     ]);
@@ -458,6 +459,34 @@ describe("publishing", () => {
     noCard("Ada Pública");
     // The last listing took its filter with it.
     card("Maia");
+  });
+
+  test("to every DougBot server in one step, signed with the name the person chose", async () => {
+    const state = seedState();
+    state.instance = { ...state.instance, marketplaceFeed: true };
+    const { fake } = await open({ state });
+    await press(screen(), "Publicar");
+    await choose("Bot", /Ada/);
+    expect((inDialog().getByLabelText("Assinado por") as HTMLInputElement).value).toBe("Walter");
+    await type(inDialog(), "Assinado por", "Walter B.");
+    await press(inDialog(), "Todos os servidores", "radio");
+    expect(inDialog().getByText(/aparece para todo mundo, em todos os servidores, assinado "Walter B\."/)).toBeTruthy();
+    await press(inDialog(), "Publicar");
+    const [[, input]] = calls(state, "marketplace.publishBot") as [
+      [string, { visibility: string; authorName: string }],
+    ];
+    expect(input).toMatchObject({ visibility: "public", authorName: "Walter B." });
+    const uuid = fake.bots.find((b) => b.name === "Ada")?.id.replace("listing-", "");
+    expect(calls(state, "marketplace.sendToFeed")).toEqual([[ORG_ID, uuid]]);
+  });
+
+  test("a server that reads no shared Marketplace doesn't offer every server", async () => {
+    const state = seedState();
+    state.instance = { ...state.instance, marketplaceFeed: false };
+    await open({ state });
+    await press(screen(), "Publicar");
+    await choose("Bot", /Ada/);
+    expect(inDialog().queryByRole("radio", { name: "Todos os servidores" })).toBeNull();
   });
 
   test("a team skill becomes a listing, and can be deleted", async () => {
@@ -572,7 +601,7 @@ describe("publishing", () => {
     // Locked source: neither kind tabs nor Bot search selector appear, while live preview is ready.
     expect(inDialog().queryByRole("tab", { name: /Publicar skill/ })).toBeNull();
     expect(inDialog().getByText("O que vai ser publicado")).toBeTruthy();
-    await press(inDialog(), "Público na instância", "radio");
+    await press(inDialog(), "Este servidor", "radio");
     await press(inDialog(), "Publicar");
     expect(calls(state, "marketplace.publishBot")).toEqual([
       [
@@ -585,6 +614,7 @@ describe("publishing", () => {
           category: "productivity",
           tags: [],
           visibility: "public",
+          authorName: "Walter",
         },
       ],
     ]);
@@ -627,7 +657,7 @@ describe("publishing", () => {
     fireEvent.pointerDown(moreTrigger, { button: 0, ctrlKey: false });
     await settle(4);
     await press(within(screen().getByRole("menu")), "Publicar no Marketplace", "menuitem");
-    await press(inDialog(), "Público na instância", "radio");
+    await press(inDialog(), "Este servidor", "radio");
     await press(inDialog(), "Publicar");
     expect(calls(state, "marketplace.publishBot")).toHaveLength(1);
 
@@ -643,7 +673,7 @@ describe("publishing", () => {
     const sheet = screen().getByRole("dialog", { name: "Atendimento" });
     await press(within(sheet), "Publicar no Marketplace");
     const publishDialog = () => within(screen().getByRole("dialog", { name: "Publicar no Marketplace" }));
-    await press(publishDialog(), "Público na instância", "radio");
+    await press(publishDialog(), "Este servidor", "radio");
     await press(publishDialog(), "Publicar");
     expect(calls(skillState, "marketplace.publishSkill")).toHaveLength(1);
     expect(calls(skillState, "marketplace.publishSkill")[0]?.[1]).toMatchObject({
@@ -966,5 +996,62 @@ describe("the Doug team's highlight (docs/adr/doug-0051-team-by-business.md, add
     state.dougTemplate = doug(["doug", "rosa", "sony"]);
     await open({ state });
     expect(screen().queryByRole("heading", { name: /Time Doug/ })).toBeNull();
+  });
+});
+
+/** The Doug team in the Marketplace (docs/adr/doug-0051-team-by-business.md, addendum 2026-12-09). */
+describe("the Doug team's highlight", () => {
+  const member = (handle: string, name: string, extra: Partial<DougTemplateMember> = {}) =>
+    ({
+      handle,
+      name,
+      role: `${name} role`,
+      line: `${name} line`,
+      qg: null,
+      channel: null,
+      reportsTo: null,
+      needsComputer: false,
+      rightHand: false,
+      routines: 0,
+      skills: 0,
+      ...extra,
+    }) satisfies DougTemplateMember;
+  const DOUG: DougTeamTemplate = {
+    id: "doug",
+    name: "Time Doug",
+    sub: "",
+    description: "",
+    needsComputer: [],
+    team: { lead: "", agents: [], newChannels: [], skills: [], weekly: null, approvals: "", invite: [] },
+    members: [
+      member("doug", "DOUG", { rightHand: true }),
+      member("mark", "MARK"),
+      member("operador", "Operador", { reportsTo: "mark" }),
+    ],
+    present: [],
+  };
+  const personal = () => {
+    const state = seedState();
+    for (const o of state.me?.organizations ?? []) if (o.id === ORG_ID) o.mode = "personal";
+    return state;
+  };
+
+  test("a personal workspace sees MARK too, with the people he brings", async () => {
+    const state = personal();
+    state.dougTemplate = DOUG;
+    await open({ state });
+    expect(inCard("MARK").getByText(/1 especialista|1 specialist/)).toBeTruthy();
+  });
+
+  test("a server whose team is away says why and tries again, never a page without it", async () => {
+    const state = personal();
+    state.dougUnavailable = { cause: "relay_unreachable", retrying: false };
+    await open({ state });
+    noCard("MARK");
+    const region = within(screen().getByRole("region", { name: /Time Doug|Doug team/ }));
+    expect(region.getByRole("status")).toBeTruthy();
+    const before = calls(state, "agents.dougTemplate").length;
+    await press(region, /Tentar de novo|Try again/);
+    expect(calls(state, "agents.dougTemplate").length).toBeGreaterThan(before);
   });
 });

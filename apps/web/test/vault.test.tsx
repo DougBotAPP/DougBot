@@ -725,11 +725,11 @@ async function withRequest(
   await settle(2);
   const t = r.services.i18n.t as unknown as (key: string, options?: Record<string, unknown>) => string;
   const card = () => screen().getByRole("group", { name: t("secret.group", { agent: "Ada" }) });
-  return { state, t, card };
+  return { state, api, t, card };
 }
 
 describe("the secret request card: Save to the Vault (ADR 0144)", () => {
-  test("checked (the default): saved after it was delivered, for Ada, as mine", async () => {
+  test("checked (the default): saved atomically on delivery, for Ada, as mine", async () => {
     const { state, t, card } = await withRequest({ kind: "env" });
     // One line naming the agent that asked, the one that will use it; nothing more to choose on the card.
     const save = within(card()).getByRole("checkbox", { name: t("vault.card.saveFor", { agent: "Ada" }) });
@@ -739,23 +739,18 @@ describe("the secret request card: Save to the Vault (ADR 0144)", () => {
     await click(within(card()).getByRole("button", { name: t("secret.send") }));
     await afterSealing(() => expect(card().textContent).toContain(t("vault.card.saved")));
 
-    const methods = state.calls
-      .map((c) => c.method)
-      .filter((m) => m === "secrets.deliver" || m === "secrets.saveToVault");
-    expect(methods).toEqual(["secrets.deliver", "secrets.saveToVault"]);
-    const call = state.calls.find((c) => c.method === "secrets.saveToVault");
-    expect(call?.args.slice(0, 2)).toEqual([ORG_ID, "00000000-0000-4000-8000-0000000000e1"]);
-    // A key: no username in it at all.
-    expect(call?.args[2]).toStrictEqual({
+    const deliverCall = state.calls.find((c) => c.method === "secrets.deliver");
+    expect(deliverCall?.args.slice(0, 2)).toEqual([ORG_ID, "00000000-0000-4000-8000-0000000000e1"]);
+    // The sealed box never carried the value in the clear.
+    expect(JSON.stringify(deliverCall?.args[2])).not.toContain("npm_live_abc123");
+    // The optional Vault payload rode atomically with delivery; a separate saveToVault request was not needed.
+    expect(deliverCall?.args[3]).toStrictEqual({
       value: "npm_live_abc123",
       scope: "personal",
       allAgents: false,
       agentIds: [ADA_ID],
     });
-    // The delivery itself never carried the value in the clear.
-    expect(JSON.stringify(state.calls.find((c) => c.method === "secrets.deliver")?.args)).not.toContain(
-      "npm_live_abc123",
-    );
+    expect(state.calls.some((c) => c.method === "secrets.saveToVault")).toBe(false);
     expect(card().textContent).toContain(t("vault.card.saved"));
   });
 
@@ -768,14 +763,16 @@ describe("the secret request card: Save to the Vault (ADR 0144)", () => {
       "hunter2-for-the-shop",
     );
     await click(within(card()).getByRole("button", { name: t("secret.send") }));
-    await afterSealing(() => expect(state.calls.some((c) => c.method === "secrets.saveToVault")).toBe(true));
-    const call = state.calls.find((c) => c.method === "secrets.saveToVault");
-    expect(call?.args[2]).toStrictEqual({
+    await afterSealing(() => expect(card().textContent).toContain(t("vault.card.saved")));
+    const deliverCall = state.calls.find((c) => c.method === "secrets.deliver");
+    expect(JSON.stringify(deliverCall?.args[2])).not.toContain("hunter2-for-the-shop");
+    expect(deliverCall?.args[3]).toStrictEqual({
       value: "hunter2-for-the-shop",
       scope: "personal",
       allAgents: false,
       agentIds: [ADA_ID],
     });
+    expect(state.calls.some((c) => c.method === "secrets.saveToVault")).toBe(false);
   });
 
   test("unchecked: delivered, and nothing goes to the Vault", async () => {
@@ -788,9 +785,108 @@ describe("the secret request card: Save to the Vault (ADR 0144)", () => {
     );
     await click(within(card()).getByRole("button", { name: t("secret.send") }));
     await afterSealing(() => expect(card().classList.contains("rq--ended")).toBe(true));
-    expect(state.calls.some((c) => c.method === "secrets.deliver")).toBe(true);
+    const deliverCall = state.calls.find((c) => c.method === "secrets.deliver");
+    expect(deliverCall).toBeDefined();
+    expect(deliverCall?.args.length).toBe(3);
+    expect(JSON.stringify(deliverCall?.args)).not.toContain("hunter2-for-real");
     expect(state.calls.some((c) => c.method === "secrets.saveToVault")).toBe(false);
     expect(card().textContent).not.toContain(t("vault.card.saved"));
+  });
+
+  test("legacy fallback: falls back to saveToVault when deliver omits vaultSaved", async () => {
+    const { state, api, t, card } = await withRequest({ kind: "env" });
+    const origDeliver = api.secrets.deliver;
+    api.secrets.deliver = async (...args) => {
+      const res = await origDeliver(...args);
+      const { vaultSaved: _ignored, ...legacy } = res;
+      return legacy;
+    };
+    await type(within(card()).getByLabelText(t("secret.labelKey", { agent: "Ada" })), "npm_legacy_123");
+    await click(within(card()).getByRole("button", { name: t("secret.send") }));
+    await afterSealing(() => expect(state.calls.some((c) => c.method === "secrets.saveToVault")).toBe(true));
+    const saveCall = state.calls.find((c) => c.method === "secrets.saveToVault");
+    expect(saveCall?.args[2]).toStrictEqual({
+      value: "npm_legacy_123",
+      scope: "personal",
+      allAgents: false,
+      agentIds: [ADA_ID],
+    });
+    expect(card().textContent).toContain(t("vault.card.saved"));
+  });
+
+  test("atomic save failure: shows retry state and persists via saveToVault when retried", async () => {
+    const { state, api, t, card } = await withRequest({ kind: "env" });
+    const origDeliver = api.secrets.deliver;
+    api.secrets.deliver = async (...args) => {
+      const res = await origDeliver(...args);
+      return { ...res, vaultSaved: false };
+    };
+    await type(within(card()).getByLabelText(t("secret.labelKey", { agent: "Ada" })), "npm_retry_123");
+    await click(within(card()).getByRole("button", { name: t("secret.send") }));
+    await afterSealing(() =>
+      expect(
+        screen()
+          .getAllByText(t("vault.card.notSaved"))
+          .some((el) => el.closest(".vlt-save__failed")),
+      ).toBe(true),
+    );
+    expect(card().textContent).not.toContain(t("vault.card.saved"));
+    expect(state.calls.some((c) => c.method === "secrets.saveToVault")).toBe(false);
+    const failedBox = screen()
+      .getAllByText(t("vault.card.notSaved"))
+      .map((el) => el.closest(".vlt-save__failed"))
+      .find(Boolean) as HTMLElement | undefined;
+    expect(failedBox).toBeDefined();
+    const retry = within(failedBox as HTMLElement).getByRole("button", { name: t("common.retry") });
+    await click(retry);
+    await settle(3);
+    expect(state.calls.some((c) => c.method === "secrets.saveToVault")).toBe(true);
+    expect(card().textContent).toContain(t("vault.card.saved"));
+  });
+
+  test("reloaded delivered card with vaultSaved=true renders saved badge", async () => {
+    const state = seedState();
+    const id = "00000000-0000-4000-8000-0000000000e9";
+    state.messages.push({
+      id: "msg-sr-saved",
+      channelId: ENG_ID,
+      threadId: null,
+      author: { type: "agent", id: ADA_ID },
+      body: "Pedido de segredo: CF_TOKEN",
+      mentionedAgentIds: [],
+      agentRunId: "r-s",
+      meta: {
+        secretRequestId: id,
+        secretRequest: {
+          id,
+          agentId: ADA_ID,
+          channelId: ENG_ID,
+          threadId: null,
+          messageId: "msg-sr-saved",
+          requestedForUserId: "u-walter",
+          name: "CF_TOKEN",
+          purpose: "Deploy site",
+          target: { kind: "env" },
+          site: null,
+          machineId: null,
+          publicKey: "pk",
+          status: "delivered",
+          expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+          deliveredAt: new Date().toISOString(),
+          removed: false,
+          username: null,
+          codeDigits: null,
+          vaultSaved: true,
+        },
+      },
+      createdAt: "2026-04-01T10:00:00Z",
+    });
+    const api = createFakeApi(state);
+    const r = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+    await settle(5);
+    const t = r.services.i18n.t as unknown as (key: string, options?: Record<string, unknown>) => string;
+    const card = screen().getByRole("group", { name: t("secret.group", { agent: "Ada" }) });
+    expect(card.textContent).toContain(t("vault.card.saved"));
   });
 
   test("a verification code: one box per digit, a paste fills them all, and it is never saved", async () => {

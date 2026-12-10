@@ -20,6 +20,7 @@ import {
 import { cx } from "../cx";
 import { onSight, type Sight, sight } from "../sight";
 import { BotFace } from "./BotFace";
+import { BotPortrait } from "./BotPortrait";
 import { type BotTier, joinBotBudget } from "./bot-budget";
 
 export { FIGURA_DA_FORMA, opcoesDoBot };
@@ -208,7 +209,8 @@ export function BotVivo({
   const opcoes: OpcoesDoAvatar = {
     ...opcoesDoBot(bot, classico),
     estado,
-    material: now === "chapado" ? "chapado" : material,
+    // The budget's flat tier wins over the look's material (frames before looks); else the look's, else the caller's.
+    material: now === "chapado" ? "chapado" : (bot.materialDoKit ?? material),
     seguir: !sightPaused && (seguir ?? now === "vidro"),
     fundo,
     parado: still || sightPaused,
@@ -242,7 +244,13 @@ export function BotVivo({
       data-vivo={still ? undefined : now}
     >
       {!live ? (
-        <BotFace bot={bot} estado={estado === "pensando" ? "trabalhando" : estado} guess={guess} />
+        // Still past the page's living faces (or told so): the kit's picture of it in its material. Waiting to come
+        // alive: the SVG, which costs no drawing that is about to be thrown away.
+        still ? (
+          <BotPortrait bot={bot} estado={estado} guess={guess} />
+        ) : (
+          <BotFace bot={bot} estado={estado === "pensando" ? "trabalhando" : estado} guess={guess} />
+        )
       ) : (
         <span ref={stage} style={{ display: "block", position: "relative", width: "100%", height: "100%" }} />
       )}

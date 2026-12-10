@@ -175,3 +175,58 @@ The panel reads as the product, not a form: drawn icons (`apps/extension/src/ico
 agent's photo or the Doug's own mark as its face, the page and the agent's work as cards under the head, a first look
 with the usual work as four tiles, the run's steps on a line, and the composer as a card over the conversation's foot.
 Only the identity's tokens (`dougbot-tokens.css`) and the fonts already packed; the kit's heights and radii hold.
+
+## Addendum 2026-12-09: DougBot's glass, laid out as a chat app
+
+The owner found the panel of the addendum above did not read as DougBot. It now takes the app's own glass, the values
+of `vidro.css` (docs/adr/doug-0055-redesign-vidro.md) in the person's theme, dark or light, with its grain, and a chat app's
+layout: the agent as the app's conversation head (its face with the presence dot, its name, the AI it thinks with
+under the name, no pills), a first look with one question and the usual work as chips, the person's
+words in the app's graphite bubble and the agent's answer at the column's width, what the agent does and asks as a
+glass card over the composer. No line for the page: the panel belongs to its tab, so the page is the one beside it. Beside the agent's name, its AI, as the app's picker: Automático or a model the workspace can use (`GET …/models`), saved on the agent (`PATCH …/agents/{id}`) with a key of the model's provider; shown only for an agent on an API model this person may change, a computer's brain being changed in the app. Corners stay small (12 on 40, 10 on 32, the composer 16). A microphone beside send records a voice message as the app does
+(ADR 0100: `POST …/channels/{id}/voice`, shown only when `GET …/voice/allowed` says so), its words written by the
+server. Chrome shows no microphone prompt in a side panel, so the first take opens `mic.html`, a page of the
+extension's own, where Chrome asks once; the grant holds for the panel, and the page closes itself.
+
+## Addendum 2026-12-09: Automático by default, the tabs in a "Doug" group
+
+- "Automático" is the default mode. In it the panel lets an agent in without the Allow button: the person opened the
+  panel to have the work done. After the person's Parar, the next agent asks again with Allow. A new message or voice
+  take from the person in the panel lets agents back in without asking (`stoppedByPerson`, `personAsked` in
+  `agents.ts`). "Aprovar envios" stays one click away, and works as before.
+- A tab of the person's that an agent uses goes into a green tab group called "Doug" on the tab strip
+  (`groupLentTab` in `background/grouping.ts`). It leaves the group when the agent lets it go: Parar, or the panel
+  closing (`ungroupLentTabs`). A tab already in one of the person's own groups stays where they put it.
+- The notch on the page shows the official logo, drawn by the app icons' drawer (`DOUG_LOGO_SVG`), never a copy
+  made by hand.
+- The panel's head has "Nova sessão" and "Sessões anteriores", the app's sessions (docs/adr/doug-0056-conversation-sessions.md)
+  through the same routes: the panel shows only the current session (`inCurrentSession`), and draws the conversation
+  again on `conversation.session`, whether the change came from the panel or from the app.
+- The head is smaller (52 tall, a 32 face, glyph buttons of 32 with no plate). The agent's name opens a menu of our
+  own, not the system's select: the workspace on top, each agent with its face and @handle, a search past seven, the
+  other workspaces at the end. The AI under the name opens the app's picker in the same glass menu, whenever
+  `GET …/agents/{id}/brain` says `canEdit` (the Doug's for an admin too): the computer's brains with their models and
+  the effort of a fixed one (`PUT …/brain`), and the workspace's API models by maker with their marks (`PATCH` the
+  agent), Automático first in each.
+- The head holds the AI as a pill: the maker's mark, the model without the maker's word ("Astra 6.2", "Opus 5.5") and,
+  quieter, its effort or "Auto"; on Automático, the model it starts from. A narrow panel drops the chevron, then the
+  second word. The name's second line is the workspace. "···" holds Abrir no DougBot, the extension's settings, Idioma
+  (the browser's, or one of the extension's `_locales`, read by `lang.ts` before a page draws, since Chrome has no
+  per-extension language) and Modo claro (`uiTheme`, else the system's). While it connects, the panel shows the Doug
+  floating and where it is connecting to.
+- The agent's cursor on the page: before each click, fill or hover, the panel tells the page where the agent points
+  (`onPoint` in `tab-driver.ts`, `mode: "cursor"` in `page-status.ts`), and a Doug-green arrow with what it is doing
+  glides there, click-through, in its own closed top-layer host.
+- The fast navigator with Jev is the default way in: `person_browser_task {task, url?, contact?}` does a whole task in
+  the person's tab in one call. `web_task`'s navigator loop plans each round on OpenRouter's `NAVIGATOR_MODELS`
+  (doug-0062), Jev finds and checks each target, and the steps run on `personTabSurface` with `dismiss: false`
+  (`Navigator`/`NavigatorPlace` in `web-task.ts`). It is offered first while the navigator answers for the workspace
+  (`navigatorReady`: its own OpenRouter key, else its Doug Wallet, doug-0135 §8.5), and the panel's mode applies to
+  its steps as to `person_browser_do`'s. The person never sees a model's name: the panel says "Navegando no modo
+  Automático".
+
+## Addendum 2026-12-09: who drives the tab, and QA mode
+
+- **Who drives.** The panel's AI menu puts "Doug Automático" first: the navigator with Jev drives the tab (`person_browser_task`). Picking a model there sets the agent's AI and lets it drive with its own steps. The panel sends the choice on its link (`driver`: `doug`, the default and absent, or `agent`), and `person_browser_task` is offered only on `doug`.
+- **QA mode.** A QA button in the panel's composer asks "what do you want me to test?" and sends the next message with `qa` (stored as `meta.qa`, only with `fromBrowser`). The agent reads `QA_MODE_NOTE` under it (`packages/engine/src/qa-mode.ts`) and works as a QA agent for that turn, with the method of open AI testing agents (Playwright's planner, generator and healer; TestZeus Hercules' charters, oracles, reproduction gate and findings ledger; Skyvern's separate validator; Momentic's qa-bench): a test plan first, charters and levers, its own check after every step, a finding only when it shows 2 times in 3, and public testing practice (exploratory tours and SFDIPOT, quick attacks, the Big List of Naughty Strings, W3C's Easy Checks); safety rules (never pay, send, delete, attack, or create real records without the person's word), one proven finding per root cause with a severity, a report written as a document (Drive, PDF download), and the offer to hand it to whoever fixes it as tasks. The button turns itself off once the request is sent, so the answer to that offer is a plain message.
+- **Behind the page.** `person_browser_devtools` reads the person's tab DevTools since the agent began to work in it: console errors and warnings, uncaught exceptions, and the page's requests (method, address, status, time, size, failure), with `bodies` what the newest API calls sent and answered (JSON and text, cut to 2,000 characters, values of passwords, tokens, cookies, cards and tax ids masked in the panel before they leave it: `apps/extension/src/devtools-log.ts`). The panel listens on the debugger it already holds for the tab (`Runtime`, `Log`, `Network`), never before an agent works there; the server caps the reply (`tabReplyOf`) and the agent reads it as outside data. QA mode tells the agent to read it after each action that saves, loads or pays, so a test covers the server's answers and not only the screen.

@@ -35,18 +35,34 @@ function windowCommand(command: "minimize" | "toggle_maximize" | "close") {
   void tauri.invoke(`plugin:window|${command}`, { label }).catch(() => {});
 }
 
-const readMaximized = () =>
-  typeof window !== "undefined" &&
-  window.outerWidth >= window.screen.availWidth &&
-  window.outerHeight >= window.screen.availHeight;
+/**
+ * Reads the window's real maximized state synced from Electron's main process (`data-maximized` set by `fitPage`),
+ * falling back to outer vs. work-area dimensions only for older app builds that do not set the attribute.
+ */
+export function readMaximized(): boolean {
+  if (typeof document !== "undefined") {
+    const attr = document.documentElement.getAttribute("data-maximized");
+    if (attr === "true") return true;
+    if (attr === "false") return false;
+  }
+  return (
+    typeof window !== "undefined" &&
+    window.outerWidth >= window.screen.availWidth &&
+    window.outerHeight >= window.screen.availHeight
+  );
+}
 
-/** Whether the window fills the screen's work area (maximized): the middle button restores it then. */
+/** Whether the window is maximized: the middle button restores it then. */
 function useMaximized(): boolean {
   const [maximized, setMaximized] = useState(readMaximized);
   useEffect(() => {
-    const onResize = () => setMaximized(readMaximized());
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
+    const sync = () => setMaximized(readMaximized());
+    window.addEventListener("agentes:window-maximized", sync);
+    window.addEventListener("resize", sync);
+    return () => {
+      window.removeEventListener("agentes:window-maximized", sync);
+      window.removeEventListener("resize", sync);
+    };
   }, []);
   return maximized;
 }

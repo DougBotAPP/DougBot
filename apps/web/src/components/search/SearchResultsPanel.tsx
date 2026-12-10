@@ -115,6 +115,8 @@ export function SearchResultsPanel({
   const card = (hit: SearchHit) => {
     const author = hit.kind === "message" || hit.kind === "action" ? hit.author : null;
     const name = author?.name || hit.title;
+    // A hit with no words (a file alone) keeps its name and time, never an empty bubble.
+    const text = searchHitText(t, hit);
     return (
       <div key={`${hit.kind}-${hit.sourceId}`} className="search-result">
         <Message
@@ -123,18 +125,20 @@ export function SearchResultsPanel({
           author={<b>{name}</b>}
           time={<time dateTime={hit.createdAt}>{clockAt(i18n.language, hit.createdAt)}</time>}
         >
-          <MessageText>
-            {markTerms(searchHitText(t, hit), terms).map((s, i) =>
-              s.mark ? (
-                // biome-ignore lint/suspicious/noArrayIndexKey: segments of one fixed text
-                <mark key={i} className="search-hit__mark">
-                  {s.text}
-                </mark>
-              ) : (
-                s.text
-              ),
-            )}
-          </MessageText>
+          {text.trim() && (
+            <MessageText>
+              {markTerms(text, terms).map((s, i) =>
+                s.mark ? (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: segments of one fixed text
+                  <mark key={i} className="search-hit__mark">
+                    {s.text}
+                  </mark>
+                ) : (
+                  s.text
+                ),
+              )}
+            </MessageText>
+          )}
         </Message>
         {ws.placeOf(hit.channelIds[0]) && (hit.messageId || hit.channelIds[0] !== channelId) && (
           <Button

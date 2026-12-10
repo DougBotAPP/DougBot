@@ -24,7 +24,7 @@ import {
   speedFits,
   standInEfforts,
 } from "@dougbot/providers/plans";
-import { PLAN_CRITICAL, planFull, planState } from "@dougbot/ui/plan-state";
+import { ownPoolModel, PLAN_CRITICAL, planFull, planState, usageForModel } from "@dougbot/ui/plan-state";
 import type { Agent } from "../agents";
 import { bindSession, boundSession } from "../cli-session/bindings";
 import { pieceOf } from "../cli-session/pieces";
@@ -103,6 +103,13 @@ const planLimits = new Map<string, { until: number | null; seen: number }>();
 export const limitKey = (machineId: string, kind: BrainKind, accountId?: string) =>
   `${machineId}:${kind}:${accountId ?? "own"}`;
 
+/**
+ * The limit seen for a turn of `model` (`limitKey`): a model on its group's own pool (Antigravity's Claude and GPT,
+ * `ownPoolModel`, ADR 0143) has a limit apart from the account's Gemini one, and never shares its cache entry.
+ */
+const modelLimitKey = (machineId: string, kind: BrainKind, accountId?: string, model?: string | null) =>
+  `${limitKey(machineId, kind, accountId)}${ownPoolModel(kind, model) ? ":pool" : ""}`;
+
 /** How long a limit with no known reset holds after it was seen: then a turn asks the plan again. */
 export const UNKNOWN_LIMIT_MS = 30 * 60_000;
 
@@ -113,17 +120,19 @@ export function notePlanLimit(
   resetsAt?: string,
   now = Date.now(),
   accountId?: string,
+  /** The model the plan refused: one on its own pool (`ownPoolModel`) holds back only that pool. */
+  model?: string | null,
 ) {
   const until = resetsAt ? Date.parse(resetsAt) : Number.NaN;
-  planLimits.set(limitKey(machineId, kind, accountId), {
+  planLimits.set(modelLimitKey(machineId, kind, accountId, model), {
     until: Number.isFinite(until) && until > now ? until : null,
     seen: now,
   });
 }
 
 /** A turn on this plan went through: the limit seen here no longer holds. */
-export function forgetPlanLimit(machineId: string, kind: BrainKind, accountId?: string) {
-  planLimits.delete(limitKey(machineId, kind, accountId));
+export function forgetPlanLimit(machineId: string, kind: BrainKind, accountId?: string, model?: string | null) {
+  planLimits.delete(modelLimitKey(machineId, kind, accountId, model));
 }
 
 /** Tests: forget the plan limits seen. */
@@ -252,8 +261,14 @@ export function planLimitOf(
   accountId: string | undefined,
   usage: PlanUsage | null | undefined,
   now = Date.now(),
+  /** The model its turns run: one on its own pool (`ownPoolModel`) is held back only by that pool's windows. */
+  model?: string | null,
 ): { until: number | null } | null {
-  return planLimitNow(limitKey(machineId, kind, accountId), usage, now);
+  return planLimitNow(
+    modelLimitKey(machineId, kind, accountId, model),
+    usage ? usageForModel(usage, kind, model) : usage,
+    now,
+  );
 }
 
 /** The account's windows a refusal's words may name that come back on a fixed day for each model too (OpenCode Go's week and month). */
@@ -451,7 +466,7 @@ export function computerBrainUnavailable(
       message: `${name}${status ? ` on ${status.name}` : ""} would think with a plan that isn't the agent's owner's.`,
     };
   }
-  const limited = planLimitNow(limitKey(machineId, kind, account?.id), usage, now);
+  const limited = planLimitOf(machineId, kind, account?.id, usage, now, model);
   if (limited) {
     return {
       code: "plan_limit",

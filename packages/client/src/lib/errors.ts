@@ -202,6 +202,7 @@ const KNOWN = {
   "machine.offline": "errors.machine.offline",
   "machine.paused": "errors.machine.paused",
   "machine.timeout": "errors.machine.timeout",
+  "machine.mcp_invalid": "errors.machine.mcpInvalid",
   "machine.exec_disabled": "errors.mission.execDisabled",
   budget_exceeded: "agentPage.activity.errors.budget_exceeded",
   usage_cap: "agentPage.activity.errors.usage_cap",
@@ -483,6 +484,14 @@ const KNOWN = {
   // A reference for media generation (ADR doug-0011): too large, or not a picture, a video or an audio file.
   "media.ref_too_large": "errors.media.refTooLarge",
   "media.ref_type": "errors.media.refType",
+  // An agent's face animated by state (docs/adr/doug-0167-animated-agent-pictures.md).
+  "agent_picture.no_photo": "errors.agentPicture.noPhoto",
+  "agent_picture.too_heavy": "errors.agentPicture.tooHeavy",
+  "agent_picture.too_large": "errors.agentPicture.tooLarge",
+  "agent_picture.type": "errors.agentPicture.type",
+  "agent_picture.unreadable": "errors.agentPicture.unreadable",
+  "agent_picture.no_gif": "errors.agentPicture.noGif",
+  "agent_picture.no_model": "errors.agentPicture.noModel",
   // A switch for something the wallet doesn't pay for (docs/adr/doug-0135-doug-wallet.md §9).
   "wallet.unknown_service": "errors.wallet.unknownService",
   // The Meetings hub (docs/adr/doug-0127-meetings-hub.md): scheduling, calendars and the joining rule.
@@ -797,6 +806,7 @@ const KNOWN = {
   "account.runner_old": "errors.said.updateComputerApp",
   "machine.access_outdated": "errors.said.updateComputerApp",
   "machine.cli_outdated": "errors.said.updateComputerApp",
+  "machine.cli_mcp_outdated": "errors.said.updateComputerApp",
   "machine.outdated": "errors.said.updateComputerApp",
   "machine.updates_itself": "errors.said.computerUpdatesItself",
   "database.disabled": "errors.said.offHere",

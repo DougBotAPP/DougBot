@@ -21,6 +21,7 @@ import {
   unreachedPeople,
 } from "./messages";
 import { ASKS_NOTHING_REAL, asksNothingReal, TOLD_NOT_TO_ASK, toldNotToAsk } from "./no-ask";
+import { notifyRoutineAlerts, type RoutineAlert } from "./notification-producers";
 import { runReadOutsideById } from "./outside";
 import { isRightHandId } from "./right-hand";
 import type { RoutineBrief } from "./routine-brief";
@@ -87,6 +88,80 @@ const REPORT_PROPERTY = {
   },
   additionalProperties: false,
 } as const;
+
+const ALERTS_MAX = 6;
+const ALERT_KEY = 80;
+
+const ALERTS_PROPERTY = {
+  type: "array",
+  maxItems: ALERTS_MAX,
+  description:
+    "Everything that needs a person now (to decide, fix or know before a deadline), the whole list each time: each is an item on their Início they resolve, never a chat message. One left out of the list is resolved; [] once nothing needs them. Never what is fine or what you checked.",
+  items: {
+    type: "object",
+    properties: {
+      key: {
+        type: "string",
+        minLength: 1,
+        maxLength: ALERT_KEY,
+        description: "Short and stable: the same thing found again keeps its key (e.g. empty-week).",
+      },
+      title: {
+        type: "string",
+        minLength: 1,
+        maxLength: 160,
+        description: 'What, in their words, as a person would say it: "A semana está sem posts".',
+      },
+      text: {
+        type: "string",
+        maxLength: 280,
+        description: "Why it matters and what settles it, in one line.",
+      },
+      due_at: {
+        type: "string",
+        description:
+          "When it must be dealt with (YYYY-MM-DD or ISO 8601). Only one due within a day and a half rings their phone.",
+      },
+    },
+    required: ["key", "title"],
+    additionalProperties: false,
+  },
+} as const;
+
+/**
+ * `hand_off`'s `alerts` (docs/adr/doug-0165-routine-alerts.md), cleaned: credentials masked, keys made plain and each
+ * once, a deadline as ISO 8601. Undefined when not given (the open alerts stay as they are); `[]` resolves them all.
+ */
+export function routineAlertsOf(input: unknown): { alerts: RoutineAlert[] | undefined } | { error: string } {
+  if (input === undefined || input === null) return { alerts: undefined };
+  if (!Array.isArray(input)) return { error: "`alerts` must be an array: everything that needs a person now." };
+  const str = (v: unknown, max: number) => (typeof v === "string" ? maskCredentials(v.trim()).slice(0, max) : "");
+  const out: RoutineAlert[] = [];
+  for (const item of input.slice(0, ALERTS_MAX)) {
+    if (!item || typeof item !== "object") return { error: "Each item in `alerts` must be an object." };
+    const r = item as Record<string, unknown>;
+    const title = str(r.title, 160);
+    if (!title) return { error: "Every alert needs a `title`: what needs the person, in their words." };
+    const key = str(r.key, ALERT_KEY)
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, "-")
+      .replace(/^-+|-+$/g, "");
+    if (!key) return { error: `Alert "${title}" needs a \`key\`: short and the same each time it is found.` };
+    if (out.some((a) => a.key === key)) return { error: `Two alerts share the key "${key}": one thing, one alert.` };
+    const dueRaw = str(r.due_at ?? r.dueAt, 64);
+    const due = dueRaw ? Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(dueRaw) ? `${dueRaw}T12:00:00Z` : dueRaw) : Number.NaN;
+    if (dueRaw && Number.isNaN(due))
+      return { error: `Alert "${title}" has an invalid \`due_at\`: YYYY-MM-DD or ISO 8601.` };
+    const text = str(r.text, 280);
+    out.push({
+      key,
+      title,
+      ...(text ? { text } : {}),
+      ...(Number.isNaN(due) ? {} : { dueAt: new Date(due).toISOString() }),
+    });
+  }
+  return { alerts: out };
+}
 
 const REPORT_HELP =
   " A message that reports work also gives `report`. Rules the routine follows (what not to send, what not to treat as done) stay out of it.";
@@ -1079,7 +1154,7 @@ export async function holdAsk(deps: ResourcefulDeps, ctx: ToolContext, question:
       continuation: { outcome: "continue", rule: "secret", held: "ask_user", count: held.length + 1 },
     });
     return names.has(REQUEST_SECRET_TOOL)
-      ? `${SECRET_IN_CHAT} Ask for it with request_secret: the person types it into a secure card. Find everything else yourself first.`
+      ? `${SECRET_IN_CHAT} ${names.has("vault_list") ? "Check `vault_list` first in case it is already saved in the Vault; if not, ask for it with request_secret: the person types it into a secure card." : "Ask for it with request_secret: the person types it into a secure card."} Find everything else yourself first.`
       : `${SECRET_IN_CHAT} You have no secure way to receive it here: say which key you need and where it is set up, without asking for it in the chat.`;
   }
   if (!deps.judge) return saysNeedsNothing(question) ? ASKS_NOTHING : null;
@@ -1112,8 +1187,45 @@ export async function holdAsk(deps: ResourcefulDeps, ctx: ToolContext, question:
   if (verdict === "findable") return findableNudge(means, tried);
   if (verdict === "none") return ASKS_NOTHING;
   return names.has(REQUEST_SECRET_TOOL)
-    ? `${SECRET_IN_CHAT} Ask for it with request_secret: the person types it into a secure card. Find everything else yourself first.`
+    ? `${SECRET_IN_CHAT} ${names.has("vault_list") ? "Check `vault_list` first in case it is already saved in the Vault; if not, ask for it with request_secret: the person types it into a secure card." : "Ask for it with request_secret: the person types it into a secure card."} Find everything else yourself first.`
     : `${SECRET_IN_CHAT} You have no secure way to receive it here: say which key you need and where it is set up, without asking for it in the chat.`;
+}
+
+/** The alerts as plain lines: the tool's detail, what the conduct check reads and the run's record. */
+function alertsDetail(input: unknown): string {
+  const parsed = routineAlertsOf(input);
+  const alerts = "alerts" in parsed ? (parsed.alerts ?? []) : [];
+  if (alerts.length === 0) return Array.isArray(input) ? "Nothing needs a person now." : "";
+  return alerts.map((a) => `- ${a.title}${a.text ? `: ${a.text}` : ""}`).join("\n");
+}
+
+/** What became of the alerts, for the tool's result. */
+function alertsNote(alerts: RoutineAlert[] | undefined, filed: { raised: number; resolved: number } | null): string {
+  if (alerts === undefined) return "";
+  if (!filed) return "The alerts couldn't be filed now: say what needs a person in your record.";
+  const open = alerts.length;
+  const said = open === 0 ? "Nothing needs a person now" : `${open} alert${open === 1 ? "" : "s"} open on their Início`;
+  return `${said}${filed.resolved > 0 ? `, ${filed.resolved} resolved` : ""}.`;
+}
+
+/**
+ * A run that handed off only alerts (doug-0165): reported, with them as its summary, and nothing posted. Null when
+ * the run was no longer open.
+ */
+async function reportRoutineRunQuietly(tx: Executor, brief: RoutineBrief, orgId: string, summary: string) {
+  const [open] = await tx
+    .update(routineRuns)
+    .set({ status: "reported", summary: maskCredentials(summary).slice(0, 4000) })
+    .where(
+      and(
+        eq(routineRuns.id, brief.routineRunId),
+        eq(routineRuns.orgId, orgId),
+        inArray(routineRuns.status, ["queued", "starting", "started"]),
+        isNull(routineRuns.finishedAt),
+      ),
+    )
+    .returning({ id: routineRuns.id });
+  return open ?? null;
 }
 
 /**
@@ -1128,31 +1240,50 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
   const tool: ToolDefinition = {
     name: HAND_OFF_TOOL,
     description:
-      "Post this routine's message where it reports, once: `message` goes as-is as your own message, so write the message itself (the greeting, the digest, what you found and recommend) in the people's language, never about this routine or its runs. An agent of that conversation it @mentions wakes and works on it; one outside hears nothing (tell_agent reaches it). `wake_me` only when what you found needs you to act or decide there: `message` is then a note to you (you are woken with it and tell the people yourself), not posted. Without hand_off nothing is posted." +
+      "Hand off what this routine found, once per run. What needs a person goes in `alerts`: items on their Início, never in the chat. `message` is posted in the conversation as your own message and is rare: only when its instructions ask for a message there (a greeting, a digest, a reminder they asked to get), never for findings, status or what you checked; write the message itself in the people's language, never about this routine or its runs. An agent of that conversation it @mentions wakes and works on it; one outside hears nothing (tell_agent reaches it). `wake_me` only when what you found needs you to act or decide there: `message` is then a note to you (you are woken with it and tell the people yourself), not posted. Without hand_off nothing changes." +
       REPORT_HELP +
       PROPOSALS_HELP,
     scope: "",
     inputSchema: {
       type: "object",
       properties: {
+        alerts: ALERTS_PROPERTY,
         message: { type: "string", minLength: 1, maxLength: MAX_HAND_OFF },
         wake_me: { type: "boolean" },
         report: REPORT_PROPERTY,
         proposals: PROPOSALS_PROPERTY,
       },
-      required: ["message"],
       additionalProperties: false,
     },
     describe: (input) => ({
-      title: input.wake_me === true ? "Hand off the report" : "Post the message",
-      detail: String(input.message ?? ""),
+      title:
+        input.wake_me === true
+          ? "Hand off the report"
+          : String(input.message ?? "").trim()
+            ? "Post the message"
+            : "Update what needs a person",
+      detail: String(input.message ?? "") || alertsDetail(input.alerts),
     }),
     async execute(input, ctx) {
       const text = String(input.message ?? "").trim();
-      if (!text) return { content: "Give the report to hand off.", isError: true };
+      const parsedAlerts = routineAlertsOf(input.alerts);
+      if ("error" in parsedAlerts) return { content: parsedAlerts.error, isError: true };
+      const alerts = parsedAlerts.alerts;
+      if (!text && alerts === undefined)
+        return {
+          content:
+            "Give `alerts`: everything that needs a person now ([] once nothing does). A `message` only when its instructions ask for one in the chat.",
+          isError: true,
+        };
       const parsedProposals = routineProposals(input.proposals);
       if ("error" in parsedProposals) return { content: parsedProposals.error, isError: true };
       const proposals = parsedProposals.proposals;
+      if (!text && (proposals.length > 0 || input.report !== undefined || input.wake_me === true))
+        return {
+          content:
+            "`proposals`, `report` and `wake_me` go with a `message`: hand off `alerts` alone, or add the message.",
+          isError: true,
+        };
       if (proposals.length > 0 && input.wake_me === true) {
         return {
           content:
@@ -1167,7 +1298,7 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
           isError: true,
         };
       }
-      const held = await holdUntried(deps, ctx, text);
+      const held = await holdUntried(deps, ctx, text || alertsDetail(alerts));
       if (held) return { content: held, data: { held: true } };
       // Searched outside the transaction below: the provider may take seconds, and the run's row stays locked there.
       let gif: GifMedia | null = null;
@@ -1205,6 +1336,12 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
             : null;
           return { refused: `Nothing was delivered: ${BLOCKED[block]}. Finish now: nothing else is posted.`, unheard };
         }
+        // Only what needs a person, and nothing in the chat: the run is reported, its record the alerts.
+        if (!text) {
+          const settled = await reportRoutineRunQuietly(tx, brief, run.orgId, alertsDetail(alerts));
+          if (!settled) return { refused: `Nothing was delivered: ${BLOCKED.stopped}. Finish now.` };
+          return { quiet: true as const, routineId: brief.routineId };
+        }
         const report = routineReportParts(input.report);
         const delivered = await deliverRoutineReport(tx, {
           run,
@@ -1217,7 +1354,7 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
           proposalArtifacts,
         });
         if (!delivered) return { refused: `Nothing was delivered: ${BLOCKED.stopped}. Finish now.` };
-        return { delivered };
+        return { delivered, routineId: brief.routineId };
       });
       if ("refused" in handed) {
         if ("unheard" in handed && handed.unheard) {
@@ -1225,14 +1362,29 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
         }
         return { content: handed.refused ?? "", isError: true };
       }
+      const { routineId } = handed;
+      const filed =
+        alerts === undefined
+          ? null
+          : await notifyRoutineAlerts(
+              { db: ctx.db, pubsub: deps.pubsub },
+              { orgId: ctx.orgId, routineId, alerts },
+            ).catch(() => null);
+      const alertNote = alertsNote(alerts, filed);
+      if (handed.quiet)
+        return {
+          content: `${alertNote} Nothing was posted in the chat. Finish your work now and end with a short record of what you checked (it is not posted): plain notes, no title or label.`,
+          data: { handedOff: { alerts: alerts?.length ?? 0 } },
+        };
       await publishDelivery(deps.pubsub, handed.delivered);
       const { unreachedAgents: agents, unreachedPeople: people } = handed.delivered.message.meta;
       const note = unreachedNote(stringsOf(agents), "that conversation", false, stringsOf(people), true);
       return {
         content:
-          input.wake_me === true
+          (input.wake_me === true
             ? "Handed off: you will tell the people in the conversation. Finish your work now and end with a short record of what you checked: plain notes, no title or label. Nothing else is posted."
-            : `Posted${gif ? " with a GIF" : ""}.${note ? ` ${note}` : ""} Finish your work now and end with a short record of what you checked (it is not posted): plain notes, no title or label. Nothing else is posted.`,
+            : `Posted${gif ? " with a GIF" : ""}.${note ? ` ${note}` : ""} Finish your work now and end with a short record of what you checked (it is not posted): plain notes, no title or label. Nothing else is posted.`) +
+          (alertNote ? ` ${alertNote}` : ""),
         data: { handedOff: { messageId: handed.delivered.message.id } },
       };
     },

@@ -86,6 +86,7 @@ import { CardSky } from "@/components/Sky";
 import { TaskMentions, useTaskLive } from "@/components/TaskConversation";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { copyText } from "@/lib/context-menu";
+import { awayOf } from "@/lib/drop-away";
 import { entityMenu } from "@/lib/entity-menu";
 import {
   BOARD,
@@ -113,7 +114,7 @@ import { useOpenParam } from "@/lib/open-param";
 import { type ToastText, useToast } from "@/lib/toast";
 import { AssigneeFaces } from "./IssueAssignees";
 import { AddColumnDialog, Board, type CardState, type IssueGroup, useMoveIssue, usePatchIssue } from "./IssueBoard";
-import { IssueDeleteProvider, useIssueDeleting } from "./IssueDelete";
+import { IssueDeleteProvider, IssueTrash, useIssueDeleting } from "./IssueDelete";
 import { IssueDialog } from "./IssuePage";
 import { DeleteProjectDialog, ProjectChip, ProjectDialog } from "./IssueProjects";
 import { DisplayButton, IssueFilters, PRIORITY_ICON } from "./IssuesToolbar";
@@ -172,6 +173,8 @@ export function IssuesPage() {
   // "Nova tarefa": false, or open (in a given column of A fazer, or the first).
   const [creating, setCreating] = useState<false | { columnId: string | null }>(false);
   const [addingColumn, setAddingColumn] = useState(false);
+  // The task under the pointer while one moves: the trash beside the search lights up for it.
+  const [dragged, setDragged] = useState<Issue | null>(null);
   const search = useDeferredValue(q.trim());
   const [projectParam, setProjectParam] = useProjectParam();
   const projectsQuery = useIssueProjects(org.id);
@@ -201,6 +204,9 @@ export function IssuesPage() {
   const posts = can(org, "post");
   const adds = posts && !project?.archived;
   const open = all.filter(isOpen);
+  // The trash shows for who may delete a task here (its check needs no provider: only `ask` does).
+  const { mayDelete } = useIssueDeleting();
+  const trash = all.some(mayDelete);
   const listed = all.find((i) => i.number === openNumber) ?? null;
   // On a project's board a task that isn't in it still opens (a link, or its project changed in its own dialog).
   const outside = useIssue(
@@ -298,6 +304,7 @@ export function IssuesPage() {
                 shortcut={<Kbd aria-hidden="true">/</Kbd>}
               />
             }
+            searchEnd={trash ? <IssueTrash dragged={dragged} /> : undefined}
             actions={
               <span className="issues-tools">
                 <DisplayButton view={view} onChange={changeView} />
@@ -431,6 +438,8 @@ export function IssuesPage() {
               openNumber={openNumber}
               onOpen={toggle}
               onNew={adds ? (columnId) => setCreating({ columnId }) : undefined}
+              trash={trash}
+              onDragging={setDragged}
             />
           )}
         </div>
@@ -486,6 +495,8 @@ function IssuesBody({
   openNumber,
   onOpen,
   onNew,
+  trash = false,
+  onDragging,
 }: {
   view: IssuesView;
   columns: IssueColumn[];
@@ -499,8 +510,13 @@ function IssuesBody({
   onOpen: (n: number) => void;
   /** Who may create tasks: "+" in A fazer's columns. */
   onNew?: (columnId: string) => void;
+  /** The trash beside the search takes cards (`IssueTrash`): a card dropped there asks to be deleted. */
+  trash?: boolean;
+  /** The task under the pointer while one moves, and null when none. */
+  onDragging?: (issue: Issue | null) => void;
 }) {
   const { t, i18n } = useTranslation();
+  const { ask, mayDelete } = useIssueDeleting();
   const actors = useActors();
   const color = useAssigneeColor();
   const title = useColumnTitle();
@@ -609,6 +625,11 @@ function IssuesBody({
   const onDrop = ({ id, from, to, index }: CardMove): DropResult => {
     const issue = issues.find((i) => i.id === id);
     if (!issue) return { changed: false };
+    // Into the trash: it asks first (the menu's same confirmation), the card back in its place until then.
+    if (awayOf(to) === "trash") {
+      if (mayDelete(issue)) ask(issue);
+      return { changed: false };
+    }
     if (view.group === "stage") {
       const column = columns.find((c) => c.id === to);
       // Sorted by priority or due date, a column's order isn't the person's to change.
@@ -628,6 +649,7 @@ function IssuesBody({
     groups,
     layout: view.layout,
     onDrop,
+    away: trash,
     repeats: view.group === "assignee",
     words: {
       picked: (i) => t("issues.drag.picked", { number: i.number }),
@@ -637,6 +659,9 @@ function IssuesBody({
       canceled: (i) => t("issues.drag.canceled", { number: i.number }),
     },
   });
+  const dragging = dnd.dragging;
+  useEffect(() => onDragging?.(dragging), [dragging, onDragging]);
+  useEffect(() => () => onDragging?.(null), [onDragging]);
   const onFold = (group: string, folded: boolean) =>
     onChange({ collapsed: folded ? [...view.collapsed, group] : view.collapsed.filter((g) => g !== group) });
   const renderCard = (i: Issue, group: string, state: CardState) => (

@@ -410,6 +410,10 @@
       "mute": "静音",
       "unmute": "取消静音"
     },
+    "pins": {
+      "moveUp": "上移",
+      "moveDown": "下移"
+    },
     "firstRunLine": "{{name}} 正在组建团队 · {{done}}/{{total}}",
     "firstRunLinePersonal": "{{name}} 正在准备你的智能体 · {{done}}/{{total}}",
     "first": {
@@ -526,6 +530,8 @@
     "headerAgent": "{{who}}。打开资料",
     "headerChannel": "{{who}}。选项",
     "switchHint": "长按以切换对话",
+    "edgePicker": "切换智能体",
+    "edgePickerHint": "上下滑动以打开与其他智能体的对话",
     "switchTitle": "切换对话",
     "switchSearch": "搜索对话",
     "switchAgents": "智能体",
@@ -1077,6 +1083,7 @@
       "approval_other": "{{names}} 请求审批",
       "mission_finished_other": "专项任务已结束",
       "mission_stopped_other": "专项任务已停止",
+      "routine_alert_other": "{{names}} 为你找到了一件事",
       "routine_finished_other": "例行工作已完成",
       "routine_failed_other": "例行工作失败",
       "run_failed_other": "无法完成",
@@ -3838,6 +3845,7 @@
       "calendar": "你的一天",
       "whatsapp": "你的号码",
       "dashboards": "本周数据",
+      "marketplace": "现成的团队、机器人和技能",
       "media": "图片和视频",
       "team": "智能体和成员",
       "proposals": "智能体的想法",

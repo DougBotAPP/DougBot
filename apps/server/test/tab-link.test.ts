@@ -44,6 +44,21 @@ test("a call reaches the person's panel and comes back with its answer, only fro
   ).toBe(403);
   const link = await tabLinkOf(t.db, orgId, userId);
   expect(link).toEqual({ linkId, allowed: true, mode: "auto" });
+  // A model picked in the panel drives with its own steps; "Doug Automático" is the default.
+  expect(
+    (
+      await owner(`/api/app/organizations/${orgId}/tab-link`, {
+        method: "PUT",
+        json: { linkId, allowed: true, mode: "auto", driver: "agent" },
+      })
+    ).status,
+  ).toBe(204);
+  expect(await tabLinkOf(t.db, orgId, userId)).toEqual({ linkId, allowed: true, mode: "auto", driver: "agent" });
+  await owner(`/api/app/organizations/${orgId}/tab-link`, {
+    method: "PUT",
+    json: { linkId, allowed: true, mode: "auto", driver: "doug" },
+  });
+  expect(await tabLinkOf(t.db, orgId, userId)).toEqual({ linkId, allowed: true, mode: "auto" });
 
   const pubsub = t.adapters.pubsub;
   // The app in the panel: hears the call, a stranger's answer is refused, the person's is taken.

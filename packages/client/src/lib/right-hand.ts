@@ -56,7 +56,7 @@ export function rightHandFallback(
  * the workspace's plan, which serves them; `nobody`: nothing does yet. Null while the view loads.
  */
 export type MineStatus =
-  | { kind: "own"; brain: AgentBrain["brain"]; label?: string; ownerId?: string }
+  | { kind: "own"; brain: AgentBrain["brain"]; label?: string; ownerId?: string; signedOut?: true }
   | { kind: "key"; label?: string; provider?: string }
   | { kind: "plan"; brain: AgentBrain["brain"] }
   | { kind: "nobody" };
@@ -71,7 +71,13 @@ export function mineStatus(
   if (view.brain !== "model") {
     const signIn = view.accounts.find((a) => a.id === view.account);
     const ownerId = signIn?.ownerId && signIn.ownerId !== meId ? signIn.ownerId : undefined;
-    return { kind: "own", brain: view.brain, label: signIn?.label, ownerId };
+    return {
+      kind: "own",
+      brain: view.brain,
+      label: signIn?.label,
+      ownerId,
+      ...(signIn?.status === "signed_out" ? { signedOut: true as const } : {}),
+    };
   }
   const ai = view.workspaceAi;
   if (!ai) return { kind: "nobody" };

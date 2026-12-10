@@ -15,6 +15,7 @@ import {
   codexChatBreach,
   codexContextOverride,
   codexEffort,
+  codexMcpDisabledOf,
   codexProfileOf,
   codexRefusal,
   codexRulesNear,
@@ -1120,4 +1121,35 @@ test("codex exec narration: pre-tool commentary never leaks; post-tool commentar
       worked: true,
     },
   ]);
+});
+
+test("docs/adr/doug-0152-cli-mcps.md: a work turn turns the computer's own servers off by name; chat and plan never touch them", () => {
+  const off = ["web", "a.b"];
+  const work = codexTurnArgs({ cwd: "/w/app", lastFile: "/l.txt", runId: RUN, mcpDisabled: off });
+  expect(work[work.indexOf("mcp_servers.web.enabled=false") - 1]).toBe("-c");
+  expect(work).toContain('mcp_servers={"a.b"={enabled=false}}');
+  // A whole-table override set after our bridge's would wipe it (seen on Codex 0.172): it goes before.
+  const bridged = codexTurnArgs({ cwd: "/w/app", lastFile: "/l.txt", runId: RUN, mcp: {}, mcpDisabled: off });
+  const table = bridged.indexOf('mcp_servers={"a.b"={enabled=false}}');
+  const bridge = bridged.findIndex((a) => a.startsWith("mcp_servers.agentes"));
+  expect(table).toBeGreaterThan(0);
+  expect(bridge).toBeGreaterThan(table);
+  const plan = codexTurnArgs({ cwd: "/w/app", lastFile: "/l.txt", runId: RUN, profile: "plan", mcpDisabled: off });
+  expect(plan.join(" ")).not.toContain("enabled=false");
+  const chat = codexTurnArgs({ cwd: "/w/app", lastFile: "/l.txt", runId: RUN, chat: true, mcpDisabled: off });
+  expect(chat.join(" ")).not.toContain("mcp_servers.web");
+
+  expect(codexMcpDisabledOf({ cliMcp: { enabled: true, disabled: ["web", 1] } }, false)).toEqual({
+    mcpDisabled: ["web"],
+  });
+  expect(codexMcpDisabledOf({ cliMcp: { enabled: true, disabled: ["web"] } }, true)).toEqual({});
+  expect(
+    codexMcpDisabledOf({ permissions: { mode: "plan" }, cliMcp: { enabled: true, disabled: ["web"] } }, false),
+  ).toEqual({});
+  expect(codexMcpDisabledOf({}, false)).toEqual({});
+  // Only the servers the turn's Codex home still has: another would make Codex refuse its config.
+  expect(
+    codexMcpDisabledOf({ cliMcp: { enabled: true, disabled: ["web", "gone"] } }, false, () => new Set(["web"])),
+  ).toEqual({ mcpDisabled: ["web"] });
+  expect(codexMcpDisabledOf({ cliMcp: { enabled: true, disabled: ["gone"] } }, false, () => new Set())).toEqual({});
 });

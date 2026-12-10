@@ -946,6 +946,126 @@ export async function notifyRoutineFailed(
   });
 }
 
+/** What a routine found that needs a person (docs/adr/doug-0165-routine-alerts.md), as it hands it off. */
+export interface RoutineAlert {
+  /** The same thing found again keeps its key: its row is updated, never doubled. */
+  key: string;
+  /** What, in the people's words ("A semana está sem posts"). */
+  title: string;
+  /** Why it matters and what would settle it, in a line. */
+  text?: string;
+  /** When it must be dealt with (ISO 8601): only an alert due within a day and a half reaches the phone. */
+  dueAt?: string;
+}
+
+/** One alert's group; without `key`, the prefix every alert of the routine starts with. */
+export const routineAlertGroup = (routineId: string, key?: string) => `routine-alert:${routineId}:${key ?? ""}`;
+
+/** The alerts of a routine still open for someone, one per key: what its next run compares with. */
+export async function openRoutineAlerts(
+  db: NotificationDeps["db"],
+  orgId: string,
+  routineId: string,
+): Promise<RoutineAlert[]> {
+  const prefix = routineAlertGroup(routineId);
+  const rows = await db
+    .selectDistinctOn([notifications.groupKey], { groupKey: notifications.groupKey, latest: notifications.latest })
+    .from(notifications)
+    .where(
+      and(
+        eq(notifications.orgId, orgId),
+        eq(notifications.kind, "routine_alert"),
+        sql`${notifications.groupKey} like ${`${prefix}%`}`,
+        isNull(notifications.doneAt),
+      ),
+    )
+    .orderBy(notifications.groupKey, sql`${notifications.updatedAt} desc`);
+  return rows.map((r) => {
+    const l = r.latest as { title?: string; text?: string; dueAt?: string };
+    return {
+      key: r.groupKey.slice(prefix.length),
+      title: l.title ?? "",
+      ...(l.text ? { text: l.text } : {}),
+      ...(l.dueAt ? { dueAt: l.dueAt } : {}),
+    };
+  });
+}
+
+/**
+ * A routine's alerts as it hands them off: the whole list of what needs a person now. Each reaches who hears about the
+ * routine (its creator, else its agent's owner) in "Esperando você", never in the chat. One already open with the same
+ * words changes nothing (no second sound); with new words its row is updated. What was open and isn't listed any more
+ * is resolved for everyone; one a person resolved keeps resolved for them while its words stay the same.
+ */
+export async function notifyRoutineAlerts(
+  deps: NotificationDeps,
+  input: { orgId: string; routineId: string; alerts: readonly RoutineAlert[] },
+): Promise<{ raised: number; resolved: number }> {
+  const r = await routineAudience(deps, input.orgId, input.routineId);
+  if (!r || r.draft) return { raised: 0, resolved: 0 };
+  const open = await openRoutineAlerts(deps.db, input.orgId, input.routineId);
+  const listed = new Set(input.alerts.map((a) => a.key));
+  let resolved = 0;
+  for (const gone of open.filter((o) => !listed.has(o.key)))
+    resolved += await resolveNotifications(deps, input.orgId, {
+      groupKey: routineAlertGroup(input.routineId, gone.key),
+      kind: "routine_alert",
+    });
+  const to = r.creator ?? r.owner;
+  if (!to) return { raised: 0, resolved };
+  const same = (a: RoutineAlert, b: RoutineAlert | undefined) =>
+    b !== undefined && a.title === b.title && (a.text ?? "") === (b.text ?? "") && (a.dueAt ?? "") === (b.dueAt ?? "");
+  let raised = 0;
+  for (const asked of input.alerts) {
+    // As it is kept, so it compares with what is open.
+    const alert: RoutineAlert = {
+      key: asked.key,
+      title: notificationSnippet(asked.title, 160),
+      ...(asked.text ? { text: notificationSnippet(asked.text) } : {}),
+      ...(asked.dueAt ? { dueAt: asked.dueAt } : {}),
+    };
+    const groupKey = routineAlertGroup(input.routineId, alert.key);
+    if (
+      same(
+        alert,
+        open.find((o) => o.key === alert.key),
+      )
+    )
+      continue;
+    // Resolved by the person with these same words: still resolved for them.
+    const [settled] = await deps.db
+      .select({ id: notifications.id })
+      .from(notifications)
+      .where(
+        and(
+          eq(notifications.orgId, input.orgId),
+          eq(notifications.userId, to),
+          eq(notifications.groupKey, groupKey),
+          eq(notifications.doneByUser, true),
+          sql`${notifications.latest}->>'title' = ${alert.title}`,
+        ),
+      )
+      .limit(1);
+    if (settled) continue;
+    const made = await notify(deps, {
+      orgId: input.orgId,
+      userIds: [to],
+      kind: "routine_alert",
+      groupKey,
+      waiting: true,
+      actor: agent(r.agentId),
+      source: { routineId: input.routineId, label: r.name, ...(r.agentId ? { agentId: r.agentId } : {}) },
+      latest: {
+        title: alert.title,
+        ...(alert.text ? { text: alert.text } : {}),
+        ...(alert.dueAt ? { dueAt: alert.dueAt } : {}),
+      },
+    });
+    raised += made.length;
+  }
+  return { raised, resolved };
+}
+
 /**
  * A routine couldn't call an agent its creator can't talk to (`reach.ts`, and its own tell_agent or
  * ask_agent, `consultations.ts`): the agent's owner hears it once per routine and agent, or who manages it

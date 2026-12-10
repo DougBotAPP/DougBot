@@ -30,6 +30,7 @@ import {
   withoutSignIns,
 } from "./accounts";
 import { CODEX_ROUTE_OFF } from "./brain-route";
+import { codexDisabledOverrides, codexServerNames } from "./cli-mcp";
 import {
   CODEX_WINDOWS_CONFIG,
   codexLaunch,
@@ -300,6 +301,26 @@ export const codexProfileOf = (req: { permissions?: { mode?: unknown } }): Comma
   req.permissions?.mode === "plan" ? "plan" : "work";
 
 /**
+ * The computer's own servers turned off for a `work` turn (docs/adr/doug-0152-cli-mcps.md); none in `chat` or `plan`.
+ * `present`: the servers the turn's Codex home defines (`codexServerNames`): Codex refuses its whole config when an
+ * override names one it doesn't have, so only those are turned off.
+ */
+export const codexMcpDisabledOf = (
+  req: { permissions?: { mode?: unknown }; cliMcp?: { enabled?: unknown; disabled?: unknown } },
+  chat: boolean,
+  present?: () => ReadonlySet<string>,
+): { mcpDisabled?: string[] } => {
+  if (chat || req.permissions?.mode === "plan" || req.permissions?.mode === "chat") return {};
+  const off = Array.isArray(req.cliMcp?.disabled)
+    ? req.cliMcp.disabled.filter((d): d is string => typeof d === "string")
+    : [];
+  if (!off.length) return {};
+  const here = present?.();
+  const kept = here ? off.filter((id) => here.has(id)) : off;
+  return kept.length ? { mcpDisabled: kept } : {};
+};
+
+/**
  * The Codex sandbox of a profile (`--sandbox`, the app-server's `sandbox`): never with the network, but in a contained
  * runner, where a `work` turn has the whole box (doug-0080).
  */
@@ -545,6 +566,8 @@ export function codexTurnArgs(input: {
    * sandbox (`CODEX_WINDOWS_CONFIG`).
    */
   windows?: boolean;
+  /** docs/adr/doug-0152-cli-mcps.md: the computer's own servers turned off for a `work` turn (never `chat` or `plan`). */
+  mcpDisabled?: string[];
 }): string[] {
   const instructions = input.windows ? undefined : input.instructions?.trim();
   const sandbox = input.chat ? "read-only" : codexSandbox(input.profile ?? "work");
@@ -567,6 +590,11 @@ export function codexTurnArgs(input: {
       : []),
     ...(input.windows && !input.chat ? CODEX_WINDOWS_CONFIG.flatMap((c) => ["-c", c]) : []),
     ...(instructions && !input.thread ? ["-c", `developer_instructions=${JSON.stringify(instructions)}`] : []),
+    // The computer's own servers turned off go before our bridge: a dotted name's override is a whole `mcp_servers`
+    // table, which would replace the bridge's own overrides were it set after them.
+    ...(!input.chat && (input.profile ?? "work") === "work"
+      ? codexDisabledOverrides(input.mcpDisabled ?? []).flatMap((c) => ["-c", c])
+      : []),
     ...(input.mcp
       ? [
           ...(input.chat ? [] : ["-c", CODEX_DIRECT_MCP_CONFIG]),
@@ -1001,6 +1029,8 @@ export interface CodexTurnInput {
   compactFirst?: boolean;
   /** Protocol 73: max milliseconds to wait for pre-turn compaction before interrupting and proceeding. */
   compactionTimeoutMs?: number;
+  /** docs/adr/doug-0152-cli-mcps.md: the computer's own servers turned off for this `work` turn. */
+  mcpDisabled?: string[];
 }
 
 /** The app-server mode as `runCodexTurn` sees it (`CodexAppServers`). */
@@ -1112,6 +1142,7 @@ async function runCodexExec(input: CodexTurnInput, opts: CodexTurnOptions, versi
     profile: input.profile ?? "work",
     ...(input.chat ? { chat: true } : {}),
     ...(windows ? { windows } : {}),
+    ...(input.mcpDisabled?.length ? { mcpDisabled: input.mcpDisabled } : {}),
   });
   const base: NodeJS.ProcessEnv = {
     ...withoutContainers(input.chat ? withoutSignIns(process.env) : process.env),
@@ -1356,6 +1387,7 @@ export async function handleCodexBrainTurn(
         ...(req.keepAlive === false ? { keepAlive: false } : {}),
         ...(isBrainIdleTier(req.idleTier) ? { idleTier: req.idleTier } : {}),
         ...(chat ? { chat } : {}),
+        ...codexMcpDisabledOf(req, chat, () => codexServerNames(codexHomeOf(account))),
         ...(req.compactFirst === true ? { compactFirst: true } : {}),
         ...(typeof req.compactionTimeoutMs === "number" &&
         Number.isFinite(req.compactionTimeoutMs) &&

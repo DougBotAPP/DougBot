@@ -974,6 +974,12 @@
   "chats.swipe.unmute": {
     "value": "Unmute"
   },
+  "chats.pins.moveUp": {
+    "value": "Move up"
+  },
+  "chats.pins.moveDown": {
+    "value": "Move down"
+  },
   "chats.firstRunLine": {
     "value": "{{name}} is setting up the team · {{done}} of {{total}}"
   },
@@ -1270,6 +1276,12 @@
   },
   "chat.switchHint": {
     "value": "Hold to switch conversations"
+  },
+  "chat.edgePicker": {
+    "value": "Agent picker"
+  },
+  "chat.edgePickerHint": {
+    "value": "Swipe up or down to open another agent's conversation"
   },
   "chat.switchTitle": {
     "value": "Switch conversation"
@@ -2638,6 +2650,12 @@
     "value": {
       "one": "Mission stopped",
       "other": "Mission stopped"
+    }
+  },
+  "activity.kind.routine_alert": {
+    "value": {
+      "one": "{{names}} found something for you",
+      "other": "{{names}} found something for you"
     }
   },
   "activity.kind.routine_finished": {
@@ -9814,6 +9832,9 @@
   },
   "vidro.toolLine.dashboards": {
     "value": "the week's numbers"
+  },
+  "vidro.toolLine.marketplace": {
+    "value": "ready teams, bots and skills"
   },
   "vidro.toolLine.media": {
     "value": "pictures and videos"

@@ -30,6 +30,7 @@ import {
   updateWidget,
 } from "../src";
 import { agentAiState, backgroundAiState, orgAiStatus, orgHasAi } from "../src/ai-status";
+import { agentBrainLines } from "../src/auto-model";
 import { rightHandWidgetsReady, widgetAi } from "../src/dashboards/refresh-fire";
 import { withPersonalBrain } from "../src/right-hand";
 import { addMember, type Fixture, setup } from "./fixtures";
@@ -751,4 +752,20 @@ test("a model the person chose for their own DM wins over the right hand's", asy
     .set({ brain: "claude_code", brainModel: "deepseek-v4.1-flash", brainAccountId: BIAS })
     .where(eq(schema.agents.id, lodi.id));
   expect((await runIn(bia.id)).model).toBe("glm-5.3");
+});
+
+test("the agent list's AI line for Doug is the viewer's own AI, so the pill says what their pick saved", async () => {
+  const { fx, deps, bia, lodi } = await world();
+  await setAgentBrain(deps, bia.id, fx.org.id, lodi.id, {
+    scope: "mine",
+    brain: "claude_code",
+    account: BIAS,
+    model: "opus",
+  });
+  const [agent] = await fx.db.select().from(schema.agents).where(eq(schema.agents.id, lodi.id));
+  if (!agent) throw new Error("no right hand");
+  const hers = (await agentBrainLines(fx.db, bia.id, fx.org.id, [agent])).get(lodi.id);
+  expect(hers).toMatchObject({ kind: "claude_code", account: BIAS });
+  // Whoever chose nothing still reads the workspace's AI.
+  expect((await agentBrainLines(fx.db, fx.owner.id, fx.org.id, [agent])).get(lodi.id)?.kind).toBe("model");
 });

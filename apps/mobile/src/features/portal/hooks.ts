@@ -1,4 +1,4 @@
-import type { PlanCard } from "@dougbot/client";
+import type { PlanCard, PortalJob } from "@dougbot/client";
 import { useAuthConfig, usePortalToSchedule, useSendForApproval } from "@dougbot/client";
 import { can } from "@dougbot/client/lib/permissions";
 import { portalClientName, portalErrorText } from "@dougbot/client/lib/portal";
@@ -76,7 +76,7 @@ export function usePortalFailed() {
  * "Subir para aprovação" for a card, on its screen and on the board: asked first (the client, how many files), then
  * sent with what the card knows (`sendInputOf`, one press never sends twice); `onStarted` gets the send's job to follow.
  */
-export function useSendCard(card: PlanCard, onStarted: (jobId: string) => void) {
+export function useSendCard(card: PlanCard, onStarted: (job: PortalJob) => void) {
   const w = usePortalWords();
   const orgId = useOrgId();
   const failed = usePortalFailed();
@@ -88,7 +88,7 @@ export function useSendCard(card: PlanCard, onStarted: (jobId: string) => void) 
         text: w.send,
         onPress: () =>
           send.mutate(sendInputOf(card, `${card.id}-${Date.now().toString(36)}`), {
-            onSuccess: (started) => onStarted(started.id),
+            onSuccess: (started) => onStarted(started),
             onError: failed,
           }),
       },

@@ -120,6 +120,11 @@ const en = {
   design: {
     card: "Piece for review",
     open: "Open the piece",
+    /** The post's profile when the piece names no client. */
+    igUser: "Instagram user",
+    igPost: (who: string) => `Instagram post preview, ${who}`,
+    adjust: "Ask for changes",
+    igMore: "more",
     filter: { video: "Videos", design: "Pieces" },
     comment: "Comment",
     edit: "Edit",
@@ -189,13 +194,14 @@ const en = {
       saved: "Saved",
     },
     afterApprove: {
-      portal: (client: string) => `Approving sends it to ${client} to approve at the portal, with the caption.`,
+      portal: (client: string) =>
+        `Approving saves the piece and the caption on its card in Project management. Uploading it for ${client} to approve is done by hand, from the card.`,
       direct: (client: string) =>
-        `Approving is final for ${client}: it goes up approved, with the caption, and the team schedules it.`,
+        `Approving saves the piece and the caption on its card. ${client} doesn't approve it: the team uploads it from the card and schedules it.`,
     },
     caption: "Caption",
     captionPlaceholder: "The post's caption, with its hashtags",
-    approveWithCaption: "Approve and send with the caption",
+    approveWithCaption: "Approve and save the caption on the card",
     delivery: {
       sending: "Going up to the portal…",
       sent: "Sent to the client at the portal",
@@ -588,6 +594,10 @@ const ptBR: ReviewWords = {
   design: {
     card: "Peça para revisão",
     open: "Abrir a peça",
+    igUser: "Usuário do Instagram",
+    igPost: (who) => `Prévia do post no Instagram, ${who}`,
+    adjust: "Pedir ajuste",
+    igMore: "mais",
     filter: { video: "Vídeos", design: "Peças" },
     comment: "Comentar",
     edit: "Editar",
@@ -657,12 +667,14 @@ const ptBR: ReviewWords = {
       saved: "Salvo",
     },
     afterApprove: {
-      portal: (client) => `Ao aprovar, sobe para ${client} aprovar no portal, junto com a legenda.`,
-      direct: (client) => `Ao aprovar, ${client} não aprova: sobe aprovado, com a legenda, e a equipe agenda.`,
+      portal: (client) =>
+        `Ao aprovar, a peça e a legenda ficam guardadas no cartão da Gestão de projetos. Subir para ${client} aprovar é manual, pelo botão do cartão.`,
+      direct: (client) =>
+        `Ao aprovar, a peça e a legenda ficam guardadas no cartão. ${client} não aprova: a equipe sobe pelo cartão e agenda.`,
     },
     caption: "Legenda",
     captionPlaceholder: "A legenda do post, com as hashtags",
-    approveWithCaption: "Aprovar e subir com a legenda",
+    approveWithCaption: "Aprovar e guardar a legenda no cartão",
     delivery: {
       sending: "Subindo ao portal…",
       sent: "Enviado ao cliente no portal",

@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { browser, createTestServer, signUp, type TestServer } from "./harness";
+import { browser, createTestServer, joinByInvitation, signUp, type TestServer } from "./harness";
 
 /* The right hand's first run over HTTP (ADR 0155 §6): the checklist it starts with, a stored skip, a template's team in one call. */
 
@@ -179,4 +179,36 @@ test("an app that knows nothing of the brand step finishes the onboarding; the b
   const saved = await api("/brand", { method: "PUT", json: { company: "Acme", tones: ["direto"] } });
   expect(saved.status).toBe(200);
   expect(((await saved.json()) as { pending: boolean }).pending).toBe(false);
+});
+
+test("the Doug team is read by every member, personal workspaces too (docs/adr/doug-0051-team-by-business.md, addendum 2026-12-09)", async () => {
+  t = await createTestServer();
+  const owner = browser(t);
+  await signUp(owner, "lead@example.com");
+  const made = (await (await owner("/api/app/organizations", { json: { name: "Acme" } })).json()) as {
+    organization: { id: string };
+  };
+  const base = `/api/app/organizations/${made.organization.id}`;
+  // A member where an admin took Criar agentes off Todos: the Marketplace still shows them MARK and the team.
+  const member = await joinByInvitation(t, owner, made.organization.id, "member@example.com");
+  expect(
+    (await owner(`${base}/permissions/create_agents`, { method: "PUT", json: { everyone: 0, roles: [] } })).status,
+  ).toBe(200);
+  const read = await member(`${base}/team-templates?with=doug&locale=pt-BR`);
+  expect(read.status).toBe(200);
+  const answer = (await read.json()) as { templates: unknown[]; doug?: { members: { handle: string }[] } };
+  expect(answer.doug?.members.map((m) => m.handle)).toContain("mark");
+  // The gallery and making a team stay with who may create agents.
+  expect(answer.templates).toEqual([]);
+  expect((await member(`${base}/team-templates`)).status).toBe(403);
+  expect((await member(`${base}/team-templates/doug/use`, { json: { handles: ["mark"] } })).status).toBe(403);
+
+  // A personal workspace gets it too.
+  const solo = (await (await owner("/api/app/organizations", { json: { name: "Me", mode: "personal" } })).json()) as {
+    organization: { id: string };
+  };
+  const mine = (await (
+    await owner(`/api/app/organizations/${solo.organization.id}/team-templates?with=doug&locale=pt-BR`)
+  ).json()) as { doug?: { members: { handle: string }[] } };
+  expect(mine.doug?.members.map((m) => m.handle)).toContain("mark");
 });

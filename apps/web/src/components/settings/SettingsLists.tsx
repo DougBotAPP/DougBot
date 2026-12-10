@@ -375,6 +375,7 @@ function DevRows() {
       value: count(machines.data?.length),
       ...(machines.data?.length ? { sub: t("places.dev.computersOnline", { count: online }) } : {}),
     },
+    cliMcps: { value: t("places.dev.valueOpen") },
     tools: { value: t("places.dev.valueOpen") },
     history: { value: t("places.dev.valueOpen") },
     skills: { value: count(skills.data?.length) },
@@ -388,9 +389,8 @@ function DevRows() {
   }));
   return (
     <>
-      <MenuCard rows={all.slice(0, 4)} />
-      <MenuCard rows={all.slice(4, 7)} />
-      <MenuCard rows={all.slice(7)} />
+      <MenuCard rows={all.slice(0, 5)} />
+      <MenuCard rows={all.slice(5)} />
     </>
   );
 }

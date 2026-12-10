@@ -562,12 +562,14 @@ export function fieldKeyboard(f: Pick<VaultConnectField, "kind">) {
 // ── The request card ────────────────────────────────────────────────────────
 
 /**
- * Whether the card offers "Save to the Vault": a site's password or a key, never a file or a code (ADR 0144 §6).
+ * Whether the card offers "Save to the Vault": an HTTPS site's password or a key, never a file or a code (ADR 0144 §6).
  * Checked by default when offered.
  */
-export function vaultSaveOffered(r: Pick<SecretRequest, "target"> & { codeDigits?: number | null }): boolean {
+export function vaultSaveOffered(r: Pick<SecretRequest, "target" | "site"> & { codeDigits?: number | null }): boolean {
   if (r.codeDigits) return false;
-  return r.target.kind === "site" || r.target.kind === "env";
+  if (r.target.kind === "site") return /^https:\/\//i.test(r.site ?? r.target.site);
+  if (r.target.kind === "env") return !r.site || /^https:\/\//i.test(r.site);
+  return false;
 }
 
 /**

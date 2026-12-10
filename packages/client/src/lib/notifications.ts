@@ -679,7 +679,12 @@ export function openTarget(
   if (s.artifactId) return { to: "/org/$orgId/drive/$fileId", params: { fileId: s.artifactId }, ...at };
   // A routine that failed, paused or waits for its computer: the routine in Rotinas (its state and fix).
   // What a routine found opens the agent's message in its conversation (below); without one, the routine.
-  if (ROUTINE_TROUBLE.has(n.kind) || (n.kind === "routine_finished" && !s.messageId && !s.threadId))
+  // What a routine found (doug-0165) opens the routine, where its last run says what it checked.
+  if (
+    ROUTINE_TROUBLE.has(n.kind) ||
+    n.kind === "routine_alert" ||
+    (n.kind === "routine_finished" && !s.messageId && !s.threadId)
+  )
     return s.routineId ? { to: "/org/$orgId/routines", search: { open: s.routineId } } : { to: "/org/$orgId/routines" };
   // An agent's answer or request in my DM with it opens that DM (a DM has no channel page of its own); one in a thread
   // there opens the thread, the only place its message is.

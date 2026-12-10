@@ -18,6 +18,7 @@ import { and, asc, type Database, desc, eq, inArray, isNull, schema, sql } from 
 import { type ArtifactActor, type ArtifactDeps, storedFileOfArtifact } from "./artifacts";
 import { rangePart } from "./byte-range";
 import { requireChannelAccess } from "./channels";
+import type { PageMeasurer } from "./design-check";
 import {
   afterApproveOf,
   attachApprovedCoverToVideo,
@@ -25,7 +26,6 @@ import {
   cardCaptionOf,
   designDeliverSkipReason,
   inspectDesignDelivery,
-  queueDesignDelivery,
 } from "./design-delivery";
 import { decidePersonVideo, POST_CAPTION_CHARS } from "./editor-delivery";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
@@ -33,6 +33,7 @@ import { lightKey } from "./file-reader";
 import { postPersonMessage } from "./messages";
 import { getMembership, requireActiveMembership } from "./organizations";
 import { enqueue } from "./outbox";
+import { type ReviewCardLink, resolveReviewCard } from "./portal-card-links";
 import { syncTaskForReviewEvent } from "./portal-task-apply";
 import { liveArtifactIds } from "./review-files";
 import { approvedOnCard } from "./review-gate";
@@ -110,6 +111,8 @@ export interface VideoReviewDeps {
   backup?: FileBackup | null;
   /** The workspace's WhatsApp numbers, where a person is told of the changes asked of them (doug-0012 §11). */
   whatsapp?: Pick<WhatsAppDeps, "db" | "gateway" | "keyWrappers"> | null;
+  /** Measures a design piece's page before review (the server's browser, doug-0010 addendum 2026-12-09); absent: unchecked. */
+  pageMeasurer?: PageMeasurer | null;
 }
 
 /** The job that makes a version's light copy, in the background after it arrives. */
@@ -206,6 +209,13 @@ export interface VideoReviewSummary {
   cover: string | null;
   /** Which version `cover` belongs to (so clients can request its slide 1 preview); null for videos or no pictures. */
   coverVersion: number | null;
+  /** How many slides `coverVersion` has: the apps show a design piece as the post it becomes, one slide after another. */
+  pageCount: number;
+  /**
+   * Whose post it is, as the apps draw it: the Gestão client's name and Instagram handle when the piece is for one,
+   * else the client the agent named (no handle); null: nobody named.
+   */
+  account: { name: string; handle: string | null } | null;
   agent: { id: string; name: string; handle: string } | null;
   /** A person of the team who sent it from a task (docs/adr/doug-0012-editor-delivery.md); null: an agent did. */
   sender: { id: string; name: string } | null;
@@ -391,6 +401,12 @@ export interface SendForReviewInput {
   channel?: string;
   /** The version's edit as a multi-track timeline (`parseVideoTimeline`); absent: none kept. */
   timeline?: unknown;
+  /** The Gestão card the video is for, by its id or its link (docs/adr/doug-0162-manual-client-approval-upload.md). */
+  card?: string;
+  /** The Gestão task it is for (`#125`), which gives its card. */
+  task?: string;
+  /** The portal's client id, when there is no card. */
+  portalClient?: string;
 }
 
 /**
@@ -418,6 +434,12 @@ export async function sendForReview(
   const timeline = input.timeline !== undefined ? parseVideoTimeline(input.timeline) : null;
   const now = new Date();
   const created = !input.reviewId;
+  // Its Gestão card, so the approved version is saved on it (never uploaded to the client on its own, doug-0162).
+  const link = await resolveReviewCard(deps.db, ctx.orgId, ctx, {
+    card: input.card,
+    task: input.task,
+    portalClient: input.portalClient,
+  });
   let versionId: string | null = null;
   const reviewId = await deps.db.transaction(async (tx) => {
     if (input.reviewId) {
@@ -450,6 +472,7 @@ export async function sendForReview(
           ...(input.links !== undefined && cleanLinks(input.links).length > 0
             ? { links: cleanLinks(input.links) }
             : {}),
+          ...cardBackfill(review, link),
         })
         .where(eq(videoReviews.id, review.id));
       return review.id;
@@ -466,6 +489,9 @@ export async function sendForReview(
         client: input.client?.trim().slice(0, 80) ?? "",
         brief: cleanBrief(input.brief ?? ""),
         links: cleanLinks(input.links),
+        portalClient: link?.portalClient ?? null,
+        portalCard: link?.portalCard ?? null,
+        taskId: link?.taskId ?? null,
       })
       .returning({ id: videoReviews.id });
     if (!row) throw new Error("video review not inserted");
@@ -494,6 +520,22 @@ export async function sendForReview(
   const [review] = await summaries(deps.db, ctx.orgId, [reviewId]);
   if (!review) throw new Error("video review not found after send");
   return { review, link: deps.publicUrl.replace(/\/+$/, "") + reviewPath(ctx.orgId, review.id), created };
+}
+
+/**
+ * What a new version adds of its card when the review had none (docs/adr/doug-0162): a review sent before its card was
+ * named takes it now, and one already on a card keeps it.
+ */
+export function cardBackfill(
+  review: { portalClient: string | null; portalCard: string | null; taskId: string | null },
+  link: ReviewCardLink | null,
+): Partial<Pick<typeof videoReviews.$inferInsert, "portalClient" | "portalCard" | "taskId">> {
+  if (!link) return {};
+  return {
+    ...(!review.portalClient && link.portalClient ? { portalClient: link.portalClient } : {}),
+    ...(!review.portalCard && link.portalCard ? { portalCard: link.portalCard } : {}),
+    ...(!review.taskId && link.taskId ? { taskId: link.taskId } : {}),
+  };
 }
 
 const toolText = (value: unknown) => (typeof value === "string" ? value : "");
@@ -555,6 +597,29 @@ export async function reviewPlace(
   return personCardPlace(db, ctx);
 }
 
+/** The `card` field both review tools take (docs/adr/doug-0162-manual-client-approval-upload.md). */
+export const REVIEW_CARD_SCHEMA = {
+  type: "string",
+  maxLength: 300,
+  description:
+    "The Gestão card this piece is for: its id (`c-…` or a UUID) or the card's link a person pasted. Once approved, the piece goes onto that card (its files, cover and caption), never to the client's approval portal on its own. Left out: the task of this conversation, else the one card linked in the message you answer.",
+} as const;
+
+/** The `task` field both review tools take. */
+export const REVIEW_TASK_SCHEMA = {
+  type: "string",
+  maxLength: 12,
+  description:
+    "The Gestão de projetos task this piece is for (e.g. `#125`): it links the review to that task's card, so the approved piece is saved on the card. Nothing goes to the client's approval portal on its own: a person uploads it.",
+} as const;
+
+/** The `portal_client` field both review tools take. */
+export const REVIEW_PORTAL_CLIENT_SCHEMA = {
+  type: "string",
+  maxLength: 60,
+  description: "The client's id at the approval portal (e.g. `acme`), when the piece has no card or task.",
+} as const;
+
 /** The `channel` field both review tools take. */
 export const REVIEW_CHANNEL_SCHEMA = {
   type: "string",
@@ -580,6 +645,9 @@ function sendTool(deps: VideoReviewDeps): ToolDefinition {
         brief: BRIEF_SCHEMA,
         links: LINKS_SCHEMA,
         channel: REVIEW_CHANNEL_SCHEMA,
+        card: REVIEW_CARD_SCHEMA,
+        task: REVIEW_TASK_SCHEMA,
+        portal_client: REVIEW_PORTAL_CLIENT_SCHEMA,
         timeline: {
           ...TIMELINE_JSON_SCHEMA,
           description:
@@ -602,6 +670,9 @@ function sendTool(deps: VideoReviewDeps): ToolDefinition {
           links: input.links,
           channel: toolText(input.channel) || undefined,
           timeline: input.timeline,
+          card: toolText(input.card) || undefined,
+          task: toolText(input.task) || undefined,
+          portalClient: toolText(input.portal_client) || undefined,
         });
         return {
           content:
@@ -966,6 +1037,29 @@ async function summaries(db: Database, orgId: string, ids?: string[], newest = 2
     versions
       .filter((v) => v.reviewId === reviewId && (v.pages ?? []).length > 0)
       .sort((a, b) => b.version - a.version)[0];
+  // The Gestão client a piece is for, by the id the board calls it (`portalClient`): its name and Instagram handle.
+  const portalIds = [
+    ...new Set(rows.flatMap((r) => (r.review.portalClient ? [r.review.portalClient.toLowerCase()] : []))),
+  ];
+  const profiles = portalIds.length
+    ? await db
+        .select({
+          client: schema.portalClients.client,
+          name: schema.portalClients.name,
+          handle: schema.portalClients.handle,
+        })
+        .from(schema.portalClients)
+        .where(
+          and(eq(schema.portalClients.orgId, orgId), inArray(sql`lower(${schema.portalClients.client})`, portalIds)),
+        )
+    : [];
+  const accountOf = (review: typeof videoReviews.$inferSelect) => {
+    const id = review.portalClient?.toLowerCase();
+    const profile = id ? profiles.find((p) => p.client.toLowerCase() === id) : undefined;
+    const handle = profile?.handle?.trim().replace(/^@+/, "") || null;
+    const name = profile?.name.trim() || review.client.trim();
+    return name || handle ? { name, handle } : null;
+  };
   const open = await db
     .select({ reviewId: videoReviewNotes.reviewId, version: videoReviewNotes.version })
     .from(videoReviewNotes)
@@ -987,6 +1081,8 @@ async function summaries(db: Database, orgId: string, ids?: string[], newest = 2
       artifactId: versions.find((v) => v.reviewId === review.id && v.version === review.version)?.artifactId ?? null,
       cover: coverEntry?.pages?.[0]?.artifactId ?? null,
       coverVersion: coverEntry?.version ?? null,
+      pageCount: coverEntry?.pages?.length ?? 0,
+      account: accountOf(review),
       agent: review.agentId && agentName ? { id: review.agentId, name: agentName, handle: agentHandle ?? "" } : null,
       sender: review.senderUserId ? { id: review.senderUserId, name: senderName ?? "" } : null,
       taskId: review.taskId,
@@ -1124,11 +1220,6 @@ export async function getVideoReview(
         .from(schema.issues)
         .where(and(eq(schema.issues.orgId, orgId), eq(schema.issues.id, review.taskId)))
     : [];
-  const currentPages = versions.find((v) => v.version === review.version)?.pages?.length ?? 0;
-  const designSkip =
-    review.medium === "design" && review.portalClient
-      ? await designDeliverSkipReason(deps.db, deps.portal, review, currentPages)
-      : null;
   return {
     ...summary,
     post: review.post ?? {},
@@ -1142,17 +1233,17 @@ export async function getVideoReview(
         }
       : null,
     rounds: review.senderUserId ? await roundsOf(deps.db, review.id) : [],
-    portal:
-      review.portalClient && !designSkip
-        ? {
-            client: review.portalClient,
-            afterApprove: portalSetting[0]?.afterApprove === "direct" ? "direct" : "portal",
-            // The caption that goes up with it, while it can still be changed: read from the card only then.
-            ...(review.status !== "approved" || !review.delivery
-              ? { caption: review.post?.caption || (await cardCaptionOf(deps.db, deps.portal, review)) }
-              : {}),
-          }
-        : null,
+    // On a Gestão card: the Review screen lets people confirm the caption that goes onto the card with the piece.
+    portal: review.portalClient
+      ? {
+          client: review.portalClient,
+          afterApprove: portalSetting[0]?.afterApprove === "direct" ? "direct" : "portal",
+          // The caption that goes up with it, while it can still be changed: read from the card only then.
+          ...(review.status !== "approved" || !review.delivery
+            ? { caption: review.post?.caption || (await cardCaptionOf(deps.db, deps.portal, review)) }
+            : {}),
+        }
+      : null,
     delivery: review.delivery ?? null,
     brief: review.brief,
     links: review.links ?? [],
@@ -1395,14 +1486,17 @@ export interface DesignDecisionFacts {
   /** A person made this version in the editor: the agent renders its slides from the page before delivering. */
   editedBy: string | null;
   /**
-   * The portal's client and what an approval means for it, when known: the server sends the slides itself
-   * (`delivered`), holds a reel cover on its card while waiting for the video (`waitingForVideo`), or the agent
-   * sends when the version has no pictures (made by hand).
+   * The portal's client, when the piece is on a Gestão card: an approval saves the slides (and the caption) on the
+   * card (`savedOnCard`), or, for a version with no pictures (made by hand), the agent exports them and attaches them
+   * to the card. Nothing goes to the client's approval portal on its own (`delivered` is always false): a person
+   * uploads it, by the card's button or asking in the chat (docs/adr/doug-0162-manual-client-approval-upload.md).
    */
   portal?: {
     client: string;
     afterApprove: "portal" | "direct";
     delivered: boolean;
+    savedOnCard?: boolean;
+    captionSaved?: boolean;
     waitingForVideo?: boolean;
   } | null;
   /** True when the design piece is a cover for a video/reel post and must stay on the card instead of uploading alone. */
@@ -1444,19 +1538,15 @@ export function decisionMessage(input: {
   }
   const portal = design?.portal;
   if (input.decision === "approve" && portal) {
-    const where =
-      portal.afterApprove === "direct"
-        ? `aprovado direto (sem aprovação do cliente), sem data: quem agenda é a equipe`
-        : `para a aprovação do cliente`;
+    const manual =
+      "Não suba ao portal de aprovação do cliente: subir para o cliente é sempre manual, pelo botão do cartão ou quando uma pessoa pedir no chat.";
     lines.push(
       "",
-      portal.waitingForVideo
-        ? `A capa foi aprovada e guardada no cartão (${portal.client}). Como o cartão ainda não tem vídeo, nada foi subido ao portal como imagem solta.`
-        : portal.delivered
-          ? `O DougBot já está subindo esta versão ao portal (${portal.client}), ${where}. Não suba você nem agende (agendar é só da equipe, na Gestão de projetos): o resultado aparece nesta conversa.`
-          : `Esta versão não tem as lâminas em imagem: exporte os PNGs do HTML e suba ao portal (${portal.client}) com send_for_approval e review_id ${input.reviewId}, ${where}${
-              portal.afterApprove === "direct" ? " (sem data; agendar é só da equipe, na Gestão de projetos)" : ""
-            }.`,
+      portal.savedOnCard
+        ? `${portal.captionSaved ? "A peça aprovada e a legenda estão guardadas" : "A peça aprovada está guardada"} no cartão da Gestão de projetos (${portal.client})${
+            design?.coverForVideo ? ", como a capa do vídeo do post" : ""
+          }. ${manual}`
+        : `Esta versão não tem as lâminas em imagem: exporte os PNGs do HTML e anexe ao cartão da Gestão de projetos (${portal.client}) com portal_card (action "update", add_files). ${manual}`,
     );
   } else if (input.decision === "approve" && design?.coverForVideo) {
     lines.push(
@@ -1599,6 +1689,7 @@ export async function decideVideoReview(
   let design: DesignDecisionFacts | undefined;
   let designPages: { artifactId: string }[] = [];
   let coverToAttach: { cardId: string | null; taskId: string | null; artifactId: string } | null = null;
+  let approvedCaption = "";
   if (review.medium === "design") {
     const [v] = await deps.db
       .select({ source: videoReviewVersions.sourceArtifactId, editedBy: users.name })
@@ -1612,16 +1703,15 @@ export async function decideVideoReview(
     designPages = pics?.pages ?? [];
     const pagesCount = designPages.length;
     const skip = review.portalClient ? await designDeliverSkipReason(deps.db, deps.portal, review, pagesCount) : null;
-    const afterApprove =
-      review.portalClient && skip !== "already_sent" ? await afterApproveOf(deps.db, orgId, review.portalClient) : null;
+    const afterApprove = review.portalClient ? await afterApproveOf(deps.db, orgId, review.portalClient) : null;
     const plan =
-      review.portalClient && afterApprove && deps.portal && pagesCount > 0
+      review.portalClient && deps.portal && pagesCount > 0
         ? await inspectDesignDelivery({ db: deps.db, portal: deps.portal }, review, pagesCount)
         : null;
-    // A reel cover whose card already has its approved video goes up as the whole reel (video + this cover).
-    const reelWithVideo = plan?.kind === "reel_with_video" && !plan.card?.item;
-    // Any other cover for a video post waits on its card for the video: never a standalone image.
-    const coverForVideo = !reelWithVideo && (skip === "video_post" || plan?.kind === "reel_cover_no_video");
+    // A cover for a video post (its card has the video or will): it goes on the card and on the video's review as its
+    // cover, never anywhere on its own.
+    const coverForVideo =
+      skip === "video_post" || plan?.kind === "reel_cover_no_video" || plan?.kind === "reel_with_video";
     if (coverForVideo && pagesCount === 1 && designPages[0]?.artifactId) {
       coverToAttach = {
         cardId: plan?.cardId ?? review.portalCard,
@@ -1629,14 +1719,26 @@ export async function decideVideoReview(
         artifactId: designPages[0].artifactId,
       };
     }
+    // The caption the person confirmed beside "Aprovar" goes onto the card with the piece (docs/adr/doug-0162).
+    const caption =
+      input.decision === "approve" && input.caption !== undefined
+        ? input.caption.replace(/\r\n?/g, "\n").trim().slice(0, POST_CAPTION_CHARS)
+        : "";
+    approvedCaption = caption;
     design = {
       sourceArtifactId: v?.source ?? null,
       editedBy: v?.source ? (v.editedBy ?? null) : null,
       ...(coverForVideo ? { coverForVideo: true } : {}),
+      // On a Gestão card: the approval saves the piece there. Nothing goes to the client's approval portal on its own.
       portal:
-        // No portal on this server, or a cover for a video/reel post waiting on its video: never a standalone image.
-        review.portalClient && afterApprove && deps.portal && !coverForVideo
-          ? { client: review.portalClient, afterApprove, delivered: pagesCount > 0 }
+        review.portalClient && afterApprove && deps.portal
+          ? {
+              client: review.portalClient,
+              afterApprove,
+              delivered: false,
+              savedOnCard: pagesCount > 0,
+              ...(caption && pagesCount > 0 ? { captionSaved: true } : {}),
+            }
           : null,
     };
   }
@@ -1721,18 +1823,22 @@ export async function decideVideoReview(
     },
     { place },
   );
-  // An approved design piece goes to its client's portal by code (doug-0010 §8), after the message above.
-  if (input.decision === "approve" && design?.portal?.delivered) {
-    // The caption the person confirmed beside "Aprovar" goes up with the slides (an empty one: the card's).
-    const caption = (input.caption ?? "").replace(/\r\n?/g, "\n").trim().slice(0, POST_CAPTION_CHARS);
+  // An approved design piece is saved on its Gestão card with the caption confirmed beside "Aprovar": it never goes
+  // to the client's approval portal on its own (docs/adr/doug-0162-manual-client-approval-upload.md).
+  if (input.decision === "approve" && review.medium === "design" && input.caption !== undefined) {
     await deps.db
       .update(videoReviews)
-      .set({ delivery: null, post: { ...(review.post ?? {}), caption: caption || undefined } })
+      .set({
+        post: {
+          ...(review.post ?? {}),
+          caption: approvedCaption || undefined,
+          ...(approvedCaption ? { captionOk: true } : {}),
+        },
+      })
       .where(eq(videoReviews.id, review.id));
-    await queueDesignDelivery(deps.db, orgId, review.id, review.version);
   }
   if (input.decision === "approve") {
-    await putApprovedOnCard(deps, orgId, review.id, userId);
+    await putApprovedOnCard(deps, orgId, review.id, userId, { caption: approvedCaption || undefined });
     if (review.medium === "design" && design?.coverForVideo && designPages.length === 1 && designPages[0]) {
       await attachApprovedCoverToVideo(deps.db, orgId, review, designPages[0].artifactId).catch(() => {});
     }
@@ -1756,8 +1862,9 @@ async function putApprovedOnCard(
   orgId: string,
   reviewId: string,
   userId: string,
+  opts: { caption?: string } = {},
 ) {
-  await approvedOnCard(deps.db, deps.portal, orgId, reviewId, userId).catch(() => {});
+  await approvedOnCard(deps.db, deps.portal, orgId, reviewId, userId, opts).catch(() => {});
 }
 
 // ---------- the light copy for phones ----------

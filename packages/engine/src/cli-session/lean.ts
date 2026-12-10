@@ -49,6 +49,8 @@ const VOLATILE = [
   /^Memory review$/i,
   /^Your session$/i,
   /^Live meeting$/i,
+  /^Secrets on your computer$/i,
+  /^Saved in your Vault$/i,
 ];
 const volatile = (heading: string) => VOLATILE.some((r) => r.test(heading));
 
@@ -60,6 +62,8 @@ const exactly = (heading: string) => new RegExp(`^${heading.replace(/[.*+?^${}()
 /** Sections that always stay, in this order of priority: who the agent is and how it works (doug-0068 §12, doug-0098). */
 const FIRST = [
   /^Your (own )?instructions/i,
+  // What the agent is for, a few lines (docs/adr/doug-0162-agent-goal.md).
+  /^Your goal$/i,
   /^The house's material$/i,
   /^The house's material is unavailable/i,
   /^Your memory \(essential\)/i,
@@ -80,6 +84,9 @@ const FIRST = [
   // The date and the person's language: a line, never dropped for a playbook.
   /^Now$/i,
   /^What you can do/i,
+  // Credentials already held or saved in the Vault: never dropped even on large coding playbooks.
+  /^Secrets on your computer$/i,
+  /^Saved in your Vault$/i,
   // A studio's or the coder's playbook (doug-0142 §4): kept before any unranked section (a long skills list, the
   // team), and in part when the room runs out.
   ...Object.values(STUDIO_HEADINGS).map(exactly),

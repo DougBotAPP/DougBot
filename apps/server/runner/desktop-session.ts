@@ -34,10 +34,12 @@ import {
   type LookOptions,
   lookCommand,
   lookDock,
+  lookSvg,
   lookTheme,
   TERMINAL_NOTE_ENV,
   t3Code,
 } from "./desktop-look";
+import type { WallpaperBot } from "./desktop-wallpaper";
 import { RunnerError } from "./errors";
 import { resolveCommand } from "./executors";
 import { readJson, readSmallJson, writeJson } from "./json-file";
@@ -811,6 +813,8 @@ export class DesktopSessions {
   /** Refreshes run one after another: each starts dozens of short processes on the computer. */
   private refreshes: Promise<void> = Promise.resolve();
   private sweepTimer: ReturnType<typeof setInterval> | null = null;
+  /** What draws each agent's bot on its wallpaper, from the server's list (`serve`). */
+  private readonly bots = new Map<string, WallpaperBot>();
   /** The runner is stopping (`close`). */
   private stopping = false;
   private readonly sys: DesktopSystem;
@@ -1031,11 +1035,22 @@ export class DesktopSessions {
    * The agents this computer serves now (the server's list, at each connection and change): the desktops of the
    * others stop (`stopAll`), and each running one takes its agent's current name, handle and whether it codes.
    */
-  serve(agents: readonly AgentScope[]) {
-    for (const { id, handle, name, coder } of agents) {
+  serve(agents: readonly (AgentScope & WallpaperBot)[]) {
+    for (const { id, handle, name, coder, role, rightHand, look, locale } of agents) {
+      // A new look, role, right hand or language draws another wallpaper: a running desktop's look is due again.
+      const bot: WallpaperBot = {
+        ...(role ? { role } : {}),
+        ...(rightHand ? { rightHand } : {}),
+        ...(look ? { look } : {}),
+        ...(locale ? { locale } : {}),
+      };
+      const redraw = JSON.stringify(this.bots.get(id) ?? {}) !== JSON.stringify(bot);
+      this.bots.set(id, bot);
       const d = this.desktops.get(id);
+      if (d && redraw) d.refresh.look = false;
       if (d) this.current(d, { id, handle, ...(name === undefined ? {} : { name }), ...(coder ? { coder } : {}) });
     }
+    for (const id of [...this.bots.keys()]) if (!agents.some((a) => a.id === id)) this.bots.delete(id);
     return this.stopAll(new Set(agents.map((a) => a.id)));
   }
 
@@ -1567,7 +1582,11 @@ export class DesktopSessions {
    * handle, and one taken back from an earlier runner may be stale, its folder since moved to a new handle.
    */
   private current(d: Desktop, agent: AgentScope) {
-    if (desktopName(agent) !== desktopName(d.agent) || Boolean(agent.coder) !== Boolean(d.agent.coder)) {
+    if (
+      desktopName(agent) !== desktopName(d.agent) ||
+      agent.handle !== d.agent.handle ||
+      Boolean(agent.coder) !== Boolean(d.agent.coder)
+    ) {
       d.refresh.look = false;
     }
     d.agent = agent;
@@ -1580,6 +1599,8 @@ export class DesktopSessions {
     return {
       theme: lookTheme(exists),
       dock: lookDock(exists),
+      svg: lookSvg(exists),
+      bot: this.bots.get(agent.id) ?? null,
       agent,
       shell: user.env.SHELL ?? "",
       browser: [...this.runner, "desktop-browser", browserSocket(passwd)],

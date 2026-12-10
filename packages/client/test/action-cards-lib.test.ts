@@ -194,6 +194,28 @@ test("what a proposed agent gets, a line each: who gives what the viewer can't, 
   );
 });
 
+test("an agent on the asker's own computer: only who connected it gives it (docs/adr/doug-0166-agents-on-the-persons-computer.md)", () => {
+  const computer = { machineId: "m-pc", name: "PC da Ana", ownerUserId: "u-ana" };
+  const draft = { ...card().params.draft, access: [], computer };
+  const open = card({ params: { draft, why: "x" }, expiresAt: new Date(Date.now() + HOUR).toISOString() });
+  const at = (lines: ReturnType<typeof proposalLines>) => lines.map((l) => [l.key, l.given, l.needs]);
+  expect(at(proposalLines(open, { userId: "u-ana", admin: false }))).toEqual([["computer:m-pc", null, null]]);
+  expect(at(proposalLines(open, { userId: "u-bia", admin: true }))).toEqual([
+    ["computer:m-pc", null, { who: "person", userId: "u-ana" }],
+  ]);
+  const made = (machineIds: string[]) =>
+    card({
+      params: { draft, why: "x" },
+      state: "created",
+      agentId: "a-olheiro",
+      applied: { channelIds: [], connectionIds: [], mailAccountIds: [], machineIds },
+    });
+  expect(at(proposalLines(made(["m-pc"]), { userId: "u-ana", admin: true }))).toEqual([["computer:m-pc", true, null]]);
+  expect(at(proposalLines(made([]), { userId: "u-bia", admin: true }))).toEqual([
+    ["computer:m-pc", false, { who: "person", userId: "u-ana" }],
+  ]);
+});
+
 test("a stretch's pause card (ADR 0089): read safely, said with the agents' names, Continuar for the right people", () => {
   const raw = {
     kind: "stretch_paused",

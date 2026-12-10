@@ -179,6 +179,8 @@ export const desktopPtBR = {
     plusHour: "+1 hora",
     updateTitle: "Versão {{version}} disponível",
     updateSee: "Ver novidades",
+    updateNoticeTitle: "DougBot {{version}} chegou",
+    updateNoticeBody: "Abra o DougBot para atualizar em segundos.",
     requiredTitle: "Atualize para continuar",
     requiredBody: "Esta versão do app ficou antiga para o servidor.",
     refusedTitle: "{{org}} desconectou este {{device}}",

@@ -410,6 +410,10 @@
       "mute": "알림 끄기",
       "unmute": "알림 켜기"
     },
+    "pins": {
+      "moveUp": "위로 이동",
+      "moveDown": "아래로 이동"
+    },
     "firstRunLine": "{{name}}이(가) 팀을 꾸리는 중 · {{done}}/{{total}}",
     "firstRunLinePersonal": "{{name}}이(가) 에이전트를 준비하는 중 · {{done}}/{{total}}",
     "first": {
@@ -526,6 +530,8 @@
     "headerAgent": "{{who}}. 프로필 열기",
     "headerChannel": "{{who}}. 옵션",
     "switchHint": "길게 눌러 대화 전환",
+    "edgePicker": "에이전트 선택",
+    "edgePickerHint": "위아래로 스와이프하여 다른 에이전트와의 대화를 엽니다",
     "switchTitle": "대화 전환",
     "switchSearch": "대화 검색",
     "switchAgents": "에이전트",
@@ -1077,6 +1083,7 @@
       "approval_other": "{{names}}이(가) 승인을 요청해요",
       "mission_finished_other": "미션 완료",
       "mission_stopped_other": "미션 중지됨",
+      "routine_alert_other": "{{names}}이(가) 확인할 일을 찾았어요",
       "routine_finished_other": "루틴 완료",
       "routine_failed_other": "루틴 실패",
       "run_failed_other": "마치지 못했어요",
@@ -3838,6 +3845,7 @@
       "calendar": "오늘 일정",
       "whatsapp": "내 번호",
       "dashboards": "이번 주 숫자",
+      "marketplace": "바로 쓰는 팀, 봇, 스킬",
       "media": "이미지와 동영상",
       "team": "에이전트와 사람",
       "proposals": "에이전트의 아이디어",

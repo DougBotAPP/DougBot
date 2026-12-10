@@ -489,6 +489,11 @@ export interface BotVivoMobileProps {
   seedKey: string;
   /** `false` forces a still portrait (e.g. off-budget list rows or tiny icons). Default `true`. */
   live?: boolean;
+  /**
+   * The look's material. `chapado` draws flat alive and still; glass and plush draw this renderer's glass (the phone
+   * has no plush of its own yet: docs/adr/doug-0083-bot-alive.md, addendum 2026-12-09).
+   */
+  material?: "vidro" | "pelucia" | "chapado";
 }
 
 /**
@@ -828,6 +833,7 @@ export const BotVivoMobile = memo(function BotVivoMobile({
   size,
   seedKey,
   live = true,
+  material,
 }: BotVivoMobileProps) {
   const { scheme } = useTheme();
   const claro = scheme === "light";
@@ -869,7 +875,8 @@ export const BotVivoMobile = memo(function BotVivoMobile({
   }, [priority]);
 
   const seed = useMemo(() => botSeed(seedKey || spec.nome), [seedKey, spec.nome]);
-  const activeTier: BotTier = wantsLive ? tier : "parado";
+  // A look picked flat is flat at every tier: the budget may only take glass away, never give it.
+  const activeTier: BotTier = wantsLive ? (material === "chapado" && tier === "vidro" ? "chapado" : tier) : "parado";
 
   if (activeTier !== "parado") {
     if (size >= HERO_SKIA_SIZE || estado === "terminou") {
@@ -878,13 +885,14 @@ export const BotVivoMobile = memo(function BotVivoMobile({
     return <BotLiveLayer spec={spec} estado={estado} size={size} seed={seed} claro={claro} tier={activeTier} id={id} />;
   }
 
+  const chapado = material === "chapado";
   if (Platform.OS === "android") {
     // One Glide ImageView instead of 20 to 40 RNSVG views (and zero Fresco pool); check memory/disk before building XML.
     const px = avatarPixelSize(size, PixelRatio.get());
-    const bitmapKey = avatarBitmapKey(spec, estado, px, claro);
+    const bitmapKey = avatarBitmapKey(spec, estado, px, claro, chapado);
     let uri = peekBotAvatarUri(bitmapKey);
     if (uri === undefined) {
-      const xml = cachedKitSvg(spec, estado, size, claro, id);
+      const xml = cachedKitSvg(spec, estado, size, claro, id, chapado);
       uri = rasterizeBotAvatarUri(bitmapKey, xml, px);
     }
     if (uri) {
@@ -902,7 +910,7 @@ export const BotVivoMobile = memo(function BotVivoMobile({
       );
     }
   }
-  const xml = cachedKitSvg(spec, estado, size, claro, id);
+  const xml = cachedKitSvg(spec, estado, size, claro, id, chapado);
   return (
     <View style={{ width: size, height: size }} pointerEvents="none">
       <SvgXml xml={xml} width={size} height={size} />

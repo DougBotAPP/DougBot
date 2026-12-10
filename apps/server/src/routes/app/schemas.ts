@@ -480,6 +480,15 @@ export const AgentBrakes = z
   })
   .openapi("AgentBrakes");
 
+/** Its photo animated, one GIF per state (docs/adr/doug-0167-animated-agent-pictures.md). */
+export const PhotoMoods = z
+  .object({ idle: z.string(), working: z.string(), waiting: z.string(), sleeping: z.string() })
+  .partial()
+  .openapi("PhotoMoods", {
+    description:
+      "Its photo animated, a light GIF per state (`idle` available, `working`, `waiting` on a person, `sleeping`), each served like the photo. A state without one shows the photo.",
+  });
+
 export const AgentAppearance = z
   .object({
     color: z.union([
@@ -510,6 +519,35 @@ export const AgentAppearance = z
       .enum(["squircle", "quadrado", "petala", "monitor", "torre", "moeda", "hexagono"])
       .optional()
       .openapi({ description: "The DougBot's form; set, the bot draws as picked (color, eyes, accessory)." }),
+    figure: z
+      .enum([
+        "balao",
+        "lampada",
+        "foguete",
+        "nuvem",
+        "cadeado",
+        "trofeu",
+        "lupa",
+        "engrenagem",
+        "casa",
+        "calendario",
+        "camera",
+        "coracao",
+        "estrela",
+        "gato",
+        "xicara",
+        "maleta",
+        "chama",
+        "diamante",
+        "pino",
+        "sino",
+      ])
+      .optional()
+      .openapi({ description: "A free figure of the avatar kit, drawn instead of `shape`." }),
+    material: z
+      .enum(["vidro", "pelucia", "chapado"])
+      .optional()
+      .openapi({ description: "The body's material: glass (the default), plush or flat." }),
   })
   .openapi("AgentAppearance");
 
@@ -660,6 +698,7 @@ export const Agent = z
       description:
         "Its real photo (`/api/app/organizations/{orgId}/agents/{agentId}/photo/{file}`); null: the drawn look.",
     }),
+    photoMoods: PhotoMoods.nullable().optional(),
     mediaReplies: z.boolean().openapi({
       description:
         "It may send a sticker or a GIF (ADR 0091): when someone asks for one, and after a light reply as often as the workspace's `agentMedia` allows.",

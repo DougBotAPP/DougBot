@@ -524,3 +524,45 @@ holds and drops what was drawn around it. This replaces "in a round silver pill"
    row it stays the sidebar's lime pill, as every count in a sidebar.
 
 `apps/web/test/lab-rail-css.test.ts` holds the numbers.
+
+## Addendum 2026-12-09: the team's sectors in the conversations
+
+A self-hosted team of 16 agents in 4 sectors (issue #486) lost the sectors that closed when the bar became one for
+everyone (the addendum of 2026-12-08 above): the lab's list had only the person's categories, a second list that
+diverged from the sectors and that a new agent never joined by itself. The owner chose, among four drawn options, the
+one where both ways stand at once.
+
+1. **A sector is a tab.** After Todas and Não lidas, each sector (an agent group, ADR 0083) the person sees an agent
+   of is a tab with its mark: its agents alone, newest first, its pinned on top, no Doug. The person's categories
+   follow. A sector is the workspace's, the same for everyone: an agent put in it is in its tab at once, filed by
+   nobody twice. Pure rules in `packages/client/src/lib/lab-list.ts` (`sectorTab`, `sectorFolders`, `sectorsWith`).
+2. **Todas stands in the sectors.** Under the Doug and the pinned, each sector is a part that closes (its chevron,
+   mark, name and how many), then every other conversation in one more part, "Outras conversas" (`bySector`). A team of
+   more than 12 agents starts with its sectors closed, as the full sidebar's did. Closed, a part keeps the conversation
+   open now in sight and its head says who of it works and how much is unread in it. Each part's state is the person's
+   in this browser, shared with the full sidebar (`useSidebarSections`, `group:<id>`). The right click and the menu key
+   on a part or a sector's tab close or open every part, and take who manages agents to the sectors (Equipe ›
+   Setores). With no sector the list stays one list.
+3. **Later, not here.** A sector holding groups and WhatsApp conversations too (the issue's fourth point) needs the
+   server to keep more than agents in a group: its own change, with its own addendum.
+
+4. **On the phone.** The same chips (each with its mark) and parts on Conversas, from the same rules
+   (`apps/mobile/src/features/chats/sectors.ts`); a part's state is remembered on the phone (`STORED.sectorParts`, the
+   web's `group:<id>`, `+group:<id>` and `lab:rest`). The long press on a sector's chip or part offers Recolher todos,
+   Expandir todos and, for who manages agents, Editar setores (that sector's screen, or Equipe from "Outras
+   conversas"). The phone's group of unread conversations on top of Todas gives way to the parts while there are
+   sectors: each conversation stays in its one place, and a closed part says on its head how many messages wait in it
+   and who of it works. With no sector, the unread group stays as it was. The pinned rows keep the order the person
+   gave the strip of faces on the web (`SidebarView.pinOrder`), and move one place up or down from a pinned row's long
+   press.
+
+`packages/client/test/lab-sectors.test.ts`, `apps/web/test/lab-sectors.test.tsx` and
+`apps/mobile/test/features/lab-sectors.test.ts` hold it.
+
+## Addendum 2026-12-09: one agent settings panel, no second tabbed screen
+
+An agent's profile and its settings in simple mode (`!showsAdvanced(org)`) become one two-level panel (list → single focused section with a back button to the agent) instead of jumping from `LabProfile` to a second tabbed `AgentPage` with horizontal sub-navigation.
+
+1. **One list, complete and without duplicates.** `LabProfile` includes `Orçamento` in `Cérebro`, separates active memories from pending proposals (`Chip tone="waiting"`) in `Memória`, shows active failure count in `Ver execuções`, includes `Grupos` in `Regras`, exposes inline identity editing (`Editar nome e função`) from the header, and folds technical settings (`Quem pode editar`, `Computador`, `Acompanhar sozinho`, `Trabalho que ninguém pediu`, `Nos seus outros workspaces`, `Imagens e vídeos`, `Template do Marketplace`, `Arquivar ou apagar`) under one collapsible `Avançado` drawer instead of `"Todos os ajustes"`. The `⋯` menu drops items already shown in the list (`Ver memória`, `Ver execuções`, `Ajustes`, `Publicar no Marketplace`).
+2. **Level 2 renders only the opened section.** Opening any row (or legacy `?tab=…` / `?sec=…`) in `!showsAdvanced(org)` renders a single back-button header (`< Nome`) and the focused view (`SettingsTab onlySection` without `.agp-subnav`, or the matching tab view) with the same `SaveBar` and unsaved-changes guard. Legacy `?tab=settings` without `sec` and `?tab=advanced` resolve to the unified root list.
+3. **Modo Dev stays intact.** With `showsAdvanced(org)` on, `AgentFront` and the tabbed `AgentPage` remain unchanged.

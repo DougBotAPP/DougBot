@@ -95,6 +95,8 @@ import {
   contactForPlan,
   deleteVaultItemByAgent,
   FORM_FIELDS,
+  listUsableVault,
+  maySeeVault,
   recordVaultUse,
   releaseVaultLogin,
   restoreMadePassword,
@@ -466,11 +468,27 @@ export function runnerFailureText(error: string | undefined, code?: string): str
 const NOT_RESPONDING = `Don't guess why and don't try again right away: tell the person the browser on that computer isn't responding, and that the ${BRAND_NAME} app's runner log there says why.`;
 
 /** Why a secret can't be typed in the browser. */
-function secretMissingText(name: string, held: { site: string | null; gone?: boolean } | null) {
+async function secretMissingText(
+  vault: VaultDeps | undefined,
+  ctx: ToolContext,
+  name: string,
+  held: { site: string | null; gone?: boolean } | null,
+) {
   if (!held) {
     return `No secret named ${name} was delivered to the computer your browser runs on. Ask for it first with request_secret, giving \`site\` (the person types it; you never see it).`;
   }
   if (held.gone && held.site) {
+    if (vault && (await maySeeVault(ctx).catch(() => false))) {
+      const found = await listUsableVault(
+        vault,
+        { orgId: ctx.orgId, agentId: ctx.agentId, runId: ctx.runId },
+        { kind: "login", site: held.site },
+      ).catch(() => []);
+      if (found[0]) {
+        const host = new URL(held.site).host;
+        return `${name}, the password for ${host}, was kept in your computer's memory only for ${SITE_SECRET_TTL_TEXT} and is gone now — HOWEVER, a login for ${host} is already saved in the Vault (id "${found[0].id}"). Sign in with \`type_secret\` or \`browser_type_secret\` passing \`login: "${found[0].id}"\` (or call \`vault_list\` for its username) instead of asking the person again.`;
+      }
+    }
     return `${name}, the password for ${new URL(held.site).host}, was kept in your computer's memory only, for ${SITE_SECRET_TTL_TEXT} after it was given, and it is gone now. Ask for it again with request_secret (with \`site\`), or ask the person to save it to the Vault, so you can sign in with it from vault_list next time.`;
   }
   return `${name} wasn't asked for a site, so the browser won't type it. Ask for it again with request_secret and \`site\` set to the address of the page it goes into (https://…).`;
@@ -1334,7 +1352,8 @@ export function createBrowserToolSource(
       const name = s.secret?.trim();
       if (!name || sites.has(name)) continue;
       const held = await browserSecret(ctx, name, linked.status.machineId);
-      if (!held?.site || held.gone) return { content: secretMissingText(name, held), isError: true };
+      if (!held?.site || held.gone)
+        return { content: await secretMissingText(deps.vault, ctx, name, held), isError: true };
       sites.set(name, held.site);
     }
     const key = await seenKey(ctx, linked.remoteMachineId ?? undefined);
@@ -2051,7 +2070,9 @@ export function createBrowserToolSource(
             return { ok: false, message: "text" in status ? status.text : browserUnavailableText(status) };
           }
           const held = await browserSecret(ctx, name, status.machineId);
-          return held?.site && !held.gone ? { ok: true } : { ok: false, message: secretMissingText(name, held) };
+          return held?.site && !held.gone
+            ? { ok: true }
+            : { ok: false, message: await secretMissingText(deps.vault, ctx, name, held) };
         },
       },
     ),

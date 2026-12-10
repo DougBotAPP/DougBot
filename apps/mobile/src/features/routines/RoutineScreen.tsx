@@ -40,7 +40,7 @@ import { routineBrainSummary } from "@dougbot/client/lib/routines";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
-import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from "react-native-reanimated";
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useOrg } from "@/providers/org";
 import {
@@ -57,9 +57,9 @@ import {
   ProviderLogo,
   Segmented,
   Text,
-  useReducedMotion,
   useToast,
 } from "@/ui";
+import { useOpenMotion } from "@/ui/motion/light";
 import { router } from "@/ui/navigation";
 import { approvalTitleText, useCancelAhead } from "../approvals/parts";
 import { FoldedBody } from "../chat/FoldedBody";
@@ -239,9 +239,9 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
   const list = runs.data ?? r.recentRuns;
   const next = done ? "" : nextText(r, at);
   // A run that starts, or a prepared action withdrawn, while the person watches fades; the rest slide into place.
-  const reduced = useReducedMotion();
-  const fade = reduced ? {} : { entering: FadeIn.duration(160), exiting: FadeOut.duration(120) };
-  const layout = reduced ? undefined : LinearTransition.duration(220);
+  const moves = useOpenMotion();
+  const fade = { entering: moves.in, exiting: moves.out };
+  const layout = moves.slide;
   return (
     <View style={[styles.screen, { backgroundColor: c.grouped }]}>
       <PushedHeader

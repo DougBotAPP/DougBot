@@ -16,6 +16,7 @@ import { cronToRule } from "../rrule";
 import { SKILL_NAME, type SkillDeps, type SkillDetail, saveSkill, skillDetail, skillsOf } from "../skills";
 import { type CatalogLocale, catalogForLocale } from "./catalog";
 import { feedIdFromKey, feedItemKey } from "./feed-keys";
+import { reachableListing } from "./listing-reach";
 import { marketplaceOriginForAgents, marketplaceOriginForSkills } from "./origin";
 import {
   botReleaseHash,
@@ -149,12 +150,13 @@ export function isSkillPayload(
   return "slug" in payload && "body" in payload && !("handle" in payload);
 }
 
+/** Who signs a listing when the publisher names no one: the person who published it, else their workspace. */
 export async function defaultAuthorName(db: Database, actorId: string, orgId: string): Promise<string> {
   const [[org], [user]] = await Promise.all([
     db.select({ name: organizations.name }).from(organizations).where(eq(organizations.id, orgId)),
     db.select({ name: users.name }).from(users).where(eq(users.id, actorId)),
   ]);
-  return org?.name?.trim() || user?.name?.trim() || "Workspace";
+  return user?.name?.trim() || org?.name?.trim() || "Workspace";
 }
 
 async function nextListingSlug(db: Database, orgId: string, kind: "bot" | "skill", base: string): Promise<string> {
@@ -198,7 +200,8 @@ export function listingSummary(row: typeof marketplaceListings.$inferSelect): Ma
 
 function feedViewOf(row: typeof marketplaceListings.$inferSelect): MarketplaceFeedSubmissionView | null {
   const sent = row.feedSubmission;
-  if (!sent) return null;
+  // A link alone isn't a catalog submission: the listing reads as never sent.
+  if (!sent || sent.unlisted) return null;
   return { state: sent.state, version: sent.version, note: sent.note, sentAt: sent.sentAt };
 }
 
@@ -256,7 +259,12 @@ export async function listMarketplaceCatalog(
       .from(agentSkills)
       .where(and(eq(agentSkills.orgId, orgId), eq(agentSkills.enabled, true))),
     // The catalog over the internet, as this server last read it (docs/adr/doug-0151-marketplace-feed.md).
-    db.select().from(marketplaceFeedRemote).orderBy(desc(marketplaceFeedRemote.publishedAt)),
+    // What came through a link alone (doug-0151 addendum 2026-12-10) isn't in the catalog.
+    db
+      .select()
+      .from(marketplaceFeedRemote)
+      .where(eq(marketplaceFeedRemote.unlisted, false))
+      .orderBy(desc(marketplaceFeedRemote.publishedAt)),
   ]);
 
   const publicKeys = [
@@ -273,6 +281,9 @@ export async function listMarketplaceCatalog(
           .where(inArray(marketplaceInstalls.itemKey, publicKeys))
           .groupBy(marketplaceInstalls.itemKey)
       : [];
+
+  // A listing this server already shows that went to the feed isn't shown twice, unless it was installed from there.
+  const ownFeedIds = new Set(listings.flatMap((l) => (l.feedSubmission?.itemId ? [l.feedSubmission.itemId] : [])));
 
   const visibleAgentIds = new Set(
     activeAgents.filter((a) => seesAgentDetails(a, actorId, membership)).map((a) => a.id),
@@ -408,6 +419,7 @@ export async function listMarketplaceCatalog(
       installedBotAgent.get(itemId) ??
       visibleAgentsForOrigin.find((a) => a.marketplaceSource?.itemKey === itemId)?.id ??
       null;
+    if (ownFeedIds.has(item.id) && installedAgentId === null) continue;
     const origin = installedAgentId ? botOrigins.get(installedAgentId) : undefined;
     allBots.push({
       id: itemId,
@@ -472,7 +484,7 @@ export async function listMarketplaceCatalog(
       updateAvailable: origin?.status === "update_available",
       canPublishVersion:
         isManagerOrAuthor && Boolean(listing.sourceAgentId && activeAgentById.has(listing.sourceAgentId)),
-      ...(ownOrg ? { sourceAgentId: listing.sourceAgentId, feed: feedViewOf(listing) } : {}),
+      ...(ownOrg ? { sourceAgentId: listing.sourceAgentId, feed: feedViewOf(listing), shareId: listing.shareId } : {}),
       installCount: Math.max(listing.installCount, installCounts.get(itemId) ?? 0),
       canDelete: isManagerOrAuthor,
       createdAt: listing.createdAt.toISOString(),
@@ -528,6 +540,7 @@ export async function listMarketplaceCatalog(
   for (const item of feedItems) {
     if (item.kind !== "skill" || !isSkillPayload(item.payload)) continue;
     const itemId = feedItemKey(item.id);
+    if (ownFeedIds.has(item.id) && !installedSkillByItem.has(itemId)) continue;
     const slug = item.payload.slug;
     const matched = skillBySlug.get(slug);
     const installedSkillId = matched?.id ?? installedSkillByItem.get(itemId) ?? null;
@@ -585,7 +598,7 @@ export async function listMarketplaceCatalog(
       installedVersion: origin?.installedVersion ?? null,
       updateAvailable: origin?.status === "update_available",
       canPublishVersion: isManagerOrAuthor && Boolean(listing.sourceSkillId && skillById.has(listing.sourceSkillId)),
-      ...(ownOrg ? { sourceSkillId: listing.sourceSkillId, feed: feedViewOf(listing) } : {}),
+      ...(ownOrg ? { sourceSkillId: listing.sourceSkillId, feed: feedViewOf(listing), shareId: listing.shareId } : {}),
       assignedAgentIds: [...(agentsBySkillSlug.get(slug) ?? [])],
       installCount: Math.max(listing.installCount, installCounts.get(itemId) ?? 0),
       usedByBots: botsUsingSlug.get(slug) ?? [],
@@ -700,6 +713,7 @@ async function resolveMarketplaceBot(
   orgId: string,
   itemId: string,
   preferredLocale?: string | null,
+  shareId?: string,
 ): Promise<ResolvedBot> {
   if (itemId.startsWith("builtin-bot-")) {
     const locale = await personLocale(db, actorId, preferredLocale);
@@ -756,11 +770,7 @@ async function resolveMarketplaceBot(
     .select()
     .from(marketplaceListings)
     .where(
-      and(
-        eq(marketplaceListings.id, listingId),
-        eq(marketplaceListings.kind, "bot"),
-        or(eq(marketplaceListings.orgId, orgId), eq(marketplaceListings.visibility, "public")),
-      ),
+      and(eq(marketplaceListings.id, listingId), eq(marketplaceListings.kind, "bot"), reachableListing(orgId, shareId)),
     );
   if (!listing || !isBotPayload(listing.payload)) throw new NotFoundError("Marketplace bot not found");
   return {
@@ -813,6 +823,7 @@ async function resolveMarketplaceSkill(
   orgId: string,
   itemId: string,
   preferredLocale?: string | null,
+  shareId?: string,
 ): Promise<ResolvedSkill> {
   if (itemId.startsWith("builtin-skill-")) {
     const locale = await personLocale(db, actorId, preferredLocale);
@@ -867,7 +878,7 @@ async function resolveMarketplaceSkill(
       and(
         eq(marketplaceListings.id, listingId),
         eq(marketplaceListings.kind, "skill"),
-        or(eq(marketplaceListings.orgId, orgId), eq(marketplaceListings.visibility, "public")),
+        reachableListing(orgId, shareId),
       ),
     );
   if (!listing || !isSkillPayload(listing.payload)) throw new NotFoundError("Marketplace skill not found");
@@ -908,7 +919,7 @@ export async function importMarketplaceBot(
 ): Promise<ImportMarketplaceBotResult> {
   const { db } = deps;
   const membership = await requirePermission(db, actorId, orgId, "create_agents");
-  const bot = await resolveMarketplaceBot(db, actorId, orgId, itemId, input.locale);
+  const bot = await resolveMarketplaceBot(db, actorId, orgId, itemId, input.locale, input.shareId);
 
   const requestedHandle = input.handle?.trim().replace(/^@/, "").toLowerCase();
   if (requestedHandle !== undefined && requestedHandle.length > 0) {
@@ -1203,7 +1214,7 @@ export async function importMarketplaceSkill(
     throw new ForbiddenError("Only people who manage agents can install team skills");
   }
 
-  const item = await resolveMarketplaceSkill(db, actorId, orgId, itemId, input.locale);
+  const item = await resolveMarketplaceSkill(db, actorId, orgId, itemId, input.locale, input.shareId);
   const targetIds = [...new Set(input.agentIds ?? [])];
 
   // Validate every requested target agent up front so partial writes never occur.

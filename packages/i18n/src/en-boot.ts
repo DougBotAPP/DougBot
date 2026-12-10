@@ -35,11 +35,21 @@ export const enBoot = {
     signedOut: "Your session ended. Sign in again to continue.",
     newVersion: "A new version of DougBot is out.",
     reload: "Reload",
+    /** A file the desktop app downloaded: the folder it went to (the file's name goes under it). */
+    downloadedIn: "Saved in {{folder}}",
+    showInFolder: "Show in folder",
     updateTitle: "Update ready",
     updateNews: "New",
     updateShowAll: "Show all {{count}}",
     updateShowLess: "Show less",
     updateLater: "Later",
+    appUpdateTitle: "DougBot {{version}} is here",
+    appUpdateBody: "Updates in seconds and reopens right where you were.",
+    appUpdateNow: "Update now",
+    appUpdateProgress: "Downloading · {{percent}}%",
+    appUpdateProgressSize: "Downloading · {{size}} MB",
+    appUpdateReopening: "Reopening DougBot…",
+    appUpdateFailed: "The update didn't download. Check your internet and try again.",
     copy: "Copy",
     copied: "Copied",
     code: "Code",
@@ -1074,6 +1084,11 @@ export const enBoot = {
       find: "Search conversations",
       inOther: "In {{name}}",
     },
+    /** The team's sectors in the conversations (issue #486): the part of every other conversation, and the way to the sectors. */
+    sectors: {
+      rest: "Other conversations",
+      edit: "Edit sectors",
+    },
     review: {
       video: "Video",
       design: "Piece",
@@ -1419,6 +1434,8 @@ export const enBoot = {
       storageSub: "Where the files are kept",
       import: "Import and export",
       importSub: "Bring or take the workspace's data",
+      cliMcps: "CLI MCP servers",
+      cliMcpsSub: "What Claude Code, Codex and OpenCode load on each computer",
     },
     widgets: {
       title: "Widgets",

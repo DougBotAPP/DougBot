@@ -4,6 +4,7 @@ import { and, eq, schema } from "@dougbot/db";
 import {
   answerWhatsAppChat,
   askWhoThisIs,
+  buildRunContext,
   clearWhatsAppBrain,
   clientWorkFor,
   confirmWhoThisIs,
@@ -34,6 +35,7 @@ import {
   whatsappBrainOf,
   whatsappThinker,
 } from "../src";
+import { whatsappDirectionLine } from "../src/whatsapp/direction-line";
 import { addMember, type Fixture, setup } from "./fixtures";
 
 /**
@@ -874,6 +876,52 @@ describe("who you are and the rules, by talking (doug-0043 addendum 2026-12-08)"
 
     // Who another contact is goes through a person's approval in the app.
     expect((await toolOf(deps, ctx, "whatsapp_contact_member")).sensitive).toBe(true);
+  });
+
+  test("a direction told in a chat is merged into the number's instructions and saved", async () => {
+    const merged = "# Atendimento\n- Seja breve.\n- Preço: a partir de R$ 200; detalhes com uma pessoa.";
+    f = await setup({ reply: () => ({ chunks: [JSON.stringify({ instructions: merged })] }) });
+    const { deps, account } = await number();
+    await updateWhatsAppAccount(deps, f.owner.id, f.org.id, account.id, {
+      instructions: "# Atendimento\n- Seja breve.",
+    });
+    const ctx = await runBy(f.owner.id);
+    const tools = await createWhatsAppToolSource({ ...deps, minds: { models: f.gateway, machines: null } }).tools(ctx);
+    const numberRules = tools.find((t) => t.name === "whatsapp_number_rules");
+    if (!numberRules) throw new Error("no whatsapp_number_rules");
+    const said = await numberRules.execute(
+      { direction: "Quando perguntarem preço: a partir de R$ 200, o resto com uma pessoa." },
+      ctx,
+    );
+    expect(said.isError).toBeFalsy();
+    expect(said.content).toStartWith('Saved in the instructions of "Comercial" (its direcionamento).');
+    const [row] = await f.db.select().from(schema.whatsappAccounts).where(eq(schema.whatsappAccounts.id, account.id));
+    expect(row?.instructions).toBe(merged);
+    // The AI was given what was there and what was said, never asked to start over.
+    const prompt = String(lastRequest()?.messages[0]?.content);
+    expect(prompt).toContain("- Seja breve.");
+    expect(prompt).toContain("a partir de R$ 200");
+
+    // Someone who doesn't manage connectors: nothing is asked of the AI, nothing changes.
+    const rui = await addMember(f.db, f.org.id, "member", "Rui");
+    await updateWhatsAppAccount(deps, f.owner.id, f.org.id, account.id, { people: [f.owner.id, rui.id] });
+    const calls = f.provider.calls.length;
+    expect((await numberRules.execute({ direction: "Nunca fale de preço." }, await runBy(rui.id))).isError).toBe(true);
+    expect(f.provider.calls.length).toBe(calls);
+
+    // Without the AIs wired, the agent is told to send the whole text.
+    const bare = (await createWhatsAppToolSource(deps).tools(ctx)).find((t) => t.name === "whatsapp_number_rules");
+    expect((await bare?.execute({ direction: "x" }, ctx))?.content).toContain("whole new instructions");
+
+    // The agent that answers the number reads, in its own block, that a direction goes there.
+    const line = await whatsappDirectionLine(f.db, f.org.id, f.agent.id);
+    expect(line).toContain('"Comercial" (+5511911112222)');
+    expect(line).toContain("`whatsapp_number_rules` `direction`");
+    expect(await whatsappDirectionLine(f.db, f.org.id, Bun.randomUUIDv7())).toBeNull();
+    const [run] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, ctx.runId));
+    if (!run) throw new Error("no run");
+    const system = (await buildRunContext(f.db, run, f.agent, { maxMessages: 10, toolsAvailable: true })).system;
+    expect(system.map((b) => b.text).join("\n")).toContain("# Your WhatsApp");
   });
 
   test("a member's first message from their phone: the Doug asks them in the app, and a yes notes it", async () => {

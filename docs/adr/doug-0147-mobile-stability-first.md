@@ -63,3 +63,29 @@ Rules that keep it safe: each animation says `ReduceMotion.Never` to Reanimated 
 itself (`useLightMotion`), so the global `Always` still ends everything else; a loop runs only while `loopRuns` holds,
 which stops it the moment the app is not `active` ("inactive" included, which comes before suspending); nothing in it
 is a blur, a shader, a frame callback or a React render per frame. `apps/mobile/test/calm.test.ts` holds the list.
+
+## Addendum 2026-12-09: opening and closing
+
+The app still read as stiff next to other phone apps: with Reanimated's default at `Always`, everything a tap opens or
+closes (a section, "Hoje", a long message's "Ver mais", a row's details, the list over the composer, the search's
+Cancelar, a row added or removed) appeared and vanished in one frame, and the kit's press (`PressScale`, on every
+button) and the send button jumped to their pressed size and back. The owner asked for the fluid open and close of the
+apps they compare against.
+
+Opening and closing joins light motion, on the same grounds as the entrances: it is one-shot, started by a finger, a
+few hundred milliseconds long, and only opacity, a short rise and the layout's own spring on the UI thread. Nothing in
+it loops, so nothing of it is drawing while the app leaves the screen.
+
+1. **One motion for every open and close.** `useOpenMotion` (`light.ts`) gives `in`, `out`, `rise`, `fromEnd`,
+   `toEnd` and `slide`, or nothing while the system's Reduce Motion is on. What a tap shows fades in for 180 ms; what
+   it hides fades out in 120 ms; what moves or grows to make room glides on one spring close to iOS's own "snappy"
+   (damping 36, stiffness 440, mass 1: a damping ratio of 0.86, settled in about 350 ms). A value a tap turns (a
+   chevron) takes the same spring, `OPEN_SPRING`.
+2. **The press gives under the finger again.** `PressScale` and the send button spring down and back, and the send
+   button turns into stop on a spring, unless the system's Reduce Motion is on.
+3. **Where it runs first.** Grouped lists, the search field, "Hoje", the composer's format bar and hold hint, the
+   mention and channel lists, a long message and an approval's email, a tool call's details, the return line, the
+   connectors' tiles, and the lists of tasks, routines, missions, search and "Novo".
+
+`apps/mobile/test/calm.test.ts` holds the spring's range, the presets' `ReduceMotion.Never`, the press, and a count of
+motion still gated by the theme's still switch (dead under `CALM`) that only goes down.

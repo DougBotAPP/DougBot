@@ -9,6 +9,17 @@ import type { RunBotState } from "../realtime/streams";
 
 export type BotKitState = "ok" | "pensando" | "trabalhando" | "pedindo" | "terminou" | "dormindo";
 
+/** The states an agent's photo is animated in (docs/adr/doug-0167-animated-agent-pictures.md). */
+export type PhotoMoodKey = "idle" | "working" | "waiting" | "sleeping";
+
+/** Which animated photo a face in `estado` shows; the web's twin is `photoMoodOf` in packages/ui's Avatar. */
+export function photoMoodOfState(estado: BotKitState): PhotoMoodKey {
+  if (estado === "trabalhando") return "working";
+  if (estado === "pedindo") return "waiting";
+  if (estado === "dormindo") return "sleeping";
+  return "idle";
+}
+
 /**
  * How long a face holds `terminou` after a run finishes: a hair over the avatar kit's 3.87 s celebration turn
  * (`DONE_TURN_S`) so the turn is never cut short.

@@ -436,6 +436,10 @@
       "mute": "Sourdine",
       "unmute": "Réactiver"
     },
+    "pins": {
+      "moveUp": "Déplacer vers le haut",
+      "moveDown": "Déplacer vers le bas"
+    },
     "firstRunLine": "{{name}} constitue l'équipe · {{done}} sur {{total}}",
     "firstRunLinePersonal": "{{name}} prépare vos agents · {{done}} sur {{total}}",
     "first": {
@@ -562,6 +566,8 @@
     "headerAgent": "{{who}}. Ouvrir le profil",
     "headerChannel": "{{who}}. Options",
     "switchHint": "Maintenez pour changer de conversation",
+    "edgePicker": "Sélecteur d'agents",
+    "edgePickerHint": "Balayez vers le haut ou le bas pour ouvrir la conversation avec un autre agent",
     "switchTitle": "Changer de conversation",
     "switchSearch": "Rechercher des conversations",
     "switchAgents": "Agents",
@@ -1165,6 +1171,9 @@
       "mission_stopped_one": "Mission arrêtée",
       "mission_stopped_many": "Missions arrêtées",
       "mission_stopped_other": "Missions arrêtées",
+      "routine_alert_one": "{{names}} a trouvé quelque chose pour vous",
+      "routine_alert_many": "{{names}} ont trouvé quelque chose pour vous",
+      "routine_alert_other": "{{names}} ont trouvé quelque chose pour vous",
       "routine_finished_one": "Routine terminée",
       "routine_finished_many": "Routines terminées",
       "routine_finished_other": "Routines terminées",
@@ -4147,6 +4156,7 @@
       "calendar": "ta journée",
       "whatsapp": "tes numéros",
       "dashboards": "les chiffres de la semaine",
+      "marketplace": "équipes, bots et skills prêts",
       "media": "images et vidéos",
       "team": "agents et personnes",
       "proposals": "idées des agents",

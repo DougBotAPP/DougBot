@@ -114,6 +114,18 @@ test("GET …/messages?after= pages forward ascending and ?include=cards returns
     json: { body: "attachments", attachments: [fileArt.id] },
   });
   expect(attachedRes.status).toBe(201);
+  // A generated picture's file: its card comes with the generation, as `GET …/artifacts/{id}` gives it (its frame).
+  await t.db.insert(schema.mediaGenerations).values({
+    id: crypto.randomUUID(),
+    orgId,
+    kind: "image",
+    model: "nano-banana-3",
+    prompt: "a hero",
+    credits: 12,
+    status: "succeeded",
+    agentId,
+    artifactId: fileArt.id,
+  });
 
   // Ask agent to create a poll and then trigger an approval card.
   await owner(`${base}/channels/${channelId}/messages`, { json: { body: "@dev make a poll" } });
@@ -127,7 +139,7 @@ test("GET …/messages?after= pages forward ascending and ?include=cards returns
   const body = (await cardsRes.json()) as {
     messages: { id: string }[];
     cards?: {
-      artifacts: { id: string; kind: string }[];
+      artifacts: { id: string; kind: string; generation?: { model: string; credits: number } }[];
       polls: { id: string; votes: unknown[] }[];
       approvals?: { id: string; status: string }[];
     };
@@ -135,6 +147,11 @@ test("GET …/messages?after= pages forward ascending and ?include=cards returns
 
   expect(body.cards).toBeDefined();
   expect(body.cards?.artifacts.some((a) => a.id === fileArt.id && a.kind === "file")).toBe(true);
+  expect(body.cards?.artifacts.find((a) => a.id === fileArt.id)?.generation).toMatchObject({
+    model: "nano-banana-3",
+    credits: 12,
+  });
+  expect(body.cards?.artifacts.find((a) => a.kind === "poll")?.generation).toBeUndefined();
   expect(body.cards?.artifacts.some((a) => a.kind === "poll")).toBe(true);
   expect(body.cards?.polls.length).toBeGreaterThanOrEqual(1);
   expect(body.cards?.approvals?.length).toBeGreaterThanOrEqual(1);

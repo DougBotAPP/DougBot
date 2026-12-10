@@ -96,6 +96,8 @@ export interface MarketplaceBotView {
   sourceAgentId?: string | null;
   /** This workspace's own listing's submission to the Marketplace feed (docs/adr/doug-0151-marketplace-feed.md). */
   feed?: MarketplaceFeedSubmissionView | null;
+  /** This workspace's own listing's public link id, when it has one (doug-0114 addendum 2026-12-10). */
+  shareId?: string | null;
   installCount: number;
   canDelete: boolean;
   createdAt: string | null;
@@ -121,6 +123,8 @@ export interface MarketplaceSkillView {
   canPublishVersion: boolean;
   sourceSkillId?: string | null;
   feed?: MarketplaceFeedSubmissionView | null;
+  /** This workspace's own listing's public link id, when it has one (doug-0114 addendum 2026-12-10). */
+  shareId?: string | null;
   assignedAgentIds: string[];
   installCount: number;
   usedByBots: MarketplaceBotReference[];
@@ -198,6 +202,8 @@ export interface ImportMarketplaceBotInput {
   includeKnowledge?: boolean;
   autoUpdate?: boolean;
   locale?: string | null;
+  /** The listing's public link, when the person adds it from there (doug-0114 addendum 2026-12-10). */
+  shareId?: string;
 }
 
 export interface ImportMarketplaceBotResult {
@@ -215,6 +221,8 @@ export interface ImportMarketplaceSkillInput {
   overwrite?: boolean;
   autoUpdate?: boolean;
   locale?: string | null;
+  /** The listing's public link, when the person adds it from there (doug-0114 addendum 2026-12-10). */
+  shareId?: string;
 }
 
 export interface ImportMarketplaceSkillResult {

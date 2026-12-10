@@ -36,6 +36,7 @@ import { pendingOnAgent } from "@dougbot/client/lib/proposals";
 import { isAuto } from "@dougbot/client/lib/providers";
 import { type RepoChoice, repoChoiceOf, repoListOf, reposText } from "@dougbot/client/lib/repos";
 import { isRightHand, tellsNameStory } from "@dougbot/client/lib/right-hand";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { showsAdvanced } from "@dougbot/client/lib/simple-mode";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import {
@@ -56,6 +57,7 @@ import {
 } from "@dougbot/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useBlocker, useNavigate } from "@tanstack/react-router";
+import type { TFunction } from "i18next";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
@@ -64,6 +66,7 @@ import { audienceValid } from "@/components/AgentAudience";
 import { DEFAULT_KEY, keyOptions, NO_OWNER, usd } from "@/components/AgentFields";
 import { DeleteAgentDialog } from "@/components/DeleteAgentDialog";
 import { LoadingPage } from "@/components/Loading";
+import { useMarketplaceWords } from "@/components/marketplace/words";
 import { useOrg } from "@/components/org-context";
 import { useWidenAsk } from "@/components/ReachLines";
 import { RightHandSettingsSection } from "@/components/RightHandSettings";
@@ -149,16 +152,67 @@ export interface AgentPageProps {
   closeRequest?: number;
 }
 
+function unifiedViewTitle(
+  t: TFunction,
+  rightHand: boolean,
+  view: AgentTab,
+  section: AgentSection | undefined,
+  marketplaceTitle: string,
+): string {
+  if (rightHand) {
+    if (view === "access") return t("agentFront.canUse");
+    if (view === "memory") return t("lab.memory");
+    return t("agentPage.tabs.settings");
+  }
+  switch (view) {
+    case "instructions":
+      return t("lab.agent.instructions");
+    case "memory":
+      return t("lab.memory");
+    case "files":
+      return t("shell.drive");
+    case "access":
+      return t("agentFront.canUse");
+    case "usage":
+      return t("lab.usage");
+    case "activity":
+      return t("agent.viewRuns");
+    case "overview":
+      return t("agentPage.tabs.overview");
+    default: {
+      const sec = section ?? "identity";
+      switch (sec) {
+        case "ronda":
+          return t("ronda.title");
+        case "brakes":
+          return t("brakes.title");
+        case "twins":
+          return t("agentTwins.title");
+        case "media":
+          return t("mediaGen.agent.title");
+        case "marketplace":
+          return marketplaceTitle;
+        default:
+          return t(`agentPage.settings.${sec}`);
+      }
+    }
+  }
+}
+
 /** The agent page: the agent on its sky, tabs, inline editing with one save bar. */
 export function AgentPage(props: AgentPageProps) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const agent = dir.agentById.get(props.agentId);
-  // As it opens (docs/adr/doug-0017-agents-lean.md): who it is, how it is now and its day; Ajustes holds the rest.
-  // With Modo Dev on the right hand keeps its own page; in simple mode it has the mock's profile like every agent
-  // (docs/adr/doug-0055-redesign-vidro.md).
-  const front = props.tab === undefined && (!agent || !isRightHand(agent) || !showsAdvanced(org));
+  const unified = !showsAdvanced(org);
+  const isRight = Boolean(agent && isRightHand(agent));
+  // In unified mode (default), the root panel is LabProfile and legacy `?tab=settings` (without `sec`) or
+  // `?tab=advanced` resolve directly to it instead of a second tabbed screen. With Modo Dev on, the right hand keeps
+  // its own page and agents open on AgentFront until Ajustes is opened.
+  const front =
+    (props.tab === undefined && (!isRight || unified)) ||
+    (unified && !isRight && ((props.tab === "settings" && !props.section) || props.tab === "advanced"));
   // Only the full profile (Ajustes, or the right hand's page with Modo Dev on) edits, so only it asks before closing;
   // every other view here, the agent's lean page and simple profile included, closes on the request.
   const full = Boolean(agent && !dir.loading && seesDetails(agent) && !front);
@@ -232,13 +286,21 @@ function AgentProfile({
       : editsAgent(agent)
         ? "editor"
         : "member";
+  const unified = !showsAdvanced(org);
   // A personal workspace's page (ADR 0159 §3): a shorter bar, the hard parts in Advanced; every address still works.
   const personal = isPersonal(org);
   // The right hand's page (ADR 0137): its settings, what it may use and what it keeps for the viewer. Its
   // instructions are the product's, and it is in no channel and on no computer, so the other tabs have nothing of
   // its own.
   const rightHand = isRightHand(agent);
-  const view = rightHand ? (RIGHT_HAND_TABS.includes(tab) ? tab : "settings") : shownAgentTab(tab, section, personal);
+  const view = rightHand
+    ? RIGHT_HAND_TABS.includes(tab)
+      ? tab
+      : "settings"
+    : unified
+      ? tab
+      : shownAgentTab(tab, section, personal);
+  const marketplace = useMarketplaceWords();
   const models = useModels();
   const detail = useAgentDetail(org.id, agent.id);
   const settings = useSettings(org.id);
@@ -330,7 +392,8 @@ function AgentProfile({
   const ownerFirst = agent.ownerUserId ? (dir.memberById.get(agent.ownerUserId)?.name.split(/\s+/)[0] ?? null) : null;
   const lookText = (l: Look) =>
     [
-      ...(l.shape ? [t(`look.shapes.${l.shape}`)] : []),
+      ...(l.figure ? [t(`look.figures.${l.figure}`)] : l.shape ? [t(`look.shapes.${l.shape}`)] : []),
+      ...(l.material ? [t(`look.materials.${l.material}`)] : []),
       t(`look.colors.${colorKey(l.color)}`),
       t(`look.eyesNames.${l.eyes}`),
       ...(l.accessory !== "none" ? [t(`look.accessories.${l.accessory}`)] : []),
@@ -538,14 +601,14 @@ function AgentProfile({
   useEffect(() => {
     if (section === "brain") setWork("brain");
   }, [section]);
-  // A section in the URL: scroll to it once Configurações shows.
+  // A section in the URL: scroll to it once Configurações shows (Modo Dev tabbed view only).
   useEffect(() => {
-    if ((view !== "settings" && view !== "advanced") || !section) return;
+    if (unified || (view !== "settings" && view !== "advanced") || !section) return;
     const timer = setTimeout(() =>
       document.getElementById(`agp-sec-${section}`)?.scrollIntoView?.({ block: "start", behavior: "smooth" }),
     );
     return () => clearTimeout(timer);
-  }, [view, section]);
+  }, [unified, view, section]);
 
   /* ---------- Saving ---------- */
 
@@ -715,7 +778,10 @@ function AgentProfile({
       const nextSearch = next.search as Record<string, unknown>;
       if (onClose && agentPanelSearch(nextSearch).agent !== agent.id) return true;
       const nextTab = onClose ? agentPanelSearch(nextSearch).agentTab : (nextSearch.tab as string | undefined);
-      return (!rightHand || !showsAdvanced(org)) && !nextTab;
+      const nextSec = onClose ? undefined : (nextSearch.sec as string | undefined);
+      const returnsToFront =
+        !nextTab || (unified && !rightHand && ((nextTab === "settings" && !nextSec) || nextTab === "advanced"));
+      return (!rightHand || unified) && returnsToFront;
     },
     enableBeforeUnload: () => dirtyRef.current,
     withResolver: true,
@@ -831,9 +897,78 @@ function AgentProfile({
     saving,
   };
 
+  const renderFocusedContent = () => {
+    if (rightHand) {
+      if (view === "access") return <AccessTab />;
+      if (view === "memory") return <MemoryTab item={item} />;
+      return <RightHandSettingsSection agent={agent} />;
+    }
+    switch (view) {
+      case "overview":
+        return <OverviewTab />;
+      case "instructions":
+        return <InstructionsTab />;
+      case "access":
+        return <AccessTab part="all" />;
+      case "memory":
+        return <MemoryTab item={item} />;
+      case "files":
+        return <FilesTab />;
+      case "usage":
+        return <UsageTab />;
+      case "activity":
+        return <ActivityTab />;
+      default:
+        return (
+          <SettingsTab
+            part="all"
+            onlySection={section ?? "identity"}
+            section={section}
+            onSection={(sec) => goTo("settings", sec)}
+            onArchive={() => setArchiving(true)}
+            onDelete={() => setDeleting(true)}
+          />
+        );
+    }
+  };
+
   return (
     <AgentEditProvider value={value}>
-      {rightHand ? (
+      {unified ? (
+        <div
+          className={cx("page page--full lab-prof lab-prof--sub", onClose && "lab-prof--panel agp--panel")}
+          data-dirty={dirty || undefined}
+        >
+          <header className="lab-prof__subhead">
+            <Button size="sm" variant="ghost" icon="chevronLeft" onClick={() => onNavigate(undefined)}>
+              {shownName(agent.name)}
+            </Button>
+            <h1 className="lab-prof__subhead-title">
+              {unifiedViewTitle(t, rightHand, view, section, marketplace.publishing.cardTitle)}
+            </h1>
+            {onClose && (
+              <div className="lab-prof__acts">
+                <Button
+                  size="sm"
+                  iconOnly
+                  icon="external"
+                  aria-label={t("agentPage.panel.expand")}
+                  title={t("agentPage.panel.expand")}
+                  onClick={() =>
+                    void navigate({
+                      to: "/org/$orgId/agents/$agentId",
+                      params: { orgId: org.id, agentId: agent.id },
+                      search: { tab, sec: section },
+                    })
+                  }
+                />
+              </div>
+            )}
+          </header>
+          <div className="lab-prof__subbody">{renderFocusedContent()}</div>
+          <SaveBar saving={saving} onSave={() => void save()} onDiscard={discard} onJump={(c) => goTo(c.tab, c.sec)} />
+        </div>
+      ) : rightHand ? (
         <div className="page page--full" data-dirty={dirty || undefined}>
           <PageHeader title={agent.name} meta={t("settings.sectionText.right_hand")} />
           {tellsNameStory(agent) && <p className="page__note">{t("rightHand.profile.nameStory")}</p>}
@@ -965,7 +1100,7 @@ function AgentProfile({
         brainAt={section === "brain" ? brainAt : undefined}
         onClose={() => {
           setWork(null);
-          if (section === "brain") onNavigate(tab);
+          if (section === "brain") onNavigate(unified ? undefined : tab);
         }}
       />
 

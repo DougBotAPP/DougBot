@@ -400,11 +400,15 @@ export const planModelValue = (m: PlanModel): string => m.alias ?? m.id;
 
 /**
  * On a plan whose models have limits of their own (`limitsPerModel`), the model a stored value runs (`planModel`), by
- * whose id its limit is kept; null on any other plan.
+ * whose id its limit is kept; null on any other plan. An OpenCode key (`zen`) has the same rule: Go's 5-hour, weekly
+ * and monthly caps are per model, and the free tier's own cap is the model's too, so one spent model never stops the
+ * account's others (a `big-pickle` at its free limit used to hold a Go model for half an hour).
  */
 export function ownLimitsModel(provider: unknown, value: string | null | undefined): PlanModel | null {
   const plan = planOf(provider);
-  return plan?.limitsPerModel && value ? planModel(plan, value) : null;
+  if (plan?.limitsPerModel && value) return planModel(plan, value);
+  if (provider !== "zen" || !value || isAlias(value) || value.toLowerCase() === "auto") return null;
+  return { id: value, label: value.replace(/^[^/]+\//, "") };
 }
 
 /** How long a model's own limit with no known reset (or no subscription) holds once seen: then a turn asks again. */
@@ -444,9 +448,11 @@ export const PLAN_FORBIDDEN_TEXT = /\bAPI Error:? 403\b/i;
 /**
  * OpenCode Go's 403 when the key's workspace has no active Go subscription: `Account.Disabled`, "An active OpenCode
  * Go subscription is required to use Go models." (its words in public reports, github.com/anomalyco/opencode issues
- * 49768 and 50873, 2026-09). Every model is refused alike, so no setting of one model helps.
+ * 49768 and 50873, 2026-09), and since 2026-12 a 403 `permission_error` "Your OpenCode Go subscription has ended." (read
+ * with a lapsed key on 2026-12-09). Every model is refused alike, so no setting of one model helps.
  */
-export const PLAN_INACTIVE_TEXT = /Account\.Disabled|active (?:OpenCode )?Go subscription/i;
+export const PLAN_INACTIVE_TEXT =
+  /Account\.Disabled|active (?:OpenCode )?Go subscription|Go subscription (?:has )?(?:ended|expired)/i;
 
 /**
  * What "Automático" runs for `value` (an alias, or `auto`) on a plan whose models have limits of their own: the model
@@ -595,6 +601,33 @@ export const OPENCODE_FREE_MODELS: readonly { id: string; label: string }[] = [
 /** A model of OpenCode's free tier by its `provider/model` id: one OpenCode serves (`opencode/`) named `-free`, or listed. */
 export const isOpencodeFreeModel = (id: string) =>
   /^opencode\/[\w.-]+-free$/.test(id) || OPENCODE_FREE_MODELS.some((m) => m.id === id);
+
+/**
+ * The providers an OpenCode key reaches in its CLI: Zen (`opencode/`) and Go (`opencode-go/`). `opencode models` on a
+ * computer also lists every provider its environment or config shows (Cloudflare's, Anthropic's through an env key…),
+ * but a turn on an OpenCode account carries none of those sign-ins (ADR 0041), so such a model only ever answered
+ * "provider authentication required", which read as a sign-in to redo.
+ */
+export const OPENCODE_KEY_PROVIDERS = ["opencode", "opencode-go"] as const;
+
+/** Whether an OpenCode key can think with a `provider/model` id. */
+export const opencodeKeyReaches = (id: string) =>
+  OPENCODE_KEY_PROVIDERS.some((provider) => id.startsWith(`${provider}/`));
+
+/**
+ * The model of an OpenCode key's or free tier's turn when the agent chose none: left to the CLI, OpenCode 2 picked a
+ * model of any provider it lists, one the turn can't reach or one closed in the person's country.
+ */
+export const OPENCODE_DEFAULT_MODEL = "opencode/big-pickle";
+
+/**
+ * "Automático" on an OpenCode Go key: the plan's everyday model (`sonnet`'s), as OpenCode's CLI names Go's models.
+ * The runner reads the key's own usage endpoint to know whether it has Go (`opencodeKeyDefault`), so a Zen-only key
+ * keeps `OPENCODE_DEFAULT_MODEL` and never lands on a Go model its workspace can't run.
+ */
+export const OPENCODE_GO_DEFAULT_MODEL = `opencode-go/${
+  CODING_PLANS.opencode.claudeCode.models.find((m) => "alias" in m && m.alias === "sonnet")?.id ?? "minimax-m3"
+}`;
 
 /**
  * A cheap model that thinks better as OpenCode's CLI session on the agent's computer than through the API

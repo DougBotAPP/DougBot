@@ -118,3 +118,54 @@ export const deleteFolder = (folders: readonly SidebarFolder[], id: string) => f
 /** The category a conversation is in, if any. */
 export const folderOf = (folders: readonly SidebarFolder[], key: string) =>
   folders.find((f) => f.items.includes(key)) ?? null;
+
+/*
+ * The team's sectors in the list (issue #486, docs/adr/doug-0045-simple-mode.md addendum 2026-12-09): a sector is an
+ * agent group (ADR 0083), the same for everyone in the workspace. Each one is a tab over the list, as a category is,
+ * and on Todas the list stands in them, each one closing on its own. An agent put in a sector is in its tab and its
+ * part at once: nobody files it twice.
+ */
+
+/** What the list needs of a sector: its agents, in the workspace's order of sectors. */
+export interface Sector {
+  id: string;
+  name: string;
+  agentIds: readonly string[];
+}
+
+const SECTOR_TAB = "sector:";
+
+/** A sector's tab among the list's tabs: never a category's, whose ids carry no colon. */
+export const sectorTab = (sectorId: string) => `${SECTOR_TAB}${sectorId}`;
+
+/** The sector a tab stands for, or null for Todas, Não lidas and the person's categories. */
+export const sectorOfTab = (tab: string) => (tab.startsWith(SECTOR_TAB) ? tab.slice(SECTOR_TAB.length) : null);
+
+/** The sectors as categories for `chatList`: each holds its agents' conversations, under its tab's id. */
+export const sectorFolders = (sectors: readonly Sector[]): SidebarFolder[] =>
+  sectors.map((s) => ({ id: sectorTab(s.id), name: s.name, items: s.agentIds.map((id) => `a:${id}`) }));
+
+/** The sectors with at least one of `rows` in them, in their order: a sector of nobody the person sees has no tab. */
+export function sectorsWith<S extends Sector>(sectors: readonly S[], rows: readonly Listed[]): S[] {
+  const keys = new Set(rows.map((r) => r.key));
+  return sectors.filter((s) => s.agentIds.some((id) => keys.has(`a:${id}`)));
+}
+
+/**
+ * Todas in its sectors: each sector with its agents' rows in the order they came (the list's, newest first), then
+ * every other conversation (groups, people, the agents of no sector). A sector none of `rows` is in is left out, and an
+ * agent in two sectors shows in the first.
+ */
+export function bySector<S extends Sector, T extends Listed>(
+  rows: readonly T[],
+  sectors: readonly S[],
+): { sectors: { sector: S; rows: T[] }[]; rest: T[] } {
+  const sectorOf = new Map<string, string>();
+  for (const s of sectors) for (const id of s.agentIds) if (!sectorOf.has(`a:${id}`)) sectorOf.set(`a:${id}`, s.id);
+  return {
+    sectors: sectors
+      .map((sector) => ({ sector, rows: rows.filter((r) => sectorOf.get(r.key) === sector.id) }))
+      .filter((s) => s.rows.length > 0),
+    rest: rows.filter((r) => !sectorOf.has(r.key)),
+  };
+}

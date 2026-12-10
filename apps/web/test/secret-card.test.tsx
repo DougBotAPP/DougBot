@@ -91,8 +91,14 @@ describe("secret requests (ADR 0027)", () => {
     const call = state.calls.find((c) => c.method === "secrets.deliver");
     expect(call?.args.slice(0, 2)).toEqual([ORG_ID, secretRequest.id]);
     const box = call?.args[2] as SecretBox;
-    // What went to the server is a box, never the value.
-    expect(JSON.stringify(call?.args)).not.toContain("npm_live_abc123");
+    // What went to the computer is a sealed box (never the plaintext value); the Vault save rides in args[3].
+    expect(JSON.stringify(box)).not.toContain("npm_live_abc123");
+    expect(call?.args[3]).toStrictEqual({
+      value: "npm_live_abc123",
+      scope: "personal",
+      allAgents: false,
+      agentIds: [ADA_ID],
+    });
     const aad = secretAad({ requestId: secretRequest.id, orgId: ORG_ID, name: "NPM_TOKEN", target: { kind: "env" } });
     expect(await openSecret(pair.privateKey, box, aad)).toBe("npm_live_abc123");
 
@@ -121,11 +127,25 @@ describe("secret requests (ADR 0027)", () => {
     await type(within(card).getByLabelText("Senha de shop.example.com"), "hunter2-for-real");
     await click(within(card).getByRole("button", { name: "Enviar" }));
     await afterSealing(() => expect(state.calls.some((c) => c.method === "secrets.deliver")).toBe(true));
-    const box = state.calls.find((c) => c.method === "secrets.deliver")?.args[2] as SecretBox;
+    const call = state.calls.find((c) => c.method === "secrets.deliver");
+    const box = call?.args[2] as SecretBox;
+    expect(JSON.stringify(box)).not.toContain("hunter2-for-real");
     const aad = (target: SecretTarget) =>
       secretAad({ requestId: secretRequest.id, orgId: ORG_ID, name: "SHOP_PASSWORD", target });
     expect(await openSecret(pair.privateKey, box, aad(site))).toBe("hunter2-for-real");
     await expect(openSecret(pair.privateKey, box, aad({ kind: "env" }))).rejects.toThrow();
+
+    // Unchecked "Save to the Vault": zero plaintext anywhere in deliver args.
+    cleanup();
+    const { state: s2 } = await withRequest("u-walter", pair.publicKey, site, "SHOP_PASSWORD_2");
+    const c2 = screen().getByRole("group", { name: "Pedido de segredo de Ada" });
+    await click(within(c2).getByRole("checkbox"));
+    await type(within(c2).getByLabelText("Senha de shop.example.com"), "unchecked-no-vault-value");
+    await click(within(c2).getByRole("button", { name: "Enviar" }));
+    await afterSealing(() => expect(s2.calls.some((c) => c.method === "secrets.deliver")).toBe(true));
+    const call2 = s2.calls.find((c) => c.method === "secrets.deliver");
+    expect(call2?.args[3]).toBeUndefined();
+    expect(JSON.stringify(call2?.args)).not.toContain("unchecked-no-vault-value");
   });
 
   test("someone else sees who was asked, and no field", async () => {

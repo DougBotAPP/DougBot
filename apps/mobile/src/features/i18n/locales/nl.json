@@ -423,6 +423,10 @@
       "mute": "Dempen",
       "unmute": "Ontdempen"
     },
+    "pins": {
+      "moveUp": "Omhoog verplaatsen",
+      "moveDown": "Omlaag verplaatsen"
+    },
     "firstRunLine": "{{name}} zet het team op · {{done}} van {{total}}",
     "firstRunLinePersonal": "{{name}} richt je agents in · {{done}} van {{total}}",
     "first": {
@@ -544,6 +548,8 @@
     "headerAgent": "{{who}}. Open het profiel",
     "headerChannel": "{{who}}. Opties",
     "switchHint": "Ingedrukt houden om van gesprek te wisselen",
+    "edgePicker": "Agentkiezer",
+    "edgePickerHint": "Veeg omhoog of omlaag om het gesprek met een andere agent te openen",
     "switchTitle": "Van gesprek wisselen",
     "switchSearch": "Gesprekken zoeken",
     "switchAgents": "Agents",
@@ -1121,6 +1127,8 @@
       "mission_finished_other": "Missies afgerond",
       "mission_stopped_one": "Missie gestopt",
       "mission_stopped_other": "Missies gestopt",
+      "routine_alert_one": "{{names}} heeft iets voor je gevonden",
+      "routine_alert_other": "{{names}} hebben iets voor je gevonden",
       "routine_finished_one": "Routine klaar",
       "routine_finished_other": "Routines klaar",
       "routine_failed_one": "Routine mislukt",
@@ -4000,6 +4008,7 @@
       "calendar": "jouw dag",
       "whatsapp": "jouw nummers",
       "dashboards": "de cijfers van de week",
+      "marketplace": "kant-en-klare teams, bots en skills",
       "media": "foto's en video's",
       "team": "agents en mensen",
       "proposals": "ideeën van de agents",

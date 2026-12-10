@@ -15,6 +15,11 @@ export function canDrawPortraits(): boolean {
   return drawable;
 }
 
+/** Forgets whether a canvas draws, so a test that gives the DOM one (or takes it away) is asked again. */
+export function resetCanDrawPortraits(): void {
+  drawable = undefined;
+}
+
 /**
  * A person's pixel portrait (ADR 0166), filling its box: the face alone up to
  * 48 px, the whole bust above (`crop` says otherwise). Each cell is a whole

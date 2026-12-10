@@ -42,7 +42,7 @@ export function ErrorScreen({ error }: ErrorComponentProps) {
   return (
     <div className="page page--mid">
       {inDesktopApp() && <DesktopDragStrip />}
-      <header className="page__header">
+      <header className="page__header" data-tauri-drag-region="deep">
         <h1 className="page-title">
           {unreachable
             ? t(back ? "channel.backOnline" : offline ? "empty.offlineTitle" : "empty.unreachableTitle")

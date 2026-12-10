@@ -535,6 +535,8 @@ export interface Instance {
    * (`web_map`), and multi-page crawling (`web_crawl`). Absent or false when disabled or on an older server.
    */
   firecrawlLocal?: boolean;
+  /** Listings here can go to DougBot's shared Marketplace, on every server (doug-0151). Absent: an older server. */
+  marketplaceFeed?: boolean;
   /** This server runs inside a person's own computer, so its agents stop while it sleeps (doug-0154). */
   personalComputer?: boolean;
   /** Where the house's texts stand here. Absent: a server never given them, or an older one. */
@@ -1251,6 +1253,8 @@ export interface Agent {
   appearance?: AgentLookInput;
   /** Its real photo (`/api/app/organizations/{orgId}/agents/{agentId}/photo/{file}`); null: the drawn look (absent from an older server). */
   photo?: string | null;
+  /** Its photo animated, a light GIF per state (docs/adr/doug-0167-animated-agent-pictures.md); null or absent: still. */
+  photoMoods?: PhotoMoods | null;
   /** Who thinks for it (ADR 0032): the brain, a computer brain's model label, its computer (owner and admins). */
   brain?: AgentBrainLine;
   /** A built-in agent the product ships (ADR 0137): `right_hand`, the team's right hand. Null or absent for the others. */
@@ -1422,6 +1426,8 @@ export interface TeamAgent {
   appearance: AgentLookInput | null;
   /** Its real photo (`/api/app/organizations/{orgId}/agents/{agentId}/photo/{file}`); null: the drawn look (absent from an older server). */
   photo?: string | null;
+  /** Its photo animated, a light GIF per state (docs/adr/doug-0167-animated-agent-pictures.md); null or absent: still. */
+  photoMoods?: PhotoMoods | null;
   ownerUserId: string | null;
   /** Responde a: the agent it reports to (absent from an older server). */
   reportsToAgentId?: string | null;
@@ -1572,6 +1578,8 @@ export interface AgentDraft {
   mail?: { accountId: string; address: string; level: "read" | "write"; ownerUserId: string }[];
   /** A routine of its own, created with it. */
   routine?: ProposedRoutine | null;
+  /** The computer it works on: one the person who asked connected themselves, the only one who gives it. */
+  computer?: { machineId: string; name: string; ownerUserId: string } | null;
   ai: SuggestedAi;
 }
 
@@ -1597,6 +1605,8 @@ export interface ProposalApplied {
   channelIds: string[];
   connectionIds: string[];
   mailAccountIds: string[];
+  /** Its computer, when the draft had one (absent on cards from before). */
+  machineIds?: string[];
 }
 
 /** One agent on the right hand's team card (ADR 0137 §10). */
@@ -3894,6 +3904,8 @@ export interface AgentDetail {
   createdAt: string;
   /** Its real photo (`/api/app/organizations/{orgId}/agents/{agentId}/photo/{file}`); null: the drawn look (absent from an older server). */
   photo?: string | null;
+  /** Its photo animated, a light GIF per state (docs/adr/doug-0167-animated-agent-pictures.md); null or absent: still. */
+  photoMoods?: PhotoMoods | null;
   /** Marketplace provenance and safe 3-way sync status (null when authored locally or hidden). */
   marketplace?: MarketplaceOriginView | null;
 }
@@ -4624,6 +4636,8 @@ export interface SecretRequest {
   username?: string | null;
   /** A verification code: how many digits (one box each). Never saved to the Vault. Null or absent otherwise. */
   codeDigits?: number | null;
+  /** Whether the value was saved to the Vault on delivery (ADR 0144). */
+  vaultSaved?: boolean;
 }
 
 /** A secret on an agent's computer, by name (the agent page). */
@@ -5179,6 +5193,8 @@ export interface ArtifactRef {
   /** A picture's size (pixels), when the server knew it: its card has its box before the file's details load. */
   width?: number;
   height?: number;
+  /** A generated picture or video: how it was made, for its frame (`generationLookOf`, ADR doug-0011). */
+  generation?: unknown;
 }
 
 /** Card, file-detail, and approval payloads returned alongside messages with `?include=cards` (ADR 0268). */
@@ -6591,6 +6607,8 @@ export interface DesktopRelease {
   version: string;
   /** Download link (`/api/desktop/download/{version}/{file}`), relative or absolute. */
   url: string;
+  /** The link with no version (`/api/desktop/download/latest?…`): the newest build when it is opened. Older servers have none. */
+  latestUrl?: string | null;
   sha256: string;
   notes?: string | null;
   publishedAt: string;
@@ -6598,7 +6616,7 @@ export interface DesktopRelease {
   /** Bytes, when the server knows it. */
   size?: number | null;
   /** Linux only: the AppImage, for a distribution that takes no deb (it runs as it is and updates itself). */
-  appImage?: { url: string; sha256: string } | null;
+  appImage?: { url: string; sha256: string; latestUrl?: string | null } | null;
   /** Mac only: the last build that opens below macOS 13 (the newest needs 13). */
   legacy?: { version: string; url: string; sha256: string } | null;
 }
@@ -8317,6 +8335,7 @@ export type NotificationKind =
   | "mission_stopped"
   /** ADR 0053: the agent told people what a routine found. Opens its message (`source.channelId`, `messageId`). */
   | "routine_finished"
+  | "routine_alert"
   /** A routine's failure streak began (one per streak; the next good run resolves it). Opens it in Rotinas. */
   | "routine_failed"
   /** ADR 0097: an agent's run in a conversation failed for good (`latest.reason` coded). Opens that conversation. */
@@ -8650,6 +8669,8 @@ export interface NotificationLatest {
   /** A body the server wrote: `text` in the reader's language by `latestText`. */
   meta?: PreviewMeta;
   /** Issue title, the approval's action title, the topic's question. */
+  /** `routine_alert`: when what the routine found must be dealt with (ISO 8601), only when it has a deadline. */
+  dueAt?: string;
   title?: string;
   /** Reactions: distinct emojis (≤ 5) and my message's snippet. */
   emojis?: string[];
@@ -9192,6 +9213,9 @@ export interface WaitingItem {
   source: NotificationSource;
   /** What is asked, in one line. */
   question: string;
+  /** `routine_alert` (doug-0165): why it matters, in the agent's words, and its deadline when it has one. */
+  detail?: string;
+  dueAt?: string;
   since: string;
 }
 
@@ -10945,6 +10969,8 @@ export interface PlanCard extends PortalCard {
   postOn: string | null;
   /** The post at the portal, once it was sent. */
   link: string | null;
+  /** Confirmed live in portal.items() with uploaded media files. */
+  portalVerified?: boolean;
 }
 
 /** A client's strategic schedule (`GET …/portal/clients/{client}/plan`). */
@@ -11473,4 +11499,36 @@ export interface IntegrationAppSecrets {
   app: IntegrationApp;
   token?: string;
   webhookSecret?: string | null;
+}
+
+/** The states an agent's photo is animated in (docs/adr/doug-0167-animated-agent-pictures.md). */
+export type PhotoMood = "idle" | "working" | "waiting" | "sleeping";
+/** Each state's GIF address, served like the photo. */
+export type PhotoMoods = Partial<Record<PhotoMood, string>>;
+
+/** A portrait's look; the rest comes from the agent's name and role (doug-0167). */
+export type PortraitStyle = "realistic" | "animated" | "bot" | "pixel";
+
+/** A picture made for an agent: a portrait in a look (Muse Images 1.0) or its photo animated in one state. */
+export interface AgentPicture {
+  id: string;
+  kind: "portrait" | "mood";
+  mood: PhotoMood | null;
+  style: PortraitStyle | null;
+  credits: number;
+  status: "running" | "succeeded" | "failed";
+  error: string | null;
+  url: string | null;
+  createdAt: string;
+}
+
+/** The agent's picture studio: prices, the portraits to pick from and each state's latest clip. */
+export interface AgentPictureStudio {
+  available: boolean;
+  portraitCredits: number | null;
+  mood: { credits: number; seconds: number } | null;
+  /** A person's own file for a state: stills always, GIFs and videos where the server makes GIFs. */
+  upload: { moving: boolean; maxBytes: number };
+  portraits: AgentPicture[];
+  moods: Partial<Record<PhotoMood, AgentPicture>>;
 }

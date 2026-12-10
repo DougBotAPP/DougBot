@@ -254,7 +254,7 @@ th.pu-num .pu-sort {
   right: 0;
   top: 0;
   bottom: 0;
-  transform: none;
+  --ac-dialog-place: translate(0, 0);
   width: min(480px, 100%);
   max-height: none;
   height: 100dvh;

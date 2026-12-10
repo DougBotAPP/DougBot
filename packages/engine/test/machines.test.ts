@@ -47,11 +47,13 @@ import {
   SERVER_STOP_TASK_GRACE_MS,
   type SecretRequestView,
   secretSite,
+  setAgentAppearance,
   setAgentCoAuthor,
   setAgentComputerTarget,
   setMyLocale,
   TASK_OFFLINE_GRACE_MS,
   type ToolContext,
+  updateAgent,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
 import { type FakeRunnerOptions, fakeRunner, pairMachine, RUNNER } from "./machine-fixtures";
@@ -1029,6 +1031,18 @@ describe("hub", () => {
     await expect(hub.call(paired.machineId, { op: "list", path: "", depth: 1 })).rejects.toThrow(MachineOfflineError);
   });
 
+  test("welcome names the runner bundle the server hands out (docs/adr/doug-0164-runner-updates-itself.md)", async () => {
+    f = await setup({ machines: true });
+    const sha256 = "a".repeat(64);
+    const hub = createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId: "replica-u", runnerSha256: sha256 });
+    hubs.push(hub);
+    const paired = await pair();
+    const runner = fakeRunner(hub);
+    await runner.hello(paired.token);
+    expect(runner.sent[0]).toMatchObject({ type: "welcome", runner: { sha256 } });
+    await runner.disconnect();
+  });
+
   test("requests, live output, cancel, errors; a second runner replaces the first; delete closes it", async () => {
     f = await setup({ machines: true });
     const hub = f.machineHub as MachineHub;
@@ -1105,6 +1119,44 @@ describe("hub", () => {
 
     await runner.disconnect();
     await expect(hubB.call(paired.machineId, { op: "list", path: "", depth: 1 })).rejects.toThrow(MachineOfflineError);
+  });
+
+  test("docs/adr/doug-0152-cli-mcps.md: a CLI server's values reach the computer, never a `machine_rpc` row", async () => {
+    f = await setup({ machines: true });
+    const hubA = f.machineHub as MachineHub;
+    const hubB = createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId: "replica-b", rpcPollMs: 20 });
+    hubs.push(hubB);
+    const paired = await pair();
+    const runner = fakeRunner(hubA);
+    await runner.hello(paired.token);
+    const reply = await hubB.call(paired.machineId, {
+      op: "cli_mcp.add",
+      name: "web",
+      engines: ["claude"],
+      transport: "http",
+      url: "https://web.dev/mcp?key=q-secret-1",
+      headers: { Authorization: "Bearer hdr-secret-1" },
+    });
+    expect(reply.results).toEqual([{ engine: "claude", ok: true }]);
+    await hubB.call(paired.machineId, {
+      op: "cli_mcp.add",
+      name: "fs",
+      engines: ["codex"],
+      transport: "stdio",
+      command: "npx",
+      args: ["--token", "arg-secret-1"],
+      env: { FS_TOKEN: "env-secret-1" },
+    });
+    // The computer got every value.
+    const asked = JSON.stringify(runner.sent.filter((s) => s.type === "request" && s.op === "cli_mcp.add"));
+    for (const secret of ["q-secret-1", "hdr-secret-1", "arg-secret-1", "env-secret-1"])
+      expect(asked).toContain(secret);
+    // The rows keep the names only.
+    const rows = JSON.stringify(await f.db.select().from(schema.machineRpc));
+    for (const secret of ["q-secret-1", "hdr-secret-1", "arg-secret-1", "env-secret-1"])
+      expect(rows).not.toContain(secret);
+    expect(rows).toContain("https://web.dev/mcp");
+    expect(rows).toContain("FS_TOKEN");
   });
 
   test("a row left online by a replica that died is offline once stale", async () => {
@@ -2400,6 +2452,41 @@ test("the start-page language follows the responsible person and changes reach t
   expect((await machineAgents(f.db, f.org.id, paired.machineId)).find((a) => a.id === agent.id)?.locale).toBe("ja");
   await setMyLocale(f.db, f.owner.id, "en", false, f.pubsub);
   expect((await machineAgents(f.db, f.org.id, paired.machineId)).find((a) => a.id === agent.id)?.locale).toBe("en");
+});
+
+test("the runner hears what draws the agent's bot on its desktop's wallpaper: its look with its form, its role (doug-0163)", async () => {
+  f = await setup({ machines: true });
+  const paired = await pair();
+  const agent = await createAgent(
+    f.db,
+    f.owner.id,
+    f.org.id,
+    { name: "Ada", handle: "ada-wall", role: "Atendimento" },
+    { model: "claude-sonnet-5-5" },
+  );
+  await setAgentComputerTarget(deps(), f.owner.id, f.org.id, agent.id, paired.machineId);
+  const listed = async () => (await machineAgents(f.db, f.org.id, paired.machineId)).find((a) => a.id === agent.id);
+  expect((await listed())?.role).toBe("Atendimento");
+  expect((await listed())?.rightHand).toBeUndefined();
+  await setAgentAppearance(f.db, f.owner.id, f.org.id, agent.id, {
+    color: "#ff5a8a",
+    eyes: "wide",
+    accessory: "tie",
+    shape: "hexagono",
+  });
+  expect((await listed())?.look).toEqual({ color: "#ff5a8a", eyes: "wide", accessory: "tie", shape: "hexagono" });
+  // A new role is news to the computer, as a new name is.
+  let relevant = false;
+  await updateAgent(
+    f.db,
+    f.owner.id,
+    f.org.id,
+    agent.id,
+    { role: "Vendas" },
+    { onResult: (r) => (relevant = r.machineRelevant) },
+  );
+  expect(relevant).toBe(true);
+  expect((await listed())?.role).toBe("Vendas");
 });
 
 test("an agent whose brain's shell runs in its CLI's own sandbox has no containers service (ADR 0169)", async () => {

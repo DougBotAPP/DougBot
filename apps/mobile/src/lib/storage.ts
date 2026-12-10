@@ -160,6 +160,11 @@ export const STORED = {
   myPhone: "my-phone",
   /** The Threads tab's sections the person collapsed (JSON list). */
   threadsCollapsed: "threads-collapsed",
+  /**
+   * Conversas' parts by sector (and "Outras conversas") the person closed, or opened where they start closed (JSON
+   * list: `group:<id>`, `+group:<id>`, `lab:rest`; features/chats/sectors.ts).
+   */
+  sectorParts: "sector-parts",
   /** Agentes' groups the person collapsed, in every workspace (JSON list of group ids). */
   agentGroupsCollapsed: "agent-groups-collapsed",
   /** The agent profile's tab last chosen (Hoje, Acesso, Memória): every profile opens on it (features/agents). */

@@ -16,6 +16,8 @@ import {
   type ToolContext,
   type WebTaskDeps,
 } from "../src";
+import { browserSurface } from "../src/browser/surface";
+import { MissingCredentialError } from "../src/errors";
 import { type Fixture, setup } from "./fixtures";
 
 /** The Doug's `web_task` (docs/adr/doug-0062-doug-server-browser.md): a navigator plans, the screen layer runs. */
@@ -262,4 +264,71 @@ test("a page that hides orders from the navigator: the Doug's result names its s
   const out = await tool?.execute({ task: "Look at the page" }, ctx);
   expect(out?.data).toMatchObject({ hiddenInstructions: { host: "shop.test" } });
   expect(nav.calls[0]?.prompt).toContain("[marker removed]");
+});
+
+test("the navigator runs on a place another tool gives, any agent, and names it in the answer", async () => {
+  f = await setup();
+  const shop = fakeShop();
+  const nav = fakeNavigator(['{"steps":[{"do":"click","target":"e1"}]}', '{"done":"The blue mug costs R$ 10,00."}']);
+  const src = source({ gateway: nav.gateway });
+  const ctx = await runOf(f.agent.id);
+  let looked = 0;
+  const out = await src.navigator.run(
+    ctx,
+    { task: "Find the blue mug's price", url: "https://shop.test/", contact: null },
+    {
+      surface: (onLook) =>
+        browserSurface({
+          link: shop.link,
+          onLook: (o) => {
+            looked++;
+            onLook(o);
+          },
+        }),
+      scope: "person:test",
+      where: "the person's browser",
+      dismiss: false,
+    },
+  );
+  expect(out.content).toContain("R$ 10,00");
+  expect(out.content).toContain("in the person's browser");
+  expect(shop.commands).toContain("click @e1");
+  expect(looked).toBeGreaterThan(0);
+  expect(await src.navigator.ready(f.org.id)).toBe(true);
+});
+
+test("an address the workspace's domain policy refuses is never opened, whatever the navigator plans", async () => {
+  const lodi = await doug();
+  await f.db
+    .insert(schema.organizationSettings)
+    .values({ orgId: f.org.id, guardrails: { domains: { mode: "allowlist", list: ["shop.test"] } } })
+    .onConflictDoUpdate({
+      target: schema.organizationSettings.orgId,
+      set: { guardrails: { domains: { mode: "allowlist", list: ["shop.test"] } } },
+    });
+  const shop = fakeShop();
+  const nav = fakeNavigator(['{"steps":[{"do":"open","url":"https://blocked.test/form"}]}', '{"stuck":"blocked"}']);
+  const src = source({ gateway: nav.gateway, serverBrowser: { link: () => shop.link } });
+  const ctx = await runOf(lodi.id);
+  const [tool] = await src.tools(ctx);
+  await tool?.execute({ task: "Fill the form on blocked.test" }, ctx);
+  expect(shop.commands.some((c) => c.includes("blocked.test"))).toBe(false);
+  expect(nav.calls[1]?.prompt).toContain("domain policy doesn't allow blocked.test");
+});
+
+test("a model with no key here hands the turn to the next one, without resting it", async () => {
+  const lodi = await doug();
+  const shop = fakeShop();
+  const nav = fakeNavigator([new MissingCredentialError("no Inception key"), '{"done":"nothing to do"}']);
+  const src = createWebTaskToolSource({
+    judge: noJudge,
+    models: ["mercury-3", "openai/gpt-oss-120b"],
+    gateway: nav.gateway,
+    serverBrowser: { link: () => shop.link },
+  });
+  const ctx = await runOf(lodi.id);
+  const [tool] = await src.tools(ctx);
+  const out = await tool?.execute({ task: "Say hi" }, ctx);
+  expect(out?.content).toContain("nothing to do");
+  expect(nav.calls.map((c) => c.model)).toEqual(["mercury-3", "openai/gpt-oss-120b"]);
 });

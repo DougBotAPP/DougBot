@@ -1,9 +1,10 @@
 import { bareJid, WHATSAPP_POLL_OPTIONS_MAX, type WhatsAppMessage } from "@dougbot/adapters";
 import { and, desc, eq, inArray, isNotNull, lt, ne, or, schema, sql } from "@dougbot/db";
+import { getAgent } from "../agents";
 import { type ArtifactDeps, createFileArtifact, fileForModel } from "../artifacts";
 import { runPerson } from "../authority";
 import { oneOffTaskOf } from "../once-tasks";
-import { listMembers } from "../organizations";
+import { listMembers, requirePermission } from "../organizations";
 import { actingRoutineOfCall } from "../requester";
 import { stepOutcomeOf } from "../step-outcome";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
@@ -17,12 +18,13 @@ import {
   type WhatsAppAccountRow,
   type WhatsAppDeps,
 } from "./accounts";
-import { setWhatsAppChatAgent, whatsappAgentState } from "./agent";
+import { setWhatsAppChatAgent, type WhatsAppAgentDeps, whatsappAgentState } from "./agent";
 import { setWhatsAppContact } from "./contacts";
 import { deliverWhatsAppText, WHATSAPP_TEXT_MAX, whatsappJidOf } from "./conversations";
 import { fetchWhatsAppFile, sendWhatsAppArtifact, WHATSAPP_FILE_KINDS, whatsappFileName } from "./files";
 import { getWhatsAppGroupConfig, normalizeGroupSenderJid, readGroupInfo, setWhatsAppGroupConfig } from "./groups";
 import { storeWhatsAppMessage } from "./inbound";
+import { mergeWhatsAppDirection } from "./instructions";
 import { makeWhatsAppLinkCode, WHATSAPP_LINK_CODE_MINUTES } from "./link-me";
 import { whatsappSendCard } from "./send-card";
 
@@ -40,6 +42,11 @@ export type WhatsAppToolDeps = WhatsAppDeps & {
    * `number=handle` keeps that number's new conversations to that one agent; a bare number, to any agent that sees it.
    */
   newChatsFrom?: string[];
+  /**
+   * The AIs that merge a direction told in a chat into a number's instructions (`whatsapp_number_rules` `direction`),
+   * as the app's "new direction" does. Absent: the agent sends the whole instructions.
+   */
+  minds?: Pick<WhatsAppAgentDeps, "models" | "machines">;
 };
 
 /**
@@ -1045,13 +1052,18 @@ function numberRulesTool(deps: WhatsAppToolDeps): ToolDefinition {
   return {
     name: "whatsapp_number_rules",
     description:
-      "Read or change how the agent behaves on a WhatsApp number, when the person you work for asks: its instructions (the whole text: read first, then send it back changed), whether its agent answers, whether it answers by itself or only suggests, whether team members who write to it talk with the Doug, and how long it stays quiet after a person writes from the phone. With nothing to change, it reads them. Only someone who manages connectors changes them.",
+      "Read or change how the agent behaves on a WhatsApp number (its instructions, the direcionamento its agent follows there). When the person you work for tells you, in any chat, how to act on WhatsApp (what to answer the people who write, tone, prices, what never to say, when to hand a conversation to a person), save it at once as `direction`, summarized in their language: it is merged into the number's instructions, keeping the rest, and saved. `instructions` replaces the whole text instead (read first). It also sets whether its agent answers, whether it answers by itself or only suggests, whether team members who write to it talk with the Doug, and how long it stays quiet after a person writes from the phone. With nothing to change, it reads them. Only someone who manages connectors changes them.",
     scope: "",
     inputSchema: {
       type: "object",
       properties: {
         number: { type: "string", description: "The number's label or phone; with one number, nothing." },
-        instructions: { type: "string", description: "The number's whole new instructions." },
+        direction: {
+          type: "string",
+          description:
+            "A new direction for the number, summarized from what the person said: merged into its instructions.",
+        },
+        instructions: { type: "string", description: "The number's whole new instructions (replaces them)." },
         agentOn: { type: "boolean", description: "Whether its agent answers on it." },
         mode: {
           type: "string",
@@ -1075,8 +1087,27 @@ function numberRulesTool(deps: WhatsAppToolDeps): ToolDefinition {
           };
         }
         let account = picked[0] as WhatsAppAccountRow;
+        const direction = str(input.direction);
+        let merged: string | null = null;
+        if (direction && typeof input.instructions !== "string") {
+          if (!deps.minds) {
+            return {
+              content: "Send the number's whole new instructions in `instructions` (read them first).",
+              isError: true,
+            };
+          }
+          // Who may change the number is checked before its AI is asked (`updateWhatsAppAccount` checks it again).
+          await requirePermission(ctx.db, person, ctx.orgId, "manage_connectors");
+          const agent = await getAgent(ctx.db, ctx.orgId, account.agentId ?? ctx.agentId);
+          if (!agent) return { content: "The number's agent wasn't found.", isError: true };
+          merged = await mergeWhatsAppDirection(
+            { db: ctx.db, ...deps.minds },
+            { row: account, agent, current: account.instructions, direction },
+          );
+        }
+        const instructions = typeof input.instructions === "string" ? input.instructions : merged;
         const patch = {
-          ...(typeof input.instructions === "string" ? { instructions: input.instructions } : {}),
+          ...(instructions !== null ? { instructions } : {}),
           ...(typeof input.agentOn === "boolean" ? { agentOn: input.agentOn } : {}),
           ...(input.mode === "auto" || input.mode === "suggest" ? { agentMode: input.mode as "auto" | "suggest" } : {}),
           ...(typeof input.teamDoug === "boolean" ? { teamDoug: input.teamDoug } : {}),
@@ -1092,6 +1123,11 @@ function numberRulesTool(deps: WhatsAppToolDeps): ToolDefinition {
           if (row) account = row;
         }
         const lines = [
+          ...(merged !== null
+            ? [
+                `Saved in the instructions of "${account.label}" (its direcionamento). Tell the person in one short line, in their words, what the agent will do there now.`,
+              ]
+            : []),
           `${changed ? "Changed. Now, on" : "On"} "${account.label}"${account.phone ? ` (+${account.phone})` : ""}:`,
           `- its agent answers: ${account.agentOn && account.agentId ? "yes" : "no"}`,
           `- mode: ${account.agentMode === "suggest" ? "suggests, a person sends" : "answers by itself"}`,

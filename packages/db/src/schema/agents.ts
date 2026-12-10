@@ -46,6 +46,12 @@ export interface StoredEndpoint {
  * What an agent was before it moved onto the lab path (docs/adr/doug-0109-cheap-models-lab-path.md), to put it back:
  * its computer brain's model and account (null: it was on the API) and whether it was a CLI session.
  */
+/** An agent's standing goal (docs/adr/doug-0162-agent-goal.md): the end, and one to three checks on the result. */
+export interface AgentGoal {
+  goal: string;
+  doneWhen: string[];
+}
+
 export interface LabFrom {
   brain: string;
   brainModel: string | null;
@@ -236,12 +242,25 @@ export const agents = pgTable(
      */
     mergeRepos: jsonb().$type<string[]>().notNull().default([]),
     /** Its look in the app (color, eyes, accessory from a fixed allow-list). Null = the default look. */
-    appearance: jsonb().$type<{ color: string; eyes: string; accessory: string }>(),
+    appearance: jsonb().$type<{
+      color: string;
+      eyes: string;
+      accessory: string;
+      shape?: string;
+      figure?: string;
+      material?: string;
+    }>(),
     /**
      * Its real photo (`/api/app/organizations/{orgId}/agents/{agentId}/photo/{hash}.{ext}`), like a person's; null: the drawn
      * look. A column of this instance's own (`EXTRA_COLUMNS`), outside the numbered migrations.
      */
     photo: text(),
+    /**
+     * Its photo animated, one light GIF per state (docs/adr/doug-0167-animated-agent-pictures.md): `idle`, `working`,
+     * `waiting`, `sleeping`, each an address beside the photo's (`…/photo/{hash}.gif`). Made from `photo`, so a new photo
+     * clears them. Null: the still photo in every state. Created by `EXTRA_COLUMNS`.
+     */
+    photoMoods: jsonb().$type<Partial<Record<"idle" | "working" | "waiting" | "sleeping", string>>>(),
     /**
      * The setup checklist at the top of its chat (ADR 0155 §2): the ready-made role it started from (null: from
      * scratch or made elsewhere) and the steps a person confirmed. Null = made before the checklist: none shows.
@@ -352,6 +371,12 @@ export const agents = pgTable(
      * there. Cleared when someone turns the lab path on for it. Created by `EXTRA_COLUMNS`.
      */
     labOptout: boolean().notNull().default(false),
+    /**
+     * What the agent is for and how anyone would know its work is done (docs/adr/doug-0162-agent-goal.md): inferred
+     * by whoever proposed it from what the person said, never asked of them. Read in every run (`agentGoalBlock`).
+     * Null: an agent made before, or by hand. Created by `EXTRA_COLUMNS`.
+     */
+    goal: jsonb().$type<AgentGoal>(),
     /** How hard its computer brain thinks (`low`…`max`, ADR 0041); null = the CLI's default. */
     brainEffort: text(),
     /**

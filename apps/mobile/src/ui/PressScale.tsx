@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Platform, Pressable, type PressableProps, type StyleProp, StyleSheet, type ViewStyle } from "react-native";
+import { Pressable, type PressableProps, type StyleProp, StyleSheet, type ViewStyle } from "react-native";
 import Animated, {
   type AnimatedStyle,
   ReduceMotion,
@@ -36,11 +36,10 @@ export interface PressScaleProps extends Omit<PressableProps, "style" | "childre
 }
 
 /**
- * The design system's tactile press: a spring down on press in and back on release (no spring with
- * reduced motion), with a light haptic. Everything pressable in src/ui uses it. A glass card inside brightens its rim
- * as it goes down (`PressDepth`, docs/adr/doug-0060-animations.md). On Android the spring runs even while the app
- * keeps still (`CALM`), unless the system's Reduce Motion is on: a press that snaps there reads as no press at all
- * (docs/adr/doug-0162-android-native-speed-gestures-glass.md).
+ * The design system's tactile press: a spring down on press in and back on release (no spring with the system's
+ * Reduce Motion), with a light haptic. It is light motion (docs/adr/doug-0147-mobile-stability-first.md, addendum
+ * 2026-12-09): one-shot, a transform on the UI thread, started by the finger, so it runs while the app keeps still. Everything pressable in src/ui uses it. A glass card inside brightens its rim
+ * as it goes down (`PressDepth`, docs/adr/doug-0060-animations.md).
  */
 export function PressScale({
   to = 0.97,
@@ -55,9 +54,9 @@ export function PressScale({
   disabled,
   ...rest
 }: PressScaleProps) {
-  const { motion, reducedMotion } = useTheme();
-  const lightMotion = useLightMotion();
-  const tactile = Platform.OS === "android" && lightMotion;
+  const { motion } = useTheme();
+  const light = useLightMotion();
+  const spring = { ...motion.press, reduceMotion: ReduceMotion.Never };
   const k = useSharedValue(0);
   const animated = useAnimatedStyle(() => ({
     transform: [{ scale: 1 - (1 - to) * k.value }, { translateY: sink ? 0.5 * k.value : 0 }],
@@ -70,20 +69,12 @@ export function PressScale({
           disabled={disabled}
           style={[fill ? styles.fill : undefined, contentStyle]}
           onPressIn={(e) => {
-            k.value = tactile
-              ? withSpring(1, { ...motion.press, mass: 1, reduceMotion: ReduceMotion.Never })
-              : reducedMotion
-                ? withTiming(1, { duration: 0 })
-                : withSpring(1, motion.press);
+            k.value = light ? withSpring(1, spring) : withTiming(1, { duration: 0 });
             if (haptic && !disabled) haptics.light();
             onPressIn?.(e);
           }}
           onPressOut={(e) => {
-            k.value = tactile
-              ? withSpring(0, { ...motion.press, mass: 1, reduceMotion: ReduceMotion.Never })
-              : reducedMotion
-                ? withTiming(0, { duration: 0 })
-                : withSpring(0, motion.press);
+            k.value = light ? withSpring(0, spring) : withTiming(0, { duration: 0 });
             onPressOut?.(e);
           }}
         >

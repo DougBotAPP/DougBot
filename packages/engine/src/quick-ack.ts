@@ -4,7 +4,8 @@ import type { Judge } from "./judge";
 /**
  * The first words of an agent (docs/adr/doug-0037-conversation-pace.md): a person who asks for work hears a short line
  * from the agent in about a second, before any context or model call, and its answer then comes as the result itself.
- * A calibrated judge (Jev) decides, beside the run's start; the line is picked from a fixed list, no model writes it.
+ * A calibrated judge (Jev) decides, beside the run's start; the line is picked from fixed lists by what the message asks
+ * (`ackKind`), no model writes it.
  * Small talk ("oi", "valeu", "ok") never gets one: its answer is already quick.
  */
 
@@ -73,29 +74,385 @@ export function acceptedProposal(message: string, recent: readonly string[]): st
   return `The person answered "${message.trim()}" to the agent's proposal, so the work is what it proposed: ${proposal}`;
 }
 
-const LINES: Record<"pt" | "en", readonly string[]> = {
-  pt: [
-    "Deixa comigo.",
-    "Já vejo isso.",
-    "Vou olhar aqui.",
-    "Certo, já começo.",
-    "Fechado, já cuido disso.",
-    "Bora, já faço.",
-    "Deixa eu ver.",
-    "Pode deixar.",
-    "Entendi, vou atrás.",
-    "Já estou vendo.",
+/**
+ * What a message asks for, read in code from its words, so the first line fits it: "onde eu pego a chave?" hears "Vou
+ * ver onde fica isso.", never "Bora, já faço.". Questions that open the message (where, how, give me, tell me, a
+ * question word) decide first; otherwise the request's earliest verb does; a "?" left over is a question.
+ */
+export type AckKind =
+  | "where"
+  | "how"
+  | "question"
+  | "bring"
+  | "look"
+  | "find"
+  | "fix"
+  | "make"
+  | "change"
+  | "send"
+  | "read"
+  | "general";
+
+/** A word or words alone, never a piece of a longer word; letters with accents count as letters. */
+const word = (alternatives: string) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${alternatives})(?![\\p{L}\\p{N}])`, "iu");
+const opening = (alternatives: string) => new RegExp(`^(?:${alternatives})(?![\\p{L}\\p{N}])`, "iu");
+
+/** Greetings, "por favor" and "você pode": words in front of the request, dropped until none is left. */
+const LEAD_INS = [
+  /^(?:por favor|pfvr?|pf|pls|plz|please|ei|ô|oi|ol[aá]|opa|hey|hi|hello|bom dia|boa tarde|boa noite|ent[aã]o|e a[ií]|eai|cara|mano|amigo|ok|okay|beleza|blz|agora|tamb[eé]m|ah|a[ií]|e|and|so|also)(?:[\s,!.:;-]+|$)/iu,
+  /^(?:voc[eê]|vc|tu|you)\s+/iu,
+  /^(?:pode|poderia|podia|consegue|conseguiria|daria pra|d[aá] pra|tem como|sabe|saberia|preciso que|quero que|gostaria que|queria que|me ajuda a|me ajude a|can you|could you|would you|will you|can u|i need you to|i want you to)\s+/iu,
+];
+
+const WHERE = opening("onde|aonde|d[eê] onde|em que lugar|where");
+const HOW = opening("como|how");
+/** "Como tá o pedido?" asks how a thing is, not how to do it. */
+const HOW_IS =
+  /^(?:como|how)\s+(?:t[aá]|est[aá]|est[aã]o|anda|andam|ficou|ficaram|foi|vai|v[aã]o|is|are|was|were|did)(?![\p{L}])/iu;
+const EXPLAIN = opening(
+  "(?:me )?(?:explica|explique|explicar|ensina|ensine|ensinar)|explain|teach me|walk me through|show me how",
+);
+const BRING = opening(
+  "me (?:manda|mande|mandar|passa|passe|passar|envia|envie|enviar|d[aá]|dar|traz|traga|trazer|mostra|mostre|mostrar|arranja|consegue|consiga)|(?:send|give|get|show|bring) me",
+);
+const TELL = opening(
+  "me (?:diz|diga|dizer|fala|fale|falar|conta|conte|contar|responde|responda|lembra)|tell me|let me know",
+);
+const QUESTION = opening(
+  "qual|quais|quanto|quantos|quantas|quando|quem|por ?qu[eê]|pq|o que|oq|oque|ser[aá]|tem|existe|h[aá]|est[aá]|t[aá]|what|what's|which|when|who|why|is|are|do|does|did|has|have|should|can i|is there",
+);
+
+/** The request's verbs; the one that comes first in the message says what it asks. */
+const VERBS: readonly (readonly [AckKind, RegExp])[] = [
+  [
+    "fix",
+    word(
+      "corrig(?:e|ir)|corrija|consert(?:a|e|ar)|resolv(?:e|a|er)|erros?|bugs?|quebr(?:ou|ado|ada)|trav(?:ou|ado|ada|ando)|ca[ií]u|falh(?:ou|ando|a)|n[aã]o (?:t[aá] |est[aá] )?(?:funciona|funcionando|abre|carrega|entra)|fix|errors?|broken|crash(?:ed|es|ing)?|failing|fails|not working|doesn'?t work|won'?t (?:load|open|work)",
+    ),
   ],
-  en: [
-    "On it.",
-    "Let me check.",
-    "Looking into it.",
-    "Got it, starting now.",
-    "Sure, on it.",
-    "Let me take a look.",
-    "Leave it with me.",
-    "Checking now.",
+  [
+    "read",
+    word(
+      "fa(?:z|zer|ça|ca) (?:um |uma )?(?:resumo|an[aá]lise|leitura)|resum(?:e|a|ir|o)|analis(?:a|e|ar)|compar(?:a|e|ar)|l[eê]|leia|ler|avali(?:a|e|ar)|transcrev(?:e|a|er)|lida|summari[sz]e|analy[sz]e|compare|read|transcribe|go through",
+    ),
   ],
+  [
+    "find",
+    word(
+      "fa(?:z|zer|ça|ca) (?:uma )?(?:pesquisa|busca)|procur(?:a|e|ar)|busc(?:a|ar)|busque|pesquis(?:a|e|ar)|ach(?:a|e|ar)|encontr(?:a|e|ar)|levant(?:a|e|ar)|descobr(?:e|a|ir)|cad[eê]|find|search|look up|research|dig up|track down",
+    ),
+  ],
+  [
+    "send",
+    word(
+      "mand(?:a|e|ar)|envi(?:a|e|ar)|post(?:a|e|ar)|publi(?:ca|que|car)|agend(?:a|e|ar)|respond(?:e|a|er)|encaminh(?:a|e|ar)|dispar(?:a|e|ar)|compartilh(?:a|e|ar)|lig(?:a|ue|ar) pr[ao]|send|post (?:it|this|that|on|to)|publish|schedule|reply|forward|share",
+    ),
+  ],
+  [
+    "change",
+    word(
+      "mud(?:a|e|ar)|troc(?:a|ar)|troque|alter(?:a|e|ar)|atualiz(?:a|e|ar)|edit(?:a|e|ar)?|ajust(?:a|e|ar)|remov(?:e|a|er)|apag(?:a|ar)|apague|tir(?:a|e|ar)(?! (?:um |uns )?prints?)|adicion(?:a|e|ar)|coloc(?:a|ar)|coloque|p[oõ]e|renome(?:ia|ie|ar)|mov(?:e|a|er)|arrum(?:a|e|ar)|inclu(?:i|a|ir)|exclu(?:i|a|ir)|change|update|rename|remove|delete|add|replace|tweak|adjust",
+    ),
+  ],
+  [
+    "make",
+    word(
+      "cri(?:a|e|ar)|fa(?:z|zer|ça|ca)|mont(?:a|e|ar)|escrev(?:e|a|er)|ger(?:a|e|ar)|prepar(?:a|e|ar)|redij(?:a)|redig(?:e|ir)|desenh(?:a|e|ar)|produz(?:a|ir)?|elabor(?:a|e|ar)|organiz(?:a|e|ar)|planej(?:a|e|ar)|traduz(?:a|ir)?|bol(?:a|e|ar)|configur(?:a|e|ar)|instal(?:a|e|ar)|conect(?:a|e|ar)|integr(?:a|e|ar)|create|make|write|build|draft|generate|prepare|design|plan|translate|set up|configure|install|connect",
+    ),
+  ],
+  [
+    "look",
+    word(
+      "tir(?:a|e|ar) (?:um |uns )?prints?|olh(?:a|e|ar|ada)|checada|conferida|espiada|v[eê]|veja|ver|confer(?:e|a|ir)|verific(?:a|ar)|verifique|chec(?:a|ar)|cheque|revis(?:a|e|ar)|abr(?:e|a|ir)|test(?:a|e|ar)|check|look|review|verify|open|test|see",
+    ),
+  ],
+];
+
+/** What `body` asks for, by its words alone (`AckKind`). */
+export function ackKind(body: string): AckKind {
+  let text = body
+    .replace(/@[a-z0-9_-]+/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase()
+    .replace(/^[^\p{L}\p{N}]+/u, "");
+  for (let i = 0; i < 8; i++) {
+    const before = text;
+    for (const lead of LEAD_INS) text = text.replace(lead, "");
+    if (text === before) break;
+  }
+  if (WHERE.test(text)) return "where";
+  if (HOW.test(text)) return HOW_IS.test(text) ? "question" : "how";
+  if (EXPLAIN.test(text)) return "how";
+  if (BRING.test(text)) return "bring";
+  if (TELL.test(text) || QUESTION.test(text)) return "question";
+  let first: { kind: AckKind; at: number } | null = null;
+  for (const [kind, verb] of VERBS) {
+    const at = text.search(verb);
+    if (at >= 0 && (first === null || at < first.at)) first = { kind, at };
+  }
+  if (first) return first.kind;
+  return /[?？¿]/u.test(text) ? "question" : "general";
+}
+
+/** Short lines a person would say in a chat, one list per kind of request; none promises how it ends. */
+export const ACK_LINES: Record<"pt" | "en", Record<AckKind, readonly string[]>> = {
+  pt: {
+    where: [
+      "Vou ver onde fica isso.",
+      "Deixa eu achar onde fica.",
+      "Já te digo onde encontrar.",
+      "Vou procurar onde fica e te falo.",
+      "Deixa eu ver onde pega isso.",
+      "Já descubro onde fica.",
+      "Vou achar o caminho pra você.",
+      "Deixa eu ver onde isso fica certinho.",
+      "Um instante, vou ver onde encontra.",
+      "Vou localizar e já te mostro.",
+    ],
+    how: [
+      "Deixa eu ver o jeito certo de fazer.",
+      "Vou ver o passo a passo.",
+      "Já te explico como faz.",
+      "Deixa eu conferir como funciona.",
+      "Vou ver o melhor caminho.",
+      "Boa pergunta, deixa eu checar.",
+      "Já te mostro como faz.",
+      "Vou conferir o passo a passo e te falo.",
+      "Deixa eu ver como isso funciona aqui.",
+      "Já te passo o caminho.",
+    ],
+    question: [
+      "Vou conferir e já te digo.",
+      "Deixa eu checar.",
+      "Já te respondo.",
+      "Vou ver aqui e te falo.",
+      "Deixa eu confirmar isso.",
+      "Vou olhar e já te conto.",
+      "Um segundo, vou conferir.",
+      "Já te digo.",
+      "Deixa eu dar uma checada.",
+      "Vou ver certinho e te respondo.",
+    ],
+    bring: [
+      "Já te passo.",
+      "Vou pegar aqui.",
+      "Deixa eu achar e já te mando.",
+      "Já te mando.",
+      "Vou buscar pra você.",
+      "Um instante, já te passo.",
+      "Deixa eu pegar isso.",
+      "Já separo pra você.",
+      "Vou achar e te mando aqui.",
+      "Só um instante, já pego.",
+    ],
+    look: [
+      "Vou dar uma olhada.",
+      "Deixa eu ver.",
+      "Já estou olhando.",
+      "Vou conferir.",
+      "Já dou uma olhada.",
+      "Deixa comigo, vou olhar.",
+      "Vou checar isso.",
+      "Já olho.",
+      "Deixa eu conferir com calma.",
+      "Vou ver isso agora.",
+    ],
+    find: [
+      "Vou procurar.",
+      "Deixa eu pesquisar.",
+      "Já vou atrás.",
+      "Vou garimpar isso.",
+      "Deixa eu buscar.",
+      "Já começo a procurar.",
+      "Vou levantar isso.",
+      "Entendi, vou atrás.",
+      "Deixa eu caçar isso.",
+      "Vou pesquisar e te trago.",
+    ],
+    fix: [
+      "Vou ver o que está acontecendo.",
+      "Deixa eu entender o problema.",
+      "Já vejo o que houve.",
+      "Vou investigar.",
+      "Deixa comigo, vou ver o que pegou.",
+      "Já vou olhar o que deu errado.",
+      "Vou atrás do problema.",
+      "Deixa eu ver o que está pegando.",
+      "Já estou vendo o que aconteceu.",
+      "Vou ver como resolver.",
+    ],
+    make: [
+      "Bora, já faço.",
+      "Deixa comigo.",
+      "Já começo.",
+      "Fechado, já preparo.",
+      "Pode deixar, já monto.",
+      "Certo, já começo.",
+      "Já vou preparando.",
+      "Deixa que eu faço.",
+      "Já começo a montar.",
+      "Fechado, mão na massa.",
+    ],
+    change: [
+      "Já mexo nisso.",
+      "Deixa comigo, já ajusto.",
+      "Fechado, já altero.",
+      "Pode deixar, já mudo.",
+      "Já faço o ajuste.",
+      "Certo, já arrumo isso.",
+      "Vou ajustar.",
+      "Já mexo aqui.",
+      "Beleza, já atualizo.",
+      "Deixa eu fazer essa mudança.",
+    ],
+    send: [
+      "Já preparo.",
+      "Deixa comigo, já cuido disso.",
+      "Pode deixar.",
+      "Já organizo isso.",
+      "Fechado, já vou ajeitando.",
+      "Deixa que eu cuido.",
+      "Beleza, já preparo tudo.",
+      "Certo, já providencio.",
+      "Já providencio.",
+      "Já vou nisso.",
+    ],
+    read: [
+      "Vou ler com calma.",
+      "Deixa eu ler tudo.",
+      "Já leio e te digo.",
+      "Vou analisar.",
+      "Deixa eu dar uma lida.",
+      "Já te resumo.",
+      "Vou ler e já te conto.",
+      "Deixa eu destrinchar isso.",
+      "Vou analisar e te falo.",
+      "Já dou uma lida.",
+    ],
+    general: [
+      "Deixa comigo.",
+      "Pode deixar.",
+      "Já vejo isso.",
+      "Certo, já cuido disso.",
+      "Entendi, vou ver.",
+      "Beleza, já vejo.",
+      "Fechado.",
+      "Vou ver aqui.",
+      "Deixa eu ver.",
+      "Tá, já vejo.",
+    ],
+  },
+  en: {
+    where: [
+      "Let me find where that is.",
+      "I'll track that down for you.",
+      "Let me check where that lives.",
+      "Finding it now.",
+      "One sec, I'll find where it is.",
+      "I'll look up where to get it.",
+      "Let me see where you'd find that.",
+    ],
+    how: [
+      "Let me check how that's done.",
+      "I'll find the steps for you.",
+      "Let me look up the right way.",
+      "I'll walk you through it in a sec.",
+      "Let me see how that works here.",
+      "Checking the steps now.",
+      "Good question, let me check.",
+    ],
+    question: [
+      "Let me check.",
+      "I'll find out.",
+      "Checking now.",
+      "One sec, let me confirm.",
+      "Let me look into that.",
+      "I'll check and get back to you.",
+      "Let me see.",
+    ],
+    bring: [
+      "Getting it for you.",
+      "One sec, grabbing it.",
+      "I'll pull that up.",
+      "Let me get that.",
+      "Coming right up.",
+      "I'll find it and send it over.",
+      "Grabbing it now.",
+    ],
+    look: [
+      "Taking a look.",
+      "Let me take a look.",
+      "Looking now.",
+      "I'll check it out.",
+      "On it, looking now.",
+      "Let me review it.",
+      "I'll go through it.",
+    ],
+    find: [
+      "I'll look for it.",
+      "Searching now.",
+      "Let me dig into that.",
+      "I'll go find it.",
+      "Let me search.",
+      "On it, searching.",
+      "I'll hunt that down.",
+    ],
+    fix: [
+      "Let me see what's going on.",
+      "I'll look into what broke.",
+      "Checking what happened.",
+      "Let me dig into the problem.",
+      "I'll figure out what's wrong.",
+      "On it, looking at the issue.",
+      "Let me see what went wrong.",
+    ],
+    make: [
+      "On it.",
+      "Starting now.",
+      "Got it, starting now.",
+      "Leave it with me.",
+      "Sure, on it.",
+      "I'll get started.",
+      "On it, putting it together.",
+    ],
+    change: [
+      "I'll make that change.",
+      "On it, updating now.",
+      "Sure, changing it.",
+      "Got it, I'll adjust it.",
+      "I'll update it.",
+      "Making the change now.",
+      "Leave it with me.",
+    ],
+    send: [
+      "I'll get that ready.",
+      "On it.",
+      "Sure, I'll take care of it.",
+      "Leave it with me.",
+      "Got it, setting it up.",
+      "I'll handle it.",
+      "Getting it ready now.",
+    ],
+    read: [
+      "Let me read through it.",
+      "I'll go through it.",
+      "Reading it now.",
+      "Let me take a close look.",
+      "I'll read it and get back to you.",
+      "Going through it now.",
+      "Let me dig in.",
+    ],
+    general: [
+      "On it.",
+      "Let me check.",
+      "Looking into it.",
+      "Sure, on it.",
+      "Leave it with me.",
+      "Checking now.",
+      "Let me take a look.",
+    ],
+  },
 };
 
 /** The language of the line: the person's app language when set, else what their message looks like. */
@@ -109,11 +466,17 @@ export function ackLanguage(locale: string | null | undefined, body: string): "p
 /** Each agent's last line here, so the next one is another. */
 const lastLine = new Map<string, string>();
 
-/** A line in `language`, never the one this agent said last. */
-export function pickAckLine(agentId: string, language: "pt" | "en", random: () => number = Math.random): string {
+/** A line in `language` that fits what `body` asks (`ackKind`), never the one this agent said last. */
+export function pickAckLine(
+  agentId: string,
+  language: "pt" | "en",
+  body: string,
+  random: () => number = Math.random,
+): string {
   const last = lastLine.get(agentId);
-  const choices = LINES[language].filter((l) => l !== last);
-  const line = choices[Math.floor(random() * choices.length)] ?? LINES[language][0] ?? "";
+  const lines = ACK_LINES[language][ackKind(body)];
+  const choices = lines.filter((l) => l !== last);
+  const line = choices[Math.floor(random() * choices.length)] ?? lines[0] ?? "";
   if (lastLine.size > 5000) lastLine.clear();
   lastLine.set(agentId, line);
   return line;

@@ -42,6 +42,7 @@ export function SkillCard({
         </span>
       </div>
       <p className="mp-card__about">{skill.description || skill.summary}</p>
+      {skill.authorName && <p className="mp-card__meta">{w.by(skill.authorName)}</p>}
       {skill.usedByBots.length > 0 && (
         <p className="mp-card__meta">
           {w.includedIn} {skill.usedByBots.map((b) => b.name).join(", ")}

@@ -410,6 +410,10 @@
       "mute": "ミュート",
       "unmute": "ミュート解除"
     },
+    "pins": {
+      "moveUp": "上へ移動",
+      "moveDown": "下へ移動"
+    },
     "firstRunLine": "{{name}}がチームを準備中 · {{done}}/{{total}}",
     "firstRunLinePersonal": "{{name}}がエージェントを準備中 · {{done}}/{{total}}",
     "first": {
@@ -526,6 +530,8 @@
     "headerAgent": "{{who}}。プロフィールを開く",
     "headerChannel": "{{who}}。オプション",
     "switchHint": "長押しで会話を切り替え",
+    "edgePicker": "エージェントの切り替え",
+    "edgePickerHint": "上下にスワイプして別のエージェントとの会話を開きます",
     "switchTitle": "会話を切り替え",
     "switchSearch": "会話を検索",
     "switchAgents": "エージェント",
@@ -1077,6 +1083,7 @@
       "approval_other": "{{names}}が承認を求めています",
       "mission_finished_other": "ミッションが完了しました",
       "mission_stopped_other": "ミッションが停止しました",
+      "routine_alert_other": "{{names}}があなた向けの項目を見つけました",
       "routine_finished_other": "ルーティンが完了しました",
       "routine_failed_other": "ルーティンが失敗しました",
       "run_failed_other": "完了できませんでした",
@@ -3838,6 +3845,7 @@
       "calendar": "今日の予定",
       "whatsapp": "あなたの番号",
       "dashboards": "今週の数字",
+      "marketplace": "すぐ使えるチーム・ボット・スキル",
       "media": "画像と動画",
       "team": "エージェントと人",
       "proposals": "エージェントのアイデア",

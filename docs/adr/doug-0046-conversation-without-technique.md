@@ -120,7 +120,7 @@ In calm chat, on the web and the phone alike:
   line's calm branch), also while it waits on the agent it asked and while a long work here is at work or in line
   (`workKeepsBusy`). See "Three dots, nothing else" below.
 - **The technical lines go:** which model answered and why, team checks, action receipts, memory changes it made on its
-  own, and the DM header's model picker in the lab shape. What waits for a person's click stays (approvals, memory it
+  own. (The DM header's model picker went too, and came back on 2026-12-09: see below.) What waits for a person's click stays (approvals, memory it
   proposes, secret requests, the reasons someone can't be reached).
 - **A connector is a card:** the app's tile on a light plate, its name, "Conector", and one full-width button
   (Conectar, or Conectado greyed). No address, no "servidor MCP", no state sentence beyond the button.
@@ -181,3 +181,17 @@ tools for each message its run read while working ("não precisa disso"). The me
 (`ToolItem` is calls and what the agent said); the run's `steer` work stays in the live stream for the receipts. Gone:
 the web's `SteerWell` and its CSS, `LiveTools`' `steerNote` and `readsOnly`, and the phone's `ReadWell`, `quoteOf` and
 `TurnSnapshot.quotes`.
+
+## Adendo (2026-12-09): the model picker back in the DM's header
+
+The owner asked for the model picker back in the lab shape's DM header, beside the side panel's toggle, in calm chat
+too: which AI answers is a choice the person makes, not a trace of the work, so it is not one of the technical lines.
+`LabModelPickerButton` shows whenever the agent can be talked to, whatever `calmChat(org)` says (`DmPage.tsx`); a
+phone width still leaves it to the agent's page.
+
+Its pill follows the owner's reference: the maker's logo, the model in muted ink and its effort in full ink beside it,
+"Opus 5.5 Alto" (no AI name when the logo says it, no dot). A click opens a wide dropdown (600 px, two columns) under
+the pill: on the left, on the darker ground, the AIs as a grid of 40 px plates four to a row with their use rings and
+"+" to connect one, then the account it thinks with and its use, and "Vale a partir da próxima resposta."; on the
+right the chosen AI's name with its logo, the search and its models by account, the effort on the chosen one's plate.
+Below 560 px the two columns stack.

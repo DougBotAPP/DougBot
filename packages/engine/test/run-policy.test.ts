@@ -145,8 +145,8 @@ describe("run policy table", () => {
       });
   });
 
-  test("the right hand's routine at never also posts for a client's approval and sends WhatsApp, and never schedules a post", () => {
-    const reach = ["send_for_approval", "send_new_version", "portal_plan", "portal_card", "whatsapp_send"];
+  test("the right hand's routine at never also posts new versions and sends WhatsApp, and never schedules a post", () => {
+    const reach = ["send_new_version", "portal_plan", "portal_card", "whatsapp_send"];
     const r = routine("act");
     for (const name of reach) {
       expect(toolPolicy(r, builtIn(name), "never", false, true).action).toBe("allow");
@@ -158,6 +158,10 @@ describe("run policy table", () => {
     // Still never: reminders, routines, secrets.
     for (const name of ["schedule_reminder", "create_routine", "request_secret"])
       expect(toolPolicy(r, builtIn(name), "never", false, true).action).toBe("refuse");
+    // A first upload for the client's approval is always a person's ask, never a routine's
+    // (docs/adr/doug-0162-manual-client-approval-upload.md).
+    for (const level of ["never", "risky", "always"] as const)
+      expect(toolPolicy(r, builtIn("send_for_approval"), level, false, true).action).toBe("refuse");
   });
 
   test("unattended: it works as the agent itself, with every tool a person's run has but hand_off", () => {

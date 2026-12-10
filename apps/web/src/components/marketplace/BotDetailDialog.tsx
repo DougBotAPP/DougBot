@@ -25,6 +25,7 @@ import { Markdown } from "@/lib/markdown";
 import { useToast } from "@/lib/toast";
 import { useBotImported } from "./hooks";
 import { DeleteListingButton, Facts, FeedSend, faceOf } from "./parts";
+import { ShareLinkActions } from "./ShareLink";
 import { useMarketplaceError, useMarketplaceWords } from "./words";
 
 type Tab = "instructions" | "knowledge" | "skills";
@@ -125,6 +126,9 @@ export function BotDetailDialog({
       <DialogBody className="mp-detail">
         <Facts item={bot} />
         {canSendToFeed && bot.canDelete && bot.source === "listing" && <FeedSend item={bot} />}
+        {bot.canDelete && bot.source === "listing" && (
+          <ShareLinkActions listingId={bot.id.replace(/^listing-/, "")} shareId={bot.shareId ?? null} />
+        )}
         <Tabs<Tab>
           value={tab}
           onValueChange={setTab}

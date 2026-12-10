@@ -13,6 +13,9 @@
  *   is actively executing steps, and immediately restored whenever waiting for user approval or idle.
  */
 
+// The logo drawn by the app icons' drawer (docs/adr/doug-0010-doug-app-icons.md), never a hand-made copy of it.
+import { DOUG_LOGO_SVG } from "../../../../packages/ui/src/brand/doug-logo.gen";
+
 type PageStatusPayload =
   | { __dougbotPageStatus: 1; mode: "working"; agentName: string; statusText?: string; stopText?: string }
   | {
@@ -23,6 +26,7 @@ type PageStatusPayload =
       approveText: string;
       declineText: string;
     }
+  | { __dougbotPageStatus: 1; mode: "cursor"; x: number; y: number; label: string; press?: boolean }
   | { __dougbotPageStatus: 1; mode: "clear" };
 
 (() => {
@@ -66,11 +70,12 @@ type PageStatusPayload =
       z-index: 2147483647;
       pointer-events: auto;
       max-width: calc(100vw - 24px);
-      animation: db-drop 260ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
+      animation: db-in 160ms ease-out both;
     }
-    @keyframes db-drop {
-      from { opacity: 0; transform: translate(-50%, -100%); }
-      to { opacity: 1; transform: translate(-50%, 0); }
+    /* It appears in place, never sliding: on every page the agent opens it would drop again. */
+    @keyframes db-in {
+      from { opacity: 0; }
+      to { opacity: 1; }
     }
     .notch {
       display: flex;
@@ -100,12 +105,10 @@ type PageStatusPayload =
       width: 22px;
       height: 22px;
       border-radius: 7px;
-      background: rgb(${GREEN});
+      overflow: hidden;
       box-shadow: 0 0 12px rgba(${GREEN}, 0.55);
-      display: grid;
-      place-items: center;
     }
-    .mark svg { display: block; }
+    .mark svg { display: block; width: 100%; height: 100%; }
     .brand {
       flex: none;
       font-size: 13px;
@@ -128,12 +131,13 @@ type PageStatusPayload =
       height: 7px;
       border-radius: 999px;
       background: rgb(${GREEN});
-      box-shadow: 0 0 0 3px rgba(${GREEN}, 0.2), 0 0 10px rgba(${GREEN}, 0.8);
-      animation: db-breathe 1.6s ease-in-out infinite alternate;
+      box-shadow: 0 0 0 0 rgba(${GREEN}, 0.6);
+      animation: db-pulse 1.4s ease-out infinite;
     }
-    @keyframes db-breathe {
-      from { opacity: 0.45; }
-      to { opacity: 1; }
+    /* The agent at work: a ring that grows from the dot and fades, the notch itself still. */
+    @keyframes db-pulse {
+      from { box-shadow: 0 0 0 0 rgba(${GREEN}, 0.6); }
+      to { box-shadow: 0 0 0 8px rgba(${GREEN}, 0); }
     }
     .ask {
       margin: 10px 8px 4px 0;
@@ -268,6 +272,25 @@ type PageStatusPayload =
         inset 0 0 44px rgba(${GREEN}, 0.55),
         inset 0 0 150px rgba(${GREEN}, 0.24);
     }
+    /* Pixels along the edges, over the glow: square dots of the Doug green, in steps that thin out inward. */
+    .glow--working::after,
+    .glow--approval::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: repeating-conic-gradient(rgba(${GREEN}, 0.6) 0 25%, transparent 0 50%) 0 0 / 8px 8px;
+      --edge-steps: #000 0 4px, rgba(0, 0, 0, 0.5) 4px 8px, rgba(0, 0, 0, 0.2) 8px 12px, transparent 12px;
+      -webkit-mask-image:
+        linear-gradient(to right, var(--edge-steps)),
+        linear-gradient(to left, var(--edge-steps)),
+        linear-gradient(to bottom, var(--edge-steps)),
+        linear-gradient(to top, var(--edge-steps));
+      mask-image:
+        linear-gradient(to right, var(--edge-steps)),
+        linear-gradient(to left, var(--edge-steps)),
+        linear-gradient(to bottom, var(--edge-steps)),
+        linear-gradient(to top, var(--edge-steps));
+    }
     @keyframes db-glow {
       from { opacity: 0.6; }
       to { opacity: 1; }
@@ -342,22 +365,22 @@ type PageStatusPayload =
     return btn;
   }
 
-  /** The DougBot mark: the app icon's face, drawn here so a page's CSS and network can't touch it. */
+  /** The DougBot mark: the official logo (the app icon's own drawing), inline so a page's CSS and network can't touch it. */
   function mark() {
     const box = document.createElement("span");
     box.className = "mark";
-    box.innerHTML =
-      '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><rect x="3" y="4" width="2.6" height="5.2" rx="1.3" fill="#0a0a0a"/><rect x="8.4" y="4" width="2.6" height="5.2" rx="1.3" fill="#0a0a0a"/></svg>';
+    box.innerHTML = DOUG_LOGO_SVG;
     return box;
   }
 
   /** The notch's top line: the mark, DougBot, a breathing dot and what is happening, then one control. */
-  function topRow(status: string, control?: HTMLElement) {
+  /** The mark, a bold name (the agent's while it works, else DougBot), the dot and the words. */
+  function topRow(status: string, control?: HTMLElement, name = "DougBot") {
     const row = document.createElement("div");
     row.className = "row";
     const brand = document.createElement("span");
     brand.className = "brand";
-    brand.textContent = "DougBot";
+    brand.textContent = name;
     const dot = document.createElement("span");
     dot.className = "dot";
     const text = document.createElement("span");
@@ -378,6 +401,14 @@ type PageStatusPayload =
   }
 
   function renderWorking(agentName: string, statusText: string, stopText: string) {
+    // Each step says it again: the notch already up keeps its place and only its words change, so it doesn't blink.
+    const up = currentMode === "working" ? shadow?.querySelector<HTMLElement>(".wrap .notch[role=status]") : null;
+    if (up) {
+      const words = up.querySelector(".status");
+      if (words && words.textContent !== statusText) words.textContent = statusText;
+      up.setAttribute("aria-label", `DougBot · ${agentName}`);
+      return;
+    }
     currentMode = "working";
     ensureMounted();
     setVignetteTone("working");
@@ -390,6 +421,7 @@ type PageStatusPayload =
       topRow(
         statusText,
         button("btn-secondary btn-stop", stopText, () => send({ stop: true })),
+        agentName,
       ),
     );
     mountNotch(notch);
@@ -434,6 +466,81 @@ type PageStatusPayload =
     vignette = null;
   }
 
+  // ── The agent's cursor: a Doug-green arrow with what it is doing, gliding to each point before the click lands ──
+  // Its own top-layer host, closed and click-through, so the page can't restyle it and the click goes to the page.
+  let cursorHost: HTMLElement | null = null;
+  let cursorBox: HTMLElement | null = null;
+  let cursorWords: HTMLElement | null = null;
+  let cursorFade: ReturnType<typeof setTimeout> | undefined;
+  let cursorTap: ReturnType<typeof setTimeout> | undefined;
+
+  function showCursor(x: number, y: number, label: string, press: boolean) {
+    if (!cursorHost?.isConnected) {
+      cursorHost = document.createElement("dougbot-cursor");
+      cursorHost.setAttribute("popover", "manual");
+      cursorHost.style.cssText =
+        "all:initial;position:fixed;inset:0;width:100vw;height:100vh;margin:0;padding:0;border:0;background:transparent;overflow:visible;pointer-events:none;z-index:2147483647;";
+      const root = cursorHost.attachShadow({ mode: "closed" });
+      const style = document.createElement("style");
+      style.textContent = `
+        .c { position: fixed; left: 0; top: 0; display: flex; align-items: flex-start; gap: 2px; opacity: 0;
+          transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.12s ease; will-change: transform; }
+        .c::before { content: ""; position: absolute; left: -10px; top: -9px; width: 28px; height: 28px; border-radius: 50%;
+          border: 2px solid rgb(${GREEN}); opacity: 0; transform: scale(0.3); pointer-events: none; }
+        .c.tap::before { animation: tap 0.32s ease-out; }
+        @keyframes tap { 0% { opacity: 0.9; transform: scale(0.3); } 100% { opacity: 0; transform: scale(1.2); } }
+        .c.on { opacity: 1; }
+        .c svg { width: 34px; height: 34px; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.35)); }
+        .w { margin-top: 24px; margin-left: -6px; padding: 5px 10px; border-radius: 999px; background: #0d0e0c; color: #fff;
+          font: 600 12px/16px system-ui, -apple-system, "Segoe UI", sans-serif; white-space: nowrap;
+          box-shadow: 0 0 0 1px rgba(${GREEN}, 0.55), 0 4px 14px rgba(0,0,0,0.3); }
+        @media (prefers-reduced-motion: reduce) { .c { transition: opacity 0.12s ease; } .c.tap::before { animation: none; } }
+      `;
+      cursorBox = document.createElement("div");
+      cursorBox.className = "c";
+      cursorBox.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3l15 7.2-6.4 1.9L9.8 18.6Z" fill="rgb(${GREEN})" stroke="#0d0e0c" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
+      cursorWords = document.createElement("span");
+      cursorWords.className = "w";
+      cursorBox.append(cursorWords);
+      root.append(style, cursorBox);
+      document.documentElement.append(cursorHost);
+      cursorBox.style.transform = `translate(${Math.round(window.innerWidth / 2)}px, ${Math.round(window.innerHeight / 2)}px)`;
+    }
+    try {
+      cursorHost.showPopover?.();
+    } catch {
+      // Already shown.
+    }
+    if (cursorWords) cursorWords.textContent = label;
+    const box = cursorBox;
+    if (!box) return;
+    // The tip of the arrow on the point.
+    requestAnimationFrame(() => {
+      box.classList.add("on");
+      box.style.transform = `translate(${Math.round(x - 4)}px, ${Math.round(y - 3)}px)`;
+    });
+    // A ring where the click lands, as the glide ends: the moment the agent really presses there.
+    if (press) {
+      clearTimeout(cursorTap);
+      cursorTap = setTimeout(() => {
+        box.classList.remove("tap");
+        void box.offsetWidth;
+        box.classList.add("tap");
+      }, 160);
+    }
+    clearTimeout(cursorFade);
+    cursorFade = setTimeout(() => box.classList.remove("on"), 5000);
+  }
+
+  function hideCursor() {
+    clearTimeout(cursorFade);
+    clearTimeout(cursorTap);
+    cursorHost?.remove();
+    cursorHost = null;
+    cursorBox = null;
+    cursorWords = null;
+  }
+
   chrome.runtime.onMessage.addListener((raw) => {
     if (!raw || typeof raw !== "object") return;
     const msg = raw as Partial<PageStatusPayload>;
@@ -451,7 +558,15 @@ type PageStatusPayload =
         typeof msg.approveText === "string" ? msg.approveText : "Approve",
         typeof msg.declineText === "string" ? msg.declineText : "No",
       );
+    } else if (
+      msg.mode === "cursor" &&
+      typeof msg.x === "number" &&
+      typeof msg.y === "number" &&
+      typeof msg.label === "string"
+    ) {
+      showCursor(msg.x, msg.y, msg.label.slice(0, 60), msg.press === true);
     } else if (msg.mode === "clear") {
+      hideCursor();
       unmount();
     }
   });

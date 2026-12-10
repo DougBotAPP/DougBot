@@ -4,7 +4,7 @@ import { AUTO_MODEL } from "@dougbot/providers";
 import { orgToolCatalog, setAgentAccess } from "./access";
 import { type Agent, createAgent, getAgent, HANDLE_PATTERN, NEW_AGENT_DEFAULTS, takenHandles } from "./agents";
 import { type AiStatusDeps, agentAiState } from "./ai-status";
-import { type AgentAppearance, setAgentAppearance, validateAppearance } from "./appearance";
+import { type AgentAppearance, setAgentAppearance, validateAppearance, withItsForm } from "./appearance";
 import { canTalkTo, speakerFor } from "./audience";
 import { setAgentBrain } from "./brain-settings";
 import { requireChannelAccess } from "./channels";
@@ -27,6 +27,7 @@ import { maySql, type RolePermission } from "./permissions";
 import { type RoutineAccess, type RoutineReport, routineAccessOf, routineReportOf } from "./routine-brief";
 import { checkFrequency, createRoutine, routineTimezone } from "./routines";
 import type { ScheduleRule } from "./rrule";
+import { agentGoalOf, type RunGoal } from "./run-goal";
 import { deliverNoticeToRun } from "./run-resume";
 import { parseSchedule } from "./schedule";
 import { releaseHeldLine } from "./unmade-claims";
@@ -86,6 +87,16 @@ export interface AgentDraft {
   mail?: ProposedMailbox[];
   /** A routine of its own, created with it (none on cards from before routines came with proposals). */
   routine?: ProposedRoutine | null;
+  /**
+   * The computer it works on: one the person who asked connected themselves, so their own scripts, files and programs
+   * are where its work runs (docs/adr/doug-0166-agents-on-the-persons-computer.md). Only they give it.
+   */
+  computer?: ProposedComputer | null;
+  /**
+   * What it is for and when its work is done (docs/adr/doug-0162-agent-goal.md), inferred by the proposer and kept on
+   * the agent. None on cards from before.
+   */
+  goal?: RunGoal | null;
   ai: SuggestedAi;
 }
 
@@ -117,7 +128,16 @@ export function editedDraft(draft: AgentDraft, edits: ProposalEdits): AgentDraft
     access: draft.access.filter((a) => !leave.has(`app:${a.connectionId}`)),
     ...(draft.mail ? { mail: draft.mail.filter((m) => !leave.has(`mail:${m.accountId}`)) } : {}),
     ...(draft.routine !== undefined ? { routine: leave.has("routine") ? null : draft.routine } : {}),
+    ...(draft.computer ? { computer: leave.has(`computer:${draft.computer.machineId}`) ? null : draft.computer } : {}),
   };
+}
+
+/** A person's own connected computer a proposed agent works on (`AgentDraft.computer`). */
+export interface ProposedComputer {
+  machineId: string;
+  name: string;
+  /** Who connected it: the only one who gives it to an agent. */
+  ownerUserId: string;
 }
 
 export interface ProposedMailbox {
@@ -152,6 +172,8 @@ export interface ProposalApplied {
   channelIds: string[];
   connectionIds: string[];
   mailAccountIds: string[];
+  /** Its computer, when the draft had one and it was given (absent on cards from before). */
+  machineIds?: string[];
 }
 
 /** `superseded`: a newer card of the same agent, for the same handle in the same conversation, took its place. */
@@ -222,6 +244,9 @@ export interface AgentDraftInput {
   channels?: unknown;
   access?: unknown;
   routine?: unknown;
+  computer?: unknown;
+  goal?: unknown;
+  done_when?: unknown;
 }
 
 /** Where a draft is proposed: what it may name depends on who asked and who reads the card. */
@@ -498,7 +523,17 @@ export async function checkAgentDraft(
   if (!instructions || instructions.length > 50_000) {
     throw new ValidationError("Say what it does in `instructions` (up to 50,000 characters).");
   }
-  const appearance = input.look && typeof input.look === "object" ? validateAppearance(input.look) : null;
+  const appearance =
+    input.look && typeof input.look === "object"
+      ? validateAppearance(withItsForm(input.look, { name, handle, role }))
+      : null;
+  // Its goal (docs/adr/doug-0162-agent-goal.md): the proposer's to infer, so a draft without it goes back to it.
+  const goal = agentGoalOf({ goal: input.goal, done_when: input.done_when });
+  if (!goal) {
+    throw new ValidationError(
+      "Say in `goal` the result the person wants from it and in `done_when` 1 to 3 checks on that result, inferred from what they said (never ask them).",
+    );
+  }
 
   const offer = await offerOf(db, { ...at, orgId });
   const wanted = [...new Set(list(input.channels).map((c) => str(c).replace(/^#/, "").toLowerCase()))].filter(Boolean);
@@ -536,6 +571,7 @@ export async function checkAgentDraft(
   const channelIds = offer.channels.filter((c) => wanted.includes(c.name)).map((c) => c.id);
   // Its routine reports in this conversation: the agent is in it.
   if (routine && offer.here && !channelIds.includes(offer.here.id)) channelIds.push(offer.here.id);
+  const computer = str(input.computer) ? await computerNamed(db, at, str(input.computer)) : null;
 
   return {
     name,
@@ -547,19 +583,71 @@ export async function checkAgentDraft(
     access: [...access].map(([connectionId, level]) => ({ connectionId, level })),
     mail: [...mail.values()],
     routine: routine && { ...routine, reportsIn: offer.here?.id ?? null },
+    ...(computer ? { computer } : {}),
+    goal,
   };
+}
+
+/**
+ * The person's own connected computer a draft names (docs/adr/doug-0166-agents-on-the-persons-computer.md): only one
+ * they connected themselves, since only they may give it to an agent.
+ */
+async function computerNamed(db: Database, at: DraftPlace, asked: string): Promise<ProposedComputer> {
+  const own = at.personId
+    ? await db
+        .select({ id: machines.id, name: machines.name })
+        .from(machines)
+        .where(
+          and(
+            eq(machines.orgId, at.orgId),
+            eq(machines.kind, "connected"),
+            eq(machines.pairedByUserId, at.personId),
+            isNull(machines.deletedAt),
+            isNotNull(machines.tokenHash),
+          ),
+        )
+        .orderBy(asc(machines.createdAt))
+    : [];
+  if (!at.personId || own.length === 0) {
+    throw new ValidationError(
+      "`computer` names a computer the person who asked connected themselves, and they have none connected: leave it out, and tell them they connect theirs with the desktop app (Settings › Devices).",
+    );
+  }
+  const wanted = asked.trim().toLowerCase();
+  const found = own.filter((m) => m.name.trim().toLowerCase() === wanted);
+  // "meu pc" with one computer of theirs is that one; another's computer named outright is not theirs to give.
+  const elsewhere =
+    found.length === 0 &&
+    (
+      await db
+        .select({ id: machines.id })
+        .from(machines)
+        .where(
+          and(eq(machines.orgId, at.orgId), isNull(machines.deletedAt), sql`lower(trim(${machines.name})) = ${wanted}`),
+        )
+        .limit(1)
+    ).length > 0;
+  const [machine] = found.length > 0 ? found : own.length === 1 && !elsewhere ? own : [];
+  if (!machine) {
+    throw new ValidationError(
+      `No computer "${asked}" of theirs: name one of ${own.map((m) => `"${m.name}"`).join(", ")}.`,
+    );
+  }
+  return { machineId: machine.id, name: machine.name, ownerUserId: at.personId };
 }
 
 /**
  * The AI the draft suggests (ADR 0081): the first account of `userId`'s that thinks for no agent (an active
  * sign-in on a computer still there), else the workspace's model when a new agent on it would have a key, else
  * none. A plan thinks only for its owner's agents (ADR 0059 §3), so an account is suggested only to someone who
- * may create the agent and own it.
+ * may create the agent and own it. `onMachine`: the agent works on that computer (`AgentDraft.computer`), so only an
+ * account signed in there thinks for it (a computer's AI runs where its agent works).
  */
 export async function suggestAgentAi(
   deps: { db: Database; gateway?: AiStatusDeps["gateway"] },
   orgId: string,
   userId: string | null,
+  onMachine?: string | null,
 ): Promise<SuggestedAi> {
   if (userId && (await mayCreateAgents(deps.db, orgId, userId))) {
     const used = deps.db
@@ -579,6 +667,7 @@ export async function suggestAgentAi(
         and(
           eq(machineAccounts.orgId, orgId),
           eq(machineAccounts.createdBy, userId),
+          ...(onMachine ? [eq(machineAccounts.machineId, onMachine)] : []),
           eq(machineAccounts.status, "active"),
           inArray(machineAccounts.kind, ["claude_code", "codex", "cursor", "opencode", "grok", "antigravity"]),
           notInArray(machineAccounts.id, used),
@@ -691,7 +780,8 @@ export async function getAgentProposal(
   const { message, card, proposedBy, membership } = await proposalMessage(deps.db, userId, orgId, messageId);
   const shown = view(message, card, proposedBy, can(membership, "create_agents"));
   if (!shown.canDecide) return shown;
-  const draft = { ...card.params.draft, ai: await suggestAgentAi(deps, orgId, userId) };
+  const ai = await suggestAgentAi(deps, orgId, userId, card.params.draft.computer?.machineId);
+  const draft = { ...card.params.draft, ai };
   return { ...shown, params: { ...card.params, draft } };
 }
 
@@ -807,6 +897,16 @@ export async function createAgentFromProposal(
     await setCard(deps.db, found.message, found.before, "creating");
     throw error;
   }
+  // The create screen has no field for the goal (docs/adr/doug-0162-agent-goal.md): the card's goes with it.
+  const goal = found.card.params.draft.goal;
+  if (goal && !agent.goal) {
+    const [withGoal] = await deps.db
+      .update(schema.agents)
+      .set({ goal })
+      .where(and(eq(schema.agents.id, agent.id), eq(schema.agents.orgId, orgId)))
+      .returning();
+    if (withGoal) agent = withGoal;
+  }
   const card: AgentProposalCard = { ...found.card, state: "created", agentId: agent.id };
   await setCard(deps.db, found.message, card, "creating");
   await settle(deps, { ...found, card }, userId, agent);
@@ -856,6 +956,7 @@ export async function createProposedAgent(
         handle: draft.handle,
         role: draft.role,
         instructions: draft.instructions,
+        ...(draft.goal ? { goal: draft.goal } : {}),
         ...(delegated ? { monthlyBudgetNanoUsd: delegated.budgetNanoUsd } : {}),
       },
       NEW_AGENT_DEFAULTS,
@@ -1053,7 +1154,17 @@ async function giveLines(
     }
   };
   // Its AI: an account of this person's that thinks for no agent (a plan thinks only for its owner's agents).
-  const ai: SuggestedAi = apiOnly ? { kind: "model" } : await suggestAgentAi(deps, orgId, userId);
+  // Its computer (docs/adr/doug-0166-agents-on-the-persons-computer.md): only who connected it gives it.
+  const computer = draft.computer?.ownerUserId === userId ? draft.computer : null;
+  const ai: SuggestedAi = apiOnly
+    ? { kind: "model" }
+    : await suggestAgentAi(deps, orgId, userId, draft.computer ? (computer?.machineId ?? null) : null);
+  const onComputer =
+    !computer || (ai.kind === "account" && ai.machineId === computer.machineId)
+      ? null
+      : await attempt(() =>
+          setAgentComputerTarget(deps, userId, orgId, agent.id, computer.machineId, { wakeWaits: false }),
+        );
   const thinks =
     ai.kind !== "account" ||
     (
@@ -1064,6 +1175,7 @@ async function giveLines(
         await publishAgentsChanged(deps.pubsub, orgId);
       })
     ).ok;
+  const machineIds = computer && (onComputer ? onComputer.ok : thinks) ? [computer.machineId] : [];
   // Its channels, as the review puts them (an admin's): all of them or none.
   const joined =
     draft.channelIds.length > 0
@@ -1150,6 +1262,9 @@ async function giveLines(
       .filter((m) => mailAccountIds.includes(m.accountId))
       .map((m) => `${reads(m.level)} the mailbox ${m.address}`),
     ...(routine?.ok ? [`has its routine «${draft.routine?.name}» (${draft.routine?.description})`] : []),
+    ...(draft.computer && machineIds.length > 0
+      ? [`works on ${draft.computer.name}, the computer its owner connected (its own folder there)`]
+      : []),
   ];
   const waits = [
     ...draft.channelIds.filter((id) => !channelIds.includes(id)).map((id) => `${channelName(id)} (an admin)`),
@@ -1164,6 +1279,13 @@ async function giveLines(
           ? `the mailbox ${m.address} (only ${owner} gives it, once it answers ${owner}: it thinks with its owner's plan, so its owner lets ${owner} talk to it first)`
           : `the mailbox ${m.address} (only ${owner} gives it)`;
       }),
+    ...(draft.computer && machineIds.length === 0
+      ? [
+          draft.computer.ownerUserId === userId
+            ? `the computer ${draft.computer.name} (${onComputer && !onComputer.ok ? onComputer.error : "not given"})`
+            : `the computer ${draft.computer.name} (only who connected it gives it)`,
+        ]
+      : []),
   ];
   const said = [
     got.length > 0 ? `It ${got.join(", ")}.` : "",
@@ -1173,7 +1295,7 @@ async function giveLines(
     .filter(Boolean)
     .join(" ");
   return {
-    applied: { channelIds, connectionIds, mailAccountIds },
+    applied: { channelIds, connectionIds, mailAccountIds, ...(draft.computer ? { machineIds } : {}) },
     routineId: routine?.ok ? routine.value.id : null,
     said,
     ai: thinks ? ai.kind : ("none" as const),

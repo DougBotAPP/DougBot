@@ -440,6 +440,8 @@ export const featureKeysPtBR = {
     workingOne: "{{name}} está trabalhando",
     /** A conversation's row swiped left: the pane beside Pin, short so the word fits the pane. */
     swipe: { mute: "Silenciar", unmute: "Reativar" },
+    /** A pinned row held on Todas: one place up or down among the pinned (the web's strip of faces, moved by hand). */
+    pins: { moveUp: "Mover para cima", moveDown: "Mover para baixo" },
     /** Conversas' one line back to the right hand's first-run checklist (ADR 0155 §6). */
     firstRunLine: "{{name}} está montando o time · {{done}} de {{total}}",
     firstRunLinePersonal: "{{name}} está preparando os seus agentes · {{done}} de {{total}}",
@@ -567,6 +569,8 @@ export const featureKeysPtBR = {
     headerAgent: "{{who}}. Abrir o perfil",
     headerChannel: "{{who}}. Opções",
     switchHint: "Segure para trocar de conversa",
+    edgePicker: "Seletor de agentes",
+    edgePickerHint: "Deslize para cima ou para baixo para abrir a conversa com outro agente",
     switchTitle: "Trocar de conversa",
     switchSearch: "Buscar conversa",
     switchAgents: "Agentes",
@@ -1166,6 +1170,8 @@ export const featureKeysPtBR = {
       mission_finished_other: "Missão terminou",
       mission_stopped_one: "Missão parou",
       mission_stopped_other: "Missão parou",
+      routine_alert_one: "{{names}} encontrou algo para você",
+      routine_alert_other: "{{names}} encontraram algo para você",
       routine_finished_one: "Tarefa que se repete terminou",
       routine_finished_other: "Tarefa que se repete terminou",
       routine_failed_one: "Tarefa que se repete falhou",

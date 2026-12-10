@@ -34,7 +34,7 @@ export interface ExtensionSettings {
 }
 
 export const DEFAULT_SETTINGS: ExtensionSettings = {
-  agentMode: "approve",
+  agentMode: "auto",
   agentTabWindow: "current",
   agentGrouping: "shared",
   agentGroupCollapse: "auto",
@@ -44,7 +44,7 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
 };
 
 export function parseAgentMode(value: unknown): AgentMode {
-  return value === "auto" ? "auto" : "approve";
+  return value === "approve" ? "approve" : "auto";
 }
 
 export function parseAgentTabWindow(value: unknown): AgentTabWindow {
@@ -158,10 +158,10 @@ export type ToPanelPort =
   | { type: "approval-decision"; tabId: number; approved: boolean };
 
 /** Formats a shared or per-agent tab group title with optional live tab count. */
-export function formatGroupTitle(mode: AgentGrouping, agentName: string | null, tabCount: number): string {
-  if (mode === "agent" && agentName) return `DougBot · ${agentName}`;
-  if (tabCount > 1) return `DougBot · ${tabCount}`;
-  return "DougBot";
+/** The tab group's name on the tab strip: "Doug", as one word the eye finds; per agent, that agent's name. */
+export function formatGroupTitle(mode: AgentGrouping, agentName: string | null, _tabCount: number): string {
+  if (mode === "agent" && agentName) return agentName;
+  return "Doug";
 }
 
 /** Formats a plain-text diagnostics report safe to paste into a bug report (no cookies, tokens, or page content). */

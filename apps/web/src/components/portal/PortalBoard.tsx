@@ -11,7 +11,9 @@ import { can } from "@dougbot/client/lib/permissions";
 import {
   PORTAL_BOARD_COLUMNS,
   PORTAL_STATUS_LOOK,
+  portalCardApprovalReadiness,
   portalErrorText,
+  portalItemInApproval,
   portalMovedAcross,
   portalScheduling,
   portalWhen,
@@ -50,7 +52,7 @@ import { COLUMN_ICON } from "./PortalOverview";
 import { PostHistoryDialog } from "./PostHistoryDialog";
 import { resolvePortalLink, usePortalClientLinks } from "./portal-link";
 import { ScheduleDialog } from "./ScheduleDialog";
-import { StageChip } from "./stage";
+import { InPortalApproval, StageChip } from "./stage";
 
 /** The two columns the team's own cards move between; the others are the portal's to fill. */
 const TEAM_COLUMNS: readonly PortalCardState[] = ["todo", "doing"];
@@ -274,6 +276,8 @@ function TeamCard({
   const { t, i18n } = useTranslation();
   const copyLink = useCopyCardLink();
   const other = card.state === "todo" ? "doing" : "todo";
+  // Highlighted once everything the post needs is on the card (docs/adr/doug-0162-manual-client-approval-upload.md).
+  const ready = portalCardApprovalReadiness(card).ready;
   const when = portalWhen(i18n.language, card.date);
   const facts: LineFact[] = [
     ...(when ? [{ key: "date", icon: "calendar" as const, text: when }] : []),
@@ -348,11 +352,16 @@ function TeamCard({
       }
       facts={facts}
     >
-      {changes && (
-        <Button size="sm" icon="send" block onClick={onSend}>
-          {t("portal.send")}
-        </Button>
-      )}
+      {changes &&
+        (ready ? (
+          <Button size="sm" variant="primary" icon="send" block onClick={onSend} data-ready="true">
+            {t("portal.sendToClient")}
+          </Button>
+        ) : (
+          <Button size="sm" icon="send" block onClick={onSend}>
+            {t("portal.send")}
+          </Button>
+        ))}
     </CardFace>
   );
 }
@@ -458,6 +467,7 @@ function PostCard({
           </a>
         )}
       </div>
+      {portalItemInApproval(item) && <InPortalApproval />}
       {onSchedule && (
         <Button size="sm" variant="primary" icon="calendar" block onClick={onSchedule}>
           {t("portal.schedule.action")}

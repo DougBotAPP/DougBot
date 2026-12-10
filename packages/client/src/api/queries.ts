@@ -32,6 +32,7 @@ import {
   type NotificationPages,
   type ReplyTarget,
   removeFromPages,
+  snoozeTimes,
   upsertInPages,
   withServerCounts,
 } from "../lib/notifications";
@@ -157,6 +158,8 @@ import type {
   PersonLimits,
   PhoneEngine,
   PhoneLine,
+  PhotoMood,
+  PortraitStyle,
   ProactivityLevel,
   Proposal,
   ProposalEdits,
@@ -1321,6 +1324,90 @@ export function useRemoveAgentPhoto(orgId: string, agentId: string) {
   return useMutation({
     mutationFn: () => api.agents.removeAgentPhoto(orgId, agentId),
     onSuccess: () => agentPhotoChanged(qc, orgId, agentId),
+  });
+}
+
+/** One click's id: a retried request finds the generation it started and pays once (also on phones without `crypto`). */
+const clickId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
+
+/**
+ * An agent's picture studio (docs/adr/doug-0167-animated-agent-pictures.md): asked again every few seconds while a
+ * portrait or a state is being made, so each shows as soon as it is ready.
+ */
+export function useAgentPictures(orgId: string, agentId: string, enabled = true) {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.agentPictures(orgId, agentId),
+    queryFn: () => api.agents.pictures(orgId, agentId),
+    enabled,
+    refetchInterval: (q) => {
+      const d = q.state.data;
+      const running =
+        d?.portraits.some((p) => p.status === "running") ||
+        Object.values(d?.moods ?? {}).some((p) => p?.status === "running");
+      return running ? 4000 : false;
+    },
+  });
+}
+
+/** What changes when a picture starts, becomes the photo or its states go: the studio and everywhere the face shows. */
+function picturesChanged(qc: QueryClient, orgId: string, agentId: string) {
+  void qc.invalidateQueries({ queryKey: keys.agentPictures(orgId, agentId) });
+  agentPhotoChanged(qc, orgId, agentId);
+}
+
+/** A portrait in a look, from the agent's name and role, on Muse Images 1.0, paid from the wallet. */
+export function useDrawPortrait(orgId: string, agentId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { style: PortraitStyle; details?: string }) =>
+      api.agents.drawPortrait(orgId, agentId, { ...input, clientId: clickId() }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: keys.agentPictures(orgId, agentId) }),
+  });
+}
+
+/** A finished portrait becomes the agent's photo. */
+export function useChoosePortrait(orgId: string, agentId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (pictureId: string) => api.agents.choosePortrait(orgId, agentId, pictureId),
+    onSuccess: () => picturesChanged(qc, orgId, agentId),
+  });
+}
+
+/** Its photo animated in each state asked. */
+export function useAnimatePhoto(orgId: string, agentId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (moods: PhotoMood[]) => api.agents.animatePhoto(orgId, agentId, { moods, clientId: clickId() }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: keys.agentPictures(orgId, agentId) }),
+  });
+}
+
+/** The person's own file for one state. */
+export function useSetMoodFile(orgId: string, agentId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ mood, file }: { mood: PhotoMood; file: File }) => {
+      const body = new FormData();
+      body.append("file", file);
+      return api.agents.setMoodFile(orgId, agentId, mood, body);
+    },
+    onSuccess: () => picturesChanged(qc, orgId, agentId),
+  });
+}
+
+/** Back to the still photo in every state. */
+export function useClearPhotoMoods(orgId: string, agentId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.agents.clearPhotoMoods(orgId, agentId),
+    onSuccess: () => picturesChanged(qc, orgId, agentId),
   });
 }
 
@@ -5228,6 +5315,25 @@ export const useWaitingOnMe = (orgId: string) => {
     meta: { quiet: true },
   });
 };
+
+/**
+ * A routine's alert settled from "Esperando você" (doug-0165): `done` resolves it for everyone it reached, `tomorrow`
+ * brings it back at 9 the next morning. The list follows through the inbox's events, and is read again besides.
+ */
+export function useSettleAlert(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, how }: { id: string; how: "done" | "tomorrow" | "undo" }) =>
+      how === "tomorrow"
+        ? api.notifications.snooze(orgId, id, snoozeTimes().tomorrow.toISOString())
+        : api.notifications.done(orgId, id, how === "done"),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: keys.waiting(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.notificationCount(orgId) });
+    },
+  });
+}
 
 /** What reaches my devices as a notification in this workspace (ADR 0071 §8). */
 export const useNoticePrefs = (orgId: string) => {

@@ -305,6 +305,8 @@ export const RESET_ERASES = [
   "live_activities",
   "live_voice_rooms",
   "media_generations",
+  // Pictures made for agents' faces (docs/adr/doug-0167-animated-agent-pictures.md): the agents are tombstones.
+  "agent_pictures",
   // The Meetings hub's rules and synced agenda (docs/adr/doug-0127-meetings-hub.md): read again from the calendars.
   "meeting_calendar_rules",
   "meeting_scheduled_events",

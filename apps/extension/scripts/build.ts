@@ -104,7 +104,7 @@ const pkg = (await Bun.file(join(here, "package.json")).json()) as { version: st
 await rm(dist, { recursive: true, force: true });
 await mkdir(dist, { recursive: true });
 const built = await Bun.build({
-  entrypoints: ["background.ts", "panel.ts", "options.ts", "onboarding.ts"].map((f) => join(here, "src", f)),
+  entrypoints: ["background.ts", "panel.ts", "options.ts", "onboarding.ts", "mic.ts"].map((f) => join(here, "src", f)),
   outdir: dist,
   target: "browser",
   format: "esm",
@@ -131,6 +131,8 @@ if (!pageStatus.success) {
 await cp(join(here, "static"), dist, { recursive: true });
 // DougBot's identity tokens and faces, from the packages the app uses (no remote stylesheet in Manifest V3).
 await cp(join(here, "../../packages/ui/src/styles/dougbot-tokens.css"), join(dist, "tokens.css"));
+// The glass's fine grain (docs/adr/doug-0055-redesign-vidro.md), the same tile the app lays over its gradients.
+await cp(join(here, "../../packages/ui/src/styles/vidro-grain.png"), join(dist, "vidro-grain.png"));
 await mkdir(join(dist, "fonts"), { recursive: true });
 const faces = join(here, "../web/node_modules/@fontsource-variable");
 for (const [pkg, file] of <[string, string][]>[

@@ -3,7 +3,13 @@ import { OPENCODE_PROTOCOL } from "@dougbot/adapters";
 import { isOpencodeFreeModel, loginPerAgent, OPENCODE_FREE_MODELS } from "@dougbot/providers/plans";
 import { brainOptions, defaultBrainModel, isBrainKind, normalizeBrainModel } from "../src/brain-settings";
 import { type BrainTurnRequest, type ComputerBrainLink, OpencodeBrain } from "../src/brains/codex";
-import { computerBrainUnavailable, NO_AI_CODES, runBrainOf, UNAVAILABLE_CODES } from "../src/brains/select";
+import {
+  computerBrainUnavailable,
+  NO_AI_CODES,
+  refusalScope,
+  runBrainOf,
+  UNAVAILABLE_CODES,
+} from "../src/brains/select";
 import type { BrainEvent, BrainTurn } from "../src/brains/types";
 import { defaultAccountLabel } from "../src/machine-accounts";
 import type { MachineStatus } from "../src/machine-hub";
@@ -129,6 +135,37 @@ test("on a computer nobody connected, a turn with no account is the free tier: O
   expect((await send({ model: "anthropic/claude-x" }, "u1")).sent?.model).toBe("anthropic/claude-x");
 });
 
+test("an OpenCode key thinks only with OpenCode's models: another provider's is refused as a model, never a sign-out", async () => {
+  const done: BrainEvent[] = [{ type: "done", text: "ok", session: { id: "s" } }];
+  const key = {
+    id: "0193eeee-0000-7000-8000-0000000000f1",
+    label: "Zen",
+    status: "active",
+    provider: "zen",
+  } as BrainTurn["account"];
+  const send = async (over: Partial<BrainTurn>) => {
+    const l = link({ events: done, pairedByUserId: "u1" });
+    const events = await collect(
+      new OpencodeBrain({ link: l, mcp: async () => ({ token: "t" }) }).run(turn(over), io()),
+    );
+    return { sent: l.sent[0], first: events[0] };
+  };
+  const other = await send({ account: key, model: "cloudflare-ai-gateway/anthropic/claude-sonnet-4.5" });
+  expect(other.sent).toBeUndefined();
+  expect(other.first).toMatchObject({
+    type: "error",
+    code: "opencode_failed",
+    retryable: false,
+    message: expect.stringContaining("doesn't offer cloudflare-ai-gateway/anthropic/claude-sonnet-4.5"),
+  });
+  expect((await send({ account: key, model: "opencode-go/kimi-k3" })).sent?.model).toBe("opencode-go/kimi-k3");
+  expect((await send({ account: key, model: "opencode/big-pickle" })).sent?.model).toBe("opencode/big-pickle");
+  // "Automático" leaves the model to the runner, which runs OpenCode's own.
+  expect((await send({ account: key })).sent).toBeDefined();
+  // The computer's own sign-in reaches whatever its CLI lists.
+  expect((await send({ model: "anthropic/claude-x" })).sent?.model).toBe("anthropic/claude-x");
+});
+
 test("which brain a run thinks with, and why OpenCode can't now", () => {
   expect(isBrainKind("opencode")).toBe(true);
   expect(runBrainOf({ brain: "opencode" })).toBe("opencode");
@@ -158,6 +195,45 @@ test("which brain a run thinks with, and why OpenCode can't now", () => {
   expect(computerBrainUnavailable("opencode", "m1", status({ access: off }))?.message).toBe(
     "OpenCode is turned off on MacBook (its owner can turn it on in the DougBot app).",
   );
+});
+
+test("an OpenCode key's spent model never holds another: a free model's limit is not the account's", () => {
+  const at = new Date().toISOString();
+  const status = (): MachineStatus => ({
+    id: "m1",
+    orgId: "org",
+    name: "MacBook",
+    online: true,
+    execAllowed: true,
+    os: "linux",
+    protocol: OPENCODE_PROTOCOL,
+    pairedByUserId: "u1",
+    executors: { opencode: { version: "1.19.5" }, detectedAt: at },
+  });
+  const account = { id: "a1", label: "OpenCode", status: "active", provider: "zen" } as const;
+  const usage = {
+    windows: [],
+    source: "turn",
+    at,
+    models: { "opencode/big-pickle": { at } },
+  } as never;
+  // The free model is at its cap; the Go model the agent runs is not.
+  expect(refusalScope("zen", "opencode/big-pickle", "Free usage limit reached.", null)).toEqual({ scope: "model" });
+  expect(
+    computerBrainUnavailable(
+      "opencode",
+      "m1",
+      status(),
+      Date.now(),
+      account,
+      true,
+      usage,
+      "opencode-go/deepseek-v4.1-flash",
+    ),
+  ).toBeNull();
+  expect(
+    computerBrainUnavailable("opencode", "m1", status(), Date.now(), account, true, usage, "opencode/big-pickle"),
+  ).toMatchObject({ code: "plan_limit", scope: "model" });
 });
 
 test("Quem pensa lists OpenCode with the models its CLI listed, free ones first or beside their paid model, else OpenCode's free tier", () => {

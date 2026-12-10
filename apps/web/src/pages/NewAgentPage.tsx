@@ -1777,7 +1777,12 @@ function NewAgentFlow({
                 </span>
                 <span className="small muted">
                   {[
-                    ...(look.shape ? [t(`look.shapes.${look.shape}`)] : []),
+                    ...(look.figure
+                      ? [t(`look.figures.${look.figure}`)]
+                      : look.shape
+                        ? [t(`look.shapes.${look.shape}`)]
+                        : []),
+                    ...(look.material ? [t(`look.materials.${look.material}`)] : []),
                     t(`look.colors.${colorKey(look.color)}`),
                     t(`look.eyesNames.${look.eyes}`),
                     ...(look.accessory !== "none" ? [t(`look.accessories.${look.accessory}`)] : []),
@@ -2243,7 +2248,7 @@ function NewAgentRail({
   const exit = useFlowExit(org.id);
   const rail = NEW_AGENT_STEPS.map((s, i) => ({ s, i })).filter(({ s }) => !skipped.includes(s));
   return (
-    <aside className="onb__rail newag__rail">
+    <aside className="onb__rail newag__rail" data-tauri-drag-region="deep">
       <div className="newag__rail-head">
         <span className="onb__brand">
           <Logo size={22} />

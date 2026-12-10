@@ -36,3 +36,9 @@ saw the brief and the comments, and had to find the video in Review.
   portal on their own.
 - A file the agent re-uploads (a new id) is not the approved one: it must send the approved version's own files.
 - The task (web and phone) shows the approved video or slides among its files.
+
+## Amendment 2026-12-09
+
+Review no longer sends anything to the client's portal after "Aprovar": the approved files, cover and caption are saved
+on the Gestão card, and the upload to the client is always a person's (the card's button, or a person's own ask in the
+chat). See docs/adr/doug-0162-manual-client-approval-upload.md.

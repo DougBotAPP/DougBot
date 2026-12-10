@@ -266,6 +266,7 @@ import { modelInfoFor } from "./credentials";
 import { sha256 } from "./crypto";
 import { widgetRunWaitChanged } from "./dashboards/refresh-fire";
 import { WIDGET_FAILURES } from "./dashboards/types";
+import { defaultKnowledgeCliSkills, standingWordsOf } from "./default-knowledge";
 import { deliverNotice, publishDelivery } from "./delivery";
 import { personalComputer } from "./devices";
 import { kickParkedWakes } from "./dispatch";
@@ -562,6 +563,7 @@ import {
   wakeNextInLine,
   wakePlanWaits,
 } from "./usage-pause";
+import { savedVaultItemForRequest } from "./vault";
 import { waitsOnTakeover } from "./waits";
 import { recordWikiReads, retrieveWikiForRun } from "./wiki";
 import { RESTRICTED_HERE, sendHeldToDm } from "./wiki-dm";
@@ -2604,7 +2606,7 @@ async function executeRunInner(
           recent,
         });
         if (!work || ackClosed) return;
-        const line = pickAckLine(agent.id, ackLanguage(person[0]?.locale, body));
+        const line = pickAckLine(agent.id, ackLanguage(person[0]?.locale, body), body);
         ackLine = line;
         const m = await postAgentMessage(db, run, replyThreadId, line, ackMeta(run.id));
         const [view] = await withWikiLinks(db, run.orgId, [messageView(m)]);
@@ -3051,7 +3053,8 @@ async function executeRunInner(
         )
       : [];
     // Skills: only names and descriptions here; the body loads with `load_skill` (progressive disclosure).
-    const skillList = tools.some((t) => t.name === "load_skill")
+    const hasLoadSkill = tools.some((t) => t.name === "load_skill");
+    const skillList = hasLoadSkill
       ? await prof.time("skills", () => enabledSkills(db, run.orgId, agent.id, run.id))
       : [];
     // Someone outside reads what a run an app's message started replies (ADR 0252): nothing of memory or the wiki
@@ -3160,6 +3163,7 @@ async function executeRunInner(
               .join("\n\n"),
           ),
           skills: skillList,
+          defaultKnowledge: hasLoadSkill,
           // Granted: `find_agent` is on demand (token-trim B3), and "# Your team" stays.
           team: granted.some((t) => t.name === FIND_AGENT_TOOL),
           expand: tools.some((t) => t.name === EXPAND_TOOL),
@@ -3574,10 +3578,14 @@ async function executeRunInner(
           // Only the person it was asked of can deliver or decline it.
           deciders.add(await deciderName(db, request.requestedForUserId, null));
         }
+        const savedVault =
+          request?.status === "delivered" && !request.removedAt
+            ? await savedVaultItemForRequest(db, request).catch(() => null)
+            : null;
         result =
           request?.status === "canceled" && mootText
             ? { isError: false, content: mootText }
-            : { isError: false, ...secretResult(request) };
+            : { isError: false, ...secretResult(request, savedVault) };
         await addRunStep(db, run, "tool_result", {
           toolUseId: call.toolUseId,
           name: call.name,
@@ -4508,7 +4516,7 @@ async function executeRunInner(
     // including cross-brain when `allowCrossBrain` is set (ADR doug-0003, ADR doug-0094).
     if (!next.plan && machineId && plan.session && !plan.missionId && !agent.brainAccountPinned) {
       if (cause === "limit" || cause === "usage_limit") {
-        notePlanLimit(machineId, fromKind, undefined, Date.now(), home.id);
+        notePlanLimit(machineId, fromKind, undefined, Date.now(), home.id, plan.model);
       }
       const { standsInFor, ...mine } = home;
       const ownAccount = standsInFor ? { ...mine, ...standsInFor } : home;
@@ -4939,6 +4947,25 @@ async function executeRunInner(
       standInUsed = rightHandKey;
       return "fallback";
     }
+    // The plan's limit: nothing about the computer, the run waits for the plan in its own session. Every account of
+    // the order limited too: until the first of them resets, and its next claim starts on its agent's own account.
+    // The right hand waits too when nothing stands in for it: a limit with a reset is not "no AI", and the note says
+    // when it answers again (ADR 0137 §7 stands in first, above).
+    if (u.code === "plan_limit") {
+      const all = next && !next.plan && next.chain > 1 ? next : null;
+      if (all && t.accountMove && !onlyThisComputer) await leaveMovedAccount();
+      const resetsAt = [u.resetsAt, all?.resetsAt]
+        .filter((at): at is string => Boolean(at))
+        .sort((a, b) => Date.parse(a) - Date.parse(b))[0];
+      await waitForUsage({
+        code: "plan_limit",
+        message: u.message,
+        ...(resetsAt ? { resetsAt } : {}),
+        ...(u.scope ? { scope: u.scope } : {}),
+        ...(all ? { chain: all.chain } : {}),
+      });
+      return "waited";
+    }
     if (isRightHand(agent) && u.code !== "busy" && !u.queued) {
       const ownModel = u.scope ? ownLimitsModel(plan.account?.provider, plan.model) : null;
       const line = rightHandNoAiReason(u.code, ownModel ? u.scope : undefined);
@@ -4960,23 +4987,6 @@ async function executeRunInner(
     if (!onlyThisComputer && NO_AI_CODES.has(u.code)) {
       await failNoAi(noAiReasonOf(u.code), ownNotSignedIn(u.code, from, plan.account).own);
       return "failed";
-    }
-    // The plan's limit: nothing about the computer, the run waits for the plan in its own session. Every account of
-    // the order limited too: until the first of them resets, and its next claim starts on its agent's own account.
-    if (u.code === "plan_limit") {
-      const all = next && !next.plan && next.chain > 1 ? next : null;
-      if (all && t.accountMove && !onlyThisComputer) await leaveMovedAccount();
-      const resetsAt = [u.resetsAt, all?.resetsAt]
-        .filter((at): at is string => Boolean(at))
-        .sort((a, b) => Date.parse(a) - Date.parse(b))[0];
-      await waitForUsage({
-        code: "plan_limit",
-        message: u.message,
-        ...(resetsAt ? { resetsAt } : {}),
-        ...(u.scope ? { scope: u.scope } : {}),
-        ...(all ? { chain: all.chain } : {}),
-      });
-      return "waited";
     }
     // Past its early drops' limit, a wait for that computer would send the turn again on every reconnect, forever.
     // For background work, pause with bounded recovery + backoff while still fresh instead of failing prematurely.
@@ -5675,10 +5685,15 @@ async function executeRunInner(
     error: BrainFailure,
   ): Promise<Pick<BrainUnavailability, "scope" | "resetsAt">> => {
     const account = plan.account;
-    const ownModel = ownLimitsModel(account?.provider, plan.model);
-    if (!account || !ownModel) return error.resetsAt ? { resetsAt: error.resetsAt } : {};
+    if (!account) return error.resetsAt ? { resetsAt: error.resetsAt } : {};
     const stored = await storedPlanUsage(db, run.orgId, machineId, plan.kind, account.id).catch(() => null);
-    const found = refusalScope(account.provider, plan.model, error.message, stored);
+    // "Automático" on an OpenCode key: the model it ran is the runner's own choice, so the limit belongs to the one
+    // that last answered with the key (`usage.answered`), never to the whole account.
+    const chosen = ownLimitsModel(account.provider, plan.model) ? plan.model : undefined;
+    const limitValue = chosen ?? (account.provider === "zen" ? stored?.answered : undefined);
+    const ownModel = ownLimitsModel(account.provider, limitValue);
+    if (!ownModel) return error.resetsAt ? { resetsAt: error.resetsAt } : {};
+    const found = refusalScope(account.provider, limitValue, error.message, stored);
     const resetsAt = error.resetsAt ?? (found.scope === "account" ? undefined : found.resetsAt);
     if (found.scope === "account") {
       notePlanLimit(machineId, plan.kind, resetsAt, Date.now(), account.id);
@@ -6837,7 +6852,17 @@ async function executeRunInner(
         const cliWeight = sessionTurn.weight;
         if (cliWeight && computerTurns === 0) later(() => addRunStep(db, run, "context", { cliSystem: cliWeight }));
         if (!sessionTurn.bound && turnPlan.kind === "claude_code" && !isRightHand(agent)) {
-          const skills = await jobSkills(db, run.orgId, agent.id);
+          const dbSkills = await jobSkills(db, run.orgId, agent.id);
+          // Built-in knowledge as skill folders, where the agent may load skills (doug-0162).
+          const skills = turnTools.some((t) => t.name === "load_skill")
+            ? [
+                ...dbSkills,
+                ...defaultKnowledgeCliSkills(
+                  new Set(dbSkills.map((s) => s.slug)),
+                  [standingWordsOf(sessionTurn.turn.system), prompt].filter(Boolean).join("\n"),
+                ),
+              ]
+            : dbSkills;
           if (skills.length > 0) sessionTurn = { ...sessionTurn, turn: { ...sessionTurn.turn, skills } };
         }
         if (builtHandoff && handoffReason) {
@@ -7041,7 +7066,7 @@ async function executeRunInner(
                 turnPlan.kind !== "model" &&
                 !ownLimitsModel(turnPlan.account?.provider, turnPlan.model)
               ) {
-                notePlanLimit(machineId, turnPlan.kind, resetsAt, Date.now(), turnPlan.account?.id);
+                notePlanLimit(machineId, turnPlan.kind, resetsAt, Date.now(), turnPlan.account?.id, turnPlan.model);
               }
             },
             ...(deps.planLimitGraceMs !== undefined ? { limitGraceMs: deps.planLimitGraceMs } : {}),
@@ -7152,11 +7177,13 @@ async function executeRunInner(
           // The plan had room for this turn: the runs parked on its limit go on now, not at their own timers.
           const planMachine = turnPlan.session?.machineId;
           if (planMachine && !turnLimited) {
-            forgetPlanLimit(planMachine, turnPlan.kind, account?.id);
+            forgetPlanLimit(planMachine, turnPlan.kind, account?.id, turnPlan.model);
             clearProviderFailure(accountFailureKey(planMachine, turnPlan.kind, account?.id));
             // Its alert on its owner's screen goes too (ADR doug-0003, addendum 2026-11-27).
             if (account) later(() => clearAiLimit({ db, pubsub: deps.pubsub }, run.orgId, account.id));
-            const ownModel = ownLimitsModel(account?.provider, turnPlan.model);
+            const ownModel =
+              ownLimitsModel(account?.provider, turnPlan.model) ??
+              (account?.provider === "zen" && result.model ? ownLimitsModel("zen", result.model) : null);
             if (account && ownModel)
               later(async () => {
                 const forgot = await forgetModelLimit(db, run.orgId, account.id, ownModel.id);

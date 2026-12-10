@@ -179,6 +179,7 @@ export function topRowFits(bar: HTMLElement) {
  */
 export function Toolbar({
   search,
+  searchEnd,
   children,
   actions,
   size = "md",
@@ -186,6 +187,11 @@ export function Toolbar({
   label,
 }: {
   search?: ReactNode;
+  /**
+   * A small control that stands right after the search, in its slot (Tarefas' trash). The search gives way to it:
+   * closed, it is beside the round search; open, the field takes the rest of the slot.
+   */
+  searchEnd?: ReactNode;
   /** The filters. */
   children?: ReactNode;
   /** At the end (a view switch, Novo…). */
@@ -221,7 +227,12 @@ export function Toolbar({
   }, [searched]);
   return (
     <div ref={bar} className={cx("ac-toolbar", size === "sm" && "ac-toolbar--sm", className)}>
-      {search && <div className="ac-toolbar__search">{search}</div>}
+      {search && (
+        <div className="ac-toolbar__search">
+          {search}
+          {searchEnd}
+        </div>
+      )}
       {children &&
         (label ? (
           // biome-ignore lint/a11y/useSemanticElements: a group of filters

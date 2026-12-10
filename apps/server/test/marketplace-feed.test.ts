@@ -37,7 +37,11 @@ function keyPair() {
 test("a self-hosted server's listing goes through DougBot's review and comes back in its own Marketplace", async () => {
   const keys = keyPair();
   const site = await createTestServer({
-    env: { MARKETPLACE_FEED_SERVE: "true", MARKETPLACE_FEED_SIGNING_KEY: keys.privateKey },
+    env: {
+      MARKETPLACE_FEED_SERVE: "true",
+      MARKETPLACE_FEED_SIGNING_KEY: keys.privateKey,
+      MARKETPLACE_FEED_REVIEW: "people",
+    },
   });
   servers.push(site);
   const toSite = (async (url: string | URL | Request, init?: RequestInit) =>
@@ -117,10 +121,90 @@ test("a self-hosted server's listing goes through DougBot's review and comes bac
   );
   expect(read.outcome).toBe("updated");
   const after = (await (await owner(`/api/app/organizations/${orgId}/marketplace`)).json()) as Catalog;
-  const offered = after.bots.find((b) => b.source === "feed");
-  expect(offered?.name).toBe("Recepção");
+  // Its own workspace sees its listing once, not again as the feed's copy.
+  expect(after.bots.filter((b) => b.source === "feed")).toHaveLength(0);
   const mine = after.bots.find((b) => b.id === listing.itemId);
   expect(mine?.feed?.state).toBe("approved");
+  // Another workspace there, which doesn't see the listing, gets it from the feed.
+  const other = browser(home);
+  await signUp(other, "vizinha@casa.test");
+  const theirs = (await (await other("/api/app/organizations", { json: { name: "Vizinha" } })).json()) as {
+    organization: { id: string };
+  };
+  const seen = (await (await other(`/api/app/organizations/${theirs.organization.id}/marketplace`)).json()) as Catalog;
+  expect(seen.bots.find((b) => b.source === "feed")?.name).toBe("Recepção");
+});
+
+test("by default a listing sent to the feed is live at once, signed with its publisher's name, on every server", async () => {
+  const keys = keyPair();
+  const site = await createTestServer({
+    env: { MARKETPLACE_FEED_SERVE: "true", MARKETPLACE_FEED_SIGNING_KEY: keys.privateKey },
+  });
+  servers.push(site);
+  const toSite = (async (url: string | URL | Request, init?: RequestInit) =>
+    site.app.request(new Request(String(url), init))) as typeof fetch;
+  const env = {
+    ALLOW_SIGNUP: "true",
+    MARKETPLACE_FEED_URL: "https://feed.example",
+    MARKETPLACE_FEED_PUBLIC_KEY: keys.publicKey,
+  };
+  const home = await createTestServer({ env, marketplaceFeedFetch: toSite });
+  const elsewhere = await createTestServer({ env, marketplaceFeedFetch: toSite });
+  servers.push(home, elsewhere);
+
+  const owner = browser(home);
+  await signUp(owner, "ana@casa.test");
+  const orgId = (
+    (await (await owner("/api/app/organizations", { json: { name: "Casa" } })).json()) as {
+      organization: { id: string };
+    }
+  ).organization.id;
+  const [user] = await home.db.select().from(schema.users).where(eq(schema.users.email, "ana@casa.test"));
+  if (!user) throw new Error("no user");
+  const agent = await createAgent(
+    home.db,
+    user.id,
+    orgId,
+    { name: "Recepção", handle: "recepcao", role: "Atende quem chega", instructions: "Cumprimente e pergunte o nome." },
+    { model: "claude-sonnet-5-5" },
+  );
+  const listing = await publishBotToMarketplace(home.db, user.id, orgId, {
+    agentId: agent.id,
+    name: "Recepção",
+    description: "Recebe quem chega e anota o nome.",
+  });
+  expect(listing.authorName).toBe(user.name);
+
+  const sent = await owner(`/api/app/organizations/${orgId}/marketplace/listings/${listing.id}/feed`, { json: {} });
+  expect(sent.status).toBe(200);
+  expect(((await sent.json()) as { state: string }).state).toBe("approved");
+  const [state] = await home.db.select().from(schema.instanceMarketplaceFeed);
+  expect(state?.dueAt.getTime()).toBeLessThanOrEqual(Date.now());
+
+  // A server that never saw it reads the feed and offers it, with its description and signature.
+  const source = marketplaceFeedSourceOf(elsewhere.config, toSite);
+  if (!source || !elsewhere.engine.artifacts) throw new Error("no feed source");
+  const read = await refreshMarketplaceFeed(
+    { db: elsewhere.db, blobs: elsewhere.engine.artifacts.blobs, pubsub: elsewhere.adapters.pubsub },
+    source,
+    { force: true },
+  );
+  expect(read.outcome).toBe("updated");
+  const reader = browser(elsewhere);
+  await signUp(reader, "bia@longe.test");
+  const theirs = (
+    (await (await reader("/api/app/organizations", { json: { name: "Longe" } })).json()) as {
+      organization: { id: string };
+    }
+  ).organization.id;
+  const catalog = (await (await reader(`/api/app/organizations/${theirs}/marketplace`)).json()) as {
+    bots: { name: string; source: string; description: string; authorName: string }[];
+  };
+  expect(catalog.bots.find((b) => b.source === "feed")).toMatchObject({
+    name: "Recepção",
+    description: "Recebe quem chega e anota o nome.",
+    authorName: user.name,
+  });
 });
 
 test("a server without the signing key serves no feed, and one that reads none can't send", async () => {

@@ -89,9 +89,9 @@ describe("setting it up", () => {
     }
   });
 
-  test("a step's time shows from 10 s, and from 30 s it takes a little longer than expected (two minutes for an update)", () => {
-    expect(stepClock(9_999)).toEqual({ time: false, slow: false });
-    expect(stepClock(10_000)).toEqual({ time: true, slow: false });
+  test("a step's time shows from 3 s, and from 30 s it takes a little longer than expected (two minutes for an update)", () => {
+    expect(stepClock(2_999)).toEqual({ time: false, slow: false });
+    expect(stepClock(3_000)).toEqual({ time: true, slow: false });
     expect(stepClock(STEP_SLOW_MS - 1)).toEqual({ time: true, slow: false });
     expect(stepClock(30_000)).toEqual({ time: true, slow: true });
     expect(UPDATE_SLOW_MS).toBe(120_000);

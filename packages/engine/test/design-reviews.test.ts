@@ -214,6 +214,73 @@ describe("design review", () => {
     await expect(sendDesignForReview(deps(), ctx(), { pages: [notPicture.id] })).rejects.toThrow("not a picture");
   });
 
+  test("the page is checked as drawn: a fix keeps it from the team, a look goes back with the link", async () => {
+    f = await setup();
+    const s1 = await picture("01.png");
+    const s2 = await picture("02.png");
+    const html = await page();
+    const t = (over: Record<string, unknown>) => ({
+      t: "Venda",
+      layer: "Título",
+      box: [80, 300, 400, 100],
+      cut: false,
+      clipped: false,
+      font: "Inter",
+      size: 80,
+      color: [255, 255, 255, 1],
+      bg: [16, 16, 16],
+      deco: false,
+      parent: -1,
+      ...over,
+    });
+    let answer: unknown = {
+      slides: [
+        { w: 1080, h: 1350, texts: [t({ cut: true })] },
+        { w: 1080, h: 1350, texts: [] },
+      ],
+    };
+    const measured: string[] = [];
+    const checked = (): VideoReviewDeps => ({
+      ...deps(),
+      pageMeasurer: {
+        measurePage: async (source) => {
+          measured.push(source);
+          return answer;
+        },
+      },
+    });
+    const tool = (await createDesignReviewToolSource(checked()).tools({ ...ctx(), background: false } as never))[0];
+    const send = () =>
+      tool?.execute({ pages: [s1.id, s2.id], source_artifact_id: html.id, title: "Carrossel" }, ctx() as never);
+
+    const refused = await send();
+    expect(refused?.isError).toBe(true);
+    expect(refused?.content).toContain('Slide 1: "Título" runs past the slide\'s edge');
+    expect(refused?.content).toContain('data-check="off"');
+    expect(measured).toEqual([PAGE]);
+    expect(await f.db.select().from(schema.videoReviews).where(eq(schema.videoReviews.orgId, f.org.id))).toEqual([]);
+
+    answer = {
+      slides: [
+        { w: 1080, h: 1350, texts: [t({ size: 14 })] },
+        { w: 1080, h: 1350, texts: [] },
+      ],
+    };
+    const sent = await send();
+    expect(sent?.isError).toBeUndefined();
+    expect(sent?.content).toContain("In review");
+    expect(sent?.content).toContain("Worth a look before the team does");
+    expect(sent?.content).toContain('Slide 1: "Título" is 14px');
+
+    // Pictures alone have no page to measure; a measurer that answers nothing leaves the piece unchecked.
+    measured.length = 0;
+    await sendDesignForReview(checked(), ctx(), { pages: [s1.id], title: "Capa" });
+    expect(measured).toEqual([]);
+    answer = null;
+    const unchecked = await sendDesignForReview(checked(), ctx(), { pages: [s1.id], sourceArtifactId: html.id });
+    expect(unchecked.findings).toEqual([]);
+  });
+
   test("from a conversation between agents, the review goes to the group named, never where nobody sees it", async () => {
     f = await setup();
     const other = await createAgent(

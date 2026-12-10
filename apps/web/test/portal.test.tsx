@@ -209,6 +209,29 @@ describe("how fresh the portal's side is", () => {
 });
 
 describe("a client's board", () => {
+  test("a team card with every piece and its caption carries the green Subir para aprovação cliente (doug-0162)", async () => {
+    await go("portal?client=acme-foods", withPortal(), (portal) => {
+      fill(portal);
+      const launch = portal.cards.find((c) => c.id === "c-000001");
+      if (launch)
+        Object.assign(launch, {
+          caption: "Cardápio novo no ar",
+          files: [
+            { id: "11111111-1111-4111-8111-111111111111", name: "01.png" },
+            { id: "22222222-2222-4222-8222-222222222222", name: "02.png" },
+          ],
+        });
+    });
+    const ready = within(column("A produzir")).getByRole("article", { name: "Lançamento do cardápio" });
+    const send = within(ready).getByRole("button", { name: "Subir para aprovação cliente" });
+    expect(send.className).toContain("primary");
+    expect(send.dataset.ready).toBe("true");
+    // One slide and no caption: the plain send, never green.
+    const other = within(column("Em produção")).getByRole("article", { name: "Bastidores da cozinha" });
+    expect(within(other).queryByRole("button", { name: "Subir para aprovação cliente" })).toBeNull();
+    expect(within(other).getByRole("button", { name: "Subir para aprovação" }).className).not.toContain("primary");
+  });
+
   test("six columns: the team's cards in the first two, the portal's posts in the others", async () => {
     await go("portal?client=acme-foods");
     expect([...main().querySelectorAll(".issues-col")].map((c) => c.querySelector("h2")?.textContent)).toEqual([
@@ -244,6 +267,7 @@ describe("a client's board", () => {
 
     const seen = within(column("Para aprovação")).getByRole("article", { name: "Reel de inauguração" });
     expect([...seen.querySelectorAll(".ac-chip")].map((c) => c.textContent)).toEqual(["Reel", "Visto", "Sem legenda"]);
+    expect(within(seen).getByText("Está no portal para aprovação")).toBeTruthy();
     const link = within(seen).getByRole("link", { name: "Abrir no portal" });
     expect(link.getAttribute("href")).toBe("https://portal.example/acme-foods/p1");
     expect(link.getAttribute("target")).toBe("_blank");

@@ -10,6 +10,7 @@ import {
   learnedPlanModels,
   learnPlanModels,
   modelLimitOf,
+  ownLimitsModel,
   PLAN_ALIASES,
   PLAN_FORBIDDEN_TEXT,
   PLAN_IDS,
@@ -343,6 +344,11 @@ describe("a model OpenCode refused for the key, and what Automático runs instea
   test("no active Go subscription, in OpenCode's words: no other model stands in, every one is refused alike", () => {
     expect(PLAN_INACTIVE_TEXT.test("An active OpenCode Go subscription is required to use Go models.")).toBe(true);
     expect(PLAN_INACTIVE_TEXT.test('{"type":"Account.Disabled"}')).toBe(true);
+    expect(
+      PLAN_INACTIVE_TEXT.test(
+        "Failed to authenticate. API Error: 403 Your OpenCode Go subscription has ended. Get it back at https://opencode.ai/console/org_x/go?comeback=1.",
+      ),
+    ).toBe(true);
     expect(PLAN_INACTIVE_TEXT.test("Model access is disabled")).toBe(false);
     const inactive = { "minimax-m3": { at, inactive: true as const } };
     expect(modelLimitOf(inactive, "minimax-m3", now)).toMatchObject({ inactive: true, off: false });
@@ -414,4 +420,20 @@ test("before this process has read the plan's live list, no model counts as drop
 console.log(JSON.stringify([droppedPlanModel("opencode", "glm-9"), droppedPlanModel("opencode", "hy3")]));`;
   const run = Bun.spawnSync([process.execPath, "-e", code]);
   expect(run.stdout.toString().trim()).toBe("[null,null]");
+});
+
+describe("an OpenCode key's limits", () => {
+  test("each model keeps its own limit: a free model at its cap never holds a Go one", () => {
+    // The account is a key (`zen`), not a coding plan; its models are OpenCode's own `provider/model` ids.
+    expect(ownLimitsModel("zen", "opencode/big-pickle")).toEqual({
+      id: "opencode/big-pickle",
+      label: "big-pickle",
+    });
+    expect(ownLimitsModel("zen", "opencode-go/deepseek-v4.1-flash")?.id).toBe("opencode-go/deepseek-v4.1-flash");
+    // "Automático" is not a model, and an alias belongs to Claude Code's plans.
+    expect(ownLimitsModel("zen", "auto")).toBeNull();
+    expect(ownLimitsModel("zen", "sonnet")).toBeNull();
+    expect(ownLimitsModel(undefined, "opencode/big-pickle")).toBeNull();
+    expect(ownLimitsModel("opencode", "minimax-m3")?.id).toBe("minimax-m3");
+  });
 });

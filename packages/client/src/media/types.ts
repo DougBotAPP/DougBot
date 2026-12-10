@@ -37,18 +37,57 @@ export interface MediaModel {
   /** The Studio's modes per quality: text_to_video, multi_reference, first_n_last_frames, video_reference, edit, extend. */
   modesByQuality?: Record<string, string[]>;
   prices: Record<string, MediaPrice>;
+  /**
+   * Catalog v2 (docs/adr/doug-0168-media-catalog-in-the-cloud.md): the ways in per quality, read before `inputs` and
+   * `modesByQuality`, so a mode added in the cloud shows here without an update.
+   */
+  modes?: Record<string, MediaModeEntry[]>;
+  /** Catalog v2: whose model it is, for its logo. */
+  brand?: string;
+  /** Catalog v2: what reference pictures add per quality, each one past the first `free`. */
+  refPrices?: Record<string, MediaRefPrice>;
+}
+
+/**
+ * What reference pictures add at one quality (catalog v2): each past the first `free` costs `credits`; `base` is an
+ * image's price before rounding, which the service rounds once with them.
+ */
+export interface MediaRefPrice {
+  free: number;
+  credits: number;
+  base?: number;
+}
+
+/** One way in a video model offers at one quality (catalog v2): the slots the page draws and the service's name. */
+export interface MediaModeEntry {
+  /** The page's name (`MediaInputMode`). */
+  id: string;
+  /** The service's name, sent as the request's `mode`. */
+  service: string;
+  /** For a mode the apps have no words for: its name and a line about it, by language (`pt`, `en`). */
+  label?: Record<string, string>;
+  hint?: Record<string, string>;
+  firstFrame: boolean;
+  lastFrame: boolean;
+  video: boolean;
+  images: number;
+  videos: number;
+  audios: number;
+  /** The modes to fall back on, nearest first. */
+  near?: string[];
 }
 
 export type MediaRefKind = "image" | "video" | "audio";
 
-/** The modes the service takes in a request, the Studio's names. */
+/** The modes the service takes in a request, the Studio's names; a catalog v2 may name newer ones. */
 export type MediaServiceMode =
   | "text_to_video"
   | "multi_reference"
   | "first_n_last_frames"
   | "video_reference"
   | "edit"
-  | "extend";
+  | "extend"
+  | (string & {});
 
 /** A file sent to the service for a generation (kept a day); `seconds` for a video or an audio. */
 export interface MediaRef {
@@ -155,22 +194,45 @@ export function mediaModelFacts(model: MediaModel): {
   };
 }
 
-/** The price of a request, the service's arithmetic (half to even, at least 10); null when it doesn't fit the model. */
+/**
+ * The price of a request, the service's arithmetic (half to even, at least 10); null when it doesn't fit the model,
+ * when a reference video is in it (its own seconds can count: only the service's quote knows, `useMediaQuote`) and
+ * when reference pictures are in it and the catalog doesn't say what they add (an older catalog: the quote again).
+ */
 export function mediaPrice(
   model: MediaModel | undefined,
-  input: { quality?: string; seconds?: number; audio?: boolean; videoRefs?: string[] },
+  input: { quality?: string; seconds?: number; audio?: boolean; videoRefs?: string[]; refs?: string[] },
 ): number | null {
-  // A reference video's own seconds can count: only the service's quote knows (`useMediaQuote`).
   if (!model || input.videoRefs?.length) return null;
-  const price = model.prices[input.quality ?? model.defaultQuality];
+  const quality = input.quality ?? model.defaultQuality;
+  const price = model.prices[quality];
   if (price === undefined) return null;
-  if (typeof price === "number") return price;
+  const extra = mediaRefsExtra(model, quality, input.refs?.length ?? 0);
+  if (extra === null) return null;
+  if (typeof price === "number")
+    return extra ? roundCredits((model.refPrices?.[quality]?.base ?? price) + extra) : price;
   const silent = model.audio === "none" || (model.audio === "optional" && input.audio === false);
   const perUnit = silent ? price.silentCredits : price.credits;
   const d = model.durations;
   const asked = Math.round(input.seconds ?? d?.default ?? 5);
   const seconds = d?.fixed?.length ? (d.fixed.find((s) => s >= asked) ?? Math.max(...d.fixed)) : asked;
-  const value = price.perSecond ? perUnit * seconds : perUnit;
+  return roundCredits((price.perSecond ? perUnit * seconds : perUnit) + extra);
+}
+
+/**
+ * What `count` reference pictures add to a price at `quality` (catalog v2's `refPrices`): 0 with none or where they
+ * cost nothing; null when there are some and the catalog is older than v2, so nobody shows a price that leaves them
+ * out.
+ */
+export function mediaRefsExtra(model: MediaModel, quality: string, count: number): number | null {
+  if (count <= 0) return 0;
+  if (!model.refPrices) return null;
+  const rule = model.refPrices[quality];
+  return rule ? Math.max(0, count - rule.free) * rule.credits : 0;
+}
+
+/** The service's rounding of credits: half to even, at least 10. */
+function roundCredits(value: number): number {
   const floor = Math.floor(value);
   const half = Math.abs(value - floor - 0.5) < 1e-8;
   return Math.max(10, half ? (floor % 2 === 0 ? floor : floor + 1) : Math.round(value));

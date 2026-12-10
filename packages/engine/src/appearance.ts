@@ -9,6 +9,7 @@ import {
   isLiveVoice,
   LIVE_VOICES,
 } from "@dougbot/providers/live-voice";
+import { ACESSORIOS_DO_PICKER, type AgenteParaBot, lookDoBot } from "@dougbot/ui/brand/dougbot-time";
 import { type Agent, getAgent } from "./agents";
 import { ownsOrManagesAgent } from "./audience";
 import { recordAudit } from "./audit";
@@ -46,6 +47,31 @@ export const AGENT_LOOK = {
   ],
   // The DougBot's forms: a look with a shape was picked for the bot and draws as picked (packages/tokens/src/look.ts).
   shapes: ["squircle", "quadrado", "petala", "monitor", "torre", "moeda", "hexagono"],
+  // The avatar kit's free figures and the body's materials (packages/tokens/src/look.ts, `AGENT_FIGURES`,
+  // `AGENT_MATERIALS`): a figure draws instead of the shape, a material holds for any look.
+  figures: [
+    "balao",
+    "lampada",
+    "foguete",
+    "nuvem",
+    "cadeado",
+    "trofeu",
+    "lupa",
+    "engrenagem",
+    "casa",
+    "calendario",
+    "camera",
+    "coracao",
+    "estrela",
+    "gato",
+    "xicara",
+    "maleta",
+    "chama",
+    "diamante",
+    "pino",
+    "sino",
+  ],
+  materials: ["vidro", "pelucia", "chapado"],
 } as const;
 
 /** A custom color picked in "Personalizar": "#rrggbb", stored lowercase in the same field as a preset name. */
@@ -56,6 +82,8 @@ export interface AgentAppearance {
   eyes: (typeof AGENT_LOOK.eyes)[number];
   accessory: (typeof AGENT_LOOK.accessories)[number];
   shape?: (typeof AGENT_LOOK.shapes)[number];
+  figure?: (typeof AGENT_LOOK.figures)[number];
+  material?: (typeof AGENT_LOOK.materials)[number];
 }
 
 /** A look as it is sent, checked by `validateAppearance`. */
@@ -64,6 +92,8 @@ export interface AppearanceInput {
   eyes?: unknown;
   accessory?: unknown;
   shape?: unknown;
+  figure?: unknown;
+  material?: unknown;
 }
 
 export function validateAppearance(input: AppearanceInput): AgentAppearance {
@@ -81,7 +111,50 @@ export function validateAppearance(input: AppearanceInput): AgentAppearance {
     eyes: pick(input.eyes, AGENT_LOOK.eyes, "eyes"),
     accessory: pick(input.accessory ?? "none", AGENT_LOOK.accessories, "accessory"),
     ...(input.shape == null ? {} : { shape: pick(input.shape, AGENT_LOOK.shapes, "shape") }),
+    ...(input.figure == null ? {} : { figure: pick(input.figure, AGENT_LOOK.figures, "figure") }),
+    ...(input.material == null ? {} : { material: pick(input.material, AGENT_LOOK.materials, "material") }),
   };
+}
+
+/**
+ * The look an agent's card takes (`propose_agent`, `propose_team`, the settings card): its form among the bot's, and
+ * only the accessories the bot draws (`ACESSORIOS_DO_PICKER`, as the look picker offers them). A look sent without a
+ * form keeps the agent's (`withItsForm`).
+ */
+export const LOOK_INPUT_SCHEMA = {
+  type: "object",
+  properties: {
+    shape: {
+      type: "string",
+      enum: [...AGENT_LOOK.shapes],
+      description: "Its form. Left out: the form it has now (a new agent: its trade's).",
+    },
+    color: { type: "string", description: `${AGENT_LOOK.colors.join(", ")}, or #rrggbb.` },
+    eyes: { type: "string", enum: [...AGENT_LOOK.eyes] },
+    accessory: { type: "string", enum: [...ACESSORIOS_DO_PICKER] },
+  },
+  required: ["color", "eyes"],
+  additionalProperties: false,
+} as const;
+
+/**
+ * A look with its form: one sent without a `shape` or a `figure` keeps the form (and material) the agent has, else
+ * the one its trade gives it. A look with no form is drawn as the trade's default whatever its color, so without this
+ * a card that changed only a color dropped the agent's form and its color never showed.
+ */
+export function withItsForm(
+  look: AppearanceInput,
+  agent: Pick<AgenteParaBot, "name" | "handle" | "role" | "builtin"> & { appearance?: unknown },
+): AppearanceInput {
+  if (look.shape != null || look.figure != null) return look;
+  const now = (agent.appearance ?? null) as Partial<AgentAppearance> | null;
+  const form = now?.shape || now?.figure ? now : lookDoBot({ ...agent, look: null });
+  const kept: AppearanceInput = {};
+  if (form.shape) kept.shape = form.shape;
+  if (form.figure) kept.figure = form.figure;
+  if (now?.material) kept.material = now.material;
+  for (const [k, v] of Object.entries(look)) if (v != null) (kept as Record<string, unknown>)[k] = v;
+  return kept;
 }
 
 /**
@@ -147,7 +220,8 @@ export async function setAgentAppearance(
 /** Up to 5 MB: the app sends it already cropped square; the server doesn't resize. */
 export const AGENT_PHOTO_LIMITS = { maxBytes: 5 * 1024 * 1024 };
 const PHOTO_EXT = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" } as const;
-const PHOTO_FILE = /^[0-9a-f]{16}\.(jpg|png|webp)$/;
+/** A photo, a portrait made for it or one of its animated states (`.gif`, docs/adr/doug-0167-animated-agent-pictures.md). */
+const PHOTO_FILE = /^[0-9a-f]{16}\.(jpg|png|webp|gif)$/;
 /**
  * Beside the workspace logo and the groups' photos (`org-logos/{orgId}/…`, the org's row in Postgres storage), so it
  * leaves with the workspace (`purgeOrgBlobs`) and never counts against its files. A deleted agent keeps its photo with
@@ -161,7 +235,7 @@ export const agentPhotoUrl = (orgId: string, agentId: string, file: string) =>
   `/api/app/organizations/${encodeURIComponent(orgId)}/agents/${encodeURIComponent(agentId)}/photo/${file}`;
 
 /** The agent, when `actorId` may change its look: its owner or who manages agents (`setAgentAppearance`'s rule). */
-async function lookEditableAgent(db: Database, actorId: string, orgId: string, agentId: string) {
+export async function lookEditableAgent(db: Database, actorId: string, orgId: string, agentId: string) {
   const membership = await requirePermission(db, actorId, orgId, "read");
   const agent = await getAgent(db, orgId, agentId);
   if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
@@ -196,6 +270,27 @@ async function removeStoredAgentPhoto(
   await blobs.delete(agentPhotoKey(orgId, agentId, m[3] as string)).catch(() => undefined);
 }
 
+/** The file name at the end of a stored picture's address of this agent's (`…/photo/{file}`), or null. */
+export function agentPictureFile(orgId: string, agentId: string, url: string | null | undefined): string | null {
+  const prefix = agentPhotoUrl(orgId, agentId, "");
+  if (!url?.startsWith(prefix)) return null;
+  const file = url.slice(prefix.length);
+  return PHOTO_FILE.test(file) ? file : null;
+}
+
+/** Deletes the GIFs of an agent's animated states (doug-0167), when its photo changed or they were taken off. */
+export async function removeStoredMoods(
+  blobs: BlobStore,
+  orgId: string,
+  agentId: string,
+  moods: Record<string, string | undefined> | null | undefined,
+) {
+  for (const url of Object.values(moods ?? {})) {
+    const file = agentPictureFile(orgId, agentId, url);
+    if (file) await blobs.delete(agentPhotoKey(orgId, agentId, file)).catch(() => undefined);
+  }
+}
+
 /**
  * Sets an agent's real photo (`PUT /api/app/organizations/{orgId}/agents/{agentId}/photo`, multipart `file`): whoever may
  * change its look; JPEG, PNG or WebP up to 5 MB by its bytes, no metadata, in the platform bucket
@@ -212,12 +307,14 @@ export async function setAgentPhoto(
   const { body, type, file } = readAgentPhoto(bytes);
   await deps.blobs.put(agentPhotoKey(orgId, agentId, file), body, { contentType: type });
   const photo = agentPhotoUrl(orgId, agentId, file);
+  // Its animated states were made from the photo before: they would show someone else (doug-0167).
   await deps.db
     .update(agents)
-    .set({ photo, updatedAt: new Date() })
+    .set({ photo, photoMoods: photo === agent.photo ? agent.photoMoods : null, updatedAt: new Date() })
     .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId)));
   caches.agents.delete(`${orgId}:${agentId}`);
   await removeStoredAgentPhoto(deps.blobs, orgId, agentId, agent.photo, file);
+  if (photo !== agent.photo) await removeStoredMoods(deps.blobs, orgId, agentId, agent.photoMoods);
   await recordAudit(deps.db, {
     orgId,
     ...actingFor(actorId),
@@ -238,10 +335,11 @@ export async function removeAgentPhoto(
   const agent = await lookEditableAgent(deps.db, actorId, orgId, agentId);
   await deps.db
     .update(agents)
-    .set({ photo: null, updatedAt: new Date() })
+    .set({ photo: null, photoMoods: null, updatedAt: new Date() })
     .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId)));
   caches.agents.delete(`${orgId}:${agentId}`);
   await removeStoredAgentPhoto(deps.blobs, orgId, agentId, agent.photo, null);
+  await removeStoredMoods(deps.blobs, orgId, agentId, agent.photoMoods);
   await recordAudit(deps.db, {
     orgId,
     ...actingFor(actorId),

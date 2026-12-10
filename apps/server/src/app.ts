@@ -1,6 +1,6 @@
 import { isIP } from "node:net";
 import { join } from "node:path";
-import { MisconfiguredError } from "@dougbot/engine";
+import { MisconfiguredError, sharedMarketplaceItem, shareUrl } from "@dougbot/engine";
 import { isHelpSlug } from "@dougbot/i18n/help";
 import type { ClientOverrides, DougBotModule, Edition, ModuleContext } from "@dougbot/modules";
 import { OpenAPIHono } from "@hono/zod-openapi";
@@ -19,14 +19,17 @@ import { apiError, domainErrorResponse, routeOf, validationHook } from "./http/e
 import { createLocalizedPage } from "./http/page-lang";
 import { createReadCache } from "./http/read-cache";
 import type { RouteTimings } from "./http/route-timings";
+import { previewLine, withSharedPreview } from "./http/shared-page";
 import { createPrecompressedStatic } from "./http/static-assets";
 import { createLogger, type Logger, loggedPath } from "./logger";
+import { marketplaceFeedSourceOf } from "./marketplace-feed";
 import { directPushSenders, relayServeSender } from "./push-senders";
 import { accessRoutes } from "./routes/app/access";
 import { accountRoutes } from "./routes/app/account";
 import { actionRoutes } from "./routes/app/actions";
 import { agentImportRoutes } from "./routes/app/agent-imports";
 import { agentMailRoutes } from "./routes/app/agent-mail";
+import { agentPictureRoutes } from "./routes/app/agent-pictures";
 import { agentRoutes } from "./routes/app/agents";
 import { aiGovernanceRoutes } from "./routes/app/ai-governance";
 import { answerRoutes } from "./routes/app/answers";
@@ -78,7 +81,7 @@ import { localAppRoutes } from "./routes/app/local-apps";
 import { machineAccountRoutes } from "./routes/app/machine-accounts";
 import { mailRoutes } from "./routes/app/mail";
 import { managementRoutes } from "./routes/app/management";
-import { marketplaceRoutes } from "./routes/app/marketplace";
+import { marketplaceRoutes, SHARED_ITEM_PER_IP } from "./routes/app/marketplace";
 import { mediaRoutes } from "./routes/app/media";
 import { meetingRoutes } from "./routes/app/meetings";
 import { memoryRoutes } from "./routes/app/memory";
@@ -293,6 +296,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", answerRoutes(deps));
     api.route("/app", portalRoutes(deps));
     api.route("/app", mediaRoutes(deps));
+    api.route("/app", agentPictureRoutes(deps));
     api.route("/app", actionRoutes(deps));
     api.route("/app", channelRoutes(deps));
     api.route("/app", approvalRoutes(deps));
@@ -495,6 +499,7 @@ export function createApp(options: AppOptions) {
         marketplaceFeedRoutes({
           db: deps.db,
           signingKey: deps.config.MARKETPLACE_FEED_SIGNING_KEY,
+          review: deps.config.MARKETPLACE_FEED_REVIEW,
           rateLimiter: deps.adapters.rateLimiter,
           trustedProxies: deps.config.TRUSTED_PROXIES,
           log,
@@ -758,6 +763,29 @@ export function createApp(options: AppOptions) {
       "/sitemap-index.xml",
     ];
     app.on("GET", crawlerFiles, (c) => c.text("Not found", 404));
+    // A shared bot's or skill's link (docs/adr/doug-0114-marketplace-bots-skills.md, addendum 2026-12-10): the app's page
+    // with the item's title and description where a chat app reads its preview. Anything amiss is the plain page.
+    if (options.services) {
+      const { db, config, adapters, extras } = options.services;
+      const indexFile = join(options.webDir, "index.html");
+      app.get("/s/:shareId", async (c, next) => {
+        const ip = requestLimitIp(c.req.raw.headers, config.TRUSTED_PROXIES);
+        if (!(await adapters.rateLimiter.consume(`marketplace-share:${ip}`, SHARED_ITEM_PER_IP)).allowed) return next();
+        const shareId = c.req.param("shareId");
+        const feed = marketplaceFeedSourceOf(config, extras?.marketplaceFeedFetch);
+        const [item, file] = [
+          await sharedMarketplaceItem({ db, feed }, shareId).catch(() => null),
+          Bun.file(indexFile),
+        ];
+        if (!item || !(await file.exists())) return next();
+        const html = withSharedPreview(await file.text(), {
+          title: item.authorName ? `${item.name} · ${item.authorName}` : item.name,
+          description: previewLine(item.summary || item.description || item.bot?.role || ""),
+          url: shareUrl(config.PUBLIC_URL, shareId),
+        });
+        return c.html(html, 200, { "cache-control": "no-cache" });
+      });
+    }
     app.get("/*", async (c, next) => (isApi(c.req.path) ? next() : ((await page(c)) ?? spa(c, next))));
   }
 

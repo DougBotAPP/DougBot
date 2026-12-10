@@ -609,6 +609,13 @@ export const envVars = {
     section: "Agents",
     secret: true,
   },
+  INCEPTION_API_KEY: {
+    schema: z.string().optional(),
+    description:
+      "Inception key for Mercury, optional (docs/adr/doug-0062-doug-server-browser.md, addendum 2026-12-09): the navigator's first model, with no thinking, before NAVIGATOR_MODELS. Where this server reaches Doug Wallet itself, each call is paid by the workspace's wallet. Never sent to a browser.",
+    section: "Agents",
+    secret: true,
+  },
   NAVIGATOR_MODELS: {
     schema: z
       .string()
@@ -835,7 +842,7 @@ export const envVars = {
   FIRECRAWL_LOCAL: {
     schema: z.enum(["on", "off"]).default("off"),
     description:
-      "Firecrawl Local on this server (docs/adr/doug-0113-firecrawl-local.md): the `firecrawl-local` program, started by this process on loopback, reads pages as Markdown for agents' `web_fetch` (JavaScript pages and PDFs included) and gives them `web_map` and `web_crawl`, at no credits and with no account. It reaches public addresses only. Off by default so production starts no extra process; set `on` (the image ships the program) to enable.",
+      "Firecrawl Local on this server (docs/adr/doug-0113-firecrawl-local.md): the `firecrawl-local` program, started by this process on loopback, reads pages as Markdown for agents' `web_fetch` (JavaScript pages and PDFs included) and gives them `web_map` and `web_crawl`, at no credits and with no account. It reaches public addresses only. Off by default here, so a server with no program starts nothing; the compose file sets `on` in every Docker install, where the image ships the program (addendum 2026-12-10).",
     section: "Search",
   },
   FIRECRAWL_LOCAL_BIN: {
@@ -987,6 +994,12 @@ export const envVars = {
       .default("off"),
     description:
       "Serves the Marketplace feed at `/api/marketplace-feed/v1` for every other server (docs/adr/doug-0151-marketplace-feed.md): the items approved through the operator API's review (`/api/operator/v1/review/marketplace-feed/*`), signed with `MARKETPLACE_FEED_SIGNING_KEY`, and the queue of listings other servers send. DougBot's own site. This server's own workspaces read the feed from its database.",
+    section: "Connectors",
+  },
+  MARKETPLACE_FEED_REVIEW: {
+    schema: z.enum(["auto", "people"]).default("auto"),
+    description:
+      "How a bot or skill sent to the Marketplace feed reaches every server (`MARKETPLACE_FEED_SERVE=on`, docs/adr/doug-0151-marketplace-feed.md, addendum 2026-12-09). `auto` (default): live at once once its checks pass (sizes, no secrets, no reserved author), signed with its publisher's name; an operator withdraws one through the operator API, and a withdrawn item's next version waits for a person. `people`: every submission waits for an operator's approval.",
     section: "Connectors",
   },
   MARKETPLACE_FEED_SIGNING_KEY: {
@@ -1164,21 +1177,21 @@ export const envVars = {
   WHATSAPP_GATEWAY_URL: {
     schema: z.url().optional(),
     description:
-      "Address of an Evolution Go server (https://github.com/EvolutionAPI/evolution-go, Apache-2.0) as this server reaches it: the compose file's `whatsapp` profile, at `http://whatsapp:8080`. With it and `WHATSAPP_GATEWAY_KEY`, people who manage connectors connect WhatsApp numbers by QR code, and the people each number lists read and answer its conversations here. It speaks WhatsApp Web, which WhatsApp doesn't offer as an API: a number can be banned for it. The gateway keeps only the sessions; conversations are stored in this server's database. Without it: no WhatsApp anywhere in the app.",
+      "Address of an Evolution Go server (https://github.com/EvolutionAPI/evolution-go, Apache-2.0) as this server reaches it: the compose file's `whatsapp` service, at `http://whatsapp:8080`, which the compose file sets by default. With it and `WHATSAPP_GATEWAY_KEY`, people who manage connectors connect WhatsApp numbers by QR code, and the people each number lists read and answer its conversations here. It speaks WhatsApp Web, which WhatsApp doesn't offer as an API: a number can be banned for it. The gateway keeps only the sessions; conversations are stored in this server's database. Without it: no WhatsApp anywhere in the app.",
     section: "Chat",
     example: "http://whatsapp:8080",
   },
   WHATSAPP_GATEWAY_KEY: {
     schema: z.string().optional(),
     description:
-      "The Evolution Go server's `GLOBAL_API_KEY`. It never leaves this server: browsers and the phone app talk only to this server.",
+      "The Evolution Go server's `GLOBAL_API_KEY`. It never leaves this server: browsers and the phone app talk only to this server. The compose file uses `POSTGRES_PASSWORD` when it's empty: the gateway already holds that password for its own databases.",
     section: "Chat",
     secret: true,
   },
   WHATSAPP_HOOK_URL: {
     schema: z.url().optional(),
     description:
-      "This server's address as the Evolution Go server reaches it, without a trailing slash, where it posts each number's events (`/api/webhooks/whatsapp/{secret}`): `http://dougbot:3000` with the compose file, so events never leave the machine. Empty: `PUBLIC_URL`.",
+      "This server's address as the Evolution Go server reaches it, without a trailing slash, where it posts each number's events (`/api/webhooks/whatsapp/{secret}`): `http://dougbot:3000`, the compose file's default, so events never leave the machine. Empty: `PUBLIC_URL`.",
     section: "Chat",
     example: "http://dougbot:3000",
   },
@@ -1194,14 +1207,14 @@ export const envVars = {
       )
       .pipe(z.array(z.url()).optional()),
     description:
-      "Comma-separated base URL(s) of the optional meeting-egress control endpoint(s) (docs/adr/doug-0126-meeting-bot.md): `http://meeting-egress:8090` with the compose `meetings` profile. Each URL points to an isolated `(meeting-egress, meeting-bot)` pair running at most one call at a time. Unset: meeting bot UI and tools are hidden.",
+      "Comma-separated base URL(s) of the optional meeting-egress control endpoint(s) (docs/adr/doug-0126-meeting-bot.md): `http://meeting-egress:8090`, which the compose file sets in every install (addendum 2026-12-10). Each URL points to an isolated `(meeting-egress, meeting-bot)` pair running at most one call at a time. Unset: meeting bot UI and tools are hidden.",
     section: "Chat",
     example: "http://meeting-egress:8090",
   },
   MEETING_BRIDGE_KEY: {
-    schema: z.string().min(16, "must be at least 16 characters").optional(),
+    schema: z.string().optional(),
     description:
-      "Shared bearer token sent by this server to `MEETING_BRIDGE_URL` (control plane only). Never exposed to browsers or the meeting-bot container.",
+      "Shared bearer token sent by this server to `MEETING_BRIDGE_URL` (control plane only), at least 16 characters: a shorter one leaves the meeting bot off with a line in the log, and the app still starts. Never exposed to browsers or the meeting-bot container. The compose file uses `POSTGRES_PASSWORD` when it's empty, and gives the same to `meeting-egress`.",
     section: "Chat",
     secret: true,
   },
@@ -1257,7 +1270,7 @@ export const envVars = {
   SPEECH_ENGINES: {
     schema: z.string().optional(),
     description:
-      "Speech engines for voice messages, in the order they are tried (ADR 0100): comma-separated, from assemblyai, elevenlabs, soniox, groq, openai, local and deepinfra. Empty: every one with a key, in that order. With none, the microphone stays hidden, unless the installation's owner sets one in Settings.",
+      "Speech engines for voice messages, in the order they are tried (ADR 0100): comma-separated, from groq, assemblyai, elevenlabs, soniox, openai, local and deepinfra. Empty: every one with a key, in that order (Groq first, the default). With none, the microphone stays hidden, unless the installation's owner sets one in Settings.",
     section: "Chat",
     example: "assemblyai,groq",
   },

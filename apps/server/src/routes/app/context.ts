@@ -191,6 +191,8 @@ export const MULTIPART_PATHS = [
   /\/organizations\/[^/]+\/media\/refs$/,
   // An agent's photo (`PUT`, the one upload that replaces rather than adds).
   /\/organizations\/[^/]+\/agents\/[^/]+\/photo$/,
+  // A person's own picture, GIF or video for one of an agent's states (docs/adr/doug-0167-animated-agent-pictures.md).
+  /\/organizations\/[^/]+\/agents\/[^/]+\/pictures\/moods\/[^/]+$/,
 ];
 /** Multipart overhead allowed on top of an uploaded file itself. */
 export const MULTIPART_SLACK_BYTES = 64 * 1024;

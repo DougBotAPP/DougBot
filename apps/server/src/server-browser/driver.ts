@@ -1,9 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import type { BrowserBatchCommand } from "@dougbot/adapters";
-import type { BrowserLink, BrowserReply, ScreenImage, ServerBrowser } from "@dougbot/engine";
+import type { BrowserLink, BrowserReply, PageWork, ScreenImage, ServerBrowser } from "@dougbot/engine";
 import type { BrowserProxy } from "./proxy";
 
 /**
@@ -68,6 +69,27 @@ export function findAgentBrowser(configured?: string): string | null {
   const found = Bun.which("agent-browser");
   return found ?? null;
 }
+
+/**
+ * What a piece's page may load while the server works on it (doug-0010, addenda 2026-12-09): only what it carries
+ * inlined, like the editor's frame. The network never answers; the page's own scripts run unless `scripts` is false
+ * (an edit works on the page as written, never on what its scripts drew).
+ */
+export const pagePolicy = (scripts: boolean) =>
+  `default-src 'none'; img-src data: blob:; media-src data: blob:; font-src data:; style-src 'unsafe-inline' data:; script-src ${scripts ? "'unsafe-inline'" : "'none'"}`;
+
+/** The page with that policy as its first word, before anything it loads, keeping its doctype first. */
+export function withoutNetwork(html: string, scripts = true): string {
+  const meta = `<meta http-equiv="Content-Security-Policy" data-dd-policy content="${pagePolicy(scripts)}">`;
+  const head = /<head\b[^>]*>/i.exec(html);
+  if (head) return html.slice(0, head.index + head[0].length) + meta + html.slice(head.index + head[0].length);
+  const doctype = /^\s*<!doctype[^>]*>/i.exec(html);
+  if (doctype) return doctype[0] + meta + html.slice(doctype[0].length);
+  return meta + html;
+}
+
+/** The session pieces are worked on in, one at a time, closed after each. */
+const PAGE_KEY = "design-check";
 
 /** A key's session name: short (a socket's path has at most 103 bytes) and the same for the same key. */
 export const sessionOf = (key: string) => `d${createHash("sha256").update(key).digest("hex").slice(0, 20)}`;
@@ -269,7 +291,61 @@ export function createServerBrowser(options: ServerBrowserOptions): ServerBrowse
     }
   }
 
+  /**
+   * A piece's page worked on (doug-0010, addenda 2026-12-09): each page written to a file of its own with no network,
+   * opened in a Chrome of its own that closes after; scripts run and elements are pictured. One piece at a time; null
+   * when anything failed.
+   */
+  let working: Promise<unknown> = Promise.resolve();
+  async function workOnce<T>(work: (page: PageWork) => Promise<T>): Promise<T | null> {
+    const session = sessionOf(PAGE_KEY);
+    const dir = path.join(options.dir, "pages");
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const files: string[] = [];
+    const page: PageWork = {
+      async open(html, scripts) {
+        const file = path.join(dir, `${randomUUID()}.html`);
+        files.push(file);
+        writeFileSync(file, withoutNetwork(html, scripts), { mode: 0o600 });
+        const opened = await run(session, "open", [pathToFileURL(file).href], 60);
+        if (!opened.success) {
+          options.log?.warn("server browser: a piece didn't open", { error: opened.error?.slice(0, 200) });
+        }
+        return opened.success;
+      },
+      async eval(script) {
+        const r = await run(session, "eval", ["-b", Buffer.from(script).toString("base64")], 60);
+        if (!r.success) throw new Error(`the page's script failed: ${(r.error ?? "").slice(0, 300)}`);
+        return (r.data as { result?: unknown } | null)?.result ?? null;
+      },
+      async shot(selector) {
+        const file = path.join(dir, `${randomUUID()}.png`);
+        files.push(file);
+        const r = await run(session, "screenshot", [selector, file], 30);
+        if (!r.success || !existsSync(file)) return null;
+        return new Uint8Array(readFileSync(file));
+      },
+    };
+    try {
+      return await work(page);
+    } catch (error) {
+      options.log?.warn("server browser: work on a piece failed", { error: String(error).slice(0, 200) });
+      return null;
+    } finally {
+      for (const file of files) rmSync(file, { force: true });
+      await closeSession(session);
+    }
+  }
+  const pageWork = <T>(work: (page: PageWork) => Promise<T>): Promise<T | null> => {
+    const turn = working.then(() => workOnce(work));
+    working = turn.catch(() => null);
+    return turn.catch(() => null);
+  };
+
   return {
+    pageWork,
+    measurePage: (html: string, script: string) =>
+      pageWork(async (page) => ((await page.open(html, true)) ? page.eval(script) : null)),
     link(key: string, orgId?: string): BrowserLink {
       const session = sessionOf(key);
       if (orgId) proxyOf.set(session, options.proxy.urlFor(orgId));

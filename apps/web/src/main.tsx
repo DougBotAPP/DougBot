@@ -35,6 +35,7 @@ import { ensureFullLocale, type LocaleCode, loadI18n, rebrandLoaded, savedLocale
 import { accountInLink, followAccountChanges, takeAccountMove, watchAccount, withoutAccount } from "./lib/accounts";
 import { afterBoot } from "./lib/after-boot";
 import { reloadForNewVersion } from "./lib/app-version";
+import { handlePreloadError, installStylesheetRetry } from "./lib/asset-retry";
 import { holdBootCover } from "./lib/boot-cover";
 import { withComposerDraftsSignOut } from "./lib/composer-draft-signout";
 import { paintsFromCriticalCss } from "./lib/critical-paths";
@@ -375,8 +376,16 @@ const renderError = (error: unknown) => {
   reportError(error);
 };
 
-// A page's code from before a deploy is gone: the new version, with the boot sky in between (ErrorScreen).
-window.addEventListener("vite:preloadError", () => void reloadForNewVersion());
+// Failed lazy or deferred stylesheets (e.g. brief local-server restart) retry automatically instead of staying unstyled.
+installStylesheetRetry();
+// A page's code or stylesheet chunk failed to preload: wait for the server to answer before reloading, never into chrome-error://.
+window.addEventListener("vite:preloadError", (event) => {
+  void handlePreloadError(event, { reload: () => reloadForNewVersion() });
+});
+// Local server restarted and is answering again (desktop cover.ts): refetch active queries so open views recover.
+window.addEventListener("agentes:server-recovered", () => {
+  void queryClient.refetchQueries({ type: "active" });
+});
 
 // In the desktop shell, warm an immutable hashed `/assets/*` cache lazily after load without delaying boot.
 if (inDesktopApp() && typeof navigator !== "undefined" && "serviceWorker" in navigator) {
@@ -439,7 +448,9 @@ void arrived
       if (!paintsFromCriticalCss(window.location.pathname)) fire();
     };
     const schedulePostBoot = () => {
-      afterBoot(() => void import("./app/post-boot").then((m) => m.startPostBoot({ i18n, toasts, router })));
+      afterBoot(
+        () => void import("./app/post-boot").then((m) => m.startPostBoot({ i18n, toasts, router, queryClient })),
+      );
     };
     if (document.readyState === "complete") {
       scheduleDeferredCss();

@@ -44,6 +44,7 @@ import {
   type ReachStage,
   type SetupStep,
   type StepChange,
+  setupProgressPercent,
   setupSteps,
   stepClock,
   stepStates,
@@ -1151,7 +1152,8 @@ function HereSetup({
   const states = stepStates(steps, changes);
   // Never every step done and no button: an error with no failed step ends on the step under way.
   const failed = end === "failed" ? failedStep(steps, states) : null;
-  const done = steps.filter((s) => states[s] === "done" || states[s] === "warn").length;
+  const activeStep = steps.find((s) => states[s] === "active") ?? null;
+  const progress = setupProgressPercent(steps, states, now - activeAt);
   // Reach's own progress while its step runs: Tailscale's page for HTTPS shows as soon as Tailscale names it.
   const [stage, setStage] = useState<ReachStage | null>(null);
   useEffect(() => host.onLocalReach(setStage), [host]);
@@ -1260,11 +1262,14 @@ function HereSetup({
           className="dk-bar"
           role="progressbar"
           aria-valuemin={0}
-          aria-valuemax={steps.length}
-          aria-valuenow={done}
+          aria-valuemax={100}
+          aria-valuenow={progress}
+          aria-valuetext={
+            activeStep ? `${t(`desktop.here.step.${activeStep}`)} — ${t("desktop.here.stepState.active")}` : undefined
+          }
           aria-label={t("desktop.here.setting")}
         >
-          <span style={{ width: `${(done / steps.length) * 100}%` }} />
+          <span style={{ width: `${progress}%` }} />
         </div>
         <div className="dk-fr__runacts">
           {end === "done" ? (

@@ -417,6 +417,15 @@
   "panelWorkspace": {
     "message": "Espaço de trabalho"
   },
+  "panelModel": {
+    "message": "IA do agente"
+  },
+  "panelModelAuto": {
+    "message": "Automático"
+  },
+  "panelModelFailed": {
+    "message": "Não deu para trocar a IA. Tente de novo."
+  },
   "panelAgent": {
     "message": "Agente"
   },
@@ -449,11 +458,8 @@
   "panelMarkHint": {
     "message": "Marque pontos na página para o agente ver o que você quer dizer"
   },
-  "panelHere": {
-    "message": "Nesta aba"
-  },
-  "panelHereNone": {
-    "message": "Uma página do Chrome. Abra um site nesta aba."
+  "panelHelp": {
+    "message": "Como posso ajudar nesta página?"
   },
   "panelHello": {
     "message": "Oi! Sou o $NAME$.",
@@ -509,6 +515,9 @@
   "step_person_browser_do": {
     "message": "Agindo na página"
   },
+  "step_person_browser_task": {
+    "message": "Navegando no modo Automático"
+  },
   "step_person_browser_hand_over": {
     "message": "Esperando você na página"
   },
@@ -558,5 +567,200 @@
   },
   "xFailed": {
     "message": "Sua resposta subiu no X, mas não chegou ao agente X. Veja se este painel está conectado e tente de novo."
+  },
+  "voiceRecord": {
+    "message": "Gravar áudio"
+  },
+  "voiceCancel": {
+    "message": "Descartar"
+  },
+  "voiceNoMic": {
+    "message": "Nenhum microfone encontrado."
+  },
+  "voiceDropped": {
+    "message": "Não deu para entender o áudio."
+  },
+  "voiceFailed": {
+    "message": "O áudio não foi. Grave de novo."
+  },
+  "micTitle": {
+    "message": "Permitir o microfone"
+  },
+  "micLead": {
+    "message": "O Chrome pergunta uma vez aqui. Depois é só gravar pelo painel."
+  },
+  "micAllow": {
+    "message": "Permitir microfone"
+  },
+  "micAllowed": {
+    "message": "Pronto. Volte ao painel e grave."
+  },
+  "micDenied": {
+    "message": "O microfone está bloqueado. Libere no cadeado da barra de endereço e tente de novo."
+  },
+  "voiceSend": {
+    "message": "Enviar áudio"
+  },
+  "panelRefused": {
+    "message": "$HOST$ não aceita esta cópia da extensão (ID $ID$). Instale a versão da Chrome Web Store ou peça a quem cuida do servidor para incluir esse ID em BROWSER_EXTENSION_IDS.",
+    "placeholders": {
+      "host": {
+        "content": "$1"
+      },
+      "id": {
+        "content": "$2"
+      }
+    }
+  },
+  "sessionNew": {
+    "message": "Nova sessão"
+  },
+  "sessionEarlier": {
+    "message": "Sessões anteriores"
+  },
+  "sessionNone": {
+    "message": "Nenhuma sessão anterior ainda."
+  },
+  "sessionUntitled": {
+    "message": "Sessão sem título"
+  },
+  "sessionMessage": {
+    "message": "$COUNT$ mensagem",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sessionMessages": {
+    "message": "$COUNT$ mensagens",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sessionNotAllowed": {
+    "message": "Só quem pode escrever nesta conversa começa uma nova sessão nela."
+  },
+  "sessionFailed": {
+    "message": "Não deu para mudar de sessão. Tente de novo."
+  },
+  "panelFindAgent": {
+    "message": "Buscar agente"
+  },
+  "panelOtherWorkspaces": {
+    "message": "Outros workspaces"
+  },
+  "panelEffort": {
+    "message": "Esforço"
+  },
+  "effort_low": {
+    "message": "Baixo"
+  },
+  "effort_medium": {
+    "message": "Médio"
+  },
+  "effort_high": {
+    "message": "Alto"
+  },
+  "effort_max": {
+    "message": "Máximo"
+  },
+  "effort_xhigh": {
+    "message": "Muito alto"
+  },
+  "panelApiModels": {
+    "message": "Modelos por API"
+  },
+  "panelMore": {
+    "message": "Mais"
+  },
+  "panelExtensionSettings": {
+    "message": "Configurações da extensão"
+  },
+  "panelLanguage": {
+    "message": "Idioma"
+  },
+  "panelLanguageAuto": {
+    "message": "O do navegador"
+  },
+  "panelLightMode": {
+    "message": "Modo claro"
+  },
+  "panelConnecting": {
+    "message": "Conectando ao $HOST$",
+    "placeholders": {
+      "host": {
+        "content": "$1"
+      }
+    }
+  },
+  "panelModelAutoShort": {
+    "message": "Auto"
+  },
+  "cursorClick": {
+    "message": "Clicando"
+  },
+  "cursorHover": {
+    "message": "Apontando"
+  },
+  "cursorFill": {
+    "message": "Preenchendo"
+  },
+  "cursorType": {
+    "message": "Digitando"
+  },
+  "panelDougAuto": {
+    "message": "Doug Automático"
+  },
+  "panelDougAutoSub": {
+    "message": "O jeito mais rápido de usar o navegador"
+  },
+  "panelFindModel": {
+    "message": "Buscar modelo"
+  },
+  "panelModelAutoSub": {
+    "message": "O $BRAIN$ escolhe o modelo",
+    "placeholders": {
+      "brain": {
+        "content": "$1"
+      }
+    }
+  },
+  "agentOnTabs": {
+    "message": "está usando suas abas."
+  },
+  "panelQaHint": {
+    "message": "Modo QA: o agente testa o site no seu navegador e entrega um relatório"
+  },
+  "panelQaAsk": {
+    "message": "O que você quer que eu teste?"
+  },
+  "step_person_browser_devtools": {
+    "message": "Lendo o console e as requisições"
+  },
+  "taskLang": {
+    "message": "pt",
+    "description": "The language a task's name is made in: pt or en (task-title.ts)."
+  },
+  "agentWorkingAuto": {
+    "message": "$NAME$ trabalhando no modo automático",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "agentWorkingApprove": {
+    "message": "$NAME$ trabalhando · pede antes de enviar",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "agentAllowedShort": {
+    "message": "Agentes liberados nas suas abas"
   }
 }

@@ -139,6 +139,6 @@ html:not([data-pointer]) .vd-acct__out:focus-visible {
     max-height: calc(100dvh - 48px);
     padding-bottom: calc(20px + env(safe-area-inset-bottom));
     border-radius: 28px 28px 0 0;
-    transform: none;
+    --ac-dialog-place: translate(0, 0);
   }
 }

@@ -12,9 +12,11 @@ import { recentEvents, recordEvent } from "./background/diagnostics";
 import {
   expandTabGroup,
   groupAgentTab,
+  groupLentTab,
   installGroupingListeners,
   keepGroupOpenWhile,
   settleTabGroup,
+  ungroupLentTabs,
 } from "./background/grouping";
 import {
   applyToolbarBadge,
@@ -175,6 +177,7 @@ async function pushPageStatus(
   payload:
     | { mode: "working"; agentName: string; statusText?: string; stopText?: string }
     | { mode: "approval"; agentName: string; label: string; approveText: string; declineText: string }
+    | { mode: "cursor"; x: number; y: number; label: string; press?: boolean }
     | { mode: "clear" },
 ) {
   if (payload.mode === "clear") {
@@ -201,6 +204,7 @@ function stopAgentsByUser() {
   workingAgent = null;
   waitingApproval = null;
   void detachAll();
+  void ungroupLentTabs();
   void clearAllPageStatus();
   void clearApprovalNotice();
   broadcastToPanels({ type: "stop-requested", reason: "user" });
@@ -390,6 +394,7 @@ chrome.runtime.onConnect.addListener((port) => {
         waitingApproval = null;
         annotating = null;
         void detachAll();
+        void ungroupLentTabs();
         void clearAllPageStatus();
         void clearApprovalNotice();
         syncBadge();
@@ -525,18 +530,24 @@ chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
       const tabId = msg.tabId as number;
       await attach(tabId);
       await touchAgentTab(tabId);
+      const agent = msg.agent as { id?: unknown; name?: unknown } | undefined;
+      if (typeof agent?.id === "string" && typeof agent.name === "string") {
+        await groupLentTab(tabId, { id: agent.id, name: agent.name });
+      }
       broadcastSnapshot(false);
       return { ok: true };
     }
     if (op === "detach") {
       const tabId = msg.tabId as number;
       await detach(tabId);
+      await ungroupLentTabs(tabId);
       await pushPageStatus(tabId, { mode: "clear" });
       broadcastSnapshot(false);
       return { ok: true };
     }
     if (op === "detach-all") {
       await detachAll();
+      await ungroupLentTabs();
       await clearAllPageStatus();
       broadcastSnapshot(false);
       return { ok: true };
@@ -588,6 +599,7 @@ chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
       const payload = msg.payload as
         | { mode: "working"; agentName: string; statusText?: string; stopText?: string }
         | { mode: "approval"; agentName: string; label: string; approveText: string; declineText: string }
+        | { mode: "cursor"; x: number; y: number; label: string; press?: boolean }
         | { mode: "clear" };
       await pushPageStatus(tabId, payload);
       return { ok: true };

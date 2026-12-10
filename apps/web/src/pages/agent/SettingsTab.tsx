@@ -48,7 +48,7 @@ import { ReadOnlyNote, useVisibleChannels } from "./pieces";
 import { RondaCard } from "./RondaCard";
 import { TwinsCard } from "./TwinsCard";
 
-const SECTION_ICON: Record<AgentSection, IconName> = {
+const SECTION_ICON: Record<(typeof AGENT_SECTIONS)[number], IconName> = {
   identity: "person",
   brain: "bulb",
   budget: "wallet",
@@ -70,7 +70,7 @@ function Section({
   children,
   danger,
 }: {
-  id: AgentSection;
+  id: (typeof AGENT_SECTIONS)[number];
   title: string;
   fields: EditField[];
   action?: ReactNode;
@@ -202,12 +202,15 @@ function ReportsTo() {
  */
 export function SettingsTab({
   section,
+  onlySection,
   onSection,
   onArchive,
   onDelete,
   part = "all",
 }: {
   section: AgentSection | undefined;
+  /** When set, render only this focused section without the side sub-nav (unified single-panel drill-down). */
+  onlySection?: AgentSection;
   onSection: (sec: AgentSection) => void;
   onArchive: () => void;
   onDelete: () => void;
@@ -229,15 +232,18 @@ export function SettingsTab({
       (s !== "editors" || !isRightHand(agent)) &&
       (part === "all" || ADVANCED_SECTIONS.includes(s) === (part === "advanced")),
   );
-  const has = (s: AgentSection) => sections.includes(s);
+  const has = (s: AgentSection) =>
+    onlySection
+      ? onlySection === s && (s !== "danger" || admin) && (s !== "editors" || !isRightHand(agent))
+      : (sections as readonly AgentSection[]).includes(s);
   const visibleChannels = useVisibleChannels().list;
   // Where I may put it or take it out (the channels' ⓘ says so when some aren't).
   const placeable = visibleChannels.filter((c) => addsAgentsTo(c, me.user.id, org));
   return (
     <>
       <ReadOnlyNote />
-      <div className="agp-cfg" data-part={part === "basic" ? "basic" : undefined}>
-        {part !== "basic" && (
+      <div className="agp-cfg" data-part={part === "basic" || onlySection ? "basic" : undefined}>
+        {!onlySection && part !== "basic" && (
           <nav className="agp-subnav" aria-label={t("agentPage.settings.sections")}>
             {sections.map((s) => {
               const n = changes.filter((c) => FIELD_PLACE[c.field].sec === s).length;
@@ -338,7 +344,7 @@ export function SettingsTab({
           {has("owner") && (
             <Section id="owner" title={t("newAgent.owner")} fields={["owner"]}>
               <OwnerEditor />
-              {part === "advanced" && <ReportsTo />}
+              {(part === "advanced" || onlySection === "owner") && <ReportsTo />}
             </Section>
           )}
 
@@ -355,12 +361,12 @@ export function SettingsTab({
           )}
 
           {/* The same agent in the person's other workspaces, trained as one (ADR doug-0013). */}
-          <TwinsCard />
-          <MarketplaceCard />
-          {part !== "basic" && <RondaCard />}
+          {(!onlySection || onlySection === "twins") && <TwinsCard />}
+          {(!onlySection || onlySection === "marketplace") && <MarketplaceCard />}
+          {(!onlySection ? part !== "basic" : onlySection === "ronda") && <RondaCard />}
 
-          {part !== "basic" && <BrakesCard />}
-          {part !== "basic" && <MediaAllowanceCard />}
+          {(!onlySection ? part !== "basic" : onlySection === "brakes") && <BrakesCard />}
+          {(!onlySection ? part !== "basic" : onlySection === "media") && <MediaAllowanceCard />}
 
           {has("channels") && (
             <Section

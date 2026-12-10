@@ -832,7 +832,7 @@ const ConversationRowCore = memo(function ConversationRowCore({
       unread={r.unread > 0}
       leading={leading}
       avatarBadge={
-        badgeOnAvatar ? <UnreadPill value={badge} mention={mention} scheme={scheme} language={language} /> : null
+        badgeOnAvatar ? <UnreadPillView value={badge} mention={mention} scheme={scheme} language={language} /> : null
       }
       title={name}
       titleRole={agentRole}
@@ -1184,7 +1184,13 @@ const statusStyles = StyleSheet.create({
  * How many are unread, the redesign's pill (`.n`): Inter 11 bold in a 19-point pill, the lime with near-black figures on
  * the dark stage, green glass with deep green figures on the light one; a mention keeps the red. Up to 99, then "99+".
  */
-function UnreadPill({
+export function UnreadPill({ value, mention }: { value: number; mention: boolean }) {
+  const { scheme } = useTheme();
+  const { i18n } = useTranslation();
+  return <UnreadPillView value={value} mention={mention} scheme={scheme} language={i18n.language} />;
+}
+
+function UnreadPillView({
   value,
   mention,
   scheme,

@@ -1525,6 +1525,13 @@ export function createSandboxToolSource(
           command: { type: "string", minLength: 1, maxLength: 2000, description: "With executor shell: the command" },
           executor: { enum: [...TASK_EXECUTORS] },
           branch: { type: "string", minLength: 1, maxLength: 120, description: "Work on this new git branch" },
+          cwd: {
+            type: "string",
+            minLength: 1,
+            maxLength: 1024,
+            description:
+              "The folder it runs in: relative to your folder, or the absolute path of a folder its owner allowed you (a person's scripts run from their own folder). Default: your folder.",
+          },
           ...computerProp(devices),
           ...whyAsks(requireApproval),
         },
@@ -1606,6 +1613,7 @@ export function createSandboxToolSource(
                   sessionId: session,
                   resume: Boolean(before),
                   branch: str(input.branch).trim() || null,
+                  ...(str(input.cwd).trim() ? { cwd: str(input.cwd).trim() } : {}),
                   // In a mission's thread the task is the mission's (its end, pause, stop and close).
                   missionId: (await missionOfRun(ctx))?.id ?? null,
                   ...(ctx.approved ? { approved: true } : {}),

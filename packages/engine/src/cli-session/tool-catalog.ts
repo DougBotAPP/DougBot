@@ -34,6 +34,7 @@ export const DIRECT_TOOLS: ReadonlySet<string> = new Set([
   "create_artifact",
   "create_issue",
   "update_issue",
+  "vault_list",
   "request_secret",
   "request_approval",
   "decide_approvals",
@@ -58,7 +59,9 @@ export const DIRECT_TOOLS: ReadonlySet<string> = new Set([
   // The person's own Chrome beside their DougBot panel (docs/adr/doug-0079-person-browser.md, addendum 2026-12-07):
   // listed only while the panel is open, and then the browser a message from the panel asks for. Behind `tool_call`
   // the model saw only its own browser up front and used it instead.
+  "person_browser_task",
   "person_browser_read",
+  "person_browser_devtools",
   "person_browser_do",
   "person_browser_hand_over",
   // T3 Code engineering orchestration tools (ADR doug-0137): directly visible to eligible coding agents.
@@ -208,6 +211,21 @@ const QUERY_SYNONYMS: Record<string, readonly string[]> = {
   memoria: ["memory"],
   agenda: ["calendar", "meeting"],
   reuniao: ["calendar", "meeting"],
+  senha: ["vault", "secret", "key", "password", "login"],
+  senhas: ["vault", "secret", "key", "password", "login"],
+  cofre: ["vault", "secret", "key", "password", "login"],
+  chave: ["vault", "secret", "key", "password", "login"],
+  chaves: ["vault", "secret", "key", "password", "login"],
+  token: ["vault", "secret", "key", "password", "login"],
+  tokens: ["vault", "secret", "key", "password", "login"],
+  credencial: ["vault", "secret", "key", "password", "login"],
+  credenciais: ["vault", "secret", "key", "password", "login"],
+  login: ["vault", "secret", "key", "password", "login"],
+  logins: ["vault", "secret", "key", "password", "login"],
+  acesso: ["vault", "secret", "key", "password", "login"],
+  acessos: ["vault", "secret", "key", "password", "login"],
+  password: ["vault", "secret", "key", "password", "login"],
+  passwords: ["vault", "secret", "key", "password", "login"],
 };
 
 /** The run's tools ranked for the queries: a word in the name counts most, then in the description. */

@@ -12,12 +12,13 @@ export function marketplaceFeedSourceOf(
     | "MARKETPLACE_FEED_URL"
     | "MARKETPLACE_FEED_PUBLIC_KEY"
     | "MARKETPLACE_FEED_SERVE"
+    | "MARKETPLACE_FEED_REVIEW"
     | "MARKETPLACE_FEED_SIGNING_KEY"
     | "PUBLIC_URL"
   >,
   fetchImpl?: typeof fetch,
 ): MarketplaceFeedSource | null {
-  if (config.MARKETPLACE_FEED_SERVE === "on") return { kind: "local" };
+  if (config.MARKETPLACE_FEED_SERVE === "on") return { kind: "local", review: config.MARKETPLACE_FEED_REVIEW };
   if (config.MARKETPLACE_FEED_URL === "off") return null;
   if (new URL(config.MARKETPLACE_FEED_URL).host === new URL(config.PUBLIC_URL).host) return null;
   return {

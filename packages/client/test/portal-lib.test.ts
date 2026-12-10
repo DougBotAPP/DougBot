@@ -18,12 +18,15 @@ import {
   planCards,
   portalAhead,
   portalCalendar,
+  portalCardApprovalReadiness,
+  portalCardInApproval,
   portalChecks,
   portalClientHue,
   portalClientInitials,
   portalClientName,
   portalDayOf,
   portalErrorText,
+  portalItemInApproval,
   portalLink,
   portalListAcross,
   portalOrderAt,
@@ -491,6 +494,113 @@ describe("the overview's pipeline (ADR 9001 §10)", () => {
     });
   });
 
+  test("a send carries the card's pictures and videos, never its documents, and a reel its video with a named cover", () => {
+    const video = { id: "v", name: "tour.mp4" };
+    const art = { id: "a", name: "arte.png" };
+    const capa = { id: "c", name: "capa-v2.png" };
+    const brief = { id: "p", name: "briefing.pdf" };
+    expect(portalSendType({ type: "image", files: [video, art, brief] })).toBe("reel");
+    expect(portalSendInitial({ type: "reel", files: [video, art, capa, brief] })).toEqual({
+      type: "reel",
+      files: [video],
+      cover: capa,
+    });
+    expect(portalSendInitial({ type: "reel", files: [brief, art, video] })).toEqual({
+      type: "reel",
+      files: [video],
+      cover: art,
+    });
+    expect(portalSendInitial({ type: "carousel", files: [art, brief, capa] })).toEqual({
+      type: "carousel",
+      files: [art, capa],
+      cover: null,
+    });
+  });
+
+  test("a card's readiness for the client: each type's pieces, the caption, the checklist and what is in Review", () => {
+    const base = { caption: "", checklist: [], item: null, material: false, files: [] };
+    const empty = portalCardApprovalReadiness({ ...base, type: "reel" });
+    expect(empty).toMatchObject({ type: "reel", eligible: true, ready: false });
+    expect(empty.missing).toEqual(["video", "cover", "caption"]);
+
+    const inReview = portalCardApprovalReadiness({
+      ...base,
+      type: "reel",
+      files: [{ id: "v", name: "tour.mp4" }],
+      review: {
+        status: "in_review",
+        reviewId: "r",
+        approved: 1,
+        total: 2,
+        files: [
+          { id: "v", name: "tour.mp4", status: "approved", reviewId: "r0" },
+          { id: "c", name: "capa.png", status: "changes", reviewId: "r" },
+        ],
+      },
+    });
+    expect(inReview.items).toEqual([
+      { key: "video", status: "ready", done: true },
+      { key: "cover", status: "changes", done: false },
+      { key: "caption", status: "missing", done: false },
+    ]);
+
+    const reel = portalCardApprovalReadiness({
+      ...base,
+      type: "reel",
+      caption: "Legenda",
+      files: [
+        { id: "v", name: "tour.mp4" },
+        { id: "c", name: "capa.png" },
+      ],
+      checklist: [{ id: "k", text: "Marca no canto", done: true }],
+    });
+    expect(reel).toMatchObject({ ready: true, missing: [] });
+    expect(reel.items.map((i) => i.key)).toEqual(["video", "cover", "caption", "checklist"]);
+
+    const carousel = portalCardApprovalReadiness({
+      ...base,
+      type: "carousel",
+      caption: "Legenda",
+      files: [{ id: "1", name: "01.png" }],
+    });
+    expect(carousel.missing).toEqual(["carousel"]);
+    expect(
+      portalCardApprovalReadiness({
+        ...base,
+        type: "carousel",
+        caption: "Legenda",
+        files: [
+          { id: "1", name: "01.png" },
+          { id: "2", name: "02.png" },
+        ],
+      }).ready,
+    ).toBe(true);
+
+    const unchecked = portalCardApprovalReadiness({
+      ...base,
+      type: "image",
+      caption: "Legenda",
+      files: [{ id: "1", name: "post.png" }],
+      checklist: [{ id: "k", text: "Revisar texto", done: false }],
+    });
+    expect(unchecked.missing).toEqual(["checklist"]);
+
+    const story = portalCardApprovalReadiness({ ...base, type: "story", files: [{ id: "s", name: "story.mp4" }] });
+    expect(story.items.map((i) => i.key)).toEqual(["media"]);
+    expect(story.ready).toBe(true);
+
+    // Sent, a material or a finance card: never offered for the client's approval.
+    const sent = portalCardApprovalReadiness({
+      ...base,
+      type: "story",
+      item: "p1",
+      files: [{ id: "s", name: "s.mp4" }],
+    });
+    expect(sent).toMatchObject({ eligible: false, ready: false });
+    expect(portalCardApprovalReadiness({ ...base, type: "story", material: true }).eligible).toBe(false);
+    expect(portalCardApprovalReadiness({ ...base, type: "story", finance: true }).eligible).toBe(false);
+  });
+
   test("a client's line: every stage in the pipeline's order, with how many sit at each", () => {
     expect(pipelineSteps([...many("doing", 3), ...many("todo", 1), ...many("scheduled", 60)])).toEqual([
       { stage: "todo", count: 1 },
@@ -607,5 +717,40 @@ describe("portalListAcross: where a card dropped on the other part's tab lands (
   });
   test("none when that part has no list yet", () => {
     expect(portalListAcross({ lists: [list("l1", "A", "plan")] }, "materials", "l1")).toBeNull();
+  });
+});
+
+describe("portalCardInApproval and portalItemInApproval", () => {
+  const baseCard = {
+    item: "p1",
+    stage: "approval" as const,
+    link: "https://portal.example/acme/p1",
+    material: false,
+    finance: false,
+    portalVerified: true,
+  };
+
+  test("returns true only for verified live posts awaiting client approval", () => {
+    expect(portalCardInApproval(baseCard)).toBe(true);
+    expect(portalCardInApproval({ ...baseCard, portalVerified: false })).toBe(false);
+    expect(portalCardInApproval({ ...baseCard, item: null })).toBe(false);
+    expect(portalCardInApproval({ ...baseCard, material: true })).toBe(false);
+    expect(portalCardInApproval({ ...baseCard, finance: true })).toBe(false);
+    for (const stage of ["todo", "doing", "adjusting", "approved", "scheduled", "posted"] as const) {
+      expect(portalCardInApproval({ ...baseCard, stage })).toBe(false);
+    }
+    // Legacy server omitting portalVerified falls back to link presence.
+    expect(portalCardInApproval({ ...baseCard, portalVerified: undefined })).toBe(true);
+    expect(portalCardInApproval({ ...baseCard, portalVerified: undefined, link: null })).toBe(false);
+  });
+
+  test("portalItemInApproval requires awaiting-client status and at least one file", () => {
+    expect(portalItemInApproval({ status: "sent", files: 1 })).toBe(true);
+    expect(portalItemInApproval({ status: "seen", files: 2 })).toBe(true);
+    expect(portalItemInApproval({ status: "adjusted", files: 1 })).toBe(true);
+    expect(portalItemInApproval({ status: "sent", files: 0 })).toBe(false);
+    for (const status of ["approved", "adjust_requested", "adjusting", "scheduled", "published"] as const) {
+      expect(portalItemInApproval({ status, files: 1 })).toBe(false);
+    }
   });
 });

@@ -6,6 +6,7 @@
 - Addendum, 2026-11-10: §9, logins agents save in a connected password manager (sources may write)
 - Addendum, 2026-11-11: §11, keys from a .env file, and moving an item between Personal and Team
 - Addendum, 2026-12-04: §12, contact details are filled into forms from the Vault before anyone is asked
+- Addendum, 2026-12-09: §13, atomic Save-to-Vault on card delivery, prompt recall, and `request_secret` guard
 - Date: 2026-11-03
 - Amends: ADR 0027 (§7: a site's password is kept in the runner's memory only, never in `store.json`; a request may
   carry a username and ask for a code; the card can save the value to the Vault), ADR 0040 and 0054 (the browser
@@ -466,6 +467,15 @@ showed (ADR 0117's guards are unchanged). Where an input can't be asked what it 
 password field labelled "Email" would get the email there. A lookup slower than the wait can still write over the
 address after the report. Labels in other languages aren't matched; the agent
 names those fields or fills them itself. `desktop_do` has no `fill_contact`.
+
+### 13. Card-delivered secrets are saved atomically and never forgotten
+
+Sending a card with "Save to the Vault" checked previously delivered the sealed box and resumed the run before the app sent a second `POST …/vault` request, while persistent CLI sessions kept stale env snapshots and `leanSystem` dropped unranked secret sections under large playbooks.
+
+- **Atomic delivery save:** `POST /organizations/{orgId}/secret-requests/{requestId}/deliver` accepts an optional `vault` payload (`SecretToVaultInput`), validated before staging on the computer (`validateSecretRequestVaultSave`) and persisted to `vault_items` before `activateDeliveredSecret` resumes the run (`vaultSaved: true` on `SecretRequest` and `messages.meta.secretRequest`; `secretResult` informs the run when saved). When unchecked, nothing leaves the sealed box and the server sees zero plaintext. `POST …/secret-requests/{id}/vault` stays for retries and older clients; the phone's `SecretCard` keeps its request id as its React key across status changes.
+- **Prompt recall & direct discovery:** Every run's context injects `# Saved in your Vault` (`usableVaultSecretsOf` + `vaultSecretsText`), listing only server-validated key variable names, login site labels, and login UUIDs (never values or untrusted item fields per ADR 0117 / §4). Both `# Secrets on your computer` and `# Saved in your Vault` sit in `FIRST` and `VOLATILE` of `leanSystem` so they survive `SYSTEM_BUDGET` cuts and propagate via `# Context update`. `vault_list` is a direct tool in CLI sessions (`DIRECT_TOOLS`) with Portuguese search synonyms.
+- **Runner env reload:** `BrainManager` includes a SHA-256 hash of `secrets.env` (`secretsEnv`) in its process signature so delivering, rotating, or removing a key cleanly restarts and resumes the persistent CLI session with the updated environment.
+- **Mechanical `request_secret` guard (`holdForVaultSecret`):** Opening a card for an exact key name or site login already shared and untried in the current run (`vault_uses`) is blocked (`vault.secret_already_saved`); asking under a related variable name or before checking `vault_list` is held once (`vault.check_first`) with server-validated matching key names. Once tried and rejected in the run, replacement requests go through.
 
 ## Consequences
 

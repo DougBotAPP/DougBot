@@ -33,10 +33,11 @@ const STRIP = '.settings__body [role="tablist"]:not([aria-label="IA e uso"])';
 const tabs = () => [...document.querySelectorAll(`${STRIP} [role="tab"]`)].map((t) => t.textContent);
 
 describe("an agent's page", () => {
-  test("an address with a tab still opens Ajustes there", async () => {
+  test("an address with a tab opens that focused single-panel view without tabs", async () => {
     await go(`agents/${ADA_ID}?tab=memory`);
-    const strip = screen().getByRole("tablist", { name: "Seções da Ada" });
-    expect(within(strip).getByRole("tab", { name: /Memória/, selected: true })).toBeTruthy();
+    expect(screen().getByRole("heading", { level: 1, name: "Memória" })).toBeTruthy();
+    expect(screen().getByRole("button", { name: "Ada" })).toBeTruthy();
+    expect(screen().queryByRole("tablist", { name: "Seções da Ada" })).toBeNull();
   });
 
   test("with the choice on, the full front comes back", async () => {

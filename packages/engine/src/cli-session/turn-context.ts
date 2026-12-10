@@ -1,6 +1,12 @@
 import { createHash } from "node:crypto";
 import { and, type Executor, eq, schema } from "@dougbot/db";
 import type { BrainSession } from "../brains/types";
+import {
+  defaultKnowledgeCliSkills,
+  defaultKnowledgeTurnHint,
+  matchingDefaultKnowledge,
+  standingWordsOf,
+} from "../default-knowledge";
 import { type AgentCliSession, bindingOfSession, countTurn } from "./bindings";
 import { DELIVERY_RULE, essentialMemory, jobSkills, leanSystem } from "./lean";
 import { queueReviewIfDue } from "./review";
@@ -133,6 +139,10 @@ type TurnText = {
   orgId: string;
   agentId: string;
   channelId: string;
+  /** The message the turn answers: what built-in knowledge it calls for. */
+  trigger?: string;
+  /** The turn's tools: built-in knowledge only where `load_skill` is one. */
+  tools?: readonly { name: string }[];
 };
 
 /**
@@ -150,7 +160,7 @@ export async function cliSessionTurn<T extends TurnText>(
   const binding = await bindingOfSession(db, turn.orgId, turn.agentId, session.id);
   if (!binding) return none;
   // Lean (§12): the agent's instructions and essential memory first, the product's mechanics as room allows.
-  const [memory, skills] = await Promise.all([
+  const [memory, dbSkills] = await Promise.all([
     essentialMemory(db, { orgId: turn.orgId, agentId: turn.agentId, channelId: turn.channelId }),
     jobSkills(db, turn.orgId, turn.agentId),
   ]);
@@ -167,7 +177,20 @@ export async function cliSessionTurn<T extends TurnText>(
   const found = turn.thisTurnFound?.trim() ?? "";
   const now = turn.thisTurn?.trim() ?? "";
   const head = found && now.endsWith(found) ? now.slice(0, -found.length).trim() : now;
-  const thisTurn = [plan.update, head].filter(Boolean).join("\n\n");
+  // Built-in knowledge (docs/adr/doug-0162-default-agent-knowledge.md): a skill folder for Claude Code, and for the
+  // other CLIs a line in this turn when its words call for one. A workspace skill of the same slug takes its place.
+  const canLoadSkill = turn.tools?.some((t) => t.name === "load_skill") === true;
+  const dbSlugs = new Set(dbSkills.map((s) => s.slug.toLowerCase()));
+  const standing = standingWordsOf(turn.system);
+  const skills = canLoadSkill
+    ? [...dbSkills, ...defaultKnowledgeCliSkills(dbSlugs, [standing, turn.trigger].filter(Boolean).join("\n"))]
+    : dbSkills;
+  const matchedKnowledge = canLoadSkill
+    ? matchingDefaultKnowledge([turn.trigger, head].filter(Boolean).join("\n"), standing).filter(
+        (k) => !dbSlugs.has(k.slug),
+      )
+    : [];
+  const thisTurn = [plan.update, head, defaultKnowledgeTurnHint(matchedKnowledge)].filter(Boolean).join("\n\n");
   const { thisTurnFound: _found, ...rest } = turn;
   const weight: CliTurnWeight = {
     systemChars: plan.system.length,

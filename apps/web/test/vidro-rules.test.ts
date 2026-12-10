@@ -172,4 +172,22 @@ describe("the glass's rules in every stylesheet", () => {
     for (const pill of pills)
       expect(pill).toEqual({ path: pill.path, selector: expect.stringContaining(".ac-code__box") });
   });
+  test("the closed search's magnifier sits in its circle's middle: a skin moves the glyph by --search-glyph-x, never left", () => {
+    // The kit is in the base layer and the skins are not: Doug's `left: 12px` beat the kit's centring of the closed
+    // search (8 in its 32 circle), and the magnifier stood 4 px right of the middle on Tarefas (8 December 2026). Only
+    // Portal's and Decisões' phone pills, which never close, place their own glyph.
+    const found = sheets.flatMap(({ path, css }) =>
+      path.endsWith("packages/ui/src/styles/components.css")
+        ? []
+        : rulesOf(css)
+            .filter(
+              ({ selector, body }) =>
+                selector.includes("ac-searchfield__icon") &&
+                !/dc-search|ph-search/.test(selector) &&
+                /(^|[;\s])(left|inset-inline-start|inset)\s*:/.test(body),
+            )
+            .map(({ selector }) => `${path}: ${selector}`),
+    );
+    expect(found).toEqual([]);
+  });
 });

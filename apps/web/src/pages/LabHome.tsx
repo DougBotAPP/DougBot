@@ -26,6 +26,7 @@ import {
   usePortalToSchedule,
   useRoutines,
   useSetChatPrefs,
+  useSettleAlert,
   useTeamAgenda,
   useVideoReviews,
   useWaitingOnMe,
@@ -92,6 +93,7 @@ const LazyWidgetPanel = lazy(() =>
 
 import { useDirectory } from "@/hooks/useDirectory";
 import { useOpenParam } from "@/lib/open-param";
+import { useToast } from "@/lib/toast";
 import "@/pages/portal.css";
 import "./lab-home.css";
 
@@ -111,6 +113,9 @@ type WaitEntry = { item: WaitingItem; place: Go; count: number };
 /** Where an item waiting on me is answered: its thread, the agent's DM, or its channel. */
 function placeOf(item: WaitingItem): Go | null {
   const s = item.source;
+  // What a routine found (doug-0165): the routine, where its last run says what it checked.
+  if (item.kind === "routine_alert")
+    return s.routineId ? { to: "/org/$orgId/routines", search: { open: s.routineId } } : { to: "/org/$orgId/routines" };
   const agent = item.asker?.type === "agent" ? item.asker.id : null;
   if (s.threadId) return { to: "/org/$orgId/threads/$threadId", params: { threadId: s.threadId } };
   if (s.dmId && agent)
@@ -216,7 +221,8 @@ export function LabHome() {
   for (const item of waiting.data?.items ?? []) {
     const place = placeOf(item);
     if (!place) continue;
-    const key = `${place.to}:${Object.values(place.params ?? {}).join()}`;
+    // Each thing a routine found is its own row; asks of one conversation are one.
+    const key = item.kind === "routine_alert" ? item.id : `${place.to}:${Object.values(place.params ?? {}).join()}`;
     const had = asks.get(key);
     if (had) had.count += 1;
     else asks.set(key, { item, place, count: 1 });
@@ -993,6 +999,8 @@ function WaitingTile({
       {total > 0 ? (
         <ul className="lab-mural__list">
           {waitRows.map(({ item, place, count }) => {
+            if (item.kind === "routine_alert")
+              return <AlertRow key={item.id} orgId={orgId} item={item} dir={dir} onOpen={() => onOpen(place)} />;
             const agent = item.asker?.type === "agent" ? dir.agentById.get(item.asker.id) : undefined;
             const person = item.asker?.type === "user" ? dir.memberById.get(item.asker.id) : undefined;
             const ch = item.source.channelId ? channelById.get(item.source.channelId) : undefined;
@@ -1054,6 +1062,73 @@ function WaitingTile({
         <p className="lab-mural__empty">{t("lab.home.empty")}</p>
       ) : null}
     </section>
+  );
+}
+
+/**
+ * What a routine found that needs me (docs/adr/doug-0165-routine-alerts.md): its words, why, by when and which routine,
+ * and what I do right here: Feito (for everyone it reached, with Desfazer) or Amanhã às 9h. The row opens the routine.
+ */
+function AlertRow({ orgId, item, dir, onOpen }: { orgId: string; item: WaitingItem; dir: Dir; onOpen: () => void }) {
+  const { t, i18n } = useTranslation();
+  const settle = useSettleAlert(orgId);
+  const toast = useToast();
+  const agent = item.asker?.type === "agent" ? dir.agentById.get(item.asker.id) : undefined;
+  const today = localDay(new Date());
+  const dueDay = item.dueAt ? localDay(new Date(item.dueAt)) : null;
+  const due = dueDay
+    ? t(dueDay < today ? "home.agenda.wasDue" : "home.agenda.due", {
+        when: dayLabel(t, i18n.language, dueDay, today),
+      })
+    : null;
+  const detail = [due, item.detail, item.source.label].filter(Boolean).join(" · ");
+  const done = () =>
+    settle.mutate(
+      { id: item.id, how: "done" },
+      {
+        onSuccess: () =>
+          toast.show(t("notifications.toast.done"), "info", {
+            label: t("notifications.toast.undo"),
+            run: () => settle.mutate({ id: item.id, how: "undo" }),
+          }),
+      },
+    );
+  const later = () =>
+    settle.mutate(
+      { id: item.id, how: "tomorrow" },
+      { onSuccess: () => toast.show(t("notifications.snoozeMenu.toastTomorrow")) },
+    );
+  return (
+    <li className="lab-mural__alert">
+      <button type="button" className="lab-mural__row" onClick={onOpen}>
+        {agent ? (
+          <span className="lab-mural__lead">
+            <AgentAvatar agentId={agent.id} name={agent.name} size="sm" />
+          </span>
+        ) : (
+          <span className="lab-mural__lead lab-mural__lead--icon" aria-hidden="true">
+            <Icon name="routines" size={16} />
+          </span>
+        )}
+        <span className="lab-mural__row-body">
+          <span className="lab-mural__row-title">{item.question}</span>
+          {detail && <span className="lab-mural__row-detail">{detail}</span>}
+        </span>
+      </button>
+      <span className="lab-mural__alert-acts">
+        <Button
+          size="sm"
+          variant="primary"
+          loading={settle.isPending && settle.variables?.how === "done"}
+          onClick={done}
+        >
+          {t("notifications.done")}
+        </Button>
+        <Button size="sm" loading={settle.isPending && settle.variables?.how === "tomorrow"} onClick={later}>
+          {t("notifications.snoozeMenu.tomorrow")}
+        </Button>
+      </span>
+    </li>
   );
 }
 

@@ -198,6 +198,11 @@ export interface Host {
   installUpdate(): Promise<boolean>;
   /** Drops the download under way: nothing is installed until it is whole. */
   cancelUpdate(): Promise<void>;
+  /**
+   * The check found a newer version (the popover's): every server window shows its card (`electron/main/app-update.ts`).
+   * True when the system's notification should say it instead: a version not said before that no window shows.
+   */
+  appUpdateFound(version: string, notes: string): Promise<boolean>;
   /** The download's bytes so far, and its size when the server says it. */
   onUpdateProgress(cb: (got: number, total: number | null) => void): () => void;
   /** Creates (on) or destroys (off) the notch window. */

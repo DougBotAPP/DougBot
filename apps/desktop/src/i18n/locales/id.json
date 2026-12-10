@@ -161,6 +161,8 @@
     "plusHour": "+1 jam",
     "updateTitle": "Versi {{version}} sudah tersedia",
     "updateSee": "Lihat yang baru",
+    "updateNoticeTitle": "DougBot {{version}} sudah hadir",
+    "updateNoticeBody": "Buka DougBot untuk memperbarui dalam hitungan detik.",
     "requiredTitle": "Perbarui untuk melanjutkan",
     "requiredBody": "Versi aplikasi ini terlalu lama untuk server.",
     "refusedTitle": "{{org}} memutus {{device}} ini",

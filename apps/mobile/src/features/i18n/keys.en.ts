@@ -441,6 +441,8 @@ export const featureKeysEn = {
     workingOne: "{{name}} is working",
     /** A conversation's row swiped left: the pane beside Pin, short so the word fits the pane. */
     swipe: { mute: "Mute", unmute: "Unmute" },
+    /** A pinned row held on Todas: one place up or down among the pinned (the web's strip of faces, moved by hand). */
+    pins: { moveUp: "Move up", moveDown: "Move down" },
     /** Conversas' one line back to the right hand's first-run checklist (ADR 0155 §6). */
     firstRunLine: "{{name}} is setting up the team · {{done}} of {{total}}",
     /** The same line in a personal workspace (ADR 0159): one person's agents, no team. */
@@ -579,6 +581,8 @@ export const featureKeysEn = {
     headerAgent: "{{who}}. Open the profile",
     headerChannel: "{{who}}. Options",
     switchHint: "Hold to switch conversations",
+    edgePicker: "Agent picker",
+    edgePickerHint: "Swipe up or down to open another agent's conversation",
     switchTitle: "Switch conversation",
     switchSearch: "Search conversations",
     switchAgents: "Agents",
@@ -1193,6 +1197,8 @@ export const featureKeysEn = {
       mission_finished_other: "Mission finished",
       mission_stopped_one: "Mission stopped",
       mission_stopped_other: "Mission stopped",
+      routine_alert_one: "{{names}} found something for you",
+      routine_alert_other: "{{names}} found something for you",
       routine_finished_one: "Recurring task finished",
       routine_finished_other: "Recurring task finished",
       routine_failed_one: "Recurring task failed",

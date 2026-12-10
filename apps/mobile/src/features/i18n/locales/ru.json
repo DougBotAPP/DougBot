@@ -449,6 +449,10 @@
       "mute": "Выкл. звук",
       "unmute": "Вкл. звук"
     },
+    "pins": {
+      "moveUp": "Переместить вверх",
+      "moveDown": "Переместить вниз"
+    },
     "firstRunLine": "{{name}} собирает команду · {{done}} из {{total}}",
     "firstRunLinePersonal": "{{name}} настраивает ваших агентов · {{done}} из {{total}}",
     "first": {
@@ -580,6 +584,8 @@
     "headerAgent": "{{who}}. Открыть профиль",
     "headerChannel": "{{who}}. Параметры",
     "switchHint": "Удерживайте, чтобы сменить разговор",
+    "edgePicker": "Выбор агента",
+    "edgePickerHint": "Проведите вверх или вниз, чтобы открыть разговор с другим агентом",
     "switchTitle": "Сменить разговор",
     "switchSearch": "Поиск по разговорам",
     "switchAgents": "Агенты",
@@ -1209,6 +1215,10 @@
       "mission_stopped_few": "Миссии остановлены",
       "mission_stopped_many": "Миссии остановлены",
       "mission_stopped_other": "Миссии остановлены",
+      "routine_alert_one": "{{names}}: есть кое-что для вас",
+      "routine_alert_few": "{{names}}: есть кое-что для вас",
+      "routine_alert_many": "{{names}}: есть кое-что для вас",
+      "routine_alert_other": "{{names}}: есть кое-что для вас",
       "routine_finished_one": "Регулярная задача выполнена",
       "routine_finished_few": "Регулярные задачи выполнены",
       "routine_finished_many": "Регулярные задачи выполнены",
@@ -4324,6 +4334,7 @@
       "calendar": "ваш день",
       "whatsapp": "ваши номера",
       "dashboards": "цифры недели",
+      "marketplace": "готовые команды, боты и навыки",
       "media": "картинки и видео",
       "team": "агенты и люди",
       "proposals": "идеи агентов",

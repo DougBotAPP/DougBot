@@ -22,7 +22,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from "react-native-reanimated";
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useOrg } from "@/providers/org";
 import {
@@ -40,9 +40,9 @@ import {
   textLineOf,
   useClearBarTop,
   useFontScale,
-  useReducedMotion,
 } from "@/ui";
 import { mediaRowAxis } from "@/ui/media-row";
+import { useOpenMotion } from "@/ui/motion/light";
 import { router } from "@/ui/navigation";
 import { mayCreate } from "../new/logic";
 import { Face } from "../shared/Face";
@@ -472,9 +472,9 @@ function Column({
   const columnLabel = useColumnLabel();
   // A task that moves to another stage while the person watches leaves this column and fades into its new one;
   // the rest slide into place. The cards there when the board loads don't each fade.
-  const reduced = useReducedMotion();
-  const fade = reduced ? {} : { entering: FadeIn.duration(160), exiting: FadeOut.duration(120) };
-  const layout = reduced ? undefined : LinearTransition.duration(220);
+  const moves = useOpenMotion();
+  const fade = { entering: moves.in, exiting: moves.out };
+  const layout = moves.slide;
   const newIn = (column: string) => () =>
     router.push({
       pathname: "/issues/new",
