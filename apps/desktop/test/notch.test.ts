@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import type { ControlBrowser, ControlJob, ControlStatus } from "@dougbot/adapters/runner-control";
 import {
   BROWSER_BUSY_MS,
@@ -197,5 +199,108 @@ describe("lab Dynamic Island spring motion", () => {
     expect(frames[0]?.offset).toBe(0);
     expect(frames[12]?.offset).toBe(1);
     expect(frames[12]?.opacity).toBe(1);
+  });
+});
+
+describe("multi-display Dynamic Island placement", () => {
+  test("falls back to primary display pill ('island' mode) when no hardware camera notch exists", async () => {
+    const EventEmitter = require("node:events").EventEmitter as typeof import("node:events").EventEmitter;
+    const { provideApi } = require("../electron/main/api") as typeof import("../electron/main/api");
+    const { configurePaths } = require("../electron/main/paths") as typeof import("../electron/main/paths");
+    const notch = require("../electron/main/notch") as typeof import("../electron/main/notch");
+
+    configurePaths({ home: "/tmp", platform: "darwin", env: {}, resources: null });
+    notch.resetNotch();
+    notch.provideNative({ findNotch: () => null });
+    const screen = Object.assign(new EventEmitter(), {
+      getPrimaryDisplay: () => ({
+        bounds: { x: 0, y: 0, width: 2560, height: 1440 },
+        workArea: { x: 0, y: 25, width: 2560, height: 1415 },
+      }),
+    });
+    provideApi({ screen: screen as never });
+    try {
+      const info = await notch.info();
+      expect(info).toEqual({ width: 192, height: 32, mode: "island" });
+    } finally {
+      notch.resetNotch();
+    }
+  });
+});
+
+describe("obsidian notch readability & animation contracts", () => {
+  const root = path.join(import.meta.dir, "..");
+  const readDesktop = (rel: string) => readFileSync(path.join(root, rel), "utf8");
+
+  test("window stylesheets keep transparent root overrides and pure obsidian surface without backdrop-filter", () => {
+    const stylesCss = readDesktop("src/styles.css");
+    const islandCss = readDesktop("src/notch/dynamic-island.css");
+
+    for (const css of [stylesCss, islandCss]) {
+      expect(css).toContain('[data-theme] body[data-window="notch"]');
+      expect(css).toContain("background-image: none;");
+    }
+
+    expect(islandCss).toContain("--di-bg: #000000;");
+    expect(islandCss).not.toMatch(/backdrop-filter\s*:/);
+    expect(islandCss).toContain("border: 1px solid var(--di-rim);");
+    expect(islandCss).toContain("border-top: 0;");
+    expect(islandCss).toContain("@keyframes notch-doug-hop");
+    expect(islandCss).toContain("@keyframes notch-attention-help");
+    expect(islandCss).toContain("@keyframes notch-attention-approval");
+    expect(islandCss).toContain("@keyframes notch-attention-question");
+    expect(islandCss).toContain("@keyframes notch-attention-failed");
+    expect(islandCss).toContain("@keyframes notch-done-pop");
+    expect(islandCss).toContain("@keyframes notch-rim-amber");
+    expect(islandCss).toContain("@keyframes notch-rim-blue");
+    expect(islandCss).toContain("@keyframes notch-rim-red");
+    expect(islandCss).toContain("@keyframes notch-beacon-ping");
+    expect(islandCss).toContain('.dynamic-island[data-layout-state="expanded"] .notch-attention-avatar');
+    expect(islandCss).toContain("animation: none;");
+    expect(islandCss).toContain("animation-play-state: paused;");
+    expect(islandCss).toContain("font-family: var(--font-dot);");
+    expect(islandCss).toContain('.dynamic-island[data-layout-state="expanded"] .dynamic-island-surface-compact-name');
+    expect(islandCss).toContain(".dynamic-island-surface-idle-greeting-sparkle-large");
+    expect(islandCss).toContain("--dynamic-island-greeting-pop-ease:");
+    expect(islandCss).toContain(".ui-dynamic-island-identity-avatar");
+    expect(islandCss).toContain(".notch-work-avatar");
+  });
+
+  test("Notch.tsx preserves shared-element flight, motion blur tags, and hopping Doug working signature", () => {
+    const notchTsx = readDesktop("src/windows/Notch.tsx");
+
+    expect(notchTsx).toContain('<DougFace size={19} art="head" face="thinking" alive dark />');
+    expect(notchTsx).toContain("dougFaceForBadge");
+    expect(notchTsx).toContain('return "surprised";');
+    expect(notchTsx).toContain(
+      'badge === "takeover" || badge === "approval" || badge === "question" ? "waiting" : "idle"',
+    );
+    expect(notchTsx).toContain("notch-status-beacon");
+    expect(notchTsx).toContain("if (isUrgentArrival) haptic();");
+    expect(notchTsx).toMatch(/`dynamic-island-\$\{targetPresentation\.mode\}`/);
+    expect(notchTsx).not.toContain('targetPresentation.mode === "done" || targetPresentation.mode === "paused"');
+    expect(notchTsx).toContain("DOUG");
+    expect(notchTsx).toContain("IS WORKING");
+    expect(notchTsx).toContain('data-island-spatial-anchor="center"');
+    expect(notchTsx).toContain('data-island-spatial-anchor="end"');
+    expect(notchTsx).toContain("data-island-motion-content");
+    expect(notchTsx).toContain('modeSwapElementSize(root?.querySelector<HTMLElement>(".dynamic-island-shell"))');
+    expect(notchTsx).not.toContain('data-island-spatial-anchor="trailing"');
+    expect(notchTsx).not.toContain('data-island-spatial-anchor="leading"');
+    expect(notchTsx).not.toContain("<DynamicIslandIdentity\n        avatar=");
+
+    const trailingFn = notchTsx.slice(
+      notchTsx.indexOf("function CompactTrailing"),
+      notchTsx.indexOf("function CompactStatusBadge"),
+    );
+    expect(trailingFn).not.toContain("dynamic-island-trailing-compact");
+    expect(trailingFn).not.toContain("dynamic-island-trailing-content");
+
+    const swapStart = notchTsx.indexOf("modeTransitionVersionRef.current = transitionVersion;");
+    const rAFStart = notchTsx.indexOf("scheduleModeTransitionFrame(transitionVersion,", swapStart);
+    expect(swapStart).toBeGreaterThan(-1);
+    expect(rAFStart).toBeGreaterThan(swapStart);
+    expect(notchTsx.slice(swapStart, rAFStart)).not.toContain("flushSync(");
+    expect(notchTsx.slice(rAFStart, rAFStart + 180)).toContain("flushSync(");
   });
 });

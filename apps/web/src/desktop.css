@@ -571,7 +571,31 @@ html[data-desktop][data-shape] .shell .sidebar.lab-side,
 html[data-desktop][data-shape] .shell .sidebar.lab-side::before,
 html[data-desktop][data-shape] .shell .channel__header.lab-head,
 html[data-desktop][data-theme] .ac-composer,
-html[data-desktop="mac"][data-theme] .ac-composer,
+html[data-desktop][data-theme] .ac-composer::before,
+html[data-desktop][data-shape="lab"] .ac-composer::before,
+html[data-desktop][data-theme] :is(.sidebar, .shell__pages, .ac-composer)::before,
+html[data-desktop] .vd-glass::before,
+html[data-desktop][data-theme] .thread-panel--docked,
+html[data-desktop][data-theme] .shell__main--chat:has(> .channel__body > .thread-panel--docked)::before,
+html[data-desktop][data-theme] .dm-side:not(.dm-side--float),
+html[data-desktop][data-theme] .shell__main--chat:has(> .channel__body > .dm-side:not(.dm-side--float))::before,
+html[data-desktop][data-theme] :is(.dg-glass, .ac-glass, .ac-menu, .ac-popover, .ac-dialog, .ac-toast),
+html[data-desktop][data-shape="lab"] .ac-dialog__scrim,
+html[data-desktop][data-theme] :is(.ac-dialog__scrim, .ac-mo__scrim),
+html[data-desktop][data-theme]
+  :is(
+    .ap-bar--float,
+    .ap-review__head,
+    .newag__foot,
+    .newag .onb__rail,
+    .sidebar:not([data-rail="true"]) .sidebar__dock,
+    .vd-inl,
+    .vd-tabbar,
+    .ac-tabbar__capsule
+  ),
+html[data-desktop] .portal-pipeline .portal-card[data-client-color],
+html[data-desktop] .portal-pipeline .portal-card[data-client-color]:hover,
+html[data-desktop] :is(.gen-card__arrow, .gen-card__count, .gen-card__dots, .sb-vt__aspect),
 html[data-desktop][data-theme] .ac-composer__plus,
 html[data-desktop][data-theme] .channel__head-text,
 html[data-desktop][data-theme] .channel__acts,
@@ -579,6 +603,48 @@ html[data-desktop][data-theme] .dm-who,
 html[data-desktop] .shell__main .ac-composer {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+}
+html[data-desktop][data-menu-overlay] .shell {
+  filter: none;
+}
+html[data-desktop][data-theme="dark"] {
+  --db-vidro: var(--db-palco-2);
+  --vd-pane: rgba(20, 22, 20, 0.94);
+  --lab-composer-bg: rgba(22, 24, 22, 0.94);
+}
+html[data-desktop][data-theme="light"] {
+  --db-vidro: var(--db-palco-2);
+  --vd-pane: rgba(248, 249, 248, 0.96);
+  --lab-composer-bg: rgba(248, 249, 248, 0.96);
+}
+html[data-desktop][data-theme="dark"] .ac-composer {
+  --vd-pane: rgba(22, 24, 22, 0.94);
+  --lab-composer-bg: rgba(22, 24, 22, 0.94);
+}
+html[data-desktop][data-theme="light"] .ac-composer {
+  --vd-pane: rgba(248, 249, 248, 0.96);
+  --lab-composer-bg: rgba(248, 249, 248, 0.96);
+}
+html[data-desktop] .drive-folder__aurora {
+  filter: none;
+  animation: none;
+}
+html[data-desktop]
+  :is(
+    .drive-folder__blob,
+    .drive-folder__blob--a,
+    .drive-folder__blob--b,
+    .drive-folder__blob--c,
+    .drive-folder__blob--d
+  ) {
+  animation: none;
+}
+html[data-desktop] .lightbox__ground {
+  filter: brightness(0.35);
+}
+html[data-desktop] :is(.sidebar__scroll .sidebar__item, .portal-card) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
 }
 html[data-desktop] .channel__messages .ac-msg {
   contain: style;

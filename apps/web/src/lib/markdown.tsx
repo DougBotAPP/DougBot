@@ -2,11 +2,20 @@ import { reviewLinksIn } from "@dougbot/client";
 import { splitChannelRefs } from "@dougbot/client/lib/channel-refs";
 import { loneIdRef, splitIdRefs } from "@dougbot/client/lib/id-refs";
 import { linkPill } from "@dougbot/client/lib/link-pills";
-import { headingId, INLINE, MENTION, parseMarkdown, parseWikiToken, SAFE_URL } from "@dougbot/client/lib/markdown";
+import {
+  DETAILS_CLOSE,
+  DETAILS_OPEN,
+  headingId,
+  INLINE,
+  MENTION,
+  parseMarkdown,
+  parseWikiToken,
+  SAFE_URL,
+} from "@dougbot/client/lib/markdown";
 import { parseFileLink, parseMessageLink } from "@dougbot/client/lib/message-links";
 import type { AnswerDirective } from "@dougbot/ui/answer/cards";
 import { Link, useRouter } from "@tanstack/react-router";
-import { type CSSProperties, Fragment, lazy, type ReactNode, Suspense, useMemo } from "react";
+import { type CSSProperties, Fragment, lazy, memo, type ReactNode, Suspense, useMemo } from "react";
 import { FileRef } from "@/chat/FileRef";
 import { LinkPill } from "@/chat/LinkPill";
 import { MessageRef } from "@/chat/MessageRef";
@@ -284,6 +293,55 @@ export interface MarkdownProps {
 
 const TASK = /^\[( |x|X)\]\s+(.*)$/;
 const CALLOUT = /^\[!([\w-]+)\][+-]?\s*(.*)$/i;
+const STREAM_FENCE_OPEN = /^\s*```\s*([\w+#.-]*)[^`]*$/;
+const STREAM_FENCE_CLOSE = /^\s*```\s*$/;
+const STREAM_TILDE_OPEN = /^\s*~~~/;
+const STREAM_TILDE_CLOSE = /^\s*~~~\s*$/;
+
+/**
+ * Splits a streaming Markdown document at the last blank-line boundary outside any open code fence or
+ * `<details>` block so completed prefix blocks stay memoized across incoming chunks.
+ */
+export function splitStreamingMarkdown(source: string): [stablePrefix: string, activeTail: string] {
+  if (!source.includes("\n\n") && !source.includes("\r\n\r\n")) return ["", source];
+  let inBacktickFence = false;
+  let inTildeFence = false;
+  let detailsDepth = 0;
+  let splitEnd = -1;
+  let tailStart = -1;
+  let pos = 0;
+  while (pos < source.length) {
+    const nl = source.indexOf("\n", pos);
+    const rawEnd = nl === -1 ? source.length : nl;
+    const lineEnd = rawEnd > pos && source.charCodeAt(rawEnd - 1) === 13 ? rawEnd - 1 : rawEnd;
+    const line = source.slice(pos, lineEnd);
+    if (inBacktickFence) {
+      if (STREAM_FENCE_CLOSE.test(line)) inBacktickFence = false;
+    } else if (inTildeFence) {
+      if (STREAM_TILDE_CLOSE.test(line)) inTildeFence = false;
+    } else if (STREAM_FENCE_OPEN.test(line)) {
+      inBacktickFence = true;
+    } else if (STREAM_TILDE_OPEN.test(line)) {
+      inTildeFence = true;
+    } else if (detailsDepth > 0 || DETAILS_OPEN.test(line)) {
+      const opens = DETAILS_OPEN.test(line);
+      const closes = DETAILS_CLOSE.test(line);
+      if (opens && !closes) detailsDepth++;
+      else if (!opens && closes && detailsDepth > 0) detailsDepth--;
+    } else if (!line.trim() && pos > 0 && nl !== -1) {
+      let cut = pos;
+      if (source.charCodeAt(cut - 1) === 10) cut--;
+      if (cut > 0 && source.charCodeAt(cut - 1) === 13) cut--;
+      splitEnd = cut;
+      tailStart = nl + 1;
+    }
+    if (nl === -1) break;
+    pos = nl + 1;
+  }
+  if (splitEnd <= 0 || tailStart < 0 || tailStart >= source.length) return ["", source];
+  return [source.slice(0, splitEnd), source.slice(tailStart)];
+}
+
 /** Obsidian's callout kinds, in our three looks. */
 const calloutKind = (kind: string) =>
   /^(warning|caution|attention|danger|error|bug|failure|fail|missing|important)$/.test(kind)
@@ -292,7 +350,179 @@ const calloutKind = (kind: string) =>
       ? "tip"
       : "note";
 
-export function Markdown({
+interface MarkdownBlocksProps {
+  source: string;
+  message: boolean;
+  variant: "document" | "message";
+  mention?: MentionRenderer;
+  channel?: ChannelRenderer;
+  wikiLink?: WikiLinkRenderer;
+  embed?: EmbedRenderer;
+  idRef?: IdRenderer;
+  title?: string;
+  excerpt?: boolean;
+  answer?: MarkdownProps["answer"];
+  streaming?: boolean;
+  noCache?: boolean;
+}
+
+const MarkdownBlocks = memo(function MarkdownBlocks({
+  source,
+  message,
+  variant,
+  mention,
+  channel,
+  wikiLink,
+  embed,
+  idRef,
+  title,
+  excerpt,
+  answer,
+  streaming,
+  noCache,
+}: MarkdownBlocksProps) {
+  const inline = (text: string, k: string) =>
+    renderInline(text, k, mention, wikiLink, embed, channel, undefined, idRef);
+  // Parsed once per source and kept (`parseMarkdownCached`): a conversation opened again draws from the blocks already
+  // read; never mutated. Streaming drafts skip the cache so partial prefixes do not evict real messages.
+  const answers = Boolean(answer);
+  const all = useMemo(
+    () =>
+      streaming || noCache
+        ? parseMarkdown(source, { breaks: message, details: true, answers })
+        : parseMarkdownCached(source, { breaks: message, details: true, answers }),
+    [source, message, answers, streaming, noCache],
+  );
+  const [first] = all;
+  const parsed =
+    title && first?.type === "heading" && first.level === 1 && first.text.trim() === title.trim() ? all.slice(1) : all;
+  return (
+    <>
+      {parsed.map((b, i) => {
+        const k = `b${i}`;
+        switch (b.type) {
+          case "heading": {
+            if (message) {
+              // Opens a section (more air above), still a bold line rather than a document heading.
+              return (
+                <p key={k} className="md__h">
+                  <strong>{inline(b.text, k)}</strong>
+                </p>
+              );
+            }
+            const H = `h${Math.min(6, b.level + 1)}` as "h2";
+            return (
+              <H key={k} id={`h-${headingId(b.text)}`}>
+                {inline(b.text, k)}
+              </H>
+            );
+          }
+          case "paragraph":
+            return <p key={k}>{inline(b.text, k)}</p>;
+          case "code": {
+            const lang = b.lang.toLowerCase();
+            if (lang === "chart") {
+              return (
+                <Suspense key={k} fallback={<CodeBlock lang={b.lang} text={b.text} />}>
+                  <LazyChartOrCode text={b.text} />
+                </Suspense>
+              );
+            }
+            if (lang === "mermaid" && !excerpt) {
+              return (
+                <Suspense key={k} fallback={<CodeBlock lang={b.lang} text={b.text} />}>
+                  <LazyMermaidOrCode text={b.text} />
+                </Suspense>
+              );
+            }
+            return <CodeBlock key={k} lang={b.lang} text={b.text} />;
+          }
+          case "list": {
+            const L = b.ordered ? "ol" : "ul";
+            // A message draws its own numbers (layout.css `.md--message ol`): its counter starts where the list does, and
+            // numbers of three digits and more take their room from the words, never from outside the bubble.
+            const wide = String((b.start ?? 1) + b.items.length - 1).length - 2;
+            const from =
+              message && b.ordered && (b.start !== undefined || wide > 0)
+                ? ({
+                    ...(b.start !== undefined ? { counterReset: `md-ol ${b.start - 1}` } : {}),
+                    ...(wide > 0 ? { "--ol-wide": `${wide}ch` } : {}),
+                  } as CSSProperties)
+                : undefined;
+            return (
+              <L key={k} start={b.ordered ? b.start : undefined} style={from}>
+                {b.items.map((item, j) => {
+                  // "- [ ] tarefa" / "- [x] feita": a task with our own (read-only) box.
+                  const task = item.match(TASK);
+                  if (task) {
+                    const done = task[1] !== " ";
+                    return (
+                      // biome-ignore lint/suspicious/noArrayIndexKey: static list
+                      <li key={j} className="md__task" data-done={done || undefined}>
+                        <span className="md__task-box" role="img" aria-label={done ? "✓" : "○"} />
+                        <span>{inline(task[2] ?? "", `${k}-${j}`)}</span>
+                      </li>
+                    );
+                  }
+                  // biome-ignore lint/suspicious/noArrayIndexKey: static list
+                  return <li key={j}>{inline(item, `${k}-${j}`)}</li>;
+                })}
+              </L>
+            );
+          }
+          case "quote": {
+            // "> [!note] Título" + lines → a callout (neutral card with an icon), as in Obsidian.
+            const callout = (b.lines[0] ?? "").match(CALLOUT);
+            if (callout && !message) {
+              const kind = calloutKind((callout[1] ?? "note").toLowerCase());
+              const rest = b.lines.slice(1).join(" ").trim();
+              return (
+                <aside key={k} className="md__callout" data-kind={kind}>
+                  {callout[2] ? <b className="md__callout-title">{inline(callout[2], `${k}t`)}</b> : null}
+                  {rest ? <span className="md__callout-body">{inline(rest, `${k}b`)}</span> : null}
+                </aside>
+              );
+            }
+            return <blockquote key={k}>{inline(b.text, k)}</blockquote>;
+          }
+          case "embed":
+            return embed ? embed(b.target, k, true) : <p key={k}>{inline(`[[${b.target}]]`, k)}</p>;
+          case "answer":
+            return answer ? <Fragment key={k}>{answer({ kind: b.kind, refs: b.refs }, k)}</Fragment> : null;
+          case "rule":
+            return <hr key={k} />;
+          case "details":
+            // Closed until the reader opens it (ADR 0147): what only some want to read.
+            return (
+              <details key={k} className="md__details">
+                <summary>{b.summary ? inline(b.summary, `${k}s`) : "…"}</summary>
+                <Markdown
+                  source={b.body}
+                  variant={variant}
+                  mention={mention}
+                  channel={channel}
+                  wikiLink={wikiLink}
+                  embed={embed}
+                  idRef={idRef}
+                  excerpt={excerpt}
+                  answer={answer}
+                  bare
+                  streaming={streaming}
+                />
+              </details>
+            );
+          case "table":
+            return (
+              <TableCard key={k} header={b.header} rows={b.rows} align={b.align} inline={inline} preview={message} />
+            );
+        }
+        return null;
+      })}
+    </>
+  );
+});
+
+export const Markdown = memo(function Markdown({
   source,
   variant = "document",
   mention,
@@ -308,144 +538,64 @@ export function Markdown({
   streaming,
 }: MarkdownProps) {
   const message = variant === "message";
-  const inline = (text: string, k: string) =>
-    renderInline(text, k, mention, wikiLink, embed, channel, undefined, idRef);
-  // Parsed once per source and kept (`parseMarkdownCached`): a conversation opened again draws from the blocks already
-  // read; never mutated. Streaming drafts skip the cache so partial prefixes do not evict real messages.
-  const answers = Boolean(answer);
-  const all = useMemo(
-    () =>
-      streaming
-        ? parseMarkdown(source, { breaks: message, details: true, answers })
-        : parseMarkdownCached(source, { breaks: message, details: true, answers }),
-    [source, message, answers, streaming],
+  const [prefix, tail] = useMemo(
+    () => (streaming && !bare ? splitStreamingMarkdown(source) : (["", source] as [string, string])),
+    [source, streaming, bare],
   );
-  const [first] = all;
-  const parsed =
-    title && first?.type === "heading" && first.level === 1 && first.text.trim() === title.trim() ? all.slice(1) : all;
-  const blocks = parsed.map((b, i) => {
-    const k = `b${i}`;
-    switch (b.type) {
-      case "heading": {
-        if (message) {
-          // Opens a section (more air above), still a bold line rather than a document heading.
-          return (
-            <p key={k} className="md__h">
-              <strong>{inline(b.text, k)}</strong>
-            </p>
-          );
-        }
-        const H = `h${Math.min(6, b.level + 1)}` as "h2";
-        return (
-          <H key={k} id={`h-${headingId(b.text)}`}>
-            {inline(b.text, k)}
-          </H>
-        );
-      }
-      case "paragraph":
-        return <p key={k}>{inline(b.text, k)}</p>;
-      case "code": {
-        const lang = b.lang.toLowerCase();
-        if (lang === "chart") {
-          return (
-            <Suspense key={k} fallback={<CodeBlock lang={b.lang} text={b.text} />}>
-              <LazyChartOrCode text={b.text} />
-            </Suspense>
-          );
-        }
-        if (lang === "mermaid" && !excerpt) {
-          return (
-            <Suspense key={k} fallback={<CodeBlock lang={b.lang} text={b.text} />}>
-              <LazyMermaidOrCode text={b.text} />
-            </Suspense>
-          );
-        }
-        return <CodeBlock key={k} lang={b.lang} text={b.text} />;
-      }
-      case "list": {
-        const L = b.ordered ? "ol" : "ul";
-        // A message draws its own numbers (layout.css `.md--message ol`): its counter starts where the list does, and
-        // numbers of three digits and more take their room from the words, never from outside the bubble.
-        const wide = String((b.start ?? 1) + b.items.length - 1).length - 2;
-        const from =
-          message && b.ordered && (b.start !== undefined || wide > 0)
-            ? ({
-                ...(b.start !== undefined ? { counterReset: `md-ol ${b.start - 1}` } : {}),
-                ...(wide > 0 ? { "--ol-wide": `${wide}ch` } : {}),
-              } as CSSProperties)
-            : undefined;
-        return (
-          <L key={k} start={b.ordered ? b.start : undefined} style={from}>
-            {b.items.map((item, j) => {
-              // "- [ ] tarefa" / "- [x] feita": a task with our own (read-only) box.
-              const task = item.match(TASK);
-              if (task) {
-                const done = task[1] !== " ";
-                return (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: static list
-                  <li key={j} className="md__task" data-done={done || undefined}>
-                    <span className="md__task-box" role="img" aria-label={done ? "✓" : "○"} />
-                    <span>{inline(task[2] ?? "", `${k}-${j}`)}</span>
-                  </li>
-                );
-              }
-              // biome-ignore lint/suspicious/noArrayIndexKey: static list
-              return <li key={j}>{inline(item, `${k}-${j}`)}</li>;
-            })}
-          </L>
-        );
-      }
-      case "quote": {
-        // "> [!note] Título" + lines → a callout (neutral card with an icon), as in Obsidian.
-        const callout = (b.lines[0] ?? "").match(CALLOUT);
-        if (callout && !message) {
-          const kind = calloutKind((callout[1] ?? "note").toLowerCase());
-          const rest = b.lines.slice(1).join(" ").trim();
-          return (
-            <aside key={k} className="md__callout" data-kind={kind}>
-              {callout[2] ? <b className="md__callout-title">{inline(callout[2], `${k}t`)}</b> : null}
-              {rest ? <span className="md__callout-body">{inline(rest, `${k}b`)}</span> : null}
-            </aside>
-          );
-        }
-        return <blockquote key={k}>{inline(b.text, k)}</blockquote>;
-      }
-      case "embed":
-        return embed ? embed(b.target, k, true) : <p key={k}>{inline(`[[${b.target}]]`, k)}</p>;
-      case "answer":
-        return answer ? <Fragment key={k}>{answer({ kind: b.kind, refs: b.refs }, k)}</Fragment> : null;
-      case "rule":
-        return <hr key={k} />;
-      case "details":
-        // Closed until the reader opens it (ADR 0147): what only some want to read.
-        return (
-          <details key={k} className="md__details">
-            <summary>{b.summary ? inline(b.summary, `${k}s`) : "…"}</summary>
-            <Markdown
-              source={b.body}
-              variant={variant}
-              mention={mention}
-              channel={channel}
-              wikiLink={wikiLink}
-              embed={embed}
-              idRef={idRef}
-              excerpt={excerpt}
-              answer={answer}
-              bare
-              streaming={streaming}
-            />
-          </details>
-        );
-      case "table":
-        return <TableCard key={k} header={b.header} rows={b.rows} align={b.align} inline={inline} preview={message} />;
-    }
-    return null;
-  });
-  if (bare) return <>{blocks}</>;
+  const content = prefix ? (
+    <>
+      <MarkdownBlocks
+        key="prefix"
+        source={prefix}
+        message={message}
+        variant={variant}
+        mention={mention}
+        channel={channel}
+        wikiLink={wikiLink}
+        embed={embed}
+        idRef={idRef}
+        title={title}
+        excerpt={excerpt}
+        answer={answer}
+        noCache
+      />
+      <MarkdownBlocks
+        key="tail"
+        source={tail}
+        message={message}
+        variant={variant}
+        mention={mention}
+        channel={channel}
+        wikiLink={wikiLink}
+        embed={embed}
+        idRef={idRef}
+        excerpt={excerpt}
+        answer={answer}
+        streaming
+        noCache
+      />
+    </>
+  ) : (
+    <MarkdownBlocks
+      source={source}
+      message={message}
+      variant={variant}
+      mention={mention}
+      channel={channel}
+      wikiLink={wikiLink}
+      embed={embed}
+      idRef={idRef}
+      title={title}
+      excerpt={excerpt}
+      answer={answer}
+      streaming={streaming}
+    />
+  );
+  if (bare) return content;
   const extra = className ? ` ${className}` : "";
   return message ? (
-    <div className={`md md--message${extra}`}>{blocks}</div>
+    <div className={`md md--message${extra}`}>{content}</div>
   ) : (
-    <div className={`md${extra}`}>{blocks}</div>
+    <div className={`md${extra}`}>{content}</div>
   );
-}
+});

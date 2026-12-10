@@ -1,6 +1,4 @@
-import { Button, EmptyState } from "@dougbot/ui";
-import { useEffect, useState } from "react";
-import { useTranslation } from "react-i18next";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useHost } from "./app";
 import { IPHONE_SETUP_PREF } from "./control/devices";
 import { PAIR_OFFER_PREF, type PairTarget, targetKey } from "./control/pair";
@@ -9,20 +7,39 @@ import { readPref, useOnShown, writePref } from "./hooks";
 import type { WindowName } from "./host/types";
 import { FirstRun } from "./windows/FirstRun";
 import { IphoneSetup } from "./windows/IphoneSetup";
-import { Notch } from "./windows/Notch";
 import { Framed, PairOffer, PermissionAskSheet, type PermissionResumed, Prepare } from "./windows/Pair";
-import { Popover } from "./windows/Popover";
-import { Prefs } from "./windows/Prefs";
 
-/** One bundle, four windows: the window's label picks the screen. */
+export { WindowError } from "./WindowError";
+
+const LazyNotch = lazy(() => import("./windows/Notch").then((m) => ({ default: m.Notch })));
+const LazyPopover = lazy(() => import("./windows/Popover").then((m) => ({ default: m.Popover })));
+const LazyPrefs = lazy(() => import("./windows/Prefs").then((m) => ({ default: m.Prefs })));
+
+/** One bundle, four windows: each secondary window lazy-loads so small helper panels stay lightweight. */
 export function WindowView({ name }: { name: WindowName }) {
   useEffect(() => {
     document.body.dataset.window = name;
   }, [name]);
   if (name === "welcome") return <Welcome />;
-  if (name === "prefs") return <Prefs />;
-  if (name === "notch") return <Notch />;
-  return <Popover />;
+  if (name === "prefs") {
+    return (
+      <Suspense fallback={null}>
+        <LazyPrefs />
+      </Suspense>
+    );
+  }
+  if (name === "notch") {
+    return (
+      <Suspense fallback={null}>
+        <LazyNotch />
+      </Suspense>
+    );
+  }
+  return (
+    <Suspense fallback={null}>
+      <LazyPopover />
+    </Suspense>
+  );
 }
 
 type PrepareFor = { org: string; server: string; resumed?: boolean };
@@ -135,21 +152,4 @@ function Welcome() {
       />
     );
   return <FirstRun />;
-}
-
-/** A window that broke while drawing (main.tsx's boundary): what happened, and drawn again from the start. */
-export function WindowError() {
-  const { t } = useTranslation();
-  return (
-    <EmptyState
-      icon="alert"
-      actions={
-        <Button variant="primary" icon="refresh" onClick={() => window.location.reload()}>
-          {t("desktop.common.retry")}
-        </Button>
-      }
-    >
-      {t("desktop.common.error")}
-    </EmptyState>
-  );
 }

@@ -68,7 +68,20 @@ export async function migrateLoginItem(): Promise<void> {
   if (was) await setAutostart(true);
 }
 
-/** Start at login written before the flag existed: written again, now with it. */
+/** Start at login written before the flag existed: written again only if settings changed. */
 export async function refreshLoginItem(): Promise<void> {
-  if (await autostartEnabled().catch(() => false)) await setAutostart(true);
+  if (isLinux()) return;
+  try {
+    const { app } = await import("electron");
+    const existing = app.getLoginItemSettings({ args: [AUTOSTART_ARG] }) as {
+      openAtLogin?: boolean;
+      executableWillLaunchAtLogin?: boolean;
+    };
+    if (!existing.openAtLogin) return;
+    const exact = app.getLoginItemSettings({ path: process.execPath, args: [AUTOSTART_ARG] });
+    if (exact.openAtLogin && exact.executableWillLaunchAtLogin !== false) return;
+    await setAutostart(true);
+  } catch {
+    // Ignore login-item query failures on platforms without support.
+  }
 }

@@ -227,9 +227,11 @@ export function sitePathAllowed(method: string, path: string): boolean {
   if (!goodId(org)) return false;
   const [a, b, c, d] = rest;
   if (method === "GET" && rest.length === 1 && (a === "devices" || a === "members" || a === "roles")) return true;
-  // The notch's island: the newest notifications, the agents' names and looks, and a reply.
+  // The notch's island: the newest notifications, the agents' names and looks, inline replies/answers and run cancellation.
   if (method === "GET" && rest.length === 1 && (a === "notifications" || a === "agents")) return true;
   if (method === "POST" && rest.length === 3 && a === "channels" && c === "messages") return goodId(b ?? "");
+  if (method === "POST" && rest.length === 3 && a === "questions" && c === "answer") return goodId(b ?? "");
+  if (method === "POST" && rest.length === 3 && a === "runs" && c === "cancel") return goodId(b ?? "");
   if (method === "GET" && rest.length === 2 && a === "approvals") return goodId(b ?? "");
   if (method === "POST" && rest.length === 2 && a === "approvals" && b === "decide") return true;
   if (method === "PATCH" && rest.length === 3 && a === "devices" && (b === "computers" || b === "phones"))
@@ -473,13 +475,74 @@ export function shownServers(openOrigins: readonly string[], page: string | null
   return shown;
 }
 
-/** Every server of the list asked once; new unread notifications on a server no window shows are told. */
+function sameOrgList(a: readonly Org[], b: readonly Org[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    const x = a[i];
+    const y = b[i];
+    if (!x || !y) return false;
+    if (
+      x.id !== y.id ||
+      x.name !== y.name ||
+      x.unread !== y.unread ||
+      x.waiting !== y.waiting ||
+      x.pair !== y.pair ||
+      x.logo !== y.logo
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function sameAccounts(a: readonly Account[] | undefined, b: readonly Account[] | undefined): boolean {
+  const listA = a ?? [];
+  const listB = b ?? [];
+  if (listA.length !== listB.length) return false;
+  for (let i = 0; i < listA.length; i += 1) {
+    const x = listA[i];
+    const y = listB[i];
+    if (!x || !y) return false;
+    if (
+      x.userId !== y.userId ||
+      x.name !== y.name ||
+      x.email !== y.email ||
+      x.current !== y.current ||
+      !sameOrgList(x.orgs, y.orgs)
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function sameWorkspaces(a: readonly ServerWorkspaces[], b: readonly ServerWorkspaces[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    const x = a[i];
+    const y = b[i];
+    if (!x || !y) return false;
+    if (
+      x.server !== y.server ||
+      x.signedIn !== y.signedIn ||
+      x.here !== y.here ||
+      x.agentsHere !== y.agentsHere ||
+      x.offlineSince !== y.offlineSince ||
+      !sameOrgList(x.orgs, y.orgs) ||
+      !sameAccounts(x.accounts, y.accounts)
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** Every server of the list asked in parallel; new unread notifications on a server no window shows are told. */
 async function refresh(): Promise<void> {
   const file = serversGet();
   const open = shownServers(hooks.openOrigins(), hooks.mainPageUrl());
   const logos = new Map(state.logos);
   const before = list();
-  const next: ServerWorkspaces[] = [];
   // Read once for every session (the default one, and a server's own on this computer's loopback, sessions.ts).
   const jars = new Map<string, Promise<Awaited<ReturnType<typeof readAll>>>>();
   const cookiesOf = (server: string) => {
@@ -491,27 +554,29 @@ async function refresh(): Promise<void> {
     }
     return read;
   };
-  for (const server of file.servers) {
-    let url: URL;
-    try {
-      url = new URL(server);
-    } catch {
-      continue;
-    }
-    const windowCookies = await cookiesOf(server);
-    const cookie = cookieHeader(windowCookies.filter((c) => sentTo(c, url)).map((c) => [c.name, c.value] as const));
-    const here = isHereProbe(server);
-    const agents = agentsHere(server, here) && !(await servedHere(homeDir(), server));
-    const answer = await ask(server, cookie, logos);
-    if (answer) {
-      next.push(compose(server, answer.signedIn, answer.orgs, answer.accounts ?? [], here, agents));
-      continue;
-    }
-    // Not reached (offline, an error): what it said last stays, marked since when.
-    const old = before.find((s) => s.server === server);
-    if (old) next.push({ ...unreachable(old, Date.now()), here, agentsHere: agents });
-  }
-  const changed = JSON.stringify(next) !== JSON.stringify(before);
+  const queried = await Promise.all(
+    file.servers.map(async (server): Promise<ServerWorkspaces | null> => {
+      let url: URL;
+      try {
+        url = new URL(server);
+      } catch {
+        return null;
+      }
+      const windowCookies = await cookiesOf(server);
+      const cookie = cookieHeader(windowCookies.filter((c) => sentTo(c, url)).map((c) => [c.name, c.value] as const));
+      const here = isHereProbe(server);
+      const agentsPromise = agentsHere(server, here)
+        ? servedHere(homeDir(), server).then((served) => !served)
+        : Promise.resolve(false);
+      const [agents, answer] = await Promise.all([agentsPromise, ask(server, cookie, logos)]);
+      if (answer) return compose(server, answer.signedIn, answer.orgs, answer.accounts ?? [], here, agents);
+      // Not reached (offline, an error): what it said last stays, marked since when.
+      const old = before.find((s) => s.server === server);
+      return old ? { ...unreachable(old, Date.now()), here, agentsHere: agents } : null;
+    }),
+  );
+  const next = queried.filter((entry): entry is ServerWorkspaces => entry !== null);
+  const changed = !sameWorkspaces(next, before);
   const told = news(before, next, open);
   const toldAccounts = accountNews(before, next);
   state.list = next;

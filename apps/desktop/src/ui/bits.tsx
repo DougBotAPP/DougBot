@@ -118,11 +118,13 @@ export function AgentFace({
   size = "sm",
   state,
   expression,
+  staticSvg,
 }: {
   agent: { name: string; look?: ControlAgent["look"] };
   size?: "xs" | "sm" | "md" | "lg";
   state?: AgentState;
   expression?: Expression;
+  staticSvg?: boolean;
 }) {
   return (
     <Avatar
@@ -132,6 +134,7 @@ export function AgentFace({
       appearance={normalizeAppearance(agent.look)}
       state={state}
       expression={expression}
+      staticSvg={staticSvg}
     />
   );
 }

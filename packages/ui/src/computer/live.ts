@@ -5,6 +5,7 @@
  * still (and again when its kind or state changes).
  */
 
+import { onSight, sight } from "../sight";
 import { onThemeChange } from "../theme";
 import { COMPUTER_ART, type ComputerState, drawComputer, type PortraitKind } from "./portrait.js";
 
@@ -15,10 +16,15 @@ export interface LiveComputer {
 }
 
 const computers = new Set<LiveComputer>();
-const visible = new WeakSet<Element>();
+const visible = new Set<Element>();
 let timer: ReturnType<typeof setTimeout> | 0 = 0;
 let observer: IntersectionObserver | null = null;
 let themeWatched = false;
+let sightWatched = false;
+const sightPaused = () => {
+  const s = sight();
+  return s === "away" || s === "hidden";
+};
 
 const reduced = () =>
   typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches === true;
@@ -47,14 +53,22 @@ export function drawLiveComputer(c: LiveComputer, t = now()) {
 
 function tick() {
   timer = 0;
+  if (visible.size === 0 || sightPaused()) return;
   const t = now();
   if (typeof document === "undefined" || !document.hidden)
     for (const c of computers) if (visible.has(c.canvas)) drawLiveComputer(c, t);
   schedule();
 }
 
+function stopLoop() {
+  if (timer) {
+    clearTimeout(timer);
+    timer = 0;
+  }
+}
+
 function schedule() {
-  if (timer || !computers.size || reduced()) return;
+  if (timer || !computers.size || !visible.size || reduced() || sightPaused()) return;
   timer = setTimeout(() => {
     if (typeof requestAnimationFrame === "function") requestAnimationFrame(tick);
     else tick();
@@ -64,12 +78,21 @@ function schedule() {
 /** Starts drawing a portrait; returns the cleanup. */
 export function addLiveComputer(c: LiveComputer): () => void {
   computers.add(c);
+  if (!sightWatched) {
+    sightWatched = true;
+    onSight((next) => {
+      if (next === "away" || next === "hidden") stopLoop();
+      else schedule();
+    });
+  }
   if (typeof IntersectionObserver === "function") {
     observer ??= new IntersectionObserver((entries) => {
       for (const e of entries) {
         if (e.isIntersecting) visible.add(e.target);
         else visible.delete(e.target);
       }
+      if (visible.size > 0) schedule();
+      else stopLoop();
     });
     observer.observe(c.canvas);
   } else visible.add(c.canvas);
@@ -86,5 +109,6 @@ export function addLiveComputer(c: LiveComputer): () => void {
     computers.delete(c);
     observer?.unobserve(c.canvas);
     visible.delete(c.canvas);
+    if (!computers.size || !visible.size) stopLoop();
   };
 }

@@ -605,7 +605,7 @@ describe("the notch's island follows the screens even from a start with no notch
         width: notch.WINDOW_SIZE.width,
         height: notch.COMPACT_MIN_HEIGHT,
       });
-      expect(win.ignoreMouseCalls[0]).toEqual({ ignore: true, options: { forward: true } });
+      expect(win.ignoreMouseCalls[0]).toEqual({ ignore: true, options: { forward: false } });
 
       win.emit("ready-to-show");
       expect(win.visible).toBe(true);
@@ -614,14 +614,14 @@ describe("the notch's island follows the screens even from a start with no notch
       // Hover interaction expands bounds and turns click-through off without stealing keyboard focus.
       await notch.setInteractive(true, false, false);
       expect(win.bounds.height).toBe(notch.WINDOW_SIZE.height);
-      expect(win.ignoreMouseCalls.at(-1)).toEqual({ ignore: false, options: { forward: true } });
+      expect(win.ignoreMouseCalls.at(-1)).toEqual({ ignore: false, options: undefined });
       expect(win.focusable).toBe(false);
       expect(win.focusCalls).toBe(0);
       expect(FakeWindow.focused).toBe(prevWin);
 
-      // Moving the cursor off an expanded panel re-enables click-through WITHOUT clipping height after settle.
+      // Moving the cursor off an expanded panel re-enables click-through (forwarding off outside panel) WITHOUT clipping height after settle.
       await notch.setInteractive(false, false, true);
-      expect(win.ignoreMouseCalls.at(-1)).toEqual({ ignore: true, options: { forward: true } });
+      expect(win.ignoreMouseCalls.at(-1)).toEqual({ ignore: true, options: { forward: false } });
       expect(win.bounds.height).toBe(notch.WINDOW_SIZE.height);
       await sleep(notch.COLLAPSE_SETTLE_MS + 60);
       expect(win.bounds.height).toBe(notch.WINDOW_SIZE.height);
@@ -634,7 +634,7 @@ describe("the notch's island follows the screens even from a start with no notch
 
       // Collapsing to compact re-enables click-through, returns focus, and keeps expanded height until settle expires.
       await notch.setInteractive(false, false, false);
-      expect(win.ignoreMouseCalls.at(-1)).toEqual({ ignore: true, options: { forward: true } });
+      expect(win.ignoreMouseCalls.at(-1)).toEqual({ ignore: true, options: { forward: false } });
       expect(win.focusable).toBe(false);
       expect(prevWin.focusCalls).toBe(1);
       expect(FakeWindow.focused).toBe(prevWin);
@@ -659,7 +659,7 @@ describe("the notch's island follows the screens even from a start with no notch
       win.emit("blur");
       await sleep(10);
       expect(win.focusable).toBe(false);
-      expect(win.ignoreMouseCalls.at(-1)).toEqual({ ignore: true, options: { forward: true } });
+      expect(win.ignoreMouseCalls.at(-1)).toEqual({ ignore: true, options: { forward: false } });
       expect(win.bounds.height).toBe(notch.WINDOW_SIZE.height);
       await sleep(notch.COLLAPSE_SETTLE_MS + 60);
       expect(win.bounds.height).toBe(notch.WINDOW_SIZE.height);

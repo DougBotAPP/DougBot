@@ -40,6 +40,9 @@ export function dotPixels(order: "rgba" | "bgra" = "rgba"): Buffer {
 
 /** What the badge showed last: `waiting` going up bounces the icon. */
 let lastWaiting = 0;
+let lastBadgeKey: string | null = null;
+let cachedDotImage: { impl: unknown; image: import("electron").NativeImage } | null = null;
+let lastWinOverlay: { window: BadgeWindow | null; text: string } | null = null;
 
 /** Whether `waiting` is more than before, remembering it. */
 export function more(waiting: number): boolean {
@@ -115,16 +118,31 @@ export function setWindowBadge(
 export function setBadge(waitingIn: number, unreadIn: number, front: boolean, window: BadgeWindow | null): void {
   const waiting = count(waitingIn);
   const unread = count(unreadIn);
-  emitTo("popover", BADGE_EVENT, { waiting, unread });
   const { app, nativeImage } = api();
   const text = label(waiting, unread);
-  if (isMac()) app.dock?.setBadge(text ?? "");
-  else if (isLinux()) app.setBadgeCount(waiting > 0 ? waiting : 0);
-  else if (isWindows()) {
-    window?.setOverlayIcon(
-      text ? nativeImage.createFromBitmap(dotPixels("bgra"), { width: DOT_SIZE, height: DOT_SIZE }) : null,
-      text ?? "",
-    );
+  const badgeKey = `${waiting}:${unread}:${text ?? ""}`;
+  if (lastBadgeKey !== badgeKey) {
+    lastBadgeKey = badgeKey;
+    emitTo("popover", BADGE_EVENT, { waiting, unread });
+    if (isMac()) app.dock?.setBadge(text ?? "");
+    else if (isLinux()) app.setBadgeCount(waiting > 0 ? waiting : 0);
+  }
+  if (isWindows()) {
+    const winText = text ?? "";
+    if (!lastWinOverlay || lastWinOverlay.window !== window || lastWinOverlay.text !== winText) {
+      lastWinOverlay = { window, text: winText };
+      if (text) {
+        if (!cachedDotImage || cachedDotImage.impl !== nativeImage) {
+          cachedDotImage = {
+            impl: nativeImage,
+            image: nativeImage.createFromBitmap(dotPixels("bgra"), { width: DOT_SIZE, height: DOT_SIZE }),
+          };
+        }
+        window?.setOverlayIcon(cachedDotImage.image, text);
+      } else {
+        window?.setOverlayIcon(null, "");
+      }
+    }
   }
   if (more(waiting) && !front) {
     if (isMac()) app.dock?.bounce("informational");
@@ -135,5 +153,8 @@ export function setBadge(waitingIn: number, unreadIn: number, front: boolean, wi
 /** For tests. */
 export function resetDock(): void {
   lastWaiting = 0;
+  lastBadgeKey = null;
+  cachedDotImage = null;
+  lastWinOverlay = null;
   counts.clear();
 }

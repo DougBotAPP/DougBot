@@ -441,6 +441,7 @@ import {
   type ChannelThreadsView,
   ClosedThreadLine,
   ThreadReplyingLine,
+  ThreadReplyingProvider,
   ThreadReplyLine,
   ThreadStartLine,
   useChannelThreadsView,
@@ -2141,7 +2142,10 @@ function ChannelView({
       typeof MutationObserver === "undefined"
         ? null
         : new MutationObserver((records) => {
-            for (const r of records) for (const n of Array.from(r.addedNodes)) if (n instanceof Element) ro.observe(n);
+            for (const r of records) {
+              for (const n of Array.from(r.addedNodes)) if (n instanceof Element) ro.observe(n);
+              for (const n of Array.from(r.removedNodes)) if (n instanceof Element) ro.unobserve(n);
+            }
           });
     mo?.observe(el, { childList: true });
     return () => {
@@ -4604,24 +4608,26 @@ const Timeline = memo(function Timeline({
     <OpenPickContext.Provider value={openPick}>
       <ConsultGroupsProvider value={consultGroups}>
         <StopsProvider value={stops}>
-          {from > 0 && (
-            <div
-              ref={sentinelRef}
-              className="channel__window-sentinel"
-              style={{ height: 1, flexShrink: 0 }}
-              aria-hidden="true"
-            />
-          )}
-          {rows.map((row) => (
-            <ErrorBoundary
-              key={row.key}
-              resetKey={row.props.message}
-              onError={() => markUnshown(row.key)}
-              fallback={unshownLine}
-            >
-              {row}
-            </ErrorBoundary>
-          ))}
+          <ThreadReplyingProvider channelId={channelId}>
+            {from > 0 && (
+              <div
+                ref={sentinelRef}
+                className="channel__window-sentinel"
+                style={{ height: 1, flexShrink: 0 }}
+                aria-hidden="true"
+              />
+            )}
+            {rows.map((row) => (
+              <ErrorBoundary
+                key={row.key}
+                resetKey={row.props.message}
+                onError={() => markUnshown(row.key)}
+                fallback={unshownLine}
+              >
+                {row}
+              </ErrorBoundary>
+            ))}
+          </ThreadReplyingProvider>
         </StopsProvider>
       </ConsultGroupsProvider>
     </OpenPickContext.Provider>

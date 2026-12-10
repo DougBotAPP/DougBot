@@ -58,6 +58,7 @@ export interface DynamicIslandProps {
   hoverContentMotion?: DynamicIslandHoverContentMotion;
   onHoverChange?: ((hovering: boolean) => void) | undefined;
   pointerToggle?: boolean | undefined;
+  onCompactClick?: (() => void) | undefined;
   sharedMotion?: DynamicIslandSharedMotion;
   compactContentFollowsResize?: boolean;
   displayMode?: DynamicIslandDisplayMode | undefined;
@@ -67,8 +68,8 @@ export interface DynamicIslandProps {
   className?: string;
 }
 
-const HOVER_EXPAND_DELAY = 240;
-const HOVER_EXIT_DELAY = 220;
+const HOVER_EXPAND_DELAY = 300;
+const HOVER_EXIT_DELAY = 100;
 const HOVER_WIDTH_GROWTH = 32;
 const DEFAULT_COMPACT_HEIGHT = 32;
 const HOVER_HEIGHT_GROWTH = 8;
@@ -134,6 +135,7 @@ export function DynamicIsland({
   hoverContentMotion = DEFAULT_HOVER_CONTENT_MOTION,
   onHoverChange,
   pointerToggle = true,
+  onCompactClick,
   sharedMotion,
   compactContentFollowsResize = true,
   displayMode = "notch",
@@ -239,13 +241,22 @@ export function DynamicIsland({
     pointerInsideRef.current = false;
     if (hoverExpandTimerRef.current !== undefined) clearTimeout(hoverExpandTimerRef.current);
     hoverExpandTimerRef.current = undefined;
+    const openedState = hoverOpenedStateRef.current;
 
     if (hoverExitTimerRef.current !== undefined) clearTimeout(hoverExitTimerRef.current);
     hoverExitTimerRef.current = setTimeout(() => {
       hoverExitTimerRef.current = undefined;
       if (pointerInsideRef.current) return;
       setIsHovering(false);
-      if (hoverBehavior !== "expand" || preventHoverCollapseRef.current || stateRef.current !== "expanded") return;
+      if (
+        !openedState ||
+        hoverOpenedStateRef.current !== openedState ||
+        hoverBehavior !== "expand" ||
+        preventHoverCollapseRef.current ||
+        stateRef.current !== openedState
+      ) {
+        return;
+      }
       hoverOpenedStateRef.current = null;
       requestStateChange("compact", "hover-exit");
     }, HOVER_EXIT_DELAY);
@@ -808,6 +819,7 @@ export function DynamicIsland({
       data-hovered={isHovering ? "true" : undefined}
       data-shared-leading={sharedMotion?.leading ? "true" : undefined}
       data-pointer-toggle={pointerToggle === false ? "false" : undefined}
+      data-compact-clickable={onCompactClick ? "true" : undefined}
       data-use={usingComputer ? "computer" : undefined}
       aria-label={label}
       aria-live={ariaLive}
@@ -850,6 +862,12 @@ export function DynamicIsland({
             aria-expanded={isExpanded ? "true" : "false"}
             aria-label={isExpanded ? (collapseLabel ?? label) : (expandLabel ?? label)}
             onClick={(event) => {
+              if (stateRef.current === "compact" && onCompactClick) {
+                clearHoverTimers();
+                hoverOpenedStateRef.current = null;
+                onCompactClick();
+                return;
+              }
               if (event.detail > 0 && pointerToggle === false) return;
               toggle(event.detail === 0 ? "keyboard" : "pointer");
             }}

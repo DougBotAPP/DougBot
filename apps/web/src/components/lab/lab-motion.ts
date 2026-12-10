@@ -158,7 +158,7 @@ export function useSpecularPointer(enabled: boolean): void {
       }
     };
 
-    if (!enabled) {
+    if (!enabled || document.documentElement.dataset.desktop) {
       clearAll();
       return;
     }

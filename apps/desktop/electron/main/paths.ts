@@ -29,17 +29,25 @@ export interface PathSources {
 }
 
 let override: Partial<PathSources> | null = null;
+let cachedAppRoot: { from: string; dir: string } | null = null;
 
 /** The app's own folder: the one up from this file (`out/main/chunks`, `electron/main`) that holds the app's `package.json`. */
 function findAppRoot(from: string): string {
+  if (cachedAppRoot && cachedAppRoot.from === from) return cachedAppRoot.dir;
   for (let dir = from; ; dir = dirname(dir)) {
     try {
       const name = (JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as { name?: unknown }).name;
-      if (name === "@dougbot/desktop") return dir;
+      if (name === "@dougbot/desktop") {
+        cachedAppRoot = { from, dir };
+        return dir;
+      }
     } catch {
       // Not this folder.
     }
-    if (dirname(dir) === dir) return from;
+    if (dirname(dir) === dir) {
+      cachedAppRoot = { from, dir: from };
+      return from;
+    }
   }
 }
 
@@ -51,7 +59,7 @@ function current(): PathSources {
     platform: process.platform,
     env: process.env,
     resources: packaged ? process.resourcesPath : null,
-    appRoot: findAppRoot(dirname(fileURLToPath(import.meta.url))),
+    appRoot: override?.appRoot ?? findAppRoot(dirname(fileURLToPath(import.meta.url))),
     ...override,
   };
 }
@@ -149,7 +157,10 @@ export function sitePlatform(): "mac" | "windows" | "linux" {
 
 export const isMac = (): boolean => current().platform === "darwin";
 export const isWindows = (): boolean => current().platform === "win32";
-export const isLinux = (): boolean => !isMac() && !isWindows();
+export const isLinux = (): boolean => {
+  const p = current().platform;
+  return p !== "darwin" && p !== "win32";
+};
 
 /**
  * Whether this build lets its pages open Chromium's developer tools: a test build (the Desktop workflow's `inspector`

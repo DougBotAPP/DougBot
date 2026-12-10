@@ -18,11 +18,12 @@ const mains = readdirSync(MAIN).filter((f) => f.endsWith(".ts"));
 describe("native shell performance & vibrancy guards (Electron)", () => {
   test("main-window.ts: the Mac's sidebar vibrancy, a hidden title bar with its buttons placed natively, no throttling, V8 code cache, back/forward swipe", () => {
     const options = windowOptions({ width: 1240, height: 800 }, true, "darwin");
-    expect(options.vibrancy).toBe("sidebar");
-    expect(options.visualEffectState).toBe("followWindow");
+    expect(options.vibrancy).toBeUndefined();
+    expect(options.visualEffectState).toBeUndefined();
     expect(options.titleBarStyle).toBe("hidden");
     expect(options.trafficLightPosition).toEqual({ x: 16, y: 16 });
-    expect(options.backgroundColor).toBe("#00000000");
+    expect(options.backgroundColor).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(options.backgroundColor).not.toBe("#00000000");
     expect(options.useContentSize).toBe(true);
     expect({ minWidth: options.minWidth, minHeight: options.minHeight }).toEqual({ minWidth: 960, minHeight: 600 });
     const web = options.webPreferences;
@@ -78,10 +79,10 @@ describe("native shell performance & vibrancy guards (Electron)", () => {
     expect(src).toContain("syncWindowHidden(");
   });
 
-  test("ui-windows.ts: the popover has the system's popover vibrancy, always active, and is made hidden shortly after start", () => {
+  test("ui-windows.ts: the popover uses followWindow vibrancy to avoid hidden GPU wakeups, and is made hidden shortly after start", () => {
     const src = readSrc("electron/main/ui-windows.ts");
     expect(src).toContain('vibrancy: "popover"');
-    expect(src).toContain('visualEffectState: "active"');
+    expect(src).toContain('visualEffectState: "followWindow"');
     expect(src).toContain("PREWARM_MS");
     expect(readSrc("electron/main/shell.ts")).toContain("ui.prewarmPopover()");
     // Hidden, its page keeps answering the computers' bridge.
@@ -158,7 +159,7 @@ describe("native shell performance & vibrancy guards (Electron)", () => {
     expect(FADE_MS).toBe(WALK.exit);
     expect(FADE_LONG_MS).toBeGreaterThanOrEqual(WALK.fly + WALK.exit);
     expect(FADE_LONG_MS).toBe(600);
-    expect(OPENING_MS).toBe(600);
+    expect(OPENING_MS).toBe(120);
     const src = readSrc("electron/main/cover.ts");
     expect(src).toContain(`export const FADE_MS = ${WALK.exit};`);
     expect(src).toContain("window.__coverFade?.()");
@@ -225,8 +226,15 @@ describe("native shell performance & vibrancy guards (Electron)", () => {
     expect(notch).toContain("setBounds(");
     expect(notch).toContain("showInactive()");
     expect(notch).toContain("cachedNotch");
+    expect(notch).toContain("PointerForwardingGate");
+    expect(notch).not.toContain("{ forward: true }");
 
     const native = readSrc("electron/main/mac-native.ts");
+    expect(native).toContain("sendHaptic(performer, sel, 1, 1)");
+    const mainWin = readSrc("electron/main/main-window.ts");
+    expect(mainWin).not.toContain('vibrancy: "sidebar"');
+    const uiWins = readSrc("electron/main/ui-windows.ts");
+    expect(uiWins).toContain('visualEffectState: "followWindow"');
     for (const forbidden of [
       "setFrame:display:",
       "orderFrontRegardless",
@@ -294,5 +302,35 @@ describe("native shell performance & vibrancy guards (Electron)", () => {
     // The server windows are opened with `void`: the call doesn't wait for their pages (ADR doug-0156).
     expect(first).toContain("void main.openAtStart(page)");
     expect(first).not.toMatch(/\bawait\b/);
+  });
+
+  test("protocol, lazy i18n, notchLite, GPU override, and Notch entry isolation stay in place", async () => {
+    const protocol = await import("../electron/main/protocol");
+    expect((protocol.privilegedScheme.privileges as Record<string, unknown>).codeCache).toBe(true);
+    expect(protocol.headersFor("/tmp/out/renderer/index.html")["Cache-Control"]).toBe("no-store");
+    expect(protocol.headersFor("C:\\app\\out\\renderer\\assets\\Notch-123.js")["Cache-Control"]).toBe(
+      "public, max-age=31536000, immutable",
+    );
+
+    const runtimeSrc = readSrc("src/i18n/runtime.ts");
+    expect(runtimeSrc).toContain("./desktop-strings-lazy");
+    expect(runtimeSrc).not.toContain('./desktop-strings"');
+    expect(runtimeSrc).toContain("webStrings");
+
+    const coverSrc = readSrc("src/cover/main.ts");
+    expect(coverSrc).toContain("../i18n/desktop-strings-lazy");
+    expect(coverSrc).not.toContain('../i18n/desktop-strings"');
+
+    const mainSrc = readSrc("src/main.tsx");
+    expect(mainSrc).toContain("document.documentElement.dataset.desktop = host.platform");
+    expect(mainSrc).toContain("{ webStrings: needWebAssets }");
+    expect(mainSrc).toContain('import("./styles.css")');
+    expect(mainSrc).toContain('import("./WindowView")');
+
+    const storeSrc = readSrc("src/control/store.ts");
+    expect(storeSrc).toContain("if (this.options.notchLite) break;");
+
+    const graphicsSrc = readSrc("electron/main/graphics.ts");
+    expect(graphicsSrc).toContain("DOUGBOT_DISABLE_GPU");
   });
 });

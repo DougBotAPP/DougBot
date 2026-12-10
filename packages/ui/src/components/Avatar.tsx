@@ -81,7 +81,8 @@ function hasHardwareWebGL2(): boolean {
     }
     const dbg = gl.getExtension("WEBGL_debug_renderer_info");
     const raw = String((dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : "") || gl.getParameter(gl.RENDERER) || "");
-    const software = /swiftshader|llvmpipe|softpipe|software rasterizer|subzero|basic render driver/i.test(raw);
+    const software =
+      /swiftshader|llvmpipe|softpipe|software rasterizer|subzero|basic render driver|microsoft basic|warp/i.test(raw);
     gl.getExtension("WEBGL_lose_context")?.loseContext();
     hardwareWebGL2 = !software;
   } catch {
@@ -160,6 +161,8 @@ export interface AvatarProps extends HTMLAttributes<HTMLSpanElement> {
    * the faces are round and alone (the rail, the owner, 24 November 2026: "o Doug cortou, tá ficando quadrado").
    */
   logo?: boolean;
+  /** Forces the lightweight pure-SVG avatar path (no WebGL2 context or offscreen 3D portrait canvas). */
+  staticSvg?: boolean;
 }
 
 /** The size each class draws at before the face measures itself. */
@@ -320,6 +323,7 @@ export function Avatar({
   estado,
   parado,
   logo = true,
+  staticSvg = false,
   className,
   style,
   ref,
@@ -348,11 +352,13 @@ export function Avatar({
     (vivo === "ok" || vivo === "dormindo" ? 0 : 4) + (size === "lg" || size === "xl" ? 2 : size === "xs" ? 0 : 1);
   // Where a face may not move (the desktop app at rest, a processor-drawn screen) it stands still in its material, the
   // kit's picture of it (`BotPortrait`); the SVG only where the kit can't draw at all or the face is a dot of text.
-  const svgOnly = !bot || size === "xs" || !canDrawPortraits();
+  const svgOnly = staticSvg || !bot || size === "xs" || !canDrawPortraits();
   const stillOnly =
     !svgOnly &&
     parado !== false &&
-    (isCpuDesktopRenderer() || (isMacDesktop() && (vivo === "ok" || vivo === "dormindo")) || !hasHardwareWebGL2());
+    (isCpuDesktopRenderer() ||
+      (isMacDesktop() && (vivo === "ok" || vivo === "dormindo" || vivo === "pedindo")) ||
+      !hasHardwareWebGL2());
   const staticFallback = svgOnly || stillOnly;
   const isTestAct = Boolean((globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT);
   const deferIdleVivo = !staticFallback && !isTestAct && parado !== false && (vivo === "ok" || vivo === "dormindo");

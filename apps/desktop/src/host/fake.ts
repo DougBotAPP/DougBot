@@ -44,7 +44,7 @@ import type { ThisMacRequest } from "../control/this-mac";
 import type { TrayState } from "../control/tray";
 import { acmeSeed, FAKE_LINKS, FAKE_SERVER, FakeRunner, horizonteSeed } from "../dev/fake-runner";
 import { createFakeSite, type FakeSite } from "../dev/fake-site";
-import type { AppInfo, CompatMode, Host, RunnerInfo, RunnerStateChange, WindowName } from "./types";
+import type { AppInfo, CompatMode, Host, IslandWorkingAgent, RunnerInfo, RunnerStateChange, WindowName } from "./types";
 
 export type Scenario = "first" | "windows" | "linux" | "cloud" | "selfhost" | "link" | "here";
 export const SCENARIOS: readonly Scenario[] = ["first", "windows", "linux", "cloud", "selfhost", "link", "here"];
@@ -152,7 +152,22 @@ const FAKE_ISLAND_QUESTION = {
   text: "Posso publicar a versão nova do site agora ou prefere revisar antes?",
   channelId: undefined,
   unread: 1,
+  question: {
+    id: "q1",
+    suggestions: ["Publicar agora", "Revisar antes", "Agendar para amanhã"],
+  },
 };
+
+const FAKE_ISLAND_WORKING: IslandWorkingAgent[] = [
+  {
+    server: CLOUD_SERVER,
+    orgId: "org_acme",
+    runId: "run_1",
+    agent: { id: "ag_ada", name: "Ada", look: { color: "green", eyes: "happy" } },
+    task: "Revisando o site antes de publicar",
+    link: "/org/org_acme/c/c1",
+  },
+];
 
 /** A failed run notice, for `?island=failed`. */
 const FAKE_ISLAND_FAILED = {
@@ -635,6 +650,16 @@ export function createFakeHost(
       return "decided" as const;
     },
     islandOpen: async (m) => console.info("[fake] island open:", m.link),
+    onIslandWorking: (cb) => {
+      if (typeof window === "undefined") return () => {};
+      const mode = new URLSearchParams(window.location.search).get("island");
+      if (mode !== "working") return () => {};
+      const timer = setTimeout(() => cb(FAKE_ISLAND_WORKING), 150);
+      return () => clearTimeout(timer);
+    },
+    islandAnswer: async (_m, questionId, text, choice) =>
+      console.info("[fake] island answer:", { questionId, text, choice }),
+    islandStopRun: async (m) => console.info("[fake] island stop run:", m.runId),
     resize: async () => {},
     localServer: async () => local,
     onLocalServer: (cb) => {

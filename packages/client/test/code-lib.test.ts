@@ -103,4 +103,26 @@ describe("formatJson", () => {
     // Elsewhere a string before a colon is just a string.
     expect(kinds(highlightCode('x = {"a": 1}', "py")[0], "property")).toEqual([]);
   });
+
+  test("O(L) scanner handles hex/underscored numbers, escapes, keywords vs calls, block comments, and huge lines", () => {
+    const [numLine] = highlightCode("const mask = 0xCAFE_1 + 1_000.5e-2 + v0x1;", "ts");
+    // Ensure round-trip fidelity and exact number/identifier tokenization.
+    expect(numLine?.map((t) => t.text).join("")).toBe("const mask = 0xCAFE_1 + 1_000.5e-2 + v0x1;");
+    expect(kinds(numLine, "keyword")).toEqual(["const"]);
+    expect(kinds(numLine, "number")).toEqual(["0xCAFE", "1_000.5e-2"]);
+
+    const [callLine] = highlightCode("if (ready) { return runTask (a, b); }", "ts");
+    expect(kinds(callLine, "keyword")).toEqual(["if", "return"]);
+    expect(kinds(callLine, "function")).toEqual(["runTask"]);
+
+    const [escJson] = highlightCode('  "a\\"b" : "c\\"d",', "json");
+    expect(kinds(escJson, "property")).toEqual(['"a\\"b"']);
+    expect(kinds(escJson, "string")).toEqual(['"c\\"d"']);
+
+    const huge = `const s = "hello"; ${"fnCall(123, 'x'); ".repeat(400)}/* end */`;
+    const [hugeTok] = highlightCode(huge, "ts");
+    expect(hugeTok?.map((t) => t.text).join("")).toBe(huge);
+    expect(kinds(hugeTok, "function")).toHaveLength(400);
+    expect(kinds(hugeTok, "comment")).toEqual(["/* end */"]);
+  });
 });

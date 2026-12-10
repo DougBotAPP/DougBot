@@ -142,7 +142,7 @@ function objc(): Runtime {
     edgeInsets: (receiver, sel) =>
       sendInsets(receiver, sel) as { top: number; left: number; bottom: number; right: number },
     rect: (receiver, sel) => rectOf(sendRect(receiver, sel) as Parameters<typeof rectOf>[0]),
-    haptic: (performer, sel) => sendHaptic(performer, sel, 0, 1),
+    haptic: (performer, sel) => sendHaptic(performer, sel, 1, 1),
   };
   return runtime;
 }
@@ -260,7 +260,7 @@ export function keepPanelThroughAppHide(nativeHandle: Buffer): void {
   }
 }
 
-/** A light tap of the trackpad (NSHapticFeedbackPatternGeneric, now); nothing where there's no Force Touch trackpad. */
+/** A light tap of the trackpad (NSHapticFeedbackPatternAlignment, now); nothing where there's no Force Touch trackpad. */
 export function haptic(): void {
   if (!isMac()) return;
   try {

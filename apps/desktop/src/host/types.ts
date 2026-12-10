@@ -58,12 +58,25 @@ export interface IslandMessage {
   unread: number;
   /** An approval waiting: Aprovar and Recusar on the island only when the server calls it `routine`. */
   approval?: { id: string; routine: boolean; title?: string };
+  /** A question waiting: quick-pick suggestions + direct inline answer from the island. */
+  question?: { id: string; suggestions: string[] };
 }
 
-/** The MacBook's notch, in points. */
+/** A live agent run reported by an open server window (Cloud or remote servers). */
+export interface IslandWorkingAgent {
+  server: string;
+  orgId: string;
+  runId: string;
+  agent: { id: string; name: string; look?: unknown };
+  task: string;
+  link: string;
+}
+
+/** The MacBook's notch or dynamic island pill, in points. */
 export interface NotchInfo {
   width: number;
   height: number;
+  mode?: "notch" | "island";
 }
 
 export interface AppInfo {
@@ -232,8 +245,19 @@ export interface Host {
     approvalId: string,
     approve: boolean,
   ): Promise<"decided" | "skipped">;
+  /** Live active agent runs from open server windows (Cloud or remote servers). */
+  onIslandWorking(cb: (agents: IslandWorkingAgent[]) => void): () => void;
   /** "Abrir chat": the main window, at that conversation. */
   islandOpen(m: Pick<IslandMessage, "server" | "link">): Promise<void>;
+  /** Answers a pending agent question directly from the island. */
+  islandAnswer(
+    m: Pick<IslandMessage, "server" | "orgId">,
+    questionId: string,
+    text: string,
+    choice?: boolean,
+  ): Promise<void>;
+  /** Stops a live agent run directly from the island. */
+  islandStopRun(m: Pick<IslandWorkingAgent, "server" | "orgId" | "runId">): Promise<void>;
   /** The current window's size in points (the popover follows its content). */
   resize(width: number, height: number): Promise<void>;
   /** The site in the main window asking this computer (the popover answers, `this_mac` in main-window.ts). */

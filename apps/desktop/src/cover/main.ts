@@ -53,10 +53,12 @@ let stringsPromise: Promise<DesktopTranslations> | null = null;
 function loadStrings(): Promise<DesktopTranslations> {
   if (stringsCache) return Promise.resolve(stringsCache);
   if (!stringsPromise) {
-    stringsPromise = import("../i18n/desktop-strings").then((m) => {
-      stringsCache = m.desktopStrings(systemLocale());
-      return stringsCache;
-    });
+    stringsPromise = import("../i18n/desktop-strings-lazy").then((m) =>
+      m.loadDesktopTranslations(systemLocale()).then((strings) => {
+        stringsCache = strings;
+        return strings;
+      }),
+    );
   }
   return stringsPromise;
 }

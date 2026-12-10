@@ -68,7 +68,7 @@ import {
   freePort,
   goBack,
   installed,
-  installVersion,
+  installVersionAsync,
   KEEP_BACKUPS,
   localStamp,
   loopbackUrl,
@@ -429,7 +429,9 @@ async function stopLeftover(folder: Folder): Promise<void> {
   const pid = leftover(folder);
   if (pid !== null) {
     note(`stopping a server left running from this folder (pid ${pid})`);
-    await stopPid(pid, STOP_GRACE_MS, () => leftover(folder) === null);
+    // `leftover()` already verified the command line belongs to this folder's server; poll liveness via signal 0
+    // rather than spawning synchronous PowerShell CIM queries every 50 ms on Windows.
+    await stopPid(pid, STOP_GRACE_MS, () => !pidAlive(pid));
   }
 }
 
@@ -1063,7 +1065,7 @@ async function startNow(): Promise<void> {
   await stopLeftover(f);
   const dir = bundle();
   if (!dir) throw new Error("this build doesn't carry the server");
-  const copied = installVersion(f, dir, version);
+  const copied = await installVersionAsync(f, dir, version);
   const from = updateFromAfter(copied, inner.here.updating_from ?? null, version, (v) => existsSync(f.entry(v)));
   setUpdateFrom(from);
   await spawnServer(from !== null ? "updating" : "starting");
@@ -1133,27 +1135,32 @@ async function watch(child: ChildProcess, generation: number, port: number, f: F
     });
   });
   while (!exit.done) {
-    if (!inner.answered) {
-      // Its own answer only: whatever else holds the port answers health too.
-      if (readyPid(f) === pid && (await healthy(port))) {
-        inner.answered = true;
-        inner.failed = 0;
-        inner.otherBuild = false;
-        const recovered = inner.hadInterruption;
-        inner.hadInterruption = false;
-        setUpdateFrom(null);
-        setPhase("running");
-        keepAwake(pid);
-        hostSync.trigger();
-        hooks.coverServerHereReady(recovered);
-        void ensureServed();
-      } else if (Date.now() - since > ANSWER_WITHIN_MS && isCurrent()) {
-        note("it didn't answer within 3 minutes");
-        timedOut = true;
-        child.kill("SIGKILL");
-      }
+    if (inner.answered) {
+      await done;
+      break;
     }
-    await Promise.race([done, sleep(inner.answered ? 1000 : 300)]);
+    // Its own answer only: whatever else holds the port answers health too.
+    if (readyPid(f) === pid && (await healthy(port))) {
+      inner.answered = true;
+      inner.failed = 0;
+      inner.otherBuild = false;
+      const recovered = inner.hadInterruption;
+      inner.hadInterruption = false;
+      setUpdateFrom(null);
+      setPhase("running");
+      keepAwake(pid);
+      hostSync.trigger();
+      hooks.coverServerHereReady(recovered);
+      void ensureServed();
+      await done;
+      break;
+    }
+    if (Date.now() - since > ANSWER_WITHIN_MS && isCurrent()) {
+      note("it didn't answer within 3 minutes");
+      timedOut = true;
+      child.kill("SIGKILL");
+    }
+    await Promise.race([done, sleep(300)]);
   }
   forgetPipe(pid);
   const code = exit.code;
@@ -1674,7 +1681,7 @@ async function install(choice: LocalChoice): Promise<void> {
     let first: Copied;
     try {
       await prepare(f, choice.usage, freePort);
-      first = installVersion(f, dir, version);
+      first = await installVersionAsync(f, dir, version);
     } catch (error) {
       return fail("database", `setting up ${f.path}: ${errorText(error)}`);
     }

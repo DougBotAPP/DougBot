@@ -113,7 +113,17 @@ const skipsEarlyMe =
     window.location.pathname,
   );
 const earlyOrgId = /^\/org\/([^/?#]+)/.exec(window.location.pathname)?.[1] ?? null;
-// Overlap auth/workspace metadata fetches with locale chunk download so boot avoids a client waterfall.
+const accountMoved = takeAccountMove();
+const hasSavedSnapshot = (() => {
+  try {
+    return typeof localStorage === "undefined" || localStorage.getItem("agentes.snapshot.v1") === "1";
+  } catch {
+    return true;
+  }
+})();
+let earlySnapshotRead: Promise<string | null> | null =
+  !accountMoved && !asAccountEarly && hasSavedSnapshot ? snapshotStore.read() : null;
+// Overlap auth/workspace/snapshot reads with locale chunk download so boot avoids client waterfalls.
 const readEarlyMe = !asAccountEarly && !skipsEarlyMe ? capturePromise(api.account.me()) : null;
 const readEarlyBoot =
   !asAccountEarly && earlyOrgId && api.orgs.boot ? capturePromise<WorkspaceBoot>(api.orgs.boot(earlyOrgId)) : null;
@@ -178,12 +188,24 @@ void instanceAnswer.then(
 );
 
 // The last lists and chats saved on this device show at once; everything revalidates as usual.
-const snapshot = createSnapshot(queryClient, snapshotStore);
+const bootSnapshotStore = earlySnapshotRead
+  ? {
+      ...snapshotStore,
+      read: () => {
+        if (earlySnapshotRead) {
+          const pending = earlySnapshotRead;
+          earlySnapshotRead = null;
+          return pending;
+        }
+        return snapshotStore.read();
+      },
+    }
+  : snapshotStore;
+const snapshot = createSnapshot(queryClient, bootSnapshotStore);
 snapshot.start();
 // Another of the browser's accounts took this tab (ADR 0183), by the workspace menu or by the address the desktop app
 // opened (`?as=`): what the one before saved or left waiting to send stays behind.
-const accountMoved = takeAccountMove();
-const asAccount = accountInLink(window.location.search);
+const asAccount = asAccountEarly;
 if (accountMoved || (asAccount && inDesktopApp())) sessionStore.remove(STORAGE_KEYS.outbox);
 // In the browser extension's side panel: load extension bridge only when embedded inside an extension frame.
 if (
@@ -313,13 +335,6 @@ if (asAccount) {
 }
 const arrived =
   asAccount && inDesktopApp() ? api.account.switchDeviceAccount(asAccount).catch(() => {}) : Promise.resolve();
-const hasSavedSnapshot = (() => {
-  try {
-    return typeof localStorage === "undefined" || localStorage.getItem("agentes.snapshot.v1") === "1";
-  } catch {
-    return true;
-  }
-})();
 let earlyMeStarted = false;
 let earlyBootStarted = false;
 const startEarlyMe = () => {

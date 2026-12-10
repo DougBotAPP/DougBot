@@ -140,6 +140,11 @@ export function registerLinkHandler(): void {
     return;
   }
   // From the source on a Mac or Windows, and the installed Windows app: the system is told the program (and the
-  // source's folder). On Windows this writes `HKCU\Software\Classes\<scheme>`, over a key another copy left.
-  for (const scheme of SCHEMES) app.setAsDefaultProtocolClient(scheme, command[0], command.slice(1));
+  // source's folder). On Windows this writes `HKCU\Software\Classes\<scheme>`, so skip rewriting when already bound.
+  const checker = (app as { isDefaultProtocolClient?: (s: string, p?: string, a?: string[]) => boolean })
+    .isDefaultProtocolClient;
+  for (const scheme of SCHEMES) {
+    if (typeof checker === "function" && checker.call(app, scheme, command[0], command.slice(1))) continue;
+    app.setAsDefaultProtocolClient(scheme, command[0], command.slice(1));
+  }
 }

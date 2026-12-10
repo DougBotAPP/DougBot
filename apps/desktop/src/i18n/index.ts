@@ -4,13 +4,11 @@ import { fillPluralGaps } from "@dougbot/i18n/plurals";
 import i18next, { type i18n as I18n } from "i18next";
 import { initReactI18next } from "react-i18next";
 import type { Platform } from "../control/platform";
+import { DESKTOP_STRINGS, desktopStrings, deviceName } from "./desktop-strings";
 import {
   type AppLocale,
   DEFAULT_LOCALE,
-  DESKTOP_STRINGS,
-  desktopStrings,
   detectedLocale,
-  deviceName,
   i18nOptions,
   LOCALE_PREF,
   loadDesktopI18n,
@@ -53,6 +51,8 @@ export function withDesktopKeys(resources: Record<string, Record<string, object>
 /** An instance with every language loaded at once (tests). */
 export function createDesktopI18n(lng: AppLocale = systemLocale(), platform: Platform = "mac"): I18n {
   const instance = i18next.createInstance();
-  void instance.use(initReactI18next).init({ ...i18nOptions(lng, platform), resources: withDesktopKeys(shared) });
+  void instance
+    .use(initReactI18next)
+    .init({ ...i18nOptions(lng, platform, deviceName(lng, platform)), resources: withDesktopKeys(shared) });
   return instance;
 }

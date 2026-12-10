@@ -183,7 +183,9 @@ describe("each window may call every app command its code calls", () => {
     for (const command of ["cover_retry", "cover_hide", "cover_check_page", "cover_server", "cover_details"]) {
       expect(onlyOf(command)).toEqual(["main-cover"]);
     }
-    for (const command of ["notch_reply", "notch_open", "notch_decide"]) expect(onlyOf(command)).toEqual(["notch"]);
+    for (const command of ["notch_reply", "notch_answer", "notch_stop_run", "notch_open", "notch_decide"]) {
+      expect(onlyOf(command)).toEqual(["notch"]);
+    }
     for (const command of ["this_mac_reply", "this_mac_listening", "app_menu_set"]) {
       expect(onlyOf(command)).toEqual(["popover"]);
     }
