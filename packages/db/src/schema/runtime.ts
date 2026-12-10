@@ -418,10 +418,7 @@ export const usageRecords = pgTable(
     index().on(t.orgId, t.createdAt),
     index().on(t.orgId, t.personId, t.createdAt),
     // A conversation's or a task's usage reads the calls of its runs (ADR 0063 addendum). Built concurrently.
-    index("usage_records_run_id_index")
-      .on(t.runId)
-      .where(sql`${t.runId} is not null`)
-      .concurrently(),
+    index("usage_records_run_id_index").on(t.runId).where(sql`${t.runId} is not null`).concurrently(),
     // The operator's work analytics read every workspace's usage in a range of dates.
     index().on(t.createdAt),
   ],
