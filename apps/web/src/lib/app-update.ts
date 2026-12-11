@@ -1,3 +1,4 @@
+import { BRAND_SITE, DOWNLOAD_URL } from "@dougbot/i18n/docs";
 import { useSyncExternalStore } from "react";
 import { inDesktopApp, thisMac } from "./desktop-env";
 
@@ -50,6 +51,19 @@ export function isOfflineError(error: unknown): boolean {
   if (typeof navigator !== "undefined" && navigator.onLine === false) return true;
   const text = typeof error === "string" ? error : error instanceof Error ? error.message : String(error ?? "");
   return OFFLINE.test(text);
+}
+
+/**
+ * Where a failed install's "Baixar do site" leads: on a Mac the newest installer itself, from DougBot's site (whatever
+ * server this page is), elsewhere the download page. An app whose own updater is broken (the Electron builds before
+ * `updater.ts` loaded `electron-updater` with `require`: every install failed at once) gets out this way, one click.
+ */
+export function appDownloadUrl(
+  userAgent: string = typeof navigator === "undefined" ? "" : navigator.userAgent,
+): string {
+  return /Macintosh|Mac OS X/.test(userAgent)
+    ? `${BRAND_SITE}/api/desktop/download/latest?target=darwin`
+    : DOWNLOAD_URL;
 }
 
 /** The progress line's numbers: a percent when the size is known, else the megabytes so far. */

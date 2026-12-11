@@ -307,7 +307,7 @@ describe("spreadsheets", () => {
   test("a read of a few cells gives each whole, line breaks kept; a wide read keeps cells short", async () => {
     const run = await runFor();
     const made = artifactOf(await ok(run, "create_spreadsheet", { title: "Copy" }));
-    const long = `${"Integrar o 54% à headline em escala maior. ".repeat(12)}\nSegundo parágrafo: o fim que importa.`;
+    const long = `${"Destaque o número principal no título, em escala maior. ".repeat(12)}\nSegundo parágrafo: o fim que importa.`;
     await ok(run, "edit_spreadsheet", {
       file: made.id,
       ops: [

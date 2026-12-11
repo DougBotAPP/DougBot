@@ -814,12 +814,12 @@ describe("keeping its word", () => {
 describe("a task handed over as a thread of an ordinary channel (ADR doug-0018)", () => {
   test("the colleague's run that worked it there settles the hand-off: no 'never got to it' after the fact", async () => {
     f = await setup({ rightHand: true });
-    const { lodi, run } = await lodiTurn(f.owner.id, "pede pro dev: post 15");
+    const { lodi, run } = await lodiTurn(f.owner.id, "pede pro dev: post da semana");
     const root = await insertMessage(f.db, {
       orgId: f.org.id,
       channelId: f.general.id,
       author: { type: "person", userId: f.owner.id },
-      body: "Post 15: arte e legenda",
+      body: "Post da semana: arte e legenda",
     });
     const issue = await issueFromMessage(deps(), f.owner.id, f.org.id, root.id);
     const asked = await askAgentToImplement(deps(), f.owner.id, f.org.id, issue.id, f.agent.id, {

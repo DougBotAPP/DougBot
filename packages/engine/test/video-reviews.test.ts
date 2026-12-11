@@ -210,7 +210,7 @@ describe("video review", () => {
 
   test("changes asked reach the agent that sent the piece even where its @mention wakes nobody, and it reads the notes", async () => {
     f = await setup();
-    const sent = await sendForReview(deps(), ctx(), { artifactId: (await video("post-15.mp4")).id, title: "Post 15" });
+    const sent = await sendForReview(deps(), ctx(), { artifactId: (await video("post-semana.mp4")).id, title: "Post da semana" });
     await addReviewNote(deps(), f.owner.id, f.org.id, sent.review.id, { version: 1, atMs: 2_000, body: "logo maior" });
     // The agent left the conversation the card is in: its @mention there starts no run.
     await f.db
