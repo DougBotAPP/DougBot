@@ -137,6 +137,10 @@ describe("GET /api/instance", () => {
       cloud: false,
       // Firecrawl Local runs only where the server started it (docs/adr/doug-0113-firecrawl-local.md).
       firecrawlLocal: false,
+      // A test server reads no Marketplace feed (`MARKETPLACE_FEED_URL` is off outside production, doug-0151).
+      marketplaceFeed: false,
+      // Not inside a person's own computer: no native mode here (docs/adr/doug-0154-start-here.md).
+      personalComputer: false,
       // The Doug team's texts, loaded here by the tests' stand-ins (`dougTextsState`, doug-0136 addenda 2026-12-05).
       houseTexts: { state: "ready" },
       // No client customizations on this server (ADR doug-0032): the answer is the build's own, with no `client` key.

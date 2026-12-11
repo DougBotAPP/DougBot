@@ -614,6 +614,8 @@ export const enRest = {
       "web-search": { name: "Web search", line: "searches and pictures from the web" },
       "web-scrape": { name: "Page reading", line: "pages a plain read can't open" },
       places: { name: "Places", line: "addresses and businesses on the map" },
+      "gemini-live": { name: "Gemini Live", line: "Google's voice on calls" },
+      "phone-call": { name: "Phone calls", line: "the Doug calling people's phones" },
       other: { name: "Others", line: "other uses of the wallet" },
     },
     packs: {
@@ -12862,6 +12864,7 @@ export const enRest = {
       geminiOwn: "Google's voice, on this workspace's Gemini key. Billed by the token to each agent's budget.",
       geminiPlatform:
         "Google's voice, on the installation's own Gemini key. Billed by the token to each agent's budget.",
+      geminiWallet: "Google's voice through DougBot, paid in credits from the Doug Wallet.",
       geminiNoKey: "Gemini Live needs a Gemini key. Add one, or pick another voice.",
       geminiAddKey: "Add a Gemini key",
       geminiPhone:
@@ -17120,6 +17123,8 @@ export const enRest = {
       none: "This agent has no mailbox.",
       messageNotFound: "This email isn't here anymore.",
       attachmentNotFound: "This attachment isn't here anymore.",
+      addressLimit: "No more agent addresses can be made here for now.",
+      relayBlocked: "DougBot's mail service isn't taking new addresses from here right now.",
     },
     bugReport: {
       inviteInvalid: "This invitation link doesn't work anymore. Ask for a new one.",

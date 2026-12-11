@@ -8,7 +8,7 @@ import { can, getMembership } from "./organizations";
 import { enqueue } from "./outbox";
 import { notArchivedSql } from "./portal-archive";
 import { STANDING_COLUMNS, workRefusal } from "./standing";
-import type { WhatsAppAccountRow, WhatsAppDeps } from "./whatsapp/accounts";
+import { gatewayOrNull, type WhatsAppAccountRow, type WhatsAppDeps } from "./whatsapp/accounts";
 import { deliverWhatsAppText, whatsappJidOf } from "./whatsapp/conversations";
 
 const { portalPosts, portalClients, portalNotices, organizationSettings, whatsappAccounts, organizations } = schema;
@@ -75,7 +75,7 @@ export interface PortalNoticeDeps {
   /** The e-mail sender the server has; absent: no e-mail goes. */
   email?: EmailSender | null;
   /** WhatsApp numbers, when the workspace has one. */
-  whatsapp?: Pick<WhatsAppDeps, "gateway" | "keyWrappers" | "pubsub" | "hookBase"> | null;
+  whatsapp?: Pick<WhatsAppDeps, "gateway" | "metaGateway" | "keyWrappers" | "pubsub" | "hookBase"> | null;
   /** How many conversations a number may start in a day (the app's own limit, `whatsapp.new_chats_limit`). */
   newChatsLimit?: { limit: number; windowMs: number };
   log?: { warn: (message: string, data?: Record<string, unknown>) => void };
@@ -295,7 +295,9 @@ export async function announcePortalPost(
   const group = portalNoticeWindow(now);
   // The number and the language are read before the lock: they don't change what "this client's notice for this hour"
   // is, and every way this one goes is decided inside it.
-  const number = deps.whatsapp?.gateway ? await chosenNumber(deps.db, orgId) : null;
+  // A number of Meta's Cloud API needs no gateway; one connected by QR code goes only where the server has one.
+  const chosen = deps.whatsapp ? await chosenNumber(deps.db, orgId) : null;
+  const number = chosen && deps.whatsapp && gatewayOrNull(deps.whatsapp, chosen) ? chosen : null;
   // The client's own language (or its workspace owner's), never one guessed from a name.
   const locale = await portalClientLocale(deps.db, orgId, client);
   const payload = (contact: { id: string; email: string | null; whatsapp: string | null }) => {
@@ -309,7 +311,7 @@ export async function announcePortalPost(
         key: `portal-notice:${clientId}:${group.toISOString()}:${contact.id}:${fresh.map((p) => `${p.id}v${p.version}`).join("+")}`,
       };
     }
-    if (deps.whatsapp?.gateway && number && contact.whatsapp) {
+    if (number && contact.whatsapp) {
       const title = posts[0]?.title ?? "";
       const more = posts.length > 1 ? ` (+${posts.length - 1})` : "";
       out.whatsapp = {
@@ -400,6 +402,7 @@ export async function announcePortalPost(
         {
           db: deps.db,
           gateway: deps.whatsapp?.gateway ?? null,
+          metaGateway: deps.whatsapp?.metaGateway,
           keyWrappers: deps.whatsapp?.keyWrappers ?? [],
           pubsub: deps.whatsapp?.pubsub,
           hookBase: deps.whatsapp?.hookBase ?? "",

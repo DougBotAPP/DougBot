@@ -2608,6 +2608,7 @@
       "gemini": "Gemini Live",
       "geminiOwn": "La voz de Google, con la clave de Gemini de este workspace. Se cobra por token en el presupuesto de cada agente.",
       "geminiPlatform": "La voz de Google, con la clave de Gemini de la propia instalación. Se cobra por token en el presupuesto de cada agente.",
+      "geminiWallet": "La voz de Google a través de DougBot, pagada con créditos de la Doug Wallet.",
       "geminiNoKey": "Gemini Live necesita una clave de Gemini. Añade una o elige otra voz.",
       "geminiAddKey": "Añadir una clave de Gemini",
       "geminiPhone": "Gemini Live llama desde la web y la app de escritorio. Desde el móvil, las llamadas usan GPT-Live cuando hay una clave para él.",
@@ -5531,6 +5532,14 @@
       "places": {
         "name": "Lugares",
         "line": "direcciones y negocios en el mapa"
+      },
+      "gemini-live": {
+        "name": "Gemini Live",
+        "line": "la voz de Google en las llamadas"
+      },
+      "phone-call": {
+        "name": "Llamadas telefónicas",
+        "line": "el Doug llamando al teléfono de las personas"
       },
       "other": {
         "name": "Otros",
@@ -19942,7 +19951,9 @@
       "addressTaken": "Esa dirección ya está en uso. Prueba con otra.",
       "none": "Este agente no tiene buzón.",
       "messageNotFound": "Este correo ya no está aquí.",
-      "attachmentNotFound": "Este adjunto ya no está aquí."
+      "attachmentNotFound": "Este adjunto ya no está aquí.",
+      "addressLimit": "Por ahora no se pueden crear más direcciones de agente aquí.",
+      "relayBlocked": "El servicio de correo de DougBot no está aceptando nuevas direcciones desde aquí ahora."
     },
     "bugReport": {
       "inviteInvalid": "Este enlace de invitación ya no funciona. Pide uno nuevo.",

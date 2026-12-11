@@ -543,6 +543,12 @@ test("a system-mode runner (root) without workers does no agent work; machine-le
     "mac.applescript",
     "mac.clipboard_read",
     "mac.clipboard_write",
+    // The computer owner's own coding CLIs' config files (docs/adr/doug-0152-cli-mcps.md): root answers that system
+    // mode has none, never an agent's worker.
+    "cli_mcp.list",
+    "cli_mcp.add",
+    "cli_mcp.remove",
+    "cli_mcp.sync",
   ]);
   const install = { op: "cli.install", action: "start", tool: "claude" } as unknown as MachineRequest;
   const installer = { ...ctx, cliInstall: () => ({ install: { tool: "claude" as const, state: "running" as const } }) };

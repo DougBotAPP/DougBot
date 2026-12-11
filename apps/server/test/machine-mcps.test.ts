@@ -1,7 +1,12 @@
 import { afterEach, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { MACHINE_PROTOCOL_VERSION, type MachineRequest, type ServerFrame } from "@dougbot/adapters/machine-protocol";
+import {
+  CLI_MCP_PROTOCOL,
+  MACHINE_PROTOCOL_VERSION,
+  type MachineRequest,
+  type ServerFrame,
+} from "@dougbot/adapters/machine-protocol";
 import { createCliMcp, defaultCliMcpDeps } from "../runner/cli-mcp";
 import { browser, createTestServer, joinByInvitation, pairComputer, seedOrg, signUp, type TestServer } from "./harness";
 import { removeDirs, tempDir } from "./runner/helpers";
@@ -215,7 +220,8 @@ test("the list, a check, turning off and on, and writing the person's own files"
 }, 30_000);
 
 test("a computer whose app is older says so, and writes are refused before reaching it", async () => {
-  const w = await world(MACHINE_PROTOCOL_VERSION - 1);
+  // The version before the one that brought the CLIs' servers, whatever the protocol has reached since.
+  const w = await world(CLI_MCP_PROTOCOL - 1);
   const biaApi = w.orgApi(w.bia);
   const view = (await (await biaApi(w.mcps)).json()) as { state: string };
   expect(view.state).toBe("outdated");

@@ -2440,6 +2440,7 @@
       "gemini": "Gemini Live",
       "geminiOwn": "Suara Google, dengan kunci Gemini workspace ini. Ditagih per token dari anggaran setiap agen.",
       "geminiPlatform": "Suara Google, dengan kunci Gemini milik instalasi ini sendiri. Ditagih per token dari anggaran setiap agen.",
+      "geminiWallet": "Suara Google lewat DougBot, dibayar dengan kredit dari Doug Wallet.",
       "geminiNoKey": "Gemini Live butuh kunci Gemini. Tambahkan satu, atau pilih suara lain.",
       "geminiAddKey": "Tambahkan kunci Gemini",
       "geminiPhone": "Gemini Live menelepon dari web dan aplikasi desktop. Dari ponsel, panggilan memakai GPT-Live jika ada kuncinya.",
@@ -5123,6 +5124,14 @@
       "places": {
         "name": "Tempat",
         "line": "alamat dan usaha di peta"
+      },
+      "gemini-live": {
+        "name": "Gemini Live",
+        "line": "suara Google dalam panggilan"
+      },
+      "phone-call": {
+        "name": "Panggilan telepon",
+        "line": "Doug menelepon ponsel orang"
       },
       "other": {
         "name": "Lainnya",
@@ -18842,7 +18851,9 @@
       "addressTaken": "Alamat itu sudah dipakai. Coba alamat lain.",
       "none": "Agen ini tidak punya kotak surat.",
       "messageNotFound": "Email ini sudah tidak ada.",
-      "attachmentNotFound": "Lampiran ini sudah tidak ada."
+      "attachmentNotFound": "Lampiran ini sudah tidak ada.",
+      "addressLimit": "Untuk saat ini tidak bisa membuat alamat agen lagi di sini.",
+      "relayBlocked": "Layanan email DougBot sedang tidak menerima alamat baru dari sini."
     },
     "bugReport": {
       "inviteInvalid": "Tautan undangan ini tidak berfungsi lagi. Minta yang baru.",

@@ -3,8 +3,9 @@
  *
  *   bun scripts/native-package.ts folders [--out <dir>]
  *       <out>/agentes/<version>/: server/ (the bundled server, PGlite and the other packages with
- *       WebAssembly in them, the migrations), web/ (the web app and the runner bundle), bin/,
- *       LICENSE, NOTICE and licenses/. The desktop app carries server/ and web/ from here.
+ *       WebAssembly in them, the migrations), web/ (the web app and the runner bundle), bin/ (the launcher, and
+ *       room for `agent-browser`, `firecrawl-local` and ffmpeg, found there by the server), LICENSE, NOTICE and
+ *       licenses/. The desktop app carries server/ and web/ from here.
  *   bun scripts/native-package.ts packages [--out <dir>] [--targets darwin-arm64,linux-x64,…]
  *       The folders, plus one package per computer, `agentes-native-<version>-<os>-<arch>.tar.gz`,
  *       each with the pinned Bun for it (install.sh's version and SHA-256), and `native.json`, which
@@ -87,10 +88,16 @@ export function shipDougTexts(server: string, from = DOUG_TEXTS_ENC): string {
 
 export const packageName = (version: string, target: Target) => `agentes-native-${version}-${target}.tar.gz`;
 
-/** The launcher people and services run: the package's own Bun on its server. */
+/**
+ * The launcher people and services run: the package's own Bun on its server, with the package's `bin/` first on the
+ * PATH. Programs put there beside it (`agent-browser`, `firecrawl-local`, ffmpeg) are the server's own: it finds them
+ * there by itself too (`nativeSidecars` in apps/server/src/native.ts, `findSidecar` in @dougbot/adapters).
+ */
 export const LAUNCHER = `#!/bin/sh
-# DougBot without Docker: this package's Bun runs its server.
+# DougBot without Docker: this package's Bun runs its server; programs in this folder come first.
 here=$(cd "$(dirname "$0")" && pwd -P)
+PATH="$here:$PATH"
+export PATH
 exec "$here/../runtime/bun" "$here/../server/native.js" "$@"
 `;
 

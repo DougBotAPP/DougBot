@@ -118,10 +118,15 @@ describe("connecting a number", () => {
     expect(await f.db.select().from(schema.whatsappAccounts)).toEqual([]);
   });
 
-  test("without a gateway the list says off and every call refuses", async () => {
+  test("without a gateway the list stays on for Meta's Cloud API and every QR call refuses", async () => {
     f = await setup();
     const deps = { ...whatsapp().deps, gateway: null };
-    expect(await listWhatsAppAccounts(deps, f.owner.id, f.org.id)).toEqual({ on: false, manage: true, accounts: [] });
+    expect(await listWhatsAppAccounts(deps, f.owner.id, f.org.id)).toEqual({
+      on: true,
+      qr: false,
+      manage: true,
+      accounts: [],
+    });
     await expect(createWhatsAppAccount(deps, f.owner.id, f.org.id, { label: "X" })).rejects.toThrow("off");
   });
 
