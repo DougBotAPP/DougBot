@@ -671,6 +671,67 @@ test("a run a routine's report woke thinks with the AI its firing picked", async
   });
 });
 
+test("a person who gives their Doug another AI wakes its runs parked on the old plan's limit, now", async () => {
+  const { fx, deps, machineId, bia, lodi } = await world();
+  // Her second sign-in: an OpenCode Go key on the same computer.
+  const BIAS_GO = "0193eeee-0000-4000-8000-0000000000b2";
+  await fx.db.insert(schema.machineAccounts).values({
+    id: BIAS_GO,
+    orgId: fx.org.id,
+    machineId,
+    kind: "claude_code",
+    label: "OpenCode Go",
+    provider: "opencode",
+    status: "active",
+    createdBy: bia.id,
+    shared: true,
+  });
+  await setAgentBrain(deps, bia.id, fx.org.id, lodi.id, { scope: "mine", brain: "claude_code", account: BIAS });
+  const parkedOnPlan = async () => {
+    const [run] = await fx.db
+      .insert(schema.agentRuns)
+      .values({
+        orgId: fx.org.id,
+        agentId: lodi.id,
+        channelId: fx.general.id,
+        threadRootId: crypto.randomUUID(),
+        triggerMessageId: crypto.randomUUID(),
+        trigger: "dm",
+        hop: 1,
+        status: "waiting_input",
+        transcript: {
+          messages: [],
+          waitingForBrain: {
+            kind: "claude_code",
+            machineId: "",
+            code: "plan_limit",
+            waitId: Bun.randomUUIDv7(),
+            until: new Date(Date.now() + 86_400_000).toISOString(),
+          },
+        },
+      })
+      .returning();
+    if (!run) throw new Error("no run");
+    return run.id;
+  };
+  const woken = async (runId: string) =>
+    (await fx.db.select({ key: schema.outbox.dedupeKey }).from(schema.outbox)).some((j) =>
+      j.key?.startsWith(`agent_run.execute:${runId}:switched:`),
+    );
+  // Her plan hit its limit; she moves her Doug to OpenCode Go: the run goes on now, not at the old plan's reset.
+  const onPlan = await parkedOnPlan();
+  await setAgentBrain(deps, bia.id, fx.org.id, lodi.id, {
+    scope: "mine",
+    brain: "claude_code",
+    account: BIAS_GO,
+  });
+  expect(await woken(onPlan)).toBe(true);
+  // Back to the workspace's AI wakes it too.
+  const again = await parkedOnPlan();
+  await setAgentBrain(deps, bia.id, fx.org.id, lodi.id, { scope: "mine", brain: "model" });
+  expect(await woken(again)).toBe(true);
+});
+
 test("the model saved on the right hand reaches the turn when the person's own AI names none", async () => {
   const { fx, deps, bia, lodi, runIn } = await world();
   // Bia picked a plan for her own DM and left the model to the right hand, saved for the same brain.
