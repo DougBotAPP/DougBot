@@ -668,6 +668,8 @@ export const ptBRRest = {
       "web-search": { name: "Busca na web", line: "pesquisas e imagens da web" },
       "web-scrape": { name: "Leitura de páginas", line: "páginas que uma leitura simples não abre" },
       places: { name: "Lugares", line: "endereços e estabelecimentos no mapa" },
+      "gemini-live": { name: "Gemini Live", line: "a voz do Google nas chamadas" },
+      "phone-call": { name: "Ligações telefônicas", line: "o Doug ligando para o telefone das pessoas" },
       other: { name: "Outros", line: "outros usos da carteira" },
     },
     packs: {
@@ -12890,6 +12892,7 @@ export const ptBRRest = {
       geminiOwn: "A voz do Google, com a chave Gemini deste workspace. Cobrada por token no orçamento de cada agente.",
       geminiPlatform:
         "A voz do Google, com a chave Gemini da própria instalação. Cobrada por token no orçamento de cada agente.",
+      geminiWallet: "A voz do Google pelo DougBot, paga em créditos da Doug Wallet.",
       geminiNoKey: "O Gemini Live precisa de uma chave Gemini. Adicione uma ou escolha outra voz.",
       geminiAddKey: "Adicionar chave Gemini",
       geminiPhone:
@@ -17101,6 +17104,8 @@ export const ptBRRest = {
       none: "Este agente não tem caixa de e-mail.",
       messageNotFound: "Este e-mail não está mais aqui.",
       attachmentNotFound: "Este anexo não está mais aqui.",
+      addressLimit: "Não dá para criar mais endereços de agente aqui por enquanto.",
+      relayBlocked: "O serviço de e-mail do DougBot não está aceitando novos endereços daqui agora.",
     },
     bugReport: {
       inviteInvalid: "Este convite não vale mais. Peça um novo.",

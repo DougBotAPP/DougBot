@@ -5,6 +5,9 @@
   "app.send": {
     "value": "Send"
   },
+  "agentMail.drafts": {
+    "value": "Drafts"
+  },
   "carplay.state.connecting": {
     "value": "Calling"
   },

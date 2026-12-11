@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   bigint,
   boolean,
+  check,
   index,
   integer,
   jsonb,
@@ -267,4 +268,118 @@ export const agentMailMessages = pgTable(
     index("agent_mail_messages_box").on(t.accountId, t.folder, t.receivedAt),
     index().on(t.orgId),
   ],
+);
+
+/**
+ * DougBot's mail relay (docs/adr/doug-0134-agent-mailbox.md, addendum 2026-12-11). On the server that runs it
+ * (`AGENT_MAIL_RELAY_SERVE`, dougbot.app, with its own `AGENT_MAIL_DOMAIN`): the installations that give their agents
+ * addresses at its domain, the workspace parts and addresses each one holds (so no two installations, nor one of the
+ * relay's own workspaces, ever share one), and the messages waiting for an installation to take them. On every other
+ * server: what this installation got from the relay. None of these is a tenant's: an installation's workspace is
+ * `remote_org_id`, a workspace of another server, never `org_id`. Created by `EXTRA_COLUMNS`.
+ */
+
+/** An installation registered at the mail relay: an id and a secret, of which only the SHA-256 is kept. */
+export const agentMailRelayInstallations = pgTable("agent_mail_relay_installations", {
+  id: uuid()
+    .primaryKey()
+    .$defaultFn(() => Bun.randomUUIDv7()),
+  /** SHA-256 (hex) of the installation's secret. */
+  secretHash: text().notNull().unique(),
+  /** Its `PUBLIC_URL`, as it last said. */
+  publicUrl: text(),
+  version: text(),
+  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  /** Last time it called the relay (moved at most once a minute). */
+  lastSeenAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  /** Set by the relay's operator: its requests are refused from then on and mail to its addresses bounces. */
+  blockedAt: timestamp({ withTimezone: true }),
+});
+
+/** A workspace part (`acme` in `rosa.acme@…`) an installation holds for one of its workspaces. */
+export const agentMailRelayWorkspaces = pgTable(
+  "agent_mail_relay_workspaces",
+  {
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
+    installationId: uuid()
+      .notNull()
+      .references(() => agentMailRelayInstallations.id, { onDelete: "cascade" }),
+    /** The workspace's id on the installation. */
+    remoteOrgId: text().notNull(),
+    workspacePart: text().notNull().unique(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique("agent_mail_relay_workspaces_org").on(t.installationId, t.remoteOrgId)],
+);
+
+/** An address an installation holds; `revokedAt` set when it let it go, and it is free again. */
+export const agentMailRelayAddresses = pgTable(
+  "agent_mail_relay_addresses",
+  {
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
+    installationId: uuid()
+      .notNull()
+      .references(() => agentMailRelayInstallations.id, { onDelete: "cascade" }),
+    remoteOrgId: text().notNull(),
+    /** Lowercase. */
+    address: text().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    revokedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("agent_mail_relay_addresses_active").on(t.address).where(sql`${t.revokedAt} is null`),
+    index("agent_mail_relay_addresses_installation").on(t.installationId, t.revokedAt),
+  ],
+);
+
+/** A message the Email Worker handed over for an installation's address, waiting until the installation takes it. */
+export const agentMailRelayInbox = pgTable(
+  "agent_mail_relay_inbox",
+  {
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
+    installationId: uuid()
+      .notNull()
+      .references(() => agentMailRelayInstallations.id, { onDelete: "cascade" }),
+    address: text().notNull(),
+    /** The Worker's delivery id: a retried delivery is kept once. */
+    deliveryId: text().notNull(),
+    /** The envelope sender, as the Worker said it. */
+    fromAddress: text(),
+    /** The raw message in the relay's blob store. */
+    rawKey: text().notNull(),
+    size: integer().notNull(),
+    receivedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    /** When the installation said it had it: the row and its blob go at the next purge. */
+    ackedAt: timestamp({ withTimezone: true }),
+    /** Never taken by then: dropped. */
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [
+    unique("agent_mail_relay_inbox_delivery").on(t.installationId, t.address, t.deliveryId),
+    index("agent_mail_relay_inbox_pending").on(t.installationId, t.receivedAt).where(sql`${t.ackedAt} is null`),
+    index("agent_mail_relay_inbox_expires").on(t.expiresAt),
+  ],
+);
+
+/** This installation's identity at DougBot's mail relay (one row), the secret sealed with the installation's key. */
+export const instanceAgentMailRelay = pgTable(
+  "instance_agent_mail_relay",
+  {
+    id: integer().primaryKey().default(1),
+    /** The relay these credentials are for: another one means registering again. */
+    relayUrl: text().notNull(),
+    instanceId: text().notNull(),
+    secret: text().notNull(),
+    /** What the relay last said: the domain addresses are at, and whether it sends mail. */
+    domain: text().notNull(),
+    sends: boolean().notNull().default(false),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [check("instance_agent_mail_relay_one_row", sql`${t.id} = 1`)],
 );

@@ -740,9 +740,11 @@ leaves the server.
 ## Not done
 
 - Phone calls on the house voice still need the owner's calling service; nothing of them goes through the relay.
+  (Done since: the addendum of 2026-12-11.)
 - Embeddings stay a key of one's own: a server's vectors must all come from one model, and indexing would spend
   credits without anyone asking.
-- GIFs and the connector relay stay as they are (not AI; the connector relay counts calls, not money).
+- GIFs and the connector relay stay as they are (not AI; the connector relay counts calls, not money). (GIFs go
+  through the relay since the addendum of 2026-12-11, free.)
 - A monthly cap for the whole wallet, a notice when it runs low, and the operator API's list of installations.
 - What a minute of the house voice really costs on a long call was worked out from the provider's price list, never
   measured: by that reckoning the 20 credits a minute cover the first minutes and fall under the cost as the call's
@@ -871,3 +873,61 @@ workspace's own OpenRouter key first, then the server's key while the workspace'
 Each call of the second way is `billed_to` `wallet` and charged what its usage row says it cost (OpenRouter's reported
 cost), keyed by that row, as Jev's and the reserve AI's direct calls are (after the call, on `ready`, never held). A
 server without a wallet of its own keeps the old order: its key is its own.
+
+## Addendum 2026-12-11: GIFs, Mercury, Gemini Live and the house phone line through the relay
+
+A server that reaches the wallet through the relay (a self-hosted one: Docker, a VPS, the desktop app's built-in
+server) still lacked four things DougBot's own server has. Each now goes through the relay, and the rule of §1 holds
+for every one: a key of the installation's or the workspace's own comes first, the relay only stands in. Nothing
+changes on a `direct` server: each router's slot is filled only there (`walletRelayServices` in
+`apps/server/src/engine.ts`), and its own workspaces keep their ways.
+
+1. **GIFs, free.** `GET gifs/search`, `gifs/trending`, `gifs/:id`, `gifs/:id/media` and `gifs/:id/video`
+   (`apps/server/src/routes/wallet-relay/gifs.ts`), behind `requireOrg` and bounded per installation (60 searches and
+   trending pages a minute, 300 files, lookups and videos: `WALLET_RELAY_GIFS_SEARCH_LIMIT`,
+   `WALLET_RELAY_GIFS_MEDIA_LIMIT`), charged nothing, like the audio bank. An answer carries only what the app sees of
+   a GIF (id, title, size) and a file's bytes, checked by type and size (`GIF_FILE_MAX_BYTES`): never the GIPHY key or
+   GIPHY's addresses. `GET services` says it as `capabilities: { gifs }` beside the list of ids, so no reader of
+   `WalletServiceId` changes. On the installation, `createRelayedGifs` (`packages/adapters/src/gifs.ts`) is
+   `createKeyedGifs`'s `fallback`: `GIPHY_API_KEY` or the key the owner added in Settings wins, and
+   `/api/app/gif-key` is as it was. A GIF names the installation's oldest workspace (`firstWorkspace` in `start.ts`):
+   it pays nothing, and the provider's interface has no workspace. agentes.chat Cloud keeps its own.
+2. **Mercury as the navigator.** A relay with `INCEPTION_API_KEY` serves `mercury-3` through `ai/navigator` on
+   Inception's own API: OpenRouter's fields go (`usage`, `provider`, `transforms`, `reasoning`), the usage is asked for
+   in the stream, and the call is charged its tokens at the catalog's price (`costNanoUsd("mercury-3")`), else at the
+   relay's ceiling. `GET services` lists the navigator's `models`; an installation whose workspace has no OpenRouter
+   key of its own tries Mercury first when the relay lists it (`NavigatorRelay.models`, `inceptionKeyFor` in
+   `gateway.ts`), billed to the wallet like the rest of §8.5.
+3. **Gemini Live.** Service `gemini-live`, served where the relay has `LIVE_VOICE_GEMINI_KEY`. The socket
+   `GET voice/gemini` works as the house voice's (§8.2): the installation's frames pass only in the shapes and at the
+   pace `geminiSession` sends them (the setup first and once, its model pinned to the relay's `GEMINI_LIVE_MODEL`;
+   audio, one user text turn, one tool response; anything else ends the session); a minute is held before it opens
+   (`reserveSession`); it is billed what the model's `usageMetadata` reported, else its seconds since the setup at
+   Gemini's estimate, ends at what the wallet pays for, and is charged once as `gemini-live` (`charges.charge`). Each
+   socket is a session of its own: one resumed after Gemini's `goAway` opens a new one, by a new key. On the
+   installation the order is the workspace's own Google key, the server's `LIVE_VOICE_GEMINI_KEY`, then the relay
+   (`GeminiVoiceDeps.relay`, `paidBy: "wallet"`, worded `liveVoice.settings.geminiWallet`).
+4. **The house phone line.** Service `phone-call`, served where the relay has `PHONE_SERVICE_URL` and
+   `PHONE_SERVICE_SECRET` (`apps/server/src/routes/wallet-relay/phone.ts`). A call is sized and held as one on this
+   server's own line is (§6): under the wallet's lock, at most an hour, refused with 402 under a minute. The calling
+   service reports to the relay at one-use addresses (`phone-hooks/:id/:secret[/event]`,
+   `phone-verify-hooks/:id/:secret`), mounted before the relay's bearer check, their secret compared with the hash
+   its row keeps in constant time. Events are numbered per call (`wallet_relay_phone_events`); the report is charged
+   once, by whoever claims `charged_at` (the house voice by `chargeCall`, GPT-Live as a metered `gpt-live` charge at
+   `HOUSE_GPT_LIVE_NANO_USD_PER_MINUTE`), its hold taken or let go, and a charge the wallet refused lets the claim go
+   and answers 503, so the calling service reports again. A person's own number shows only once verified through the
+   relay by that installation (`wallet_relay_phone_verifications`). The relay reads a recording at the calling service
+   and hands over its bytes, and a live take over goes through the relay's own audio socket (`phone/audio`, a ticket
+   for one use): the calling service's address and token never leave the relay. The tables
+   (`wallet_relay_phone_calls`, `…_events`, `…_verifications`, made by `EXTRA_COLUMNS`) belong to no tenant of the
+   relay: they name the installation's workspace as `remote_org_id`, never `org_id`, and are forgotten after 30 days.
+   On the installation the relay's line stands in where there is no `PHONE_SERVICE_URL` (an owner's own line still
+   wins; `PhoneDeps.relay`, `ResolvedLine.via`); a call through it keeps the last relay event it applied
+   (`phone_calls.relay_event_seq`, null on every other call) and a check its id at the relay
+   (`person_phones.verify_relay_id`, `verify_relay_org`). The workers' `phoneRelayPoll` reads them every two seconds
+   (`pollRelayPhoneCalls`): one indexed query first, so with nothing under way nothing is asked of the relay; each
+   event is claimed by its number before it is applied as the calling service's own report would be; a call the relay
+   doesn't know, or one with no answer past two hours and the hold's slack, ends as failed.
+
+The take over's tickets live in the relay's memory, as GPT-Live's sideband does (§8.3): on more than one replica, a
+ticket works only where it was issued.
