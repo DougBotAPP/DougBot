@@ -65,6 +65,7 @@ import {
   thinkingAgent,
 } from "../right-hand";
 import { runOriginOf, withRoutineBrain } from "../routine-brain";
+import { isPanelSession } from "../run-scope";
 import { runnerUpdateWay } from "../runner-update";
 import type { AgentRun } from "../runs";
 import type { TurnFailureCause } from "../turn-failure";
@@ -1505,7 +1506,7 @@ async function sessionFor(
     const found = firing
       ? await routineBinding(db, key, where)
       : ((await boundSession(db, key, where)) ??
-        (conversation === run.channelId || piece?.kind !== "conversation"
+        (conversation === run.channelId || piece?.kind !== "conversation" || (await panelSessionRoot(db, run))
           ? null
           : await boundSession(db, { ...key, conversation: run.channelId }, { ...where, threadRootId: conversation })));
     let startReason: SessionStartReason = firing ? "background-run" : "new-session";
@@ -1955,4 +1956,17 @@ export async function resolveBrain(
     ...(usage ? { usage } : {}),
     ...(settingsChanged ? { settingsChanged } : {}),
   };
+}
+
+/**
+ * The run's thread is a session of the DougBot panel (doug-0079, addendum 2026-12-11): a conversation of its own, so it
+ * never resumes the CLI session of the conversation it sits in.
+ */
+async function panelSessionRoot(db: Executor, run: { orgId: string; threadRootId: string }): Promise<boolean> {
+  const [row] = await db
+    .select({ meta: schema.messages.meta })
+    .from(schema.messages)
+    .where(and(eq(schema.messages.orgId, run.orgId), eq(schema.messages.id, run.threadRootId)))
+    .limit(1);
+  return isPanelSession(row?.meta as Record<string, unknown> | null | undefined);
 }

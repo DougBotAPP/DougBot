@@ -130,6 +130,9 @@ ON CONFLICT DO NOTHING`;
 
 /** Idempotent: a database that has them already is left as it is. */
 export const EXTRA_COLUMNS = [
+  // A voice take from the DougBot panel keeps where it was said: its tab and session (docs/adr/doug-0079-person-browser.md,
+  // addendum 2026-12-11), passed to its message once its words are read.
+  `ALTER TABLE "voice_clips" ADD COLUMN IF NOT EXISTS "browser" jsonb`,
   `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "display_name" text`,
   `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "icon" text`,
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "photo" text`,
@@ -1050,6 +1053,17 @@ export const EXTRA_COLUMNS = [
     "held_run_ids" jsonb NOT NULL DEFAULT '[]'::jsonb
   )`,
   `CREATE INDEX IF NOT EXISTS "conversation_sessions_org_id_channel_id_started_at_index" ON "conversation_sessions" ("org_id", "channel_id", "started_at")`,
+  // A tab's name a person chose (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-12-11).
+  `CREATE TABLE IF NOT EXISTS "conversation_session_names" (
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "channel_id" uuid NOT NULL,
+    "tab" text NOT NULL,
+    "title" text NOT NULL,
+    "named_by" text REFERENCES "users"("id") ON DELETE set null,
+    "named_at" timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT "conversation_session_names_channel_id_tab_pk" PRIMARY KEY ("channel_id", "tab")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "conversation_session_names_org_id_channel_id_index" ON "conversation_session_names" ("org_id", "channel_id")`,
   // A closed session compacted into knowledge (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-11-21).
   `CREATE TABLE IF NOT EXISTS "session_summaries" (
     "id" uuid PRIMARY KEY NOT NULL,

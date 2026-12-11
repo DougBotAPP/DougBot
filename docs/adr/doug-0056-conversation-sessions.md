@@ -168,6 +168,25 @@ DM's sessions as a browser's tabs (`SessionTabs.tsx`), for the Doug and every ag
   list to be read again. A tab whose carried messages are older than the latest page (the other tabs said more than a
   page since) has them read once from `…/sessions/{id}/messages` (`ChannelPage.tsx`).
 
+## Addendum 2026-12-11: a tab's name
+
+A person asked to rename a tab from its right click, to call the work in it by its name. A tab's name is the first
+thing said in it until then.
+
+- The name belongs to the tab, not to one session: every visit to a tab makes a new session, so a name kept on a session
+  would be lost on the next one. It is stored by the tab's root (`conversation_session_names`, `channel_id` and `tab`,
+  `first` for the conversation's first session), which the server finds as the apps do (`tabOf` beside
+  `sessionRootKey`).
+- The list says it apart from the first line (`name` beside `title`), and it comes before both the first line and the
+  closed session's summary title wherever a session is named (`sessionTitle`, web and phone). Blank gives the tab back
+  its first line.
+- Naming is `PUT …/sessions/{sessionId}/title` (`renameSession`), at most `SESSION_TITLE_MAX` characters, for whoever
+  may start a session there: in a channel the tabs are everyone's. It is announced as `conversation.session` with the
+  change `renamed`, which only reads the list again.
+- On the web the tab's menu (a right click, the menu key) has "Renomear aba" and "Fechar aba"; F2 and a double click
+  rename too, in place (`RenameField`, shared with a spreadsheet's sheets). A conversation that never had a boundary
+  has no session to name yet.
+
 ## Addendum 2026-12-11: switching tabs at the speed of a click
 
 Going to a tab waited for the server: it reopened the session, read every session of the conversation twice to do it

@@ -10,6 +10,8 @@ import { type ConversationSession, heldRunsOf, inCurrentSession } from "@dougbot
 export interface ChatSession {
   id: string;
   title: string | null;
+  /** The name a person gave its tab, before any other. Absent on older servers and the phone's own. */
+  name?: string | null;
   startedAt: string;
   lastAt: string | null;
   current: boolean;
@@ -40,6 +42,7 @@ export const fromServer = (sessions: readonly ConversationSession[]): ChatSessio
   sessions.map((s) => ({
     id: s.id ?? FIRST_ID,
     title: s.title,
+    name: s.name ?? null,
     startedAt: s.startedAt,
     lastAt: s.endedAt,
     current: s.current,
@@ -47,9 +50,12 @@ export const fromServer = (sessions: readonly ConversationSession[]): ChatSessio
     summary: s.summary ?? null,
   }));
 
-/** A session's name in the list: its summary's title once written, else the first thing a person said in it. */
-export const sessionTitle = (s: Pick<ChatSession, "title" | "summary">) =>
-  (s.summary?.status === "done" ? s.summary.title : null) ?? s.title;
+/**
+ * A session's name in the list: the one a person gave its tab, else its summary's title once written, else the first
+ * thing a person said in it.
+ */
+export const sessionTitle = (s: Pick<ChatSession, "title" | "summary" | "name">) =>
+  s.name || ((s.summary?.status === "done" ? s.summary.title : null) ?? s.title);
 
 export interface SessionsView {
   sessions: ChatSession[];

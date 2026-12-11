@@ -1049,6 +1049,8 @@ export const enBoot = {
     sessionAlreadyNew: "This session is new already",
     sessionClose: "Close this session and go back to the previous one",
     sessionCloseTab: "Close tab",
+    sessionRename: "Rename tab",
+    sessionRenameLabel: "Tab name",
     sessionsTabs: "Sessions",
     sessions: "Other sessions",
     sessionUntitled: "Untitled session",

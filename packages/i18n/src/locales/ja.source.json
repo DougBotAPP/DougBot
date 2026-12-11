@@ -2534,6 +2534,12 @@
   "lab.sessionCloseTab": {
     "value": "Close tab"
   },
+  "lab.sessionRename": {
+    "value": "Rename tab"
+  },
+  "lab.sessionRenameLabel": {
+    "value": "Tab name"
+  },
   "lab.sessionsTabs": {
     "value": "Sessions"
   },
@@ -64457,6 +64463,18 @@
   "work.chat.taskShort": {
     "value": "#{{number}}"
   },
+  "work.chat.doingTitled": {
+    "value": "Working on {{title}}"
+  },
+  "work.chat.doing": {
+    "value": "Working on it"
+  },
+  "work.chat.askAfter": {
+    "value": "Something new? It comes after this one, or"
+  },
+  "work.chat.newTab": {
+    "value": "Open a new tab"
+  },
   "work.chat.openTask": {
     "value": "Open task #{{number}}"
   },
@@ -66302,10 +66320,10 @@
     "value": "Someone is using my screen now. Hand it back and I'll go on from here."
   },
   "chat.body.work_auto_moved": {
-    "value": "This will take a while, so I'll keep going in the background. I'll post updates here, the next one in about {{minutes}} min."
+    "value": "Working on it. I'll let you know here when it's done."
   },
   "chat.body.work_auto_movedOver": {
-    "value": "This will take a while, so I'll keep going in the background. I'll post updates here."
+    "value": "I kept at it in the background."
   },
   "chat.body.moved_on": {
     "value": "Continues in {{link}}"

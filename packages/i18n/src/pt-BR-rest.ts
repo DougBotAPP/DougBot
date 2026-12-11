@@ -25606,6 +25606,12 @@ export const ptBRRest = {
     },
     chat: {
       taskShort: "#{{number}}",
+      /** Calm chat's working line under the last message: the task it is on (ADR 0121 addendum 2026-12-11). */
+      doingTitled: "Trabalhando em {{title}}",
+      doing: "Trabalhando nisso",
+      /** After the person wrote while it works: a new ask waits its turn, or goes to a tab of its own. */
+      askAfter: "Pedido novo? Fica para depois desta, ou",
+      newTab: "Abrir nova aba",
       openTask: "Abrir tarefa #{{number}}",
       waitingYou: "Aguardando você",
       waitingOther: "Aguardando {{name}}",
@@ -26400,10 +26406,9 @@ export const ptBRRest = {
       usage_paused: "{{agent}} pausou este trabalho · plano do {{plan}} em {{percent}}% {{window}}",
       usage_paused_budget: "{{agent}} pausou este trabalho · orçamento do mês em {{percent}}%",
       screen_in_use: "Alguém está usando minha tela agora. Clique em **Devolver** e eu continuo daqui.",
-      work_auto_moved:
-        "Isso vai levar um tempo, então sigo em segundo plano. Te aviso aqui. O próximo update deve sair em ~{{minutes}} min.",
+      work_auto_moved: "Trabalhando nisso. Te aviso aqui quando terminar.",
       /** O mesmo depois que o trabalho acabou: a linha embaixo diz como terminou, então não sobra promessa (ADR 0121). */
-      work_auto_movedOver: "Isso vai levar um tempo, então sigo em segundo plano. Te aviso aqui.",
+      work_auto_movedOver: "Segui nisso em segundo plano.",
       moved_on: "Continua em {{link}}",
       work_end_done: "Concluído ({{minutes}} min).",
       work_end_failed: "Esse trabalho em segundo plano não terminou ({{minutes}} min).",

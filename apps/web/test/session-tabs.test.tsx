@@ -3,9 +3,19 @@ import { domWindow, setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
-import type { ApiClient, ConversationSession } from "@dougbot/client";
+import type { ApiClient, ConversationSession, Message, WorkView } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { ADA_ID, createFakeApi, LODI_ID, ORG_ID, seedDm, seedState, withChatPrefs, withRightHand } from "./fake-api";
+import {
+  ADA_ID,
+  createFakeApi,
+  type FakeState,
+  LODI_ID,
+  ORG_ID,
+  seedDm,
+  seedState,
+  withChatPrefs,
+  withRightHand,
+} from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 /*
@@ -28,7 +38,7 @@ const tick = () => {
 /** A sessions server as production's: "+" closes the current one, a reopening continues the one it reopens. */
 function fakeSessions(seed: ConversationSession[]) {
   let sessions = structuredClone(seed);
-  const calls = { start: 0, reopen: [] as (string | null)[] };
+  const calls = { start: 0, reopen: [] as (string | null)[], rename: [] as [string, string][] };
   // A slow server: reopenings wait until it is let go.
   let gate: Promise<void> | null = null;
   const hold = () => {
@@ -62,6 +72,20 @@ function fakeSessions(seed: ConversationSession[]) {
       });
     },
     messages: async () => ({ messages: [] }),
+    rename: async (_org, _channel, sessionId, title) => {
+      calls.rename.push([sessionId, title]);
+      // The name goes to the whole chain the session belongs to.
+      const rootOf = (id: string | null): string | null => {
+        const s = sessions.find((x) => x.id === id);
+        return s?.continuesId ? rootOf(s.continuesId) : id;
+      };
+      const root = rootOf(sessionId === "first" ? null : sessionId);
+      const name = title.trim() || null;
+      sessions = sessions.map((s) => (rootOf(s.id) === root ? { ...s, name } : s));
+      return {
+        session: structuredClone(sessions.find((s) => s.id === (sessionId === "first" ? null : sessionId)) ?? null),
+      };
+    },
     reopen: async (_org, _channel, sessionId) => {
       const id = sessionId === "first" ? null : sessionId;
       calls.reopen.push(id);
@@ -76,6 +100,7 @@ function fakeSessions(seed: ConversationSession[]) {
         endedAt: null,
         current: true,
         title: from.title,
+        name: from.name ?? null,
         messages: 0,
         spans: [...from.spans, ...own],
         heldRunIds: [],
@@ -123,11 +148,12 @@ const AGENTS = [
   { label: "another agent", id: ADA_ID, name: "Ada" },
 ] as const;
 
-async function open(agentId: string, seed = seedSessions()) {
+async function open(agentId: string, seed = seedSessions(), prepare?: (state: FakeState, channelId: string) => void) {
   const state = seedState();
   withChatPrefs(state, { advanced: false });
   if (agentId === LODI_ID) withRightHand(state);
-  seedDm(state, { type: "agent", id: agentId });
+  const channelId = seedDm(state, { type: "agent", id: agentId });
+  prepare?.(state, channelId);
   const api = createFakeApi(state);
   const server = fakeSessions(seed);
   api.sessions = server.api;
@@ -283,6 +309,163 @@ describe("worst case", () => {
       expect(closeOf(tab)).toBeTruthy();
       expect(tab.querySelector("button")).toBeNull();
     }
+  });
+});
+
+/*
+ * Calm chat's working line names the task its long work is on, and once the person wrote while it works, a new ask can
+ * go to a tab of its own (ADR 0121 addendum 2026-12-11): no "Isso vai levar um tempo…" line in the conversation.
+ */
+describe("a long work at it in a DM with tabs", () => {
+  const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000).toISOString();
+  const work = (channelId: string): WorkView => ({
+    id: "w-up",
+    agentId: ADA_ID,
+    channelId,
+    title: "Subir a versão empilhada",
+    status: "live",
+    state: "working",
+    how: "auto",
+    anchorMessageId: "anchor",
+    threadId: null,
+    homeThreadId: null,
+    runId: "r-up",
+    requestedByUserId: null,
+    startedAt: minutesAgo(6),
+    finishedAt: null,
+    nextUpdateAt: null,
+    estimateAt: null,
+    lastUpdate: null,
+    question: null,
+    plan: [],
+    issue: { id: "i97", number: 97 },
+    resultMessageId: null,
+    queuePosition: null,
+    pausedUntil: null,
+    canceledByUserId: null,
+    errorCode: null,
+  });
+  const prepare = (wroteSince: boolean) => (state: FakeState, channelId: string) => {
+    // Calm chat, the default (ADR doug-0046 addendum 2026-12-04).
+    const org = state.me?.organizations[0];
+    if (org) org.showActivity = false;
+    const me = state.me?.user.id ?? "";
+    const msg = (id: string, ago: number, over: Partial<Message>): Message =>
+      ({
+        id,
+        channelId,
+        threadId: null,
+        author: { type: "person", id: me },
+        body: "",
+        mentionedAgentIds: [],
+        agentRunId: null,
+        createdAt: minutesAgo(ago),
+        ...over,
+      }) as Message;
+    state.messages.push(
+      msg("ask", 8, { body: "pode subir a empilhada nova versão" }),
+      msg("anchor", 6, {
+        author: { type: "agent", id: ADA_ID },
+        agentRunId: "r-up",
+        body: "Trabalhando nisso. Te aviso aqui quando terminar.",
+        meta: { bodyCode: "work_auto_moved", bodyParams: { minutes: "10" }, longWork: { id: "w-up", auto: true } },
+        longWork: work(channelId),
+      }),
+    );
+    if (wroteSince) state.messages.push(msg("again", 1, { body: "e faz também a legenda do outro vídeo" }));
+  };
+
+  test("the dots say the task, its #N and Parar; the server's line draws no row", async () => {
+    await open(ADA_ID, seedSessions(), prepare(false));
+    expect(document.querySelector('[data-message-id="anchor"]')).toBeNull();
+    const line = document.querySelector(".calm-typing") as HTMLElement;
+    expect(line.querySelector(".calm-work__text")?.textContent).toBe(
+      "Trabalhando em Subir a versão empilhada · há 6 min",
+    );
+    expect(within(line).getByRole("button", { name: "Abrir tarefa #97" })).toBeTruthy();
+    expect(document.querySelector(".calm-work--ask")).toBeNull();
+  });
+
+  test("once the person wrote while it works, a new ask can go to a new tab", async () => {
+    const { server } = await open(ADA_ID, seedSessions(), prepare(true));
+    const ask = document.querySelector(".calm-work--ask") as HTMLElement;
+    expect(ask.textContent).toContain("Pedido novo? Fica para depois desta, ou");
+    await press(within(ask).getByRole("button", { name: "Abrir nova aba" }));
+    // A new tab in front, the work's tab kept beside it (its title is the sessions' clock's business).
+    expect(server.calls.start).toBe(1);
+    expect(tabs()).toHaveLength(2);
+    expect(tabs()[1]?.getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement?.tagName).toBe("TEXTAREA");
+  });
+});
+
+describe("renaming a tab", () => {
+  test("a right click on a tab renames it in place: Enter keeps the name, for that tab only, through going back", async () => {
+    const { server } = await open(ADA_ID);
+    await press(plus("Ada"));
+    await press(tabs()[0] as HTMLElement);
+    expect(names()).toEqual(["Campanha de Natal", "Nova sessão"]);
+
+    await act(async () => fireEvent.contextMenu(tabs()[0] as HTMLElement, { clientX: 40, clientY: 20 }));
+    await settle(4);
+    await press(await screen().findByRole("menuitem", { name: "Renomear aba" }));
+    const field = screen().getByRole("textbox", { name: "Nome da aba" }) as HTMLInputElement;
+    // It opens with the tab's name, ready to be typed over.
+    expect(field.value).toBe("Campanha de Natal");
+    expect(document.activeElement).toBe(field);
+    await act(async () => fireEvent.change(field, { target: { value: "Natal 2026" } }));
+    await act(async () => fireEvent.keyDown(field, { key: "Enter" }));
+    await settle(10);
+    // Asked once, by the tab's newest session (the server names the tab it belongs to).
+    expect(server.calls.rename.map(([, title]) => title)).toEqual(["Natal 2026"]);
+    expect(names()).toEqual(["Natal 2026", "Nova sessão"]);
+
+    // Away and back: the name stays on its tab.
+    await press(tabs()[1] as HTMLElement);
+    await press(tabs()[0] as HTMLElement);
+    expect(names()).toEqual(["Natal 2026", "Nova sessão"]);
+    expect(active()).toBe("Natal 2026");
+  });
+
+  test("a tab renamed while its switch is still on its way names that tab on the server", async () => {
+    const { server } = await open(ADA_ID);
+    await press(plus("Ada"));
+    const release = server.hold();
+    await press(tabs()[0] as HTMLElement);
+    expect(active()).toBe("Campanha de Natal");
+    await act(async () => fireEvent.keyDown(tabs()[0] as HTMLElement, { key: "F2" }));
+    const field = screen().getByRole("textbox", { name: "Nome da aba" }) as HTMLInputElement;
+    await act(async () => fireEvent.change(field, { target: { value: "Natal 2026" } }));
+    await act(async () => fireEvent.keyDown(field, { key: "Enter" }));
+    await settle(10);
+    // Named by the session the tab reopens, never by the id the app gave it while it waited.
+    expect(server.calls.rename).toEqual([["s-campaign", "Natal 2026"]]);
+    expect(names()).toEqual(["Natal 2026", "Nova sessão"]);
+    await act(async () => release());
+    await settle(10);
+    expect(names()).toEqual(["Natal 2026", "Nova sessão"]);
+    expect(active()).toBe("Natal 2026");
+  });
+
+  test("F2 renames from the keys, Esc leaves it as it was, and the empty new tab takes a name too", async () => {
+    const { server } = await open(ADA_ID);
+    const first = tabs()[0] as HTMLElement;
+    await act(async () => fireEvent.keyDown(first, { key: "F2" }));
+    const field = screen().getByRole("textbox", { name: "Nome da aba" }) as HTMLInputElement;
+    await act(async () => fireEvent.change(field, { target: { value: "Outra coisa" } }));
+    await act(async () => fireEvent.keyDown(field, { key: "Escape" }));
+    await settle(4);
+    expect(server.calls.rename).toEqual([]);
+    expect(names()).toEqual(["Campanha de Natal"]);
+
+    await press(plus("Ada"));
+    await act(async () => fireEvent.doubleClick(tabs()[1] as HTMLElement));
+    const blank = screen().getByRole("textbox", { name: "Nome da aba" }) as HTMLInputElement;
+    expect(blank.value).toBe("");
+    await act(async () => fireEvent.change(blank, { target: { value: "Orçamento" } }));
+    await act(async () => fireEvent.blur(blank));
+    await settle(10);
+    expect(names()).toEqual(["Campanha de Natal", "Orçamento"]);
   });
 });
 

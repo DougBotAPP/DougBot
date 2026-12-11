@@ -3417,6 +3417,13 @@ export interface ApiClient {
     start(orgId: string, channelId: string): Promise<{ session: ConversationSession | null }>;
     messages(orgId: string, channelId: string, sessionId: string): Promise<SessionMessages>;
     reopen(orgId: string, channelId: string, sessionId: string): Promise<{ session: ConversationSession | null }>;
+    /** Names the session's tab for everyone here; blank gives it back its first line. Optional for older fakes. */
+    rename?(
+      orgId: string,
+      channelId: string,
+      sessionId: string,
+      title: string,
+    ): Promise<{ session: ConversationSession | null }>;
   };
   /**
    * Asking the Doug for a phone call (docs/adr/doug-0055-redesign-vidro.md): `me` (my own number, kept on my account)

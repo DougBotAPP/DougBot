@@ -64,6 +64,7 @@ export const DIRECT_TOOLS: ReadonlySet<string> = new Set([
   "person_browser_devtools",
   "person_browser_do",
   "person_browser_hand_over",
+  "person_browser_open_sessions",
   // T3 Code engineering orchestration tools (ADR doug-0137): directly visible to eligible coding agents.
   "t3_status",
   "t3_capabilities",
