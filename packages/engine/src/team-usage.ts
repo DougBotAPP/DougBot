@@ -21,63 +21,99 @@ const DAY_MS = 86_400_000;
 
 const fmt = (x: number) => Math.round(x).toLocaleString("en-US");
 
-interface AgentTotals {
+/** One period's tokens by kind, as the usage caps count them; `onPlans`: the fresh input and output billed to a plan. */
+export interface TokenKinds {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+  onPlans: number;
+}
+
+export interface AgentTotals {
   id: string;
   name: string;
   handle: string;
-  day: { fresh: number; cacheRead: number; cacheWrite: number };
-  month: { fresh: number; cacheRead: number; cacheWrite: number };
+  day: TokenKinds;
+  month: TokenKinds;
 }
 
 /**
- * Each agent this person sees, today and this month (UTC, as the usage caps count): fresh input and output (what the
- * caps and the agent's page count) and the prompt cache apart. Every model call recorded with the agent's id, as the
- * caps read them.
+ * Agents' tokens today and this month (UTC), counted as the usage caps count them (`usage-caps.ts`): every model call
+ * recorded with the agent's id (its own work, and Jev's and the router's calls made for it), fresh input and output
+ * apart, the prompt cache apart. `team_usage` and `get_my_usage` both read it, so they never disagree. `person`: only
+ * the agents whose details they see; `agentId`: that one agent.
  */
-async function agentTotals(db: Database, orgId: string, person: string, now: Date): Promise<AgentTotals[]> {
+export async function agentTokenTotals(
+  db: Database,
+  orgId: string,
+  only: { person: string } | { agentId: string },
+  now: Date,
+): Promise<AgentTotals[]> {
   const day = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString();
   const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
+  type N = string | number;
   type Row = {
     id: string;
     name: string;
     handle: string;
-    day_fresh: string | number;
-    day_read: string | number;
-    day_write: string | number;
-    month_fresh: string | number;
-    month_read: string | number;
-    month_write: string | number;
+    day_in: N;
+    day_out: N;
+    day_read: N;
+    day_write: N;
+    day_plan: N;
+    month_in: N;
+    month_out: N;
+    month_read: N;
+    month_write: N;
+    month_plan: N;
   };
   const today = sql`u.created_at >= ${day}::timestamptz`;
+  const plan = sql`u.billed_to = 'plan'`;
+  const which =
+    "person" in only
+      ? sql`a.archived_at is null and a.deleted_at is null and ${seesAgentDetailsSql("a", sql`${only.person}::text`)}`
+      : sql`a.id = ${only.agentId}::uuid`;
   const rows = rowsOf<Row>(
     await db.execute(sql`select a.id, a.name, a.handle,
-        coalesce(sum(case when ${today} then u.input_tokens + u.output_tokens else 0 end), 0) as day_fresh,
+        coalesce(sum(case when ${today} then u.input_tokens else 0 end), 0) as day_in,
+        coalesce(sum(case when ${today} then u.output_tokens else 0 end), 0) as day_out,
         coalesce(sum(case when ${today} then u.cache_read_tokens else 0 end), 0) as day_read,
         coalesce(sum(case when ${today} then u.cache_write_tokens else 0 end), 0) as day_write,
-        coalesce(sum(u.input_tokens + u.output_tokens), 0) as month_fresh,
+        coalesce(sum(case when ${today} and ${plan} then u.input_tokens + u.output_tokens else 0 end), 0) as day_plan,
+        coalesce(sum(u.input_tokens), 0) as month_in,
+        coalesce(sum(u.output_tokens), 0) as month_out,
         coalesce(sum(u.cache_read_tokens), 0) as month_read,
-        coalesce(sum(u.cache_write_tokens), 0) as month_write
+        coalesce(sum(u.cache_write_tokens), 0) as month_write,
+        coalesce(sum(case when ${plan} then u.input_tokens + u.output_tokens else 0 end), 0) as month_plan
       from ${agents} a
       left join ${usageRecords} u on u.org_id = a.org_id and u.agent_id = a.id
         and u.created_at >= ${month}::timestamptz and u.provider <> ${WEB_USAGE_PROVIDER}
-      where a.org_id = ${orgId}::uuid and a.archived_at is null and a.deleted_at is null and ${seesAgentDetailsSql("a", sql`${person}::text`)}
+      where a.org_id = ${orgId}::uuid and ${which}
       group by a.id, a.name, a.handle
-      order by month_fresh desc, a.name`),
+      order by coalesce(sum(u.input_tokens + u.output_tokens), 0) desc, a.name`),
   );
+  const kindsOf = (input: N, output: N, read: N, write: N, plans: N): TokenKinds => ({
+    input: Number(input),
+    output: Number(output),
+    cacheRead: Number(read),
+    cacheWrite: Number(write),
+    onPlans: Number(plans),
+  });
   return rows.map((r) => ({
     id: r.id,
     name: r.name,
     handle: r.handle,
-    day: { fresh: Number(r.day_fresh), cacheRead: Number(r.day_read), cacheWrite: Number(r.day_write) },
-    month: { fresh: Number(r.month_fresh), cacheRead: Number(r.month_read), cacheWrite: Number(r.month_write) },
+    day: kindsOf(r.day_in, r.day_out, r.day_read, r.day_write, r.day_plan),
+    month: kindsOf(r.month_in, r.month_out, r.month_read, r.month_write, r.month_plan),
   }));
 }
 
-const kinds = (k: { fresh: number; cacheRead: number; cacheWrite: number }) =>
-  `${fmt(k.fresh)} fresh input and output, ${fmt(k.cacheRead)} read from the prompt cache, ${fmt(k.cacheWrite)} written to it`;
+const kinds = (k: TokenKinds) =>
+  `${fmt(k.input)} fresh input, ${fmt(k.output)} output (${fmt(k.input + k.output)} together, what the caps count), ${fmt(k.cacheRead)} read from the prompt cache, ${fmt(k.cacheWrite)} written to it`;
 
 async function overview(db: Database, orgId: string, person: string, now: Date) {
-  const team = await agentTotals(db, orgId, person, now);
+  const team = await agentTokenTotals(db, orgId, { person }, now);
   if (team.length === 0) return "You see no agents in this workspace.";
   const lines = await Promise.all(
     team.map(async (a) => {
@@ -92,7 +128,7 @@ async function overview(db: Database, orgId: string, person: string, now: Date) 
     }),
   );
   return [
-    "Tokens per agent, today and this month (UTC days and months, as the usage caps and each agent's page count them). Fresh input and output is what the caps count; the prompt cache is apart (its reads are cheap but many).",
+    "Tokens per agent, today and this month (UTC days and months, as the usage caps count them: every model call made for the agent, its own and the ones that routed or judged its work). Fresh input plus output is what the caps count; the prompt cache is apart (its reads are cheap but many). get_my_usage reads the same numbers.",
     ...lines,
     `Per run (each piece of work, the four kinds of token apart, its task and its tools): call ${TEAM_USAGE_TOOL} with \`agent\`, then with a \`run_id\` for its steps. People see the same in Settings › AI and usage › By run (Configurações › IA e uso › Por execução), with a CSV export.`,
   ].join("\n");
@@ -192,7 +228,7 @@ export function createTeamUsageToolSource(): ToolSource {
       }
       if (args.agent) {
         const wanted = args.agent.replace(/^@/, "").trim().toLowerCase();
-        const team = await agentTotals(db, ctx.orgId, person, now);
+        const team = await agentTokenTotals(db, ctx.orgId, { person }, now);
         const agent = team.find((a) => a.handle.toLowerCase() === wanted || a.name.toLowerCase() === wanted);
         if (!agent) return { content: `No agent "${args.agent}" this person sees.`, isError: true };
         const days = Math.max(1, Math.min(31, Math.round(args.days ?? 1)));

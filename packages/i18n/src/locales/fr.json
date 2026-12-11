@@ -11277,6 +11277,7 @@
         },
         "context": "Fenêtre de contexte",
         "contextText": {
+          "128000": "Le moins cher. Résume encore plus tôt et garde moins le début mot pour mot.",
           "200000": "Moins cher et plus rapide. Résume tôt dans les longues conversations.",
           "400000": "Retient beaucoup, et chaque réponse coûte moins qu'avec 1M.",
           "1000000": "Retient le plus. Chaque réponse relit tout : plus lent et plus cher.",

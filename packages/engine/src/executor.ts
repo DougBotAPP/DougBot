@@ -97,6 +97,7 @@ import {
   missingTurnFolder,
   RUNNER_RESTARTING,
   recordPlanUsage,
+  splitPlanInput,
 } from "./brains/claude-code";
 import { codexModelRefused } from "./brains/codex";
 import {
@@ -9400,7 +9401,9 @@ async function thinkOnce(
     model: usage?.model,
     usage: usage
       ? {
-          inputTokens: usage.input,
+          // Stored as `recordPlanUsage` stores the turn: the runner's `input` counts the cache too, so the step's
+          // fresh input is what's left after the cache read and written (Uso › Por execução reads them apart).
+          ...splitPlanInput(usage),
           outputTokens: usage.output,
           // Kept on the step (`model_call`): a turn's uncached input split into its calls.
           ...(usage.calls ? { calls: usage.calls } : {}),

@@ -1,12 +1,18 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters";
 import { and, eq, schema } from "@dougbot/db";
 import {
   addRunStep,
+  type Brain,
   createIssue,
+  createJobHandlers,
   createTeamUsageToolSource,
   createToolGateway,
+  drainOutbox,
   insertMessage,
+  type MachineStatus,
   openPersonAgentDm,
+  postPersonMessage,
   RIGHT_HAND,
   runsUsage,
   runsUsageCsv,
@@ -15,6 +21,7 @@ import {
   type ToolContext,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
+import { pairMachine } from "./machine-fixtures";
 
 /**
  * Usage run by run (docs/adr/0063-usage-views.md, addendum 2026-12-11): each run's tokens by kind, its task and its
@@ -218,6 +225,49 @@ describe("usage run by run", () => {
       { name: "web_search", calls: 1, errors: 0, images: 0, resultChars: 500 },
     ]);
   });
+  test("a computer brain's call: its cache apart from the fresh input, as the run's total says", async () => {
+    f = await setup();
+    const { machineId } = await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, {
+      os: "darwin",
+      protocol: MACHINE_PROTOCOL_VERSION,
+      workspace: "/Users/w/agentes",
+      exec: true,
+    });
+    await f.db.update(schema.agents).set({ machineId, brain: "codex" }).where(eq(schema.agents.id, f.agent.id));
+    const status = (id: string): MachineStatus => ({
+      id,
+      orgId: f.org.id,
+      name: "MacBook",
+      online: true,
+      execAllowed: true,
+      os: "darwin",
+      protocol: MACHINE_PROTOCOL_VERSION,
+      executors: { codex: { version: "0.200.0", loggedIn: true }, detectedAt: new Date().toISOString() },
+    });
+    // The runner's `input` counts the cache too: 159,100 read, 90,000 of them from the cache.
+    const brain: Brain = {
+      kind: "codex",
+      async *run() {
+        yield { type: "usage", input: 159_100, output: 198, cacheRead: 90_000, source: "plan", model: "gpt-5.5" };
+        yield { type: "done", text: "ok" };
+      },
+    };
+    const handlers = createJobHandlers({
+      ...f.jobDeps,
+      brains: { codex: () => brain },
+      machines: { status: async (id) => status(id) },
+    });
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body: "@dev oi" });
+    await drainOutbox(f.db, handlers);
+
+    const [r] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.agentId, f.agent.id));
+    if (!r) throw new Error("no run");
+    const detail = await runUsageDetail(f.db, f.owner.id, f.org.id, r.id);
+    expect(detail.calls.map((c) => [c.inputTokens, c.cacheReadTokens, c.cacheWriteTokens])).toEqual([
+      [69_100, 90_000, 0],
+    ]);
+    expect([detail.run.usage.inputTokens, detail.run.usage.cacheReadTokens]).toEqual([69_100, 90_000]);
+  });
 });
 
 describe("team_usage, the right hand's read of the team's usage", () => {
@@ -299,7 +349,7 @@ describe("team_usage, the right hand's read of the team's usage", () => {
     const team = await use(ctx);
     expect(team.isError).toBeFalsy();
     expect(team.content).toContain(
-      "- Dev (@dev): today 5,000 fresh input and output, 90,000 read from the prompt cache, 2,000 written to it;",
+      "- Dev (@dev): today 4,000 fresh input, 1,000 output (5,000 together, what the caps count), 90,000 read from the prompt cache, 2,000 written to it;",
     );
     expect(team.content).not.toContain("US$");
 

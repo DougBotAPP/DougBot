@@ -11293,6 +11293,7 @@
         },
         "context": "Finestra di contesto",
         "contextText": {
+          "128000": "Il più economico. Riassume ancora prima e conserva meno dell'inizio parola per parola.",
           "200000": "Più economica e veloce. Riassume presto nelle conversazioni lunghe.",
           "400000": "Ricorda molto, e ogni risposta costa meno che con 1M.",
           "1000000": "Ricorda il massimo. Ogni risposta rilegge tutto: più lenta e più cara.",

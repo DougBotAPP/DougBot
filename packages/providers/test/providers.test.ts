@@ -78,6 +78,23 @@ describe("pricing", () => {
     );
   });
 
+  test("GPT-6.3 Astra: $8 / $0.40 / $10 / $40, 2× and 1.5× above 272K; people pick it, Automático never does", () => {
+    expect(costNanoUsd("gpt-6.3-astra", usage(100_000, 1000, 100_000, 72_000))).toBe(
+      100_000 * 8000 + 1000 * 40000 + 100_000 * 400 + 72_000 * 10000,
+    );
+    expect(costNanoUsd("gpt-6.3-astra", usage(100_001, 1000, 100_000, 72_000))).toBe(
+      100_001 * 16000 + 1000 * 60000 + 100_000 * 800 + 72_000 * 20000,
+    );
+    expect(MODEL_CATALOG["gpt-6.3-astra"]).toMatchObject({
+      provider: "openai",
+      label: "GPT-6.3 Astra",
+      reasoning: true,
+    });
+    expect(contextWindowOf("gpt-6.3-astra")).toBe(1_050_000);
+    expect(MODEL_CATALOG["gpt-6.3-astra"]?.tier).toBeUndefined();
+    expect(MODEL_CATALOG["gpt-6.3-astra"]?.recommended).toBeUndefined();
+  });
+
   test("GPT-6.2 Astra: $8 / $0.40 / $10 / $40, 2× and 1.5× above 272K; GPT-6.2 Sol is OpenAI's recommended model", () => {
     expect(costNanoUsd("gpt-6.2-astra", usage(100_000, 1000, 100_000, 72_000))).toBe(
       100_000 * 8000 + 1000 * 40000 + 100_000 * 400 + 72_000 * 10000,

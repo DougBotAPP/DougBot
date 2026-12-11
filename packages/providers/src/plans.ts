@@ -240,9 +240,11 @@ export const CODING_PLANS = {
 
 /**
  * The models ChatGPT's Fast mode serves (developers.openai.com/api/docs/guides/fast-mode, ids as Codex lists them in
- * its `service_tiers`, codex-cli 0.166.0; the 6.2 models from 0.172.0). Codex drops the tier without a word for any other model.
+ * its `service_tiers`, codex-cli 0.166.0; the 6.2 models from 0.172.0; GPT-6.3 Astra from its model page, which prices
+ * Fast mode). Codex drops the tier without a word for any other model.
  */
 export const FAST_MODE_MODELS: readonly string[] = [
+  "gpt-6.3-astra",
   "gpt-6.2-sol",
   "gpt-6.2-astra",
   "gpt-6.1-sol",
