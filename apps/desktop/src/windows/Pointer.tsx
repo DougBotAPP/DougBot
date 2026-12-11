@@ -216,6 +216,7 @@ export function Pointer() {
 
   const inputRef = useRef<HTMLInputElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
+  const justLockedRef = useRef(false);
 
   const loadTargets = useCallback(() => {
     void host
@@ -393,6 +394,7 @@ export function Pointer() {
       const regionHit: ScreenHitTarget = hovered
         ? { ...hovered, rect: dragRect }
         : { app: "Screen", label: pt ? "Área selecionada" : "Selected area", rect: dragRect };
+      justLockedRef.current = true;
       setLocked(regionHit);
       setDragRect(null);
       setPhase("composer");
@@ -401,12 +403,14 @@ export function Pointer() {
     }
     setDragRect(null);
     if (hovered) {
+      justLockedRef.current = true;
       setLocked(hovered);
       setPhase("composer");
       void host.pointerLocked(true).catch(() => {});
       return;
     }
     if (start) {
+      justLockedRef.current = true;
       setLocked(null);
       setPhase("composer");
       void host.pointerLocked(true).catch(() => {});
@@ -414,6 +418,10 @@ export function Pointer() {
   };
 
   const handleBackdropClick = (e: MouseEvent<HTMLDivElement>) => {
+    if (justLockedRef.current) {
+      justLockedRef.current = false;
+      return;
+    }
     if (phase === "pointing") return;
     if (e.target === e.currentTarget) closeOverlay();
   };
