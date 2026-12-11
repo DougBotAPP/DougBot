@@ -483,6 +483,9 @@ test("signing in: the person who connected the computer; the code is sealed to i
       serves: "everyone",
       useOrder: null,
       standInEffort: null,
+      standInModel: null,
+      accountRole: "queue",
+      policy: null,
       // A login for one agent is never a next account.
       movable: false,
     },

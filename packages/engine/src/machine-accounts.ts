@@ -54,6 +54,8 @@ import {
   inArray,
   isNotNull,
   isNull,
+  type MachineAccountPolicy,
+  type MachineAccountRole,
   ne,
   or,
   schema,
@@ -70,6 +72,7 @@ import {
   sharedSignIn,
 } from "@dougbot/providers/plans";
 import { PLAN_PAUSE, planCheckedAt, planFull, planState, resetSinceRead } from "@dougbot/ui/plan-state";
+import { accountRoleOf, readAccountPolicy } from "./account-policy";
 import { reviewAiLimitReadings } from "./ai-limits";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
@@ -169,6 +172,12 @@ export interface MachineAccountView {
   useOrder: number | null;
   /** How hard it thinks while it stands in, for its owner's eyes only; null: automatic (ADR doug-0003, addendum 2026-12-03). */
   standInEffort: BrainEffort | null;
+  /** Explicit model used when standing in as a reserve, for its owner's eyes only; null: automatic (docs/adr/doug-0171-surgical-plan-control.md). */
+  standInModel: string | null;
+  /** Pool role: `queue` (primary/reserves), `isolated` (manual/dedicated only), or `paused` (skipped without revoking OAuth). */
+  accountRole: MachineAccountRole;
+  /** Per-account guardrails (usage ceiling, allowed origins/models/agents), for its owner's eyes only. */
+  policy: MachineAccountPolicy | null;
   /**
    * A run at another account's limit may go on with it (`nextAccountPlan`): Claude Code's or Codex's own sign-in (never
    * a key), shared between agents and signed in. Only these have a place in the order of use.
@@ -274,17 +283,23 @@ function accountView(
     serves: servesOf(row.serves),
     useOrder: row.useOrder,
     standInEffort: mine && isBrainEffort(row.standInEffort) ? row.standInEffort : null,
+    standInModel: mine ? (row.standInModel ?? null) : null,
+    accountRole: accountRoleOf(row.accountRole),
+    policy: mine ? readAccountPolicy(row.policy) : null,
     movable: runMayMoveTo(row),
   };
 }
 
 /** `MachineAccountView.movable`, as `chainWhere` in `spill.ts` reads it, short of whom the account serves. */
-const runMayMoveTo = (row: Pick<MachineAccountRow, "kind" | "provider" | "authMethod" | "shared" | "status">) =>
+const runMayMoveTo = (
+  row: Pick<MachineAccountRow, "kind" | "provider" | "authMethod" | "shared" | "status" | "accountRole">,
+) =>
   (NEXT_ACCOUNT_KINDS as readonly string[]).includes(row.kind) &&
   row.provider === null &&
   row.authMethod !== "api_key" &&
   row.shared &&
-  row.status === "active";
+  row.status === "active" &&
+  accountRoleOf(row.accountRole) === "queue";
 
 /** People would see a difference: a window moved a point or more, its reset moved, one came or went, or the limit. */
 export function usageMoved(prev: PlanUsage | null | undefined, next: PlanUsage | null | undefined): boolean {

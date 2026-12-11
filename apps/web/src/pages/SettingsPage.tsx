@@ -87,12 +87,12 @@ import { WorkspaceApprovalsRow } from "@/components/ApprovalsLevelDialog";
 import { AppsDownloadSection } from "@/components/AppsDownload";
 import { AuditSection } from "@/components/Audit";
 import { AutoModelsRow } from "@/components/AutoModels";
+import { AccountSlotsCard } from "@/components/ai/AccountSlotsCard";
 import { EndpointForm } from "@/components/ai/EndpointForm";
 import { FixedIpCard } from "@/components/ai/FixedIpCard";
 import { HouseAiCard } from "@/components/ai/HouseAiCard";
 import { WhoPicksSection } from "@/components/ai/Jev";
 import { usePlanHold } from "@/components/ai/plan-hold";
-import { StandInOrderCard } from "@/components/ai/StandInOrder";
 import { BillingLinkButton } from "@/components/BillingLinkButton";
 import { BringOver } from "@/components/BringOver";
 import { ChannelLeadCard } from "@/components/ChannelLeadCard";
@@ -1347,9 +1347,22 @@ function UsageSection() {
   const composio = useComposioUsage(org.id);
   return (
     <>
+      <Card padded>
+        <CardHeader
+          title={t("aiCockpit.title")}
+          subtitle={t("aiCockpit.subtitle")}
+          action={
+            <Button asChild size="sm">
+              <Link to="/org/$orgId/ai" params={{ orgId: org.id }}>
+                {t("aiCockpit.openCockpit")}
+              </Link>
+            </Button>
+          }
+        />
+      </Card>
       <WalletEntryCard />
       <PlanUsageCards />
-      <StandInOrderCard />
+      <AccountSlotsCard />
       <WorkspaceUsageCapsCard />
       {composio.data && showsComposioUsage(composio.data) && (
         <Card>

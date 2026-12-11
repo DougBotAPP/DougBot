@@ -101,6 +101,7 @@ import type {
   AccountLoginStart,
   AccountLoginStatus,
   AccountMachine,
+  AccountPolicyInput,
   ActiveRun,
   AdminAsk,
   Agent,
@@ -144,6 +145,9 @@ import type {
   AgentUsage,
   AgentUsageCapsView,
   AiAccounts,
+  AiCockpit,
+  AiCockpitBatchInput,
+  AiCockpitBatchResult,
   AiLimit,
   AiStatus,
   ApiRule,
@@ -1702,6 +1706,8 @@ export interface ApiClient {
     /** "Quem pensa": the API, Claude Code or Codex on its computer (its owner or an admin). */
     brain(orgId: string, agentId: string, scope?: BrainScope): Promise<AgentBrain>;
     setBrain(orgId: string, agentId: string, input: AgentBrainInput): Promise<AgentBrain>;
+    aiCockpit(orgId: string): Promise<AiCockpit>;
+    batchAiCockpit(orgId: string, input: AiCockpitBatchInput): Promise<AiCockpitBatchResult>;
     /** "Quem pensa" for an agent still being created: the workspace's computers and what each offers (admins). */
     brainMachines(orgId: string): Promise<BrainMachine[]>;
     /**
@@ -2178,7 +2184,13 @@ export interface ApiClient {
       orgId: string,
       accountIds: string[],
       efforts?: Record<string, BrainEffort | null>,
+      models?: Record<string, string | null>,
     ): Promise<{ accountIds: string[] }>;
+    setAccountPolicy(
+      orgId: string,
+      accountId: string,
+      input: AccountPolicyInput,
+    ): Promise<MachineAccount & { machineId: string; computer: string }>;
     /** The viewer's AI accounts at their plan's limit with agents stopped on them (ADR doug-0003, addendum 2026-11-27). */
     aiLimits(orgId: string): Promise<{ alerts: AiLimit[] }>;
     /** "Usar … como backup": `backupId` joins the end of the viewer's stand-in order, for `accountId` at its limit. */
