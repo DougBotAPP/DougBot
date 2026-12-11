@@ -42,6 +42,9 @@ export interface EnvVarDefinition {
   secret?: boolean;
 }
 
+/** An absolute path on POSIX (`/…`) or Windows (`C:\…`, `C:/…`, `\\server\share\…`). */
+const ABSOLUTE_PATH = /^(\/|[A-Za-z]:[\\/]|\\\\)/;
+
 /** A Sentry DSN: `https://<public key>@<host>/<project id>`. */
 const DSN = /^https?:\/\/[^@/\s]+@[^/\s]+\/(?:[^\s]*\/)?\d+$/;
 const DSN_MESSAGE = "must be a DSN such as https://<key>@errors.example.com/1";
@@ -585,16 +588,22 @@ export const envVars = {
     section: "Agents",
   },
   SERVER_BROWSER_BIN: {
-    schema: z.string().regex(/^\//, "must be an absolute path").optional(),
+    schema: z.string().regex(ABSOLUTE_PATH, "must be an absolute path").optional(),
     description:
-      "Where `agent-browser` is on this server. Unset: `/usr/local/bin/agent-browser`, then `agent-browser` on the PATH.",
+      "Where `agent-browser` is on this server (POSIX or Windows absolute path). Unset: a `bin/` beside the running program, `/usr/local/bin/agent-browser`, then `agent-browser` on the PATH.",
     section: "Agents",
   },
   SERVER_BROWSER_DIR: {
-    schema: z.string().regex(/^\//, "must be an absolute path").default("/tmp/dougbot-browser"),
+    schema: z.string().regex(ABSOLUTE_PATH, "must be an absolute path").default("/tmp/dougbot-browser"),
     description:
-      "Where the server's browser keeps each Doug browser's profile (its cookies and sign-ins): one per person who asked it, one shared per workspace. Under `/tmp` they go with the container; a volume keeps them.",
+      "Where the server's browser keeps each Doug browser's profile (its cookies and sign-ins): one per person who asked it, one shared per workspace. Under `/tmp` they go with the container; a volume keeps them. On Windows native installs, defaults to `dougbot-browser` under the OS temp folder.",
     section: "Agents",
+  },
+  FFMPEG_PATH: {
+    schema: z.string().regex(ABSOLUTE_PATH, "must be an absolute path").optional(),
+    description:
+      "Absolute path to `ffmpeg` (POSIX or Windows) for video previews, audio durations, animated agent pictures and WhatsApp media prep. Unset: `ffmpeg` on the PATH, a `bin/` beside the running program, Homebrew (`/opt/homebrew/bin/ffmpeg`, `/usr/local/bin/ffmpeg`) on macOS, or standard install folders on Windows.",
+    section: "Server",
   },
   SERVER_BROWSER_SESSIONS: {
     schema: z.coerce.number().int().min(1).max(32).default(3),
@@ -842,13 +851,13 @@ export const envVars = {
   FIRECRAWL_LOCAL: {
     schema: z.enum(["on", "off"]).default("off"),
     description:
-      "Firecrawl Local on this server (docs/adr/doug-0113-firecrawl-local.md): the `firecrawl-local` program, started by this process on loopback, reads pages as Markdown for agents' `web_fetch` (JavaScript pages and PDFs included) and gives them `web_map` and `web_crawl`, at no credits and with no account. It reaches public addresses only. Off by default here, so a server with no program starts nothing; the compose file sets `on` in every Docker install, where the image ships the program (addendum 2026-12-10).",
+      "Firecrawl Local on this server (docs/adr/doug-0113-firecrawl-local.md): the `firecrawl-local` program, started by this process on loopback, reads pages as Markdown for agents' `web_fetch` (JavaScript pages and PDFs included) and gives them `web_map` and `web_crawl`, at no credits and with no account. It reaches public addresses only. Off by default here, so a server with no program starts nothing; every Docker compose file and native/desktop mode set `on` (and stay cleanly off when the binary is absent).",
     section: "Search",
   },
   FIRECRAWL_LOCAL_BIN: {
-    schema: z.string().optional(),
+    schema: z.string().regex(ABSOLUTE_PATH, "must be an absolute path").optional(),
     description:
-      "Where `firecrawl-local` is on this server. Unset: `firecrawl-local` on the PATH, `/usr/local/bin/firecrawl-local`, then `~/.cargo/bin/firecrawl-local`.",
+      "Where `firecrawl-local` is on this server (POSIX or Windows absolute path). Unset: `firecrawl-local` on the PATH, a `bin/` beside the running program, `/usr/local/bin/firecrawl-local`, then `~/.cargo/bin/firecrawl-local` (`.exe` on Windows).",
     section: "Search",
   },
   FIRECRAWL_LOCAL_PORT: {
@@ -864,9 +873,9 @@ export const envVars = {
     section: "Search",
   },
   FIRECRAWL_CHROME_PATH: {
-    schema: z.string().optional(),
+    schema: z.string().regex(ABSOLUTE_PATH, "must be an absolute path").optional(),
     description:
-      "The Chromium Firecrawl Local renders JavaScript pages with. Unset: `/usr/local/bin/firecrawl-chromium` (the image's), `AGENT_BROWSER_EXECUTABLE_PATH`, then a Chromium or Chrome on the PATH. Without one, pages that need JavaScript are read another way (`FIRECRAWL_API_KEY`, a plain GET).",
+      "The Chromium Firecrawl Local renders JavaScript pages with (POSIX or Windows absolute path). Unset: `/usr/local/bin/firecrawl-chromium` (the image's), `AGENT_BROWSER_EXECUTABLE_PATH`, standard Chrome/Edge/Brave/Chromium install folders on macOS and Windows, then the PATH. Without one, pages that need JavaScript are read another way (`FIRECRAWL_API_KEY`, a plain GET).",
     section: "Search",
   },
   FIRECRAWL_API_KEY: {
@@ -1177,7 +1186,7 @@ export const envVars = {
   WHATSAPP_GATEWAY_URL: {
     schema: z.url().optional(),
     description:
-      "Address of an Evolution Go server (https://github.com/EvolutionAPI/evolution-go, Apache-2.0) as this server reaches it: the compose file's `whatsapp` service, at `http://whatsapp:8080`, which the compose file sets by default. With it and `WHATSAPP_GATEWAY_KEY`, people who manage connectors connect WhatsApp numbers by QR code, and the people each number lists read and answer its conversations here. It speaks WhatsApp Web, which WhatsApp doesn't offer as an API: a number can be banned for it. The gateway keeps only the sessions; conversations are stored in this server's database. Without it: no WhatsApp anywhere in the app.",
+      "Address of an Evolution Go server (https://github.com/EvolutionAPI/evolution-go, Apache-2.0) as this server reaches it: the compose file's `whatsapp` service, at `http://whatsapp:8080`, which the compose files set by default. With it and `WHATSAPP_GATEWAY_KEY`, people who manage connectors connect WhatsApp numbers by QR code, and the people each number lists read and answer its conversations here. It speaks WhatsApp Web, which WhatsApp doesn't offer as an API: a number can be banned for it. The gateway keeps only the sessions; conversations are stored in this server's database. Without it: QR numbers are off, while Meta's official WhatsApp Cloud API numbers still work.",
     section: "Chat",
     example: "http://whatsapp:8080",
   },
@@ -1870,10 +1879,7 @@ export const envVars = {
   },
   FILES_DIR: {
     // `/data/files`, or on Windows (the desktop app's server) `C:\…` or `\\server\share\…`.
-    schema: z
-      .string()
-      .regex(/^(\/|[A-Za-z]:[\\/]|\\\\)/, "must be an absolute path")
-      .optional(),
+    schema: z.string().regex(ABSOLUTE_PATH, "must be an absolute path").optional(),
     description:
       "Absolute path of a folder on this server's disk for platform file storage (Drive files, uploads, photos), used when the `S3_*` bucket is not set. Without either, files are stored in Postgres. Choose before the first upload: files stay in the store they were written to.",
     section: "Storage",
