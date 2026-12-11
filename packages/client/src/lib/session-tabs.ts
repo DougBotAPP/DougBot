@@ -1,4 +1,4 @@
-import { type ConversationSession, latestOfChains } from "../conversation/types";
+import { type ConversationSession, latestOfChains, type SessionSpan } from "../conversation/types";
 
 /*
  * A conversation's sessions as a browser's tabs (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-12-10).
@@ -140,4 +140,67 @@ export function closeSessionTab(
   if (closingRootKey !== currentRootKey) return { openKeys: rest, next: currentRootKey };
   const next = at < 0 ? null : (openKeys[at + 1] ?? openKeys[at - 1] ?? null);
   return { openKeys: rest, next };
+}
+
+/** The tab's latest session in a list: the current one when it is the tab in front, else the newest of its heads. */
+export function latestOfTab(sessions: readonly ConversationSession[], rootKey: string): ConversationSession | null {
+  let best: ConversationSession | null = null;
+  for (const head of latestOfChains(sessions)) {
+    if (sessionRootKey(head, sessions) !== rootKey) continue;
+    if (!best || (!best.current && (head.current || head.startedAt > best.startedAt))) best = head;
+  }
+  return best;
+}
+
+/** How many reopened stretches a session carries: the server keeps the latest ones (`SPANS_MAX`). */
+const SPANS_KEPT = 8;
+
+const ownSpan = (from: string, until: string, skip: readonly string[], late: readonly string[]): SessionSpan => ({
+  from,
+  until,
+  ...(skip.length > 0 ? { skip: [...skip] } : {}),
+  ...(late.length > 0 ? { late: [...late] } : {}),
+});
+
+/**
+ * The session a switch to `target`'s tab opens, as the server will make it, shown at once while it does
+ * (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-12-11): the same stretches (`reopenSession`'s spans), current
+ * from `now`, marked `pending` with an id of its own. The server's answer takes its place.
+ */
+export function reopenedLocally(
+  sessions: readonly ConversationSession[],
+  target: ConversationSession,
+  now: string,
+): ConversationSession {
+  const next = sessions.find((s) => s.startedAt === target.endedAt);
+  const late = (next?.heldRunIds ?? []).filter((id) => !target.heldRunIds.includes(id));
+  const until = target.endedAt ?? now;
+  const spans =
+    target.id === null
+      ? [ownSpan(new Date(0).toISOString(), until, [], late)]
+      : target.messages === 0 && late.length === 0
+        ? [...target.spans]
+        : [...target.spans, ownSpan(target.startedAt, until, target.heldRunIds, late)];
+  // A reopened session with nothing new yet is named after the oldest stretch it carries: its chain's first session.
+  let root = target;
+  const byId = new Map(sessions.flatMap((s) => (s.id ? [[s.id, s] as const] : [])));
+  for (let hops = 0; root.continuesId && hops < sessions.length; hops++) {
+    const parent = byId.get(root.continuesId);
+    if (!parent) break;
+    root = parent;
+  }
+  return {
+    ...target,
+    id: `pending:${sessionRootKey(target, sessions)}`,
+    startedAt: now,
+    endedAt: null,
+    current: true,
+    title: root.title ?? target.title,
+    messages: 0,
+    spans: spans.slice(-SPANS_KEPT),
+    heldRunIds: [],
+    continuesId: target.id,
+    summary: null,
+    pending: true,
+  };
 }
