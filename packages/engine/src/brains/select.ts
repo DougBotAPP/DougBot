@@ -666,7 +666,7 @@ export function brainModelFor(
 export async function brainAccountFor(
   db: Executor,
   agent: Pick<Agent, "orgId" | "brain" | "brainAccountId" | "machineId"> &
-    Partial<Pick<Agent, "ownerUserId" | "brainAccountPinned">>,
+    Partial<Pick<Agent, "ownerUserId" | "brainAccountPinned" | "brainModel">>,
   kind: BrainKind,
   machineId: string | null,
 ): Promise<BrainAccount | undefined> {
@@ -698,7 +698,7 @@ export async function brainAccountFor(
     ...(row.provider ? { provider: row.provider } : {}),
   };
   if (agent.brainAccountPinned) return own;
-  return (await standInAccount(db, agent.orgId, kind, machineId, own)) ?? own;
+  return (await standInAccount(db, agent.orgId, kind, machineId, own, Date.now(), agent.brainModel)) ?? own;
 }
 
 /**
@@ -801,10 +801,35 @@ export function enableAccountStandIns(on = true) {
  */
 export const STAND_IN_AT = PLAN_CRITICAL;
 
-/** Whether this sign-in hands over: at its plan's limit, or a window at `STAND_IN_AT` or more. */
-export function handsOver(key: string, usage: PlanUsage | null | undefined, now: number) {
-  if (planLimitNow(key, usage, now)) return true;
-  return usage ? planState(usage, now).used >= STAND_IN_AT : false;
+/**
+ * This sign-in's plan limit now for a turn of `model` (`planLimitNow`): a model on Antigravity's other group's pool
+ * (`ownPoolModel`, ADR 0143) by that pool's windows and refusals alone, never Gemini's.
+ */
+function limitFor(
+  key: string,
+  usage: PlanUsage | null | undefined,
+  now: number,
+  kind?: BrainKind,
+  model?: string | null,
+) {
+  const pooled = ownPoolModel(kind, model);
+  return planLimitNow(pooled ? `${key}:pool` : key, usage && pooled ? usageForModel(usage, kind, model) : usage, now);
+}
+
+/**
+ * Whether this sign-in hands over: at its plan's limit, or a window at `STAND_IN_AT` or more. With `kind` and `model`,
+ * as they bind that model's turns (`limitFor`): Gemini's week used up never moves a Claude model off its account.
+ */
+export function handsOver(
+  key: string,
+  usage: PlanUsage | null | undefined,
+  now: number,
+  kind?: BrainKind,
+  model?: string | null,
+) {
+  if (limitFor(key, usage, now, kind, model)) return true;
+  const bound = usage && ownPoolModel(kind, model) ? usageForModel(usage, kind, model) : usage;
+  return bound ? planState(bound, now).used >= STAND_IN_AT : false;
 }
 
 /**
@@ -822,6 +847,8 @@ export async function standInAccount(
   machineId: string,
   own: BrainAccount,
   now = Date.now(),
+  /** The model its turns run (`handsOver`): one on Antigravity's other pool is judged by that pool alone. */
+  model?: string | null,
 ): Promise<BrainAccount | undefined> {
   if (!accountStandIns || kind === "model" || own.status !== "active") return undefined;
   const { machineAccounts, machines } = schema;
@@ -851,7 +878,7 @@ export async function standInAccount(
   const key = (id: string) => limitKey(machineId, kind, id);
   const failed = (id: string) => Boolean(providerFailureHeld(accountFailureKey(machineId, kind, id), now));
   const usage = (r: (typeof rows)[number]) => r.usage as PlanUsage | null;
-  if (!handsOver(key(own.id), usage(mine), now) && !failed(own.id)) return undefined;
+  if (!handsOver(key(own.id), usage(mine), now, kind, model) && !failed(own.id)) return undefined;
   const others = rows.filter(
     (r) =>
       r.id !== own.id &&
@@ -862,9 +889,9 @@ export async function standInAccount(
   );
   // One under the line first; with none, and `own` at its very limit (or failed), one that still has any room.
   const other =
-    others.find((r) => !handsOver(key(r.id), usage(r), now)) ??
-    (planLimitNow(key(own.id), usage(mine), now) || failed(own.id)
-      ? others.find((r) => !planLimitNow(key(r.id), usage(r), now))
+    others.find((r) => !handsOver(key(r.id), usage(r), now, kind, model)) ??
+    (limitFor(key(own.id), usage(mine), now, kind, model) || failed(own.id)
+      ? others.find((r) => !limitFor(key(r.id), usage(r), now, kind, model))
       : undefined);
   if (!other) return undefined;
   const [machine] = await db
@@ -986,6 +1013,8 @@ export async function chainStandIn(
   now = Date.now(),
   answers?: { person: string | null },
   exclude?: ReadonlySet<string>,
+  /** The model the agent's own brain runs (`handsOver`): its accounts of that brain are judged for it. */
+  ownModel?: string | null,
 ): Promise<{ kind: BrainKind; model?: string; account: BrainAccount } | undefined> {
   if (kind === "model" || !account) return undefined;
   const own = account.standsInFor ?? account;
@@ -1033,8 +1062,13 @@ export async function chainStandIn(
   );
   if (order.length === 0) return undefined;
   const past = (r: (typeof rows)[number]) =>
-    handsOver(limitKey(machineId, r.kind as BrainKind, r.id), r.usage as PlanUsage | null, now) ||
-    Boolean(providerFailureHeld(accountFailureKey(machineId, r.kind as BrainKind, r.id), now));
+    handsOver(
+      limitKey(machineId, r.kind as BrainKind, r.id),
+      r.usage as PlanUsage | null,
+      now,
+      r.kind as BrainKind,
+      r.kind === kind ? ownModel : undefined,
+    ) || Boolean(providerFailureHeld(accountFailureKey(machineId, r.kind as BrainKind, r.id), now));
   // The account thinking now (its own, or one `standInAccount` chose) still has room and isn't excluded: it goes on.
   const thinking = rows.find((r) => r.id === account.id);
   if (thinking && !exclude?.has(thinking.id) && !past(thinking)) return undefined;
@@ -1507,6 +1541,8 @@ export async function resolveBrain(
           account,
           Date.now(),
           isRightHand(agent) ? { person } : undefined,
+          undefined,
+          model,
         ).catch(() => undefined)
       : undefined;
   if (instead) {

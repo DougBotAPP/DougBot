@@ -12481,7 +12481,6 @@ export const ptBRRest = {
       },
       resetsAt: "renova às {{time}}",
       resetsOn: "renova {{day}} às {{time}}",
-      allModels: "Todos os modelos",
       onlyModels: "Só {{name}}",
       limited: "No limite",
       limitedUntil: "No limite até {{when}}",

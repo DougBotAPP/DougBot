@@ -1521,7 +1521,6 @@
       },
       "resetsAt": "reset om {{time}}",
       "resetsOn": "reset {{day}} om {{time}}",
-      "allModels": "Alle modellen",
       "onlyModels": "Alleen {{name}}",
       "limited": "Limiet bereikt",
       "limitedUntil": "Limiet bereikt tot {{when}}",
