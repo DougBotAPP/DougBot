@@ -607,17 +607,31 @@ export function PermissionAskSheet({ onClose, resumed }: { onClose: () => void; 
   const [asked, setAsked] = useState(false);
   const [system, setSystem] = useState<string | null>(null);
   const [resumedOn, setResumedOn] = useState<boolean | null>(null);
+  // The sheet may close before the app or the system answers: a late setState would read `window` after the DOM.
+  const alive = useRef(true);
+  useEffect(
+    () => () => {
+      alive.current = false;
+    },
+    [],
+  );
   useEffect(() => {
     void host
       .appInfo()
-      .then((info) => setSystem(info.system ?? null))
+      .then((info) => {
+        if (alive.current) setSystem(info.system ?? null);
+      })
       .catch(() => {});
   }, [host]);
   useEffect(() => {
     if (!resumed) return;
     void permissionOn(host, resumed.permission)
-      .then((on) => setResumedOn(on === true))
-      .catch(() => setResumedOn(false));
+      .then((on) => {
+        if (alive.current) setResumedOn(on === true);
+      })
+      .catch(() => {
+        if (alive.current) setResumedOn(false);
+      });
   }, [host, resumed]);
   useEffect(() => {
     const clear = (a: PermissionAsk) =>
