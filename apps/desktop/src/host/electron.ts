@@ -22,8 +22,13 @@ import {
   type IslandMessage,
   type MenuAction,
   type NotchInfo,
+  type PointerAskResult,
+  type PointerOpenPayload,
+  type PointerPollResult,
+  type PointerTargets,
   type RunnerInfo,
   type RunnerStateChange,
+  type ScreenHitTarget,
   type SiteAnswer,
   WINDOW_NAMES,
   type WindowName,
@@ -170,5 +175,18 @@ export function createElectronHost(): Host {
     openPrivacy: (pane) => invoke<void>("privacy_open", { pane }),
     setupState: () => invoke<SetupState | null>("setup_state_get"),
     setSetupState: (state) => invoke<void>("setup_state_set", { state }),
+    pointerHit: (x, y) => invoke<ScreenHitTarget | null>("pointer_hit", { x, y }),
+    pointerHide: () => invoke<void>("pointer_hide"),
+    pointerLocked: (locked) => invoke<void>("pointer_locked", { locked }),
+    pointerTargets: () => invoke<PointerTargets>("pointer_targets"),
+    pointerAsk: (input) => invoke<PointerAskResult>("pointer_ask", { ...input }),
+    pointerPoll: (server, orgId, channelId, agentId, since) =>
+      invoke<PointerPollResult>("pointer_poll", { server, orgId, channelId, agentId, since }),
+    pointerOpenChat: (server, orgId, agentId, channelId) =>
+      invoke<void>("pointer_open_chat", { server, orgId, agentId, channelId }),
+    pointerOpen: (mode) => invoke<void>("pointer_open", { mode }),
+    setPointerShortcuts: (on) => invoke<void>("pointer_shortcuts_set", { on }),
+    pointerShortcuts: () => invoke<boolean>("pointer_shortcuts_get"),
+    onPointerOpen: (cb) => subscribe<PointerOpenPayload>("pointer://open", cb),
   };
 }

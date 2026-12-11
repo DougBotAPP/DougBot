@@ -5,10 +5,10 @@
  */
 
 /** The app's own windows, by the label the main process gives each one. */
-export type WindowLabel = "popover" | "welcome" | "prefs" | "notch";
+export type WindowLabel = "popover" | "welcome" | "prefs" | "notch" | "pointer";
 
 /** The windows that load the app's own pages (`index.html`) and carry the `app` preload. */
-export const APP_WINDOWS: readonly WindowLabel[] = ["popover", "welcome", "prefs", "notch"];
+export const APP_WINDOWS: readonly WindowLabel[] = ["popover", "welcome", "prefs", "notch", "pointer"];
 
 /** The main window (the server's own page, remote) and its cover (the app's page over it while it loads). */
 export const MAIN_LABEL = "main";
@@ -72,6 +72,18 @@ export const WINDOW_COMMANDS: Readonly<Record<WindowLabel, readonly string[]>> =
     "notch_open",
     "notch_decide",
   ],
+  pointer: [
+    "runners_list",
+    "runner_send",
+    "pointer_hit",
+    "pointer_hide",
+    "pointer_locked",
+    "pointer_targets",
+    "pointer_ask",
+    "pointer_poll",
+    "pointer_open_chat",
+    "pointer_open",
+  ],
   popover: [
     "runners_list",
     "runner_send",
@@ -107,6 +119,9 @@ export const WINDOW_COMMANDS: Readonly<Record<WindowLabel, readonly string[]>> =
     "privacy_open",
     "update_install",
     "app_update_found",
+    "pointer_open",
+    "pointer_shortcuts_set",
+    "pointer_shortcuts_get",
   ],
   prefs: [
     "runners_list",
@@ -163,6 +178,9 @@ export const WINDOW_COMMANDS: Readonly<Record<WindowLabel, readonly string[]>> =
     "privacy_open",
     "setup_state_get",
     "setup_state_set",
+    "pointer_open",
+    "pointer_shortcuts_set",
+    "pointer_shortcuts_get",
   ],
   welcome: [
     "runners_list",
@@ -250,6 +268,7 @@ export const APP_EVENTS: readonly string[] = [
   "local-server://step",
   "local-server://reach",
   "host://new",
+  "pointer://open",
 ];
 
 /** Channels the preloads and the main process agree on. */

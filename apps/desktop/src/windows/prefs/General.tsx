@@ -42,6 +42,13 @@ export function General() {
   const [notifyBrowser, setNotifyBrowser] = usePref(BROWSER_NOTIFY_PREF, false);
   // On by default on a Mac (the window only exists while it's on).
   const [notch, setNotch] = usePref(NOTCH_PREF, notchDefault(host.platform));
+  const [pointerOn, setPointerOn] = useState(true);
+  useEffect(() => {
+    void host
+      .pointerShortcuts()
+      .then((on) => setPointerOn(on))
+      .catch(() => {});
+  }, [host]);
   const [menuBar, setMenuBar] = usePref<boolean | null>(MENU_BAR_PREF, null);
   const [language, setLanguage] = usePref<AppLocale | "auto">(LOCALE_PREF, "auto");
   const [leaving, setLeaving] = useState<Home | null>(null);
@@ -306,6 +313,37 @@ export function General() {
             />
           </>
         )}
+        <PrefRow
+          title="Apontar na tela"
+          hint={hintFor(
+            t,
+            "Apontar na tela",
+            mac
+              ? "Segure ⌥ direita para apontar (cursor verde) · ⌥Space abre o DougBot flutuante."
+              : "Segure Alt direita para apontar (cursor verde) · Alt+Space abre o DougBot flutuante.",
+          )}
+          htmlFor="pointer-shortcuts"
+          end={
+            <div style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => void host.pointerOpen("pointing").catch(() => {})}
+              >
+                Testar
+              </Button>
+              <Switch
+                id="pointer-shortcuts"
+                checked={pointerOn}
+                onCheckedChange={(on) => {
+                  setPointerOn(on);
+                  void host.setPointerShortcuts(on).catch(() => {});
+                }}
+              />
+            </div>
+          }
+        />
         {mac && (
           <PrefRow
             title={t("desktop.prefs.general.menuBarTitle")}

@@ -227,9 +227,12 @@ export function sitePathAllowed(method: string, path: string): boolean {
   if (!goodId(org)) return false;
   const [a, b, c, d] = rest;
   if (method === "GET" && rest.length === 1 && (a === "devices" || a === "members" || a === "roles")) return true;
-  // The notch's island: the newest notifications, the agents' names and looks, and a reply.
-  if (method === "GET" && rest.length === 1 && (a === "notifications" || a === "agents")) return true;
-  if (method === "POST" && rest.length === 3 && a === "channels" && c === "messages") return goodId(b ?? "");
+  // The notch's island and the floating screen pointer: notifications, agents, DMs, messages and live agent status.
+  if (method === "GET" && rest.length === 1 && (a === "notifications" || a === "agents" || a === "agent-status"))
+    return true;
+  if (method === "POST" && rest.length === 1 && a === "dms") return true;
+  if ((method === "POST" || method === "GET") && rest.length === 3 && a === "channels" && c === "messages")
+    return goodId(b ?? "");
   if (method === "GET" && rest.length === 2 && a === "approvals") return goodId(b ?? "");
   if (method === "POST" && rest.length === 2 && a === "approvals" && b === "decide") return true;
   if (method === "PATCH" && rest.length === 3 && a === "devices" && (b === "computers" || b === "phones"))
@@ -587,6 +590,46 @@ export async function withSession(
     return { status: response.status, body: text };
   } catch (error) {
     throw error instanceof Error ? error.message : String(error);
+  }
+}
+
+/** Uploads a single file (e.g. a cropped screen capture PNG) to a conversation with the server's session. */
+export async function uploadArtifactWithSession(
+  server: string,
+  orgId: string,
+  channelId: string,
+  filename: string,
+  contentType: string,
+  bytes: Buffer,
+): Promise<string | null> {
+  if (!serversGet().servers.includes(server) || !goodId(orgId) || !goodId(channelId)) return null;
+  let url: URL;
+  try {
+    url = new URL(`${server}/api/app/organizations/${orgId}/artifacts/files`);
+  } catch {
+    return null;
+  }
+  const cookie = await cookiesHeaderFor(url);
+  if (!cookie) return null;
+  const form = new FormData();
+  form.append("channelId", channelId);
+  form.append("file", new Blob([new Uint8Array(bytes)], { type: contentType }), filename);
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: phoneHeaders(cookie),
+      body: form,
+      redirect: "manual",
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (response.status < 200 || response.status >= 300) return null;
+    const text = (await readLimited(response, 64 * 1024)).toString("utf8");
+    const parsed = JSON.parse(text) as { id?: unknown; artifact?: { id?: unknown } };
+    const id =
+      typeof parsed.id === "string" ? parsed.id : typeof parsed.artifact?.id === "string" ? parsed.artifact.id : null;
+    return id && goodId(id) ? id : null;
+  } catch {
+    return null;
   }
 }
 
