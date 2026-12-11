@@ -322,3 +322,20 @@ to it again changed nothing. Four things held it there.
   changes nothing (`readingNewer`), so it never puts back what the server dropped.
 - **The computer's own Gemini sign-in is read.** The runner probes it like an account's, and opening an accounts
   screen asks for it (`refreshAiAccounts`).
+
+## Addendum 2026-12-11: a run waits for the account that comes back first, under its own name
+
+A run that moved from its Claude plan (back at 00:20) to an OpenCode Go reserve (back at 03:10) and found both at their
+limit waited until 03:10, and the Doug said so: the move had noted Claude's limit again with no time, which erased its
+known reset (`notePlanLimit`), a coding plan has no chain of its own (`nextAccountPlan` stops at once for a `provider`),
+so the only time read was the reserve's, the run stayed moved to it, and Claude's renewal didn't wake it.
+
+- **A known reset stays.** `notePlanLimit` (`brains/select.ts`) keeps a reset already seen and still ahead when a
+  refusal says no time; `moveToNextAccount` passes the refusal's own time.
+- **Every account of the run, each with its time.** When the run's account refuses, `waitForLimit` (`executor.ts`)
+  reads the agent's own account, the reserves it moved through and the ones tried in this claim, across brains and
+  coding plans (`accountReturns`, `firstReturn` in `spill.ts`), and waits for the earliest reset. The run leaves the
+  reserve (unless only that computer may finish a cut turn), so it starts again on its own account.
+- **Any of them wakes it.** The wait sits on the own account's line; the others' keys go in `waitingForBrain.wakeKeys`,
+  which `wakePlanWaits` (`usage-pause.ts`) also matches, and `waitingForBrain.returnsFirst` names the account, its plan
+  and its time, which is what the wait note says.

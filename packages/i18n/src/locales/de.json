@@ -27661,6 +27661,7 @@
     "approval": "Eine Freigabe wartet auf dich",
     "mission_stopped": "Eine Mission wurde gestoppt",
     "routine_failed": "Eine Routine wurde nicht abgeschlossen",
+    "routine_finished": "Eine Routine hat ein Ergebnis",
     "run_failed": "Ein Agent konnte nicht fertig werden",
     "routine_paused": "Eine Routine wurde pausiert",
     "browser_handoff": "Ein Agent braucht dich im Browser",

@@ -27001,6 +27001,7 @@
     "approval": "Ada persetujuan yang menunggumu",
     "mission_stopped": "Sebuah misi berhenti",
     "routine_failed": "Sebuah rutinitas tidak selesai",
+    "routine_finished": "Sebuah rutinitas membawa hasil",
     "run_failed": "Agen tidak bisa menyelesaikan",
     "routine_paused": "Sebuah rutinitas dijeda",
     "browser_handoff": "Agen membutuhkanmu di browser",

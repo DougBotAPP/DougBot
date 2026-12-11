@@ -26892,6 +26892,7 @@
     "approval": "승인을 기다리고 있어요",
     "mission_stopped": "미션이 멈췄어요",
     "routine_failed": "루틴을 끝내지 못했어요",
+    "routine_finished": "루틴 결과가 도착했어요",
     "run_failed": "에이전트가 작업을 끝내지 못했어요",
     "routine_paused": "루틴이 일시 중지됐어요",
     "browser_handoff": "에이전트가 브라우저에서 도움을 요청해요",

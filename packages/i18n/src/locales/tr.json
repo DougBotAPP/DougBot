@@ -27589,6 +27589,7 @@
     "approval": "Sizi bekleyen bir onay var",
     "mission_stopped": "Bir misyon durdu",
     "routine_failed": "Bir rutin tamamlanmadı",
+    "routine_finished": "Bir rutin sonuç getirdi",
     "run_failed": "Bir ajan işini bitiremedi",
     "routine_paused": "Bir rutin duraklatıldı",
     "browser_handoff": "Bir ajanın tarayıcıda size ihtiyacı var",

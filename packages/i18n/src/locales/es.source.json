@@ -67267,6 +67267,9 @@
   "desktopNotice.routine_failed": {
     "value": "A routine didn't finish"
   },
+  "desktopNotice.routine_finished": {
+    "value": "A routine has a result"
+  },
   "desktopNotice.run_failed": {
     "value": "An agent couldn't finish"
   },

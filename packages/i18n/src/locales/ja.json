@@ -26900,6 +26900,7 @@
     "approval": "承認があなたを待っています",
     "mission_stopped": "ミッションが停止しました",
     "routine_failed": "ルーティンが完了しませんでした",
+    "routine_finished": "ルーティンから結果が届きました",
     "run_failed": "エージェントが完了できませんでした",
     "routine_paused": "ルーティンが一時停止されました",
     "browser_handoff": "エージェントがブラウザであなたを必要としています",

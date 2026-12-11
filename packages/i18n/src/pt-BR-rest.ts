@@ -26804,6 +26804,7 @@ export const ptBRRest = {
     approval: "Um pedido de autorização espera por você",
     mission_stopped: "Uma missão parou",
     routine_failed: "Uma tarefa que se repete não terminou",
+    routine_finished: "Uma tarefa que se repete trouxe um resultado",
     run_failed: "Um agente não conseguiu terminar",
     routine_paused: "Uma tarefa que se repete foi pausada",
     browser_handoff: "Um agente precisa de você no navegador",

@@ -27080,6 +27080,7 @@
     "approval": "有一项审批在等你处理",
     "mission_stopped": "一项专项任务已停止",
     "routine_failed": "一项例行工作没有完成",
+    "routine_finished": "一项例行工作有了结果",
     "run_failed": "一个智能体未能完成",
     "routine_paused": "一项例行工作已暂停",
     "browser_handoff": "有智能体需要你在浏览器中协助",

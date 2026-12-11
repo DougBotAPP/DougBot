@@ -27048,6 +27048,7 @@ export const enRest = {
     approval: "An approval is waiting for you",
     mission_stopped: "A mission stopped",
     routine_failed: "A recurring task didn't finish",
+    routine_finished: "A recurring task has a result",
     run_failed: "An agent couldn't finish",
     routine_paused: "A recurring task was paused",
     browser_handoff: "An agent needs you in the browser",

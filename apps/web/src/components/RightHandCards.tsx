@@ -447,7 +447,8 @@ const SettingsRow = memo(function SettingsRow({
             <Button
               size="sm"
               variant="ghost"
-              disabled={actions.undo.isPending}
+              // The undo is shared by the card's rows (`useSettingsShared`): only the row being undone waits on it.
+              disabled={actions.undo.isPending && actions.undo.variables === receipt.id}
               onClick={() =>
                 actions.undo.mutate(receipt.id, {
                   onSuccess: () => void qc.invalidateQueries({ queryKey: keys.agents(org.id) }),

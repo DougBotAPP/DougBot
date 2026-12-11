@@ -28495,6 +28495,7 @@
     "approval": "Un'approvazione ti aspetta",
     "mission_stopped": "Una missione si è fermata",
     "routine_failed": "Una routine non è terminata",
+    "routine_finished": "Una routine ha un risultato",
     "run_failed": "Un agente non è riuscito a finire",
     "routine_paused": "Una routine è stata messa in pausa",
     "browser_handoff": "Un agente ha bisogno di te nel browser",

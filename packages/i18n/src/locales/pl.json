@@ -29191,6 +29191,7 @@
     "approval": "Czeka na ciebie zatwierdzenie",
     "mission_stopped": "Misja została zatrzymana",
     "routine_failed": "Rutyna się nie zakończyła",
+    "routine_finished": "Rutyna ma wynik",
     "run_failed": "Agent nie mógł dokończyć",
     "routine_paused": "Rutyna została wstrzymana",
     "browser_handoff": "Agent potrzebuje cię w przeglądarce",

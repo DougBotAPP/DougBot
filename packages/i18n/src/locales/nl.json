@@ -27839,6 +27839,7 @@
     "approval": "Er wacht een goedkeuring op jou",
     "mission_stopped": "Een missie is gestopt",
     "routine_failed": "Een routine is niet afgerond",
+    "routine_finished": "Een routine heeft een resultaat",
     "run_failed": "Een agent kon niet afronden",
     "routine_paused": "Een routine is gepauzeerd",
     "browser_handoff": "Een agent heeft je nodig in de browser",
