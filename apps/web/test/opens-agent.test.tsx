@@ -5,7 +5,7 @@ setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { COMPACT_QUERY } from "@/components/NavDrawer";
-import { DM_SIDE_WIDE_QUERY } from "@/hooks/useMembersColumn";
+import { DM_SIDE_NARROW_QUERY, DM_SIDE_WIDE_QUERY } from "@/hooks/useMembersColumn";
 import { ADA_ID, createFakeApi, ENG_ID, type FakeState, ORG_ID, seedState } from "./fake-api";
 import { fromHeader } from "./header-menu";
 import { renderApp, screen, settle } from "./render";
@@ -172,11 +172,22 @@ describe("the picture in a DM's sidebar", () => {
     return side() as HTMLElement;
   };
 
-  test("opens the panel over the conversation, the sidebar staying under it out of reach", async () => {
+  test("opens the agent's page in the sidebar's own Ajustes tab, never a second panel over the conversation", async () => {
     const aside = await openDm(seedState());
     await click(within(aside).getByRole("button", PICTURE));
+    expect(panel()).toBeNull();
+    expect(side()).toBe(aside);
+    expect(side()?.closest("[inert]")).toBeNull();
+    expect(within(aside).getByRole("radio", { name: "Ajustes" }).getAttribute("aria-checked")).toBe("true");
+    expect(aside.querySelector(".vd-runpane__settings :is(.agf, .lab-prof, .agp)")).toBeTruthy();
+  });
+
+  test("on a window too narrow for the sidebar's column, the page still floats over the conversation", async () => {
+    widthIs(DM_SIDE_NARROW_QUERY);
+    await go(seedState(), `dm/agent/${ADA_ID}`);
+    const header = screen().getByRole("main").querySelector(".channel__header") as HTMLElement;
+    await click(within(header).getByRole("button", { name: "Perfil de Ada" }));
     expect(panel()).toBeTruthy();
-    expect(side()?.closest("[inert]")).toBeTruthy();
   });
 
   test("stays plain for who sees only its head", async () => {

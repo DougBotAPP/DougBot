@@ -45,6 +45,7 @@
     "appUpdateProgressSize": "Mengunduh · {{size}} MB",
     "appUpdateReopening": "Membuka ulang DougBot…",
     "appUpdateFailed": "Pembaruan tidak terunduh. Periksa internet Anda lalu coba lagi.",
+    "appUpdateInstallFailed": "Pembaruan belum bisa dipasang sekarang. Coba lagi atau unduh dari situs.",
     "copy": "Salin",
     "copied": "Disalin",
     "code": "Kode",
@@ -152,7 +153,7 @@
       "closedNoSignUp": "Aplikasi ini tidak membuat akun di {{server}}. Di servermu sendiri, DougBot gratis.",
       "ownServer": "Masuk ke server saya",
       "getServer": "Pasang punya saya, gratis",
-      "closedRefused": "Email ini belum punya akun di sini. Minta undangan dari orang yang sudah memakai DougBot bersamamu.",
+      "closedRefused": "Email ini belum punya akun di sini. Jika DougBot kamu ada di alamat lain, masuk di sana. Jika tidak, minta undangan kepada orang yang sudah memakai DougBot bersamamu.",
       "expired": "Undangan ini sudah kedaluwarsa.",
       "expiredLead": "Minta yang baru ke {{email}}.",
       "expiredLeadAsk": "Minta yang baru ke orang yang mengundangmu.",
@@ -400,6 +401,7 @@
     "collapseNav": "Ciutkan sidebar",
     "expandNav": "Bentangkan sidebar",
     "resizeNav": "Ubah lebar bilah sisi",
+    "resizePanel": "Ubah lebar panel",
     "searchWorkspace": "Cari di ruang kerja",
     "summary_other": "{{people}} anggota · {{agents}} agen",
     "waiting": "Menunggumu",
@@ -5831,10 +5833,13 @@
       "workspaceHelp": "Yang tidak punya paket sendiri berbicara dengan {{name}} lewat AI ini.",
       "noPlans": "Hubungkan paket di AI dan pemakaian untuk memakainya di sini.",
       "groupMine": "Hanya untukmu",
+      "groupMineHelp": "Hanya berlaku untuk percakapanmu dengan {{name}}, tanpa mengubah pengaturan orang lain.",
       "groupWorkspace": "Untuk seluruh workspace",
       "groupAdmins": "khusus admin"
     },
     "computerYours": "Tempat Anda sendiri di komputer workspace. Hanya Anda yang bisa melihat atau mengendalikannya.",
+    "computerYoursShort": "Ruangmu sendiri",
+    "computerNoneShort": "Tanpa komputer",
     "sharedName": "{{name}} (bersama)",
     "sharedPlace": "Dipakai di kanal dan untuk pekerjaan yang berjalan sendiri. Seluruh workspace berbagi tempat ini. Jangan simpan apa pun yang pribadi di sini.",
     "computerNoHome": "Belum ada komputer. Komputer tersedia setelah workspace ini punya komputer sendiri.",
@@ -8025,6 +8030,7 @@
     "guidanceHelp": "{{name}} membaca ini sebelum memutuskan. Opsional.",
     "guidancePlaceholder": "Mis.: jangan ada agen ganda\nHanya model murah untuk agen baru\nJangan pernah di kanal pelanggan",
     "paused": "Dijeda: kamu membatalkan 3 keputusannya minggu ini. Nyalakan lagi kapan pun kamu mau.",
+    "neverWithoutYou": "Tidak pernah tanpamu: uang, orang dan peran, kunci, email, penghapusan.",
     "card": {
       "deciding": "{{name}} sedang meninjaunya atas nama {{for}}…",
       "approvedForYou": "Disetujui oleh {{name}} atas namamu",
@@ -10761,7 +10767,7 @@
       "lessons": "Pelajaran yang dipetik",
       "facts_other": "dan {{count}} fakta"
     },
-    "copyHandle": "Salin @{{handle}}",
+    "copyHandle": "Salin mention (@{{handle}})",
     "copied": "@{{handle}} disalin.",
     "overview": {
       "approvals_other": "{{count}} permintaan persetujuan",
@@ -20173,7 +20179,9 @@
       "row": "Pakai di Claude atau Gemini",
       "title": "Pakai {{name}} di Claude atau Gemini",
       "text": "Hubungkan DougBot ke aplikasi AI kamu sekali saja. Setelah itu, minta tugas ke @{{handle}} dari sana, dan balasannya kembali ke kamu.",
-      "all": "Semua aplikasi AI"
+      "all": "Semua aplikasi AI",
+      "mcpLabel": "MCP",
+      "mcpValue": "Claude, Gemini…"
     },
     "view": {
       "label": "Milik siapa",
@@ -20895,6 +20903,18 @@
       "handoffs": "Sebagian besar penggunaan minggu ini berasal dari agen yang saling menyerahkan pekerjaan. Untuk pekerjaan panjang, minta langsung ke agennya.",
       "message": "Kirim pesan ke {{name}}"
     }
+  },
+  "usageSummary": {
+    "session": "Penggunaan sesi",
+    "consumption": "Pemakaian",
+    "rate": "Tarif",
+    "perMillion": "per juta token",
+    "estimate": "Perkiraan",
+    "last7Days": "dalam 7 hari terakhir",
+    "input": "Masukan",
+    "output": "Keluaran",
+    "today": "Hari ini",
+    "price": "Masukan {{input}} · Keluaran {{output}} per juta token"
   },
   "usageViews": {
     "signedOut": "Sudah keluar",

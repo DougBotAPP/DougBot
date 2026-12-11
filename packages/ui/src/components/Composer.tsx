@@ -1153,6 +1153,7 @@ export function Composer({
   const sendable = working !== undefined ? ready || stopMode || takeReady : ready || takeReady;
   const micShown = Boolean((dictation && !disabled && !recording) || (hasMic && (!dictation || recording)));
   return (
+    // biome-ignore lint/complexity/noUselessFragments: the popover and its conditional content return as one tree.
     <>
       <RPopover.Root
         open={open}

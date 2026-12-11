@@ -45,6 +45,7 @@
     "appUpdateProgressSize": "Téléchargement · {{size}} Mo",
     "appUpdateReopening": "Réouverture de DougBot…",
     "appUpdateFailed": "La mise à jour ne s'est pas téléchargée. Vérifiez votre connexion et réessayez.",
+    "appUpdateInstallFailed": "Impossible d'installer la mise à jour pour l'instant. Réessayez ou téléchargez-la sur le site.",
     "copy": "Copier",
     "copied": "Copié",
     "code": "Code source",
@@ -158,7 +159,7 @@
       "closedNoSignUp": "Cette app ne crée pas de compte sur {{server}}. Sur votre propre serveur, DougBot est gratuit.",
       "ownServer": "Me connecter à mon serveur",
       "getServer": "Installer le mien, gratuitement",
-      "closedRefused": "Cet e-mail n’a pas encore de compte ici. Demandez une invitation à quelqu’un qui utilise déjà DougBot avec vous.",
+      "closedRefused": "Cet e-mail n’a pas encore de compte ici. Si votre DougBot est à une autre adresse, connectez-vous là-bas. Sinon, demandez une invitation à quelqu’un qui utilise déjà DougBot avec vous.",
       "expired": "Cette invitation a expiré.",
       "expiredLead": "Demandez-en une nouvelle à {{email}}.",
       "expiredLeadAsk": "Demandez-en une nouvelle à la personne qui vous a invité.",
@@ -406,6 +407,7 @@
     "collapseNav": "Réduire la barre latérale",
     "expandNav": "Déplier la barre latérale",
     "resizeNav": "Redimensionner la barre latérale",
+    "resizePanel": "Redimensionner le panneau",
     "searchWorkspace": "Rechercher dans l'espace de travail",
     "summary_one": "{{people}} membre · {{agents}} agents",
     "summary_many": "{{people}} membres · {{agents}} agents",
@@ -6322,10 +6324,13 @@
       "workspaceHelp": "Les personnes sans forfait à elles parlent à {{name}} par cette IA.",
       "noPlans": "Connectez un forfait dans IA et utilisation pour l'utiliser ici.",
       "groupMine": "Rien que pour vous",
+      "groupMineHelp": "S'applique seulement à votre conversation avec {{name}}, sans rien changer pour les autres.",
       "groupWorkspace": "Pour tout le workspace",
       "groupAdmins": "admins uniquement"
     },
     "computerYours": "Votre propre espace sur l'ordinateur du workspace. Vous seul pouvez le regarder ou le contrôler.",
+    "computerYoursShort": "Votre propre espace",
+    "computerNoneShort": "Pas d'ordinateur",
     "sharedName": "{{name}} (partagé)",
     "sharedPlace": "Utilisé dans les canaux et pour le travail qui s'exécute tout seul. Tout le workspace partage cet espace. N'y gardez rien de privé.",
     "computerNoHome": "Pas encore d'ordinateur. Il en aura un quand ce workspace aura son propre ordinateur.",
@@ -8656,6 +8661,7 @@
     "guidanceHelp": "{{name}} le lit avant de décider. Facultatif.",
     "guidancePlaceholder": "Ex. : pas d'agent en double\nDes modèles bon marché pour les nouveaux agents\nJamais dans les canaux clients",
     "paused": "En pause : vous avez annulé 3 de ses décisions cette semaine. Réactivez-le quand vous voulez.",
+    "neverWithoutYou": "Jamais sans vous : argent, personnes et rôles, clés, e-mail, suppressions.",
     "card": {
       "deciding": "{{name}} l'examine au nom de {{for}}…",
       "approvedForYou": "Approuvé par {{name}} en votre nom",
@@ -11565,7 +11571,7 @@
       "facts_many": "et {{count}} faits",
       "facts_other": "et {{count}} faits"
     },
-    "copyHandle": "Copier @{{handle}}",
+    "copyHandle": "Copier la mention (@{{handle}})",
     "copied": "@{{handle}} copié.",
     "overview": {
       "approvals_one": "{{count}} demande d'approbation",
@@ -21367,7 +21373,9 @@
       "row": "Utiliser dans Claude ou Gemini",
       "title": "Utiliser {{name}} dans Claude ou Gemini",
       "text": "Connectez DougBot à votre app d’IA une seule fois. Ensuite, demandez des tâches à @{{handle}} depuis là-bas, et la réponse vous revient.",
-      "all": "Toutes les apps d’IA"
+      "all": "Toutes les apps d’IA",
+      "mcpLabel": "MCP",
+      "mcpValue": "Claude, Gemini…"
     },
     "view": {
       "label": "À qui",
@@ -22097,6 +22105,18 @@
       "handoffs": "Cette semaine, l’essentiel de l’utilisation vient d’agents qui se transmettent du travail. Pour un travail long, demandez directement à l’agent.",
       "message": "Écrire à {{name}}"
     }
+  },
+  "usageSummary": {
+    "session": "Usage de la session",
+    "consumption": "Consommation",
+    "rate": "Tarif",
+    "perMillion": "par million de tokens",
+    "estimate": "Estimation",
+    "last7Days": "au cours des 7 derniers jours",
+    "input": "Entrée",
+    "output": "Sortie",
+    "today": "Aujourd'hui",
+    "price": "Entrée {{input}} · Sortie {{output}} par million de tokens"
   },
   "usageViews": {
     "signedOut": "Déconnecté",

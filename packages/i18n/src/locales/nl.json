@@ -45,6 +45,7 @@
     "appUpdateProgressSize": "Downloaden · {{size}} MB",
     "appUpdateReopening": "DougBot wordt opnieuw geopend…",
     "appUpdateFailed": "De update is niet gedownload. Controleer je internet en probeer het opnieuw.",
+    "appUpdateInstallFailed": "De update kon nu niet worden geïnstalleerd. Probeer het opnieuw of download hem via de site.",
     "copy": "Kopiëren",
     "copied": "Gekopieerd",
     "code": "Code",
@@ -155,7 +156,7 @@
       "closedNoSignUp": "Deze app maakt geen accounts aan op {{server}}. Op je eigen server is DougBot gratis.",
       "ownServer": "Inloggen op mijn server",
       "getServer": "De mijne gratis installeren",
-      "closedRefused": "Dit e-mailadres heeft hier nog geen account. Vraag een uitnodiging aan iemand die DougBot al met je gebruikt.",
+      "closedRefused": "Dit e-mailadres heeft hier nog geen account. Staat je DougBot op een ander adres, log daar dan in. Zo niet, vraag dan iemand die DougBot al met je gebruikt om een uitnodiging.",
       "expired": "Deze uitnodiging is verlopen.",
       "expiredLead": "Vraag een nieuwe aan via {{email}}.",
       "expiredLeadAsk": "Vraag wie je uitnodigde om een nieuwe.",
@@ -403,6 +404,7 @@
     "collapseNav": "Zijbalk inklappen",
     "expandNav": "Zijbalk uitklappen",
     "resizeNav": "Breedte van de zijbalk aanpassen",
+    "resizePanel": "Paneelbreedte aanpassen",
     "searchWorkspace": "De werkruimte doorzoeken",
     "summary_one": "{{people}} lid · {{agents}} agents",
     "summary_other": "{{people}} leden · {{agents}} agents",
@@ -6107,10 +6109,13 @@
       "workspaceHelp": "Wie geen eigen abonnement heeft, praat via deze AI met {{name}}.",
       "noPlans": "Koppel een abonnement onder AI en gebruik om het hier te gebruiken.",
       "groupMine": "Alleen voor jou",
+      "groupMineHelp": "Geldt alleen voor jouw gesprek met {{name}}, zonder iets te veranderen voor anderen.",
       "groupWorkspace": "Voor de hele workspace",
       "groupAdmins": "alleen admins"
     },
     "computerYours": "Je eigen plek op de computer van de workspace. Alleen jij kunt meekijken of de besturing overnemen.",
+    "computerYoursShort": "Je eigen plek",
+    "computerNoneShort": "Geen computer",
     "sharedName": "{{name}} (gedeeld)",
     "sharedPlace": "Wordt gebruikt in kanalen en bij werk dat vanzelf draait. De hele workspace deelt deze plek. Bewaar hier niets privés.",
     "computerNoHome": "Nog geen computer. Die komt er zodra deze workspace een eigen computer heeft.",
@@ -8370,6 +8375,7 @@
     "guidanceHelp": "{{name}} leest dit voor elke beslissing. Optioneel.",
     "guidancePlaceholder": "Bijv.: geen dubbele agents\nAlleen goedkope modellen voor nieuwe agents\nNooit in klantkanalen",
     "paused": "Gepauzeerd: je hebt deze week 3 beslissingen ongedaan gemaakt. Zet het weer aan wanneer je wilt.",
+    "neverWithoutYou": "Nooit zonder jou: geld, mensen en rollen, sleutels, e-mail, verwijderingen.",
     "card": {
       "deciding": "{{name}} bekijkt het namens {{for}}…",
       "approvedForYou": "Goedgekeurd door {{name}} namens jou",
@@ -11212,7 +11218,7 @@
       "facts_one": "en {{count}} feit",
       "facts_other": "en {{count}} feiten"
     },
-    "copyHandle": "@{{handle}} kopiëren",
+    "copyHandle": "Vermelding kopiëren (@{{handle}})",
     "copied": "@{{handle}} gekopieerd.",
     "overview": {
       "approvals_one": "{{count}} goedkeuringsverzoek",
@@ -20836,7 +20842,9 @@
       "row": "Gebruiken in Claude of Gemini",
       "title": "{{name}} gebruiken in Claude of Gemini",
       "text": "Verbind DougBot één keer met je AI-app. Vraag daarna vanuit die app taken aan @{{handle}}, en het antwoord komt bij je terug.",
-      "all": "Alle AI-apps"
+      "all": "Alle AI-apps",
+      "mcpLabel": "MCP",
+      "mcpValue": "Claude, Gemini…"
     },
     "view": {
       "label": "Van wie",
@@ -21562,6 +21570,18 @@
       "handoffs": "Het meeste gebruik deze week kwam van agents die elkaar werk overdragen. Vraag lang werk rechtstreeks aan de agent.",
       "message": "Bericht aan {{name}}"
     }
+  },
+  "usageSummary": {
+    "session": "Gebruik van de sessie",
+    "consumption": "Verbruik",
+    "rate": "Tarief",
+    "perMillion": "per miljoen tokens",
+    "estimate": "Schatting",
+    "last7Days": "in de afgelopen 7 dagen",
+    "input": "Invoer",
+    "output": "Uitvoer",
+    "today": "Vandaag",
+    "price": "Invoer {{input}} · Uitvoer {{output}} per miljoen tokens"
   },
   "usageViews": {
     "signedOut": "Uitgelogd",

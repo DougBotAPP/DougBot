@@ -2593,7 +2593,9 @@
       "aiGov.classes.email",
       "governance.data.protocols.lgpd.name",
       "governance.data.catalog.kindDatabase",
-      "liveVoice.settings.gemini"
+      "liveVoice.settings.gemini",
+      "usageSummary.input",
+      "usageSummary.output"
     ],
     "nl": [
       "photo.studio.styles.animated",

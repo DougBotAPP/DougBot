@@ -7,7 +7,14 @@ import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 import { I18nextProvider } from "react-i18next";
 import { AppUpdateCard } from "@/components/AppUpdateCard";
 import { createI18n } from "@/i18n";
-import { createAppUpdateStore, LATER_MS, listenForAppUpdates, noteLines, progressOf } from "@/lib/app-update";
+import {
+  createAppUpdateStore,
+  isOfflineError,
+  LATER_MS,
+  listenForAppUpdates,
+  noteLines,
+  progressOf,
+} from "@/lib/app-update";
 
 /**
  * The desktop app's new version, said in the window (apps/desktop `app-update.ts`). Before, only the tray's menu and
@@ -103,6 +110,21 @@ describe("the card", () => {
     expect(card.getByRole("button", { name: "Tentar de novo" })).toBeTruthy();
     await act(() => store.install(() => Promise.reject("cancelled")));
     expect(card.getByRole("button", { name: "Atualizar agora" })).toBeTruthy();
+  });
+
+  test("a failure that isn't the internet never blames it: the install failed, try again or take it from the site", async () => {
+    const store = createAppUpdateStore();
+    act(() => store.found("0.8.35", ""));
+    const { container } = show(store);
+    const card = within(container);
+    // The feed refused a file (the multi-range 404 of 0.8.34): the person's internet was fine.
+    await act(() => store.install(() => Promise.reject("HttpError: 404 Not Found")));
+    expect(card.getByText("Não deu para instalar a atualização agora. Tente de novo ou baixe pelo site.")).toBeTruthy();
+    expect(card.queryByText(/Confira a internet/)).toBeNull();
+    expect(card.getByRole("button", { name: "Tentar de novo" })).toBeTruthy();
+    expect(isOfflineError("net::ERR_NAME_NOT_RESOLVED")).toBe(true);
+    expect(isOfflineError(new Error("connect ECONNREFUSED 1.2.3.4:443"))).toBe(true);
+    expect(isOfflineError("sha512 checksum mismatch")).toBe(false);
   });
 
   test("nothing newer after all: the card goes", async () => {

@@ -839,6 +839,9 @@ async function setPersonalBrain(
         .delete(schema.rightHandBrains)
         .where(and(eq(schema.rightHandBrains.orgId, orgId), eq(schema.rightHandBrains.userId, userId)));
       await audit(null);
+      // What waited on the old AI (its plan's limit, its computer) goes on now with the workspace's, as an agent's own
+      // change does; another person's runs look again and park quietly where nothing changed for them.
+      await wakeAgentsBrainWaits(deps, orgId, [agent.id]);
       await wakeParkedOnAiChange(db, orgId, [agent.id]);
       onResult?.({ changed: true, machineRelevant: true });
     } else {
@@ -949,7 +952,8 @@ async function setPersonalBrain(
     return released;
   });
   forgetAgents(orgId, released);
-  await wakeAgentsBrainWaits(deps, orgId, released);
+  // The right hand too: a run parked on the old plan's limit goes on with the new AI now, never at the old one's reset.
+  await wakeAgentsBrainWaits(deps, orgId, [agent.id, ...released]);
   await wakeParkedOnAiChange(db, orgId, [agent.id]);
   await audit({ brain, model, account: account.id, effort: nextEffort });
   if (moved) {

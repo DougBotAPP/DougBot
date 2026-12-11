@@ -170,7 +170,8 @@ function AgentFrontFull({
         {t("agentPage.copyHandle", { handle: agent.handle })}
       </MenuItem>
       {/* Claude or Gemini talking to it through this server's MCP address (docs/adr/doug-0158-external-ai-mcp-workflow.md). */}
-      {canTalk(agent) && (
+      {/* The compact profile has its own MCP line and share line: the menu doesn't say them twice. */}
+      {!unified && canTalk(agent) && (
         <MenuItem icon="link" onSelect={() => setUsingIn(true)}>
           {t("apps.useIn.row")}
         </MenuItem>
@@ -185,7 +186,7 @@ function AgentFrontFull({
           {marketplace.publishing.fromBotButton}
         </MenuItem>
       )}
-      {canPublish && (
+      {!unified && canPublish && (
         <MenuItem icon="link" onSelect={() => share.copy({ agentId: agent.id })}>
           {marketplace.share.copy}
         </MenuItem>
@@ -210,7 +211,15 @@ function AgentFrontFull({
   if (unified)
     return (
       <>
-        <LabProfile agent={agent} viewer={viewer} onOpen={onOpen} dir={dir} menu={moreMenu} panel={panel} />
+        <LabProfile
+          agent={agent}
+          viewer={viewer}
+          onOpen={onOpen}
+          dir={dir}
+          menu={moreMenu}
+          panel={panel}
+          onMcp={canTalk(agent) ? () => setUsingIn(true) : undefined}
+        />
         {publishDialog}
       </>
     );

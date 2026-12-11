@@ -43,14 +43,18 @@ function rememberedServer(): string | null {
   }
 }
 
-/** A typed server address as an origin (`https://` unless said), or null for one that isn't an address. */
+/**
+ * A typed server address as an origin (`https://` unless said), or null for one that isn't an address. A name with no
+ * dot (a machine on the person's network, `http://doug:3000`) counts once its scheme or port says it is an address.
+ */
 export function serverOrigin(typed: string): string | null {
   const text = typed.trim();
   if (!text || /\s/.test(text)) return null;
   try {
-    const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`);
+    const schemed = /^[a-z][a-z0-9+.-]*:\/\//i.test(text);
+    const url = new URL(schemed ? text : `https://${text}`);
     if (url.protocol !== "https:" && url.protocol !== "http:") return null;
-    if (!url.hostname.includes(".") && url.hostname !== "localhost") return null;
+    if (!url.hostname.includes(".") && url.hostname !== "localhost" && !schemed && !url.port) return null;
     return url.origin;
   } catch {
     return null;
@@ -139,12 +143,15 @@ export function ItemCard({
   item,
   kindLabel,
   path,
+  elsewhere = path,
   adder,
 }: {
   item: PageItem;
   kindLabel: string;
-  /** The item's page on any DougBot, `/s/<shareId>` or `/marketplace/<id>`. */
+  /** The item's page here, `/s/<shareId>` or `/marketplace/<id>`. */
   path: string;
+  /** Its page on another DougBot, when that isn't `path`: a listing of this server's goes by its public link. */
+  elsewhere?: string;
   adder: ItemAdder;
 }) {
   const marketplace = useMarketplaceWords();
@@ -230,7 +237,7 @@ export function ItemCard({
         </section>
       )}
 
-      <AddWays kind={item.kind} path={path} adder={adder} />
+      <AddWays kind={item.kind} path={path} elsewhere={elsewhere} adder={adder} />
       <p className="share-card__trust">{w.trust}</p>
     </article>
   );
@@ -241,10 +248,22 @@ export function ItemCard({
  * this browser remembers as one button; then this server's way in. Someone signed in here with a workspace that can
  * take it sees this server's button first.
  */
-function AddWays({ kind, path, adder }: { kind: PageItem["kind"]; path: string; adder: ItemAdder }) {
+function AddWays({
+  kind,
+  path,
+  elsewhere,
+  adder,
+}: {
+  kind: PageItem["kind"];
+  path: string;
+  elsewhere: string;
+  adder: ItemAdder;
+}) {
   const w = useMarketplaceWords().share;
   const me = useMe();
   const signedInHere = Boolean(me.data && (me.data.organizations ?? []).length > 0);
+  // A server that takes no new accounts (DougBot's own site) is a way in only for who already has one there.
+  const signupOpen = useAuthConfig().data?.signupOpen !== false;
   return (
     <section className="share-add" aria-labelledby="share-add-title">
       <h2 id="share-add-title" className="share-add__title">
@@ -253,13 +272,15 @@ function AddWays({ kind, path, adder }: { kind: PageItem["kind"]; path: string; 
       {signedInHere ? (
         <>
           <AddHere kind={kind} path={path} adder={adder} />
-          <OtherServer path={path} />
+          <OtherServer path={elsewhere} />
         </>
       ) : (
         <>
-          <OtherServer path={path} first />
+          <OtherServer path={elsewhere} first />
           <div className="share-add__here">
-            <p className="share-add__label">{w.onHere(window.location.host)}</p>
+            <p className="share-add__label">
+              {signupOpen ? w.onHere(window.location.host) : w.accountHere(window.location.host)}
+            </p>
             <AddHere kind={kind} path={path} adder={adder} />
           </div>
         </>
@@ -274,6 +295,7 @@ function AddHere({ kind, path, adder }: { kind: PageItem["kind"]; path: string; 
   const say = useMarketplaceError();
   const navigate = useNavigate();
   const me = useMe();
+  const signupOpen = useAuthConfig().data?.signupOpen !== false;
   // A bot needs who may create agents; a skill goes to anyone, as their own when they may not change the team's.
   const places = (me.data?.organizations ?? []).filter((o) => kind === "skill" || can(o, "create_agents"));
   const [orgId, setOrgId] = useState<string | undefined>(undefined);
@@ -287,13 +309,15 @@ function AddHere({ kind, path, adder }: { kind: PageItem["kind"]; path: string; 
         <Button size="lg" onClick={() => void navigate({ href: signInPath(path) })}>
           {w.signIn}
         </Button>
-        <Button
-          size="lg"
-          variant="ghost"
-          onClick={() => void navigate({ href: `/signup?${new URLSearchParams({ redirect: path })}` })}
-        >
-          {w.signUp}
-        </Button>
+        {signupOpen && (
+          <Button
+            size="lg"
+            variant="ghost"
+            onClick={() => void navigate({ href: `/signup?${new URLSearchParams({ redirect: path })}` })}
+          >
+            {w.signUp}
+          </Button>
+        )}
       </div>
     );
   }

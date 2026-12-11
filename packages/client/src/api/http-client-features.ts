@@ -130,6 +130,7 @@ import type {
   BlockPipelineExecuteResult,
   BlockPipelinePlan,
   BlockState,
+  BotUsage,
   BrainMachine,
   BrandInput,
   BrandToneWord,
@@ -365,6 +366,7 @@ import type {
   UsageCapsView,
   UsageQueue,
   UsageReport,
+  UsageSummary,
   WebhookSetup,
   WifiIphones,
   WifiPairing,
@@ -623,6 +625,21 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
       usageReport: (orgId, since) => request<UsageReport>(`${org(orgId)}/usage/report`, { query: { since } }),
       planUsage: (orgId) => request<OrgPlanUsage>(`${org(orgId)}/usage/plans`),
       usageCaps: (orgId) => request<UsageCapsView>(`${org(orgId)}/usage/caps`),
+      usageConversation: (orgId, channelId, threadId) =>
+        request<UsageSummary>(`${org(orgId)}/usage/conversation`, {
+          query: { channelId, threadId: threadId || undefined },
+        }),
+      usageBots: (orgId, channelId) =>
+        request<{ from: string; bots: BotUsage[] }>(`${org(orgId)}/usage/bots`, { query: { channelId } }),
+      usageSections: (orgId) =>
+        request<{ from: string; sections: { categoryId: string | null; usage: UsageSummary }[] }>(
+          `${org(orgId)}/usage/sections`,
+        ),
+      usageSidebar: (orgId, sections) =>
+        request<{ from: string; sections: { key: string; usage: UsageSummary }[] }>(`${org(orgId)}/usage/sidebar`, {
+          method: "POST",
+          json: { sections },
+        }),
       setUsageCaps: (orgId, input) =>
         request<UsageCapsView>(`${org(orgId)}/usage/caps`, { method: "PUT", json: input }),
       peopleUsage: (orgId, period = {}) => request<PeopleUsage>(`${org(orgId)}/usage/people`, { query: period }),

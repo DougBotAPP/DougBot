@@ -45,6 +45,7 @@
     "appUpdateProgressSize": "ダウンロード中 · {{size}} MB",
     "appUpdateReopening": "DougBot を再起動しています…",
     "appUpdateFailed": "アップデートをダウンロードできませんでした。インターネット接続を確認して、もう一度お試しください。",
+    "appUpdateInstallFailed": "今はアップデートをインストールできませんでした。もう一度試すか、サイトからダウンロードしてください。",
     "copy": "コピー",
     "copied": "コピーしました",
     "code": "コード",
@@ -152,7 +153,7 @@
       "closedNoSignUp": "このアプリでは {{server}} のアカウントは作れません。自分のサーバーなら DougBot は無料です。",
       "ownServer": "自分のサーバーにログイン",
       "getServer": "無料で自分のサーバーを用意する",
-      "closedRefused": "このメールアドレスにはまだここでのアカウントがありません。すでに一緒に DougBot を使っている人に招待を頼んでください。",
+      "closedRefused": "このメールアドレスにはまだここでのアカウントがありません。DougBot が別のアドレスにある場合はそちらでログインしてください。そうでなければ、すでに一緒に DougBot を使っている人に招待を頼んでください。",
       "expired": "この招待は期限切れです。",
       "expiredLead": "{{email}}に新しい招待を依頼してください。",
       "expiredLeadAsk": "招待してくれた人に新しい招待を依頼してください。",
@@ -400,6 +401,7 @@
     "collapseNav": "サイドバーを折りたたむ",
     "expandNav": "サイドバーを展開",
     "resizeNav": "サイドバーの幅を変更",
+    "resizePanel": "パネルの幅を調整",
     "searchWorkspace": "ワークスペースを検索",
     "summary_other": "メンバー{{people}}人 · エージェント{{agents}}体",
     "waiting": "あなたの対応待ち",
@@ -5760,10 +5762,13 @@
       "workspaceHelp": "自分のプランがない人は、このAIで{{name}}と話します。",
       "noPlans": "ここで使うには、「AIと使用量」でプランを接続してください。",
       "groupMine": "あなただけ",
+      "groupMineHelp": "{{name}}とのあなたの会話だけに適用され、ほかの人の設定は変わりません。",
       "groupWorkspace": "ワークスペース全体",
       "groupAdmins": "管理者のみ"
     },
     "computerYours": "ワークスペースのコンピューター上の、あなた専用の場所です。見たり操作したりできるのはあなただけです。",
+    "computerYoursShort": "あなた専用のスペース",
+    "computerNoneShort": "コンピューターなし",
     "sharedName": "{{name}}(共有)",
     "sharedPlace": "チャンネルや、自動で動く作業で使われます。この場所はワークスペース全体で共有されます。非公開のものはここに置かないでください。",
     "computerNoHome": "まだコンピューターがありません。このワークスペースに専用のコンピューターが追加されると使えるようになります。",
@@ -7954,6 +7959,7 @@
     "guidanceHelp": "{{name}}は決める前にこれを読みます。任意です。",
     "guidancePlaceholder": "例: 重複するエージェントは作らない\n新しいエージェントには安いモデルだけ\n顧客のチャンネルには入れない",
     "paused": "一時停止中: 今週その決定を3回取り消しました。いつでもオンに戻せます。",
+    "neverWithoutYou": "あなた抜きでは決してしないこと: お金、メンバーと役割、キー、メール、削除。",
     "card": {
       "deciding": "{{name}}が{{for}}の代わりに確認しています…",
       "approvedForYou": "{{name}}があなたの代わりに承認",
@@ -10685,7 +10691,7 @@
       "lessons": "学んだこと",
       "facts_other": "ほかに事実 {{count}}件"
     },
-    "copyHandle": "@{{handle}}をコピー",
+    "copyHandle": "メンションをコピー (@{{handle}})",
     "copied": "@{{handle}}をコピーしました。",
     "overview": {
       "approvals_other": "承認リクエスト {{count}}件",
@@ -20073,7 +20079,9 @@
       "row": "Claude や Gemini で使う",
       "title": "{{name}} を Claude や Gemini で使う",
       "text": "DougBot を一度だけ AI アプリに接続します。あとはそこから @{{handle}} に作業を頼めば、返事がそのアプリに届きます。",
-      "all": "すべての AI アプリ"
+      "all": "すべての AI アプリ",
+      "mcpLabel": "MCP",
+      "mcpValue": "Claude、Gemini…"
     },
     "view": {
       "label": "表示対象",
@@ -20795,6 +20803,18 @@
       "handoffs": "今週の利用の大半は、エージェント同士の作業の引き継ぎによるものです。長い作業はエージェントに直接頼みましょう。",
       "message": "{{name}}にメッセージ"
     }
+  },
+  "usageSummary": {
+    "session": "セッションの使用量",
+    "consumption": "消費",
+    "rate": "料率",
+    "perMillion": "100万トークンあたり",
+    "estimate": "推定",
+    "last7Days": "過去7日間",
+    "input": "入力",
+    "output": "出力",
+    "today": "今日",
+    "price": "入力 {{input}} · 出力 {{output}} / 100万トークン"
   },
   "usageViews": {
     "signedOut": "ログアウト済み",

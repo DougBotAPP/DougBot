@@ -71,3 +71,12 @@ Only its own numbers: never another agent's part, tokens or budget, nor an accou
 - **The usage views' own request for a list's lines (§5)** (`GET …/usage/plans`). It reads the month's usage rows to answer what the account rows already hold. Rejected.
 - **No budget at all for an agent on a plan (§5).** Its fallback and a month that began on the API spend real money. Rejected: the budget shows once it spent.
 - **Every plan in the account menu (§5).** A short menu grows a line per plan for a number that matters near a limit. Rejected: they are in Sua conta, and the menu shows one only from 80%.
+
+## Addendum (2026-12-10): a conversation's and a section's use, where they are
+
+The month's views answered "how much", but not "how much did this conversation use": people had to leave the thread and find the agent in Settings. The same `usage_records` now answer at the place of the work, quietly.
+
+- **A conversation.** A thread's runs (`agent_runs.thread_root_id`) or a channel's top-level ones (`thread_root_id = trigger_message_id`), summed by model. The line sits in the conversation's header: "12,4 mil tokens · ≈ US$ 0,04"; its tip has input, output, the cache, each model and the list price applied. No call, no line.
+- **A task.** The task manager's row and panel carry the run's same summary (ADR 0128 addendum).
+- **A sidebar section.** Today, in the workspace's time zone, over the channels the reader may read, grouped by category; a private channel the reader can't see never counts. The header shows the tokens; the tip carries the amount and the day.
+- **Money.** The rule does not change: only `view_usage` sees an amount, an API call's is real, and a plan's is what the tokens would cost through the API ("≈"). A model outside the catalog and the plan's table (OpenCode Go's list, models.dev via the CLI, 2026-12-10) shows tokens only.

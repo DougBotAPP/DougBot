@@ -57,6 +57,7 @@ const garimpo: PublicMarketplaceItem = {
   bot: { handle: "garimpo", role: "Pesquisa", instructions: "Leia.", appearance: null, skills: [], knowledgeCount: 0 },
   skill: null,
   preview: false,
+  shareId: null,
 };
 
 test("signed out, the grid sends the person to sign in first", async () => {
@@ -141,4 +142,27 @@ test("an item no longer there says so and leads back to the grid", async () => {
   await settle(8);
   expect(screen().getByRole("heading", { level: 1, name: "Isto não está no Marketplace" })).toBeTruthy();
   expect(screen().getByRole("link", { name: "Ver o Marketplace inteiro" })).toBeTruthy();
+});
+
+test("a listing of this server's opens on another by its public link, which that server can read", async () => {
+  const state = seedState();
+  state.me = null;
+  const api = createFakeApi(state);
+  const fake = fakeMarketplaceOf.get(api) as FakeMarketplace;
+  const id = "listing-01a26241-a3a6-7618-9b95-f61a1d7b4d85";
+  fake.client.publicItem = async () => ({ ...garimpo, id, shareId: "AbCdEfGhIjKlMnOpQrStUv" });
+  const went: string[] = [];
+  const assign = window.location.assign;
+  Object.defineProperty(window.location, "assign", { configurable: true, value: (to: string) => went.push(to) });
+  try {
+    await renderApp(`/marketplace/${id}`, { api });
+    await settle(8);
+    fireEvent.change(screen().getByLabelText("Endereço do seu servidor"), { target: { value: "dougbot.acme.com.br" } });
+    fireEvent.click(screen().getByRole("button", { name: "Abrir lá" }));
+    await settle(2);
+    // Another server knows this one's listings by no id of its own: `/marketplace/listing-…` would be gone there.
+    expect(went).toEqual(["https://dougbot.acme.com.br/s/AbCdEfGhIjKlMnOpQrStUv"]);
+  } finally {
+    Object.defineProperty(window.location, "assign", { configurable: true, value: assign });
+  }
 });

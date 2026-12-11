@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useDockPanels } from "@/hooks/useDockPanels";
 import { useModalSheet } from "@/hooks/useModalSheet";
 import { leaveAnimated, takeOverLeaving } from "@/lib/leave";
+import { RightPaneResizer } from "./RightPaneResizer";
 
 /**
  * Every side pane (a thread, search's results, an agent's page, a task's conversation or steps, Auditoria's details, a
@@ -72,6 +73,7 @@ export function SidePanel({
         aria-label={label}
         data-in-address={inAddress ? "" : undefined}
       >
+        <RightPaneResizer />
         {children}
       </aside>
     );
@@ -94,6 +96,7 @@ export function SidePanel({
         aria-label={label}
         data-in-address={inAddress ? "" : undefined}
       >
+        <RightPaneResizer />
         {children}
       </aside>
     </>,

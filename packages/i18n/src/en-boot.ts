@@ -50,6 +50,7 @@ export const enBoot = {
     appUpdateProgressSize: "Downloading · {{size}} MB",
     appUpdateReopening: "Reopening DougBot…",
     appUpdateFailed: "The update didn't download. Check your internet and try again.",
+    appUpdateInstallFailed: "Couldn't install the update right now. Try again or download from the site.",
     copy: "Copy",
     copied: "Copied",
     code: "Code",
@@ -174,7 +175,7 @@ export const enBoot = {
       getServer: "Set up my own, free",
       /** A sign-in (a provider's, or a sign-up) refused because this e-mail has no account and sign-up is closed. */
       closedRefused:
-        "This email has no account here yet. Ask someone who already uses DougBot with you for an invitation.",
+        "This email has no account here yet. If your DougBot is at another address, sign in there. If not, ask someone who already uses DougBot with you for an invitation.",
       expired: "This invitation expired.",
       expiredLead: "Ask for a new one at {{email}}.",
       expiredLeadAsk: "Ask whoever invited you for a new one.",
@@ -452,6 +453,7 @@ export const enBoot = {
     collapseNav: "Collapse sidebar",
     expandNav: "Expand sidebar",
     resizeNav: "Resize sidebar",
+    resizePanel: "Resize panel",
     searchWorkspace: "Search the workspace",
     summary_one: "{{people}} member · {{agents}} agents",
     summary_other: "{{people}} members · {{agents}} agents",

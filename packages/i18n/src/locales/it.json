@@ -45,6 +45,7 @@
     "appUpdateProgressSize": "Download · {{size}} MB",
     "appUpdateReopening": "Riapertura di DougBot…",
     "appUpdateFailed": "L'aggiornamento non è stato scaricato. Controlla la connessione e riprova.",
+    "appUpdateInstallFailed": "Non è stato possibile installare l'aggiornamento ora. Riprova o scaricalo dal sito.",
     "copy": "Copia",
     "copied": "Copiato",
     "code": "Codice",
@@ -158,7 +159,7 @@
       "closedNoSignUp": "Questa app non crea account su {{server}}. Sul tuo server, DougBot è gratis.",
       "ownServer": "Accedi al mio server",
       "getServer": "Installa il mio, gratis",
-      "closedRefused": "Questa email non ha ancora un account qui. Chiedi un invito a qualcuno che usa già DougBot con te.",
+      "closedRefused": "Questa email non ha ancora un account qui. Se il tuo DougBot è a un altro indirizzo, accedi lì. Altrimenti chiedi un invito a qualcuno che usa già DougBot con te.",
       "expired": "Questo invito è scaduto.",
       "expiredLead": "Chiedine uno nuovo a {{email}}.",
       "expiredLeadAsk": "Chiedine uno nuovo a chi ti ha invitato.",
@@ -406,6 +407,7 @@
     "collapseNav": "Comprimi la barra laterale",
     "expandNav": "Espandi la barra laterale",
     "resizeNav": "Ridimensiona la barra laterale",
+    "resizePanel": "Ridimensiona il pannello",
     "searchWorkspace": "Cerca nello spazio di lavoro",
     "summary_one": "{{people}} membro · {{agents}} agenti",
     "summary_many": "{{people}} membri · {{agents}} agenti",
@@ -6340,10 +6342,13 @@
       "workspaceHelp": "Chi non ha un piano proprio parla con {{name}} tramite questa IA.",
       "noPlans": "Collega un piano in IA e consumi per usarlo qui.",
       "groupMine": "Solo per te",
+      "groupMineHelp": "Vale solo per la tua conversazione con {{name}}, senza cambiare le regole per nessun altro.",
       "groupWorkspace": "Per tutto il workspace",
       "groupAdmins": "solo admin"
     },
     "computerYours": "Il tuo spazio sul computer del workspace. Solo tu puoi guardarlo o controllarlo.",
+    "computerYoursShort": "Il tuo spazio",
+    "computerNoneShort": "Nessun computer",
     "sharedName": "{{name}} (condiviso)",
     "sharedPlace": "Si usa nei canali e nei lavori che girano da soli. Tutto il workspace condivide questo spazio. Non tenere qui nulla di privato.",
     "computerNoHome": "Ancora nessun computer. Ne avrà uno quando questo workspace avrà un computer proprio.",
@@ -8674,6 +8679,7 @@
     "guidanceHelp": "{{name}} lo legge prima di decidere. Facoltativo.",
     "guidancePlaceholder": "Es.: niente agenti duplicati\nSolo modelli economici per i nuovi agenti\nMai nei canali dei clienti",
     "paused": "In pausa: hai annullato 3 sue decisioni questa settimana. Riattivalo quando vuoi.",
+    "neverWithoutYou": "Mai senza di te: denaro, persone e ruoli, chiavi, email, eliminazioni.",
     "card": {
       "deciding": "{{name}} lo sta valutando per conto di {{for}}…",
       "approvedForYou": "Approvato da {{name}} a tuo nome",
@@ -11583,7 +11589,7 @@
       "facts_many": "e {{count}} fatti",
       "facts_other": "e {{count}} fatti"
     },
-    "copyHandle": "Copia @{{handle}}",
+    "copyHandle": "Copia menzione (@{{handle}})",
     "copied": "@{{handle}} copiato.",
     "overview": {
       "approvals_one": "{{count}} richiesta di approvazione",
@@ -21383,7 +21389,9 @@
       "row": "Usa in Claude o Gemini",
       "title": "Usa {{name}} in Claude o Gemini",
       "text": "Collega DougBot alla tua app di IA una volta. Poi chiedi compiti a @{{handle}} da lì, e la risposta torna a te.",
-      "all": "Tutte le app di IA"
+      "all": "Tutte le app di IA",
+      "mcpLabel": "MCP",
+      "mcpValue": "Claude, Gemini…"
     },
     "view": {
       "label": "Di chi",
@@ -22113,6 +22121,18 @@
       "handoffs": "Gran parte dell’uso di questa settimana viene da agenti che si passano il lavoro. Per i lavori lunghi, chiedi direttamente all’agente.",
       "message": "Scrivi a {{name}}"
     }
+  },
+  "usageSummary": {
+    "session": "Uso della sessione",
+    "consumption": "Consumo",
+    "rate": "Tariffa",
+    "perMillion": "per milione di token",
+    "estimate": "Stima",
+    "last7Days": "negli ultimi 7 giorni",
+    "input": "Input",
+    "output": "Output",
+    "today": "Oggi",
+    "price": "Input {{input}} · Output {{output}} per milione di token"
   },
   "usageViews": {
     "signedOut": "Disconnesso",

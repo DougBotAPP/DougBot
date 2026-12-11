@@ -45,6 +45,7 @@
     "appUpdateProgressSize": "Pobieranie · {{size}} MB",
     "appUpdateReopening": "Ponowne otwieranie DougBota…",
     "appUpdateFailed": "Nie udało się pobrać aktualizacji. Sprawdź połączenie i spróbuj ponownie.",
+    "appUpdateInstallFailed": "Nie udało się teraz zainstalować aktualizacji. Spróbuj ponownie albo pobierz ją ze strony.",
     "copy": "Kopiuj",
     "copied": "Skopiowano",
     "code": "Kod",
@@ -161,7 +162,7 @@
       "closedNoSignUp": "Ta aplikacja nie zakłada kont na {{server}}. Na własnym serwerze DougBot jest darmowy.",
       "ownServer": "Zaloguj na mój serwer",
       "getServer": "Postaw własny za darmo",
-      "closedRefused": "Ten adres e-mail nie ma tu jeszcze konta. Poproś o zaproszenie kogoś, kto już używa z tobą DougBota.",
+      "closedRefused": "Ten e-mail nie ma jeszcze tu konta. Jeśli twój DougBot jest pod innym adresem, zaloguj się tam. Jeśli nie, poproś o zaproszenie kogoś, kto już używa z tobą DougBota.",
       "expired": "To zaproszenie wygasło.",
       "expiredLead": "Poproś o nowe pod adresem {{email}}.",
       "expiredLeadAsk": "Poproś o nowe osobę, która cię zaprosiła.",
@@ -409,6 +410,7 @@
     "collapseNav": "Zwiń pasek boczny",
     "expandNav": "Rozwiń pasek boczny",
     "resizeNav": "Zmień szerokość paska bocznego",
+    "resizePanel": "Zmień szerokość panelu",
     "searchWorkspace": "Szukaj w przestrzeni roboczej",
     "summary_one": "{{people}} członek · agenci: {{agents}}",
     "summary_few": "{{people}} członków · agenci: {{agents}}",
@@ -6577,10 +6579,13 @@
       "workspaceHelp": "Osoby bez własnego planu rozmawiają z {{name}} przez tę AI.",
       "noPlans": "Połącz plan w sekcji AI i zużycie, aby użyć go tutaj.",
       "groupMine": "Tylko dla ciebie",
+      "groupMineHelp": "Dotyczy tylko twojej rozmowy z {{name}}, bez zmieniania ustawień innych osób.",
       "groupWorkspace": "Dla całej przestrzeni roboczej",
       "groupAdmins": "tylko admini"
     },
     "computerYours": "Twoje własne miejsce na komputerze przestrzeni roboczej. Tylko Ty możesz je oglądać lub nim sterować.",
+    "computerYoursShort": "Twoje własne miejsce",
+    "computerNoneShort": "Brak komputera",
     "sharedName": "{{name}} (wspólne)",
     "sharedPlace": "Używane w kanałach i w pracy, która działa sama. Cała przestrzeń robocza dzieli to miejsce. Nie trzymaj tu niczego prywatnego.",
     "computerNoHome": "Jeszcze bez komputera. Pojawi się, gdy ta przestrzeń robocza będzie miała własny komputer.",
@@ -8981,6 +8986,7 @@
     "guidanceHelp": "{{name}} czyta to przed każdą decyzją. Opcjonalnie.",
     "guidancePlaceholder": "Np.: bez zdublowanych agentów\nTylko tanie modele dla nowych agentów\nNigdy na kanałach klientów",
     "paused": "Wstrzymano: w tym tygodniu cofnięto 3 decyzje. Włącz ponownie, kiedy zechcesz.",
+    "neverWithoutYou": "Nigdy bez ciebie: pieniądze, osoby i role, klucze, e-mail, usuwanie.",
     "card": {
       "deciding": "{{name}} sprawdza to w imieniu: {{for}}…",
       "approvedForYou": "Zatwierdził(a) {{name}} w twoim imieniu",
@@ -11988,7 +11994,7 @@
       "facts_many": "i {{count}} faktów",
       "facts_other": "i {{count}} faktu"
     },
-    "copyHandle": "Kopiuj @{{handle}}",
+    "copyHandle": "Kopiuj wzmiankę (@{{handle}})",
     "copied": "Skopiowano @{{handle}}.",
     "overview": {
       "approvals_one": "{{count}} prośba o zatwierdzenie",
@@ -21968,7 +21974,9 @@
       "row": "Używaj w Claude lub Gemini",
       "title": "Używaj {{name}} w Claude lub Gemini",
       "text": "Połącz DougBot ze swoją aplikacją AI raz. Potem proś stamtąd @{{handle}} o zadania, a odpowiedź wróci do ciebie.",
-      "all": "Wszystkie aplikacje AI"
+      "all": "Wszystkie aplikacje AI",
+      "mcpLabel": "MCP",
+      "mcpValue": "Claude, Gemini…"
     },
     "view": {
       "label": "Czyje",
@@ -22703,6 +22711,18 @@
       "handoffs": "Większość użycia w tym tygodniu pochodziła z agentów przekazujących sobie pracę. Długą pracę zlecaj bezpośrednio agentowi.",
       "message": "Napisz do: {{name}}"
     }
+  },
+  "usageSummary": {
+    "session": "Użycie sesji",
+    "consumption": "Zużycie",
+    "rate": "Stawka",
+    "perMillion": "za milion tokenów",
+    "estimate": "Szacunek",
+    "last7Days": "w ciągu ostatnich 7 dni",
+    "input": "Wejście",
+    "output": "Wyjście",
+    "today": "Dziś",
+    "price": "Wejście {{input}} · Wyjście {{output}} za milion tokenów"
   },
   "usageViews": {
     "signedOut": "Wylogowane",

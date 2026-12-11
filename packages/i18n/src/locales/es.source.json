@@ -128,6 +128,9 @@
   "common.appUpdateFailed": {
     "value": "The update didn't download. Check your internet and try again."
   },
+  "common.appUpdateInstallFailed": {
+    "value": "Couldn't install the update right now. Try again or download from the site."
+  },
   "common.copy": {
     "value": "Copy"
   },
@@ -438,7 +441,7 @@
     "value": "Set up my own, free"
   },
   "auth.flow.closedRefused": {
-    "value": "This email has no account here yet. Ask someone who already uses DougBot with you for an invitation."
+    "value": "This email has no account here yet. If your DougBot is at another address, sign in there. If not, ask someone who already uses DougBot with you for an invitation."
   },
   "auth.flow.expired": {
     "value": "This invitation expired."
@@ -1081,6 +1084,9 @@
   },
   "shell.resizeNav": {
     "value": "Resize sidebar"
+  },
+  "shell.resizePanel": {
+    "value": "Resize panel"
   },
   "shell.searchWorkspace": {
     "value": "Search the workspace"
@@ -15010,6 +15016,9 @@
   "rightHand.settings.groupMine": {
     "value": "Just for you"
   },
+  "rightHand.settings.groupMineHelp": {
+    "value": "Applies only to your conversation with {{name}}, without changing settings for anyone else."
+  },
   "rightHand.settings.groupWorkspace": {
     "value": "For the whole workspace"
   },
@@ -15018,6 +15027,12 @@
   },
   "rightHand.computerYours": {
     "value": "Your own place on the workspace's computer. Only you can watch or control it."
+  },
+  "rightHand.computerYoursShort": {
+    "value": "Your own space"
+  },
+  "rightHand.computerNoneShort": {
+    "value": "No computer"
   },
   "rightHand.sharedName": {
     "value": "{{name}} (shared)"
@@ -20454,6 +20469,9 @@
   },
   "rightHandApprovals.paused": {
     "value": "Paused: you undid 3 of its decisions this week. Turn it back on when you want."
+  },
+  "rightHandApprovals.neverWithoutYou": {
+    "value": "Never without you: money, people and roles, keys, email, deletions."
   },
   "rightHandApprovals.card.deciding": {
     "value": "{{name}} is looking at it for {{for}}…"
@@ -27249,7 +27267,7 @@
     }
   },
   "agentPage.copyHandle": {
-    "value": "Copy @{{handle}}"
+    "value": "Copy mention (@{{handle}})"
   },
   "agentPage.copied": {
     "value": "@{{handle}} copied."
@@ -50383,6 +50401,12 @@
   "apps.useIn.all": {
     "value": "All AI apps"
   },
+  "apps.useIn.mcpLabel": {
+    "value": "MCP"
+  },
+  "apps.useIn.mcpValue": {
+    "value": "Claude, Gemini…"
+  },
   "apps.view.label": {
     "value": "Whose"
   },
@@ -69086,5 +69110,35 @@
   },
   "crossMachine.sameWorkspace": {
     "value": "This computer is already in this workspace."
+  },
+  "usageSummary.session": {
+    "value": "Session usage"
+  },
+  "usageSummary.consumption": {
+    "value": "Consumption"
+  },
+  "usageSummary.rate": {
+    "value": "Rate"
+  },
+  "usageSummary.perMillion": {
+    "value": "per million tokens"
+  },
+  "usageSummary.estimate": {
+    "value": "Estimate"
+  },
+  "usageSummary.last7Days": {
+    "value": "in the last 7 days"
+  },
+  "usageSummary.input": {
+    "value": "Input"
+  },
+  "usageSummary.output": {
+    "value": "Output"
+  },
+  "usageSummary.today": {
+    "value": "Today"
+  },
+  "usageSummary.price": {
+    "value": "Input {{input}} · Output {{output}} per million tokens"
   }
 }

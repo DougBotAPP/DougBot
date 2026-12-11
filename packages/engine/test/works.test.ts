@@ -463,6 +463,42 @@ test("the safety net: a slow tool past the time moves the run by itself, and the
   expect(report?.threadId).toBeNull();
 });
 
+test("a message from the person's DougBot panel in Chrome: long work goes on in the conversation to its end", async () => {
+  const slow: ToolSource = {
+    name: "slow",
+    tools: async () => [
+      {
+        name: "build",
+        description: "Build",
+        scope: "context:read",
+        inputSchema: { type: "object", properties: {} },
+        execute: async () => {
+          await Bun.sleep(400);
+          return { content: "built" };
+        },
+      },
+    ],
+  };
+  f = await setup({
+    workTools: true,
+    toolSources: [slow],
+    workAuto: { afterMs: 100, tickMs: 20 },
+    reply: (_req, call) =>
+      call === 1 ? { chunks: [], toolUses: [{ name: "build", input: {} }] } : { chunks: ["QA pronto."] },
+  });
+  await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, {
+    body: "@dev testa o checkout na minha aba",
+    fromBrowser: true,
+  });
+  await drainOutbox(f.db, f.handlers);
+  expect(await works()).toEqual([]);
+  const reply = (await messages()).find((m) => m.body === "QA pronto.");
+  expect(reply?.meta.workEnd).toBeUndefined();
+  // Nor is the tool offered to it.
+  const offered = f.provider.calls[0]?.request.tools?.map((t) => t.name) ?? [];
+  expect(offered).not.toContain(WORK_IN_BACKGROUND_TOOL);
+});
+
 test("the safety net that comes due while the run waits on a person moves it once it runs again", async () => {
   const waits: ToolSource = {
     name: "waits",
