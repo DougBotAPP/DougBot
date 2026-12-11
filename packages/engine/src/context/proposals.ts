@@ -45,7 +45,7 @@ import { sha256 } from "../crypto";
 import { publishDelivery } from "../delivery";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { publishAgentsChanged, publishUserEvent } from "../events";
-import { cutText } from "../format";
+import { cutMarked, cutText } from "../format";
 import type { Judge } from "../judge";
 import { notify, resolveNotifications } from "../notifications";
 import { can, type Membership, requirePermission } from "../organizations";
@@ -178,6 +178,49 @@ export function lineDiff(before: string, after: string): string {
   while (i < a.length) out.push(`-${a[i++]}`);
   while (j < b.length) out.push(`+${b[j++]}`);
   return out.join("\n");
+}
+
+/** The changes `lineDiff` finds from `base` to `after`, as spans of base lines replaced by new lines. */
+function lineHunks(base: string, after: string) {
+  const hunks: { start: number; end: number; lines: string[] }[] = [];
+  let at = 0;
+  let open: { start: number; end: number; lines: string[] } | null = null;
+  for (const l of lineDiff(base, after).split("\n")) {
+    if (l.startsWith(" ")) {
+      if (open) hunks.push(open);
+      open = null;
+      at++;
+      continue;
+    }
+    open ??= { start: at, end: at, lines: [] };
+    if (l.startsWith("-")) {
+      open.end = ++at;
+    } else open.lines.push(l.slice(1));
+  }
+  if (open) hunks.push(open);
+  return hunks;
+}
+
+/**
+ * Two changes made against the same text, applied together when they touch different lines (a three-way merge by
+ * line; neighboring lines are different lines); null when they touch the same lines or add at one place, which only a
+ * person can settle.
+ */
+export function mergeLines(base: string, ours: string, theirs: string): string | null {
+  const a = lineHunks(base, ours);
+  const b = lineHunks(base, theirs);
+  for (const x of a)
+    for (const y of b) {
+      const overlap = Math.max(x.start, y.start) < Math.min(x.end, y.end);
+      const touch =
+        x.start === y.start ||
+        (x.start === x.end && x.start > y.start && x.start < y.end) ||
+        (y.start === y.end && y.start > x.start && y.start < x.end);
+      if (overlap || touch) return null;
+    }
+  const lines = base.split("\n");
+  for (const h of [...a, ...b].sort((x, y) => y.start - x.start)) lines.splice(h.start, h.end - h.start, ...h.lines);
+  return lines.join("\n");
 }
 
 const LEARNED = "## Learned";
@@ -806,7 +849,8 @@ const proposerOf = async (db: Database, p: Proposal) =>
 
 /**
  * Accepting one change moves the text the others waiting on it were made against. One that only adds rules still
- * holds, so it moves onto the new text: of several, accepting the first must not end the rest. Any other reads as stale.
+ * holds, so it moves onto the new text: of several, accepting the first must not end the rest. One that changes other
+ * lines than the accepted one moves too (`mergeLines`); one that changes the same lines reads as stale.
  */
 async function carryOpenRows(tx: Executor, p: Proposal, text: string) {
   const open = await tx
@@ -825,9 +869,18 @@ async function carryOpenRows(tx: Executor, p: Proposal, text: string) {
   const max = p.target === "org_context" ? TEXT_MAX.context : TEXT_MAX.instructions;
   for (const r of open) {
     const lines = r.diff.split("\n").filter((l) => /^[+-]/.test(l) && l.slice(1).trim() && l.slice(1) !== LEARNED);
-    if (!lines.every((l) => l.startsWith("+- "))) continue;
-    const proposedText = lines.reduce((next, l) => withStructuredRule(next, l.slice(3)), text);
-    if (proposedText === text || proposedText.length > max) continue;
+    // The text both were made against, from the row's own diff (every base line is in it, kept or removed).
+    const base = r.diff
+      .split("\n")
+      .filter((l) => !l.startsWith("+"))
+      .map((l) => l.slice(1))
+      .join("\n");
+    const proposedText = lines.every((l) => l.startsWith("+- "))
+      ? lines.reduce((next, l) => withStructuredRule(next, l.slice(3)), text)
+      : sha256(base) === p.baseHash
+        ? mergeLines(base, text, r.proposedText)
+        : null;
+    if (proposedText === null || proposedText === text || proposedText.length > max) continue;
     await tx
       .update(contextProposals)
       .set({ baseHash: sha256(text), proposedText, diff: lineDiff(text, proposedText) })
@@ -1118,8 +1171,9 @@ async function recordRefusal(db: Database, actorId: string, p: Proposal) {
   }).catch(() => {});
 }
 
-/** How much of one row a card's notice quotes. */
+/** How much of one row a card's notice quotes; a text (instructions, the org context) is quoted up to `NOTICE_TEXT_CHARS`. */
 const NOTICE_ROW_CHARS = 300;
+const NOTICE_TEXT_CHARS = 4000;
 
 /** What the agent that proposed a card reads about its decided rows, by what became of them. */
 async function cardResult(db: Executor, proposerId: string, rows: Proposal[], via?: string) {
@@ -1144,7 +1198,7 @@ async function cardResult(db: Executor, proposerId: string, rows: Proposal[], vi
       p.diff.split("\n").some((l) => l.startsWith("+") && !p.proposedText.includes(l.slice(1)));
     const what =
       p.target === "org_context" ? "org context: " : p.target === "agent_instructions" ? "instructions: " : "";
-    return `${whose} ${what}${cutText(changeLine(p), NOTICE_ROW_CHARS)}${adjusted ? " (with the wording a person adjusted)" : ""}`;
+    return `${whose} ${what}${cutMarked(changeLine(p), text ? NOTICE_TEXT_CHARS : NOTICE_ROW_CHARS)}${adjusted ? " (with the wording a person adjusted)" : ""}`;
   };
   const decided = (status: Proposal["status"]) => {
     const those = rows.filter((r) => r.status === status);

@@ -342,6 +342,8 @@ const READS = new Set([
   "portal_work",
   // A piece in Review and its link, which the apps draw as its card (docs/adr/doug-0007-video-review.md).
   "find_reviews",
+  // The notes people left on a piece in Review, for the agent that makes its next version.
+  "read_review",
   // A print a client attached, made a Drive file of the run's own conversation (docs/adr/doug-0105).
   "portal_client_file",
   "whatsapp_conversations",

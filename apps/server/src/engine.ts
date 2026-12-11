@@ -239,6 +239,7 @@ import { createOpenAIEmbeddings, createVoyageEmbeddings, type ModelProvider, mod
 import { LIVE_VOICE_NANO_USD_PER_SECOND } from "@dougbot/providers/live-voice";
 import { type AppleTokenRevoker, appleTokenRevoker } from "./auth";
 import { marketplaceFeedSourceOf } from "./marketplace-feed";
+import { peopleUrl } from "./people-url";
 import { hookConfig, whatsappMeta, whatsappVoiceOut } from "./routes/app/context";
 import { WHATSAPP_NEW_CHATS_PER_NUMBER } from "./routes/app/whatsapp";
 import { createS3AudioBankSearcher } from "./routes/wallet-relay/audio-bank";
@@ -597,7 +598,8 @@ export function buildEngine(o: EngineOptions) {
     pubsub: adapters.pubsub,
     artifacts,
     engines: () => speech.chain(),
-    publicUrl: config.PUBLIC_URL,
+    // Links to a piece in Review, which people open: never a loopback address when the server has another one.
+    publicUrl: peopleUrl(config),
     // A light copy of every version for phones, where ffmpeg is installed (the image has it).
     lightCopy: createFfmpegLightCopy(),
     // Light slide previews for design reviews, made once and cached beside the artifact version.

@@ -214,6 +214,7 @@ import {
   isHandledDuplicateWake,
   markConsultationsHandledForRun,
   onConsultedRunFinished,
+  owesTaskHandOff,
 } from "./consultations";
 import {
   buildRunContext,
@@ -1880,7 +1881,11 @@ async function executeRunInner(
   // and the conversations that asked a consulted one (ADR 0034) stop showing it held.
   if (backFromWait) await announceAgentStatus(deps.pubsub, run.orgId, run.agentId).catch(() => {});
   if (waitedOn && USAGE_WAIT_CODES.has(waitedOn)) await usageWaitNoteEnded(deps, run, true).catch(() => {});
-  if (backFromWait && channelRow && answersHandOffs(channelRow)) {
+  if (
+    backFromWait &&
+    channelRow &&
+    (answersHandOffs(channelRow) || (await owesTaskHandOff(db, run).catch(() => false)))
+  ) {
     await announceConsultationChange({ db, pubsub: deps.pubsub }, run).catch(() => {});
   }
   // Declared before `finished`: the early endings (standing, archived, no AI) read it before any turn.
@@ -2048,7 +2053,9 @@ async function executeRunInner(
     if ((status === "waiting_approval" || status === "waiting_input") && !run.background)
       await releaseHeldInbox(db, deps.pubsub, run.id).catch(() => null);
     // It answered another agent's question (ADR 0034), or a task the right hand handed it: the asker hears it.
-    if (channelRow && answersHandOffs(channelRow))
+    // A task the right hand handed it may be held as a thread in an ordinary channel (`conversationFor`, ADR
+    // doug-0018): a run that owes a hand-off settles it wherever it worked, so the asker never hears "never got to it".
+    if (channelRow && (answersHandOffs(channelRow) || (await owesTaskHandOff(db, run).catch(() => false))))
       await onConsultedRunFinished({ db, pubsub: deps.pubsub, judge: deps.context?.judge }, run, status, error).catch(
         () => {},
       );
@@ -2282,11 +2289,16 @@ async function executeRunInner(
     return kept ? failNoAi("plan_hold") : fail(refusal.message);
   }
 
-  // Usage caps: checked ONLY before starting a brand-new run's first turn (never cuts a turn mid-flight or on resume).
+  // Usage caps: checked before a brand-new run's first turn, and again between turns (the turn loop below), so a
+  // run that started under its cap stops at the next turn once it reaches it. A turn already under way finishes.
+  let waitingPerson: Promise<boolean> | undefined;
+  const personWaitingNow = () =>
+    (waitingPerson ??= (async () => {
+      const authority = await runAuthority(db, run);
+      return authority.kind === "person" || (run.background && (await routineRunByHand(db, run.id).catch(() => false)));
+    })());
   if (run.turns === 0 && !backFromWait && !run.transcript) {
-    const authority = await runAuthority(db, run);
-    const personWaiting =
-      authority.kind === "person" || (run.background && (await routineRunByHand(db, run.id).catch(() => false)));
+    const personWaiting = await personWaitingNow();
     const cap = await checkUsageCap(db, run.orgId, { agentId: run.agentId, personWaiting });
     if (cap.blocked) return fail(usageCapRunError(cap.blocked));
     // The workspace's kill switch (docs/adr/doug-0136-guardrails-and-governance.md): every agent, this one, or work
@@ -6441,6 +6453,15 @@ async function executeRunInner(
           await autoContinueRun({ db, pubsub: deps.pubsub }, run.id, autoMax);
         }
         return;
+      }
+      // A cap reached by this run's own earlier turns (their usage is recorded before the loop comes back here):
+      // the run ends now, saying when the cap resets, instead of running past it.
+      if (run.turns > 0) {
+        const cap = await checkUsageCap(db, run.orgId, {
+          agentId: run.agentId,
+          personWaiting: await personWaitingNow(),
+        });
+        if (cap.blocked) return fail(usageCapRunError(cap.blocked));
       }
       const steered = await deliverSteering(firstTurn && run.turns === 0, plan.kind);
       if (steered && plan.kind !== "model") {
