@@ -413,6 +413,8 @@ export interface SharedMarketplaceItem {
     knowledgeCount: number;
   } | null;
   skill: { slug: string; description: string; body: string } | null;
+  /** Only the start of its texts: read without signing in. */
+  preview: boolean;
 }
 
 /** One item of the public Marketplace's grid (doug-0114 addendum 2026-12-10): read without a session. */

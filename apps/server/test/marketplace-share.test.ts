@@ -41,12 +41,19 @@ test("a bot's link is read without a session and added to another person's works
   const share = (await shared.json()) as { shareId: string; url: string };
   expect(share.url).toEndWith(`/s/${share.shareId}`);
 
-  // Anyone reads it, with no cookie at all.
+  // Anyone reads it, with no cookie at all, but only the start of its instructions; signed in, all of them.
   const page = await server.app.request(`/api/app/marketplace-share/${share.shareId}`);
   expect(page.status).toBe(200);
-  const item = (await page.json()) as { name: string; bot: { instructions: string } };
+  const item = (await page.json()) as { name: string; preview: boolean; bot: { instructions: string } };
   expect(item.name).toBe("Garimpo");
-  expect(item.bot.instructions).toBe("Leia os comentários.");
+  expect(item.preview).toBe(true);
+  expect(item.bot.instructions).toBe("Leia os…");
+  const whole = (await (await ana.person(`/api/app/marketplace-share/${share.shareId}`)).json()) as {
+    preview: boolean;
+    bot: { instructions: string };
+  };
+  expect(whole.preview).toBe(false);
+  expect(whole.bot.instructions).toBe("Leia os comentários.");
   expect((await server.app.request("/api/app/marketplace-share/aaaaaaaaaaaaaaaaaaaaaa")).status).toBe(404);
 
   const rita = await personWithWorkspace(server, "rita@outra.test", "Outra");

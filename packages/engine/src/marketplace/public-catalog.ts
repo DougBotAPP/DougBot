@@ -34,7 +34,7 @@ export interface PublicMarketplaceCard {
 /** One item's public page: a link's page with the Marketplace's id in place of the link. */
 export type PublicMarketplaceItem = Omit<SharedMarketplaceItem, "shareId"> & { id: string };
 
-type Full = PublicMarketplaceItem;
+type Full = Omit<PublicMarketplaceItem, "preview">;
 
 /** Every public item in full, in the Marketplace's order: built-in bots, then skills, then the rest by use. */
 async function publicItems(db: Database, locale?: string | null): Promise<Full[]> {
@@ -191,5 +191,6 @@ export async function publicMarketplaceItem(
   const uuid = itemId.replace(/^(feed|listing)-/, "");
   if (!itemId.startsWith("builtin-") && !UUID_RE.test(uuid)) return null;
   const items = await publicItems(db, locale);
-  return items.find((i) => i.id === itemId) ?? null;
+  const found = items.find((i) => i.id === itemId);
+  return found ? { ...found, preview: false } : null;
 }

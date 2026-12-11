@@ -1,5 +1,5 @@
 import type { PublicMarketplaceCard } from "@dougbot/client";
-import { usePublicMarketplace } from "@dougbot/client";
+import { useMe, usePublicMarketplace } from "@dougbot/client";
 import { AGENT_GRADIENTS, Icon } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import type { CSSProperties } from "react";
@@ -73,15 +73,17 @@ export function PublicCard({ item }: { item: PublicMarketplaceCard }) {
 const MORE_COUNT = 3;
 
 /**
- * "Mais no Marketplace" under a shared link's card: a few items of the same kind and the way to the rest, so a link
- * opened from a chat leads to the whole catalog.
+ * "Mais no Marketplace" under a shared link's card, for someone signed in: a few items of the same kind and the way to
+ * the rest, so a link opened from a chat leads to the whole catalog.
  */
 export function MoreInMarketplace({ kind, except }: { kind: "bot" | "skill"; except?: string }) {
   const e = useMarketplaceWords().explore;
   const { i18n } = useTranslation();
-  const catalog = usePublicMarketplace(i18n.language);
+  // The grid is for people signed in (addendum 2026-12-11): someone else sees no strip.
+  const me = useMe();
+  const catalog = usePublicMarketplace(i18n.language, Boolean(me.data));
   const items = (catalog.data?.items ?? []).filter((i) => i.kind === kind && i.id !== except).slice(0, MORE_COUNT);
-  if (items.length === 0) return null;
+  if (!me.data || items.length === 0) return null;
   return (
     <section className="pm-more" aria-labelledby="pm-more-title">
       <div className="pm-more__head">
