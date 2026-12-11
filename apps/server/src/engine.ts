@@ -603,8 +603,9 @@ export function buildEngine(o: EngineOptions) {
     // Light slide previews for design reviews, made once and cached beside the artifact version.
     imagePreview: createFfmpegImagePreview(),
     portal: agentsPortal,
-    // Where a person is told of the changes asked of them: the workspace's WhatsApp numbers (doug-0012 §11).
-    whatsapp: adapters.whatsapp ? { db, gateway: adapters.whatsapp, keyWrappers } : null,
+    // Where a person is told of the changes asked of them: the workspace's WhatsApp numbers (doug-0012 §11). With no
+    // gateway too: a number of Meta's Cloud API needs none.
+    whatsapp: { db, gateway: adapters.whatsapp ?? null, metaGateway, keyWrappers },
     // A designer agent's piece is measured in the server's browser before the team sees it (doug-0010, 2026-12-09).
     pageMeasurer: measurePage ? { measurePage, ...(pageWork ? { pageWork } : {}) } : null,
     // An editor's master is copied from disk; its approved final gets a backup copy when one is set (doug-0012).
@@ -1596,14 +1597,14 @@ export function buildEngine(o: EngineOptions) {
             publicUrl: config.PUBLIC_URL,
             secret: config.AGENTES_SECRET,
             email: adapters.email,
-            whatsapp: adapters.whatsapp
-              ? {
-                  gateway: adapters.whatsapp,
-                  keyWrappers,
-                  pubsub: adapters.pubsub,
-                  hookBase: (config.WHATSAPP_HOOK_URL ?? config.PUBLIC_URL).replace(/\/+$/, ""),
-                }
-              : null,
+            // With no gateway too: a number of Meta's Cloud API needs none.
+            whatsapp: {
+              gateway: adapters.whatsapp ?? null,
+              metaGateway,
+              keyWrappers,
+              pubsub: adapters.pubsub,
+              hookBase: (config.WHATSAPP_HOOK_URL ?? config.PUBLIC_URL).replace(/\/+$/, ""),
+            },
             log: o.log,
           },
         }
