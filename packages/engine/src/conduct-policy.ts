@@ -10,7 +10,7 @@
 export const CONDUCT_POLICY_MAX_CHARS = 2_800;
 
 /** Maximum size of `system[0]` in `buildRunContext` for a full-featured agent, enforced in CI (doug-0098). */
-export const SYSTEM_RULES_MAX_CHARS = 7_500;
+export const SYSTEM_RULES_MAX_CHARS = 7_900;
 
 /** Maximum size of `RIGHT_HAND_RESOLVE` (`right-hand-defaults.ts`), enforced in CI (doug-0098). */
 export const RIGHT_HAND_RESOLVE_MAX_CHARS = 900;

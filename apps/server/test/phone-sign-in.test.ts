@@ -135,6 +135,8 @@ describe("GET /api/instance", () => {
       signup: "open",
       ownerClaim: false,
       cloud: false,
+      marketplaceFeed: false,
+      personalComputer: false,
       // Firecrawl Local runs only where the server started it (docs/adr/doug-0113-firecrawl-local.md).
       firecrawlLocal: false,
       // The Doug team's texts, loaded here by the tests' stand-ins (`dougTextsState`, doug-0136 addenda 2026-12-05).

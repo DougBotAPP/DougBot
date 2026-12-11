@@ -390,6 +390,24 @@ test("a provider refused this server's own OAuth app: what's wrong and who fixes
  * hit goes in `KNOWN` instead.
  */
 const PLAIN_LINE = new Set([
+  "design_edit.closed",
+  "design_edit.invalid",
+  "design_edit.no_page",
+  "design_edit.none",
+  "design_edit.refused",
+  "design_edit.too_many",
+  "pipeline.agent_required",
+  "pipeline.busy",
+  "pipeline.card_required",
+  "pipeline.client_required",
+  "pipeline.conflict",
+  "pipeline.files_required",
+  "pipeline.items_required",
+  "pipeline.list_taken",
+  "pipeline.not_applicable",
+  "pipeline.state_save_failed",
+  "video_review.design_check",
+  "whatsapp.contact_taken",
   // Integration apps (ADR 0251): refusals of the app's own public API and `/mcp`, read by a program, never by the
   // apps (a color comes from the swatches, a new webhook secret is offered only with a webhook); a rate limit says
   // `common.tooMany` by its status.
@@ -637,6 +655,7 @@ const PLAIN_LINE = new Set([
   "mail.preset",
   "mail.window_days",
   // Worded in `apps/web/src/components/marketplace/words.ts`.
+  "marketplace.item_gone",
   "marketplace.not_installed",
   "marketplace.share_gone",
   "marketplace.share_kind",

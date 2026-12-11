@@ -4967,8 +4967,22 @@ async function executeRunInner(
     // The plan's limit: nothing about the computer, the run waits for the plan in its own session. Every account of
     // the order limited too: until the first of them resets, and its next claim starts on its agent's own account.
     // The right hand waits too when nothing stands in for it: a limit with a reset is not "no AI", and the note says
-    // when it answers again (ADR 0137 §7 stands in first, above).
+    // when it answers again (ADR 0137 §7 stands in first, above). A model switched off, the region it needs or no
+    // subscription has no reset: the right hand says why at once, never waits with a spinner (doug-0122).
     if (u.code === "plan_limit") {
+      const ownModel = u.scope ? ownLimitsModel(plan.account?.provider, plan.model) : null;
+      if (isRightHand(agent) && ownModel && (u.scope === "region" || u.scope === "off" || u.scope === "inactive")) {
+        const picked = autoBrain && ownModel !== null;
+        await failNoAi(
+          rightHandNoAiReason(u.code, u.scope),
+          undefined,
+          picked ? AUTOMATIC_PICK : ownModel.label,
+          undefined,
+          undefined,
+          picked,
+        );
+        return "failed";
+      }
       const all = next && !next.plan && next.chain > 1 ? next : null;
       if (all && t.accountMove && !onlyThisComputer) await leaveMovedAccount();
       const resetsAt = [u.resetsAt, all?.resetsAt]

@@ -185,7 +185,7 @@ describe("Agentes", () => {
     expect(said("Cheio")).toEqual(["No limite", "limited"]);
     expect(agentRow("Sem dono").querySelector(".ac-foldrow__head")?.textContent).toBe("Sem donoSem responsável");
     expect(agentRow("Quase").querySelector(".ac-foldrow__head")?.textContent).toBe(
-      "Quase · SuporteResponsável: JoãoQuase no limite",
+      "Quase · SuporteResponsável: João Quase no limite",
     );
   });
 

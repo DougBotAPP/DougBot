@@ -643,7 +643,7 @@ describe("a routine's background run", () => {
     expect(text).toContain("What it may do: what you can do in any other run.");
     expect(text).toContain("The web is yours to read (search, open pages, your browser) like anywhere else.");
     expect(text).not.toContain("look and tell");
-    expect(text).toContain("When it speaks: only when there is news.");
+    expect(text).toContain("When it speaks: only when what needs a person changed:");
     expect(text).toContain("Do not manage routines from a routine run");
     // Its last record and its event: outside content, in the envelope, markers neutralised.
     expect(text).toContain(
@@ -687,16 +687,20 @@ describe("a routine's background run", () => {
   test("its first run, asked for now, speaks even without news (a routine made on connecting an app, ADR 0242)", async () => {
     f = await setup();
     const { text } = await routineRun({ first: true, trigger: "manual" });
-    expect(text).toContain("When it speaks: this run. Call hand_off once with the message, even when nothing changed");
+    expect(text).toContain("When it speaks: this run. Call hand_off once, even when nothing changed, with `message`");
     expect(text).not.toContain("routine record");
   });
 
   test("asked for again once it ran, or on its schedule the first time: it speaks only with news", async () => {
     f = await setup();
-    expect((await routineRun({ trigger: "manual" })).text).toContain("When it speaks: only when there is news.");
+    expect((await routineRun({ trigger: "manual" })).text).toContain(
+      "When it speaks: only when what needs a person changed:",
+    );
     await f.close();
     f = await setup();
-    expect((await routineRun({ first: true })).text).toContain("When it speaks: only when there is news.");
+    expect((await routineRun({ first: true })).text).toContain(
+      "When it speaks: only when what needs a person changed:",
+    );
   });
 
   test("another agent's record is not shown when the routine's agent changed", async () => {

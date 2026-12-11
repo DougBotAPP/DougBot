@@ -276,15 +276,24 @@ export function useOpenPrefs() {
 export function usePending<K extends string>() {
   const [pending, setPending] = useState<K | null>(null);
   const running = useRef(false);
+  // An action that ends after its window (a restart, an erase) must not set state on a gone tree: React still
+  // dispatches it and reads `window` (a test's DOM teardown makes that "window is not defined").
+  const alive = useRef(true);
+  useEffect(
+    () => () => {
+      alive.current = false;
+    },
+    [],
+  );
   const run = useCallback(async (key: K, action: () => Promise<unknown>) => {
     if (running.current) return;
     running.current = true;
-    setPending(key);
+    if (alive.current) setPending(key);
     try {
       await action();
     } finally {
       running.current = false;
-      setPending(null);
+      if (alive.current) setPending(null);
     }
   }, []);
   return [pending, run] as const;

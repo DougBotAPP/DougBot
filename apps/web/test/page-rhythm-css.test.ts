@@ -46,7 +46,9 @@ test("the agent page's overview takes all the width it has, and the computer's l
 
 test("every page starts at the page's top and side: lists, Settings, the wiki, the calendar, the agent page", async () => {
   const layout = topLevel(await read("layout.css"));
-  expect(last(layout, ".page", "padding")).toBe("var(--page-top) var(--page-x) 32px");
+  expect(last(layout, ".page", "padding")).toBe(
+    "calc(var(--page-top) + var(--desktop-strip-h, 0px)) var(--page-x) 32px",
+  );
   // Header, toolbar and content 16 apart on every page, its columns included.
   expect(last(layout, ".page", "gap")).toBe("var(--space-4)");
   expect(declarations(layout, ".page--list").filter(([p]) => p === "gap")).toEqual([]);

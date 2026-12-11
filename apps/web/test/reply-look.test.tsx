@@ -172,7 +172,7 @@ describe("calm chat: the reply speaks for itself (ADR doug-0046 addendum 2026-12
     const dots = document.querySelectorAll<HTMLElement>(".calm-typing");
     expect(dots).toHaveLength(1);
     const pill = dots[0] as HTMLElement;
-    expect(pill.getAttribute("role")).toBe("status");
+    expect(pill.querySelector(".ac-visually-hidden")?.getAttribute("role")).toBe("status");
     expect(pill.querySelectorAll(".calm-typing__dots > span")).toHaveLength(3);
     // Its words only for a screen reader; no button inside.
     expect(pill.querySelector(".ac-visually-hidden")?.textContent).toBeTruthy();
