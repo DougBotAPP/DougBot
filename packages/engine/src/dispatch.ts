@@ -165,7 +165,13 @@ export async function startOrJoinRun(
       ? null
       : place
         ? { main: "handed" }
-        : { main: { userId: message.authorUserId, several: Boolean(options.several) } };
+        : {
+            main: {
+              userId: message.authorUserId,
+              several: Boolean(options.several),
+              tabLink: typeof message.meta?.tabLink === "string" ? message.meta.tabLink : null,
+            },
+          };
   // One active run per agent and conversation (background runs hold no slot): the message goes to it, read at its next step, instead of a second run.
   if (!options.background && !options.alongside) {
     // Several runs may be active (in the agents' DM one per person behind them; elsewhere a person's run

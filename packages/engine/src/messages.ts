@@ -875,7 +875,8 @@ export async function insertMessageWithRuns(
   const cardHolds = (r: SQL) => sql`(${person}::boolean and ${parkedOnCard(r)} and not ${quotesRun(r)})`;
   // Where it reaches runs from (`joinsRun`) when it is new in the main timeline. It calls several agents: where it
   // answers in the thread under it, it joins none of their runs (ADR 0214 §5).
-  const main: Arrival = { main: { userId, several: sql`((select count(*) from answering) > 1)` } };
+  const tabLink = typeof input.meta?.tabLink === "string" ? input.meta.tabLink : null;
+  const main: Arrival = { main: { userId, several: sql`((select count(*) from answering) > 1)`, tabLink } };
   // Idempotent send: a person's `clientId` is claimed with the message; a resend finds it taken.
   const clientId = person ? normalizeClientId(input.clientId) : null;
   // Where the message may go: no thread, or a top-level message of this channel (`m` checks it too).
@@ -1563,6 +1564,11 @@ export async function postPersonMessage(
      */
     fromBrowser?: boolean;
     /**
+     * The panel it was typed in (its tab link's id, docs/adr/doug-0079-person-browser.md, addendum 2026-12-11): only
+     * with `fromBrowser`, stored as `meta.tabLink`, so the run acts in that panel's tab and no other.
+     */
+    tabLink?: string;
+    /**
      * The panel's QA mode (docs/adr/doug-0079-person-browser.md, addendum 2026-12-09): only with `fromBrowser`, stored
      * as `meta.qa`, read by the agent as "test what this names in their browser, then report" (`qaModeLine`).
      */
@@ -1612,6 +1618,10 @@ export async function postPersonMessage(
   // Only what the person typed in DougBot's own apps can say it came from their browser.
   const fromBrowser = input.fromBrowser === true && (input.origin ?? "app") === "app";
   const qa = fromBrowser && input.qa === true;
+  const tabLink =
+    fromBrowser && typeof input.tabLink === "string" && /^[0-9a-f-]{36}$/i.test(input.tabLink)
+      ? input.tabLink
+      : undefined;
   const clientId = normalizeClientId(input.clientId);
   // A resend found before the judge call (no cost again); a resend racing the first send is caught by the insert.
   const resent = clientId ? await sentWithClientId(deps.db, orgId, userId, clientId) : null;
@@ -1640,6 +1650,7 @@ export async function postPersonMessage(
           ...(comment ? { comment } : {}),
           ...(page ? { page } : {}),
           ...(fromBrowser ? { fromBrowser: true } : {}),
+          ...(tabLink ? { tabLink } : {}),
           ...(qa ? { qa: true } : {}),
           ...(replyTo ? { replyTo } : {}),
           ...(files ? { artifacts: files } : {}),

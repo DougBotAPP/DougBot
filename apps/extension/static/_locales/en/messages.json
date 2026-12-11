@@ -762,5 +762,11 @@
   },
   "agentAllowedShort": {
     "message": "Agents may use your tabs"
+  },
+  "sessionColor": {
+    "message": "This session's colour, the same as its tab's group"
+  },
+  "sessionWorking": {
+    "message": "The agent is still working in this session"
   }
 }

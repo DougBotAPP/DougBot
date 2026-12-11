@@ -79,6 +79,8 @@ interface Deps {
   tabId(): number | undefined;
   /** The person's yes, Parar or a new mode: the app is told, and through it the server. */
   changed(): void;
+  /** This panel's session: its key and name, for its tab's group of its own colour (addendum 2026-12-11). */
+  session(): { key: string; title: string };
 }
 
 async function workerRpc<T = { ok: boolean; error?: string }>(
@@ -167,7 +169,8 @@ export function createAgents(deps: Deps) {
       const msg = raw as ToPanelPort;
       if (!msg || typeof msg !== "object") return;
       if (msg.type === "stop-requested") {
-        void stop(false);
+        // Parar on one tab's notch is that tab's session alone; the debugging bar's Cancel and Parar todos are all.
+        if (msg.tabId === undefined || msg.tabId === deps.tabId() || attached.has(msg.tabId)) void stop(false);
       } else if (msg.type === "approval-decision") {
         if (pendingApproval && pendingApproval.tabId === msg.tabId) {
           pendingApproval.finish(msg.approved);
@@ -348,6 +351,7 @@ export function createAgents(deps: Deps) {
     currentWorking = null;
     if (idle) clearTimeout(idle);
     if (pendingApproval) pendingApproval.finish(false);
+    const mine = [...attached];
     for (const tabId of attached) forgetTab(tabId);
     attached.clear();
     tabs.clear();
@@ -355,8 +359,9 @@ export function createAgents(deps: Deps) {
     hide();
     postToWorker({ type: "approval-state", waiting: null });
     postToWorker({ type: "agent-state", allowed: false, workingAgent: null });
+    // Only this panel's tabs: another tab's session goes on (addendum 2026-12-11).
     if (notifyWorker) {
-      await workerRpc("detach-all").catch(() => undefined);
+      for (const tabId of mine) await workerRpc("detach", { tabId }).catch(() => undefined);
     }
     deps.changed();
   }
@@ -474,7 +479,7 @@ export function createAgents(deps: Deps) {
   async function attach(tabId: number, agent: { id: string; name: string }) {
     if (attached.has(tabId)) return;
     ensureDebuggerDetachListener();
-    await workerRpc("attach", { tabId, agent: { id: agent.id, name: agent.name } });
+    await workerRpc("attach", { tabId, agent: { id: agent.id, name: agent.name }, session: deps.session() });
     attached.add(tabId);
   }
 

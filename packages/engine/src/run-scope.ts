@@ -48,10 +48,22 @@ export const askedBy = (r: SQL, userId: string | null) =>
 export type Arrival =
   /** In the thread under `thread`: a reply there, or a message a run hands on into it (`placeAfter`). */
   | { thread: string | SQL }
-  /** New in the main timeline, from `userId`. `several`: it calls other agents too. */
-  | { main: { userId: string | null; several: boolean | SQL } }
+  /**
+   * New in the main timeline, from `userId`. `several`: it calls other agents too. `tabLink`: typed in the DougBot
+   * panel on that tab (`meta.tabLink`, docs/adr/doug-0079-person-browser.md, addendum 2026-12-11).
+   */
+  | { main: { userId: string | null; several: boolean | SQL; tabLink?: string | null } }
   /** In the main timeline, handed on from a run that answered there (`placeAfter`). */
   | { main: "handed" };
+
+/**
+ * SQL: run `r` wasn't asked from another tab's panel. Two panels on two tabs are two sessions working side by side
+ * (doug-0079, addendum 2026-12-11): a message typed in one never joins the run the other's message started, even with
+ * the same agent, so each tab's work stays its own. A run asked from the app (no tab) still takes it, as before.
+ */
+const sameTab = (r: SQL, tabLink: string) =>
+  sql`not exists (select 1 from messages jt where jt.org_id = ${r}.org_id and jt.id = ${r}.trigger_message_id
+    and jt.meta->>'tabLink' <> ${tabLink})`;
 
 /**
  * SQL: the join rule (ADR 0214 §5). A message that arrives `at` may join the run `r`; each caller adds which states of
@@ -63,8 +75,9 @@ export type Arrival =
 export const joinsRun = (r: SQL, at: Arrival): SQL => {
   if ("thread" in at) return sql`(${r}.thread_root_id = ${at.thread}::uuid)`;
   if (at.main === "handed") return inChannelRun(r);
-  const { userId, several } = at.main;
-  const joins = sql`(${inChannelRun(r)} or (${r}.reply_in_thread and ${askedBy(r, userId)}))`;
+  const { userId, several, tabLink } = at.main;
+  const asked = sql`(${inChannelRun(r)} or (${r}.reply_in_thread and ${askedBy(r, userId)}))`;
+  const joins = tabLink ? sql`(${asked} and ${sameTab(r, tabLink)})` : asked;
   if (several === false) return joins;
   return sql`(${joins} and not (${several === true ? sql`true` : several} and exists (select 1 from channels jc
     where jc.id = ${r}.channel_id and jc.kind = 'channel' and jc.reply_in_threads)))`;

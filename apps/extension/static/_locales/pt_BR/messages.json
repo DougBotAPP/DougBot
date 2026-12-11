@@ -762,5 +762,11 @@
   },
   "agentAllowedShort": {
     "message": "Agentes liberados nas suas abas"
+  },
+  "sessionColor": {
+    "message": "A cor desta sessão, a mesma do grupo da aba dela"
+  },
+  "sessionWorking": {
+    "message": "O agente ainda está trabalhando nesta sessão"
   }
 }

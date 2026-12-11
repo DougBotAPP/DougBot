@@ -11,10 +11,13 @@ import {
 import { recentEvents, recordEvent } from "./background/diagnostics";
 import {
   expandTabGroup,
+  forgetSessionColor,
   groupAgentTab,
   groupLentTab,
   installGroupingListeners,
   keepGroupOpenWhile,
+  renameSessionGroup,
+  sessionColor,
   settleTabGroup,
   ungroupLentTabs,
 } from "./background/grouping";
@@ -198,7 +201,24 @@ async function pushPageStatus(
   }
 }
 
-/** The person's Parar, from the panel's bar or the notch on the page: every tab let go, the panel told. */
+/**
+ * Parar on one tab's notch: that tab let go and its panel told; every other tab's session goes on (doug-0079,
+ * addendum 2026-12-11).
+ */
+async function stopTabByUser(tabId: number) {
+  if (waitingApproval?.tabId === tabId) {
+    waitingApproval = null;
+    void clearApprovalNotice(tabId);
+  }
+  await detach(tabId);
+  await ungroupLentTabs(tabId);
+  await pushPageStatus(tabId, { mode: "clear" });
+  broadcastToPanels({ type: "stop-requested", reason: "user", tabId });
+  syncBadge();
+  broadcastSnapshot(false);
+}
+
+/** Parar todos (the status page): every tab let go, every panel told. */
 function stopAgentsByUser() {
   agentAllowed = false;
   workingAgent = null;
@@ -508,7 +528,7 @@ chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
     if (msg.stop === true) {
       if (!activeStatusTabs.has(tabId)) return;
       recordEvent("agents.pageStop", { tabId });
-      stopAgentsByUser();
+      void stopTabByUser(tabId);
       return;
     }
     if (waitingApproval?.tabId !== tabId) return;
@@ -531,10 +551,33 @@ chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
       await attach(tabId);
       await touchAgentTab(tabId);
       const agent = msg.agent as { id?: unknown; name?: unknown } | undefined;
+      const session = msg.session as { key?: unknown; title?: unknown } | undefined;
       if (typeof agent?.id === "string" && typeof agent.name === "string") {
-        await groupLentTab(tabId, { id: agent.id, name: agent.name });
+        await groupLentTab(
+          tabId,
+          { id: agent.id, name: agent.name },
+          typeof session?.key === "string" && typeof session.title === "string" && session.title.trim()
+            ? { key: session.key, title: session.title }
+            : undefined,
+        );
       }
       broadcastSnapshot(false);
+      return { ok: true };
+    }
+    if (op === "session-color") {
+      const tab = await chrome.tabs.get(msg.tabId as number).catch(() => undefined);
+      if (!tab || typeof msg.key !== "string") return { ok: false, error: "no tab" };
+      return { ok: true, color: await sessionColor(msg.key, tab.windowId) };
+    }
+    if (op === "session-rename") {
+      const session = msg.session as { key?: unknown; title?: unknown } | undefined;
+      if (typeof session?.key === "string" && typeof session.title === "string" && session.title.trim()) {
+        await renameSessionGroup(msg.tabId as number, { key: session.key, title: session.title });
+      }
+      return { ok: true };
+    }
+    if (op === "session-forget") {
+      if (typeof msg.key === "string") await forgetSessionColor(msg.key);
       return { ok: true };
     }
     if (op === "detach") {

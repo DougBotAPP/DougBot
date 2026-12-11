@@ -71,7 +71,7 @@ void chrome.storage.local
 async function setDriver(next: "doug" | "agent") {
   driver = next;
   await chrome.storage.local.set({ [DRIVER_KEY]: next }).catch(() => undefined);
-  void sendLink(true);
+  void sendLink();
 }
 
 let api: Api | null = null;
@@ -88,6 +88,7 @@ const agents = createAgents({
   bar: () => root.querySelector<HTMLElement>(".bar--agent"),
   tabId: () => tabId,
   changed: () => void sendLink(),
+  session: () => ({ key: linkId, title: sessionName() }),
 });
 
 // ── Start: server, permission, sign-in ───────────────────────────────────────────────────────────────────────────────
@@ -384,6 +385,13 @@ const state = {
   task: "",
   /** The conversation's current session (docs/adr/doug-0056-conversation-sessions.md): the panel shows only it. */
   session: null as ConversationSession | null,
+  /**
+   * Runs still at work in an earlier session (a "Nova sessão" while the agent worked, addendum 2026-12-11), each with
+   * that session's id (null: the first): "Sessões anteriores" shows them working until they end.
+   */
+  earlier: new Map<string, string | null>(),
+  /** This session's colour, the same as its tab's group on the tab strip. */
+  color: null as string | null,
 };
 
 async function openConversation(next: Api, seq: number) {
@@ -409,6 +417,7 @@ async function openConversation(next: Api, seq: number) {
   drawShell(orgs, org, list);
   await openChat(seq);
   startLink();
+  void drawSessionColor();
 }
 
 function drawShell(orgs: Org[], org: Org, list: Agent[]) {
@@ -429,7 +438,17 @@ function drawShell(orgs: Org[], org: Org, list: Agent[]) {
     "header",
     { className: "head" },
     el("span", { className: "head__face" }, ui.headFace),
-    el("div", { className: "head__who" }, who, el("span", { className: "head__ws" }, org.name)),
+    el(
+      "div",
+      { className: "head__who" },
+      who,
+      el(
+        "span",
+        { className: "head__ws" },
+        el("span", { className: "head__session", hidden: true } as Partial<HTMLSpanElement>),
+        org.name,
+      ),
+    ),
     ui.modelPick,
   );
   void drawModelPick();
@@ -1070,6 +1089,8 @@ function menuRow(o: {
   mark?: string;
   on?: boolean;
   find?: string;
+  /** Its agent is still at work (an earlier session's run): a ring after its name. */
+  working?: boolean;
   onclick: () => void;
 }): HTMLElement {
   const row = el(
@@ -1085,7 +1106,12 @@ function menuRow(o: {
     el(
       "span",
       { className: "menu__text" },
-      el("span", { className: "menu__label" }, o.label),
+      el(
+        "span",
+        { className: "menu__label" },
+        o.label,
+        ...(o.working ? [el("span", { className: "ring ring--s menu__working", title: t("sessionWorking") })] : []),
+      ),
       ...(o.sub ? [el("span", { className: "menu__sub" }, o.sub)] : []),
     ),
     ...(o.on ? [icon("check", 16)] : []),
@@ -1301,13 +1327,21 @@ async function redrawSession() {
 }
 
 async function startSession() {
-  if (!api || !orgId || !channelId || state.working) return;
+  if (!api || !orgId || !channelId) return;
   closeSessions();
+  // The agent at work goes on in the session before (its reply stays there) and "Sessões anteriores" shows it working.
+  const going = state.working && state.runId ? state.runId : null;
+  if (going) state.earlier.set(going, state.session?.id ?? null);
   try {
     await newSession(api, orgId, channelId);
   } catch (error) {
+    if (going) state.earlier.delete(going);
     if (error instanceof ApiError && error.code === "session.not_allowed") return showStatus(t("sessionNotAllowed"));
     return showStatus(t("sessionFailed"));
+  }
+  if (going) {
+    endTrail(false);
+    setWorking(false, null);
   }
   await redrawSession();
   ui.input?.focus();
@@ -1334,6 +1368,7 @@ async function toggleSessions(anchor: HTMLElement) {
     menuRow({
       label: s.title?.trim() || t("sessionUntitled"),
       sub: sessionWhen(s),
+      working: [...state.earlier.values()].includes(s.id),
       onclick: async () => {
         if (!api || !orgId || !channelId) return;
         closeMenu();
@@ -1499,6 +1534,17 @@ function scrollDown(force = false) {
 
 function onChannelEvent(event: LiveEvent) {
   const mine = (id: unknown) => !agent || id === agent.id;
+  // A run that went on in the session before: not this session's working line, only its end.
+  if (typeof event.runId === "string" && event.type !== "message.created" && state.earlier.has(event.runId)) {
+    if (
+      event.type === "run.finished" ||
+      event.type === "run.canceled" ||
+      (event.type === "agent.run" && ["done", "failed", "canceled"].includes(String(event.status)))
+    ) {
+      state.earlier.delete(event.runId);
+    }
+    return;
+  }
   switch (event.type) {
     case "conversation.session":
       // A new session or an earlier one back, from here or from the app: the conversation is drawn again from it.
@@ -1601,6 +1647,50 @@ function nameTask(body: string, url: string | null = null, qa = false) {
     host = url ? new URL(url).hostname : null;
   } catch {}
   state.task = taskTitle(body, { host, qa, lang: t("taskLang") === "en" ? "en" : "pt" });
+  if (tabId !== undefined) {
+    void chrome.runtime
+      .sendMessage({
+        __dougbotWorkerRpc: 1,
+        op: "session-rename",
+        tabId,
+        session: { key: linkId, title: sessionName() },
+      })
+      .catch(() => undefined);
+  }
+}
+
+/** The session's name on its tab's group: the work it does, else the agent's. */
+function sessionName(): string {
+  return state.task || agent?.name || "Doug";
+}
+
+/** Chrome's group colours as the tab strip draws them, for the dot that matches this session's group. */
+const GROUP_HEX: Record<string, string> = {
+  grey: "#5f6368",
+  blue: "#1a73e8",
+  red: "#d93025",
+  yellow: "#f9ab00",
+  green: "#188038",
+  pink: "#d01884",
+  purple: "#a142f4",
+  cyan: "#007b83",
+  orange: "#fa903e",
+};
+
+/** This session's colour (doug-0079, addendum 2026-12-11), shown beside the agent's name as on its tab's group. */
+async function drawSessionColor() {
+  if (tabId === undefined) return;
+  const res = (await chrome.runtime
+    .sendMessage({ __dougbotWorkerRpc: 1, op: "session-color", tabId, key: linkId })
+    .catch(() => undefined)) as { ok?: boolean; color?: string } | undefined;
+  if (!res?.ok || !res.color) return;
+  state.color = res.color;
+  const dot = root.querySelector<HTMLElement>(".head__session");
+  if (dot) {
+    dot.style.background = GROUP_HEX[res.color] ?? "#188038";
+    dot.title = t("sessionColor");
+    dot.hidden = false;
+  }
 }
 
 /**
@@ -1772,6 +1862,7 @@ async function sendMessage() {
       body,
       clientId,
       fromBrowser: true,
+      tabLink: linkId,
       ...(qa ? { qa: true } : {}),
       ...(page ? { page } : {}),
     });
@@ -1793,25 +1884,32 @@ async function sendMessage() {
 
 // ── The link: this panel is the browser agents may use ───────────────────────────────────────────────────────────────
 
-/** Says to the server that this panel is the person's browser now. Only while its tab is the one in front. */
-async function sendLink(force = false) {
+/**
+ * Says to the server that this panel is open, in front or not (addendum 2026-12-11): every open panel keeps its own
+ * link, so an agent at work in a tab the person left keeps it, and a run acts in the panel its message came from.
+ */
+async function sendLink() {
   if (!api || !orgId) return;
-  if (!force && tabId !== undefined) {
-    const tab = await chrome.tabs.get(tabId).catch(() => undefined);
-    if (!tab?.active) return;
-  }
+  const tab = tabId !== undefined ? await chrome.tabs.get(tabId).catch(() => undefined) : undefined;
   await api
-    .send("PUT", `/organizations/${orgId}/tab-link`, { linkId, allowed: agents.allowed, mode: agents.mode, driver })
+    .send("PUT", `/organizations/${orgId}/tab-link`, {
+      linkId,
+      allowed: agents.allowed,
+      mode: agents.mode,
+      driver,
+      front: tab?.active === true,
+    })
     .catch(() => undefined);
 }
 
 function startLink() {
   clearInterval(beat);
-  void sendLink(true);
+  void sendLink();
   beat = setInterval(() => void sendLink(), 25_000);
 }
 
 function dropLink() {
+  void chrome.runtime.sendMessage({ __dougbotWorkerRpc: 1, op: "session-forget", key: linkId }).catch(() => undefined);
   if (!api || !orgId) return;
   void fetch(`${api.origin}/api/app/organizations/${orgId}/tab-link`, {
     method: "DELETE",
@@ -2052,8 +2150,17 @@ function showXNote(text: string) {
 // ── The tab ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 chrome.tabs.onActivated.addListener((info) => {
-  // This panel's tab came to the front: it is the person's browser for agents again.
-  if (info.tabId === tabId) void sendLink(true);
+  // This panel's tab came to the front, or left it for another in its window: the server knows which panel is in
+  // front, the one a run from elsewhere (the app, a phone) acts in.
+  if (info.tabId === tabId) return void sendLink();
+  if (tabId !== undefined) {
+    void chrome.tabs.get(tabId).then(
+      (mine) => {
+        if (mine.windowId === info.windowId) void sendLink();
+      },
+      () => undefined,
+    );
+  }
 });
 
 chrome.tabs.onRemoved.addListener((closed) => {

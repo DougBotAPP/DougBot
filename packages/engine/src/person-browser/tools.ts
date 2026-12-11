@@ -1,4 +1,5 @@
 import type { PubSub } from "@dougbot/adapters";
+import { and, eq, schema } from "@dougbot/db";
 import { getAgentCached } from "../agents";
 import { CONTACT_STEP_PROPS, MAX_PLAN_STEPS, wrapPage } from "../browser/tools";
 import { BROWSER_SCOPE } from "../browser/types";
@@ -163,7 +164,7 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
     if (!person) {
       return { ok: false, text: "Nobody is behind this run, so there is no person's browser to use: use your own." };
     }
-    let link: TabLink | null = await tabLinkOf(ctx.db, ctx.orgId, person);
+    let link: TabLink | null = await runTabLink(ctx, person);
     if (!link) {
       return {
         ok: false,
@@ -200,7 +201,8 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
     }
     return {
       ok: true,
-      key: `${ctx.orgId}:${person}:${ctx.agentId}`,
+      // Per panel too: two sessions of one agent on two tabs never read each other's page as known (addendum 2026-12-11).
+      key: `${ctx.orgId}:${person}:${ctx.agentId}:${link.linkId}`,
       handOver: (message) => call({ agent: who, op: "handoff", message }, TAB_ACT_MS),
       devtools: (filter, bodies) =>
         call({ agent: who, op: "devtools", ...(filter ? { filter } : {}), bodies }, TAB_LOOK_MS),
@@ -513,7 +515,7 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
       if (!pubsub) return [];
       const person = await personBehindCall(ctx).catch(() => null);
       if (!person) return [];
-      const link = await tabLinkOf(ctx.db, ctx.orgId, person);
+      const link = await runTabLink(ctx, person);
       if (!link) return [];
       // The person's mode, said where the agent plans: a final click waits for their yes, or doesn't.
       const note = link.mode === "auto" ? MODE_AUTO : MODE_APPROVE;
@@ -553,4 +555,20 @@ export function devtoolsText(d: TabDevtools, errorsOnly: boolean): string {
     if (r.body) lines.push(`    answer: ${r.body}`);
   }
   return lines.join("\n");
+}
+
+/**
+ * The panel this run belongs to (docs/adr/doug-0079-person-browser.md, addendum 2026-12-11): a message typed in a panel
+ * carries that panel's link (`meta.tabLink`), and the run acts only in its tab, so two sessions on two tabs never
+ * act in each other's. A message from elsewhere (the app, a phone) takes the panel focused last.
+ */
+async function runTabLink(ctx: ToolContext, person: string): Promise<TabLink | null> {
+  const [trigger] = await ctx.db
+    .select({ meta: schema.messages.meta })
+    .from(schema.messages)
+    .where(and(eq(schema.messages.orgId, ctx.orgId), eq(schema.messages.id, ctx.triggerMessageId)))
+    .limit(1)
+    .catch(() => []);
+  const tabLink = (trigger?.meta as Record<string, unknown> | null | undefined)?.tabLink;
+  return tabLinkOf(ctx.db, ctx.orgId, person, Date.now(), typeof tabLink === "string" ? tabLink : undefined);
 }

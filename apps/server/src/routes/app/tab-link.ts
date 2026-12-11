@@ -58,6 +58,7 @@ export function tabLinkRoutes(deps: AppDeps) {
             allowed: z.boolean(),
             mode: z.enum(["approve", "auto"]).default("approve"),
             driver: z.enum(["doug", "agent"]).optional(),
+            front: z.boolean().optional(),
           }),
         ),
       },

@@ -238,3 +238,36 @@ person's own tab (a QA pass). Its run never becomes long work (ADR 0121): `workE
 `packages/engine/src/works.ts` says no, so `work_in_background` is not offered and the safety net leaves it in the
 conversation. The agent goes on to its end and answers there, as a person watching expects, instead of "Isso vai levar
 um tempo, então sigo em segundo plano".
+
+## Addendum 2026-12-11: sessions side by side, one per tab, each with its colour
+
+A person doing QA with agents opened the panel on several tabs to keep two or three agents testing at once, and could
+not tell which agent drove which tab. Only the newest panel was linked, a panel stopped beating once its tab left the
+front (so an agent at work in a tab the person left lost it after 90 s), a message typed in a second tab's panel joined
+the first tab's run, and "Nova sessão" did nothing while the agent worked. Reviewed with a second model before building.
+
+- **One link per open panel.** A link's row is keyed by its panel (`tab-link:<org>:<user>:<linkId>`, `setTabLink`,
+  `dropTabLink`), and every open panel beats every 25 s whether its tab is in front or not, saying which (`front`).
+- **A run acts in the tab its message came from.** The panel posts with `tabLink` (its link's id), stored as
+  `meta.tabLink` (only with `fromBrowser`, only a UUID). The person-browser tools read the run's trigger
+  (`runTabLink` in `person-browser/tools.ts`) and ask `tabLinkOf` for that panel alone: when it closed, the run has no
+  browser of the person's, and no other tab stands in for it. A run asked from elsewhere (the app, a phone) takes the
+  panel in front, else the one that beat last. What a run already read of a page is kept per panel too.
+- **Each tab's message starts its own run.** `joinsRun` (`run-scope.ts`) lets a message with a `tabLink` join only a
+  run whose trigger came from the same panel, or from no panel: two tabs asking the same agent work side by side.
+- **Colour and name.** Each panel's session gets a colour of Chrome's tab groups (`sessionColor` in
+  `background/grouping.ts`: green first, then the first one no other DougBot group in the window shows, grey and red
+  last), and the tab an agent works in goes into a group of that session's own, named after the work
+  (`taskTitle`, cut at 28 characters) and renamed when a new task begins. The panel's head shows a dot of the same colour
+  beside the workspace's name.
+- **Parar is the session's.** Parar in a panel, or on a tab's notch, lets go of that panel's tabs only
+  (`stopTabByUser`); the status page's Parar todos and Chrome's debugging bar still stop every one.
+- **"Nova sessão" while the agent works.** It starts the new session at once: the run at work goes on in the session
+  before (doug-0056's `held_run_ids`), and "Sessões anteriores" shows a ring on that session until its run ends.
+
+Not yet: two sessions with the same agent share its conversation with the person (the runs, the tabs and what each
+read are apart; the panels still list each other's messages, and one's "Nova sessão" moves the other's screen). Giving
+each panel's session a conversation of its own (a thread in the conversation, or a task's room) changes how runs join,
+read their history and resume a CLI session, and is the next step. So is an agent opening sessions itself in new tabs:
+the driver would first move from the panel page to the service worker (a side panel opens only on the person's click),
+with a limit on how many and a person's yes when the run read outside pages.
