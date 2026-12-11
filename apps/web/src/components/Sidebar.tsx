@@ -33,6 +33,7 @@ import {
   usePortalOverview,
   usePrefetchMessages,
   usePrefetchRecent,
+  useSectionUsage,
   useSidebarItems,
   useSkills,
   useTasksUnread,
@@ -192,6 +193,7 @@ import {
   toggleSidebar,
   useSidebarCollapsed,
 } from "./shell-events";
+import { UsageLine } from "./UsageLine";
 import { announceSwitch, openElsewhere, SidebarMark, useWorkspaceLook, WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
 /** An agent's sky for its busy chip (`.sidebar__busy`): both themes, the CSS picks one. */
@@ -1322,6 +1324,7 @@ function SidebarSection({
   summary,
   status,
   action,
+  usage,
   drop,
   className,
   headProps,
@@ -1344,6 +1347,8 @@ function SidebarSection({
   summary?: ReactNode;
   /** Open or closed, at the head's end: how many of its agents work ("1 trabalhando"). */
   status?: ReactNode;
+  /** What its channels used today, quiet, before the section's actions. */
+  usage?: ReactNode;
   action?: ReactNode;
   /** It takes a drop: dragged agents (`useAgentDrag`), or channels taken out of their category. */
   drop?: HTMLAttributes<HTMLDivElement> & { "data-drop"?: string | boolean };
@@ -1372,6 +1377,7 @@ function SidebarSection({
             <span className="sidebar__label">{label}</span>
           )}
         </button>
+        {usage}
         {status}
         {!open && summary}
         {action}
@@ -1481,6 +1487,13 @@ function SidebarChannels({
   const toast = useToast();
   const navigate = useNavigate();
   const categories = useChannelCategories(orgId);
+  const sectionUsage = useSectionUsage(orgId);
+  const usageOf = (categoryId: string | null) => {
+    const usage = sectionUsage.data?.sections.find((s) => s.categoryId === categoryId)?.usage;
+    return usage && usage.tokens > 0 ? (
+      <UsageLine usage={usage} compact period="today" className="sidebar__section-usage" />
+    ) : undefined;
+  };
   const place = usePlaceChannel(orgId);
   const placeCategory = usePlaceChannelCategory(orgId);
   const removeCategory = useDeleteChannelCategory(orgId);
@@ -1833,6 +1846,7 @@ function SidebarChannels({
         className="sidebar__section--part"
         headProps={headProps}
         summary={mentions > 0 && <UnreadCount count={mentions} mentions />}
+        usage={usageOf(null)}
         action={<SectionAdd label={t(modeKey(org, "shell.sidebarMenu.addToChannels"))} entries={addEntries} />}
         // The channels with no category take a channel dragged out of one.
         drop={shown.length > 0 ? { "data-drop": dropMark("loose"), onDragOver: overLoose, onDrop: drop } : undefined}
@@ -1914,6 +1928,7 @@ function SidebarChannels({
                 ]),
               } as HTMLAttributes<HTMLDivElement>
             }
+            usage={usageOf(category.id)}
             action={
               <>
                 {addButton(category.id, t("channelCategories.newChannelIn", { name: category.name }))}

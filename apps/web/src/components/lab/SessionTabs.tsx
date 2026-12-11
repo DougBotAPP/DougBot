@@ -11,6 +11,7 @@ import {
   type ConversationSession,
   sessionOfRun,
   sessionTitle,
+  useBotsUsage,
   useMessages,
   useReopenSession,
   useSessions,
@@ -27,6 +28,7 @@ import {
   type SessionTab,
   sessionRootKey,
 } from "@dougbot/client/lib/session-tabs";
+import { usageLine } from "@dougbot/client/lib/usage";
 import { Icon, Menu, MenuItem } from "@dougbot/ui";
 import { type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -65,6 +67,7 @@ function SessionTabStrip({ channelId, name }: { channelId: string; name: string 
     () => resolveSessionTabs({ sessions: list, storedKeys: kept, closing }),
     [list, kept, closing],
   );
+  const bots = useBotsUsage(org.id, channelId, { enabled: closed.length > 0 });
 
   const keep = (keys: string[]) => {
     setKept(keys);
@@ -277,6 +280,14 @@ function SessionTabStrip({ channelId, name }: { channelId: string; name: string 
             </button>
           }
         >
+          {bots.data?.bots.map((bot) => {
+            const amount = usageLine(t, i18n.language, bot.usage);
+            return amount ? (
+              <div key={bot.agentId} className="lab-sessions__bot">
+                <b>{bot.name}</b> · {amount} · {t("usageSummary.last7Days")}
+              </div>
+            ) : null;
+          })}
           {closed.map((s) => (
             <MenuItem
               key={s.id ?? "first"}

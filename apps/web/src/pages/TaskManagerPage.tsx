@@ -32,6 +32,7 @@ import {
   todayStart,
   type WaitCause,
 } from "@dougbot/client/lib/task-manager";
+import { usageLine } from "@dougbot/client/lib/usage";
 import { formatDuration } from "@dougbot/client/lib/work";
 import {
   type AgentColor,
@@ -872,7 +873,7 @@ function TaskRow({
   onSteps: () => void;
   onStop: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const status = useTaskStatus();
   const title = taskTitle(t, task);
   const where = taskPlace(t, task);
@@ -883,11 +884,13 @@ function TaskRow({
     : null;
   const helpers = task.helpers ? t("taskManager.helpers", { count: task.helpers }) : null;
   // Work another agent handed it, where its reader can see it: "ajudando a Ada · #vendas" (ADR 0084 addendum).
+  const used = usageLine(t, i18n.language, task.usage);
   const sub = [
     look === "flat"
       ? [agentName, helping ?? chain ?? where, helping ? where : null].filter(Boolean).join(" · ")
       : taskSub(t, task, [where, task.background ? null : (chain ?? asked)].filter(Boolean).join(" · ")),
     helpers,
+    used,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -1119,14 +1122,14 @@ function EndedRow({
   selected: boolean;
   onOpen: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const state = endedState(task);
   const word = endedText(t, task, meId, nameOf);
   const took = formatDuration(
     t,
     Math.max(0, Date.parse(task.finishedAt) - Date.parse(task.startedAt ?? task.finishedAt)),
   );
-  const sub = [agentName, taskPlace(t, task)].filter(Boolean).join(" · ");
+  const sub = [agentName, taskPlace(t, task), usageLine(t, i18n.language, task.usage)].filter(Boolean).join(" · ");
   return (
     <li className="tm-row tm-row--ended" data-selected={selected || undefined}>
       <span className="tm-cell tm-cell--name">
