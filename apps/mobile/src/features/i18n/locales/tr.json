@@ -3,6 +3,9 @@
     "failed": "Olmadı. Tekrar deneyin.",
     "send": "Gönder"
   },
+  "agentMail": {
+    "drafts": "Taslaklar"
+  },
   "carplay": {
     "state": {
       "connecting": "Aranıyor",

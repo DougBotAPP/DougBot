@@ -3,6 +3,9 @@
     "failed": "Itu tidak berhasil. Coba lagi.",
     "send": "Kirim"
   },
+  "agentMail": {
+    "drafts": "Draf"
+  },
   "carplay": {
     "state": {
       "connecting": "Memanggil",
